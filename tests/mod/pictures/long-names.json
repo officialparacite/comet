@@ -1,0 +1,247 @@
+{
+ "seq": 5,
+ "at": 1796731741000,
+ "space": {
+  "id": "sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4",
+  "name": "rift",
+  "folder": "/private/var/folders/00/owner/T/comet-scene.km0A2o/rift",
+  "always": false,
+  "agents": [
+   "kiro"
+  ]
+ },
+ "files": [
+  {
+   "path": "src",
+   "folder": true,
+   "score": 2.0
+  },
+  {
+   "path": "src/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.rs",
+   "did": "write",
+   "last": 1796731740800,
+   "score": 2.0
+  },
+  {
+   "path": "src/b.rs"
+  },
+  {
+   "path": "a-folder-whose-name-is-much-longer-than-any-box-could-ever-show",
+   "folder": true
+  },
+  {
+   "path": "a-folder-whose-name-is-much-longer-than-any-box-could-ever-show/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy.md"
+  },
+  {
+   "path": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ.toml",
+   "did": "read",
+   "last": 1796731732000,
+   "score": 1.0
+  }
+ ],
+ "outside": [
+  {
+   "path": "~/qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+   "did": "read",
+   "last": 1796731740000,
+   "score": 1.0
+  }
+ ],
+ "procs": [
+  {
+   "id": "100@1796731729000",
+   "pid": 100,
+   "name": "zsh",
+   "argv": [
+    "zsh"
+   ],
+   "argc": 1,
+   "terminal": "t1",
+   "tab": "1",
+   "agent": null,
+   "parent": null,
+   "running": true,
+   "started": 1796731729000,
+   "ended": null,
+   "count": 1,
+   "at": null,
+   "trail": [],
+   "read": 3,
+   "written": 1,
+   "read_out": 0,
+   "written_out": 0,
+   "last30": {
+    "read": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3
+    ],
+    "written": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "files": []
+  },
+  {
+   "id": "100@1796731729000/a-process-name-far-too-long-for-its-tag-to-hold-all-of-it",
+   "pid": 101,
+   "name": "a-process-name-far-too-long-for-its-tag-to-hold-all-of-it",
+   "argv": [
+    "a-process-name-far-too-long-for-its-tag-to-hold-all-of-it"
+   ],
+   "argc": 1,
+   "terminal": "t1",
+   "tab": "1",
+   "agent": null,
+   "parent": "100@1796731729000",
+   "running": true,
+   "started": 1796731729000,
+   "ended": null,
+   "count": 1,
+   "at": "src/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.rs",
+   "trail": [
+    [
+     "src/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.rs",
+     1796731740500
+    ]
+   ],
+   "read": 3,
+   "written": 1,
+   "read_out": 0,
+   "written_out": 0,
+   "last30": {
+    "read": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3
+    ],
+    "written": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "files": [
+    [
+     "src/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.rs",
+     3,
+     1796731740500
+    ]
+   ]
+  }
+ ],
+ "alerts": [],
+ "unseen": 0,
+ "hidden_reads": 0,
+ "missed": 0
+}

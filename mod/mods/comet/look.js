@@ -1,0 +1,84 @@
+// Comet's look: the agreed picture's colors and sizes (mockup/make_mockup.py),
+// and small helpers every part uses. Nothing here talks to Herdr.
+
+// The mockup's colors (RAM's).
+export const BG = "#0a100d", HEADER_BG = "#0c1510", HEADER_LINE = "#1c2b22", FRAME_BG = "#0e1712",
+  FRAME_STROKE = "#2a4033", BAND_BG = "#0b120e", CARD_BG = "#111c16", CARD_STROKE = "#1f3027",
+  TILE_BG = "#16241c", TILE_STROKE = "#22352a", RAISED = "#18291f", HOVER = "#1d3326", POPOVER = "#122019",
+  FG = "#c8f7d3", MUTED = "#9fc7aa", DIM = "#6f9a7e",
+  AMBER = "#ffb547", CYAN = "#6fe3d3", GREEN = "#7ee2a0", RED = "#ff6b6b", VIOLET = "#b48cff", WHITE = "#e8efe9",
+  SENS_BG = "#1a0e0e", SENS_TEXT = "#ffd6d6", GRAY = "#7d8a83", CLEAR = "#00000000";
+// What was done: read, written, new (made while watched).
+export const KIND = { read: CYAN, write: AMBER, new: GREEN };
+// Other agents' families, in the order their terminals appeared (DESIGN.md §2).
+export const OTHERS = ["#6ec1ff", "#ff8fd1", "#f5e27a"];
+
+// Everything is the mockup's size times U, as RAM draws at 1.25: at the
+// owner's zoom (0.7) the window then shows about the mockup's scale.
+export const U = 1.25;
+export const TW = 138 * U, TH = 76 * U, HG = 12 * U, VG = 16 * U;        // a file box, the gaps between boxes
+export const PAD = 16 * U, TITLE = 42 * U, BPAD = 18 * U;                // inside a folder's box
+export const FRAME_IN = 20 * U, FRAME_TITLE = 40 * U, FRAME_BOTTOM = 20 * U;  // the project's frame
+export const BAND_GAP = 16 * U, BAND_TITLE = 44 * U, BAND_BOTTOM = 24 * U; // the outside band under it
+export const OTW = 2 * TW + HG, OTH = TH;                                // an outside box
+export const PITCH = 12 * U, DOT = 5.6 * U;                              // a folded folder's dots
+export const TOP_H = 56 * U, HINT_H = 52 * U, GAP = 16 * U, EDGE = 20 * U; // the window's parts
+export const INSP_W = 398 * U, INSP_MIN = 300 * U, MAP_MIN = 320 * U;
+// Trails: a dot every 10 px, from 16 px behind the circle.
+export const STEP = 10 * U, HEAD_GAP = 16 * U;
+// Brightness: full at a touch, down to a resting tint over 30 s (DESIGN.md §3).
+export const REST = 0.15, FADE_MS = 30000, HOT_MS = 1000;
+
+// About how wide some text is: JetBrains Mono's glyphs are 0.6 em.
+export const textW = (s, size) => [...String(s ?? "")].length * size * 0.6;
+// Text cut to fit W px at SIZE, with an ellipsis: the hint line has it whole.
+export function fit(s, size, w) {
+  const chars = [...String(s ?? "")], room = Math.floor(w / (size * 0.6));
+  if (chars.length <= room) return chars.join("");
+  return room <= 1 ? "\u2026" : chars.slice(0, room - 1).join("") + "\u2026";
+}
+// A color between two, as the mockup's mix().
+export function mix(c1, c2, t) {
+  const a = [1, 3, 5].map(i => parseInt(c1.slice(i, i + 2), 16)), b = [1, 3, 5].map(i => parseInt(c2.slice(i, i + 2), 16));
+  return "#" + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+// A color with an alpha byte (0..1).
+export const alpha = (c, a) => c.slice(0, 7) + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0");
+// How bright a box is AGE ms after its last touch.
+export const bright = age => REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age) / FADE_MS);
+// The meter: log scale, the busiest one in its area full (the mockup's share()).
+export const share = (score, top) => score > 0 && top > 0 ? Math.min(1, Math.log1p(score) / Math.log1p(top)) : 0;
+// 1,204
+export const num = n => Math.round(Number(n) || 0).toLocaleString("en-US");
+// How long ago, said short: now, 4 s, 2 min, 3 h, 2 d.
+export function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 1) return "now";
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86400)} d`;
+}
+// A running time: 0:12, 4:05, 1:02:03.
+export function clock(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+}
+// A time of day, as the Inspector's "started": 14:02:31 (local time).
+export function timeOfDay(ms) {
+  const d = new Date(ms);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map(v => String(v).padStart(2, "0")).join(":");
+}
+// A path's last part, and the folder it's in ("" at the top).
+export const baseName = p => String(p).replace(/\/+$/, "").split("/").pop();
+export const parentOf = p => { const s = String(p).replace(/\/+$/, ""), i = s.lastIndexOf("/"); return i < 0 ? "" : s.slice(0, i); };
+// A folder written as people do: ~ for the home.
+export const tilde = (p, home) => home && (p === home || String(p).startsWith(home + "/")) ? "~" + String(p).slice(home.length) : String(p ?? "");
+
+// The icons comet draws (24-unit SVGs, tinted with the text color).
+export const ICON = {
+  alert: "mods/comet/icons/alert.svg", back: "mods/comet/icons/back.svg", gear: "mods/comet/icons/gear.svg",
+  eye: "mods/comet/icons/eye.svg", eyeOff: "mods/comet/icons/eye-off.svg", out: "mods/comet/icons/out.svg",
+  chevron: "mods/comet/icons/chevron.svg", check: "mods/comet/icons/check.svg", close: "mods/comet/icons/close.svg",
+  minus: "mods/comet/icons/minus.svg", plus: "mods/comet/icons/plus.svg",
+};

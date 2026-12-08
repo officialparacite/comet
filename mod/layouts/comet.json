@@ -1,0 +1,29 @@
+{
+  "id": "comet-root",
+  "type": "column",
+  "title": "Comet",
+  "titlebar": "none",
+  "traffic_lights": [
+    18,
+    18
+  ],
+  "theme": "ram",
+  "font": "JetBrains Mono",
+  "ui_font": "JetBrains Mono",
+  "background": "#0a100d",
+  "preview": "layouts/comet.svg",
+  "resizable": false,
+  "children": [
+    {
+      "id": "comet",
+      "type": "block",
+      "size": {
+        "weight": 1
+      },
+      "content": {
+        "mod": "comet"
+      },
+      "window_drag": true
+    }
+  ]
+}

@@ -1,0 +1,410 @@
+// A strict stand-in for Herdr's modules (gpui-kit, gpui-base, herdr) that
+// comet's mod runs in for its checks (verify.mjs). It refuses what Herdr
+// refuses, as far as a test can know it:
+// - a builder method gpui-kit.d.ts doesn't declare (the runtime has no such
+//   name), and arguments of the wrong kind (a color that isn't #hex, a length
+//   that isn't a finite number or "N%"/"Npx"/"Nrem", a corner in %, a
+//   motion on a property that can't move, an opacity outside 0..1);
+// - an element used twice; an entity mounted twice in one description;
+// - in render: cx.notify(), cx.new(), cx.focus_handle(), a focus(), a
+//   set_props(), ScrollHandle.new() (Herdr: "not allowed during render");
+// - a cx used after its call ended ("cx is no longer valid");
+// - run() of a Herdr command with an argument it doesn't take, an id that
+//   isn't a string, or a missing required one (Herdr's validate_args);
+// - a call spread over more than 65,535 arguments (Herdr's QuickJS);
+// and it notes what GPUI would do quietly: a hover light or a hover handler
+// on an element with no id, two hover handlers on one element (GPUI keeps one).
+// Nested views (cx.new) are views of their own: rebuilt when their entity's
+// set_props runs or a handler or task of theirs calls cx.notify(). Timers and
+// cx.sleep run on a fake clock the test moves (host.advance).
+// Everything lives on globalThis.__cometHost (made by newHost()).
+const H = () => globalThis.__cometHost;
+
+// ---------------------------------------------------------------- elements
+
+const HEX = /^#[0-9a-fA-F]{3,4}$|^#[0-9a-fA-F]{6}$|^#[0-9a-fA-F]{8}$/;
+const LEN_STR = /^-?\d+(\.\d+)?(px|rem|%)$/, ABS_STR = /^-?\d+(\.\d+)?(px|rem)$/;
+const MOTION = new Set(["opacity", "width", "height", "left", "top"]);
+const BUTTONS = new Set(["left", "right", "middle", "back", "forward"]);
+const fin = v => typeof v === "number" && Number.isFinite(v);
+const COLORS = new Set(["bg", "text_color", "border_color", "text_bg"]);
+const LENGTHS = new Set(["w", "h", "size", "left", "top", "right", "bottom", "min_w", "min_h", "max_w", "max_h", "inset", "m", "mt", "mb", "ml", "mr", "mx", "my",
+  "max_size", "min_size", "flex_basis"]);
+const DEFINITE = new Set(["p", "px", "py", "pl", "pr", "pt", "pb", "gap", "gap_x", "gap_y"]);
+const ABSOLUTE = new Set(["rounded", "rounded_t", "rounded_b", "rounded_l", "rounded_r", "rounded_tl", "rounded_tr", "rounded_bl", "rounded_br",
+  "border", "border_t", "border_b", "border_l", "border_r", "border_x", "border_y", "text_size"]);
+function check(kind, key, args) {
+  const bad = why => { throw new TypeError(`${kind}.${key}(${args.map(a => JSON.stringify(a)).join(", ")}): ${why} (Herdr refuses it)`); };
+  if (COLORS.has(key) && !(typeof args[0] === "string" && HEX.test(args[0]))) bad("not a #hex color");
+  if (LENGTHS.has(key) && !(fin(args[0]) || args[0] === "auto" || (typeof args[0] === "string" && LEN_STR.test(args[0])))) bad("not a length");
+  if (DEFINITE.has(key) && !(fin(args[0]) || (typeof args[0] === "string" && LEN_STR.test(args[0])))) bad("not a definite length");
+  if (ABSOLUTE.has(key) && !(fin(args[0]) || (typeof args[0] === "string" && ABS_STR.test(args[0])))) bad("not an absolute length");
+  if (key === "opacity" && !(fin(args[0]) && args[0] >= 0 && args[0] <= 1)) bad("an opacity is 0 to 1");
+  if (key === "font_weight" && !(fin(args[0]) && args[0] >= 100 && args[0] <= 900)) bad("a weight is 100 to 900");
+  if (key === "line_height" && !(fin(args[0]) || (typeof args[0] === "string" && LEN_STR.test(args[0])))) bad("not a line height");
+  if (key === "flex_grow" || key === "flex_shrink") { if (!fin(args[0])) bad("not a number"); }
+  if (key === "id" && !(typeof args[0] === "string" && args[0].length)) bad("an id is a non-empty string");
+  if (key === "key_context" && typeof args[0] !== "string") bad("not a context name");
+  if ((key === "spring" || key === "transition" || key === "loop") && !MOTION.has(args[0])) bad("that property can't move");
+  if (key === "spring" && args[1] !== undefined && (typeof args[1] !== "object" || Object.values(args[1]).some(v => !fin(v)))) bad("a spring's policy is numbers");
+  if (key === "transition" && !(fin(args[1]) || (args[1] && fin(args[1].duration)))) bad("a transition needs ms or {duration}");
+  if (key === "loop" && !(args[1] && fin(args[1].from) && fin(args[1].to))) bad("a loop needs {from, to}");
+  if ((key === "on_mouse_down" || key === "on_mouse_up" || key === "on_window_mouse_up") && !BUTTONS.has(args[0])) bad("no such mouse button");
+  if (key.startsWith("on_") && typeof args.at(-1) !== "function") bad("a handler is a function");
+}
+
+class Node {
+  constructor(kind) {
+    const h = H();
+    this.kind = kind; this.ops = []; this.kids = []; this.handlers = {}; this.used = false;
+    this.owner = h.rendering ?? null;
+    (h.made ??= { n: 0 }).n++;
+  }
+}
+const FIELDS = new Set(["kind", "ops", "kids", "handlers", "used", "owner", "node"]);
+function element(kind) {
+  const o = new Node(kind);
+  const p = new Proxy(o, {
+    get(t, key) {
+      if (key === "node") return t;
+      if (typeof key === "symbol" || key === "then" || key === "toJSON" || key === "__entity" || key === "__path") return undefined;
+      if (FIELDS.has(key)) return t[key];
+      const h = H();
+      if (!h.methods.has(key)) throw new TypeError(`${kind}.${key}() isn't a builder method gpui-kit.d.ts declares (Herdr has no such name)`);
+      return (...args) => {
+        check(kind, key, args);
+        if (key === "child") adopt(t, args[0]);
+        else if (key === "children") { if (args[0] == null || typeof args[0][Symbol.iterator] !== "function") throw new TypeError("children() takes a list"); for (const c of args[0]) adopt(t, c); }
+        else if (key === "when") { if (args[0]) { const r = args[1](p); if (r?.node !== t) throw new TypeError("when()'s branch must return the element"); } }
+        else if (key === "map") return args[0](p);
+        else if (key === "hover" || key === "active" || key === "focus") { t.ops.push([key]); args[0](element("style")); }
+        else if (key.startsWith("on_")) {
+          const name = key + (typeof args[0] === "string" ? ":" + args[0] : "");
+          if (name === "on_hover" && t.handlers[name]) (h.twoHovers ??= []).push(idOf(t) ?? kind);
+          t.handlers[name] = { fn: args.at(-1), owner: h.rendering ?? null };
+        } else t.ops.push([key, ...args]);
+        return p;
+      };
+    },
+  });
+  return p;
+}
+function adopt(t, c) {
+  if (c === null || c === undefined) throw new TypeError("a child can't be null");
+  if (typeof c === "string" || typeof c === "number" || typeof c === "boolean") { t.kids.push(String(c)); return; }
+  if (c.__entity) {
+    if (c.mounted === H().drawSerial) throw new TypeError("an entity can appear once per parent description (Herdr refuses a second mount)");
+    t.kids.push(c);
+    return;
+  }
+  const n = c.node;
+  if (!(n instanceof Node)) throw new TypeError("not an element");
+  if (n.used) throw new TypeError("an element used twice (it belongs to one place: Herdr throws)");
+  n.used = true;
+  t.kids.push(n);
+}
+export const idOf = n => n.ops.find(o => o[0] === "id")?.[1] ?? null;
+
+export class View { constructor(_props) {} }
+export const div = () => element("div");
+export const h_flex = () => element("h_flex");
+export const v_flex = () => element("v_flex");
+export const svg = path => { if (typeof path !== "string") throw new TypeError("svg() takes a path"); (H().assets ??= new Set()).add(path); const e = element("svg"); e.node.ops.push(["src", path]); return e; };
+export const image = path => { (H().assets ??= new Set()).add(path); const e = element("image"); e.node.ops.push(["src", path]); return e; };
+
+// Paths: every call is a native call in Herdr (counted).
+class PathB {
+  constructor(kind, w) { this.kind = kind; this.w = w; this.calls = []; }
+  op(name, ...v) {
+    for (const x of v) if (!(fin(x) || (typeof x === "string" && /^-?\d+(\.\d+)?%$/.test(x)))) throw new TypeError(`PathBuilder.${name}: ${JSON.stringify(x)} isn't a coordinate`);
+    H().pathCalls = (H().pathCalls ?? 0) + 1;
+    this.calls.push([name, ...v]);
+    return this;
+  }
+  move_to(x, y) { return this.op("move_to", x, y); }
+  line_to(x, y) { return this.op("line_to", x, y); }
+  curve_to(x, y, cx, cy) { return this.op("curve_to", x, y, cx, cy); }
+  cubic_bezier_to(x, y, ax, ay, bx, by) { return this.op("cubic_bezier_to", x, y, ax, ay, bx, by); }
+  arc_to(rx, ry, rot, large, sweep, x, y) { H().pathCalls++; this.calls.push(["arc_to", rx, ry, rot, large, sweep, x, y]); return this; }
+  close() { H().pathCalls++; this.calls.push(["close"]); return this; }
+  dash_array(v) {
+    if (!Array.isArray(v) || !v.every(x => fin(x) && x >= 0)) throw new TypeError("dash_array takes numbers");
+    if (this.kind !== "stroke") throw new TypeError("dashes are for strokes");
+    H().pathCalls++; this.dash = v; return this;
+  }
+  build() { H().pathCalls++; return Object.freeze({ __path: true, kind: this.kind, w: this.w, dash: this.dash ?? null, calls: this.calls }); }
+}
+export const PathBuilder = { fill: () => new PathB("fill"), stroke: w => { if (!fin(w) || w <= 0) throw new TypeError("stroke width"); return new PathB("stroke", w); } };
+globalThis.window = {
+  paint_path(path, color) {
+    if (!path?.__path) throw new TypeError("paint_path takes a built Path");
+    if (!(typeof color === "string" && HEX.test(color))) throw new TypeError("paint_path's background isn't a color");
+    const e = element("path");
+    e.node.ops.push(["path", path, color]);
+    return e;
+  },
+};
+
+// ---------------------------------------------------------------- views, contexts, phases
+
+const inRender = what => new Error(`${what} is not allowed during the render phase (Herdr)`);
+// A cx for one call of VIEW's (PHASE: "event", "render", "task"); stale after
+// it unless LASTING (an AsyncContext: init's, a task's, a timer's).
+function makeCx(view, phase, lasting = false) {
+  const h = H();
+  let live = true;
+  const ok = () => { if (!live && !lasting) throw new Error("cx is no longer valid: it was captured during an earlier call and used later (Herdr)"); if (view && h.dead?.has(view)) throw new Error("this copy is closed"); };
+  const cx = {
+    notify(target) {
+      ok();
+      if (h.phase === "render") throw inRender("cx.notify()");
+      if (target) { if (!target.__entity || target.released) throw new TypeError("cx.notify(entity) expects a live Entity"); dirty(target.view); }
+      else if (view) dirty(view);
+    },
+    spawn(fn) { ok(); return spawn(view, fn); },
+    sleep(ms = 0) { ok(); return new Promise(r => h.timers.push({ at: h.clock + ms, fn: () => r(), view, sleep: true })); },
+    timer: {
+      after(ms, fn) { ok(); const t = { at: h.clock + Math.max(0, ms), fn, view, cancelled: false }; h.timers.push(t); return { cancel() { t.cancelled = true; } }; },
+      every(ms, fn) { ok(); const t = { at: h.clock + ms, fn, view, every: ms, cancelled: false }; h.timers.push(t); return { cancel() { t.cancelled = true; } }; },
+    },
+    stop_propagation() { ok(); h.stopped = true; },
+    propagate() { ok(); h.stopped = false; },
+    phase() { return h.phase ?? "none"; },
+    focus_handle() {
+      ok();
+      if (h.phase === "render") throw inRender("cx.focus_handle()");
+      const fh = { focus() { if (h.phase === "render") throw inRender("FocusHandle.focus()"); h.keyboard = fh; (h.focusLog ??= []).push(view); },
+        is_focused: () => h.keyboard === fh, release: () => true };
+      return fh;
+    },
+    new(Class, props) {
+      ok();
+      if (h.phase === "render") throw inRender("cx.new()");
+      return mount(Class, props, view);
+    },
+    bind_keys(list) { ok(); if (h.phase === "render") throw inRender("cx.bind_keys()"); return list.length; },
+    read_from_clipboard: () => h.clipboard, write_to_clipboard: t => { h.clipboard = t; },
+    open_url: u => { (h.urls ??= []).push(u); },
+  };
+  return { cx, end: () => { live = false; } };
+}
+function dirty(view) { const h = H(); h.dirty.add(view); }
+function spawn(view, fn) {
+  const h = H(), { cx } = makeCx(view, "task", true);
+  const run = () => {
+    const was = [h.phase, h.copy];
+    h.phase = "task"; h.copy = copyOf(view);
+    try { const p = fn(cx); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
+    finally { [h.phase, h.copy] = was; }
+  };
+  run();
+  return { cancel() {} };
+}
+// A call into VIEW as Herdr makes it (PHASE), with its own cx.
+export function call(view, phase, fn, args = [], lasting = false) {
+  const h = H(), { cx, end } = makeCx(view, phase, lasting), was = [h.phase, h.copy];
+  h.phase = phase; h.copy = copyOf(view);
+  try { return fn(...args, cx); }
+  catch (e) { throw e; }
+  finally { [h.phase, h.copy] = was; end(); }
+}
+const copyOf = view => view ? (H().viewCopy.get(view) ?? null) : null;
+function mount(Class, props, parent) {
+  const h = H();
+  if (typeof Class !== "function") throw new TypeError("cx.new takes a View class");
+  const v = new Class(props);
+  h.viewCopy.set(v, copyOf(parent));
+  h.parents.set(v, parent);
+  const ent = { __entity: true, view: v, released: false, mounted: -1,
+    set_props(p) {
+      if (h.phase === "render") throw inRender("Entity.set_props()");
+      if (ent.released) throw new TypeError("this Entity has been released and can no longer be updated");
+      h.setProps.push(v);
+      if (typeof v.update === "function") call(v, "event", pp => v.update(pp), [p]);
+      dirty(v);
+    },
+    release() { ent.released = true; return true; } };
+  h.entities.set(v, ent);
+  dirty(v);
+  const { cx } = makeCx(v, "event", true), was = [h.phase, h.copy];
+  h.phase = "event"; h.copy = copyOf(v);
+  try { v.init?.(props, cx); } finally { [h.phase, h.copy] = was; }
+  return ent;
+}
+// A copy of the mod (a layout block or an overlay): its root view, made and initialized as Herdr does.
+export function open(Root, props) {
+  const h = H(), copy = { id: `copy${++h.copySerial}`, props: props ?? {} };
+  const v = new Root(undefined);
+  h.viewCopy.set(v, copy);
+  h.copies.set(copy.id, { copy, view: v });
+  dirty(v);
+  const { cx } = makeCx(v, "event", true), was = [h.phase, h.copy];
+  h.phase = "event"; h.copy = copy;
+  // Herdr gives init no props (read props() there).
+  try { v.init?.(undefined, cx); } finally { [h.phase, h.copy] = was; }
+  return v;
+}
+// Closing a copy (a layout switch drops it): close() with its 250 ms, then nothing of it runs.
+export async function closeCopy(view) {
+  const h = H();
+  const p = call(view, "event", cx => view.close?.(cx), [], true);
+  await p;
+  for (const [v, c] of h.viewCopy) if (c === h.viewCopy.get(view)) h.dead.add(v);
+  h.dead.add(view);
+  h.timers = h.timers.filter(t => !h.dead.has(t.view));
+  for (const w of h.core?.waiting ?? []) if (h.dead.has(w.view)) w.drop = true;
+}
+// A frame: every view whose description is stale is rendered again (in the render phase, its own cx).
+export function draw(root) {
+  const h = H();
+  h.drawSerial++;
+  const rendered = [];
+  const render = v => {
+    const was = [h.phase, h.copy, h.rendering];
+    const { cx, end } = makeCx(v, "render");
+    h.phase = "render"; h.copy = copyOf(v); h.rendering = v;
+    try {
+      const out = v.render(cx);
+      h.trees.set(v, typeof out === "string" ? out : out?.__entity ? out : out?.node ?? out);
+    } finally { [h.phase, h.copy, h.rendering] = was; end(); }
+    h.renders.set(v, (h.renders.get(v) ?? 0) + 1);
+    rendered.push(v);
+    h.dirty.delete(v);
+  };
+  const walk = v => {
+    if (h.dirty.has(v) || !h.trees.has(v)) render(v);
+    const seen = new Set();
+    const go = n => {
+      if (!n || typeof n === "string") return;
+      if (n.__entity) {
+        if (seen.has(n)) throw new TypeError("an entity mounted twice in one description");
+        seen.add(n);
+        n.mounted = h.drawSerial;
+        walk(n.view);
+        return;
+      }
+      for (const k of n.kids) go(k);
+    };
+    go(h.trees.get(v));
+  };
+  walk(root);
+  return rendered;
+}
+// The whole tree as drawn now, nested views resolved: [node, parent] pairs for lookups.
+export function tree(root) {
+  const h = H(), out = { root: null, parent: new Map(), all: [] };
+  const expand = (n, up) => {
+    if (!n || typeof n === "string") return n;
+    if (n.__entity) return expand(h.trees.get(n.view), up);
+    out.all.push(n);
+    if (up) out.parent.set(n, up);
+    n.kidsResolved = n.kids.map(k => expand(k, n));
+    return n;
+  };
+  out.root = expand(h.trees.get(root), null);
+  return out;
+}
+
+// ---------------------------------------------------------------- Herdr's own data and commands
+
+const copyProps = () => H().copy?.props ?? {};
+const read = (name, v) => { const h = H(); (h.reads ??= []).push({ name, phase: h.phase, view: h.rendering ?? null }); return v; };
+export const props = () => read("props", copyProps());
+export const spaces = () => read("spaces", JSON.parse(JSON.stringify(H().spaces ?? [])));
+// A shared value read in a render subscribes that view: a change redraws it (Herdr re-renders what read it).
+export const shared = k => { const h = H(); if (h.rendering) (h.sharedReaders ??= new Set()).add(h.rendering);
+  return read("shared", h.shared.has(k) ? JSON.parse(JSON.stringify(h.shared.get(k))) : null); };
+export const setShared = (k, v) => { const h = H(); if (h.phase === "render") (h.renderWrites ??= []).push(k);
+  const was = JSON.stringify(h.shared.get(k) ?? null); h.shared.set(k, v);
+  if (JSON.stringify(v ?? null) !== was) for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
+  return null; };
+export const layouts = () => read("layouts", [...(H().layoutNames ?? ["main", "ram", "comet"])]);
+export const settings = () => read("settings", { zoom: H().zoom ?? 1, font_family: "JetBrains Mono" });
+export const window_ = () => read("window", H().win === null ? null : { platform: "macos", titlebar: "none", buttons: false, maximized: false, fullscreen: false, active: true, visible: true, ...(H().win ?? {}) });
+export { window_ as window };
+export const theme = () => read("theme", {});
+export const home = () => H().home;
+export const appHome = () => `${H().home}/.config/herdr-app`;
+export const checking = () => Boolean(H().checking);
+export const nextCommand = () => new Promise(r => H().commandWaiters.push({ r, copy: H().copy }));
+export const openOverlay = spec => { const h = H(); h.overlays.push(spec); h.events.push(`open ${spec.props?.role ?? spec.mod}`); return `ov${h.overlays.length}`; };
+export const closeOverlay = id => { const h = H(); h.closedOverlays.push(id); h.events.push(`close ${id}`); return null; };
+export const notify = n => { H().notes.push(n); return "n1"; };
+export function run(name, args) {
+  const h = H();
+  if (args !== undefined && args !== null && (typeof args !== "object" || Array.isArray(args))) throw new Error(`${name}: arguments must be an object (Herdr)`);
+  const cmd = h.commands.find(c => c.name === name);
+  if (cmd) {
+    const names = new Set(cmd.args.map(a => a.name));
+    for (const k of Object.keys(args ?? {})) if (!names.has(k)) throw new Error(`${name} takes no argument ${k} (Herdr: valid are ${[...names].join(", ")})`);
+    for (const a of cmd.args) if (a.required && (args?.[a.name] === undefined || args?.[a.name] === null)) throw new Error(`${name} needs ${a.name} (Herdr)`);
+    for (const k of ["id", "pane", "space", "terminal", "target"]) if (args?.[k] !== undefined && args[k] !== null && typeof args[k] !== "string") throw new Error(`${name}: ${k} must be a string (Herdr)`);
+  } else if (!/^[a-z0-9-]+\.[a-z]/.test(name)) throw new Error(`unknown command ${name} (Herdr)`);
+  h.ran.push({ name, args: args ?? {} });
+  h.events.push(`run ${name}`);
+  return null;
+}
+export const hc = async args => { H().hcs.push(args); return { code: 1, stdout: "", stderr: "hc isn't part of comet's checks" }; };
+export async function exec(command, args = [], opts = {}) {
+  const h = H();
+  if (!Array.isArray(args) || args.some(a => typeof a !== "string")) throw new TypeError("exec's arguments are strings");
+  const rec = { command, args, opts, view: h.copy };
+  h.execs.push(rec);
+  if (h.core && command === `${h.home}/.local/bin/comet-core`) return h.core.exec(args, opts, rec);
+  throw new Error(`${command}: no such program here (comet's checks run only comet-core)`);
+}
+export const readTextFile = async () => null;
+export const writeTextFile = async () => { throw new Error("comet writes no files"); };
+export const watchFolder = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
+export const ScrollHandle = {
+  new() {
+    const h = H();
+    if (h.phase === "render") throw inRender("ScrollHandle.new()");
+    const s = { asked: [], scroll_to_item(i) { s.asked.push(i); (h.scrolls ??= []).push(i); }, offset: () => ({ x: 0, y: 0 }),
+      content_size: () => ({ width: 0, height: 0 }), viewport_size: () => ({ width: 0, height: 0 }), release: () => true };
+    return s;
+  },
+};
+
+// ---------------------------------------------------------------- the host
+
+// QuickJS's limit on a call's arguments (Herdr's engine refuses more than 65,535).
+const LIMIT = 65535;
+const push0 = Array.prototype.push, max0 = Math.max, min0 = Math.min;
+Array.prototype.push = function (...a) { if (a.length > LIMIT) throw new RangeError("too many arguments (Herdr's QuickJS)"); return push0.apply(this, a); };
+Math.max = (...a) => { if (a.length > LIMIT) throw new RangeError("too many arguments (Herdr's QuickJS)"); return max0(...a); };
+Math.min = (...a) => { if (a.length > LIMIT) throw new RangeError("too many arguments (Herdr's QuickJS)"); return min0(...a); };
+
+export function newHost(opts = {}) {
+  const h = {
+    methods: opts.methods, commands: opts.commands ?? [], home: opts.home ?? "/Users/owner",
+    clock: opts.clock ?? 1796731733998, phase: null, copy: null, rendering: null, copySerial: 0, drawSerial: 0,
+    dirty: new Set(), trees: new Map(), renders: new Map(), viewCopy: new Map(), parents: new Map(), entities: new Map(), copies: new Map(),
+    dead: new Set(), timers: [], errors: [], setProps: [], shared: new Map(), execs: [], ran: [], events: [], overlays: [], closedOverlays: [],
+    notes: [], hcs: [], commandWaiters: [], keyboard: null, spaces: opts.spaces ?? [], layoutNames: opts.layoutNames, zoom: opts.zoom ?? 1,
+    win: opts.win, checking: false, core: null, reads: [], pathCalls: 0,
+  };
+  globalThis.__cometHost = h;
+  return h;
+}
+// Move the fake clock by MS, running every timer and sleep due on the way, in time order.
+export async function advance(ms) {
+  const h = H(), end = h.clock + ms;
+  for (;;) {
+    await settle();
+    const due = h.timers.filter(t => !t.cancelled && t.at <= end).sort((a, b) => a.at - b.at)[0];
+    if (!due) break;
+    h.clock = Math.max(h.clock, due.at);
+    if (due.every) due.at += due.every; else h.timers.splice(h.timers.indexOf(due), 1);
+    if (h.dead.has(due.view)) continue;
+    if (due.sleep) { due.fn(); continue; }
+    const was = [h.phase, h.copy], { cx } = makeCx(due.view, "task", true);
+    h.phase = "task"; h.copy = copyOf(due.view);
+    try { const p = due.fn(cx); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
+    finally { [h.phase, h.copy] = was; }
+  }
+  h.clock = end;
+  await settle();
+}
+// Lets promises and their continuations run.
+export async function settle(n = 6) { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); }
