@@ -11,9 +11,6 @@ import {
 import { shown } from "./words.js";
 
 const NAME = 13 * U;
-// The box's colored layer: its fill and line fade together (the mockup's
-// fill 0.05 + 0.17 s and line 0.22 + 0.78 s are one layer's opacity).
-const layer = s => Math.max(0.3, Math.min(1, 0.34 + 0.66 * (s - 0.15) / 0.85));
 // A part's hover and click (ACT: the monitor's): its hint, and the Inspector.
 function live(el, it, depth, act, elId = it.id) {
   return el.id(elId)
@@ -94,13 +91,12 @@ function boxEl(b, act, sel) {
     return live(div().absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(r).bg(SENS_BG).border(1.8 * U).border_color(sel ? WHITE : RED)
       .hover(st => st.border_color(SENS_TEXT)), b, b.depth, act);
   }
-  let el = div().absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(r).bg(TILE_BG).border(1).border_color(sel ? WHITE : TILE_STROKE)
+  // Touched: its color, as bright as the touch is recent (the mockup's fill 0.05 + 0.17 s, line 0.22 + 0.78 s).
+  const c = b.did ? KIND[b.did] : null;
+  const el = div().absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(r)
+    .bg(c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG).border(c ? 1.5 * U : 1)
+    .border_color(sel ? WHITE : c ? mix(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE)
     .hover(st => st.border_color(MUTED));
-  if (b.did) {
-    const c = KIND[b.did];
-    el = el.child(div().id(`${b.id}#tint`).absolute().left(0).top(0).size_full().rounded(r).bg(alpha(c, 0.22)).border(1.5 * U).border_color(sel ? WHITE : c)
-      .opacity(layer(b.s)).transition("opacity", { duration: 1000, easing: "linear" }));
-  }
   return live(el, b, b.depth, act);
 }
 // A box's name, meter and count: above the trails, with the box's own color
@@ -142,14 +138,16 @@ const crumbEls = t => t.crumbs.map(c => div().absolute().left(c.x - 4 * U).top(c
 const R = 40 * U;
 function circleEl(c, act, sel) {
   const color = c.color, run = c.running, k = (x, y, d) => div().absolute().left(R + x - d / 2).top(R + y - d / 2).size(d).rounded_full();
-  const kids = [];
-  if (run) kids.push(k(0, 0, 76 * U).bg(alpha(color, 0.07)), k(0, 0, 48 * U).bg(alpha(color, 0.1)), k(0, 0, 28 * U).bg(alpha(color, 0.16)),
+  const kids = [], outsider = Boolean(c.pr.outside);
+  if (run && !outsider) kids.push(k(0, 0, 76 * U).bg(alpha(color, 0.07)), k(0, 0, 48 * U).bg(alpha(color, 0.1)), k(0, 0, 28 * U).bg(alpha(color, 0.16)),
     k(0, 0, 36 * U).border(1.5 * U).border_color(alpha(color, 0.45)));
   for (const h of c.head) kids.push(div().absolute().left(R + h.dx - h.r).top(R + h.dy - h.r).size(2 * h.r).rounded_full().bg(h.color ?? color).opacity(h.o));
   if (c.alert) kids.push(k(0, 0, 34 * U).border(2 * U).border_color(RED));
   const me = { ...c, id: `circle:${c.id}`, kind: "circle" };
-  kids.push(live(k(0, 0, 22 * U).bg(color).opacity(run ? 1 : 0.4), me, 10, act, `core:${c.id}`));
-  kids.push(k(0, 0, 8 * U).bg(BG));
+  // From outside the space (§13.4): a hollow gray ring, no glow, no trail.
+  kids.push(live(outsider ? k(0, 0, 22 * U).bg(BG).border(3 * U).border_color(color).opacity(run ? 1 : 0.4) : k(0, 0, 22 * U).bg(color).opacity(run ? 1 : 0.4),
+    me, 10, act, `core:${c.id}`));
+  if (!outsider) kids.push(k(0, 0, 8 * U).bg(BG));
   if (sel) kids.push(k(0, 0, 46 * U).border(2 * U).border_color(WHITE));
   if (c.count > 1) kids.push(k(14 * U, -12 * U, 18 * U).bg(color).border(2 * U).border_color(BG).flex().items_center().justify_center()
     .text_size(10 * U).font_weight(700).text_color(BG).child(num(c.count)));

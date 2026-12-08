@@ -21,6 +21,8 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
   const line = o => JSON.stringify({ comet: 1, ...o }) + "\n";
   const err = (code, message, help = "") => ({ code: 1, stdout: line({ kind: "error", code, message, help }), stderr: "" });
   const ok = o => ({ code: 0, stdout: line(o), stderr: "" });
+  // A program's answer comes after the call, as a real process's would (a macrotask, not at once).
+  const later = v => new Promise(r => setImmediate(() => r(v)));
   const core = {
     mode: "ok", spaces: new Set(spaces), pictures: [], waiting: [], always: new Set(always),
     settings: { trail: 8, kinds: KINDS.map(k => ({ ...k })) }, calls: [], refused: [], seen: [],
@@ -34,10 +36,10 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
     newest() { return core.pictures[core.pictures.length - 1] ?? null; },
     exec(args, _opts, rec) {
       core.calls.push(args);
-      if (core.mode === "missing") return Promise.reject(new Error("No such file or directory (os error 2)"));
-      if (core.mode === "garbled") return Promise.resolve({ code: 0, stdout: "not json\n", stderr: "" });
+      if (core.mode === "missing") return later().then(() => { throw new Error("No such file or directory (os error 2)"); });
+      if (core.mode === "garbled") return later({ code: 0, stdout: "not json\n", stderr: "" });
       const [cmd, ...rest] = args;
-      const refuse = why => { core.refused.push(args); return Promise.resolve(err("bad_args", why, "comet-core --help lists them")); };
+      const refuse = why => { core.refused.push(args); return later(err("bad_args", why, "comet-core --help lists them")); };
       const opts = (allowed, list) => {
         const o = {};
         for (let i = 0; i < list.length; i++) {
@@ -53,13 +55,13 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
         if (!o || !o.space) return refuse("next needs --space ID");
         if (o.after !== undefined && !/^\d+$/.test(o.after)) return refuse("--after wants a number");
         if (o.wait !== undefined && !/^\d+$/.test(o.wait)) return refuse("--wait wants seconds");
-        if (core.mode === "no_engine") return Promise.resolve(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
-        if (!core.spaces.has(o.space)) return Promise.resolve(err("no_space", `no space ${o.space}`));
+        if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
+        if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space}`));
         const after = o.after === undefined ? -1 : Number(o.after);
         const newer = () => core.pictures.find(p => p.seq > after);
         const answer = p => ok({ kind: "picture", ...JSON.parse(JSON.stringify(p)) });
         const now = newer();
-        if (now) return Promise.resolve(answer(now));
+        if (now) return later(answer(now));
         return new Promise(resolve => {
           const w = { view: rec?.view, drop: false, answer: late => {
             const p = newer() ?? (late ? core.newest() : null);
@@ -71,18 +73,18 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
       if (cmd === "seen") {
         const o = opts(["--space"], rest);
         if (!o || !o.space) return refuse("seen needs --space ID");
-        if (core.mode === "no_engine") return Promise.resolve(err("no_engine", "comet-core serve isn't running"));
+        if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running"));
         core.seen.push(o.space);
-        return Promise.resolve(ok({ kind: "seen", space: o.space }));
+        return later(ok({ kind: "seen", space: o.space }));
       }
       if (cmd === "always") {
-        if (rest.length === 0) return Promise.resolve(ok({ kind: "always", spaces: [...core.always] }));
+        if (rest.length === 0) return later(ok({ kind: "always", spaces: [...core.always] }));
         if (rest.length !== 2 || !["on", "off"].includes(rest[1])) return refuse("always ID on|off");
         if (rest[1] === "on") core.always.add(rest[0]); else core.always.delete(rest[0]);
-        return Promise.resolve(ok({ kind: "always", spaces: [...core.always] }));
+        return later(ok({ kind: "always", spaces: [...core.always] }));
       }
       if (cmd === "settings") {
-        const s = core.settings, answer = () => Promise.resolve(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })) }));
+        const s = core.settings, answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })) }));
         if (rest.length === 0) return answer();
         if (rest[0] === "trail" && rest.length === 2) {
           if (!/^\d+$/.test(rest[1]) || Number(rest[1]) < 2 || Number(rest[1]) > 50) return refuse("the trail is 2 to 50 files");
@@ -92,14 +94,14 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
         if (rest[0] === "kind" && rest.length === 3 && ["on", "off"].includes(rest[2])) {
           const k = s.kinds.find(x => x.kind === rest[1]);
           if (!k) return refuse(`no kind ${rest[1]}`);
-          if (rest[2] === "on" && !k.installed) return Promise.resolve(err("not_installed", `${k.name}'s watcher isn't installed`));
+          if (rest[2] === "on" && !k.installed) return later(err("not_installed", `${k.name}'s watcher isn't installed`));
           k.on = rest[2] === "on";
           return answer();
         }
         return refuse("settings [trail N | kind KIND on|off]");
       }
-      if (cmd === "doctor" && rest.length === 0) return Promise.resolve(ok({ kind: "doctor", checks: [] }));
-      if (cmd === "version" && rest.length === 0) return Promise.resolve(ok({ kind: "version", version: "0.1.0" }));
+      if (cmd === "doctor" && rest.length === 0) return later(ok({ kind: "doctor", checks: [] }));
+      if (cmd === "version" && rest.length === 0) return later(ok({ kind: "version", version: "0.1.0" }));
       return refuse(`no such command: ${cmd}`);
     },
   };

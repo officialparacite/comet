@@ -83,6 +83,7 @@ function element(kind) {
           if (name === "on_hover" && t.handlers[name]) (h.twoHovers ??= []).push(idOf(t) ?? kind);
           t.handlers[name] = { fn: args.at(-1), owner: h.rendering ?? null };
         } else t.ops.push([key, ...args]);
+        if (key === "tooltip") (h.tooltips ??= []).push(idOf(t) ?? kind);
         return p;
       };
     },
@@ -390,7 +391,9 @@ export function newHost(opts = {}) {
 // Move the fake clock by MS, running every timer and sleep due on the way, in time order.
 export async function advance(ms) {
   const h = H(), end = h.clock + ms;
-  for (;;) {
+  for (let n = 0; ; n++) {
+    // Timers that keep coming due at once are a busy loop (Herdr would spin on them too).
+    if (n > 20000) throw new Error(`timers keep coming due: a busy loop (over 20,000 in ${ms} ms)`);
     await settle();
     const due = h.timers.filter(t => !t.cancelled && t.at <= end).sort((a, b) => a.at - b.at)[0];
     if (!due) break;

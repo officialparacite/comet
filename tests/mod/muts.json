@@ -1,0 +1,482 @@
+[
+ [
+  "comment only (must survive)",
+  "layout.js",
+  "// Where everything goes on the map,",
+  "// (planted: a comment only) Where everything goes on the map,"
+ ],
+ [
+  "files out of name order",
+  "layout.js",
+  "    n.files.forEach((f, i) => placeFile(",
+  "    [...n.files].reverse().forEach((f, i) => placeFile("
+ ],
+ [
+  "a file box a size of its own",
+  "layout.js",
+  "x, y, w: TW, h: TH, entry: f,",
+  "x, y, w: TW + (f.did ? 2 : 0), h: TH, entry: f,"
+ ],
+ [
+  "the project's own files above its folders",
+  "layout.js",
+  "    const filesAt = y;",
+  "    const filesAt = top;"
+ ],
+ [
+  "meters against the busiest folder",
+  "layout.js",
+  "bar: share(f.score ?? 0, topFile), gone:",
+  "bar: share(f.score ?? 0, topDir), gone:"
+ ],
+ [
+  "meters not on a log scale",
+  "look.js",
+  "Math.min(1, Math.log1p(score) / Math.log1p(top))",
+  "Math.min(1, score / top)"
+ ],
+ [
+  "outside boxes against the files",
+  "layout.js",
+  "bar: share(f.score ?? 0, topOut), count:",
+  "bar: share(f.score ?? 0, topFile), count:"
+ ],
+ [
+  "brightness doesn't fade",
+  "look.js",
+  "REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age) / FADE_MS)",
+  "1"
+ ],
+ [
+  "a deleted file's name not crossed out",
+  "draw.js",
+  "  if (b.gone) t = t.line_through().opacity(0.6);",
+  ""
+ ],
+ [
+  "written drawn as read",
+  "look.js",
+  "export const KIND = { read: CYAN, write: AMBER, new: GREEN };",
+  "export const KIND = { read: CYAN, write: CYAN, new: GREEN };"
+ ],
+ [
+  "a sensitive file not red",
+  "draw.js",
+  ".bg(SENS_BG).border(1.8 * U).border_color(sel ? WHITE : RED)",
+  ".bg(TILE_BG).border(1.8 * U).border_color(sel ? WHITE : TILE_STROKE)"
+ ],
+ [
+  "no glow on a sensitive file",
+  "draw.js",
+  "  for (const b of L.oboxes) if (b.sensitive) kids.push(...glow(b, RED, 10 * U).slice(0, 1));\n",
+  ""
+ ],
+ [
+  "the outside band not dashed",
+  "draw.js",
+  ".border(1.2 * U).border_dashed()",
+  ".border(1.2 * U)"
+ ],
+ [
+  "no hidden-reads count",
+  "draw.js",
+  ".child(div().text_size(12 * U).text_color(DIM).child(num(b.hidden))));",
+  ".child(div().text_size(12 * U).text_color(DIM).child(\"\")));"
+ ],
+ [
+  "a folded field's rows each a path",
+  "draw.js",
+  "    for (const r of f.runs) p = p.move_to(r.x - DOT / 2, r.y).line_to(r.x + (r.n - 1) * f.pitch + DOT / 2, r.y);\n    out.push(window.paint_path(p.build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));",
+  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(DOT).dash_array([DOT, f.pitch - DOT]).move_to(r.x - DOT / 2, r.y).line_to(r.x + (r.n - 1) * f.pitch + DOT / 2, r.y).build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));"
+ ],
+ [
+  "lit cells not drawn",
+  "layout.js",
+  "        if (v > 0) lit.push(",
+  "        if (v > 1) lit.push("
+ ],
+ [
+  "no count badge on a folded folder",
+  "draw.js",
+  "const badge = folded ? num(c.count) : null,",
+  "const badge = null,"
+ ],
+ [
+  "no › before a folded folder's name",
+  "draw.js",
+  "  if (folded) out.push(svg(ICON.chevron)",
+  "  if (false) out.push(svg(ICON.chevron)"
+ ],
+ [
+  "a circle not at its last file's corner",
+  "layout.js",
+  ": { x: it.x + it.w - 28 * U, y: it.y + it.h - 26 * U };",
+  ": { x: it.x + it.w - 20 * U, y: it.y + it.h - 26 * U };"
+ ],
+ [
+  "Kiro not violet",
+  "layout.js",
+  "  if (/kiro/i.test(pr.agent)) return VIOLET;",
+  "  if (/kiro/i.test(pr.agent)) return OTHERS[0];"
+ ],
+ [
+  "the owner's own not white",
+  "layout.js",
+  "  if (!pr.agent) return WHITE;",
+  "  if (!pr.agent) return VIOLET;"
+ ],
+ [
+  "an ended circle not dim",
+  "draw.js",
+  ".bg(color).opacity(run ? 1 : 0.4), me, 10, act, `core:${c.id}`));",
+  ".bg(color).opacity(1), me, 10, act, `core:${c.id}`));"
+ ],
+ [
+  "no count bubble",
+  "draw.js",
+  "  if (c.count > 1) kids.push(",
+  "  if (c.count > 99999) kids.push("
+ ],
+ [
+  "springs on left only",
+  "draw.js",
+  ".spring(\"left\", { response: 200, damping: 1 }).spring(\"top\", { response: 200, damping: 1 })",
+  ".spring(\"left\", { response: 200, damping: 1 })"
+ ],
+ [
+  "a circle keyed by its place, not its id",
+  "draw.js",
+  "  return div().id(c.id).absolute().left(c.x - R)",
+  "  return div().absolute().left(c.x - R)"
+ ],
+ [
+  "trail dots not growing",
+  "layout.js",
+  "const d = (1.6 + 3.2 * t) * U,",
+  "const d = 3.2 * U,"
+ ],
+ [
+  "trail dots not every 10 px",
+  "layout.js",
+  "gap: Math.max(1, STEP - d), o: op, color });",
+  "gap: Math.max(1, STEP), o: op, color });"
+ ],
+ [
+  "no round dot on the files passed",
+  "layout.js",
+  "      crumbs.push({ x: p.x, y: p.y,",
+  "      if (false) crumbs.push({ x: p.x, y: p.y,"
+ ],
+ [
+  "no round dots beside the circle",
+  "layout.js",
+  "        c.head = back.out.map(",
+  "        c.head = [].map("
+ ],
+ [
+  "which kiro ran: the nearest, not the top",
+  "words.js",
+  "which ${shown(up[0].name)} ran",
+  "which ${shown(up[up.length - 1].name)} ran"
+ ],
+ [
+  "read said as written",
+  "words.js",
+  "export const DID = { read: \"read\", write: \"written\", new: \"made\" };",
+  "export const DID = { read: \"written\", write: \"written\", new: \"made\" };"
+ ],
+ [
+  "outside not said",
+  "words.js",
+  "${gone}${alert} · outside ${space}`, click };",
+  "${gone}${alert}`, click };"
+ ],
+ [
+  "the parent chain names the terminal's shell",
+  "words.js",
+  "  if (out.length && !out[0].parent) out.shift();\n",
+  ""
+ ],
+ [
+  "the tab said as its number only",
+  "words.js",
+  "/^\\d+$/.test(String(pr.tab)) ? `tab ${pr.tab}` : shown(pr.tab);",
+  "shown(pr.tab);"
+ ],
+ [
+  "writes drawn up in teal",
+  "draw.js",
+  ".w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(AMBER)",
+  ".w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(CYAN)"
+ ],
+ [
+  "no children in the Inspector",
+  "words.js",
+  "  const kids = (pic?.procs ?? []).filter(p => p.parent === pr.id)",
+  "  const kids = (pic?.procs ?? []).filter(p => p.parent === pr.id && false)"
+ ],
+ [
+  "next asked without --after",
+  "main.js",
+  "      if (this.seq !== null) args.push(\"--after\", String(this.seq));\n",
+  ""
+ ],
+ [
+  "comet-core found on PATH",
+  "engine.js",
+  "export const coreBin = () => `${home()}/.local/bin/comet-core`;",
+  "export const coreBin = () => \"comet-core\";"
+ ],
+ [
+  "asked again at once when the engine is down",
+  "main.js",
+  "await cx.sleep(a.code === \"missing\" ? 10000 : 3000);",
+  "await cx.sleep(a.code === \"missing\" ? 10000 : 0);"
+ ],
+ [
+  "no seen on close",
+  "main.js",
+  "    if (this.space && this.state === \"ok\") await core([\"seen\", \"--space\", this.space.id], 240);",
+  "    if (false) await core([\"seen\", \"--space\", this.space.id], 240);"
+ ],
+ [
+  "asks for another machine's space",
+  "main.js",
+  "    if (this.state === \"starting\") cx.spawn(async cx => this.loop(cx));",
+  "    if (this.state === \"starting\" || this.state === \"remote\") cx.spawn(async cx => this.loop(cx));"
+ ],
+ [
+  "a hidden window asks at full speed",
+  "main.js",
+  "      if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);\n",
+  ""
+ ],
+ [
+  "an engine that started again is ignored",
+  "main.js",
+  "  take(pic, cx) {\n    for (const k",
+  "  take(pic, cx) {\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    for (const k"
+ ],
+ [
+  "no notice when the engine is down",
+  "engine.js",
+  "if (code === \"no_engine\") return { line: \"comet's engine isn't running\",",
+  "if (code === \"no_engine\") return { line: \"\","
+ ],
+ [
+  "back always to ram",
+  "main.js",
+  "    if (typeof b === \"string\" && b && b !== \"comet\" && names.includes(b)) return b;",
+  ""
+ ],
+ [
+  "back to a layout that's gone",
+  "main.js",
+  "if (typeof b === \"string\" && b && b !== \"comet\" && names.includes(b)) return b;",
+  "if (typeof b === \"string\" && b && b !== \"comet\") return b;"
+ ],
+ [
+  "j steps two boxes",
+  "main.js",
+  "j: () => this.step(1, cx), down:",
+  "j: () => this.step(2, cx), down:"
+ ],
+ [
+  "] includes ended circles",
+  "main.js",
+  "const list = (this.L?.circles ?? []).filter(c => c.running).sort(",
+  "const list = (this.L?.circles ?? []).sort("
+ ],
+ [
+  "Esc doesn't clear",
+  "main.js",
+  "escape: () => this.clear(cx),",
+  "escape: () => null,"
+ ],
+ [
+  "Enter opens a sensitive file",
+  "main.js",
+  "    if (it.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }\n",
+  ""
+ ],
+ [
+  "Enter's tab not exec'd",
+  "main.js",
+  "argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]",
+  "argv: [\"sh\", \"-c\", EDIT, \"sh\", path]"
+ ],
+ [
+  "the editor's file split into words",
+  "main.js",
+  "eval \"exec ${VISUAL:-${EDITOR:-vi}} \\\\\"\\\\$p\\\\\"\"",
+  "eval \"exec ${VISUAL:-${EDITOR:-vi}} $p\""
+ ],
+ [
+  "w always switches on",
+  "main.js",
+  "    const on = !(this.always ?? this.pic?.space?.always ?? false);",
+  "    const on = true;"
+ ],
+ [
+  "a press drags the window",
+  "main.js",
+  "    cx.stop_propagation();\n    this.claim(cx);\n  }",
+  "    this.claim(cx);\n  }"
+ ],
+ [
+  "never takes the keyboard",
+  "main.js",
+  "  claim(_cx) { if (!this.closed && !this.kb.is_focused()) this.kb.focus(); }",
+  "  claim(_cx) { }"
+ ],
+ [
+  "leaving a part clears every hint",
+  "main.js",
+  "    this.hovers = on ? [...rest.filter(h => h.depth < depth), { it, depth }] : rest;",
+  "    this.hovers = on ? [...rest.filter(h => h.depth < depth), { it, depth }] : [];"
+ ],
+ [
+  "a hover redraws the map",
+  "main.js",
+  "    this.showHint(false);\n  }",
+  "    this.showHint(false);\n    this.map.set_props({ key: this.pk });\n  }"
+ ],
+ [
+  "a picture always redraws the top bar",
+  "main.js",
+  "top: !before || topKey(before) !== topKey(pic),",
+  "top: true,"
+ ],
+ [
+  "a double-click opens the file picked before",
+  "main.js",
+  "(found.kind === \"file\" || found.kind === \"out\")) { this.select(id, cx); this.edit(cx); return; }",
+  "(found.kind === \"file\" || found.kind === \"out\")) { this.edit(cx); return; }"
+ ],
+ [
+  "h folds nothing",
+  "main.js",
+  "    this.toggleFold(f.path, true, cx);\n  }\n  unfold(cx) {",
+  "  }\n  unfold(cx) {"
+ ],
+ [
+  "a click on a folded folder doesn't unfold it",
+  "main.js",
+  "    if (found.kind === \"folded\" && this.folded.has(found.path)) { this.toggleFold(found.path, false, cx); return; }\n",
+  ""
+ ],
+ [
+  "a step not brought into view",
+  "main.js",
+  "    if (reveal) this.mapPart?.scroll?.scroll_to_item(1);",
+  "    if (reveal) this.mapPart?.scroll?.scroll_to_item(0);"
+ ],
+ [
+  "the newest alert: the oldest",
+  "main.js",
+  "const a = [...list].sort((x, y) => y.at - x.at)[0]",
+  "const a = [...list].sort((x, y) => x.at - y.at)[0]"
+ ],
+ [
+  "the alert count not drawn",
+  "draw.js",
+  "  if (T.unseen > 0) kids.push(btn(",
+  "  if (T.unseen > 999) kids.push(btn("
+ ],
+ [
+  "missed N not drawn",
+  "draw.js",
+  "  if (T.missed > 0) kids.push(h_flex()",
+  "  if (T.missed > 99999) kids.push(h_flex()"
+ ],
+ [
+  "the mark not lit when on",
+  "draw.js",
+  ".child(svg(T.always ? ICON.eye : ICON.eyeOff)",
+  ".child(svg(ICON.eyeOff)"
+ ],
+ [
+  "no room for the window buttons",
+  "main.js",
+  "    return topBar({ left: Math.ceil(100 / (this.zoom || 1)),",
+  "    return topBar({ left: 0,"
+ ],
+ [
+  "the hint line drops the keys",
+  "main.js",
+  "[\"j k\", \"box\"], [\"[ ]\", \"circle\"],",
+  "[\"[ ]\", \"circle\"],"
+ ],
+ [
+  "settings: a kind not installed switches on",
+  "settings.js",
+  "      const can = k.installed || k.on;",
+  "      const can = true;"
+ ],
+ [
+  "settings: the trail past 50",
+  "settings.js",
+  "more: cx => trail < TRAIL_MAX && this.change(",
+  "more: cx => trail < TRAIL_MAX + 1 && this.change("
+ ],
+ [
+  "settings: no cost shown",
+  "settings.js",
+  "      const cost = [k.cost, rate].filter(Boolean).join(\" \\u00b7 \");",
+  "      const cost = \"\";"
+ ],
+ [
+  "settings: an older window stays",
+  "settings.js",
+  "    if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }\n",
+  ""
+ ],
+ [
+  "a long name not cut",
+  "draw.js",
+  "const room = b.w - 28 * U, name = fit(shown(b.name), NAME, room);",
+  "const room = b.w - 28 * U, name = shown(b.name);"
+ ],
+ [
+  "the frame narrower than what's in it",
+  "layout.js",
+  "    const w = depth === 0 ? maxW : Math.min(",
+  "    const w = depth === 0 ? maxW - 80 : Math.min("
+ ],
+ [
+  "three levels: a folded folder inside unfolded",
+  "layout.js",
+  "    if (depth > 0 && isFolded(n)) return measureFolded(n, maxW);",
+  "    if (depth > 1 && isFolded(n)) return measureFolded(n, maxW);"
+ ],
+ [
+  "another agent drawn in Kiro's violet",
+  "layout.js",
+  "  return OTHERS[(i < 0 ? others.length : i) % OTHERS.length];",
+  "  return VIOLET;"
+ ],
+ [
+  "an outsider drawn in its family's color",
+  "layout.js",
+  "  if (pr.outside) return GRAY;\n",
+  ""
+ ],
+ [
+  "an outsider's trail drawn",
+  "layout.js",
+  "    if (!pr.outside) trail(c, pr);",
+  "    trail(c, pr);"
+ ],
+ [
+  "a tooltip on a box",
+  "draw.js",
+  "    .hover(st => st.border_color(MUTED));\n  return live(el, b, b.depth, act);",
+  "    .hover(st => st.border_color(MUTED)).tooltip(b.path);\n  return live(el, b, b.depth, act);"
+ ],
+ [
+  "a shown hint not redrawn",
+  "main.js",
+  "    if (!force && key === this.hintKey) return;",
+  "    if (key === this.hintKey) return;"
+ ]
+]

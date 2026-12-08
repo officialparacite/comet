@@ -121,8 +121,9 @@ export class Monitor {
       await cx.sleep(a.code === "missing" ? 10000 : 3000);
     }
   }
+  // The engine's picture: always the newest it has (an engine started again
+  // counts from 1: its pictures are taken all the same, and asked after).
   take(pic, cx) {
-    if (this.seq !== null && Number(pic.seq) < this.seq) return;
     for (const k of ["files", "outside", "procs", "alerts"]) if (!Array.isArray(pic[k])) pic[k] = [];
     const before = this.pic;
     this.pic = pic;
@@ -158,19 +159,27 @@ export class Monitor {
   // Brightness fades over 30 s and a running circle's clock ticks: once a
   // second the map is laid out again for the time that passed, only while
   // something on it is still fading, and the window is on screen.
+  // Only while something fades does the map draw again (once a second); a
+  // running process's clock in the Inspector or on the hint line ticks alone.
+  warm() {
+    const now = this.now(), pic = this.pic;
+    return [...pic.files, ...pic.outside].some(f => f.last && now - f.last < FADE_MS + 1000)
+      || pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000);
+  }
+  ticking() {
+    const it = this.find(this.sel), top = this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null)?.it;
+    return Boolean((it?.kind === "circle" && it.pr?.running) || (top?.kind === "circle" && (top.pr?.running ?? true)) || (!it && this.pic?.procs.some(p => p.running)));
+  }
   keepFading(cx) {
     if (this.fading || !this.L || this.closed) return;
-    const now = this.now(), pic = this.pic;
-    const warm = [...pic.files, ...pic.outside].some(f => f.last && now - f.last < FADE_MS + 1000)
-      || pic.procs.some(p => p.running || (p.ended && now - p.ended < 6000));
-    if (!warm) return;
+    if (!this.warm() && !this.ticking()) return;
     this.fading = true;
     cx.timer.after(1000, cx => {
       this.fading = false;
       if (this.closed || !this.pic) return;
       if (hostWindow()?.visible === false) return;
-      this.relayout();
-      this.refresh({ map: true, insp: true, hint: true }, cx);
+      if (this.warm()) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+      else { this.refresh({ insp: true, hint: true }, cx); }
     });
   }
 

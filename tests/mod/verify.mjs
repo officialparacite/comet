@@ -19,7 +19,8 @@ const pass = what => { passed++; console.log(`PASS: ${what}`); };
 const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
 const U = 1.25;
 const at = n => ({ x: opv(n, "left"), y: opv(n, "top"), w: opv(n, "w") ?? opv(n, "size"), h: opv(n, "h") ?? opv(n, "size") });
-const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element"); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element");
+  assert.deepEqual(w.h.tooltips ?? [], [], "no tooltips anywhere: the hint line says it"); };
 // Every part with a hover light or a hover handler has an id (Herdr redraws a hover at once only there).
 function plainHovers(t) {
   return t.all.filter(n => (n.ops.some(o => o[0] === "hover") || n.handlers.on_hover) && !S.idOf(n)).map(n => n.kind);
@@ -48,6 +49,9 @@ const CAT = picture("scene-cat-read");
   noErrors(w);
   assert.deepEqual(plainHovers(t), [], "every hovered part has an id");
   const m = w.monitor(), L = m.L;
+  assert(m.state === "ok" && L, "the monitor asked comet-core (by its full path) and drew its picture");
+  assert.deepEqual(w.core.calls.filter(c => c[0] === "next").slice(0, 2), [["next", "--space", RIFT], ["next", "--space", RIFT, "--after", String(CAT.seq)]],
+    "it asked for the current picture, then for one newer than it");
   // Boxes in name order inside each folder, and all of one size.
   const files = L.boxes;
   assert(files.length >= 20);
@@ -68,23 +72,26 @@ const CAT = picture("scene-cat-read");
   pass("the scene: file boxes of one size, in name order inside their folder's box; the project's own files in a row at the frame's bottom");
 
   // Colors: read teal, written amber, new green, untouched dark; brighter when recent.
-  const tint = id => w.byId(`${id}#tint`, t);
+  const { mix } = w.mod.look;
+  const body = b => w.byId(b.id, t);
+  const shade = (b, c) => [mix("#16241c", c, 0.05 + 0.17 * b.s), mix("#16241c", c, 0.22 + 0.78 * b.s)];
   const err = L.boxes.find(b => b.path === "src/err.rs"), diff = L.boxes.find(b => b.path === "src/diff.rs");
   assert.equal(err.did, "write");
-  assert.equal(opv(tint(err.id), "border_color"), "#ffb547", "written: amber");
-  assert.equal(opv(tint(diff.id), "border_color"), "#6fe3d3", "read: teal");
-  const made = CAT.files.find(f => f.did === "new" && !f.folder);
-  assert.equal(opv(tint(`file:${made.path}`), "border_color"), "#7ee2a0", "new: green");
+  assert.deepEqual([opv(body(err), "bg"), opv(body(err), "border_color")], shade(err, "#ffb547"), "written: amber");
+  assert.deepEqual([opv(body(diff), "bg"), opv(body(diff), "border_color")], shade(diff, "#6fe3d3"), "read: teal");
+  const made = CAT.files.find(f => f.did === "new" && !f.folder), madeBox = L.boxes.find(b => b.path === made.path);
+  assert.deepEqual([opv(body(madeBox), "bg"), opv(body(madeBox), "border_color")], shade(madeBox, "#7ee2a0"), "new: green");
   // A deleted file's box stays a while, its name crossed out (DESIGN.md §13.3).
   const goneName = t.all.find(n => text(n) === made.path.split("/").pop() && has(n, "line_through"));
   assert(made.gone && goneName, "a deleted file's name is crossed out");
   const untouched = CAT.files.find(f => !f.folder && !f.did);
-  if (untouched) { const n = w.byId(`file:${untouched.path}`, t); assert.equal(tint(`file:${untouched.path}`), null); assert.deepEqual([opv(n, "bg"), opv(n, "border_color")], ["#16241c", "#22352a"]); }
-  // Brightness: full at a touch, fading over 30 s to a resting tint.
-  const older = L.boxes.filter(b => b.did).sort((a, b) => b.entry.last - a.entry.last);
-  const op1 = opv(tint(older[0].id), "opacity"), op2 = opv(tint(older.at(-1).id), "opacity");
-  assert(op1 >= op2, "the newest touch is the brightest");
-  assert(has(tint(older[0].id), "transition"), "brightness glides between redraws (a transition on opacity)");
+  if (untouched) { const n = w.byId(`file:${untouched.path}`, t); assert.deepEqual([opv(n, "bg"), opv(n, "border_color")], ["#16241c", "#22352a"], "untouched: dark"); }
+  // Brightness: full at a touch, fading over 30 s to a resting tint (15%).
+  const touched = L.boxes.filter(b => b.did).sort((a, b) => b.entry.last - a.entry.last);
+  for (const b of touched) assert(near(b.s, Math.max(0.15, 0.15 + 0.85 * (1 - (CAT.at - b.entry.last) / 30000)), 1e-9), `${b.path}: its brightness from how long ago`);
+  assert(touched[0].s > touched.at(-1).s, "the newest touch is the brightest");
+  const hot = L.boxes.find(b => b.hot);
+  if (hot) assert(t.all.some(n => near(opv(n, "left"), hot.x - 2 * U) && near(opv(n, "top"), hot.y - 2 * U)), "a box touched in the last second glows");
   pass("the scene: colors say what was done (amber written, teal read, green new, dark untouched), brightness how recently");
 
   // The meter: the busiest file's bar is full, every other one shorter, on a log scale.
@@ -94,6 +101,7 @@ const CAT = picture("scene-cat-read");
   for (const b of scored) assert(near(b.bar, Math.log1p(b.entry.score) / Math.log1p(top.entry.score), 1e-9), `${b.path}'s bar is log(1+score)/log(1+top)`);
   const outTop = L.oboxes.reduce((a, b) => (b.entry.score ?? 0) > (a.entry.score ?? 0) ? b : a);
   assert.equal(outTop.bar, 1, "outside boxes are compared among themselves");
+  for (const b of L.oboxes.filter(x => x.entry.score > 0)) assert(near(b.bar, Math.log1p(b.entry.score) / Math.log1p(outTop.entry.score), 1e-9), `${b.path}: against the busiest outside box`);
   pass("the scene: meters grow with how often (log scale), the busiest file full; outside boxes compared among themselves");
 
   // Folded folders: a field of dots (dashed rows in one path), lit cells as small boxes, a count badge, a chevron.
@@ -155,7 +163,8 @@ const CAT = picture("scene-cat-read");
   assert(tr, "a trail of several steps");
   const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").calls.some(c => c[0] === "curve_to"));
   assert(paths.length >= L.trails.reduce((a, x) => a + x.steps.length, 0), "a path for each step of each trail");
-  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].d >= tr.steps[i - 1].d, "bigger toward the circle");
+  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].d > tr.steps[i - 1].d, "bigger toward the circle");
+  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].o >= tr.steps[i - 1].o * 0.999 || tr.steps[i].o > 0.5, "brighter toward the circle");
   for (const s of tr.steps) assert(near(s.d + s.gap, 10 * U, 1e-9), "a dot every 10 px");
   assert(tr.crumbs.length >= 1, "a round dot on each file it passed");
   const withHead = L.circles.find(c => c.head.length);
@@ -176,6 +185,8 @@ const famSpace = riftSpace();
   // Nothing under the pointer: the keys.
   for (const k of ["j k", "[ ]", "l h", "w", "o", "esc"]) assert(hintText().includes(k), `the hint line lists ${k}`);
   // The mockup's own example.
+  const key4 = w.monitor().L.oboxes.find(b => b.sensitive);
+  assert(!key4.hot && t.all.some(n => near(opv(n, "left"), key4.x - 5 * U) && String(opv(n, "bg")).startsWith("#ff6b6b")), "a sensitive file glows red even seconds later");
   await w.hover("out:~/.ssh/id_ed25519");
   assert.equal(text(w.byId("hint-text")), "~/.ssh/id_ed25519 · read 4 s ago by cat (pid 5120), which kiro ran · sensitive: reading or writing it is an alert · outside rift");
   assert(hintText().endsWith("click  show in Inspector"), "and on the right what a click does");
@@ -216,6 +227,13 @@ const famSpace = riftSpace();
   await top("top-gear", /^comet's settings/, "open  o");
   await top("top-back", /^Back to RAM$/, "go back  ^b M");
   await top("band", /^Outside rift: files outside the project · 14,920 reads of the system's own files aren't drawn$/);
+  // Families: other agents in the order their terminals appeared (claude, the first after Kiro), a process from outside the space gray, without a trail.
+  const L2 = w.monitor().L, col = name => L2.circles.find(c => c.pr.name === name);
+  assert.equal(col("claude").color, "#6ec1ff", "another agent's family: the first of the other colors");
+  assert.equal(col("mdworker").color, "#7d8a83", "from outside the space: gray");
+  assert(!L2.trails.some(x => x.id === col("mdworker").id), "and without a trail");
+  const ring = w.byId(`core:${col("mdworker").id}`);
+  assert.deepEqual([opv(ring, "bg"), opv(ring, "border_color")], ["#0a100d", "#7d8a83"], "marked as outside: a hollow ring");
   noErrors(w);
   pass("the hint line: what's under the pointer in words (the mockup's \"~/.ssh/id_ed25519 · read 4 s ago by cat (pid 5120), which kiro ran · outside rift\"), what a click does on the right; the keys when it's on nothing; a part's hint under a deeper one comes back");
 }
@@ -295,6 +313,12 @@ const famSpace = riftSpace();
   assert(w.h.scrolls.length >= 3 && w.h.scrolls.every(i => i === 1), "each step brings the box into view (the scroll area's probe)");
   const probe = w.byId("map-scroll").kidsResolved[1], last = m.L.order.at(-1);
   assert(near(opv(probe, "left"), Math.max(0, last.x - 12 * U)) && near(opv(probe, "top"), Math.max(0, last.y - 12 * U)), "the probe sits on the picked box");
+  // A press on the monitor's parts stops before the block (window_drag would move the window); the top bar's empty part drags it.
+  for (const id of ["file:src/b.rs", "dir:src", "map-scroll", "comet-inspector", "comet-hint", "top-gear", "top-back", "top-mark"]) {
+    const hit = w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    assert(!hit.includes(w.tree().root), `a press on ${id} doesn't reach the window's drag`);
+  }
+  assert(w.bubble(w.byId("top-name"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }).includes(w.tree().root), "a press on the top bar's empty part does");
   // Mouse: a click on a box picks it; on the map's empty space clears.
   await w.click("file:src/b.rs");
   assert.equal(m.sel, "file:src/b.rs");
@@ -380,9 +404,18 @@ const famSpace = riftSpace();
   await w.key("escape");
   await w.key("a");
   assert.equal(m.sel, "out:~/.ssh/id_ed25519", "a: the newest alert's file");
+  const two = JSON.parse(JSON.stringify(FAM));
+  two.seq += 1;
+  two.alerts.unshift({ path: "~/.gitconfig", proc: FAM.procs.find(p => p.name === "git").id, at: FAM.at - 2000 });
+  two.alerts.push({ path: "$TMPDIR/rustdoctest", proc: FAM.procs.find(p => p.name === "cargo").id, at: FAM.at - 12000 });
+  w.core.push(two);
+  await w.frame();
+  await w.key("escape");
+  await w.key("a");
+  assert.equal(m.sel, "out:~/.gitconfig", "of several alerts, the newest");
   await w.key("escape");
   await w.click("top-alerts");
-  assert.equal(m.sel, "out:~/.ssh/id_ed25519", "a click on the alert count does the same");
+  assert.equal(m.sel, "out:~/.gitconfig", "a click on the alert count does the same");
   // o and the gear: comet's settings.
   w.h.overlays.length = 0;
   await w.key("o");
@@ -400,6 +433,24 @@ const famSpace = riftSpace();
   assert.equal(opv(w.byId("top-mark").kidsResolved[0], "src"), "mods/comet/icons/eye-off.svg");
   noErrors(w);
   pass("keys and their mouse ways: j k next/previous box (brought into view) and a click on a box; [ ] the running circles and a click on a circle; h l fold/unfold (a double-click folds, a click unfolds; target can't); Enter and a double-click open the file in $EDITOR in a tab of its own (refused for sensitive files, groups, folders); a and the alert count; o and the gear; w and the mark; Esc and a click on empty map; ctrl-b and other chords left to Herdr");
+}
+
+// ---- the top bar: room for the window buttons, the name, the counts, the buttons ----
+{
+  for (const z of [1, 0.7]) {
+    const w = await world({ pics: [FAM], zoom: z });
+    const top = w.byId("comet-top"), first = top.kidsResolved[0];
+    assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
+    assert.equal(S.idOf(top.kidsResolved[1]), "top-name");
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-name", "top-missed", "top-alerts", "top-mark", "top-gear", "top-back"], "the name, missed N, the alerts, the mark, the gear, ← RAM");
+    assert.equal(text(w.byId("top-alerts")), "1");
+    assert.equal(text(w.byId("top-missed")), "missed 120");
+    assert.equal(text(w.byId("top-back")), "RAM");
+    noErrors(w);
+  }
+  const w = await world({ pics: [CAT] });
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-name", "top-alerts", "top-mark", "top-gear", "top-back"], "no missed events: no missed N");
+  pass("the top bar: room for macOS's window buttons (100 points at any zoom), the space's name, missed N when the watcher dropped events, the red alert count, the always-watched mark, the gear and ← RAM");
 }
 
 // ---- ← RAM --------------------------------------------------------------------
@@ -438,6 +489,15 @@ const famSpace = riftSpace();
   w.core.timeout();
   await w.frame();
   assert.equal(w.monitor().seq, newer.seq);
+  // The engine started again: its pictures count from 1, and they're taken all the same.
+  w.core.pictures.length = 0;
+  const restarted = { ...picture("scene-busiest"), seq: 3 };
+  w.core.push(restarted);
+  w.core.timeout();
+  await w.frame();
+  assert.equal(w.monitor().seq, 3, "a picture from an engine that started again is drawn");
+  assert.equal(w.monitor().L.oboxes.length, restarted.outside.length);
+  assert.deepEqual(nexts().at(-1), ["next", "--space", RIFT, "--after", "3"], "and asked after");
   // Closing (a layout switch ends the copy): seen, then nothing more.
   const before = w.core.calls.length;
   await S.closeCopy(w.root);
