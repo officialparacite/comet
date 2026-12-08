@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Comet: at boot (and when installed), makes the folder /var/run/comet
+     (root's, 755) and, in this order:
+       events.pipe  the main watcher's pipe (comet.watch)
+       close.pipe   the "exact changes" watcher's pipe (comet.watch.close)
+                    each the owner's (@UID@:@GID@), 600
+       user/        the owner's folder (700), where comet-core makes the want files
+     The want files can only be made once user/ is there, so the pipes are
+     always there before a watcher can start, and launchd never makes a plain
+     file in a pipe's place (phase 0 met that race when the want file lived
+     in the owner's home). /var/run empties at every boot, and the want files
+     with it. Root owns the folder, so no program running as the owner can
+     swap a pipe for a link. It runs root's own /bin/sh with the script below,
+     nothing from the owner's home. (watch/mac/fill.sh writes this from the
+     .in file.) -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.pipes</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>set -e; d=/var/run/comet; u=$d/user; /usr/bin/install -d -o root -g wheel -m 755 "$d"; for n in events close; do p=$d/$n.pipe; if [ -L "$p" ] || { [ -e "$p" ] &amp;&amp; [ ! -p "$p" ]; }; then /bin/rm -f "$p"; fi; [ -p "$p" ] || /usr/bin/mkfifo -m 600 "$p"; /usr/sbin/chown @UID@:@GID@ "$p"; /bin/chmod 600 "$p"; done; if [ -L "$u" ] || { [ -e "$u" ] &amp;&amp; [ ! -d "$u" ]; }; then /bin/rm -f "$u"; fi; /usr/bin/install -d -o @UID@ -g @GID@ -m 700 "$u"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>

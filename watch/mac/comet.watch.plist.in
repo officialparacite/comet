@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Comet's main watcher on the Mac: Apple's eslogger, as root, writing file
+     and process events as JSON lines into /var/run/comet/events.pipe (made by
+     comet.pipes), which comet-core reads as the owner.
+
+     The default kinds: files opened (read or write: open's fflag), made,
+     renamed, deleted, linked, copied (clone, copyfile), cut short (truncate),
+     their mode or owner changed (setmode, setowner), and programs starting
+     and ending (exec, fork, exit). The other kinds the owner can switch on
+     each have a watcher of their own (comet.watch.<kind>), so one switched
+     off costs nothing.
+
+     eslogger is this job's program itself: macOS gives Endpoint Security only
+     to a job whose own program has Full Disk Access (phase 0: started from a
+     /bin/sh script, eslogger was refused).
+
+     launchd starts it while /var/run/comet/user/want exists; comet.stop ends
+     it once that file is gone. (eslogger doesn't end when its pipe's reader
+     goes, and launchd doesn't stop a running job when its PathState turns
+     false.) -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>open</string>
+    <string>create</string>
+    <string>rename</string>
+    <string>unlink</string>
+    <string>link</string>
+    <string>clone</string>
+    <string>copyfile</string>
+    <string>truncate</string>
+    <string>setmode</string>
+    <string>setowner</string>
+    <string>exec</string>
+    <string>fork</string>
+    <string>exit</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/events.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>

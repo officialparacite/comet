@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Comet's "exact changes" watcher on the Mac: eslogger's close events
+     alone, into /var/run/comet/close.pipe. A close says whether the file was
+     changed while it was open (`modified`), so comet can tell a file really
+     written from one only opened for writing. Over half of all the events the
+     Mac makes are closes, so this one is off until the owner switches it on.
+     launchd starts it while /var/run/comet/user/want-close exists; comet.stop
+     ends it once that file is gone. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch.close</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>close</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/close.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.close.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want-close</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Comet: stops a watcher when comet-core lets it go. eslogger doesn't end
+     when its pipe's reader goes (phase 0: it carries on), and launchd never
+     stops a running job when its PathState changes, so root has to end it.
+     launchd runs this whenever the owner's folder /var/run/comet/user changes
+     (a want file made or removed) and once a minute. For each watcher and its
+     want file (comet.watch: want; comet.watch.close: want-close):
+       - a want file comet-core stopped renewing (it touches each one every
+         20 s while it wants that watcher) for over a minute is removed;
+       - with no want file, that watcher's eslogger gets TERM; launchd doesn't
+         start it again, since the want file isn't there.
+     So if comet-core dies, eslogger ends within about two minutes. It runs
+     root's own /bin/sh with the script below, nothing from the owner's home,
+     and it never follows a link the owner left in place of a want file.
+     ThrottleInterval 1: launchd otherwise waits up to 10 s between runs, and
+     a watcher let go then ran on for up to 25 s.
+     (watch/mac/fill.sh writes this from the .in file.) -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.stop</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>for x in comet.watch:want comet.watch.close:want-close; do j=${x%%:*}; w=/var/run/comet/user/${x#*:}; if [ -f "$w" ] &amp;&amp; [ ! -L "$w" ] &amp;&amp; [ -n "$(/usr/bin/find "$w" -mmin +1 2&gt;/dev/null)" ]; then /bin/rm -f "$w"; fi; if [ ! -e "$w" ] &amp;&amp; [ ! -L "$w" ]; then /bin/launchctl kill TERM "system/$j" &gt;/dev/null 2&gt;&amp;1 || true; fi; done; exit 0</string>
+  </array>
+  <key>WatchPaths</key>
+  <array>
+    <string>/var/run/comet/user</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>ThrottleInterval</key>
+  <integer>1</integer>
+</dict>
+</plist>
