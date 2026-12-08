@@ -1,0 +1,57 @@
+{
+  "note": "Hand-written Herdr state for mac-scene.jsonl.gz (tests/scene.sh): the space rift and its two terminals, shaped as herdr-app ls, hc ls --json and hc events --json (its first line) print them. t1 is Kiro's (its shell 37301 ran the program kiro, 37303); t2 is the owner's (its shell 37300 ran nvim). The ids are made up.",
+  "herdr-app ls": {
+    "spaces": [
+      {
+        "id": "sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4",
+        "name": "rift",
+        "folder": "/private/var/folders/00/owner/T/comet-scene.km0A2o/rift",
+        "machine": null,
+        "active": true,
+        "tabs": [
+          {
+            "id": "tb7e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b",
+            "name": "1",
+            "active": true,
+            "settled": true,
+            "terminals": [
+              {"terminal": "t1", "pane": 1, "app": "kiro-cli", "name": "kiro", "status": "working", "sub_agents": []},
+              {"terminal": "t2", "pane": 2, "app": null, "name": "zsh", "status": null, "sub_agents": []}
+            ]
+          }
+        ]
+      }
+    ],
+    "recent": []
+  },
+  "hc ls --json": {
+    "terminals": [
+      {"address": "t1", "agent": "kiro-cli", "cwd": "/private/var/folders/00/owner/T/comet-scene.km0A2o/rift", "state": "live", "status": "working", "turn": 1, "where": "rift / 1"},
+      {"address": "t2", "agent": "zsh", "cwd": "/private/var/folders/00/owner/T/comet-scene.km0A2o/rift", "state": "live", "status": null, "turn": 0, "where": "rift / 1"}
+    ]
+  },
+  "hc events --json": {
+    "channel": null,
+    "seq": 0,
+    "terminals": [
+      {
+        "address": "t1",
+        "pid": 37301,
+        "labels": {"herdr.space": "sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4", "herdr.tab": "tb7e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b", "where": "rift / 1"},
+        "foreground": {"argv": ["kiro"], "cwd": "/private/var/folders/00/owner/T/comet-scene.km0A2o/rift", "name": "kiro", "pid": 37303},
+        "state": "live",
+        "status": {"app": "kiro-cli", "state": "working"},
+        "created_ms": 1796731733000
+      },
+      {
+        "address": "t2",
+        "pid": 37300,
+        "labels": {"herdr.space": "sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4", "herdr.tab": "tb7e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b", "where": "rift / 1"},
+        "foreground": {"argv": ["bash"], "cwd": "/private/var/folders/00/owner/T/comet-scene.km0A2o/rift", "name": "bash", "pid": 37300},
+        "state": "live",
+        "status": null,
+        "created_ms": 1796731733500
+      }
+    ]
+  }
+}

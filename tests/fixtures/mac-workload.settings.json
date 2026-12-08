@@ -1,0 +1,9 @@
+{
+  "sensitive": [
+    "$TMPDIR/comet-workload.mg4Z0t/fakehome/.ssh",
+    "~/.ssh",
+    ".env",
+    ".env.*"
+  ],
+  "kinds": ["close", "write"]
+}

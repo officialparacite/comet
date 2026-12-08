@@ -1,0 +1,44 @@
+[package]
+name = "comet-core"
+version = "0.1.0"
+edition = "2021"
+description = "Comet's engine: turns the watcher's file and process events into the pictures comet's Herdr mod draws"
+license = "MIT"
+publish = false
+
+[lib]
+name = "comet_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "comet-core"
+path = "src/main.rs"
+
+# Makes a test recording safe to keep (tests/fixtures): see src/scrub.rs.
+[[bin]]
+name = "comet-scrub"
+path = "src/bin/comet-scrub.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# preserve_order: the cleaner writes each line back with its keys in eslogger's order.
+serde_json = { version = "1", features = ["preserve_order"] }
+# Errors that read like rustc's and nushell's, as rift's do.
+miette = { version = "7", features = ["fancy"] }
+thiserror = "2"
+# Recordings are kept gzipped.
+flate2 = "1"
+# .gitignore's rules, as ripgrep reads them.
+ignore = "0.4"
+
+[profile.release]
+opt-level = 3
+strip = true
+
+# Tests replay tens of thousands of events: build them with some speed, and
+# the crates they use (serde_json above all) with full speed.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

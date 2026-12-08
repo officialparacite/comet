@@ -1,0 +1,23 @@
+//! comet-core: comet's engine. It turns the watcher's file and process
+//! events into the pictures comet's Herdr mod draws (DESIGN.md §7).
+//!
+//! Phase 1 runs it on recordings (`replay`); phase 2 adds live input and the
+//! socket on top of the same engine.
+pub mod engine;
+pub mod err;
+pub mod event;
+pub mod herdr;
+pub mod listing;
+pub mod merge;
+pub mod picture;
+pub mod procs;
+pub mod replay;
+pub mod scrub;
+pub mod settings;
+pub mod space;
+pub mod temp;
+pub mod time;
+pub mod touch;
+
+#[cfg(test)]
+mod rules_tests;

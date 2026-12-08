@@ -1,0 +1,44 @@
+{
+  "note": "Hand-written Herdr state for mac-workload.jsonl.gz (tests/workload.sh under eslogger): the made-up space workload, whose folder is the workload's project, and one terminal, t1, marked as Kiro's, whose shell is the workload script itself (45998). The ids are made up.",
+  "herdr-app ls": {
+    "spaces": [
+      {
+        "id": "sp0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+        "name": "workload",
+        "folder": "/private/var/folders/00/owner/T/comet-workload.mg4Z0t/project",
+        "machine": null,
+        "active": true,
+        "tabs": [
+          {
+            "id": "tb0123456789abcdef0123456789abcdef",
+            "name": "1",
+            "active": true,
+            "settled": true,
+            "terminals": [{"terminal": "t1", "pane": 1, "app": "kiro-cli", "name": "kiro", "status": "working", "sub_agents": []}]
+          }
+        ]
+      }
+    ],
+    "recent": []
+  },
+  "hc ls --json": {
+    "terminals": [
+      {"address": "t1", "agent": "kiro-cli", "cwd": "/private/var/folders/00/owner/T/comet-workload.mg4Z0t/project", "state": "live", "status": "working", "turn": 1, "where": "workload / 1"}
+    ]
+  },
+  "hc events --json": {
+    "channel": null,
+    "seq": 0,
+    "terminals": [
+      {
+        "address": "t1",
+        "pid": 45998,
+        "labels": {"herdr.space": "sp0a1b2c3d4e5f60718293a4b5c6d7e8f9", "herdr.tab": "tb0123456789abcdef0123456789abcdef", "where": "workload / 1"},
+        "foreground": {"argv": ["bash"], "cwd": "/private/var/folders/00/owner/T/comet-workload.mg4Z0t/project", "name": "bash", "pid": 45998},
+        "state": "live",
+        "status": {"app": "kiro-cli", "state": "working"},
+        "created_ms": 1796723340000
+      }
+    ]
+  }
+}

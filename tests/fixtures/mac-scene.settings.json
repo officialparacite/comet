@@ -1,0 +1,16 @@
+{
+  "sensitive": [
+    "$TMPDIR/comet-scene.km0A2o/fakehome/.ssh",
+    "~/.ssh",
+    "~/.gnupg",
+    "~/.aws",
+    "~/.config/gh",
+    "~/.netrc",
+    "~/.git-credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/Library/Keychains",
+    ".env",
+    ".env.*"
+  ]
+}

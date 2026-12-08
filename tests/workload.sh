@@ -6,9 +6,9 @@
 # Makes ROOT (default: a new folder under $TMPDIR), then runs each step below
 # as one process of its own: a small sh records the step's name, its pid and
 # its parent's pid in ROOT/manifest.tsv, then execs the step's command, so the
-# command keeps that pid. tests/check_workload.py holds what each step should
-# make a watcher report (by step name, paths from ROOT) and checks a watcher's
-# recording against it.
+# command keeps that pid. core/tests/recordings.rs (the_workload_checks) holds
+# what each step should make a watcher report (by step name, paths from ROOT)
+# and checks the recording kept in tests/fixtures against it.
 #
 # ROOT/project stands for a space's folder; ROOT/fakehome/.ssh/id_ed25519 is a
 # fake secret (never a real one); ROOT/outside is outside the project. It

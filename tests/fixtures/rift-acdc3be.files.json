@@ -1,0 +1,28 @@
+{
+  "note": "The project's files when mac-scene and mac-cargo-test began: the 22 files rift tracks at commit acdc3be (git ls-tree -r --name-only acdc3be), empty but for .gitignore's text, and .git. What .git held then isn't known; the recordings show what was touched in it. mac-cargo-test began with a target/ already built, whose files aren't known either.",
+  "files": {
+    ".git/": null,
+    ".gitignore": "__pycache__/\n/target/\n",
+    "Cargo.lock": null,
+    "Cargo.toml": null,
+    "DESIGN.md": null,
+    "README.md": null,
+    "docs/herdr-feature-request.md": null,
+    "docs/protocol.md": null,
+    "features.md": null,
+    "src/diff.rs": null,
+    "src/err.rs": null,
+    "src/main.rs": null,
+    "src/patch.rs": null,
+    "src/proto.rs": null,
+    "src/review.rs": null,
+    "src/run.rs": null,
+    "src/scan.rs": null,
+    "src/syntax.rs": null,
+    "src/timing.rs": null,
+    "tests/bench.py": null,
+    "tests/compare.py": null,
+    "tests/e2e.py": null,
+    "tests/oldgit.sh": null
+  }
+}

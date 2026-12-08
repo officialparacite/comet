@@ -1,0 +1,18 @@
+{
+  "note": "The workload project's files when mac-workload began: the ones tests/workload.sh makes before anything is watched for.",
+  "files": {
+    "src/a.txt": "a\n",
+    "src/b.txt": "b\n",
+    "src/c.txt": "c\n",
+    "src/d.txt": "d\n",
+    "src/old.txt": "old\n",
+    "src/gone.txt": "gone\n",
+    "src/copyme.txt": "copyme\n",
+    "src/linkme.txt": "linkme\n",
+    "src/walk1.txt": "1\n",
+    "src/walk2.txt": "2\n",
+    "src/walk3.txt": "3\n",
+    "src/walk4.txt": "4\n",
+    "src/walk5.txt": "5\n"
+  }
+}

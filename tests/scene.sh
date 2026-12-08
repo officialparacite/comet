@@ -14,8 +14,10 @@
 # (close.pipe), each into its own raw file in a private folder; the want files
 # are renewed every 15 s, then removed. OUT_DIR gets the raw recordings, and
 # scene.json: the shells' pids, the folders, the fake secret and the times.
-# Clean them with tests/scrub_recording.py before anything goes into the repo:
-# the raw files hold every program's activity on this machine.
+# Clean them with comet-scrub (core/src/scrub.rs:
+#   cargo run --release --manifest-path core/Cargo.toml --bin comet-scrub -- RAW OUT --pid PID ...)
+# before anything goes into the repo: the raw files hold every program's
+# activity on this machine.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:?usage: scene.sh OUT_DIR}
