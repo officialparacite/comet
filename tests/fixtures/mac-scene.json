@@ -1,0 +1,22 @@
+{
+  "space": {
+    "name": "rift",
+    "folder": "/private/var/folders/00/owner/T/comet-scene.km0A2o/rift"
+  },
+  "secret": "/private/var/folders/00/owner/T/comet-scene.km0A2o/fakehome/.ssh/id_ed25519",
+  "terminals": [
+    {
+      "role": "kiro",
+      "agent": "kiro",
+      "shell_pid": 37301
+    },
+    {
+      "role": "owner",
+      "agent": null,
+      "shell_pid": 37300
+    }
+  ],
+  "started_ms": 1796731733998,
+  "ended_ms": 1796731748725,
+  "note": "tests/scene.sh's two shells stand in for two Herdr terminals of the space rift: kiro's (agent kiro) and the owner's."
+}
