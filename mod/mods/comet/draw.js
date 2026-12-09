@@ -190,18 +190,17 @@ function boxTop(b, V = AT_100) {
   return out;
 }
 
-// A trail: a dashed path per step (square dots, growing and brightening toward the circle), a round dot on
-// each file it passed. Its dots scale with the zoom (as many on a step at any zoom), never under 1.2 px, and
-// only the steps in the region are built.
-export const dashOf = (d, gap, V) => { const dd = Math.max(1.2, d * V.z); return [dd, Math.max(0.5, (d + gap) * V.z - dd)]; };
+// A trail: a solid line, one path a step (thin where it started, wider and brighter toward the circle), in
+// its circle's color. Its width scales with the zoom, never under 1.2 px, and only the steps in the region are
+// built.
+export const widthOf = (d, V) => Math.max(1.2, d * V.z);
 const stepIn = (V, x0, y0, cx, cy, x1, y1) => inR(V, Math.min(x0, cx, x1), Math.min(y0, cy, y1), Math.max(x0, cx, x1) - Math.min(x0, cx, x1),
   Math.max(y0, cy, y1) - Math.min(y0, cy, y1));
 function trailEls(t, L, V = AT_100) {
   const out = [], z = V.z;
   if (t.older && t.older.segs.some(s => stepIn(V, ...s))) {
     // (Its steps join end to end: one move, then a curve a step.)
-    const [d, gap] = dashOf(t.older.d, t.older.gap, V);
-    let p = PathBuilder.stroke(d).dash_array([d, gap]), ex = NaN, ey = NaN;
+    let p = PathBuilder.stroke(widthOf(t.older.d, V)), ex = NaN, ey = NaN;
     for (const [x0, y0, cx, cy, x1, y1] of t.older.segs) {
       if (x0 !== ex || y0 !== ey) p = p.move_to(x0 * z, y0 * z);
       p = p.curve_to(x1 * z, y1 * z, cx * z, cy * z);
@@ -211,18 +210,11 @@ function trailEls(t, L, V = AT_100) {
   }
   for (const s of t.steps) {
     if (!stepIn(V, s.x0, s.y0, s.cx, s.cy, s.x1, s.y1)) continue;
-    const [d, gap] = dashOf(s.d, s.gap, V);
-    const p = PathBuilder.stroke(d).dash_array([d, gap]).move_to(s.x0 * z, s.y0 * z).curve_to(s.x1 * z, s.y1 * z, s.cx * z, s.cy * z).build();
+    const p = PathBuilder.stroke(widthOf(s.d, V)).move_to(s.x0 * z, s.y0 * z).curve_to(s.x1 * z, s.y1 * z, s.cx * z, s.cy * z).build();
     out.push(window.paint_path(p, s.color).absolute().left(0).top(0).w(L.w * z).h(L.h * z).opacity(s.o));
   }
   return out;
 }
-const crumbEls = (t, V = AT_100) => {
-  const d = Math.max(3, 8 * U * V.z), out = [];
-  for (const c of t.crumbs) if (inR(V, c.x - 4 * U, c.y - 4 * U, 8 * U, 8 * U))
-    out.push(div().absolute().left(c.x * V.z - d / 2).top(c.y * V.z - d / 2).size(d).rounded_full().bg(c.color).opacity(c.o));
-  return out;
-};
 
 // A circle's name tag (layout px): above it, or below it for every other circle on one box (so neighbours'
 // tags don't cover each other); the picked one's a little further off. What the canvas's pointer finds too.
@@ -242,8 +234,6 @@ function circleEl(c, act, sel, V = AT_100) {
   const kids = [], outsider = Boolean(c.pr.outside);
   if (run && !outsider && V.glows) kids.push(k(0, 0, 76 * U).bg(alpha(color, 0.07)), k(0, 0, 48 * U).bg(alpha(color, 0.1)), k(0, 0, 28 * U).bg(alpha(color, 0.16)),
     k(0, 0, 36 * U).border(Math.max(1, 1.5 * U * q)).border_color(alpha(color, 0.45)));
-  if (V.glows) for (const h of c.head) kids.push(div().absolute().left(Rq + h.dx * z - h.r * q).top(Rq + h.dy * z - h.r * q).size(2 * h.r * q).rounded_full()
-    .bg(h.color ?? color).opacity(h.o));
   if (c.alert) kids.push(k(0, 0, 34 * U).border(Math.max(1, 2 * U * q)).border_color(RED));
   const me = { ...c, id: `circle:${c.id}`, kind: "circle" };
   // From outside the space (§13.4): a hollow gray ring, no glow, no trail.
@@ -296,7 +286,6 @@ export function mapContent(L, ui) {
   for (const c of cards) kids.push(...cardTop(c, V));
   for (const b of boxes) kids.push(...boxTop(b, V));
   for (const b of oboxes) kids.push(...boxTop(b, V));
-  for (const t of L.trails) kids.push(...crumbEls(t, V));
   // (Drawn at its own size, as the map was before the canvas: the circles too.)
   if (!ui.view) kids.push(circlesContent(L, ui));
   return div().id("map-content").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
@@ -621,7 +610,6 @@ export function stripEl(S, ui) {
     .on_hover((on, cx) => act.hover(S.more, 2, on, cx)));
   // The round dots the trails left on its boxes, and the trails' ties to the canvas (canvas.js tieEls: a nested view of
   // their own, ui.ties, which moves with the canvas's view).
-  for (const t of ui.trails ?? []) for (const c of t.scrumbs ?? []) kids.push(div().absolute().left(c.x - 4 * U).top(c.y - 4 * U).size(8 * U).rounded_full().bg(c.color).opacity(c.o));
   if (ui.ties) kids.push(ui.ties);
   // Its circles: small, glowing while they run, dim when ended, a ring round the picked one (no tags: the hint line names them).
   for (const c of S.circles) {

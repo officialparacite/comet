@@ -170,20 +170,29 @@ const CAT = picture("scene-cat-read");
   assert(cat.alert && !cat.running, "cat read the key: an alert, and it has ended");
   pass("the scene: circles at the bottom right of their last file, keyed by their ids with springs, bright while running and dim after, count bubbles, Kiro violet and the owner white");
 
-  // Trails: a dashed path per step (square dots), growing and brightening toward the circle; round dots on the files passed and beside the circle.
+  // Trails (the owner, Dec 10: "Let's not have dotted trails"): a solid line, one path a step, along the same
+  // curves, in the circle's color, wider and brighter toward the circle, ending HEAD_GAP short of it; no dots.
   const tr = L.trails.find(x => x.steps.length >= 2);
   assert(tr, "a trail of several steps");
-  const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").calls.some(c => c[0] === "curve_to"));
-  assert(paths.length >= L.trails.reduce((a, x) => a + x.steps.length, 0), "a path for each step of each trail");
-  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].d > tr.steps[i - 1].d, "bigger toward the circle");
+  const curves = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(c => c[0] === "curve_to"));
+  assert.equal(curves.length, L.trails.reduce((a, x) => a + x.steps.length + (x.older ? 1 : 0), 0), "a path for each step of each trail");
+  assert(curves.every(n => opv(n, "path").kind === "stroke" && opv(n, "path").dash === null), "each a solid stroke: no dashes");
+  for (const x of L.trails) for (const s of x.steps) assert(curves.some(n => n.ops.find(o => o[0] === "path")[2] === s.color && near(opv(n, "path").w, s.d, 1e-9)), "drawn in its color and width");
+  for (const x of L.trails) { const c = L.circles.find(k => k.id === x.id); if (!c.alert) assert(x.steps.every(s => s.color === c.color), `${c.pr.name}: its trail in its circle's color`); }
+  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].d > tr.steps[i - 1].d, "wider toward the circle");
   for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].o >= tr.steps[i - 1].o * 0.999 || tr.steps[i].o > 0.5, "brighter toward the circle");
-  for (const s of tr.steps) assert(near(s.d + s.gap, 10 * U, 1e-9), "a dot every 10 px");
-  assert(tr.crumbs.length >= 1, "a round dot on each file it passed");
-  const withHead = L.circles.find(c => c.head.length);
-  assert(withHead, "a circle with round dots just behind it");
-  const headEl = w.byId(withHead.id, t);
-  assert(headEl.kidsResolved.some(k => k?.ops?.some(o => o[0] === "rounded_full")), "they're round, and move with the circle (its children)");
-  pass("the scene: trails as a dashed path per step (square-ended), dots growing toward the circle every 10 px, round dots beside the circle and on each file passed");
+  assert(L.trails.every(x => !("crumbs" in x) && !("scrumbs" in x)) && L.circles.every(c => !("head" in c)), "no dots: on the files passed, on the strip, beside the circle");
+  const mapEl = w.byId("map-content", t), inMap = []; (function go(x) { if (!x || typeof x === "string") return; inMap.push(x); for (const k of x.kidsResolved ?? []) go(k); })(mapEl);
+  assert(mapEl && !inMap.some(n => has(n, "rounded_full")), "no round element in the map's layer (the circles are drawn above it)");
+  let ends = 0;
+  for (const x of L.trails) {
+    const c = L.circles.find(k => k.id === x.id), s = x.steps.at(-1), gap = Math.hypot(s.x1 - c.x, s.y1 - c.y);
+    if (gap > 2 * 16 * U) continue;
+    assert(gap <= 16 * U + 0.05 && gap > 16 * U * 0.8, `${c.pr.name}: the line stops the head gap (20 px) short of its circle (${gap})`);
+    ends++;
+  }
+  assert(ends >= 2, "trails reaching their circles");
+  pass("the scene: trails as solid lines, a stroke a step (no dashes, no dots), in the circle\x27s color, wider and brighter toward the circle, stopping 20 px short of it");
 }
 
 // ---- the hint line: what the pointer is on, in words, and what a click does --
@@ -1722,8 +1731,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     is("chevrons", chevrons.length > 0, NAME * z >= 9);
     const field = L.fields[0], fbox = world_.find(n => near(opv(n, "left"), field.x * z, 1e-9) && near(opv(n, "top"), field.y * z, 1e-9) && near(opv(n, "w"), field.w * z, 1e-9));
     if (whole || fbox) assert.equal(opv(fbox, "bg"), 7 * z >= 2 ? "#16241c" : w.mod.look.mix("#16241c", field.color, 0.06 + 0.24 * field.s), `${z}: the folded field ${7 * z >= 2 ? "with dots" : "tinted"}`);
-    const crumbs = world_.filter(n => has(n, "rounded_full"));
-    assert((crumbs.length || !whole) && crumbs.every(n => opv(n, "size") >= 3 - 1e-9), `${z}: the trails' round dots 3 px at the least`);
+    assert(!world_.some(n => has(n, "rounded_full")), `${z}: no trail dots (solid lines)`);
     for (const c of L.circles.filter(c => c.running && !c.pr.outside)) {
       const el = w.byId(c.id, t);
       if (el) assert.equal(el.kidsResolved.some(k => String(opv(k, "bg")).endsWith("12")), z >= 0.4, `${z}: ${c.pr.name}'s glow`);
@@ -1736,8 +1744,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       && near(opv(title, "top"), NAME * z >= 9 ? (src.y + 12 * U) * z : src.y * z + (42 * U * z - 9 * 1.25) / 2, 1e-9), `${z}: at ${NAME * z >= 9 ? "the map's size" : "9 px, in its title strip's middle"}`);
     const cores = L.circles.map(c => w.byId(`core:${c.id}`, t)).filter(Boolean);
     assert(cores.length && cores.every(n => opv(n, "size") >= 8 - 1e-9), `${z}: the circles' cores 8 px at the least`);
-    const dashes = world_.filter(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to"));
-    assert(dashes.length && dashes.every(n => opv(n, "path").dash[0] >= 1.2 - 1e-9), `${z}: trail dots 1.2 px at the least`);
+    const lines = world_.filter(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to"));
+    assert(lines.length && lines.every(n => opv(n, "path").dash === null && opv(n, "path").w >= 1.2 - 1e-9), `${z}: trail lines solid, 1.2 px wide at the least`);
+    for (const x of L.trails) for (const st of x.steps) if (lines.some(n => n.ops.find(o => o[0] === "path")[2] === st.color && opv(n, "path").calls[0][1] === st.x0 * z))
+      assert(lines.some(n => near(opv(n, "path").w, Math.max(1.2, st.d * z), 1e-9)), `${z}: a step's width follows the zoom`);
     noErrors(w);
   }
   // A circle's tag: above it (below for every other circle on one box), the picked one's a little further off;
@@ -1771,7 +1781,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const byId = id => nodes.find(n => S.idOf(n) === id);
   assert(L.boxes.every(b => byId(b.id)?.handlers.on_hover && byId(b.id).handlers.on_click && opv(byId(b.id), "left") === b.x), "at its own size: every box, with its handlers");
   assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nodes.filter(n => has(n, "text_bg")).length === L.boxes.length + L.oboxes.length, "its circles (with springs) and every name");
-  pass("what each zoom draws: no text under 9 px; names from about 55%, tags from 60%, counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined), folder names kept at 9 px while their strip holds them; circles' cores 8 px and trail dots 1.2 px at the least; the top bar, Inspector and hint line never zoom");
+  pass("what each zoom draws: no text under 9 px; names from about 55%, tags from 60%, counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined), folder names kept at 9 px while their strip holds them; circles' cores 8 px and trail lines 1.2 px wide at the least, no trail dots; the top bar, Inspector and hint line never zoom");
 }
 {
   // The dot grid (Matrix's: 26 px at 100%, #1d3026, 2.2 px dots): one path of dashed rows over the canvas, the
@@ -2265,11 +2275,11 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const t = await w.frame(), L = w.monitor().L;
   const long = L.trails.filter(x => x.older);
   assert(long.length >= 10, `${long.length} long trails`);
-  for (const x of long) assert(x.steps.length === 8 && x.older.segs.length >= 30 && x.crumbs.length === 8, `${x.id}: ${x.steps.length} + ${x.older.segs.length}`);
+  for (const x of long) assert(x.steps.length === 8 && x.older.segs.length >= 30, `${x.id}: ${x.steps.length} + ${x.older.segs.length}`);
   const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(c => c[0] === "curve_to"));
   assert.equal(paths.length, L.trails.reduce((a, x) => a + x.steps.length + (x.older ? 1 : 0), 0), "a path a step, one for the older steps");
   const old = paths.find(n => opv(n, "path").calls.filter(c => c[0] === "curve_to").length >= 30);
-  assert(old && opv(old, "path").dash, "the older steps dashed as the rest");
+  assert(old && opv(old, "path").kind === "stroke" && opv(old, "path").dash === null, "the older steps a solid line as the rest");
   assert.equal(opv(old, "path").calls.filter(c => c[0] === "move_to").length, 1, "joined end to end: one move, a curve a step");
   noErrors(w);
 }
@@ -3634,7 +3644,7 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert.equal(S0.circles.find(c => c.id === RUSTC)?.on.path, "target", "rustc (in target/debug) on the strip's target");
   const rg = m.L.trails.find(t => t.id === RG);
   assert(rg && rg.ties.length === 1 && rg.ties[0].p.strip && !rg.ties[0].q.strip && rg.ties[0].last && !rg.steps.length, "rg's step from src/fs (on the strip) to tcp.rs: a tie");
-  assert(rg.scrumbs.length === 1 && !rg.crumbs.length, "its round dot on the strip's box it passed");
+  assert(!("scrumbs" in rg) && !("crumbs" in rg), "no round dots (solid lines)");
   noErrors(w);
 }
 {
@@ -3689,7 +3699,7 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert(sc2.x === sc.x && sc2.y === sc.y && Math.hypot(end(half())[0] - strip0[0], end(half())[1] - strip0[1]) <= 24 * U2, "the strip's end where it was (by its circle)");
   // A step from the strip back to a map circle (back: b.rs, then udp.rs): a tie, stopping short of the circle at its zoom.
   const bt = m.L.trails.find(t => t.id === BACK), bc = m.L.circles.find(c => c.id === BACK);
-  assert(bt && bt.ties.length === 1 && bt.ties[0].p.strip && !bt.ties[0].q.strip && bt.scrumbs.length === 1, "back's trail: a tie from the strip, its round dot on the strip's box");
+  assert(bt && bt.ties.length === 1 && bt.ties[0].p.strip && !bt.ties[0].q.strip, "back's trail: a tie from the strip");
   // A long trail (22 steps zigzagging between udp.rs on the map and b.rs on the strip): its newest 8 ties each a path,
   // the older ones in one.
   const lt = m.L.trails.find(t => t.id === LONG);
@@ -3706,8 +3716,10 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   w.core.push({ ...P, seq: P.seq + 50 });
   await w.frame();
   assert(w.rendered.map(v => v.constructor.name).includes("TiesPart"), `a picture redraws the strip's ties: ${w.rendered.map(v => v.constructor.name)}`);
-  // The strip's dots: drawn on its boxes.
-  assert(sub(w.byId("strip")).some(n => near(opv(n, "left"), bt.scrumbs[0].x - 4 * U2) && near(opv(n, "top"), bt.scrumbs[0].y - 4 * U2) && opv(n, "size") === 8 * U2), "a round dot on b.rs's box");
+  // The ties solid (the owner, Dec 10: no dotted trails), in their colors; no round dots on the strip's boxes.
+  const tieLines = ["strip-ties", "map-ties"].flatMap(id => sub(w.byId(id)).filter(n => n.kind === "path"));
+  assert(tieLines.length && tieLines.every(n => opv(n, "path").kind === "stroke" && opv(n, "path").dash === null), "the ties solid lines on both halves");
+  assert(!sub(w.byId("strip")).some(n => has(n, "rounded_full") && near(opv(n, "size"), 8 * U2)), "no round dot on b.rs's box");
   // Under the circles: the canvas's half is in the map's layer before them.
   const layer = w.byId("map-world"), kids = layer.kidsResolved.map(k => S.idOf(k) ?? "");
   assert(kids.indexOf("map-ties") >= 0 && kids.indexOf("map-ties") < kids.length - 1, `the ties under the circles: ${kids}`);
