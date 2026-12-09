@@ -565,6 +565,13 @@ fn exact_changes_hold_whichever_pipe_comes_first() {
     f.watcher("close.pipe", &[close(4, t, "src/e.rs")]);
     let q = f.next_until(&q, |r| did(r, "src/e.rs") == "write");
     assert_eq!(did(&q, "src/b.rs"), "write");
+    // vim ends: its file is closed as it does, and that close comes after the exit.
+    let t = now_ms();
+    let exit = line_at(105, t - 10, 4600, SHELL, start, "/usr/bin/vim", json!({"exit": {"stat": 0}}));
+    f.watcher("events.pipe", &[open(104, t - 30, "README.md"), exit]);
+    std::thread::sleep(Duration::from_millis(300));
+    f.watcher("close.pipe", &[close(5, t - 20, "README.md")]);
+    f.next_until(&q, |r| did(r, "README.md") == "write");
     assert!(f.stop().success());
 }
 

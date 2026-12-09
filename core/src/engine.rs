@@ -17,9 +17,13 @@ pub const SILENT_NS: i64 = 600 * NS_PER_S;
 
 /// Exact changes: a close saying the file changed, from a process with no
 /// opening to write of that file yet, waits this long for that opening
-/// (taken then as if it had come first). The close and the open come on
-/// two watchers' pipes, each with delays of its own (phase 0 saw up to a
-/// quarter of a second on one), so a close can overtake its open.
+/// (taken then as if it had come first); and a process's openings to write
+/// wait this long after its exit for their closes. The close comes on a
+/// watcher's pipe of its own, the opening and the exit on another, each
+/// with delays of its own (phase 0 saw up to a quarter of a second on one),
+/// so a close can overtake its opening, or be overtaken by its exit (a
+/// program's files are closed as it ends: in a recording, 3 of 10 changed
+/// files were closed within 50 ms of their program's exit).
 pub const EARLY_CLOSE_NS: i64 = 2 * NS_PER_S;
 
 /// A space's name, folder, and its terminals' (address, tab, agent).
@@ -87,6 +91,9 @@ pub struct Engine {
     early: HashMap<(Pidx, String), (i64, i64)>,
     /// The same closes in the order they came, to let them go in time.
     early_order: VecDeque<(i64, Pidx, String)>,
+    /// Processes that ended with openings to write pending, and the clock
+    /// when they did: their closes may still come (EARLY_CLOSE_NS).
+    ended_pending: VecDeque<(i64, Pidx)>,
     /// Live (serve): processes are real, so a silent one can be checked for.
     pub live: bool,
     /// Live: the system's process tree, a pid's parents nearest first, for
@@ -134,6 +141,7 @@ impl Engine {
             pending: HashMap::new(),
             early: HashMap::new(),
             early_order: VecDeque::new(),
+            ended_pending: VecDeque::new(),
             live: false,
             ancestry: None,
         }
@@ -162,7 +170,8 @@ impl Engine {
         }
         self.let_early_go(now);
         let procs = &self.procs;
-        self.pending.retain(|&p, _| !procs.list[p].free && procs.list[p].ended.is_none());
+        let closing: HashSet<Pidx> = self.ended_pending.iter().map(|e| e.1).collect();
+        self.pending.retain(|&p, _| !procs.list[p].free && (procs.list[p].ended.is_none() || closing.contains(&p)));
         loop {
             let mut freed = 0;
             for i in (0..self.procs.list.len()).rev() {
@@ -392,7 +401,10 @@ impl Engine {
             }
             What::Exit => {
                 self.procs.exit(p, t);
-                self.pending.remove(&p);
+                // Its closes may still come, a little behind on their pipe.
+                if self.pending.contains_key(&p) {
+                    self.ended_pending.push_back((self.clock.max(self.ticked), p));
+                }
                 // Its openings came before its exit (one pipe keeps its order):
                 // a close still waiting for one waits in vain.
                 if !self.early.is_empty() {
@@ -507,7 +519,7 @@ impl Engine {
             w.tick(clock);
         }
         let now = clock.max(self.ticked);
-        if self.early_order.front().is_some_and(|c| now - c.0 > EARLY_CLOSE_NS) {
+        if self.early_order.front().is_some_and(|c| now - c.0 > EARLY_CLOSE_NS) || self.ended_pending.front().is_some_and(|e| now - e.0 > EARLY_CLOSE_NS) {
             self.let_early_go(now);
         }
     }
@@ -527,6 +539,15 @@ impl Engine {
         }
         if self.early.is_empty() {
             self.early_order.clear();
+        }
+        while let Some(&(ended, p)) = self.ended_pending.front() {
+            if now - ended <= EARLY_CLOSE_NS {
+                break;
+            }
+            self.ended_pending.pop_front();
+            if self.procs.list[p].ended.is_some() {
+                self.pending.remove(&p);
+            }
         }
     }
 
@@ -620,7 +641,7 @@ impl Engine {
         for w in &mut self.watched {
             w.tick(now);
         }
-        if !self.early_order.is_empty() {
+        if !self.early_order.is_empty() || !self.ended_pending.is_empty() {
             self.let_early_go(now);
         }
     }

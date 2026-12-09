@@ -373,6 +373,29 @@ fn exact_changes_a_close_that_comes_before_its_opening_waits_for_it() {
 }
 
 #[test]
+fn exact_changes_a_close_that_comes_after_its_programs_exit_still_counts() {
+    // A program's files are closed as it ends: on the close watcher's pipe,
+    // a little behind, the close can come after the exit.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let ed = family(&mut s, "ed");
+    s.open(10, &ed, "/w/p/src/a.rs", true);
+    s.open(11, &ed, "/w/p/src/b.rs", true);
+    s.exit(30, &ed);
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    s.at(29, ed.clone(), close("/w/p/src/a.rs"));
+    let p = s.pic(100);
+    assert_eq!(file(&p, "src/a.rs")["did"], "write", "{}", file(&p, "src/a.rs"));
+    assert_eq!(circle(&p, "ed")["written"], 1);
+    // 2 s on, its openings are let go: a close later than that changes nothing.
+    s.pic(2_200);
+    assert_eq!(s.e.held().pending, 0);
+    s.at(29, ed.clone(), close("/w/p/src/b.rs"));
+    assert_eq!(file(&s.pic(2_300), "src/b.rs")["did"], "read");
+}
+
+#[test]
 fn write_calls_count_when_switched_on() {
     let mut settings = Settings::defaults(Platform::Mac);
     settings.kinds = vec!["write".into()];
