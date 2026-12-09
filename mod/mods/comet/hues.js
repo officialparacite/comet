@@ -9,6 +9,7 @@
 // - with more circles than hues, the hue freed longest ago is used again.
 // Outsiders take none: they stay gray rings (procColor).
 import { PALETTE, GRAY, DIM, KEEP_MS } from "./look.js";
+import { rests, agentShells } from "./comets.js";
 
 export class Hues {
   constructor(palette = PALETTE) {
@@ -31,7 +32,10 @@ export class Hues {
   take(pic, now) {
     const live = new Set();
     // (A circle: a process that touched a file, `at`, still on the map.)
-    for (const pr of pic?.procs ?? []) if (!pr.outside && pr.at && (pr.running || (pr.ended != null && now - pr.ended < KEEP_MS))) live.add(pr.id);
+    const shells = agentShells(pic?.procs);
+    for (const pr of pic?.procs ?? []) if (!pr.outside && pr.at && !shells.has(pr.id) && (pr.running || (pr.ended != null && now - pr.ended < KEEP_MS))) live.add(pr.id);
+    // (And the agents and shells resting in the strip, which may have touched nothing themselves: comets.js rests.)
+    for (const id of rests(pic, now).keys()) live.add(id);
     for (const [id, h] of this.of) {
       if (live.has(id)) continue;
       this.of.delete(id);

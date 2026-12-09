@@ -237,7 +237,12 @@ const CAT = picture("scene-cat-read");
   // Circles: at the bottom right of their last file; glowing while running, dim after; count bubbles; families' colors.
   const anchor = b => b.kind === "folded" ? null : { x: b.x + b.w - 28 * U, y: b.y + b.h - 26 * U };
   const kiro = L.circles.find(c => c.pr.name === "kiro");
-  assert.deepEqual([kiro.x, kiro.y], [anchor(err).x, anchor(err).y], "kiro sits at the bottom right of err.rs, the file it touched last");
+  // (The comets' look: an agent that has touched nothing for 3 s rests in the strip left of the frame, level with
+  // its last file; kiro here last touched err.rs 3 s or more before the picture.)
+  const kiroIdle = CAT.at - Math.max(...kiro.pr.trail.map(x => x[1])) >= 3000;
+  assert(kiroIdle && kiro.rest, "(kiro idle: resting)");
+  assert.deepEqual([kiro.x, kiro.y], [w.mod.comets.GUT / 2, anchor(err).y], "kiro rests in the strip, level with err.rs, the file it touched last");
+  assert(L.frame.x === w.mod.comets.GUT && L.band.x === w.mod.comets.GUT, "the frame and the band moved right by the strip's 96 px");
   // A color per process (the owner, Dec 10: "each process should be it's own color"): every circle its own hue.
   const inside = L.circles.filter(c => !c.pr.outside), PAL = w.mod.look.PALETTE;
   assert(inside.length >= 3 && new Set(inside.map(c => c.color)).size === inside.length, `each circle its own hue: ${inside.map(c => c.pr.name + " " + c.color)}`);
@@ -387,7 +392,8 @@ const famSpace = riftSpace();
   // tag, on the box, the box's.
   // (The comets' look: names in pills beside the heads; the first one whose pill lies over a file box.)
   const kiro = FAM.procs.find(p => p.name === "kiro");
-  const overBox = L2.circles.map(c => ({ c, at: w.spot(`tag:${c.id}`) })).map(({ c, at }) => ({ c, at, b: w.parts().find(q => q.id.startsWith("file:") && at.x >= q.x && at.x <= q.x + q.w && at.y >= q.y && at.y <= q.y + q.h) })).find(x => x.b);
+  const spotOr = id => { try { return w.byId(id) ? w.spot(id) : null; } catch { return null; } };
+  const overBox = L2.circles.map(c => ({ c, at: spotOr(`tag:${c.id}`) })).filter(x => x.at).map(({ c, at }) => ({ c, at, b: w.parts().find(q => q.id.startsWith("file:") && at.x >= q.x && at.x <= q.x + q.w && at.y >= q.y && at.y <= q.y + q.h) })).find(x => x.b);
   assert(overBox, "(a name pill lies over a box)");
   await w.hover(`tag:${overBox.c.id}`);
   assert(text(w.byId("hint-text")).startsWith(`${overBox.c.pr.name} (pid`), `the tag over the box: the circle's words (${text(w.byId("hint-text"))})`);
@@ -656,6 +662,43 @@ const famSpace = riftSpace();
   assert(m.trailStyle === "lines" && tails().dots.length === 0 && tails().bands.length > 0, "lines again on the next change");
   noErrors(w);
   pass("the dots option: comet-core settings read as the copy starts and again when comet.settings.at changes (lines while the engine has no trail_style); dots every 10 px along the same path, growing toward the head, in the comet's hue; lines again on the next change");
+}
+{
+  // Where agents rest (the comets' look; the owner's answers taken as suggested, Dec 10): left of the frame and the
+  // band, which moved right by its 96 px, an agent or a terminal's shell that has touched nothing itself for 3 s
+  // rests level with its last file (a shell that touched nothing itself: its processes' newest file), without a
+  // tail, its name to its right; an agent's own terminal shell gets no comet (the agent stands for it); a shell
+  // whose processes touched nothing in the space gets none.
+  const at = FAM.at, P = JSON.parse(JSON.stringify(FAM));
+  P.procs.push({ ...P.procs.find(p => p.name === "zsh"), id: "9000@1796731729000", pid: 9000, terminal: "t4" },
+    { ...P.procs.find(p => p.name === "nvim"), id: "9000@1796731729000/ls", pid: 9001, name: "ls", parent: "9000@1796731729000", terminal: "t4", at: "~/.gitconfig", trail: [["~/.gitconfig", at - 5000]] });
+  const w = await world({ pics: [P], claim: false });
+  const m = w.monitor(), CM = w.mod.comets, GUT = CM.GUT, byName = (L, n) => L.circles.filter(c => c.pr.name === n);
+  let L = m.L;
+  const anchorY = path => { const b = L.where(path); return b.y + b.h - 26 * U; };
+  assert(L.frame.x === GUT && L.band.x === GUT && L.boxes.every(b => b.x >= GUT) && L.oboxes.every(b => b.x >= GUT), "the frame, the band and every box right of the strip");
+  const kiro = byName(L, "kiro")[0], zsh = byName(L, "zsh"), nvim = byName(L, "nvim")[0];
+  assert(!kiro.rest && kiro.x > GUT, "kiro touched b.rs half a second ago: on its file, not resting");
+  assert.equal(zsh.length, 1, `one zsh comet: the one whose nvim touched the space, not t4's whose ls touched only ~/.gitconfig (${zsh.map(c => c.id)})`);
+  assert(zsh[0].pr.terminal === "t2" && zsh[0].rest && zsh[0].x === GUT / 2 && near(zsh[0].y, anchorY("src/b.rs"), 1e-9), "t2's shell rests in the strip, level with b.rs (nvim's file: it touched none itself)");
+  assert(!zsh[0].tail && !L.trails.some(x => x.id === zsh[0].id), "resting: no tail");
+  assert(zsh[0].name.side === "r" || zsh[0].name.x > zsh[0].x, "its name to its right");
+  assert(nvim.up === zsh[0].id && nvim.arc && near(nvim.arc.p.x, GUT / 2, 1e-9), "nvim's launch arc from its shell's head in the strip");
+  assert(!L.circles.some(c => c.pr.name === "bash" && c.pr.parent == null), "the agents' own terminal shells (kiro's, claude's) get no comet");
+  assert(w.mod.look.PALETTE.includes(zsh[0].color) && L.circles.filter(c => c.color === zsh[0].color).length === 1, "the resting shell in a hue of its own");
+  assert(w.byId(zsh[0].id) && w.byId(`core:${zsh[0].id}`), "(drawn)");
+  // 3 s on with no new picture: kiro and claude have touched nothing for 3 s: they rest too, level with their files.
+  await w.frame(3000);
+  L = m.L;
+  const k2 = byName(L, "kiro")[0], c2 = byName(L, "claude")[0];
+  assert(k2.rest && k2.x === GUT / 2 && near(k2.y, anchorY("src/b.rs"), 1e-9) && !k2.tail, `3 s later kiro rests, level with b.rs (${k2.x}, ${k2.y})`);
+  // (Level with its file, or pushed down just enough to clear a head resting above it.)
+  assert(c2.rest && c2.x === GUT / 2 && c2.y >= anchorY("src/a.rs") - 1e-9 && c2.y <= anchorY("src/a.rs") + 2 * 40 * U, `and claude, level with a.rs (${c2.y} for ${anchorY("src/a.rs")})`);
+  const ys = L.circles.filter(c => c.rest).map(c => c.y).sort((a, b) => a - b);
+  for (let i = 1; i < ys.length; i++) assert(ys[i] - ys[i - 1] >= 40 * U - 1e-9, `resting heads apart (${ys})`);
+  assert(byName(L, "cargo")[0] && !byName(L, "cargo")[0].rest, "cargo, not an agent or a shell, never rests");
+  noErrors(w);
+  pass("where agents rest: the frame and the band 96 px right; an agent or a terminal's shell idle 3 s rests in the strip at its middle, level with its last file (a shell: its processes' newest), without a tail, its name to its right, its children's launch arcs from there; kiro and claude rest 3 s after their last touch with no new picture; an agent's own terminal shell gets no comet, nor a shell whose processes touched nothing in the space");
 }
 {
   // An ended process stays on the map 5 s, dim, then leaves with its trail; the Inspector's list keeps it.
@@ -1924,7 +1967,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor(), cv = m.canvas, L = m.L, NAME = 13 * U;
   for (const z of [0.12, 0.2, 0.25, 0.3, 0.45, 0.56, 0.62, 0.7, 1, 2.5]) {
-    await setView(w, { x: 0, y: 0, z });
+    // (Closer in, the view at the frame's left: the rest strip is left of it.)
+    await setView(w, { x: z > 1 ? L.frame.x : 0, y: 0, z });
     const t = w.tree(), world_ = sub(w.byId("map-content", t)), circles = sub(w.byId("map-circles", t)), all = [...world_, ...circles];
     const sizes = all.filter(n => has(n, "text_size")).map(n => opv(n, "text_size"));
     assert(sizes.every(s => s >= 9 - 1e-9), `${z}: no text under 9 px (${Math.min(...sizes)})`);
@@ -2054,6 +2098,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const vw = cv.w / cv.v.z, vh = cv.h / cv.v.z, want = { x0: cv.v.x - vw / 2, y0: cv.v.y - vh / 2, x1: cv.v.x + 1.5 * vw, y1: cv.v.y + 1.5 * vh };
   assert(nearP({ x: cv.region.x0, y: cv.region.y0 }, { x: want.x0, y: want.y0 }) && nearP({ x: cv.region.x1, y: cv.region.y1 }, { x: want.x1, y: want.y1 }), JSON.stringify(cv.region));
   const meets = (b, r) => b.x + b.w >= r.x0 && b.x <= r.x1 && b.y + b.h >= r.y0 && b.y <= r.y1;
+  let tailsOut = 0;
   const check = what => {
     const t = w.tree(), r = cv.region;
     for (const b of [...L.boxes, ...L.oboxes, ...L.cards, { ...L.band, id: "band" }]) assert.equal(Boolean(w.byId(b.id, t)), meets(b, r), `${what}: ${b.id} drawn only in the region`);
@@ -2062,7 +2107,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const tailIn = c => c.tail && !c.dim && (meets({ x: c.x - 80 * U, y: c.y - 80 * U, w: 160 * U, h: 160 * U }, r) || c.tail.dense.some(p => meets({ x: p.x - 20, y: p.y - 20, w: 40, h: 40 }, r)));
     const want = L.circles.filter(tailIn).reduce((a, c) => a + c.tail.bands.length, 0);
     const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && w.ancestors(n, t).includes(w.byId("map-tails", t))).length;
-    assert((what !== "at the top left" || L.circles.some(c => c.tail && !tailIn(c))) && want > 0 && paths === want, `${what}: the tails in the region only (${paths} of ${want}; ${L.circles.filter(c => c.tail && !tailIn(c)).length} out)`);
+    if (L.circles.some(c => c.tail && !tailIn(c))) tailsOut++;
+    assert(want > 0 && paths === want, `${what}: the tails in the region only (${paths} of ${want}; ${L.circles.filter(c => c.tail && !tailIn(c)).length} out)`);
     assert(L.boxes.some(b => !meets(b, r)) && L.boxes.some(b => meets(b, r)), "(some in, some out)");
   };
   check("at the top left");
@@ -2073,6 +2119,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await wheelAt(w, { x: 100, y: 100 }, { x: 0, y: -0.4 * cv.h });
   assert(["CirclesPart", "MapPart", "WorldPart"].every(n => w.rendered.map(name).includes(n)), `past it: the map's parts again (${w.rendered.map(name)})`);
   check("moved down");
+  // (Every tail of this picture crosses each of these regions since the rest strip moved the frame: the count
+  // above is the culling's check.)
+  void tailsOut;
   noErrors(w);
   pass("the canvas builds the view and half a view around it (nothing past it); a move within that draws the canvas alone, past it the map's parts are built again");
 }

@@ -143,6 +143,46 @@ export function isRoot(pr, byId) {
   }
   return pr.parent == null && !pr.agent && Boolean(pr.terminal);
 }
+// ---------------------------------------------------------------- where agents rest
+
+// The strip left of the project's frame where idle agents and terminals' shells rest (the mockup's 96 px), and
+// how long an agent goes without touching a file before it rests there (the owner's answer, Dec 10: 3 s).
+export const GUT = 96 * U, REST_MS = 3000;
+// A path in the space itself (the project's, not outside: ~, $TMPDIR, /...).
+const inSpace = p => typeof p === "string" && p !== "" && !/^[~$/]/.test(p);
+/** The agents' own terminal shells of PROCS (the root of each terminal an agent runs in, above the agent): no
+ * comet, the agent stands for it. A Set of ids. */
+export function agentShells(procs) {
+  const byId = new Map((procs ?? []).map(p => [p.id, p])), out = new Set();
+  for (const p of procs ?? []) if (p.agent && isRoot(p, byId))
+    for (let u = byId.get(p.parent), n = 0; u && n < 512; u = byId.get(u.parent), n++) if (u.parent == null && u.terminal) out.add(u.id);
+  return out;
+}
+/**
+ * The agents and terminals' shells of picture PIC (running, not from outside) whose processes touched something in
+ * the space, at NOW: id → {path: the file it rests level with (its own last one in the space, else its family's
+ * newest), idle: true once it has touched nothing itself for REST_MS (or never has): it rests in the strip}. A
+ * root whose family touched nothing in the space isn't here: no resting comet.
+ */
+export function rests(pic, now) {
+  const procs = pic?.procs ?? [], byId = new Map(procs.map(p => [p.id, p])), newest = new Map(), out = new Map();
+  const rootOf = pr => { for (let p = pr, n = 0; p && n < 512; p = byId.get(p.parent), n++) if (isRoot(p, byId)) return p; return null; };
+  for (const pr of procs) {
+    if (pr.outside) continue;
+    const r = rootOf(pr);
+    if (!r) continue;
+    for (const [path, t] of pr.trail ?? []) if (inSpace(path) && !(newest.get(r.id)?.t >= t)) newest.set(r.id, { path, t });
+  }
+  for (const [id, f] of newest) {
+    const r = byId.get(id);
+    if (!r.running || r.outside) continue;
+    const own = (r.trail ?? []).filter(([p]) => inSpace(p)).reduce((a, x) => !a || x[1] > a[1] ? x : a, null);
+    const last = Math.max(-Infinity, ...(r.trail ?? []).map(x => x[1]));
+    out.set(id, { path: own?.[0] ?? f.path, idle: !r.at || now - last >= REST_MS });
+  }
+  return out;
+}
+
 /**
  * The folded tree over the comets shown (IDS: a Set of process ids): each one's nearest shown ancestor (`up`, or
  * null) and its generation (`gen`: 0 for an agent or a terminal's shell, else one more than its `up`'s, 1 when
