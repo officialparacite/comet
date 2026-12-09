@@ -1,0 +1,1040 @@
+[
+ [
+  "comment only (must survive)",
+  "canvas.js",
+  "// The map as a canvas on Matrix's dot grid that zooms and moves",
+  "// (planted: a comment only) The map as a canvas on Matrix's dot grid that zooms and moves"
+ ],
+ [
+  "400% becomes 500%",
+  "canvas.js",
+  "export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;",
+  "export const ZFLOOR = 0.1, ZMAX = 5, STEP = 1.25;"
+ ],
+ [
+  "10% becomes 5%",
+  "canvas.js",
+  "export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;",
+  "export const ZFLOOR = 0.05, ZMAX = 4, STEP = 1.25;"
+ ],
+ [
+  "+ and - by a fifth",
+  "canvas.js",
+  "export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;",
+  "export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.2;"
+ ],
+ [
+  "text from 7 px",
+  "canvas.js",
+  "export const MIN_TEXT = 9;",
+  "export const MIN_TEXT = 7;"
+ ],
+ [
+  "a 6 px core far out",
+  "canvas.js",
+  "export const KMIN = 8 / (22 * U);",
+  "export const KMIN = 6 / (22 * U);"
+ ],
+ [
+  "the grid 24 px apart",
+  "canvas.js",
+  "export const GRID = 26, GRID_DOT = 2.2,",
+  "export const GRID = 24, GRID_DOT = 2.2,"
+ ],
+ [
+  "the grid's dots 2 px",
+  "canvas.js",
+  "export const GRID = 26, GRID_DOT = 2.2,",
+  "export const GRID = 26, GRID_DOT = 2,"
+ ],
+ [
+  "the grid's color",
+  "canvas.js",
+  "GRID_COLOR = \"#1d3026\"",
+  "GRID_COLOR = \"#1d3027\""
+ ],
+ [
+  "the grid's dots 16 px apart at the closest",
+  "canvas.js",
+  "GRID_MIN = 18, GRID_MAX = 36;",
+  "GRID_MIN = 16, GRID_MAX = 36;"
+ ],
+ [
+  "the grid's dots 40 px apart at the widest",
+  "canvas.js",
+  "GRID_MIN = 18, GRID_MAX = 36;",
+  "GRID_MIN = 18, GRID_MAX = 40;"
+ ],
+ [
+  "the edges darker",
+  "canvas.js",
+  "export const EDGE_DARK = \"#00000038\"",
+  "export const EDGE_DARK = \"#00000040\""
+ ],
+ [
+  "the edges wider",
+  "canvas.js",
+  "EDGE_SHARE = 0.18;",
+  "EDGE_SHARE = 0.25;"
+ ],
+ [
+  "a drag from 8 px",
+  "canvas.js",
+  "export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;",
+  "export const DRAG_PX = 8, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;"
+ ],
+ [
+  "settled after 300 ms",
+  "canvas.js",
+  "export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;",
+  "export const DRAG_PX = 4, SETTLE_MS = 300, MARGIN = 0.5, SHAPE = 1.6;"
+ ],
+ [
+  "a quarter view around",
+  "canvas.js",
+  "export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;",
+  "export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.25, SHAPE = 1.6;"
+ ],
+ [
+  "any shape kept",
+  "canvas.js",
+  "export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;",
+  "export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 3;"
+ ],
+ [
+  "the wheel zooms faster",
+  "canvas.js",
+  "const WHEEL_ZOOM = 0.003,",
+  "const WHEEL_ZOOM = 0.004,"
+ ],
+ [
+  "zooming forgets the pointer",
+  "canvas.js",
+  "  return { x: cx - px / z, y: cy - py / z, z };",
+  "  return { x: cx - px / v.z, y: cy - py / z, z };"
+ ],
+ [
+  "Fit past 100%",
+  "canvas.js",
+  "  return Math.min(1, Math.max(1, w - 2 * FIT_IN)",
+  "  return Math.min(1.5, Math.max(1, w - 2 * FIT_IN)"
+ ],
+ [
+  "Fit forgets the control",
+  "canvas.js",
+  "Math.max(1, h - 2 * FIT_IN - CTRL_H) / Math.max(1, L.h));",
+  "Math.max(1, h - 2 * FIT_IN) / Math.max(1, L.h));"
+ ],
+ [
+  "Fit not in the middle",
+  "canvas.js",
+  "  return { x: L.w / 2 - w / (2 * z), y: L.h / 2",
+  "  return { x: -FIT_IN / z, y: L.h / 2"
+ ],
+ [
+  "the least zoom ignores Fit",
+  "canvas.js",
+  "L && w > 0 && h > 0 ? Math.min(ZFLOOR, fitZ(L, w, h)) : ZFLOOR;",
+  "L && w > 0 && h > 0 ? ZFLOOR : ZFLOOR;"
+ ],
+ [
+  "the view goes off the map",
+  "canvas.js",
+  "  if (!L || !(w > 0) || !(h > 0) || !(L.w > 0) || !(L.h > 0)) return v;\n  const z = v.z, kx",
+  "  if (true) return v;\n  const z = v.z, kx"
+ ],
+ [
+  "the view always follows",
+  "canvas.js",
+  "at + len + m > from + room ? at + len + m - room : from;",
+  "at + len + m > from + room ? at + len + m - room : at - m;"
+ ],
+ [
+  "a circle has no place to follow",
+  "canvas.js",
+  "  if (it.kind === \"circle\") return { x: it.x - 40 * U, y: it.y - 46 * U, w: 80 * U, h: 86 * U };",
+  "  if (it.kind === \"circle\") return null;"
+ ],
+ [
+  "the region forgets the left margin",
+  "canvas.js",
+  "  return { x0: v.x - share * vw, y0:",
+  "  return { x0: v.x, y0:"
+ ],
+ [
+  "the region always holds",
+  "canvas.js",
+  "const holds = (r, s) => Boolean(r) && s.x0",
+  "const holds = (r, s) => true || Boolean(r) && s.x0"
+ ],
+ [
+  "names from 11 px text",
+  "canvas.js",
+  "names: text(NAME), tags:",
+  "names: text(11 * U), tags:"
+ ],
+ [
+  "tags from 13 px text",
+  "canvas.js",
+  "tags: text(12 * U), small:",
+  "tags: text(13 * U), small:"
+ ],
+ [
+  "counts from 10 px text",
+  "canvas.js",
+  "small: text(11 * U), bubble:",
+  "small: text(10 * U), bubble:"
+ ],
+ [
+  "the count bubble always",
+  "canvas.js",
+  "bubble: 10 * U * k >= MIN_TEXT - 1e-9,",
+  "bubble: true,"
+ ],
+ [
+  "meters from 2 px",
+  "canvas.js",
+  "meters: 3 * U * z >= 1 - 1e-9,",
+  "meters: 3 * U * z >= 2 - 1e-9,"
+ ],
+ [
+  "glows from 50%",
+  "canvas.js",
+  "glows: z >= 0.4 - 1e-9,",
+  "glows: z >= 0.5 - 1e-9,"
+ ],
+ [
+  "dots from 3 px",
+  "canvas.js",
+  "dots: DOT * z >= 2 - 1e-9,",
+  "dots: DOT * z >= 3 - 1e-9,"
+ ],
+ [
+  "folder names need a bigger strip",
+  "canvas.js",
+  "strip * z >= 1.3 * MIN_TEXT ? MIN_TEXT : null,",
+  "strip * z >= 2 * MIN_TEXT ? MIN_TEXT : null,"
+ ],
+ [
+  "folder names never kept",
+  "canvas.js",
+  "strip * z >= 1.3 * MIN_TEXT ? MIN_TEXT : null,",
+  "null,"
+ ],
+ [
+  "the grid thins by threes",
+  "canvas.js",
+  "  for (let i = 0; i < 24 && s * v.z < GRID_MIN; i++) s *= 2;",
+  "  for (let i = 0; i < 24 && s * v.z < GRID_MIN; i++) s *= 3;"
+ ],
+ [
+  "the grid's rows off the spots",
+  "canvas.js",
+  "y0 = (Math.ceil(v.y / s) * s - v.y) * v.z;",
+  "y0 = (Math.floor(v.y / s) * s - v.y) * v.z;"
+ ],
+ [
+  "the grid's gaps too wide",
+  "canvas.js",
+  "PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;",
+  "PathBuilder.stroke(d).dash_array([d, p]), rows = 0;"
+ ],
+ [
+  "the grid's dots off center",
+  "canvas.js",
+  "path = path.move_to(x0 - d / 2, y).line_to(w + d, y);",
+  "path = path.move_to(x0, y).line_to(w + d, y);"
+ ],
+ [
+  "the grid stops short",
+  "canvas.js",
+  "for (let y = y0; y <= h + d / 2; y += p, rows++)",
+  "for (let y = y0; y <= h / 2; y += p, rows++)"
+ ],
+ [
+  "the top edge's gradient upside down",
+  "canvas.js",
+  "return [strip(0, 0, w, e, 180), strip(0, h - e, w, e, 0),",
+  "return [strip(0, 0, w, e, 0), strip(0, h - e, w, e, 0),"
+ ],
+ [
+  "an edge missing",
+  "canvas.js",
+  "strip(0, 0, e, h, 90), strip(w - e, 0, e, h, 270)];",
+  "strip(0, 0, e, h, 90)];"
+ ],
+ [
+  "a kept view never restored",
+  "canvas.js",
+  "      this.fresh = !okView(s);",
+  "      this.fresh = true;"
+ ],
+ [
+  "another top folder not fitted",
+  "canvas.js",
+  "      this.root = root;\n      this.fresh = true;\n    }",
+  "      this.root = root;\n      this.fresh = false;\n    }"
+ ],
+ [
+  "the first map glides from nothing",
+  "canvas.js",
+  "if (moved && this.v.z !== before.z && !first && cx?.timer)",
+  "if (moved && this.v.z !== before.z && cx?.timer)"
+ ],
+ [
+  "a refit glides",
+  "canvas.js",
+  "if (moved && this.v.z !== before.z && !first && cx?.timer) { this.zooming = true; this.settle(cx); }",
+  "if (false) { this.zooming = true; this.settle(cx); }"
+ ],
+ [
+  "the index never built",
+  "canvas.js",
+  "if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }",
+  "if (false) { this.index = this.indexOf(L); paint(L); }"
+ ],
+ [
+  "refit does nothing",
+  "canvas.js",
+  "  refit() { this.fresh = true; }",
+  "  refit() { }"
+ ],
+ [
+  "a canvas of another shape not laid out again",
+  "canvas.js",
+  "    const shape = this.offShape(this.m.L, w, h);",
+  "    const shape = false;"
+ ],
+ [
+  "a resize zooms with springs",
+  "canvas.js",
+  "      if (this.v.z !== z && cx?.timer) { this.zooming = true; this.settle(cx); }",
+  "      if (false) { this.zooming = true; this.settle(cx); }"
+ ],
+ [
+  "the circles not drawn again",
+  "canvas.js",
+  "if (what.world) { part?.world?.set_props(key); part?.circles?.set_props(key); }",
+  "if (what.world) { part?.world?.set_props(key); }"
+ ],
+ [
+  "the light not drawn again",
+  "canvas.js",
+  "    if (what.world || what.light) part?.light?.set_props(key);",
+  "    if (what.world) part?.light?.set_props(key);"
+ ],
+ [
+  "a zoom keeps the springs",
+  "canvas.js",
+  "    if (zoomed) { this.zooming = true; world = true; }",
+  "    if (zoomed) { world = true; }"
+ ],
+ [
+  "a move never builds the world again",
+  "canvas.js",
+  "    if (world || !holds(this.region, regionOf(n, this.w, this.h, 0))) {",
+  "    if (world) {"
+ ],
+ [
+  "a move: the pointer's part not found again",
+  "canvas.js",
+  "    this.redraw({ canvas: true, world }, cx);\n    this.rehit(cx);\n    this.settle(cx);",
+  "    this.redraw({ canvas: true, world }, cx);\n    this.settle(cx);"
+ ],
+ [
+  "a move never kept",
+  "canvas.js",
+  "    this.redraw({ canvas: true, world }, cx);\n    this.rehit(cx);\n    this.settle(cx);",
+  "    this.redraw({ canvas: true, world }, cx);\n    this.rehit(cx);"
+ ],
+ [
+  "a timer for every step",
+  "canvas.js",
+  "    if (this.waiting || !cx?.timer) return;",
+  "    if (!cx?.timer) return;"
+ ],
+ [
+  "kept at the first settle",
+  "canvas.js",
+  "    if (rest > 1) { this.waiting = true;",
+  "    if (rest > 1000) { this.waiting = true;"
+ ],
+ [
+  "never kept",
+  "canvas.js",
+  "    this.save();\n    if (this.zooming) {",
+  "    if (this.zooming) {"
+ ],
+ [
+  "the springs never back",
+  "canvas.js",
+  "      this.zooming = false;\n      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;",
+  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;"
+ ],
+ [
+  "settled: no half view around",
+  "canvas.js",
+  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;\n      this.redraw({ world: true }, cx);",
+  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, 0) : null;\n      this.redraw({ world: true }, cx);"
+ ],
+ [
+  "settled while dragging",
+  "canvas.js",
+  "    if (this.m.closed || this.drag?.moving) return;",
+  "    if (this.m.closed) return;"
+ ],
+ [
+  "the view kept unrounded",
+  "canvas.js",
+  "const v = { x: round(this.v.x, 100), y:",
+  "const v = { x: this.v.x, y:"
+ ],
+ [
+  "forget keeps it",
+  "canvas.js",
+  "if (key) { this.saved = null; setShared(key, null); } }",
+  "if (key) { this.saved = null; } }"
+ ],
+ [
+  "- zooms in",
+  "canvas.js",
+  "next = clampZ(dir > 0 ? z * STEP : z / STEP, lo);",
+  "next = clampZ(dir > 0 ? z * STEP : z * STEP, lo);"
+ ],
+ [
+  "+ around the middle always",
+  "canvas.js",
+  "at && at.x >= 0 && at.y >= 0 && at.x <= this.w && at.y <= this.h ? at : mid, cx);",
+  "mid, cx);"
+ ],
+ [
+  "+ around the pick out of view too",
+  "canvas.js",
+  "at && at.x >= 0 && at.y >= 0 && at.x <= this.w && at.y <= this.h ? at : mid, cx);",
+  "at ?? mid, cx);"
+ ],
+ [
+  "the end of the range not said",
+  "canvas.js",
+  "      this.m.say(dir > 0 ? `The map is at ${pct(z)}: it zooms in no further`",
+  "      void (dir > 0 ? `The map is at ${pct(z)}: it zooms in no further`"
+ ],
+ [
+  "Fit to 100%",
+  "canvas.js",
+  "    const moved = this.set(fitView(L, this.w, this.h), cx);",
+  "    const moved = this.set({ ...this.v, z: 1 }, cx);"
+ ],
+ [
+  "the view never follows",
+  "canvas.js",
+  "    return r && this.w > 0 ? this.set(followView(this.v, r, this.w, this.h), cx) : false;",
+  "    return false;"
+ ],
+ [
+  "while zooming the springs stay",
+  "canvas.js",
+  "  view() { return detail(this.v.z, this.region, !this.zooming); }",
+  "  view() { return detail(this.v.z, this.region, true); }"
+ ],
+ [
+  "the band not found",
+  "canvas.js",
+  "    if (L.band) add(\"band\", { id: \"band\", kind: \"band\" }, 1, L.band, false);",
+  ""
+ ],
+ [
+  "the band picked",
+  "canvas.js",
+  "    if (L.band) add(\"band\", { id: \"band\", kind: \"band\" }, 1, L.band, false);",
+  "    if (L.band) add(\"band\", { id: \"band\", kind: \"band\" }, 1, L.band, true);"
+ ],
+ [
+  "a +N more box picked",
+  "canvas.js",
+  "    for (const x of L.more) add(x.id, x, 2, x, false);",
+  "    for (const x of L.more) add(x.id, x, 2, x, true);"
+ ],
+ [
+  "outside boxes not found",
+  "canvas.js",
+  "    for (const b of L.oboxes) add(b.id, b, b.depth, b);\n",
+  ""
+ ],
+ [
+  "circles under the boxes",
+  "canvas.js",
+  "    const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];",
+  "    const order = [];"
+ ],
+ [
+  "the picked circle under the rest",
+  "canvas.js",
+  "    const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];",
+  "    const order = [...ix.circles.filter(x => x.c.id !== picked).reverse(), ...ix.circles.filter(x => x.c.id === picked)];"
+ ],
+ [
+  "circles found in draw order",
+  "canvas.js",
+  "    const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];",
+  "    const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked)];"
+ ],
+ [
+  "a core's size forgets far out",
+  "canvas.js",
+  "    const half = 11 * U * D.k / z;",
+  "    const half = 11 * U;"
+ ],
+ [
+  "tags of tagless circles found",
+  "canvas.js",
+  "      if (D.tags && (c.tag !== false || isSel)) {",
+  "      if (D.tags) {"
+ ],
+ [
+  "tags found far out",
+  "canvas.js",
+  "      if (D.tags && (c.tag !== false || isSel)) {",
+  "      if (c.tag !== false || isSel) {"
+ ],
+ [
+  "the bottom part found first",
+  "canvas.js",
+  "    if (list) for (let i = list.length - 1; i >= 0; i--) {",
+  "    if (list) for (let i = 0; i < list.length; i++) {"
+ ],
+ [
+  "the old part's exit not told",
+  "canvas.js",
+  "    if (was) this.m.hover(was.item, was.depth, false, cx, was.el);\n",
+  ""
+ ],
+ [
+  "a part under a drag lit",
+  "canvas.js",
+  "    const hit = this.ptr && !(this.drag && this.moved) ? this.hit(this.ptr) : null, was = this.hot;",
+  "    const hit = this.ptr ? this.hit(this.ptr) : null, was = this.hot;"
+ ],
+ [
+  "the control's corner the map's",
+  "canvas.js",
+  "    return w > 0 && p.x >= right - w && p.x <= right",
+  "    return false && p.x >= right - w && p.x <= right"
+ ],
+ [
+  "the control always whole",
+  "canvas.js",
+  "    const kind = this.corners().zoom;\n    if (L && kind)",
+  "    const kind = this.corners().zoom && \"wide\";\n    if (L && kind)"
+ ],
+ [
+  "the small control never",
+  "canvas.js",
+  "export const CORNERS = [[\"wide\", \"full\"], [\"small\", \"full\"], [\"small\", \"arrows\"], [\"small\", null], [\"fit\", null], [null, null]];",
+  "export const CORNERS = [[\"wide\", \"full\"], [\"fit\", null], [null, null]];"
+ ],
+ [
+  "positions not in Herdr's px",
+  "canvas.js",
+  "    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x / wz, y: p.y / wz } : null;",
+  "    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;"
+ ],
+ [
+  "leaving the canvas forgotten",
+  "canvas.js",
+  "  hovered(on, cx) { if (!on) { this.ptr = null; this.rehit(cx); } }",
+  "  hovered(on, cx) { }"
+ ],
+ [
+  "the wheel zooms with ⌘ only",
+  "canvas.js",
+  "    if (this.m.platform === \"macos\" ? mods.platform || mods.alt : mods.control) {",
+  "    if (this.m.platform === \"macos\" ? mods.platform : mods.control) {"
+ ],
+ [
+  "the wheel zooms with ⌘ on Linux",
+  "canvas.js",
+  "    if (this.m.platform === \"macos\" ? mods.platform || mods.alt : mods.control) {",
+  "    if (this.m.platform === \"macos\" ? mods.platform || mods.alt : mods.platform) {"
+ ],
+ [
+  "the wheel zooms with Ctrl on the Mac",
+  "canvas.js",
+  "    if (this.m.platform === \"macos\" ? mods.platform || mods.alt : mods.control) {",
+  "    if (this.m.platform === \"macos\" ? mods.platform || mods.alt || mods.control : mods.control) {"
+ ],
+ [
+  "one wheel step zooms past twice",
+  "canvas.js",
+  "      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM)));",
+  "      const f = Math.exp(num(d.y) * WHEEL_ZOOM);"
+ ],
+ [
+  "the wheel zooms the wrong way",
+  "canvas.js",
+  "      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM)));",
+  "      const f = Math.min(2, Math.max(0.5, Math.exp(-num(d.y) * WHEEL_ZOOM)));"
+ ],
+ [
+  "⇧ isn't sideways",
+  "canvas.js",
+  "    if (mods.shift && !dx) { dx = dy; dy = 0; }",
+  ""
+ ],
+ [
+  "the wheel moves the wrong way",
+  "canvas.js",
+  "    this.set({ x: this.v.x - dx / wz / z, y: this.v.y - dy / wz / z, z }, cx);",
+  "    this.set({ x: this.v.x - dx / wz / z, y: this.v.y + dy / wz / z, z }, cx);"
+ ],
+ [
+  "the wheel ignores Herdr's zoom",
+  "canvas.js",
+  "    this.set({ x: this.v.x - dx / wz / z, y: this.v.y - dy / wz / z, z }, cx);",
+  "    this.set({ x: this.v.x - dx / z, y: this.v.y - dy / z, z }, cx);"
+ ],
+ [
+  "a pinch zooms twice as much",
+  "canvas.js",
+  "    this.zoomAt(this.v.z * (1 + num(e?.delta)), this.local(e)",
+  "    this.zoomAt(this.v.z * (1 + 2 * num(e?.delta)), this.local(e)"
+ ],
+ [
+  "a press doesn't follow the window",
+  "canvas.js",
+  "    this.drag = { at: { x: num(e?.position?.x), y: num(e?.position?.y) }, v: { ...this.v }, moving: false };\n    this.redraw({ canvas: true }, cx);",
+  "    this.drag = { at: { x: num(e?.position?.x), y: num(e?.position?.y) }, v: { ...this.v }, moving: false };"
+ ],
+ [
+  "a press forgets where it was",
+  "canvas.js",
+  "    this.pressAt = this.local(e);\n",
+  "    this.pressAt = null;\n"
+ ],
+ [
+  "a lost release never ends",
+  "canvas.js",
+  "    if (!e?.pressed_button) { this.dragEnd(cx); return; }\n",
+  ""
+ ],
+ [
+  "a drag from the first px",
+  "canvas.js",
+  "    if (!this.moved && Math.hypot(dx, dy) <= DRAG_PX) return;\n",
+  ""
+ ],
+ [
+  "a drag the wrong way",
+  "canvas.js",
+  "    this.set({ x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z }, cx);",
+  "    this.set({ x: d.v.x + dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z }, cx);"
+ ],
+ [
+  "a drag's end not kept",
+  "canvas.js",
+  "    if (moved) { this.rehit(cx); this.settle(cx); }",
+  "    if (moved) { this.rehit(cx); }"
+ ],
+ [
+  "a drag's end: the pointer's part not found",
+  "canvas.js",
+  "    if (moved) { this.rehit(cx); this.settle(cx); }",
+  "    if (moved) { this.settle(cx); }"
+ ],
+ [
+  "a drag picks",
+  "canvas.js",
+  "    if (this.moved) { this.moved = false; return; }\n",
+  ""
+ ],
+ [
+  "a fast click leaves the press",
+  "canvas.js",
+  "    if (this.drag) { this.drag = null; this.redraw({ canvas: true }, cx); }\n    if (this.moved)",
+  "    if (this.moved)"
+ ],
+ [
+  "the band's click picks",
+  "canvas.js",
+  "    if (hit?.click) this.m.pick(hit.item, cx, e);",
+  "    if (hit) this.m.pick(hit.item, cx, e);"
+ ],
+ [
+  "the control's + zooms out",
+  "canvas.js",
+  "    if (id === \"zoom-in\") this.zoomBy(1, cx);",
+  "    if (id === \"zoom-in\") this.zoomBy(-1, cx);"
+ ],
+ [
+  "the control's Fit does nothing",
+  "canvas.js",
+  "    else if (id === \"zoom-fit\") this.fit(cx);",
+  ""
+ ],
+ [
+  "+'s words name -",
+  "canvas.js",
+  "click: \"zoom in\", key: k(\"zoomIn\") };",
+  "click: \"zoom in\", key: k(\"zoomOut\") };"
+ ],
+ [
+  "the zoom's words say ⌥",
+  "canvas.js",
+  "mod = this.m.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
+  "mod = this.m.platform === \"macos\" ? \"\\u2325\" : \"Ctrl\";"
+ ],
+ [
+  "window observers always",
+  "canvas.js",
+  "    if (this.drag) el = el.on_window_mouse_move(",
+  "    if (true) el = el.on_window_mouse_move("
+ ],
+ [
+  "a closed hand from the press",
+  "canvas.js",
+  "    if (this.drag?.moving) el = el.cursor_grabbing();",
+  "    if (this.drag) el = el.cursor_grabbing();"
+ ],
+ [
+  "the grid over the map",
+  "canvas.js",
+  "    if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));\n    if (L && part?.world) {",
+  "    if (L && part?.world) {"
+ ],
+ [
+  "the layer not zoomed",
+  "canvas.js",
+  "let layer = div().id(\"map-world\").absolute().left(-v.x * z).top(-v.y * z)",
+  "let layer = div().id(\"map-world\").absolute().left(-v.x).top(-v.y * z)"
+ ],
+ [
+  "the light over the circles",
+  "canvas.js",
+  ".child(part.world).child(part.light);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.circles));\n",
+  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.circles).child(part.light));\n"
+ ],
+ [
+  "the zoom's figure never",
+  "canvas.js",
+  "    if (wide) kids.push(said(\"zoom-level\", div())",
+  "    if (false) kids.push(said(\"zoom-level\", div())"
+ ],
+ [
+  "the control's press reaches the canvas",
+  "canvas.js",
+  "      .on_mouse_down(\"left\", (_e, cx) => act.press(cx)).on_click((_e, cx) => cx.stop_propagation()).children(kids);",
+  "      .children(kids);"
+ ],
+ [
+  "no light",
+  "canvas.js",
+  "  lightEl() { return this.hot && this.m.L ? lightEl(this.hot.item, this.view()) ?? div() : div(); }",
+  "  lightEl() { return div(); }"
+ ],
+ [
+  "laid out narrower than the room",
+  "canvas.js",
+  "      const want = Math.max(4, Math.round(4 * Math.sqrt(L.w * L.h * aspect) / base));",
+  "      const want = Math.max(1, Math.round(4 * Math.sqrt(L.w * L.h * aspect) / base));"
+ ],
+ [
+  "never laid out for the view's shape",
+  "canvas.js",
+  "    if (a / aspect > SHAPE || aspect / a > SHAPE) {\n      const want",
+  "    if (false) {\n      const want"
+ ],
+ [
+  "a pane's view under the layout's",
+  "canvas.js",
+  "    this.form = m.form ?? (props()?.space ? \"pane\" : \"layout\");",
+  "    this.form = \"layout\";"
+ ],
+ [
+  "down isn't next",
+  "keys.js",
+  "{ keys: [\"j\", \"down\"], does: \"next\",",
+  "{ keys: [\"j\"], does: \"next\","
+ ],
+ [
+  "= doesn't zoom",
+  "keys.js",
+  "{ keys: [\"+\", \"=\"], does: \"zoomIn\",",
+  "{ keys: [\"+\"], does: \"zoomIn\","
+ ],
+ [
+  "0 doesn't fit",
+  "keys.js",
+  "{ keys: [\"0\"], does: \"fit\",",
+  "{ keys: [], does: \"fit\","
+ ],
+ [
+  "chords taken",
+  "keys.js",
+  "  if (m.control || m.platform || m.alt || m.function) return null;",
+  ""
+ ],
+ [
+  "a shifted key taken by its name",
+  "keys.js",
+  ": String(e?.keystroke ?? e?.key ?? \"\");",
+  ": String(e?.key ?? e?.keystroke ?? \"\");"
+ ],
+ [
+  "the hint line without the zoom",
+  "keys.js",
+  "does: \"zoomIn\", bar: [\"+ -\", \"zoom\"],",
+  "does: \"zoomIn\", bar: null,"
+ ],
+ [
+  "map parts with handlers",
+  "draw.js",
+  "  if (!act) return el.id(elId);\n",
+  ""
+ ],
+ [
+  "AT_100 without names",
+  "draw.js",
+  "export const AT_100 = Object.freeze({ z: 1, k: 1, region: null, springs: true, names: true,",
+  "export const AT_100 = Object.freeze({ z: 1, k: 1, region: null, springs: true, names: false,"
+ ],
+ [
+  "the region ignores widths",
+  "draw.js",
+  "return !r || (x + w >= r.x0 && x <= r.x1 && y + h >= r.y0 && y <= r.y1); };",
+  "return !r || (x >= r.x0 && x <= r.x1 && y + h >= r.y0 && y <= r.y1); };"
+ ],
+ [
+  "a box's fill brighter",
+  "draw.js",
+  "    b.fill = b.sensitive ? SENS_BG : c ? mixed(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG;",
+  "    b.fill = b.sensitive ? SENS_BG : c ? mixed(TILE_BG, c, 0.06 + 0.17 * b.s) : TILE_BG;"
+ ],
+ [
+  "a tile brighter",
+  "draw.js",
+  "b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ? mixed(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE;",
+  "b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ? mixed(TILE_BG, c, 0.3 + 0.6 * b.s) : TILE_STROKE;"
+ ],
+ [
+  "a sensitive tile not red",
+  "draw.js",
+  "b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ?",
+  "b.tile = b.sensitive ? SENS_BG : c ?"
+ ],
+ [
+  "a field's tint",
+  "draw.js",
+  "  for (const f of L.fields) f.tint = mixed(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0));",
+  "  for (const f of L.fields) f.tint = mixed(TILE_BG, f.color, 0.1 + 0.24 * (f.s ?? 0));"
+ ],
+ [
+  "a 9 px name at the strip's top",
+  "draw.js",
+  "y * V.z + Math.max(0, (strip * V.z - s * 1.25) / 2);",
+  "y * V.z;"
+ ],
+ [
+  "the band always built",
+  "draw.js",
+  "  if (!inR(V, b.x, b.y, b.w, b.h)) return null;\n  let el = div().absolute().left(b.x * z)",
+  "  let el = div().absolute().left(b.x * z)"
+ ],
+ [
+  "chevrons far out",
+  "draw.js",
+  "const s = V.label(NAME, TITLE), chev = folded && V.names;",
+  "const s = V.label(NAME, TITLE), chev = folded;"
+ ],
+ [
+  "a folder's meter with names only",
+  "draw.js",
+  "  if (c.bar > 0 && V.meters) out.push(meter(c.x + PAD, c.y + 33 * U,",
+  "  if (c.bar > 0 && V.names) out.push(meter(c.x + PAD, c.y + 33 * U,"
+ ],
+ [
+  "a field's tint always plain",
+  "draw.js",
+  "  if (!V.dots) return [box.bg(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)))];",
+  "  if (!V.dots) return [box.bg(TILE_BG)];"
+ ],
+ [
+  "tiles never",
+  "draw.js",
+  "  // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.\n  if (!V.names) {",
+  "  // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.\n  if (false) {"
+ ],
+ [
+  "the picked tile not outlined",
+  "draw.js",
+  "    if (sel) el = el.border(line(1.5 * U, V)).border_color(WHITE);\n",
+  ""
+ ],
+ [
+  "a deleted tile not dimmed",
+  "draw.js",
+  "    return live(b.gone ? el.opacity(0.45) : el, b, b.depth, act);",
+  "    return live(el, b, b.depth, act);"
+ ],
+ [
+  "a box's meter with names only",
+  "draw.js",
+  "  if (c && b.bar > 0 && V.meters) out.push(meter(b.x + 12 * U,",
+  "  if (c && b.bar > 0 && V.names) out.push(meter(b.x + 12 * U,"
+ ],
+ [
+  "a box's count far out",
+  "draw.js",
+  "  if (b.count && V.small) {",
+  "  if (b.count) {"
+ ],
+ [
+  "trail dots 1 px far out",
+  "draw.js",
+  "export const dashOf = (d, gap, V) => { const dd = Math.max(1.2, d * V.z);",
+  "export const dashOf = (d, gap, V) => { const dd = Math.max(1, d * V.z);"
+ ],
+ [
+  "every trail step built",
+  "draw.js",
+  "    if (!stepIn(V, s.x0, s.y0, s.cx, s.cy, s.x1, s.y1)) continue;\n",
+  ""
+ ],
+ [
+  "round dots 1 px far out",
+  "draw.js",
+  "  const d = Math.max(3, 8 * U * V.z), out = [];",
+  "  const d = Math.max(1, 8 * U * V.z), out = [];"
+ ],
+ [
+  "a tag below sits lower",
+  "draw.js",
+  "  const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 30) * U - 13 * U;",
+  "  const top = c.below ? (sel ? 26 : 20) * U : -(sel ? 36 : 30) * U - 13 * U;"
+ ],
+ [
+  "a tag above sits higher",
+  "draw.js",
+  "  const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 30) * U - 13 * U;",
+  "  const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 32) * U - 13 * U;"
+ ],
+ [
+  "glow rings far out",
+  "draw.js",
+  "  if (run && !outsider && V.glows) kids.push(",
+  "  if (run && !outsider) kids.push("
+ ],
+ [
+  "springs while zooming",
+  "draw.js",
+  "  if (V.springs) el = el.spring(\"left\"",
+  "  if (true) el = el.spring(\"left\""
+ ],
+ [
+  "circles everywhere",
+  "draw.js",
+  "const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);",
+  "const circleIn = (c, V) => true;"
+ ],
+ [
+  "circles in the world too",
+  "draw.js",
+  "  if (!ui.view) kids.push(circlesContent(L, ui));",
+  "  kids.push(circlesContent(L, ui));"
+ ],
+ [
+  "the picked circle under the rest (drawn)",
+  "draw.js",
+  "  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V));\n  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V));",
+  "  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V));\n  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V));"
+ ],
+ [
+  "a folded folder not lit",
+  "draw.js",
+  "if (!it || !Number.isFinite(it.w) || ![\"file\", \"out\", \"card\", \"folded\"].includes(it.kind)) return null;",
+  "if (!it || !Number.isFinite(it.w) || ![\"file\", \"out\", \"card\"].includes(it.kind)) return null;"
+ ],
+ [
+  "a sensitive box lit gray",
+  "draw.js",
+  "    .border_color(box && it.sensitive ? SENS_TEXT : MUTED);",
+  "    .border_color(MUTED);"
+ ],
+ [
+  "the light at 100% always",
+  "draw.js",
+  "  return div().id(\"map-light\").absolute().left(it.x * z).top(it.y * z)",
+  "  return div().id(\"map-light\").absolute().left(it.x).top(it.y * z)"
+ ],
+ [
+  "- zooms in (keys)",
+  "main.js",
+  "zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx),",
+  "zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(1, cx),"
+ ],
+ [
+  "0 zooms in",
+  "main.js",
+  "fit: cx => this.canvas.fit(cx),",
+  "fit: cx => this.canvas.zoomBy(1, cx),"
+ ],
+ [
+  "a key goes on to Herdr",
+  "main.js",
+  "    does(cx);\n    cx.stop_propagation();\n  }",
+  "    does(cx);\n  }"
+ ],
+ [
+  "a new layout not placed",
+  "main.js",
+  "    if (what.map) this.canvas.placed(this.L, cx);\n",
+  ""
+ ],
+ [
+  "a new layout: the canvas not drawn",
+  "main.js",
+  "    if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }",
+  "    if (what.map) { this.canvas.redraw({ world: true }, cx); this.fixedParts(); }"
+ ],
+ [
+  "a picture laid out to the room",
+  "canvas.js",
+  "  lay(pic, o) {\n",
+  "  lay(pic, o) {\n    return layout(pic, o);\n"
+ ],
+ [
+  "the map's parts with handlers (main)",
+  "main.js",
+  "    return this.L ? mapContent(this.L, { act: null, sel: this.sel,",
+  "    return this.L ? mapContent(this.L, { act: this.act, sel: this.sel,"
+ ],
+ [
+  "the circles at 100% always",
+  "main.js",
+  "    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view() }) : div();",
+  "    return this.L ? circlesContent(this.L, { act: null, sel: this.sel }) : div();"
+ ],
+ [
+  "j k: the view never follows",
+  "main.js",
+  "    if (it && !it.strip && it.kind !== \"else\") this.canvas.follow(it, cx);\n",
+  ""
+ ],
+ [
+  "closing doesn't keep the view",
+  "main.js",
+  "    this.canvas.save();\n",
+  ""
+ ],
+ [
+  "1,999 file boxes",
+  "look.js",
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;",
+  "export const BOX_BUDGET = 1999, OUT_MAX = 60, TRAIL_PATHS = 8;"
+ ],
+ [
+  "199 folder boxes",
+  "look.js",
+  "export const FOLDER_BUDGET = 200;",
+  "export const FOLDER_BUDGET = 199;"
+ ]
+]

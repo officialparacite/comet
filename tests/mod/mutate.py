@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Planted bugs for comet's mod checks (tests/mod/verify.mjs): each mutation is
+applied to a fresh copy of the mod's folder (never the original), then the
+checks run against the copy (COMET_MOD). A mutation the checks don't notice
+("SURVIVED") is a check missing.
+
+    python3 tests/mod/mutate.py tests/mod/muts.json
+    COMET_MUT_DIR=/tmp/comet-mut-2 python3 tests/mod/mutate.py part2.json   its own copy, so runs can go side by side
+
+muts.json is a list of [name, file, old, new]: in the copy of mod/mods/comet/FILE,
+OLD (which must occur exactly once) becomes NEW. The first entry should change
+only a comment: it must SURVIVE (else the runner itself is broken).
+
+Each kill says why: the checks' first AssertionError line, else the first line
+naming an Error. The output goes to files, not pipes (macOS cuts a pipe at 64 KiB).
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "..", "..", "mod", "mods", "comet")
+COPY = os.environ.get("COMET_MUT_DIR", os.path.join(tempfile.gettempdir(), "comet-mut"))
+MSG = 220
+
+
+def fresh():
+    shutil.rmtree(COPY, ignore_errors=True)
+    shutil.copytree(SRC, COPY)
+
+
+def suite():
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        env = {**os.environ, "COMET_MOD": COPY, "TZ": "UTC"}
+        try:
+            r = subprocess.run(["node", os.path.join(HERE, "verify.mjs")], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=90)
+            code = r.returncode
+        except subprocess.TimeoutExpired:
+            code = "timeout"
+            err.write(b"\nError: the checks ran past 90 s (a hang)\n")
+        out.seek(0)
+        err.seek(0)
+        return code, out.read().decode("utf-8", "replace"), err.read().decode("utf-8", "replace")
+
+
+def why(out, err):
+    lines = (out + "\n" + err).splitlines()
+    pick = next((l for l in lines if "AssertionError" in l), None)
+    if pick is not None:
+        # The assertion's own message is the line after node's "AssertionError [...]: " when it's on its own.
+        i = lines.index(pick)
+        rest = pick.split(":", 1)[1].strip() if ":" in pick else ""
+        if not rest and i + 1 < len(lines):
+            rest = lines[i + 1].strip()
+        pick = "AssertionError: " + rest
+    else:
+        import re
+        named = re.compile(r"^\s*(?:Uncaught )?[A-Za-z]*Error(?: \[[A-Z_]+\])?: ")
+        pick = next((l for l in err.splitlines() + out.splitlines() if named.match(l)), None)
+        if pick is None:
+            pick = next((l for l in err.splitlines() + out.splitlines() if "Error" in l), "")
+    return pick.strip()[:MSG]
+
+
+def run(muts):
+    results = []
+    for name, path, old, new in muts:
+        fresh()
+        f = os.path.join(COPY, path)
+        if not os.path.isfile(f):
+            results.append((name, f"NO FILE {path}", ""))
+            continue
+        text = open(f).read()
+        n = text.count(old)
+        if n != 1:
+            results.append((name, f"BAD MUTATION (found {n}x)", ""))
+            continue
+        open(f, "w").write(text.replace(old, new))
+        code, out, err = suite()
+        results.append((name, "killed" if code != 0 else "SURVIVED", why(out, err) if code != 0 else ""))
+        print(" | ".join(results[-1]), flush=True)
+    shutil.rmtree(COPY, ignore_errors=True)
+    print(f"\n{sum(r[1] == 'killed' for r in results)} killed, {sum(r[1] == 'SURVIVED' for r in results)} survived, "
+          f"{sum(r[1] not in ('killed', 'SURVIVED') for r in results)} bad, of {len(results)}")
+    return results
+
+
+if __name__ == "__main__":
+    res = run(json.load(open(sys.argv[1])))
+    # The first (a comment) must survive; every other one must be killed.
+    ok = res and res[0][1] == "SURVIVED" and all(r[1] == "killed" for r in res[1:])
+    sys.exit(0 if ok else 1)

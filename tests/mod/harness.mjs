@@ -1,0 +1,257 @@
+// The checks' world: comet's mod loaded over the strict stub (stub.mjs),
+// a fake comet-core (fakecore.mjs), saved pictures, and helpers that act as
+// Herdr and GPUI would: draw a frame, hover, press, click (bubbling from the
+// part up, stopped where a handler stops it), keys to the focused view.
+//   COMET_MOD=<a mod folder>  the mod to check (the mutation runner's copy);
+//                             default: this repo's mod/mods/comet
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, mkdirSync, rmSync, realpathSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
+import * as S from "./stub.mjs";
+import { fakeCore } from "./fakecore.mjs";
+
+export const HERE = dirname(fileURLToPath(import.meta.url));
+export const REPO = join(HERE, "..", "..");
+export const MOD = process.env.COMET_MOD ?? join(REPO, "mod", "mods", "comet");
+
+// The builder methods Herdr's runtime has: every name gpui-kit.d.ts declares
+// on an element (herdr-app check writes the file into the mod's folder).
+export function builderMethods() {
+  let dts = join(MOD, "gpui-kit.d.ts");
+  if (!existsSync(dts)) {
+    const mine = join(REPO, "mod", "mods", "comet", "gpui-kit.d.ts");
+    if (!existsSync(mine)) spawnSync("herdr-app", ["check", join(REPO, "mod", "mods", "comet")], { encoding: "utf8" });
+    dts = mine;
+  }
+  if (!existsSync(dts)) throw new Error("gpui-kit.d.ts is missing: run `herdr-app check mod/mods/comet` once (it writes the file)");
+  const names = new Set();
+  for (const m of readFileSync(dts, "utf8").matchAll(/^\s+([a-z_][a-z0-9_]*)<Self extends Element>/gm)) names.add(m[1]);
+  if (names.size < 1000) throw new Error(`gpui-kit.d.ts has only ${names.size} builder methods: is it Herdr's?`);
+  return names;
+}
+export const COMMANDS = JSON.parse(readFileSync(join(HERE, "herdr-commands.json"), "utf8"));
+
+// The mod's files in a folder of this run's own, each import of Herdr's
+// modules pointed at the stub (relative ones stay: the files sit together).
+const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-verify."));
+process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
+const STUB = pathToFileURL(join(HERE, "stub.mjs")).href;
+let loaded = null;
+export async function loadMod() {
+  if (loaded) return loaded;
+  const out = join(RUN, "comet");
+  mkdirSync(out, { recursive: true });
+  for (const f of readdirSync(MOD).filter(f => f.endsWith(".js"))) {
+    const src = readFileSync(join(MOD, f), "utf8").replaceAll('"gpui-kit"', JSON.stringify(STUB)).replaceAll('"gpui-base"', JSON.stringify(STUB))
+      .replaceAll('"herdr"', JSON.stringify(STUB));
+    if (/from "(gpui-kit|gpui-base|herdr)"/.test(src)) throw new Error(`an import left unswapped in ${f}`);
+    writeFileSync(join(out, f.replace(/\.js$/, ".mjs")), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"'));
+  }
+  loaded = {
+    main: await import(pathToFileURL(join(out, "main.mjs")).href),
+    layout: await import(pathToFileURL(join(out, "layout.mjs")).href),
+    words: await import(pathToFileURL(join(out, "words.mjs")).href),
+    look: await import(pathToFileURL(join(out, "look.mjs")).href),
+    keys: await import(pathToFileURL(join(out, "keys.mjs")).href),
+    nav: await import(pathToFileURL(join(out, "nav.mjs")).href),
+    canvas: await import(pathToFileURL(join(out, "canvas.mjs")).href),
+    draw: await import(pathToFileURL(join(out, "draw.mjs")).href),
+  };
+  return loaded;
+}
+
+export const PICTURES = join(HERE, "pictures");
+export const picture = name => JSON.parse(readFileSync(join(PICTURES, `${name}.json`), "utf8"));
+export const RIFT = "sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4";
+export const riftSpace = (more = {}) => ({ id: RIFT, index: 1, name: "rift", named: false, folder: "/private/var/folders/00/owner/T/comet-scene.km0A2o/rift",
+  machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }], ...more });
+
+const METHODS = builderMethods();
+// The world before this one: its monitor is closed when the next opens (as a layout switch ends a copy),
+// so a loop of its own can't go on calling the next world's comet-core.
+let current = null;
+
+// A world: Herdr (the stub) with SPACES, a comet-core that knows them, the
+// monitor's copy open. PICS: pictures comet-core has from the start.
+// PROPS: the copy's props (a pane's: {space, dock}); PANES, FOCUSED: Herdr's panes() and focused() (nav.js).
+// SLOT: the pane a pane copy is in: Herdr's wrapper around a mod pane makes it the focused pane on a press that
+// reaches it (0.1.21 window.rs render_slot, on_any_mouse_down: bubble, after the mod's own handlers).
+// OPENED: the spaces comet-core has open as the copy starts (a pane's, by default: whoever docked it opened it).
+// VIEW: the map's view the monitor finds kept for the space (shared comet.view.<id>.layout, or .pane for a pane,
+// as a monitor left it): 100% at the map's top left unless a check says otherwise; "fit": none kept (it fits).
+export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 } } = {}) {
+  const mod = await loadMod();
+  if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
+  const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
+  Date.now = () => globalThis.__cometHost.clock;
+  if (panes) h.panes = JSON.parse(JSON.stringify(panes));
+  if (focused !== undefined) h.focused = JSON.parse(JSON.stringify(focused));
+  const core = fakeCore(h, { spaces: spaces.filter(s => !s.machine).map(s => s.id), always, names: Object.fromEntries(spaces.map(s => [s.id, s.name])) });
+  core.mode = mode;
+  for (const p of pics) core.pictures.push(p);
+  for (const id of opened) core.open.set(id, h.clock);
+  // Shared values set before the monitor opens (comet.back: the prefix mod sets it before it switches).
+  for (const [k, v] of Object.entries(shared)) h.shared.set(k, v);
+  const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
+  if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);
+  const w = { h, core, mod, root: null };
+  current = w;
+  w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };
+  w.draw = () => S.draw(w.root);
+  w.tree = () => S.tree(w.root);
+  w.frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); w.rendered = w.draw(); return w.tree(); };
+  w.monitor = () => w.root.monitor;
+  // Finds by id (exact) in what's drawn now.
+  w.byId = (id, t = w.tree()) => t.all.find(n => S.idOf(n) === id) ?? null;
+  w.ids = (pred, t = w.tree()) => t.all.map(n => S.idOf(n)).filter(x => x && pred(x));
+  w.ancestors = (n, t = w.tree()) => { const out = []; for (let u = t.parent.get(n); u; u = t.parent.get(u)) out.push(u); return out; };
+  // A handler as Herdr calls it: its view's own cx, the event phase.
+  w.fire = (n, name, ev) => { const hd = n.handlers[name]; if (!hd) return false; S.call(hd.owner, "event", hd.fn, [ev]); return true; };
+  // GPUI's bubble: the part, then each element around it, until one stops it.
+  w.bubble = (n, name, ev, t = w.tree()) => {
+    h.stopped = false;
+    const path = [n, ...w.ancestors(n, t)], hit = [];
+    let stopped = false;
+    for (const x of path) { if (w.fire(x, name, ev)) hit.push(x); if (h.stopped) { stopped = true; break; } }
+    h.stopped = false;
+    // (Past the mod's root: Herdr's pane wrapper, for a mod pane.)
+    if (!stopped && slot && name.startsWith("on_mouse_down") && h.panes) {
+      w.slotHits = (w.slotHits ?? 0) + 1;
+      for (const p of h.panes) if (p.tab === h.panes.find(x => x.pane === slot)?.tab) p.focused = p.pane === slot;
+      h.focused = { ...(h.focused ?? {}), pane: slot, terminal: null };
+    }
+    return hit;
+  };
+  // The pointer onto part ID, or off it: an element's own hover, or on the canvas a move to a spot on it (off: off the canvas).
+  w.hover = async (id, on = true) => {
+    const t = w.tree(), n = w.byId(id, t);
+    if (!n) throw new Error(`nothing drawn with id ${id}`);
+    if (!n.handlers.on_hover && w.onCanvas(n, t)) return on ? w.pointAt(w.spot(id, t)) : w.leaveCanvas();
+    w.fire(n, "on_hover", on);
+    return w.frame();
+  };
+  // The pointer as GPUI's hover listeners see it (Herdr v0.1.21's vendored GPUI, div.rs 3257-3300): an element
+  // with an on_hover tells a change of its own state, hovered or not, when the pointer moves and at a paint
+  // where it's drawn (window.rs 4283: the new frame's hit test); one that isn't drawn any more tells nothing,
+  // ever (its listener and state went with it). w.pointer: the parts GPUI last told "hovered". w.moveTo(IDS):
+  // the pointer (moved, or still while the picture changed under it) is now over the parts IDS (the part and
+  // those around it with a hover handler): an exit for each part it left that's still drawn, then an entry for
+  // each new one. A key in between: GPUI reads nothing as hovered at the next paint (input modality), moveTo([]).
+  w.pointer = new Set();
+  // Map parts in IDS are the canvas's: the canvas is what GPUI tells, and the pointer moves to a spot on the first.
+  w.moveTo = async (ids = []) => {
+    const t = w.tree(), mapIds = ids.filter(id => { const n = w.byId(id, t); return n && !n.handlers.on_hover && w.onCanvas(n, t); });
+    const want = [...ids.filter(id => !mapIds.includes(id)), ...(mapIds.length ? ["map-scroll"] : [])];
+    const on = new Set(want), drawn = id => { const n = w.byId(id, t); return n && n.handlers.on_hover ? n : null; };
+    for (const id of [...w.pointer]) if (!on.has(id)) { w.pointer.delete(id); const n = drawn(id); if (n) w.fire(n, "on_hover", false); }
+    for (const id of want) if (!w.pointer.has(id)) { const n = drawn(id); if (!n) throw new Error(`nothing drawn with id ${id} and a hover handler`); w.pointer.add(id); w.fire(n, "on_hover", true); }
+    if (mapIds.length) w.fire(w.canvasNode(t), "on_mouse_move", w.canvasEvent(w.spot(mapIds[0], t)));
+    return w.frame();
+  };
+  // The map's canvas (canvas.js) finds what's under the pointer itself: the map's parts have no handlers. To
+  // point at one, the checks find a spot (Herdr's px in the canvas) where it's the topmost part drawn, from
+  // what's drawn (each part's box summed up from the canvas, in paint order: GPUI's rule for hitboxes, the
+  // last painted on top), and send the canvas's own events there in screen points (Herdr's px times its zoom).
+  const MAP_PART = /^(file|dir|out|more|core|tag):|^band$/, ORIGIN = { x: 100, y: 100 };
+  w.canvasNode = (t = w.tree()) => w.byId("map-scroll", t);
+  w.onCanvas = (n, t = w.tree()) => { const c = w.canvasNode(t); return Boolean(c && n && n !== c) && w.ancestors(n, t).includes(c); };
+  // Every map part drawn (its id, its box in the canvas), in paint order.
+  w.parts = (t = w.tree()) => {
+    const c = w.canvasNode(t), out = [];
+    const walk = (n, ox, oy) => {
+      if (!n || typeof n === "string") return;
+      const abs = has(n, "absolute"), x = ox + (abs ? opv(n, "left") ?? 0 : 0), y = oy + (abs ? opv(n, "top") ?? 0 : 0), id = S.idOf(n) ?? "";
+      if (MAP_PART.test(id)) out.push({ id, x, y, w: opv(n, "w") ?? opv(n, "size") ?? 0, h: opv(n, "h") ?? opv(n, "size") ?? 0 });
+      for (const k of n.kidsResolved ?? []) walk(k, x, y);
+    };
+    if (c) walk(c, 0, 0);
+    return out;
+  };
+  // The topmost map part at P (null: the empty canvas), and a spot on part ID where it's the topmost one, in
+  // the canvas and away from the zoom control's corner.
+  w.topAt = (p, parts = w.parts()) => { for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; if (p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h) return q.id; } return null; };
+  w.spot = (id, t = w.tree()) => {
+    const parts = w.parts(t), me = parts.find(q => q.id === id), cv = w.monitor().canvas;
+    if (!me) throw new Error(`${id} isn't drawn on the canvas`);
+    const free = (x, y) => x > 1 && y > 1 && x < cv.w - 1 && y < cv.h - 1 && !(x > cv.w - 260 && y > cv.h - 75);
+    const tries = [[0.5, 0.5]];
+    for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) tries.push([j / 16, i / 16]);
+    for (const [fx, fy] of tries) { const p = { x: me.x + me.w * fx, y: me.y + me.h * fy }; if (free(p.x, p.y) && w.topAt(p, parts) === id) return p; }
+    throw new Error(`${id}: no spot in view where it's the topmost part`);
+  };
+  // A pointer event of the canvas's at P (Herdr's px in the canvas).
+  w.canvasEvent = (p, more = {}) => { const z = h.zoom ?? 1, cv = w.monitor().canvas;
+    return { position: { x: ORIGIN.x + p.x * z, y: ORIGIN.y + p.y * z }, local_position: { x: p.x * z, y: p.y * z },
+      bounds: { x: ORIGIN.x, y: ORIGIN.y, width: cv.w * z, height: cv.h * z }, modifiers: {}, ...more }; };
+  // The pointer moved to P on the canvas (entering it first when it wasn't on it), or off it.
+  w.pointAt = async p => {
+    const c = w.canvasNode();
+    if (!w.pointer.has("map-scroll")) { w.pointer.add("map-scroll"); w.fire(c, "on_hover", true); }
+    w.fire(c, "on_mouse_move", w.canvasEvent(p));
+    return w.frame();
+  };
+  w.leaveCanvas = async () => { w.pointer.delete("map-scroll"); const c = w.canvasNode(); if (c) w.fire(c, "on_hover", false); return w.frame(); };
+  const pressOf = (n, t, count, modifiers) => ({ button: "left", click_count: count, position: { x: 0, y: 0 }, modifiers,
+    ...(!n.handlers["on_mouse_down:left"] && !n.handlers.on_click && w.onCanvas(n, t) ? w.canvasEvent(w.spot(S.idOf(n), t), { modifiers }) : {}) });
+  w.press = async id => { const t = w.tree(), n = w.byId(id, t); if (!n) throw new Error(`nothing drawn with id ${id}`); w.bubble(n, "on_mouse_down:left", pressOf(n, t, 1, {}), t); return w.frame(); };
+  // A click as GPUI makes one: the press, then (the button let go where it was) the click; on a map part, at a
+  // spot where it's the topmost part. (A fast click: the canvas's window observers, drawn after the press, see
+  // no release.)
+  w.click = async (id, count = 1, modifiers = {}) => {
+    const t = w.tree(), n = w.byId(id, t);
+    if (!n) throw new Error(`nothing drawn with id ${id}`);
+    w.bubble(n, "on_mouse_down:left", pressOf(n, t, count, modifiers), t);
+    w.bubble(n, "on_click", { click_count: count, modifiers }, t);
+    return w.frame();
+  };
+  // A key as GPUI delivers one to the focused element's handler (the root tracks the handle).
+  w.key = async (keystroke, { key, key_char, modifiers = {} } = {}) => {
+    const t = w.tree(), r = t.root, fh = r.ops.find(o => o[0] === "track_focus")?.[1];
+    const m = { shift: false, control: false, alt: false, platform: false, function: false, ...modifiers };
+    h.stopped = false;
+    const ev = { key: key ?? keystroke.split("-").pop(), keystroke, key_char, modifiers: m };
+    const handled = h.keyboard === fh && w.fire(r, "on_key_down", ev);
+    const stopped = h.stopped;
+    h.stopped = false;
+    await w.frame();
+    return { handled, stopped, focused: h.keyboard === fh };
+  };
+  // The window's size (screen points): the root's, the map's room's and the canvas's own (the room under the
+  // top bar and over the hint line, past the edges and the Inspector).
+  w.resize = async (width, height) => {
+    const t = w.tree(), r = t.root;
+    w.fire(r, "on_size_change", { width, height });
+    await w.frame();
+    const m = w.monitor(), z = h.zoom ?? 1, L = mod.look, pane = m.form === "pane";
+    const mapW = pane ? width / z - 2 * L.PANE_EDGE : width / z - m.inspW() - 2 * L.EDGE - L.GAP;
+    // (The map's area: under the top bar, over the hint line, inside the margins, and over the strip "elsewhere"
+    // while it shows.)
+    const strip = m.L?.strip ? L.STRIP_H + L.STRIP_MT : 0;
+    const mapH = (pane ? height / z - L.PANE_TOP_H - L.PANE_HINT_H - 2 * L.PANE_EDGE : height / z - L.TOP_H - L.HINT_H - 2 * L.GAP) - strip;
+    w.fire(w.byId("comet-map"), "on_size_change", { width: mapW * z, height: mapH * z });
+    await w.frame();
+    const cv = w.canvasNode();
+    if (cv) w.fire(cv, "on_size_change", { width: mapW * z, height: mapH * z });
+    return w.frame();
+  };
+  // The newest command loop of the monitor's copy gets COMMAND (as Herdr's nextCommand).
+  w.command = async c => { const list = h.commandWaiters.splice(0); for (const x of list) x.r(c); return w.frame(); };
+  if (start) {
+    w.open();
+    await w.frame();
+    await w.resize(...size);
+    // A moment on: the monitor has taken the keyboard (its claim timers).
+    if (claim) await S.advance(200);
+    await w.frame();
+  }
+  return w;
+}
+
+// The text an element shows (its strings, its children's too).
+export const text = n => !n ? "" : typeof n === "string" ? n : (n.kidsResolved ?? n.kids).map(text).join("");
+export const op = (n, name) => n?.ops.find(o => o[0] === name) ?? null;
+export const opv = (n, name) => op(n, name)?.[1];
+export const has = (n, name) => Boolean(op(n, name));
+export { S };

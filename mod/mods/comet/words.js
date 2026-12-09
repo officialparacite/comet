@@ -1,0 +1,143 @@
+// What comet says in words: the hint line's text for whatever the pointer
+// is on (DESIGN.md §2: "~/.ssh/id_ed25519 · read 4 s ago by cat (pid 5120),
+// which kiro ran · outside rift"), and what the Inspector lists. Plain data
+// in, plain data out: no Herdr calls.
+import { KIND, DIM, RED, ago, clock, num, timeOfDay, baseName } from "./look.js";
+import { familyColor } from "./layout.js";
+
+export const DID = { read: "read", write: "written", new: "made" };
+// Control characters (a file name may hold a bell or a newline) drawn as
+// their Unicode pictures, so a name stays on one line and shows them.
+export const shown = s => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, ch => ch === "\u007f" ? "\u2421" : String.fromCharCode(0x2400 + ch.charCodeAt(0)));
+const said = ms => { const a = ago(ms); return a === "now" ? "just now" : `${a} ago`; };
+const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+// How many files a folder holds as comet-core counted them: "2,341 files"; "100,000+ files" (it stopped
+// counting there: at least that many); a folder it didn't count (count null: its counting budget ran out).
+export const files = it => it?.count == null ? "files not counted" : `${num(it.count)}${it.more ? "+" : ""} ${it.count === 1 && !it.more ? "file" : "files"}`;
+// When a box was deleted: its time, or only that it was (a folder's `gone` may be true).
+const deleted = (g, now) => typeof g === "number" ? `deleted ${said(now - g)}` : "deleted";
+
+// The picture's circles by id.
+export const procsById = pic => new Map((pic?.procs ?? []).map(p => [p.id, p]));
+// A circle's ancestors below its terminal's shell, farthest first (kiro › bash).
+export function chain(pr, byId) {
+  const out = [];
+  for (let up = byId.get(pr.parent), n = 0; up && n < 64; up = byId.get(up.parent), n++) out.unshift(up);
+  // The terminal's own shell (a circle with no parent) isn't named.
+  if (out.length && !out[0].parent) out.shift();
+  return out;
+}
+// Who: "cat (pid 5120), which kiro ran".
+export function who(pr, pic, byId = procsById(pic)) {
+  if (!pr) return "a process that's gone";
+  const base = `${shown(pr.name)} (pid ${pr.pid})`, up = chain(pr, byId);
+  if (pr.outside) return `${base}, from outside ${shown(pic?.space?.name ?? "this space")}`;
+  if (up.length) return `${base}, which ${shown(up[0].name)} ran${pr.agent ? "" : " in your terminal"}`;
+  return pr.agent ? `${base}, in ${shown(pr.agent)}'s terminal` : `${base}, in your terminal`;
+}
+// How many touches a box's record has (its who list), and the latest toucher.
+const touches = e => (e?.who ?? []).reduce((a, w) => a + (w[2] ?? 0), 0);
+const latest = (e, byId) => byId.get(e?.who?.[0]?.[0]);
+
+// The hint line for item IT of layout L (picture PIC, NOW on its clock):
+// { text, click } (what a click does).
+export function hintFor(it, pic, now) {
+  const byId = procsById(pic), space = shown(pic?.space?.name ?? "this space");
+  const click = "show in Inspector";
+  if (!it) return null;
+  if (it.kind === "circle") {
+    const pr = it.pr, state = pr.running ? `running ${clock(now - pr.started)}` : `ended ${said(now - (pr.ended ?? now))}`;
+    const many = (pr.count ?? 1) > 1 ? ` · ${num(pr.count)} like it` : "";
+    return { text: `${who(pr, pic, byId)} · ${state}${many}${pr.at ? ` · on ${shown(pr.at)}` : ""}`, click };
+  }
+  const e = it.entry ?? {}, path = shown(it.path);
+  const last = latest(e, byId), by = e.did && last ? ` by ${who(last, pic, byId)}` : "";
+  const when = e.did ? `${DID[e.did] ?? e.did} ${said(now - (e.last ?? now))}${by}` : "not touched while watched";
+  const n = touches(e), times = n > 1 ? ` · ${plural(n, "touch", "touches")}` : "";
+  const gone = e.gone ? ` · ${deleted(e.gone, now)}` : "";
+  const alert = it.sensitive || e.sensitive ? " · sensitive: reading or writing it is an alert" : "";
+  if (it.kind === "file") return { text: `${path} · ${when}${times}${gone}${alert}`, click };
+  if (it.kind === "card") return { text: `${path}/ · ${files(it)}${e.did ? ` · ${when}` : ""}${gone}`, click };
+  if (it.kind === "folded") {
+    const many = it.count == null ? "folded · comet-core didn't count its files" : `${files(it)}, folded`;
+    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : ""}${times}${gone}`, click };
+  }
+  if (it.kind === "out") {
+    const group = it.count ? ` · ${plural(it.count, "file")} in it` : "";
+    return { text: `${path}${group} · ${when}${times}${gone}${alert} · outside ${space}`, click };
+  }
+  // The strip "elsewhere" (a folder entered): a file, a folded folder, or a folder's touched files together.
+  if (it.kind === "else") {
+    const where = ` · elsewhere in ${space}`;
+    if (it.group) return { text: `${path}/ · ${plural(it.touched, "touched file")} in it · ${when}${gone}${where}`, click };
+    if (it.folder) return { text: `${path}/ · ${it.count == null ? "folded · comet-core didn't count its files" : `${files(it)}, folded`} · ${when}${times}${gone}${where}`, click };
+    return { text: `${path} · ${when}${times}${gone}${alert}${where}`, click };
+  }
+  return null;
+}
+
+// What the Inspector shows for a circle.
+export function inspectProc(pr, pic, L, now) {
+  const byId = procsById(pic), up = chain(pr, byId), space = pic?.space ?? {};
+  const color = familyColor(pr, space.agents);
+  const argv = pr.argv ?? [];
+  const words = argv.length ? [baseName(argv[0]), ...argv.slice(1)] : [pr.name];
+  const more = (pr.argc ?? argv.length) > argv.length ? ` \u2026 (+${num(pr.argc - argv.length)})` : "";
+  const tab = pr.tab == null ? null : /^\d+$/.test(String(pr.tab)) ? `tab ${pr.tab}` : shown(pr.tab);
+  const rows = [["pid", [String(pr.pid)]]];
+  if (up.length) rows.push(["parent", up.map(p => shown(p.name))]);
+  if (tab) rows.push(["tab", [shown(space.name ?? ""), tab]]);
+  rows.push(["started", [timeOfDay(pr.started)]]);
+  if (!pr.running && pr.ended) rows.push(["ended", [`${said(now - pr.ended)}`]]);
+  const kids = (pic?.procs ?? []).filter(p => p.parent === pr.id)
+    .sort((a, b) => Number(b.running) - Number(a.running) || a.started - b.started)
+    .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: familyColor(p, space.agents) }));
+  const files = (pr.files ?? []).map(([path, count, last]) => {
+    const it = L?.where?.(path) ?? null, did = it?.did ?? it?.entry?.did ?? null;
+    return { path, name: shown(path) + (it?.kind === "folded" && !String(path).endsWith("/") ? "/" : ""), count, last, ago: ago(now - last),
+      color: it?.sensitive ? RED : did ? KIND[did] : DIM, out: it?.kind === "out" || /^[~$/]/.test(String(path)), it };
+  });
+  return {
+    kind: "proc", id: pr.id, title: shown(pr.name), color, running: Boolean(pr.running), count: pr.count ?? 1,
+    time: clock((pr.running ? now : (pr.ended ?? now)) - pr.started),
+    command: `$ ${words.map(shown).join(" ")}${more}`, rows,
+    read: { n: pr.read ?? 0, out: pr.read_out ?? 0 }, written: { n: pr.written ?? 0, out: pr.written_out ?? 0 },
+    last30: { read: pr.last30?.read ?? [], written: pr.last30?.written ?? [] },
+    children: kids, files, outside: Boolean(pr.outside),
+  };
+}
+
+// What the Inspector shows for a box: a file, a folder, an outside box.
+export function inspectBox(it, pic, now) {
+  const byId = procsById(pic), e = it.entry ?? {};
+  const color = it.sensitive ? RED : e.did ? KIND[e.did] : DIM;
+  const rows = [];
+  const folder = it.kind === "card" || it.kind === "folded" || (it.kind === "else" && it.folder);
+  if (it.kind === "else" && it.group) rows.push(["touched", [`${plural(it.touched, "file")} in it`]]);
+  else if (folder) rows.push(["files", [it.count == null ? "not counted" : `${num(it.count)}${it.more ? "+" : ""}`]]);
+  else if (it.count) rows.push(["files", [num(it.count)]]);
+  if (e.did) rows.push(["last", [`${DID[e.did] ?? e.did} ${said(now - e.last)}`]]);
+  const n = touches(e);
+  if (n) rows.push(["touched", [`${plural(n, "time")}`]]);
+  if (e.gone) rows.push(["deleted", [typeof e.gone === "number" ? said(now - e.gone) : "while watched"]]);
+  if (it.sensitive) rows.push(["alert", ["a sensitive file"]]);
+  if (it.kind === "out") rows.push(["where", [`outside ${shown(pic?.space?.name ?? "")}`]]);
+  if (it.kind === "else") rows.push(["where", [`elsewhere in ${shown(pic?.space?.name ?? "")}`]]);
+  const whoRows = (e.who ?? []).map(([id, did, count, last]) => {
+    const pr = byId.get(id);
+    return { id, name: pr ? shown(pr.name) : "gone", pid: pr?.pid ?? null, did, count, last, ago: ago(now - last),
+      color: pr ? familyColor(pr, pic?.space?.agents) : DIM, word: DID[did] ?? did, known: Boolean(pr) };
+  });
+  return { kind: it.kind, path: it.path, title: shown(it.kind === "out" ? it.path : baseName(it.path)) + (folder ? "/" : ""),
+    full: shown(it.path), color, did: e.did ?? null, rows, who: whoRows, folded: it.kind === "folded" };
+}
+
+// The Inspector with nothing picked: the space's circles, running first.
+export function inspectSpace(pic, now) {
+  const space = pic?.space ?? {};
+  const list = (pic?.procs ?? []).filter(p => p.at || (p.files ?? []).length)
+    .sort((a, b) => Number(b.running) - Number(a.running) || b.started - a.started)
+    .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: familyColor(p, space.agents),
+      when: p.running ? clock(now - p.started) : ago(now - (p.ended ?? now)) }));
+  return { kind: "space", title: shown(space.name ?? ""), procs: list, alerts: (pic?.alerts ?? []).length, unseen: pic?.unseen ?? 0 };
+}

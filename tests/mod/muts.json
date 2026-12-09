@@ -1,0 +1,1172 @@
+[
+ [
+  "comment only (must survive)",
+  "layout.js",
+  "// Where everything goes on the map,",
+  "// (planted: a comment only) Where everything goes on the map,"
+ ],
+ [
+  "files out of name order",
+  "layout.js",
+  "    list.forEach((f, i) => placeFile(",
+  "    [...list].reverse().forEach((f, i) => placeFile("
+ ],
+ [
+  "a file box a size of its own",
+  "layout.js",
+  "x, y, w: TW, h: TH, entry: f,",
+  "x, y, w: TW + (f.did ? 2 : 0), h: TH, entry: f,"
+ ],
+ [
+  "the project's own files above its folders",
+  "layout.js",
+  "    const filesAt = y;",
+  "    const filesAt = top;"
+ ],
+ [
+  "meters against the busiest folder",
+  "layout.js",
+  "bar: share(f.score ?? 0, topFile), gone:",
+  "bar: share(f.score ?? 0, topDir), gone:"
+ ],
+ [
+  "meters not on a log scale",
+  "look.js",
+  "Math.min(1, Math.log1p(score) / Math.log1p(top))",
+  "Math.min(1, score / top)"
+ ],
+ [
+  "outside boxes against the files",
+  "layout.js",
+  "bar: share(f.score ?? 0, topOut), count:",
+  "bar: share(f.score ?? 0, topFile), count:"
+ ],
+ [
+  "brightness doesn't fade",
+  "look.js",
+  "REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age) / FADE_MS)",
+  "1"
+ ],
+ [
+  "a deleted file's name not crossed out",
+  "draw.js",
+  "  if (b.gone) t = t.line_through().opacity(0.6);",
+  ""
+ ],
+ [
+  "written drawn as read",
+  "look.js",
+  "export const KIND = { read: CYAN, write: AMBER, new: GREEN };",
+  "export const KIND = { read: CYAN, write: CYAN, new: GREEN };"
+ ],
+ [
+  "a sensitive file not red",
+  "draw.js",
+  "    let el = at().bg(SENS_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : RED);",
+  "    let el = at().bg(TILE_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : TILE_STROKE);"
+ ],
+ [
+  "no glow on a sensitive file",
+  "draw.js",
+  "    for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot) kids.push(...glow(b, RED, (b.kind === \"out\" ? 10 : 8) * U, V).slice(0, 1));\n",
+  ""
+ ],
+ [
+  "the outside band not dashed",
+  "draw.js",
+  ".bg(BAND_BG).border(line(1.2 * U, V))\n    .border_dashed().border_color(FRAME_STROKE);",
+  ".bg(BAND_BG).border(line(1.2 * U, V))\n    .border_color(FRAME_STROKE);"
+ ],
+ [
+  "no hidden-reads count",
+  "draw.js",
+  ".child(div().text_size(12 * U * z).text_color(DIM).child(num(b.hidden)))",
+  ".child(div().text_size(12 * U * z).text_color(DIM).child(\"\"))"
+ ],
+ [
+  "a folded field's rows each a path",
+  "draw.js",
+  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z);\n    out.push(window.paint_path(p.build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));",
+  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, (f.pitch - DOT) * z]).move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z).build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));"
+ ],
+ [
+  "lit cells not drawn",
+  "layout.js",
+  "        if (v > 0) lit.push(",
+  "        if (v > 1) lit.push("
+ ],
+ [
+  "no count badge on a folded folder",
+  "draw.js",
+  "const badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? \"+\" : \"\"}` : null,",
+  "const badge = null,"
+ ],
+ [
+  "no › before a folded folder's name",
+  "draw.js",
+  "  if (chev) out.push(svg(ICON.chevron)",
+  "  if (false) out.push(svg(ICON.chevron)"
+ ],
+ [
+  "a circle not at its last file's corner",
+  "layout.js",
+  ": { x: it.x + it.w - 28 * U, y: it.y + it.h - 26 * U };",
+  ": { x: it.x + it.w - 20 * U, y: it.y + it.h - 26 * U };"
+ ],
+ [
+  "Kiro not violet",
+  "layout.js",
+  "  if (/kiro/i.test(pr.agent)) return VIOLET;",
+  "  if (/kiro/i.test(pr.agent)) return OTHERS[0];"
+ ],
+ [
+  "the owner's own not white",
+  "layout.js",
+  "  if (!pr.agent) return WHITE;",
+  "  if (!pr.agent) return VIOLET;"
+ ],
+ [
+  "an ended circle not dim",
+  "draw.js",
+  ": k(0, 0, 22 * U).bg(color).opacity(run ? 1 : 0.4),",
+  ": k(0, 0, 22 * U).bg(color).opacity(1),"
+ ],
+ [
+  "no count bubble",
+  "draw.js",
+  "  if (c.count > 1 && V.bubble) kids.push(",
+  "  if (c.count > 99999 && V.bubble) kids.push("
+ ],
+ [
+  "springs on left only",
+  "draw.js",
+  ".spring(\"left\", { response: 200, damping: 1 }).spring(\"top\", { response: 200, damping: 1 })",
+  ".spring(\"left\", { response: 200, damping: 1 })"
+ ],
+ [
+  "a circle keyed by its place, not its id",
+  "draw.js",
+  "  let el = div().id(c.id).absolute().left(c.x * z - Rq)",
+  "  let el = div().absolute().left(c.x * z - Rq)"
+ ],
+ [
+  "trail dots not growing",
+  "layout.js",
+  "const d = (1.6 + 3.2 * t) * U, op =",
+  "const d = 3.2 * U, op ="
+ ],
+ [
+  "trail dots not every 10 px",
+  "layout.js",
+  "gap: Math.max(1, STEP - d), o: op, color });",
+  "gap: Math.max(1, STEP), o: op, color });"
+ ],
+ [
+  "no round dot on the files passed",
+  "layout.js",
+  "      crumbs.push({ x: p.x, y: p.y,",
+  "      if (false) crumbs.push({ x: p.x, y: p.y,"
+ ],
+ [
+  "no round dots beside the circle",
+  "layout.js",
+  "        c.head = back.out.map(",
+  "        c.head = [].map("
+ ],
+ [
+  "which kiro ran: the nearest, not the top",
+  "words.js",
+  "which ${shown(up[0].name)} ran",
+  "which ${shown(up[up.length - 1].name)} ran"
+ ],
+ [
+  "read said as written",
+  "words.js",
+  "export const DID = { read: \"read\", write: \"written\", new: \"made\" };",
+  "export const DID = { read: \"written\", write: \"written\", new: \"made\" };"
+ ],
+ [
+  "outside not said",
+  "words.js",
+  "${gone}${alert} · outside ${space}`, click };",
+  "${gone}${alert}`, click };"
+ ],
+ [
+  "the parent chain names the terminal's shell",
+  "words.js",
+  "  if (out.length && !out[0].parent) out.shift();\n",
+  ""
+ ],
+ [
+  "the tab said as its number only",
+  "words.js",
+  "/^\\d+$/.test(String(pr.tab)) ? `tab ${pr.tab}` : shown(pr.tab);",
+  "shown(pr.tab);"
+ ],
+ [
+  "writes drawn up in teal",
+  "draw.js",
+  ".w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(AMBER)",
+  ".w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(CYAN)"
+ ],
+ [
+  "no children in the Inspector",
+  "words.js",
+  "  const kids = (pic?.procs ?? []).filter(p => p.parent === pr.id)",
+  "  const kids = (pic?.procs ?? []).filter(p => p.parent === pr.id && false)"
+ ],
+ [
+  "next asked without --after",
+  "main.js",
+  "      if (this.seq !== null && !this.asap) args.push(\"--after\", String(this.seq));\n",
+  ""
+ ],
+ [
+  "comet-core found on PATH",
+  "engine.js",
+  "export const coreBin = () => `${home()}/.local/bin/comet-core`;",
+  "export const coreBin = () => \"comet-core\";"
+ ],
+ [
+  "asked again at once when the engine is down",
+  "main.js",
+  "await cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 3000);",
+  "await cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 0);"
+ ],
+ [
+  "no seen on close",
+  "main.js",
+  "    if (this.space && this.state === \"ok\") await core([\"seen\", \"--space\", this.space.id], 240);",
+  "    if (false) await core([\"seen\", \"--space\", this.space.id], 240);"
+ ],
+ [
+  "asks for another machine's space",
+  "main.js",
+  "    if (this.state === \"starting\") cx.spawn(async cx => this.loop(cx));",
+  "    if (this.state === \"starting\" || this.state === \"remote\") cx.spawn(async cx => this.loop(cx));"
+ ],
+ [
+  "a hidden window asks at full speed",
+  "main.js",
+  "      if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);\n",
+  ""
+ ],
+ [
+  "an engine that started again is ignored",
+  "main.js",
+  "  take(pic, cx) {\n    for (const k",
+  "  take(pic, cx) {\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    for (const k"
+ ],
+ [
+  "no notice when the engine is down",
+  "engine.js",
+  "if (code === \"no_engine\") return { line: \"comet's engine isn't running\",",
+  "if (code === \"no_engine\") return { line: \"\","
+ ],
+ [
+  "back always to ram",
+  "main.js",
+  "    if (typeof b === \"string\" && b && b !== \"comet\" && names.includes(b)) return b;",
+  ""
+ ],
+ [
+  "back to a layout that's gone",
+  "main.js",
+  "if (typeof b === \"string\" && b && b !== \"comet\" && names.includes(b)) return b;",
+  "if (typeof b === \"string\" && b && b !== \"comet\") return b;"
+ ],
+ [
+  "j steps two boxes",
+  "main.js",
+  "next: cx => this.step(1, cx), prev:",
+  "next: cx => this.step(2, cx), prev:"
+ ],
+ [
+  "] includes ended circles",
+  "main.js",
+  "...(this.L?.strip?.circles ?? [])].filter(c => c.running)",
+  "...(this.L?.strip?.circles ?? [])]"
+ ],
+ [
+  "Esc doesn't clear",
+  "main.js",
+  "escape: cx => this.escape(cx),",
+  "escape: () => null,"
+ ],
+ [
+  "Enter opens a sensitive file",
+  "main.js",
+  "    if (it.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }\n",
+  ""
+ ],
+ [
+  "Enter's tab not exec'd",
+  "main.js",
+  "argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]",
+  "argv: [\"sh\", \"-c\", EDIT, \"sh\", path]"
+ ],
+ [
+  "the editor's file split into words",
+  "main.js",
+  "eval \"exec ${VISUAL:-${EDITOR:-vi}} \\\\\"\\\\$p\\\\\"\"",
+  "eval \"exec ${VISUAL:-${EDITOR:-vi}} $p\""
+ ],
+ [
+  "w always switches on",
+  "main.js",
+  "    const on = !(this.always ?? this.pic?.space?.always ?? false);",
+  "    const on = true;"
+ ],
+ [
+  "a press drags the window",
+  "main.js",
+  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.nav.chord = null;",
+  "    this.nav.chord = null;"
+ ],
+ [
+  "never takes the keyboard",
+  "main.js",
+  "  claim(_cx) { if (!this.closed && !this.kb.is_focused()) this.kb.focus(); }",
+  "  claim(_cx) { }"
+ ],
+ [
+  "leaving a part clears every hint",
+  "main.js",
+  "    this.hovers = on ? [...rest, { it, depth, el }] : rest;",
+  "    this.hovers = on ? [...rest, { it, depth, el }] : [];"
+ ],
+ [
+  "a hover redraws the map",
+  "main.js",
+  "    this.showHint(drop);\n  }",
+  "    this.showHint(drop);\n    this.map.set_props({ key: this.pk });\n  }"
+ ],
+ [
+  "a picture always redraws the top bar",
+  "main.js",
+  "top: !before || topKey(before) !== topKey(pic),",
+  "top: true,"
+ ],
+ [
+  "a double-click opens the file picked before",
+  "main.js",
+  "if (n === 2 && isFile(found)) { this.select(id, cx); this.edit(cx); return; }",
+  "if (n === 2 && isFile(found)) { this.edit(cx); return; }"
+ ],
+ [
+  "a step not brought into view",
+  "main.js",
+  "    this.select(order[j].id, cx, { reveal: true });",
+  "    this.select(order[j].id, cx, { reveal: false });"
+ ],
+ [
+  "the newest alert: the oldest",
+  "main.js",
+  "const a = [...list].sort((x, y) => y.at - x.at)[0]",
+  "const a = [...list].sort((x, y) => x.at - y.at)[0]"
+ ],
+ [
+  "the alert count not drawn",
+  "draw.js",
+  "  if (T.unseen > 0) {\n    const w = pane ?",
+  "  if (T.unseen > 999) {\n    const w = pane ?"
+ ],
+ [
+  "missed N not drawn",
+  "draw.js",
+  "  if (T.missed > 0) {\n    const label",
+  "  if (T.missed > 99999) {\n    const label"
+ ],
+ [
+  "the mark not lit when on",
+  "draw.js",
+  ".child(svg(ICON.pin).size(icon).text_color(T.always ? CYAN : DIM))",
+  ".child(svg(ICON.pin).size(icon).text_color(DIM))"
+ ],
+ [
+  "no room for the window buttons",
+  "main.js",
+  "const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;",
+  "const left = pane ? PANE_EDGE : mac ? 0 : 16 * U;"
+ ],
+ [
+  "the hint line drops the keys",
+  "keys.js",
+  "does: \"next\", bar: [\"j k\", \"box\"],",
+  "does: \"next\", bar: null,"
+ ],
+ [
+  "settings: a kind not installed switches on",
+  "settings.js",
+  "      const can = k.installed || k.on;",
+  "      const can = true;"
+ ],
+ [
+  "settings: the trail past 50",
+  "settings.js",
+  "more: cx => trail < TRAIL_MAX && this.change(",
+  "more: cx => trail < TRAIL_MAX + 1 && this.change("
+ ],
+ [
+  "settings: no cost shown",
+  "settings.js",
+  "      const cost = [k.cost, rate].filter(Boolean).join(\" \\u00b7 \");",
+  "      const cost = \"\";"
+ ],
+ [
+  "settings: an older window stays",
+  "settings.js",
+  "    if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }\n",
+  ""
+ ],
+ [
+  "a long name not cut",
+  "draw.js",
+  "const room = b.w - 28 * U, name = fit(shown(b.name), NAME, room);",
+  "const room = b.w - 28 * U, name = shown(b.name);"
+ ],
+ [
+  "the frame narrower than what's in it",
+  "layout.js",
+  "    const w = depth === 0 ? maxW : Math.min(",
+  "    const w = depth === 0 ? maxW - 80 : Math.min("
+ ],
+ [
+  "three levels: a folded folder inside unfolded",
+  "layout.js",
+  "    if (depth > 0 && isFolded(n)) return measureFolded(n, maxW);",
+  "    if (depth > 1 && isFolded(n)) return measureFolded(n, maxW);"
+ ],
+ [
+  "another agent drawn in Kiro's violet",
+  "layout.js",
+  "  return OTHERS[(i < 0 ? others.length : i) % OTHERS.length];",
+  "  return VIOLET;"
+ ],
+ [
+  "an outsider drawn in its family's color",
+  "layout.js",
+  "  if (pr.outside) return GRAY;\n",
+  ""
+ ],
+ [
+  "an outsider's trail drawn",
+  "layout.js",
+  "    if (!pr.outside) trail(c, pr);",
+  "    trail(c, pr);"
+ ],
+ [
+  "a tooltip on a box",
+  "draw.js",
+  "  let el = at().bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG))",
+  "  let el = at().tooltip(b.path).bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG))"
+ ],
+ [
+  "a shown hint not redrawn",
+  "main.js",
+  "    if (!force && key === this.hintKey) return;",
+  "    if (key === this.hintKey) return;"
+ ],
+ [
+  "1 an ended circle never leaves",
+  "layout.js",
+  "const onMap = pr => pr.running || (pr.ended != null && now - pr.ended < KEEP_MS);",
+  "const onMap = pr => pr.running || pr.ended != null;"
+ ],
+ [
+  "2 comet.kb not set when the settings close",
+  "main.js",
+  "    else if (this.window) setShared(KB_BACK, { at: Date.now() });\n",
+  ""
+ ],
+ [
+  "2 the keyboard not taken back on comet.kb",
+  "main.js",
+  "if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }",
+  "if (kb > this.kbAt) { this.kbAt = kb; }"
+ ],
+ [
+  "3 a shallower part drops the deeper one",
+  "main.js",
+  "    this.hovers = on ? [...rest, { it, depth, el }] : rest;",
+  "    this.hovers = on ? [...rest.filter(h => h.depth < depth), { it, depth, el }] : rest;"
+ ],
+ [
+  "3 the last part entered speaks",
+  "main.js",
+  "  topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }",
+  "  topHover() { return this.hovers[this.hovers.length - 1] ?? null; }"
+ ],
+ [
+  "3 a part gone from the map keeps its words",
+  "main.js",
+  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));\n",
+  ""
+ ],
+ [
+  "3 an Inspector row gone keeps its words",
+  "main.js",
+  "      this.hovers = this.hovers.filter(h => !h.el.startsWith(\"insp-\") || ids.has(h.el));\n",
+  ""
+ ],
+ [
+  "3 a picture keeps a pick that's gone",
+  "main.js",
+  "    if (what.map || what.top) this.prune();\n",
+  ""
+ ],
+ [
+  "4 a message under the part's words",
+  "main.js",
+  "    if (this.note && Date.now() < this.note.until) return line(",
+  "    if (this.note && !H && Date.now() < this.note.until) return line("
+ ],
+ [
+  "4 a message stays over another part's words",
+  "main.js",
+  "    if (drop) this.note = null;\n",
+  ""
+ ],
+ [
+  "4 a message goes when the pointer leaves for nothing",
+  "main.js",
+  "drop = Boolean(this.note && top && this.note.on !== top.el);",
+  "drop = Boolean(this.note && this.note.on !== (top?.el ?? null));"
+ ],
+ [
+  "5 numbers by toLocaleString",
+  "look.js",
+  "export const num = n => String(Math.round(Number(n) || 0)).replace(/\\B(?=(\\d{3})+(?!\\d))/g, \",\");",
+  "export const num = n => Math.round(Number(n) || 0).toLocaleString(\"en-US\");"
+ ],
+ [
+  "5 the rate by toLocaleString",
+  "settings.js",
+  "`${num(k.rate)} events a second`",
+  "`${Math.round(k.rate).toLocaleString(\"en-US\")} events a second`"
+ ],
+ [
+  "6 the clock back to a picture's own time",
+  "main.js",
+  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);",
+  "const base = Number.isFinite(at) ? at : got;"
+ ],
+ [
+  "6 now on this machine's clock",
+  "main.js",
+  "  now() { return this.pic ? this.base + (Date.now() - this.got) : Date.now(); }",
+  "  now() { return Date.now(); }"
+ ],
+ [
+  "7 no box budget",
+  "look.js",
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;",
+  "export const BOX_BUDGET = 40000, OUT_MAX = 60, TRAIL_PATHS = 8;"
+ ],
+ [
+  "7 no outside budget",
+  "look.js",
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;",
+  "export const BOX_BUDGET = 2000, OUT_MAX = 600, TRAIL_PATHS = 8;"
+ ],
+ [
+  "7 every trail step a path",
+  "look.js",
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;",
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 80;"
+ ],
+ [
+  "7 every file of the project's own folder drawn",
+  "layout.js",
+  "const list = depth === 0 && n.files.length > BOX_BUDGET ? n.files.slice(0, BOX_BUDGET - 1) : n.files;",
+  "const list = n.files;"
+ ],
+ [
+  "7 the budget's fold said as plain folded",
+  "main.js",
+  "    if (found?.kind === \"folded\" && this.L?.auto?.has(found.path)) h.text = h.text.replace(\", folded\", \", folded to keep the map quick\");\n",
+  ""
+ ],
+ [
+  "8 a tag past the map's edge",
+  "layout.js",
+  "const left = Math.max(2, Math.min(L.w - c.tagW - 2, c.x - c.tagW / 2));",
+  "const left = c.x - c.tagW / 2;"
+ ],
+ [
+  "9 an alert's project file not sensitive",
+  "layout.js",
+  "const isSensitive = f => Boolean(f.sensitive) || alerted.has(f.path);",
+  "const isSensitive = f => Boolean(f.sensitive);"
+ ],
+ [
+  "9 a sensitive project file doesn't glow",
+  "draw.js",
+  "    for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot)",
+  "    for (const list of [oboxes]) for (const b of list) if (b.sensitive && !b.hot)"
+ ],
+ [
+  "9 sensitive said from the engine's mark only",
+  "words.js",
+  "const alert = it.sensitive || e.sensitive ?",
+  "const alert = e.sensitive ?"
+ ],
+ [
+  "10 no $TMPDIR: an empty one",
+  "main.js",
+  "t=${TMPDIR:-/tmp}; p=${t%/}/",
+  "t=$TMPDIR; p=${t%/}/"
+ ],
+ [
+  "11 a double-click said on a sensitive file",
+  "main.js",
+  "&& !found.sensitive && !found.gone) h.double = \"open in $EDITOR\";",
+  ") h.double = \"open in $EDITOR\";"
+ ],
+ [
+  "11 Linux told of the launch agent",
+  "engine.js",
+  "sub: \"Start it with: comet-core serve\",\n    hint: platform === \"macos\"",
+  "sub: \"Start it with: comet-core serve\",\n    hint: true"
+ ],
+ [
+  "11 another machine's mark says on or off",
+  "main.js",
+  "        if (this.state === \"remote\") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : \"on another machine\"}: comet watches this machine's spaces only` };\n",
+  ""
+ ],
+ [
+  "11 the settings' rows gone after a failed change",
+  "settings.js",
+  "    else this.problem = a.ok ? { code: \"garbled\", message: `comet-core answered ${a.answer.kind}` } : a;",
+  "    else { this.answer = null; this.problem = a.ok ? { code: \"garbled\", message: `comet-core answered ${a.answer.kind}` } : a; }"
+ ],
+ [
+  "11 a failed change's words stay",
+  "settings.js",
+  "if (a.ok && a.answer.kind === \"settings\") { this.answer = a.answer; this.problem = null; }",
+  "if (a.ok && a.answer.kind === \"settings\") { this.answer = a.answer; }"
+ ],
+ [
+  "12 a folder's count without its folded folders",
+  "layout.js",
+  "  for (const d of n.dirs) k += d.entry?.folded ? (d.entry.count ?? 0) : countUnder(d);",
+  "  for (const d of n.dirs) k += d.entry?.folded ? 0 : countUnder(d);"
+ ],
+ [
+  "12 a folder's count its own files only",
+  "layout.js",
+  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : countUnder(n),",
+  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : n.files.length,"
+ ],
+ [
+  "13 Linux: room for macOS's buttons",
+  "main.js",
+  "const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;",
+  "const left = pane ? PANE_EDGE : Math.ceil(100 / (this.zoom || 1));"
+ ],
+ [
+  "13 Linux: no window buttons",
+  "main.js",
+  "buttons: !pane && !mac && Boolean(this.buttons), pane,",
+  "buttons: false, pane,"
+ ],
+ [
+  "13 Linux: drawn buttons where the system draws them",
+  "main.js",
+  "buttons: !pane && !mac && Boolean(this.buttons), pane,",
+  "buttons: !pane && !mac, pane,"
+ ],
+ [
+  "13 every window button minimizes",
+  "draw.js",
+  ".on_click((_e, cx) => act.win(command, cx)), 30 * U);",
+  ".on_click((_e, cx) => act.win(\"window.minimize\", cx)), 30 * U);"
+ ],
+ [
+  "14 a press between the parts drags the window",
+  "main.js",
+  ".py(GAP).on_mouse_down(\"left\", (_e, cx) => this.press(cx))",
+  ".py(GAP)"
+ ],
+ [
+  "15 the mark waits for comet-core",
+  "main.js",
+  "    this.marked = Date.now();\n    this.always = on;\n    this.refresh({ top: true }, cx);\n    cx.spawn(",
+  "    cx.spawn("
+ ],
+ [
+  "15 a stale picture turns the mark back",
+  "main.js",
+  "&& !(this.marked && Date.now() - this.marked < 2000)) this.always = pic.space.always;",
+  ") this.always = pic.space.always;"
+ ],
+ [
+  "15 the mark never follows pictures again",
+  "main.js",
+  "Date.now() - this.marked < 2000))",
+  "Date.now() - this.marked < 2000000))"
+ ],
+ [
+  "16 a bad picture asked for again",
+  "main.js",
+  "          if (Number.isFinite(Number(a.answer.seq))) this.seq = Number(a.answer.seq);\n",
+  ""
+ ],
+ [
+  "16 no wait after a bad picture",
+  "main.js",
+  "          await cx.sleep(3000);\n          continue;\n        }",
+  "          continue;\n        }"
+ ],
+ [
+  "16 a bad picture falls through to a second fail",
+  "main.js",
+  "          await cx.sleep(3000);\n          continue;\n        }",
+  "          await cx.sleep(3000);\n        }"
+ ],
+ [
+  "16 a bad picture replaces the good one",
+  "main.js",
+  "catch (err) { this.pic = before; throw err; }",
+  "catch (err) { throw err; }"
+ ],
+ [
+  "16 a bad picture not said",
+  "main.js",
+  "          if (this.pic) this.say(",
+  "          if (false) this.say("
+ ],
+ [
+  "16 a bad picture said as no answer",
+  "engine.js",
+  "  if (code === \"undrawable\") return {",
+  "  if (code === \"undrawable!\") return {"
+ ],
+ [
+  "the Inspector's words kept from before",
+  "main.js",
+  "      this.D = this.describe();",
+  "      this.D = this.D ?? this.describe();"
+ ],
+ [
+  "a stopped engine keeps the parts' words",
+  "main.js",
+  "      ...L.more.map(x => x.id), \"band\"] : []);",
+  "      ...L.more.map(x => x.id), \"band\"] : this.hovers.map(h => h.el));"
+ ],
+ [
+  "U1 --unfold not passed",
+  "main.js",
+  "      for (const p of unfolds) args.push(\"--unfold\", p);\n",
+  ""
+ ],
+ [
+  "U2 an unfold waits for the waiting call",
+  "main.js",
+  "const a = await Promise.race([call, new Promise(r => { this.wake = r; })]);",
+  "const a = await call;"
+ ],
+ [
+  "U3 asked at once with --after",
+  "main.js",
+  "if (this.seq !== null && !this.asap) args.push(",
+  "if (this.seq !== null) args.push("
+ ],
+ [
+  "U4 a woken call taken as an answer",
+  "main.js",
+  "      if (a === undefined) continue;\n",
+  ""
+ ],
+ [
+  "U5 an old comet-core's refusal clears the map",
+  "main.js",
+  "      if (!a.ok && a.code === \"bad_args\" && unfolds.length) {",
+  "      if (false) {"
+ ],
+ [
+  "U12 asked at once ever after",
+  "main.js",
+  "      this.asap = false;\n      const unfolds",
+  "      const unfolds"
+ ],
+ [
+  "U14 a newer at ignored",
+  "main.js",
+  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);",
+  "const base = this.pic ? this.now() : Number.isFinite(at) ? at : got;"
+ ],
+ [
+  "U15 comet.kb on any change",
+  "main.js",
+  "if (kb > this.kbAt)",
+  "if (kb !== this.kbAt)"
+ ],
+ [
+  "U16 comet.kb a plain number",
+  "main.js",
+  "    else if (this.window) setShared(KB_BACK, { at: Date.now() });",
+  "    else if (this.window) setShared(KB_BACK, Date.now());"
+ ],
+ [
+  "U17 back to the first layout",
+  "main.js",
+  "    return names.includes(\"ram\") ? \"ram\" : \"main\";",
+  "    return names.includes(\"ram\") ? \"ram\" : names[0];"
+ ],
+ [
+  "U18 back to ram without one",
+  "main.js",
+  "    return names.includes(\"ram\") ? \"ram\" : \"main\";",
+  "    return \"ram\";"
+ ],
+ [
+  "U19 the engine's sensitive project file not red",
+  "layout.js",
+  "sensitive: isSensitive(f), depth });",
+  "sensitive: alerted.has(f.path), depth });"
+ ],
+ [
+  "U20 the mark the crossed-out eye",
+  "draw.js",
+  ".child(svg(ICON.pin).size(icon)",
+  ".child(svg(T.always ? ICON.eye : ICON.eyeOff).size(icon)"
+ ],
+ [
+  "U21 the older steps each moved to",
+  "draw.js",
+  "      if (x0 !== ex || y0 !== ey) p = p.move_to(x0 * z, y0 * z);",
+  "      p = p.move_to(x0 * z, y0 * z);"
+ ],
+ [
+  "U23 no folder budget",
+  "look.js",
+  "export const FOLDER_BUDGET = 200;",
+  "export const FOLDER_BUDGET = 6000;"
+ ],
+ [
+  "U26 the folder budget folds the smallest",
+  "layout.js",
+  "const k = under(d); if (k > most) { most = k; best = d; }",
+  "const k = under(d); if (k > 0 && (!best || k < most)) { most = k; best = d; }"
+ ],
+ [
+  "U27 the folder budget's fold stays open",
+  "layout.js",
+  "      auto.add(best.path);\n      folded.add(best.path);\n",
+  "      auto.add(best.path);\n"
+ ],
+ [
+  "U29 a click after the refusal doesn't pick",
+  "nav.js",
+  "    if (engine && this.noUnfold) {\n      m.select(it.id, cx);\n",
+  "    if (engine && this.noUnfold) {\n"
+ ],
+ [
+  "F1 S1 back: Herdr's words read with the old /timed out|timeout/",
+  "engine.js",
+  "    const why = hostWords(e), slow = /took longer than ([\\d.]+) s(?: on .+?)? and was stopped/.exec(why);\n    if (slow) return { ok: false, code: \"timeout\", message: why, secs: Number(slow[1]) };\n    const cant = /^cannot run .*?: (.*)$/s.exec(why);\n    if (cant) return { ok: false, code: /\\(os error 2\\)/.test(cant[1]) ? \"missing\" : \"unrunnable\", message: cant[1] };\n    return { ok: false, code: \"exec\", message: why };",
+  "    const why = String(e?.message ?? e);\n    return /timed out|timeout/i.test(why) ? { ok: false, code: \"timeout\", message: why } : { ok: false, code: \"missing\", message: why };"
+ ],
+ [
+  "F2 Herdr's prefix kept",
+  "engine.js",
+  "export const hostWords = e => String(e?.message ?? e ?? \"\").replace(/^\\s*`?herdr\\.[A-Za-z_]+`?:\\s*/, \"\");",
+  "export const hostWords = e => String(e?.message ?? e ?? \"\");"
+ ],
+ [
+  "F3 any program that can't start read as missing",
+  "engine.js",
+  "code: /\\(os error 2\\)/.test(cant[1]) ? \"missing\" : \"unrunnable\"",
+  "code: \"missing\""
+ ],
+ [
+  "F4 the slow call's seconds lost",
+  "engine.js",
+  "secs: Number(slow[1]) };",
+  "secs: NaN };"
+ ],
+ [
+  "F5 next without its wait",
+  "main.js",
+  "      args.push(\"--wait\", String(Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));\n",
+  ""
+ ],
+ [
+  "F6 Herdr's timeout under the wait + 10 s",
+  "main.js",
+  "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;",
+  "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 5) * 1000;"
+ ],
+ [
+  "F7 io asked again after 3 s",
+  "main.js",
+  "a.code === \"io\" ? 1000 : 3000",
+  "a.code === \"io\" ? 3000 : 3000"
+ ],
+ [
+  "F8 io clears the picture",
+  "main.js",
+  "[\"timeout\", \"garbled\", \"undrawable\", \"io\"].includes(a.code)",
+  "[\"timeout\", \"garbled\", \"undrawable\"].includes(a.code)"
+ ],
+ [
+  "F9 io with a picture not said",
+  "main.js",
+  "const lag = a.code === \"timeout\" || a.code === \"io\" ? trouble",
+  "const lag = a.code === \"timeout\" ? trouble"
+ ],
+ [
+  "F10 a slow comet-core with a picture not said",
+  "main.js",
+  "const lag = a.code === \"timeout\" || a.code === \"io\" ? trouble",
+  "const lag = a.code === \"io\" ? trouble"
+ ],
+ [
+  "F11 the slow words kept after the next picture",
+  "main.js",
+  "    this.problem = null;\n    this.lag = null;\n    // (The mark just changed",
+  "    this.problem = null;\n    // (The mark just changed"
+ ],
+ [
+  "F12 the slow words never shown",
+  "main.js",
+  "    if (this.lag) return line({ text: this.lag, click: null }, keys);\n",
+  ""
+ ],
+ [
+  "F13 other_machine said as an error",
+  "main.js",
+  "      if (!a.ok && a.code === \"other_machine\") { this.fail({ ...a, code: \"remote\" }, cx); return; }\n",
+  ""
+ ],
+ [
+  "F14 other_machine asked again",
+  "main.js",
+  "{ this.fail({ ...a, code: \"remote\" }, cx); return; }",
+  "{ this.fail({ ...a, code: \"remote\" }, cx); await cx.sleep(3000); continue; }"
+ ],
+ [
+  "F15 the engine's new words under one code not drawn",
+  "main.js",
+  "if (had !== this.state || hadWords !== said(a)) this.refresh(",
+  "if (had !== this.state) this.refresh("
+ ],
+ [
+  "F16 the mark's slow always said as the loop's",
+  "main.js",
+  "const why = a.code === \"timeout\" ? `comet-core took longer",
+  "const why = a.code === \"timeout!\" ? `comet-core took longer"
+ ],
+ [
+  "F17 a refusal of back shown with Herdr's prefix",
+  "main.js",
+  "this.say(`Couldn't go back: ${hostWords(err)}`, cx);",
+  "this.say(`Couldn't go back: ${err?.message ?? err}`, cx);"
+ ],
+ [
+  "F18 running said as no answer",
+  "engine.js",
+  "  if (code === \"running\") return {",
+  "  if (code === \"running!\") return {"
+ ],
+ [
+  "F19 no_space said as no answer",
+  "engine.js",
+  "  if (code === \"no_space\") return {",
+  "  if (code === \"no_space!\") return {"
+ ],
+ [
+  "F20 io said as no answer",
+  "engine.js",
+  "  if (code === \"io\") return {",
+  "  if (code === \"io!\") return {"
+ ],
+ [
+  "F21 the engine's help dropped",
+  "engine.js",
+  "const help = a.help && !/ask again/i.test(a.help) ? ` · ${said(a.help)}` : \"\";",
+  "const help = \"\";"
+ ],
+ [
+  "F22 ask again said twice",
+  "engine.js",
+  "const help = a.help && !/ask again/i.test(a.help) ? ` · ${said(a.help)}` : \"\";",
+  "const help = a.help ? ` · ${said(a.help)}` : \"\";"
+ ],
+ [
+  "F23 another machine said as on undefined",
+  "engine.js",
+  "const where = a.machine ? `on ${a.machine}` : \"on another machine\";",
+  "const where = `on ${a.machine}`;"
+ ],
+ [
+  "F24 the mark's another machine on null",
+  "main.js",
+  "${space} is ${this.space.machine ? `on ${this.space.machine}` : \"on another machine\"}: comet",
+  "${space} is on ${this.space.machine}: comet"
+ ],
+ [
+  "F25 a slow comet-core said as no answer on the map",
+  "engine.js",
+  "  if (code === \"timeout\") {",
+  "  if (code === \"timeout!\") {"
+ ],
+ [
+  "F26 can't be run said as no answer",
+  "engine.js",
+  "  if (code === \"unrunnable\") return {",
+  "  if (code === \"unrunnable!\") return {"
+ ],
+ [
+  "F27 the settings' slow answer said as the loop's",
+  "settings.js",
+  "      const t = this.problem.code === \"timeout\"",
+  "      const t = this.problem.code === \"timeout!\""
+ ],
+ [
+  "F28 more not written",
+  "draw.js",
+  "`${num(c.count)}${c.more ? \"+\" : \"\"}` : null, bw",
+  "`${num(c.count)}` : null, bw"
+ ],
+ [
+  "F29 a count not made drawn as 0",
+  "layout.js",
+  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : countUnder(n)",
+  "count: m.folded ? (e.count ?? 0) : countUnder(n)"
+ ],
+ [
+  "F30 a null count's badge drawn",
+  "draw.js",
+  "const badge = folded && c.count != null && V.small ?",
+  "const badge = folded && V.small ?"
+ ],
+ [
+  "F31 a deleted folder not crossed out",
+  "draw.js",
+  "  out.push(c.gone ? name.line_through().opacity(0.6) : name);",
+  "  out.push(name);"
+ ],
+ [
+  "F32 a folder's gone not carried",
+  "layout.js",
+  "more: m.folded ? Boolean(e.more) : countMore(n), gone: e.gone ?? null,",
+  "more: m.folded ? Boolean(e.more) : countMore(n), gone: null,"
+ ],
+ [
+  "F34 a deleted folder opened on a click",
+  "nav.js",
+  "    if (it.gone) { m.select(it.id, cx); m.say(`${shown(it.path)}/ was deleted`, cx); return; }\n",
+  ""
+ ],
+ [
+  "F35 deleted said with a time it hasn't",
+  "words.js",
+  "const deleted = (g, now) => typeof g === \"number\" ? `deleted ${said(now - g)}` : \"deleted\";",
+  "const deleted = (g, now) => `deleted ${said(now - g)}`;"
+ ],
+ [
+  "F36 a folder not counted taken as counted",
+  "layout.js",
+  "? Boolean(d.entry.more) || d.entry.count === null : countMore(d));",
+  "? Boolean(d.entry.more) : countMore(d));"
+ ],
+ [
+  "F37 the bound not looked for deeper",
+  "layout.js",
+  "|| d.entry.count === null : countMore(d));",
+  "|| d.entry.count === null : false);"
+ ],
+ [
+  "F38 the Inspector's not counted as 0",
+  "words.js",
+  "[it.count == null ? \"not counted\" : `${num(it.count)}${it.more ? \"+\" : \"\"}`]",
+  "[num(it.count ?? 0)]"
+ ],
+ [
+  "F39 a folder you fold loses the bound",
+  "layout.js",
+  "count: countUnder(n), more: countMore(n), cells: v, mine: true",
+  "count: countUnder(n), more: false, cells: v, mine: true"
+ ],
+ [
+  "F40 a deleted folder you fold not crossed out",
+  "layout.js",
+  "mine: true, gone: n.entry?.gone ?? null };",
+  "mine: true, gone: null };"
+ ],
+ [
+  "F41 a folder's hint without its bound",
+  "words.js",
+  "export const files = it => it?.count == null ? \"files not counted\" : `${num(it.count)}${it.more ? \"+\" : \"\"} ",
+  "export const files = it => it?.count == null ? \"files not counted\" : `${num(it.count)} "
+ ],
+ [
+  "F42 a deleted folder's hint without it",
+  "words.js",
+  "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}${gone}`, click };",
+  "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}`, click };"
+ ],
+ [
+  "F44 the picked circle's tag taken as not drawn",
+  "main.js",
+  "const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);",
+  "const tagged = c => this.canvas.tags() && c.tag !== false;"
+ ],
+ [
+  "F45 the alert count never dropped",
+  "main.js",
+  "top-(missed|alerts)$)/.test(h.el)",
+  "top-missed$)/.test(h.el)"
+ ],
+ [
+  "F46 the alert count dropped though drawn",
+  "main.js",
+  "    if (this.pic?.unseen > 0) here.add(\"top-alerts\");\n",
+  ""
+ ],
+ [
+  "F47 a part gone, the hint line not redrawn",
+  "main.js",
+  "    else if (this.hovers.length !== n) this.showHint(false);\n",
+  ""
+ ],
+ [
+  "7 a folder the box budget folded taken for comet-core's",
+  "nav.js",
+  "(it?.kind === \"folded\" && Boolean(it.entry?.folded) && !it.entry?.mine)",
+  "(it?.kind === \"folded\" && Boolean(it.entry?.folded))"
+ ],
+ [
+  "U28 an old comet-core's folds still offered to go into",
+  "main.js",
+  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) {",
+  "if (isFolder(found) && !found.gone) {"
+ ],
+ [
+  "U30 l after the refusal goes in and asks",
+  "nav.js",
+  "    if (engine && this.noUnfold) {",
+  "    if (engine && false) {"
+ ],
+ [
+  "F33 a deleted folder offered to go into",
+  "main.js",
+  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold",
+  "if (isFolder(found) && !(this.nav.noUnfold"
+ ],
+ [
+  "U22 the box budget at 2,400",
+  "look.js",
+  "BOX_BUDGET = 2000,",
+  "BOX_BUDGET = 2400,"
+ ],
+ [
+  "U24 the folder budget at 400",
+  "look.js",
+  "export const FOLDER_BUDGET = 200;",
+  "export const FOLDER_BUDGET = 400;"
+ ]
+]
