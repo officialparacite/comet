@@ -30,12 +30,13 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
-import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS } from "./draw.js";
 import { Canvas } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
+import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
 import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, tilde, baseName, parentOf, num } from "./look.js";
@@ -76,6 +77,8 @@ class NestPart extends Part { static draw = "drawNest"; }
 // (B1) The mark's space list and "Dock where?": a menu under its button, over the map.
 class MenuPart extends Part { static draw = "drawMenu"; }
 class OverPart extends Part { static draw = "drawOver"; }
+// (Part B2) The kind chips' menu (e), above everything, under the chips.
+class KindsPart extends Part { static draw = "drawKinds"; }
 // The strip's half of the trails' ties (canvas.js tieEls): it moves with the canvas's view.
 class TiesPart extends Part { static draw = "drawTies"; }
 // The map's canvas (canvas.js: the dot grid, the zoom control, a layer moved to the view) and, in that
@@ -150,7 +153,9 @@ export class Monitor {
     this.always = null;
     this.closed = false;
     this.fading = null;
-    if (this.space && this.state !== "gone") this.nav.restore();
+    // (Part B2) The filters (filter.js): the search bar, the kind chips, the comet count, the touched view.
+    this.filters = new Filters(this);
+    if (this.space && this.state !== "gone") { this.filters.restore(); this.nav.restore(); }
     this.kb = cx.focus_handle();
     this.act = {
       hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pressKeep: cx => this.press(cx, true), pick: (it, cx, e) => this.pick(it, cx, e),
@@ -169,6 +174,13 @@ export class Monitor {
       dockMenu: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("dock", cx); },
       menuPick: (i, cx) => { cx.stop_propagation(); this.claim(cx); this.menuPick(i, cx); },
       inspToggle: cx => { cx.stop_propagation(); this.claim(cx); this.toggleInsp(cx); },
+      // (Part B2) the search bar, the kind chips (and their menu's rows: a click shows that kind alone and closes it,
+      // \u2318 adds or removes it), the whole-space button, the comet count's \u2039 \u203a.
+      find: cx => { cx.stop_propagation(); this.claim(cx); this.filters.focus(cx); },
+      chip: (k, add, cx) => { cx.stop_propagation(); this.claim(cx); if (!add) this.filters.menu = null; this.filters.chip(k, add, cx); },
+      whole: cx => { cx.stop_propagation(); this.claim(cx); this.filters.toggleWhole(cx); },
+      fewerComets: cx => { cx.stop_propagation(); this.claim(cx); this.filters.fewer(cx); },
+      moreComets: cx => { cx.stop_propagation(); this.claim(cx); this.filters.more(cx); },
     };
     // The map's view: its zoom and where it's moved to, and the input that changes them (canvas.js).
     this.canvas = new Canvas(this);
@@ -182,6 +194,7 @@ export class Monitor {
     this.menuPart = cx.new(MenuPart, { key: this.pk });
     // (A pane's Inspector comes over the map: a part of its own that holds it while it shows.)
     this.over = this.form === "pane" ? cx.new(OverPart, { key: this.pk }) : null;
+    this.kinds = cx.new(KindsPart, { key: this.pk });
     // The keyboard: Herdr gives it to the window after a layout switch, so
     // the monitor takes it once things settle (and on a press, a pointer move
     // while it hasn't got it, and when Herdr hands it over: "focus"). A pane
@@ -203,15 +216,21 @@ export class Monitor {
     this.asksCore = false;
     this.startLoop(cx);
   }
-  // comet-core's settings, for the trail's look; the tails drawn again when it changes. (No answer: as it was.)
+  // comet-core's settings (contract.md, the comets pass: trail_style, box_life_s, places, rank, grid_motion; what an
+  // older engine doesn't carry: view.js DEFAULTS), the one reader for the drawing and the filters: read as the copy
+  // first asks comet-core for a picture and again when shared comet.settings.at changes (render watches it). The
+  // tails drawn again when the trail's look changed, the map laid out again when what the filters use changed.
   async readSettings(cx) {
     if (!this.asksCore || this.closed) return;
-    const a = await core(["settings"]);
-    if (this.closed || !a.ok || a.answer?.kind !== "settings") return;
-    const style = a.answer.trail_style === "dots" ? "dots" : "lines";
-    if (style === this.trailStyle) return;
-    this.trailStyle = style;
-    this.canvas.redraw({ comets: true }, cx);
+    const a = await core(["settings"], 10000);
+    if (this.closed || !a?.ok || a.answer?.kind !== "settings") return;
+    const before = JSON.stringify(this.filters.settings);
+    this.filters.took(a.answer);
+    const style = this.filters.settings.trail_style === "dots" ? "dots" : "lines";
+    if (JSON.stringify(this.filters.settings) === before && style === this.trailStyle) return;
+    const relay = this.pic && ["box_life_s", "places", "rank"].some(k => JSON.parse(before)[k] !== this.filters.settings[k]);
+    if (relay) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    if (style !== this.trailStyle) { this.trailStyle = style; this.canvas.redraw({ comets: true }, cx); }
   }
   // The loop for the space shown, when there's one to ask for and none runs for this generation.
   startLoop(cx) {
@@ -287,6 +306,9 @@ export class Monitor {
       // for it (its answer, made for the folders before, is left aside: undefined here).
       const call = core(args, NEXT_TIMEOUT);
       this.asks++;
+      // (comet-core's settings, read once the copy first asks comet-core for a picture, and again as they change:
+      // render watches comet.settings.at; never for a space comet doesn't watch from here.)
+      if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }
       call.then(() => { this.asks--; }, () => { this.asks--; });
       const a = await Promise.race([call, new Promise(r => { this.wake = r; })]);
       if (stale()) return;
@@ -302,8 +324,6 @@ export class Monitor {
       if (a.ok && a.answer.kind === "picture") {
         try {
           this.take(a.answer, cx);
-          // (comet-core's settings, for the trail's look, once the first picture is in.)
-          if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }
           continue;
         } catch (err) {
           // A picture comet can't draw: the one it has stays, and the loop asks after the bad one.
@@ -334,8 +354,9 @@ export class Monitor {
     let L;
     // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
     const hues = this.hues.copy();
+    // (The Try switches, comet.try: one reader, comets.js tries, for the drawing and the visible set alike.)
     const T = tries(shared("comet.try"));
-    try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), tries: T }); } catch (err) { this.pic = before; throw err; }
+    try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), tries: T, visible: this.filters.visible(pic, base, T) }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
@@ -373,7 +394,7 @@ export class Monitor {
     // (A circle that has left the map since the picture came frees its hue.)
     const T = tries(shared("comet.try"));
     this.hues.take(this.pic, now, T);
-    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T });
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T, visible: this.filters.visible(this.pic, now, T) });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -393,9 +414,13 @@ export class Monitor {
     const plan = this.canvas.corners();
     if (L && plan.nest) for (const x of plan.nest === "full" ? ["nest-fewer", "nest-value", "nest-more"] : ["nest-fewer", "nest-more"]) here.add(x);
     if (L && plan.zoom) for (const x of plan.zoom === "wide" ? ["zoom-out", "zoom-level", "zoom-in", "zoom-fit"] : plan.zoom === "small" ? ["zoom-out", "zoom-in", "zoom-fit"] : ["zoom-fit"]) here.add(x);
+    // (Part B2) The comet count's parts, the filters in the top bar, the kind chips' menu.
+    if (L && plan.nest && this.canvas.countShows()) for (const x of ["count-fewer", "count-value", "count-more"]) here.add(x);
+    if (this.space && this.state !== "remote") for (const x of ["top-find", "top-whole", ...FILTER_KINDS.map(k => `top-kind:${k}`)]) here.add(x);
+    if (this.filters.menu) for (const k of FILTER_KINDS) here.add(`kind-menu:${k}`);
     if (this.pic?.missed > 0) here.add("top-missed");
     if (this.pic?.unseen > 0) here.add("top-alerts");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu):|band$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole)$)/.test(h.el) || here.has(h.el));
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
@@ -405,7 +430,7 @@ export class Monitor {
     // shown, and finds what's under the pointer again.)
     if (what.map) this.canvas.placed(this.L, cx);
     if (what.map || what.top) this.prune();
-    if (what.top) this.top.set_props({ key: this.pk });
+    if (what.top) { this.top.set_props({ key: this.pk }); this.kinds?.set_props({ key: this.pk }); }
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
@@ -434,7 +459,8 @@ export class Monitor {
     const strip = Boolean(this.L?.strip);
     if (strip || this.stripWas) { this.strip.set_props({ key: this.pk }); this.ties.set_props({ key: this.pk }); }
     this.stripWas = strip;
-    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}` : "";
+    // (Part B2: the comet count beside them, while it fits, and its N.)
+    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}/${this.canvas.countShows()}/${this.filters.count}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
   // A pane's Inspector shows over the map: when the owner clicked something, or i showed it.
@@ -518,6 +544,8 @@ export class Monitor {
   onKey(e, cx) {
     const m = e.modifiers ?? {};
     if (m.control || m.platform || m.alt || m.function) return;
+    // (Part B2) Typing in the search bar, or the kind chips' menu, takes the key first.
+    if (this.filters.typeKey(e, cx) || this.filters.menuKey(e, cx)) { cx.stop_propagation(); return; }
     const k = typed(e);
     // (B1) A menu open: its keys first (j k, ⏎, Esc; any other key closes it).
     if (this.menu) { this.menuKey(k, cx); cx.stop_propagation(); return; }
@@ -543,6 +571,8 @@ export class Monitor {
       back: cx => this.back(cx), giveBack: cx => { this.note = null; this.nav.giveBack(cx); },
       watch: cx => this.mark(cx), settings: cx => this.settings(cx), alert: cx => this.alerts(cx), escape: cx => this.escape(cx),
       zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx),
+      search: cx => this.filters.focus(cx), kinds: cx => this.filters.openMenu(cx), whole: cx => this.filters.toggleWhole(cx),
+      fewerComets: cx => this.filters.fewer(cx), moreComets: cx => this.filters.more(cx),
     };
   }
 
@@ -594,6 +624,8 @@ export class Monitor {
   escape(cx) {
     if (this.menu) { this.closeMenu(cx); return; }
     if (this.paneInsp()) { this.setInsp(false, cx); return; }
+    // (Part B2) Esc again after leaving the search bar clears it (as in Files).
+    if (this.filters.escape(cx)) return;
     if (this.sel || this.form !== "pane") { this.clear(cx); return; }
     this.note = null;
     this.nav.giveBack(cx);
@@ -802,6 +834,8 @@ export class Monitor {
       case "insp": return this.inspShown() ? { text: "The Inspector shows: what's picked, or the space", click: "hide it (the map takes its room)", key: this.k("inspector") }
         : { text: "The Inspector is hidden: the map has its room", click: "show it", key: this.k("inspector") };
       case "menu": return this.menuHint(it.i);
+      // (Part B2) the filters' parts.
+      case "find": case "kind": case "kindRow": case "whole": case "count": return this.filters.hint(it, space);
       case "strip": return { text: `Elsewhere in ${space}: what's touched outside ${shown(this.nav.folder)}/, grouped by folder` };
       case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (${this.k("up")} or ${this.k("top")} shows them on the map)` };
       case "insp-close": return { text: "Hide the Inspector (the pick stays)", click: "hide it", key: this.k("escape") };
@@ -869,7 +903,8 @@ export class Monitor {
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), places: p => { this.menuAt = p; },
-      closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; } }, this.act);
+      closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
+      filters: this.space && this.state !== "remote" ? this.filters.bar() : null, chipsAt: right => { this.chipsRight = right; } }, this.act);
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
     if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {
       this.hovers = this.hovers.filter(h => !/^top-path/.test(h.el) || drawn.includes(h.el));
@@ -917,7 +952,14 @@ export class Monitor {
   drawNest(_cx) {
     const plan = this.L ? this.canvas.corners().nest : null;
     if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
-    return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all }, this.act);
+    return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all, count: this.canvas.countShows() ? { n: this.filters.count } : null }, this.act);
+  }
+  // (Part B2) The kind chips' menu, under the chips (where topBar says they end), while e has it open.
+  drawKinds(_cx) {
+    const M = this.filters.menu;
+    if (!M) return div().id("kind-menu-none").absolute().right(0).top(0).size(0);
+    const pane = this.form === "pane";
+    return kindMenu({ at: M.at, kinds: this.filters.kinds, top: (pane ? PANE_TOP_H : TOP_H) + 2 * U, right: this.chipsRight ?? 0 }, this.act);
   }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
   describe() {
@@ -929,6 +971,8 @@ export class Monitor {
   drawHint(_cx) {
     const H = this.H, keys = barKeys(this.form), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane);
     if (this.note && Date.now() < this.note.until) return line({ text: this.note.text, click: null }, keys);
+    // (Part B2) Typing in the search bar: what it does, and how to leave it.
+    if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);
     if (H) {
       const click = [H.click ? H.click : null, H.double ? `double-click  ${H.double}` : null].filter(Boolean).join("  \u00b7  ");
       return line({ text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click }, keys);
@@ -1021,7 +1065,7 @@ export class Monitor {
       ? div().id("comet-body").flex_1().min_h(0).w_full().flex().overflow_hidden().px(PANE_EDGE).py(PANE_EDGE).on_mouse_down("left", (_e, cx) => this.press(cx)).child(col)
       : h_flex().id("comet-body").flex_1().min_h(0).w_full().overflow_hidden().gap(GAP).px(EDGE).py(GAP).on_mouse_down("left", (_e, cx) => this.press(cx))
         .child(col).when(this.inspShown(), el => el.child(div().id("comet-insp").flex_none().w(this.inspW()).h_full().child(this.insp)));
-    return root.child(this.top).child(body).child(this.hint).child(this.menuPart);
+    return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart);
   }
 }
 // What the top bar shows, to tell whether a picture changed it.

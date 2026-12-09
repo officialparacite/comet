@@ -80,7 +80,9 @@ for (const c of L.circles) for (const o of L.circles) {
   assert(c === o || inX * inY === 0 || L.circles.length > 8, `${c.pr.name}'s name clear of ${o.pr.name}'s head`);
 }
 // The contract's circle fields: dim (a dim head, no tail, no arc) and own ({count}: a "+N" on the pill).
-const L2 = layout(pic, { width: 1200, visible: { dim: new Set([by("cargo").id]), own: new Map([[by("kiro").id, { count: 38, paths: [] }]]) } });
+// (The whole visible set, as view.js hands it: every other comet shown, no box left out, fixed places.)
+const shownIds = new Set(pic.procs.map(p => p.id).filter(id => id !== by("cargo").id));
+const L2 = layout(pic, { width: 1200, visible: { procs: shownIds, dim: new Set([by("cargo").id]), boxes: null, own: new Map([[by("kiro").id, { count: 38, paths: [] }]]), packed: false } });
 const cargo2 = L2.circles.find(c => c.pr.name === "cargo"), kiro2 = L2.circles.find(c => c.pr.name === "kiro");
 assert(cargo2.dim && !cargo2.tail && !cargo2.arc, "dim: no tail, no launch arc");
 assert(kiro2.own.count === 38 && kiro2.name.plus > 0, "own: a +38 badge's room on Kiro's pill");

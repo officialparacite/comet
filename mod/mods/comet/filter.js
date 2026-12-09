@@ -1,0 +1,178 @@
+// The monitor's filters (part B2 of the comets pass; contract.md Dec 10 ~03:45): the search bar's text, the kind
+// chips, the comet count and the whole space or the touched view, kept per space in comet.place.<id> (`find`,
+// `kinds`, `count`, `whole`: each only while it isn't the default), and the settings they use (box_life_s,
+// places, rank from `comet-core settings`; until the engine has them, view.js DEFAULTS). It hands layout.js the
+// visible set (view.js). Keys (keys.js): f the search bar (typing goes there; Esc leaves it keeping the filter,
+// Esc again clears it, as in Files), e the kind chips' menu (j k, Enter that kind alone, Space adds or removes it,
+// Esc), { } fewer or more comets, A the whole space or the touched view.
+// No element is built here: draw.js draws, main.js wires it.
+import { shared } from "herdr";
+import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS } from "./view.js";
+import { placeKey } from "./nav.js";
+
+// The comet count's steps: 1 up to MAX_COUNT, then all (null).
+export const MAX_COUNT = 20;
+// Shared: ms of the last settings change (contract.md).
+export const SETTINGS_AT = "comet.settings.at";
+// Shared: the Try switches (contract.md, Dec 10 ~04:40): {arcs, wrappers, family, rest, own, sizes}, a missing key on
+// (read in one place, comets.js tries: main.js hands them to visible()).
+export const TRY = "comet.try";
+
+export class Filters {
+  constructor(m) {
+    this.m = m;
+    this.find = "";
+    // The last text that was a good pattern (an invalid one keeps it: the bar turns red).
+    this.good = "";
+    this.kinds = null;
+    this.count = null;
+    this.whole = false;
+    this.typing = false;
+    this.menu = null;
+    this.settings = { ...DEFAULTS };
+    this.last = null;
+  }
+  restore() {
+    const p = this.m.space ? shared(placeKey(this.m.space.id)) : null;
+    if (!p || typeof p !== "object") return;
+    if (typeof p.find === "string") { this.find = p.find; if (pattern(p.find).ok) this.good = p.find; }
+    if (Array.isArray(p.kinds)) { const k = KINDS.filter(x => p.kinds.includes(x)); this.kinds = k.length && k.length < KINDS.length ? k : null; }
+    if (Number.isInteger(p.count) && p.count >= 1) this.count = Math.min(p.count, MAX_COUNT);
+    if (p.whole === true) this.whole = true;
+  }
+  // What comet.place keeps of them: only what isn't the default.
+  place() {
+    return { ...(this.whole ? { whole: true } : {}), ...(this.good ? { find: this.good } : {}), ...(this.kinds ? { kinds: [...this.kinds] } : {}),
+      ...(this.count !== null ? { count: this.count } : {}) };
+  }
+  bad() { return !pattern(this.find).ok; }
+  // The settings the filters use, from a `settings` answer (what it doesn't carry: the defaults).
+  took(answer) {
+    const a = answer ?? {}, s = { ...DEFAULTS };
+    if (a.box_life_s === null || (Number.isFinite(a.box_life_s) && a.box_life_s >= 10 && a.box_life_s <= 3600)) s.box_life_s = a.box_life_s;
+    if (a.places === "fixed" || a.places === "packed") s.places = a.places;
+    if (a.rank === "busiest" || a.rank === "recent") s.rank = a.rank;
+    if (a.trail_style === "lines" || a.trail_style === "dots") s.trail_style = a.trail_style;
+    if (typeof a.grid_motion === "boolean") s.grid_motion = a.grid_motion;
+    this.settings = s;
+  }
+  // (main.js readSettings reads `comet-core settings`, as the copy first asks for a picture and again when shared
+  // comet.settings.at changes, and hands the answer to took().)
+  // The visible set for PIC at NOW (view.js), the picked circle always in it; T the Try switches (comets.js tries).
+  visible(pic, now, T) {
+    const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
+    this.last = visibleSet(pic, { now, find: this.good, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
+      whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false });
+    return this.last;
+  }
+  // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state
+  // redraws every mod.)
+  changed(words, cx) {
+    const m = this.m;
+    m.relayout();
+    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    if (words) m.say(words, cx);
+    if (!this.typing) m.nav.save();
+  }
+  // ---- A: the whole space or the touched view.
+  toggleWhole(cx) {
+    this.whole = !this.whole;
+    this.changed(this.whole ? "The whole space: every file in its place" : "Touched files only: each box goes when nothing has touched it for a while", cx);
+  }
+  // ---- { }: fewer or more comets (1 up to MAX_COUNT, then all).
+  // The comets drawn now (not the dim ones where they came from).
+  shownCount() { return (this.m.L?.circles ?? []).filter(c => !c.dim).length; }
+  fewer(cx) {
+    if (this.count === 1) { this.m.say("1 comet: the fewest", cx); return; }
+    // (From all: one fewer than are drawn, so the first { shows a change.)
+    this.count = this.count === null ? Math.min(MAX_COUNT, Math.max(1, this.shownCount() - 1)) : Math.max(1, this.count - 1);
+    this.changed(`${this.count} ${this.count === 1 ? "comet" : "comets"} at most`, cx);
+  }
+  more(cx) {
+    if (this.count === null) { this.m.say("Every comet shows: the most", cx); return; }
+    this.count = this.count >= MAX_COUNT ? null : this.count + 1;
+    this.changed(this.count === null ? "Every comet shows" : `${this.count} comets at most`, cx);
+  }
+  // ---- f and the search bar.
+  focus(cx) { this.typing = true; this.m.refresh({ top: true, hint: true }, cx); }
+  setText(t, cx) {
+    this.find = t;
+    const ok = pattern(t).ok;
+    if (ok) this.good = t;
+    // (An invalid pattern turns the bar red and keeps the last good filter.)
+    if (ok) this.changed(null, cx); else this.m.refresh({ top: true, hint: true }, cx);
+  }
+  // A key while typing: true when the bar took it.
+  typeKey(e, cx) {
+    if (!this.typing) return false;
+    const k = e?.key, ch = e?.key_char;
+    // (Esc or Enter leaves the bar keeping the filter, kept in comet.place now.)
+    if (k === "escape" || k === "enter") { this.typing = false; this.m.nav.save(); this.m.refresh({ top: true, hint: true }, cx); return true; }
+    if (k === "backspace") { this.setText(this.find.slice(0, -1), cx); return true; }
+    if (typeof ch === "string" && ch.length === 1 && !/[\x00-\x1f\x7f]/.test(ch)) { this.setText(this.find + ch, cx); return true; }
+    return true;
+  }
+  // Esc outside the bar: the search cleared first (one thing at a time). True when it cleared one.
+  escape(cx) {
+    if (!this.find && !this.good) return false;
+    this.find = ""; this.good = "";
+    this.changed("The search bar cleared", cx);
+    return true;
+  }
+  // ---- the kind chips: a click shows that kind alone, a second click all; ⌘-click adds or removes it.
+  chip(kind, add, cx) {
+    if (!KINDS.includes(kind)) return;
+    const now = this.kinds ?? [...KINDS];
+    let next;
+    if (add) next = now.includes(kind) ? now.filter(k => k !== kind) : KINDS.filter(k => now.includes(k) || k === kind);
+    else next = this.kinds && this.kinds.length === 1 && this.kinds[0] === kind ? null : [kind];
+    this.kinds = next && next.length && next.length < KINDS.length ? next : null;
+    const words = this.kinds ? `Only ${this.kinds.map(k => KIND_WORDS[k]).join(", ")}` : "Every kind: read, written, new and deleted";
+    this.changed(words, cx);
+  }
+  shows(kind) { return !this.kinds || this.kinds.includes(kind); }
+  // ---- what the top bar draws of them (draw.js filterEls), and the hint line's words for their parts.
+  bar() { return { find: this.find, bad: this.bad(), typing: this.typing, matches: this.last?.matches ?? null, kinds: this.kinds, whole: this.whole }; }
+  lifeWords() {
+    const s = this.settings.box_life_s;
+    return s === null ? "never" : s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
+  }
+  typingWords() {
+    if (this.bad()) return `Not a pattern yet: ${this.find} \u00b7 the map keeps the last good one${this.good ? ` (${this.good})` : ""}`;
+    const n = this.last?.matches;
+    return `Searching names and command lines (no capital: any case)${this.find && n != null ? `: ${n} ${n === 1 ? "process matches" : "processes match"}` : ""} \u00b7 esc or \u23ce leaves the bar, the search kept`;
+  }
+  hint(it, space) {
+    const k = does => this.m.k(does), what = { read: "files read", write: "files written", new: "new files", gone: "deleted files" };
+    switch (it.kind) {
+      case "find": return this.typing || this.bad() ? { text: this.typingWords() }
+        : { text: `Search ${space}'s processes: a pattern over each one's name and command line, no capital for any case${this.good ? ` \u00b7 now: ${this.good} (esc clears it)` : ""}`, click: "type in it", key: k("search") };
+      case "kind": case "kindRow": {
+        const alone = this.kinds?.length === 1 && this.kinds[0] === it.what;
+        return { text: `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 \u2318-click adds or removes it \u00b7 ${k("kinds")} opens the kinds as a menu`,
+          click: alone ? "show every kind" : `${what[it.what]} only`, key: k("kinds") };
+      }
+      case "whole": return this.whole
+        ? { text: `The whole space: every file in its place \u00b7 again: only the files touched lately (a box goes after ${this.lifeWords()} untouched)`, click: "touched files only", key: k("whole") }
+        : { text: `Touched files only: a box goes after ${this.lifeWords()} untouched (the settings window sets it) \u00b7 the whole space shows every file`, click: "the whole space", key: k("whole") };
+      case "count": {
+        const by = this.settings.rank === "recent" ? "the most recently active" : "the busiest over the last 10 s";
+        return { text: `How many comets show: ${this.count === null ? "all" : this.count}, ${by} (the settings window picks) \u00b7 the picked one and those with an alert always \u00b7 ${k("fewerComets")} fewer, ${k("moreComets")} more`,
+          click: it.part === "fewerComets" ? "fewer" : it.part === "moreComets" ? "more" : null, key: k("fewerComets") };
+      }
+    }
+    return null;
+  }
+  // ---- e: the chips as a small menu (j k, Enter alone, Space add or remove, Esc).
+  openMenu(cx) { this.menu = { at: 0 }; this.m.refresh({ top: true, hint: true }, cx); }
+  menuKey(e, cx) {
+    if (!this.menu) return false;
+    const k = e?.key;
+    if (k === "escape") { this.menu = null; this.m.refresh({ top: true, hint: true }, cx); return true; }
+    if (k === "j" || k === "down") { this.menu.at = (this.menu.at + 1) % KINDS.length; this.m.refresh({ top: true, hint: true }, cx); return true; }
+    if (k === "k" || k === "up") { this.menu.at = (this.menu.at + KINDS.length - 1) % KINDS.length; this.m.refresh({ top: true, hint: true }, cx); return true; }
+    if (k === "enter") { const kind = KINDS[this.menu.at]; this.menu = null; this.chip(kind, false, cx); return true; }
+    if (k === "space") { this.chip(KINDS[this.menu.at], true, cx); return true; }
+    return true;
+  }
+}

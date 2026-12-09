@@ -23,14 +23,24 @@ export const KEYS = [
   { keys: ["<"], does: "fewer", bar: ["< >", "nesting"], form: "both", mouse: "the nesting control's \u2039" },
   { keys: [">"], does: "more", bar: null, form: "both", mouse: "the nesting control's \u203a" },
   { keys: ["."], does: "eye", bar: null, form: "both", mouse: "the eye beside the nesting control" },
+  // (Part B2, the comets pass: the search bar, the kind chips' menu, the comet count, the whole space or the touched view.
+  // The hint line has room for two more at 1800 px before esc: f and { }; e and A are named by the chips' and the
+  // whole-space button's own words.)
+  { keys: ["f"], does: "search", bar: ["f", "search"], form: "both", mouse: "a click on the search bar" },
+  { keys: ["e"], does: "kinds", bar: null, form: "both", mouse: "a click on a kind chip (\u2318-click adds or removes it)" },
+  { keys: ["{"], does: "fewerComets", bar: ["{ }", "comets"], form: "both", mouse: "the comet count's \u2039" },
+  { keys: ["}"], does: "moreComets", bar: null, form: "both", mouse: "the comet count's \u203a" },
+  { keys: ["A"], does: "whole", bar: null, form: "both", mouse: "the whole-space button" },
   { keys: ["+", "="], does: "zoomIn", bar: ["+ -", "zoom"], form: "both", mouse: "the zoom control's +, a pinch, \u2318 and scrolling" },
   { keys: ["-"], does: "zoomOut", bar: null, form: "both", mouse: "the zoom control's \u2212, a pinch, \u2318 and scrolling" },
   { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },
   { keys: ["enter", "o"], does: "open", bar: ["\u23ce", "open"], form: "both", mouse: "a double-click on a file, a click on a folder" },
   // (B1, contract.md Dec 10 ~03:45) i shows or hides the Inspector in both forms; | opens "Dock where?" in both; @ the
   // mark's space list (as @ picks what a panel looks at in RAM's Files and Rift).
-  { keys: ["i"], does: "inspector", bar: ["i", "inspector"], form: "both", mouse: "the Inspector's button in the top bar" },
-  { keys: ["|"], does: "dockMenu", bar: ["|", "dock"], form: "both", mouse: "the dock button" },
+  // (The merge: at 1800 px the hint line holds 17 keys with esc last; i and | give way, as their buttons sit in the top
+  // bar and name their keys on hover; @, f and { } stay listed.)
+  { keys: ["i"], does: "inspector", bar: null, form: "both", mouse: "the Inspector's button in the top bar" },
+  { keys: ["|"], does: "dockMenu", bar: null, form: "both", mouse: "the dock button" },
   { keys: ["@"], does: "markList", bar: ["@", "mark"], form: "both", mouse: "a click on the mark chip" },
   { keys: ["q"], does: "back", bar: ["q", "back"], form: "layout", mouse: "\u2190 RAM" },
   { keys: ["q"], does: "giveBack", bar: ["q", "back"], form: "pane", mouse: "a click on the terminal" },

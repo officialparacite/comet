@@ -20,6 +20,7 @@ import { mapContent, circlesContent, tailsContent, topBar, hintLine, inspector, 
 import { inspectProc, hintFor } from "./words.js";
 import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W, STRIP_H, STRIP_MT } from "./look.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
+import { visibleSet } from "./view.js";
 import { PICS } from "./pics.js";
 
 const time = fn => { const t0 = performance.now(); const v = fn(); return [performance.now() - t0, v]; };
@@ -29,7 +30,8 @@ const act = { hover() {}, press() {}, pick() {}, alerts() {}, mark() {}, setting
 // The monitor's parts at this window (main.js): the Inspector's width, the map's area, the canvas (the map's area
 // less the strip while a folder is shown).
 const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 2 * EDGE - GAP - INSP, AREA_H = WIN_H - TOP_H - HINT_H - 2 * GAP;
-const [picName, zoomName, built] = CASE === "grid" ? [null, null, null] : CASE.split(":");
+// (A fourth field "touched": the touched view's visible set (view.js, part B2), laid out with it; its own time, visible.)
+const [picName, zoomName, built, filt] = CASE === "grid" ? [null, null, null, null] : CASE.split(":");
 const ROOT = picName === "inside" ? "src" : "";
 const MAP_H = ROOT ? AREA_H - STRIP_H - STRIP_MT : AREA_H;
 const TEXT = picName ? JSON.stringify(PICS[picName === "inside" ? "busiest" : picName]) : "";
@@ -86,6 +88,8 @@ export default class Probe extends View {
       return;
     }
     const pic = JSON.parse(TEXT), o = { width: MAP_W, now: pic.at, root: ROOT, nest: 3, stripW: MAP_W, strip: true };
+    this.visible = null;
+    if (filt === "touched") { const vs = []; for (let i = 0; i < 3; i++) vs.push(time(() => { o.visible = visibleSet(pic, { now: pic.at, whole: false, life: 60, places: "fixed" }); })[0]); this.visible = vs; }
     this.parse = [];
     for (let i = 0; i < 3; i++) this.parse.push(time(() => JSON.parse(TEXT))[0]);
     this.lay = [];
@@ -118,7 +122,7 @@ export default class Probe extends View {
     const [ms] = time(() => build(this.pic, this.L));
     const L = this.L;
     throw new Error("PROBE " + JSON.stringify({ case: CASE, zoom: round(cv.v.z * 1000) / 1000, map: [Math.round(L.w), Math.round(L.h)], view: [Math.round(MAP_W), Math.round(MAP_H)],
-      files: this.pic.files.filter(f => !f.folder).length, built: counts(L), render: round(ms), parts_min: this.parts, init_builds: this.builds.map(round),
+      files: this.pic.files.filter(f => !f.folder).length, built: counts(L), render: round(ms), parts_min: this.parts, init_builds: this.builds.map(round), ...(this.visible ? { visible: this.visible.map(round) } : {}),
       index: round(this.index), layout: this.lay.map(round), parse: this.parse.map(round) }));
   }
 }

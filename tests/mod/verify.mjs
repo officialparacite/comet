@@ -230,8 +230,10 @@ const CAT = picture("scene-cat-read");
   const keyEl = w.byId(key.id, t);
   assert.deepEqual([opv(keyEl, "bg"), opv(keyEl, "border_color")], ["#1a0e0e", "#ff6b6b"], "a sensitive file is red");
   assert(t.all.some(n => near(opv(n, "left"), key.x - 5 * U) && near(opv(n, "top"), key.y - 5 * U) && String(opv(n, "bg")).startsWith("#ff6b6b")), "with a glow");
-  const group = L.oboxes.find(b => b.count > 1);
-  if (group) assert(t.all.some(n => text(n) === commas(group.count) && near(opv(n, "left"), group.x + 14 * U)), "a group's count badge");
+  // (The comets pass: the scene's big group, ~/.cargo/registry, is cargo's own now: in cargo's count, not a box. The
+  // group badge is checked on the scene's other group, in a taller window, after this block.)
+  const cargoOwn = L.circles.find(c => c.own?.paths.includes("~/.cargo/registry"));
+  assert(cargoOwn && cargoOwn.pr.name === "cargo" && !L.oboxes.some(b => b.path.startsWith("~/.cargo/")), "~/.cargo's places are cargo's own: folded into its count");
   pass("the scene: the dashed outside band under the frame (its eye counts hidden reads), sensitive files first, red, glowing");
 
   // Circles: at the bottom right of their last file; glowing while running, dim after; count bubbles; families' colors.
@@ -284,48 +286,66 @@ const CAT = picture("scene-cat-read");
   assert(cat.alert && !cat.running, "cat read the key: an alert, and it has ended");
   pass("the scene: circles at the bottom right of their last file, keyed by their ids with springs, bright while running and dim after (0.4), each its own hue (its fill and its name); round heads by generation with a light spot, glowing while they run; names in pills beside the heads, the count in the pill");
 
-  // Tails (the owner's pick, mockup-comets.png): solid, tapered bands along the trail's files to the head, in the
-  // comet's hue, brightest at the head and fading with distance from it; a launch arc from the parent's head.
-  const tailsEl = w.byId("map-tails", t), inTails = under(tailsEl);
-  assert(tailsEl, "the tails' own layer");
-  const bands = inTails.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && opv(n, "path").calls.some(k => k[0] === "add_polygon"));
-  const tailed = L.circles.filter(c => c.tail);
-  assert(tailed.length >= 3, `comets with tails: ${tailed.length}`);
-  assert.equal(bands.length, tailed.reduce((a, c) => a + c.tail.bands.length, 0), "a filled band for each part of each tail");
-  for (const c of tailed) {
-    const mine = bands.filter(n => n.ops.find(o => o[0] === "path")[2] === c.color);
-    assert(mine.length >= c.tail.bands.length, `${c.pr.name}: its tail in its hue`);
-    const d = c.tail.dense.at(-1);
-    assert(near(d.x, c.x, 1e-6) && near(d.y, c.y, 1e-6), `${c.pr.name}: its tail runs to its head`);
-    const p0 = c.pts[0], d0 = c.tail.dense[0];
-    assert(near(d0.x, p0.x, 1e-6) && near(d0.y, p0.y, 1e-6), `${c.pr.name}: from its first file`);
-    const os = c.tail.bands.map(b => b.o);
-    for (let i = 1; i < os.length; i++) assert(os[i] < os[i - 1], `${c.pr.name}: fading away from the head`);
-    assert(c.tail.bands[0].s0 === 0 && os[0] > 0.8, "brightest at the head");
-    const f = c.running ? 1 : 0.5;
-    for (const b of c.tail.bands) assert(mine.some(n => near(opv(n, "opacity"), Math.min(1, b.o * f), 1e-9)), `${c.pr.name}: a band at its brightness`);
-    assert(near(CM.widthAt(0, c.tw), c.tw, 1e-9) && CM.widthAt(300, c.tw) < c.tw / 2, "widest at the head, thinning with distance");
+  // (Programs' own files folded, the default (Try own on): cargo's and rustc's trails ran only between target and
+  // ~/.cargo, cargo's own places now, folded into its count with no box: no tail of theirs is left to draw; nvim's
+  // still reaches its head. The tails' look is checked with own off below, where the scene keeps every tail.)
+  assert(L.circles.some(c => c.tail) && L.circles.filter(c => c.tail).every(c => !["cargo", "rustc"].includes(c.pr.name)), "no tail through cargo's own places");
+  {
+    const w = await world({ pics: [CAT], shared: { "comet.try": { own: false } } });
+    const t = await w.frame(), L = w.monitor().L;
+    noErrors(w);
+    // Tails (the owner's pick, mockup-comets.png): solid, tapered bands along the trail's files to the head, in the
+    // comet's hue, brightest at the head and fading with distance from it; a launch arc from the parent's head.
+    const tailsEl = w.byId("map-tails", t), inTails = under(tailsEl);
+    assert(tailsEl, "the tails' own layer");
+    const bands = inTails.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && opv(n, "path").calls.some(k => k[0] === "add_polygon"));
+    const tailed = L.circles.filter(c => c.tail);
+    assert(tailed.length >= 3, `comets with tails: ${tailed.length}`);
+    assert.equal(bands.length, tailed.reduce((a, c) => a + c.tail.bands.length, 0), "a filled band for each part of each tail");
+    for (const c of tailed) {
+      const mine = bands.filter(n => n.ops.find(o => o[0] === "path")[2] === c.color);
+      assert(mine.length >= c.tail.bands.length, `${c.pr.name}: its tail in its hue`);
+      const d = c.tail.dense.at(-1);
+      assert(near(d.x, c.x, 1e-6) && near(d.y, c.y, 1e-6), `${c.pr.name}: its tail runs to its head`);
+      const p0 = c.pts[0], d0 = c.tail.dense[0];
+      assert(near(d0.x, p0.x, 1e-6) && near(d0.y, p0.y, 1e-6), `${c.pr.name}: from its first file`);
+      const os = c.tail.bands.map(b => b.o);
+      for (let i = 1; i < os.length; i++) assert(os[i] < os[i - 1], `${c.pr.name}: fading away from the head`);
+      assert(c.tail.bands[0].s0 === 0 && os[0] > 0.8, "brightest at the head");
+      const f = c.running ? 1 : 0.5;
+      for (const b of c.tail.bands) assert(mine.some(n => near(opv(n, "opacity"), Math.min(1, b.o * f), 1e-9)), `${c.pr.name}: a band at its brightness`);
+      assert(near(CM.widthAt(0, c.tw), c.tw, 1e-9) && CM.widthAt(300, c.tw) < c.tw / 2, "widest at the head, thinning with distance");
+    }
+    assert(!t.all.some(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").calls.some(k => k[0] === "curve_to")), "no dashed lines");
+    const arcs = inTails.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
+    const arced = L.circles.filter(c => c.arc);
+    assert(arced.length >= 2 && arcs.length === arced.length, `a launch arc a child (${arcs.length} of ${arced.length})`);
+    for (const c of arced) {
+      const a = arcs.find(n => { const k = opv(n, "path").calls; return n.ops.find(o => o[0] === "path")[2] === c.color && near(k[0][1], c.arc.p.x, 1e-6) && near(k[0][2], c.arc.p.y, 1e-6); });
+      assert(a, `${c.pr.name}: an arc in its hue from its parent's head`);
+      const k = opv(a, "path").calls;
+      assert(near(k[1][1], c.arc.q.x, 1e-6) && near(k[1][2], c.arc.q.y, 1e-6) && near(k[1][1], c.pts[0].x, 1e-6), "to where its tail starts");
+      assert(near(opv(a, "path").w, Math.max(1, CM.ARC_W), 1e-9) && opv(a, "opacity") === CM.ARC_LIT, "thin and faint");
+      const up = L.circles.find(x => x.id === c.up);
+      assert(near(c.arc.p.x, up.x, 1e-9) && near(c.arc.p.y, up.y, 1e-9), "(its parent's head)");
+    }
+    assert(L.trails.every(x => !("crumbs" in x) && !("scrumbs" in x)) && L.circles.every(c => !("head" in c)), "no dots: on the files passed, on the strip, beside the circle");
+    const mapEl = w.byId("map-content", t), inMap = under(mapEl);
+    assert(mapEl && !inMap.some(n => has(n, "rounded_full")), "no round element in the map's layer (the circles are drawn above it)");
+    assert(!inMap.some(n => n.kind === "path" && opv(n, "path").kind === "stroke" && opv(n, "path").calls.some(k => k[0] === "curve_to")), "no lines in the map's own layer: the tails are their own");
+    const layerKids = w.byId("map-world", t).kidsResolved.map(k => S.idOf(k) ?? k.kind);
+    assert(layerKids.indexOf("map-tails") > layerKids.indexOf("map-content") && layerKids.indexOf("map-tails") < layerKids.indexOf("map-circles"), `the tails over the map's parts, under the heads (${layerKids})`);
+    pass("the scene: tails as solid tapered bands (filled polygons) along the trail's files to the head, in the comet's hue, brightest and widest at the head and fading with distance; launch arcs, thin and faint, from the parent's head to the tail's start; no dashes, no dots; over the map's parts, under the heads");
   }
-  assert(!t.all.some(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").calls.some(k => k[0] === "curve_to")), "no dashed lines");
-  const arcs = inTails.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
-  const arced = L.circles.filter(c => c.arc);
-  assert(arced.length >= 2 && arcs.length === arced.length, `a launch arc a child (${arcs.length} of ${arced.length})`);
-  for (const c of arced) {
-    const a = arcs.find(n => { const k = opv(n, "path").calls; return n.ops.find(o => o[0] === "path")[2] === c.color && near(k[0][1], c.arc.p.x, 1e-6) && near(k[0][2], c.arc.p.y, 1e-6); });
-    assert(a, `${c.pr.name}: an arc in its hue from its parent's head`);
-    const k = opv(a, "path").calls;
-    assert(near(k[1][1], c.arc.q.x, 1e-6) && near(k[1][2], c.arc.q.y, 1e-6) && near(k[1][1], c.pts[0].x, 1e-6), "to where its tail starts");
-    assert(near(opv(a, "path").w, Math.max(1, CM.ARC_W), 1e-9) && opv(a, "opacity") === CM.ARC_LIT, "thin and faint");
-    const up = L.circles.find(x => x.id === c.up);
-    assert(near(c.arc.p.x, up.x, 1e-9) && near(c.arc.p.y, up.y, 1e-9), "(its parent's head)");
-  }
-  assert(L.trails.every(x => !("crumbs" in x) && !("scrumbs" in x)) && L.circles.every(c => !("head" in c)), "no dots: on the files passed, on the strip, beside the circle");
-  const mapEl = w.byId("map-content", t), inMap = under(mapEl);
-  assert(mapEl && !inMap.some(n => has(n, "rounded_full")), "no round element in the map's layer (the circles are drawn above it)");
-  assert(!inMap.some(n => n.kind === "path" && opv(n, "path").kind === "stroke" && opv(n, "path").calls.some(k => k[0] === "curve_to")), "no lines in the map's own layer: the tails are their own");
-  const layerKids = w.byId("map-world", t).kidsResolved.map(k => S.idOf(k) ?? k.kind);
-  assert(layerKids.indexOf("map-tails") > layerKids.indexOf("map-content") && layerKids.indexOf("map-tails") < layerKids.indexOf("map-circles"), `the tails over the map's parts, under the heads (${layerKids})`);
-  pass("the scene: tails as solid tapered bands (filled polygons) along the trail's files to the head, in the comet's hue, brightest and widest at the head and fading with distance; launch arcs, thin and faint, from the parent's head to the tail's start; no dashes, no dots; over the map's parts, under the heads");
+}
+// An outside group's count badge (the scene's ~/.local/state, 2 places; its band row is below the 1100 px window).
+{
+  const w = await world({ pics: [CAT], size: [1800, 1800] });
+  const t = await w.frame(), L = w.monitor().L;
+  const group = L.oboxes.find(b => b.count > 1);
+  assert(group && w.byId(group.id, t), "an outside group, drawn");
+  assert(t.all.some(n => text(n) === commas(group.count) && near(opv(n, "left"), group.x + 14 * U)), "a group's count badge");
+  pass("the scene: an outside group's count badge");
 }
 
 // ---- the hint line: what the pointer is on, in words, and what a click does --
@@ -989,15 +1009,15 @@ const famSpace = riftSpace();
     assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
     assert.equal(S.idOf(top.kidsResolved[1]), "top-chip");
     assert.equal(S.idOf(top.kidsResolved[2]), "top-path");
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-missed", "top-alerts", "top-mark", "top-gear", "top-insp", "top-dock", "top-back", "top-close"],
-      "the mark chip, the path (the space's folder), missed N, the alerts, the mark, the gear, the Inspector's button, the dock button, ← RAM, the ✕");
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-gear", "top-insp", "top-dock", "top-back", "top-close"],
+      "the mark chip, the path (the space's folder), the search bar, the kind chips, the whole-space button, missed N, the alerts, the mark, the gear, the Inspector's button, the dock button, ← RAM, the ✕");
     assert.equal(text(w.byId("top-alerts")), "1");
     assert.equal(text(w.byId("top-missed")), "missed 120");
     assert.equal(text(w.byId("top-back")), "RAM");
     noErrors(w);
   }
   const w = await world({ pics: [CAT] });
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-alerts", "top-mark", "top-gear", "top-insp", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-gear", "top-insp", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
   {
     // Linux: a margin where macOS has its window buttons, and the window's own buttons where the system draws none.
     const w = await world({ pics: [FAM], win: { platform: "linux", buttons: true } });
@@ -1197,7 +1217,7 @@ const famSpace = riftSpace();
   assert(m.nav.folder === "" && m.L.root === "", "back at the space's folder");
   assert.equal(text(w.byId("hint-text")), "app/ isn't there any more: back at web's folder");
   // The place: written as it changes (the folder, the pick, the nesting), per space.
-  assert.deepEqual(w.h.shared.get(`comet.place.${SP}`), { folder: "", sel: null, nest: 2 });
+  assert.deepEqual(w.h.shared.get(`comet.place.${SP}`), { folder: "", sel: null, nest: 2, whole: true }, "(whole: the whole space, as the harness keeps it for the older checks)");
   noErrors(w);
 }
 {
@@ -1361,7 +1381,10 @@ pass("folders: a click, l or Enter goes into one (the map shows it alone, nested
   w.core.timeout();
   await w.frame();
   assert.equal(w.monitor().seq, 3, "a picture from an engine that started again is drawn");
-  assert.equal(w.monitor().L.oboxes.length, restarted.outside.length);
+  // (Less the places that are programs' own, folded into their comets' counts: the visible set's boxes, view.js.)
+  const V3 = w.monitor().filters.last;
+  assert(V3?.own.size > 0, "the scene has programs' own places");
+  assert.equal(w.monitor().L.oboxes.length, restarted.outside.filter(e => !V3.boxes || V3.boxes.has(e.path)).length);
   assert.deepEqual(nexts().at(-1), nx(RIFT, 3), "and asked after");
   // Closing (a layout switch ends the copy): seen, then nothing more.
   const before = w.core.calls.length;
@@ -2806,15 +2829,25 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       const z = w.byId("map-zoom", t), n = w.byId("comet-nest", t), box = w.byId("comet-nest-box", t), eye = w.byId("nest-eye", t);
       // (The control and the eye beside it in one row, placed as one: the eye drawn with the control, in its room.)
       assert.equal(Boolean(eye), Boolean(n), `${width} px: the eye with the nesting control`);
-      if (n) assert.deepEqual(box.kidsResolved.map(k => S.idOf(k)), ["comet-nest", "nest-eye"]);
+      // (The comets pass: the comet count after the eye, in the room kept for it, COUNT_ROOM.)
+      // (The comets pass: the comet count after the eye while the room left holds it, COUNT_ROOM; else only { }.)
+      const cnt = w.byId("comet-count", t), cr = cnt ? look.COUNT_ROOM : 0;
+      if (n) assert.deepEqual(box.kidsResolved.map(k => S.idOf(k)), ["comet-nest", "nest-eye", ...(cnt ? ["comet-count"] : [])]);
+      assert(!cnt || n, "the comet count only with the nesting control");
       if (eye) assert(near(opv(box, "gap") + opv(eye, "w"), look.NEST_EYE, 1e-6), `${width} px: the eye fills the room kept for it`);
+      if (cnt) assert(near(opv(box, "gap") + opv(cnt, "w"), look.COUNT_ROOM, 1e-6), `${width} px: the comet count fills the room kept for it`);
       const zw = z ? z.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(z, "gap") * (z.kidsResolved.length - 1) + 2 * opv(z, "px") + 2 : 0;
       const nw = n ? n.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(n, "gap") * (n.kidsResolved.length - 1) + 2 * opv(n, "px") + 2 : 0;
       if (z) assert(zw + opv(z, "right") <= width - opv(z, "right") + 0.01, `${width} px: the zoom control (${zw}) inside the canvas`);
-      if (n) assert(opv(box, "left") + nw + look.NEST_EYE + (z ? 0 : opv(box, "left")) <= width + 0.01, `${width} px: the nesting control (${nw}) and its eye inside the canvas`);
-      if (z && n) assert(opv(box, "left") + nw + look.NEST_EYE + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}) and the eye beside it clear of the zoom's (${zw})`);
+      if (n) assert(opv(box, "left") + nw + look.NEST_EYE + cr + (z ? 0 : opv(box, "left")) <= width + 0.01, `${width} px: the nesting control (${nw}), its eye and the comet count inside the canvas`);
+      if (z && n) assert(opv(box, "left") + nw + look.NEST_EYE + cr + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}), the eye and the comet count clear of the zoom's (${zw})`);
     }
     assert.equal(was, CORNERS.length - 1, "60 px: neither control");
+    // (The comets pass) The comet count beside the eye where the room left holds it (600 px), not at 440 px (its keys stay).
+    let t6 = await size(600, 500);
+    assert(w.byId("comet-count", t6) && text(w.byId("count-value", t6)) === "all", "600 px: the comet count, all");
+    t6 = await size(440, 500);
+    assert(!w.byId("comet-count", t6), "440 px: no room for it");
     // Some widths, as the owner would see them (a pane beside a terminal: 260 px wide is its map's 240).
     for (const [width, zoom, nest] of [[420, "wide", "full"], [330, "small", "full"], [290, "small", "arrows"], [240, "small", null], [120, "fit", null], [80, null, null]]) {
       await size(width, 500);
@@ -2971,12 +3004,12 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(text(w.byId("hint-text")).startsWith("Close the monitor for rift and clear the mark: comet stops watching it (unless it's watched all the time)"), text(w.byId("hint-text")));
   assert(text(w.byId("comet-hint")).endsWith("click  close it  Q"));
   await w.hover("top-close", false);
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/a.rs", nest: m.nav.nest }, "the place, as it changed");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/a.rs", nest: m.nav.nest, whole: true }, "the place, as it changed");
   w.h.ran.length = 0;
   await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   assert.deepEqual(w.core.calls.filter(c => c[0] === "close"), [["close", "--space", RIFT]], "Q: close --space ID");
   assert.deepEqual(w.h.shared.get("comet.open").spaces, [], "comet.open from close's answer: no space open");
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: m.nav.nest }, "the place forgotten but the nesting");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: m.nav.nest, whole: true }, "the place forgotten but the nesting (and the view)");
   assert(w.h.shared.get(`comet.view.${RIFT}.layout`) === null && w.h.shared.get(`comet.view.${RIFT}.pane`) === null, "the view's keys removed");
   // (B1) The mark cleared; the layout stays, showing the plain grid (q goes back and keeps the mark).
   assert.deepEqual(w.h.ran.map(x => x.name), [], "the layout stays (no pane to close)");
@@ -3154,7 +3187,8 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   assert.deepEqual(w.core.calls[0], ["open", "--space", RIFT], "(B1) a pane opens the marked space as the layout does");
   const top = w.byId("comet-top");
   assert(near(opv(top, "h"), 27.2 * U) && opv(top.kidsResolved[0], "w") === 8 * U, "a smaller top bar, no room for the window's buttons");
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-missed", "top-alerts", "top-mark", "top-gear", "top-insp", "top-dock", "top-expand", "top-close"], "the chip, the path, the counts, the mark, the gear, the Inspector's button, the dock button, ⤢, ✕");
+  // (The merge's one order for a narrow bar: the filters give way first, here to the mark chip and the path.)
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-gear", "top-insp", "top-dock", "top-expand", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, e, A and the keys stay), the counts, the mark, the gear, the Inspector's button, the dock button, ⤢, ✕");
   assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
   w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
   assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
@@ -3342,7 +3376,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert.equal(w.h.shared.get("comet.mark").space, "sp2");
   assert(!w.core.open.has(RIFT) && w.core.open.has("sp2"), "rift no longer watched, api watched");
   assert(m.space.id === "sp2" && m.nav.folder === "" && m.nav.nest === 2, "the copy moved: api's place back");
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/b.rs", nest: null }, "rift's place written as it was left, its pick too");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/b.rs", nest: null, whole: true }, "rift's place written as it was left, its pick too (whole: as the harness keeps it for the older checks)");
   await w.frame(10);
   assert(w.core.calls.some(c => c[0] === "next" && c[2] === "sp2"), "api's picture asked for");
   w.core.push({ ...FAM, seq: FAM.seq + 5, space: { ...FAM.space, id: "sp2", name: "api" } });
@@ -3570,8 +3604,10 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(r2.stopped && ran.join() === "close", "Q closes");
   // The hint line's keys: the table's, the layout's and a pane's.
   const { barKeys, KEYS } = w.mod.keys;
-  // (B1) i, | and @ in both forms.
-  for (const form of ["layout", "pane"]) assert.deepEqual(barKeys(form).map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "i", "|", "@", "q", "Q", "W", ",", "!", "esc"], form);
+  // (B1) i, | and @ in both forms. (The comets pass, B2: f the search bar and { } the comet count listed; e and A named
+  // by the chips' and the whole-space button's words.)
+  // (The merge: i and | give way on the hint line, their top-bar buttons naming them; @ stays.)
+  for (const form of ["layout", "pane"]) assert.deepEqual(barKeys(form).map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "f", "{ }", "+ -", "0", "\u23ce", "@", "q", "Q", "W", ",", "!", "esc"], form);
   for (const x of KEYS) assert(m.does[x.does], `${x.does}: an action the monitor has`);
   noErrors(w);
   // (Q above cleared the mark: a monitor with one lists them.)
@@ -4216,7 +4252,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
   await S.closeCopy(w.root);
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null }, "forgotten but the nesting, after the copy's end too");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null, whole: true }, "forgotten but the nesting (and the view), after the copy's end too");
 }
 {
   // An open that failed (no_space, Herdr's list just behind: open again 10 s later), then q while close is slow:
@@ -4658,7 +4694,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   for (const p of ["src/x/y/out", "src/x/y/big", "build", ".git", "target"]) assert(!asked().includes(p), `off: ${p} stays shut (${asked()})`);
   await w.key(">", { key_char: ">" });
   assert(m.nav.nestNow() === 4 && text(w.byId("hint-text")).startsWith("4 levels of boxes: as deep as the folders in rift go"), "off: > stops at space.depth");
-  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4 }], "the nesting written as it changed (no eye while off)");
+  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4, whole: true }], "the nesting written as it changed (no eye while off)");
   // On, with `.`: up to space.depth_all; the ignored and git folds open, not the big ones.
   writes.length = 0;
   const r = await w.key(".", { key_char: "." });
@@ -4668,7 +4704,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   for (const p of ["src/x/y/big", "target"]) assert(!asked().includes(p), `on: ${p} stays shut, big or over 40 files (${asked()})`);
   assert(opv(icon(), "text_color") === w.mod.look.FG && opv(eye(), "border_color") !== w.mod.look.FRAME_STROKE, "lit while on");
   assert(text(w.byId("hint-text")).startsWith("Folders git ignores and .git now count in the nesting"), text(w.byId("hint-text")));
-  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4, all: true }], "written once, with the nesting");
+  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4, all: true, whole: true }], "written once, with the nesting");
   await w.key(">", { key_char: ">" });
   assert(m.nav.nestNow() === 5, "on: > goes to space.depth_all");
   await w.key(">", { key_char: ">" });
@@ -4684,7 +4720,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w.frame();
   assert(m.nav.all === false && m.nav.nest === 4 && m.nav.nestNow() === 4, `off above space.depth: down to it (${m.nav.nest})`);
   for (const p of ["src/x/y/out", "build", ".git"]) assert(!asked().includes(p), `off again: ${p} shut (${asked()})`);
-  assert.deepEqual(writes.at(-1), { folder: "", sel: null, nest: 4 }, "written without the eye");
+  assert.deepEqual(writes.at(-1), { folder: "", sel: null, nest: 4, whole: true }, "written without the eye");
   // A press on the eye is the eye's, not the canvas's (no drag, no pick under it).
   const look = w.mod.look, cv = m.canvas, nw = w.mod.draw.nestWidths(m.nav.nestNow())[cv.corners().nest];
   assert(cv.covered({ x: look.NEST_IN + nw + w.mod.draw.EYE_GAP + 6, y: cv.h - look.NEST_IN - 6 }), "the eye's spot is over the canvas");
@@ -4910,6 +4946,450 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   S.call(w.monitor().top.view, "event", cx => { stale = cx; });
   assert.throws(() => stale.notify(), /no longer valid/);
   pass("the stub refuses what Herdr refuses: unknown builder methods, non-#hex colors, NaN lengths, % corners, motion on a property that can't move, run() arguments Herdr doesn't take, an element used twice, over 65,535 call arguments, a cx kept past its call");
+}
+
+// ---- the visible set (view.js; contract.md, the comets pass): the search bar, the kind chips, the comet count,
+// ---- where they came from, the touched view's life, packed and fixed, programs' own files ----
+{
+  const { view: V, layout: Lm } = await (await import("./harness.mjs")).loadMod();
+  // Smart case: no capital, any case; a capital, exactly; an invalid pattern says so.
+  assert.equal(V.pattern("cargo").re.test("Cargo test"), true, "no capital: any case");
+  assert.equal(V.pattern("Cargo").re.test("cargo test"), false, "a capital: that case");
+  assert.equal(V.pattern("Cargo").re.test("Cargo test"), true);
+  assert.deepEqual([V.pattern("(").ok, V.pattern("").ok, V.pattern("").re], [false, true, null], "an invalid pattern isn't ok; no text is no filter");
+  // The fold rule's examples (contract.md): a name without its leading dot starts with the program's or the agent's.
+  assert.deepEqual([V.progName("kiro-cli"), V.progName("python3.12"), V.progName("Cargo"), V.progName("node-18")], ["kiro", "python", "cargo", "node"]);
+  for (const [path, names, want] of [["~/.kiro/logs/x.log", ["kiro"], true], ["~/Library/Application Support/kiro-cli/data.db", ["kiro"], true],
+    ["$TMPDIR/kiro-log", ["kiro"], true], ["~/.zshenv", ["zsh"], true], ["~/.cargo/registry/index", ["cargo"], true], ["~/.gitconfig", ["cargo"], false],
+    ["~/.cargo/registry", ["git"], false], ["/private/etc/ssl/openssl.cnf", ["cargo"], false], ["~/.sh_history", ["s"], false]])
+    assert.equal(V.ownedBy(path, names), want, `${path} for ${names}`);
+  const T = 1796731741000;
+  const busy = n => ({ read: Array(30).fill(0).map((_, i) => i >= 20 ? n : 0), written: Array(30).fill(0) });
+  const pic = () => ({ seq: 3, at: T, space: { id: "sp1", name: "web", folder: "/w", always: false, agents: ["kiro"] }, unseen: 1, hidden_reads: 0, missed: 0,
+    procs: [
+      { id: "A", name: "kiro", argv: ["kiro", "chat"], agent: "kiro", parent: null, running: true, started: T - 60000, at: "src/a.rs", trail: [["src/b.rs", T - 9000], ["src/a.rs", T - 1000]],
+        files: [["src/a.rs", 2, T - 1000], ["~/.kiro/logs/x.log", 1, T - 100]], last30: busy(1) },
+      { id: "B", name: "bash", argv: ["/bin/bash", "-c", "cargo test"], agent: "kiro", parent: "A", running: true, started: T - 50000, at: null, files: [], last30: busy(0) },
+      { id: "C", name: "cargo", argv: ["cargo", "test", "-q"], agent: "kiro", parent: "B", running: true, started: T - 40000, at: "target", trail: [["src/b.rs", T - 30000], ["target", T - 200]],
+        files: [["target", 40, T - 200], ["src/b.rs", 1, T - 30000], ["~/.cargo/registry", 3, T - 20000]], last30: busy(9) },
+      { id: "D", name: "Git", argv: ["git", "status"], agent: "kiro", parent: "B", running: true, started: T - 30000, at: "src/c.rs", trail: [["src/c.rs", T - 20000]],
+        files: [["src/c.rs", 1, T - 20000]], last30: busy(3) },
+      { id: "E", name: "cat", argv: ["cat", "~/.ssh/id"], agent: "kiro", parent: "B", running: true, started: T - 5000, at: "~/.ssh/id", files: [["~/.ssh/id", 1, T - 4000]], last30: busy(0) },
+    ],
+    files: [
+      { path: "src", folder: true },
+      { path: "src/a.rs", did: "write", last: T - 1000, score: 2, who: [["A", "write", 2, T - 1000]] },
+      { path: "src/b.rs", did: "read", last: T - 9000, score: 1, who: [["A", "read", 1, T - 9000], ["C", "read", 1, T - 30000]] },
+      { path: "src/c.rs", did: "new", last: T - 20000, score: 1, who: [["D", "new", 1, T - 20000]] },
+      { path: "src/old.rs" },
+      { path: "src/gone.rs", did: "write", last: T - 3000, gone: T - 2000, who: [["A", "write", 1, T - 3000]] },
+      { path: "target", folder: true, folded: true, count: 120, cells: [0, 1, 0.5], did: "write", last: T - 200, score: 40, who: [["C", "write", 40, T - 200]] },
+    ],
+    outside: [
+      { path: "~/.cargo/registry", did: "read", last: T - 20000, score: 3, who: [["C", "read", 3, T - 20000]] },
+      { path: "~/.kiro/logs/x.log", did: "write", last: T - 100, score: 1, who: [["A", "write", 1, T - 100]] },
+      { path: "~/.ssh/id", did: "read", last: T - 4000, score: 1, sensitive: true, who: [["E", "read", 1, T - 4000]] },
+      { path: "/private/etc/ssl/openssl.cnf", did: "read", last: T - 30000, score: 1, who: [["C", "read", 1, T - 30000]] },
+    ],
+    alerts: [{ path: "~/.ssh/id", proc: "E", at: T - 4000 }] });
+  const ids = s => [...s].sort();
+  // Nothing filters in the whole space with no own files: null (everything, as before).
+  { const p = pic(); p.outside = p.outside.filter(e => !e.path.includes(".cargo") && !e.path.includes(".kiro")); assert.equal(V.visibleSet(p, { whole: true }), null, "nothing narrows: everything"); }
+  // Programs' own files: folded into the comet's count, not boxes; a sensitive or alerted one stays a box.
+  {
+    const v = V.visibleSet(pic(), { whole: true });
+    assert.deepEqual(ids(v.own.keys()), ["A", "C"]);
+    assert.deepEqual([v.own.get("C").count, v.own.get("C").paths, v.own.get("A").paths], [1, ["~/.cargo/registry"], ["~/.kiro/logs/x.log"]], "cargo's ~/.cargo, kiro's ~/.kiro (by its program and its agent)");
+    assert(!v.boxes.has("~/.cargo/registry") && !v.boxes.has("~/.kiro/logs/x.log") && v.boxes.has("~/.ssh/id") && v.boxes.has("/private/etc/ssl/openssl.cnf") && v.boxes.has("src/old.rs"), "own files aren't boxes; the rest of the whole space is");
+    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
+    assert.deepEqual(L.oboxes.map(b => b.path).sort(), ["/private/etc/ssl/openssl.cnf", "~/.ssh/id"], "the map draws no box for them");
+    assert.deepEqual(L.circles.find(c => c.id === "C").own, { count: 1, paths: ["~/.cargo/registry"] }, "the comet carries its own files' count");
+    // By its agent's name too (a node that runs for kiro), and never a sensitive file (it stays a box, alert or not).
+    const p = pic();
+    p.procs.push({ id: "N", name: "node", argv: ["node", "x.js"], agent: "kiro", parent: "A", running: true, started: T - 1000, at: null, files: [["~/.kiro/cache", 1, T - 900]] });
+    p.outside.push({ path: "~/.kiro/cache", did: "read", last: T - 900, score: 1, who: [["N", "read", 1, T - 900]] },
+      { path: "~/.node/known", did: "read", last: T - 900, score: 1, sensitive: true, who: [["N", "read", 1, T - 900]] });
+    const n = V.visibleSet(p, { whole: true });
+    assert.deepEqual([n.own.get("N")?.paths, n.boxes.has("~/.node/known")], [["~/.kiro/cache"], true], "node for kiro: kiro's file is its own; a sensitive one stays a box");
+    const W = Lm.layout(pic(), { width: 1200, now: T });
+    assert.equal(W.oboxes.length, 4, "(without the visible set, all four)");
+    assert(W.circles.every(c => !c.own && !c.dim));
+  }
+  // The search bar: name or command line, smart case; where they came from dim; an alert always shows.
+  {
+    const v = V.visibleSet(pic(), { whole: true, find: "cargo" });
+    assert.deepEqual([ids(v.procs), ids(v.dim), v.matches], [["B", "C", "E"], ["A"], 2], "cargo (by name) and bash -c cargo (by its command line); cat for its alert; kiro dim");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, find: "git" }).procs), ["D", "E"], "no capital: Git matches git");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, find: "Git status" }).procs), ["E"], "a capital: exactly (Git's command line is git status)");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, find: "Git" }).procs), ["D", "E"], "a capital matches its name");
+    assert(v.lit.has("target") && v.lit.has("src/b.rs") && !v.lit.has("src/a.rs") && v.lit.has("~/.ssh/id"), "lit: what the shown comets touched, and the alerted file");
+    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
+    const byP = p => L.byPath.get(p);
+    assert.deepEqual([byP("src/a.rs").unlit, byP("src/a.rs").did, byP("src/b.rs").did, byP("target").did], [true, null, "read", "write"], "the rest drawn plain, in their places");
+    const k = L.circles.find(c => c.id === "A");
+    assert(k && k.dim && !L.trails.some(t => t.id === "A"), "kiro, where cargo came from: a dim head with no trail");
+    assert(L.trails.some(t => t.id === "C") && !L.circles.some(c => c.id === "D"), "cargo's trail; git hidden");
+  }
+  // The kind chips: reads only lights where something was read, trails only through those, hides who read nothing.
+  {
+    const v = V.visibleSet(pic(), { whole: true, kinds: ["read"] });
+    assert.deepEqual(ids(v.procs), ["A", "C", "E"], "kiro, cargo and cat read; git made a new file only");
+    assert.deepEqual([...v.lit].sort(), ["/private/etc/ssl/openssl.cnf", "src/b.rs", "~/.ssh/id"], "only the reads lit");
+    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
+    assert.equal(L.byPath.get("src/a.rs").unlit, true);
+    assert.equal(V.visibleSet(pic(), { whole: true, kinds: ["read", "write", "new", "gone"] })?.lit ?? null, null, "all four: no chip narrows");
+    const g = V.visibleSet(pic(), { whole: true, kinds: ["gone"] });
+    assert.deepEqual([ids(g.procs), [...g.lit].sort()], [["A", "E"], ["src/gone.rs", "~/.ssh/id"]], "deleted: the deleted box, by the last to touch it (and the alert)");
+  }
+  // The comet count: busiest over the last 10 s (running first) or the most recent; the picked one always; after the search bar.
+  {
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 1 }).procs), ["C", "E"], "1 busiest: cargo (and cat's alert)");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 2 }).procs), ["C", "D", "E"]);
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 1, rank: "recent" }).procs), ["A", "E"], "1 most recent: kiro (its log, 0.1 s ago)");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 1, pick: "D" }).procs), ["C", "D", "E"], "the picked comet always shows");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 1, find: "git|kiro" }).procs), ["D", "E"], "the count after the search bar: of kiro and git, git is busier");
+    const p = pic(); p.procs[2].running = false; p.procs[2].ended = T - 100;
+    assert.deepEqual(ids(V.visibleSet(p, { whole: true, count: 1 }).procs), ["D", "E"], "running ones first");
+  }
+  // The touched view: a box only while touched within its life, dimming; an alerted file until it's seen; null never goes.
+  {
+    const p = pic(), at = s => V.visibleSet(p, { now: T + s * 1000, life: 60 });
+    assert.deepEqual([...at(0).boxes].sort(), ["/private/etc/ssl/openssl.cnf", "src/a.rs", "src/b.rs", "src/c.rs", "src/gone.rs", "target", "~/.ssh/id"], "touched ones only (no src/old.rs, no own files)");
+    assert(at(0).fade.get("src/a.rs") > at(30).fade.get("src/a.rs"), "it dims with age");
+    assert.equal(at(25).boxes.has("/private/etc/ssl/openssl.cnf"), true, "touched 55 s ago: still there");
+    assert.equal(at(31).boxes.has("/private/etc/ssl/openssl.cnf"), false, "61 s ago: gone");
+    assert.equal(at(3600).boxes.has("~/.ssh/id"), true, "an alerted file stays while its alert is unseen");
+    { const q = pic(); q.procs[4].at = null; assert.equal(V.visibleSet(q, { now: T + 3600000, life: 60 }).boxes.has("~/.ssh/id"), true, "(by its alert alone, nothing on it)"); }
+    p.unseen = 0;
+    assert.equal(at(3600).boxes.has("~/.ssh/id"), true, "(its comet still sits on it)");
+    p.procs[4].at = null;
+    assert.equal(at(3600).boxes.has("~/.ssh/id"), false, "seen, and nothing on it: it goes");
+    assert.equal(at(3600).boxes.has("target"), true, "a comet's box stays while it's on it");
+    assert.equal(V.visibleSet(p, { now: T + 7200000, life: null }).boxes.has("/private/etc/ssl/openssl.cnf"), true, "never: it stays");
+    const L = Lm.layout(p, { width: 1200, now: T + 30000, visible: at(30) });
+    assert(!L.byPath.has("src/old.rs") && L.byPath.has("src/a.rs") && L.byPath.get("src/a.rs").s <= 0.15 + 0.85 * at(30).fade.get("src/a.rs") + 1e-9, "the map: untouched ones not drawn, the touched dimmed by their life");
+  }
+  // Fixed keeps the whole listing's places; packed lays out only them.
+  {
+    const p = pic(), whole = Lm.layout(p, { width: 1200, now: T });
+    const fixed = Lm.layout(p, { width: 1200, now: T, visible: V.visibleSet(p, { now: T, places: "fixed" }) });
+    const packed = Lm.layout(p, { width: 1200, now: T, visible: V.visibleSet(p, { now: T, places: "packed" }) });
+    assert.deepEqual([fixed.byPath.get("src/c.rs").x, fixed.byPath.get("src/c.rs").y], [whole.byPath.get("src/c.rs").x, whole.byPath.get("src/c.rs").y], "fixed: the same place");
+    assert(!fixed.byPath.has("src/old.rs") && !packed.byPath.has("src/old.rs"));
+    const was = whole.byPath.get("src/gone.rs"), now = packed.byPath.get("src/gone.rs"), still = fixed.byPath.get("src/gone.rs");
+    assert(now.x < was.x && still.x === was.x, "packed: src/old.rs's place is taken by the next one; fixed: it stays empty");
+    assert.equal(V.visibleSet(p, { now: T, places: "packed", whole: true })?.packed, false, "the whole space is never packed");
+  }
+  pass("the visible set (view.js): smart-case search over names and command lines; the kind chips (reads only, deleted); the comet count (busiest, most recent, the picked one, after the search bar, running first); dim ancestors without tails; alerts always; the touched view's life on a stepped clock; fixed and packed; programs' own files folded into the comet's count");
+}
+
+// ---- the filters (filter.js; contract.md, the comets pass): A, { }, f and the search bar, e's menu, comet.place,
+// ---- the settings they use ----
+{
+  const w = await world({ pics: [CAT], whole: false });
+  await w.frame();
+  const m = w.monitor(), F = m.filters, place = () => w.h.shared.get(`comet.place.${RIFT}`) ?? {};
+  const FIELDS = ["whole", "find", "kinds", "count"], kept = () => FIELDS.filter(k => k in place());
+  const say = () => text(w.byId("hint-text"));
+  assert.equal(F.whole, false, "the touched view by default");
+  assert.deepEqual(kept(), [], "none of them kept while they're the defaults");
+  // The settings: read once the copy asks comet-core (after its first next), again on a newer comet.settings.at.
+  const settingsCalls = () => w.core.calls.filter(c => c[0] === "settings").length;
+  assert.equal(settingsCalls(), 1, "read once as the copy starts");
+  assert(w.core.calls.findIndex(c => c[0] === "settings") > w.core.calls.findIndex(c => c[0] === "next"), "after it asked for a picture");
+  w.core.settings.rank = "recent"; w.core.settings.box_life_s = null; w.core.settings.places = "packed";
+  await w.frame();
+  assert.equal(settingsCalls(), 1, "not again while comet.settings.at is the same");
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(); await w.frame(10);
+  assert.equal(settingsCalls(), 2, "again on a newer comet.settings.at");
+  assert.deepEqual([F.settings.rank, F.settings.box_life_s, F.settings.places], ["recent", null, "packed"], "the filters use the new settings");
+  assert(F.last && F.last.packed === true, "the visible set follows them (packed)");
+  // A: the whole space, kept as whole: true; again: the touched view, and whole is gone from the place.
+  const before = m.L.oboxes.length;
+  await w.key("shift-a", { key: "a", key_char: "A", modifiers: { shift: true } });
+  assert.equal(F.whole, true);
+  assert.equal(place().whole, true, "whole: true while the whole space shows");
+  assert(m.L.oboxes.length >= before, "the whole space draws every outside place (but programs' own)");
+  assert(say().startsWith("The whole space"), say());
+  await w.key("shift-a", { key: "a", key_char: "A", modifiers: { shift: true } });
+  assert.equal(F.whole, false);
+  assert.deepEqual(kept(), [], "back to the touched view: whole left out of the place");
+  // { }: from all, one fewer than are drawn; down to 1; } up to 20, then all.
+  const drawn = m.L.circles.filter(c => !c.dim).length;
+  assert(drawn >= 3, `the scene draws several comets (${drawn})`);
+  await w.key("{", { key_char: "{" });
+  assert.equal(F.count, drawn - 1, "{ from all: one fewer than are drawn");
+  assert.equal(place().count, drawn - 1, "kept as count");
+  assert(F.last.procs.size <= drawn, `the count, and cat for its alert (${F.last.procs.size})`);
+  for (let i = 0; i < 25; i++) await w.key("{", { key_char: "{" });
+  assert.equal(F.count, 1, "down to 1");
+  assert.equal(say(), "1 comet: the fewest");
+  for (let i = 0; i < 19; i++) await w.key("}", { key_char: "}" });
+  assert.equal(F.count, 20, "} up to 20");
+  await w.key("}", { key_char: "}" });
+  assert.equal(F.count, null, "then all");
+  assert(!("count" in place()), "all: count left out of the place");
+  await w.key("}", { key_char: "}" });
+  assert.equal(say(), "Every comet shows: the most");
+  // f: typing goes to the search bar (j too); Esc leaves it keeping the filter; Esc again clears it.
+  const sel0 = m.sel;
+  await w.key("f", { key_char: "f" });
+  assert.equal(F.typing, true, "f puts the cursor in the search bar");
+  for (const ch of "cargj") await w.key(ch, { key_char: ch });
+  await w.key("backspace");
+  await w.key("o", { key_char: "o" });
+  assert.deepEqual([F.find, F.good, m.sel], ["cargo", "cargo", sel0], "typed into the bar (j, k and the rest don't move the pick)");
+  assert(!("find" in place()), "not written at each key (each write redraws every mod)");
+  const shownNames = () => [...F.last.procs].map(id => CAT.procs.find(p => p.id === id).name).sort();
+  assert(shownNames().includes("cargo") && !shownNames().includes("nvim") && !shownNames().includes("git"), `cargo's comets: ${shownNames()}`);
+  assert(shownNames().includes("cat"), "cat for its alert");
+  await w.key("(", { key_char: "(" });
+  assert.deepEqual([F.find, F.good, F.bad()], ["cargo(", "cargo", true], "an invalid pattern keeps the last good filter");
+  assert(shownNames().includes("cargo") && !shownNames().includes("nvim"), "(still cargo's)");
+  await w.key("backspace");
+  await w.key("escape");
+  assert.deepEqual([F.typing, F.find], [false, "cargo"], "Esc leaves the bar, the filter kept");
+  assert.equal(place().find, "cargo", "kept in the place as the bar is left");
+  await w.key("escape");
+  assert.deepEqual([F.find, F.good], ["", ""], "Esc again clears it");
+  assert(!("find" in place()), "and the place forgets it");
+  assert.equal(F.last === null || F.last.matches === null, true, "no search: no match count");
+  // e: the kinds as a menu: j k, Enter alone (again: all), Space adds or removes, Esc.
+  await w.key("e", { key_char: "e" });
+  assert.deepEqual(F.menu, { at: 0 }, "e opens the menu on read");
+  await w.key("j", { key_char: "j" });
+  await w.key("enter");
+  assert.deepEqual([F.menu, F.kinds, place().kinds], [null, ["write"], ["write"]], "Enter: written alone, the menu closed, kept");
+  await w.key("e", { key_char: "e" });
+  await w.key("space", { key_char: " " });
+  assert.deepEqual(F.kinds, ["read", "write"], "Space adds read");
+  await w.key("k", { key_char: "k" });
+  await w.key("space", { key_char: " " });
+  assert.deepEqual(F.kinds, ["read", "write", "gone"], "k wraps to deleted; Space adds it");
+  await w.key("k", { key_char: "k" });
+  await w.key("space", { key_char: " " });
+  assert.equal(F.kinds, null, "all four: every kind (left out of the place)");
+  assert(!("kinds" in place()));
+  await w.key("escape");
+  assert.equal(F.menu, null, "Esc closes the menu");
+  await w.key("e", { key_char: "e" });
+  await w.key("enter");
+  assert.deepEqual(F.kinds, ["read"], "read alone");
+  await w.key("e", { key_char: "e" });
+  await w.key("enter");
+  assert.equal(F.kinds, null, "read alone again: all");
+  noErrors(w);
+}
+{
+  // Restored from comet.place; an invalid find kept as text, no filter.
+  const w = await world({ pics: [CAT], shared: { [`comet.place.${RIFT}`]: { folder: "", sel: null, nest: 2, whole: true, find: "git", kinds: ["read", "bogus"], count: 99 } } });
+  await w.frame();
+  const F = w.monitor().filters;
+  assert.deepEqual([F.whole, F.find, F.good, F.kinds, F.count], [true, "git", "git", ["read"], 20], "restored (a count over 20 is 20; unknown kinds dropped)");
+  const w2 = await world({ pics: [CAT], shared: { [`comet.place.${RIFT}`]: { find: "(" } } });
+  await w2.frame();
+  const F2 = w2.monitor().filters;
+  assert.deepEqual([F2.find, F2.good, F2.bad()], ["(", "", true], "an invalid find: kept as text, no filter");
+  // An engine before the five settings: the defaults.
+  const w3 = await world({ pics: [CAT] });
+  w3.core.noView = true;
+  w3.core.settings.rank = "recent";
+  S.setShared("comet.settings.at", Date.now() + 5);
+  await w3.frame(); await w3.frame(10);
+  assert.deepEqual(w3.monitor().filters.settings, w3.mod.view.DEFAULTS, "an older engine: the defaults");
+  noErrors(w3);
+  pass("the filters (filter.js): A the whole space or the touched view (whole: true kept only while on); { } from all to one fewer than drawn, down to 1, up to 20 then all; f typing (j too), an invalid pattern keeping the last good one, Esc keeps, Esc again clears, written as the bar is left; e's menu (j k, Enter alone and again all, Space adds or removes, Esc); restored from comet.place; the settings read after the first next and on a newer comet.settings.at, the defaults from an older engine");
+}
+{
+  // The top bar's filters (draw.js filterEls): the magnifier, the field, the match count, red while invalid; the kind
+  // chips (a click alone, again all, ⌘-click adds or removes); e's menu under them; the whole-space button; in a narrow
+  // pane the magnifier alone, opening the field. The comet count beside the nesting control.
+  const w = await world({ pics: [CAT], whole: false });
+  let t = await w.frame();
+  const m = w.monitor(), F = m.filters, RED = w.mod.look.RED;
+  const find = () => w.byId("top-find"), svgOf = n => w.tree().all.find(x => x.kind === "svg" && w.ancestors(x, w.tree()).includes(n));
+  assert(find() && opv(svgOf(find()), "src") === "mods/comet/icons/search.svg", "the magnifier");
+  assert.equal(text(w.byId("top-find-text")), "search", "the field, empty");
+  assert(!w.byId("top-find-count"), "no count without a search");
+  await w.click("top-find");
+  assert(F.typing, "a click on the search bar puts the cursor there");
+  for (const ch of "cargo") await w.key(ch, { key_char: ch });
+  assert.equal(text(w.byId("top-find-text")), "cargo\u258f", "what's typed, the cursor after it");
+  assert.equal(text(w.byId("top-find-count")), String(F.last.matches), "how many processes match");
+  assert(F.last.matches >= 2, `cargo matches several (${F.last.matches})`);
+  assert(text(w.byId("hint-text")).startsWith("Searching names and command lines"), text(w.byId("hint-text")));
+  await w.key("[", { key_char: "[" });
+  assert.equal(opv(find(), "border_color"), RED, "red while the pattern is invalid");
+  assert(!w.byId("top-find-count"), "no count for an invalid pattern");
+  assert(text(w.byId("hint-text")).startsWith("Not a pattern yet: cargo["), text(w.byId("hint-text")));
+  await w.key("backspace");
+  assert.notEqual(opv(find(), "border_color"), RED, "good again");
+  await w.key("escape");
+  await w.key("escape");
+  // (Until part A1's drawing: where the shown comets came from, a dim head; a comet's own files, a "+N" under it.)
+  await w.key("f", { key_char: "f" });
+  for (const ch of "^rustc$") await w.key(ch, { key_char: ch });
+  await w.key("escape");
+  const dimC = m.L.circles.find(c => c.dim && c.pr.name === "cargo"), ownC = m.L.circles.find(c => c.own);
+  assert(dimC && opv(w.byId(dimC.id), "opacity") === w.mod.draw.DIM_HEAD, `cargo, where rustc came from: a dim head (${m.L.circles.map(c => c.pr.name + (c.dim ? " dim" : ""))})`);
+  assert(m.L.circles.filter(c => !c.dim).every(c => !has(w.byId(c.id), "opacity")), "the shown ones not dimmed so");
+  assert(ownC && text(w.byId(`own:${ownC.id}`)) === `+${ownC.own.count}`, `${ownC?.pr.name}: its own files' count, +${ownC?.own.count}`);
+  await w.key("escape");
+  // The kind chips: the boxes' icons; a click shows that kind alone, again all; ⌘-click adds or removes.
+  const icons = ["read", "write", "new", "gone"].map(k => opv(svgOf(w.byId(`top-kind:${k}`)), "src"));
+  assert.deepEqual(icons, ["mods/comet/icons/eye.svg", "mods/comet/icons/pencil.svg", "mods/comet/icons/plus.svg", "mods/comet/icons/close.svg"], "eye, pencil, plus, ✕");
+  await w.click("top-kind:read");
+  assert.deepEqual(F.kinds, ["read"], "a click: read alone");
+  assert.notEqual(opv(w.byId("top-kind:read"), "bg"), opv(w.byId("top-kind:write"), "bg"), "the picked chip lit");
+  await w.click("top-kind:read");
+  assert.equal(F.kinds, null, "a second click: all");
+  await w.click("top-kind:write", 1, { platform: true });
+  assert.deepEqual(F.kinds, ["read", "new", "gone"], "⌘-click takes one out");
+  await w.click("top-kind:write", 1, { platform: true });
+  assert.equal(F.kinds, null, "⌘-click again puts it back: all");
+  await w.hover("top-kind:new");
+  assert(text(w.byId("hint-text")).startsWith("Only new files") && text(w.byId("comet-hint")).includes("click  new files only"), text(w.byId("comet-hint")));
+  await w.hover("top-kind:new", false);
+  // e's menu: under the chips (where the bar says they end), its row lit where j and k are.
+  await w.key("e", { key_char: "e" });
+  t = w.tree();
+  const menu = w.byId("kind-menu", t);
+  assert(menu && has(menu, "absolute") && near(opv(menu, "right"), m.chipsRight) && opv(menu, "top") > 0, "the menu under the chips");
+  assert.deepEqual(menu.kidsResolved.map(k => S.idOf(k)), ["kind-menu:read", "kind-menu:write", "kind-menu:new", "kind-menu:gone"]);
+  await w.key("j", { key_char: "j" });
+  assert.equal(opv(w.byId("kind-menu:write"), "bg"), w.mod.look.RAISED, "j lights the next row");
+  await w.click("kind-menu:new");
+  assert.deepEqual([F.kinds, F.menu, w.byId("kind-menu")], [["new"], null, null], "a click on a row: that kind alone, the menu closed");
+  await w.click("top-kind:new");
+  // The whole-space button.
+  await w.click("top-whole");
+  assert.equal(F.whole, true, "the whole-space button");
+  assert.notEqual(opv(w.byId("top-whole"), "bg"), opv(w.byId("top-kind:new"), "bg"), "lit while on");
+  await w.click("top-whole");
+  assert.equal(F.whole, false);
+  // The comet count beside the nesting control: a comet icon, ‹ N ›, all.
+  const count = w.byId("comet-count");
+  assert(count && w.ancestors(count, w.tree()).includes(w.byId("comet-nest-box")), "beside the nesting control");
+  assert(opv(svgOf(count), "src") === "mods/comet/icons/comet.svg", "a comet icon");
+  assert.equal(text(w.byId("count-value")), "all");
+  const drawn = m.L.circles.filter(c => !c.dim).length;
+  await w.click("count-fewer");
+  assert.deepEqual([F.count, text(w.byId("count-value"))], [drawn - 1, String(drawn - 1)], "‹ one fewer");
+  await w.click("count-more");
+  assert.equal(text(w.byId("count-value")), String(drawn), "› one more");
+  await w.hover("count-value");
+  assert(text(w.byId("hint-text")).startsWith(`How many comets show: ${drawn}, the busiest over the last 10 s`) && text(w.byId("hint-text")).includes("{ fewer, } more"), text(w.byId("hint-text")));
+  await w.hover("count-value", false);
+  noErrors(w);
+  // A narrow pane: the magnifier alone; a click opens the field.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w2 = await world({ spaces: [{ ...riftSpace(), active: true }], pics: [CAT], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [700, 900], claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  await w2.frame();
+  assert(w2.byId("top-find") && !w2.byId("top-find-text"), "a narrow pane: the magnifier alone");
+  await w2.click("top-find");
+  assert(w2.monitor().filters.typing && w2.byId("top-find-text"), "a click opens the field");
+  noErrors(w2);
+  pass("the top bar's filters: the magnifier, the field with its cursor, the match count, red while invalid (its words on the hint line); the kind chips with the boxes' icons (a click alone, again all, ⌘-click out and back in, lit while picked, their words); e's menu under the chips, j lighting its rows, a row's click alone; the whole-space button lit while on; the comet count beside the nesting control (a comet icon, ‹ N ›, all, its words); a narrow pane's magnifier opening the field");
+}
+
+// ---- the settings window's view rows (part B2): trail style, a box's life, places, which comets win, moving dots ----
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const open = async () => {
+    await w.key(",", { key_char: "," });
+    const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
+    w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+    const W = { win, t: null };
+    W.draw = async () => { await S.settle(); S.draw(win); W.t = S.tree(win); return W.t; };
+    W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+    // (Drawn again once comet-core's answer is in: the next click is on the window as it then is.)
+    W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
+    await W.draw();
+    await W.click("settings-section-map");
+    return W;
+  };
+  const W = await open();
+  for (const id of ["trail-style", "box-life", "places", "rank", "grid-motion"]) assert(W.sid(`settings-row-${id}`), `the ${id} row`);
+  assert(text(W.sid("settings-row-trail-style")).startsWith("Trail style") && text(W.sid("settings-row-box-life")).includes("10 s, 30 s, 1 min, 5 min, 15 min, 1 h, never"), "titles and choices in words");
+  assert.equal(text(W.sid("settings-box-life-value")), "1 min", "a box's life: 1 min at first");
+  const at0 = w.h.shared.get("comet.settings.at");
+  await W.click("settings-trail-style-dots");
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "trail-style", "dots"], "a click on dots: settings trail-style dots");
+  assert.equal(w.core.settings.trail_style, "dots");
+  const at1 = w.h.shared.get("comet.settings.at");
+  assert(Number.isFinite(at1) && at1 !== at0, "comet.settings.at written after the change");
+  await W.click("settings-box-life-more");
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "box-life", "300"], "+: 5 min");
+  for (let i = 0; i < 3; i++) await W.click("settings-box-life-more");
+  assert.deepEqual([w.core.calls.at(-1), text(W.sid("settings-box-life-value"))], [["settings", "box-life", "never"], "never"], "up to never");
+  await W.click("settings-places-packed");
+  await W.click("settings-rank-recent");
+  assert.deepEqual(w.core.calls.slice(-2), [["settings", "places", "packed"], ["settings", "rank", "recent"]]);
+  const before = w.core.calls.length;
+  await W.click("settings-rank-recent");
+  assert.equal(w.core.calls.length, before, "the choice already set: nothing asked");
+  await W.click("settings-row-grid-motion");
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "grid-motion", "on"], "moving dots: a switch");
+  // The monitor reads them again (comet.settings.at newer).
+  await w.frame(); await w.frame(10);
+  assert.deepEqual([w.monitor().filters.settings.rank, w.monitor().filters.settings.box_life_s, w.monitor().filters.settings.places], ["recent", null, "packed"], "the monitor follows");
+  // The keys: k up a row (from moving dots, clicked last, to which comets win), Enter the next choice.
+  w.fire(W.t.root, "on_key_down", { key: "k", keystroke: "k", key_char: "k", modifiers: {} });
+  w.fire(W.t.root, "on_key_down", { key: "enter", keystroke: "enter", modifiers: {} });
+  await W.draw(); await W.draw();
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "rank", "busiest"], "Enter on a choice row: the next choice");
+  // An engine before them: it refuses the command; the row says so, the rest of the window stays as it was.
+  w.core.noView = true;
+  w.h.shared.set("comet.settings.at", 1);
+  const at2 = 1;
+  await W.click("settings-places-fixed");
+  assert.deepEqual(w.core.refused.at(-1), ["settings", "places", "fixed"], "comet-core refuses it");
+  assert(text(W.sid("settings-row-places")).includes("comet-core here doesn't have this setting yet"), "the row says so");
+  assert(!W.sid("settings-problem"), "no problem line over the window");
+  assert.equal(w.h.shared.get("comet.settings.at"), at2, "nothing written for a refused change");
+  noErrors(w);
+  pass("the settings window's view rows: trail style, how long an untouched box stays (10 s to 1 h, never), places, which comets win, moving dots; each runs its comet-core settings command, writes comet.settings.at after a change and the monitor reads them again; a choice already set asks nothing; an engine that refuses one: the row says so");
+}
+
+// ---- the Try switches (part B2's share: the settings window's Try section, and own in view.js) ----
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const m = w.monitor(), L0 = m.L;
+  assert(L0.circles.some(c => c.own) && !L0.oboxes.some(b => b.path === "~/.cargo/registry"), "own on (no comet.try): cargo's ~/.cargo folded");
+  await w.key(",", { key_char: "," });
+  const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+  let t;
+  const draw = async () => { await S.settle(); S.draw(win); t = S.tree(win); };
+  const sid = id => t.all.find(n => S.idOf(n) === id);
+  const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); };
+  await draw();
+  await click("settings-section-try");
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes"];
+  for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
+  assert(text(sid("settings-row-try-own")).includes("+N"), "each with a line saying what it changes");
+  assert.equal(w.h.shared.get("comet.try"), undefined, "nothing written while none changed");
+  const calls = w.core.calls.length;
+  await click("settings-row-try-own");
+  assert.deepEqual(w.h.shared.get("comet.try"), { own: false }, "a switch changed: comet.try written, that key alone");
+  assert.equal(w.core.calls.length, calls, "no comet-core command: the monitor's own");
+  assert.equal(sid("settings-try-own").kidsResolved.length, 0, "shown off");
+  // The monitor lays out again: programs' own files are boxes again.
+  await w.frame(); await w.frame(10);
+  assert(!m.L.circles.some(c => c.own) && m.L.oboxes.some(b => b.path === "~/.cargo/registry"), "own off: ~/.cargo's places are boxes again, no +N");
+  await click("settings-row-try-own");
+  assert.deepEqual(w.h.shared.get("comet.try"), { own: true }, "on again");
+  await w.frame(); await w.frame(10);
+  assert(m.L.circles.some(c => c.own), "folded again");
+  // view.js alone: own false folds nothing.
+  const V = w.mod.view, pic = picture("scene-cat-read");
+  assert(V.visibleSet(pic, { whole: true }).own.size > 0 && V.visibleSet(pic, { whole: true, own: false }) === null, "own: false: nothing folded (the whole space: everything)");
+  noErrors(w);
+  pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
 }
 
 console.log(`\n${passed} sections passed`);

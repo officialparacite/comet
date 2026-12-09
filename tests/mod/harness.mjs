@@ -59,6 +59,7 @@ export async function loadMod() {
     draw: await import(pathToFileURL(join(out, "draw.mjs")).href),
     hues: await import(pathToFileURL(join(out, "hues.mjs")).href),
     comets: await import(pathToFileURL(join(out, "comets.mjs")).href),
+    view: await import(pathToFileURL(join(out, "view.mjs")).href),
   };
   return loaded;
 }
@@ -83,7 +84,7 @@ let current = null;
 // VIEW: the map's view the monitor finds kept for the space (shared comet.view.<id>.layout, or .pane for a pane,
 // as a monitor left it): 100% at the map's top left unless a check says otherwise; "fit": none kept (it fits).
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
-  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 } } = {}) {
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
@@ -99,6 +100,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // (B1) The mark: every copy shows the marked space. Unless a check says otherwise (shared "comet.mark", null for
   // none), the space a check names (a pane's props.space, else the space on screen) is the one marked.
   if (!Object.prototype.hasOwnProperty.call(shared, "comet.mark")) { const id = props.space ?? spaces.find(s => s.active)?.id; if (id) h.shared.set("comet.mark", { space: id, at: 1 }); }
+  // (The checks written before the comets pass look at the whole space: its place says so, unless a check gives its own.)
+  if (whole) for (const s of spaces) if (!h.shared.has(`comet.place.${s.id}`)) h.shared.set(`comet.place.${s.id}`, { whole: true });
   const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
   if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);
   const w = { h, core, mod, root: null };
