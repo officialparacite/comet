@@ -38,7 +38,7 @@
 use crate::engine::{Config, Engine};
 use crate::err::{io, Code, Error, Result};
 use crate::folders::Folders;
-use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, SnapTerminal};
+use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, Settled, SnapTerminal};
 use crate::listing::{Level, Limits, Listing, Progress, State};
 use crate::merge::{Gaps, Merger, WINDOW_NS};
 use crate::open::OpenSpaces;
@@ -298,6 +298,10 @@ struct Server {
     /// whose folder isn't known yet (not watched until it is).
     folders: Folders,
     unknown: HashSet<String>,
+    /// Each space's folder as it holds (a new one counts once it has held
+    /// 10 s), and when one will have held.
+    settled: Settled,
+    settle_at: Option<Instant>,
     jobs: SyncSender<Job>,
     merger: Merger,
     /// Events the engine took (out of the merge).
@@ -468,6 +472,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         pipe_lock_said,
         folders,
         unknown: HashSet::new(),
+        settled: Settled::default(),
+        settle_at: None,
         jobs,
         merger: Merger::new(WINDOW_NS),
         taken: 0,
@@ -810,7 +816,7 @@ impl Server {
             let left = slot - now_ns().rem_euclid(slot) + crate::time::NS_PER_MS;
             d = d.min(Duration::from_nanos(left.max(0) as u64));
         }
-        for t in [self.refresh_at, self.agents_at, self.reread_at].into_iter().flatten() {
+        for t in [self.refresh_at, self.agents_at, self.reread_at, self.settle_at].into_iter().flatten() {
             d = d.min(t.saturating_duration_since(Instant::now()));
         }
         d.max(Duration::from_millis(1))
@@ -981,6 +987,7 @@ impl Server {
         let state = self.live.state();
         let mut fresh = Herdr::from_state(&state, &self.engine.home, self.engine.platform);
         self.real_folders(&mut fresh);
+        self.settle_at = self.settled.hold(&mut fresh, &mut self.unknown, Instant::now());
         let change = self.engine.apply_herdr(fresh);
         for &i in change.moved.iter().chain(change.removed.iter()) {
             let id = self.engine.herdr.spaces[i].id.clone();
@@ -1200,6 +1207,11 @@ impl Server {
         } else if self.agents_at.is_some_and(|t| t <= now) {
             self.agents_at = None;
             let _ = self.refresh.send(Fetch::Agents);
+        }
+        if self.settle_at.is_some_and(|t| t <= now) {
+            // A space's new folder has held: it takes it now.
+            self.settle_at = None;
+            self.herdr_changed();
         }
         if self.reread_at.is_some_and(|t| t <= now) {
             self.reread_at = None;

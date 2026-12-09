@@ -30,7 +30,10 @@ use std::time::Duration;
 /// nearest folder upward holding `.git` (a folder with `HEAD`, or a file
 /// `gitdir: ...` as a linked worktree and a submodule have). A folder
 /// inside `.git`, or in a bare repo, has no top (git says "not a work
-/// tree"): the folder itself.
+/// tree"): the folder itself. Nor has a checkout whose HEAD isn't a commit
+/// yet (`git init` and nothing committed): Herdr's call asks for HEAD's
+/// name too (`--abbrev-ref HEAD`), git fails, and Herdr names the space
+/// after the folder itself.
 pub fn checkout_top(folder: &Path, home: &Path) -> PathBuf {
     if folder == home || folder.components().any(|c| c.as_os_str() == ".git") {
         return folder.to_path_buf();
@@ -38,10 +41,16 @@ pub fn checkout_top(folder: &Path, home: &Path) -> PathBuf {
     let mut at = Some(folder);
     while let Some(d) = at {
         let dot = d.join(".git");
-        match std::fs::symlink_metadata(&dot) {
-            Ok(m) if m.is_dir() && dot.join("HEAD").is_file() => return d.to_path_buf(),
-            Ok(m) if m.is_file() && std::fs::read(&dot).is_ok_and(|b| b.starts_with(b"gitdir:")) => return d.to_path_buf(),
-            _ => {}
+        let git_dir = match std::fs::symlink_metadata(&dot) {
+            Ok(m) if m.is_dir() && dot.join("HEAD").is_file() => Some(dot),
+            Ok(m) if m.is_file() => std::fs::read_to_string(&dot).ok().and_then(|t| {
+                let to = PathBuf::from(t.strip_prefix("gitdir:")?.trim());
+                Some(if to.is_absolute() { to } else { d.join(to) })
+            }),
+            _ => None,
+        };
+        if let Some(g) = git_dir {
+            return if has_commit(&g) { d.to_path_buf() } else { folder.to_path_buf() };
         }
         // A bare repo (or a git folder): no work tree.
         if d.join("HEAD").is_file() && d.join("objects").is_dir() && d.join("refs").is_dir() {
@@ -50,6 +59,39 @@ pub fn checkout_top(folder: &Path, home: &Path) -> PathBuf {
         at = d.parent();
     }
     folder.to_path_buf()
+}
+
+/// Does HEAD in git folder `git_dir` name a commit, as git's `rev-parse
+/// HEAD` would find? A detached HEAD is a commit's id; a branch is a loose
+/// ref (in the main git folder for a linked worktree: its `commondir`) or a
+/// line of `packed-refs`. A branch that isn't there yet (a repo with no
+/// commits) isn't one. Refs kept in a reftable can't be read this simply:
+/// taken as there.
+fn has_commit(git_dir: &Path) -> bool {
+    let common = match std::fs::read_to_string(git_dir.join("commondir")) {
+        Ok(c) => git_dir.join(c.trim()),
+        Err(_) => git_dir.to_path_buf(),
+    };
+    let is_id = |t: &str| t.len() >= 40 && t.bytes().all(|b| b.is_ascii_hexdigit());
+    let Ok(mut head) = std::fs::read_to_string(git_dir.join("HEAD")) else { return false };
+    // A branch may name another (a symbolic ref): a few steps at most.
+    for _ in 0..5 {
+        let Some(name) = head.trim().strip_prefix("ref:").map(|n| n.trim().to_string()) else {
+            return is_id(head.trim());
+        };
+        if common.join("reftable").is_dir() {
+            return true;
+        }
+        let base = if name.starts_with("refs/") { &common } else { git_dir };
+        match std::fs::read_to_string(base.join(&name)) {
+            Ok(t) => head = t,
+            Err(_) => {
+                return std::fs::read_to_string(common.join("packed-refs"))
+                    .is_ok_and(|t| t.lines().any(|l| l.split_once(' ').is_some_and(|(id, n)| n.trim() == name && is_id(id))));
+            }
+        }
+    }
+    false
 }
 
 pub struct Folders {
@@ -201,12 +243,48 @@ mod tests {
         commit(&inner);
         let plain = root.join("plain/a");
         std::fs::create_dir_all(&plain).unwrap();
+        // Repos with no commit yet: alone, and inside one that has commits.
+        let empty = root.join("empty");
+        std::fs::create_dir_all(empty.join("sub")).unwrap();
+        git(&empty, &["init", "-q"]).unwrap();
+        let unborn = p.join("src/unborn");
+        std::fs::create_dir_all(unborn.join("x")).unwrap();
+        git(&unborn, &["init", "-q"]).unwrap();
+        // Its branch only in packed-refs; a worktree on a detached HEAD.
+        let packed = root.join("packed");
+        std::fs::create_dir_all(packed.join("sub")).unwrap();
+        git(&packed, &["init", "-q"]).unwrap();
+        commit(&packed);
+        git(&packed, &["pack-refs", "--all"]).unwrap();
+        git(&p, &["worktree", "add", "-q", "--detach", "../detached"]).unwrap();
         let home = root.join("nohome");
-        for f in [p.clone(), p.join("src/deep"), root.join("wt"), root.join("wt/src"), inner.clone(), p.join(".git"), p.join(".git/refs"), plain.clone()] {
-            let out = git(&f, &["rev-parse", "--show-toplevel"]).unwrap();
-            let by_git = if out.status.success() { PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()) } else { f.clone() };
+        for f in [
+            p.clone(),
+            p.join("src/deep"),
+            root.join("wt"),
+            root.join("wt/src"),
+            inner.clone(),
+            p.join(".git"),
+            p.join(".git/refs"),
+            plain.clone(),
+            empty.clone(),
+            empty.join("sub"),
+            unborn.join("x"),
+            packed.join("sub"),
+            root.join("detached"),
+        ] {
+            // Herdr's own call (0.1.21 window.rs `folder_info`): its first
+            // line, else the folder itself.
+            let out = git(&f, &["rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD"]).unwrap();
+            let first = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or("").to_string();
+            let by_git = if out.status.success() && !first.is_empty() { PathBuf::from(first) } else { f.clone() };
             assert_eq!(checkout_top(&f, &home), by_git, "{}", f.strip_prefix(&root).unwrap().display());
         }
+        assert!(!packed.join(".git/refs/heads").read_dir().unwrap().any(|_| true), "the branch is packed");
+        assert_eq!(checkout_top(&empty.join("sub"), &home), empty.join("sub"), "no commit: the folder itself");
+        // The first commit makes it a top.
+        commit(&empty);
+        assert_eq!(checkout_top(&empty.join("sub"), &home), empty);
         // The home folder is its own (Herdr never asks git there).
         assert_eq!(checkout_top(&p.join("src"), &p.join("src")), p.join("src"));
     }

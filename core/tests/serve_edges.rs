@@ -835,16 +835,21 @@ fn answer_of(bytes: &[u8]) -> Value {
 #[test]
 fn the_socket_takes_short_lines_from_a_few_clients_that_keep_up() {
     let mut f = Fake::new("edges-socket");
-    // A project big enough that a picture fills the socket's buffers many times over.
-    for d in 0..60 {
-        std::fs::create_dir_all(f.proj.join(format!("src/part{d:02}"))).unwrap();
+    // A project big enough that a picture fills the socket's buffers many
+    // times over, on every system: several MB (Linux's socket takes 212,992
+    // bytes at once, so a picture of 177 KB went whole and serve answered
+    // and closed at once; macOS's takes far less). Long names: few files
+    // make a big picture.
+    let (dir, file) = ("d".repeat(200), "f".repeat(236));
+    for d in 0..260 {
+        std::fs::create_dir_all(f.proj.join(format!("src/{d:03}{dir}"))).unwrap();
         for k in 0..35 {
-            std::fs::write(f.proj.join(format!("src/part{d:02}/a-file-with-a-rather-long-name-to-make-the-picture-big-{k:02}.rs")), "").unwrap();
+            std::fs::write(f.proj.join(format!("src/{d:03}{dir}/{k:02}{file}.rs")), "").unwrap();
         }
     }
     f.start();
     let big = f.next(&["--wait", "5"]).to_string().len();
-    assert!(big > 150_000, "{big} bytes");
+    assert!(big > 4 << 20, "{big} bytes");
     // 1 MB without a newline: refused once it passes 64 KiB, at once.
     let mut s = connect(&f);
     let t = Instant::now();

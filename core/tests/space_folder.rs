@@ -15,8 +15,16 @@ fn real(p: &Path) -> String {
     std::fs::canonicalize(p).unwrap().display().to_string()
 }
 
-/// A repo with a commit's worth of git folder: `.git/HEAD`.
+/// A repo with a commit's worth of git folder: `.git/HEAD` naming a
+/// branch that's there.
 fn repo(at: &Path) -> PathBuf {
+    let at = unborn(at);
+    std::fs::write(at.join(".git/refs/heads/main"), "0123456789abcdef0123456789abcdef01234567\n").unwrap();
+    at
+}
+
+/// A repo `git init` made, nothing committed: its branch isn't there yet.
+fn unborn(at: &Path) -> PathBuf {
     std::fs::create_dir_all(at.join(".git/refs/heads")).unwrap();
     std::fs::create_dir_all(at.join(".git/objects")).unwrap();
     std::fs::write(at.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
@@ -114,13 +122,37 @@ fn a_terminal_outside_any_repo_means_its_own_folder() {
 }
 
 #[test]
+fn a_repo_with_no_commit_yet_means_the_terminals_own_folder() {
+    // Herdr's git call fails there (HEAD names no commit), so it names the
+    // space after the folder itself; so does comet, also inside a repo that
+    // has commits.
+    let d = TempDir::new("space-folder-unborn");
+    let (p, outer) = (unborn(&d.path().join("p")), repo(&d.path().join("outer")));
+    let inner = unborn(&outer.join("inner"));
+    for f in [p.join("src"), inner.join("x")] {
+        std::fs::create_dir_all(&f).unwrap();
+        let h = load(
+            d.path(),
+            json!([space("sp1", &real(&outer), json!([{"id": "tab1", "name": "1", "terminals": [{"terminal": "t1"}]}]))]),
+            vec![rec("t1", Some(&real(&f)), None, 1)],
+        );
+        assert_eq!((h.spaces[0].folder.clone(), h.spaces[0].key.clone()), (real(&f), real(&f)));
+    }
+}
+
+#[test]
 fn a_linked_worktree_means_its_own_top() {
     let d = TempDir::new("space-folder-wt");
     let main = repo(&d.path().join("p1"));
     let wt = d.path().join("p1-feature");
     std::fs::create_dir_all(wt.join("src")).unwrap();
-    std::fs::create_dir_all(main.join(".git/worktrees/p1-feature")).unwrap();
-    std::fs::write(wt.join(".git"), format!("gitdir: {}\n", main.join(".git/worktrees/p1-feature").display())).unwrap();
+    // As git lays one out: its own HEAD, its branch in the main git folder.
+    let gd = main.join(".git/worktrees/p1-feature");
+    std::fs::create_dir_all(&gd).unwrap();
+    std::fs::write(gd.join("HEAD"), "ref: refs/heads/feature\n").unwrap();
+    std::fs::write(gd.join("commondir"), "../..\n").unwrap();
+    std::fs::write(main.join(".git/refs/heads/feature"), "89abcdef0123456789abcdef0123456789abcdef\n").unwrap();
+    std::fs::write(wt.join(".git"), format!("gitdir: {}\n", gd.display())).unwrap();
     let h = load(
         d.path(),
         json!([space("sp1", &real(&main), json!([{"id": "tab1", "name": "1", "terminals": [{"terminal": "t1"}]}]))]),

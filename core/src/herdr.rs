@@ -14,6 +14,7 @@ use crate::settings::Platform;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct State {
@@ -508,9 +509,129 @@ impl Herdr {
     }
 }
 
+/// How long a space's new folder must hold before the space takes it.
+pub const FOLDER_HOLD: Duration = Duration::from_secs(10);
+
+/// Each space's folder as it holds (serve): a space takes a new folder
+/// (its first terminal gone to another repo, its first tab closed) only
+/// once that folder has held for FOLDER_HOLD, so a quick `cd` elsewhere and
+/// back starts nothing again. Meanwhile it keeps the folder it has, and its
+/// record with it. A space seen the first time takes its folder at once.
+#[derive(Debug, Default)]
+pub struct Settled {
+    /// Each space's folder (by id): its key and folder.
+    now: HashMap<String, (String, String)>,
+    /// A different folder each space has had since then, and since when.
+    next: HashMap<String, (String, String, Instant)>,
+}
+
+impl Settled {
+    /// Gives each of `fresh`'s spaces the folder that holds at `now`.
+    /// `unknown`: the spaces whose folder is still being looked up; one
+    /// that has a folder already keeps it meanwhile (and leaves `unknown`:
+    /// it stays watched). Returns when a new folder will have held, for
+    /// serve to look again then.
+    pub fn hold(&mut self, fresh: &mut Herdr, unknown: &mut HashSet<String>, now: Instant) -> Option<Instant> {
+        let ids: HashSet<&str> = fresh.spaces.iter().map(|s| s.id.as_str()).collect();
+        self.now.retain(|id, _| ids.contains(id.as_str()));
+        self.next.retain(|id, _| ids.contains(id.as_str()));
+        let mut due: Option<Instant> = None;
+        for sp in fresh.spaces.iter_mut() {
+            let Some((key, folder)) = self.now.get(&sp.id).cloned() else {
+                if !unknown.contains(&sp.id) {
+                    self.now.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone()));
+                }
+                continue;
+            };
+            if unknown.remove(&sp.id) {
+                (sp.key, sp.folder) = (key, folder);
+                continue;
+            }
+            if sp.key == key {
+                self.next.remove(&sp.id);
+                self.now.insert(sp.id.clone(), (key, sp.folder.clone()));
+                continue;
+            }
+            let since = match self.next.get(&sp.id) {
+                Some((k, _, since)) if *k == sp.key => *since,
+                _ => {
+                    self.next.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone(), now));
+                    now
+                }
+            };
+            if now.saturating_duration_since(since) >= FOLDER_HOLD {
+                self.next.remove(&sp.id);
+                self.now.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone()));
+            } else {
+                let at = since + FOLDER_HOLD;
+                due = Some(due.map_or(at, |d| d.min(at)));
+                (sp.key, sp.folder) = (key, folder);
+            }
+        }
+        due
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_spaces_new_folder_counts_once_it_has_held_ten_seconds() {
+        // The clock stepped by hand: `at(ms)` is ms after t0.
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        fn herdr(id: &str, key: &str) -> Herdr {
+            let sp = Space {
+                id: id.into(),
+                name: "p".into(),
+                folder: key.into(),
+                key: key.into(),
+                first: Some("t1".into()),
+                cwd: Some(key.into()),
+                active: true,
+                local: true,
+                gone: false,
+            };
+            Herdr { spaces: vec![sp], ..Herdr::default() }
+        }
+        // The folder the space has at `ms` when Herdr says `key`, and when to look again.
+        fn step(held: &mut Settled, key: &str, now: Instant, unknown: &mut HashSet<String>) -> (String, Option<Instant>) {
+            let mut fresh = herdr("sp1", key);
+            let due = held.hold(&mut fresh, unknown, now);
+            assert_eq!(fresh.spaces[0].folder, fresh.spaces[0].key, "folder and key go together");
+            (fresh.spaces[0].key.clone(), due)
+        }
+        let (mut held, mut unknown) = (Settled::default(), HashSet::new());
+        let p = |s: &str| s.to_string();
+        assert_eq!(step(&mut held, "/p1", at(0), &mut unknown), (p("/p1"), None), "the first folder at once");
+        // A quick cd elsewhere and back: nothing starts again.
+        assert_eq!(step(&mut held, "/p2", at(1_000), &mut unknown), (p("/p1"), Some(at(11_000))));
+        assert_eq!(step(&mut held, "/p2", at(6_000), &mut unknown), (p("/p1"), Some(at(11_000))));
+        assert_eq!(step(&mut held, "/p1", at(7_000), &mut unknown), (p("/p1"), None));
+        // Away again: 10 s from this move, not the last one.
+        assert_eq!(step(&mut held, "/p2", at(8_000), &mut unknown), (p("/p1"), Some(at(18_000))));
+        assert_eq!(step(&mut held, "/p2", at(17_999), &mut unknown), (p("/p1"), Some(at(18_000))));
+        // Somewhere else before it held: the count starts over.
+        assert_eq!(step(&mut held, "/p3", at(17_999), &mut unknown), (p("/p1"), Some(at(27_999))));
+        assert_eq!(step(&mut held, "/p3", at(27_998), &mut unknown), (p("/p1"), Some(at(27_999))));
+        assert_eq!(step(&mut held, "/p3", at(27_999), &mut unknown), (p("/p3"), None), "held 10 s: taken");
+        assert_eq!(step(&mut held, "/p3", at(40_000), &mut unknown), (p("/p3"), None));
+        // A new folder still being looked up: the old one stays, watched.
+        unknown.insert(p("sp1"));
+        assert_eq!(step(&mut held, "/from-herdr-ls", at(41_000), &mut unknown), (p("/p3"), None));
+        assert!(unknown.is_empty(), "it stays watched at its folder");
+        // A space seen the first time while its folder is looked up waits for it, then takes it at once.
+        let mut fresh = herdr("sp2", "/q");
+        let mut waiting = HashSet::from([p("sp2")]);
+        assert_eq!(held.hold(&mut fresh, &mut waiting, at(42_000)), None);
+        assert!(waiting.contains("sp2"), "not watched until its folder is known");
+        assert_eq!(held.hold(&mut fresh, &mut HashSet::new(), at(42_500)), None);
+        assert_eq!(fresh.spaces[0].key, "/q");
+        // A space removed, then back: a new space, its folder at once.
+        assert_eq!(held.hold(&mut Herdr::default(), &mut HashSet::new(), at(50_000)), None);
+        assert_eq!(step(&mut held, "/p9", at(51_000), &mut unknown), (p("/p9"), None));
+    }
 
     #[test]
     fn agents_and_shells() {
