@@ -27,7 +27,7 @@ import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
 import { NAME, tagRect, lightEl, paint, nestWidths } from "./draw.js";
-import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
+import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
 
 // How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
 export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;
@@ -69,6 +69,12 @@ export const CORNER_GAP = 8 * U;
 export const ZOOM_W = { wide: CTRL_W + 2, small: CTRL_SMALL + 2, fit: CTRL_FIT + 2 };
 /** The corner controls a W x H canvas draws: {zoom: "wide" | "small" | "fit" | null, nest: "full" | "arrows" | null}.
  *  NEST: the nesting control's widths ({full, arrows}: draw.js nestWidths), or null where there's no map to nest. */
+// (Part B2) The comet count beside the eye, while the room PLAN (corners()) leaves holds it; else only its keys, { }.
+export function countFits(w, plan, nest) {
+  if (!plan?.nest || !nest) return false;
+  const used = NEST_IN + nest[plan.nest] + NEST_EYE + (plan.zoom ? ZOOM_W[plan.zoom] + CTRL_IN + CORNER_GAP : NEST_IN);
+  return used + COUNT_ROOM <= w + 1e-6;
+}
 export function corners(w, h, nest) {
   if (!(w > 0) || !(h > 0)) return { zoom: null, nest: null };
   const zoomOk = h >= 2.5 * CTRL_H, nestOk = Boolean(nest) && h >= 2.5 * NEST_H;
@@ -460,7 +466,7 @@ export class Canvas {
     const n = this.m.L && this.m.nav ? this.corners().nest : null;
     if (!n) return false;
     // (The eye beside it too: NEST_EYE.)
-    const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE;
+    const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);
     return p.x >= NEST_IN && p.x <= NEST_IN + nw && p.y >= this.h - NEST_IN - NEST_H && p.y <= this.h - NEST_IN;
   }
   inInsp(p) { return Boolean(this.m.paneInsp?.()) && p.x >= this.w - (this.m.paneInspW?.() ?? 0); }
@@ -474,6 +480,7 @@ export class Canvas {
   // How much of the canvas's right side a pane's Inspector covers (0 while it doesn't show).
   inspCut() { return this.m.paneInsp?.() ? Math.min(this.w, this.m.paneInspW?.() ?? 0) : 0; }
   controlW() { const z = this.corners().zoom; return z ? ZOOM_W[z] : 0; }
+  countShows() { const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null; return countFits(this.w - this.inspCut(), this.corners(), n); }
 
   // ---------------------------------------------------------------- input
 

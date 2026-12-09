@@ -65,6 +65,8 @@ export const NEST_IN = 10 * U, NEST_PART = 22 * U;
 // Room kept beside the nesting control for the eye (the owner's `.`, contract.md ~20:20: it counts git-ignored
 // folders and .git in the nesting): a gap (draw.js EYE_GAP), a part's width, its border.
 export const NEST_EYE = 4 * U + NEST_PART + 2;
+// (Part B2) The comet count beside the eye (draw.js countEl): its width, and the room kept for it with its gap.
+export const COUNT_W = 2 * 3 * U + 2 + 12 * U + 2 * NEST_PART + 30 * U + 3 * 2 * U, COUNT_ROOM = 4 * U + COUNT_W;
 // Herdr's grip for moving a pane (28 x 18 px at the pane's top centre, shown while the pointer is on its top
 // edge; it takes the press): the pane's top bar keeps that much of its middle free.
 export const GRIP_W = 40;
@@ -122,7 +124,7 @@ export const ICON = {
   chevron: "mods/comet/icons/chevron.svg", check: "mods/comet/icons/check.svg", close: "mods/comet/icons/close.svg",
   minus: "mods/comet/icons/minus.svg", plus: "mods/comet/icons/plus.svg", pin: "mods/comet/icons/pin.svg",
   dock: "mods/comet/icons/dock.svg", left: "mods/comet/icons/chevron-left.svg", expand: "mods/comet/icons/expand.svg",
-  pencil: "mods/comet/icons/pencil.svg",
+  pencil: "mods/comet/icons/pencil.svg", search: "mods/comet/icons/search.svg", comet: "mods/comet/icons/comet.svg",
 };
 // What was done to a box, as a small icon beside its name (its color says who): read an eye, written a pencil,
 // new a plus (the most done: new over written over read).

@@ -785,15 +785,15 @@ const famSpace = riftSpace();
     const top = w.byId("comet-top"), first = top.kidsResolved[0];
     assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
     assert.equal(S.idOf(top.kidsResolved[1]), "top-path");
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-missed", "top-alerts", "top-mark", "top-gear", "top-dock", "top-back", "top-close"],
-      "the path (the space's name), missed N, the alerts, the mark, the gear, the dock button, ← RAM, the ✕");
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-gear", "top-dock", "top-back", "top-close"],
+      "the path (the space's name), the search bar, the kind chips, the whole-space button (the comets pass), missed N, the alerts, the mark, the gear, the dock button, ← RAM, the ✕");
     assert.equal(text(w.byId("top-alerts")), "1");
     assert.equal(text(w.byId("top-missed")), "missed 120");
     assert.equal(text(w.byId("top-back")), "RAM");
     noErrors(w);
   }
   const w = await world({ pics: [CAT] });
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-alerts", "top-mark", "top-gear", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-gear", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
   {
     // Linux: a margin where macOS has its window buttons, and the window's own buttons where the system draws none.
     const w = await world({ pics: [FAM], win: { platform: "linux", buttons: true } });
@@ -2590,15 +2590,25 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       const z = w.byId("map-zoom", t), n = w.byId("comet-nest", t), box = w.byId("comet-nest-box", t), eye = w.byId("nest-eye", t);
       // (The control and the eye beside it in one row, placed as one: the eye drawn with the control, in its room.)
       assert.equal(Boolean(eye), Boolean(n), `${width} px: the eye with the nesting control`);
-      if (n) assert.deepEqual(box.kidsResolved.map(k => S.idOf(k)), ["comet-nest", "nest-eye"]);
+      // (The comets pass: the comet count after the eye, in the room kept for it, COUNT_ROOM.)
+      // (The comets pass: the comet count after the eye while the room left holds it, COUNT_ROOM; else only { }.)
+      const cnt = w.byId("comet-count", t), cr = cnt ? look.COUNT_ROOM : 0;
+      if (n) assert.deepEqual(box.kidsResolved.map(k => S.idOf(k)), ["comet-nest", "nest-eye", ...(cnt ? ["comet-count"] : [])]);
+      assert(!cnt || n, "the comet count only with the nesting control");
       if (eye) assert(near(opv(box, "gap") + opv(eye, "w"), look.NEST_EYE, 1e-6), `${width} px: the eye fills the room kept for it`);
+      if (cnt) assert(near(opv(box, "gap") + opv(cnt, "w"), look.COUNT_ROOM, 1e-6), `${width} px: the comet count fills the room kept for it`);
       const zw = z ? z.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(z, "gap") * (z.kidsResolved.length - 1) + 2 * opv(z, "px") + 2 : 0;
       const nw = n ? n.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(n, "gap") * (n.kidsResolved.length - 1) + 2 * opv(n, "px") + 2 : 0;
       if (z) assert(zw + opv(z, "right") <= width - opv(z, "right") + 0.01, `${width} px: the zoom control (${zw}) inside the canvas`);
-      if (n) assert(opv(box, "left") + nw + look.NEST_EYE + (z ? 0 : opv(box, "left")) <= width + 0.01, `${width} px: the nesting control (${nw}) and its eye inside the canvas`);
-      if (z && n) assert(opv(box, "left") + nw + look.NEST_EYE + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}) and the eye beside it clear of the zoom's (${zw})`);
+      if (n) assert(opv(box, "left") + nw + look.NEST_EYE + cr + (z ? 0 : opv(box, "left")) <= width + 0.01, `${width} px: the nesting control (${nw}), its eye and the comet count inside the canvas`);
+      if (z && n) assert(opv(box, "left") + nw + look.NEST_EYE + cr + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}), the eye and the comet count clear of the zoom's (${zw})`);
     }
     assert.equal(was, CORNERS.length - 1, "60 px: neither control");
+    // (The comets pass) The comet count beside the eye where the room left holds it (600 px), not at 440 px (its keys stay).
+    let t6 = await size(600, 500);
+    assert(w.byId("comet-count", t6) && text(w.byId("count-value", t6)) === "all", "600 px: the comet count, all");
+    t6 = await size(440, 500);
+    assert(!w.byId("comet-count", t6), "440 px: no room for it");
     // Some widths, as the owner would see them (a pane beside a terminal: 260 px wide is its map's 240).
     for (const [width, zoom, nest] of [[420, "wide", "full"], [330, "small", "full"], [290, "small", "arrows"], [240, "small", null], [120, "fit", null], [80, null, null]]) {
       await size(width, 500);
@@ -2927,7 +2937,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   assert.deepEqual(w.core.calls[0], ["open"], "open alone first: a pane checks its space is open, it doesn't open it");
   const top = w.byId("comet-top");
   assert(near(opv(top, "h"), 27.2 * U) && opv(top.kidsResolved[0], "w") === 8 * U, "a smaller top bar, no room for the window's buttons");
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-missed", "top-alerts", "top-mark", "top-gear", "top-expand", "top-close"], "the path, the counts, the mark, the gear, ⤢, ✕");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-find", "top-whole", "top-missed", "top-alerts", "top-mark", "top-gear", "top-expand", "top-close"], "the path, the search bar's magnifier alone and the whole-space button (a narrow pane: the kind chips go, e and the keys stay), the counts, the mark, the gear, ⤢, ✕");
   assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
   w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
   assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
@@ -4681,6 +4691,89 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.deepEqual(w3.monitor().filters.settings, w3.mod.view.DEFAULTS, "an older engine: the defaults");
   noErrors(w3);
   pass("the filters (filter.js): A the whole space or the touched view (whole: true kept only while on); { } from all to one fewer than drawn, down to 1, up to 20 then all; f typing (j too), an invalid pattern keeping the last good one, Esc keeps, Esc again clears, written as the bar is left; e's menu (j k, Enter alone and again all, Space adds or removes, Esc); restored from comet.place; the settings read after the first next and on a newer comet.settings.at, the defaults from an older engine");
+}
+{
+  // The top bar's filters (draw.js filterEls): the magnifier, the field, the match count, red while invalid; the kind
+  // chips (a click alone, again all, ⌘-click adds or removes); e's menu under them; the whole-space button; in a narrow
+  // pane the magnifier alone, opening the field. The comet count beside the nesting control.
+  const w = await world({ pics: [CAT], whole: false });
+  let t = await w.frame();
+  const m = w.monitor(), F = m.filters, RED = w.mod.look.RED;
+  const find = () => w.byId("top-find"), svgOf = n => w.tree().all.find(x => x.kind === "svg" && w.ancestors(x, w.tree()).includes(n));
+  assert(find() && opv(svgOf(find()), "src") === "mods/comet/icons/search.svg", "the magnifier");
+  assert.equal(text(w.byId("top-find-text")), "search", "the field, empty");
+  assert(!w.byId("top-find-count"), "no count without a search");
+  await w.click("top-find");
+  assert(F.typing, "a click on the search bar puts the cursor there");
+  for (const ch of "cargo") await w.key(ch, { key_char: ch });
+  assert.equal(text(w.byId("top-find-text")), "cargo\u258f", "what's typed, the cursor after it");
+  assert.equal(text(w.byId("top-find-count")), String(F.last.matches), "how many processes match");
+  assert(F.last.matches >= 2, `cargo matches several (${F.last.matches})`);
+  assert(text(w.byId("hint-text")).startsWith("Searching names and command lines"), text(w.byId("hint-text")));
+  await w.key("[", { key_char: "[" });
+  assert.equal(opv(find(), "border_color"), RED, "red while the pattern is invalid");
+  assert(!w.byId("top-find-count"), "no count for an invalid pattern");
+  assert(text(w.byId("hint-text")).startsWith("Not a pattern yet: cargo["), text(w.byId("hint-text")));
+  await w.key("backspace");
+  assert.notEqual(opv(find(), "border_color"), RED, "good again");
+  await w.key("escape");
+  await w.key("escape");
+  // The kind chips: the boxes' icons; a click shows that kind alone, again all; ⌘-click adds or removes.
+  const icons = ["read", "write", "new", "gone"].map(k => opv(svgOf(w.byId(`top-kind:${k}`)), "src"));
+  assert.deepEqual(icons, ["mods/comet/icons/eye.svg", "mods/comet/icons/pencil.svg", "mods/comet/icons/plus.svg", "mods/comet/icons/close.svg"], "eye, pencil, plus, ✕");
+  await w.click("top-kind:read");
+  assert.deepEqual(F.kinds, ["read"], "a click: read alone");
+  assert.notEqual(opv(w.byId("top-kind:read"), "bg"), opv(w.byId("top-kind:write"), "bg"), "the picked chip lit");
+  await w.click("top-kind:read");
+  assert.equal(F.kinds, null, "a second click: all");
+  await w.click("top-kind:write", 1, { platform: true });
+  assert.deepEqual(F.kinds, ["read", "new", "gone"], "⌘-click takes one out");
+  await w.click("top-kind:write", 1, { platform: true });
+  assert.equal(F.kinds, null, "⌘-click again puts it back: all");
+  await w.hover("top-kind:new");
+  assert(text(w.byId("hint-text")).startsWith("Only new files") && text(w.byId("comet-hint")).includes("click  new files only"), text(w.byId("comet-hint")));
+  await w.hover("top-kind:new", false);
+  // e's menu: under the chips (where the bar says they end), its row lit where j and k are.
+  await w.key("e", { key_char: "e" });
+  t = w.tree();
+  const menu = w.byId("kind-menu", t);
+  assert(menu && has(menu, "absolute") && near(opv(menu, "right"), m.chipsRight) && opv(menu, "top") > 0, "the menu under the chips");
+  assert.deepEqual(menu.kidsResolved.map(k => S.idOf(k)), ["kind-menu:read", "kind-menu:write", "kind-menu:new", "kind-menu:gone"]);
+  await w.key("j", { key_char: "j" });
+  assert.equal(opv(w.byId("kind-menu:write"), "bg"), w.mod.look.RAISED, "j lights the next row");
+  await w.click("kind-menu:new");
+  assert.deepEqual([F.kinds, F.menu, w.byId("kind-menu")], [["new"], null, null], "a click on a row: that kind alone, the menu closed");
+  await w.click("top-kind:new");
+  // The whole-space button.
+  await w.click("top-whole");
+  assert.equal(F.whole, true, "the whole-space button");
+  assert.notEqual(opv(w.byId("top-whole"), "bg"), opv(w.byId("top-kind:new"), "bg"), "lit while on");
+  await w.click("top-whole");
+  assert.equal(F.whole, false);
+  // The comet count beside the nesting control: a comet icon, ‹ N ›, all.
+  const count = w.byId("comet-count");
+  assert(count && w.ancestors(count, w.tree()).includes(w.byId("comet-nest-box")), "beside the nesting control");
+  assert(opv(svgOf(count), "src") === "mods/comet/icons/comet.svg", "a comet icon");
+  assert.equal(text(w.byId("count-value")), "all");
+  const drawn = m.L.circles.filter(c => !c.dim).length;
+  await w.click("count-fewer");
+  assert.deepEqual([F.count, text(w.byId("count-value"))], [drawn - 1, String(drawn - 1)], "‹ one fewer");
+  await w.click("count-more");
+  assert.equal(text(w.byId("count-value")), String(drawn), "› one more");
+  await w.hover("count-value");
+  assert(text(w.byId("hint-text")).startsWith(`How many comets show: ${drawn}, the busiest over the last 10 s`) && text(w.byId("hint-text")).includes("{ fewer, } more"), text(w.byId("hint-text")));
+  await w.hover("count-value", false);
+  noErrors(w);
+  // A narrow pane: the magnifier alone; a click opens the field.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w2 = await world({ spaces: [{ ...riftSpace(), active: true }], pics: [CAT], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [700, 900], claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  await w2.frame();
+  assert(w2.byId("top-find") && !w2.byId("top-find-text"), "a narrow pane: the magnifier alone");
+  await w2.click("top-find");
+  assert(w2.monitor().filters.typing && w2.byId("top-find-text"), "a click opens the field");
+  noErrors(w2);
+  pass("the top bar's filters: the magnifier, the field with its cursor, the match count, red while invalid (its words on the hint line); the kind chips with the boxes' icons (a click alone, again all, ⌘-click out and back in, lit while picked, their words); e's menu under the chips, j lighting its rows, a row's click alone; the whole-space button lit while on; the comet count beside the nesting control (a comet icon, ‹ N ›, all, its words); a narrow pane's magnifier opening the field");
 }
 
 console.log(`\n${passed} sections passed`);

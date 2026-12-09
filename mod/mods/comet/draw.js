@@ -8,7 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
   FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, touchColor, DID_ICON, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
-  TOP_H, HINT_H, ICON, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, textW, fit, mix, alpha, num,
+  TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, textW, fit, mix, alpha, num,
 } from "./look.js";
 import { shown } from "./words.js";
 
@@ -479,12 +479,109 @@ export function topBar(T, act) {
   }
   // What's left for the path (a pane's keeps clear of the middle, where Herdr draws its grip for moving panes).
   const rightW = widths.reduce((a, x) => a + x, 0) + gap * right.length + (pane ? 8 : 20) * U;
-  let room = W - T.left - rightW - gap - 8 * U;
+  // (Part B2) The filters, right of the drag area: as wide as they're drawn (a pane under FILTER_NARROW: the magnifier
+  // alone until it's opened), and where the kind chips end, from the bar's right edge (their menu goes under them).
+  // (A bar too narrow for them and the path's first part uncut (pathEl caps a part at 45% of its room) or PATH_MIN:
+  // the field goes to its magnifier first, then the kind chips (e's menu and the keys stay), then the whole-space
+  // button, then the magnifier (f still opens the field; while typing or with a search it stays).)
+  const base = W - T.left - rightW - gap - 8 * U, first = (T.parts ?? [])[0];
+  const firstW = first ? (textW(first.label, pane ? 13 * U : 17 * U) + 12 * U) / 0.45 : 0, keepPath = Math.min(Math.max(PATH_MIN, firstW), Math.max(0, base - 40 * U));
+  let fl = [], flW = 0;
+  const kept = Boolean(T.filters?.typing || T.filters?.find);
+  if (T.filters) for (const level of kept ? [0, 1, 2, 3] : [0, 1, 2, 3, 4]) {
+    fl = level === 4 ? [] : filterEls(T.filters, act, pane, level > 0 || (pane && W < FILTER_NARROW), W)
+      .filter(x => level < 2 || !x[2].startsWith("top-kind:")).filter(x => level < 3 || x[2] !== "top-whole");
+    flW = fl.reduce((a, x) => a + x[1], 0) + gap * fl.length;
+    if (base - flW >= keepPath) break;
+  }
+  if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
+  let room = W - T.left - rightW - flW - gap - 8 * U;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap);
   const kids = [div().flex_none().w(T.left), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
-    div().id("top-drag").flex_1().min_w(8 * U), ...right];
+    div().id("top-drag").flex_1().min_w(8 * U), ...fl.map(x => x[0]), ...right];
   return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
     .pr((pane ? 8 : 20) * U).children(kids);
+}
+
+// ---------------------------------------------------------------- the filters (part B2 of the comets pass)
+// In the top bar, right of the drag area: the search bar (a magnifier, the field and how many processes match; red
+// while its pattern is invalid; in a pane under FILTER_NARROW px the magnifier alone, opening the field), the kind
+// chips (the boxes' icons: an eye read, a pencil written, a plus new, a ✕ deleted; lit while picked; ⌘-click adds or
+// removes one) and the whole-space button (lit while the whole space shows). Part B1's mark chip and Inspector button
+// sit in the same bar in their own functions. F: { find, bad, typing, matches, kinds (null: all), whole }.
+export const KIND_ICON = { read: ICON.eye, write: ICON.pencil, new: ICON.plus, gone: ICON.close };
+export const FILTER_KINDS = ["read", "write", "new", "gone"];
+export const FILTER_NARROW = 900, PATH_MIN = 160 * U;
+// (The field: narrower in a narrower bar, so the path keeps its room; W the bar's width.)
+export const findW = (pane, open, W = 1600) => !open ? (pane ? 24 : 34) * U : pane ? 150 * U : Math.min(230 * U, Math.max(100 * U, W * 0.12));
+// [element, width, id] each.
+export function filterEls(F, act, pane, narrow = false, W = 1600) {
+  const bh = pane ? 22 * U : 30 * U, side = pane ? 24 * U : 34 * U, icon = pane ? 13 * U : 16 * U, r = (pane ? 6 : 8) * U;
+  const hover = (id, kind, extra = {}) => (on, cx) => act.hover({ id, kind, ...extra }, 1, on, cx);
+  const press = (_e, cx) => act.press(cx);
+  const open = !narrow || F.typing || Boolean(F.find), fw = findW(pane, open, W), out = [];
+  let find = h_flex().id("top-find").flex_none().h(bh).w(fw).rounded(r).items_center().gap(6 * U).px(open ? 8 * U : 0).cursor_pointer()
+    .border(1).border_color(F.bad ? RED : F.typing ? alpha(FG, 0.55) : FRAME_STROKE).bg(F.bad ? alpha(RED, 0.1) : CLEAR)
+    .hover(st => st.border_color(F.bad ? RED : MUTED)).on_hover(hover("top-find", "find")).on_mouse_down("left", press)
+    .on_click((_e, cx) => act.find(cx));
+  if (!open) find = find.justify_center();
+  find = find.child(svg(ICON.search).flex_none().size(icon).text_color(F.bad ? RED : F.find ? FG : MUTED));
+  if (open) {
+    const badge = F.find && !F.bad && F.matches != null ? num(F.matches) : null, bw = badge ? textW(badge, 11 * U) + 18 * U : 0;
+    const words = (F.find || (F.typing ? "" : "search")) + (F.typing ? "\u258f" : "");
+    find = find.child(div().id("top-find-text").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(13 * U)
+      .text_color(F.bad ? RED : F.find ? FG : DIM).child(fit(words, 13 * U, Math.max(10, fw - 40 * U - bw))));
+    if (badge) find = find.child(div().id("top-find-count").flex_none().h(18 * U).px(6 * U).rounded(9 * U).bg(alpha(AMBER, 0.14))
+      .flex().items_center().text_size(11 * U).font_weight(700).text_color(AMBER).child(badge));
+  }
+  out.push([find, fw, "top-find"]);
+  for (const k of FILTER_KINDS) {
+    const picked = Boolean(F.kinds?.includes(k)), on = !F.kinds || picked, id = `top-kind:${k}`;
+    out.push([h_flex().id(id).flex_none().h(bh).w(side).rounded(r).items_center().justify_center().cursor_pointer()
+      .bg(picked ? alpha(FG, 0.12) : CLEAR).border(1).border_color(picked ? alpha(FG, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+      .child(svg(KIND_ICON[k]).size(icon).text_color(picked ? FG : on ? MUTED : alpha(DIM, 0.5)))
+      .on_hover(hover(id, "kind", { what: k })).on_mouse_down("left", press)
+      .on_click((e, cx) => act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx)), side, id]);
+  }
+  out.push([h_flex().id("top-whole").flex_none().h(bh).w(side).rounded(r).items_center().justify_center().cursor_pointer()
+    .bg(F.whole ? alpha(FG, 0.12) : CLEAR).border(1).border_color(F.whole ? alpha(FG, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+    .child(svg(ICON.expand).size(icon).text_color(F.whole ? FG : MUTED))
+    .on_hover(hover("top-whole", "whole")).on_mouse_down("left", press).on_click((_e, cx) => act.whole(cx)), side, "top-whole"]);
+  return out;
+}
+// The kind chips' menu (e), under the chips: a row a kind (its icon, its word, a tick while it shows), the row j and
+// k are on lit. M: { at, kinds (null: all), top, right: where the chips end, from the window's right edge }.
+export const KIND_MENU_WORDS = { read: "read", write: "written", new: "new", gone: "deleted" };
+export function kindMenu(M, act) {
+  const rows = FILTER_KINDS.map((k, i) => {
+    const on = !M.kinds || M.kinds.includes(k), here = i === M.at, id = `kind-menu:${k}`;
+    return h_flex().id(id).h(28 * U).px(10 * U).gap(10 * U).items_center().rounded(6 * U).cursor_pointer()
+      .bg(here ? RAISED : CLEAR).hover(st => st.bg(RAISED))
+      .child(svg(KIND_ICON[k]).flex_none().size(14 * U).text_color(on ? FG : DIM))
+      .child(div().flex_1().text_size(13 * U).text_color(on ? FG : MUTED).child(KIND_MENU_WORDS[k]))
+      .child(on ? svg(ICON.check).flex_none().size(12 * U).text_color(MUTED) : div().flex_none().size(12 * U))
+      .on_hover((h, cx) => act.hover({ id, kind: "kindRow", what: k }, 1, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
+      .on_click((e, cx) => act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx));
+  });
+  return v_flex().id("kind-menu").absolute().top(M.top).right(Math.max(0, M.right)).w(170 * U).p(4 * U).gap(2 * U).rounded(8 * U)
+    .bg(HEADER_BG).border(1).border_color(FRAME_STROKE).children(rows);
+}
+// The comet count (part B2), beside the nesting control at the bottom left (canvas.js corners() places it): a comet
+// icon, ‹ N ›, "all" at the top. C: { n (null: all), max }.
+export function countEl(C, act) {
+  const all = C.n === null, can = { fewer: all || C.n > 1, more: !all };
+  const part = (id, kind, kid, on, w = NEST_PART) => {
+    let el = h_flex().id(id).flex_none().h(NEST_H - 6 * U).w(w).px(4 * U).rounded(5 * U).items_center().justify_center().child(kid)
+      .on_hover((h, cx) => act.hover({ id, kind: "count", part: kind }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx));
+    if (on) el = el.cursor_pointer().hover(st => st.bg(RAISED)).on_click((_e, cx) => act[kind](cx));
+    return el;
+  };
+  return h_flex().id("comet-count").flex_none().h(NEST_H).w(COUNT_W).px(NEST_PAD).gap(NEST_GAP).items_center().rounded(8 * U)
+    .bg(alpha(HEADER_BG, 0.94)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
+    .child(svg(ICON.comet).flex_none().size(12 * U).text_color(MUTED))
+    .child(part("count-fewer", "fewerComets", svg(ICON.left).size(12 * U).text_color(can.fewer ? MUTED : alpha(DIM, 0.5)), can.fewer))
+    .child(part("count-value", "countValue", div().text_size(12 * U).font_weight(700).text_color(FG).child(all ? "all" : `${C.n}`), false, 30 * U))
+    .child(part("count-more", "moreComets", svg(ICON.chevron).size(12 * U).text_color(can.more ? MUTED : alpha(DIM, 0.5)), can.more));
 }
 
 // ---------------------------------------------------------------- the hint line
@@ -718,7 +815,8 @@ export function nestEl(N, act) {
     .on_hover((h, cx) => act.hover({ id: "nest-eye", kind: "nest", part: "eye" }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
     .on_click((_e, cx) => act.eye(cx))
     .child(svg(ICON.eye).size(12 * U).text_color(on ? FG : alpha(DIM, 0.8)));
-  return h_flex().id("comet-nest-box").absolute().left(NEST_IN).bottom(NEST_IN).h(NEST_H).gap(EYE_GAP).items_center().child(control).child(eye);
+  return h_flex().id("comet-nest-box").absolute().left(NEST_IN).bottom(NEST_IN).h(NEST_H).gap(EYE_GAP).items_center().child(control).child(eye)
+    .when(Boolean(N.count), el => el.child(countEl(N.count, act)));
 }
 // The eye's gap from the nesting control (its own width, NEST_PART and its border: look.js NEST_EYE holds both).
 export const EYE_GAP = 4 * U;

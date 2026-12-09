@@ -145,6 +145,38 @@ export class Filters {
     this.changed(words, cx);
   }
   shows(kind) { return !this.kinds || this.kinds.includes(kind); }
+  // ---- what the top bar draws of them (draw.js filterEls), and the hint line's words for their parts.
+  bar() { return { find: this.find, bad: this.bad(), typing: this.typing, matches: this.last?.matches ?? null, kinds: this.kinds, whole: this.whole }; }
+  lifeWords() {
+    const s = this.settings.box_life_s;
+    return s === null ? "never" : s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
+  }
+  typingWords() {
+    if (this.bad()) return `Not a pattern yet: ${this.find} \u00b7 the map keeps the last good one${this.good ? ` (${this.good})` : ""}`;
+    const n = this.last?.matches;
+    return `Searching names and command lines (no capital: any case)${this.find && n != null ? `: ${n} ${n === 1 ? "process matches" : "processes match"}` : ""} \u00b7 esc or \u23ce leaves the bar, the search kept`;
+  }
+  hint(it, space) {
+    const k = does => this.m.k(does), what = { read: "files read", write: "files written", new: "new files", gone: "deleted files" };
+    switch (it.kind) {
+      case "find": return this.typing || this.bad() ? { text: this.typingWords() }
+        : { text: `Search ${space}'s processes: a pattern over each one's name and command line, no capital for any case${this.good ? ` \u00b7 now: ${this.good} (esc clears it)` : ""}`, click: "type in it", key: k("search") };
+      case "kind": case "kindRow": {
+        const alone = this.kinds?.length === 1 && this.kinds[0] === it.what;
+        return { text: `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 \u2318-click adds or removes it \u00b7 ${k("kinds")} opens the kinds as a menu`,
+          click: alone ? "show every kind" : `${what[it.what]} only`, key: k("kinds") };
+      }
+      case "whole": return this.whole
+        ? { text: `The whole space: every file in its place \u00b7 again: only the files touched lately (a box goes after ${this.lifeWords()} untouched)`, click: "touched files only", key: k("whole") }
+        : { text: `Touched files only: a box goes after ${this.lifeWords()} untouched (the settings window sets it) \u00b7 the whole space shows every file`, click: "the whole space", key: k("whole") };
+      case "count": {
+        const by = this.settings.rank === "recent" ? "the most recently active" : "the busiest over the last 10 s";
+        return { text: `How many comets show: ${this.count === null ? "all" : this.count}, ${by} (the settings window picks) \u00b7 the picked one and those with an alert always \u00b7 ${k("fewerComets")} fewer, ${k("moreComets")} more`,
+          click: it.part === "fewerComets" ? "fewer" : it.part === "moreComets" ? "more" : null, key: k("fewerComets") };
+      }
+    }
+    return null;
+  }
   // ---- e: the chips as a small menu (j k, Enter alone, Space add or remove, Esc).
   openMenu(cx) { this.menu = { at: 0 }; this.m.refresh({ top: true, hint: true }, cx); }
   menuKey(e, cx) {
