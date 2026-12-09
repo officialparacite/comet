@@ -190,8 +190,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         return later(ok({ kind: "always", spaces: [...core.always] }));
       }
       if (cmd === "settings") {
-        const s = core.settings, view = core.noView ? {} : { trail_style: s.trail_style, box_life_s: s.box_life_s, places: s.places, rank: s.rank, grid_motion: s.grid_motion };
-        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view }));
+        const s = core.settings, view = () => core.noView ? {} : { trail_style: s.trail_style, box_life_s: s.box_life_s, places: s.places, rank: s.rank, grid_motion: s.grid_motion };
+        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view() }));
         if (rest.length === 0) return answer();
         // (The comets pass's five, contract.md: refused as unknown by an engine before them.)
         const VIEW = { "trail-style": ["trail_style", { lines: "lines", dots: "dots" }], places: ["places", { fixed: "fixed", packed: "packed" }],

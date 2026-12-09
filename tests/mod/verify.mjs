@@ -4785,4 +4785,58 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("the top bar's filters: the magnifier, the field with its cursor, the match count, red while invalid (its words on the hint line); the kind chips with the boxes' icons (a click alone, again all, ⌘-click out and back in, lit while picked, their words); e's menu under the chips, j lighting its rows, a row's click alone; the whole-space button lit while on; the comet count beside the nesting control (a comet icon, ‹ N ›, all, its words); a narrow pane's magnifier opening the field");
 }
 
+// ---- the settings window's view rows (part B2): trail style, a box's life, places, which comets win, moving dots ----
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const open = async () => {
+    await w.key(",", { key_char: "," });
+    const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
+    w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+    const W = { win, t: null };
+    W.draw = async () => { await S.settle(); S.draw(win); W.t = S.tree(win); return W.t; };
+    W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+    // (Drawn again once comet-core's answer is in: the next click is on the window as it then is.)
+    W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
+    await W.draw();
+    await W.click("settings-section-map");
+    return W;
+  };
+  const W = await open();
+  for (const id of ["trail-style", "box-life", "places", "rank", "grid-motion"]) assert(W.sid(`settings-row-${id}`), `the ${id} row`);
+  assert(text(W.sid("settings-row-trail-style")).startsWith("Trail style") && text(W.sid("settings-row-box-life")).includes("10 s, 30 s, 1 min, 5 min, 15 min, 1 h, never"), "titles and choices in words");
+  assert.equal(text(W.sid("settings-box-life-value")), "1 min", "a box's life: 1 min at first");
+  const at0 = w.h.shared.get("comet.settings.at");
+  await W.click("settings-trail-style-dots");
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "trail-style", "dots"], "a click on dots: settings trail-style dots");
+  assert.equal(w.core.settings.trail_style, "dots");
+  const at1 = w.h.shared.get("comet.settings.at");
+  assert(Number.isFinite(at1) && at1 !== at0, "comet.settings.at written after the change");
+  await W.click("settings-box-life-more");
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "box-life", "300"], "+: 5 min");
+  for (let i = 0; i < 3; i++) await W.click("settings-box-life-more");
+  assert.deepEqual([w.core.calls.at(-1), text(W.sid("settings-box-life-value"))], [["settings", "box-life", "never"], "never"], "up to never");
+  await W.click("settings-places-packed");
+  await W.click("settings-rank-recent");
+  assert.deepEqual(w.core.calls.slice(-2), [["settings", "places", "packed"], ["settings", "rank", "recent"]]);
+  const before = w.core.calls.length;
+  await W.click("settings-rank-recent");
+  assert.equal(w.core.calls.length, before, "the choice already set: nothing asked");
+  await W.click("settings-row-grid-motion");
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "grid-motion", "on"], "moving dots: a switch");
+  // The monitor reads them again (comet.settings.at newer).
+  await w.frame(); await w.frame(10);
+  assert.deepEqual([w.monitor().filters.settings.rank, w.monitor().filters.settings.box_life_s, w.monitor().filters.settings.places], ["recent", null, "packed"], "the monitor follows");
+  // An engine before them: it refuses the command; the row says so, the rest of the window stays as it was.
+  w.core.noView = true;
+  const at2 = w.h.shared.get("comet.settings.at");
+  await W.click("settings-places-fixed");
+  assert.deepEqual(w.core.refused.at(-1), ["settings", "places", "fixed"], "comet-core refuses it");
+  assert(text(W.sid("settings-row-places")).includes("comet-core here doesn't have this setting yet"), "the row says so");
+  assert(!W.sid("settings-problem"), "no problem line over the window");
+  assert.equal(w.h.shared.get("comet.settings.at"), at2, "nothing written for a refused change");
+  noErrors(w);
+  pass("the settings window's view rows: trail style, how long an untouched box stays (10 s to 1 h, never), places, which comets win, moving dots; each runs its comet-core settings command, writes comet.settings.at after a change and the monitor reads them again; a choice already set asks nothing; an engine that refuses one: the row says so");
+}
+
 console.log(`\n${passed} sections passed`);
