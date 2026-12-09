@@ -15,6 +15,9 @@ import { placeKey } from "./nav.js";
 export const MAX_COUNT = 20;
 // Shared: ms of the last settings change (contract.md).
 export const SETTINGS_AT = "comet.settings.at";
+// Shared: the Try switches (contract.md, Dec 10 ~04:40): {arcs, wrappers, family, rest, own, sizes}, a missing key on.
+export const TRY = "comet.try";
+export const tryOn = key => { const t = shared(TRY); return !(t && typeof t === "object" && t[key] === false); };
 
 export class Filters {
   constructor(m) {
@@ -66,8 +69,12 @@ export class Filters {
     this.took(a.answer);
     if (JSON.stringify(this.settings) !== before && this.m.pic) { this.m.relayout(); this.m.refresh({ map: true, insp: true, hint: true }, cx); }
   }
-  // (From render: the read starts in a timer, as a task started in render can be stranded.)
+  // (From render: the read starts in a timer, as a task started in render can be stranded.) A change of the Try
+  // switches (comet.try) lays the map out again.
   watch(cx) {
+    const tr = JSON.stringify(shared(TRY) ?? null);
+    if (this.tryWas !== undefined && tr !== this.tryWas && this.m.pic) cx.timer.after(0, cx => { this.m.relayout(); this.m.refresh({ map: true, insp: true, hint: true }, cx); });
+    this.tryWas = tr;
     if (!this.asks) return;
     const at = Number(shared(SETTINGS_AT)) || 0;
     if (at > (this.readAt ?? 0)) { this.readAt = at; cx.timer.after(0, cx => { cx.spawn(async cx => this.read(cx)); }); }
@@ -76,7 +83,7 @@ export class Filters {
   visible(pic, now) {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
     this.last = visibleSet(pic, { now, find: this.good, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
-      whole: this.whole, life: this.settings.box_life_s, places: this.settings.places });
+      whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: tryOn("own") });
     return this.last;
   }
   // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state

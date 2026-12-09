@@ -76,5 +76,10 @@
  ["S7 a choice already set asked again", "settings.js", "if (o && i !== at) this.change(", "if (o) this.change("],
  ["S8 moving dots under another command", "settings.js", "{ id: \"grid-motion\", field: \"grid_motion\"", "{ id: \"grid\", field: \"grid_motion\""],
  ["S9 Enter on a choice does nothing", "settings.js", "if ((r?.type === \"switch\" || r?.type === \"choice\") && r.can) r.act(cx);", "if (r?.type === \"switch\" && r.can) r.act(cx);"],
- ["S10 the refused note never shown", "settings.js", "const note = this.refused.has(v.id) || (a && !has) ?", "const note = false ?"]
+ ["S10 the refused note never shown", "settings.js", "const note = this.refused.has(v.id) || (a && !has) ?", "const note = false ?"],
+ ["T1 own off ignored", "view.js", "for (const e of o.own === false ? [] : pic.outside ?? []) {", "for (const e of pic.outside ?? []) {"],
+ ["T2 a switch writes every key", "settings.js", "act: _cx => setShared(TRY, { ...now, [key]: !on })", "act: _cx => setShared(TRY, Object.fromEntries(TRY_ROWS.map(([k]) => [k, k === key ? !on : now[k] !== false])))"],
+ ["T3 a missing key read as off (window)", "settings.js", "on = now[key] !== false;", "on = now[key] === true;"],
+ ["T4 the monitor doesn't follow comet.try", "filter.js", "if (this.tryWas !== undefined && tr !== this.tryWas && this.m.pic) cx.timer.after(", "if (false) cx.timer.after("],
+ ["T5 a missing key read as off (monitor)", "filter.js", "return !(t && typeof t === \"object\" && t[key] === false);", "return Boolean(t && t[key] === true);"]
 ]

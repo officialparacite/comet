@@ -14,7 +14,7 @@ import { closeOverlay, openOverlay, props, shared, setShared, checking, window a
 import { core, trouble } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num } from "./look.js";
 import { DEFAULTS } from "./view.js";
-import { SETTINGS_AT } from "./filter.js";
+import { SETTINGS_AT, TRY } from "./filter.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
 export const TRAIL_MIN = 2, TRAIL_MAX = 50;
@@ -40,6 +40,17 @@ export const VIEW_ROWS = [
   { id: "rank", field: "rank", title: "Which comets win", about: "When the comet count shows fewer than all: the busiest over the last 10 s, or the most recently active.", type: "choice",
     options: [["busiest", "busiest", "busiest"], ["recent", "recent", "most recent"]] },
   { id: "grid-motion", field: "grid_motion", title: "Moving dots", about: "The dot grid drifts slowly, like space.", type: "switch", options: [[true, "on", "on"], [false, "off", "off"]] },
+];
+
+// (Part B2) The Try switches (contract.md, Dec 10 ~04:40): look choices still open, each on at first, kept in shared
+// comet.try (not comet-core's settings), written only when one changes.
+export const TRY_ROWS = [
+  ["arcs", "Launch arcs", "A comet started by another flies out of it along an arc."],
+  ["wrappers", "Wrappers in the chain", "node, bun and sh that only run another program fold into its chain (off: each gets a comet)."],
+  ["family", "Family dimming", "Hovering or picking a comet dims everything outside its family."],
+  ["rest", "Idle agents rest", "An agent doing nothing rests in the strip left of the frame (off: it stays on its last file)."],
+  ["own", "Programs' own files as +N", "A program's own files (cargo's ~/.cargo, kiro's ~/.kiro) fold into a +N on its comet (off: they're boxes)."],
+  ["sizes", "Sizes by generation", "A comet's size says how far down its family it is (off: all one size)."],
 ];
 
 export function openSettings() {
@@ -108,6 +119,11 @@ export class SettingsWindow {
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
           more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a)] },
+      { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first.", local: true,
+        rows: TRY_ROWS.map(([key, title, about]) => {
+          const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = now[key] !== false;
+          return { id: `try-${key}`, title, about, type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, [key]: !on }) };
+        }) },
     ];
   }
   // (Part B2) The view settings' rows: each value as the answer gives it (an engine without it: the default, said).
@@ -237,7 +253,9 @@ export class SettingsWindow {
         .child(div().text_size(12 * U).text_color(this.answer ? AMBER : FG).child(t.line))
         .child(div().text_size(11 * U).text_color(DIM).child(t.hint)));
     }
-    if (!this.answer) { if (!this.problem) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Asking comet-core\u2026")); }
+    // (Try's switches are the monitor's own: shown whatever comet-core says.)
+    if (s.local) for (const r of rows) body.push(this.rowEl(r, cursor, rows));
+    else if (!this.answer) { if (!this.problem) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Asking comet-core\u2026")); }
     else if (!rows.length) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Nothing to switch here."));
     else for (const r of rows) body.push(this.rowEl(r, cursor, rows));
     const page = v_flex().id("settings-page").w_full().max_w(700 * U).px(24 * U).pt(18 * U).pb(12 * U)

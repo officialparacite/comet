@@ -4845,4 +4845,42 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("the settings window's view rows: trail style, how long an untouched box stays (10 s to 1 h, never), places, which comets win, moving dots; each runs its comet-core settings command, writes comet.settings.at after a change and the monitor reads them again; a choice already set asks nothing; an engine that refuses one: the row says so");
 }
 
+// ---- the Try switches (part B2's share: the settings window's Try section, and own in view.js) ----
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const m = w.monitor(), L0 = m.L;
+  assert(L0.circles.some(c => c.own) && !L0.oboxes.some(b => b.path === "~/.cargo/registry"), "own on (no comet.try): cargo's ~/.cargo folded");
+  await w.key(",", { key_char: "," });
+  const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+  let t;
+  const draw = async () => { await S.settle(); S.draw(win); t = S.tree(win); };
+  const sid = id => t.all.find(n => S.idOf(n) === id);
+  const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); };
+  await draw();
+  await click("settings-section-try");
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes"];
+  for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
+  assert(text(sid("settings-row-try-own")).includes("+N"), "each with a line saying what it changes");
+  assert.equal(w.h.shared.get("comet.try"), undefined, "nothing written while none changed");
+  const calls = w.core.calls.length;
+  await click("settings-row-try-own");
+  assert.deepEqual(w.h.shared.get("comet.try"), { own: false }, "a switch changed: comet.try written, that key alone");
+  assert.equal(w.core.calls.length, calls, "no comet-core command: the monitor's own");
+  assert.equal(sid("settings-try-own").kidsResolved.length, 0, "shown off");
+  // The monitor lays out again: programs' own files are boxes again.
+  await w.frame(); await w.frame(10);
+  assert(!m.L.circles.some(c => c.own) && m.L.oboxes.some(b => b.path === "~/.cargo/registry"), "own off: ~/.cargo's places are boxes again, no +N");
+  await click("settings-row-try-own");
+  assert.deepEqual(w.h.shared.get("comet.try"), { own: true }, "on again");
+  await w.frame(); await w.frame(10);
+  assert(m.L.circles.some(c => c.own), "folded again");
+  // view.js alone: own false folds nothing.
+  const V = w.mod.view, pic = picture("scene-cat-read");
+  assert(V.visibleSet(pic, { whole: true }).own.size > 0 && V.visibleSet(pic, { whole: true, own: false }) === null, "own: false: nothing folded (the whole space: everything)");
+  noErrors(w);
+  pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
+}
+
 console.log(`\n${passed} sections passed`);

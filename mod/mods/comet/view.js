@@ -122,9 +122,10 @@ export function visibleSet(pic, o = {}) {
   const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), alertPaths = new Set(unseen.map(a => a?.path).filter(Boolean));
   const allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
 
-  // Programs' own files (outside places only; never one with an alert, nor a sensitive one: they stay boxes).
+  // Programs' own files (outside places only; never one with an alert, nor a sensitive one: they stay boxes). The
+  // Try switch `own` off (shared comet.try, O.own false): none folded, they're boxes.
   const own = new Map(), folded = new Set();
-  for (const e of pic.outside ?? []) {
+  for (const e of o.own === false ? [] : pic.outside ?? []) {
     if (!e || typeof e.path !== "string" || e.sensitive || allAlertPaths.has(e.path)) continue;
     const ids = new Set((Array.isArray(e.who) ? e.who : []).map(w => Array.isArray(w) ? w[0] : null).filter(id => byId.has(id)));
     for (const pr of procs) if ((pr.files ?? []).some(f => Array.isArray(f) && f[0] === e.path)) ids.add(pr.id);
