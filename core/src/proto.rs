@@ -10,12 +10,27 @@
 //!                                      wants a watcher a few seconds, says
 //!                                      whether events came (doctor)
 //! ```
+//!
+//! A request is one line of at most MAX_REQUEST bytes, sent within
+//! DEADLINE of connecting; an answer is written within DEADLINE or dropped;
+//! serve keeps MAX_CONNECTIONS open at once and answers more at once with an
+//! `io` error. Only the owner's programs can connect (the socket is 600, in
+//! a 700 folder): these keep one of them from holding serve up.
 use crate::err::{Code, Error, Result};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
+
+/// The longest request line, its newline included.
+pub const MAX_REQUEST: usize = 64 << 10;
+
+/// How long a connection has to send its request, and to take its answer.
+pub const DEADLINE: Duration = Duration::from_secs(5);
+
+/// Connections serve keeps open at once.
+pub const MAX_CONNECTIONS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]

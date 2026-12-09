@@ -155,6 +155,7 @@ esac
             .env("COMET_RENEW_MS", "300")
             .env("COMET_IDLE_MS", "1500")
             .env("COMET_MAINTAIN_MS", "500")
+            .env("COMET_LOCK_WAIT_MS", "300")
             .stdin(Stdio::null());
         c
     }
@@ -323,13 +324,14 @@ fn serve_answers_next_with_live_pictures() {
     assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")));
     // seen: the alert count starts again.
     assert_eq!(f.run_ok(&["seen", "--space", "sp1"]).unwrap(), json!({"comet": 1, "kind": "seen", "space": "sp1"}));
-    // A second serve says one is running.
+    // A second serve says one is running, and ends well (launchd's
+    // KeepAlive doesn't start it again).
     let (ok, e) = f.run(&["serve"]);
-    assert_eq!((ok, e["code"].as_str()), (false, Some("running")));
+    assert_eq!((ok, e["code"].as_str()), (true, Some("running")));
     // So does one with a state folder of its own: it would share the pipes.
     let out = f.command(&["serve"]).env("COMET_STATE", f.root.join("state2")).output().unwrap();
     let e: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
-    assert_eq!((out.status.success(), e["code"].as_str()), (false, Some("running")), "{e}");
+    assert_eq!((out.status.success(), e["code"].as_str()), (true, Some("running")), "{e}");
     // TERM: no want file left, no socket; it ended well.
     let status = f.stop();
     assert!(status.success(), "{status}: {}", f.log());

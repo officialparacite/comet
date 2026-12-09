@@ -12,7 +12,7 @@
 use crate::err::{io, Code, Error, Result};
 use crate::settings::Platform;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -70,13 +70,18 @@ pub struct HcTerminal {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Snapshot {
+    /// hc's event number when it was taken: the events after it follow.
+    #[serde(default)]
+    pub seq: Option<u64>,
     pub terminals: Vec<SnapTerminal>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SnapTerminal {
     pub address: String,
-    pub pid: i32,
+    /// Its shell's pid (null while hc is still starting its program).
+    #[serde(default)]
+    pub pid: Option<i32>,
     #[serde(default)]
     pub labels: HashMap<String, String>,
     #[serde(default)]
@@ -88,78 +93,163 @@ pub struct SnapTerminal {
     pub state: Option<String>,
 }
 
-/// One line of `hc events --json`: the first is a snapshot of every
-/// terminal, then one JSON-RPC line a change.
+/// One line of `hc events --json` (hc's API, `hc schema`): the first is a
+/// snapshot of every terminal, then JSON-RPC notifications: `event` for
+/// each change, `heartbeat` every 15 s, and `missed` with a fresh snapshot
+/// when hc dropped changes for a reader that fell behind.
 #[derive(Debug, Clone)]
 pub enum HcLine {
     Snapshot(Snapshot),
     /// `created` (data: the whole record), `foreground` (`{argv, cwd, name,
-    /// pid}`), `finished`, `removed`; `doc` with `--doc`; others pass.
-    Event { kind: String, terminal: Option<String>, data: serde_json::Value },
+    /// pid}`), `finished`, `removed`, `restarted`, `lost`, `labels`, `keep`,
+    /// `status`, `turn`, `title`, `size`; `doc` with `--doc`.
+    Event { kind: String, terminal: Option<String>, seq: Option<u64>, data: serde_json::Value },
+    Heartbeat,
+    /// Changes were dropped: the fresh snapshot, when it came with it.
+    Missed(Option<Snapshot>),
+    /// A notification of another kind.
+    Other,
 }
 
 impl HcLine {
     pub fn parse(line: &str) -> Result<HcLine> {
-        let v: serde_json::Value = serde_json::from_str(line).map_err(|e| Error::new(Code::BadHerdr, format!("not one of hc's event lines: {e}")))?;
+        let bad = |what: &str, e: serde_json::Error| Error::new(Code::BadHerdr, format!("{what}: {e}"));
+        let v: serde_json::Value = serde_json::from_str(line).map_err(|e| bad("not one of hc's event lines", e))?;
         if v.get("terminals").is_some() {
-            let s: Snapshot = serde_json::from_value(v).map_err(|e| Error::new(Code::BadHerdr, format!("hc's snapshot: {e}")))?;
-            return Ok(HcLine::Snapshot(s));
+            return serde_json::from_value(v).map(HcLine::Snapshot).map_err(|e| bad("hc's snapshot", e));
         }
         let p = v.get("params").cloned().unwrap_or_default();
-        Ok(HcLine::Event {
-            kind: p.get("type").and_then(|t| t.as_str()).unwrap_or_default().to_string(),
-            terminal: p.get("terminal").and_then(|t| t.as_str()).map(str::to_string),
-            data: p.get("data").cloned().unwrap_or_default(),
-        })
+        match v.get("method").and_then(|m| m.as_str()).unwrap_or_default() {
+            "event" => Ok(HcLine::Event {
+                kind: p.get("type").and_then(|t| t.as_str()).unwrap_or_default().to_string(),
+                terminal: p.get("terminal").and_then(|t| t.as_str()).map(str::to_string),
+                seq: p.get("seq").and_then(|s| s.as_u64()),
+                data: p.get("data").cloned().unwrap_or_default(),
+            }),
+            "heartbeat" => Ok(HcLine::Heartbeat),
+            "missed" => {
+                // The snapshot as its params, or under them.
+                let snap = [Some(&p), p.get("snapshot"), p.get("result")].into_iter().flatten().find(|s| s.get("terminals").is_some());
+                match snap {
+                    Some(s) => serde_json::from_value(s.clone()).map(|s| HcLine::Missed(Some(s))).map_err(|e| bad("hc's snapshot", e)),
+                    None => Ok(HcLine::Missed(None)),
+                }
+            }
+            _ => Ok(HcLine::Other),
+        }
     }
 }
 
 /// Herdr as comet-core serve follows it: the last `herdr-app ls`, the last
 /// `hc ls --json`'s agents, and every terminal's record from `hc events`
-/// (its snapshot, then each change), put together as a `Herdr`.
+/// (its snapshot, then each change, and `hc get` for a record read again),
+/// put together as a `Herdr`.
 #[derive(Debug, Clone, Default)]
 pub struct Live {
     pub ls: Option<Ls>,
     pub agents: HashMap<String, Option<String>>,
     pub terminals: HashMap<String, SnapTerminal>,
+    /// Events numbered up to this are in the last snapshot already.
+    floor: Option<u64>,
+    /// Terminals made whose record didn't come whole: read with `hc get`.
+    expected: HashSet<String>,
+}
+
+/// What one `hc events` line asks of serve.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Took {
+    /// The terminals' records changed: the engine takes them.
+    pub changed: bool,
+    /// `herdr-app ls` read again (with `hc ls`): a terminal made or
+    /// removed, or a fresh snapshot.
+    pub ls: bool,
+    /// `hc ls --json` read again: the program in front of a terminal
+    /// changed, so its agent may have.
+    pub agents: bool,
+    /// This terminal's record read again (`hc get`): it restarted (a kept
+    /// terminal's new shell), was lost, its labels changed, or a change of
+    /// a kind serve doesn't know came.
+    pub reread: Option<String>,
+    /// Changes were dropped and no snapshot came: `hc events` started
+    /// again, for its snapshot.
+    pub restart: bool,
 }
 
 impl Live {
-    /// One `hc events` line. Says whether the terminals changed (then
-    /// `hc ls` may say a new agent).
-    pub fn take(&mut self, line: HcLine) -> bool {
+    /// One `hc events` line.
+    pub fn take(&mut self, line: HcLine) -> Took {
+        let mut took = Took::default();
         match line {
-            HcLine::Snapshot(s) => {
+            HcLine::Snapshot(s) | HcLine::Missed(Some(s)) => {
+                self.floor = s.seq;
                 self.terminals = s.terminals.into_iter().map(|t| (t.address.clone(), t)).collect();
-                true
+                self.expected.clear();
+                took.changed = true;
+                took.ls = true;
             }
-            HcLine::Event { kind, terminal: Some(t), data } => match kind.as_str() {
-                "created" => match serde_json::from_value::<SnapTerminal>(data) {
-                    Ok(rec) => {
-                        self.terminals.insert(t, rec);
-                        true
+            HcLine::Missed(None) => took.restart = true,
+            HcLine::Heartbeat | HcLine::Other => {}
+            // Already in the snapshot.
+            HcLine::Event { seq: Some(n), .. } if self.floor.is_some_and(|f| n <= f) => {}
+            HcLine::Event { kind, terminal: Some(t), data, .. } => match kind.as_str() {
+                "created" => {
+                    took.ls = true;
+                    match serde_json::from_value::<SnapTerminal>(data) {
+                        Ok(rec) => {
+                            self.expected.remove(&t);
+                            // Its program not started yet: its pid comes with its record later.
+                            if rec.pid.is_none() {
+                                took.reread = Some(t.clone());
+                            }
+                            self.terminals.insert(t, rec);
+                            took.changed = true;
+                        }
+                        Err(_) => {
+                            self.expected.insert(t.clone());
+                            took.reread = Some(t);
+                        }
                     }
-                    Err(_) => false,
-                },
-                "foreground" => match (self.terminals.get_mut(&t), data.get("pid").and_then(|p| p.as_i64())) {
-                    (Some(rec), Some(pid)) => {
+                }
+                "foreground" => {
+                    took.agents = true;
+                    if let (Some(rec), Some(pid)) = (self.terminals.get_mut(&t), data.get("pid").and_then(|p| p.as_i64())) {
                         rec.foreground = Some(Foreground { pid: pid as i32 });
-                        true
+                        took.changed = true;
                     }
-                    _ => false,
-                },
-                "finished" => match self.terminals.get_mut(&t) {
-                    Some(rec) => {
+                }
+                "finished" => {
+                    if let Some(rec) = self.terminals.get_mut(&t) {
                         rec.state = Some("finished".into());
-                        true
+                        took.changed = true;
                     }
-                    None => false,
-                },
-                "removed" => self.terminals.remove(&t).is_some(),
-                _ => false,
+                }
+                "removed" => {
+                    self.expected.remove(&t);
+                    took.changed = self.terminals.remove(&t).is_some();
+                    took.ls = true;
+                }
+                // What a picture doesn't show: a program's own word for what
+                // it does, its turns, its title, its size, whether it's kept.
+                "status" | "turn" | "title" | "size" | "keep" | "doc" => {}
+                // restarted, lost, labels, and kinds hc may add.
+                _ => took.reread = Some(t),
             },
-            HcLine::Event { .. } => false,
+            HcLine::Event { .. } => {}
         }
+        took
+    }
+
+    /// A terminal's record read again (`hc get <t> --json`). One removed
+    /// meanwhile stays removed. Says whether it changed.
+    pub fn got(&mut self, rec: SnapTerminal) -> bool {
+        if !self.terminals.contains_key(&rec.address) && !self.expected.remove(&rec.address) {
+            return false;
+        }
+        if self.terminals.get(&rec.address) == Some(&rec) {
+            return false;
+        }
+        self.terminals.insert(rec.address.clone(), rec);
+        true
     }
 
     /// The state as replay's file holds it, from what's known now.
@@ -169,12 +259,12 @@ impl Live {
         State {
             ls: self.ls.clone().unwrap_or(Ls { spaces: Vec::new() }),
             hc_ls: HcLs { terminals: self.agents.iter().map(|(a, g)| HcTerminal { address: a.clone(), agent: g.clone() }).collect() },
-            events: Snapshot { terminals },
+            events: Snapshot { seq: self.floor, terminals },
         }
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Foreground {
     pub pid: i32,
 }
@@ -301,8 +391,9 @@ impl Herdr {
                     .or(tree.map(|x| x.1.to_string()));
                 Terminal {
                     address: t.address.clone(),
-                    shell: t.pid,
-                    foreground: t.foreground.as_ref().map(|f| f.pid).filter(|&p| p != t.pid),
+                    // No pid yet: no process is its shell.
+                    shell: t.pid.unwrap_or(-1),
+                    foreground: t.foreground.as_ref().map(|f| f.pid).filter(|&p| Some(p) != t.pid),
                     space,
                     tab,
                     agent: agent_name(agents.get(t.address.as_str()).copied().flatten()),
@@ -380,26 +471,73 @@ mod tests {
         )
         .unwrap();
         live.ls = Some(ls);
+        let take = |live: &mut Live, line: &str| live.take(HcLine::parse(line).unwrap());
         let snap = r#"{"channel":null,"seq":0,"terminals":[{"address":"t1","pid":10,"labels":{"herdr.space":"sp1","herdr.tab":"tabA"},"created_ms":1,"state":"live","screen":"x"}]}"#;
-        assert!(live.take(HcLine::parse(snap).unwrap()));
+        assert_eq!(take(&mut live, snap), Took { changed: true, ls: true, ..Took::default() });
         // A new terminal whose labels come empty: herdr-app ls's tree places it.
         let created = r#"{"jsonrpc":"2.0","method":"event","params":{"type":"created","terminal":"t2","seq":1,"data":{"address":"t2","pid":20,"labels":{},"created_ms":2,"state":"live"}}}"#;
-        assert!(live.take(HcLine::parse(created).unwrap()));
+        assert_eq!(take(&mut live, created), Took { changed: true, ls: true, ..Took::default() });
+        // Its program in front: hc ls says the agent (herdr-app ls isn't read).
         let front = r#"{"jsonrpc":"2.0","method":"event","params":{"type":"foreground","terminal":"t2","seq":2,"data":{"argv":["kiro-cli"],"cwd":"/p","name":"kiro-cli","pid":25}}}"#;
-        assert!(live.take(HcLine::parse(front).unwrap()));
+        assert_eq!(take(&mut live, front), Took { changed: true, agents: true, ..Took::default() });
         live.agents.insert("t2".into(), Some("kiro-cli".into()));
         let h = Herdr::from_state(&live.state(), "/Users/o", Platform::Mac);
         let t2 = h.terminals.iter().find(|t| t.address == "t2").unwrap();
         assert_eq!((t2.space, t2.tab.as_deref(), t2.foreground, t2.agent.as_deref(), t2.gone), (Some(0), Some("1"), Some(25), Some("kiro"), false));
         // Its shell ends: gone (its pid may be someone else's soon); then removed.
         let done = r#"{"jsonrpc":"2.0","method":"event","params":{"type":"finished","terminal":"t2","seq":3,"data":{"exit_code":0,"finished_ms":9,"reason":"exit","signal":null}}}"#;
-        assert!(live.take(HcLine::parse(done).unwrap()));
+        assert!(take(&mut live, done).changed);
         let h = Herdr::from_state(&live.state(), "/Users/o", Platform::Mac);
         assert!(h.terminals.iter().find(|t| t.address == "t2").unwrap().gone);
         let removed = r#"{"jsonrpc":"2.0","method":"event","params":{"type":"removed","terminal":"t2","seq":4,"data":{}}}"#;
-        assert!(live.take(HcLine::parse(removed).unwrap()));
+        assert_eq!(take(&mut live, removed), Took { changed: true, ls: true, ..Took::default() });
         assert_eq!(Herdr::from_state(&live.state(), "/Users/o", Platform::Mac).terminals.len(), 1);
-        assert!(!live.take(HcLine::parse(r#"{"jsonrpc":"2.0","method":"event","params":{"type":"doc","seq":5,"data":{}}}"#).unwrap()));
+        assert_eq!(take(&mut live, r#"{"jsonrpc":"2.0","method":"event","params":{"type":"doc","seq":5,"data":{}}}"#), Took::default());
+    }
+
+    #[test]
+    fn live_reads_a_record_again_when_hc_says_less_than_it() {
+        let mut live = Live::default();
+        let take = |live: &mut Live, line: &str| live.take(HcLine::parse(line).unwrap());
+        let ev = |kind: &str, seq: u64, data: &str| format!(r#"{{"jsonrpc":"2.0","method":"event","params":{{"type":"{kind}","terminal":"t1","seq":{seq},"data":{data}}}}}"#);
+        // A terminal still starting has no pid yet: the snapshot is read all the same.
+        let snap = r#"{"channel":null,"seq":10,"terminals":[{"address":"t1","pid":10,"labels":{"herdr.space":"sp1"},"created_ms":1,"state":"live"},{"address":"t9","pid":null,"labels":{},"created_ms":2,"state":"live"}]}"#;
+        assert!(take(&mut live, snap).changed);
+        let h = Herdr::from_state(&live.state(), "/Users/o", Platform::Mac);
+        assert_eq!(h.terminals.iter().map(|t| (t.address.as_str(), t.shell)).collect::<Vec<_>>(), [("t1", 10), ("t9", -1)]);
+        // A kept terminal's program ended and hc started a new shell; it was
+        // lost; its labels changed; a kind hc may add: each reads t1's record again.
+        for kind in ["restarted", "lost", "labels", "something_new"] {
+            assert_eq!(take(&mut live, &ev(kind, 11, "{}")), Took { reread: Some("t1".into()), ..Took::default() }, "{kind}");
+        }
+        // What a picture doesn't show, and the heartbeat: nothing.
+        for kind in ["status", "turn", "title", "size", "keep"] {
+            assert_eq!(take(&mut live, &ev(kind, 12, "{}")), Took::default(), "{kind}");
+        }
+        assert_eq!(take(&mut live, r#"{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":14041}}"#), Took::default());
+        // An event already in the snapshot (its seq not above the snapshot's) is passed over.
+        assert_eq!(take(&mut live, &ev("removed", 10, "{}")), Took::default());
+        // The record read again: the new shell's pid.
+        let mut rec: SnapTerminal = serde_json::from_str(r#"{"address":"t1","pid":77,"labels":{"herdr.space":"sp1"},"created_ms":1,"state":"live"}"#).unwrap();
+        assert!(live.got(rec.clone()));
+        assert!(!live.got(rec.clone()), "the same record again: no change");
+        assert_eq!(Herdr::from_state(&live.state(), "/Users/o", Platform::Mac).terminals[0].shell, 77);
+        // One removed meanwhile stays removed.
+        assert!(take(&mut live, &ev("removed", 13, "{}")).changed);
+        rec.pid = Some(78);
+        assert!(!live.got(rec.clone()));
+        assert!(!live.terminals.contains_key("t1"));
+        // A terminal made whose record didn't come whole: read again, and taken.
+        let t = take(&mut live, &ev("created", 14, "{}"));
+        assert_eq!((t.reread.as_deref(), t.ls), (Some("t1"), true));
+        assert!(live.got(rec));
+        // hc dropped changes: the fresh snapshot that comes with it is taken whole.
+        let missed = r#"{"jsonrpc":"2.0","method":"missed","params":{"seq":40,"terminals":[{"address":"t3","pid":30,"labels":{},"created_ms":3,"state":"live"}]}}"#;
+        assert_eq!(take(&mut live, missed), Took { changed: true, ls: true, ..Took::default() });
+        assert_eq!(live.terminals.keys().collect::<Vec<_>>(), ["t3"]);
+        assert_eq!(take(&mut live, &ev("removed", 40, "{}")), Took::default(), "in that snapshot already");
+        // Without one: hc events is started again, for its snapshot.
+        assert_eq!(take(&mut live, r#"{"jsonrpc":"2.0","method":"missed","params":{"seq":50}}"#), Took { restart: true, ..Took::default() });
     }
 
     #[test]

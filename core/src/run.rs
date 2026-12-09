@@ -18,10 +18,21 @@ pub fn spawn(cmd: &mut Command) -> std::io::Result<std::process::Child> {
     cmd.spawn()
 }
 
+/// `program` to run: one of Herdr's own copies gets the name its link has
+/// as its argv[0] (paths.rs `link_name`), so it runs as hc or herdr-app.
+pub fn command(program: &Path) -> Command {
+    use std::os::unix::process::CommandExt;
+    let mut c = Command::new(program);
+    if let Some(name) = crate::paths::link_name(program) {
+        c.arg0(name);
+    }
+    c
+}
+
 /// `program args`'s stdout, if it ended well within `limit`; it's killed
 /// after that. Its stderr is dropped (it may name files).
 pub fn output(program: &Path, args: &[&str], limit: Duration) -> std::io::Result<String> {
-    let mut child = spawn(Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()))?;
+    let mut child = spawn(command(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()))?;
     let mut out = child.stdout.take().expect("piped stdout");
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -73,5 +84,24 @@ mod tests {
         if !tree.is_empty() {
             assert_eq!(tree.get(&(std::process::id() as i32)).copied(), Some(std::os::unix::process::parent_id() as i32));
         }
+    }
+
+    #[test]
+    fn herdrs_own_copies_run_under_their_links_names() {
+        // Without ~/.local/bin/hc serve finds Herdr's own copies, whose files
+        // are named herdr-core and Herdr: each starts with argv[0] set to
+        // its link's name. A shell stands in for them here: it says its $0.
+        let d = crate::temp::TempDir::new("arg0");
+        let core = d.path().join(".local/share/herdr-core/current/Contents/MacOS/herdr-core");
+        let app = d.path().join("Applications/Herdr.app/Contents/MacOS/Herdr");
+        let other = d.path().join("bin/tool");
+        for p in [&core, &app, &other] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink("/bin/sh", p).unwrap();
+        }
+        let said = |p: &Path| output(p, &["-c", "echo $0"], Duration::from_secs(5)).unwrap();
+        assert_eq!(said(&core), "hc\n");
+        assert_eq!(said(&app), "herdr-app\n");
+        assert_eq!(said(&other), format!("{}\n", other.display()), "anything else keeps its own path");
     }
 }

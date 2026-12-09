@@ -45,18 +45,30 @@ Every answer is one JSON line on stdout, starting `{"comet":1,"kind":...`; an er
 `{"comet":1,"kind":"error","code":CODE,"message":TEXT,"help":TEXT}` with exit code 1 (in a
 terminal, written for people). The codes: `no_engine` (serve isn't running), `no_space`,
 `other_machine` (the space is on another machine: comet watches this one), `bad_args`,
-`bad_settings`, `running` (another serve reads the pipes already), `io` (a file or folder couldn't
-be read or written, or `next` ran past its wait while the space's folder was still being listed).
+`bad_settings`, `running` (another serve runs on this state folder, or reads the pipes already: the
+second serve says so and ends well, exit 0), `io` (a file or folder couldn't be read or written, or
+`next` ran past its wait while the space's folder was still being listed, or serve has too many
+connections open at once).
 
 - **`serve`** is the engine. Its launch agent runs it at login (`watch/mac/install-engine.sh`).
   It listens on `~/.local/state/comet/sock` (the folder made mode 700), reads Herdr (`hc events
   --json` and `hc events --json --doc herdr-app` as children, started again when they end;
-  `herdr-app ls` and `hc ls --json` again on each change and every minute), and reads each
-  watcher's pipe that is there and switched on. A space is watched while its monitor calls `next`
-  (25 s without a call: closed) or while it's watched all the time; then serve opens the pipe,
-  makes the want file, touches it every 20 s, and removes it when no space needs the watcher, and
-  when it stops (TERM, INT or HUP). It sees settings.json and always.json change within a second.
-  It logs errors only, on stderr, never a path. One serve at a time reads the pipes.
+  `herdr-app ls` and `hc ls --json` again when the spaces' document changes, a terminal is made or
+  removed, a fresh snapshot comes, and every minute; `hc ls` alone when a terminal's program in
+  front changes; a terminal's record with `hc get` when it restarted, was lost or its labels
+  changed; a heartbeat reads nothing), and reads each watcher's pipe that is there and switched
+  on. A space is watched while its monitor calls `next` (25 s without a call: closed) or while
+  it's watched all the time; then serve opens the pipe, makes the want file, renews it every 20 s
+  by the wall clock (made again at once when comet.stop took it away, as after a sleep: that time
+  is counted in status's `missed_ms`), and removes it when no space needs the watcher, and when it
+  stops (TERM, INT or HUP). Anything else in a want file's place (a link, a pipe) is replaced by a
+  plain file, never followed. It sees settings.json and always.json change within a second. It
+  logs errors only, on stderr, never a path. One serve runs a state folder (it holds a lock on
+  `serve.lock` beside the socket) and one reads the pipes (a lock on the watcher's `user/`, taken
+  once comet.pipes made it): a second says `running` and ends well (exit 0, so launchd's KeepAlive
+  doesn't start it again), waiting up to 10 s first for a pipe lock doctor may hold. Its queues
+  hold a few batches of the pipes' lines: an engine that falls behind stops reading, and what
+  eslogger then drops shows in `missed`.
 - **`next`** prints the space's picture (DESIGN.md §7) as soon as there's one newer than SEQ, or
   the current one after the wait (20 s, at most 60). `at` is when it was made. `--unfold PATH`
   (any number, as the picture spells it): a folder the engine folds, its own entries listed in
@@ -96,8 +108,10 @@ MISSING launch agent: ~/Library/LaunchAgents/comet.engine.plist isn't there: wat
 
 The socket's requests, one JSON line each way (`src/proto.rs`): `{"op":"next","space":ID,
 "after":SEQ,"wait":20,"unfold":[...]}`, `{"op":"seen","space":ID}`, `{"op":"status"}` (what serve
-is doing: its pipes, rates, spaces, memory) and `{"op":"probe","kind":"events","wait":8}`
-(doctor's).
+is doing: its pipes, rates, spaces, memory, connections) and `{"op":"probe","kind":"events","wait":8}`
+(doctor's). A request is one line of at most 64 KiB, sent within 5 s of connecting; an answer the
+client doesn't take within 5 s is dropped; serve keeps 32 connections at once and answers one more
+at once with `io`.
 
 Places and programs, for tests and odd setups: `$COMET_CONFIG` (`~/.config/comet`),
 `$COMET_STATE` (`~/.local/state/comet`), `$COMET_RUN` (`/var/run/comet`),
@@ -105,7 +119,9 @@ Places and programs, for tests and odd setups: `$COMET_CONFIG` (`~/.config/comet
 `$COMET_HERDR_APP` (else found by full path: PATH, `~/.local/bin`, Homebrew's folders, Herdr's
 own). Timings: `$COMET_RENEW_MS` (20000), `$COMET_IDLE_MS` (25000), `$COMET_MAINTAIN_MS` (10000),
 `$COMET_LISTING_MS` (5000: how long past its wait `next` waits for a folder still being listed),
-`$COMET_PROBE_MS` (8000), and for tests `$COMET_SLOW_LISTING_MS` (each listing that much slower);
+`$COMET_PROBE_MS` (8000), `$COMET_LOCK_WAIT_MS` (10000: how long a starting serve waits for the
+pipe lock), and for tests `$COMET_SLOW_LISTING_MS` (each listing that much slower) and
+`$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that much slower);
 `$COMET_ROOT_UID` (0) is who doctor counts as root.
 
 `tests/live-check.sh` (the repo's) runs serve on the real pipes during a real cargo test, for
@@ -176,7 +192,8 @@ text (`null` for an empty file; a path ending in `/` is a folder).
 - `src/serve.rs` is serve: its loop, the want files, Herdr live, the socket's answers;
   `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the
   socket's requests; `src/paths.rs` says where everything is and finds programs by full path;
-  `src/run.rs` runs Herdr's commands and `ps`; `src/sys.rs` catches TERM, INT and HUP;
+  `src/run.rs` runs Herdr's commands (Herdr's own copies under their links' names) and `ps`;
+  `src/sys.rs` catches TERM, INT and HUP, and opens want files and locks never through a link;
   `src/doctor.rs` is doctor.
 - `tests/recordings.rs` runs everything on the Mac's recordings; `src/rules_tests.rs` checks the
   rules on small made-up streams; `tests/serve.rs` runs serve and the commands on a fake system.

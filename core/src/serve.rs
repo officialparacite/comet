@@ -3,41 +3,71 @@
 //! One thread, the engine's, holds everything and takes messages from:
 //! - each watcher's pipe (pipes.rs: a reader a pipe, a pool parsing);
 //! - Herdr: `hc events --json` (every terminal: its snapshot, then each
-//!   change) and `hc events --json --doc herdr-app` (the spaces document
-//!   changing), each run again when it ends, and `herdr-app ls` with
-//!   `hc ls --json`, read again on such a change and every minute;
-//! - its socket: a thread a connection, asking `next`, `seen`, `status`,
-//!   `probe` (proto.rs);
+//!   change; a terminal's record read again with `hc get` when hc says less
+//!   than the change: restarted, lost, labels) and `hc events --json --doc
+//!   herdr-app` (the spaces document changing), each run again when it
+//!   ends, and `herdr-app ls` with `hc ls --json`, read again when the
+//!   spaces' document changes, a terminal is made or removed, and every
+//!   minute (`hc ls` alone when a terminal's program in front changes);
+//! - its socket: a thread a connection (MAX_CONNECTIONS at most), asking
+//!   `next`, `seen`, `status`, `probe` (proto.rs);
 //! - a space's folder listed on a thread of its own when watching starts.
 //!
 //! Between messages it lets the merged events out by time (the 50 ms hold,
 //! as replay does), answers the `next` calls waiting, makes, renews and
 //! removes the want files (a reader on the pipe first, then the want file),
 //! reloads settings.json and always.json when they change, and keeps memory
-//! bounded. On TERM, INT or HUP it removes its want files and its socket.
-//! It logs errors only, on stderr, and never a path.
+//! bounded (its channels hold a few batches: a slow engine slows the pipes'
+//! readers, and eslogger's drops show in `missed`). On TERM, INT or HUP it
+//! removes its want files and its socket. It logs errors only, on stderr,
+//! and never a path. One serve runs a state folder (a lock in it), and one
+//! reads the watcher's pipes (a lock on its user/).
 use crate::engine::{Config, Engine};
 use crate::err::{io, Code, Error, Result};
-use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls};
+use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, SnapTerminal};
 use crate::listing::Listing;
 use crate::merge::{Gaps, Merger, WINDOW_NS};
 use crate::paths::{self, Paths, PIPES};
 use crate::picture::Picture;
 use crate::pipes::{self, now_ns, Batch, Job};
-use crate::proto::{Request, MAX_WAIT};
+use crate::proto::{Request, DEADLINE, MAX_CONNECTIONS, MAX_REQUEST, MAX_WAIT};
 use crate::settings::{Always, Platform, Settings};
 use crate::time::NS_PER_S;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::io::{BufRead, BufReader, Write};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+/// Messages waiting for the engine's thread, at most: a full channel holds
+/// the parsers (then the pipes' readers) back, and Herdr's lines and the
+/// socket's questions wait their turn.
+const QUEUE: usize = 64;
+
+/// The merger takes batches until it holds about this many events, then the
+/// engine takes what's due before more are read.
+const MERGE_CAP: usize = 50_000;
+
+/// The engine's thread takes messages for at most this long between its
+/// steps (answering the socket's questions, letting events out, the want
+/// files), however many wait.
+const DRAIN: Duration = Duration::from_millis(20);
+
+/// A want file is looked at this often while it's wanted (by the wall
+/// clock, as comet.stop looks at it).
+const WANT_CHECK: Duration = Duration::from_millis(100);
+
+/// The state folder's lock: one serve a state folder.
+const LOCK: &str = "serve.lock";
 
 /// How often things happen. Tests shorten them through `$COMET_RENEW_MS`,
-/// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS` and `$COMET_LISTING_MS`, and make
-/// a space's listing slow with `$COMET_SLOW_LISTING_MS`.
+/// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS`, `$COMET_LISTING_MS` and
+/// `$COMET_LOCK_WAIT_MS`, and make a space's listing slow with
+/// `$COMET_SLOW_LISTING_MS` and the engine slow with `$COMET_SLOW_BATCH_MS`.
 #[derive(Debug, Clone)]
 pub struct Timing {
     /// A want file is touched this often while its watcher is wanted (§6: 20 s).
@@ -54,8 +84,14 @@ pub struct Timing {
     /// being listed (or Herdr not read yet) before it answers `io` (5 s: an
     /// answer within Herdr's 30 s `exec` for a wait of 20 s).
     pub listing: Duration,
+    /// How long serve waits at its start for the pipe lock another holds
+    /// (doctor holds it a few seconds while it reads a pipe itself) before
+    /// it says another serve reads the pipes (10 s).
+    pub lock_wait: Duration,
     /// Tests: each listing takes this much longer (a big folder).
     pub slow_listing: Duration,
+    /// Tests: each batch of a pipe's lines takes this much longer (a busy engine).
+    pub slow_batch: Duration,
 }
 
 impl Timing {
@@ -70,20 +106,23 @@ impl Timing {
             reload: Duration::from_millis(400),
             herdr: Duration::from_secs(60),
             listing: ms("COMET_LISTING_MS", 5_000),
+            lock_wait: ms("COMET_LOCK_WAIT_MS", 10_000),
             slow_listing: Duration::from_millis(std::env::var("COMET_SLOW_LISTING_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            slow_batch: Duration::from_millis(std::env::var("COMET_SLOW_BATCH_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
         }
     }
 }
 
 enum Msg {
     Batch(Batch),
-    /// A line of `hc events --json`, or that it ended.
+    /// A line of `hc events --json`.
     Hc(String),
-    HcEnded,
-    /// The spaces document changed (`hc events --doc herdr-app`).
-    Doc,
+    /// A line of `hc events --json --doc herdr-app` (the spaces' document).
+    Doc(String),
     Ls(std::result::Result<String, &'static str>),
     HcLs(std::result::Result<String, &'static str>),
+    /// A terminal's record read again (`hc get T --json`).
+    Got(std::result::Result<String, &'static str>),
     Listed {
         id: String,
         key: String,
@@ -96,6 +135,8 @@ enum Msg {
         req: Request,
         reply: Sender<String>,
     },
+    /// A question came on its own channel: the engine's thread looks.
+    Wake,
 }
 
 /// A watcher's pipe, as serve reads it.
@@ -106,8 +147,14 @@ struct Pipe {
     next_n: u64,
     early: BTreeMap<u64, Batch>,
     gaps: Gaps,
-    /// When serve made or last touched its want file.
-    want: Option<Instant>,
+    /// Its want file, while serve wants the watcher.
+    want: Option<Want>,
+    /// Times the want file was found gone while wanted (comet.stop took it:
+    /// serve hadn't renewed it for a minute by the wall clock, as after a
+    /// sleep), and how long it may have been gone, awake (ms): events the
+    /// watcher missed then aren't in `missed`.
+    remade: u64,
+    missed_ms: u64,
     /// (second, events) for the last minute: the rate.
     secs: VecDeque<(i64, u32)>,
     since: Option<Instant>,
@@ -116,6 +163,15 @@ struct Pipe {
     bad: u64,
     complaint: Option<(Code, String)>,
     probe: Option<Instant>,
+}
+
+/// A want file serve made.
+#[derive(Clone, Copy)]
+struct Want {
+    /// When serve last saw it there (monotonic: a sleep doesn't count).
+    seen: Instant,
+    /// When serve last looked at it.
+    checked: Instant,
 }
 
 struct Waiting {
@@ -146,15 +202,57 @@ fn stamp(p: &Path) -> Option<Stamp> {
     std::fs::metadata(p).ok().map(|m| Stamp(m.mtime_nsec() + m.mtime() * NS_PER_S, m.len(), m.ino()))
 }
 
+/// What the refresher reads of Herdr.
+enum Fetch {
+    /// `herdr-app ls` and `hc ls --json`.
+    Ls,
+    /// `hc ls --json` alone (the terminals' agents).
+    Agents,
+    /// `hc get T --json` for each of these terminals.
+    Records(Vec<String>),
+}
+
+/// The socket's connections: open now, and refused for coming too many at once.
+#[derive(Default)]
+struct Conns {
+    open: AtomicUsize,
+    refused: AtomicU64,
+}
+
+/// The lock one serve holds on the watcher's `user/` while it reads the pipes.
+enum Lock {
+    Held(std::fs::File),
+    /// Another serve (one with a state folder of its own) holds it.
+    Busy,
+    /// No user/ yet: comet.pipes makes it (taken once it's there).
+    Missing,
+    /// user/ can't be locked there: the pipes are read all the same.
+    Unlockable,
+}
+
+fn lock_pipes(run: &Path) -> Lock {
+    match std::fs::File::open(run.join("user")) {
+        Ok(f) => match f.try_lock() {
+            Ok(()) => Lock::Held(f),
+            Err(std::fs::TryLockError::WouldBlock) => Lock::Busy,
+            Err(_) => Lock::Unlockable,
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Lock::Missing,
+        Err(_) => Lock::Unlockable,
+    }
+}
+
 struct Server {
     paths: Paths,
     timing: Timing,
-    tx: Sender<Msg>,
+    tx: SyncSender<Msg>,
     engine: Engine,
     live: Live,
     herdr_ready: bool,
     pipes: Vec<Pipe>,
-    jobs: Sender<Job>,
+    /// The pipe lock, once taken (Some(None): user/ can't be locked).
+    pipe_lock: Option<Option<std::fs::File>>,
+    jobs: SyncSender<Job>,
     merger: Merger,
     /// Events the engine took (out of the merge).
     taken: u64,
@@ -164,8 +262,18 @@ struct Server {
     probing: Vec<Probing>,
     settings_stamp: Option<Stamp>,
     always_stamp: Option<Stamp>,
-    refresh: Sender<()>,
+    refresh: Sender<Fetch>,
+    /// herdr-app ls and hc ls read again then (changes come in bursts).
     refresh_at: Option<Instant>,
+    /// hc ls alone read again then.
+    agents_at: Option<Instant>,
+    /// Terminals whose records are read again (`hc get`), and when.
+    reread: BTreeSet<String>,
+    reread_at: Option<Instant>,
+    /// The `hc events --json` child running now (it's started again when
+    /// hc dropped changes and sent no snapshot).
+    hc_child: Arc<Mutex<Option<u32>>>,
+    conns: Arc<Conns>,
     refreshed: Instant,
     reloaded: Instant,
     maintained: Instant,
@@ -199,25 +307,36 @@ fn trim_stderr(max: u64) {
 pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     trim_stderr(1 << 20);
     paths::private_folder(&paths.state)?;
-    let sock = paths.sock();
-    if crate::proto::ask(&sock, &Request::Status, Duration::from_secs(2)).is_ok() {
-        return Err(Error::new(Code::Running, "comet's engine is running already").help("`comet-core doctor` says how it's doing"));
+    // One serve a state folder: its lock is taken before the socket is
+    // asked, removed or bound, so a second serve never takes the socket of a
+    // first one that's too busy (or stopped) to answer. Locks go when serve
+    // ends, however it ends.
+    let lock = crate::sys::open_plain(&paths.state.join(LOCK)).map_err(|e| io("the state folder's lock", e))?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(std::fs::TryLockError::WouldBlock) => {
+            return running(Error::new(Code::Running, "comet's engine is running already").help("`comet-core doctor` says how it's doing"))
+        }
+        Err(std::fs::TryLockError::Error(e)) => return Err(io("the state folder's lock", e)),
     }
-    let _ = std::fs::remove_file(&sock);
     // One serve reads the watcher's pipes: a second one (with a state folder
     // of its own, as the live check's) would take part of every pipe's lines.
-    // The lock goes when serve ends, however it ends.
-    let _reader = match std::fs::File::open(paths.run.join("user")) {
-        Ok(f) => match f.try_lock() {
-            Ok(()) => Some(f),
-            Err(std::fs::TryLockError::WouldBlock) => {
-                return Err(Error::new(Code::Running, "another comet-core serve reads the watcher's pipes")
-                    .help("one serve at a time: stop the other one first"))
+    // No user/ yet: taken once comet.pipes makes it, before a pipe is read.
+    let asked = Instant::now();
+    let pipe_lock = loop {
+        match lock_pipes(&paths.run) {
+            Lock::Held(f) => break Some(Some(f)),
+            Lock::Unlockable => break Some(None),
+            Lock::Missing => break None,
+            Lock::Busy if asked.elapsed() < timing.lock_wait => std::thread::sleep(Duration::from_millis(100)),
+            Lock::Busy => {
+                return running(Error::new(Code::Running, "another comet-core serve reads the watcher's pipes").help("one serve at a time: stop the other one first"))
             }
-            Err(_) => None,
-        },
-        Err(_) => None,
+        }
     };
+    // A socket left by a serve that died (none holds the lock).
+    let sock = paths.sock();
+    let _ = std::fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock).map_err(|e| io("the socket", e))?;
     {
         use std::os::unix::fs::PermissionsExt;
@@ -231,7 +350,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
             let _ = std::fs::remove_file(&w);
         }
     }
-    let (tx, rx) = channel::<Msg>();
+    let (tx, rx) = sync_channel::<Msg>(QUEUE);
     let platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Linux };
     let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).display().to_string();
     let home = canon(&paths.home);
@@ -251,9 +370,13 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 3);
     let jobs = pipes::start_pool(workers, tx.clone(), Msg::Batch);
     let refresh = start_refresher(&paths.home, tx.clone());
-    follow(&paths.home, "hc", &["events", "--json"], tx.clone(), Msg::Hc, || Some(Msg::HcEnded));
-    follow(&paths.home, "hc", &["events", "--json", "--doc", "herdr-app"], tx.clone(), |_| Msg::Doc, || None);
-    accept(listener, tx.clone());
+    let hc_child = follow(&paths.home, "hc", &["events", "--json"], tx.clone(), Msg::Hc);
+    follow(&paths.home, "hc", &["events", "--json", "--doc", "herdr-app"], tx.clone(), Msg::Doc);
+    let conns = Arc::new(Conns::default());
+    // The socket's questions have a channel of their own, taken first, so
+    // the pipes' batches filling the engine's channel never hold them back.
+    let (asks, asked) = channel::<Msg>();
+    accept(listener, asks, tx.clone(), conns.clone());
     let now = Instant::now();
     let mut s = Server {
         pipes: PIPES
@@ -266,6 +389,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
                 early: BTreeMap::new(),
                 gaps: Gaps::default(),
                 want: None,
+                remade: 0,
+                missed_ms: 0,
                 secs: VecDeque::new(),
                 since: None,
                 events: 0,
@@ -281,6 +406,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         engine,
         live: Live::default(),
         herdr_ready: false,
+        pipe_lock,
         jobs,
         merger: Merger::new(WINDOW_NS),
         taken: 0,
@@ -292,6 +418,11 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         always_stamp: None,
         refresh,
         refresh_at: Some(now),
+        agents_at: None,
+        reread: BTreeSet::new(),
+        reread_at: None,
+        hc_child,
+        conns,
         refreshed: now,
         reloaded: now,
         maintained: now,
@@ -301,7 +432,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     };
     s.settings_stamp = stamp(&s.paths.settings());
     s.always_stamp = stamp(&s.paths.always());
-    let result = s.run(rx);
+    let result = s.run(rx, asked);
     s.stop();
     result
 }
@@ -338,17 +469,20 @@ fn process_tree() -> impl FnMut(i32) -> Vec<i32> {
 static CHILDREN: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
 
 /// Runs `name args` again and again (when it ends, after a pause that grows
-/// to 10 s), each line it prints sent as `line(text)`, and `ended()` (if
-/// any) when it ends. The program is found by its full path each time.
-fn follow(home: &Path, name: &'static str, args: &'static [&'static str], tx: Sender<Msg>, line: fn(String) -> Msg, ended: fn() -> Option<Msg>) {
+/// to 10 s), each line it prints sent as `line(text)`. The program is found
+/// by its full path each time. Gives where the running child's pid is kept
+/// (ending it starts it again).
+fn follow(home: &Path, name: &'static str, args: &'static [&'static str], tx: SyncSender<Msg>, line: fn(String) -> Msg) -> Arc<Mutex<Option<u32>>> {
     let home = home.to_path_buf();
+    let current = Arc::new(Mutex::new(None));
+    let running = current.clone();
     let _ = std::thread::Builder::new().name(format!("comet-follow-{name}")).spawn(move || {
         let mut pause = Duration::from_millis(500);
         loop {
             let started = Instant::now();
             if let Some(program) = paths::program(name, &home) {
                 let child = crate::run::spawn(
-                    std::process::Command::new(&program)
+                    crate::run::command(&program)
                         .args(args)
                         .stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::piped())
@@ -359,6 +493,9 @@ fn follow(home: &Path, name: &'static str, args: &'static [&'static str], tx: Se
                     if let Ok(mut c) = CHILDREN.lock() {
                         c.push(pid);
                     }
+                    if let Ok(mut r) = running.lock() {
+                        *r = Some(pid);
+                    }
                     if let Some(out) = child.stdout.take() {
                         for l in BufReader::new(out).lines() {
                             let Ok(l) = l else { break };
@@ -368,6 +505,9 @@ fn follow(home: &Path, name: &'static str, args: &'static [&'static str], tx: Se
                             }
                         }
                     }
+                    if let Ok(mut r) = running.lock() {
+                        *r = None;
+                    }
                     let _ = child.kill();
                     let _ = child.wait();
                     if let Ok(mut c) = CHILDREN.lock() {
@@ -375,36 +515,54 @@ fn follow(home: &Path, name: &'static str, args: &'static [&'static str], tx: Se
                     }
                 }
             }
-            if let Some(m) = ended() {
-                if tx.send(m).is_err() {
-                    return;
-                }
-            }
             pause = if started.elapsed() > Duration::from_secs(30) { Duration::from_millis(500) } else { (pause * 2).min(Duration::from_secs(10)) };
             std::thread::sleep(pause);
         }
     });
+    current
 }
 
-/// Reads `herdr-app ls` and `hc ls --json` whenever asked (asks that come
-/// together are one read).
-fn start_refresher(home: &Path, tx: Sender<Msg>) -> Sender<()> {
-    let (rtx, rrx) = channel::<()>();
+/// Reads Herdr whenever asked: `herdr-app ls` with `hc ls --json`, `hc ls`
+/// alone, or terminals' records (`hc get T --json`). Asks that come together
+/// are one read of each.
+fn start_refresher(home: &Path, tx: SyncSender<Msg>) -> Sender<Fetch> {
+    let (rtx, rrx) = channel::<Fetch>();
     let home = home.to_path_buf();
     let _ = std::thread::Builder::new().name("comet-herdr".into()).spawn(move || {
-        while rrx.recv().is_ok() {
-            while rrx.try_recv().is_ok() {}
+        while let Ok(first) = rrx.recv() {
+            let (mut ls, mut agents, mut records) = (false, false, BTreeSet::new());
+            for f in std::iter::once(first).chain(std::iter::from_fn(|| rrx.try_recv().ok())) {
+                match f {
+                    Fetch::Ls => ls = true,
+                    Fetch::Agents => agents = true,
+                    Fetch::Records(r) => records.extend(r),
+                }
+            }
             let limit = Duration::from_secs(5);
-            let ls = match paths::program("herdr-app", &home) {
+            let hc = paths::program("hc", &home);
+            // Both read before either is sent: a picture between the two
+            // would show the spaces without their terminals' agents.
+            let spaces = ls.then(|| match paths::program("herdr-app", &home) {
                 Some(p) => crate::run::output(&p, &["ls"], limit).map_err(|_| "herdr-app ls didn't answer"),
                 None => Err("herdr-app isn't found"),
-            };
-            let hc = match paths::program("hc", &home) {
-                Some(p) => crate::run::output(&p, &["ls", "--json"], limit).map_err(|_| "hc ls didn't answer"),
+            });
+            let agents = (ls || agents).then(|| match &hc {
+                Some(p) => crate::run::output(p, &["ls", "--json"], limit).map_err(|_| "hc ls didn't answer"),
                 None => Err("hc isn't found"),
-            };
-            if tx.send(Msg::Ls(ls)).is_err() || tx.send(Msg::HcLs(hc)).is_err() {
-                return;
+            });
+            for m in [spaces.map(Msg::Ls), agents.map(Msg::HcLs)].into_iter().flatten() {
+                if tx.send(m).is_err() {
+                    return;
+                }
+            }
+            for t in records {
+                let out = match &hc {
+                    Some(p) => crate::run::output(p, &["get", &t, "--json"], limit).map_err(|_| "hc get didn't answer"),
+                    None => Err("hc isn't found"),
+                };
+                if tx.send(Msg::Got(out)).is_err() {
+                    return;
+                }
             }
         }
     });
@@ -412,14 +570,35 @@ fn start_refresher(home: &Path, tx: Sender<Msg>) -> Sender<()> {
 }
 
 /// Takes the socket's connections, each on a thread of its own: one line
-/// asked, one answered.
-fn accept(listener: UnixListener, tx: Sender<Msg>) {
+/// asked, one answered. MAX_CONNECTIONS at once: one more is answered at
+/// once with an error and closed.
+fn accept(listener: UnixListener, asks: Sender<Msg>, wake: SyncSender<Msg>, conns: Arc<Conns>) {
+    /// One connection open: counted while its thread runs.
+    struct Open(Arc<Conns>);
+    impl Drop for Open {
+        fn drop(&mut self) {
+            self.0.open.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
     let _ = std::thread::Builder::new().name("comet-socket".into()).spawn(move || {
         for stream in listener.incoming() {
             match stream {
                 Ok(s) => {
-                    let tx = tx.clone();
-                    let _ = std::thread::Builder::new().name("comet-ask".into()).spawn(move || answer(s, tx));
+                    if conns.open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                        conns.refused.fetch_add(1, Ordering::Relaxed);
+                        let e = Error::new(Code::Io, "comet's engine has too many connections open at once").help("ask again in a moment");
+                        // A short line the socket's buffer takes: never waited for.
+                        let _ = s.set_nonblocking(true);
+                        let _ = (&s).write_all(format!("{}\n", e.json()).as_bytes());
+                        continue;
+                    }
+                    conns.open.fetch_add(1, Ordering::SeqCst);
+                    let open = Open(conns.clone());
+                    let (asks, wake) = (asks.clone(), wake.clone());
+                    let _ = std::thread::Builder::new().name("comet-ask".into()).spawn(move || {
+                        let _open = open;
+                        answer(s, asks, wake);
+                    });
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),
             }
@@ -427,29 +606,86 @@ fn accept(listener: UnixListener, tx: Sender<Msg>) {
     });
 }
 
-fn answer(stream: UnixStream, tx: Sender<Msg>) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut line = String::new();
-    if BufReader::new(&stream).read_line(&mut line).is_err() || line.trim().is_empty() {
-        return;
-    }
-    let text = match serde_json::from_str::<Request>(&line) {
-        Err(e) => Error::new(Code::BadArgs, format!("not something comet's engine is asked: {e}")).json().to_string(),
-        Ok(req) => {
-            let limit = match &req {
-                Request::Next { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(45),
-                Request::Probe { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, 30.0)) + Duration::from_secs(10),
-                _ => Duration::from_secs(10),
-            };
-            let (rtx, rrx) = channel();
-            if tx.send(Msg::Ask { req, reply: rtx }).is_err() {
-                return;
+fn answer(stream: UnixStream, asks: Sender<Msg>, wake: SyncSender<Msg>) {
+    let text = match read_request(&stream) {
+        Err(None) => return,
+        Err(Some(e)) => e.json().to_string(),
+        Ok(line) => match serde_json::from_slice::<Request>(&line) {
+            Err(e) => Error::new(Code::BadArgs, format!("not something comet's engine is asked: {e}")).json().to_string(),
+            Ok(req) => {
+                let limit = match &req {
+                    Request::Next { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(45),
+                    Request::Probe { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, 30.0)) + Duration::from_secs(10),
+                    _ => Duration::from_secs(10),
+                };
+                let (rtx, rrx) = channel();
+                let late = || Error::new(Code::NoEngine, "comet's engine didn't answer in time").json().to_string();
+                if asks.send(Msg::Ask { req, reply: rtx }).is_err() {
+                    late()
+                } else {
+                    // Wakes the engine's thread if it waits; a full channel
+                    // means it's busy, and it looks at the questions first.
+                    let _ = wake.try_send(Msg::Wake);
+                    rrx.recv_timeout(limit).unwrap_or_else(|_| late())
+                }
             }
-            rrx.recv_timeout(limit).unwrap_or_else(|_| Error::new(Code::NoEngine, "comet's engine didn't answer in time").json().to_string())
-        }
+        },
     };
-    let mut w = &stream;
-    let _ = w.write_all(format!("{text}\n").as_bytes());
+    write_answer(&stream, &text);
+}
+
+/// A connection's request line: at most MAX_REQUEST bytes, its newline
+/// included, all of it within DEADLINE of connecting. Err(Some) says why
+/// not; Err(None): it closed before saying anything.
+fn read_request(stream: &UnixStream) -> std::result::Result<Vec<u8>, Option<Error>> {
+    let deadline = Instant::now() + DEADLINE;
+    let too_long = || Some(Error::new(Code::BadArgs, format!("a request is one line of at most {} KiB", MAX_REQUEST >> 10)));
+    let mut line = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Some(Error::new(Code::BadArgs, format!("a request comes whole within {} s", DEADLINE.as_secs()))));
+        }
+        let _ = stream.set_read_timeout(Some(left));
+        match (&*stream).read(&mut buf) {
+            // Closed: what came is the request (a line with no newline).
+            Ok(0) if line.iter().all(u8::is_ascii_whitespace) => return Err(None),
+            Ok(0) => return Ok(line),
+            Ok(k) => match buf[..k].iter().position(|&b| b == b'\n') {
+                Some(end) if line.len() + end < MAX_REQUEST => {
+                    line.extend_from_slice(&buf[..end]);
+                    return if line.iter().all(u8::is_ascii_whitespace) { Err(None) } else { Ok(line) };
+                }
+                Some(_) => return Err(too_long()),
+                None if line.len() + k >= MAX_REQUEST => return Err(too_long()),
+                None => line.extend_from_slice(&buf[..k]),
+            },
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => return Err(None),
+        }
+    }
+}
+
+/// Writes the answer line within DEADLINE: a client that doesn't take it
+/// is let go.
+fn write_answer(stream: &UnixStream, text: &str) {
+    let deadline = Instant::now() + DEADLINE;
+    let bytes = format!("{text}\n").into_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        let _ = stream.set_write_timeout(Some(left));
+        match (&*stream).write(&bytes[at..]) {
+            Ok(0) => return,
+            Ok(k) => at += k,
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => return,
+        }
+    }
 }
 
 /// A picture as `next` prints it: `"comet":1,"kind":"picture"` first.
@@ -464,7 +700,7 @@ pub fn picture_line(p: &Picture) -> String {
 }
 
 impl Server {
-    fn run(&mut self, rx: Receiver<Msg>) -> Result<()> {
+    fn run(&mut self, rx: Receiver<Msg>, asked: Receiver<Msg>) -> Result<()> {
         loop {
             if crate::sys::stopping() {
                 return Ok(());
@@ -474,7 +710,17 @@ impl Server {
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
             }
+            // The socket's questions first (a question wakes this thread).
+            while let Ok(m) = asked.try_recv() {
+                self.take(m);
+            }
+            // What came meanwhile, until the merger holds enough for one step,
+            // or for DRAIN.
+            let busy = Instant::now();
             for _ in 0..2000 {
+                if self.merger.len() >= MERGE_CAP || busy.elapsed() >= DRAIN {
+                    break;
+                }
                 match rx.try_recv() {
                     Ok(m) => self.take(m),
                     Err(_) => break,
@@ -497,7 +743,7 @@ impl Server {
             let left = slot - now_ns().rem_euclid(slot) + crate::time::NS_PER_MS;
             d = d.min(Duration::from_nanos(left.max(0) as u64));
         }
-        if let Some(t) = self.refresh_at {
+        for t in [self.refresh_at, self.agents_at, self.reread_at].into_iter().flatten() {
             d = d.min(t.saturating_duration_since(Instant::now()));
         }
         d.max(Duration::from_millis(1))
@@ -508,18 +754,50 @@ impl Server {
             Msg::Batch(b) => self.batch(b),
             Msg::Hc(line) => match HcLine::parse(&line) {
                 Ok(l) => {
-                    let terminals = matches!(&l, HcLine::Snapshot(_)) || matches!(&l, HcLine::Event { kind, .. } if kind == "created" || kind == "foreground" || kind == "removed");
-                    if self.live.take(l) {
+                    let took = self.live.take(l);
+                    if took.changed {
                         self.herdr_changed();
                     }
-                    if terminals {
+                    let now = Instant::now();
+                    if took.ls {
                         self.refresh_soon(Duration::from_millis(300));
+                    } else if took.agents {
+                        let at = now + Duration::from_millis(300);
+                        self.agents_at = Some(self.agents_at.map_or(at, |t| t.min(at)));
+                    }
+                    if let Some(t) = took.reread {
+                        self.reread.insert(t);
+                        self.reread_at.get_or_insert(now + Duration::from_millis(150));
+                    }
+                    if took.restart {
+                        log_once(&mut self.logged, "hc events dropped changes without a fresh snapshot: started again");
+                        if let Some(pid) = self.hc_child.lock().ok().and_then(|c| *c) {
+                            crate::sys::terminate(pid as i32);
+                        }
                     }
                 }
                 Err(_) => log_once(&mut self.logged, "hc events printed a line comet-core can't read"),
             },
-            Msg::HcEnded => self.refresh_soon(Duration::from_millis(500)),
-            Msg::Doc => self.refresh_soon(Duration::from_millis(200)),
+            // The spaces' document: its stream's first line (it hears
+            // documents only, so it's empty), a change, or changes it dropped.
+            // A heartbeat (every 15 s) is no change.
+            Msg::Doc(line) => match HcLine::parse(&line) {
+                Ok(HcLine::Snapshot(_) | HcLine::Missed(_)) => self.refresh_soon(Duration::from_millis(200)),
+                Ok(HcLine::Event { kind, .. }) if kind == "doc" => self.refresh_soon(Duration::from_millis(200)),
+                Ok(_) => {}
+                Err(_) => log_once(&mut self.logged, "hc events printed a line comet-core can't read"),
+            },
+            Msg::Got(r) => match r.map(|text| serde_json::from_str::<SnapTerminal>(&text)) {
+                Ok(Ok(rec)) => {
+                    if self.live.got(rec) {
+                        self.herdr_changed();
+                    }
+                }
+                Ok(Err(_)) => log_once(&mut self.logged, "hc get printed what comet-core can't read"),
+                // Removed meanwhile (its `removed` comes), or hc not
+                // answering (herdr-app ls and hc ls say so).
+                Err(_) => {}
+            },
             Msg::Ls(r) => match r.map(|t| serde_json::from_str::<Ls>(&t)) {
                 Ok(Ok(ls)) => {
                     self.live.ls = Some(ls);
@@ -551,11 +829,18 @@ impl Server {
                 }
             }
             Msg::Ask { req, reply } => self.ask(req, reply),
+            Msg::Wake => {}
         }
     }
 
-    /// A pipe's batch: taken in its number's order, its events merged.
+    /// A pipe's batch: taken in its number's order, its events merged. They
+    /// wait in the merger from now (not from when the reader read them, which
+    /// a backlog of batches would eat into).
     fn batch(&mut self, b: Batch) {
+        if !self.timing.slow_batch.is_zero() {
+            std::thread::sleep(self.timing.slow_batch);
+        }
+        let at = now_ns();
         let p = &mut self.pipes[b.pipe];
         p.early.insert(b.n, b);
         while let Some(b) = p.early.remove(&p.next_n) {
@@ -580,7 +865,7 @@ impl Server {
                 let before = p.gaps.missed;
                 p.gaps.see(e.seq);
                 self.engine.missed += p.gaps.missed - before;
-                self.merger.push_arrived(e, b.arrived);
+                self.merger.push_arrived(e, at);
             }
         }
     }
@@ -685,6 +970,8 @@ impl Server {
                     "last": p.last.map(crate::time::ms),
                     "bad": p.bad,
                     "complaint": p.complaint.as_ref().map(|c| json!({"code": c.0.as_str(), "message": c.1})),
+                    "remade": p.remade,
+                    "missed_ms": p.missed_ms,
                 })
             })
             .collect();
@@ -712,11 +999,15 @@ impl Server {
             "herdr": {"ready": self.herdr_ready, "terminals": self.engine.herdr.terminals.iter().filter(|t| !t.gone).count()},
             "kinds": kinds,
             "spaces": spaces,
-            "held": {"procs": held.procs, "pending": held.pending, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
+            "held": {"procs": held.procs, "pending": held.pending, "early": held.early, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
                      "circles": held.spaces.circles, "members": held.spaces.members, "alerts": held.spaces.alerts},
             "missed": self.engine.missed,
+            // Time a watcher may have been stopped while wanted (its want
+            // file taken away, as after a sleep): its events then aren't in `missed`.
+            "missed_ms": self.pipes.iter().map(|p| p.missed_ms).sum::<u64>(),
             "merging": self.merger.len(),
             "taken": self.taken,
+            "connections": {"open": self.conns.open.load(Ordering::SeqCst), "refused": self.conns.refused.load(Ordering::Relaxed)},
         })
     }
 
@@ -744,8 +1035,17 @@ impl Server {
         let now = Instant::now();
         if self.refresh_at.is_some_and(|t| t <= now) || now.duration_since(self.refreshed) > self.timing.herdr {
             self.refresh_at = None;
+            self.agents_at = None;
             self.refreshed = now;
-            let _ = self.refresh.send(());
+            let _ = self.refresh.send(Fetch::Ls);
+        } else if self.agents_at.is_some_and(|t| t <= now) {
+            self.agents_at = None;
+            let _ = self.refresh.send(Fetch::Agents);
+        }
+        if self.reread_at.is_some_and(|t| t <= now) {
+            self.reread_at = None;
+            let records = std::mem::take(&mut self.reread).into_iter().collect();
+            let _ = self.refresh.send(Fetch::Records(records));
         }
         if now.duration_since(self.reloaded) >= self.timing.reload {
             self.reloaded = now;
@@ -766,8 +1066,20 @@ impl Server {
         }
     }
 
-    /// Starts reading the pipes that are there and aren't read yet.
+    /// Starts reading the pipes that are there and aren't read yet, once
+    /// this serve holds the pipe lock (taken here once user/ is there).
     fn open_pipes(&mut self) {
+        if self.pipe_lock.is_none() {
+            match lock_pipes(&self.paths.run) {
+                Lock::Held(f) => self.pipe_lock = Some(Some(f)),
+                Lock::Unlockable => self.pipe_lock = Some(None),
+                Lock::Missing => return,
+                Lock::Busy => {
+                    log_once(&mut self.logged, "another comet-core serve reads the watcher's pipes: this one reads none until it stops");
+                    return;
+                }
+            }
+        }
         for i in 0..self.pipes.len() {
             if self.pipes[i].reading || !self.pipes[i].path.exists() {
                 continue;
@@ -932,7 +1244,11 @@ impl Server {
 
     /// Makes, renews and removes the want files: a watcher is wanted while
     /// a space is watched (or doctor probes it), and only once its pipe is
-    /// read.
+    /// read. A wanted one is looked at every WANT_CHECK by its own time on
+    /// the wall clock, which comet.stop reads too and which goes on while the
+    /// Mac sleeps: renewed once it's `renew` old, and made again at once when
+    /// it's gone (comet.stop took it after a sleep of over a minute), the
+    /// time it may have been gone counted as missed.
     fn wants(&mut self, now: Instant) {
         let any = !self.engine.watched.is_empty() || !self.listing.is_empty();
         for i in 0..self.pipes.len() {
@@ -942,14 +1258,38 @@ impl Server {
             let file = self.paths.want(p.kind);
             match (want, p.want) {
                 (true, None) => match make_want(&file) {
-                    Ok(()) => self.pipes[i].want = Some(now),
+                    Ok(()) => self.pipes[i].want = Some(Want { seen: now, checked: now }),
                     Err(_) => log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)"),
                 },
-                (true, Some(t)) if now.duration_since(t) >= self.timing.renew => {
-                    if make_want(&file).is_ok() {
-                        self.pipes[i].want = Some(now);
-                    } else {
-                        log_once(&mut self.logged, "a want file can't be renewed");
+                (true, Some(w)) if now.duration_since(w.checked) >= WANT_CHECK => {
+                    let p = &mut self.pipes[i];
+                    match std::fs::symlink_metadata(&file) {
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => match make_want(&file) {
+                            Ok(()) => {
+                                p.remade += 1;
+                                p.missed_ms += now.duration_since(w.seen).as_millis() as u64;
+                                p.want = Some(Want { seen: now, checked: now });
+                                log_once(&mut self.logged, "a want file was taken away while wanted (after a sleep?): made again");
+                            }
+                            Err(_) => {
+                                p.want = Some(Want { checked: now, ..w });
+                                log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)");
+                            }
+                        },
+                        Ok(m) => {
+                            let wall = SystemTime::now();
+                            let due = !m.is_file()
+                                || m.modified().map_or(true, |t| match wall.duration_since(t) {
+                                    Ok(age) => age >= self.timing.renew,
+                                    // Ahead of the clock: the clock was set back.
+                                    Err(ahead) => ahead.duration() > Duration::from_secs(1),
+                                });
+                            p.want = Some(Want { seen: now, checked: now });
+                            if due && make_want(&file).is_err() {
+                                log_once(&mut self.logged, "a want file can't be renewed");
+                            }
+                        }
+                        Err(_) => p.want = Some(Want { checked: now, ..w }),
                     }
                 }
                 (false, Some(_)) => {
@@ -980,12 +1320,24 @@ impl Server {
     }
 }
 
-/// Makes a want file, or touches it (its time is what comet.stop reads). A
-/// link in its place is refused.
+/// Makes a want file, or touches it (its time is what comet.stop reads),
+/// never through a link and never waiting on a pipe: anything but a plain
+/// file in its place is replaced by one (sys.rs `open_plain`).
 fn make_want(file: &Path) -> std::io::Result<()> {
-    if std::fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(std::io::Error::other("a link"));
+    crate::sys::open_plain(file)?.set_modified(SystemTime::now())
+}
+
+/// Another serve runs: said as any answer is, on stdout (for people in a
+/// terminal), and in a line on stderr (the launch agent's serve.err), but
+/// this serve ends well (exit 0), so launchd's KeepAlive doesn't start it
+/// again every few seconds.
+fn running(e: Error) -> Result<()> {
+    use std::io::IsTerminal;
+    if std::io::stdout().is_terminal() {
+        eprintln!("{:?}", miette::Report::new(e));
+    } else {
+        println!("{}", e.json());
+        eprintln!("comet-core serve: {}", e.message);
     }
-    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(file)?;
-    f.set_modified(std::time::SystemTime::now())
+    Ok(())
 }

@@ -333,6 +333,46 @@ fn exact_changes_count_an_opening_to_write_once_a_close_says_so() {
 }
 
 #[test]
+fn exact_changes_a_close_that_comes_before_its_opening_waits_for_it() {
+    // The close watcher's pipe ahead of the main one's: a modified close
+    // reaches the engine before the opening to write it closes.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let ed = family(&mut s, "ed");
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    s.at(30, ed.clone(), close("/w/p/src/a.rs"));
+    assert_eq!(s.e.held().early, 1);
+    // Another program opening the file is no opening of ed's.
+    let other = proc(13, 10, "/usr/bin/vim");
+    s.fork(31, &proc(10, 1, "/bin/zsh"), &other);
+    s.open(32, &other, "/w/p/src/a.rs", true);
+    s.open(10, &ed, "/w/p/src/a.rs", true);
+    let p = s.pic(1_500);
+    assert_eq!(file(&p, "src/a.rs")["did"], "write", "{}", file(&p, "src/a.rs"));
+    let who = &file(&p, "src/a.rs")["who"];
+    let ed_did: Vec<&Value> = who.as_array().unwrap().iter().filter(|w| w[0].as_str().unwrap().ends_with("/ed")).collect();
+    assert_eq!((ed_did[0][1].as_str(), ed_did[0][2].as_u64()), (Some("write"), Some(1)), "one save, one touch: {who}");
+    assert_eq!(circle(&p, "vim")["written"], 0, "vim's own opening changed nothing yet");
+    assert_eq!(s.e.held().early, 0);
+    // A close whose opening never comes waits 2 s, then goes: an opening
+    // of that file (from before the close) coming after that stays a read.
+    s.at(1_600, ed.clone(), close("/w/p/src/b.rs"));
+    assert_eq!(s.e.held().early, 1);
+    s.pic(3_700);
+    assert_eq!(s.e.held().early, 0, "let go 2 s after it came");
+    s.open(1_590, &ed, "/w/p/src/b.rs", true);
+    assert_eq!(file(&s.pic(3_800), "src/b.rs")["did"], "read");
+    // An opening from after the close isn't the one it closed.
+    s.at(4_000, ed.clone(), close("/w/p/README.md"));
+    s.open(4_010, &ed, "/w/p/README.md", true);
+    assert_eq!(file(&s.pic(4_100), "README.md")["did"], "read");
+    // Nor does a close wait past its process's end.
+    s.exit(4_200, &ed);
+    assert_eq!(s.e.held().early, 0);
+}
+
+#[test]
 fn write_calls_count_when_switched_on() {
     let mut settings = Settings::defaults(Platform::Mac);
     settings.kinds = vec!["write".into()];

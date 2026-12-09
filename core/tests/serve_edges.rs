@@ -1,0 +1,817 @@
+//! serve at its edges: two serves at once, every kind of change Herdr
+//! sends, exact changes whose two pipes come in either order, something
+//! else where a want file goes, an engine that falls behind, the socket's
+//! limits, a want file taken away (as after a sleep). A fake system in a
+//! temp folder, as tests/serve.rs has. Its fake hc behaves as the real one
+//! where it matters here: it doesn't watch its parent (it ends when a line
+//! it writes finds no reader), it sends a heartbeat every second (the real
+//! one every 15 s), and it says a terminal's record (`hc get T --json`).
+//! Never the real /var/run/comet, ~/.config/comet or ~/.local/state/comet.
+use comet_core::temp::TempDir;
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
+
+const BIN: &str = env!("CARGO_BIN_EXE_comet-core");
+const SHELL: i32 = 4242;
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
+}
+
+fn mkfifo(p: &Path) {
+    assert!(Command::new("/usr/bin/mkfifo").arg("-m").arg("600").arg(p).status().unwrap().success());
+}
+
+fn chmod(p: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+fn signal(pid: u32, sig: &str) {
+    assert!(Command::new("/bin/kill").arg(format!("-{sig}")).arg(pid.to_string()).status().unwrap().success());
+}
+
+fn wait_for(what: &str, limit: Duration, mut ok: impl FnMut() -> bool) {
+    let t = Instant::now();
+    while !ok() {
+        assert!(t.elapsed() < limit, "{what}: not within {limit:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Runs `c` to its end, or kills it after `limit` (None then): its exit
+/// and its stdout's one JSON line.
+fn finish(c: &mut Command, limit: Duration) -> Option<(ExitStatus, Value)> {
+    let mut child = c.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let t = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            let mut out = String::new();
+            child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+            let v = serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("not one JSON line ({e}): {out}"));
+            return Some((status, v));
+        }
+        if t.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// An eslogger line at time `ms`: `event` is the event's own object.
+fn line_at(seq: u64, ms: i64, pid: i32, ppid: i32, start_ms: i64, exe: &str, event: Value) -> String {
+    let uid = comet_core::paths::current_uid();
+    json!({
+        "schema_version": 1,
+        "time": comet_core::time::fmt_ms(ms),
+        "global_seq_num": seq,
+        "process": {"audit_token": {"pid": pid, "ruid": uid, "euid": uid, "auid": uid}, "ppid": ppid, "original_ppid": ppid,
+                    "start_time": comet_core::time::fmt_ms(start_ms), "executable": {"path": exe}},
+        "event": event,
+    })
+    .to_string()
+}
+
+fn line(seq: u64, pid: i32, ppid: i32, start_ms: i64, exe: &str, event: Value) -> String {
+    line_at(seq, now_ms(), pid, ppid, start_ms, exe, event)
+}
+
+/// One of `hc events`' notifications of a change.
+fn change(kind: &str, terminal: &str, seq: u64, data: Value) -> Value {
+    json!({"jsonrpc": "2.0", "method": "event", "params": {"type": kind, "terminal": terminal, "seq": seq, "data": data}})
+}
+
+/// A terminal's record, as `hc get` and the snapshot give it.
+fn record(address: &str, pid: i32, tab: &str, created_ms: i64) -> Value {
+    json!({"address": address, "pid": pid, "labels": {"herdr.space": "sp1", "herdr.tab": tab}, "created_ms": created_ms, "state": "live", "screen": "exact"})
+}
+
+/// The fake system: a home, the watcher's folder with its pipes, the state
+/// and settings folders, Herdr's commands, a project.
+struct Fake {
+    _dir: TempDir,
+    root: PathBuf,
+    run: PathBuf,
+    state: PathBuf,
+    config: PathBuf,
+    herdr: PathBuf,
+    proj: PathBuf,
+    created: i64,
+    shell_start: i64,
+    seq: u64,
+    serve: Option<Child>,
+}
+
+impl Fake {
+    fn new(name: &str) -> Fake {
+        let dir = TempDir::new(name);
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let (run, state, config, herdr, proj, bin) =
+            (root.join("run"), root.join("state"), root.join("config"), root.join("herdr"), root.join("proj"), root.join("bin"));
+        for d in [&run, &run.join("user"), &config, &herdr, &proj.join("src"), &bin, &root.join("home"), &root.join("tmp")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        chmod(&run, 0o755);
+        chmod(&run.join("user"), 0o700);
+        mkfifo(&run.join("events.pipe"));
+        mkfifo(&run.join("close.pipe"));
+        for f in ["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs", "src/e.rs", "README.md"] {
+            std::fs::write(proj.join(f), "x\n").unwrap();
+        }
+        let h = herdr.display();
+        let hc = format!(
+            r#"#!/bin/sh
+# A fake hc: what the test wrote in {h}. As the real one, it doesn't watch
+# its parent: it ends when a line it writes finds no reader.
+echo "$*" >> "{h}/hc-calls.log"
+follow() {{ n=1; i=0; while :; do l=$(sed -n "${{n}}p" "$1" 2>/dev/null); if [ -n "$l" ]; then printf '%s\n' "$l" || exit 0; n=$((n+1)); else sleep 0.05; i=$((i+1)); if [ $((i % 20)) -eq 0 ]; then printf '%s\n' '{{"jsonrpc":"2.0","method":"heartbeat","params":{{"seq":0}}}}' || exit 0; fi; fi; done; }}
+case "$*" in
+  "events --json --doc herdr-app") echo $$ >> "{h}/pids"; echo '{{"channel":null,"seq":0,"terminals":[]}}'; follow "{h}/doc.jsonl" ;;
+  "events --json") echo $$ >> "{h}/pids"; cat "{h}/snapshot.json"; follow "{h}/events.jsonl" ;;
+  "ls --json") cat "{h}/hc-ls.json" ;;
+  "get "*) [ -f "{h}/get-$2.json" ] && exec cat "{h}/get-$2.json"; exit 1 ;;
+  *) exit 2 ;;
+esac
+"#
+        );
+        let app = format!("#!/bin/sh\necho \"$*\" >> \"{h}/app-calls.log\"\n[ \"$1\" = ls ] && exec cat \"{h}/ls.json\"\nexit 2\n");
+        std::fs::write(bin.join("hc"), hc).unwrap();
+        std::fs::write(bin.join("herdr-app"), app).unwrap();
+        chmod(&bin.join("hc"), 0o755);
+        chmod(&bin.join("herdr-app"), 0o755);
+        for f in ["events.jsonl", "doc.jsonl", "hc-calls.log", "app-calls.log"] {
+            std::fs::write(herdr.join(f), "").unwrap();
+        }
+        let created = now_ms() - 60_000;
+        let f = Fake { _dir: dir, root, run, state, config, herdr, proj, created, shell_start: created + 1_000, seq: 0, serve: None };
+        f.set_herdr(&[("t1", "kiro-cli", "tb1")]);
+        let snap = json!({"channel": null, "seq": 1, "terminals": [record("t1", SHELL, "tb1", created)]});
+        std::fs::write(f.herdr.join("snapshot.json"), format!("{snap}\n")).unwrap();
+        // macOS checks a new program the first time it runs, one at a time
+        // across the Mac (most of a second each): run them once here.
+        for (p, a) in [("hc", "ls"), ("herdr-app", "ls")] {
+            let _ = Command::new(f.root.join("bin").join(p)).arg(a).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        }
+        f
+    }
+
+    /// Herdr's spaces now: `p` (two tabs, tb1 named 1 and tb2 named 2) with
+    /// these terminals (address, agent, tab), and one on another machine.
+    fn set_herdr(&self, terminals: &[(&str, &str, &str)]) {
+        let tab = |id: &str, name: &str| {
+            json!({"id": id, "name": name, "active": id == "tb1",
+                   "terminals": terminals.iter().filter(|t| t.2 == id).map(|t| json!({"terminal": t.0})).collect::<Vec<_>>()})
+        };
+        let ls = json!({"spaces": [{"id": "sp1", "name": "p", "folder": self.proj.display().to_string(), "machine": null, "active": true,
+            "tabs": [tab("tb1", "1"), tab("tb2", "2")]},
+            {"id": "sp2", "name": "remote", "folder": "/srv/x", "machine": "box", "active": false, "tabs": []}], "recent": []});
+        let hc = json!({"terminals": terminals.iter().map(|t| json!({"address": t.0, "agent": t.1})).collect::<Vec<_>>()});
+        std::fs::write(self.herdr.join("ls.json"), ls.to_string()).unwrap();
+        std::fs::write(self.herdr.join("hc-ls.json"), hc.to_string()).unwrap();
+    }
+
+    /// What `hc get T --json` says from now on.
+    fn set_record(&self, address: &str, pid: i32, tab: &str) {
+        std::fs::write(self.herdr.join(format!("get-{address}.json")), record(address, pid, tab, self.created).to_string()).unwrap();
+    }
+
+    /// A line `hc events` prints now (`file`: events.jsonl, or doc.jsonl for the document's stream).
+    fn herdr_event(&self, file: &str, v: Value) {
+        let mut f = std::fs::OpenOptions::new().append(true).open(self.herdr.join(file)).unwrap();
+        writeln!(f, "{v}").unwrap();
+    }
+
+    /// How many times the fake `hc` (or `herdr-app`, `app`) ran with exactly these arguments.
+    fn calls(&self, which: &str, args: &str) -> usize {
+        std::fs::read_to_string(self.herdr.join(format!("{which}-calls.log"))).unwrap_or_default().lines().filter(|l| *l == args).count()
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut c = Command::new(BIN);
+        c.args(args)
+            .env("HOME", self.root.join("home"))
+            .env("TMPDIR", self.root.join("tmp"))
+            .env("COMET_RUN", &self.run)
+            .env("COMET_STATE", &self.state)
+            .env("COMET_CONFIG", &self.config)
+            .env("COMET_HC", self.root.join("bin/hc"))
+            .env("COMET_HERDR_APP", self.root.join("bin/herdr-app"))
+            .env("COMET_LAUNCH_DAEMONS", self.root.join("daemons"))
+            .env("COMET_LAUNCH_AGENTS", self.root.join("agents"))
+            .env("COMET_BIN", self.root.join("bin"))
+            .env("COMET_RENEW_MS", "300")
+            .env("COMET_IDLE_MS", "60000")
+            .env("COMET_MAINTAIN_MS", "500")
+            .env("COMET_LOCK_WAIT_MS", "300")
+            .stdin(Stdio::null());
+        c
+    }
+
+    fn start(&mut self) {
+        self.start_with(&[]);
+    }
+
+    fn start_with(&mut self, vars: &[(&str, &str)]) {
+        let log = std::fs::File::create(self.root.join("serve.log")).unwrap();
+        let mut c = self.command(&["serve"]);
+        for (k, v) in vars {
+            c.env(k, v);
+        }
+        self.serve = Some(c.stdout(Stdio::null()).stderr(log).spawn().unwrap());
+        let sock = self.state.join("sock");
+        wait_for("serve's socket", Duration::from_secs(10), || {
+            comet_core::proto::ask(&sock, &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
+        });
+    }
+
+    fn status(&self) -> Value {
+        let a = comet_core::proto::ask(&self.state.join("sock"), &comet_core::proto::Request::Status, Duration::from_secs(5)).unwrap();
+        serde_json::from_str(&a).unwrap()
+    }
+
+    fn run(&self, args: &[&str]) -> (bool, Value) {
+        let out = self.command(args).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let v = serde_json::from_str(text.trim()).unwrap_or_else(|e| panic!("{args:?}: not one JSON line ({e}): {text}"));
+        (out.status.success(), v)
+    }
+
+    fn next(&self, extra: &[&str]) -> Value {
+        let mut args = vec!["next", "--space", "sp1"];
+        args.extend_from_slice(extra);
+        let (ok, v) = self.run(&args);
+        assert!(ok, "next {extra:?}: {v}\nserve's log: {}", self.log());
+        assert_eq!(v["kind"], "picture", "{v}");
+        v
+    }
+
+    /// Pictures after `p` until one passes `ok` (10 s at most).
+    fn next_until(&self, p: &Value, ok: impl Fn(&Value) -> bool) -> Value {
+        let mut q = p.clone();
+        let t = Instant::now();
+        loop {
+            let seq = q["seq"].as_u64().unwrap().to_string();
+            q = self.next(&["--after", &seq, "--wait", "1"]);
+            if ok(&q) {
+                return q;
+            }
+            assert!(t.elapsed() < Duration::from_secs(10), "no such picture: {q}");
+        }
+    }
+
+    /// Writes eslogger lines into a pipe, as the watcher would.
+    fn watcher(&self, pipe: &str, lines: &[String]) {
+        let mut w = std::fs::OpenOptions::new().write(true).open(self.run.join(pipe)).unwrap();
+        w.write_all((lines.join("\n") + "\n").as_bytes()).unwrap();
+    }
+
+    fn seq(&mut self) -> u64 {
+        self.seq += 1;
+        self.seq
+    }
+
+    /// The shell's own line, so it's known; then it forks `pid` (started at
+    /// `start`), which runs `exe` and opens `files` (relative to the
+    /// project; true: to write).
+    fn program(&mut self, shell: i32, shell_start: i64, pid: i32, start: i64, exe: &str, files: &[(&str, bool)]) -> Vec<String> {
+        let name = exe.rsplit('/').next().unwrap();
+        let uid = comet_core::paths::current_uid();
+        let mut v = vec![
+            line(self.seq(), shell, 1, shell_start, "/bin/zsh", json!({"lookup": {"source_dir": {"path": "/"}}})),
+            line(self.seq(), shell, 1, shell_start, "/bin/zsh", json!({"fork": {"child": {"audit_token": {"pid": pid, "ruid": uid}, "ppid": shell, "original_ppid": shell, "start_time": comet_core::time::fmt_ms(start), "executable": {"path": "/bin/zsh"}}}})),
+            line(self.seq(), pid, shell, start, "/bin/zsh", json!({"exec": {"args": [name], "target": {"audit_token": {"pid": pid}, "start_time": comet_core::time::fmt_ms(start), "executable": {"path": exe}}}})),
+        ];
+        for (f, write) in files {
+            let path = self.proj.join(f).display().to_string();
+            let fflag = if *write { 10 } else { 1 };
+            v.push(line(self.seq(), pid, shell, start, exe, json!({"open": {"fflag": fflag, "file": {"path": path, "stat": {"st_mode": 33188}}}})));
+        }
+        v
+    }
+
+    fn stop(&mut self) -> ExitStatus {
+        let mut child = self.serve.take().expect("serve runs");
+        signal(child.id(), "TERM");
+        let t = Instant::now();
+        loop {
+            if let Some(s) = child.try_wait().unwrap() {
+                return s;
+            }
+            assert!(t.elapsed() < Duration::from_secs(5), "serve didn't stop on TERM");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.root.join("serve.log")).unwrap_or_default()
+    }
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        if let Some(mut c) = self.serve.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+fn find<'a>(pic: &'a Value, path: &str) -> Option<&'a Value> {
+    pic["files"].as_array().unwrap().iter().find(|f| f["path"] == path)
+}
+
+fn circle<'a>(pic: &'a Value, name: &str) -> Option<&'a Value> {
+    pic["procs"].as_array().unwrap().iter().find(|c| c["name"] == name)
+}
+
+fn kind<'a>(status: &'a Value, kind: &str) -> &'a Value {
+    status["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == kind).unwrap()
+}
+
+fn inode(p: &Path) -> Option<u64> {
+    std::fs::symlink_metadata(p).ok().map(|m| std::os::unix::fs::MetadataExt::ino(&m))
+}
+
+// ------------------------------------------------------------ two serves
+
+/// The review's probe 2: a first serve too busy to answer (stopped here)
+/// while a second one starts.
+#[test]
+fn a_second_serve_leaves_a_stopped_ones_socket_and_ends_well() {
+    let mut f = Fake::new("edges-two");
+    f.start();
+    let sock = f.state.join("sock");
+    let before = inode(&sock).expect("the socket");
+    let first = f.serve.as_ref().unwrap().id();
+    signal(first, "STOP");
+    let second = finish(&mut f.command(&["serve"]), Duration::from_secs(5));
+    signal(first, "CONT");
+    let (status, v) = second.expect("the second serve ended");
+    assert!(status.success(), "exit 0, so launchd's KeepAlive doesn't start it again: {status} {v}");
+    assert_eq!(v["code"], "running", "{v}");
+    assert_eq!(inode(&sock), Some(before), "the first one's socket stays");
+    assert_eq!(f.status()["pid"], first, "the first one still answers");
+    f.next(&["--wait", "3"]);
+    // One with a state folder of its own: the first reads the pipes.
+    let (status, v) = finish(f.command(&["serve"]).env("COMET_STATE", f.root.join("state2")), Duration::from_secs(5)).expect("it ended");
+    assert!(status.success(), "{status} {v}");
+    assert_eq!(v["code"], "running", "{v}");
+    assert!(v["message"].as_str().unwrap().contains("reads the watcher's pipes"), "{v}");
+    assert!(!f.root.join("state2/sock").exists());
+    assert_eq!(inode(&sock), Some(before));
+    assert!(f.stop().success());
+    assert!(!sock.exists());
+}
+
+#[test]
+fn serve_takes_the_pipe_lock_once_user_is_there_and_reads_no_pipe_before() {
+    // comet.pipes makes user/ after the pipes: a serve started in between
+    // (or before the watcher is installed) waits for it.
+    let mut f = Fake::new("edges-pipe-lock");
+    std::fs::remove_dir(f.run.join("user")).unwrap();
+    f.start();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(kind(&f.status(), "events")["reading"], false, "no pipe read without the pipe lock");
+    std::fs::create_dir(f.run.join("user")).unwrap();
+    chmod(&f.run.join("user"), 0o700);
+    wait_for("the pipes read", Duration::from_secs(8), || kind(&f.status(), "events")["reading"] == true);
+    let (status, v) = finish(f.command(&["serve"]).env("COMET_STATE", f.root.join("state2")), Duration::from_secs(5)).expect("the other serve ended");
+    assert!(status.success() && v["code"] == "running", "{status} {v}");
+    assert!(f.stop().success());
+}
+
+#[test]
+fn a_serve_waits_a_moment_for_a_pipe_lock_doctor_holds() {
+    // doctor, with no serve running, reads a pipe itself for a few seconds,
+    // holding the pipe lock: a serve starting then (launchd's, at login or
+    // after a crash) waits for it instead of giving up.
+    let mut f = Fake::new("edges-lock-wait");
+    let user = std::fs::File::open(f.run.join("user")).unwrap();
+    user.lock().unwrap();
+    let t = Instant::now();
+    let log = std::fs::File::create(f.root.join("serve.log")).unwrap();
+    let mut c = f.command(&["serve"]);
+    c.env("COMET_LOCK_WAIT_MS", "5000");
+    f.serve = Some(c.stdout(Stdio::null()).stderr(log).spawn().unwrap());
+    std::thread::sleep(Duration::from_millis(1_000));
+    assert!(f.serve.as_mut().unwrap().try_wait().unwrap().is_none(), "still waiting: {}", f.log());
+    drop(user);
+    let sock = f.state.join("sock");
+    wait_for("serve's socket", Duration::from_secs(5), || {
+        comet_core::proto::ask(&sock, &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
+    });
+    assert!(t.elapsed() >= Duration::from_millis(1_000));
+    wait_for("the pipes read", Duration::from_secs(3), || kind(&f.status(), "events")["reading"] == true);
+    assert!(f.stop().success());
+}
+
+// ------------------------------------------------------------ Herdr
+
+#[test]
+fn herdr_is_read_again_only_when_its_spaces_or_terminals_change() {
+    let mut f = Fake::new("edges-herdr-reads");
+    f.start();
+    f.next(&["--wait", "5"]);
+    std::thread::sleep(Duration::from_millis(1_500));
+    let counts = |f: &Fake| (f.calls("app", "ls"), f.calls("hc", "ls --json"));
+    let (ls, agents) = counts(&f);
+    // Heartbeats (each stream's, every second here): nothing read again.
+    std::thread::sleep(Duration::from_millis(3_500));
+    assert_eq!(counts(&f), (ls, agents), "heartbeats read nothing");
+    // A terminal's program in front changed: hc ls alone (its agent may have).
+    f.herdr_event("events.jsonl", change("foreground", "t1", 2, json!({"argv": ["kiro-cli"], "cwd": "/", "name": "kiro-cli", "pid": 4250})));
+    wait_for("hc ls read again", Duration::from_secs(3), || f.calls("hc", "ls --json") > agents);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(f.calls("app", "ls"), ls, "herdr-app ls isn't read for it");
+    // The spaces' document changed: herdr-app ls.
+    f.herdr_event("doc.jsonl", json!({"jsonrpc": "2.0", "method": "event", "params": {"type": "doc", "seq": 3, "data": {}}}));
+    wait_for("herdr-app ls read again", Duration::from_secs(3), || f.calls("app", "ls") == ls + 1);
+    // A terminal made, then removed: herdr-app ls each time.
+    f.set_herdr(&[("t1", "kiro-cli", "tb1"), ("t2", "zsh", "tb1")]);
+    f.herdr_event("events.jsonl", change("created", "t2", 4, record("t2", 5000, "tb1", now_ms())));
+    wait_for("read for the new terminal", Duration::from_secs(3), || f.calls("app", "ls") == ls + 2);
+    wait_for("its record taken", Duration::from_secs(3), || f.status()["herdr"]["terminals"] == 2);
+    std::thread::sleep(Duration::from_millis(600));
+    f.herdr_event("events.jsonl", change("removed", "t2", 5, json!({})));
+    wait_for("read for the terminal removed", Duration::from_secs(3), || f.calls("app", "ls") == ls + 3);
+    assert_eq!(f.status()["herdr"]["terminals"], 1);
+    // The fake hc doesn't end with serve by itself: serve ends it.
+    let pids: Vec<String> = std::fs::read_to_string(f.herdr.join("pids")).unwrap().lines().map(str::to_string).collect();
+    assert_eq!(pids.len(), 2, "{pids:?}");
+    assert!(f.stop().success());
+    let alive = |pid: &str| Command::new("/bin/kill").args(["-0", pid]).stderr(Stdio::null()).status().unwrap().success();
+    wait_for("hc events ended with serve", Duration::from_secs(3), || !pids.iter().any(|p| alive(p)));
+}
+
+#[test]
+fn a_kept_terminals_new_shell_and_its_labels_are_read_again() {
+    let mut f = Fake::new("edges-restarted");
+    f.start();
+    let p = f.next(&["--wait", "5"]);
+    let gets = |f: &Fake| f.calls("hc", "get t1 --json");
+    // t1's program ended and Herdr kept the terminal: a new shell, pid 4343.
+    // hc says only that it restarted: serve reads its record again.
+    f.set_record("t1", 4343, "tb1");
+    f.herdr_event("events.jsonl", change("restarted", "t1", 2, json!({})));
+    wait_for("t1's record read again", Duration::from_secs(3), || gets(&f) == 1);
+    std::thread::sleep(Duration::from_millis(300));
+    // The new shell's program reads a.rs: Kiro's terminal's, as the old shell's were.
+    let lines = f.program(4343, now_ms() - 2_000, 4400, now_ms() - 500, "/bin/cat", &[("src/a.rs", false)]);
+    f.watcher("events.pipe", &lines);
+    let q = f.next_until(&p, |q| circle(q, "cat").is_some());
+    let cat = circle(&q, "cat").unwrap();
+    assert_eq!((cat["terminal"].as_str(), cat["agent"].as_str(), cat["tab"].as_str()), (Some("t1"), Some("kiro"), Some("1")), "{cat}");
+    // Its labels changed (moved to the space's second tab): read again, the circle follows.
+    f.set_record("t1", 4343, "tb2");
+    f.herdr_event("events.jsonl", change("labels", "t1", 3, json!({})));
+    f.next_until(&q, |r| circle(r, "cat").is_some_and(|c| c["tab"] == "2"));
+    assert_eq!(gets(&f), 2);
+    // Lost, and a kind hc may add one day: read again too.
+    for (seq, what) in [(4, "lost"), (5, "a_kind_hc_may_add")] {
+        let n = gets(&f);
+        f.herdr_event("events.jsonl", change(what, "t1", seq, json!({})));
+        wait_for(what, Duration::from_secs(3), || gets(&f) == n + 1);
+    }
+    // What a picture doesn't show: nothing read.
+    let n = gets(&f);
+    for (seq, what) in [(6, "status"), (7, "turn"), (8, "title"), (9, "size"), (10, "keep")] {
+        f.herdr_event("events.jsonl", change(what, "t1", seq, json!({})));
+    }
+    std::thread::sleep(Duration::from_millis(1_000));
+    assert_eq!(gets(&f), n);
+    assert!(f.stop().success());
+}
+
+#[test]
+fn a_missed_snapshot_replaces_what_serve_knew() {
+    let mut f = Fake::new("edges-missed");
+    f.start();
+    let p = f.next(&["--wait", "5"]);
+    // serve's stream fell behind: hc dropped its changes (t3 made among
+    // them) and sends a fresh snapshot with `missed`.
+    let made = now_ms() - 5_000;
+    f.set_herdr(&[("t1", "kiro-cli", "tb1"), ("t3", "zsh", "tb1")]);
+    let snap = json!({"channel": null, "seq": 100, "terminals": [record("t1", SHELL, "tb1", f.created), record("t3", 6000, "tb1", made)]});
+    f.herdr_event("events.jsonl", json!({"jsonrpc": "2.0", "method": "missed", "params": snap}));
+    wait_for("t3 known", Duration::from_secs(3), || f.status()["herdr"]["terminals"] == 2);
+    let lines = f.program(6000, made + 100, 6001, now_ms() - 500, "/usr/bin/vim", &[("src/b.rs", true)]);
+    f.watcher("events.pipe", &lines);
+    let q = f.next_until(&p, |q| circle(q, "vim").is_some());
+    let vim = circle(&q, "vim").unwrap();
+    assert_eq!((vim["terminal"].as_str(), vim["agent"].as_str()), (Some("t3"), None), "{vim}");
+    // A change already in that snapshot (its seq not above 100) is passed over; one after it is taken.
+    f.herdr_event("events.jsonl", change("removed", "t3", 99, json!({})));
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(f.status()["herdr"]["terminals"], 2);
+    f.herdr_event("events.jsonl", change("removed", "t3", 101, json!({})));
+    wait_for("t3 removed", Duration::from_secs(3), || f.status()["herdr"]["terminals"] == 1);
+    assert!(f.stop().success());
+}
+
+// ------------------------------------------------------------ exact changes
+
+/// The review's probe 4: exact changes on, a close on close.pipe ahead of
+/// its opening to write on events.pipe (each eslogger has delays of its own).
+#[test]
+fn exact_changes_hold_whichever_pipe_comes_first() {
+    let mut f = Fake::new("edges-exact");
+    f.start();
+    f.run(&["settings", "kind", "close", "on"]);
+    let p = f.next(&["--wait", "3"]);
+    wait_for("want-close", Duration::from_secs(3), || f.run.join("user/want-close").exists());
+    let start = now_ms() - 500;
+    let lines = f.program(SHELL, f.shell_start, 4600, start, "/usr/bin/vim", &[]);
+    f.watcher("events.pipe", &lines);
+    let path = |file: &str| f.proj.join(file).display().to_string();
+    let open = |seq: u64, ms: i64, file: &str| {
+        line_at(seq, ms, 4600, SHELL, start, "/usr/bin/vim", json!({"open": {"fflag": 10, "file": {"path": path(file), "stat": {"st_mode": 33188}}}}))
+    };
+    let close = |seq: u64, ms: i64, file: &str| {
+        line_at(seq, ms, 4600, SHELL, start, "/usr/bin/vim", json!({"close": {"modified": true, "target": {"path": path(file), "stat": {"st_mode": 33188}}}}))
+    };
+    let did = |q: &Value, file: &str| find(q, file).and_then(|e| e["did"].as_str()).unwrap_or("").to_string();
+    // The close 120 ms ahead, then 1.5 s ahead: both are writes.
+    let mut q = p;
+    for (n, (file, ahead)) in [("src/b.rs", 120), ("src/c.rs", 1_500)].into_iter().enumerate() {
+        let t = now_ms();
+        f.watcher("close.pipe", &[close(n as u64 + 1, t, file)]);
+        std::thread::sleep(Duration::from_millis(ahead));
+        f.watcher("events.pipe", &[open(100 + n as u64, t - 20, file)]);
+        f.next_until(&q, |r| !did(r, file).is_empty());
+        std::thread::sleep(Duration::from_millis(300));
+        q = f.next(&["--wait", "0"]);
+        assert_eq!(did(&q, file), "write", "the close {ahead} ms ahead: {}", find(&q, file).unwrap());
+    }
+    // A close alone waits 2 s and goes: its opening coming later is a read.
+    let t = now_ms();
+    f.watcher("close.pipe", &[close(3, t, "src/d.rs")]);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(f.status()["held"]["early"], 1);
+    std::thread::sleep(Duration::from_millis(2_200));
+    assert_eq!(f.status()["held"]["early"], 0, "let go after 2 s");
+    f.watcher("events.pipe", &[open(102, t - 20, "src/d.rs")]);
+    let q = f.next_until(&q, |r| !did(r, "src/d.rs").is_empty());
+    assert_eq!(did(&q, "src/d.rs"), "read");
+    // The usual order still makes a write.
+    let t = now_ms();
+    f.watcher("events.pipe", &[open(103, t - 20, "src/e.rs")]);
+    std::thread::sleep(Duration::from_millis(120));
+    f.watcher("close.pipe", &[close(4, t, "src/e.rs")]);
+    let q = f.next_until(&q, |r| did(r, "src/e.rs") == "write");
+    assert_eq!(did(&q, "src/b.rs"), "write");
+    assert!(f.stop().success());
+}
+
+// ------------------------------------------------------------ want files
+
+/// The review's probe 3: a pipe where the want file goes; and links.
+#[test]
+fn a_pipe_or_a_link_where_a_want_file_goes_is_replaced_never_used() {
+    let mut f = Fake::new("edges-want-fifo");
+    f.start();
+    let want = f.run.join("user/want");
+    mkfifo(&want);
+    let sock = f.state.join("sock");
+    let s = sock.clone();
+    let first = std::thread::spawn(move || {
+        comet_core::proto::ask(&s, &comet_core::proto::Request::Next { space: "sp1".into(), after: None, wait: 1.0, unfold: vec![] }, Duration::from_secs(8))
+    });
+    wait_for("a plain want file", Duration::from_secs(3), || std::fs::symlink_metadata(&want).is_ok_and(|m| m.is_file()));
+    let t = Instant::now();
+    f.status();
+    assert!(t.elapsed() < Duration::from_secs(1), "status took {:?}", t.elapsed());
+    assert!(first.join().unwrap().is_ok(), "next answered");
+    assert!(f.stop().success());
+    assert!(!want.exists());
+    // A link there, and one pointing nowhere: replaced, what they point at untouched.
+    for dangling in [false, true] {
+        let target = f.root.join(if dangling { "nowhere" } else { "elsewhere" });
+        if !dangling {
+            std::fs::write(&target, "keep").unwrap();
+            let old = std::time::SystemTime::now() - Duration::from_secs(3_600);
+            std::fs::File::options().write(true).open(&target).unwrap().set_modified(old).unwrap();
+        }
+        let mtime = || std::fs::metadata(&target).and_then(|m| m.modified()).ok();
+        let before = mtime();
+        std::os::unix::fs::symlink(&target, &want).unwrap();
+        f.start();
+        f.next(&["--wait", "1"]);
+        wait_for("a plain want file", Duration::from_secs(3), || std::fs::symlink_metadata(&want).is_ok_and(|m| m.is_file()));
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!(mtime(), before, "the link's target is never touched");
+        if dangling {
+            assert!(!target.exists(), "nor made");
+        } else {
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
+        }
+        assert!(f.stop().success());
+    }
+}
+
+#[test]
+fn a_want_file_taken_away_or_left_old_by_a_sleep_is_made_again_at_once() {
+    // The real 20 s renewal: comet.stop takes a want file a minute old by the
+    // wall clock, which goes on while the Mac sleeps (serve's own timers don't).
+    let mut f = Fake::new("edges-want-sleep");
+    f.start_with(&[("COMET_RENEW_MS", "20000")]);
+    f.next(&["--wait", "1"]);
+    let want = f.run.join("user/want");
+    wait_for("the want file", Duration::from_secs(3), || want.exists());
+    std::thread::sleep(Duration::from_millis(500));
+    // Taken away (as comet.stop does): made again at once, the gap counted.
+    std::fs::remove_file(&want).unwrap();
+    wait_for("the want file made again", Duration::from_secs(1), || want.exists());
+    let s = f.status();
+    assert_eq!(kind(&s, "events")["remade"], 1, "{}", kind(&s, "events"));
+    assert!(kind(&s, "events")["missed_ms"].as_u64().unwrap() > 0, "{}", kind(&s, "events"));
+    assert_eq!(s["missed_ms"], kind(&s, "events")["missed_ms"]);
+    // Its time 30 s back (the Mac slept): renewed at once.
+    f.next(&["--wait", "0"]);
+    let old = std::time::SystemTime::now() - Duration::from_secs(30);
+    std::fs::File::options().write(true).open(&want).unwrap().set_modified(old).unwrap();
+    let age = || std::fs::metadata(&want).and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok());
+    wait_for("the want file renewed", Duration::from_secs(1), || age().is_some_and(|a| a < Duration::from_secs(5)));
+    assert!(f.stop().success());
+}
+
+// ------------------------------------------------------------ a slow engine
+
+#[cfg(target_os = "macos")]
+const O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const O_NONBLOCK: i32 = 0o4000;
+
+#[test]
+fn a_slow_engine_slows_the_pipes_reader_and_eslogger_drops_are_counted() {
+    // Each batch takes the engine 20 ms longer. The test plays eslogger: a
+    // line it can't write because the pipe is full is dropped, as the
+    // kernel drops events when eslogger's queue fills, its number skipped.
+    let mut f = Fake::new("edges-slow");
+    f.start_with(&[("COMET_SLOW_BATCH_MS", "20")]);
+    f.next(&["--wait", "1"]);
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut w = std::fs::OpenOptions::new().write(true).custom_flags(O_NONBLOCK).open(f.run.join("events.pipe")).unwrap();
+    let n = 60_000u64;
+    let (mut written, mut dropped) = (0u64, 0u64);
+    for seq in 1..=n {
+        let l = line(seq, 77, 1, now_ms() - 1_000, "/bin/ls", json!({"exit": {"stat": 0}})) + "\n";
+        assert!(l.len() < 512, "one write a line, whole or not at all");
+        match w.write(l.as_bytes()) {
+            Ok(k) => {
+                assert_eq!(k, l.len());
+                written += 1;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => dropped += 1,
+            Err(e) => panic!("{e}"),
+        }
+    }
+    // Its queues are full now, and serve answers at once all the same: the
+    // socket's questions don't wait behind the pipes' batches.
+    let t = Instant::now();
+    f.status();
+    assert!(t.elapsed() < Duration::from_millis(500), "status took {:?} behind the batches", t.elapsed());
+    // One more line once there's room: the drops before it are gaps.
+    drop(w);
+    f.watcher("events.pipe", &[line(n + 1, 77, 1, now_ms() - 1_000, "/bin/ls", json!({"exit": {"stat": 0}}))]);
+    written += 1;
+    wait_for("every line written taken", Duration::from_secs(60), || f.status()["taken"].as_u64().unwrap() >= written);
+    let s = f.status();
+    eprintln!("slow engine: {written} lines written, {dropped} dropped by the fake eslogger, missed {}", s["missed"]);
+    // serve took in no more than its channels hold (a few hundred lines
+    // here: the reader reads as lines come), the rest was eslogger's to drop.
+    assert!(written < 20_000, "serve held back only so much: {written} lines taken in of {n}");
+    assert!(dropped > n * 9 / 10, "a full pipe makes eslogger drop: {dropped} of {n}");
+    assert_eq!(s["missed"], dropped, "{s}");
+    assert!(f.stop().success());
+}
+
+// ------------------------------------------------------------ the socket
+
+fn connect(f: &Fake) -> UnixStream {
+    UnixStream::connect(f.state.join("sock")).unwrap()
+}
+
+/// What comes back on `s` within `limit`: the bytes, and whether it closed.
+fn read_back(s: &mut UnixStream, limit: Duration) -> (Vec<u8>, bool) {
+    let t = Instant::now();
+    let mut got = Vec::new();
+    let mut buf = [0u8; 65536];
+    loop {
+        let left = limit.saturating_sub(t.elapsed());
+        if left.is_zero() {
+            return (got, false);
+        }
+        // macOS refuses a timeout on a socket the other end closed (EINVAL):
+        // its reads don't wait then.
+        let _ = s.set_read_timeout(Some(left));
+        match s.read(&mut buf) {
+            Ok(0) => return (got, true),
+            Ok(k) => got.extend_from_slice(&buf[..k]),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => return (got, false),
+            Err(_) => return (got, true),
+        }
+    }
+}
+
+fn answer_of(bytes: &[u8]) -> Value {
+    let text = String::from_utf8_lossy(bytes);
+    serde_json::from_str(text.trim()).unwrap_or_else(|e| panic!("not one JSON line ({e}): {text}"))
+}
+
+#[test]
+fn the_socket_takes_short_lines_from_a_few_clients_that_keep_up() {
+    let mut f = Fake::new("edges-socket");
+    // A project big enough that a picture fills the socket's buffers many times over.
+    for d in 0..60 {
+        std::fs::create_dir_all(f.proj.join(format!("src/part{d:02}"))).unwrap();
+        for k in 0..35 {
+            std::fs::write(f.proj.join(format!("src/part{d:02}/a-file-with-a-rather-long-name-to-make-the-picture-big-{k:02}.rs")), "").unwrap();
+        }
+    }
+    f.start();
+    let big = f.next(&["--wait", "5"]).to_string().len();
+    assert!(big > 150_000, "{big} bytes");
+    // 1 MB without a newline: refused once it passes 64 KiB, at once.
+    let mut s = connect(&f);
+    let t = Instant::now();
+    let junk = vec![b'x'; 1 << 20];
+    let _ = s.set_write_timeout(Some(Duration::from_secs(3)));
+    let _ = s.write_all(&junk);
+    let (got, _) = read_back(&mut s, Duration::from_secs(3));
+    let e = answer_of(&got);
+    assert_eq!(e["code"], "bad_args", "{e}");
+    assert!(e["message"].as_str().unwrap().contains("64 KiB"), "{e}");
+    assert!(t.elapsed() < Duration::from_secs(3));
+    // A request padded past 64 KiB: refused too.
+    let mut s = connect(&f);
+    let pad = "y".repeat(70 << 10);
+    let _ = s.write_all(format!("{{\"op\":\"status\",\"pad\":\"{pad}\"}}\n").as_bytes());
+    assert_eq!(answer_of(&read_back(&mut s, Duration::from_secs(3)).0)["code"], "bad_args");
+    // 40 connections at once that say nothing: 32 are kept (5 s each), the
+    // others answered at once.
+    let t = Instant::now();
+    let mut idle: Vec<UnixStream> = (0..40).map(|_| connect(&f)).collect();
+    let mut refused = 0;
+    for s in idle.iter_mut() {
+        let (got, closed) = read_back(s, Duration::from_millis(100));
+        if !got.is_empty() {
+            let e = answer_of(&got);
+            assert_eq!(e["code"], "io", "{e}");
+            assert!(closed || read_back(s, Duration::from_millis(500)).1);
+            refused += 1;
+        }
+    }
+    assert_eq!(refused, 8, "the 33rd to the 40th, at once");
+    // Each kept one is let go after 5 s, an answer saying why.
+    for s in idle.iter_mut().take(5) {
+        let (got, closed) = read_back(s, Duration::from_secs(8));
+        assert!(closed, "let go");
+        assert_eq!(answer_of(&got)["code"], "bad_args");
+    }
+    assert!(t.elapsed() >= Duration::from_millis(4_500) && t.elapsed() < Duration::from_secs(9), "{:?}", t.elapsed());
+    drop(idle);
+    wait_for("the connections closed", Duration::from_secs(5), || f.status()["connections"]["open"] == 1);
+    assert_eq!(f.status()["connections"]["refused"], 8);
+    // One that sends a byte a second: let go after 5 s all the same.
+    let mut slow = connect(&f);
+    let t = Instant::now();
+    let mut closed = false;
+    for b in b"{\"op\":\"status\"}\n" {
+        if slow.write_all(&[*b]).is_err() {
+            closed = true;
+            break;
+        }
+        let (_, c) = read_back(&mut slow, Duration::from_secs(1));
+        if c {
+            closed = true;
+            break;
+        }
+    }
+    assert!(closed && t.elapsed() < Duration::from_secs(8), "a request comes whole within 5 s: {:?}", t.elapsed());
+    // Clients that never read a big answer: let go after 5 s (the answer
+    // cut short), and serve answers others meanwhile.
+    let lazy: Vec<UnixStream> = (0..4)
+        .map(|_| {
+            let mut s = connect(&f);
+            s.write_all(b"{\"op\":\"next\",\"space\":\"sp1\",\"wait\":0}\n").unwrap();
+            s
+        })
+        .collect();
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(f.status()["connections"]["open"].as_u64().unwrap() >= 5, "they wait on their answers");
+    f.next(&["--wait", "0"]);
+    std::thread::sleep(Duration::from_millis(6_000));
+    assert_eq!(f.status()["connections"]["open"], 1, "let go");
+    for mut s in lazy {
+        let (got, closed) = read_back(&mut s, Duration::from_secs(3));
+        assert!(closed && got.len() < big && !got.ends_with(b"\n"), "cut short: {} of {big} bytes", got.len());
+    }
+    assert!(f.stop().success());
+}

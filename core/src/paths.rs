@@ -79,7 +79,8 @@ impl Paths {
 }
 
 /// A program serve runs, by its full path: `$COMET_<NAME>` (tests), then the
-/// PATH's folders, `~/.local/bin`, Homebrew's, and where Herdr puts its own.
+/// PATH's folders, `~/.local/bin`, Homebrew's, and where Herdr puts its own
+/// (run under the name its link has: `link_name`).
 pub fn program(name: &str, home: &Path) -> Option<PathBuf> {
     let env = format!("COMET_{}", name.to_uppercase().replace('-', "_"));
     if let Some(p) = var(&env) {
@@ -98,6 +99,21 @@ pub fn program(name: &str, home: &Path) -> Option<PathBuf> {
         };
         own.into_iter().find(|p| runnable(p))
     })
+}
+
+/// The name a program found in Herdr's own places goes by on its link
+/// (`~/.local/bin/hc` and `herdr-app` link to them): herdr-core is `hc`,
+/// Herdr's app `herdr-app`. comet starts such a program with that name as
+/// its argv[0], as the link would, so it runs as hc or herdr-app whatever
+/// its own name is (Herdr 0.1.21 picks the app's mode from its first
+/// argument, and herdr-core takes its usage name from argv[0]).
+pub fn link_name(program: &Path) -> Option<&'static str> {
+    let file = program.file_name()?.to_str()?;
+    match file {
+        "herdr-core" => Some("hc"),
+        "Herdr" if program.parent().is_some_and(|d| d.ends_with("Herdr.app/Contents/MacOS")) => Some("herdr-app"),
+        _ => None,
+    }
 }
 
 fn runnable(p: &Path) -> bool {
@@ -146,6 +162,16 @@ mod tests {
         assert_eq!(p.want("close"), Path::new("/r/user/want-close"));
         assert_eq!(p.job("events"), Path::new("/d/comet.watch.plist"));
         assert_eq!(p.job("stat"), Path::new("/d/comet.watch.stat.plist"));
+    }
+
+    #[test]
+    fn herdrs_own_copies_go_by_their_links_names() {
+        assert_eq!(link_name(Path::new("/Users/o/.local/share/herdr-core/current/Contents/MacOS/herdr-core")), Some("hc"));
+        assert_eq!(link_name(Path::new("/Applications/Herdr.app/Contents/MacOS/Herdr")), Some("herdr-app"));
+        assert_eq!(link_name(Path::new("/Users/o/Applications/Herdr.app/Contents/MacOS/Herdr")), Some("herdr-app"));
+        for other in ["/Users/o/.local/bin/hc", "/Users/o/.local/bin/herdr-app", "/bin/ps", "/x/Herdr", "/"] {
+            assert_eq!(link_name(Path::new(other)), None, "{other}");
+        }
     }
 
     #[test]

@@ -3,12 +3,23 @@
 //! parse them (serde is the cost); the engine takes each pipe's batches in
 //! their numbers' order, so a pipe's lines keep the order they came in
 //! (merge.rs puts the pipes together by time).
+//!
+//! The channels between them hold a few batches at most: an engine that
+//! falls behind stops the parsers, then the readers, so the pipe fills and
+//! eslogger's own queue in the kernel overflows; what it drops shows as gaps
+//! in its numbers, counted as `missed` (memory stays bounded meanwhile).
 use crate::err::Code;
 use crate::event::{self, Event};
 use std::io::Read;
 use std::path::Path;
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex};
+
+/// Batches read and not parsed yet, at most (each at most READ bytes).
+pub const JOBS: usize = 16;
+
+/// The most one read takes from a pipe.
+const READ: usize = 1 << 18;
 
 /// Lines read from one pipe at once, not parsed yet.
 pub struct Job {
@@ -40,11 +51,12 @@ pub fn now_ns() -> i64 {
 }
 
 /// Opens pipe `path` to read, at once, and reads it on a thread of its own,
-/// sending its whole lines to `jobs`. It opens to read and write: so the
-/// open never waits for a writer, a watcher can start once it's open
-/// (serve makes the want file after), and a watcher that ends is no end of
-/// the pipe. A plain file in a pipe's place is refused.
-pub fn read_pipe(pipe: usize, path: &Path, jobs: Sender<Job>) -> std::io::Result<()> {
+/// sending its whole lines to `jobs` (waiting while it's full: the pipe
+/// isn't read meanwhile). It opens to read and write: so the open never
+/// waits for a writer, a watcher can start once it's open (serve makes the
+/// want file after), and a watcher that ends is no end of the pipe. A plain
+/// file in a pipe's place is refused.
+pub fn read_pipe(pipe: usize, path: &Path, jobs: SyncSender<Job>) -> std::io::Result<()> {
     use std::os::unix::fs::FileTypeExt;
     let meta = std::fs::symlink_metadata(path)?;
     if !meta.file_type().is_fifo() {
@@ -52,7 +64,7 @@ pub fn read_pipe(pipe: usize, path: &Path, jobs: Sender<Job>) -> std::io::Result
     }
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
     std::thread::Builder::new().name(format!("comet-pipe-{pipe}")).spawn(move || {
-        let mut buf = vec![0u8; 1 << 18];
+        let mut buf = vec![0u8; READ];
         let mut rest: Vec<u8> = Vec::new();
         let mut n = 0u64;
         loop {
@@ -100,9 +112,10 @@ pub fn parse(job: Job) -> Batch {
 }
 
 /// The parse pool: `workers` threads taking jobs, each batch sent to `out`
-/// made into the engine's message by `wrap`. Returns where jobs go.
-pub fn start_pool<M: Send + 'static>(workers: usize, out: Sender<M>, wrap: fn(Batch) -> M) -> Sender<Job> {
-    let (tx, rx) = channel::<Job>();
+/// made into the engine's message by `wrap` (waiting while `out` is full).
+/// Returns where jobs go: JOBS of them at most wait there.
+pub fn start_pool<M: Send + 'static>(workers: usize, out: SyncSender<M>, wrap: fn(Batch) -> M) -> SyncSender<Job> {
+    let (tx, rx) = sync_channel::<Job>(JOBS);
     let rx = Arc::new(Mutex::new(rx));
     for w in 0..workers.max(1) {
         let (rx, out) = (rx.clone(), out.clone());
@@ -129,7 +142,7 @@ mod tests {
         let d = crate::temp::TempDir::new("pipe");
         let p = d.path().join("events.pipe");
         assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&p).status().unwrap().success());
-        let (tx, rx) = channel();
+        let (tx, rx) = sync_channel(JOBS);
         read_pipe(3, &p, tx).unwrap();
         // A writer comes and goes twice; a line split across writes comes whole.
         use std::io::Write;
@@ -154,7 +167,44 @@ mod tests {
         // Not a pipe: refused.
         let plain = d.path().join("plain");
         std::fs::write(&plain, "").unwrap();
-        assert!(read_pipe(0, &plain, channel().0).is_err());
+        assert!(read_pipe(0, &plain, sync_channel(1).0).is_err());
+    }
+
+    #[test]
+    fn a_full_channel_stops_the_reading_so_the_pipe_fills() {
+        // Nobody takes the jobs: once JOBS of them wait, the reader stops,
+        // the pipe fills, and a writer that won't wait (eslogger's kernel
+        // queue, in effect) can write no more.
+        let d = crate::temp::TempDir::new("pipe-full");
+        let p = d.path().join("events.pipe");
+        assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&p).status().unwrap().success());
+        let (tx, rx) = sync_channel(JOBS);
+        read_pipe(0, &p, tx).unwrap();
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let nonblock = if cfg!(target_os = "macos") { 0x0004 } else { 0o4000 };
+        let mut w = std::fs::OpenOptions::new().write(true).custom_flags(nonblock).open(&p).unwrap();
+        let mut line = vec![b'x'; 255];
+        line.push(b'\n');
+        let (mut wrote, mut full) = (0usize, false);
+        let t = std::time::Instant::now();
+        while t.elapsed() < std::time::Duration::from_secs(10) {
+            match w.write(&line) {
+                Ok(_) => wrote += 1,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    // Room again a moment later would mean the reader goes on.
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    if w.write(&line).is_err() {
+                        full = true;
+                        break;
+                    }
+                    wrote += 1;
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
+        assert!(full, "the pipe filled ({wrote} lines written)");
+        drop(rx);
     }
 
     #[test]
