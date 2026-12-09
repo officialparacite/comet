@@ -35,6 +35,7 @@ import { Canvas } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
+import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
 import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, tilde, baseName, parentOf, num } from "./look.js";
@@ -137,7 +138,9 @@ export class Monitor {
     this.always = null;
     this.closed = false;
     this.fading = null;
-    if (this.space && this.state !== "gone") this.nav.restore();
+    // (Part B2) The filters (filter.js): the search bar, the kind chips, the comet count, the touched view.
+    this.filters = new Filters(this);
+    if (this.space && this.state !== "gone") { this.filters.restore(); this.nav.restore(); }
     this.kb = cx.focus_handle();
     this.act = {
       hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pick: (it, cx, e) => this.pick(it, cx, e),
@@ -209,6 +212,9 @@ export class Monitor {
       // for it (its answer, made for the folders before, is left aside: undefined here).
       const call = core(args, NEXT_TIMEOUT);
       this.asks++;
+      // (Part B2) The settings the filters use, read once the copy asks comet-core for pictures (and again as they
+      // change: filter.js watch): never for a space comet doesn't watch from here.
+      if (!this.filters.asks) cx.spawn(async cx => this.filters.read(cx));
       call.then(() => { this.asks--; }, () => { this.asks--; });
       const a = await Promise.race([call, new Promise(r => { this.wake = r; })]);
       this.wake = null;
@@ -251,7 +257,7 @@ export class Monitor {
     let L;
     // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
     const hues = this.hues.copy();
-    try { hues.take(pic, base); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts() }); } catch (err) { this.pic = before; throw err; }
+    try { hues.take(pic, base); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), visible: this.filters.visible(pic, base) }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
@@ -288,7 +294,7 @@ export class Monitor {
     const now = this.now();
     // (A circle that has left the map since the picture came frees its hue.)
     this.hues.take(this.pic, now);
-    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts() });
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), visible: this.filters.visible(this.pic, now) });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -418,6 +424,8 @@ export class Monitor {
   onKey(e, cx) {
     const m = e.modifiers ?? {};
     if (m.control || m.platform || m.alt || m.function) return;
+    // (Part B2) Typing in the search bar, or the kind chips' menu, takes the key first.
+    if (this.filters.typeKey(e, cx) || this.filters.menuKey(e, cx)) { cx.stop_propagation(); return; }
     const k = typed(e);
     // (A g waiting for its second key: g s.)
     if (this.nav.chord) { this.nav.chordKey(k, cx); cx.stop_propagation(); return; }
@@ -439,6 +447,8 @@ export class Monitor {
       back: cx => this.back(cx), giveBack: cx => { this.note = null; this.nav.giveBack(cx); },
       watch: cx => this.mark(cx), settings: cx => this.settings(cx), alert: cx => this.alerts(cx), escape: cx => this.escape(cx),
       zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx),
+      search: cx => this.filters.focus(cx), kinds: cx => this.filters.openMenu(cx), whole: cx => this.filters.toggleWhole(cx),
+      fewerComets: cx => this.filters.fewer(cx), moreComets: cx => this.filters.more(cx),
     };
   }
 
@@ -490,6 +500,8 @@ export class Monitor {
   // to the terminal it's beside (nav.js). (A g waiting for its second key goes first: onKey.)
   escape(cx) {
     if (this.paneInsp()) { this.nav.insp = false; this.refresh({ insp: true, hint: true }, cx); return; }
+    // (Part B2) Esc again after leaving the search bar clears it (as in Files).
+    if (this.filters.escape(cx)) return;
     if (this.sel || this.form !== "pane") { this.clear(cx); return; }
     this.note = null;
     this.nav.giveBack(cx);
@@ -801,6 +813,8 @@ export class Monitor {
     // only while it's the focused pane: the owner was in it).
     const kb = kbAt(shared(KB_BACK));
     if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }
+    // (Part B2) The settings changed (shared comet.settings.at newer): read again.
+    this.filters.watch(cx);
     // (M2) A pane whose space's monitor was closed elsewhere (shared comet.open without it) closes itself; a pane
     // that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
     this.nav.watch(cx);

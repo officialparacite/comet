@@ -22,6 +22,14 @@ export const KEYS = [
   { keys: ["<"], does: "fewer", bar: ["< >", "nesting"], form: "both", mouse: "the nesting control's \u2039" },
   { keys: [">"], does: "more", bar: null, form: "both", mouse: "the nesting control's \u203a" },
   { keys: ["."], does: "eye", bar: null, form: "both", mouse: "the eye beside the nesting control" },
+  // (Part B2, the comets pass: the search bar, the kind chips' menu, the comet count, the whole space or the touched view.
+  // The hint line has room for two more at 1800 px before esc: f and { }; e and A are named by the chips' and the
+  // whole-space button's own words.)
+  { keys: ["f"], does: "search", bar: ["f", "search"], form: "both", mouse: "a click on the search bar" },
+  { keys: ["e"], does: "kinds", bar: null, form: "both", mouse: "a click on a kind chip (\u2318-click adds or removes it)" },
+  { keys: ["{"], does: "fewerComets", bar: ["{ }", "comets"], form: "both", mouse: "the comet count's \u2039" },
+  { keys: ["}"], does: "moreComets", bar: null, form: "both", mouse: "the comet count's \u203a" },
+  { keys: ["A"], does: "whole", bar: null, form: "both", mouse: "the whole-space button" },
   { keys: ["+", "="], does: "zoomIn", bar: ["+ -", "zoom"], form: "both", mouse: "the zoom control's +, a pinch, \u2318 and scrolling" },
   { keys: ["-"], does: "zoomOut", bar: null, form: "both", mouse: "the zoom control's \u2212, a pinch, \u2318 and scrolling" },
   { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },

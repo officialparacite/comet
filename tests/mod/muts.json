@@ -398,8 +398,8 @@
  [
   "an outsider's trail drawn",
   "layout.js",
-  "    if (!pr.outside) trail(c, pr);",
-  "    trail(c, pr);"
+  "    if (!pr.outside && !c.dim) trail(c, pr);",
+  "    if (!c.dim) trail(c, pr);"
  ],
  [
   "a tooltip on a box",

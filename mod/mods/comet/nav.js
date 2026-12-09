@@ -130,7 +130,7 @@ export class Nav {
     this.saved = JSON.stringify(this.place());
   }
   // The place as kept: the eye only while it's on (a place kept before the eye reads the same).
-  place(folder = this.folder, sel = this.m.sel ?? null) { return { folder, sel, nest: this.nest, ...(this.all ? { all: true } : {}) }; }
+  place(folder = this.folder, sel = this.m.sel ?? null) { return { folder, sel, nest: this.nest, ...(this.all ? { all: true } : {}), ...(this.m.filters?.place() ?? {}) }; }
   // Written as the folder or the nesting changes (each write of shared state redraws every mod: the selection
   // alone goes with them, and as the copy ends, not at each j or k), and as the copy ends.
   save() {

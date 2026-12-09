@@ -230,8 +230,10 @@ const CAT = picture("scene-cat-read");
   const keyEl = w.byId(key.id, t);
   assert.deepEqual([opv(keyEl, "bg"), opv(keyEl, "border_color")], ["#1a0e0e", "#ff6b6b"], "a sensitive file is red");
   assert(t.all.some(n => near(opv(n, "left"), key.x - 5 * U) && near(opv(n, "top"), key.y - 5 * U) && String(opv(n, "bg")).startsWith("#ff6b6b")), "with a glow");
-  const group = L.oboxes.find(b => b.count > 1);
-  if (group) assert(t.all.some(n => text(n) === commas(group.count) && near(opv(n, "left"), group.x + 14 * U)), "a group's count badge");
+  // (The comets pass: the scene's big group, ~/.cargo/registry, is cargo's own now: in cargo's count, not a box. The
+  // group badge is checked on the scene's other group, in a taller window, after this block.)
+  const cargoOwn = L.circles.find(c => c.own?.paths.includes("~/.cargo/registry"));
+  assert(cargoOwn && cargoOwn.pr.name === "cargo" && !L.oboxes.some(b => b.path.startsWith("~/.cargo/")), "~/.cargo's places are cargo's own: folded into its count");
   pass("the scene: the dashed outside band under the frame (its eye counts hidden reads), sensitive files first, red, glowing");
 
   // Circles: at the bottom right of their last file; glowing while running, dim after; count bubbles; families' colors.
@@ -285,8 +287,20 @@ const CAT = picture("scene-cat-read");
     assert(gap <= 16 * U + 0.05 && gap > 16 * U * 0.8, `${c.pr.name}: the line stops the head gap (20 px) short of its circle (${gap})`);
     ends++;
   }
-  assert(ends >= 2, "trails reaching their circles");
+  // (The comets pass: cargo's and rustc's trails ran only between target and ~/.cargo, cargo's own places now, folded
+  // into its count with no box: no step of theirs is left to draw. nvim's still reaches its circle.)
+  assert(ends >= 1, "trails reaching their circles");
+  assert(L.trails.every(x => !["cargo", "rustc"].includes(L.circles.find(k => k.id === x.id).pr.name)), "no trail through cargo's own places");
   pass("the scene: trails as solid lines, a stroke a step (no dashes, no dots), in the circle\x27s color, wider and brighter toward the circle, stopping 20 px short of it");
+}
+// An outside group's count badge (the scene's ~/.local/state, 2 places; its band row is below the 1100 px window).
+{
+  const w = await world({ pics: [CAT], size: [1800, 1800] });
+  const t = await w.frame(), L = w.monitor().L;
+  const group = L.oboxes.find(b => b.count > 1);
+  assert(group && w.byId(group.id, t), "an outside group, drawn");
+  assert(t.all.some(n => text(n) === commas(group.count) && near(opv(n, "left"), group.x + 14 * U)), "a group's count badge");
+  pass("the scene: an outside group's count badge");
 }
 
 // ---- the hint line: what the pointer is on, in words, and what a click does --
@@ -979,7 +993,7 @@ const famSpace = riftSpace();
   assert(m.nav.folder === "" && m.L.root === "", "back at the space's folder");
   assert.equal(text(w.byId("hint-text")), "app/ isn't there any more: back at web's folder");
   // The place: written as it changes (the folder, the pick, the nesting), per space.
-  assert.deepEqual(w.h.shared.get(`comet.place.${SP}`), { folder: "", sel: null, nest: 2 });
+  assert.deepEqual(w.h.shared.get(`comet.place.${SP}`), { folder: "", sel: null, nest: 2, whole: true }, "(whole: the whole space, as the harness keeps it for the older checks)");
   noErrors(w);
 }
 {
@@ -1143,7 +1157,10 @@ pass("folders: a click, l or Enter goes into one (the map shows it alone, nested
   w.core.timeout();
   await w.frame();
   assert.equal(w.monitor().seq, 3, "a picture from an engine that started again is drawn");
-  assert.equal(w.monitor().L.oboxes.length, restarted.outside.length);
+  // (Less the places that are programs' own, folded into their comets' counts: the visible set's boxes, view.js.)
+  const V3 = w.monitor().filters.last;
+  assert(V3?.own.size > 0, "the scene has programs' own places");
+  assert.equal(w.monitor().L.oboxes.length, restarted.outside.filter(e => !V3.boxes || V3.boxes.has(e.path)).length);
   assert.deepEqual(nexts().at(-1), nx(RIFT, 3), "and asked after");
   // Closing (a layout switch ends the copy): seen, then nothing more.
   const before = w.core.calls.length;
@@ -2738,12 +2755,12 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(text(w.byId("hint-text")).startsWith("Close the monitor for rift: comet stops watching it (unless it's watched all the time)"), text(w.byId("hint-text")));
   assert(text(w.byId("comet-hint")).endsWith("click  close it  Q"));
   await w.hover("top-close", false);
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/a.rs", nest: m.nav.nest }, "the place, as it changed");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/a.rs", nest: m.nav.nest, whole: true }, "the place, as it changed");
   w.h.ran.length = 0;
   await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   assert.deepEqual(w.core.calls.filter(c => c[0] === "close"), [["close", "--space", RIFT]], "Q: close --space ID");
   assert.deepEqual(w.h.shared.get("comet.open").spaces, [], "comet.open from close's answer: no space open");
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: m.nav.nest }, "the place forgotten but the nesting");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: m.nav.nest, whole: true }, "the place forgotten but the nesting (and the view)");
   assert(w.h.shared.get(`comet.view.${RIFT}.layout`) === null && w.h.shared.get(`comet.view.${RIFT}.pane`) === null, "the view's keys removed");
   assert.deepEqual(w.h.ran.map(x => x.name), ["layout.switch"], "then back as ← RAM goes (no pane to close)");
   // Closed here, it isn't opened again by this copy, which asks nothing more.
@@ -3084,8 +3101,10 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   assert(r2.stopped && ran.join() === "close", "Q closes");
   // The hint line's keys: the table's, the layout's and a pane's.
   const { barKeys, KEYS } = w.mod.keys;
-  assert.deepEqual(barKeys("layout").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "|", "q", "Q", "W", ",", "!", "esc"]);
-  assert.deepEqual(barKeys("pane").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "i", "q", "Q", "W", ",", "!", "esc"]);
+  // (The comets pass: f the search bar and { } the comet count listed; e and A named by the chips' and the whole-space
+  // button's words, as the hint line has room for two more at 1800 px.)
+  assert.deepEqual(barKeys("layout").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "f", "{ }", "+ -", "0", "\u23ce", "|", "q", "Q", "W", ",", "!", "esc"]);
+  assert.deepEqual(barKeys("pane").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "f", "{ }", "+ -", "0", "\u23ce", "i", "q", "Q", "W", ",", "!", "esc"]);
   for (const x of KEYS) assert(m.does[x.does], `${x.does}: an action the monitor has`);
   assert(text(w.byId("comet-hint")).includes("< >nesting"), `the hint line lists them: ${text(w.byId("comet-hint"))}`);
   noErrors(w);
@@ -3719,7 +3738,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
   await S.closeCopy(w.root);
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null }, "forgotten but the nesting, after the copy's end too");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null, whole: true }, "forgotten but the nesting (and the view), after the copy's end too");
 }
 {
   // An open that failed (no_space, Herdr's list just behind: open again 10 s later), then q while close is slow:
@@ -4156,7 +4175,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   for (const p of ["src/x/y/out", "src/x/y/big", "build", ".git", "target"]) assert(!asked().includes(p), `off: ${p} stays shut (${asked()})`);
   await w.key(">", { key_char: ">" });
   assert(m.nav.nestNow() === 4 && text(w.byId("hint-text")).startsWith("4 levels of boxes: as deep as the folders in rift go"), "off: > stops at space.depth");
-  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4 }], "the nesting written as it changed (no eye while off)");
+  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4, whole: true }], "the nesting written as it changed (no eye while off)");
   // On, with `.`: up to space.depth_all; the ignored and git folds open, not the big ones.
   writes.length = 0;
   const r = await w.key(".", { key_char: "." });
@@ -4166,7 +4185,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   for (const p of ["src/x/y/big", "target"]) assert(!asked().includes(p), `on: ${p} stays shut, big or over 40 files (${asked()})`);
   assert(opv(icon(), "text_color") === w.mod.look.FG && opv(eye(), "border_color") !== w.mod.look.FRAME_STROKE, "lit while on");
   assert(text(w.byId("hint-text")).startsWith("Folders git ignores and .git now count in the nesting"), text(w.byId("hint-text")));
-  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4, all: true }], "written once, with the nesting");
+  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4, all: true, whole: true }], "written once, with the nesting");
   await w.key(">", { key_char: ">" });
   assert(m.nav.nestNow() === 5, "on: > goes to space.depth_all");
   await w.key(">", { key_char: ">" });
@@ -4182,7 +4201,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w.frame();
   assert(m.nav.all === false && m.nav.nest === 4 && m.nav.nestNow() === 4, `off above space.depth: down to it (${m.nav.nest})`);
   for (const p of ["src/x/y/out", "build", ".git"]) assert(!asked().includes(p), `off again: ${p} shut (${asked()})`);
-  assert.deepEqual(writes.at(-1), { folder: "", sel: null, nest: 4 }, "written without the eye");
+  assert.deepEqual(writes.at(-1), { folder: "", sel: null, nest: 4, whole: true }, "written without the eye");
   // A press on the eye is the eye's, not the canvas's (no drag, no pick under it).
   const look = w.mod.look, cv = m.canvas, nw = w.mod.draw.nestWidths(m.nav.nestNow())[cv.corners().nest];
   assert(cv.covered({ x: look.NEST_IN + nw + w.mod.draw.EYE_GAP + 6, y: cv.h - look.NEST_IN - 6 }), "the eye's spot is over the canvas");

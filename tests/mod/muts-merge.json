@@ -200,7 +200,7 @@
  [
   "M33 the strip's circles without trails",
   "layout.js",
-  "  for (const c of stripCircles) if (!c.pr.outside) trail(c, c.pr);\n",
+  "  for (const c of stripCircles) if (!c.pr.outside && !V?.dim.has(c.id)) trail(c, c.pr);\n",
   ""
  ],
  [
@@ -482,8 +482,8 @@
  [
   "T12 the eye not kept",
   "nav.js",
-  "nest: this.nest, ...(this.all ? { all: true } : {}) }; }",
-  "nest: this.nest }; }"
+  "nest: this.nest, ...(this.all ? { all: true } : {}), ...(this.m.filters?.place() ?? {}) }; }",
+  "nest: this.nest, ...(this.m.filters?.place() ?? {}) }; }"
  ],
  [
   "T13 the eye not restored",

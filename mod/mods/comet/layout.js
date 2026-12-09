@@ -281,7 +281,8 @@ export function layout(pic, o = {}) {
   // outside boxes among themselves (DESIGN.md §3).
   const all = pic.files ?? [];
   // (A loop, not Math.max(...list): Herdr's engine refuses a call with over 65,535 arguments.)
-  const topOf = (list, keep) => { let t = 0; for (const f of list) if (keep(f)) t = Math.max(t, f.score ?? 0); return t; };
+  // (Only against the boxes drawn: the visible set's, view.js.)
+  const topOf = (list, keep) => { let t = 0; for (const f of list) if (keep(f) && (!V?.boxes || V.boxes.has(f.path))) t = Math.max(t, f.score ?? 0); return t; };
   const topFile = topOf(all, f => !f.folder), topDir = topOf(all, f => f.folder), topOut = topOf(pic.outside ?? [], () => true);
 
   const isFolded = n => Boolean(n.entry?.folded) || folded.has(n.path) || nested(n);
