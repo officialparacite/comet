@@ -1,0 +1,29 @@
+#!/bin/sh
+# A fake /usr/bin/install for comet's tests: root's install paste and
+# comet.pipes run against a pretend root as you, who may not give a file to
+# root, so this leaves out -o and -g (the log in $FAKE_LAUNCHD says which
+# owner was asked for), then runs the real one.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+asked= owner=
+for a in "$@"; do
+  shift
+  case $asked in
+    o)
+      owner=$a
+      asked=
+      continue
+      ;;
+    g)
+      asked=
+      continue
+      ;;
+  esac
+  case $a in
+    -o) asked=o ;;
+    -g) asked=g ;;
+    *) set -- "$@" "$a" ;;
+  esac
+done
+[ -z "${FAKE_LAUNCHD:-}" ] || printf 'install owner=%s %s\n' "${owner:-none}" "$*" >> "$FAKE_LAUNCHD/log"
+exec /usr/bin/install "$@"

@@ -10,13 +10,16 @@ Herdr; the mod asks it for pictures with `comet-core next`. `replay` runs it on 
 
 ```sh
 cargo build --release            # target/release/comet-core and comet-scrub
-cargo test                       # the rules, replay over tests/fixtures, serve on fakes (about 15 s)
+cargo test                       # the rules, replay over tests/fixtures, serve, doctor and the install on fakes
 ```
 
 `tests/serve.rs` runs serve on a fake system in a temp folder: fake pipes, fake `hc` and
-`herdr-app` scripts, the test writing eslogger's lines itself. It never uses the real
-`/var/run/comet`, `~/.config/comet` or `~/.local/state/comet`. Its speed test prints what it
-measured:
+`herdr-app` scripts, the test writing eslogger's lines itself. `tests/install.rs` and
+`tests/doctor.rs` (the Mac's) run watch/mac/README.md's sudo pastes, `install-engine.sh` and
+doctor on a fake Mac (`tests/fake/`): a pretend root folder, a fake home, and a fake `launchctl`
+that loads, prints and refuses as the real one does. None of them uses the real
+`/var/run/comet`, `/Library/LaunchDaemons`, `~/Library/LaunchAgents`, `~/.config/comet` or
+`~/.local/state/comet`, or the real launchd. serve's speed test prints what it measured:
 
 ```sh
 cargo test --release --test serve serve_speed -- --nocapture       # COMET_SPEED_EVENTS=200000 for more
@@ -48,7 +51,8 @@ terminal, written for people). The codes: `no_engine` (serve isn't running), `no
 `bad_settings`, `running` (another serve reads the pipes already), `io` (a file or folder couldn't
 be read or written, or `next` ran past its wait while the space's folder was still being listed).
 
-- **`serve`** is the engine. Its launch agent runs it at login (`watch/mac/install-engine.sh`).
+- **`serve`** is the engine. Its launch agent runs the installed copy,
+  `~/.local/libexec/comet/comet-core`, at login (`watch/mac/install-engine.sh`).
   It listens on `~/.local/state/comet/sock` (the folder made mode 700), reads Herdr (`hc events
   --json` and `hc events --json --doc herdr-app` as children, started again when they end;
   `herdr-app ls` and `hc ls --json` again on each change and every minute), and reads each
@@ -56,7 +60,9 @@ be read or written, or `next` ran past its wait while the space's folder was sti
   (25 s without a call: closed) or while it's watched all the time; then serve opens the pipe,
   makes the want file, touches it every 20 s, and removes it when no space needs the watcher, and
   when it stops (TERM, INT or HUP). It sees settings.json and always.json change within a second.
-  It logs errors only, on stderr, never a path. One serve at a time reads the pipes.
+  It logs errors only, on stderr, never a path; an error that ends it goes to stderr too, besides
+  its JSON on stdout (under the agent: serve.err, which doctor reads). One serve at a time reads
+  the pipes.
 - **`next`** prints the space's picture (DESIGN.md §7) as soon as there's one newer than SEQ, or
   the current one after the wait (20 s, at most 60). `at` is when it was made. `--unfold PATH`
   (any number, as the picture spells it): a folder the engine folds, its own entries listed in
@@ -70,12 +76,20 @@ be read or written, or `next` ran past its wait while the space's folder was sti
   two changes at once both land. `settings` lists the kinds (close "exact changes", write "every
   write", readdir "folder listings", stat "file details"): `installed` (its pipe is there), `rate`
   (events a second over the last minute while it's on and serve reads it, else null), `cost`.
-- **`doctor`** checks every piece and says what's missing: the watcher's jobs in
-  `/Library/LaunchDaemons`, its folder, the pipes and `user/` with their owners and modes, the
-  state folder, the engine, events arriving once a want file is there (Full Disk Access; with
-  serve running serve wants the watcher a few seconds, else doctor opens the pipe and makes the
-  want file itself, and removes it after; `--quick` skips this), Herdr answering, the launch agent,
-  the installed link, the settings. One line a check in a terminal.
+- **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
+  `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print
+  system/JOB`: every job loaded, with its file's arguments, comet.stop stopping and comet.pipes
+  making the pipe of every kind installed), its folder, the pipes and `user/` with their owners
+  and modes, the errors eslogger wrote (`watch*.err`), the state folder, the engine, the launch
+  agent (its file runs the installed copy, and `launchctl print gui/UID/comet.engine`: loaded,
+  running, how it last ended, a serve that keeps ending, serve.err's last line), events arriving
+  once a want file is there (Full Disk Access; with serve running serve wants the watcher a few
+  seconds, else doctor opens the pipe and makes the want file itself, never following what's
+  there, and removes it after; `--quick` skips this and says `skipped`), each open or always-on
+  space's folder as serve listed it (`listing` in its status; what to do when macOS refused it),
+  Herdr answering, the installed copy and its link, the settings. Each check is `{"name", "ok",
+  "say"}`, and a check not made this time has `"skipped": true` (and `ok` false). One line a
+  check in a terminal.
 
 ```sh
 $ comet-core next --space sp1 --after 1 --wait 2
@@ -87,10 +101,10 @@ $ comet-core seen --space sp1
 $ comet-core settings kind close on
 {"comet":1,"kind":"settings","trail":8,"kinds":[{"kind":"close","name":"exact changes","on":true,
  "installed":true,"rate":null,"cost":"about 14% of one core"},...]}
-$ comet-core doctor
-ok      watcher's jobs: comet.pipes, comet.watch and comet.stop are in /Library/LaunchDaemons, root's; ...
-ok      events: events came 103 ms after the want file
-MISSING launch agent: ~/Library/LaunchAgents/comet.engine.plist isn't there: watch/mac/install-engine.sh puts it there
+$ comet-core doctor --quick
+MISSING watcher's jobs: comet.watch.write: the file is there but launchd hasn't loaded it; comet.stop, as loaded, doesn't stop comet.watch.write: watch/mac/README.md's install paste installs and loads them all (it needs sudo)
+ok      launch agent: comet.engine runs ~/.local/libexec/comet/comet-core serve (pid 4501), as its file says
+skipped events: skipped (--quick): no want file made to see events come
 ...
 ```
 
@@ -106,10 +120,13 @@ Places and programs, for tests and odd setups: `$COMET_CONFIG` (`~/.config/comet
 own). Timings: `$COMET_RENEW_MS` (20000), `$COMET_IDLE_MS` (25000), `$COMET_MAINTAIN_MS` (10000),
 `$COMET_LISTING_MS` (5000: how long past its wait `next` waits for a folder still being listed),
 `$COMET_PROBE_MS` (8000), and for tests `$COMET_SLOW_LISTING_MS` (each listing that much slower);
-`$COMET_ROOT_UID` (0) is who doctor counts as root.
+`$COMET_ROOT_UID` (0) is who doctor counts as root, `$COMET_LAUNCHCTL` (`/bin/launchctl`) the
+launchctl it asks.
 
 `tests/live-check.sh` (the repo's) runs serve on the real pipes during a real cargo test, for
-phase 2's live check.
+phase 2's live check. `tests/agent-check.sh` checks the launch agent once it's installed:
+launchd's view of it, doctor, and the time from a file written in the terminal's space to the
+picture that shows it, through the agent's own serve.
 
 ## Replay
 

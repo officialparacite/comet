@@ -86,6 +86,13 @@ fn main() {
     if let Err(e) = work(&args, json_errors) {
         if json_errors {
             println!("{}", e.json());
+            // serve's errors go to stderr too: under its launch agent stdout
+            // is /dev/null and stderr is serve.err, which doctor reads. They
+            // are fixed sentences, never a path.
+            if args.iter().find(|a| *a != "--json").is_some_and(|c| c == "serve") {
+                let help = e.help.as_deref().map(|h| format!(" ({h})")).unwrap_or_default();
+                eprintln!("comet-core serve: {}{help}", e.message);
+            }
         } else {
             eprintln!("{:?}", miette::Report::new(e));
         }

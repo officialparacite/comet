@@ -2,7 +2,8 @@
 //! fake pipes (FIFOs in a temp folder, `$COMET_RUN`), fake `hc` and
 //! `herdr-app` (small scripts reading files the test writes), the socket's
 //! commands, want files made, renewed and removed, a terminal added and
-//! removed live, settings reloaded, doctor. The test plays eslogger: it
+//! removed live, settings reloaded (doctor's tests: tests/doctor.rs). The
+//! test plays eslogger: it
 //! writes event lines into the pipe once the want file is there. Never the
 //! real /var/run/comet, ~/.config/comet or ~/.local/state/comet.
 use comet_core::temp::TempDir;
@@ -488,79 +489,6 @@ fn serve_reloads_its_settings() {
     assert!(f.next(&["--wait", "0"])["procs"].is_array());
     assert!(f.log().contains("settings.json can't be used"), "{}", f.log());
     f.run_ok(&["settings", "kind", "close", "off"]).map(|_| ()).unwrap_or(());
-    assert!(f.stop().success());
-}
-
-#[test]
-fn doctor_on_a_fake_system() {
-    let mut f = Fake::new("doctor");
-    let daemons = f.root.join("daemons");
-    for job in ["comet.pipes", "comet.watch", "comet.stop", "comet.watch.close"] {
-        std::fs::write(daemons.join(format!("{job}.plist")), "<plist/>").unwrap();
-        chmod(&daemons.join(format!("{job}.plist")), 0o644);
-    }
-    std::fs::write(f.root.join("agents/comet.engine.plist"), "<string>/x/.local/bin/comet-core</string>").unwrap();
-    std::os::unix::fs::symlink(BIN, f.root.join("bin/comet-core")).unwrap();
-    // A fake eslogger: once a want file is there, a line comes in the pipe.
-    let fake_watcher = |run: PathBuf| {
-        std::thread::spawn(move || {
-            let t = Instant::now();
-            while !run.join("user/want").exists() && t.elapsed() < Duration::from_secs(15) {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            use std::io::Write;
-            let l = line(1, 77, 1, now_ms() - 1_000, "/bin/ls", json!({"exit": {"stat": 0}}));
-            if let Ok(mut w) = std::fs::OpenOptions::new().write(true).open(run.join("events.pipe")) {
-                let _ = writeln!(w, "{l}");
-            }
-        })
-    };
-    // No serve: doctor makes the want file itself, and removes it after.
-    let watcher = fake_watcher(f.run.clone());
-    let d = f.run_ok(&["doctor"]).unwrap();
-    watcher.join().unwrap();
-    let checks: Vec<(String, bool)> = d["checks"].as_array().unwrap().iter().map(|c| (c["name"].as_str().unwrap().to_string(), c["ok"].as_bool().unwrap())).collect();
-    let names: Vec<&str> = checks.iter().map(|c| c.0.as_str()).collect();
-    assert_eq!(names, ["watcher's jobs", "watcher's folder", "pipes", "want folder", "state folder", "engine", "events", "Herdr", "launch agent", "installed", "settings"]);
-    let failing: Vec<&str> = checks.iter().filter(|c| !c.1).map(|c| c.0.as_str()).collect();
-    assert_eq!(failing, ["state folder", "engine"], "{d}");
-    assert!(!f.run.join("user/want").exists(), "doctor removed its want file");
-    // A serve with a state folder of its own reads the pipes: doctor doesn't
-    // read them beside it (it would take some of its lines).
-    let other = f.root.join("state2");
-    let mut foreign = f.command(&["serve"]).env("COMET_STATE", &other).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-    wait_for("the other serve", Duration::from_secs(10), || {
-        comet_core::proto::ask(&other.join("sock"), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
-    });
-    let d = f.run_ok(&["doctor"]).unwrap();
-    let events = d["checks"].as_array().unwrap().iter().find(|c| c["name"] == "events").unwrap().clone();
-    assert_eq!(events["ok"], false);
-    assert!(events["say"].as_str().unwrap().contains("another comet-core serve reads the pipes"), "{events}");
-    let _ = foreign.kill();
-    let _ = foreign.wait();
-    // With serve running, every check passes: serve probes for doctor.
-    f.start();
-    let watcher = fake_watcher(f.run.clone());
-    let d = f.run_ok(&["doctor"]).unwrap();
-    watcher.join().unwrap();
-    let failing: Vec<&Value> = d["checks"].as_array().unwrap().iter().filter(|c| c["ok"] != true).collect();
-    assert!(failing.is_empty(), "{failing:?}");
-    let say = |name: &str| d["checks"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap()["say"].as_str().unwrap().to_string();
-    assert!(say("events").starts_with("events came"), "{}", say("events"));
-    assert!(say("pipes").contains("events.pipe, close.pipe yours, 600"), "{}", say("pipes"));
-    // Pieces missing or wrong are said plainly.
-    std::fs::remove_file(daemons.join("comet.stop.plist")).unwrap();
-    chmod(&f.run.join("user"), 0o755);
-    f.run_ok(&["settings", "kind", "write", "on"]).unwrap();
-    let d = f.run_ok(&["doctor", "--quick"]).unwrap();
-    let get = |name: &str| d["checks"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap().clone();
-    assert_eq!(get("watcher's jobs")["ok"], false);
-    assert!(get("watcher's jobs")["say"].as_str().unwrap().contains("comet.stop not in"), "{}", get("watcher's jobs"));
-    assert_eq!(get("want folder")["ok"], false);
-    assert_eq!(get("pipes")["ok"], false, "write is on and has no pipe: {}", get("pipes"));
-    assert!(get("pipes")["say"].as_str().unwrap().contains("write.pipe isn't there: its watcher's job isn't installed"), "{}", get("pipes"));
-    assert_eq!(get("events")["say"], "not checked (--quick)");
-    // In a terminal it's a line a check (here: the same, as text, with --quick).
     assert!(f.stop().success());
 }
 
