@@ -32,6 +32,7 @@ import { props, shared, setShared, run, layouts, nextCommand, checking, home, fo
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
 import { mapContent, circlesContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
 import { Canvas } from "./canvas.js";
+import { Hues } from "./hues.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { Nav, isFolder, isFile, byEngine } from "./nav.js";
@@ -109,6 +110,8 @@ export class Monitor {
     // What the hint line says, where the keys go, while comet-core is slow or not ready (the map keeps its picture).
     this.lag = null;
     this.pic = null;
+    // A color per process, kept while this monitor is open (hues.js): not shared, each copy its own.
+    this.hues = new Hues();
     this.base = 0;
     this.got = 0;
     this.seq = null;
@@ -246,7 +249,10 @@ export class Monitor {
     const before = this.pic;
     this.pic = pic;
     let L;
-    try { L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts() }); } catch (err) { this.pic = before; throw err; }
+    // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
+    const hues = this.hues.copy();
+    try { hues.take(pic, base); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts() }); } catch (err) { this.pic = before; throw err; }
+    this.hues = hues;
     this.base = base;
     this.got = got;
     this.L = L;
@@ -279,7 +285,10 @@ export class Monitor {
   }
   relayout() {
     if (!this.pic) { this.L = null; return; }
-    this.L = this.canvas.lay(this.pic, { width: this.mapW, now: this.now(), ...this.nav.opts() });
+    const now = this.now();
+    // (A circle that has left the map since the picture came frees its hue.)
+    this.hues.take(this.pic, now);
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts() });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a

@@ -2,8 +2,8 @@
 // is on (DESIGN.md §2: "~/.ssh/id_ed25519 · read 4 s ago by cat (pid 5120),
 // which kiro ran · outside rift"), and what the Inspector lists. Plain data
 // in, plain data out: no Herdr calls.
-import { KIND, DIM, RED, ago, clock, num, timeOfDay, baseName } from "./look.js";
-import { familyColor } from "./layout.js";
+import { DIM, RED, ago, clock, num, timeOfDay, baseName, touchColor } from "./look.js";
+import { procColor } from "./hues.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
 // Control characters (a file name may hold a bell or a newline) drawn as
@@ -79,7 +79,7 @@ export function hintFor(it, pic, now) {
 // What the Inspector shows for a circle.
 export function inspectProc(pr, pic, L, now) {
   const byId = procsById(pic), up = chain(pr, byId), space = pic?.space ?? {};
-  const color = familyColor(pr, space.agents);
+  const color = procColor(pr);
   const argv = pr.argv ?? [];
   const words = argv.length ? [baseName(argv[0]), ...argv.slice(1)] : [pr.name];
   const more = (pr.argc ?? argv.length) > argv.length ? ` \u2026 (+${num(pr.argc - argv.length)})` : "";
@@ -91,11 +91,11 @@ export function inspectProc(pr, pic, L, now) {
   if (!pr.running && pr.ended) rows.push(["ended", [`${said(now - pr.ended)}`]]);
   const kids = (pic?.procs ?? []).filter(p => p.parent === pr.id)
     .sort((a, b) => Number(b.running) - Number(a.running) || a.started - b.started)
-    .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: familyColor(p, space.agents) }));
+    .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: procColor(p) }));
   const files = (pr.files ?? []).map(([path, count, last]) => {
     const it = L?.where?.(path) ?? null, did = it?.did ?? it?.entry?.did ?? null;
     return { path, name: shown(path) + (it?.kind === "folded" && !String(path).endsWith("/") ? "/" : ""), count, last, ago: ago(now - last),
-      color: it?.sensitive ? RED : did ? KIND[did] : DIM, out: it?.kind === "out" || /^[~$/]/.test(String(path)), it };
+      color: it?.sensitive ? RED : touchColor(it) ?? DIM, out: it?.kind === "out" || /^[~$/]/.test(String(path)), it };
   });
   return {
     kind: "proc", id: pr.id, title: shown(pr.name), color, running: Boolean(pr.running), count: pr.count ?? 1,
@@ -110,7 +110,7 @@ export function inspectProc(pr, pic, L, now) {
 // What the Inspector shows for a box: a file, a folder, an outside box.
 export function inspectBox(it, pic, now) {
   const byId = procsById(pic), e = it.entry ?? {};
-  const color = it.sensitive ? RED : e.did ? KIND[e.did] : DIM;
+  const color = it.sensitive ? RED : touchColor(it) ?? DIM;
   const rows = [];
   const folder = it.kind === "card" || it.kind === "folded" || (it.kind === "else" && it.folder);
   if (it.kind === "else" && it.group) rows.push(["touched", [`${plural(it.touched, "file")} in it`]]);
@@ -126,7 +126,7 @@ export function inspectBox(it, pic, now) {
   const whoRows = (e.who ?? []).map(([id, did, count, last]) => {
     const pr = byId.get(id);
     return { id, name: pr ? shown(pr.name) : "gone", pid: pr?.pid ?? null, did, count, last, ago: ago(now - last),
-      color: pr ? familyColor(pr, pic?.space?.agents) : DIM, word: DID[did] ?? did, known: Boolean(pr) };
+      color: pr ? procColor(pr) : DIM, word: DID[did] ?? did, known: Boolean(pr) };
   });
   return { kind: it.kind, path: it.path, title: shown(it.kind === "out" ? it.path : baseName(it.path)) + (folder ? "/" : ""),
     full: shown(it.path), color, did: e.did ?? null, rows, who: whoRows, folded: it.kind === "folded" };
@@ -137,7 +137,7 @@ export function inspectSpace(pic, now) {
   const space = pic?.space ?? {};
   const list = (pic?.procs ?? []).filter(p => p.at || (p.files ?? []).length)
     .sort((a, b) => Number(b.running) - Number(a.running) || b.started - a.started)
-    .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: familyColor(p, space.agents),
+    .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: procColor(p),
       when: p.running ? clock(now - p.started) : ago(now - (p.ended ?? now)) }));
   return { kind: "space", title: shown(space.name ?? ""), procs: list, alerts: (pic?.alerts ?? []).length, unseen: pic?.unseen ?? 0 };
 }

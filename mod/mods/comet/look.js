@@ -8,10 +8,21 @@ export const BG = "#0a100d", HEADER_BG = "#0c1510", HEADER_LINE = "#1c2b22", FRA
   FG = "#c8f7d3", MUTED = "#9fc7aa", DIM = "#6f9a7e",
   AMBER = "#ffb547", CYAN = "#6fe3d3", GREEN = "#7ee2a0", RED = "#ff6b6b", VIOLET = "#b48cff", WHITE = "#e8efe9",
   SENS_BG = "#1a0e0e", SENS_TEXT = "#ffd6d6", GRAY = "#7d8a83", CLEAR = "#00000000";
-// What was done: read, written, new (made while watched).
-export const KIND = { read: CYAN, write: AMBER, new: GREEN };
-// Other agents' families, in the order their terminals appeared (DESIGN.md §2).
-export const OTHERS = ["#6ec1ff", "#ff8fd1", "#f5e27a"];
+// The color a touched box takes, the one rule for every box, folder, strip box and Inspector row (the owner's
+// choice, Dec 10 2026: color always means which process): the color of the process that touched it last
+// (`by`, which layout.js sets: hues.js lastBy), neutral when that process isn't known any more; null when
+// untouched. What was done shows as an icon (DID_ICON); sensitive files and alerts stay red.
+export const touchColor = x => x?.did ? x.by ?? DIM : null;
+// A color per process (the owner, Dec 10 2026: "each process should be it's own color"): the hues circles take
+// (hues.js), in the order they're handed out, the most different first. Bright enough on BG, none red (alerts,
+// sensitive files) or gray (outsiders' rings). A hue named in LEAVE_OUT isn't handed out (none: boxes take
+// their processes' colors, so every hue but red and gray is free for processes).
+export const HUES = [
+  ["violet", VIOLET], ["amber", AMBER], ["sky", "#6ec1ff"], ["pink", "#ff8fd1"], ["green", GREEN],
+  ["yellow", "#f5e27a"], ["cyan", CYAN], ["white", WHITE], ["periwinkle", "#8f9dff"], ["lime", "#c6f06a"],
+];
+export const LEAVE_OUT = [];
+export const PALETTE = HUES.filter(([name]) => !LEAVE_OUT.includes(name)).map(([, color]) => color);
 
 // Everything is the mockup's size times U, as RAM draws at 1.25: at the
 // owner's zoom (0.7) the window then shows about the mockup's scale.
@@ -111,4 +122,8 @@ export const ICON = {
   chevron: "mods/comet/icons/chevron.svg", check: "mods/comet/icons/check.svg", close: "mods/comet/icons/close.svg",
   minus: "mods/comet/icons/minus.svg", plus: "mods/comet/icons/plus.svg", pin: "mods/comet/icons/pin.svg",
   dock: "mods/comet/icons/dock.svg", left: "mods/comet/icons/chevron-left.svg", expand: "mods/comet/icons/expand.svg",
+  pencil: "mods/comet/icons/pencil.svg",
 };
+// What was done to a box, as a small icon beside its name (its color says who): read an eye, written a pencil,
+// new a plus (the most done: new over written over read).
+export const DID_ICON = { read: ICON.eye, write: ICON.pencil, new: ICON.plus };

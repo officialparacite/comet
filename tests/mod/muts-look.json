@@ -1,0 +1,230 @@
+[
+ [
+  "comment only (must survive)",
+  "layout.js",
+  "// A trail's line width at T (0 its oldest step, 1 its newest): thin where it started, wider toward its circle.",
+  "// A trail's line width at T (0 its oldest step, 1 its newest): thin where it began, wider toward its circle."
+ ],
+ [
+  "trail steps dashed again",
+  "draw.js",
+  "const p = PathBuilder.stroke(widthOf(s.d, V)).move_to(",
+  "const p = PathBuilder.stroke(widthOf(s.d, V)).dash_array([2, 8]).move_to("
+ ],
+ [
+  "older steps dashed again",
+  "draw.js",
+  "let p = PathBuilder.stroke(widthOf(t.older.d, V)), ex",
+  "let p = PathBuilder.stroke(widthOf(t.older.d, V)).dash_array([2, 8]), ex"
+ ],
+ [
+  "ties dashed again",
+  "canvas.js",
+  "curve(PathBuilder.stroke(t.d), t)",
+  "curve(PathBuilder.stroke(t.d).dash_array([2, 8]), t)"
+ ],
+ [
+  "older ties dashed again",
+  "canvas.js",
+  "let path = PathBuilder.stroke(o.d), any",
+  "let path = PathBuilder.stroke(o.d).dash_array([2, 8]), any"
+ ],
+ [
+  "line not wider toward the circle",
+  "layout.js",
+  "export const lineW = t => (1.2 + 1.8 * t) * U;",
+  "export const lineW = t => (1.2 + 0 * t) * U;"
+ ],
+ [
+  "line reaches the circle (no head gap)",
+  "layout.js",
+  "cut = back.total - HEAD_GAP;",
+  "cut = back.total;"
+ ],
+ [
+  "a round dot per step again",
+  "draw.js",
+  "    out.push(window.paint_path(p, s.color).absolute()",
+  "    out.push(div().absolute().left(s.x0 * z).top(s.y0 * z).size(4).rounded_full().bg(s.color));\n    out.push(window.paint_path(p, s.color).absolute()"
+ ],
+ [
+  "line thinner than 1.2 px far out",
+  "draw.js",
+  "export const widthOf = (d, V) => Math.max(1.2, d * V.z);",
+  "export const widthOf = (d, V) => Math.max(0.2, d * V.z);"
+ ],
+ [
+  "trail not in its circle's color",
+  "layout.js",
+  "if (end) steps.push({ x0: p.x, y0: p.y, cx: ctlEnd.x, cy: ctlEnd.y, x1: end.x, y1: end.y, d, o: op, color });",
+  "if (end) steps.push({ x0: p.x, y0: p.y, cx: ctlEnd.x, cy: ctlEnd.y, x1: end.x, y1: end.y, d, o: op, color: \"#e8efe9\" });"
+ ],
+ [
+  "palette with red",
+  "look.js",
+  "[\"lime\", \"#c6f06a\"],",
+  "[\"lime\", \"#c6f06a\"], [\"red\", \"#ff6b6b\"],"
+ ],
+ [
+  "a hue left out",
+  "look.js",
+  "export const LEAVE_OUT = [];",
+  "export const LEAVE_OUT = [\"amber\"];"
+ ],
+ [
+  "a name's old hue not given back",
+  "hues.js",
+  "if (was != null && this.users[was] === 0) return was;",
+  "if (false) return was;"
+ ],
+ [
+  "the last free hue, not the first",
+  "hues.js",
+  "const free = this.users.indexOf(0);",
+  "const free = this.users.lastIndexOf(0);"
+ ],
+ [
+  "the hue freed most recently",
+  "hues.js",
+  "(this.users[h] === this.users[best] && this.freed[h] < this.freed[best])",
+  "(this.users[h] === this.users[best] && this.freed[h] > this.freed[best])"
+ ],
+ [
+  "a second circle on a hue while others have none",
+  "hues.js",
+  "if (this.users[h] < this.users[best] || (this.users[h] === this.users[best] && this.freed[h] < this.freed[best])) best = h;",
+  "if (this.freed[h] < this.freed[best]) best = h;"
+ ],
+ [
+  "an exec takes a new hue",
+  "hues.js",
+  "      let h = this.of.get(pr.id);\n      if (h == null) {",
+  "      let h = this.of.get(pr.id);\n      if (h != null && this.byName.get(pr.name) !== h) h = null;\n      if (h == null) {"
+ ],
+ [
+  "outsiders take hues",
+  "hues.js",
+  "if (!pr.outside && pr.at && (pr.running",
+  "if (pr.at && (pr.running"
+ ],
+ [
+  "outsiders not gray",
+  "hues.js",
+  "export const procColor = pr => pr?.outside ? GRAY : pr?.hue ?? DIM;",
+  "export const procColor = pr => pr?.hue ?? DIM;"
+ ],
+ [
+  "an ended circle keeps its hue past 5 s",
+  "hues.js",
+  "now - pr.ended < KEEP_MS))) live.add(pr.id);",
+  "now - pr.ended < 2 * KEEP_MS))) live.add(pr.id);"
+ ],
+ [
+  "hues not freed without a new picture",
+  "main.js",
+  "    this.hues.take(this.pic, now);\n",
+  "\n"
+ ],
+ [
+  "boxes colored by what was done again",
+  "look.js",
+  "export const touchColor = x => x?.did ? x.by ?? DIM : null;",
+  "export const touchColor = x => x?.did ? ({ read: \"#6fe3d3\", write: \"#ffb547\", new: \"#7ee2a0\" })[x.did] : null;"
+ ],
+ [
+  "the first toucher's color, not the last",
+  "hues.js",
+  "(Number(w[3]) || 0) > (Number(best[3]) || 0)",
+  "(Number(w[3]) || 0) < (Number(best[3]) || 0)"
+ ],
+ [
+  "written shown as new",
+  "look.js",
+  "export const DID_ICON = { read: ICON.eye, write: ICON.pencil, new: ICON.plus };",
+  "export const DID_ICON = { read: ICON.eye, write: ICON.plus, new: ICON.plus };"
+ ],
+ [
+  "no icon on boxes",
+  "draw.js",
+  "    const icon = DID_ICON[b.did] ?? null;\n    if (icon) out.push(",
+  "    const icon = null;\n    if (icon) out.push("
+ ],
+ [
+  "the icon not in the box's color",
+  "draw.js",
+  ".text_color(b.sensitive ? SENS_TEXT : c).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s));",
+  ".text_color(b.sensitive ? SENS_TEXT : FG).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s));"
+ ],
+ [
+  "a folded field not in its toucher's color",
+  "layout.js",
+  "color = touchColor(it) ?? DIM;",
+  "color = touchColor(e) ?? DIM;"
+ ],
+ [
+  "the strip's boxes without their toucher",
+  "layout.js",
+  "depth: 2, by: lastBy(e, byId) };",
+  "depth: 2 };"
+ ],
+ [
+  "the Inspector's who word by what was done",
+  "draw.js",
+  "div().flex_none().text_size(12 * U).text_color(x.color).child(`${x.word}",
+  "div().flex_none().text_size(12 * U).text_color(touchColor(x) ?? DIM).child(`${x.word}"
+ ],
+ [
+  "a process's read count by what was done",
+  "draw.js",
+  "card(D.read.n, \"read\", D.read.out, D.color, 0.13)",
+  "card(D.read.n, \"read\", D.read.out, CYAN, 0.13)"
+ ],
+ [
+  "a sensitive file in its toucher's color",
+  "draw.js",
+  "let el = at().bg(SENS_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : RED);",
+  "let el = at().bg(SENS_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : touchColor(b) ?? RED);"
+ ],
+ [
+  "the opener notes comet as where it came from",
+  "comet-open/main.js",
+  "if (typeof from === \"string\" && from && from !== MONITOR) setShared(BACK, from);",
+  "if (typeof from === \"string\" && from) setShared(BACK, from);"
+ ],
+ [
+  "the opener stays open when the switch fails",
+  "comet-open/main.js",
+  "try { openMonitor(); } finally { closeOverlay(overlay); }",
+  "openMonitor(); closeOverlay(overlay);"
+ ],
+ [
+  "the opener acts under check",
+  "comet-open/main.js",
+  "if (!overlay) return;",
+  "if (false) return;"
+ ],
+ [
+  "the opener switches elsewhere",
+  "comet-open/main.js",
+  "export const MONITOR = \"comet\", BACK = \"comet.back\";",
+  "export const MONITOR = \"ram\", BACK = \"comet.back\";"
+ ],
+ [
+  "comet's own palette entry back",
+  "mod.json",
+  "\"focusable\": true",
+  "\"focusable\": true, \"palette\": [{ \"title\": \"Space monitor\", \"command\": \"layout.switch\", \"args\": { \"name\": \"comet\" } }]"
+ ],
+ [
+  "the opener's window takes a size",
+  "comet-open/mod.json",
+  "{ \"kind\": \"window\", \"frame\": \"none\" }",
+  "{ \"kind\": \"window\", \"frame\": \"none\", \"width\": 300 }"
+ ],
+ [
+  "the opener's entry duplicates Herdr's",
+  "comet-open/mod.json",
+  "\"command\": \"mod.open\", \"args\": { \"name\": \"comet-open\" }",
+  "\"command\": \"layout.switch\", \"args\": { \"name\": \"comet\" }"
+ ]
+]

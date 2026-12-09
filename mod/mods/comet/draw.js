@@ -7,12 +7,14 @@ import { div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
-  FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, KIND, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
+  FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, touchColor, DID_ICON, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
   TOP_H, HINT_H, ICON, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, textW, fit, mix, alpha, num,
 } from "./look.js";
 import { shown } from "./words.js";
 
 export const NAME = 13 * U;
+// The icon for what was done to a box (look.js DID_ICON), beside its name.
+const ICON_S = 12 * U;
 // A part's hover and click (ACT: the monitor's): its hint, and the Inspector. On the canvas (ACT null) a part
 // has no handlers of its own: the canvas finds what's under the pointer itself and draws its light
 // (canvas.js), and the part keeps only its id (what the checks find it by).
@@ -46,7 +48,7 @@ const mixed = (a, b, t) => { const k = `${a}${b}${t}`; let c = MIXES.get(k);
 export function paint(L) {
   if (!L || L.painted) return L;
   for (const list of [L.boxes, L.oboxes]) for (const b of list) {
-    const c = b.did ? KIND[b.did] : null;
+    const c = touchColor(b);
     b.fill = b.sensitive ? SENS_BG : c ? mixed(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG;
     b.line = b.sensitive ? RED : c ? mixed(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE;
     b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ? mixed(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE;
@@ -102,10 +104,10 @@ function cardEl(c, act, sel, V = AT_100) {
 // trails. The count as comet-core gives it: "100,000+" when it stopped counting, none when it didn't count.
 // Far out the name stays at 9 px while the folder's title strip holds it; the rest comes with closer zooms.
 function cardTop(c, V = AT_100) {
-  const out = [], folded = c.kind === "folded", color = c.did ? KIND[c.did] : DIM, z = V.z;
+  const out = [], folded = c.kind === "folded", color = touchColor(c) ?? DIM, z = V.z;
   const badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? "+" : ""}` : null, bw = badge ? textW(badge, 11 * U) + 14 * U : 0;
   const s = V.label(NAME, TITLE), chev = folded && V.names;
-  const tx = (c.x + PAD + (chev ? 16 * U : 0)) * z, room = (c.w - 2 * PAD - (chev ? 16 * U : 0) - (bw ? bw + 8 * U : 0)) * z;
+  const tx = (c.x + PAD + (chev ? 16 * U : 0)) * z, room = (c.w - 2 * PAD - (chev ? 16 * U : 0) - (bw ? bw + 8 * U : 0) - (c.did && V.names ? ICON_S + 6 * U : 0)) * z;
   if (chev) out.push(svg(ICON.chevron).absolute().left((c.x + 14 * U) * z).top((c.y + 15 * U) * z).size(12 * U * z).text_color(MUTED));
   if (s && room >= 3 * s * 0.6) {
     const name = div().absolute().left(tx).top(nameTop(c.y, 12 * U, TITLE, s, V)).w(room).whitespace_nowrap().overflow_hidden()
@@ -113,6 +115,9 @@ function cardTop(c, V = AT_100) {
     out.push(c.gone ? name.line_through().opacity(0.6) : name);
   }
   if (c.bar > 0 && V.meters) out.push(meter(c.x + PAD, c.y + 33 * U, c.w - 2 * PAD, c.bar, MUTED, V));
+  // What was done in it, a small icon before its badge (or at its top right), in its color (who did it).
+  if (c.did && DID_ICON[c.did] && V.names) out.push(svg(DID_ICON[c.did]).absolute().left((c.x + c.w - PAD - (bw ? bw + 6 * U : 0) - ICON_S) * z)
+    .top((c.y + 12 * U + (20 * U - ICON_S) / 2) * z).size(ICON_S * z).text_color(color).opacity(0.5 + 0.5 * (c.s ?? 0)));
   if (badge) out.push(div().absolute().left((c.x + c.w - PAD - bw) * z).top((c.y + 12 * U) * z).w(bw * z).h(20 * U * z).rounded(10 * U * z)
     .bg(alpha(color, 0.12)).border(1).border_color(alpha(color, 0.5)).flex().items_center().justify_center()
     .text_size(11 * U * z).font_weight(600).text_color(color).child(badge));
@@ -148,7 +153,7 @@ const glow = (b, color, r, V = AT_100) => {
 
 function boxEl(b, act, sel, V = AT_100) {
   const z = V.z, r = (b.kind === "out" ? 10 : 8) * U * z, at = () => div().absolute().left(b.x * z).top(b.y * z).w(b.w * z).h(b.h * z).rounded(r);
-  const c = b.did ? KIND[b.did] : null;
+  const c = touchColor(b);
   // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.
   if (!V.names) {
     let el = at().bg(b.tile ?? (b.sensitive ? mix(SENS_BG, RED, 0.45) : c ? mix(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE));
@@ -170,10 +175,14 @@ function boxEl(b, act, sel, V = AT_100) {
 // strikes a name through. Names where they're readable; the meter once it's a pixel tall; the count where
 // its figures are readable.
 function boxTop(b, V = AT_100) {
-  const out = [], c = b.sensitive ? RED : b.did ? KIND[b.did] : null, z = V.z;
+  const out = [], c = b.sensitive ? RED : touchColor(b), z = V.z;
   if (V.names) {
     const fill = b.fill ?? (c && !b.sensitive ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : b.sensitive ? SENS_BG : TILE_BG);
-    const room = b.w - 28 * U, name = fit(shown(b.name), NAME, room);
+    // What was done, a small icon at the top right in the box's color (who did it).
+    const icon = DID_ICON[b.did] ?? null;
+    if (icon) out.push(svg(icon).absolute().left((b.x + b.w - 14 * U - ICON_S) * z).top((b.y + 14 * U + (NAME * 1.25 - ICON_S) / 2) * z).size(ICON_S * z)
+      .text_color(b.sensitive ? SENS_TEXT : c).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s));
+    const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = fit(shown(b.name), NAME, room);
     let t = div().absolute().left((b.x + 14 * U) * z).top((b.y + 14 * U) * z).w(room * z).whitespace_nowrap().overflow_hidden().text_size(NAME * z)
       .text_bg(fill).child(name);
     t = b.sensitive ? t.font_weight(600).text_color(SENS_TEXT) : c ? t.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s) : t.text_color(DIM);
@@ -190,18 +199,17 @@ function boxTop(b, V = AT_100) {
   return out;
 }
 
-// A trail: a dashed path per step (square dots, growing and brightening toward the circle), a round dot on
-// each file it passed. Its dots scale with the zoom (as many on a step at any zoom), never under 1.2 px, and
-// only the steps in the region are built.
-export const dashOf = (d, gap, V) => { const dd = Math.max(1.2, d * V.z); return [dd, Math.max(0.5, (d + gap) * V.z - dd)]; };
+// A trail: a solid line, one path a step (thin where it started, wider and brighter toward the circle), in
+// its circle's color. Its width scales with the zoom, never under 1.2 px, and only the steps in the region are
+// built.
+export const widthOf = (d, V) => Math.max(1.2, d * V.z);
 const stepIn = (V, x0, y0, cx, cy, x1, y1) => inR(V, Math.min(x0, cx, x1), Math.min(y0, cy, y1), Math.max(x0, cx, x1) - Math.min(x0, cx, x1),
   Math.max(y0, cy, y1) - Math.min(y0, cy, y1));
 function trailEls(t, L, V = AT_100) {
   const out = [], z = V.z;
   if (t.older && t.older.segs.some(s => stepIn(V, ...s))) {
     // (Its steps join end to end: one move, then a curve a step.)
-    const [d, gap] = dashOf(t.older.d, t.older.gap, V);
-    let p = PathBuilder.stroke(d).dash_array([d, gap]), ex = NaN, ey = NaN;
+    let p = PathBuilder.stroke(widthOf(t.older.d, V)), ex = NaN, ey = NaN;
     for (const [x0, y0, cx, cy, x1, y1] of t.older.segs) {
       if (x0 !== ex || y0 !== ey) p = p.move_to(x0 * z, y0 * z);
       p = p.curve_to(x1 * z, y1 * z, cx * z, cy * z);
@@ -211,18 +219,11 @@ function trailEls(t, L, V = AT_100) {
   }
   for (const s of t.steps) {
     if (!stepIn(V, s.x0, s.y0, s.cx, s.cy, s.x1, s.y1)) continue;
-    const [d, gap] = dashOf(s.d, s.gap, V);
-    const p = PathBuilder.stroke(d).dash_array([d, gap]).move_to(s.x0 * z, s.y0 * z).curve_to(s.x1 * z, s.y1 * z, s.cx * z, s.cy * z).build();
+    const p = PathBuilder.stroke(widthOf(s.d, V)).move_to(s.x0 * z, s.y0 * z).curve_to(s.x1 * z, s.y1 * z, s.cx * z, s.cy * z).build();
     out.push(window.paint_path(p, s.color).absolute().left(0).top(0).w(L.w * z).h(L.h * z).opacity(s.o));
   }
   return out;
 }
-const crumbEls = (t, V = AT_100) => {
-  const d = Math.max(3, 8 * U * V.z), out = [];
-  for (const c of t.crumbs) if (inR(V, c.x - 4 * U, c.y - 4 * U, 8 * U, 8 * U))
-    out.push(div().absolute().left(c.x * V.z - d / 2).top(c.y * V.z - d / 2).size(d).rounded_full().bg(c.color).opacity(c.o));
-  return out;
-};
 
 // A circle's name tag (layout px): above it, or below it for every other circle on one box (so neighbours'
 // tags don't cover each other); the picked one's a little further off. What the canvas's pointer finds too.
@@ -242,8 +243,6 @@ function circleEl(c, act, sel, V = AT_100) {
   const kids = [], outsider = Boolean(c.pr.outside);
   if (run && !outsider && V.glows) kids.push(k(0, 0, 76 * U).bg(alpha(color, 0.07)), k(0, 0, 48 * U).bg(alpha(color, 0.1)), k(0, 0, 28 * U).bg(alpha(color, 0.16)),
     k(0, 0, 36 * U).border(Math.max(1, 1.5 * U * q)).border_color(alpha(color, 0.45)));
-  if (V.glows) for (const h of c.head) kids.push(div().absolute().left(Rq + h.dx * z - h.r * q).top(Rq + h.dy * z - h.r * q).size(2 * h.r * q).rounded_full()
-    .bg(h.color ?? color).opacity(h.o));
   if (c.alert) kids.push(k(0, 0, 34 * U).border(Math.max(1, 2 * U * q)).border_color(RED));
   const me = { ...c, id: `circle:${c.id}`, kind: "circle" };
   // From outside the space (§13.4): a hollow gray ring, no glow, no trail.
@@ -278,7 +277,7 @@ export function mapContent(L, ui) {
   const oboxes = L.oboxes.filter(b => inR(V, b.x, b.y, b.w, b.h));
   for (const c of cards) kids.push(cardEl(c, act, c.id === sel, V));
   if (V.glows) {
-    for (const list of [boxes, oboxes]) for (const b of list) if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : KIND[b.did] ?? DIM, (b.kind === "out" ? 10 : 8) * U, V));
+    for (const list of [boxes, oboxes]) for (const b of list) if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : touchColor(b) ?? DIM, (b.kind === "out" ? 10 : 8) * U, V));
     // A sensitive file always glows red, inside the project or out.
     for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot) kids.push(...glow(b, RED, (b.kind === "out" ? 10 : 8) * U, V).slice(0, 1));
   }
@@ -296,7 +295,6 @@ export function mapContent(L, ui) {
   for (const c of cards) kids.push(...cardTop(c, V));
   for (const b of boxes) kids.push(...boxTop(b, V));
   for (const b of oboxes) kids.push(...boxTop(b, V));
-  for (const t of L.trails) kids.push(...crumbEls(t, V));
   // (Drawn at its own size, as the map was before the canvas: the circles too.)
   if (!ui.view) kids.push(circlesContent(L, ui));
   return div().id("map-content").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
@@ -493,13 +491,14 @@ function listRow(id, act, it, kids) {
     .children(kids);
 }
 
-function bars(l30, w) {
+// The last 30 s: reads up, writes down, in the process's color C.
+function bars(l30, w, c) {
   const n = Math.max(l30.read.length, l30.written.length, 30), gap = 3 * U, bw = Math.max(2, (w - (n - 1) * gap) / n);
   const top = [...l30.read, ...l30.written].reduce((a, v) => Math.max(a, v), 1), up = 35 * U, down = 27 * U, kids = [];
   for (let i = 0; i < n; i++) {
     const r = l30.read[i] ?? 0, wr = l30.written[i] ?? 0, x = i * (bw + gap);
-    if (r > 0) kids.push(div().absolute().left(x).top(up - Math.max(2 * U, up * r / top)).w(bw).h(Math.max(2 * U, up * r / top)).rounded(1.5 * U).bg(CYAN).opacity(0.7));
-    if (wr > 0) kids.push(div().absolute().left(x).top(up + 4 * U).w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(AMBER).opacity(0.75));
+    if (r > 0) kids.push(div().absolute().left(x).top(up - Math.max(2 * U, up * r / top)).w(bw).h(Math.max(2 * U, up * r / top)).rounded(1.5 * U).bg(c).opacity(0.7));
+    if (wr > 0) kids.push(div().absolute().left(x).top(up + 4 * U).w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(c).opacity(0.45));
     if (!r && !wr) kids.push(div().absolute().left(x).top(up + 1 * U).w(bw).h(2 * U).bg(alpha(DIM, 0.35)));
   }
   return div().id("insp-bars").relative().w(w).h(up + down + 6 * U).flex_none().children(kids);
@@ -542,8 +541,9 @@ export function inspector(D, act, w, o = {}) {
       .child(div().text_size(20 * U).font_weight(700).text_color(FG).child(num(n)))
       .child(h_flex().items_center().gap(6 * U).child(div().flex_1().text_size(12 * U).text_color(color).child(word))
         .when(out > 0, el => el.child(svg(ICON.out).size(12 * U).text_color(color)).child(div().text_size(12 * U).text_color(color).child(num(out)))));
-    kids.push(h_flex().flex_none().gap(12 * U).mt(14 * U).child(card(D.read.n, "read", D.read.out, CYAN, 0.13)).child(card(D.written.n, "written", D.written.out, AMBER, 0.15)));
-    kids.push(div().h(14 * U).flex_none(), label("last 30 s"), div().h(8 * U).flex_none(), bars(D.last30, inner));
+    // (In its own color: color always means which process; the words, and the bars' direction, say what.)
+    kids.push(h_flex().flex_none().gap(12 * U).mt(14 * U).child(card(D.read.n, "read", D.read.out, D.color, 0.13)).child(card(D.written.n, "written", D.written.out, D.color, 0.15)));
+    kids.push(div().h(14 * U).flex_none(), label("last 30 s"), div().h(8 * U).flex_none(), bars(D.last30, inner, D.color));
     if (D.children.length) {
       kids.push(div().h(10 * U).flex_none(), label("children"));
       for (const c of D.children.slice(0, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`, act, { id: `circle:${c.id}`, kind: "circle", pid: c.id, from: "list" }, [
@@ -572,7 +572,8 @@ export function inspector(D, act, w, o = {}) {
       for (const x of D.who.slice(0, ROWS.who)) kids.push(listRow(`insp-who:${x.id}`, act, { id: `circle:${x.id}`, kind: "circle", pid: x.id, from: "list" }, [
         dotOf(x.color, false, 6 * U),
         div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(FG).child(fit(`${x.name}${x.pid ? ` (pid ${x.pid})` : ""}`, NAME, inner - 190 * U)),
-        div().flex_none().text_size(12 * U).text_color(KIND[x.did] ?? DIM).child(`${x.word}${x.count > 1 ? ` \u00d7${num(x.count)}` : ""}`),
+        DID_ICON[x.did] ? svg(DID_ICON[x.did]).flex_none().size(ICON_S).text_color(x.color) : div().flex_none().w(ICON_S),
+        div().flex_none().text_size(12 * U).text_color(x.color).child(`${x.word}${x.count > 1 ? ` \u00d7${num(x.count)}` : ""}`),
         div().flex_none().w(44 * U).text_right().text_size(12 * U).text_color(DIM).child(x.ago)]));
     }
   }
@@ -602,16 +603,17 @@ export function stripEl(S, ui) {
   // Its boxes drawn as the map's are at 100% (boxEl, glow, meter: their own handlers, as the strip doesn't move),
   // their words in one row (the strip's boxes are short).
   for (const b of S.items) {
-    const c = b.sensitive ? RED : b.did ? KIND[b.did] : null, picked = b.id === sel;
+    const c = b.sensitive ? RED : touchColor(b), picked = b.id === sel;
     if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : c ?? DIM, 8 * U));
     else if (b.sensitive) kids.push(...glow(b, RED, 8 * U).slice(0, 1));
     const label = b.folder ? `${b.name}/` : b.name, badge = b.group ? num(b.touched) : null, bw = badge ? textW(badge, 11 * U) + 12 * U : 0;
-    const room = b.w - 20 * U - (bw ? bw + 6 * U : 0) - 22 * U;
+    const icon = DID_ICON[b.did] ?? null, room = b.w - 20 * U - (bw ? bw + 6 * U : 0) - 22 * U - (icon ? ICON_S + 6 * U : 0);
     let name = div().whitespace_nowrap().overflow_hidden().text_size(12 * U).child(fit(shown(label), 12 * U, Math.max(10, room)));
     name = b.sensitive ? name.font_weight(600).text_color(SENS_TEXT) : name.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s);
     if (b.gone) name = name.line_through().opacity(0.6);
     kids.push(boxEl(b, act, picked).flex().px(10 * U).gap(6 * U).items_center()
       .child(name)
+      .when(Boolean(icon), el => el.child(svg(icon).flex_none().size(ICON_S).text_color(b.sensitive ? SENS_TEXT : c ?? DIM).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s)))
       .when(Boolean(badge), el => el.child(div().flex_none().h(17 * U).w(bw).rounded(8.5 * U).bg(alpha(c ?? DIM, 0.12)).border(1).border_color(alpha(c ?? DIM, 0.45))
         .flex().items_center().justify_center().text_size(11 * U).font_weight(600).text_color(c ?? DIM).child(badge))));
     if (c && b.bar > 0) kids.push(meter(b.x + 10 * U, b.y + b.h - 6 * U, b.w - 20 * U, b.bar, c));
@@ -621,7 +623,6 @@ export function stripEl(S, ui) {
     .on_hover((on, cx) => act.hover(S.more, 2, on, cx)));
   // The round dots the trails left on its boxes, and the trails' ties to the canvas (canvas.js tieEls: a nested view of
   // their own, ui.ties, which moves with the canvas's view).
-  for (const t of ui.trails ?? []) for (const c of t.scrumbs ?? []) kids.push(div().absolute().left(c.x - 4 * U).top(c.y - 4 * U).size(8 * U).rounded_full().bg(c.color).opacity(c.o));
   if (ui.ties) kids.push(ui.ties);
   // Its circles: small, glowing while they run, dim when ended, a ring round the picked one (no tags: the hint line names them).
   for (const c of S.circles) {

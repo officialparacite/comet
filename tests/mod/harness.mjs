@@ -57,6 +57,7 @@ export async function loadMod() {
     nav: await import(pathToFileURL(join(out, "nav.mjs")).href),
     canvas: await import(pathToFileURL(join(out, "canvas.mjs")).href),
     draw: await import(pathToFileURL(join(out, "draw.mjs")).href),
+    hues: await import(pathToFileURL(join(out, "hues.mjs")).href),
   };
   return loaded;
 }

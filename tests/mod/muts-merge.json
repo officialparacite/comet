@@ -210,15 +210,9 @@
   "    if (ties.length > 50) {"
  ],
  [
-  "M35 the strip's dots on the map",
-  "layout.js",
-  "        (p.strip ? scrumbs : crumbs).push(dot);",
-  "        crumbs.push(dot);"
- ],
- [
   "M36 ties not marked",
   "layout.js",
-  "    if (ties.length || scrumbs.length) L.tied = true;\n",
+  "    if (ties.length) L.tied = true;\n",
   ""
  ],
  [
@@ -226,12 +220,6 @@
   "draw.js",
   "  if (ui.ties) kids.push(ui.ties);\n",
   ""
- ],
- [
-  "M38 the strip's dots not drawn",
-  "draw.js",
-  "  for (const t of ui.trails ?? []) for (const c of t.scrumbs ?? []) kids.push(",
-  "  for (const t of []) for (const c of t.scrumbs ?? []) kids.push("
  ],
  [
   "M39 the strip's boxes without handlers",

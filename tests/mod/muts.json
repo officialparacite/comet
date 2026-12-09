@@ -54,12 +54,6 @@
   ""
  ],
  [
-  "written drawn as read",
-  "look.js",
-  "export const KIND = { read: CYAN, write: AMBER, new: GREEN };",
-  "export const KIND = { read: CYAN, write: CYAN, new: GREEN };"
- ],
- [
   "a sensitive file not red",
   "draw.js",
   "    let el = at().bg(SENS_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : RED);",
@@ -114,18 +108,6 @@
   ": { x: it.x + it.w - 20 * U, y: it.y + it.h - 26 * U };"
  ],
  [
-  "Kiro not violet",
-  "layout.js",
-  "  if (/kiro/i.test(pr.agent)) return VIOLET;",
-  "  if (/kiro/i.test(pr.agent)) return OTHERS[0];"
- ],
- [
-  "the owner's own not white",
-  "layout.js",
-  "  if (!pr.agent) return WHITE;",
-  "  if (!pr.agent) return VIOLET;"
- ],
- [
   "an ended circle not dim",
   "draw.js",
   ": k(0, 0, 22 * U).bg(color).opacity(run ? 1 : 0.4),",
@@ -148,30 +130,6 @@
   "draw.js",
   "  let el = div().id(c.id).absolute().left(c.x * z - Rq)",
   "  let el = div().absolute().left(c.x * z - Rq)"
- ],
- [
-  "trail dots not growing",
-  "layout.js",
-  "const d = (1.6 + 3.2 * t) * U, op =",
-  "const d = 3.2 * U, op ="
- ],
- [
-  "trail dots not every 10 px",
-  "layout.js",
-  "gap: Math.max(1, STEP - d), o: op, color });",
-  "gap: Math.max(1, STEP), o: op, color });"
- ],
- [
-  "no round dot on the files passed",
-  "layout.js",
-  "      crumbs.push({ x: p.x, y: p.y,",
-  "      if (false) crumbs.push({ x: p.x, y: p.y,"
- ],
- [
-  "no round dots beside the circle",
-  "layout.js",
-  "        c.head = back.out.map(",
-  "        c.head = [].map("
  ],
  [
   "which kiro ran: the nearest, not the top",
@@ -204,10 +162,10 @@
   "shown(pr.tab);"
  ],
  [
-  "writes drawn up in teal",
+  "writes drawn like reads",
   "draw.js",
-  ".w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(AMBER)",
-  ".w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(CYAN)"
+  ".w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(c).opacity(0.45));",
+  ".w(bw).h(Math.max(2 * U, down * wr / top)).rounded(1.5 * U).bg(c).opacity(0.7));"
  ],
  [
   "no children in the Inspector",
@@ -422,8 +380,8 @@
  [
   "a long name not cut",
   "draw.js",
-  "const room = b.w - 28 * U, name = fit(shown(b.name), NAME, room);",
-  "const room = b.w - 28 * U, name = shown(b.name);"
+  "const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = fit(shown(b.name), NAME, room);",
+  "const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = shown(b.name);"
  ],
  [
   "the frame narrower than what's in it",
@@ -436,18 +394,6 @@
   "layout.js",
   "    if (depth > 0 && isFolded(n)) return measureFolded(n, maxW);",
   "    if (depth > 1 && isFolded(n)) return measureFolded(n, maxW);"
- ],
- [
-  "another agent drawn in Kiro's violet",
-  "layout.js",
-  "  return OTHERS[(i < 0 ? others.length : i) % OTHERS.length];",
-  "  return VIOLET;"
- ],
- [
-  "an outsider drawn in its family's color",
-  "layout.js",
-  "  if (pr.outside) return GRAY;\n",
-  ""
  ],
  [
   "an outsider's trail drawn",

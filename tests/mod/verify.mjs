@@ -8,8 +8,9 @@
 //   COMET_MOD=<a mod folder> ...      another copy of the mod (tests/mod/mutate.py)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, mkdtempSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { world, picture, text, op, opv, has, S, MOD, REPO, RIFT, riftSpace } from "./harness.mjs";
 import { big, deep } from "./pictures.mjs";
@@ -44,9 +45,73 @@ function plainHovers(t) {
   assert(existsSync(join(REPO, "mod", L.preview)), "its preview picture is there");
   const M = JSON.parse(readFileSync(join(MOD, "mod.json"), "utf8"));
   assert.equal(M.place, "none", "never docked by itself: only where the layout puts it");
-  assert.deepEqual(M.palette, [{ title: "Space monitor", command: "layout.switch", args: { name: "comet" }, words: "monitor files processes" }],
-    "the palette entry is the contract's");
-  pass("files: layouts/comet.json is one window_drag block running comet (room for the window buttons, RAM's theme and font), mod.json has the contract's palette entry");
+  assert(!("palette" in M), "comet's own mod.json has no palette entry (Herdr drops one that duplicates \"Layout: Comet\")");
+  pass("files: layouts/comet.json is one window_drag block running comet (room for the window buttons, RAM's theme and font); comet's mod.json carries no palette entry");
+}
+
+// ---- the palette entry (contract.md Dec 10 ~01:45): the one-shot opener comet-open, and Herdr's palette rule ----
+{
+  const OPEN = process.env.COMET_OPEN ?? join(REPO, "mod", "mods", "comet-open");
+  const O = JSON.parse(readFileSync(join(OPEN, "mod.json"), "utf8"));
+  assert.deepEqual([O.place, O.overlay], ["none", { kind: "window", frame: "none" }], "comet-open: never docked, an empty frameless window (no width or height: it doesn't take the keyboard)");
+  assert.deepEqual(O.palette, [{ title: "Space monitor", command: "mod.open", args: { name: "comet-open" }, words: "monitor files processes comet" }], "it carries the palette's \"Space monitor\"");
+  assert(existsSync(join(OPEN, "main.js")), "with a main.js (Herdr lists a mod.open entry only when its mod has one)");
+  // Herdr's palette rule (v0.1.21 defaults/frame/palette/main.js entries(), modelled in herdr-palette.json): a mod's
+  // entry is dropped when its command and arguments (keys sorted) match a built-in entry's, or an earlier mod's.
+  const HP = JSON.parse(readFileSync(join(REPO, "tests", "mod", "herdr-palette.json"), "utf8"));
+  const { COMMANDS } = await import("./harness.mjs");
+  const sorted = v => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+  const idOf = (name, args) => `${name}:${JSON.stringify(sorted(args ?? {}))}`;
+  const named = new Set(HP.named.map(([n]) => n)), hidden = new Set(HP.hidden);
+  const layoutFiles = [...HP.layouts, ...readdirSync(join(REPO, "mod", "layouts")).filter(f => f.endsWith(".json")).map(f => f.slice(0, -5))];
+  const have = new Set([...HP.named.map(([n, a]) => idOf(n, a)), ...layoutFiles.map(l => idOf("layout.switch", { name: l })),
+    ...COMMANDS.filter(c => !named.has(c.name) && !hidden.has(c.name) && !c.args.some(a => a.required && a.name !== "name")).map(c => idOf(c.name, {}))]);
+  assert(have.has(idOf("layout.switch", { name: "comet" })) && have.has(idOf("app.quit", {})) && have.has(idOf("mod.open", { name: "picker" })) && !have.has(idOf("mod.open", { name: "comet-open" })),
+    "(the model: \"Layout: Comet\" is Herdr's own, so comet's old entry would be dropped; mod.open comet-open isn't)");
+  const dirs = { comet: MOD, "comet-open": OPEN };
+  let entries = 0;
+  for (const d of readdirSync(join(REPO, "mod", "mods"))) {
+    const at = dirs[d] ?? join(REPO, "mod", "mods", d), f = join(at, "mod.json");
+    if (!existsSync(f)) continue;
+    for (const e of JSON.parse(readFileSync(f, "utf8")).palette ?? []) {
+      const id = idOf(e.command, e.args);
+      assert(!have.has(id), `${d}'s palette entry "${e.title}" (${id}) duplicates one of Herdr's own or an earlier one: Herdr would drop it`);
+      have.add(id); entries++;
+    }
+  }
+  assert(entries >= 1, "the package's palette entries checked");
+  // What it does: only as an overlay (under herdr-app check props() has none: nothing happens).
+  const stubUrl = pathToFileURL(join(REPO, "tests", "mod", "stub.mjs")).href;
+  const src = readFileSync(join(OPEN, "main.js"), "utf8").replaceAll('"gpui-kit"', JSON.stringify(stubUrl)).replaceAll('"herdr"', JSON.stringify(stubUrl));
+  assert(!/from "(gpui-kit|gpui-base|herdr)"/.test(src), "(its imports pointed at the stub)");
+  const tmp = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-open."));
+  writeFileSync(join(tmp, "main.mjs"), src);
+  const opener = await import(pathToFileURL(join(tmp, "main.mjs")).href);
+  rmSync(tmp, { recursive: true, force: true });
+  const go = (layout, overlay) => {
+    const h = S.newHost({ commands: COMMANDS });
+    h.copy = { props: overlay ? { overlay } : {} };
+    if (layout !== undefined) h.shared.set("layout", layout);
+    h.shared.set("comet.back", "main");
+    h.phase = "init";
+    new opener.default().init(undefined, null);
+    h.phase = null;
+    return h;
+  };
+  let h = go("ram", "ov7");
+  assert.equal(h.shared.get("comet.back"), "ram", "it notes the layout it was opened from in comet.back");
+  assert.deepEqual(h.ran, [{ name: "layout.switch", args: { name: "comet" } }], "it switches to comet's layout");
+  assert.deepEqual([h.closedOverlays, h.events.at(-1)], [["ov7"], "close ov7"], "then closes its own window, last");
+  h = go("comet", "ov8");
+  assert.equal(h.shared.get("comet.back"), "main", "opened from comet's own layout: comet.back left as it was");
+  assert.deepEqual([h.ran.map(r => r.name), h.closedOverlays], [["layout.switch"], ["ov8"]], "(and still shows the monitor, then closes)");
+  h = go("ram", undefined);
+  assert.deepEqual([h.ran, h.closedOverlays, h.shared.get("comet.back")], [[], [], "main"], "without an overlay (herdr-app check): nothing at all");
+  h = go("traveler", "ov9");
+  h.refuseRun = { "layout.switch": "no layout comet" };
+  assert.throws(() => { h.phase = "init"; try { new opener.default().init(undefined, null); } finally { h.phase = null; } });
+  assert.deepEqual(h.closedOverlays, ["ov9", "ov9"], "a switch Herdr refuses still closes its window");
+  pass("the palette entry: the one-shot opener comet-open (an empty frameless window): from an overlay it notes the layout it came from in comet.back (not comet's own), switches to comet's layout and closes itself, even when the switch fails; under check it does nothing; every palette entry of the package differs from Herdr's own (layout.switch for every layout file included) and from each other, by command and sorted arguments");
 }
 
 // ---- the scene, 80 ms after cat read the fake key ---------------------------
@@ -79,16 +144,33 @@ const CAT = picture("scene-cat-read");
   for (const b of files) { const n = w.byId(b.id, t); assert(n, `${b.id} drawn`); assert.deepEqual([opv(n, "left"), opv(n, "top"), opv(n, "w"), opv(n, "h")], [b.x, b.y, b.w, b.h]); }
   pass("the scene: file boxes of one size, in name order inside their folder's box; the project's own files in a row at the frame's bottom");
 
-  // Colors: read teal, written amber, new green, untouched dark; brighter when recent.
+  // Colors (the owner's choice, Dec 10 2026: color always means which process): a box takes the color of the
+  // process that touched it last; a small icon says what was done (an eye read, a pencil written, a plus new);
+  // untouched dark; brighter when recent.
   const { mix } = w.mod.look;
   const body = b => w.byId(b.id, t);
   const shade = (b, c) => [mix("#16241c", c, 0.05 + 0.17 * b.s), mix("#16241c", c, 0.22 + 0.78 * b.s)];
+  const lastOf = e => [...(e.who ?? [])].sort((x, y) => y[3] - x[3])[0]?.[0];
+  const colorOf = id => L.circles.find(c => c.id === id)?.color ?? CAT.procs.find(p => p.id === id)?.hue;
   const err = L.boxes.find(b => b.path === "src/err.rs"), diff = L.boxes.find(b => b.path === "src/diff.rs");
   assert.equal(err.did, "write");
-  assert.deepEqual([opv(body(err), "bg"), opv(body(err), "border_color")], shade(err, "#ffb547"), "written: amber");
-  assert.deepEqual([opv(body(diff), "bg"), opv(body(diff), "border_color")], shade(diff, "#6fe3d3"), "read: teal");
+  // (A process gone before this monitor saw it on the map never had a hue: its boxes neutral, DIM.)
+  for (const b of L.boxes.filter(x => x.did && !x.sensitive)) {
+    const c = colorOf(lastOf(b.entry)) ?? "#6f9a7e";
+    assert.deepEqual([opv(body(b), "bg"), opv(body(b), "border_color")], shade(b, c), `${b.path}: the color of the process that touched it last`);
+  }
+  assert(L.boxes.filter(x => x.did && w.mod.look.PALETTE.includes(x.by)).length >= 3, "boxes in their processes' hues");
+  assert(new Set(L.boxes.filter(x => x.did).map(x => x.by)).size >= 3, "in several processes' colors");
+  const iconOf = b => t.all.find(n => n.kind === "svg" && near(opv(n, "left"), b.x + b.w - 14 * U - 12 * U, 1e-6) && near(opv(n, "top"), b.y + 14 * U + (13 * U * 1.25 - 12 * U) / 2, 1e-6));
+  assert.equal(opv(iconOf(err), "src"), "mods/comet/icons/pencil.svg", "written: a pencil");
+  assert.equal(opv(iconOf(diff), "src"), "mods/comet/icons/eye.svg", "read: an eye");
+  assert.equal(opv(iconOf(err), "text_color"), err.by, "the icon in the box's color");
   const made = CAT.files.find(f => f.did === "new" && !f.folder), madeBox = L.boxes.find(b => b.path === made.path);
-  assert.deepEqual([opv(body(madeBox), "bg"), opv(body(madeBox), "border_color")], shade(madeBox, "#7ee2a0"), "new: green");
+  assert.equal(opv(iconOf(madeBox), "src"), "mods/comet/icons/plus.svg", "new: a plus");
+  assert.deepEqual([opv(body(madeBox), "bg"), opv(body(madeBox), "border_color")], shade(madeBox, madeBox.by), "new: its toucher's color too");
+  // Two processes on one file: the box takes the later one's color.
+  const two = L.boxes.find(b => (b.entry.who ?? []).length >= 2 && new Set(b.entry.who.map(x => colorOf(x[0]))).size >= 2);
+  if (two) assert.equal(two.by, colorOf(lastOf(two.entry)), `${two.path}: the later toucher's color`);
   // A deleted file's box stays a while, its name crossed out (DESIGN.md §13.3).
   const goneName = t.all.find(n => text(n) === made.path.split("/").pop() && has(n, "line_through"));
   assert(made.gone && goneName, "a deleted file's name is crossed out");
@@ -103,7 +185,7 @@ const CAT = picture("scene-cat-read");
   assert(touched[0].s > touched.at(-1).s, "the newest touch is the brightest");
   const hot = L.boxes.find(b => b.hot);
   if (hot) assert(t.all.some(n => near(opv(n, "left"), hot.x - 2 * U) && near(opv(n, "top"), hot.y - 2 * U)), "a box touched in the last second glows");
-  pass("the scene: colors say what was done (amber written, teal read, green new, dark untouched), brightness how recently");
+  pass("the scene: a box in the color of the process that touched it last, an icon for what was done (eye read, pencil written, plus new), dark untouched, brightness how recently");
 
   // The meter: the busiest file's bar is full, every other one shorter, on a log scale.
   const scored = L.boxes.filter(b => b.entry.score > 0);
@@ -150,9 +232,15 @@ const CAT = picture("scene-cat-read");
   const anchor = b => b.kind === "folded" ? null : { x: b.x + b.w - 28 * U, y: b.y + b.h - 26 * U };
   const kiro = L.circles.find(c => c.pr.name === "kiro");
   assert.deepEqual([kiro.x, kiro.y], [anchor(err).x, anchor(err).y], "kiro sits at the bottom right of err.rs, the file it touched last");
-  assert.equal(kiro.color, "#b48cff", "Kiro's family is violet");
-  const nvim = L.circles.find(c => c.pr.name === "nvim");
-  assert.equal(nvim.color, "#e8efe9", "the owner's own terminal is white");
+  // A color per process (the owner, Dec 10: "each process should be it's own color"): every circle its own hue.
+  const inside = L.circles.filter(c => !c.pr.outside), PAL = w.mod.look.PALETTE;
+  assert(inside.length >= 3 && new Set(inside.map(c => c.color)).size === inside.length, `each circle its own hue: ${inside.map(c => c.pr.name + " " + c.color)}`);
+  assert(inside.every(c => PAL.includes(c.color)) && !PAL.includes("#ff6b6b") && !PAL.includes("#7d8a83"), "hues from the palette, which has no red or gray");
+  for (const c of inside) {
+    const tag = w.byId(`tag:${c.id}`, t);
+    if (tag) assert.equal(opv(tag, "text_color"), c.color, `${c.pr.name}: its name in its hue`);
+    assert.equal(opv(w.byId(`core:${c.id}`, t), "bg"), c.color, `${c.pr.name}: its fill in its hue`);
+  }
   for (const c of L.circles) {
     const el = w.byId(c.id, t);
     assert(el, `${c.pr.name}: a circle element keyed by its process's id`);
@@ -168,22 +256,31 @@ const CAT = picture("scene-cat-read");
   assert(text(w.byId(counted.id, t)).includes(String(counted.count)), "with a count bubble");
   const cat = L.circles.find(c => c.pr.name === "cat");
   assert(cat.alert && !cat.running, "cat read the key: an alert, and it has ended");
-  pass("the scene: circles at the bottom right of their last file, keyed by their ids with springs, bright while running and dim after, count bubbles, Kiro violet and the owner white");
+  pass("the scene: circles at the bottom right of their last file, keyed by their ids with springs, bright while running and dim after, count bubbles, each its own hue (its fill and its name)");
 
-  // Trails: a dashed path per step (square dots), growing and brightening toward the circle; round dots on the files passed and beside the circle.
+  // Trails (the owner, Dec 10: "Let's not have dotted trails"): a solid line, one path a step, along the same
+  // curves, in the circle's color, wider and brighter toward the circle, ending HEAD_GAP short of it; no dots.
   const tr = L.trails.find(x => x.steps.length >= 2);
   assert(tr, "a trail of several steps");
-  const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").calls.some(c => c[0] === "curve_to"));
-  assert(paths.length >= L.trails.reduce((a, x) => a + x.steps.length, 0), "a path for each step of each trail");
-  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].d > tr.steps[i - 1].d, "bigger toward the circle");
+  const curves = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(c => c[0] === "curve_to"));
+  assert.equal(curves.length, L.trails.reduce((a, x) => a + x.steps.length + (x.older ? 1 : 0), 0), "a path for each step of each trail");
+  assert(curves.every(n => opv(n, "path").kind === "stroke" && opv(n, "path").dash === null), "each a solid stroke: no dashes");
+  for (const x of L.trails) for (const s of x.steps) assert(curves.some(n => n.ops.find(o => o[0] === "path")[2] === s.color && near(opv(n, "path").w, s.d, 1e-9)), "drawn in its color and width");
+  for (const x of L.trails) { const c = L.circles.find(k => k.id === x.id); if (!c.alert) assert(x.steps.every(s => s.color === c.color), `${c.pr.name}: its trail in its circle's color`); }
+  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].d > tr.steps[i - 1].d, "wider toward the circle");
   for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].o >= tr.steps[i - 1].o * 0.999 || tr.steps[i].o > 0.5, "brighter toward the circle");
-  for (const s of tr.steps) assert(near(s.d + s.gap, 10 * U, 1e-9), "a dot every 10 px");
-  assert(tr.crumbs.length >= 1, "a round dot on each file it passed");
-  const withHead = L.circles.find(c => c.head.length);
-  assert(withHead, "a circle with round dots just behind it");
-  const headEl = w.byId(withHead.id, t);
-  assert(headEl.kidsResolved.some(k => k?.ops?.some(o => o[0] === "rounded_full")), "they're round, and move with the circle (its children)");
-  pass("the scene: trails as a dashed path per step (square-ended), dots growing toward the circle every 10 px, round dots beside the circle and on each file passed");
+  assert(L.trails.every(x => !("crumbs" in x) && !("scrumbs" in x)) && L.circles.every(c => !("head" in c)), "no dots: on the files passed, on the strip, beside the circle");
+  const mapEl = w.byId("map-content", t), inMap = []; (function go(x) { if (!x || typeof x === "string") return; inMap.push(x); for (const k of x.kidsResolved ?? []) go(k); })(mapEl);
+  assert(mapEl && !inMap.some(n => has(n, "rounded_full")), "no round element in the map's layer (the circles are drawn above it)");
+  let ends = 0;
+  for (const x of L.trails) {
+    const c = L.circles.find(k => k.id === x.id), s = x.steps.at(-1), gap = Math.hypot(s.x1 - c.x, s.y1 - c.y);
+    if (gap > 2 * 16 * U) continue;
+    assert(gap <= 16 * U + 0.05 && gap > 16 * U * 0.8, `${c.pr.name}: the line stops the head gap (20 px) short of its circle (${gap})`);
+    ends++;
+  }
+  assert(ends >= 2, "trails reaching their circles");
+  pass("the scene: trails as solid lines, a stroke a step (no dashes, no dots), in the circle\x27s color, wider and brighter toward the circle, stopping 20 px short of it");
 }
 
 // ---- the hint line: what the pointer is on, in words, and what a click does --
@@ -239,9 +336,9 @@ const famSpace = riftSpace();
   await top("top-gear", /^comet's settings/, "open  ,");
   await top("top-back", /^Back to RAM$/, "go back  q");
   await top("band", /^Outside rift: files outside the project · 14,920 reads of the system's own files aren't drawn$/);
-  // Families: other agents in the order their terminals appeared (claude, the first after Kiro), a process from outside the space gray, without a trail.
+  // Hues, not families (the owner, Dec 10): another agent's process a hue of its own; a process from outside the space gray, without a trail.
   const L2 = w.monitor().L, col = name => L2.circles.find(c => c.pr.name === name);
-  assert.equal(col("claude").color, "#6ec1ff", "another agent's family: the first of the other colors");
+  assert(w.mod.look.PALETTE.includes(col("claude").color) && L2.circles.filter(c => c.color === col("claude").color).length === 1, "another agent's process: a hue of its own too");
   assert.equal(col("mdworker").color, "#7d8a83", "from outside the space: gray");
   assert(!L2.trails.some(x => x.id === col("mdworker").id), "and without a trail");
   const ring = w.byId(`core:${col("mdworker").id}`);
@@ -441,6 +538,7 @@ const famSpace = riftSpace();
     `its words go with it (the pointer was on it): the box it sat on speaks now (${text(w.byId("comet-hint"))})`);
   assert(!m.L.circles.some(c => c.id === cat.id) && !w.byId(cat.id), "5 s after it ended it's gone from the map");
   assert(!m.L.trails.some(x => x.id === cat.id), "and its trail");
+  assert(!m.hues.of.has(cat.id) && m.hues.of.has(git.id), "its hue freed as it goes, with no new picture (git's kept)");
   assert(m.L.circles.some(c => c.id === git.id), "git, which ended 2 s after it, not yet");
   await w.frame(2100);
   assert(!m.L.circles.some(c => c.id === git.id), "then git");
@@ -471,8 +569,9 @@ const famSpace = riftSpace();
   assert(s.includes("1,530read") && s.includes("1,204") && s.includes("2,427written") && s.includes("86"), "files read and written, with how many outside (↗)");
   assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/out.svg"), "the ↗ drawn");
   const bars = w.byId("insp-bars", t);
-  const up = bars.kidsResolved.filter(k => opv(k, "bg") === "#6fe3d3"), down = bars.kidsResolved.filter(k => opv(k, "bg") === "#ffb547");
-  assert(up.length === cargo.last30.read.filter(v => v > 0).length && down.length === cargo.last30.written.filter(v => v > 0).length, "the last 30 s: reads up in teal, writes down in amber");
+  const cargoColor = w.monitor().L.circles.find(c => c.id === cargo.id)?.color;
+  const up = bars.kidsResolved.filter(k => opv(k, "bg") === cargoColor && opv(k, "opacity") === 0.7), down = bars.kidsResolved.filter(k => opv(k, "bg") === cargoColor && opv(k, "opacity") === 0.45);
+  assert(up.length === cargo.last30.read.filter(v => v > 0).length && down.length === cargo.last30.written.filter(v => v > 0).length, "the last 30 s: reads up, writes down, in its own color");
   assert(s.includes("children") && s.includes("rustc ×12") && s.includes("running"), "its children, with the count");
   assert(s.includes("files") && s.includes("target/2,341") && s.includes("~/.cargo/registry1,204") && s.includes("$TMPDIR/rustdoctest86"), "its files with counts");
   assert(s.includes("now") && s.includes("1 s") && s.includes("12 s"), "and how long ago");
@@ -1715,15 +1814,14 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert.equal(boxes.length, L.boxes.length, `${z}: every box in view drawn`);
     if (NAME * z < 9) {
       assert(boxes.every(n => !has(n, "border") && !has(n, "text_bg")), `${z}: plain tiles`);
-      const { mix } = w.mod.look, tileOf = b => b.sensitive ? mix("#1a0e0e", "#ff6b6b", 0.45) : b.did ? mix("#16241c", { read: "#6fe3d3", write: "#ffb547", new: "#7ee2a0" }[b.did], 0.22 + 0.6 * b.s) : "#22352a";
+      const { mix } = w.mod.look, tileOf = b => b.sensitive ? mix("#1a0e0e", "#ff6b6b", 0.45) : b.did ? mix("#16241c", b.by ?? "#6f9a7e", 0.22 + 0.6 * b.s) : "#22352a";
       for (const b of [...L.boxes, ...L.oboxes]) assert.equal(opv(w.byId(b.id, t), "bg"), tileOf(b), `${z}: ${b.path}'s tile as bright as its touch`);
     }
     const chevrons = world_.filter(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/chevron.svg");
     is("chevrons", chevrons.length > 0, NAME * z >= 9);
     const field = L.fields[0], fbox = world_.find(n => near(opv(n, "left"), field.x * z, 1e-9) && near(opv(n, "top"), field.y * z, 1e-9) && near(opv(n, "w"), field.w * z, 1e-9));
     if (whole || fbox) assert.equal(opv(fbox, "bg"), 7 * z >= 2 ? "#16241c" : w.mod.look.mix("#16241c", field.color, 0.06 + 0.24 * field.s), `${z}: the folded field ${7 * z >= 2 ? "with dots" : "tinted"}`);
-    const crumbs = world_.filter(n => has(n, "rounded_full"));
-    assert((crumbs.length || !whole) && crumbs.every(n => opv(n, "size") >= 3 - 1e-9), `${z}: the trails' round dots 3 px at the least`);
+    assert(!world_.some(n => has(n, "rounded_full")), `${z}: no trail dots (solid lines)`);
     for (const c of L.circles.filter(c => c.running && !c.pr.outside)) {
       const el = w.byId(c.id, t);
       if (el) assert.equal(el.kidsResolved.some(k => String(opv(k, "bg")).endsWith("12")), z >= 0.4, `${z}: ${c.pr.name}'s glow`);
@@ -1736,8 +1834,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       && near(opv(title, "top"), NAME * z >= 9 ? (src.y + 12 * U) * z : src.y * z + (42 * U * z - 9 * 1.25) / 2, 1e-9), `${z}: at ${NAME * z >= 9 ? "the map's size" : "9 px, in its title strip's middle"}`);
     const cores = L.circles.map(c => w.byId(`core:${c.id}`, t)).filter(Boolean);
     assert(cores.length && cores.every(n => opv(n, "size") >= 8 - 1e-9), `${z}: the circles' cores 8 px at the least`);
-    const dashes = world_.filter(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to"));
-    assert(dashes.length && dashes.every(n => opv(n, "path").dash[0] >= 1.2 - 1e-9), `${z}: trail dots 1.2 px at the least`);
+    const lines = world_.filter(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to"));
+    assert(lines.length && lines.every(n => opv(n, "path").dash === null && opv(n, "path").w >= 1.2 - 1e-9), `${z}: trail lines solid, 1.2 px wide at the least`);
+    for (const x of L.trails) for (const st of x.steps) if (lines.some(n => n.ops.find(o => o[0] === "path")[2] === st.color && opv(n, "path").calls[0][1] === st.x0 * z))
+      assert(lines.some(n => near(opv(n, "path").w, Math.max(1.2, st.d * z), 1e-9)), `${z}: a step's width follows the zoom`);
     noErrors(w);
   }
   // A circle's tag: above it (below for every other circle on one box), the picked one's a little further off;
@@ -1771,7 +1871,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const byId = id => nodes.find(n => S.idOf(n) === id);
   assert(L.boxes.every(b => byId(b.id)?.handlers.on_hover && byId(b.id).handlers.on_click && opv(byId(b.id), "left") === b.x), "at its own size: every box, with its handlers");
   assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nodes.filter(n => has(n, "text_bg")).length === L.boxes.length + L.oboxes.length, "its circles (with springs) and every name");
-  pass("what each zoom draws: no text under 9 px; names from about 55%, tags from 60%, counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined), folder names kept at 9 px while their strip holds them; circles' cores 8 px and trail dots 1.2 px at the least; the top bar, Inspector and hint line never zoom");
+  pass("what each zoom draws: no text under 9 px; names from about 55%, tags from 60%, counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined), folder names kept at 9 px while their strip holds them; circles' cores 8 px and trail lines 1.2 px wide at the least, no trail dots; the top bar, Inspector and hint line never zoom");
 }
 {
   // The dot grid (Matrix's: 26 px at 100%, #1d3026, 2.2 px dots): one path of dashed rows over the canvas, the
@@ -2265,11 +2365,11 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const t = await w.frame(), L = w.monitor().L;
   const long = L.trails.filter(x => x.older);
   assert(long.length >= 10, `${long.length} long trails`);
-  for (const x of long) assert(x.steps.length === 8 && x.older.segs.length >= 30 && x.crumbs.length === 8, `${x.id}: ${x.steps.length} + ${x.older.segs.length}`);
+  for (const x of long) assert(x.steps.length === 8 && x.older.segs.length >= 30, `${x.id}: ${x.steps.length} + ${x.older.segs.length}`);
   const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(c => c[0] === "curve_to"));
   assert.equal(paths.length, L.trails.reduce((a, x) => a + x.steps.length + (x.older ? 1 : 0), 0), "a path a step, one for the older steps");
   const old = paths.find(n => opv(n, "path").calls.filter(c => c[0] === "curve_to").length >= 30);
-  assert(old && opv(old, "path").dash, "the older steps dashed as the rest");
+  assert(old && opv(old, "path").kind === "stroke" && opv(old, "path").dash === null, "the older steps a solid line as the rest");
   assert.equal(opv(old, "path").calls.filter(c => c[0] === "move_to").length, 1, "joined end to end: one move, a curve a step");
   noErrors(w);
 }
@@ -3634,7 +3734,7 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert.equal(S0.circles.find(c => c.id === RUSTC)?.on.path, "target", "rustc (in target/debug) on the strip's target");
   const rg = m.L.trails.find(t => t.id === RG);
   assert(rg && rg.ties.length === 1 && rg.ties[0].p.strip && !rg.ties[0].q.strip && rg.ties[0].last && !rg.steps.length, "rg's step from src/fs (on the strip) to tcp.rs: a tie");
-  assert(rg.scrumbs.length === 1 && !rg.crumbs.length, "its round dot on the strip's box it passed");
+  assert(!("scrumbs" in rg) && !("crumbs" in rg), "no round dots (solid lines)");
   noErrors(w);
 }
 {
@@ -3689,7 +3789,7 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert(sc2.x === sc.x && sc2.y === sc.y && Math.hypot(end(half())[0] - strip0[0], end(half())[1] - strip0[1]) <= 24 * U2, "the strip's end where it was (by its circle)");
   // A step from the strip back to a map circle (back: b.rs, then udp.rs): a tie, stopping short of the circle at its zoom.
   const bt = m.L.trails.find(t => t.id === BACK), bc = m.L.circles.find(c => c.id === BACK);
-  assert(bt && bt.ties.length === 1 && bt.ties[0].p.strip && !bt.ties[0].q.strip && bt.scrumbs.length === 1, "back's trail: a tie from the strip, its round dot on the strip's box");
+  assert(bt && bt.ties.length === 1 && bt.ties[0].p.strip && !bt.ties[0].q.strip, "back's trail: a tie from the strip");
   // A long trail (22 steps zigzagging between udp.rs on the map and b.rs on the strip): its newest 8 ties each a path,
   // the older ones in one.
   const lt = m.L.trails.find(t => t.id === LONG);
@@ -3706,8 +3806,10 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   w.core.push({ ...P, seq: P.seq + 50 });
   await w.frame();
   assert(w.rendered.map(v => v.constructor.name).includes("TiesPart"), `a picture redraws the strip's ties: ${w.rendered.map(v => v.constructor.name)}`);
-  // The strip's dots: drawn on its boxes.
-  assert(sub(w.byId("strip")).some(n => near(opv(n, "left"), bt.scrumbs[0].x - 4 * U2) && near(opv(n, "top"), bt.scrumbs[0].y - 4 * U2) && opv(n, "size") === 8 * U2), "a round dot on b.rs's box");
+  // The ties solid (the owner, Dec 10: no dotted trails), in their colors; no round dots on the strip's boxes.
+  const tieLines = ["strip-ties", "map-ties"].flatMap(id => sub(w.byId(id)).filter(n => n.kind === "path"));
+  assert(tieLines.length && tieLines.every(n => opv(n, "path").kind === "stroke" && opv(n, "path").dash === null), "the ties solid lines on both halves");
+  assert(!sub(w.byId("strip")).some(n => has(n, "rounded_full") && near(opv(n, "size"), 8 * U2)), "no round dot on b.rs's box");
   // Under the circles: the canvas's half is in the map's layer before them.
   const layer = w.byId("map-world"), kids = layer.kidsResolved.map(k => S.idOf(k) ?? "");
   assert(kids.indexOf("map-ties") >= 0 && kids.indexOf("map-ties") < kids.length - 1, `the ties under the circles: ${kids}`);
@@ -3995,6 +4097,165 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(old.core.unfolds.at(-1).includes("src/q/r/s") && !old.core.unfolds.at(-1).includes(".git"), `no why: deep and small opens, .git never, eye or not (${old.core.unfolds.at(-1)})`);
   noErrors(old);
   pass("the eye at a home space: the nesting a level at a time as before, guarded folders shut, .git only with the eye on; pictures without why keep the rule before it");
+}
+
+// ---- a color per process (the owner, Dec 10 2026: "each process should be it's own color"; hues.js) ----------
+{
+  const mod = await (await import("./harness.mjs")).loadMod(), { Hues, procColor } = mod.hues, { PALETTE, HUES, LEAVE_OUT, GRAY, DIM } = mod.look;
+  // The palette: about ten hues, none red or gray, all different; a hue can be left out by name.
+  assert(PALETTE.length >= 9 && PALETTE.length <= 12 && new Set(PALETTE).size === PALETTE.length, `about ten hues: ${PALETTE}`);
+  assert(!PALETTE.includes("#ff6b6b") && !PALETTE.includes("#7d8a83") && LEAVE_OUT.length === 0 && HUES.length === PALETTE.length, "no red, no gray, none left out yet");
+  const lum = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  for (const c of PALETTE) assert((lum(c) + 0.05) / (lum("#0a100d") + 0.05) >= 7, `${c} reads clearly on the background (contrast ${((lum(c) + 0.05) / (lum("#0a100d") + 0.05)).toFixed(1)})`);
+  const pr = (id, name, more = {}) => ({ id, name, at: "src/a.rs", running: true, ended: null, ...more });
+  const pic = (...procs) => ({ procs });
+  // A new circle takes the first free hue; each its own while there are enough.
+  let h = new Hues(), P1 = pic(pr("a", "cargo"), pr("b", "rustc"), pr("c", "git"));
+  h.take(P1, 0);
+  assert.deepEqual(P1.procs.map(p => p.hue), PALETTE.slice(0, 3), "the first free hues, in the engine's order");
+  // It keeps its hue across pictures, and through an exec (the same circle, the newer name).
+  const P2 = pic(pr("c", "git"), pr("a", "rustc-driver"), pr("b", "rustc"));
+  h.take(P2, 1);
+  assert.deepEqual(P2.procs.map(p => [p.id, p.hue]), [["c", PALETTE[2]], ["a", PALETTE[0]], ["b", PALETTE[1]]], "kept across pictures and through an exec");
+  // An ended circle keeps it while it's on the map (5 s), then frees it.
+  const P3 = pic(pr("a", "rustc-driver", { running: false, ended: 1000 }), pr("b", "rustc"), pr("c", "git"));
+  h.take(P3, 5999);
+  assert.equal(P3.procs[0].hue, PALETTE[0], "ended 5 s ago at most: still its hue (dim on the map)");
+  h.take(P3, 6000);
+  assert(h.users[0] === 0 && !h.of.has("a"), "off the map: its hue freed");
+  assert.equal(procColor(P3.procs[0]), PALETTE[0], "its color kept (its boxes keep it as they fade) while no other circle has the hue");
+  // A name gets its old hue back when it's free; else the first free one.
+  const P4 = pic(pr("a", "rustc-driver", { running: false, ended: 1000 }), pr("b", "rustc"), pr("c", "git"), pr("d", "cargo"));
+  h.take(P4, 7000);
+  assert.equal(P4.procs[3].hue, PALETTE[0], "cargo again: its old hue, free");
+  assert(!("hue" in P4.procs[0]) && procColor(P4.procs[0]) === DIM, "the gone one's color goes once another circle takes the hue (its boxes neutral)");
+  P4.procs.shift();
+  const P5 = pic(pr("b", "rustc"), pr("c", "git"), pr("d", "cargo"), pr("e", "cargo"));
+  h.take(P5, 7100);
+  assert.equal(P5.procs[3].hue, PALETTE[3], "a second cargo while the first has it: the first free hue");
+  h.take(pic(pr("d", "cargo")), 7110);
+  const P5c = pic(pr("d", "cargo"), pr("f", "git"));
+  h.take(P5c, 7120);
+  assert.equal(P5c.procs[1].hue, PALETTE[2], "git again while an earlier hue is free too: git's own old hue, not the first free");
+  // Outsiders take none: gray.
+  const P6 = pic(pr("o", "mdworker", { outside: true }));
+  h.take(P6, 7200);
+  assert(!("hue" in P6.procs[0]) && procColor(P6.procs[0]) === GRAY, "from outside the space: gray, no hue");
+  // More circles than hues: the hue freed longest ago, a second circle on a hue only once every hue has one.
+  h = new Hues(["#111111", "#222222", "#333333"]);
+  const Q = ids => pic(...ids.map(id => pr(id, id)));
+  h.take(Q(["p1", "p2", "p3"]), 0);
+  h.take(Q(["p3"]), 1);          // p1 and p2 go: freed in that order (p1 first)
+  h.take(Q(["p3", "p4", "p5"]), 2);
+  assert.deepEqual([h.of.get("p4"), h.of.get("p5")], [0, 1], "free hues first");
+  h.take(Q(["p3", "p4", "p5", "p6"]), 3);
+  assert.equal(h.of.get("p6"), 2, "none free: the one never freed (p3's) counts as freed longest ago");
+  h.take(Q(["p3", "p4", "p5", "p6", "p7"]), 4);
+  assert.equal(h.of.get("p7"), 0, "then, of the hues with one circle, the one freed longest ago (p1's)");
+  pass("a color per process (hues.js): about ten hues, none red or gray, each clear on the background; a new circle takes its name's old hue if free, else the first free; kept across pictures and through an exec; freed when the circle leaves the map; with more circles than hues the one freed longest ago; outsiders gray");
+}
+{
+  // On the map: each circle a hue, its fill, its name and its trail; kept across pictures and through an exec; an
+  // alert's ring and its trail's end red; an outsider a gray ring with no trail.
+  const P = picture("families");
+  const w = await world({ pics: [P], claim: false });
+  let t = await w.frame();
+  const m = w.monitor(), on = () => [...m.L.circles, ...(m.L.strip?.circles ?? [])].filter(c => !c.pr.outside);
+  const before = new Map(on().map(c => [c.id, c.color]));
+  assert(before.size >= 3 && new Set(before.values()).size === before.size, `each circle on screen its own hue: ${[...before.values()]}`);
+  for (const tr of m.L.trails) {
+    const c = m.L.circles.find(k => k.id === tr.id);
+    if (c && !c.alert) assert(tr.steps.every(s => s.color === c.color) && tr.ties.every(s => s.color === c.color), `${c.pr.name}: its trail in its hue`);
+  }
+  const insp = w.monitor().describe();
+  assert(insp.procs.every(p => p.color === (before.get(p.id) ?? (P.procs.find(x => x.id === p.id).outside ? "#7d8a83" : "#6f9a7e"))), "the Inspector's list in the same hues (gone ones dim)");
+  // An exec: the same circle, the newer name, the same hue; the others keep theirs.
+  const next = JSON.parse(JSON.stringify(P)), ex = next.procs.find(p => p.running && !p.outside && before.has(p.id));
+  ex.name = "rustc-exec";
+  next.seq = P.seq + 1;
+  w.core.push(next);
+  t = await w.frame();
+  for (const c of on()) if (before.has(c.id)) assert.equal(c.color, before.get(c.id), `${c.pr.name}: its hue kept across pictures${c.id === ex.id ? " and through its exec" : ""}`);
+  assert.equal(m.L.circles.find(c => c.id === ex.id).pr.name, "rustc-exec", "(the exec's newer name)");
+  // Alerts stay red: the alarmed circle's ring, its trail turning red toward it.
+  const al = m.L.circles.find(c => c.alert);
+  assert(al, "a circle with an alert");
+  const el = w.byId(al.id, t);
+  assert(el.kidsResolved.some(k => opv(k, "border_color") === "#ff6b6b"), "its red ring");
+  const atr = m.L.trails.find(x => x.id === al.id);
+  if (atr?.steps.length) assert.equal(atr.steps.at(-1).color, w.mod.look.mix(al.color, "#ff6b6b", 1), "its trail red at its end");
+  // Outsiders: gray rings, no trail.
+  const out = m.L.circles.find(c => c.pr.outside);
+  assert(out && out.color === "#7d8a83" && !m.L.trails.some(x => x.id === out.id), "an outsider gray, no trail");
+  noErrors(w);
+  pass("a color per process on the map: each circle on screen its own hue (fill, name, trail, the Inspector's list), kept across pictures and through an exec; alerts' rings and trails red; outsiders gray rings without trails");
+}
+
+{
+  // The boxes (the owner's choice (a), Dec 10 2026): every place that colored by what was done follows the process
+  // that touched it last, with an icon for what was done; sensitive files and alerts stay red; the fade as it was.
+  const P = picture("families");
+  const w = await world({ pics: [P], claim: false });
+  let t = await w.frame();
+  const m = w.monitor(), L = m.L, hueOf = id => L.circles.find(c => c.id === id)?.color;
+  const last = e => [...(e.who ?? [])].sort((x, y) => y[3] - x[3])[0]?.[0];
+  let n = 0;
+  for (const x of L.order.filter(x => x.did)) {
+    const pr = P.procs.find(p => p.id === last(x.entry)), want = !pr ? null : pr.outside ? "#7d8a83" : hueOf(pr.id) ?? null;
+    assert.equal(x.by, want, `${x.path}: its last toucher's color (${pr?.name})`);
+    if (want && want !== "#7d8a83") n++;
+  }
+  assert(n >= 3, "boxes, folders and outside boxes in their processes' hues");
+  // A folded folder's dots and its badge in its toucher's color, its icon before the badge.
+  const tgt = L.order.find(x => x.path === "target"), field = L.fields.find(f => f.path === "target"), cargo = P.procs.find(p => p.name === "cargo");
+  assert(tgt.by === hueOf(cargo.id) && field.color === hueOf(cargo.id), "target (written by cargo): cargo's color, its dots too");
+  assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/pencil.svg" && opv(n, "text_color") === tgt.by), "a pencil in cargo's color on it");
+  // An outside box: its toucher's color and icon; a sensitive one red, its icon in the sensitive color.
+  const tmp = L.oboxes.find(b => b.path === "$TMPDIR/rustdoctest"), key = L.oboxes.find(b => b.sensitive);
+  assert(tmp.by === hueOf(cargo.id) && opv(w.byId(tmp.id, t), "border_color") === w.mod.look.mix("#16241c", tmp.by, 0.22 + 0.78 * tmp.s), "an outside box in cargo's color");
+  assert.equal(opv(w.byId(key.id, t), "border_color"), "#ff6b6b", "a sensitive file stays red");
+  assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/eye.svg" && opv(n, "text_color") === "#ffd6d6"), "its eye (read) in the sensitive color");
+  // The fade as before: the box's tint from its brightness.
+  const a = L.boxes.find(b => b.path === "src/a.rs");
+  assert.deepEqual([opv(w.byId(a.id, t), "bg"), opv(w.byId(a.id, t), "border_color")], [w.mod.look.mix("#16241c", a.by, 0.05 + 0.17 * a.s), w.mod.look.mix("#16241c", a.by, 0.22 + 0.78 * a.s)], "the fade as it was");
+  // The Inspector for a file: who touched it, each row its process's color and an icon for what it did.
+  await w.click("file:src/a.rs");
+  t = await w.frame();
+  const rows = sub(w.byId("comet-inspector")).filter(x => String(S.idOf(x) ?? "").startsWith("insp-who:"));
+  assert(rows.length >= 2, "who touched src/a.rs");
+  for (const r of rows) {
+    const id = S.idOf(r).slice(9), c = P.procs.find(p => p.id === id), col = hueOf(id) ?? (c?.outside ? "#7d8a83" : "#6f9a7e");
+    const kids = sub(r);
+    assert(kids.some(k => k.kind === "svg" && /icons\/(eye|pencil|plus)\.svg$/.test(opv(k, "src")) && opv(k, "text_color") === col), `${c?.name}: its icon in its color`);
+    assert(kids.some(k => /^(read|written|new|deleted)/.test(text(k)) && opv(k, "text_color") === col), `${c?.name}: what it did in its color`);
+  }
+  // The Inspector for a process: its read and written counts in its own color.
+  await w.click(`core:${cargo.id}`);
+  t = await w.frame();
+  const ins = sub(w.byId("comet-inspector"));
+  const kinded = ins.filter(k => ["#6fe3d3", "#ffb547"].includes(String(opv(k, "text_color"))) && opv(k, "text_color") !== hueOf(cargo.id));
+  assert(!kinded.length && ins.some(k => text(k) === "written" && opv(k, "text_color") === hueOf(cargo.id)), `cargo's counts in cargo's color (${hueOf(cargo.id)}), not by what was done: ${kinded.map(k => text(k) + " " + opv(k, "text_color"))}`);
+  noErrors(w);
+  pass("boxes in their processes' colors (the owner's choice a): every touched box, folder, folded field and outside box the color of the process that touched it last, with an icon for what was done (eye, pencil, plus); sensitive files red; the fade as before; the Inspector's who rows and a process's counts in the process's color");
+}
+{
+  // The strip: its boxes in their last toucher's colors, with the icon.
+  const P = picture("families");
+  const w = await world({ pics: [P], claim: false });
+  await w.frame();
+  await w.click("dir:src");
+  await w.key("l");
+  let t = await w.frame();
+  const m = w.monitor(), S0 = m.L.strip;
+  if (S0) {
+    assert(S0.items.some(x => x.did && w.mod.look.PALETTE.includes(x.by)), `the strip's boxes in their processes' hues: ${S0.items.map(x => x.path + " " + x.by)}`);
+    for (const b of S0.items.filter(x => x.did && !x.sensitive)) {
+      const el = sub(w.byId("strip")).find(x => S.idOf(x) === b.id);
+      assert(el && sub(el).some(k => k.kind === "svg" && opv(k, "text_color") === (b.by ?? "#6f9a7e")), `${b.path}: on the strip, its icon in its toucher's color`);
+    }
+    pass("the strip's boxes in their last toucher's colors, each with its icon");
+  } else pass("the strip (none shown for src in this picture)");
+  noErrors(w);
 }
 
 // ---- the stub refuses what Herdr refuses -------------------------------------------

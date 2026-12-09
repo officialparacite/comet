@@ -618,7 +618,7 @@ export class Canvas {
   // the map's end where the canvas shows it (it moves and zooms with the map), the strip's where the strip is
   // (STRIP_MT under the canvas, inside the strip's border), the bow worked out between the two, a last one stopping
   // short of its circle. FRAME "canvas": in the canvas's px (the canvas clips them at its bottom edge); "strip": in
-  // the strip's own px (the strip clips them at its top). Dashes at the strip's size, as on its boxes.
+  // the strip's own px (the strip clips them at its top). Solid lines at the strip's size, as on its boxes.
   tieEls(frame) {
     const L = this.m.L, S = L?.strip;
     if (!L?.tied || !S || !(this.w > 0 && this.h > 0)) return [];
@@ -639,12 +639,12 @@ export class Canvas {
     const out = [];
     for (const tr of L.trails) {
       for (const t of tr.ties ?? []) {
-        const path = curve(PathBuilder.stroke(t.d).dash_array([t.d, t.gap]), t);
+        const path = curve(PathBuilder.stroke(t.d), t);
         if (path) out.push(window.paint_path(path.build(), t.color).absolute().left(0).top(0).w(W).h(H).opacity(t.o));
       }
       const o = tr.olderTies;
       if (o) {
-        let path = PathBuilder.stroke(o.d).dash_array([o.d, o.gap]), any = false;
+        let path = PathBuilder.stroke(o.d), any = false;
         for (const t of o.ties) { const next = curve(path, { ...t, last: false }); if (next) { path = next; any = true; } }
         if (any) out.push(window.paint_path(path.build(), o.color).absolute().left(0).top(0).w(W).h(H).opacity(o.o));
       }
