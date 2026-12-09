@@ -210,7 +210,11 @@ pub fn run(o: &Options) -> Result<Run> {
         Some(f) => {
             let dir = TempDir::new("replay");
             make_files(dir.path(), f)?;
-            Listing::walk(dir.path())?
+            let mut l = Listing::walk(dir.path())?;
+            // The folders every picture unfolds, read while the folder is
+            // there, kept for the whole replay.
+            l.load_named(&o.unfold, i64::MAX / 4);
+            l
         }
         None => Listing::empty(),
     };

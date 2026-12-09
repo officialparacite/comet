@@ -11,7 +11,8 @@
 //!   minute (`hc ls` alone when a terminal's program in front changes);
 //! - its socket: a thread a connection (MAX_CONNECTIONS at most), asking
 //!   `next`, `seen`, `status`, `probe` (proto.rs);
-//! - a space's folder listed on a thread of its own when watching starts.
+//! - a space's folder listed on a thread of its own when watching starts,
+//!   and each folded folder a monitor unfolds, read on one of its own.
 //!
 //! Between messages it lets the merged events out by time (the 50 ms hold,
 //! as replay does), answers the `next` calls waiting, makes, renews and
@@ -25,13 +26,13 @@
 use crate::engine::{Config, Engine};
 use crate::err::{io, Code, Error, Result};
 use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, SnapTerminal};
-use crate::listing::Listing;
+use crate::listing::{Level, Limits, Listing, Progress, State};
 use crate::merge::{Gaps, Merger, WINDOW_NS};
 use crate::paths::{self, Paths, PIPES};
 use crate::picture::Picture;
 use crate::pipes::{self, now_ns, Batch, Job};
 use crate::proto::{Request, DEADLINE, MAX_CONNECTIONS, MAX_REQUEST, MAX_WAIT};
-use crate::settings::{Always, Platform, Settings};
+use crate::settings::{Always, Places, Platform, Settings};
 use crate::time::NS_PER_S;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -123,13 +124,19 @@ enum Msg {
     HcLs(std::result::Result<String, &'static str>),
     /// A terminal's record read again (`hc get T --json`).
     Got(std::result::Result<String, &'static str>),
+    /// A space's folder listed (its report says how it went).
     Listed {
         id: String,
         key: String,
         listing: Listing,
         started: i64,
-        /// The folder itself couldn't be listed: its files show as they're touched.
-        failed: bool,
+    },
+    /// A folded folder the monitor unfolded, read.
+    Unfolded {
+        id: String,
+        key: String,
+        rel: String,
+        level: Level,
     },
     Ask {
         req: Request,
@@ -197,6 +204,11 @@ struct Probing {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Stamp(i64, u64, u64);
 
+/// A space's folder being listed, on a thread of its own.
+struct Running {
+    progress: Arc<Progress>,
+}
+
 fn stamp(p: &Path) -> Option<Stamp> {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata(p).ok().map(|m| Stamp(m.mtime_nsec() + m.mtime() * NS_PER_S, m.len(), m.ino()))
@@ -257,7 +269,13 @@ struct Server {
     /// Events the engine took (out of the merge).
     taken: u64,
     open: HashMap<String, Instant>,
-    listing: HashMap<String, Instant>,
+    /// Spaces whose folder is being listed.
+    listing: HashMap<String, Running>,
+    /// Folded folders the monitor unfolded being read (None), or that
+    /// couldn't be (when: tried again a minute later), by space and path.
+    unfolding: HashMap<(String, String), Option<Instant>>,
+    /// The last listing outcome logged for each space (cut or failed).
+    listing_logged: HashMap<String, String>,
     waiting: Vec<Waiting>,
     probing: Vec<Probing>,
     settings_stamp: Option<Stamp>,
@@ -412,6 +430,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         taken: 0,
         open: HashMap::new(),
         listing: HashMap::new(),
+        unfolding: HashMap::new(),
+        listing_logged: HashMap::new(),
         waiting: Vec::new(),
         probing: Vec::new(),
         settings_stamp: None,
@@ -814,11 +834,9 @@ impl Server {
                 Ok(Err(_)) => log_once(&mut self.logged, "hc ls printed what comet-core can't read"),
                 Err(why) => log_once(&mut self.logged, why),
             },
-            Msg::Listed { id, key, listing, started, failed } => {
+            Msg::Listed { id, key, listing, started } => {
                 self.listing.remove(&id);
-                if failed {
-                    log_once(&mut self.logged, "a space's folder can't be listed: its files show as they're touched (macOS may need to let comet-core read it)");
-                }
+                self.log_listing(&id, &listing.report);
                 if let Some(i) = self.engine.herdr.space(&id) {
                     if self.engine.herdr.spaces[i].key == key && self.wanted_spaces().contains(&i) && self.engine.watched(i).is_none() {
                         self.engine.watch(i, listing, started);
@@ -827,6 +845,21 @@ impl Server {
                         }
                     }
                 }
+            }
+            Msg::Unfolded { id, key, rel, level } => {
+                let failed = level.error.is_some() || level.more;
+                if let Some(i) = self.engine.herdr.space(&id).filter(|&i| self.engine.herdr.spaces[i].key == key) {
+                    let sensitive = Places::new(&self.engine.settings.sensitive, &self.engine.home, &self.engine.tmp);
+                    if let Some(w) = self.engine.watched.iter_mut().find(|w| w.space == i) {
+                        w.unfolded(&rel, level, &sensitive, now_ns());
+                    }
+                }
+                // Listed (or no more to be): forgotten. Not readable, or too
+                // big: tried again a minute later, if still asked for.
+                match failed {
+                    true => self.unfolding.insert((id, rel), Some(Instant::now())),
+                    false => self.unfolding.remove(&(id, rel)),
+                };
             }
             Msg::Ask { req, reply } => self.ask(req, reply),
             Msg::Wake => {}
@@ -983,11 +1016,22 @@ impl Server {
             .enumerate()
             .filter(|(_, s)| !s.gone)
             .map(|(i, s)| {
+                // How its folder's listing went (null: not watched).
+                let listing = match (self.listing.get(&s.id), self.engine.watched(i)) {
+                    (Some(r), _) => json!({"state": "listing", "nodes": r.progress.nodes.load(std::sync::atomic::Ordering::Relaxed),
+                                           "counted": r.progress.counted.load(std::sync::atomic::Ordering::Relaxed), "why": null}),
+                    (None, Some(w)) => {
+                        let r = &w.listing.report;
+                        json!({"state": r.state.as_str(), "nodes": r.nodes, "counted": r.counted, "why": r.why})
+                    }
+                    (None, None) => Value::Null,
+                };
                 json!({
                     "id": s.id, "name": s.name, "local": s.local,
                     "open": self.open.contains_key(&s.id),
                     "always": self.engine.always.has(&s.id),
                     "watched": self.engine.watched(i).is_some(),
+                    "listing": listing,
                 })
             })
             .collect();
@@ -1151,6 +1195,7 @@ impl Server {
             } else {
                 self.open.insert(id.clone(), now);
             }
+            self.start_unfolds(i, &w.unfold);
             let Some(watched) = self.engine.watched(i) else {
                 if now >= w.hard {
                     let e = Error::new(Code::Io, "comet is still listing the space's folder").help("ask again in a moment");
@@ -1214,7 +1259,7 @@ impl Server {
     }
 
     /// Watches the spaces wanted (listing a new one's folder on a thread of
-    /// its own), and stops watching the others.
+    /// its own, within the listing's limits), and stops watching the others.
     fn watch_wanted(&mut self) {
         let wanted = self.wanted_spaces();
         let drop: Vec<usize> = self.engine.watched.iter().map(|w| w.space).filter(|s| !wanted.contains(s)).collect();
@@ -1227,19 +1272,62 @@ impl Server {
                 continue;
             }
             let (id, key) = (sp.id.clone(), sp.key.clone());
-            self.listing.insert(id.clone(), Instant::now());
+            let progress = Arc::new(Progress::default());
+            self.listing.insert(id.clone(), Running { progress: progress.clone() });
             let tx = self.tx.clone();
             let slow = self.timing.slow_listing;
+            let lim = Limits { progress: Some(progress), ..listing_limits(&self.engine.home) };
             let _ = std::thread::Builder::new().name("comet-list".into()).spawn(move || {
                 let started = now_ns();
                 std::thread::sleep(slow);
-                let (listing, failed) = match Listing::walk(Path::new(&key)) {
-                    Ok(l) => (l, false),
-                    Err(_) => (Listing::empty(), true),
-                };
-                let _ = tx.send(Msg::Listed { id, key, listing, started, failed });
+                let listing = Listing::walk_with(Path::new(&key), &lim);
+                let _ = tx.send(Msg::Listed { id, key, listing, started });
             });
         }
+    }
+
+    /// Reads the folded folders a `next` unfolds that aren't listed yet,
+    /// each on a thread of its own (the picture after lists them), and
+    /// keeps those listed already (they're let go a while after no picture
+    /// names them).
+    fn start_unfolds(&mut self, i: usize, unfold: &[String]) {
+        if unfold.is_empty() {
+            return;
+        }
+        let id = self.engine.herdr.spaces[i].id.clone();
+        let Some(w) = self.engine.watched.iter_mut().find(|w| w.space == i) else { return };
+        w.named(unfold, now_ns());
+        let minute = Duration::from_secs(60);
+        self.unfolding.retain(|_, t| t.is_none_or(|t| t.elapsed() < minute));
+        for u in w.to_unfold(unfold) {
+            let k = (id.clone(), u.rel.clone());
+            if self.unfolding.contains_key(&k) {
+                continue;
+            }
+            self.unfolding.insert(k, None);
+            let (tx, id, key) = (self.tx.clone(), id.clone(), w.key.clone());
+            let lim = Limits { home: u.place.home.clone(), protect: u.place.protect, ..listing_limits(&self.engine.home) };
+            let _ = std::thread::Builder::new().name("comet-unfold".into()).spawn(move || {
+                let level = crate::listing::read_level(&u, &lim);
+                let _ = tx.send(Msg::Unfolded { id, key, rel: u.rel, level });
+            });
+        }
+    }
+
+    /// A listing cut or failed is logged, once for its space until it
+    /// lists otherwise, by the space's name (never a path).
+    fn log_listing(&mut self, id: &str, r: &crate::listing::Report) {
+        if r.state == State::Done {
+            self.listing_logged.remove(id);
+            return;
+        }
+        let what = format!("{} ({})", if r.state == State::Cut { "was cut" } else { "failed" }, r.why.as_deref().unwrap_or("no reason given"));
+        if self.listing_logged.get(id) == Some(&what) {
+            return;
+        }
+        let name = self.engine.herdr.space(id).map(|i| self.engine.herdr.spaces[i].name.clone()).unwrap_or_default();
+        eprintln!("comet-core serve: space {name:?}: the listing of its folder {what}");
+        self.listing_logged.insert(id.to_string(), what);
     }
 
     /// Makes, renews and removes the want files: a watcher is wanted while
@@ -1317,6 +1405,22 @@ impl Server {
         for w in self.waiting.drain(..) {
             let _ = w.reply.send(Error::new(Code::NoEngine, "comet's engine stopped").json().to_string());
         }
+    }
+}
+
+/// A space's listing's limits (listing.rs: 50,000 boxes, 100,000 files a
+/// folded folder, 1,000,000 entries or 2 s), from the owner's home (the
+/// home folder lists one level; macOS's protected folders in it are never
+/// read). Tests make them small: `$COMET_LIST_NODES`,
+/// `$COMET_LIST_PER_FOLDER`, `$COMET_LIST_ENTRIES`.
+fn listing_limits(home: &str) -> Limits {
+    use crate::listing::{ENTRIES, NODES, PER_FOLDER};
+    let n = |name: &str, dflt: usize| std::env::var(name).ok().and_then(|v| v.parse().ok()).filter(|&v: &usize| v > 0).unwrap_or(dflt);
+    Limits {
+        nodes: n("COMET_LIST_NODES", NODES),
+        per_folder: n("COMET_LIST_PER_FOLDER", PER_FOLDER),
+        entries: n("COMET_LIST_ENTRIES", ENTRIES),
+        ..Limits::new(Some(PathBuf::from(home)))
     }
 }
 

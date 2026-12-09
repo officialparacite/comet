@@ -25,6 +25,13 @@ that loads, prints and refuses as the real one does. None of them uses the real
 cargo test --release --test serve serve_speed -- --nocapture       # COMET_SPEED_EVENTS=200000 for more
 ```
 
+Two listing tests make 100,000 and 1,000,000 empty files in a temp folder (removed after), so
+they run only when asked:
+
+```sh
+cargo test --lib -- --ignored big_tree --nocapture --test-threads=1
+```
+
 `cargo test` checks the saved answers in `tests/fixtures/answers/`. When a change to the engine
 changes a picture on purpose, write them again and read what changed before keeping it:
 
@@ -74,13 +81,30 @@ connections open at once).
   0, so launchd's KeepAlive doesn't start it again), waiting up to 10 s first for a pipe lock
   doctor may hold. Its queues hold a few batches of the pipes' lines: an engine that falls behind
   stops reading, and what eslogger then drops shows in `missed`.
+- **The listing** of a space's folder (when its watching starts, on a thread of its own) is
+  bounded: a folder that starts folded (git ignores it, `.git`, deeper than 3 levels, over 40
+  files) is one box whose files are counted, never listed, up to 100,000 a folder (the picture:
+  `"count": 100000, "more": true`); folders are listed breadth first while their entries fit in
+  50,000 boxes, the rest fold; a listing reads at most 1,000,000 entries in 2 s, and the folded
+  folders it didn't get to aren't counted (`"count": null`). The home folder or `/` as a space's
+  folder lists one level, every folder in it folded and not counted; macOS's protected folders
+  (`~/Desktop`, `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Movies`, `~/Music`, `~/Library`,
+  `~/.Trash`, other users' homes, other volumes) are never read unless the space's folder is
+  inside one. Inside a folded folder only the files touched while watched have boxes (20,000 at
+  most, the least recently touched let go beyond them); files made and deleted there move its
+  count. serve's status gives each space's `listing`: `{"state":
+  "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
+  isn't watched), and a listing cut or failed is logged once, by the space's name.
 - **`next`** prints the space's picture (DESIGN.md §7) as soon as there's one newer than SEQ, or
   the current one after the wait (20 s, at most 60). `at` is when it was made. `--unfold PATH`
   (any number, as the picture spells it): a folder the engine folds, its own entries listed in
   this picture and its own folders still folded by the usual rules, so `target` opens a level at
-  a time. Any other PATH (not there, a file, a folder deleted or never folded) is no matter, never
-  an error. While the space's folder is still being listed (or Herdr not read yet), it waits up to
-  5 s past its wait, then answers `io`.
+  a time. A folded folder's entries aren't kept until a call names it: serve reads it then, off
+  its engine thread, and the picture after that call's (the monitor asks again) lists them; it
+  lets them go 30 s after the last call that named the folder. Any other PATH (not there, a
+  file, a folder deleted or never folded) is no matter, never an error. While the space's
+  folder is still being listed (or Herdr not read yet), it waits up to 5 s past its wait, then
+  answers `io`.
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
   run): the folder locked while one is changed, a temp file of its own renamed over the old one, so
@@ -133,10 +157,10 @@ Places and programs, for tests and odd setups: `$COMET_CONFIG` (`~/.config/comet
 own). Timings: `$COMET_RENEW_MS` (20000), `$COMET_IDLE_MS` (25000), `$COMET_MAINTAIN_MS` (10000),
 `$COMET_LISTING_MS` (5000: how long past its wait `next` waits for a folder still being listed),
 `$COMET_PROBE_MS` (8000), `$COMET_LOCK_WAIT_MS` (10000: how long a starting serve waits for the
-pipe lock), and for tests `$COMET_SLOW_LISTING_MS` (each listing that much slower) and
-`$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that much slower);
-`$COMET_ROOT_UID` (0) is who doctor counts as root, `$COMET_LAUNCHCTL` (`/bin/launchctl`) the
-launchctl it asks.
+pipe lock), and for tests `$COMET_SLOW_LISTING_MS` (each listing that much slower),
+`$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that much slower) and `$COMET_LIST_NODES`,
+`$COMET_LIST_PER_FOLDER`, `$COMET_LIST_ENTRIES` (the listing's caps, smaller); `$COMET_ROOT_UID`
+(0) is who doctor counts as root, `$COMET_LAUNCHCTL` (`/bin/launchctl`) the launchctl it asks.
 
 `tests/live-check.sh` (the repo's) runs serve on the real pipes during a real cargo test, for
 phase 2's live check. `tests/agent-check.sh` checks the launch agent once it's installed:
@@ -202,8 +226,9 @@ text (`null` for an empty file; a path ending in `/` is a folder).
 - `src/event.rs` reads eslogger's lines; `src/merge.rs` puts several watchers' lines back in time
   order and counts the events a watcher dropped.
 - `src/procs.rs` keeps the process tree and the families; `src/herdr.rs` reads Herdr's state.
-- `src/listing.rs` lists the project (following .gitignore); `src/space.rs` keeps a watched
-  space's record and its rules; `src/picture.rs` builds the picture.
+- `src/listing.rs` lists the project (following .gitignore, within its caps; a folded folder's
+  entries read when the monitor unfolds it); `src/space.rs` keeps a watched space's record and its
+  rules; `src/picture.rs` builds the picture.
 - `src/engine.rs` takes the events one by one; `src/replay.rs` is the replay command.
 - `src/serve.rs` is serve: its loop, the want files, Herdr live, the socket's answers;
   `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the

@@ -564,3 +564,135 @@ fn serve_speed_with_fakes() {
     assert!(times[times.len() / 2] < 400, "{times:?}");
     assert!(f.stop().success());
 }
+
+// ---------------------------------------------------------------- the engine's second fix pass (part L)
+
+/// A space's `listing` in serve's status answer (the contract, Dec 9 ~15:15).
+fn listing_of(f: &Fake, id: &str) -> Value {
+    f.status()["spaces"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["listing"].clone()
+}
+
+/// The space's folder in what `herdr-app ls` says: `folder`.
+fn move_space(f: &Fake, folder: &Path) {
+    let mut ls: Value = serde_json::from_str(&std::fs::read_to_string(f.herdr.join("ls.json")).unwrap()).unwrap();
+    ls["spaces"][0]["folder"] = json!(folder.display().to_string());
+    std::fs::write(f.herdr.join("ls.json"), ls.to_string()).unwrap();
+}
+
+#[test]
+fn serve_says_how_each_spaces_listing_went() {
+    // A git-ignored out/ of 60 files, counted to 50 here (100,000 live):
+    // the listing is cut, the picture says "50+", the log says it once.
+    let mut f = Fake::new("serve-listing-report");
+    std::fs::write(f.proj.join(".gitignore"), "/out/\n").unwrap();
+    std::fs::create_dir_all(f.proj.join("out/x")).unwrap();
+    for i in 0..60 {
+        std::fs::write(f.proj.join(format!("out/x/f{i:02}")), "").unwrap();
+    }
+    f.start_with(&[("COMET_LIST_PER_FOLDER", "50"), ("COMET_IDLE_MS", "800")]);
+    wait_for("Herdr read", Duration::from_secs(5), || f.status()["herdr"]["ready"] == true);
+    assert_eq!(listing_of(&f, "sp1"), Value::Null, "not watched: no listing");
+    assert_eq!(listing_of(&f, "sp2"), Value::Null, "another machine's");
+    let p = f.next(&["--wait", "3"]);
+    let out = find(&p, "files", "out").unwrap();
+    assert_eq!((out["folded"].as_bool(), out["count"].as_u64(), out["more"].as_bool()), (Some(true), Some(50), Some(true)), "{out}");
+    let l = listing_of(&f, "sp1");
+    assert_eq!(l["state"], "cut", "{l}");
+    assert!(l["why"].as_str().unwrap().contains("over 50 files"), "{l}");
+    assert!(l["nodes"].as_u64().unwrap() >= 9 && l["counted"].as_u64().unwrap() >= 50, "{l}");
+    let log = f.log();
+    assert_eq!(log.matches("the listing of its folder was cut").count(), 1, "{log}");
+    assert!(log.contains("space \"p\"") && !log.contains(&f.root.display().to_string()), "no path in the log: {log}");
+    // The monitor closes and opens again: listed again, the same, not logged again.
+    wait_for("the space closed", Duration::from_secs(5), || listing_of(&f, "sp1").is_null());
+    f.next(&["--wait", "3"]);
+    assert_eq!(listing_of(&f, "sp1")["state"], "cut");
+    assert_eq!(f.log().matches("the listing of its folder").count(), 1, "{}", f.log());
+    assert!(f.stop().success());
+    // A folder comet-core can't read: failed, why in plain words; the
+    // picture comes all the same (its files show as they're touched).
+    let mut g = Fake::new("serve-listing-failed");
+    chmod(&g.proj, 0o000);
+    g.start();
+    let p = g.run(&["next", "--space", "sp1", "--wait", "3"]);
+    let l = listing_of(&g, "sp1");
+    chmod(&g.proj, 0o755);
+    assert!(p.0 && p.1["files"].as_array().unwrap().is_empty(), "{}", p.1);
+    assert_eq!((l["state"].as_str(), l["why"].as_str()), (Some("failed"), Some("comet-core has no permission to read it")), "{l}");
+    assert!(g.log().contains("space \"p\": the listing of its folder failed (comet-core has no permission to read it)"), "{}", g.log());
+    assert!(g.stop().success());
+}
+
+#[test]
+fn serve_lists_an_unfolded_folder_off_its_thread() {
+    let mut f = Fake::new("serve-unfold");
+    std::fs::write(f.proj.join(".gitignore"), "/out/\n").unwrap();
+    for d in ["out/x", "out/y"] {
+        std::fs::create_dir_all(f.proj.join(d)).unwrap();
+    }
+    for i in 0..3 {
+        std::fs::write(f.proj.join(format!("out/x/f{i}")), "").unwrap();
+    }
+    std::fs::write(f.proj.join("out/top.txt"), "").unwrap();
+    f.start();
+    let p = f.next(&["--wait", "3"]);
+    let out = find(&p, "files", "out").unwrap();
+    assert_eq!((out["folded"].as_bool(), out["count"].as_u64()), (Some(true), Some(4)), "{out}");
+    assert!(find(&p, "files", "out/top.txt").is_none(), "its files aren't listed");
+    // Unfolded: serve reads out/ off its thread; the monitor asks again
+    // (after the seq it has) and gets out's entries, its folders folded.
+    let mut q = f.next(&["--wait", "0", "--unfold", "out"]);
+    for _ in 0..20 {
+        if find(&q, "files", "out/top.txt").is_some() {
+            break;
+        }
+        let s = q["seq"].as_u64().unwrap().to_string();
+        q = f.next(&["--after", &s, "--wait", "1", "--unfold", "out"]);
+    }
+    assert!(find(&q, "files", "out/top.txt").is_some(), "{q}");
+    let x = find(&q, "files", "out/x").unwrap();
+    assert_eq!((x["folded"].as_bool(), x["count"].as_u64()), (Some(true), Some(3)), "{x}");
+    assert_eq!(find(&q, "files", "out/y").unwrap()["count"], 0);
+    // Not unfolded: one box again, the same count and dots.
+    let r = f.next(&["--wait", "0"]);
+    let again = find(&r, "files", "out").unwrap();
+    assert_eq!((again["count"].as_u64(), &again["cells"]), (Some(4), &out["cells"]));
+    assert!(find(&r, "files", "out/top.txt").is_none());
+    assert_eq!(listing_of(&f, "sp1")["state"], "done");
+    assert!(f.stop().success());
+}
+
+#[test]
+fn serve_lists_a_home_folder_one_level_at_a_time() {
+    // The space's folder is the home folder (as two of the owner's six
+    // spaces are): one level, every folder folded and not counted.
+    let mut f = Fake::new("serve-home");
+    let home = f.root.join("home");
+    for d in ["Desktop", "Library/Caches", "Projects/app/src"] {
+        std::fs::create_dir_all(home.join(d)).unwrap();
+        std::fs::write(home.join(d).join("x.txt"), "").unwrap();
+    }
+    std::fs::write(home.join(".zshrc"), "").unwrap();
+    move_space(&f, &home);
+    f.start();
+    let p = f.next(&["--wait", "3"]);
+    for d in ["Desktop", "Library", "Projects"] {
+        let e = find(&p, "files", d).unwrap_or_else(|| panic!("{d}: {p}"));
+        assert_eq!((e["folded"].as_bool(), e["count"].is_null()), (Some(true), true), "{e}");
+    }
+    assert!(find(&p, "files", ".zshrc").is_some() && find(&p, "files", "Projects/app").is_none());
+    let l = listing_of(&f, "sp1");
+    assert_eq!((l["state"].as_str(), l["why"].as_str()), (Some("done"), Some("the home folder: one level is listed, each folder when it's unfolded")), "{l}");
+    // Projects unfolded: its own level, app folded and not counted.
+    let mut q = f.next(&["--wait", "0", "--unfold", "Projects"]);
+    for _ in 0..20 {
+        if find(&q, "files", "Projects/app").is_some() {
+            break;
+        }
+        let s = q["seq"].as_u64().unwrap().to_string();
+        q = f.next(&["--after", &s, "--wait", "1", "--unfold", "Projects"]);
+    }
+    let app = find(&q, "files", "Projects/app").unwrap_or_else(|| panic!("{q}"));
+    assert_eq!((app["folded"].as_bool(), app["count"].is_null()), (Some(true), true), "{app}");
+    assert!(f.stop().success());
+}
