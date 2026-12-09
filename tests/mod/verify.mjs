@@ -27,6 +27,12 @@ const nq = (space, after, ...unfold) => ["next", "--space", space, ...(after == 
 const commas = n => { const s = String(n); let out = ""; for (let i = 0; i < s.length; i++) out += (i && (s.length - i) % 3 === 0 ? "," : "") + s[i]; return out; };
 const U = 1.25;
 const at = n => ({ x: opv(n, "left"), y: opv(n, "top"), w: opv(n, "w") ?? opv(n, "size"), h: opv(n, "h") ?? opv(n, "size") });
+// The box names among NODES at zoom Z (a name: text at 13 px times Z where layout L puts a box's name; no name has a
+// text background since the lines went over them, Dec 10 2026).
+const textOf12 = t => [...t].length * 12 * 0.6;
+const key3 = (x, y) => `${Number(x).toFixed(3)},${Number(y).toFixed(3)}`;
+const nameNodes = (nodes, L, z) => { const spots = new Set([...L.boxes, ...L.oboxes].map(b => key3((b.x + 14 * U) * z, (b.y + 14 * U) * z)));
+  return nodes.filter(n => n && typeof n !== "string" && has(n, "text_size") && Math.abs(opv(n, "text_size") - 13 * U * z) < 1e-9 && spots.has(key3(opv(n, "left"), opv(n, "top")))); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element");
   assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core");
   assert.deepEqual(w.h.tooltips ?? [], [], "no tooltips anywhere: the hint line says it"); };
@@ -1796,7 +1802,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert(sizes.every(s => s >= 9 - 1e-9), `${z}: no text under 9 px (${Math.min(...sizes)})`);
     // (Up to 100% the whole map is in view: each detail is either drawn or not; closer in, only what's in view.)
     const whole = z <= 1, is = (what, drawn, cond) => { if (whole || drawn) assert.equal(drawn, cond, `${z}: ${what}`); };
-    const names = world_.filter(n => has(n, "text_bg"));
+    const names = nameNodes(world_, L, z);
     is("file names", names.length > 0, NAME * z >= 9);
     const tags = circles.filter(n => String(S.idOf(n) ?? "").startsWith("tag:"));
     is("tags", tags.length > 0, 12 * U * z >= 9);
@@ -1813,7 +1819,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const boxes = L.boxes.map(b => w.byId(b.id, t)).filter(Boolean);
     assert.equal(boxes.length, L.boxes.length, `${z}: every box in view drawn`);
     if (NAME * z < 9) {
-      assert(boxes.every(n => !has(n, "border") && !has(n, "text_bg")), `${z}: plain tiles`);
+      assert(boxes.every(n => !has(n, "border")), `${z}: plain tiles`);
       const { mix } = w.mod.look, tileOf = b => b.sensitive ? mix("#1a0e0e", "#ff6b6b", 0.45) : b.did ? mix("#16241c", b.by ?? "#6f9a7e", 0.22 + 0.6 * b.s) : "#22352a";
       for (const b of [...L.boxes, ...L.oboxes]) assert.equal(opv(w.byId(b.id, t), "bg"), tileOf(b), `${z}: ${b.path}'s tile as bright as its touch`);
     }
@@ -1870,7 +1876,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   walk(at100);
   const byId = id => nodes.find(n => S.idOf(n) === id);
   assert(L.boxes.every(b => byId(b.id)?.handlers.on_hover && byId(b.id).handlers.on_click && opv(byId(b.id), "left") === b.x), "at its own size: every box, with its handlers");
-  assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nodes.filter(n => has(n, "text_bg")).length === L.boxes.length + L.oboxes.length, "its circles (with springs) and every name");
+  assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nameNodes(nodes, L, 1).length === L.boxes.length + L.oboxes.length, "its circles (with springs) and every name");
   pass("what each zoom draws: no text under 9 px; names from about 55%, tags from 60%, counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined), folder names kept at 9 px while their strip holds them; circles' cores 8 px and trail lines 1.2 px wide at the least, no trail dots; the top bar, Inspector and hint line never zoom");
 }
 {
@@ -2077,7 +2083,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const light = w.byId("map-light");
   assert(light && [opv(light, "left"), opv(light, "top"), opv(light, "w"), opv(light, "h")].every((v, i) => near(v, [a.x, a.y, a.w, a.h][i] * cv.v.z, 1e-9))
     && opv(light, "border_color") === "#9fc7aa", "the box under the pointer outlined (as its own hover was)");
-  assert.deepEqual(layer(), ["map-content", "map-light", "map-circles"]);
+  assert.deepEqual(layer(), ["map-content", "map-lit", "map-circles"], "the light (the outline and the name's pill) between the parts and the circles");
   await w.hover("out:~/.ssh/id_ed25519");
   assert.equal(opv(w.byId("map-light"), "border_color"), "#ffd6d6", "a sensitive one in its light red");
   await setView(w, { x: 0, y: 0, z: 0.7 });
@@ -2378,13 +2384,129 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const w = await world({ pics: [LN] });
   await w.frame();
   const L = w.monitor().L, f = L.boxes.find(b => b.path.startsWith("src/xxx"));
-  const name = w.tree().all.find(n => text(n).startsWith("xxxx") && has(n, "text_bg"));
+  const name = nameNodes(sub(w.byId("map-content")), L, w.monitor().canvas.v.z).find(n => text(n).startsWith("xxxx"));
   assert(text(name).endsWith("…") && text(name).length * 13 * U * 0.6 <= f.w - 28 * U + 0.01, "a long name is cut to fit its box, with …");
   await w.hover(f.id);
   assert(text(w.byId("hint-text")).startsWith(f.path) || text(w.byId("hint-text")).includes("…"), "the hint line has it");
   const tag = w.byId(`tag:${LN.procs[1].id}`);
   assert(text(tag).endsWith("…") && opv(tag, "w") <= 160 * U, "a long process name is cut on its tag");
   noErrors(w);
+}
+{
+  // Lines on top (the owner, Dec 10 2026: "The lines are being cut off when the line comes in contact with the text in
+  // the file and directory names. I think lines should be on top. may be on hover I can see the folder name"): the
+  // trails come after every name, meter, count and icon of the map's parts, and before the circles; no name has a text
+  // background, anywhere.
+  const BUSY = picture("scene-busiest"), LN = picture("long-names");
+  const isLine = n => n.kind === "path" && opv(n, "path").calls.some(c => c[0] === "curve_to");
+  for (const [pic, z, label] of [[BUSY, 1, "busiest"], [BUSY, 0.7, "busiest"], [FAM, 1, "families"], [FAM, 2.5, "families"], [LN, 1, "long names"]]) {
+    const w = await world({ pics: [pic], claim: true });
+    await setView(w, { x: 0, y: 0, z });
+    const t = w.tree(), L = w.monitor().L, kids = w.byId("map-content", t).kidsResolved, at = `${label} at ${z}`;
+    // (Long names has no trails: its names alone.)
+    const first = label === "long names" ? kids.length : kids.findIndex(isLine), before = kids.slice(0, Math.max(0, first));
+    assert(first > 0 && kids.slice(first).every(isLine), `${at}: the trails last in the map's parts, nothing over them (${kids.slice(first).filter(n => !isLine(n)).map(n => S.idOf(n) ?? n.kind)})`);
+    const all = n => sub(n);
+    const names = nameNodes(before, L, z), folders = before.filter(n => has(n, "font_weight") && opv(n, "font_weight") === 700 && L.cards.some(c => text(n) && near(opv(n, "left"), (c.x + 16 * U + (c.kind === "folded" ? 16 * U : 0)) * z, 1e-6)));
+    const icons = before.filter(n => n.kind === "svg"), meters = before.filter(n => opv(n, "opacity") === 0.85), counts = before.flatMap(all).filter(n => near(opv(n, "text_size") ?? 0, 11 * U * z, 1e-9));
+    assert.equal(nameNodes(kids, L, z).length, names.length, `${at}: every box's name under the trails`);
+    if (label !== "long names" && z <= 1) assert(names.length && folders.length && icons.length && meters.length && counts.length,
+      `${at}: names (${names.length}), folders' names (${folders.length}), icons (${icons.length}), meters (${meters.length}) and counts (${counts.length}) all under the trails`);
+    assert(!t.all.some(n => has(n, "text_bg")), `${at}: no name with a text background`);
+    const layer = w.byId("map-world", t).kidsResolved.map(k => S.idOf(k));
+    assert.equal(layer.at(-1), "map-circles", `${at}: the circles over the lines`);
+    // Drawn at its own size (no view): the trails, then the circles last.
+    const own = w.mod.draw.mapContent(L, { act: null, sel: null, home: x => x }).node.kids;
+    const f2 = label === "long names" ? own.length - 1 : own.findIndex(isLine);
+    assert(f2 > 0 && own.slice(f2, -1).every(isLine) && S.idOf(own.at(-1)) === "map-circles", `${at}: at its own size too, the trails over the names and under the circles`);
+    noErrors(w);
+  }
+  // The name under the pointer: the hovered box's or folder's full name above the lines, in a pill in its box's own
+  // background, its text where the name is, not cut to the box; gone when the pointer leaves.
+  const w = await world({ pics: [LN], claim: true, size: [1800, 1000] });
+  await setView(w, { x: 0, y: 0, z: 1 });
+  const m = w.monitor(), cv = m.canvas, L = m.L, f = L.boxes.find(b => b.path.startsWith("src/xxx")), g = L.boxes.find(b => b.path === "src/b.rs");
+  const pill = () => w.byId("map-name"), layer = () => w.byId("map-world").kidsResolved.map(k => S.idOf(k));
+  assert(!pill(), "no name's pill before the pointer comes");
+  await w.hover(f.id);
+  let p = pill(), z = cv.v.z;
+  assert(p && text(p) === f.name && !text(p).includes("\u2026"), `the hovered box's full name (${text(p)})`);
+  assert(opv(p, "w") > (f.w - 28 * U) * z && near(opv(p, "w"), [...f.name].length * 13 * U * z * 0.6 + 2 * 6 * U, 1e-6), "wider than its box: not cut to the box's width");
+  assert(opv(p, "bg") === f.fill && opv(p, "border_color") === "#9fc7aa" && near(opv(p, "rounded"), opv(p, "h") / 2, 1e-9), "a pill in the box's own background, ringed as its light");
+  const nameKid = p.kidsResolved[0];
+  assert(near(opv(p, "left") + 6 * U, (f.x + 14 * U) * z, 1e-6) && near(opv(nameKid, "text_size"), 13 * U * z, 1e-9) && near(opv(p, "top") + opv(p, "h") / 2, (f.y + 14 * U) * z + 13 * U * z * 1.25 / 2, 1e-6),
+    "its text where the box's name is, at its size");
+  assert(layer().indexOf("map-lit") > layer().indexOf("map-content") && layer().indexOf("map-lit") < layer().indexOf("map-circles"), `above the lines, under the circles: ${layer()}`);
+  assert(opv(p, "left") >= cv.v.x * z && opv(p, "left") + opv(p, "w") <= cv.v.x * z + cv.w + 1e-6, "inside the canvas");
+  await w.leaveCanvas();
+  assert(!pill() && !w.byId("map-light"), "gone when the pointer leaves");
+  // A folder's too (its name's place in its title strip, the folder's own background).
+  await w.hover("dir:a-folder-whose-name-is-much-longer-than-any-box-could-ever-show");
+  p = pill();
+  assert(p && text(p) === "a-folder-whose-name-is-much-longer-than-any-box-could-ever-show" && opv(p, "bg") === "#111c16", `a folder's full name in its own background (${text(p)})`);
+  // At the least zoom with names the pill's text is still readable (12 px at the least); far out, where names
+  // aren't drawn, no pill: the hint line still names the part.
+  const zNames = 9 / (13 * U) + 0.001;
+  await setView(w, { x: 0, y: 0, z: zNames });
+  await w.hover(g.id);
+  assert(pill() && opv(pill().kidsResolved[0], "text_size") >= 12 - 1e-9 && opv(pill(), "w") >= textOf12("b.rs"), "at the least zoom with names: a pill readable (12 px)");
+  await setView(w, { x: 0, y: 0, z: 0.3 });
+  await w.hover(g.id);
+  assert(!pill() && w.byId("map-light") && text(w.byId("hint-text")).startsWith("src/b.rs"), "far out: no pill, the hint line names the part");
+  await w.leaveCanvas();
+  noErrors(w);
+  // A canvas narrower than the name: the pill kept inside it (moved in, cut only there); a move of the view draws it
+  // again (the pick's, with the pointer away).
+  {
+    const wn = await world({ pics: [LN], claim: true, size: [900, 900] });
+    await setView(wn, { x: 0, y: 0, z: 1 });
+    const mn = wn.monitor(), cn = mn.canvas, fn = mn.L.boxes.find(b => b.path.startsWith("src/xxx"));
+    const inside = () => { const q = wn.byId("map-name"), zz = cn.v.z; return !q || (opv(q, "left") >= cn.v.x * zz - 1e-6 && opv(q, "left") + opv(q, "w") <= cn.v.x * zz + cn.w + 1e-6); };
+    await wn.hover(fn.id);
+    const q = wn.byId("map-name");
+    assert(q && inside() && text(q).endsWith("\u2026") && [...fn.name].length * 13 * U * 0.6 > cn.w, `narrower than the name: the pill inside the canvas, cut there (${opv(q, "left")}+${opv(q, "w")} in ${cn.w})`);
+    await wn.click(fn.id);
+    await wn.leaveCanvas();
+    assert(wn.byId("map-name") && inside(), "the pick's, inside too");
+    const x0 = cn.v.x;
+    await setView(wn, { x: cn.v.x + 60, y: cn.v.y, z: 1 });
+    assert(cn.v.x > x0 && inside(), `a move of the view: drawn again inside the canvas (${x0} -> ${cn.v.x})`);
+    noErrors(wn);
+  }
+  pass("lines on top: the trails after every name, meter, count and icon of the map's parts (folders, file boxes, outside boxes) and before the circles; no name with a text background; the hovered box's or folder's full name above the lines in a pill in its box's own background (not cut to the box, kept inside the canvas, readable at the least zoom with names), gone when the pointer leaves; far out no pill, the hint line names the part");
+}
+{
+  // The picked part's name, the same way: its full name in a pill (ringed white, as the pick) until the pick moves;
+  // the hovered part's wins while the pointer is on another box or folder; none for a picked circle, or once cleared.
+  const LN = picture("long-names");
+  const w = await world({ pics: [LN], claim: true, size: [1800, 1000] });
+  await setView(w, { x: 0, y: 0, z: 1 });
+  const m = w.monitor(), L = m.L, f = L.boxes.find(b => b.path.startsWith("src/xxx")), g = L.boxes.find(b => b.path === "src/b.rs");
+  const pill = () => w.byId("map-name");
+  await w.click(f.id);
+  await w.leaveCanvas();
+  assert(m.sel === f.id && pill() && text(pill()) === f.name && opv(pill(), "border_color") === "#e8efe9", "the picked box's full name, ringed as the pick, with the pointer away");
+  await w.hover(g.id);
+  assert(text(pill()) === "b.rs" && w.ids(x => x === "map-name").length === 1, "the pointer on another box: its name wins (one pill)");
+  await w.hover(`core:${L.circles[0].id}`);
+  assert(text(pill()) === f.name, "on a circle (no name's pill): the pick's again");
+  await w.leaveCanvas();
+  const at = m.L.order.findIndex(x => x.id === f.id), next = m.L.order[at + 1];
+  await w.key("j");
+  assert(m.sel === next.id && pill() && text(pill()) === next.name, `j: the pill moves with the pick (${m.sel}: ${text(pill())})`);
+  // (Only while some of it is in view: never drawn at the canvas's edge for a box out of sight.)
+  const cv = m.canvas, nb = m.L.order.find(x => x.id === m.sel), v0 = { ...cv.v };
+  await setView(w, { x: nb.x + nb.w + 40, y: nb.y + nb.h + 40, z: 1 });
+  assert((cv.v.x > nb.x + nb.w || cv.v.y > nb.y + nb.h) ? !pill() : true, `the pick out of view: no pill (${JSON.stringify(cv.v)})`);
+  assert(cv.v.x > nb.x + nb.w || cv.v.y > nb.y + nb.h, "(the view moved past the pick)");
+  await setView(w, v0);
+  await w.key("escape");
+  assert(!m.sel && !pill(), "Esc clears the pick and its pill");
+  S.call(w.root, "event", cx => m.select(`circle:${L.circles[0].id}`, cx));
+  await w.frame();
+  assert(!pill(), "a picked circle: no pill (its tag is its name)");
+  noErrors(w);
+  pass("the picked part's name the same way: its full name in a pill ringed as the pick until the pick moves (a click, j k), the hovered box's or folder's winning while the pointer is on it; none once cleared or for a circle");
 }
 {
   // Nothing past an edge: at every size and view (100% at the map's top left, and fitted), the canvas clips the
@@ -2413,7 +2535,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       for (const c of L.circles) assert(c.x >= 0 && c.y >= 0 && c.x <= L.w && c.y <= L.h, `${c.pr.name} inside`);
       const drawn = new Set(w.ids(x => x.startsWith("file:") || x.startsWith("out:"), t));
       for (const b of [...L.boxes, ...L.oboxes].filter(b => drawn.has(b.id) && cv.view().names)) {
-        const n = t.all.find(x => has(x, "text_bg") && near(opv(x, "left"), (b.x + 14 * U) * Z) && near(opv(x, "top"), (b.y + 14 * U) * Z));
+        const n = t.all.find(x => has(x, "text_size") && near(opv(x, "text_size"), 13 * U * Z, 1e-9) && near(opv(x, "left"), (b.x + 14 * U) * Z) && near(opv(x, "top"), (b.y + 14 * U) * Z));
         assert(n && [...text(n)].length * opv(n, "text_size") * 0.6 <= (b.w - 28 * U) * Z + 0.01, `${at}: ${b.path}'s name fits its box`);
       }
       // The control: its parts' widths, its gaps and its padding, inside the canvas with its margin.
@@ -3813,6 +3935,16 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   // Under the circles: the canvas's half is in the map's layer before them.
   const layer = w.byId("map-world"), kids = layer.kidsResolved.map(k => S.idOf(k) ?? "");
   assert(kids.indexOf("map-ties") >= 0 && kids.indexOf("map-ties") < kids.length - 1, `the ties under the circles: ${kids}`);
+  // Over the strip's names, icons, counts and meters, under its circles; on the canvas the name's pill over them.
+  const sn = w.byId("strip").kidsResolved, si = sn.findIndex(k => S.idOf(k) === "strip-ties");
+  const lastTop = Math.max(...sn.map((k, i) => String(S.idOf(k) ?? "").startsWith("else:") || opv(k, "opacity") === 0.85 ? i : -1));
+  const firstCircle = sn.findIndex(k => String(S.idOf(k) ?? "").startsWith("strip:"));
+  assert(lastTop >= 0 && si > lastTop && (firstCircle < 0 || si < firstCircle), `the strip's ties over its boxes' names and meters, under its circles: ${sn.map(k => S.idOf(k))}`);
+  const drawnBox = m.L.boxes.find(b => w.byId(b.id));
+  await w.hover(drawnBox.id);
+  const k2 = w.byId("map-world").kidsResolved.map(k => S.idOf(k) ?? "");
+  assert(w.byId("map-name") && k2.indexOf("map-lit") > k2.indexOf("map-ties") && k2.indexOf("map-lit") < k2.indexOf("map-circles"), `the name's pill over the ties, under the circles: ${k2}`);
+  await w.leaveCanvas();
   // The processes gone (a picture without any): no ties left on the strip either.
   const gone = JSON.parse(JSON.stringify(P));
   gone.seq = P.seq + 60;

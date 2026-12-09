@@ -100,8 +100,8 @@ function cardEl(c, act, sel, V = AT_100) {
   if (act) el = el.hover(st => st.border_color(MUTED));
   return live(el, c, c.depth, act);
 }
-// A folder's name (crossed out once deleted), its often-bar and (folded) its count badge: above the
-// trails. The count as comet-core gives it: "100,000+" when it stopped counting, none when it didn't count.
+// A folder's name (crossed out once deleted), its often-bar and (folded) its count badge: under the trails
+// (lightEl's pill shows the name under the pointer, or the picked one's, above them). The count as comet-core gives it: "100,000+" when it stopped counting, none when it didn't count.
 // Far out the name stays at 9 px while the folder's title strip holds it; the rest comes with closer zooms.
 function cardTop(c, V = AT_100) {
   const out = [], folded = c.kind === "folded", color = touchColor(c) ?? DIM, z = V.z;
@@ -171,20 +171,19 @@ function boxEl(b, act, sel, V = AT_100) {
   if (act) el = el.hover(st => st.border_color(MUTED));
   return live(el, b, b.depth, act);
 }
-// A box's name, meter and count: above the trails, with the box's own color behind the letters so no trail
-// strikes a name through. Names where they're readable; the meter once it's a pixel tall; the count where
-// its figures are readable.
+// A box's name, meter, count and icon: under the trails (the lines go over them, and nothing hides a line: the
+// name under the pointer, or the picked one, comes above the lines in the light's pill, lightEl). Names where
+// they're readable; the meter once it's a pixel tall; the count where its figures are readable.
 function boxTop(b, V = AT_100) {
   const out = [], c = b.sensitive ? RED : touchColor(b), z = V.z;
   if (V.names) {
-    const fill = b.fill ?? (c && !b.sensitive ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : b.sensitive ? SENS_BG : TILE_BG);
     // What was done, a small icon at the top right in the box's color (who did it).
     const icon = DID_ICON[b.did] ?? null;
     if (icon) out.push(svg(icon).absolute().left((b.x + b.w - 14 * U - ICON_S) * z).top((b.y + 14 * U + (NAME * 1.25 - ICON_S) / 2) * z).size(ICON_S * z)
       .text_color(b.sensitive ? SENS_TEXT : c).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s));
     const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = fit(shown(b.name), NAME, room);
     let t = div().absolute().left((b.x + 14 * U) * z).top((b.y + 14 * U) * z).w(room * z).whitespace_nowrap().overflow_hidden().text_size(NAME * z)
-      .text_bg(fill).child(name);
+      .child(name);
     t = b.sensitive ? t.font_weight(600).text_color(SENS_TEXT) : c ? t.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s) : t.text_color(DIM);
     if (b.gone) t = t.line_through().opacity(0.6);
     out.push(t);
@@ -291,10 +290,11 @@ export function mapContent(L, ui) {
       .border_color(TILE_STROKE).flex().items_center().justify_center().text_size(NAME * z).text_color(DIM).child(V.names ? `+${num(x.count)} more` : "");
     kids.push(act ? el.id(x.id).on_hover((on, cx) => act.hover(x, 2, on, cx)) : el.id(x.id));
   }
-  for (const t of L.trails) kids.push(...trailEls(t, L, V));
   for (const c of cards) kids.push(...cardTop(c, V));
   for (const b of boxes) kids.push(...boxTop(b, V));
   for (const b of oboxes) kids.push(...boxTop(b, V));
+  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.
+  for (const t of L.trails) kids.push(...trailEls(t, L, V));
   // (Drawn at its own size, as the map was before the canvas: the circles too.)
   if (!ui.view) kids.push(circlesContent(L, ui));
   return div().id("map-content").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
@@ -307,14 +307,62 @@ export function circlesContent(L, ui) {
   for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V));
   return div().id("map-circles").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
-/** The canvas's hover light on part IT at view V (as the parts' own hover borders were): a box's or a
- * folder's outline lit, in the layer's coordinates; null for a part that has none (a circle, the band). */
-export function lightEl(it, V) {
-  if (!it || !Number.isFinite(it.w) || !["file", "out", "card", "folded"].includes(it.kind)) return null;
-  const z = V.z, box = it.kind === "file" || it.kind === "out";
-  const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = !box || !V.names ? 1 : it.sensitive ? line(1.8 * U, V) : it.did ? line(1.5 * U, V) : 1;
-  return div().id("map-light").absolute().left(it.x * z).top(it.y * z).w(it.w * z).h(it.h * z).rounded(r).border(bw)
-    .border_color(box && it.sensitive ? SENS_TEXT : MUTED);
+// The parts the light outlines and names: boxes and folders.
+const LIT = ["file", "out", "card", "folded"];
+const litPart = it => Boolean(it) && Number.isFinite(it.w) && LIT.includes(it.kind) && !it.strip;
+// The pill's text: the name's own size, never under PILL_MIN (Herdr's px), so it reads at every zoom that draws
+// names; PILL_PAD each side of it.
+export const PILL_MIN = 12, PILL_PAD = 6 * U;
+/** Where part IT's name is drawn at view V (the layer's px: its left, its top, its size) and how (its full text,
+ * its box's own background, its color and weight); null where V draws no name for it (far out: a file's names
+ * from about 55%, a folder's while its title strip holds 9 px). */
+export function nameAt(it, V) {
+  const z = V.z;
+  if (it.kind === "file" || it.kind === "out") {
+    if (!V.names) return null;
+    const c = touchColor(it);
+    return { x: (it.x + 14 * U) * z, y: (it.y + 14 * U) * z, s: NAME * z, text: shown(it.name),
+      bg: it.sensitive ? SENS_BG : it.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * it.s) : TILE_BG),
+      color: it.sensitive ? SENS_TEXT : c ? FG : MUTED, weight: it.sensitive ? 600 : 500 };
+  }
+  const s = V.label(NAME, TITLE);
+  if (!s) return null;
+  const chev = it.kind === "folded" && V.names;
+  return { x: (it.x + PAD + (chev ? 16 * U : 0)) * z, y: nameTop(it.y, 12 * U, TITLE, s, V), s, text: shown(it.name), bg: CARD_BG, color: MUTED, weight: 700 };
+}
+// Part IT's full name in a pill over the lines (not cut to its box), its text where the name's is, in its box's own
+// background, ringed in RING; kept inside EDGE (the canvas's left and right in the layer's px: moved in from its
+// right edge, cut only where the canvas is narrower than the name). Null where V draws no name for it.
+function pillEl(it, V, ring, edge) {
+  const n = nameAt(it, V);
+  if (!n) return null;
+  const ts = Math.max(n.s, PILL_MIN), h = ts * 1.25 + 6 * U;
+  let text = n.text, wd = textW(text, ts) + 2 * PILL_PAD, x = n.x - PILL_PAD;
+  if (edge) {
+    const room = Math.max(4 * PILL_PAD, edge.x1 - edge.x0 - 8);
+    if (wd > room) { text = fit(n.text, ts, room - 2 * PILL_PAD); wd = room; }
+    x = Math.max(edge.x0 + 4, Math.min(x, edge.x1 - 4 - wd));
+  }
+  let t = div().whitespace_nowrap().overflow_hidden().text_size(ts).font_weight(n.weight).text_color(n.color).child(text);
+  if (it.gone) t = t.line_through();
+  return h_flex().id("map-name").absolute().left(x).top(n.y + n.s * 1.25 / 2 - h / 2).w(wd).h(h).px(PILL_PAD).items_center().rounded(h / 2)
+    .bg(n.bg).border(1).border_color(ring).child(t);
+}
+/** The canvas's light at view V, in the layer's coordinates (null: nothing lit): part IT under the pointer outlined
+ * (as the parts' own hover borders were; a circle, the band and "+N more" have none), and above the lines a pill
+ * with a full name: IT's, or while the pointer is on no box or folder, the picked part's (PICK; hover wins on
+ * another part). EDGE: the canvas's left and right in the layer's px (the pill kept inside them). */
+export function lightEl(it, V, pick = null, edge = null) {
+  const kids = [], hot = litPart(it);
+  if (hot) {
+    const z = V.z, box = it.kind === "file" || it.kind === "out";
+    const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = !box || !V.names ? 1 : it.sensitive ? line(1.8 * U, V) : it.did ? line(1.5 * U, V) : 1;
+    kids.push(div().id("map-light").absolute().left(it.x * z).top(it.y * z).w(it.w * z).h(it.h * z).rounded(r).border(bw)
+      .border_color(box && it.sensitive ? SENS_TEXT : MUTED));
+  }
+  const pill = hot ? pillEl(it, V, it.sensitive ? SENS_TEXT : MUTED, edge) : litPart(pick) ? pillEl(pick, V, WHITE, edge) : null;
+  if (pill) kids.push(pill);
+  return kids.length ? div().id("map-lit").absolute().left(0).top(0).size_full().children(kids) : null;
 }
 
 // One line on the map when there's nothing to draw: the engine isn't running, and so on.

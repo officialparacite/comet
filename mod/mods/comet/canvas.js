@@ -317,7 +317,7 @@ export class Canvas {
       this.region = regionOf(n, this.w, this.h, this.zooming ? 0 : MARGIN);
       world = true;
     }
-    this.redraw({ canvas: true, world }, cx);
+    this.redraw({ canvas: true, world, light: this.named }, cx);
     this.rehit(cx);
     this.settle(cx);
     return true;
@@ -586,10 +586,11 @@ export class Canvas {
     if (this.drag?.moving) el = el.cursor_grabbing();
     if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));
     if (L && part?.world) {
-      let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world).child(part.light);
-      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the circles.)
+      let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);
+      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's
+      // name and the circles.)
       if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id("map-ties").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls("canvas")));
-      el = el.child(layer.child(part.circles));
+      el = el.child(layer.child(part.light).child(part.circles));
     }
     else if (body) el = el.child(body);
     const kind = this.corners().zoom;
@@ -651,8 +652,19 @@ export class Canvas {
     }
     return out;
   }
-  // The hover light (LightPart): the part under the pointer outlined, in the layer's coordinates.
-  lightEl() { return this.hot && this.m.L ? lightEl(this.hot.item, this.view()) ?? div() : div(); }
+  // The light (LightPart), in the layer's coordinates: the part under the pointer outlined, and over the lines its
+  // full name in a pill, or the picked part's while the pointer is on no box or folder (the pick's only while some
+  // of it is in view; the pill kept inside the canvas, so a move of the view draws it again: set()).
+  lightEl() {
+    const L = this.m.L;
+    this.named = false;
+    if (!L) return div();
+    const z = this.v.z, sel = this.m.sel, r = this.w > 0 ? regionOf(this.v, this.w, this.h, 0) : null;
+    let pick = sel && !sel.startsWith("circle:") ? this.m.find(sel) : null;
+    if (pick && r && !(pick.x + pick.w >= r.x0 && pick.x <= r.x1 && pick.y + pick.h >= r.y0 && pick.y <= r.y1)) pick = null;
+    this.named = Boolean(this.hot?.item || pick);
+    return lightEl(this.hot?.item ?? null, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();
+  }
 }
 // A zoom as people read it: 75%.
 export const pct = z => `${Math.round(z * 100)}%`;

@@ -338,14 +338,14 @@
  [
   "a move: the pointer's part not found again",
   "canvas.js",
-  "    this.redraw({ canvas: true, world }, cx);\n    this.rehit(cx);\n    this.settle(cx);",
-  "    this.redraw({ canvas: true, world }, cx);\n    this.settle(cx);"
+  "    this.redraw({ canvas: true, world, light: this.named }, cx);\n    this.rehit(cx);\n    this.settle(cx);",
+  "    this.redraw({ canvas: true, world, light: this.named }, cx);\n    this.settle(cx);"
  ],
  [
   "a move never kept",
   "canvas.js",
-  "    this.redraw({ canvas: true, world }, cx);\n    this.rehit(cx);\n    this.settle(cx);",
-  "    this.redraw({ canvas: true, world }, cx);\n    this.rehit(cx);"
+  "    this.redraw({ canvas: true, world, light: this.named }, cx);\n    this.rehit(cx);\n    this.settle(cx);",
+  "    this.redraw({ canvas: true, world, light: this.named }, cx);\n    this.rehit(cx);"
  ],
  [
   "a timer for every step",
@@ -710,8 +710,8 @@
  [
   "the light over the circles",
   "canvas.js",
-  ".child(part.world).child(part.light);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.circles));\n",
-  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.circles).child(part.light));\n"
+  "      el = el.child(layer.child(part.light).child(part.circles));",
+  "      el = el.child(layer.child(part.circles).child(part.light));"
  ],
  [
   "the zoom's figure never",
@@ -728,8 +728,8 @@
  [
   "no light",
   "canvas.js",
-  "  lightEl() { return this.hot && this.m.L ? lightEl(this.hot.item, this.view()) ?? div() : div(); }",
-  "  lightEl() { return div(); }"
+  "    return lightEl(this.hot?.item ?? null, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();",
+  "    return div();"
  ],
  [
   "laid out narrower than the room",
@@ -944,20 +944,20 @@
  [
   "a folded folder not lit",
   "draw.js",
-  "if (!it || !Number.isFinite(it.w) || ![\"file\", \"out\", \"card\", \"folded\"].includes(it.kind)) return null;",
-  "if (!it || !Number.isFinite(it.w) || ![\"file\", \"out\", \"card\"].includes(it.kind)) return null;"
+  "const LIT = [\"file\", \"out\", \"card\", \"folded\"];",
+  "const LIT = [\"file\", \"out\", \"card\"];"
  ],
  [
   "a sensitive box lit gray",
   "draw.js",
-  "    .border_color(box && it.sensitive ? SENS_TEXT : MUTED);",
-  "    .border_color(MUTED);"
+  "      .border_color(box && it.sensitive ? SENS_TEXT : MUTED));",
+  "      .border_color(MUTED));"
  ],
  [
   "the light at 100% always",
   "draw.js",
-  "  return div().id(\"map-light\").absolute().left(it.x * z).top(it.y * z)",
-  "  return div().id(\"map-light\").absolute().left(it.x).top(it.y * z)"
+  "kids.push(div().id(\"map-light\").absolute().left(it.x * z).top(it.y * z)",
+  "kids.push(div().id(\"map-light\").absolute().left(it.x).top(it.y * z)"
  ],
  [
   "- zooms in (keys)",

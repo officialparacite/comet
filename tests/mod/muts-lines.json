@@ -1,0 +1,146 @@
+[
+ [
+  "comment only (must survive)",
+  "draw.js",
+  "// The pill's text: the name's own size, never under PILL_MIN",
+  "// The pill's text: its name's own size, never under PILL_MIN"
+ ],
+ [
+  "L1 trails under every name again",
+  "draw.js",
+  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n",
+  "  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n"
+ ],
+ [
+  "L2 trails under the file boxes' names",
+  "draw.js",
+  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n",
+  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n"
+ ],
+ [
+  "L3 outside boxes' names over the trails",
+  "draw.js",
+  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n",
+  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n"
+ ],
+ [
+  "L4 folders' names over the trails",
+  "draw.js",
+  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n",
+  "  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  for (const c of cards) kids.push(...cardTop(c, V));\n"
+ ],
+ [
+  "L5 names with a text background again",
+  "draw.js",
+  ".text_size(NAME * z)\n      .child(name);",
+  ".text_size(NAME * z)\n      .text_bg(TILE_BG).child(name);"
+ ],
+ [
+  "L6 at its own size the circles under the trails",
+  "draw.js",
+  "  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  // (Drawn at its own size, as the map was before the canvas: the circles too.)\n  if (!ui.view) kids.push(circlesContent(L, ui));\n",
+  "  // (Drawn at its own size, as the map was before the canvas: the circles too.)\n  if (!ui.view) kids.push(circlesContent(L, ui));\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n"
+ ],
+ [
+  "L7 no pill on hover",
+  "draw.js",
+  "  const pill = hot ? pillEl(it, V, it.sensitive ? SENS_TEXT : MUTED, edge) : litPart(pick) ? pillEl(pick, V, WHITE, edge) : null;",
+  "  const pill = hot ? null : litPart(pick) ? pillEl(pick, V, WHITE, edge) : null;"
+ ],
+ [
+  "L8 the pick's pill over the hovered one",
+  "draw.js",
+  "  const pill = hot ? pillEl(it, V, it.sensitive ? SENS_TEXT : MUTED, edge) : litPart(pick) ? pillEl(pick, V, WHITE, edge) : null;",
+  "  const pill = litPart(pick) ? pillEl(pick, V, WHITE, edge) : hot ? pillEl(it, V, it.sensitive ? SENS_TEXT : MUTED, edge) : null;"
+ ],
+ [
+  "L9 the pick's pill ringed as a hover",
+  "draw.js",
+  "litPart(pick) ? pillEl(pick, V, WHITE, edge)",
+  "litPart(pick) ? pillEl(pick, V, MUTED, edge)"
+ ],
+ [
+  "L10 no pill for the pick",
+  "canvas.js",
+  "let pick = sel && !sel.startsWith(\"circle:\") ? this.m.find(sel) : null;",
+  "let pick = null;"
+ ],
+ [
+  "L11 the pick's pill drawn out of view",
+  "canvas.js",
+  "    if (pick && r && !(pick.x + pick.w >= r.x0 && pick.x <= r.x1 && pick.y + pick.h >= r.y0 && pick.y <= r.y1)) pick = null;\n",
+  ""
+ ],
+ [
+  "L12 the pill cut to its box",
+  "draw.js",
+  "let text = n.text, wd = textW(text, ts) + 2 * PILL_PAD",
+  "let text = fit(n.text, ts, (it.w - 28 * U) * V.z), wd = textW(text, ts) + 2 * PILL_PAD"
+ ],
+ [
+  "L13 a box's pill in a folder's background",
+  "draw.js",
+  "      bg: it.sensitive ? SENS_BG : it.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * it.s) : TILE_BG),",
+  "      bg: it.sensitive ? SENS_BG : CARD_BG,"
+ ],
+ [
+  "L14 a folder's pill in a box's background",
+  "draw.js",
+  "bg: CARD_BG, color: MUTED, weight: 700 };",
+  "bg: TILE_BG, color: MUTED, weight: 700 };"
+ ],
+ [
+  "L15 the pill's text under 12 px",
+  "draw.js",
+  "const ts = Math.max(n.s, PILL_MIN)",
+  "const ts = n.s"
+ ],
+ [
+  "L16 a pill far out",
+  "draw.js",
+  "    if (!V.names) return null;\n    const c = touchColor(it);",
+  "    const c = touchColor(it);"
+ ],
+ [
+  "L17 the pill not kept inside the canvas",
+  "draw.js",
+  "    x = Math.max(edge.x0 + 4, Math.min(x, edge.x1 - 4 - wd));\n",
+  ""
+ ],
+ [
+  "L18 the pill not cut where the canvas is narrower",
+  "draw.js",
+  "    if (wd > room) { text = fit(n.text, ts, room - 2 * PILL_PAD); wd = room; }\n",
+  ""
+ ],
+ [
+  "L19 a pan leaves the pill where it was",
+  "canvas.js",
+  "this.redraw({ canvas: true, world, light: this.named }, cx);",
+  "this.redraw({ canvas: true, world, light: false }, cx);"
+ ],
+ [
+  "L20 the light under the ties",
+  "canvas.js",
+  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.light).child(part.circles));",
+  ".child(part.world).child(part.light);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.circles));"
+ ],
+ [
+  "L21 the pill kept after the pointer leaves",
+  "canvas.js",
+  "    return lightEl(this.hot?.item ?? null, this.view(),",
+  "    this.last = this.hot?.item ?? this.last;\n    return lightEl(this.last ?? null, this.view(),"
+ ],
+ [
+  "L22 the pill's text off the name's place",
+  "draw.js",
+  "wd = textW(text, ts) + 2 * PILL_PAD, x = n.x - PILL_PAD;",
+  "wd = textW(text, ts) + 2 * PILL_PAD, x = n.x;"
+ ],
+ [
+  "L23 the pill's text cut at the name's size",
+  "draw.js",
+  "    return { x: (it.x + 14 * U) * z, y: (it.y + 14 * U) * z, s: NAME * z, text: shown(it.name),",
+  "    return { x: (it.x + 14 * U) * z, y: (it.y + 14 * U) * z, s: NAME * z, text: fit(shown(it.name), NAME * z, 200),"
+ ]
+]
