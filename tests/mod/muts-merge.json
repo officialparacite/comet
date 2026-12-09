@@ -68,8 +68,8 @@
  [
   "M11 the nesting control not over the canvas",
   "canvas.js",
-  "    if (!n) return false;\n    const nw",
-  "    if (n) return false;\n    const nw"
+  "    if (!n) return false;\n    // (The eye",
+  "    if (n) return false;\n    // (The eye"
  ],
  [
   "M12 a press under the Inspector drags",
@@ -436,5 +436,125 @@
   "main.js",
   "      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (this.closed || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n",
   "      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (this.closed || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n"
+ ],
+ [
+  "T1 the eye off lets ignored and git folds open",
+  "nav.js",
+  "(this.all && (r === \"ignored\" || r === \"git\"))",
+  "((r === \"ignored\" || r === \"git\"))"
+ ],
+ [
+  "T2 the eye on doesn't open ignored folds",
+  "nav.js",
+  "(this.all && (r === \"ignored\" || r === \"git\"))",
+  "(this.all && r === \"git\")"
+ ],
+ [
+  "T3 the eye on doesn't open .git",
+  "nav.js",
+  "(this.all && (r === \"ignored\" || r === \"git\"))",
+  "(this.all && r === \"ignored\")"
+ ],
+ [
+  "T4 big folds open with the nesting",
+  "nav.js",
+  "const may = r => r === \"deep\" ||",
+  "const may = r => r === \"deep\" || r === \"big\" ||"
+ ],
+ [
+  "T5 one reason enough",
+  "nav.js",
+  "return why.length > 0 && why.every(may);",
+  "return why.length > 0 && why.some(may);"
+ ],
+ [
+  "T6 the 40-file rule dropped",
+  "nav.js",
+  "!((why || depthOf(f.path) > ENGINE_DEEP) && counted && f.count <= ENGINE_BIG)",
+  "!((why || depthOf(f.path) > ENGINE_DEEP) && counted)"
+ ],
+ [
+  "T9 the eye on: the max stays space.depth",
+  "nav.js",
+  "return this.all && sp && sp.depth_all !== undefined ? sp.depth_all : sp?.depth;",
+  "return sp?.depth;"
+ ],
+ [
+  "T10 the eye off: the max space.depth_all",
+  "nav.js",
+  "return this.all && sp && sp.depth_all !== undefined ? sp.depth_all : sp?.depth;",
+  "return sp && sp.depth_all !== undefined ? sp.depth_all : sp?.depth;"
+ ],
+ [
+  "T11 off above space.depth: the nesting not brought down",
+  "nav.js",
+  "this.nest > Math.max(1, Number(d))) this.nest = Math.max(1, Number(d));",
+  "this.nest > Math.max(1, Number(d))) this.nest = this.nest;"
+ ],
+ [
+  "T12 the eye not kept",
+  "nav.js",
+  "nest: this.nest, ...(this.all ? { all: true } : {}) }; }",
+  "nest: this.nest }; }"
+ ],
+ [
+  "T13 the eye not restored",
+  "nav.js",
+  "      if (p.all === true) this.all = true;\n",
+  ""
+ ],
+ [
+  "T14 a home space's folds shut",
+  "nav.js",
+  "(home && r === \"home\")",
+  "(false)"
+ ],
+ [
+  "T15 the eye turned off leaves the ignored folds open",
+  "nav.js",
+  " && (!this.whys.has(p) || this.opens(this.whys.get(p), unknown))) { want.add(p); dirs++; }",
+  ") { want.add(p); dirs++; }"
+ ],
+ [
+  "T16 a click on the eye does nothing",
+  "draw.js",
+  "    .on_click((_e, cx) => act.eye(cx))\n",
+  ""
+ ],
+ [
+  "T17 the eye drawn the same on and off",
+  "draw.js",
+  ".text_color(on ? FG : alpha(DIM, 0.8))",
+  ".text_color(alpha(DIM, 0.8))"
+ ],
+ [
+  "T18 the eye's hint without its key",
+  "main.js",
+  "click: this.nav.all ? \"leave them out\" : \"count them in\", key: this.k(\"eye\") };",
+  "click: this.nav.all ? \"leave them out\" : \"count them in\", key: null };"
+ ],
+ [
+  "T19 the eye's spot the canvas's",
+  "canvas.js",
+  "const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE;",
+  "const nw = nestWidths(this.m.nav.nestNow())[n];"
+ ],
+ [
+  "T20 . not a key",
+  "keys.js",
+  "  { keys: [\".\"], does: \"eye\", bar: null, form: \"both\", mouse: \"the eye beside the nesting control\" },\n",
+  ""
+ ],
+ [
+  "T21 the eye not redrawn as it changes",
+  "main.js",
+  "/${plan}/${this.nav.all}` : \"\";",
+  "/${plan}` : \"\";"
+ ],
+ [
+  "T22 the eye left out of its room",
+  "draw.js",
+  "h_flex().id(\"nest-eye\").flex_none().h(NEST_H).w(NEST_PART + 2)",
+  "h_flex().id(\"nest-eye\").flex_none().h(NEST_H).w(NEST_PART + 12)"
  ]
 ]

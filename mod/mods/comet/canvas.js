@@ -60,7 +60,7 @@ export const CTRL_FIT = 2 * CTRL_PAD + FIT_W;
 // zoom's at the bottom right. Where the canvas is too narrow for both whole, their parts go in a fixed order
 // (CORNERS, from the fullest): the zoom's figure, the nesting's figure, the nesting control, the zoom's − and +,
 // then Fit; their keys stay (+ = - 0, < >), and so does the hint line's list of them. Beside the nesting control
-// the room for one small button is kept free (NEST_EYE: the owner's eye, `.`, a later pass). A control isn't drawn
+// the room for one small button is kept (NEST_EYE: the owner's eye, `.`, drawn there). A control isn't drawn
 // where the canvas is under 2.5 of it tall. Neither can reach Herdr's grip for moving a pane: that's at the pane's top
 // centre, over its top bar, and both controls are inside the canvas, which clips them.
 export const CORNERS = [["wide", "full"], ["small", "full"], ["small", "arrows"], ["small", null], ["fit", null], [null, null]];
@@ -459,7 +459,8 @@ export class Canvas {
     if (this.inControl(p) || this.inInsp(p)) return true;
     const n = this.m.L && this.m.nav ? this.corners().nest : null;
     if (!n) return false;
-    const nw = nestWidths(this.m.nav.nestNow())[n];
+    // (The eye beside it too: NEST_EYE.)
+    const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE;
     return p.x >= NEST_IN && p.x <= NEST_IN + nw && p.y >= this.h - NEST_IN - NEST_H && p.y <= this.h - NEST_IN;
   }
   inInsp(p) { return Boolean(this.m.paneInsp?.()) && p.x >= this.w - (this.m.paneInspW?.() ?? 0); }

@@ -182,14 +182,14 @@
  [
   "N31 the nesting opens .git",
   "nav.js",
-  "if (/(^|\\/)\\.git(\\/|$)/.test(f.path) || this.guarded(f.path)) continue;",
-  "if (this.guarded(f.path)) continue;"
+  "if (why ? !this.opens(why, unknown) : /(^|\\/)\\.git(\\/|$)/.test(f.path)) continue;",
+  "if (why ? !this.opens(why, unknown) : false) continue;"
  ],
  [
   "N32 the nesting opens what macOS guards",
   "nav.js",
-  "if (/(^|\\/)\\.git(\\/|$)/.test(f.path) || this.guarded(f.path)) continue;",
-  "if (/(^|\\/)\\.git(\\/|$)/.test(f.path)) continue;"
+  "        if (this.guarded(f.path)) continue;\n",
+  ""
  ],
  [
   "N33 the nesting opens big folders",
@@ -200,8 +200,8 @@
  [
   "N34 the nesting opens shallow folds",
   "nav.js",
-  "!(depthOf(f.path) > ENGINE_DEEP && counted",
-  "!(counted"
+  "!((why || depthOf(f.path) > ENGINE_DEEP) && counted",
+  "!((true) && counted"
  ],
  [
   "N35 a home space: uncounted folders stay folded",
@@ -284,7 +284,7 @@
  [
   "N49 q keeps the place",
   "nav.js",
-  "      setShared(placeKey(s.id), { folder: \"\", sel: null, nest: this.nest });\n",
+  "      setShared(placeKey(s.id), this.place(\"\", null));\n",
   ""
  ],
  [

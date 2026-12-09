@@ -640,7 +640,9 @@ export function stripEl(S, ui) {
     .on_hover((on, cx) => act.hover({ id: "strip", kind: "strip" }, 1, on, cx))
     .children(kids);
 }
-// The nesting's control in the map's bottom left corner: ‹ one level fewer, how many levels, › one more (< >).
+// The nesting's control in the map's bottom left corner: ‹ one level fewer, how many levels, › one more (< >); beside
+// it, in the room canvas.js corners() keeps (NEST_EYE), the eye (.): lit while the folders git ignores and .git count
+// in the nesting (N.all), dim while they're left out.
 // N.figure false: without the figure (a narrow map: canvas.js corners(), which also keeps it clear of the zoom's).
 const NEST_PAD = 3 * U, NEST_GAP = 2 * U;
 const nestFigure = n => Math.max(NEST_PART, textW(String(n), 12 * U) + 8 * U);
@@ -657,7 +659,17 @@ export function nestEl(N, act) {
   const kids = [part("nest-fewer", "fewer", svg(ICON.left).size(12 * U).text_color(can.fewer ? MUTED : alpha(DIM, 0.5)), can.fewer)];
   if (N.figure !== false) kids.push(part("nest-value", "value", div().text_size(12 * U).font_weight(700).text_color(FG).child(`${N.n}`), false, nestFigure(N.n)));
   kids.push(part("nest-more", "more", svg(ICON.chevron).size(12 * U).text_color(can.more ? MUTED : alpha(DIM, 0.5)), can.more));
-  return h_flex().id("comet-nest").absolute().left(NEST_IN).bottom(NEST_IN).h(NEST_H).px(NEST_PAD).gap(NEST_GAP).items_center().rounded(8 * U)
+  const control = h_flex().id("comet-nest").flex_none().h(NEST_H).px(NEST_PAD).gap(NEST_GAP).items_center().rounded(8 * U)
     .bg(alpha(HEADER_BG, 0.94)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
     .children(kids);
+  const on = Boolean(N.all);
+  const eye = h_flex().id("nest-eye").flex_none().h(NEST_H).w(NEST_PART + 2).items_center().justify_center().rounded(8 * U)
+    .bg(on ? mix(HEADER_BG, FG, 0.14) : alpha(HEADER_BG, 0.94)).border(1).border_color(on ? alpha(FG, 0.55) : FRAME_STROKE)
+    .cursor_pointer().hover(st => st.bg(RAISED))
+    .on_hover((h, cx) => act.hover({ id: "nest-eye", kind: "nest", part: "eye" }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
+    .on_click((_e, cx) => act.eye(cx))
+    .child(svg(ICON.eye).size(12 * U).text_color(on ? FG : alpha(DIM, 0.8)));
+  return h_flex().id("comet-nest-box").absolute().left(NEST_IN).bottom(NEST_IN).h(NEST_H).gap(EYE_GAP).items_center().child(control).child(eye);
 }
+// The eye's gap from the nesting control (its own width, NEST_PART and its border: look.js NEST_EYE holds both).
+export const EYE_GAP = 4 * U;

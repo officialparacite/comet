@@ -2,7 +2,8 @@
 // action), and what the hint line lists while the pointer is on nothing. A change of key is one line here.
 // The owner's keys (contract.md, Dec 9 ~20:20): q goes back without closing (to RAM; in a pane, the keyboard to
 // the terminal), Q closes, W watch all the time, ! the newest alert, , the settings, o opens as Enter does.
-// (. means nothing yet: it's kept for the eye beside the nesting control that a later pass adds.)
+// . the eye beside the nesting control (contract.md ~20:20): folders git ignores and .git in the nesting or not, as
+// . shows hidden files in RAM's Files.
 // Each entry: { keys, does, bar: [label, words] or null (not listed), form: "both" | "layout" | "pane", mouse: its mouse
 // way (every key has one, DESIGN.md §13.1) }.
 // A key is spelled as typed (typed()): a letter as its key and ⇧ make it ("q", "Q": Herdr says ⇧Q as the key q
@@ -20,6 +21,7 @@ export const KEYS = [
   { keys: ["["], does: "circlePrev", bar: null, form: "both", mouse: "a click on a circle" },
   { keys: ["<"], does: "fewer", bar: ["< >", "nesting"], form: "both", mouse: "the nesting control's \u2039" },
   { keys: [">"], does: "more", bar: null, form: "both", mouse: "the nesting control's \u203a" },
+  { keys: ["."], does: "eye", bar: null, form: "both", mouse: "the eye beside the nesting control" },
   { keys: ["+", "="], does: "zoomIn", bar: ["+ -", "zoom"], form: "both", mouse: "the zoom control's +, a pinch, \u2318 and scrolling" },
   { keys: ["-"], does: "zoomOut", bar: null, form: "both", mouse: "the zoom control's \u2212, a pinch, \u2318 and scrolling" },
   { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },

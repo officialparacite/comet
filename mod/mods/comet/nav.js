@@ -12,8 +12,14 @@
 //   closed, whether or not anything asks for pictures), close on Q or the ✕; every answer written to shared
 //   comet.open (RAM's icon). Leaving the layout (^b M, ← RAM) closes nothing. A pane only checks (open alone):
 //   whoever docked it opened its space, and a pane mustn't open one the owner closed.
-// - The place per space: shared comet.place.<space id> {folder, sel, nest}, written as it changes and as the
-//   copy ends, read as a copy starts (a folder gone: the space's folder); closing forgets all but the nesting.
+// - The eye (`.`, beside the nesting control; contract.md ~20:20): off (the default), the nesting goes up to
+//   space.depth and opens a fold only when every reason in its `why` is `deep`; on, up to space.depth_all, and
+//   `ignored` and `git` folds may open too. `big`, `guarded`, `unreadable` and `unlisted` never open with the
+//   nesting; at a home or / space, where every fold says `home`, the nesting opens a level at a time as before. The
+//   40-file rule holds either way; a picture without `why` (an older comet-core) keeps the rule before it.
+// - The place per space: shared comet.place.<space id> {folder, sel, nest, all (only while the eye is on)}, written
+//   as it changes and as the copy ends, read as a copy starts (a folder gone: the space's folder); closing forgets
+//   all but the nesting and the eye.
 // - The pane form (props {space, dock}): a mod pane beside a terminal. Herdr never tells a mod pane its own pane,
 //   so whoever docks records it in shared comet.panes {TOKEN: {pane, space, beside}} under the props' dock token;
 //   a pane closes itself (pane.close {pane}, never a bare pane.close: that closes the focused pane, which can be
@@ -66,10 +72,15 @@ export class Nav {
     this.token = null;
     this.folder = "";
     this.nest = null;
+    // The eye: folders git ignores and .git counted in the nesting (and opened with it).
+    this.all = false;
     // Folders comet-core folds that the nesting shows as boxes, asked for with their files (--unfold) ...
     this.deep = new Set();
     // ... and those that turned out to hold more than the map draws: not asked for again while here.
     this.big = new Set();
+    // Each fold's reasons as the picture gave them while it was folded (once opened, it's listed without them): the
+    // eye turned off lets the ignored and git ones go again.
+    this.whys = new Map();
     this.noUnfold = false;
     this.chord = null;
     this.navAt = -Infinity;
@@ -114,15 +125,18 @@ export class Nav {
       if (typeof p.folder === "string") this.folder = p.folder.replace(/^\/+|\/+$/g, "");
       if (Number.isInteger(p.nest) && p.nest >= 1) this.nest = p.nest;
       if (typeof p.sel === "string" && p.sel) this.m.sel = p.sel;
+      if (p.all === true) this.all = true;
     }
-    this.saved = JSON.stringify({ folder: this.folder, sel: this.m.sel ?? null, nest: this.nest });
+    this.saved = JSON.stringify(this.place());
   }
+  // The place as kept: the eye only while it's on (a place kept before the eye reads the same).
+  place(folder = this.folder, sel = this.m.sel ?? null) { return { folder, sel, nest: this.nest, ...(this.all ? { all: true } : {}) }; }
   // Written as the folder or the nesting changes (each write of shared state redraws every mod: the selection
   // alone goes with them, and as the copy ends, not at each j or k), and as the copy ends.
   save() {
     const m = this.m;
     if (!m.space || m.space.missing || this.done) return;
-    const v = { folder: this.folder, sel: m.sel ?? null, nest: this.nest }, s = JSON.stringify(v);
+    const v = this.place(), s = JSON.stringify(v);
     if (s === this.saved) return;
     this.saved = s;
     setShared(placeKey(m.space.id), v);
@@ -237,7 +251,7 @@ export class Nav {
   // (Below the folder shown: as deep as the folders the picture lists there go, when it lists them all; one
   // comet-core folds there may hold deeper ones, and then space.depth says.)
   nestMax() {
-    const pic = this.m.pic, d = pic?.space?.depth, base = depthOf(this.folder);
+    const pic = this.m.pic, d = this.depth(), base = depthOf(this.folder);
     let k = 1, unlisted = false;
     for (const f of pic?.files ?? []) {
       if (!f?.folder || !under(f.path, this.folder) || f.path === this.folder) continue;
@@ -247,6 +261,9 @@ export class Nav {
     if (d != null && Number.isFinite(Number(d))) return Math.max(1, unlisted ? Number(d) - base : Math.min(Number(d) - base, k));
     return k;
   }
+  // The space's depth the nesting goes up to: space.depth, or with the eye on space.depth_all (an older comet-core
+  // without it: space.depth).
+  depth() { const sp = this.m.pic?.space; return this.all && sp && sp.depth_all !== undefined ? sp.depth_all : sp?.depth; }
   // The nesting shown: the owner's (3 unless set; 1 where the depth isn't known), or the most the folder shown
   // allows when that's less (so going back up shows the owner's again).
   nestNow() { return Math.max(1, Math.min(this.nest ?? (this.depthKnown() ? NEST : NEST_UNKNOWN), this.nestMax())); }
@@ -287,14 +304,18 @@ export class Nav {
         here.add(f.path);
         const rel = depthOf(f.path) - base;
         if (!f.folded || this.big.has(f.path) || f.gone) continue;
-        if (/(^|\/)\.git(\/|$)/.test(f.path) || this.guarded(f.path)) continue;
+        const why = Array.isArray(f.why) ? f.why : null;
+        if (why) this.whys.set(f.path, why);
+        if (why ? !this.opens(why, unknown) : /(^|\/)\.git(\/|$)/.test(f.path)) continue;
+        if (this.guarded(f.path)) continue;
         const counted = Number.isFinite(f.count) && !f.more;
-        if (unknown ? !(counted || f.count == null) : !(depthOf(f.path) > ENGINE_DEEP && counted && f.count <= ENGINE_BIG)) continue;
+        // (Its reasons decide when it gives them; else, as comet-core folded before `why`, deeper than ENGINE_DEEP.)
+        if (unknown ? !(counted || f.count == null) : !((why || depthOf(f.path) > ENGINE_DEEP) && counted && f.count <= ENGINE_BIG)) continue;
         (levels.get(rel) ?? levels.set(rel, []).get(rel)).push({ path: f.path, files: counted ? f.count : 0 });
       }
       // (Those asked for before that the picture lists open now stay asked for, or they'd fold again.)
       let files = 0, dirs = 0;
-      for (const p of this.deep) if (here.has(p) && depthOf(p) - base <= max && !this.big.has(p)) { want.add(p); dirs++; }
+      for (const p of this.deep) if (here.has(p) && depthOf(p) - base <= max && !this.big.has(p) && (!this.whys.has(p) || this.opens(this.whys.get(p), unknown))) { want.add(p); dirs++; }
       if (want.size) for (const f of pic.files) if (f && !f.folder && prefixes(parentOf(f.path)).some(q => want.has(q))) files++;
       for (let rel = 1; rel <= max; rel++) {
         // (One with more files than the map draws can't open in place: it stays a field; the rest of its level opens
@@ -310,6 +331,28 @@ export class Nav {
     const same = want.size === this.deep.size && [...want].every(p => this.deep.has(p));
     this.deep = want;
     return !same;
+  }
+  // Whether a fold whose reasons are WHY opens with the nesting: each of them `deep`, or with the eye on `ignored` or
+  // `git`; at a home or / space (HOME) `home` too, the reason every fold there gives. Never `big`, `guarded`,
+  // `unreadable` nor `unlisted`.
+  opens(why, home) {
+    const may = r => r === "deep" || (home && r === "home") || (this.all && (r === "ignored" || r === "git"));
+    return why.length > 0 && why.every(may);
+  }
+  // . and the eye: the folders git ignores and .git counted in the nesting or not, for this space (kept with its
+  // nesting). Off with the nesting deeper than space.depth: the nesting comes down to it.
+  eye(cx) {
+    const m = this.m, before = this.unfolds().join("\n");
+    this.all = !this.all;
+    const d = m.pic?.space?.depth;
+    if (!this.all && this.nest != null && d != null && Number.isFinite(Number(d)) && this.nest > Math.max(1, Number(d))) this.nest = Math.max(1, Number(d));
+    m.relayout();
+    this.wantDeep();
+    if (this.unfolds().join("\n") !== before) m.askNow();
+    m.refresh({ map: true, insp: true, hint: true }, cx);
+    const n = this.nestNow(), lv = `${n} ${n === 1 ? "level" : "levels"} of boxes`;
+    m.say(this.all ? `Folders git ignores and .git now count in the nesting: ${lv}, up to ${this.nestMax()} here` : `Folders git ignores and .git left out of the nesting: ${lv}, up to ${this.nestMax()} here`, cx);
+    this.save();
   }
   // A folder macOS guards (part L's list): the home's Desktop, Documents and the like, other volumes, other
   // people's homes; only where the space's folder holds them.
@@ -373,7 +416,7 @@ export class Nav {
       }
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       this.done = true;
-      setShared(placeKey(s.id), { folder: "", sel: null, nest: this.nest });
+      setShared(placeKey(s.id), this.place("", null));
       // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)
       m.canvas?.forget();
       for (const k of viewKeys(s.id)) setShared(k, null);

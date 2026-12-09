@@ -145,6 +145,7 @@ export class Monitor {
       close: cx => { cx.stop_propagation(); this.nav.close(cx); }, dock: cx => { cx.stop_propagation(); this.nav.dock(cx); },
       expand: cx => { cx.stop_propagation(); this.nav.toLayout(cx); },
       fewer: cx => { cx.stop_propagation(); this.claim(cx); this.nav.fewer(cx); }, more: cx => { cx.stop_propagation(); this.claim(cx); this.nav.more(cx); },
+      eye: cx => { cx.stop_propagation(); this.claim(cx); this.nav.eye(cx); },
       hideInsp: cx => { cx.stop_propagation(); this.nav.insp = false; this.refresh({ insp: true, hint: true }, cx); },
       clear: cx => this.clear(cx),
     };
@@ -334,12 +335,12 @@ export class Monitor {
     if (what.map || what.insp) this.keepFading(cx);
   }
   // (M2) The map's fixed parts, redrawn only when what they show can have changed: the strip "elsewhere"
-  // while a folder is shown (and once as it goes), the nesting's control when its numbers change.
+  // while a folder is shown (and once as it goes), the nesting's control when its numbers or its eye change.
   fixedParts() {
     const strip = Boolean(this.L?.strip);
     if (strip || this.stripWas) { this.strip.set_props({ key: this.pk }); this.ties.set_props({ key: this.pk }); }
     this.stripWas = strip;
-    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}` : "";
+    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
   // A pane's Inspector shows over the map: when the owner clicked something, or i showed it.
@@ -423,7 +424,7 @@ export class Monitor {
       next: cx => this.step(1, cx), prev: cx => this.step(-1, cx), circleNext: cx => this.circleStep(1, cx), circlePrev: cx => this.circleStep(-1, cx),
       into: cx => this.nav.into(this.find(this.sel), cx), up: cx => this.nav.up(cx), top: cx => this.nav.top(cx),
       open: cx => { const it = this.find(this.sel); if (isFolder(it)) this.nav.into(it, cx); else this.edit(cx); },
-      fewer: cx => this.nav.fewer(cx), more: cx => this.nav.more(cx), inspector: cx => this.nav.inspector(cx),
+      fewer: cx => this.nav.fewer(cx), more: cx => this.nav.more(cx), eye: cx => this.nav.eye(cx), inspector: cx => this.nav.inspector(cx),
       dock: cx => this.nav.dock(cx), close: cx => this.nav.close(cx),
       // q: back without closing (the layout's: as ← RAM and ^b M; a pane's: the keyboard to its terminal, as Esc).
       back: cx => this.back(cx), giveBack: cx => { this.note = null; this.nav.giveBack(cx); },
@@ -660,6 +661,10 @@ export class Monitor {
     const n = this.nav.nestNow(), max = this.nav.nestMax(), lv = k => `${k} ${k === 1 ? "level" : "levels"}`;
     const here = this.nav.folder ? `${shown(this.nav.folder)}/` : shown(this.space?.name ?? "");
     if (part === "fewer") return n <= 1 ? { text: `Nesting: ${lv(1)} of boxes, the fewest` } : { text: `Nesting: ${lv(n)} of boxes · one fewer: ${lv(n - 1)}`, click: "one fewer", key: this.k("fewer") };
+    if (part === "eye") {
+      const d = this.nav.all ? "counted in the nesting, which goes up to" : "left out of the nesting, which goes up to";
+      return { text: `Folders git ignores and .git: ${d} ${lv(max)} here`, click: this.nav.all ? "leave them out" : "count them in", key: this.k("eye") };
+    }
     if (part === "more") return n >= max ? { text: `Nesting: ${lv(n)} of boxes, as deep as the folders in ${here} go` } : { text: `Nesting: ${lv(n)} of boxes · one more: ${lv(n + 1)}`, click: "one more", key: this.k("more") };
     return { text: `Nesting: folders ${lv(n)} below ${here} are boxes, deeper ones fields of dots (at most ${lv(max)} here) · ${this.k("fewer")} fewer, ${this.k("more")} more` };
   }
@@ -719,7 +724,7 @@ export class Monitor {
   drawNest(_cx) {
     const plan = this.L ? this.canvas.corners().nest : null;
     if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
-    return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full" }, this.act);
+    return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all }, this.act);
   }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
   describe() {

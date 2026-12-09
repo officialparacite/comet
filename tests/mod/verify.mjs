@@ -2348,12 +2348,16 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       was = at;
       assert.deepEqual(kinds(t, "map-zoom"), plan.zoom ? ZOOM[plan.zoom] : null, `${width} px: the zoom control ${plan.zoom}`);
       assert.deepEqual(kinds(t, "comet-nest"), plan.nest ? NEST[plan.nest] : null, `${width} px: the nesting control ${plan.nest}`);
-      const z = w.byId("map-zoom", t), n = w.byId("comet-nest", t);
+      const z = w.byId("map-zoom", t), n = w.byId("comet-nest", t), box = w.byId("comet-nest-box", t), eye = w.byId("nest-eye", t);
+      // (The control and the eye beside it in one row, placed as one: the eye drawn with the control, in its room.)
+      assert.equal(Boolean(eye), Boolean(n), `${width} px: the eye with the nesting control`);
+      if (n) assert.deepEqual(box.kidsResolved.map(k => S.idOf(k)), ["comet-nest", "nest-eye"]);
+      if (eye) assert(near(opv(box, "gap") + opv(eye, "w"), look.NEST_EYE, 1e-6), `${width} px: the eye fills the room kept for it`);
       const zw = z ? z.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(z, "gap") * (z.kidsResolved.length - 1) + 2 * opv(z, "px") + 2 : 0;
       const nw = n ? n.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(n, "gap") * (n.kidsResolved.length - 1) + 2 * opv(n, "px") + 2 : 0;
       if (z) assert(zw + opv(z, "right") <= width - opv(z, "right") + 0.01, `${width} px: the zoom control (${zw}) inside the canvas`);
-      if (n) assert(opv(n, "left") + nw + (z ? 0 : opv(n, "left")) <= width + 0.01, `${width} px: the nesting control (${nw}) inside the canvas`);
-      if (z && n) assert(opv(n, "left") + nw + look.NEST_EYE + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}) and the room for the eye beside it clear of the zoom's (${zw})`);
+      if (n) assert(opv(box, "left") + nw + look.NEST_EYE + (z ? 0 : opv(box, "left")) <= width + 0.01, `${width} px: the nesting control (${nw}) and its eye inside the canvas`);
+      if (z && n) assert(opv(box, "left") + nw + look.NEST_EYE + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}) and the eye beside it clear of the zoom's (${zw})`);
     }
     assert.equal(was, CORNERS.length - 1, "60 px: neither control");
     // Some widths, as the owner would see them (a pane beside a terminal: 260 px wide is its map's 240).
@@ -3115,9 +3119,11 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   w.h.overlays.length = 0;
   await w.key(",", { key_char: "," });
   assert.equal(w.h.overlays.at(-1)?.props?.role, "settings", ", opens comet's settings");
-  // . means nothing yet (kept for the eye a later pass puts beside the nesting control).
+  // . the eye beside the nesting control (the fix pass: its own section has the rule): on, then off again.
   const dot = await w.key(".", { key_char: "." });
-  assert(!dot.stopped && !w.h.ran.some(x => x.name === "layout.switch") && m.state === "ok", ". does nothing");
+  assert(dot.stopped && m.nav.all === true && !w.h.ran.some(x => x.name === "layout.switch") && m.state === "ok", ". switches the eye on");
+  await w.key(".", { key_char: "." });
+  assert(m.nav.all === false, ". again: off");
   // Q closes it: comet-core close, then back.
   w.h.ran.length = 0;
   await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
@@ -3879,6 +3885,116 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(w.core.calls.some(c => c[0] === "open"), `on screen: it asks (${w.core.calls.map(c => c[0])})`);
   noErrors(w);
   pass("off screen with the engine down a pane asks nothing, open neither; on screen again it asks");
+}
+
+// ---- the eye (`.`): folders git ignores and .git in the nesting (contract.md ~20:20, the owner's choice) ----------
+{
+  // The engine's shapes (mac-scene: "depth" and "depth_all" in space, a folded box's `why`): off (the default) the
+  // nesting goes up to space.depth and opens a fold only when its reasons are all `deep`; on, up to space.depth_all,
+  // and `ignored` and `git` folds open too; `big` never; the 40-file rule either way. Turned off above space.depth,
+  // the nesting comes down to it. One switch per space, kept with its nesting in comet.place.<id> (only while on),
+  // written only when it changes. The eye beside the nesting control, its hint naming `.`.
+  const at = FAM.at, f = (path, why, count) => ({ path, folder: true, folded: true, why, count, cells: new Array(Math.min(count, 50)).fill(0) });
+  const E = { seq: 70, at, space: { ...FAM.space, depth_all: 5 }, files: [
+    f(".git", ["git"], 30), f("build", ["ignored"], 6),
+    { path: "src", folder: true, score: 2 }, { path: "src/main.rs", did: "read", last: at - 100, score: 1 },
+    { path: "src/x", folder: true }, { path: "src/x/y", folder: true }, f("src/x/y/big", ["deep", "big"], 30), f("src/x/y/deep", ["deep"], 3),
+    { path: "src/x/y/lib.rs" }, f("src/x/y/out", ["deep", "ignored"], 5),
+    f("target", ["ignored"], 182),
+  ], outside: [], procs: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const w = await world({ pics: [E], view: "fit" });
+  w.core.depth[RIFT] = 4;
+  const m = w.monitor(), key = `comet.place.${RIFT}`, writes = [], set0 = w.h.shared.set.bind(w.h.shared);
+  w.h.shared.set = (k, v) => { if (k === key) writes.push(v); return set0(k, v); };
+  w.core.push({ ...E, seq: 71 });
+  await w.frame();
+  await w.frame();
+  const asked = () => w.core.unfolds.at(-1) ?? [];
+  assert(m.pic.space.depth === 4 && m.pic.space.depth_all === 5 && m.nav.all === false && m.nav.nestNow() === 3 && m.nav.nestMax() === 4, `off: up to space.depth (${m.nav.nestNow()} of ${m.nav.nestMax()})`);
+  const eye = () => w.byId("nest-eye"), icon = () => eye().kidsResolved.find(k => typeof k !== "string");
+  assert(eye() && opv(icon(), "text_color") !== w.mod.look.FG && opv(eye(), "border_color") === w.mod.look.FRAME_STROKE, "the eye beside the nesting control, dim while off");
+  await w.hover("nest-eye");
+  assert(text(w.byId("hint-text")).startsWith("Folders git ignores and .git: left out of the nesting, which goes up to 4 levels here") && text(w.byId("comet-hint")).endsWith("click  count them in  ."), `its hint names .: ${text(w.byId("comet-hint"))}`);
+  await w.hover("nest-eye", false);
+  await w.key(">", { key_char: ">" });
+  await w.frame();
+  assert(m.nav.nestNow() === 4 && asked().includes("src/x/y/deep"), `off, 4 levels: the deep fold opens (${asked()})`);
+  for (const p of ["src/x/y/out", "src/x/y/big", "build", ".git", "target"]) assert(!asked().includes(p), `off: ${p} stays shut (${asked()})`);
+  await w.key(">", { key_char: ">" });
+  assert(m.nav.nestNow() === 4 && text(w.byId("hint-text")).startsWith("4 levels of boxes: as deep as the folders in rift go"), "off: > stops at space.depth");
+  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4 }], "the nesting written as it changed (no eye while off)");
+  // On, with `.`: up to space.depth_all; the ignored and git folds open, not the big ones.
+  writes.length = 0;
+  const r = await w.key(".", { key_char: "." });
+  await w.frame();
+  assert(r.stopped && m.nav.all === true && m.nav.nestMax() === 5, `on: up to space.depth_all (${m.nav.nestMax()})`);
+  for (const p of ["src/x/y/deep", "src/x/y/out", "build", ".git"]) assert(asked().includes(p), `on: ${p} opens (${asked()})`);
+  for (const p of ["src/x/y/big", "target"]) assert(!asked().includes(p), `on: ${p} stays shut, big or over 40 files (${asked()})`);
+  assert(opv(icon(), "text_color") === w.mod.look.FG && opv(eye(), "border_color") !== w.mod.look.FRAME_STROKE, "lit while on");
+  assert(text(w.byId("hint-text")).startsWith("Folders git ignores and .git now count in the nesting"), text(w.byId("hint-text")));
+  assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4, all: true }], "written once, with the nesting");
+  await w.key(">", { key_char: ">" });
+  assert(m.nav.nestNow() === 5, "on: > goes to space.depth_all");
+  await w.key(">", { key_char: ">" });
+  assert(m.nav.nestNow() === 5, "and no further");
+  // Pictures that change nothing write nothing.
+  writes.length = 0;
+  for (let i = 0; i < 3; i++) { w.core.push({ ...E, seq: 72 + i }); await w.frame(); await w.frame(); }
+  assert.deepEqual(writes, [], "pictures: the place not written again");
+  // Off, with a click on the eye: the nesting comes down to space.depth.
+  await w.hover("nest-eye");
+  assert(text(w.byId("comet-hint")).endsWith("click  leave them out  ."), text(w.byId("comet-hint")));
+  await w.click("nest-eye");
+  await w.frame();
+  assert(m.nav.all === false && m.nav.nest === 4 && m.nav.nestNow() === 4, `off above space.depth: down to it (${m.nav.nest})`);
+  for (const p of ["src/x/y/out", "build", ".git"]) assert(!asked().includes(p), `off again: ${p} shut (${asked()})`);
+  assert.deepEqual(writes.at(-1), { folder: "", sel: null, nest: 4 }, "written without the eye");
+  // A press on the eye is the eye's, not the canvas's (no drag, no pick under it).
+  const look = w.mod.look, cv = m.canvas, nw = w.mod.draw.nestWidths(m.nav.nestNow())[cv.corners().nest];
+  assert(cv.covered({ x: look.NEST_IN + nw + w.mod.draw.EYE_GAP + 6, y: cv.h - look.NEST_IN - 6 }), "the eye's spot is over the canvas");
+  // Kept per space: a new copy starts with the eye on when the place says so.
+  await w.key(".", { key_char: "." });
+  const w2 = await world({ pics: [{ ...E, seq: 80 }], shared: { [key]: { folder: "", sel: null, nest: 4, all: true } } });
+  assert(w2.monitor().nav.all === true, "a new copy: the eye as kept");
+  noErrors(w2);
+  pass("the eye (.): off, the nesting goes up to space.depth and opens only folds that are deep alone; on (. or a click on the eye beside the nesting control, lit then), up to space.depth_all and ignored and git folds open too; big ones and those over 40 files never; off above space.depth the nesting comes down to it; kept per space with the nesting (only while on), written only when it changes; its hint names .; its spot isn't the canvas's");
+}
+{
+  // A home space (space.depth and depth_all null, every fold saying `home`) works as before: the nesting opens a level
+  // at a time; guarded folders stay; .git (["git", "home"]) only with the eye on. And with the eye on, a .git without
+  // `why` (an older comet-core) still never opens: the rule before `why`.
+  const H = { seq: 3, at: FAM.at, space: { id: "home", name: "~", folder: "/Users/owner", always: false, agents: [], depth_all: null }, files: [
+    { path: ".git", folder: true, folded: true, count: null, why: ["git", "home"], cells: [] },
+    { path: "Desktop", folder: true, folded: true, count: null, why: ["guarded", "home"], cells: [] },
+    { path: "Projects", folder: true, folded: true, count: null, why: ["home"], cells: [] },
+    { path: "notes", folder: true, folded: true, count: null, why: ["home"], cells: [] },
+    { path: ".zshrc", did: "read", last: FAM.at - 1000, score: 1 },
+  ], outside: [], procs: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const w = await world({ spaces: [riftSpace({ id: "home", name: "~", folder: "/Users/owner" })], pics: [H] });
+  w.core.depth.home = null;
+  w.core.inside.Projects = [{ path: "Projects/comet", folder: true, folded: true, count: null, why: ["home"], cells: [] }, { path: "Projects/x.md" }];
+  const m = w.monitor();
+  w.core.push({ ...H, seq: 4 });
+  await w.frame();
+  await w.frame();
+  assert.deepEqual(w.core.unfolds.at(-1), ["Projects", "notes"], "1 level: the home's folders, not Desktop nor .git");
+  await w.key(">", { key_char: ">" });
+  await w.frame();
+  assert(m.nav.nestNow() === 2 && w.core.unfolds.at(-1).includes("Projects/comet"), "> opens a level more, as before");
+  await w.key(".", { key_char: "." });
+  await w.frame();
+  assert(w.core.unfolds.at(-1).includes(".git") && !w.core.unfolds.at(-1).includes("Desktop"), `the eye on: .git too, Desktop never (${w.core.unfolds.at(-1)})`);
+  const old = await world({ pics: [{ ...FAM, files: [...FAM.files, { path: ".git", folder: true, folded: true, count: 8, cells: [] }, { path: "src/q", folder: true }, { path: "src/q/r", folder: true }, { path: "src/q/r/s", folder: true, folded: true, count: 4, cells: [] }].sort((a, b) => a.path < b.path ? -1 : 1) }] });
+  await old.key(">", { key_char: ">" });
+  const om = old.monitor(), was = [om.nav.nestNow(), om.nav.nestMax()];
+  await old.key(".", { key_char: "." });
+  await old.frame();
+  // (No depth_all: the eye changes neither the nesting nor its limit here, and is lit all the same.)
+  const lit = old.byId("nest-eye").kidsResolved.find(k => typeof k !== "string");
+  assert(om.nav.all && was.join() === [om.nav.nestNow(), om.nav.nestMax()].join() && opv(lit, "text_color") === old.mod.look.FG, `the eye lit though the numbers stay (${was})`);
+  assert(old.core.unfolds.at(-1).includes("src/q/r/s") && !old.core.unfolds.at(-1).includes(".git"), `no why: deep and small opens, .git never, eye or not (${old.core.unfolds.at(-1)})`);
+  noErrors(old);
+  pass("the eye at a home space: the nesting a level at a time as before, guarded folders shut, .git only with the eye on; pictures without why keep the rule before it");
 }
 
 // ---- the stub refuses what Herdr refuses -------------------------------------------
