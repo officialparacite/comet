@@ -22,18 +22,20 @@
 // time. ^b M (the prefix mod's) goes back, closing nothing; ctrl-b is a Herdr key, so it never reaches this
 // view. Each has a mouse way: a click on a box, a circle, a folder (enters it), a part of the path, the nesting
 // control, the dock button, the ✕, the mark, the gear, the alert count, ← RAM; a double-click on a file opens
-// it; a click on the map's empty space clears the selection.
+// it; a click on the map's empty space clears the selection. The map is a canvas (canvas.js) that zooms and
+// moves: + (or =) and - zoom, 0 fits, as the control in its bottom right corner does; a pinch, or ⌘ (Ctrl on
+// Linux) with the wheel, zooms around the pointer; the wheel and a drag of the canvas move it.
 import { View, div } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, window as hostWindow, settings as hostSettings } from "herdr";
-import { layout } from "./layout.js";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
-import { mapContent, probeFor, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
+import { mapContent, circlesContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
+import { Canvas } from "./canvas.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { Nav, isFolder, isFile, byEngine } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
-import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, NEST_H, tilde, baseName, parentOf, num } from "./look.js";
+import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, tilde, baseName, parentOf, num } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -69,11 +71,19 @@ class HintPart extends Part { static draw = "drawHint"; }
 class StripPart extends Part { static draw = "drawStrip"; }
 class NestPart extends Part { static draw = "drawNest"; }
 class OverPart extends Part { static draw = "drawOver"; }
+// The map's canvas (canvas.js: the dot grid, the zoom control, a layer moved to the view) and, in that
+// layer, the map's parts at the view's zoom (the world), the hover light and the circles above them: moving
+// the view draws the canvas alone, a hover the light alone.
+class WorldPart extends Part { static draw = "drawWorld"; }
+class LightPart extends Part { static draw = "drawLight"; }
+class CirclesPart extends Part { static draw = "drawCircles"; }
 class MapPart extends Part {
   static draw = "drawMap";
-  init(p) {
+  init(p, cx) {
     super.init(p);
-    this.scroll = ScrollHandle.new();
+    this.world = cx.new(WorldPart, { key: this.key });
+    this.light = cx.new(LightPart, { key: this.key });
+    this.circles = cx.new(CirclesPart, { key: this.key });
     const m = PARTS.get(this.key);
     if (m) m.mapPart = this;
   }
@@ -135,6 +145,8 @@ export class Monitor {
       hideInsp: cx => { cx.stop_propagation(); this.nav.insp = false; this.refresh({ insp: true, hint: true }, cx); },
       clear: cx => this.clear(cx),
     };
+    // The map's view: its zoom and where it's moved to, and the input that changes them (canvas.js).
+    this.canvas = new Canvas(this);
     this.top = cx.new(TopPart, { key: this.pk });
     this.map = cx.new(MapPart, { key: this.pk });
     this.insp = cx.new(InspPart, { key: this.pk });
@@ -228,7 +240,7 @@ export class Monitor {
     const before = this.pic;
     this.pic = pic;
     let L;
-    try { L = layout(pic, { width: this.mapW, now: base, ...this.nav.opts() }); } catch (err) { this.pic = before; throw err; }
+    try { L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts() }); } catch (err) { this.pic = before; throw err; }
     this.base = base;
     this.got = got;
     this.L = L;
@@ -261,7 +273,7 @@ export class Monitor {
   }
   relayout() {
     if (!this.pic) { this.L = null; return; }
-    this.L = layout(this.pic, { width: this.mapW, now: this.now(), ...this.nav.opts() });
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, now: this.now(), ...this.nav.opts() });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -271,23 +283,30 @@ export class Monitor {
   prune() {
     const L = this.L, S = L?.strip;
     if (this.sel && !this.find(this.sel)) { this.sel = null; this.nav.insp = false; }
-    const tagged = c => c.tag !== false || this.sel === `circle:${c.id}`;
+    // (Name tags are drawn only where the zoom makes them readable.)
+    const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);
     const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`]),
       ...L.more.map(x => x.id), "band"] : []);
     if (S) { for (const x of S.items) here.add(x.id); for (const c of S.circles) here.add(`score:${c.id}`); if (S.more) here.add(S.more.id); here.add("strip"); }
     for (const p of this.nav.parts()) here.add(`top-path:${p.path}`);
-    if (L && this.nestRoom()) for (const x of ["nest-fewer", "nest-value", "nest-more"]) here.add(x);
+    // (The corner controls' parts drawn now: canvas.js corners().)
+    const plan = this.canvas.corners();
+    if (L && plan.nest) for (const x of plan.nest === "full" ? ["nest-fewer", "nest-value", "nest-more"] : ["nest-fewer", "nest-more"]) here.add(x);
+    if (L && plan.zoom) for (const x of plan.zoom === "wide" ? ["zoom-out", "zoom-level", "zoom-in", "zoom-fit"] : plan.zoom === "small" ? ["zoom-out", "zoom-in", "zoom-fit"] : ["zoom-fit"]) here.add(x);
     if (this.pic?.missed > 0) here.add("top-missed");
     if (this.pic?.unseen > 0) here.add("top-alerts");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
   refresh(what, cx) {
     const n = this.hovers.length;
+    // (A new layout: the canvas keeps its view on the map, the space's own the first time, Fit for a new folder
+    // shown, and finds what's under the pointer again.)
+    if (what.map) this.canvas.placed(this.L, cx);
     if (what.map || what.top) this.prune();
     if (what.top) this.top.set_props({ key: this.pk });
-    if (what.map) { this.map.set_props({ key: this.pk }); this.fixedParts(); }
+    if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
       const ids = new Set(inspectorIds(this.D));
@@ -309,7 +328,7 @@ export class Monitor {
     const strip = Boolean(this.L?.strip);
     if (strip || this.stripWas) this.strip.set_props({ key: this.pk });
     this.stripWas = strip;
-    const nk = this.L && this.nestRoom() ? `${this.nav.nestNow()}/${this.nav.nestMax()}` : "";
+    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
   // A pane's Inspector shows over the map: when the owner clicked something, or i showed it.
@@ -355,8 +374,10 @@ export class Monitor {
   async close(_cx) {
     this.closed = true;
     PARTS.delete(this.pk);
-    // (M2) The place written once more (and a pane gone, its entry in comet.panes dropped).
+    // (M2) The place written once more (and a pane gone, its entry in comet.panes dropped), and the view as it
+    // was left (the space's zoom and place), for the next time it opens.
     this.nav.ended();
+    this.canvas.save();
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
     if (this.space && this.state === "ok") await core(["seen", "--space", this.space.id], 240);
   }
@@ -394,6 +415,7 @@ export class Monitor {
       fewer: cx => this.nav.fewer(cx), more: cx => this.nav.more(cx), inspector: cx => this.nav.inspector(cx),
       dock: cx => this.nav.dock(cx), close: cx => this.nav.close(cx),
       watch: cx => this.mark(cx), settings: cx => this.settings(cx), alert: cx => this.alerts(cx), escape: cx => this.escape(cx),
+      zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx),
     };
   }
 
@@ -411,17 +433,14 @@ export class Monitor {
     if (this.sel === id) return;
     this.sel = id;
     if (!id) this.nav.insp = false;
+    // (j k, [ ], a: the view follows the pick only when it would leave the view.)
+    if (reveal) this.reveal(id, cx);
     this.refresh({ map: true, insp: true }, cx);
-    if (reveal) this.reveal(id);
   }
-  // The picked part brought into view, when it's on the map (the strip doesn't move).
-  reveal(id) {
+  // The picked part brought into view when it would leave it, when it's on the map (the strip doesn't move).
+  reveal(id, cx) {
     const it = this.find(id);
-    if (it && !it.strip && it.kind !== "else") this.mapPart?.scroll?.scroll_to_item(1);
-  }
-  // (M2) The map just changed to another folder: shown from its start (part M1's canvas fits it instead).
-  fitView(_cx) {
-    if (this.sel) this.reveal(this.sel); else this.mapPart?.scroll?.scroll_to_item(0);
+    if (it && !it.strip && it.kind !== "else") this.canvas.follow(it, cx);
   }
   pick(it, cx, e) {
     cx.stop_propagation();
@@ -599,6 +618,7 @@ export class Monitor {
       case "band": return { text: `Outside ${space}: files outside the project · ${num(pic?.hidden_reads ?? 0)} reads of the system's own files aren't drawn` };
       case "command": return { text: it.text };
       case "more": return { text: `${num(it.count)} more ${it.what} aren't drawn, to keep the map quick` };
+      case "canvas": return this.canvas.hint(it);
       case "win": return { text: { "window.minimize": "Minimize the window", "window.maximize": "Maximize the window, or back", "window.close": "Close the window" }[it.command], click: "do it" };
       default: {
         if (!pic) return null;
@@ -649,15 +669,18 @@ export class Monitor {
   }
   drawMap(_cx, part) {
     const L = this.L;
-    let body;
+    let body = null;
     if (!L) { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
-    else body = mapContent(L, { act: this.act, sel: this.sel, home: p => tilde(p, this.home) });
-    let el = div().id("map-scroll").size_full().overflow_scroll()
-      .on_mouse_down("left", (_e, cx) => this.press(cx))
-      .on_click((_e, cx) => this.clear(cx))
-      .child(body).child(probeFor(L, this.sel));
-    if (part?.scroll) el = el.track_scroll(part.scroll);
-    return el;
+    return this.canvas.el(L, part, body);
+  }
+  // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
+  // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
+  drawWorld(_cx) {
+    return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view() }) : div();
+  }
+  drawLight(_cx) { return this.canvas.lightEl(); }
+  drawCircles(_cx) {
+    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view() }) : div();
   }
   drawInsp(_cx) {
     return inspector(this.D, this.act, this.form === "pane" ? this.paneInspW() : this.inspW(), { close: this.form === "pane" });
@@ -673,8 +696,9 @@ export class Monitor {
     return div().id("comet-insp").absolute().right(0).top(0).h_full().w(this.paneInspW()).child(this.insp);
   }
   drawNest(_cx) {
-    if (!this.L || !this.nestRoom()) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
-    return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax() }, this.act);
+    const plan = this.L ? this.canvas.corners().nest : null;
+    if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
+    return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full" }, this.act);
   }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
   describe() {
@@ -714,26 +738,27 @@ export class Monitor {
     // (Tall enough for the strip "elsewhere" or no longer: laid out with it or without.)
     if (this.stripRoom() !== roomWas && this.pic) { this.relayout(); this.refresh({ map: true }, cx); }
   }
+  // The map's area (comet-map): the layout is as wide as it, and the canvas fills it (canvas.js sized(), told here
+  // and by its own element: the same size, whichever Herdr tells first; after the layout, so the canvas weighs the
+  // map's shape as laid out for this width).
   mapSized(size, cx) {
-    const z = Number(hostSettings()?.zoom) || 1, w = size.width / z, h = Number(size.height) / z;
-    const nestWas = this.nestRoom();
-    this.mapH = h;
-    if (this.nestRoom() !== nestWas) { this.nestWas = null; this.fixedParts(); }
-    if (Math.abs(w - this.mapW) < 1) return;
-    this.mapW = w;
-    this.relayout();
-    this.refresh({ map: true }, cx);
-    this.over?.set_props({ key: this.pk });
+    const z = Number(hostSettings()?.zoom) || 1, w = size.width / z;
+    if (Math.abs(w - this.mapW) >= 1) {
+      this.mapW = w;
+      this.relayout();
+      this.refresh({ map: true }, cx);
+      this.over?.set_props({ key: this.pk });
+    }
+    this.canvas.sized(size, cx);
   }
   // (M2) Room for the strip "elsewhere": a map's area at least three strips tall (the window's height, less the top
-  // bar, the hint line and the margins: it doesn't change with the strip, so showing it can't hide it again); room
-  // for the nesting's control: a map at least two and a half controls tall. Nothing past the map's area.
+  // bar, the hint line and the margins: it doesn't change with the strip, so showing it can't hide it again). The
+  // corner controls' room is the canvas's (canvas.js corners()). Nothing past the map's area.
   stripRoom() {
     if (!Number.isFinite(this.winH)) return true;
     const pane = this.form === "pane", body = this.winH - (pane ? PANE_TOP_H + PANE_HINT_H + 2 * PANE_EDGE : TOP_H + HINT_H + 2 * GAP);
     return body >= 3 * STRIP_H;
   }
-  nestRoom() { return !Number.isFinite(this.mapH) || this.mapH >= 2.5 * NEST_H; }
 
   render(cx) {
     // A popup over the monitor closed (comet's settings, the prefix mod's ^b bar: shared comet.kb's

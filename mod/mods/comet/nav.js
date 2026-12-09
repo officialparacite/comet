@@ -204,8 +204,10 @@ export class Nav {
     this.wantDeep();
     // (The current picture at once, with the folders to unfold as they are now.)
     if (this.unfolds().join("\n") !== before) m.askNow();
+    // (The new map shown fitted, and fitted again as its folder's files come in while the owner leaves the view be:
+    // canvas.js.)
+    m.canvas?.refit();
     m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
-    m.fitView?.(cx);
     this.save();
   }
   // A double-click right after the folder changed: its second click lands on the new map.
@@ -371,6 +373,8 @@ export class Nav {
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       this.done = true;
       setShared(placeKey(s.id), { folder: "", sel: null, nest: this.nest });
+      // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)
+      m.canvas?.forget();
       for (const k of viewKeys(s.id)) setShared(k, null);
       this.closePanes(s.id, cx);
       if (this.form !== "pane") m.back(cx);

@@ -30,19 +30,27 @@ export const STEP = 10 * U, HEAD_GAP = 16 * U;
 export const REST = 0.15, FADE_MS = 30000, HOT_MS = 1000;
 // An ended process stays this long on the map, dim, then goes with its trail (DESIGN.md §3).
 export const KEEP_MS = 5000;
-// What one draw may hold, so a big project stays well under Herdr's 50 ms a
+// What one layout may hold, so a big project stays well under Herdr's 50 ms a
 // render: file boxes (the biggest folders fold beyond it), outside boxes, and
-// a trail's steps drawn one by one (older ones share one path).
-export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 8;
+// a trail's steps drawn one by one (older ones share one path). The canvas
+// builds only what's in view, far out as plain tiles (canvas.js): 2,000 tiles
+// fitted in view build in 8 to 9 ms (the redesign's probe, Dec 9 2026).
+export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;
 // And folder boxes (each its name, meter and, folded, its dots): beyond this many, the folders
 // holding the most of them fold (a folder of hundreds of folders, node_modules opened).
-export const FOLDER_BUDGET = 60;
+export const FOLDER_BUDGET = 200;
 // Folders and life (the redesign's part M2, nav.js): the strip "elsewhere in <space>" along the bottom of the
 // map's area while a folder is entered (its boxes in one row: they don't zoom), the pane's smaller top bar and
 // hint line, the nesting's control in the map's corner, the pane's Inspector over the map.
 export const STRIP_H = 76 * U, STRIP_BW = 150 * U, STRIP_BH = 40 * U, STRIP_TITLE = 132 * U, STRIP_PAD = 12 * U;
 export const STRIP_BW_PANE = 112 * U, STRIP_TITLE_PANE = 74 * U;
+// The strip's room above it (between the canvas and the strip) and its dashed border (the strip's boxes are
+// placed inside it: a trail to one of them is drawn there and over the canvas, canvas.js).
+export const STRIP_MT = 10 * U, STRIP_BORDER = 1.2 * U;
 export const PANE_TOP_H = 27.2 * U, PANE_HINT_H = 30 * U, PANE_EDGE = 8 * U, NEST_H = 26 * U;
+// The nesting's control (draw.js nestEl) sits NEST_IN from the map's bottom left corner; its parts are NEST_PART
+// wide (the figure wider when its digits need it).
+export const NEST_IN = 10 * U, NEST_PART = 22 * U;
 // Herdr's grip for moving a pane (28 x 18 px at the pane's top centre, shown while the pointer is on its top
 // edge; it takes the press): the pane's top bar keeps that much of its middle free.
 export const GRIP_W = 40;

@@ -204,13 +204,13 @@ const famSpace = riftSpace();
   assert(hintText().endsWith("click  show in Inspector"), "and on the right what a click does");
   await w.hover("out:~/.ssh/id_ed25519", false);
   assert(hintText().includes("j k"), "the pointer gone: the keys again");
-  // A file inside a folder: the folder's hint under it stays for when the pointer leaves the file.
+  // A file inside a folder: the pointer off the file onto the folder's own room (its title strip), the folder's words.
   await w.hover("dir:src");
   assert(text(w.byId("hint-text")).startsWith("src/ · 4 files"), text(w.byId("hint-text")));
   await w.hover("file:src/a.rs");
   assert.equal(text(w.byId("hint-text")), "src/a.rs · read just now by claude (pid 6001), in claude's terminal · 14 touches");
   assert(hintText().includes("double-click  open in $EDITOR"), "a file's double-click opens it");
-  await w.hover("file:src/a.rs", false);
+  await w.hover("dir:src");
   assert(text(w.byId("hint-text")).startsWith("src/ · 4 files"), "back to the folder it's in");
   await w.hover("dir:src", false);
   // A circle, a folded folder, an outside group, an untouched file.
@@ -246,12 +246,14 @@ const famSpace = riftSpace();
   assert(!L2.trails.some(x => x.id === col("mdworker").id), "and without a trail");
   const ring = w.byId(`core:${col("mdworker").id}`);
   assert.deepEqual([opv(ring, "bg"), opv(ring, "border_color")], ["#0a100d", "#7d8a83"], "marked as outside: a hollow ring");
-  // A circle's tag over a box: whatever order GPUI reports the two in, the deeper part speaks.
+  // A circle's tag over a box: the tag is drawn on top, so the pointer there gets the circle's words; off the
+  // tag, on the box, the box's.
   const kiro = FAM.procs.find(p => p.name === "kiro");
+  const tagAt = w.spot(`tag:${kiro.id}`), b = w.parts().find(q => q.id === "file:src/b.rs");
+  assert(tagAt.x >= b.x && tagAt.x <= b.x + b.w && tagAt.y >= b.y && tagAt.y <= b.y + b.h, "(the tag lies over the box)");
   await w.hover(`tag:${kiro.id}`);
-  await w.hover("file:src/b.rs");
   assert(text(w.byId("hint-text")).startsWith("kiro (pid"), `the tag over the box: the circle's words (${text(w.byId("hint-text"))})`);
-  await w.hover(`tag:${kiro.id}`, false);
+  await w.hover("file:src/b.rs");
   assert(text(w.byId("hint-text")).startsWith("src/b.rs"), "off the tag: the box's");
   await w.hover("file:src/b.rs", false);
   // A double-click said only where it does something: a file opens; a click on a folder goes into it (l).
@@ -433,8 +435,10 @@ const famSpace = riftSpace();
   assert(m.L.trails.some(x => x.id === cat.id), "with its trail");
   await w.hover(`core:${cat.id}`);
   assert(text(w.byId("hint-text")).startsWith("cat (pid 5120)"));
+  const onBox = m.L.circles.find(c => c.id === cat.id).on.id;
   await w.frame(2100);
-  assert(text(w.byId("comet-hint")).includes("j k"), "its words go with it (the pointer was on it)");
+  assert(!text(w.byId("hint-text")).startsWith("cat (pid") && m.canvas.hot?.el === onBox && w.topAt(m.canvas.ptr) === onBox,
+    `its words go with it (the pointer was on it): the box it sat on speaks now (${text(w.byId("comet-hint"))})`);
   assert(!m.L.circles.some(c => c.id === cat.id) && !w.byId(cat.id), "5 s after it ended it's gone from the map");
   assert(!m.L.trails.some(x => x.id === cat.id), "and its trail");
   assert(m.L.circles.some(c => c.id === git.id), "git, which ended 2 s after it, not yet");
@@ -515,7 +519,7 @@ const famSpace = riftSpace();
     const r = await w.key(k, { modifiers: mods });
     assert(!r.stopped, `${k} goes on to Herdr`);
   }
-  // j k: the next or previous box (and back round); each brought into view.
+  // j k: the next or previous box (and back round); each brought into view (the view follows it when it would leave it).
   const order = m.L.order.map(x => x.id);
   let r = await w.key("j");
   assert(r.handled && r.stopped && m.sel === order[0], "j: the first box");
@@ -523,9 +527,9 @@ const famSpace = riftSpace();
   assert.equal(m.sel, order[1]);
   await w.key("k"); await w.key("k");
   assert.equal(m.sel, order.at(-1), "k goes round to the last");
-  assert(w.h.scrolls.length >= 3 && w.h.scrolls.every(i => i === 1), "each step brings the box into view (the scroll area's probe)");
-  const probe = w.byId("map-scroll").kidsResolved[1], last = m.L.order.at(-1);
-  assert(near(opv(probe, "left"), Math.max(0, last.x - 12 * U)) && near(opv(probe, "top"), Math.max(0, last.y - 12 * U)), "the probe sits on the picked box");
+  const last = m.L.order.at(-1), cv = m.canvas, onScreen = b => (b.x - cv.v.x) * cv.v.z >= 0 && (b.y - cv.v.y) * cv.v.z >= 0
+    && (b.x + b.w - cv.v.x) * cv.v.z <= cv.w && (b.y + b.h - cv.v.y) * cv.v.z <= cv.h;
+  assert(onScreen(last), `the last box brought into view: ${JSON.stringify(cv.v)} for ${JSON.stringify([last.x, last.y, last.w, last.h])}`);
   // A press on the monitor's parts stops before the block (window_drag would move the window); the top bar's empty part drags it.
   for (const id of ["file:src/b.rs", "dir:src", "map-scroll", "comet-inspector", "comet-hint", "top-gear", "top-back", "top-mark", "top-dock", "top-close", "comet-body", "comet-nest", "nest-more"]) {
     const hit = w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
@@ -803,21 +807,28 @@ const famSpace = riftSpace();
   noErrors(w);
 }
 {
-  // A folder comet-core folds, entered (assets: 412 files, more than the nesting opens by itself): asked for with
-  // --unfold assets at once, said so, its first files drawn and "+N more"; g s back, assets picked. > past the
-  // deepest file says so; < at 1 too; the control's ‹ › do the same, with their words.
+  // A folder comet-core folds, entered (assets: 2,412 files, more than the nesting opens by itself and more than the
+  // 2,000 file boxes a layout holds): asked for with --unfold assets at once, said so, its first files drawn and
+  // "+N more"; g s back, assets picked. > past the deepest file says so; < at 1 too; the control's ‹ › do the same,
+  // with their words. (The merge: M2 wrote it for 300 file boxes, 412 files; the budget is 2,000 now, RD-19, RD-36.)
   const D = deep(), SP = D.space.id;
+  D.files.find(f => f.path === "assets").count = 2412;
   const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
   const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p), nexts = () => nextsOf(w);
-  assert(card("assets").kind === "folded" && !m.nav.deep.has("assets"), "412 files: a field of dots, not opened by the nesting");
+  assert(card("assets").kind === "folded" && !m.nav.deep.has("assets"), "2,412 files: a field of dots, not opened by the nesting");
   const n0 = nexts().length;
   await w.click("dir:assets");
   assert.deepEqual(nexts()[n0], nq(SP, null, "assets"), "asked for at once with --unfold assets");
   assert(text(w.byId("hint-text")).startsWith("Opening assets/: asking comet-core for its files"), text(w.byId("hint-text")));
-  assert.equal(m.L.boxes.length, 299, "its first 299 files");
-  assert.equal(text(w.byId("more:files")), "+113 more");
+  assert.equal(m.L.boxes.length, 1999, "its first 1,999 files");
+  // (The view fitted to them as they came, far out, where the box's words are too small to draw; at 100% they are.)
+  const mb = m.L.more.find(x => x.id === "more:files");
+  assert(m.canvas.v.z < 0.3 && text(w.byId("more:files")) === "", `fitted far out as the files came (${m.canvas.v.z})`);
+  S.call(w.root, "event", cx => m.canvas.set({ x: mb.x - 40, y: mb.y - 40, z: 1 }, cx));
+  await w.frame();
+  assert.equal(text(w.byId("more:files")), "+413 more");
   await w.hover("more:files");
-  assert.equal(text(w.byId("hint-text")), "113 more files in assets/ itself aren't drawn, to keep the map quick");
+  assert.equal(text(w.byId("hint-text")), "413 more files in assets/ itself aren't drawn, to keep the map quick");
   await w.hover("more:files", false);
   await w.key("g", { key_char: "g" });
   await w.key("s", { key_char: "s" });
@@ -867,20 +878,25 @@ const famSpace = riftSpace();
   noErrors(w);
 }
 {
-  // The folder entered holds 500 folders (node_modules): the first 59 drawn, one box saying how many more.
+  // The folder entered holds 500 folders (node_modules): the first 199 drawn (200 folder boxes a layout holds), one
+  // box saying how many more. (The merge: M2 wrote it for 60 folder boxes; the budget is 200 now, RD-19, RD-36. The
+  // whole map in view first: the canvas builds what's in view, and node_modules is far down.)
   const B = big(), NM = "node_modules";
   B.files.splice(B.files.findIndex(f => f.path === "target"), 0, { path: NM, folder: true, folded: true, count: 27500, more: true,
     cells: Array.from({ length: 300 }, (_, i) => i % 9 ? 0 : 0.5), did: "read", last: B.at - 5000, score: 40 });
-  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300], view: "fit" });
   w.core.inside[NM] = Array.from({ length: 500 }, (_, i) => ({ path: `${NM}/pkg${String(i).padStart(3, "0")}`, folder: true, folded: true, count: 55,
     cells: [0, 0.5, 0], did: "read", last: B.at - 6000, score: 1 }));
   const m = w.monitor();
   await w.click(`dir:${NM}`);
   await w.frame();
-  assert(m.nav.folder === NM && m.L.cards.length === 59, `59 folder boxes (${m.L.cards.length})`);
-  assert.equal(text(w.byId("more:dirs")), "+441 more");
+  assert(m.nav.folder === NM && m.L.cards.length === 199, `199 folder boxes (${m.L.cards.length})`);
+  const md = m.L.more.find(x => x.id === "more:dirs");
+  S.call(w.root, "event", cx => m.canvas.set({ x: md.x - 40, y: md.y - 40, z: 1 }, cx));
+  await w.frame();
+  assert.equal(text(w.byId("more:dirs")), "+301 more");
   await w.hover("more:dirs");
-  assert.equal(text(w.byId("hint-text")), "441 more folders in node_modules/ itself aren't drawn, to keep the map quick");
+  assert.equal(text(w.byId("hint-text")), "301 more folders in node_modules/ itself aren't drawn, to keep the map quick");
   noErrors(w);
 }
 {
@@ -938,9 +954,11 @@ pass("folders: a click, l or Enter goes into one (the map shows it alone, nested
     { path: "lib/l.rs" },
     { path: "gonedir", folder: true, gone: FAM.at - 2000 },
     { path: "gonedir/g.rs", gone: FAM.at - 2000 });
-  const w = await world({ pics: [FB], size: [2200, 1300], claim: true });
+  // (A window the whole map fits in at 100%: the checks find its parts where it draws them.)
+  const w = await world({ pics: [FB], size: [3200, 1500], claim: true });
   await w.frame();
   const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
+  assert(m.L.w <= m.canvas.w && m.L.h <= m.canvas.h, `(the map ${m.L.w} x ${m.L.h} fits the canvas ${m.canvas.w} x ${m.canvas.h})`);
   // A folder's badge (its count) and its name, drawn at its box's top (in what's drawn now).
   const badge = c => w.tree().all.find(n => near(opv(n, "top"), c.y + 12 * U) && opv(n, "h") === 20 * U && opv(n, "left") > c.x && opv(n, "left") < c.x + c.w);
   const name = c => w.tree().all.find(n => near(opv(n, "top"), c.y + 12 * U) && has(n, "whitespace_nowrap") && opv(n, "left") > c.x && opv(n, "left") < c.x + c.w);
@@ -1032,7 +1050,8 @@ pass("folders: a click, l or Enter goes into one (the map shows it alone, nested
 }
 {
   // The engine isn't running: one line on the map, how to start it on the hint line, asked again every 3 s.
-  const w = await world({ pics: [CAT], mode: "no_engine" });
+  // (The map fitted once it's there: the outside band in view.)
+  const w = await world({ pics: [CAT], mode: "no_engine", view: "fit" });
   await w.frame();
   assert.equal(text(w.byId("map-notice")), "comet's engine isn't runningStart it with: comet-core serve");
   assert(text(w.byId("comet-hint")).includes("start it with comet-core serve"), "the hint line says how to start it");
@@ -1051,6 +1070,17 @@ pass("folders: a click, l or Enter goes into one (the map shows it alone, nested
   await w.frame();
   assert(w.byId("map-notice") && !w.byId("band"), "the map's notice again");
   assert(text(w.byId("comet-hint")).includes("start it with comet-core serve"), "the band went away under the pointer: its words too");
+  // And the alert count under the pointer, gone with the picture: its words too.
+  w.core.mode = "ok";
+  w.core.push(newerOf(newerOf(CAT)));
+  await S.advance(3000);
+  await w.frame();
+  assert(w.byId("top-alerts"), "(the picture back, with its alert count)");
+  await w.hover("top-alerts");
+  w.core.mode = "no_engine";
+  w.core.push(newerOf(newerOf(newerOf(CAT))));
+  await w.frame();
+  assert(!w.byId("top-alerts") && !text(w.byId("comet-hint")).includes("alert"), `the alert count gone under the pointer: its words too (${text(w.byId("comet-hint"))})`);
   noErrors(w);
 }
 function newerOf(p) { return { ...p, seq: p.seq + 1000 }; }
@@ -1366,12 +1396,17 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   await w.frame();
   const m = w.monitor(), name = v => v.constructor.name;
   await w.hover("file:src/diff.rs");
-  assert.deepEqual(w.rendered.map(name), ["HintPart"], "a hover redraws the hint line only");
+  assert.deepEqual(w.rendered.map(name).sort(), ["HintPart", "LightPart"], "a hover on the map redraws the hint line and the canvas's hover light only");
+  await w.hover("file:src/diff.rs", false);
+  await w.hover("top-gear");
+  assert.deepEqual(w.rendered.map(name), ["HintPart"], "a hover elsewhere, the hint line only");
+  await w.hover("top-gear", false);
+  const MAP = ["CirclesPart", "LightPart", "MapPart", "WorldPart"];
   await w.key("j");
-  assert.deepEqual(w.rendered.map(name).sort(), ["InspPart", "MapPart"], "a step redraws the map and the Inspector");
+  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "InspPart"].sort(), "a step redraws the map (its canvas, parts, light and circles) and the Inspector");
   w.core.push({ ...picture("scene-rustc-scan") });
   await w.frame();
-  assert.deepEqual(w.rendered.map(name).sort(), ["HintPart", "InspPart", "MapPart"], "a picture redraws the map, the Inspector and the hint line, not the top bar when it didn't change");
+  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart"].sort(), "a picture redraws the map, the Inspector and the hint line, not the top bar when it didn't change");
   w.core.push({ ...picture("scene-busiest"), unseen: 3 });
   await w.frame();
   assert(w.rendered.map(name).includes("TopPart"), "the top bar when its counts change");
@@ -1382,7 +1417,630 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   await w.frame();
   assert.deepEqual(w.h.reads.filter(r => r.phase === "render").map(r => r.name), [], "no Herdr reads in the map's render");
   noErrors(w);
-  pass("nested views: a hover redraws the hint line alone, a key the map and the Inspector, a picture those (the top bar only when its counts change); the map's render reads nothing of Herdr's");
+  pass("nested views: a hover redraws the hint line alone (on the map, the canvas's light too), a key the map and the Inspector, a picture those (the top bar only when its counts change); the map's render reads nothing of Herdr's");
+}
+
+// ---- the canvas: the map zooms and moves on Matrix's dot grid (canvas.js) ---------------------------------
+// The view {x, y, z}: the layout point at the canvas's top left, and Herdr's px a layout px. The checks send the
+// canvas its own events (w.canvasEvent: screen points, Herdr's px times its zoom), in GPUI's order where it matters:
+// a press, then the window's observers (drawn after the press), the release's observer before the click.
+const cvAt = (cv, p) => ({ x: cv.v.x + p.x / cv.v.z, y: cv.v.y + p.y / cv.v.z });
+const onCanvas = (w, name, p, more) => { w.fire(w.canvasNode(), name, w.canvasEvent(p, more)); return w.frame(); };
+const wheelAt = (w, p, delta, modifiers = {}) => onCanvas(w, "on_scroll_wheel", p, { delta, touch_phase: "moved", modifiers });
+const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canvas.set(v, cx)); return w.frame(); };
+const sub = n => { const out = []; const go = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) go(k); }; go(n); return out; };
+const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
+{
+  // Fit (no view kept): the whole map in view, at most 100%, in the middle across, as big as the view allows.
+  const w = await world({ pics: [FAM], view: "fit" });
+  await w.frame(600);
+  const m = w.monitor(), cv = m.canvas, L = m.L, C = w.mod.canvas;
+  const onScreen = () => ({ x0: -cv.v.x * cv.v.z, y0: -cv.v.y * cv.v.z, x1: (L.w - cv.v.x) * cv.v.z, y1: (L.h - cv.v.y) * cv.v.z });
+  const fitted = () => { const s = onScreen(); return cv.v.z <= 1 && s.x0 >= -1e-6 && s.y0 >= -1e-6 && s.x1 <= cv.w + 1e-6 && s.y1 <= cv.h + 1e-6
+    && near(s.x0, cv.w - s.x1, 0.5) && (cv.v.z === 1 || s.x1 - s.x0 >= cv.w - 51 || s.y1 - s.y0 >= cv.h - 94); };
+  assert(fitted(), `fitted: ${JSON.stringify(onScreen())} in ${cv.w} x ${cv.h} at ${cv.v.z}`);
+  const zFit = cv.v.z;
+  // ⌘ (or ⌥: the owner's Mac sends ⌥ for the key labeled Command) with the wheel zooms, the point under the pointer kept still.
+  const P = { x: 300, y: 200 }, p0 = cvAt(cv, P);
+  await wheelAt(w, P, { x: 0, y: 100 }, { platform: true });
+  assert(near(cv.v.z, zFit * Math.exp(0.3), 1e-9) && nearP(cvAt(cv, P), p0), `⌘ and the wheel up: in, around the pointer (${cv.v.z})`);
+  const z1 = cv.v.z;
+  await wheelAt(w, P, { x: 0, y: -100 }, { alt: true });
+  assert(near(cv.v.z, z1 * Math.exp(-0.3), 1e-9) && nearP(cvAt(cv, P), p0), "⌥ and the wheel down: out, around the pointer");
+  await setView(w, { x: 0, y: 0, z: 0.5 });
+  await wheelAt(w, P, { x: 0, y: 3000 }, { platform: true });
+  assert(near(cv.v.z, 1, 1e-9), "one wheel step zooms twice at the most");
+  await wheelAt(w, P, { x: 0, y: -3000 }, { platform: true });
+  assert(near(cv.v.z, 0.5, 1e-9), "and out by half at the most");
+  await w.key("0");
+  const v0 = { ...cv.v };
+  await wheelAt(w, P, { x: 0, y: -50 }, { control: true });
+  assert(cv.v.z === v0.z && near(cv.v.y, v0.y + 50 / v0.z, 1e-9), "Ctrl and the wheel on the Mac: a move, not a zoom");
+  // A pinch: its delta is that step's change (0.1: 10% larger), around the pointer.
+  const Q = { x: 520, y: 380 }, q0 = cvAt(cv, Q), z2 = cv.v.z;
+  await onCanvas(w, "on_pinch", Q, { delta: 0.1, touch_phase: "moved" });
+  assert(near(cv.v.z, z2 * 1.1, 1e-9) && nearP(cvAt(cv, Q), q0), "a pinch zooms around the pointer");
+  // From 10% (or what Fit needs, when that's less) to 400%.
+  for (let i = 0; i < 20; i++) await onCanvas(w, "on_pinch", Q, { delta: 0.5, touch_phase: "moved" });
+  assert.equal(cv.v.z, 4, "400% at the most");
+  for (let i = 0; i < 30; i++) await onCanvas(w, "on_pinch", Q, { delta: -0.5, touch_phase: "moved" });
+  assert.equal(cv.v.z, 0.1, "10% at the least");
+  // 0 fits; = and + (⇧= or a key of its own) zoom in by a quarter, - out, around the middle when nothing picked is in view.
+  await w.key("0");
+  assert(fitted() && cv.v.z === zFit, "0: the whole map again");
+  const mid = { x: cv.w / 2, y: cv.h / 2 }, c0 = cvAt(cv, mid);
+  await w.key("=");
+  assert(near(cv.v.z, zFit * 1.25, 1e-9) && nearP(cvAt(cv, mid), c0), "= a quarter in, around the middle");
+  await w.key("shift-=", { key: "=", key_char: "+", modifiers: { shift: true } });
+  assert(near(cv.v.z, zFit * 1.25 * 1.25, 1e-9) && nearP(cvAt(cv, mid), c0), "+ (⇧=) another");
+  await w.key("+", { key: "+", key_char: "+" });
+  await w.key("-", { key: "-", key_char: "-" });
+  assert(near(cv.v.z, zFit * 1.25 * 1.25, 1e-9), "+ (its own key) and - a quarter out");
+  for (const [k, o] of [["shift--", { key: "-", key_char: "_", modifiers: { shift: true } }], ["shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }],
+    ["cmd-=", { key: "=", modifiers: { platform: true } }], ["cmd--", { key: "-", modifiers: { platform: true } }], ["ctrl-0", { key: "0", modifiers: { control: true } }]]) {
+    const z = cv.v.z, r = await w.key(k, o);
+    assert(cv.v.z === z && !r.stopped, `${k}: not the monitor's (⇧- is _, ⇧0 is ); ⌘= ⌘- are Herdr's text size)`);
+  }
+  // The picked part in view: the zoom keeps it where it is.
+  await w.key("0");
+  await w.click("file:src/c.rs");
+  const cb = L.boxes.find(b => b.path === "src/c.rs"), cc = { x: (cb.x + cb.w / 2 - cv.v.x) * cv.v.z, y: (cb.y + cb.h / 2 - cv.v.y) * cv.v.z };
+  await w.key("=");
+  assert(nearP(cvAt(cv, cc), { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2 }), "around the picked box when it's in view");
+  // Out of view (the view moved away): around the middle again.
+  await setView(w, { x: L.w - 100, y: 0, z: 2 });
+  const m0 = cvAt(cv, mid);
+  await w.key("-", { key: "-", key_char: "-" });
+  assert(near(cv.v.z, 1.6, 1e-9) && nearP(cvAt(cv, mid), m0), "the picked box out of view: around the middle");
+  // At the ends, said on the hint line.
+  await setView(w, { x: 0, y: 0, z: 4 });
+  await w.key("=");
+  assert(cv.v.z === 4 && text(w.byId("hint-text")) === "The map is at 400%: it zooms in no further", text(w.byId("hint-text")));
+  await setView(w, { x: 0, y: 0, z: 0.1 });
+  await w.key("-", { key: "-", key_char: "-" });
+  assert(cv.v.z === 0.1 && text(w.byId("hint-text")) === "The map is at 10%: it zooms out no further", text(w.byId("hint-text")));
+  // The control (the map's bottom right corner): − 100% + Fit, each the keys' mouse way, its words on the hint line.
+  await w.key("0");
+  assert.deepEqual(w.byId("map-zoom").kidsResolved.map(k => S.idOf(k)), ["zoom-out", "zoom-level", "zoom-in", null, "zoom-fit"], "−, the zoom, +, a line, Fit");
+  assert(opv(w.byId("map-zoom"), "right") > 0 && opv(w.byId("map-zoom"), "bottom") > 0 && w.ancestors(w.byId("map-zoom")).includes(w.canvasNode()), "in the canvas's bottom right corner");
+  assert.equal(text(w.byId("zoom-level")), `${Math.round(zFit * 100)}%`, "the zoom in percent");
+  await w.click("zoom-in");
+  assert(near(cv.v.z, zFit * 1.25, 1e-9), "its + zooms in");
+  assert.equal(text(w.byId("zoom-level")), `${Math.round(zFit * 125)}%`);
+  await w.click("zoom-out");
+  assert(near(cv.v.z, zFit, 1e-9), "its − out");
+  await w.click("zoom-in");
+  await w.click("zoom-fit");
+  assert(fitted() && cv.v.z === zFit, "its Fit fits");
+  const pct = `${Math.round(zFit * 100)}%`;
+  for (const [id, words, right] of [["zoom-in", `Zoom in · the map is at ${pct}`, "click  zoom in  +"], ["zoom-out", `Zoom out · the map is at ${pct}`, "click  zoom out  -"],
+    ["zoom-fit", "Fit: the whole map in view", "click  fit  0"],
+    ["zoom-level", `The map is at ${pct} · scrolling moves it (\u21e7 sideways), and so does dragging it · a pinch, or \u2318 and scrolling, zooms it`, null]]) {
+    await w.hover(id);
+    assert.equal(text(w.byId("hint-text")), words);
+    if (right) assert(text(w.byId("comet-hint")).endsWith(right), text(w.byId("comet-hint")));
+    await w.hover(id, false);
+  }
+  // From a box onto the control, in GPUI's order (the control's hover listener, a child's, runs before the canvas's
+  // own move, which then finds nothing under the control): the control's words.
+  await w.hover("file:src/a.rs");
+  assert(text(w.byId("hint-text")).startsWith("src/a.rs"));
+  const zi = w.byId("zoom-in"), zc = w.byId("map-zoom");
+  w.fire(zi, "on_hover", true);
+  w.fire(w.canvasNode(), "on_mouse_move", w.canvasEvent({ x: cv.w - opv(zc, "right") - 60, y: cv.h - opv(zc, "bottom") - 15 }));
+  await w.frame();
+  assert(text(w.byId("hint-text")).startsWith("Zoom in"), `the control's words (${text(w.byId("hint-text"))})`);
+  w.fire(w.byId("zoom-in"), "on_hover", false);
+  await w.leaveCanvas();
+  // A press or a click in the control is the control's: no drag starts, no pick goes.
+  await w.click("file:src/c.rs");
+  for (const id of ["map-zoom", "zoom-in", "zoom-level"]) {
+    const hit = w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} });
+    w.bubble(w.byId(id), "on_click", { click_count: 1, modifiers: {} });
+    assert(!hit.includes(w.canvasNode()) && !cv.drag && m.sel === "file:src/c.rs", `a press on ${id} stays in the control`);
+  }
+  // And the canvas's pointer finds nothing under the control's corner.
+  const ctl = w.byId("map-zoom"), cor = { x: cv.w - opv(ctl, "right") - 5, y: cv.h - opv(ctl, "bottom") - 5 };
+  assert.equal(cv.hit(cor), null, "the control's corner is the control's");
+  noErrors(w);
+  // Linux: Ctrl with the wheel zooms, the Super key doesn't; the words say Ctrl.
+  const wl = await world({ pics: [FAM], win: { platform: "linux" } });
+  const cl = wl.monitor().canvas, zl = cl.v.z;
+  await wheelAt(wl, P, { x: 0, y: 100 }, { platform: true });
+  assert(cl.v.z === zl, "Linux: the Super key with the wheel: no zoom");
+  await wheelAt(wl, P, { x: 0, y: 100 }, { control: true });
+  assert(near(cl.v.z, zl * Math.exp(0.3), 1e-9), "Linux: Ctrl and the wheel zoom");
+  await wl.hover("zoom-level");
+  assert(text(wl.byId("hint-text")).endsWith("a pinch, or Ctrl and scrolling, zooms it"), text(wl.byId("hint-text")));
+  noErrors(wl);
+  assert.equal(C.ZMAX, 4);
+  // Fit on maps of other shapes: a small one at 100% (never past it), a tall one in the middle across and above the
+  // control's room, one too big for 10%: Fit's zoom is the least then.
+  const small = C.fitView({ w: 300, h: 200 }, 1000, 800), tall = C.fitView({ w: 500, h: 2000 }, 1000, 800);
+  assert.equal(small.z, 1, "a small map fitted at 100%");
+  assert(near((500 / 2 - tall.x) * tall.z, 500, 1e-9) && near(tall.z, (800 - 2 * 25 - 42.5) / 2000, 1e-9), `a tall map: in the middle across, above the control (${JSON.stringify(tall)})`);
+  assert(near((0 - tall.y) * tall.z, 25, 1e-9), "with Fit's margin at the top");
+  const huge = { w: 40000, h: 30000 };
+  assert(near(C.zMin(huge, 1000, 800), C.fitZ(huge, 1000, 800), 1e-12) && C.fitZ(huge, 1000, 800) < 0.1 && C.zMin(L, cv.w, cv.h) === 0.1, "the least zoom: 10%, or Fit's when that's less");
+  {
+    const wb = await world({ spaces: [riftSpace({ id: big().space.id })], pics: [big({ folders: 80, per: 25 })], size: [900, 700], view: "fit" });
+    const cb = wb.monitor().canvas, fz = C.fitZ(wb.monitor().L, cb.w, cb.h);
+    for (let i = 0; i < 12; i++) await onCanvas(wb, "on_pinch", { x: 100, y: 100 }, { delta: -0.5, touch_phase: "moved" });
+    assert(fz < 0.1 && near(cb.v.z, fz, 1e-9), `2,012 files in a small window: out to Fit's ${fz}, past 10%`);
+    noErrors(wb);
+  }
+  pass("the canvas's zoom: Fit when no view was kept (the whole map, at most 100%, in the middle); ⌘ or ⌥ with the wheel (Ctrl on Linux) and a pinch zoom around the pointer, from 10% to 400% (said at the ends); 0 fits, = + and - zoom by a quarter around the picked box in view or the middle; ⇧- ⇧0 and ⌘ chords aren't the monitor's; the control's − % + Fit do the same, each with its words and key on the hint line, and keep their presses");
+}
+{
+  // Moving the view: the wheel (down moves the view down; ⇧ sideways; a trackpad both ways), divided by Herdr's
+  // zoom (its events are screen points) and the map's.
+  const w = await world({ pics: [CAT], zoom: 0.8, claim: true });
+  const m = w.monitor(), cv = m.canvas, L = m.L, P = { x: 200, y: 150 }, key = `comet.view.${m.space.id}.layout`;
+  // (Laid out about the view's shape, so Fit fills it: the scene is wider than the room it'd take at the view's width.)
+  const shape = (A, c) => Math.max((A.w / A.h) / (c.w / c.h), (c.w / c.h) / (A.w / A.h));
+  assert(shape(L, cv) <= 1.6 && L.w > cv.w + 1, `the map ${L.w} x ${L.h} about the view's shape (${cv.w} x ${cv.h})`);
+  let v0 = { ...cv.v };
+  await wheelAt(w, P, { x: 0, y: -80 });
+  assert(near(cv.v.y, v0.y + 80 / 0.8 / v0.z, 1e-9) && cv.v.x === v0.x && cv.v.z === v0.z, `the wheel down: the view down (${JSON.stringify(cv.v)})`);
+  v0 = { ...cv.v };
+  await wheelAt(w, P, { x: 0, y: -40 }, { shift: true });
+  assert(near(cv.v.x, v0.x + 40 / 0.8, 1e-9) && cv.v.y === v0.y, "⇧ and the wheel: sideways");
+  v0 = { ...cv.v };
+  await wheelAt(w, P, { x: 24, y: 16 });
+  assert(near(cv.v.x, v0.x - 24 / 0.8, 1e-9) && near(cv.v.y, v0.y - 16 / 0.8, 1e-9), "a trackpad's two fingers: both ways");
+  // Kept on the map: however far it's moved, some of the map stays in view.
+  await setView(w, { x: 1e6, y: -1e6, z: 1 });
+  assert((L.w - cv.v.x) * cv.v.z >= 59 && (0 - cv.v.y) * cv.v.z <= cv.h - 59, `pushed far off, the map's edge stays in view (${JSON.stringify(cv.v)})`);
+  await setView(w, { x: 0, y: 0, z: 1 });
+  // A drag, in GPUI's order: the press (on a box: most of the map is boxes), the canvas drawn again with its window
+  // observers, the window's moves (3 px: still a click; past 4 px the view follows the pointer, a closed hand), the
+  // release's observer, then the click GPUI makes of a release over the canvas: no pick.
+  const B = w.spot("file:src/diff.rs"), press = p => w.bubble(w.byId("file:src/diff.rs"), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(p) });
+  // (GPUI: the window's observers first, then the canvas's own move, the pointer being over it.)
+  const moveTo = (p, held = true) => { const ev = { ...w.canvasEvent(p), ...(held ? { pressed_button: "left" } : {}) };
+    w.fire(w.canvasNode(), "on_window_mouse_move", ev); w.fire(w.canvasNode(), "on_mouse_move", ev); };
+  const release = p => { w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...w.canvasEvent(p) }); w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} }); };
+  assert(!w.canvasNode().handlers.on_window_mouse_move, "(no window observers before a press: every move in the window would call the canvas)");
+  await w.pointAt(B);
+  assert(w.byId("map-light"), "(the pointer on the box: lit)");
+  press(B);
+  await w.frame();
+  assert(w.canvasNode().handlers.on_window_mouse_move && w.canvasNode().handlers["on_window_mouse_up:left"], "a press: the canvas follows the window's moves");
+  assert(!has(w.canvasNode(), "cursor_grabbing"), "no closed hand before it moves");
+  const v1 = { ...cv.v };
+  moveTo({ x: B.x + 3, y: B.y + 2 });
+  assert.deepEqual(cv.v, v1, "3 px: not a drag yet");
+  moveTo({ x: B.x - 60, y: B.y - 30 });
+  assert(near(cv.v.x, v1.x + 60, 1e-9) && near(cv.v.y, v1.y + 30, 1e-9), `past 4 px the view moves with the pointer (${JSON.stringify(cv.v)})`);
+  await w.frame();
+  assert(has(w.canvasNode(), "cursor_grabbing"), "a closed hand while it drags");
+  assert(!w.byId("map-light") && !text(w.byId("comet-hint")).startsWith("src/diff.rs"), "while it drags: no part lit, no part's words");
+  release({ x: B.x - 60, y: B.y - 30 });
+  await w.frame();
+  assert(m.sel === null && !has(w.canvasNode(), "cursor_grabbing") && !w.canvasNode().handlers.on_window_mouse_move, "the release: no pick, and the window's moves are left alone again");
+  const dragged = { ...cv.v };
+  assert(cv.hot && cv.hot.el === w.topAt(cv.ptr) && w.byId("map-light"), `let go: the part under the pointer found again (${cv.hot?.el})`);
+  await w.frame(600);
+  assert.deepEqual(w.h.shared.get(key), { x: Math.round(dragged.x * 100) / 100, y: Math.round(dragged.y * 100) / 100, z: dragged.z }, "the view kept half a second after the drag");
+  // Held still past half a second: not kept while held; let go, half a second later.
+  const H = w.spot("file:src/diff.rs");
+  press(H);
+  await w.frame();
+  moveTo({ x: H.x + 6, y: H.y });
+  assert(near(cv.v.x, dragged.x - 6, 1e-9), "6 px: a drag");
+  const keptBefore = JSON.stringify(w.h.shared.get(key));
+  await w.frame(900);
+  assert.equal(JSON.stringify(w.h.shared.get(key)), keptBefore, "held still past half a second: not kept while held");
+  release({ x: H.x + 6, y: H.y });
+  await w.frame(600);
+  assert.equal(w.h.shared.get(key).x, Math.round(cv.v.x * 100) / 100, "let go: kept half a second later");
+  // A press that moves 4 px or less is a click: it picks what was pressed.
+  await setView(w, { x: 0, y: 0, z: 1 });
+  const B2 = w.spot("file:src/diff.rs");
+  press(B2);
+  await w.frame();
+  moveTo({ x: B2.x + 2, y: B2.y + 2 });
+  release({ x: B2.x + 2, y: B2.y + 2 });
+  await w.frame();
+  assert(m.sel === "file:src/diff.rs" && cv.v.x === 0 && cv.v.y === 0, "a press that hardly moved: a click, the box picked, the view where it was");
+  await w.click("file:src/err.rs");
+  assert(m.sel === "file:src/err.rs" && !cv.drag && !w.canvasNode().handlers.on_window_mouse_move, "a fast click (its release before the window's observers) ends the press too");
+  // A release Herdr never tells (a move with no button held): the drag ends there, and later moves move nothing.
+  press(B2);
+  await w.frame();
+  moveTo({ x: B2.x - 40, y: B2.y });
+  const v2 = { ...cv.v };
+  moveTo({ x: B2.x - 90, y: B2.y }, false);
+  moveTo({ x: B2.x - 140, y: B2.y });
+  await w.frame();
+  assert(cv.v.x === v2.x && !cv.drag && !w.canvasNode().handlers.on_window_mouse_move, "a move with no button held ends the drag");
+  // A click on the empty canvas (nothing under the pointer) clears the pick.
+  await setView(w, { x: 0, y: 0, z: 1 });
+  let empty = null;
+  for (let y = 4; !empty && y < cv.h; y += 9) for (let x = 4; !empty && x < cv.w - 300; x += 9) if (!w.topAt({ x, y })) empty = { x, y };
+  assert(empty && m.sel, "(an empty spot, and a pick)");
+  w.fire(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(empty) });
+  w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} });
+  await w.frame();
+  assert.equal(m.sel, null, "a click on the empty canvas clears it");
+  // The view follows a pick (j k [ ] a) only when it would leave the view: in view, it stays.
+  await setView(w, { x: 0, y: 0, z: 1 });
+  const order = L.order, inView = it => { const r = it.kind === "circle" ? { x: it.x - 40 * U, y: it.y - 46 * U, w: 80 * U, h: 86 * U } : it; return (r.x - cv.v.x) * cv.v.z >= 0 && (r.y - cv.v.y) * cv.v.z >= 0
+    && (r.x + r.w - cv.v.x) * cv.v.z <= cv.w && (r.y + r.h - cv.v.y) * cv.v.z <= cv.h; };
+  await w.key("j");
+  assert(inView(order[0]) && cv.v.x === 0 && cv.v.y === 0, "j to a box in view: the view stays");
+  await w.key("k");
+  const lastBox = m.find(m.sel);
+  assert(m.sel === order.at(-1).id && inView(lastBox) && (cv.v.x !== 0 || cv.v.y !== 0), `k round to the last (out of view before): the view follows it (${JSON.stringify(cv.v)})`);
+  await setView(w, { x: L.w, y: L.h, z: 2 });
+  await w.key("]");
+  assert(m.sel?.startsWith("circle:") && inView(m.find(m.sel)), `] to a circle out of view: the view follows it (${JSON.stringify(cv.v)})`);
+  // A canvas of another shape (taller): the map laid out again for it.
+  const before = m.L;
+  w.fire(w.canvasNode(), "on_size_change", { width: cv.w * 0.8, height: cv.h * 3 * 0.8 });
+  await w.frame();
+  assert(m.L !== before && (shape(m.L, cv) <= 1.6 || cv.quarters === 4), `a taller canvas: laid out again (${m.L.w} x ${m.L.h} for ${cv.w} x ${cv.h})`);
+  noErrors(w);
+  pass("moving the canvas: the wheel moves it (⇧ sideways, a trackpad both ways, in Herdr's zoom), kept on the map; a drag (a press anywhere on the map, past 4 px) moves it with the pointer in GPUI's order (window observers only while pressed, a closed hand, the release's click picking nothing) and ends on a move with no button held; a press that hardly moves is a click; the empty canvas clears; the view follows a pick only when it would leave the view");
+}
+{
+  // What each zoom draws (DESIGN.md §3): text from 9 px only; names from about 55%, tags from 60%, counts and badges
+  // from about 65%; meters once they're a pixel tall; glows from 40%; a folded field's dots once they're 2 px (else
+  // a tinted box); far out the boxes plain tiles (no outline but the pick's); a folder's name kept at 9 px while its
+  // title strip holds it; a circle's core 8 px at the least, a trail's dots 1.2 px.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), cv = m.canvas, L = m.L, NAME = 13 * U;
+  for (const z of [0.12, 0.2, 0.25, 0.3, 0.45, 0.56, 0.62, 0.7, 1, 2.5]) {
+    await setView(w, { x: 0, y: 0, z });
+    const t = w.tree(), world_ = sub(w.byId("map-content", t)), circles = sub(w.byId("map-circles", t)), all = [...world_, ...circles];
+    const sizes = all.filter(n => has(n, "text_size")).map(n => opv(n, "text_size"));
+    assert(sizes.every(s => s >= 9 - 1e-9), `${z}: no text under 9 px (${Math.min(...sizes)})`);
+    // (Up to 100% the whole map is in view: each detail is either drawn or not; closer in, only what's in view.)
+    const whole = z <= 1, is = (what, drawn, cond) => { if (whole || drawn) assert.equal(drawn, cond, `${z}: ${what}`); };
+    const names = world_.filter(n => has(n, "text_bg"));
+    is("file names", names.length > 0, NAME * z >= 9);
+    const tags = circles.filter(n => String(S.idOf(n) ?? "").startsWith("tag:"));
+    is("tags", tags.length > 0, 12 * U * z >= 9);
+    const counts = all.filter(n => opv(n, "text_size") === 11 * U * z);
+    is("counts and badges", counts.length > 0, 11 * U * z >= 9);
+    const meterAt = (x, y) => world_.some(n => opv(n, "opacity") === 0.85 && near(opv(n, "h"), 3 * U * z, 1e-9) && near(opv(n, "left"), x * z, 1e-9) && near(opv(n, "top"), y * z, 1e-9));
+    const srcCard = L.cards.find(c => c.path === "src"), aBox = L.boxes.find(b => b.path === "src/a.rs");
+    is("a folder's meter", meterAt(srcCard.x + 16 * U, srcCard.y + 33 * U), 3 * U * z >= 1);
+    is("a box's meter", meterAt(aBox.x + 12 * U, aBox.y + aBox.h - 9 * U), 3 * U * z >= 1);
+    const hot = L.boxes.find(b => b.hot), glows = world_.filter(n => String(opv(n, "bg")).endsWith("14") && near(opv(n, "left"), (hot.x - 5 * U) * z, 1e-9));
+    is("glows", glows.length > 0, z >= 0.4);
+    const dots = world_.filter(n => n.kind === "path" && near(opv(n, "path").w, 7 * z, 1e-9));
+    is("a folded field's dots", dots.length > 0, 7 * z >= 2);
+    const boxes = L.boxes.map(b => w.byId(b.id, t)).filter(Boolean);
+    assert.equal(boxes.length, L.boxes.length, `${z}: every box in view drawn`);
+    if (NAME * z < 9) {
+      assert(boxes.every(n => !has(n, "border") && !has(n, "text_bg")), `${z}: plain tiles`);
+      const { mix } = w.mod.look, tileOf = b => b.sensitive ? mix("#1a0e0e", "#ff6b6b", 0.45) : b.did ? mix("#16241c", { read: "#6fe3d3", write: "#ffb547", new: "#7ee2a0" }[b.did], 0.22 + 0.6 * b.s) : "#22352a";
+      for (const b of [...L.boxes, ...L.oboxes]) assert.equal(opv(w.byId(b.id, t), "bg"), tileOf(b), `${z}: ${b.path}'s tile as bright as its touch`);
+    }
+    const chevrons = world_.filter(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/chevron.svg");
+    is("chevrons", chevrons.length > 0, NAME * z >= 9);
+    const field = L.fields[0], fbox = world_.find(n => near(opv(n, "left"), field.x * z, 1e-9) && near(opv(n, "top"), field.y * z, 1e-9) && near(opv(n, "w"), field.w * z, 1e-9));
+    if (whole || fbox) assert.equal(opv(fbox, "bg"), 7 * z >= 2 ? "#16241c" : w.mod.look.mix("#16241c", field.color, 0.06 + 0.24 * field.s), `${z}: the folded field ${7 * z >= 2 ? "with dots" : "tinted"}`);
+    const crumbs = world_.filter(n => has(n, "rounded_full"));
+    assert((crumbs.length || !whole) && crumbs.every(n => opv(n, "size") >= 3 - 1e-9), `${z}: the trails' round dots 3 px at the least`);
+    for (const c of L.circles.filter(c => c.running && !c.pr.outside)) {
+      const el = w.byId(c.id, t);
+      if (el) assert.equal(el.kidsResolved.some(k => String(opv(k, "bg")).endsWith("12")), z >= 0.4, `${z}: ${c.pr.name}'s glow`);
+    }
+    const dir = w.byId("dir:src", t), title = world_.find(n => text(n) === "src" && has(n, "font_weight"));
+    const kept = NAME * z < 9 && 42 * U * z >= 1.3 * 9;
+    is("the folder's name", Boolean(title), NAME * z >= 9 || kept);
+    const src = L.cards.find(c => c.path === "src");
+    if (title) assert(near(opv(title, "text_size"), NAME * z >= 9 ? NAME * z : 9, 1e-9)
+      && near(opv(title, "top"), NAME * z >= 9 ? (src.y + 12 * U) * z : src.y * z + (42 * U * z - 9 * 1.25) / 2, 1e-9), `${z}: at ${NAME * z >= 9 ? "the map's size" : "9 px, in its title strip's middle"}`);
+    const cores = L.circles.map(c => w.byId(`core:${c.id}`, t)).filter(Boolean);
+    assert(cores.length && cores.every(n => opv(n, "size") >= 8 - 1e-9), `${z}: the circles' cores 8 px at the least`);
+    const dashes = world_.filter(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to"));
+    assert(dashes.length && dashes.every(n => opv(n, "path").dash[0] >= 1.2 - 1e-9), `${z}: trail dots 1.2 px at the least`);
+    noErrors(w);
+  }
+  // A circle's tag: above it (below for every other circle on one box), the picked one's a little further off;
+  // the circles drawn once, in their own layer.
+  await setView(w, { x: 0, y: 0, z: 1 });
+  for (const c of L.circles) {
+    const el = w.byId(c.id), tag = w.byId(`tag:${c.id}`);
+    assert.equal(w.ids(x => x === c.id).length, 1, `${c.pr.name}: drawn once`);
+    assert(w.ancestors(el).includes(w.byId("map-circles")), `${c.pr.name}: in the circles' layer`);
+    if (tag) assert(near(opv(el, "top") + opv(tag, "top"), c.y + (c.below ? 18 * U : -43 * U), 1e-9), `${c.pr.name}'s tag ${c.below ? "below" : "above"} it`);
+  }
+  // Far out the picked box keeps its outline.
+  await w.click("file:src/a.rs");
+  await setView(w, { x: 0, y: 0, z: 0.2 });
+  assert.equal(opv(w.byId("file:src/a.rs"), "border_color"), "#e8efe9", "far out, the picked tile outlined");
+  // Only the map zooms: the top bar, the Inspector and the hint line keep their sizes.
+  const sizes = () => ["comet-top", "comet-inspector", "comet-hint"].map(id => sub(w.byId(id)).map(n => [opv(n, "text_size"), opv(n, "h"), opv(n, "w")]));
+  const at1 = (await setView(w, { x: 0, y: 0, z: 1 }), JSON.stringify(sizes()));
+  await setView(w, { x: 0, y: 0, z: 3 });
+  assert.equal(JSON.stringify(sizes()), at1, "the top bar, the Inspector and the hint line don't zoom");
+  {
+    const wc = await world({ pics: [CAT], claim: true }), mc = wc.monitor(), made = mc.L.boxes.find(b => b.gone);
+    await setView(wc, { x: 0, y: 0, z: 0.2 });
+    assert(made && opv(wc.byId(made.id), "opacity") === 0.45, "far out, a deleted file's tile dimmed");
+    noErrors(wc);
+  }
+  // What a part drawn at its own size uses (no view): everything at 100%, with its own handlers, the circles too.
+  const at100 = w.mod.draw.mapContent(L, { act: m.act, sel: null, home: x => x }).node, nodes = [];
+  const walk = n => { if (!n || typeof n === "string") return; nodes.push(n); for (const k of n.kids) walk(k); };
+  walk(at100);
+  const byId = id => nodes.find(n => S.idOf(n) === id);
+  assert(L.boxes.every(b => byId(b.id)?.handlers.on_hover && byId(b.id).handlers.on_click && opv(byId(b.id), "left") === b.x), "at its own size: every box, with its handlers");
+  assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nodes.filter(n => has(n, "text_bg")).length === L.boxes.length + L.oboxes.length, "its circles (with springs) and every name");
+  pass("what each zoom draws: no text under 9 px; names from about 55%, tags from 60%, counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined), folder names kept at 9 px while their strip holds them; circles' cores 8 px and trail dots 1.2 px at the least; the top bar, Inspector and hint line never zoom");
+}
+{
+  // The dot grid (Matrix's: 26 px at 100%, #1d3026, 2.2 px dots): one path of dashed rows over the canvas, the
+  // dots on the canvas's own spots (thinned or filled in by twos, 18 to 36 px apart on screen), so they move and
+  // scale with the map; and the darker edges, four straight gradients.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), cv = m.canvas;
+  const gridOf = () => { const c = w.canvasNode(); return c.kidsResolved.find(k => k.kind === "path" && opv(k, "path").dash); };
+  for (const [z, p] of [[1, 26], [0.5, 26], [0.6, 31.2], [0.65, 33.8], [0.3, 31.2], [1.5, 19.5], [1.38, 35.88], [3, 19.5], [0.1, 20.8], [4, 26]]) {
+    await setView(w, { x: 37, y: 11, z });
+    const g = gridOf(), path = opv(g, "path"), s = p / cv.v.z;
+    assert(g && opv(g, "path").kind === "stroke" && near(path.w, 2.2, 1e-9) && opv(g, "path").dash.length === 2, `${z}: one dashed path`);
+    assert(near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], p, 1e-6), `${z}: dots ${p} px apart (${path.dash[0] + path.dash[1]})`);
+    assert.equal(g.ops.find(o => o[0] === "path")[2], "#1d3026");
+    const moves = path.calls.filter(k => k[0] === "move_to"), ys = moves.map(k => k[2]);
+    assert(ys.every((y, i) => !i || near(y - ys[i - 1], p, 1e-6)) && ys[0] >= -1e-9 && ys[0] < p && ys.at(-1) >= cv.h - p, `${z}: rows ${p} px apart over the canvas`);
+    // On the canvas's spots: a dot at layout point k s, for whole k.
+    const lx = cv.v.x + (moves[0][1] + 1.1) / cv.v.z, ly = cv.v.y + ys[0] / cv.v.z;
+    assert(near(lx / s, Math.round(lx / s), 1e-6) && near(ly / s, Math.round(ly / s), 1e-6), `${z}: the dots on the canvas's spots (${lx}, ${ly} for ${s})`);
+    assert(near(opv(g, "w"), cv.w, 1e-9) && near(opv(g, "h"), cv.h, 1e-9), "over the whole canvas");
+  }
+  // The darker edges: four strips at the canvas's edges, each a gradient from dark to clear.
+  const strips = w.canvasNode().kidsResolved.filter(k => k.kind === "path" && opv(k, "path").kind === "fill");
+  assert.equal(strips.length, 4, "four strips");
+  for (const s of strips) { const bg = s.ops.find(o => o[0] === "path")[2]; assert(bg.__bg && bg.kind === "linear" && bg.from.color === "#00000038" && bg.to.color === "#00000000", "dark to clear"); }
+  assert.deepEqual(strips.map(s => s.ops.find(o => o[0] === "path")[2].angle).sort((a, b) => a - b), [0, 90, 180, 270], "one for each edge");
+  const e = Math.round(Math.min(cv.w, cv.h) * 0.18), boxOf = s => [opv(s, "left"), opv(s, "top"), opv(s, "w"), opv(s, "h")];
+  assert.deepEqual(strips.map(boxOf), [[0, 0, cv.w, e], [0, cv.h - e, cv.w, e], [0, 0, e, cv.h], [cv.w - e, 0, e, cv.h]], "each 18% of the shorter side in, dark at its edge");
+  assert.deepEqual(strips.map(s => s.ops.find(o => o[0] === "path")[2].angle), [180, 0, 90, 270], "the top dark at the top, the bottom at the bottom, the left at the left, the right at the right");
+  // Below the map: the grid and the edges first, then the map's layer, then the control.
+  const kids = w.canvasNode().kidsResolved.map(k => S.idOf(k) ?? k.kind);
+  assert.deepEqual(kids, ["path", "path", "path", "path", "path", "map-world", "map-zoom"], kids.join());
+  noErrors(w);
+  pass("the dot grid: one path of dashed 2.2 px dots in #1d3026 over the canvas, 26 px apart at 100%, thinned or filled in by twos (18 to 36 px apart), on the canvas's own spots so it moves and zooms with the map; the darker edges four straight gradients; the map's layer above them, the control on top");
+}
+{
+  // Built for the view and half a view around it: parts past that aren't drawn at all; a move within it draws the
+  // canvas alone (its layer moves); past it the map's parts are built again for the new place.
+  const B = big();
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const m = w.monitor(), cv = m.canvas, L = m.L, name = v => v.constructor.name;
+  const vw = cv.w / cv.v.z, vh = cv.h / cv.v.z, want = { x0: cv.v.x - vw / 2, y0: cv.v.y - vh / 2, x1: cv.v.x + 1.5 * vw, y1: cv.v.y + 1.5 * vh };
+  assert(nearP({ x: cv.region.x0, y: cv.region.y0 }, { x: want.x0, y: want.y0 }) && nearP({ x: cv.region.x1, y: cv.region.y1 }, { x: want.x1, y: want.y1 }), JSON.stringify(cv.region));
+  const meets = (b, r) => b.x + b.w >= r.x0 && b.x <= r.x1 && b.y + b.h >= r.y0 && b.y <= r.y1;
+  const check = what => {
+    const t = w.tree(), r = cv.region;
+    for (const b of [...L.boxes, ...L.oboxes, ...L.cards, { ...L.band, id: "band" }]) assert.equal(Boolean(w.byId(b.id, t)), meets(b, r), `${what}: ${b.id} drawn only in the region`);
+    for (const c of L.circles) assert.equal(Boolean(w.byId(c.id, t)), meets({ x: c.x - 100 * U, y: c.y - 100 * U, w: 200 * U, h: 200 * U }, r), `${what}: ${c.pr.name} drawn only in the region`);
+    const stepIn = s => meets({ x: Math.min(s.x0, s.cx, s.x1), y: Math.min(s.y0, s.cy, s.y1), w: Math.max(s.x0, s.cx, s.x1) - Math.min(s.x0, s.cx, s.x1), h: Math.max(s.y0, s.cy, s.y1) - Math.min(s.y0, s.cy, s.y1) }, r);
+    const steps = L.trails.reduce((a, x) => a + x.steps.filter(stepIn).length, 0), paths = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to")).length;
+    assert(steps < L.trails.reduce((a, x) => a + x.steps.length, 0) && paths === steps, `${what}: a trail's steps in the region only (${paths} of ${steps})`);
+    assert(L.boxes.some(b => !meets(b, r)) && L.boxes.some(b => meets(b, r)), "(some in, some out)");
+  };
+  check("at the top left");
+  await wheelAt(w, { x: 100, y: 100 }, { x: 0, y: -0.3 * cv.h });
+  assert.deepEqual(w.rendered.map(name), ["MapPart"], "a move within it: the canvas alone");
+  const layer = w.byId("map-world");
+  assert(near(opv(layer, "top"), -cv.v.y * cv.v.z, 1e-9) && near(opv(layer, "left"), -cv.v.x * cv.v.z, 1e-9), "its layer at the view");
+  await wheelAt(w, { x: 100, y: 100 }, { x: 0, y: -0.4 * cv.h });
+  assert(["CirclesPart", "MapPart", "WorldPart"].every(n => w.rendered.map(name).includes(n)), `past it: the map's parts again (${w.rendered.map(name)})`);
+  check("moved down");
+  noErrors(w);
+  pass("the canvas builds the view and half a view around it (nothing past it); a move within that draws the canvas alone, past it the map's parts are built again");
+}
+{
+  // Circles glide between pictures (springs keyed by their ids), not while the view zooms: a zoom draws them without
+  // springs (and only what's in view); half a second after the view settles the springs come back, the half view
+  // around is built, and the view is kept in shared comet.view.<space id>.layout (not on each step, and as the
+  // copy ends). A move doesn't touch the circles' own places (their layer moves).
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), cv = m.canvas, key = `comet.view.${m.space.id}.layout`, P = { x: 400, y: 300 };
+  const springs = () => m.L.circles.map(c => w.byId(c.id)).filter(Boolean).map(n => n.ops.filter(o => o[0] === "spring").map(o => o[1]).sort().join());
+  const places = () => m.L.circles.map(c => w.byId(c.id)).map(n => [opv(n, "left"), opv(n, "top")]);
+  assert(springs().length === m.L.circles.length && springs().every(s => s === "left,top"), "springs on left and top");
+  const kept0 = JSON.stringify(w.h.shared.get(key));
+  await wheelAt(w, P, { x: 0, y: 60 }, { platform: true });
+  assert(springs().every(s => s === ""), "a zoom: the circles without springs (no glide after their boxes)");
+  assert(nearP({ x: cv.region.x1 - cv.region.x0, y: cv.region.y1 - cv.region.y0 }, { x: cv.w / cv.v.z, y: cv.h / cv.v.z }), "while it zooms, only what's in view is built");
+  for (let i = 0; i < 6; i++) { await S.advance(100); await wheelAt(w, P, { x: 0, y: 8 }, { platform: true }); }
+  await w.frame(450);
+  assert(springs().every(s => s === "") && JSON.stringify(w.h.shared.get(key)) === kept0, "still zooming (450 ms since the last step): no springs, nothing kept yet");
+  await w.frame(100);
+  assert(springs().every(s => s === "left,top"), "settled: the springs back");
+  assert(near(cv.region.x1 - cv.region.x0, 2 * cv.w / cv.v.z, 1e-6), "and half a view around built");
+  assert.deepEqual(w.h.shared.get(key), { x: Math.round(cv.v.x * 100) / 100, y: Math.round(cv.v.y * 100) / 100, z: Math.round(cv.v.z * 10000) / 10000 }, "the view kept");
+  const before = places();
+  await wheelAt(w, P, { x: 0, y: -30 });
+  assert.deepEqual(places(), before, "a move: the circles' own places stay (their layer moves)");
+  // A picture at this zoom: a process on another file glides there (springs on).
+  const kiro = FAM.procs.find(p => p.name === "kiro"), P2 = JSON.parse(JSON.stringify(FAM)), oldTop = opv(w.byId(kiro.id), "top");
+  P2.seq += 1;
+  P2.procs.find(p => p.id === kiro.id).at = "src/d.rs";
+  w.core.push(P2);
+  await w.frame();
+  const el = w.byId(kiro.id);
+  assert(el.ops.filter(o => o[0] === "spring").length === 2 && !near(opv(el, "top"), oldTop), "a new picture: it glides to its new file");
+  // Kept as the copy ends; a copy that starts for the space draws it as it was left.
+  await wheelAt(w, P, { x: -17, y: -23 });
+  const left = { ...cv.v };
+  await S.closeCopy(w.root);
+  assert.deepEqual(w.h.shared.get(key), { x: Math.round(left.x * 100) / 100, y: Math.round(left.y * 100) / 100, z: Math.round(left.z * 10000) / 10000 }, "kept as the copy ends");
+  const w2 = await world({ pics: [FAM], shared: { [key]: w.h.shared.get(key) } });
+  assert.deepEqual(w2.monitor().canvas.v, w.h.shared.get(key), "a new copy: the view as it was left");
+  // A monitor in a pane keeps its own (props().space: contract.md).
+  const pane = S.open(w2.mod.main.default, { space: RIFT });
+  await w2.frame();
+  assert.equal(pane.monitor.canvas.storeNow(), `comet.view.${RIFT}.pane`, "a pane's view under .pane");
+  await S.closeCopy(pane);
+  noErrors(w2);
+  {
+    // The copy's first map, its canvas sized first (as in Herdr): fitted, springs at once (nothing drawn to glide from).
+    const w3 = await world({ pics: [], view: "fit", start: false });
+    w3.open();
+    await w3.frame();
+    await w3.resize(1800, 1100);
+    w3.core.push(FAM);
+    await w3.frame();
+    const m3 = w3.monitor();
+    assert(m3.L && m3.canvas.v.z < 1 && m3.L.circles.every(c => w3.byId(c.id)?.ops.filter(o => o[0] === "spring").length === 2), "the first map: fitted, its circles with springs");
+    // One timer for the view's settling, however many steps a gesture has.
+    for (let i = 0; i < 5; i++) await wheelAt(w3, P, { x: 0, y: 10 }, { platform: true });
+    assert.equal(w3.h.timers.filter(x => !x.cancelled && /settled/.test(String(x.fn))).length, 1, "one timer for the view's settling");
+    // Another folder at the map's top (a folder entered: part M2's), or refit(): fitted, without a glide.
+    await w3.frame(600);
+    await setView(w3, { x: 100, y: 100, z: 2 });
+    await w3.frame(600);
+    S.call(w3.root, "event", cx => { m3.relayout(); m3.L.root = "src"; m3.refresh({ map: true }, cx); });
+    await w3.frame();
+    assert(m3.canvas.v.z < 1 && m3.L.circles.every(c => !w3.byId(c.id) || !w3.byId(c.id).ops.some(o => o[0] === "spring")), "another top folder: fitted, no glide");
+    await w3.frame(600);
+    S.call(w3.root, "event", cx => { m3.relayout(); m3.refresh({ map: true }, cx); m3.canvas.set({ x: 0, y: 0, z: 3 }, cx); });
+    await w3.frame(600);
+    S.call(w3.root, "event", cx => { m3.canvas.refit(); m3.relayout(); m3.refresh({ map: true }, cx); });
+    await w3.frame();
+    assert(m3.canvas.v.z < 1, `refit(): fitted at the next layout (${m3.canvas.v.z})`);
+    // Closing the monitor (part M2's ✕ and q) forgets the view kept.
+    S.call(w3.root, "event", () => m3.canvas.forget());
+    assert.equal(w3.h.shared.get(`comet.view.${m3.space.id}.layout`), null, "forget(): the kept view gone");
+    noErrors(w3);
+  }
+  {
+    // A map drawn before the canvas had its size (the harness's order): fitted by the resize, without a glide.
+    const w4 = await world({ pics: [FAM], view: "fit" });
+    const m4 = w4.monitor();
+    assert(m4.canvas.v.z < 1 && m4.L.circles.every(c => !w4.byId(c.id).ops.some(o => o[0] === "spring")), "fitted on its resize: no glide");
+    await w4.frame(600);
+    assert(m4.L.circles.every(c => w4.byId(c.id).ops.filter(o => o[0] === "spring").length === 2), "then the springs back");
+    noErrors(w4);
+  }
+  pass("no glide while zooming: a zoom draws the circles without springs and only what's in view; half a second after the view settles the springs and the half view around come back and the view is kept in comet.view.<space id>.layout (never on each step), as the copy ends too, and a new copy starts from it (a pane's under .pane); a move leaves the circles' own places alone; a new picture glides them");
+}
+{
+  // What's under the pointer: the canvas finds the part GPUI would (the topmost drawn: circles' tags and cores over
+  // boxes, boxes over folders, folders over the band) at every spot, at 100% and fitted, moved and zoomed; the map's
+  // parts carry no handlers or hover styles of their own; the canvas draws the hover light itself (a box's or
+  // folder's outline, under the circles), and a part moved from under a still pointer stops speaking.
+  for (const view of [undefined, "fit"]) {
+    const w = await world({ pics: [FAM], claim: false, view });
+    await w.frame(600);
+    const m = w.monitor(), cv = m.canvas;
+    const sweep = what => {
+      const parts = w.parts(), seen = new Set();
+      for (let y = 3; y < cv.h; y += 13) for (let x = 3; x < cv.w; x += 17) {
+        if (x > cv.w - 260 && y > cv.h - 75) continue;
+        const want = w.topAt({ x, y }, parts), got = cv.hit({ x, y })?.el ?? null;
+        assert.equal(got, want, `${what}: at ${x},${y}`);
+        seen.add(String(want).split(":")[0]);
+      }
+      return seen;
+    };
+    const kinds = sweep(`${view ?? "100%"}`);
+    for (const k of ["file", "out", "dir", "core", "tag", "band", "null"]) assert(kinds.has(k), `(${k} met)`);
+    await wheelAt(w, { x: 300, y: 300 }, { x: 0, y: 70 }, { platform: true });
+    await wheelAt(w, { x: 300, y: 300 }, { x: -45, y: -110 });
+    sweep("zoomed and moved");
+    for (const id of ["map-content", "map-circles"]) for (const n of sub(w.byId(id)))
+      assert(!Object.keys(n.handlers).length && !n.ops.some(o => o[0] === "hover"), `${S.idOf(n) ?? n.kind}: no handlers or hover style of its own`);
+    noErrors(w);
+  }
+  {
+    // Far out (cores overlapping) with a pick: the picked circle on top; a crowded box (a circle without a tag).
+    const P2 = JSON.parse(JSON.stringify(FAM));
+    for (const pr of P2.procs) if (pr.name === "git" || pr.name === "nvim") pr.at = "src/b.rs";
+    for (const [pic, z, pick] of [[FAM, 0.15, "kiro"], [FAM, 0.15, "nvim"], [P2, 1, null], [P2, 0.7, "git"]]) {
+      const w = await world({ pics: [pic], claim: false });
+      const m = w.monitor(), cv = m.canvas;
+      if (pick) S.call(w.root, "event", cx => m.select(`circle:${pic.procs.find(p => p.name === pick).id}`, cx));
+      await setView(w, { x: 0, y: 0, z });
+      const parts = w.parts();
+      for (let y = 3; y < cv.h; y += 7) for (let x = 3; x < cv.w; x += 7) {
+        if (x > cv.w - 260 && y > cv.h - 75) continue;
+        assert.equal(cv.hit({ x, y })?.el ?? null, w.topAt({ x, y }, parts), `${z}${pick ? ` ${pick} picked` : ""}: at ${x},${y}`);
+      }
+      if (pic === P2 && !pick) assert(!w.byId(`tag:${pic.procs.find(p => p.name === "git").id}`), "(git on a crowded box: no tag)");
+      noErrors(w);
+    }
+  }
+  const w = await world({ pics: [FAM], claim: false });
+  const m = w.monitor(), cv = m.canvas, layer = () => w.byId("map-world").kidsResolved.map(k => S.idOf(k));
+  assert.deepEqual(layer(), ["map-content", null, "map-circles"], "the layer: the parts, the light, the circles on top");
+  const a = m.L.boxes.find(b => b.path === "src/a.rs");
+  await w.hover(a.id);
+  const light = w.byId("map-light");
+  assert(light && [opv(light, "left"), opv(light, "top"), opv(light, "w"), opv(light, "h")].every((v, i) => near(v, [a.x, a.y, a.w, a.h][i] * cv.v.z, 1e-9))
+    && opv(light, "border_color") === "#9fc7aa", "the box under the pointer outlined (as its own hover was)");
+  assert.deepEqual(layer(), ["map-content", "map-light", "map-circles"]);
+  await w.hover("out:~/.ssh/id_ed25519");
+  assert.equal(opv(w.byId("map-light"), "border_color"), "#ffd6d6", "a sensitive one in its light red");
+  await setView(w, { x: 0, y: 0, z: 0.7 });
+  await w.hover(a.id);
+  assert([opv(w.byId("map-light"), "left"), opv(w.byId("map-light"), "top"), opv(w.byId("map-light"), "w")].every((v, i) => near(v, [a.x, a.y, a.w][i] * 0.7, 1e-9)), "at 70%: on the box where it's drawn");
+  await setView(w, { x: 0, y: 0, z: 1 });
+  await w.hover("dir:src");
+  assert(w.byId("map-light") && near(opv(w.byId("map-light"), "w"), m.L.cards[0].w * cv.v.z, 1e-9), "a folder outlined");
+  await w.hover("dir:target");
+  assert(w.byId("map-light") && near(opv(w.byId("map-light"), "left"), m.L.cards[1].x * cv.v.z, 1e-9), "a folded one too");
+  // A click on the band (or a "+N more" box) clears the pick, as the empty canvas does: they're not picked.
+  await w.click("file:src/a.rs");
+  await w.click("band");
+  assert.equal(m.sel, null, "a click on the outside band clears the pick");
+  const kiro = m.L.circles.find(c => c.pr.name === "kiro");
+  await w.hover(`core:${kiro.id}`);
+  assert(!w.byId("map-light") && text(w.byId("hint-text")).startsWith("kiro (pid"), "a circle: no outline, its words");
+  await w.hover("band");
+  assert(!w.byId("map-light") && text(w.byId("hint-text")).startsWith("Outside rift"), "the band: no outline, its words");
+  await w.hover("band", false);
+  assert(!w.byId("map-light") && text(w.byId("comet-hint")).includes("j k"), "off the canvas: no light, the keys");
+  // A part moved from under a still pointer (the wheel moved the view): what's under the pointer now speaks.
+  await w.hover("file:src/a.rs");
+  const p = { ...cv.ptr };
+  await wheelAt(w, p, { x: 0, y: -400 });
+  assert(cv.hot?.el !== "file:src/a.rs" && (cv.hot?.el ?? null) === w.topAt(p) && !text(w.byId("comet-hint")).startsWith("src/a.rs"), `moved away under the pointer: ${cv.hot?.el}`);
+  noErrors(w);
+  pass("what's under the pointer: the canvas finds the part GPUI would (the topmost drawn) at every spot, at 100% and fitted, zoomed and moved; the map's parts have no handlers or hover styles; the canvas outlines the box or folder under the pointer (under the circles; sensitive ones in their light red; none for circles or the band); a part moved from under a still pointer stops speaking");
+}
+{
+  // Every key in one table (keys.js, KEYS and ALSO: part M2's, with part M1's zoom and fit): each action the
+  // monitor's, each with its mouse way, no key with two meanings in one form; the hint line lists them; the typed
+  // + = - 0, never their shifted neighbours or chords.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), { KEYS, ALSO, actionOf, barKeys } = w.mod.keys;
+  for (const x of KEYS) assert.equal(typeof m.does[x.does], "function", `${x.does}: the monitor does it`);
+  for (const x of [...KEYS, ...ALSO]) assert(typeof x.mouse === "string" && x.mouse.length > 3, `${x.does} (${x.keys}): a mouse way`);
+  for (const form of ["layout", "pane"]) {
+    const seen = new Map();
+    for (const x of [...KEYS, ...ALSO].filter(e => e.form === "both" || e.form === form)) for (const k of x.keys) {
+      assert(!seen.has(k) || seen.get(k) === x.does, `${form}: ${k} means ${seen.get(k)} and ${x.does}`);
+      seen.set(k, x.does);
+    }
+  }
+  for (const k of ["j k", "[ ]", "l h", "\u23ce", "+ -", "0", "esc"]) assert(barKeys("layout").some(x => x[0] === k) && text(w.byId("comet-hint")).includes(k), `the hint line lists ${k}`);
+  const ev = (keystroke, o = {}) => ({ keystroke, key: o.key ?? keystroke, key_char: o.key_char, modifiers: { shift: false, control: false, alt: false, platform: false, function: false, ...(o.modifiers ?? {}) } });
+  for (const [e, want] of [[ev("j", { key_char: "j" }), "next"], [ev("down"), "next"], [ev("escape"), "escape"], [ev("enter", { key_char: "\n" }), "open"],
+    [ev("=", { key_char: "=" }), "zoomIn"], [ev("shift-=", { key: "=", key_char: "+", modifiers: { shift: true } }), "zoomIn"], [ev("+", { key_char: "+" }), "zoomIn"],
+    [ev("=", {}), "zoomIn"], [ev("-", { key_char: "-" }), "zoomOut"], [ev("0", { key_char: "0" }), "fit"],
+    [ev("shift--", { key: "-", key_char: "_", modifiers: { shift: true } }), null], [ev("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }), null],
+    [ev("shift-=", { key: "=", modifiers: { shift: true } }), null], [ev("shift-j", { key: "j", key_char: "J", modifiers: { shift: true } }), null],
+    [ev("cmd-=", { key: "=", modifiers: { platform: true } }), null], [ev("alt-0", { key: "0", modifiers: { alt: true } }), null], [ev("ctrl-b", { key: "b", modifiers: { control: true } }), null]])
+    assert.equal(actionOf(e, "layout"), want, `${e.keystroke} (${e.key_char ?? "no character"})`);
+  // The keys do it: + and - a quarter in and out, 0 fits.
+  const z0 = m.canvas.v.z;
+  await w.key("=", { key_char: "=" });
+  assert(near(m.canvas.v.z, Math.min(4, z0 * 1.25), 1e-9), `= zooms in a quarter (${z0} to ${m.canvas.v.z})`);
+  await w.key("-", { key_char: "-" });
+  assert(near(m.canvas.v.z, z0, 1e-9), "- zooms out a quarter");
+  await w.key("0", { key_char: "0" });
+  assert(m.canvas.v.z <= 1 && m.L.w * m.canvas.v.z <= m.canvas.w + 0.5, "0 fits");
+  noErrors(w);
+  pass("every key in one table (keys.js): each action the monitor's, each with a mouse way, no key with two meanings in one form, the hint line's list from it; + = - 0 by the character typed (⇧= is +), never _ ) or chords, and they zoom and fit");
 }
 
 // ---- comet's settings window -----------------------------------------------------
@@ -1547,15 +2205,18 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   noErrors(w);
 }
 {
-  // The box budget: past 300 file boxes the biggest folders fold, saying why; a click or l goes into one (its
+  // The box budget: past 2,000 file boxes the biggest folders fold, saying why; a click or l goes into one (its
   // files are in the picture: drawn at once, the folder alone).
-  const B = big({ folders: 40, per: 24 });
+  const B = big({ folders: 90, per: 24 });
   const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
   const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
-  assert.equal(B.files.filter(f => !f.folder).length, 972);
-  assert(m.L.boxes.length <= 300 && m.L.boxes.length > 270, `${m.L.boxes.length} file boxes`);
-  assert.equal(m.L.auto.size, 28, "28 folders folded");
-  assert(card("dir00").kind === "folded" && card("dir00").count === 24 && card("dir39").kind === "card", "the first in name order of the biggest");
+  assert.equal(B.files.filter(f => !f.folder).length, 2172);
+  assert(m.L.boxes.length <= 2000 && m.L.boxes.length > 1970, `${m.L.boxes.length} file boxes`);
+  assert.equal(m.L.auto.size, 8, "8 folders folded");
+  assert(card("dir00").kind === "folded" && card("dir00").count === 24 && card("dir89").kind === "card", "the first in name order of the biggest");
+  // (The view brought to it: folded, it's in the column at the frame's right.)
+  S.call(w.root, "event", cx => m.canvas.follow(card("dir00"), cx));
+  await w.frame();
   await w.hover("dir:dir00");
   assert(text(w.byId("hint-text")).startsWith("dir00/ · 24 files, folded to keep the map quick"), text(w.byId("hint-text")));
   assert(text(w.byId("comet-hint")).includes("go into it"), "a click goes into it");
@@ -1571,27 +2232,35 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   noErrors(w);
 }
 {
-  // Past 60 places outside, and past 300 files in the project's own folder: a box saying how many more.
-  const B = big({ folders: 0, top: 450 });
+  // Past 60 places outside, and past 2,000 files in the project's own folder: a box saying how many more.
+  // (The view brought to each "+N more" box: the canvas builds what's in view.)
+  const B = big({ folders: 0, top: 2150 });
   B.outside = Array.from({ length: 100 }, (_, i) => ({ path: `~/.out/place_${String(i).padStart(3, "0")}`, did: "read", last: B.at - i * 100, score: 1 }));
   B.alerts = [];
   const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
-  const L = w.monitor().L;
+  const m = w.monitor(), L = m.L, show = async id => { S.call(w.root, "event", cx => m.canvas.follow(L.more.find(x => x.id === id), cx)); await w.frame(); };
   assert.equal(L.oboxes.length, 59);
+  await show("more:outside");
   assert.equal(text(w.byId("more:outside")), "+41 more");
-  assert.equal(L.boxes.length, 299);
+  assert.equal(L.boxes.length, 1999);
+  await show("more:files");
   assert.equal(text(w.byId("more:files")), "+151 more");
+  await show("more:outside");
   await w.hover("more:outside");
   assert.equal(text(w.byId("hint-text")), "41 more places outside aren't drawn, to keep the map quick");
   await w.hover("more:outside", false);
+  await show("more:files");
+  S.call(w.root, "event", cx => m.select(L.boxes[0].id, cx));
+  await w.click("more:files");
+  assert.equal(m.sel, null, "a click on a \"+N more\" box clears the pick");
   await w.hover("more:files");
   assert.equal(text(w.byId("hint-text")), "151 more files in the project's own folder aren't drawn, to keep the map quick");
   noErrors(w);
 }
 {
-  // Trails of 50: each one's newest 8 steps a path apiece, the older ones in one path.
+  // Trails of 50: each one's newest 8 steps a path apiece, the older ones in one path. (The whole map in view.)
   const B = big({ trail: 50 });
-  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300], view: "fit" });
   const t = await w.frame(), L = w.monitor().L;
   const long = L.trails.filter(x => x.older);
   assert(long.length >= 10, `${long.length} long trails`);
@@ -1617,48 +2286,109 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   noErrors(w);
 }
 {
-  // Nothing past an edge: at every size the map's parts stay inside the map's content (which scrolls).
-  for (const pic of [CAT, picture("scene-busiest"), FAM, picture("long-names"), big()]) for (const [W, z] of [[700, 0.7], [900, 1], [1300, 1], [1800, 0.7], [2600, 1]]) {
-    const w = await world({ spaces: [riftSpace({ id: pic.space.id })], pics: [pic], zoom: z, size: [W, 900] });
-    const t = await w.frame(), L = w.monitor().L, content = w.byId("map-content", t);
-    assert(near(opv(content, "w"), L.w) && near(opv(content, "h"), L.h));
-    assert(has(w.byId("map-scroll", t), "overflow_scroll"), "the map scrolls when it's bigger than its room");
-    const walk = (n, ox, oy) => {
-      if (!n || typeof n === "string") return;
-      const abs = has(n, "absolute"), x = ox + (abs ? opv(n, "left") ?? 0 : 0), y = oy + (abs ? opv(n, "top") ?? 0 : 0);
-      const wd = opv(n, "w") ?? opv(n, "size"), ht = opv(n, "h") ?? opv(n, "size") ?? (opv(n, "text_size") ?? 0) * 1.3;
-      if (abs && typeof wd === "number" && n.kind !== "path" && !String(S.idOf(n) ?? "").includes("#")) {
-        const id = S.idOf(n) ?? "";
-        // (A circle's glow and dots may spill a little past a box; its name tag stays inside the map.)
-        if (!(id.startsWith("core:") || n.ops.some(o => o[0] === "rounded_full"))) assert(x >= -12 * U && y >= -12 * U && x + wd <= L.w + 12 * U && y + ht <= L.h + 12 * U, `${W}px at zoom ${z}: ${id || n.kind} at ${x},${y} ${wd}x${ht} is past the map's ${L.w}x${L.h}`);
+  // Nothing past an edge: at every size and view (100% at the map's top left, and fitted), the canvas clips the
+  // map (it zooms and moves instead of scrolling), every part drawn sits inside the map at its zoom (a circle's
+  // glow and dots may spill a little past a box; its name tag stays inside), every name drawn fits its box at that
+  // zoom, the zoom control stays inside the canvas, and the Inspector and the map share the window.
+  for (const pic of [CAT, picture("scene-busiest"), FAM, picture("long-names"), big()]) for (const [W, z] of [[700, 0.7], [900, 1], [1300, 1], [1800, 0.7], [2600, 1]])
+    for (const view of [undefined, "fit"]) {
+      const w = await world({ spaces: [riftSpace({ id: pic.space.id })], pics: [pic], zoom: z, size: [W, 900], ...(view ? { view } : {}) });
+      const t = await w.frame(), m = w.monitor(), L = m.L, cv = m.canvas, Z = cv.v.z, content = w.byId("map-content", t), at = `${W}px at zoom ${z}, the map at ${Z}`;
+      assert(near(opv(content, "w"), L.w * Z) && near(opv(content, "h"), L.h * Z), at);
+      assert(has(w.byId("map-scroll", t), "overflow_hidden"), "the canvas clips the map (it moves and zooms instead of scrolling)");
+      const walk = (n, ox, oy) => {
+        if (!n || typeof n === "string") return;
+        const abs = has(n, "absolute"), x = ox + (abs ? opv(n, "left") ?? 0 : 0), y = oy + (abs ? opv(n, "top") ?? 0 : 0);
+        const wd = opv(n, "w") ?? opv(n, "size"), ht = opv(n, "h") ?? opv(n, "size") ?? (opv(n, "text_size") ?? 0) * 1.3;
+        if (abs && typeof wd === "number" && n.kind !== "path") {
+          const id = S.idOf(n) ?? "", m12 = 12 * U * Z;
+          if (!(id.startsWith("core:") || n.ops.some(o => o[0] === "rounded_full"))) assert(x >= -m12 && y >= -m12 && x + wd <= L.w * Z + m12 && y + ht <= L.h * Z + m12,
+            `${at}: ${id || n.kind} at ${x},${y} ${wd}x${ht} is past the map's ${L.w * Z}x${L.h * Z}`);
+        }
+        for (const k of n.kidsResolved ?? n.kids) walk(k, abs ? x : ox, abs ? y : oy);
+      };
+      walk(content, 0, 0);
+      walk(w.byId("map-circles", t), 0, 0);
+      for (const c of L.circles) assert(c.x >= 0 && c.y >= 0 && c.x <= L.w && c.y <= L.h, `${c.pr.name} inside`);
+      const drawn = new Set(w.ids(x => x.startsWith("file:") || x.startsWith("out:"), t));
+      for (const b of [...L.boxes, ...L.oboxes].filter(b => drawn.has(b.id) && cv.view().names)) {
+        const n = t.all.find(x => has(x, "text_bg") && near(opv(x, "left"), (b.x + 14 * U) * Z) && near(opv(x, "top"), (b.y + 14 * U) * Z));
+        assert(n && [...text(n)].length * opv(n, "text_size") * 0.6 <= (b.w - 28 * U) * Z + 0.01, `${at}: ${b.path}'s name fits its box`);
       }
-      for (const k of n.kidsResolved ?? n.kids) walk(k, abs ? x : ox, abs ? y : oy);
-    };
-    walk(content, 0, 0);
-    for (const c of L.circles) assert(c.x >= 0 && c.y >= 0 && c.x <= L.w && c.y <= L.h, `${c.pr.name} inside`);
-    for (const b of [...L.boxes, ...L.oboxes]) {
-      const n = w.tree().all.find(x => has(x, "text_bg") && near(opv(x, "left"), b.x + 14 * U) && near(opv(x, "top"), b.y + 14 * U));
-      assert(n && [...text(n)].length * 13 * U * 0.6 <= b.w - 28 * U + 0.01, `${b.path}'s name fits its box`);
+      // The control: its parts' widths, its gaps and its padding, inside the canvas with its margin.
+      const ctl = w.byId("map-zoom", t);
+      if (ctl) {
+        const kids = ctl.kidsResolved, cw = kids.reduce((a, k) => a + (opv(k, "w") ?? 0), 0) + opv(ctl, "gap") * (kids.length - 1) + 2 * opv(ctl, "px");
+        assert(cw + 2 * opv(ctl, "right") <= cv.w + 0.01 && opv(ctl, "h") + 2 * opv(ctl, "bottom") <= cv.h + 0.01, `${at}: the zoom control (${cw} wide) inside the canvas (${cv.w})`);
+      }
+      const insp = m.inspW(), mapW = W / z - insp - 2 * 20 * U - 16 * U;
+      assert(mapW > 0 && insp >= 180 * U, `${W}px: the Inspector and the map share the window`);
+      noErrors(w);
     }
-    const insp = w.monitor().inspW(), mapW = W / z - insp - 2 * 20 * U - 16 * U;
-    assert(mapW > 0 && insp >= 180 * U, `${W}px: the Inspector and the map share the window`);
+  {
+    // The two corner controls (the merge, contract ~20:00): the nesting's at the bottom left, the zoom's at the bottom
+    // right, never over each other, inside the canvas. A narrower canvas drops their parts in one order (the zoom's
+    // figure, the nesting's figure, the nesting control, − and +, then Fit); a short one drops a control under 2.5
+    // of it tall. Their keys stay.
+    const w = await world({ pics: [FAM] });
+    const m = w.monitor(), { CORNERS, corners } = w.mod.canvas;
+    const kinds = (t, id) => { const c = w.byId(id, t); return c ? c.kidsResolved.map(k => S.idOf(k)) : null; };
+    const ZOOM = { wide: ["zoom-out", "zoom-level", "zoom-in", null, "zoom-fit"], small: ["zoom-out", "zoom-in", "zoom-fit"], fit: ["zoom-fit"] };
+    const NEST = { full: ["nest-fewer", "nest-value", "nest-more"], arrows: ["nest-fewer", "nest-more"] };
+    const size = async (width, height) => {
+      w.fire(w.canvasNode(), "on_size_change", { width, height });
+      w.fire(w.byId("comet-map"), "on_size_change", { width, height });
+      return w.frame();
+    };
+    let was = -1;
+    for (let width = 420; width >= 60; width -= 10) {
+      const t = await size(width, 500), plan = m.canvas.corners(), at = CORNERS.findIndex(([z, n]) => z === plan.zoom && n === plan.nest);
+      assert(at >= was, `${width} px: the parts go in one order (${JSON.stringify(plan)} after ${JSON.stringify(CORNERS[was])})`);
+      was = at;
+      assert.deepEqual(kinds(t, "map-zoom"), plan.zoom ? ZOOM[plan.zoom] : null, `${width} px: the zoom control ${plan.zoom}`);
+      assert.deepEqual(kinds(t, "comet-nest"), plan.nest ? NEST[plan.nest] : null, `${width} px: the nesting control ${plan.nest}`);
+      const z = w.byId("map-zoom", t), n = w.byId("comet-nest", t);
+      const zw = z ? z.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(z, "gap") * (z.kidsResolved.length - 1) + 2 * opv(z, "px") + 2 : 0;
+      const nw = n ? n.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(n, "gap") * (n.kidsResolved.length - 1) + 2 * opv(n, "px") + 2 : 0;
+      if (z) assert(zw + opv(z, "right") <= width - opv(z, "right") + 0.01, `${width} px: the zoom control (${zw}) inside the canvas`);
+      if (n) assert(opv(n, "left") + nw + (z ? 0 : opv(n, "left")) <= width + 0.01, `${width} px: the nesting control (${nw}) inside the canvas`);
+      if (z && n) assert(opv(n, "left") + nw + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}) clear of the zoom's (${zw})`);
+    }
+    assert.equal(was, CORNERS.length - 1, "60 px: neither control");
+    // Some widths, as the owner would see them (a pane beside a terminal: 260 px wide is its map's 240).
+    for (const [width, zoom, nest] of [[420, "wide", "full"], [300, "small", "full"], [250, "small", "arrows"], [240, "small", null], [120, "fit", null], [80, null, null]]) {
+      await size(width, 500);
+      assert.deepEqual(m.canvas.corners(), { zoom, nest }, `${width} px: ${zoom} and ${nest}`);
+    }
+    // Short: the zoom control (34 px tall) goes under 2.5 of it; the nesting control (26 px) stays down to 2.5 of it.
+    await size(420, 100);
+    assert.deepEqual(m.canvas.corners(), { zoom: null, nest: "full" }, "100 px tall: the nesting control only");
+    await size(420, 70);
+    assert.deepEqual(m.canvas.corners(), { zoom: null, nest: null }, "70 px tall: neither");
+    // Their keys stay: + zooms and < changes the nesting with neither drawn.
+    const z0 = m.canvas.v.z;
+    await w.key("+", { key_char: "+" });
+    assert(m.canvas.v.z > z0, "+ zooms with no control drawn");
+    assert.deepEqual(corners(0, 0, null), { zoom: null, nest: null }, "no size yet: neither");
     noErrors(w);
   }
-  pass("edges: an empty project; 300 boxes and 15 circles at their files; the box budget (300 file boxes, 60 outside, 8 paths a trail) and opening a folder it folded; three levels of boxes inside boxes, deeper folded; a folder of 412 files folded with its count; long names cut with … (the hint line has them); at 700 to 2600 px and zoom 0.7 and 1 nothing is past the map's edge (it scrolls) and every name fits its box");
+  pass("edges: an empty project; 300 boxes and 15 circles at their files; the box budget (2,000 file boxes, 60 outside, 8 paths a trail) and opening a folder it folded; three levels of boxes inside boxes, deeper folded; a folder of 412 files folded with its count; long names cut with … (the hint line has them); at 700 to 2600 px, zoom 0.7 and 1, at 100% and fitted, nothing is past the map's edge (the canvas clips it), every name fits its box and the zoom control stays inside the canvas");
 }
 
 {
   // Name tags stay inside the map at its right edge: 40 files in the project's own folder, a long-named
-  // process on each, at map widths where the last box of a row is close to the edge.
+  // process on each, at map widths where the last box of a row is close to the edge. (A canvas as tall as the
+  // map, at 100%: every tag in view; laid out to the room's width, as a tall canvas wants.)
   const TAGS = big({ folders: 0, top: 40 }), like = TAGS.procs[0];
   TAGS.procs = TAGS.files.filter(f => !f.folder).map((f, i) => ({ ...like, id: `${9100 + i}@${TAGS.at - 9000}`, pid: 9100 + i, name: `a-long-process-name-${i}`,
     at: f.path, trail: [[f.path, TAGS.at - 900]], running: true, ended: null, count: 1 }));
   TAGS.alerts = [];
   const w = await world({ spaces: [riftSpace({ id: TAGS.space.id })], pics: [TAGS], size: [2600, 900] });
   for (const width of [600, 790, 980, 1160, 1350, 1540]) {
-    w.fire(w.byId("comet-map"), "on_size_change", { width, height: 700 });
+    w.fire(w.byId("map-scroll"), "on_size_change", { width, height: 3000 });
+    w.fire(w.byId("comet-map"), "on_size_change", { width, height: 3000 });
     const t = await w.frame(), L = w.monitor().L;
-    assert(near(L.w, width), `the map ${width} wide`);
+    assert(near(L.w, width), `the map ${width} wide (${L.w})`);
     const tags = t.all.filter(n => String(S.idOf(n) ?? "").startsWith("tag:"));
     assert.equal(tags.length, 40);
     for (const n of tags) {
@@ -2110,8 +2840,8 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   assert(r2.stopped && ran.join() === "close", "q closes");
   // The hint line's keys: the table's, the layout's and a pane's.
   const { barKeys, KEYS } = w.mod.keys;
-  assert.deepEqual(barKeys("layout").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "\u23ce", "|", "q", "w", "o", "a", "esc", "^b M"]);
-  assert.deepEqual(barKeys("pane").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "\u23ce", "i", "q", "w", "o", "a", "esc"]);
+  assert.deepEqual(barKeys("layout").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "|", "q", "w", "o", "a", "esc", "^b M"]);
+  assert.deepEqual(barKeys("pane").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "i", "q", "w", "o", "a", "esc"]);
   for (const x of KEYS) assert(m.does[x.does], `${x.does}: an action the monitor has`);
   assert(text(w.byId("comet-hint")).includes("< >nesting"), `the hint line lists them: ${text(w.byId("comet-hint"))}`);
   noErrors(w);
@@ -2426,10 +3156,10 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   noErrors(w);
 }
 {
-  // A level of deep folds holding more files together than the map draws (9 of 40 and deeper's 7: 367): all of it
-  // stays fields of dots.
+  // A level of deep folds holding more files together than the map draws (60 of 40 and deeper's 7: 2,407, over the
+  // 2,000 file boxes a layout holds; the merge: M2 wrote 9 of 40, 367, for 300): all of it stays fields of dots.
   const D = deep(), SP = D.space.id;
-  for (let i = 0; i < 9; i++) D.files.push({ path: `app/ui/forms/p${i}`, folder: true, folded: true, count: 40, cells: new Array(40).fill(0) });
+  for (let i = 0; i < 60; i++) D.files.push({ path: `app/ui/forms/p${i}`, folder: true, folded: true, count: 40, cells: new Array(40).fill(0) });
   D.files.sort((a, b) => a.path < b.path ? -1 : 1);
   const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
   const m = w.monitor();
@@ -2440,28 +3170,31 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   noErrors(w);
 }
 {
-  // The folder budget: past 60 folder boxes the open folder with the most folders under it folds first (vendor,
-  // 50 of them), then the next (lib0, 5): the other nine stay open.
+  // The folder budget: past 200 folder boxes the open folder with the most folders under it folds first (vendor,
+  // 50 of them), then the next (lib00, 5): the other 33 stay open. (The merge: M2 wrote it for 60 folder boxes,
+  // ten libs; the budget is 200 now, RD-19, RD-36: 34 libs of 5 and vendor's 50, 255 folders.)
   const P = { seq: 5, at: FAM.at, space: { ...FAM.space }, files: [], outside: [], procs: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
-  for (let i = 0; i < 10; i++) {
-    P.files.push({ path: `lib${i}`, folder: true });
-    for (let j = 0; j < 5; j++) P.files.push({ path: `lib${i}/s${j}`, folder: true }, { path: `lib${i}/s${j}/f.rs` });
+  const lib = i => `lib${String(i).padStart(2, "0")}`;
+  for (let i = 0; i < 34; i++) {
+    P.files.push({ path: lib(i), folder: true });
+    for (let j = 0; j < 5; j++) P.files.push({ path: `${lib(i)}/s${j}`, folder: true }, { path: `${lib(i)}/s${j}/f.rs` });
   }
   P.files.push({ path: "vendor", folder: true });
   for (let k = 0; k < 50; k++) P.files.push({ path: `vendor/v${String(k).padStart(2, "0")}`, folder: true }, { path: `vendor/v${String(k).padStart(2, "0")}/f.rs` });
   const w = await world({ pics: [P], size: [2600, 1300] });
   const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
-  assert(card("vendor").kind === "folded" && card("lib0").kind === "folded" && card("lib1").kind === "card" && card("lib9").kind === "card",
-    `vendor and lib0 folded: ${m.L.cards.filter(c => c.kind === "folded" && !c.path.includes("/")).map(c => c.path)}`);
-  assert(m.L.cards.filter(c => c.kind === "card").length <= 60, "at most 60 folder boxes");
+  assert(card("vendor").kind === "folded" && card("lib00").kind === "folded" && card("lib01").kind === "card" && card("lib33").kind === "card",
+    `vendor and lib00 folded: ${m.L.cards.filter(c => c.kind === "folded" && !c.path.includes("/")).map(c => c.path)}`);
+  assert(m.L.cards.filter(c => c.kind === "card").length <= 200, "at most 200 folder boxes");
   noErrors(w);
 }
 {
   // A deep fold asked for that turns out to hold more files than the map draws (comet-core counted 7, its listing
-  // has 400): the box budget folds it again, and it isn't asked for again while here.
+  // has 2,400; the merge: M2 wrote 400, for 300 file boxes): the box budget folds it again, and it isn't asked for
+  // again while here.
   const D = deep(), SP = D.space.id, DEEPER = "app/ui/forms/deeper";
   const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
-  w.core.inside[DEEPER] = Array.from({ length: 400 }, (_, i) => ({ path: `${DEEPER}/f${String(i).padStart(3, "0")}.ts` }));
+  w.core.inside[DEEPER] = Array.from({ length: 2400 }, (_, i) => ({ path: `${DEEPER}/f${String(i).padStart(4, "0")}.ts` }));
   const m = w.monitor();
   S.call(w.root, "event", cx => m.nav.go("app", null, cx));
   for (let i = 0; i < 4; i++) await w.frame();

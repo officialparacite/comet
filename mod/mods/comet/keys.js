@@ -2,33 +2,37 @@
 // action), and what the hint line lists while the pointer is on nothing. A change of key is one line here.
 // The owner is still being asked about some (contract.md ~17:20: - w a o clash with RAM's panels, and q); these
 // are the contract's for now.
-// Each entry: { keys, does, bar: [label, words] or null (not listed), form: "both" | "layout" | "pane" }.
+// Each entry: { keys, does, bar: [label, words] or null (not listed), form: "both" | "layout" | "pane", mouse: its mouse
+// way (every key has one, DESIGN.md §13.1) }.
 // A key is spelled as typed (typed()): the character when it types one ("<", "|", "j"), else the key's name
-// ("enter", "escape", "down", "left"); two keys with a space between ("g s").
-// (Part M1's zoom keys, + = - 0, go here too.)
+// ("enter", "escape", "down", "left"); two keys with a space between ("g s"). + is the character, whichever key
+// types it (⇧= on one keyboard, a key of its own on another), and = is the + key without ⇧.
 export const KEYS = [
-  { keys: ["j", "down"], does: "next", bar: ["j k", "box"], form: "both" },
-  { keys: ["k", "up"], does: "prev", bar: null, form: "both" },
-  { keys: ["l", "right"], does: "into", bar: ["l h", "in/up"], form: "both" },
-  { keys: ["h", "left"], does: "up", bar: null, form: "both" },
-  { keys: ["g s"], does: "top", bar: ["g s", "top"], form: "both" },
-  { keys: ["]"], does: "circleNext", bar: ["[ ]", "circle"], form: "both" },
-  { keys: ["["], does: "circlePrev", bar: null, form: "both" },
-  { keys: ["<"], does: "fewer", bar: ["< >", "nesting"], form: "both" },
-  { keys: [">"], does: "more", bar: null, form: "both" },
-  { keys: ["enter"], does: "open", bar: ["\u23ce", "open"], form: "both" },
-  { keys: ["i"], does: "inspector", bar: ["i", "inspector"], form: "pane" },
-  { keys: ["|"], does: "dock", bar: ["|", "dock"], form: "layout" },
+  { keys: ["j", "down"], does: "next", bar: ["j k", "box"], form: "both", mouse: "a click on a box" },
+  { keys: ["k", "up"], does: "prev", bar: null, form: "both", mouse: "a click on a box" },
+  { keys: ["l", "right"], does: "into", bar: ["l h", "in/up"], form: "both", mouse: "a click on a folder" },
+  { keys: ["h", "left"], does: "up", bar: null, form: "both", mouse: "a click on the path's part before the last" },
+  { keys: ["g s"], does: "top", bar: ["g s", "top"], form: "both", mouse: "a click on the path's first part" },
+  { keys: ["]"], does: "circleNext", bar: ["[ ]", "circle"], form: "both", mouse: "a click on a circle" },
+  { keys: ["["], does: "circlePrev", bar: null, form: "both", mouse: "a click on a circle" },
+  { keys: ["<"], does: "fewer", bar: ["< >", "nesting"], form: "both", mouse: "the nesting control's \u2039" },
+  { keys: [">"], does: "more", bar: null, form: "both", mouse: "the nesting control's \u203a" },
+  { keys: ["+", "="], does: "zoomIn", bar: ["+ -", "zoom"], form: "both", mouse: "the zoom control's +, a pinch, \u2318 and scrolling" },
+  { keys: ["-"], does: "zoomOut", bar: null, form: "both", mouse: "the zoom control's \u2212, a pinch, \u2318 and scrolling" },
+  { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },
+  { keys: ["enter"], does: "open", bar: ["\u23ce", "open"], form: "both", mouse: "a double-click on a file, a click on a folder" },
+  { keys: ["i"], does: "inspector", bar: ["i", "inspector"], form: "pane", mouse: "a click on a box or a circle" },
+  { keys: ["|"], does: "dock", bar: ["|", "dock"], form: "layout", mouse: "the dock button" },
   // (In a pane | only says it's docked already: not listed there.)
-  { keys: ["|"], does: "dock", bar: null, form: "pane" },
-  { keys: ["q"], does: "close", bar: ["q", "close"], form: "both" },
-  { keys: ["w"], does: "watch", bar: ["w", "watch"], form: "both" },
-  { keys: ["o"], does: "settings", bar: ["o", "settings"], form: "both" },
-  { keys: ["a"], does: "alert", bar: ["a", "alert"], form: "both" },
-  { keys: ["escape"], does: "escape", bar: ["esc", "clear"], form: "both" },
+  { keys: ["|"], does: "dock", bar: null, form: "pane", mouse: "the dock button, in the monitor's own layout" },
+  { keys: ["q"], does: "close", bar: ["q", "close"], form: "both", mouse: "the \u2715" },
+  { keys: ["w"], does: "watch", bar: ["w", "watch"], form: "both", mouse: "the mark" },
+  { keys: ["o"], does: "settings", bar: ["o", "settings"], form: "both", mouse: "the gear" },
+  { keys: ["a"], does: "alert", bar: ["a", "alert"], form: "both", mouse: "the alert count" },
+  { keys: ["escape"], does: "escape", bar: ["esc", "clear"], form: "both", mouse: "a click on the map's empty space" },
 ];
 // Keys that aren't the monitor's (the prefix mod's: Herdr's own binding), listed on the hint line all the same.
-export const ALSO = [{ keys: ["^b M"], does: "back", bar: ["^b M", "back"], form: "layout" }, { keys: ["^b M"], does: "layoutForm", bar: null, form: "pane" }];
+export const ALSO = [{ keys: ["^b M"], does: "back", bar: ["^b M", "back"], form: "layout", mouse: "\u2190 RAM" }, { keys: ["^b M"], does: "layoutForm", bar: null, form: "pane", mouse: "\u2922 in the pane's top bar" }];
 
 const on = (x, form) => x.form === "both" || x.form === form;
 // The entry KEY (a whole chord: "g s") runs in FORM ("layout" or "pane"), or null.
@@ -46,6 +50,13 @@ export function keyFor(does, form) {
 }
 // The keys the hint line lists in FORM: [label, words].
 export const barKeys = form => [...KEYS, ...ALSO].filter(x => x.bar && on(x, form)).map(x => x.bar);
+// What key event E does in FORM when it's a key of its own (not a chord's first key, g: main.js onKey), the
+// entry's action; null for a chord with ^, ⌘, ⌥ or fn (Herdr's) and for a key the table doesn't have.
+export function actionOf(e, form) {
+  const m = e?.modifiers ?? {};
+  if (m.control || m.platform || m.alt || m.function) return null;
+  return entryOf(typed(e), form)?.does ?? null;
+}
 // An event's key as typed: the character when it types one (so < is "<" whatever shift does on that keyboard),
 // else the key's name ("escape", "enter", "left").
 export function typed(e) {

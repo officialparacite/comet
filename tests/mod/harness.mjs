@@ -55,6 +55,8 @@ export async function loadMod() {
     look: await import(pathToFileURL(join(out, "look.mjs")).href),
     keys: await import(pathToFileURL(join(out, "keys.mjs")).href),
     nav: await import(pathToFileURL(join(out, "nav.mjs")).href),
+    canvas: await import(pathToFileURL(join(out, "canvas.mjs")).href),
+    draw: await import(pathToFileURL(join(out, "draw.mjs")).href),
   };
   return loaded;
 }
@@ -76,8 +78,10 @@ let current = null;
 // SLOT: the pane a pane copy is in: Herdr's wrapper around a mod pane makes it the focused pane on a press that
 // reaches it (0.1.21 window.rs render_slot, on_any_mouse_down: bubble, after the mod's own handlers).
 // OPENED: the spaces comet-core has open as the copy starts (a pane's, by default: whoever docked it opened it).
+// VIEW: the map's view the monitor finds kept for the space (shared comet.view.<id>.layout, or .pane for a pane,
+// as a monitor left it): 100% at the map's top left unless a check says otherwise; "fit": none kept (it fits).
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
-  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [] } = {}) {
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 } } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
@@ -90,6 +94,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   for (const id of opened) core.open.set(id, h.clock);
   // Shared values set before the monitor opens (comet.back: the prefix mod sets it before it switches).
   for (const [k, v] of Object.entries(shared)) h.shared.set(k, v);
+  const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
+  if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);
   const w = { h, core, mod, root: null };
   current = w;
   w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };
@@ -118,7 +124,14 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     }
     return hit;
   };
-  w.hover = async (id, on = true) => { const n = w.byId(id); if (!n) throw new Error(`nothing drawn with id ${id}`); w.fire(n, "on_hover", on); return w.frame(); };
+  // The pointer onto part ID, or off it: an element's own hover, or on the canvas a move to a spot on it (off: off the canvas).
+  w.hover = async (id, on = true) => {
+    const t = w.tree(), n = w.byId(id, t);
+    if (!n) throw new Error(`nothing drawn with id ${id}`);
+    if (!n.handlers.on_hover && w.onCanvas(n, t)) return on ? w.pointAt(w.spot(id, t)) : w.leaveCanvas();
+    w.fire(n, "on_hover", on);
+    return w.frame();
+  };
   // The pointer as GPUI's hover listeners see it (Herdr v0.1.21's vendored GPUI, div.rs 3257-3300): an element
   // with an on_hover tells a change of its own state, hovered or not, when the pointer moves and at a paint
   // where it's drawn (window.rs 4283: the new frame's hit test); one that isn't drawn any more tells nothing,
@@ -127,17 +140,69 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // those around it with a hover handler): an exit for each part it left that's still drawn, then an entry for
   // each new one. A key in between: GPUI reads nothing as hovered at the next paint (input modality), moveTo([]).
   w.pointer = new Set();
+  // Map parts in IDS are the canvas's: the canvas is what GPUI tells, and the pointer moves to a spot on the first.
   w.moveTo = async (ids = []) => {
-    const t = w.tree(), on = new Set(ids), drawn = id => { const n = w.byId(id, t); return n && n.handlers.on_hover ? n : null; };
+    const t = w.tree(), mapIds = ids.filter(id => { const n = w.byId(id, t); return n && !n.handlers.on_hover && w.onCanvas(n, t); });
+    const want = [...ids.filter(id => !mapIds.includes(id)), ...(mapIds.length ? ["map-scroll"] : [])];
+    const on = new Set(want), drawn = id => { const n = w.byId(id, t); return n && n.handlers.on_hover ? n : null; };
     for (const id of [...w.pointer]) if (!on.has(id)) { w.pointer.delete(id); const n = drawn(id); if (n) w.fire(n, "on_hover", false); }
-    for (const id of ids) if (!w.pointer.has(id)) { const n = drawn(id); if (!n) throw new Error(`nothing drawn with id ${id} and a hover handler`); w.pointer.add(id); w.fire(n, "on_hover", true); }
+    for (const id of want) if (!w.pointer.has(id)) { const n = drawn(id); if (!n) throw new Error(`nothing drawn with id ${id} and a hover handler`); w.pointer.add(id); w.fire(n, "on_hover", true); }
+    if (mapIds.length) w.fire(w.canvasNode(t), "on_mouse_move", w.canvasEvent(w.spot(mapIds[0], t)));
     return w.frame();
   };
-  w.press = async id => { const n = w.byId(id); if (!n) throw new Error(`nothing drawn with id ${id}`); w.bubble(n, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} }); return w.frame(); };
+  // The map's canvas (canvas.js) finds what's under the pointer itself: the map's parts have no handlers. To
+  // point at one, the checks find a spot (Herdr's px in the canvas) where it's the topmost part drawn, from
+  // what's drawn (each part's box summed up from the canvas, in paint order: GPUI's rule for hitboxes, the
+  // last painted on top), and send the canvas's own events there in screen points (Herdr's px times its zoom).
+  const MAP_PART = /^(file|dir|out|more|core|tag):|^band$/, ORIGIN = { x: 100, y: 100 };
+  w.canvasNode = (t = w.tree()) => w.byId("map-scroll", t);
+  w.onCanvas = (n, t = w.tree()) => { const c = w.canvasNode(t); return Boolean(c && n && n !== c) && w.ancestors(n, t).includes(c); };
+  // Every map part drawn (its id, its box in the canvas), in paint order.
+  w.parts = (t = w.tree()) => {
+    const c = w.canvasNode(t), out = [];
+    const walk = (n, ox, oy) => {
+      if (!n || typeof n === "string") return;
+      const abs = has(n, "absolute"), x = ox + (abs ? opv(n, "left") ?? 0 : 0), y = oy + (abs ? opv(n, "top") ?? 0 : 0), id = S.idOf(n) ?? "";
+      if (MAP_PART.test(id)) out.push({ id, x, y, w: opv(n, "w") ?? opv(n, "size") ?? 0, h: opv(n, "h") ?? opv(n, "size") ?? 0 });
+      for (const k of n.kidsResolved ?? []) walk(k, x, y);
+    };
+    if (c) walk(c, 0, 0);
+    return out;
+  };
+  // The topmost map part at P (null: the empty canvas), and a spot on part ID where it's the topmost one, in
+  // the canvas and away from the zoom control's corner.
+  w.topAt = (p, parts = w.parts()) => { for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; if (p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h) return q.id; } return null; };
+  w.spot = (id, t = w.tree()) => {
+    const parts = w.parts(t), me = parts.find(q => q.id === id), cv = w.monitor().canvas;
+    if (!me) throw new Error(`${id} isn't drawn on the canvas`);
+    const free = (x, y) => x > 1 && y > 1 && x < cv.w - 1 && y < cv.h - 1 && !(x > cv.w - 260 && y > cv.h - 75);
+    const tries = [[0.5, 0.5]];
+    for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) tries.push([j / 16, i / 16]);
+    for (const [fx, fy] of tries) { const p = { x: me.x + me.w * fx, y: me.y + me.h * fy }; if (free(p.x, p.y) && w.topAt(p, parts) === id) return p; }
+    throw new Error(`${id}: no spot in view where it's the topmost part`);
+  };
+  // A pointer event of the canvas's at P (Herdr's px in the canvas).
+  w.canvasEvent = (p, more = {}) => { const z = h.zoom ?? 1, cv = w.monitor().canvas;
+    return { position: { x: ORIGIN.x + p.x * z, y: ORIGIN.y + p.y * z }, local_position: { x: p.x * z, y: p.y * z },
+      bounds: { x: ORIGIN.x, y: ORIGIN.y, width: cv.w * z, height: cv.h * z }, modifiers: {}, ...more }; };
+  // The pointer moved to P on the canvas (entering it first when it wasn't on it), or off it.
+  w.pointAt = async p => {
+    const c = w.canvasNode();
+    if (!w.pointer.has("map-scroll")) { w.pointer.add("map-scroll"); w.fire(c, "on_hover", true); }
+    w.fire(c, "on_mouse_move", w.canvasEvent(p));
+    return w.frame();
+  };
+  w.leaveCanvas = async () => { w.pointer.delete("map-scroll"); const c = w.canvasNode(); if (c) w.fire(c, "on_hover", false); return w.frame(); };
+  const pressOf = (n, t, count, modifiers) => ({ button: "left", click_count: count, position: { x: 0, y: 0 }, modifiers,
+    ...(!n.handlers["on_mouse_down:left"] && !n.handlers.on_click && w.onCanvas(n, t) ? w.canvasEvent(w.spot(S.idOf(n), t), { modifiers }) : {}) });
+  w.press = async id => { const t = w.tree(), n = w.byId(id, t); if (!n) throw new Error(`nothing drawn with id ${id}`); w.bubble(n, "on_mouse_down:left", pressOf(n, t, 1, {}), t); return w.frame(); };
+  // A click as GPUI makes one: the press, then (the button let go where it was) the click; on a map part, at a
+  // spot where it's the topmost part. (A fast click: the canvas's window observers, drawn after the press, see
+  // no release.)
   w.click = async (id, count = 1, modifiers = {}) => {
     const t = w.tree(), n = w.byId(id, t);
     if (!n) throw new Error(`nothing drawn with id ${id}`);
-    w.bubble(n, "on_mouse_down:left", { button: "left", click_count: count, position: { x: 0, y: 0 }, modifiers }, t);
+    w.bubble(n, "on_mouse_down:left", pressOf(n, t, count, modifiers), t);
     w.bubble(n, "on_click", { click_count: count, modifiers }, t);
     return w.frame();
   };
@@ -153,13 +218,22 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     await w.frame();
     return { handled, stopped, focused: h.keyboard === fh };
   };
+  // The window's size (screen points): the root's, the map's room's and the canvas's own (the room under the
+  // top bar and over the hint line, past the edges and the Inspector).
   w.resize = async (width, height) => {
     const t = w.tree(), r = t.root;
     w.fire(r, "on_size_change", { width, height });
     await w.frame();
-    const m = w.monitor(), z = h.zoom ?? 1, L = mod.look;
-    const mapW = m.form === "pane" ? width / z - 2 * L.PANE_EDGE : width / z - m.inspW() - 2 * L.EDGE - L.GAP;
-    w.fire(w.byId("comet-map"), "on_size_change", { width: mapW * z, height });
+    const m = w.monitor(), z = h.zoom ?? 1, L = mod.look, pane = m.form === "pane";
+    const mapW = pane ? width / z - 2 * L.PANE_EDGE : width / z - m.inspW() - 2 * L.EDGE - L.GAP;
+    // (The map's area: under the top bar, over the hint line, inside the margins, and over the strip "elsewhere"
+    // while it shows.)
+    const strip = m.L?.strip ? L.STRIP_H + L.STRIP_MT : 0;
+    const mapH = (pane ? height / z - L.PANE_TOP_H - L.PANE_HINT_H - 2 * L.PANE_EDGE : height / z - L.TOP_H - L.HINT_H - 2 * L.GAP) - strip;
+    w.fire(w.byId("comet-map"), "on_size_change", { width: mapW * z, height: mapH * z });
+    await w.frame();
+    const cv = w.canvasNode();
+    if (cv) w.fire(cv, "on_size_change", { width: mapW * z, height: mapH * z });
     return w.frame();
   };
   // The newest command loop of the monitor's copy gets COMMAND (as Herdr's nextCommand).
