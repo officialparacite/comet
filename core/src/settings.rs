@@ -1,6 +1,8 @@
 //! comet's settings: `settings.json` (what's hidden, what's sensitive, the
-//! half-life, the trail's length, the event kinds switched on) and
-//! `always.json` (the spaces watched all the time). A key left out of
+//! half-life, the trail's length, the event kinds switched on, and the
+//! monitor's view: how trails are drawn, how long a box stays, where boxes
+//! sit, which comets the count keeps, the grid's motion) and `always.json`
+//! (the spaces watched all the time). A key left out of
 //! settings.json takes its default (DESIGN.md §3 and §6); a key comet doesn't
 //! know is an error, so a typo can't pass for a setting.
 //!
@@ -10,6 +12,7 @@
 //! own and renamed over the old one, so a reader never sees half of it.
 use crate::err::{io, Code, Error, Result};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -68,6 +71,53 @@ pub enum Platform {
 /// Event kinds that can be switched on (§6); everything else is on.
 pub const KINDS: [&str; 4] = ["close", "write", "readdir", "stat"];
 
+/// A view setting with a few values, each spelt as settings.json and
+/// `comet-core settings` spell it.
+macro_rules! choice {
+    ($(#[$m:meta])* $name:ident { $($var:ident = $word:literal),+ $(,)? }) => {
+        $(#[$m])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        pub enum $name {
+            $(#[serde(rename = $word)] $var),+
+        }
+        impl $name {
+            pub fn word(self) -> &'static str {
+                match self { $($name::$var => $word),+ }
+            }
+            pub fn from_word(w: &str) -> Option<$name> {
+                match w { $($word => Some($name::$var),)+ _ => None }
+            }
+        }
+    };
+}
+
+choice! {
+    /// How the monitor draws trails: solid lines (the default) or dots.
+    TrailStyle { Lines = "lines", Dots = "dots" }
+}
+choice! {
+    /// Where the touched view puts a box: at its place in the whole space's
+    /// map (the default), or packed with the other boxes shown.
+    Placing { Fixed = "fixed", Packed = "packed" }
+}
+choice! {
+    /// Which comets the comet count keeps: the busiest over the last 10 s
+    /// (the default), or the most recently active.
+    Rank { Busiest = "busiest", Recent = "recent" }
+}
+
+/// What each view setting can be, in words: an error about one says it.
+pub const TRAIL_STYLE_IS: &str = "trails are drawn as lines or dots";
+pub const BOX_LIFE_IS: &str = "a box goes 10 to 3600 seconds after its last touch";
+pub const PLACES_IS: &str = "boxes keep their place in the whole space (fixed) or are packed together (packed)";
+pub const RANK_IS: &str = "the comet count keeps the busiest over the last 10 s (busiest) or the most recently active (recent)";
+pub const GRID_MOTION_IS: &str = "the grid's dots move (on) or stay still (off)";
+/// How long a box can stay, in seconds (10 s to 1 h; or never).
+pub const BOX_LIFE: std::ops::RangeInclusive<u64> = 10..=3600;
+
+/// `comet-core settings`'s words.
+pub const USAGE: &str = "comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent | grid-motion on|off]";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -83,6 +133,18 @@ pub struct Settings {
     pub trail: usize,
     /// The kinds switched on, of KINDS (`close` is exact changes).
     pub kinds: Vec<String>,
+    // The monitor's view: the engine keeps these for it and doesn't use them.
+    /// How trails are drawn.
+    pub trail_style: TrailStyle,
+    /// In the touched view a box goes this many seconds after its last
+    /// touch (BOX_LIFE); None: it never goes.
+    pub box_life_s: Option<u64>,
+    /// Where the touched view puts its boxes.
+    pub places: Placing,
+    /// Which comets the comet count keeps.
+    pub rank: Rank,
+    /// The dot grid drifts, as in space.
+    pub grid_motion: bool,
 }
 
 #[derive(Deserialize)]
@@ -93,6 +155,28 @@ struct SettingsFile {
     half_life_s: Option<f64>,
     trail: Option<usize>,
     kinds: Option<Vec<String>>,
+    // The view's keys as written, null included (box_life_s's null is
+    // "never"; anywhere else it's refused).
+    #[serde(default, deserialize_with = "present")]
+    trail_style: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    box_life_s: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    places: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    rank: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    grid_motion: Option<Value>,
+}
+
+/// A key that's there is Some, even when it's null (a missing one is None).
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<Value>, D::Error> {
+    Value::deserialize(d).map(Some)
+}
+
+/// settings.json's `key` is `v`, which it can't be: say what it can be.
+fn bad_file(key: &str, v: &Value, is: &str) -> Error {
+    Error::new(Code::BadSettings, format!("{key} is {v}: {is}"))
 }
 
 fn strings(list: &[&str]) -> Vec<String> {
@@ -132,7 +216,18 @@ impl Settings {
             ".env",
             ".env.*",
         ]);
-        Settings { library, sensitive, half_life_s: 600.0, trail: 8, kinds: Vec::new() }
+        Settings {
+            library,
+            sensitive,
+            half_life_s: 600.0,
+            trail: 8,
+            kinds: Vec::new(),
+            trail_style: TrailStyle::Lines,
+            box_life_s: Some(60),
+            places: Placing::Fixed,
+            rank: Rank::Busiest,
+            grid_motion: false,
+        }
     }
 
     /// settings.json's text, on top of the platform's defaults.
@@ -165,6 +260,24 @@ impl Settings {
                 }
             }
             s.kinds = v;
+        }
+        if let Some(v) = f.trail_style {
+            s.trail_style = v.as_str().and_then(TrailStyle::from_word).ok_or_else(|| bad_file("trail_style", &v, TRAIL_STYLE_IS))?;
+        }
+        if let Some(v) = f.box_life_s {
+            s.box_life_s = match v {
+                Value::Null => None,
+                _ => Some(v.as_u64().filter(|n| BOX_LIFE.contains(n)).ok_or_else(|| bad_file("box_life_s", &v, &format!("{BOX_LIFE_IS}, or null for never")))?),
+            };
+        }
+        if let Some(v) = f.places {
+            s.places = v.as_str().and_then(Placing::from_word).ok_or_else(|| bad_file("places", &v, PLACES_IS))?;
+        }
+        if let Some(v) = f.rank {
+            s.rank = v.as_str().and_then(Rank::from_word).ok_or_else(|| bad_file("rank", &v, RANK_IS))?;
+        }
+        if let Some(v) = f.grid_motion {
+            s.grid_motion = v.as_bool().ok_or_else(|| bad_file("grid_motion", &v, "it's true (the grid's dots move) or false (they stay still)"))?;
         }
         Ok(s)
     }
@@ -221,6 +334,24 @@ impl Settings {
                 kinds.sort_by_key(|k| KINDS.iter().position(|x| x == k));
                 map.insert("kinds".into(), serde_json::Value::from(kinds));
             }
+            Change::TrailStyle(t) => {
+                map.insert("trail_style".into(), Value::from(t.word()));
+            }
+            Change::BoxLife(life) => {
+                if let Some(n) = life.filter(|n| !BOX_LIFE.contains(n)) {
+                    return Err(Error::new(Code::BadArgs, format!("{BOX_LIFE_IS}, or never, not {n}")));
+                }
+                map.insert("box_life_s".into(), life.map(Value::from).unwrap_or(Value::Null));
+            }
+            Change::Places(p) => {
+                map.insert("places".into(), Value::from(p.word()));
+            }
+            Change::Rank(r) => {
+                map.insert("rank".into(), Value::from(r.word()));
+            }
+            Change::GridMotion(on) => {
+                map.insert("grid_motion".into(), Value::from(*on));
+            }
         }
         let text = serde_json::to_string_pretty(&map).unwrap_or_default() + "\n";
         let settings = Settings::parse(&text, platform)?;
@@ -233,11 +364,41 @@ impl Settings {
     }
 }
 
-/// One change to settings.json (`comet-core settings trail N`, `... kind KIND on|off`).
+/// One change to settings.json (`comet-core settings trail N`, `... kind
+/// KIND on|off`, and the view's `trail-style`, `box-life`, `places`, `rank`,
+/// `grid-motion`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
     Trail(usize),
     Kind(String, bool),
+    TrailStyle(TrailStyle),
+    /// Seconds, or None: never.
+    BoxLife(Option<u64>),
+    Places(Placing),
+    Rank(Rank),
+    GridMotion(bool),
+}
+
+impl Change {
+    /// The change `comet-core settings WORDS...` asks for. A value it can't
+    /// be is refused, saying what it can be (a number's range is checked
+    /// where it's made, in Settings::change).
+    pub fn parse(words: &[&str]) -> Result<Change> {
+        let bad = |is: &str, v: &str| Error::new(Code::BadArgs, format!("{is}, not {v}"));
+        Ok(match *words {
+            ["trail", n] => Change::Trail(n.parse().map_err(|_| bad("a trail holds 2 to 50 files", n))?),
+            ["kind", k, on @ ("on" | "off")] => Change::Kind(k.to_string(), on == "on"),
+            ["trail-style", v] => Change::TrailStyle(TrailStyle::from_word(v).ok_or_else(|| bad(TRAIL_STYLE_IS, v))?),
+            ["box-life", "never"] => Change::BoxLife(None),
+            ["box-life", n] => Change::BoxLife(Some(n.parse().map_err(|_| bad(&format!("{BOX_LIFE_IS}, or never"), n))?)),
+            ["places", v] => Change::Places(Placing::from_word(v).ok_or_else(|| bad(PLACES_IS, v))?),
+            ["rank", v] => Change::Rank(Rank::from_word(v).ok_or_else(|| bad(RANK_IS, v))?),
+            ["grid-motion", "on"] => Change::GridMotion(true),
+            ["grid-motion", "off"] => Change::GridMotion(false),
+            ["grid-motion", v] => return Err(bad(GRID_MOTION_IS, v)),
+            _ => return Err(Error::new(Code::BadArgs, USAGE)),
+        })
+    }
 }
 
 /// always.json: the ids of the spaces watched all the time (§4).
@@ -419,6 +580,132 @@ mod tests {
             assert_eq!(e.code, Code::BadSettings);
             assert!(e.message.contains(says), "{bad}: {}", e.message);
         }
+    }
+
+    #[test]
+    fn the_monitors_view_settings_each_value_and_the_defaults() {
+        let d = Settings::defaults(Platform::Mac);
+        assert_eq!(
+            (d.trail_style, d.box_life_s, d.places, d.rank, d.grid_motion),
+            (TrailStyle::Lines, Some(60), Placing::Fixed, Rank::Busiest, false)
+        );
+        assert_eq!(Settings::parse("{}", Platform::Linux).unwrap().box_life_s, Some(60), "the same on Linux");
+        let p = |t: &str| Settings::parse(t, Platform::Mac).unwrap_or_else(|e| panic!("{t}: {}", e.message));
+        assert_eq!(p(r#"{"trail_style": "dots"}"#).trail_style, TrailStyle::Dots);
+        assert_eq!(p(r#"{"trail_style": "lines"}"#).trail_style, TrailStyle::Lines);
+        assert_eq!(p(r#"{"box_life_s": 10}"#).box_life_s, Some(10));
+        assert_eq!(p(r#"{"box_life_s": 3600}"#).box_life_s, Some(3600));
+        assert_eq!(p(r#"{"box_life_s": null}"#).box_life_s, None, "null: a box never goes");
+        assert_eq!(p(r#"{"places": "packed"}"#).places, Placing::Packed);
+        assert_eq!(p(r#"{"places": "fixed"}"#).places, Placing::Fixed);
+        assert_eq!(p(r#"{"rank": "recent"}"#).rank, Rank::Recent);
+        assert_eq!(p(r#"{"rank": "busiest"}"#).rank, Rank::Busiest);
+        assert!(p(r#"{"grid_motion": true}"#).grid_motion);
+        assert!(!p(r#"{"grid_motion": false}"#).grid_motion);
+        let s = p(r#"{"trail_style": "dots", "box_life_s": null, "places": "packed", "rank": "recent", "grid_motion": true, "trail": 12}"#);
+        assert_eq!(
+            (s.trail_style, s.box_life_s, s.places, s.rank, s.grid_motion, s.trail),
+            (TrailStyle::Dots, None, Placing::Packed, Rank::Recent, true, 12)
+        );
+        assert_eq!((&s.library, &s.sensitive, s.half_life_s, s.kinds.len()), (&d.library, &d.sensitive, 600.0, 0), "the rest as comet's defaults");
+        // Each value it can't be: refused, saying what it can be.
+        for (bad, says) in [
+            (r#"{"trail_style": "dashed"}"#, r#"trail_style is "dashed": trails are drawn as lines or dots"#),
+            (r#"{"trail_style": "Lines"}"#, "lines or dots"),
+            (r#"{"trail_style": null}"#, "trail_style is null: trails are drawn as lines or dots"),
+            (r#"{"trail_style": 1}"#, "lines or dots"),
+            (r#"{"box_life_s": 9}"#, "box_life_s is 9: a box goes 10 to 3600 seconds after its last touch, or null for never"),
+            (r#"{"box_life_s": 3601}"#, "box_life_s is 3601: a box goes 10 to 3600 seconds"),
+            (r#"{"box_life_s": 0}"#, "10 to 3600 seconds"),
+            (r#"{"box_life_s": -60}"#, "10 to 3600 seconds"),
+            (r#"{"box_life_s": 60.5}"#, "10 to 3600 seconds"),
+            (r#"{"box_life_s": "never"}"#, "or null for never"),
+            (r#"{"places": "loose"}"#, r#"places is "loose": boxes keep their place in the whole space (fixed) or are packed together (packed)"#),
+            (r#"{"places": null}"#, "(fixed) or are packed"),
+            (r#"{"rank": "oldest"}"#, r#"rank is "oldest": the comet count keeps the busiest over the last 10 s (busiest) or the most recently active (recent)"#),
+            (r#"{"grid_motion": "on"}"#, r#"grid_motion is "on": it's true (the grid's dots move) or false (they stay still)"#),
+            (r#"{"grid_motion": 1}"#, "true (the grid's dots move) or false"),
+            (r#"{"grid_motion": null}"#, "true (the grid's dots move) or false"),
+            (r#"{"trail-style": "dots"}"#, "unknown field"),
+            (r#"{"box_life": 60}"#, "unknown field"),
+        ] {
+            let e = Settings::parse(bad, Platform::Mac).unwrap_err();
+            assert_eq!(e.code, Code::BadSettings, "{bad}");
+            assert!(e.message.contains(says), "{bad}: {}", e.message);
+        }
+    }
+
+    #[test]
+    fn the_view_settings_commands_change_only_their_key() {
+        let c = |w: &str| Change::parse(&w.split(' ').collect::<Vec<_>>());
+        for (words, change) in [
+            ("trail-style dots", Change::TrailStyle(TrailStyle::Dots)),
+            ("trail-style lines", Change::TrailStyle(TrailStyle::Lines)),
+            ("box-life 10", Change::BoxLife(Some(10))),
+            ("box-life 3600", Change::BoxLife(Some(3600))),
+            ("box-life never", Change::BoxLife(None)),
+            ("places packed", Change::Places(Placing::Packed)),
+            ("places fixed", Change::Places(Placing::Fixed)),
+            ("rank recent", Change::Rank(Rank::Recent)),
+            ("rank busiest", Change::Rank(Rank::Busiest)),
+            ("grid-motion on", Change::GridMotion(true)),
+            ("grid-motion off", Change::GridMotion(false)),
+            ("trail 12", Change::Trail(12)),
+            ("kind close on", Change::Kind("close".into(), true)),
+        ] {
+            assert_eq!(c(words).unwrap_or_else(|e| panic!("{words}: {}", e.message)), change, "{words}");
+        }
+        for (bad, says) in [
+            ("trail-style dashed", "trails are drawn as lines or dots, not dashed"),
+            ("trail-style Dots", "lines or dots, not Dots"),
+            ("box-life soon", "a box goes 10 to 3600 seconds after its last touch, or never, not soon"),
+            ("box-life -5", "or never, not -5"),
+            ("box-life 1m", "or never, not 1m"),
+            ("places loose", "boxes keep their place in the whole space (fixed) or are packed together (packed), not loose"),
+            ("rank oldest", "the comet count keeps the busiest over the last 10 s (busiest) or the most recently active (recent), not oldest"),
+            ("grid-motion yes", "the grid's dots move (on) or stay still (off), not yes"),
+            ("grid-motion true", "not true"),
+            ("trail many", "a trail holds 2 to 50 files, not many"),
+            ("grid-motion", USAGE),
+            ("box-life", USAGE),
+            ("rank busiest recent", USAGE),
+            ("kind close maybe", USAGE),
+            ("trail_style dots", USAGE),
+        ] {
+            let e = c(bad).unwrap_err();
+            assert_eq!(e.code, Code::BadArgs, "{bad}");
+            assert!(e.message.contains(says), "{bad}: {}", e.message);
+        }
+        // In settings.json: each change writes its own key, the rest kept.
+        let d = crate::temp::TempDir::new("view-change");
+        let path = d.path().join("settings.json");
+        std::fs::write(&path, "{\n  \"trail\": 20\n}\n").unwrap();
+        for w in ["trail-style dots", "box-life never", "places packed", "rank recent", "grid-motion on"] {
+            Settings::change(&path, Platform::Mac, &c(w).unwrap()).unwrap();
+        }
+        let file: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            file,
+            serde_json::json!({"trail": 20, "trail_style": "dots", "box_life_s": null, "places": "packed", "rank": "recent", "grid_motion": true})
+        );
+        let s = Settings::load(&path, Platform::Mac).unwrap();
+        assert_eq!((s.trail_style, s.box_life_s, s.places, s.rank, s.grid_motion, s.trail), (TrailStyle::Dots, None, Placing::Packed, Rank::Recent, true, 20));
+        // A box's life out of range isn't written; the edges are.
+        let text = std::fs::read_to_string(&path).unwrap();
+        for n in [9, 3601, 0] {
+            let e = Settings::change(&path, Platform::Mac, &Change::BoxLife(Some(n))).unwrap_err();
+            assert_eq!(e.code, Code::BadArgs);
+            assert_eq!(e.message, format!("a box goes 10 to 3600 seconds after its last touch, or never, not {n}"));
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        assert_eq!(Settings::change(&path, Platform::Mac, &Change::BoxLife(Some(3600))).unwrap().box_life_s, Some(3600));
+        assert_eq!(Settings::change(&path, Platform::Mac, &Change::BoxLife(Some(10))).unwrap().box_life_s, Some(10));
+        // And back to the defaults' values.
+        for w in ["trail-style lines", "box-life 60", "places fixed", "rank busiest", "grid-motion off"] {
+            Settings::change(&path, Platform::Mac, &c(w).unwrap()).unwrap();
+        }
+        let s = Settings::load(&path, Platform::Mac).unwrap();
+        assert_eq!(Settings { trail: 8, ..s }, Settings::defaults(Platform::Mac));
     }
 
     #[test]

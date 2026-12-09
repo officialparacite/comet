@@ -51,7 +51,8 @@ comet-core seen --space ID
 comet-core open [--space ID]
 comet-core close --space ID
 comet-core always [ID on|off]
-comet-core settings [trail N | kind KIND on|off]
+comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
+                    | places fixed|packed | rank busiest|recent | grid-motion on|off]
 comet-core doctor [--quick]
 ```
 
@@ -156,6 +157,16 @@ open at once).
   two changes at once both land. `settings` lists the kinds (close "exact changes", write "every
   write", readdir "folder listings", stat "file details"): `installed` (its pipe is there), `rate`
   (events a second over the last minute while it's on and serve reads it, else null), `cost`.
+  It also keeps the monitor's view (the engine doesn't use these; the monitor reads them from the
+  answer, which carries all five): `trail_style` ("lines", the default, or "dots": `settings
+  trail-style lines|dots`), `box_life_s` (how long a box stays in the touched view after its last
+  touch: 10 to 3600 seconds, or null for never; 60: `settings box-life SECONDS|never`), `places`
+  ("fixed", the default: boxes at their place in the whole space, or "packed": `settings places
+  fixed|packed`), `rank` (which comets the comet count keeps: "busiest" over the last 10 s, the
+  default, or "recent", the most recently active: `settings rank busiest|recent`) and
+  `grid_motion` (the dot grid drifts: false by default; `settings grid-motion on|off`). A value
+  it can't be is refused, saying what it can be: settings.json's with `bad_settings`, a
+  command's with `bad_args` (nothing written).
 - **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
   `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print
   system/JOB`: every job loaded, each file and each loaded job held against comet's own job, the
@@ -174,7 +185,8 @@ open at once).
   there, and removes it after, Ctrl-C or TERM included; `--quick` skips this and says
   `skipped`), each open or always-on
   space's folder as serve listed it (`listing` in its status; what to do when macOS refused it),
-  Herdr answering, the installed copy and its link, the settings. Each check is `{"name", "ok",
+  Herdr answering, the installed copy and its link, the settings (the monitor's view only where it
+  isn't comet's default: "; the monitor: trails as dots, boxes never go"). Each check is `{"name", "ok",
   "say"}`, and a check not made this time has `"skipped": true` (and `ok` false). One line a
   check in a terminal.
 
@@ -190,8 +202,14 @@ $ comet-core open --space sp1
 $ comet-core close --space sp1
 {"comet":1,"kind":"open","spaces":[]}
 $ comet-core settings kind close on
-{"comet":1,"kind":"settings","trail":8,"kinds":[{"kind":"close","name":"exact changes","on":true,
+{"comet":1,"kind":"settings","trail":8,"trail_style":"lines","box_life_s":60,"places":"fixed",
+ "rank":"busiest","grid_motion":false,"kinds":[{"kind":"close","name":"exact changes","on":true,
  "installed":true,"rate":null,"cost":"about 14% of one core"},...]}
+$ comet-core settings box-life never
+{"comet":1,"kind":"settings","trail":8,"trail_style":"lines","box_life_s":null,...}
+$ comet-core settings box-life 5
+{"comet":1,"kind":"error","code":"bad_args","message":"a box goes 10 to 3600 seconds after its
+ last touch, or never, not 5",...}
 $ comet-core doctor --quick
 MISSING watcher's jobs: comet.watch.write: the file is there but launchd hasn't loaded it; comet.stop, as loaded, doesn't stop comet.watch.write: watch/mac/README.md's install paste installs and loads them all (it needs sudo)
 ok      launch agent: comet.engine runs ~/.local/libexec/comet/comet-core serve (pid 4501), as its file says

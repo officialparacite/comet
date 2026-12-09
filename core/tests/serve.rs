@@ -452,6 +452,55 @@ fn serve_takes_a_terminal_added_and_removed_live() {
 }
 
 #[test]
+fn the_settings_answer_carries_the_monitors_view() {
+    let f = Fake::new("serve-view-settings");
+    let view = |s: &Value| (s["trail_style"].clone(), s["box_life_s"].clone(), s["places"].clone(), s["rank"].clone(), s["grid_motion"].clone());
+    // No settings.json: comet's defaults, without serve.
+    let s = f.run_ok(&["settings"]).unwrap();
+    assert_eq!(view(&s), (json!("lines"), json!(60), json!("fixed"), json!("busiest"), json!(false)));
+    assert_eq!((s["trail"].as_u64(), s["kinds"].as_array().map(Vec::len)), (Some(8), Some(4)));
+    // Each command: its answer has the change, and the rest as they were.
+    for (args, key, value) in [
+        (["settings", "trail-style", "dots"], "trail_style", json!("dots")),
+        (["settings", "box-life", "never"], "box_life_s", Value::Null),
+        (["settings", "box-life", "300"], "box_life_s", json!(300)),
+        (["settings", "places", "packed"], "places", json!("packed")),
+        (["settings", "rank", "recent"], "rank", json!("recent")),
+        (["settings", "grid-motion", "on"], "grid_motion", json!(true)),
+    ] {
+        let s = f.run_ok(&args).unwrap_or_else(|| panic!("{args:?} refused"));
+        assert_eq!(s[key], value, "{args:?}: {s}");
+        assert_eq!(s["kind"], "settings");
+    }
+    let s = f.run_ok(&["settings"]).unwrap();
+    assert_eq!(view(&s), (json!("dots"), json!(300), json!("packed"), json!("recent"), json!(true)));
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(f.config.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(file, json!({"trail_style": "dots", "box_life_s": 300, "places": "packed", "rank": "recent", "grid_motion": true}));
+    // A value it can't be: refused (exit 1, bad_args) with what it can be, and nothing written.
+    let before = std::fs::read_to_string(f.config.join("settings.json")).unwrap();
+    for (args, says) in [
+        (&["settings", "trail-style", "dashed"][..], "trails are drawn as lines or dots, not dashed"),
+        (&["settings", "box-life", "5"], "a box goes 10 to 3600 seconds after its last touch, or never, not 5"),
+        (&["settings", "box-life", "7200"], "or never, not 7200"),
+        (&["settings", "box-life", "forever"], "or never, not forever"),
+        (&["settings", "places", "loose"], "(fixed) or are packed together (packed), not loose"),
+        (&["settings", "rank", "oldest"], "(busiest) or the most recently active (recent), not oldest"),
+        (&["settings", "grid-motion", "yes"], "the grid's dots move (on) or stay still (off), not yes"),
+        (&["settings", "rank"], "rank busiest|recent"),
+    ] {
+        let (ok, e) = f.run(args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{args:?}: {e}");
+        assert!(e["message"].as_str().unwrap().contains(says), "{args:?}: {e}");
+    }
+    assert_eq!(std::fs::read_to_string(f.config.join("settings.json")).unwrap(), before);
+    // A file the owner wrote by hand with a value it can't be: settings says so.
+    std::fs::write(f.config.join("settings.json"), "{\"box_life_s\": 5}\n").unwrap();
+    let (ok, e) = f.run(&["settings"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("bad_settings")), "{e}");
+    assert!(e["message"].as_str().unwrap().contains("box_life_s is 5: a box goes 10 to 3600 seconds after its last touch, or null for never"), "{e}");
+}
+
+#[test]
 fn serve_reloads_its_settings() {
     let mut f = Fake::new("serve-settings");
     f.start();

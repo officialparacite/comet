@@ -1109,15 +1109,48 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
             "settings",
             true,
             format!(
-                "settings.json and always.json are fine (trail {}, switched on: {}; {} watched all the time)",
+                "settings.json and always.json are fine (trail {}, switched on: {}; {} watched all the time{})",
                 s.trail,
                 if s.kinds.is_empty() { "nothing more".to_string() } else { s.kinds.join(", ") },
-                a.spaces.len()
+                a.spaces.len(),
+                view_said(&s, &Settings::defaults(platform))
             ),
         ),
         (Err(e), _) | (_, Err(e)) => check("settings", false, e.message),
     });
     out
+}
+
+/// The monitor's view settings that differ from comet's defaults, for the
+/// settings line ("; the monitor: trails as dots, boxes never go"); nothing
+/// when none does.
+fn view_said(s: &Settings, d: &Settings) -> String {
+    let mut parts = Vec::new();
+    if s.trail_style != d.trail_style {
+        parts.push(format!("trails as {}", s.trail_style.word()));
+    }
+    if s.box_life_s != d.box_life_s {
+        parts.push(match s.box_life_s {
+            None => "boxes never go".to_string(),
+            Some(n) if n % 3600 == 0 => format!("boxes go after {} h", n / 3600),
+            Some(n) if n % 60 == 0 => format!("boxes go after {} min", n / 60),
+            Some(n) => format!("boxes go after {n} s"),
+        });
+    }
+    if s.places != d.places {
+        parts.push(format!("boxes {}", s.places.word()));
+    }
+    if s.rank != d.rank {
+        parts.push(format!("the {} comets first", if s.rank == crate::settings::Rank::Recent { "most recent" } else { "busiest" }));
+    }
+    if s.grid_motion != d.grid_motion {
+        parts.push(if s.grid_motion { "the grid's dots drifting" } else { "the grid still" }.to_string());
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("; the monitor: {}", parts.join(", "))
+    }
 }
 
 /// What a probe said.
@@ -1267,6 +1300,18 @@ pub fn lines(checks: &[Check]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_line_says_the_monitors_view_only_where_it_isnt_comets_default() {
+        use crate::settings::{Placing, Rank, TrailStyle};
+        let d = Settings::defaults(Platform::Mac);
+        assert_eq!(view_said(&d, &d), "", "comet's defaults: the line as it was");
+        let all = Settings { trail_style: TrailStyle::Dots, box_life_s: None, places: Placing::Packed, rank: Rank::Recent, grid_motion: true, ..d.clone() };
+        assert_eq!(view_said(&all, &d), "; the monitor: trails as dots, boxes never go, boxes packed, the most recent comets first, the grid's dots drifting");
+        for (life, says) in [(Some(300), "boxes go after 5 min"), (Some(3600), "boxes go after 1 h"), (Some(90), "boxes go after 90 s"), (Some(10), "boxes go after 10 s")] {
+            assert_eq!(view_said(&Settings { box_life_s: life, ..d.clone() }, &d), format!("; the monitor: {says}"));
+        }
+    }
 
     const PRINTED: &str = "gui/501/comet.engine = {\n\tactive count = 1\n\tpath = /Users/owner/Library/LaunchAgents/comet.engine.plist\n\ttype = LaunchAgent\n\tstate = spawn scheduled\n\n\tprogram = /Users/owner/.local/libexec/comet/comet-core\n\targuments = {\n\t\t/Users/owner/.local/libexec/comet/comet-core\n\t\tserve\n\t}\n\n\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n\truns = 41\n\tlast exit code = 78: EX_CONFIG\n\n\tresource coalition = {\n\t\tstate = active\n\t}\n\n\tproperties = keepalive | penalty box | inferred program\n}\n";
 

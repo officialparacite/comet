@@ -6,7 +6,9 @@
 //!     comet-core open [--space ID]
 //!     comet-core close --space ID
 //!     comet-core always [ID on|off]
-//!     comet-core settings [trail N | kind KIND on|off]
+//!     comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
+//!                          | box-life SECONDS|never | places fixed|packed
+//!                          | rank busiest|recent | grid-motion on|off]
 //!     comet-core doctor [--quick]
 //!     comet-core replay EVENTS... --herdr HERDR.json [options]
 //!     comet-core version
@@ -54,9 +56,16 @@ Herdr space for comet's monitor to draw.
   comet-core always [ID on|off]
       The spaces watched all the time, or one switched on or off.
 
-  comet-core settings [trail N | kind KIND on|off]
+  comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
+                      | box-life SECONDS|never | places fixed|packed
+                      | rank busiest|recent | grid-motion on|off]
       comet's settings: the trail's length (2 to 50), the event kinds
-      switched on (close, write, readdir, stat).
+      switched on (close, write, readdir, stat), and the monitor's view:
+      trails drawn as lines or dots (lines), how long a box stays after
+      its last touch in the touched view (10 to 3600 s, or never; 60),
+      boxes in their places in the whole space or packed (fixed), which
+      comets the comet count keeps, the busiest over the last 10 s or the
+      most recent (busiest), the grid's dots drifting (off).
 
   comet-core doctor [--quick]
       Checks every piece and says what's missing. --quick: no want file
@@ -277,15 +286,9 @@ fn cost(kind: &str, rate: Option<f64>) -> String {
 fn settings_cmd(args: &[String]) -> Result<()> {
     let paths = Paths::from_env();
     let platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Linux };
-    let usage = || Error::new(Code::BadArgs, "comet-core settings [trail N | kind KIND on|off]");
     let s = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         [] => Settings::load_or_default(&paths.settings(), platform)?,
-        ["trail", n] => {
-            let n: usize = n.parse().map_err(|_| Error::new(Code::BadArgs, format!("a trail holds 2 to 50 files, not {n}")))?;
-            Settings::change(&paths.settings(), platform, &Change::Trail(n))?
-        }
-        ["kind", k, on] if *on == "on" || *on == "off" => Settings::change(&paths.settings(), platform, &Change::Kind(k.to_string(), *on == "on"))?,
-        _ => return Err(usage()),
+        words => Settings::change(&paths.settings(), platform, &Change::parse(words)?)?,
     };
     // serve's measured rates, if it runs.
     let status: Option<Value> =
@@ -300,7 +303,11 @@ fn settings_cmd(args: &[String]) -> Result<()> {
             json!({"kind": k, "name": kind_info(k).0, "on": s.on(k), "installed": paths.pipe(k).exists(), "rate": r, "cost": cost(k, r)})
         })
         .collect();
-    println!("{}", json!({"comet": 1, "kind": "settings", "trail": s.trail, "kinds": kinds}));
+    println!(
+        "{}",
+        json!({"comet": 1, "kind": "settings", "trail": s.trail, "trail_style": s.trail_style.word(), "box_life_s": s.box_life_s,
+            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "kinds": kinds})
+    );
     Ok(())
 }
 
