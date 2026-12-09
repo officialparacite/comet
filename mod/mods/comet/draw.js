@@ -254,7 +254,8 @@ function circleEl(c, act, sel, V = AT_100, fam = null) {
  * tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
  * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */
 export function tailsContent(L, ui) {
-  const V = ui.view ?? AT_100, z = V.z, kids = [], fam = familyOf(L.circles, ui.focus ?? null);
+  // (The family switch off: nothing dims.)
+  const V = ui.view ?? AT_100, z = V.z, kids = [], fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? null);
   const full = el => el.absolute().left(0).top(0).w(L.w * z).h(L.h * z);
   for (const c of L.circles) {
     if (c.dim || !circleIn(c, V) && !(c.tail && c.tail.dense.some(p => inR(V, p.x - 20, p.y - 20, 40, 40)))) continue;
@@ -315,7 +316,7 @@ export function mapContent(L, ui) {
 /** The map's circles at view UI.view, the picked one last (on top): the canvas's layer above its hover light. */
 export function circlesContent(L, ui) {
   const { act = null } = ui, V = ui.view ?? AT_100, z = V.z, kids = [];
-  const picked = ui.sel?.startsWith?.("circle:") ? ui.sel.slice(7) : null, fam = familyOf(L.circles, ui.focus ?? picked);
+  const picked = ui.sel?.startsWith?.("circle:") ? ui.sel.slice(7) : null, fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? picked);
   for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam));
   for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam));
   return div().id("map-circles").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);

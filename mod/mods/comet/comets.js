@@ -143,6 +143,36 @@ export function isRoot(pr, byId) {
   }
   return pr.parent == null && !pr.agent && Boolean(pr.terminal);
 }
+// ---------------------------------------------------------------- the Try switches
+
+// The owner's "Try" section (Dec 10 2026, ~04:40): look choices still open, in shared comet.try (each a boolean,
+// a missing key on): arcs (launch arcs), wrappers (off: node, bun, sh get comets of their own), family (off:
+// pointing or picking dims nothing), rest (off: idle agents stay on their last file), own (part B2's), sizes
+// (off: all comets one size).
+export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes"];
+export const tries = v => Object.fromEntries(TRY.map(k => [k, !(v && typeof v === "object" && v[k] === false)]));
+/** With the wrappers switch off: each running wrapper of PIC (touched no file itself; not an agent, a terminal's
+ * shell or an agent's own shell; not from outside) that has a descendant with a file → that descendant's last
+ * file (the newest one's): the wrapper's comet sits there, without a tail. id → path. */
+export function wrappers(pic) {
+  const procs = pic?.procs ?? [], byId = new Map(procs.map(p => [p.id, p])), kids = new Map(), shells = agentShells(procs), out = new Map();
+  for (const p of procs) if (p.parent != null) (kids.get(p.parent) ?? kids.set(p.parent, []).get(p.parent)).push(p);
+  const newest = p => Math.max(-Infinity, ...(p.trail ?? []).map(x => x[1]));
+  for (const p of procs) {
+    if (!p.running || p.at || p.outside || isRoot(p, byId) || shells.has(p.id)) continue;
+    let best = null;
+    for (const stack = [...(kids.get(p.id) ?? [])], seen = new Set(); stack.length;) {
+      const k = stack.pop();
+      if (seen.has(k.id) || seen.size > 4096) continue;
+      seen.add(k.id);
+      if (k.at && !k.outside && (!best || newest(k) > newest(best))) best = k;
+      stack.push(...(kids.get(k.id) ?? []));
+    }
+    if (best) out.set(p.id, best.at);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- where agents rest
 
 // The strip left of the project's frame where idle agents and terminals' shells rest (the mockup's 96 px), and
@@ -260,13 +290,14 @@ export { SIDES };
  * head: no tail, no arc), `own` ({count, paths}: a "+N" badge) and its name pill `name` ({x, y, w, h, side}).
  */
 export function lay(L, pic, visible = null) {
-  const list = L.circles, ids = new Set(list.map(c => c.id)), { up, gen } = folded(pic.procs, ids);
+  const list = L.circles, ids = new Set(list.map(c => c.id)), { up, gen } = folded(pic.procs, ids), T = L.tries ?? tries(null);
   const by = new Map(list.map(c => [c.id, c]));
   for (const c of list) {
     c.up = up.get(c.id) ?? null;
     c.gen = gen.get(c.id) ?? 1;
-    c.r = headR(c.gen);
-    c.tw = tailW(c.gen);
+    // (The sizes switch off: every comet a command's size.)
+    c.r = headR(T.sizes ? c.gen : 1);
+    c.tw = tailW(T.sizes ? c.gen : 1);
     if (visible?.dim?.has?.(c.id)) c.dim = true; else c.dim = Boolean(c.dim);
     const own = visible?.own?.get?.(c.id) ?? c.own;
     c.own = own && own.count > 0 ? own : null;
@@ -278,7 +309,7 @@ export function lay(L, pic, visible = null) {
   }
   for (const c of list) {
     const p = c.up != null ? by.get(c.up) : null;
-    if (!p || c.dim) { c.arc = null; continue; }
+    if (!T.arcs || !p || c.dim) { c.arc = null; continue; }
     const q = c.pts?.[0] ?? { x: c.x, y: c.y };
     if (Math.hypot(q.x - p.x, q.y - p.y) < p.r + c.r) { c.arc = null; continue; }
     // (Alternate bows, so two children's arcs from one parent part.)

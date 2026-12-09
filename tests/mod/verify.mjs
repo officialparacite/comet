@@ -708,6 +708,45 @@ const famSpace = riftSpace();
   pass("where agents rest: the frame and the band 96 px right; an agent or a terminal's shell idle 3 s rests in the strip at its middle, level with its last file (a shell: its processes' newest), without a tail, its name to its right, its children's launch arcs from there; kiro and claude rest 3 s after their last touch with no new picture; an agent's own terminal shell gets no comet, nor a shell whose processes touched nothing in the space");
 }
 {
+  // The Try switches (the owner, Dec 10 ~04:40: shared comet.try, each a boolean, a missing key on): arcs, wrappers,
+  // family, rest and sizes (own is the visible set's).
+  const under = n => { const out = []; const go = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) go(k); }; go(n); return out; };
+  const by = (L, n) => L.circles.filter(c => c.pr.name === n), arcsIn = w => under(w.byId("map-tails")).filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
+  const on = await world({ pics: [FAM], claim: false });
+  const L0 = on.monitor().L, CM = on.mod.comets, PAL = on.mod.look.PALETTE;
+  assert(L0.circles.some(c => c.arc) && arcsIn(on).length > 0, "(all on: launch arcs)");
+  assert(!L0.circles.some(c => c.pr.name === "bash"), "(all on: the wrapper bash folded into the chain)");
+  assert(new Set(L0.circles.map(c => c.r)).size > 1, "(all on: sizes by generation)");
+  const a = await world({ pics: [FAM], claim: false, shared: { "comet.try": { arcs: false } } });
+  assert(a.monitor().L.circles.every(c => !c.arc) && arcsIn(a).length === 0, "arcs off: no launch arcs");
+  const wr = await world({ pics: [FAM], claim: false, shared: { "comet.try": { wrappers: false } } });
+  const Lw = wr.monitor().L, bash = Lw.circles.find(c => c.pr.name === "bash" && c.pr.parent != null);
+  assert(bash, "wrappers off: kiro's bash (it touched no file) gets a comet");
+  const cargoW = by(Lw, "cargo")[0];
+  assert(cargoW.up === bash.id && bash.up === by(Lw, "kiro")[0].id && bash.gen === 1 && cargoW.gen === 2, `in the chain: kiro › bash › cargo (${bash.gen}, ${cargoW.gen})`);
+  assert(!bash.tail && PAL.includes(bash.color) && Lw.circles.filter(c => c.color === bash.color).length === 1, "without a tail, in a hue of its own");
+  assert(!Lw.circles.some(c => c.pr.parent == null && c.pr.name === "bash"), "an agent's own shell still gets none");
+  const f = await world({ pics: [FAM], claim: false, shared: { "comet.try": { family: false } } });
+  const cargoF = by(f.monitor().L, "cargo")[0];
+  await f.moveTo([`core:${cargoF.id}`]);
+  assert.equal(f.monitor().canvas.hot?.el, `core:${cargoF.id}`, "(the pointer on cargo's head)");
+  for (const c of f.monitor().L.circles) assert(near(opv(f.byId(`core:${c.id}`), "opacity"), c.running ? 1 : 0.4, 1e-9), `family off: ${c.pr.name} not dimmed`);
+  const r = await world({ pics: [FAM], claim: false, shared: { "comet.try": { rest: false } } });
+  assert(!r.monitor().L.circles.some(c => c.rest) && by(r.monitor().L, "zsh").length === 0, "rest off: no resting comets (t2's shell, which touched nothing itself, none)");
+  await r.frame(3000);
+  const kR = by(r.monitor().L, "kiro")[0];
+  assert(!kR.rest && kR.x > CM.GUT, "rest off: kiro stays on its last file 3 s on");
+  const z = await world({ pics: [FAM], claim: false, shared: { "comet.try": { sizes: false } } });
+  assert(z.monitor().L.circles.every(c => c.r === CM.headR(1) && c.tw === CM.tailW(1)), "sizes off: every comet one size");
+  // Switched while it shows: laid out again.
+  S.setShared("comet.try", { sizes: false, arcs: false });
+  await z.frame(50);
+  await z.frame(50);
+  assert(z.monitor().L.circles.every(c => !c.arc) && arcsIn(z).length === 0, "a switch changed while it shows: the map laid out again");
+  for (const x of [on, a, wr, f, r, z]) noErrors(x);
+  pass("the Try switches (shared comet.try, a missing key on): arcs off, no launch arcs; wrappers off, node, bun and sh get comets in the chain (no tail, a hue of their own); family off, pointing dims nothing; rest off, idle agents stay on their last file; sizes off, every comet one size; a change while it shows lays the map out again");
+}
+{
   // An ended process stays on the map 5 s, dim, then leaves with its trail; the Inspector's list keeps it.
   const w = await world({ pics: [FAM], claim: false });
   const m = w.monitor(), cat = FAM.procs.find(p => p.name === "cat"), git = FAM.procs.find(p => p.name === "git");

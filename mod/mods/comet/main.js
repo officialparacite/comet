@@ -33,6 +33,7 @@ import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById }
 import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
 import { Canvas } from "./canvas.js";
 import { Hues } from "./hues.js";
+import { tries } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { Nav, isFolder, isFile, byEngine } from "./nav.js";
@@ -179,6 +180,8 @@ export class Monitor {
     // (the settings window writes it after each change): render() watches it.
     this.trailStyle = "lines";
     this.settingsAt = shared("comet.settings.at") ?? null;
+    // The Try switches (shared comet.try): a change lays the map out again (render watches it).
+    this.tryKey = JSON.stringify(shared("comet.try") ?? null);
     if (checking()) return;
     cx.spawn(async cx => this.commands(cx));
     // (Only a copy that watches a space here asks comet-core anything.)
@@ -276,7 +279,8 @@ export class Monitor {
     let L;
     // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
     const hues = this.hues.copy();
-    try { hues.take(pic, base); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts() }); } catch (err) { this.pic = before; throw err; }
+    const T = tries(shared("comet.try"));
+    try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), tries: T }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
@@ -312,8 +316,9 @@ export class Monitor {
     if (!this.pic) { this.L = null; return; }
     const now = this.now();
     // (A circle that has left the map since the picture came frees its hue.)
-    this.hues.take(this.pic, now);
-    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts() });
+    const T = tries(shared("comet.try"));
+    this.hues.take(this.pic, now, T);
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -831,6 +836,8 @@ export class Monitor {
     if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }
     // comet's settings changed (shared comet.settings.at): read them again, from a timer (a task started in render
     // would be stranded).
+    const tryKey = JSON.stringify(shared("comet.try") ?? null);
+    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
     const setAt = shared("comet.settings.at") ?? null;
     if (setAt !== this.settingsAt) { this.settingsAt = setAt; if (!checking()) cx.timer.after(0, cx => cx.spawn(async cx => this.readSettings(cx))); }
     // (M2) A pane whose space's monitor was closed elsewhere (shared comet.open without it) closes itself; a pane

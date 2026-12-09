@@ -226,5 +226,47 @@
   "main.js",
   "dots: this.trailStyle === \"dots\" })",
   "dots: this.trailStyle !== \"lines\" || true })"
+ ],
+ [
+  "the arcs switch ignored",
+  "comets.js",
+  "    if (!T.arcs || !p || c.dim) { c.arc = null; continue; }",
+  "    if (!p || c.dim) { c.arc = null; continue; }"
+ ],
+ [
+  "the wrappers switch ignored",
+  "layout.js",
+  "wrapOf = T.wrappers ? new Map() : wrappers(pic);",
+  "wrapOf = new Map();"
+ ],
+ [
+  "the wrappers take no hue",
+  "hues.js",
+  "    if (!T.wrappers) for (const id of wrappers(pic).keys()) live.add(id);\n",
+  ""
+ ],
+ [
+  "the family switch ignored",
+  "draw.js",
+  "fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? picked);",
+  "fam = familyOf(L.circles, ui.focus ?? picked);"
+ ],
+ [
+  "the rest switch ignored",
+  "layout.js",
+  "restOf = T.rest ? rests(pic, now) : new Map()",
+  "restOf = rests(pic, now)"
+ ],
+ [
+  "the sizes switch ignored",
+  "comets.js",
+  "    c.r = headR(T.sizes ? c.gen : 1);",
+  "    c.r = headR(c.gen);"
+ ],
+ [
+  "a change of comet.try not watched",
+  "main.js",
+  "    if (tryKey !== this.tryKey) {",
+  "    if (false) {"
  ]
 ]

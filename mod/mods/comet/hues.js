@@ -9,7 +9,7 @@
 // - with more circles than hues, the hue freed longest ago is used again.
 // Outsiders take none: they stay gray rings (procColor).
 import { PALETTE, GRAY, DIM, KEEP_MS } from "./look.js";
-import { rests, agentShells } from "./comets.js";
+import { rests, agentShells, wrappers, tries } from "./comets.js";
 
 export class Hues {
   constructor(palette = PALETTE) {
@@ -29,13 +29,15 @@ export class Hues {
   }
   // Picture PIC's circles at NOW: the ones gone free their hues, then each one on the map keeps its hue or
   // takes one, in the engine's order. Every process on the map gets `hue` (its color).
-  take(pic, now) {
+  take(pic, now, T = tries(null)) {
     const live = new Set();
     // (A circle: a process that touched a file, `at`, still on the map.)
     const shells = agentShells(pic?.procs);
     for (const pr of pic?.procs ?? []) if (!pr.outside && pr.at && !shells.has(pr.id) && (pr.running || (pr.ended != null && now - pr.ended < KEEP_MS))) live.add(pr.id);
     // (And the agents and shells resting in the strip, which may have touched nothing themselves: comets.js rests.)
-    for (const id of rests(pic, now).keys()) live.add(id);
+    if (T.rest) for (const id of rests(pic, now).keys()) live.add(id);
+    // (The wrappers switch off: node, bun and sh get comets, so hues.)
+    if (!T.wrappers) for (const id of wrappers(pic).keys()) live.add(id);
     for (const [id, h] of this.of) {
       if (live.has(id)) continue;
       this.of.delete(id);

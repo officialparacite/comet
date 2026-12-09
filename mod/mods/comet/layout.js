@@ -6,7 +6,7 @@
 // right of their last file and their trails. Plain math: no Herdr calls, so
 // node runs it as it is (the tests) and Herdr's engine times it (the probe).
 import { procColor, lastBy } from "./hues.js";
-import { lay, GUT, rests, agentShells } from "./comets.js";
+import { lay, GUT, rests, agentShells, wrappers, tries } from "./comets.js";
 import {
   TW, TH, HG, VG, PAD, TITLE, BPAD, FRAME_IN, FRAME_TITLE, FRAME_BOTTOM, BAND_GAP, BAND_TITLE, BAND_BOTTOM,
   OTW, OTH, PITCH, STEP, HEAD_GAP, U, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS,
@@ -430,7 +430,10 @@ export function layout(pic, o = {}) {
   const onMap = pr => pr.running || (pr.ended != null && now - pr.ended < KEEP_MS);
   // Idle agents and terminals' shells rest in the strip left of the frame, level with their last file (comets.js
   // rests); an agent's own terminal shell gets no comet (the agent stands for it).
-  const resting = [], restOf = rests(pic, now), shells = agentShells(pic.procs);
+  // (The Try switches, comets.js tries: rest off, idle agents stay on their files; wrappers off, they get comets.)
+  const T = o.tries ?? tries(null);
+  L.tries = T;
+  const resting = [], restOf = T.rest ? rests(pic, now) : new Map(), shells = agentShells(pic.procs), wrapOf = T.wrappers ? new Map() : wrappers(pic);
   for (const pr of pic.procs ?? []) {
     if (!onMap(pr) || shells.has(pr.id)) continue;
     const r = restOf.get(pr.id);
@@ -439,7 +442,7 @@ export function layout(pic, o = {}) {
       if (it && !onStrip(it) && it.kind !== "out") resting.push({ pr, it, y: anchor(it).y });
       continue;
     }
-    const it = where(pr.at);
+    const it = where(pr.at ?? wrapOf.get(pr.id) ?? null);
     if (!it) continue;
     const boxes = onStrip(it) ? onElse : onBox, list = boxes.get(it) ?? [];
     list.push(pr);
