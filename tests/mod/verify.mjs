@@ -294,6 +294,10 @@ const CAT = picture("scene-cat-read");
     const w = await world({ pics: [CAT], shared: { "comet.try": { own: false } } });
     const t = await w.frame(), L = w.monitor().L;
     noErrors(w);
+    // (A new picture is laid out with the switches too, not only a relayout: take() hands them to the visible set.)
+    w.core.push({ ...CAT, seq: CAT.seq + 1 });
+    await w.frame();
+    assert(w.monitor().pic.seq === CAT.seq + 1 && !w.monitor().L.circles.some(c => c.own), "own off: a new picture folds nothing either");
     // Tails (the owner's pick, mockup-comets.png): solid, tapered bands along the trail's files to the head, in the
     // comet's hue, brightest at the head and fading with distance from it; a launch arc from the parent's head.
     const tailsEl = w.byId("map-tails", t), inTails = under(tailsEl);
@@ -4012,9 +4016,19 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.frame();
   assert(w.byId("comet-nest"), "and the control");
   assert(m.L.strip.items.length >= 2, `a pane's strip: narrower boxes, so some fit (${m.L.strip.items.length})`);
+  // (The merge's one order: the mark chip, the alerts and the ✕ always stay; the rest give way so nothing runs past
+  // the bar's right edge.)
+  const used = () => { const top = w.byId("comet-top"), kids = top.kidsResolved.filter(k => typeof k !== "string");
+    return kids.reduce((a, k) => a + (opv(k, "w") ?? opv(k, "min_w") ?? 0), 0) + (opv(top, "gap") ?? 0) * (kids.length - 1); };
+  for (const W of [420, 340]) {
+    await w.resize(W, 900);
+    const ids = w.ids(x => x.startsWith("top-"));
+    assert(ids.includes("top-chip") && ids.includes("top-close") && ids.includes("top-alerts"), `${W} px: the chip, the alerts and the ✕ stay (${ids})`);
+    assert(used() <= W + 1e-6, `${W} px: nothing past the bar's right edge (${used()})`);
+  }
   await w.resize(260, 900);
   const ids = w.ids(x => x.startsWith("top-"));
-  assert(ids.includes("top-close") && ids.includes("top-alerts") && !ids.includes("top-expand") && !ids.includes("top-missed"), `260 px: ${ids}`);
+  assert(ids.includes("top-close") && ids.includes("top-alerts") && ids.includes("top-chip") && !ids.includes("top-expand") && !ids.includes("top-missed"), `260 px: ${ids}`);
   noErrors(w);
 }
 {
