@@ -5,11 +5,12 @@
 // bottom, the dashed outside band under the frame, the circles at the bottom
 // right of their last file and their trails. Plain math: no Herdr calls, so
 // node runs it as it is (the tests) and Herdr's engine times it (the probe).
+import { procColor } from "./hues.js";
 import {
   TW, TH, HG, VG, PAD, TITLE, BPAD, FRAME_IN, FRAME_TITLE, FRAME_BOTTOM, BAND_GAP, BAND_TITLE, BAND_BOTTOM,
-  OTW, OTH, PITCH, STEP, HEAD_GAP, U, VIOLET, WHITE, GRAY, OTHERS, KIND, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS,
+  OTW, OTH, PITCH, STEP, HEAD_GAP, U, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS,
   STRIP_H, STRIP_BW, STRIP_BH, STRIP_TITLE, STRIP_PAD, STRIP_BW_PANE, STRIP_TITLE_PANE,
-  bright, share, baseName, parentOf, mix, textW,
+  bright, share, baseName, parentOf, mix, textW, doneColor,
 } from "./look.js";
 
 const CARD_GAP_X = 16 * U, CARD_GAP_Y = 20 * U;
@@ -86,17 +87,6 @@ function foldMine(n, now) {
   const e = { path: n.path, folder: true, folded: true, count: countUnder(n), more: countMore(n), cells: v, mine: true, gone: n.entry?.gone ?? null };
   if (did) Object.assign(e, { did, last, score: Math.round(score * 100) / 100, who: [...who.values()].sort((a, b) => b[3] - a[3]) });
   return e;
-}
-
-// The family color of a circle: Kiro violet, the owner's own white, other
-// agents in the order their terminals appeared, from outside the space gray.
-export function familyColor(pr, agents = []) {
-  if (pr.outside) return GRAY;
-  if (!pr.agent) return WHITE;
-  if (/kiro/i.test(pr.agent)) return VIOLET;
-  const others = (agents ?? []).filter(a => a && !/kiro/i.test(a));
-  const i = others.indexOf(pr.agent);
-  return OTHERS[(i < 0 ? others.length : i) % OTHERS.length];
 }
 
 // A trail's line width at T (0 its oldest step, 1 its newest): thin where it started, wider toward its circle.
@@ -331,7 +321,7 @@ export function layout(pic, o = {}) {
     L.boxes.push(it);
   }
   function placeField(it) {
-    const e = it.entry, cells = e.cells ?? [], color = e.did ? KIND[e.did] : DIM;
+    const e = it.entry, cells = e.cells ?? [], color = doneColor(e) ?? DIM;
     const fx = it.x + PAD, fy = it.y + TITLE, fw = Math.max(PITCH, it.w - 2 * PAD), fh = Math.max(PITCH, it.h - TITLE - BPAD);
     const fitC = Math.max(1, Math.floor(fw / PITCH)), fitR = Math.max(1, Math.floor(fh / PITCH));
     const dots = Math.min(cells.length, fitC * fitR);
@@ -449,7 +439,7 @@ export function layout(pic, o = {}) {
   for (const [it, list] of onElse) {
     const run = [...list.filter(pr => !pr.running), ...list.filter(pr => pr.running)];
     run.forEach((pr, k) => { const c = { id: pr.id, pr, x: Math.max(it.x + 12 * U, it.x + it.w - 14 * U - k * 20 * U), y: it.y + it.h / 2, on: it,
-      color: familyColor(pr, pic.space?.agents), running: Boolean(pr.running), alert: alarmed.has(pr.id), count: pr.count ?? 1, strip: true };
+      color: procColor(pr), running: Boolean(pr.running), alert: alarmed.has(pr.id), count: pr.count ?? 1, strip: true };
     L.strip.circles.push(c); stripCircles.push(c); });
   }
   const spot = new Map();
@@ -475,7 +465,7 @@ export function layout(pic, o = {}) {
   const shown = (pic.procs ?? []).filter(pr => spot.has(pr.id));
   const order = [...shown.filter(pr => !pr.running), ...shown.filter(pr => pr.running)];
   for (const pr of order) {
-    const p = spot.get(pr.id), color = familyColor(pr, pic.space?.agents);
+    const p = spot.get(pr.id), color = procColor(pr);
     const c = { id: pr.id, pr, x: p.x, y: p.y, on: p.it, color, running: Boolean(pr.running), alert: alarmed.has(pr.id),
       count: pr.count ?? 1, below: p.below, tag: p.tag };
     // Its name tag, centred on it but kept inside the map.

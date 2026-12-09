@@ -150,9 +150,15 @@ const CAT = picture("scene-cat-read");
   const anchor = b => b.kind === "folded" ? null : { x: b.x + b.w - 28 * U, y: b.y + b.h - 26 * U };
   const kiro = L.circles.find(c => c.pr.name === "kiro");
   assert.deepEqual([kiro.x, kiro.y], [anchor(err).x, anchor(err).y], "kiro sits at the bottom right of err.rs, the file it touched last");
-  assert.equal(kiro.color, "#b48cff", "Kiro's family is violet");
-  const nvim = L.circles.find(c => c.pr.name === "nvim");
-  assert.equal(nvim.color, "#e8efe9", "the owner's own terminal is white");
+  // A color per process (the owner, Dec 10: "each process should be it's own color"): every circle its own hue.
+  const inside = L.circles.filter(c => !c.pr.outside), PAL = w.mod.look.PALETTE;
+  assert(inside.length >= 3 && new Set(inside.map(c => c.color)).size === inside.length, `each circle its own hue: ${inside.map(c => c.pr.name + " " + c.color)}`);
+  assert(inside.every(c => PAL.includes(c.color)) && !PAL.includes("#ff6b6b") && !PAL.includes("#7d8a83"), "hues from the palette, which has no red or gray");
+  for (const c of inside) {
+    const tag = w.byId(`tag:${c.id}`, t);
+    if (tag) assert.equal(opv(tag, "text_color"), c.color, `${c.pr.name}: its name in its hue`);
+    assert.equal(opv(w.byId(`core:${c.id}`, t), "bg"), c.color, `${c.pr.name}: its fill in its hue`);
+  }
   for (const c of L.circles) {
     const el = w.byId(c.id, t);
     assert(el, `${c.pr.name}: a circle element keyed by its process's id`);
@@ -168,7 +174,7 @@ const CAT = picture("scene-cat-read");
   assert(text(w.byId(counted.id, t)).includes(String(counted.count)), "with a count bubble");
   const cat = L.circles.find(c => c.pr.name === "cat");
   assert(cat.alert && !cat.running, "cat read the key: an alert, and it has ended");
-  pass("the scene: circles at the bottom right of their last file, keyed by their ids with springs, bright while running and dim after, count bubbles, Kiro violet and the owner white");
+  pass("the scene: circles at the bottom right of their last file, keyed by their ids with springs, bright while running and dim after, count bubbles, each its own hue (its fill and its name)");
 
   // Trails (the owner, Dec 10: "Let's not have dotted trails"): a solid line, one path a step, along the same
   // curves, in the circle's color, wider and brighter toward the circle, ending HEAD_GAP short of it; no dots.
@@ -248,9 +254,9 @@ const famSpace = riftSpace();
   await top("top-gear", /^comet's settings/, "open  ,");
   await top("top-back", /^Back to RAM$/, "go back  q");
   await top("band", /^Outside rift: files outside the project · 14,920 reads of the system's own files aren't drawn$/);
-  // Families: other agents in the order their terminals appeared (claude, the first after Kiro), a process from outside the space gray, without a trail.
+  // Hues, not families (the owner, Dec 10): another agent's process a hue of its own; a process from outside the space gray, without a trail.
   const L2 = w.monitor().L, col = name => L2.circles.find(c => c.pr.name === name);
-  assert.equal(col("claude").color, "#6ec1ff", "another agent's family: the first of the other colors");
+  assert(w.mod.look.PALETTE.includes(col("claude").color) && L2.circles.filter(c => c.color === col("claude").color).length === 1, "another agent's process: a hue of its own too");
   assert.equal(col("mdworker").color, "#7d8a83", "from outside the space: gray");
   assert(!L2.trails.some(x => x.id === col("mdworker").id), "and without a trail");
   const ring = w.byId(`core:${col("mdworker").id}`);
@@ -4007,6 +4013,91 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(old.core.unfolds.at(-1).includes("src/q/r/s") && !old.core.unfolds.at(-1).includes(".git"), `no why: deep and small opens, .git never, eye or not (${old.core.unfolds.at(-1)})`);
   noErrors(old);
   pass("the eye at a home space: the nesting a level at a time as before, guarded folders shut, .git only with the eye on; pictures without why keep the rule before it");
+}
+
+// ---- a color per process (the owner, Dec 10 2026: "each process should be it's own color"; hues.js) ----------
+{
+  const mod = await (await import("./harness.mjs")).loadMod(), { Hues, procColor } = mod.hues, { PALETTE, HUES, LEAVE_OUT, GRAY, DIM } = mod.look;
+  // The palette: about ten hues, none red or gray, all different; a hue can be left out by name.
+  assert(PALETTE.length >= 9 && PALETTE.length <= 12 && new Set(PALETTE).size === PALETTE.length, `about ten hues: ${PALETTE}`);
+  assert(!PALETTE.includes("#ff6b6b") && !PALETTE.includes("#7d8a83") && LEAVE_OUT.length === 0 && HUES.length === PALETTE.length, "no red, no gray, none left out yet");
+  const lum = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  for (const c of PALETTE) assert((lum(c) + 0.05) / (lum("#0a100d") + 0.05) >= 7, `${c} reads clearly on the background (contrast ${((lum(c) + 0.05) / (lum("#0a100d") + 0.05)).toFixed(1)})`);
+  const pr = (id, name, more = {}) => ({ id, name, at: "src/a.rs", running: true, ended: null, ...more });
+  const pic = (...procs) => ({ procs });
+  // A new circle takes the first free hue; each its own while there are enough.
+  let h = new Hues(), P1 = pic(pr("a", "cargo"), pr("b", "rustc"), pr("c", "git"));
+  h.take(P1, 0);
+  assert.deepEqual(P1.procs.map(p => p.hue), PALETTE.slice(0, 3), "the first free hues, in the engine's order");
+  // It keeps its hue across pictures, and through an exec (the same circle, the newer name).
+  const P2 = pic(pr("c", "git"), pr("a", "rustc-driver"), pr("b", "rustc"));
+  h.take(P2, 1);
+  assert.deepEqual(P2.procs.map(p => [p.id, p.hue]), [["c", PALETTE[2]], ["a", PALETTE[0]], ["b", PALETTE[1]]], "kept across pictures and through an exec");
+  // An ended circle keeps it while it's on the map (5 s), then frees it.
+  const P3 = pic(pr("a", "rustc-driver", { running: false, ended: 1000 }), pr("b", "rustc"), pr("c", "git"));
+  h.take(P3, 5999);
+  assert.equal(P3.procs[0].hue, PALETTE[0], "ended 5 s ago at most: still its hue (dim on the map)");
+  h.take(P3, 6000);
+  assert(!("hue" in P3.procs[0]) && procColor(P3.procs[0]) === DIM && h.users[0] === 0, "off the map: its hue freed (dim in the Inspector's lists)");
+  // A name gets its old hue back when it's free; else the first free one.
+  const P4 = pic(pr("b", "rustc"), pr("c", "git"), pr("d", "cargo"));
+  h.take(P4, 7000);
+  assert.equal(P4.procs[2].hue, PALETTE[0], "cargo again: its old hue, free");
+  const P5 = pic(pr("b", "rustc"), pr("c", "git"), pr("d", "cargo"), pr("e", "cargo"));
+  h.take(P5, 7100);
+  assert.equal(P5.procs[3].hue, PALETTE[3], "a second cargo while the first has it: the first free hue");
+  // Outsiders take none: gray.
+  const P6 = pic(pr("o", "mdworker", { outside: true }));
+  h.take(P6, 7200);
+  assert(!("hue" in P6.procs[0]) && procColor(P6.procs[0]) === GRAY, "from outside the space: gray, no hue");
+  // More circles than hues: the hue freed longest ago, a second circle on a hue only once every hue has one.
+  h = new Hues(["#111111", "#222222", "#333333"]);
+  const Q = ids => pic(...ids.map(id => pr(id, id)));
+  h.take(Q(["p1", "p2", "p3"]), 0);
+  h.take(Q(["p3"]), 1);          // p1 and p2 go: freed in that order (p1 first)
+  h.take(Q(["p3", "p4", "p5"]), 2);
+  assert.deepEqual([h.of.get("p4"), h.of.get("p5")], [0, 1], "free hues first");
+  h.take(Q(["p3", "p4", "p5", "p6"]), 3);
+  assert.equal(h.of.get("p6"), 2, "none free: the one never freed (p3's) counts as freed longest ago");
+  h.take(Q(["p3", "p4", "p5", "p6", "p7"]), 4);
+  assert.equal(h.of.get("p7"), 0, "then, of the hues with one circle, the one freed longest ago (p1's)");
+  pass("a color per process (hues.js): about ten hues, none red or gray, each clear on the background; a new circle takes its name's old hue if free, else the first free; kept across pictures and through an exec; freed when the circle leaves the map; with more circles than hues the one freed longest ago; outsiders gray");
+}
+{
+  // On the map: each circle a hue, its fill, its name and its trail; kept across pictures and through an exec; an
+  // alert's ring and its trail's end red; an outsider a gray ring with no trail.
+  const P = picture("families");
+  const w = await world({ pics: [P], claim: false });
+  let t = await w.frame();
+  const m = w.monitor(), on = () => [...m.L.circles, ...(m.L.strip?.circles ?? [])].filter(c => !c.pr.outside);
+  const before = new Map(on().map(c => [c.id, c.color]));
+  assert(before.size >= 3 && new Set(before.values()).size === before.size, `each circle on screen its own hue: ${[...before.values()]}`);
+  for (const tr of m.L.trails) {
+    const c = m.L.circles.find(k => k.id === tr.id);
+    if (c && !c.alert) assert(tr.steps.every(s => s.color === c.color) && tr.ties.every(s => s.color === c.color), `${c.pr.name}: its trail in its hue`);
+  }
+  const insp = w.monitor().describe();
+  assert(insp.procs.every(p => p.color === (before.get(p.id) ?? (P.procs.find(x => x.id === p.id).outside ? "#7d8a83" : "#6f9a7e"))), "the Inspector's list in the same hues (gone ones dim)");
+  // An exec: the same circle, the newer name, the same hue; the others keep theirs.
+  const next = JSON.parse(JSON.stringify(P)), ex = next.procs.find(p => p.running && !p.outside && before.has(p.id));
+  ex.name = "rustc-exec";
+  next.seq = P.seq + 1;
+  w.core.push(next);
+  t = await w.frame();
+  for (const c of on()) if (before.has(c.id)) assert.equal(c.color, before.get(c.id), `${c.pr.name}: its hue kept across pictures${c.id === ex.id ? " and through its exec" : ""}`);
+  assert.equal(m.L.circles.find(c => c.id === ex.id).pr.name, "rustc-exec", "(the exec's newer name)");
+  // Alerts stay red: the alarmed circle's ring, its trail turning red toward it.
+  const al = m.L.circles.find(c => c.alert);
+  assert(al, "a circle with an alert");
+  const el = w.byId(al.id, t);
+  assert(el.kidsResolved.some(k => opv(k, "border_color") === "#ff6b6b"), "its red ring");
+  const atr = m.L.trails.find(x => x.id === al.id);
+  if (atr?.steps.length) assert.equal(atr.steps.at(-1).color, w.mod.look.mix(al.color, "#ff6b6b", 1), "its trail red at its end");
+  // Outsiders: gray rings, no trail.
+  const out = m.L.circles.find(c => c.pr.outside);
+  assert(out && out.color === "#7d8a83" && !m.L.trails.some(x => x.id === out.id), "an outsider gray, no trail");
+  noErrors(w);
+  pass("a color per process on the map: each circle on screen its own hue (fill, name, trail, the Inspector's list), kept across pictures and through an exec; alerts' rings and trails red; outsiders gray rings without trails");
 }
 
 // ---- the stub refuses what Herdr refuses -------------------------------------------

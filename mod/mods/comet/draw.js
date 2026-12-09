@@ -7,7 +7,7 @@ import { div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
-  FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, KIND, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
+  FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, doneColor, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
   TOP_H, HINT_H, ICON, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, textW, fit, mix, alpha, num,
 } from "./look.js";
 import { shown } from "./words.js";
@@ -46,7 +46,7 @@ const mixed = (a, b, t) => { const k = `${a}${b}${t}`; let c = MIXES.get(k);
 export function paint(L) {
   if (!L || L.painted) return L;
   for (const list of [L.boxes, L.oboxes]) for (const b of list) {
-    const c = b.did ? KIND[b.did] : null;
+    const c = doneColor(b);
     b.fill = b.sensitive ? SENS_BG : c ? mixed(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG;
     b.line = b.sensitive ? RED : c ? mixed(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE;
     b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ? mixed(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE;
@@ -102,7 +102,7 @@ function cardEl(c, act, sel, V = AT_100) {
 // trails. The count as comet-core gives it: "100,000+" when it stopped counting, none when it didn't count.
 // Far out the name stays at 9 px while the folder's title strip holds it; the rest comes with closer zooms.
 function cardTop(c, V = AT_100) {
-  const out = [], folded = c.kind === "folded", color = c.did ? KIND[c.did] : DIM, z = V.z;
+  const out = [], folded = c.kind === "folded", color = doneColor(c) ?? DIM, z = V.z;
   const badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? "+" : ""}` : null, bw = badge ? textW(badge, 11 * U) + 14 * U : 0;
   const s = V.label(NAME, TITLE), chev = folded && V.names;
   const tx = (c.x + PAD + (chev ? 16 * U : 0)) * z, room = (c.w - 2 * PAD - (chev ? 16 * U : 0) - (bw ? bw + 8 * U : 0)) * z;
@@ -148,7 +148,7 @@ const glow = (b, color, r, V = AT_100) => {
 
 function boxEl(b, act, sel, V = AT_100) {
   const z = V.z, r = (b.kind === "out" ? 10 : 8) * U * z, at = () => div().absolute().left(b.x * z).top(b.y * z).w(b.w * z).h(b.h * z).rounded(r);
-  const c = b.did ? KIND[b.did] : null;
+  const c = doneColor(b);
   // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.
   if (!V.names) {
     let el = at().bg(b.tile ?? (b.sensitive ? mix(SENS_BG, RED, 0.45) : c ? mix(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE));
@@ -170,7 +170,7 @@ function boxEl(b, act, sel, V = AT_100) {
 // strikes a name through. Names where they're readable; the meter once it's a pixel tall; the count where
 // its figures are readable.
 function boxTop(b, V = AT_100) {
-  const out = [], c = b.sensitive ? RED : b.did ? KIND[b.did] : null, z = V.z;
+  const out = [], c = b.sensitive ? RED : doneColor(b), z = V.z;
   if (V.names) {
     const fill = b.fill ?? (c && !b.sensitive ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : b.sensitive ? SENS_BG : TILE_BG);
     const room = b.w - 28 * U, name = fit(shown(b.name), NAME, room);
@@ -268,7 +268,7 @@ export function mapContent(L, ui) {
   const oboxes = L.oboxes.filter(b => inR(V, b.x, b.y, b.w, b.h));
   for (const c of cards) kids.push(cardEl(c, act, c.id === sel, V));
   if (V.glows) {
-    for (const list of [boxes, oboxes]) for (const b of list) if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : KIND[b.did] ?? DIM, (b.kind === "out" ? 10 : 8) * U, V));
+    for (const list of [boxes, oboxes]) for (const b of list) if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : doneColor(b) ?? DIM, (b.kind === "out" ? 10 : 8) * U, V));
     // A sensitive file always glows red, inside the project or out.
     for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot) kids.push(...glow(b, RED, (b.kind === "out" ? 10 : 8) * U, V).slice(0, 1));
   }
@@ -561,7 +561,7 @@ export function inspector(D, act, w, o = {}) {
       for (const x of D.who.slice(0, ROWS.who)) kids.push(listRow(`insp-who:${x.id}`, act, { id: `circle:${x.id}`, kind: "circle", pid: x.id, from: "list" }, [
         dotOf(x.color, false, 6 * U),
         div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(FG).child(fit(`${x.name}${x.pid ? ` (pid ${x.pid})` : ""}`, NAME, inner - 190 * U)),
-        div().flex_none().text_size(12 * U).text_color(KIND[x.did] ?? DIM).child(`${x.word}${x.count > 1 ? ` \u00d7${num(x.count)}` : ""}`),
+        div().flex_none().text_size(12 * U).text_color(doneColor(x) ?? DIM).child(`${x.word}${x.count > 1 ? ` \u00d7${num(x.count)}` : ""}`),
         div().flex_none().w(44 * U).text_right().text_size(12 * U).text_color(DIM).child(x.ago)]));
     }
   }
@@ -591,7 +591,7 @@ export function stripEl(S, ui) {
   // Its boxes drawn as the map's are at 100% (boxEl, glow, meter: their own handlers, as the strip doesn't move),
   // their words in one row (the strip's boxes are short).
   for (const b of S.items) {
-    const c = b.sensitive ? RED : b.did ? KIND[b.did] : null, picked = b.id === sel;
+    const c = b.sensitive ? RED : doneColor(b), picked = b.id === sel;
     if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : c ?? DIM, 8 * U));
     else if (b.sensitive) kids.push(...glow(b, RED, 8 * U).slice(0, 1));
     const label = b.folder ? `${b.name}/` : b.name, badge = b.group ? num(b.touched) : null, bw = badge ? textW(badge, 11 * U) + 12 * U : 0;
