@@ -2,12 +2,13 @@
 //! root in a temp folder (`run` plays /var/run/comet, `daemons`
 //! /Library/LaunchDaemons), a fake home (`~/.local/state/comet`,
 //! `~/Library/LaunchAgents` ... all in it), the fake launchctl, install, sudo
-//! and eslogger beside this file, a folder of traps for programs run by a
-//! bare name, and fake hc and herdr-app (one space, `p`, whose folder is
-//! `proj`). The real /var/run/comet, /Library/LaunchDaemons,
-//! ~/Library/LaunchAgents, ~/.config/comet and ~/.local/state/comet are
-//! never touched, nor the real launchd, sudo or eslogger: every command runs
-//! with these places in its environment.
+//! and eslogger beside this file (and `launchctl-root`, the fake launchctl as
+//! root's jobs run it: comet.stop's script stops watchers through it), a
+//! folder of traps for programs run by a bare name, and fake hc and herdr-app
+//! (one space, `p`, whose folder is `proj`). The real /var/run/comet,
+//! /Library/LaunchDaemons, ~/Library/LaunchAgents, ~/.config/comet and
+//! ~/.local/state/comet are never touched, nor the real launchd, sudo or
+//! eslogger: every command runs with these places in its environment.
 #![allow(dead_code)]
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -155,6 +156,20 @@ impl Mac {
             std::fs::copy(repo().join("core/tests/fake").join(p), m.bin.join(p)).unwrap();
             chmod(&m.bin.join(p), 0o755);
         }
+        // launchctl as root's jobs run it (comet.stop's `/bin/launchctl kill`):
+        // the fake, playing root, on this Mac's launchd.
+        let root_launchctl = format!(
+            "#!/bin/sh\nFAKE_LAUNCHD='{}' FAKE_ROOT=1 FAKE_ROOT_UID={} FAKE_RUN='{}' FAKE_DAEMONS='{}' FAKE_BIN='{}' FAKE_PATH='{}' exec '{}' \"$@\"\n",
+            m.launchd.display(),
+            me(),
+            m.run.display(),
+            m.daemons.display(),
+            m.bin.display(),
+            m.traps.display(),
+            m.bin.join("launchctl").display()
+        );
+        std::fs::write(m.bin.join("launchctl-root"), root_launchctl).unwrap();
+        chmod(&m.bin.join("launchctl-root"), 0o755);
         let log = m.root.join("trap.log");
         for name in BARE.iter().chain(&["id", "stat", "tr", "awk", "head", "tail", "env", "seq", "nc"]) {
             let p = m.traps.join(name);
@@ -189,10 +204,11 @@ esac
         }
         // macOS checks a new program the first time it runs (most of a
         // second): run each once now.
-        for p in ["hc", "herdr-app", "launchctl", "install", "sudo"] {
+        for p in ["hc", "herdr-app", "launchctl", "launchctl-root", "install", "sudo"] {
             let _ = Command::new(m.bin.join(p)).env("FAKE_LAUNCHD", &m.launchd).arg("ls").stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         let _ = std::fs::remove_file(m.launchd.join("log"));
+        let _ = std::fs::remove_file(m.launchd.join("sudo.pid"));
         m
     }
 
@@ -286,6 +302,9 @@ esac
             p = p.replace(from, &to);
         };
         sub("/usr/bin/sudo /bin/sh -c '", format!("{} /bin/sh -c '", self.bin.join("sudo").display()), true);
+        // The paste ends sudo's login whatever root's script did; the test
+        // keeps the script's own exit status.
+        sub("'; /usr/bin/sudo -k", format!("'; s=$?; {} -k; exit $s", self.bin.join("sudo").display()), false);
         sub("daemons=/Library/LaunchDaemons run=/var/run/comet", format!("daemons={} run={}", self.daemons.display(), self.run.display()), true);
         sub("PATH=/usr/bin:/bin:/usr/sbin:/sbin", format!("PATH={}", self.traps.display()), true);
         sub("/bin/launchctl", self.bin.join("launchctl").display().to_string(), true);
@@ -330,6 +349,17 @@ esac
     /// Lines of the fake launchd's log that start with `what`.
     pub fn logged(&self, what: &str) -> Vec<String> {
         self.log().lines().filter(|l| l.starts_with(what)).map(String::from).collect()
+    }
+
+    /// The pid of root's script in the paste running now (the fake sudo
+    /// keeps its process for it), once it has started.
+    pub fn root_script_pid(&self) -> Option<u32> {
+        std::fs::read_to_string(self.launchd.join("sudo.pid")).ok()?.trim().parse().ok()
+    }
+
+    /// Whether launchd has `label` (system/) loaded.
+    pub fn loaded(&self, label: &str) -> bool {
+        self.launchctl(&["print", &format!("system/{label}")], false).status.success()
     }
 
     /// Where in the log a line first starts with `what`.
@@ -380,10 +410,10 @@ pub fn said(o: &Output) -> String {
     format!("exit {:?}\n--- stdout\n{}\n--- stderr\n{}", o.status.code(), String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
 }
 
-/// Ctrl-C reaches what `c` runs as it reaches what a terminal runs: SIGINT
-/// back to its default action (tests started in the background, as `cargo
-/// test &` is, have it ignored, and a shell can't catch a signal that was
-/// ignored when it started).
+/// Ctrl-C and Ctrl-\ reach what `c` runs as they reach what a terminal runs:
+/// SIGINT and SIGQUIT back to their default actions (tests started in the
+/// background, as `cargo test &` is, have both ignored, and a shell can't
+/// catch a signal that was ignored when it started).
 pub fn with_ctrl_c(c: &mut Command) {
     extern "C" {
         fn signal(sig: i32, handler: usize) -> usize;
@@ -392,6 +422,7 @@ pub fn with_ctrl_c(c: &mut Command) {
     unsafe {
         std::os::unix::process::CommandExt::pre_exec(c, || {
             signal(2, 0);
+            signal(3, 0);
             Ok(())
         });
     }
