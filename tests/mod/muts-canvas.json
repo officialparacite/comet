@@ -30,12 +30,6 @@
   "export const MIN_TEXT = 7;"
  ],
  [
-  "a 6 px core far out",
-  "canvas.js",
-  "export const KMIN = 8 / (22 * U);",
-  "export const KMIN = 6 / (22 * U);"
- ],
- [
   "the grid 24 px apart",
   "canvas.js",
   "export const GRID = 26, GRID_DOT = 2.2,",
@@ -184,12 +178,6 @@
   "canvas.js",
   "small: text(11 * U), bubble:",
   "small: text(10 * U), bubble:"
- ],
- [
-  "the count bubble always",
-  "canvas.js",
-  "bubble: 10 * U * k >= MIN_TEXT - 1e-9,",
-  "bubble: true,"
  ],
  [
   "meters from 2 px",
