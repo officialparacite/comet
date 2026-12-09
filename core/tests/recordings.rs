@@ -849,3 +849,77 @@ fn fix_b7_the_cleaner_refuses_to_keep_the_folder_id() {
     assert!(err.at.as_deref().is_some_and(|a| a.ends_with(":1")), "{:?}", err.at);
     assert!(!o.out.exists(), "nothing written");
 }
+
+// ---------------------------------------------------------------- the merge of the second fix pass
+
+/// Part L's folded box `gone` (the contract: the deletion time in ms, as a
+/// file's box has it), through `comet-core replay`, which writes the saved
+/// answers: `rm -r target src/old.rs` in a made-up recording, target/
+/// folded (git ignores it). Both boxes carry their deletion's time in ms.
+#[test]
+fn merge_a_deleted_folded_folders_gone_in_a_replay_is_its_time_in_ms_as_a_files() {
+    use serde_json::json;
+    let d = comet_core::temp::TempDir::new("replay-gone");
+    let (home, folder, uid) = ("/Users/owner", "/Users/owner/p", 501);
+    let t0: i64 = 1_796_731_740_000;
+    // The shell (900) started a minute before, rm (901) at t0 + 1.
+    let ev = |seq: u64, ms: i64, pid: i32, ppid: i32, exe: &str, event: Value| {
+        let start = if pid == 901 { t0 + 1 } else { t0 - 60_000 };
+        json!({"schema_version": 1, "time": comet_core::time::fmt_ms(ms), "global_seq_num": seq,
+               "process": {"audit_token": {"pid": pid, "ruid": uid, "euid": uid, "auid": uid}, "ppid": ppid, "original_ppid": ppid,
+                           "start_time": comet_core::time::fmt_ms(start), "executable": {"path": exe}},
+               "event": event})
+        .to_string()
+    };
+    let gone = |seq: u64, ms: i64, rel: &str, mode: u32| {
+        ev(seq, ms, 901, 900, "/bin/rm", json!({"unlink": {"target": {"path": format!("{folder}/{rel}"), "stat": {"st_mode": mode}}}}))
+    };
+    let (file, dir) = (33188, 16877);
+    let lines = [
+        ev(1, t0, 900, 1, "/bin/zsh", json!({"lookup": {"source_dir": {"path": "/"}}})),
+        ev(2, t0 + 1, 900, 1, "/bin/zsh", json!({"fork": {"child": {"audit_token": {"pid": 901, "ruid": uid}, "ppid": 900, "original_ppid": 900,
+            "start_time": comet_core::time::fmt_ms(t0 + 1), "executable": {"path": "/bin/zsh"}}}})),
+        ev(3, t0 + 2, 901, 900, "/bin/zsh", json!({"exec": {"args": ["rm", "-r", "target", "src/old.rs"], "target": {"audit_token": {"pid": 901},
+            "start_time": comet_core::time::fmt_ms(t0 + 1), "executable": {"path": "/bin/rm"}}}})),
+        gone(4, t0 + 10, "target/debug/app", file),
+        gone(5, t0 + 10, "target/x", file),
+        gone(6, t0 + 10, "src/old.rs", file),
+        gone(7, t0 + 11, "target/debug", dir),
+        gone(8, t0 + 11, "target", dir),
+        ev(9, t0 + 12, 901, 900, "/bin/rm", json!({"exit": {"stat": 0}})),
+    ];
+    let rec = d.path().join("rm.jsonl");
+    std::fs::write(&rec, lines.join("\n") + "\n").unwrap();
+    let files = d.path().join("p.files.json");
+    std::fs::write(&files, json!({"files": {".gitignore": "/target/\n", "src/a.rs": null, "src/old.rs": null, "target/x": null, "target/debug/app": null}}).to_string()).unwrap();
+    let herdr = d.path().join("p.herdr.json");
+    std::fs::write(
+        &herdr,
+        json!({
+            "herdr-app ls": {"spaces": [{"id": "sp1", "name": "p", "folder": folder, "machine": null, "active": true,
+                "tabs": [{"id": "tb1", "name": "1", "active": true, "terminals": [{"terminal": "t1"}]}]}], "recent": []},
+            "hc ls --json": {"terminals": [{"address": "t1", "agent": "zsh"}]},
+            "hc events --json": {"channel": null, "seq": 0, "terminals": [{"address": "t1", "pid": 900,
+                "labels": {"herdr.space": "sp1", "herdr.tab": "tb1"}, "state": "live", "created_ms": t0 - 60_000}]},
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let s = |p: &Path| p.display().to_string();
+    // The monitor open from before the recording's first line (one opening
+    // at its start waits for a line past the merger's hold, which this short
+    // recording doesn't have).
+    let (open, at) = (comet_core::time::fmt_ms(t0 - 1_000), comet_core::time::fmt_ms(t0 + 100));
+    let tmp = "/private/var/folders/00/owner/T";
+    let p = run_replay(&[&s(&rec), "--herdr", &s(&herdr), "--files", &s(&files), "--home", home, "--tmp", tmp, "--uid", "501", "--open", &open, "--at", &at]);
+    let pic = &p[0];
+    let target = file_entry(pic, "target");
+    assert_eq!(target["folded"], true, "{target}");
+    assert_eq!(target["gone"].as_i64(), Some(t0 + 11), "the folder's deletion, in ms: {target}");
+    assert_eq!(file_entry(pic, "src/old.rs")["gone"].as_i64(), Some(t0 + 10), "a file's, the same way");
+    assert!(file_entry(pic, "src/a.rs").get("gone").is_none());
+}
+
+fn file_entry<'a>(pic: &'a Value, path: &str) -> &'a Value {
+    pic["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap_or_else(|| panic!("no {path} in {pic}"))
+}

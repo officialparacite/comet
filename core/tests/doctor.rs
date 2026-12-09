@@ -372,3 +372,101 @@ fn doctor_says_every_missing_piece() {
     assert_eq!(get(&d, "want folder")["ok"], false);
 }
 
+
+// ---------------------------------------------------------------- the parts together (the merge)
+
+/// A serve's status, asked on the owner's socket.
+fn status(m: &Mac) -> Value {
+    let a = comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(5)).unwrap();
+    serde_json::from_str(&a).unwrap()
+}
+
+/// Part R's doctor and part L's listing: the agent's real serve lists three
+/// spaces watched all the time, one whole, one cut by a cap (60 files in a
+/// git-ignored folder, counted to 50 here), one whose folder it can't read;
+/// doctor reads their `listing` through the socket and says each.
+#[test]
+fn doctor_reads_a_real_serves_cut_and_failed_listings_through_the_socket() {
+    let m = Mac::new();
+    load_jobs(&m);
+    let (big, locked) = (m.root.join("big"), m.root.join("locked"));
+    std::fs::create_dir_all(big.join("out/x")).unwrap();
+    std::fs::write(big.join(".gitignore"), "/out/\n").unwrap();
+    for i in 0..60 {
+        std::fs::write(big.join(format!("out/x/f{i:02}")), "").unwrap();
+    }
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("a.txt"), "").unwrap();
+    let space = |id: &str, name: &str, folder: &std::path::Path| {
+        json!({"id": id, "name": name, "folder": folder.display().to_string(), "machine": null, "active": id == "sp1", "tabs": []})
+    };
+    let ls = json!({"spaces": [space("sp1", "p", &m.proj), space("sp2", "big", &big), space("sp3", "locked", &locked)], "recent": []});
+    std::fs::write(m.herdr.join("ls.json"), ls.to_string()).unwrap();
+    for id in ["sp1", "sp2", "sp3"] {
+        let o = m.command(BIN).args(["always", id, "on"]).output().unwrap();
+        assert!(o.status.success(), "{}", said(&o));
+    }
+    fake::chmod(&locked, 0o000);
+    load_agent(&m, &[("COMET_LIST_PER_FOLDER", std::path::Path::new("50"))]);
+    wait_for("the agent's serve", Duration::from_secs(10), || {
+        comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
+    });
+    let listing = |s: &Value, id: &str| s["spaces"].as_array().unwrap().iter().find(|x| x["id"] == id).map(|x| x["listing"].clone()).unwrap_or(Value::Null);
+    wait_for("the three listings", Duration::from_secs(10), || {
+        let s = status(&m);
+        ["sp1", "sp2", "sp3"].iter().all(|id| listing(&s, id)["state"].as_str().is_some_and(|st| st != "listing"))
+    });
+    let s = status(&m);
+    let (p, b, l) = (listing(&s, "sp1"), listing(&s, "sp2"), listing(&s, "sp3"));
+    let d = doctor(&m, &["--quick"], &[]);
+    fake::chmod(&locked, 0o755);
+    assert_eq!((p["state"].as_str(), b["state"].as_str(), l["state"].as_str()), (Some("done"), Some("cut"), Some("failed")), "{s}");
+    let c = get(&d, "spaces' folders");
+    assert_eq!(c["ok"], false, "{c}");
+    let say = c["say"].as_str().unwrap();
+    for part in [
+        "can't be listed: locked (comet-core has no permission to read it) (if macOS refused: System Settings › Privacy & Security › Files and Folders, or Full Disk Access, for comet-core at ~/.local/libexec/comet/comet-core)".to_string(),
+        format!("listed in part, a limit reached: big ({} boxes, {} files counted)", b["nodes"], b["counted"]),
+        "listed: p".to_string(),
+    ] {
+        assert!(say.contains(&part), "{part:?} in {say}");
+    }
+    assert!(!say.contains(&m.root.display().to_string()), "no path: {say}");
+    // serve logged each once, by the space's name (serve.err, the agent's stderr).
+    let err = std::fs::read_to_string(m.home.join(".local/state/comet/serve.err")).unwrap_or_default();
+    assert!(err.contains("space \"big\": the listing of its folder was cut") && err.contains("space \"locked\": the listing of its folder failed"), "{err}");
+}
+
+/// Part R's 2509406 with part S's lock: on the fake Mac a starting serve
+/// waits 300 ms for a pipe lock another holds (10 s on the Mac). The agent's
+/// serve beside a serve that reads the pipes (one with a state folder of its
+/// own, as the live check's) says `running` and ends well within that, so
+/// launchd (KeepAlive SuccessfulExit false) doesn't start it again; doctor
+/// says so and how to start it.
+#[test]
+fn the_agents_serve_beside_another_ends_well_at_once_and_doctor_says_how_to_start_it() {
+    let m = Mac::new();
+    bare_run(&m);
+    let other = m.root.join("state2");
+    let mut foreign = m.command(BIN).arg("serve").env("COMET_STATE", &other).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    wait_for("the other serve", Duration::from_secs(10), || {
+        comet_core::proto::ask(&other.join("sock"), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
+    });
+    let t = Instant::now();
+    load_agent(&m, &[]);
+    let target = format!("gui/{}/comet.engine", me());
+    let printed = || String::from_utf8_lossy(&m.launchctl(&["print", &target], false).stdout).to_string();
+    wait_for("the agent's serve ended", Duration::from_secs(5), || printed().contains("last exit code = 0"));
+    let took = t.elapsed();
+    std::thread::sleep(Duration::from_millis(1_000));
+    let p = printed();
+    let d = doctor(&m, &["--quick"], &[]);
+    let _ = foreign.kill();
+    let _ = foreign.wait();
+    assert!(took < Duration::from_secs(4), "it waited {took:?} for the pipe lock");
+    assert!(p.contains("\truns = 1\n") && p.contains("state = not running"), "not started again: {p}");
+    let a = say(&d, "launch agent");
+    assert!(a.contains("it's loaded, but comet-core serve isn't running (it ended well: another serve may have been running then)"), "{a}");
+    assert!(a.contains(&format!("`launchctl kickstart {target}` starts it again")), "{a}");
+    assert!(a.contains("serve.err's last line: comet-core serve: another comet-core serve reads the watcher's pipes"), "{a}");
+}
