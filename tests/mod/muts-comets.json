@@ -1,0 +1,272 @@
+[
+ [
+  "comment only (must survive)",
+  "comets.js",
+  "// A tail's oldest end, its head's brightness and its oldest's;",
+  "// A tail's oldest end, its head's brightness and its oldest one's;"
+ ],
+ [
+  "heads one size",
+  "comets.js",
+  "export const headR = g => g < HEAD_R.length ? HEAD_R[Math.max(0, g)] : Math.max(MIN_R, HEAD_R[2] - (g - 2) * U);",
+  "export const headR = g => HEAD_R[0];"
+ ],
+ [
+  "tails not tapered",
+  "comets.js",
+  "export const widthAt = (s, w) => W_OLD + (w - W_OLD) * Math.exp(-s / W_FALL);",
+  "export const widthAt = (s, w) => w;"
+ ],
+ [
+  "tails not fading",
+  "comets.js",
+  "export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);",
+  "export const opacityAt = s => O_HEAD;"
+ ],
+ [
+  "a band's brightness its head's",
+  "comets.js",
+  "o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2)",
+  "o: opacityAt(0)"
+ ],
+ [
+  "tail stops short of the head",
+  "comets.js",
+  "c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw) : null;",
+  "c.tail = !c.dim && pts.length >= 3 ? tailOf(pts.slice(0, -1), c.tw) : null;"
+ ],
+ [
+  "launch arc from the child's own tail",
+  "comets.js",
+  "c.arc = { p: { x: p.x, y: p.y }, c: arcCtl(p, q, k % 2 ? -ARC_BOW : ARC_BOW), q };",
+  "c.arc = { p: { x: q.x + 1, y: q.y + 1 }, c: arcCtl(p, q, k % 2 ? -ARC_BOW : ARC_BOW), q };"
+ ],
+ [
+  "no launch arcs",
+  "comets.js",
+  "    if (!p || c.dim) { c.arc = null; continue; }",
+  "    if (true) { c.arc = null; continue; }"
+ ],
+ [
+  "family without the ones it started",
+  "comets.js",
+  "  while (stack.length) for (const k of kids.get(stack.pop()) ?? []) if (!fam.has(k)) { fam.add(k); stack.push(k); }",
+  "  while (false) for (const k of kids.get(stack.pop()) ?? []) if (!fam.has(k)) { fam.add(k); stack.push(k); }"
+ ],
+ [
+  "family without the ones it came from",
+  "comets.js",
+  "n < 512; u = by.get(u).up, n++) fam.add(u);",
+  "n < 512; u = by.get(u).up, n++) void u;"
+ ],
+ [
+  "dots all one size",
+  "comets.js",
+  "r: Math.max(DOT_OLD, widthAt(s, w) * DOT_HEAD_F), o: opacityAt(s)",
+  "r: DOT_OLD, o: opacityAt(s)"
+ ],
+ [
+  "dots every 20 px",
+  "comets.js",
+  "export const DOT_GAP = 10 * U,",
+  "export const DOT_GAP = 20 * U,"
+ ],
+ [
+  "rest after 5 min",
+  "comets.js",
+  "export const GUT = 96 * U, REST_MS = 3000;",
+  "export const GUT = 96 * U, REST_MS = 300000;"
+ ],
+ [
+  "agents' shells get comets",
+  "comets.js",
+  "  for (const p of procs ?? []) if (p.agent && isRoot(p, byId))",
+  "  for (const p of procs ?? []) if (false)"
+ ],
+ [
+  "no strip left of the frame",
+  "layout.js",
+  "  place({ ...frame, depth: 0 }, GUT, 0);",
+  "  place({ ...frame, depth: 0 }, 0, 0);"
+ ],
+ [
+  "the band not moved with the frame",
+  "layout.js",
+  "  L.band = { x: GUT, y: by,",
+  "  L.band = { x: 0, y: by,"
+ ],
+ [
+  "resting at the top",
+  "layout.js",
+  "resting.push({ pr, it, y: anchor(it).y });",
+  "resting.push({ pr, it, y: 0 });"
+ ],
+ [
+  "resting heads on one another",
+  "layout.js",
+  "  for (let i = 1; i < resting.length; i++) resting[i].y = Math.max(resting[i].y, resting[i - 1].y + 40 * U);\n",
+  ""
+ ],
+ [
+  "resting comets keep their tails",
+  "layout.js",
+  "    if (!pr.outside && !c.rest) trail(c, pr);",
+  "    if (!pr.outside) trail(c, pr);"
+ ],
+ [
+  "resting shells take no hue",
+  "hues.js",
+  "    for (const id of rests(pic, now).keys()) live.add(id);\n",
+  ""
+ ],
+ [
+  "ended heads bright",
+  "draw.js",
+  "op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);",
+  "op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 1);"
+ ],
+ [
+  "heads outside the family not dimmed",
+  "draw.js",
+  "op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);",
+  "op = (c.dim ? DIM_HEAD : 1) * (run ? 1 : 0.4);"
+ ],
+ [
+  "no light spot",
+  "draw.js",
+  "  if (!outsider) kids.push(k(-r * 0.25, -r * 0.25, r * 0.84).bg(mix(color, WHITE, 0.7)).opacity(op * 0.9));\n",
+  ""
+ ],
+ [
+  "glows while ended",
+  "draw.js",
+  "  if (run && !outsider && V.glows && !c.dim) kids.push(",
+  "  if (!outsider && V.glows && !c.dim) kids.push("
+ ],
+ [
+  "heads not kept 8 px",
+  "draw.js",
+  "q = Math.max(V.k, 8 / (2 * r)), Rq",
+  "q = V.z, Rq"
+ ],
+ [
+  "no count in the pill",
+  "draw.js",
+  "    if (t.chip && chips) parts.push(",
+  "    if (false && t.chip && chips) parts.push("
+ ],
+ [
+  "names outside the family not dimmed",
+  "draw.js",
+  "nop = c.dim ? DIM_NAME : lit ? (run ? 1 : 0.55) : DIM_NAME;",
+  "nop = c.dim ? DIM_NAME : (run ? 1 : 0.55);"
+ ],
+ [
+  "tails outside the family not dimmed",
+  "draw.js",
+  "const lit = !fam || fam.has(c.id), f = (lit ? 1 : DIM_TAIL) * (c.running ? 1 : 0.5);",
+  "const lit = !fam || fam.has(c.id), f = (c.running ? 1 : 0.5);"
+ ],
+ [
+  "launch arcs not dimmed",
+  "draw.js",
+  ".opacity(lit ? ARC_LIT : ARC_DIM));",
+  ".opacity(ARC_LIT));"
+ ],
+ [
+  "the dots option ignored",
+  "draw.js",
+  "    if (ui.dots) {",
+  "    if (false) {"
+ ],
+ [
+  "tails as strokes",
+  "draw.js",
+  "      const p = PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build();",
+  "      const p = PathBuilder.stroke(2).move_to(b.poly[0][0] * z, b.poly[0][1] * z).line_to(b.poly[1][0] * z, b.poly[1][1] * z).build();"
+ ],
+ [
+  "tails over the heads",
+  "canvas.js",
+  "el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
+  "el = el.child(layer.child(part.light).child(part.circles).child(part.tails ?? div()));"
+ ],
+ [
+  "tails not drawn again on a new focus",
+  "canvas.js",
+  "this.redraw({ light: true, comets: this.focus() !== (this.lit ?? null) }, cx);",
+  "this.redraw({ light: true, comets: false }, cx);"
+ ],
+ [
+  "the hovered head lights nothing",
+  "canvas.js",
+  "    if (it?.kind === \"circle\") return it.id.slice(7);\n",
+  ""
+ ],
+ [
+  "a head's hit the old core's",
+  "canvas.js",
+  "const r = c.r ?? 11 * U, half = r * Math.max(D.k, 8 / (2 * r)) / z;",
+  "const r = c.r ?? 11 * U, half = 11 * U * D.k / z;"
+ ],
+ [
+  "trail_style never read",
+  "main.js",
+  "    const style = a.answer.trail_style === \"dots\" ? \"dots\" : \"lines\";",
+  "    const style = \"lines\";"
+ ],
+ [
+  "settings not read again on comet.settings.at",
+  "main.js",
+  "    if (setAt !== this.settingsAt) {",
+  "    if (false) {"
+ ],
+ [
+  "dots drawn though lines",
+  "main.js",
+  "dots: this.trailStyle === \"dots\" })",
+  "dots: this.trailStyle !== \"lines\" || true })"
+ ],
+ [
+  "the arcs switch ignored",
+  "comets.js",
+  "    if (!T.arcs || !p || c.dim) { c.arc = null; continue; }",
+  "    if (!p || c.dim) { c.arc = null; continue; }"
+ ],
+ [
+  "the wrappers switch ignored",
+  "layout.js",
+  "wrapOf = T.wrappers ? new Map() : wrappers(pic);",
+  "wrapOf = new Map();"
+ ],
+ [
+  "the wrappers take no hue",
+  "hues.js",
+  "    if (!T.wrappers) for (const id of wrappers(pic).keys()) live.add(id);\n",
+  ""
+ ],
+ [
+  "the family switch ignored",
+  "draw.js",
+  "fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? picked);",
+  "fam = familyOf(L.circles, ui.focus ?? picked);"
+ ],
+ [
+  "the rest switch ignored",
+  "layout.js",
+  "restOf = T.rest ? rests(pic, now) : new Map()",
+  "restOf = rests(pic, now)"
+ ],
+ [
+  "the sizes switch ignored",
+  "comets.js",
+  "    c.r = headR(T.sizes ? c.gen : 1);",
+  "    c.r = headR(c.gen);"
+ ],
+ [
+  "a change of comet.try not watched",
+  "main.js",
+  "    if (tryKey !== this.tryKey) {",
+  "    if (false) {"
+ ]
+]

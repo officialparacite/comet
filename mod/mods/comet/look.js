@@ -118,7 +118,7 @@ export const tilde = (p, home) => home && (p === home || String(p).startsWith(ho
 // The icons comet draws (24-unit SVGs, tinted with the text color).
 export const ICON = {
   alert: "mods/comet/icons/alert.svg", back: "mods/comet/icons/back.svg", gear: "mods/comet/icons/gear.svg",
-  eye: "mods/comet/icons/eye.svg", eyeOff: "mods/comet/icons/eye-off.svg", out: "mods/comet/icons/out.svg",
+  eye: "mods/comet/icons/eye.svg", ignored: "mods/comet/icons/folder-dotted.svg", eyeOff: "mods/comet/icons/eye-off.svg", out: "mods/comet/icons/out.svg",
   chevron: "mods/comet/icons/chevron.svg", check: "mods/comet/icons/check.svg", close: "mods/comet/icons/close.svg",
   minus: "mods/comet/icons/minus.svg", plus: "mods/comet/icons/plus.svg", pin: "mods/comet/icons/pin.svg",
   dock: "mods/comet/icons/dock.svg", left: "mods/comet/icons/chevron-left.svg", expand: "mods/comet/icons/expand.svg",

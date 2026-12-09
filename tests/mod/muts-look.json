@@ -6,16 +6,10 @@
   "// A trail's line width at T (0 its oldest step, 1 its newest): thin where it began, wider toward its circle."
  ],
  [
-  "trail steps dashed again",
+  "launch arcs dashed (was: trail steps dashed again)",
   "draw.js",
-  "const p = PathBuilder.stroke(widthOf(s.d, V)).move_to(",
-  "const p = PathBuilder.stroke(widthOf(s.d, V)).dash_array([2, 8]).move_to("
- ],
- [
-  "older steps dashed again",
-  "draw.js",
-  "let p = PathBuilder.stroke(widthOf(t.older.d, V)), ex",
-  "let p = PathBuilder.stroke(widthOf(t.older.d, V)).dash_array([2, 8]), ex"
+  "const a = c.arc, p = PathBuilder.stroke(Math.max(1, ARC_W * z)).move_to(",
+  "const a = c.arc, p = PathBuilder.stroke(Math.max(1, ARC_W * z)).dash_array([2, 8]).move_to("
  ],
  [
   "ties dashed again",
@@ -42,16 +36,16 @@
   "cut = back.total;"
  ],
  [
-  "a round dot per step again",
+  "a round dot per band (was: a round dot per step again)",
   "draw.js",
-  "    out.push(window.paint_path(p, s.color).absolute()",
-  "    out.push(div().absolute().left(s.x0 * z).top(s.y0 * z).size(4).rounded_full().bg(s.color));\n    out.push(window.paint_path(p, s.color).absolute()"
+  "      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));",
+  "      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)), div().absolute().left(b.poly[0][0] * z).top(b.poly[0][1] * z).size(4).rounded_full().bg(c.color));"
  ],
  [
-  "line thinner than 1.2 px far out",
+  "launch arc thinner than 1 px far out (was: line thinner than 1.2 px)",
   "draw.js",
-  "export const widthOf = (d, V) => Math.max(1.2, d * V.z);",
-  "export const widthOf = (d, V) => Math.max(0.2, d * V.z);"
+  "PathBuilder.stroke(Math.max(1, ARC_W * z))",
+  "PathBuilder.stroke(ARC_W * z)"
  ],
  [
   "trail not in its circle's color",
@@ -104,8 +98,8 @@
  [
   "outsiders take hues",
   "hues.js",
-  "if (!pr.outside && pr.at && (pr.running",
-  "if (pr.at && (pr.running"
+  "if (!pr.outside && pr.at && !shells.has(pr.id) && (pr.running",
+  "if (pr.at && !shells.has(pr.id) && (pr.running"
  ],
  [
   "outsiders not gray",

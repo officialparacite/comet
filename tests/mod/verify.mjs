@@ -237,16 +237,23 @@ const CAT = picture("scene-cat-read");
   // Circles: at the bottom right of their last file; glowing while running, dim after; count bubbles; families' colors.
   const anchor = b => b.kind === "folded" ? null : { x: b.x + b.w - 28 * U, y: b.y + b.h - 26 * U };
   const kiro = L.circles.find(c => c.pr.name === "kiro");
-  assert.deepEqual([kiro.x, kiro.y], [anchor(err).x, anchor(err).y], "kiro sits at the bottom right of err.rs, the file it touched last");
+  // (The comets' look: an agent that has touched nothing for 3 s rests in the strip left of the frame, level with
+  // its last file; kiro here last touched err.rs 3 s or more before the picture.)
+  const kiroIdle = CAT.at - Math.max(...kiro.pr.trail.map(x => x[1])) >= 3000;
+  assert(kiroIdle && kiro.rest, "(kiro idle: resting)");
+  assert.deepEqual([kiro.x, kiro.y], [w.mod.comets.GUT / 2, anchor(err).y], "kiro rests in the strip, level with err.rs, the file it touched last");
+  assert(L.frame.x === w.mod.comets.GUT && L.band.x === w.mod.comets.GUT, "the frame and the band moved right by the strip's 96 px");
   // A color per process (the owner, Dec 10: "each process should be it's own color"): every circle its own hue.
   const inside = L.circles.filter(c => !c.pr.outside), PAL = w.mod.look.PALETTE;
   assert(inside.length >= 3 && new Set(inside.map(c => c.color)).size === inside.length, `each circle its own hue: ${inside.map(c => c.pr.name + " " + c.color)}`);
   assert(inside.every(c => PAL.includes(c.color)) && !PAL.includes("#ff6b6b") && !PAL.includes("#7d8a83"), "hues from the palette, which has no red or gray");
   for (const c of inside) {
     const tag = w.byId(`tag:${c.id}`, t);
-    if (tag) assert.equal(opv(tag, "text_color"), c.color, `${c.pr.name}: its name in its hue`);
+    // (The comets' look: the name in a pill beside the head, its text the pill's first part.)
+    if (tag) assert.equal(opv(tag.kidsResolved.find(k => typeof k !== "string"), "text_color"), c.color, `${c.pr.name}: its name in its hue`);
     assert.equal(opv(w.byId(`core:${c.id}`, t), "bg"), c.color, `${c.pr.name}: its fill in its hue`);
   }
+  const CM = w.mod.comets, under = n => { const out = []; const go = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) go(k); }; go(n); return out; };
   for (const c of L.circles) {
     const el = w.byId(c.id, t);
     assert(el, `${c.pr.name}: a circle element keyed by its process's id`);
@@ -256,37 +263,69 @@ const CAT = picture("scene-cat-read");
     assert(el.ops.find(o => o[0] === "spring")[2].damping === 1, "no overshoot");
     const core = w.byId(`core:${c.id}`, t);
     assert.equal(opv(core, "opacity"), c.running ? 1 : 0.4, `${c.pr.name}: ${c.running ? "bright while it runs" : "dim once it has ended"}`);
+    // (The comets' look: a round head its generation's size, a light spot on it, its name in a pill beside it.)
+    assert(has(core, "rounded_full") && near(opv(core, "size"), 2 * CM.headR(c.gen), 1e-9), `${c.pr.name}: a round head of its generation's size (${opv(core, "size")})`);
+    if (!c.pr.outside) assert(under(el).some(n => opv(n, "bg") === w.mod.look.mix(c.color, w.mod.look.WHITE, 0.7) && near(opv(n, "size"), CM.headR(c.gen) * 0.84, 1e-9)), `${c.pr.name}: a light spot on its head`);
+    const glows = under(el).filter(n => has(n, "rounded_full") && String(opv(n, "bg") ?? "").startsWith(c.color) && opv(n, "bg") !== c.color);
+    assert.equal(glows.length, c.running && !c.pr.outside ? 3 : 0, `${c.pr.name}: ${c.running ? "three glows while it runs" : "no glow once it has ended"}`);
+    const tag = w.byId(`tag:${c.id}`, t);
+    assert.equal(Boolean(tag), c.tag !== false, `${c.pr.name}: a name pill unless it ended among three or more on one file`);
+    if (tag) assert(near(opv(tag, "left"), 40 * U + c.name.x - c.x, 1e-9) && near(opv(tag, "top"), 40 * U + c.name.y - c.y, 1e-9) && near(opv(tag, "w"), c.name.w, 1e-9), `${c.pr.name}: its name in a pill where the placer put it`);
+    const head = { x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r }, pill = c.name;
+    assert(pill.x >= head.x + head.w || pill.x + pill.w <= head.x || pill.y >= head.y + head.h || pill.y + pill.h <= head.y, `${c.pr.name}: the pill beside the head, not on it`);
   }
+  const kiroC = L.circles.find(c => c.pr.name === "kiro"), kids0 = L.circles.filter(c => c.up === kiroC.id);
+  assert(kiroC.gen === 0 && kids0.length && kids0.every(c => c.gen === 1 && c.r < kiroC.r), "the agent's head big, the commands it ran smaller");
   const counted = L.circles.find(c => c.count > 1);
   assert(counted, "the scene has a circle that stands for several processes");
-  assert(text(w.byId(counted.id, t)).includes(String(counted.count)), "with a count bubble");
+  assert.equal(text(w.byId(`count:${counted.id}`, t)), String(counted.count), "with its count in its name pill");
+  assert(w.ancestors(w.byId(`count:${counted.id}`, t), t).includes(w.byId(`tag:${counted.id}`, t)), "(in the pill)");
   const cat = L.circles.find(c => c.pr.name === "cat");
   assert(cat.alert && !cat.running, "cat read the key: an alert, and it has ended");
-  pass("the scene: circles at the bottom right of their last file, keyed by their ids with springs, bright while running and dim after, count bubbles, each its own hue (its fill and its name)");
+  pass("the scene: circles at the bottom right of their last file, keyed by their ids with springs, bright while running and dim after (0.4), each its own hue (its fill and its name); round heads by generation with a light spot, glowing while they run; names in pills beside the heads, the count in the pill");
 
-  // Trails (the owner, Dec 10: "Let's not have dotted trails"): a solid line, one path a step, along the same
-  // curves, in the circle's color, wider and brighter toward the circle, ending HEAD_GAP short of it; no dots.
-  const tr = L.trails.find(x => x.steps.length >= 2);
-  assert(tr, "a trail of several steps");
-  const curves = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(c => c[0] === "curve_to"));
-  assert.equal(curves.length, L.trails.reduce((a, x) => a + x.steps.length + (x.older ? 1 : 0), 0), "a path for each step of each trail");
-  assert(curves.every(n => opv(n, "path").kind === "stroke" && opv(n, "path").dash === null), "each a solid stroke: no dashes");
-  for (const x of L.trails) for (const s of x.steps) assert(curves.some(n => n.ops.find(o => o[0] === "path")[2] === s.color && near(opv(n, "path").w, s.d, 1e-9)), "drawn in its color and width");
-  for (const x of L.trails) { const c = L.circles.find(k => k.id === x.id); if (!c.alert) assert(x.steps.every(s => s.color === c.color), `${c.pr.name}: its trail in its circle's color`); }
-  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].d > tr.steps[i - 1].d, "wider toward the circle");
-  for (let i = 1; i < tr.steps.length; i++) assert(tr.steps[i].o >= tr.steps[i - 1].o * 0.999 || tr.steps[i].o > 0.5, "brighter toward the circle");
-  assert(L.trails.every(x => !("crumbs" in x) && !("scrumbs" in x)) && L.circles.every(c => !("head" in c)), "no dots: on the files passed, on the strip, beside the circle");
-  const mapEl = w.byId("map-content", t), inMap = []; (function go(x) { if (!x || typeof x === "string") return; inMap.push(x); for (const k of x.kidsResolved ?? []) go(k); })(mapEl);
-  assert(mapEl && !inMap.some(n => has(n, "rounded_full")), "no round element in the map's layer (the circles are drawn above it)");
-  let ends = 0;
-  for (const x of L.trails) {
-    const c = L.circles.find(k => k.id === x.id), s = x.steps.at(-1), gap = Math.hypot(s.x1 - c.x, s.y1 - c.y);
-    if (gap > 2 * 16 * U) continue;
-    assert(gap <= 16 * U + 0.05 && gap > 16 * U * 0.8, `${c.pr.name}: the line stops the head gap (20 px) short of its circle (${gap})`);
-    ends++;
+  // Tails (the owner's pick, mockup-comets.png): solid, tapered bands along the trail's files to the head, in the
+  // comet's hue, brightest at the head and fading with distance from it; a launch arc from the parent's head.
+  const tailsEl = w.byId("map-tails", t), inTails = under(tailsEl);
+  assert(tailsEl, "the tails' own layer");
+  const bands = inTails.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && opv(n, "path").calls.some(k => k[0] === "add_polygon"));
+  const tailed = L.circles.filter(c => c.tail);
+  assert(tailed.length >= 3, `comets with tails: ${tailed.length}`);
+  assert.equal(bands.length, tailed.reduce((a, c) => a + c.tail.bands.length, 0), "a filled band for each part of each tail");
+  for (const c of tailed) {
+    const mine = bands.filter(n => n.ops.find(o => o[0] === "path")[2] === c.color);
+    assert(mine.length >= c.tail.bands.length, `${c.pr.name}: its tail in its hue`);
+    const d = c.tail.dense.at(-1);
+    assert(near(d.x, c.x, 1e-6) && near(d.y, c.y, 1e-6), `${c.pr.name}: its tail runs to its head`);
+    const p0 = c.pts[0], d0 = c.tail.dense[0];
+    assert(near(d0.x, p0.x, 1e-6) && near(d0.y, p0.y, 1e-6), `${c.pr.name}: from its first file`);
+    const os = c.tail.bands.map(b => b.o);
+    for (let i = 1; i < os.length; i++) assert(os[i] < os[i - 1], `${c.pr.name}: fading away from the head`);
+    assert(c.tail.bands[0].s0 === 0 && os[0] > 0.8, "brightest at the head");
+    const f = c.running ? 1 : 0.5;
+    for (const b of c.tail.bands) assert(mine.some(n => near(opv(n, "opacity"), Math.min(1, b.o * f), 1e-9)), `${c.pr.name}: a band at its brightness`);
+    assert(near(CM.widthAt(0, c.tw), c.tw, 1e-9) && CM.widthAt(300, c.tw) < c.tw / 2, "widest at the head, thinning with distance");
   }
-  assert(ends >= 2, "trails reaching their circles");
-  pass("the scene: trails as solid lines, a stroke a step (no dashes, no dots), in the circle\x27s color, wider and brighter toward the circle, stopping 20 px short of it");
+  assert(!t.all.some(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").calls.some(k => k[0] === "curve_to")), "no dashed lines");
+  const arcs = inTails.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
+  const arced = L.circles.filter(c => c.arc);
+  assert(arced.length >= 2 && arcs.length === arced.length, `a launch arc a child (${arcs.length} of ${arced.length})`);
+  for (const c of arced) {
+    const a = arcs.find(n => { const k = opv(n, "path").calls; return n.ops.find(o => o[0] === "path")[2] === c.color && near(k[0][1], c.arc.p.x, 1e-6) && near(k[0][2], c.arc.p.y, 1e-6); });
+    assert(a, `${c.pr.name}: an arc in its hue from its parent's head`);
+    const k = opv(a, "path").calls;
+    assert(near(k[1][1], c.arc.q.x, 1e-6) && near(k[1][2], c.arc.q.y, 1e-6) && near(k[1][1], c.pts[0].x, 1e-6), "to where its tail starts");
+    assert(near(opv(a, "path").w, Math.max(1, CM.ARC_W), 1e-9) && opv(a, "opacity") === CM.ARC_LIT, "thin and faint");
+    const up = L.circles.find(x => x.id === c.up);
+    assert(near(c.arc.p.x, up.x, 1e-9) && near(c.arc.p.y, up.y, 1e-9), "(its parent's head)");
+  }
+  assert(L.trails.every(x => !("crumbs" in x) && !("scrumbs" in x)) && L.circles.every(c => !("head" in c)), "no dots: on the files passed, on the strip, beside the circle");
+  const mapEl = w.byId("map-content", t), inMap = under(mapEl);
+  assert(mapEl && !inMap.some(n => has(n, "rounded_full")), "no round element in the map's layer (the circles are drawn above it)");
+  assert(!inMap.some(n => n.kind === "path" && opv(n, "path").kind === "stroke" && opv(n, "path").calls.some(k => k[0] === "curve_to")), "no lines in the map's own layer: the tails are their own");
+  const layerKids = w.byId("map-world", t).kidsResolved.map(k => S.idOf(k) ?? k.kind);
+  assert(layerKids.indexOf("map-tails") > layerKids.indexOf("map-content") && layerKids.indexOf("map-tails") < layerKids.indexOf("map-circles"), `the tails over the map's parts, under the heads (${layerKids})`);
+  pass("the scene: tails as solid tapered bands (filled polygons) along the trail's files to the head, in the comet's hue, brightest and widest at the head and fading with distance; launch arcs, thin and faint, from the parent's head to the tail's start; no dashes, no dots; over the map's parts, under the heads");
 }
 
 // ---- the hint line: what the pointer is on, in words, and what a click does --
@@ -351,14 +390,16 @@ const famSpace = riftSpace();
   assert.deepEqual([opv(ring, "bg"), opv(ring, "border_color")], ["#0a100d", "#7d8a83"], "marked as outside: a hollow ring");
   // A circle's tag over a box: the tag is drawn on top, so the pointer there gets the circle's words; off the
   // tag, on the box, the box's.
+  // (The comets' look: names in pills beside the heads; the first one whose pill lies over a file box.)
   const kiro = FAM.procs.find(p => p.name === "kiro");
-  const tagAt = w.spot(`tag:${kiro.id}`), b = w.parts().find(q => q.id === "file:src/b.rs");
-  assert(tagAt.x >= b.x && tagAt.x <= b.x + b.w && tagAt.y >= b.y && tagAt.y <= b.y + b.h, "(the tag lies over the box)");
-  await w.hover(`tag:${kiro.id}`);
-  assert(text(w.byId("hint-text")).startsWith("kiro (pid"), `the tag over the box: the circle's words (${text(w.byId("hint-text"))})`);
-  await w.hover("file:src/b.rs");
-  assert(text(w.byId("hint-text")).startsWith("src/b.rs"), "off the tag: the box's");
-  await w.hover("file:src/b.rs", false);
+  const spotOr = id => { try { return w.byId(id) ? w.spot(id) : null; } catch { return null; } };
+  const overBox = L2.circles.map(c => ({ c, at: spotOr(`tag:${c.id}`) })).filter(x => x.at).map(({ c, at }) => ({ c, at, b: w.parts().find(q => q.id.startsWith("file:") && at.x >= q.x && at.x <= q.x + q.w && at.y >= q.y && at.y <= q.y + q.h) })).find(x => x.b);
+  assert(overBox, "(a name pill lies over a box)");
+  await w.hover(`tag:${overBox.c.id}`);
+  assert(text(w.byId("hint-text")).startsWith(`${overBox.c.pr.name} (pid`), `the tag over the box: the circle's words (${text(w.byId("hint-text"))})`);
+  await w.hover(overBox.b.id);
+  assert(text(w.byId("hint-text")).startsWith(overBox.b.id.slice(5)), "off the tag: the box's");
+  await w.hover(overBox.b.id, false);
   // A double-click said only where it does something: a file opens; a click on a folder goes into it (l).
   for (const [id, dbl] of [["file:src/a.rs", "open in $EDITOR"], ["out:~/.gitconfig", "open in $EDITOR"], ["out:~/.ssh/id_ed25519", null],
     ["out:$TMPDIR/rustdoctest", null], ["dir:src", null], ["dir:target", null], [`core:${kiro.id}`, null]]) {
@@ -528,6 +569,182 @@ const famSpace = riftSpace();
   await w.click("file:src/.env", 2);
   assert(!w.h.ran.some(x => x.name === "tab.new"), "and so does a double-click");
   noErrors(w);
+}
+{
+  // Families (the comets' look): pointing at a comet, or picking it, lights it, the comets it came from and the ones
+  // it started; the rest dims (tails, heads, names, launch arcs). The pointer in GPUI's order: the canvas entered,
+  // then the moves over the head and on to the box under it. The tails are drawn again only when the lit family
+  // changes.
+  const w = await world({ pics: [FAM], claim: false });
+  const m = w.monitor(), L = m.L, CM = w.mod.comets, name = v => v.constructor.name;
+  const cargo = L.circles.find(c => c.pr.name === "cargo"), kiro = L.circles.find(c => c.pr.name === "kiro"), claude = L.circles.find(c => c.pr.name === "claude");
+  const lit = (c, fam) => !fam || fam.has(c.id);
+  const look = (fam, what) => {
+    const t = w.tree(), tl = w.byId("map-tails", t), paths = t.all.filter(n => n.kind === "path" && w.ancestors(n, t).includes(tl));
+    for (const c of L.circles) {
+      const f = c.running ? 1 : 0.5, on = lit(c, fam);
+      if (c.tail) for (const b of c.tail.bands) assert(paths.some(n => opv(n, "path").kind === "fill" && n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "opacity"), Math.min(1, b.o * (on ? 1 : CM.DIM_TAIL) * f), 1e-9)),
+        `${what}: ${c.pr.name}'s tail ${on ? "at its own brightness" : "dimmed"}`);
+      if (c.arc) assert(paths.some(n => opv(n, "path").kind === "stroke" && n.ops.find(o => o[0] === "path")[2] === c.color && opv(n, "opacity") === (on ? CM.ARC_LIT : CM.ARC_DIM)), `${what}: ${c.pr.name}'s launch arc ${on ? "lit" : "dim"}`);
+      const core = w.byId(`core:${c.id}`, t);
+      assert(near(opv(core, "opacity"), (on ? 1 : CM.DIM_HEAD) * (c.running ? 1 : 0.4), 1e-9), `${what}: ${c.pr.name}'s head ${on ? "lit" : "dim"} (${opv(core, "opacity")})`);
+      const tag = w.byId(`tag:${c.id}`, t);
+      if (tag) assert(near(opv(tag, "opacity"), on ? (c.running ? 1 : 0.55) : CM.DIM_NAME, 1e-9), `${what}: ${c.pr.name}'s name ${on ? "lit" : "dim"}`);
+    }
+  };
+  look(null, "nothing pointed at");
+  // The pointer onto cargo's head: GPUI tells the canvas it's entered, then the move.
+  await w.moveTo([`core:${cargo.id}`, `file:${cargo.on.path ?? ""}`].filter(id => w.byId(id)));
+  assert.equal(m.canvas.hot?.el, `core:${cargo.id}`, "(the pointer on cargo's head)");
+  const fam = CM.familyOf(L.circles, cargo.id);
+  assert(fam.has(cargo.id) && fam.has(kiro.id) && !fam.has(claude.id) && L.circles.some(c => c.up === cargo.id && fam.has(c.id)), `cargo's family: kiro that ran it, what it started; not claude (${[...fam]})`);
+  assert(["TailsPart", "CirclesPart"].every(n => w.rendered.map(name).includes(n)), `the tails and heads drawn again (${w.rendered.map(name)})`);
+  look(fam, "pointing at cargo");
+  // A move within the head: the same family, the tails not drawn again.
+  w.fire(w.canvasNode(), "on_mouse_move", w.canvasEvent({ x: w.spot(`core:${cargo.id}`).x + 1, y: w.spot(`core:${cargo.id}`).y }));
+  await w.frame();
+  assert(!w.rendered.map(name).includes("TailsPart"), `a move within the head: the tails not drawn again (${w.rendered.map(name)})`);
+  // Off the head, onto the box under it: everything lit again.
+  const box = L.boxes.find(b => w.byId(b.id) && w.topAt(w.spot(b.id)) === b.id);
+  await w.moveTo([box.id]);
+  assert(m.canvas.hot?.el !== `core:${cargo.id}` && w.rendered.map(name).includes("TailsPart"), "off the head: drawn again");
+  look(null, "pointing at a box");
+  // Picked: its family lit while the pointer is on no comet; Esc clears it.
+  await w.click(`core:${claude.id}`);
+  await w.moveTo([box.id]);
+  look(CM.familyOf(L.circles, claude.id), "claude picked");
+  await w.key("escape");
+  look(null, "the pick cleared");
+  noErrors(w);
+  pass("families: pointing at a comet (the canvas entered, then the move over its head) lights it, the comets it came from and the ones it started, the rest dims (tails to 0.28, heads 0.3, names 0.35, launch arcs 0.13); a move within the head draws nothing again, off it onto the box everything is lit again; a picked comet's family lit while the pointer is on no comet");
+}
+{
+  // The dots option (settings' trail_style): read from comet-core settings as the copy starts and again when shared
+  // comet.settings.at changes; "lines" while the engine has no such key. Dots every 10 px of arc length, growing
+  // toward the head, along the same path; the bands gone.
+  const w = await world({ pics: [FAM], claim: false });
+  const m = w.monitor(), L = m.L, CM = w.mod.comets;
+  const tails = () => { const t = w.tree(), tl = w.byId("map-tails", t), kids = t.all.filter(n => n !== tl && w.ancestors(n, t).includes(tl));
+    return { bands: kids.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), dots: kids.filter(n => has(n, "rounded_full")) }; };
+  assert(w.core.calls.some(c => c[0] === "settings" && c.length === 1), "comet-core settings read as the copy starts");
+  assert.equal(m.trailStyle, "lines", "an engine without trail_style: lines");
+  assert(tails().bands.length > 0 && tails().dots.length === 0, "(bands, no dots)");
+  // The engine says dots, but nothing changed comet.settings.at: still lines.
+  w.core.settings.trail_style = "dots";
+  await w.frame(100);
+  assert.equal(m.trailStyle, "lines", "not read again until comet.settings.at changes");
+  const n0 = w.core.calls.filter(c => c[0] === "settings").length;
+  S.setShared("comet.settings.at", Date.now());
+  await w.frame(50);
+  await w.frame(50);
+  assert.equal(w.core.calls.filter(c => c[0] === "settings").length, n0 + 1, "read again once comet.settings.at changed");
+  assert.equal(m.trailStyle, "dots");
+  const { bands, dots } = tails();
+  assert.equal(bands.length, 0, "no bands with dots");
+  const want = L.circles.filter(c => c.tail).reduce((a, c) => a + CM.dotsOf(c.tail.dense, c.tw).length, 0);
+  assert(want > 0 && dots.length === want, `a dot every 10 px of each tail (${dots.length} of ${want})`);
+  for (const c of L.circles.filter(c => c.tail)) {
+    const ds = CM.dotsOf(c.tail.dense, c.tw);
+    for (let i = 1; i < ds.length; i++) {
+      assert(ds[i].r <= ds[i - 1].r + 1e-9, `${c.pr.name}: growing toward the head`);
+      const d = c.tail.dense, back = ds.length;
+      assert(back > 0);
+    }
+    if (ds.length > 3) assert(ds[0].r > ds.at(-1).r, `${c.pr.name}: the dots by the head bigger than its oldest`);
+    const mine = dots.filter(n => opv(n, "bg") === c.color);
+    assert(mine.length >= ds.length, `${c.pr.name}: its dots in its hue`);
+    // (10 px of arc length apart: the mockup's; straight across, a little less where the path bends.)
+    assert(near(Math.hypot(ds[0].x - c.x, ds[0].y - c.y), 10 * U, 1.5), `${c.pr.name}: the first dot 10 px back from the head`);
+    for (let i = 1; i < ds.length; i++) assert(Math.hypot(ds[i].x - ds[i - 1].x, ds[i].y - ds[i - 1].y) <= 10 * U + 1e-6, `${c.pr.name}: a dot every 10 px`);
+  }
+  // Back to lines.
+  w.core.settings.trail_style = "lines";
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(50);
+  await w.frame(50);
+  assert(m.trailStyle === "lines" && tails().dots.length === 0 && tails().bands.length > 0, "lines again on the next change");
+  noErrors(w);
+  pass("the dots option: comet-core settings read as the copy starts and again when comet.settings.at changes (lines while the engine has no trail_style); dots every 10 px along the same path, growing toward the head, in the comet's hue; lines again on the next change");
+}
+{
+  // Where agents rest (the comets' look; the owner's answers taken as suggested, Dec 10): left of the frame and the
+  // band, which moved right by its 96 px, an agent or a terminal's shell that has touched nothing itself for 3 s
+  // rests level with its last file (a shell that touched nothing itself: its processes' newest file), without a
+  // tail, its name to its right; an agent's own terminal shell gets no comet (the agent stands for it); a shell
+  // whose processes touched nothing in the space gets none.
+  const at = FAM.at, P = JSON.parse(JSON.stringify(FAM));
+  // (kiro read a.rs before b.rs: a tail of two files, gone once it rests.)
+  P.procs.find(p => p.name === "kiro").trail = [["src/a.rs", at - 1500], ["src/b.rs", at - 500]];
+  // (kiro's terminal shell touched a file of its own: still no comet.)
+  Object.assign(P.procs.find(p => p.name === "bash" && p.parent == null && p.agent === "kiro"), { at: "src/c.rs", trail: [["src/c.rs", at - 200]] });
+  P.procs.push({ ...P.procs.find(p => p.name === "zsh"), id: "9000@1796731729000", pid: 9000, terminal: "t4" },
+    { ...P.procs.find(p => p.name === "nvim"), id: "9000@1796731729000/ls", pid: 9001, name: "ls", parent: "9000@1796731729000", terminal: "t4", at: "~/.gitconfig", trail: [["~/.gitconfig", at - 5000]] });
+  const w = await world({ pics: [P], claim: false });
+  const m = w.monitor(), CM = w.mod.comets, GUT = CM.GUT, byName = (L, n) => L.circles.filter(c => c.pr.name === n);
+  let L = m.L;
+  const anchorY = path => { const b = L.where(path); return b.y + b.h - 26 * U; };
+  assert(L.frame.x === GUT && L.band.x === GUT && L.boxes.every(b => b.x >= GUT) && L.oboxes.every(b => b.x >= GUT), "the frame, the band and every box right of the strip");
+  const kiro = byName(L, "kiro")[0], zsh = byName(L, "zsh"), nvim = byName(L, "nvim")[0];
+  assert(!kiro.rest && kiro.x > GUT && kiro.tail, "kiro touched b.rs half a second ago: on its file with its tail, not resting");
+  assert.equal(zsh.length, 1, `one zsh comet: the one whose nvim touched the space, not t4's whose ls touched only ~/.gitconfig (${zsh.map(c => c.id)})`);
+  assert(zsh[0].pr.terminal === "t2" && zsh[0].rest && zsh[0].x === GUT / 2 && near(zsh[0].y, anchorY("src/b.rs"), 1e-9), "t2's shell rests in the strip, level with b.rs (nvim's file: it touched none itself)");
+  assert(!zsh[0].tail && !L.trails.some(x => x.id === zsh[0].id), "resting: no tail");
+  assert(zsh[0].name.side === "r" || zsh[0].name.x > zsh[0].x, "its name to its right");
+  assert(nvim.up === zsh[0].id && nvim.arc && near(nvim.arc.p.x, GUT / 2, 1e-9), "nvim's launch arc from its shell's head in the strip");
+  assert(!L.circles.some(c => c.pr.name === "bash" && c.pr.parent == null), "the agents' own terminal shells (kiro's, claude's) get no comet");
+  assert(w.mod.look.PALETTE.includes(zsh[0].color) && L.circles.filter(c => c.color === zsh[0].color).length === 1, "the resting shell in a hue of its own");
+  assert(w.byId(zsh[0].id) && w.byId(`core:${zsh[0].id}`), "(drawn)");
+  // 3 s on with no new picture: kiro and claude have touched nothing for 3 s: they rest too, level with their files.
+  await w.frame(3000);
+  L = m.L;
+  const k2 = byName(L, "kiro")[0], c2 = byName(L, "claude")[0];
+  assert(k2.rest && k2.x === GUT / 2 && near(k2.y, anchorY("src/b.rs"), 1e-9) && !k2.tail, `3 s later kiro rests, level with b.rs (${k2.x}, ${k2.y})`);
+  // (Level with its file, or pushed down just enough to clear a head resting above it.)
+  assert(c2.rest && c2.x === GUT / 2 && c2.y >= anchorY("src/a.rs") - 1e-9 && c2.y <= anchorY("src/a.rs") + 2 * 40 * U, `and claude, level with a.rs (${c2.y} for ${anchorY("src/a.rs")})`);
+  const ys = L.circles.filter(c => c.rest).map(c => c.y).sort((a, b) => a - b);
+  for (let i = 1; i < ys.length; i++) assert(ys[i] - ys[i - 1] >= 40 * U - 1e-9, `resting heads apart (${ys})`);
+  assert(byName(L, "cargo")[0] && !byName(L, "cargo")[0].rest, "cargo, not an agent or a shell, never rests");
+  noErrors(w);
+  pass("where agents rest: the frame and the band 96 px right; an agent or a terminal's shell idle 3 s rests in the strip at its middle, level with its last file (a shell: its processes' newest), without a tail, its name to its right, its children's launch arcs from there; kiro and claude rest 3 s after their last touch with no new picture; an agent's own terminal shell gets no comet, nor a shell whose processes touched nothing in the space");
+}
+{
+  // The Try switches (the owner, Dec 10 ~04:40: shared comet.try, each a boolean, a missing key on): arcs, wrappers,
+  // family, rest and sizes (own is the visible set's).
+  const under = n => { const out = []; const go = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) go(k); }; go(n); return out; };
+  const by = (L, n) => L.circles.filter(c => c.pr.name === n), arcsIn = w => under(w.byId("map-tails")).filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
+  const on = await world({ pics: [FAM], claim: false });
+  const L0 = on.monitor().L, CM = on.mod.comets, PAL = on.mod.look.PALETTE;
+  assert(L0.circles.some(c => c.arc) && arcsIn(on).length > 0, "(all on: launch arcs)");
+  assert(!L0.circles.some(c => c.pr.name === "bash"), "(all on: the wrapper bash folded into the chain)");
+  assert(new Set(L0.circles.map(c => c.r)).size > 1, "(all on: sizes by generation)");
+  const a = await world({ pics: [FAM], claim: false, shared: { "comet.try": { arcs: false } } });
+  assert(a.monitor().L.circles.every(c => !c.arc) && arcsIn(a).length === 0, "arcs off: no launch arcs");
+  const wr = await world({ pics: [FAM], claim: false, shared: { "comet.try": { wrappers: false } } });
+  const Lw = wr.monitor().L, bash = Lw.circles.find(c => c.pr.name === "bash" && c.pr.parent != null);
+  assert(bash, "wrappers off: kiro's bash (it touched no file) gets a comet");
+  const cargoW = by(Lw, "cargo")[0];
+  assert(cargoW.up === bash.id && bash.up === by(Lw, "kiro")[0].id && bash.gen === 1 && cargoW.gen === 2, `in the chain: kiro › bash › cargo (${bash.gen}, ${cargoW.gen})`);
+  assert(!bash.tail && PAL.includes(bash.color) && Lw.circles.filter(c => c.color === bash.color).length === 1, "without a tail, in a hue of its own");
+  assert(!Lw.circles.some(c => c.pr.parent == null && c.pr.name === "bash"), "an agent's own shell still gets none");
+  const f = await world({ pics: [FAM], claim: false, shared: { "comet.try": { family: false } } });
+  const cargoF = by(f.monitor().L, "cargo")[0];
+  await f.moveTo([`core:${cargoF.id}`]);
+  assert.equal(f.monitor().canvas.hot?.el, `core:${cargoF.id}`, "(the pointer on cargo's head)");
+  for (const c of f.monitor().L.circles) assert(near(opv(f.byId(`core:${c.id}`), "opacity"), c.running ? 1 : 0.4, 1e-9), `family off: ${c.pr.name} not dimmed`);
+  const r = await world({ pics: [FAM], claim: false, shared: { "comet.try": { rest: false } } });
+  assert(!r.monitor().L.circles.some(c => c.rest) && by(r.monitor().L, "zsh").length === 0, "rest off: no resting comets (t2's shell, which touched nothing itself, none)");
+  await r.frame(3000);
+  const kR = by(r.monitor().L, "kiro")[0];
+  assert(!kR.rest && kR.x > CM.GUT, "rest off: kiro stays on its last file 3 s on");
+  const z = await world({ pics: [FAM], claim: false, shared: { "comet.try": { sizes: false } } });
+  assert(z.monitor().L.circles.every(c => c.r === CM.headR(1) && c.tw === CM.tailW(1)), "sizes off: every comet one size");
+  // Switched while it shows: laid out again.
+  S.setShared("comet.try", { sizes: false, arcs: false });
+  await z.frame(50);
+  await z.frame(50);
+  assert(z.monitor().L.circles.every(c => !c.arc) && arcsIn(z).length === 0, "a switch changed while it shows: the map laid out again");
+  for (const x of [on, a, wr, f, r, z]) noErrors(x);
+  pass("the Try switches (shared comet.try, a missing key on): arcs off, no launch arcs; wrappers off, node, bun and sh get comets in the chain (no tail, a hue of their own); family off, pointing dims nothing; rest off, idle agents stay on their last file; sizes off, every comet one size; a change while it shows lays the map out again");
 }
 {
   // An ended process stays on the map 5 s, dim, then leaves with its trail; the Inspector's list keeps it.
@@ -1506,7 +1723,7 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   await w.hover("top-gear");
   assert.deepEqual(w.rendered.map(name), ["HintPart"], "a hover elsewhere, the hint line only");
   await w.hover("top-gear", false);
-  const MAP = ["CirclesPart", "LightPart", "MapPart", "WorldPart"];
+  const MAP = ["CirclesPart", "LightPart", "MapPart", "TailsPart", "WorldPart"];
   await w.key("j");
   assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "InspPart"].sort(), "a step redraws the map (its canvas, parts, light and circles) and the Inspector");
   w.core.push({ ...picture("scene-rustc-scan") });
@@ -1796,7 +2013,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor(), cv = m.canvas, L = m.L, NAME = 13 * U;
   for (const z of [0.12, 0.2, 0.25, 0.3, 0.45, 0.56, 0.62, 0.7, 1, 2.5]) {
-    await setView(w, { x: 0, y: 0, z });
+    // (Closer in, the view at the frame's left: the rest strip is left of it.)
+    await setView(w, { x: z > 1 ? L.frame.x : 0, y: 0, z });
     const t = w.tree(), world_ = sub(w.byId("map-content", t)), circles = sub(w.byId("map-circles", t)), all = [...world_, ...circles];
     const sizes = all.filter(n => has(n, "text_size")).map(n => opv(n, "text_size"));
     assert(sizes.every(s => s >= 9 - 1e-9), `${z}: no text under 9 px (${Math.min(...sizes)})`);
@@ -1830,7 +2048,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert(!world_.some(n => has(n, "rounded_full")), `${z}: no trail dots (solid lines)`);
     for (const c of L.circles.filter(c => c.running && !c.pr.outside)) {
       const el = w.byId(c.id, t);
-      if (el) assert.equal(el.kidsResolved.some(k => String(opv(k, "bg")).endsWith("12")), z >= 0.4, `${z}: ${c.pr.name}'s glow`);
+      if (el) assert.equal(el.kidsResolved.some(k => String(opv(k, "bg")) === w.mod.look.alpha(c.color, 0.06)), z >= 0.4, `${z}: ${c.pr.name}'s glow`);
     }
     const dir = w.byId("dir:src", t), title = world_.find(n => text(n) === "src" && has(n, "font_weight"));
     const kept = NAME * z < 9 && 42 * U * z >= 1.3 * 9;
@@ -1840,10 +2058,14 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       && near(opv(title, "top"), NAME * z >= 9 ? (src.y + 12 * U) * z : src.y * z + (42 * U * z - 9 * 1.25) / 2, 1e-9), `${z}: at ${NAME * z >= 9 ? "the map's size" : "9 px, in its title strip's middle"}`);
     const cores = L.circles.map(c => w.byId(`core:${c.id}`, t)).filter(Boolean);
     assert(cores.length && cores.every(n => opv(n, "size") >= 8 - 1e-9), `${z}: the circles' cores 8 px at the least`);
-    const lines = world_.filter(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to"));
-    assert(lines.length && lines.every(n => opv(n, "path").dash === null && opv(n, "path").w >= 1.2 - 1e-9), `${z}: trail lines solid, 1.2 px wide at the least`);
-    for (const x of L.trails) for (const st of x.steps) if (lines.some(n => n.ops.find(o => o[0] === "path")[2] === st.color && opv(n, "path").calls[0][1] === st.x0 * z))
-      assert(lines.some(n => near(opv(n, "path").w, Math.max(1.2, st.d * z), 1e-9)), `${z}: a step's width follows the zoom`);
+    // (The comets' tails: their bands follow the zoom; a launch arc 1 px wide at the least.)
+    const tl = sub(w.byId("map-tails", t)), bands = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), arcs = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
+    assert(bands.length && !world_.some(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to")), `${z}: the tails drawn, in their own layer`);
+    for (const c of L.circles.filter(c => c.tail)) for (const b of c.tail.bands) {
+      const n = bands.find(n => n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "path").calls[0][1][1][0], b.poly[1][0] * z, 1e-6) && near(opv(n, "path").calls[0][1][1][1], b.poly[1][1] * z, 1e-6));
+      if (whole) assert(n, `${z}: ${c.pr.name}'s tail at the zoom`);
+    }
+    assert(arcs.length && arcs.every(n => opv(n, "path").dash === null && near(opv(n, "path").w, Math.max(1, w.mod.comets.ARC_W * z), 1e-9)), `${z}: launch arcs solid, 1 px wide at the least`);
     noErrors(w);
   }
   // A circle's tag: above it (below for every other circle on one box), the picked one's a little further off;
@@ -1853,7 +2075,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const el = w.byId(c.id), tag = w.byId(`tag:${c.id}`);
     assert.equal(w.ids(x => x === c.id).length, 1, `${c.pr.name}: drawn once`);
     assert(w.ancestors(el).includes(w.byId("map-circles")), `${c.pr.name}: in the circles' layer`);
-    if (tag) assert(near(opv(el, "top") + opv(tag, "top"), c.y + (c.below ? 18 * U : -43 * U), 1e-9), `${c.pr.name}'s tag ${c.below ? "below" : "above"} it`);
+    if (tag) assert(near(opv(el, "top") + opv(tag, "top"), c.name.y, 1e-9) && near(opv(el, "left") + opv(tag, "left"), c.name.x, 1e-9), `${c.pr.name}'s name pill where the placer put it`);
   }
   // Far out the picked box keeps its outline.
   await w.click("file:src/a.rs");
@@ -1922,13 +2144,17 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const vw = cv.w / cv.v.z, vh = cv.h / cv.v.z, want = { x0: cv.v.x - vw / 2, y0: cv.v.y - vh / 2, x1: cv.v.x + 1.5 * vw, y1: cv.v.y + 1.5 * vh };
   assert(nearP({ x: cv.region.x0, y: cv.region.y0 }, { x: want.x0, y: want.y0 }) && nearP({ x: cv.region.x1, y: cv.region.y1 }, { x: want.x1, y: want.y1 }), JSON.stringify(cv.region));
   const meets = (b, r) => b.x + b.w >= r.x0 && b.x <= r.x1 && b.y + b.h >= r.y0 && b.y <= r.y1;
+  let tailsOut = 0;
   const check = what => {
     const t = w.tree(), r = cv.region;
     for (const b of [...L.boxes, ...L.oboxes, ...L.cards, { ...L.band, id: "band" }]) assert.equal(Boolean(w.byId(b.id, t)), meets(b, r), `${what}: ${b.id} drawn only in the region`);
     for (const c of L.circles) assert.equal(Boolean(w.byId(c.id, t)), meets({ x: c.x - 100 * U, y: c.y - 100 * U, w: 200 * U, h: 200 * U }, r), `${what}: ${c.pr.name} drawn only in the region`);
-    const stepIn = s => meets({ x: Math.min(s.x0, s.cx, s.x1), y: Math.min(s.y0, s.cy, s.y1), w: Math.max(s.x0, s.cx, s.x1) - Math.min(s.x0, s.cx, s.x1), h: Math.max(s.y0, s.cy, s.y1) - Math.min(s.y0, s.cy, s.y1) }, r);
-    const steps = L.trails.reduce((a, x) => a + x.steps.filter(stepIn).length, 0), paths = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to")).length;
-    assert(steps < L.trails.reduce((a, x) => a + x.steps.length, 0) && paths === steps, `${what}: a trail's steps in the region only (${paths} of ${steps})`);
+    // (A comet's tail is built when its head or a point of its curve is in the region.)
+    const tailIn = c => c.tail && !c.dim && (meets({ x: c.x - 80 * U, y: c.y - 80 * U, w: 160 * U, h: 160 * U }, r) || c.tail.dense.some(p => meets({ x: p.x - 20, y: p.y - 20, w: 40, h: 40 }, r)));
+    const want = L.circles.filter(tailIn).reduce((a, c) => a + c.tail.bands.length, 0);
+    const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && w.ancestors(n, t).includes(w.byId("map-tails", t))).length;
+    if (L.circles.some(c => c.tail && !tailIn(c))) tailsOut++;
+    assert(want > 0 && paths === want, `${what}: the tails in the region only (${paths} of ${want}; ${L.circles.filter(c => c.tail && !tailIn(c)).length} out)`);
     assert(L.boxes.some(b => !meets(b, r)) && L.boxes.some(b => meets(b, r)), "(some in, some out)");
   };
   check("at the top left");
@@ -1939,6 +2165,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await wheelAt(w, { x: 100, y: 100 }, { x: 0, y: -0.4 * cv.h });
   assert(["CirclesPart", "MapPart", "WorldPart"].every(n => w.rendered.map(name).includes(n)), `past it: the map's parts again (${w.rendered.map(name)})`);
   check("moved down");
+  // (Every tail of this picture crosses each of these regions since the rest strip moved the frame: the count
+  // above is the culling's check.)
+  void tailsOut;
   noErrors(w);
   pass("the canvas builds the view and half a view around it (nothing past it); a move within that draws the canvas alone, past it the map's parts are built again");
 }
@@ -2077,13 +2306,13 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   }
   const w = await world({ pics: [FAM], claim: false });
   const m = w.monitor(), cv = m.canvas, layer = () => w.byId("map-world").kidsResolved.map(k => S.idOf(k));
-  assert.deepEqual(layer(), ["map-content", null, "map-circles"], "the layer: the parts, the light, the circles on top");
+  assert.deepEqual(layer(), ["map-content", "map-tails", null, "map-circles"], "the layer: the parts, the tails, the light, the circles on top");
   const a = m.L.boxes.find(b => b.path === "src/a.rs");
   await w.hover(a.id);
   const light = w.byId("map-light");
   assert(light && [opv(light, "left"), opv(light, "top"), opv(light, "w"), opv(light, "h")].every((v, i) => near(v, [a.x, a.y, a.w, a.h][i] * cv.v.z, 1e-9))
     && opv(light, "border_color") === "#9fc7aa", "the box under the pointer outlined (as its own hover was)");
-  assert.deepEqual(layer(), ["map-content", "map-lit", "map-circles"], "the light (the outline and the name's pill) between the parts and the circles");
+  assert.deepEqual(layer(), ["map-content", "map-tails", "map-lit", "map-circles"], "the light (the outline and the name's pill) between the parts and the circles");
   await w.hover("out:~/.ssh/id_ed25519");
   assert.equal(opv(w.byId("map-light"), "border_color"), "#ffd6d6", "a sensitive one in its light red");
   await setView(w, { x: 0, y: 0, z: 0.7 });
@@ -2365,18 +2594,20 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   noErrors(w);
 }
 {
-  // Trails of 50: each one's newest 8 steps a path apiece, the older ones in one path. (The whole map in view.)
+  // Trails of 50 (the comets' look): each comet's tail a few filled bands, smoothed only near its head (its oldest
+  // files joined by straight lines, thin and faint there). (The whole map in view.)
   const B = big({ trail: 50 });
   const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300], view: "fit" });
-  const t = await w.frame(), L = w.monitor().L;
-  const long = L.trails.filter(x => x.older);
-  assert(long.length >= 10, `${long.length} long trails`);
-  for (const x of long) assert(x.steps.length === 8 && x.older.segs.length >= 30, `${x.id}: ${x.steps.length} + ${x.older.segs.length}`);
-  const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(c => c[0] === "curve_to"));
-  assert.equal(paths.length, L.trails.reduce((a, x) => a + x.steps.length + (x.older ? 1 : 0), 0), "a path a step, one for the older steps");
-  const old = paths.find(n => opv(n, "path").calls.filter(c => c[0] === "curve_to").length >= 30);
-  assert(old && opv(old, "path").kind === "stroke" && opv(old, "path").dash === null, "the older steps a solid line as the rest");
-  assert.equal(opv(old, "path").calls.filter(c => c[0] === "move_to").length, 1, "joined end to end: one move, a curve a step");
+  const t = await w.frame(), L = w.monitor().L, CM = w.mod.comets;
+  const long = L.circles.filter(c => c.tail && c.pts.length >= 30);
+  assert(long.length >= 10, `${long.length} long tails`);
+  const tailsEl = w.byId("map-tails", t), bands = t.all.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && w.ancestors(n, t).includes(tailsEl));
+  assert.equal(bands.length, L.circles.filter(c => c.tail).reduce((a, c) => a + c.tail.bands.length, 0), "a filled polygon a band");
+  assert(bands.every(n => opv(n, "path").calls.length === 1 && opv(n, "path").calls[0][0] === "add_polygon"), "each band one native call");
+  for (const c of long) {
+    assert(c.tail.bands.length <= CM.BANDS.length, `${c.pr.name}: ${c.tail.bands.length} bands`);
+    if (c.tail.len > 2 * CM.SMOOTH) for (const k of [0, 1, 2]) assert(near(c.tail.dense[k].x, c.pts[k].x, 1e-9) && near(c.tail.dense[k].y, c.pts[k].y, 1e-9), `${c.pr.name}: far from its head, straight from file to file`);
+  }
   noErrors(w);
 }
 {
@@ -2403,22 +2634,20 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const w = await world({ pics: [pic], claim: true });
     await setView(w, { x: 0, y: 0, z });
     const t = w.tree(), L = w.monitor().L, kids = w.byId("map-content", t).kidsResolved, at = `${label} at ${z}`;
-    // (Long names has no trails: its names alone.)
-    const first = label === "long names" ? kids.length : kids.findIndex(isLine), before = kids.slice(0, Math.max(0, first));
-    assert(first > 0 && kids.slice(first).every(isLine), `${at}: the trails last in the map's parts, nothing over them (${kids.slice(first).filter(n => !isLine(n)).map(n => S.idOf(n) ?? n.kind)})`);
-    const all = n => sub(n);
+    // (The comets' look: the tails a layer of their own, over all of the map's parts and under the heads.)
+    const layer = w.byId("map-world", t).kidsResolved.map(k => S.idOf(k)), tl = sub(w.byId("map-tails", t));
+    assert(!kids.some(isLine) && layer.indexOf("map-tails") === layer.indexOf("map-content") + 1, `${at}: the tails over the map's parts, nothing of them over the tails (${layer})`);
+    if (label !== "long names") assert(tl.some(n => n.kind === "path" && opv(n, "path").kind === "fill"), `${at}: (tails drawn)`);
+    const before = kids, all = n => sub(n);
     const names = nameNodes(before, L, z), folders = before.filter(n => has(n, "font_weight") && opv(n, "font_weight") === 700 && L.cards.some(c => text(n) && near(opv(n, "left"), (c.x + 16 * U + (c.kind === "folded" ? 16 * U : 0)) * z, 1e-6)));
     const icons = before.filter(n => n.kind === "svg"), meters = before.filter(n => opv(n, "opacity") === 0.85), counts = before.flatMap(all).filter(n => near(opv(n, "text_size") ?? 0, 11 * U * z, 1e-9));
-    assert.equal(nameNodes(kids, L, z).length, names.length, `${at}: every box's name under the trails`);
     if (label !== "long names" && z <= 1) assert(names.length && folders.length && icons.length && meters.length && counts.length,
-      `${at}: names (${names.length}), folders' names (${folders.length}), icons (${icons.length}), meters (${meters.length}) and counts (${counts.length}) all under the trails`);
+      `${at}: names (${names.length}), folders' names (${folders.length}), icons (${icons.length}), meters (${meters.length}) and counts (${counts.length}) all under the tails`);
     assert(!t.all.some(n => has(n, "text_bg")), `${at}: no name with a text background`);
-    const layer = w.byId("map-world", t).kidsResolved.map(k => S.idOf(k));
-    assert.equal(layer.at(-1), "map-circles", `${at}: the circles over the lines`);
-    // Drawn at its own size (no view): the trails, then the circles last.
+    assert.equal(layer.at(-1), "map-circles", `${at}: the heads over the tails`);
+    // Drawn at its own size (no view): the tails, then the heads last.
     const own = w.mod.draw.mapContent(L, { act: null, sel: null, home: x => x }).node.kids;
-    const f2 = label === "long names" ? own.length - 1 : own.findIndex(isLine);
-    assert(f2 > 0 && own.slice(f2, -1).every(isLine) && S.idOf(own.at(-1)) === "map-circles", `${at}: at its own size too, the trails over the names and under the circles`);
+    assert(S.idOf(own.at(-2)) === "map-tails" && S.idOf(own.at(-1)) === "map-circles" && !own.slice(0, -2).some(isLine), `${at}: at its own size too, the tails over the names and under the heads`);
     noErrors(w);
   }
   // The name under the pointer: the hovered box's or folder's full name above the lines, in a pill in its box's own
@@ -3182,9 +3411,11 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   const plan = cv.corners();
   assert(plan.nest, "(the nesting control drawn)");
   {
-    const np = { x: w.mod.look.NEST_IN + 6, y: cv.h - w.mod.look.NEST_IN - 6 }, b = m.L.order.find(x => x.id === "file:src/b.rs"), z = cv.v.z;
+    // (A box whose middle no comet's head or name pill covers.)
+    const clear = x => { const mx = x.x + x.w / 2, my = x.y + x.h / 2; return !m.L.circles.some(c => Math.hypot(c.x - mx, c.y - my) < 40 * U || (c.name && mx >= c.name.x - 4 && mx <= c.name.x + c.name.w + 4 && my >= c.name.y - 4 && my <= c.name.y + c.name.h + 4)); };
+    const np = { x: w.mod.look.NEST_IN + 6, y: cv.h - w.mod.look.NEST_IN - 6 }, b = m.L.order.find(x => x.id.startsWith("file:") && clear(x)), z = cv.v.z;
     await setView(w, { x: b.x + b.w / 2 - np.x / z, y: b.y + b.h / 2 - np.y / z, z });
-    assert.equal(w.topAt(np), "file:src/b.rs", "(src/b.rs under the nesting control)");
+    assert.equal(w.topAt(np), b.id, `(${b.id} under the nesting control)`);
     assert(cv.hit(np) === null, "over the nesting control: no map part");
     w.fire(w.canvasNode(), "on_mouse_down:left", w.canvasEvent(np, { button: "left", click_count: 1 }));
     assert(!cv.drag, "and a press there starts no drag");

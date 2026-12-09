@@ -30,9 +30,10 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
-import { mapContent, circlesContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
 import { Canvas } from "./canvas.js";
 import { Hues } from "./hues.js";
+import { tries } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { Nav, isFolder, isFile, byEngine } from "./nav.js";
@@ -81,6 +82,8 @@ class TiesPart extends Part { static draw = "drawTies"; }
 class WorldPart extends Part { static draw = "drawWorld"; }
 class LightPart extends Part { static draw = "drawLight"; }
 class CirclesPart extends Part { static draw = "drawCircles"; }
+// The comets' tails and launch arcs (between the map's parts and the light): a hover or pick of a comet draws them again.
+class TailsPart extends Part { static draw = "drawTails"; }
 class MapPart extends Part {
   static draw = "drawMap";
   init(p, cx) {
@@ -88,6 +91,7 @@ class MapPart extends Part {
     this.world = cx.new(WorldPart, { key: this.key });
     this.light = cx.new(LightPart, { key: this.key });
     this.circles = cx.new(CirclesPart, { key: this.key });
+    this.tails = cx.new(TailsPart, { key: this.key });
     const m = PARTS.get(this.key);
     if (m) m.mapPart = this;
   }
@@ -171,9 +175,28 @@ export class Monitor {
       cx.timer.after(0, cx => this.claim(cx));
       cx.timer.after(150, cx => this.claim(cx));
     }
+    // The trail's look (settings' trail_style, the contract): "lines" until comet-core's settings say "dots" (an
+    // engine without the key: lines); read as the copy starts and again when shared comet.settings.at changes
+    // (the settings window writes it after each change): render() watches it.
+    this.trailStyle = "lines";
+    this.settingsAt = shared("comet.settings.at") ?? null;
+    // The Try switches (shared comet.try): a change lays the map out again (render watches it).
+    this.tryKey = JSON.stringify(shared("comet.try") ?? null);
     if (checking()) return;
     cx.spawn(async cx => this.commands(cx));
-    if (this.state === "starting") cx.spawn(async cx => this.loop(cx));
+    // (Only a copy that watches a space here asks comet-core anything.)
+    this.asksCore = this.state === "starting";
+    if (this.asksCore) cx.spawn(async cx => this.loop(cx));
+  }
+  // comet-core's settings, for the trail's look; the tails drawn again when it changes. (No answer: as it was.)
+  async readSettings(cx) {
+    if (!this.asksCore || this.closed) return;
+    const a = await core(["settings"]);
+    if (this.closed || !a.ok || a.answer?.kind !== "settings") return;
+    const style = a.answer.trail_style === "dots" ? "dots" : "lines";
+    if (style === this.trailStyle) return;
+    this.trailStyle = style;
+    this.canvas.redraw({ comets: true }, cx);
   }
 
   // ---------------------------------------------------------------- the engine
@@ -222,7 +245,12 @@ export class Monitor {
         continue;
       }
       if (a.ok && a.answer.kind === "picture") {
-        try { this.take(a.answer, cx); continue; } catch (err) {
+        try {
+          this.take(a.answer, cx);
+          // (comet-core's settings, for the trail's look, once the first picture is in.)
+          if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }
+          continue;
+        } catch (err) {
           // A picture comet can't draw: the one it has stays, and the loop asks after the bad one.
           const why = shown(`${err?.message ?? err}`);
           if (Number.isFinite(Number(a.answer.seq))) this.seq = Number(a.answer.seq);
@@ -251,7 +279,8 @@ export class Monitor {
     let L;
     // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
     const hues = this.hues.copy();
-    try { hues.take(pic, base); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts() }); } catch (err) { this.pic = before; throw err; }
+    const T = tries(shared("comet.try"));
+    try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), tries: T }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
@@ -287,8 +316,9 @@ export class Monitor {
     if (!this.pic) { this.L = null; return; }
     const now = this.now();
     // (A circle that has left the map since the picture came frees its hue.)
-    this.hues.take(this.pic, now);
-    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts() });
+    const T = tries(shared("comet.try"));
+    this.hues.take(this.pic, now, T);
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -710,7 +740,10 @@ export class Monitor {
   }
   drawLight(_cx) { return this.canvas.lightEl(); }
   drawCircles(_cx) {
-    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view() }) : div();
+    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() }) : div();
+  }
+  drawTails(_cx) {
+    return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
   }
   drawInsp(_cx) {
     return inspector(this.D, this.act, this.form === "pane" ? this.paneInspW() : this.inspW(), { close: this.form === "pane" });
@@ -801,6 +834,12 @@ export class Monitor {
     // only while it's the focused pane: the owner was in it).
     const kb = kbAt(shared(KB_BACK));
     if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }
+    // comet's settings changed (shared comet.settings.at): read them again, from a timer (a task started in render
+    // would be stranded).
+    const tryKey = JSON.stringify(shared("comet.try") ?? null);
+    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
+    const setAt = shared("comet.settings.at") ?? null;
+    if (setAt !== this.settingsAt) { this.settingsAt = setAt; if (!checking()) cx.timer.after(0, cx => cx.spawn(async cx => this.readSettings(cx))); }
     // (M2) A pane whose space's monitor was closed elsewhere (shared comet.open without it) closes itself; a pane
     // that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
     this.nav.watch(cx);

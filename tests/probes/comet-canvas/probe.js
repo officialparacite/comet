@@ -12,11 +12,11 @@
 //   "fit" (the canvas's Fit, what a space with no view kept opens at), "names" (the least zoom that draws names), or a
 //   number (1: 100%); built "view" (only what's in view, as while the view zooms) or "margin" (the view and half a
 //   view around, as after it settles: the default). The view is centred on the picked circle, kept on the map.
-//   Parts: "canvas" (the canvas alone, as a move of the view within what's built draws it), "world", "circles".
+//   Parts: "canvas" (the canvas alone, as a move of the view within what's built draws it), "world", "tails", "circles".
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { Canvas, regionOf, fitView, clampView, gridEl, edgesEl, MARGIN, MIN_TEXT } from "./canvas.js";
-import { mapContent, circlesContent, topBar, hintLine, inspector, stripEl, nestEl, NAME } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, topBar, hintLine, inspector, stripEl, nestEl, NAME } from "./draw.js";
 import { inspectProc, hintFor } from "./words.js";
 import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W, STRIP_H, STRIP_MT } from "./look.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
@@ -46,10 +46,13 @@ cv.h = MAP_H;
 function build(pic, L, part = null) {
   const V = cv.view(), sel = mon.sel;
   const world = () => mapContent(L, { act: null, sel, home: p => p, view: V }), circles = () => circlesContent(L, { act: null, sel, view: V });
+  // (The comets' tails and launch arcs: their own part since the comets' look.)
+  const tails = () => tailsContent(L, { view: V, focus: null, dots: false });
+  if (part === "tails") return tails();
   if (part === "world") return world();
   if (part === "circles") return circles();
-  if (part === "canvas") return cv.el(L, { world: div(), light: div(), circles: div() }, null);
-  const map = cv.el(L, { world: world(), light: cv.lightEl(), circles: circles() }, null);
+  if (part === "canvas") return cv.el(L, { world: div(), tails: div(), light: div(), circles: div() }, null);
+  const map = cv.el(L, { world: world(), tails: tails(), light: cv.lightEl(), circles: circles() }, null);
   const plan = cv.corners();
   const nest = plan.nest ? nestEl({ n: nav.nestNow(), max: nav.nestMax(), figure: plan.nest === "full" }, act) : div();
   const ties = L.strip && L.tied ? div().id("strip-ties").absolute().left(0).top(0).w(L.strip.w).h(L.strip.h).children(cv.tieEls("strip")) : null;
@@ -105,7 +108,7 @@ export default class Probe extends View {
     this.index = time(() => cv.indexOf(L))[0];
     for (let i = 0; i < N; i++) this.builds.push(time(() => build(pic, L))[0]);
     this.parts = {};
-    for (const p of ["canvas", "world", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
+    for (const p of ["canvas", "world", "tails", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
   }
   render(_cx) {
     if (!picName) {
