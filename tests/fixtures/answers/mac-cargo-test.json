@@ -1,7 +1,7 @@
 [
 {"seq": 16,
  "at": 1796723349184,
- "space": {"id":"sp9f8e7d6c5b4a39281706f5e4d3c2b1a0","name":"rift","folder":"/private/var/folders/00/owner/T/comet-rift.0Ug9eo/rift","always":false,"agents":["kiro"]},
+ "space": {"id":"sp9f8e7d6c5b4a39281706f5e4d3c2b1a0","name":"rift","folder":"/private/var/folders/00/owner/T/comet-rift.0Ug9eo/rift","always":false,"open":false,"agents":["kiro"],"depth":5},
  "files": [
   {"path":".git","folder":true,"folded":true,"count":0,"cells":[]},
   {"path":".gitignore"},
@@ -51,7 +51,7 @@
  "missed": 0},
 {"seq": 25,
  "at": 1796723350984,
- "space": {"id":"sp9f8e7d6c5b4a39281706f5e4d3c2b1a0","name":"rift","folder":"/private/var/folders/00/owner/T/comet-rift.0Ug9eo/rift","always":false,"agents":["kiro"]},
+ "space": {"id":"sp9f8e7d6c5b4a39281706f5e4d3c2b1a0","name":"rift","folder":"/private/var/folders/00/owner/T/comet-rift.0Ug9eo/rift","always":false,"open":false,"agents":["kiro"],"depth":5},
  "files": [
   {"path":".git","folder":true,"folded":true,"count":0,"cells":[]},
   {"path":".gitignore"},

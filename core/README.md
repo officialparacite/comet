@@ -46,6 +46,8 @@ git diff ../tests/fixtures/answers
 comet-core serve
 comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
 comet-core seen --space ID
+comet-core open [--space ID]
+comet-core close --space ID
 comet-core always [ID on|off]
 comet-core settings [trail N | kind KIND on|off]
 comet-core doctor [--quick]
@@ -68,7 +70,8 @@ open at once).
   removed, a fresh snapshot comes, and every minute; `hc ls` alone when a terminal's program in
   front changes; a terminal's record with `hc get` when it restarted, was lost or its labels
   changed; a heartbeat reads nothing), and reads each watcher's pipe that is there and switched
-  on. A space is watched while its monitor calls `next` (25 s without a call: closed) or while
+  on. A space is watched while its monitor calls `next` (25 s without a call: closed), while it's
+  open by `open` (until `close`), or while
   it's watched all the time; then serve opens the pipe, makes the want file, renews it every 20 s
   by the wall clock (made again at once when comet.stop took it away, as after a sleep: that time
   is counted in status's `missed_ms`), and removes it when no space needs the watcher, and when it
@@ -113,8 +116,29 @@ open at once).
   lets them go 30 s after the last call that named the folder. Any other PATH (not there, a
   file, a folder deleted or never folded) is no matter, never an error. While the space's
   folder is still being looked for or listed (or Herdr not read yet), it waits up to 5 s past its
-  wait, then answers `io`, saying which.
+  wait, then answers `io`, saying which. The picture's `space.open` is true while the space is
+  open by `open` (until `close`), and `space.depth` says how many folders deep its deepest file is
+  (`src/a/b/c.rs`: 3; 0 when every file is straight in the space's folder), counting the files the
+  listing listed or was told of and those the counts of its folded folders passed, within the
+  listing's limits (a folder not counted adds nothing): the monitor's nesting goes up to it. It's
+  null for a space whose folder is the home folder or `/` (one level listed, nothing counted).
 - **`seen`**: the owner looked; the alert count starts again from now.
+- **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
+  anything calls `next`: the space is watched (its folder looked for and listed at once), its
+  record kept, `seen` working as ever; the 25 s rule closes only spaces not opened so (one whose
+  folder is still being looked for stays open, unwatched, its `next` answering `io` as above).
+  `close` closes it however it was opened: the `next` calls waiting on it are answered at once
+  (their picture says `"open": false`), and a space not watched all the time forgets its record
+  and is watched no more; one watched all the time stays watched. `open` alone lists the open
+  ones. All three answer
+  `{"comet":1,"kind":"open","spaces":[{"id":ID,"name":NAME,"since":MS,"unseen":N},...]}`: every
+  open space after the change, oldest first, with the alerts not seen yet (0 while its folder is
+  still being looked for or listed). serve keeps them in `open.json` in its state folder (mode
+  600, written whole through a temp file of its own) and reads it as it starts, so a restart of
+  serve or of the Mac closes nothing (their records start again, as every record does then, each
+  once its folder is found again); a space Herdr no longer has, or that isn't on this machine any
+  more, is closed and leaves the list. As serve starts, they wait up to 5 s for Herdr's spaces,
+  then answer `io`. Without serve: `no_engine`.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
   run): the folder locked while one is changed, a temp file of its own renamed over the old one, so
   two changes at once both land. `settings` lists the kinds (close "exact changes", write "every
@@ -146,6 +170,10 @@ $ comet-core next --space sp1 --after 1 --wait 2
  "procs":[...,{"id":"4242@1796784258810/cargo","name":"cargo","argv":["cargo","test"],"count":5,...}],...}
 $ comet-core seen --space sp1
 {"comet":1,"kind":"seen","space":"sp1"}
+$ comet-core open --space sp1
+{"comet":1,"kind":"open","spaces":[{"id":"sp1","name":"demo","since":1796784258810,"unseen":0}]}
+$ comet-core close --space sp1
+{"comet":1,"kind":"open","spaces":[]}
 $ comet-core settings kind close on
 {"comet":1,"kind":"settings","trail":8,"kinds":[{"kind":"close","name":"exact changes","on":true,
  "installed":true,"rate":null,"cost":"about 14% of one core"},...]}
@@ -157,7 +185,8 @@ skipped events: skipped (--quick): no want file made to see events come
 ```
 
 The socket's requests, one JSON line each way (`src/proto.rs`): `{"op":"next","space":ID,
-"after":SEQ,"wait":20,"unfold":[...]}`, `{"op":"seen","space":ID}`, `{"op":"status"}` (what serve
+"after":SEQ,"wait":20,"unfold":[...]}`, `{"op":"seen","space":ID}`, `{"op":"open","space":ID}`
+(`{"op":"open"}` alone lists), `{"op":"close","space":ID}`, `{"op":"status"}` (what serve
 is doing: its pipes, rates, spaces, memory, connections) and `{"op":"probe","kind":"events","wait":8}`
 (doctor's). A request is one line of at most 64 KiB, sent within 5 s of connecting; an answer the
 client doesn't take within 5 s is dropped; serve keeps 32 connections at once and answers one more
@@ -211,7 +240,8 @@ at each time asked for.
 | `--stats` | how fast it went, on stderr |
 
 TIME is `+SECONDS` after the recording's first event (`+7.5`), a time
-(`2026-12-08T12:09:00.9Z`), or milliseconds since 1970.
+(`2026-12-08T12:09:00.9Z`), or milliseconds since 1970. A replay's pictures say `"open": false`
+(nothing runs `comet-core open` in a replay: its `--open` is a monitor that only calls `next`).
 
 The mockup's scene, 80 ms after cat read the fake key:
 
@@ -248,6 +278,7 @@ text (`null` for an empty file; a path ending in `/` is a folder).
   rules; `src/picture.rs` builds the picture.
 - `src/engine.rs` takes the events one by one; `src/replay.rs` is the replay command.
 - `src/serve.rs` is serve: its loop, the want files, Herdr live, the socket's answers;
+  `src/open.rs` keeps the monitors open (`open.json`);
   `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the
   socket's requests; `src/paths.rs` says where everything is and finds programs by full path;
   `src/run.rs` runs Herdr's commands (Herdr's own copies under their links' names) and `ps`;

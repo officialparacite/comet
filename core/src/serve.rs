@@ -10,9 +10,16 @@
 //!   spaces' document changes, a terminal is made or removed, and every
 //!   minute (`hc ls` alone when a terminal's program in front changes);
 //! - its socket: a thread a connection (MAX_CONNECTIONS at most), asking
-//!   `next`, `seen`, `status`, `probe` (proto.rs);
+//!   `next`, `seen`, `open`, `close`, `status`, `probe` (proto.rs);
 //! - a space's folder listed on a thread of its own when watching starts,
 //!   and each folded folder a monitor unfolds, read on one of its own.
+//!
+//! A space is watched while a monitor calls `next` (25 s without a call:
+//! closed), while it's open by `open` (until `close`, whether anything calls
+//! `next` or not: kept in open.json, read as serve starts, so a restart
+//! closes nothing; a space Herdr no longer has is closed), or while it's
+//! watched all the time; each once its folder has been looked up (an open
+//! space whose lookup macOS holds up stays open, unwatched, meanwhile).
 //!
 //! Between messages it lets the merged events out by time (the 50 ms hold,
 //! as replay does, on a clock that never steps: merge.rs), answers the
@@ -34,6 +41,7 @@ use crate::folders::Folders;
 use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, SnapTerminal};
 use crate::listing::{Level, Limits, Listing, Progress, State};
 use crate::merge::{Gaps, Merger, WINDOW_NS};
+use crate::open::OpenSpaces;
 use crate::paths::{self, Paths, PIPES};
 use crate::picture::Picture;
 use crate::pipes::{self, mono_ns, now_ns, Batch, Job};
@@ -205,6 +213,15 @@ struct Probing {
     reply: Sender<String>,
 }
 
+/// An `open` (`space` None: `open` alone) or a `close` that came before
+/// Herdr's spaces were read: answered once they are, `io` at `hard`.
+struct Opening {
+    close: bool,
+    space: Option<String>,
+    hard: Instant,
+    reply: Sender<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Stamp(i64, u64, u64);
 
@@ -280,6 +297,11 @@ struct Server {
     /// Events the engine took (out of the merge).
     taken: u64,
     open: HashMap<String, Instant>,
+    /// The spaces open by `open` until `close` (each is in `open` too, which
+    /// the 25 s rule doesn't close), and the `open` and `close` calls waiting
+    /// for Herdr's first read.
+    opened: OpenSpaces,
+    opening: Vec<Opening>,
     /// Spaces whose folder is being listed.
     listing: HashMap<String, Running>,
     /// Folded folders the monitor unfolded being read (None), or that
@@ -400,6 +422,11 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     // the pipes' batches filling the engine's channel never hold them back.
     let (asks, asked) = channel::<Msg>();
     accept(listener, asks, tx.clone(), conns.clone());
+    // The monitors open when serve last ran.
+    let (opened, unusable) = OpenSpaces::load(&paths.state);
+    if let Some(why) = unusable {
+        log_once(&mut logged, why);
+    }
     let now = Instant::now();
     let mut s = Server {
         pipes: PIPES
@@ -437,6 +464,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         merger: Merger::new(WINDOW_NS),
         taken: 0,
         open: HashMap::new(),
+        opened,
+        opening: Vec::new(),
         listing: HashMap::new(),
         unfolding: HashMap::new(),
         listing_logged: HashMap::new(),
@@ -460,6 +489,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     };
     s.settings_stamp = stamp(&s.paths.settings());
     s.always_stamp = stamp(&s.paths.always());
+    s.restore_open();
     let result = s.run(rx, asked);
     s.stop();
     result
@@ -994,6 +1024,8 @@ impl Server {
             Request::Status => {
                 let _ = reply.send(self.status().to_string());
             }
+            Request::Open { space } => self.opening(Opening { close: false, space, hard: now + self.timing.listing, reply }),
+            Request::Close { space } => self.opening(Opening { close: true, space: Some(space), hard: now + self.timing.listing, reply }),
             Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && p.reading) {
                 None => {
                     let e = Error::new(Code::BadArgs, format!("no watcher's pipe is read for {kind}"));
@@ -1136,6 +1168,8 @@ impl Server {
         }
         self.answer_waiting(now);
         self.answer_probes(now);
+        self.close_vanished();
+        self.answer_openings(now);
         self.close_idle(now);
         self.watch_wanted();
         self.wants(now);
@@ -1293,12 +1327,13 @@ impl Server {
     }
 
     /// A space whose monitor stopped asking is closed: a space not watched
-    /// all the time forgets its record.
+    /// all the time forgets its record. One open by `open` stays open until
+    /// `close`, asked or not.
     fn close_idle(&mut self, now: Instant) {
         let idle = self.timing.idle;
         let waiting: HashSet<String> = self.waiting.iter().map(|w| w.id.clone()).collect();
         let gone: Vec<String> =
-            self.open.iter().filter(|(id, t)| now.duration_since(**t) > idle && !waiting.contains(*id)).map(|(id, _)| id.clone()).collect();
+            self.open.iter().filter(|(id, t)| now.duration_since(**t) > idle && !waiting.contains(*id) && !self.opened.has(id)).map(|(id, _)| id.clone()).collect();
         for id in gone {
             self.open.remove(&id);
             if let Some(i) = self.engine.herdr.space(&id) {
@@ -1518,4 +1553,163 @@ fn already_running() -> Error {
 /// first one's socket.
 fn listening(sock: &Path) -> bool {
     UnixStream::connect(sock).is_ok()
+}
+
+// ---------------------------------------------------------------- monitors open until closed
+
+impl Server {
+    /// The monitors open when serve last ran (open.json) are open again:
+    /// their spaces are watched once Herdr is read, whatever calls `next`.
+    fn restore_open(&mut self) {
+        let now = Instant::now();
+        for o in &self.opened.spaces {
+            self.open.insert(o.id.clone(), now);
+            self.engine.set_opened(&o.id, true);
+        }
+    }
+
+    /// An `open` or `close`: answered now once Herdr's spaces have been
+    /// read, else when they are (or `io` when that takes too long).
+    fn opening(&mut self, o: Opening) {
+        if self.herdr_ready {
+            self.open_or_close(o);
+        } else {
+            self.opening.push(o);
+        }
+    }
+
+    fn answer_openings(&mut self, now: Instant) {
+        if self.opening.is_empty() {
+            return;
+        }
+        for o in std::mem::take(&mut self.opening) {
+            if self.herdr_ready {
+                self.open_or_close(o);
+            } else if now >= o.hard {
+                let e = Error::new(Code::Io, "comet-core hasn't read Herdr's spaces yet").help("is Herdr running? `comet-core doctor` says what's missing");
+                let _ = o.reply.send(e.json().to_string());
+            } else {
+                self.opening.push(o);
+            }
+        }
+    }
+
+    /// Opens or closes the space asked for (none: `open` alone), and
+    /// answers with every open space after the change.
+    fn open_or_close(&mut self, o: Opening) {
+        self.close_vanished();
+        let done = match &o.space {
+            None => Ok(()),
+            Some(s) => self.space_of(s).map(|i| if o.close { self.close_space(i) } else { self.open_space(i) }),
+        };
+        let answer = match done {
+            Ok(()) => self.open_list().to_string(),
+            Err(e) => e.json().to_string(),
+        };
+        let _ = o.reply.send(answer);
+    }
+
+    /// `open --space`: the space's monitor is open from now until `close`,
+    /// whether anything calls `next` or not: watched (its listing starts at
+    /// once), its record kept, `seen` working as ever. Open already (by
+    /// `open`): nothing changes.
+    fn open_space(&mut self, i: usize) {
+        let sp = &self.engine.herdr.spaces[i];
+        let (id, name) = (sp.id.clone(), sp.name.clone());
+        if !self.opened.open(&id, &name, crate::time::ms(now_ns())) {
+            return;
+        }
+        self.save_open();
+        self.engine.set_opened(&id, true);
+        // A monitor opening (`missed` counts from here), unless one already
+        // shows it by calling `next`.
+        if let std::collections::hash_map::Entry::Vacant(e) = self.open.entry(id) {
+            e.insert(Instant::now());
+            if self.engine.watched(i).is_some() {
+                self.engine.open(i, now_ns());
+            }
+        }
+    }
+
+    /// `close --space`: the monitor closed, however it was opened. The `next`
+    /// calls waiting on it get its picture now (`space.open` false), and a
+    /// space not watched all the time forgets its record and is watched no
+    /// more, as after 25 s without `next`. One watched all the time stays so.
+    fn close_space(&mut self, i: usize) {
+        let id = self.engine.herdr.spaces[i].id.clone();
+        if self.opened.close(&id) {
+            self.save_open();
+        }
+        self.engine.set_opened(&id, false);
+        self.answer_closed(i);
+        self.open.remove(&id);
+        self.engine.close(i);
+    }
+
+    /// The `next` calls waiting on space `i`, just closed, are answered with
+    /// its picture now: a monitor pane learns at once that its monitor
+    /// closed. (One waiting for a space not pictured yet waits on.)
+    fn answer_closed(&mut self, i: usize) {
+        let mut left = Vec::new();
+        for w in std::mem::take(&mut self.waiting) {
+            if self.engine.herdr.space(&w.id) == Some(i) {
+                if let Some(p) = self.engine.picture(i, now_ns(), &w.unfold) {
+                    let _ = w.reply.send(picture_line(&p));
+                    continue;
+                }
+            }
+            left.push(w);
+        }
+        self.waiting = left;
+    }
+
+    /// Open spaces Herdr no longer has (or no longer on this machine) are
+    /// closed and leave the list, once Herdr has been read.
+    fn close_vanished(&mut self) {
+        if !self.herdr_ready || self.opened.spaces.is_empty() {
+            return;
+        }
+        let spaces = &self.engine.herdr.spaces;
+        let gone: Vec<String> =
+            self.opened.spaces.iter().filter(|o| !spaces.iter().any(|s| s.id == o.id && !s.gone && s.local)).map(|o| o.id.clone()).collect();
+        if gone.is_empty() {
+            return;
+        }
+        for id in &gone {
+            self.opened.close(id);
+            self.engine.set_opened(id, false);
+            self.open.remove(id);
+        }
+        self.save_open();
+    }
+
+    /// Every open space, as `open` and `close` answer: its id, its name now,
+    /// when it was opened, and the alerts not seen yet (none while its folder
+    /// is still being listed).
+    fn open_list(&self) -> Value {
+        let mut list: Vec<&crate::open::Opened> = self.opened.spaces.iter().collect();
+        list.sort_by(|a, b| a.since.cmp(&b.since).then_with(|| a.id.cmp(&b.id)));
+        let spaces: Vec<Value> = list
+            .into_iter()
+            .map(|o| {
+                let here = self.engine.herdr.spaces.iter().position(|s| s.id == o.id && !s.gone);
+                let name = here.map_or(o.name.as_str(), |i| self.engine.herdr.spaces[i].name.as_str());
+                let unseen = here.and_then(|i| self.engine.watched(i)).map_or(0, |w| w.unseen());
+                json!({"id": o.id, "name": name, "since": o.since, "unseen": unseen})
+            })
+            .collect();
+        json!({"comet": 1, "kind": "open", "spaces": spaces})
+    }
+
+    /// Writes open.json (the spaces' names as Herdr has them now).
+    fn save_open(&mut self) {
+        for o in self.opened.spaces.iter_mut() {
+            if let Some(s) = self.engine.herdr.spaces.iter().find(|s| s.id == o.id && !s.gone) {
+                o.name.clone_from(&s.name);
+            }
+        }
+        if self.opened.save().is_err() {
+            log_once(&mut self.logged, "open.json can't be written: the monitors open now close if serve starts again");
+        }
+    }
 }

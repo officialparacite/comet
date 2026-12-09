@@ -57,9 +57,14 @@ pub struct SpaceInfo {
     pub name: String,
     pub folder: String,
     pub always: bool,
+    /// Its monitor is open (`comet-core open`, until `close`).
+    pub open: bool,
     /// The agents of its terminals, in the order their terminals appeared:
     /// the order their colors are given in (§2).
     pub agents: Vec<String>,
+    /// How many folders deep its deepest file is (listing.rs `depth`): the
+    /// monitor's nesting goes up to it. Null: not known (the home folder).
+    pub depth: Option<usize>,
 }
 
 fn no(b: &bool) -> bool {
@@ -150,6 +155,7 @@ pub struct Inputs<'a> {
     pub half_life_ns: f64,
     pub trail: usize,
     pub always: bool,
+    pub open: bool,
     pub missed: u64,
 }
 
@@ -439,7 +445,7 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
             AlertEntry { path, proc: w.circles[a.circle].id.clone(), at: ms(a.at), from: a.from.clone() }
         })
         .collect();
-    let unseen = w.alerts.iter().filter(|a| a.at > w.seen).count();
+    let unseen = w.unseen();
     let procs = procs(&b, w, inp, now);
     let sp = &inp.herdr.spaces[w.space];
     Picture {
@@ -450,7 +456,9 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
             name: sp.name.clone(),
             folder: sp.folder.clone(),
             always: inp.always,
+            open: inp.open,
             agents: inp.herdr.agents(w.space),
+            depth: w.listing.depth(),
         },
         files,
         outside,
