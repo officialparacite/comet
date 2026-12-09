@@ -5465,4 +5465,47 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
 }
 
+// ---- (A2b) the touched view's layout (the lead, Dec 10 ~06:20: 40 ms at 2,000 files against 31 ms for the whole space):
+// ---- a box it doesn't draw is never made, every drawn one where the whole space puts it ----
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const { layout, prefixes } = w.mod.layout, { visibleSet } = w.mod.view, { parentOf } = w.mod.look;
+  // Folders three deep (a/b/c), touched and untouched files at each depth, a folded folder, outside places.
+  const at = 1796731741000, files = [], outside = [];
+  let k = 0;
+  const file = path => { k++; files.push(k % 3 ? { path, did: k % 2 ? "read" : "write", last: at - (k * 7919) % 50000, score: 1 + k % 9 } : { path }); };
+  for (const a of ["src", "lib"]) {
+    files.push({ path: a, folder: true, score: 9 });
+    for (let i = 0; i < 4; i++) file(`${a}/f${i}.rs`);
+    for (const b of ["one", "two", "three"]) {
+      files.push({ path: `${a}/${b}`, folder: true, score: 5 });
+      for (let i = 0; i < 3; i++) file(`${a}/${b}/g${i}.rs`);
+      files.push({ path: `${a}/${b}/deep`, folder: true, score: 2 });
+      for (let i = 0; i < 2; i++) file(`${a}/${b}/deep/h${i}.rs`);
+    }
+  }
+  files.push({ path: "untouched", folder: true, score: 1 }, { path: "untouched/x.rs" }, { path: "untouched/y.rs" });
+  files.push({ path: "target", folder: true, folded: true, count: 99, did: "write", last: at - 100, cells: [0, 1, 0, 0.5], score: 50 });
+  files.push({ path: "old", folder: true, folded: true, count: 9, did: "read", last: at - 3600 * 1000, cells: [0, 1], score: 1 });
+  for (let i = 0; i < 6; i++) outside.push({ path: `~/.out/p${i}`, did: "read", last: at - i * 20000, score: 1 + i });
+  const pic = { seq: 3, at, space: { id: RIFT, name: "rift", folder: "/x/rift", always: false, agents: [] }, files, outside, procs: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const o = { width: 2400, now: at, root: "", nest: 9 };
+  const all = layout(pic, o), place = new Map(all.order.map(it => [it.id, it]));
+  for (const [life, places] of [[60, "fixed"], [15, "fixed"], [60, "packed"]]) {
+    const V = visibleSet(pic, { now: at, whole: false, life, places });
+    const L = layout(pic, { ...o, visible: V });
+    const ups = new Set([...V.boxes].flatMap(p => prefixes(parentOf(p))));
+    const want = [...all.order].filter(it => it.kind === "card" ? ups.has(it.path) : V.boxes.has(it.path) || ups.has(it.path)).map(it => it.id);
+    assert.deepEqual(L.order.map(it => it.id).sort(), [...want].sort(), `${places} ${life} s: exactly the boxes drawn and the folders they're in`);
+    assert(want.length < all.order.length && want.some(id => id === "dir:src/one/deep") && !want.includes("dir:untouched") && !want.includes("dir:old"), `some boxes go (${want.length} of ${all.order.length}), a folder three deep stays`);
+    assert.equal(L.boxes.length + L.oboxes.length + L.cards.length, L.order.length, "no box made and left in a list");
+    assert.deepEqual(L.fields.map(f => f.path).sort(), L.cards.filter(c => c.kind === "folded").map(c => c.path).sort(), "a field for each folded box drawn, no other");
+    assert.deepEqual([...L.byPath.keys()].sort(), L.order.map(it => it.path).sort(), "where() finds only what's drawn");
+    if (places === "fixed") for (const it of L.order) { const a = place.get(it.id); assert(a && a.x === it.x && a.y === it.y && a.w === it.w, `${it.id} where the whole space puts it`); }
+  }
+  noErrors(w);
+  pass("(A2b) the touched view's layout: a box it doesn't draw is never made (no list, field or where() holds it), a folder's box shows while something drawn is in it (three deep too), fixed: every drawn box where the whole space puts it; packed: the same boxes");
+}
+
 console.log(`\n${passed} sections passed`);

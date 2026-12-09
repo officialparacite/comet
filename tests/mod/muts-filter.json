@@ -18,7 +18,7 @@
  ["F16 the comet's own box not kept", "view.js", "if (typeof at === \"string\") drawn.add(at);", ""],
  ["F17 deleted not by the last toucher", "view.js", "id === null ? who.length > 0 || e.did : last?.[0] === id", "true"],
  ["F18 packed ignored", "layout.js", "  if (V?.packed) pic = packedPic(pic, V);\n", ""],
- ["F19 fixed draws hidden boxes", "layout.js", "    for (const it of L[k]) if (shown(it)) kept.push(it); else gone.add(it);", "    for (const it of L[k]) kept.push(it);"],
+ ["F19 fixed draws hidden boxes", "layout.js", "  const drawsBox = (kind, path) => !keep || ups.has(path) || (kind !== \"card\" && keep.has(path));", "  const drawsBox = (kind, path) => true;"],
  ["F20 unlit boxes keep their color", "layout.js", "    if (V.lit && it.kind !== \"card\" && !V.lit.has(it.path)) {", "    if (false) {"],
  ["F21 dim heads keep a tail", "layout.js", "    if (!pr.outside && !c.rest && !c.dim) trail(c, pr);", "    if (!pr.outside && !c.rest) trail(c, pr);"],
  ["F22 no own count on the comet", "comets.js", "    const own = visible?.own?.get?.(c.id) ?? null;", "    const own = null;"],

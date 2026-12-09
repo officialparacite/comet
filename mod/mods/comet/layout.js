@@ -186,34 +186,32 @@ export function stripOf(pic, F, now, w, isSensitive = e => Boolean(e?.sensitive)
 }
 
 // ---- the visible set (view.js; contract.md, the comets pass): what's drawn of the picture.
+// The folders on the way to each path of KEEP (the files of one folder share them: worked out once per folder,
+// not once per file, which made the touched view's layout of 2,000 files 9 ms slower than the whole space's).
+export function upsOf(keep) {
+  const ups = new Set(), seen = new Set();
+  for (const p of keep) {
+    const d = parentOf(p);
+    if (seen.has(d)) continue;
+    seen.add(d);
+    for (const q of prefixes(d)) ups.add(q);
+  }
+  return ups;
+}
 // Packed: the picture with only the boxes drawn (a folded folder kept while something drawn is in it, and the
 // folders on their way), so only they are laid out.
-export function packedPic(pic, V) {
+export function packedPic(pic, V, ups = V?.boxes ? upsOf(V.boxes) : null) {
   if (!V?.boxes) return pic;
-  const keep = V.boxes, ups = new Set();
-  for (const p of keep) for (const q of prefixes(parentOf(p))) ups.add(q);
+  const keep = V.boxes;
   const files = (pic.files ?? []).filter(e => e && (e.folder && !e.folded ? ups.has(e.path) || keep.has(e.path) : keep.has(e.path) || (e.folded && ups.has(e.path))));
   return { ...pic, files, outside: (pic.outside ?? []).filter(e => e && keep.has(e.path)) };
 }
-// Fixed (and packed, after it): everything placed, only what V draws kept; the boxes it doesn't light drawn
-// plain; a touched box's life left (fade) dims it.
+// Fixed (and packed, after it): everything has its place, but a box V doesn't draw is never made (layout's
+// drawsBox: a folder's box shows while it holds something drawn); here the boxes V doesn't light are drawn
+// plain, and a touched box's life left (fade) dims it.
 export function keepVisible(L, V) {
   if (!V) return;
-  // (The folders something drawn is in, worked out once: a folder's box shows while it holds something drawn.)
-  const keep = V.boxes, ups = new Set();
-  if (keep) for (const p of keep) for (const q of prefixes(parentOf(p))) ups.add(q);
   const plain = it => { it.did = null; it.s = 0; it.hot = false; it.by = null; it.unlit = true; };
-  const shown = it => !keep || ups.has(it.path) || (it.kind !== "card" && keep.has(it.path));
-  const gone = new Set();
-  // (New lists, not splices: a splice a box made 2,000 files' layout twice as slow in Herdr's engine.)
-  for (const k of ["boxes", "oboxes", "cards"]) {
-    const kept = [];
-    for (const it of L[k]) if (shown(it)) kept.push(it); else gone.add(it);
-    L[k] = kept;
-  }
-  L.fields = L.fields.filter(f => !gone.has(L.byPath.get(f.path)));
-  L.order = L.order.filter(it => !gone.has(it));
-  for (const it of gone) if (L.byPath.get(it.path) === it) L.byPath.delete(it.path);
   const fields = new Map(L.fields.map(f => [f.path, f]));
   for (const it of L.order) {
     if (V.lit && it.kind !== "card" && !V.lit.has(it.path)) {
@@ -237,7 +235,10 @@ export function keepVisible(L, V) {
 export function layout(pic, o = {}) {
   // (The visible set, view.js: packed, only its boxes are laid out; fixed, all are, and only its own drawn.)
   const V = o.visible ?? null;
-  if (V?.packed) pic = packedPic(pic, V);
+  // (The boxes V draws, and the folders on their way: a box it doesn't draw keeps its place but isn't made.)
+  const keep = V?.boxes ?? null, ups = keep ? upsOf(keep) : null;
+  const drawsBox = (kind, path) => !keep || ups.has(path) || (kind !== "card" && keep.has(path));
+  if (V?.packed) pic = packedPic(pic, V, ups);
   // (The folders the layout folds: the box budget's and the folder budget's.)
   const now = o.now ?? pic.at ?? 0, folded = new Set(), byId = new Map((pic.procs ?? []).map(p => [p.id, p]));
   const nest = Number.isFinite(o.nest) && o.nest >= 1 ? o.nest : Infinity;
@@ -363,6 +364,7 @@ export function layout(pic, o = {}) {
   // (Each box the color of the process that touched it last: `by`, look.js touchColor.)
   const item = (o) => { o.by = lastBy(o.entry, byId); L.byPath.set(o.path, o); L.order.push(o); return o; };
   function placeFile(f, x, y, depth) {
+    if (!drawsBox("file", f.path)) return;
     const s = f.did ? bright(now - (f.last ?? 0)) : 0;
     const it = item({ kind: "file", id: `file:${f.path}`, path: f.path, name: baseName(f.path), x, y, w: TW, h: TH, entry: f,
       did: f.did ?? null, s, hot: Boolean(f.did) && now - (f.last ?? 0) < 1000, bar: share(f.score ?? 0, topFile), gone: f.gone ?? null,
@@ -409,6 +411,8 @@ export function layout(pic, o = {}) {
     if (depth === 0) {
       L.frame = { x, y, w: m.w, h: m.h, title: L.root ? `${pic.space?.folder ?? ""}/${L.root}` : pic.space?.folder ?? "" };
     } else {
+      // (A folder's box V doesn't draw: nothing under it is drawn either.)
+      if (!drawsBox(m.folded ? "folded" : "card", n.path)) return;
       const e = m.folded ? m.e : (n.entry ?? { path: n.path, folder: true });
       const did = e.did ?? null, s = did ? bright(now - (e.last ?? 0)) : 0;
       const it = item({ kind: m.folded ? "folded" : "card", id: `dir:${n.path}`, path: n.path, name: baseName(n.path), x, y, w: m.w, h: m.h,
@@ -438,6 +442,7 @@ export function layout(pic, o = {}) {
   const by = frame.h + BAND_GAP, bh = orows ? BAND_TITLE + gridH(orows) + BAND_BOTTOM : BAND_TITLE + BAND_BOTTOM / 2;
   L.band = { x: GUT, y: by, w: bw, h: bh, hidden: pic.hidden_reads ?? 0 };
   outs.forEach((f, i) => {
+    if (!drawsBox("out", f.path)) return;
     const x = GUT + FRAME_IN + (i % ocols) * (ow + HG), y = by + BAND_TITLE + Math.floor(i / ocols) * (OTH + VG);
     const s = bright(now - (f.last ?? 0));
     const it = item({ kind: "out", id: `out:${f.path}`, path: f.path, name: f.path, x, y, w: ow, h: OTH, entry: f, did: f.did ?? "read", s,

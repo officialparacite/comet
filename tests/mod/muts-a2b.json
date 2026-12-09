@@ -1,0 +1,10 @@
+[
+ ["comment only (must survive)", "layout.js", "// (A folder's box V doesn't draw: nothing under it is drawn either.)", "// (A folder's box V doesn't draw: nothing under it is drawn, either.)"],
+ ["L1 a hidden file made anyway", "layout.js", "    if (!drawsBox(\"file\", f.path)) return;", ""],
+ ["L2 a hidden folder's box made anyway", "layout.js", "      if (!drawsBox(m.folded ? \"folded\" : \"card\", n.path)) return;", ""],
+ ["L3 a hidden outside box made anyway", "layout.js", "    if (!drawsBox(\"out\", f.path)) return;", ""],
+ ["L4 a folder's box hidden though a file in it is drawn", "layout.js", "  const drawsBox = (kind, path) => !keep || ups.has(path) || (kind !== \"card\" && keep.has(path));", "  const drawsBox = (kind, path) => !keep || (kind !== \"card\" && keep.has(path));"],
+ ["L5 the folders on the way: only the first file's", "layout.js", "    if (seen.has(d)) continue;", "    if (seen.size) continue;"],
+ ["L6 the folders on the way: the parent only", "layout.js", "    for (const q of prefixes(d)) ups.add(q);", "    ups.add(d);"],
+ ["L7 packed: its own folders on the way not used", "layout.js", "  if (V?.packed) pic = packedPic(pic, V, ups);", "  if (V?.packed) pic = packedPic(pic, V, new Set());"]
+]
