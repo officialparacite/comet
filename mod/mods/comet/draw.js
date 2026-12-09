@@ -491,8 +491,11 @@ export function topBar(T, act) {
   // (A bar too narrow for them and the path's first part uncut (pathEl caps a part at 45% of its room) or PATH_MIN:
   // the field goes to its magnifier first, then the kind chips (e's menu and the keys stay), then the whole-space
   // button, then the magnifier (f still opens the field; while typing or with a search it stays).)
-  const base = W - T.left - rightW - gap - 8 * U, first = (T.parts ?? [])[0];
-  const firstW = first ? (textW(first.label, pane ? 13 * U : 17 * U) + 12 * U) / 0.45 : 0, keepPath = Math.min(Math.max(PATH_MIN, firstW), Math.max(0, base - 40 * U));
+  // (The path whole where the bar can: its parts at their sizes, with the chevrons between them.)
+  const base = W - T.left - rightW - gap - 8 * U, parts = T.parts ?? [], first = parts[0];
+  const firstW = first ? (textW(first.label, pane ? 13 * U : 17 * U) + 12 * U) / 0.45 : 0;
+  const whole = parts.reduce((a, p, i) => a + textW(p.label, i === 0 ? (pane ? 13 : 17) * U : (pane ? 12 : 14) * U) + 12 * U, 0) + Math.max(0, parts.length - 1) * 20 * U;
+  const keepPath = Math.min(Math.max(PATH_MIN, firstW, whole), Math.max(0, base - 40 * U));
   let fl = [], flW = 0;
   const kept = Boolean(T.filters?.typing || T.filters?.find);
   if (T.filters) for (const level of kept ? [0, 1, 2, 3] : [0, 1, 2, 3, 4]) {

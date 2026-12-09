@@ -524,7 +524,7 @@
  [
   "T19 the eye's spot the canvas's",
   "canvas.js",
-  "const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE;",
+  "const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);",
   "const nw = nestWidths(this.m.nav.nestNow())[n];"
  ],
  [
@@ -536,8 +536,8 @@
  [
   "T21 the eye not redrawn as it changes",
   "main.js",
-  "/${plan}/${this.nav.all}` : \"\";",
-  "/${plan}` : \"\";"
+  "/${plan}/${this.nav.all}/${this.canvas.countShows()}",
+  "/${plan}/${this.canvas.countShows()}"
  ],
  [
   "T22 the eye left out of its room",

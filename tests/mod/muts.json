@@ -446,7 +446,7 @@
  [
   "3 a part gone from the map keeps its words",
   "main.js",
-  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));\n",
+  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu):|band$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole)$)/.test(h.el) || here.has(h.el));\n",
   ""
  ],
  [
@@ -590,8 +590,8 @@
  [
   "11 a failed change's words stay",
   "settings.js",
-  "if (a.ok && a.answer.kind === \"settings\") { this.answer = a.answer; this.problem = null; }",
-  "if (a.ok && a.answer.kind === \"settings\") { this.answer = a.answer; }"
+  "      this.answer = a.answer; this.problem = null;\n",
+  "      this.answer = a.answer;\n"
  ],
  [
   "12 a folder's count without its folded folders",
@@ -1064,8 +1064,8 @@
  [
   "F45 the alert count never dropped",
   "main.js",
-  "top-(missed|alerts)$)/.test(h.el)",
-  "top-missed$)/.test(h.el)"
+  "top-(missed|alerts|find|whole)$)/.test(h.el)",
+  "top-(missed|find|whole)$)/.test(h.el)"
  ],
  [
   "F46 the alert count dropped though drawn",
