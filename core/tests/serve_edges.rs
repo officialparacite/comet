@@ -472,12 +472,14 @@ fn a_kept_terminals_new_shell_and_its_labels_are_read_again() {
     f.herdr_event("events.jsonl", change("labels", "t1", 3, json!({})));
     f.next_until(&q, |r| circle(r, "cat").is_some_and(|c| c["tab"] == "2"));
     assert_eq!(gets(&f), 2);
-    // Lost, and a kind hc may add one day: read again too.
-    for (seq, what) in [(4, "lost"), (5, "a_kind_hc_may_add")] {
-        let n = gets(&f);
-        f.herdr_event("events.jsonl", change(what, "t1", seq, json!({})));
-        wait_for(what, Duration::from_secs(3), || gets(&f) == n + 1);
-    }
+    // Lost, and a kind hc may add one day: read again too, once for the two
+    // coming together.
+    let n = gets(&f);
+    f.herdr_event("events.jsonl", change("lost", "t1", 4, json!({})));
+    f.herdr_event("events.jsonl", change("a_kind_hc_may_add", "t1", 5, json!({})));
+    wait_for("read again", Duration::from_secs(3), || gets(&f) > n);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(gets(&f), n + 1, "one read for both");
     // What a picture doesn't show: nothing read.
     let n = gets(&f);
     for (seq, what) in [(6, "status"), (7, "turn"), (8, "title"), (9, "size"), (10, "keep")] {
@@ -511,6 +513,9 @@ fn a_missed_snapshot_replaces_what_serve_knew() {
     assert_eq!(f.status()["herdr"]["terminals"], 2);
     f.herdr_event("events.jsonl", change("removed", "t3", 101, json!({})));
     wait_for("t3 removed", Duration::from_secs(3), || f.status()["herdr"]["terminals"] == 1);
+    // Dropped changes and no snapshot with them: hc events is started again for one.
+    f.herdr_event("events.jsonl", json!({"jsonrpc": "2.0", "method": "missed", "params": {"seq": 200}}));
+    wait_for("hc events started again", Duration::from_secs(5), || f.calls("hc", "events --json") == 2);
     assert!(f.stop().success());
 }
 
