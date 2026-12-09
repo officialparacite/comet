@@ -381,6 +381,26 @@ fn status(m: &Mac) -> Value {
     serde_json::from_str(&a).unwrap()
 }
 
+/// Undoes what a test did to the fake Mac even when the test fails: a
+/// folder made unreadable is made readable again (so the Mac's folder can
+/// be removed), a serve the test started is killed.
+enum Undo {
+    Mode(PathBuf),
+    Kill(std::process::Child),
+}
+
+impl Drop for Undo {
+    fn drop(&mut self) {
+        match self {
+            Undo::Mode(p) => fake::chmod(p, 0o755),
+            Undo::Kill(c) => {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+        }
+    }
+}
+
 /// Part R's doctor and part L's listing: the agent's real serve lists three
 /// spaces watched all the time, one whole, one cut by a cap (60 files in a
 /// git-ignored folder, counted to 50 here), one whose folder it can't read;
@@ -407,6 +427,7 @@ fn doctor_reads_a_real_serves_cut_and_failed_listings_through_the_socket() {
         assert!(o.status.success(), "{}", said(&o));
     }
     fake::chmod(&locked, 0o000);
+    let _readable = Undo::Mode(locked.clone());
     load_agent(&m, &[("COMET_LIST_PER_FOLDER", std::path::Path::new("50"))]);
     wait_for("the agent's serve", Duration::from_secs(10), || {
         comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
@@ -419,7 +440,6 @@ fn doctor_reads_a_real_serves_cut_and_failed_listings_through_the_socket() {
     let s = status(&m);
     let (p, b, l) = (listing(&s, "sp1"), listing(&s, "sp2"), listing(&s, "sp3"));
     let d = doctor(&m, &["--quick"], &[]);
-    fake::chmod(&locked, 0o755);
     assert_eq!((p["state"].as_str(), b["state"].as_str(), l["state"].as_str()), (Some("done"), Some("cut"), Some("failed")), "{s}");
     let c = get(&d, "spaces' folders");
     assert_eq!(c["ok"], false, "{c}");
@@ -448,7 +468,7 @@ fn the_agents_serve_beside_another_ends_well_at_once_and_doctor_says_how_to_star
     let m = Mac::new();
     bare_run(&m);
     let other = m.root.join("state2");
-    let mut foreign = m.command(BIN).arg("serve").env("COMET_STATE", &other).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let foreign = Undo::Kill(m.command(BIN).arg("serve").env("COMET_STATE", &other).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
     wait_for("the other serve", Duration::from_secs(10), || {
         comet_core::proto::ask(&other.join("sock"), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
     });
@@ -461,8 +481,7 @@ fn the_agents_serve_beside_another_ends_well_at_once_and_doctor_says_how_to_star
     std::thread::sleep(Duration::from_millis(1_000));
     let p = printed();
     let d = doctor(&m, &["--quick"], &[]);
-    let _ = foreign.kill();
-    let _ = foreign.wait();
+    drop(foreign);
     assert!(took < Duration::from_secs(4), "it waited {took:?} for the pipe lock");
     assert!(p.contains("\truns = 1\n") && p.contains("state = not running"), "not started again: {p}");
     let a = say(&d, "launch agent");
