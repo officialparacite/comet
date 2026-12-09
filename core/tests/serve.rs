@@ -953,3 +953,196 @@ fn open_and_close_wait_for_herdr_as_serve_starts() {
     assert_eq!(opened(&g.run_ok(&["open", "--space", "sp1"]).unwrap()), sp1(0));
     assert!(g.stop().success());
 }
+
+// ---------------------------------------------------------------- where the third fix pass and the redesign meet
+
+/// Herdr's spaces with a third one, `slow` (sp3, no terminal): its folder
+/// (made here, with src/x.rs) is the one macOS asks the owner about in these
+/// tests, its lookup held up by `$COMET_SLOW_FOLDER`.
+fn slow_space(f: &Fake) -> PathBuf {
+    let slow = f.root.join("slow");
+    std::fs::create_dir_all(slow.join("src")).unwrap();
+    std::fs::write(slow.join("src/x.rs"), "").unwrap();
+    let ls = json!({"spaces": [
+        {"id": "sp1", "name": "p", "folder": f.proj.display().to_string(), "machine": null, "active": true,
+         "tabs": [{"id": "tb1", "name": "1", "active": true, "terminals": [{"terminal": "t1"}]}]},
+        {"id": "sp2", "name": "remote", "folder": "/srv/x", "machine": "box", "active": false, "tabs": []},
+        {"id": "sp3", "name": "slow", "folder": slow.display().to_string(), "machine": null, "active": false, "tabs": []}], "recent": []});
+    std::fs::write(f.herdr.join("ls.json"), ls.to_string()).unwrap();
+    slow
+}
+
+fn sp3(unseen: u64) -> Vec<(String, String, u64)> {
+    vec![("sp3".to_string(), "slow".to_string(), unseen)]
+}
+
+/// serve, with sp3's folder taking 6 s to look up (macOS asking the owner).
+fn start_slow(f: &mut Fake, slow: &Path) {
+    f.start_with(&[("COMET_SLOW_FOLDER", slow.to_str().unwrap()), ("COMET_SLOW_FOLDER_MS", "6000"), ("COMET_LISTING_MS", "500")]);
+    wait_for("Herdr read", Duration::from_secs(5), || f.status()["herdr"]["ready"] == true);
+}
+
+/// sp3's `next`: `io`, saying its folder is still being looked for.
+fn still_looked_for(f: &Fake) {
+    let (ok, v) = f.run(&["next", "--space", "sp3", "--wait", "0.3"]);
+    assert!(!ok && v["code"] == "io", "{v}");
+    assert!(v["message"].as_str().unwrap().contains("still looking for the space's folder"), "{v}");
+}
+
+/// A child ended if the test stops early (an assert that failed).
+struct Killed(Option<Child>);
+
+impl Drop for Killed {
+    fn drop(&mut self) {
+        if let Some(mut c) = self.0.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+fn inode_of(p: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(p).ok().map(|m| m.ino())
+}
+
+/// The third fix pass looks each space's folder up off the engine's thread
+/// and watches no space before its folder is known; the redesign keeps a
+/// space open from `open` to `close`. A space opened while its folder is
+/// still being looked for is open at once (listed, nothing unseen), stays
+/// open past the 25 s rule (1.5 s here) though nothing is pictured, answers
+/// `next` with `io` saying why, shows in status with the pipes' lock beside
+/// it, and is watched (the want file, a picture saying open) once its folder
+/// is known; `close` lets this serve's want file go.
+#[test]
+fn merge_an_open_space_whose_folder_is_looked_for_stays_open_and_answers_io() {
+    let mut f = Fake::new("merge-open-slow");
+    let slow = slow_space(&f);
+    let t = Instant::now();
+    start_slow(&mut f, &slow);
+    let want = f.run.join("user/want");
+    let q = Instant::now();
+    let o = f.run_ok(&["open", "--space", "sp3"]).unwrap();
+    assert_eq!(opened(&o), sp3(0));
+    assert!(q.elapsed() < Duration::from_secs(2), "open answered after {:?}", q.elapsed());
+    // Past the idle time: open, not watched, saying why; nothing watched yet.
+    std::thread::sleep(Duration::from_millis(2_000));
+    let s = f.status();
+    assert_eq!(s["pipe_lock"], "held", "{s}");
+    let st = s["spaces"].as_array().unwrap().iter().find(|x| x["id"] == "sp3").unwrap().clone();
+    assert_eq!((st["open"].as_bool(), st["watched"].as_bool(), st["listing"]["state"].as_str()), (Some(true), Some(false), Some("listing")), "{st}");
+    assert!(st["listing"]["why"].as_str().unwrap().contains("macOS may be asking"), "{st}");
+    assert!(!want.exists(), "no watcher wanted while the only open space's folder is looked for");
+    still_looked_for(&f);
+    assert_eq!(opened(&f.run_ok(&["open"]).unwrap()), sp3(0), "still open");
+    assert!(t.elapsed() < Duration::from_millis(5_500), "the test was too slow to see the lookup wait: {:?}", t.elapsed());
+    // Its folder known (6 s on): watched, the want file made, pictured as open.
+    wait_for("sp3 watched", Duration::from_secs(10), || status_of(&f, "sp3")["watched"] == true);
+    wait_for("the want file", Duration::from_secs(3), || want.exists());
+    let (ok, p) = f.run(&["next", "--space", "sp3", "--wait", "1"]);
+    assert!(ok && p["kind"] == "picture" && p["space"]["open"] == true, "{p}");
+    assert!(find(&p, "files", "src/x.rs").is_some(), "{p}");
+    assert_eq!(opened(&f.run_ok(&["open"]).unwrap()), sp3(0));
+    // Closed: watched no more, this serve's own want file gone.
+    assert_eq!(opened(&f.run_ok(&["close", "--space", "sp3"]).unwrap()), []);
+    wait_for("the want file gone", Duration::from_secs(3), || !want.exists());
+    assert_eq!(status_of(&f, "sp3")["watched"], false);
+    assert!(f.stop().success());
+}
+
+/// The redesign reads open.json as serve starts (`restore_open`), before
+/// Herdr is read; the third fix pass looks each folder up on a thread of
+/// its own. After a restart, a monitor whose space's folder macOS holds up
+/// is open at once as it was (`since` kept), and nothing waits for the
+/// lookup: status answers at once, the other space is pictured, the 25 s
+/// rule closes nothing, its `next` answers `io`; it's watched once its
+/// folder is known.
+#[test]
+fn merge_a_space_open_across_a_restart_waits_for_its_folder_off_the_engines_thread() {
+    let mut f = Fake::new("merge-restart-slow");
+    let slow = slow_space(&f);
+    f.start();
+    wait_for("Herdr read", Duration::from_secs(5), || f.status()["herdr"]["ready"] == true);
+    let o = f.run_ok(&["open", "--space", "sp3"]).unwrap();
+    assert_eq!(opened(&o), sp3(0));
+    wait_for("sp3 watched", Duration::from_secs(5), || status_of(&f, "sp3")["watched"] == true);
+    assert!(f.stop().success());
+    // Started again, sp3's folder taking 6 s to look up.
+    let t = Instant::now();
+    start_slow(&mut f, &slow);
+    let q = Instant::now();
+    assert_eq!(f.run_ok(&["open"]).unwrap(), o, "open as it was");
+    assert!(q.elapsed() < Duration::from_secs(2), "open answered after {:?}", q.elapsed());
+    let p = f.next(&["--wait", "3"]);
+    assert_eq!(p["space"]["id"], "sp1", "the other space pictured meanwhile");
+    std::thread::sleep(Duration::from_millis(1_800));
+    let q = Instant::now();
+    let st = status_of(&f, "sp3");
+    assert!(q.elapsed() < Duration::from_millis(500), "status answered after {:?}", q.elapsed());
+    assert_eq!((st["open"].as_bool(), st["watched"].as_bool(), st["listing"]["state"].as_str()), (Some(true), Some(false), Some("listing")), "{st}");
+    still_looked_for(&f);
+    assert!(t.elapsed() < Duration::from_millis(5_500), "the test was too slow to see the lookup wait: {:?}", t.elapsed());
+    // Its folder known: watched, open still, pictured as open.
+    wait_for("sp3 watched", Duration::from_secs(10), || status_of(&f, "sp3")["watched"] == true);
+    let (ok, p) = f.run(&["next", "--space", "sp3", "--wait", "1"]);
+    assert!(ok && p["kind"] == "picture" && p["space"]["open"] == true, "{p}");
+    assert_eq!(f.run_ok(&["open"]).unwrap(), o);
+    assert!(f.stop().success());
+}
+
+/// The third fix pass: only the serve that holds the pipe lock makes or
+/// removes want files (one beside it, with a state folder of its own, reads
+/// no pipe and runs on); the redesign: `close` lets a space's watcher go. A
+/// serve without the lock that opens and closes a space, then stops, leaves
+/// the reader's want file as it was; the reader's own `close` removes it.
+#[test]
+fn merge_close_on_a_serve_without_the_pipe_lock_leaves_the_readers_want_file() {
+    let mut f = Fake::new("merge-close-busy");
+    f.start();
+    wait_for("Herdr read", Duration::from_secs(5), || f.status()["herdr"]["ready"] == true);
+    let want = f.run.join("user/want");
+    assert_eq!(opened(&f.run_ok(&["open", "--space", "sp1"]).unwrap()), sp1(0));
+    wait_for("the want file", Duration::from_secs(5), || want.exists());
+    let before = inode_of(&want);
+    // A serve with a state folder of its own (the live check's).
+    let state2 = f.root.join("state2");
+    let log = std::fs::File::create(f.root.join("serve2.log")).unwrap();
+    let mut other = Killed(Some(f.command(&["serve"]).env("COMET_STATE", &state2).stdout(Stdio::null()).stderr(log).spawn().unwrap()));
+    let status2 = || {
+        let a = comet_core::proto::ask(&state2.join("sock"), &comet_core::proto::Request::Status, Duration::from_secs(2)).ok()?;
+        serde_json::from_str::<Value>(&a).ok()
+    };
+    let run2 = |args: &[&str]| {
+        let out = f.command(args).env("COMET_STATE", &state2).output().unwrap();
+        let v: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+        (out.status.success(), v)
+    };
+    wait_for("the other serve", Duration::from_secs(10), || status2().is_some_and(|s| s["herdr"]["ready"] == true));
+    // It opens sp1: watched (its own listing), reading no pipe, wanting no watcher.
+    let (ok, o) = run2(&["open", "--space", "sp1"]);
+    assert!(ok, "{o}");
+    assert_eq!(opened(&o), sp1(0));
+    let sp1_watched = |s: &Value| s["spaces"].as_array().unwrap().iter().any(|x| x["id"] == "sp1" && x["watched"] == true && x["open"] == true);
+    wait_for("sp1 watched by the other serve", Duration::from_secs(5), || status2().is_some_and(|s| sp1_watched(&s)));
+    let s = status2().unwrap();
+    assert_eq!(s["pipe_lock"], "busy", "{s}");
+    assert!(s["kinds"].as_array().unwrap().iter().all(|k| k["reading"] == false && k["wanted"] == false), "{s}");
+    // It closes sp1, then stops: the reader's want file stays as it was.
+    let (ok, c) = run2(&["close", "--space", "sp1"]);
+    assert!(ok, "{c}");
+    assert_eq!(opened(&c), []);
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(inode_of(&want), before, "the reader's want file stays after the other's close");
+    let mut c = other.0.take().unwrap();
+    assert!(Command::new("/bin/kill").args(["-TERM", &c.id().to_string()]).status().unwrap().success());
+    assert!(c.wait().unwrap().success());
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(inode_of(&want), before, "and after it stopped");
+    let s = f.status();
+    let events = s["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "events").unwrap().clone();
+    assert_eq!((s["pipe_lock"].as_str(), events["wanted"].as_bool(), events["remade"].as_u64()), (Some("held"), Some(true), Some(0)), "{s}");
+    // The reader's own close: its want file goes.
+    assert_eq!(opened(&f.run_ok(&["close", "--space", "sp1"]).unwrap()), []);
+    wait_for("the want file gone", Duration::from_secs(3), || !want.exists());
+    assert!(f.stop().success());
+}
