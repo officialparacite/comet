@@ -1,27 +1,39 @@
 //! `comet-core doctor`: checks every piece of comet and says plainly what's
-//! missing (the contract): the watcher's jobs, its folder, pipes and want
-//! folder with their owners and modes, events coming once a want file is
-//! there (eslogger's Full Disk Access), Herdr answering, the state folder,
-//! the engine running, the launch agent, the installed link, the settings.
+//! missing (the contract): the watcher's jobs (their files in
+//! /Library/LaunchDaemons and what launchd loaded), its folder, pipes and
+//! want folder with their owners and modes, the errors eslogger wrote, the
+//! state folder, the engine and its launch agent (loaded, running, its last
+//! exit code), events coming once a want file is there (eslogger's Full Disk
+//! Access), each open or always-on space's folder listed, Herdr answering,
+//! the installed copy and its link, the settings.
 //!
-//! To see events come it asks a running serve to probe (serve wants the
-//! watcher a few seconds); with no serve it opens the pipe and makes the
-//! want file itself for a few seconds, and removes it after. `--quick`
-//! skips that check. Tests point every place elsewhere (paths.rs) and say
-//! which uid counts as root through `$COMET_ROOT_UID`.
+//! launchd says what it loaded through `launchctl print` (no sudo needed),
+//! the files what they ask for through `plutil`. To see events come it asks
+//! a running serve to probe (serve wants the watcher a few seconds); with no
+//! serve it opens the pipe and makes the want file itself for a few seconds,
+//! and removes it after. `--quick` skips that check and says so. Tests point
+//! every place elsewhere (paths.rs), name a fake launchctl through
+//! `$COMET_LAUNCHCTL` and say which uid counts as root through
+//! `$COMET_ROOT_UID`.
 use crate::paths::{self, Paths, PIPES};
 use crate::proto::{self, Request};
-use crate::settings::{Always, Platform, Settings, KINDS};
+use crate::settings::{Always, Platform, Settings};
 use serde::Serialize;
 use serde_json::Value;
 use std::io::Read;
-use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Check {
     pub name: &'static str,
     pub ok: bool,
+    /// Not checked this time (`--quick`, or serve isn't running): `ok` is
+    /// false then, since nothing was seen to be fine.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub skipped: bool,
     pub say: String,
 }
 
@@ -33,6 +45,8 @@ pub struct Options {
     pub wait: Duration,
     /// Who counts as root (0; tests name their own uid).
     pub root: u32,
+    /// launchctl (`/bin/launchctl`; tests name a fake).
+    pub launchctl: PathBuf,
 }
 
 impl Options {
@@ -42,16 +56,51 @@ impl Options {
             events,
             wait: Duration::from_millis(num("COMET_PROBE_MS").unwrap_or(8_000)),
             root: num("COMET_ROOT_UID").map(|u| u as u32).unwrap_or(0),
+            launchctl: std::env::var_os("COMET_LAUNCHCTL").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/bin/launchctl".into()),
         }
     }
 }
 
 fn check(name: &'static str, ok: bool, say: impl Into<String>) -> Check {
-    Check { name, ok, say: say.into() }
+    Check { name, ok, skipped: false, say: say.into() }
+}
+
+fn skipped(name: &'static str, say: impl Into<String>) -> Check {
+    Check { name, ok: false, skipped: true, say: say.into() }
 }
 
 fn mode(m: &std::fs::Metadata) -> u32 {
     m.permissions().mode() & 0o777
+}
+
+/// The watcher's jobs in /Library/LaunchDaemons, in the order the install
+/// paste loads them.
+pub const JOBS: [&str; 7] = ["comet.pipes", "comet.watch", "comet.watch.close", "comet.watch.write", "comet.watch.readdir", "comet.watch.stat", "comet.stop"];
+
+/// The jobs every install has (the others are a kind each).
+const NEEDED: [&str; 3] = ["comet.pipes", "comet.watch", "comet.stop"];
+
+/// The watcher's job of a kind (`events`: the default kinds).
+fn job_of(kind: &str) -> String {
+    if kind == "events" {
+        "comet.watch".to_string()
+    } else {
+        format!("comet.watch.{kind}")
+    }
+}
+
+/// Where comet-core's installed copy is (the contract): outside the folders
+/// macOS protects, so launchd may run it.
+pub fn libexec(paths: &Paths) -> PathBuf {
+    paths.home.join(".local/libexec/comet")
+}
+
+/// A path as people write it: `~/...` under the home folder.
+fn tilde(p: &Path, home: &Path) -> String {
+    match p.strip_prefix(home) {
+        Ok(rest) if home != Path::new("/") => format!("~/{}", rest.display()),
+        _ => p.display().to_string(),
+    }
 }
 
 /// The kinds settings.json switches on (the defaults when it can't be read).
@@ -60,40 +109,474 @@ fn kinds_on(paths: &Paths) -> Vec<String> {
     Settings::load_or_default(&paths.settings(), platform).map(|s| s.kinds).unwrap_or_default()
 }
 
+/// A program's exit code, stdout and stderr, within `limit` (killed after).
+fn run_full(program: &Path, args: &[&str], limit: Duration) -> std::io::Result<(Option<i32>, String, String)> {
+    let mut child = crate::run::spawn(Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))?;
+    let take = |r: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut s = Vec::new();
+            if let Some(mut r) = r {
+                let _ = r.read_to_end(&mut s);
+            }
+            String::from_utf8_lossy(&s).into_owned()
+        })
+    };
+    let out = take(child.stdout.take().map(|r| Box::new(r) as Box<dyn Read + Send>));
+    let err = take(child.stderr.take().map(|r| Box::new(r) as Box<dyn Read + Send>));
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        if let Some(s) = child.try_wait()? {
+            break s;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "it took too long"));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    Ok((status.code(), out.join().unwrap_or_default(), err.join().unwrap_or_default()))
+}
+
+/// A job as `launchctl print` shows it.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Job {
+    /// `running`, `not running`, `spawn scheduled` (waiting to start again).
+    pub state: String,
+    pub pid: Option<u64>,
+    pub runs: u64,
+    /// `last exit code = ...`: `0`, `1`, `78: EX_CONFIG`, `(never exited)`.
+    pub exit: Option<String>,
+    /// `last terminating signal = ...`: `Terminated: 15`.
+    pub signal: Option<String>,
+    pub arguments: Vec<String>,
+    pub properties: String,
+}
+
+impl Job {
+    /// How it last ended, in launchctl's words (`exit code 1`, `Killed: 9`).
+    fn ended(&self) -> String {
+        match (&self.exit, &self.signal) {
+            (_, Some(s)) => s.clone(),
+            (Some(e), None) => format!("exit code {e}"),
+            (None, None) => "never".to_string(),
+        }
+    }
+
+    /// It ended badly last time: an exit code other than 0, or a signal.
+    fn failed(&self) -> bool {
+        self.signal.is_some() || self.exit.as_deref().is_some_and(|e| e != "0" && e != "(never exited)")
+    }
+}
+
+/// Reads `launchctl print`'s lines: `\tkey = value` at the top level, and
+/// the `\targuments = {` block, one `\t\t<argument>` a line, up to `\t}`.
+pub fn parse_print(text: &str) -> Job {
+    let mut job = Job::default();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.strip_prefix('\t') else { continue };
+        if rest.starts_with('\t') {
+            continue;
+        }
+        if rest == "arguments = {" {
+            for a in lines.by_ref() {
+                if a == "\t}" {
+                    break;
+                }
+                job.arguments.push(a.strip_prefix("\t\t").unwrap_or(a).to_string());
+            }
+            continue;
+        }
+        let Some((key, value)) = rest.split_once(" = ") else { continue };
+        match key {
+            "state" => job.state = value.to_string(),
+            "pid" => job.pid = value.parse().ok(),
+            "runs" => job.runs = value.parse().unwrap_or(0),
+            "last exit code" => job.exit = Some(value.to_string()),
+            "last terminating signal" => job.signal = Some(value.to_string()),
+            "properties" => job.properties = value.to_string(),
+            _ => {}
+        }
+    }
+    job
+}
+
+/// What launchd has loaded under a target (`system/comet.stop`,
+/// `gui/501/comet.engine`).
+#[derive(Debug)]
+enum Print {
+    Loaded(Job),
+    NotLoaded,
+    Failed(String),
+}
+
+fn print_job(launchctl: &Path, target: &str) -> Print {
+    match run_full(launchctl, &["print", target], Duration::from_secs(5)) {
+        Err(e) => Print::Failed(format!("launchctl can't be run ({e})")),
+        Ok((Some(0), out, _)) => Print::Loaded(parse_print(&out)),
+        Ok((_, _, err)) if err.contains("Could not find service") => Print::NotLoaded,
+        Ok((code, _, err)) => Print::Failed(format!(
+            "`launchctl print {target}` failed ({}): {}",
+            code.map_or("killed".to_string(), |c| format!("exit code {c}")),
+            err.lines().last().unwrap_or("no message")
+        )),
+    }
+}
+
+/// A key of a job file as plutil reads it (any plist format): `json` for
+/// an array or a dictionary, `raw` for a string or a number (plutil's JSON
+/// refuses a lone value).
+fn plist_key(file: &Path, key: &str, format: &str) -> Option<String> {
+    let f = file.to_str()?;
+    crate::run::output(Path::new("/usr/bin/plutil"), &["-extract", key, format, "-o", "-", f], Duration::from_secs(5)).ok()
+}
+
+fn program_arguments(file: &Path) -> Option<Vec<String>> {
+    let v: Value = serde_json::from_str(plist_key(file, "ProgramArguments", "json")?.trim()).ok()?;
+    v.as_array()?.iter().map(|a| a.as_str().map(String::from)).collect()
+}
+
+/// The words of a script's first `for NAME in WORDS;` (comet.pipes' kinds,
+/// comet.stop's `job:want-file` pairs).
+fn for_words(script: &str) -> Vec<String> {
+    let mut at = 0;
+    while let Some(i) = script[at..].find("for ") {
+        let start = at + i;
+        at = start + 4;
+        if start > 0 && !matches!(script.as_bytes()[start - 1], b' ' | b';' | b'\n') {
+            continue;
+        }
+        let Some((_, rest)) = script[at..].split_once(" in ") else { break };
+        let words = rest.split(';').next().unwrap_or_default();
+        return words.split_whitespace().map(String::from).collect();
+    }
+    Vec::new()
+}
+
+fn names(v: &[String]) -> String {
+    v.join(", ")
+}
+
+/// The watcher's jobs: their files (root's, writable by root alone) and
+/// what launchd loaded (every job, loaded or not, and with the arguments of
+/// its file; comet.stop stopping, and comet.pipes making the pipe of, every
+/// kind installed).
+fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
+    let daemons = paths.daemons.display().to_string();
+    let (mut missing, mut loose, mut unloaded, mut orphans, mut differ, mut errors) = (vec![], vec![], vec![], vec![], vec![], vec![]);
+    let mut loaded = std::collections::HashMap::new();
+    for label in JOBS {
+        let file = paths.daemons.join(format!("{label}.plist"));
+        let meta = std::fs::metadata(&file).ok();
+        let print = print_job(&o.launchctl, &format!("system/{label}"));
+        if let Some(m) = &meta {
+            if m.uid() != o.root || mode(m) & 0o022 != 0 {
+                loose.push(label.to_string());
+            }
+        }
+        match (meta.is_some(), print) {
+            (_, Print::Failed(e)) => {
+                if !errors.contains(&e) {
+                    errors.push(e);
+                }
+            }
+            (true, Print::Loaded(job)) => {
+                if program_arguments(&file).is_none_or(|a| a != job.arguments) {
+                    differ.push(label.to_string());
+                }
+                loaded.insert(label, job);
+            }
+            (true, Print::NotLoaded) => unloaded.push(label.to_string()),
+            (false, Print::Loaded(job)) => {
+                orphans.push(label.to_string());
+                loaded.insert(label, job);
+            }
+            (false, Print::NotLoaded) if NEEDED.contains(&label) => missing.push(label.to_string()),
+            (false, Print::NotLoaded) => {}
+        }
+    }
+    // The kinds installed: their job's file is there.
+    let installed: Vec<&str> = PIPES.iter().copied().filter(|k| paths.job(k).exists()).collect();
+    let script = |label: &str| loaded.get(label).map(|j: &Job| j.arguments.join(" "));
+    let mut unstopped = Vec::new();
+    if let Some(s) = script("comet.stop") {
+        let pairs = for_words(&s);
+        let want = |k: &str| paths.want(k).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        unstopped = installed.iter().map(|k| (job_of(k), want(k))).filter(|(j, w)| !pairs.contains(&format!("{j}:{w}"))).map(|(j, _)| j).collect();
+    }
+    let mut unmade = Vec::new();
+    if let Some(s) = script("comet.pipes") {
+        let kinds = for_words(&s);
+        unmade = installed.iter().filter(|k| !kinds.iter().any(|w| w == *k)).map(|k| format!("{k}.pipe")).collect();
+    }
+    // comet.pipes is a script that ends by itself: its last run should have
+    // ended well (the watchers end by TERM from comet.stop: no matter).
+    let pipes_ended = loaded.get("comet.pipes").filter(|j| j.failed()).map(|j| j.ended());
+    let not_installed: Vec<String> = on.iter().filter(|k| !installed.contains(&k.as_str())).cloned().collect();
+    let mut parts = Vec::new();
+    if !errors.is_empty() {
+        parts.push(errors.join("; "));
+    }
+    if !missing.is_empty() {
+        parts.push(format!("{} not in {daemons}", names(&missing)));
+    }
+    if !loose.is_empty() {
+        parts.push(format!("{} in {daemons} should be root's and writable by root alone", names(&loose)));
+    }
+    if !unloaded.is_empty() {
+        parts.push(format!("{}: the file is there but launchd hasn't loaded it", names(&unloaded)));
+    }
+    if !orphans.is_empty() {
+        parts.push(format!("{}: loaded, but the file is gone from {daemons}", names(&orphans)));
+    }
+    if !differ.is_empty() {
+        parts.push(format!("{}: loaded with other arguments than the file (an older install)", names(&differ)));
+    }
+    if !unstopped.is_empty() {
+        parts.push(format!("comet.stop, as loaded, doesn't stop {}", names(&unstopped)));
+    }
+    if !unmade.is_empty() {
+        parts.push(format!("comet.pipes, as loaded, doesn't make {}", names(&unmade)));
+    }
+    if let Some(e) = pipes_ended {
+        parts.push(format!("comet.pipes' last run ended with {e} (its pipes may be missing)"));
+    }
+    if !not_installed.is_empty() {
+        parts.push(format!("settings switch on {} but its watcher's job isn't installed", names(&not_installed)));
+    }
+    if parts.is_empty() {
+        let kinds: Vec<&str> = installed.iter().copied().filter(|k| *k != "events").collect();
+        let extra = if kinds.is_empty() { "no other kinds installed".to_string() } else { format!("kinds that can be switched on: {}", kinds.join(", ")) };
+        return check("watcher's jobs", true, format!("comet.pipes, comet.watch and comet.stop are in {daemons}, root's, and loaded as their files say; {extra}"));
+    }
+    check("watcher's jobs", false, format!("{}: watch/mac/README.md's install paste installs and loads them all (it needs sudo)", parts.join("; ")))
+}
+
+/// The files eslogger writes its own errors in (watch.err, watch.close.err
+/// ...): root's, 644, empty while it works.
+fn errors_check(paths: &Paths) -> Check {
+    let (mut said, mut unreadable, mut empty, mut odd) = (vec![], vec![], vec![], vec![]);
+    let mut fda = false;
+    for kind in PIPES {
+        let name = if kind == "events" { "watch.err".to_string() } else { format!("watch.{kind}.err") };
+        let p = paths.run.join(&name);
+        let Ok(m) = std::fs::symlink_metadata(&p) else { continue };
+        if !m.is_file() {
+            odd.push(name);
+            continue;
+        }
+        let mut head = Vec::new();
+        match std::fs::File::open(&p).and_then(|f| f.take(4096).read_to_end(&mut head)) {
+            Err(_) => unreadable.push(name),
+            Ok(0) => empty.push(name),
+            Ok(_) => {
+                let text = String::from_utf8_lossy(&head);
+                fda |= text.contains("Full Disk Access");
+                let first: String = text.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim().chars().take(200).collect();
+                said.push(format!("{name} ({} bytes): {first}", m.len()));
+            }
+        }
+    }
+    let mut parts = Vec::new();
+    if !said.is_empty() {
+        parts.push(format!("eslogger wrote errors: {}", said.join("; ")));
+    }
+    if fda {
+        parts.push("eslogger needs Full Disk Access (System Settings › Privacy & Security › Full Disk Access, /usr/bin/eslogger)".to_string());
+    }
+    if !unreadable.is_empty() {
+        parts.push(format!("{} can't be read: doctor can't tell what eslogger said", names(&unreadable)));
+    }
+    if !odd.is_empty() {
+        parts.push(format!("{} in {} aren't files", names(&odd), paths.run.display()));
+    }
+    if !parts.is_empty() {
+        return check("watcher's errors", false, parts.join("; "));
+    }
+    if empty.is_empty() {
+        return check("watcher's errors", true, "eslogger hasn't written an error file yet (it hasn't run since boot)");
+    }
+    check("watcher's errors", true, format!("{} empty", names(&empty)))
+}
+
+/// The last line of serve.err (the agent's stderr; serve writes only fixed
+/// sentences there, never a path).
+fn serve_err(paths: &Paths) -> Option<String> {
+    use std::io::{Seek, SeekFrom};
+    let mut f = std::fs::File::open(paths.state.join("serve.err")).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(2048))).ok()?;
+    let mut tail = Vec::new();
+    f.read_to_end(&mut tail).ok()?;
+    let text = String::from_utf8_lossy(&tail);
+    let last = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    Some(last.trim().chars().take(300).collect())
+}
+
+/// The launch agent: its file runs the installed copy (ProcessType
+/// Interactive), launchd loaded it with the file's arguments, and serve
+/// runs (else how it last ended, and serve.err's last line).
+fn agent_check(paths: &Paths, o: &Options) -> Check {
+    let home = &paths.home;
+    let file = paths.agents.join("comet.engine.plist");
+    let copy = libexec(paths).join("comet-core");
+    let target = format!("gui/{}/comet.engine", paths::current_uid());
+    if !file.exists() {
+        return check("launch agent", false, format!("{} isn't there: watch/mac/install-engine.sh puts it there and loads it", tilde(&file, home)));
+    }
+    let mut problems = Vec::new();
+    let args = program_arguments(&file);
+    let want = vec![copy.display().to_string(), "serve".to_string()];
+    match &args {
+        None => problems.push("its file can't be read".to_string()),
+        Some(a) if *a != want => problems.push(format!("its file runs `{}`, not `{} serve` (an older install)", a.join(" "), tilde(&copy, home))),
+        Some(_) => {}
+    }
+    if plist_key(&file, "ProcessType", "raw").as_deref().map(str::trim) != Some("Interactive") {
+        problems.push("its file sets no ProcessType Interactive (an older install)".to_string());
+    }
+    let err = || serve_err(paths).map(|l| format!("; serve.err's last line: {l}")).unwrap_or_default();
+    let mut running = None;
+    match print_job(&o.launchctl, &target) {
+        Print::Failed(e) => problems.push(e),
+        Print::NotLoaded => problems.push("launchd hasn't loaded it".to_string()),
+        Print::Loaded(job) => {
+            if args.as_ref().is_some_and(|a| *a != job.arguments) {
+                problems.push("it's loaded with other arguments than its file".to_string());
+            }
+            let crashing = job.failed() && (job.runs >= 3 || job.state == "spawn scheduled" || job.properties.contains("penalty box"));
+            if crashing {
+                problems.push(format!("comet-core serve keeps ending: started {} times, last {}{}", job.runs, job.ended(), err()));
+            } else if job.state == "running" {
+                running = job.pid;
+            } else if job.failed() {
+                problems.push(format!("comet-core serve isn't running: it ended with {}{}", job.ended(), err()));
+            } else {
+                problems.push(format!(
+                    "it's loaded, but comet-core serve isn't running (it ended well: another serve may have been running then); `launchctl kickstart {target}` starts it again{}",
+                    err()
+                ));
+            }
+        }
+    }
+    if !problems.is_empty() {
+        return check(
+            "launch agent",
+            false,
+            format!("comet.engine: {}: watch/mac/install-engine.sh installs it again and says how it runs", problems.join("; ")),
+        );
+    }
+    let pid = running.map(|p| format!(" (pid {p})")).unwrap_or_default();
+    check("launch agent", true, format!("comet.engine runs {} serve{pid}, as its file says", tilde(&copy, home)))
+}
+
+/// Each open or always-on space's folder, listed by serve (the listing's
+/// state in serve's status answer; a serve that doesn't say: unknown).
+fn spaces_check(status: &Option<Value>) -> Check {
+    let Some(s) = status else {
+        return skipped("spaces' folders", "not checked: comet-core serve isn't running");
+    };
+    let spaces: Vec<&Value> = s["spaces"].as_array().into_iter().flatten().filter(|sp| sp["open"] == true || sp["always"] == true).collect();
+    if spaces.is_empty() {
+        return check("spaces' folders", true, "no space is open or watched all the time");
+    }
+    let (mut done, mut listing, mut cut, mut failed, mut unknown) = (vec![], vec![], vec![], vec![], vec![]);
+    for sp in spaces {
+        let name = sp["name"].as_str().or(sp["id"].as_str()).unwrap_or("?").to_string();
+        let l = &sp["listing"];
+        let n = |k: &str| l[k].as_u64().map_or("?".to_string(), |v| v.to_string());
+        match l["state"].as_str() {
+            Some("done") => done.push(name),
+            Some("listing") => listing.push(name),
+            Some("cut") => cut.push(format!("{name} ({} boxes, {} files counted)", n("nodes"), n("counted"))),
+            Some("failed") => failed.push(format!("{name} ({})", l["why"].as_str().unwrap_or("no reason given"))),
+            _ => unknown.push(name),
+        }
+    }
+    let mut parts = Vec::new();
+    if !failed.is_empty() {
+        parts.push(format!(
+            "can't be listed: {} (if macOS refused: System Settings › Privacy & Security › Files and Folders, or Full Disk Access, for comet-core at ~/.local/libexec/comet/comet-core)",
+            failed.join("; ")
+        ));
+    }
+    if !cut.is_empty() {
+        parts.push(format!("listed in part, a limit reached: {}", cut.join("; ")));
+    }
+    if !listing.is_empty() {
+        parts.push(format!("still being listed: {}", names(&listing)));
+    }
+    if !done.is_empty() {
+        parts.push(format!("listed: {}", names(&done)));
+    }
+    if !unknown.is_empty() {
+        parts.push(format!("unknown (this serve doesn't say): {}", names(&unknown)));
+    }
+    check("spaces' folders", failed.is_empty(), parts.join("; "))
+}
+
+/// comet-core's installed copy (`~/.local/libexec/comet/comet-core`, in a
+/// folder of the owner's that only they can write) and the link
+/// `~/.local/bin/comet-core` to it.
+fn installed_check(paths: &Paths) -> Check {
+    let home = &paths.home;
+    let link = paths.bin.join("comet-core");
+    let dir = libexec(paths);
+    let copy = dir.join("comet-core");
+    let again = "watch/mac/install-engine.sh copies the release build there and links it";
+    let fail = |say: String| check("installed", false, say);
+    match std::fs::symlink_metadata(&link) {
+        Err(_) => return fail(format!("{} isn't there: {again}", tilde(&link, home))),
+        Ok(m) if !m.file_type().is_symlink() => return fail(format!("{} is a file, not the link to {}: move it away; {again}", tilde(&link, home), tilde(&copy, home))),
+        Ok(_) => {
+            let to = std::fs::read_link(&link).unwrap_or_default();
+            if to != copy {
+                return fail(format!(
+                    "{} links to {}, not to the installed copy {} (launchd may not run a program under ~/Desktop): {again}",
+                    tilde(&link, home),
+                    tilde(&to, home),
+                    tilde(&copy, home)
+                ));
+            }
+        }
+    }
+    let me = paths::current_uid();
+    match std::fs::symlink_metadata(&dir) {
+        Ok(m) if m.is_dir() && m.uid() == me && mode(&m) & 0o022 == 0 => {}
+        _ => return fail(format!("{} should be a folder of yours that only you can write (not a link)", tilde(&dir, home))),
+    }
+    // Not inside a folder macOS protects, through a link above it.
+    let real = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+    let home_real = std::fs::canonicalize(home).unwrap_or_else(|_| home.clone());
+    if ["Desktop", "Documents", "Downloads"].iter().any(|f| real.starts_with(home_real.join(f))) {
+        return fail(format!("{} leads into ~/{}, which macOS protects: launchd may not run comet-core there", tilde(&dir, home), real.strip_prefix(&home_real).map(|p| p.display().to_string()).unwrap_or_default()));
+    }
+    match std::fs::symlink_metadata(&copy) {
+        Ok(m) if m.is_file() && m.uid() == me && mode(&m) & 0o111 != 0 && mode(&m) & 0o022 == 0 => {}
+        Ok(_) => return fail(format!("{} should be a program of yours that only you can write (not a link)", tilde(&copy, home))),
+        Err(_) => return fail(format!("{} isn't there: {again}", tilde(&copy, home))),
+    }
+    let version = env!("CARGO_PKG_VERSION");
+    match crate::run::output(&copy, &["version", "--json"], Duration::from_secs(5)) {
+        Err(_) => fail(format!("{} doesn't run: {again}", tilde(&copy, home))),
+        Ok(t) => {
+            let v: Value = serde_json::from_str(t.trim()).unwrap_or_default();
+            match v["version"].as_str() {
+                Some(got) if got == version => {
+                    check("installed", true, format!("{} links to {}, comet-core {version}", tilde(&link, home), tilde(&copy, home)))
+                }
+                Some(got) => fail(format!("{} is comet-core {got}, this is {version}: {again}", tilde(&copy, home))),
+                None => fail(format!("{} isn't comet-core", tilde(&copy, home))),
+            }
+        }
+    }
+}
+
 pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     let me = paths::current_uid();
     let on = kinds_on(paths);
-    let mut out = Vec::new();
-
-    // The watcher's launchd jobs.
-    let mut missing = Vec::new();
-    let mut loose = Vec::new();
-    for job in ["comet.pipes", "comet.watch", "comet.stop"] {
-        match std::fs::metadata(paths.daemons.join(format!("{job}.plist"))) {
-            Err(_) => missing.push(job.to_string()),
-            Ok(m) if m.uid() != o.root || mode(&m) & 0o022 != 0 => loose.push(job.to_string()),
-            Ok(_) => {}
-        }
-    }
-    let installed: Vec<&str> = KINDS.iter().copied().filter(|k| paths.job(k).exists()).collect();
-    for k in &installed {
-        if std::fs::metadata(paths.job(k)).is_ok_and(|m| m.uid() != o.root || mode(&m) & 0o022 != 0) {
-            loose.push(format!("comet.watch.{k}"));
-        }
-    }
-    let wanted_missing: Vec<&str> = on.iter().map(String::as_str).filter(|k| !installed.contains(k)).collect();
-    let daemons = paths.daemons.display();
-    let say = if !missing.is_empty() {
-        format!("{} not in {daemons}: watch/mac/README.md's install paste puts the watcher's jobs there (it needs sudo)", missing.join(", "))
-    } else if !loose.is_empty() {
-        format!("{} in {daemons} should be root's and writable by root alone", loose.join(", "))
-    } else if !wanted_missing.is_empty() {
-        format!("settings switch on {} but its watcher's job isn't installed (watch/mac/README.md)", wanted_missing.join(", "))
-    } else {
-        let extra = if installed.is_empty() { "no other kinds installed".to_string() } else { format!("kinds that can be switched on: {}", installed.join(", ")) };
-        format!("comet.pipes, comet.watch and comet.stop are in {daemons}, root's; {extra}")
-    };
-    out.push(check("watcher's jobs", missing.is_empty() && loose.is_empty() && wanted_missing.is_empty(), say));
+    let mut out = vec![jobs_check(paths, o, &on)];
 
     // Its folder, the pipes, the want folder.
     let run = &paths.run;
@@ -122,16 +605,16 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     let needed: Vec<&(&str, String)> = absent.iter().filter(|(k, _)| *k == "events" || on.iter().any(|x| x == k)).collect();
     // comet.pipes makes a kind's pipe only while its watcher's job is installed.
     let (kick, uninstalled): (Vec<_>, Vec<_>) = needed.iter().partition(|(k, _)| paths.job(k).exists());
-    let names = |v: &[&&(&str, String)]| v.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", ");
+    let pipe_names = |v: &[&&(&str, String)]| v.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join(", ");
     let say = if !bad.is_empty() {
         bad.join("; ")
     } else if !needed.is_empty() {
         let mut s = Vec::new();
         if !kick.is_empty() {
-            s.push(format!("{} isn't in {}: comet.pipes makes it (`sudo launchctl kickstart system/comet.pipes`)", names(&kick), run.display()));
+            s.push(format!("{} isn't in {}: comet.pipes makes it (`sudo launchctl kickstart system/comet.pipes`)", pipe_names(&kick), run.display()));
         }
         if !uninstalled.is_empty() {
-            s.push(format!("{} isn't there: its watcher's job isn't installed (watch/mac/README.md's install paste)", names(&uninstalled)));
+            s.push(format!("{} isn't there: its watcher's job isn't installed (watch/mac/README.md's install paste)", pipe_names(&uninstalled)));
         }
         s.join("; ")
     } else {
@@ -147,8 +630,9 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         Ok(_) => check("want folder", true, format!("{} is yours, 700", user.display())),
     };
     out.push(want);
+    out.push(errors_check(paths));
 
-    // The state folder and the engine.
+    // The state folder, the engine and its launch agent.
     let state = match std::fs::symlink_metadata(&paths.state) {
         Err(_) => check("state folder", false, format!("{} isn't there: comet-core serve makes it", paths.state.display())),
         Ok(m) if !m.is_dir() || m.uid() != me || mode(&m) != 0o700 => {
@@ -174,10 +658,11 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         }
         None => check("engine", false, "comet-core serve isn't running: its launch agent starts it at login (watch/mac/install-engine.sh), or run `comet-core serve`"),
     });
+    out.push(agent_check(paths, o));
 
     // Events come once a want file is there.
     out.push(if !o.events {
-        check("events", true, "not checked (--quick)")
+        skipped("events", "skipped (--quick): no want file made to see events come")
     } else if let Some(s) = &status {
         let reading = s["kinds"].as_array().into_iter().flatten().any(|k| k["kind"] == "events" && k["reading"] == true);
         if !reading {
@@ -192,6 +677,7 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     } else {
         events_alone(paths, o)
     });
+    out.push(spaces_check(&status));
 
     // Herdr.
     let home = &paths.home;
@@ -219,26 +705,7 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         (_, None) => check("Herdr", false, "`herdr-app ls` didn't answer: is Herdr's window open?"),
     });
 
-    // The launch agent and the installed link.
-    let agent = paths.agents.join("comet.engine.plist");
-    out.push(match std::fs::read_to_string(&agent) {
-        Err(_) => check("launch agent", false, format!("{} isn't there: watch/mac/install-engine.sh puts it there", agent.display())),
-        Ok(t) if !t.contains("/.local/bin/comet-core") => check("launch agent", false, format!("{} doesn't run ~/.local/bin/comet-core", agent.display())),
-        Ok(_) => check("launch agent", true, format!("{} runs ~/.local/bin/comet-core serve at login", agent.display())),
-    });
-    let link = paths.bin.join("comet-core");
-    let version = env!("CARGO_PKG_VERSION");
-    out.push(match crate::run::output(&link, &["version", "--json"], Duration::from_secs(5)) {
-        Err(_) => check("installed", false, format!("{} doesn't run: watch/mac/install-engine.sh links it to the release build", link.display())),
-        Ok(t) => {
-            let v: Value = serde_json::from_str(t.trim()).unwrap_or_default();
-            match v["version"].as_str() {
-                Some(got) if got == version => check("installed", true, format!("{} runs comet-core {version}", link.display())),
-                Some(got) => check("installed", false, format!("{} runs comet-core {got}, this is {version}: build the release again", link.display())),
-                None => check("installed", false, format!("{} isn't comet-core", link.display())),
-            }
-        }
-    });
+    out.push(installed_check(paths));
 
     // The settings.
     let platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Linux };
@@ -280,13 +747,46 @@ fn no_events(wait: Duration) -> Check {
     )
 }
 
-/// With no serve: open the pipe, make the want file, wait for a line,
-/// remove the want file (unless it was there before).
+/// open(2)'s O_NOFOLLOW: a link at the want file's place is refused, never
+/// followed (O_EXCL refuses one too; this says it twice).
+#[cfg(target_os = "macos")]
+const O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(target_os = "linux", not(any(target_arch = "aarch64", target_arch = "arm"))))]
+const O_NOFOLLOW: i32 = 0o400000;
+
+/// What's at a want file's place, when it isn't a plain file.
+fn odd_file(m: &std::fs::Metadata) -> &'static str {
+    let t = m.file_type();
+    if t.is_symlink() {
+        "a link"
+    } else if t.is_fifo() {
+        "a pipe"
+    } else if t.is_dir() {
+        "a folder"
+    } else {
+        "not a plain file"
+    }
+}
+
+/// With no serve: open the pipe, make the want file (O_EXCL and O_NOFOLLOW:
+/// anything already there is never followed), wait for a line, remove the
+/// want file if it's still the one doctor made.
 fn events_alone(paths: &Paths, o: &Options) -> Check {
     let pipe = paths.pipe("events");
     if !std::fs::symlink_metadata(&pipe).is_ok_and(|m| m.file_type().is_fifo()) {
         return check("events", false, "not checked: events.pipe isn't there");
     }
+    let want = paths.want("events");
+    // A want file that's there: serve's (with a state folder of its own),
+    // left as it is; anything else there is said, and left alone.
+    let theirs = match std::fs::symlink_metadata(&want) {
+        Ok(m) if m.is_file() => true,
+        Ok(m) => return check("events", false, format!("not checked: {} is {}, not a file: remove it", want.display(), odd_file(&m))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => return check("events", false, "not checked: the want folder can't be read"),
+    };
     let Ok(mut f) = std::fs::OpenOptions::new().read(true).write(true).open(&pipe) else {
         return check("events", false, "events.pipe can't be opened");
     };
@@ -296,11 +796,17 @@ fn events_alone(paths: &Paths, o: &Options) -> Check {
     if lock.as_ref().is_some_and(|l| matches!(l.try_lock(), Err(std::fs::TryLockError::WouldBlock))) {
         return check("events", false, "not checked: another comet-core serve reads the pipes (one with a state folder of its own)");
     }
-    let want = paths.want("events");
-    let made = !want.exists();
-    if made && std::fs::write(&want, "").is_err() {
-        return check("events", false, "the want file can't be made in user/");
-    }
+    let made = if theirs {
+        None
+    } else {
+        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(O_NOFOLLOW).open(&want) {
+            Ok(w) => w.metadata().ok().map(|m| m.ino()),
+            Err(_) => {
+                let what = std::fs::symlink_metadata(&want).map(|m| odd_file(&m)).unwrap_or("not made");
+                return check("events", false, format!("not checked: the want file can't be made in user/ ({what})"));
+            }
+        }
+    };
     let asked = Instant::now();
     // Read on a thread: the pipe blocks while nothing comes.
     let (tx, rx) = std::sync::mpsc::channel();
@@ -316,8 +822,10 @@ fn events_alone(paths: &Paths, o: &Options) -> Check {
         let _ = tx.send(got);
     });
     let got = rx.recv_timeout(o.wait);
-    if made {
-        let _ = std::fs::remove_file(&want);
+    if let Some(ino) = made {
+        if std::fs::symlink_metadata(&want).is_ok_and(|m| m.is_file() && m.ino() == ino) {
+            let _ = std::fs::remove_file(&want);
+        }
     }
     match got {
         Ok(bytes) => {
@@ -333,5 +841,54 @@ fn events_alone(paths: &Paths, o: &Options) -> Check {
 
 /// The checks as people read them, one line each.
 pub fn lines(checks: &[Check]) -> String {
-    checks.iter().map(|c| format!("{} {}: {}\n", if c.ok { "ok     " } else { "MISSING" }, c.name, c.say)).collect()
+    checks
+        .iter()
+        .map(|c| format!("{} {}: {}\n", if c.skipped { "skipped" } else if c.ok { "ok     " } else { "MISSING" }, c.name, c.say))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PRINTED: &str = "gui/501/comet.engine = {\n\tactive count = 1\n\tpath = /Users/owner/Library/LaunchAgents/comet.engine.plist\n\ttype = LaunchAgent\n\tstate = spawn scheduled\n\n\tprogram = /Users/owner/.local/libexec/comet/comet-core\n\targuments = {\n\t\t/Users/owner/.local/libexec/comet/comet-core\n\t\tserve\n\t}\n\n\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n\truns = 41\n\tlast exit code = 78: EX_CONFIG\n\n\tresource coalition = {\n\t\tstate = active\n\t}\n\n\tproperties = keepalive | penalty box | inferred program\n}\n";
+
+    #[test]
+    fn launchctl_print_is_read_as_it_prints() {
+        let j = parse_print(PRINTED);
+        assert_eq!(j.state, "spawn scheduled", "the coalition's nested state isn't the job's");
+        assert_eq!(j.arguments, ["/Users/owner/.local/libexec/comet/comet-core", "serve"]);
+        assert_eq!((j.runs, j.exit.as_deref(), j.pid), (41, Some("78: EX_CONFIG"), None));
+        assert!(j.failed() && j.properties.contains("penalty box"));
+        assert_eq!(j.ended(), "exit code 78: EX_CONFIG");
+        let ok = parse_print("x = {\n\tstate = running\n\tpid = 77\n\truns = 1\n\tlast exit code = (never exited)\n}\n");
+        assert_eq!((ok.state.as_str(), ok.pid, ok.failed()), ("running", Some(77), false));
+        let killed = parse_print("x = {\n\tstate = not running\n\tlast terminating signal = Killed: 9\n}\n");
+        assert!(killed.failed());
+        assert_eq!(killed.ended(), "Killed: 9");
+    }
+
+    #[test]
+    fn for_words_reads_a_scripts_first_loop() {
+        let stop = "for x in comet.watch:want comet.watch.close:want-close; do j=${x%%:*}; done; exit 0";
+        assert_eq!(for_words(stop), ["comet.watch:want", "comet.watch.close:want-close"]);
+        let pipes = "set -e; d=/var/run/comet; /usr/bin/install -d \"$d\"; for n in events close write; do p=$d/$n.pipe; done";
+        assert_eq!(for_words(pipes), ["events", "close", "write"]);
+        assert!(for_words("echo before; true").is_empty());
+    }
+
+    #[test]
+    fn a_path_under_home_is_written_with_a_tilde() {
+        assert_eq!(tilde(Path::new("/Users/owner/.local/bin/x"), Path::new("/Users/owner")), "~/.local/bin/x");
+        assert_eq!(tilde(Path::new("/var/run/comet"), Path::new("/Users/owner")), "/var/run/comet");
+    }
+
+    #[test]
+    fn a_skipped_check_says_so_in_both_forms() {
+        let c = [check("pipes", true, "fine"), skipped("events", "skipped (--quick)"), check("engine", false, "not running")];
+        assert_eq!(lines(&c), "ok      pipes: fine\nskipped events: skipped (--quick)\nMISSING engine: not running\n");
+        let v = serde_json::to_value(&c).unwrap();
+        assert_eq!(v[0], serde_json::json!({"name": "pipes", "ok": true, "say": "fine"}), "no `skipped` on a check made");
+        assert_eq!(v[1], serde_json::json!({"name": "events", "ok": false, "skipped": true, "say": "skipped (--quick)"}));
+    }
 }

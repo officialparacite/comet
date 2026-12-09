@@ -1,0 +1,338 @@
+//! The fake Mac that tests/install.rs and tests/doctor.rs share: a pretend
+//! root in a temp folder (`run` plays /var/run/comet, `daemons`
+//! /Library/LaunchDaemons), a fake home (`~/.local/state/comet`,
+//! `~/Library/LaunchAgents` ... all in it), the fake launchctl and install
+//! beside this file, a folder of traps for programs run by a bare name, and
+//! fake hc and herdr-app (one space, `p`, whose folder is `proj`). The real
+//! /var/run/comet, /Library/LaunchDaemons, ~/Library/LaunchAgents,
+//! ~/.config/comet and ~/.local/state/comet are never touched, nor the real
+//! launchd: every command runs with these places in its environment.
+#![allow(dead_code)]
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+pub const BIN: &str = env!("CARGO_BIN_EXE_comet-core");
+
+/// The repository's top folder.
+pub fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+}
+
+pub fn me() -> u32 {
+    comet_core::paths::current_uid()
+}
+
+/// Programs a root script must never run by a bare name: sudo keeps the
+/// owner's PATH (the briefing's list, and the others the scripts use).
+pub const BARE: [&str; 21] = [
+    "install", "launchctl", "rm", "mkdir", "chmod", "chown", "sleep", "cp", "mv", "mktemp", "plutil", "grep", "sed", "mkfifo", "find", "rmdir",
+    "ln", "paste", "sudo", "cat", "touch",
+];
+
+pub fn chmod(p: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+pub fn wait_for(what: &str, limit: Duration, mut ok: impl FnMut() -> bool) {
+    let t = Instant::now();
+    while !ok() {
+        assert!(t.elapsed() < limit, "{what}: not within {limit:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The ```sh blocks of watch/mac/README.md that run something as root.
+pub fn pastes(readme: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(readme).unwrap();
+    let mut out = Vec::new();
+    let mut rest = text.as_str();
+    while let Some(i) = rest.find("```sh\n") {
+        let body = &rest[i + 6..];
+        let end = body.find("```").unwrap();
+        if body[..end].contains("sudo") {
+            out.push(body[..end].to_string());
+        }
+        rest = &body[end + 3..];
+    }
+    out
+}
+
+/// The script root runs in a paste: the text between `/bin/sh -c '` and
+/// the quote that closes it.
+pub fn root_script(paste: &str) -> String {
+    let start = paste.find("/bin/sh -c '").expect("a root script") + "/bin/sh -c '".len();
+    let len = paste[start..].find('\'').expect("its end");
+    paste[start..start + len].to_string()
+}
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
+pub struct Mac {
+    pub root: PathBuf,
+    pub home: PathBuf,
+    pub run: PathBuf,
+    pub daemons: PathBuf,
+    pub bin: PathBuf,
+    pub traps: PathBuf,
+    pub launchd: PathBuf,
+    pub tmp: PathBuf,
+    pub proj: PathBuf,
+    pub herdr: PathBuf,
+}
+
+impl Mac {
+    /// A fresh one in `/private/tmp/comet-t-PID-N` (short: serve's socket
+    /// path must stay under the Mac's 104 bytes; and spelled as eslogger
+    /// spells paths, without /tmp's link). No /var/run/comet yet:
+    /// comet.pipes makes it.
+    pub fn new() -> Mac {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root = PathBuf::from(format!("/private/tmp/comet-t-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        chmod(&root, 0o700);
+        let m = Mac {
+            home: root.join("h"),
+            run: root.join("run"),
+            daemons: root.join("daemons"),
+            bin: root.join("bin"),
+            traps: root.join("trap"),
+            launchd: root.join("launchd"),
+            tmp: root.join("tmp"),
+            proj: root.join("proj"),
+            herdr: root.join("herdr"),
+            root,
+        };
+        for d in [&m.home, &m.daemons, &m.bin, &m.traps, &m.launchd, &m.tmp, &m.proj.join("src"), &m.herdr] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(m.proj.join("src/a.rs"), "x\n").unwrap();
+        for p in ["launchctl", "install"] {
+            std::fs::copy(repo().join("core/tests/fake").join(p), m.bin.join(p)).unwrap();
+            chmod(&m.bin.join(p), 0o755);
+        }
+        let log = m.root.join("trap.log");
+        for name in BARE.iter().chain(&["id", "stat", "tr", "awk", "head", "tail", "env", "seq", "nc"]) {
+            let p = m.traps.join(name);
+            std::fs::write(&p, format!("#!/bin/sh\necho \"bare {name} $*\" >> '{}'\nexit 97\n", log.display())).unwrap();
+            chmod(&p, 0o755);
+        }
+        let h = m.herdr.display();
+        let hc = format!(
+            r#"#!/bin/sh
+# A fake hc: one terminal, t1, in space sp1. It refuses what it doesn't know, as hc does.
+follow() {{ n=1; while kill -0 $PPID 2>/dev/null; do l=$(sed -n "${{n}}p" "$1" 2>/dev/null); if [ -n "$l" ]; then printf '%s\n' "$l"; n=$((n+1)); else sleep 0.05; fi; done; }}
+case "$*" in
+  "events --json --doc herdr-app") echo '{{"channel":null,"seq":0,"terminals":[]}}'; follow "{h}/doc.jsonl" ;;
+  "events --json") echo '{{"channel":null,"seq":0,"terminals":[{{"address":"t1","pid":4242,"labels":{{"herdr.space":"sp1","herdr.tab":"tb1"}},"created_ms":1,"state":"live"}}]}}'; follow "{h}/events.jsonl" ;;
+  "ls --json") echo '{{"terminals":[{{"address":"t1","agent":"zsh"}}]}}' ;;
+  "get t1 --json") echo '{{"address":"t1","pid":4242,"labels":{{"herdr.space":"sp1","herdr.tab":"tb1"}}}}' ;;
+  get*) echo "hc: no such terminal" >&2; exit 1 ;;
+  *) echo "hc: unknown command" >&2; exit 2 ;;
+esac
+"#
+        );
+        let ls = serde_json::json!({"spaces": [{"id": "sp1", "name": "p", "folder": m.proj.display().to_string(), "machine": null, "active": true,
+            "tabs": [{"id": "tb1", "name": "1", "active": true, "terminals": [{"terminal": "t1"}]}]}], "recent": []});
+        std::fs::write(m.herdr.join("ls.json"), ls.to_string()).unwrap();
+        let app = format!("#!/bin/sh\n[ \"$*\" = ls ] && exec cat '{h}/ls.json'\necho 'herdr-app: unknown command' >&2\nexit 2\n");
+        for (name, text) in [("hc", hc), ("herdr-app", app)] {
+            std::fs::write(m.bin.join(name), text).unwrap();
+            chmod(&m.bin.join(name), 0o755);
+        }
+        for f in ["events.jsonl", "doc.jsonl"] {
+            std::fs::write(m.herdr.join(f), "").unwrap();
+        }
+        // macOS checks a new program the first time it runs (most of a
+        // second): run each once now.
+        for p in ["hc", "herdr-app", "launchctl", "install"] {
+            let _ = Command::new(m.bin.join(p)).env("FAKE_LAUNCHD", &m.launchd).arg("ls").stdout(Stdio::null()).stderr(Stdio::null()).status();
+        }
+        let _ = std::fs::remove_file(m.launchd.join("log"));
+        m
+    }
+
+    /// Where serve's socket is (the owner's state folder).
+    pub fn sock(&self) -> PathBuf {
+        self.home.join(".local/state/comet/sock")
+    }
+
+    pub fn agents(&self) -> PathBuf {
+        self.home.join("Library/LaunchAgents")
+    }
+
+    pub fn copy(&self) -> PathBuf {
+        self.home.join(".local/libexec/comet/comet-core")
+    }
+
+    pub fn link(&self) -> PathBuf {
+        self.home.join(".local/bin/comet-core")
+    }
+
+    /// A command on this Mac: its places in the environment (and the real
+    /// ones never), the fakes for launchctl, hc and herdr-app.
+    pub fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
+        let mut c = Command::new(program);
+        let me = me().to_string();
+        c.env("HOME", &self.home)
+            .env("TMPDIR", &self.tmp)
+            .env("FAKE_LAUNCHD", &self.launchd)
+            .env("FAKE_RUN", &self.run)
+            .env("FAKE_DAEMONS", &self.daemons)
+            .env("FAKE_BIN", &self.bin)
+            .env("FAKE_PATH", &self.traps)
+            .env("FAKE_ROOT_UID", &me)
+            .env("FAKE_DELAY", "0.3")
+            .env("FAKE_THROTTLE", "0.3")
+            .env_remove("FAKE_ROOT")
+            .env_remove("FAKE_FAIL")
+            .env("COMET_RUN", &self.run)
+            .env("COMET_LAUNCH_DAEMONS", &self.daemons)
+            .env("COMET_LAUNCHCTL", self.bin.join("launchctl"))
+            .env("COMET_HC", self.bin.join("hc"))
+            .env("COMET_HERDR_APP", self.bin.join("herdr-app"))
+            .env("COMET_ROOT_UID", &me)
+            .env("COMET_PROBE_MS", "2000")
+            .env("COMET_RENEW_MS", "300")
+            // How long a starting serve waits for the pipe lock (serve's own
+            // tests set it short too).
+            .env("COMET_LOCK_WAIT_MS", "300")
+            .env_remove("COMET_STATE")
+            .env_remove("COMET_CONFIG")
+            .env_remove("COMET_BIN")
+            .env_remove("COMET_LAUNCH_AGENTS")
+            .env_remove("COMET_BUILD")
+            .stdin(Stdio::null());
+        c
+    }
+
+    /// The fake launchctl, as you (or as root: `FAKE_ROOT=1`).
+    pub fn launchctl(&self, args: &[&str], as_root: bool) -> Output {
+        let mut c = self.command(self.bin.join("launchctl"));
+        if as_root {
+            c.env("FAKE_ROOT", "1");
+        }
+        c.args(args).output().unwrap()
+    }
+
+    /// What the fake launchd did, a line a call or event.
+    pub fn log(&self) -> String {
+        std::fs::read_to_string(self.launchd.join("log")).unwrap_or_default()
+    }
+
+    /// Programs a root script ran by a bare name (the traps' log).
+    pub fn trapped(&self) -> String {
+        std::fs::read_to_string(self.root.join("trap.log")).unwrap_or_default()
+    }
+
+    /// fill.sh's job files for this Mac's home, in `filled/`.
+    pub fn fill(&self) -> PathBuf {
+        let out = self.root.join("filled");
+        let st = self.command(repo().join("watch/mac/fill.sh")).arg(&out).stdout(Stdio::null()).status().unwrap();
+        assert!(st.success(), "fill.sh");
+        out
+    }
+
+    /// A README paste, made to run against this pretend root: root's script
+    /// as you (playing root: FAKE_ROOT=1), its places and launchctl and
+    /// install the fakes, its PATH the traps. Each change must be found.
+    pub fn for_test(&self, paste: &str) -> String {
+        let mut p = paste.to_string();
+        let mut sub = |from: &str, to: String, needed: bool| {
+            assert!(!needed || p.contains(from), "the paste has no `{from}`");
+            p = p.replace(from, &to);
+        };
+        sub("/usr/bin/sudo /bin/sh -c '", "/bin/sh -c '".into(), true);
+        sub("daemons=/Library/LaunchDaemons run=/var/run/comet", format!("daemons={} run={}", self.daemons.display(), self.run.display()), true);
+        sub("PATH=/usr/bin:/bin:/usr/sbin:/sbin", format!("PATH={}", self.traps.display()), true);
+        sub("/bin/launchctl", self.bin.join("launchctl").display().to_string(), true);
+        sub("/usr/bin/install", self.bin.join("install").display().to_string(), false);
+        sub("/private/tmp/comet-jobs.", format!("{}/comet-jobs.", self.tmp.display()), false);
+        sub("~/Desktop/Projects/comet", repo().display().to_string(), false);
+        for real in ["/Library/LaunchDaemons", "/var/run/comet", "sudo", "/private/tmp/comet-jobs."] {
+            assert!(!p.contains(real), "the paste for the test still names {real}:\n{p}");
+        }
+        p
+    }
+
+    /// Runs a README paste (`for_test`) in zsh, as the owner pastes it.
+    pub fn paste(&self, paste: &str, vars: &[(&str, &str)]) -> Output {
+        let text = self.for_test(paste);
+        let mut c = self.command("/bin/zsh");
+        c.args(["-f", "-c", &text]).env("FAKE_ROOT", "1");
+        for (k, v) in vars {
+            c.env(k, v);
+        }
+        c.output().unwrap()
+    }
+
+    /// Lines of the fake launchd's log that start with `what`.
+    pub fn logged(&self, what: &str) -> Vec<String> {
+        self.log().lines().filter(|l| l.starts_with(what)).map(String::from).collect()
+    }
+
+    /// Where in the log a line first starts with `what`.
+    pub fn at(&self, what: &str) -> Option<usize> {
+        self.log().lines().position(|l| l.starts_with(what))
+    }
+
+    /// Ends every job the fake launchd still runs (the agent's serve): its
+    /// supervisor told to stop, the job TERMed, then a supervisor still there
+    /// (sleeping between restarts). The fake keeps a pid in a file only while
+    /// that process runs.
+    pub fn stop_all(&self) {
+        let jobs: Vec<PathBuf> = std::fs::read_dir(&self.launchd)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|domain| std::fs::read_dir(domain.path()).into_iter().flatten().flatten().map(|j| j.path()))
+            .filter(|p| p.is_dir())
+            .collect();
+        let term = |f: PathBuf| {
+            if let Ok(pid) = std::fs::read_to_string(f) {
+                let _ = Command::new("/bin/kill").arg("-TERM").arg(pid.trim()).stderr(Stdio::null()).status();
+            }
+        };
+        for j in &jobs {
+            let _ = std::fs::write(j.join("stopping"), "");
+            term(j.join("pid"));
+        }
+        if !jobs.is_empty() {
+            std::thread::sleep(Duration::from_millis(400));
+        }
+        for j in &jobs {
+            term(j.join("supervisor"));
+        }
+    }
+}
+
+impl Drop for Mac {
+    fn drop(&mut self) {
+        self.stop_all();
+        std::thread::sleep(Duration::from_millis(100));
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// A command's stdout and stderr, for assertion messages.
+pub fn said(o: &Output) -> String {
+    format!("exit {:?}\n--- stdout\n{}\n--- stderr\n{}", o.status.code(), String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+}
+
+/// An eslogger line from a process of the owner's (`event`: its own object).
+pub fn eslogger_line(seq: u64, pid: i32, exe: &str, event: serde_json::Value) -> String {
+    let uid = me();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    serde_json::json!({
+        "schema_version": 1,
+        "time": comet_core::time::fmt_ms(now),
+        "global_seq_num": seq,
+        "process": {"audit_token": {"pid": pid, "ruid": uid, "euid": uid, "auid": uid}, "ppid": 1, "original_ppid": 1,
+                    "start_time": comet_core::time::fmt_ms(now - 1_000), "executable": {"path": exe}},
+        "event": event,
+    })
+    .to_string()
+}

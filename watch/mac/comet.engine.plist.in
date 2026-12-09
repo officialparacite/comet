@@ -5,19 +5,25 @@
      never as root. It answers the monitor and RAM on its socket
      (~/.local/state/comet/sock) and wants a watcher only while a monitor is
      open or a space is watched all the time.
+     It runs comet-core's installed copy, ~/.local/libexec/comet/comet-core,
+     not the build in the repo: launchd may refuse to start a program kept
+     under ~/Desktop, ~/Documents or ~/Downloads ("Operation not permitted"),
+     even through a link. ~/.local/bin/comet-core links to the same copy.
      KeepAlive SuccessfulExit false: launchd starts it again when it dies (a
      crash, a kill), not when it stopped well (TERM: logging out, or
-     `launchctl bootout`). Its errors go to serve.err beside the socket, in a
-     folder only the owner can open; serve logs errors only, never a file
-     path, each at most once a minute. watch/mac/install-engine.sh installs
-     it (no sudo). -->
+     `launchctl bootout`). ProcessType Interactive: the monitor's picture
+     comes within a tenth of a second of a change, and the default for a job
+     without a ProcessType throttles its CPU and disk a little when the Mac is
+     busy. Its errors go to serve.err beside the socket, in a folder only the
+     owner can open; serve logs errors only, never a file path, each at most
+     once a minute. watch/mac/install-engine.sh installs it (no sudo). -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
   <string>comet.engine</string>
   <key>ProgramArguments</key>
   <array>
-    <string>@HOME@/.local/bin/comet-core</string>
+    <string>@HOME@/.local/libexec/comet/comet-core</string>
     <string>serve</string>
   </array>
   <key>RunAtLoad</key>
@@ -27,6 +33,8 @@
     <key>SuccessfulExit</key>
     <false/>
   </dict>
+  <key>ProcessType</key>
+  <string>Interactive</string>
   <key>StandardOutPath</key>
   <string>/dev/null</string>
   <key>StandardErrorPath</key>

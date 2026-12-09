@@ -43,7 +43,7 @@ space=$("$hc" get "$HC_TERMINAL_ID" --json | python3 -c 'import json, sys; print
 checks=$("$bin" doctor --quick 2> /dev/null || true)
 engine=$(python3 -c 'import json, sys; print([c["ok"] for c in json.loads(sys.argv[1])["checks"] if c["name"] == "engine"][0])' "$checks" 2> /dev/null || echo unknown)
 if [ "$engine" != False ]; then
-  say "comet-core serve may be running already (doctor's engine check: $engine): stop it first (launchctl bootout gui/$(id -u)/comet.engine)"
+  say "comet-core serve may be running already (doctor's engine check: $engine): stop it first (launchctl bootout gui/$(id -u)/comet.engine; watch/mac/install-engine.sh starts the agent again after)"
   exit 1
 fi
 for w in "$run"/user/want*; do
