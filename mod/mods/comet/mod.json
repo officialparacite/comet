@@ -1,7 +1,4 @@
 {
   "place": "none",
-  "focusable": true,
-  "palette": [
-    { "title": "Space monitor", "command": "layout.switch", "args": { "name": "comet" }, "words": "monitor files processes" }
-  ]
+  "focusable": true
 }

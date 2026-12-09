@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Space monitor",
+  "overlay": { "kind": "window", "frame": "none" },
+  "palette": [
+    { "title": "Space monitor", "command": "mod.open", "args": { "name": "comet-open" }, "words": "monitor files processes comet" }
+  ]
+}

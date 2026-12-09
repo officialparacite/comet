@@ -8,8 +8,9 @@
 //   COMET_MOD=<a mod folder> ...      another copy of the mod (tests/mod/mutate.py)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, mkdtempSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { world, picture, text, op, opv, has, S, MOD, REPO, RIFT, riftSpace } from "./harness.mjs";
 import { big, deep } from "./pictures.mjs";
@@ -44,9 +45,73 @@ function plainHovers(t) {
   assert(existsSync(join(REPO, "mod", L.preview)), "its preview picture is there");
   const M = JSON.parse(readFileSync(join(MOD, "mod.json"), "utf8"));
   assert.equal(M.place, "none", "never docked by itself: only where the layout puts it");
-  assert.deepEqual(M.palette, [{ title: "Space monitor", command: "layout.switch", args: { name: "comet" }, words: "monitor files processes" }],
-    "the palette entry is the contract's");
-  pass("files: layouts/comet.json is one window_drag block running comet (room for the window buttons, RAM's theme and font), mod.json has the contract's palette entry");
+  assert(!("palette" in M), "comet's own mod.json has no palette entry (Herdr drops one that duplicates \"Layout: Comet\")");
+  pass("files: layouts/comet.json is one window_drag block running comet (room for the window buttons, RAM's theme and font); comet's mod.json carries no palette entry");
+}
+
+// ---- the palette entry (contract.md Dec 10 ~01:45): the one-shot opener comet-open, and Herdr's palette rule ----
+{
+  const OPEN = process.env.COMET_OPEN ?? join(REPO, "mod", "mods", "comet-open");
+  const O = JSON.parse(readFileSync(join(OPEN, "mod.json"), "utf8"));
+  assert.deepEqual([O.place, O.overlay], ["none", { kind: "window", frame: "none" }], "comet-open: never docked, an empty frameless window (no width or height: it doesn't take the keyboard)");
+  assert.deepEqual(O.palette, [{ title: "Space monitor", command: "mod.open", args: { name: "comet-open" }, words: "monitor files processes comet" }], "it carries the palette's \"Space monitor\"");
+  assert(existsSync(join(OPEN, "main.js")), "with a main.js (Herdr lists a mod.open entry only when its mod has one)");
+  // Herdr's palette rule (v0.1.21 defaults/frame/palette/main.js entries(), modelled in herdr-palette.json): a mod's
+  // entry is dropped when its command and arguments (keys sorted) match a built-in entry's, or an earlier mod's.
+  const HP = JSON.parse(readFileSync(join(REPO, "tests", "mod", "herdr-palette.json"), "utf8"));
+  const { COMMANDS } = await import("./harness.mjs");
+  const sorted = v => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+  const idOf = (name, args) => `${name}:${JSON.stringify(sorted(args ?? {}))}`;
+  const named = new Set(HP.named.map(([n]) => n)), hidden = new Set(HP.hidden);
+  const layoutFiles = [...HP.layouts, ...readdirSync(join(REPO, "mod", "layouts")).filter(f => f.endsWith(".json")).map(f => f.slice(0, -5))];
+  const have = new Set([...HP.named.map(([n, a]) => idOf(n, a)), ...layoutFiles.map(l => idOf("layout.switch", { name: l })),
+    ...COMMANDS.filter(c => !named.has(c.name) && !hidden.has(c.name) && !c.args.some(a => a.required && a.name !== "name")).map(c => idOf(c.name, {}))]);
+  assert(have.has(idOf("layout.switch", { name: "comet" })) && have.has(idOf("app.quit", {})) && have.has(idOf("mod.open", { name: "picker" })) && !have.has(idOf("mod.open", { name: "comet-open" })),
+    "(the model: \"Layout: Comet\" is Herdr's own, so comet's old entry would be dropped; mod.open comet-open isn't)");
+  const dirs = { comet: MOD, "comet-open": OPEN };
+  let entries = 0;
+  for (const d of readdirSync(join(REPO, "mod", "mods"))) {
+    const at = dirs[d] ?? join(REPO, "mod", "mods", d), f = join(at, "mod.json");
+    if (!existsSync(f)) continue;
+    for (const e of JSON.parse(readFileSync(f, "utf8")).palette ?? []) {
+      const id = idOf(e.command, e.args);
+      assert(!have.has(id), `${d}'s palette entry "${e.title}" (${id}) duplicates one of Herdr's own or an earlier one: Herdr would drop it`);
+      have.add(id); entries++;
+    }
+  }
+  assert(entries >= 1, "the package's palette entries checked");
+  // What it does: only as an overlay (under herdr-app check props() has none: nothing happens).
+  const stubUrl = pathToFileURL(join(REPO, "tests", "mod", "stub.mjs")).href;
+  const src = readFileSync(join(OPEN, "main.js"), "utf8").replaceAll('"gpui-kit"', JSON.stringify(stubUrl)).replaceAll('"herdr"', JSON.stringify(stubUrl));
+  assert(!/from "(gpui-kit|gpui-base|herdr)"/.test(src), "(its imports pointed at the stub)");
+  const tmp = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-open."));
+  writeFileSync(join(tmp, "main.mjs"), src);
+  const opener = await import(pathToFileURL(join(tmp, "main.mjs")).href);
+  rmSync(tmp, { recursive: true, force: true });
+  const go = (layout, overlay) => {
+    const h = S.newHost({ commands: COMMANDS });
+    h.copy = { props: overlay ? { overlay } : {} };
+    if (layout !== undefined) h.shared.set("layout", layout);
+    h.shared.set("comet.back", "main");
+    h.phase = "init";
+    new opener.default().init(undefined, null);
+    h.phase = null;
+    return h;
+  };
+  let h = go("ram", "ov7");
+  assert.equal(h.shared.get("comet.back"), "ram", "it notes the layout it was opened from in comet.back");
+  assert.deepEqual(h.ran, [{ name: "layout.switch", args: { name: "comet" } }], "it switches to comet's layout");
+  assert.deepEqual([h.closedOverlays, h.events.at(-1)], [["ov7"], "close ov7"], "then closes its own window, last");
+  h = go("comet", "ov8");
+  assert.equal(h.shared.get("comet.back"), "main", "opened from comet's own layout: comet.back left as it was");
+  assert.deepEqual([h.ran.map(r => r.name), h.closedOverlays], [["layout.switch"], ["ov8"]], "(and still shows the monitor, then closes)");
+  h = go("ram", undefined);
+  assert.deepEqual([h.ran, h.closedOverlays, h.shared.get("comet.back")], [[], [], "main"], "without an overlay (herdr-app check): nothing at all");
+  h = go("traveler", "ov9");
+  h.refuseRun = { "layout.switch": "no layout comet" };
+  assert.throws(() => { h.phase = "init"; try { new opener.default().init(undefined, null); } finally { h.phase = null; } });
+  assert.deepEqual(h.closedOverlays, ["ov9", "ov9"], "a switch Herdr refuses still closes its window");
+  pass("the palette entry: the one-shot opener comet-open (an empty frameless window): from an overlay it notes the layout it came from in comet.back (not comet's own), switches to comet's layout and closes itself, even when the switch fails; under check it does nothing; every palette entry of the package differs from Herdr's own (layout.switch for every layout file included) and from each other, by command and sorted arguments");
 }
 
 // ---- the scene, 80 ms after cat read the fake key ---------------------------

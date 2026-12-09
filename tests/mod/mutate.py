@@ -8,7 +8,8 @@ checks run against the copy (COMET_MOD). A mutation the checks don't notice
     COMET_MUT_DIR=/tmp/comet-mut-2 python3 tests/mod/mutate.py part2.json   its own copy, so runs can go side by side
 
 muts.json is a list of [name, file, old, new]: in the copy of mod/mods/comet/FILE,
-OLD (which must occur exactly once) becomes NEW. The first entry should change
+OLD (which must occur exactly once) becomes NEW. A FILE starting "comet-open/" is the
+opener mod's (mod/mods/comet-open, copied beside the other: COMET_OPEN). The first entry should change
 only a comment: it must SURVIVE (else the runner itself is broken).
 
 Each kill says why: the checks' first AssertionError line, else the first line
@@ -23,18 +24,22 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "..", "mod", "mods", "comet")
+SRC_OPEN = os.path.join(HERE, "..", "..", "mod", "mods", "comet-open")
 COPY = os.environ.get("COMET_MUT_DIR", os.path.join(tempfile.gettempdir(), "comet-mut"))
+COPY_OPEN = COPY + "-open"
 MSG = 220
 
 
 def fresh():
     shutil.rmtree(COPY, ignore_errors=True)
     shutil.copytree(SRC, COPY)
+    shutil.rmtree(COPY_OPEN, ignore_errors=True)
+    shutil.copytree(SRC_OPEN, COPY_OPEN)
 
 
 def suite():
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        env = {**os.environ, "COMET_MOD": COPY, "TZ": "UTC"}
+        env = {**os.environ, "COMET_MOD": COPY, "COMET_OPEN": COPY_OPEN, "TZ": "UTC"}
         try:
             r = subprocess.run(["node", os.path.join(HERE, "verify.mjs")], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=90)
             code = r.returncode
@@ -69,7 +74,7 @@ def run(muts):
     results = []
     for name, path, old, new in muts:
         fresh()
-        f = os.path.join(COPY, path)
+        f = os.path.join(COPY_OPEN, path[len("comet-open/"):]) if path.startswith("comet-open/") else os.path.join(COPY, path)
         if not os.path.isfile(f):
             results.append((name, f"NO FILE {path}", ""))
             continue
@@ -83,6 +88,7 @@ def run(muts):
         results.append((name, "killed" if code != 0 else "SURVIVED", why(out, err) if code != 0 else ""))
         print(" | ".join(results[-1]), flush=True)
     shutil.rmtree(COPY, ignore_errors=True)
+    shutil.rmtree(COPY_OPEN, ignore_errors=True)
     print(f"\n{sum(r[1] == 'killed' for r in results)} killed, {sum(r[1] == 'SURVIVED' for r in results)} survived, "
           f"{sum(r[1] not in ('killed', 'SURVIVED') for r in results)} bad, of {len(results)}")
     return results
