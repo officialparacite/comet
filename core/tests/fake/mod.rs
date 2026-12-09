@@ -197,6 +197,9 @@ esac
             .env("COMET_ROOT_UID", &me)
             .env("COMET_PROBE_MS", "2000")
             .env("COMET_RENEW_MS", "300")
+            // How long a starting serve waits for the pipe lock (serve's own
+            // tests set it short too).
+            .env("COMET_LOCK_WAIT_MS", "300")
             .env_remove("COMET_STATE")
             .env_remove("COMET_CONFIG")
             .env_remove("COMET_BIN")
