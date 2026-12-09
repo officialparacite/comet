@@ -33,7 +33,7 @@ fn engine_with(settings: Settings, always: bool) -> Engine {
     let mut e = Engine::new(Config { settings, always, herdr: herdr(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
     let mut l = Listing::empty();
     for f in ["src/a.rs", "src/b.rs", "README.md"] {
-        l.ensure(f, false);
+        l.ensure(f, false, true);
     }
     e.watch(0, l, 0);
     e
@@ -82,6 +82,12 @@ impl S {
     fn pic_unfolded(&mut self, ms: i64, unfold: &[&str]) -> Value {
         self.e.tick(ms * NS_PER_MS);
         let unfold: Vec<String> = unfold.iter().map(|s| s.to_string()).collect();
+        // A folded folder not listed yet is read first, as serve does (off
+        // its thread, a moment before the picture that lists it).
+        let sensitive = crate::settings::Places::new(&self.e.settings.sensitive, &self.e.home, &self.e.tmp);
+        for w in &mut self.e.watched {
+            w.unfold_now(&unfold, &sensitive, ms * NS_PER_MS);
+        }
         serde_json::to_value(self.e.picture(0, ms * NS_PER_MS, &unfold).unwrap()).unwrap()
     }
 }
@@ -485,7 +491,7 @@ fn listed(files: &[&str]) -> S {
     });
     let mut l = Listing::empty();
     for f in files {
-        l.ensure(f, false);
+        l.ensure(f, false, true);
     }
     e.watch(0, l, 0);
     S::with(e)
@@ -1163,7 +1169,7 @@ fn unchecked_two_spaces_keep_their_families_apart() {
     h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(1), tab: Some("1".into()), agent: Some("claude".into()), created_ms: 3, gone: false });
     let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
     let mut l = Listing::empty();
-    l.ensure("src/a.rs", false);
+    l.ensure("src/a.rs", false, true);
     e.watch(0, l, 0);
     e.watch(1, Listing::empty(), 0);
     let mut s = S::with(e);
@@ -1444,4 +1450,129 @@ fn live_herdr_changes_keep_what_points_at_them() {
     let change = s.e.apply_herdr(h);
     assert_eq!(change.moved, [0]);
     assert!(s.e.watched(0).is_none());
+}
+
+// ---------------------------------------------------------------- the engine's second fix pass (part L)
+
+#[test]
+fn fix2_seq_keeps_growing_when_the_wall_clock_steps_back() {
+    // The review's 11: live, seq counts on the wall clock, which an NTP
+    // correction can step back (an hour here); the events after it carry
+    // the stepped-back times too. seq must keep growing, at most once a
+    // tenth of a second.
+    let mut e = engine();
+    e.live = true;
+    let mut s = S::with(e);
+    let cat = family(&mut s, "cat");
+    let seq = |s: &S| s.e.watched[0].seq;
+    let hour = 3_600_000;
+    let t = 10 * hour;
+    s.open(t, &cat, "/w/p/src/a.rs", false);
+    s.e.tick(t * NS_PER_MS);
+    let a = seq(&s);
+    // The clock steps back an hour: a change, and serve's next step.
+    s.open(t - hour + 10, &cat, "/w/p/src/b.rs", false);
+    s.e.tick((t - hour + 20) * NS_PER_MS);
+    let b = seq(&s);
+    assert!(b > a, "seq stayed at {a} after the clock stepped back");
+    // Another change in the same tenth waits for the next one.
+    s.open(t - hour + 30, &cat, "/w/p/README.md", false);
+    s.e.tick((t - hour + 40) * NS_PER_MS);
+    assert_eq!(seq(&s), b);
+    s.e.tick((t - hour + 120) * NS_PER_MS);
+    assert_eq!(seq(&s), b + 1);
+    // And the picture made then has it.
+    assert_eq!(file(&s.pic(t - hour + 130), "README.md")["did"], "read");
+    // A replay's clock (the recording's, mixed with pictures asked for in
+    // between) keeps the rule it had: a time behind the last counted waits.
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    s.open(5_000, &cat, "/w/p/src/a.rs", false);
+    let before = s.pic(5_000)["seq"].as_u64().unwrap();
+    s.open(4_000, &cat, "/w/p/src/b.rs", false);
+    assert_eq!(s.e.watched[0].seq, before, "a late line in a replay isn't a new tenth");
+}
+
+#[test]
+fn fix2_a_folded_folders_count_is_a_lower_bound_or_null() {
+    // The contract (Dec 9 ~15:15): "count": 100000, "more": true when the
+    // engine stopped counting; "count": null when it didn't count.
+    let d = crate::temp::TempDir::new("fix2-counts");
+    std::fs::write(d.path().join(".gitignore"), "/big/\n/late/\n").unwrap();
+    for (dir, n) in [("big", 30), ("late", 5), ("src", 2)] {
+        std::fs::create_dir_all(d.path().join(dir)).unwrap();
+        for i in 0..n {
+            std::fs::write(d.path().join(format!("{dir}/f{i:02}")), "").unwrap();
+        }
+    }
+    // Counted to 20 a folder, and a budget of 26 entries: the root's 4,
+    // src's 2, big's 20 (it stops at 20), none left for late/.
+    let lim = crate::listing::Limits { per_folder: 20, entries: 26, ..crate::listing::Limits::default() };
+    let l = Listing::walk_with(d.path(), &lim);
+    let mut s = listed(&[]);
+    s.e.unwatch(0);
+    s.e.watch(0, l, 0);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/late/f03", false);
+    let p = s.pic(20);
+    let big = file(&p, "big");
+    assert_eq!((big["folded"].as_bool(), big["count"].as_u64(), big["more"].as_bool()), (Some(true), Some(20), Some(true)), "{big}");
+    assert_eq!(big["cells"].as_array().unwrap().len(), 20);
+    let late = file(&p, "late");
+    assert!(late["count"].is_null() && late.get("more").is_none(), "{late}");
+    // Not counted: a small field all the same, the touched file lit in it.
+    let cells = late["cells"].as_array().unwrap();
+    assert_eq!(cells.len(), crate::picture::UNCOUNTED_CELLS);
+    assert_eq!(cells.iter().filter(|c| c.as_f64().unwrap() > 0.0).count(), 1, "{late}");
+    assert_eq!(late["did"], "read");
+    // A listed folder: no count, no more.
+    assert!(file(&p, "src").get("count").is_none() && file(&p, "src").get("more").is_none());
+}
+
+#[test]
+fn fix2_a_deleted_folded_folder_is_crossed_out() {
+    // rm -r target/ while watched: its files (never listed: no nodes), then
+    // its folders. The box stays 10 s crossed out, its count 0.
+    let files = [".gitignore", "src/a.rs", "target/debug/app", "target/x"];
+    let (_d, mut s) = walked(&files, "/target/\n");
+    assert_eq!(file(&s.pic(5), "target")["count"], 2);
+    let rm = family(&mut s, "rm");
+    for f in ["target/debug/app", "target/x"] {
+        s.at(10, rm.clone(), What::Unlink { path: format!("/w/p/{f}"), node: Node::File });
+    }
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/target/debug".into(), node: Node::Folder });
+    s.at(11, rm.clone(), What::Unlink { path: "/w/p/target".into(), node: Node::Folder });
+    let p = s.pic(12);
+    let t = file(&p, "target");
+    assert_eq!((t["folded"].as_bool(), t["gone"].as_i64(), t["count"].as_u64()), (Some(true), Some(11), Some(0)), "{t}");
+    assert!(file_opt(&s.pic(10_012), "target").is_none(), "gone after 10 s");
+    // Made again by the next build: a new folder, its files counted as made.
+    s.at(20_000, rm.clone(), What::Create { path: "/w/p/target".into(), node: Node::Folder });
+    s.at(20_001, rm.clone(), What::Create { path: "/w/p/target/y".into(), node: Node::File });
+    let t = file(&s.pic(20_010), "target").clone();
+    assert_eq!((t["folded"].as_bool(), t.get("gone"), t["count"].as_u64()), (Some(true), None, Some(1)), "{t}");
+}
+
+#[test]
+fn fix2_files_touched_in_a_folded_folder_have_a_cap() {
+    // A space whose folder holds a great many files (the home folder):
+    // 20,500 files touched in a folded folder. Past IN_CAP the least
+    // recently touched lose their own boxes; the folder's count and the
+    // circle's counts keep them.
+    let (_d, mut s) = walked(&[".gitignore", "src/a.rs", "lib/x"], "/lib/\n");
+    let cat = family(&mut s, "cat");
+    let n = crate::space::IN_CAP + 500;
+    for i in 0..n {
+        s.open(10 + i as i64 / 100, &cat, &format!("/w/p/lib/d{}/f{i:05}", i % 50), false);
+    }
+    let before = s.e.held().spaces.nodes;
+    upkeep(&mut s, 300_000);
+    let held = s.e.held();
+    assert!(held.spaces.nodes <= before - 500, "{} nodes, {before} before", held.spaces.nodes);
+    let p = s.pic(300_000);
+    let lib = file(&p, "lib");
+    // (Never below the files seen there: 20,500, lib/x among them or not.)
+    assert_eq!((lib["count"].as_u64(), lib["did"].as_str()), (Some(n as u64), Some("read")), "{lib}");
+    assert_eq!(circle(&p, "cat")["read"].as_u64(), Some(n as u64), "every file it read counted");
+    assert_eq!(circle(&p, "cat")["at"], "lib");
 }

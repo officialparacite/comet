@@ -452,9 +452,9 @@ impl Watched {
         }
     }
 
-    /// The node at `rel`, made if need be.
-    fn node(&mut self, rel: &str, folder: bool, sensitive: &Places) -> Nid {
-        let n = self.listing.ensure(rel, folder);
+    /// The node at `rel`, made if need be (`made`: a file new on disk).
+    fn node(&mut self, rel: &str, folder: bool, made: bool, sensitive: &Places) -> Nid {
+        let n = self.listing.ensure(rel, folder, made);
         if !folder && !self.listing.nodes[n].sensitive {
             let abs = format!("{}/{}", self.key, rel);
             self.listing.nodes[n].sensitive = sensitive.has(&abs);
@@ -484,6 +484,16 @@ impl Watched {
                 self.dirty = false;
             }
         }
+    }
+
+    /// `tick` on the wall clock alone (live: serve's), which an NTP
+    /// correction can step back: a slot before the last one counted is a
+    /// new one, so seq keeps growing (at most once a tenth all the same).
+    pub fn tick_wall(&mut self, now: i64) {
+        if self.dirty && self.bumped.is_some_and(|b| now.div_euclid(SEQ_NS) < b) {
+            self.bumped = None;
+        }
+        self.tick(now);
     }
 
     /// Does process `p` stand for a circle here?
@@ -867,10 +877,10 @@ impl Watched {
     }
 
     /// The box for `path`, made if need be (an outside one only for the
-    /// space's families).
-    fn spot_for(&mut self, ctx: &Ctx, path: &str, family: bool, at: i64) -> Option<Spot> {
+    /// space's families; `made`: a file new on disk).
+    fn spot_for(&mut self, ctx: &Ctx, path: &str, family: bool, made: bool, at: i64) -> Option<Spot> {
         match self.inside(path).map(str::to_string) {
-            Some(rel) => Some(Spot::In(self.node(&rel, false, ctx.sensitive))),
+            Some(rel) => Some(Spot::In(self.node(&rel, false, made, ctx.sensitive))),
             None if family => {
                 let sensitive = ctx.sensitive.has(path);
                 Some(Spot::Out(self.out_file(ctx, path, sensitive, at)))
@@ -908,7 +918,7 @@ impl Watched {
         let (spot, existed) = match rel {
             Some(rel) => {
                 let found = self.listing.find(&rel);
-                let n = self.node(&rel, false, ctx.sensitive);
+                let n = self.node(&rel, false, matches!(act, Act::New | Act::NewName), ctx.sensitive);
                 (Spot::In(n), found.is_some())
             }
             None => {
@@ -1073,7 +1083,7 @@ impl Watched {
             self.cross_out(s, at);
         }
         self.forget_aways(at, src);
-        let Some(dst) = self.spot_for(ctx, to, family, at) else { return };
+        let Some(dst) = self.spot_for(ctx, to, family, fresh, at) else { return };
         if let Some(s) = src {
             self.rekey_shares(s, dst, !fresh);
         }
@@ -1100,7 +1110,7 @@ impl Watched {
         }
         let sensitive = ctx.sensitive.has(from) || self.find_spot(from).is_some_and(|s| self.is_sensitive(s));
         if sensitive {
-            if let Some(dst) = self.spot_for(ctx, to, family, at) {
+            if let Some(dst) = self.spot_for(ctx, to, family, true, at) {
                 self.make_sensitive(dst);
                 let c = self.circle_of(procs, p, family);
                 self.alert(dst, c, p, at, Some(display(from, ctx.home, ctx.tmp)));
@@ -1113,7 +1123,7 @@ impl Watched {
     /// while, §13.3). Deleting a sensitive file is an alert.
     pub fn delete(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, at: i64) {
         let spot = match self.inside(path).map(str::to_string) {
-            Some(rel) => Spot::In(self.node(&rel, false, ctx.sensitive)),
+            Some(rel) => Spot::In(self.node(&rel, false, false, ctx.sensitive)),
             None if family => match self.out_by_path.get(path) {
                 Some(&o) => Spot::Out(o),
                 None if ctx.sensitive.has(path) => Spot::Out(self.out_file(ctx, path, true, at)),
@@ -1167,9 +1177,20 @@ impl Watched {
     // ------------------------------------------------------------ folders
 
     /// A folder renamed within the project: it moves with everything in it
-    /// (a file moved from a sensitive folder stays sensitive).
+    /// (a file moved from a sensitive folder stays sensitive). One from
+    /// inside a folded folder that had no node of its own is read where it
+    /// landed, as a folder moved in, if that's a listed folder (its old
+    /// folder's count keeps it: what was in it isn't known).
     pub fn folder_moved(&mut self, from: &str, to: &str, sensitive: &Places) {
-        let Some(n) = self.listing.find(from) else { return };
+        let Some(n) = self.listing.find(from) else {
+            let up = |rel: &str| rel.rsplit_once('/').map_or("", |x| x.0).to_string();
+            let l = &self.listing;
+            if !l.nodes[l.deepest(&up(from))].loaded && l.nodes[l.deepest(&up(to))].loaded {
+                let abs = format!("{}/{}", self.key, to);
+                self.folder_moved_in(to, &abs, sensitive);
+            }
+            return;
+        };
         self.listing.move_to(n, to);
         self.mark_under(n, sensitive);
         self.dirty = true;
@@ -1179,8 +1200,8 @@ impl Watched {
     /// listed from disk when it's there to list (live; a replay's folders
     /// are gone).
     pub fn folder_moved_in(&mut self, rel: &str, abs: &str, sensitive: &Places) {
-        let n = self.listing.ensure(rel, true);
-        let _ = self.listing.graft(n, std::path::Path::new(abs));
+        let n = self.listing.ensure(rel, true, true);
+        self.listing.graft(n, std::path::Path::new(abs));
         self.mark_under(n, sensitive);
         self.dirty = true;
     }
@@ -1208,7 +1229,7 @@ impl Watched {
 
     /// A folder made in the project: a box, but no file touched.
     pub fn folder_made(&mut self, rel: &str) {
-        self.listing.ensure(rel, true);
+        self.listing.ensure(rel, true, true);
         self.dirty = true;
     }
 
@@ -1220,6 +1241,77 @@ impl Watched {
             self.dirty = true;
         }
     }
+
+    // ------------------------------------------------------------ unfolding
+
+    /// The folded folders `unfold` names that must be read before a
+    /// picture can list them (serve reads them off its engine thread).
+    pub fn to_unfold(&self, unfold: &[String]) -> Vec<crate::listing::Unfold> {
+        self.listing.to_unfold(unfold)
+    }
+
+    /// A picture at `now` named these folders: those listed for it stay.
+    pub fn named(&mut self, unfold: &[String], now: i64) {
+        self.listing.named(unfold, now);
+    }
+
+    /// Folded folder `rel`, read (`read_level`), listed: the next picture
+    /// that names it lists its entries.
+    pub fn unfolded(&mut self, rel: &str, level: crate::listing::Level, sensitive: &Places, now: i64) -> bool {
+        match self.listing.apply_level(rel, level, now) {
+            Some(n) => {
+                self.mark_under(n, sensitive);
+                self.dirty = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Reads and lists the folders `unfold` names, here and now (a replay,
+    /// tests).
+    pub fn unfold_now(&mut self, unfold: &[String], sensitive: &Places, now: i64) {
+        for n in self.listing.load_named(unfold, now) {
+            self.mark_under(n, sensitive);
+            self.dirty = true;
+        }
+    }
+
+    /// The boxes something points at: trails, the circles' and processes'
+    /// counts, renames remembered, alerts.
+    fn pointed_at(&self) -> HashSet<Nid> {
+        let mut out = HashSet::new();
+        let mut add = |s: &Spot| {
+            if let Spot::In(n) = *s {
+                out.insert(n);
+            }
+        };
+        let agg = |a: &Agg, add: &mut dyn FnMut(&Spot)| {
+            a.boxes.keys().for_each(&mut *add);
+            a.read.iter().for_each(&mut *add);
+            a.written.iter().for_each(&mut *add);
+        };
+        for c in self.circles.iter().filter(|c| !c.dead) {
+            for s in &c.trail {
+                add(&s.spot);
+                add(&s.boxed);
+            }
+            agg(&c.past, &mut add);
+        }
+        for sh in self.shares.values() {
+            agg(&sh.agg, &mut add);
+            sh.files.keys().for_each(&mut add);
+            sh.open_writes.keys().for_each(&mut add);
+        }
+        for a in &self.away {
+            add(&a.from);
+            add(&a.to);
+        }
+        for a in &self.alerts {
+            add(&a.spot);
+        }
+        out
+    }
 }
 
 // ---------------------------------------------------------------- memory kept bounded
@@ -1230,6 +1322,11 @@ pub const PROC_KEEP_NS: i64 = 30 * NS_PER_S;
 /// At most this many outside files a space keeps; beyond it, the least
 /// recently touched go (sensitive ones and those an alert names stay).
 pub const OUT_CAP: usize = 20_000;
+/// At most this many files touched inside folded folders keep a box of
+/// their own (a space whose folder is the home folder touches a great
+/// many); beyond it, the least recently touched are let go, as outside
+/// files are, their folder's count keeping them.
+pub const IN_CAP: usize = 20_000;
 /// At most this many alerts a space keeps, the newest.
 pub const ALERTS_CAP: usize = 200;
 /// The process of an alert whose process was let go.
@@ -1257,6 +1354,12 @@ impl Watched {
         self.trim_circles(procs, now);
         self.sweep_circles(procs, now);
         self.purge_spots(now);
+        if self.listing.opened.values().any(|&t| now - t > crate::listing::OPEN_NS) {
+            let keep = self.pointed_at();
+            if self.listing.let_go(now, &keep) > 0 {
+                self.dirty = true;
+            }
+        }
         if self.alerts.len() > ALERTS_CAP {
             let drop = self.alerts.len() - ALERTS_CAP;
             self.alerts.drain(..drop);
@@ -1431,6 +1534,21 @@ impl Watched {
             old.sort_unstable();
             dead.extend(old.into_iter().take(over).map(|(_, o)| Spot::Out(o)));
         }
+        // Files touched inside folded folders past IN_CAP.
+        let l = &self.listing;
+        let inner: Vec<Nid> = l.stated.iter().copied().filter(|&n| !l.nodes[n].free && !l.nodes[n].folder && l.in_stub(n)).collect();
+        let mut let_go: Vec<Nid> = Vec::new();
+        if inner.len() > IN_CAP {
+            let over = inner.len() - IN_CAP;
+            let mut old: Vec<(i64, Nid)> = inner
+                .into_iter()
+                .filter(|&n| l.nodes[n].gone.is_none() && !l.nodes[n].sensitive && !alerted.contains(&Spot::In(n)))
+                .map(|n| (l.nodes[n].state.as_ref().map_or(i64::MIN, |t| t.last), n))
+                .collect();
+            old.sort_unstable();
+            let_go.extend(old.into_iter().take(over).map(|(_, n)| n));
+            dead.extend(let_go.iter().map(|&n| Spot::In(n)));
+        }
         if dead.is_empty() {
             return;
         }
@@ -1520,6 +1638,9 @@ impl Watched {
         }
         for n in freed_nodes {
             self.listing.purge(n);
+        }
+        for n in let_go {
+            self.listing.let_go_file(n);
         }
         self.dirty = true;
     }

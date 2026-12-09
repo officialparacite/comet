@@ -461,9 +461,14 @@ impl Engine {
                 self.uid = self.child_uid(e).or(Some(pr.ruid));
             }
         }
-        let clock = self.clock;
-        for w in &mut self.watched {
-            w.tick(clock);
+        // A replay counts seq on the recording's clock, event by event. Live,
+        // serve counts it on the wall clock once the events are let out
+        // (Engine::tick), one clock, which may step back.
+        if !self.live {
+            let clock = self.clock;
+            for w in &mut self.watched {
+                w.tick(clock);
+            }
         }
     }
 
@@ -552,9 +557,15 @@ impl Engine {
 
     /// Lets each watched space's `seq` count what changed by `now` (the
     /// monitor opening, the owner looking). The clock stays the newest event's.
+    /// Live, `now` is the wall clock: one stepped back still counts.
     pub fn tick(&mut self, now: i64) {
+        let live = self.live;
         for w in &mut self.watched {
-            w.tick(now);
+            if live {
+                w.tick_wall(now);
+            } else {
+                w.tick(now);
+            }
         }
     }
 

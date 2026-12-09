@@ -14,6 +14,8 @@ use std::collections::{HashMap, HashSet};
 
 /// A folded folder's field holds at most this many dots.
 pub const CELLS: usize = 300;
+/// A folded folder not counted has a field of this many.
+pub const UNCOUNTED_CELLS: usize = 30;
 /// A circle's files in the Inspector, the most recent first, at most.
 pub const PROC_FILES: usize = 50;
 /// A circle's command in the picture: this many arguments at most (rustc's
@@ -78,8 +80,12 @@ pub struct Entry {
     pub score: Option<f64>,
     #[serde(skip_serializing_if = "no")]
     pub folded: bool,
+    /// A folded folder's files (null: not counted), an outside group's.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub count: Option<usize>,
+    pub count: Option<Option<usize>>,
+    /// The count is a lower bound: the engine stopped counting ("100,000+").
+    #[serde(skip_serializing_if = "no")]
+    pub more: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cells: Option<Vec<f64>>,
     #[serde(skip_serializing_if = "no")]
@@ -277,18 +283,24 @@ impl Build<'_> {
         }
     }
 
-    /// A folded folder: its count, the most done to its files there now, and
-    /// its field of dots, a dot for every few files in name order, lit where
-    /// one was touched (each touched file's place found by counts, not by
-    /// walking the folder).
+    /// A folded folder: its count (a lower bound when the engine stopped
+    /// counting, null when it didn't count), the most done to its files
+    /// there now, and its field of dots, a dot for every few files in name
+    /// order, lit where one was touched (each touched file's place found by
+    /// counts, not by walking the folder; in a folder whose names aren't
+    /// listed, by a spread of its name).
     fn folded_entry(&mut self, n: Nid, path: String) -> Entry {
         let w = self.w;
         let l = &w.listing;
-        let count = l.nodes[n].deep;
+        let (count, more) = l.count(n);
+        let cells = match count {
+            Some(c) => CELLS.min(c),
+            None => UNCOUNTED_CELLS,
+        };
         let mut touched = self.in_box.remove(&n).unwrap_or_default();
-        let mut placed: Vec<(usize, Nid)> = touched.drain(..).filter_map(|f| l.rank(f, n).map(|r| (r, f))).collect();
+        let mut placed: Vec<(Option<usize>, Nid)> = touched.drain(..).map(|f| (l.cell(f, n, cells), f)).collect();
         placed.sort_unstable();
-        let mut e = Entry { path: path.clone(), folder: true, folded: true, count: Some(count), gone: l.nodes[n].gone.map(ms), ..Default::default() };
+        let mut e = Entry { path: path.clone(), folder: true, folded: true, count: Some(count), more, gone: l.nodes[n].gone.map(ms), ..Default::default() };
         let (mut score, mut did, mut last) = (0.0, None::<Did>, None::<i64>);
         let mut who: HashMap<usize, Who> = HashMap::new();
         // Its files, and the folder itself if it was listed (readdir).
@@ -314,11 +326,9 @@ impl Build<'_> {
             who.truncate(WHO);
             e.who = self.who(&who);
         }
-        let cells = CELLS.min(count);
         let mut v = vec![0.0f64; cells];
-        for &(rank, f) in &placed {
-            if let (Some(t), true) = (l.nodes[f].state.as_deref(), rank < count) {
-                let c = rank * cells / count;
+        for &(c, f) in &placed {
+            if let (Some(t), Some(c)) = (l.nodes[f].state.as_deref(), c) {
                 v[c] = v[c].max(round2(brightness(t, self.now)));
             }
         }
@@ -349,7 +359,7 @@ impl Build<'_> {
                 let g = f.group.unwrap();
                 done_groups.insert(g);
                 let path = display(&w.groups[g].path, home, tmp);
-                let mut e = Entry { path: path.clone(), count: Some(members.len()), ..Default::default() };
+                let mut e = Entry { path: path.clone(), count: Some(Some(members.len())), ..Default::default() };
                 let (mut score, mut did, mut last) = (0.0, Did::Read, i64::MIN);
                 let mut who: HashMap<usize, Who> = HashMap::new();
                 for &m in &members {
@@ -392,17 +402,18 @@ impl Build<'_> {
 }
 
 /// The folders `unfold` names (as the picture spells them, `target/debug`)
-/// that the listing folds: each lists its own entries in this picture, its
-/// own folders folded by the usual rules (so `target` opens a level at a
-/// time). Anything else is no matter, never an error: a path that isn't
-/// there, a file, a folder deleted (its box stays folded, crossed out), a
-/// folder never folded. One inside a folded folder that isn't unfolded
+/// that the listing folds and has listed: each lists its own entries in this
+/// picture, its own folders folded by the usual rules (so `target` opens a
+/// level at a time). Anything else is no matter, never an error: a path
+/// that isn't there, a file, a folder deleted (its box stays folded, crossed
+/// out), a folder never folded, one not read yet (serve reads it: a picture
+/// soon after lists it). One inside a folded folder that isn't unfolded
 /// stays in that folder's box.
 pub fn unfolded(l: &crate::listing::Listing, unfold: &[String]) -> HashSet<Nid> {
     unfold
         .iter()
         .filter_map(|p| l.find(p.trim_end_matches('/')))
-        .filter(|&n| l.nodes[n].folder && l.nodes[n].gone.is_none() && l.folded(n))
+        .filter(|&n| l.nodes[n].folder && l.nodes[n].gone.is_none() && l.nodes[n].loaded && l.folded(n))
         .collect()
 }
 
