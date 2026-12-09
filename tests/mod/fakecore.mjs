@@ -186,6 +186,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       if (cmd === "always") {
         if (rest.length === 0) return later(ok({ kind: "always", spaces: [...core.always] }));
         if (rest.length !== 2 || !["on", "off"].includes(rest[1])) return refuse("always ID on|off");
+        if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
         if (rest[1] === "on") core.always.add(rest[0]); else core.always.delete(rest[0]);
         return later(ok({ kind: "always", spaces: [...core.always] }));
       }

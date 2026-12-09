@@ -164,7 +164,8 @@ export class Filters {
     return null;
   }
   // ---- e: the chips as a small menu (j k, Enter alone, Space add or remove, Esc).
-  openMenu(cx) { this.menu = { at: 0 }; this.m.refresh({ top: true, hint: true }, cx); }
+  // (One menu at a time: the mark's list or "Dock where?" closes as this one opens.)
+  openMenu(cx) { this.m.closeMenu(cx); this.menu = { at: 0 }; this.m.refresh({ top: true, hint: true }, cx); }
   menuKey(e, cx) {
     if (!this.menu) return false;
     const k = e?.key;

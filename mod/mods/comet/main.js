@@ -63,6 +63,10 @@ export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
 // Shared comet.kb ({at: ms}): a popup over the monitor closed (comet's settings window, the prefix
 // mod's ^b bar), so Herdr gave the keyboard to the window: the monitor takes it back on a newer `at`.
 export const KB_BACK = "comet.kb";
+// Shared: ms of the last change to which spaces are watched all the time (contract.md, from R1's report, Dec 10
+// ~05:30), written by whoever changes them (the monitor's W and the mark; RAM's settings window): RAM asks
+// `comet-core always` again only when it changes.
+export const ALWAYS_AT = "comet.always.at";
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 
 class Part extends View {
@@ -681,6 +685,7 @@ export class Monitor {
       const a = await core(["always", this.space.id, on ? "on" : "off"]);
       if (this.closed) return;
       if (a.ok && a.answer.kind === "always") {
+        setShared(ALWAYS_AT, Date.now());
         this.always = (a.answer.spaces ?? []).includes(this.space.id);
         this.say(this.always ? `${shown(this.space.name)} is watched all the time now` : `${shown(this.space.name)} is watched only while this monitor is open`, cx);
       } else {
@@ -726,6 +731,8 @@ export class Monitor {
   // "dock" (|, the dock button): "Dock where?" (nav.js dockItems()). Opened again: closed.
   openMenu(kind, cx) {
     if (this.menu?.kind === kind) { this.closeMenu(cx); return; }
+    // (One menu at a time: the kind chips' menu, e, closes as this one opens.)
+    if (this.filters.menu) { this.filters.menu = null; this.refresh({ top: true }, cx); }
     let items, i = 0;
     if (kind === "mark") {
       const mk = markOf();

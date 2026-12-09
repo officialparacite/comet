@@ -980,6 +980,9 @@ const famSpace = riftSpace();
   assert.equal(mark(), "on", "the mark lit at once: watched all the time");
   await w.frame();
   assert.deepEqual(w.core.calls.filter(c => c[0] === "always").at(-1), ["always", RIFT, "on"]);
+  // (comet.always.at: the change's time, written once comet-core took it, so RAM asks `always` again.)
+  const at1 = w.h.shared.get("comet.always.at");
+  assert(Number.isFinite(at1) && Math.abs(at1 - Date.now()) < 5000, `W wrote comet.always.at (${at1})`);
   const stale = { ...JSON.parse(JSON.stringify(FAM)), seq: m.seq + 1 };
   assert.equal(stale.space.always, false);
   w.core.push(stale);
@@ -991,12 +994,20 @@ const famSpace = riftSpace();
   await w.frame();
   assert.deepEqual(w.core.calls.filter(c => c[0] === "always").at(-1), ["always", RIFT, "off"], "a click on the mark flips it back");
   assert.equal(mark(), "off");
+  const at2 = w.h.shared.get("comet.always.at"), writes = () => w.h.events.filter(e => e === "shared comet.always.at").length;
+  assert(Number.isFinite(at2) && at2 >= at1 && writes() === 2, `comet.always.at written again for the change back (${writes()} writes)`);
   assert.equal(text(w.byId("hint-text")), "rift is watched only while this monitor is open", "and says so, over the mark's own words");
   await w.hover("top-mark", false);
   await S.advance(2100);
   w.core.push({ ...stale, seq: stale.seq + 1, space: { ...stale.space, always: true } });
   await w.frame();
   assert.equal(mark(), "on", "2 s on, the pictures say again");
+  // A change comet-core refuses writes nothing.
+  w.core.mode = "no_engine";
+  await w.key("W", { key: "w", key_char: "W", modifiers: { shift: true } });
+  await w.frame();
+  assert(w.core.calls.filter(c => c[0] === "always").length === 3 && writes() === 2, "a refused change writes no comet.always.at");
+  w.core.mode = "ok";
   noErrors(w);
   pass("keys and their mouse ways: j k next/previous box (brought into view) and a click on a box; [ ] the running circles and a click on a circle; l into a folder and h back up; Enter and a double-click open the file in $EDITOR in a tab of its own (refused for sensitive files and groups); a and the alert count; o and the gear; w and the mark; Esc and a click on empty map; ctrl-b and other chords left to Herdr");
 }
@@ -5083,6 +5094,22 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("the visible set (view.js): smart-case search over names and command lines; the kind chips (reads only, deleted); the comet count (busiest, most recent, the picked one, after the search bar, running first); dim ancestors without tails; alerts always; the touched view's life on a stepped clock; fixed and packed; programs' own files folded into the comet's count");
 }
 
+// ---- the merge: one menu at a time (B1's mark list and Dock where?, B2's kind chips' menu)
+{
+  const w = await world({ pics: [FAM] });
+  await w.frame();
+  const m = w.monitor();
+  await w.key("e", { key_char: "e" });
+  assert(m.filters.menu && !m.menu, "e opens the kind chips' menu");
+  await w.click("top-chip");
+  await w.frame();
+  assert(m.menu?.kind === "mark" && !m.filters.menu, "the mark chip's list opens and the kind menu closes");
+  m.filters.openMenu(w.cx ?? null);
+  await w.frame();
+  assert(m.filters.menu && !m.menu, "the kind menu opens and the mark's list closes");
+  noErrors(w);
+  pass("the merge: one menu at a time (the mark's list or Dock where?, and the kind chips' menu, close each other)");
+}
 // ---- the filters (filter.js; contract.md, the comets pass): A, { }, f and the search bar, e's menu, comet.place,
 // ---- the settings they use ----
 {
