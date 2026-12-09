@@ -17,11 +17,13 @@ export class Hues {
     this.byName = new Map();                     // a program's name → the hue its circle had last
     this.users = palette.map(() => 0);           // how many circles have each hue now
     this.freed = palette.map(() => -Infinity);   // when each hue was last freed (an order, not a time)
+    this.last = new Map();                       // a circle gone → the hue it had (while no other circle took it)
     this.clock = 0;
   }
   copy() {
     const h = new Hues(this.palette);
     h.of = new Map(this.of); h.byName = new Map(this.byName); h.users = [...this.users]; h.freed = [...this.freed]; h.clock = this.clock;
+    h.last = new Map(this.last);
     return h;
   }
   // Picture PIC's circles at NOW: the ones gone free their hues, then each one on the map keeps its hue or
@@ -33,14 +35,24 @@ export class Hues {
     for (const [id, h] of this.of) {
       if (live.has(id)) continue;
       this.of.delete(id);
+      this.last.set(id, h);
       if (--this.users[h] === 0) this.freed[h] = ++this.clock;
     }
     for (const pr of pic?.procs ?? []) {
-      if (!live.has(pr.id)) { delete pr.hue; continue; }
+      if (!live.has(pr.id)) continue;
       let h = this.of.get(pr.id);
-      if (h == null) { h = this.pick(pr.name); this.of.set(pr.id, h); this.users[h]++; }
+      if (h == null) {
+        h = this.pick(pr.name); this.of.set(pr.id, h); this.users[h]++;
+        // (The ones gone with this hue can't show it any more: it's this circle's now.)
+        for (const [id, x] of this.last) if (x === h) this.last.delete(id);
+      }
       this.byName.set(pr.name, h);
-      pr.hue = this.palette[h];
+    }
+    // Every process's color now: a circle's its hue; one gone the hue it had while no other circle has taken it
+    // (its boxes keep its color as they fade), else none.
+    for (const pr of pic?.procs ?? []) {
+      const h = this.of.get(pr.id) ?? this.last.get(pr.id);
+      if (h != null && (live.has(pr.id) || this.users[h] === 0)) pr.hue = this.palette[h]; else delete pr.hue;
     }
   }
   pick(name) {
@@ -56,5 +68,13 @@ export class Hues {
     return best;
   }
 }
-// A process's color: its hue; from outside the space gray; one off the map (ended, in the Inspector's lists) dim.
+// A process's color: its hue; from outside the space gray; one without a hue (gone, its hue taken) dim.
 export const procColor = pr => pr?.outside ? GRAY : pr?.hue ?? DIM;
+// The color of the process that touched E last (its `who` row with the newest time; BY_ID the picture's
+// processes by id): a box takes it (look.js touchColor). Null when none is known.
+export function lastBy(e, byId) {
+  let best = null;
+  for (const w of e?.who ?? []) if (Array.isArray(w) && (!best || (Number(w[3]) || 0) > (Number(best[3]) || 0))) best = w;
+  const pr = best ? byId.get(best[0]) : null;
+  return pr ? procColor(pr) : null;
+}

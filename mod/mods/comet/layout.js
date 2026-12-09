@@ -5,12 +5,12 @@
 // bottom, the dashed outside band under the frame, the circles at the bottom
 // right of their last file and their trails. Plain math: no Herdr calls, so
 // node runs it as it is (the tests) and Herdr's engine times it (the probe).
-import { procColor } from "./hues.js";
+import { procColor, lastBy } from "./hues.js";
 import {
   TW, TH, HG, VG, PAD, TITLE, BPAD, FRAME_IN, FRAME_TITLE, FRAME_BOTTOM, BAND_GAP, BAND_TITLE, BAND_BOTTOM,
   OTW, OTH, PITCH, STEP, HEAD_GAP, U, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS,
   STRIP_H, STRIP_BW, STRIP_BH, STRIP_TITLE, STRIP_PAD, STRIP_BW_PANE, STRIP_TITLE_PANE,
-  bright, share, baseName, parentOf, mix, textW, doneColor,
+  bright, share, baseName, parentOf, mix, textW, touchColor,
 } from "./look.js";
 
 const CARD_GAP_X = 16 * U, CARD_GAP_Y = 20 * U;
@@ -121,6 +121,7 @@ const STRIP_GAP = 10 * U;
  * the row is one "+N more" box. W: the strip's width. Its `where(PATH)` is the box a path shows in.
  */
 export function stripOf(pic, F, now, w, isSensitive = e => Boolean(e?.sensitive), compact = false) {
+  const byId = new Map((pic.procs ?? []).map(p => [p.id, p]));
   const ups = new Set(["", ...prefixes(F)]);
   const keyOf = p => { for (const q of prefixes(p)) if (!ups.has(q)) return q; return p; };
   const groups = new Map(), lone = [];
@@ -164,7 +165,7 @@ export function stripOf(pic, F, now, w, isSensitive = e => Boolean(e?.sensitive)
     const it = { kind: "else", id: `else:${x.path}`, path: x.path, name: x.path, x: x0 + i * (BW + STRIP_GAP), y: y0, w: BW, h: STRIP_BH,
       entry: e, did: e.did ?? null, s, hot: Boolean(e.did) && now - (e.last ?? 0) < 1000, bar: share(e.score ?? 0, top), folder: x.folder, group: x.group,
       touched: x.touched, count: x.group ? null : e.folded ? (e.count === null ? null : e.count ?? 0) : null, more: Boolean(e.more), folded: Boolean(e.folded),
-      sensitive: x.sensitive, gone: e.gone ?? null, members: x.members, depth: 2 };
+      sensitive: x.sensitive, gone: e.gone ?? null, members: x.members, depth: 2, by: lastBy(e, byId) };
     S.items.push(it);
     for (const p of x.members) S.byPath.set(p, it);
     S.byPath.set(x.path, it);
@@ -192,7 +193,7 @@ export function stripOf(pic, F, now, w, isSensitive = e => Boolean(e?.sensitive)
  */
 export function layout(pic, o = {}) {
   // (The folders the layout folds: the box budget's and the folder budget's.)
-  const now = o.now ?? pic.at ?? 0, folded = new Set();
+  const now = o.now ?? pic.at ?? 0, folded = new Set(), byId = new Map((pic.procs ?? []).map(p => [p.id, p]));
   const nest = Number.isFinite(o.nest) && o.nest >= 1 ? o.nest : Infinity;
   const room = Math.max(CARD_MIN + 2 * FRAME_IN, o.width ?? 1200);
   const L = { w: 0, h: 0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: [], byPath: new Map(), more: [],
@@ -312,7 +313,8 @@ export function layout(pic, o = {}) {
   }
 
   // ---- placing: absolute positions, and the reading order j/k walks.
-  const item = (o) => { L.byPath.set(o.path, o); L.order.push(o); return o; };
+  // (Each box the color of the process that touched it last: `by`, look.js touchColor.)
+  const item = (o) => { o.by = lastBy(o.entry, byId); L.byPath.set(o.path, o); L.order.push(o); return o; };
   function placeFile(f, x, y, depth) {
     const s = f.did ? bright(now - (f.last ?? 0)) : 0;
     const it = item({ kind: "file", id: `file:${f.path}`, path: f.path, name: baseName(f.path), x, y, w: TW, h: TH, entry: f,
@@ -321,7 +323,7 @@ export function layout(pic, o = {}) {
     L.boxes.push(it);
   }
   function placeField(it) {
-    const e = it.entry, cells = e.cells ?? [], color = doneColor(e) ?? DIM;
+    const e = it.entry, cells = e.cells ?? [], color = touchColor(it) ?? DIM;
     const fx = it.x + PAD, fy = it.y + TITLE, fw = Math.max(PITCH, it.w - 2 * PAD), fh = Math.max(PITCH, it.h - TITLE - BPAD);
     const fitC = Math.max(1, Math.floor(fw / PITCH)), fitR = Math.max(1, Math.floor(fh / PITCH));
     const dots = Math.min(cells.length, fitC * fitR);

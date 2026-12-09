@@ -2,7 +2,7 @@
 // is on (DESIGN.md §2: "~/.ssh/id_ed25519 · read 4 s ago by cat (pid 5120),
 // which kiro ran · outside rift"), and what the Inspector lists. Plain data
 // in, plain data out: no Herdr calls.
-import { DIM, RED, ago, clock, num, timeOfDay, baseName, doneColor } from "./look.js";
+import { DIM, RED, ago, clock, num, timeOfDay, baseName, touchColor } from "./look.js";
 import { procColor } from "./hues.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
@@ -95,7 +95,7 @@ export function inspectProc(pr, pic, L, now) {
   const files = (pr.files ?? []).map(([path, count, last]) => {
     const it = L?.where?.(path) ?? null, did = it?.did ?? it?.entry?.did ?? null;
     return { path, name: shown(path) + (it?.kind === "folded" && !String(path).endsWith("/") ? "/" : ""), count, last, ago: ago(now - last),
-      color: it?.sensitive ? RED : doneColor(it?.did ? it : it?.entry) ?? DIM, out: it?.kind === "out" || /^[~$/]/.test(String(path)), it };
+      color: it?.sensitive ? RED : touchColor(it) ?? DIM, out: it?.kind === "out" || /^[~$/]/.test(String(path)), it };
   });
   return {
     kind: "proc", id: pr.id, title: shown(pr.name), color, running: Boolean(pr.running), count: pr.count ?? 1,
@@ -110,7 +110,7 @@ export function inspectProc(pr, pic, L, now) {
 // What the Inspector shows for a box: a file, a folder, an outside box.
 export function inspectBox(it, pic, now) {
   const byId = procsById(pic), e = it.entry ?? {};
-  const color = it.sensitive ? RED : doneColor(it.did ? it : e) ?? DIM;
+  const color = it.sensitive ? RED : touchColor(it) ?? DIM;
   const rows = [];
   const folder = it.kind === "card" || it.kind === "folded" || (it.kind === "else" && it.folder);
   if (it.kind === "else" && it.group) rows.push(["touched", [`${plural(it.touched, "file")} in it`]]);

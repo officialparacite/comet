@@ -79,16 +79,33 @@ const CAT = picture("scene-cat-read");
   for (const b of files) { const n = w.byId(b.id, t); assert(n, `${b.id} drawn`); assert.deepEqual([opv(n, "left"), opv(n, "top"), opv(n, "w"), opv(n, "h")], [b.x, b.y, b.w, b.h]); }
   pass("the scene: file boxes of one size, in name order inside their folder's box; the project's own files in a row at the frame's bottom");
 
-  // Colors: read teal, written amber, new green, untouched dark; brighter when recent.
+  // Colors (the owner's choice, Dec 10 2026: color always means which process): a box takes the color of the
+  // process that touched it last; a small icon says what was done (an eye read, a pencil written, a plus new);
+  // untouched dark; brighter when recent.
   const { mix } = w.mod.look;
   const body = b => w.byId(b.id, t);
   const shade = (b, c) => [mix("#16241c", c, 0.05 + 0.17 * b.s), mix("#16241c", c, 0.22 + 0.78 * b.s)];
+  const lastOf = e => [...(e.who ?? [])].sort((x, y) => y[3] - x[3])[0]?.[0];
+  const colorOf = id => L.circles.find(c => c.id === id)?.color ?? CAT.procs.find(p => p.id === id)?.hue;
   const err = L.boxes.find(b => b.path === "src/err.rs"), diff = L.boxes.find(b => b.path === "src/diff.rs");
   assert.equal(err.did, "write");
-  assert.deepEqual([opv(body(err), "bg"), opv(body(err), "border_color")], shade(err, "#ffb547"), "written: amber");
-  assert.deepEqual([opv(body(diff), "bg"), opv(body(diff), "border_color")], shade(diff, "#6fe3d3"), "read: teal");
+  // (A process gone before this monitor saw it on the map never had a hue: its boxes neutral, DIM.)
+  for (const b of L.boxes.filter(x => x.did && !x.sensitive)) {
+    const c = colorOf(lastOf(b.entry)) ?? "#6f9a7e";
+    assert.deepEqual([opv(body(b), "bg"), opv(body(b), "border_color")], shade(b, c), `${b.path}: the color of the process that touched it last`);
+  }
+  assert(L.boxes.filter(x => x.did && w.mod.look.PALETTE.includes(x.by)).length >= 3, "boxes in their processes' hues");
+  assert(new Set(L.boxes.filter(x => x.did).map(x => x.by)).size >= 3, "in several processes' colors");
+  const iconOf = b => t.all.find(n => n.kind === "svg" && near(opv(n, "left"), b.x + b.w - 14 * U - 12 * U, 1e-6) && near(opv(n, "top"), b.y + 14 * U + (13 * U * 1.25 - 12 * U) / 2, 1e-6));
+  assert.equal(opv(iconOf(err), "src"), "mods/comet/icons/pencil.svg", "written: a pencil");
+  assert.equal(opv(iconOf(diff), "src"), "mods/comet/icons/eye.svg", "read: an eye");
+  assert.equal(opv(iconOf(err), "text_color"), err.by, "the icon in the box's color");
   const made = CAT.files.find(f => f.did === "new" && !f.folder), madeBox = L.boxes.find(b => b.path === made.path);
-  assert.deepEqual([opv(body(madeBox), "bg"), opv(body(madeBox), "border_color")], shade(madeBox, "#7ee2a0"), "new: green");
+  assert.equal(opv(iconOf(madeBox), "src"), "mods/comet/icons/plus.svg", "new: a plus");
+  assert.deepEqual([opv(body(madeBox), "bg"), opv(body(madeBox), "border_color")], shade(madeBox, madeBox.by), "new: its toucher's color too");
+  // Two processes on one file: the box takes the later one's color.
+  const two = L.boxes.find(b => (b.entry.who ?? []).length >= 2 && new Set(b.entry.who.map(x => colorOf(x[0]))).size >= 2);
+  if (two) assert.equal(two.by, colorOf(lastOf(two.entry)), `${two.path}: the later toucher's color`);
   // A deleted file's box stays a while, its name crossed out (DESIGN.md §13.3).
   const goneName = t.all.find(n => text(n) === made.path.split("/").pop() && has(n, "line_through"));
   assert(made.gone && goneName, "a deleted file's name is crossed out");
@@ -103,7 +120,7 @@ const CAT = picture("scene-cat-read");
   assert(touched[0].s > touched.at(-1).s, "the newest touch is the brightest");
   const hot = L.boxes.find(b => b.hot);
   if (hot) assert(t.all.some(n => near(opv(n, "left"), hot.x - 2 * U) && near(opv(n, "top"), hot.y - 2 * U)), "a box touched in the last second glows");
-  pass("the scene: colors say what was done (amber written, teal read, green new, dark untouched), brightness how recently");
+  pass("the scene: a box in the color of the process that touched it last, an icon for what was done (eye read, pencil written, plus new), dark untouched, brightness how recently");
 
   // The meter: the busiest file's bar is full, every other one shorter, on a log scale.
   const scored = L.boxes.filter(b => b.entry.score > 0);
@@ -486,8 +503,9 @@ const famSpace = riftSpace();
   assert(s.includes("1,530read") && s.includes("1,204") && s.includes("2,427written") && s.includes("86"), "files read and written, with how many outside (↗)");
   assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/out.svg"), "the ↗ drawn");
   const bars = w.byId("insp-bars", t);
-  const up = bars.kidsResolved.filter(k => opv(k, "bg") === "#6fe3d3"), down = bars.kidsResolved.filter(k => opv(k, "bg") === "#ffb547");
-  assert(up.length === cargo.last30.read.filter(v => v > 0).length && down.length === cargo.last30.written.filter(v => v > 0).length, "the last 30 s: reads up in teal, writes down in amber");
+  const cargoColor = w.monitor().L.circles.find(c => c.id === cargo.id)?.color;
+  const up = bars.kidsResolved.filter(k => opv(k, "bg") === cargoColor && opv(k, "opacity") === 0.7), down = bars.kidsResolved.filter(k => opv(k, "bg") === cargoColor && opv(k, "opacity") === 0.45);
+  assert(up.length === cargo.last30.read.filter(v => v > 0).length && down.length === cargo.last30.written.filter(v => v > 0).length, "the last 30 s: reads up, writes down, in its own color");
   assert(s.includes("children") && s.includes("rustc ×12") && s.includes("running"), "its children, with the count");
   assert(s.includes("files") && s.includes("target/2,341") && s.includes("~/.cargo/registry1,204") && s.includes("$TMPDIR/rustdoctest86"), "its files with counts");
   assert(s.includes("now") && s.includes("1 s") && s.includes("12 s"), "and how long ago");
@@ -1730,7 +1748,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert.equal(boxes.length, L.boxes.length, `${z}: every box in view drawn`);
     if (NAME * z < 9) {
       assert(boxes.every(n => !has(n, "border") && !has(n, "text_bg")), `${z}: plain tiles`);
-      const { mix } = w.mod.look, tileOf = b => b.sensitive ? mix("#1a0e0e", "#ff6b6b", 0.45) : b.did ? mix("#16241c", { read: "#6fe3d3", write: "#ffb547", new: "#7ee2a0" }[b.did], 0.22 + 0.6 * b.s) : "#22352a";
+      const { mix } = w.mod.look, tileOf = b => b.sensitive ? mix("#1a0e0e", "#ff6b6b", 0.45) : b.did ? mix("#16241c", b.by ?? "#6f9a7e", 0.22 + 0.6 * b.s) : "#22352a";
       for (const b of [...L.boxes, ...L.oboxes]) assert.equal(opv(w.byId(b.id, t), "bg"), tileOf(b), `${z}: ${b.path}'s tile as bright as its touch`);
     }
     const chevrons = world_.filter(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/chevron.svg");
@@ -4038,11 +4056,14 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   h.take(P3, 5999);
   assert.equal(P3.procs[0].hue, PALETTE[0], "ended 5 s ago at most: still its hue (dim on the map)");
   h.take(P3, 6000);
-  assert(!("hue" in P3.procs[0]) && procColor(P3.procs[0]) === DIM && h.users[0] === 0, "off the map: its hue freed (dim in the Inspector's lists)");
+  assert(h.users[0] === 0 && !h.of.has("a"), "off the map: its hue freed");
+  assert.equal(procColor(P3.procs[0]), PALETTE[0], "its color kept (its boxes keep it as they fade) while no other circle has the hue");
   // A name gets its old hue back when it's free; else the first free one.
-  const P4 = pic(pr("b", "rustc"), pr("c", "git"), pr("d", "cargo"));
+  const P4 = pic(pr("a", "rustc-driver", { running: false, ended: 1000 }), pr("b", "rustc"), pr("c", "git"), pr("d", "cargo"));
   h.take(P4, 7000);
-  assert.equal(P4.procs[2].hue, PALETTE[0], "cargo again: its old hue, free");
+  assert.equal(P4.procs[3].hue, PALETTE[0], "cargo again: its old hue, free");
+  assert(!("hue" in P4.procs[0]) && procColor(P4.procs[0]) === DIM, "the gone one's color goes once another circle takes the hue (its boxes neutral)");
+  P4.procs.shift();
   const P5 = pic(pr("b", "rustc"), pr("c", "git"), pr("d", "cargo"), pr("e", "cargo"));
   h.take(P5, 7100);
   assert.equal(P5.procs[3].hue, PALETTE[3], "a second cargo while the first has it: the first free hue");
@@ -4098,6 +4119,72 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(out && out.color === "#7d8a83" && !m.L.trails.some(x => x.id === out.id), "an outsider gray, no trail");
   noErrors(w);
   pass("a color per process on the map: each circle on screen its own hue (fill, name, trail, the Inspector's list), kept across pictures and through an exec; alerts' rings and trails red; outsiders gray rings without trails");
+}
+
+{
+  // The boxes (the owner's choice (a), Dec 10 2026): every place that colored by what was done follows the process
+  // that touched it last, with an icon for what was done; sensitive files and alerts stay red; the fade as it was.
+  const P = picture("families");
+  const w = await world({ pics: [P], claim: false });
+  let t = await w.frame();
+  const m = w.monitor(), L = m.L, hueOf = id => L.circles.find(c => c.id === id)?.color;
+  const last = e => [...(e.who ?? [])].sort((x, y) => y[3] - x[3])[0]?.[0];
+  let n = 0;
+  for (const x of L.order.filter(x => x.did)) {
+    const pr = P.procs.find(p => p.id === last(x.entry)), want = !pr ? null : pr.outside ? "#7d8a83" : hueOf(pr.id) ?? null;
+    assert.equal(x.by, want, `${x.path}: its last toucher's color (${pr?.name})`);
+    if (want && want !== "#7d8a83") n++;
+  }
+  assert(n >= 3, "boxes, folders and outside boxes in their processes' hues");
+  // A folded folder's dots and its badge in its toucher's color, its icon before the badge.
+  const tgt = L.order.find(x => x.path === "target"), field = L.fields.find(f => f.path === "target"), cargo = P.procs.find(p => p.name === "cargo");
+  assert(tgt.by === hueOf(cargo.id) && field.color === hueOf(cargo.id), "target (written by cargo): cargo's color, its dots too");
+  assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/pencil.svg" && opv(n, "text_color") === tgt.by), "a pencil in cargo's color on it");
+  // An outside box: its toucher's color and icon; a sensitive one red, its icon in the sensitive color.
+  const tmp = L.oboxes.find(b => b.path === "$TMPDIR/rustdoctest"), key = L.oboxes.find(b => b.sensitive);
+  assert(tmp.by === hueOf(cargo.id) && opv(w.byId(tmp.id, t), "border_color") === w.mod.look.mix("#16241c", tmp.by, 0.22 + 0.78 * tmp.s), "an outside box in cargo's color");
+  assert.equal(opv(w.byId(key.id, t), "border_color"), "#ff6b6b", "a sensitive file stays red");
+  assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/eye.svg" && opv(n, "text_color") === "#ffd6d6"), "its eye (read) in the sensitive color");
+  // The fade as before: the box's tint from its brightness.
+  const a = L.boxes.find(b => b.path === "src/a.rs");
+  assert.deepEqual([opv(w.byId(a.id, t), "bg"), opv(w.byId(a.id, t), "border_color")], [w.mod.look.mix("#16241c", a.by, 0.05 + 0.17 * a.s), w.mod.look.mix("#16241c", a.by, 0.22 + 0.78 * a.s)], "the fade as it was");
+  // The Inspector for a file: who touched it, each row its process's color and an icon for what it did.
+  await w.click("file:src/a.rs");
+  t = await w.frame();
+  const rows = sub(w.byId("comet-inspector")).filter(x => String(S.idOf(x) ?? "").startsWith("insp-who:"));
+  assert(rows.length >= 2, "who touched src/a.rs");
+  for (const r of rows) {
+    const id = S.idOf(r).slice(9), c = P.procs.find(p => p.id === id), col = hueOf(id) ?? (c?.outside ? "#7d8a83" : "#6f9a7e");
+    const kids = sub(r);
+    assert(kids.some(k => k.kind === "svg" && /icons\/(eye|pencil|plus)\.svg$/.test(opv(k, "src")) && opv(k, "text_color") === col), `${c?.name}: its icon in its color`);
+    assert(kids.some(k => /^(read|written|new|deleted)/.test(text(k)) && opv(k, "text_color") === col), `${c?.name}: what it did in its color`);
+  }
+  // The Inspector for a process: its read and written counts in its own color.
+  await w.click(`core:${cargo.id}`);
+  t = await w.frame();
+  const ins = sub(w.byId("comet-inspector"));
+  const kinded = ins.filter(k => ["#6fe3d3", "#ffb547"].includes(String(opv(k, "text_color"))) && opv(k, "text_color") !== hueOf(cargo.id));
+  assert(!kinded.length && ins.some(k => text(k) === "written" && opv(k, "text_color") === hueOf(cargo.id)), `cargo's counts in cargo's color (${hueOf(cargo.id)}), not by what was done: ${kinded.map(k => text(k) + " " + opv(k, "text_color"))}`);
+  noErrors(w);
+  pass("boxes in their processes' colors (the owner's choice a): every touched box, folder, folded field and outside box the color of the process that touched it last, with an icon for what was done (eye, pencil, plus); sensitive files red; the fade as before; the Inspector's who rows and a process's counts in the process's color");
+}
+{
+  // The strip: its boxes in their last toucher's colors, with the icon.
+  const P = picture("families");
+  const w = await world({ pics: [P], claim: false });
+  await w.frame();
+  await w.click("dir:src");
+  await w.key("l");
+  let t = await w.frame();
+  const m = w.monitor(), S0 = m.L.strip;
+  if (S0) {
+    for (const b of S0.items.filter(x => x.did && !x.sensitive)) {
+      const el = sub(w.byId("strip")).find(x => S.idOf(x) === b.id);
+      assert(el && sub(el).some(k => k.kind === "svg" && opv(k, "text_color") === (b.by ?? "#6f9a7e")), `${b.path}: on the strip, its icon in its toucher's color`);
+    }
+    pass("the strip's boxes in their last toucher's colors, each with its icon");
+  } else pass("the strip (none shown for src in this picture)");
+  noErrors(w);
 }
 
 // ---- the stub refuses what Herdr refuses -------------------------------------------
