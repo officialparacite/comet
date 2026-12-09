@@ -208,5 +208,23 @@
   "draw.js",
   "btn(\"top-insp\", side).bg(T.insp ? alpha(CYAN, 0.14) : CLEAR)",
   "btn(\"top-insp\", side).bg(CLEAR)"
+ ],
+ [
+  "a press on the map leaves the menu open",
+  "main.js",
+  "    else if (this.menu) this.closeMenu(cx);",
+  "    else if (false) this.closeMenu(cx);"
+ ],
+ [
+  "the chip's second click can't close its list",
+  "draw.js",
+  "    .on_mouse_down(\"left\", (_e, cx) => act.pressKeep(cx))\n    .child(svg(ICON.comet)",
+  "    .on_mouse_down(\"left\", (_e, cx) => act.press(cx))\n    .child(svg(ICON.comet)"
+ ],
+ [
+  "in a pane, a press on a menu's button keeps later presses from closing it",
+  "main.js",
+  "this.keepMenu = false; this.claim(cx); })",
+  "this.claim(cx); })"
  ]
 ]

@@ -3120,6 +3120,14 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.frame();
   await w.frame();
   assert.equal(text(w.byId("top-chip")), "api", "the chip names it");
+  // A press elsewhere (the map) closes the list; a second click on the chip too.
+  await w.key("@", { key_char: "@" });
+  await w.click("file:src/b.rs").catch(() => w.click("map-scroll"));
+  assert.equal(m.menu, null, "a click on the map closes the list");
+  await w.click("top-chip");
+  assert(m.menu?.kind === "mark", "(open)");
+  await w.click("top-chip");
+  assert.equal(m.menu, null, "the chip again closes it");
   // Enter on the marked one: says so, changes nothing.
   await w.key("@", { key_char: "@" });
   const n = w.core.calls.length;
@@ -3236,6 +3244,13 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
   await w.key("|", { key_char: "|" });
   assert(m.menu?.kind === "dock" && w.byId("comet-menu-dock"), "| in a pane: Dock where?");
+  await w.click("top-dock");
+  assert.equal(m.menu, null, "in a pane too, its button again closes it");
+  await w.click("top-dock");
+  assert(m.menu?.kind === "dock", "and opens it");
+  await w.click("comet-hint");
+  assert.equal(m.menu, null, "a press elsewhere (the hint line) closes it");
+  await w.key("|", { key_char: "|" });
   m.menu.i = 3;
   w.h.ran.length = 0;
   await w.key("enter");

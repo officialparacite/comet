@@ -149,7 +149,7 @@ export class Monitor {
     if (this.space && this.state !== "gone") this.nav.restore();
     this.kb = cx.focus_handle();
     this.act = {
-      hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pick: (it, cx, e) => this.pick(it, cx, e),
+      hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pressKeep: cx => this.press(cx, true), pick: (it, cx, e) => this.pick(it, cx, e),
       alerts: cx => this.alerts(cx), mark: cx => this.mark(cx), settings: cx => this.settings(cx), back: cx => this.back(cx),
       win: (command, cx) => { cx.stop_propagation(); try { run(command); } catch (err) { this.say(hostWords(err), cx); } },
       // (M2) the path's parts, the ✕, the dock button, ⤢, the nesting's ‹ ›, the pane's Inspector's ✕.
@@ -471,7 +471,11 @@ export class Monitor {
   // ---------------------------------------------------------------- the keyboard and the pointer
 
   claim(_cx) { if (!this.closed && !this.kb.is_focused()) this.kb.focus(); }
-  press(cx) {
+  // (B1) A press anywhere but on a menu's own button (KEEP: the chip, the dock button: their click opens or closes it)
+  // closes the open menu.
+  press(cx, keep = false) {
+    if (keep) { if (this.form === "pane") this.keepMenu = true; }
+    else if (this.menu) this.closeMenu(cx);
     // A press on the monitor's parts never drags the window (its block is window_drag). In a pane it goes on: Herdr
     // makes a clicked mod pane its focused pane from the pane's own wrapper (0.1.21 window.rs render_slot), so the
     // owner's pane keys (^b x and the like) then act on this pane, not the terminal beside it.
@@ -969,7 +973,7 @@ export class Monitor {
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (this.nav.chord) { this.nav.chord = null; this.showHint(true); } if (this.menu) this.closeMenu(cx); this.claim(cx); })
+      .on_mouse_down("left", (_e, cx) => { if (this.nav.chord) { this.nav.chord = null; this.showHint(true); } if (this.menu && !this.keepMenu) this.closeMenu(cx); this.keepMenu = false; this.claim(cx); })
       .on_size_change((size, cx) => this.sized(size, cx));
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));

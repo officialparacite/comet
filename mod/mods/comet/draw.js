@@ -419,8 +419,8 @@ function pathEl(parts, act, room, pane, drawn) {
  *  the window's own), pane (a pane's smaller bar), width (the bar's), closable (a ✕: there's a monitor to close) } */
 export function topBar(T, act) {
   const pane = Boolean(T.pane), bh = pane ? 22 * U : 30 * U, side = pane ? 24 * U : 34 * U, icon = pane ? 13 * U : 16 * U, gap = pane ? 6 * U : 12 * U;
-  const btn = (id, w) => h_flex().id(id).flex_none().h(bh).w(w).rounded((pane ? 6 : 8) * U).items_center().justify_center().gap((pane ? 5 : 8) * U)
-    .cursor_pointer().on_mouse_down("left", (_e, cx) => act.press(cx));
+  const btn = (id, w, keep = false) => h_flex().id(id).flex_none().h(bh).w(w).rounded((pane ? 6 : 8) * U).items_center().justify_center().gap((pane ? 5 : 8) * U)
+    .cursor_pointer().on_mouse_down("left", (_e, cx) => keep ? act.pressKeep(cx) : act.press(cx));
   const right = [], widths = [], ids = [];
   const add = (el, w, id = null) => { right.push(el); widths.push(w); ids.push(id); };
   if (T.missed > 0) {
@@ -447,7 +447,7 @@ export function topBar(T, act) {
     .on_hover((on, cx) => act.hover({ id: "top-gear", kind: "gear" }, 1, on, cx)).on_click((_e, cx) => act.settings(cx)), side, "top-gear");
   // (B1) The Inspector's button (lit while it shows) and "Dock where?" (the dock button, in both forms).
   add(inspButton(T, act, btn, side, icon), side, "top-insp");
-  if (T.closable) add(btn("top-dock", side).bg(T.menu === "dock" ? RAISED : CLEAR).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
+  if (T.closable) add(btn("top-dock", side, true).bg(T.menu === "dock" ? RAISED : CLEAR).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.dock).size(icon).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-dock", kind: "dock" }, 1, on, cx)).on_click((_e, cx) => act.dockMenu(cx)), side, "top-dock");
   if (pane) {
@@ -501,7 +501,7 @@ function markChip(T, act, pane) {
   const w = ic + 12 * U + (name ? textW(name, size) + 6 * U : 0) + 10 * U + 12 * U;
   const el = h_flex().id("top-chip").flex_none().h(h).w(w).px(6 * U).gap(3 * U).rounded(h / 2).items_center().cursor_pointer()
     .bg(open ? RAISED : lit ? alpha(CYAN, 0.1) : CLEAR).border(1).border_color(lit ? alpha(CYAN, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
-    .on_mouse_down("left", (_e, cx) => act.press(cx))
+    .on_mouse_down("left", (_e, cx) => act.pressKeep(cx))
     .child(svg(ICON.comet).size(ic).text_color(lit ? CYAN : DIM))
     .when(Boolean(name), el => el.child(div().text_size(size).font_weight(600).text_color(FG).whitespace_nowrap().child(name)))
     .child(svg(ICON.down).size(10 * U).text_color(MUTED))
