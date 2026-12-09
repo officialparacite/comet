@@ -396,6 +396,35 @@ fn exact_changes_a_close_that_comes_after_its_programs_exit_still_counts() {
 }
 
 #[test]
+fn exact_changes_a_close_that_comes_after_its_files_rename_is_the_new_names() {
+    // An editor's save through a temp file: made, opened to write, closed
+    // changed, renamed over the file. The close, a little behind on its
+    // pipe, comes after the rename: it's the new name's, and the temp file
+    // gets no box back; nor does a temp file deleted before its close came.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let ed = family(&mut s, "ed");
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    s.at(9, ed.clone(), What::Create { path: "/w/p/src/a.rs.tmp".into(), node: Node::File });
+    s.open(10, &ed, "/w/p/src/a.rs.tmp", true);
+    s.at(30, ed.clone(), What::Rename { from: "/w/p/src/a.rs.tmp".into(), to: "/w/p/README.md".into(), existed: false, node: Node::File });
+    s.at(20, ed.clone(), close("/w/p/src/a.rs.tmp"));
+    s.at(40, ed.clone(), What::Create { path: "/w/p/src/b.rs.tmp".into(), node: Node::File });
+    s.open(41, &ed, "/w/p/src/b.rs.tmp", true);
+    s.at(60, ed.clone(), What::Unlink { path: "/w/p/src/b.rs.tmp".into(), node: Node::File });
+    s.at(50, ed.clone(), close("/w/p/src/b.rs.tmp"));
+    let p = s.pic(100);
+    // The temp file's old name shows crossed out, as with the close first: no write of its own.
+    let tmp = file(&p, "src/a.rs.tmp");
+    assert!(tmp.get("gone").is_some() && tmp.get("did").is_none(), "{tmp}");
+    assert_eq!(file(&p, "README.md")["did"], "write", "{}", file(&p, "README.md"));
+    let b = file(&p, "src/b.rs.tmp");
+    assert!(b.get("gone").is_some(), "still crossed out: {b}");
+    assert_eq!(s.e.held().pending, 1, "ed's opening of README.md, now its name");
+}
+
+#[test]
 fn write_calls_count_when_switched_on() {
     let mut settings = Settings::defaults(Platform::Mac);
     settings.kinds = vec!["write".into()];

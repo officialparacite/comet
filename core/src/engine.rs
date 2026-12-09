@@ -94,6 +94,13 @@ pub struct Engine {
     /// Processes that ended with openings to write pending, and the clock
     /// when they did: their closes may still come (EARLY_CLOSE_NS).
     ended_pending: VecDeque<(i64, Pidx)>,
+    /// With exact changes on: files a process renamed (or deleted) while its
+    /// opening to write of them waited for its close, by process and old
+    /// name: the new name (None: deleted), and the clock then. The close,
+    /// under the old name, may still come behind them (EARLY_CLOSE_NS): it's
+    /// the new name's (an editor's save through a temp file), or nothing.
+    moved_pending: HashMap<(Pidx, String), (Option<String>, i64)>,
+    moved_order: VecDeque<(i64, Pidx, String)>,
     /// Live (serve): processes are real, so a silent one can be checked for.
     pub live: bool,
     /// Live: the system's process tree, a pid's parents nearest first, for
@@ -142,6 +149,8 @@ impl Engine {
             early: HashMap::new(),
             early_order: VecDeque::new(),
             ended_pending: VecDeque::new(),
+            moved_pending: HashMap::new(),
+            moved_order: VecDeque::new(),
             live: false,
             ancestry: None,
         }
@@ -442,6 +451,11 @@ impl Engine {
                 if exact && *modified && is_file(*node) {
                     if self.pending.get(&p).is_some_and(|s| s.contains(path)) {
                         self.file(p, path, Act::Changed, t);
+                    } else if let Some((now_at, _)) = self.moved_pending.remove(&(p, path.clone())) {
+                        // It came behind the file's rename (or deletion).
+                        if let Some(to) = now_at {
+                            self.file(p, &to, Act::Changed, t);
+                        }
                     } else if !self.watched.is_empty() {
                         // Its opening to write may not have come yet: it waits.
                         let came = self.clock.max(self.ticked);
@@ -460,11 +474,19 @@ impl Engine {
                 Node::Other => {}
                 _ => self.file(p, path, Act::New, t),
             },
-            What::Rename { from, to, existed, node } => self.rename(p, from, to, *existed, *node, t),
+            What::Rename { from, to, existed, node } => {
+                if exact && *node != Node::Folder {
+                    self.pending_moved(p, from, Some(to));
+                }
+                self.rename(p, from, to, *existed, *node, t)
+            }
             What::Unlink { path, node } => match node {
                 Node::Folder => self.folder(path, false, t),
                 Node::Other => {}
                 _ => {
+                    if exact {
+                        self.pending_moved(p, path, None);
+                    }
                     let fam = self.family_space(p);
                     let ctx = ctx!(self);
                     for w in &mut self.watched {
@@ -519,9 +541,28 @@ impl Engine {
             w.tick(clock);
         }
         let now = clock.max(self.ticked);
-        if self.early_order.front().is_some_and(|c| now - c.0 > EARLY_CLOSE_NS) || self.ended_pending.front().is_some_and(|e| now - e.0 > EARLY_CLOSE_NS) {
+        if self.early_order.front().is_some_and(|c| now - c.0 > EARLY_CLOSE_NS)
+            || self.ended_pending.front().is_some_and(|e| now - e.0 > EARLY_CLOSE_NS)
+            || self.moved_order.front().is_some_and(|m| now - m.0 > EARLY_CLOSE_NS)
+        {
             self.let_early_go(now);
         }
+    }
+
+    /// Process `p` renamed `from` to `to` (None: deleted it): an opening to
+    /// write of `from` waiting for its close is the new name's now, and a
+    /// close under the old name coming behind is taken as the new name's.
+    fn pending_moved(&mut self, p: Pidx, from: &str, to: Option<&String>) {
+        let Some(set) = self.pending.get_mut(&p) else { return };
+        if !set.remove(from) {
+            return;
+        }
+        if let Some(to) = to {
+            set.insert(to.clone());
+        }
+        let came = self.clock.max(self.ticked);
+        self.moved_pending.insert((p, from.to_string()), (to.cloned(), came));
+        self.moved_order.push_back((came, p, from.to_string()));
     }
 
     /// Closes that waited EARLY_CLOSE_NS by `now` for their openings go:
@@ -547,6 +588,16 @@ impl Engine {
             self.ended_pending.pop_front();
             if self.procs.list[p].ended.is_some() {
                 self.pending.remove(&p);
+            }
+        }
+        while let Some((came, p, from)) = self.moved_order.front().cloned() {
+            if now - came <= EARLY_CLOSE_NS {
+                break;
+            }
+            self.moved_order.pop_front();
+            let key = (p, from);
+            if self.moved_pending.get(&key).is_some_and(|m| m.1 == came) {
+                self.moved_pending.remove(&key);
             }
         }
     }
@@ -641,7 +692,7 @@ impl Engine {
         for w in &mut self.watched {
             w.tick(now);
         }
-        if !self.early_order.is_empty() || !self.ended_pending.is_empty() {
+        if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() {
             self.let_early_go(now);
         }
     }

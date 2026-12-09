@@ -570,6 +570,21 @@ fn exact_changes_hold_whichever_pipe_comes_first() {
     f.watcher("close.pipe", &[close(4, t, "src/e.rs")]);
     let q = f.next_until(&q, |r| did(r, "src/e.rs") == "write");
     assert_eq!(did(&q, "src/b.rs"), "write");
+    // A save through a temp file: its close comes behind the rename over the file.
+    let t = now_ms();
+    let tmp = f.proj.join("src/a.rs.tmp").display().to_string();
+    let made = line_at(106, t - 40, 4600, SHELL, start, "/usr/bin/vim", json!({"create": {"destination_type": 0, "destination": {"existing_file": {"path": tmp, "stat": {"st_mode": 33188}}}}}));
+    let moved = line_at(108, t - 10, 4600, SHELL, start, "/usr/bin/vim",
+        json!({"rename": {"destination_type": 0, "source": {"path": tmp, "stat": {"st_mode": 33188}}, "destination": {"existing_file": {"path": path("src/a.rs"), "stat": {"st_mode": 33188}}}}}));
+    f.watcher("events.pipe", &[made, open(107, t - 30, "src/a.rs.tmp"), moved]);
+    std::thread::sleep(Duration::from_millis(300));
+    f.watcher("close.pipe", &[close(6, t - 20, "src/a.rs.tmp")]);
+    let q = f.next_until(&q, |r| find(r, "src/a.rs.tmp").is_some_and(|e| e.get("gone").is_some()));
+    std::thread::sleep(Duration::from_millis(300));
+    let q = f.next(&["--after", &q["seq"].as_u64().unwrap().to_string(), "--wait", "0.5"]);
+    let tmp_box = find(&q, "src/a.rs.tmp").unwrap();
+    assert!(tmp_box.get("did").is_none(), "no write of the temp file's own: {tmp_box}");
+    assert_eq!(did(&q, "src/a.rs"), "write");
     // vim ends: its file is closed as it does, and that close comes after the exit.
     let t = now_ms();
     let exit = line_at(105, t - 10, 4600, SHELL, start, "/usr/bin/vim", json!({"exit": {"stat": 0}}));
