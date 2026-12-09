@@ -613,6 +613,51 @@ const famSpace = riftSpace();
   pass("families: pointing at a comet (the canvas entered, then the move over its head) lights it, the comets it came from and the ones it started, the rest dims (tails to 0.28, heads 0.3, names 0.35, launch arcs 0.13); a move within the head draws nothing again, off it onto the box everything is lit again; a picked comet's family lit while the pointer is on no comet");
 }
 {
+  // The dots option (settings' trail_style): read from comet-core settings as the copy starts and again when shared
+  // comet.settings.at changes; "lines" while the engine has no such key. Dots every 10 px of arc length, growing
+  // toward the head, along the same path; the bands gone.
+  const w = await world({ pics: [FAM], claim: false });
+  const m = w.monitor(), L = m.L, CM = w.mod.comets;
+  const tails = () => { const t = w.tree(), tl = w.byId("map-tails", t), kids = t.all.filter(n => n !== tl && w.ancestors(n, t).includes(tl));
+    return { bands: kids.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), dots: kids.filter(n => has(n, "rounded_full")) }; };
+  assert(w.core.calls.some(c => c[0] === "settings" && c.length === 1), "comet-core settings read as the copy starts");
+  assert.equal(m.trailStyle, "lines", "an engine without trail_style: lines");
+  assert(tails().bands.length > 0 && tails().dots.length === 0, "(bands, no dots)");
+  // The engine says dots, but nothing changed comet.settings.at: still lines.
+  w.core.settings.trail_style = "dots";
+  await w.frame(100);
+  assert.equal(m.trailStyle, "lines", "not read again until comet.settings.at changes");
+  const n0 = w.core.calls.filter(c => c[0] === "settings").length;
+  S.setShared("comet.settings.at", Date.now());
+  await w.frame(50);
+  await w.frame(50);
+  assert.equal(w.core.calls.filter(c => c[0] === "settings").length, n0 + 1, "read again once comet.settings.at changed");
+  assert.equal(m.trailStyle, "dots");
+  const { bands, dots } = tails();
+  assert.equal(bands.length, 0, "no bands with dots");
+  const want = L.circles.filter(c => c.tail).reduce((a, c) => a + CM.dotsOf(c.tail.dense, c.tw).length, 0);
+  assert(want > 0 && dots.length === want, `a dot every 10 px of each tail (${dots.length} of ${want})`);
+  for (const c of L.circles.filter(c => c.tail)) {
+    const ds = CM.dotsOf(c.tail.dense, c.tw);
+    for (let i = 1; i < ds.length; i++) {
+      assert(ds[i].r <= ds[i - 1].r + 1e-9, `${c.pr.name}: growing toward the head`);
+      const d = c.tail.dense, back = ds.length;
+      assert(back > 0);
+    }
+    const mine = dots.filter(n => opv(n, "bg") === c.color);
+    assert(mine.length >= ds.length, `${c.pr.name}: its dots in its hue`);
+    assert(near(Math.hypot(ds[0].x - c.x, ds[0].y - c.y), CM.DOT_GAP, 1.5), `${c.pr.name}: the first dot 10 px back from the head`);
+  }
+  // Back to lines.
+  w.core.settings.trail_style = "lines";
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(50);
+  await w.frame(50);
+  assert(m.trailStyle === "lines" && tails().dots.length === 0 && tails().bands.length > 0, "lines again on the next change");
+  noErrors(w);
+  pass("the dots option: comet-core settings read as the copy starts and again when comet.settings.at changes (lines while the engine has no trail_style); dots every 10 px along the same path, growing toward the head, in the comet's hue; lines again on the next change");
+}
+{
   // An ended process stays on the map 5 s, dim, then leaves with its trail; the Inspector's list keeps it.
   const w = await world({ pics: [FAM], claim: false });
   const m = w.monitor(), cat = FAM.procs.find(p => p.name === "cat"), git = FAM.procs.find(p => p.name === "git");

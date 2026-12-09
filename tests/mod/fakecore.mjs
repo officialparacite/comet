@@ -187,7 +187,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         return later(ok({ kind: "always", spaces: [...core.always] }));
       }
       if (cmd === "settings") {
-        const s = core.settings, answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })) }));
+        // (trail_style only once a test gives it: an engine from before the key answers without it.)
+        const s = core.settings, answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...(s.trail_style ? { trail_style: s.trail_style } : {}) }));
         if (rest.length === 0) return answer();
         if (rest[0] === "trail" && rest.length === 2) {
           if (!/^\d+$/.test(rest[1]) || Number(rest[1]) < 2 || Number(rest[1]) > 50) return refuse("the trail is 2 to 50 files");

@@ -174,9 +174,26 @@ export class Monitor {
       cx.timer.after(0, cx => this.claim(cx));
       cx.timer.after(150, cx => this.claim(cx));
     }
+    // The trail's look (settings' trail_style, the contract): "lines" until comet-core's settings say "dots" (an
+    // engine without the key: lines); read as the copy starts and again when shared comet.settings.at changes
+    // (the settings window writes it after each change): render() watches it.
+    this.trailStyle = "lines";
+    this.settingsAt = shared("comet.settings.at") ?? null;
     if (checking()) return;
     cx.spawn(async cx => this.commands(cx));
-    if (this.state === "starting") cx.spawn(async cx => this.loop(cx));
+    // (Only a copy that watches a space here asks comet-core anything.)
+    this.asksCore = this.state === "starting";
+    if (this.asksCore) cx.spawn(async cx => this.loop(cx));
+  }
+  // comet-core's settings, for the trail's look; the tails drawn again when it changes. (No answer: as it was.)
+  async readSettings(cx) {
+    if (!this.asksCore || this.closed) return;
+    const a = await core(["settings"]);
+    if (this.closed || !a.ok || a.answer?.kind !== "settings") return;
+    const style = a.answer.trail_style === "dots" ? "dots" : "lines";
+    if (style === this.trailStyle) return;
+    this.trailStyle = style;
+    this.canvas.redraw({ comets: true }, cx);
   }
 
   // ---------------------------------------------------------------- the engine
@@ -225,7 +242,12 @@ export class Monitor {
         continue;
       }
       if (a.ok && a.answer.kind === "picture") {
-        try { this.take(a.answer, cx); continue; } catch (err) {
+        try {
+          this.take(a.answer, cx);
+          // (comet-core's settings, for the trail's look, once the first picture is in.)
+          if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }
+          continue;
+        } catch (err) {
           // A picture comet can't draw: the one it has stays, and the loop asks after the bad one.
           const why = shown(`${err?.message ?? err}`);
           if (Number.isFinite(Number(a.answer.seq))) this.seq = Number(a.answer.seq);
@@ -807,6 +829,10 @@ export class Monitor {
     // only while it's the focused pane: the owner was in it).
     const kb = kbAt(shared(KB_BACK));
     if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }
+    // comet's settings changed (shared comet.settings.at): read them again, from a timer (a task started in render
+    // would be stranded).
+    const setAt = shared("comet.settings.at") ?? null;
+    if (setAt !== this.settingsAt) { this.settingsAt = setAt; if (!checking()) cx.timer.after(0, cx => cx.spawn(async cx => this.readSettings(cx))); }
     // (M2) A pane whose space's monitor was closed elsewhere (shared comet.open without it) closes itself; a pane
     // that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
     this.nav.watch(cx);
