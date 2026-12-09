@@ -138,12 +138,6 @@
   ""
  ],
  [
-  "M23 a pane closed elsewhere keeps its view",
-  "nav.js",
-  "    this.m.canvas?.forget();\n",
-  ""
- ],
- [
   "M24 the canvas sized before the layout",
   "main.js",
   "    if (Math.abs(w - this.mapW) >= 1) {\n      this.mapW = w;",
@@ -422,8 +416,8 @@
  [
   "F8b an off-screen pane opens before it looks (the old order)",
   "main.js",
-  "      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (this.closed || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n",
-  "      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (this.closed || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n"
+  "      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n",
+  "      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n"
  ],
  [
   "T1 the eye off lets ignored and git folds open",

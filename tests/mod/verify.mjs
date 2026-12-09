@@ -3007,12 +3007,16 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   assert(!w.core.calls.slice(n0).some(c => c[0] === "open"), "not opened again at once");
   await w.frame(1600);
   assert(w.core.calls.slice(n0).some(c => c.join(" ") === `open --space ${RIFT}`) && w.core.open.has(RIFT), "the mark still names it: opened again");
-  // The mark moved by another copy (close the old, open the new, then the mark): this copy follows.
+  // The mark moved by another copy (close the old, open the new, then the mark): this copy follows. (Past the 10 s
+  // in which a copy opens a space again once.)
+  await w.frame(10000);
   const n1 = w.core.calls.length;
   w.core.open.delete(RIFT);
   w.core.open.set("sp2", w.h.clock);
   w.core.push({ ...FAM, seq: FAM.seq + 2 });
   await w.frame();
+  // (The new space's open takes a moment before the mark is written.)
+  await w.frame(5);
   S.setShared("comet.mark", { space: "sp2", at: Date.now() });
   await w.frame();
   await w.frame(10);
@@ -3091,6 +3095,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.hover("top-chip");
   assert(text(w.byId("hint-text")).startsWith("rift is the marked space") && text(w.byId("comet-hint")).endsWith("click  mark another  @"), text(w.byId("comet-hint")));
   await w.hover("top-chip", false);
+  // (A pick alone isn't written at once: the move writes it, with the place.)
+  S.call(w.root, "event", cx => m.select("file:src/b.rs", cx));
   await w.click("top-chip");
   assert(m.menu?.kind === "mark", "a click on the chip opens it too");
   await w.hover("menu-1");
@@ -3107,7 +3113,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert.equal(w.h.shared.get("comet.mark").space, "sp2");
   assert(!w.core.open.has(RIFT) && w.core.open.has("sp2"), "rift no longer watched, api watched");
   assert(m.space.id === "sp2" && m.nav.folder === "" && m.nav.nest === 2, "the copy moved: api's place back");
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`).folder, "src", "rift's place written as it was left");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/b.rs", nest: null }, "rift's place written as it was left, its pick too");
   await w.frame(10);
   assert(w.core.calls.some(c => c[0] === "next" && c[2] === "sp2"), "api's picture asked for");
   w.core.push({ ...FAM, seq: FAM.seq + 5, space: { ...FAM.space, id: "sp2", name: "api" } });
@@ -3178,12 +3184,23 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const w2 = await world({ pics: [FAM], claim: true, shared: { "comet.insp.layout": false } });
   assert(!w2.byId("comet-insp"), "the next copy: hidden as it was left");
   noErrors(w2);
+  // A pane's: hidden at first; a click shows it (written once, however many clicks), apart from the layout's.
+  const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", shared: { ...B1TOK(), "comet.insp.layout": false } });
+  assert(!wp.byId("comet-insp"), "a pane's hidden at first");
+  wp.h.sharedWrites = [];
+  await wp.click("file:src/b.rs");
+  await wp.click("file:src/a.rs");
+  assert(wp.byId("comet-insp") && wp.h.shared.get("comet.insp.layout") === false, "a click shows it, the layout's choice apart");
+  assert.deepEqual(wp.h.sharedWrites.filter(x => x[0] === "comet.insp.pane").map(x => x[1]), [true], "written once");
+  noErrors(wp);
 }
 {
   // "Dock where?" in the layout: under the dock button; first beside the terminal you came from, then each space with
   // its tabs (Herdr's names) and New tab. A tab of another space: a comet pane split right of one of its panes (a
   // terminal), recorded, then back to comet.back's layout and the keyboard to that terminal (pane.focus shows it).
-  const panes = [...PANES(), { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }];
+  // (api's tab holds another mod's pane before its terminal: the terminal is the one split.)
+  const panes = [...PANES(), { pane: "p69", terminal: null, mod: "notes", tab: "tb7", title: "notes", name: null, focused: false, zoomed: false },
+    { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }];
   const w = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] }), API()],
     pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram" } });
   const m = w.monitor();
@@ -4199,13 +4216,14 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   pass("the strip's trails: a circle on the strip sits on its box, and its trail runs from the canvas's place at the zoom to the strip, the same curve over the canvas and over the strip, its map end following the view (moved and zoomed), its strip end staying, stopping short of its circle; a step back from the strip is a tie too; the newest 8 ties each a path, the older together; the round dots on the strip's boxes; under the circles");
 }
 {
-  // A pane's path keeps clear of the middle of its top bar (Herdr's grip for moving panes): at 700 px the path to
-  // app/ui/forms/deeper (about 350 px) folds into … though the bar has about 510 px for it.
+  // A pane's path keeps clear of the middle of its top bar (Herdr's grip for moving panes): at 800 px the path to
+  // app/ui/forms/deeper (about 350 px) folds into … though the bar has about 400 px for it (B1: 800, not 700, as the
+  // mark chip and two buttons now take some of the bar).
   const D = deep(), SP = D.space.id, LONG = "app/ui/forms/deeper";
   const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
     { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D], props: { space: SP, dock: "tok1" }, panes,
-    focused: { ...FOCUS, space: SP }, claim: false, size: [700, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: SP, beside: "p1" } } } });
+    focused: { ...FOCUS, space: SP }, claim: false, size: [800, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: SP, beside: "p1" } } } });
   const m = w.monitor();
   S.call(w.root, "event", cx => m.nav.go(LONG, null, cx));
   await w.frame();
