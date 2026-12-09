@@ -1,7 +1,8 @@
 // Comet's monitor (DESIGN.md §8): the one block of the layout `comet`, for
 // the space shown when it opened, or a mod pane beside a terminal (props
 // {space, dock}: nav.js). It opens the space's monitor first (`comet-core
-// open`: it stays open until q or the ✕ closes it, nav.js), then a task asks
+// open`: it stays open until q or the ✕ closes it; a pane only checks that
+// it's open, nav.js), then a task asks
 // comet-core for the space's picture again and again (`next --space ID
 // --after SEQ`, with `--unfold PATH` for the folders on the way to the one
 // shown and those the nesting opens), keeps the newest,
@@ -24,15 +25,15 @@
 // it; a click on the map's empty space clears the selection.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { props, shared, setShared, run, layouts, nextCommand, checking, home, window as hostWindow, settings as hostSettings } from "herdr";
+import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, window as hostWindow, settings as hostSettings } from "herdr";
 import { layout } from "./layout.js";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
 import { mapContent, probeFor, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { Nav, isFolder, isFile, byEngine } from "./nav.js";
-import { entryOf, chordStart, barKeys, typed } from "./keys.js";
-import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, tilde, baseName, parentOf, num } from "./look.js";
+import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
+import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, NEST_H, tilde, baseName, parentOf, num } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -50,6 +51,9 @@ export const NOTE_MS = 6000;
 // `next` waits up to WAIT s for a newer picture (said on every call, so the timeout can't drift from it) and
 // answers within WAIT + 5 s (contract.md): Herdr stops the call after NEXT_TIMEOUT ms, the wait + 15 s.
 export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
+// next calls in flight a copy lets be at once (askNow); for QUICK_MS after a change of what to ask for (a folder
+// entered, the nesting), next waits QUICK_WAIT s instead, so a call left aside lets go of its connection soon.
+export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
 // Shared comet.kb ({at: ms}): a popup over the monitor closed (comet's settings window, the prefix
 // mod's ^b bar), so Herdr gave the keyboard to the window: the monitor takes it back on a newer `at`.
 export const KB_BACK = "comet.kb";
@@ -104,6 +108,8 @@ export class Monitor {
     // that waits (`wake`).
     this.asap = false;
     this.wake = null;
+    this.asks = 0;
+    this.quickUntil = 0;
     this.kbAt = kbAt(shared(KB_BACK));
     const win = hostWindow();
     this.platform = win?.platform ?? "macos";
@@ -174,13 +180,16 @@ export class Monitor {
       if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);
       const args = ["next", "--space", this.space.id];
       if (this.seq !== null && !this.asap) args.push("--after", String(this.seq));
-      args.push("--wait", String(WAIT));
+      args.push("--wait", String(Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));
       this.asap = false;
       const unfolds = this.nav.unfolds();
       for (const p of unfolds) args.push("--unfold", p);
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
-      const a = await Promise.race([core(args, NEXT_TIMEOUT), new Promise(r => { this.wake = r; })]);
+      const call = core(args, NEXT_TIMEOUT);
+      this.asks++;
+      call.then(() => { this.asks--; }, () => { this.asks--; });
+      const a = await Promise.race([call, new Promise(r => { this.wake = r; })]);
       this.wake = null;
       if (this.closed) return;
       if (a === undefined) continue;
@@ -261,15 +270,16 @@ export class Monitor {
   // circles, the path's parts (they change with the folder shown).
   prune() {
     const L = this.L, S = L?.strip;
-    if (this.sel && !this.find(this.sel)) this.sel = null;
+    if (this.sel && !this.find(this.sel)) { this.sel = null; this.nav.insp = false; }
     const tagged = c => c.tag !== false || this.sel === `circle:${c.id}`;
     const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`]),
       ...L.more.map(x => x.id), "band"] : []);
     if (S) { for (const x of S.items) here.add(x.id); for (const c of S.circles) here.add(`score:${c.id}`); if (S.more) here.add(S.more.id); here.add("strip"); }
     for (const p of this.nav.parts()) here.add(`top-path:${p.path}`);
+    if (L && this.nestRoom()) for (const x of ["nest-fewer", "nest-value", "nest-more"]) here.add(x);
     if (this.pic?.missed > 0) here.add("top-missed");
     if (this.pic?.unseen > 0) here.add("top-alerts");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
@@ -281,6 +291,7 @@ export class Monitor {
     if (what.insp) {
       this.D = this.describe();
       const ids = new Set(inspectorIds(this.D));
+      if (this.paneInsp()) ids.add("insp-close");
       this.hovers = this.hovers.filter(h => !h.el.startsWith("insp-") || ids.has(h.el));
       this.insp.set_props({ key: this.pk });
       // (A pane's Inspector comes over the map and goes.)
@@ -298,7 +309,7 @@ export class Monitor {
     const strip = Boolean(this.L?.strip);
     if (strip || this.stripWas) this.strip.set_props({ key: this.pk });
     this.stripWas = strip;
-    const nk = this.L ? `${this.nav.nestNow()}/${this.nav.nestMax()}` : "";
+    const nk = this.L && this.nestRoom() ? `${this.nav.nestNow()}/${this.nav.nestMax()}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
   // A pane's Inspector shows over the map: when the owner clicked something, or i showed it.
@@ -324,7 +335,7 @@ export class Monitor {
     cx.timer.after(1000, cx => {
       this.fading = false;
       if (this.closed || !this.pic) return;
-      if (hostWindow()?.visible === false) return;
+      if (hostWindow()?.visible === false || !this.nav.onScreen()) return;
       if (this.warm()) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
       else { this.refresh({ insp: true, hint: true }, cx); }
     });
@@ -354,8 +365,11 @@ export class Monitor {
 
   claim(_cx) { if (!this.closed && !this.kb.is_focused()) this.kb.focus(); }
   press(cx) {
-    // A press on the monitor's parts never drags the window (its block is window_drag).
-    cx.stop_propagation();
+    // A press on the monitor's parts never drags the window (its block is window_drag). In a pane it goes on: Herdr
+    // makes a clicked mod pane its focused pane from the pane's own wrapper (0.1.21 window.rs render_slot), so the
+    // owner's pane keys (^b x and the like) then act on this pane, not the terminal beside it.
+    if (this.form !== "pane") cx.stop_propagation();
+    this.nav.chord = null;
     this.claim(cx);
   }
   // A key (the table in keys.js), spelled as typed. Chords with ^, ⌘, ⌥ or fn go on to Herdr.
@@ -453,15 +467,18 @@ export class Monitor {
     const j = i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length;
     this.select(`circle:${list[j].id}`, cx, { reveal: true });
   }
-  // The current picture at once, with the folders to unfold as they are now (the call waiting is left).
+  // The current picture at once, with the folders to unfold as they are now (the call waiting is left aside). A
+  // call left aside holds its serve connection until it answers (serve takes 32 at once), so with MAX_ASKS in
+  // flight the waiting one is let be: the next call, as soon as it answers, asks at once.
   askNow() {
     this.asap = true;
-    this.wake?.();
+    this.quickUntil = Date.now() + QUICK_MS;
+    if (this.asks < MAX_ASKS) this.wake?.();
   }
   // Enter (and l on a file): the picked file in $EDITOR, in a new tab of the space (RAM's Files' way).
   edit(cx) {
     const it = this.find(this.sel);
-    if (!it || !isFile(it)) { this.say("Enter opens a file: pick one first (j k)", cx); return; }
+    if (!it || !isFile(it)) { this.say(`${this.k("open")} opens a file: pick one first (${this.k("next")} ${this.k("prev")})`, cx); return; }
     if (it.kind === "out" && it.count) { this.say(`${shown(it.path)} is ${num(it.count)} files: Enter opens one file`, cx); return; }
     if (it.gone) { this.say(`${shown(it.path)} was deleted`, cx); return; }
     if (it.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
@@ -517,8 +534,9 @@ export class Monitor {
     if (!list.length) { this.say("No alerts", cx); return; }
     const a = [...list].sort((x, y) => y.at - x.at)[0], it = this.L?.where(a.path);
     if (this.form === "pane") this.nav.insp = true;
-    if (it && it.kind !== "frame" && it.kind !== "smore") this.select(it.id, cx, { reveal: true });
-    else this.select(`circle:${a.proc}`, cx, { reveal: true });
+    const id = it && it.kind !== "frame" && it.kind !== "smore" ? it.id : `circle:${a.proc}`;
+    if (this.sel === id) this.refresh({ insp: true }, cx);
+    else this.select(id, cx, { reveal: true });
   }
 
   // ---------------------------------------------------------------- the hint line
@@ -553,31 +571,31 @@ export class Monitor {
     const pic = this.pic, now = this.now(), space = shown(this.space?.name ?? "");
     switch (it.kind) {
       // (M2) The path's parts, the ✕, the dock button, ⤢, the nesting's control, the strip.
-      case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · h goes up one folder at a time` } : this.nav.partHint(it.path);
+      case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · ${this.k("up")} goes up one folder at a time` } : this.nav.partHint(it.path);
       case "close": return this.form === "pane"
-        ? { text: `Close the monitor for ${space}: this pane goes, and comet stops watching ${space} (unless it's watched all the time)`, click: "close it", key: "q" }
-        : { text: `Close the monitor for ${space}: comet stops watching it (unless it's watched all the time) · \u2190 ${this.backTo() === "ram" ? "RAM" : this.backTo()} and ^b M leave it open`, click: "close it", key: "q" };
-      case "dock": return { text: `Put the monitor beside the terminal you were in, as a pane (Herdr's dots at its top move it in its tab)`, click: "put it there", key: "|" };
-      case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it", key: "^b M" };
+        ? { text: `Close the monitor for ${space}: this pane goes, and comet stops watching ${space} (unless it's watched all the time)`, click: "close it", key: this.k("close") }
+        : { text: `Close the monitor for ${space}: comet stops watching it (unless it's watched all the time) · \u2190 ${this.backTo() === "ram" ? "RAM" : this.backTo()} and ${this.k("back")} leave it open`, click: "close it", key: this.k("close") };
+      case "dock": return { text: `Put the monitor beside the terminal you were in, as a pane (Herdr's dots at its top move it in its tab)`, click: "put it there", key: this.k("dock") };
+      case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it", key: this.k("layoutForm") };
       case "nest": return this.nestHint(it.part);
       case "strip": return { text: `Elsewhere in ${space}: what's touched outside ${shown(this.nav.folder)}/, grouped by folder` };
-      case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (h or g s shows them on the map)` };
-      case "insp-close": return { text: "Hide the Inspector (the pick stays)", click: "hide it", key: "esc" };
+      case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (${this.k("up")} or ${this.k("top")} shows them on the map)` };
+      case "insp-close": return { text: "Hide the Inspector (the pick stays)", click: "hide it", key: this.k("escape") };
       case "alerts": {
         const byId = procsById(pic), list = [...(pic?.alerts ?? [])].sort((a, b) => b.at - a.at);
         const n = pic?.unseen ?? 0, a = list[0];
         const what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "";
-        return { text: `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}`, click: "show the newest", key: "a" };
+        return { text: `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}`, click: "show the newest", key: this.k("alert") };
       }
       case "missed": return { text: `missed ${num(pic?.missed ?? 0)}: the watcher dropped that many events because comet-core fell behind, so some touches aren't on the map` };
       case "mark": {
         if (this.state === "remote") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : "on another machine"}: comet watches this machine's spaces only` };
         const on = this.always ?? pic?.space?.always ?? false;
-        return on ? { text: `Watched all the time: on · comet keeps ${space}'s record even while this monitor is closed`, click: "turn it off", key: "w" }
-          : { text: `Watched all the time: off · ${space} is watched only while this monitor is open`, click: "turn it on", key: "w" };
+        return on ? { text: `Watched all the time: on · comet keeps ${space}'s record even while this monitor is closed`, click: "turn it off", key: this.k("watch") }
+          : { text: `Watched all the time: off · ${space} is watched only while this monitor is open`, click: "turn it on", key: this.k("watch") };
       }
-      case "gear": return { text: "comet's settings: which events are watched, and the trail's length", click: "open", key: "o" };
-      case "back": return { text: `Back to ${this.backTo() === "ram" ? "RAM" : this.backTo()}`, click: "go back", key: "^b M" };
+      case "gear": return { text: "comet's settings: which events are watched, and the trail's length", click: "open", key: this.k("settings") };
+      case "back": return { text: `Back to ${this.backTo() === "ram" ? "RAM" : this.backTo()}`, click: "go back", key: this.k("back") };
       case "band": return { text: `Outside ${space}: files outside the project · ${num(pic?.hidden_reads ?? 0)} reads of the system's own files aren't drawn` };
       case "command": return { text: it.text };
       case "more": return { text: `${num(it.count)} more ${it.what} aren't drawn, to keep the map quick` };
@@ -590,35 +608,44 @@ export class Monitor {
         // A double-click opens a file (not a sensitive or a deleted one, nor a group of files); a click on a folder
         // enters it (not a deleted one, nor one comet-core folds that it can't list).
         if (isFile(found) && !(found.kind === "out" && found.count) && !found.sensitive && !found.gone) h.double = "open in $EDITOR";
-        if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) { h.click = "go into it"; h.key = "l"; }
+        if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) { h.click = "go into it"; h.key = this.k("into"); }
         if (found?.kind === "folded" && this.L?.auto?.has(found.path)) h.text = h.text.replace(", folded", ", folded to keep the map quick");
-        if (found?.kind === "folded" && found.nested) h.text = h.text.replace(", folded", `, folded: deeper than ${this.nav.nestNow()} ${this.nav.nestNow() === 1 ? "level" : "levels"} (> shows more)`);
-        if (this.form === "pane" && h.click === "show in Inspector") h.key = "i";
+        if (found?.kind === "folded" && found.nested) h.text = h.text.replace(", folded", `, folded: deeper than ${this.nav.nestNow()} ${this.nav.nestNow() === 1 ? "level" : "levels"} (${this.k("more")} shows more)`);
+        if (this.form === "pane" && h.click === "show in Inspector") h.key = this.k("inspector");
         return h;
       }
     }
   }
 
+  // The key that does DOES here, as the screen writes it (keys.js: one table for every key).
+  k(does) { return keyFor(does, this.form); }
   // The nesting control's words: ‹ one level fewer, the levels, › one more.
   nestHint(part) {
     const n = this.nav.nestNow(), max = this.nav.nestMax(), lv = k => `${k} ${k === 1 ? "level" : "levels"}`;
     const here = this.nav.folder ? `${shown(this.nav.folder)}/` : shown(this.space?.name ?? "");
-    if (part === "fewer") return n <= 1 ? { text: `Nesting: ${lv(1)} of boxes, the fewest` } : { text: `Nesting: ${lv(n)} of boxes · one fewer: ${lv(n - 1)}`, click: "one fewer", key: "<" };
-    if (part === "more") return n >= max ? { text: `Nesting: ${lv(n)} of boxes, as deep as the folders in ${here} go` } : { text: `Nesting: ${lv(n)} of boxes · one more: ${lv(n + 1)}`, click: "one more", key: ">" };
-    return { text: `Nesting: folders ${lv(n)} below ${here} are boxes, deeper ones fields of dots (at most ${lv(max)} here) · < fewer, > more` };
+    if (part === "fewer") return n <= 1 ? { text: `Nesting: ${lv(1)} of boxes, the fewest` } : { text: `Nesting: ${lv(n)} of boxes · one fewer: ${lv(n - 1)}`, click: "one fewer", key: this.k("fewer") };
+    if (part === "more") return n >= max ? { text: `Nesting: ${lv(n)} of boxes, as deep as the folders in ${here} go` } : { text: `Nesting: ${lv(n)} of boxes · one more: ${lv(n + 1)}`, click: "one more", key: this.k("more") };
+    return { text: `Nesting: folders ${lv(n)} below ${here} are boxes, deeper ones fields of dots (at most ${lv(max)} here) · ${this.k("fewer")} fewer, ${this.k("more")} more` };
   }
 
   // ---------------------------------------------------------------- the parts
 
-  drawTop(_cx) {
+  drawTop(cx) {
     const pic = this.pic, pane = this.form === "pane";
     // Room for macOS's window buttons (about 100 points whatever the zoom); elsewhere a margin, and
     // the window's own buttons where the system draws none. A pane's bar is smaller (nav.js).
     const mac = this.platform === "macos";
     const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;
-    return topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
+    let drawn = [];
+    const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
-      closable: Boolean(this.space && !this.space.missing && this.state !== "none") }, this.act);
+      closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; } }, this.act);
+    // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
+    if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {
+      this.hovers = this.hovers.filter(h => !/^top-path/.test(h.el) || drawn.includes(h.el));
+      this.showHint(true);
+    });
+    return el;
   }
   drawMap(_cx, part) {
     const L = this.L;
@@ -646,7 +673,7 @@ export class Monitor {
     return div().id("comet-insp").absolute().right(0).top(0).h_full().w(this.paneInspW()).child(this.insp);
   }
   drawNest(_cx) {
-    if (!this.L) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
+    if (!this.L || !this.nestRoom()) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
     return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax() }, this.act);
   }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
@@ -659,11 +686,14 @@ export class Monitor {
   drawHint(_cx) {
     const H = this.H, keys = barKeys(this.form), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane);
     if (this.note && Date.now() < this.note.until) return line({ text: this.note.text, click: null }, keys);
-    // (A g waiting for its second key.)
-    if (this.nav.chord) return line({ text: `${this.nav.chord}, then s: back to ${shown(this.space?.name ?? "the space")}'s folder · any other key: nothing`, click: "esc  cancel" }, keys);
     if (H) {
       const click = [H.click ? H.click : null, H.double ? `double-click  ${H.double}` : null].filter(Boolean).join("  \u00b7  ");
       return line({ text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click }, keys);
+    }
+    // (A g waiting for its second key: what it's waiting for.)
+    if (this.nav.chord) {
+      const rest = this.k("top").split(" ").slice(1).join(" ");
+      return line({ text: `${this.nav.chord}, then ${rest}: back to ${shown(this.pic?.space?.name ?? this.space?.name ?? "the space")}'s folder · any other key: nothing`, click: `${this.k("escape")}  cancel` }, keys);
     }
     if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
@@ -672,23 +702,38 @@ export class Monitor {
   }
   inspW() { return Math.max(180 * U, Math.min(INSP_W, this.winW * 0.28, this.winW - MAP_MIN - 3 * EDGE)); }
   // A pane's Inspector over the map: as wide as the layout's, or the whole map when that's narrower.
-  paneInspW() { return Math.max(120 * U, Math.min(INSP_W, this.mapW)); }
+  paneInspW() { return Math.max(1, Math.min(INSP_W, this.mapW)); }
 
   sized(size, cx) {
     const z = Number(hostSettings()?.zoom) || 1, w = size.width / z;
-    const old = this.winW;
+    const old = this.winW, roomWas = this.stripRoom();
     this.zoom = z;
     this.winW = w;
+    this.winH = Number(size.height) / z;
     if (Math.abs(old - w) > 0.5) { cx.notify(); this.refresh({ top: true, insp: true, hint: true }, cx); }
+    // (Tall enough for the strip "elsewhere" or no longer: laid out with it or without.)
+    if (this.stripRoom() !== roomWas && this.pic) { this.relayout(); this.refresh({ map: true }, cx); }
   }
   mapSized(size, cx) {
-    const z = Number(hostSettings()?.zoom) || 1, w = size.width / z;
+    const z = Number(hostSettings()?.zoom) || 1, w = size.width / z, h = Number(size.height) / z;
+    const nestWas = this.nestRoom();
+    this.mapH = h;
+    if (this.nestRoom() !== nestWas) { this.nestWas = null; this.fixedParts(); }
     if (Math.abs(w - this.mapW) < 1) return;
     this.mapW = w;
     this.relayout();
     this.refresh({ map: true }, cx);
     this.over?.set_props({ key: this.pk });
   }
+  // (M2) Room for the strip "elsewhere": a map's area at least three strips tall (the window's height, less the top
+  // bar, the hint line and the margins: it doesn't change with the strip, so showing it can't hide it again); room
+  // for the nesting's control: a map at least two and a half controls tall. Nothing past the map's area.
+  stripRoom() {
+    if (!Number.isFinite(this.winH)) return true;
+    const pane = this.form === "pane", body = this.winH - (pane ? PANE_TOP_H + PANE_HINT_H + 2 * PANE_EDGE : TOP_H + HINT_H + 2 * GAP);
+    return body >= 3 * STRIP_H;
+  }
+  nestRoom() { return !Number.isFinite(this.mapH) || this.mapH >= 2.5 * NEST_H; }
 
   render(cx) {
     // A popup over the monitor closed (comet's settings, the prefix mod's ^b bar: shared comet.kb's
@@ -696,8 +741,14 @@ export class Monitor {
     // only while it's the focused pane: the owner was in it).
     const kb = kbAt(shared(KB_BACK));
     if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }
-    // (M2) A pane whose space's monitor was closed elsewhere (shared comet.open without it) closes itself.
+    // (M2) A pane whose space's monitor was closed elsewhere (shared comet.open without it) closes itself; a pane
+    // that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
     this.nav.watch(cx);
+    if (this.form === "pane") {
+      const mine = this.nav.myPane(), on = Boolean(mine) && focused()?.pane === mine;
+      if (on && !this.wasFocused && !this.kb.is_focused()) cx.timer.after(0, cx => this.claim(cx));
+      this.wasFocused = on;
+    }
     // Back on screen (the window was hidden or covered): draw the fades as they are now.
     const vis = hostWindow()?.visible !== false;
     if (vis && this.wasVisible === false && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); });
@@ -705,18 +756,18 @@ export class Monitor {
     const pane = this.form === "pane";
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, a pane's Inspector over
     // it; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
-    let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);
+    let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);
     if (this.over) map = map.child(this.over);
-    const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().child(map).child(this.strip);
+    const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
     let root = v_flex().id("comet").size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", (_e, cx) => this.claim(cx))
+      .on_mouse_down("left", (_e, cx) => { if (this.nav.chord) { this.nav.chord = null; this.showHint(true); } this.claim(cx); })
       .on_size_change((size, cx) => this.sized(size, cx));
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));
     const body = pane
-      ? div().id("comet-body").flex_1().min_h(0).w_full().flex().px(PANE_EDGE).py(PANE_EDGE).on_mouse_down("left", (_e, cx) => this.press(cx)).child(col)
-      : h_flex().id("comet-body").flex_1().min_h(0).w_full().gap(GAP).px(EDGE).py(GAP).on_mouse_down("left", (_e, cx) => this.press(cx))
+      ? div().id("comet-body").flex_1().min_h(0).w_full().flex().overflow_hidden().px(PANE_EDGE).py(PANE_EDGE).on_mouse_down("left", (_e, cx) => this.press(cx)).child(col)
+      : h_flex().id("comet-body").flex_1().min_h(0).w_full().overflow_hidden().gap(GAP).px(EDGE).py(GAP).on_mouse_down("left", (_e, cx) => this.press(cx))
         .child(col).child(div().id("comet-insp").flex_none().w(this.inspW()).h_full().child(this.insp));
     return root.child(this.top).child(body).child(this.hint);
   }

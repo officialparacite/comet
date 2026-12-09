@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
   FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, KIND, U, TW, PAD, TITLE, FRAME_IN, BAND_TITLE, DOT,
-  TOP_H, HINT_H, ICON, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_PAD, NEST_H, textW, fit, mix, alpha, num,
+  TOP_H, HINT_H, ICON, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, NEST_H, textW, fit, mix, alpha, num,
 } from "./look.js";
 import { shown } from "./words.js";
 
@@ -217,7 +217,7 @@ export const notice = (text, sub) => v_flex().id("map-notice").size_full().items
 // The path of the folder shown (the redesign's part M2): the space's name, then each folder down to the one
 // shown, › between; a click on a part goes there (the last one is the folder shown: a press there drags the
 // window, as the name did). Too long for ROOM: the space's name, …, then as many of the last parts as fit.
-function pathEl(parts, act, room, pane) {
+function pathEl(parts, act, room, pane, drawn) {
   const big = pane ? 13 * U : 17 * U, small = pane ? 12 * U : 14 * U, sep = 12 * U, gap = 4 * U, pad = 6 * U;
   const size = i => i === 0 ? big : small;
   const want = (p, i) => textW(p.label, size(i)) + 2 * pad;
@@ -253,6 +253,7 @@ function pathEl(parts, act, room, pane) {
     if (!here) el = el.cursor_pointer().hover(st => st.bg(RAISED)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.path(p.path, cx));
     kids.push(el);
   });
+  drawn?.([...keep.map(i => `top-path:${parts[i].path}`), ...(keep.length < parts.length ? ["top-path-more"] : [])]);
   return h_flex().id("top-path").min_w(0).flex_shrink(1).overflow_hidden().items_center().gap(gap).children(kids);
 }
 
@@ -262,13 +263,13 @@ export function topBar(T, act) {
   const pane = Boolean(T.pane), bh = pane ? 22 * U : 30 * U, side = pane ? 24 * U : 34 * U, icon = pane ? 13 * U : 16 * U, gap = pane ? 6 * U : 12 * U;
   const btn = (id, w) => h_flex().id(id).flex_none().h(bh).w(w).rounded((pane ? 6 : 8) * U).items_center().justify_center().gap((pane ? 5 : 8) * U)
     .cursor_pointer().on_mouse_down("left", (_e, cx) => act.press(cx));
-  const right = [], widths = [];
-  const add = (el, w) => { right.push(el); widths.push(w); };
+  const right = [], widths = [], ids = [];
+  const add = (el, w, id = null) => { right.push(el); widths.push(w); ids.push(id); };
   if (T.missed > 0) {
     const label = pane ? num(T.missed) : `missed ${num(T.missed)}`, w = textW(label, 12 * U) + 20 * U;
     add(h_flex().id("top-missed").flex_none().h(pane ? 20 * U : 26 * U).px(10 * U).rounded(13 * U).items_center().bg(alpha(AMBER, 0.1))
       .border(1).border_color(alpha(AMBER, 0.45)).text_size(12 * U).text_color(AMBER).child(label)
-      .on_hover((on, cx) => act.hover({ id: "top-missed", kind: "missed" }, 1, on, cx)), w);
+      .on_hover((on, cx) => act.hover({ id: "top-missed", kind: "missed" }, 1, on, cx)), w, "top-missed");
   }
   if (T.unseen > 0) {
     const w = pane ? Math.max(44 * U, textW(num(T.unseen), 12 * U) + 36 * U) : Math.max(68 * U, textW(num(T.unseen), 13 * U) + 50 * U);
@@ -282,15 +283,15 @@ export function topBar(T, act) {
   add(btn("top-mark", side).bg(T.always ? alpha(CYAN, 0.14) : CLEAR).border(1).border_color(T.always ? alpha(CYAN, 0.7) : FRAME_STROKE)
     .hover(st => st.border_color(MUTED))
     .child(svg(ICON.pin).size(icon).text_color(T.always ? CYAN : DIM))
-    .on_hover((on, cx) => act.hover({ id: "top-mark", kind: "mark" }, 1, on, cx)).on_click((_e, cx) => act.mark(cx)), side);
+    .on_hover((on, cx) => act.hover({ id: "top-mark", kind: "mark" }, 1, on, cx)).on_click((_e, cx) => act.mark(cx)), side, "top-mark");
   add(btn("top-gear", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.gear).size(icon).text_color(MUTED))
-    .on_hover((on, cx) => act.hover({ id: "top-gear", kind: "gear" }, 1, on, cx)).on_click((_e, cx) => act.settings(cx)), side);
+    .on_hover((on, cx) => act.hover({ id: "top-gear", kind: "gear" }, 1, on, cx)).on_click((_e, cx) => act.settings(cx)), side, "top-gear");
   if (pane) {
     // ⤢: this monitor in its own layout (as ^b M).
     add(btn("top-expand", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
       .child(svg(ICON.expand).size(icon).text_color(MUTED))
-      .on_hover((on, cx) => act.hover({ id: "top-expand", kind: "expand" }, 1, on, cx)).on_click((_e, cx) => act.expand(cx)), side);
+      .on_hover((on, cx) => act.hover({ id: "top-expand", kind: "expand" }, 1, on, cx)).on_click((_e, cx) => act.expand(cx)), side, "top-expand");
   } else {
     // The dock button: the monitor as a pane beside the terminal you were in (|).
     if (T.closable) add(btn("top-dock", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
@@ -309,13 +310,22 @@ export function topBar(T, act) {
   if (T.buttons) for (const [id, label, command] of [["min", "_", "window.minimize"], ["max", "\u25a1", "window.maximize"], ["close", "\u00d7", "window.close"]])
     add(btn(`top-win-${id}`, 30 * U).text_size(14 * U).text_color(MUTED).hover(st => st.bg(RAISED)).child(label)
       .on_hover((on, cx) => act.hover({ id: `top-win-${id}`, kind: "win", command }, 1, on, cx)).on_click((_e, cx) => act.win(command, cx)), 30 * U);
+  // A narrow pane: its least needed buttons go first (missed's count, ⤢, the gear, the mark; their keys stay), so
+  // nothing runs past its right edge; the alerts and the ✕ stay.
+  const W = T.width ?? 1600;
+  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark"]) {
+    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U;
+    if (total <= W - T.left - 40 * U) break;
+    const i = ids.indexOf(drop);
+    if (i >= 0) { right.splice(i, 1); widths.splice(i, 1); ids.splice(i, 1); }
+  }
   // What's left for the path (a pane's keeps clear of the middle, where Herdr draws its grip for moving panes).
-  const W = T.width ?? 1600, rightW = widths.reduce((a, x) => a + x, 0) + gap * right.length + (pane ? 8 : 20) * U;
+  const rightW = widths.reduce((a, x) => a + x, 0) + gap * right.length + (pane ? 8 : 20) * U;
   let room = W - T.left - rightW - gap - 8 * U;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap);
-  const kids = [div().flex_none().w(T.left), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane),
+  const kids = [div().flex_none().w(T.left), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...right];
-  return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
+  return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
     .pr((pane ? 8 : 20) * U).children(kids);
 }
 
@@ -324,7 +334,7 @@ export function topBar(T, act) {
 /** H: { text, click } or null; KEYS: [[key, what]] shown when it's null; PANE: a pane's one row, smaller. */
 export function hintLine(H, keys, width, pane = false) {
   const row = h_flex().id("comet-hint").w_full().h(pane ? PANE_HINT_H : HINT_H).flex_none().bg(HEADER_BG).border_t(1).border_color(HEADER_LINE).items_center()
-    .px((pane ? 10 : 24) * U).gap((pane ? 10 : 16) * U).on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    .px((pane ? 10 : 24) * U).gap((pane ? 10 : 16) * U).overflow_hidden().on_mouse_down("left", (_e, cx) => { if (!pane) cx.stop_propagation(); });
   if (H?.text) {
     const right = H.click ? `click  ${H.click}` : "", rw = textW(right, NAME);
     return row.child(div().id("hint-text").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(MUTED)
@@ -454,7 +464,7 @@ export function inspector(D, act, w, o = {}) {
         div().flex_none().w(44 * U).text_right().text_size(12 * U).text_color(DIM).child(x.ago)]));
     }
   }
-  let el = v_flex().id("comet-inspector").relative().size_full().rounded(14 * U).bg(FRAME_BG).border(1.5 * U).border_color(FRAME_STROKE)
+  let el = v_flex().id("comet-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(FRAME_BG).border(1.5 * U).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(v_flex().id("insp-scroll").size_full().overflow_y_scroll().px(20 * U).py(14 * U).gap(2 * U).children(kids));
   // (A pane's Inspector comes over the map: its ✕ hides it, as Esc does.)
@@ -474,9 +484,10 @@ const GAP_STRIP = 10 * U;
 // (a group with how many), circles on them, and "+N more". Fixed: it doesn't zoom or move with the map.
 export function stripEl(S, ui) {
   const { act, sel, space } = ui, kids = [];
-  kids.push(v_flex().absolute().left(STRIP_PAD).top(0).h(S.h).w(STRIP_TITLE - 10 * U).justify_center().overflow_hidden()
-    .child(div().whitespace_nowrap().text_size(12 * U).font_weight(700).text_color(DIM).child("elsewhere in"))
-    .child(div().whitespace_nowrap().overflow_hidden().text_size(12 * U).font_weight(700).text_color(MUTED).child(fit(space, 12 * U, STRIP_TITLE - 10 * U))));
+  const tw = (S.compact ? STRIP_TITLE_PANE : STRIP_TITLE) - 10 * U;
+  kids.push(v_flex().absolute().left(STRIP_PAD).top(0).h(S.h).w(tw).justify_center().overflow_hidden()
+    .child(div().whitespace_nowrap().text_size(12 * U).font_weight(700).text_color(DIM).child(S.compact ? "elsewhere" : "elsewhere in"))
+    .when(!S.compact, el => el.child(div().whitespace_nowrap().overflow_hidden().text_size(12 * U).font_weight(700).text_color(MUTED).child(fit(space, 12 * U, tw)))));
   for (const b of S.items) {
     const c = b.sensitive ? RED : b.did ? KIND[b.did] : null, r = 8 * U, picked = b.id === sel;
     const fill = b.sensitive ? SENS_BG : c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG;

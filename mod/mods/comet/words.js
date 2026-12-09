@@ -59,8 +59,7 @@ export function hintFor(it, pic, now) {
   if (it.kind === "file") return { text: `${path} · ${when}${times}${gone}${alert}`, click };
   if (it.kind === "card") return { text: `${path}/ · ${files(it)}${e.did ? ` · ${when}` : ""}${gone}`, click };
   if (it.kind === "folded") {
-    const how = it.mine ? "you folded it" : "folded";
-    const many = it.count == null ? `${how} · comet-core didn't count its files` : `${files(it)}, ${how}`;
+    const many = it.count == null ? "folded · comet-core didn't count its files" : `${files(it)}, folded`;
     return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : ""}${times}${gone}`, click };
   }
   if (it.kind === "out") {
@@ -130,7 +129,7 @@ export function inspectBox(it, pic, now) {
       color: pr ? familyColor(pr, pic?.space?.agents) : DIM, word: DID[did] ?? did, known: Boolean(pr) };
   });
   return { kind: it.kind, path: it.path, title: shown(it.kind === "out" ? it.path : baseName(it.path)) + (folder ? "/" : ""),
-    full: shown(it.path), color, did: e.did ?? null, rows, who: whoRows, folded: it.kind === "folded", mine: Boolean(it.mine) };
+    full: shown(it.path), color, did: e.did ?? null, rows, who: whoRows, folded: it.kind === "folded" };
 }
 
 // The Inspector with nothing picked: the space's circles, running first.

@@ -1,0 +1,860 @@
+[
+ [
+  "comment only (must survive)",
+  "nav.js",
+  "// Comet's monitor, folders and life",
+  "// (planted: a comment only) Comet's monitor, folders and life"
+ ],
+ [
+  "N1 a pane taken for the layout",
+  "nav.js",
+  "this.form = \"pane\";",
+  "this.form = \"layout\";"
+ ],
+ [
+  "N2 comet.show not set back to null",
+  "nav.js",
+  "      setShared(SHOW, null);\n",
+  ""
+ ],
+ [
+  "N3 comet.show ignored",
+  "nav.js",
+  "      if (s) return s;\n",
+  ""
+ ],
+ [
+  "N4 the folder not restored",
+  "nav.js",
+  "if (typeof p.folder === \"string\") this.folder = ",
+  "if (false) this.folder = "
+ ],
+ [
+  "N5 the nesting not restored",
+  "nav.js",
+  "if (Number.isInteger(p.nest) && p.nest >= 1) this.nest = p.nest;",
+  ""
+ ],
+ [
+  "N6 the pick not restored",
+  "nav.js",
+  "if (typeof p.sel === \"string\" && p.sel) this.m.sel = p.sel;",
+  ""
+ ],
+ [
+  "N7 the place written after the close",
+  "nav.js",
+  "if (!m.space || m.space.missing || this.done) return;",
+  "if (!m.space || m.space.missing) return;"
+ ],
+ [
+  "N8 --unfold only the folder itself",
+  "nav.js",
+  "const out = prefixes(this.folder);",
+  "const out = this.folder ? [this.folder] : [];"
+ ],
+ [
+  "N9 the nesting's folders not asked for",
+  "nav.js",
+  "for (const p of [...this.deep].sort()) if (!out.includes(p)) out.push(p);",
+  ""
+ ],
+ [
+  "N10 a folder gone: stays in it",
+  "nav.js",
+  "if (L.missing && this.folder) {",
+  "if (false) {"
+ ],
+ [
+  "N11 a folder too big asked for again",
+  "nav.js",
+  "this.deep.delete(p); this.big.add(p); m.askNow();",
+  "this.deep.delete(p); m.askNow();"
+ ],
+ [
+  "N12 l on a file opens nothing",
+  "nav.js",
+  "if (!isFolder(it)) { m.edit(cx); return; }",
+  "if (!isFolder(it)) return;"
+ ],
+ [
+  "N13 h goes to the top",
+  "nav.js",
+  "this.go(parentOf(this.folder), `dir:${this.folder}`, cx);",
+  "this.go(\"\", `dir:${this.folder}`, cx);"
+ ],
+ [
+  "N14 h picks nothing",
+  "nav.js",
+  "this.go(parentOf(this.folder), `dir:${this.folder}`, cx);",
+  "this.go(parentOf(this.folder), null, cx);"
+ ],
+ [
+  "N15 g s picks nothing",
+  "nav.js",
+  "this.go(\"\", `dir:${childOn(\"\", this.folder)}`, cx);",
+  "this.go(\"\", null, cx);"
+ ],
+ [
+  "N16 a path part picks nothing",
+  "nav.js",
+  "this.go(path, under(this.folder, path) ? ",
+  "this.go(path, false ? "
+ ],
+ [
+  "N17 a folder entered asks nothing at once",
+  "nav.js",
+  "    this.wantDeep();\n    // (The current picture at once, with the folders to unfold as they are now.)\n    if (this.unfolds().join(\"\\n\") !== before) m.askNow();\n",
+  "    this.wantDeep();\n"
+ ],
+ [
+  "N19 a folder entered not kept",
+  "nav.js",
+  "    m.fitView?.(cx);\n    this.save();",
+  "    m.fitView?.(cx);"
+ ],
+ [
+  "N20 the path: only the last folder",
+  "nav.js",
+  "...prefixes(this.folder).map(p => ({ path: p, label: shown(baseName(p)) }))",
+  "...prefixes(this.folder).slice(-1).map(p => ({ path: p, label: shown(baseName(p)) }))"
+ ],
+ [
+  "N21 the path's name the space's, not the picture's",
+  "nav.js",
+  "shown(this.m.pic?.space?.name ?? s.name)",
+  "shown(s.name)"
+ ],
+ [
+  "N22 a home space's depth taken as known",
+  "nav.js",
+  "return d === undefined || (d !== null && Number.isFinite(Number(d)));",
+  "return d === undefined || Number.isFinite(Number(d));"
+ ],
+ [
+  "N23 the nesting counted from the space's folder",
+  "nav.js",
+  "unlisted ? Number(d) - base : Math.min(Number(d) - base, k)",
+  "unlisted ? Number(d) : Math.min(Number(d), k)"
+ ],
+ [
+  "N24 the nesting's limit the space's, not the folder's",
+  "nav.js",
+  "unlisted ? Number(d) - base : Math.min(Number(d) - base, k)",
+  "Number(d) - base"
+ ],
+ [
+  "N25 the default nestings swapped",
+  "nav.js",
+  "this.nest ?? (this.depthKnown() ? NEST : NEST_UNKNOWN)",
+  "this.nest ?? (this.depthKnown() ? NEST_UNKNOWN : NEST)"
+ ],
+ [
+  "N26 < stops at 2",
+  "nav.js",
+  "if (n <= 1) {",
+  "if (n <= 2) {"
+ ],
+ [
+  "N27 > two levels at a time",
+  "nav.js",
+  "this.setNest(n + 1, cx);",
+  "this.setNest(n + 2, cx);"
+ ],
+ [
+  "N28 > past the deepest",
+  "nav.js",
+  "if (n >= max) {",
+  "if (n > max) {"
+ ],
+ [
+  "N29 the nesting asks nothing at once",
+  "nav.js",
+  "    if (this.unfolds().join(\"\\n\") !== before) m.askNow();\n    m.refresh({ map: true, insp: true, hint: true }, cx);\n    m.say(",
+  "    m.refresh({ map: true, insp: true, hint: true }, cx);\n    m.say("
+ ],
+ [
+  "N30 the nesting not kept",
+  "nav.js",
+  "    m.say(`${n} ${n === 1 ? \"level\" : \"levels\"} of boxes`, cx);\n    this.save();",
+  "    m.say(`${n} ${n === 1 ? \"level\" : \"levels\"} of boxes`, cx);"
+ ],
+ [
+  "N31 the nesting opens .git",
+  "nav.js",
+  "if (/(^|\\/)\\.git(\\/|$)/.test(f.path) || this.guarded(f.path)) continue;",
+  "if (this.guarded(f.path)) continue;"
+ ],
+ [
+  "N32 the nesting opens what macOS guards",
+  "nav.js",
+  "if (/(^|\\/)\\.git(\\/|$)/.test(f.path) || this.guarded(f.path)) continue;",
+  "if (/(^|\\/)\\.git(\\/|$)/.test(f.path)) continue;"
+ ],
+ [
+  "N33 the nesting opens big folders",
+  "nav.js",
+  "counted && f.count <= ENGINE_BIG",
+  "counted"
+ ],
+ [
+  "N34 the nesting opens shallow folds",
+  "nav.js",
+  "!(depthOf(f.path) > ENGINE_DEEP && counted",
+  "!(counted"
+ ],
+ [
+  "N35 a home space: uncounted folders stay folded",
+  "nav.js",
+  "unknown ? !(counted || f.count == null)",
+  "unknown ? !counted"
+ ],
+ [
+  "N36 a level past the budget opens",
+  "nav.js",
+  "if (files + add > BOX_BUDGET || dirs + level.length > FOLDER_BUDGET) break;",
+  ""
+ ],
+ [
+  "N37 the nesting opens deleted folders",
+  "nav.js",
+  "|| this.big.has(f.path) || f.gone) continue;",
+  "|| this.big.has(f.path)) continue;"
+ ],
+ [
+  "N39 the home's Desktop not guarded",
+  "nav.js",
+  "if (home && GUARDED.some(",
+  "if (false && GUARDED.some("
+ ],
+ [
+  "N40 the layout only checks (open alone)",
+  "nav.js",
+  "pane ? [\"open\"] : [\"open\", \"--space\", m.space.id]",
+  "[\"open\"]"
+ ],
+ [
+  "N41 a pane opens its space",
+  "nav.js",
+  "pane ? [\"open\"] : [\"open\", \"--space\", m.space.id]",
+  "[\"open\", \"--space\", m.space.id]"
+ ],
+ [
+  "N42 a pane whose space isn't open stays",
+  "nav.js",
+  "      if (pane && !(a.answer.spaces ?? []).some(s => s?.id === m.space.id)) { this.closedElsewhere(cx); return { a, wait: 0 }; }\n",
+  ""
+ ],
+ [
+  "N43 open's answer not shared",
+  "nav.js",
+  "    if (a.ok && a.answer.kind === \"open\") {\n      this.share(a.answer);\n",
+  "    if (a.ok && a.answer.kind === \"open\") {\n"
+ ],
+ [
+  "N44 an older comet-core's refusal of open tried again",
+  "nav.js",
+  "if (!a.ok && a.code === \"bad_args\") { this.noOpen = true; return { a, wait: 0 }; }",
+  ""
+ ],
+ [
+  "N45 a failed open tried again at once",
+  "nav.js",
+  "    if (!a.ok) this.openAgain = Date.now() + OPEN_AGAIN;\n",
+  ""
+ ],
+ [
+  "N46 comet.open without the unseen counts",
+  "nav.js",
+  "unseen: Number(s.unseen) || 0",
+  "unseen: 0"
+ ],
+ [
+  "N47 opened again while closing",
+  "nav.js",
+  "!this.done && !this.closing &&",
+  "!this.done &&"
+ ],
+ [
+  "N48 q leaves the panes open",
+  "nav.js",
+  "      this.closePanes(s.id, cx);\n      if (this.form !== \"pane\") m.back(cx);",
+  "      if (this.form !== \"pane\") m.back(cx);"
+ ],
+ [
+  "N49 q keeps the place",
+  "nav.js",
+  "      setShared(placeKey(s.id), { folder: \"\", sel: null, nest: this.nest });\n",
+  ""
+ ],
+ [
+  "N50 q keeps the view's keys",
+  "nav.js",
+  "      for (const k of viewKeys(s.id)) setShared(k, null);\n",
+  ""
+ ],
+ [
+  "N51 a slow close closes anyway",
+  "nav.js",
+  "if (!(a.ok || a.code === \"no_engine\" || a.code === \"bad_args\")) {",
+  "if (false) {"
+ ],
+ [
+  "N52 q stays in the layout",
+  "nav.js",
+  "      if (this.form !== \"pane\") m.back(cx);\n    });",
+  "    });"
+ ],
+ [
+  "N53 a bare pane.close",
+  "nav.js",
+  "try { run(\"pane.close\", { pane }); return true; }",
+  "try { run(\"pane.close\", {}); return true; }"
+ ],
+ [
+  "N54 a pane alone in its space's only tab closed",
+  "nav.js",
+  "    if (alone && (space?.tabs?.length ?? 1) <= 1) return false;\n",
+  ""
+ ],
+ [
+  "N55 other spaces' panes dropped from comet.panes",
+  "nav.js",
+  "      keep[t] = r;\n    }\n    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);\n    for (const p of shut)",
+  "    }\n    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);\n    for (const p of shut)"
+ ],
+ [
+  "N56 a pane ignores space.open false",
+  "nav.js",
+  "if (this.form === \"pane\") { this.closedElsewhere(cx); return; }",
+  "if (this.form === \"pane\") return;"
+ ],
+ [
+  "N57 the layout reopens on every picture",
+  "nav.js",
+  "    if (Date.now() - (this.reopened ?? -Infinity) < 10000) return;\n",
+  ""
+ ],
+ [
+  "N58 comet.open without the space ignored",
+  "nav.js",
+  "if (this.form !== \"pane\" || !this.opened || this.done || this.checking) return;",
+  "return;"
+ ],
+ [
+  "N59 comet.open without the space: closed without asking",
+  "nav.js",
+  "      if ((a.answer.spaces ?? []).some(s => s?.id === this.m.space?.id)) { this.openAt = Date.now(); this.share(a.answer); return; }\n",
+  ""
+ ],
+ [
+  "N61 the pane beside, gone, still given the keyboard",
+  "nav.js",
+  "return r && typeof r.beside === \"string\" && (panes() ?? []).some(p => p.pane === r.beside) ? r.beside : null;",
+  "return r && typeof r.beside === \"string\" ? r.beside : null;"
+ ],
+ [
+  "N62 the monitor's own layout counted as on screen",
+  "nav.js",
+  "if (shared(\"layout\") === \"comet\" || hostWindow()?.visible === false) return false;",
+  "if (hostWindow()?.visible === false) return false;"
+ ],
+ [
+  "N63 another tab counted as on screen",
+  "nav.js",
+  "return !info || !tab || info.tab === tab;",
+  "return true;"
+ ],
+ [
+  "N64 Esc gives the keyboard to the comet pane",
+  "nav.js",
+  "try { run(\"pane.focus\", { pane: b }); }",
+  "try { run(\"pane.focus\", { pane: this.myPane() }); }"
+ ],
+ [
+  "N65 a pane not focused takes the keyboard on comet.kb",
+  "nav.js",
+  "return this.form !== \"pane\" || (p != null && focused()?.pane === p);",
+  "return true;"
+ ],
+ [
+  "N66 i never hides the Inspector",
+  "nav.js",
+  "this.insp = !this.insp;",
+  "this.insp = true;"
+ ],
+ [
+  "N67 ⤢ without comet.show",
+  "nav.js",
+  "      setShared(SHOW, { at: Date.now(), space: s.id });\n",
+  ""
+ ],
+ [
+  "N68 ⤢ without comet.back",
+  "nav.js",
+  "if (typeof here === \"string\" && here && here !== \"comet\") setShared(BACK, here);",
+  ""
+ ],
+ [
+  "N69 a gone pane's entry kept as the copy ends",
+  "nav.js",
+  "if (r && !(panes() ?? []).some(p => p.pane === r.pane)) { const next = { ...rec }; delete next[this.token]; setShared(PANES, next); }",
+  ""
+ ],
+ [
+  "N70 | in a pane docks again",
+  "nav.js",
+  "if (this.form === \"pane\") { m.say(\"This monitor is already beside",
+  "if (false) { m.say(\"This monitor is already beside"
+ ],
+ [
+  "N71 | before open has answered",
+  "nav.js",
+  "if (!this.opened && !this.noOpen) {",
+  "if (false) {"
+ ],
+ [
+  "N72 docking keeps the keyboard in the new pane",
+  "nav.js",
+  "      run(\"pane.focus\", { pane: beside });\n      this.docking",
+  "      this.docking"
+ ],
+ [
+  "N73 a second pane for the space in a tab",
+  "nav.js",
+  "const there = Object.values(keep).find(r => r.space === s.id && before.find(p => p.pane === r.pane)?.tab === tab);",
+  "const there = null;"
+ ],
+ [
+  "N74 the split without its token",
+  "nav.js",
+  "props: { space: s.id, dock: token }",
+  "props: { space: s.id }"
+ ],
+ [
+  "N75 the split downward",
+  "nav.js",
+  "direction: \"right\"",
+  "direction: \"down\""
+ ],
+ [
+  "N76 the new pane looked for once",
+  "nav.js",
+  "    if (!made && ++d.tries < DOCK_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }\n",
+  ""
+ ],
+ [
+  "N77 the new pane not recorded",
+  "nav.js",
+  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, space: d.space, beside: d.beside } });\n",
+  ""
+ ],
+ [
+  "N78 an old comet pane taken for the new one",
+  "nav.js",
+  "p.mod === \"comet\" && !d.now.has(p.pane) &&",
+  "p.mod === \"comet\" &&"
+ ],
+ [
+  "N79 g's second key alone",
+  "nav.js",
+  "entryOf(`${first} ${k}`, this.form)",
+  "entryOf(k, this.form)"
+ ],
+ [
+  "K1 i in the layout too",
+  "keys.js",
+  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"pane\" },",
+  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"both\" },"
+ ],
+ [
+  "K2 q isn't close",
+  "keys.js",
+  "{ keys: [\"q\"], does: \"close\"",
+  "{ keys: [\"Q\"], does: \"close\""
+ ],
+ [
+  "K3 ^b M not listed",
+  "keys.js",
+  "bar: [\"^b M\", \"back\"]",
+  "bar: null"
+ ],
+ [
+  "K4 the key's character not read first",
+  "keys.js",
+  "return typeof ch === \"string\" && ch.length === 1",
+  "return false && typeof ch === \"string\" && ch.length === 1"
+ ],
+ [
+  "K6 the hint line lists every form's keys",
+  "keys.js",
+  "export const barKeys = form => [...KEYS, ...ALSO].filter(x => x.bar && on(x, form))",
+  "export const barKeys = form => [...KEYS, ...ALSO].filter(x => x.bar)"
+ ],
+ [
+  "K7 g starts no chord",
+  "keys.js",
+  "x.keys.some(k => k.startsWith(`${key} `))",
+  "x.keys.some(k => k.startsWith(`${key}  `))"
+ ],
+ [
+  "L1 the folder shown ignored",
+  "layout.js",
+  "const root = (asked && top.byPath.get(asked)) || top;",
+  "const root = top;"
+ ],
+ [
+  "L2 a folder gone not said",
+  "layout.js",
+  "L.missing = Boolean(asked) && root === top;",
+  "L.missing = false;"
+ ],
+ [
+  "L3 the nesting one level short",
+  "layout.js",
+  "const nested = d => (rel.get(d) ?? 0) > nest;",
+  "const nested = d => (rel.get(d) ?? 0) >= nest;"
+ ],
+ [
+  "L4 folders past the nesting drawn open",
+  "layout.js",
+  "const isFolded = n => Boolean(n.entry?.folded) || folded.has(n.path) || nested(n);",
+  "const isFolded = n => Boolean(n.entry?.folded) || folded.has(n.path);"
+ ],
+ [
+  "L5 500 folders all drawn",
+  "layout.js",
+  "n.dirs.length > FOLDER_BUDGET ? n.dirs.slice(0, FOLDER_BUDGET - 1)",
+  "n.dirs.length > FOLDER_BUDGET * 100 ? n.dirs.slice(0, FOLDER_BUDGET - 1)"
+ ],
+ [
+  "L6 the frame's title without the folder",
+  "layout.js",
+  "title: L.root ? `${pic.space?.folder ?? \"\"}/${L.root}` : pic.space?.folder ?? \"\"",
+  "title: pic.space?.folder ?? \"\""
+ ],
+ [
+  "L7 no strip",
+  "layout.js",
+  "if (L.root && o.strip !== false) L.strip = stripOf(",
+  "if (false) L.strip = stripOf("
+ ],
+ [
+  "L8 a strip at the space's folder too",
+  "layout.js",
+  "if (L.root && o.strip !== false) L.strip = stripOf(",
+  "if (o.strip !== false) L.strip = stripOf("
+ ],
+ [
+  "L9 the strip without room",
+  "layout.js",
+  "if (L.root && o.strip !== false) L.strip = stripOf(",
+  "if (L.root) L.strip = stripOf("
+ ],
+ [
+  "L10 the strip shows the folder shown's own",
+  "layout.js",
+  "typeof e.path !== \"string\" || under(e.path, F) ||",
+  "typeof e.path !== \"string\" ||"
+ ],
+ [
+  "L11 the strip shows untouched files",
+  "layout.js",
+  "(e.folder && !e.folded) || !e.did) continue;",
+  "(e.folder && !e.folded)) continue;"
+ ],
+ [
+  "L12 the strip groups nothing",
+  "layout.js",
+  "const keyOf = p => { for (const q of prefixes(p)) if (!ups.has(q)) return q; return p; };",
+  "const keyOf = p => p;"
+ ],
+ [
+  "L13 a sensitive file grouped",
+  "layout.js",
+  "    if (isSensitive(e)) { lone.push({ key: e.path, members: [e] }); continue; }\n",
+  ""
+ ],
+ [
+  "L14 sensitive not first",
+  "layout.js",
+  "all.sort((a, b) => Number(b.sensitive) - Number(a.sensitive) || ",
+  "all.sort((a, b) => "
+ ],
+ [
+  "L15 the oldest first",
+  "layout.js",
+  "(b.entry.last ?? 0) - (a.entry.last ?? 0) ||",
+  "(a.entry.last ?? 0) - (b.entry.last ?? 0) ||"
+ ],
+ [
+  "L16 no +N more on the strip",
+  "layout.js",
+  "const kept = all.length > fits ? all.slice(0, Math.max(0, fits - 1)) : all;",
+  "const kept = all;"
+ ],
+ [
+  "L17 a pane's strip as wide as the layout's",
+  "layout.js",
+  "const BW = compact ? STRIP_BW_PANE : STRIP_BW",
+  "const BW = STRIP_BW"
+ ],
+ [
+  "L18 a file in a folded folder not on the strip",
+  "layout.js",
+  "for (let q = p; q; q = parentOf(q)) { const it = S.byPath.get(q); if (it) return it; }",
+  "{ const it = S.byPath.get(p); if (it) return it; }"
+ ],
+ [
+  "L19 the strip's circles on the map",
+  "layout.js",
+  "const boxes = onStrip(it) ? onElse : onBox",
+  "const boxes = onBox"
+ ],
+ [
+  "L20 trails across to the strip",
+  "layout.js",
+  "if (!it || onStrip(it)) continue;",
+  "if (!it) continue;"
+ ],
+ [
+  "D1 the folder shown's part clickable",
+  "draw.js",
+  "if (!here) el = el.cursor_pointer()",
+  "if (true) el = el.cursor_pointer()"
+ ],
+ [
+  "D2 the path never folds into …",
+  "draw.js",
+  "if (total(keep) > room && parts.length > 2) {",
+  "if (false) {"
+ ],
+ [
+  "D3 the path's drawn parts misreported",
+  "draw.js",
+  "drawn?.([...keep.map(i => `top-path:${parts[i].path}`)",
+  "drawn?.([...parts.map((_, i) => i).map(i => `top-path:${parts[i].path}`)"
+ ],
+ [
+  "D4 a pane's path over Herdr's grip",
+  "draw.js",
+  "  if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap);\n",
+  ""
+ ],
+ [
+  "D5 a narrow pane drops no button",
+  "draw.js",
+  "    if (total <= W - T.left - 40 * U) break;",
+  "    break;"
+ ],
+ [
+  "D6 no dock button",
+  "draw.js",
+  "if (T.closable) add(btn(\"top-dock\", side)",
+  "if (false) add(btn(\"top-dock\", side)"
+ ],
+ [
+  "D7 ⤢ goes back",
+  "draw.js",
+  ".on_click((_e, cx) => act.expand(cx))",
+  ".on_click((_e, cx) => act.back(cx))"
+ ],
+ [
+  "D8 the ✕ goes back",
+  "draw.js",
+  ".on_click((_e, cx) => act.close(cx)), side);",
+  ".on_click((_e, cx) => act.back(cx)), side);"
+ ],
+ [
+  "D9 a group's count not drawn",
+  "draw.js",
+  "badge = b.group ? num(b.touched) : null",
+  "badge = null"
+ ],
+ [
+  "D10 the strip's title without the space",
+  "draw.js",
+  ".child(fit(space, 12 * U, tw))",
+  ".child(fit(\"\", 12 * U, tw))"
+ ],
+ [
+  "D11 the strip's pick not outlined",
+  "draw.js",
+  "const line = picked ? WHITE : b.sensitive ? RED",
+  "const line = false ? WHITE : b.sensitive ? RED"
+ ],
+ [
+  "D12 › live at the deepest",
+  "draw.js",
+  "const can = { fewer: N.n > 1, more: N.n < N.max };",
+  "const can = { fewer: N.n > 1, more: true };"
+ ],
+ [
+  "D13 the control shows the deepest, not the nesting",
+  "draw.js",
+  ".child(`${N.n}`)",
+  ".child(`${N.max}`)"
+ ],
+ [
+  "D14 ‹ does one more",
+  "draw.js",
+  "part(\"nest-fewer\", \"fewer\",",
+  "part(\"nest-fewer\", \"more\","
+ ],
+ [
+  "W1 no limit to the calls in flight",
+  "main.js",
+  "if (this.asks < MAX_ASKS) this.wake?.();",
+  "this.wake?.();"
+ ],
+ [
+  "W2 never the short wait",
+  "main.js",
+  "String(Date.now() < this.quickUntil ? QUICK_WAIT : WAIT)",
+  "String(WAIT)"
+ ],
+ [
+  "W3 the short wait forever",
+  "main.js",
+  "this.quickUntil = Date.now() + QUICK_MS;",
+  "this.quickUntil = Infinity;"
+ ],
+ [
+  "W4 a pane off screen asks",
+  "main.js",
+  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n",
+  ""
+ ],
+ [
+  "W5 back on screen not asked at once",
+  "main.js",
+  "if (this.nav.away) { this.nav.away = false; this.asap = true; }",
+  "if (this.nav.away) { this.nav.away = false; }"
+ ],
+ [
+  "W6 a press in a pane stopped",
+  "main.js",
+  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.nav.chord = null;",
+  "    cx.stop_propagation();\n    this.nav.chord = null;"
+ ],
+ [
+  "W7 a pane takes the keyboard as the pointer passes",
+  "main.js",
+  "if (!pane) root = root.on_mouse_move(",
+  "root = root.on_mouse_move("
+ ],
+ [
+  "W8 a pane made focused doesn't take the keyboard",
+  "main.js",
+  "      if (on && !this.wasFocused && !this.kb.is_focused()) cx.timer.after(0, cx => this.claim(cx));\n",
+  ""
+ ],
+ [
+  "W9 a click on a folder picks it",
+  "main.js",
+  "if (isFolder(found)) { if (n < 2) this.nav.into(found, cx); return; }",
+  "if (isFolder(found) && false) { if (n < 2) this.nav.into(found, cx); return; }"
+ ],
+ [
+  "W10 a double-click after a folder change acts",
+  "main.js",
+  "    if (n >= 2 && this.nav.justMoved()) return;\n",
+  ""
+ ],
+ [
+  "W11 a click in a pane: no Inspector",
+  "main.js",
+  "    // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).\n    if (this.form === \"pane\") this.nav.insp = true;\n",
+  "    // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).\n"
+ ],
+ [
+  "W26 a in a pane: no Inspector",
+  "main.js",
+  "it = this.L?.where(a.path);\n    if (this.form === \"pane\") this.nav.insp = true;\n",
+  "it = this.L?.where(a.path);\n"
+ ],
+ [
+  "W12 Esc clears the pick before the pane's Inspector",
+  "main.js",
+  "    if (this.paneInsp()) { this.nav.insp = false; this.refresh({ insp: true, hint: true }, cx); return; }\n",
+  ""
+ ],
+ [
+  "W13 Esc never gives the keyboard back",
+  "main.js",
+  "    this.nav.giveBack(cx);\n",
+  ""
+ ],
+ [
+  "W14 j k skip the strip",
+  "main.js",
+  "return [...(this.L?.order ?? []), ...(this.L?.strip?.items ?? [])];",
+  "return [...(this.L?.order ?? [])];"
+ ],
+ [
+  "W15 Enter on a folder opens the editor",
+  "main.js",
+  "open: cx => { const it = this.find(this.sel); if (isFolder(it)) this.nav.into(it, cx); else this.edit(cx); },",
+  "open: cx => this.edit(cx),"
+ ],
+ [
+  "W16 the control without room",
+  "main.js",
+  "if (!this.L || !this.nestRoom())",
+  "if (!this.L)"
+ ],
+ [
+  "W17 the strip always has room",
+  "main.js",
+  "    return body >= 3 * STRIP_H;",
+  "    return true;"
+ ],
+ [
+  "W18 the strip's room changed, not laid out again",
+  "main.js",
+  "    if (this.stripRoom() !== roomWas && this.pic) { this.relayout(); this.refresh({ map: true }, cx); }\n",
+  ""
+ ],
+ [
+  "W19 a path part gone keeps its words",
+  "main.js",
+  "if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {",
+  "if (false) cx?.timer?.after(0, () => {"
+ ],
+ [
+  "W20 a pane's Inspector over the map with nothing picked",
+  "main.js",
+  "if (!this.paneInsp()) return div().id(\"comet-insp-none\")",
+  "if (false) return div().id(\"comet-insp-none\")"
+ ],
+ [
+  "W21 a folder's hint without its key",
+  "main.js",
+  "h.click = \"go into it\"; h.key = this.k(\"into\");",
+  "h.click = \"go into it\";"
+ ],
+ [
+  "W22 a folder past the nesting not said",
+  "main.js",
+  "if (found?.kind === \"folded\" && found.nested) h.text = h.text.replace(",
+  "if (false) h.text = h.text.replace("
+ ],
+ [
+  "W23 a pane takes the keyboard as it starts",
+  "main.js",
+  "if (this.form !== \"pane\") {\n      cx.timer.after(0, cx => this.claim(cx));",
+  "{\n      cx.timer.after(0, cx => this.claim(cx));"
+ ],
+ [
+  "W24 the pane's Inspector without its ✕",
+  "main.js",
+  "{ close: this.form === \"pane\" }",
+  "{ close: false }"
+ ],
+ [
+  "W25 the pick gone, the pane's Inspector stays",
+  "main.js",
+  "paneInsp() { return this.form === \"pane\" && this.nav.insp && Boolean(this.sel); }",
+  "paneInsp() { return this.form === \"pane\" && this.nav.insp; }"
+ ]
+]

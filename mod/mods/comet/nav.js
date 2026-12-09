@@ -8,9 +8,10 @@
 // - The nesting: < and > (and the corner control), from 1 up to as deep as the deepest file below the folder
 //   shown (the picture's space.depth, counted from the space's folder), 3 by default; at a home or / space
 //   (space.depth null) from 1, a level more at a time while a level brings more folders.
-// - Its life: comet-core open --space ID when it starts showing a space (it stays open until it's closed,
-//   whether or not anything asks for pictures), close on q or the ✕; every answer written to shared comet.open
-//   (RAM's icon). Leaving the layout (^b M, ← RAM) closes nothing.
+// - Its life: comet-core open --space ID when the layout's copy starts showing a space (it stays open until it's
+//   closed, whether or not anything asks for pictures), close on q or the ✕; every answer written to shared
+//   comet.open (RAM's icon). Leaving the layout (^b M, ← RAM) closes nothing. A pane only checks (open alone):
+//   whoever docked it opened its space, and a pane mustn't open one the owner closed.
 // - The place per space: shared comet.place.<space id> {folder, sel, nest}, written as it changes and as the
 //   copy ends, read as a copy starts (a folder gone: the space's folder); closing forgets all but the nesting.
 // - The pane form (props {space, dock}): a mod pane beside a terminal. Herdr never tells a mod pane its own pane,
@@ -22,6 +23,7 @@ import { shared, setShared, run, spaces, panes, focused, props, window as hostWi
 import { core, hostWords, trouble } from "./engine.js";
 import { shown } from "./words.js";
 import { prefixes, depthOf, under } from "./layout.js";
+import { entryOf, keyFor } from "./keys.js";
 import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js";
 
 export const OPEN = "comet.open", SHOW = "comet.show", PANES = "comet.panes", BACK = "comet.back";
@@ -29,8 +31,14 @@ export const placeKey = id => `comet.place.${id}`;
 // The view's own keys (part M1's: its zoom and where the canvas is), removed when the monitor closes.
 export const viewKeys = id => [`comet.view.${id}.layout`, `comet.view.${id}.pane`];
 // The nesting when the owner hasn't set one (at a home or / space, where comet-core can't know how deep the files
-// go, 1); comet-core folds folders deeper than ENGINE_DEEP below the space's folder (DESIGN.md §13.2).
-export const NEST = 3, NEST_UNKNOWN = 1, ENGINE_DEEP = 3;
+// go, 1); comet-core folds folders deeper than ENGINE_DEEP below the space's folder, and those with more than
+// ENGINE_BIG files in them (DESIGN.md §13.2).
+export const NEST = 3, NEST_UNKNOWN = 1, ENGINE_DEEP = 3, ENGINE_BIG = 40;
+// Docking: Herdr's run() only queues the split, so the new pane shows in panes() a moment later: looked for every
+// DOCK_STEP ms, DOCK_TRIES times.
+export const DOCK_STEP = 50, DOCK_TRIES = 40;
+// After a failed open (a code next would say too), it's tried again this much later, the pictures asked meanwhile.
+export const OPEN_AGAIN = 10000;
 // open and close answer at once (a file and a socket): Herdr stops them after this.
 export const OPEN_TIMEOUT = 10000;
 // A double-click right after the folder changed lands on the new map: it does nothing then.
@@ -72,6 +80,8 @@ export class Nav {
     this.openAt = 0;
     this.done = false;
     this.closing = false;
+    this.openAgain = 0;
+    this.docking = null;
     this.checking = false;
     this.away = false;
     this.saved = null;
@@ -119,7 +129,7 @@ export class Nav {
   }
 
   // What layout() needs of the place.
-  opts() { return { root: this.folder, nest: this.nestNow(), stripW: this.m.mapW }; }
+  opts() { return { root: this.folder, nest: this.nestNow(), stripW: this.m.mapW, strip: this.m.stripRoom?.() ?? true, compact: this.form === "pane" }; }
   // The folders to name with --unfold on a next call.
   unfolds() {
     if (this.noUnfold) return [];
@@ -141,8 +151,9 @@ export class Nav {
       this.save();
       return;
     }
-    // Asked for, but more than the map draws (the box budget folds it): not asked for again while here.
-    for (const p of [...this.deep]) if (L.auto?.has(p)) { this.deep.delete(p); this.big.add(p); m.askNow(); }
+    // Asked for, but more than the map draws (the box budget folds it, or a folder it's in): not asked for again
+    // while here.
+    for (const p of [...this.deep]) if (prefixes(p).some(q => L.auto?.has(q))) { this.deep.delete(p); this.big.add(p); m.askNow(); }
     if (this.wantDeep()) m.askNow();
   }
 
@@ -151,7 +162,7 @@ export class Nav {
   // l, a click or Enter on a folder: the map shows that folder alone. On a file, l opens it, as Enter does.
   into(it, cx) {
     const m = this.m;
-    if (!it) { m.say("Pick a folder first (j k), or click one", cx); return; }
+    if (!it) { m.say(`Pick a folder first (${keyFor("next", this.form)} ${keyFor("prev", this.form)}), or click one`, cx); return; }
     if (!isFolder(it)) { m.edit(cx); return; }
     if (it.gone) { m.select(it.id, cx); m.say(`${shown(it.path)}/ was deleted`, cx); return; }
     const engine = byEngine(it);
@@ -187,7 +198,6 @@ export class Nav {
     this.chord = null;
     this.navAt = Date.now();
     this.big.clear();
-    this.deep = new Set([...this.deep].filter(p => under(p, path) && p !== path));
     m.sel = pick;
     if (!pick) this.insp = false;
     m.relayout();
@@ -202,18 +212,18 @@ export class Nav {
   justMoved() { return Date.now() - this.navAt < DOUBLE_MS; }
   // The path in the top bar: the space's name, then each folder down to the one shown.
   parts() {
-    const s = this.m.space, name = s ? `${shown(s.name)}${s.machine ? ` @${s.machine}` : ""}` : "comet";
+    const s = this.m.space, name = s ? `${shown(this.m.pic?.space?.name ?? s.name)}${s.machine ? ` @${s.machine}` : ""}` : "comet";
     return [{ path: "", label: name }, ...prefixes(this.folder).map(p => ({ path: p, label: shown(baseName(p)) }))];
   }
   // A part's words on the hint line.
   partHint(path) {
-    const s = this.m.space, here = path === this.folder, name = shown(s?.name ?? "");
+    const s = this.m.space, here = path === this.folder, name = shown(this.m.pic?.space?.name ?? s?.name ?? ""), k = d => keyFor(d, this.form);
     if (path === "") {
       const where = `${name} · ${shown(tilde(s?.folder ?? "", this.m.home))}${s?.machine ? ` on ${s.machine}` : ""}`;
-      return here ? { text: `${where} · the space's folder, shown now` } : { text: `${where} · the space's folder`, click: "go there", key: "g s" };
+      return here ? { text: `${where} · the space's folder, shown now` } : { text: `${where} · the space's folder`, click: "go there", key: k("top") };
     }
-    if (here) return { text: `${shown(path)}/ · the folder shown · h goes up one, g s back to ${name}'s folder` };
-    return { text: `${shown(path)}/ · a folder above the one shown`, click: "go there", key: path === parentOf(this.folder) ? "h" : null };
+    if (here) return { text: `${shown(path)}/ · the folder shown · ${k("up")} goes up one, ${k("top")} back to ${name}'s folder` };
+    return { text: `${shown(path)}/ · a folder above the one shown`, click: "go there", key: path === parentOf(this.folder) ? k("up") : null };
   }
 
   // ---------------------------------------------------------------- the nesting
@@ -223,14 +233,17 @@ export class Nav {
   // As deep as the deepest file below the folder shown: the picture's space.depth is counted from the space's
   // folder. Not known (null), or an older comet-core (none): as deep as the folders the picture names go, so
   // each > opens a level while a level brings more folders.
+  // (Below the folder shown: as deep as the folders the picture lists there go, when it lists them all; one
+  // comet-core folds there may hold deeper ones, and then space.depth says.)
   nestMax() {
     const pic = this.m.pic, d = pic?.space?.depth, base = depthOf(this.folder);
-    if (d != null && Number.isFinite(Number(d))) return Math.max(1, Number(d) - base);
-    let k = 1;
+    let k = 1, unlisted = false;
     for (const f of pic?.files ?? []) {
       if (!f?.folder || !under(f.path, this.folder) || f.path === this.folder) continue;
       k = Math.max(k, depthOf(f.path) - base);
+      if (f.folded && f.count !== 0) unlisted = true;
     }
+    if (d != null && Number.isFinite(Number(d))) return Math.max(1, unlisted ? Number(d) - base : Math.min(Number(d) - base, k));
     return k;
   }
   // The nesting shown: the owner's (3 unless set; 1 where the depth isn't known), or the most the folder shown
@@ -256,14 +269,14 @@ export class Nav {
     m.say(`${n} ${n === 1 ? "level" : "levels"} of boxes`, cx);
     this.save();
   }
-  // The folders comet-core folds inside the folder shown that the nesting shows as boxes: asked for with
-  // --unfold, so they're drawn open, a level at a time (each answer names the next level's). Not .git, nor a
-  // folder macOS guards (it would ask the owner; entering one opens it), nor a deleted one, nor one comet-core
-  // stopped counting or didn't count (too many to know; but at a home or / space, where it counts nothing).
-  // A level opens whole or not at all: all its folders, when their files and those of the levels above fit the
-  // map's budget (BOX_BUDGET files, FOLDER_BUDGET folders); else it and the deeper ones stay fields of dots. A
-  // folder with more files than that alone never opens in place (git's ignored folders, target and node_modules,
-  // mostly: they stay fields of dots until entered, as DESIGN.md §2 has them). True when the set changed.
+  // The folders comet-core folds for being deep (more than ENGINE_DEEP levels below the space's folder) inside
+  // the folder shown, that the nesting shows as boxes: asked for with --unfold, so they're drawn open, a level at
+  // a time (each answer names the next level's). Only small ones (at most ENGINE_BIG files: a bigger one may be
+  // folded for its size as well, which stays, as do what git ignores and .git: DESIGN.md §2, §13.2; entering one
+  // opens it). Not a folder macOS guards (it would ask the owner), nor a deleted one. At a home or / space, where
+  // comet-core lists one level and counts nothing, every level opens so. A level opens whole or not at all: all
+  // its folders, when their files and those of the levels above fit the map's budget (BOX_BUDGET files,
+  // FOLDER_BUDGET folders); else it and the deeper ones stay fields of dots. True when the set changed.
   wantDeep() {
     const m = this.m, pic = m.pic, want = new Set();
     if (pic && !this.noUnfold) {
@@ -272,10 +285,10 @@ export class Nav {
         if (!f?.folder || !under(f.path, this.folder) || f.path === this.folder) continue;
         here.add(f.path);
         const rel = depthOf(f.path) - base;
-        if (!f.folded || f.mine || rel > max || this.big.has(f.path) || f.gone) continue;
+        if (!f.folded || this.big.has(f.path) || f.gone) continue;
         if (/(^|\/)\.git(\/|$)/.test(f.path) || this.guarded(f.path)) continue;
         const counted = Number.isFinite(f.count) && !f.more;
-        if (!counted && !(unknown && f.count == null)) continue;
+        if (unknown ? !(counted || f.count == null) : !(depthOf(f.path) > ENGINE_DEEP && counted && f.count <= ENGINE_BIG)) continue;
         (levels.get(rel) ?? levels.set(rel, []).get(rel)).push({ path: f.path, files: counted ? f.count : 0 });
       }
       // (Those asked for before that the picture lists open now stay asked for, or they'd fold again.)
@@ -311,13 +324,23 @@ export class Nav {
   // comet-core open --space ID: the space's monitor is open from now until it's closed (✕, q), whether or not
   // anything asks for its pictures. Its answer (every open space) goes into shared comet.open for RAM's icon.
   // A comet-core before open (bad_args) leaves the monitor as before: open while next is asked.
-  async open(_cx) {
-    const m = this.m, a = await core(["open", "--space", m.space.id], OPEN_TIMEOUT);
+  // A pane only checks (comet-core open, alone): whoever docked it (the monitor's |, RAM's icon) opened its space,
+  // and a pane Herdr brings back as it starts, or one left after its monitor was closed (alone in its space's only
+  // tab), mustn't open it again. Its space not in the answer: the monitor was closed, so the pane closes.
+  async open(cx) {
+    const m = this.m, pane = this.form === "pane", a = await core(pane ? ["open"] : ["open", "--space", m.space.id], OPEN_TIMEOUT);
     if (m.closed) return { a, wait: 0 };
-    if (a.ok && a.answer.kind === "open") { this.opened = true; this.openAt = Date.now(); this.share(a.answer); return { a, wait: 0 }; }
+    if (a.ok && a.answer.kind === "open") {
+      this.share(a.answer);
+      if (pane && !(a.answer.spaces ?? []).some(s => s?.id === m.space.id)) { this.closedElsewhere(cx); return { a, wait: 0 }; }
+      this.opened = true;
+      this.openAt = Date.now();
+      return { a, wait: 0 };
+    }
     if (!a.ok && a.code === "bad_args") { this.noOpen = true; return { a, wait: 0 }; }
     if (!a.ok && STOPS[a.code]) return { a, wait: STOPS[a.code] };
-    // (Anything else, no_space or running say: next says it too, and is asked as before.)
+    // (Anything else, no_space or running say: next says it too, and is asked as before; open again a while later.)
+    if (!a.ok) this.openAgain = Date.now() + OPEN_AGAIN;
     return { a, wait: 0 };
   }
   share(answer) {
@@ -325,8 +348,8 @@ export class Nav {
       .map(s => ({ id: s.id, name: String(s.name ?? ""), unseen: Number(s.unseen) || 0 }));
     setShared(OPEN, { at: Date.now(), spaces: list });
   }
-  // Whether the copy may open the space (not once the owner closed it here).
-  mayOpen() { return !this.opened && !this.noOpen && !this.done; }
+  // Whether the copy may open the space (not once the owner closed it here, nor while it's closing it).
+  mayOpen() { return !this.opened && !this.noOpen && !this.done && !this.closing && Date.now() >= this.openAgain; }
   // q and the ✕: the monitor closed (comet-core close --space ID, comet.open from its answer), every pane
   // comet.panes names for it closed at once (this one last), its place forgotten but the nesting, its view
   // removed; then the layout goes back (as ← RAM does).
@@ -365,12 +388,23 @@ export class Nav {
       keep[t] = r;
     }
     if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
-    for (const p of shut) { try { run("pane.close", { pane: p }); } catch (err) { this.m.say(`Couldn't close a pane of this monitor: ${hostWords(err)}`, cx); } }
+    for (const p of shut) this.shut(p, cx);
     if (this.form === "pane") this.closeMine(cx, mine);
   }
+  // pane.close {pane}, but not for a pane alone in its space's only tab: Herdr would close the space with it,
+  // asking the owner first ("Close space?"). Such a pane stays, saying its monitor is closed. True when closed.
+  shut(pane, cx) {
+    const all = panes() ?? [], info = all.find(p => p.pane === pane);
+    if (!info) return false;
+    const alone = !all.some(p => p.tab === info.tab && p.pane !== pane);
+    const space = (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab));
+    if (alone && (space?.tabs?.length ?? 1) <= 1) return false;
+    try { run("pane.close", { pane }); return true; } catch (err) { this.m.say(`Couldn't close a pane of this monitor: ${hostWords(err)}`, cx); return false; }
+  }
   closeMine(cx, mine = this.myPane()) {
-    if (!mine) {
-      // (No record of its own pane: it says the monitor is closed; Herdr's own pane close takes it away.)
+    if (!mine || !this.shut(mine, cx)) {
+      // (No record of its own pane, or closing it would close its space: it says the monitor is closed; Herdr's own
+      // pane close takes it away.)
       const m = this.m;
       m.state = "closed";
       m.pic = null;
@@ -379,13 +413,15 @@ export class Nav {
       m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
       return;
     }
-    try { run("pane.close", { pane: mine }); } catch (err) { this.m.say(`Couldn't close this pane: ${hostWords(err)}`, cx); }
   }
   // A picture's space.open: false while the space's monitor isn't open. A pane closes itself (the monitor was
   // closed elsewhere: its ✕, q, RAM's icon menu); the layout's copy, which the owner is looking at, opens it again.
   checkOpen(pic, cx) {
-    if (pic?.space?.open !== false || !this.opened || this.done) return;
+    if (pic?.space?.open !== false || !this.opened || this.done || this.closing) return;
     if (this.form === "pane") { this.closedElsewhere(cx); return; }
+    // (At most once in 10 s: a comet-core that kept saying false would have it asked again and again.)
+    if (Date.now() - (this.reopened ?? -Infinity) < 10000) return;
+    this.reopened = Date.now();
     this.opened = false;
     this.m.askNow();
   }
@@ -412,12 +448,12 @@ export class Nav {
 
   // ---------------------------------------------------------------- the pane form
 
-  // This pane copy's own pane: comet.panes under its props' dock token, while panes() has it (the record can
-  // come a moment after the copy starts: the copy reads it again as shared state changes).
+  // This pane copy's own pane: comet.panes under its props' dock token (the record can come a moment after the
+  // copy starts: the copy reads it again as shared state changes). Whoever acts on it checks panes() (shut()).
   myPane() {
     if (this.form !== "pane" || !this.token) return null;
     const r = record()[this.token];
-    return r && typeof r.pane === "string" && (panes() ?? []).some(p => p.pane === r.pane) ? r.pane : null;
+    return r && typeof r.pane === "string" ? r.pane : null;
   }
   // The pane it was docked beside, while it's there.
   beside() {
@@ -445,8 +481,8 @@ export class Nav {
   // i, in a pane: the picked part in the Inspector over the map, or hidden again.
   inspector(cx) {
     const m = this.m;
-    if (this.form !== "pane") { m.say("The Inspector is on the right here (i shows or hides it in a pane)", cx); return; }
-    if (!m.sel && !this.insp) { m.say("Pick something first (j k, or a click): i shows it in the Inspector", cx); return; }
+    if (this.form !== "pane") { m.say(`The Inspector is on the right here (${keyFor("inspector", "pane")} shows or hides it in a pane)`, cx); return; }
+    if (!m.sel && !this.insp) { m.say(`Pick something first (${keyFor("next", this.form)} ${keyFor("prev", this.form)}, or a click): ${keyFor("inspector", this.form)} shows it in the Inspector`, cx); return; }
     this.insp = !this.insp;
     m.refresh({ insp: true, hint: true }, cx);
   }
@@ -471,46 +507,61 @@ export class Nav {
 
   // ---------------------------------------------------------------- docking
 
-  // | and the dock button (the layout's): back to comet.back's layout, with this space's monitor as a pane beside
-  // the pane the owner was in there (pane.split right, mod comet, props {space, dock: a new token}); the new pane
-  // (the comet pane panes() didn't have just before) recorded in comet.panes; the keyboard back to the pane it's
-  // beside. One pane per space a tab: where this monitor has one already, that pane gets the keyboard instead.
+  // | and the dock button (the layout's): this space's monitor as a pane beside the pane the owner was in (pane.split
+  // right, mod comet, props {space, dock: a new token}), the keyboard back to that pane (pane.focus), then back to
+  // comet.back's layout. Herdr's run() only queues commands, so the new pane (the comet pane panes() didn't list
+  // before, in that tab) is looked for as Herdr makes it, recorded in comet.panes {token: {pane, space, beside}},
+  // and only then the layout switch (it ends this copy). One pane per space a tab: where this monitor has one, that
+  // pane gets the keyboard instead (it takes it as it becomes the focused pane: main.js render()).
   dock(cx) {
     const m = this.m, s = m.space;
     if (this.form === "pane") { m.say("This monitor is already beside your terminal (Herdr's dots at the top of its pane move it in its tab)", cx); return; }
     if (!s || s.missing || m.state === "remote" || m.state === "none") { m.say("No space's monitor to put beside a terminal", cx); return; }
+    // (Not before comet-core open has answered: the pane only checks that its space is open, so a pane docked
+    // before would find it closed and close itself.)
+    if (!this.opened && !this.noOpen) { m.say(`The monitor isn't open yet: ${keyFor("dock", this.form)} puts it beside your terminal once it is`, cx); return; }
+    if (this.docking) return;
     const f = focused(), beside = f?.pane ?? null, before = panes() ?? [];
     if (!beside) { m.say("No pane to put it beside: open a terminal tab first", cx); return; }
     const tab = before.find(p => p.pane === beside)?.tab ?? f.tab, now = new Set(before.map(p => p.pane));
     const rec = record(), keep = {};
     for (const [t, r] of Object.entries(rec)) if (r && typeof r === "object" && now.has(r.pane)) keep[t] = r;
+    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
     const there = Object.values(keep).find(r => r.space === s.id && before.find(p => p.pane === r.pane)?.tab === tab);
     try {
       if (there) {
-        if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
         run("pane.focus", { pane: there.pane });
         run("layout.switch", { name: m.backTo() });
         return;
       }
       const token = `d${Date.now().toString(36)}${(++tokens).toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
       run("pane.split", { direction: "right", pane: beside, mod: "comet", props: { space: s.id, dock: token } });
-      const made = (panes() ?? []).find(p => p.mod === "comet" && !now.has(p.pane));
-      if (made) setShared(PANES, { ...keep, [token]: { pane: made.pane, space: s.id, beside } });
       run("pane.focus", { pane: beside });
-      run("layout.switch", { name: m.backTo() });
-      if (!made) m.say("Put it beside your terminal, but Herdr didn't list the new pane: q there won't close it (Herdr's own pane close does)", cx);
+      this.docking = { token, space: s.id, beside, tab, now, tries: 0 };
+      cx.timer.after(DOCK_STEP, cx => this.docked(cx));
     } catch (err) { m.say(`Couldn't put it beside your terminal: ${hostWords(err)}`, cx); }
+  }
+  docked(cx) {
+    const d = this.docking, m = this.m;
+    if (!d || m.closed) return;
+    const made = (panes() ?? []).find(p => p.mod === "comet" && !d.now.has(p.pane) && (!d.tab || p.tab === d.tab));
+    if (!made && ++d.tries < DOCK_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }
+    this.docking = null;
+    if (!made) { m.say("The monitor's pane didn't come: Herdr says why when it can't split a pane", cx); return; }
+    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, space: d.space, beside: d.beside } });
+    try { run("layout.switch", { name: m.backTo() }); } catch (err) { m.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
 
   // ---------------------------------------------------------------- the g chord
 
-  // The key after g: s goes to the space's folder; anything else cancels it (and says so).
+  // The key after a chord's first (g): its entry in keys.js (g s: the space's folder); Esc cancels; anything else
+  // cancels it and says so.
   chordKey(k, cx) {
-    const m = this.m;
+    const m = this.m, first = this.chord, x = entryOf(`${first} ${k}`, this.form), does = x && m.does[x.does];
     this.chord = null;
-    if (k === "s") this.top(cx);
+    if (does) does(cx);
     else if (k === "escape") m.showHint(true);
-    else m.say(`g ${k} isn't a key here: g s goes back to ${shown(m.space?.name ?? "the space")}'s folder`, cx);
+    else m.say(`${first} ${k} isn't a key here: ${keyFor("top", this.form)} goes back to ${shown(m.space?.name ?? "the space")}'s folder`, cx);
   }
 }
 

@@ -364,7 +364,16 @@ export function run(name, args) {
   if (h.refuseRun?.[name]) throw hostError("run", h.refuseRun[name]);
   h.ran.push({ name, args: args ?? {} });
   h.events.push(`run ${name}`);
-  if (h.panes) panesCommand(h, name, args ?? {});
+  // (Herdr's run() only queues the command: the window does it a moment later, in order, so panes() and focused()
+  // show it after the handler that ran it; a failure then is a toast, never a throw from run(). v0.1.21
+  // src/mods.rs "run" → request(Request::Run), window.rs requests.recv().) A test can have Herdr take a while over
+  // them (busy): h.commandLag ms on the fake clock, still in order.
+  if (h.panes) {
+    const a = JSON.parse(JSON.stringify(args ?? {}));
+    const apply = () => { try { panesCommand(h, name, a); } catch (e) { (h.runFailed ??= []).push({ name, error: e.message }); } };
+    if (h.commandLag > 0) h.timers.push({ at: h.clock + h.commandLag, fn: apply, view: null, sleep: true });
+    else setImmediate(apply);
+  }
   return null;
 }
 // What pane.split, pane.close and pane.focus do to Herdr's panes (0.1.21 window.rs split_mod, "pane.close",
@@ -375,6 +384,7 @@ let paneSerial = 100;
 function panesCommand(h, name, a) {
   const find = id => h.panes.findIndex(p => p.pane === id);
   if (name === "pane.split") {
+    if (h.refuseSplit) throw new Error("pane.split: refused");
     const target = a.pane ?? h.focused?.pane, i = find(target);
     if (i < 0) throw hostError("run", `pane.split: no pane ${JSON.stringify(target ?? null)}`);
     const p = { pane: `p${++paneSerial}`, terminal: a.mod ? null : `t${paneSerial}`, mod: a.mod, tab: h.panes[i].tab, title: a.mod ?? "zsh", name: null,

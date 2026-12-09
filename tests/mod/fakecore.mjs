@@ -141,7 +141,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         const now = newer();
         if (now) return later(answer(now));
         return new Promise(resolve => {
-          const w = { view: rec?.view, drop: false, done: false, answer: (late, at) => {
+          const w = { view: rec?.view, space: o.space, drop: false, done: false, answer: (late, at) => {
             if (w.done) return;
             const p = newer() ?? (late ? core.newest() : null);
             if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);
@@ -164,7 +164,12 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
         if (o) {
           if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
-          if (cmd === "open") { if (!core.open.has(o.space)) core.open.set(o.space, host.clock); } else core.open.delete(o.space);
+          if (cmd === "open") { if (!core.open.has(o.space)) core.open.set(o.space, host.clock); }
+          else {
+            core.open.delete(o.space);
+            // (serve answers the nexts waiting for the space first, their picture saying space.open false, then close.)
+            for (const w of core.waiting.splice(0)) if (!w.drop) { if (w.space === o.space) w.answer(true); else core.waiting.push(w); }
+          }
         }
         return later(ok({ kind: "open", spaces: [...core.open].map(([id, since]) => ({ id, name: core.names[id] ?? id, since, unseen: core.unseen[id] ?? 0 })) }));
       }

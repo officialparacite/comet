@@ -41,6 +41,7 @@ export const FOLDER_BUDGET = 60;
 // map's area while a folder is entered (its boxes in one row: they don't zoom), the pane's smaller top bar and
 // hint line, the nesting's control in the map's corner, the pane's Inspector over the map.
 export const STRIP_H = 76 * U, STRIP_BW = 150 * U, STRIP_BH = 40 * U, STRIP_TITLE = 132 * U, STRIP_PAD = 12 * U;
+export const STRIP_BW_PANE = 112 * U, STRIP_TITLE_PANE = 74 * U;
 export const PANE_TOP_H = 27.2 * U, PANE_HINT_H = 30 * U, PANE_EDGE = 8 * U, NEST_H = 26 * U;
 // Herdr's grip for moving a pane (28 x 18 px at the pane's top centre, shown while the pointer is on its top
 // edge; it takes the press): the pane's top bar keeps that much of its middle free.
