@@ -335,6 +335,9 @@ pub enum Act {
     OpenWrite,
     /// A close saying it changed, or a write call: the touch was the open.
     Changed,
+    /// Deleted: a touch, counted as a write (the owner's answer of Dec 9
+    /// 2026); its box is crossed out after it.
+    Delete,
 }
 
 /// A file renamed away to a name that had no box, remembered a second. An
@@ -941,7 +944,7 @@ impl Watched {
         let c = self.circle_of(procs, p, family);
         let did = match act {
             Act::Read | Act::OpenWrite => Did::Read,
-            Act::Write | Act::Changed => Did::Write,
+            Act::Write | Act::Changed | Act::Delete => Did::Write,
             Act::New if existed => Did::Write,
             Act::New | Act::NewName => Did::New,
         };
@@ -964,7 +967,8 @@ impl Watched {
             }
         }
         if let Spot::Out(o) = spot {
-            if did != Did::Read {
+            // Written again: there again (a delete crosses it out after).
+            if did != Did::Read && act != Act::Delete {
                 self.out[o].gone = None;
             }
         }
@@ -1124,29 +1128,38 @@ impl Watched {
         self.touch(ctx, procs, p, family, to, Act::New, at);
     }
 
-    /// A file deleted by process `p` (not a touch: its box is crossed out a
-    /// while, §13.3). Deleting a sensitive file is an alert.
+    /// A file deleted by process `p`: a touch, counted as a write (the
+    /// owner's answer of Dec 9 2026: the deleting program gets a circle and
+    /// a trail to the file), and its box crossed out a while (§13.3).
+    /// Deleting a sensitive file is an alert. A backup deleted within a
+    /// second of the rename that made it, its old name back, is part of a
+    /// save through a backup (decision 8): the save was the file's touch,
+    /// and the backup gets none of its own.
     pub fn delete(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, at: i64) {
-        let spot = match self.inside(path).map(str::to_string) {
-            Some(rel) => Spot::In(self.node(&rel, false, false, ctx.sensitive)),
-            None if family => match self.out_by_path.get(path) {
-                Some(&o) => Spot::Out(o),
-                None if ctx.sensitive.has(path) => Spot::Out(self.out_file(ctx, path, true, at)),
-                None => return,
-            },
-            None => return,
+        if self.inside(path).is_none() && !family {
+            return; // someone else's files outside the project
+        }
+        let before = self.find_spot(path);
+        self.forget_aways(at, before);
+        let backup = before.and_then(|s| self.away.iter().rposition(|a| a.to == s && self.there(a.from)));
+        let spot = match (before, backup) {
+            (Some(spot), Some(i)) => {
+                if self.is_sensitive(spot) {
+                    let c = self.circle_of(procs, p, family);
+                    self.alert(spot, c, p, at, None);
+                }
+                let a = self.away.remove(i);
+                self.come_back(a, ctx.half_life_ns);
+                spot
+            }
+            _ => {
+                self.touch(ctx, procs, p, family, path, Act::Delete, at);
+                match self.find_spot(path) {
+                    Some(spot) => spot,
+                    None => return,
+                }
+            }
         };
-        if self.is_sensitive(spot) {
-            let c = self.circle_of(procs, p, family);
-            self.alert(spot, c, p, at, None);
-        }
-        // A backup deleted within a second of the rename that made it, its
-        // old name back: a save through a backup (decision 8).
-        self.forget_aways(at, Some(spot));
-        if let Some(i) = self.away.iter().rposition(|a| a.to == spot && self.there(a.from)) {
-            let a = self.away.remove(i);
-            self.come_back(a, ctx.half_life_ns);
-        }
         self.cross_out(spot, at);
         self.dirty = true;
     }

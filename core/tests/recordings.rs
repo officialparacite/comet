@@ -727,9 +727,14 @@ fn story(p: &[Value]) {
         let target = file(pic, "target");
         assert_eq!((&target["folded"], target["did"].as_str()), (&Value::Bool(true), Some("new")));
     }
-    // 12:08:56.300: the owner's nvim (white: no agent) just saved main.rs.
+    // 12:08:56.300: the owner's nvim (white: no agent) just saved main.rs
+    // and quit. Quitting, it deleted its swap file: a delete is a touch (the
+    // owner's answer of Dec 9 2026), so its circle sits on ~/.local/state,
+    // main.rs the step before.
     let nvim = find_proc(saved, "/nvim");
-    assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some("src/main.rs"), &Value::Null, Some("t2")));
+    assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some("~/.local/state"), &Value::Null, Some("t2")));
+    let steps: Vec<&str> = nvim["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
+    assert_eq!(steps[steps.len() - 2..], ["src/main.rs", "~/.local/state"]);
     assert!(drawn(saved, nvim) && nvim["running"] == false, "ended 0.2 s ago: dim");
     assert_eq!(file(saved, "src/main.rs")["did"], "write");
     // 181 files made in target/ by then, and CACHEDIR.TAG, made in the

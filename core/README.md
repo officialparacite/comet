@@ -120,8 +120,18 @@ open at once).
   open by `open` (until `close`), and `space.depth` says how many folders deep its deepest file is
   (`src/a/b/c.rs`: 3; 0 when every file is straight in the space's folder), counting the files the
   listing listed or was told of and those the counts of its folded folders passed, within the
-  listing's limits (a folder not counted adds nothing): the monitor's nesting goes up to it. It's
-  null for a space whose folder is the home folder or `/` (one level listed, nothing counted).
+  listing's limits (a folder not counted adds nothing), and leaving out the files under `.git` and
+  under folders git ignores: the monitor's nesting goes up to it. `space.depth_all` counts those
+  too: with `src/a/b/c.rs` and `target/debug/build/x/out/gen.rs`, depth is 3 and depth_all 5. Both
+  are null for a space whose folder is the home folder or `/` (one level listed, nothing counted).
+  Each folder box the engine folds (drawn folded, or drawn open because `--unfold` named it) has
+  `why`, its reasons in this order: `deep` (more than 3 levels down), `big`
+  (more than 40 files straight in it), `ignored` (git ignores it, or a folder it's in), `git`
+  (`.git`, or in it), `guarded` (one of macOS's protected folders, or in one), `unreadable` (it
+  couldn't be read), `home` (the space's folder is the home folder or `/`), `unlisted` (none of
+  those: the listing stopped before it, it came from inside a folded folder, or it was unfolded and
+  let go). `target` gives `["ignored"]`; `src/a/b/gen`, 4 levels down where git ignores `gen/`,
+  gives `["deep","ignored"]`.
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
   anything calls `next`: the space is watched (its folder looked for and listed at once), its

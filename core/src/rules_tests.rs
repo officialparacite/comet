@@ -473,7 +473,8 @@ fn made_deleted_and_renamed() {
     // second: one touch (the owner's decision 7).
     assert_eq!(file(&p, "READ.md")["who"][0][2], 1);
     assert_eq!(file(&p, "README.md")["gone"], 16);
-    assert_eq!(circle(&p, "sh")["at"], "READ.md", "a delete doesn't move the circle");
+    assert_eq!(circle(&p, "sh")["at"], "READ.md", "the delete moved it, the rename after it too");
+    assert_eq!(file(&p, "src/b.rs")["did"], "write", "a delete is a touch, a write (the owner's answer of Dec 9 2026)");
     // A deleted file's box stays 10 s, crossed out; then it goes.
     let p = s.pic(10_011);
     assert!(file(&p, "src/b.rs")["gone"].is_number());
@@ -856,11 +857,12 @@ fn fix_d8_a_backup_kept_keeps_the_old_files_history() {
     s.open(100, &logd, "/w/p/app.log", true);
     s.at(5_000, logd.clone(), What::Rename { from: "/w/p/app.log".into(), to: "/w/p/app.log.1".into(), existed: false, node: Node::File });
     s.at(5_001, logd.clone(), What::Create { path: "/w/p/app.log".into(), node: Node::File });
-    // The old log deleted much later than a second: no backup save either.
+    // The old log deleted much later than a second: no backup save either
+    // (and since the owner's answer of Dec 9 2026, a touch of its own).
     s.at(6_500, logd.clone(), What::Unlink { path: "/w/p/app.log.1".into(), node: Node::File });
     let p = s.pic(7_000);
     let old = file(&p, "app.log.1");
-    assert_eq!((old["who"][0][2].as_u64(), old["gone"].as_i64()), (Some(2), Some(6_500)), "its write and the rename: {old}");
+    assert_eq!((old["who"][0][2].as_u64(), old["gone"].as_i64()), (Some(3), Some(6_500)), "its write, the rename and the delete: {old}");
     let new = file(&p, "app.log");
     assert_eq!((new["did"].as_str(), new["who"][0][2].as_u64()), (Some("write"), Some(1)), "{new}");
 }
@@ -1718,4 +1720,205 @@ fn fix3_exact_changes_waits_end_by_a_clock_that_never_steps() {
     // rename was let go), it waits as a close with no opening.
     s.at(t - hour + 10, vi.clone(), close("/w/p/src/c.tmp"));
     assert_eq!(s.e.held().early, 1, "vi's close behind its rename, let go");
+}
+
+// ---------------------------------------------------------------- the owner's answers (Dec 9 2026, ~20:20)
+// A delete is a touch; `.git` and folders git ignores are left out of
+// space.depth (space.depth_all counts them); a folded folder says why.
+
+fn depths(p: &Value) -> (Option<u64>, Option<u64>) {
+    (p["space"]["depth"].as_u64(), p["space"]["depth_all"].as_u64())
+}
+
+#[test]
+fn answer_a_delete_is_a_touch_counted_as_a_write() {
+    // `rm src/b.rs` from Kiro's shell: rm touches no other file. It gets a
+    // circle and a trail to b.rs, counted as a write; b.rs's box stays
+    // crossed out for 10 s.
+    let mut s = S::new();
+    let rm = family(&mut s, "rm");
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/src/b.rs".into(), node: Node::File });
+    let p = s.pic(20);
+    let c = circles_named(&p, "rm");
+    assert_eq!(c.len(), 1, "a program that only deletes gets a circle: {:?}", circle_ids(&p));
+    let c = c[0];
+    assert_eq!((c["at"].as_str(), &c["trail"]), (Some("src/b.rs"), &serde_json::json!([["src/b.rs", 10]])));
+    assert_eq!((c["read"].as_u64(), c["written"].as_u64(), c["agent"].as_str()), (Some(0), Some(1), Some("kiro")));
+    assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (0, 1));
+    assert_eq!(c["files"], serde_json::json!([["src/b.rs", 1, 10]]));
+    let b = file(&p, "src/b.rs");
+    assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b["score"].as_f64()), (Some("write"), Some(10), Some(1.0)), "{b}");
+    assert_eq!(b["who"], serde_json::json!([[c["id"], "write", 1, 10]]));
+    // Crossed out 10 s, then the box goes, and the step with it.
+    assert_eq!(file(&s.pic(10_010), "src/b.rs")["gone"], 10);
+    let p = s.pic(10_011);
+    assert!(file_opt(&p, "src/b.rs").is_none());
+    assert_eq!(circle(&p, "rm")["trail"], serde_json::json!([]));
+}
+
+#[test]
+fn answer_deletes_inside_and_outside_the_project() {
+    let mut s = S::new();
+    // A program from outside the space's families deleting a project file:
+    // a gray circle on it, no trail, as its reads would get.
+    let finder = proc(40, 1, "/System/Library/Finder");
+    s.at(10, finder.clone(), What::Unlink { path: "/w/p/README.md".into(), node: Node::File });
+    // The family's rm deleting a file outside the project it never touched
+    // before: a box for it, crossed out, at the end of rm's trail; and a
+    // sensitive one: an alert, the box red.
+    let rm = family(&mut s, "rm");
+    s.at(20, rm.clone(), What::Unlink { path: "/Users/o/notes/old.txt".into(), node: Node::File });
+    s.at(21, rm.clone(), What::Unlink { path: "/Users/o/.ssh/known_hosts".into(), node: Node::File });
+    // Someone else's file outside the project is nothing of this space's.
+    s.at(22, finder.clone(), What::Unlink { path: "/Users/o/Documents/x.txt".into(), node: Node::File });
+    // Folders aren't files: removing one is no touch.
+    s.at(23, rm.clone(), What::Unlink { path: "/w/p/src".into(), node: Node::Folder });
+    let p = s.pic(30);
+    let f = circle(&p, "Finder");
+    assert_eq!((f["outside"].as_bool(), &f["trail"], f["at"].as_str(), f["written"].as_u64()), (Some(true), &serde_json::json!([]), Some("README.md"), Some(1)));
+    assert_eq!(file(&p, "README.md")["who"], serde_json::json!([[f["id"], "write", 1, 10]]));
+    let c = circle(&p, "rm");
+    assert_eq!(c["trail"], serde_json::json!([["~/notes/old.txt", 20], ["~/.ssh/known_hosts", 21]]));
+    assert_eq!((c["written"].as_u64(), c["written_out"].as_u64()), (Some(2), Some(2)));
+    let old = outside_box(&p, "~/notes/old.txt").expect("a box for the outside file rm deleted");
+    assert_eq!((old["did"].as_str(), old["gone"].as_i64()), (Some("write"), Some(20)));
+    let known = outside_box(&p, "~/.ssh/known_hosts").unwrap();
+    assert_eq!((known["sensitive"].as_bool(), known["gone"].as_i64(), known["who"][0][0].as_str()), (Some(true), Some(21), c["id"].as_str()));
+    let alerts: Vec<&str> = p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(alerts, ["~/.ssh/known_hosts"]);
+    assert!(outside_box(&p, "~/Documents/x.txt").is_none());
+}
+
+#[test]
+fn answer_a_backup_deleted_in_a_save_is_no_touch_of_its_own() {
+    // nvim's :w through a backup (decision 8): a.rs → a.rs~, a new a.rs,
+    // a.rs~ deleted 4 ms later. The save is a write to a.rs, one touch; the
+    // backup's delete is part of it: no touch of a.rs~, no step to it.
+    let mut s = S::new();
+    let nvim = owners(&mut s, "nvim");
+    s.open(100, &nvim, "/w/p/src/a.rs", false);
+    s.at(5_000, nvim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
+    s.at(5_001, nvim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(5_004, nvim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    let p = s.pic(5_100);
+    let c = circle(&p, "nvim");
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "write", 2, 5_001]]), "the read and the save");
+    let backup = file(&p, "src/a.rs~");
+    assert!(backup.get("who").is_none() && backup.get("did").is_none(), "{backup}");
+    assert_eq!(backup["gone"], 5_004);
+    assert_eq!(c["trail"], serde_json::json!([["src/a.rs", 5_001]]));
+    assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (1, 1));
+    assert_eq!((c["read"].as_u64(), c["written"].as_u64()), (Some(1), Some(1)));
+    // A file renamed away whose new name goes more than a second later
+    // (a backup kept, then removed by hand): that delete is a touch.
+    s.at(6_000, nvim.clone(), What::Rename { from: "/w/p/src/b.rs".into(), to: "/w/p/src/b.rs~".into(), existed: false, node: Node::File });
+    s.at(6_001, nvim.clone(), What::Create { path: "/w/p/src/b.rs".into(), node: Node::File });
+    let rm = proc(22, 20, "/bin/rm");
+    s.fork(7_000, &proc(20, 1, "/bin/zsh"), &rm);
+    s.at(7_500, rm.clone(), What::Unlink { path: "/w/p/src/b.rs~".into(), node: Node::File });
+    let p = s.pic(7_600);
+    let r = circle(&p, "rm");
+    assert_eq!(r["trail"], serde_json::json!([["src/b.rs~", 7_500]]));
+    assert_eq!(file(&p, "src/b.rs~")["who"][0], serde_json::json!([r["id"], "write", 1, 7_500]));
+}
+
+#[test]
+fn answer_deletes_keep_one_touch_a_second() {
+    let mut s = S::new();
+    let sh = family(&mut s, "sh");
+    // Read at 0.5 s and deleted at 0.9 s: one touch, a write (the most done in it).
+    s.open(500, &sh, "/w/p/src/a.rs", false);
+    s.at(900, sh.clone(), What::Unlink { path: "/w/p/src/a.rs".into(), node: Node::File });
+    // Made at 2.0 s, written, deleted at 2.3 s (a temp file): one touch, new.
+    s.at(2_000, sh.clone(), What::Create { path: "/w/p/tmp.txt".into(), node: Node::File });
+    s.open(2_001, &sh, "/w/p/tmp.txt", true);
+    s.at(2_300, sh.clone(), What::Unlink { path: "/w/p/tmp.txt".into(), node: Node::File });
+    // Read at 3.0 s, deleted at 4.5 s: two touches.
+    s.open(3_000, &sh, "/w/p/README.md", false);
+    s.at(4_500, sh.clone(), What::Unlink { path: "/w/p/README.md".into(), node: Node::File });
+    let p = s.pic(5_000);
+    let c = circle(&p, "sh");
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "write", 1, 900]]));
+    assert_eq!(file(&p, "tmp.txt")["who"], serde_json::json!([[c["id"], "new", 1, 2_300]]));
+    assert_eq!(file(&p, "README.md")["who"], serde_json::json!([[c["id"], "write", 2, 4_500]]));
+    assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (1, 3), "{}", c["last30"]);
+    assert_eq!((c["read"].as_u64(), c["written"].as_u64()), (Some(2), Some(3)));
+}
+
+#[test]
+fn answer_depth_leaves_out_git_and_ignored_folders() {
+    // A Rust project: its deepest file outside target/ is src/a/b/c.rs (3
+    // folders deep); target/ (git ignores it) and .git go deeper.
+    let files = [".gitignore", "Cargo.toml", "src/main.rs", "src/a/b/c.rs", "target/debug/build/x-1/out/gen.rs", "target/debug/deps/x.rlib", ".git/HEAD", ".git/objects/ab/cdef", ".git/refs/heads/main"];
+    let (_d, mut s) = walked(&files, "/target/\n");
+    assert_eq!(depths(&s.pic(5)), (Some(3), Some(5)));
+    // A file made under target/ moves depth_all only; one made in src/, both.
+    let cargo = family(&mut s, "cargo");
+    s.at(10, cargo.clone(), What::Create { path: "/w/p/target/debug/incremental/x-2/s-3/a/b.o".into(), node: Node::File });
+    assert_eq!(depths(&s.pic(15)), (Some(3), Some(6)));
+    s.at(20, cargo.clone(), What::Create { path: "/w/p/src/a/b/c/d/e.rs".into(), node: Node::File });
+    assert_eq!(depths(&s.pic(25)), (Some(5), Some(6)));
+    s.at(30, cargo.clone(), What::Unlink { path: "/w/p/src/a/b/c/d/e.rs".into(), node: Node::File });
+    assert_eq!(depths(&s.pic(35)), (Some(3), Some(6)));
+    // src/a moved into target/: out of depth; moved back, in again.
+    let mv = proc(12, 10, "/bin/mv");
+    s.fork(39, &proc(10, 1, "/bin/zsh"), &mv);
+    s.at(40, mv.clone(), What::Rename { from: "/w/p/src/a".into(), to: "/w/p/target/a".into(), existed: false, node: Node::Folder });
+    assert_eq!(depths(&s.pic(45)), (Some(1), Some(6)));
+    s.at(50, mv.clone(), What::Rename { from: "/w/p/target/a".into(), to: "/w/p/src/a".into(), existed: false, node: Node::Folder });
+    assert_eq!(depths(&s.pic(55)), (Some(3), Some(6)));
+    // Unfolded by the monitor, then let go: as deep each way.
+    assert_eq!(depths(&s.pic_unfolded(60, &["target", "target/debug"])), (Some(3), Some(6)));
+    upkeep(&mut s, 31_000 + 60);
+    assert_eq!(depths(&s.pic(31_100)), (Some(3), Some(6)));
+    // Both null at a space whose folder is the home folder; 0 with no files.
+    let d = crate::temp::TempDir::new("answer-home");
+    std::fs::create_dir_all(d.path().join("Projects/app")).unwrap();
+    let home = std::fs::canonicalize(d.path()).unwrap();
+    let lim = crate::listing::Limits { home: Some(home.clone()), ..crate::listing::Limits::default() };
+    s.e.unwatch(0);
+    s.e.watch(0, Listing::walk_with(&home, &lim), 0);
+    let p = s.pic(40_000);
+    assert!(p["space"].as_object().unwrap().contains_key("depth_all"), "{}", p["space"]);
+    assert_eq!((&p["space"]["depth"], &p["space"]["depth_all"]), (&Value::Null, &Value::Null));
+    s.e.unwatch(0);
+    s.e.watch(0, Listing::empty(), 0);
+    assert_eq!(depths(&s.pic(40_001)), (Some(0), Some(0)));
+    // Inside a folder folded for being deep (src/a/b/c), what git ignores
+    // is left out too: its node_modules, by the root's rule.
+    let files = ["src/a/b/c/d.rs", "src/a/b/c/node_modules/p/q/r/s.js", ".gitignore"];
+    let (_e, mut s) = walked(&files, "node_modules/\n");
+    let p = s.pic(5);
+    assert_eq!((depths(&p), &file(&p, "src/a/b/c")["why"]), ((Some(4), Some(8)), &serde_json::json!(["deep"])));
+}
+
+#[test]
+fn answer_folded_folders_say_why() {
+    // Each folded box says why it's folded (listing.rs WHY, in its order),
+    // for the monitor's nesting: `deep` it unfolds by default, `ignored` and
+    // `git` with the owner's toggle on. A folder drawn open says nothing,
+    // unless --unfold opened one the engine folds.
+    let mut files: Vec<String> = [".gitignore", "src/a.rs", "src/a/b/c/d.rs", "target/debug/app", ".git/HEAD"].map(String::from).to_vec();
+    files.extend((0..41).map(|i| format!("gen/f{i:02}.rs")));
+    let refs: Vec<&str> = files.iter().map(String::as_str).collect();
+    let (_d, mut s) = walked(&refs, "/target/\nbuild/\n");
+    let p = s.pic(5);
+    let why = |p: &Value, path: &str| file(p, path)["why"].clone();
+    assert_eq!(why(&p, "src/a/b/c"), serde_json::json!(["deep"]));
+    assert_eq!(why(&p, "gen"), serde_json::json!(["big"]));
+    assert_eq!(why(&p, "target"), serde_json::json!(["ignored"]));
+    assert_eq!(why(&p, ".git"), serde_json::json!(["git"]));
+    assert!(file(&p, "src").get("why").is_none() && file(&p, "src/a/b").get("why").is_none());
+    // Unfolded by the monitor: drawn open, still saying why the engine folds it.
+    let open = s.pic_unfolded(5, &["target", "src/a/b/c"]);
+    let t = file(&open, "target");
+    assert_eq!((t.get("folded"), &t["why"]), (None, &serde_json::json!(["ignored"])), "{t}");
+    assert_eq!(why(&open, "target/debug"), serde_json::json!(["ignored"]));
+    let c = file(&open, "src/a/b/c");
+    assert_eq!((c.get("folded"), &c["why"]), (None, &serde_json::json!(["deep"])), "{c}");
+    // A folder git ignores, made deeper than three levels: both, in that order.
+    let sh = family(&mut s, "sh");
+    s.at(10, sh.clone(), What::Create { path: "/w/p/src/a/b/c/build".into(), node: Node::Folder });
+    let p = s.pic_unfolded(20, &["src/a/b/c"]);
+    assert_eq!(why(&p, "src/a/b/c/build"), serde_json::json!(["deep", "ignored"]));
 }

@@ -62,9 +62,13 @@ pub struct SpaceInfo {
     /// The agents of its terminals, in the order their terminals appeared:
     /// the order their colors are given in (§2).
     pub agents: Vec<String>,
-    /// How many folders deep its deepest file is (listing.rs `depth`): the
-    /// monitor's nesting goes up to it. Null: not known (the home folder).
+    /// How many folders deep its deepest file is (listing.rs `depth`),
+    /// files under `.git` and folders git ignores left out: the monitor's
+    /// nesting goes up to it. Null: not known (the home folder).
     pub depth: Option<usize>,
+    /// The same, every file counted (`depth_all`): the nesting's top when
+    /// the owner has the monitor count ignored folders too.
+    pub depth_all: Option<usize>,
 }
 
 fn no(b: &bool) -> bool {
@@ -85,6 +89,11 @@ pub struct Entry {
     pub score: Option<f64>,
     #[serde(skip_serializing_if = "no")]
     pub folded: bool,
+    /// Why the engine folds this folder (listing.rs WHY, in that order),
+    /// on a folder drawn folded and on one drawn open because `--unfold`
+    /// named it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub why: Vec<&'static str>,
     /// A folded folder's files (null: not counted), an outside group's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<Option<usize>>,
@@ -270,7 +279,7 @@ impl Build<'_> {
                 continue;
             }
             let at = out.len();
-            let mut e = Entry { path: path.clone(), folder: true, gone: node.gone.map(ms), ..Default::default() };
+            let mut e = Entry { path: path.clone(), folder: true, gone: node.gone.map(ms), why: l.why(k), ..Default::default() };
             // A folder listed (readdir switched on) is read itself.
             let mut own = 0.0;
             if let Some(t) = node.state.as_deref() {
@@ -306,7 +315,7 @@ impl Build<'_> {
         let mut touched = self.in_box.remove(&n).unwrap_or_default();
         let mut placed: Vec<(Option<usize>, Nid)> = touched.drain(..).map(|f| (l.cell(f, n, cells), f)).collect();
         placed.sort_unstable();
-        let mut e = Entry { path: path.clone(), folder: true, folded: true, count: Some(count), more, gone: l.nodes[n].gone.map(ms), ..Default::default() };
+        let mut e = Entry { path: path.clone(), folder: true, folded: true, why: l.why(n), count: Some(count), more, gone: l.nodes[n].gone.map(ms), ..Default::default() };
         let (mut score, mut did, mut last) = (0.0, None::<Did>, None::<i64>);
         let mut who: HashMap<usize, Who> = HashMap::new();
         // Its files, and the folder itself if it was listed (readdir).
@@ -448,6 +457,7 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
     let unseen = w.unseen();
     let procs = procs(&b, w, inp, now);
     let sp = &inp.herdr.spaces[w.space];
+    let depths = w.listing.depths();
     Picture {
         seq: w.seq,
         at: ms(now),
@@ -458,7 +468,8 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
             always: inp.always,
             open: inp.open,
             agents: inp.herdr.agents(w.space),
-            depth: w.listing.depth(),
+            depth: depths.map(|d| d.0),
+            depth_all: depths.map(|d| d.1),
         },
         files,
         outside,
