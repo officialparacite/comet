@@ -333,6 +333,98 @@ fn exact_changes_count_an_opening_to_write_once_a_close_says_so() {
 }
 
 #[test]
+fn exact_changes_a_close_that_comes_before_its_opening_waits_for_it() {
+    // The close watcher's pipe ahead of the main one's: a modified close
+    // reaches the engine before the opening to write it closes.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let ed = family(&mut s, "ed");
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    s.at(30, ed.clone(), close("/w/p/src/a.rs"));
+    assert_eq!(s.e.held().early, 1);
+    // Another program opening the file is no opening of ed's.
+    let other = proc(13, 10, "/usr/bin/vim");
+    s.fork(31, &proc(10, 1, "/bin/zsh"), &other);
+    s.open(32, &other, "/w/p/src/a.rs", true);
+    s.open(10, &ed, "/w/p/src/a.rs", true);
+    let p = s.pic(1_500);
+    assert_eq!(file(&p, "src/a.rs")["did"], "write", "{}", file(&p, "src/a.rs"));
+    let who = &file(&p, "src/a.rs")["who"];
+    let ed_did: Vec<&Value> = who.as_array().unwrap().iter().filter(|w| w[0].as_str().unwrap().ends_with("/ed")).collect();
+    assert_eq!((ed_did[0][1].as_str(), ed_did[0][2].as_u64()), (Some("write"), Some(1)), "one save, one touch: {who}");
+    assert_eq!(circle(&p, "vim")["written"], 0, "vim's own opening changed nothing yet");
+    assert_eq!(s.e.held().early, 0);
+    // A close whose opening never comes waits 2 s, then goes: an opening
+    // of that file (from before the close) coming after that stays a read.
+    s.at(1_600, ed.clone(), close("/w/p/src/b.rs"));
+    assert_eq!(s.e.held().early, 1);
+    s.pic(3_700);
+    assert_eq!(s.e.held().early, 0, "let go 2 s after it came");
+    s.open(1_590, &ed, "/w/p/src/b.rs", true);
+    assert_eq!(file(&s.pic(3_800), "src/b.rs")["did"], "read");
+    // An opening from after the close isn't the one it closed.
+    s.at(4_000, ed.clone(), close("/w/p/README.md"));
+    s.open(4_010, &ed, "/w/p/README.md", true);
+    assert_eq!(file(&s.pic(4_100), "README.md")["did"], "read");
+    // Nor does a close wait past its process's end.
+    s.exit(4_200, &ed);
+    assert_eq!(s.e.held().early, 0);
+}
+
+#[test]
+fn exact_changes_a_close_that_comes_after_its_programs_exit_still_counts() {
+    // A program's files are closed as it ends: on the close watcher's pipe,
+    // a little behind, the close can come after the exit.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let ed = family(&mut s, "ed");
+    s.open(10, &ed, "/w/p/src/a.rs", true);
+    s.open(11, &ed, "/w/p/src/b.rs", true);
+    s.exit(30, &ed);
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    s.at(29, ed.clone(), close("/w/p/src/a.rs"));
+    let p = s.pic(100);
+    assert_eq!(file(&p, "src/a.rs")["did"], "write", "{}", file(&p, "src/a.rs"));
+    assert_eq!(circle(&p, "ed")["written"], 1);
+    // 2 s on, its openings are let go: a close later than that changes nothing.
+    s.pic(2_200);
+    assert_eq!(s.e.held().pending, 0);
+    s.at(29, ed.clone(), close("/w/p/src/b.rs"));
+    assert_eq!(file(&s.pic(2_300), "src/b.rs")["did"], "read");
+}
+
+#[test]
+fn exact_changes_a_close_that_comes_after_its_files_rename_is_the_new_names() {
+    // An editor's save through a temp file: made, opened to write, closed
+    // changed, renamed over the file. The close, a little behind on its
+    // pipe, comes after the rename: it's the new name's, and the temp file
+    // gets no box back; nor does a temp file deleted before its close came.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let ed = family(&mut s, "ed");
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    s.at(9, ed.clone(), What::Create { path: "/w/p/src/a.rs.tmp".into(), node: Node::File });
+    s.open(10, &ed, "/w/p/src/a.rs.tmp", true);
+    s.at(30, ed.clone(), What::Rename { from: "/w/p/src/a.rs.tmp".into(), to: "/w/p/README.md".into(), existed: false, node: Node::File });
+    s.at(20, ed.clone(), close("/w/p/src/a.rs.tmp"));
+    s.at(40, ed.clone(), What::Create { path: "/w/p/src/b.rs.tmp".into(), node: Node::File });
+    s.open(41, &ed, "/w/p/src/b.rs.tmp", true);
+    s.at(60, ed.clone(), What::Unlink { path: "/w/p/src/b.rs.tmp".into(), node: Node::File });
+    s.at(50, ed.clone(), close("/w/p/src/b.rs.tmp"));
+    let p = s.pic(100);
+    // The temp file's old name shows crossed out, as with the close first: no write of its own.
+    let tmp = file(&p, "src/a.rs.tmp");
+    assert!(tmp.get("gone").is_some() && tmp.get("did").is_none(), "{tmp}");
+    assert_eq!(file(&p, "README.md")["did"], "write", "{}", file(&p, "README.md"));
+    let b = file(&p, "src/b.rs.tmp");
+    assert!(b.get("gone").is_some(), "still crossed out: {b}");
+    assert_eq!(s.e.held().pending, 1, "ed's opening of README.md, now its name");
+}
+
+#[test]
 fn write_calls_count_when_switched_on() {
     let mut settings = Settings::defaults(Platform::Mac);
     settings.kinds = vec!["write".into()];
