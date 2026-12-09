@@ -20,6 +20,8 @@ const pass = what => { passed++; console.log(`PASS: ${what}`); };
 const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
 // A next call as the monitor makes it: --after when it has a picture, its wait (20 s), each folder to unfold.
 const nx = (space, after, ...unfold) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "20", ...unfold.flatMap(p => ["--unfold", p])];
+// ... and one made just after a change of what to ask for (a folder entered, the nesting): its wait is 2 s.
+const nq = (space, after, ...unfold) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "2", ...unfold.flatMap(p => ["--unfold", p])];
 // 2,341: digits in threes (the stub, as Herdr's QuickJS, has no Intl).
 const commas = n => { const s = String(n); let out = ""; for (let i = 0; i < s.length; i++) out += (i && (s.length - i) % 3 === 0 ? "," : "") + s[i]; return out; };
 const U = 1.25;
@@ -252,20 +254,21 @@ const famSpace = riftSpace();
   await w.hover(`tag:${kiro.id}`, false);
   assert(text(w.byId("hint-text")).startsWith("src/b.rs"), "off the tag: the box's");
   await w.hover("file:src/b.rs", false);
-  // A double-click said only where it does something: a file opens, a folder folds.
+  // A double-click said only where it does something: a file opens; a click on a folder goes into it (l).
   for (const [id, dbl] of [["file:src/a.rs", "open in $EDITOR"], ["out:~/.gitconfig", "open in $EDITOR"], ["out:~/.ssh/id_ed25519", null],
-    ["out:$TMPDIR/rustdoctest", null], ["dir:src", "fold"], ["dir:target", null], [`core:${kiro.id}`, null]]) {
+    ["out:$TMPDIR/rustdoctest", null], ["dir:src", null], ["dir:target", null], [`core:${kiro.id}`, null]]) {
     await w.hover(id);
     assert(dbl ? hintText().includes(`double-click  ${dbl}`) : !hintText().includes("double-click"), `${id}: ${hintText()}`);
+    if (id.startsWith("dir:")) assert(hintText().endsWith("click  go into it  l"), `${id}: a click goes into it: ${hintText()}`);
     await w.hover(id, false);
   }
   // A message (what a key or a click just did) shows over the words of the part under the pointer;
   // it stays when the pointer leaves for nothing, until it moves onto another part, or 6 s pass.
-  const fold = "h folds a folder: pick one of the project's folders or files (j k)";
+  const fold = "rift is the space's folder: nothing above it here";
   await w.hover("out:~/.gitconfig");
   await w.click("out:~/.gitconfig");
   await w.key("h");
-  assert.equal(text(w.byId("hint-text")), fold, "h on an outside file says what h folds, over the file's own words");
+  assert.equal(text(w.byId("hint-text")), fold, "h at the space's folder says there's nothing above it, over the file's own words");
   await w.hover("out:~/.gitconfig", false);
   assert.equal(text(w.byId("hint-text")), fold, "the pointer gone to nothing: the message stays");
   await w.hover("file:src/a.rs");
@@ -485,8 +488,9 @@ const famSpace = riftSpace();
   assert(f.includes("whocat (pid 5120)read4 s"), "who touched it, how often, when");
   await w.click("file:src/a.rs");
   assert(text(insp()).includes("claude (pid 6001)read ×2") && text(insp()).includes("rustc (pid 4720)read ×12"), "each toucher with how often");
-  await w.click("dir:target");
-  assert(text(insp()).startsWith("target/") && text(insp()).includes("files2,341"), "a folded folder: its files' count");
+  S.call(w.root, "event", cx => w.monitor().select("dir:target", cx));
+  await w.frame();
+  assert(text(insp()).startsWith("target/") && text(insp()).includes("files2,341"), "a folded folder (picked with j k): its files' count");
   noErrors(w);
   pass("the Inspector: for a process its name and running time, command, pid, parent chain (kiro › bash), tab (rift › tab 1), start, files read and written with how many outside, the last 30 s as bars, its children and its files with counts and how long ago; for a file who read or wrote it, how often, when");
 }
@@ -523,11 +527,11 @@ const famSpace = riftSpace();
   const probe = w.byId("map-scroll").kidsResolved[1], last = m.L.order.at(-1);
   assert(near(opv(probe, "left"), Math.max(0, last.x - 12 * U)) && near(opv(probe, "top"), Math.max(0, last.y - 12 * U)), "the probe sits on the picked box");
   // A press on the monitor's parts stops before the block (window_drag would move the window); the top bar's empty part drags it.
-  for (const id of ["file:src/b.rs", "dir:src", "map-scroll", "comet-inspector", "comet-hint", "top-gear", "top-back", "top-mark", "comet-body"]) {
+  for (const id of ["file:src/b.rs", "dir:src", "map-scroll", "comet-inspector", "comet-hint", "top-gear", "top-back", "top-mark", "top-dock", "top-close", "comet-body", "comet-nest", "nest-more"]) {
     const hit = w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     assert(!hit.includes(w.tree().root), `a press on ${id} doesn't reach the window's drag`);
   }
-  assert(w.bubble(w.byId("top-name"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }).includes(w.tree().root), "a press on the top bar's empty part does");
+  for (const id of ["top-path:", "top-drag"]) assert(w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }).includes(w.tree().root), `a press on the top bar's empty part (${id}) does`);
   // Mouse: a click on a box picks it; on the map's empty space clears.
   await w.click("file:src/b.rs");
   assert.equal(m.sel, "file:src/b.rs");
@@ -553,34 +557,14 @@ const famSpace = riftSpace();
   assert.equal(m.sel, `circle:${cat.id}`, "a click on a circle picks it, ended or not");
   assert(w.byId(cat.id).kidsResolved.some(k => opv(k, "border_color") === "#e8efe9"), "a white ring round the picked circle");
   await w.click(`tag:${cat.id}`).catch(() => null);
-  // h l: fold the folder under the selection, unfold it again (a double-click folds, a click unfolds).
-  await w.click("file:src/a.rs");
-  await w.key("h");
-  let src = m.L.cards.find(c => c.path === "src");
-  assert.equal(src.kind, "folded", "h folds the folder the picked file is in");
-  assert.equal(m.sel, "dir:src");
-  assert(m.L.fields.find(f => f.path === "src").lit.length >= 3, "its touched files light its dots");
-  assert.equal(src.count, 4);
+  // l on a picked folder goes into it, h back up (picking the folder it came out of); the rest in "folders and life".
+  S.call(w.root, "event", cx => m.select("dir:src", cx));
   await w.key("l");
-  assert.equal(m.L.cards.find(c => c.path === "src").kind, "card", "l unfolds it");
-  await w.click("dir:src", 2);
-  assert.equal(m.L.cards.find(c => c.path === "src").kind, "folded", "a double-click on a folder folds it");
-  await w.click("dir:src");
-  assert.equal(m.L.cards.find(c => c.path === "src").kind, "card", "a click on a folder you folded unfolds it");
-  assert(!w.core.calls.some(c => c.includes("--unfold")), "src's files are in the picture: comet-core isn't asked for them");
-  // target (comet-core folds it): a click asks for its files (next --unfold target), but 2,341 are more
-  // than the map draws at once, so it stays folded, and it isn't asked for again.
-  await w.click("dir:target");
-  await w.frame();
-  assert(w.core.unfolds.some(u => u.includes("target")), "a click on target asks comet-core for its files");
-  assert.equal(m.L.cards.find(c => c.path === "target").kind, "folded", "target stays folded: 2,341 files are more than the map draws");
-  assert(text(w.byId("hint-text")).includes("target/ holds more than the map draws at once (2,341 files)"), text(w.byId("hint-text")));
-  assert(!m.unfolded.has("target") && m.L.cards.find(c => c.path === "src").kind === "card", "not asked for again, and src stayed open meanwhile");
-  await w.frame();
-  assert.deepEqual(w.core.unfolds.at(-1), [], "the next call asks for no folder's files");
-  await w.click("file:Cargo.toml");
+  assert(m.nav.folder === "src" && m.L.root === "src" && !m.L.cards.some(c => c.path === "src"), "l goes into src: the map shows it alone");
   await w.key("h");
-  assert(text(w.byId("hint-text")).includes("project's own folder"), "a file at the top has no folder to fold");
+  assert(m.nav.folder === "" && m.sel === "dir:src", "h back up, src picked");
+  // (A double-click just after the folder changed does nothing: its second click would land on the new map.)
+  await S.advance(900);
   // Enter: the file in $EDITOR, in a new tab of the space; a double-click does the same.
   w.h.ran.length = 0;
   await w.click("file:src/b.rs");
@@ -594,7 +578,7 @@ const famSpace = riftSpace();
   w.h.ran.length = 0;
   await w.click("file:src/c.rs", 2);
   assert(w.h.ran.find(x => x.name === "tab.new")?.args.argv.at(-1).endsWith("/src/c.rs"), "a double-click on a file opens it too");
-  for (const [id, why] of [["out:~/.ssh/id_ed25519", "sensitive"], ["out:$TMPDIR/rustdoctest", "files: Enter opens one file"], ["dir:src", "Enter opens a file"]]) {
+  for (const [id, why] of [["out:~/.ssh/id_ed25519", "sensitive"], ["out:$TMPDIR/rustdoctest", "files: Enter opens one file"]]) {
     w.h.ran.length = 0;
     await w.click(id);
     await w.key("enter");
@@ -668,7 +652,7 @@ const famSpace = riftSpace();
   await w.frame();
   assert.equal(mark(), "on", "2 s on, the pictures say again");
   noErrors(w);
-  pass("keys and their mouse ways: j k next/previous box (brought into view) and a click on a box; [ ] the running circles and a click on a circle; h l fold/unfold (a double-click folds, a click unfolds; target can't); Enter and a double-click open the file in $EDITOR in a tab of its own (refused for sensitive files, groups, folders); a and the alert count; o and the gear; w and the mark; Esc and a click on empty map; ctrl-b and other chords left to Herdr");
+  pass("keys and their mouse ways: j k next/previous box (brought into view) and a click on a box; [ ] the running circles and a click on a circle; l into a folder and h back up; Enter and a double-click open the file in $EDITOR in a tab of its own (refused for sensitive files and groups); a and the alert count; o and the gear; w and the mark; Esc and a click on empty map; ctrl-b and other chords left to Herdr");
 }
 
 // ---- the top bar: room for the window buttons, the name, the counts, the buttons ----
@@ -677,15 +661,16 @@ const famSpace = riftSpace();
     const w = await world({ pics: [FAM], zoom: z });
     const top = w.byId("comet-top"), first = top.kidsResolved[0];
     assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
-    assert.equal(S.idOf(top.kidsResolved[1]), "top-name");
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-name", "top-missed", "top-alerts", "top-mark", "top-gear", "top-back"], "the name, missed N, the alerts, the mark, the gear, ← RAM");
+    assert.equal(S.idOf(top.kidsResolved[1]), "top-path");
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-missed", "top-alerts", "top-mark", "top-gear", "top-dock", "top-back", "top-close"],
+      "the path (the space's name), missed N, the alerts, the mark, the gear, the dock button, ← RAM, the ✕");
     assert.equal(text(w.byId("top-alerts")), "1");
     assert.equal(text(w.byId("top-missed")), "missed 120");
     assert.equal(text(w.byId("top-back")), "RAM");
     noErrors(w);
   }
   const w = await world({ pics: [CAT] });
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-name", "top-alerts", "top-mark", "top-gear", "top-back"], "no missed events: no missed N");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-alerts", "top-mark", "top-gear", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
   {
     // Linux: a margin where macOS has its window buttons, and the window's own buttons where the system draws none.
     const w = await world({ pics: [FAM], win: { platform: "linux", buttons: true } });
@@ -709,7 +694,7 @@ const famSpace = riftSpace();
     assert.equal(opv(w2.byId("comet-top").kidsResolved[0], "w"), 16 * U);
     noErrors(w2);
   }
-  pass("the top bar: room for macOS's window buttons (100 points at any zoom), the space's name, missed N when the watcher dropped events, the red alert count, the always-watched mark, the gear and ← RAM; on Linux a margin, and the window's own buttons where the system draws none");
+  pass("the top bar: room for macOS's window buttons (100 points at any zoom), the path (the space's name first), missed N when the watcher dropped events, the red alert count, the always-watched mark, the gear, the dock button, ← RAM and the ✕; on Linux a margin, and the window's own buttons where the system draws none");
 }
 
 // ---- ← RAM --------------------------------------------------------------------
@@ -732,133 +717,202 @@ const famSpace = riftSpace();
   pass("← RAM: layout.switch to shared comet.back, or, when it's unset, gone or comet itself, to ram when there's a ram layout, else to main (the button and the hint line name it)");
 }
 
-// ---- folders comet-core folds, opened: next --unfold PATH on every call ----------------
+// ---- folders: a click, l or Enter goes into one, h back up, g s to the space's folder, the path (part M2) ----
+// The map lays out the folder entered alone (layout.js root), nested from there; every call names the folders on
+// the way to it (`next --unfold`: comet-core ignores one it doesn't fold) and those it folds that the nesting
+// shows as boxes (deep and small enough), a level at a time.
 {
-  const D = deep(), DEEPER = "app/ui/forms/deeper", SP = D.space.id;
-  const w = await world({ spaces: [riftSpace({ id: SP })], pics: [D] });
-  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p), nexts = () => w.core.calls.filter(c => c[0] === "next");
-  const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+  const D = deep(), SP = D.space.id, DEEPER = "app/ui/forms/deeper";
+  const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
+  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p), nexts = () => nextsOf(w);
   w.core.inside[DEEPER] = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"].map((n, i) => ({ path: `${DEEPER}/${n}`,
     ...(i === 2 ? { did: "read", last: D.at - 200, score: 1 } : i === 6 ? { did: "write", last: D.at - 100, score: 2 } : {}) }));
-  assert(card(DEEPER).kind === "folded" && !card(DEEPER).entry.mine, "deeper than three levels: comet-core folds it (no files in the picture)");
-  await w.hover(`dir:${DEEPER}`);
-  assert(text(w.byId("comet-hint")).includes("click  unfold"), "a click unfolds it");
-  await w.hover(`dir:${DEEPER}`, false);
-  // A click: the current picture asked for at once (no --after, so comet-core answers at once), with that folder's files.
+  assert.equal(m.pic.space.depth, 4, "(comet-core says the deepest file is 4 folders down)");
+  assert.equal(m.nav.nestNow(), 3, "three levels of boxes by default");
+  assert(card(DEEPER).kind === "folded" && !nexts().some(c => c.includes("--unfold")), "the fourth level a field of dots, nothing asked");
+  // A click on app: the map shows app alone, its path in the frame's title and the top bar, asked for at once
+  // (no --after) with the folders on the way (app) and the one the nesting now shows as a box (deeper: 3 levels below app).
   const n0 = nexts().length;
-  await w.click(`dir:${DEEPER}`);
-  assert.deepEqual(nexts()[n0], nx(SP, null, DEEPER), "asked for at once, with --unfold");
-  assert.equal(card(DEEPER).kind, "card", "drawn with its files");
-  assert.deepEqual(m.L.boxes.filter(b => b.path.startsWith(DEEPER + "/")).map(b => b.path), w.core.inside[DEEPER].map(f => f.path), "its 7 files, in name order");
-  assert(inside(card(DEEPER), card("app/ui/forms")), "a fourth level of boxes, inside its folder's");
-  assert.equal(m.sel, `dir:${DEEPER}`, "picked");
-  assert(text(w.byId("comet-inspector")).startsWith("deeper/"), "and shown in the Inspector");
-  assert(text(w.byId("hint-text")).startsWith(`Opening ${DEEPER}/: asking comet-core for its files`), text(w.byId("hint-text")));
-  // Every call from now on asks for it (the engine keeps nothing between calls); the one that was waiting is left aside.
-  assert.deepEqual(nexts().at(-1), nx(SP, D.seq, DEEPER));
-  w.core.push({ ...D, seq: D.seq + 1 });
-  await w.frame();
-  assert(m.seq === D.seq + 1 && card(DEEPER).kind === "card", "a newer picture lists them too (the call made before the click, answered without them, left aside)");
-  assert.deepEqual(nexts().at(-1), nx(SP, D.seq + 1, DEEPER));
-  // h folds it again: at once, and asked for without its files (comet-core folds it again).
-  await w.click(`file:${DEEPER}/c.ts`);
+  await w.hover("dir:app");
+  assert(text(w.byId("comet-hint")).endsWith("click  go into it  l"), text(w.byId("comet-hint")));
+  await w.hover("dir:app", false);
+  await w.click("dir:app");
+  assert(m.nav.folder === "app" && m.L.root === "app" && !card("app") && card("app/ui") && card("app/ui/forms"), "app alone, nested from there");
+  assert(m.L.frame.title === "/Users/owner/web/app", m.L.frame.title);
+  assert.deepEqual(nexts()[n0], nq(SP, null, "app", DEEPER), "asked at once with --unfold app and the folder the nesting opens (a short wait for a while)");
+  assert(card(DEEPER).kind === "card" && m.L.boxes.filter(b => b.path.startsWith(DEEPER + "/")).length === 7, "deeper drawn as a box, its 7 files in it");
+  assert(!m.L.boxes.some(b => b.path === "package.json") && !card("assets"), "nothing outside app on the map");
+  assert.deepEqual(w.ids(x => x.startsWith("top-path:")), ["top-path:", "top-path:app"], "the path: the space's name, then app");
+  assert(text(w.byId("top-path")).startsWith("web") && text(w.byId("top-path")).endsWith("app"), text(w.byId("top-path")));
+  await w.hover("top-path:");
+  assert.equal(text(w.byId("hint-text")), "web · ~/web · the space's folder");
+  assert(text(w.byId("comet-hint")).endsWith("click  go there  g s"), text(w.byId("comet-hint")));
+  await w.hover("top-path:", false);
+  await w.hover("top-path:app");
+  assert(text(w.byId("hint-text")).startsWith("app/ · the folder shown") && !text(w.byId("comet-hint")).includes("click"), "the last part: the folder shown, no click");
+  await w.hover("top-path:app", false);
+  assert(w.bubble(w.byId("top-path:app"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }).includes(w.tree().root), "(a press on it drags the window, as the name did)");
+  assert.deepEqual(w.core.unfolds.at(-1), ["app", DEEPER], "every call names them (comet-core keeps nothing between calls)");
+  // < : one level fewer: deeper is a field again, asked for no more.
   const n1 = nexts().length;
-  await w.key("h");
-  assert.deepEqual(nexts()[n1], nx(SP), "asked for at once, without --unfold");
-  assert(card(DEEPER).kind === "folded" && !card(DEEPER).entry.mine, "folded: comet-core's dot field again");
-  assert(!m.L.boxes.some(b => b.path.startsWith(DEEPER + "/")));
-  // l opens it again (and a double-click on its box folds it, as on any folder).
+  await w.key("<", { key_char: "<" });
+  assert(m.nav.nestNow() === 2 && card(DEEPER).kind === "folded" && !m.nav.deep.size, "2 levels: deeper folded again");
+  assert.deepEqual(nexts()[n1], nq(SP, null, "app"), "asked at once without it");
+  assert.equal(text(w.byId("hint-text")), "2 levels of boxes");
+  // l on a picked folder goes into it; Enter on a folder too; l on a file opens it, as Enter does (Files' l).
+  S.call(w.root, "event", cx => m.select("dir:app/ui", cx));
   await w.key("l");
-  assert.equal(card(DEEPER).kind, "card", "l opens it again");
-  await w.click(`dir:${DEEPER}`, 2);
-  await w.frame();
-  assert(card(DEEPER).kind === "folded" && !nexts().at(-1).includes("--unfold"), "a double-click folds it, asked for without its files");
-  await w.click(`dir:${DEEPER}`);
-  assert.equal(card(DEEPER).kind, "card");
-  // assets: 412 files, more than the map draws at once. Asked for once, it stays folded (and folds first: the folders
-  // open stay open), and isn't asked for again.
-  const n2 = nexts().length, laid = takes(m);
+  assert.equal(m.nav.folder, "app/ui");
+  S.call(w.root, "event", cx => m.select("dir:app/ui/forms", cx));
+  await w.key("enter");
+  assert.equal(m.nav.folder, "app/ui/forms", "Enter on a folder goes into it");
+  w.h.ran.length = 0;
+  S.call(w.root, "event", cx => m.select("file:app/ui/forms/field.ts", cx));
+  await w.key("l");
+  assert.equal(w.h.ran.find(x => x.name === "tab.new")?.args.argv.at(-1), "/Users/owner/web/app/ui/forms/field.ts", "l on a file opens it in $EDITOR");
+  assert.deepEqual(w.ids(x => x.startsWith("top-path:")), ["top-path:", "top-path:app", "top-path:app/ui", "top-path:app/ui/forms"]);
+  // A part of the path goes there, the folder on the way back down picked; h up one; g s the space's folder.
+  await w.hover("top-path:app");
+  assert.equal(text(w.byId("hint-text")), "app/ · a folder above the one shown", "a part above: go there");
+  await w.hover("top-path:app", false);
+  await w.click("top-path:app");
+  assert(m.nav.folder === "app" && m.sel === "dir:app/ui", `the path's app: there, app/ui picked (${m.nav.folder}, ${m.sel})`);
+  await w.key("h");
+  assert(m.nav.folder === "" && m.sel === "dir:app", "h: up one, app picked");
+  await w.key("h");
+  assert(m.nav.folder === "" && text(w.byId("hint-text")) === "web is the space's folder: nothing above it here", "h at the top says so");
+  await w.click("dir:app");
+  await w.click("dir:app/ui");
+  const r1 = await w.key("g", { key_char: "g" });
+  assert(r1.stopped && m.nav.chord === "g" && text(w.byId("hint-text")).startsWith("g, then s: back to web's folder"), "g waits for its second key, the hint line says which");
+  await w.key("s", { key_char: "s" });
+  assert(m.nav.folder === "" && m.sel === "dir:app" && !m.nav.chord, "g s: the space's folder, the folder on the way picked");
+  await w.key("g", { key_char: "g" });
+  await w.key("x", { key_char: "x" });
+  assert(!m.nav.chord && m.nav.folder === "" && text(w.byId("hint-text")).startsWith("g x isn't a key here: g s goes back"), "g, then another key: nothing (said)");
+  await w.key("g", { key_char: "g" });
+  await w.key("escape");
+  assert(!m.nav.chord && m.sel === "dir:app", "g, then Esc: cancelled, the pick kept");
+  await w.key("g", { key_char: "g" });
+  await w.key("s", { key_char: "s" });
+  assert.equal(text(w.byId("hint-text")), "Already at web's folder");
+  // The root part's click: the space's folder (as g s).
+  await w.click("dir:app");
+  await w.click("top-path:");
+  assert(m.nav.folder === "" && m.sel === "dir:app", "the space's name in the path: back at its folder");
+  noErrors(w);
+}
+{
+  // A folder comet-core folds, entered (assets: 412 files, more than the nesting opens by itself): asked for with
+  // --unfold assets at once, said so, its first files drawn and "+N more"; g s back, assets picked. > past the
+  // deepest file says so; < at 1 too; the control's ‹ › do the same, with their words.
+  const D = deep(), SP = D.space.id;
+  const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
+  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p), nexts = () => nextsOf(w);
+  assert(card("assets").kind === "folded" && !m.nav.deep.has("assets"), "412 files: a field of dots, not opened by the nesting");
+  const n0 = nexts().length;
   await w.click("dir:assets");
-  await w.frame();
-  assert.deepEqual(nexts()[n2], nx(SP, null, DEEPER, "assets"), "assets asked for, beside the folder open");
-  assert.equal(card("assets").kind, "folded", "412 files: it stays folded");
-  assert(text(w.byId("hint-text")).includes("assets/ holds more than the map draws at once (412 files): it stays folded"), text(w.byId("hint-text")));
-  assert(card("app").kind === "card" && card(DEEPER).kind === "card", "the folders open stay open");
-  assert.equal(laid.length, 2, "the picture listing assets, then (too many files) at once one without them");
-  assert(laid.every(L => ["app", DEEPER].every(p => L.cards.find(c => c.path === p)?.kind === "card")),
-    "the folders open stay open in both, the one listing assets' 412 files too (assets folds first)");
-  assert.deepEqual(nexts().at(-1).filter(x => x === "--unfold").length, 1, "assets asked for no more");
-  // A folder gone from the project isn't asked for.
+  assert.deepEqual(nexts()[n0], nq(SP, null, "assets"), "asked for at once with --unfold assets");
+  assert(text(w.byId("hint-text")).startsWith("Opening assets/: asking comet-core for its files"), text(w.byId("hint-text")));
+  assert.equal(m.L.boxes.length, 299, "its first 299 files");
+  assert.equal(text(w.byId("more:files")), "+113 more");
+  await w.hover("more:files");
+  assert.equal(text(w.byId("hint-text")), "113 more files in assets/ itself aren't drawn, to keep the map quick");
+  await w.hover("more:files", false);
+  await w.key("g", { key_char: "g" });
+  await w.key("s", { key_char: "s" });
+  assert(m.nav.folder === "" && m.sel === "dir:assets" && !nexts().at(-1).includes("--unfold"), "back at the top, assets picked, asked without it");
+  // The nesting's limits: > up to the deepest file (4 here), < down to 1; the control's parts say the same.
+  for (const k of [">", ">"]) await w.key(k, { key_char: k });
+  assert.equal(m.nav.nestNow(), 4);
+  assert.equal(text(w.byId("hint-text")), "4 levels of boxes: as deep as the folders in web go", "> at the deepest file says so");
+  assert(m.nav.deep.has("app/ui/forms/deeper"), "4 levels: deeper asked for with its files (it's 4 folders down)");
+  await w.hover("nest-more");
+  assert.equal(text(w.byId("hint-text")), "Nesting: 4 levels of boxes, as deep as the folders in web go");
+  await w.hover("nest-more", false);
+  await w.hover("nest-fewer");
+  assert.equal(text(w.byId("hint-text")), "Nesting: 4 levels of boxes · one fewer: 3 levels");
+  assert(text(w.byId("comet-hint")).endsWith("click  one fewer  <"), text(w.byId("comet-hint")));
+  await w.hover("nest-fewer", false);
+  for (let i = 0; i < 3; i++) await w.click("nest-fewer");
+  assert(m.nav.nestNow() === 1 && text(w.byId("nest-value")) === "1", "the control's ‹ three times: 1 level");
+  await w.key("<", { key_char: "<" });
+  assert.equal(text(w.byId("hint-text")), "1 level of boxes: the fewest");
+  assert(card("app").kind === "card" && card("app/ui").kind === "folded" && card("app/ui").nested, "1 level: app a box, app/ui a field of dots (folded by the nesting)");
+  await w.hover("dir:app/ui");
+  assert(text(w.byId("hint-text")).startsWith("app/ui/ · 9 files, folded: deeper than 1 level (> shows more)"), text(w.byId("hint-text")));
+  assert(text(w.byId("comet-hint")).endsWith("click  go into it  l"), "and a click goes into it");
+  await w.hover("dir:app/ui", false);
+  await w.click("nest-more");
+  assert.equal(m.nav.nestNow(), 2, "the control's › one more");
+  // A double-click on a folder: its first click goes in; its second lands on the new map and does nothing.
+  w.h.ran.length = 0;
+  await w.click("dir:app");
+  await w.click("file:app/main.ts", 2);
+  assert(m.nav.folder === "app" && !w.h.ran.some(x => x.name === "tab.new"), "no editor opened by a double-click's second click");
+  await S.advance(900);
+  await w.click("file:app/main.ts", 2);
+  assert(w.h.ran.some(x => x.name === "tab.new"), "a double-click later opens the file");
+  // The folder shown gone from the project: back at the space's folder, said so.
   const G = JSON.parse(JSON.stringify(D));
-  G.seq = D.seq + 9;
-  G.files = G.files.filter(f => f.path !== DEEPER);
+  G.seq = D.seq + 5;
+  G.files = G.files.filter(f => !f.path.startsWith("app"));
   w.core.push(G);
   await w.frame();
   await w.frame();
-  assert(!nexts().at(-1).includes("--unfold"), "the folder gone: no --unfold");
-  assert.equal(w.core.refused.length, 0, "nothing comet-core refuses");
+  assert(m.nav.folder === "" && m.L.root === "", "back at the space's folder");
+  assert.equal(text(w.byId("hint-text")), "app/ isn't there any more: back at web's folder");
+  // The place: written as it changes (the folder, the pick, the nesting), per space.
+  assert.deepEqual(w.h.shared.get(`comet.place.${SP}`), { folder: "", sel: null, nest: 2 });
   noErrors(w);
 }
 {
-  // A folder of 500 folders (node_modules, opened): past 60 folder boxes the folder holding them folds again (the
-  // folder budget), it says so, and it isn't asked for again.
-  const B = big(), NM = "node_modules", SP = B.space.id;
-  B.files.splice(B.files.findIndex(f => f.path === "target"), 0, { path: NM, folder: true, folded: true, count: 27500,
+  // The folder entered holds 500 folders (node_modules): the first 59 drawn, one box saying how many more.
+  const B = big(), NM = "node_modules";
+  B.files.splice(B.files.findIndex(f => f.path === "target"), 0, { path: NM, folder: true, folded: true, count: 27500, more: true,
     cells: Array.from({ length: 300 }, (_, i) => i % 9 ? 0 : 0.5), did: "read", last: B.at - 5000, score: 40 });
-  // (and a small folder of folders beside it, which the folder budget leaves open)
-  B.files.splice(B.files.findIndex(f => f.path === "target"), 0, { path: "vendor", folder: true, score: 2 },
-    ...["a", "b", "c"].map(x => ({ path: `vendor/${x}`, folder: true, folded: true, count: 3, cells: [0, 0, 0] })));
-  const w = await world({ spaces: [riftSpace({ id: SP })], pics: [B], size: [2200, 1300] });
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
   w.core.inside[NM] = Array.from({ length: 500 }, (_, i) => ({ path: `${NM}/pkg${String(i).padStart(3, "0")}`, folder: true, folded: true, count: 55,
     cells: [0, 0.5, 0], did: "read", last: B.at - 6000, score: 1 }));
-  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
-  assert.equal(m.L.cards.length, 19, "19 folder boxes before");
-  const n0 = nextsOf(w).length, laid = takes(m);
+  const m = w.monitor();
   await w.click(`dir:${NM}`);
   await w.frame();
-  assert.deepEqual(nextsOf(w).slice(n0, n0 + 2), [nx(SP, null, NM), nx(SP)],
-    "asked for with its folders, then (too many) at once without them");
-  assert(card(NM).kind === "folded" && m.L.cards.length <= 60 && m.L.boxes.length === 300, `it stays folded (${m.L.cards.length} folder boxes, the 300 file boxes as they were)`);
-  assert.equal(card("vendor").kind, "card", "the folder holding the most folders folds, not the small one beside it");
-  assert(laid.length >= 2 && laid.every(L => L.cards.length <= 60), `no picture laid out with over 60 folder boxes, the one listing 500 too (${laid.map(L => L.cards.length)})`);
-  assert(laid.every(L => L.cards.find(c => c.path === "vendor")?.kind === "card"), "vendor open in every one: node_modules folds, as it holds the most");
-  assert(text(w.byId("hint-text")).includes("node_modules/ holds more than the map draws at once (27,500 files): it stays folded"), text(w.byId("hint-text")));
-  await w.frame();
-  assert(!m.unfolded.has(NM) && !nextsOf(w).at(-1).includes("--unfold"), "and isn't asked for again");
-  // 60 folder boxes at most: 40 more folders are drawn (59 in all), 42 more aren't (61).
-  for (const [k, open] of [[40, true], [42, false]]) {
-    w.core.inside[NM] = Array.from({ length: k }, (_, i) => ({ path: `${NM}/pkg${String(i).padStart(3, "0")}`, folder: true, folded: true, count: 55, cells: [0, 0.5, 0] }));
-    if (card(NM).kind === "card") { await w.click(`dir:${NM}`, 2); await w.frame(); }
-    await w.click(`dir:${NM}`);
-    await w.frame();
-    assert.equal(card(NM).kind, open ? "card" : "folded", `${k} folders in it: ${19 + k} folder boxes`);
-  }
+  assert(m.nav.folder === NM && m.L.cards.length === 59, `59 folder boxes (${m.L.cards.length})`);
+  assert.equal(text(w.byId("more:dirs")), "+441 more");
+  await w.hover("more:dirs");
+  assert.equal(text(w.byId("hint-text")), "441 more folders in node_modules/ itself aren't drawn, to keep the map quick");
   noErrors(w);
 }
 {
-  // A comet-core built before --unfold refuses it: the map keeps its picture, the folders it folds stay folded, and it says so.
+  // A comet-core built before --unfold refuses it: a folder it lists opens all the same (the picture has its
+  // files), one it folds can't (said so, picked); the map keeps its picture meanwhile.
   const D = deep(), DEEPER = "app/ui/forms/deeper";
   const w = await world({ spaces: [riftSpace({ id: D.space.id })], pics: [D] });
   w.core.old = true;
   const m = w.monitor();
-  await w.click(`dir:${DEEPER}`);
+  await w.click("dir:app");
   await w.frame();
   assert(w.core.refused.some(c => c.includes("--unfold")), "(it refused --unfold)");
-  assert(m.state === "ok" && m.L && !w.byId("map-notice") && m.L.cards.find(c => c.path === DEEPER).kind === "folded", "the map as it was");
-  assert(text(w.byId("hint-text")).startsWith("This comet-core can't open the folders it folds"), text(w.byId("hint-text")));
+  assert(m.state === "ok" && m.L.root === "app" && card0(m, "app/ui")?.kind === "card", "app shown all the same");
   assert(!w.core.calls.at(-1).includes("--unfold"), "asked again without it");
-  const n = w.core.calls.length;
-  await w.key("escape");
+  await w.click("dir:app/ui");
+  await w.click("dir:app/ui/forms");
   await w.click(`dir:${DEEPER}`);
-  assert(w.core.calls.length === n && m.sel === `dir:${DEEPER}`, "a click now picks it, asking nothing");
+  assert(m.nav.folder === "app/ui/forms" && m.sel === `dir:${DEEPER}` && text(w.byId("hint-text")).includes("can't list its files"), "one it folds: picked, said why");
   await w.hover(`dir:${DEEPER}`);
-  assert(!text(w.byId("comet-hint")).includes("unfold"), "and the hint line doesn't offer to unfold it");
+  assert(!text(w.byId("comet-hint")).includes("go into it"), "and not offered");
   await w.hover(`dir:${DEEPER}`, false);
-  await w.key("l");
-  assert(w.core.calls.length === n && text(w.byId("hint-text")).includes("can't list its files"), "l says why it can't");
+  // A folder the nesting folds (not comet-core: its files are in the picture) opens all the same.
+  S.call(w.root, "event", cx => m.nav.go("app", null, cx));
+  await w.frame();
+  for (let i = 0; i < 2; i++) await w.key("<", { key_char: "<" });
+  assert(card0(m, "app/ui/forms")?.kind === "folded" && card0(m, "app/ui/forms").nested, "(1 level: app/ui/forms folded by the nesting)");
+  await w.click("dir:app/ui/forms");
+  assert(m.nav.folder === "app/ui/forms" && m.L.root === "app/ui/forms", `a folder the nesting folds: entered (${m.nav.folder})`);
   noErrors(w);
-  pass("folders comet-core folds open on a click or l: the current picture asked for at once with next --unfold PATH, and every call after with it (the waiting call's answer left aside); h or a double-click folds it again (asked for without it); one with more files than the map draws stays folded and isn't asked for again, nor one gone; a comet-core that refuses --unfold leaves the map as it was and says so");
 }
+function card0(m, p) { return m.L.cards.find(c => c.path === p); }
+pass("folders: a click, l or Enter goes into one (the map shows it alone, nested from there; its path in the frame and the top bar), h up one and g s to the space's folder (each picking the folder it came out of), a part of the path goes there; asked for at once with --unfold for every folder on the way and those the nesting opens (a level at a time; not one with more files than the map draws); < > from 1 to the deepest file (the control's ‹ › too), deeper folders fields of dots; l on a file opens it; a double-click's second click lands on nothing; the folder gone: back at the top; 500 folders: +N more; an older comet-core: the folders it lists open");
 
 // ---- folded boxes as comet-core sends them (contract.md, Dec 9 ~15:15) ---------------------------------
 // A folder deleted while watched (gone: a time, or true) crossed out while the picture has it (comet-core keeps
@@ -879,6 +933,8 @@ const famSpace = riftSpace();
     { path: "lib/inner", folder: true },
     { path: "lib/inner/deep", folder: true, folded: true, count: null, cells: [] },
     { path: "lib/inner/i.rs" },
+    { path: "lib/gone2", folder: true, gone: FAM.at - 1000 },
+    { path: "lib/gone2/x.rs", gone: FAM.at - 1000 },
     { path: "lib/l.rs" },
     { path: "gonedir", folder: true, gone: FAM.at - 2000 },
     { path: "gonedir/g.rs", gone: FAM.at - 2000 });
@@ -903,7 +959,7 @@ const famSpace = riftSpace();
   const [old, oldLine] = await hint("dir:old"), [older, olderLine] = await hint("dir:older");
   assert.equal(old, "old/ · 12 files, folded · deleted 3 s ago");
   assert.equal(older, "older/ · 3 files, folded · deleted");
-  assert(!oldLine.includes("unfold") && !olderLine.includes("unfold"), "a deleted folder isn't offered to unfold");
+  assert(!oldLine.includes("go into it") && !olderLine.includes("go into it"), "a deleted folder isn't offered to go into");
   // The Inspector says the same.
   const inspect = async id => { S.call(w.root, "event", cx => m.select(id, cx)); await w.frame(); return text(w.byId("comet-inspector")); };
   assert((await inspect("dir:node_modules")).includes("files100,000+"));
@@ -914,21 +970,19 @@ const famSpace = riftSpace();
   const n = w.core.calls.length;
   await w.key("escape");
   await w.click("dir:old");
-  assert(m.sel === "dir:old" && text(w.byId("hint-text")) === "old/ was deleted" && !m.unfolded.has("old"), text(w.byId("hint-text")));
+  assert(m.sel === "dir:old" && text(w.byId("hint-text")) === "old/ was deleted" && m.nav.folder === "" && !m.nav.unfolds().includes("old"), text(w.byId("hint-text")));
   S.call(w.root, "event", cx => m.select("dir:older", cx));
   await w.key("l");
-  assert(text(w.byId("hint-text")) === "older/ was deleted" && !m.unfolded.has("older"));
+  assert(text(w.byId("hint-text")) === "older/ was deleted" && m.nav.folder === "" && !m.nav.unfolds().includes("older"));
   await w.frame();
   assert(!w.core.calls.slice(n).some(c => c.includes("--unfold")), "no --unfold for a deleted folder");
-  // A folder you folded holding a folder comet-core didn't count: at least what it counted.
-  await w.click("file:vendor/v.rs");
-  await w.key("h");
-  assert.equal(card("vendor").kind, "folded");
-  assert.equal(text(badge(card("vendor"))), "100,001+", "its badge: 100,001+");
-  // A deleted folder you fold stays crossed out.
-  await w.click("file:gonedir/g.rs");
-  await w.key("h");
-  assert(card("gonedir").kind === "folded" && has(name(card("gonedir")), "line_through"), "a deleted folder you fold: crossed out");
+  // A folder the nesting folds (1 level: lib/inner) holding a folder comet-core didn't count: at least what it counted.
+  for (let i = 0; i < 3; i++) await w.key("<", { key_char: "<" });
+  assert.equal(m.nav.nestNow(), 1);
+  assert(card("lib/inner").kind === "folded" && card("lib/inner").nested, "lib/inner folded by the nesting");
+  assert.equal(text(badge(card("lib/inner"))), "1+", "its badge: 1+");
+  // A deleted folder the nesting folds stays crossed out.
+  assert(card("lib/gone2").kind === "folded" && has(name(card("lib/gone2")), "line_through"), "a deleted folder the nesting folds: crossed out");
   noErrors(w);
   pass("folded boxes as comet-core sends them: a deleted folder (gone, a time or true) crossed out, said deleted, nothing to open; a count comet-core stopped making written 100,000+ (and a folder holding one: 100,001+); a folder it didn't count with no number, its hint and the Inspector saying so");
 }
@@ -1493,8 +1547,8 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   noErrors(w);
 }
 {
-  // The box budget: past 300 file boxes the biggest folders fold, saying why; a click or l opens one again
-  // (others fold instead), and it stays open.
+  // The box budget: past 300 file boxes the biggest folders fold, saying why; a click or l goes into one (its
+  // files are in the picture: drawn at once, the folder alone).
   const B = big({ folders: 40, per: 24 });
   const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
   const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
@@ -1504,16 +1558,16 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   assert(card("dir00").kind === "folded" && card("dir00").count === 24 && card("dir39").kind === "card", "the first in name order of the biggest");
   await w.hover("dir:dir00");
   assert(text(w.byId("hint-text")).startsWith("dir00/ · 24 files, folded to keep the map quick"), text(w.byId("hint-text")));
-  assert(text(w.byId("comet-hint")).includes("unfold"), "a click unfolds it");
+  assert(text(w.byId("comet-hint")).includes("go into it"), "a click goes into it");
   await w.hover("dir:dir00", false);
   await w.click("dir:dir00");
-  assert.equal(card("dir00").kind, "card", "a click opens it");
-  assert(m.L.boxes.some(b => b.path.startsWith("dir00/")) && m.L.boxes.length <= 300, "its files drawn, another folder folded instead");
+  assert(m.L.root === "dir00" && m.L.boxes.length === 24 && m.L.boxes.every(b => b.path.startsWith("dir00/")), "a click: its 24 files, the folder alone");
+  await w.key("h");
   m.sel = "dir:dir05";
   await w.key("l");
-  assert.equal(card("dir05").kind, "card", "l opens one too");
-  assert(card("dir00").kind === "card" && m.L.boxes.length <= 300, "the one opened before stays open");
-  assert(!w.core.calls.some(c => c.includes("--unfold")), "the box budget's folders open without asking comet-core (their files are in the picture)");
+  assert.equal(m.L.root, "dir05", "l goes into one too");
+  await S.advance(2500);
+  assert(m.L.boxes.length === 24 && w.core.unfolds.at(-1).join() === "dir05", "(asked with --unfold dir05, which comet-core ignores: it lists dir05)");
   noErrors(w);
 }
 {
@@ -1614,6 +1668,988 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   }
   noErrors(w);
   pass("name tags stay inside the map, at its right edge too");
+}
+
+// ---- the strip "elsewhere in <space>" (part M2): fixed along the bottom of the map's area while a folder is shown ----
+{
+  // FAM with more folders: inside src/net, what's touched elsewhere is grouped as outside places are (DESIGN.md
+  // RD-14's rule): a file alone (src/main.rs), several in one folder as that folder's box with how many
+  // (src/fs/a.rs and b.rs under src/fs), a folded folder alone (target); the sensitive one first, then the newest.
+  const P = JSON.parse(JSON.stringify(FAM)), at = FAM.at;
+  const kiro = FAM.procs.find(p => p.name === "kiro"), cargo = FAM.procs.find(p => p.name === "cargo");
+  const add = (before, ...list) => P.files.splice(P.files.findIndex(f => f.path === before), 0, ...list);
+  add("src/a.rs", { path: "src/fs", folder: true }, { path: "src/fs/a.rs", did: "write", last: at - 500, score: 3, who: [[kiro.id, "write", 1, at - 500]] },
+    { path: "src/fs/b.rs", did: "read", last: at - 800, score: 1, who: [[kiro.id, "read", 2, at - 800]] },
+    { path: "src/net", folder: true }, { path: "src/net/tcp.rs", did: "read", last: at - 100, score: 2 }, { path: "src/net/udp.rs" });
+  add("src/d.rs", { path: "src/main.rs", did: "read", last: at - 300, score: 1 });
+  add("target", { path: "tests", folder: true }, { path: "tests/e2e.py", did: "read", last: at - 2000, score: 1 });
+  P.files.push({ path: ".env", sensitive: true, did: "read", last: at - 4000, score: 1 });
+  P.procs.push({ ...kiro, id: "9100@1796731729000", pid: 9100, name: "rg", at: "src/net/tcp.rs", trail: [["src/fs/a.rs", at - 600], ["src/net/tcp.rs", at - 100]], parent: null, count: 1 });
+  const w = await world({ pics: [P], claim: true, size: [2600, 1100] });
+  const m = w.monitor();
+  assert(!m.L.strip && !text(w.byId("strip") ?? "") && w.byId("comet-strip-none"), "at the space's folder: no strip");
+  S.call(w.root, "event", cx => m.nav.go("src/net", null, cx));
+  await w.frame();
+  const S0 = m.L.strip;
+  assert(S0 && w.byId("strip"), "inside src/net: the strip");
+  assert(text(w.byId("strip")).startsWith("elsewhere inrift"), text(w.byId("strip")));
+  assert.deepEqual(S0.items.map(x => x.path).slice(0, 4), [".env", "target", "src/a.rs", "src/main.rs"], `sensitive first, then the newest: ${S0.items.map(x => x.path)}`);
+  const fs = S0.items.find(x => x.path === "src/fs");
+  assert(fs && fs.group && fs.touched === 2 && fs.did === "write", "src/fs/a.rs and b.rs: src/fs's box, 2 in it, written (the most done)");
+  assert(text(w.byId("else:src/fs")).startsWith("src/fs/") && text(w.byId("else:src/fs")).endsWith("2"), text(w.byId("else:src/fs")));
+  assert(S0.items.some(x => x.path === "src/main.rs" && !x.group) && S0.items.some(x => x.path === "target" && x.folder && !x.group), "a file alone, a folded folder alone");
+  assert(!S0.items.some(x => x.path.startsWith("src/net")) && !S0.items.some(x => x.path === "src/d.rs"), "nothing inside src/net, nothing untouched");
+  // Its boxes stay inside it (one row; what doesn't fit is "+N more").
+  for (const x of S0.items) assert(x.x >= 0 && x.y >= 0 && x.x + x.w <= S0.w && x.y + x.h <= S0.h, `${x.path} inside the strip`);
+  // Circles whose last file is elsewhere sit on its boxes: cargo on target.
+  const onT = S0.circles.find(c => c.id === cargo.id);
+  assert(onT && onT.on.path === "target" && w.byId(`score:${cargo.id}`), "cargo's circle on the strip's target");
+  assert(m.L.circles.some(c => c.pr.name === "rg") && !m.L.circles.some(c => c.id === cargo.id), "rg (tcp.rs) on the map, cargo not");
+  assert(!m.L.trails.some(t => t.id === cargo.id), "(no trail across: the strip doesn't zoom with the map)");
+  // Hover, click: a folder on the strip goes into it, a file is picked (the Inspector), a circle picked.
+  await w.hover("else:src/fs");
+  assert(text(w.byId("hint-text")).startsWith("src/fs/ · 2 touched files in it · written"), text(w.byId("hint-text")));
+  assert(text(w.byId("hint-text")).endsWith("elsewhere in rift") && text(w.byId("comet-hint")).endsWith("click  go into it  l"), text(w.byId("comet-hint")));
+  await w.hover("else:src/fs", false);
+  await w.hover("else:src/main.rs");
+  assert(text(w.byId("hint-text")).startsWith("src/main.rs · read") && text(w.byId("comet-hint")).includes("double-click  open in $EDITOR"), text(w.byId("comet-hint")));
+  await w.hover("else:src/main.rs", false);
+  await w.click("else:src/main.rs");
+  assert(m.sel === "else:src/main.rs" && text(w.byId("comet-inspector")).startsWith("main.rs") && text(w.byId("comet-inspector")).includes("whereelsewhere in rift"),
+    "a click on a file of the strip picks it: the Inspector");
+  assert.equal(opv(w.byId("else:src/main.rs"), "border_color"), "#e8efe9", "outlined");
+  await w.hover(`score:${cargo.id}`);
+  assert(text(w.byId("hint-text")).startsWith("cargo (pid 4710)"), text(w.byId("hint-text")));
+  await w.hover(`score:${cargo.id}`, false);
+  await w.click(`score:${cargo.id}`);
+  assert.equal(m.sel, `circle:${cargo.id}`, "a click on its circle picks it");
+  // j and k walk the map's boxes, then the strip's; ] reaches the strip's running circles too.
+  const order = m.walk().map(x => x.id);
+  assert(order.indexOf("else:src/main.rs") > order.indexOf("file:src/net/tcp.rs"), "the strip's boxes after the map's");
+  S.call(w.root, "event", cx => m.select(m.L.order.at(-1).id, cx));
+  await w.key("j");
+  assert.equal(m.sel, S0.items[0].id, "j from the map's last box: the strip's first");
+  w.h.ran.length = 0;
+  S.call(w.root, "event", cx => m.select("else:src/main.rs", cx));
+  await w.key("enter");
+  assert.equal(w.h.ran.find(x => x.name === "tab.new")?.args.argv.at(-1), `${famSpace.folder}/src/main.rs`, "Enter opens a file of the strip");
+  const running = [...m.L.circles, ...S0.circles].filter(c => c.running).length;
+  const seen = new Set();
+  for (let i = 0; i < running; i++) { await w.key("]"); seen.add(m.sel); }
+  assert(seen.has(`circle:${cargo.id}`), "] reaches the strip's circles");
+  await w.click("else:src/fs");
+  assert(m.nav.folder === "src/fs" && m.L.root === "src/fs", "a click on a folder of the strip goes into it");
+  assert(m.L.strip.items.some(x => x.path === "src/net/tcp.rs"), "and src/net's touched file is elsewhere now");
+  // A narrow window: the strip's row ends in "+N more", its boxes inside it.
+  await w.resize(900, 900);
+  const S1 = m.L.strip;
+  assert(S1.more && w.byId("smore") && text(w.byId("smore")) === `+${S1.more.count} more`, "too many for the row: +N more");
+  for (const x of [...S1.items, S1.more]) assert(x.x + x.w <= S1.w, `${x.id} inside the strip at 900 px`);
+  await w.hover("smore");
+  assert(text(w.byId("hint-text")).startsWith(`${S1.more.count} more touched elsewhere in rift aren't drawn here`), text(w.byId("hint-text")));
+  await w.hover("smore", false);
+  await w.key("g", { key_char: "g" });
+  await w.key("s", { key_char: "s" });
+  assert(!m.L.strip && w.byId("comet-strip-none"), "back at the top: no strip");
+  noErrors(w);
+  pass("the strip \"elsewhere in rift\": while a folder is shown, along the bottom of the map's area, what's touched in the rest of the project (a file alone, several in one folder as its box with how many, a folded folder alone; sensitive first, then the newest; one row, then +N more), circles on its boxes for processes whose last file is there; a click on its folder goes in, on a file picks it (Enter, a double-click open it), on a circle picks it; j k and [ ] walk into it");
+}
+
+// ---- the monitor's life (part M2, contract.md ~17:05 and ~17:20): open, close, comet.open, comet.show, the place ----
+{
+  // Starting: comet-core open --space ID first, then the pictures; shared comet.open from the answer.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor();
+  assert.deepEqual(w.core.calls[0], ["open", "--space", RIFT], "open --space ID first");
+  assert.equal(w.core.calls[1][0], "next", "then next");
+  const open = w.h.shared.get("comet.open");
+  assert.deepEqual(open, { at: open.at, spaces: [{ id: RIFT, name: "rift", unseen: 0 }] }, `comet.open from the answer: ${JSON.stringify(open)}`);
+  assert(m.pic.space.open === true && m.nav.opened, "(the picture says it's open)");
+  // ← RAM and ^b M (the mod's back command) leave it open: no close.
+  await w.click("top-back");
+  await w.command("back");
+  assert(!w.core.calls.some(c => c[0] === "close") && w.core.open.has(RIFT), "leaving closes nothing");
+  // The ✕'s words; q closes: close --space ID, comet.open from its answer, the place forgotten but the
+  // nesting, the view's keys removed, then back as ← RAM goes.
+  S.call(w.root, "event", cx => m.nav.go("src", "file:src/a.rs", cx));
+  await w.key(">", { key_char: ">" });
+  w.h.shared.set(`comet.view.${RIFT}.layout`, { zoom: 0.5, x: 1, y: 2 });
+  w.h.shared.set(`comet.view.${RIFT}.pane`, { zoom: 1, x: 0, y: 0 });
+  await w.hover("top-close");
+  assert(text(w.byId("hint-text")).startsWith("Close the monitor for rift: comet stops watching it (unless it's watched all the time)"), text(w.byId("hint-text")));
+  assert(text(w.byId("comet-hint")).endsWith("click  close it  q"));
+  await w.hover("top-close", false);
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/a.rs", nest: m.nav.nest }, "the place, as it changed");
+  w.h.ran.length = 0;
+  await w.key("q", { key_char: "q" });
+  assert.deepEqual(w.core.calls.filter(c => c[0] === "close"), [["close", "--space", RIFT]], "q: close --space ID");
+  assert.deepEqual(w.h.shared.get("comet.open").spaces, [], "comet.open from close's answer: no space open");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: m.nav.nest }, "the place forgotten but the nesting");
+  assert(w.h.shared.get(`comet.view.${RIFT}.layout`) === null && w.h.shared.get(`comet.view.${RIFT}.pane`) === null, "the view's keys removed");
+  assert.deepEqual(w.h.ran.map(x => x.name), ["layout.switch"], "then back as ← RAM goes (no pane to close)");
+  // Closed here, it isn't opened again by this copy, which asks nothing more.
+  const n = w.core.calls.length;
+  await S.advance(30000);
+  assert(!w.core.calls.slice(n).some(c => c[0] === "open" || c[0] === "next"), "nothing asked after it closed");
+  noErrors(w);
+}
+{
+  // The ✕ does what q does; a slow close leaves the monitor open and says why; no engine: back all the same.
+  const w = await world({ pics: [FAM], claim: true });
+  w.core.sleep.close = 11000;
+  await w.click("top-close");
+  await S.advance(11000);
+  await w.frame();
+  assert(w.monitor().nav.done === false && text(w.byId("hint-text")).startsWith("The monitor stays open: comet-core took longer than 10 s"), text(w.byId("hint-text")));
+  w.core.sleep.close = 0;
+  w.core.mode = "no_engine";
+  w.h.ran.length = 0;
+  await w.click("top-close");
+  await w.frame();
+  assert.deepEqual(w.h.ran.map(x => x.name), ["layout.switch"], "no engine: nothing watched, back as ← RAM goes");
+  noErrors(w);
+}
+{
+  // A comet-core from before open and close (it refuses them): the monitor works as before (open while next is
+  // asked), and q goes back without asking it to close.
+  const w = await world({ pics: [FAM], start: false });
+  w.core.noOpen = true;
+  w.open();
+  await w.frame();
+  await w.resize(1800, 1100);
+  await S.advance(200);
+  await w.frame();
+  const m = w.monitor();
+  assert(m.state === "ok" && m.L && m.nav.noOpen, "drawn all the same");
+  assert(w.core.refused.some(c => c[0] === "open") && !w.core.calls.slice(1).some(c => c[0] === "open"), "open asked once");
+  w.h.ran.length = 0;
+  await w.key("q", { key_char: "q" });
+  await w.frame();
+  assert(!w.core.calls.some(c => c[0] === "close") && w.h.ran.some(x => x.name === "layout.switch"), "q: back, no close asked");
+  noErrors(w);
+}
+{
+  // The engine isn't running: open fails, the map says so, asked again 3 s on; once it runs, open, then next.
+  const w = await world({ pics: [CAT], mode: "no_engine" });
+  assert.equal(text(w.byId("map-notice")), "comet's engine isn't runningStart it with: comet-core serve");
+  assert(!w.core.calls.some(c => c[0] === "next"), "no next while open can't");
+  w.core.mode = "ok";
+  await S.advance(3000);
+  await w.frame();
+  const k = w.core.calls.findIndex(c => c[0] === "next");
+  assert(k > 0 && w.core.calls[k - 1][0] === "open" && w.monitor().L, "open, then next, then the picture");
+  noErrors(w);
+}
+{
+  // comet.show: RAM named a space (its icon): the monitor shows it, not the space on screen, and sets it back to
+  // null; the next start shows the space on screen. One naming a space Herdr doesn't have: the space on screen.
+  const other = { ...riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api" }) };
+  const w = await world({ spaces: [riftSpace(), other], pics: [FAM], shared: { "comet.show": { at: 1, space: "sp2" } } });
+  assert.equal(w.monitor().space.id, "sp2", "comet.show's space");
+  assert.equal(w.h.shared.get("comet.show"), null, "set back to null once taken");
+  assert.deepEqual(w.core.calls[0], ["open", "--space", "sp2"]);
+  const w2 = await world({ spaces: [riftSpace(), other], pics: [FAM] });
+  assert.equal(w2.monitor().space.id, RIFT, "the next start: the space on screen");
+  const w3 = await world({ spaces: [riftSpace(), other], pics: [FAM], shared: { "comet.show": { at: 1, space: "gone" } } });
+  assert.equal(w3.monitor().space.id, RIFT, "a space Herdr doesn't have: the space on screen");
+  noErrors(w3);
+}
+{
+  // The place restored as the copy starts: the folder, the pick, the nesting (comet.place.<id>); the folder
+  // entered asked for at once (--unfold on the first call). A folder gone: the space's folder, said so.
+  const w = await world({ pics: [FAM], shared: { [`comet.place.${RIFT}`]: { folder: "src", sel: "file:src/b.rs", nest: 2 } } });
+  const m = w.monitor();
+  assert(m.nav.folder === "src" && m.L.root === "src" && m.sel === "file:src/b.rs" && m.nav.nest === 2, "as it was left");
+  assert.deepEqual(w.core.calls.find(c => c[0] === "next"), nx(RIFT, null, "src"), "the first ask names the folder");
+  assert(text(w.byId("comet-inspector")).startsWith("b.rs"), "the pick in the Inspector");
+  await S.closeCopy(w.root);
+  const w2 = await world({ pics: [FAM], shared: { [`comet.place.${RIFT}`]: { folder: "nope/deeper", sel: "file:nope/x", nest: 5 } } });
+  const m2 = w2.monitor();
+  assert(m2.nav.folder === "" && m2.L.root === "" && m2.sel === null, "a folder gone: the space's folder");
+  assert.equal(text(w2.byId("hint-text")), "nope/deeper/ isn't there any more: back at rift's folder");
+  assert.deepEqual(w2.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: 5 }, "written back so (the nesting kept)");
+  // The copy ends (a layout switch): its place written once more, with the pick.
+  S.call(w2.root, "event", cx => m2.select("file:src/c.rs", cx));
+  assert.equal(w2.h.shared.get(`comet.place.${RIFT}`).sel, null, "(a pick alone isn't written at once: each write redraws every mod)");
+  await S.closeCopy(w2.root);
+  assert.deepEqual(w2.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: "file:src/c.rs", nest: 5 }, "written as the copy ends");
+  assert(!w2.core.calls.some(c => c[0] === "close"), "and nothing closed");
+  noErrors(w2);
+  pass("the monitor's life: comet-core open --space ID before its pictures (comet.open from the answer); ← RAM and ^b M close nothing; q and the ✕ close it (close --space ID, comet.open from the answer, its place forgotten but the nesting, the view's keys removed), then back; a slow close leaves it open and says why; no engine or an older comet-core: back all the same; comet.show taken once and set back to null; the place (folder, pick, nesting) restored as a copy starts, a folder gone: the space's folder");
+}
+
+// ---- the pane form and docking (part M2, contract.md ~17:05 and ~17:20) ----------------------------------
+// Herdr's panes() as the stub has them: the owner's tab tb1 (pane p1, a terminal) and another tab tb2 (p9);
+// pane.split puts a mod pane after the one split and focuses it, pane.close without a pane closes the focused one.
+const PANES = () => [
+  { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
+  { pane: "p9", terminal: "t9", tab: "tb2", title: "zsh", name: null, focused: true, zoomed: false },
+];
+const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: null, agent: null, cwd: "/" };
+{
+  // | in the layout: the monitor as a pane beside the pane the owner was in (pane.split right, mod comet, props
+  // {space, dock: a new token}), the keyboard back to that pane (pane.focus); Herdr's run() only queues them, so
+  // the new pane is looked for as Herdr makes it (the stub's run() queues too), recorded in comet.panes {token:
+  // {pane, space, beside}}, and only then the layout switch (it ends the copy).
+  const w = await world({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
+  await w.hover("top-dock");
+  assert(text(w.byId("hint-text")).startsWith("Put the monitor beside the terminal you were in, as a pane") && text(w.byId("comet-hint")).endsWith("click  put it there  |"));
+  await w.hover("top-dock", false);
+  w.h.ran.length = 0;
+  await w.key("|", { key_char: "|" });
+  assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus"], "split, the keyboard back (queued)");
+  assert(!w.h.shared.get("comet.panes")?.[w.h.ran[0].args.props.dock], "(Herdr hasn't made the pane yet: nothing recorded)");
+  await S.advance(60);
+  assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus", "layout.switch"], "then, the pane made and recorded, the switch");
+  const split = w.h.ran[0].args, token = split.props.dock;
+  assert.deepEqual({ ...split, props: { ...split.props, dock: "T" } }, { direction: "right", pane: "p1", mod: "comet", props: { space: RIFT, dock: "T" } });
+  assert(typeof token === "string" && token.length > 4, "a token of its own making");
+  const made = w.h.splits.at(-1);
+  assert.deepEqual(w.h.shared.get("comet.panes"), { [token]: { pane: made.pane, space: RIFT, beside: "p1" } }, "recorded in comet.panes");
+  assert.deepEqual(w.h.ran[1].args, { pane: "p1" }, "the keyboard back to the pane it's beside");
+  assert.deepEqual(w.h.ran[2].args, { name: "ram" }, "back to comet.back's layout");
+  // Again in that tab: one pane per space a tab, so that pane gets the keyboard instead (its copy takes it as it
+  // becomes Herdr's focused pane). (The new pane's copy: a pane form, props {space, dock}.)
+  const pane = S.open(w.mod.main.default, { space: RIFT, dock: token });
+  await w.frame();
+  w.h.ran.length = 0;
+  w.h.focused = { ...FOCUS };
+  await w.key("|", { key_char: "|" });
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", made.pane], ["layout.switch", "ram"]], "already there: its pane gets the keyboard");
+  await S.settle();
+  S.draw(pane);
+  await S.advance(1);
+  assert(pane.monitor.kb.is_focused(), "the pane's copy took the keyboard as it became the focused pane");
+  // The click way: the dock button does the same; no pane to put it beside: says so, runs nothing.
+  w.h.focused = { ...FOCUS, pane: null, terminal: null };
+  w.h.ran.length = 0;
+  await w.click("top-dock");
+  assert(!w.h.ran.length && text(w.byId("hint-text")) === "No pane to put it beside: open a terminal tab first");
+  await S.closeCopy(pane);
+  noErrors(w);
+}
+{
+  // Herdr doesn't make the pane (a split it refuses: it says why in a toast): nothing recorded, no switch, said so.
+  const w = await world({ pics: [FAM], panes: PANES(), focused: FOCUS });
+  w.h.refuseSplit = true;
+  w.h.ran.length = 0;
+  await w.click("top-dock");
+  await w.frame(2100);
+  assert(!w.h.ran.some(x => x.name === "layout.switch") && !w.h.shared.get("comet.panes"), "no switch, nothing recorded");
+  assert(text(w.byId("hint-text")).startsWith("The monitor's pane didn't come"), text(w.byId("hint-text")));
+  noErrors(w);
+}
+{
+  // A pane copy: its own space (props), wherever the pane is; a smaller top bar (no room for the window's
+  // buttons, no ← RAM, no dock button: ⤢ instead); the keyboard only when clicked; the Inspector over the map.
+  const other = riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" });
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ spaces: [{ ...riftSpace(), active: false }, other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [700, 900], claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const m = w.monitor();
+  assert(m.form === "pane" && m.space.id === RIFT && m.nav.myPane() === "p50" && m.nav.beside() === "p1", "its space from its props; its pane from comet.panes");
+  assert.deepEqual(w.core.calls[0], ["open"], "open alone first: a pane checks its space is open, it doesn't open it");
+  const top = w.byId("comet-top");
+  assert(near(opv(top, "h"), 27.2 * U) && opv(top.kidsResolved[0], "w") === 8 * U, "a smaller top bar, no room for the window's buttons");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-path", "top-path:", "top-drag", "top-missed", "top-alerts", "top-mark", "top-gear", "top-expand", "top-close"], "the path, the counts, the mark, the gear, ⤢, ✕");
+  assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
+  w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
+  assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
+  await w.press("file:src/b.rs");
+  assert(m.kb.is_focused(), "a press takes it");
+  assert(!w.byId("comet-insp"), "no Inspector until something's picked");
+  await w.click("file:src/b.rs");
+  const insp = w.byId("comet-insp");
+  assert(insp && has(insp, "absolute") && opv(insp, "w") <= m.mapW, "a click: the Inspector over the map, no wider than it");
+  assert(text(w.byId("comet-inspector")).startsWith("b.rs") && w.byId("insp-close"), "the pick in it, with a ✕");
+  await w.key("i", { key_char: "i" });
+  assert(!w.byId("comet-insp") && m.sel === "file:src/b.rs", "i hides it, the pick stays");
+  await w.key("i", { key_char: "i" });
+  assert(w.byId("comet-insp"), "i again shows it");
+  await w.click("insp-close");
+  assert(!w.byId("comet-insp") && m.sel, "its ✕ hides it");
+  await w.key("i", { key_char: "i" });
+  await w.key("escape");
+  assert(!w.byId("comet-insp") && m.sel === "file:src/b.rs", "Esc hides it first");
+  await w.key("escape");
+  assert(m.sel === null, "then clears the pick");
+  w.h.ran.length = 0;
+  await w.key("escape");
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane]), [["pane.focus", "p1"]], "then gives the keyboard back to the pane it's beside");
+  await w.key("j");
+  assert(m.sel && !w.byId("comet-insp"), "j picks without the Inspector");
+  await w.key("|", { key_char: "|" });
+  assert(text(w.byId("hint-text")).startsWith("This monitor is already beside your terminal"), "| in a pane: it's docked already");
+  // ⤢: this monitor in its own layout (comet.show, comet.back the layout shown, then the switch).
+  w.h.shared.set("layout", "ram");
+  w.h.ran.length = 0;
+  await w.click("top-expand");
+  assert.deepEqual(w.h.shared.get("comet.show").space, RIFT);
+  assert.equal(w.h.shared.get("comet.back"), "ram");
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args.name]), [["layout.switch", "comet"]]);
+  await w.hover("top-expand");
+  assert(text(w.byId("comet-hint")).endsWith("click  open it  ^b M"), text(w.byId("comet-hint")));
+  await w.hover("top-expand", false);
+  noErrors(w);
+}
+{
+  // A pane off screen (another tab shown, the monitor's own layout shown) asks nothing; back on screen, the
+  // current picture at once.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  w.h.spaces = [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+  const n = nextsOf(w).length;
+  w.core.timeout();
+  await w.frame();
+  await S.advance(10000);
+  assert(nextsOf(w).length === n && w.monitor().nav.away, "its tab not shown: nothing asked after the answer in flight");
+  w.h.spaces = [riftSpace()];
+  w.h.shared.set("layout", "comet");
+  await S.advance(4000);
+  assert.equal(nextsOf(w).length, n, "the monitor's own layout shown: nothing either");
+  w.h.shared.set("layout", "ram");
+  await S.advance(2000);
+  assert.deepEqual(nextsOf(w)[n], nx(RIFT, null), "back on screen: the current picture at once (no --after)");
+  noErrors(w);
+}
+{
+  // Its space's monitor closed elsewhere: a picture saying space.open false closes this pane, by its id
+  // (pane.close {pane}: never a bare pane.close, which closes the focused pane: maybe the owner's terminal).
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  w.core.open.delete(RIFT);
+  w.core.push({ ...FAM, seq: FAM.seq + 1 });
+  await w.frame();
+  assert.deepEqual(w.h.paneClosed, [{ pane: "p50", bare: false }], "closed by its id");
+  assert.deepEqual(w.h.shared.get("comet.panes"), {}, "its entry dropped");
+  noErrors(w);
+}
+{
+  // Shared comet.open newer than its own open, without its space: asked again (open alone) before closing,
+  // so an answer RAM read just before it opened closes nothing.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  await S.advance(5);
+  S.setShared("comet.open", { at: Date.now(), spaces: [] });
+  await w.frame(1);
+  await w.frame(1);
+  assert(w.core.calls.some(c => c.length === 1 && c[0] === "open"), "asked: open alone");
+  assert(!w.h.paneClosed && w.h.shared.get("comet.open").spaces.some(s => s.id === RIFT), "still open: stays, and comet.open set right");
+  w.core.open.delete(RIFT);
+  await S.advance(5);
+  S.setShared("comet.open", { at: Date.now(), spaces: [] });
+  await w.frame(1);
+  await w.frame(1);
+  assert.deepEqual(w.h.paneClosed, [{ pane: "p50", bare: false }], "closed elsewhere: this pane closes, by its id");
+  noErrors(w);
+}
+{
+  // q in a pane closes the monitor: close --space ID, then every pane comet.panes names for that space (this
+  // one last), their entries dropped (and one whose pane is gone); another space's pane stays.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
+    { pane: "p51", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false },
+    { pane: "p52", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }];
+  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p51", space: RIFT, beside: "p9" }, tok3: { pane: "p52", space: "sp2", beside: "p9" },
+    tok4: { pane: "p77", space: RIFT, beside: "p1" } };
+  const w = await world({ spaces: [riftSpace(), riftSpace({ id: "sp2", name: "api", active: false })], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS,
+    claim: false, shared: { "comet.panes": rec } });
+  await w.hover("top-close");
+  assert(text(w.byId("hint-text")).startsWith("Close the monitor for rift: this pane goes"), text(w.byId("hint-text")));
+  await w.hover("top-close", false);
+  await w.click("top-close");
+  await w.frame();
+  assert.deepEqual(w.core.calls.filter(c => c[0] === "close"), [["close", "--space", RIFT]]);
+  assert.deepEqual(w.h.paneClosed, [{ pane: "p51", bare: false }, { pane: "p50", bare: false }], "the other pane of rift, then this one, each by its id");
+  assert.deepEqual(w.h.shared.get("comet.panes"), { tok3: rec.tok3 }, "their entries dropped, and the one whose pane was gone; api's kept");
+  noErrors(w);
+}
+{
+  // A pane with no record of its own (no dock token: put there some other way) can't close itself: when its
+  // monitor is closed, it says so and closes nothing.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT }, panes, focused: { ...FOCUS, pane: "p50", terminal: null }, claim: false });
+  w.core.open.delete(RIFT);
+  w.core.push({ ...FAM, seq: FAM.seq + 1 });
+  await w.frame();
+  await w.frame();
+  assert(!w.h.paneClosed && w.monitor().state === "closed", "nothing closed (the focused pane is this one, but no bare pane.close)");
+  assert.equal(text(w.byId("map-notice")), "This monitor is closedClose this pane with Herdr's own pane close.");
+  // Esc with no pane it's beside (a press gave it the keyboard): says how to get back.
+  w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  await w.key("escape");
+  assert(text(w.byId("hint-text")).startsWith("Click the terminal to type there"), text(w.byId("hint-text")));
+  noErrors(w);
+  pass("the pane form and docking: | and the dock button split the pane the owner was in (props {space, dock: a token}), record it in comet.panes, give the keyboard back to it and switch back (one pane per space a tab: that pane gets the keyboard instead); a pane shows its own space, a smaller top bar (⤢, no ← RAM, the path clear of Herdr's grip), takes the keyboard only when clicked, shows the Inspector over the map on a click (i shows or hides it, its ✕ and Esc hide it, Esc then clears the pick, then gives the keyboard back to the pane it's beside); off screen it asks nothing, back it asks at once; its monitor closed elsewhere (space.open false, or comet.open without it and open agreeing) it closes itself by its id; q closes the monitor and every pane comet.panes names for it, never a bare pane.close");
+}
+
+// ---- the keys' table (keys.js) and a space comet-core can't measure (part M2) ------------------------------
+{
+  // One table: every key runs its entry (spelled as typed, so < is "<" on a keyboard where it comes as shift-,),
+  // and the hint line lists what the table says, per form.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor();
+  const ran = [];
+  for (const [k, does] of Object.entries(m.does)) m.does[k] = cx => { ran.push(k); return does(cx); };
+  const press = async (keystroke, key_char, modifiers) => w.key(keystroke, { key_char, modifiers });
+  await press("shift-,", "<", { shift: true });
+  await press("shift-.", ">", { shift: true });
+  await press("shift-\\", "|", { shift: true });
+  assert.deepEqual(ran, ["fewer", "more", "dock"], "<, > and | by the character typed");
+  ran.length = 0;
+  for (const [ks, ch] of [["j"], ["k"], ["down"], ["up"], ["]"], ["["], ["l"], ["h"], ["right"], ["left"], ["enter", "\n"], ["w"], ["o"], ["a"], ["escape"]]) await press(ks, ch ?? (ks.length === 1 ? ks : undefined));
+  assert.deepEqual(ran, ["next", "prev", "next", "prev", "circleNext", "circlePrev", "into", "up", "into", "up", "open", "watch", "settings", "alert", "escape"]);
+  ran.length = 0;
+  await press("i", "i");
+  assert.deepEqual(ran, [], "i is a pane's key");
+  const r = await press("cmd-j", "j", { platform: true });
+  assert(!r.stopped && !ran.length, "chords with ⌘ go on to Herdr");
+  const r2 = await press("q", "q");
+  assert(r2.stopped && ran.join() === "close", "q closes");
+  // The hint line's keys: the table's, the layout's and a pane's.
+  const { barKeys, KEYS } = w.mod.keys;
+  assert.deepEqual(barKeys("layout").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "\u23ce", "|", "q", "w", "o", "a", "esc", "^b M"]);
+  assert.deepEqual(barKeys("pane").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "\u23ce", "i", "q", "w", "o", "a", "esc"]);
+  for (const x of KEYS) assert(m.does[x.does], `${x.does}: an action the monitor has`);
+  assert(text(w.byId("comet-hint")).includes("< >nesting"), `the hint line lists them: ${text(w.byId("comet-hint"))}`);
+  noErrors(w);
+}
+{
+  // A space whose folder is the home folder (comet-core: space.depth null, every folder in it folded and not
+  // counted): the nesting starts at 1; each > opens a level more (--unfold, a level at a time) while a level
+  // brings more folders; the home's guarded folders (Desktop, Documents, ...) stay folded until entered.
+  const H = { seq: 3, at: FAM.at, space: { id: "home", name: "~", folder: "/Users/owner", always: false, agents: [] }, files: [
+    { path: ".git", folder: true, folded: true, count: null, cells: [] },
+    { path: "Desktop", folder: true, folded: true, count: null, cells: [] },
+    { path: "Projects", folder: true, folded: true, count: null, cells: [] },
+    { path: "notes", folder: true, folded: true, count: null, cells: [] },
+    { path: ".zshrc", did: "read", last: FAM.at - 1000, score: 1 },
+  ], outside: [], procs: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const w = await world({ spaces: [riftSpace({ id: "home", name: "~", folder: "/Users/owner" })], pics: [H] });
+  w.core.depth.home = null;
+  w.core.inside.Projects = [{ path: "Projects/comet", folder: true, folded: true, count: null, cells: [] }, { path: "Projects/x.md" }];
+  w.core.inside.notes = [{ path: "notes/a.md" }];
+  w.core.inside["Projects/comet"] = [{ path: "Projects/comet/README.md" }];
+  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
+  w.core.push({ ...H, seq: 4 });
+  await w.frame();
+  await w.frame();
+  assert(m.pic.space.depth === null && m.nav.nestNow() === 1, "depth not known: 1 level");
+  assert.deepEqual(w.core.unfolds.at(-1), ["Projects", "notes"], "1 level: the home's folders asked for with their files, not Desktop nor .git");
+  assert(card("Projects").kind === "card" && card("notes").kind === "card" && card("Desktop").kind === "folded", "Desktop stays folded (macOS guards it)");
+  assert(card("Projects/comet").kind === "folded", "the next level a field of dots");
+  await w.key(">", { key_char: ">" });
+  await w.frame();
+  assert(m.nav.nestNow() === 2 && w.core.unfolds.at(-1).includes("Projects/comet") && card("Projects/comet").kind === "card", "> opens a level more");
+  await w.key(">", { key_char: ">" });
+  assert(m.nav.nestNow() === 2 && text(w.byId("hint-text")).startsWith("2 levels of boxes: as deep as the folders in ~ go"), "no more folders: > says so");
+  await w.click("dir:Desktop");
+  assert(m.nav.folder === "Desktop" && w.core.unfolds.at(-1)[0] === "Desktop", "entering Desktop opens it (macOS may ask the owner then)");
+  noErrors(w);
+  pass("the keys' table: every key runs its entry, spelled as typed (< > | from their characters, whatever shift does), ⌘ chords left to Herdr, i only in a pane; the hint line lists the table's keys per form; a home space (space.depth null): the nesting starts at 1, > opens a level at a time while there are more folders, the guarded folders stay folded until entered");
+}
+
+// ---- part M2's review: what Herdr does that the first checks didn't model ----------------------------------
+{
+  // A press in a pane goes on to Herdr's wrapper around the mod pane, which makes it the focused pane (so ^b x and
+  // Herdr's other pane keys then act on it, not the terminal beside it); in the layout the press stops at the
+  // monitor (its block drags the window).
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, slot: "p50",
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  for (const id of ["file:src/b.rs", "dir:src", "map-scroll", "comet-hint", "top-gear", "nest-more"]) {
+    w.h.focused = { ...FOCUS };
+    w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    assert.equal(w.h.focused.pane, "p50", `a press on ${id} reaches Herdr's pane wrapper: the comet pane focused`);
+  }
+  assert(w.monitor().kb.is_focused(), "and the monitor has the keyboard");
+  noErrors(w);
+}
+{
+  // q in the layout: serve answers the next waiting for the space (space.open false) before close's own answer;
+  // the copy closing it doesn't open it again.
+  const w = await world({ pics: [FAM], claim: true });
+  const before = w.core.calls.length;
+  await w.key("q", { key_char: "q" });
+  await w.frame(30000);
+  assert(!w.core.calls.slice(before).some(c => c[0] === "open") && !w.core.open.has(RIFT), `closed, not opened again: ${w.core.calls.slice(before).map(c => c[0])}`);
+  noErrors(w);
+}
+{
+  // A comet pane alone in its space's only tab (its terminal gone): closing it would close the space (Herdr asks
+  // "Close space?"), so it stays, saying the monitor is closed. Alone in a tab of a space with other tabs: its tab
+  // goes with it.
+  for (const [tabs, closes] of [[[{ id: "tb1", index: 1, name: "1", active: true }], false],
+    [[{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }], true]]) {
+    const panes = [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
+    const w = await world({ spaces: [riftSpace({ tabs })], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false,
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    w.core.open.delete(RIFT);
+    w.core.push({ ...FAM, seq: FAM.seq + 1 });
+    await w.frame();
+    await w.frame();
+    assert.equal(Boolean(w.h.paneClosed?.length), closes, `${tabs.length} tab(s): ${closes ? "closed" : "left"}`);
+    if (!closes) assert.equal(text(w.byId("map-notice")), "This monitor is closedClose this pane with Herdr's own pane close.");
+    noErrors(w);
+  }
+}
+{
+  // The nesting opens only what comet-core folds for being deep (and small): a folder of 120 files and a small
+  // one git ignores, inside the nesting, stay fields of dots (entering one opens it).
+  const D = deep();
+  D.files.splice(D.files.findIndex(f => f.path === "assets"), 0, { path: "app/fixtures", folder: true, folded: true, count: 120, cells: new Array(120).fill(0) },
+    { path: "app/dist", folder: true, folded: true, count: 25, cells: new Array(25).fill(0) });
+  D.files.sort((a, b) => a.path < b.path ? -1 : 1);
+  const w = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D] });
+  const m = w.monitor();
+  await w.frame();
+  assert(!w.core.unfolds.some(u => u.includes("app/fixtures") || u.includes("app/dist")), "not asked for with their files");
+  assert(m.L.cards.find(c => c.path === "app/fixtures").kind === "folded" && m.L.cards.find(c => c.path === "app/dist").kind === "folded", "fields of dots");
+  noErrors(w);
+}
+{
+  // The g chord: a press ends it, and the part under the pointer speaks over it.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor();
+  await w.key("g", { key_char: "g" });
+  await w.hover("file:src/b.rs");
+  assert(text(w.byId("hint-text")).startsWith("src/b.rs"), "a hovered part's words over the chord's");
+  await w.hover("file:src/b.rs", false);
+  assert(text(w.byId("hint-text")).startsWith("g, then s:"), "the chord's words when nothing's hovered");
+  await w.click("file:src/b.rs");
+  assert(!m.nav.chord && m.sel === "file:src/b.rs", "a click ends it");
+  await w.key("j");
+  assert.notEqual(m.sel, "file:src/b.rs", "and the next j moves");
+  noErrors(w);
+}
+{
+  // A short pane: the strip "elsewhere" isn't drawn (no room), nor the nesting's control in a tiny map; nothing
+  // runs past the map's area (clipped). A narrow pane's top bar lets its least needed buttons go (the keys stay).
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [700, 260],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("src", null, cx));
+  await w.frame();
+  assert(!m.L.strip && w.byId("comet-strip-none"), "260 px: no room for the strip");
+  for (const id of ["comet-map", "comet-mapcol", "comet-body", "comet-top"]) assert(has(w.byId(id), "overflow_hidden"), `${id} clips`);
+  w.fire(w.byId("comet-map"), "on_size_change", { width: 680, height: 60 });
+  await w.frame();
+  assert(!w.byId("comet-nest") && w.byId("comet-nest-none"), "a map 60 px tall: no nesting control");
+  await w.resize(700, 900);
+  assert(m.L.strip && w.byId("strip"), "tall again: the strip");
+  w.fire(w.byId("comet-map"), "on_size_change", { width: 680, height: 600 });
+  await w.frame();
+  assert(w.byId("comet-nest"), "and the control");
+  assert(m.L.strip.items.length >= 2, `a pane's strip: narrower boxes, so some fit (${m.L.strip.items.length})`);
+  await w.resize(260, 900);
+  const ids = w.ids(x => x.startsWith("top-"));
+  assert(ids.includes("top-close") && ids.includes("top-alerts") && !ids.includes("top-expand") && !ids.includes("top-missed"), `260 px: ${ids}`);
+  noErrors(w);
+}
+{
+  // Folder after folder: each change asks at once (the call waiting left aside) with a 2 s wait for a while, so a
+  // call left aside lets go of its serve connection soon; never more than 3 in flight at once.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor();
+  let most = 0;
+  const watch = () => { most = Math.max(most, m.asks); };
+  const n0 = nextsOf(w).length;
+  for (let i = 0; i < 6; i++) { S.call(w.root, "event", cx => m.nav.go(i % 2 ? "" : "src", null, cx)); await w.frame(); watch(); }
+  assert(most <= 3, `at most 3 calls in flight (${most})`);
+  await S.advance(2500);
+  await w.frame();
+  const since = nextsOf(w).slice(n0);
+  assert(since.length >= 2 && since.every(c => c[c.indexOf("--wait") + 1] === "2"), `every call since the first change waits 2 s: ${since.map(c => c[c.indexOf("--wait") + 1])}`);
+  // The call made before the first change keeps its 20 s wait; the rest have let go but the loop's own.
+  assert(m.asks <= 2, `the short waits let go (${m.asks} in flight)`);
+  await S.advance(12000);
+  await w.frame();
+  await w.frame(25000);
+  assert.equal(nextsOf(w).at(-1)[nextsOf(w).at(-1).indexOf("--wait") + 1], "20", "a while later: the usual 20 s wait");
+  noErrors(w);
+}
+{
+  // The path's parts: a part under the pointer that the next draw folds into "…" lets go of its words; the first
+  // part has the space's name as the picture has it.
+  const D = deep();
+  D.space.name = "web-renamed";
+  const w = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D], size: [900, 900] });
+  const m = w.monitor();
+  assert(text(w.byId("top-path:")).startsWith("web-renamed"), "the picture's name");
+  S.call(w.root, "event", cx => m.nav.go("app/ui", null, cx));
+  await w.frame();
+  await w.hover("top-path:app");
+  assert(text(w.byId("hint-text")).startsWith("app/ · a folder above"));
+  S.call(w.root, "event", cx => m.nav.go("app/ui/forms/deeper", null, cx));
+  await w.frame();
+  await w.frame(1);
+  await w.frame();
+  const drawn = w.ids(x => x.startsWith("top-path"));
+  assert(drawn.includes("top-path-more") && !drawn.includes("top-path:app"), `at 900 px the path folds app into …: ${drawn}`);
+  assert(!m.hovers.some(h => h.el === "top-path:app") && !text(w.byId("hint-text")).startsWith("app/"), "the part folded into … lets go of its words");
+  noErrors(w);
+}
+{
+  // A pane off screen: no fades ticking (its parts aren't redrawn while its tab isn't shown).
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  w.h.spaces = [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+  await w.frame(1100);
+  const counts = () => [...w.h.renders].filter(([v]) => ["InspPart", "HintPart", "MapPart"].includes(v.constructor.name)).map(([, n]) => n).join();
+  const before = counts();
+  await w.frame(5000);
+  assert.equal(counts(), before, "nothing redrawn off screen");
+  noErrors(w);
+}
+{
+  // a in a pane on the part already picked: the Inspector at once; a pick that goes away takes it with it.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const m = w.monitor();
+  await w.press("file:src/b.rs");
+  S.call(w.root, "event", cx => m.select("out:~/.ssh/id_ed25519", cx));
+  await w.frame();
+  assert(!w.byId("comet-insp"));
+  await w.key("a", { key_char: "a" });
+  assert(w.byId("comet-insp"), "a on the part picked: the Inspector");
+  const less = JSON.parse(JSON.stringify(FAM));
+  less.seq += 1;
+  less.outside = less.outside.filter(o => o.path !== "~/.ssh/id_ed25519");
+  less.alerts = [];
+  w.core.push(less);
+  await w.frame();
+  await w.frame();
+  assert(!m.sel && !m.nav.insp && !w.byId("comet-insp"), "the pick gone: the Inspector too");
+  await w.key("j");
+  assert(m.sel && !w.byId("comet-insp"), "and the next j picks without it");
+  noErrors(w);
+}
+{
+  // The nesting's limit inside a folder: as deep as the folders it lists there go (all listed), not the space's.
+  const D = deep();
+  D.files.push({ path: "zz", folder: true }, { path: "zz/a.ts" });
+  const w = await world({ spaces: [riftSpace({ id: D.space.id })], pics: [D] });
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("zz", null, cx));
+  await w.frame();
+  assert.equal(m.nav.nestMax(), 1, "zz holds no folders: 1 level");
+  await w.key(">", { key_char: ">" });
+  assert(text(w.byId("hint-text")).includes("as deep as the folders in zz/ go"), text(w.byId("hint-text")));
+  noErrors(w);
+}
+{
+  // A pane whose space isn't open as it starts (Herdr brought it back, or it stayed after its monitor was closed):
+  // it checks (open alone), opens nothing, and closes its own pane; alone in its space's only tab, it stays closed.
+  for (const alone of [false, true]) {
+    const panes = [...(alone ? [] : PANES()), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, opened: [],
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    await w.frame(30000);
+    assert(!w.core.calls.some(c => c[0] === "open" && c.includes("--space")) && !w.core.open.has(RIFT), `nothing opened: ${w.core.calls.map(c => c.join(" "))}`);
+    assert.deepEqual(w.h.shared.get("comet.open").spaces, [], "comet.open from the answer");
+    assert.equal(nextsOf(w).length, 0, "no picture asked (it would keep the space watched)");
+    if (alone) assert(!w.h.paneClosed?.length && text(w.byId("map-notice")).startsWith("This monitor is closed"), "alone: it stays, closed");
+    else assert.deepEqual(w.h.paneClosed, [{ pane: "p50", bare: false }], "its own pane closed by its id");
+    noErrors(w);
+  }
+  // In the layout, | before open has answered: not yet (a pane docked then would find its space closed).
+  const w = await world({ pics: [FAM], panes: PANES(), focused: FOCUS, start: false });
+  w.core.sleep.open = 3000;
+  w.open();
+  await w.frame();
+  await w.resize(1800, 1100);
+  await S.advance(200);
+  w.h.ran.length = 0;
+  await w.key("|", { key_char: "|" });
+  assert(!w.h.ran.length && text(w.byId("hint-text")).startsWith("The monitor isn't open yet: | puts it beside"), text(w.byId("hint-text")));
+  await w.frame(3500);
+  await w.key("|", { key_char: "|" });
+  assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus"], "open: | docks");
+  await S.advance(60);
+  noErrors(w);
+}
+{
+  // A failed open that next would say too (no_space): next asked as before, open again only 10 s later.
+  const w = await world({ pics: [CAT], start: false });
+  w.core.spaces.clear();
+  w.open();
+  await w.frame();
+  await w.resize(1800, 1100);
+  await S.advance(6500);
+  await w.frame();
+  const opens = w.core.calls.filter(c => c[0] === "open").length, nexts = nextsOf(w).length;
+  assert(opens === 1 && nexts >= 2, `open once, next ${nexts} times`);
+  await S.advance(6000);
+  assert.equal(w.core.calls.filter(c => c[0] === "open").length, 2, "open again 10 s later");
+  noErrors(w);
+  pass("part M2's review: a press in a pane reaches Herdr's pane wrapper (the pane focused); q's close isn't undone by the picture serve sends first; a pane alone in its space's only tab stays (closing it would close the space); the nesting opens only small deep folders; the g chord ends on a press and the hovered part speaks over it; short and narrow panes: no strip or control without room, everything clipped, the least needed buttons go; folder after folder: 2 s waits a while, at most 3 calls in flight; the path's hovers let go of folded parts, its name the picture's; off screen nothing ticks; a in a pane shows the Inspector, a pick gone takes it; the nesting's limit from the folder's own folders; a pane whose space isn't open as it starts opens nothing (open alone) and closes its pane, or alone in the only tab stays closed; | before open has answered: not yet; a failed open waits 10 s");
+}
+
+// ---- part M2's planted bugs: what the first checks let through ----------------------------------------------
+{
+  // Inside app (comet-core says the deepest file is 6 folders down): the nesting up to 5 (counted from app); the
+  // small deep folds at app/ui/forms open together, a big one (120 files) and a deleted one stay fields, as does one
+  // a level past the nesting; the nesting kept in the place as it changes; every folder on the way named with
+  // --unfold; h from app/ui up to app.
+  const D = deep(), SP = D.space.id;
+  const fold = (path, more = {}) => ({ path, folder: true, folded: true, count: 10, cells: new Array(more.count ?? 10).fill(0), ...more });
+  D.files.push(fold("app/ui/forms/big", { count: 120 }), fold("app/ui/forms/gone", { gone: true }), fold("app/ui/forms/ok"));
+  D.files.sort((a, b) => a.path < b.path ? -1 : 1);
+  const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
+  w.core.depth[SP] = 6;
+  w.core.inside["app/ui/forms/ok"] = [fold("app/ui/forms/ok/next", { count: 3 }), { path: "app/ui/forms/ok/a.ts" }];
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("app", null, cx));
+  await w.frame();
+  await w.frame();
+  assert.equal(m.nav.nestMax(), 5, "inside app: as deep as comet-core says, counted from app (6 - 1)");
+  const asked = w.core.unfolds.at(-1);
+  assert(asked.includes("app/ui/forms/ok") && asked.includes("app/ui/forms/deeper"), `the small ones asked for: ${asked}`);
+  assert(!asked.includes("app/ui/forms/big") && !asked.includes("app/ui/forms/gone"), `not the big one, nor the deleted one: ${asked}`);
+  assert(!asked.includes("app/ui/forms/ok/next"), `nor one a level past the nesting: ${asked}`);
+  assert(nextsOf(w).at(-1).includes("--after"), `then it waits for something new again: ${nextsOf(w).at(-1).join(" ")}`);
+  await w.key(">", { key_char: ">" });
+  assert.equal(w.h.shared.get(`comet.place.${SP}`)?.nest, 4, "the nesting kept as it changes");
+  S.call(w.root, "event", cx => m.nav.go("app/ui/forms", null, cx));
+  // (Three calls in flight by now, two of them left aside: the new one waits for the loop's own, a 2 s wait.)
+  await w.frame(2100);
+  assert.deepEqual(w.core.unfolds.at(-1).slice(0, 3), ["app", "app/ui", "app/ui/forms"], `every folder on the way: ${w.core.unfolds.at(-1)}`);
+  S.call(w.root, "event", cx => m.nav.go("app/ui", null, cx));
+  await w.frame();
+  await w.key("h");
+  assert(m.nav.folder === "app" && m.sel === "dir:app/ui", `h from app/ui: app, app/ui picked (${m.nav.folder}, ${m.sel})`);
+  noErrors(w);
+}
+{
+  // A level of deep folds holding more files together than the map draws (9 of 40 and deeper's 7: 367): all of it
+  // stays fields of dots.
+  const D = deep(), SP = D.space.id;
+  for (let i = 0; i < 9; i++) D.files.push({ path: `app/ui/forms/p${i}`, folder: true, folded: true, count: 40, cells: new Array(40).fill(0) });
+  D.files.sort((a, b) => a.path < b.path ? -1 : 1);
+  const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("app", null, cx));
+  await w.frame();
+  await w.frame();
+  assert(w.core.unfolds.at(-1).join() === "app" && !w.core.unfolds.some(u => u.includes("app/ui/forms/p0")), `the level never asked for: ${w.core.unfolds.map(u => u.join(" "))}`);
+  noErrors(w);
+}
+{
+  // The folder budget: past 60 folder boxes the open folder with the most folders under it folds first (vendor,
+  // 50 of them), then the next (lib0, 5): the other nine stay open.
+  const P = { seq: 5, at: FAM.at, space: { ...FAM.space }, files: [], outside: [], procs: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  for (let i = 0; i < 10; i++) {
+    P.files.push({ path: `lib${i}`, folder: true });
+    for (let j = 0; j < 5; j++) P.files.push({ path: `lib${i}/s${j}`, folder: true }, { path: `lib${i}/s${j}/f.rs` });
+  }
+  P.files.push({ path: "vendor", folder: true });
+  for (let k = 0; k < 50; k++) P.files.push({ path: `vendor/v${String(k).padStart(2, "0")}`, folder: true }, { path: `vendor/v${String(k).padStart(2, "0")}/f.rs` });
+  const w = await world({ pics: [P], size: [2600, 1300] });
+  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
+  assert(card("vendor").kind === "folded" && card("lib0").kind === "folded" && card("lib1").kind === "card" && card("lib9").kind === "card",
+    `vendor and lib0 folded: ${m.L.cards.filter(c => c.kind === "folded" && !c.path.includes("/")).map(c => c.path)}`);
+  assert(m.L.cards.filter(c => c.kind === "card").length <= 60, "at most 60 folder boxes");
+  noErrors(w);
+}
+{
+  // A deep fold asked for that turns out to hold more files than the map draws (comet-core counted 7, its listing
+  // has 400): the box budget folds it again, and it isn't asked for again while here.
+  const D = deep(), SP = D.space.id, DEEPER = "app/ui/forms/deeper";
+  const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
+  w.core.inside[DEEPER] = Array.from({ length: 400 }, (_, i) => ({ path: `${DEEPER}/f${String(i).padStart(3, "0")}.ts` }));
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("app", null, cx));
+  for (let i = 0; i < 4; i++) await w.frame();
+  assert(w.core.unfolds.some(u => u.includes(DEEPER)), "asked for once");
+  assert(!w.core.unfolds.at(-1).includes(DEEPER) && !w.core.unfolds.at(-2).includes(DEEPER), `then no more: ${w.core.unfolds.slice(-3).map(u => u.join(" "))}`);
+  noErrors(w);
+}
+{
+  // q, then the copy ends (q's layout switch ends it): the place stays forgotten (the copy's end writes nothing
+  // over it); comet.open carries the unseen alerts (RAM's red dot).
+  const w = await world({ pics: [FAM], claim: true, start: false });
+  w.core.unseen[RIFT] = 2;
+  w.open();
+  await w.frame();
+  await w.resize(1800, 1100);
+  await S.advance(200);
+  assert.equal(w.h.shared.get("comet.open")?.spaces?.[0]?.unseen, 2, "comet.open: rift, 2 unseen");
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("src", null, cx));
+  await w.frame();
+  await w.key("j");
+  assert(m.sel && w.h.shared.get(`comet.place.${RIFT}`).sel === null, "(a pick alone waits for the copy's end)");
+  await w.key("q", { key_char: "q" });
+  await w.frame();
+  await S.closeCopy(w.root);
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null }, "forgotten but the nesting, after the copy's end too");
+}
+{
+  // An open that failed (no_space, Herdr's list just behind: open again 10 s later), then q while close is slow:
+  // nothing opens the monitor again while it's closing, whatever pictures come meanwhile.
+  const w = await world({ pics: [FAM], claim: true, start: false });
+  w.core.spaces.delete(RIFT);
+  w.open();
+  await w.frame();
+  await w.resize(1800, 1100);
+  w.core.spaces.add(RIFT);
+  await S.advance(5000);
+  await w.frame();
+  assert(w.monitor().state === "ok" && !w.monitor().nav.opened, "(open failed; the pictures came all the same)");
+  w.core.sleep.close = 9500;
+  const n = w.core.calls.length;
+  await w.key("q", { key_char: "q" });
+  for (let i = 0; i < 4; i++) { w.core.push({ ...FAM, seq: FAM.seq + 1 + i }); await S.advance(2000); await w.frame(); }
+  assert(w.monitor().nav.closing && !w.core.calls.slice(n).some(c => c[0] === "open"), `nothing opened while closing: ${w.core.calls.slice(n).map(c => c[0])}`);
+  noErrors(w);
+}
+{
+  // The layout's monitor closed by something else (comet-core close from a shell): the layout, which the owner is
+  // looking at, opens it again, at most once in 10 s however many pictures say it's closed.
+  const w = await world({ pics: [FAM], claim: true });
+  const opens = () => w.core.calls.filter(c => c[0] === "open").length;
+  assert.equal(opens(), 1);
+  for (let i = 0; i < 6; i++) { w.core.open.delete(RIFT); w.core.push({ ...FAM, seq: FAM.seq + 1 + i }); await S.advance(500); await w.frame(); }
+  assert.equal(opens(), 2, "opened again once in 3 s");
+  noErrors(w);
+}
+const P50 = () => [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } });
+{
+  // A pane: it doesn't take the keyboard as it starts; a popup closing (comet.kb newer) gives it the keyboard only
+  // while it's Herdr's focused pane; Esc with nothing to clear and the terminal it was beside gone: says so, and
+  // focuses nothing.
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false, slot: "p50", shared: TOK() });
+  const m = w.monitor();
+  await S.advance(500);
+  await w.frame();
+  assert(!m.kb.is_focused(), "not as it starts (the terminal keeps the keyboard)");
+  S.setShared("comet.kb", { at: Date.now() + 1 });
+  await w.frame();
+  await S.advance(1);
+  assert(!m.kb.is_focused(), "comet.kb while the terminal is the focused pane: the keyboard stays there");
+  await w.press("map-scroll");
+  assert(m.kb.is_focused(), "a press takes it");
+  w.h.keyboard = null;
+  await S.advance(5);
+  S.setShared("comet.kb", { at: Date.now() });
+  await w.frame();
+  await S.advance(1);
+  assert(m.kb.is_focused(), "comet.kb while it's the focused pane: the keyboard back");
+  w.h.panes = w.h.panes.filter(p => p.pane !== "p1");
+  w.h.ran.length = 0;
+  await w.key("escape");
+  assert(!w.h.ran.some(x => x.name === "pane.focus") && text(w.byId("hint-text")).startsWith("Click the terminal to type there"), text(w.byId("hint-text")));
+  noErrors(w);
+}
+{
+  // A pane's Inspector over the map, then the folder shown deleted (back at the top, nothing picked): no Inspector.
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false, slot: "p50", shared: TOK() });
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("src", null, cx));
+  await w.frame();
+  await w.click("file:src/b.rs");
+  assert(w.byId("comet-insp"), "the Inspector over the map");
+  const P = JSON.parse(JSON.stringify(FAM));
+  P.seq += 1;
+  P.files = P.files.filter(f => f.path !== "src" && !f.path.startsWith("src/"));
+  w.core.push(P);
+  await w.frame();
+  await w.frame();
+  assert(m.nav.folder === "" && !m.sel && !w.byId("comet-insp"), "src gone: back at the top, no Inspector");
+  noErrors(w);
+}
+{
+  // A pane Herdr closed (its own pane close): as its copy ends, its entry leaves comet.panes (the others stay).
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p60", space: "sp2", beside: "p9" } } } });
+  w.h.panes = w.h.panes.filter(p => p.pane !== "p50");
+  await S.closeCopy(w.root);
+  assert.deepEqual(Object.keys(w.h.shared.get("comet.panes")), ["tok2"], "its entry dropped");
+}
+{
+  // A pane's strip: boxes narrower than the layout's (so a pane beside a terminal shows some).
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false, size: [700, 900], shared: TOK() });
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("src", null, cx));
+  await w.frame();
+  assert(m.L.strip.items.length && m.L.strip.items.every(x => x.w === w.mod.look.STRIP_BW_PANE), `${m.L.strip.items.map(x => x.w)}`);
+  noErrors(w);
+}
+{
+  // Herdr busy, making the pane 180 ms after the split: the docker keeps looking (every 50 ms, 2 s at most).
+  const w = await world({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
+  w.h.commandLag = 180;
+  w.h.ran.length = 0;
+  await w.key("|", { key_char: "|" });
+  await S.advance(400);
+  await w.frame();
+  assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus", "layout.switch"], "found, recorded, then the switch");
+  assert.equal(w.h.shared.get("comet.panes")?.[w.h.ran[0].args.props.dock]?.pane, w.h.splits.at(-1).pane);
+  noErrors(w);
+}
+{
+  // Another space's monitor already a pane in that tab (listed first): the pane recorded is the new one.
+  const panes = [{ pane: "p40", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }, ...PANES()];
+  const w = await world({ pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram", "comet.panes": { old: { pane: "p40", space: "sp2", beside: "p1" } } } });
+  await w.key("|", { key_char: "|" });
+  await S.advance(60);
+  const token = w.h.ran.find(x => x.name === "pane.split").args.props.dock, made = w.h.splits.at(-1).pane;
+  assert(made !== "p40" && w.h.shared.get("comet.panes")[token]?.pane === made, `the new pane recorded, not api's: ${JSON.stringify(w.h.shared.get("comet.panes"))}`);
+  noErrors(w);
+}
+{
+  // The strip: a sensitive file alone, even beside other touched files of its folder; a process whose last file is
+  // inside a folded folder on the strip sits on that box; a step from the strip to the map draws no trail across.
+  const P = JSON.parse(JSON.stringify(FAM)), at = FAM.at, kiro = FAM.procs.find(p => p.name === "kiro");
+  P.files.splice(P.files.findIndex(f => f.path === "src/a.rs"), 0,
+    { path: "src/fs", folder: true }, { path: "src/fs/a.rs", did: "write", last: at - 500, score: 3 }, { path: "src/fs/key.pem", sensitive: true, did: "read", last: at - 700, score: 1 },
+    { path: "src/net", folder: true }, { path: "src/net/tcp.rs", did: "read", last: at - 100, score: 2 });
+  const RUSTC = "9200@1796731729000", RG = "9100@1796731729000";
+  P.procs.push({ ...kiro, id: RUSTC, pid: 9200, name: "rustc", at: "target/debug/deps/x.rlib", trail: [["target/debug/deps/x.rlib", at - 50]], parent: null, count: 1 },
+    { ...kiro, id: RG, pid: 9100, name: "rg", at: "src/net/tcp.rs", trail: [["src/fs/a.rs", at - 600], ["src/net/tcp.rs", at - 100]], parent: null, count: 1 });
+  const w = await world({ pics: [P], claim: true, size: [2600, 1100] });
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("src/net", null, cx));
+  await w.frame();
+  const S0 = m.L.strip, key = S0.items.find(x => x.path === "src/fs/key.pem");
+  assert(key && key.sensitive && !key.group, `the sensitive file alone: ${S0.items.map(x => x.path)}`);
+  assert(S0.items.some(x => x.path === "src/fs/a.rs" && !x.group), "src/fs's other file alone too (one left in its group)");
+  assert.equal(S0.circles.find(c => c.id === RUSTC)?.on.path, "target", "rustc (in target/debug) on the strip's target");
+  assert(!m.L.trails.some(t => t.id === RG), "rg's step from src/fs (on the strip) to tcp.rs: no trail across");
+  noErrors(w);
+}
+{
+  // A pane's path keeps clear of the middle of its top bar (Herdr's grip for moving panes): at 700 px the path to
+  // app/ui/forms/deeper (about 350 px) folds into … though the bar has about 510 px for it.
+  const D = deep(), SP = D.space.id, LONG = "app/ui/forms/deeper";
+  const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
+    { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D], props: { space: SP, dock: "tok1" }, panes,
+    focused: { ...FOCUS, space: SP }, claim: false, size: [700, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: SP, beside: "p1" } } } });
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go(LONG, null, cx));
+  await w.frame();
+  await w.frame();
+  assert(w.byId("top-path-more"), `folded: ${w.ids(x => x.startsWith("top-path"))} (${LONG})`);
+  noErrors(w);
+}
+{
+  // The nesting's control: at the deepest its › does nothing (no click), at 1 its ‹ likewise.
+  const D = deep(), SP = D.space.id;
+  const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
+  const m = w.monitor();
+  while (m.nav.nestNow() < m.nav.nestMax()) await w.key(">", { key_char: ">" });
+  assert(!w.byId("nest-more").handlers.on_click && w.byId("nest-fewer").handlers.on_click, `at the deepest (${m.nav.nestNow()}): › no click, ‹ one`);
+  while (m.nav.nestNow() > 1) await w.key("<", { key_char: "<" });
+  assert(!w.byId("nest-fewer").handlers.on_click && w.byId("nest-more").handlers.on_click, "at 1: ‹ no click, › one");
+  noErrors(w);
+  pass("part M2's planted bugs: inside a folder the nesting counted from it, the small deep folds of a level opened together (not a big, a deleted or a too deep one), a level over the box budget left folded, a fold that turns out too big not asked for again; every folder on the way named; h up one level; the nesting kept as it changes; the place forgotten after q and the copy's end; comet.open's unseen counts; nothing opened while closing; the layout reopens a monitor closed elsewhere at most once in 10 s; a pane takes the keyboard neither as it starts nor on comet.kb while the terminal is focused; Esc with its terminal gone says so; a pane's Inspector goes with the folder shown; a closed pane's entry dropped as its copy ends; a pane's strip narrower; docking waits for a busy Herdr and records the new pane, not an older one; the folder budget folds the folder with the most folders first; after a change's call the loop waits with --after again; a sensitive file alone on the strip, a circle in a folded folder there, no trail across; a pane's path clear of Herdr's grip; the control's ends do nothing");
 }
 
 // ---- the stub refuses what Herdr refuses -------------------------------------------

@@ -8,6 +8,7 @@
 import {
   TW, TH, HG, VG, PAD, TITLE, BPAD, FRAME_IN, FRAME_TITLE, FRAME_BOTTOM, BAND_GAP, BAND_TITLE, BAND_BOTTOM,
   OTW, OTH, PITCH, STEP, HEAD_GAP, U, VIOLET, WHITE, GRAY, OTHERS, KIND, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS,
+  STRIP_H, STRIP_BW, STRIP_BH, STRIP_TITLE, STRIP_PAD, STRIP_BW_PANE, STRIP_TITLE_PANE,
   bright, share, baseName, parentOf, mix, textW,
 } from "./look.js";
 
@@ -24,7 +25,7 @@ const RANK = { read: 1, write: 2, new: 3 };
 export const most = (a, b) => (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a;
 
 // The project as a tree of folders, from the picture's files (each folder
-// before its files, both in name order).
+// before its files, both in name order). Its `byPath` holds every folder by its path.
 export function tree(files) {
   const root = { path: "", entry: null, dirs: [], files: [] }, byPath = new Map([["", root]]);
   for (const e of files ?? []) {
@@ -35,8 +36,15 @@ export function tree(files) {
       up.dirs.push(d);
     } else up.files.push(e);
   }
+  root.byPath = byPath;
   return root;
 }
+// A path's folders from the top, itself last: "src/net" gives ["src", "src/net"] ("" none).
+export const prefixes = p => { const parts = String(p ?? "").split("/").filter(Boolean); return parts.map((_, i) => parts.slice(0, i + 1).join("/")); };
+// How many folders deep PATH is below the space's folder ("" 0, "src" 1, "src/net" 2).
+export const depthOf = p => String(p ?? "").split("/").filter(Boolean).length;
+// Whether P is the folder F or under it ("" holds everything).
+export const under = (p, f) => !f || p === f || String(p).startsWith(f + "/");
 // Every file under folder node N, deepest included.
 function filesUnder(n, out = []) {
   for (const f of n.files) out.push(f);
@@ -56,8 +64,8 @@ function countMore(n) {
   return n.dirs.some(d => d.entry?.folded ? Boolean(d.entry.more) || d.entry.count === null : countMore(d));
 }
 
-// What a folder the owner folded (h) shows: its files' count and dots, as
-// the engine works them out for the folders it folds (picture.rs folded()).
+// What a folder the layout folds (a budget, the nesting) shows: its files' count and dots, as the engine works
+// them out for the folders it folds (picture.rs folded()); `mine`: folded here, not by comet-core (nav.js byEngine).
 function foldMine(n, now) {
   const files = filesUnder(n).filter(f => !f.gone), cells = Math.min(300, files.length), v = new Array(cells).fill(0);
   let did = null, last = null, score = 0;
@@ -110,28 +118,109 @@ function backFromEnd(p, c, q, from, gap, n) {
   return { total, out, tOf: s => { let j = 1; while (j < k && cum[j] < s) j++; return ((j - 1) + (s - cum[j - 1]) / ((cum[j] - cum[j - 1]) || 1)) / k; } };
 }
 
+const STRIP_GAP = 10 * U;
+/**
+ * The strip "elsewhere in <space>" while the folder F is shown (the redesign's part M2): what's touched in the
+ * rest of the project, in one row of boxes along the bottom of the map's area (it doesn't zoom or move, so its
+ * places are its own, from its left top). Grouped as the outside area groups (DESIGN.md RD-14's rule): each
+ * touched file, or folded folder, under the first folder on its path that isn't one of F's own parents (inside
+ * src/net, src/main.rs alone, src/fs/a.rs under src/fs, target under target); a group of several as that
+ * folder's box with how many; a sensitive file alone. Sensitive first, then the newest touch; what doesn't fit
+ * the row is one "+N more" box. W: the strip's width. Its `where(PATH)` is the box a path shows in.
+ */
+export function stripOf(pic, F, now, w, isSensitive = e => Boolean(e?.sensitive), compact = false) {
+  const ups = new Set(["", ...prefixes(F)]);
+  const keyOf = p => { for (const q of prefixes(p)) if (!ups.has(q)) return q; return p; };
+  const groups = new Map(), lone = [];
+  for (const e of pic.files ?? []) {
+    if (!e || typeof e.path !== "string" || under(e.path, F) || (e.folder && !e.folded) || !e.did) continue;
+    if (isSensitive(e)) { lone.push({ key: e.path, members: [e] }); continue; }
+    const k = keyOf(e.path);
+    (groups.get(k) ?? groups.set(k, { key: k, members: [] }).get(k)).members.push(e);
+  }
+  const all = [...lone, ...groups.values()].map(g => {
+    if (g.members.length === 1) {
+      const e = g.members[0];
+      return { key: g.key, path: e.path, folder: Boolean(e.folder), group: false, touched: 1, entry: e, members: [e.path], sensitive: isSensitive(e) };
+    }
+    // Several in one folder: its box, what was done most, the newest touch, the scores added, who touched them.
+    let did = null, last = 0, score = 0;
+    const who = new Map();
+    for (const e of g.members) {
+      did = did ? most(did, e.did) : e.did;
+      last = Math.max(last, e.last ?? 0);
+      score += e.score ?? 0;
+      for (const [id, d, k, t] of e.who ?? []) {
+        const x = who.get(id) ?? [id, d, 0, t];
+        x[1] = most(x[1], d); x[2] += k; x[3] = Math.max(x[3], t);
+        who.set(id, x);
+      }
+    }
+    const entry = { path: g.key, folder: true, did, last, score: Math.round(score * 100) / 100, who: [...who.values()].sort((a, b) => b[3] - a[3]),
+      gone: g.members.every(e => e.gone) ? g.members[0].gone : null };
+    return { key: g.key, path: g.key, folder: true, group: true, touched: g.members.length, entry, members: g.members.map(e => e.path), sensitive: false };
+  });
+  all.sort((a, b) => Number(b.sensitive) - Number(a.sensitive) || (b.entry.last ?? 0) - (a.entry.last ?? 0) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  // (A pane's strip is narrower: its title one word, its boxes smaller, so a pane beside a terminal shows some.)
+  const BW = compact ? STRIP_BW_PANE : STRIP_BW, x0 = STRIP_PAD + (compact ? STRIP_TITLE_PANE : STRIP_TITLE), y0 = (STRIP_H - STRIP_BH) / 2;
+  const fits = Math.max(0, Math.floor((w - x0 - STRIP_PAD + STRIP_GAP) / (BW + STRIP_GAP)));
+  const kept = all.length > fits ? all.slice(0, Math.max(0, fits - 1)) : all;
+  const top = all.reduce((t, x) => Math.max(t, x.entry.score ?? 0), 0);
+  const S = { w, h: STRIP_H, items: [], more: null, circles: [], byPath: new Map(), all: all.length, compact };
+  kept.forEach((x, i) => {
+    const e = x.entry, s = e.did ? bright(now - (e.last ?? 0)) : 0;
+    const it = { kind: "else", id: `else:${x.path}`, path: x.path, name: x.path, x: x0 + i * (BW + STRIP_GAP), y: y0, w: BW, h: STRIP_BH,
+      entry: e, did: e.did ?? null, s, hot: Boolean(e.did) && now - (e.last ?? 0) < 1000, bar: share(e.score ?? 0, top), folder: x.folder, group: x.group,
+      touched: x.touched, count: x.group ? null : e.folded ? (e.count === null ? null : e.count ?? 0) : null, more: Boolean(e.more), folded: Boolean(e.folded),
+      sensitive: x.sensitive, gone: e.gone ?? null, members: x.members, depth: 2 };
+    S.items.push(it);
+    for (const p of x.members) S.byPath.set(p, it);
+    S.byPath.set(x.path, it);
+  });
+  if (kept.length < all.length) {
+    const i = kept.length;
+    S.more = { id: "smore", kind: "smore", count: all.length - kept.length, x: x0 + i * (BW + STRIP_GAP), y: y0, w: Math.min(BW, Math.max(0, w - STRIP_PAD - x0 - i * (BW + STRIP_GAP))), h: STRIP_BH };
+    for (const x of all.slice(kept.length)) for (const p of [...x.members, x.path]) S.byPath.set(p, S.more);
+  }
+  // A path's box: its own (a member, or the group's folder), else the box of the folded folder it's in.
+  S.where = p => {
+    if (p == null || under(p, F)) return null;
+    for (let q = p; q; q = parentOf(q)) { const it = S.byPath.get(q); if (it) return it; }
+    return null;
+  };
+  return S;
+}
+
 /**
  * The map's layout for picture PIC.
- * O: { width: the room for the map (design px), folded: paths the owner folded (h),
- *      open: paths the owner unfolded (l) that the box budget mustn't fold while others can, now: ms }
+ * O: { width: the room for the map (design px), root: the folder shown ("" the space's folder; nav.js), nest:
+ *      how many levels of folders below it are boxes (deeper ones are folded: fields of dots; no limit when
+ *      left out), stripW: the width of the strip "elsewhere" (shown while ROOT isn't ""), now: ms }
+ * A ROOT that isn't a folder of the picture lays out the space's folder, with `missing` set.
  */
 export function layout(pic, o = {}) {
-  const now = o.now ?? pic.at ?? 0, folded = new Set(o.folded ?? []), open = o.open ?? new Set();
+  // (The folders the layout folds: the box budget's and the folder budget's.)
+  const now = o.now ?? pic.at ?? 0, folded = new Set();
+  const nest = Number.isFinite(o.nest) && o.nest >= 1 ? o.nest : Infinity;
   const room = Math.max(CARD_MIN + 2 * FRAME_IN, o.width ?? 1200);
   const L = { w: 0, h: 0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: [], byPath: new Map(), more: [],
-    frame: null, band: null, seq: pic.seq, at: pic.at };
-  const root = tree(pic.files);
-  // The box budget: beyond BOX_BUDGET file boxes the biggest folders fold
-  // (the ones the owner opened with l last), so one draw stays quick.
+    frame: null, band: null, seq: pic.seq, at: pic.at, root: "", missing: false, nest, strip: null };
+  const top = tree(pic.files), asked = String(o.root ?? "");
+  const root = (asked && top.byPath.get(asked)) || top;
+  L.root = root === top ? "" : asked;
+  L.missing = Boolean(asked) && root === top;
+  // How many levels below the folder shown each folder is (its own folders 1).
+  const rel = new Map([[root, 0]]);
+  { const walk = n => { for (const d of n.dirs) { rel.set(d, rel.get(n) + 1); walk(d); } }; walk(root); }
+  const nested = d => (rel.get(d) ?? 0) > nest;
+  // The box budget: beyond BOX_BUDGET file boxes the biggest folders fold, so one draw stays quick.
   const auto = new Set();
   {
-    const dirs = [], walk = n => { for (const d of n.dirs) if (!d.entry?.folded) { dirs.push(d); walk(d); } };
+    const dirs = [], walk = n => { for (const d of n.dirs) if (!d.entry?.folded && !nested(d)) { dirs.push(d); walk(d); } };
     walk(root);
-    const shown = n => folded.has(n.path) || auto.has(n.path) ? 0 : n.files.length + n.dirs.reduce((a, d) => a + (d.entry?.folded ? 0 : shown(d)), 0);
+    const shown = n => folded.has(n.path) || auto.has(n.path) ? 0 : n.files.length + n.dirs.reduce((a, d) => a + (d.entry?.folded || nested(d) ? 0 : shown(d)), 0);
     const size = new Map(dirs.map(d => [d, filesUnder(d).length]));
-    // (A folder the owner opened stays open while others can fold, unless it's too big to draw by itself.)
-    const kept = d => open.has(d.path) && size.get(d) <= BOX_BUDGET;
-    const order = [...dirs].sort((a, b) => Number(kept(a)) - Number(kept(b)) || size.get(b) - size.get(a) || (a.path < b.path ? -1 : 1));
+    const order = [...dirs].sort((a, b) => size.get(b) - size.get(a) || (a.path < b.path ? -1 : 1));
     for (const d of order) {
       if (shown(root) <= BOX_BUDGET) break;
       if (!folded.has(d.path) && !auto.has(d.path) && ![...auto].some(x => d.path.startsWith(x + "/"))) auto.add(d.path);
@@ -139,7 +228,7 @@ export function layout(pic, o = {}) {
     for (const x of auto) folded.add(x);
     // The folder budget: past FOLDER_BUDGET folder boxes, the open folder with the most of them
     // under it folds, again and again (each fold hides all of them).
-    const shut = d => Boolean(d.entry?.folded) || folded.has(d.path);
+    const shut = d => Boolean(d.entry?.folded) || folded.has(d.path) || nested(d);
     const under = n => n.dirs.reduce((a, d) => a + 1 + (shut(d) ? 0 : under(d)), 0);
     for (let total = under(root); total > FOLDER_BUDGET;) {
       let best = null, most = 0;
@@ -160,7 +249,7 @@ export function layout(pic, o = {}) {
   const topOf = (list, keep) => { let t = 0; for (const f of list) if (keep(f)) t = Math.max(t, f.score ?? 0); return t; };
   const topFile = topOf(all, f => !f.folder), topDir = topOf(all, f => f.folder), topOut = topOf(pic.outside ?? [], () => true);
 
-  const isFolded = n => Boolean(n.entry?.folded) || folded.has(n.path);
+  const isFolded = n => Boolean(n.entry?.folded) || folded.has(n.path) || nested(n);
   // Sensitive: as the engine marks it (outside the project, and in it: a .env), or a file with an
   // alert (a file the engine's list doesn't name, touched: an alert all the same).
   const alerted = new Set((pic.alerts ?? []).map(a => a.path));
@@ -177,14 +266,18 @@ export function layout(pic, o = {}) {
     if (depth > 0 && isFolded(n)) return measureFolded(n, maxW);
     const pad = depth === 0 ? FRAME_IN : PAD, top = depth === 0 ? FRAME_TITLE : TITLE, bottom = depth === 0 ? FRAME_BOTTOM : BPAD;
     const inner = Math.max(TW, maxW - 2 * pad);
+    // The folder shown with more folders than one draw holds (node_modules entered): the first ones, then one
+    // box saying how many more (its folders can't fold: it's the frame).
+    const list = depth === 0 && n.dirs.length > FOLDER_BUDGET ? n.dirs.slice(0, FOLDER_BUDGET - 1) : n.dirs, extra = n.dirs.length - list.length;
     // The project's folded folders stack in a column on the right, beside
     // its other folders (the mockup's target and .git), when there's room.
-    const shut = n.dirs.filter(isFolded), open = n.dirs.filter(d => !isFolded(d));
+    const shut = list.filter(isFolded), open = list.filter(d => !isFolded(d));
     const colW = Math.max(CARD_MIN, Math.min(520 * U, inner * 0.3));
     const side = depth === 0 && shut.length > 0 && open.length > 0 && inner >= colW + CARD_GAP_X + CARD_MIN;
     const left = side ? inner - colW - CARD_GAP_X : inner;
     const dirs = side ? open : [...open, ...shut];
     const subs = dirs.map(d => measure(d, left, depth + 1));
+    if (extra) subs.push({ more: extra, w: CARD_MIN, h: TITLE + 3 * PITCH + BPAD });
     // Folder boxes in rows (shelves); a row's boxes take its height, and its
     // folded ones share what's left of its width.
     const rows = [];
@@ -267,16 +360,20 @@ export function layout(pic, o = {}) {
     L.fields.push({ id: `field:${it.path}`, path: it.path, x: fx, y: fy, w: fw, h: fh, runs, lit, color, dots, pitch, s: it.s });
   }
   function place(m, x, y) {
+    if (m.more) {
+      L.more.push({ id: "more:dirs", kind: "more", count: m.more, x, y, w: m.w, h: m.h, what: L.root ? `folders in ${L.root}/ itself` : "folders in the project's own folder" });
+      return;
+    }
     const n = m.n, depth = m.depth ?? 0;
     if (depth === 0) {
-      L.frame = { x, y, w: m.w, h: m.h, title: pic.space?.folder ?? "" };
+      L.frame = { x, y, w: m.w, h: m.h, title: L.root ? `${pic.space?.folder ?? ""}/${L.root}` : pic.space?.folder ?? "" };
     } else {
       const e = m.folded ? m.e : (n.entry ?? { path: n.path, folder: true });
       const did = e.did ?? null, s = did ? bright(now - (e.last ?? 0)) : 0;
       const it = item({ kind: m.folded ? "folded" : "card", id: `dir:${n.path}`, path: n.path, name: baseName(n.path), x, y, w: m.w, h: m.h,
         entry: e, did, s, hot: Boolean(did) && now - (e.last ?? 0) < 1000, bar: share(e.score ?? 0, topDir), depth,
         count: m.folded ? (e.count === null ? null : e.count ?? 0) : countUnder(n), more: m.folded ? Boolean(e.more) : countMore(n), gone: e.gone ?? null,
-        mine: Boolean(e.mine) && !auto.has(n.path), auto: auto.has(n.path), node: n });
+        auto: auto.has(n.path), nested: m.folded && !n.entry?.folded && nested(n), node: n });
       L.cards.push(it);
       if (m.folded) { placeField(it); return; }
     }
@@ -286,7 +383,7 @@ export function layout(pic, o = {}) {
     if (list.length < n.files.length) {
       const i = list.length;
       L.more.push({ id: "more:files", kind: "more", count: n.files.length - list.length, x: x + m.pad + (i % m.cols) * (TW + HG),
-        y: y + m.filesAt + Math.floor(i / m.cols) * (TH + VG), w: TW, h: TH, what: "files in the project's own folder" });
+        y: y + m.filesAt + Math.floor(i / m.cols) * (TH + VG), w: TW, h: TH, what: L.root ? `files in ${L.root}/ itself` : "files in the project's own folder" });
     }
   }
   const frame = measure(root, room, 0);
@@ -314,27 +411,41 @@ export function layout(pic, o = {}) {
   L.h = by + bh;
 
   // ---- circles: at the bottom right of their last file, several on one box side by side.
+  // (While a folder is shown, a circle whose last file is elsewhere in the project sits on the strip's box for
+  // it, L.strip.circles, drawn with the strip; the folder shown itself (a folded folder's own box, as comet-core
+  // may name it) anchors at the frame's bottom right.)
+  const frameSpot = L.root ? { kind: "frame", id: "frame", x: L.frame.x, y: L.frame.y, w: L.frame.w, h: L.frame.h } : null;
+  if (L.root && o.strip !== false) L.strip = stripOf(pic, L.root, now, Math.max(0, o.stripW ?? room), isSensitive, Boolean(o.compact));
   const where = p => {
     if (p == null) return null;
     if (L.byPath.has(p)) return L.byPath.get(p);
-    // A file inside a folder the owner folded shows in that folder's box.
+    // A file inside a folded folder shows in that folder's box.
     for (let up = parentOf(p); up; up = parentOf(up)) { const c = L.byPath.get(up); if (c && c.kind === "folded") return c; }
-    return null;
+    if (frameSpot && under(p, L.root)) return frameSpot;
+    return L.strip?.where(p) ?? null;
   };
   L.where = where;
+  const onStrip = it => it?.kind === "else" || it?.kind === "smore";
   const anchor = it => it.kind === "folded"
     ? { x: it.x + it.w / 2, y: it.y + TITLE + (it.h - TITLE - BPAD) / 2 }
     : { x: it.x + it.w - 28 * U, y: it.y + it.h - 26 * U };
   const alarmed = new Set((pic.alerts ?? []).map(a => a.proc));
-  const onBox = new Map();
+  const onBox = new Map(), onElse = new Map();
   const onMap = pr => pr.running || (pr.ended != null && now - pr.ended < KEEP_MS);
   for (const pr of pic.procs ?? []) {
     if (!onMap(pr)) continue;
     const it = where(pr.at);
     if (!it) continue;
-    const list = onBox.get(it) ?? [];
+    const boxes = onStrip(it) ? onElse : onBox, list = boxes.get(it) ?? [];
     list.push(pr);
-    onBox.set(it, list);
+    boxes.set(it, list);
+  }
+  // On the strip: small circles at the right end of their box, side by side (no tags, no trails: the strip
+  // doesn't zoom or move with the map; the hint line names them).
+  for (const [it, list] of onElse) {
+    const run = [...list.filter(pr => !pr.running), ...list.filter(pr => pr.running)];
+    run.forEach((pr, k) => L.strip.circles.push({ id: pr.id, pr, x: Math.max(it.x + 12 * U, it.x + it.w - 14 * U - k * 20 * U), y: it.y + it.h / 2, on: it,
+      color: familyColor(pr, pic.space?.agents), running: Boolean(pr.running), alert: alarmed.has(pr.id), count: pr.count ?? 1, strip: true }));
   }
   const spot = new Map();
   for (const [it, list] of onBox) {
@@ -373,7 +484,7 @@ export function layout(pic, o = {}) {
     const pts = [];
     for (const [path, t] of pr.trail ?? []) {
       const it = where(path);
-      if (!it) continue;
+      if (!it || onStrip(it)) continue;
       if (pts.length && pts[pts.length - 1].it === it) { pts[pts.length - 1].t = Math.max(pts[pts.length - 1].t, t); continue; }
       pts.push({ it, t, ...anchor(it) });
     }

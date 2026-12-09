@@ -74,8 +74,8 @@
  [
   "the outside band not dashed",
   "draw.js",
-  ".border(1.2 * U).border_dashed()",
-  ".border(1.2 * U)"
+  "rounded(14 * U).bg(BAND_BG).border(1.2 * U).border_dashed()",
+  "rounded(14 * U).bg(BAND_BG).border(1.2 * U)"
  ],
  [
   "no hidden-reads count",
@@ -278,19 +278,19 @@
  [
   "j steps two boxes",
   "main.js",
-  "j: () => this.step(1, cx), down:",
-  "j: () => this.step(2, cx), down:"
+  "next: cx => this.step(1, cx), prev:",
+  "next: cx => this.step(2, cx), prev:"
  ],
  [
   "] includes ended circles",
   "main.js",
-  "const list = (this.L?.circles ?? []).filter(c => c.running).sort(",
-  "const list = (this.L?.circles ?? []).sort("
+  "...(this.L?.strip?.circles ?? [])].filter(c => c.running)",
+  "...(this.L?.strip?.circles ?? [])]"
  ],
  [
   "Esc doesn't clear",
   "main.js",
-  "escape: () => this.clear(cx),",
+  "escape: cx => this.escape(cx),",
   "escape: () => null,"
  ],
  [
@@ -320,8 +320,8 @@
  [
   "a press drags the window",
   "main.js",
-  "    cx.stop_propagation();\n    this.claim(cx);\n  }",
-  "    this.claim(cx);\n  }"
+  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.nav.chord = null;",
+  "    this.nav.chord = null;"
  ],
  [
   "never takes the keyboard",
@@ -350,26 +350,14 @@
  [
   "a double-click opens the file picked before",
   "main.js",
-  "(found.kind === \"file\" || found.kind === \"out\")) { this.select(id, cx); this.edit(cx); return; }",
-  "(found.kind === \"file\" || found.kind === \"out\")) { this.edit(cx); return; }"
- ],
- [
-  "h folds nothing",
-  "main.js",
-  "    this.toggleFold(f.path, true, cx);\n  }\n  unfold(cx) {",
-  "  }\n  unfold(cx) {"
- ],
- [
-  "a click on a folded folder doesn't unfold it",
-  "main.js",
-  "    if (found.kind === \"folded\" && !(this.noUnfold && byEngine(found))) { this.reopen(found, cx); return; }\n",
-  ""
+  "if (n === 2 && isFile(found)) { this.select(id, cx); this.edit(cx); return; }",
+  "if (n === 2 && isFile(found)) { this.edit(cx); return; }"
  ],
  [
   "a step not brought into view",
   "main.js",
-  "    if (reveal) this.mapPart?.scroll?.scroll_to_item(1);",
-  "    if (reveal) this.mapPart?.scroll?.scroll_to_item(0);"
+  "if (it && !it.strip && it.kind !== \"else\") this.mapPart?.scroll?.scroll_to_item(1);",
+  "if (it && !it.strip && it.kind !== \"else\") this.mapPart?.scroll?.scroll_to_item(0);"
  ],
  [
   "the newest alert: the oldest",
@@ -380,32 +368,32 @@
  [
   "the alert count not drawn",
   "draw.js",
-  "  if (T.unseen > 0) kids.push(btn(",
-  "  if (T.unseen > 999) kids.push(btn("
+  "  if (T.unseen > 0) {\n    const w = pane ?",
+  "  if (T.unseen > 999) {\n    const w = pane ?"
  ],
  [
   "missed N not drawn",
   "draw.js",
-  "  if (T.missed > 0) kids.push(h_flex()",
-  "  if (T.missed > 99999) kids.push(h_flex()"
+  "  if (T.missed > 0) {\n    const label",
+  "  if (T.missed > 99999) {\n    const label"
  ],
  [
   "the mark not lit when on",
   "draw.js",
-  ".child(svg(ICON.pin).size(16 * U).text_color(T.always ? CYAN : DIM))",
-  ".child(svg(ICON.pin).size(16 * U).text_color(DIM))"
+  ".child(svg(ICON.pin).size(icon).text_color(T.always ? CYAN : DIM))",
+  ".child(svg(ICON.pin).size(icon).text_color(DIM))"
  ],
  [
   "no room for the window buttons",
   "main.js",
-  "left: mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U,",
-  "left: mac ? 0 : 16 * U,"
+  "const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;",
+  "const left = pane ? PANE_EDGE : mac ? 0 : 16 * U;"
  ],
  [
   "the hint line drops the keys",
-  "main.js",
-  "[\"j k\", \"box\"], [\"[ ]\", \"circle\"],",
-  "[\"[ ]\", \"circle\"],"
+  "keys.js",
+  "does: \"next\", bar: [\"j k\", \"box\"],",
+  "does: \"next\", bar: null,"
  ],
  [
   "settings: a kind not installed switches on",
@@ -494,7 +482,7 @@
  [
   "2 the keyboard not taken back on comet.kb",
   "main.js",
-  "if (kb > this.kbAt) { this.kbAt = kb; cx.timer.after(0, cx => this.claim(cx)); }",
+  "if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }",
   "if (kb > this.kbAt) { this.kbAt = kb; }"
  ],
  [
@@ -512,7 +500,7 @@
  [
   "3 a part gone from the map keeps its words",
   "main.js",
-  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more):|band$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));\n",
+  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));\n",
   ""
  ],
  [
@@ -524,14 +512,14 @@
  [
   "3 a picture keeps a pick that's gone",
   "main.js",
-  "    if (what.map) this.prune();\n",
+  "    if (what.map || what.top) this.prune();\n",
   ""
  ],
  [
   "4 a message under the part's words",
   "main.js",
-  "    if (this.note && Date.now() < this.note.until) return hintLine(",
-  "    if (this.note && !H && Date.now() < this.note.until) return hintLine("
+  "    if (this.note && Date.now() < this.note.until) return line(",
+  "    if (this.note && !H && Date.now() < this.note.until) return line("
  ],
  [
   "4 a message stays over another part's words",
@@ -588,28 +576,10 @@
   "export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 80;"
  ],
  [
-  "7 a folder the budget or the owner folded asked of comet-core",
-  "main.js",
-  "const byEngine = it => it?.kind === \"folded\" && Boolean(it.entry?.folded) && !it.entry?.mine;",
-  "const byEngine = it => it?.kind === \"folded\" && Boolean(it.entry?.folded);"
- ],
- [
-  "7 l opens only comet-core's folds",
-  "main.js",
-  "    this.reopen(f, cx);\n  }\n  // Folded folder IT open again.",
-  "    if (byEngine(f)) this.reopen(f, cx);\n  }\n  // Folded folder IT open again."
- ],
- [
-  "7 an opened folder folds again",
-  "main.js",
-  "    this.open.add(path);\n    this.toggleFold(path, false, cx);",
-  "    this.toggleFold(path, false, cx);"
- ],
- [
-  "7 the budget folds the opened ones first",
-  "layout.js",
-  "Number(kept(a)) - Number(kept(b))",
-  "Number(kept(b)) - Number(kept(a))"
+  "7 a folder the box budget folded taken for comet-core's",
+  "nav.js",
+  "(it?.kind === \"folded\" && Boolean(it.entry?.folded) && !it.entry?.mine)",
+  "(it?.kind === \"folded\" && Boolean(it.entry?.folded))"
  ],
  [
   "7 every file of the project's own folder drawn",
@@ -652,12 +622,6 @@
   "main.js",
   "t=${TMPDIR:-/tmp}; p=${t%/}/",
   "t=$TMPDIR; p=${t%/}/"
- ],
- [
-  "11 h on an outside file: the project's own folder",
-  "main.js",
-  "it.kind === \"file\" ? \"This file is in the project's own folder: nothing to fold\"",
-  "true ? \"This file is in the project's own folder: nothing to fold\""
  ],
  [
   "11 a double-click said on a sensitive file",
@@ -704,26 +668,26 @@
  [
   "13 Linux: room for macOS's buttons",
   "main.js",
-  "left: mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U,",
-  "left: Math.ceil(100 / (this.zoom || 1)),"
+  "const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;",
+  "const left = pane ? PANE_EDGE : Math.ceil(100 / (this.zoom || 1));"
  ],
  [
   "13 Linux: no window buttons",
   "main.js",
-  "buttons: !mac && Boolean(this.buttons) }",
-  "buttons: false }"
+  "buttons: !pane && !mac && Boolean(this.buttons), pane,",
+  "buttons: false, pane,"
  ],
  [
   "13 Linux: drawn buttons where the system draws them",
   "main.js",
-  "buttons: !mac && Boolean(this.buttons) }",
-  "buttons: !mac }"
+  "buttons: !pane && !mac && Boolean(this.buttons), pane,",
+  "buttons: !pane && !mac, pane,"
  ],
  [
   "13 every window button minimizes",
   "draw.js",
-  ".on_click((_e, cx) => act.win(command, cx)));",
-  ".on_click((_e, cx) => act.win(\"window.minimize\", cx)));"
+  ".on_click((_e, cx) => act.win(command, cx)), 30 * U);",
+  ".on_click((_e, cx) => act.win(\"window.minimize\", cx)), 30 * U);"
  ],
  [
   "14 a press between the parts drags the window",
@@ -770,8 +734,8 @@
  [
   "16 a bad picture replaces the good one",
   "main.js",
-  "    const L = layout(pic, { width: this.mapW, folded: this.folded, open: this.open, now: base });\n    const before = this.pic;\n    this.pic = pic;",
-  "    const before = this.pic;\n    this.pic = pic;\n    const L = layout(pic, { width: this.mapW, folded: this.folded, open: this.open, now: base });"
+  "catch (err) { this.pic = before; throw err; }",
+  "catch (err) { throw err; }"
  ],
  [
   "16 a bad picture not said",
@@ -800,14 +764,14 @@
  [
   "U1 --unfold not passed",
   "main.js",
-  "      for (const p of this.unfolded) args.push(\"--unfold\", p);\n",
+  "      for (const p of unfolds) args.push(\"--unfold\", p);\n",
   ""
  ],
  [
   "U2 an unfold waits for the waiting call",
   "main.js",
-  "const a = await Promise.race([core(args, NEXT_TIMEOUT), new Promise(r => { this.wake = r; })]);",
-  "const a = await core(args, NEXT_TIMEOUT);"
+  "const a = await Promise.race([call, new Promise(r => { this.wake = r; })]);",
+  "const a = await call;"
  ],
  [
   "U3 asked at once with --after",
@@ -824,56 +788,14 @@
  [
   "U5 an old comet-core's refusal clears the map",
   "main.js",
-  "      if (!a.ok && a.code === \"bad_args\" && this.unfolded.size) {",
+  "      if (!a.ok && a.code === \"bad_args\" && unfolds.length) {",
   "      if (false) {"
- ],
- [
-  "U6 a folder too big asked for again",
-  "main.js",
-  "        this.unfolded.delete(p);\n        this.open.delete(p);\n",
-  "        this.open.delete(p);\n"
- ],
- [
-  "U7 a folder gone still asked for",
-  "main.js",
-  "      if (!dirs.has(p)) this.unfolded.delete(p);",
-  "      if (!dirs.has(p)) {}"
- ],
- [
-  "U8 folding keeps the unfold",
-  "main.js",
-  "    if (fold && this.unfolded.delete(path)) this.askNow();",
-  "    if (fold && this.unfolded.has(path)) this.askNow();"
- ],
- [
-  "U9 folding asks nothing at once",
-  "main.js",
-  "    if (fold && this.unfolded.delete(path)) this.askNow();",
-  "    if (fold) this.unfolded.delete(path);"
- ],
- [
-  "U10 comet-core's fold reopened in place",
-  "main.js",
-  "    if (byEngine(it)) {\n      if (this.noUnfold)",
-  "    if (false) {\n      if (this.noUnfold)"
- ],
- [
-  "U11 --unfold by the folder's name",
-  "main.js",
-  "      this.unfolded.add(path);",
-  "      this.unfolded.add(baseName(path));"
  ],
  [
   "U12 asked at once ever after",
   "main.js",
-  "      this.asap = false;\n      for (const p of this.unfolded)",
-  "      for (const p of this.unfolded)"
- ],
- [
-  "U13 a folder too big not asked for again at once",
-  "main.js",
-  "        this.asap = true;\n        this.say(`${shown(p)}/ holds",
-  "        this.say(`${shown(p)}/ holds"
+  "      this.asap = false;\n      const unfolds",
+  "      const unfolds"
  ],
  [
   "U14 a newer at ignored",
@@ -914,8 +836,8 @@
  [
   "U20 the mark the crossed-out eye",
   "draw.js",
-  ".child(svg(ICON.pin).size(16 * U)",
-  ".child(svg(T.always ? ICON.eye : ICON.eyeOff).size(16 * U)"
+  ".child(svg(ICON.pin).size(icon)",
+  ".child(svg(T.always ? ICON.eye : ICON.eyeOff).size(icon)"
  ],
  [
   "U21 the older steps each moved to",
@@ -942,12 +864,6 @@
   "export const FOLDER_BUDGET = 120;"
  ],
  [
-  "U25 an open folder too big kept open",
-  "layout.js",
-  "const kept = d => open.has(d.path) && size.get(d) <= BOX_BUDGET;",
-  "const kept = d => open.has(d.path);"
- ],
- [
   "U26 the folder budget folds the smallest",
   "layout.js",
   "const k = under(d); if (k > most) { most = k; best = d; }",
@@ -960,22 +876,22 @@
   "      auto.add(best.path);\n"
  ],
  [
-  "U28 an old comet-core's folds still offered to unfold",
+  "U28 an old comet-core's folds still offered to go into",
   "main.js",
-  "if (found?.kind === \"folded\" && !found.gone && !(this.noUnfold && byEngine(found))) h.click = \"unfold\";",
-  "if (found?.kind === \"folded\" && !found.gone) h.click = \"unfold\";"
+  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) {",
+  "if (isFolder(found) && !found.gone) {"
  ],
  [
   "U29 a click after the refusal doesn't pick",
-  "main.js",
-  "    if (found.kind === \"folded\" && !(this.noUnfold && byEngine(found))) { this.reopen(found, cx); return; }",
-  "    if (found.kind === \"folded\") { this.reopen(found, cx); return; }"
+  "nav.js",
+  "    if (engine && this.noUnfold) {\n      m.select(it.id, cx);\n",
+  "    if (engine && this.noUnfold) {\n"
  ],
  [
-  "U30 l after the refusal asks again",
-  "main.js",
-  "      if (this.noUnfold) { this.say(",
-  "      if (false) { this.say("
+  "U30 l after the refusal goes in and asks",
+  "nav.js",
+  "    if (engine && this.noUnfold) {",
+  "    if (engine && false) {"
  ],
  [
   "F1 S1 back: Herdr's words read with the old /timed out|timeout/",
@@ -1004,7 +920,7 @@
  [
   "F5 next without its wait",
   "main.js",
-  "      args.push(\"--wait\", String(WAIT));\n",
+  "      args.push(\"--wait\", String(Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));\n",
   ""
  ],
  [
@@ -1046,7 +962,7 @@
  [
   "F12 the slow words never shown",
   "main.js",
-  "    if (this.lag) return hintLine({ text: this.lag, click: null }, KEYS, this.winW);\n",
+  "    if (this.lag) return line({ text: this.lag, click: null }, keys);\n",
   ""
  ],
  [
@@ -1148,8 +1064,8 @@
  [
   "F29 a count not made drawn as 0",
   "layout.js",
-  "(e.count === null ? null : e.count ?? 0)",
-  "(e.count ?? 0)"
+  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : countUnder(n)",
+  "count: m.folded ? (e.count ?? 0) : countUnder(n)"
  ],
  [
   "F30 a null count's badge drawn",
@@ -1170,15 +1086,15 @@
   "more: m.folded ? Boolean(e.more) : countMore(n), gone: null,"
  ],
  [
-  "F33 a deleted folder offered to unfold",
+  "F33 a deleted folder offered to go into",
   "main.js",
-  "found?.kind === \"folded\" && !found.gone && !(this.noUnfold",
-  "found?.kind === \"folded\" && !(this.noUnfold"
+  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold",
+  "if (isFolder(found) && !(this.nav.noUnfold"
  ],
  [
   "F34 a deleted folder opened on a click",
-  "main.js",
-  "    if (it.gone) { this.select(it.id, cx); this.say(`${shown(path)}/ was deleted`, cx); return; }\n",
+  "nav.js",
+  "    if (it.gone) { m.select(it.id, cx); m.say(`${shown(it.path)}/ was deleted`, cx); return; }\n",
   ""
  ],
  [
@@ -1244,8 +1160,8 @@
  [
   "F45 the alert count never dropped",
   "main.js",
-  "|band$|top-(missed|alerts)$)/.test(h.el)",
-  "|band$|top-missed$)/.test(h.el)"
+  "top-(missed|alerts)$)/.test(h.el)",
+  "top-missed$)/.test(h.el)"
  ],
  [
   "F46 the alert count dropped though drawn",

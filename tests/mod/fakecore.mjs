@@ -10,6 +10,13 @@
 //        of them between calls. `errors.next` = {code, message, help, delay}:
 //        that error instead (after DELAY ms: io comes after the wait, as the
 //        engine's does), in the engine's words (ENGINE_WORDS).
+//        Each picture says space.open (the space opened by open, until close) and space.depth (how
+//        many folders deep its deepest file is, counted from the space's folder: `depth[ID]` when a
+//        test sets it, null for a home or / space; else worked out from the picture and `inside`).
+//   open [--space ID] | close --space ID             the open monitors (contract.md ~17:05): every
+//        answer {kind: "open", spaces: [{id, name, since, unseen}]} after the change; without serve
+//        (no_engine) none of them; `noOpen`: a comet-core before them (it refuses them as any unknown
+//        command).
 //   seen --space ID                                  the owner looked
 //   always [ID on|off]                               the spaces watched all the time
 //   settings | settings trail N | settings kind KIND on|off
@@ -38,7 +45,10 @@ export const ENGINE_WORDS = {
   running: { code: "running", message: "another comet-core serve reads the watcher's pipes", help: "one serve at a time: stop the other one first" },
 };
 
-export function fakeCore(host, { spaces = [], always = [] } = {}) {
+const depthOf = p => String(p ?? "").split("/").filter(Boolean).length;
+const parentOf = p => { const s = String(p), i = s.lastIndexOf("/"); return i < 0 ? "" : s.slice(0, i); };
+
+export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
   const line = o => JSON.stringify({ comet: 1, ...o }) + "\n";
   const err = (code, message, help = "") => ({ code: 1, stdout: line({ kind: "error", code, message, help }), stderr: "" });
   const ok = o => ({ code: 0, stdout: line(o), stderr: "" });
@@ -67,6 +77,9 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
     // What a folded folder holds (PATH: its entries, in the picture's order), for --unfold; and the
     // --unfold list of every next call, in order.
     inside: {}, unfolds: [],
+    // The open monitors (id → since), their unseen alerts, the names open answers give them; a test's
+    // space.depth for a space (null: a home or / space), and a comet-core before open/close.
+    open: new Map(), unseen: {}, names: { ...names }, depth: {}, noOpen: false,
     // A picture the engine has now (in seq order): next calls waiting for a newer one get it.
     push(pic) {
       core.pictures.push(pic);
@@ -119,11 +132,16 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
         const after = o.after === undefined ? -1 : Number(o.after);
         // The engine has one picture a space, the newest: it answers that one when it's newer than SEQ.
         const newer = () => { const p = core.newest(); return p && p.seq > after ? p : null; };
-        const answer = (p, at) => ok({ kind: "picture", ...unfolded(JSON.parse(JSON.stringify(p)), o.unfold), ...(at === undefined ? {} : { at }) });
+        const answer = (p, at) => {
+          const pic = unfolded(JSON.parse(JSON.stringify(p)), o.unfold);
+          // (An older comet-core, before open: no space.open or space.depth.)
+          if (!core.noOpen && pic.space) pic.space = { ...pic.space, open: core.open.has(o.space), depth: o.space in core.depth ? core.depth[o.space] : depthIn(p) };
+          return ok({ kind: "picture", ...pic, ...(at === undefined ? {} : { at }) });
+        };
         const now = newer();
         if (now) return later(answer(now));
         return new Promise(resolve => {
-          const w = { view: rec?.view, drop: false, done: false, answer: (late, at) => {
+          const w = { view: rec?.view, space: o.space, drop: false, done: false, answer: (late, at) => {
             if (w.done) return;
             const p = newer() ?? (late ? core.newest() : null);
             if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);
@@ -138,6 +156,22 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
             w.answer(true, host.clock);
           });
         });
+      }
+      if (cmd === "open" || cmd === "close") {
+        if (core.noOpen) return refuse(`no such command: ${cmd}`);
+        let o = null;
+        if (!(cmd === "open" && rest.length === 0)) { o = opts(["--space"], rest); if (!o || !o.space) return refuse(`${cmd} needs --space ID`); }
+        if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
+        if (o) {
+          if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
+          if (cmd === "open") { if (!core.open.has(o.space)) core.open.set(o.space, host.clock); }
+          else {
+            core.open.delete(o.space);
+            // (serve answers the nexts waiting for the space first, their picture saying space.open false, then close.)
+            for (const w of core.waiting.splice(0)) if (!w.drop) { if (w.space === o.space) w.answer(true); else core.waiting.push(w); }
+          }
+        }
+        return later(ok({ kind: "open", spaces: [...core.open].map(([id, since]) => ({ id, name: core.names[id] ?? id, since, unseen: core.unseen[id] ?? 0 })) }));
       }
       if (cmd === "seen") {
         const o = opts(["--space"], rest);
@@ -174,6 +208,16 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
       return refuse(`no such command: ${cmd}`);
     },
   };
+  // The deepest file of picture P and of the folders `inside` holds: how many folders deep it is (a folded
+  // folder's files at least as deep as the folder itself).
+  function depthIn(p) {
+    let d = 0;
+    for (const f of [...(p.files ?? []), ...Object.values(core.inside).flat()]) {
+      if (!f?.path) continue;
+      d = Math.max(d, f.folder ? (f.folded ? depthOf(f.path) : 0) : depthOf(parentOf(f.path)));
+    }
+    return d;
+  }
   host.core = core;
   return core;
 }

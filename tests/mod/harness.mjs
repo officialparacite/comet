@@ -53,6 +53,8 @@ export async function loadMod() {
     layout: await import(pathToFileURL(join(out, "layout.mjs")).href),
     words: await import(pathToFileURL(join(out, "words.mjs")).href),
     look: await import(pathToFileURL(join(out, "look.mjs")).href),
+    keys: await import(pathToFileURL(join(out, "keys.mjs")).href),
+    nav: await import(pathToFileURL(join(out, "nav.mjs")).href),
   };
   return loaded;
 }
@@ -70,19 +72,27 @@ let current = null;
 
 // A world: Herdr (the stub) with SPACES, a comet-core that knows them, the
 // monitor's copy open. PICS: pictures comet-core has from the start.
-export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {} } = {}) {
+// PROPS: the copy's props (a pane's: {space, dock}); PANES, FOCUSED: Herdr's panes() and focused() (nav.js).
+// SLOT: the pane a pane copy is in: Herdr's wrapper around a mod pane makes it the focused pane on a press that
+// reaches it (0.1.21 window.rs render_slot, on_any_mouse_down: bubble, after the mod's own handlers).
+// OPENED: the spaces comet-core has open as the copy starts (a pane's, by default: whoever docked it opened it).
+export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [] } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
   Date.now = () => globalThis.__cometHost.clock;
-  const core = fakeCore(h, { spaces: spaces.filter(s => !s.machine).map(s => s.id), always });
+  if (panes) h.panes = JSON.parse(JSON.stringify(panes));
+  if (focused !== undefined) h.focused = JSON.parse(JSON.stringify(focused));
+  const core = fakeCore(h, { spaces: spaces.filter(s => !s.machine).map(s => s.id), always, names: Object.fromEntries(spaces.map(s => [s.id, s.name])) });
   core.mode = mode;
   for (const p of pics) core.pictures.push(p);
+  for (const id of opened) core.open.set(id, h.clock);
   // Shared values set before the monitor opens (comet.back: the prefix mod sets it before it switches).
   for (const [k, v] of Object.entries(shared)) h.shared.set(k, v);
   const w = { h, core, mod, root: null };
   current = w;
-  w.open = () => { w.root = S.open(mod.main.default, {}); return w.root; };
+  w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };
   w.draw = () => S.draw(w.root);
   w.tree = () => S.tree(w.root);
   w.frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); w.rendered = w.draw(); return w.tree(); };
@@ -97,8 +107,15 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   w.bubble = (n, name, ev, t = w.tree()) => {
     h.stopped = false;
     const path = [n, ...w.ancestors(n, t)], hit = [];
-    for (const x of path) { if (w.fire(x, name, ev)) hit.push(x); if (h.stopped) break; }
+    let stopped = false;
+    for (const x of path) { if (w.fire(x, name, ev)) hit.push(x); if (h.stopped) { stopped = true; break; } }
     h.stopped = false;
+    // (Past the mod's root: Herdr's pane wrapper, for a mod pane.)
+    if (!stopped && slot && name.startsWith("on_mouse_down") && h.panes) {
+      w.slotHits = (w.slotHits ?? 0) + 1;
+      for (const p of h.panes) if (p.tab === h.panes.find(x => x.pane === slot)?.tab) p.focused = p.pane === slot;
+      h.focused = { ...(h.focused ?? {}), pane: slot, terminal: null };
+    }
     return hit;
   };
   w.hover = async (id, on = true) => { const n = w.byId(id); if (!n) throw new Error(`nothing drawn with id ${id}`); w.fire(n, "on_hover", on); return w.frame(); };
@@ -137,11 +154,12 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     return { handled, stopped, focused: h.keyboard === fh };
   };
   w.resize = async (width, height) => {
-    const t = w.tree(), r = t.root, m = w.byId("comet-map", t);
+    const t = w.tree(), r = t.root;
     w.fire(r, "on_size_change", { width, height });
     await w.frame();
-    const insp = w.monitor().inspW(), z = h.zoom ?? 1, L = mod.look;
-    w.fire(w.byId("comet-map"), "on_size_change", { width: (width / z - insp - 2 * L.EDGE - L.GAP) * z, height });
+    const m = w.monitor(), z = h.zoom ?? 1, L = mod.look;
+    const mapW = m.form === "pane" ? width / z - 2 * L.PANE_EDGE : width / z - m.inspW() - 2 * L.EDGE - L.GAP;
+    w.fire(w.byId("comet-map"), "on_size_change", { width: mapW * z, height });
     return w.frame();
   };
   // The newest command loop of the monitor's copy gets COMMAND (as Herdr's nextCommand).
