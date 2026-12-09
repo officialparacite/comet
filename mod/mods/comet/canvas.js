@@ -358,6 +358,8 @@ export class Canvas {
   // Closing the monitor (✕, Q: nav.js close(); or elsewhere, for a pane: closedElsewhere()) forgets the kept view,
   // and nothing writes it again (the settling's timer, the copy's end).
   forget() { const key = this.store ?? this.storeNow(); this.forgot = true; if (key) { this.saved = null; setShared(key, null); } }
+  // (B1) The mark moved (main.js follow()): the next layout reads the new space's kept view, or fits.
+  reset() { this.store = null; this.saved = null; this.fitted = null; this.forgot = false; this.root = undefined; this.fresh = false; this.hot = null; this.index = null; }
   zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.w, this.h)), p.x, p.y), cx); }
   // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
   // middle of the canvas; at the end of the range, said on the hint line.
