@@ -25,6 +25,8 @@
 // Herdr's QuickJS has no Intl, so a number's toLocaleString gives its plain
 // digits ((2341).toLocaleString("en-US") is "2341" there): so it is here.
 // Everything lives on globalThis.__cometHost (made by newHost()).
+import { statSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
+import { dirname } from "node:path";
 const H = () => globalThis.__cometHost;
 // A host call's failure as Herdr words it: "`herdr.FN`: WORDS" (v0.1.21 crates/herdr-shell/src/engine/quickjs/host_modules.rs 148, 157, 358).
 export const hostError = (fn, words) => new Error(`\`herdr.${fn}\`: ${words}`);
@@ -461,8 +463,47 @@ export function exec(command, args = [], opts = {}) {
       .then(v => { if (!rec.timedOut) { timer.cancelled = true; resolve(v); } }, e => { if (!rec.timedOut) { timer.cancelled = true; reject(e); } });
   });
 }
-export const readTextFile = async () => null;
-export const writeTextFile = async () => { throw new Error("comet writes no files"); };
+// (Part P) Herdr's text files as v0.1.21 src/mod_files.rs has them, on a folder of the check's own that stands for
+// the home (host.disk, made by a check: never the real one). A path under home() is read and written there; any
+// other is refused (comet reads and writes ~/.config/comet/presets.json only). read: null for a missing path,
+// "Not a regular file" for a folder, at most 1 MiB of UTF-8. write: the file's text must still be `expected` (null:
+// none, and it's made new), the parent folders are made, the text replaces the old one whole (a temp file renamed).
+// (A check with no host.disk: an empty home, where nothing can be written.)
+const onDisk = (fn, path) => {
+  const h = H();
+  if (typeof path !== "string" || !path.startsWith(`${h.home}/`)) throw hostError(fn, `comet's checks have no file at ${path}`);
+  return h.disk ? `${h.disk}/${path.slice(h.home.length + 1)}` : null;
+};
+const readNow = (fn, p) => {
+  let st;
+  try { st = statSync(p); } catch (e) { if (e.code === "ENOENT") return null; throw hostError(fn, e.message); }
+  if (!st.isFile()) throw hostError(fn, "Not a regular file");
+  if (st.size > 1024 * 1024) throw hostError(fn, "Text file exceeds 1 MiB");
+  const b = readFileSync(p);
+  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b); } catch (_) { throw hostError(fn, "stream did not contain valid UTF-8"); }
+};
+export const readTextFile = async (path, _opts) => {
+  const h = H(), p = onDisk("readTextFile", path);
+  (h.files ??= []).push(["read", path]);
+  return p === null ? null : readNow("readTextFile", p);
+};
+export const writeTextFile = async (path, text, expected) => {
+  const h = H(), p = onDisk("writeTextFile", path);
+  if (typeof text !== "string" || (expected !== null && typeof expected !== "string")) throw hostError("writeTextFile", "text and expected are strings (expected null: a new file)");
+  (h.files ??= []).push(["write", path, text, expected]);
+  if (p === null) throw hostError("writeTextFile", "this check gave comet no home folder to write in");
+  if (Buffer.byteLength(text) > 1024 * 1024) throw hostError("writeTextFile", "Text file exceeds 1 MiB");
+  if (readNow("writeTextFile", p) !== expected) throw hostError("writeTextFile", "The file changed outside Herdr. Reload before saving; your draft is still here.");
+  try { mkdirSync(dirname(p), { recursive: true }); } catch (e) { throw hostError("writeTextFile", e.message); }
+  if (expected === null) {
+    try { writeFileSync(p, text, { flag: "wx" }); } catch (e) { throw hostError("writeTextFile", e.message); }
+    return null;
+  }
+  const temp = `${dirname(p)}/.herdr-app-write-${h.clock}`;
+  writeFileSync(temp, text, { flag: "wx" });
+  renameSync(temp, p);
+  return null;
+};
 export const watchFolder = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
 export const ScrollHandle = {
   new() {

@@ -5442,9 +5442,11 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); };
   await draw();
   await click("settings-section-try");
-  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes"];
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
   for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
+  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), keys.map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector last");
   assert(text(sid("settings-row-try-own")).includes("+N"), "each with a line saying what it changes");
+  assert(text(sid("settings-row-try-lines")).startsWith("Lines from the Inspector") && text(sid("settings-row-try-lines")).includes("from its row in the Inspector's list to its head on the map"), "lines: its plain line");
   assert.equal(w.h.shared.get("comet.try"), undefined, "nothing written while none changed");
   const calls = w.core.calls.length;
   await click("settings-row-try-own");
@@ -5462,7 +5464,95 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const V = w.mod.view, pic = picture("scene-cat-read");
   assert(V.visibleSet(pic, { whole: true }).own.size > 0 && V.visibleSet(pic, { whole: true, own: false }) === null, "own: false: nothing folded (the whole space: everything)");
   noErrors(w);
-  pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
+  pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes, lines), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
+}
+
+// ---- part P: presets (contract.md Dec 10 ~04:50) -------------------------------------------------------------
+// The settings window as another copy of the mod (as above), drawn again once its answers are in.
+async function settingsWin(w, overlay = "ov1") {
+  await w.key(",", { key_char: "," });
+  const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
+  const W = { win, t: null };
+  W.draw = async () => { await S.settle(); S.draw(win); W.t = S.tree(win); return W.t; };
+  W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+  W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
+  W.type = async (keystroke, key_char) => { w.fire(W.t.root, "on_key_down", { key: keystroke, keystroke, key_char, modifiers: {} }); await W.draw(); await W.draw(); };
+  W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (n.ops.some(o => o[0] === "bg" && o[1] === "#e0b050") || S.idOf(n) === "settings-preset-custom")).map(n => S.idOf(n));
+  await W.draw(); await W.draw();
+  return W;
+}
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
+const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k)]));
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const W = await settingsWin(w);
+  const amber = w.mod.look.AMBER;
+  W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+  // The row, at the top of every section's page, the shipped presets in order; the values as they come are Default's.
+  for (const sec of ["watch", "map", "try"]) {
+    await W.click(`settings-section-${sec}`);
+    const page = W.sid("settings-page"), first = page.kidsResolved?.[0] ?? page.kids?.[0];
+    assert.equal(S.idOf(first), "settings-presets", `${sec}: the Presets row first on the page`);
+    assert.deepEqual(W.t.all.map(n => S.idOf(n)).filter(x => /^settings-preset-(default|classic|calm|space)$/.test(x ?? "")), ["settings-preset-default", "settings-preset-classic", "settings-preset-calm", "settings-preset-space"], "Default, Classic, Calm, Space");
+  }
+  assert.deepEqual(W.lit(), ["settings-preset-default"], "the values as they come: Default lit, no custom");
+  assert(text(W.sid("settings-presets")).includes("Default: every setting as it comes, every Try switch on."), "the lit one's line");
+  // Picking one: each view setting that differs, through comet-core settings as the rows run them; every Try switch.
+  const cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+  const atWrites = () => (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.settings.at").length;
+  let n0 = cmds().length, a0 = atWrites();
+  await W.click("settings-preset-classic");
+  assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"]], "Classic: trail dots (places already fixed)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family"]), "Classic's Try switches");
+  assert.equal(atWrites(), a0 + 1, "comet.settings.at written once, after its commands");
+  assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
+  n0 = cmds().length; a0 = atWrites();
+  await W.click("settings-preset-calm");
+  assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "lines"], ["settings", "box-life", "30"]], "Calm: lines again, boxes go after 30 s (the grid already still)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs"]), "Calm: arcs off, family on");
+  assert.equal(atWrites(), a0 + 1, "once for two commands");
+  assert.deepEqual(W.lit(), ["settings-preset-calm"]);
+  // The monitor follows (one read of comet-core settings on the newer comet.settings.at).
+  await w.frame(); await w.frame(10);
+  assert.equal(w.monitor().filters.settings.box_life_s, 30, "the monitor reads the box life again");
+  n0 = cmds().length;
+  await W.click("settings-preset-space");
+  assert.deepEqual(cmds().slice(n0), [["settings", "box-life", "60"], ["settings", "grid-motion", "on"]], "Space: moving dots, the rest Default");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(), "Space: every Try switch on");
+  n0 = cmds().length;
+  const tw = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.try").length;
+  await W.click("settings-preset-default");
+  assert.deepEqual(cmds().slice(n0), [["settings", "grid-motion", "off"]], "Default: the grid still again");
+  assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.try").length, tw, "no Try switch changed: comet.try not written");
+  assert.deepEqual(W.lit(), ["settings-preset-default"]);
+  // Picking the preset the values already are: nothing asked.
+  n0 = cmds().length;
+  await W.click("settings-preset-default");
+  assert.equal(cmds().length, n0, "already Default: no command");
+  // After any change, the row says custom: a view row, then a Try switch.
+  await W.click("settings-section-map");
+  await W.click("settings-places-packed");
+  assert.deepEqual(W.lit(), ["settings-preset-custom"], "a view setting changed: custom");
+  assert(text(W.sid("settings-presets")).includes("custom: the settings below aren't any preset's."));
+  await W.click("settings-places-fixed");
+  assert.deepEqual(W.lit(), ["settings-preset-default"], "back to Default's values");
+  await W.click("settings-section-try");
+  await W.click("settings-row-try-lines");
+  assert.deepEqual(w.h.shared.get("comet.try"), { ...tryOf(), lines: false }, "lines off");
+  assert.deepEqual(W.lit(), ["settings-preset-custom"], "a Try switch changed: custom");
+  // An engine before the view settings: the rows say so, the Try switches still set.
+  w.core.noView = true;
+  const n1 = cmds().length;
+  await W.click("settings-preset-calm");
+  assert.deepEqual(w.core.refused.slice(-1), [["settings", "box-life", "30"]], "comet-core refuses what it doesn't have");
+  assert(text(W.sid("settings-row-try-arcs")) && w.h.shared.get("comet.try").arcs === false, "Calm's Try switches set all the same");
+  assert(cmds().length > n1);
+  w.core.noView = false;
+  await S.closeCopy(W.win);
+  noErrors(w);
+  pass("part P, presets: a Presets row first on every section's page (Default, Classic, Calm, Space); the values as they come are Default's; picking one runs each view setting that differs through comet-core settings (one comet.settings.at after them) and sets every Try switch (comet.try written only if one changes); the monitor follows; after any change (a view row or a Try switch) the row says custom, and back on a preset's values it's lit again");
 }
 
 console.log(`\n${passed} sections passed`);
