@@ -51,7 +51,8 @@ Herdr space for comet's monitor to draw.
       The space's monitor is open from open until close (kept across
       restarts of serve), whether or not anything calls next: its space
       watched, its record kept. Alone, open lists the open ones; all
-      three answer every open space, with its alerts not seen yet.
+      three answer every open space and every space watched all the time
+      (listing one opens nothing), with its alerts not seen yet.
 
   comet-core always [ID on|off]
       The spaces watched all the time, or one switched on or off.

@@ -107,6 +107,9 @@ pub struct Timing {
     /// How often the first terminals of the spaces watched are read again
     /// (`hc get`): their folders follow where they are.
     pub firsts: Duration,
+    /// How long a space's new folder must hold before the space takes it
+    /// (herdr.rs FOLDER_HOLD, 10 s; tests: shorter).
+    pub folder_hold: Duration,
 }
 
 impl Timing {
@@ -124,6 +127,7 @@ impl Timing {
             slow_listing: Duration::from_millis(std::env::var("COMET_SLOW_LISTING_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             slow_batch: Duration::from_millis(std::env::var("COMET_SLOW_BATCH_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             firsts: ms("COMET_FIRSTS_MS", 3_000),
+            folder_hold: ms("COMET_FOLDER_HOLD_MS", crate::herdr::FOLDER_HOLD.as_millis() as u64),
         }
     }
 }
@@ -440,6 +444,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         log_once(&mut logged, why);
     }
     let now = Instant::now();
+    let folder_hold = timing.folder_hold;
     let mut s = Server {
         pipes: PIPES
             .iter()
@@ -472,7 +477,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         pipe_lock_said,
         folders,
         unknown: HashSet::new(),
-        settled: Settled::default(),
+        settled: Settled::new(folder_hold),
         settle_at: None,
         jobs,
         merger: Merger::new(WINDOW_NS),
@@ -1747,21 +1752,32 @@ impl Server {
         self.save_open();
     }
 
-    /// Every open space, as `open` and `close` answer: its id, its name now,
-    /// when it was opened, and the alerts not seen yet (none while its folder
-    /// is still being listed).
+    /// Every open space, then every space watched all the time that isn't
+    /// open (in Herdr's order; one Herdr doesn't have on this machine isn't
+    /// listed), as `open` and `close` answer: its id, its name now, when it
+    /// was opened (null: only watched all the time), the alerts not seen yet
+    /// (none while its folder is still being listed) and whether it's
+    /// watched all the time. Each space once; listing one opens nothing.
     fn open_list(&self) -> Value {
+        let herdr = &self.engine.herdr.spaces;
+        let always = &self.engine.always;
+        let unseen = |i: Option<usize>| i.and_then(|i| self.engine.watched(i)).map_or(0, |w| w.unseen());
         let mut list: Vec<&crate::open::Opened> = self.opened.spaces.iter().collect();
         list.sort_by(|a, b| a.since.cmp(&b.since).then_with(|| a.id.cmp(&b.id)));
-        let spaces: Vec<Value> = list
+        let mut spaces: Vec<Value> = list
             .into_iter()
             .map(|o| {
-                let here = self.engine.herdr.spaces.iter().position(|s| s.id == o.id && !s.gone);
-                let name = here.map_or(o.name.as_str(), |i| self.engine.herdr.spaces[i].name.as_str());
-                let unseen = here.and_then(|i| self.engine.watched(i)).map_or(0, |w| w.unseen());
-                json!({"id": o.id, "name": name, "since": o.since, "unseen": unseen})
+                let here = herdr.iter().position(|s| s.id == o.id && !s.gone);
+                let name = here.map_or(o.name.as_str(), |i| herdr[i].name.as_str());
+                json!({"id": o.id, "name": name, "since": o.since, "unseen": unseen(here), "always": always.has(&o.id)})
             })
             .collect();
+        let mut listed: std::collections::HashSet<&str> = self.opened.spaces.iter().map(|o| o.id.as_str()).collect();
+        for (i, s) in herdr.iter().enumerate() {
+            if !s.gone && s.local && always.has(&s.id) && listed.insert(s.id.as_str()) {
+                spaces.push(json!({"id": s.id, "name": s.name, "since": null, "unseen": unseen(Some(i)), "always": true}));
+            }
+        }
         json!({"comet": 1, "kind": "open", "spaces": spaces})
     }
 

@@ -950,10 +950,13 @@ fn an_always_on_open_space_is_both_and_close_keeps_it_watched() {
     let q = f.next(&["--wait", "1"]);
     assert_eq!((q["space"]["open"].as_bool(), q["space"]["always"].as_bool(), q["unseen"].as_u64()), (Some(true), Some(true), Some(1)), "{}", q["space"]);
     // Closed: watched all the time still, its record (and its alert) kept,
-    // and a monitor waiting on it told at once.
+    // and a monitor waiting on it told at once. The answer still lists it,
+    // as watched all the time and not open (no `since`).
     let waiter = waiting_next(&f);
     let t = Instant::now();
-    assert_eq!(opened(&f.run_ok(&["close", "--space", "sp1"]).unwrap()), []);
+    let c = f.run_ok(&["close", "--space", "sp1"]).unwrap();
+    assert_eq!(opened(&c), sp1(1));
+    assert_eq!((c["spaces"][0]["since"].is_null(), c["spaces"][0]["always"].as_bool()), (true, Some(true)), "{c}");
     let (told, took) = answer_of(waiter, t);
     assert!(took < Duration::from_secs(3), "{took:?}");
     assert_eq!((told["space"]["open"].as_bool(), told["space"]["always"].as_bool(), told["unseen"].as_u64()), (Some(false), Some(true), Some(1)), "{told}");
@@ -969,6 +972,95 @@ fn an_always_on_open_space_is_both_and_close_keeps_it_watched() {
     f.run_ok(&["always", "sp1", "off"]).unwrap();
     wait_for("the want file gone", Duration::from_secs(6), || !want.exists());
     assert!(f.stop().success());
+}
+
+/// Herdr's spaces with a second local one, `q` (sp3, its own folder `q`
+/// with one file, a terminal t3 of its own), besides `p` and the remote one.
+fn two_local_spaces(f: &Fake) {
+    let q = f.root.join("q");
+    std::fs::create_dir_all(&q).unwrap();
+    std::fs::write(q.join("x.rs"), "x\n").unwrap();
+    let ls = json!({"spaces": [
+        {"id": "sp1", "name": "p", "folder": f.proj.display().to_string(), "machine": null, "active": true,
+         "tabs": [{"id": "tb1", "name": "1", "active": true, "terminals": [{"terminal": "t1"}]}]},
+        {"id": "sp2", "name": "remote", "folder": "/srv/x", "machine": "box", "active": false, "tabs": []},
+        {"id": "sp3", "name": "q", "folder": q.display().to_string(), "machine": null, "active": false, "tabs": []}], "recent": []});
+    std::fs::write(f.herdr.join("ls.json"), ls.to_string()).unwrap();
+}
+
+#[test]
+fn open_lists_the_spaces_watched_all_the_time_and_opens_none() {
+    let mut f = Fake::new("serve-lists-al");
+    std::fs::write(f.proj.join(".env"), "KEY=1\n").unwrap();
+    two_local_spaces(&f);
+    f.start();
+    let want = f.run.join("user/want");
+    let sock = f.state.join("sock");
+    let ask_open = || -> Value {
+        let a = comet_core::proto::ask(&sock, &comet_core::proto::Request::Open { space: None }, Duration::from_secs(5)).unwrap();
+        serde_json::from_str(&a).unwrap()
+    };
+    // Watched all the time: q (sp3) and p (sp1), the remote one (sp2), and
+    // one Herdr doesn't have. Only Herdr's spaces on this machine are listed,
+    // in Herdr's order, none opened by it.
+    for id in ["sp3", "sp1", "sp2", "old"] {
+        f.run_ok(&["always", id, "on"]).unwrap();
+    }
+    wait_for("serve sees always.json", Duration::from_secs(3), || status_of(&f, "sp1")["always"] == true && status_of(&f, "sp3")["always"] == true);
+    let none_open = json!({"comet": 1, "kind": "open", "spaces": [
+        {"id": "sp1", "name": "p", "since": null, "unseen": 0, "always": true},
+        {"id": "sp3", "name": "q", "since": null, "unseen": 0, "always": true}]});
+    // serve's answer on its socket, and the command's line: the same.
+    assert_eq!(ask_open(), none_open);
+    let (ok, cli) = f.run(&["open"]);
+    assert!(ok, "{cli}");
+    assert_eq!(cli, none_open);
+    // Listing them opened nothing: open.json isn't written, the status and the
+    // picture don't say open, and they're watched only as all the time.
+    assert!(!f.state.join("open.json").exists(), "nothing opened, nothing written");
+    for id in ["sp1", "sp3"] {
+        let s = status_of(&f, id);
+        assert_eq!((s["open"].as_bool(), s["always"].as_bool()), (Some(false), Some(true)), "{s}");
+    }
+    let p = f.next(&["--wait", "3"]);
+    assert_eq!((p["space"]["open"].as_bool(), p["space"]["always"].as_bool()), (Some(false), Some(true)), "{}", p["space"]);
+    // cat reads .env in p: its alert counted in the list, with nothing open
+    // (RAM's icon lights its red dot for it without its being marked).
+    let lines = f.program(SHELL, f.shell_start, 4800, "/bin/cat", &[(".env", false)]);
+    f.watcher("events.pipe", &lines);
+    wait_for("the alert counted", Duration::from_secs(5), || ask_open()["spaces"][0]["unseen"] == 1);
+    assert!(want.exists(), "watched all the time: wanted");
+    // Marked (opened): p is listed once, first (the open ones come first),
+    // with when it opened, still watched all the time, its alert kept.
+    let t0 = now_ms();
+    let o = f.run_ok(&["open", "--space", "sp1"]).unwrap();
+    let since = o["spaces"][0]["since"].as_i64().unwrap_or_else(|| panic!("{o}"));
+    assert!(since >= t0 - 1_000 && since <= now_ms(), "since: when it opened ({since}, asked at {t0})");
+    assert_eq!(o, json!({"comet": 1, "kind": "open", "spaces": [
+        {"id": "sp1", "name": "p", "since": since, "unseen": 1, "always": true},
+        {"id": "sp3", "name": "q", "since": null, "unseen": 0, "always": true}]}));
+    assert_eq!(f.run_ok(&["open"]).unwrap(), o, "open alone: the same list");
+    // A space opened that isn't watched all the time says so.
+    f.run_ok(&["always", "sp3", "off"]).unwrap();
+    wait_for("serve sees sp3 off", Duration::from_secs(3), || status_of(&f, "sp3")["always"] == false);
+    let o3 = f.run_ok(&["open", "--space", "sp3"]).unwrap();
+    let s3 = o3["spaces"][1]["since"].as_i64().unwrap_or_else(|| panic!("{o3}"));
+    assert_eq!(o3, json!({"comet": 1, "kind": "open", "spaces": [
+        {"id": "sp1", "name": "p", "since": since, "unseen": 1, "always": true},
+        {"id": "sp3", "name": "q", "since": s3, "unseen": 0, "always": false}]}));
+    // Closed: p stays listed as watched all the time (its record and alert
+    // kept); q, watched only while open, leaves the list.
+    assert_eq!(f.run_ok(&["close", "--space", "sp3"]).unwrap()["spaces"].as_array().unwrap().len(), 1);
+    let c = f.run_ok(&["close", "--space", "sp1"]).unwrap();
+    assert_eq!(c, json!({"comet": 1, "kind": "open", "spaces": [{"id": "sp1", "name": "p", "since": null, "unseen": 1, "always": true}]}));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(f.state.join("open.json")).unwrap()).unwrap();
+    assert_eq!(saved, json!({"spaces": []}), "listed, not open");
+    // Watched all the time no more: gone from the list, and from the watch.
+    f.run_ok(&["always", "sp1", "off"]).unwrap();
+    wait_for("the list empty", Duration::from_secs(3), || ask_open() == json!({"comet": 1, "kind": "open", "spaces": []}));
+    wait_for("the want file gone", Duration::from_secs(6), || !want.exists());
+    assert!(f.stop().success());
+    assert!(!f.log().contains(&f.root.display().to_string()), "no path in the log: {}", f.log());
 }
 
 #[test]

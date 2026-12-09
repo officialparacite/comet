@@ -144,9 +144,12 @@ open at once).
   (their picture says `"open": false`), and a space not watched all the time forgets its record
   and is watched no more; one watched all the time stays watched. `open` alone lists the open
   ones. All three answer
-  `{"comet":1,"kind":"open","spaces":[{"id":ID,"name":NAME,"since":MS,"unseen":N},...]}`: every
-  open space after the change, oldest first, with the alerts not seen yet (0 while its folder is
-  still being looked for or listed). serve keeps them in `open.json` in its state folder (mode
+  `{"comet":1,"kind":"open","spaces":[{"id":ID,"name":NAME,"since":MS,"unseen":N,"always":B},...]}`:
+  every open space after the change, oldest first, then every space watched all the time that
+  isn't open, in Herdr's order (`"since": null`: not open; one Herdr doesn't have on this machine
+  isn't listed), each once, with the alerts not seen yet (0 while its folder is still being looked
+  for or listed) and `always`, whether it's watched all the time. Listing a space opens nothing,
+  so RAM's icon can count a watched space's alerts without its being marked. serve keeps them in `open.json` in its state folder (mode
   600, written whole through a temp file of its own) and reads it as it starts, so a restart of
   serve or of the Mac closes nothing (their records start again, as every record does then, each
   once its folder is found again); a space Herdr no longer has, or that isn't on this machine any
@@ -198,9 +201,10 @@ $ comet-core next --space sp1 --after 1 --wait 2
 $ comet-core seen --space sp1
 {"comet":1,"kind":"seen","space":"sp1"}
 $ comet-core open --space sp1
-{"comet":1,"kind":"open","spaces":[{"id":"sp1","name":"demo","since":1796784258810,"unseen":0}]}
+{"comet":1,"kind":"open","spaces":[{"id":"sp1","name":"demo","since":1796784258810,"unseen":0,
+ "always":false},{"id":"sp4","name":"notes","since":null,"unseen":2,"always":true}]}
 $ comet-core close --space sp1
-{"comet":1,"kind":"open","spaces":[]}
+{"comet":1,"kind":"open","spaces":[{"id":"sp4","name":"notes","since":null,"unseen":2,"always":true}]}
 $ comet-core settings kind close on
 {"comet":1,"kind":"settings","trail":8,"trail_style":"lines","box_life_s":60,"places":"fixed",
  "rank":"busiest","grid_motion":false,"kinds":[{"kind":"close","name":"exact changes","on":true,

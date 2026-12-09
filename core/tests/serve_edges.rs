@@ -1072,3 +1072,72 @@ fn exact_changes_waits_end_when_the_clock_is_set_back() {
     assert!(t.elapsed() < Duration::from_secs(4), "{:?}", t.elapsed());
     assert!(f.stop().success());
 }
+
+// ------------------------------------------------------------ a space's new folder holds before it counts
+
+/// A space's folder follows its first terminal (`hc get`, read every 100 ms
+/// here), but a new folder counts only once it has held
+/// (`$COMET_FOLDER_HOLD_MS`, 2 s here; 10 s live): a `cd` elsewhere and back
+/// within it starts nothing again, its record (an alert here) kept; staying
+/// there starts the record again at the new folder once the hold has passed.
+#[test]
+fn a_spaces_new_folder_counts_once_it_has_held() {
+    const HOLD: Duration = Duration::from_millis(2_000);
+    let mut f = Fake::new("edges-folder-hold");
+    let other = f.root.join("other");
+    std::fs::create_dir_all(other.join("src")).unwrap();
+    std::fs::write(other.join("src/z.rs"), "z\n").unwrap();
+    std::fs::write(f.proj.join(".env"), "KEY=1\n").unwrap();
+    let (proj, there) = (f.proj.display().to_string(), other.display().to_string());
+    // t1's record as `hc get` says it: its shell's program in front in `dir`.
+    let cd = |f: &Fake, dir: &str| {
+        let mut r = record("t1", SHELL, "tb1", f.created);
+        r["cwd"] = json!(proj);
+        r["foreground"] = json!({"pid": 4250, "name": "zsh", "argv": ["zsh"], "cwd": dir});
+        std::fs::write(f.herdr.join("get-t1.json"), r.to_string()).unwrap();
+    };
+    let gets = |f: &Fake| f.calls("hc", "get t1 --json");
+    cd(&f, &proj);
+    let hold_ms = HOLD.as_millis().to_string();
+    f.start_with(&[("COMET_FOLDER_HOLD_MS", hold_ms.as_str()), ("COMET_FIRSTS_MS", "100")]);
+    let p = f.next(&["--wait", "3"]);
+    assert_eq!(p["space"]["folder"], json!(proj), "{}", p["space"]);
+    // cat reads .env: an alert in the space's record.
+    let start = now_ms() - 500;
+    let lines = f.program(SHELL, f.shell_start, 4600, start, "/bin/cat", &[(".env", false)]);
+    f.watcher("events.pipe", &lines);
+    f.next_until(&p, |q| q["unseen"] == 1);
+    // A cd elsewhere, read by serve (two more `hc get` calls), and back
+    // before the hold is up: the folder stays, and stays once it's back.
+    let t = Instant::now();
+    let n = gets(&f);
+    cd(&f, &there);
+    wait_for("hc get read the new folder", Duration::from_secs(5), || gets(&f) >= n + 2);
+    let away = f.next(&["--wait", "0"]);
+    cd(&f, &proj);
+    assert!(t.elapsed() < HOLD, "the Mac was too slow for this test to tell ({:?} away): run it alone", t.elapsed());
+    assert_eq!(away["space"]["folder"], json!(proj), "the old folder kept while the new one holds: {}", away["space"]);
+    let n = gets(&f);
+    wait_for("hc get read the old folder again", Duration::from_secs(5), || gets(&f) >= n + 2);
+    std::thread::sleep(HOLD + Duration::from_millis(1_000));
+    let back = f.next(&["--wait", "0"]);
+    assert_eq!(back["space"]["folder"], json!(proj), "{}", back["space"]);
+    assert_eq!((back["unseen"].as_u64(), back["alerts"].as_array().map(Vec::len)), (Some(1), Some(1)), "the record kept: {back}");
+    assert!(find(&back, ".env").is_some_and(|e| !e["last"].is_null()), "the files it touched kept: {back}");
+    // Staying elsewhere: the old folder until the hold is up, then the new
+    // one, its record started again (no alert, nothing touched).
+    let t = Instant::now();
+    cd(&f, &there);
+    std::thread::sleep(HOLD / 2);
+    let early = f.next(&["--wait", "0"]);
+    assert_eq!(early["space"]["folder"], json!(proj), "{}", early["space"]);
+    let moved = f.next_until(&early, |q| q["space"]["folder"] == json!(there));
+    let took = t.elapsed();
+    assert!(took >= HOLD, "it moved only once the new folder had held: {took:?}");
+    assert!(took < HOLD + Duration::from_secs(3), "it moved once the hold asked for had passed, not 10 s: {took:?}");
+    assert_eq!((moved["unseen"].as_u64(), moved["alerts"].as_array().map(Vec::len)), (Some(0), Some(0)), "a new record: {moved}");
+    assert!(find(&moved, ".env").is_none() && find(&moved, "src/z.rs").is_some(), "the new folder's files: {moved}");
+    eprintln!("serve: the new folder pictured {} ms after the cd (hold {} ms)", took.as_millis(), HOLD.as_millis());
+    assert!(f.stop().success());
+    assert!(!f.log().contains(&f.root.display().to_string()), "no path in the log: {}", f.log());
+}

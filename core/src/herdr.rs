@@ -514,18 +514,32 @@ pub const FOLDER_HOLD: Duration = Duration::from_secs(10);
 
 /// Each space's folder as it holds (serve): a space takes a new folder
 /// (its first terminal gone to another repo, its first tab closed) only
-/// once that folder has held for FOLDER_HOLD, so a quick `cd` elsewhere and
-/// back starts nothing again. Meanwhile it keeps the folder it has, and its
-/// record with it. A space seen the first time takes its folder at once.
-#[derive(Debug, Default)]
+/// once that folder has held for FOLDER_HOLD (`$COMET_FOLDER_HOLD_MS` in
+/// tests), so a quick `cd` elsewhere and back starts nothing again.
+/// Meanwhile it keeps the folder it has, and its record with it. A space
+/// seen the first time takes its folder at once.
+#[derive(Debug)]
 pub struct Settled {
     /// Each space's folder (by id): its key and folder.
     now: HashMap<String, (String, String)>,
     /// A different folder each space has had since then, and since when.
     next: HashMap<String, (String, String, Instant)>,
+    /// How long a new folder must hold (FOLDER_HOLD; tests: shorter).
+    hold: Duration,
+}
+
+impl Default for Settled {
+    fn default() -> Settled {
+        Settled::new(FOLDER_HOLD)
+    }
 }
 
 impl Settled {
+    /// A space's new folder counts once it has held for `hold`.
+    pub fn new(hold: Duration) -> Settled {
+        Settled { now: HashMap::new(), next: HashMap::new(), hold }
+    }
+
     /// Gives each of `fresh`'s spaces the folder that holds at `now`.
     /// `unknown`: the spaces whose folder is still being looked up; one
     /// that has a folder already keeps it meanwhile (and leaves `unknown`:
@@ -559,11 +573,11 @@ impl Settled {
                     now
                 }
             };
-            if now.saturating_duration_since(since) >= FOLDER_HOLD {
+            if now.saturating_duration_since(since) >= self.hold {
                 self.next.remove(&sp.id);
                 self.now.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone()));
             } else {
-                let at = since + FOLDER_HOLD;
+                let at = since + self.hold;
                 due = Some(due.map_or(at, |d| d.min(at)));
                 (sp.key, sp.folder) = (key, folder);
             }
