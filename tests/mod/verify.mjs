@@ -4827,9 +4827,15 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   // The monitor reads them again (comet.settings.at newer).
   await w.frame(); await w.frame(10);
   assert.deepEqual([w.monitor().filters.settings.rank, w.monitor().filters.settings.box_life_s, w.monitor().filters.settings.places], ["recent", null, "packed"], "the monitor follows");
+  // The keys: k up a row (from moving dots, clicked last, to which comets win), Enter the next choice.
+  w.fire(W.t.root, "on_key_down", { key: "k", keystroke: "k", key_char: "k", modifiers: {} });
+  w.fire(W.t.root, "on_key_down", { key: "enter", keystroke: "enter", modifiers: {} });
+  await W.draw(); await W.draw();
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "rank", "busiest"], "Enter on a choice row: the next choice");
   // An engine before them: it refuses the command; the row says so, the rest of the window stays as it was.
   w.core.noView = true;
-  const at2 = w.h.shared.get("comet.settings.at");
+  w.h.shared.set("comet.settings.at", 1);
+  const at2 = 1;
   await W.click("settings-places-fixed");
   assert.deepEqual(w.core.refused.at(-1), ["settings", "places", "fixed"], "comet-core refuses it");
   assert(text(W.sid("settings-row-places")).includes("comet-core here doesn't have this setting yet"), "the row says so");

@@ -18,7 +18,7 @@
  ["F16 the comet's own box not kept", "view.js", "if (typeof at === \"string\") drawn.add(at);", ""],
  ["F17 deleted not by the last toucher", "view.js", "id === null ? who.length > 0 || e.did : last?.[0] === id", "true"],
  ["F18 packed ignored", "layout.js", "  if (V?.packed) pic = packedPic(pic, V);\n", ""],
- ["F19 fixed draws hidden boxes", "layout.js", "    for (let i = list.length - 1; i >= 0; i--) if (!shown(list[i])) { gone.add(list[i]); list.splice(i, 1); }", ""],
+ ["F19 fixed draws hidden boxes", "layout.js", "    for (const it of L[k]) if (shown(it)) kept.push(it); else gone.add(it);", "    for (const it of L[k]) kept.push(it);"],
  ["F20 unlit boxes keep their color", "layout.js", "    if (V.lit && it.kind !== \"card\" && !V.lit.has(it.path)) {", "    if (false) {"],
  ["F21 dim heads keep a tail", "layout.js", "    if (!pr.outside && !c.dim) trail(c, pr);", "    if (!pr.outside) trail(c, pr);"],
  ["F22 no own count on the comet", "layout.js", "    if (own?.count) c.own = own;", ""],
@@ -66,5 +66,15 @@
  ["H16 no words while typing", "main.js", "    if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);\n", ""],
  ["H17 a chip's click words always all", "filter.js", "click: alone ? \"show every kind\" : `${what[it.what]} only`", "click: \"show every kind\""],
  ["H18 the count's words ignore the rank", "filter.js", "const by = this.settings.rank === \"recent\" ? \"the most recently active\" : \"the busiest over the last 10 s\";", "const by = \"the most recently active\";"],
- ["H19 a click on the search bar does nothing", "draw.js", "    .on_click((_e, cx) => act.find(cx));", "    ;"]
+ ["H19 a click on the search bar does nothing", "draw.js", "    .on_click((_e, cx) => act.find(cx));", "    ;"],
+ ["S1 dim heads not dimmed", "draw.js", "  if (c.dim) el = el.opacity(DIM_HEAD);\n", ""],
+ ["S2 no +N for own files", "draw.js", "  if (c.own?.count && V.bubble) kids.push(", "  if (false) kids.push("],
+ ["S3 comet.settings.at not written", "settings.js", "      if (args.length > 1) setShared(SETTINGS_AT, Date.now());\n", ""],
+ ["S4 comet.settings.at written for a refused one", "settings.js", "} else if (view && !a.ok && a.code === \"bad_args\") this.refused.add(view.id);", "} else if (view && !a.ok && a.code === \"bad_args\") { this.refused.add(view.id); setShared(SETTINGS_AT, Date.now()); }"],
+ ["S5 a refused one as the window's problem", "settings.js", "    } else if (view && !a.ok && a.code === \"bad_args\") this.refused.add(view.id);\n", "    }\n"],
+ ["S6 no 5 min", "settings.js", "[300, \"300\", \"5 min\"], ", ""],
+ ["S7 a choice already set asked again", "settings.js", "if (o && i !== at) this.change(", "if (o) this.change("],
+ ["S8 moving dots under another command", "settings.js", "{ id: \"grid-motion\", field: \"grid_motion\"", "{ id: \"grid\", field: \"grid_motion\""],
+ ["S9 Enter on a choice does nothing", "settings.js", "if ((r?.type === \"switch\" || r?.type === \"choice\") && r.can) r.act(cx);", "if (r?.type === \"switch\" && r.can) r.act(cx);"],
+ ["S10 the refused note never shown", "settings.js", "const note = this.refused.has(v.id) || (a && !has) ?", "const note = false ?"]
 ]
