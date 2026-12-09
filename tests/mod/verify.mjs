@@ -565,6 +565,54 @@ const famSpace = riftSpace();
   noErrors(w);
 }
 {
+  // Families (the comets' look): pointing at a comet, or picking it, lights it, the comets it came from and the ones
+  // it started; the rest dims (tails, heads, names, launch arcs). The pointer in GPUI's order: the canvas entered,
+  // then the moves over the head and on to the box under it. The tails are drawn again only when the lit family
+  // changes.
+  const w = await world({ pics: [FAM], claim: false });
+  const m = w.monitor(), L = m.L, CM = w.mod.comets, name = v => v.constructor.name;
+  const cargo = L.circles.find(c => c.pr.name === "cargo"), kiro = L.circles.find(c => c.pr.name === "kiro"), claude = L.circles.find(c => c.pr.name === "claude");
+  const lit = (c, fam) => !fam || fam.has(c.id);
+  const look = (fam, what) => {
+    const t = w.tree(), tl = w.byId("map-tails", t), paths = t.all.filter(n => n.kind === "path" && w.ancestors(n, t).includes(tl));
+    for (const c of L.circles) {
+      const f = c.running ? 1 : 0.5, on = lit(c, fam);
+      if (c.tail) for (const b of c.tail.bands) assert(paths.some(n => opv(n, "path").kind === "fill" && n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "opacity"), Math.min(1, b.o * (on ? 1 : CM.DIM_TAIL) * f), 1e-9)),
+        `${what}: ${c.pr.name}'s tail ${on ? "at its own brightness" : "dimmed"}`);
+      if (c.arc) assert(paths.some(n => opv(n, "path").kind === "stroke" && n.ops.find(o => o[0] === "path")[2] === c.color && opv(n, "opacity") === (on ? CM.ARC_LIT : CM.ARC_DIM)), `${what}: ${c.pr.name}'s launch arc ${on ? "lit" : "dim"}`);
+      const core = w.byId(`core:${c.id}`, t);
+      assert(near(opv(core, "opacity"), (on ? 1 : CM.DIM_HEAD) * (c.running ? 1 : 0.4), 1e-9), `${what}: ${c.pr.name}'s head ${on ? "lit" : "dim"} (${opv(core, "opacity")})`);
+      const tag = w.byId(`tag:${c.id}`, t);
+      if (tag) assert(near(opv(tag, "opacity"), on ? (c.running ? 1 : 0.55) : CM.DIM_NAME, 1e-9), `${what}: ${c.pr.name}'s name ${on ? "lit" : "dim"}`);
+    }
+  };
+  look(null, "nothing pointed at");
+  // The pointer onto cargo's head: GPUI tells the canvas it's entered, then the move.
+  await w.moveTo([`core:${cargo.id}`, `file:${cargo.on.path ?? ""}`].filter(id => w.byId(id)));
+  assert.equal(m.canvas.hot?.el, `core:${cargo.id}`, "(the pointer on cargo's head)");
+  const fam = CM.familyOf(L.circles, cargo.id);
+  assert(fam.has(cargo.id) && fam.has(kiro.id) && !fam.has(claude.id) && L.circles.some(c => c.up === cargo.id && fam.has(c.id)), `cargo's family: kiro that ran it, what it started; not claude (${[...fam]})`);
+  assert(["TailsPart", "CirclesPart"].every(n => w.rendered.map(name).includes(n)), `the tails and heads drawn again (${w.rendered.map(name)})`);
+  look(fam, "pointing at cargo");
+  // A move within the head: the same family, the tails not drawn again.
+  w.fire(w.canvasNode(), "on_mouse_move", w.canvasEvent({ x: w.spot(`core:${cargo.id}`).x + 1, y: w.spot(`core:${cargo.id}`).y }));
+  await w.frame();
+  assert(!w.rendered.map(name).includes("TailsPart"), `a move within the head: the tails not drawn again (${w.rendered.map(name)})`);
+  // Off the head, onto the box under it: everything lit again.
+  const box = L.boxes.find(b => w.byId(b.id) && w.topAt(w.spot(b.id)) === b.id);
+  await w.moveTo([box.id]);
+  assert(m.canvas.hot?.el !== `core:${cargo.id}` && w.rendered.map(name).includes("TailsPart"), "off the head: drawn again");
+  look(null, "pointing at a box");
+  // Picked: its family lit while the pointer is on no comet; Esc clears it.
+  await w.click(`core:${claude.id}`);
+  await w.moveTo([box.id]);
+  look(CM.familyOf(L.circles, claude.id), "claude picked");
+  await w.key("escape");
+  look(null, "the pick cleared");
+  noErrors(w);
+  pass("families: pointing at a comet (the canvas entered, then the move over its head) lights it, the comets it came from and the ones it started, the rest dims (tails to 0.28, heads 0.3, names 0.35, launch arcs 0.13); a move within the head draws nothing again, off it onto the box everything is lit again; a picked comet's family lit while the pointer is on no comet");
+}
+{
   // An ended process stays on the map 5 s, dim, then leaves with its trail; the Inspector's list keeps it.
   const w = await world({ pics: [FAM], claim: false });
   const m = w.monitor(), cat = FAM.procs.find(p => p.name === "cat"), git = FAM.procs.find(p => p.name === "git");
