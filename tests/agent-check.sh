@@ -22,7 +22,6 @@ say() { echo "agent-check: $*" >&2; }
 [ -x "$bin" ] || { say "comet-core isn't installed: watch/mac/install-engine.sh"; exit 1; }
 [ -n "${HC_TERMINAL_ID:-}" ] || { say "run it from a terminal in Herdr (HC_TERMINAL_ID isn't set)"; exit 1; }
 hc=${COMET_HC:-$(command -v hc || echo "$HOME/.local/bin/hc")}
-app=${COMET_HERDR_APP:-$(command -v herdr-app || echo "$HOME/.local/bin/herdr-app")}
 
 # launchd's view of the agent.
 agent=$("$launchctl" print "gui/$(id -u)/comet.engine" 2> /dev/null | sed -n \
@@ -47,15 +46,16 @@ bad = [x["name"] for x in c if not x["ok"] and not x.get("skipped")]
 print(f"doctor: {len(c) - len(bad) - len(skipped)} of {len(c)} ok, {len(skipped)} skipped" + ("; not ok: " + ", ".join(bad) if bad else ""))' ||
   echo "doctor: no answer"
 
-# This terminal's space and its folder (Herdr's own words).
+# This terminal's space, and the folder the engine watches for it (the
+# picture's space.folder: the one Herdr names the space after, not
+# herdr-app ls's `folder`, which is where the space was made).
 space=$("$hc" get "$HC_TERMINAL_ID" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["labels"]["herdr.space"])') ||
   { say "hc get didn't say this terminal's space"; exit 1; }
-folder=$("$app" ls | python3 -c '
+folder=$("$bin" next --space "$space" --wait 20 2> /dev/null | python3 -c '
 import json, sys
-for s in json.load(sys.stdin)["spaces"]:
-    if s["id"] == sys.argv[1]:
-        print(s["folder"])' "$space") || true
-[ -n "$folder" ] && [ -d "$folder" ] || { say "herdr-app ls didn't give this space's folder"; exit 1; }
+p = json.load(sys.stdin)
+print(p["space"]["folder"] if p.get("kind") == "picture" else "")') || true
+[ -n "$folder" ] && [ -d "$folder" ] || { say "comet-core next didn't give this space's folder"; exit 1; }
 tmp=$(mktemp -d "$folder/comet-agent-check.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 

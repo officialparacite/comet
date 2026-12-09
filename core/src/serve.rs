@@ -104,6 +104,9 @@ pub struct Timing {
     pub slow_listing: Duration,
     /// Tests: each batch of a pipe's lines takes this much longer (a busy engine).
     pub slow_batch: Duration,
+    /// How often the first terminals of the spaces watched are read again
+    /// (`hc get`): their folders follow where they are.
+    pub firsts: Duration,
 }
 
 impl Timing {
@@ -120,6 +123,7 @@ impl Timing {
             listing: ms("COMET_LISTING_MS", 5_000),
             slow_listing: Duration::from_millis(std::env::var("COMET_SLOW_LISTING_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             slow_batch: Duration::from_millis(std::env::var("COMET_SLOW_BATCH_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            firsts: ms("COMET_FIRSTS_MS", 3_000),
         }
     }
 }
@@ -156,6 +160,8 @@ enum Msg {
     Wake,
     /// A space's folder looked up (folders.rs): its real path, or None.
     Folder { folder: String, real: Option<String> },
+    /// A first terminal's live folder looked up: its checkout's top.
+    Top { folder: String, top: String },
 }
 
 /// A watcher's pipe, as serve reads it.
@@ -329,6 +335,8 @@ struct Server {
     reloaded: Instant,
     maintained: Instant,
     pipes_checked: Instant,
+    /// The first terminals of the spaces watched were read again then.
+    firsts_read: Instant,
     started: Instant,
     logged: HashMap<&'static str, Instant>,
 }
@@ -414,7 +422,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 3);
     let jobs = pipes::start_pool(workers, tx.clone(), Msg::Batch);
     let refresh = start_refresher(&paths.home, tx.clone());
-    let folders = Folders::start(tx.clone(), |folder, real| Msg::Folder { folder, real });
+    let folders = Folders::start(tx.clone(), |folder, real| Msg::Folder { folder, real }, |folder, top| Msg::Top { folder, top }, paths.home.clone());
     let hc_child = follow(&paths.home, "hc", &["events", "--json"], tx.clone(), Msg::Hc);
     follow(&paths.home, "hc", &["events", "--json", "--doc", "herdr-app"], tx.clone(), Msg::Doc);
     let conns = Arc::new(Conns::default());
@@ -484,6 +492,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         reloaded: now,
         maintained: now,
         pipes_checked: now - Duration::from_secs(60),
+        firsts_read: now,
         started: now,
         logged,
     };
@@ -907,6 +916,11 @@ impl Server {
                     self.herdr_changed();
                 }
             }
+            Msg::Top { folder, top } => {
+                if self.folders.found_top(folder, top) {
+                    self.herdr_changed();
+                }
+            }
         }
     }
 
@@ -980,13 +994,47 @@ impl Server {
     /// their lookup answers (a lookup macOS holds up holds up nothing else).
     fn real_folders(&mut self, fresh: &mut Herdr) {
         self.unknown.clear();
+        // The folder Herdr names a space after: its first terminal's live
+        // folder's checkout top, a real path already. Until hc's snapshot
+        // has said where the terminals are (5 s at most: hc may be missing),
+        // a space with a terminal waits, so it isn't listed at the folder
+        // it was made from first.
+        let early = !self.live.snapped && self.started.elapsed() < Duration::from_secs(5);
+        for i in fresh.tops(|cwd| self.folders.top(cwd)) {
+            self.unknown.insert(fresh.spaces[i].id.clone());
+        }
         for sp in fresh.spaces.iter_mut().filter(|sp| sp.local) {
+            if sp.cwd.is_some() || self.unknown.contains(&sp.id) {
+                continue;
+            }
+            if early && sp.first.is_some() {
+                self.unknown.insert(sp.id.clone());
+                continue;
+            }
             match self.folders.real(&sp.key) {
                 Some(real) => sp.key = real,
                 None => {
                     self.unknown.insert(sp.id.clone());
                 }
             }
+        }
+    }
+
+    /// The first terminals of the spaces watched (open or watched all the
+    /// time) are read again with `hc get` every FIRSTS: where the program in
+    /// front of each is now (`foreground.cwd`), as hc doesn't say when only
+    /// that changes. Then each such space's folder follows it.
+    fn read_firsts(&mut self) {
+        let wanted = self.wanted_spaces();
+        let mut firsts: Vec<String> = Vec::new();
+        for (i, sp) in self.engine.herdr.spaces.iter().enumerate() {
+            let watched = wanted.contains(&i) || (self.unknown.contains(&sp.id) && (self.open.contains_key(&sp.id) || self.engine.always.has(&sp.id)));
+            if let Some(t) = sp.first.as_ref().filter(|_| watched && sp.local && !sp.gone) {
+                firsts.push(t.clone());
+            }
+        }
+        if !firsts.is_empty() {
+            let _ = self.refresh.send(Fetch::Records(firsts));
         }
     }
 
@@ -1161,6 +1209,10 @@ impl Server {
         if now.duration_since(self.reloaded) >= self.timing.reload {
             self.reloaded = now;
             self.reload();
+        }
+        if now.duration_since(self.firsts_read) >= self.timing.firsts {
+            self.firsts_read = now;
+            self.read_firsts();
         }
         if now.duration_since(self.pipes_checked) >= Duration::from_secs(5) {
             self.pipes_checked = now;

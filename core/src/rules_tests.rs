@@ -23,7 +23,7 @@ fn herdr() -> Herdr {
         gone: false,
     };
     Herdr {
-        spaces: vec![Space { id: "sp1".into(), name: "p".into(), folder: "/w/p".into(), key: "/w/p".into(), active: true, local: true, gone: false }],
+        spaces: vec![Space { id: "sp1".into(), name: "p".into(), folder: "/w/p".into(), key: "/w/p".into(), first: None, cwd: None, active: true, local: true, gone: false }],
         terminals: vec![term("t1", 10, Some("kiro"), 1), term("t2", 20, None, 2)],
     }
 }
@@ -1259,7 +1259,7 @@ fn unchecked_sudo_stays_in_the_family() {
 fn unchecked_two_spaces_keep_their_families_apart() {
     // Space q (/w/q) has terminal t3, running another agent (shell pid 30).
     let mut h = herdr();
-    h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), active: false, local: true, gone: false });
+    h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: false, local: true, gone: false });
     h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(1), tab: Some("1".into()), agent: Some("claude".into()), created_ms: 3, gone: false });
     let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
     let mut l = Listing::empty();

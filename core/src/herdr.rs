@@ -88,6 +88,10 @@ pub struct SnapTerminal {
     pub foreground: Option<Foreground>,
     #[serde(default)]
     pub created_ms: Option<i64>,
+    /// The folder its shell started in (hc's `cwd`; it may be stale: the
+    /// live one is `foreground.cwd`).
+    #[serde(default)]
+    pub cwd: Option<String>,
     /// `live`, or `finished` once its shell ended.
     #[serde(default)]
     pub state: Option<String>,
@@ -153,6 +157,8 @@ pub struct Live {
     floor: Option<u64>,
     /// Terminals made whose record didn't come whole: read with `hc get`.
     expected: HashSet<String>,
+    /// A snapshot has come: the terminals' records (their folders) are known.
+    pub snapped: bool,
 }
 
 /// What one `hc events` line asks of serve.
@@ -182,6 +188,7 @@ impl Live {
         match line {
             HcLine::Snapshot(s) | HcLine::Missed(Some(s)) => {
                 self.floor = s.seq;
+                self.snapped = true;
                 self.terminals = s.terminals.into_iter().map(|t| (t.address.clone(), t)).collect();
                 self.expected.clear();
                 took.changed = true;
@@ -213,7 +220,9 @@ impl Live {
                 "foreground" => {
                     took.agents = true;
                     if let (Some(rec), Some(pid)) = (self.terminals.get_mut(&t), data.get("pid").and_then(|p| p.as_i64())) {
-                        rec.foreground = Some(Foreground { pid: pid as i32 });
+                        // Where it runs: the space's folder may follow it.
+                        let cwd = data.get("cwd").and_then(|c| c.as_str()).map(str::to_string);
+                        rec.foreground = Some(Foreground { pid: pid as i32, cwd });
                         took.changed = true;
                     }
                 }
@@ -267,6 +276,23 @@ impl Live {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Foreground {
     pub pid: i32,
+    /// Its working folder now, as the OS has it (hc's `foreground.cwd`).
+    #[serde(default)]
+    pub cwd: Option<String>,
+}
+
+/// A space's first terminal, as Herdr names an unnamed space (0.1.21
+/// model.rs `space_name`: `tabs.flat_map(root.terminals()).next()`): the
+/// first terminal of the first tab that has one, in `herdr-app ls`'s order.
+pub fn first_terminal(sp: &LsSpace) -> Option<&str> {
+    sp.tabs.iter().flat_map(|t| t.terminals.iter()).map(|t| t.terminal.as_str()).next()
+}
+
+/// A terminal's live folder: where the program in front of it is
+/// (`foreground.cwd`: an agent started from `~` in a repo says the repo),
+/// else hc's `cwd`.
+pub fn live_folder(rec: &SnapTerminal) -> Option<&str> {
+    rec.foreground.as_ref().and_then(|f| f.cwd.as_deref()).or(rec.cwd.as_deref()).filter(|c| !c.is_empty())
 }
 
 /// A space, with its folder as eslogger names it.
@@ -274,10 +300,18 @@ pub struct Foreground {
 pub struct Space {
     pub id: String,
     pub name: String,
-    /// The folder as Herdr gives it (the picture shows this one).
+    /// The folder comet watches and the picture shows: the one Herdr names
+    /// the space after (`Herdr::tops`): its first terminal's live folder's
+    /// checkout top. Until that's known, and for a space with no terminal
+    /// or on another machine, `herdr-app ls`'s `folder` (where its new
+    /// terminals start).
     pub folder: String,
     /// The same folder as the watcher writes it (macOS's /var is /private/var).
     pub key: String,
+    /// Its first terminal (`first_terminal`) and that one's live folder
+    /// (`live_folder`), when Herdr has said.
+    pub first: Option<String>,
+    pub cwd: Option<String>,
     pub active: bool,
     /// On this machine (§13.8: a space over ssh isn't watched here).
     pub local: bool,
@@ -344,22 +378,31 @@ pub fn folder_key(folder: &str, home: &str, platform: Platform) -> String {
 
 impl Herdr {
     pub fn from_state(s: &State, home: &str, platform: Platform) -> Herdr {
+        let records: HashMap<&str, &SnapTerminal> = s.events.terminals.iter().map(|t| (t.address.as_str(), t)).collect();
         let spaces: Vec<Space> = s
             .ls
             .spaces
             .iter()
-            .map(|sp| Space {
-                id: sp.id.clone(),
-                name: sp.name.clone(),
-                folder: sp.folder.clone(),
-                key: folder_key(&sp.folder, home, platform),
-                active: sp.active,
-                local: match &sp.machine {
+            .map(|sp| {
+                let local = match &sp.machine {
                     None | Some(serde_json::Value::Null) => true,
                     Some(serde_json::Value::String(m)) => m.is_empty() || m == "local",
                     Some(_) => false,
-                },
-                gone: false,
+                };
+                // Another machine's space keeps Herdr's folder (it isn't watched here).
+                let first = first_terminal(sp).filter(|_| local).map(str::to_string);
+                let cwd = first.as_deref().and_then(|t| records.get(t)).and_then(|r| live_folder(r)).map(|c| folder_key(c, home, platform));
+                Space {
+                    id: sp.id.clone(),
+                    name: sp.name.clone(),
+                    folder: sp.folder.clone(),
+                    key: folder_key(&sp.folder, home, platform),
+                    first,
+                    cwd,
+                    active: sp.active,
+                    local,
+                    gone: false,
+                }
             })
             .collect();
         let tab_names: HashMap<&str, &str> =
@@ -414,7 +457,33 @@ impl Herdr {
                 .help(r#"it holds the outputs of "herdr-app ls", "hc ls --json" and "hc events --json" (its first line) under those names"#)
                 .at(path.display().to_string())
         })?;
-        Ok(Herdr::from_state(&state, home, platform))
+        let mut h = Herdr::from_state(&state, home, platform);
+        // A recording's folders may be gone: a folder not there is its own top.
+        let real_home = std::fs::canonicalize(home).unwrap_or_else(|_| home.into());
+        h.tops(|cwd| {
+            let real = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.into());
+            Some(crate::folders::checkout_top(&real, &real_home).display().to_string())
+        });
+        Ok(h)
+    }
+
+    /// Each local space with a first terminal whose live folder is known
+    /// takes that folder's checkout top (`top`: None while it's being looked
+    /// up) as its folder and key; the others keep `herdr-app ls`'s folder.
+    /// Returns the spaces whose top isn't known yet.
+    pub fn tops(&mut self, mut top: impl FnMut(&str) -> Option<String>) -> Vec<usize> {
+        let mut waiting = Vec::new();
+        for (i, sp) in self.spaces.iter_mut().enumerate() {
+            let Some(cwd) = sp.cwd.as_deref().filter(|_| sp.local) else { continue };
+            match top(cwd) {
+                Some(t) => {
+                    sp.folder = t.clone();
+                    sp.key = t;
+                }
+                None => waiting.push(i),
+            }
+        }
+        waiting
     }
 
     /// A space by its id or its name (one that's gone isn't found).
@@ -538,6 +607,38 @@ mod tests {
         assert_eq!(take(&mut live, &ev("removed", 40, "{}")), Took::default(), "in that snapshot already");
         // Without one: hc events is started again, for its snapshot.
         assert_eq!(take(&mut live, r#"{"jsonrpc":"2.0","method":"missed","params":{"seq":50}}"#), Took { restart: true, ..Took::default() });
+    }
+
+    #[test]
+    fn a_terminals_live_folder_is_where_the_program_in_front_is() {
+        let mut live = Live::default();
+        let take = |live: &mut Live, line: &str| live.take(HcLine::parse(line).unwrap());
+        assert!(!live.snapped);
+        let snap = r#"{"seq":0,"terminals":[{"address":"t1","pid":10,"labels":{},"created_ms":1,"state":"live","cwd":"/home/o","foreground":{"pid":11,"name":"kiro-cli","argv":["kiro-cli"],"cwd":"/w/p2"}}]}"#;
+        take(&mut live, snap);
+        assert!(live.snapped);
+        assert_eq!(live_folder(&live.terminals["t1"]), Some("/w/p2"), "foreground.cwd before cwd");
+        // The program in front changes: hc's event says where it is.
+        let ev = r#"{"jsonrpc":"2.0","method":"event","params":{"type":"foreground","terminal":"t1","seq":1,"data":{"argv":["zsh"],"cwd":"/w/p3","name":"zsh","pid":10}}}"#;
+        assert!(take(&mut live, ev).changed);
+        assert_eq!(live_folder(&live.terminals["t1"]), Some("/w/p3"));
+        // A finished program: hc's cwd.
+        live.terminals.get_mut("t1").unwrap().foreground = None;
+        assert_eq!(live_folder(&live.terminals["t1"]), Some("/home/o"));
+        let ls: Ls = serde_json::from_str(
+            r#"{"spaces": [{"id": "sp1", "name": "p", "folder": "/w/p1", "machine": null, "active": true,
+                 "tabs": [{"id": "tab0", "name": "1", "terminals": []}, {"id": "tabA", "name": "2", "terminals": [{"terminal": "t1"}]}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(first_terminal(&ls.spaces[0]), Some("t1"));
+        live.ls = Some(ls);
+        let mut h = Herdr::from_state(&live.state(), "/home/o", Platform::Linux);
+        assert_eq!((h.spaces[0].first.as_deref(), h.spaces[0].cwd.as_deref(), h.spaces[0].folder.as_str()), (Some("t1"), Some("/home/o"), "/w/p1"));
+        // Its top not looked up yet: waiting, Herdr's folder meanwhile; then the top.
+        assert_eq!(h.tops(|_| None), [0]);
+        assert_eq!(h.spaces[0].key, "/w/p1");
+        assert!(h.tops(|c| Some(c.to_string())).is_empty());
+        assert_eq!((h.spaces[0].folder.as_str(), h.spaces[0].key.as_str()), ("/home/o", "/home/o"));
     }
 
     #[test]

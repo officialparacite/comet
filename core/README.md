@@ -213,7 +213,8 @@ Places and programs, for tests and odd setups: `$COMET_CONFIG` (`~/.config/comet
 `$COMET_HERDR_APP` (else found by full path: PATH, `~/.local/bin`, Homebrew's folders, Herdr's
 own). Timings: `$COMET_RENEW_MS` (20000), `$COMET_IDLE_MS` (25000), `$COMET_MAINTAIN_MS` (10000),
 `$COMET_LISTING_MS` (5000: how long past its wait `next` waits for a folder still being looked
-for or listed), `$COMET_PROBE_MS` (8000), and for tests `$COMET_SLOW_LISTING_MS` (each listing
+for or listed), `$COMET_PROBE_MS` (8000), `$COMET_FIRSTS_MS` (3000: how often the first terminal
+of each space watched is read again with `hc get`, so the space's folder follows where it is), and for tests `$COMET_SLOW_LISTING_MS` (each listing
 that much slower), `$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that much slower),
 `$COMET_SLOW_FOLDER` and `$COMET_SLOW_FOLDER_MS` (that space's folder takes that long to look
 for, as when macOS asks the owner whether comet-core may open it), `$COMET_LIST_NODES`,

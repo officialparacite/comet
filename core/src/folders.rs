@@ -10,11 +10,47 @@
 //! whose folder hasn't been looked up yet isn't watched: it's pictured once
 //! it has been.
 //!
+//! A space's folder is the one Herdr names it after (0.1.21 model.rs
+//! `space_name`): its first terminal's live folder's checkout top
+//! (`checkout_top`), looked up here too, off the engine's thread, by `top`.
+//!
 //! Tests make one folder's lookup slow (macOS asking): `$COMET_SLOW_FOLDER`
 //! names it, `$COMET_SLOW_FOLDER_MS` says how long.
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
+
+/// The checkout a folder is in: its top folder (a linked worktree's or a
+/// submodule's own top), else the folder itself. Herdr asks git (0.1.21
+/// window.rs `folder_info`: `git -C <folder> rev-parse --show-toplevel`,
+/// and the home folder is never asked); this is git's own search, done
+/// here so that no git runs in the space (the watcher would show it as a
+/// program from outside) and nothing waits on macOS's git shim: the
+/// nearest folder upward holding `.git` (a folder with `HEAD`, or a file
+/// `gitdir: ...` as a linked worktree and a submodule have). A folder
+/// inside `.git`, or in a bare repo, has no top (git says "not a work
+/// tree"): the folder itself.
+pub fn checkout_top(folder: &Path, home: &Path) -> PathBuf {
+    if folder == home || folder.components().any(|c| c.as_os_str() == ".git") {
+        return folder.to_path_buf();
+    }
+    let mut at = Some(folder);
+    while let Some(d) = at {
+        let dot = d.join(".git");
+        match std::fs::symlink_metadata(&dot) {
+            Ok(m) if m.is_dir() && dot.join("HEAD").is_file() => return d.to_path_buf(),
+            Ok(m) if m.is_file() && std::fs::read(&dot).is_ok_and(|b| b.starts_with(b"gitdir:")) => return d.to_path_buf(),
+            _ => {}
+        }
+        // A bare repo (or a git folder): no work tree.
+        if d.join("HEAD").is_file() && d.join("objects").is_dir() && d.join("refs").is_dir() {
+            return folder.to_path_buf();
+        }
+        at = d.parent();
+    }
+    folder.to_path_buf()
+}
 
 pub struct Folders {
     /// Each folder looked up (as Herdr gives it, `~` spelled out): its real
@@ -23,15 +59,26 @@ pub struct Folders {
     /// Folders asked for and not answered yet.
     asked: HashSet<String>,
     ask: Box<dyn Fn(String) + Send>,
+    /// Terminals' live folders looked up: their checkout's top (a real path).
+    tops: HashMap<String, String>,
+    asked_tops: HashSet<String>,
+    ask_top: Box<dyn Fn(String) + Send>,
 }
 
 impl Folders {
     /// Looks folders up, each on a thread of its own (one folder macOS asks
     /// about holds up no other); each answer goes to `out` as
     /// `wrap(folder, its real path)` (None: it can't be found).
-    pub fn start<M: Send + 'static>(out: SyncSender<M>, wrap: fn(String, Option<String>) -> M) -> Folders {
+    /// `top`'s answers go to `out` as `wrap_top(folder, its checkout's top)`.
+    pub fn start<M: Send + 'static>(
+        out: SyncSender<M>,
+        wrap: fn(String, Option<String>) -> M,
+        wrap_top: fn(String, String) -> M,
+        home: PathBuf,
+    ) -> Folders {
         let slow = std::env::var("COMET_SLOW_FOLDER").ok().filter(|f| !f.is_empty());
         let slow_for = Duration::from_millis(std::env::var("COMET_SLOW_FOLDER_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+        let (out2, slow2) = (out.clone(), slow.clone());
         let ask = move |folder: String| {
             let (out, slow) = (out.clone(), slow.clone());
             let _ = std::thread::Builder::new().name("comet-folder".into()).spawn(move || {
@@ -42,7 +89,44 @@ impl Folders {
                 let _ = out.send(wrap(folder, real));
             });
         };
-        Folders { known: HashMap::new(), asked: HashSet::new(), ask: Box::new(ask) }
+        let home = std::fs::canonicalize(&home).unwrap_or(home);
+        let ask_top = move |folder: String| {
+            let (out, slow, home) = (out2.clone(), slow2.clone(), home.clone());
+            let _ = std::thread::Builder::new().name("comet-folder".into()).spawn(move || {
+                if slow.as_deref() == Some(folder.as_str()) {
+                    std::thread::sleep(slow_for);
+                }
+                let real = std::fs::canonicalize(&folder).unwrap_or_else(|_| PathBuf::from(&folder));
+                let top = checkout_top(&real, &home).display().to_string();
+                let _ = out.send(wrap_top(folder, top));
+            });
+        };
+        Folders {
+            known: HashMap::new(),
+            asked: HashSet::new(),
+            ask: Box::new(ask),
+            tops: HashMap::new(),
+            asked_tops: HashSet::new(),
+            ask_top: Box::new(ask_top),
+        }
+    }
+
+    /// A terminal's live folder's checkout top (its real path), if it has
+    /// been looked up; else None, and it's looked up (once).
+    pub fn top(&mut self, folder: &str) -> Option<String> {
+        if let Some(t) = self.tops.get(folder) {
+            return Some(t.clone());
+        }
+        if self.asked_tops.insert(folder.to_string()) {
+            (self.ask_top)(folder.to_string());
+        }
+        None
+    }
+
+    /// A top's lookup answered. True when it's new or changed.
+    pub fn found_top(&mut self, folder: String, top: String) -> bool {
+        self.asked_tops.remove(&folder);
+        self.tops.insert(folder, top.clone()) != Some(top)
     }
 
     /// The folder's real path, if it has been looked up; else None, and it's
@@ -67,6 +151,13 @@ impl Folders {
         for f in known {
             self.look_up(&f);
         }
+        // A repo made or removed since (git init, a worktree removed).
+        let tops: Vec<String> = self.tops.keys().cloned().collect();
+        for f in tops {
+            if self.asked_tops.insert(f.clone()) {
+                (self.ask_top)(f);
+            }
+        }
     }
 
     /// A lookup's answer. True when it's new or changed: the spaces should
@@ -82,6 +173,44 @@ impl Folders {
 mod tests {
     use super::*;
 
+    /// The same answer as git's `rev-parse --show-toplevel` (what Herdr
+    /// asks), in real repos git makes: a repo, its subfolder, a linked
+    /// worktree, a submodule-like nested repo, inside `.git`, no repo.
+    #[test]
+    fn checkout_top_answers_as_git_does() {
+        let git = |dir: &Path, args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).output();
+        let d = crate::temp::TempDir::new("tops");
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let p = root.join("p");
+        std::fs::create_dir_all(p.join("src/deep")).unwrap();
+        if git(&p, &["init", "-q"]).map(|o| !o.status.success()).unwrap_or(true) {
+            eprintln!("no git here: skipped");
+            return;
+        }
+        let commit = |dir: &Path| {
+            std::fs::write(dir.join("f"), "x").unwrap();
+            git(dir, &["add", "f"]).unwrap();
+            git(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]).unwrap();
+        };
+        commit(&p);
+        git(&p, &["worktree", "add", "-q", "../wt"]).unwrap();
+        std::fs::create_dir_all(root.join("wt/src")).unwrap();
+        let inner = p.join("src/inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        git(&inner, &["init", "-q"]).unwrap();
+        commit(&inner);
+        let plain = root.join("plain/a");
+        std::fs::create_dir_all(&plain).unwrap();
+        let home = root.join("nohome");
+        for f in [p.clone(), p.join("src/deep"), root.join("wt"), root.join("wt/src"), inner.clone(), p.join(".git"), p.join(".git/refs"), plain.clone()] {
+            let out = git(&f, &["rev-parse", "--show-toplevel"]).unwrap();
+            let by_git = if out.status.success() { PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()) } else { f.clone() };
+            assert_eq!(checkout_top(&f, &home), by_git, "{}", f.strip_prefix(&root).unwrap().display());
+        }
+        // The home folder is its own (Herdr never asks git there).
+        assert_eq!(checkout_top(&p.join("src"), &p.join("src")), p.join("src"));
+    }
+
     #[test]
     fn a_folder_is_looked_up_once_off_the_callers_thread_and_again_when_asked() {
         let d = crate::temp::TempDir::new("folders");
@@ -89,7 +218,7 @@ mod tests {
         std::fs::create_dir(real.join("p")).unwrap();
         std::os::unix::fs::symlink(real.join("p"), real.join("link")).unwrap();
         let (tx, rx) = std::sync::mpsc::sync_channel(8);
-        let mut f = Folders::start(tx, |folder, real| (folder, real));
+        let mut f = Folders::start(tx, |folder, real| (folder, real), |folder, top| (folder, Some(top)), real.clone());
         let link = real.join("link").display().to_string();
         assert_eq!(f.real(&link), None, "not looked up yet");
         assert_eq!(f.real(&link), None);
