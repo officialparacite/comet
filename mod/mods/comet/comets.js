@@ -23,6 +23,8 @@ export const tailW = g => g < TAIL_W.length ? TAIL_W[Math.max(0, g)] : Math.max(
 export const W_OLD = 1.2 * U, O_HEAD = 0.92, O_OLD = 0.10, W_FALL = 170 * U, O_FALL = 420 * U;
 // The bands' edges, in layout px back from the head: brightness is one value inside each.
 export const BANDS = [0, 18, 40, 70, 110, 170, 260, 400, 640].map(d => d * U);
+// How far back from the head a tail is smoothed (beyond, straight lines between its files).
+export const SMOOTH = 900 * U;
 // The dots option: one every DOT_GAP of arc length, from DOT_OLD to the head's DOT_HEAD (radii).
 export const DOT_GAP = 10 * U, DOT_OLD = 0.9 * U, DOT_HEAD_F = 0.36;
 // Where a name pill goes: GAP beyond the head's edge; the pill PILL_H tall at size NAME_S, its text padded PILL_X.
@@ -45,8 +47,10 @@ export function catmull(points, n = 10, alpha = 0.5) {
   for (let i = 1; i < P.length - 2; i++) {
     const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
     const t0 = 0, t1 = nxt(t0, p0, p1), t2 = nxt(t1, p1, p2), t3 = nxt(t2, p2, p3);
-    for (let k = 0; k < n; k++) {
-      const t = t1 + (t2 - t1) * k / n;
+    // (Samples by the jump's length: a short one needs few; N at the most.)
+    const m = Math.max(2, Math.min(n, Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y) / (14 * U))));
+    for (let k = 0; k < m; k++) {
+      const t = t1 + (t2 - t1) * k / m;
       const a1 = lerp(p0, p1, (t - t0) / (t1 - t0)), a2 = lerp(p1, p2, (t - t1) / (t2 - t1)), a3 = lerp(p2, p3, (t - t2) / (t3 - t2));
       const b1 = lerp(a1, a2, (t - t0) / (t2 - t0)), b2 = lerp(a2, a3, (t - t1) / (t3 - t1));
       out.push(lerp(b1, b2, (t - t1) / (t2 - t1)));
@@ -70,15 +74,22 @@ export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
  * and the curve itself (dense). A tail of one point has none.
  */
 export function tailOf(points, w) {
-  const dense = catmull(points);
+  // (Smoothed where it's wide and bright: the last FAR_PX back from the head, as straight lines from the
+  // files before it, thin and faint there; a long trail then costs little.)
+  let j = points.length - 1;
+  for (let d = 0; j > 0 && d < SMOOTH; j--) d += Math.hypot(points[j].x - points[j - 1].x, points[j].y - points[j - 1].y);
+  const j0 = Math.max(0, j - 1);
+  const dense = j0 > 0 ? [...points.slice(0, j0).map(p => ({ x: p.x, y: p.y })), ...catmull(points.slice(j0))] : catmull(points);
   if (dense.length < 2) return { bands: [], dense, len: 0 };
   const back = backDist(dense), n = dense.length, total = back[0];
   // The samples with each band's edges put in exactly, so neighbouring bands share an edge (no seam, no overlap).
   const pts = [];
+  let e = BANDS.length - 1;
+  while (e >= 1 && BANDS[e] >= total) e--;
   for (let i = 0; i < n; i++) {
-    if (i > 0) for (let k = BANDS.length - 1; k >= 1; k--) {
-      const e = BANDS[k];
-      if (back[i - 1] > e && e > back[i]) pts.push({ ...lerp(dense[i - 1], dense[i], (back[i - 1] - e) / (back[i - 1] - back[i])), s: e });
+    for (; i > 0 && e >= 1 && back[i] < BANDS[e]; e--) {
+      const x = BANDS[e], f = (back[i - 1] - x) / ((back[i - 1] - back[i]) || 1), p = lerp(dense[i - 1], dense[i], f);
+      pts.push({ x: p.x, y: p.y, s: x });
     }
     pts.push({ x: dense[i].x, y: dense[i].y, s: back[i] });
   }
@@ -86,18 +97,18 @@ export function tailOf(points, w) {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(m - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
     return { x: -dy / l, y: dx / l };
   });
+  // (One walk from the head back: each point goes to its band, an edge point to both.)
   const bands = [];
-  for (let k = 0; k < BANDS.length && BANDS[k] < total; k++) {
-    const near = BANDS[k], far = k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, left = [], right = [];
-    for (let i = 0; i < m; i++) {
-      if (pts[i].s > far + 1e-9 || pts[i].s < near - 1e-9) continue;
-      const hw = widthAt(pts[i].s, w) / 2, q = normals[i];
-      left.push([pts[i].x + q.x * hw, pts[i].y + q.y * hw]);
-      right.push([pts[i].x - q.x * hw, pts[i].y - q.y * hw]);
-    }
-    if (left.length < 2) continue;
-    bands.push({ poly: [...left, ...right.reverse()], o: opacityAt((near + Math.min(far, total)) / 2), s0: near });
+  let k = 0, left = [], right = [];
+  const done = () => { if (left.length >= 2) bands.push({ poly: [...left, ...right.reverse()], o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2), s0: BANDS[k] }); };
+  for (let i = m - 1; i >= 0; i--) {
+    const hw = widthAt(pts[i].s, w) / 2, q = normals[i], l = [pts[i].x + q.x * hw, pts[i].y + q.y * hw], r = [pts[i].x - q.x * hw, pts[i].y - q.y * hw];
+    left.push(l); right.push(r);
+    if (k + 1 < BANDS.length && pts[i].s >= BANDS[k + 1] - 1e-9 && i > 0) { done(); k++; left = [l]; right = [r]; }
   }
+  done();
+  // (Walked from the head: each band's points run head-to-tail; flip them so a band runs oldest first.)
+  for (const b of bands) { const h = b.poly.length / 2; b.poly = [...b.poly.slice(0, h).reverse(), ...b.poly.slice(h).reverse()]; }
   return { bands, dense, len: total };
 }
 /** The dots option: dots every DOT_GAP back from the head along DENSE, growing toward it (W the tail's width
