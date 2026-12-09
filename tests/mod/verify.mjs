@@ -5117,6 +5117,26 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("the visible set (view.js): smart-case search over names and command lines; the kind chips (reads only, deleted); the comet count (busiest, most recent, the picked one, after the search bar, running first); dim ancestors without tails; alerts always; the touched view's life on a stepped clock; fixed and packed; programs' own files folded into the comet's count");
 }
 
+// ---- the merge: one settings reader (the drawing's trail style and the filters' settings), only for a copy that asks
+// comet-core: none without a mark, once as a copy that follows a mark first asks for a picture, again on a newer
+// comet.settings.at
+{
+  const w = await world({ pics: [FAM], shared: { "comet.mark": null } });
+  await w.frame();
+  const reads = () => w.core.calls.filter(c => c[0] === "settings").length;
+  assert.equal(reads(), 0, "no mark: no settings read");
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(); await w.frame(10);
+  assert.equal(reads(), 0, "no mark: none on a newer comet.settings.at either");
+  S.setShared("comet.mark", { space: RIFT, at: 2 });
+  await w.frame(); await w.frame(10); await w.frame(10);
+  assert(w.monitor().space?.id === RIFT && reads() === 1, `marked: read once as it first asks for a picture (${reads()})`);
+  S.setShared("comet.settings.at", Date.now() + 2);
+  await w.frame(); await w.frame(10);
+  assert.equal(reads(), 2, "and again on a newer comet.settings.at, once (one reader)");
+  noErrors(w);
+  pass("the merge: one settings reader, only for a copy that asks comet-core (none with no mark, once as a copy that follows a mark first asks for a picture, once again on each newer comet.settings.at)");
+}
 // ---- the merge: one menu at a time (B1's mark list and Dock where?, B2's kind chips' menu)
 {
   const w = await world({ pics: [FAM] });
