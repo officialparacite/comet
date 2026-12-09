@@ -62,7 +62,9 @@ function build(pic, L, part = null) {
   const busy = mon.find(sel)?.pr ?? null, now = pic.at;
   const D = busy ? inspectProc(busy, pic, L, now) : null;
   const parts = [{ path: "", label: pic.space.name }, ...(ROOT ? [{ path: ROOT, label: ROOT }] : [])];
-  const top = topBar({ left: 143, parts, unseen: pic.unseen, missed: pic.missed, always: false, backName: "ram", width: WIN_W, closable: true }, act);
+  // (The merged top bar: the mark chip, the filters with their field open, the Inspector's button.)
+  const top = topBar({ left: 143, parts, unseen: pic.unseen, missed: pic.missed, always: false, backName: "ram", width: WIN_W, closable: true,
+    mark: { name: "probe" }, insp: true, filters: { find: "", bad: false, typing: false, matches: null, kinds: null, whole: false } }, act);
   const first = L.order.find(x => x.kind === "out") ?? L.order[0];
   const hint = hintLine(hintFor(first, pic, now), [["j k", "box"]], WIN_W);
   const col = v_flex().w(MAP_W).child(div().relative().w(MAP_W).h(MAP_H).overflow_hidden().child(map).child(nest)).child(strip);

@@ -535,9 +535,9 @@
  ],
  [
   "8 a tag past the map's edge",
-  "layout.js",
-  "const left = Math.max(2, Math.min(L.w - c.tagW - 2, c.x - c.tagW / 2));",
-  "const left = c.x - c.tagW / 2;"
+  "comets.js",
+  "    if (bounds && (px < bounds.x0 || py < bounds.y0 || px + w > bounds.x1 || py + h > bounds.y1)) cost += 1e6;",
+  "    if (false) cost += 1e6;"
  ],
  [
   "9 an alert's project file not sensitive",

@@ -298,8 +298,9 @@ export function lay(L, pic, visible = null) {
     // (The sizes switch off: every comet a command's size.)
     c.r = headR(T.sizes ? c.gen : 1);
     c.tw = tailW(T.sizes ? c.gen : 1);
-    if (visible?.dim?.has?.(c.id)) c.dim = true; else c.dim = Boolean(c.dim);
-    const own = visible?.own?.get?.(c.id) ?? c.own;
+    // (dim: layout.js marks it from the visible set before the trail; own: from the visible set here.)
+    c.dim = Boolean(c.dim);
+    const own = visible?.own?.get?.(c.id) ?? null;
     c.own = own && own.count > 0 ? own : null;
     const pts = c.pts ?? [];
     c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw) : null;

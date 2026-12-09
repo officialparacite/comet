@@ -182,8 +182,8 @@
  [
   "i is a pane's key again",
   "keys.js",
-  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"both\"",
-  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"pane\""
+  "{ keys: [\"i\"], does: \"inspector\", bar: null, form: \"both\"",
+  "{ keys: [\"i\"], does: \"inspector\", bar: null, form: \"pane\""
  ],
  [
   "the layout's Inspector hidden by default",

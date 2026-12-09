@@ -44,7 +44,7 @@
  [
   "no launch arcs",
   "comets.js",
-  "    if (!p || c.dim) { c.arc = null; continue; }",
+  "    if (!T.arcs || !p || c.dim) { c.arc = null; continue; }",
   "    if (true) { c.arc = null; continue; }"
  ],
  [
@@ -110,13 +110,13 @@
  [
   "resting comets keep their tails",
   "layout.js",
-  "    if (!pr.outside && !c.rest) trail(c, pr);",
-  "    if (!pr.outside) trail(c, pr);"
+  "    if (!pr.outside && !c.rest && !c.dim) trail(c, pr);",
+  "    if (!pr.outside && !c.dim) trail(c, pr);"
  ],
  [
   "resting shells take no hue",
   "hues.js",
-  "    for (const id of rests(pic, now).keys()) live.add(id);\n",
+  "    if (T.rest) for (const id of rests(pic, now).keys()) live.add(id);\n",
   ""
  ],
  [
@@ -212,7 +212,7 @@
  [
   "trail_style never read",
   "main.js",
-  "    const style = a.answer.trail_style === \"dots\" ? \"dots\" : \"lines\";",
+  "    const style = this.filters.settings.trail_style === \"dots\" ? \"dots\" : \"lines\";",
   "    const style = \"lines\";"
  ],
  [

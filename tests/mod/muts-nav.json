@@ -590,8 +590,8 @@
  [
   "D6 no dock button",
   "draw.js",
-  "if (T.closable) add(btn(\"top-dock\", side)",
-  "if (false) add(btn(\"top-dock\", side)"
+  "if (T.closable) add(btn(\"top-dock\", side, true)",
+  "if (false) add(btn(\"top-dock\", side, true)"
  ],
  [
   "D7 ⤢ goes back",

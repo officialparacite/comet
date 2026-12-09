@@ -116,7 +116,7 @@
  [
   "hues not freed without a new picture",
   "main.js",
-  "    this.hues.take(this.pic, now);\n",
+  "    this.hues.take(this.pic, now, T);\n",
   "\n"
  ],
  [

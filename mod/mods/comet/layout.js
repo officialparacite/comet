@@ -537,10 +537,9 @@ export function layout(pic, o = {}) {
     const p = spot.get(pr.id), color = procColor(pr);
     const c = { id: pr.id, pr, x: p.x, y: p.y, on: p.it, color, running: Boolean(pr.running), alert: alarmed.has(pr.id),
       count: pr.count ?? 1, below: p.below, tag: p.tag, rest: Boolean(p.rest) };
-    // (Where a shown comet came from: a dim head, no tail. Its own files: a count on it. comets.js lay draws them.)
+    // (Where a shown comet came from: a dim head, no tail, set here before its trail. Its own files' count: comets.js
+    // lay, from the same visible set.)
     if (V?.dim.has(pr.id)) c.dim = true;
-    const own = V?.own.get(pr.id);
-    if (own?.count) c.own = own;
     // Its name tag, centred on it but kept inside the map.
     c.tagW = Math.min(textW(pr.name, 12 * U) + 16 * U, 160 * U);
     const left = Math.max(2, Math.min(L.w - c.tagW - 2, c.x - c.tagW / 2));
