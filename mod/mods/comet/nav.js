@@ -357,6 +357,8 @@ export class Nav {
   close(cx) {
     const m = this.m, s = m.space;
     if (this.closing) return;
+    // (While a dock waits for its pane: closing now would leave that pane unrecorded, so it couldn't close itself.)
+    if (this.docking) { m.say(`Putting the monitor beside your terminal: ${keyFor("close", this.form)} closes it once its pane is there`, cx); return; }
     if (!s || s.missing || m.state === "remote" || m.state === "none") { if (this.form === "pane") this.closePanes(s?.id, cx); else m.back(cx); return; }
     this.closing = true;
     cx.spawn(async cx => {
@@ -398,18 +400,23 @@ export class Nav {
   // asking the owner first ("Close space?"). Such a pane stays, saying its monitor is closed. True when closed.
   shut(pane, cx) {
     const all = panes() ?? [], info = all.find(p => p.pane === pane);
+    if (!info || this.lone(pane)) return false;
+    try { run("pane.close", { pane }); return true; } catch (err) { this.m.say(`Couldn't close a pane of this monitor: ${hostWords(err)}`, cx); return false; }
+  }
+  // Whether PANE is alone in its space's only tab (closing it would close the space).
+  lone(pane) {
+    const all = panes() ?? [], info = all.find(p => p.pane === pane);
     if (!info) return false;
     const alone = !all.some(p => p.tab === info.tab && p.pane !== pane);
     const space = (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab));
-    if (alone && (space?.tabs?.length ?? 1) <= 1) return false;
-    try { run("pane.close", { pane }); return true; } catch (err) { this.m.say(`Couldn't close a pane of this monitor: ${hostWords(err)}`, cx); return false; }
+    return alone && (space?.tabs?.length ?? 1) <= 1;
   }
   closeMine(cx, mine = this.myPane()) {
     if (!mine || !this.shut(mine, cx)) {
-      // (No record of its own pane, or closing it would close its space: it says the monitor is closed; Herdr's own
-      // pane close takes it away.)
+      // (No record of its own pane: it can't close itself; or it's its space's only pane, which comet leaves, as
+      // closing it would close the space: each says so, and Herdr's own pane close takes it away.)
       const m = this.m;
-      m.state = "closed";
+      m.state = mine && this.lone(mine) ? "lone" : "closed";
       m.pic = null;
       m.L = null;
       m.sel = null;

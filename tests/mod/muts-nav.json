@@ -314,8 +314,8 @@
  [
   "N54 a pane alone in its space's only tab closed",
   "nav.js",
-  "    if (alone && (space?.tabs?.length ?? 1) <= 1) return false;\n",
-  ""
+  "    if (!info || this.lone(pane)) return false;\n",
+  "    if (!info) return false;\n"
  ],
  [
   "N55 other spaces' panes dropped from comet.panes",

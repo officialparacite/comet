@@ -5,7 +5,7 @@
 // or off (a kind whose watcher isn't installed says so and stays off); Map
 // holds the trail's length, 2 to 50. Every change is a comet-core command
 // (contract.md), whose answer is drawn as it comes. Opened by the monitor's
-// gear or `o`; Esc (Herdr's) or its ✕ closes it. Keys: ↑↓ or j k move,
+// gear or `,`; Esc (Herdr's) or its ✕ closes it. Keys: ↑↓ or j k move,
 // ←→ or h l change section, Enter or Space switch the row, - and + the
 // trail's length.
 import { div, svg } from "gpui-kit";

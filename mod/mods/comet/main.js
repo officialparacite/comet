@@ -182,15 +182,16 @@ export class Monitor {
   async loop(cx) {
     for (;;) {
       if (this.closed || this.nav.done) return;
+      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until
+      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every
+      // 3 s for nobody).
+      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await this.nav.open(cx);
         if (this.closed || this.nav.done) return;
         if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }
       }
-      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until
-      // it's back, then the current picture at once.
-      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }
       if (this.nav.away) { this.nav.away = false; this.asap = true; }
       // While the window isn't on screen the space stays open, asked slowly.
       if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);
@@ -516,7 +517,7 @@ export class Monitor {
     const path = it.kind === "out" ? it.path : `${this.pic.space.folder}/${it.path}`;
     const at = path.startsWith("/") ? { folder: parentOf(path) } : {};
     try {
-      run("tab.new", { space: this.space.id, name: baseName(path), argv: ["exec", "sh", "-c", EDIT, "sh", path], ...at });
+      run("tab.new", { space: this.space.id, name: shown(baseName(path)), argv: ["exec", "sh", "-c", EDIT, "sh", path], ...at });
       this.say(`Opened ${shown(it.path)} in your editor: a new tab in ${shown(this.space.name)} (← to see it)`, cx);
     } catch (err) { this.say(`Couldn't open ${shown(it.path)}: ${hostWords(err)}`, cx); }
     // The new tab's terminal takes the keyboard, out of sight behind the monitor's layout: take it back. (A
@@ -557,6 +558,9 @@ export class Monitor {
     return names.includes("ram") ? "ram" : "main";
   }
   back(cx) {
+    // (While a dock waits for its pane: going now would end this copy before it records the pane, which then
+    // couldn't close itself nor get the keyboard. The dock goes back by itself once the pane is there.)
+    if (this.nav.docking) { this.say(`Putting the monitor beside your terminal: back in a moment, once its pane is there`, cx); return; }
     try { run("layout.switch", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
   // ! and the alert count: the newest alert's file (on the map, or the strip's box for it).

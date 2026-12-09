@@ -343,9 +343,13 @@ export class Canvas {
       this.redraw({ world: true }, cx);
     }
   }
+  // The view kept in comet.view.<space id>.<form> once it settles. Not while it's fitted (the owner hasn't zoomed or
+  // moved it since the canvas fitted it, or he pressed Fit): a fitted view comes back as Fit anyway, and each write
+  // redraws every mod. (A view kept from before is let go then, once, so Fit is what comes back.)
   save() {
     const key = this.store ?? this.storeNow();
     if (!key || this.forgot) return;
+    if (this.fitted) { if (this.saved !== null) { this.saved = null; setShared(key, null); } return; }
     const v = { x: round(this.v.x, 100), y: round(this.v.y, 100), z: round(this.v.z, 10000) }, s = JSON.stringify(v);
     if (s === this.saved) return;
     this.saved = s;

@@ -364,5 +364,77 @@
   "main.js",
   "        this.canvas.redraw({ canvas: true }, cx);\n        this.fixedParts();\n",
   ""
+ ],
+ [
+  "X1 shown() leaves control characters",
+  "words.js",
+  "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u001f\\u007f]/g, ch => ch === \"\\u007f\" ? \"\\u2421\" : String.fromCharCode(0x2400 + ch.charCodeAt(0)));",
+  "export const shown = s => String(s ?? \"\");"
+ ],
+ [
+  "X2 the strip's names raw",
+  "draw.js",
+  "child(fit(shown(label), 12 * U, Math.max(10, room)))",
+  "child(fit(label, 12 * U, Math.max(10, room)))"
+ ],
+ [
+  "X3 a box's name raw",
+  "draw.js",
+  "name = fit(shown(b.name), NAME, room)",
+  "name = fit(b.name, NAME, room)"
+ ],
+ [
+  "F1 the new tab's name raw",
+  "main.js",
+  "name: shown(baseName(path)), argv:",
+  "name: baseName(path), argv:"
+ ],
+ [
+  "F2 a fitted view written",
+  "canvas.js",
+  "    if (this.fitted) { if (this.saved !== null) { this.saved = null; setShared(key, null); } return; }\n",
+  ""
+ ],
+ [
+  "F3 Fit keeps the view kept before",
+  "canvas.js",
+  "if (this.fitted) { if (this.saved !== null) { this.saved = null; setShared(key, null); } return; }",
+  "if (this.fitted) { return; }"
+ ],
+ [
+  "F4 the lone pane in the words of one comet didn't put there",
+  "nav.js",
+  "m.state = mine && this.lone(mine) ? \"lone\" : \"closed\";",
+  "m.state = \"closed\";"
+ ],
+ [
+  "F5 the lone pane's hint the old one",
+  "engine.js",
+  "this pane stays because it's its space's only pane, and closing it would close the space · close it",
+  "this pane wasn't put here by comet, so it can't close itself · close it"
+ ],
+ [
+  "F6 q goes while a dock waits",
+  "main.js",
+  "    if (this.nav.docking) { this.say(",
+  "    if (false) { this.say("
+ ],
+ [
+  "F7 Q closes while a dock waits",
+  "nav.js",
+  "    if (this.docking) { m.say(`Putting the monitor",
+  "    if (false) { m.say(`Putting the monitor"
+ ],
+ [
+  "F8 an off-screen pane opens before it looks",
+  "main.js",
+  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first",
+  "      // (M2) The space's monitor opened first"
+ ],
+ [
+  "F8b an off-screen pane opens before it looks (the old order)",
+  "main.js",
+  "      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (this.closed || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n",
+  "      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (this.closed || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n"
  ]
 ]

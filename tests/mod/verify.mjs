@@ -2810,6 +2810,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   await w.frame();
   assert(!w.h.paneClosed && w.monitor().state === "closed", "nothing closed (the focused pane is this one, but no bare pane.close)");
   assert.equal(text(w.byId("map-notice")), "This monitor is closedClose this pane with Herdr's own pane close.");
+  assert(text(w.byId("comet-hint")).includes("wasn't put here by comet, so it can't close itself"), `no record: ${text(w.byId("comet-hint"))}`);
   // Esc with no pane it's beside (a press gave it the keyboard): says how to get back.
   w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
   await w.key("escape");
@@ -3185,7 +3186,13 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
     await w.frame();
     await w.frame();
     assert.equal(Boolean(w.h.paneClosed?.length), closes, `${tabs.length} tab(s): ${closes ? "closed" : "left"}`);
-    if (!closes) assert.equal(text(w.byId("map-notice")), "This monitor is closedClose this pane with Herdr's own pane close.");
+    if (!closes) {
+      // (Its own words: comet docked it, so "wasn't put here by comet" would be wrong; it stays for its space.)
+      assert.equal(w.monitor().state, "lone", "the lone pane's own state");
+      assert.equal(text(w.byId("map-notice")), "This monitor is closedThis pane is its space's only pane: close it with Herdr's own pane close.");
+      const hint = text(w.byId("comet-hint"));
+      assert(hint.includes("closing it would close the space") && !hint.includes("wasn't put here by comet"), `the lone pane's hint: ${hint}`);
+    }
     noErrors(w);
   }
 }
@@ -3740,6 +3747,138 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert(!w.byId("nest-fewer").handlers.on_click && w.byId("nest-more").handlers.on_click, "at 1: ‹ no click, › one");
   noErrors(w);
   pass("part M2's planted bugs: inside a folder the nesting counted from it, the small deep folds of a level opened together (not a big, a deleted or a too deep one), a level over the box budget left folded, a fold that turns out too big not asked for again; every folder on the way named; h up one level; the nesting kept as it changes; the place forgotten after q and the copy's end; comet.open's unseen counts; nothing opened while closing; the layout reopens a monitor closed elsewhere at most once in 10 s; a pane takes the keyboard neither as it starts nor on comet.kb while the terminal is focused; Esc with its terminal gone says so; a pane's Inspector goes with the folder shown; a closed pane's entry dropped as its copy ends; a pane's strip narrower; docking waits for a busy Herdr and records the new pane, not an older one; the folder budget folds the folder with the most folders first; after a change's call the loop waits with --after again; a sensitive file alone on the strip, a circle in a folded folder there, no trail across; a pane's path clear of Herdr's grip; the control's ends do nothing");
+}
+
+// ---- the fix pass (the review of the merged monitor, Dec 9 ~23:05: mon-review-notes.md) -------------------------
+// Every string drawn anywhere in tree T (each element's own text children).
+const drawnText = t => t.all.flatMap(n => (n.kidsResolved ?? n.kids ?? []).filter(k => typeof k === "string"));
+const CONTROL = /[\x00-\x1f\x7f]/;
+{
+  // Names from outside (the review's finding 1): file, folder, strip box, program and argument names holding an
+  // escape code, a newline, a tab, a bell, quotes and spaces, and one such folder entered (the path bar shows it).
+  // No drawn text holds a control character (words.js shown() draws them as control pictures), and Enter's tab.new
+  // gets the raw path as one argument, its tab's name without them (finding 5).
+  const N = "a\x1b[31mred\n\"q\" 'x'\tb\x07 c", D = `${N}dir`, F = `${D}/${N}file.rs`, T = `${N}top.txt`, at = FAM.at;
+  const proc = { ...JSON.parse(JSON.stringify(FAM.procs[1])), id: "4800@1", pid: 4800, name: N, argv: [N, `--x=${N}`, "plain arg"], argc: 3,
+    parent: null, agent: null, running: true, ended: null, at: F, trail: [[`src/${N}.rs`, at - 300], [T, at - 200], [F, at - 100]], files: [[F, 2, at - 100]] };
+  const P = { seq: 60, at, space: { ...FAM.space }, files: [
+    { path: D, folder: true, score: 5 },
+    { path: F, did: "write", last: at - 100, score: 3 },
+    { path: `${D}/plain.rs`, did: "read", last: at - 150, score: 1 },
+    { path: "src", folder: true, score: 2 },
+    { path: `src/${N}.rs`, did: "read", last: at - 300, score: 1 },
+    { path: T, did: "new", last: at - 200, score: 1 },
+  ].sort((a, b) => a.path < b.path ? -1 : 1), outside: [{ path: `~/${N}out`, did: "read", last: at - 500, score: 1 }], procs: [proc],
+    alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const w = await world({ pics: [P], panes: PANES(), focused: FOCUS });
+  const m = w.monitor();
+  const clean = where => { const bad = drawnText(w.tree()).filter(s => CONTROL.test(s)); assert.deepEqual(bad.map(s => JSON.stringify(s)), [], `${where}: no drawn text holds a control character`); };
+  assert(m.L.where(F) && m.L.where(`src/${N}.rs`), "the picture drawn (its names as they are)");
+  clean("the map");
+  await w.hover(`file:src/${N}.rs`);
+  clean("a box's hint");
+  await w.hover(`file:src/${N}.rs`, false);
+  // Into the folder: the path bar and the frame's title show its name; the strip "elsewhere" the rest's.
+  await w.click(`dir:${D}`);
+  assert(m.nav.folder === D && m.L.strip?.items.some(x => x.path === `src/${N}.rs`) && m.L.strip.items.some(x => x.path === T), `entered, the strip: ${m.L.strip?.items.map(x => JSON.stringify(x.path))}`);
+  assert(drawnText(w.tree()).some(s => s.includes("\u241b[31mred\u240a")), "the escape code and the newline drawn as control pictures");
+  clean("entered: the path bar, the frame, the strip");
+  await w.hover(`else:src/${N}.rs`);
+  clean("a strip box's hint");
+  await w.hover(`else:src/${N}.rs`, false);
+  await w.click(`core:${proc.id}`);
+  assert(m.sel === `circle:${proc.id}`, "the program picked: the Inspector shows it");
+  assert(drawnText(w.tree()).some(s => s.includes("--x=a\u241b[31mred")), "its command line in the Inspector, as control pictures");
+  clean("the Inspector for the program (its name, its command line)");
+  await w.hover(`core:${proc.id}`);
+  clean("the circle's hint");
+  await w.hover(`core:${proc.id}`, false);
+  await w.click(`file:${F}`);
+  clean("the Inspector for the file");
+  w.h.ran.length = 0;
+  await w.key("enter");
+  const tab = w.h.ran.find(x => x.name === "tab.new")?.args;
+  assert(tab, "Enter opened the file");
+  assert.equal(tab.argv.at(-1), `${FAM.space.folder}/${F}`, "tab.new's argument list ends with the raw path, as one argument");
+  assert.deepEqual(tab.argv.slice(0, 3), ["exec", "sh", "-c"], "(the path is $1 of sh -c, never in the script)");
+  assert(!CONTROL.test(tab.name) && tab.name.includes("file.rs"), `the tab's name without control characters: ${JSON.stringify(tab.name)}`);
+  clean("the message after Enter");
+  noErrors(w);
+  pass("names from outside: file, folder, strip box, program and argument names with an escape code, a newline, a tab, a bell, quotes and spaces (one such folder entered: the path bar, the frame, the strip) draw no control character anywhere, hints and the Inspector included; Enter gives tab.new the raw path as one argument and a tab name without them");
+}
+{
+  // A fitted view isn't written (the review's finding 2): five bigger pictures while the canvas keeps the map fitted
+  // write no comet.view.*; a zoom, then a move, each write it once as they settle; Fit lets the kept view go (once),
+  // and the pictures after write nothing.
+  const w = await world({ pics: [FAM], view: "fit", claim: true });
+  const m = w.monitor(), cv = m.canvas, key = `comet.view.${m.space.id}.layout`, writes = [], set0 = w.h.shared.set.bind(w.h.shared);
+  w.h.shared.set = (k, v) => { if (String(k).startsWith("comet.view.")) writes.push([k, v]); return set0(k, v); };
+  const more = n => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = FAM.seq + n; p.files.push({ path: "extra", folder: true }, ...Array.from({ length: 6 * n }, (_, i) => ({ path: `extra/f${String(i).padStart(3, "0")}.rs` }))); return p; };
+  const grow = async n => { const z = cv.v.z; w.core.push(more(n)); await w.frame(); await w.frame(); await S.advance(700); await w.frame(); return z; };
+  const zs = [];
+  for (let n = 1; n <= 5; n++) zs.push(await grow(n * 4));
+  assert(cv.fitted && zs.some(z => Math.abs(z - cv.v.z) > 1e-6), `the canvas refitted the bigger maps (zoom ${zs.join(", ")} -> ${cv.v.z})`);
+  assert.deepEqual(writes, [], "fitted: nothing written while the owner hasn't touched the view");
+  assert.equal(w.h.shared.get(key) ?? null, null, "(nothing kept: it comes back as Fit)");
+  await w.key("+", { key_char: "+" });
+  await w.frame(700);
+  assert.equal(writes.length, 1, `a zoom settled: written once (${JSON.stringify(writes)})`);
+  assert.deepEqual(writes[0][1], { x: Math.round(cv.v.x * 100) / 100, y: Math.round(cv.v.y * 100) / 100, z: Math.round(cv.v.z * 10000) / 10000 });
+  await wheelAt(w, { x: 300, y: 200 }, { x: 0, y: -40 });
+  await w.frame(700);
+  assert.equal(writes.length, 2, "a move settled: once more");
+  await grow(24);
+  await grow(28);
+  assert.equal(writes.length, 2, "bigger pictures after a zoom: the view stays, nothing written");
+  await w.key("0", { key_char: "0" });
+  await w.frame(700);
+  assert(cv.fitted && writes.length === 3 && writes[2][1] === null, `Fit: the kept view let go once, so Fit comes back (${JSON.stringify(writes.slice(2))})`);
+  await grow(32);
+  await grow(36);
+  assert.equal(writes.length, 3, "fitted again: nothing written");
+  noErrors(w);
+  pass("a fitted view isn't written: five bigger pictures refit the map and write no comet.view.*; a zoom and a move are each written once as they settle; Fit lets the kept view go once; later pictures write nothing");
+}
+{
+  // A dock waits for its pane (the review's finding 6): q, ← RAM and Q wait while it does (each says so), so the
+  // copy doesn't end before the pane is recorded; Herdr busy 180 ms: recorded, then one switch.
+  const w = await world({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
+  w.h.commandLag = 180;
+  w.h.ran.length = 0;
+  await w.key("|", { key_char: "|" });
+  await S.advance(60);
+  assert(w.monitor().nav.docking, "the dock waits for its pane");
+  await w.key("q");
+  assert(!w.h.ran.some(x => x.name === "layout.switch") && text(w.byId("hint-text")).startsWith("Putting the monitor beside your terminal: back in a moment"), `q waits: ${text(w.byId("hint-text"))}`);
+  await w.click("top-back");
+  assert(!w.h.ran.some(x => x.name === "layout.switch"), "← RAM waits too");
+  const calls = w.core.calls.length;
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  assert(!w.core.calls.slice(calls).some(c => c[0] === "close") && text(w.byId("hint-text")).includes("Q closes it once its pane is there"), `Q waits: ${text(w.byId("hint-text"))}`);
+  await S.advance(400);
+  await w.frame();
+  const token = w.h.ran.find(x => x.name === "pane.split").args.props.dock;
+  assert.equal(w.h.shared.get("comet.panes")?.[token]?.pane, w.h.splits.at(-1).pane, "the pane recorded");
+  assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus", "layout.switch"], "then one switch back, the dock's own");
+  noErrors(w);
+  pass("a dock waits for its pane: q, ← RAM and Q wait while it does (each says so), the pane is recorded, then the dock's one switch back");
+}
+{
+  // Off screen with the engine down (the review's finding 8): a pane asks nothing, open neither (it checks it's on
+  // screen first); on screen again, it asks.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const off = { ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] };
+  const w = await world({ spaces: [off], pics: [FAM], mode: "no_engine", props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  await S.advance(30000);
+  await w.frame();
+  assert.deepEqual(w.core.calls.map(c => c[0]), [], `off screen, the engine down: nothing asked in 30 s (${w.core.calls.map(c => c[0])})`);
+  w.h.spaces = [riftSpace()];
+  await S.advance(2500);
+  await w.frame();
+  assert(w.core.calls.some(c => c[0] === "open"), `on screen: it asks (${w.core.calls.map(c => c[0])})`);
+  noErrors(w);
+  pass("off screen with the engine down a pane asks nothing, open neither; on screen again it asks");
 }
 
 // ---- the stub refuses what Herdr refuses -------------------------------------------
