@@ -16,13 +16,18 @@
 // Herdr key, so it never reaches this view. Each has a mouse way: a click on
 // a box, a circle, a folded folder (unfolds it), the mark, the gear, the
 // alert count, ← RAM; a double-click on a file opens it, on a folder folds it;
-// a click on the map's empty space clears the selection.
+// a click on the map's empty space clears the selection. The map zooms and
+// moves (canvas.js): + (or =) and - zoom, 0 fits, as the control in its
+// corner does; a pinch or ⌘ (Ctrl) with the wheel zooms, the wheel and a drag
+// move it. Every key is in one table (keys.js); keyActs says what each does.
 import { View, div } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { props, spaces, shared, setShared, run, layouts, nextCommand, checking, home, window as hostWindow, settings as hostSettings } from "herdr";
 import { layout } from "./layout.js";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, files } from "./words.js";
-import { mapContent, probeFor, notice, topBar, hintLine, inspector, inspectorIds } from "./draw.js";
+import { mapContent, circlesContent, notice, topBar, hintLine, inspector, inspectorIds } from "./draw.js";
+import { Canvas } from "./canvas.js";
+import { KEYS, keyAct } from "./keys.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, tilde, baseName, parentOf, num } from "./look.js";
@@ -37,9 +42,8 @@ let copies = 0;
 // expanded first. Its tab ends when the editor does (exec).
 export const EDIT = 'p=$1; case $p in "~"/*) p=$HOME/${p#"~/"};; "\\$TMPDIR"/*) t=${TMPDIR:-/tmp}; p=${t%/}/${p#"\\$TMPDIR/"};; esac; '
   + 'eval "exec ${VISUAL:-${EDITOR:-vi}} \\"\\$p\\""';
-// The keys the hint line lists while the pointer is on nothing.
-export const KEYS = [["j k", "box"], ["[ ]", "circle"], ["l h", "unfold/fold"], ["\u23ce", "open"], ["w", "watch"], ["o", "settings"],
-  ["a", "alert"], ["esc", "clear"], ["^b M", "back"]];
+// The keys the hint line lists while the pointer is on nothing (keys.js: every key, in one table).
+export { KEYS };
 export const NOTE_MS = 6000;
 // `next` waits up to WAIT s for a newer picture (said on every call, so the timeout can't drift from it) and
 // answers within WAIT + 5 s (contract.md): Herdr stops the call after NEXT_TIMEOUT ms, the wait + 15 s.
@@ -58,11 +62,19 @@ class Part extends View {
 class TopPart extends Part { static draw = "drawTop"; }
 class InspPart extends Part { static draw = "drawInsp"; }
 class HintPart extends Part { static draw = "drawHint"; }
+// The map's canvas (canvas.js: the dot grid, the zoom control, a layer moved to the view) and, in that
+// layer, the map's parts at the view's zoom (the world), the hover light and the circles above them: moving
+// the view draws the canvas alone, a hover the light alone.
+class WorldPart extends Part { static draw = "drawWorld"; }
+class LightPart extends Part { static draw = "drawLight"; }
+class CirclesPart extends Part { static draw = "drawCircles"; }
 class MapPart extends Part {
   static draw = "drawMap";
-  init(p) {
+  init(p, cx) {
     super.init(p);
-    this.scroll = ScrollHandle.new();
+    this.world = cx.new(WorldPart, { key: this.key });
+    this.light = cx.new(LightPart, { key: this.key });
+    this.circles = cx.new(CirclesPart, { key: this.key });
     const m = PARTS.get(this.key);
     if (m) m.mapPart = this;
   }
@@ -114,6 +126,15 @@ export class Monitor {
       hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pick: (it, cx, e) => this.pick(it, cx, e),
       alerts: cx => this.alerts(cx), mark: cx => this.mark(cx), settings: cx => this.settings(cx), back: cx => this.back(cx),
       win: (command, cx) => { cx.stop_propagation(); try { run(command); } catch (err) { this.say(hostWords(err), cx); } },
+    };
+    // The map's view: its zoom and where it's moved to, and the input that changes them (canvas.js).
+    this.canvas = new Canvas(this);
+    // What each key of keys.js's table does.
+    this.keyActs = {
+      next: cx => this.step(1, cx), previous: cx => this.step(-1, cx), nextCircle: cx => this.circleStep(1, cx), previousCircle: cx => this.circleStep(-1, cx),
+      unfold: cx => this.unfold(cx), fold: cx => this.fold(cx), edit: cx => this.edit(cx), mark: cx => this.mark(cx), settings: cx => this.settings(cx),
+      alerts: cx => this.alerts(cx), clear: cx => this.clear(cx),
+      zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx),
     };
     this.top = cx.new(TopPart, { key: this.pk });
     this.map = cx.new(MapPart, { key: this.pk });
@@ -185,7 +206,7 @@ export class Monitor {
     for (const k of ["files", "outside", "procs", "alerts"]) if (!Array.isArray(pic[k])) pic[k] = [];
     const at = Number(pic.at), got = Date.now();
     const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);
-    const L = layout(pic, { width: this.mapW, folded: this.folded, open: this.open, now: base });
+    const L = this.canvas.lay(pic, { width: this.mapW, folded: this.folded, open: this.open, now: base });
     const before = this.pic;
     this.pic = pic;
     this.base = base;
@@ -231,7 +252,7 @@ export class Monitor {
   }
   relayout() {
     if (!this.pic) { this.L = null; return; }
-    this.L = layout(this.pic, { width: this.mapW, folded: this.folded, open: this.open, now: this.now() });
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, folded: this.folded, open: this.open, now: this.now() });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -240,7 +261,8 @@ export class Monitor {
   prune() {
     const L = this.L;
     if (this.sel && !this.find(this.sel)) this.sel = null;
-    const tagged = c => c.tag !== false || this.sel === `circle:${c.id}`;
+    // (Name tags are drawn only where the zoom makes them readable.)
+    const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);
     const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`]),
       ...L.more.map(x => x.id), "band"] : []);
     if (this.pic?.missed > 0) here.add("top-missed");
@@ -251,9 +273,12 @@ export class Monitor {
   // The Inspector's words are worked out here, not in its render.
   refresh(what, cx) {
     const n = this.hovers.length;
+    // (A new layout: the canvas keeps its view on the map, the space's own the first time, and finds what's
+    // under the pointer again.)
+    if (what.map) this.canvas.placed(this.L, cx);
     if (what.map) this.prune();
     if (what.top) this.top.set_props({ key: this.pk });
-    if (what.map) this.map.set_props({ key: this.pk });
+    if (what.map) this.canvas.redraw({ canvas: true, world: true }, cx);
     if (what.insp) {
       this.D = this.describe();
       const ids = new Set(inspectorIds(this.D));
@@ -306,6 +331,8 @@ export class Monitor {
   async close(_cx) {
     this.closed = true;
     PARTS.delete(this.pk);
+    // The view as it was left (the space's zoom and place), for the next time it opens.
+    this.canvas.save();
     // The owner has looked: the alert count starts again from now (close() has 250 ms).
     if (this.space && this.state === "ok") await core(["seen", "--space", this.space.id], 240);
   }
@@ -318,18 +345,11 @@ export class Monitor {
     cx.stop_propagation();
     this.claim(cx);
   }
+  // A key (chords are Herdr's): what keys.js's table says it does.
   onKey(e, cx) {
-    const m = e.modifiers ?? {};
-    if (m.control || m.platform || m.alt || m.function) return;
-    const k = e.keystroke;
-    const did = {
-      j: () => this.step(1, cx), down: () => this.step(1, cx), k: () => this.step(-1, cx), up: () => this.step(-1, cx),
-      "]": () => this.circleStep(1, cx), "[": () => this.circleStep(-1, cx),
-      l: () => this.unfold(cx), right: () => this.unfold(cx), h: () => this.fold(cx), left: () => this.fold(cx),
-      enter: () => this.edit(cx), w: () => this.mark(cx), o: () => this.settings(cx), a: () => this.alerts(cx), escape: () => this.clear(cx),
-    }[k];
+    const did = this.keyActs[keyAct(e)];
     if (!did) return;
-    did();
+    did(cx);
     cx.stop_propagation();
   }
 
@@ -343,8 +363,9 @@ export class Monitor {
   select(id, cx, { reveal = false } = {}) {
     if (this.sel === id) return;
     this.sel = id;
+    // (j k, [ ], a: the view follows the pick only when it would leave the view.)
+    if (reveal) this.canvas.follow(this.find(id), cx);
     this.refresh({ map: true, insp: true }, cx);
-    if (reveal) this.mapPart?.scroll?.scroll_to_item(1);
   }
   pick(it, cx, e) {
     cx.stop_propagation();
@@ -549,6 +570,7 @@ export class Monitor {
       case "band": return { text: `Outside ${space}: files outside the project · ${num(pic?.hidden_reads ?? 0)} reads of the system's own files aren't drawn` };
       case "command": return { text: it.text };
       case "more": return { text: `${num(it.count)} more ${it.what} aren't drawn, to keep the map quick` };
+      case "canvas": return this.canvas.hint(it);
       case "win": return { text: { "window.minimize": "Minimize the window", "window.maximize": "Maximize the window, or back", "window.close": "Close the window" }[it.command], click: "do it" };
       default: {
         if (!pic) return null;
@@ -578,15 +600,18 @@ export class Monitor {
   }
   drawMap(_cx, part) {
     const L = this.L;
-    let body;
+    let body = null;
     if (!L) { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
-    else body = mapContent(L, { act: this.act, sel: this.sel, home: p => tilde(p, this.home) });
-    let el = div().id("map-scroll").size_full().overflow_scroll()
-      .on_mouse_down("left", (_e, cx) => this.press(cx))
-      .on_click((_e, cx) => this.clear(cx))
-      .child(body).child(probeFor(L, this.sel));
-    if (part?.scroll) el = el.track_scroll(part.scroll);
-    return el;
+    return this.canvas.el(L, part, body);
+  }
+  // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
+  // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
+  drawWorld(_cx) {
+    return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view() }) : div();
+  }
+  drawLight(_cx) { return this.canvas.lightEl(); }
+  drawCircles(_cx) {
+    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view() }) : div();
   }
   drawInsp(_cx) {
     return inspector(this.D, this.act, this.inspW());

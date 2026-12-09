@@ -13,7 +13,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { layout } from "./layout.js";
-import { mapContent, probeFor, topBar, hintLine, inspector } from "./draw.js";
+import { mapContent, topBar, hintLine, inspector } from "./draw.js";
 import { inspectProc, hintFor } from "./words.js";
 import { CASE, N } from "./case.js";
 import { PICS } from "./pics.js";
@@ -27,7 +27,7 @@ const TEXT = JSON.stringify(PICS[CASE]);
 function build(pic, L) {
   const busy = pic.procs.filter(p => p.running).sort((a, b) => (b.read + b.written) - (a.read + a.written))[0] ?? pic.procs[0];
   const sel = busy ? `circle:${busy.id}` : null, now = pic.at;
-  const map = div().id("map-scroll").size_full().overflow_scroll().child(mapContent(L, { act, sel, home: p => p })).child(probeFor(L, sel));
+  const map = div().id("map-scroll").size_full().overflow_scroll().child(mapContent(L, { act, sel, home: p => p }));
   const D = busy ? inspectProc(busy, pic, L, now) : null;
   const top = topBar({ left: 143, name: pic.space.name, unseen: pic.unseen, missed: pic.missed, always: false, backName: "ram" }, act);
   const first = L.order.find(x => x.kind === "out") ?? L.order[0];

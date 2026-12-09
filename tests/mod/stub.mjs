@@ -137,6 +137,13 @@ class PathB {
   line_to(x, y) { return this.op("line_to", x, y); }
   curve_to(x, y, cx, cy) { return this.op("curve_to", x, y, cx, cy); }
   cubic_bezier_to(x, y, ax, ay, bx, by) { return this.op("cubic_bezier_to", x, y, ax, ay, bx, by); }
+  add_polygon(points, closed) {
+    const coord = x => fin(x) || (typeof x === "string" && /^-?\d+(\.\d+)?%$/.test(x));
+    if (!Array.isArray(points) || !points.every(pt => Array.isArray(pt) && pt.length === 2 && pt.every(coord))) throw new TypeError("PathBuilder.add_polygon takes [[x, y], ...] coordinates");
+    H().pathCalls = (H().pathCalls ?? 0) + 1;
+    this.calls.push(["add_polygon", points.map(pt => [...pt]), Boolean(closed)]);
+    return this;
+  }
   arc_to(rx, ry, rot, large, sweep, x, y) { H().pathCalls++; this.calls.push(["arc_to", rx, ry, rot, large, sweep, x, y]); return this; }
   close() { H().pathCalls++; this.calls.push(["close"]); return this; }
   dash_array(v) {
@@ -147,10 +154,20 @@ class PathB {
   build() { H().pathCalls++; return Object.freeze({ __path: true, kind: this.kind, w: this.w, dash: this.dash ?? null, calls: this.calls }); }
 }
 export const PathBuilder = { fill: () => new PathB("fill"), stroke: w => { if (!fin(w) || w <= 0) throw new TypeError("stroke width"); return new PathB("stroke", w); } };
+// Backgrounds a path can be painted with (gpui-kit.d.ts Background): a color, or a two-stop linear gradient.
+const stopOk = s => (typeof s === "string" && HEX.test(s)) || (s?.__stop && HEX.test(s.color) && fin(s.pct) && s.pct >= 0 && s.pct <= 100);
+export const Background = {
+  solid(color) { if (!(typeof color === "string" && HEX.test(color))) throw new TypeError("Background.solid takes a #hex color"); return Object.freeze({ __bg: true, kind: "solid", color }); },
+  stop(color, pct) { if (!(typeof color === "string" && HEX.test(color)) || !fin(pct)) throw new TypeError("Background.stop(color, percentage)"); return Object.freeze({ __stop: true, color, pct }); },
+  linear_gradient(angle, from, to) {
+    if (!fin(angle) || !stopOk(from) || !stopOk(to)) throw new TypeError("Background.linear_gradient(angle, from, to): an angle in degrees and two colors or stops");
+    return Object.freeze({ __bg: true, kind: "linear", angle, from, to });
+  },
+};
 globalThis.window = {
   paint_path(path, color) {
     if (!path?.__path) throw new TypeError("paint_path takes a built Path");
-    if (!(typeof color === "string" && HEX.test(color))) throw new TypeError("paint_path's background isn't a color");
+    if (!(typeof color === "string" && HEX.test(color)) && !color?.__bg) throw new TypeError("paint_path's background isn't a color or a Background");
     const e = element("path");
     e.node.ops.push(["path", path, color]);
     return e;

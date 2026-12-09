@@ -1,0 +1,537 @@
+// The map as a canvas on Matrix's dot grid that zooms and moves (the owner's decisions of Dec 9 2026; DESIGN.md
+// §2, §3, §8; contract.md, Dec 9 ~17:05 and ~17:20). layout.js places everything once a picture at 100%
+// ("layout px": the map's top left at 0, 0); the view says which layout point sits at the canvas's top left
+// (x, y) and how many of Herdr's px a layout px is drawn (z). Herdr has no element scale or transform, so each
+// draw of the map works out every place and size at z itself (draw.js), and only the detail z can show. Only
+// the map zooms: the top bar, the Inspector, the hint line and this canvas's own control don't.
+//
+// Four nested views draw it (main.js): the canvas itself (MapPart: the grid, the darker edges, the control,
+// and a layer placed at -x z, -y z), and in that layer the map's parts (WorldPart, built for the view and half
+// a view around it), the hover light (LightPart) and the circles (CirclesPart, on top). Moving the view moves
+// the layer, so no part's own place changes (a circle's spring never sees a move), and the parts are built
+// again only when the view goes past what was built, the zoom changes or the map does. While the view zooms
+// the circles have no springs (they'd glide after their boxes) and only what's in view is built; half a second
+// after the view settles their springs come back, the half view around it is built, and the view is kept in
+// shared comet.view.<space id>.<"layout"|"pane"> (each write of shared state redraws every mod: never on each
+// step of a pinch or a drag).
+//
+// The map's parts have no handlers of their own (2,000 tiles with a handler set each took 20 ms to build, 8 to
+// 9 ms without: the redesign's probe): the canvas has one set, finds the part under the pointer in the layout
+// itself (hit(): circles first, then a grid of cells made with the layout) and draws its hover light. A pinch,
+// and ⌘ or ⌥ with the wheel (Ctrl on Linux: the owner's Mac swaps ⌘ and ⌥) zoom around the pointer; the wheel
+// moves the view (⇧ sideways; a trackpad gives both); a press that moves more than 4 px drags it (the window's
+// moves follow it, and it ends on the release or on a move with no button held: a release can be lost); a
+// press that doesn't is a click: on a part it picks it, on the empty canvas it clears the pick.
+import { div, svg, PathBuilder, Background } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { shared, setShared, props, settings as hostSettings } from "herdr";
+import { layout } from "./layout.js";
+import { NAME, tagRect, lightEl, paint } from "./draw.js";
+import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, textW } from "./look.js";
+
+// How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
+export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;
+// Text under 9 px (Herdr's px, before the window's own zoom) isn't drawn (DESIGN.md §3).
+export const MIN_TEXT = 9;
+// A circle keeps at least an 8 px core (22 px at 100%), so a busy process shows at every zoom.
+export const KMIN = 8 / (22 * U);
+// Matrix's dot grid (its mockup: a dot every 26 px, radius 1.1, #1d3026): dots on the canvas's own spots, 26 px
+// apart at 100%, thinned or filled in by twos to stay 18 to 36 px apart on screen, at one size.
+export const GRID = 26, GRID_DOT = 2.2, GRID_COLOR = "#1d3026", GRID_MIN = 18, GRID_MAX = 36;
+// Matrix's darker edges (a round vignette there; Herdr has no round gradient: four straight ones, each from
+// this dark at the edge to clear, EDGE_SHARE of the canvas's shorter side in).
+export const EDGE_DARK = "#00000038", EDGE_CLEAR = "#00000000", EDGE_SHARE = 0.18;
+// A press that moves more than DRAG_PX is a drag; the view is kept SETTLE_MS after it settles; the map's
+// parts are built MARGIN of a view around what's in view; a layout is laid out again when its shape is off
+// the view's by more than SHAPE.
+export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;
+// ⌘ and the wheel: the zoom a px of scrolling makes (e^(px x WHEEL_ZOOM)); the room Fit keeps around the map;
+// the margin the view keeps round a picked part it follows; how much of the map stays in view however far
+// it's moved.
+const WHEEL_ZOOM = 0.003, FIT_IN = 20 * U, FOLLOW_IN = 16 * U, KEEP = 48 * U;
+// The zoom control in the canvas's bottom right corner: −, the zoom, +, Fit (and without the zoom's figure
+// where the canvas is too narrow for it, and none where it's narrower still).
+const CTRL_IN = 12 * U, CTRL_H = 34 * U, CTRL_PAD = 4 * U, CTRL_GAP = 2 * U, BTN = 28 * U;
+const LEVEL_W = textW("400%", 12 * U) + 10 * U, FIT_W = textW("Fit", 12 * U) + 18 * U;
+export const CTRL_W = 2 * CTRL_PAD + BTN + CTRL_GAP + LEVEL_W + CTRL_GAP + BTN + CTRL_GAP + 1 + CTRL_GAP + FIT_W;
+export const CTRL_SMALL = 2 * CTRL_PAD + BTN + CTRL_GAP + BTN + CTRL_GAP + FIT_W;
+
+const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const round = (v, k) => Math.round(v * k) / k;
+export const clampZ = (z, lo = ZFLOOR) => Math.min(ZMAX, Math.max(Math.min(lo, ZMAX), num(z, 1)));
+
+// The view V zoomed to Z (clamped already), the layout point under (PX, PY) (Herdr's px in the canvas) kept there.
+export function zoomAround(v, z, px, py) {
+  const cx = v.x + px / v.z, cy = v.y + py / v.z;
+  return { x: cx - px / z, y: cy - py / z, z };
+}
+// Fit's zoom for layout L in a W x H canvas: the whole map (the folder shown and the outside area) with a
+// margin and the control's room under it, at most 100%.
+export function fitZ(L, w, h) {
+  return Math.min(1, Math.max(1, w - 2 * FIT_IN) / Math.max(1, L.w), Math.max(1, h - 2 * FIT_IN - CTRL_H) / Math.max(1, L.h));
+}
+// Fit: that zoom, the map in the middle of the room above the control.
+export function fitView(L, w, h) {
+  const z = fitZ(L, w, h);
+  return { x: L.w / 2 - w / (2 * z), y: L.h / 2 - (FIT_IN + (h - 2 * FIT_IN - CTRL_H) / 2) / z, z };
+}
+// The least zoom: 10%, or what Fit needs when that's less.
+export const zMin = (L, w, h) => L && w > 0 && h > 0 ? Math.min(ZFLOOR, fitZ(L, w, h)) : ZFLOOR;
+// V kept on the map: however far it's moved, part of the map (KEEP, or all of it when it's smaller) stays in view.
+export function clampView(v, L, w, h) {
+  if (!L || !(w > 0) || !(h > 0) || !(L.w > 0) || !(L.h > 0)) return v;
+  const z = v.z, kx = Math.min(KEEP, L.w * z, w) / z, ky = Math.min(KEEP, L.h * z, h) / z;
+  return { x: Math.min(L.w - kx, Math.max(kx - w / z, v.x)), y: Math.min(L.h - ky, Math.max(ky - h / z, v.y)), z };
+}
+// V moved just enough that rectangle R (layout px) is in the W x H canvas with a margin (its top left when
+// it's bigger than the canvas); unchanged when it's in view.
+export function followView(v, r, w, h) {
+  const z = v.z, m = FOLLOW_IN / z;
+  const axis = (at, len, from, room) => len + 2 * m >= room ? at - m : at - m < from ? at - m : at + len + m > from + room ? at + len + m - room : from;
+  return { x: axis(r.x, r.w, v.x, w / z), y: axis(r.y, r.h, v.y, h / z), z };
+}
+// Where a part is on the map (layout px): a box, or a circle with its name tag above it.
+export function rectOf(it) {
+  if (!it || !Number.isFinite(it.x) || !Number.isFinite(it.y)) return null;
+  if (it.kind === "circle") return { x: it.x - 40 * U, y: it.y - 46 * U, w: 80 * U, h: 86 * U };
+  return Number.isFinite(it.w) && Number.isFinite(it.h) ? { x: it.x, y: it.y, w: it.w, h: it.h } : null;
+}
+// The part of the map (layout px) a W x H canvas at view V shows, and SHARE of a view more on each side.
+export function regionOf(v, w, h, share) {
+  const vw = w / v.z, vh = h / v.z;
+  return { x0: v.x - share * vw, y0: v.y - share * vh, x1: v.x + vw + share * vw, y1: v.y + vh + share * vh };
+}
+const holds = (r, s) => Boolean(r) && s.x0 >= r.x0 - 0.01 && s.y0 >= r.y0 - 0.01 && s.x1 <= r.x1 + 0.01 && s.y1 <= r.y1 + 0.01;
+// What a draw of the map at zoom Z shows (draw.js reads it; AT_100 there is the same at 100%): text from 9 px
+// (names from about 55%, tags from 60%, counts and badges from about 65%), meters once they're a pixel tall
+// (about 27%), glows from 40%, a folded field's dots once they're 2 px (about 29%), the circles' own scale K
+// (an 8 px core at the least), a folder's name kept at 9 px while its title strip holds it; REGION: the part
+// of the map built (layout px); SPRINGS: whether circles glide (not while the view zooms).
+export function detail(z, region = null, springs = true) {
+  const text = size => size * z >= MIN_TEXT - 1e-9, k = Math.max(z, KMIN);
+  return {
+    z, k, region, springs, names: text(NAME), tags: text(12 * U), small: text(11 * U), bubble: 10 * U * k >= MIN_TEXT - 1e-9,
+    meters: 3 * U * z >= 1 - 1e-9, glows: z >= 0.4 - 1e-9, dots: DOT * z >= 2 - 1e-9,
+    label: (size, strip) => text(size) ? size * z : strip * z >= 1.3 * MIN_TEXT ? MIN_TEXT : null,
+  };
+}
+
+// The dot grid over a W x H canvas at view V: one path of dashed rows (Herdr's dashes are squares), its dots on
+// the canvas's own spots, so they move and scale with the map. Its spacing on the canvas, s, and on screen, p.
+export function gridOf(v) {
+  let s = GRID;
+  for (let i = 0; i < 24 && s * v.z < GRID_MIN; i++) s *= 2;
+  for (let i = 0; i < 24 && s * v.z >= GRID_MAX; i++) s /= 2;
+  return { s, p: s * v.z };
+}
+export function gridEl(v, w, h) {
+  const { s, p } = gridOf(v), d = GRID_DOT;
+  const x0 = (Math.ceil(v.x / s) * s - v.x) * v.z, y0 = (Math.ceil(v.y / s) * s - v.y) * v.z;
+  let path = PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;
+  for (let y = y0; y <= h + d / 2; y += p, rows++) path = path.move_to(x0 - d / 2, y).line_to(w + d, y);
+  return (rows ? window.paint_path(path.build(), GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);
+}
+// The darker edges: four strips, each a straight gradient from dark at the edge to clear.
+export function edgesEl(w, h) {
+  const e = Math.max(1, Math.round(Math.min(w, h) * EDGE_SHARE));
+  const strip = (x, y, sw, sh, angle) => window.paint_path(PathBuilder.fill().add_polygon([[0, 0], [sw, 0], [sw, sh], [0, sh]], true).build(),
+    Background.linear_gradient(angle, Background.stop(EDGE_DARK, 0), Background.stop(EDGE_CLEAR, 100))).absolute().left(x).top(y).w(sw).h(sh);
+  return [strip(0, 0, w, e, 180), strip(0, h - e, w, e, 0), strip(0, 0, e, h, 90), strip(w - e, 0, e, h, 270)];
+}
+
+const okView = s => s && typeof s === "object" && [s.x, s.y, s.z].every(v => typeof v === "number" && Number.isFinite(v)) && s.z > 0;
+const CELL = 512;
+const cellKey = (cx, cy) => cx * 8192 + cy;
+
+/** The canvas of monitor M (main.js Monitor): its view, its input, its drawing. */
+export class Canvas {
+  constructor(m) {
+    this.m = m;
+    this.v = { x: 0, y: 0, z: 1 };
+    // The canvas's size (Herdr's px; 0 until Herdr says).
+    this.w = 0;
+    this.h = 0;
+    // The part of the map the world was last asked to build (layout px), and whether the view is zooming.
+    this.region = null;
+    this.zooming = false;
+    // The part under the pointer ({el, item, depth, click}: its hover entry), the pointer (in the canvas), a
+    // press that may become a drag ({at: where it was pressed in the window, v: the view then, moving: past
+    // DRAG_PX}), where that press was in the canvas, and whether it has moved the view (its click then picks
+    // nothing).
+    this.hot = null;
+    this.ptr = null;
+    this.drag = null;
+    this.pressAt = null;
+    this.moved = false;
+    // Where the parts are, for hit(): built with each layout.
+    this.index = null;
+    // The shared key this view is kept under (once read), the last value written, the map's top folder
+    // (another one is shown fitted), and whether the view still waits for Fit (no view kept, no size yet).
+    this.store = null;
+    this.saved = null;
+    this.root = undefined;
+    this.fresh = false;
+    // The view's settling: when it last changed, and whether a timer waits for it.
+    this.changed = 0;
+    this.waiting = false;
+    // The layout's width, in quarters of the room (canvas.lay()).
+    this.quarters = 4;
+    // A monitor in a pane (props().space, contract.md) keeps a view of its own beside the layout's.
+    this.form = props()?.space ? "pane" : "layout";
+    this.act = { hover: m.act.hover, press: m.act.press, button: (id, cx) => this.button(id, cx) };
+  }
+  storeNow() { const id = this.m.space?.id; return id ? `comet.view.${id}.${this.form}` : null; }
+
+  // ---------------------------------------------------------------- the layout
+
+  // Picture PIC laid out for the canvas (O: layout.js's options, O.width the room): about the shape of the
+  // view, so Fit fills it. Its width, in quarters of the room and at least the room, is kept between
+  // pictures (a new file doesn't reflow the map) while the map's shape stays within SHAPE of the view's.
+  lay(pic, o) {
+    const base = Math.max(1, num(o?.width, 1200)), aspect = this.w > 0 && this.h > 0 ? this.w / this.h : 4 / 3;
+    let q = this.quarters, L = layout(pic, { ...o, width: base * q / 4 });
+    const a = L.w / Math.max(1, L.h);
+    if (a / aspect > SHAPE || aspect / a > SHAPE) {
+      const want = Math.max(4, Math.round(4 * Math.sqrt(L.w * L.h * aspect) / base));
+      if (want !== q) { q = want; L = layout(pic, { ...o, width: base * q / 4 }); }
+    }
+    this.quarters = q;
+    return L;
+  }
+  // Whether layout L is off the shape a W x H canvas wants (laid out again when the canvas changes shape).
+  offShape(L, w, h) {
+    if (!L || !(w > 0) || !(h > 0)) return false;
+    const a = L.w / Math.max(1, L.h), aspect = w / h, want = Math.max(4, Math.round(4 * Math.sqrt(L.w * L.h * aspect) / Math.max(1, w)));
+    return (a / aspect > SHAPE || aspect / a > SHAPE) && want !== this.quarters;
+  }
+
+  // A layout came (a picture, a fold, a fade): the space's own view the first time (as it was left, or Fit),
+  // Fit again when another folder is the map's top (its circles then don't glide from the old map), always
+  // kept on the map; where the parts are; and what's under the pointer now (the parts may have moved under a
+  // still pointer). Whether the view changed.
+  placed(L, cx) {
+    const before = { ...this.v };
+    if (!L) { this.index = null; this.rehit(cx); return false; }
+    const key = this.storeNow(), root = L.root ?? "", first = key !== this.store;
+    if (first) {
+      this.store = key;
+      const s = key ? shared(key) : null;
+      this.fresh = !okView(s);
+      if (!this.fresh) this.v = { x: s.x, y: s.y, z: s.z };
+      this.saved = okView(s) ? JSON.stringify({ x: s.x, y: s.y, z: s.z }) : null;
+      this.root = root;
+    } else if (root !== this.root) {
+      this.root = root;
+      this.fresh = true;
+    }
+    if (this.fresh && this.w > 0 && this.h > 0) { this.v = fitView(L, this.w, this.h); this.fresh = false; }
+    this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
+    // (Once a layout, not on each pick: where its parts are, and their colors.)
+    if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }
+    const moved = this.v.x !== before.x || this.v.y !== before.y || this.v.z !== before.z;
+    // (A zoom of a map already drawn: no glide; the copy's first map has drawn no circle yet.)
+    if (moved && this.v.z !== before.z && !first && cx?.timer) { this.zooming = true; this.settle(cx); }
+    this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, this.zooming ? 0 : MARGIN) : null;
+    this.rehit(cx);
+    return moved;
+  }
+  // Fit at the next layout (a folder entered: its own map).
+  refit() { this.fresh = true; }
+  // The canvas's size, from its own element (screen points: divided by Herdr's zoom).
+  sized(size, cx) {
+    const wz = Number(hostSettings()?.zoom) || 1, w = num(size?.width) / wz, h = num(size?.height) / wz;
+    if (!(w > 0 && h > 0) || (Math.abs(w - this.w) < 0.5 && Math.abs(h - this.h) < 0.5)) return;
+    const shape = this.offShape(this.m.L, w, h);
+    this.w = w;
+    this.h = h;
+    // (A canvas of another shape: the map laid out for it.)
+    if (shape && this.m.pic) { this.m.relayout(); this.m.refresh({ map: true }, cx); return; }
+    const L = this.m.L;
+    if (L) {
+      const z = this.v.z;
+      if (this.fresh) { this.v = fitView(L, w, h); this.fresh = false; }
+      this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, w, h)) }, L, w, h);
+      if (this.v.z !== z && cx?.timer) { this.zooming = true; this.settle(cx); }
+      this.region = regionOf(this.v, w, h, this.zooming ? 0 : MARGIN);
+    }
+    this.redraw({ canvas: true, world: true }, cx);
+    this.rehit(cx);
+  }
+
+  // ---------------------------------------------------------------- the view
+
+  // Draws again what WHAT names: the canvas (the grid, the layer's place, the control), the world (the map's
+  // parts and the circles), the light.
+  redraw(what, _cx) {
+    const part = this.m.mapPart, key = { key: this.m.pk };
+    if (what.canvas) this.m.map?.set_props(key);
+    if (what.world) { part?.world?.set_props(key); part?.circles?.set_props(key); }
+    if (what.world || what.light) part?.light?.set_props(key);
+  }
+  // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
+  // the world when the view goes past what it built), a zoom the world too, its circles without springs.
+  // What's under the pointer may have changed. Whether the view changed.
+  set(v, cx) {
+    const L = this.m.L;
+    const n = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
+    const zoomed = n.z !== this.v.z, moved = zoomed || n.x !== this.v.x || n.y !== this.v.y;
+    if (!moved) return false;
+    this.v = n;
+    let world = false;
+    if (zoomed) { this.zooming = true; world = true; }
+    if (world || !holds(this.region, regionOf(n, this.w, this.h, 0))) {
+      this.region = regionOf(n, this.w, this.h, this.zooming ? 0 : MARGIN);
+      world = true;
+    }
+    this.redraw({ canvas: true, world }, cx);
+    this.rehit(cx);
+    this.settle(cx);
+    return true;
+  }
+  // Half a second after the view last changed: the view kept, and after a zoom the circles' springs back and
+  // the half view around built (one timer at a time).
+  settle(cx) {
+    this.changed = Date.now();
+    if (this.waiting || !cx?.timer) return;
+    this.waiting = true;
+    cx.timer.after(SETTLE_MS, cx => this.settled(cx));
+  }
+  settled(cx) {
+    this.waiting = false;
+    // (A drag still held: its end settles it again.)
+    if (this.m.closed || this.drag?.moving) return;
+    const rest = SETTLE_MS - (Date.now() - this.changed);
+    if (rest > 1) { this.waiting = true; cx.timer.after(rest, cx => this.settled(cx)); return; }
+    this.save();
+    if (this.zooming) {
+      this.zooming = false;
+      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;
+      this.redraw({ world: true }, cx);
+    }
+  }
+  save() {
+    const key = this.store ?? this.storeNow();
+    if (!key) return;
+    const v = { x: round(this.v.x, 100), y: round(this.v.y, 100), z: round(this.v.z, 10000) }, s = JSON.stringify(v);
+    if (s === this.saved) return;
+    this.saved = s;
+    setShared(key, v);
+  }
+  // Closing the monitor (✕, q: part M2) forgets the kept view.
+  forget() { const key = this.store ?? this.storeNow(); if (key) { this.saved = null; setShared(key, null); } }
+  zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.w, this.h)), p.x, p.y), cx); }
+  // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
+  // middle of the canvas; at the end of the range, said on the hint line.
+  zoomBy(dir, cx) {
+    const L = this.m.L;
+    if (!L || !(this.w > 0)) return false;
+    const z = this.v.z, lo = zMin(L, this.w, this.h), next = clampZ(dir > 0 ? z * STEP : z / STEP, lo);
+    if (Math.abs(next - z) < 1e-9) {
+      this.m.say(dir > 0 ? `The map is at ${pct(z)}: it zooms in no further` : `The map is at ${pct(z)}: it zooms out no further`, cx);
+      return false;
+    }
+    const r = rectOf(this.m.find(this.m.sel)), mid = { x: this.w / 2, y: this.h / 2 };
+    const at = r ? { x: (r.x + r.w / 2 - this.v.x) * z, y: (r.y + r.h / 2 - this.v.y) * z } : null;
+    return this.zoomAt(next, at && at.x >= 0 && at.y >= 0 && at.x <= this.w && at.y <= this.h ? at : mid, cx);
+  }
+  // 0 (and the control's Fit): the whole map in view, at most 100%.
+  fit(cx) { return this.m.L && this.w > 0 ? this.set(fitView(this.m.L, this.w, this.h), cx) : false; }
+  // The picked part IT brought into view when it would leave it (j k, [ ], a).
+  follow(it, cx) {
+    const r = rectOf(it);
+    return r && this.w > 0 ? this.set(followView(this.v, r, this.w, this.h), cx) : false;
+  }
+  // What the map's parts are drawn at now (draw.js).
+  view() { return detail(this.v.z, this.region, !this.zooming); }
+  // Whether circles' name tags are drawn at this zoom (the monitor forgets a tag under the pointer that isn't).
+  tags() { return detail(this.v.z).tags; }
+
+  // ---------------------------------------------------------------- what's under the pointer
+
+  // Where the parts are (layout px), in the order they're drawn, by the cells they cover: the outside band,
+  // folders (each above the one it's in), file boxes, outside boxes, "+N more" boxes.
+  indexOf(L) {
+    const parts = [], cells = new Map();
+    const add = (el, item, depth, r, click = true) => {
+      const i = parts.push({ el, item, depth, x: r.x, y: r.y, w: r.w, h: r.h, click }) - 1;
+      for (let cx = Math.max(0, Math.floor(r.x / CELL)); cx <= Math.floor((r.x + r.w) / CELL); cx++)
+        for (let cy = Math.max(0, Math.floor(r.y / CELL)); cy <= Math.floor((r.y + r.h) / CELL); cy++) {
+          const k = cellKey(cx, cy);
+          (cells.get(k) ?? cells.set(k, []).get(k)).push(i);
+        }
+    };
+    if (L.band) add("band", { id: "band", kind: "band" }, 1, L.band, false);
+    for (const c of L.cards) add(c.id, c, c.depth, c);
+    for (const b of L.boxes) add(b.id, b, b.depth, b);
+    for (const b of L.oboxes) add(b.id, b, b.depth, b);
+    for (const x of L.more) add(x.id, x, 2, x, false);
+    // Circles, on top: the picked one above the rest, then the others, the last drawn first.
+    const circles = L.circles.map(c => ({ c, item: { ...c, id: `circle:${c.id}`, kind: "circle" } }));
+    return { L, parts, cells, circles };
+  }
+  // The part at P (Herdr's px in the canvas), as its hover entry, or null: nothing, or the control's corner.
+  hit(p) {
+    const L = this.m.L, ix = this.index;
+    if (!L || !ix || !p || this.inControl(p)) return null;
+    const z = this.v.z, X = this.v.x + p.x / z, Y = this.v.y + p.y / z, D = detail(z);
+    const sel = this.m.sel, picked = sel?.startsWith?.("circle:") ? sel.slice(7) : null;
+    const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];
+    const half = 11 * U * D.k / z;
+    for (const { c, item } of order) {
+      const isSel = c.id === picked;
+      if (D.tags && (c.tag !== false || isSel)) {
+        const t = tagRect(c, isSel);
+        if (X >= t.x && X <= t.x + t.w && Y >= t.y && Y <= t.y + t.h) return { el: `tag:${c.id}`, item, depth: 10, click: true };
+      }
+      if (Math.abs(X - c.x) <= half && Math.abs(Y - c.y) <= half) return { el: `core:${c.id}`, item, depth: 10, click: true };
+    }
+    const list = ix.cells.get(cellKey(Math.floor(X / CELL), Math.floor(Y / CELL)));
+    if (list) for (let i = list.length - 1; i >= 0; i--) {
+      const q = ix.parts[list[i]];
+      if (X >= q.x && X <= q.x + q.w && Y >= q.y && Y <= q.y + q.h) return q;
+    }
+    return null;
+  }
+  // The pointer (or the picture, or the view) moved: the part under it now, told to the monitor's hint line
+  // (its exit, then its entry), and its light.
+  rehit(cx) {
+    const hit = this.ptr && !(this.drag && this.moved) ? this.hit(this.ptr) : null, was = this.hot;
+    if ((hit?.el ?? null) === (was?.el ?? null)) { this.hot = hit; return; }
+    this.hot = hit;
+    if (was) this.m.hover(was.item, was.depth, false, cx, was.el);
+    if (hit) this.m.hover(hit.item, hit.depth, true, cx, hit.el);
+    this.redraw({ light: true }, cx);
+  }
+  inControl(p) {
+    const w = this.controlW();
+    return w > 0 && p.x >= this.w - CTRL_IN - w && p.x <= this.w - CTRL_IN && p.y >= this.h - CTRL_IN - CTRL_H && p.y <= this.h - CTRL_IN;
+  }
+  controlW() { return this.w >= CTRL_W + 2 * CTRL_IN ? CTRL_W : this.w >= CTRL_SMALL + 2 * CTRL_IN ? CTRL_SMALL : 0; }
+
+  // ---------------------------------------------------------------- input
+
+  // A pointer event's place in the canvas (Herdr's px), or null when Herdr didn't say (an element not painted yet).
+  local(e) {
+    const wz = this.m.zoom || 1, p = e?.local_position;
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x / wz, y: p.y / wz } : null;
+  }
+  over(e, cx) { this.ptr = this.local(e); this.rehit(cx); }
+  hovered(on, cx) { if (!on) { this.ptr = null; this.rehit(cx); } }
+  wheel(e, cx) {
+    cx.stop_propagation();
+    if (!this.m.L || !(this.w > 0)) return;
+    const mods = e?.modifiers ?? {}, d = e?.delta ?? {}, wz = this.m.zoom || 1;
+    // ⌘ or ⌥ (this Mac sends ⌥ for the key labeled Command), Ctrl on Linux: zoom around the pointer.
+    if (this.m.platform === "macos" ? mods.platform || mods.alt : mods.control) {
+      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM)));
+      this.zoomAt(this.v.z * f, this.local(e) ?? { x: this.w / 2, y: this.h / 2 }, cx);
+      return;
+    }
+    let dx = num(d.x), dy = num(d.y);
+    if (mods.shift && !dx) { dx = dy; dy = 0; }
+    const z = this.v.z;
+    this.set({ x: this.v.x - dx / wz / z, y: this.v.y - dy / wz / z, z }, cx);
+  }
+  pinch(e, cx) {
+    cx.stop_propagation();
+    if (!this.m.L || !(this.w > 0)) return;
+    this.zoomAt(this.v.z * (1 + num(e?.delta)), this.local(e) ?? { x: this.w / 2, y: this.h / 2 }, cx);
+  }
+  // A press on the map: the keyboard, and the window's moves followed from now (the canvas drawn again with
+  // its window observers) in case it's a drag.
+  down(e, cx) {
+    this.m.press(cx);
+    this.moved = false;
+    this.pressAt = this.local(e);
+    if (!this.m.L || !this.pressAt) { this.drag = null; return; }
+    this.drag = { at: { x: num(e?.position?.x), y: num(e?.position?.y) }, v: { ...this.v }, moving: false };
+    this.redraw({ canvas: true }, cx);
+  }
+  dragMove(e, cx) {
+    const d = this.drag;
+    if (!d) return;
+    // (A release Herdr never told: no button held any more.)
+    if (!e?.pressed_button) { this.dragEnd(cx); return; }
+    const wz = this.m.zoom || 1, dx = (num(e.position?.x, d.at.x) - d.at.x) / wz, dy = (num(e.position?.y, d.at.y) - d.at.y) / wz;
+    if (!this.moved && Math.hypot(dx, dy) <= DRAG_PX) return;
+    if (!this.moved) { this.moved = true; d.moving = true; this.rehit(cx); this.redraw({ canvas: true }, cx); }
+    this.set({ x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z }, cx);
+  }
+  dragEnd(cx) {
+    if (!this.drag) return;
+    const moved = this.drag.moving;
+    this.drag = null;
+    this.redraw({ canvas: true }, cx);
+    if (moved) { this.rehit(cx); this.settle(cx); }
+  }
+  // A click (the release of a press that didn't move the view): the part pressed is picked, the empty canvas
+  // clears the pick. (A click ends the press: its release may have come before the window's observers did.)
+  click(e, cx) {
+    cx.stop_propagation();
+    if (this.drag) { this.drag = null; this.redraw({ canvas: true }, cx); }
+    if (this.moved) { this.moved = false; return; }
+    const hit = this.pressAt ? this.hit(this.pressAt) : null;
+    if (hit?.click) this.m.pick(hit.item, cx, e);
+    else this.m.clear(cx);
+  }
+  button(id, cx) {
+    cx.stop_propagation();
+    this.m.claim(cx);
+    if (id === "zoom-in") this.zoomBy(1, cx);
+    else if (id === "zoom-out") this.zoomBy(-1, cx);
+    else if (id === "zoom-fit") this.fit(cx);
+  }
+  // The hint line for the control's parts (no tooltips: their words are here).
+  hint(it) {
+    const at = pct(this.v.z), mod = this.m.platform === "macos" ? "\u2318" : "Ctrl";
+    if (it.part === "zoom-in") return { text: `Zoom in · the map is at ${at}`, click: "zoom in", key: "+" };
+    if (it.part === "zoom-out") return { text: `Zoom out · the map is at ${at}`, click: "zoom out", key: "-" };
+    if (it.part === "zoom-fit") return { text: "Fit: the whole map in view", click: "fit", key: "0" };
+    return { text: `The map is at ${at} · scrolling moves it (\u21e7 sideways), and so does dragging it · a pinch, or ${mod} and scrolling, zooms it` };
+  }
+
+  // ---------------------------------------------------------------- the canvas's parts
+
+  /** The canvas (MapPart): the grid and the darker edges, the layer with PART's world, light and circles at the
+   * view (or BODY: a notice when there's no map), the control. */
+  el(L, part, body) {
+    const v = this.v, z = v.z, w = this.w, h = this.h;
+    let el = div().id("map-scroll").size_full().relative().overflow_hidden()
+      .on_size_change((size, cx) => this.sized(size, cx))
+      .on_mouse_down("left", (e, cx) => this.down(e, cx))
+      .on_click((e, cx) => this.click(e, cx))
+      .on_mouse_move((e, cx) => this.over(e, cx))
+      .on_hover((on, cx) => this.hovered(on, cx))
+      .on_scroll_wheel((e, cx) => this.wheel(e, cx))
+      .on_pinch((e, cx) => this.pinch(e, cx));
+    if (this.drag) el = el.on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
+    if (this.drag?.moving) el = el.cursor_grabbing();
+    if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));
+    if (L && part?.world) el = el.child(div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z)
+      .child(part.world).child(part.light).child(part.circles));
+    else if (body) el = el.child(body);
+    const cw = this.controlW();
+    if (L && cw > 0) el = el.child(this.controlEl(z, cw === CTRL_W));
+    return el;
+  }
+  // The zoom control: −, the zoom (where there's room), +, Fit; each with its words on the hint line.
+  controlEl(z, wide) {
+    const act = this.act, said = (id, el) => el.id(id).on_hover((on, cx) => act.hover({ id, kind: "canvas", part: id }, 20, on, cx));
+    const btn = (id, bw, child) => said(id, div()).flex_none().h(26 * U).w(bw).rounded(7 * U).flex().items_center().justify_center()
+      .cursor_pointer().hover(st => st.bg(RAISED)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.button(id, cx))
+      .child(child);
+    const kids = [btn("zoom-out", BTN, svg(ICON.minus).size(14 * U).text_color(FG))];
+    if (wide) kids.push(said("zoom-level", div()).flex_none().w(LEVEL_W).flex().justify_center().whitespace_nowrap().text_size(12 * U).text_color(MUTED)
+      .child(pct(z)));
+    kids.push(btn("zoom-in", BTN, svg(ICON.plus).size(14 * U).text_color(FG)));
+    if (wide) kids.push(div().flex_none().w(1).h(16 * U).bg(TILE_STROKE));
+    kids.push(btn("zoom-fit", FIT_W, div().text_size(12 * U).font_weight(600).text_color(FG).child("Fit")));
+    return h_flex().id("map-zoom").absolute().right(CTRL_IN).bottom(CTRL_IN).h(CTRL_H).px(CTRL_PAD).gap(CTRL_GAP).items_center()
+      .rounded(10 * U).bg(HEADER_BG).border(1).border_color(TILE_STROKE)
+      .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => cx.stop_propagation()).children(kids);
+  }
+  // The hover light (LightPart): the part under the pointer outlined, in the layer's coordinates.
+  lightEl() { return this.hot && this.m.L ? lightEl(this.hot.item, this.view()) ?? div() : div(); }
+}
+// A zoom as people read it: 75%.
+export const pct = z => `${Math.round(z * 100)}%`;

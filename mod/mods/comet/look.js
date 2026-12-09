@@ -30,13 +30,15 @@ export const STEP = 10 * U, HEAD_GAP = 16 * U;
 export const REST = 0.15, FADE_MS = 30000, HOT_MS = 1000;
 // An ended process stays this long on the map, dim, then goes with its trail (DESIGN.md §3).
 export const KEEP_MS = 5000;
-// What one draw may hold, so a big project stays well under Herdr's 50 ms a
+// What one layout may hold, so a big project stays well under Herdr's 50 ms a
 // render: file boxes (the biggest folders fold beyond it), outside boxes, and
-// a trail's steps drawn one by one (older ones share one path).
-export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 8;
+// a trail's steps drawn one by one (older ones share one path). The canvas
+// builds only what's in view, far out as plain tiles (canvas.js): 2,000 tiles
+// fitted in view build in 8 to 9 ms (the redesign's probe, Dec 9 2026).
+export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;
 // And folder boxes (each its name, meter and, folded, its dots): beyond this many, the folders
 // holding the most of them fold (a folder of hundreds of folders, node_modules opened).
-export const FOLDER_BUDGET = 60;
+export const FOLDER_BUDGET = 200;
 
 // About how wide some text is: JetBrains Mono's glyphs are 0.6 em.
 export const textW = (s, size) => [...String(s ?? "")].length * size * 0.6;
