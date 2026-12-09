@@ -78,6 +78,15 @@ if [ "${1:-}" = --remove ]; then
   # The agent out first, so launchd doesn't start serve again.
   boot_out
   stop_serve
+  # A serve that still holds the state folder's lock (serve.lock) didn't
+  # answer (stopped with Ctrl-Z, or stuck): with the folder gone it would run
+  # on without its socket and its lock, and another serve could start beside
+  # it. One that is ending lets go within a moment.
+  lock=$state/serve.lock
+  if [ -f "$lock" ] && [ ! -L "$lock" ] && ! /usr/bin/lockf -s -k -t 5 "$lock" /usr/bin/true; then
+    say "a comet-core serve still runs on $state and doesn't answer (stopped with Ctrl-Z, or stuck): end it, then run --remove again"
+    exit 1
+  fi
   /bin/rm -f "$agent"
   # The link, whatever it is now (a link, or a file put in its place).
   if [ -d "$link" ] && [ ! -L "$link" ]; then

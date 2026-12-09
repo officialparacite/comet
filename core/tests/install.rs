@@ -358,6 +358,43 @@ fn install_engine_remove_stops_a_serve_started_by_hand() {
     assert!(!m.home.join(".local/state/comet").exists());
 }
 
+/// Part S's serve.lock and part R's --remove (the merge): a serve that holds
+/// the state folder's lock but doesn't answer (stopped, as Ctrl-Z stops it)
+/// is said, and nothing is removed: with its folder gone it would run on
+/// without its socket or its lock, and a second serve could start beside it.
+#[test]
+fn install_engine_remove_leaves_the_state_folder_of_a_serve_that_doesnt_answer() {
+    let m = Mac::new();
+    std::fs::create_dir_all(m.home.join(".local/state")).unwrap();
+    struct Serve(std::process::Child);
+    impl Drop for Serve {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("/bin/kill").args(["-CONT", &self.0.id().to_string()]).status();
+            if self.0.try_wait().ok().flatten().is_none() {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+    }
+    let mut serve = Serve(m.command(BIN).arg("serve").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let pid = serve.0.id().to_string();
+    wait_for("serve", Duration::from_secs(10), || comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok());
+    let state = m.home.join(".local/state/comet");
+    assert!(state.join("serve.lock").is_file());
+    assert!(std::process::Command::new("/bin/kill").args(["-STOP", &pid]).status().unwrap().success());
+    let o = install_engine(&m, &["--remove"], &[]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("a comet-core serve still runs on") && String::from_utf8_lossy(&o.stderr).contains("doesn't answer"), "{}", said(&o));
+    assert!(state.join("sock").exists() && state.join("serve.lock").exists(), "its folder stays");
+    // Going on again, it answers: --remove stops it and removes the folder.
+    assert!(std::process::Command::new("/bin/kill").args(["-CONT", &pid]).status().unwrap().success());
+    let o = install_engine(&m, &["--remove"], &[]);
+    assert!(o.status.success(), "{}", said(&o));
+    assert!(String::from_utf8_lossy(&o.stderr).contains(&format!("stopped the comet-core serve that was running (pid {pid})")), "{}", said(&o));
+    assert!(serve.0.wait().unwrap().success());
+    assert!(!state.exists());
+}
+
 #[test]
 fn agent_check_times_a_write_through_the_agents_serve() {
     // tests/agent-check.sh on fakes: the agent (the fake launchd's) runs
