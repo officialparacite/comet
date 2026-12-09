@@ -1,5 +1,6 @@
 // The monitor's keys, in one table (DESIGN.md §13.1, contract.md): what each key does (main.js runs the entry's
 // action), and what the hint line lists while the pointer is on nothing. A change of key is one line here.
+// The menus' own keys while one is open (main.js menuKey(): j k, the arrows, ⏎, Esc) aren't in the table.
 // The owner's keys (contract.md, Dec 9 ~20:20): q goes back without closing (to RAM; in a pane, the keyboard to
 // the terminal), Q closes, W watch all the time, ! the newest alert, , the settings, o opens as Enter does.
 // . the eye beside the nesting control (contract.md ~20:20): folders git ignores and .git in the nesting or not, as
@@ -26,12 +27,14 @@ export const KEYS = [
   { keys: ["-"], does: "zoomOut", bar: null, form: "both", mouse: "the zoom control's \u2212, a pinch, \u2318 and scrolling" },
   { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },
   { keys: ["enter", "o"], does: "open", bar: ["\u23ce", "open"], form: "both", mouse: "a double-click on a file, a click on a folder" },
-  { keys: ["i"], does: "inspector", bar: ["i", "inspector"], form: "pane", mouse: "a click on a box or a circle" },
-  { keys: ["|"], does: "dock", bar: ["|", "dock"], form: "layout", mouse: "the dock button" },
-  // (In a pane | only says it's docked already: not listed there.)
-  { keys: ["|"], does: "dock", bar: null, form: "pane", mouse: "the dock button, in the monitor's own layout" },
+  // (B1, contract.md Dec 10 ~03:45) i shows or hides the Inspector in both forms; | opens "Dock where?" in both; @ the
+  // mark's space list (as @ picks what a panel looks at in RAM's Files and Rift).
+  { keys: ["i"], does: "inspector", bar: ["i", "inspector"], form: "both", mouse: "the Inspector's button in the top bar" },
+  { keys: ["|"], does: "dockMenu", bar: ["|", "dock"], form: "both", mouse: "the dock button" },
+  { keys: ["@"], does: "markList", bar: ["@", "mark"], form: "both", mouse: "a click on the mark chip" },
   { keys: ["q"], does: "back", bar: ["q", "back"], form: "layout", mouse: "\u2190 RAM" },
   { keys: ["q"], does: "giveBack", bar: ["q", "back"], form: "pane", mouse: "a click on the terminal" },
+  // (B1) Q closes the marked space, clears the mark and closes the monitor's panes; q keeps the mark.
   { keys: ["Q"], does: "close", bar: ["Q", "close"], form: "both", mouse: "the \u2715" },
   { keys: ["W"], does: "watch", bar: ["W", "watch"], form: "both", mouse: "the mark" },
   { keys: [","], does: "settings", bar: [",", "settings"], form: "both", mouse: "the gear" },

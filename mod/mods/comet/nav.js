@@ -32,7 +32,14 @@ import { prefixes, depthOf, under } from "./layout.js";
 import { entryOf, keyFor } from "./keys.js";
 import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js";
 
-export const OPEN = "comet.open", SHOW = "comet.show", PANES = "comet.panes", BACK = "comet.back";
+export const OPEN = "comet.open", MARK = "comet.mark", PANES = "comet.panes", BACK = "comet.back";
+// (B1) The mark (contract.md, Dec 10 ~03:45): shared comet.mark {space, at} or null, the one space comet shows, in its
+// layout and in every pane; whoever moves it closes the old space (unless it's watched all the time), opens the new
+// one, then writes it. Its space's id, or null.
+export const markOf = () => { const v = shared(MARK); return v && typeof v === "object" && typeof v.space === "string" && v.space ? v.space : null; };
+// A space's monitor closed while the mark still names it is opened again this much later: a move of the mark closes
+// the old space before it writes the new mark, and the copy follows the mark instead.
+export const REOPEN_WAIT = 1500;
 export const placeKey = id => `comet.place.${id}`;
 // The view's own keys (part M1's: its zoom and where the canvas is), removed when the monitor closes.
 export const viewKeys = id => [`comet.view.${id}.layout`, `comet.view.${id}.pane`];
@@ -84,8 +91,8 @@ export class Nav {
     this.noUnfold = false;
     this.chord = null;
     this.navAt = -Infinity;
-    // A pane's Inspector over the map: shown on a click, i shows or hides it, Esc hides it.
-    this.insp = false;
+    // (B1) A mark being written (the @ list's Enter: close, open, then comet.mark).
+    this.marking = false;
     this.opened = false;
     this.noOpen = false;
     this.openAt = 0;
@@ -100,23 +107,37 @@ export class Nav {
 
   // ---------------------------------------------------------------- which space, and where in it
 
-  // The space this copy shows: a pane's from its props (wherever the pane goes); the layout's from shared
-  // comet.show when RAM named one (set back to null once taken, so it doesn't win at the next ^b M), else the
-  // space on screen.
+  // The space this copy shows: the marked one (shared comet.mark), in the layout and in every pane; none without a
+  // mark. A pane is told by its props' dock token (an older pane's props.space no longer decides its space).
   which() {
-    const all = spaces() ?? [], p = props() ?? {};
-    if (typeof p.space === "string" && p.space) {
+    const p = props() ?? {};
+    if ((typeof p.dock === "string" && p.dock) || (typeof p.space === "string" && p.space)) {
       this.form = "pane";
       this.token = typeof p.dock === "string" && p.dock ? p.dock : null;
-      return all.find(s => s.id === p.space) ?? { id: p.space, name: p.space, machine: null, folder: "", missing: true };
     }
-    const show = shared(SHOW);
-    if (show && typeof show === "object" && typeof show.space === "string") {
-      setShared(SHOW, null);
-      const s = all.find(x => x.id === show.space);
-      if (s) return s;
-    }
-    return all.find(x => x.active) ?? null;
+    return this.spaceOf(markOf());
+  }
+  // Space ID as spaces() has it (one Herdr no longer has: missing), or null.
+  spaceOf(id) {
+    if (!id) return null;
+    return (spaces() ?? []).find(s => s.id === id) ?? { id, name: id, machine: null, folder: "", missing: true };
+  }
+  // The mark moved: what this copy kept for the space before is let go (its place was written first).
+  reset() {
+    this.folder = "";
+    this.nest = null;
+    this.all = false;
+    this.deep = new Set();
+    this.big = new Set();
+    this.whys = new Map();
+    this.chord = null;
+    this.opened = false;
+    this.openAt = 0;
+    this.done = false;
+    this.closing = false;
+    this.openAgain = 0;
+    this.reopened = undefined;
+    this.saved = null;
   }
   // The place kept for the space (comet.place.<id>): the folder shown, the selection, the nesting.
   restore() {
@@ -213,7 +234,6 @@ export class Nav {
     this.navAt = Date.now();
     this.big.clear();
     m.sel = pick;
-    if (!pick) this.insp = false;
     m.relayout();
     this.wantDeep();
     // (The current picture at once, with the folders to unfold as they are now.)
@@ -225,9 +245,11 @@ export class Nav {
   }
   // A double-click right after the folder changed: its second click lands on the new map.
   justMoved() { return Date.now() - this.navAt < DOUBLE_MS; }
-  // The path in the top bar: the space's name, then each folder down to the one shown.
+  // The path in the top bar, after the mark chip (which names the space): the space's folder by its own name, then
+  // each folder down to the one shown.
   parts() {
-    const s = this.m.space, name = s ? `${shown(this.m.pic?.space?.name ?? s.name)}${s.machine ? ` @${s.machine}` : ""}` : "comet";
+    const s = this.m.space, folder = baseName(String(this.m.pic?.space?.folder ?? "").replace(/\/+$/, ""));
+    const name = s ? `${folder ? shown(folder) : shown(this.m.pic?.space?.name ?? s.name)}${s.machine ? ` @${s.machine}` : ""}` : "comet";
     return [{ path: "", label: name }, ...prefixes(this.folder).map(p => ({ path: p, label: shown(baseName(p)) }))];
   }
   // A part's words on the hint line.
@@ -365,18 +387,15 @@ export class Nav {
 
   // ---------------------------------------------------------------- opening and closing
 
-  // comet-core open --space ID: the space's monitor is open from now until it's closed (✕, q), whether or not
-  // anything asks for its pictures. Its answer (every open space) goes into shared comet.open for RAM's icon.
-  // A comet-core before open (bad_args) leaves the monitor as before: open while next is asked.
-  // A pane only checks (comet-core open, alone): whoever docked it (the monitor's |, RAM's icon) opened its space,
-  // and a pane Herdr brings back as it starts, or one left after its monitor was closed (alone in its space's only
-  // tab), mustn't open it again. Its space not in the answer: the monitor was closed, so the pane closes.
+  // comet-core open --space ID: the marked space's monitor is open from now until it's closed (Q, the ✕), whether or
+  // not anything asks for its pictures. Its answer (every open space) goes into shared comet.open for RAM's icon.
+  // A comet-core before open (bad_args) leaves the monitor as before: open while next is asked. (B1) A pane opens
+  // the marked space as the layout does: the mark says what's watched.
   async open(cx) {
-    const m = this.m, pane = this.form === "pane", a = await core(pane ? ["open"] : ["open", "--space", m.space.id], OPEN_TIMEOUT);
+    const m = this.m, a = await core(["open", "--space", m.space.id], OPEN_TIMEOUT);
     if (m.closed) return { a, wait: 0 };
     if (a.ok && a.answer.kind === "open") {
       this.share(a.answer);
-      if (pane && !(a.answer.spaces ?? []).some(s => s?.id === m.space.id)) { this.closedElsewhere(cx); return { a, wait: 0 }; }
       this.opened = true;
       this.openAt = Date.now();
       return { a, wait: 0 };
@@ -394,15 +413,17 @@ export class Nav {
   }
   // Whether the copy may open the space (not once the owner closed it here, nor while it's closing it).
   mayOpen() { return !this.opened && !this.noOpen && !this.done && !this.closing && Date.now() >= this.openAgain; }
-  // Q and the ✕: the monitor closed (comet-core close --space ID, comet.open from its answer), every pane
-  // comet.panes names for it closed at once (this one last), its place forgotten but the nesting, its view
-  // removed; then the layout goes back (as ← RAM does).
+  // Q and the ✕: the marked space's monitor closed (comet-core close --space ID, comet.open from its answer), the mark
+  // cleared (every copy then shows the plain grid), every pane comet.panes names closed by its id (this one last), the
+  // space's place forgotten but the nesting, its view removed. The layout stays, showing the plain grid; q goes back
+  // and keeps the mark.
   close(cx) {
     const m = this.m, s = m.space;
     if (this.closing) return;
-    // (While a dock waits for its pane: closing now would leave that pane unrecorded, so it couldn't close itself.)
+    // (While a dock waits for its pane: closing now would leave that pane unrecorded, so it couldn't be closed.)
     if (this.docking) { m.say(`Putting the monitor beside your terminal: ${keyFor("close", this.form)} closes it once its pane is there`, cx); return; }
-    if (!s || s.missing || m.state === "remote" || m.state === "none") { if (this.form === "pane") this.closePanes(s?.id, cx); else m.back(cx); return; }
+    if (!s) { m.say(`No space is marked: ${keyFor("markList", this.form)} lists the spaces to mark one`, cx); this.closePanes(cx); return; }
+    if (s.missing || m.state === "remote") { this.unmark(s.id); this.closePanes(cx); return; }
     this.closing = true;
     cx.spawn(async cx => {
       const a = this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", s.id], OPEN_TIMEOUT);
@@ -420,22 +441,38 @@ export class Nav {
       // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)
       m.canvas?.forget();
       for (const k of viewKeys(s.id)) setShared(k, null);
-      this.closePanes(s.id, cx);
-      if (this.form !== "pane") m.back(cx);
+      this.unmark(s.id);
+      this.closePanes(cx);
     });
   }
-  // Every pane comet.panes names for space ID that panes() still has, closed (this copy's own last), and their
-  // entries dropped with those whose panes are gone. A pane not named there can't be closed by its id: it says
-  // the monitor is closed (Herdr's own close takes it away).
-  closePanes(id, cx) {
-    const all = new Set((panes() ?? []).map(p => p.pane)), rec = record(), mine = this.myPane(), keep = {};
-    const shut = [];
-    for (const [t, r] of Object.entries(rec)) {
-      if (!r || typeof r !== "object" || !all.has(r.pane)) continue;
-      if (r.space === id) { if (r.pane !== mine) shut.push(r.pane); continue; }
-      keep[t] = r;
-    }
-    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
+  // (B1) The @ list's Enter: space ID (named NAME) marked. comet-core close for the space marked before (unless
+  // it's watched all the time: its record goes on), comet-core open for ID, then comet.mark written: every copy moves
+  // to ID at once (main.js follow()). A failed open still marks it: the copies show why and open it again.
+  markSpace(id, name, cx) {
+    const m = this.m, old = markOf();
+    if (old === id) { m.say(`${name} is the marked space already`, cx); return; }
+    if (this.marking) return;
+    this.marking = true;
+    cx.spawn(async cx => {
+      try {
+        const keepOld = Boolean(old && old === m.space?.id && (m.always ?? m.pic?.space?.always));
+        if (old && !keepOld && !this.noOpen) { const a = await core(["close", "--space", old], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
+        if (!this.noOpen) { const a = await core(["open", "--space", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
+        if (m.closed) return;
+        setShared(MARK, { space: id, at: Date.now() });
+        m.say(`${name} is marked: comet shows it`, cx);
+      } finally { this.marking = false; }
+    });
+  }
+  // The mark cleared, when it still names space ID (another copy may have moved it meanwhile).
+  unmark(id) { if (markOf() === id) setShared(MARK, null); }
+  // Every pane comet.panes names that panes() still has, closed by its id (this copy's own last), and the record
+  // emptied. (B1) Every copy shows the mark, so every recorded pane is the monitor's. A pane not named there can't be
+  // closed by its id: it shows the plain grid (Herdr's own close takes it away).
+  closePanes(cx) {
+    const all = new Set((panes() ?? []).map(p => p.pane)), rec = record(), mine = this.myPane();
+    const shut = Object.values(rec).filter(r => r && typeof r === "object" && all.has(r.pane) && r.pane !== mine).map(r => r.pane);
+    if (Object.keys(rec).length) setShared(PANES, {});
     for (const p of shut) this.shut(p, cx);
     if (this.form === "pane") this.closeMine(cx, mine);
   }
@@ -467,38 +504,20 @@ export class Nav {
       return;
     }
   }
-  // A picture's space.open: false while the space's monitor isn't open. A pane closes itself (the monitor was
-  // closed elsewhere: its ✕, Q, RAM's icon menu); the layout's copy, which the owner is looking at, opens it again.
+  // A picture's space.open: false while the space's monitor isn't open (closed elsewhere: RAM's icon menu). The mark
+  // still naming it REOPEN_WAIT later, the copy opens it again (the mark says what's watched); a move of the mark
+  // closes the old space before it writes the new mark, and the copy has followed the mark by then.
   checkOpen(pic, cx) {
     if (pic?.space?.open !== false || !this.opened || this.done || this.closing) return;
-    if (this.form === "pane") { this.closedElsewhere(cx); return; }
     // (At most once in 10 s: a comet-core that kept saying false would have it asked again and again.)
     if (Date.now() - (this.reopened ?? -Infinity) < 10000) return;
     this.reopened = Date.now();
-    this.opened = false;
-    this.m.askNow();
-  }
-  // Shared comet.open newer than this copy's own open, without its space: asked once more (comet-core open,
-  // alone) before a pane closes itself, so a list read just before this copy opened it closes nothing.
-  watch(cx) {
-    if (this.form !== "pane" || !this.opened || this.done || this.checking) return;
-    const v = shared(OPEN), at = Number(v?.at);
-    if (!Number.isFinite(at) || at <= this.openAt || !Array.isArray(v?.spaces) || v.spaces.some(s => s?.id === this.m.space?.id)) return;
-    this.checking = true;
-    this.openAt = at;
-    cx.timer.after(0, cx => cx.spawn(async cx => {
-      const a = await core(["open"], OPEN_TIMEOUT);
-      this.checking = false;
-      if (this.m.closed || !a.ok || a.answer.kind !== "open") return;
-      if ((a.answer.spaces ?? []).some(s => s?.id === this.m.space?.id)) { this.openAt = Date.now(); this.share(a.answer); return; }
-      this.closedElsewhere(cx);
-    }));
-  }
-  closedElsewhere(cx) {
-    this.done = true;
-    // (Closed: its view forgotten, as the closer forgot it; this copy's end mustn't write it back.)
-    this.m.canvas?.forget();
-    this.closePanes(this.m.space?.id, cx);
+    const id = this.m.space?.id;
+    cx.timer.after(REOPEN_WAIT, () => {
+      if (this.m.closed || this.done || this.closing || this.m.space?.id !== id || markOf() !== id) return;
+      this.opened = false;
+      this.m.askNow();
+    });
   }
 
   // ---------------------------------------------------------------- the pane form
@@ -533,21 +552,12 @@ export class Nav {
   // Whether a popup closing over this copy (shared comet.kb) gives it the keyboard: the layout's always; a pane's
   // only while it's the focused pane (the owner was in it).
   mayTakeKeys() { const p = this.myPane(); return this.form !== "pane" || (p != null && focused()?.pane === p); }
-  // i, in a pane: the picked part in the Inspector over the map, or hidden again.
-  inspector(cx) {
-    const m = this.m;
-    if (this.form !== "pane") { m.say(`The Inspector is on the right here (${keyFor("inspector", "pane")} shows or hides it in a pane)`, cx); return; }
-    if (!m.sel && !this.insp) { m.say(`Pick something first (${keyFor("next", this.form)} ${keyFor("prev", this.form)}, or a click): ${keyFor("inspector", this.form)} shows it in the Inspector`, cx); return; }
-    this.insp = !this.insp;
-    m.refresh({ insp: true, hint: true }, cx);
-  }
-  // ⤢ in a pane's top bar: this space's monitor in its own layout (as ^b M), and back from there to this layout.
+  // ⤢ in a pane's top bar: the monitor in its own layout (as ^b M; it shows the mark too), and back from there to this layout.
   toLayout(cx) {
     const m = this.m, s = m.space;
     if (!s || s.missing) return;
     const here = shared("layout");
     try {
-      setShared(SHOW, { at: Date.now(), space: s.id });
       if (typeof here === "string" && here && here !== "comet") setShared(BACK, here);
       run("layout.switch", { name: "comet" });
     } catch (err) { m.say(`Couldn't open the monitor's layout: ${hostWords(err)}`, cx); }
@@ -574,7 +584,7 @@ export class Nav {
     if (!s || s.missing || m.state === "remote" || m.state === "none") { m.say("No space's monitor to put beside a terminal", cx); return; }
     // (Not before comet-core open has answered: the pane only checks that its space is open, so a pane docked
     // before would find it closed and close itself.)
-    if (!this.opened && !this.noOpen) { m.say(`The monitor isn't open yet: ${keyFor("dock", this.form)} puts it beside your terminal once it is`, cx); return; }
+    if (!this.opened && !this.noOpen) { m.say(`The monitor isn't open yet: ${keyFor("dockMenu", this.form)} puts it beside your terminal once it is`, cx); return; }
     if (this.docking) return;
     const f = focused(), beside = f?.pane ?? null, before = panes() ?? [];
     if (!beside) { m.say("No pane to put it beside: open a terminal tab first", cx); return; }
@@ -589,8 +599,8 @@ export class Nav {
         run("layout.switch", { name: m.backTo() });
         return;
       }
-      const token = `d${Date.now().toString(36)}${(++tokens).toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
-      run("pane.split", { direction: "right", pane: beside, mod: "comet", props: { space: s.id, dock: token } });
+      const token = newToken();
+      run("pane.split", { direction: "right", pane: beside, mod: "comet", props: { dock: token } });
       run("pane.focus", { pane: beside });
       this.docking = { token, space: s.id, beside, tab, now, tries: 0 };
       cx.timer.after(DOCK_STEP, cx => this.docked(cx));
@@ -604,7 +614,75 @@ export class Nav {
     this.docking = null;
     if (!made) { m.say("The monitor's pane didn't come: Herdr says why when it can't split a pane", cx); return; }
     setShared(PANES, { ...record(), [d.token]: { pane: made.pane, space: d.space, beside: d.beside } });
+    if (d.move) { this.moved(made.pane, d.beside, cx); return; }
     try { run("layout.switch", { name: m.backTo() }); } catch (err) { m.say(`Couldn't go back: ${hostWords(err)}`, cx); }
+  }
+
+  // ---------------------------------------------------------------- (B1) "Dock where?"
+
+  // The menu | opens (main.js menu()): first beside the terminal you came from (Enter picks it: it docks as before);
+  // then each space with its tabs, by the names Herdr gives them, and "New tab" in each.
+  dockItems() {
+    const out = [{ kind: "beside", label: "Beside the terminal you came from" }];
+    for (const sp of spaces() ?? []) {
+      out.push({ kind: "head", label: shown(String(sp.name ?? sp.id)), space: sp.id });
+      for (const t of sp.tabs ?? []) out.push({ kind: "tab", label: shown(String(t.name ?? t.index ?? t.id)), space: sp.id, spaceName: shown(String(sp.name ?? sp.id)), tab: t.id });
+      out.push({ kind: "new", label: "New tab", space: sp.id, spaceName: shown(String(sp.name ?? sp.id)) });
+    }
+    return out;
+  }
+  // An item picked: beside the terminal (dock()), or the monitor moved to a tab or a new tab (moveTo()).
+  dockTo(it, cx) {
+    if (it?.kind === "beside") this.dock(cx);
+    else if (it?.kind === "tab" || it?.kind === "new") this.moveTo(it, cx);
+  }
+  // A new comet pane in tab IT.tab (pane.split right of one of its panes, a terminal preferred) or in a new tab of
+  // IT.space (tab.new with the comet mod), recorded as dock() records; then (moved()) the old pane closed by its id
+  // in the pane form (that is the move), the layout's copy back to comet.back's layout, and the keyboard to the pane
+  // beside the new one (pane.focus also shows that tab). Where the monitor has a pane in that tab already, that pane
+  // gets the keyboard instead.
+  moveTo(it, cx) {
+    const m = this.m, s = m.space;
+    if (!s || s.missing || m.state === "remote") { m.say(`No space is marked: ${keyFor("markList", this.form)} lists the spaces to mark one`, cx); return; }
+    if (!this.opened && !this.noOpen) { m.say(`The monitor isn't open yet: ${keyFor("dockMenu", this.form)} moves it once it is`, cx); return; }
+    if (this.docking) return;
+    const before = panes() ?? [], now = new Set(before.map(p => p.pane)), mine = this.myPane(), tabOf = id => before.find(p => p.pane === id)?.tab;
+    if (it.kind === "tab" && mine && tabOf(mine) === it.tab) { m.say(`The monitor is in ${it.spaceName} › ${it.label} already`, cx); return; }
+    const rec = record(), keep = {};
+    for (const [t, r] of Object.entries(rec)) if (r && typeof r === "object" && now.has(r.pane)) keep[t] = r;
+    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
+    try {
+      if (it.kind === "new") {
+        const token = newToken();
+        run("tab.new", { space: it.space, mod: "comet", props: { dock: token } });
+        this.docking = { token, space: s.id, beside: null, tab: null, now, tries: 0, move: true };
+      } else {
+        const there = Object.values(keep).find(r => r.pane !== mine && tabOf(r.pane) === it.tab);
+        if (there) { this.moved(there.pane, null, cx, true); return; }
+        const list = before.filter(p => p.tab === it.tab && p.pane !== mine);
+        const at = list.find(p => p.terminal && p.focused) ?? list.find(p => p.terminal) ?? list[0];
+        if (!at) { m.say(`${it.spaceName} › ${it.label} has no pane to put the monitor beside`, cx); return; }
+        const token = newToken();
+        run("pane.split", { direction: "right", pane: at.pane, mod: "comet", props: { dock: token } });
+        this.docking = { token, space: s.id, beside: at.pane, tab: it.tab, now, tries: 0, move: true };
+      }
+      cx.timer.after(DOCK_STEP, cx => this.docked(cx));
+    } catch (err) { m.say(`Couldn't move the monitor there: ${hostWords(err)}`, cx); }
+  }
+  // The new pane MADE is there (BESIDE the pane it was split from; none in a new tab; THERE: the monitor's pane
+  // already in that tab): the layout's copy goes back, the keyboard goes to BESIDE (else to the monitor's pane), and
+  // a pane's old copy closes by its id, unless it's alone in its space's only tab (closing it would close the space):
+  // it stays and says why.
+  moved(made, beside, cx, there = false) {
+    const m = this.m, mine = this.myPane();
+    try {
+      if (this.form !== "pane") run("layout.switch", { name: m.backTo() });
+      run("pane.focus", { pane: beside ?? made });
+    } catch (err) { m.say(`Couldn't show where the monitor went: ${hostWords(err)}`, cx); return; }
+    if (this.form !== "pane") return;
+    if (!mine) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays (it doesn't know its own pane, so it can't close itself: Herdr's close takes it away)`, cx); return; }
+    if (this.lone(mine)) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays, as it's alone in its space's only tab and closing it would close the space`, cx); return; }
+    this.shut(mine, cx);
   }
 
   // ---------------------------------------------------------------- the g chord
@@ -619,6 +697,9 @@ export class Nav {
     else m.say(`${first} ${k} isn't a key here: ${keyFor("top", this.form)} goes back to ${shown(m.space?.name ?? "the space")}'s folder`, cx);
   }
 }
+
+// A dock token: names the pane's record in comet.panes (its props carry it).
+const newToken = () => `d${Date.now().toString(36)}${(++tokens).toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 // The tab on screen: the shown space's selected tab.
 function shownTab() {

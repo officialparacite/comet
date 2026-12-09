@@ -28,15 +28,15 @@
 // Linux) with the wheel, zooms around the pointer; the wheel and a drag of the canvas move it.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, window as hostWindow, settings as hostSettings } from "herdr";
+import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
-import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW } from "./draw.js";
 import { Canvas } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
-import { Nav, isFolder, isFile, byEngine } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
 import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, tilde, baseName, parentOf, num } from "./look.js";
 
@@ -73,6 +73,8 @@ class InspPart extends Part { static draw = "drawInsp"; }
 class HintPart extends Part { static draw = "drawHint"; }
 class StripPart extends Part { static draw = "drawStrip"; }
 class NestPart extends Part { static draw = "drawNest"; }
+// (B1) The mark's space list and "Dock where?": a menu under its button, over the map.
+class MenuPart extends Part { static draw = "drawMenu"; }
 class OverPart extends Part { static draw = "drawOver"; }
 // The strip's half of the trails' ties (canvas.js tieEls): it moves with the canvas's view.
 class TiesPart extends Part { static draw = "drawTies"; }
@@ -102,9 +104,16 @@ export class Monitor {
     this.pk = `comet-${++copies}`;
     PARTS.set(this.pk, this);
     this.home = home();
-    // (M2) Which space and which form (nav.js): a pane's space from its props, the layout's from comet.show or
-    // the space on screen; then the place kept for it (the folder shown, the selection, the nesting).
+    // (M2, B1) Which space and which form (nav.js): the marked space (shared comet.mark), in the layout and in
+    // every pane (a pane by its props' dock token); then the place kept for it (the folder shown, the selection, the
+    // nesting). The mark moving moves the copy (follow()); each move a generation of its own, so the loop of the
+    // space before lets its answers go.
     this.nav = new Nav(this);
+    this.gen = 0;
+    this.looping = false;
+    // (B1) The menu open over the map ({kind: "mark" | "dock", items, i}), and the Inspector shown or hidden, per
+    // form (shared comet.insp.<form>: the layout's shown, a pane's hidden, until the owner changes them).
+    this.menu = null;
     this.sel = null;
     const s = this.nav.which();
     this.form = this.nav.form;
@@ -144,7 +153,7 @@ export class Monitor {
     if (this.space && this.state !== "gone") this.nav.restore();
     this.kb = cx.focus_handle();
     this.act = {
-      hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pick: (it, cx, e) => this.pick(it, cx, e),
+      hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pressKeep: cx => this.press(cx, true), pick: (it, cx, e) => this.pick(it, cx, e),
       alerts: cx => this.alerts(cx), mark: cx => this.mark(cx), settings: cx => this.settings(cx), back: cx => this.back(cx),
       win: (command, cx) => { cx.stop_propagation(); try { run(command); } catch (err) { this.say(hostWords(err), cx); } },
       // (M2) the path's parts, the ✕, the dock button, ⤢, the nesting's ‹ ›, the pane's Inspector's ✕.
@@ -153,8 +162,13 @@ export class Monitor {
       expand: cx => { cx.stop_propagation(); this.nav.toLayout(cx); },
       fewer: cx => { cx.stop_propagation(); this.claim(cx); this.nav.fewer(cx); }, more: cx => { cx.stop_propagation(); this.claim(cx); this.nav.more(cx); },
       eye: cx => { cx.stop_propagation(); this.claim(cx); this.nav.eye(cx); },
-      hideInsp: cx => { cx.stop_propagation(); this.nav.insp = false; this.refresh({ insp: true, hint: true }, cx); },
+      hideInsp: cx => { cx.stop_propagation(); this.setInsp(false, cx); },
       clear: cx => this.clear(cx),
+      // (B1) the mark chip, the dock button's menu, a menu's item, the Inspector's button.
+      markList: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("mark", cx); },
+      dockMenu: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("dock", cx); },
+      menuPick: (i, cx) => { cx.stop_propagation(); this.claim(cx); this.menuPick(i, cx); },
+      inspToggle: cx => { cx.stop_propagation(); this.claim(cx); this.toggleInsp(cx); },
     };
     // The map's view: its zoom and where it's moved to, and the input that changes them (canvas.js).
     this.canvas = new Canvas(this);
@@ -165,6 +179,7 @@ export class Monitor {
     this.strip = cx.new(StripPart, { key: this.pk });
     this.ties = cx.new(TiesPart, { key: this.pk });
     this.nest = cx.new(NestPart, { key: this.pk });
+    this.menuPart = cx.new(MenuPart, { key: this.pk });
     // (A pane's Inspector comes over the map: a part of its own that holds it while it shows.)
     this.over = this.form === "pane" ? cx.new(OverPart, { key: this.pk }) : null;
     // The keyboard: Herdr gives it to the window after a layout switch, so
@@ -184,9 +199,9 @@ export class Monitor {
     this.tryKey = JSON.stringify(shared("comet.try") ?? null);
     if (checking()) return;
     cx.spawn(async cx => this.commands(cx));
-    // (Only a copy that watches a space here asks comet-core anything.)
-    this.asksCore = this.state === "starting";
-    if (this.asksCore) cx.spawn(async cx => this.loop(cx));
+    // (Only a copy that watches a space here asks comet-core anything: asksCore is set as its loop first starts.)
+    this.asksCore = false;
+    this.startLoop(cx);
   }
   // comet-core's settings, for the trail's look; the tails drawn again when it changes. (No answer: as it was.)
   async readSettings(cx) {
@@ -198,6 +213,45 @@ export class Monitor {
     this.trailStyle = style;
     this.canvas.redraw({ comets: true }, cx);
   }
+  // The loop for the space shown, when there's one to ask for and none runs for this generation.
+  startLoop(cx) {
+    if (checking() || this.state !== "starting" || this.looping) return;
+    this.looping = true;
+    this.asksCore = true;
+    const gen = this.gen;
+    cx.spawn(async cx => { try { await this.loop(cx, gen); } finally { if (this.gen === gen) this.looping = false; } });
+  }
+  // (B1) The mark moved (shared comet.mark, from this copy or another, or RAM): the copy moves to its space at once,
+  // its place and view for that space coming back and its picture asked afresh; no mark: the plain grid. The space
+  // before's place and view are written as they were left. (A pane its Q closed stays as it said.)
+  follow(cx) {
+    if (this.closed) return;
+    const id = markOf();
+    if (id === (this.space?.id ?? null)) return;
+    if (!id && this.nav.done && this.form === "pane") return;
+    if (this.space && !this.space.missing) this.nav.save();
+    this.canvas.save();
+    this.gen++;
+    this.looping = false;
+    this.wake?.();
+    const s = this.nav.spaceOf(id);
+    this.space = s ? { id: s.id, name: s.name, machine: s.machine ?? null, folder: s.folder, missing: Boolean(s.missing) } : null;
+    this.state = !s ? "none" : s.missing ? "gone" : s.machine ? "remote" : "starting";
+    this.problem = null;
+    this.lag = null;
+    this.pic = null;
+    this.L = null;
+    this.seq = null;
+    this.sel = null;
+    this.always = null;
+    this.marked = null;
+    this.hues = new Hues();
+    this.nav.reset();
+    this.canvas.reset();
+    if (this.space && this.state !== "gone") this.nav.restore();
+    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    this.startLoop(cx);
+  }
 
   // ---------------------------------------------------------------- the engine
 
@@ -206,9 +260,10 @@ export class Monitor {
   // its old `at`). The engine's clock, not this one's, so a replayed day reads as it was.
   now() { return this.pic ? this.base + (Date.now() - this.got) : Date.now(); }
 
-  async loop(cx) {
+  async loop(cx, gen = this.gen) {
+    const stale = () => this.closed || this.gen !== gen;
     for (;;) {
-      if (this.closed || this.nav.done) return;
+      if (stale() || this.nav.done) return;
       // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until
       // it's back, then the current picture at once: not even open (with the engine down, it would be asked every
       // 3 s for nobody).
@@ -216,7 +271,7 @@ export class Monitor {
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await this.nav.open(cx);
-        if (this.closed || this.nav.done) return;
+        if (stale() || this.nav.done) return;
         if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }
       }
       if (this.nav.away) { this.nav.away = false; this.asap = true; }
@@ -234,8 +289,8 @@ export class Monitor {
       this.asks++;
       call.then(() => { this.asks--; }, () => { this.asks--; });
       const a = await Promise.race([call, new Promise(r => { this.wake = r; })]);
+      if (stale()) return;
       this.wake = null;
-      if (this.closed) return;
       if (a === undefined) continue;
       if (!a.ok && a.code === "bad_args" && unfolds.length) {
         // A comet-core built before `next --unfold`: the folders it folds stay folded.
@@ -327,7 +382,7 @@ export class Monitor {
   // circles, the path's parts (they change with the folder shown).
   prune() {
     const L = this.L, S = L?.strip;
-    if (this.sel && !this.find(this.sel)) { this.sel = null; this.nav.insp = false; }
+    if (this.sel && !this.find(this.sel)) this.sel = null;
     // (Name tags are drawn only where the zoom makes them readable.)
     const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);
     const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`]),
@@ -383,7 +438,18 @@ export class Monitor {
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
   // A pane's Inspector shows over the map: when the owner clicked something, or i showed it.
-  paneInsp() { return this.form === "pane" && this.nav.insp && Boolean(this.sel); }
+  paneInsp() { return this.form === "pane" && this.inspShown(); }
+  // (B1) The Inspector shown in this form: shared comet.insp.<form> (true or false), else the layout's shown and a
+  // pane's hidden.
+  inspShown() { const v = shared(`comet.insp.${this.form}`); return typeof v === "boolean" ? v : this.form !== "pane"; }
+  // i and the top bar's button: shown or hidden, kept per form (written only when it changes). Hidden, the map takes
+  // its room (a pane's Inspector comes over the map).
+  toggleInsp(cx) { this.setInsp(!this.inspShown(), cx); this.say(this.inspShown() ? `The Inspector shows (${this.k("inspector")} hides it)` : `The Inspector is hidden: the map takes its room (${this.k("inspector")} shows it)`, cx); }
+  setInsp(on, cx) {
+    if (on === this.inspShown()) return;
+    setShared(`comet.insp.${this.form}`, on);
+    this.refresh({ top: true, insp: true, hint: true }, cx);
+  }
   // Brightness fades over 30 s and a running circle's clock ticks: once a
   // second the map is laid out again for the time that passed, only while
   // something on it is still fading, and the window is on screen.
@@ -436,7 +502,11 @@ export class Monitor {
   // ---------------------------------------------------------------- the keyboard and the pointer
 
   claim(_cx) { if (!this.closed && !this.kb.is_focused()) this.kb.focus(); }
-  press(cx) {
+  // (B1) A press anywhere but on a menu's own button (KEEP: the chip, the dock button: their click opens or closes it)
+  // closes the open menu.
+  press(cx, keep = false) {
+    if (keep) { if (this.form === "pane") this.keepMenu = true; }
+    else if (this.menu) this.closeMenu(cx);
     // A press on the monitor's parts never drags the window (its block is window_drag). In a pane it goes on: Herdr
     // makes a clicked mod pane its focused pane from the pane's own wrapper (0.1.21 window.rs render_slot), so the
     // owner's pane keys (^b x and the like) then act on this pane, not the terminal beside it.
@@ -449,6 +519,8 @@ export class Monitor {
     const m = e.modifiers ?? {};
     if (m.control || m.platform || m.alt || m.function) return;
     const k = typed(e);
+    // (B1) A menu open: its keys first (j k, ⏎, Esc; any other key closes it).
+    if (this.menu) { this.menuKey(k, cx); cx.stop_propagation(); return; }
     // (A g waiting for its second key: g s.)
     if (this.nav.chord) { this.nav.chordKey(k, cx); cx.stop_propagation(); return; }
     if (chordStart(k, this.form)) { this.nav.chord = k; this.note = null; this.showHint(true); cx.stop_propagation(); return; }
@@ -463,8 +535,10 @@ export class Monitor {
       next: cx => this.step(1, cx), prev: cx => this.step(-1, cx), circleNext: cx => this.circleStep(1, cx), circlePrev: cx => this.circleStep(-1, cx),
       into: cx => this.nav.into(this.find(this.sel), cx), up: cx => this.nav.up(cx), top: cx => this.nav.top(cx),
       open: cx => { const it = this.find(this.sel); if (isFolder(it)) this.nav.into(it, cx); else this.edit(cx); },
-      fewer: cx => this.nav.fewer(cx), more: cx => this.nav.more(cx), eye: cx => this.nav.eye(cx), inspector: cx => this.nav.inspector(cx),
+      fewer: cx => this.nav.fewer(cx), more: cx => this.nav.more(cx), eye: cx => this.nav.eye(cx), inspector: cx => this.toggleInsp(cx),
       dock: cx => this.nav.dock(cx), close: cx => this.nav.close(cx),
+      // (B1) @ the mark's space list, | "Dock where?".
+      markList: cx => this.openMenu("mark", cx), dockMenu: cx => this.openMenu("dock", cx),
       // q: back without closing (the layout's: as ← RAM and ^b M; a pane's: the keyboard to its terminal, as Esc).
       back: cx => this.back(cx), giveBack: cx => { this.note = null; this.nav.giveBack(cx); },
       watch: cx => this.mark(cx), settings: cx => this.settings(cx), alert: cx => this.alerts(cx), escape: cx => this.escape(cx),
@@ -485,7 +559,6 @@ export class Monitor {
   select(id, cx, { reveal = false } = {}) {
     if (this.sel === id) return;
     this.sel = id;
-    if (!id) this.nav.insp = false;
     // (j k, [ ], a: the view follows the pick only when it would leave the view.)
     if (reveal) this.reveal(id, cx);
     this.refresh({ map: true, insp: true }, cx);
@@ -508,7 +581,7 @@ export class Monitor {
     // A click on a folder enters it (as l); its second click does nothing more.
     if (isFolder(found)) { if (n < 2) this.nav.into(found, cx); return; }
     // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).
-    if (this.form === "pane") this.nav.insp = true;
+    if (this.form === "pane") this.setInsp(true, cx);
     if (n === 2 && isFile(found)) { this.select(id, cx); this.edit(cx); return; }
     if (this.sel === id) this.refresh({ insp: true }, cx); else this.select(id, cx);
   }
@@ -519,7 +592,8 @@ export class Monitor {
   // Esc, one thing at a time: a pane's Inspector over the map, the selection; then in a pane the keyboard back
   // to the terminal it's beside (nav.js). (A g waiting for its second key goes first: onKey.)
   escape(cx) {
-    if (this.paneInsp()) { this.nav.insp = false; this.refresh({ insp: true, hint: true }, cx); return; }
+    if (this.menu) { this.closeMenu(cx); return; }
+    if (this.paneInsp()) { this.setInsp(false, cx); return; }
     if (this.sel || this.form !== "pane") { this.clear(cx); return; }
     this.note = null;
     this.nav.giveBack(cx);
@@ -608,10 +682,79 @@ export class Monitor {
     const list = this.pic?.alerts ?? [];
     if (!list.length) { this.say("No alerts", cx); return; }
     const a = [...list].sort((x, y) => y.at - x.at)[0], it = this.L?.where(a.path);
-    if (this.form === "pane") this.nav.insp = true;
+    if (this.form === "pane") this.setInsp(true, cx);
     const id = it && it.kind !== "frame" && it.kind !== "smore" ? it.id : `circle:${a.proc}`;
     if (this.sel === id) this.refresh({ insp: true }, cx);
     else this.select(id, cx, { reveal: true });
+  }
+
+  // ---------------------------------------------------------------- (B1) the menus
+
+  // KIND "mark" (@, the mark chip): Herdr's spaces, the marked one with comet's icon, Enter marks the one picked;
+  // "dock" (|, the dock button): "Dock where?" (nav.js dockItems()). Opened again: closed.
+  openMenu(kind, cx) {
+    if (this.menu?.kind === kind) { this.closeMenu(cx); return; }
+    let items, i = 0;
+    if (kind === "mark") {
+      const mk = markOf();
+      items = (spaces() ?? []).map(sp => ({ kind: "space", id: sp.id, label: shown(String(sp.name ?? sp.id)), marked: sp.id === mk }));
+      if (!items.length) { this.say("Herdr has no space to mark", cx); return; }
+      i = Math.max(0, items.findIndex(x => x.marked));
+    } else {
+      if (!this.space || this.space.missing || this.state === "remote") { this.say(`No space is marked: ${this.k("markList")} lists the spaces to mark one, then ${this.k("dockMenu")} puts its monitor where you want`, cx); return; }
+      items = this.nav.dockItems();
+    }
+    this.menu = { kind, items, i };
+    this.menuPart.set_props({ key: this.pk });
+    this.top.set_props({ key: this.pk });
+    this.showHint(true);
+  }
+  closeMenu(_cx) {
+    if (!this.menu) return;
+    this.menu = null;
+    this.hovers = this.hovers.filter(h => !h.el.startsWith("menu-"));
+    this.menuPart.set_props({ key: this.pk });
+    this.top.set_props({ key: this.pk });
+    this.showHint(true);
+  }
+  // j k (and the arrows) move past the spaces' names in "Dock where?"; ⏎ picks; Esc or any other key closes.
+  menuKey(k, cx) {
+    const M = this.menu, n = M.items.length;
+    if (k === "j" || k === "down" || k === "k" || k === "up") {
+      const d = k === "j" || k === "down" ? 1 : -1;
+      let i = M.i;
+      for (let t = 0; t < n; t++) { i = (i + d + n) % n; if (M.items[i].kind !== "head") break; }
+      M.i = i;
+      this.menuPart.set_props({ key: this.pk });
+      this.showHint(true);
+      return;
+    }
+    if (k === "enter") { this.menuPick(M.i, cx); return; }
+    this.closeMenu(cx);
+  }
+  menuPick(i, cx) {
+    const M = this.menu, it = M?.items[i];
+    if (!it || it.kind === "head") return;
+    this.closeMenu(cx);
+    if (M.kind === "mark") this.nav.markSpace(it.id, it.label, cx);
+    else this.nav.dockTo(it, cx);
+  }
+  // What a menu's item says on the hint line.
+  menuHint(i) {
+    const M = this.menu, it = M?.items[i];
+    if (!it) return null;
+    if (M.kind === "mark") return it.marked ? { text: `${it.label} is the marked space: comet shows it here and in every pane` }
+      : { text: `Mark ${it.label}: comet shows it here and in every pane${markOf() ? ", and stops watching the space marked now (unless it's watched all the time)" : ""}`, click: "mark it", key: "\u23ce" };
+    if (it.kind === "beside") return { text: "Put the monitor beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)", click: "put it there", key: "\u23ce" };
+    if (it.kind === "head") return { text: `${it.label}: its tabs, then a new tab` };
+    if (it.kind === "tab") return { text: `Move the monitor to ${it.spaceName} › ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "move it there", key: "\u23ce" };
+    return { text: `Move the monitor to a new tab in ${it.spaceName}`, click: "move it there", key: "\u23ce" };
+  }
+  drawMenu(_cx) {
+    if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);
+    const at = this.menuAt ?? {}, pane = this.form === "pane", top = (pane ? PANE_TOP_H : TOP_H) + 4;
+    const room = Math.max(MENU_ROW, (Number.isFinite(this.winH) ? this.winH : 800) - top - (pane ? PANE_HINT_H : HINT_H) - 8);
+    return menuEl(this.menu, this.act, { top, room, left: this.menu.kind === "mark" ? at.chip : null, right: this.menu.kind === "dock" ? at.dock : null, width: this.winW });
   }
 
   // ---------------------------------------------------------------- the hint line
@@ -648,11 +791,17 @@ export class Monitor {
       // (M2) The path's parts, the ✕, the dock button, ⤢, the nesting's control, the strip.
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · ${this.k("up")} goes up one folder at a time` } : this.nav.partHint(it.path);
       case "close": return this.form === "pane"
-        ? { text: `Close the monitor for ${space}: this pane goes, and comet stops watching ${space} (unless it's watched all the time)`, click: "close it", key: this.k("close") }
-        : { text: `Close the monitor for ${space}: comet stops watching it (unless it's watched all the time) · \u2190 ${this.backTo() === "ram" ? "RAM" : this.backTo()} and ${this.k("back")} leave it open`, click: "close it", key: this.k("close") };
-      case "dock": return { text: `Put the monitor beside the terminal you were in, as a pane (Herdr's dots at its top move it in its tab)`, click: "put it there", key: this.k("dock") };
+        ? { text: `Close the monitor for ${space}: the mark is cleared, the monitor's panes close, and comet stops watching ${space} (unless it's watched all the time)`, click: "close it", key: this.k("close") }
+        : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time) · \u2190 ${this.backTo() === "ram" ? "RAM" : this.backTo()} and ${this.k("back")} keep it`, click: "close it", key: this.k("close") };
+      case "dock": return { text: "Dock where? Beside the terminal you came from, or in another tab or space", click: "choose", key: this.k("dockMenu") };
       case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it", key: this.k("layoutForm") };
       case "nest": return this.nestHint(it.part);
+      // (B1) the mark chip, the Inspector's button, a menu's item.
+      case "chip": return this.space ? { text: `${space} is the marked space: comet shows it here and in every pane`, click: "mark another", key: this.k("markList") }
+        : { text: "No space is marked: comet shows the space you mark", click: "mark one", key: this.k("markList") };
+      case "insp": return this.inspShown() ? { text: "The Inspector shows: what's picked, or the space", click: "hide it (the map takes its room)", key: this.k("inspector") }
+        : { text: "The Inspector is hidden: the map has its room", click: "show it", key: this.k("inspector") };
+      case "menu": return this.menuHint(it.i);
       case "strip": return { text: `Elsewhere in ${space}: what's touched outside ${shown(this.nav.folder)}/, grouped by folder` };
       case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (${this.k("up")} or ${this.k("top")} shows them on the map)` };
       case "insp-close": return { text: "Hide the Inspector (the pick stays)", click: "hide it", key: this.k("escape") };
@@ -719,6 +868,7 @@ export class Monitor {
     let drawn = [];
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
+      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), places: p => { this.menuAt = p; },
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; } }, this.act);
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
     if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {
@@ -730,7 +880,8 @@ export class Monitor {
   drawMap(_cx, part) {
     const L = this.L;
     let body = null;
-    if (!L) { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
+    // (No mark: only the dot grid.)
+    if (!L && this.state !== "none") { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
     return this.canvas.el(L, part, body);
   }
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
@@ -787,6 +938,8 @@ export class Monitor {
       const rest = this.k("top").split(" ").slice(1).join(" ");
       return line({ text: `${this.nav.chord}, then ${rest}: back to ${shown(this.pic?.space?.name ?? this.space?.name ?? "the space")}'s folder · any other key: nothing`, click: `${this.k("escape")}  cancel` }, keys);
     }
+    if (this.menu) return line({ text: this.menu.kind === "mark" ? "Mark a space: comet shows it" : "Dock where?", click: `j k  move  \u00b7  \u23ce  pick  \u00b7  esc  close` }, keys);
+    if (this.state === "none") return line({ text: `No space is marked: press ${this.k("markList")} or click the chip at the top left to pick the space comet shows`, click: null }, keys);
     if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
     if (this.lag) return line({ text: this.lag, click: null }, keys);
@@ -840,9 +993,9 @@ export class Monitor {
     if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
     const setAt = shared("comet.settings.at") ?? null;
     if (setAt !== this.settingsAt) { this.settingsAt = setAt; if (!checking()) cx.timer.after(0, cx => cx.spawn(async cx => this.readSettings(cx))); }
-    // (M2) A pane whose space's monitor was closed elsewhere (shared comet.open without it) closes itself; a pane
-    // that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
-    this.nav.watch(cx);
+    // (B1) The mark moved: the copy follows it (after this render: it redraws every part).
+    if ((markOf() ?? null) !== (this.space?.id ?? null) && !this.following) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }
+    // (M2) A pane that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
     if (this.form === "pane") {
       const mine = this.nav.myPane(), on = Boolean(mine) && focused()?.pane === mine;
       if (on && !this.wasFocused && !this.kb.is_focused()) cx.timer.after(0, cx => this.claim(cx));
@@ -858,17 +1011,17 @@ export class Monitor {
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);
     if (this.over) map = map.child(this.over);
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
-    let root = v_flex().id("comet").size_full().bg(BG).text_color(FG)
+    let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (this.nav.chord) { this.nav.chord = null; this.showHint(true); } this.claim(cx); })
+      .on_mouse_down("left", (_e, cx) => { if (this.nav.chord) { this.nav.chord = null; this.showHint(true); } if (this.menu && !this.keepMenu) this.closeMenu(cx); this.keepMenu = false; this.claim(cx); })
       .on_size_change((size, cx) => this.sized(size, cx));
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));
     const body = pane
       ? div().id("comet-body").flex_1().min_h(0).w_full().flex().overflow_hidden().px(PANE_EDGE).py(PANE_EDGE).on_mouse_down("left", (_e, cx) => this.press(cx)).child(col)
       : h_flex().id("comet-body").flex_1().min_h(0).w_full().overflow_hidden().gap(GAP).px(EDGE).py(GAP).on_mouse_down("left", (_e, cx) => this.press(cx))
-        .child(col).child(div().id("comet-insp").flex_none().w(this.inspW()).h_full().child(this.insp));
-    return root.child(this.top).child(body).child(this.hint);
+        .child(col).when(this.inspShown(), el => el.child(div().id("comet-insp").flex_none().w(this.inspW()).h_full().child(this.insp)));
+    return root.child(this.top).child(body).child(this.hint).child(this.menuPart);
   }
 }
 // What the top bar shows, to tell whether a picture changed it.

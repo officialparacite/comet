@@ -200,8 +200,8 @@
  [
   "asks for another machine's space",
   "main.js",
-  "    this.asksCore = this.state === \"starting\";",
-  "    this.asksCore = this.state === \"starting\" || this.state === \"remote\";"
+  "    if (checking() || this.state !== \"starting\" || this.looping) return;",
+  "    if (checking() || (this.state !== \"starting\" && this.state !== \"remote\") || this.looping) return;"
  ],
  [
   "a hidden window asks at full speed",

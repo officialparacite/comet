@@ -1,0 +1,230 @@
+[
+ [
+  "comment only (must survive)",
+  "nav.js",
+  "// Space ID as spaces() has it (one Herdr no longer has: missing), or null.",
+  "// Space ID as spaces() gives it (one Herdr no longer has: missing), or null."
+ ],
+ [
+  "which() ignores the mark: the space on screen",
+  "nav.js",
+  "    return this.spaceOf(markOf());\n  }",
+  "    return this.spaceOf((spaces() ?? []).find(s => s.active)?.id ?? null);\n  }"
+ ],
+ [
+  "the mark moving moves nothing",
+  "main.js",
+  "    if (id === (this.space?.id ?? null)) return;\n    if (!id && this.nav.done",
+  "    if (id !== \"never\") return;\n    if (!id && this.nav.done"
+ ],
+ [
+  "a move forgets to write the old space's place",
+  "main.js",
+  "    if (this.space && !this.space.missing) this.nav.save();\n    this.canvas.save();",
+  "    this.canvas.save();"
+ ],
+ [
+  "a move doesn't bring the new space's place back",
+  "main.js",
+  "    this.canvas.reset();\n    if (this.space && this.state !== \"gone\") this.nav.restore();",
+  "    this.canvas.reset();"
+ ],
+ [
+  "a move doesn't ask for the new picture",
+  "main.js",
+  "    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    this.startLoop(cx);\n  }",
+  "    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n  }"
+ ],
+ [
+  "marking closes a space watched all the time",
+  "nav.js",
+  "const keepOld = Boolean(old && old === m.space?.id && (m.always ?? m.pic?.space?.always));",
+  "const keepOld = false;"
+ ],
+ [
+  "marking writes the mark before close and open",
+  "nav.js",
+  "        if (old && !keepOld && !this.noOpen) {",
+  "        setShared(MARK, { space: id, at: Date.now() });\n        if (old && !keepOld && !this.noOpen) {"
+ ],
+ [
+  "marking leaves the old space open",
+  "nav.js",
+  "        if (old && !keepOld && !this.noOpen) {",
+  "        if (false) {"
+ ],
+ [
+  "marking doesn't open the new space itself",
+  "nav.js",
+  "        if (!this.noOpen) { const a = await core([\"open\", \"--space\", id]",
+  "        if (false) { const a = await core([\"open\", \"--space\", id]"
+ ],
+ [
+  "Q keeps the mark",
+  "nav.js",
+  "      this.unmark(s.id);\n      this.closePanes(cx);\n    });",
+  "      this.closePanes(cx);\n    });"
+ ],
+ [
+  "Q goes back again",
+  "nav.js",
+  "      this.unmark(s.id);\n      this.closePanes(cx);\n    });",
+  "      this.unmark(s.id);\n      this.closePanes(cx);\n      if (this.form !== \"pane\") m.back(cx);\n    });"
+ ],
+ [
+  "Q closes only the marked space's panes",
+  "nav.js",
+  "all.has(r.pane) && r.pane !== mine).map(r => r.pane);",
+  "all.has(r.pane) && r.pane !== mine && r.space === markOf()).map(r => r.pane);"
+ ],
+ [
+  "a pane only checks that its space is open (open alone)",
+  "nav.js",
+  "const m = this.m, a = await core([\"open\", \"--space\", m.space.id], OPEN_TIMEOUT);",
+  "const m = this.m, a = await core(this.form === \"pane\" ? [\"open\"] : [\"open\", \"--space\", m.space.id], OPEN_TIMEOUT);"
+ ],
+ [
+  "a closed space opened again at once (no wait for a move)",
+  "nav.js",
+  "export const REOPEN_WAIT = 1500;",
+  "export const REOPEN_WAIT = 0;"
+ ],
+ [
+  "no mark: the map says words",
+  "main.js",
+  "    if (!L && this.state !== \"none\") {",
+  "    if (!L) {"
+ ],
+ [
+  "no mark: the hint line doesn't say how to mark",
+  "main.js",
+  "    if (this.state === \"none\") return line(",
+  "    if (this.state === \"nothing\") return line("
+ ],
+ [
+  "the chip not empty without a mark",
+  "draw.js",
+  "const name = T.mark ? fit(T.mark.name, size, cap) : \"\", lit",
+  "const name = T.mark ? fit(T.mark.name, size, cap) : \"comet\", lit"
+ ],
+ [
+  "the menu's j doesn't skip the spaces' names",
+  "main.js",
+  "if (M.items[i].kind !== \"head\") break;",
+  "break;"
+ ],
+ [
+  "Esc leaves the menu open",
+  "main.js",
+  "    if (k === \"enter\") { this.menuPick(M.i, cx); return; }\n    this.closeMenu(cx);",
+  "    if (k === \"enter\") { this.menuPick(M.i, cx); return; }"
+ ],
+ [
+  "the menu at the left for the dock button",
+  "draw.js",
+  "box = O.right != null ? box.right(Math.max(8 * U, O.right)) : box.left(Math.max(8 * U, O.left ?? 8 * U));",
+  "box = box.left(Math.max(8 * U, O.left ?? 8 * U));"
+ ],
+ [
+  "| docks at once (no menu)",
+  "keys.js",
+  "{ keys: [\"|\"], does: \"dockMenu\"",
+  "{ keys: [\"|\"], does: \"dock\""
+ ],
+ [
+  "Dock where? without the tabs",
+  "nav.js",
+  "for (const t of sp.tabs ?? []) out.push(",
+  "for (const t of []) out.push("
+ ],
+ [
+  "a move splits the tab's first pane, not its terminal",
+  "nav.js",
+  "const at = list.find(p => p.terminal && p.focused) ?? list.find(p => p.terminal) ?? list[0];",
+  "const at = list[0];"
+ ],
+ [
+  "a move leaves the old pane",
+  "nav.js",
+  "    this.shut(mine, cx);\n  }",
+  "  }"
+ ],
+ [
+  "a lone pane's move says nothing",
+  "nav.js",
+  "    if (this.lone(mine)) { m.say(",
+  "    if (false) { m.say("
+ ],
+ [
+  "after a move the keyboard goes to the monitor's new pane",
+  "nav.js",
+  "run(\"pane.focus\", { pane: beside ?? made });",
+  "run(\"pane.focus\", { pane: made });"
+ ],
+ [
+  "New tab without the dock token",
+  "nav.js",
+  "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token } });",
+  "run(\"tab.new\", { space: it.space, mod: \"comet\" });"
+ ],
+ [
+  "the layout stays after a move",
+  "nav.js",
+  "      if (this.form !== \"pane\") run(\"layout.switch\", { name: m.backTo() });\n      run(\"pane.focus\"",
+  "      run(\"pane.focus\""
+ ],
+ [
+  "the tab it's in already: moved again",
+  "nav.js",
+  "if (it.kind === \"tab\" && mine && tabOf(mine) === it.tab) {",
+  "if (false) {"
+ ],
+ [
+  "i is a pane's key again",
+  "keys.js",
+  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"both\"",
+  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"pane\""
+ ],
+ [
+  "the layout's Inspector hidden by default",
+  "main.js",
+  "return typeof v === \"boolean\" ? v : this.form !== \"pane\"; }",
+  "return typeof v === \"boolean\" ? v : false; }"
+ ],
+ [
+  "the Inspector written though unchanged",
+  "main.js",
+  "    if (on === this.inspShown()) return;\n    setShared(",
+  "    setShared("
+ ],
+ [
+  "hidden, the Inspector keeps its room",
+  "main.js",
+  ".when(this.inspShown(), el => el.child(div().id(\"comet-insp\")",
+  ".when(true, el => el.child(div().id(\"comet-insp\")"
+ ],
+ [
+  "the Inspector's button never lit",
+  "draw.js",
+  "btn(\"top-insp\", side).bg(T.insp ? alpha(CYAN, 0.14) : CLEAR)",
+  "btn(\"top-insp\", side).bg(CLEAR)"
+ ],
+ [
+  "a press on the map leaves the menu open",
+  "main.js",
+  "    else if (this.menu) this.closeMenu(cx);",
+  "    else if (false) this.closeMenu(cx);"
+ ],
+ [
+  "the chip's second click can't close its list",
+  "draw.js",
+  "    .on_mouse_down(\"left\", (_e, cx) => act.pressKeep(cx))\n    .child(svg(ICON.comet)",
+  "    .on_mouse_down(\"left\", (_e, cx) => act.press(cx))\n    .child(svg(ICON.comet)"
+ ],
+ [
+  "in a pane, a press on a menu's button keeps later presses from closing it",
+  "main.js",
+  "this.keepMenu = false; this.claim(cx); })",
+  "this.claim(cx); })"
+ ]
+]

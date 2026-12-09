@@ -96,6 +96,9 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   for (const id of opened) core.open.set(id, h.clock);
   // Shared values set before the monitor opens (comet.back: the prefix mod sets it before it switches).
   for (const [k, v] of Object.entries(shared)) h.shared.set(k, v);
+  // (B1) The mark: every copy shows the marked space. Unless a check says otherwise (shared "comet.mark", null for
+  // none), the space a check names (a pane's props.space, else the space on screen) is the one marked.
+  if (!Object.prototype.hasOwnProperty.call(shared, "comet.mark")) { const id = props.space ?? spaces.find(s => s.active)?.id; if (id) h.shared.set("comet.mark", { space: id, at: 1 }); }
   const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
   if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);
   const w = { h, core, mod, root: null };

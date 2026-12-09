@@ -1004,8 +1004,8 @@
  [
   "closing doesn't keep the view",
   "main.js",
-  "    this.canvas.save();\n",
-  ""
+  "    this.nav.ended();\n    this.canvas.save();\n",
+  "    this.nav.ended();\n"
  ],
  [
   "1,999 file boxes",

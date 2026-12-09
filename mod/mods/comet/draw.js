@@ -433,8 +433,8 @@ function pathEl(parts, act, room, pane, drawn) {
  *  the window's own), pane (a pane's smaller bar), width (the bar's), closable (a ✕: there's a monitor to close) } */
 export function topBar(T, act) {
   const pane = Boolean(T.pane), bh = pane ? 22 * U : 30 * U, side = pane ? 24 * U : 34 * U, icon = pane ? 13 * U : 16 * U, gap = pane ? 6 * U : 12 * U;
-  const btn = (id, w) => h_flex().id(id).flex_none().h(bh).w(w).rounded((pane ? 6 : 8) * U).items_center().justify_center().gap((pane ? 5 : 8) * U)
-    .cursor_pointer().on_mouse_down("left", (_e, cx) => act.press(cx));
+  const btn = (id, w, keep = false) => h_flex().id(id).flex_none().h(bh).w(w).rounded((pane ? 6 : 8) * U).items_center().justify_center().gap((pane ? 5 : 8) * U)
+    .cursor_pointer().on_mouse_down("left", (_e, cx) => keep ? act.pressKeep(cx) : act.press(cx));
   const right = [], widths = [], ids = [];
   const add = (el, w, id = null) => { right.push(el); widths.push(w); ids.push(id); };
   if (T.missed > 0) {
@@ -459,16 +459,17 @@ export function topBar(T, act) {
   add(btn("top-gear", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.gear).size(icon).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-gear", kind: "gear" }, 1, on, cx)).on_click((_e, cx) => act.settings(cx)), side, "top-gear");
+  // (B1) The Inspector's button (lit while it shows) and "Dock where?" (the dock button, in both forms).
+  add(inspButton(T, act, btn, side, icon), side, "top-insp");
+  if (T.closable) add(btn("top-dock", side, true).bg(T.menu === "dock" ? RAISED : CLEAR).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
+    .child(svg(ICON.dock).size(icon).text_color(MUTED))
+    .on_hover((on, cx) => act.hover({ id: "top-dock", kind: "dock" }, 1, on, cx)).on_click((_e, cx) => act.dockMenu(cx)), side, "top-dock");
   if (pane) {
     // ⤢: this monitor in its own layout (as ^b M).
     add(btn("top-expand", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
       .child(svg(ICON.expand).size(icon).text_color(MUTED))
       .on_hover((on, cx) => act.hover({ id: "top-expand", kind: "expand" }, 1, on, cx)).on_click((_e, cx) => act.expand(cx)), side, "top-expand");
   } else {
-    // The dock button: the monitor as a pane beside the terminal you were in (|).
-    if (T.closable) add(btn("top-dock", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
-      .child(svg(ICON.dock).size(icon).text_color(MUTED))
-      .on_hover((on, cx) => act.hover({ id: "top-dock", kind: "dock" }, 1, on, cx)).on_click((_e, cx) => act.dock(cx)), side);
     const backLabel = T.backName === "ram" ? "RAM" : T.backName, bw = Math.max(92 * U, textW(fit(backLabel, 13 * U, 120 * U), 13 * U) + 54 * U);
     add(btn("top-back", bw).bg(RAISED).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
       .child(svg(ICON.back).size(16 * U).text_color(FG)).child(div().text_size(13 * U).font_weight(600).text_color(FG).whitespace_nowrap().child(fit(backLabel, 13 * U, 120 * U)))
@@ -485,7 +486,7 @@ export function topBar(T, act) {
   // A narrow pane: its least needed buttons go first (missed's count, ⤢, the gear, the mark; their keys stay), so
   // nothing runs past its right edge; the alerts and the ✕ stay.
   const W = T.width ?? 1600;
-  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark"]) {
+  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark", "top-insp", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U;
     if (total <= W - T.left - 40 * U) break;
     const i = ids.indexOf(drop);
@@ -493,12 +494,61 @@ export function topBar(T, act) {
   }
   // What's left for the path (a pane's keeps clear of the middle, where Herdr draws its grip for moving panes).
   const rightW = widths.reduce((a, x) => a + x, 0) + gap * right.length + (pane ? 8 : 20) * U;
-  let room = W - T.left - rightW - gap - 8 * U;
-  if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap);
-  const kids = [div().flex_none().w(T.left), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
+  // (B1) The mark chip first, the path after it.
+  const chip = markChip(T, act, pane), chipW = chip.w;
+  let room = W - T.left - rightW - gap - 8 * U - chipW - gap;
+  if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
+  // (Where the menus open: the chip's left edge, and the dock button's right edge from the window's right.)
+  const di = ids.indexOf("top-dock");
+  T.places?.({ chip: T.left + gap, dock: di < 0 ? null : widths.slice(di + 1).reduce((a, x) => a + x + gap, 0) + (pane ? 8 : 20) * U });
+  const kids = [div().flex_none().w(T.left), chip.el, pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...right];
   return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
     .pr((pane ? 8 : 20) * U).children(kids);
+}
+
+// (B1) The mark chip: comet's icon, the marked space's name and a ▾ (empty without a mark); a click lists the spaces
+// (@). Its width with it, so the path gets the rest.
+function markChip(T, act, pane) {
+  const h = pane ? 20 * U : 26 * U, ic = pane ? 12 * U : 14 * U, size = pane ? 12 * U : 13 * U, cap = pane ? 120 * U : 200 * U;
+  const name = T.mark ? fit(T.mark.name, size, cap) : "", lit = Boolean(T.mark), open = T.menu === "mark";
+  const w = ic + 12 * U + (name ? textW(name, size) + 6 * U : 0) + 10 * U + 12 * U;
+  const el = h_flex().id("top-chip").flex_none().h(h).w(w).px(6 * U).gap(3 * U).rounded(h / 2).items_center().cursor_pointer()
+    .bg(open ? RAISED : lit ? alpha(CYAN, 0.1) : CLEAR).border(1).border_color(lit ? alpha(CYAN, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+    .on_mouse_down("left", (_e, cx) => act.pressKeep(cx))
+    .child(svg(ICON.comet).size(ic).text_color(lit ? CYAN : DIM))
+    .when(Boolean(name), el => el.child(div().text_size(size).font_weight(600).text_color(FG).whitespace_nowrap().child(name)))
+    .child(svg(ICON.down).size(10 * U).text_color(MUTED))
+    .on_hover((on, cx) => act.hover({ id: "top-chip", kind: "chip" }, 1, on, cx)).on_click((_e, cx) => act.markList(cx));
+  return { el, w };
+}
+// (B1) The Inspector's button: a panel-right icon, lit while the Inspector shows (i).
+function inspButton(T, act, btn, side, icon) {
+  return btn("top-insp", side).bg(T.insp ? alpha(CYAN, 0.14) : CLEAR).border(1).border_color(T.insp ? alpha(CYAN, 0.7) : FRAME_STROKE)
+    .hover(st => st.border_color(MUTED))
+    .child(svg(ICON.panel).size(icon).text_color(T.insp ? CYAN : MUTED))
+    .on_hover((on, cx) => act.hover({ id: "top-insp", kind: "insp" }, 1, on, cx)).on_click((_e, cx) => act.inspToggle(cx));
+}
+// (B1) A menu under its button (M {kind, items, i}; O {top, room, left | right, width}): rows of MENU_ROW, the picked
+// one raised; "Dock where?" has its spaces' names as headings; the marked space carries comet's icon. As many rows as
+// the room holds, around the picked one.
+export const MENU_ROW = 26 * U;
+export function menuEl(M, act, O) {
+  const n = M.items.length, fitN = Math.max(1, Math.floor((O.room - 12 * U) / MENU_ROW)), from = Math.max(0, Math.min(M.i - Math.floor(fitN / 2), n - fitN));
+  const shownItems = M.items.slice(from, from + fitN);
+  const W = Math.min(Math.max(220 * U, ...shownItems.map(it => textW(it.label, 13 * U) + 64 * U)), Math.max(160 * U, (O.width ?? 1600) - 16 * U), 360 * U);
+  let box = v_flex().id(`comet-menu-${M.kind}`).absolute().top(O.top).w(W).py(6 * U).bg(HEADER_BG).border(1).border_color(FRAME_STROKE).rounded(8 * U)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+  box = O.right != null ? box.right(Math.max(8 * U, O.right)) : box.left(Math.max(8 * U, O.left ?? 8 * U));
+  return box.children(shownItems.map((it, k) => {
+    const i = from + k, head = it.kind === "head";
+    let row = h_flex().id(`menu-${i}`).h(MENU_ROW).w_full().px(head ? 10 * U : 12 * U).gap(8 * U).items_center()
+      .on_hover((on, cx) => act.hover({ id: `menu-${i}`, kind: "menu", i }, 3, on, cx));
+    if (head) return row.child(div().text_size(12 * U).font_weight(700).text_color(MUTED).whitespace_nowrap().child(fit(it.label, 12 * U, W - 24 * U)));
+    row = row.cursor_pointer().bg(i === M.i ? RAISED : CLEAR).hover(st => st.bg(RAISED)).on_click((_e, cx) => act.menuPick(i, cx));
+    const mark = M.kind === "mark" ? svg(ICON.comet).size(13 * U).text_color(it.marked ? CYAN : CLEAR) : svg(it.kind === "new" ? ICON.plus : ICON.dock).size(13 * U).text_color(it.kind === "beside" ? FG : MUTED);
+    return row.child(mark).child(div().text_size(13 * U).text_color(FG).whitespace_nowrap().child(fit(it.label, 13 * U, W - 48 * U)));
+  }));
 }
 
 // ---------------------------------------------------------------- the hint line
