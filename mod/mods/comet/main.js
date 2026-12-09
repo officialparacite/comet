@@ -72,6 +72,8 @@ class HintPart extends Part { static draw = "drawHint"; }
 class StripPart extends Part { static draw = "drawStrip"; }
 class NestPart extends Part { static draw = "drawNest"; }
 class OverPart extends Part { static draw = "drawOver"; }
+// The strip's half of the trails' ties (canvas.js tieEls): it moves with the canvas's view.
+class TiesPart extends Part { static draw = "drawTies"; }
 // The map's canvas (canvas.js: the dot grid, the zoom control, a layer moved to the view) and, in that
 // layer, the map's parts at the view's zoom (the world), the hover light and the circles above them: moving
 // the view draws the canvas alone, a hover the light alone.
@@ -153,6 +155,7 @@ export class Monitor {
     this.insp = cx.new(InspPart, { key: this.pk });
     this.hint = cx.new(HintPart, { key: this.pk });
     this.strip = cx.new(StripPart, { key: this.pk });
+    this.ties = cx.new(TiesPart, { key: this.pk });
     this.nest = cx.new(NestPart, { key: this.pk });
     // (A pane's Inspector comes over the map: a part of its own that holds it while it shows.)
     this.over = this.form === "pane" ? cx.new(OverPart, { key: this.pk }) : null;
@@ -327,7 +330,7 @@ export class Monitor {
   // while a folder is shown (and once as it goes), the nesting's control when its numbers change.
   fixedParts() {
     const strip = Boolean(this.L?.strip);
-    if (strip || this.stripWas) this.strip.set_props({ key: this.pk });
+    if (strip || this.stripWas) { this.strip.set_props({ key: this.pk }); this.ties.set_props({ key: this.pk }); }
     this.stripWas = strip;
     const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
@@ -692,7 +695,12 @@ export class Monitor {
   drawStrip(_cx) {
     const S = this.L?.strip;
     if (!S) return div().id("comet-strip-none").w_full().h(0);
-    return stripEl(S, { act: this.act, sel: this.sel, space: shown(this.space?.name ?? "") });
+    return stripEl(S, { act: this.act, sel: this.sel, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails });
+  }
+  drawTies(_cx) {
+    const S = this.L?.strip;
+    if (!S || !this.L.tied) return div().id("strip-ties-none").absolute().left(0).top(0).size(0);
+    return div().id("strip-ties").absolute().left(0).top(0).w(S.w).h(S.h).children(this.canvas.tieEls("strip"));
   }
   drawOver(_cx) {
     if (!this.paneInsp()) return div().id("comet-insp-none").absolute().right(0).top(0).size(0);

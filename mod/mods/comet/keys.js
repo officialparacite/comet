@@ -2,6 +2,7 @@
 // action), and what the hint line lists while the pointer is on nothing. A change of key is one line here.
 // The owner's keys (contract.md, Dec 9 ~20:20): q goes back without closing (to RAM; in a pane, the keyboard to
 // the terminal), Q closes, W watch all the time, ! the newest alert, , the settings, o opens as Enter does.
+// (. means nothing yet: it's kept for the eye beside the nesting control that a later pass adds.)
 // Each entry: { keys, does, bar: [label, words] or null (not listed), form: "both" | "layout" | "pane", mouse: its mouse
 // way (every key has one, DESIGN.md §13.1) }.
 // A key is spelled as typed (typed()): a letter as its key and ⇧ make it ("q", "Q": Herdr says ⇧Q as the key q

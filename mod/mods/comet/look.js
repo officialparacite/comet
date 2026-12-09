@@ -51,6 +51,9 @@ export const PANE_TOP_H = 27.2 * U, PANE_HINT_H = 30 * U, PANE_EDGE = 8 * U, NES
 // The nesting's control (draw.js nestEl) sits NEST_IN from the map's bottom left corner; its parts are NEST_PART
 // wide (the figure wider when its digits need it).
 export const NEST_IN = 10 * U, NEST_PART = 22 * U;
+// Room kept beside the nesting control for one small button a later pass adds (the owner's `.`, contract.md ~20:20:
+// an eye that counts git-ignored folders and .git in the nesting): a part's width, its border, a gap.
+export const NEST_EYE = 4 * U + NEST_PART + 2;
 // Herdr's grip for moving a pane (28 x 18 px at the pane's top centre, shown while the pointer is on its top
 // edge; it takes the press): the pane's top bar keeps that much of its middle free.
 export const GRIP_W = 40;

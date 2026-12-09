@@ -100,7 +100,7 @@ export function familyColor(pr, agents = []) {
 }
 
 // A quadratic arc from P to Q bowed by B (the mockup's arc()): its control point.
-function bow(p, q, b) {
+export function bow(p, q, b) {
   const dx = q.x - p.x, dy = q.y - p.y;
   return { x: (p.x + q.x) / 2 - dy * b, y: (p.y + q.y) / 2 + dx * b };
 }
@@ -442,10 +442,13 @@ export function layout(pic, o = {}) {
   }
   // On the strip: small circles at the right end of their box, side by side (no tags, no trails: the strip
   // doesn't zoom or move with the map; the hint line names them).
+  // (Their trails come with the map's below: a step with an end on the strip is a tie, worked out on screen.)
+  const stripCircles = [];
   for (const [it, list] of onElse) {
     const run = [...list.filter(pr => !pr.running), ...list.filter(pr => pr.running)];
-    run.forEach((pr, k) => L.strip.circles.push({ id: pr.id, pr, x: Math.max(it.x + 12 * U, it.x + it.w - 14 * U - k * 20 * U), y: it.y + it.h / 2, on: it,
-      color: familyColor(pr, pic.space?.agents), running: Boolean(pr.running), alert: alarmed.has(pr.id), count: pr.count ?? 1, strip: true }));
+    run.forEach((pr, k) => { const c = { id: pr.id, pr, x: Math.max(it.x + 12 * U, it.x + it.w - 14 * U - k * 20 * U), y: it.y + it.h / 2, on: it,
+      color: familyColor(pr, pic.space?.agents), running: Boolean(pr.running), alert: alarmed.has(pr.id), count: pr.count ?? 1, strip: true, head: [] };
+    L.strip.circles.push(c); stripCircles.push(c); });
   }
   const spot = new Map();
   for (const [it, list] of onBox) {
@@ -480,23 +483,37 @@ export function layout(pic, o = {}) {
     L.circles.push(c);
     if (!pr.outside) trail(c, pr);
   }
+  for (const c of stripCircles) if (!c.pr.outside) trail(c, c.pr);
+  // A trail: its points on the map's boxes (layout px), and, while a folder is shown, on the strip's (the strip's
+  // own px: STRIP). A step between two map points is drawn in the map (steps, older, crumbs); one with an end on the
+  // strip is a tie (ties, olderTies; scrumbs the round dots on the strip's boxes), drawn on screen for the view
+  // (canvas.js tieEls): its map end moves with the canvas, its strip end stays.
   function trail(c, pr) {
     const pts = [];
     for (const [path, t] of pr.trail ?? []) {
       const it = where(path);
-      if (!it || onStrip(it)) continue;
+      if (!it) continue;
       if (pts.length && pts[pts.length - 1].it === it) { pts[pts.length - 1].t = Math.max(pts[pts.length - 1].t, t); continue; }
-      pts.push({ it, t, ...anchor(it) });
+      pts.push(onStrip(it) ? { it, t, x: it.x + it.w - 14 * U, y: it.y + it.h / 2, strip: true } : { it, t, ...anchor(it), strip: false });
     }
     if (!pts.length) return;
     const last = pts[pts.length - 1];
-    if (last.it === c.on) { last.x = c.x; last.y = c.y; } else pts.push({ it: c.on, t: now, x: c.x, y: c.y });
-    const n = pts.length - 1, steps = [], crumbs = [];
+    if (last.it === c.on) { last.x = c.x; last.y = c.y; } else pts.push({ it: c.on, t: now, x: c.x, y: c.y, strip: Boolean(c.strip) });
+    const n = pts.length - 1, steps = [], crumbs = [], ties = [], scrumbs = [];
     const dim = c.running ? 1 : 0.45;
     for (let i = 0; i < n; i++) {
-      const p = pts[i], q = pts[i + 1], len = Math.hypot(q.x - p.x, q.y - p.y);
+      const p = pts[i], q = pts[i + 1], tie = p.strip || q.strip, len = tie ? Infinity : Math.hypot(q.x - p.x, q.y - p.y);
       if (len < 1) continue;
       const t = (i + 1) / n, age = now - q.t, fresh = 0.4 + 0.6 * Math.max(0, 1 - Math.max(0, age) / 30000);
+      if (tie) {
+        // (Its bow and its stop short of the circle at its end are worked out on screen, canvas.js.)
+        const d = (1.6 + 3.2 * t) * U, color = c.alert ? mix(c.color, RED, t) : c.color;
+        ties.push({ p: { x: p.x, y: p.y, strip: p.strip }, q: { x: q.x, y: q.y, strip: q.strip }, b: i % 2 ? -0.12 : 0.12, d, gap: Math.max(1, STEP - d),
+          o: Math.min(1, (0.15 + 0.8 * t) * fresh * dim), color, last: i === n - 1 });
+        const dot = { x: p.x, y: p.y, o: Math.min(1, (0.35 + 0.55 * (i / Math.max(1, n))) * fresh * dim), color: c.alert ? mix(c.color, RED, i / Math.max(1, n)) : c.color };
+        (p.strip ? scrumbs : crumbs).push(dot);
+        continue;
+      }
       const b = len < 2 * STEP ? 0 : (i % 2 ? -0.12 : 0.12), ctl = bow(p, q, b);
       const d = (1.6 + 3.2 * t) * U, op = Math.min(1, (0.15 + 0.8 * t) * fresh * dim);
       let end = q, ctlEnd = ctl;
@@ -527,7 +544,15 @@ export function layout(pic, o = {}) {
         o: Math.max(...old.slice(-8).map(st => st.o)), color: old[old.length - 1].color };
       crumbs.splice(0, crumbs.length - TRAIL_PATHS);
     }
-    if (steps.length || crumbs.length) L.trails.push({ id: c.id, color: c.color, steps, crumbs, older });
+    // (Ties the same way: the newest one each, the older ones together.)
+    let olderTies = null;
+    if (ties.length > TRAIL_PATHS) {
+      const old = ties.splice(0, ties.length - TRAIL_PATHS);
+      olderTies = { ties: old, d: old[0].d, gap: old[0].gap, o: Math.max(...old.slice(-8).map(st => st.o)), color: old[old.length - 1].color };
+      scrumbs.splice(0, scrumbs.length - TRAIL_PATHS);
+    }
+    if (ties.length || scrumbs.length) L.tied = true;
+    if (steps.length || crumbs.length || ties.length || scrumbs.length) L.trails.push({ id: c.id, color: c.color, steps, crumbs, older, ties, olderTies, scrumbs });
   }
   return L;
 }

@@ -25,9 +25,9 @@
 import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
-import { layout } from "./layout.js";
+import { layout, bow } from "./layout.js";
 import { NAME, tagRect, lightEl, paint, nestWidths } from "./draw.js";
-import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, textW } from "./look.js";
+import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
 
 // How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
 export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;
@@ -59,8 +59,9 @@ export const CTRL_FIT = 2 * CTRL_PAD + FIT_W;
 // The map's two corner controls share its bottom edge: the nesting's at the bottom left (main.js drawNest), the
 // zoom's at the bottom right. Where the canvas is too narrow for both whole, their parts go in a fixed order
 // (CORNERS, from the fullest): the zoom's figure, the nesting's figure, the nesting control, the zoom's − and +,
-// then Fit; their keys stay (+ = - 0, < >), and so does the hint line's list of them. A control isn't drawn where
-// the canvas is under 2.5 of it tall. Neither can reach Herdr's grip for moving a pane: that's at the pane's top
+// then Fit; their keys stay (+ = - 0, < >), and so does the hint line's list of them. Beside the nesting control
+// the room for one small button is kept free (NEST_EYE: the owner's eye, `.`, a later pass). A control isn't drawn
+// where the canvas is under 2.5 of it tall. Neither can reach Herdr's grip for moving a pane: that's at the pane's top
 // centre, over its top bar, and both controls are inside the canvas, which clips them.
 export const CORNERS = [["wide", "full"], ["small", "full"], ["small", "arrows"], ["small", null], ["fit", null], [null, null]];
 export const CORNER_GAP = 8 * U;
@@ -73,7 +74,7 @@ export function corners(w, h, nest) {
   const zoomOk = h >= 2.5 * CTRL_H, nestOk = Boolean(nest) && h >= 2.5 * NEST_H;
   for (const [z0, n0] of CORNERS) {
     const z = zoomOk ? z0 : null, n = nestOk ? n0 : null;
-    const need = (n ? NEST_IN + nest[n] : 0) + (z ? ZOOM_W[z] + CTRL_IN : 0) + (n && z ? CORNER_GAP : n ? NEST_IN : z ? CTRL_IN : 0);
+    const need = (n ? NEST_IN + nest[n] + NEST_EYE : 0) + (z ? ZOOM_W[z] + CTRL_IN : 0) + (n && z ? CORNER_GAP : n ? NEST_IN : z ? CTRL_IN : 0);
     if (need <= w + 1e-6) return { zoom: z, nest: n };
   }
   return { zoom: null, nest: null };
@@ -295,6 +296,8 @@ export class Canvas {
   redraw(what, _cx) {
     const part = this.m.mapPart, key = { key: this.m.pk };
     if (what.canvas) this.m.map?.set_props(key);
+    // (The trails' ties to the strip "elsewhere": their strip half is drawn with the strip, main.js drawTies.)
+    if (what.canvas && this.m.L?.tied) this.m.ties?.set_props(key);
     if (what.world) { part?.world?.set_props(key); part?.circles?.set_props(key); }
     if (what.world || what.light) part?.light?.set_props(key);
   }
@@ -410,7 +413,7 @@ export class Canvas {
   // The part at P (Herdr's px in the canvas), as its hover entry, or null: nothing, or the control's corner.
   hit(p) {
     const L = this.m.L, ix = this.index;
-    if (!L || !ix || !p || this.inControl(p)) return null;
+    if (!L || !ix || !p || this.covered(p)) return null;
     const z = this.v.z, X = this.v.x + p.x / z, Y = this.v.y + p.y / z, D = detail(z);
     const sel = this.m.sel, picked = sel?.startsWith?.("circle:") ? sel.slice(7) : null;
     const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];
@@ -444,6 +447,18 @@ export class Canvas {
     const w = this.controlW();
     return w > 0 && p.x >= this.w - CTRL_IN - w && p.x <= this.w - CTRL_IN && p.y >= this.h - CTRL_IN - CTRL_H && p.y <= this.h - CTRL_IN;
   }
+  // Whether P (in the canvas) is under something drawn over the canvas: the zoom control, the nesting control, a
+  // pane's Inspector over the map (main.js drawOver: the map's right side, all its height). Herdr hands the pointer
+  // to every part under it (none of a mod's parts blocks those behind), so there the canvas finds nothing, starts no
+  // drag, picks and clears nothing, and leaves the wheel to the part over it (the Inspector scrolls).
+  covered(p) {
+    if (this.inControl(p) || this.inInsp(p)) return true;
+    const n = this.m.L && this.m.nav ? this.corners().nest : null;
+    if (!n) return false;
+    const nw = nestWidths(this.m.nav.nestNow())[n];
+    return p.x >= NEST_IN && p.x <= NEST_IN + nw && p.y >= this.h - NEST_IN - NEST_H && p.y <= this.h - NEST_IN;
+  }
+  inInsp(p) { return Boolean(this.m.paneInsp?.()) && p.x >= this.w - (this.m.paneInspW?.() ?? 0); }
   // The corner controls drawn now (corners()): the nesting's only under a map.
   corners() {
     const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null;
@@ -461,6 +476,9 @@ export class Canvas {
   over(e, cx) { this.ptr = this.local(e); this.rehit(cx); }
   hovered(on, cx) { if (!on) { this.ptr = null; this.rehit(cx); } }
   wheel(e, cx) {
+    // (Over a pane's Inspector: its own scrolling.)
+    const at = this.local(e);
+    if (at && this.inInsp(at)) return;
     cx.stop_propagation();
     if (!this.m.L || !(this.w > 0)) return;
     const mods = e?.modifiers ?? {}, d = e?.delta ?? {}, wz = this.m.zoom || 1;
@@ -476,6 +494,8 @@ export class Canvas {
     this.set({ x: this.v.x - dx / wz / z, y: this.v.y - dy / wz / z, z }, cx);
   }
   pinch(e, cx) {
+    const at = this.local(e);
+    if (at && this.inInsp(at)) return;
     cx.stop_propagation();
     if (!this.m.L || !(this.w > 0)) return;
     this.zoomAt(this.v.z * (1 + num(e?.delta)), this.local(e) ?? { x: this.w / 2, y: this.h / 2 }, cx);
@@ -486,6 +506,9 @@ export class Canvas {
     this.m.press(cx);
     this.moved = false;
     this.pressAt = this.local(e);
+    // (A press on what's over the canvas, in a pane where presses go on to Herdr: no drag, and its click is that part's.)
+    if (this.pressAt && this.covered(this.pressAt)) { this.pressAt = null; this.drag = null; this.covers = true; return; }
+    this.covers = false;
     if (!this.m.L || !this.pressAt) { this.drag = null; return; }
     this.drag = { at: { x: num(e?.position?.x), y: num(e?.position?.y) }, v: { ...this.v }, moving: false };
     this.redraw({ canvas: true }, cx);
@@ -510,6 +533,8 @@ export class Canvas {
   // A click (the release of a press that didn't move the view): the part pressed is picked, the empty canvas
   // clears the pick. (A click ends the press: its release may have come before the window's observers did.)
   click(e, cx) {
+    // (The release of a press on what's over the canvas: that part's click, not the map's.)
+    if (this.covers) { this.covers = false; return; }
     cx.stop_propagation();
     if (this.drag) { this.drag = null; this.redraw({ canvas: true }, cx); }
     if (this.moved) { this.moved = false; return; }
@@ -551,8 +576,12 @@ export class Canvas {
     if (this.drag) el = el.on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
     if (this.drag?.moving) el = el.cursor_grabbing();
     if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));
-    if (L && part?.world) el = el.child(div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z)
-      .child(part.world).child(part.light).child(part.circles));
+    if (L && part?.world) {
+      let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world).child(part.light);
+      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the circles.)
+      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id("map-ties").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls("canvas")));
+      el = el.child(layer.child(part.circles));
+    }
     else if (body) el = el.child(body);
     const kind = this.corners().zoom;
     if (L && kind) el = el.child(this.controlEl(z, kind));
@@ -575,6 +604,43 @@ export class Canvas {
     return h_flex().id("map-zoom").absolute().right(CTRL_IN).bottom(CTRL_IN).h(CTRL_H).px(CTRL_PAD).gap(CTRL_GAP).items_center()
       .rounded(10 * U).bg(HEADER_BG).border(1).border_color(TILE_STROKE)
       .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => cx.stop_propagation()).children(kids);
+  }
+  // The trails' ties (layout.js trail(): a step with an end on the strip "elsewhere"), on screen for the view now:
+  // the map's end where the canvas shows it (it moves and zooms with the map), the strip's where the strip is
+  // (STRIP_MT under the canvas, inside the strip's border), the bow worked out between the two, a last one stopping
+  // short of its circle. FRAME "canvas": in the canvas's px (the canvas clips them at its bottom edge); "strip": in
+  // the strip's own px (the strip clips them at its top). Dashes at the strip's size, as on its boxes.
+  tieEls(frame) {
+    const L = this.m.L, S = L?.strip;
+    if (!L?.tied || !S || !(this.w > 0 && this.h > 0)) return [];
+    const v = this.v, z = v.z, k = Math.max(z, KMIN), sx = STRIP_BORDER, sy = this.h + STRIP_MT + STRIP_BORDER;
+    const dx = frame === "strip" ? -sx : 0, dy = frame === "strip" ? -sy : 0, W = this.w, H = frame === "strip" ? S.h : this.h;
+    const on = p => p.strip ? { x: sx + p.x, y: sy + p.y } : { x: (p.x - v.x) * z, y: (p.y - v.y) * z };
+    const curve = (path, t) => {
+      // (Both ends on the strip: nothing of it on the canvas.)
+      if (frame === "canvas" && t.p.strip && t.q.strip) return null;
+      const p = on(t.p), c = bow(p, on(t.q), t.b);
+      let q = on(t.q);
+      if (t.last) {
+        const stop = t.q.strip ? 12 * U : 17 * U * k, ux = q.x - c.x, uy = q.y - c.y, len = Math.hypot(ux, uy) || 1;
+        q = { x: q.x - ux / len * stop, y: q.y - uy / len * stop };
+      }
+      return path.move_to(p.x + dx, p.y + dy).curve_to(q.x + dx, q.y + dy, c.x + dx, c.y + dy);
+    };
+    const out = [];
+    for (const tr of L.trails) {
+      for (const t of tr.ties ?? []) {
+        const path = curve(PathBuilder.stroke(t.d).dash_array([t.d, t.gap]), t);
+        if (path) out.push(window.paint_path(path.build(), t.color).absolute().left(0).top(0).w(W).h(H).opacity(t.o));
+      }
+      const o = tr.olderTies;
+      if (o) {
+        let path = PathBuilder.stroke(o.d).dash_array([o.d, o.gap]), any = false;
+        for (const t of o.ties) { const next = curve(path, { ...t, last: false }); if (next) { path = next; any = true; } }
+        if (any) out.push(window.paint_path(path.build(), o.color).absolute().left(0).top(0).w(W).h(H).opacity(o.o));
+      }
+    }
+    return out;
   }
   // The hover light (LightPart): the part under the pointer outlined, in the layer's coordinates.
   lightEl() { return this.hot && this.m.L ? lightEl(this.hot.item, this.view()) ?? div() : div(); }

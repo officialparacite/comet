@@ -599,26 +599,30 @@ export function stripEl(S, ui) {
   kids.push(v_flex().absolute().left(STRIP_PAD).top(0).h(S.h).w(tw).justify_center().overflow_hidden()
     .child(div().whitespace_nowrap().text_size(12 * U).font_weight(700).text_color(DIM).child(S.compact ? "elsewhere" : "elsewhere in"))
     .when(!S.compact, el => el.child(div().whitespace_nowrap().overflow_hidden().text_size(12 * U).font_weight(700).text_color(MUTED).child(fit(space, 12 * U, tw)))));
+  // Its boxes drawn as the map's are at 100% (boxEl, glow, meter: their own handlers, as the strip doesn't move),
+  // their words in one row (the strip's boxes are short).
   for (const b of S.items) {
-    const c = b.sensitive ? RED : b.did ? KIND[b.did] : null, r = 8 * U, picked = b.id === sel;
-    const fill = b.sensitive ? SENS_BG : c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG;
-    const line = picked ? WHITE : b.sensitive ? RED : c ? mix(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE;
+    const c = b.sensitive ? RED : b.did ? KIND[b.did] : null, picked = b.id === sel;
+    if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : c ?? DIM, 8 * U));
+    else if (b.sensitive) kids.push(...glow(b, RED, 8 * U).slice(0, 1));
     const label = b.folder ? `${b.name}/` : b.name, badge = b.group ? num(b.touched) : null, bw = badge ? textW(badge, 11 * U) + 12 * U : 0;
     const room = b.w - 20 * U - (bw ? bw + 6 * U : 0) - 22 * U;
     let name = div().whitespace_nowrap().overflow_hidden().text_size(12 * U).child(fit(shown(label), 12 * U, Math.max(10, room)));
     name = b.sensitive ? name.font_weight(600).text_color(SENS_TEXT) : name.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s);
     if (b.gone) name = name.line_through().opacity(0.6);
-    const box = h_flex().absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(r).bg(fill).border(c || b.sensitive ? 1.5 * U : 1).border_color(line)
-      .px(10 * U).gap(6 * U).items_center().hover(st => st.border_color(MUTED))
+    kids.push(boxEl(b, act, picked).flex().px(10 * U).gap(6 * U).items_center()
       .child(name)
       .when(Boolean(badge), el => el.child(div().flex_none().h(17 * U).w(bw).rounded(8.5 * U).bg(alpha(c ?? DIM, 0.12)).border(1).border_color(alpha(c ?? DIM, 0.45))
-        .flex().items_center().justify_center().text_size(11 * U).font_weight(600).text_color(c ?? DIM).child(badge)));
-    kids.push(live(box, b, 2, act));
-    if (c && b.bar > 0) kids.push(div().absolute().left(b.x + 10 * U).top(b.y + b.h - 6 * U).h(2 * U).w(Math.max(4 * U, (b.w - 20 * U) * b.bar)).rounded(1 * U).bg(c).opacity(0.85));
+        .flex().items_center().justify_center().text_size(11 * U).font_weight(600).text_color(c ?? DIM).child(badge))));
+    if (c && b.bar > 0) kids.push(meter(b.x + 10 * U, b.y + b.h - 6 * U, b.w - 20 * U, b.bar, c));
   }
   if (S.more) kids.push(div().id(S.more.id).absolute().left(S.more.x).top(S.more.y).w(S.more.w).h(S.more.h).rounded(8 * U).border(1).border_dashed()
     .border_color(TILE_STROKE).flex().items_center().justify_center().text_size(12 * U).text_color(DIM).child(`+${num(S.more.count)} more`)
     .on_hover((on, cx) => act.hover(S.more, 2, on, cx)));
+  // The round dots the trails left on its boxes, and the trails' ties to the canvas (canvas.js tieEls: a nested view of
+  // their own, ui.ties, which moves with the canvas's view).
+  for (const t of ui.trails ?? []) for (const c of t.scrumbs ?? []) kids.push(div().absolute().left(c.x - 4 * U).top(c.y - 4 * U).size(8 * U).rounded_full().bg(c.color).opacity(c.o));
+  if (ui.ties) kids.push(ui.ties);
   // Its circles: small, glowing while they run, dim when ended, a ring round the picked one (no tags: the hint line names them).
   for (const c of S.circles) {
     const picked = sel === `circle:${c.id}`, me = { ...c, id: `circle:${c.id}`, kind: "circle" }, d = 14 * U;

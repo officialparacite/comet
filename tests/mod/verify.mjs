@@ -2331,7 +2331,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     // figure, the nesting's figure, the nesting control, − and +, then Fit); a short one drops a control under 2.5
     // of it tall. Their keys stay.
     const w = await world({ pics: [FAM] });
-    const m = w.monitor(), { CORNERS, corners } = w.mod.canvas;
+    const m = w.monitor(), { CORNERS, corners } = w.mod.canvas, look = w.mod.look;
     const kinds = (t, id) => { const c = w.byId(id, t); return c ? c.kidsResolved.map(k => S.idOf(k)) : null; };
     const ZOOM = { wide: ["zoom-out", "zoom-level", "zoom-in", null, "zoom-fit"], small: ["zoom-out", "zoom-in", "zoom-fit"], fit: ["zoom-fit"] };
     const NEST = { full: ["nest-fewer", "nest-value", "nest-more"], arrows: ["nest-fewer", "nest-more"] };
@@ -2352,11 +2352,11 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       const nw = n ? n.kidsResolved.reduce((a, k) => a + opv(k, "w"), 0) + opv(n, "gap") * (n.kidsResolved.length - 1) + 2 * opv(n, "px") + 2 : 0;
       if (z) assert(zw + opv(z, "right") <= width - opv(z, "right") + 0.01, `${width} px: the zoom control (${zw}) inside the canvas`);
       if (n) assert(opv(n, "left") + nw + (z ? 0 : opv(n, "left")) <= width + 0.01, `${width} px: the nesting control (${nw}) inside the canvas`);
-      if (z && n) assert(opv(n, "left") + nw + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}) clear of the zoom's (${zw})`);
+      if (z && n) assert(opv(n, "left") + nw + look.NEST_EYE + 8 * U <= width - opv(z, "right") - zw + 0.01, `${width} px: the nesting control (${nw}) and the room for the eye beside it clear of the zoom's (${zw})`);
     }
     assert.equal(was, CORNERS.length - 1, "60 px: neither control");
     // Some widths, as the owner would see them (a pane beside a terminal: 260 px wide is its map's 240).
-    for (const [width, zoom, nest] of [[420, "wide", "full"], [300, "small", "full"], [250, "small", "arrows"], [240, "small", null], [120, "fit", null], [80, null, null]]) {
+    for (const [width, zoom, nest] of [[420, "wide", "full"], [330, "small", "full"], [290, "small", "arrows"], [240, "small", null], [120, "fit", null], [80, null, null]]) {
       await size(width, 500);
       assert.deepEqual(m.canvas.corners(), { zoom, nest }, `${width} px: ${zoom} and ${nest}`);
     }
@@ -2435,7 +2435,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const onT = S0.circles.find(c => c.id === cargo.id);
   assert(onT && onT.on.path === "target" && w.byId(`score:${cargo.id}`), "cargo's circle on the strip's target");
   assert(m.L.circles.some(c => c.pr.name === "rg") && !m.L.circles.some(c => c.id === cargo.id), "rg (tcp.rs) on the map, cargo not");
-  assert(!m.L.trails.some(t => t.id === cargo.id), "(no trail across: the strip doesn't zoom with the map)");
+  // (The merge: M2 left the trails across out, for the canvas; they're drawn now, as ties: the section after this.)
+  const ct = m.L.trails.find(t => t.id === cargo.id);
+  assert(ct && !ct.steps.length && ct.ties.length && ct.ties.at(-1).q.strip && ct.ties.at(-1).last, "cargo's trail: ties on the strip, to its circle there");
   // Hover, click: a folder on the strip goes into it, a file is picked (the Inspector), a circle picked.
   await w.hover("else:src/fs");
   assert(text(w.byId("hint-text")).startsWith("src/fs/ · 2 touched files in it · written"), text(w.byId("hint-text")));
@@ -2895,6 +2897,51 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   pass("the keys' table: every key runs its entry, spelled as typed (< > | from their characters, whatever shift does), ⌘ chords left to Herdr, i only in a pane; the hint line lists the table's keys per form; a home space (space.depth null): the nesting starts at 1, > opens a level at a time while there are more folders, the guarded folders stay folded until entered");
 }
 
+// ---- what's drawn over the canvas (the merge): a pane's Inspector, the corner controls ----------------------------
+{
+  // Herdr hands the pointer to every part under it (no mod part blocks those behind: GPUI's hitboxes are all
+  // "normal" in mods), and a pane passes its presses on (Herdr focuses the pane). So over a pane's Inspector and over
+  // the corner controls the canvas finds no map part, starts no drag, picks and clears nothing, and leaves the wheel
+  // to the Inspector.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } }, view: "fit" });
+  const m = w.monitor(), cv = m.canvas;
+  await w.click("file:src/a.rs");
+  assert(m.sel === "file:src/a.rs" && w.byId("comet-insp"), "a click: picked, the Inspector over the map");
+  // A spot on the map under the Inspector: a map part there, and the Inspector over it.
+  const iw = m.paneInspW(), parts = w.parts();
+  const under = parts.map(q => ({ q, p: { x: Math.max(q.x + 2, cv.w - iw + 4), y: q.y + q.h / 2 } })).find(({ q, p }) => p.x < q.x + q.w && p.x > cv.w - iw && w.topAt(p, parts) === q.id && p.y < cv.h - 80);
+  assert(under, "(a map part under the Inspector)");
+  const v0 = { ...cv.v };
+  await w.pointAt(under.p);
+  assert(cv.hit(under.p) === null && !cv.hot, `over the Inspector: no map part (${under.q.id} is under it)`);
+  w.fire(w.canvasNode(), "on_mouse_down:left", w.canvasEvent(under.p, { button: "left", click_count: 1 }));
+  await w.frame();
+  assert(!cv.drag, "a press there starts no drag");
+  w.fire(w.canvasNode(), "on_window_mouse_move", w.canvasEvent({ x: under.p.x - 60, y: under.p.y - 40 }, { pressed_button: "left" }));
+  w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} });
+  await w.frame();
+  assert(m.sel === "file:src/a.rs" && w.byId("comet-insp") && cv.v.x === v0.x && cv.v.y === v0.y, "its click clears nothing, and nothing moved");
+  {
+    const ev = w.canvasEvent(under.p, { delta: { x: 0, y: -80 }, touch_phase: "moved", modifiers: {} });
+    w.h.stopped = false;
+    w.fire(w.canvasNode(), "on_scroll_wheel", ev);
+    await w.frame();
+    assert(cv.v.y === v0.y && !w.h.stopped, "the wheel over the Inspector: left to it (the map doesn't move)");
+  }
+  // The nesting control's spot: no map part, no drag from a press there.
+  const plan = cv.corners();
+  if (plan.nest) {
+    const np = { x: w.mod.look.NEST_IN + 6, y: cv.h - w.mod.look.NEST_IN - 6 };
+    assert(cv.hit(np) === null, "over the nesting control: no map part");
+    w.fire(w.canvasNode(), "on_mouse_down:left", w.canvasEvent(np, { button: "left", click_count: 1 }));
+    assert(!cv.drag, "and a press there starts no drag");
+  }
+  noErrors(w);
+  pass("what's over the canvas: over a pane's Inspector and the corner controls the canvas finds no map part, starts no drag, picks and clears nothing, and leaves the wheel to the Inspector (Herdr hands the pointer to every part under it, and a pane passes its presses on)");
+}
+
 // ---- the owner's keys (contract.md ~20:20): q back without closing, Q closes, W, !, , and o -------------------
 {
   // q in the monitor's own layout goes back (to RAM, as ^b M and ← RAM), closing nothing; its words say so.
@@ -2921,6 +2968,9 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   w.h.overlays.length = 0;
   await w.key(",", { key_char: "," });
   assert.equal(w.h.overlays.at(-1)?.props?.role, "settings", ", opens comet's settings");
+  // . means nothing yet (kept for the eye a later pass puts beside the nesting control).
+  const dot = await w.key(".", { key_char: "." });
+  assert(!dot.stopped && !w.h.ran.some(x => x.name === "layout.switch") && m.state === "ok", ". does nothing");
   // Q closes it: comet-core close, then back.
   w.h.ran.length = 0;
   await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
@@ -3406,7 +3456,8 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
 }
 {
   // The strip: a sensitive file alone, even beside other touched files of its folder; a process whose last file is
-  // inside a folded folder on the strip sits on that box; a step from the strip to the map draws no trail across.
+  // inside a folded folder on the strip sits on that box; a step from the strip to the map is a tie (the merge: M2
+  // drew none, waiting for the canvas).
   const P = JSON.parse(JSON.stringify(FAM)), at = FAM.at, kiro = FAM.procs.find(p => p.name === "kiro");
   P.files.splice(P.files.findIndex(f => f.path === "src/a.rs"), 0,
     { path: "src/fs", folder: true }, { path: "src/fs/a.rs", did: "write", last: at - 500, score: 3 }, { path: "src/fs/key.pem", sensitive: true, did: "read", last: at - 700, score: 1 },
@@ -3422,8 +3473,81 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert(key && key.sensitive && !key.group, `the sensitive file alone: ${S0.items.map(x => x.path)}`);
   assert(S0.items.some(x => x.path === "src/fs/a.rs" && !x.group), "src/fs's other file alone too (one left in its group)");
   assert.equal(S0.circles.find(c => c.id === RUSTC)?.on.path, "target", "rustc (in target/debug) on the strip's target");
-  assert(!m.L.trails.some(t => t.id === RG), "rg's step from src/fs (on the strip) to tcp.rs: no trail across");
+  const rg = m.L.trails.find(t => t.id === RG);
+  assert(rg && rg.ties.length === 1 && rg.ties[0].p.strip && !rg.ties[0].q.strip && rg.ties[0].last && !rg.steps.length, "rg's step from src/fs (on the strip) to tcp.rs: a tie");
+  assert(rg.scrumbs.length === 1 && !rg.crumbs.length, "its round dot on the strip's box it passed");
   noErrors(w);
+}
+{
+  // The strip's trails (the merge, contract ~17:20, RD-4, RD-19): a circle whose last file is on the strip sits on its
+  // box there, and its trail runs from the canvas's place at the zoom to the strip: a tie drawn twice, over the
+  // canvas (clipped at its bottom edge, under the circles) and over the strip (a nested view of its own), the same
+  // curve in both, its map end moving with the view, its strip end staying; the last one stops short of its circle.
+  // A step from the strip back to a map circle is a tie too, and a long trail's older ties share one path.
+  const P = JSON.parse(JSON.stringify(FAM)), at = FAM.at, kiro = FAM.procs.find(p => p.name === "kiro");
+  P.files.splice(P.files.findIndex(f => f.path === "src/a.rs"), 0,
+    { path: "src/fs", folder: true }, { path: "src/fs/a.rs", did: "write", last: at - 100, score: 3 }, { path: "src/fs/b.rs", did: "read", last: at - 900, score: 1 },
+    { path: "src/net", folder: true }, { path: "src/net/tcp.rs", did: "read", last: at - 600, score: 2 }, { path: "src/net/udp.rs", did: "read", last: at - 700, score: 1 });
+  const OUT = "9300@1796731729000", BACK = "9301@1796731729000", LONG = "9302@1796731729000";
+  const zig = Array.from({ length: 22 }, (_, i) => [i % 2 ? "src/fs/b.rs" : "src/net/udp.rs", at - 3000 + i * 100]);
+  P.procs.push({ ...kiro, id: OUT, pid: 9300, name: "out", at: "src/fs/a.rs", trail: [["src/net/tcp.rs", at - 600], ["src/fs/a.rs", at - 100]], parent: null, count: 1 },
+    { ...kiro, id: BACK, pid: 9301, name: "back", at: "src/net/udp.rs", trail: [["src/fs/b.rs", at - 900], ["src/net/udp.rs", at - 700]], parent: null, count: 1 },
+    { ...kiro, id: LONG, pid: 9302, name: "long", at: "src/net/tcp.rs", trail: [...zig, ["src/net/tcp.rs", at - 50]], parent: null, count: 1 });
+  const w = await world({ pics: [P], claim: true, size: [2600, 1300] });
+  const m = w.monitor(), U2 = U, L0 = () => m.L;
+  S.call(w.root, "event", cx => m.nav.go("src/net", null, cx));
+  await w.frame();
+  await w.resize(2600, 1300);
+  const S0 = m.L.strip, cv = m.canvas, look = w.mod.look;
+  const sc = S0.circles.find(c => c.id === OUT), tr = m.L.trails.find(t => t.id === OUT), tcp = m.L.order.find(x => x.path === "src/net/tcp.rs");
+  assert(sc && sc.on.path === "src/fs", "out's circle on the strip's src/fs box");
+  assert(tr && tr.ties.length === 1 && !tr.steps.length && !tr.ties[0].p.strip && tr.ties[0].q.strip && tr.ties[0].last, "its trail: one tie, from tcp.rs on the map to the strip");
+  assert(m.L.tied && w.byId("map-ties") && w.byId("strip-ties"), "drawn on the canvas and on the strip");
+  // The same curve in both halves: the canvas's in its px, the strip's in its own (STRIP_MT under the canvas, inside its border).
+  const ox = look.STRIP_BORDER, oy = cv.h + look.STRIP_MT + look.STRIP_BORDER;
+  const calls = id => sub(w.byId(id)).flatMap(n => n.ops.filter(o => o[0] === "path").map(o => o[1].calls));
+  const pt = c => c.find(x => x[0] === "move_to").slice(1), end = c => c.find(x => x[0] === "curve_to").slice(1, 3);
+  const from = (list, x, y) => list.find(c => near(pt(c)[0], x, 1e-6) && near(pt(c)[1], y, 1e-6));
+  const mapEnd = () => ({ x: (tcp.x + tcp.w - 28 * U2 - cv.v.x) * cv.v.z, y: (tcp.y + tcp.h - 26 * U2 - cv.v.y) * cv.v.z });
+  const half = () => { const e = mapEnd(); return from(calls("strip-ties"), e.x - ox, e.y - oy); };
+  const check = what => {
+    const e = mapEnd(), a = from(calls("map-ties"), e.x, e.y), b = half();
+    assert(a, `${what}: the canvas's half starts at tcp.rs where the canvas shows it (${e.x}, ${e.y}; ${calls("map-ties").map(c => pt(c).join(","))})`);
+    assert(b && near(end(b)[0], end(a)[0] - ox, 1e-6) && near(end(b)[1], end(a)[1] - oy, 1e-6), `${what}: the strip's half is the same curve in the strip's px`);
+    const stop = Math.hypot(end(b)[0] - sc.x, end(b)[1] - sc.y);
+    assert(near(stop, 12 * U2, 1e-6), `${what}: it stops 12 px short of the circle (${stop})`);
+  };
+  check("as drawn");
+  const strip0 = end(half());
+  // The view moved (the wheel) and zoomed (+): the canvas's end follows the map, the strip's end stays; the strip's half
+  // is drawn again with the canvas (its nested view), nothing else of the strip.
+  await wheelAt(w, { x: 300, y: 300 }, { x: -40, y: -120 });
+  assert(w.rendered.map(v => v.constructor.name).includes("TiesPart") && !w.rendered.map(v => v.constructor.name).includes("StripPart"), `a move redraws the strip's half alone: ${w.rendered.map(v => v.constructor.name)}`);
+  check("moved");
+  await w.key("+", { key_char: "+" });
+  check("zoomed");
+  const sc2 = m.L.strip.circles.find(c => c.id === OUT);
+  assert(sc2.x === sc.x && sc2.y === sc.y && Math.hypot(end(half())[0] - strip0[0], end(half())[1] - strip0[1]) <= 24 * U2, "the strip's end where it was (by its circle)");
+  // A step from the strip back to a map circle (back: b.rs, then udp.rs): a tie, stopping short of the circle at its zoom.
+  const bt = m.L.trails.find(t => t.id === BACK), bc = m.L.circles.find(c => c.id === BACK);
+  assert(bt && bt.ties.length === 1 && bt.ties[0].p.strip && !bt.ties[0].q.strip && bt.scrumbs.length === 1, "back's trail: a tie from the strip, its round dot on the strip's box");
+  // A long trail (22 steps zigzagging between udp.rs on the map and b.rs on the strip): its newest 8 ties each a path,
+  // the older ones in one.
+  const lt = m.L.trails.find(t => t.id === LONG);
+  assert(lt && lt.ties.length === 8 && lt.olderTies && lt.olderTies.ties.length >= 1, `long's ties: 8 and the older ones together (${lt?.ties.length}, ${lt?.olderTies?.ties.length})`);
+  const paths = calls("strip-ties").length;
+  assert.equal(paths, m.L.trails.reduce((a, t) => a + (t.ties?.length ?? 0) + (t.olderTies ? 1 : 0), 0), "one path a tie on the strip, one for each trail's older ties");
+  // The strip's dots: drawn on its boxes.
+  assert(sub(w.byId("strip")).some(n => near(opv(n, "left"), bt.scrumbs[0].x - 4 * U2) && near(opv(n, "top"), bt.scrumbs[0].y - 4 * U2) && opv(n, "size") === 8 * U2), "a round dot on b.rs's box");
+  // Under the circles: the canvas's half is in the map's layer before them.
+  const layer = w.byId("map-world"), kids = layer.kidsResolved.map(k => S.idOf(k) ?? "");
+  assert(kids.indexOf("map-ties") >= 0 && kids.indexOf("map-ties") < kids.length - 1, `the ties under the circles: ${kids}`);
+  // Back at the space's folder: no strip, no ties.
+  await w.key("g", { key_char: "g" });
+  await w.key("s", { key_char: "s" });
+  assert(!m.L.strip && !m.L.tied && !w.byId("map-ties") && w.byId("strip-ties-none") === null, "the space's folder: no ties");
+  noErrors(w);
+  pass("the strip's trails: a circle on the strip sits on its box, and its trail runs from the canvas's place at the zoom to the strip, the same curve over the canvas and over the strip, its map end following the view (moved and zoomed), its strip end staying, stopping short of its circle; a step back from the strip is a tie too; the newest 8 ties each a path, the older together; the round dots on the strip's boxes; under the circles");
 }
 {
   // A pane's path keeps clear of the middle of its top bar (Herdr's grip for moving panes): at 700 px the path to
