@@ -11,10 +11,11 @@
 //!
 //! A replay holds the events on the recording's clock (the newest one's
 //! time). Live, they're held on a clock that never steps (serve's
-//! `pipes::mono_ns`), whatever their own times say: those are the wall
-//! clock's, which NTP or the owner may set back, and a hold by them would
-//! keep the last events before the step until the clock caught up, and let
-//! every event after it out unheld for as long.
+//! `pipes::mono_ns`), and a newer line lets older ones out only while it's
+//! one that came in the last `window`: the events' own times are the wall
+//! clock's, which NTP or the owner may set back, and a hold by them alone
+//! kept the last events before the step until the clock caught up, and let
+//! every event after it out unheld for as long (now: for one window at most).
 use crate::event::Event;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, VecDeque};
@@ -29,6 +30,10 @@ pub struct Merger {
     /// Live: each event pushed, (when it arrived, its own time), in the
     /// order they arrived; an entry goes once it has waited `window`.
     arrivals: VecDeque<(i64, i64)>,
+    /// Live: of the events that came in the last `window`, the newest by
+    /// time, then the newest of those that came after it, and so on (times
+    /// going down): its first is the newest time that came lately.
+    lately: VecDeque<(i64, i64)>,
 }
 
 struct Held {
@@ -57,7 +62,7 @@ impl Ord for Held {
 
 impl Merger {
     pub fn new(window: i64) -> Merger {
-        Merger { window, held: BinaryHeap::new(), order: 0, arrivals: VecDeque::new() }
+        Merger { window, held: BinaryHeap::new(), order: 0, arrivals: VecDeque::new(), lately: VecDeque::new() }
     }
 
     /// An event that arrived (a replay). Ties in time keep the order they
@@ -71,25 +76,37 @@ impl Merger {
     /// (serve's `pipes::mono_ns`; `ready_live` is given the same clock).
     pub fn push_arrived(&mut self, event: Event, arrived: i64) {
         self.arrivals.push_back((arrived, event.time));
+        while self.lately.back().is_some_and(|l| l.1 <= event.time) {
+            self.lately.pop_back();
+        }
+        self.lately.push_back((arrived, event.time));
         self.push(event);
     }
 
     /// Live: the events let out at `now` (the clock `push_arrived` was
-    /// given), oldest first. Each goes once it has waited `window` since it
-    /// arrived, a newer line or not, and takes every event held that is older
-    /// by its own time with it (they go first): so the events go out in the
-    /// order of their times, none waits longer than the window, and the
-    /// events' times, which a clock set back steps, never make one wait.
+    /// given), oldest first: those older by their time than a line `window`
+    /// newer that came in the last `window` (as in a replay), and each one
+    /// that has waited `window` since it came, which takes every event held
+    /// that is older by its time with it (they go first). So the events go
+    /// out in the order of their times, none waits longer than the window,
+    /// and the lines before a clock set back go out as ever: a step back can
+    /// let the lines just after it out unheld for one window at most.
     pub fn ready_live(&mut self, now: i64, out: &mut Vec<Event>) {
-        let mut upto = None;
+        let due = now.saturating_sub(self.window);
+        let mut upto = i64::MIN;
         while let Some(&(arrived, time)) = self.arrivals.front() {
-            if arrived > now.saturating_sub(self.window) {
+            if arrived > due {
                 break;
             }
             self.arrivals.pop_front();
-            upto = Some(upto.map_or(time, |u: i64| u.max(time)));
+            upto = upto.max(time);
         }
-        let Some(upto) = upto else { return };
+        while self.lately.front().is_some_and(|l| l.0 <= due) {
+            self.lately.pop_front();
+        }
+        if let Some(&(_, newest)) = self.lately.front() {
+            upto = upto.max(newest.saturating_sub(self.window));
+        }
         while self.held.peek().is_some_and(|h| h.time <= upto) {
             out.push(self.held.pop().unwrap().event);
         }
@@ -114,6 +131,7 @@ impl Merger {
             out.push(h.event);
         }
         self.arrivals.clear();
+        self.lately.clear();
     }
 
     pub fn is_empty(&self) -> bool {
@@ -190,32 +208,43 @@ mod tests {
     }
 
     #[test]
-    fn live_holds_each_event_the_window_after_it_came_and_lets_them_out_in_time_order() {
+    fn live_holds_against_newer_lines_and_its_own_clock() {
         let mut m = Merger::new(10);
         let mut out = Vec::new();
-        // Two pipes' lines arrive at 1000, a little out of order, and one 20
-        // newer by its time at 1006.
+        // Two pipes' lines arrive at 1000, a little out of order.
         m.push_arrived(ev(500, 1), 1000);
         m.push_arrived(ev(495, 2), 1000);
+        m.ready_live(1005, &mut out);
+        assert!(out.is_empty(), "held: nothing newer yet, and not waited 10");
         m.push_arrived(ev(520, 3), 1006);
-        m.ready_live(1009, &mut out);
-        assert!(out.is_empty(), "none waited 10 yet, newer line or not");
-        m.ready_live(1010, &mut out);
-        assert_eq!(seqs(&out), [2, 1], "in the order of their times");
+        m.ready_live(1006, &mut out);
+        assert_eq!(seqs(&out), [2, 1], "a line 10 newer let them out, in time order");
+        // Nothing newer comes: its clock lets 520 go after it waited 10.
         m.ready_live(1015, &mut out);
         assert_eq!(out.len(), 2);
         m.ready_live(1016, &mut out);
         assert_eq!(seqs(&out), [2, 1, 3]);
-        // One that must go takes an older one, which came after it, along (first).
-        m.push_arrived(ev(600, 4), 1020);
-        m.push_arrived(ev(590, 5), 1025);
+        assert_eq!(m.len(), 0);
+    }
+
+    #[test]
+    fn live_one_that_waited_takes_the_older_ones_held_along() {
+        let mut m = Merger::new(10);
+        let mut out = Vec::new();
+        // 595 is older by its time but came after 600 (less than 10 older:
+        // 600 doesn't let it out): when 600 has waited, both go, in their
+        // times' order.
+        m.push_arrived(ev(600, 1), 1020);
+        m.push_arrived(ev(595, 2), 1025);
+        m.ready_live(1029, &mut out);
+        assert!(out.is_empty());
         m.ready_live(1030, &mut out);
-        assert_eq!(seqs(&out), [2, 1, 3, 5, 4]);
+        assert_eq!(seqs(&out), [2, 1]);
         // A late one (older by its time than lines that went out) waits no
         // longer than its window either.
-        m.push_arrived(ev(100, 6), 1031);
+        m.push_arrived(ev(100, 3), 1031);
         m.ready_live(1041, &mut out);
-        assert_eq!(seqs(&out), [2, 1, 3, 5, 4, 6]);
+        assert_eq!(seqs(&out), [2, 1, 3]);
         assert_eq!(m.len(), 0);
     }
 
@@ -230,21 +259,27 @@ mod tests {
         m.push_arrived(ev(5000, 1), 100);
         m.push_arrived(ev(5008, 2), 104);
         m.push_arrived(ev(5010 - hour, 3), 108);
+        // The line just after the step is older by its time than lines that
+        // came a moment before: it may go at once (one window, at most).
         m.ready_live(109, &mut out);
-        assert!(out.is_empty(), "the line after the step waits as any line does");
+        assert_eq!(seqs(&out), [3]);
         m.ready_live(110, &mut out);
-        // 1 waited 10; 3 is older by its time, so it goes first.
-        assert_eq!(seqs(&out), [3, 1]);
+        assert_eq!(seqs(&out), [3, 1], "the lines before the step go the window after they came");
         m.ready_live(114, &mut out);
-        assert_eq!(seqs(&out), [3, 1, 2], "the last line before the step goes the window after it came");
+        assert_eq!(seqs(&out), [3, 1, 2]);
         // Lines after the step are held as before it.
         m.push_arrived(ev(5020 - hour, 4), 120);
         m.push_arrived(ev(5015 - hour, 5), 121);
         m.ready_live(129, &mut out);
-        assert_eq!(out.len(), 3, "not waited 10 yet");
+        assert_eq!(out.len(), 3, "not waited 10 yet, and nothing 10 newer came");
         m.ready_live(130, &mut out);
         assert_eq!(seqs(&out), [3, 1, 2, 5, 4]);
-        assert_eq!(m.len(), 0);
+        // Lines keep coming after the step: those before go as a newer one comes.
+        m.push_arrived(ev(5040 - hour, 6), 131);
+        m.push_arrived(ev(5052 - hour, 7), 133);
+        m.ready_live(133, &mut out);
+        assert_eq!(seqs(&out), [3, 1, 2, 5, 4, 6]);
+        assert_eq!(m.len(), 1);
     }
 
     #[test]
