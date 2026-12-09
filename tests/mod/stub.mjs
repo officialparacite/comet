@@ -334,6 +334,11 @@ export const setShared = (k, v) => { const h = H(); if (h.phase === "render") (h
   if (JSON.stringify(v ?? null) !== was) for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
   return null; };
 export const layouts = () => read("layouts", [...(H().layoutNames ?? ["main", "ram", "comet"])]);
+// Every pane of every tab (Herdr's PaneInfo: a mod pane has terminal null and its mod's name), and the active
+// tab's focused pane (focused().pane: the owner's, wherever the keyboard is). A test sets h.panes, h.focused;
+// pane.split, pane.close and pane.focus change them as Herdr would (run() below).
+export const panes = () => read("panes", JSON.parse(JSON.stringify((H().panes ?? []).map(({ props, ...p }) => p))));
+export const focused = () => read("focused", H().focused === undefined ? null : JSON.parse(JSON.stringify(H().focused)));
 export const settings = () => read("settings", { zoom: H().zoom ?? 1, font_family: "JetBrains Mono" });
 export const window_ = () => read("window", H().win === null ? null : { platform: "macos", titlebar: "none", buttons: false, maximized: false, fullscreen: false, active: true, visible: true, ...(H().win ?? {}) });
 export { window_ as window };
@@ -359,7 +364,38 @@ export function run(name, args) {
   if (h.refuseRun?.[name]) throw hostError("run", h.refuseRun[name]);
   h.ran.push({ name, args: args ?? {} });
   h.events.push(`run ${name}`);
+  if (h.panes) panesCommand(h, name, args ?? {});
   return null;
+}
+// What pane.split, pane.close and pane.focus do to Herdr's panes (0.1.21 window.rs split_mod, "pane.close",
+// model.rs split_with): a split adds a pane after the one split (a mod pane: terminal null, its props kept as
+// given, never its own id) and focuses it; pane.close without a pane closes the FOCUSED one; pane.focus moves
+// the focus. A pane Herdr doesn't have: refused in Herdr's words.
+let paneSerial = 100;
+function panesCommand(h, name, a) {
+  const find = id => h.panes.findIndex(p => p.pane === id);
+  if (name === "pane.split") {
+    const target = a.pane ?? h.focused?.pane, i = find(target);
+    if (i < 0) throw hostError("run", `pane.split: no pane ${JSON.stringify(target ?? null)}`);
+    const p = { pane: `p${++paneSerial}`, terminal: a.mod ? null : `t${paneSerial}`, mod: a.mod, tab: h.panes[i].tab, title: a.mod ?? "zsh", name: null,
+      focused: true, zoomed: false, props: a.props ?? null };
+    for (const x of h.panes) if (x.tab === p.tab) x.focused = false;
+    h.panes.splice(i + 1, 0, p);
+    if (h.focused && h.focused.tab === p.tab) h.focused = { ...h.focused, pane: p.pane, terminal: p.terminal };
+    (h.splits ??= []).push(p);
+  } else if (name === "pane.close") {
+    const target = a.pane ?? h.focused?.pane, i = find(target);
+    if (i < 0) throw hostError("run", `pane.close: no pane ${JSON.stringify(target ?? null)}`);
+    (h.paneClosed ??= []).push({ pane: target, bare: a.pane == null });
+    h.panes.splice(i, 1);
+    if (h.focused?.pane === target) h.focused = { ...h.focused, pane: null, terminal: null };
+  } else if (name === "pane.focus" && a.pane != null) {
+    const i = find(a.pane);
+    if (i < 0) throw hostError("run", `pane.focus: no pane ${JSON.stringify(a.pane)}`);
+    const p = h.panes[i];
+    for (const x of h.panes) if (x.tab === p.tab) x.focused = x.pane === p.pane;
+    h.focused = { ...(h.focused ?? {}), tab: p.tab, pane: p.pane, terminal: p.terminal };
+  }
 }
 export const hc = async args => { H().hcs.push(args); return { code: 1, stdout: "", stderr: "hc isn't part of comet's checks" }; };
 export function exec(command, args = [], opts = {}) {

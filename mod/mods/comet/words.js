@@ -67,6 +67,13 @@ export function hintFor(it, pic, now) {
     const group = it.count ? ` · ${plural(it.count, "file")} in it` : "";
     return { text: `${path}${group} · ${when}${times}${gone}${alert} · outside ${space}`, click };
   }
+  // The strip "elsewhere" (a folder entered): a file, a folded folder, or a folder's touched files together.
+  if (it.kind === "else") {
+    const where = ` · elsewhere in ${space}`;
+    if (it.group) return { text: `${path}/ · ${plural(it.touched, "touched file")} in it · ${when}${gone}${where}`, click };
+    if (it.folder) return { text: `${path}/ · ${it.count == null ? "folded · comet-core didn't count its files" : `${files(it)}, folded`} · ${when}${times}${gone}${where}`, click };
+    return { text: `${path} · ${when}${times}${gone}${alert}${where}`, click };
+  }
   return null;
 }
 
@@ -106,8 +113,9 @@ export function inspectBox(it, pic, now) {
   const byId = procsById(pic), e = it.entry ?? {};
   const color = it.sensitive ? RED : e.did ? KIND[e.did] : DIM;
   const rows = [];
-  const folder = it.kind === "card" || it.kind === "folded";
-  if (folder) rows.push(["files", [it.count == null ? "not counted" : `${num(it.count)}${it.more ? "+" : ""}`]]);
+  const folder = it.kind === "card" || it.kind === "folded" || (it.kind === "else" && it.folder);
+  if (it.kind === "else" && it.group) rows.push(["touched", [`${plural(it.touched, "file")} in it`]]);
+  else if (folder) rows.push(["files", [it.count == null ? "not counted" : `${num(it.count)}${it.more ? "+" : ""}`]]);
   else if (it.count) rows.push(["files", [num(it.count)]]);
   if (e.did) rows.push(["last", [`${DID[e.did] ?? e.did} ${said(now - e.last)}`]]);
   const n = touches(e);
@@ -115,12 +123,13 @@ export function inspectBox(it, pic, now) {
   if (e.gone) rows.push(["deleted", [typeof e.gone === "number" ? said(now - e.gone) : "while watched"]]);
   if (it.sensitive) rows.push(["alert", ["a sensitive file"]]);
   if (it.kind === "out") rows.push(["where", [`outside ${shown(pic?.space?.name ?? "")}`]]);
+  if (it.kind === "else") rows.push(["where", [`elsewhere in ${shown(pic?.space?.name ?? "")}`]]);
   const whoRows = (e.who ?? []).map(([id, did, count, last]) => {
     const pr = byId.get(id);
     return { id, name: pr ? shown(pr.name) : "gone", pid: pr?.pid ?? null, did, count, last, ago: ago(now - last),
       color: pr ? familyColor(pr, pic?.space?.agents) : DIM, word: DID[did] ?? did, known: Boolean(pr) };
   });
-  return { kind: it.kind, path: it.path, title: shown(it.kind === "out" ? it.path : baseName(it.path)) + (it.kind === "card" || it.kind === "folded" ? "/" : ""),
+  return { kind: it.kind, path: it.path, title: shown(it.kind === "out" ? it.path : baseName(it.path)) + (folder ? "/" : ""),
     full: shown(it.path), color, did: e.did ?? null, rows, who: whoRows, folded: it.kind === "folded", mine: Boolean(it.mine) };
 }
 

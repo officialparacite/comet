@@ -37,6 +37,14 @@ export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 8;
 // And folder boxes (each its name, meter and, folded, its dots): beyond this many, the folders
 // holding the most of them fold (a folder of hundreds of folders, node_modules opened).
 export const FOLDER_BUDGET = 60;
+// Folders and life (the redesign's part M2, nav.js): the strip "elsewhere in <space>" along the bottom of the
+// map's area while a folder is entered (its boxes in one row: they don't zoom), the pane's smaller top bar and
+// hint line, the nesting's control in the map's corner, the pane's Inspector over the map.
+export const STRIP_H = 76 * U, STRIP_BW = 150 * U, STRIP_BH = 40 * U, STRIP_TITLE = 132 * U, STRIP_PAD = 12 * U;
+export const PANE_TOP_H = 27.2 * U, PANE_HINT_H = 30 * U, PANE_EDGE = 8 * U, NEST_H = 26 * U;
+// Herdr's grip for moving a pane (28 x 18 px at the pane's top centre, shown while the pointer is on its top
+// edge; it takes the press): the pane's top bar keeps that much of its middle free.
+export const GRIP_W = 40;
 
 // About how wide some text is: JetBrains Mono's glyphs are 0.6 em.
 export const textW = (s, size) => [...String(s ?? "")].length * size * 0.6;
@@ -90,4 +98,5 @@ export const ICON = {
   eye: "mods/comet/icons/eye.svg", eyeOff: "mods/comet/icons/eye-off.svg", out: "mods/comet/icons/out.svg",
   chevron: "mods/comet/icons/chevron.svg", check: "mods/comet/icons/check.svg", close: "mods/comet/icons/close.svg",
   minus: "mods/comet/icons/minus.svg", plus: "mods/comet/icons/plus.svg", pin: "mods/comet/icons/pin.svg",
+  dock: "mods/comet/icons/dock.svg", left: "mods/comet/icons/chevron-left.svg", expand: "mods/comet/icons/expand.svg",
 };
