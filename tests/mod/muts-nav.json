@@ -109,9 +109,9 @@
  ],
  [
   "N21 the path's name the space's, not the picture's",
-  "nav.js",
-  "shown(this.m.pic?.space?.name ?? s.name)",
-  "shown(s.name)"
+  "main.js",
+  "mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null",
+  "mark: this.space ? { name: shown(this.space.name) } : null"
  ],
  [
   "N22 a home space's depth taken as known",

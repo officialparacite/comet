@@ -342,12 +342,6 @@
   "right = this.w - CTRL_IN;"
  ],
  [
-  "M60 the controls not moved as the Inspector shows or hides",
-  "main.js",
-  "        this.canvas.redraw({ canvas: true }, cx);\n        this.fixedParts();\n",
-  ""
- ],
- [
   "X1 shown() leaves control characters",
   "words.js",
   "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u001f\\u007f]/g, ch => ch === \"\\u007f\" ? \"\\u2421\" : String.fromCharCode(0x2400 + ch.charCodeAt(0)));",

@@ -4463,6 +4463,8 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   // the older ones in one.
   const lt = m.L.trails.find(t => t.id === LONG);
   assert(lt && lt.ties.length === 8 && lt.olderTies && lt.olderTies.ties.length >= 1, `long's ties: 8 and the older ones together (${lt?.ties.length}, ${lt?.olderTies?.ties.length})`);
+  // (Wider toward the circle, as the trails were before the comets' tails: the newest tie the widest.)
+  for (let i = 1; i < lt.ties.length; i++) assert(lt.ties[i].d > lt.ties[i - 1].d, `long's ties wider toward its circle (${lt.ties.map(t => t.d)})`);
   const paths = calls("strip-ties").length, mapped = t => !(t.p.strip && t.q.strip);
   assert.equal(paths, m.L.trails.reduce((a, t) => a + (t.ties?.length ?? 0) + (t.olderTies ? 1 : 0), 0), "one path a tie on the strip, one for each trail's older ties");
   assert.equal(calls("map-ties").length, m.L.trails.reduce((a, t) => a + t.ties.filter(mapped).length + (t.olderTies?.ties.some(mapped) ? 1 : 0), 0),

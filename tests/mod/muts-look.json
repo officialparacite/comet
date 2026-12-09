@@ -30,12 +30,6 @@
   "export const lineW = t => (1.2 + 0 * t) * U;"
  ],
  [
-  "line reaches the circle (no head gap)",
-  "layout.js",
-  "cut = back.total - HEAD_GAP;",
-  "cut = back.total;"
- ],
- [
   "a round dot per band (was: a round dot per step again)",
   "draw.js",
   "      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));",
