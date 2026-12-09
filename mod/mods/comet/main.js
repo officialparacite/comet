@@ -30,7 +30,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
-import { mapContent, circlesContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl } from "./draw.js";
 import { Canvas } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -81,6 +81,8 @@ class TiesPart extends Part { static draw = "drawTies"; }
 class WorldPart extends Part { static draw = "drawWorld"; }
 class LightPart extends Part { static draw = "drawLight"; }
 class CirclesPart extends Part { static draw = "drawCircles"; }
+// The comets' tails and launch arcs (between the map's parts and the light): a hover or pick of a comet draws them again.
+class TailsPart extends Part { static draw = "drawTails"; }
 class MapPart extends Part {
   static draw = "drawMap";
   init(p, cx) {
@@ -88,6 +90,7 @@ class MapPart extends Part {
     this.world = cx.new(WorldPart, { key: this.key });
     this.light = cx.new(LightPart, { key: this.key });
     this.circles = cx.new(CirclesPart, { key: this.key });
+    this.tails = cx.new(TailsPart, { key: this.key });
     const m = PARTS.get(this.key);
     if (m) m.mapPart = this;
   }
@@ -710,7 +713,10 @@ export class Monitor {
   }
   drawLight(_cx) { return this.canvas.lightEl(); }
   drawCircles(_cx) {
-    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view() }) : div();
+    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() }) : div();
+  }
+  drawTails(_cx) {
+    return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
   }
   drawInsp(_cx) {
     return inspector(this.D, this.act, this.form === "pane" ? this.paneInspW() : this.inspW(), { close: this.form === "pane" });

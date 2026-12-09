@@ -58,6 +58,7 @@ export async function loadMod() {
     canvas: await import(pathToFileURL(join(out, "canvas.mjs")).href),
     draw: await import(pathToFileURL(join(out, "draw.mjs")).href),
     hues: await import(pathToFileURL(join(out, "hues.mjs")).href),
+    comets: await import(pathToFileURL(join(out, "comets.mjs")).href),
   };
   return loaded;
 }

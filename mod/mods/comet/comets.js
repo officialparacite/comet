@@ -257,7 +257,8 @@ export function lay(L, pic, visible = null) {
     const mine = blocked.filter(b => !(Math.abs(b.x + b.w / 2 - c.x) < 0.01 && Math.abs(b.y + b.h / 2 - c.y) < 0.01));
     const at = placeName(c.x, c.y, c.r, w, h, sidesFor(c.dir, c.rest), mine, bounds);
     c.name = { x: at.x, y: at.y, w, h, side: at.side, s, chip, plus };
-    blocked.push({ x: at.x - 2 * U, y: at.y - 2 * U, w: w + 4 * U, h: h + 4 * U });
+    // (A name drawn only while picked, layout.js `tag` false, keeps no room from the others.)
+    if (c.tag !== false) blocked.push({ x: at.x - 2 * U, y: at.y - 2 * U, w: w + 4 * U, h: h + 4 * U });
   }
   return L;
 }

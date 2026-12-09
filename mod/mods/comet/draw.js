@@ -11,6 +11,7 @@ import {
   TOP_H, HINT_H, ICON, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, textW, fit, mix, alpha, num,
 } from "./look.js";
 import { shown } from "./words.js";
+import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X } from "./comets.js";
 
 export const NAME = 13 * U;
 // The icon for what was done to a box (look.js DID_ICON), beside its name.
@@ -198,35 +199,10 @@ function boxTop(b, V = AT_100) {
   return out;
 }
 
-// A trail: a solid line, one path a step (thin where it started, wider and brighter toward the circle), in
-// its circle's color. Its width scales with the zoom, never under 1.2 px, and only the steps in the region are
-// built.
-export const widthOf = (d, V) => Math.max(1.2, d * V.z);
-const stepIn = (V, x0, y0, cx, cy, x1, y1) => inR(V, Math.min(x0, cx, x1), Math.min(y0, cy, y1), Math.max(x0, cx, x1) - Math.min(x0, cx, x1),
-  Math.max(y0, cy, y1) - Math.min(y0, cy, y1));
-function trailEls(t, L, V = AT_100) {
-  const out = [], z = V.z;
-  if (t.older && t.older.segs.some(s => stepIn(V, ...s))) {
-    // (Its steps join end to end: one move, then a curve a step.)
-    let p = PathBuilder.stroke(widthOf(t.older.d, V)), ex = NaN, ey = NaN;
-    for (const [x0, y0, cx, cy, x1, y1] of t.older.segs) {
-      if (x0 !== ex || y0 !== ey) p = p.move_to(x0 * z, y0 * z);
-      p = p.curve_to(x1 * z, y1 * z, cx * z, cy * z);
-      ex = x1; ey = y1;
-    }
-    out.push(window.paint_path(p.build(), t.older.color).absolute().left(0).top(0).w(L.w * z).h(L.h * z).opacity(t.older.o));
-  }
-  for (const s of t.steps) {
-    if (!stepIn(V, s.x0, s.y0, s.cx, s.cy, s.x1, s.y1)) continue;
-    const p = PathBuilder.stroke(widthOf(s.d, V)).move_to(s.x0 * z, s.y0 * z).curve_to(s.x1 * z, s.y1 * z, s.cx * z, s.cy * z).build();
-    out.push(window.paint_path(p, s.color).absolute().left(0).top(0).w(L.w * z).h(L.h * z).opacity(s.o));
-  }
-  return out;
-}
-
 // A circle's name tag (layout px): above it, or below it for every other circle on one box (so neighbours'
 // tags don't cover each other); the picked one's a little further off. What the canvas's pointer finds too.
 export function tagRect(c, sel) {
+  if (c.name) return { x: c.name.x, y: c.name.y, w: c.name.w, h: c.name.h };
   const pw = c.tagW ?? Math.min(textW(shown(c.pr.name), 12 * U) + 16 * U, 160 * U);
   const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 30) * U - 13 * U;
   return { x: c.x - pw / 2 + (c.tagDx ?? 0), y: c.y + top, w: pw, h: 19 * U };
@@ -236,31 +212,69 @@ export function tagRect(c, sel) {
 // round dots just behind it move with it. Its core keeps 8 px at the least (V.k), its glow, tag and bubble
 // only where the zoom shows them.
 const R = 40 * U;
-function circleEl(c, act, sel, V = AT_100) {
-  const z = V.z, q = V.k, Rq = R * q, color = c.color, run = c.running;
+// A comet's head (the owner's pick, mockup-comets.png): round and glowing in its hue, its size its generation
+// (comets.js headR), a light spot on it, the picked one ringed in white; ended ones faint; outside its lit family
+// (FAM: a Set, or null for all) dim; a dim head (`dim`, where shown comets came from) faint and without a tail.
+// Its name in a pill beside it (comets.js placed it), with its count (a fold of one name: rustc 12) and its own
+// files' "+N". It glides by itself (springs keyed by its id; none while the view zooms).
+function circleEl(c, act, sel, V = AT_100, fam = null) {
+  // (Its scale: the view's, a head kept 8 px across at the least.)
+  const r = (c.r ?? 8 * U), z = V.z, q = Math.max(V.k, 8 / (2 * r)), Rq = R * V.k, color = c.color, run = c.running;
+  const lit = !fam || fam.has(c.id), op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);
   const k = (x, y, d) => div().absolute().left(Rq + (x - d / 2) * q).top(Rq + (y - d / 2) * q).size(d * q).rounded_full();
   const kids = [], outsider = Boolean(c.pr.outside);
-  if (run && !outsider && V.glows) kids.push(k(0, 0, 76 * U).bg(alpha(color, 0.07)), k(0, 0, 48 * U).bg(alpha(color, 0.1)), k(0, 0, 28 * U).bg(alpha(color, 0.16)),
-    k(0, 0, 36 * U).border(Math.max(1, 1.5 * U * q)).border_color(alpha(color, 0.45)));
-  if (c.alert) kids.push(k(0, 0, 34 * U).border(Math.max(1, 2 * U * q)).border_color(RED));
+  if (run && !outsider && V.glows && !c.dim) kids.push(k(0, 0, r * 6.6).bg(alpha(color, 0.06 * op)), k(0, 0, r * 4.2).bg(alpha(color, 0.1 * op)),
+    k(0, 0, r * 2.8).bg(alpha(color, 0.18 * op)));
+  if (c.alert) kids.push(k(0, 0, 2 * r + 10 * U).border(Math.max(1, 2 * U * q)).border_color(RED));
   const me = { ...c, id: `circle:${c.id}`, kind: "circle" };
-  // From outside the space (§13.4): a hollow gray ring, no glow, no trail.
-  kids.push(live(outsider ? k(0, 0, 22 * U).bg(BG).border(Math.max(1, 3 * U * q)).border_color(color).opacity(run ? 1 : 0.4)
-    : k(0, 0, 22 * U).bg(color).opacity(run ? 1 : 0.4), me, 10, act, `core:${c.id}`));
-  if (!outsider) kids.push(k(0, 0, 8 * U).bg(BG));
-  if (sel) kids.push(k(0, 0, 46 * U).border(Math.max(1, 2 * U * q)).border_color(WHITE));
-  if (c.count > 1 && V.bubble) kids.push(k(14 * U, -12 * U, 18 * U).bg(color).border(Math.max(1, 2 * U * q)).border_color(BG).flex().items_center()
-    .justify_center().text_size(10 * U * q).font_weight(700).text_color(BG).child(num(c.count)));
-  if ((c.tag !== false || sel) && V.tags) {
-    const t = tagRect(c, sel);
-    kids.push(live(div().absolute().left(Rq + (t.x - c.x) * z).top(Rq + (t.y - c.y) * z).w(t.w * z).h(t.h * z).rounded(9.5 * U * z)
-      .bg(alpha(BG, 0.92)).border(1).border_color(alpha(color, run ? 0.55 : 0.25)).flex().items_center().justify_center().whitespace_nowrap()
-      .overflow_hidden().text_size(12 * U * z).font_weight(600).text_color(color).opacity(run ? 1 : 0.55).child(fit(shown(c.pr.name), 12 * U, t.w - 10 * U)),
+  kids.push(live(outsider ? k(0, 0, 2 * r).bg(BG).border(Math.max(1, 3 * U * q)).border_color(color).opacity(op)
+    : k(0, 0, 2 * r).bg(color).opacity(op), me, 10, act, `core:${c.id}`));
+  if (!outsider) kids.push(k(-r * 0.25, -r * 0.25, r * 0.84).bg(mix(color, WHITE, 0.7)).opacity(op * 0.9));
+  if (sel) kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(1, 2 * U * q)).border_color(WHITE));
+  // (An ended comet among three or more on one file shows its name only while picked: layout.js `tag`.)
+  if ((c.tag !== false || sel) && V.tags && c.name) {
+    const t = c.name, nop = c.dim ? DIM_NAME : lit ? (run ? 1 : 0.55) : DIM_NAME;
+    const parts = [div().flex_none().whitespace_nowrap().overflow_hidden().text_size(t.s * z).font_weight(c.gen === 0 ? 700 : 600).text_color(color)
+      .child(fit(shown(c.pr.name), t.s, t.w - 2 * PILL_X - (t.chip ? t.chip + 4 * U : 0) - (t.plus ? t.plus + 4 * U : 0)))];
+    const chip = (id, w, text, bg, fg) => div().id(id).flex_none().w(w * z).h((t.h - 7 * U) * z).rounded((t.h - 7 * U) / 2 * z).bg(bg).flex().items_center()
+      .justify_center().text_size(10 * U * z).font_weight(700).text_color(fg).child(text);
+    // (The chips' 10 px text only where the zoom keeps it 9 px at the least.)
+    const chips = 10 * U * z >= 9 - 1e-9;
+    if (t.chip && chips) parts.push(chip(`count:${c.id}`, t.chip, num(c.count), alpha(color, 0.9), BG));
+    if (t.plus && chips) parts.push(chip(`own:${c.id}`, t.plus, `+${num(c.own.count)}`, alpha(color, 0.16), color));
+    kids.push(live(h_flex().absolute().left(Rq + (t.x - c.x) * z).top(Rq + (t.y - c.y) * z).w(t.w * z).h(t.h * z).px(PILL_X * z).gap(4 * U * z)
+      .items_center().rounded(t.h / 2 * z).bg(alpha(BG, 0.92)).border(1).border_color(alpha(color, 0.6 * nop)).opacity(nop).children(parts),
     me, 10, act, `tag:${c.id}`));
   }
   let el = div().id(c.id).absolute().left(c.x * z - Rq).top(c.y * z - Rq).size(2 * Rq);
   if (V.springs) el = el.spring("left", { response: 200, damping: 1 }).spring("top", { response: 200, damping: 1 });
   return el.children(kids);
+}
+/** The comets' tails and launch arcs at view UI.view (the canvas's layer between the map's parts and its light):
+ * tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
+ * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */
+export function tailsContent(L, ui) {
+  const V = ui.view ?? AT_100, z = V.z, kids = [], fam = familyOf(L.circles, ui.focus ?? null);
+  const full = el => el.absolute().left(0).top(0).w(L.w * z).h(L.h * z);
+  for (const c of L.circles) {
+    if (c.dim || !circleIn(c, V) && !(c.tail && c.tail.dense.some(p => inR(V, p.x - 20, p.y - 20, 40, 40)))) continue;
+    const lit = !fam || fam.has(c.id), f = (lit ? 1 : DIM_TAIL) * (c.running ? 1 : 0.5);
+    if (c.arc) {
+      const a = c.arc, p = PathBuilder.stroke(Math.max(1, ARC_W * z)).move_to(a.p.x * z, a.p.y * z).curve_to(a.q.x * z, a.q.y * z, a.c.x * z, a.c.y * z).build();
+      kids.push(full(window.paint_path(p, c.color)).opacity(lit ? ARC_LIT : ARC_DIM));
+    }
+    if (!c.tail) continue;
+    if (ui.dots) {
+      for (const d of dotsOf(c.tail.dense, c.tw)) kids.push(div().absolute().left((d.x - d.r) * z).top((d.y - d.r) * z).size(2 * d.r * z).rounded_full()
+        .bg(c.color).opacity(Math.min(1, d.o * f)));
+      continue;
+    }
+    for (const b of c.tail.bands) {
+      const p = PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build();
+      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));
+    }
+  }
+  return div().id("map-tails").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // Whether circle C (with its glow and tag) is in the region view V builds.
 const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
@@ -293,18 +307,17 @@ export function mapContent(L, ui) {
   for (const c of cards) kids.push(...cardTop(c, V));
   for (const b of boxes) kids.push(...boxTop(b, V));
   for (const b of oboxes) kids.push(...boxTop(b, V));
-  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.
-  for (const t of L.trails) kids.push(...trailEls(t, L, V));
+  // (The comets' tails are their own part, over every name, meter, count and icon: tailsContent.)
   // (Drawn at its own size, as the map was before the canvas: the circles too.)
-  if (!ui.view) kids.push(circlesContent(L, ui));
+  if (!ui.view) kids.push(tailsContent(L, ui), circlesContent(L, ui));
   return div().id("map-content").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 /** The map's circles at view UI.view, the picked one last (on top): the canvas's layer above its hover light. */
 export function circlesContent(L, ui) {
   const { act = null } = ui, V = ui.view ?? AT_100, z = V.z, kids = [];
-  const picked = ui.sel?.startsWith?.("circle:") ? ui.sel.slice(7) : null;
-  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V));
-  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V));
+  const picked = ui.sel?.startsWith?.("circle:") ? ui.sel.slice(7) : null, fam = familyOf(L.circles, ui.focus ?? picked);
+  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam));
+  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam));
   return div().id("map-circles").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // The parts the light outlines and names: boxes and folders.

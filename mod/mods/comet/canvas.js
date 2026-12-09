@@ -298,7 +298,7 @@ export class Canvas {
     if (what.canvas) this.m.map?.set_props(key);
     // (The trails' ties to the strip "elsewhere": their strip half is drawn with the strip, main.js drawTies.)
     if (what.canvas && this.m.L?.tied) this.m.ties?.set_props(key);
-    if (what.world) { part?.world?.set_props(key); part?.circles?.set_props(key); }
+    if (what.world || what.comets) { if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); this.lit = this.focus(); }
     if (what.world || what.light) part?.light?.set_props(key);
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
@@ -421,8 +421,9 @@ export class Canvas {
     const z = this.v.z, X = this.v.x + p.x / z, Y = this.v.y + p.y / z, D = detail(z);
     const sel = this.m.sel, picked = sel?.startsWith?.("circle:") ? sel.slice(7) : null;
     const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];
-    const half = 11 * U * D.k / z;
     for (const { c, item } of order) {
+      // (A head's square: its radius at its scale, 8 px across at the least: draw.js circleEl.)
+      const r = c.r ?? 11 * U, half = r * Math.max(D.k, 8 / (2 * r)) / z;
       const isSel = c.id === picked;
       if (D.tags && (c.tag !== false || isSel)) {
         const t = tagRect(c, isSel);
@@ -445,7 +446,15 @@ export class Canvas {
     this.hot = hit;
     if (was) this.m.hover(was.item, was.depth, false, cx, was.el);
     if (hit) this.m.hover(hit.item, hit.depth, true, cx, hit.el);
-    this.redraw({ light: true }, cx);
+    // (A comet under the pointer lights its family: the tails and the heads drawn again when that changes.)
+    this.redraw({ light: true, comets: this.focus() !== (this.lit ?? null) }, cx);
+  }
+  // The comet whose family is lit: the one under the pointer, else the picked one (null: none, all lit).
+  focus() {
+    const it = this.hot?.item;
+    if (it?.kind === "circle") return it.id.slice(7);
+    const sel = this.m.sel;
+    return sel?.startsWith?.("circle:") ? sel.slice(7) : null;
   }
   inControl(p) {
     const w = this.controlW(), right = this.w - this.inspCut() - CTRL_IN;
@@ -590,7 +599,7 @@ export class Canvas {
       // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's
       // name and the circles.)
       if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id("map-ties").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls("canvas")));
-      el = el.child(layer.child(part.light).child(part.circles));
+      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));
     }
     else if (body) el = el.child(body);
     const kind = this.corners().zoom;
