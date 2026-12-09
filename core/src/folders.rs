@@ -257,6 +257,25 @@ mod tests {
         commit(&packed);
         git(&packed, &["pack-refs", "--all"]).unwrap();
         git(&p, &["worktree", "add", "-q", "--detach", "../detached"]).unwrap();
+        // A new branch with no commit (`checkout --orphan`) where the others
+        // are packed: none of theirs is its commit.
+        let orphan = root.join("orphan");
+        std::fs::create_dir_all(orphan.join("sub")).unwrap();
+        git(&orphan, &["init", "-q"]).unwrap();
+        commit(&orphan);
+        git(&orphan, &["pack-refs", "--all"]).unwrap();
+        git(&orphan, &["checkout", "-q", "--orphan", "fresh"]).unwrap();
+        // A linked worktree whose git folder is gone: its `.git` file names nothing.
+        git(&p, &["worktree", "add", "-q", "--detach", "../lost"]).unwrap();
+        std::fs::create_dir_all(root.join("lost/src")).unwrap();
+        std::fs::remove_dir_all(p.join(".git/worktrees/lost")).unwrap();
+        // A git folder whose HEAD was cut short (a write that never ended):
+        // no commit's id, so git takes it for no repo at all.
+        let cut = root.join("cut");
+        for g in ["objects", "refs/heads"] {
+            std::fs::create_dir_all(cut.join(".git").join(g)).unwrap();
+        }
+        std::fs::write(cut.join(".git/HEAD"), "0123456789abcdef\n").unwrap();
         let home = root.join("nohome");
         for f in [
             p.clone(),
@@ -272,6 +291,9 @@ mod tests {
             unborn.join("x"),
             packed.join("sub"),
             root.join("detached"),
+            orphan.join("sub"),
+            root.join("lost/src"),
+            cut.clone(),
         ] {
             // Herdr's own call (0.1.21 window.rs `folder_info`): its first
             // line, else the folder itself.
@@ -281,6 +303,9 @@ mod tests {
             assert_eq!(checkout_top(&f, &home), by_git, "{}", f.strip_prefix(&root).unwrap().display());
         }
         assert!(!packed.join(".git/refs/heads").read_dir().unwrap().any(|_| true), "the branch is packed");
+        assert_eq!(checkout_top(&orphan.join("sub"), &home), orphan.join("sub"), "an orphan branch: the folder itself");
+        assert_eq!(checkout_top(&root.join("lost/src"), &home), root.join("lost/src"), "a lost worktree: the folder itself");
+        assert_eq!(checkout_top(&cut, &home), cut, "a HEAD cut short: the folder itself");
         assert_eq!(checkout_top(&empty.join("sub"), &home), empty.join("sub"), "no commit: the folder itself");
         // The first commit makes it a top.
         commit(&empty);
