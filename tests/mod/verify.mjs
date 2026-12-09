@@ -4564,4 +4564,123 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("the visible set (view.js): smart-case search over names and command lines; the kind chips (reads only, deleted); the comet count (busiest, most recent, the picked one, after the search bar, running first); dim ancestors without tails; alerts always; the touched view's life on a stepped clock; fixed and packed; programs' own files folded into the comet's count");
 }
 
+// ---- the filters (filter.js; contract.md, the comets pass): A, { }, f and the search bar, e's menu, comet.place,
+// ---- the settings they use ----
+{
+  const w = await world({ pics: [CAT], whole: false });
+  await w.frame();
+  const m = w.monitor(), F = m.filters, place = () => w.h.shared.get(`comet.place.${RIFT}`) ?? {};
+  const FIELDS = ["whole", "find", "kinds", "count"], kept = () => FIELDS.filter(k => k in place());
+  const say = () => text(w.byId("hint-text"));
+  assert.equal(F.whole, false, "the touched view by default");
+  assert.deepEqual(kept(), [], "none of them kept while they're the defaults");
+  // The settings: read once the copy asks comet-core (after its first next), again on a newer comet.settings.at.
+  const settingsCalls = () => w.core.calls.filter(c => c[0] === "settings").length;
+  assert.equal(settingsCalls(), 1, "read once as the copy starts");
+  assert(w.core.calls.findIndex(c => c[0] === "settings") > w.core.calls.findIndex(c => c[0] === "next"), "after it asked for a picture");
+  w.core.settings.rank = "recent"; w.core.settings.box_life_s = null; w.core.settings.places = "packed";
+  await w.frame();
+  assert.equal(settingsCalls(), 1, "not again while comet.settings.at is the same");
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(); await w.frame(10);
+  assert.equal(settingsCalls(), 2, "again on a newer comet.settings.at");
+  assert.deepEqual([F.settings.rank, F.settings.box_life_s, F.settings.places], ["recent", null, "packed"], "the filters use the new settings");
+  assert(F.last && F.last.packed === true, "the visible set follows them (packed)");
+  // A: the whole space, kept as whole: true; again: the touched view, and whole is gone from the place.
+  const before = m.L.oboxes.length;
+  await w.key("shift-a", { key: "a", key_char: "A", modifiers: { shift: true } });
+  assert.equal(F.whole, true);
+  assert.equal(place().whole, true, "whole: true while the whole space shows");
+  assert(m.L.oboxes.length >= before, "the whole space draws every outside place (but programs' own)");
+  assert(say().startsWith("The whole space"), say());
+  await w.key("shift-a", { key: "a", key_char: "A", modifiers: { shift: true } });
+  assert.equal(F.whole, false);
+  assert.deepEqual(kept(), [], "back to the touched view: whole left out of the place");
+  // { }: from all, one fewer than are drawn; down to 1; } up to 20, then all.
+  const drawn = m.L.circles.filter(c => !c.dim).length;
+  assert(drawn >= 3, `the scene draws several comets (${drawn})`);
+  await w.key("{", { key_char: "{" });
+  assert.equal(F.count, drawn - 1, "{ from all: one fewer than are drawn");
+  assert.equal(place().count, drawn - 1, "kept as count");
+  assert(F.last.procs.size <= drawn, `the count, and cat for its alert (${F.last.procs.size})`);
+  for (let i = 0; i < 25; i++) await w.key("{", { key_char: "{" });
+  assert.equal(F.count, 1, "down to 1");
+  assert.equal(say(), "1 comet: the fewest");
+  for (let i = 0; i < 19; i++) await w.key("}", { key_char: "}" });
+  assert.equal(F.count, 20, "} up to 20");
+  await w.key("}", { key_char: "}" });
+  assert.equal(F.count, null, "then all");
+  assert(!("count" in place()), "all: count left out of the place");
+  await w.key("}", { key_char: "}" });
+  assert.equal(say(), "Every comet shows: the most");
+  // f: typing goes to the search bar (j too); Esc leaves it keeping the filter; Esc again clears it.
+  const sel0 = m.sel;
+  await w.key("f", { key_char: "f" });
+  assert.equal(F.typing, true, "f puts the cursor in the search bar");
+  for (const ch of "cargj") await w.key(ch, { key_char: ch });
+  await w.key("backspace");
+  await w.key("o", { key_char: "o" });
+  assert.deepEqual([F.find, F.good, m.sel], ["cargo", "cargo", sel0], "typed into the bar (j, k and the rest don't move the pick)");
+  assert(!("find" in place()), "not written at each key (each write redraws every mod)");
+  const shownNames = () => [...F.last.procs].map(id => CAT.procs.find(p => p.id === id).name).sort();
+  assert(shownNames().includes("cargo") && !shownNames().includes("nvim") && !shownNames().includes("git"), `cargo's comets: ${shownNames()}`);
+  assert(shownNames().includes("cat"), "cat for its alert");
+  await w.key("(", { key_char: "(" });
+  assert.deepEqual([F.find, F.good, F.bad()], ["cargo(", "cargo", true], "an invalid pattern keeps the last good filter");
+  assert(shownNames().includes("cargo") && !shownNames().includes("nvim"), "(still cargo's)");
+  await w.key("backspace");
+  await w.key("escape");
+  assert.deepEqual([F.typing, F.find], [false, "cargo"], "Esc leaves the bar, the filter kept");
+  assert.equal(place().find, "cargo", "kept in the place as the bar is left");
+  await w.key("escape");
+  assert.deepEqual([F.find, F.good], ["", ""], "Esc again clears it");
+  assert(!("find" in place()), "and the place forgets it");
+  assert.equal(F.last === null || F.last.matches === null, true, "no search: no match count");
+  // e: the kinds as a menu: j k, Enter alone (again: all), Space adds or removes, Esc.
+  await w.key("e", { key_char: "e" });
+  assert.deepEqual(F.menu, { at: 0 }, "e opens the menu on read");
+  await w.key("j", { key_char: "j" });
+  await w.key("enter");
+  assert.deepEqual([F.menu, F.kinds, place().kinds], [null, ["write"], ["write"]], "Enter: written alone, the menu closed, kept");
+  await w.key("e", { key_char: "e" });
+  await w.key("space", { key_char: " " });
+  assert.deepEqual(F.kinds, ["read", "write"], "Space adds read");
+  await w.key("k", { key_char: "k" });
+  await w.key("space", { key_char: " " });
+  assert.deepEqual(F.kinds, ["read", "write", "gone"], "k wraps to deleted; Space adds it");
+  await w.key("k", { key_char: "k" });
+  await w.key("space", { key_char: " " });
+  assert.equal(F.kinds, null, "all four: every kind (left out of the place)");
+  assert(!("kinds" in place()));
+  await w.key("escape");
+  assert.equal(F.menu, null, "Esc closes the menu");
+  await w.key("e", { key_char: "e" });
+  await w.key("enter");
+  assert.deepEqual(F.kinds, ["read"], "read alone");
+  await w.key("e", { key_char: "e" });
+  await w.key("enter");
+  assert.equal(F.kinds, null, "read alone again: all");
+  noErrors(w);
+}
+{
+  // Restored from comet.place; an invalid find kept as text, no filter.
+  const w = await world({ pics: [CAT], shared: { [`comet.place.${RIFT}`]: { folder: "", sel: null, nest: 2, whole: true, find: "git", kinds: ["read", "bogus"], count: 99 } } });
+  await w.frame();
+  const F = w.monitor().filters;
+  assert.deepEqual([F.whole, F.find, F.good, F.kinds, F.count], [true, "git", "git", ["read"], 20], "restored (a count over 20 is 20; unknown kinds dropped)");
+  const w2 = await world({ pics: [CAT], shared: { [`comet.place.${RIFT}`]: { find: "(" } } });
+  await w2.frame();
+  const F2 = w2.monitor().filters;
+  assert.deepEqual([F2.find, F2.good, F2.bad()], ["(", "", true], "an invalid find: kept as text, no filter");
+  // An engine before the five settings: the defaults.
+  const w3 = await world({ pics: [CAT] });
+  w3.core.noView = true;
+  w3.core.settings.rank = "recent";
+  S.setShared("comet.settings.at", Date.now() + 5);
+  await w3.frame(); await w3.frame(10);
+  assert.deepEqual(w3.monitor().filters.settings, w3.mod.view.DEFAULTS, "an older engine: the defaults");
+  noErrors(w3);
+  pass("the filters (filter.js): A the whole space or the touched view (whole: true kept only while on); { } from all to one fewer than drawn, down to 1, up to 20 then all; f typing (j too), an invalid pattern keeping the last good one, Esc keeps, Esc again clears, written as the bar is left; e's menu (j k, Enter alone and again all, Space adds or removes, Esc); restored from comet.place; the settings read after the first next and on a newer comet.settings.at, the defaults from an older engine");
+}
+
 console.log(`\n${passed} sections passed`);

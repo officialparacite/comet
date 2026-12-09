@@ -66,10 +66,11 @@ export class Filters {
     this.took(a.answer);
     if (JSON.stringify(this.settings) !== before && this.m.pic) { this.m.relayout(); this.m.refresh({ map: true, insp: true, hint: true }, cx); }
   }
+  // (From render: the read starts in a timer, as a task started in render can be stranded.)
   watch(cx) {
     if (!this.asks) return;
     const at = Number(shared(SETTINGS_AT)) || 0;
-    if (at > (this.readAt ?? 0)) { this.readAt = at; cx.spawn(async cx => this.read(cx)); }
+    if (at > (this.readAt ?? 0)) { this.readAt = at; cx.timer.after(0, cx => { cx.spawn(async cx => this.read(cx)); }); }
   }
   // The visible set for PIC at NOW (view.js), the picked circle always in it.
   visible(pic, now) {
@@ -78,13 +79,14 @@ export class Filters {
       whole: this.whole, life: this.settings.box_life_s, places: this.settings.places });
     return this.last;
   }
-  // A change: laid out again, kept, and said.
+  // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state
+  // redraws every mod.)
   changed(words, cx) {
     const m = this.m;
     m.relayout();
     m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     if (words) m.say(words, cx);
-    m.nav.save();
+    if (!this.typing) m.nav.save();
   }
   // ---- A: the whole space or the touched view.
   toggleWhole(cx) {
@@ -92,11 +94,12 @@ export class Filters {
     this.changed(this.whole ? "The whole space: every file in its place" : "Touched files only: each box goes when nothing has touched it for a while", cx);
   }
   // ---- { }: fewer or more comets (1 up to MAX_COUNT, then all).
-  shownCount() { return this.m.pic ? (this.m.pic.procs ?? []).length : 0; }
+  // The comets drawn now (not the dim ones where they came from).
+  shownCount() { return (this.m.L?.circles ?? []).filter(c => !c.dim).length; }
   fewer(cx) {
-    const n = this.count ?? Math.min(MAX_COUNT, Math.max(1, this.shownCount()));
     if (this.count === 1) { this.m.say("1 comet: the fewest", cx); return; }
-    this.count = Math.max(1, this.count === null ? n : n - 1);
+    // (From all: one fewer than are drawn, so the first { shows a change.)
+    this.count = this.count === null ? Math.min(MAX_COUNT, Math.max(1, this.shownCount() - 1)) : Math.max(1, this.count - 1);
     this.changed(`${this.count} ${this.count === 1 ? "comet" : "comets"} at most`, cx);
   }
   more(cx) {
@@ -117,8 +120,8 @@ export class Filters {
   typeKey(e, cx) {
     if (!this.typing) return false;
     const k = e?.key, ch = e?.key_char;
-    if (k === "escape") { this.typing = false; this.m.refresh({ top: true, hint: true }, cx); return true; }
-    if (k === "enter") { this.typing = false; this.m.refresh({ top: true, hint: true }, cx); return true; }
+    // (Esc or Enter leaves the bar keeping the filter, kept in comet.place now.)
+    if (k === "escape" || k === "enter") { this.typing = false; this.m.nav.save(); this.m.refresh({ top: true, hint: true }, cx); return true; }
     if (k === "backspace") { this.setText(this.find.slice(0, -1), cx); return true; }
     if (typeof ch === "string" && ch.length === 1 && !/[\x00-\x1f\x7f]/.test(ch)) { this.setText(this.find + ch, cx); return true; }
     return true;

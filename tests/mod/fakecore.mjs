@@ -20,6 +20,8 @@
 //   seen --space ID                                  the owner looked
 //   always [ID on|off]                               the spaces watched all the time
 //   settings | settings trail N | settings kind KIND on|off
+//        | settings trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent
+//        | grid-motion on|off   (the comets pass: the answer carries all five; `noView`: an engine before them)
 //   doctor | version
 // MODE: "ok"; "no_engine" (serve isn't running: next and seen fail with
 // no_engine, the rest work: they edit files); "missing" (no comet-core:
@@ -73,7 +75,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
   };
   const core = {
     mode: "ok", old: false, spaces: new Set(spaces), pictures: [], waiting: [], always: new Set(always), sleep: {}, errors: {},
-    settings: { trail: 8, kinds: KINDS.map(k => ({ ...k })) }, calls: [], refused: [], seen: [],
+    settings: { trail: 8, kinds: KINDS.map(k => ({ ...k })), trail_style: "lines", box_life_s: 60, places: "fixed", rank: "busiest", grid_motion: false },
+    noView: false, calls: [], refused: [], seen: [],
     // What a folded folder holds (PATH: its entries, in the picture's order), for --unfold; and the
     // --unfold list of every next call, in order.
     inside: {}, unfolds: [],
@@ -187,8 +190,24 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         return later(ok({ kind: "always", spaces: [...core.always] }));
       }
       if (cmd === "settings") {
-        const s = core.settings, answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })) }));
+        const s = core.settings, view = core.noView ? {} : { trail_style: s.trail_style, box_life_s: s.box_life_s, places: s.places, rank: s.rank, grid_motion: s.grid_motion };
+        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view }));
         if (rest.length === 0) return answer();
+        // (The comets pass's five, contract.md: refused as unknown by an engine before them.)
+        const VIEW = { "trail-style": ["trail_style", { lines: "lines", dots: "dots" }], places: ["places", { fixed: "fixed", packed: "packed" }],
+          rank: ["rank", { busiest: "busiest", recent: "recent" }], "grid-motion": ["grid_motion", { on: true, off: false }] };
+        if (!core.noView && rest.length === 2 && VIEW[rest[0]]) {
+          const [field, values] = VIEW[rest[0]];
+          if (!(rest[1] in values)) return refuse(`settings ${rest[0]} ${Object.keys(values).join("|")}`);
+          s[field] = values[rest[1]];
+          return answer();
+        }
+        if (!core.noView && rest.length === 2 && rest[0] === "box-life") {
+          if (rest[1] === "never") { s.box_life_s = null; return answer(); }
+          if (!/^\d+$/.test(rest[1]) || Number(rest[1]) < 10 || Number(rest[1]) > 3600) return refuse("the box life is 10 to 3600 seconds, or never");
+          s.box_life_s = Number(rest[1]);
+          return answer();
+        }
         if (rest[0] === "trail" && rest.length === 2) {
           if (!/^\d+$/.test(rest[1]) || Number(rest[1]) < 2 || Number(rest[1]) > 50) return refuse("the trail is 2 to 50 files");
           s.trail = Number(rest[1]);
