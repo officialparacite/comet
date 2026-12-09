@@ -365,7 +365,7 @@ fn check_answer(name: &str, pictures: &[Value]) {
 /// The story's moments in the scene (tests/scene.sh, UTC).
 const NVIM_SAVED: &str = "2026-12-08T12:08:56.300Z"; // nvim saved src/main.rs 0.2 s ago
 const CAT_READ: &str = "2026-12-08T12:09:01.000Z"; // cat read the fake key 80 ms ago
-const RUSTC_SCAN: &str = "2026-12-08T12:09:05.310Z"; // rustc reads src/scan.rs
+const RUSTC_SCAN: &str = "2026-12-08T12:09:05.260Z"; // rustc read src/scan.rs 0.4 ms ago
 const SCENE_END: &str = "2026-12-08T12:09:08.707Z"; // the last event: the tests ran
 
 #[test]
@@ -469,14 +469,19 @@ fn replay_the_monitor_opening_late() {
         "2026-12-08T12:09:07.000Z",
         "--at",
         "2026-12-08T12:09:07.500Z",
+        "--at",
+        "2026-12-08T12:09:08.700Z",
     ]);
     let pic = &p[0];
     assert_eq!(pic["space"]["always"], false);
     assert!(file(pic, "src/main.rs").get("did").is_none(), "saved before the monitor opened");
     assert!(pic["alerts"].as_array().unwrap().is_empty());
     assert!(pic["outside"].as_array().unwrap().iter().all(|o| o["sensitive"] != true));
-    // The processes started before are still known, and their family's.
-    assert_eq!(find_proc(pic, "/kiro/bash/cargo")["agent"], "kiro");
+    // Nothing touched a file between 12:09:07 and 12:09:07.5: no circles.
+    assert!(pic["procs"].as_array().unwrap().is_empty());
+    // The processes started before are still known, and their family's: once
+    // cargo's tests touch files, the chain above them is kiro's.
+    assert_eq!(find_proc(&p[1], "/kiro/bash/cargo")["agent"], "kiro");
 }
 
 #[test]
@@ -594,6 +599,49 @@ fn errors_are_json_with_a_code_off_a_terminal() {
 }
 
 #[test]
+fn unchecked_replays_error_paths() {
+    // Each way a replay can be asked wrong says so, with its code, and prints no picture.
+    let fx = |n: &str| repo().join("tests/fixtures").join(n).display().to_string();
+    let dir = comet_core::temp::TempDir::new("replay-errors");
+    let schema2 = dir.path().join("schema2.jsonl");
+    let line = r#"{"schema_version":2,"time":"2026-12-08T12:00:00Z","global_seq_num":1,"process":{"audit_token":{"pid":1},"start_time":"2026-12-08T11:00:00Z","executable":{"path":"/bin/sh"}},"event":{"exit":{"stat":0}}}"#;
+    std::fs::write(&schema2, format!("{line}\n")).unwrap();
+    let outside = dir.path().join("outside.files.json");
+    std::fs::write(&outside, r#"{"files": {"../escape.txt": null}}"#).unwrap();
+    let (scene, herdr) = (fx("mac-scene.jsonl.gz"), fx("mac-scene.herdr.json"));
+    let not_herdr = fx("mac-scene.settings.json");
+    let (schema2, outside) = (schema2.display().to_string(), outside.display().to_string());
+    let missing = dir.path().join("missing.json").display().to_string();
+    let cases: Vec<(Vec<&str>, &str, &str)> = vec![
+        (vec![&scene], "bad_args", "--herdr"),
+        (vec!["--herdr", &herdr], "bad_args", "needs a recording"),
+        (vec![&scene, "--herdr", &missing], "io", "missing.json"),
+        (vec![&scene, "--herdr", &not_herdr], "bad_herdr", "Herdr"),
+        (vec![&scene, "--herdr", &herdr, "--settings", &herdr], "bad_settings", "unknown field"),
+        (vec![&schema2, "--herdr", &herdr], "schema", "schema 2"),
+        (vec![&scene, "--herdr", &herdr, "--space", "nope"], "no_space", "nope"),
+        (vec![&scene, "--herdr", &herdr, "--every", "0.0001"], "bad_args", "thousandth"),
+        (vec![&scene, "--herdr", &herdr, "--every", "often"], "bad_args", "seconds"),
+        (vec![&scene, "--herdr", &herdr, "--at", "noon"], "bad_args", "not a time"),
+        (vec![&scene, "--herdr", &herdr, "--at", "+-1"], "bad_args", "not a time"),
+        (vec![&scene, "--herdr", &herdr, "--open", "+5", "--at", "+1"], "bad_args", "isn't open"),
+        (vec![&scene, "--herdr", &herdr, "--uid", "me"], "bad_args", "number"),
+        (vec![&scene, "--herdr", &herdr, "--files", &outside], "bad_args", "outside the folder"),
+        (vec![&scene, "--herdr", &herdr, "--frobnicate"], "bad_args", "no such option"),
+        (vec![&scene, "--herdr"], "bad_args", "needs a value"),
+    ];
+    for (args, code, says) in cases {
+        let out = Command::new(env!("CARGO_BIN_EXE_comet-core")).arg("replay").args(&args).output().unwrap();
+        assert!(!out.status.success(), "{args:?} worked");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(text.lines().count(), 1, "{args:?}: one line, the error: {text}");
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!((v["kind"].as_str(), v["code"].as_str()), (Some("error"), Some(code)), "{args:?}: {v}");
+        assert!(v["message"].as_str().unwrap().contains(says), "{args:?}: {v}");
+    }
+}
+
+#[test]
 fn always_lists_and_switches_spaces() {
     let dir = comet_core::temp::TempDir::new("always");
     let file = dir.path().join("comet/always.json");
@@ -608,6 +656,33 @@ fn always_lists_and_switches_spaces() {
     assert_eq!(run(&["sp1", "off"])["spaces"], serde_json::json!(["sp2"]));
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(saved, serde_json::json!({"spaces": ["sp2"]}));
+}
+
+#[test]
+fn contract_always_changes_from_many_programs_at_once_all_land() {
+    // RAM's settings window and the monitor's mark may run comet-core at the
+    // same moment: each change lands, and no temp file stays behind.
+    let dir = comet_core::temp::TempDir::new("always-many");
+    let file = dir.path().join("comet/always.json");
+    let kids: Vec<std::process::Child> = (0..12)
+        .map(|i| {
+            Command::new(env!("CARGO_BIN_EXE_comet-core"))
+                .args(["always", &format!("sp{i:02}"), "on", "--file"])
+                .arg(&file)
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for mut k in kids {
+        assert!(k.wait().unwrap().success());
+    }
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let mut got: Vec<String> = serde_json::from_value(saved["spaces"].clone()).unwrap();
+    got.sort();
+    assert_eq!(got, (0..12).map(|i| format!("sp{i:02}")).collect::<Vec<_>>());
+    let names: Vec<String> = std::fs::read_dir(file.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["always.json"]);
 }
 
 // ---------------------------------------------------------------- the story
@@ -657,9 +732,10 @@ fn story(p: &[Value]) {
     assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some("src/main.rs"), &Value::Null, Some("t2")));
     assert!(drawn(saved, nvim) && nvim["running"] == false, "ended 0.2 s ago: dim");
     assert_eq!(file(saved, "src/main.rs")["did"], "write");
-    // 175 files made in target/ by then, and CACHEDIR.TAG, made in the
-    // targetyXLgPh cargo renamed to target.
-    assert_eq!(file(saved, "target")["count"], 176);
+    // 181 files made in target/ by then, and CACHEDIR.TAG, made in the
+    // targetyXLgPh cargo renamed to target (counted by hand from the raw
+    // events, up to 12:08:56.300 itself: a picture holds what came before it).
+    assert_eq!(file(saved, "target")["count"], 182);
     // 12:09:01: cat on the fake key, with one alert.
     let cat = find_proc(cat_read, "/kiro/bash/cat");
     assert_eq!(cat["at"], "$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519");
@@ -683,4 +759,93 @@ fn story(p: &[Value]) {
     for pic in p {
         assert_eq!(pic["missed"], 0);
     }
+}
+
+// ---------------------------------------------------------------- phase 1's fix pass
+
+#[test]
+fn fix_b2_a_picture_shows_what_happened_just_before_it() {
+    // cat read the fake key at 12:09:00.919: a picture 6 ms later shows it
+    // (the merger's 50 ms hold left it out), one 4 ms before doesn't.
+    let p = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.settings.json",
+        "--at",
+        "2026-12-08T12:09:00.915Z",
+        "--at",
+        "2026-12-08T12:09:00.925Z",
+    ]);
+    assert_eq!(p[0]["alerts"].as_array().unwrap().len(), 0);
+    assert_eq!(p[1]["alerts"].as_array().unwrap().len(), 1);
+    assert_eq!(p[1]["at"], 1_796_731_740_925i64);
+}
+
+/// Made-up raw lines for the cleaner, with the temp folder and the login in
+/// the spellings phase 1's cleaner missed.
+fn raw_line(seq: u64, pid: i64, ppid: i64, event: &str) -> String {
+    format!(
+        r#"{{"schema_version":1,"time":"2026-12-08T12:00:00.{seq:06}Z","global_seq_num":{seq},"seq_num":{seq},"process":{{"audit_token":{{"pid":{pid},"ruid":501,"euid":501,"auid":501}},"ppid":{ppid},"original_ppid":{ppid},"start_time":"2026-12-08T11:00:00Z","executable":{{"path":"/bin/sh"}}}},"event":{event}}}"#
+    )
+}
+
+fn scrub_dir(lines: &[String]) -> (comet_core::temp::TempDir, scrub::Options) {
+    let dir = comet_core::temp::TempDir::new("scrub-spell");
+    let words = dir.path().join("words");
+    std::fs::write(&words, "acmecorp\n").unwrap();
+    let raw = dir.path().join("raw.jsonl");
+    std::fs::write(&raw, lines.join("\n") + "\n").unwrap();
+    let out = dir.path().join("out.jsonl");
+    let mut o = fake_cleaner(&raw, &out, &words);
+    o.tmp = Some("/private/var/folders/zz/abc123def/T".into());
+    o.pids = vec![100];
+    (dir, o)
+}
+
+#[test]
+fn fix_b7_the_cleaner_swaps_every_spelling() {
+    let open = |p: &str| format!(r#"{{"open":{{"fflag":1,"file":{{"path":"{p}"}}}}}}"#);
+    let lines = vec![
+        raw_line(1, 100, 1, &open("/private/var/folders/zz/abc123def/C/com.example.cache/db")),
+        raw_line(2, 100, 1, &open("/private/var/folders/zz/abc123def/0/com.example.x/y")),
+        raw_line(
+            3,
+            100,
+            1,
+            r#"{"exec":{"env":[],"args":["tool","--dir=/var/folders/zz/abc123def/T/w","--url=file:%2Fprivate%2Fvar%2Ffolders%2Fzz%2Fabc123def%2FT%2Fs","--h=%2fUsers%2fjdoe%2f.config","--swap=%private%var%folders%zz%abc123def%C%x"],"target":{"audit_token":{"pid":100},"start_time":"2026-12-08T11:00:00Z","executable":{"path":"/usr/bin/tool"}}}}"#,
+        ),
+        raw_line(4, 100, 1, &open("/Users/jdoe/Projects/JDoe-notes.txt")),
+    ];
+    let (_dir, o) = scrub_dir(&lines);
+    scrub::scrub(&o).unwrap();
+    let got = std::fs::read_to_string(&o.out).unwrap();
+    for gone in ["abc123def", "jdoe", "JDoe", "/zz/"] {
+        assert!(!got.contains(gone), "{gone} left in:\n{got}");
+    }
+    for kept in [
+        "/private/var/folders/00/owner/C/com.example.cache/db",
+        "/private/var/folders/00/owner/0/com.example.x/y",
+        "--dir=/var/folders/00/owner/T/w",
+        "file:%2Fprivate%2Fvar%2Ffolders%2F00%2Fowner%2FT%2Fs",
+        "--h=%2fUsers%2fowner%2f.config",
+        "--swap=%private%var%folders%00%owner%C%x",
+        "/Users/owner/Projects/owner-notes.txt",
+    ] {
+        assert!(got.contains(kept), "no {kept} in:\n{got}");
+    }
+}
+
+#[test]
+fn fix_b7_the_cleaner_refuses_to_keep_the_folder_id() {
+    // The id alone, in a spelling no rule knows: no output, and why.
+    let lines = vec![raw_line(1, 100, 1, r#"{"exec":{"env":[],"args":["tool","--key=ABC123DEF"],"target":{"audit_token":{"pid":100},"start_time":"2026-12-08T11:00:00Z","executable":{"path":"/usr/bin/tool"}}}}"#)];
+    let (_dir, o) = scrub_dir(&lines);
+    let err = scrub::scrub(&o).unwrap_err();
+    assert!(err.message.contains("temp folder"), "{}", err.message);
+    assert!(err.at.as_deref().is_some_and(|a| a.ends_with(":1")), "{:?}", err.at);
+    assert!(!o.out.exists(), "nothing written");
 }

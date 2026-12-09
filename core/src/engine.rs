@@ -20,7 +20,7 @@ pub struct Config {
     pub home: String,
     pub tmp: String,
     /// The owner's uid: other users' events are dropped. None: learn it from
-    /// the first event of a terminal's shell (a replay's recording).
+    /// a terminal's shell (a replay's recording).
     pub uid: Option<u32>,
 }
 
@@ -46,6 +46,21 @@ pub struct Engine {
     /// With exact changes on: the files each process opened to write, which
     /// a close saying "modified" makes written.
     pending: HashMap<Pidx, HashSet<String>>,
+}
+
+/// The rules' context for the watched spaces (fields borrowed one by one, so
+/// the spaces can be changed meanwhile).
+macro_rules! ctx {
+    ($e:expr) => {
+        Ctx {
+            home: &$e.home,
+            tmp: &$e.tmp,
+            library: &$e.library,
+            sensitive: &$e.sensitive,
+            half_life_ns: $e.settings.half_life_s * NS_PER_S as f64,
+            trail: $e.settings.trail,
+        }
+    };
 }
 
 impl Engine {
@@ -86,17 +101,12 @@ impl Engine {
     }
 
     /// Starts watching a space from `at`, with its project's files listed.
-    /// Its families' processes known so far are its members from the start.
+    /// Its families' processes get their circles as they touch files.
     pub fn watch(&mut self, space: usize, listing: Listing, at: i64) {
         if self.watched(space).is_some() {
             return;
         }
-        let mut w = Watched::new(space, self.herdr.spaces[space].key.clone(), listing, at, self.missed);
-        for p in 0..self.procs.list.len() {
-            if self.family_space(p) == Some(space) {
-                w.join(p);
-            }
-        }
+        let w = Watched::new(space, self.herdr.spaces[space].key.clone(), listing, at, self.missed, &self.sensitive);
         self.watched.push(w);
     }
 
@@ -134,13 +144,11 @@ impl Engine {
         self.clock = self.clock.max(e.time);
         self.taken += 1;
         let pr = &e.proc;
-        match self.uid {
-            None if self.herdr.terminals.iter().any(|t| t.shell == pr.pid) => self.uid = Some(pr.ruid),
-            Some(uid) if pr.ruid != uid && pr.euid != uid && pr.auid != uid => {
+        if let Some(uid) = self.uid {
+            if pr.ruid != uid && pr.euid != uid && pr.auid != uid {
                 self.others += 1;
                 return;
             }
-            _ => {}
         }
         let before = self.procs.list.len();
         let p = self.procs.get(pr);
@@ -148,16 +156,23 @@ impl Engine {
         let exact = self.settings.on("close");
         match &e.what {
             What::Fork { child } => {
-                self.procs.fork(p, child);
+                let (child, reparented) = self.procs.fork(p, child);
+                if reparented {
+                    self.moved(child);
+                }
             }
             What::Exec { exe, args } => {
-                self.procs.exec(p, exe, args);
+                if self.procs.exec(p, exe, args) {
+                    self.moved(p);
+                }
                 self.touched_family(p);
             }
             What::Exit => {
                 self.procs.exit(p, t);
                 self.pending.remove(&p);
-                self.touched_family(p);
+                for w in &mut self.watched {
+                    w.ended(p);
+                }
             }
             What::Open { path, write, node } => {
                 if is_file(*node) {
@@ -196,12 +211,20 @@ impl Engine {
                 Node::Other => {}
                 _ => {
                     let fam = self.family_space(p);
+                    let ctx = ctx!(self);
                     for w in &mut self.watched {
-                        w.delete(path, fam == Some(w.space), t);
+                        w.delete(&ctx, &self.procs, p, fam == Some(w.space), path, t);
                     }
                 }
             },
-            What::Link { to, .. } => self.file(p, to, Act::New, t),
+            What::Link { from, to } => {
+                let fam = self.family_space(p);
+                let ctx = ctx!(self);
+                for w in &mut self.watched {
+                    let family = fam == Some(w.space);
+                    w.link(&ctx, &self.procs, p, family, from, to, t);
+                }
+            }
             What::Clone { from, to } => {
                 self.file(p, from, Act::Read, t);
                 self.file(p, to, Act::New, t);
@@ -217,12 +240,10 @@ impl Engine {
             }
             What::Other(_) => {}
         }
-        // New processes join their family's space.
-        for i in before..self.procs.list.len() {
-            if let Some(s) = self.family_space(i) {
-                if let Some(w) = self.watched_mut(s) {
-                    w.join(i);
-                }
+        // A replay learns the owner's uid from the first terminal shell it meets.
+        if self.uid.is_none() {
+            if let Some(root) = (before..self.procs.list.len()).find(|&i| self.procs.list[i].root) {
+                self.uid = Some(if root == p { pr.ruid } else { self.child_uid(e).unwrap_or(pr.ruid) });
             }
         }
         let clock = self.clock;
@@ -231,9 +252,27 @@ impl Engine {
         }
     }
 
+    /// A forked child's ruid, from the fork event.
+    fn child_uid(&self, e: &Event) -> Option<u32> {
+        match &e.what {
+            What::Fork { child } => Some(child.ruid),
+            _ => None,
+        }
+    }
+
+    /// Process `p` runs another program, or its parent became known: in each
+    /// space where it has a circle, it moves to the one it belongs in now.
+    fn moved(&mut self, p: Pidx) {
+        let fam = self.family_space(p);
+        let trail = self.settings.trail;
+        for w in &mut self.watched {
+            w.moved(&self.procs, p, fam == Some(w.space), trail);
+        }
+    }
+
     fn touched_family(&mut self, p: Pidx) {
-        if let Some(s) = self.family_space(p) {
-            if let Some(w) = self.watched_mut(s) {
+        for w in &mut self.watched {
+            if w.stands(p) {
                 w.changed();
             }
         }
@@ -241,14 +280,7 @@ impl Engine {
 
     fn file(&mut self, p: Pidx, path: &str, act: Act, t: i64) {
         let fam = self.family_space(p);
-        let ctx = Ctx {
-            home: &self.home,
-            tmp: &self.tmp,
-            library: &self.library,
-            sensitive: &self.sensitive,
-            half_life_ns: self.settings.half_life_s * NS_PER_S as f64,
-            trail: self.settings.trail,
-        };
+        let ctx = ctx!(self);
         for w in &mut self.watched {
             let family = fam == Some(w.space);
             if family || w.inside(path).is_some() {
@@ -270,20 +302,22 @@ impl Engine {
     }
 
     fn rename(&mut self, p: Pidx, from: &str, to: &str, existed: bool, node: Node, t: i64) {
-        let half = self.settings.half_life_s * NS_PER_S as f64;
         let folder = node == Node::Folder
             || self.watched.iter().any(|w| w.inside(from).and_then(|f| w.listing.find(f)).is_some_and(|n| w.listing.nodes[n].folder));
-        // Whether each space had a box at the new name before.
-        let there: Vec<bool> = self.watched.iter().map(|w| w.inside(to).is_some_and(|d| w.listing.find(d).is_some())).collect();
-        if !folder {
-            self.file(p, to, if existed { Act::Write } else { Act::New }, t);
-        }
-        for (i, w) in self.watched.iter_mut().enumerate() {
-            let (f, d) = (w.inside(from).map(str::to_string), w.inside(to).map(str::to_string));
-            match (f, d) {
-                (Some(f), Some(d)) => w.rename_inside(&f, &d, existed || there[i], t, half),
-                (Some(f), None) => w.moved_out(&f, t),
-                _ => {}
+        let fam = self.family_space(p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let family = fam == Some(w.space);
+            if !folder {
+                w.rename_file(&ctx, &self.procs, p, family, from, to, existed, t);
+                continue;
+            }
+            // A folder moves with everything in it; it isn't a touch.
+            match (w.inside(from).map(str::to_string), w.inside(to).map(str::to_string)) {
+                (Some(f), Some(d)) => w.folder_moved(&f, &d, &self.sensitive),
+                (Some(f), None) => w.folder_gone(&f, t),
+                (None, Some(d)) => w.folder_moved_in(&d, to, &self.sensitive),
+                (None, None) => {}
             }
         }
     }
@@ -296,7 +330,9 @@ impl Engine {
         }
     }
 
-    pub fn picture(&self, space: usize, now: i64) -> Option<Picture> {
+    /// The picture of a watched space at `now`, with the folders in `unfold`
+    /// listed file by file (`next --unfold`).
+    pub fn picture(&self, space: usize, now: i64, unfold: &[String]) -> Option<Picture> {
         let w = self.watched(space)?;
         let inp = Inputs {
             herdr: &self.herdr,
@@ -308,13 +344,13 @@ impl Engine {
             always: self.is_always(space),
             missed: self.missed,
         };
-        Some(picture::picture(w, &inp, now))
+        Some(picture::picture(w, &inp, now, unfold))
     }
 }
 
 /// Only files are touched: a folder opened (to list it, or as the place
 /// other paths start from) or a device (/dev/null, /dev/tty) isn't one. A
-/// path with no `stat` is taken as a file.
+/// symbolic link is a file of its own; a path with no `stat` is taken as one.
 fn is_file(node: Node) -> bool {
-    matches!(node, Node::File | Node::Unknown)
+    matches!(node, Node::File | Node::Link | Node::Unknown)
 }

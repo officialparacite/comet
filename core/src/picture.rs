@@ -6,7 +6,7 @@
 use crate::herdr::Herdr;
 use crate::listing::{Nid, ROOT};
 use crate::procs::{Pidx, Procs};
-use crate::space::{circle_key, display, parent_circle, CircleKey, Spot, Watched, GONE_NS, KEEP_NS};
+use crate::space::{display, Spot, Watched, GONE_NS, KEEP_NS};
 use crate::time::{ms, NS_PER_S};
 use crate::touch::{round2, Did, Touched, Who, WHO};
 use serde::Serialize;
@@ -131,6 +131,9 @@ pub struct AlertEntry {
     pub path: String,
     pub proc: String,
     pub at: i64,
+    /// A sensitive file moved or linked to `path`: where it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
 }
 
 pub struct Inputs<'a> {
@@ -162,9 +165,24 @@ struct Build<'a> {
     named: HashSet<usize>,
     /// The boxes the picture has, by spot (what trails and circles point at).
     paths: HashMap<Spot, String>,
+    /// Folded folders the monitor unfolded (`next --unfold`): drawn file by file.
+    open: HashSet<Nid>,
 }
 
 impl Build<'_> {
+    /// Is folder `n` drawn folded in this picture?
+    fn folded(&self, n: Nid) -> bool {
+        self.w.listing.folded(n) && !self.open.contains(&n)
+    }
+
+    /// The box a file is drawn in: the outermost folder drawn folded above
+    /// it, or itself (an outside file: its own, or its group's).
+    fn shown(&self, s: Spot) -> Spot {
+        match s {
+            Spot::In(n) => Spot::In(self.w.listing.shown_by(n, |k| self.folded(k))),
+            out => out,
+        }
+    }
     fn who(&mut self, who: &[Who]) -> Option<Vec<(String, Did, u32, i64)>> {
         if who.is_empty() {
             return None;
@@ -189,7 +207,7 @@ impl Build<'_> {
             }
             let path = l.path(k);
             if !node.folder {
-                let mut e = Entry { path: path.clone(), gone: node.gone.map(ms), ..Default::default() };
+                let mut e = Entry { path: path.clone(), gone: node.gone.map(ms), sensitive: node.sensitive, ..Default::default() };
                 if let Some(t) = node.state.as_deref() {
                     e.did = Some(t.did);
                     e.last = Some(ms(t.last));
@@ -200,8 +218,8 @@ impl Build<'_> {
                 out.push(e);
                 continue;
             }
-            if l.folded(k) {
-                out.push(self.folded(k, path));
+            if self.folded(k) {
+                out.push(self.folded_entry(k, path));
                 continue;
             }
             let at = out.len();
@@ -227,7 +245,7 @@ impl Build<'_> {
             .sum()
     }
 
-    fn folded(&mut self, n: Nid, path: String) -> Entry {
+    fn folded_entry(&mut self, n: Nid, path: String) -> Entry {
         let l = &self.w.listing;
         let mut files = Vec::new();
         l.files_under(n, &mut files);
@@ -281,25 +299,26 @@ impl Build<'_> {
         let (home, tmp) = (self.inp.home, self.inp.tmp);
         let mut boxes: Vec<(bool, usize, Entry)> = Vec::new();
         let mut done_groups = HashSet::new();
+        // An outside box shows while it has a history (a sensitive one always).
+        let now = self.now;
+        let drawn = |m: usize| showing(w.out[m].gone, now) && (w.out[m].state.is_some() || w.out[m].sensitive);
         for (o, f) in w.out.iter().enumerate() {
-            if !showing(f.gone, self.now) {
+            if !drawn(o) || f.group.is_some_and(|g| done_groups.contains(&g)) {
                 continue;
             }
             let members: Vec<usize> = match f.group {
-                Some(g) => w.groups[g].members.iter().copied().filter(|&m| showing(w.out[m].gone, self.now)).collect(),
+                Some(g) => w.groups[g].members.iter().copied().filter(|&m| drawn(m)).collect(),
                 None => vec![o],
             };
             if members.len() > 1 {
                 let g = f.group.unwrap();
-                if !done_groups.insert(g) {
-                    continue;
-                }
+                done_groups.insert(g);
                 let path = display(&w.groups[g].path, home, tmp);
                 let mut e = Entry { path: path.clone(), count: Some(members.len()), ..Default::default() };
                 let (mut score, mut did, mut last) = (0.0, Did::Read, i64::MIN);
                 let mut who: HashMap<usize, Who> = HashMap::new();
                 for &m in &members {
-                    let t = &w.out[m].state;
+                    let Some(t) = &w.out[m].state else { continue };
                     score += t.score_now(self.now, self.inp.half_life_ns);
                     did = did.max(t.did);
                     last = last.max(t.last);
@@ -320,18 +339,14 @@ impl Build<'_> {
                 e.who = self.who(&who);
                 boxes.push((false, o, e));
             } else {
-                let t = &f.state;
                 let path = display(&f.path, home, tmp);
-                let e = Entry {
-                    path: path.clone(),
-                    did: Some(t.did),
-                    last: Some(ms(t.last)),
-                    score: Some(round2(t.score_now(self.now, self.inp.half_life_ns))),
-                    sensitive: f.sensitive,
-                    gone: f.gone.map(ms),
-                    who: self.who(&t.who),
-                    ..Default::default()
-                };
+                let mut e = Entry { path: path.clone(), sensitive: f.sensitive, gone: f.gone.map(ms), ..Default::default() };
+                if let Some(t) = &f.state {
+                    e.did = Some(t.did);
+                    e.last = Some(ms(t.last));
+                    e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
+                    e.who = self.who(&t.who);
+                }
                 self.paths.insert(Spot::Out(o), path);
                 boxes.push((f.sensitive, o, e));
             }
@@ -341,9 +356,13 @@ impl Build<'_> {
     }
 }
 
-/// The picture of watched space `w` at `now`.
-pub fn picture(w: &Watched, inp: &Inputs, now: i64) -> Picture {
-    let mut b = Build { w, inp, now, named: HashSet::new(), paths: HashMap::new() };
+/// The picture of watched space `w` at `now`. `unfold`: folders the monitor
+/// unfolded (as the picture spells them, `target/debug`), listed file by
+/// file this time instead of folded; nothing is kept about them.
+pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Picture {
+    let open: HashSet<Nid> =
+        unfold.iter().filter_map(|p| w.listing.find(p.trim_end_matches('/'))).filter(|&n| w.listing.nodes[n].folder).collect();
+    let mut b = Build { w, inp, now, named: HashSet::new(), paths: HashMap::new(), open };
     let mut files = Vec::new();
     b.files(ROOT, &mut files);
     let outside = b.outside();
@@ -356,7 +375,7 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64) -> Picture {
                 Spot::In(n) => w.listing.path(n),
                 Spot::Out(o) => display(&w.out[o].path, inp.home, inp.tmp),
             };
-            AlertEntry { path, proc: w.circles[a.circle].id.clone(), at: ms(a.at) }
+            AlertEntry { path, proc: w.circles[a.circle].id.clone(), at: ms(a.at), from: a.from.clone() }
         })
         .collect();
     let unseen = w.alerts.iter().filter(|a| a.at > w.seen).count();
@@ -384,150 +403,102 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64) -> Picture {
 
 /// The circles: every one with a process running or ended in the last
 /// KEEP_NS, those a box or an alert names (the record of an always-on
-/// space), and the ones above them, oldest first.
+/// space), and the ones above them, oldest first. A circle stands only for
+/// programs that touched a file, or have a circle below them that did (the
+/// owner's decision 2); its count is those running now or ended in the last
+/// KEEP_NS (decision 3).
 fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
     let ps = inp.procs;
-    let mut members: HashMap<CircleKey, Vec<Pidx>> = HashMap::new();
-    for &p in &w.members {
-        members.entry(circle_key(ps, p)).or_default().push(p);
-    }
-    let mut want: Vec<CircleKey> = members
-        .iter()
-        .filter(|(_, m)| m.iter().any(|&p| ps.shown(p, now, KEEP_NS)))
-        .map(|(k, _)| k.clone())
-        .collect();
-    for &c in &b.named {
-        want.push(w.circles[c].key.clone());
-    }
-    let mut seen: HashSet<CircleKey> = HashSet::new();
+    let mut want: Vec<usize> = (0..w.circles.len()).filter(|&c| w.circles[c].procs.iter().any(|&p| ps.shown(p, now, KEEP_NS))).collect();
+    want.extend(b.named.iter().copied());
+    let mut seen: HashSet<usize> = HashSet::new();
     let mut i = 0;
     while i < want.len() {
-        let k = want[i].clone();
+        let c = want[i];
         i += 1;
-        if !seen.insert(k.clone()) {
-            continue;
-        }
-        if let Some(up) = parent_circle(&k) {
-            want.push(up.to_string());
+        if seen.insert(c) {
+            if let Some(up) = w.circles[c].parent {
+                want.push(up);
+            }
         }
     }
     let mut out = Vec::new();
-    for k in seen {
-        let all = members.get(&k).cloned().unwrap_or_default();
-        let circle = w.find_circle(&k).map(|c| &w.circles[c]);
-        if all.is_empty() && circle.is_none() {
-            continue;
-        }
-        let now_members: Vec<Pidx> = all.iter().copied().filter(|&p| ps.shown(p, now, KEEP_NS)).collect();
-        // No process runs this program now (they ended long ago, or exec'd
-        // another): the circle is a record of the ones that touched files as it.
-        let renamed = all.is_empty();
-        let group: Vec<Pidx> = if !now_members.is_empty() {
-            now_members
-        } else if !all.is_empty() {
-            all
-        } else {
-            circle.map(|c| c.touchers.clone()).unwrap_or_default()
-        };
-        let running = !renamed && group.iter().any(|&p| ps.list[p].ended.is_none());
-        let rep = group.iter().copied().max_by_key(|&p| (ps.list[p].start, p));
-        let (pid, argv, terminal) = match rep {
-            Some(p) => (ps.list[p].pid, ps.list[p].argv.clone(), ps.list[p].terminal),
-            None => (0, Vec::new(), None),
-        };
-        let name = match k.rsplit_once('/') {
-            Some((_, n)) => n.to_string(),
-            None => rep.map(|p| ps.list[p].name.clone()).unwrap_or_default(),
-        };
-        let ended = if running || group.iter().any(|&p| ps.list[p].ended.is_none()) {
-            None
-        } else {
-            group.iter().filter_map(|&p| ps.list[p].ended).max().map(ms)
-        };
+    for c in seen {
+        let circle = &w.circles[c];
+        let shown: Vec<Pidx> = circle.procs.iter().copied().filter(|&p| ps.shown(p, now, KEEP_NS)).collect();
+        // None shown now: the circle is a record of the ones it stood for.
+        let group: &[Pidx] = if shown.is_empty() { &circle.procs } else { &shown };
+        let Some(rep) = group.iter().copied().max_by_key(|&p| (ps.list[p].start, p)) else { continue };
+        let running = shown.iter().any(|&p| ps.list[p].ended.is_none());
+        let r = &ps.list[rep];
+        let name = if circle.top { r.name.clone() } else { circle.name.clone() };
+        let ended = if running { None } else { group.iter().filter_map(|&p| ps.list[p].ended).max().map(ms) };
         let started = group.iter().map(|&p| ps.list[p].start).min().map(ms).unwrap_or(0);
-        let outsider = match circle {
-            Some(c) => c.outsider,
-            None => terminal.is_none_or(|t| inp.herdr.terminals[t].space != Some(w.space)),
-        };
-        let (term, tab, agent) = match terminal.filter(|_| !outsider) {
+        let (term, tab, agent) = match r.terminal.filter(|_| !circle.outsider) {
             Some(t) => {
                 let t = &inp.herdr.terminals[t];
                 (Some(t.address.clone()), t.tab.clone(), t.agent.clone())
             }
             None => (None, None, None),
         };
-        let mut e = ProcEntry {
-            id: k.clone(),
-            pid,
+        let stats = w.stats(c);
+        // The trail through the boxes the picture has, one dot a box.
+        let mut trail: Vec<(String, i64)> = Vec::new();
+        for s in &circle.trail {
+            let Some(path) = b.paths.get(&b.shown(s.spot)).or_else(|| b.paths.get(&s.spot)) else { continue };
+            match trail.last_mut() {
+                Some(last) if &last.0 == path => last.1 = last.1.max(ms(s.at)),
+                _ => trail.push((path.clone(), ms(s.at))),
+            }
+        }
+        if trail.len() > inp.trail {
+            trail.drain(..trail.len() - inp.trail);
+        }
+        let mut last30 = Last30 { read: vec![0; 30], written: vec![0; 30] };
+        let sec = now.div_euclid(NS_PER_S);
+        for &(s, r, wr) in &stats.secs {
+            let age = sec - s;
+            if (0..30).contains(&age) {
+                last30.read[29 - age as usize] += r;
+                last30.written[29 - age as usize] += wr;
+            }
+        }
+        let mut files: HashMap<String, (u32, i64)> = HashMap::new();
+        for (&spot, &(n, t)) in &stats.boxes {
+            let Some(path) = b.paths.get(&b.shown(spot)).or_else(|| b.paths.get(&spot)) else { continue };
+            let f = files.entry(path.clone()).or_insert((0, t));
+            f.0 += n;
+            f.1 = f.1.max(t);
+        }
+        let mut files: Vec<(String, u32, i64)> = files.into_iter().map(|(p, (n, t))| (p, n, ms(t))).collect();
+        files.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+        files.truncate(PROC_FILES);
+        let outs = |set: &HashSet<Spot>| set.iter().filter(|s| matches!(s, Spot::Out(_))).count() as u32;
+        out.push(ProcEntry {
+            id: circle.id.clone(),
+            pid: r.pid,
             name,
-            argc: argv.len(),
-            argv: short_args(&argv),
+            argc: r.argv.len(),
+            argv: short_args(&r.argv),
             terminal: term,
             tab,
             agent,
-            parent: parent_circle(&k).map(str::to_string),
+            parent: circle.parent.map(|u| w.circles[u].id.clone()),
             running,
             started,
             ended,
-            // §2's count bubble: the processes it stands for now (running, or just ended).
-            count: group.len().max(1),
-            at: None,
-            trail: Vec::new(),
-            read: 0,
-            written: 0,
-            read_out: 0,
-            written_out: 0,
-            last30: Last30 { read: vec![0; 30], written: vec![0; 30] },
-            files: Vec::new(),
-            outside: outsider,
-        };
-        if let Some(c) = circle {
-            // The trail through the boxes the picture has, one dot a box.
-            let mut trail: Vec<(String, i64)> = Vec::new();
-            for &(spot, _, t) in &c.trail {
-                let Some(path) = b.paths.get(&w.shown(spot)).or_else(|| b.paths.get(&spot)) else { continue };
-                match trail.last_mut() {
-                    Some(last) if &last.0 == path => last.1 = last.1.max(ms(t)),
-                    _ => trail.push((path.clone(), ms(t))),
-                }
-            }
-            if trail.len() > inp.trail {
-                trail.drain(..trail.len() - inp.trail);
-            }
-            e.at = trail.last().map(|s| s.0.clone());
-            e.trail = if outsider { Vec::new() } else { trail };
-            e.read = c.read.len();
-            e.written = c.written.len();
-            e.read_out = c.read_out;
-            e.written_out = c.written_out;
-            let sec = now.div_euclid(NS_PER_S);
-            for &(s, r, wr) in &c.secs {
-                let age = sec - s;
-                if (0..30).contains(&age) {
-                    e.last30.read[29 - age as usize] += r;
-                    e.last30.written[29 - age as usize] += wr;
-                }
-            }
-            let mut files: HashMap<String, (u32, i64)> = HashMap::new();
-            for (&spot, &(n, t)) in &c.files {
-                let Some(path) = b.paths.get(&w.shown(spot)).or_else(|| b.paths.get(&spot)) else { continue };
-                let f = files.entry(path.clone()).or_insert((0, t));
-                f.0 += n;
-                f.1 = f.1.max(t);
-            }
-            let mut files: Vec<(String, u32, i64)> = files.into_iter().map(|(p, (n, t))| (p, n, ms(t))).collect();
-            files.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
-            files.truncate(PROC_FILES);
-            e.files = files;
-        }
-        out.push(e);
-    }
-    // A parent the picture doesn't list (an outsider's) isn't named.
-    let ids: HashSet<String> = out.iter().map(|e| e.id.clone()).collect();
-    for e in &mut out {
-        if e.parent.as_ref().is_some_and(|p| !ids.contains(p)) {
-            e.parent = None;
-        }
+            // §2's count bubble: the programs it stands for now.
+            count: shown.len(),
+            at: trail.last().map(|s| s.0.clone()),
+            trail: if circle.outsider { Vec::new() } else { trail },
+            read: stats.read.len(),
+            written: stats.written.len(),
+            read_out: outs(&stats.read),
+            written_out: outs(&stats.written),
+            last30,
+            files,
+            outside: circle.outsider,
+        });
     }
     out.sort_by(|a, b| a.started.cmp(&b.started).then_with(|| a.id.cmp(&b.id)));
     out

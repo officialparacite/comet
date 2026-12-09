@@ -79,6 +79,8 @@ pub struct Options {
     pub home: Option<String>,
     pub tmp: Option<String>,
     pub uid: Option<u32>,
+    /// Folders listed file by file in every picture (as `next --unfold`).
+    pub unfold: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -235,8 +237,9 @@ pub fn run(o: &Options) -> Result<Run> {
     }
     let mut prints: Vec<i64> = o.at.iter().map(|w| w.at(first)).collect();
     if let Some(every) = o.every {
-        if every.is_nan() || every.is_infinite() || every <= 0.0 {
-            return Err(Error::new(Code::BadArgs, "--every wants seconds above 0"));
+        // Under a millisecond, the steps would round to nothing (and never end).
+        if every.is_nan() || every.is_infinite() || every < 0.001 {
+            return Err(Error::new(Code::BadArgs, "--every wants seconds, a thousandth at least"));
         }
         let step = (every * NS_PER_S as f64) as i64;
         let mut t = first + step;
@@ -280,8 +283,10 @@ pub fn run(o: &Options) -> Result<Run> {
     let mut next_action = 0;
     let do_actions = |upto: i64, engine: &mut Engine, merger: &mut Merger, ready: &mut Vec<Event>, pictures: &mut Vec<Picture>, next: &mut usize, listing: &mut Option<Listing>| -> Result<()> {
         while *next < actions.len() && actions[*next].0 <= upto {
+            // A moment T is done once the clock passed T and the merger's
+            // hold: every line from before T that came in time is in.
             let t = actions[*next].0;
-            merger.ready(t, ready);
+            merger.ready(t.saturating_add(WINDOW_NS), ready);
             for e in ready.drain(..) {
                 engine.take(&e);
             }
@@ -295,7 +300,7 @@ pub fn run(o: &Options) -> Result<Run> {
                 }
                 Action::Seen => engine.seen(space, t),
                 Action::Print => {
-                    let p = engine.picture(space, t).ok_or_else(|| {
+                    let p = engine.picture(space, t, &o.unfold).ok_or_else(|| {
                         Error::new(Code::BadArgs, format!("the monitor isn't open at {}", time::fmt_ms(time::ms(t)))).help("--open says when it opens")
                     })?;
                     pictures.push(p);
@@ -306,7 +311,7 @@ pub fn run(o: &Options) -> Result<Run> {
         Ok(())
     };
     while let Some(std::cmp::Reverse((arrived, f))) = heads.pop() {
-        do_actions(arrived - 1, &mut engine, &mut merger, &mut ready, &mut pictures, &mut next_action, &mut listing)?;
+        do_actions(arrived - WINDOW_NS - 1, &mut engine, &mut merger, &mut ready, &mut pictures, &mut next_action, &mut listing)?;
         let e = next[f].take().expect("a line");
         next[f] = iters[f].next();
         if let Some(n) = &next[f] {

@@ -35,6 +35,7 @@ Herdr space for comet's monitor to draw.
         --home DIR          the recording's home folder (/Users/owner)
         --tmp DIR           its temp folder (/private/var/folders/00/owner/T)
         --uid N             the owner's uid (the terminals' shells' uid)
+        --unfold PATH       a folded folder listed file by file (any number)
         --pretty            pictures on several lines each
         --stats             how fast it went, on stderr
       TIME: +SECONDS after the first event (+7.5), a time
@@ -104,6 +105,7 @@ fn replay_cmd(args: &[String]) -> Result<()> {
             "--seen" => o.seen.push(When::parse(&value()?)?),
             "--home" => o.home = Some(value()?),
             "--tmp" => o.tmp = Some(value()?),
+            "--unfold" => o.unfold.push(value()?),
             "--uid" => {
                 let v = value()?;
                 o.uid = Some(v.parse().map_err(|_| Error::new(Code::BadArgs, format!("--uid wants a number, not {v}")))?);
@@ -157,26 +159,13 @@ fn always_cmd(args: &[String]) -> Result<()> {
     }
     let path = match file {
         Some(f) => f,
-        None => {
-            let dir = match std::env::var_os("COMET_CONFIG") {
-                Some(d) => PathBuf::from(d),
-                None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/comet"),
-            };
-            dir.join("always.json")
-        }
+        None => comet_core::settings::config_dir().join("always.json"),
     };
-    let mut a = Always::load(&path)?;
-    match rest.as_slice() {
-        [] => {}
-        [id, on] if on == "on" || on == "off" => {
-            a.set(id, on == "on");
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| comet_core::err::io(&dir.display().to_string(), e))?;
-            }
-            a.save(&path)?;
-        }
+    let a = match rest.as_slice() {
+        [] => Always::load(&path)?,
+        [id, on] if on == "on" || on == "off" => Always::change(&path, id, on == "on")?,
         _ => return Err(Error::new(Code::BadArgs, "comet-core always [ID on|off]")),
-    }
+    };
     println!("{}", json!({"comet": 1, "kind": "always", "spaces": a.spaces}));
     Ok(())
 }

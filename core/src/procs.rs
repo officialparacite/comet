@@ -41,13 +41,17 @@ pub struct Process {
 pub struct Procs {
     pub list: Vec<Process>,
     by_key: HashMap<(i32, i64), Pidx>,
-    /// The process each pid is now (until it ends).
-    live: HashMap<i32, Pidx>,
+    /// The newest process seen with each pid, running or ended: a parent is
+    /// found by its pid and a start no later than its child's.
+    newest: HashMap<i32, Pidx>,
     /// Terminal shells' pids, and the programs in front of them (an agent
     /// started from the shell), to their terminals.
     shells: HashMap<i32, usize>,
     fronts: HashMap<i32, usize>,
-    /// Each terminal's shell once seen.
+    /// When each terminal was made (nanoseconds): its shell started then or later.
+    created: Vec<i64>,
+    /// Each terminal's shell once seen. A terminal has one: a process given
+    /// the pid of a shell that ended is someone else.
     roots: HashMap<usize, Pidx>,
 }
 
@@ -64,6 +68,7 @@ impl Procs {
             if let Some(f) = t.foreground {
                 p.fronts.insert(f, i);
             }
+            p.created.push(t.created_ms * crate::time::NS_PER_MS);
         }
         p
     }
@@ -78,8 +83,22 @@ impl Procs {
         if let Some(&i) = self.by_key.get(&(p.pid, p.start)) {
             return i;
         }
-        let parent = self.live.get(&p.ppid).copied().filter(|&i| self.list[i].ended.is_none());
+        let parent = self.parent_of(p);
         self.make(p, parent, Vec::new())
+    }
+
+    /// The process with `p`'s parent's pid that was running when `p` started.
+    fn parent_of(&self, p: &event::Proc) -> Option<Pidx> {
+        let &i = self.newest.get(&p.ppid)?;
+        let q = &self.list[i];
+        (q.start <= p.start && q.ended.is_none_or(|e| e >= p.start)).then_some(i)
+    }
+
+    /// The terminal whose shell `p` is: its pid, a start no earlier than the
+    /// terminal, and no shell seen for it before.
+    fn shell_of(&self, p: &event::Proc) -> Option<usize> {
+        let &t = self.shells.get(&p.pid)?;
+        (!self.roots.contains_key(&t) && p.start >= self.created[t]).then_some(t)
     }
 
     fn make(&mut self, p: &event::Proc, parent: Option<Pidx>, argv: Vec<String>) -> Pidx {
@@ -88,12 +107,15 @@ impl Procs {
         let argv = if argv.is_empty() { vec![name.clone()] } else { argv };
         // Its family: a terminal's own shell starts one; otherwise the
         // parent's, or (the parent never seen) the terminal whose shell or
-        // front program is the parent.
-        let (terminal, root) = match self.shells.get(&p.pid) {
-            Some(&t) if !self.roots.get(&t).is_some_and(|&r| self.list[r].ended.is_none()) => (Some(t), true),
-            _ => match parent {
+        // front program is the parent, if it started after that terminal.
+        let (terminal, root) = match self.shell_of(p) {
+            Some(t) => (Some(t), true),
+            None => match parent {
                 Some(pi) => (self.list[pi].terminal, false),
-                None => (self.shells.get(&p.ppid).or_else(|| self.fronts.get(&p.ppid)).copied(), false),
+                None => {
+                    let t = self.shells.get(&p.ppid).or_else(|| self.fronts.get(&p.ppid)).copied();
+                    (t.filter(|&t| p.start >= self.created[t]), false)
+                }
             },
         };
         if root {
@@ -113,25 +135,44 @@ impl Procs {
             execs: 0,
         });
         self.by_key.insert((p.pid, p.start), i);
-        self.live.insert(p.pid, i);
+        if self.newest.get(&p.pid).is_none_or(|&n| self.list[n].start <= p.start) {
+            self.newest.insert(p.pid, i);
+        }
         i
     }
 
     /// `parent` forked `child`: the child runs the same program with the same
-    /// arguments until it execs.
-    pub fn fork(&mut self, parent: Pidx, child: &event::Proc) -> Pidx {
+    /// arguments until it execs. The child is returned, and whether it was
+    /// known already without its parent (its own lines came before its fork
+    /// line): then its family and its circles change.
+    pub fn fork(&mut self, parent: Pidx, child: &event::Proc) -> (Pidx, bool) {
         if let Some(&i) = self.by_key.get(&(child.pid, child.start)) {
-            // Its own events came first (lines out of order): set its parent now.
             if self.list[i].parent.is_none() && !self.list[i].root && i != parent {
                 self.list[i].parent = Some(parent);
                 if self.list[i].terminal.is_none() {
-                    self.list[i].terminal = self.list[parent].terminal;
+                    if let Some(t) = self.list[parent].terminal {
+                        self.adopt(i, t);
+                    }
                 }
+                return (i, true);
             }
-            return i;
+            return (i, false);
         }
         let argv = self.list[parent].argv.clone();
-        self.make(child, Some(parent), argv)
+        (self.make(child, Some(parent), argv), false)
+    }
+
+    /// `i` turned out to be in terminal `t`'s family, and so does whatever it
+    /// started meanwhile.
+    fn adopt(&mut self, i: Pidx, t: usize) {
+        let mut todo = vec![i];
+        while let Some(j) = todo.pop() {
+            if self.list[j].terminal.is_some() && j != i {
+                continue;
+            }
+            self.list[j].terminal = Some(t);
+            todo.extend((0..self.list.len()).filter(|&k| self.list[k].parent == Some(j) && !self.list[k].root));
+        }
     }
 
     /// The process now runs `exe` with `args`: same process, newer name. The
@@ -140,26 +181,26 @@ impl Procs {
     /// /usr/bin/git, rustup's cargo as rustup). An exec straight after one
     /// with the same arguments is a program handing over to another, as
     /// macOS's /bin/sh starts bash: the process takes that program's name.
-    pub fn exec(&mut self, i: Pidx, exe: &str, args: &[String]) {
+    /// Says whether the name changed (its circle does then).
+    pub fn exec(&mut self, i: Pidx, exe: &str, args: &[String]) -> bool {
         let p = &mut self.list[i];
         let handover = p.execs > 0 && p.argv == args && !exe.is_empty();
         let by = args.first().map(|a| base(a).trim_start_matches('-')).filter(|n| !n.is_empty());
-        p.name = if handover { base(exe) } else { by.unwrap_or_else(|| base(exe)) }.to_string();
+        let name = if handover { base(exe) } else { by.unwrap_or_else(|| base(exe)) }.to_string();
+        let renamed = name != p.name;
+        p.name = name;
         if !exe.is_empty() {
             p.exe = exe.to_string();
         }
         p.argv = args.to_vec();
         p.execs += 1;
+        renamed
     }
 
     pub fn exit(&mut self, i: Pidx, time: i64) {
-        let pid = self.list[i].pid;
         let p = &mut self.list[i];
         if p.ended.is_none() {
             p.ended = Some(time);
-        }
-        if self.live.get(&pid) == Some(&i) {
-            self.live.remove(&pid);
         }
     }
 
@@ -187,14 +228,14 @@ mod tests {
         let shell = ps.get(&p(100, 1, 1, "/bin/zsh"));
         assert!(ps.list[shell].root);
         assert_eq!(ps.list[shell].terminal, Some(0));
-        let child = ps.fork(shell, &p(101, 2, 100, "/bin/zsh"));
+        let child = ps.fork(shell, &p(101, 2, 100, "/bin/zsh")).0;
         ps.exec(child, "/usr/bin/git", &["git".into(), "status".into()]);
-        let grandchild = ps.fork(child, &p(102, 3, 101, "/usr/bin/git"));
+        let grandchild = ps.fork(child, &p(102, 3, 101, "/usr/bin/git")).0;
         assert_eq!(ps.list[grandchild].terminal, Some(0));
         assert_eq!(ps.list[grandchild].argv, ["git", "status"], "a fork keeps the arguments");
         // Not in the family: another process, and its child.
         let other = ps.get(&p(200, 1, 1, "/usr/sbin/mds"));
-        let other_child = ps.fork(other, &p(201, 2, 200, "/usr/sbin/mds"));
+        let other_child = ps.fork(other, &p(201, 2, 200, "/usr/sbin/mds")).0;
         assert_eq!((ps.list[other].terminal, ps.list[other_child].terminal), (None, None));
     }
 
@@ -202,7 +243,7 @@ mod tests {
     fn a_reparented_child_stays_in_its_family() {
         let mut ps = Procs::new(&[terminal(100, None)]);
         let shell = ps.get(&p(100, 1, 1, "/bin/bash"));
-        let cargo = ps.fork(shell, &p(101, 2, 100, "/bin/bash"));
+        let cargo = ps.fork(shell, &p(101, 2, 100, "/bin/bash")).0;
         ps.exit(shell, 5);
         // The shell ended: cargo's ppid turned to 1, but its family stays.
         let again = ps.get(&p(101, 2, 1, "/bin/bash"));
@@ -214,7 +255,7 @@ mod tests {
     fn sh_becoming_bash_is_one_process() {
         let mut ps = Procs::new(&[terminal(100, None)]);
         let shell = ps.get(&p(100, 1, 1, "/bin/bash"));
-        let c = ps.fork(shell, &p(101, 2, 100, "/bin/bash"));
+        let c = ps.fork(shell, &p(101, 2, 100, "/bin/bash")).0;
         let key = ps.list[c].key.clone();
         ps.exec(c, "/bin/sh", &["sh".into(), "-c".into(), "x".into()]);
         ps.exec(c, "/bin/bash", &["sh".into(), "-c".into(), "x".into()]);
@@ -222,7 +263,7 @@ mod tests {
         assert_eq!(ps.list[c].key, key, "the process keeps its id");
         assert_eq!((ps.list[c].name.as_str(), ps.list[c].exe.as_str()), ("bash", "/bin/bash"), "and takes the newer name");
         // A forked child run with its parent's arguments is no handover.
-        let d = ps.fork(c, &p(102, 3, 101, "/bin/bash"));
+        let d = ps.fork(c, &p(102, 3, 101, "/bin/bash")).0;
         ps.exec(d, "/bin/zsh", &["sh".into(), "-c".into(), "x".into()]);
         assert_eq!(ps.list[d].name, "sh");
     }
@@ -273,9 +314,38 @@ mod tests {
         ps.exit(shell, 1); // so the child can't be found as the live pid 100
         let early = ps.get(&p(101, 2, 100, "/bin/bash"));
         assert_eq!(ps.list[early].parent, None);
-        let same = ps.fork(shell, &p(101, 2, 100, "/bin/bash"));
-        assert_eq!(same, early);
+        let (same, reparented) = ps.fork(shell, &p(101, 2, 100, "/bin/bash"));
+        assert_eq!((same, reparented), (early, true));
         assert_eq!(ps.list[early].parent, Some(shell));
         assert_eq!(ps.list[early].terminal, Some(0));
+    }
+
+    #[test]
+    fn a_terminal_has_one_shell() {
+        // The terminal was made at 10 ms; its shell is pid 100.
+        let mut ps = Procs::new(&[Terminal { created_ms: 10, ..terminal(100, None) }]);
+        // A pid 100 that started before the terminal was made isn't its shell.
+        let old = ps.get(&p(100, 5_000_000, 1, "/usr/sbin/old"));
+        assert!(!ps.list[old].root);
+        let shell = ps.get(&p(100, 20_000_000, 1, "/bin/zsh"));
+        assert!(ps.list[shell].root);
+        ps.exit(shell, 30_000_000);
+        // Once the shell ended, a program given its pid is someone else.
+        let reuse = ps.get(&p(100, 90_000_000, 1, "/usr/libexec/x"));
+        assert_eq!((ps.list[reuse].root, ps.list[reuse].terminal), (false, None));
+    }
+
+    #[test]
+    fn a_parent_that_ended_is_still_found() {
+        // `( cmd & )`: the subshell forks and ends before its child's first line.
+        let mut ps = Procs::new(&[terminal(100, None)]);
+        let shell = ps.get(&p(100, 1, 1, "/bin/bash"));
+        let sub = ps.fork(shell, &p(101, 2, 100, "/bin/bash")).0;
+        ps.exit(sub, 4);
+        let child = ps.get(&p(102, 3, 101, "/bin/sleep"));
+        assert_eq!((ps.list[child].parent, ps.list[child].terminal), (Some(sub), Some(0)));
+        // Started after that subshell ended: some other pid 101's child.
+        let late = ps.get(&p(103, 10, 101, "/bin/cat"));
+        assert_eq!(ps.list[late].parent, None);
     }
 }

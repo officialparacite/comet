@@ -42,6 +42,7 @@ at each time asked for.
 | `--seen TIME` | the owner looks: alerts count again from here |
 | `--home DIR`, `--tmp DIR` | the recording's home and temp folders (`/Users/owner`, `/private/var/folders/00/owner/T`) |
 | `--uid N` | the owner's uid (the uid of the terminals' shells) |
+| `--unfold PATH` | a folded folder listed file by file, as the monitor's `next --unfold` asks (any number) |
 | `--pretty` | pictures on several lines |
 | `--stats` | how fast it went, on stderr |
 
@@ -68,7 +69,9 @@ text (`null` for an empty file; a path ending in `/` is a folder).
 ## The other commands
 
 - `comet-core always [ID on|off] [--file ALWAYS.json]`: the spaces watched all the time, or one
-  switched on or off (`~/.config/comet/always.json`, or `$COMET_CONFIG/always.json`).
+  switched on or off (`~/.config/comet/always.json`, or `$COMET_CONFIG/always.json`). Changes made
+  at the same moment by several programs all land: the folder is locked while one is made, and the
+  file is written to a temp file of its own and renamed over the old one.
 - `comet-core version`.
 - `comet-scrub RAW OUT --pid PID ...`: makes a raw eslogger recording safe to keep as a test
   fixture (see `src/scrub.rs`; `tests/scene.sh` says when).

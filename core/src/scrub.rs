@@ -9,17 +9,23 @@
 //! It keeps only the events of the processes the given pids are (or started,
 //! at any depth), as comet would show for one space, and makes them safe:
 //! - every exec's environment goes (it carries whatever tokens a shell had);
-//! - the home folder becomes /Users/owner (Linux: /home/owner), and the temp
-//!   folder /private/var/folders/00/owner/T;
-//! - the owner's login name becomes `owner` wherever it's left (nvim's temp
-//!   folder is named after it);
+//! - the home folder becomes /Users/owner (Linux: /home/owner), and the Mac's
+//!   per-user folder /private/var/folders/<xx>/<id> (the temp folder T, and C,
+//!   0 and the rest beside it) /private/var/folders/00/owner, in each spelling:
+//!   /private/var or /var, and with `%` or `%2F` for `/` (nvim names its swap
+//!   files so, URLs encode so);
+//! - the owner's login name becomes `owner` wherever it's left, in any case
+//!   (nvim's temp folder is named after it);
 //! - an event naming any word listed in COMET_PRIVATE_WORDS (a file outside
 //!   the repo, one word a line: their work's names, so the repo never names
 //!   them either; default ~/.local/state/comet-dev/private-words) is dropped,
 //!   and counted;
 //! - the events kept are numbered again (`global_seq_num` one after another,
 //!   `seq_num` one after another per kind), so the events of the processes
-//!   left out don't read as events eslogger dropped (merge.rs counts those).
+//!   left out don't read as events eslogger dropped (merge.rs counts those);
+//! - a line that still holds the folder's id or the login after all that
+//!   (a spelling no rule knows) stops the cleaning: nothing is written, and
+//!   the error says which line.
 //!
 //! OUT ending in .gz is written gzipped. --from skips the lines before that
 //! line number (1 is the first). --write-pids FILE writes every pid it kept
@@ -126,6 +132,8 @@ fn login_name() -> Option<String> {
 pub struct Cleaner {
     swaps: Vec<(String, String)>,
     login: String,
+    /// The Mac's per-user folder's id (`/private/var/folders/<xx>/<id>`), lowercased.
+    id: Option<String>,
     words: Vec<String>,
 }
 
@@ -133,20 +141,26 @@ impl Cleaner {
     pub fn new(home: &str, tmp: &str, login: &str, words: Vec<String>) -> Cleaner {
         let tmp = tmp.trim_end_matches('/').to_string();
         let home_to = if home.starts_with("/Users/") { "/Users/owner" } else { "/home/owner" };
-        let var_tmp = tmp.replace("/private/var/", "/var/");
-        let mut swaps = vec![
-            (tmp.clone(), "/private/var/folders/00/owner/T".to_string()),
-            (var_tmp.clone(), "/var/folders/00/owner/T".to_string()),
-            (home.to_string(), home_to.to_string()),
-        ];
-        // The same folders with % for / (nvim names its swap files so): phase
-        // 0's cleaner missed these.
-        for (from, to) in [(&tmp, "/private/var/folders/00/owner/T"), (&var_tmp, "/var/folders/00/owner/T"), (&home.to_string(), home_to)] {
-            if from.len() > 1 {
-                swaps.push((from.replace('/', "%"), to.replace('/', "%")));
+        // On the Mac the temp folder is /private/var/folders/<xx>/<id>/T: the
+        // whole <id> folder goes (its C/ and 0/ name the owner too).
+        let parts: Vec<&str> = tmp.split('/').collect();
+        let (folder, to, id) = match parts.as_slice() {
+            ["", "private", "var", "folders", xx, id, ..] | ["", "var", "folders", xx, id, ..] if !xx.is_empty() && !id.is_empty() => {
+                (format!("/private/var/folders/{xx}/{id}"), "/private/var/folders/00/owner".to_string(), Some(id.to_lowercase()))
+            }
+            _ => (tmp.clone(), "/private/var/folders/00/owner/T".to_string(), None),
+        };
+        let var = (folder.replacen("/private/var/", "/var/", 1), to.replacen("/private/var/", "/var/", 1));
+        let mut swaps: Vec<(String, String)> = Vec::new();
+        for (from, to) in [(folder.clone(), to.clone()), var, (home.trim_end_matches('/').to_string(), home_to.to_string())] {
+            if from.len() <= 1 {
+                continue;
+            }
+            for sep in ["/", "%", "%2F", "%2f"] {
+                swaps.push((from.replace('/', sep), to.replace('/', sep)));
             }
         }
-        Cleaner { swaps, login: login.to_string(), words }
+        Cleaner { swaps, login: login.to_string(), id, words }
     }
 
     fn clean(&self, v: &mut Value) {
@@ -158,8 +172,8 @@ impl Cleaner {
                         x = x.replace(a.as_str(), b);
                     }
                 }
-                if !self.login.is_empty() && x.contains(self.login.as_str()) {
-                    x = x.replace(self.login.as_str(), "owner");
+                if !self.login.is_empty() {
+                    x = replace_any_case(&x, &self.login, "owner");
                 }
                 *s = x;
             }
@@ -177,6 +191,41 @@ impl Cleaner {
         let low = text.to_lowercase();
         self.words.iter().any(|w| low.contains(w.as_str()))
     }
+
+    /// What a cleaned line still holds that names the owner: the folder's id
+    /// or the login, in a spelling no rule above knows.
+    pub fn left(&self, text: &str) -> Option<&'static str> {
+        let low = text.to_lowercase();
+        if self.id.as_ref().is_some_and(|id| low.contains(id.as_str())) {
+            return Some("the temp folder's id");
+        }
+        if !self.login.is_empty() && self.login != "owner" && low.contains(&self.login.to_lowercase()) {
+            return Some("the login name");
+        }
+        None
+    }
+}
+
+/// `text` with every `name` in it, in any case (ASCII), made `with`.
+fn replace_any_case(text: &str, name: &str, with: &str) -> String {
+    let (t, n) = (text.as_bytes(), name.as_bytes());
+    if n.is_empty() || t.len() < n.len() {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let (mut i, mut from) = (0, 0);
+    while i + n.len() <= t.len() {
+        if t[i..i + n.len()].eq_ignore_ascii_case(n) {
+            out.push_str(&text[from..i]);
+            out.push_str(with);
+            i += n.len();
+            from = i;
+        } else {
+            i += 1;
+        }
+    }
+    out.push_str(&text[from..]);
+    out
 }
 
 fn pid_of(m: &Map<String, Value>, path: &[&str]) -> Option<i64> {
@@ -215,7 +264,9 @@ pub fn scrub(o: &Options) -> Result<Report> {
     } else {
         Box::new(BufReader::new(raw))
     };
-    let out_file = std::fs::File::create(&o.out).map_err(|e| io(&o.out.display().to_string(), e))?;
+    // Written beside OUT, and moved there only once every line is clean.
+    let part = o.out.with_file_name(format!("{}.part", o.out.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+    let out_file = std::fs::File::create(&part).map_err(|e| io(&part.display().to_string(), e))?;
     let mut dst: Box<dyn Write> = if o.out.extension().is_some_and(|x| x == "gz") {
         Box::new(flate2::write::GzEncoder::new(std::io::BufWriter::new(out_file), flate2::Compression::best()))
     } else {
@@ -288,6 +339,13 @@ pub fn scrub(o: &Options) -> Result<Report> {
         if cleaner.forbidden(&text) {
             dropped += 1;
         } else {
+            if let Some(what) = cleaner.left(&text) {
+                drop(dst);
+                let _ = std::fs::remove_file(&part);
+                return Err(Error::new(Code::BadEvents, format!("a line still holds {what} after cleaning: nothing written"))
+                    .help("it's in a spelling comet-scrub doesn't know: add that spelling to src/scrub.rs")
+                    .at(format!("{}:{n}", o.raw.display())));
+            }
             dst.write_all(text.as_bytes()).map_err(werr)?;
             dst.write_all(b"\n").map_err(werr)?;
             kept += 1;
@@ -307,8 +365,9 @@ pub fn scrub(o: &Options) -> Result<Report> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&o.out, std::fs::Permissions::from_mode(0o644)).map_err(werr)?;
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o644)).map_err(werr)?;
     }
+    std::fs::rename(&part, &o.out).map_err(werr)?;
     if let Some(w) = &o.write_pids {
         let text: String = seen.iter().map(|p| format!("{p}\n")).collect();
         std::fs::write(w, text).map_err(|e| io(&w.display().to_string(), e))?;

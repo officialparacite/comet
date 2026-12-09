@@ -35,6 +35,8 @@ pub struct Node {
     pub nfiles: usize,
     /// Deleted at (its box stays crossed out a while: §13.3).
     pub gone: Option<i64>,
+    /// A sensitive file (§3's places, or a sensitive file moved or linked here).
+    pub sensitive: bool,
     /// What was done to it while watched.
     pub state: Option<Box<Touched>>,
     /// This folder's .gitignore.
@@ -61,6 +63,7 @@ impl Listing {
                 depth: 0,
                 nfiles: 0,
                 gone: None,
+                sensitive: false,
                 state: None,
                 matcher: None,
             }],
@@ -91,12 +94,23 @@ impl Listing {
         let mut entries: Vec<(String, bool)> = Vec::new();
         for entry in rd {
             let entry = entry.map_err(|e| io(&abs.display().to_string(), e))?;
+            // The entry's own type: a symbolic link is a file here, never
+            // followed (to a folder, or out of the project).
             let ft = entry.file_type().map_err(|e| io(&abs.display().to_string(), e))?;
             entries.push((entry.file_name().to_string_lossy().into_owned(), ft.is_dir()));
         }
         entries.sort();
         for (name, is_dir) in entries {
-            let child = self.add(n, &name, is_dir);
+            let child = match self.child(n, &name) {
+                Some(c) => {
+                    self.nodes[c].folder = is_dir;
+                    if self.nodes[c].gone.is_some() {
+                        self.revive(c);
+                    }
+                    c
+                }
+                None => self.add(n, &name, is_dir),
+            };
             if is_dir {
                 let here = abs.join(&name);
                 let node = &self.nodes[child];
@@ -109,6 +123,18 @@ impl Listing {
             }
         }
         Ok(())
+    }
+
+    /// Lists folder `abs` on disk into folder node `n`: a folder moved into
+    /// the project while watched, whose files the watcher never named.
+    pub fn graft(&mut self, n: Nid, abs: &Path) -> Result<()> {
+        let node = &self.nodes[n];
+        if !node.ignored && !node.dotgit && abs.join(".gitignore").is_file() {
+            let mut b = GitignoreBuilder::new(abs);
+            b.add(abs.join(".gitignore"));
+            self.nodes[n].matcher = b.build().ok();
+        }
+        self.walk_dir(abs, n)
     }
 
     /// A new node `name` in folder `parent`, ignored if git would ignore it.
@@ -128,6 +154,7 @@ impl Listing {
             depth,
             nfiles: 0,
             gone: None,
+            sensitive: false,
             state: None,
             matcher: None,
         });
@@ -201,16 +228,25 @@ impl Listing {
         }
     }
 
-    /// Deleted at `at`: shown crossed out a while, then not at all.
+    /// Deleted at `at`: shown crossed out a while, then not at all. A folder
+    /// goes with everything in it, so a folded folder above it stops counting
+    /// its files.
     pub fn delete(&mut self, n: Nid, at: i64) {
         if n == ROOT || self.nodes[n].gone.is_some() {
             return;
         }
-        self.nodes[n].gone = Some(at);
-        if !self.nodes[n].folder {
-            if let Some(p) = self.nodes[n].parent {
-                self.nodes[p].nfiles -= 1;
+        let mut todo = vec![n];
+        while let Some(k) = todo.pop() {
+            if self.nodes[k].gone.is_some() {
+                continue;
             }
+            self.nodes[k].gone = Some(at);
+            if !self.nodes[k].folder {
+                if let Some(p) = self.nodes[k].parent {
+                    self.nodes[p].nfiles -= 1;
+                }
+            }
+            todo.extend(self.nodes[k].children.values().copied());
         }
     }
 
@@ -288,13 +324,19 @@ impl Listing {
 
     /// The box `n` shows in: the outermost folded folder it's in, or itself.
     pub fn shown(&self, n: Nid) -> Nid {
+        self.shown_by(n, |k| self.folded(k))
+    }
+
+    /// The box `n` shows in when `folded` says which folders are drawn
+    /// folded (a picture with folders the monitor unfolded).
+    pub fn shown_by(&self, n: Nid, folded: impl Fn(Nid) -> bool) -> Nid {
         let mut chain = vec![n];
         let mut at = n;
         while let Some(p) = self.nodes[at].parent {
             chain.push(p);
             at = p;
         }
-        chain.into_iter().rev().find(|&c| self.folded(c)).unwrap_or(n)
+        chain.into_iter().rev().find(|&c| folded(c)).unwrap_or(n)
     }
 
     /// A folder's children in name order (case aside, as Finder sorts).
@@ -416,6 +458,59 @@ mod tests {
         l.move_to(old, "src/new");
         assert_eq!(l.path(x), "src/new/x.rs");
         assert_eq!(l.nodes[x].depth, 3);
+    }
+
+    #[test]
+    fn symlinks_are_files_never_followed() {
+        let d = make(&[("a.txt", ""), ("d/x.txt", "")]);
+        std::os::unix::fs::symlink("a.txt", d.path().join("to-file")).unwrap();
+        std::os::unix::fs::symlink("d", d.path().join("to-folder")).unwrap();
+        std::os::unix::fs::symlink("/etc", d.path().join("to-outside")).unwrap();
+        let l = Listing::walk(d.path()).unwrap();
+        for link in ["to-file", "to-folder", "to-outside"] {
+            let n = l.find(link).unwrap_or_else(|| panic!("{link} isn't listed"));
+            assert!(!l.nodes[n].folder, "{link} is a file");
+        }
+        assert_eq!(l.find("to-folder/x.txt"), None, "never followed");
+        assert_eq!(l.nodes[ROOT].nfiles, 4);
+    }
+
+    #[test]
+    fn a_folder_goes_with_what_is_in_it() {
+        let mut l = Listing::empty();
+        let x = l.ensure(".git/a/x", false);
+        l.ensure(".git/a/y", false);
+        l.ensure(".git/HEAD", false);
+        let git = l.find(".git").unwrap();
+        let count = |l: &Listing| {
+            let mut f = Vec::new();
+            l.files_under(git, &mut f);
+            f.retain(|&k| l.nodes[k].gone.is_none());
+            f.len()
+        };
+        assert_eq!(count(&l), 3);
+        l.delete(l.find(".git/a").unwrap(), 5);
+        assert_eq!((count(&l), l.nodes[x].gone), (1, Some(5)));
+        // Made again: the file and its folders come back, nothing else.
+        l.ensure(".git/a/x", false);
+        assert_eq!(count(&l), 2);
+    }
+
+    #[test]
+    fn a_folder_moved_in_is_listed_from_disk() {
+        let d = make(&[(".gitignore", "*.log\n"), ("src/a.rs", "")]);
+        let mut l = Listing::walk(d.path()).unwrap();
+        // vendor/ moved in, with a file, an ignored one and a folder of its own.
+        let v = d.path().join("vendor");
+        std::fs::create_dir_all(v.join("lib")).unwrap();
+        for f in ["lib.rs", "out.log", "lib/x.rs"] {
+            std::fs::write(v.join(f), "").unwrap();
+        }
+        let n = l.ensure("vendor", true);
+        l.graft(n, &v).unwrap();
+        assert!(l.find("vendor/lib.rs").is_some() && l.find("vendor/lib/x.rs").is_some());
+        assert!(l.nodes[l.find("vendor/out.log").unwrap()].ignored, "the project's .gitignore applies");
+        assert_eq!(l.nodes[n].nfiles, 2);
     }
 
     #[test]

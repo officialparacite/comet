@@ -51,7 +51,9 @@ pub struct Proc {
 pub enum Node {
     File,
     Folder,
-    /// A device (/dev/null, /dev/tty), a link, a pipe or a socket.
+    /// A symbolic link: a box of its own, never followed.
+    Link,
+    /// A device (/dev/null, /dev/tty), a pipe or a socket.
     Other,
     Unknown,
 }
@@ -61,6 +63,7 @@ impl Node {
         match stat.as_ref().map(|s| s.st_mode & 0o170000) {
             Some(0o100000) => Node::File,
             Some(0o040000) => Node::Folder,
+            Some(0o120000) => Node::Link,
             Some(_) => Node::Other,
             None => Node::Unknown,
         }
@@ -449,6 +452,8 @@ mod tests {
         assert!(matches!(dir.what, What::Open { node: Node::Folder, .. }));
         let dev = parse(line(r#"{"open":{"fflag":3,"file":{"path":"/dev/null","stat":{"st_mode":8630}}}}"#).as_bytes()).unwrap();
         assert!(matches!(dev.what, What::Open { node: Node::Other, .. }));
+        let link = parse(line(r#"{"unlink":{"target":{"path":"/p/l","stat":{"st_mode":41453}}}}"#).as_bytes()).unwrap();
+        assert_eq!(link.what, What::Unlink { path: "/p/l".into(), node: Node::Link });
     }
 
     #[test]
