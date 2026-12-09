@@ -3,6 +3,8 @@
 //!     comet-core serve
 //!     comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
 //!     comet-core seen --space ID
+//!     comet-core open [--space ID]
+//!     comet-core close --space ID
 //!     comet-core always [ID on|off]
 //!     comet-core settings [trail N | kind KIND on|off]
 //!     comet-core doctor [--quick]
@@ -41,6 +43,13 @@ Herdr space for comet's monitor to draw.
 
   comet-core seen --space ID
       The owner looked: the alert count starts again from now.
+
+  comet-core open [--space ID]
+  comet-core close --space ID
+      The space's monitor is open from open until close (kept across
+      restarts of serve), whether or not anything calls next: its space
+      watched, its record kept. Alone, open lists the open ones; all
+      three answer every open space, with its alerts not seen yet.
 
   comet-core always [ID on|off]
       The spaces watched all the time, or one switched on or off.
@@ -117,6 +126,8 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("serve") => serve_cmd(rest),
         Some("next") => next_cmd(rest, json_errors),
         Some("seen") => seen_cmd(rest, json_errors),
+        Some("open") => open_cmd(rest, json_errors, false),
+        Some("close") => open_cmd(rest, json_errors, true),
         Some("settings") => settings_cmd(rest),
         Some("doctor") => doctor_cmd(rest, json_errors),
         Some(other) => Err(Error::new(Code::BadArgs, format!("no such command: {other}")).help("comet-core --help lists them")),
@@ -204,6 +215,22 @@ fn seen_cmd(args: &[String], json_errors: bool) -> Result<()> {
     };
     let paths = Paths::from_env();
     let answer = proto::ask(&paths.sock(), &Request::Seen { space }, Duration::from_secs(10))?;
+    print_answer(&answer, json_errors)
+}
+
+/// `open [--space ID]` and `close --space ID` (`close`): serve answers every
+/// open space after the change (it waits up to 5 s for Herdr as it starts).
+fn open_cmd(args: &[String], json_errors: bool, close: bool) -> Result<()> {
+    let usage = if close { "comet-core close --space ID" } else { "comet-core open [--space ID]" };
+    let (opts, words) = options(args, &["--space"], &[])?;
+    let space = opts.into_iter().find(|(k, _)| k == "--space").map(|(_, v)| v);
+    let req = match (space, words.is_empty(), close) {
+        (Some(space), true, true) => Request::Close { space },
+        (space, true, false) => Request::Open { space },
+        _ => return Err(Error::new(Code::BadArgs, usage)),
+    };
+    let paths = Paths::from_env();
+    let answer = proto::ask(&paths.sock(), &req, Duration::from_secs(15))?;
     print_answer(&answer, json_errors)
 }
 

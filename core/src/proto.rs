@@ -5,6 +5,9 @@
 //! ```text
 //! {"op":"next","space":ID,"after":SEQ,"wait":20,"unfold":["target"]}
 //! {"op":"seen","space":ID}
+//! {"op":"open","space":ID}             the space's monitor open until
+//! {"op":"close","space":ID}            closed; both answer the open ones,
+//! {"op":"open"}                        as `open` alone does
 //! {"op":"status"}                      what serve is doing (doctor, settings)
 //! {"op":"probe","kind":"events","wait":8}
 //!                                      wants a watcher a few seconds, says
@@ -45,6 +48,15 @@ pub enum Request {
         unfold: Vec<String>,
     },
     Seen {
+        space: String,
+    },
+    /// With a space: its monitor is open from now until `Close`. Alone: the
+    /// open ones.
+    Open {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<String>,
+    },
+    Close {
         space: String,
     },
     Status,
@@ -130,6 +142,12 @@ mod tests {
         let back: Request = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
         assert!(serde_json::from_str::<Request>(r#"{"op":"reboot"}"#).is_err());
+        // open with a space or alone, close with one.
+        assert_eq!(serde_json::to_string(&Request::Open { space: None }).unwrap(), r#"{"op":"open"}"#);
+        assert_eq!(serde_json::to_string(&Request::Open { space: Some("sp1".into()) }).unwrap(), r#"{"op":"open","space":"sp1"}"#);
+        assert_eq!(serde_json::to_string(&Request::Close { space: "sp1".into() }).unwrap(), r#"{"op":"close","space":"sp1"}"#);
+        assert_eq!(serde_json::from_str::<Request>(r#"{"op":"open"}"#).unwrap(), Request::Open { space: None });
+        assert!(serde_json::from_str::<Request>(r#"{"op":"close"}"#).is_err(), "close needs its space");
     }
 
     #[test]

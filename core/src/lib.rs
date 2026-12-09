@@ -10,6 +10,7 @@ pub mod event;
 pub mod herdr;
 pub mod listing;
 pub mod merge;
+pub mod open;
 pub mod paths;
 pub mod pipes;
 pub mod picture;

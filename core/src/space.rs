@@ -466,6 +466,11 @@ impl Watched {
         self.dirty = true;
     }
 
+    /// The alerts the owner hasn't seen: those since `seen` (the red count).
+    pub fn unseen(&self) -> usize {
+        self.alerts.iter().filter(|a| a.at > self.seen).count()
+    }
+
     /// Something changed that `seq` hasn't counted yet.
     pub fn is_dirty(&self) -> bool {
         self.dirty

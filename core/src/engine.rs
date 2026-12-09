@@ -64,6 +64,9 @@ pub struct Config {
 pub struct Engine {
     pub settings: Settings,
     pub always: Always,
+    /// The spaces whose monitor is open by `comet-core open` (serve's,
+    /// by id): their pictures say so (`space.open`).
+    pub opened: HashSet<String>,
     pub herdr: Herdr,
     pub platform: Platform,
     pub home: String,
@@ -131,6 +134,7 @@ impl Engine {
         Engine {
             settings: c.settings,
             always: c.always,
+            opened: HashSet::new(),
             herdr: c.herdr,
             platform: c.platform,
             home: c.home,
@@ -312,6 +316,22 @@ impl Engine {
         self.always = a;
         for w in &mut self.watched {
             w.changed();
+        }
+    }
+
+    /// The space with this id is open by `comet-core open` now, or not (the
+    /// caller starts or stops watching): its picture says so.
+    pub fn set_opened(&mut self, id: &str, open: bool) {
+        let changed = match open {
+            true => self.opened.insert(id.to_string()),
+            false => self.opened.remove(id),
+        };
+        if changed {
+            if let Some(i) = self.herdr.spaces.iter().position(|s| s.id == id) {
+                if let Some(w) = self.watched_mut(i) {
+                    w.changed();
+                }
+            }
         }
     }
 
@@ -720,6 +740,7 @@ impl Engine {
             half_life_ns: self.settings.half_life_s * NS_PER_S as f64,
             trail: self.settings.trail,
             always: self.is_always(space),
+            open: self.opened.contains(&self.herdr.spaces[space].id),
             missed: self.missed,
         };
         Some(picture::picture(w, &inp, now, unfold))

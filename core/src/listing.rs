@@ -119,6 +119,11 @@ pub struct Node {
     /// A stub's file nodes there now (files touched there): its count is
     /// never below them, even when it was counted short.
     pub known: i64,
+    /// A stub: how many folders below it the deepest file its count passed
+    /// is (0: a file straight inside it), or the deepest of the files that
+    /// had nodes in it when it folded or were let go (`space.depth`). None:
+    /// it passed no file (not counted). It only grows while the stub lasts.
+    pub below: Option<usize>,
     /// Folded whatever its files: past the cap or too big when listed,
     /// unreadable, protected, or in the home folder.
     pub shut: bool,
@@ -154,6 +159,7 @@ impl Node {
             count: None,
             inexact: 0,
             known: 0,
+            below: None,
             shut: false,
             late: None,
             gone: None,
@@ -398,17 +404,20 @@ impl Walker<'_> {
     }
 
     /// The files under folder `abs`, at most PER_FOLDER; protected folders
-    /// under it aren't read (the count is a lower bound then).
-    fn count(&mut self, abs: &Path, place: &Place) -> (usize, Kind) {
+    /// under it aren't read (the count is a lower bound then). Also how many
+    /// folders below `abs` the deepest file it passed is (0: one straight
+    /// inside it; None: it passed none).
+    fn count(&mut self, abs: &Path, place: &Place) -> (usize, Kind, Option<usize>) {
         let cap = self.lim.per_folder;
         let mut files = 0usize;
         let mut exact = true;
-        let mut todo = vec![abs.to_path_buf()];
-        let short = |files: usize| if files > 0 { (files, Kind::AtLeast) } else { (0, Kind::Unknown) };
-        while let Some(dir) = todo.pop() {
+        let mut below: Option<usize> = None;
+        let mut todo = vec![(abs.to_path_buf(), 0usize)];
+        let short = |files: usize, below: Option<usize>| if files > 0 { (files, Kind::AtLeast, below) } else { (0, Kind::Unknown, None) };
+        while let Some((dir, level)) = todo.pop() {
             if self.out(true) {
                 self.uncounted += 1;
-                return short(files);
+                return short(files, below);
             }
             if dir != abs && place.protected(&dir) {
                 self.protected += 1;
@@ -418,7 +427,7 @@ impl Walker<'_> {
             let Ok(rd) = std::fs::read_dir(&dir) else {
                 if dir == abs {
                     self.unreadable += 1;
-                    return (0, Kind::Unknown);
+                    return (0, Kind::Unknown, None);
                 }
                 exact = false;
                 continue;
@@ -431,22 +440,23 @@ impl Walker<'_> {
                 let Ok(ft) = entry.file_type() else { continue };
                 self.entries += 1;
                 if ft.is_dir() {
-                    todo.push(entry.path());
+                    todo.push((entry.path(), level + 1));
                 } else {
                     files += 1;
+                    below = below.max(Some(level));
                     if files >= cap {
                         self.big = true;
-                        return (cap, Kind::AtLeast);
+                        return (cap, Kind::AtLeast, below);
                     }
                 }
                 if self.out(false) {
                     self.uncounted += 1;
-                    return short(files);
+                    return short(files, below);
                 }
             }
         }
         self.tell();
-        (files, if exact { Kind::Exact } else { Kind::AtLeast })
+        (files, if exact { Kind::Exact } else { Kind::AtLeast }, below)
     }
 }
 
@@ -531,6 +541,9 @@ pub struct LevelEntry {
     /// A folder's files, counted.
     pub files: usize,
     pub kind: Kind,
+    /// A folder's: how many folders below it its deepest file is (as a
+    /// stub's `below`).
+    pub below: Option<usize>,
     /// A small folder's own entries: listed open if the usual rules say so
     /// (git doesn't ignore it, it isn't too deep, it has BIG files at most).
     pub level: Option<Box<Level>>,
@@ -551,6 +564,11 @@ impl Level {
             }
         }
         (files, kind)
+    }
+
+    /// How many folders below it its deepest file is (0: one straight in it).
+    fn below(&self) -> Option<usize> {
+        self.entries.iter().map(|e| if e.folder { e.below.map(|b| b + 1) } else { Some(0) }).max().flatten()
     }
 }
 
@@ -600,11 +618,11 @@ fn fill(w: &mut Walker, u: &Unfold, abs: &Path, depth: usize, mut entries: Vec<(
     for (name, dir) in entries {
         let here = abs.join(&name);
         if !dir {
-            level.entries.push(LevelEntry { name, folder: false, files: 0, kind: Kind::Exact, level: None });
+            level.entries.push(LevelEntry { name, folder: false, files: 0, kind: Kind::Exact, below: None, level: None });
             continue;
         }
         if !u.count || u.place.protected(&here) {
-            level.entries.push(LevelEntry { name, folder: true, files: 0, kind: Kind::Unknown, level: None });
+            level.entries.push(LevelEntry { name, folder: true, files: 0, kind: Kind::Unknown, below: None, level: None });
             continue;
         }
         if name != ".git" && depth < DEEP && w.nodes < UNFOLD_ENTRIES && !w.out(true) {
@@ -613,12 +631,13 @@ fn fill(w: &mut Walker, u: &Unfold, abs: &Path, depth: usize, mut entries: Vec<(
                 let mut inner = fill(w, u, &here, depth + 1, sub);
                 inner.matcher = matcher(&here, false);
                 let (files, kind) = inner.total();
-                level.entries.push(LevelEntry { name, folder: true, files, kind, level: Some(Box::new(inner)) });
+                let below = inner.below();
+                level.entries.push(LevelEntry { name, folder: true, files, kind, below, level: Some(Box::new(inner)) });
                 continue;
             }
         }
-        let (files, kind) = w.count(&here, &u.place);
-        level.entries.push(LevelEntry { name, folder: true, files, kind, level: None });
+        let (files, kind, below) = w.count(&here, &u.place);
+        level.entries.push(LevelEntry { name, folder: true, files, kind, below, level: None });
     }
     level
 }
@@ -761,8 +780,8 @@ impl Listing {
                 w.uncounted += 1;
                 continue;
             }
-            let (files, kind) = w.count(&here, place);
-            self.set_count(k, files, kind);
+            let (files, kind, below) = w.count(&here, place);
+            self.set_count(k, files, kind, below);
         }
         w.tell();
         Ok(())
@@ -822,15 +841,18 @@ impl Listing {
     }
 
     /// Folder `n` (its parent loaded) is folded from now on: its count is
-    /// made later (`set_count`), and what's under it is inner.
+    /// made later (`set_count`), and what's under it is inner (how deep its
+    /// files go is kept in `below`).
     fn make_stub(&mut self, n: Nid, kind: Kind, shut: bool) {
         let (deep, was) = (self.nodes[n].deep, self.nodes[n].inexact as i64);
+        let below = self.reach(n);
         for k in self.nodes[n].kids.clone() {
             self.innerize(k);
         }
         let known = self.files_known(n);
         let node = &mut self.nodes[n];
         node.known = known;
+        node.below = below;
         node.loaded = false;
         node.late = None;
         node.count = Some(kind);
@@ -863,18 +885,21 @@ impl Listing {
             node.deep = 0;
             node.inexact = 0;
             node.known = 0;
+            node.below = None;
             node.matcher = None;
             todo.extend(node.kids.iter().copied());
             self.opened.remove(&k);
         }
     }
 
-    /// Stub `n`'s count: `files` (as counted now), made as `kind`.
-    fn set_count(&mut self, n: Nid, files: usize, kind: Kind) {
+    /// Stub `n`'s count: `files` (as counted now), made as `kind`; `below`:
+    /// how deep its files went (Walker::count).
+    fn set_count(&mut self, n: Nid, files: usize, kind: Kind, below: Option<usize>) {
         let node = &mut self.nodes[n];
         let d = (files as i64).max(node.known) - node.deep;
         let was = (node.count != Some(Kind::Exact)) as i64;
         node.count = Some(kind);
+        node.below = node.below.max(below);
         self.shift(n, d, (kind != Kind::Exact) as i64 - was);
     }
 
@@ -948,10 +973,17 @@ impl Listing {
             if place.in_protected(abs) {
                 return;
             }
-            let (files, kind) = w.count(abs, &place);
+            let (files, kind, below) = w.count(abs, &place);
             self.shift(parent, files as i64, 0);
-            if let (Some(s), true) = (self.stub_of(parent), kind != Kind::Exact) {
-                self.at_least(s);
+            if let Some(s) = self.stub_of(parent) {
+                if kind != Kind::Exact {
+                    self.at_least(s);
+                }
+                // Its files are the stub's, so many folders further down.
+                if let Some(b) = below {
+                    let rel = self.nodes[n].depth - self.nodes[s].depth + b;
+                    self.raise(s, rel);
+                }
             }
             return;
         }
@@ -1101,6 +1133,7 @@ impl Listing {
             node.loaded = true;
             node.late = None;
             node.count = None;
+            node.below = None;
             node.shut = false;
             node.deep = 0;
             node.inexact = 0;
@@ -1208,6 +1241,53 @@ impl Listing {
         files
     }
 
+    /// How many folders below folder `n` the deepest file there now is (0:
+    /// one straight inside it): the file nodes under it, and what the counts
+    /// of the folded folders under it (or of `n` itself) passed. None: no
+    /// file known there.
+    fn reach(&self, n: Nid) -> Option<usize> {
+        let base = self.nodes[n].depth;
+        let mut best = self.nodes[n].below;
+        let mut todo = vec![n];
+        while let Some(k) = todo.pop() {
+            for &c in &self.nodes[k].kids {
+                let node = &self.nodes[c];
+                if node.gone.is_some() {
+                    continue;
+                }
+                if node.folder {
+                    if let Some(b) = node.below {
+                        best = best.max(Some(node.depth - base + b));
+                    }
+                    todo.push(c);
+                } else {
+                    best = best.max(Some(node.depth - 1 - base));
+                }
+            }
+        }
+        best
+    }
+
+    /// Stub `s` holds a file `rel` folders below it.
+    fn raise(&mut self, s: Nid, rel: usize) {
+        let node = &mut self.nodes[s];
+        node.below = node.below.max(Some(rel));
+    }
+
+    /// How many folders deep the deepest file is, from the space's folder
+    /// (`src/a/b/c.rs` is 3; 0 when every file is straight inside it): the
+    /// files listed or touched, and those the counts of the folded folders
+    /// passed, so as deep as the listing's limits let it see (a folder not
+    /// counted adds nothing). None for the home folder or `/` as the space's
+    /// folder: one level is listed and nothing in it counted, so it isn't
+    /// known.
+    pub fn depth(&self) -> Option<usize> {
+        if self.place.as_ref().is_some_and(Place::one_level) {
+            return None;
+        }
+        Some(self.reach(ROOT).unwrap_or(0))
+    }
+
     /// Moves `n` (a folder with everything in it) to `rel`. Whatever was at
     /// `rel` is replaced. Into a folded folder, it counts in that folder's
     /// count; a folder from inside a folded one, whose files aren't known,
@@ -1224,6 +1304,8 @@ impl Listing {
         }
         let carried = self.nodes[n].carries();
         let (deep, inexact) = self.contribution(n);
+        // How deep its files go, as a stub keeps it (`below`).
+        let reach = if self.nodes[n].folder { self.reach(n) } else { None };
         self.unlink(n);
         self.nodes[n].gone = None;
         self.nodes[n].name = name.clone();
@@ -1242,6 +1324,7 @@ impl Listing {
                 node.deep = deep;
                 node.known = deep;
                 node.inexact = 1;
+                node.below = reach;
                 self.shift(dir, deep, 1);
             } else {
                 self.shift(dir, deep, inexact);
@@ -1264,6 +1347,11 @@ impl Listing {
             (p.ignored || (!dotgit && self.git_ignores(dir, &name, folder)), dotgit, p.depth + 1)
         };
         self.restamp(n, ignored, dotgit, depth);
+        // Into a folded folder: its files are that one's now, so far down.
+        if let (false, Some(r), Some(s)) = (self.nodes[dir].loaded, reach, self.stub_of(dir)) {
+            let rel = self.nodes[n].depth - self.nodes[s].depth + r;
+            self.raise(s, rel);
+        }
     }
 
     fn restamp(&mut self, n: Nid, ignored: bool, dotgit: bool, depth: usize) {
@@ -1307,6 +1395,11 @@ impl Listing {
         if self.nodes[n].folder || self.nodes[p].children.get(&self.nodes[n].name) != Some(&n) {
             return;
         }
+        // Still there: the stub it's in keeps how deep it is.
+        if let (None, Some(s)) = (self.nodes[n].gone, self.stub_of(p)) {
+            let rel = self.nodes[n].depth - 1 - self.nodes[s].depth;
+            self.raise(s, rel);
+        }
         let name = self.nodes[n].name.clone();
         self.nodes[p].children.remove(&name);
         self.nodes[p].kids.retain(|&k| k != n);
@@ -1336,6 +1429,7 @@ impl Listing {
         node.deep = 0;
         node.inexact = 0;
         node.known = 0;
+        node.below = None;
         self.free.push(n);
     }
 
@@ -1562,6 +1656,7 @@ impl Listing {
             node.loaded = true;
             node.late = Some(dots);
             node.count = None;
+            node.below = None;
             node.deep = 0;
             node.inexact = 0;
             node.known = 0;
@@ -1588,32 +1683,35 @@ impl Listing {
             let open = !node.ignored && !node.dotgit && !node.shut && node.depth <= DEEP;
             match e.level {
                 Some(l) if open => self.open_with(c, *l, dots),
-                _ => self.stub_with(c, e.files, e.kind),
+                _ => self.stub_with(c, e.files, e.kind, e.below),
             }
         }
         for k in kids {
             if !seen.contains(&k) && self.nodes[k].folder && self.nodes[k].gone.is_none() {
-                self.stub_with(k, 0, Kind::Unknown);
+                self.stub_with(k, 0, Kind::Unknown, None);
             }
         }
     }
 
-    /// Folder `c`, in a loaded folder, folded with `files` counted as `kind`.
-    fn stub_with(&mut self, c: Nid, files: usize, kind: Kind) {
+    /// Folder `c`, in a loaded folder, folded with `files` counted as `kind`
+    /// (its files `below` folders deep in it at most).
+    fn stub_with(&mut self, c: Nid, files: usize, kind: Kind, below: Option<usize>) {
         if self.nodes[c].loaded {
             self.make_stub(c, Kind::Unknown, false);
         } else if self.nodes[c].count.is_none() {
             let known = self.files_known(c);
+            let reach = self.reach(c);
             let node = &mut self.nodes[c];
             node.count = Some(Kind::Unknown);
             node.deep = 0;
             node.known = known;
+            node.below = reach;
             node.inexact = 1;
             if let Some(p) = node.parent {
                 self.shift(p, 0, 1);
             }
         }
-        self.set_count(c, files, kind);
+        self.set_count(c, files, kind, below);
     }
 
     /// Reads and lists the folders `unfold` names, here and now (a replay,
@@ -1664,6 +1762,8 @@ impl Listing {
     fn fold_again(&mut self, n: Nid, keep: &HashSet<Nid>) {
         let (deep, inexact) = (self.nodes[n].deep, self.nodes[n].inexact);
         let kind = if inexact > 0 { Kind::AtLeast } else { Kind::Exact };
+        // How deep its files go, before the nodes nothing needs are freed.
+        let below = self.reach(n);
         self.free_under(n, keep);
         for k in self.nodes[n].kids.clone() {
             self.innerize(k);
@@ -1673,6 +1773,7 @@ impl Listing {
         node.loaded = false;
         node.late = None;
         node.count = Some(kind);
+        node.below = below;
         node.matcher = None;
         node.known = known;
         node.deep = deep;
@@ -2158,6 +2259,149 @@ mod tests {
         assert_eq!((l.count(t), l.nodes[ROOT].deep), ((Some(0), false), 4));
     }
 
+    // ------------------------------------------------------------ depth (space.depth)
+
+    #[test]
+    fn depth_is_how_deep_the_deepest_file_is_listed_or_counted() {
+        let depth = |files: &[(&str, &str)]| Listing::walk(make(files).path()).unwrap().depth();
+        // Files straight in the space's folder only: 0 folders deep. No file at all: 0 too.
+        assert_eq!(depth(&[("README.md", "")]), Some(0));
+        assert_eq!(depth(&[("empty/", "")]), Some(0));
+        // src/a/b/c.rs is 3 folders deep (all listed: DEEP is 3).
+        assert_eq!(depth(&[("README.md", ""), ("src/a/b/c.rs", ""), ("src/x.rs", "")]), Some(3));
+        // Deeper than three levels: src/a/b/c is folded and counted, never
+        // listed; the count's walk passed d/e.rs, 5 folders deep.
+        let d = make(&[("src/a/b/c/d/e.rs", ""), ("src/a/b/c/top.rs", ""), ("src/x.rs", "")]);
+        let l = Listing::walk(d.path()).unwrap();
+        let c = l.find("src/a/b/c").unwrap();
+        assert_eq!((l.folded(c), l.count(c), l.sorted(c).len()), (true, (Some(2), false), 0), "counted, not listed");
+        assert_eq!(l.depth(), Some(5));
+        // Empty folders add nothing, however deep.
+        assert_eq!(depth(&[("a.rs", ""), ("w/x/y/z/v/u/", "")]), Some(0));
+        assert_eq!(depth(&[("w/x/y/z/v/u/", ""), ("w/x/f", "")]), Some(2));
+        // Folders git ignores and .git are folded and counted: their files count.
+        assert_eq!(depth(&[(".gitignore", "/target/\n"), ("src/main.rs", ""), ("target/debug/deps/x.rlib", "")]), Some(3));
+        assert_eq!(depth(&[("src/main.rs", ""), (".git/refs/heads/main", "")]), Some(3));
+        // A big folder (over 40 files) is folded and counted too.
+        let d = make(&[("README.md", "")]);
+        files_in(d.path(), "big/sub", 3);
+        files_in(d.path(), "big", 45);
+        let l = Listing::walk(d.path()).unwrap();
+        assert!(l.folded(l.find("big").unwrap()));
+        assert_eq!(l.depth(), Some(2), "big/sub/f is 2 folders deep");
+        // The home folder (and `/`) as the space's folder: one level, nothing
+        // counted, so how deep isn't known.
+        let d = make(&[("Projects/app/src/main.rs", ""), (".zshrc", "")]);
+        let home = real(&d);
+        let l = Listing::walk_with(&home, &Limits { home: Some(home.clone()), ..Limits::default() });
+        assert_eq!(l.depth(), None);
+        let mut root = Listing::empty();
+        root.place = Some(Place { root: PathBuf::from("/"), home: None, protect: false });
+        assert_eq!(root.depth(), None);
+        // A replay's listing made from nothing: the files touched.
+        let mut l = Listing::empty();
+        assert_eq!(l.depth(), Some(0));
+        l.ensure("src/deep/er/than/three/x.rs", false, true);
+        assert_eq!(l.depth(), Some(5));
+    }
+
+    #[test]
+    fn depth_of_a_cut_listing_is_the_deepest_it_saw() {
+        let d = TempDir::new("depth-cut");
+        let root = real(&d);
+        // out/ (git ignores it): 1,200 files in out/kN/, 2 folders deep;
+        // zz/ (ignored too, counted after out/): one file 5 folders deep;
+        // src/ listed: 30 folders of 30 files, 2 folders deep.
+        std::fs::write(root.join(".gitignore"), "/out/\n/zz/\n").unwrap();
+        for k in 0..3 {
+            files_in(&root, &format!("out/k{k}"), 400);
+        }
+        std::fs::create_dir_all(root.join("zz/p/q/r/s")).unwrap();
+        std::fs::write(root.join("zz/p/q/r/s/t.txt"), "").unwrap();
+        for k in 0..30 {
+            files_in(&root, &format!("src/m{k:02}"), 30);
+        }
+        assert_eq!(Listing::walk_with(&root, &Limits::default()).depth(), Some(5));
+        // The node cap: src's folders past it fold, and are counted: as deep.
+        let l = Listing::walk_with(&root, &Limits { nodes: 500, ..Limits::default() });
+        assert_eq!((l.report.state, l.depth()), (State::Cut, Some(5)));
+        // A folder counted to its cap: the files its count passed.
+        let l = Listing::walk_with(&root, &Limits { per_folder: 10, ..Limits::default() });
+        assert_eq!(l.count(l.find("zz").unwrap()), (Some(1), false));
+        assert_eq!((l.report.state, l.depth()), (State::Cut, Some(5)));
+        // The budget: out/ counted part way (its files 2 deep count), zz/ not
+        // counted at all, so its file 5 deep isn't known.
+        let l = Listing::walk_with(&root, &Limits { entries: 950, ..Limits::default() });
+        assert_eq!(l.count(l.find("zz").unwrap()), (None, false));
+        assert_eq!(l.depth(), Some(2));
+        // Nothing past the start read: the files straight in the folder.
+        let l = Listing::walk_with(&root, &Limits { time: Duration::ZERO, ..Limits::default() });
+        assert_eq!(l.depth(), Some(0));
+    }
+
+    #[test]
+    fn depth_follows_files_made_moved_deleted_unfolded_and_let_go() {
+        let d = make(&[(".gitignore", "/target/\n/zz/\n"), ("src/a/b.rs", ""), ("target/debug/app", ""), ("target/debug/deps/a.rlib", ""), ("zz/p/q/r/t.txt", "")]);
+        let mut l = Listing::walk(d.path()).unwrap();
+        assert_eq!(l.depth(), Some(4), "zz/p/q/r/t.txt");
+        // A listed file made deeper: deeper. Deleted: back.
+        let f = l.ensure("src/a/b/c/d/e/f.rs", false, true);
+        assert_eq!(l.depth(), Some(6));
+        l.delete(f, 1);
+        assert_eq!(l.depth(), Some(4));
+        // The deepest folded folder deleted: its files go with it.
+        let zz = l.find("zz").unwrap();
+        l.delete(zz, 2);
+        assert_eq!(l.depth(), Some(3), "target/debug/deps/a.rlib");
+        // A file made deep inside a folded folder (a node of its own there),
+        // then let go past IN_CAP: its folder keeps how deep it was.
+        let x = l.ensure("target/debug/deps/build/x/out.o", false, true);
+        assert_eq!(l.depth(), Some(5));
+        l.let_go_file(x);
+        assert_eq!((l.find("target/debug/deps/build/x/out.o"), l.depth()), (None, Some(5)));
+        // A listed folder moved deeper: its files with it.
+        let a = l.find("src/a").unwrap();
+        l.move_to(a, "src/n/m/a");
+        assert_eq!(l.find("src/n/m/a/b.rs").map(|n| l.nodes[n].depth), Some(5));
+        // Into the folded folder, two folders down: target/x/y/src2/n/m/a/b.rs
+        // is 7 deep, and target keeps it (as it would its count's).
+        let s = l.find("src").unwrap();
+        l.move_to(s, "target/x/y/src2");
+        let t = l.find("target").unwrap();
+        assert_eq!((l.depth(), l.nodes[t].below), (Some(7), Some(6)));
+        // A folded folder moved into another: it keeps how deep its count went.
+        let d2 = make(&[(".gitignore", "/out/\n/zz/\n"), ("out/f", ""), ("zz/p/q/r/s/t.txt", "")]);
+        let mut l2 = Listing::walk(d2.path()).unwrap();
+        assert_eq!(l2.depth(), Some(5));
+        let zz = l2.find("zz").unwrap();
+        l2.move_to(zz, "out/zz");
+        assert!(l2.nodes[zz].count.is_none(), "inner now");
+        assert_eq!(l2.depth(), Some(6), "out/zz/p/q/r/s/t.txt");
+        // Unfolded a level at a time and let go: as deep all along.
+        let d3 = make(&[(".gitignore", "/target/\n"), ("src/a.rs", ""), ("target/debug/build/x/out/gen.rs", ""), ("target/debug/app", "")]);
+        let mut l3 = Listing::walk(d3.path()).unwrap();
+        assert_eq!(l3.depth(), Some(5));
+        let opened = l3.load_named(&["target".into(), "target/debug".into(), "target/debug/build".into()], 1_000);
+        assert_eq!(opened.len(), 3);
+        assert_eq!(l3.depth(), Some(5));
+        assert_eq!(l3.let_go(60_000_000_001, &HashSet::new()), 1);
+        assert!(l3.find("target/debug").is_none(), "freed");
+        assert_eq!(l3.depth(), Some(5));
+        // A folder moved in from outside, into a folded folder: counted there, as deep.
+        let t = real(&d3).join("target/vendor/a/b");
+        std::fs::create_dir_all(&t).unwrap();
+        std::fs::write(t.join("lib.rs"), "").unwrap();
+        let v = l3.ensure("target/vendor", true, true);
+        l3.graft(v, &real(&d3).join("target/vendor"));
+        assert_eq!(l3.depth(), Some(5));
+        std::fs::create_dir_all(t.join("c/d")).unwrap();
+        std::fs::write(t.join("c/d/deep.rs"), "").unwrap();
+        let w = l3.ensure("target/vendor2", true, true);
+        std::fs::rename(real(&d3).join("target/vendor"), real(&d3).join("target/vendor2")).unwrap();
+        l3.graft(w, &real(&d3).join("target/vendor2"));
+        assert_eq!(l3.depth(), Some(6), "target/vendor2/a/b/c/d/deep.rs");
+    }
+
     #[test]
     fn a_dot_in_a_folded_folder_sits_by_name_or_by_a_spread() {
         let mut l = Listing::empty();
@@ -2314,5 +2558,21 @@ mod tests {
         assert_eq!(l.count(l.find("target").unwrap()), (Some(9_000), false));
         assert_eq!(l.len(), 1 + 3 + 25 + 1_000, "no node inside target/");
         assert!(took < Duration::from_millis(1_500), "{took:?}");
+        assert_eq!(l.depth(), Some(3), "target/debug/dN/f, counted");
+    }
+
+    #[test]
+    fn depth_of_a_listing_of_50000_boxes_is_quick() {
+        // As many boxes as a listing keeps (NODES), every one walked for each picture.
+        let mut l = Listing::empty();
+        for k in 0..NODES - NODES / 50 {
+            l.ensure(&format!("src/p{:02}/m{:03}/f{k}", k / 5_000, (k / 50) % 100), false, true);
+        }
+        assert!(l.len() > NODES - NODES / 25, "{} nodes", l.len());
+        let t = Instant::now();
+        assert_eq!(l.depth(), Some(3));
+        let took = t.elapsed();
+        eprintln!("depth of {} boxes: {took:?}", l.len());
+        assert!(took < Duration::from_millis(50), "{took:?}");
     }
 }

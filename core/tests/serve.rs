@@ -696,3 +696,255 @@ fn serve_lists_a_home_folder_one_level_at_a_time() {
     assert_eq!((app["folded"].as_bool(), app["count"].is_null()), (Some(true), true), "{app}");
     assert!(f.stop().success());
 }
+
+// ---------------------------------------------------------------- monitors open until closed (the redesign)
+
+/// `open` or `close`'s answer, checked for its kind: each open space's id,
+/// name and alerts not seen yet.
+fn opened(v: &Value) -> Vec<(String, String, u64)> {
+    assert_eq!((v["comet"].as_i64(), v["kind"].as_str()), (Some(1), Some("open")), "{v}");
+    let spaces = v["spaces"].as_array().unwrap_or_else(|| panic!("{v}"));
+    spaces.iter().map(|s| (s["id"].as_str().unwrap().to_string(), s["name"].as_str().unwrap().to_string(), s["unseen"].as_u64().unwrap())).collect()
+}
+
+fn sp1(unseen: u64) -> Vec<(String, String, u64)> {
+    vec![("sp1".to_string(), "p".to_string(), unseen)]
+}
+
+/// A space in serve's status answer.
+fn status_of(f: &Fake, id: &str) -> Value {
+    f.status()["spaces"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap().clone()
+}
+
+/// A space's doc change, as `hc events --json --doc herdr-app` prints it.
+fn doc_changed(f: &Fake, seq: u64) {
+    f.herdr_event("doc.jsonl", json!({"jsonrpc": "2.0", "method": "event", "params": {"type": "doc", "seq": seq, "data": {}}}));
+}
+
+/// A `next --after` the current seq, waiting in serve: asked again while
+/// a picture newer than the one asked after was still coming (seq grows
+/// once a tenth of a second).
+fn waiting_next(f: &Fake) -> std::process::Child {
+    loop {
+        std::thread::sleep(Duration::from_millis(300));
+        let seq = f.next(&["--wait", "0"])["seq"].as_u64().unwrap().to_string();
+        let mut waiter = f.command(&["next", "--space", "sp1", "--after", &seq, "--wait", "20"]).stdout(Stdio::piped()).spawn().unwrap();
+        wait_for("the next waiting in serve", Duration::from_secs(5), || f.status()["connections"]["open"].as_u64() >= Some(2));
+        std::thread::sleep(Duration::from_millis(200));
+        if waiter.try_wait().unwrap().is_none() {
+            return waiter;
+        }
+    }
+}
+
+/// What a `waiting_next` answered, and how long after `since`.
+fn answer_of(waiter: std::process::Child, since: Instant) -> (Value, Duration) {
+    let out = waiter.wait_with_output().unwrap();
+    (serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap(), since.elapsed())
+}
+
+#[test]
+fn serve_keeps_a_space_open_until_close() {
+    let mut f = Fake::new("serve-open");
+    std::fs::write(f.proj.join(".env"), "KEY=1\n").unwrap();
+    std::fs::create_dir_all(f.proj.join("deep/a/b/c")).unwrap();
+    std::fs::write(f.proj.join("deep/a/b/c/d.rs"), "").unwrap();
+    f.start();
+    let want = f.run.join("user/want");
+    assert_eq!(f.run_ok(&["open"]).unwrap(), json!({"comet": 1, "kind": "open", "spaces": []}), "none open yet");
+    // Opened: listed, and its space watched with nothing calling next.
+    let t0 = now_ms();
+    let o = f.run_ok(&["open", "--space", "sp1"]).unwrap();
+    assert_eq!(opened(&o), sp1(0));
+    let since = o["spaces"][0]["since"].as_i64().unwrap();
+    assert!(since >= t0 - 1_000 && since <= now_ms(), "since: when it opened ({since}, asked at {t0})");
+    wait_for("the want file", Duration::from_secs(5), || want.exists());
+    wait_for("the space listed", Duration::from_secs(5), || status_of(&f, "sp1")["watched"] == true);
+    // The 25 s rule (1.5 s here) doesn't close it.
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert!(want.exists(), "still wanted past the idle time");
+    let s = status_of(&f, "sp1");
+    assert_eq!((s["open"].as_bool(), s["watched"].as_bool()), (Some(true), Some(true)), "{s}");
+    // Opened again (by its name here): nothing changes, `since` neither.
+    assert_eq!(f.run_ok(&["open", "--space", "p"]).unwrap(), o);
+    // cat reads .env (an alert), and the watcher drops 5 events before head's.
+    let mut lines = f.program(SHELL, f.shell_start, 4600, "/bin/cat", &[(".env", false)]);
+    f.seq += 5;
+    lines.extend(f.program(SHELL, f.shell_start, 4601, "/usr/bin/head", &[("src/a.rs", false)]));
+    f.watcher("events.pipe", &lines);
+    wait_for("the alert counted", Duration::from_secs(5), || opened(&f.run_ok(&["open"]).unwrap()) == sp1(1));
+    // The first next: the picture says it's open, how deep its deepest file
+    // is (deep/a/b/c/d.rs, 4: c is folded and counted), and what was missed
+    // since it opened (the first next doesn't open it again).
+    let p = f.next(&["--wait", "3"]);
+    assert_eq!((p["space"]["open"].as_bool(), p["space"]["depth"].as_u64()), (Some(true), Some(4)), "{}", p["space"]);
+    assert_eq!(find(&p, "files", "deep/a/b/c").unwrap()["folded"], true);
+    assert_eq!((p["unseen"].as_u64(), p["missed"].as_u64()), (Some(1), Some(5)), "{p}");
+    // seen: none waiting.
+    f.run_ok(&["seen", "--space", "sp1"]).unwrap();
+    assert_eq!(opened(&f.run_ok(&["open"]).unwrap()), sp1(0));
+    // A monitor's next waiting when the monitor closes: it's answered at
+    // once, its picture saying the space isn't open.
+    let waiter = waiting_next(&f);
+    let t = Instant::now();
+    assert_eq!(opened(&f.run_ok(&["close", "--space", "sp1"]).unwrap()), []);
+    let (q, took) = answer_of(waiter, t);
+    assert!(took < Duration::from_secs(3), "answered as it closed, not after its wait: {took:?}");
+    assert_eq!((q["kind"].as_str(), q["space"]["open"].as_bool()), (Some("picture"), Some(false)), "{q}");
+    // Closed at once: not watched (it isn't watched all the time), its
+    // record forgotten; the next that waited doesn't open it again.
+    let s = status_of(&f, "sp1");
+    assert_eq!((s["open"].as_bool(), s["watched"].as_bool()), (Some(false), Some(false)), "{s}");
+    wait_for("the want file gone", Duration::from_secs(1), || !want.exists());
+    // A pane that didn't know calls next: the space opens by the 25 s rule
+    // alone, a new record, not open by `open`.
+    let r = f.next(&["--wait", "3"]);
+    assert_eq!((r["space"]["open"].as_bool(), r["unseen"].as_u64(), r["alerts"].as_array().map(Vec::len)), (Some(false), Some(0), Some(0)), "{r}");
+    assert_eq!(opened(&f.run_ok(&["open"]).unwrap()), []);
+    wait_for("closed again after the idle time", Duration::from_secs(6), || !want.exists());
+    // Errors: no such space, another machine's, no space named, words left over.
+    for (args, code) in [
+        (&["open", "--space", "nope"][..], "no_space"),
+        (&["close", "--space", "nope"], "no_space"),
+        (&["open", "--space", "sp2"], "other_machine"),
+        (&["close", "--space", "sp2"], "other_machine"),
+        (&["close"], "bad_args"),
+        (&["open", "sp1"], "bad_args"),
+        (&["open", "--space"], "bad_args"),
+    ] {
+        let (ok, e) = f.run(args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some(code)), "{args:?}: {e}");
+    }
+    assert!(f.stop().success());
+    assert!(!f.log().contains(&f.root.display().to_string()), "no path in the log: {}", f.log());
+}
+
+#[test]
+fn serve_keeps_open_spaces_across_a_restart() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut f = Fake::new("serve-open-restart");
+    // Without serve: no_engine, all three.
+    for args in [&["open"][..], &["open", "--space", "sp1"], &["close", "--space", "sp1"]] {
+        let (ok, e) = f.run(args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("no_engine")), "{args:?}: {e}");
+    }
+    f.start();
+    let o = f.run_ok(&["open", "--space", "sp1"]).unwrap();
+    // Kept in the state folder: open.json, mode 600.
+    let file = f.state.join("open.json");
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(saved, json!({"spaces": [{"id": "sp1", "name": "p", "since": o["spaces"][0]["since"]}]}));
+    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    let want = f.run.join("user/want");
+    wait_for("the want file", Duration::from_secs(5), || want.exists());
+    // serve stops (a new build, a reboot): its want file goes, open.json stays.
+    assert!(f.stop().success());
+    assert!(!want.exists() && file.exists());
+    // Meanwhile open.json names a space Herdr doesn't have.
+    let mut more = saved.clone();
+    more["spaces"].as_array_mut().unwrap().push(json!({"id": "old", "name": "gone", "since": 5}));
+    std::fs::write(&file, more.to_string()).unwrap();
+    // serve starts again: the monitor is open as it was (since and all),
+    // watched with nothing calling next; the space Herdr doesn't have left.
+    f.start();
+    assert_eq!(f.run_ok(&["open"]).unwrap(), o);
+    wait_for("the want file again", Duration::from_secs(5), || want.exists());
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(saved["spaces"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect::<Vec<_>>(), ["sp1"]);
+    let p = f.next(&["--wait", "3"]);
+    assert_eq!(p["space"]["open"], true, "{}", p["space"]);
+    // Herdr no longer has sp1: it's closed and leaves the list and the file.
+    let ls = json!({"spaces": [{"id": "sp2", "name": "remote", "folder": "/srv/x", "machine": "box", "active": false, "tabs": []}], "recent": []});
+    std::fs::write(f.herdr.join("ls.json"), ls.to_string()).unwrap();
+    doc_changed(&f, 9);
+    wait_for("sp1 closed", Duration::from_secs(5), || opened(&f.run_ok(&["open"]).unwrap()).is_empty());
+    wait_for("the want file gone", Duration::from_secs(5), || !want.exists());
+    assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap(), json!({"spaces": []}));
+    let names: Vec<String> = std::fs::read_dir(&f.state).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.contains("open")).collect();
+    assert_eq!(names, ["open.json"], "no temp file left");
+    assert!(f.stop().success());
+    // A broken open.json: serve starts with none open, and says so once, with no path.
+    std::fs::write(&file, "{not json").unwrap();
+    f.start();
+    assert_eq!(opened(&f.run_ok(&["open"]).unwrap()), []);
+    assert!(f.log().contains("open.json isn't what serve writes"), "{}", f.log());
+    assert!(f.stop().success());
+    assert!(!f.log().contains(&f.root.display().to_string()), "no path in the log: {}", f.log());
+}
+
+#[test]
+fn an_always_on_open_space_is_both_and_close_keeps_it_watched() {
+    let mut f = Fake::new("serve-open-always");
+    std::fs::write(f.proj.join(".env"), "KEY=1\n").unwrap();
+    f.start();
+    let want = f.run.join("user/want");
+    // Shown by next alone (no `open`): its picture doesn't say open.
+    let p = f.next(&["--wait", "3"]);
+    assert_eq!((p["space"]["open"].as_bool(), p["space"]["always"].as_bool(), p["space"]["depth"].as_u64()), (Some(false), Some(false), Some(1)), "{}", p["space"]);
+    f.run_ok(&["always", "sp1", "on"]).unwrap();
+    wait_for("serve sees always.json", Duration::from_secs(3), || status_of(&f, "sp1")["always"] == true);
+    // Opened while a monitor waits on the space: a newer picture comes at once, saying so.
+    let waiter = waiting_next(&f);
+    let t = Instant::now();
+    assert_eq!(opened(&f.run_ok(&["open", "--space", "sp1"]).unwrap()), sp1(0));
+    let (woke, took) = answer_of(waiter, t);
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    assert_eq!(woke["space"]["open"].as_bool(), Some(true), "{woke}");
+    let lines = f.program(SHELL, f.shell_start, 4700, "/bin/cat", &[(".env", false)]);
+    f.watcher("events.pipe", &lines);
+    wait_for("the alert counted", Duration::from_secs(5), || opened(&f.run_ok(&["open"]).unwrap()) == sp1(1));
+    let q = f.next(&["--wait", "1"]);
+    assert_eq!((q["space"]["open"].as_bool(), q["space"]["always"].as_bool(), q["unseen"].as_u64()), (Some(true), Some(true), Some(1)), "{}", q["space"]);
+    // Closed: watched all the time still, its record (and its alert) kept,
+    // and a monitor waiting on it told at once.
+    let waiter = waiting_next(&f);
+    let t = Instant::now();
+    assert_eq!(opened(&f.run_ok(&["close", "--space", "sp1"]).unwrap()), []);
+    let (told, took) = answer_of(waiter, t);
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    assert_eq!((told["space"]["open"].as_bool(), told["space"]["always"].as_bool(), told["unseen"].as_u64()), (Some(false), Some(true), Some(1)), "{told}");
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(f.state.join("open.json")).unwrap()).unwrap();
+    assert_eq!(saved, json!({"spaces": []}), "closed in open.json too");
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert!(want.exists(), "still watched: it's watched all the time");
+    let s = status_of(&f, "sp1");
+    assert_eq!((s["open"].as_bool(), s["always"].as_bool(), s["watched"].as_bool()), (Some(false), Some(true), Some(true)), "{s}");
+    let r = f.next(&["--wait", "1"]);
+    assert_eq!((r["space"]["open"].as_bool(), r["space"]["always"].as_bool(), r["unseen"].as_u64()), (Some(false), Some(true), Some(1)), "{}", r["space"]);
+    // Watched all the time no more, and no next for the idle time: the want file goes.
+    f.run_ok(&["always", "sp1", "off"]).unwrap();
+    wait_for("the want file gone", Duration::from_secs(6), || !want.exists());
+    assert!(f.stop().success());
+}
+
+#[test]
+fn open_and_close_wait_for_herdr_as_serve_starts() {
+    // herdr-app ls answers after a second: an open asked meanwhile waits for it.
+    let mut f = Fake::new("serve-open-slow-herdr");
+    let h = f.herdr.display().to_string();
+    std::fs::write(f.root.join("bin/herdr-app"), format!("#!/bin/sh\n[ \"$1\" = ls ] || exit 2\nsleep 1\nexec cat \"{h}/ls.json\"\n")).unwrap();
+    f.start();
+    let t = Instant::now();
+    assert_eq!(opened(&f.run_ok(&["open", "--space", "sp1"]).unwrap()), sp1(0));
+    eprintln!("serve: open answered {} ms after serve was up", t.elapsed().as_millis());
+    assert!(f.stop().success());
+    // Herdr not read at all (herdr-app ls fails): io once the time past the wait is up.
+    let mut g = Fake::new("serve-open-no-herdr");
+    let ls = g.herdr.join("ls.json");
+    let text = std::fs::read_to_string(&ls).unwrap();
+    std::fs::remove_file(&ls).unwrap();
+    g.start_with(&[("COMET_LISTING_MS", "300")]);
+    let t = Instant::now();
+    for args in [&["open"][..], &["open", "--space", "sp1"], &["close", "--space", "sp1"]] {
+        let (ok, e) = g.run(args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("io")), "{args:?}: {e}");
+        assert!(e["message"].as_str().unwrap().contains("Herdr"), "{e}");
+    }
+    assert!(t.elapsed() < Duration::from_secs(4), "{:?}", t.elapsed());
+    // Herdr answers (its spaces' document changed): open works.
+    std::fs::write(&ls, text).unwrap();
+    doc_changed(&g, 1);
+    wait_for("Herdr read", Duration::from_secs(5), || g.status()["herdr"]["ready"] == true);
+    assert_eq!(opened(&g.run_ok(&["open", "--space", "sp1"]).unwrap()), sp1(0));
+    assert!(g.stop().success());
+}
