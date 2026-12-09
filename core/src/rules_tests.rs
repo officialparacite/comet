@@ -1668,3 +1668,54 @@ fn fix2_files_touched_in_a_folded_folder_have_a_cap() {
     assert_eq!(circle(&p, "cat")["read"].as_u64(), Some(n as u64), "every file it read counted");
     assert_eq!(circle(&p, "cat")["at"], "lib");
 }
+
+// ---------------------------------------------------------------- the engine's third fix pass
+
+/// The steady clock the next test gives the engine (serve gives it
+/// pipes::mono_ns).
+static STEADY_NS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+fn steady() -> i64 {
+    STEADY_NS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[test]
+fn fix3_exact_changes_waits_end_by_a_clock_that_never_steps() {
+    // The second review's 7: live, exact changes' 2 s waits were stamped
+    // with the newest time seen and let go by the wall clock, which can step
+    // back (an hour here) or forward. They run on the steady clock now: a
+    // step either way neither holds them nor lets them go.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut e = engine_with(settings, false);
+    e.live = true;
+    e.steady = Some(steady);
+    let set = |ms: i64| STEADY_NS.store(ms * NS_PER_MS, std::sync::atomic::Ordering::SeqCst);
+    set(5_000);
+    let mut s = S::with(e);
+    let hour = 3_600_000;
+    let t = 10 * hour;
+    let (ed, cat, vi) = (proc(11, 10, "/usr/bin/ed"), proc(12, 10, "/bin/cat"), proc(13, 10, "/usr/bin/vi"));
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    // ed's close with no opening yet; cat's opening to write, then its exit;
+    // vi's temp file opened to write and renamed over README.md, its close to come.
+    s.at(t, ed.clone(), close("/w/p/src/a.rs"));
+    s.open(t + 1, &cat, "/w/p/src/b.rs", true);
+    s.exit(t + 2, &cat);
+    s.at(t + 3, vi.clone(), What::Create { path: "/w/p/src/c.tmp".into(), node: Node::File });
+    s.open(t + 4, &vi, "/w/p/src/c.tmp", true);
+    s.at(t + 5, vi.clone(), What::Rename { from: "/w/p/src/c.tmp".into(), to: "/w/p/README.md".into(), existed: true, node: Node::File });
+    assert_eq!((s.e.held().early, s.e.held().pending), (1, 2));
+    // The wall clock forward an hour, the steady one not: nothing goes.
+    s.e.tick((t + hour) * NS_PER_MS);
+    assert_eq!((s.e.held().early, s.e.held().pending), (1, 2), "let go by a step forward");
+    // Back an hour (before them all), and 2.5 s by the steady clock: all go.
+    set(7_500);
+    s.e.tick((t - hour) * NS_PER_MS);
+    assert_eq!(s.e.held().early, 0, "ed's close let go");
+    assert_eq!(s.e.held().pending, 1, "cat's openings let go (vi's, still running, stay)");
+    // vi's close comes now, past its 2 s: not taken as README.md's (its
+    // rename was let go), it waits as a close with no opening.
+    s.at(t - hour + 10, vi.clone(), close("/w/p/src/c.tmp"));
+    assert_eq!(s.e.held().early, 1, "vi's close behind its rename, let go");
+}

@@ -208,7 +208,6 @@ esac
             .env("COMET_RENEW_MS", "300")
             .env("COMET_IDLE_MS", "60000")
             .env("COMET_MAINTAIN_MS", "500")
-            .env("COMET_LOCK_WAIT_MS", "300")
             .stdin(Stdio::null());
         c
     }
@@ -358,15 +357,99 @@ fn a_second_serve_leaves_a_stopped_ones_socket_and_ends_well() {
     assert_eq!(inode(&sock), Some(before), "the first one's socket stays");
     assert_eq!(f.status()["pid"], first, "the first one still answers");
     f.next(&["--wait", "3"]);
-    // One with a state folder of its own: the first reads the pipes.
-    let (status, v) = finish(f.command(&["serve"]).env("COMET_STATE", f.root.join("state2")), Duration::from_secs(5)).expect("it ended");
-    assert!(status.success(), "{status} {v}");
-    assert_eq!(v["code"], "running", "{v}");
-    assert!(v["message"].as_str().unwrap().contains("reads the watcher's pipes"), "{v}");
-    assert!(!f.root.join("state2/sock").exists());
-    assert_eq!(inode(&sock), Some(before));
     assert!(f.stop().success());
     assert!(!sock.exists());
+}
+
+/// What `status` says on another state folder's socket.
+fn status_at(state: &Path) -> Option<Value> {
+    let a = comet_core::proto::ask(&state.join("sock"), &comet_core::proto::Request::Status, Duration::from_secs(2)).ok()?;
+    serde_json::from_str(&a).ok()
+}
+
+/// A serve with a state folder of its own (the live check's, say), and its log.
+fn other_serve(f: &Fake, state: &Path) -> Child {
+    let log = std::fs::File::create(f.root.join("serve2.log")).unwrap();
+    let c = f.command(&["serve"]).env("COMET_STATE", state).stdout(Stdio::null()).stderr(log).spawn().unwrap();
+    wait_for("the other serve's socket", Duration::from_secs(5), || status_at(state).is_some());
+    c
+}
+
+/// Finding 4 of the second review: a serve that found the pipe lock busy at
+/// its start waited 10 s, ended with `running` (exit 0), and launchd never
+/// started it again (KeepAlive starts only a serve that failed). The state
+/// lock alone keeps one serve a state folder; one that finds the pipes read
+/// by a serve of another state folder runs on, reading no pipe, and reads
+/// them within 5 s once they're free.
+#[test]
+fn a_serve_beside_one_reading_the_pipes_runs_on_and_reads_them_once_free() {
+    let mut f = Fake::new("edges-pipes-busy");
+    f.start();
+    f.next(&["--wait", "1"]);
+    let want = f.run.join("user/want");
+    wait_for("the want file", Duration::from_secs(3), || want.exists());
+    let (sock, want_before) = (f.state.join("sock"), inode(&want));
+    let before = inode(&sock);
+    let state2 = f.root.join("state2");
+    let mut other = other_serve(&f, &state2);
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert!(other.try_wait().unwrap().is_none(), "it runs on");
+    // It leaves the reader's want files alone (they aren't one that died's).
+    assert_eq!(inode(&want), want_before, "the first one's want file stays");
+    assert_eq!(kind(&f.status(), "events")["remade"], 0);
+    let s = status_at(&state2).unwrap();
+    assert_eq!(s["pipe_lock"], "busy", "{s}");
+    assert_eq!(kind(&s, "events")["reading"], false, "{s}");
+    assert_eq!(f.status()["pipe_lock"], "held");
+    assert_eq!(inode(&sock), before, "the first one's socket stays");
+    let log = std::fs::read_to_string(f.root.join("serve2.log")).unwrap_or_default();
+    assert!(log.contains("another comet-core serve reads the watcher's pipes: this one reads none until it stops"), "{log}");
+    // The first one ends: the other takes the pipes.
+    assert!(f.stop().success());
+    let t = Instant::now();
+    wait_for("the pipes read", Duration::from_secs(8), || status_at(&state2).is_some_and(|s| s["pipe_lock"] == "held" && kind(&s, "events")["reading"] == true));
+    assert!(t.elapsed() < Duration::from_secs(7), "{:?}", t.elapsed());
+    signal(other.id(), "TERM");
+    assert!(other.wait().unwrap().success());
+}
+
+/// Finding 6 of the second review: the state lock lives on a file, which
+/// can be removed under a running serve (the state folder emptied); a second
+/// serve then took a fresh lock and, with no user/ yet, the first one's
+/// socket. A socket that takes a connection is a serve's: `running`, exit 0.
+#[test]
+fn a_serve_whose_lock_file_was_removed_keeps_its_socket() {
+    let mut f = Fake::new("edges-lock-gone");
+    std::fs::remove_dir(f.run.join("user")).unwrap();
+    f.start();
+    let sock = f.state.join("sock");
+    let before = inode(&sock).expect("the socket");
+    let first = f.serve.as_ref().unwrap().id();
+    for stopped in [false, true] {
+        std::fs::remove_file(f.state.join("serve.lock")).unwrap();
+        if stopped {
+            signal(first, "STOP");
+        }
+        let second = finish(&mut f.command(&["serve"]), Duration::from_secs(5));
+        if stopped {
+            signal(first, "CONT");
+        }
+        let (status, v) = second.expect("the second serve ended");
+        assert!(status.success() && v["code"] == "running", "stopped {stopped}: {status} {v}");
+        assert_eq!(inode(&sock), Some(before), "the first one's socket stays (stopped {stopped})");
+        assert_eq!(f.status()["pid"], first, "the first one answers");
+    }
+    // With user/ there (the first one holds the pipe lock): the same, at once.
+    std::fs::create_dir(f.run.join("user")).unwrap();
+    chmod(&f.run.join("user"), 0o700);
+    wait_for("the pipes read", Duration::from_secs(8), || f.status()["pipe_lock"] == "held");
+    std::fs::remove_file(f.state.join("serve.lock")).unwrap();
+    let t = Instant::now();
+    let (status, v) = finish(&mut f.command(&["serve"]), Duration::from_secs(5)).expect("the second serve ended");
+    assert!(status.success() && v["code"] == "running", "{status} {v}");
+    assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+    assert_eq!(inode(&sock), Some(before));
+    assert!(f.stop().success());
 }
 
 #[test]
@@ -381,33 +464,30 @@ fn serve_takes_the_pipe_lock_once_user_is_there_and_reads_no_pipe_before() {
     std::fs::create_dir(f.run.join("user")).unwrap();
     chmod(&f.run.join("user"), 0o700);
     wait_for("the pipes read", Duration::from_secs(8), || kind(&f.status(), "events")["reading"] == true);
-    let (status, v) = finish(f.command(&["serve"]).env("COMET_STATE", f.root.join("state2")), Duration::from_secs(5)).expect("the other serve ended");
-    assert!(status.success() && v["code"] == "running", "{status} {v}");
+    // A serve with a state folder of its own reads none of them meanwhile.
+    let state2 = f.root.join("state2");
+    let mut other = other_serve(&f, &state2);
+    std::thread::sleep(Duration::from_millis(500));
+    let s = status_at(&state2).unwrap();
+    assert!(s["pipe_lock"] == "busy" && kind(&s, "events")["reading"] == false, "{s}");
+    signal(other.id(), "TERM");
+    assert!(other.wait().unwrap().success());
     assert!(f.stop().success());
 }
 
 #[test]
-fn a_serve_waits_a_moment_for_a_pipe_lock_doctor_holds() {
+fn a_serve_starting_while_doctor_holds_the_pipe_lock_answers_and_reads_them_after() {
     // doctor, with no serve running, reads a pipe itself for a few seconds,
     // holding the pipe lock: a serve starting then (launchd's, at login or
-    // after a crash) waits for it instead of giving up.
-    let mut f = Fake::new("edges-lock-wait");
+    // after a crash) answers at once and reads the pipes once doctor is done.
+    let mut f = Fake::new("edges-lock-doctor");
     let user = std::fs::File::open(f.run.join("user")).unwrap();
     user.lock().unwrap();
-    let t = Instant::now();
-    let log = std::fs::File::create(f.root.join("serve.log")).unwrap();
-    let mut c = f.command(&["serve"]);
-    c.env("COMET_LOCK_WAIT_MS", "5000");
-    f.serve = Some(c.stdout(Stdio::null()).stderr(log).spawn().unwrap());
-    std::thread::sleep(Duration::from_millis(1_000));
-    assert!(f.serve.as_mut().unwrap().try_wait().unwrap().is_none(), "still waiting: {}", f.log());
+    f.start();
+    assert_eq!(f.status()["pipe_lock"], "busy");
+    assert_eq!(kind(&f.status(), "events")["reading"], false);
     drop(user);
-    let sock = f.state.join("sock");
-    wait_for("serve's socket", Duration::from_secs(5), || {
-        comet_core::proto::ask(&sock, &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
-    });
-    assert!(t.elapsed() >= Duration::from_millis(1_000));
-    wait_for("the pipes read", Duration::from_secs(3), || kind(&f.status(), "events")["reading"] == true);
+    wait_for("the pipes read", Duration::from_secs(8), || kind(&f.status(), "events")["reading"] == true);
     assert!(f.stop().success());
 }
 
@@ -879,5 +959,111 @@ fn events_waiting_when_the_clock_is_set_back_come_out_as_ever() {
     let q = f.next_until(&p, |q| did(q, "src/a.rs") == "read" && did(q, "src/b.rs") == "read");
     assert!(circle(&q, "cat").is_some(), "{q}");
     wait_for("the merger let everything out", Duration::from_secs(3), || f.status()["merging"] == 0);
+    assert!(f.stop().success());
+}
+
+// ------------------------------------------------------------ a folder macOS asks about
+
+/// Finding 3 of the second review: serve looked up every space's real
+/// folder (canonicalize) on its engine's thread at each Herdr change; under
+/// the launch agent, the first lookup inside ~/Desktop can wait on macOS's
+/// prompt until the owner answers it, and meanwhile nothing answered
+/// (status, `next`), no want file was renewed (comet.stop then stops the
+/// watcher), TERM did nothing. The lookups run off that thread now. Here
+/// one space's folder takes 10 s to look up (`$COMET_SLOW_FOLDER`): the
+/// other space is pictured and its want file renewed meanwhile, the slow
+/// one's `next` answers `io` saying so, it's pictured once its folder is
+/// known, and TERM ends serve at once.
+#[test]
+fn a_folder_macos_asks_about_holds_up_nothing_else() {
+    let mut f = Fake::new("edges-folder-slow");
+    let slow = f.root.join("slow");
+    std::fs::create_dir_all(slow.join("src")).unwrap();
+    std::fs::write(slow.join("src/x.rs"), "").unwrap();
+    let ls = json!({"spaces": [
+        {"id": "sp1", "name": "p", "folder": f.proj.display().to_string(), "machine": null, "active": true,
+         "tabs": [{"id": "tb1", "name": "1", "active": true, "terminals": [{"terminal": "t1"}]}]},
+        {"id": "sp3", "name": "slow", "folder": slow.display().to_string(), "machine": null, "active": false, "tabs": []}], "recent": []});
+    std::fs::write(f.herdr.join("ls.json"), ls.to_string()).unwrap();
+    let vars = [("COMET_SLOW_FOLDER", slow.to_str().unwrap()), ("COMET_SLOW_FOLDER_MS", "10000"), ("COMET_LISTING_MS", "1000")];
+    let t = Instant::now();
+    f.start_with(&vars);
+    // The other space: pictured, its want file made and renewed (300 ms here).
+    let p = f.next(&["--wait", "3"]);
+    assert_eq!(p["space"]["id"], "sp1");
+    assert!(t.elapsed() < Duration::from_secs(6), "sp1's picture after {:?}", t.elapsed());
+    let want = f.run.join("user/want");
+    wait_for("the want file", Duration::from_secs(2), || want.exists());
+    let age = || std::fs::metadata(&want).and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok());
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(age().is_some_and(|a| a < Duration::from_millis(600)), "renewed: {:?}", age());
+    let q = Instant::now();
+    f.status();
+    assert!(q.elapsed() < Duration::from_millis(500), "status took {:?}", q.elapsed());
+    // The slow one: `io`, saying what it waits for, within its wait + 1 s here.
+    let q = Instant::now();
+    let (ok, v) = f.run(&["next", "--space", "sp3", "--wait", "0.5"]);
+    assert!(!ok && v["code"] == "io", "{v}");
+    assert!(v["message"].as_str().unwrap().contains("still looking for the space's folder"), "{v}");
+    assert!(q.elapsed() < Duration::from_secs(4), "{:?}", q.elapsed());
+    assert!(t.elapsed() < Duration::from_secs(9), "the test was too slow to see the lookup wait: {:?}", t.elapsed());
+    let s = f.status();
+    let sp3 = s["spaces"].as_array().unwrap().iter().find(|x| x["id"] == "sp3").unwrap().clone();
+    assert_eq!(sp3["listing"]["state"], "listing", "{sp3}");
+    assert!(sp3["listing"]["why"].as_str().unwrap().contains("macOS may be asking"), "{sp3}");
+    // Its folder known (10 s on): pictured.
+    let (mut ok, mut v) = (false, Value::Null);
+    while t.elapsed() < Duration::from_secs(20) && !ok {
+        (ok, v) = f.run(&["next", "--space", "sp3", "--wait", "2"]);
+    }
+    assert!(ok && v["kind"] == "picture", "{v}");
+    assert!(v["files"].as_array().unwrap().iter().any(|x| x["path"] == "src/x.rs"), "{v}");
+    assert!(f.stop().success());
+    // TERM while a lookup waits: serve ends at once.
+    f.start_with(&vars);
+    let _ = f.run(&["next", "--space", "sp3", "--wait", "0"]);
+    std::thread::sleep(Duration::from_millis(300));
+    let q = Instant::now();
+    assert!(f.stop().success());
+    assert!(q.elapsed() < Duration::from_secs(2), "TERM took {:?}", q.elapsed());
+}
+
+// ------------------------------------------------------------ exact changes when the clock is set back
+
+/// Finding 7 of the second review: exact changes' 2 s waits (a close
+/// waiting for its opening; a program's openings waiting for their closes
+/// past its exit) were stamped with the newest time seen and let go by the
+/// wall clock, so after the clock stepped back an hour none ended for an
+/// hour. They run on a clock that never steps now.
+#[test]
+fn exact_changes_waits_end_when_the_clock_is_set_back() {
+    let mut f = Fake::new("edges-exact-clock");
+    let clock = f.root.join("clock-shift");
+    std::fs::write(&clock, "0").unwrap();
+    f.start_with(&[("COMET_CLOCK_FILE", clock.to_str().unwrap())]);
+    f.run(&["settings", "kind", "close", "on"]);
+    f.next(&["--wait", "3"]);
+    wait_for("want-close", Duration::from_secs(3), || f.run.join("user/want-close").exists());
+    let start = now_ms() - 500;
+    // vim's close with no opening yet; cat opens a file to write and ends.
+    let mut lines = f.program(SHELL, f.shell_start, 4800, start, "/usr/bin/vim", &[]);
+    lines.extend(f.program(SHELL, f.shell_start, 4801, start, "/bin/cat", &[("src/b.rs", true)]));
+    lines.push(line(f.seq(), 4801, SHELL, start, "/bin/cat", json!({"exit": {"stat": 0}})));
+    f.watcher("events.pipe", &lines);
+    let a = f.proj.join("src/a.rs").display().to_string();
+    let close = line_at(1, now_ms(), 4800, SHELL, start, "/usr/bin/vim", json!({"close": {"modified": true, "target": {"path": a, "stat": {"st_mode": 33188}}}}));
+    f.watcher("close.pipe", &[close]);
+    wait_for("both waiting", Duration::from_secs(3), || {
+        let h = &f.status()["held"];
+        h["early"] == 1 && h["pending"] == 1
+    });
+    // The clock set back an hour: they end 2 s after they came, all the same.
+    std::fs::write(&clock, (-3_600_000).to_string()).unwrap();
+    let t = Instant::now();
+    wait_for("the waits ended", Duration::from_secs(5), || {
+        let h = &f.status()["held"];
+        h["early"] == 0 && h["pending"] == 0
+    });
+    assert!(t.elapsed() < Duration::from_secs(4), "{:?}", t.elapsed());
     assert!(f.stop().success());
 }

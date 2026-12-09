@@ -48,18 +48,26 @@ Why it's built so (phase 0, Dec 8 2026):
   PathState changes. Hence `comet.stop`.
 
 Root runs only files root owns: eslogger, and `/bin/sh` with the scripts in
-`comet.pipes`' and `comet.stop`'s job files; the job files are copied into
-`/Library/LaunchDaemons`. Nothing in your home is run as root. Root owns
-`/var/run/comet`, so no program running as you can swap a pipe for a link;
-`user/` holds only the want files.
+`comet.pipes`' and `comet.stop`'s job files, which the install paste itself
+writes into `/Library/LaunchDaemons`. Nothing in your home is run as root, and
+nothing a program of yours can write is installed. Root owns `/var/run/comet`,
+so no program running as you can swap a pipe for a link; `user/` holds only
+the want files.
 
 The pastes below run every program by its full path, `sudo` included: sudo
 keeps your PATH, and its first folders (`~/.local/bin`, Homebrew's) are ones
 your programs can write, so a `launchctl` dropped there would run as root.
-The install paste also copies the job files, as root, into a folder only root
-can write (`/usr/bin/mktemp -d`), prints them from there and installs those
-copies: the files `fill.sh` wrote are yours, and a program of yours could
-change them while sudo waits for your password.
+The install paste carries the text of every job file, and root writes them
+itself into a folder only root can write (`/usr/bin/mktemp -d`), your uid and
+gid filled in from what sudo says of you (`SUDO_UID`, `SUDO_GID`: plain
+numbers, not root's 0), then lints them, prints what each runs and installs
+those. It reads no file of yours (none in the repo, none in your temp
+folder), so no program of yours can change what root installs while sudo
+waits for your password, and it needs nothing from the repo: you can run it
+from anywhere. `watch/mac/make-paste.sh` prints it from the `.in` files, so
+the two can't drift (the tests check that the paste below is its output); the
+paste you're given to run is its output too, and `watch/mac/make-paste.sh |
+shasum -a 256` gives the checksum to compare.
 
 eslogger's errors go to `/var/run/comet/watch.err` (and `watch.close.err`,
 `watch.write.err` ...), root's files that anyone can read (644), so `comet-core
@@ -68,8 +76,10 @@ strings: an ES client it couldn't make, for want of Full Disk Access among
 others; event kinds it doesn't know; an event it couldn't handle; never an
 event's paths or programs), and they're empty while it works.
 
-The `.in` files have your uid, gid and home left out; `fill.sh` writes them
-in.
+The `.in` files have your uid, gid and home left out: the install paste fills
+in your uid and gid as root writes the files (root's jobs know nothing else of
+you), and `fill.sh` fills in the launch agent's file, which
+`install-engine.sh` installs.
 
 ## Install, or update an install
 
@@ -81,21 +91,227 @@ The root jobs, in one paste (it asks for your password once; on a Mac that
 has the jobs already, it loads their new files):
 
 ```sh
-(d=$(/usr/bin/mktemp -d) && ~/Desktop/Projects/comet/watch/mac/fill.sh "$d" > /dev/null && /usr/bin/sudo /bin/sh -c '
+/usr/bin/sudo /bin/sh -c '
 set -e
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 daemons=/Library/LaunchDaemons run=/var/run/comet
 watchers="comet.watch comet.watch.close comet.watch.write comet.watch.readdir comet.watch.stat"
 jobs="comet.pipes $watchers comet.stop"
+uid=${SUDO_UID:-} gid=${SUDO_GID:-}
+for n in "$uid" "$gid"; do
+  case $n in "" | *[!0-9]* | 0*) echo "comet: SUDO_UID and SUDO_GID name no account of yours: run this from your own account, not as root" >&2; exit 1 ;; esac
+done
 t=$(/usr/bin/mktemp -d /private/tmp/comet-jobs.XXXXXXXX)
-clean() { /bin/rm -rf "$t"; }
-trap clean EXIT
+tried= finished=
+end() {
+  s=$?
+  if [ -z "$finished" ]; then
+    for j in $tried; do /bin/launchctl bootout "system/$j" > /dev/null 2>&1 || true; done
+  fi
+  /bin/rm -rf "$t"
+  exit $s
+}
+trap end EXIT
+trap "exit 1" INT TERM HUP
+write() { /usr/bin/sed -e "s/@UID@/$uid/g" -e "s/@GID@/$gid/g" > "$t/$1.plist"; }
+write comet.pipes <<"PLIST"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.pipes</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>set -e; d=/var/run/comet; u=$d/user; /usr/bin/install -d -o root -g wheel -m 755 "$d"; for n in events close write readdir stat; do case $n in events) j=comet.watch;; *) j=comet.watch.$n;; esac; p=$d/$n.pipe; if [ -L "$p" ] || { [ -e "$p" ] &amp;&amp; [ ! -p "$p" ]; }; then /bin/rm -f "$p"; fi; if [ -f "/Library/LaunchDaemons/$j.plist" ]; then [ -p "$p" ] || /usr/bin/mkfifo -m 600 "$p"; /usr/sbin/chown @UID@:@GID@ "$p"; /bin/chmod 600 "$p"; else /bin/rm -f "$p"; fi; done; if [ -L "$u" ] || { [ -e "$u" ] &amp;&amp; [ ! -d "$u" ]; }; then /bin/rm -f "$u"; fi; /usr/bin/install -d -o @UID@ -g @GID@ -m 700 "$u"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>
+PLIST
+write comet.watch <<"PLIST"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>open</string>
+    <string>create</string>
+    <string>rename</string>
+    <string>unlink</string>
+    <string>link</string>
+    <string>clone</string>
+    <string>copyfile</string>
+    <string>truncate</string>
+    <string>setmode</string>
+    <string>setowner</string>
+    <string>exec</string>
+    <string>fork</string>
+    <string>exit</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/events.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>
+PLIST
+write comet.watch.close <<"PLIST"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch.close</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>close</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/close.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.close.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want-close</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>
+PLIST
+write comet.watch.write <<"PLIST"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch.write</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>write</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/write.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.write.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want-write</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>
+PLIST
+write comet.watch.readdir <<"PLIST"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch.readdir</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>readdir</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/readdir.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.readdir.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want-readdir</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>
+PLIST
+write comet.watch.stat <<"PLIST"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch.stat</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>stat</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/stat.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.stat.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want-stat</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>
+PLIST
+write comet.stop <<"PLIST"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.stop</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>for x in comet.watch:want comet.watch.close:want-close comet.watch.write:want-write comet.watch.readdir:want-readdir comet.watch.stat:want-stat; do j=${x%%:*}; w=/var/run/comet/user/${x#*:}; if [ -f "$w" ] &amp;&amp; [ ! -L "$w" ] &amp;&amp; [ -n "$(/usr/bin/find "$w" -mmin +1 2&gt;/dev/null)" ]; then /bin/rm -f "$w"; fi; if [ ! -e "$w" ] &amp;&amp; [ ! -L "$w" ]; then /bin/launchctl kill TERM "system/$j" &gt;/dev/null 2&gt;&amp;1 || true; fi; done; exit 0</string>
+  </array>
+  <key>WatchPaths</key>
+  <array>
+    <string>/var/run/comet/user</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>ThrottleInterval</key>
+  <integer>1</integer>
+</dict>
+</plist>
+PLIST
 for j in $jobs; do
-  /bin/cp "$1/$j.plist" "$t/$j.plist"
   /usr/bin/plutil -lint -s "$t/$j.plist"
   [ "$(/usr/bin/plutil -extract Label raw -o - "$t/$j.plist")" = "$j" ] || { echo "comet: $j.plist names another job" >&2; exit 1; }
   echo "== $j, as root will run it:"
-  /usr/bin/plutil -p "$t/$j.plist"
+  i=0
+  while a=$(/usr/bin/plutil -extract "ProgramArguments.$i" raw -o - "$t/$j.plist" 2> /dev/null); do
+    echo "  $a"
+    i=$((i + 1))
+  done
 done
 for j in $jobs; do /usr/bin/install -o root -g wheel -m 644 "$t/$j.plist" "$daemons/$j.plist"; done
 for j in comet.stop $watchers comet.pipes; do
@@ -118,20 +334,33 @@ until /bin/launchctl print system/comet.pipes | /usr/bin/grep -q "last exit code
 done
 for k in events close write readdir stat; do [ -p "$run/$k.pipe" ] || { echo "comet: $k.pipe is not there" >&2; exit 1; }; done
 [ -d "$run/user" ] && [ ! -L "$run/user" ] || { echo "comet: user/ is not there" >&2; exit 1; }
-/bin/rm -f "$run"/user/want*
-for j in $watchers; do up "$j"; done
+for w in "$run"/user/want*; do
+  if [ -L "$w" ] || [ -f "$w" ]; then
+    /bin/rm -f "$w"
+  elif [ -e "$w" ]; then
+    echo "comet: left $w as it is: it is not a file or a link (remove it yourself: a watcher runs while its want file is there)" >&2
+  fi
+done
 up comet.stop
+for j in $watchers; do
+  tried="$tried $j"
+  up "$j"
+done
+finished=1
 for j in $jobs; do
   /bin/launchctl print "system/$j" | /usr/bin/sed -n -e "s/^[[:space:]]\(state = .*\)/$j: \1/p" -e "s/^[[:space:]]\(last exit code = .*\)/$j: \1/p"
-done' sh "$d"; s=$?; [ -z "$d" ] || /bin/rm -rf "$d"; exit $s)
+done'
 ```
 
-It prints each job file as root installs it, loads `comet.pipes` and waits
-until it has made the pipes and `user/`, removes any want file left in
-`user/` (a watcher loaded with its want file there starts at once), loads the
-watchers, then `comet.stop`, and prints each job's state: `not running` is
+It writes each job file, prints what root will run, loads `comet.pipes` and
+waits until it has made the pipes and `user/`, removes any want file left in
+`user/` (a watcher loaded with its want file there starts at once; anything
+there that is neither a file nor a link is left and named), loads
+`comet.stop`, then the watchers, and prints each job's state: `not running` is
 right for all of them while no monitor is open (`comet.pipes` with `last exit
-code = 0`). A step that fails stops it with its error; it can be run again.
+code = 0`). A step that fails stops it with its error, and so does Ctrl-C;
+either way it boots out each watcher it had loaded (`comet.stop` is loaded
+before them), so none is left running, and it can be run again.
 
 The engine, no sudo (build it first: `cd ~/Desktop/Projects/comet/core &&
 cargo build --release`):
@@ -145,13 +374,16 @@ of yours, 755, outside the folders macOS protects: launchd may refuse to start
 a program kept under `~/Desktop`, `~/Documents` or `~/Downloads`, "Operation
 not permitted", even through a link), links `~/.local/bin/comet-core` to that
 copy (the mod and RAM run that link), installs the agent, loads it, and prints
-its state and last exit code from `launchctl print gui/$(id -u)/comet.engine`,
-saying plainly when it isn't running (with serve.err's last lines). Run it again
-after each build: the agent runs the copy, not the build. Then `comet-core
-doctor` checks every piece: the jobs (their files and what launchd loaded),
-the pipes and `user/` with their owners and modes, the watcher's errors,
-events arriving (Full Disk Access), the agent (loaded, running, its last exit
-code), each open space's folder, Herdr, the copy and the link.
+its state and last exit code from `launchctl print gui/$(id -u)/comet.engine`.
+It says "installed" only once the agent's serve answers on its socket (with the
+pid launchd shows) and still runs a second later; otherwise it says what it
+saw (another serve answering, serve.err's last lines). Run it again after each
+build: the agent runs the copy, not the build. Then `comet-core doctor` checks
+every piece: the jobs (their files and what launchd loaded, each held against
+comet's own jobs, which comet-core has built in), the pipes and `user/` with
+their owners and modes, the watcher's errors, events arriving (Full Disk
+Access), the agent (loaded, running, its last exit code), each open space's
+folder, Herdr, the copy and the link.
 
 The agent's `ProcessType` is `Interactive`: the monitor's picture comes within
 a tenth of a second of a change, and launchd's default for a job without one
@@ -161,8 +393,10 @@ serve itself is idle between events.
 **Desktop access.** serve lists the folder of each space whose monitor is open
 or that's watched all the time. For a space under `~/Desktop`, `~/Documents` or
 `~/Downloads`, macOS asks the first time whether comet-core may open it
-("comet-core" would like to access files in your Desktop folder): Allow. If it
-was refused, the space's map stays empty and `comet-core doctor` says which
+("comet-core" would like to access files in your Desktop folder): Allow. Until
+you answer, that space's monitor says comet-core is still looking for its
+folder, and the other spaces go on as ever. If it was refused, the space's map
+stays empty and `comet-core doctor` says which
 space's folder couldn't be listed; switch comet-core on in System Settings ›
 Privacy & Security › Files and Folders (its Desktop Folder), or give it Full
 Disk Access (System Settings › Privacy & Security › Full Disk Access, +, ⌘⇧G,

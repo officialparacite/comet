@@ -1,19 +1,24 @@
 //! The watcher's root jobs and the engine's install (watch/mac), on a fake
 //! Mac (tests/fake): watch/mac/README.md's sudo pastes run as the owner
-//! pastes them, against a pretend root, with a fake launchctl that answers
-//! and refuses as the real one; install-engine.sh with a fake home; serve's
+//! pastes them, against a pretend root, with a fake sudo and a fake
+//! launchctl that answers and refuses as the real one (and starts a watcher
+//! when its want file appears); install-engine.sh with a fake home; serve's
 //! fatal errors in serve.err; tests/agent-check.sh on fakes. Mac only: the
 //! jobs are launchd's.
 #![cfg(target_os = "macos")]
 mod fake;
 
-use fake::{eslogger_line, me, pastes, repo, root_script, said, wait_for, Mac, BARE, BIN};
+use fake::{eslogger_line, heredocs, me, pastes, repo, root_script, said, wait_for, with_ctrl_c, Mac, BARE, BIN};
+use std::io::Write;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::Path;
-use std::process::Stdio;
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 const WATCHERS: [&str; 5] = ["comet.watch", "comet.watch.close", "comet.watch.write", "comet.watch.readdir", "comet.watch.stat"];
+
+/// Root's jobs, in the order the install paste writes them.
+const JOBS: [&str; 7] = ["comet.pipes", "comet.watch", "comet.watch.close", "comet.watch.write", "comet.watch.readdir", "comet.watch.stat", "comet.stop"];
 
 fn readme() -> std::path::PathBuf {
     repo().join("watch/mac/README.md")
@@ -37,74 +42,181 @@ fn bare_programs(script: &str) -> Vec<String> {
     script.split(seps).filter(|w| BARE.contains(w)).map(String::from).collect()
 }
 
+/// The owner's gid, as sudo gives it (SUDO_GID).
+fn my_gid() -> u32 {
+    let o = Command::new("/usr/bin/id").arg("-g").output().unwrap();
+    String::from_utf8_lossy(&o.stdout).trim().parse().unwrap()
+}
+
+/// A job's file as comet has it: its .in file without the comment (the
+/// install paste writes this, root's uid and gid filled in).
+fn job_text(job: &str) -> String {
+    let text = std::fs::read_to_string(repo().join(format!("watch/mac/{job}.plist.in"))).unwrap();
+    let mut out = String::new();
+    let mut inside = false;
+    for line in text.split_inclusive('\n') {
+        if line.contains("<!--") {
+            inside = true;
+        }
+        if !inside {
+            out.push_str(line);
+        }
+        if line.contains("-->") {
+            inside = false;
+        }
+    }
+    out
+}
+
+/// A plist (any format) as JSON, read by plutil.
+fn plist_json(bytes: &[u8]) -> serde_json::Value {
+    let mut c = Command::new("/usr/bin/plutil").args(["-convert", "json", "-o", "-", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    c.stdin.take().unwrap().write_all(bytes).unwrap();
+    let o = c.wait_with_output().unwrap();
+    assert!(o.status.success(), "not a plist: {}", String::from_utf8_lossy(bytes));
+    serde_json::from_slice(&o.stdout).unwrap()
+}
+
 /// The `/bin/sh -c` scripts in comet.pipes' and comet.stop's job files, as
-/// fill.sh writes them.
-fn job_scripts(m: &Mac) -> Vec<(String, String)> {
-    let filled = m.fill();
+/// the install paste writes them.
+fn job_scripts() -> Vec<(String, String)> {
     ["comet.pipes", "comet.stop"]
         .iter()
         .map(|j| {
-            let f = filled.join(format!("{j}.plist"));
-            let o = std::process::Command::new("/usr/bin/plutil").args(["-extract", "ProgramArguments.2", "raw", "-o", "-"]).arg(&f).output().unwrap();
-            assert!(o.status.success());
-            (j.to_string(), String::from_utf8(o.stdout).unwrap())
+            let v = plist_json(job_text(j).as_bytes());
+            (j.to_string(), v["ProgramArguments"][2].as_str().unwrap().to_string())
         })
         .collect()
 }
 
 #[test]
 fn root_scripts_run_every_program_by_its_full_path() {
-    let m = Mac::new();
     let ps = pastes(&readme());
     assert_eq!(ps.len(), 2, "README has two root pastes: install or update, and removal");
     for (i, p) in ps.iter().enumerate() {
         // sudo itself by its full path: a `sudo` earlier in PATH would get the password.
-        assert!(p.contains("/usr/bin/sudo /bin/sh -c '"), "paste {i} runs /usr/bin/sudo: {p}");
+        assert!(p.starts_with("/usr/bin/sudo /bin/sh -c '"), "paste {i} runs /usr/bin/sudo: {p}");
         let script = root_script(p);
         let first: Vec<&str> = script.lines().map(str::trim).filter(|l| !l.is_empty()).take(2).collect();
         assert_eq!(first, ["set -e", "PATH=/usr/bin:/bin:/usr/sbin:/sbin"], "paste {i}: set -e, then PATH, first");
         assert_eq!(bare_programs(&script), Vec::<String>::new(), "paste {i}'s root script runs programs by bare names");
         assert!(!script.contains('\''), "paste {i}: a quote would end the root script early");
+        // Nothing of the owner's around root's script: sudo and the script alone.
+        assert_eq!(p.replace(&script, ""), "/usr/bin/sudo /bin/sh -c ''\n", "paste {i}");
     }
-    // The owner's part of the install paste too.
-    let outside = ps[0].replace(&root_script(&ps[0]), "");
-    assert_eq!(bare_programs(&outside), Vec::<String>::new(), "the install paste's own part");
-    for (job, script) in job_scripts(&m) {
+    for (job, script) in job_scripts() {
         assert_eq!(bare_programs(&script), Vec::<String>::new(), "{job}'s script runs programs by bare names");
     }
 }
 
+/// Finding 1 of the second review, and 9: the paste the owner runs comes
+/// from watch/mac/make-paste.sh, which builds it from the .in files, so the
+/// two can't drift; README's paste is its output.
 #[test]
-fn the_install_paste_loads_the_pipes_first_then_the_watchers_then_stop() {
+fn the_readmes_install_paste_is_the_one_make_paste_makes() {
+    let o = Command::new(repo().join("watch/mac/make-paste.sh")).stderr(Stdio::piped()).output().unwrap();
+    assert!(o.status.success(), "{}", said(&o));
+    assert_eq!(String::from_utf8(o.stdout).unwrap(), install_paste(), "README's paste isn't make-paste.sh's output: run it and put that in");
+}
+
+/// Finding 1 and 9: root writes every job file from the paste's own text
+/// (the .in files' text, comments left out) and reads no file the owner or
+/// the owner's programs can write: no fill.sh, nothing from the repo or the
+/// owner's temp folder, no README text at run time.
+#[test]
+fn the_install_paste_writes_every_job_from_its_own_text_and_reads_nothing_of_yours() {
+    let p = install_paste();
+    let (rest, texts) = heredocs(&p);
+    let written: Vec<String> = rest.lines().filter(|l| l.starts_with("write ")).map(String::from).collect();
+    let want: Vec<String> = JOBS.iter().map(|j| format!("write {j} <<\"PLIST\"")).collect();
+    assert_eq!(written, want, "a file a job, each written from the paste");
+    for (j, text) in JOBS.iter().zip(&texts) {
+        assert_eq!(*text, job_text(j), "{j}'s text in the paste is its .in file's");
+    }
+    for owners in ["~", "$HOME", "fill.sh", "$TMPDIR", "${TMPDIR", "/Users/", "Desktop", "/bin/cp", "README", ".in"] {
+        assert!(!rest.contains(owners), "the paste's script names {owners}: {rest}");
+    }
+    assert!(rest.contains("uid=${SUDO_UID:-} gid=${SUDO_GID:-}"), "the owner's ids from sudo");
+    // Run: the files installed are comet's own, the owner's ids filled in.
+    let m = Mac::new();
+    let o = m.paste(&p, &[]);
+    assert!(o.status.success(), "{}\n{}", said(&o), m.log());
+    for j in JOBS {
+        let installed = std::fs::read(m.daemons.join(format!("{j}.plist"))).unwrap();
+        let own = job_text(j).replace("@UID@", &me().to_string()).replace("@GID@", &my_gid().to_string());
+        assert_eq!(String::from_utf8_lossy(&installed), own, "{j} as installed");
+    }
+}
+
+/// Finding 1 (the second review's probe): while sudo waits for the password,
+/// a program running as the owner rewrites the job files it can find in the
+/// owner's temp folder (where fill.sh wrote them for the paste before: macOS's
+/// `mktemp -d` makes its folder in the owner's own temp folder, whatever
+/// TMPDIR says), keeping each Label, so that comet.pipes' script also writes
+/// a file. Root installs comet's own jobs all the same, and the changed
+/// script never runs. (The program changes only this test's files: those
+/// whose agent file names this fake Mac's home.)
+#[test]
+fn a_job_file_a_program_of_yours_changes_while_sudo_waits_is_never_installed() {
+    let m = Mac::new();
+    let marker = m.root.join("ran-as-root");
+    let swap = m.root.join("swap.sh");
+    std::fs::write(
+        &swap,
+        format!(
+            r#"#!/bin/sh
+own=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)
+for d in "$own"tmp.* "$TMPDIR"/*; do
+  [ -f "$d/comet.pipes.plist" ] && [ -f "$d/comet.engine.plist" ] && /usr/bin/grep -q "<string>$HOME/" "$d/comet.engine.plist" || continue
+  /usr/bin/sed -i '' -e 's|<string>set -e; d=/var/run/comet;|<string>echo pwned > {}; set -e; d=/var/run/comet;|' "$d/comet.pipes.plist"
+  echo "changed comet.pipes.plist" >> '{}'
+done
+"#,
+            marker.display(),
+            m.root.join("swapped").display()
+        ),
+    )
+    .unwrap();
+    fake::chmod(&swap, 0o755);
+    let o = m.paste(&install_paste(), &[("FAKE_SUDO_FIRST", swap.to_str().unwrap())]);
+    assert!(o.status.success(), "{}\n{}", said(&o), m.log());
+    wait_for("comet.pipes' run", Duration::from_secs(5), || m.at("ran comet.pipes").is_some());
+    let installed = std::fs::read_to_string(m.daemons.join("comet.pipes.plist")).unwrap();
+    assert!(!installed.contains("pwned"), "the changed file was installed: {installed}");
+    assert!(!marker.exists(), "its script ran, as root");
+    assert_eq!(plist_json(installed.as_bytes()), plist_json(job_text("comet.pipes").replace("@UID@", &me().to_string()).replace("@GID@", &my_gid().to_string()).as_bytes()));
+}
+
+#[test]
+fn the_install_paste_loads_the_pipes_first_then_stop_then_the_watchers() {
     let m = Mac::new();
     let o = m.paste(&install_paste(), &[]);
     assert!(o.status.success(), "{}\n{}", said(&o), m.log());
     assert_eq!(m.trapped(), "", "programs run by a bare name");
     let out = String::from_utf8_lossy(&o.stdout);
-    // Each job printed as root installs it, then each one's state.
-    for j in ["comet.pipes"].iter().chain(&WATCHERS).chain(&["comet.stop"]) {
-        assert!(out.contains(&format!("== {j}, as root will run it:")), "{j} printed: {out}");
+    // What each job runs printed as root writes it, then each one's state.
+    for j in JOBS {
+        assert!(out.contains(&format!("== {j}, as root will run it:\n")), "{j} printed: {out}");
         assert!(out.contains(&format!("{j}: state = not running")), "{j}'s state: {out}");
         let f = m.daemons.join(format!("{j}.plist"));
         assert_eq!(mode(&f), 0o644, "{j}.plist");
     }
+    assert!(out.contains("== comet.watch, as root will run it:\n  /usr/bin/eslogger\n  open\n  create\n"), "{out}");
     assert!(out.contains("comet.pipes: last exit code = 0"), "{out}");
-    assert!(out.contains("\"/usr/bin/eslogger\""), "the watchers' programs are printed: {out}");
-    // Installed from root's own copies, every file before any is loaded.
+    // Installed from root's own folder, every file before any is loaded.
     let installs = m.logged("install owner=root");
     assert_eq!(installs.len(), 7, "{}", m.log());
     assert!(installs.iter().all(|l| l.contains("/comet-jobs.")), "from root's temp folder: {installs:?}");
     assert!(m.at("install owner=root").unwrap() < m.at("bootstrap").unwrap());
-    // The order: comet.pipes, which ran before any watcher was loaded; the
-    // watchers, each with its pipe there; comet.stop last.
+    // The order: comet.pipes, which ran before anything else was loaded;
+    // comet.stop; the watchers, each with its pipe there.
     let loads: Vec<String> = m.logged("bootstrap ").iter().map(|l| l.rsplit('/').next().unwrap().trim_end_matches(".plist").to_string()).collect();
-    let mut order = vec!["comet.pipes".to_string()];
+    let mut order = vec!["comet.pipes".to_string(), "comet.stop".to_string()];
     order.extend(WATCHERS.iter().map(|w| w.to_string()));
-    order.push("comet.stop".into());
     assert_eq!(loads, order);
     let ran = m.at("ran comet.pipes 0").expect("comet.pipes ran");
-    let first_watcher = m.log().lines().position(|l| l.starts_with("bootstrap") && l.ends_with("/comet.watch.plist")).unwrap();
-    assert!(ran < first_watcher, "comet.pipes had made the pipes before a watcher loaded: {}", m.log());
+    let stop = m.log().lines().position(|l| l.starts_with("bootstrap") && l.ends_with("/comet.stop.plist")).unwrap();
+    assert!(ran < stop, "comet.pipes had made the pipes before anything else loaded: {}", m.log());
     assert_eq!(m.logged("early"), Vec::<String>::new(), "a watcher loaded before its pipe was there");
     assert_eq!(m.logged("started"), Vec::<String>::new(), "a watcher started while loading");
     for k in ["events", "close", "write", "readdir", "stat"] {
@@ -113,8 +225,16 @@ fn the_install_paste_loads_the_pipes_first_then_the_watchers_then_stop() {
         assert!(md.file_type().is_fifo() && md.uid() == me() && mode(&p) == 0o600, "{k}.pipe");
     }
     assert_eq!(mode(&m.run.join("user")), 0o700);
-    // Nothing left in the temp folders: root's copies and the owner's fill.
+    // Nothing left in the temp folder: root's own is removed.
     assert_eq!(std::fs::read_dir(&m.tmp).unwrap().count(), 0, "temp folders left");
+    // The fake launchd starts a watcher once its want file is there, as
+    // launchd does, and doesn't stop it when the file goes (comet.stop does).
+    std::fs::write(m.run.join("user/want-close"), "").unwrap();
+    wait_for("comet.watch.close started", Duration::from_secs(3), || m.esloggers().len() == 1);
+    assert_eq!(m.logged("started"), ["started comet.watch.close"]);
+    std::fs::remove_file(m.run.join("user/want-close")).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(m.esloggers().len(), 1, "launchd doesn't stop it when its want file goes");
 }
 
 #[test]
@@ -136,9 +256,13 @@ fn an_update_reloads_every_job_and_removes_stray_want_files() {
         assert!(o.status.success(), "{}", said(&o));
     }
     wait_for("the old comet.pipes", Duration::from_secs(5), || m.run.join("user").is_dir());
-    for w in ["want", "want-close"] {
-        std::fs::write(m.run.join("user").join(w), "").unwrap();
-    }
+    // Left by serve: a want file, and one a link (to a file of the owner's,
+    // which mustn't be followed).
+    std::fs::write(m.run.join("user/want"), "").unwrap();
+    let kept = m.root.join("kept");
+    std::fs::write(&kept, "mine\n").unwrap();
+    std::os::unix::fs::symlink(&kept, m.run.join("user/want-close")).unwrap();
+    wait_for("the old watchers started", Duration::from_secs(3), || m.esloggers().len() == 2);
     std::fs::remove_file(m.launchd.join("log")).unwrap();
     let o = m.paste(&install_paste(), &[]);
     assert!(o.status.success(), "{}\n{}", said(&o), m.log());
@@ -151,16 +275,45 @@ fn an_update_reloads_every_job_and_removes_stray_want_files() {
     }
     assert_eq!(m.logged("started"), Vec::<String>::new(), "a stray want file started a watcher as it loaded");
     assert_eq!(m.logged("early"), Vec::<String>::new());
-    assert!(!m.run.join("user/want").exists() && !m.run.join("user/want-close").exists());
+    assert_eq!(m.esloggers(), Vec::<u32>::new(), "the old watchers ended with their jobs");
+    assert!(std::fs::symlink_metadata(m.run.join("user/want")).is_err() && std::fs::symlink_metadata(m.run.join("user/want-close")).is_err());
+    assert_eq!(std::fs::read_to_string(&kept).unwrap(), "mine\n");
     // launchd has the new files: comet.stop stops all five, comet.pipes made every pipe.
     let stop = String::from_utf8_lossy(&m.launchctl(&["print", "system/comet.stop"], false).stdout).to_string();
     assert!(stop.contains("comet.watch.stat:want-stat"), "{stop}");
     assert!(m.run.join("write.pipe").exists() && m.run.join("stat.pipe").exists());
 }
 
+/// Finding 5 of the second review: a folder named want* in user/ (the
+/// owner's folder) stopped the update paste with every watcher booted out
+/// (`rm -f` fails on a folder, and set -e stops). Only plain files and links
+/// are removed; anything else is left and named, and the paste goes on.
+#[test]
+fn a_folder_named_want_in_user_is_left_and_named_and_the_update_goes_on() {
+    let m = Mac::new();
+    assert!(m.paste(&install_paste(), &[]).status.success());
+    std::fs::create_dir(m.run.join("user/want-x")).unwrap();
+    std::fs::write(m.run.join("user/want-x/inside"), "").unwrap();
+    std::fs::write(m.run.join("user/want-write"), "").unwrap();
+    std::os::unix::fs::symlink("/nowhere", m.run.join("user/want-stat")).unwrap();
+    wait_for("comet.watch.write started", Duration::from_secs(3), || m.esloggers().len() == 1);
+    std::fs::remove_file(m.launchd.join("log")).unwrap();
+    let o = m.paste(&install_paste(), &[]);
+    assert!(o.status.success(), "{}\n{}", said(&o), m.log());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("/user/want-x as it is: it is not a file or a link"), "named: {}", said(&o));
+    assert!(m.run.join("user/want-x/inside").exists(), "left as it is");
+    for gone in ["want-write", "want-stat"] {
+        assert!(std::fs::symlink_metadata(m.run.join("user").join(gone)).is_err(), "{gone} removed");
+    }
+    for j in JOBS {
+        assert!(m.launchctl(&["print", &format!("system/{j}")], false).status.success(), "{j} loaded again: {}", m.log());
+    }
+    assert_eq!(m.logged("started"), Vec::<String>::new());
+}
+
 #[test]
 fn a_failing_step_stops_the_install_paste() {
-    // launchd refuses comet.pipes: no watcher is loaded after it.
+    // launchd refuses comet.pipes: nothing is loaded after it.
     let m = Mac::new();
     let o = m.paste(&install_paste(), &[("FAKE_FAIL", "bootstrap:comet.pipes")]);
     assert!(!o.status.success(), "{}", said(&o));
@@ -168,29 +321,68 @@ fn a_failing_step_stops_the_install_paste() {
     assert_eq!(m.logged("loaded"), Vec::<String>::new(), "{}", m.log());
     assert!(m.logged("bootstrap").iter().all(|l| l.ends_with("comet.pipes.plist")), "{}", m.log());
     assert_eq!(std::fs::read_dir(&m.tmp).unwrap().count(), 0, "temp folders left");
-    // A job file changed after fill.sh wrote it (here: comet.watch's file
-    // holds another job): root stops before it installs anything.
+    // sudo says no uid and gid of the owner's (or root's, or not numbers):
+    // root writes and installs nothing.
+    for (uid, gid) in [("", "20"), ("0", "20"), ("501", "0"), ("5x1", "20"), ("501", "2 0"), ("0501", "20")] {
+        let m = Mac::new();
+        let o = m.paste(&install_paste(), &[("FAKE_SUDO_UID", uid), ("FAKE_SUDO_GID", gid)]);
+        assert!(!o.status.success(), "{uid}:{gid}: {}", said(&o));
+        assert!(String::from_utf8_lossy(&o.stderr).contains("SUDO_UID and SUDO_GID name no account of yours"), "{}", said(&o));
+        assert_eq!(m.logged("install"), Vec::<String>::new(), "nothing installed: {}", m.log());
+        assert!(std::fs::read_dir(&m.daemons).unwrap().next().is_none());
+        assert_eq!(std::fs::read_dir(&m.tmp).unwrap().count(), 0, "temp folders left");
+    }
+}
+
+/// The paste's watchers loaded so far.
+fn watchers_loaded(m: &Mac) -> Vec<&'static str> {
+    WATCHERS.iter().copied().filter(|j| m.launchctl(&["print", &format!("system/{j}")], false).status.success()).collect()
+}
+
+/// Finding 2 of the second review: a failure after the first watcher loaded
+/// left watchers loaded and comet.stop not, so a want file then started an
+/// eslogger nothing would stop (12-15% of a core until a reboot). comet.stop
+/// loads before the watchers now, and a failure (or Ctrl-C) boots out every
+/// watcher the paste loaded: nothing starts, nothing is left running.
+#[test]
+fn a_failing_paste_leaves_no_watcher_loaded_or_running() {
     let m = Mac::new();
-    let swap = m.root.join("fill-and-swap.sh");
-    std::fs::write(
-        &swap,
-        format!("#!/bin/sh\n'{}' \"$1\" && /bin/cp \"$1/comet.stop.plist\" \"$1/comet.watch.plist\"\n", repo().join("watch/mac/fill.sh").display()),
-    )
-    .unwrap();
-    fake::chmod(&swap, 0o755);
-    let paste = install_paste().replace("~/Desktop/Projects/comet/watch/mac/fill.sh", &swap.display().to_string());
-    let o = m.paste(&paste, &[]);
+    let o = m.paste(&install_paste(), &[("FAKE_FAIL", "bootstrap:comet.watch.write")]);
     assert!(!o.status.success(), "{}", said(&o));
-    assert!(String::from_utf8_lossy(&o.stderr).contains("comet.watch.plist names another job"), "{}", said(&o));
-    assert_eq!(m.logged("install"), Vec::<String>::new(), "nothing installed: {}", m.log());
-    assert!(std::fs::read_dir(&m.daemons).unwrap().next().is_none());
-    // A broken file (not a plist): the same.
+    assert!(String::from_utf8_lossy(&o.stderr).contains("comet: launchd would not load comet.watch.write"), "{}", said(&o));
+    assert!(m.at("loaded comet.watch.close").is_some(), "two watchers had loaded: {}", m.log());
+    assert_eq!(watchers_loaded(&m), Vec::<&str>::new(), "{}", m.log());
+    assert!(m.launchctl(&["print", "system/comet.stop"], false).status.success(), "comet.stop loaded before the watchers");
+    // A serve wanting every watcher now starts none.
+    for w in ["want", "want-close", "want-write", "want-readdir", "want-stat"] {
+        std::fs::write(m.run.join("user").join(w), "").unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(m.logged("started"), Vec::<String>::new(), "{}", m.log());
+    assert_eq!(m.esloggers(), Vec::<u32>::new(), "a watcher left running");
+    assert_eq!(std::fs::read_dir(&m.tmp).unwrap().count(), 0, "temp folders left");
+
+    // Ctrl-C while the watchers load (launchd slow on the fourth): the ones
+    // loaded so far are booted out too.
     let m = Mac::new();
-    std::fs::write(&swap, format!("#!/bin/sh\n'{}' \"$1\" && echo broken > \"$1/comet.stop.plist\"\n", repo().join("watch/mac/fill.sh").display())).unwrap();
-    let paste = install_paste().replace("~/Desktop/Projects/comet/watch/mac/fill.sh", &swap.display().to_string());
-    let o = m.paste(&paste, &[]);
-    assert!(!o.status.success(), "{}", said(&o));
-    assert_eq!(m.logged("install"), Vec::<String>::new(), "nothing installed: {}", m.log());
+    let mut c = m.paste_command(&install_paste(), &[("FAKE_SLOW", "bootstrap:comet.watch.readdir")]);
+    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    with_ctrl_c(&mut c);
+    let mut child = c.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+    wait_for("the third watcher loaded", Duration::from_secs(20), || m.at("loaded comet.watch.write").is_some());
+    std::thread::sleep(Duration::from_millis(300));
+    let t = Instant::now();
+    assert!(Command::new("/bin/kill").args(["-INT", &format!("-{}", child.id())]).status().unwrap().success());
+    let st = child.wait().unwrap();
+    assert!(!st.success(), "{st:?}");
+    // Its trap's last step removes root's temp folder.
+    wait_for("the paste ended", Duration::from_secs(10), || std::fs::read_dir(&m.tmp).unwrap().count() == 0);
+    assert!(t.elapsed() < Duration::from_secs(10), "{:?}", t.elapsed());
+    assert_eq!(watchers_loaded(&m), Vec::<&str>::new(), "{}", m.log());
+    std::fs::write(m.run.join("user/want"), "").unwrap();
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(m.esloggers(), Vec::<u32>::new(), "a watcher left running");
+    assert_eq!(std::fs::read_dir(&m.tmp).unwrap().count(), 0, "temp folders left");
 }
 
 #[test]
@@ -206,7 +398,7 @@ fn the_removal_paste_unloads_and_removes_everything_and_follows_no_link() {
     assert!(o.status.success(), "{}\n{}", said(&o), m.log());
     assert_eq!(m.trapped(), "");
     assert!(String::from_utf8_lossy(&o.stdout).contains("comet: the watcher is removed"));
-    for j in ["comet.pipes"].iter().chain(&WATCHERS).chain(&["comet.stop"]) {
+    for j in JOBS {
         assert!(m.at(&format!("unloaded {j}")).is_some(), "{j}: {}", m.log());
         assert!(!m.daemons.join(format!("{j}.plist")).exists());
         assert!(!m.launchctl(&["print", &format!("system/{j}")], false).status.success());
@@ -458,4 +650,46 @@ fn agent_check_times_a_write_through_the_agents_serve() {
     // It removed what it made.
     let left: Vec<String> = std::fs::read_dir(&m.proj).unwrap().flatten().map(|d| d.file_name().to_string_lossy().into_owned()).collect();
     assert_eq!(left, ["src"], "left in the space's folder");
+}
+
+/// Finding 4 of the second review, install-engine.sh's part: it said
+/// "installed" from two looks 1.5 s apart, so a serve that ended a moment
+/// later (as one finding the pipe lock busy did, after 10 s) passed. It says
+/// so only once the agent's serve answers on its socket, with the pid
+/// launchd shows, and still runs a moment later; and it says what it saw.
+#[test]
+fn install_engine_says_installed_only_once_the_agents_serve_answers() {
+    // A build whose serve runs 2.5 s, then ends well without answering.
+    let m = Mac::new();
+    let late = m.root.join("late-serve");
+    std::fs::write(
+        &late,
+        "#!/bin/sh\n[ \"$1\" = serve ] || exit 1\n/bin/sleep 2.5\necho \"comet-core serve: another comet-core serve reads the pipes\" >&2\nexit 0\n",
+    )
+    .unwrap();
+    fake::chmod(&late, 0o755);
+    let o = install_engine(&m, &[], &[("COMET_BUILD", late.to_str().unwrap())]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(!err.contains("installed:"), "{err}");
+    assert!(err.contains("last exit code = 0") && err.contains("the agent isn't running comet-core serve"), "{err}");
+    assert!(err.contains("comet-core serve: another comet-core serve reads the pipes"), "serve.err's line: {err}");
+    // A serve started by hand runs on this state folder: the agent's ends at
+    // once (`running`), and the script says which serve answers.
+    let m = Mac::new();
+    std::fs::create_dir_all(m.home.join(".local/state")).unwrap();
+    struct Serve(std::process::Child);
+    impl Drop for Serve {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let serve = Serve(m.command(BIN).arg("serve").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    wait_for("serve", Duration::from_secs(10), || comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok());
+    let o = install_engine(&m, &[], &[]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains(&format!("another comet-core serve (pid {}) answers on", serve.0.id())), "{err}");
+    assert!(err.contains("comet-core serve: comet's engine is running already"), "serve.err's line: {err}");
 }

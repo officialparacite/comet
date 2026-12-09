@@ -1,0 +1,11 @@
+#!/bin/sh
+# A fake /usr/bin/eslogger for comet's tests, which the fake launchctl runs
+# for a watcher's job: it runs until it's told to stop and writes nothing,
+# as eslogger does while nothing happens. While it runs, a file named by its
+# pid is in eslogger-running/ beside the fakes' folder (tests look there for
+# a watcher left running).
+d=${0%/*}/../eslogger-running
+/bin/mkdir -p "$d"
+: > "$d/$$"
+trap '/bin/rm -f "$d/$$"; exit 0' TERM INT HUP
+while :; do /bin/sleep 0.2; done

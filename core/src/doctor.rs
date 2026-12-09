@@ -8,13 +8,15 @@
 //! the installed copy and its link, the settings.
 //!
 //! launchd says what it loaded through `launchctl print` (no sudo needed),
-//! the files what they ask for through `plutil`. To see events come it asks
-//! a running serve to probe (serve wants the watcher a few seconds); with no
-//! serve it opens the pipe and makes the want file itself for a few seconds,
-//! and removes it after. `--quick` skips that check and says so. Tests point
-//! every place elsewhere (paths.rs), name a fake launchctl through
-//! `$COMET_LAUNCHCTL` and say which uid counts as root through
-//! `$COMET_ROOT_UID`.
+//! the files what they ask for through `plutil`; both are held against
+//! comet's own jobs, the `.in` files built into comet-core, so a job changed
+//! or added to (its Label kept, a Program, a user, an environment) is said.
+//! To see events come it asks a running serve to probe (serve wants the
+//! watcher a few seconds); with no serve it opens the pipe and makes the want
+//! file itself for a few seconds, and removes it after, Ctrl-C or TERM
+//! included. `--quick` skips that check and says so. Tests point every place
+//! elsewhere (paths.rs), name a fake launchctl through `$COMET_LAUNCHCTL` and
+//! say which uid counts as root through `$COMET_ROOT_UID`.
 use crate::paths::{self, Paths, PIPES};
 use crate::proto::{self, Request};
 use crate::settings::{Always, Platform, Settings};
@@ -149,7 +151,19 @@ pub struct Job {
     pub exit: Option<String>,
     /// `last terminating signal = ...`: `Terminated: 15`.
     pub signal: Option<String>,
+    /// `program = ...`: what launchd runs (the Program key, else the first
+    /// argument).
+    pub program: Option<String>,
     pub arguments: Vec<String>,
+    /// `stdout path`, `stderr path`, `working directory`, `username`,
+    /// `group`: each only when the job's file sets it.
+    pub stdout: Option<String>,
+    pub stderr: Option<String>,
+    pub workdir: Option<String>,
+    pub username: Option<String>,
+    pub group: Option<String>,
+    /// The names in `environment = {` (launchd's own among them).
+    pub environment: Vec<String>,
     pub properties: String,
 }
 
@@ -169,8 +183,9 @@ impl Job {
     }
 }
 
-/// Reads `launchctl print`'s lines: `\tkey = value` at the top level, and
-/// the `\targuments = {` block, one `\t\t<argument>` a line, up to `\t}`.
+/// Reads `launchctl print`'s lines: `\tkey = value` at the top level, the
+/// `\targuments = {` block, one `\t\t<argument>` a line, up to `\t}`, and the
+/// `\tenvironment = {` block's names (`\t\tNAME => value`).
 pub fn parse_print(text: &str) -> Job {
     let mut job = Job::default();
     let mut lines = text.lines();
@@ -179,34 +194,142 @@ pub fn parse_print(text: &str) -> Job {
         if rest.starts_with('\t') {
             continue;
         }
-        if rest == "arguments = {" {
+        if rest == "arguments = {" || rest == "environment = {" {
             for a in lines.by_ref() {
                 if a == "\t}" {
                     break;
                 }
-                job.arguments.push(a.strip_prefix("\t\t").unwrap_or(a).to_string());
+                let a = a.strip_prefix("\t\t").unwrap_or(a);
+                match rest {
+                    "arguments = {" => job.arguments.push(a.to_string()),
+                    _ => job.environment.push(a.split(" => ").next().unwrap_or(a).to_string()),
+                }
             }
             continue;
         }
         let Some((key, value)) = rest.split_once(" = ") else { continue };
+        let value = value.to_string();
         match key {
-            "state" => job.state = value.to_string(),
+            "state" => job.state = value,
             "pid" => job.pid = value.parse().ok(),
             "runs" => job.runs = value.parse().unwrap_or(0),
-            "last exit code" => job.exit = Some(value.to_string()),
-            "last terminating signal" => job.signal = Some(value.to_string()),
-            "properties" => job.properties = value.to_string(),
+            "last exit code" => job.exit = Some(value),
+            "last terminating signal" => job.signal = Some(value),
+            "program" => job.program = Some(value),
+            "stdout path" => job.stdout = Some(value),
+            "stderr path" => job.stderr = Some(value),
+            "working directory" => job.workdir = Some(value),
+            "username" => job.username = Some(value),
+            "group" => job.group = Some(value),
+            "properties" => job.properties = value,
             _ => {}
         }
     }
     job
 }
 
+/// comet's own root jobs, as the install paste writes them (watch/mac's
+/// `.in` files, built in): doctor holds every job file installed and every
+/// job launchd loaded against these.
+const OWN: [(&str, &str); 7] = [
+    ("comet.pipes", include_str!("../../watch/mac/comet.pipes.plist.in")),
+    ("comet.watch", include_str!("../../watch/mac/comet.watch.plist.in")),
+    ("comet.watch.close", include_str!("../../watch/mac/comet.watch.close.plist.in")),
+    ("comet.watch.write", include_str!("../../watch/mac/comet.watch.write.plist.in")),
+    ("comet.watch.readdir", include_str!("../../watch/mac/comet.watch.readdir.plist.in")),
+    ("comet.watch.stat", include_str!("../../watch/mac/comet.watch.stat.plist.in")),
+    ("comet.stop", include_str!("../../watch/mac/comet.stop.plist.in")),
+];
+
+/// The environment launchd gives every job (macOS 26: a job's own
+/// EnvironmentVariables are printed among these).
+const LAUNCHD_ENV: [&str; 3] = ["OSLogRateLimit", "XPC_SERVICE_NAME", "MallocSpaceEfficient"];
+
+/// A plist (any format plutil reads: a job file's bytes) as JSON.
+fn plist_json(bytes: &[u8]) -> Option<Value> {
+    use std::io::Write;
+    let mut child = crate::run::spawn(
+        Command::new("/usr/bin/plutil").args(["-convert", "json", "-o", "-", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()),
+    )
+    .ok()?;
+    let mut input = child.stdin.take()?;
+    let bytes = bytes.to_vec();
+    let writer = std::thread::spawn(move || input.write_all(&bytes));
+    let mut out = Vec::new();
+    child.stdout.take()?.read_to_end(&mut out).ok()?;
+    let _ = writer.join();
+    if !child.wait().ok()?.success() {
+        return None;
+    }
+    serde_json::from_slice(&out).ok()
+}
+
+/// comet's own job `label`, the owner's uid and gid filled in, as JSON.
+pub fn own_job(label: &str) -> Option<Value> {
+    let (_, text) = OWN.iter().find(|(l, _)| *l == label)?;
+    let text = text.replace("@UID@", &paths::current_uid().to_string()).replace("@GID@", &paths::current_gid().to_string());
+    plist_json(text.as_bytes())
+}
+
+/// How a job file differs from comet's own, in plain words (none: it's comet's).
+fn file_differences(file: &Value, own: &Value) -> Vec<String> {
+    let (Some(f), Some(o)) = (file.as_object(), own.as_object()) else { return vec!["it isn't a job file".to_string()] };
+    let mut out = Vec::new();
+    let added: Vec<&str> = f.keys().filter(|k| !o.contains_key(*k)).map(String::as_str).collect();
+    if !added.is_empty() {
+        out.push(format!("it adds {}", added.join(", ")));
+    }
+    let lacks: Vec<&str> = o.keys().filter(|k| !f.contains_key(*k)).map(String::as_str).collect();
+    if !lacks.is_empty() {
+        out.push(format!("it lacks {}", lacks.join(", ")));
+    }
+    let other: Vec<&str> = o.iter().filter(|(k, v)| f.get(*k).is_some_and(|fv| fv != *v)).map(|(k, _)| k.as_str()).collect();
+    if !other.is_empty() {
+        out.push(format!("its {} {}", other.join(", "), if other.len() == 1 { "differs" } else { "differ" }));
+    }
+    out
+}
+
+/// How a job launchd loaded differs from comet's own, as far as `launchctl
+/// print` shows it: what it runs, with what, where its output goes, as whom,
+/// from where, with what environment.
+fn loaded_differences(job: &Job, own: &Value) -> Vec<String> {
+    let args: Vec<String> = own["ProgramArguments"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect();
+    let program = own["Program"].as_str().map(String::from).or_else(|| args.first().cloned());
+    let mut out = Vec::new();
+    if job.program != program {
+        out.push(format!("its program is {}", job.program.as_deref().unwrap_or("none")));
+    }
+    if job.arguments != args {
+        out.push("its arguments differ".to_string());
+    }
+    if job.stdout.as_deref() != own["StandardOutPath"].as_str() {
+        out.push(format!("its output goes to {}", job.stdout.as_deref().unwrap_or("nowhere")));
+    }
+    if job.stderr.as_deref() != own["StandardErrorPath"].as_str() {
+        out.push(format!("its errors go to {}", job.stderr.as_deref().unwrap_or("nowhere")));
+    }
+    if let Some(u) = &job.username {
+        out.push(format!("it runs as {u}"));
+    }
+    if let Some(g) = &job.group {
+        out.push(format!("its group is {g}"));
+    }
+    if let Some(w) = &job.workdir {
+        out.push(format!("it starts in {w}"));
+    }
+    let extra: Vec<&str> = job.environment.iter().map(String::as_str).filter(|n| !LAUNCHD_ENV.contains(n)).collect();
+    if !extra.is_empty() {
+        out.push(format!("it's given {} (environment)", extra.join(", ")));
+    }
+    out
+}
+
 /// What launchd has loaded under a target (`system/comet.stop`,
 /// `gui/501/comet.engine`).
 #[derive(Debug)]
 enum Print {
-    Loaded(Job),
+    Loaded(Box<Job>),
     NotLoaded,
     Failed(String),
 }
@@ -214,7 +337,7 @@ enum Print {
 fn print_job(launchctl: &Path, target: &str) -> Print {
     match run_full(launchctl, &["print", target], Duration::from_secs(5)) {
         Err(e) => Print::Failed(format!("launchctl can't be run ({e})")),
-        Ok((Some(0), out, _)) => Print::Loaded(parse_print(&out)),
+        Ok((Some(0), out, _)) => Print::Loaded(Box::new(parse_print(&out))),
         Ok((_, _, err)) if err.contains("Could not find service") => Print::NotLoaded,
         Ok((code, _, err)) => Print::Failed(format!(
             "`launchctl print {target}` failed ({}): {}",
@@ -259,20 +382,38 @@ fn names(v: &[String]) -> String {
 }
 
 /// The watcher's jobs: their files (root's, writable by root alone) and
-/// what launchd loaded (every job, loaded or not, and with the arguments of
-/// its file; comet.stop stopping, and comet.pipes making the pipe of, every
-/// kind installed).
+/// what launchd loaded (every job, loaded or not), each held against comet's
+/// own job (`own_job`: every key of the file; what `launchctl print` shows of
+/// the loaded one), and comet.stop stopping, and comet.pipes making the pipe
+/// of, every kind installed.
 fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
     let daemons = paths.daemons.display().to_string();
-    let (mut missing, mut loose, mut unloaded, mut orphans, mut differ, mut errors) = (vec![], vec![], vec![], vec![], vec![], vec![]);
+    let (mut missing, mut loose, mut unloaded, mut orphans, mut errors) = (vec![], vec![], vec![], vec![], vec![]);
+    let mut foreign = Vec::new();
     let mut loaded = std::collections::HashMap::new();
     for label in JOBS {
         let file = paths.daemons.join(format!("{label}.plist"));
         let meta = std::fs::metadata(&file).ok();
         let print = print_job(&o.launchctl, &format!("system/{label}"));
+        let own = own_job(label);
         if let Some(m) = &meta {
             if m.uid() != o.root || mode(m) & 0o022 != 0 {
                 loose.push(label.to_string());
+            }
+            let diff = match (std::fs::read(&file).ok().and_then(|b| plist_json(&b)), &own) {
+                (_, None) => vec!["comet's own can't be read (is /usr/bin/plutil there?)".to_string()],
+                (None, _) => vec!["it can't be read as a job file".to_string()],
+                (Some(f), Some(own)) => file_differences(&f, own),
+            };
+            if !diff.is_empty() {
+                let whose = if label.ends_with('s') { format!("{label}'") } else { format!("{label}'s") };
+                foreign.push(format!("{whose} file in {daemons} isn't comet's own job: {}", diff.join(", ")));
+            }
+        }
+        if let (Print::Loaded(job), Some(own)) = (&print, &own) {
+            let diff = loaded_differences(job, own);
+            if !diff.is_empty() {
+                foreign.push(format!("{label}, as launchd loaded it, isn't comet's own job: {}", diff.join(", ")));
             }
         }
         match (meta.is_some(), print) {
@@ -282,15 +423,12 @@ fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
                 }
             }
             (true, Print::Loaded(job)) => {
-                if program_arguments(&file).is_none_or(|a| a != job.arguments) {
-                    differ.push(label.to_string());
-                }
-                loaded.insert(label, job);
+                loaded.insert(label, *job);
             }
             (true, Print::NotLoaded) => unloaded.push(label.to_string()),
             (false, Print::Loaded(job)) => {
                 orphans.push(label.to_string());
-                loaded.insert(label, job);
+                loaded.insert(label, *job);
             }
             (false, Print::NotLoaded) if NEEDED.contains(&label) => missing.push(label.to_string()),
             (false, Print::NotLoaded) => {}
@@ -330,8 +468,8 @@ fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
     if !orphans.is_empty() {
         parts.push(format!("{}: loaded, but the file is gone from {daemons}", names(&orphans)));
     }
-    if !differ.is_empty() {
-        parts.push(format!("{}: loaded with other arguments than the file (an older install)", names(&differ)));
+    if !foreign.is_empty() {
+        parts.push(format!("{} (an older install, or changed)", foreign.join("; ")));
     }
     if !unstopped.is_empty() {
         parts.push(format!("comet.stop, as loaded, doesn't stop {}", names(&unstopped)));
@@ -348,7 +486,7 @@ fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
     if parts.is_empty() {
         let kinds: Vec<&str> = installed.iter().copied().filter(|k| *k != "events").collect();
         let extra = if kinds.is_empty() { "no other kinds installed".to_string() } else { format!("kinds that can be switched on: {}", kinds.join(", ")) };
-        return check("watcher's jobs", true, format!("comet.pipes, comet.watch and comet.stop are in {daemons}, root's, and loaded as their files say; {extra}"));
+        return check("watcher's jobs", true, format!("comet.pipes, comet.watch and comet.stop are in {daemons}, root's, comet's own and loaded as they say; {extra}"));
     }
     check("watcher's jobs", false, format!("{}: watch/mac/README.md's install paste installs and loads them all (it needs sudo)", parts.join("; ")))
 }
@@ -445,6 +583,9 @@ fn agent_check(paths: &Paths, o: &Options) -> Check {
             if args.as_ref().is_some_and(|a| *a != job.arguments) {
                 problems.push("it's loaded with other arguments than its file".to_string());
             }
+            if let Some(p) = job.program.as_deref().filter(|p| args.as_ref().and_then(|a| a.first()).is_none_or(|first| first != p)) {
+                problems.push(format!("launchd runs {p} for it (its file's Program?)"));
+            }
             let crashing = job.failed() && (job.runs >= 3 || job.state == "spawn scheduled" || job.properties.contains("penalty box"));
             if crashing {
                 problems.push(format!("comet-core serve keeps ending: started {} times, last {}{}", job.runs, job.ended(), err()));
@@ -488,7 +629,10 @@ fn spaces_check(status: &Option<Value>) -> Check {
         let n = |k: &str| l[k].as_u64().map_or("?".to_string(), |v| v.to_string());
         match l["state"].as_str() {
             Some("done") => done.push(name),
-            Some("listing") => listing.push(name),
+            Some("listing") => listing.push(match l["why"].as_str() {
+                Some(why) => format!("{name} ({why})"),
+                None => name,
+            }),
             Some("cut") => cut.push(format!("{name} ({} boxes, {} files counted)", n("nodes"), n("counted"))),
             Some("failed") => failed.push(format!("{name} ({})", l["why"].as_str().unwrap_or("no reason given"))),
             _ => unknown.push(name),
@@ -645,16 +789,20 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     out.push(match &status {
         Some(s) => {
             let reading: Vec<&str> = s["kinds"].as_array().into_iter().flatten().filter(|k| k["reading"] == true).filter_map(|k| k["kind"].as_str()).collect();
-            check(
-                "engine",
-                true,
-                format!(
-                    "comet-core serve is running (pid {}, up {} min), reading {}",
-                    s["pid"],
-                    (s["up"].as_f64().unwrap_or(0.0) / 60.0).round(),
-                    if reading.is_empty() { "no pipe".to_string() } else { reading.join(", ") }
+            let running = format!(
+                "comet-core serve is running (pid {}, up {} min)",
+                s["pid"],
+                (s["up"].as_f64().unwrap_or(0.0) / 60.0).round()
+            );
+            match s["pipe_lock"].as_str() {
+                Some("busy") => check(
+                    "engine",
+                    false,
+                    format!("{running}, but reads no pipe: another comet-core serve reads the watcher's pipes (one with a state folder of its own, as the live check's); this one reads them within 5 s once that one stops"),
                 ),
-            )
+                Some("waiting") => check("engine", false, format!("{running}, but reads no pipe yet: {} isn't there (comet.pipes makes it)", run.join("user").display())),
+                _ => check("engine", true, format!("{running}, reading {}", if reading.is_empty() { "no pipe".to_string() } else { reading.join(", ") })),
+            }
         }
         None => check("engine", false, "comet-core serve isn't running: its launch agent starts it at login (watch/mac/install-engine.sh), or run `comet-core serve`"),
     });
@@ -796,12 +944,19 @@ fn events_alone(paths: &Paths, o: &Options) -> Check {
     if lock.as_ref().is_some_and(|l| matches!(l.try_lock(), Err(std::fs::TryLockError::WouldBlock))) {
         return check("events", false, "not checked: another comet-core serve reads the pipes (one with a state folder of its own)");
     }
+    // Ctrl-C (or TERM, HUP) while doctor's want file is there: the file is
+    // removed first (eslogger would otherwise run until comet.stop takes it,
+    // a minute or two later), then doctor ends as the signal says.
+    if !theirs {
+        crate::sys::catch_stops();
+    }
     let made = if theirs {
         None
     } else {
         match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(O_NOFOLLOW).open(&want) {
             Ok(w) => w.metadata().ok().map(|m| m.ino()),
             Err(_) => {
+                crate::sys::end_on_stops();
                 let what = std::fs::symlink_metadata(&want).map(|m| odd_file(&m)).unwrap_or("not made");
                 return check("events", false, format!("not checked: the want file can't be made in user/ ({what})"));
             }
@@ -821,21 +976,36 @@ fn events_alone(paths: &Paths, o: &Options) -> Check {
         }
         let _ = tx.send(got);
     });
-    let got = rx.recv_timeout(o.wait);
+    // Looked at often, so a signal ends the wait at once.
+    let deadline = asked + o.wait;
+    let got = loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if crate::sys::stopping() || left.is_zero() {
+            break None;
+        }
+        match rx.recv_timeout(left.min(Duration::from_millis(50))) {
+            Ok(bytes) => break Some(bytes),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break None,
+        }
+    };
     if let Some(ino) = made {
         if std::fs::symlink_metadata(&want).is_ok_and(|m| m.is_file() && m.ino() == ino) {
             let _ = std::fs::remove_file(&want);
         }
     }
+    if !theirs {
+        crate::sys::end_on_stops();
+    }
     match got {
-        Ok(bytes) => {
+        Some(bytes) => {
             let line = bytes.split(|&b| b == b'\n').next().unwrap_or_default();
             match crate::event::parse(line) {
                 Err(e) if e.code == crate::err::Code::Schema => check("events", false, e.message),
                 _ => check("events", true, format!("events came {} ms after the want file", asked.elapsed().as_millis())),
             }
         }
-        Err(_) => no_events(o.wait),
+        None => no_events(o.wait),
     }
 }
 

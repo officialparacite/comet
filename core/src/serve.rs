@@ -22,10 +22,15 @@
 //! hold a few batches: a slow engine slows the pipes' readers, and
 //! eslogger's drops show in `missed`). On TERM, INT or HUP it removes its
 //! want files and its socket. It logs errors only, on stderr, and never a
-//! path. One serve runs a state folder (a lock in it), and one reads the
-//! watcher's pipes (a lock on its user/).
+//! path. One serve runs a state folder (a lock in it; and a socket another
+//! serve listens on is never taken), and one reads the watcher's pipes (a
+//! lock on its user/: a serve that finds it taken runs on, reading no pipe,
+//! and tries again every 5 s). No file call on a space's folder runs on the
+//! engine's thread (folders.rs): macOS may hold one up until the owner
+//! answers its prompt.
 use crate::engine::{Config, Engine};
 use crate::err::{io, Code, Error, Result};
+use crate::folders::Folders;
 use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, SnapTerminal};
 use crate::listing::{Level, Limits, Listing, Progress, State};
 use crate::merge::{Gaps, Merger, WINDOW_NS};
@@ -67,9 +72,10 @@ const WANT_CHECK: Duration = Duration::from_millis(100);
 const LOCK: &str = "serve.lock";
 
 /// How often things happen. Tests shorten them through `$COMET_RENEW_MS`,
-/// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS`, `$COMET_LISTING_MS` and
-/// `$COMET_LOCK_WAIT_MS`, and make a space's listing slow with
-/// `$COMET_SLOW_LISTING_MS` and the engine slow with `$COMET_SLOW_BATCH_MS`.
+/// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS` and `$COMET_LISTING_MS`, and make a
+/// space's listing slow with `$COMET_SLOW_LISTING_MS`, the engine slow with
+/// `$COMET_SLOW_BATCH_MS` and a folder's lookup slow with `$COMET_SLOW_FOLDER`
+/// and `$COMET_SLOW_FOLDER_MS` (folders.rs).
 #[derive(Debug, Clone)]
 pub struct Timing {
     /// A want file is touched this often while its watcher is wanted (§6: 20 s).
@@ -83,13 +89,9 @@ pub struct Timing {
     /// Herdr is read again this often, besides its changes.
     pub herdr: Duration,
     /// How long past its wait a `next` waits for a space's folder still
-    /// being listed (or Herdr not read yet) before it answers `io` (5 s: an
-    /// answer within Herdr's 30 s `exec` for a wait of 20 s).
+    /// being looked up or listed (or Herdr not read yet) before it answers
+    /// `io` (5 s: an answer within Herdr's 30 s `exec` for a wait of 20 s).
     pub listing: Duration,
-    /// How long serve waits at its start for the pipe lock another holds
-    /// (doctor holds it a few seconds while it reads a pipe itself) before
-    /// it says another serve reads the pipes (10 s).
-    pub lock_wait: Duration,
     /// Tests: each listing takes this much longer (a big folder).
     pub slow_listing: Duration,
     /// Tests: each batch of a pipe's lines takes this much longer (a busy engine).
@@ -108,7 +110,6 @@ impl Timing {
             reload: Duration::from_millis(400),
             herdr: Duration::from_secs(60),
             listing: ms("COMET_LISTING_MS", 5_000),
-            lock_wait: ms("COMET_LOCK_WAIT_MS", 10_000),
             slow_listing: Duration::from_millis(std::env::var("COMET_SLOW_LISTING_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             slow_batch: Duration::from_millis(std::env::var("COMET_SLOW_BATCH_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
         }
@@ -145,6 +146,8 @@ enum Msg {
     },
     /// A question came on its own channel: the engine's thread looks.
     Wake,
+    /// A space's folder looked up (folders.rs): its real path, or None.
+    Folder { folder: String, real: Option<String> },
 }
 
 /// A watcher's pipe, as serve reads it.
@@ -263,8 +266,15 @@ struct Server {
     live: Live,
     herdr_ready: bool,
     pipes: Vec<Pipe>,
-    /// The pipe lock, once taken (Some(None): user/ can't be locked).
+    /// The pipe lock, once taken (Some(None): user/ can't be locked), and
+    /// how the last try went, for the status answer: held, unlockable,
+    /// waiting (no user/ yet) or busy (another serve reads the pipes).
     pipe_lock: Option<Option<std::fs::File>>,
+    pipe_lock_said: &'static str,
+    /// Spaces' folders, looked up off this thread, and the spaces (ids)
+    /// whose folder isn't known yet (not watched until it is).
+    folders: Folders,
+    unknown: HashSet<String>,
     jobs: SyncSender<Job>,
     merger: Merger,
     /// Events the engine took (out of the merge).
@@ -333,41 +343,33 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let lock = crate::sys::open_plain(&paths.state.join(LOCK)).map_err(|e| io("the state folder's lock", e))?;
     match lock.try_lock() {
         Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
-            return running(Error::new(Code::Running, "comet's engine is running already").help("`comet-core doctor` says how it's doing"))
-        }
+        Err(std::fs::TryLockError::WouldBlock) => return running(already_running()),
         Err(std::fs::TryLockError::Error(e)) => return Err(io("the state folder's lock", e)),
     }
-    // One serve reads the watcher's pipes: a second one (with a state folder
-    // of its own, as the live check's) would take part of every pipe's lines.
-    // No user/ yet: taken once comet.pipes makes it, before a pipe is read.
-    let asked = Instant::now();
-    let pipe_lock = loop {
-        match lock_pipes(&paths.run) {
-            Lock::Held(f) => break Some(Some(f)),
-            Lock::Unlockable => break Some(None),
-            Lock::Missing => break None,
-            Lock::Busy if asked.elapsed() < timing.lock_wait => std::thread::sleep(Duration::from_millis(100)),
-            Lock::Busy => {
-                return running(Error::new(Code::Running, "another comet-core serve reads the watcher's pipes").help("one serve at a time: stop the other one first"))
-            }
-        }
-    };
-    // A socket left by a serve that died (none holds the lock).
     let sock = paths.sock();
+    if listening(&sock) {
+        return running(already_running());
+    }
+    // A socket left by a serve that died (none holds the lock or listens).
     let _ = std::fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock).map_err(|e| io("the socket", e))?;
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o600));
     }
+    // One serve reads the watcher's pipes: a second one (with a state folder
+    // of its own, as the live check's) would take part of every pipe's lines.
+    // Busy, or no user/ yet (comet.pipes makes it): this serve runs all the
+    // same, reading no pipe, and tries again every few seconds (open_pipes).
+    let (pipe_lock, pipe_lock_said) = match lock_pipes(&paths.run) {
+        Lock::Held(f) => (Some(Some(f)), "held"),
+        Lock::Unlockable => (Some(None), "unlockable"),
+        Lock::Missing => (None, "waiting"),
+        Lock::Busy => (None, "busy"),
+    };
     crate::sys::catch_stops();
-    // Want files left by a serve that died: no one wants them now.
-    for kind in PIPES {
-        let w = paths.want(kind);
-        if std::fs::symlink_metadata(&w).is_ok_and(|m| m.is_file()) {
-            let _ = std::fs::remove_file(&w);
-        }
+    if pipe_lock.is_some() {
+        remove_stale_wants(&paths);
     }
     let (tx, rx) = sync_channel::<Msg>(QUEUE);
     let platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Linux };
@@ -385,10 +387,12 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     });
     let mut engine = Engine::new(Config { settings, always, herdr: Herdr::default(), platform, home, tmp, uid: Some(paths::current_uid()) });
     engine.live = true;
+    engine.steady = Some(mono_ns);
     engine.ancestry = Some(Box::new(process_tree()));
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 3);
     let jobs = pipes::start_pool(workers, tx.clone(), Msg::Batch);
     let refresh = start_refresher(&paths.home, tx.clone());
+    let folders = Folders::start(tx.clone(), |folder, real| Msg::Folder { folder, real });
     let hc_child = follow(&paths.home, "hc", &["events", "--json"], tx.clone(), Msg::Hc);
     follow(&paths.home, "hc", &["events", "--json", "--doc", "herdr-app"], tx.clone(), Msg::Doc);
     let conns = Arc::new(Conns::default());
@@ -426,6 +430,9 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         live: Live::default(),
         herdr_ready: false,
         pipe_lock,
+        pipe_lock_said,
+        folders,
+        unknown: HashSet::new(),
         jobs,
         merger: Merger::new(WINDOW_NS),
         taken: 0,
@@ -822,6 +829,7 @@ impl Server {
             Msg::Ls(r) => match r.map(|t| serde_json::from_str::<Ls>(&t)) {
                 Ok(Ok(ls)) => {
                     self.live.ls = Some(ls);
+                    self.folders.again();
                     self.herdr_changed();
                 }
                 Ok(Err(_)) => log_once(&mut self.logged, "herdr-app ls printed what comet-core can't read"),
@@ -864,6 +872,11 @@ impl Server {
             }
             Msg::Ask { req, reply } => self.ask(req, reply),
             Msg::Wake => {}
+            Msg::Folder { folder, real } => {
+                if self.folders.found(folder, real) {
+                    self.herdr_changed();
+                }
+            }
         }
     }
 
@@ -913,18 +926,17 @@ impl Server {
         }
     }
 
-    /// Herdr's terminals or spaces changed: the engine takes them.
+    /// Herdr's terminals or spaces changed: the engine takes them. Each
+    /// space's folder as the watcher writes it (its real path) is what the
+    /// folders' lookups found: a file call here could wait on macOS's
+    /// prompt, and this thread must never wait (`real_folders`).
     fn herdr_changed(&mut self) {
         if self.live.ls.is_none() {
             return;
         }
         let state = self.live.state();
         let mut fresh = Herdr::from_state(&state, &self.engine.home, self.engine.platform);
-        for sp in &mut fresh.spaces {
-            if let Ok(c) = std::fs::canonicalize(&sp.key) {
-                sp.key = c.display().to_string();
-            }
-        }
+        self.real_folders(&mut fresh);
         let change = self.engine.apply_herdr(fresh);
         for &i in change.moved.iter().chain(change.removed.iter()) {
             let id = self.engine.herdr.spaces[i].id.clone();
@@ -933,13 +945,28 @@ impl Server {
         self.herdr_ready = true;
     }
 
+    /// Each local space's folder as its lookup found it (folders.rs), and
+    /// which spaces' folders aren't known yet: those wait, unwatched, until
+    /// their lookup answers (a lookup macOS holds up holds up nothing else).
+    fn real_folders(&mut self, fresh: &mut Herdr) {
+        self.unknown.clear();
+        for sp in fresh.spaces.iter_mut().filter(|sp| sp.local) {
+            match self.folders.real(&sp.key) {
+                Some(real) => sp.key = real,
+                None => {
+                    self.unknown.insert(sp.id.clone());
+                }
+            }
+        }
+    }
+
     /// The spaces to watch: those a monitor shows, and those watched all the
-    /// time, of this machine.
+    /// time, of this machine, once their folder is known.
     fn wanted_spaces(&self) -> HashSet<usize> {
         let h = &self.engine.herdr;
         let mut out = HashSet::new();
         for (i, sp) in h.spaces.iter().enumerate() {
-            if !sp.gone && sp.local && (self.open.contains_key(&sp.id) || self.engine.always.has(&sp.id)) {
+            if !sp.gone && sp.local && !self.unknown.contains(&sp.id) && (self.open.contains_key(&sp.id) || self.engine.always.has(&sp.id)) {
                 out.insert(i);
             }
         }
@@ -1027,6 +1054,10 @@ impl Server {
                         let r = &w.listing.report;
                         json!({"state": r.state.as_str(), "nodes": r.nodes, "counted": r.counted, "why": r.why})
                     }
+                    (None, None) if self.unknown.contains(&s.id) && (self.open.contains_key(&s.id) || self.engine.always.has(&s.id)) => {
+                        json!({"state": "listing", "nodes": 0, "counted": 0,
+                               "why": "its folder is being looked for: macOS may be asking whether comet-core may open it"})
+                    }
                     (None, None) => Value::Null,
                 };
                 json!({
@@ -1045,6 +1076,7 @@ impl Server {
             "up": self.started.elapsed().as_secs_f64(),
             "herdr": {"ready": self.herdr_ready, "terminals": self.engine.herdr.terminals.iter().filter(|t| !t.gone).count()},
             "kinds": kinds,
+            "pipe_lock": self.pipe_lock_said,
             "spaces": spaces,
             "held": {"procs": held.procs, "pending": held.pending, "early": held.early, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
                      "circles": held.spaces.circles, "members": held.spaces.members, "alerts": held.spaces.alerts},
@@ -1118,10 +1150,20 @@ impl Server {
     fn open_pipes(&mut self) {
         if self.pipe_lock.is_none() {
             match lock_pipes(&self.paths.run) {
-                Lock::Held(f) => self.pipe_lock = Some(Some(f)),
-                Lock::Unlockable => self.pipe_lock = Some(None),
-                Lock::Missing => return,
+                Lock::Held(f) => {
+                    (self.pipe_lock, self.pipe_lock_said) = (Some(Some(f)), "held");
+                    remove_stale_wants(&self.paths);
+                }
+                Lock::Unlockable => {
+                    (self.pipe_lock, self.pipe_lock_said) = (Some(None), "unlockable");
+                    remove_stale_wants(&self.paths);
+                }
+                Lock::Missing => {
+                    self.pipe_lock_said = "waiting";
+                    return;
+                }
                 Lock::Busy => {
+                    self.pipe_lock_said = "busy";
                     log_once(&mut self.logged, "another comet-core serve reads the watcher's pipes: this one reads none until it stops");
                     return;
                 }
@@ -1201,7 +1243,11 @@ impl Server {
             self.start_unfolds(i, &w.unfold);
             let Some(watched) = self.engine.watched(i) else {
                 if now >= w.hard {
-                    let e = Error::new(Code::Io, "comet is still listing the space's folder").help("ask again in a moment");
+                    let e = match self.unknown.contains(&id) {
+                        true => Error::new(Code::Io, "comet-core is still looking for the space's folder")
+                            .help("macOS may be asking whether comet-core may open it: answer, then ask again"),
+                        false => Error::new(Code::Io, "comet is still listing the space's folder").help("ask again in a moment"),
+                    };
                     let _ = w.reply.send(e.json().to_string());
                 } else {
                     self.waiting.push(w);
@@ -1447,4 +1493,29 @@ fn running(e: Error) -> Result<()> {
         eprintln!("comet-core serve: {}", e.message);
     }
     Ok(())
+}
+
+/// Want files left by a serve that died: no one wants them now. Only the
+/// serve that holds the pipe lock may say so (one that doesn't would take
+/// the reader's own want files away from it).
+fn remove_stale_wants(paths: &Paths) {
+    for kind in PIPES {
+        let w = paths.want(kind);
+        if std::fs::symlink_metadata(&w).is_ok_and(|m| m.is_file()) {
+            let _ = std::fs::remove_file(&w);
+        }
+    }
+}
+
+fn already_running() -> Error {
+    Error::new(Code::Running, "comet's engine is running already").help("`comet-core doctor` says how it's doing")
+}
+
+/// A serve listens on the socket: it takes a connection, even one stopped
+/// (Ctrl-Z) or too busy to answer, since the system queues it. Its lock
+/// file may have been removed from under it (the state folder emptied), so
+/// a second serve could take a fresh lock; this keeps it from taking the
+/// first one's socket.
+fn listening(sock: &Path) -> bool {
+    UnixStream::connect(sock).is_ok()
 }

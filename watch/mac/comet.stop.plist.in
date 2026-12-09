@@ -16,7 +16,8 @@
      and it never follows a link the owner left in place of a want file.
      ThrottleInterval 1: launchd otherwise waits up to 10 s between runs, and
      a watcher let go then ran on for up to 25 s.
-     (watch/mac/fill.sh writes this from the .in file.) -->
+     (The install paste writes this, its comment left out:
+     watch/mac/make-paste.sh puts this text in it.) -->
 <plist version="1.0">
 <dict>
   <key>Label</key>

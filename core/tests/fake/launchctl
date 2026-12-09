@@ -1,21 +1,30 @@
 #!/bin/sh
 # A fake launchctl for comet's tests (core/tests/install.rs, doctor.rs). It
 # keeps the jobs it loaded in $FAKE_LAUNCHD, one folder a job (a copy of the
-# file as loaded, its arguments, runs, pid, last exit code), and answers as
-# the real one does:
+# file as loaded, its program and arguments, runs, pid, last exit code), and
+# answers as the real one does:
 #   print TARGET            the job's lines, as macOS 26.7 prints them (tabs,
-#                           `state = ...`, `arguments = {` an argument a line
-#                           `}`, `runs`, `pid`, `last exit code`); a job not
-#                           loaded: exit 113, "Bad request." and "Could not
-#                           find service ..." on stderr (both seen on the Mac)
+#                           `state = ...`, `program = ...` (its Program key,
+#                           else its first argument), `arguments = {` an
+#                           argument a line `}` (none without
+#                           ProgramArguments), `working directory`, the
+#                           `environment = {` launchd gives it (its own
+#                           OSLogRateLimit and XPC_SERVICE_NAME beside the
+#                           job's EnvironmentVariables), `username` and
+#                           `group` (UserName, GroupName), `runs`, `pid`,
+#                           `last exit code`); a job not loaded: exit 113,
+#                           "Bad request." and "Could not find service ..." on
+#                           stderr (both seen on the Mac)
 #   bootstrap DOMAIN FILE   loads a job: a RunAtLoad one runs now, a KeepAlive
 #                           SuccessfulExit false one runs again when it fails
 #                           (`spawn scheduled` and `penalty box` meanwhile); a
-#                           watcher (KeepAlive PathState) isn't run: the fake
-#                           notes `early LABEL` when its pipe isn't there as it
-#                           loads, and `started LABEL` when its want file is
-#                           (making a plain file where a missing pipe goes, as
-#                           launchd does)
+#                           watcher (KeepAlive PathState) runs whenever its
+#                           want file is there (`started LABEL` in the log;
+#                           looked for every 0.2 s), and again after it ends
+#                           while the file is still there; the fake notes
+#                           `early LABEL` when its pipe isn't there as it
+#                           loads (a job started then makes a plain file
+#                           where the missing pipe goes, as launchd does)
 #   bootout TARGET          ends the job (TERM, then KILL after 5 s), unloads it
 #   kill SIGNAL TARGET      signals a running job
 # It refuses what launchctl refuses (these exit codes and messages are
@@ -28,12 +37,14 @@
 # exit 3, print and kill exit 113.
 # Root's jobs run against the pretend root: /var/run/comet is $FAKE_RUN,
 # /Library/LaunchDaemons $FAKE_DAEMONS, /usr/bin/install $FAKE_BIN/install,
-# with PATH $FAKE_PATH (tests: a folder of traps for bare program names).
+# /usr/bin/eslogger $FAKE_BIN/eslogger, with PATH $FAKE_PATH (tests: a folder
+# of traps for bare program names).
 # A user's job runs with launchd's short PATH, HOME, TMPDIR, USER and the
 # COMET_* variables the caller has (the tests' fake places).
 # Each call is logged in $FAKE_LAUNCHD/log. $FAKE_FAIL: "VERB:LABEL ..." calls
 # that fail as launchd failing would (exit 5). $FAKE_DELAY: seconds before a
 # RunAtLoad job runs (0). $FAKE_THROTTLE: seconds between restarts (10).
+# $FAKE_SLOW: "VERB:LABEL ..." calls that take 2 s longer (a busy launchd).
 set -u
 # Its own programs by the system's PATH: a test may call it with a PATH of traps.
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -51,6 +62,9 @@ die() {
 failing() {
   case " ${FAKE_FAIL:-} " in *" $1:$2 "*) return 0 ;; esac
   return 1
+}
+slow() {
+  case " ${FAKE_SLOW:-} " in *" $1:$2 "*) /bin/sleep 2 ;; esac
 }
 value() { /usr/bin/plutil -extract "$2" raw -o - "$1" 2> /dev/null; }
 
@@ -76,7 +90,8 @@ may_change() {
 # Root's paths as the pretend root has them.
 pretend() {
   printf '%s\n' "$1" | /usr/bin/sed -e "s|/var/run/comet|${FAKE_RUN:-/nonexistent}|g" \
-    -e "s|/Library/LaunchDaemons|${FAKE_DAEMONS:-/nonexistent}|g" -e "s|/usr/bin/install|${FAKE_BIN:-/nonexistent}/install|g"
+    -e "s|/Library/LaunchDaemons|${FAKE_DAEMONS:-/nonexistent}|g" -e "s|/usr/bin/install|${FAKE_BIN:-/nonexistent}/install|g" \
+    -e "s|^/usr/bin/eslogger$|${FAKE_BIN:-/nonexistent}/eslogger|"
 }
 not_found() {
   case $1 in
@@ -90,6 +105,55 @@ not_found() {
 }
 alive() { [ -f "$1/pid" ] && kill -0 "$(cat "$1/pid")" 2> /dev/null; }
 
+# Runs a loaded job once, in the foreground: its program (the Program key,
+# else its first argument) with its arguments, its output where its file
+# says. Its pid is in $d/pid while it runs, its exit code in $d/exit after.
+run_once() {
+  t=$1 d=$2
+  echo $(($(cat "$d/runs") + 1)) > "$d/runs"
+  rm -f "$d/scheduled"
+  case $t in
+    system/*)
+      set -- /usr/bin/env -i "PATH=${FAKE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}"
+      ;;
+    *)
+      set -- /usr/bin/env -i "PATH=/usr/bin:/bin:/usr/sbin:/sbin" "HOME=$HOME" "TMPDIR=${TMPDIR:-/tmp}" "USER=${USER:-}"
+      for v in $(/usr/bin/env | /usr/bin/sed -n 's/^\(COMET_[A-Z_]*\)=.*/\1/p'); do
+        eval "set -- \"\$@\" \"$v=\${$v}\""
+      done
+      ;;
+  esac
+  first=1
+  while IFS= read -r a; do
+    if [ "$first" = 1 ]; then
+      first=0
+      a=$(cat "$d/program")
+    fi
+    case $t in system/*) a=$(pretend "$a") ;; esac
+    set -- "$@" "$a"
+  done < "$d/args"
+  out=$(value "$d/plist" StandardOutPath || echo /dev/null)
+  err=$(value "$d/plist" StandardErrorPath || echo /dev/null)
+  case $t in system/*)
+    out=$(pretend "$out")
+    err=$(pretend "$err")
+    ;;
+  esac
+  # A pipe opened to read and write, so the job never waits for a reader
+  # (serve opens its end before it makes a want file).
+  if [ -p "$out" ]; then
+    "$@" < /dev/null 1<> "$out" 2>> "$err" &
+  else
+    "$@" < /dev/null >> "$out" 2>> "$err" &
+  fi
+  echo $! > "$d/pid"
+  wait $!
+  code=$?
+  rm -f "$d/pid"
+  echo "$code" > "$d/exit"
+  log "ran ${t##*/} $code"
+}
+
 # Runs a job (in the background), again after a failure when its KeepAlive
 # says so. The supervisor writes its own pid in $d/supervisor and removes it
 # as it ends, and the job's pid is in $d/pid only while it runs: nothing ever
@@ -100,37 +164,7 @@ run_job() {
     /bin/sh -c 'echo $PPID' > "$d/supervisor"
     [ "${FAKE_DELAY:-0}" = 0 ] || /bin/sleep "$FAKE_DELAY"
     while [ -d "$d" ] && [ ! -f "$d/stopping" ]; do
-      echo $(($(cat "$d/runs") + 1)) > "$d/runs"
-      rm -f "$d/scheduled"
-      case $t in
-        system/*)
-          set -- /usr/bin/env -i "PATH=${FAKE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}"
-          ;;
-        *)
-          set -- /usr/bin/env -i "PATH=/usr/bin:/bin:/usr/sbin:/sbin" "HOME=$HOME" "TMPDIR=${TMPDIR:-/tmp}" "USER=${USER:-}"
-          for v in $(/usr/bin/env | /usr/bin/sed -n 's/^\(COMET_[A-Z_]*\)=.*/\1/p'); do
-            eval "set -- \"\$@\" \"$v=\${$v}\""
-          done
-          ;;
-      esac
-      while IFS= read -r a; do
-        case $t in system/*) a=$(pretend "$a") ;; esac
-        set -- "$@" "$a"
-      done < "$d/args"
-      out=$(value "$d/plist" StandardOutPath || echo /dev/null)
-      err=$(value "$d/plist" StandardErrorPath || echo /dev/null)
-      case $t in system/*)
-        out=$(pretend "$out")
-        err=$(pretend "$err")
-        ;;
-      esac
-      "$@" < /dev/null >> "$out" 2>> "$err" &
-      echo $! > "$d/pid"
-      wait $!
-      code=$?
-      rm -f "$d/pid"
-      echo "$code" > "$d/exit"
-      log "ran ${t##*/} $code"
+      run_once "$t" "$d"
       [ "$code" != 0 ] && [ "$(value "$d/plist" KeepAlive.SuccessfulExit)" = false ] || break
       [ -f "$d/stopping" ] && break
       touch "$d/scheduled"
@@ -138,8 +172,35 @@ run_job() {
     done
     rm -f "$d/supervisor"
   ) > /dev/null 2>&1 &
+  started "$d"
+}
+
+# A watcher's job (KeepAlive PathState): run whenever its want file is
+# there, as launchd starts it; launchd never stops it when the file goes
+# (comet.stop does that).
+watch_job() {
+  t=$1 d=$2 want=$3
+  (
+    /bin/sh -c 'echo $PPID' > "$d/supervisor"
+    while [ -d "$d" ] && [ ! -f "$d/stopping" ]; do
+      if [ -e "$want" ]; then
+        log "started ${t##*/}"
+        run_once "$t" "$d"
+        [ -f "$d/stopping" ] && break
+        /bin/sleep "${FAKE_THROTTLE:-10}"
+      else
+        /bin/sleep 0.2
+      fi
+    done
+    rm -f "$d/supervisor"
+  ) > /dev/null 2>&1 &
+  started "$d"
+}
+
+# Waits until a supervisor just started has written its pid.
+started() {
   n=0
-  while [ ! -s "$d/supervisor" ] && [ "$n" -lt 200 ]; do
+  while [ ! -s "$1/supervisor" ] && [ "$n" -lt 200 ]; do
     /bin/sleep 0.01
     n=$((n + 1))
   done
@@ -164,14 +225,25 @@ cmd_print() {
   printf '\tpath = %s\n' "$(cat "$d/path")"
   printf '\ttype = %s\n' "$type"
   printf '\tstate = %s\n\n' "$st"
-  printf '\tprogram = %s\n' "$(/usr/bin/head -n 1 "$d/args")"
-  printf '\targuments = {\n'
-  while IFS= read -r a; do printf '\t\t%s\n' "$a"; done < "$d/args"
-  printf '\t}\n\n'
+  printf '\tprogram = %s\n' "$(cat "$d/program")"
+  if [ ! -f "$d/no-arguments" ]; then
+    printf '\targuments = {\n'
+    while IFS= read -r a; do printf '\t\t%s\n' "$a"; done < "$d/args"
+    printf '\t}\n\n'
+  fi
+  w=$(value "$d/plist" WorkingDirectory) && printf '\tworking directory = %s\n\n' "$w"
   o=$(value "$d/plist" StandardOutPath) && printf '\tstdout path = %s\n' "$o"
   e=$(value "$d/plist" StandardErrorPath) && printf '\tstderr path = %s\n' "$e"
   printf '\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n'
+  # The job's EnvironmentVariables (values without a comma, quote or brace:
+  # the tests' own), between launchd's two.
+  printf '\tenvironment = {\n\t\tOSLogRateLimit => 64\n'
+  /usr/bin/plutil -extract EnvironmentVariables json -o - "$d/plist" 2> /dev/null | /usr/bin/sed -e 's/^{//' -e 's/}$//' -e 's|\\/|/|g' | /usr/bin/tr ',' '\n' |
+    /usr/bin/sed -n 's/^"\(.*\)":"\(.*\)"$/\1 => \2/p' | while IFS= read -r l || [ -n "$l" ]; do printf '\t\t%s\n' "$l"; done
+  printf '\t\tXPC_SERVICE_NAME => %s\n\t}\n\n' "${t##*/}"
   printf '\tdomain = %s\n' "$dom"
+  u=$(value "$d/plist" UserName) && printf '\tusername = %s\n' "$u"
+  g=$(value "$d/plist" GroupName) && printf '\tgroup = %s\n' "$g"
   printf '\tminimum runtime = 10\n\texit timeout = 5\n'
   printf '\truns = %s\n' "$(cat "$d/runs")"
   [ -z "$pid" ] || printf '\tpid = %s\n' "$pid"
@@ -194,11 +266,15 @@ cmd_print() {
     *) spawn="daemon (3)" ;;
   esac
   printf '\tspawn type = %s\n' "$spawn"
-  props="inferred program"
-  [ "$(value "$d/plist" RunAtLoad)" = true ] && props="runatload | $props"
+  props=
+  value "$d/plist" Program > /dev/null || props="inferred program"
+  [ "$(value "$d/plist" RunAtLoad)" = true ] && props="runatload${props:+ | $props}"
   if [ -n "$(value "$d/plist" KeepAlive.SuccessfulExit)" ]; then
-    props="keepalive | $props"
-    [ -f "$d/scheduled" ] && props="keepalive | penalty box | inferred program"
+    if [ -f "$d/scheduled" ]; then
+      props="keepalive | penalty box${props:+ | ${props#runatload | }}"
+    else
+      props="keepalive${props:+ | $props}"
+    fi
   fi
   printf '\tproperties = %s\n' "$props"
   printf '}\n'
@@ -220,6 +296,7 @@ cmd_bootstrap() {
   t=$dom/$label
   d=$(dir_of "$t") || die 5 "Bootstrap failed: 5: Input/output error"
   [ ! -d "$d" ] || die 5 "Bootstrap failed: 5: Input/output error"
+  slow bootstrap "$label"
   failing bootstrap "$label" && die 5 "Bootstrap failed: 5: Input/output error"
   mkdir -p "$d"
   cp "$f" "$d/plist"
@@ -232,6 +309,15 @@ cmd_bootstrap() {
     printf '%s\n' "$(value "$f" "ProgramArguments.$i")" >> "$d/args"
     i=$((i + 1))
   done
+  if p=$(value "$f" Program); then
+    printf '%s\n' "$p" > "$d/program"
+    if [ "$n" = 0 ]; then
+      printf '%s\n' "$p" > "$d/args"
+      : > "$d/no-arguments"
+    fi
+  else
+    /usr/bin/head -n 1 "$d/args" > "$d/program"
+  fi
   log "loaded $label"
   want=$(/usr/bin/plutil -extract KeepAlive.PathState json -o - "$f" 2> /dev/null | /usr/bin/sed -n 's/^{"\(.*\)":true}$/\1/p' | /usr/bin/sed 's|\\/|/|g')
   if [ -n "$want" ]; then
@@ -239,10 +325,7 @@ cmd_bootstrap() {
     pipe=$(value "$f" StandardOutPath)
     case $t in system/*) pipe=$(pretend "$pipe") ;; esac
     [ -p "$pipe" ] || log "early $label"
-    if [ -e "$want" ] || [ -L "$want" ]; then
-      log "started $label"
-      [ -e "$pipe" ] || : > "$pipe"
-    fi
+    watch_job "$t" "$d" "$want"
   elif [ "$(value "$f" RunAtLoad)" = true ]; then
     run_job "$t" "$d"
   fi
@@ -267,7 +350,7 @@ cmd_bootout() {
     kill -KILL "$pid" 2> /dev/null
   fi
   # The supervisor ends by itself once its job did; one sleeping between
-  # restarts is ended here.
+  # restarts (or waiting for a want file) is ended here.
   n=0
   while [ -f "$d/supervisor" ] && [ "$n" -lt 20 ]; do
     /bin/sleep 0.05

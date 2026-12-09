@@ -133,7 +133,7 @@ fn doctor_reads_what_launchd_loaded() {
     );
     let failing: Vec<&Value> = d["checks"].as_array().unwrap().iter().filter(|c| c["ok"] != true).collect();
     assert!(failing.is_empty(), "{failing:#?}");
-    assert!(say(&d, "watcher's jobs").contains("loaded as their files say; kinds that can be switched on: close, write, readdir, stat"), "{d}");
+    assert!(say(&d, "watcher's jobs").contains("root's, comet's own and loaded as they say; kinds that can be switched on: close, write, readdir, stat"), "{d}");
     assert!(say(&d, "launch agent").starts_with("comet.engine runs ~/.local/libexec/comet/comet-core serve (pid "), "{d}");
     assert_eq!(say(&d, "installed"), format!("~/.local/bin/comet-core links to ~/.local/libexec/comet/comet-core, comet-core {}", env!("CARGO_PKG_VERSION")));
     assert!(say(&d, "events").starts_with("events came"), "{d}");
@@ -173,7 +173,9 @@ fn doctor_says_jobs_not_loaded_or_out_of_date() {
         "comet.watch.stat in ",
         "should be root's and writable by root alone",
         "comet.watch.write: the file is there but launchd hasn't loaded it",
-        "comet.pipes, comet.stop: loaded with other arguments than the file (an older install)",
+        "comet.pipes, as launchd loaded it, isn't comet's own job: its arguments differ",
+        "comet.stop, as launchd loaded it, isn't comet's own job: its arguments differ",
+        "(an older install, or changed)",
         "comet.stop, as loaded, doesn't stop comet.watch.write, comet.watch.readdir, comet.watch.stat",
         "comet.pipes, as loaded, doesn't make write.pipe, readdir.pipe, stat.pipe",
         "watch/mac/README.md's install paste installs and loads them all",
@@ -237,6 +239,119 @@ fn doctor_says_when_the_agent_keeps_ending_or_isnt_loaded() {
     let s = say(&d, "launch agent");
     assert!(s.contains("/.local/bin/comet-core serve`, not `~/.local/libexec/comet/comet-core serve` (an older install)"), "{s}");
     assert!(s.contains("no ProcessType Interactive"), "{s}");
+}
+
+/// Finding 1 of the second review: doctor held a loaded job only against
+/// the file in /Library/LaunchDaemons (and read no `program =`), so a job
+/// changed with its Label kept, or with an added Program key, read as fine.
+/// Each file and each loaded job is held against comet's own job now (the
+/// .in files, built into comet-core), every key, and each difference said.
+#[test]
+fn doctor_says_a_job_that_isnt_comets_own() {
+    let m = installed();
+    let filled = m.fill();
+    let changed = m.root.join("changed");
+    std::fs::create_dir_all(&changed).unwrap();
+    let text = |j: &str| std::fs::read_to_string(filled.join(format!("{j}.plist"))).unwrap();
+    let with = |j: &str, from: &str, to: &str| {
+        let t = text(j);
+        assert!(t.contains(from), "{j}: {from}");
+        let f = changed.join(format!("{j}.plist"));
+        std::fs::write(&f, t.replacen(from, to, 1)).unwrap();
+        f
+    };
+    let label = "  <key>Label</key>";
+    // Changed, installed and loaded: the review's probe (comet.pipes' script
+    // with a command added, its Label kept), an added Program key, a user to
+    // run as, an environment.
+    for (j, from, to) in [
+        ("comet.pipes", "<string>set -e; d=/var/run/comet;", "<string>/usr/bin/true pwned; set -e; d=/var/run/comet;".to_string()),
+        ("comet.watch", label, format!("  <key>Program</key>\n  <string>/bin/sh</string>\n{label}")),
+        ("comet.watch.close", label, format!("  <key>UserName</key>\n  <string>nobody</string>\n{label}")),
+        ("comet.watch.write", label, format!("  <key>EnvironmentVariables</key>\n  <dict>\n    <key>DYLD_INSERT_LIBRARIES</key>\n    <string>/tmp/x.dylib</string>\n  </dict>\n{label}")),
+    ] {
+        let f = with(j, from, &to);
+        std::fs::copy(&f, m.daemons.join(format!("{j}.plist"))).unwrap();
+        load_instead(&m, j, &m.daemons.join(format!("{j}.plist")));
+    }
+    // Loaded otherwise than its file (comet's own); and a file changed after
+    // comet's own was loaded.
+    let other = with("comet.watch.stat", "<string>stat</string>", "<string>stat</string>\n    <string>lookup</string>");
+    load_instead(&m, "comet.watch.stat", &other);
+    let nice = with("comet.watch.readdir", label, &format!("  <key>Nice</key>\n  <integer>-20</integer>\n{label}"));
+    std::fs::copy(&nice, m.daemons.join("comet.watch.readdir.plist")).unwrap();
+    let d = doctor(&m, &["--quick"], &[]);
+    let jobs = get(&d, "watcher's jobs");
+    assert_eq!(jobs["ok"], false, "{jobs}");
+    let s = jobs["say"].as_str().unwrap();
+    let daemons = m.daemons.display().to_string();
+    for part in [
+        format!("comet.pipes' file in {daemons} isn't comet's own job: its ProgramArguments differs"),
+        "comet.pipes, as launchd loaded it, isn't comet's own job: its arguments differ".to_string(),
+        format!("comet.watch's file in {daemons} isn't comet's own job: it adds Program"),
+        "comet.watch, as launchd loaded it, isn't comet's own job: its program is /bin/sh".to_string(),
+        format!("comet.watch.close's file in {daemons} isn't comet's own job: it adds UserName"),
+        "comet.watch.close, as launchd loaded it, isn't comet's own job: it runs as nobody".to_string(),
+        format!("comet.watch.write's file in {daemons} isn't comet's own job: it adds EnvironmentVariables"),
+        "comet.watch.write, as launchd loaded it, isn't comet's own job: it's given DYLD_INSERT_LIBRARIES (environment)".to_string(),
+        "comet.watch.stat, as launchd loaded it, isn't comet's own job: its arguments differ".to_string(),
+        format!("comet.watch.readdir's file in {daemons} isn't comet's own job: it adds Nice"),
+        "watch/mac/README.md's install paste installs and loads them all".to_string(),
+    ] {
+        assert!(s.contains(&part), "{part:?} in {s}");
+    }
+    for fine in ["comet.watch.stat's file", "comet.watch.readdir, as launchd", "comet.stop"] {
+        assert!(!s.contains(fine), "{fine} is comet's own: {s}");
+    }
+}
+
+/// Finding 8 of the second review: Ctrl-C during doctor's own probe (no
+/// serve running) left its want file, and eslogger ran until comet.stop
+/// took the file a minute or two later. INT and TERM are caught while the
+/// file is there: it's removed (only if it's still doctor's), then doctor
+/// ends as the signal says.
+#[test]
+fn doctor_removes_its_want_file_when_stopped_by_ctrl_c_or_term() {
+    let m = Mac::new();
+    bare_run(&m);
+    let want = m.run.join("user/want");
+    let start = || {
+        let mut c = m.command(BIN);
+        c.arg("doctor").env("COMET_PROBE_MS", "30000").stdout(Stdio::null()).stderr(Stdio::null());
+        fake::with_ctrl_c(&mut c);
+        let child = c.spawn().unwrap();
+        wait_for("doctor's want file", Duration::from_secs(10), || want.is_file());
+        child
+    };
+    let ended = |mut child: std::process::Child| {
+        let t = Instant::now();
+        loop {
+            if let Some(st) = child.try_wait().unwrap() {
+                return st;
+            }
+            if t.elapsed() > Duration::from_secs(3) {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("doctor didn't end on the signal");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    use std::os::unix::process::ExitStatusExt;
+    for (sig, n) in [("INT", 2), ("TERM", 15)] {
+        let child = start();
+        assert!(Command::new("/bin/kill").args([&format!("-{sig}"), &child.id().to_string()]).status().unwrap().success());
+        let st = ended(child);
+        assert_eq!(st.signal(), Some(n), "it ends as {sig} says: {st:?}");
+        assert!(std::fs::symlink_metadata(&want).is_err(), "{sig}: its want file is gone");
+    }
+    // A want file that isn't doctor's any more (serve's, say) stays.
+    let child = start();
+    std::fs::remove_file(&want).unwrap();
+    std::fs::write(&want, "").unwrap();
+    assert!(Command::new("/bin/kill").args(["-INT", &child.id().to_string()]).status().unwrap().success());
+    ended(child);
+    assert!(want.is_file(), "another's want file stays");
 }
 
 /// A serve that answers status (and doctor's probe) with what it's given.
@@ -457,14 +572,13 @@ fn doctor_reads_a_real_serves_cut_and_failed_listings_through_the_socket() {
     assert!(err.contains("space \"big\": the listing of its folder was cut") && err.contains("space \"locked\": the listing of its folder failed"), "{err}");
 }
 
-/// Part R's 2509406 with part S's lock: on the fake Mac a starting serve
-/// waits 300 ms for a pipe lock another holds (10 s on the Mac). The agent's
-/// serve beside a serve that reads the pipes (one with a state folder of its
-/// own, as the live check's) says `running` and ends well within that, so
-/// launchd (KeepAlive SuccessfulExit false) doesn't start it again; doctor
-/// says so and how to start it.
+/// Finding 4 of the second review (where parts R and S met): the agent's
+/// serve beside a serve that reads the pipes (one with a state folder of
+/// its own, as the live check's) ended with `running` after its wait, and
+/// launchd never started it again. It runs on now, reading no pipe; doctor
+/// says why, and the agent's serve takes the pipes once the other ends.
 #[test]
-fn the_agents_serve_beside_another_ends_well_at_once_and_doctor_says_how_to_start_it() {
+fn the_agents_serve_beside_another_runs_on_and_doctor_says_why_it_reads_no_pipe() {
     let m = Mac::new();
     bare_run(&m);
     let other = m.root.join("state2");
@@ -472,20 +586,23 @@ fn the_agents_serve_beside_another_ends_well_at_once_and_doctor_says_how_to_star
     wait_for("the other serve", Duration::from_secs(10), || {
         comet_core::proto::ask(&other.join("sock"), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
     });
-    let t = Instant::now();
     load_agent(&m, &[]);
+    wait_for("the agent's serve", Duration::from_secs(10), || {
+        comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok()
+    });
+    std::thread::sleep(Duration::from_millis(1_500));
     let target = format!("gui/{}/comet.engine", me());
     let printed = || String::from_utf8_lossy(&m.launchctl(&["print", &target], false).stdout).to_string();
-    wait_for("the agent's serve ended", Duration::from_secs(5), || printed().contains("last exit code = 0"));
-    let took = t.elapsed();
-    std::thread::sleep(Duration::from_millis(1_000));
     let p = printed();
+    assert!(p.contains("\truns = 1\n") && p.contains("state = running"), "it runs on: {p}");
     let d = doctor(&m, &["--quick"], &[]);
+    assert_eq!(get(&d, "launch agent")["ok"], true, "{d}");
+    let e = get(&d, "engine");
+    assert_eq!(e["ok"], false, "{e}");
+    assert!(e["say"].as_str().unwrap().contains("but reads no pipe: another comet-core serve reads the watcher's pipes"), "{e}");
     drop(foreign);
-    assert!(took < Duration::from_secs(4), "it waited {took:?} for the pipe lock");
-    assert!(p.contains("\truns = 1\n") && p.contains("state = not running"), "not started again: {p}");
-    let a = say(&d, "launch agent");
-    assert!(a.contains("it's loaded, but comet-core serve isn't running (it ended well: another serve may have been running then)"), "{a}");
-    assert!(a.contains(&format!("`launchctl kickstart {target}` starts it again")), "{a}");
-    assert!(a.contains("serve.err's last line: comet-core serve: another comet-core serve reads the watcher's pipes"), "{a}");
+    wait_for("the agent's serve reads the pipes", Duration::from_secs(8), || {
+        let d = doctor(&m, &["--quick"], &[]);
+        get(&d, "engine")["say"].as_str().unwrap().contains("reading events")
+    });
 }

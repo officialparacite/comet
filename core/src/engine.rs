@@ -103,6 +103,12 @@ pub struct Engine {
     moved_order: VecDeque<(i64, Pidx, String)>,
     /// Live (serve): processes are real, so a silent one can be checked for.
     pub live: bool,
+    /// Live: a clock that never steps (serve's `pipes::mono_ns`), which exact
+    /// changes' 2 s waits (`early`, `ended_pending`, `moved_pending`) are
+    /// stamped and let go by: the wall clock (events' times, `tick`'s `now`)
+    /// can step back, and a wait stamped before the step would last as long
+    /// again. None: a replay's, by the recording's own clock.
+    pub steady: Option<fn() -> i64>,
     /// Live: the system's process tree, a pid's parents nearest first, for
     /// a process that started before the watcher (procs.rs `get_live`).
     pub ancestry: Option<Box<dyn FnMut(i32) -> Vec<i32>>>,
@@ -152,6 +158,7 @@ impl Engine {
             moved_pending: HashMap::new(),
             moved_order: VecDeque::new(),
             live: false,
+            steady: None,
             ancestry: None,
         }
     }
@@ -177,7 +184,7 @@ impl Engine {
                 }
             }
         }
-        self.let_early_go(now);
+        self.let_early_go(self.hold_now(now));
         let procs = &self.procs;
         let closing: HashSet<Pidx> = self.ended_pending.iter().map(|e| e.1).collect();
         self.pending.retain(|&p, _| !procs.list[p].free && (procs.list[p].ended.is_none() || closing.contains(&p)));
@@ -412,7 +419,7 @@ impl Engine {
                 self.procs.exit(p, t);
                 // Its closes may still come, a little behind on their pipe.
                 if self.pending.contains_key(&p) {
-                    self.ended_pending.push_back((self.clock.max(self.ticked), p));
+                    self.ended_pending.push_back((self.hold_now(self.clock.max(self.ticked)), p));
                 }
                 // Its openings came before its exit (one pipe keeps its order):
                 // a close still waiting for one waits in vain.
@@ -458,7 +465,7 @@ impl Engine {
                         }
                     } else if !self.watched.is_empty() {
                         // Its opening to write may not have come yet: it waits.
-                        let came = self.clock.max(self.ticked);
+                        let came = self.hold_now(self.clock.max(self.ticked));
                         self.early.insert((p, path.clone()), (t, came));
                         self.early_order.push_back((came, p, path.clone()));
                     }
@@ -545,7 +552,7 @@ impl Engine {
                 w.tick(clock);
             }
         }
-        let now = clock.max(self.ticked);
+        let now = self.hold_now(clock.max(self.ticked));
         if self.early_order.front().is_some_and(|c| now - c.0 > EARLY_CLOSE_NS)
             || self.ended_pending.front().is_some_and(|e| now - e.0 > EARLY_CLOSE_NS)
             || self.moved_order.front().is_some_and(|m| now - m.0 > EARLY_CLOSE_NS)
@@ -565,7 +572,7 @@ impl Engine {
         if let Some(to) = to {
             set.insert(to.clone());
         }
-        let came = self.clock.max(self.ticked);
+        let came = self.hold_now(self.clock.max(self.ticked));
         self.moved_pending.insert((p, from.to_string()), (to.cloned(), came));
         self.moved_order.push_back((came, p, from.to_string()));
     }
@@ -704,8 +711,14 @@ impl Engine {
             }
         }
         if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() {
-            self.let_early_go(now);
+            self.let_early_go(self.hold_now(now));
         }
+    }
+
+    /// Now, by the clock exact changes' waits run on: live, the steady one;
+    /// a replay, `given` (the recording's clock, as the caller has it).
+    fn hold_now(&self, given: i64) -> i64 {
+        self.steady.map_or(given, |clock| clock())
     }
 
     /// The picture of a watched space at `now`, the folded folders in
