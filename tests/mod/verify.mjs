@@ -4466,6 +4466,13 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
     assert.deepEqual(L.oboxes.map(b => b.path).sort(), ["/private/etc/ssl/openssl.cnf", "~/.ssh/id"], "the map draws no box for them");
     assert.deepEqual(L.circles.find(c => c.id === "C").own, { count: 1, paths: ["~/.cargo/registry"] }, "the comet carries its own files' count");
+    // By its agent's name too (a node that runs for kiro), and never a sensitive file (it stays a box, alert or not).
+    const p = pic();
+    p.procs.push({ id: "N", name: "node", argv: ["node", "x.js"], agent: "kiro", parent: "A", running: true, started: T - 1000, at: null, files: [["~/.kiro/cache", 1, T - 900]] });
+    p.outside.push({ path: "~/.kiro/cache", did: "read", last: T - 900, score: 1, who: [["N", "read", 1, T - 900]] },
+      { path: "~/.node/known", did: "read", last: T - 900, score: 1, sensitive: true, who: [["N", "read", 1, T - 900]] });
+    const n = V.visibleSet(p, { whole: true });
+    assert.deepEqual([n.own.get("N")?.paths, n.boxes.has("~/.node/known")], [["~/.kiro/cache"], true], "node for kiro: kiro's file is its own; a sensitive one stays a box");
     const W = Lm.layout(pic(), { width: 1200, now: T });
     assert.equal(W.oboxes.length, 4, "(without the visible set, all four)");
     assert(W.circles.every(c => !c.own && !c.dim));
@@ -4514,6 +4521,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     assert.equal(at(25).boxes.has("/private/etc/ssl/openssl.cnf"), true, "touched 55 s ago: still there");
     assert.equal(at(31).boxes.has("/private/etc/ssl/openssl.cnf"), false, "61 s ago: gone");
     assert.equal(at(3600).boxes.has("~/.ssh/id"), true, "an alerted file stays while its alert is unseen");
+    { const q = pic(); q.procs[4].at = null; assert.equal(V.visibleSet(q, { now: T + 3600000, life: 60 }).boxes.has("~/.ssh/id"), true, "(by its alert alone, nothing on it)"); }
     p.unseen = 0;
     assert.equal(at(3600).boxes.has("~/.ssh/id"), true, "(its comet still sits on it)");
     p.procs[4].at = null;
