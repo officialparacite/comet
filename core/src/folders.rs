@@ -272,8 +272,8 @@ mod tests {
         // A git folder whose HEAD was cut short (a write that never ended):
         // no commit's id, so git takes it for no repo at all.
         let cut = root.join("cut");
-        for g in ["objects", "refs/heads"] {
-            std::fs::create_dir_all(cut.join(".git").join(g)).unwrap();
+        for g in [".git/objects", ".git/refs/heads", "sub"] {
+            std::fs::create_dir_all(cut.join(g)).unwrap();
         }
         std::fs::write(cut.join(".git/HEAD"), "0123456789abcdef\n").unwrap();
         let home = root.join("nohome");
@@ -293,7 +293,7 @@ mod tests {
             root.join("detached"),
             orphan.join("sub"),
             root.join("lost/src"),
-            cut.clone(),
+            cut.join("sub"),
         ] {
             // Herdr's own call (0.1.21 window.rs `folder_info`): its first
             // line, else the folder itself.
@@ -305,7 +305,7 @@ mod tests {
         assert!(!packed.join(".git/refs/heads").read_dir().unwrap().any(|_| true), "the branch is packed");
         assert_eq!(checkout_top(&orphan.join("sub"), &home), orphan.join("sub"), "an orphan branch: the folder itself");
         assert_eq!(checkout_top(&root.join("lost/src"), &home), root.join("lost/src"), "a lost worktree: the folder itself");
-        assert_eq!(checkout_top(&cut, &home), cut, "a HEAD cut short: the folder itself");
+        assert_eq!(checkout_top(&cut.join("sub"), &home), cut.join("sub"), "a HEAD cut short: the folder itself");
         assert_eq!(checkout_top(&empty.join("sub"), &home), empty.join("sub"), "no commit: the folder itself");
         // The first commit makes it a top.
         commit(&empty);
