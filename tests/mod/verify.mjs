@@ -5254,14 +5254,17 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.notEqual(opv(find(), "border_color"), RED, "good again");
   await w.key("escape");
   await w.key("escape");
-  // (Until part A1's drawing: where the shown comets came from, a dim head; a comet's own files, a "+N" under it.)
+  // (Drawn by A1's look (the merge): where the shown comets came from, a dim head at DIM_HEAD without glow, tail or
+  // launch arc; a comet's own files, a "+N" chip in its name pill.)
   await w.key("f", { key_char: "f" });
   for (const ch of "^rustc$") await w.key(ch, { key_char: ch });
   await w.key("escape");
+  const CMd = w.mod.comets, td = w.tree(), coreOp = c => opv(w.byId(`core:${c.id}`, td), "opacity");
   const dimC = m.L.circles.find(c => c.dim && c.pr.name === "cargo"), ownC = m.L.circles.find(c => c.own);
-  assert(dimC && opv(w.byId(dimC.id), "opacity") === w.mod.draw.DIM_HEAD, `cargo, where rustc came from: a dim head (${m.L.circles.map(c => c.pr.name + (c.dim ? " dim" : ""))})`);
-  assert(m.L.circles.filter(c => !c.dim).every(c => !has(w.byId(c.id), "opacity")), "the shown ones not dimmed so");
-  assert(ownC && text(w.byId(`own:${ownC.id}`)) === `+${ownC.own.count}`, `${ownC?.pr.name}: its own files' count, +${ownC?.own.count}`);
+  assert(dimC && near(coreOp(dimC), CMd.DIM_HEAD * (dimC.running ? 1 : 0.4), 1e-9) && !dimC.tail && !dimC.arc, `cargo, where rustc came from: a dim head without tail or arc (${m.L.circles.map(c => c.pr.name + (c.dim ? " dim" : "") + " " + coreOp(c))})`);
+  assert(!td.all.some(n => has(n, "rounded_full") && w.ancestors(n, td).includes(w.byId(dimC.id, td)) && String(opv(n, "bg") ?? "").startsWith(dimC.color) && opv(n, "bg") !== dimC.color), "no glow on a dim head");
+  assert(m.L.circles.filter(c => !c.dim).every(c => near(coreOp(c), c.running ? 1 : 0.4, 1e-9)), "the shown ones not dimmed so");
+  assert(ownC && text(w.byId(`own:${ownC.id}`, td)) === `+${ownC.own.count}` && w.ancestors(w.byId(`own:${ownC.id}`, td), td).includes(w.byId(`tag:${ownC.id}`, td)), `${ownC?.pr.name}: its own files' count, +${ownC?.own.count}, in its name pill`);
   await w.key("escape");
   // The kind chips: the boxes' icons; a click shows that kind alone, again all; ⌘-click adds or removes.
   const icons = ["read", "write", "new", "gone"].map(k => opv(svgOf(w.byId(`top-kind:${k}`)), "src"));
