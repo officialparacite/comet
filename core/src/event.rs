@@ -87,6 +87,10 @@ pub enum What {
     Truncate { path: String, node: Node },
     SetMode { path: String, node: Node },
     SetOwner { path: String, node: Node },
+    /// A folder listed (the readdir watcher's).
+    Readdir { path: String },
+    /// A file's details read (the stat watcher's).
+    Stat { path: String, node: Node },
     /// The process now runs `exe` with `args`. Its environment isn't read.
     Exec { exe: String, args: Vec<String> },
     Fork { child: Proc },
@@ -111,6 +115,8 @@ impl What {
             What::Truncate { .. } => "truncate",
             What::SetMode { .. } => "setmode",
             What::SetOwner { .. } => "setowner",
+            What::Readdir { .. } => "readdir",
+            What::Stat { .. } => "stat",
             What::Exec { .. } => "exec",
             What::Fork { .. } => "fork",
             What::Exit => "exit",
@@ -161,6 +167,8 @@ pub fn parse(line: &[u8]) -> Result<Event> {
         RawBody::Truncate(t) => What::Truncate { node: Node::of(&t.target.stat), path: t.target.path.into_owned() },
         RawBody::SetMode(t) => What::SetMode { node: Node::of(&t.target.stat), path: t.target.path.into_owned() },
         RawBody::SetOwner(t) => What::SetOwner { node: Node::of(&t.target.stat), path: t.target.path.into_owned() },
+        RawBody::Readdir(t) => What::Readdir { path: t.target.path.into_owned() },
+        RawBody::Stat(t) => What::Stat { node: Node::of(&t.target.stat), path: t.target.path.into_owned() },
         RawBody::Exec(x) => {
             let exe = x.target.executable.as_ref().map(|f| f.path.to_string()).unwrap_or_default();
             What::Exec { exe, args: x.args.into_iter().map(Cow::into_owned).collect() }
@@ -371,6 +379,8 @@ enum RawBody<'a> {
     Truncate(RawTarget<'a>),
     SetMode(RawTarget<'a>),
     SetOwner(RawTarget<'a>),
+    Readdir(RawTarget<'a>),
+    Stat(RawTarget<'a>),
     Exec(RawExec<'a>),
     Fork(RawFork<'a>),
     Exit,
@@ -404,6 +414,8 @@ impl<'de: 'a, 'a> Deserialize<'de> for RawBody<'a> {
                     "truncate" => RawBody::Truncate(m.next_value()?),
                     "setmode" => RawBody::SetMode(m.next_value()?),
                     "setowner" => RawBody::SetOwner(m.next_value()?),
+                    "readdir" => RawBody::Readdir(m.next_value()?),
+                    "stat" => RawBody::Stat(m.next_value()?),
                     "exec" => RawBody::Exec(m.next_value()?),
                     "fork" => RawBody::Fork(m.next_value()?),
                     "exit" => {
@@ -484,6 +496,15 @@ mod tests {
         assert_eq!(err.code, Code::Schema);
         assert!(err.message.contains("schema 2"), "{}", err.message);
         assert_eq!(parse(b"{not json").unwrap_err().code, Code::BadEvents);
+    }
+
+    #[test]
+    fn reads_folder_listings_and_file_details() {
+        let e = parse(line(r#"{"readdir":{"target":{"path":"/p/src","stat":{"st_mode":16877}}}}"#).as_bytes()).unwrap();
+        assert_eq!(e.what, What::Readdir { path: "/p/src".into() });
+        let e = parse(line(r#"{"stat":{"target":{"path":"/p/a.rs","stat":{"st_mode":33188}},"stat":{"st_mode":33188}}}"#).as_bytes()).unwrap();
+        assert_eq!(e.what, What::Stat { path: "/p/a.rs".into(), node: Node::File });
+        assert_eq!(e.what.kind(), "stat");
     }
 
     #[test]

@@ -20,9 +20,10 @@ fn herdr() -> Herdr {
         tab: Some("1".into()),
         agent: agent.map(str::to_string),
         created_ms,
+        gone: false,
     };
     Herdr {
-        spaces: vec![Space { id: "sp1".into(), name: "p".into(), folder: "/w/p".into(), key: "/w/p".into(), active: true, local: true }],
+        spaces: vec![Space { id: "sp1".into(), name: "p".into(), folder: "/w/p".into(), key: "/w/p".into(), active: true, local: true, gone: false }],
         terminals: vec![term("t1", 10, Some("kiro"), 1), term("t2", 20, None, 2)],
     }
 }
@@ -1017,6 +1018,87 @@ fn contract_an_unfolded_folder_lists_its_files() {
     assert_eq!(file(&s.pic_unfolded(20, &["src/a.rs", "nope"]), "gen")["folded"], true);
 }
 
+/// An engine watching a folder made on disk with `files` (a `.gitignore`
+/// among them with `ignore` in it), as serve lists a space's folder.
+fn walked(files: &[&str], ignore: &str) -> (crate::temp::TempDir, S) {
+    let d = crate::temp::TempDir::new("walked");
+    for f in files {
+        let p = d.path().join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, if *f == ".gitignore" { ignore } else { "" }).unwrap();
+    }
+    let mut s = listed(&[]);
+    s.e.unwatch(0);
+    s.e.watch(0, Listing::walk(d.path()).unwrap(), 0);
+    (d, s)
+}
+
+#[test]
+fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
+    // target/ is git's to ignore: it folds, and so does every folder in it.
+    let files = [".gitignore", "src/a.rs", "target/.rustc_info.json", "target/debug/app", "target/debug/deps/a.rlib", "target/debug/deps/b.rlib", "target/release/app"];
+    let (_d, mut s) = walked(&files, "/target/\n");
+    let cargo = family(&mut s, "cargo");
+    s.open(10, &cargo, "/w/p/target/debug/deps/b.rlib", true);
+    let shut = s.pic(20);
+    let t = file(&shut, "target");
+    assert_eq!((t["folded"].as_bool(), t["count"].as_u64(), t["did"].as_str()), (Some(true), Some(5), Some("write")), "{t}");
+    assert!(file_opt(&shut, "target/debug").is_none() && file_opt(&shut, "target/.rustc_info.json").is_none());
+    // Unfolded: target's own entries, its folders still folded.
+    let one = s.pic_unfolded(20, &["target"]);
+    let t = file(&one, "target");
+    assert_eq!((t["folder"].as_bool(), t.get("folded"), t.get("count")), (Some(true), None, None), "{t}");
+    assert!(file(&one, "target/.rustc_info.json").get("did").is_none());
+    let debug = file(&one, "target/debug");
+    assert_eq!((debug["folded"].as_bool(), debug["count"].as_u64(), debug["did"].as_str()), (Some(true), Some(3), Some("write")), "{debug}");
+    let release = file(&one, "target/release");
+    assert_eq!((release["folded"].as_bool(), release["count"].as_u64(), release.get("did")), (Some(true), Some(1), None), "{release}");
+    assert!(file_opt(&one, "target/debug/app").is_none() && file_opt(&one, "target/debug/deps").is_none());
+    assert_eq!(circle(&one, "cargo")["at"], "target/debug");
+    // target/debug too: its own entries, deps still folded.
+    let two = s.pic_unfolded(20, &["target", "target/debug"]);
+    assert!(file(&two, "target/debug/app").get("did").is_none());
+    let deps = file(&two, "target/debug/deps");
+    assert_eq!((deps["folded"].as_bool(), deps["count"].as_u64(), deps["did"].as_str()), (Some(true), Some(2), Some("write")), "{deps}");
+    assert!(file_opt(&two, "target/debug/deps/b.rlib").is_none());
+    assert_eq!(circle(&two, "cargo")["at"], "target/debug/deps");
+    // target/debug alone: target stays one box.
+    assert_eq!(s.pic_unfolded(20, &["target/debug"]), shut);
+    // .git, folded as git's own, opens a level at a time too.
+    let (_g, mut s) = walked(&[".git/HEAD", ".git/refs/heads/main", ".git/objects/ab/cd", "src/a.rs"], "");
+    let git = s.pic_unfolded(5, &[".git"]);
+    assert!(file(&git, ".git/HEAD").get("folded").is_none());
+    assert_eq!((file(&git, ".git/objects")["folded"].as_bool(), file(&git, ".git/objects")["count"].as_u64()), (Some(true), Some(1)));
+    assert_eq!(file(&git, ".git/refs")["folded"], true);
+}
+
+#[test]
+fn contract_unfold_ignores_what_isnt_a_folded_folder() {
+    // gen/ has 41 files (folded), src/ 2, a/b/c/d/ is deeper than 3 (folded).
+    let mut paths: Vec<String> = (0..41).map(|i| format!("gen/f{i:02}.rs")).collect();
+    paths.extend(["src/a.rs", "src/b.rs", "a/b/c/d/x.rs", "a/b/c/d/y.rs"].map(String::from));
+    let mut s = listed(&paths.iter().map(String::as_str).collect::<Vec<_>>());
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/gen/f01.rs", false);
+    let plain = s.pic(20);
+    // Not there, a file, a folder never folded, the project itself, paths
+    // the picture doesn't spell: no matter, never an error.
+    let odd = ["nope", "gen/f01.rs", "gen/f01.rs/", "src", "", "/", "./gen", "../gen", "/w/p/gen", "~/.cargo/registry", "gen/nope", "a/b/c"];
+    assert_eq!(s.pic_unfolded(20, &odd), plain);
+    // A folded folder deleted (rm -r a/b/c/d): unfolding it is no matter; it
+    // stays one box, crossed out, for 10 s.
+    for f in ["x.rs", "y.rs"] {
+        s.at(30, cat.clone(), What::Unlink { path: format!("/w/p/a/b/c/d/{f}"), node: Node::File });
+    }
+    s.at(30, cat.clone(), What::Unlink { path: "/w/p/a/b/c/d".into(), node: Node::Folder });
+    let gone = s.pic_unfolded(31, &["a/b/c/d"]);
+    let d = file(&gone, "a/b/c/d");
+    assert_eq!((d["folded"].as_bool(), d["gone"].as_i64(), d["count"].as_u64()), (Some(true), Some(30), Some(0)), "{d}");
+    assert!(file_opt(&gone, "a/b/c/d/x.rs").is_none());
+    assert_eq!(gone["files"], s.pic(31)["files"]);
+    assert!(file_opt(&s.pic_unfolded(10_031, &["a/b/c/d"]), "a/b/c/d").is_none(), "gone after 10 s");
+}
+
 #[test]
 fn contract_a_pictures_at_is_when_it_was_made() {
     let mut s = S::new();
@@ -1077,8 +1159,8 @@ fn unchecked_sudo_stays_in_the_family() {
 fn unchecked_two_spaces_keep_their_families_apart() {
     // Space q (/w/q) has terminal t3, running another agent (shell pid 30).
     let mut h = herdr();
-    h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), active: false, local: true });
-    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(1), tab: Some("1".into()), agent: Some("claude".into()), created_ms: 3 });
+    h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), active: false, local: true, gone: false });
+    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(1), tab: Some("1".into()), agent: Some("claude".into()), created_ms: 3, gone: false });
     let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
     let mut l = Listing::empty();
     l.ensure("src/a.rs", false);
@@ -1148,4 +1230,218 @@ fn unchecked_last30_holds_the_last_thirty_seconds() {
     assert_eq!((read[0].as_u64(), read[29].as_u64(), sum(read)), (Some(1), Some(1), 2), "{read}");
     // A second later, the oldest one is out too.
     assert_eq!(sum(&circle(&s.pic(101_000), "cat")["last30"]["read"]), 1);
+}
+
+// ---------------------------------------------------------------- memory kept bounded (phase 2)
+
+/// Runs the engine's upkeep at `ms`, as serve does every few seconds.
+fn upkeep(s: &mut S, ms: i64) {
+    s.e.maintain(ms * NS_PER_MS);
+}
+
+#[test]
+fn bounded_ended_processes_are_let_go() {
+    // The review's finding 11: 40,000 short programs (rustc's helpers) in a
+    // family, and 2,000 rustcs that each read a file, all ended.
+    let mut s = S::new();
+    let cargo = family(&mut s, "cargo");
+    for pid in 1000..41_000 {
+        let c = proc(pid, 11, "/usr/bin/cargo");
+        s.fork(10, &cargo, &c);
+        s.exit(11, &c);
+    }
+    for (k, pid) in (50_000..52_000).enumerate() {
+        let r = a_rustc(&mut s, &cargo, pid, 20 + k as i64, true);
+        s.exit(30 + k as i64, &r);
+    }
+    assert!(s.e.held().procs > 42_000);
+    upkeep(&mut s, 60_000);
+    let held = s.e.held();
+    assert!(held.procs < 10, "{held:?}");
+    assert!(held.spaces.members < 5, "{held:?}");
+    let t = std::time::Instant::now();
+    let p = s.pic(60_000);
+    let took = t.elapsed().as_secs_f64() * 1000.0;
+    assert!(took < 20.0, "a picture took {took:.1} ms");
+    // rustc's circle is a record now: its newest process, the first start and the last end.
+    let r = circle(&p, "rustc");
+    assert_eq!((r["count"].as_u64(), r["running"].as_bool(), r["pid"].as_i64()), (Some(0), Some(false), Some(51_999)));
+    assert_eq!((r["started"].as_i64(), r["ended"].as_i64()), (Some(50_000), Some(30 + 1999)));
+    assert_eq!(file(&p, "src/a.rs")["who"][0][2], 2000, "the file's record keeps every touch");
+    // New processes take the freed slots and are themselves: no history of the old.
+    let fresh = a_rustc(&mut s, &cargo, 60_000, 61_000, true);
+    let p = s.pic(61_100);
+    let r = circle(&p, "rustc");
+    assert_eq!((r["count"].as_u64(), r["running"].as_bool(), r["pid"].as_i64()), (Some(1), Some(true), Some(60_000)));
+    s.exit(61_200, &fresh);
+}
+
+#[test]
+fn bounded_a_day_of_builds_keeps_the_record_small() {
+    // 300 builds: each a new test binary (a hashed name: a circle of its own)
+    // writing 60 new files in target/ and 20 in a temp folder of its own,
+    // all deleted a moment later, and src/a.rs read each time.
+    let mut s = listed(&["src/a.rs", "target/.keep"]);
+    let cargo = family(&mut s, "cargo");
+    let base = s.e.held();
+    let mut t = 1_000;
+    for b in 0..300 {
+        let pid = 100_000 + b;
+        let c = proc(pid, 11, "/usr/bin/cargo");
+        s.fork(t, &cargo, &c);
+        let name = format!("rift-{b:016x}");
+        s.exec(t + 1, &c, &format!("/w/p/target/debug/deps/{name}"), &[&name]);
+        let bin = proc(pid, 11, &format!("/w/p/target/debug/deps/{name}"));
+        s.open(t + 2, &bin, "/w/p/src/a.rs", false);
+        for f in 0..60 {
+            s.at(t + 3, bin.clone(), What::Create { path: format!("/w/p/target/debug/b{b}/f{f}"), node: Node::File });
+        }
+        for f in 0..20 {
+            s.at(t + 4, bin.clone(), What::Create { path: format!("/tmp/T/rift-many-{b}/f{f}.txt"), node: Node::File });
+        }
+        for f in 0..60 {
+            s.at(t + 5, bin.clone(), What::Unlink { path: format!("/w/p/target/debug/b{b}/f{f}"), node: Node::File });
+        }
+        s.at(t + 5, bin.clone(), What::Unlink { path: format!("/w/p/target/debug/b{b}"), node: Node::Folder });
+        for f in 0..20 {
+            s.at(t + 6, bin.clone(), What::Unlink { path: format!("/tmp/T/rift-many-{b}/f{f}.txt"), node: Node::File });
+        }
+        s.exit(t + 7, &bin);
+        t += 20_000;
+        upkeep(&mut s, t);
+    }
+    let held = s.e.held();
+    assert!(held.procs < base.procs + 10, "{held:?}");
+    assert!(held.spaces.nodes < base.spaces.nodes + 100, "listing nodes: {held:?}");
+    assert!(held.spaces.outside < 50, "{held:?}");
+    assert!(held.spaces.circles < 12, "{held:?}");
+    assert!(held.spaces.spots_in_aggs < 200, "{held:?}");
+    // What the picture says stays right: the last builds' circles are
+    // records of what they did, every file they wrote counted.
+    let p = s.pic(t);
+    assert_eq!(file(&p, "src/a.rs")["who"].as_array().unwrap().len(), 5, "the last 5 readers");
+    let last = circle(&p, &format!("rift-{:016x}", 299));
+    assert_eq!((last["written"].as_u64(), last["written_out"].as_u64(), last["read"].as_u64()), (Some(80), Some(20), Some(1)));
+    assert!(file_opt(&p, "target/debug/b299").is_none() && file_opt(&p, "target/debug/b0").is_none());
+}
+
+#[test]
+fn bounded_a_big_folded_folder_costs_a_picture_little() {
+    // The review's r11: 100,000 files in a folded .git.
+    let files: Vec<String> = (0..100_000).map(|i| format!(".git/objects/{:02x}/{i:038}", i % 256)).collect();
+    let refs: Vec<&str> = files.iter().map(String::as_str).collect();
+    let mut s = listed(&refs);
+    let git = family(&mut s, "git");
+    s.open(10, &git, &format!("/w/p/.git/objects/01/{:038}", 257), false);
+    let _ = s.pic(100);
+    let t = std::time::Instant::now();
+    let p = s.pic(100);
+    let took = t.elapsed().as_secs_f64() * 1000.0;
+    let g = file(&p, ".git");
+    assert_eq!((g["count"].as_u64(), g["did"].as_str()), (Some(100_000), Some("read")));
+    // The touched file's dot: objects/01 is the second of 256 folders of
+    // ~390 files each, and the file the second in it.
+    let cells = g["cells"].as_array().unwrap();
+    let lit: Vec<usize> = cells.iter().enumerate().filter(|(_, c)| c.as_f64().unwrap() > 0.0).map(|(i, _)| i).collect();
+    assert_eq!(lit, [(391 + 1) * 300 / 100_000]);
+    assert!(took < 10.0, "a picture took {took:.1} ms");
+}
+
+#[test]
+fn bounded_a_freed_box_holds_nothing_of_the_old_file() {
+    let mut s = S::new();
+    let sh = family(&mut s, "sh");
+    s.at(10, sh.clone(), What::Create { path: "/w/p/old.txt".into(), node: Node::File });
+    s.at(11, sh.clone(), What::Create { path: "/tmp/T/x/gone.txt".into(), node: Node::File });
+    s.at(12, sh.clone(), What::Unlink { path: "/w/p/old.txt".into(), node: Node::File });
+    s.at(13, sh.clone(), What::Unlink { path: "/tmp/T/x/gone.txt".into(), node: Node::File });
+    upkeep(&mut s, 20_000);
+    // A new file and a new outside file now take the freed slots.
+    let cat = proc(12, 10, "/bin/cat");
+    s.fork(20_001, &proc(10, 1, "/bin/zsh"), &cat);
+    s.open(20_002, &cat, "/w/p/new.txt", false);
+    s.open(20_003, &cat, "/Users/o/.gitconfig", false);
+    let p = s.pic(20_010);
+    assert!(file_opt(&p, "old.txt").is_none());
+    let new = file(&p, "new.txt");
+    assert_eq!((new["did"].as_str(), new["who"].as_array().unwrap().len()), (Some("read"), 1), "{new}");
+    let out: Vec<&str> = p["outside"].as_array().unwrap().iter().map(|o| o["path"].as_str().unwrap()).collect();
+    assert_eq!(out, ["~/.gitconfig"]);
+    assert_eq!(outside_box(&p, "~/.gitconfig").unwrap()["who"][0][1], "read");
+    // sh's trail lost the boxes let go; it still counts the two files it made.
+    let c = circle(&p, "sh");
+    assert!(c["trail"].as_array().unwrap().iter().all(|s| s[0] != "new.txt" && s[0] != "~/.gitconfig"), "{}", c["trail"]);
+    assert_eq!((c["written"].as_u64(), c["written_out"].as_u64()), (Some(2), Some(1)));
+}
+
+#[test]
+fn bounded_alerts_and_outside_files_have_caps() {
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    for i in 0..(crate::space::OUT_CAP + 500) as i64 {
+        s.open(10 + i / 10, &cat, &format!("/Users/o/data/d{}/f{i}", i % 7), false);
+    }
+    for i in 0..300 {
+        s.e.seen(0, (5_000 + i * 1_000) * NS_PER_MS);
+        s.open(5_001 + i * 1_000, &cat, "/Users/o/.ssh/id_ed25519", false);
+    }
+    upkeep(&mut s, 400_000);
+    let held = s.e.held();
+    assert_eq!((held.spaces.outside, held.spaces.alerts), (crate::space::OUT_CAP, crate::space::ALERTS_CAP), "{held:?}");
+    let p = s.pic(400_000);
+    assert!(outside_box(&p, "~/.ssh/id_ed25519").is_some(), "the sensitive file stays");
+    assert_eq!(p["alerts"].as_array().unwrap().len(), crate::space::ALERTS_CAP);
+    assert_eq!(p["alerts"].as_array().unwrap().last().unwrap()["at"], 5_001 + 299 * 1_000, "the newest kept");
+}
+
+// ---------------------------------------------------------------- Herdr live (phase 2)
+
+#[test]
+fn live_herdr_changes_keep_what_points_at_them() {
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    // Herdr now: t1 gone, a new t3 (another agent's), t2 as it was, and the
+    // space renamed. Indices stay: cat keeps Kiro's terminal.
+    let mut h = herdr();
+    h.terminals.remove(0);
+    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(0), tab: Some("2".into()), agent: Some("claude".into()), created_ms: 3, gone: false });
+    h.spaces[0].name = "p2".into();
+    let change = s.e.apply_herdr(h);
+    assert_eq!(change, crate::engine::HerdrChange::default());
+    let t1 = &s.e.herdr.terminals[0];
+    assert_eq!((t1.address.as_str(), t1.gone), ("t1", true));
+    let p = s.pic(20);
+    assert_eq!(p["space"]["name"], "p2");
+    assert_eq!(p["space"]["agents"], serde_json::json!(["claude"]), "the gone terminal's agent isn't the space's now");
+    let c = circle(&p, "cat");
+    assert_eq!((c["terminal"].as_str(), c["agent"].as_str()), (Some("t1"), Some("kiro")));
+    // t3's shell's lines came before t3 did: its family is claimed when it comes.
+    let mut s = S::new();
+    let shell3 = proc(30, 1, "/bin/zsh");
+    s.at(5, shell3.clone(), What::Other("lookup".into()));
+    let vim = proc(31, 30, "/bin/zsh");
+    s.fork(6, &shell3, &vim);
+    s.exec(7, &vim, "/usr/bin/vim", &["vim"]);
+    let mut h = herdr();
+    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(0), tab: None, agent: None, created_ms: 0, gone: false });
+    s.e.apply_herdr(h);
+    s.open(8, &proc(31, 30, "/usr/bin/vim"), "/w/p/src/b.rs", true);
+    let p = s.pic(20);
+    let v = circle(&p, "vim");
+    assert_eq!((v["terminal"].as_str(), v.get("outside")), (Some("t3"), None), "{v}");
+    // A finished terminal's shell pid given to someone else: no root.
+    let mut h = herdr();
+    h.terminals[1].gone = true;
+    s.e.apply_herdr(h);
+    let other = Proc { start: 60_000 * NS_PER_MS, ..proc(20, 1, "/usr/libexec/x") };
+    s.open(60_001, &other, "/w/p/src/a.rs", false);
+    let p = s.pic(60_010);
+    assert_eq!(circle(&p, "x")["outside"], true);
+    // The space moved to another folder: its record starts again.
+    let mut h = herdr();
+    h.spaces[0].key = "/w/elsewhere".into();
+    let change = s.e.apply_herdr(h);
+    assert_eq!(change.moved, [0]);
+    assert!(s.e.watched(0).is_none());
 }

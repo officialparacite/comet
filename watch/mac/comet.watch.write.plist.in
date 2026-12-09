@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Comet's "every write" watcher on the Mac: eslogger's write events alone,
+     into /var/run/comet/write.pipe. A write event comes for each write call
+     to a file, and comet counts it as a change of that file then and there
+     (exact changes wait for the file's close). It can be a great many
+     events, so it's off until the owner switches it on.
+     launchd starts it while /var/run/comet/user/want-write exists; comet.stop
+     ends it once that file is gone. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch.write</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>write</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/write.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.write.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want-write</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>

@@ -35,11 +35,19 @@ pub struct Process {
     pub ended: Option<i64>,
     /// Execs seen.
     pub execs: u32,
+    /// Its children still kept: a process is let go only after them.
+    pub kids: u32,
+    /// Its newest event (nanoseconds): one silent for long is checked for.
+    pub seen: i64,
+    /// Let go: the slot is free for another process.
+    pub free: bool,
 }
 
 #[derive(Debug, Default)]
 pub struct Procs {
+    /// Every process kept, by index; let-go ones' slots are reused.
     pub list: Vec<Process>,
+    free: Vec<Pidx>,
     by_key: HashMap<(i32, i64), Pidx>,
     /// The newest process seen with each pid, running or ended: a parent is
     /// found by its pid and a start no later than its child's.
@@ -63,14 +71,57 @@ pub fn base(path: &str) -> &str {
 impl Procs {
     pub fn new(terminals: &[Terminal]) -> Procs {
         let mut p = Procs::default();
-        for (i, t) in terminals.iter().enumerate() {
-            p.shells.insert(t.shell, i);
-            if let Some(f) = t.foreground {
-                p.fronts.insert(f, i);
-            }
-            p.created.push(t.created_ms * crate::time::NS_PER_MS);
-        }
+        p.set_terminals(terminals);
         p
+    }
+
+    /// Herdr's terminals now (live: one added, removed or its shell
+    /// restarted). Terminal indices stay what they were; a terminal whose
+    /// shell has another pid now may have a new shell. A shell whose own
+    /// events came before its terminal did is claimed now, with what it
+    /// started: the processes whose family changed are returned.
+    pub fn set_terminals(&mut self, terminals: &[Terminal]) -> Vec<Pidx> {
+        let old: HashMap<usize, i32> = self.shells.iter().map(|(&pid, &t)| (t, pid)).collect();
+        self.shells.clear();
+        self.fronts.clear();
+        for (i, t) in terminals.iter().enumerate() {
+            if t.gone {
+                continue;
+            }
+            self.shells.insert(t.shell, i);
+            if let Some(f) = t.foreground {
+                self.fronts.insert(f, i);
+            }
+            let made = t.created_ms * crate::time::NS_PER_MS;
+            if i >= self.created.len() {
+                self.created.resize(i + 1, made);
+            }
+            if old.get(&i).is_some_and(|&pid| pid != t.shell) {
+                self.roots.remove(&i);
+            }
+            self.created[i] = made;
+        }
+        let mut changed = Vec::new();
+        for (i, t) in terminals.iter().enumerate() {
+            if t.gone || self.roots.contains_key(&i) {
+                continue;
+            }
+            let Some(&p) = self.newest.get(&t.shell) else { continue };
+            let pr = &self.list[p];
+            if pr.free || pr.terminal.is_some() || pr.start < self.created[i] {
+                continue;
+            }
+            self.list[p].root = true;
+            self.list[p].parent = None;
+            self.roots.insert(i, p);
+            changed.extend(self.adopt(p, i));
+        }
+        changed
+    }
+
+    /// Processes kept (let-go slots aside).
+    pub fn kept(&self) -> usize {
+        self.list.len() - self.free.len()
     }
 
     pub fn find(&self, pid: i32, start: i64) -> Option<Pidx> {
@@ -84,7 +135,26 @@ impl Procs {
             return i;
         }
         let parent = self.parent_of(p);
-        self.make(p, parent, Vec::new())
+        self.make(p, parent, Vec::new(), None)
+    }
+
+    /// As `get`, live: a process first seen with no parent known (it
+    /// started before the watcher did) finds its family through
+    /// `ancestors`, the system's own tree (a pid's parents, nearest first):
+    /// one of them may be a terminal's shell or the program in front of it.
+    pub fn get_live(&mut self, p: &event::Proc, ancestors: &mut dyn FnMut(i32) -> Vec<i32>) -> Pidx {
+        if let Some(&i) = self.by_key.get(&(p.pid, p.start)) {
+            return i;
+        }
+        let parent = self.parent_of(p);
+        let known = |s: &Procs, pid: i32| s.shells.get(&pid).or_else(|| s.fronts.get(&pid)).copied();
+        let family = match parent {
+            None if self.shell_of(p).is_none() && known(self, p.ppid).is_none() => {
+                ancestors(p.ppid).into_iter().find_map(|a| known(self, a)).filter(|&t| p.start >= self.created[t])
+            }
+            _ => None,
+        };
+        self.make(p, parent, Vec::new(), family)
     }
 
     /// The process with `p`'s parent's pid that was running when `p` started.
@@ -101,8 +171,8 @@ impl Procs {
         (!self.roots.contains_key(&t) && p.start >= self.created[t]).then_some(t)
     }
 
-    fn make(&mut self, p: &event::Proc, parent: Option<Pidx>, argv: Vec<String>) -> Pidx {
-        let i = self.list.len();
+    fn make(&mut self, p: &event::Proc, parent: Option<Pidx>, argv: Vec<String>, family: Option<usize>) -> Pidx {
+        let i = self.free.pop().unwrap_or(self.list.len());
         let name = base(&p.exe).to_string();
         let argv = if argv.is_empty() { vec![name.clone()] } else { argv };
         // Its family: a terminal's own shell starts one; otherwise the
@@ -114,14 +184,17 @@ impl Procs {
                 Some(pi) => (self.list[pi].terminal, false),
                 None => {
                     let t = self.shells.get(&p.ppid).or_else(|| self.fronts.get(&p.ppid)).copied();
-                    (t.filter(|&t| p.start >= self.created[t]), false)
+                    (t.filter(|&t| p.start >= self.created[t]).or(family), false)
                 }
             },
         };
         if root {
             self.roots.insert(terminal.unwrap(), i);
         }
-        self.list.push(Process {
+        if let Some(pi) = parent {
+            self.list[pi].kids += 1;
+        }
+        let process = Process {
             pid: p.pid,
             start: p.start,
             key: format!("{}@{}", p.pid, crate::time::ms(p.start)),
@@ -133,7 +206,15 @@ impl Procs {
             root,
             ended: None,
             execs: 0,
-        });
+            kids: 0,
+            seen: p.start,
+            free: false,
+        };
+        if i == self.list.len() {
+            self.list.push(process);
+        } else {
+            self.list[i] = process;
+        }
         self.by_key.insert((p.pid, p.start), i);
         if self.newest.get(&p.pid).is_none_or(|&n| self.list[n].start <= p.start) {
             self.newest.insert(p.pid, i);
@@ -142,37 +223,43 @@ impl Procs {
     }
 
     /// `parent` forked `child`: the child runs the same program with the same
-    /// arguments until it execs. The child is returned, and whether it was
-    /// known already without its parent (its own lines came before its fork
-    /// line): then its family and its circles change.
-    pub fn fork(&mut self, parent: Pidx, child: &event::Proc) -> (Pidx, bool) {
+    /// arguments until it execs. The child is returned, and the processes
+    /// whose place changed: the child, if it was known already without its
+    /// parent (its own lines came before its fork line), and what it started
+    /// meanwhile if that brings them into a family. Their circles move.
+    pub fn fork(&mut self, parent: Pidx, child: &event::Proc) -> (Pidx, Vec<Pidx>) {
         if let Some(&i) = self.by_key.get(&(child.pid, child.start)) {
             if self.list[i].parent.is_none() && !self.list[i].root && i != parent {
                 self.list[i].parent = Some(parent);
+                self.list[parent].kids += 1;
+                let mut moved = vec![i];
                 if self.list[i].terminal.is_none() {
                     if let Some(t) = self.list[parent].terminal {
-                        self.adopt(i, t);
+                        moved.extend(self.adopt(i, t).into_iter().filter(|&k| k != i));
                     }
                 }
-                return (i, true);
+                return (i, moved);
             }
-            return (i, false);
+            return (i, Vec::new());
         }
         let argv = self.list[parent].argv.clone();
-        (self.make(child, Some(parent), argv), false)
+        (self.make(child, Some(parent), argv, None), Vec::new())
     }
 
     /// `i` turned out to be in terminal `t`'s family, and so does whatever it
-    /// started meanwhile.
-    fn adopt(&mut self, i: Pidx, t: usize) {
+    /// started meanwhile. Returns the processes that changed.
+    fn adopt(&mut self, i: Pidx, t: usize) -> Vec<Pidx> {
+        let mut changed = Vec::new();
         let mut todo = vec![i];
         while let Some(j) = todo.pop() {
             if self.list[j].terminal.is_some() && j != i {
                 continue;
             }
             self.list[j].terminal = Some(t);
-            todo.extend((0..self.list.len()).filter(|&k| self.list[k].parent == Some(j) && !self.list[k].root));
+            changed.push(j);
+            todo.extend((0..self.list.len()).filter(|&k| !self.list[k].free && self.list[k].parent == Some(j) && !self.list[k].root));
         }
+        changed
     }
 
     /// The process now runs `exe` with `args`: same process, newer name. The
@@ -208,6 +295,34 @@ impl Procs {
     pub fn shown(&self, i: Pidx, now: i64, keep: i64) -> bool {
         self.list[i].ended.is_none_or(|e| now - e <= keep)
     }
+
+    /// Lets process `i` go: it ended, nothing points at it any more (no
+    /// circle in any space, no child kept: the engine checks), and its slot
+    /// goes to the next new process.
+    pub fn let_go(&mut self, i: Pidx) {
+        let p = &self.list[i];
+        if p.free || p.kids > 0 {
+            return;
+        }
+        let key = (p.pid, p.start);
+        if self.by_key.get(&key) == Some(&i) {
+            self.by_key.remove(&key);
+        }
+        if self.newest.get(&p.pid) == Some(&i) {
+            self.newest.remove(&p.pid);
+        }
+        if let Some(up) = p.parent {
+            self.list[up].kids = self.list[up].kids.saturating_sub(1);
+        }
+        let p = &mut self.list[i];
+        p.free = true;
+        p.parent = None;
+        p.key = String::new();
+        p.name = String::new();
+        p.exe = String::new();
+        p.argv = Vec::new();
+        self.free.push(i);
+    }
 }
 
 #[cfg(test)]
@@ -219,7 +334,7 @@ mod tests {
     }
 
     fn terminal(shell: i32, front: Option<i32>) -> Terminal {
-        Terminal { address: "t1".into(), shell, foreground: front, space: Some(0), tab: None, agent: None, created_ms: 0 }
+        Terminal { address: "t1".into(), shell, foreground: front, space: Some(0), tab: None, agent: None, created_ms: 0, gone: false }
     }
 
     #[test]
@@ -314,8 +429,8 @@ mod tests {
         ps.exit(shell, 1); // so the child can't be found as the live pid 100
         let early = ps.get(&p(101, 2, 100, "/bin/bash"));
         assert_eq!(ps.list[early].parent, None);
-        let (same, reparented) = ps.fork(shell, &p(101, 2, 100, "/bin/bash"));
-        assert_eq!((same, reparented), (early, true));
+        let (same, moved) = ps.fork(shell, &p(101, 2, 100, "/bin/bash"));
+        assert_eq!((same, moved), (early, vec![early]));
         assert_eq!(ps.list[early].parent, Some(shell));
         assert_eq!(ps.list[early].terminal, Some(0));
     }
@@ -333,6 +448,25 @@ mod tests {
         // Once the shell ended, a program given its pid is someone else.
         let reuse = ps.get(&p(100, 90_000_000, 1, "/usr/libexec/x"));
         assert_eq!((ps.list[reuse].root, ps.list[reuse].terminal), (false, None));
+    }
+
+    #[test]
+    fn live_a_process_older_than_the_watcher_finds_its_family() {
+        // Kiro (pid 150, in front of shell 100) ran bash 160, which ran
+        // cargo 170, all before the watcher started: cargo's first line
+        // names only its parent, bash, never seen.
+        let mut ps = Procs::new(&[terminal(100, Some(150))]);
+        let tree = |pid: i32| -> Vec<i32> {
+            match pid {
+                160 => vec![150, 100, 1],
+                _ => vec![1],
+            }
+        };
+        let cargo = ps.get_live(&p(170, 5, 160, "/usr/bin/cargo"), &mut { tree });
+        assert_eq!((ps.list[cargo].terminal, ps.list[cargo].parent), (Some(0), None));
+        // Someone else's: no shell among its parents.
+        let other = ps.get_live(&p(300, 5, 290, "/usr/bin/top"), &mut { tree });
+        assert_eq!(ps.list[other].terminal, None);
     }
 
     #[test]

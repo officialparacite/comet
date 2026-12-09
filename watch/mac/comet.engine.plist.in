@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Comet's engine: `comet-core serve`, run as the owner from the moment
+     they log in (a launch agent, ~/Library/LaunchAgents/comet.engine.plist),
+     never as root. It answers the monitor and RAM on its socket
+     (~/.local/state/comet/sock) and wants a watcher only while a monitor is
+     open or a space is watched all the time.
+     KeepAlive SuccessfulExit false: launchd starts it again when it dies (a
+     crash, a kill), not when it stopped well (TERM: logging out, or
+     `launchctl bootout`). Its errors go to serve.err beside the socket, in a
+     folder only the owner can open; serve logs errors only, never a file
+     path, each at most once a minute. watch/mac/install-engine.sh installs
+     it (no sudo). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.engine</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@HOME@/.local/bin/comet-core</string>
+    <string>serve</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/dev/null</string>
+  <key>StandardErrorPath</key>
+  <string>@HOME@/.local/state/comet/serve.err</string>
+</dict>
+</plist>

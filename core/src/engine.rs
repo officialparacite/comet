@@ -2,14 +2,38 @@
 //! keeps every watched space's record (DESIGN.md §7). Live input (phase 2)
 //! and `replay` feed it the same way.
 use crate::event::{Event, Node, What};
-use crate::herdr::Herdr;
-use crate::listing::Listing;
+use crate::herdr::{Herdr, Space, Terminal};
+use crate::listing::{Listing, ROOT};
 use crate::picture::{self, Inputs, Picture};
 use crate::procs::{Pidx, Procs};
 use crate::settings::{Always, Places, Platform, Settings};
-use crate::space::{Act, Ctx, Watched};
+use crate::space::{Act, Ctx, Sizes, Watched, PROC_KEEP_NS};
 use crate::time::NS_PER_S;
 use std::collections::{HashMap, HashSet};
+
+/// A running process silent this long is checked for (live): its exit line
+/// may have been among the events the watcher dropped.
+pub const SILENT_NS: i64 = 600 * NS_PER_S;
+
+/// A space's name, folder, and its terminals' (address, tab, agent).
+type SpaceLook = (String, String, Vec<(String, Option<String>, Option<String>)>);
+
+/// What changed in Herdr's spaces (Engine::apply_herdr).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct HerdrChange {
+    pub added: Vec<usize>,
+    /// Its folder is another now: its record starts again.
+    pub moved: Vec<usize>,
+    pub removed: Vec<usize>,
+}
+
+/// How much the engine holds (tests, and how memory stays bounded).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    pub procs: usize,
+    pub pending: usize,
+    pub spaces: Sizes,
+}
 
 pub struct Config {
     pub settings: Settings,
@@ -46,6 +70,11 @@ pub struct Engine {
     /// With exact changes on: the files each process opened to write, which
     /// a close saying "modified" makes written.
     pending: HashMap<Pidx, HashSet<String>>,
+    /// Live (serve): processes are real, so a silent one can be checked for.
+    pub live: bool,
+    /// Live: the system's process tree, a pid's parents nearest first, for
+    /// a process that started before the watcher (procs.rs `get_live`).
+    pub ancestry: Option<Box<dyn FnMut(i32) -> Vec<i32>>>,
 }
 
 /// The rules' context for the watched spaces (fields borrowed one by one, so
@@ -85,7 +114,171 @@ impl Engine {
             taken: 0,
             others: 0,
             pending: HashMap::new(),
+            live: false,
+            ancestry: None,
         }
+    }
+
+    /// Keeps memory bounded while serve runs for days: each watched space
+    /// trims its record (space.rs `maintain`), and processes that ended over
+    /// PROC_KEEP_NS ago, that no space holds and with no child kept, are let
+    /// go (their slots reused). Live, a process silent for SILENT_NS whose
+    /// pid is gone has ended (its exit line was dropped).
+    pub fn maintain(&mut self, now: i64) {
+        let mut held: HashSet<Pidx> = HashSet::new();
+        for w in &mut self.watched {
+            held.extend(w.maintain(&self.procs, now));
+        }
+        if self.live {
+            for i in 0..self.procs.list.len() {
+                let p = &self.procs.list[i];
+                if !p.free && p.ended.is_none() && now - p.seen > SILENT_NS && !crate::sys::alive(p.pid) {
+                    self.procs.exit(i, now);
+                    for w in &mut self.watched {
+                        w.ended(i);
+                    }
+                }
+            }
+        }
+        let procs = &self.procs;
+        self.pending.retain(|&p, _| !procs.list[p].free && procs.list[p].ended.is_none());
+        loop {
+            let mut freed = 0;
+            for i in (0..self.procs.list.len()).rev() {
+                let p = &self.procs.list[i];
+                if p.free || p.kids > 0 || held.contains(&i) || self.pending.contains_key(&i) {
+                    continue;
+                }
+                if p.ended.is_some_and(|e| now - e > PROC_KEEP_NS) {
+                    self.procs.let_go(i);
+                    freed += 1;
+                }
+            }
+            if freed == 0 {
+                break;
+            }
+        }
+    }
+
+    /// What the engine holds now.
+    pub fn held(&self) -> Held {
+        let mut spaces = Sizes::default();
+        for w in &self.watched {
+            let s = w.sizes();
+            spaces.nodes += s.nodes;
+            spaces.outside += s.outside;
+            spaces.circles += s.circles;
+            spaces.members += s.members;
+            spaces.alerts += s.alerts;
+            spaces.spots_in_aggs += s.spots_in_aggs;
+        }
+        Held { procs: self.procs.kept(), pending: self.pending.len(), spaces }
+    }
+
+    /// Herdr changed (serve follows it live). Spaces and terminals are
+    /// matched by id and address, so their indices stay what they were: new
+    /// ones are added, removed ones marked gone (a removed terminal's
+    /// processes keep their family). A space whose folder changed, or that
+    /// went, loses its record (serve lists a moved one again).
+    pub fn apply_herdr(&mut self, fresh: Herdr) -> HerdrChange {
+        let mut change = HerdrChange::default();
+        let mut map: Vec<Option<usize>> = vec![None; fresh.spaces.len()];
+        let ids: HashSet<String> = fresh.spaces.iter().map(|s| s.id.clone()).collect();
+        for (fi, sp) in fresh.spaces.into_iter().enumerate() {
+            match self.herdr.spaces.iter().position(|s| s.id == sp.id) {
+                Some(i) => {
+                    let old = &mut self.herdr.spaces[i];
+                    if old.key != sp.key && !old.gone {
+                        change.moved.push(i);
+                    }
+                    if old.gone {
+                        change.added.push(i);
+                    }
+                    *old = Space { gone: false, ..sp };
+                    map[fi] = Some(i);
+                }
+                None => {
+                    self.herdr.spaces.push(Space { gone: false, ..sp });
+                    let i = self.herdr.spaces.len() - 1;
+                    change.added.push(i);
+                    map[fi] = Some(i);
+                }
+            }
+        }
+        for (i, s) in self.herdr.spaces.iter_mut().enumerate() {
+            if !s.gone && !ids.contains(&s.id) {
+                s.gone = true;
+                change.removed.push(i);
+            }
+        }
+        let before: Vec<(usize, SpaceLook)> = self.watched.iter().map(|w| (w.space, self.look(w.space))).collect();
+        let addresses: HashSet<String> = fresh.terminals.iter().map(|t| t.address.clone()).collect();
+        for t in fresh.terminals {
+            let t = Terminal { space: t.space.and_then(|fi| map.get(fi).copied().flatten()), ..t };
+            match self.herdr.terminals.iter().position(|x| x.address == t.address) {
+                Some(i) => self.herdr.terminals[i] = t,
+                None => self.herdr.terminals.push(t),
+            }
+        }
+        for t in self.herdr.terminals.iter_mut() {
+            if !addresses.contains(&t.address) {
+                t.gone = true;
+            }
+        }
+        for p in self.procs.set_terminals(&self.herdr.terminals) {
+            self.moved(p);
+        }
+        for &i in change.moved.iter().chain(change.removed.iter()) {
+            self.watched.retain(|w| w.space != i);
+        }
+        // A picture changes only if what it shows of Herdr did.
+        for (space, look) in before {
+            if self.look(space) != look {
+                if let Some(w) = self.watched_mut(space) {
+                    w.changed();
+                }
+            }
+        }
+        change
+    }
+
+    /// What a picture shows of Herdr for a space: its name and folder, and
+    /// its terminals' tabs and agents.
+    fn look(&self, space: usize) -> SpaceLook {
+        let sp = &self.herdr.spaces[space];
+        let terms = self
+            .herdr
+            .terminals
+            .iter()
+            .filter(|t| t.space == Some(space) && !t.gone)
+            .map(|t| (t.address.clone(), t.tab.clone(), t.agent.clone()))
+            .collect();
+        (sp.name.clone(), sp.folder.clone(), terms)
+    }
+
+    /// settings.json changed: the lists are read again, and the files of the
+    /// watched spaces marked sensitive by the new list.
+    pub fn set_settings(&mut self, s: Settings) {
+        self.library = Places::new(&s.library, &self.home, &self.tmp);
+        self.sensitive = Places::new(&s.sensitive, &self.home, &self.tmp);
+        self.settings = s;
+        for w in &mut self.watched {
+            w.mark_under(ROOT, &self.sensitive);
+            w.changed();
+        }
+    }
+
+    /// always.json changed (the caller starts or stops watching).
+    pub fn set_always(&mut self, a: Always) {
+        self.always = a;
+        for w in &mut self.watched {
+            w.changed();
+        }
+    }
+
+    /// Stops watching a space: its record goes.
+    pub fn unwatch(&mut self, space: usize) {
+        self.watched.retain(|w| w.space != space);
     }
 
     pub fn is_always(&self, space: usize) -> bool {
@@ -150,15 +343,24 @@ impl Engine {
                 return;
             }
         }
-        let before = self.procs.list.len();
-        let p = self.procs.get(pr);
+        let known = self.procs.find(pr.pid, pr.start).is_some();
+        let p = match self.ancestry.as_mut() {
+            Some(tree) => self.procs.get_live(pr, tree.as_mut()),
+            None => self.procs.get(pr),
+        };
+        self.procs.list[p].seen = self.procs.list[p].seen.max(e.time);
+        let mut made_child = None;
         let t = e.time;
         let exact = self.settings.on("close");
         match &e.what {
             What::Fork { child } => {
-                let (child, reparented) = self.procs.fork(p, child);
-                if reparented {
-                    self.moved(child);
+                let new = self.procs.find(child.pid, child.start).is_none();
+                let (c, moved) = self.procs.fork(p, child);
+                if new {
+                    made_child = Some(c);
+                }
+                for k in moved {
+                    self.moved(k);
                 }
             }
             What::Exec { exe, args } => {
@@ -238,12 +440,25 @@ impl Engine {
                     self.file(p, path, Act::Write, t);
                 }
             }
+            What::Readdir { path } => {
+                if self.settings.on("readdir") {
+                    self.listed(p, path, t);
+                }
+            }
+            What::Stat { path, node } => {
+                // A file's details read: a read of it.
+                if self.settings.on("stat") && is_file(*node) {
+                    self.file(p, path, Act::Read, t);
+                }
+            }
             What::Other(_) => {}
         }
         // A replay learns the owner's uid from the first terminal shell it meets.
         if self.uid.is_none() {
-            if let Some(root) = (before..self.procs.list.len()).find(|&i| self.procs.list[i].root) {
-                self.uid = Some(if root == p { pr.ruid } else { self.child_uid(e).unwrap_or(pr.ruid) });
+            if !known && self.procs.list[p].root {
+                self.uid = Some(pr.ruid);
+            } else if made_child.is_some_and(|c| self.procs.list[c].root) {
+                self.uid = self.child_uid(e).or(Some(pr.ruid));
             }
         }
         let clock = self.clock;
@@ -289,6 +504,19 @@ impl Engine {
         }
     }
 
+    /// Process `p` listed folder `path` (the readdir watcher): the folder's
+    /// box is read.
+    fn listed(&mut self, p: Pidx, path: &str, t: i64) {
+        let fam = self.family_space(p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let family = fam == Some(w.space);
+            if let Some(rel) = w.inside(path).map(str::to_string) {
+                w.folder_listed(&ctx, &self.procs, p, family, &rel, t);
+            }
+        }
+    }
+
     fn folder(&mut self, path: &str, made: bool, t: i64) {
         for w in &mut self.watched {
             if let Some(rel) = w.inside(path).map(str::to_string) {
@@ -330,8 +558,8 @@ impl Engine {
         }
     }
 
-    /// The picture of a watched space at `now`, with the folders in `unfold`
-    /// listed file by file (`next --unfold`).
+    /// The picture of a watched space at `now`, the folded folders in
+    /// `unfold` listing their own entries (`next --unfold`).
     pub fn picture(&self, space: usize, now: i64, unfold: &[String]) -> Option<Picture> {
         let w = self.watched(space)?;
         let inp = Inputs {

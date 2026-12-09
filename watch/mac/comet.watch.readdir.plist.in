@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Comet's "folder listings" watcher on the Mac: eslogger's readdir events
+     alone, into /var/run/comet/readdir.pipe. A readdir event comes when a
+     program lists a folder's entries (ls, a file picker, a build tool
+     walking the project), which comet shows as a read of that folder. Off
+     until the owner switches it on.
+     launchd starts it while /var/run/comet/user/want-readdir exists;
+     comet.stop ends it once that file is gone. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>comet.watch.readdir</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/eslogger</string>
+    <string>readdir</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/var/run/comet/readdir.pipe</string>
+  <key>StandardErrorPath</key>
+  <string>/var/run/comet/watch.readdir.err</string>
+  <key>KeepAlive</key>
+  <dict>
+    <key>PathState</key>
+    <dict>
+      <key>/var/run/comet/user/want-readdir</key>
+      <true/>
+    </dict>
+  </dict>
+</dict>
+</plist>

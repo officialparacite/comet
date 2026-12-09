@@ -79,7 +79,7 @@ pub struct Options {
     pub home: Option<String>,
     pub tmp: Option<String>,
     pub uid: Option<u32>,
-    /// Folders listed file by file in every picture (as `next --unfold`).
+    /// Folded folders whose own entries every picture lists (as `next --unfold`).
     pub unfold: Vec<String>,
 }
 

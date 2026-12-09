@@ -76,6 +76,18 @@ pub struct Agg {
     pub written: HashSet<Spot>,
     /// (second, reads, writes), the last SECS seconds with touches, oldest first.
     pub secs: VecDeque<(i64, u32, u32)>,
+    /// Files read or written that were deleted and let go since (counted
+    /// still), of them outside the project.
+    pub gone: Gone,
+}
+
+/// Counts of files a circle read or wrote whose boxes were let go.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Gone {
+    pub read: u32,
+    pub written: u32,
+    pub read_out: u32,
+    pub written_out: u32,
 }
 
 impl Agg {
@@ -90,6 +102,10 @@ impl Agg {
         for &(s, r, w) in &o.secs {
             self.bump(s, r, w);
         }
+        self.gone.read += o.gone.read;
+        self.gone.written += o.gone.written;
+        self.gone.read_out += o.gone.read_out;
+        self.gone.written_out += o.gone.written_out;
     }
 
     fn bump(&mut self, sec: i64, r: u32, w: u32) {
@@ -197,12 +213,31 @@ pub struct Circle {
     /// known): it takes the name that process runs now.
     pub top: bool,
     /// The processes it stands for: they touched a file as it, or a circle
-    /// below did.
+    /// below did. Long-ended ones are let go but the newest (its record).
     pub procs: Vec<Pidx>,
+    /// The earliest start of all it stood for, and their latest end (with
+    /// those let go).
+    pub first: i64,
+    pub last_end: Option<i64>,
     /// What its processes that ended did.
     pub past: Agg,
     /// The files it touched last, oldest first. Steps in one box fold into one.
     pub trail: VecDeque<Step>,
+    /// Its key in `tops`, if it's one of them.
+    top_key: Option<String>,
+    /// Let go: nothing points at it, and its slot goes to the next circle.
+    pub dead: bool,
+}
+
+/// What a circle did, as a picture shows it (Watched::view).
+pub struct View<'a> {
+    /// (second, reads, writes), oldest first.
+    pub secs: VecDeque<(i64, u32, u32)>,
+    pub boxes: Cow<'a, HashMap<Spot, (u32, i64)>>,
+    pub read: usize,
+    pub written: usize,
+    pub read_out: u32,
+    pub written_out: u32,
 }
 
 /// A running process's part of its circle in this space: what moves with it.
@@ -266,6 +301,8 @@ pub struct OutFile {
     pub gone: Option<i64>,
     /// What was done to it (none once its history moved away).
     pub state: Option<Touched>,
+    /// Let go: the slot goes to the next outside file.
+    pub free: bool,
 }
 
 #[derive(Debug)]
@@ -334,9 +371,13 @@ pub struct Watched {
     pub listing: Listing,
     pub out: Vec<OutFile>,
     out_by_path: HashMap<String, usize>,
+    /// Outside files let go, for new ones.
+    free_out: Vec<usize>,
     pub groups: Vec<Group>,
     groups_by_path: HashMap<String, usize>,
     pub circles: Vec<Circle>,
+    /// Circles let go, for new ones.
+    free_circles: Vec<usize>,
     /// Circles made for one process (by its key), and outside circles (by
     /// the way down to them).
     tops: HashMap<String, usize>,
@@ -365,9 +406,11 @@ impl Watched {
             listing,
             out: Vec::new(),
             out_by_path: HashMap::new(),
+            free_out: Vec::new(),
             groups: Vec::new(),
             groups_by_path: HashMap::new(),
             circles: Vec::new(),
+            free_circles: Vec::new(),
             tops: HashMap::new(),
             pcircle: HashMap::new(),
             shares: HashMap::new(),
@@ -382,7 +425,7 @@ impl Watched {
             bumped: None,
             dirty: true,
         };
-        w.mark_since(0, sensitive);
+        w.mark_under(crate::listing::ROOT, sensitive);
         w
     }
 
@@ -391,10 +434,18 @@ impl Watched {
         path.strip_prefix(self.key.as_str())?.strip_prefix('/').filter(|r| !r.is_empty())
     }
 
-    /// The files listed from node `from` on that are sensitive places.
-    fn mark_since(&mut self, from: usize, sensitive: &Places) {
-        for n in from..self.listing.nodes.len() {
-            if !self.listing.nodes[n].folder && !self.listing.nodes[n].sensitive {
+    /// Marks the files under node `top` (or `top` itself) that are sensitive
+    /// places (a file already sensitive stays so: one moved or linked here).
+    pub fn mark_under(&mut self, top: Nid, sensitive: &Places) {
+        let mut todo = vec![top];
+        while let Some(n) = todo.pop() {
+            let node = &self.listing.nodes[n];
+            if node.free {
+                continue;
+            }
+            if node.folder {
+                todo.extend(self.listing.sorted(n).iter().copied());
+            } else if !node.sensitive {
                 let abs = format!("{}/{}", self.key, self.listing.path(n));
                 self.listing.nodes[n].sensitive = sensitive.has(&abs);
             }
@@ -403,14 +454,21 @@ impl Watched {
 
     /// The node at `rel`, made if need be.
     fn node(&mut self, rel: &str, folder: bool, sensitive: &Places) -> Nid {
-        let len = self.listing.nodes.len();
         let n = self.listing.ensure(rel, folder);
-        self.mark_since(len, sensitive);
+        if !folder && !self.listing.nodes[n].sensitive {
+            let abs = format!("{}/{}", self.key, rel);
+            self.listing.nodes[n].sensitive = sensitive.has(&abs);
+        }
         n
     }
 
     pub fn changed(&mut self) {
         self.dirty = true;
+    }
+
+    /// Something changed that `seq` hasn't counted yet.
+    pub fn is_dirty(&self) -> bool {
+        self.dirty
     }
 
     /// `seq` grows by one for each tenth of a second (SEQ_NS) in which
@@ -436,8 +494,7 @@ impl Watched {
     // ------------------------------------------------------------ circles
 
     fn new_circle(&mut self, id: String, name: String, parent: Option<usize>, outsider: bool, top: bool) -> usize {
-        let c = self.circles.len();
-        self.circles.push(Circle {
+        let circle = Circle {
             id,
             name,
             parent,
@@ -445,10 +502,23 @@ impl Watched {
             outsider,
             top,
             procs: Vec::new(),
+            first: i64::MAX,
+            last_end: None,
             past: Agg::default(),
             trail: VecDeque::new(),
-        });
-        c
+            top_key: None,
+            dead: false,
+        };
+        match self.free_circles.pop() {
+            Some(c) => {
+                self.circles[c] = circle;
+                c
+            }
+            None => {
+                self.circles.push(circle);
+                self.circles.len() - 1
+            }
+        }
     }
 
     fn top_circle(&mut self, key: String, id: String, name: &str, outsider: bool, top: bool) -> usize {
@@ -456,6 +526,7 @@ impl Watched {
             return c;
         }
         let c = self.new_circle(id, name.to_string(), None, outsider, top);
+        self.circles[c].top_key = Some(key.clone());
         self.tops.insert(key, c);
         c
     }
@@ -471,9 +542,10 @@ impl Watched {
         c
     }
 
-    fn assign(&mut self, p: Pidx, c: usize) {
+    fn assign(&mut self, p: Pidx, c: usize, start: i64) {
         self.pcircle.insert(p, c);
         self.circles[c].procs.push(p);
+        self.circles[c].first = self.circles[c].first.min(start);
     }
 
     /// The circle process `p` stands for here, given one now if it had none
@@ -484,7 +556,7 @@ impl Watched {
             return c;
         }
         let c = self.place(procs, p, family);
-        self.assign(p, c);
+        self.assign(p, c, procs.list[p].start);
         c
     }
 
@@ -519,6 +591,7 @@ impl Watched {
         self.pcircle.insert(p, new);
         self.circles[old].procs.retain(|&q| q != p);
         self.circles[new].procs.push(p);
+        self.circles[new].first = self.circles[new].first.min(procs.list[p].start);
         if let Some(share) = self.shares.get_mut(&p) {
             share.circle = new;
             let files: Vec<(Spot, (u32, Did, i64))> = share.files.iter().map(|(&s, &v)| (s, v)).collect();
@@ -531,16 +604,23 @@ impl Watched {
             }
         }
         let mut steps = Vec::new();
-        for s in self.circles[old].trail.iter_mut() {
+        let mut alone = Vec::new();
+        for (k, s) in self.circles[old].trail.iter_mut().enumerate() {
             if let Some(i) = s.makers.iter().position(|m| m.0 == p) {
                 let (_, t) = s.makers.remove(i);
-                if let Some(rest) = s.makers.iter().map(|m| m.1).max() {
-                    s.at = rest;
+                match s.makers.iter().map(|m| m.1).max() {
+                    Some(rest) => s.at = rest,
+                    None => alone.push(k),
                 }
                 steps.push(Step { spot: s.spot, boxed: s.boxed, at: t, makers: vec![(p, t)] });
             }
         }
-        self.circles[old].trail.retain(|s| !s.makers.is_empty());
+        // The steps it made alone go with it.
+        let mut k = 0;
+        self.circles[old].trail.retain(|_| {
+            k += 1;
+            !alone.contains(&(k - 1))
+        });
         refold(&mut self.circles[old].trail);
         if !steps.is_empty() {
             let trail = &mut self.circles[new].trail;
@@ -570,18 +650,45 @@ impl Watched {
         }
     }
 
-    /// What circle `c` did: its ended processes', and its running ones' parts.
-    pub fn stats(&self, c: usize) -> Cow<'_, Agg> {
+    /// What circle `c` did, for the picture: its ended processes' and its
+    /// running ones' parts together, without copying the big sets (the
+    /// files it read and wrote are counted, those let go included).
+    pub fn view(&self, c: usize) -> View<'_> {
         let circle = &self.circles[c];
-        let mut live = circle.procs.iter().filter_map(|p| self.shares.get(p)).filter(|s| s.circle == c).peekable();
-        if live.peek().is_none() {
-            return Cow::Borrowed(&circle.past);
+        let live: Vec<&Share> = circle.procs.iter().filter_map(|p| self.shares.get(p)).filter(|s| s.circle == c).collect();
+        let past = &circle.past;
+        let count = |pick: fn(&Agg) -> &HashSet<Spot>| -> (usize, u32) {
+            let base = pick(past);
+            let mut extra: HashSet<Spot> = HashSet::new();
+            for s in &live {
+                extra.extend(pick(&s.agg).iter().copied().filter(|sp| !base.contains(sp)));
+            }
+            let outs = base.iter().chain(extra.iter()).filter(|s| matches!(s, Spot::Out(_))).count() as u32;
+            (base.len() + extra.len(), outs)
+        };
+        let (read, read_out) = count(|a| &a.read);
+        let (written, written_out) = count(|a| &a.written);
+        let mut boxes = Cow::Borrowed(&past.boxes);
+        let mut secs = Agg { secs: past.secs.clone(), ..Agg::default() };
+        for s in &live {
+            let b = boxes.to_mut();
+            for (&k, &(n, t)) in &s.agg.boxes {
+                let e = b.entry(k).or_insert((0, t));
+                e.0 += n;
+                e.1 = e.1.max(t);
+            }
+            for &(sec, r, w) in &s.agg.secs {
+                secs.bump(sec, r, w);
+            }
         }
-        let mut a = circle.past.clone();
-        for s in live {
-            a.add(&s.agg);
+        View {
+            secs: secs.secs,
+            boxes,
+            read: read + past.gone.read as usize,
+            written: written + past.gone.written as usize,
+            read_out: read_out + past.gone.read_out,
+            written_out: written_out + past.gone.written_out,
         }
-        Cow::Owned(a)
     }
 
     // ------------------------------------------------------------ boxes
@@ -622,14 +729,20 @@ impl Watched {
 
     fn state_mut(&mut self, s: Spot, did: Did, at: i64) -> &mut Touched {
         match s {
-            Spot::In(n) => self.listing.nodes[n].state.get_or_insert_with(|| Box::new(Touched::new(did, at))),
+            Spot::In(n) => {
+                self.listing.stated.insert(n);
+                self.listing.nodes[n].state.get_or_insert_with(|| Box::new(Touched::new(did, at)))
+            }
             Spot::Out(o) => self.out[o].state.get_or_insert_with(|| Touched::new(did, at)),
         }
     }
 
     fn take_state(&mut self, s: Spot) -> Option<Touched> {
         match s {
-            Spot::In(n) => self.listing.nodes[n].state.take().map(|b| *b),
+            Spot::In(n) => {
+                self.listing.stated.remove(&n);
+                self.listing.nodes[n].state.take().map(|b| *b)
+            }
             Spot::Out(o) => self.out[o].state.take(),
         }
     }
@@ -648,13 +761,16 @@ impl Watched {
         let pcircle = &self.pcircle;
         let circle_of = |p: usize| pcircle.get(&p).copied();
         let dropped = match s {
-            Spot::In(n) => match &mut self.listing.nodes[n].state {
-                Some(st) => st.merge(&moved, half_life_ns, circle_of),
-                none => {
-                    *none = Some(Box::new(moved));
-                    Vec::new()
+            Spot::In(n) => {
+                self.listing.stated.insert(n);
+                match &mut self.listing.nodes[n].state {
+                    Some(st) => st.merge(&moved, half_life_ns, circle_of),
+                    none => {
+                        *none = Some(Box::new(moved));
+                        Vec::new()
+                    }
                 }
-            },
+            }
             Spot::Out(o) => match &mut self.out[o].state {
                 Some(st) => st.merge(&moved, half_life_ns, circle_of),
                 none => {
@@ -1024,7 +1140,7 @@ impl Watched {
         if let Some(&o) = self.out_by_path.get(path) {
             return o;
         }
-        let o = self.out.len();
+        let o = self.free_out.pop().unwrap_or(self.out.len());
         let group = if sensitive { None } else { group_of(path, ctx.home, ctx.tmp) };
         let group = group.map(|g| match self.groups_by_path.get(&g) {
             Some(&i) => {
@@ -1038,7 +1154,12 @@ impl Watched {
                 i
             }
         });
-        self.out.push(OutFile { path: path.to_string(), group, sensitive, gone: None, state: None });
+        let file = OutFile { path: path.to_string(), group, sensitive, gone: None, state: None, free: false };
+        if o == self.out.len() {
+            self.out.push(file);
+        } else {
+            self.out[o] = file;
+        }
         self.out_by_path.insert(path.to_string(), o);
         o
     }
@@ -1050,14 +1171,7 @@ impl Watched {
     pub fn folder_moved(&mut self, from: &str, to: &str, sensitive: &Places) {
         let Some(n) = self.listing.find(from) else { return };
         self.listing.move_to(n, to);
-        let mut todo = vec![n];
-        while let Some(k) = todo.pop() {
-            if !self.listing.nodes[k].folder && !self.listing.nodes[k].sensitive {
-                let abs = format!("{}/{}", self.key, self.listing.path(k));
-                self.listing.nodes[k].sensitive = sensitive.has(&abs);
-            }
-            todo.extend(self.listing.nodes[k].children.values().copied());
-        }
+        self.mark_under(n, sensitive);
         self.dirty = true;
     }
 
@@ -1065,10 +1179,30 @@ impl Watched {
     /// listed from disk when it's there to list (live; a replay's folders
     /// are gone).
     pub fn folder_moved_in(&mut self, rel: &str, abs: &str, sensitive: &Places) {
-        let len = self.listing.nodes.len();
         let n = self.listing.ensure(rel, true);
         let _ = self.listing.graft(n, std::path::Path::new(abs));
-        self.mark_since(len, sensitive);
+        self.mark_under(n, sensitive);
+        self.dirty = true;
+    }
+
+    /// Process `p` listed the project's folder `rel` (the readdir watcher,
+    /// when switched on): the folder's own box is read. Nothing else moves:
+    /// no trail step, no count of files read.
+    #[allow(clippy::too_many_arguments)]
+    pub fn folder_listed(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, rel: &str, at: i64) {
+        let Some(n) = self.listing.find(rel) else { return };
+        if !self.listing.nodes[n].folder || self.listing.nodes[n].gone.is_some() {
+            return;
+        }
+        let c = self.circle_of(procs, p, family);
+        let half = ctx.half_life_ns;
+        let state = self.state_mut(Spot::In(n), Did::Read, at);
+        if state.counts(p, at) {
+            state.touch(Did::Read, at, c, half);
+            state.note(p, at, false);
+        } else {
+            state.mark(Did::Read, at, c, false);
+        }
         self.dirty = true;
     }
 
@@ -1086,6 +1220,316 @@ impl Watched {
             self.dirty = true;
         }
     }
+}
+
+// ---------------------------------------------------------------- memory kept bounded
+
+/// A process that ended is kept this long in its circle (late lines can
+/// still name it); then only each circle's newest stays, as its record.
+pub const PROC_KEEP_NS: i64 = 30 * NS_PER_S;
+/// At most this many outside files a space keeps; beyond it, the least
+/// recently touched go (sensitive ones and those an alert names stay).
+pub const OUT_CAP: usize = 20_000;
+/// At most this many alerts a space keeps, the newest.
+pub const ALERTS_CAP: usize = 200;
+/// The process of an alert whose process was let go.
+pub const NOBODY: Pidx = usize::MAX;
+
+/// What a space holds, to see it stays bounded (tests, `doctor`).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Sizes {
+    pub nodes: usize,
+    pub outside: usize,
+    pub circles: usize,
+    pub members: usize,
+    pub alerts: usize,
+    pub spots_in_aggs: usize,
+}
+
+impl Watched {
+    /// Keeps the record bounded, every few seconds while it runs: processes
+    /// that ended long ago leave their circles (each circle keeps its newest
+    /// as its record), circles nothing points at any more are let go, and so
+    /// are deleted boxes no longer drawn, outside files past OUT_CAP and
+    /// alerts past ALERTS_CAP. Returns the processes it still holds.
+    pub fn maintain(&mut self, procs: &Procs, now: i64) -> HashSet<Pidx> {
+        self.forget_aways(now, None);
+        self.trim_circles(procs, now);
+        self.sweep_circles(procs, now);
+        self.purge_spots(now);
+        if self.alerts.len() > ALERTS_CAP {
+            let drop = self.alerts.len() - ALERTS_CAP;
+            self.alerts.drain(..drop);
+        }
+        let mut held: HashSet<Pidx> = self.pcircle.keys().copied().collect();
+        held.extend(self.shares.keys().copied());
+        held.extend(self.away.iter().map(|a| a.by));
+        held
+    }
+
+    pub fn sizes(&self) -> Sizes {
+        let mut spots = 0;
+        for c in self.circles.iter().filter(|c| !c.dead) {
+            spots += c.past.boxes.len() + c.past.read.len() + c.past.written.len();
+        }
+        for sh in self.shares.values() {
+            spots += sh.agg.boxes.len() + sh.agg.read.len() + sh.agg.written.len() + sh.files.len();
+        }
+        Sizes {
+            nodes: self.listing.len(),
+            outside: self.out.len() - self.free_out.len(),
+            circles: self.circles.len() - self.free_circles.len(),
+            members: self.pcircle.len(),
+            alerts: self.alerts.len(),
+            spots_in_aggs: spots,
+        }
+    }
+
+    /// Each circle lets go of its processes that ended over PROC_KEEP_NS
+    /// ago, but its newest (the record's name, command and times).
+    fn trim_circles(&mut self, procs: &Procs, now: i64) {
+        for c in 0..self.circles.len() {
+            if self.circles[c].dead || self.circles[c].procs.len() <= 1 {
+                continue;
+            }
+            let list = &self.circles[c].procs;
+            let newest = list.iter().copied().filter(|&p| procs.list[p].ended.is_some()).max_by_key(|&p| (procs.list[p].start, p));
+            let gone: HashSet<Pidx> = list
+                .iter()
+                .copied()
+                .filter(|&p| Some(p) != newest && !self.shares.contains_key(&p))
+                .filter(|&p| procs.list[p].ended.is_some_and(|e| now - e > PROC_KEEP_NS))
+                .collect();
+            if gone.is_empty() {
+                continue;
+            }
+            let circle = &mut self.circles[c];
+            for &p in &gone {
+                circle.last_end = circle.last_end.max(procs.list[p].ended);
+            }
+            circle.procs.retain(|p| !gone.contains(p));
+            for step in circle.trail.iter_mut() {
+                step.makers.retain(|m| !gone.contains(&m.0));
+            }
+            for p in &gone {
+                self.pcircle.remove(p);
+            }
+            for a in self.alerts.iter_mut().filter(|a| gone.contains(&a.by)) {
+                a.by = NOBODY;
+            }
+        }
+    }
+
+    /// Lets go of the circles nothing points at: no process of theirs ran in
+    /// the last PROC_KEEP_NS, no box's `who` names them, no alert, and no
+    /// circle below is kept. Old one-second marks on boxes go meanwhile.
+    fn sweep_circles(&mut self, procs: &Procs, now: i64) {
+        let mut used: HashSet<usize> = HashSet::new();
+        let recent = |t: &mut Touched, used: &mut HashSet<usize>| {
+            t.recent.retain(|r| (now - r.at).abs() < 2 * ONE_TOUCH_NS);
+            used.extend(t.who.iter().map(|w| w.circle));
+        };
+        let stated: Vec<Nid> = self.listing.stated.iter().copied().collect();
+        for n in stated {
+            if let Some(t) = self.listing.nodes[n].state.as_deref_mut() {
+                recent(t, &mut used);
+            }
+        }
+        for f in self.out.iter_mut().filter(|f| !f.free) {
+            if let Some(t) = f.state.as_mut() {
+                recent(t, &mut used);
+            }
+        }
+        used.extend(self.alerts.iter().map(|a| a.circle));
+        used.extend(self.shares.values().map(|s| s.circle));
+        for (c, circle) in self.circles.iter().enumerate() {
+            if !circle.dead && circle.procs.iter().any(|&p| procs.list[p].ended.is_none_or(|e| now - e <= PROC_KEEP_NS)) {
+                used.insert(c);
+            }
+        }
+        // The circles above a kept one stay too (the Inspector's chain).
+        let mut todo: Vec<usize> = used.iter().copied().collect();
+        while let Some(c) = todo.pop() {
+            if let Some(up) = self.circles[c].parent {
+                if used.insert(up) {
+                    todo.push(up);
+                }
+            }
+        }
+        for c in 0..self.circles.len() {
+            if self.circles[c].dead || used.contains(&c) {
+                continue;
+            }
+            let name = std::mem::take(&mut self.circles[c].name);
+            if let Some(up) = self.circles[c].parent {
+                if self.circles[up].children.get(&name) == Some(&c) {
+                    self.circles[up].children.remove(&name);
+                }
+            }
+            if let Some(key) = self.circles[c].top_key.take() {
+                if self.tops.get(&key) == Some(&c) {
+                    self.tops.remove(&key);
+                }
+            }
+            for p in std::mem::take(&mut self.circles[c].procs) {
+                if self.pcircle.get(&p) == Some(&c) {
+                    self.pcircle.remove(&p);
+                }
+            }
+            let circle = &mut self.circles[c];
+            circle.dead = true;
+            circle.id = String::new();
+            circle.parent = None;
+            circle.children = HashMap::new();
+            circle.past = Agg::default();
+            circle.trail = VecDeque::new();
+            self.free_circles.push(c);
+        }
+    }
+
+    /// Lets go of the boxes no longer drawn: deleted files and folders 10 s
+    /// after (GONE_NS), and outside files past OUT_CAP, the least recently
+    /// touched first. Nothing may point at a box let go, since its slot goes
+    /// to the next new file: trails, every circle's and process's counts,
+    /// renames remembered and groups forget it first; the files a circle
+    /// read or wrote among them are still counted (Agg::gone). A box an
+    /// alert names stays.
+    fn purge_spots(&mut self, now: i64) {
+        let alerted: HashSet<Spot> = self.alerts.iter().map(|a| a.spot).collect();
+        let mut dead: HashSet<Spot> = HashSet::new();
+        // Deleted boxes, from the bottom up: a folder goes once all in it can.
+        let mut gone_nodes: Vec<Nid> = (1..self.listing.nodes.len())
+            .filter(|&n| {
+                let node = &self.listing.nodes[n];
+                !node.free && node.gone.is_some_and(|g| now - g > GONE_NS) && !alerted.contains(&Spot::In(n))
+            })
+            .collect();
+        gone_nodes.sort_by_key(|&n| std::cmp::Reverse(self.listing.nodes[n].depth));
+        let mut freed_nodes: Vec<Nid> = Vec::new();
+        for n in gone_nodes {
+            let all_dead = self.listing.sorted(n).iter().all(|k| dead.contains(&Spot::In(*k)));
+            if all_dead {
+                dead.insert(Spot::In(n));
+                freed_nodes.push(n);
+            }
+        }
+        let live_out = self.out.len() - self.free_out.len();
+        for (o, f) in self.out.iter().enumerate() {
+            if !f.free && f.gone.is_some_and(|g| now - g > GONE_NS) && !alerted.contains(&Spot::Out(o)) {
+                dead.insert(Spot::Out(o));
+            }
+        }
+        let over = live_out.saturating_sub(dead.iter().filter(|s| matches!(s, Spot::Out(_))).count()).saturating_sub(OUT_CAP);
+        if over > 0 {
+            let mut old: Vec<(i64, usize)> = self
+                .out
+                .iter()
+                .enumerate()
+                .filter(|(o, f)| !f.free && !f.sensitive && !alerted.contains(&Spot::Out(*o)) && !dead.contains(&Spot::Out(*o)))
+                .map(|(o, f)| (f.state.as_ref().map_or(i64::MIN, |t| t.last), o))
+                .collect();
+            old.sort_unstable();
+            dead.extend(old.into_iter().take(over).map(|(_, o)| Spot::Out(o)));
+        }
+        if dead.is_empty() {
+            return;
+        }
+        // Trails: a step on a box let go moves to the box it was drawn in
+        // (its folded folder, or another file of its outside group), or goes.
+        let groups = &self.groups;
+        let out = &self.out;
+        let other_member = |o: usize| -> Option<usize> {
+            let g = out[o].group?;
+            groups[g].members.iter().copied().find(|&m| m != o && !dead.contains(&Spot::Out(m)))
+        };
+        for circle in self.circles.iter_mut().filter(|c| !c.dead) {
+            circle.trail.retain_mut(|step| {
+                if !dead.contains(&step.spot) {
+                    if dead.contains(&step.boxed) {
+                        step.boxed = step.spot;
+                    }
+                    return true;
+                }
+                match step.spot {
+                    Spot::In(_) if !dead.contains(&step.boxed) && step.boxed != step.spot => {
+                        step.spot = step.boxed;
+                        true
+                    }
+                    Spot::Out(o) => match other_member(o) {
+                        Some(m) => {
+                            step.spot = Spot::Out(m);
+                            if dead.contains(&step.boxed) {
+                                step.boxed = Spot::Out(m);
+                            }
+                            true
+                        }
+                        None => false,
+                    },
+                    _ => false,
+                }
+            });
+        }
+        // Counts: each circle counts a file it read or wrote once, past or
+        // running, as gone.
+        let out_of = |s: &Spot| matches!(s, Spot::Out(_)) as u32;
+        let mut live: HashMap<usize, Vec<Pidx>> = HashMap::new();
+        for (&p, sh) in &self.shares {
+            live.entry(sh.circle).or_default().push(p);
+        }
+        for (c, circle) in self.circles.iter_mut().enumerate() {
+            if circle.dead {
+                continue;
+            }
+            let mut read: HashSet<Spot> = circle.past.read.iter().copied().filter(|s| dead.contains(s)).collect();
+            let mut written: HashSet<Spot> = circle.past.written.iter().copied().filter(|s| dead.contains(s)).collect();
+            for p in live.get(&c).into_iter().flatten() {
+                let sh = &self.shares[p];
+                read.extend(sh.agg.read.iter().copied().filter(|s| dead.contains(s)));
+                written.extend(sh.agg.written.iter().copied().filter(|s| dead.contains(s)));
+            }
+            let g = &mut circle.past.gone;
+            g.read += read.len() as u32;
+            g.written += written.len() as u32;
+            g.read_out += read.iter().map(out_of).sum::<u32>();
+            g.written_out += written.iter().map(out_of).sum::<u32>();
+            forget_in(&mut circle.past, &dead);
+        }
+        for sh in self.shares.values_mut() {
+            forget_in(&mut sh.agg, &dead);
+            sh.files.retain(|s, _| !dead.contains(s));
+            sh.open_writes.retain(|s, _| !dead.contains(s));
+        }
+        self.away.retain(|a| !dead.contains(&a.from) && !dead.contains(&a.to));
+        for g in self.groups.iter_mut() {
+            g.members.retain(|&m| !dead.contains(&Spot::Out(m)));
+        }
+        for spot in &dead {
+            if let Spot::Out(o) = *spot {
+                let path = std::mem::take(&mut self.out[o].path);
+                if self.out_by_path.get(&path) == Some(&o) {
+                    self.out_by_path.remove(&path);
+                }
+                let f = &mut self.out[o];
+                f.free = true;
+                f.state = None;
+                f.group = None;
+                f.sensitive = false;
+                f.gone = None;
+                self.free_out.push(o);
+            }
+        }
+        for n in freed_nodes {
+            self.listing.purge(n);
+        }
+        self.dirty = true;
+    }
+}
+
+/// An aggregate forgets boxes let go (their counts are kept by the caller).
+fn forget_in(a: &mut Agg, dead: &HashSet<Spot>) {
+    a.boxes.retain(|s, _| !dead.contains(s));
+    a.read.retain(|s| !dead.contains(s));
+    a.written.retain(|s| !dead.contains(s));
 }
 
 /// How many parents up to the root of `p`'s family (at most 64 counted).

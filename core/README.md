@@ -2,14 +2,24 @@
 
 Comet's engine (DESIGN.md §7). It turns the watcher's file and process events into the pictures
 comet's Herdr mod draws: which files of a space were read, written or made, by which processes,
-inside the project and outside it. Phase 1 runs it on recorded events (`replay`); live input, the
-socket and `next` come in phase 2.
+inside the project and outside it. `comet-core serve` runs it live, on the watcher's pipes and
+Herdr; the mod asks it for pictures with `comet-core next`. `replay` runs it on recorded events
+(the tests).
 
 ## Build and test
 
 ```sh
 cargo build --release            # target/release/comet-core and comet-scrub
-cargo test                       # the rules, and replay over tests/fixtures (about 2 s)
+cargo test                       # the rules, replay over tests/fixtures, serve on fakes (about 15 s)
+```
+
+`tests/serve.rs` runs serve on a fake system in a temp folder: fake pipes, fake `hc` and
+`herdr-app` scripts, the test writing eslogger's lines itself. It never uses the real
+`/var/run/comet`, `~/.config/comet` or `~/.local/state/comet`. Its speed test prints what it
+measured:
+
+```sh
+cargo test --release --test serve serve_speed -- --nocapture       # COMET_SPEED_EVENTS=200000 for more
 ```
 
 `cargo test` checks the saved answers in `tests/fixtures/answers/`. When a change to the engine
@@ -19,6 +29,87 @@ changes a picture on purpose, write them again and read what changed before keep
 COMET_ANSWERS=write cargo test
 git diff ../tests/fixtures/answers
 ```
+
+## Live
+
+```sh
+comet-core serve
+comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+comet-core seen --space ID
+comet-core always [ID on|off]
+comet-core settings [trail N | kind KIND on|off]
+comet-core doctor [--quick]
+```
+
+Every answer is one JSON line on stdout, starting `{"comet":1,"kind":...`; an error is
+`{"comet":1,"kind":"error","code":CODE,"message":TEXT,"help":TEXT}` with exit code 1 (in a
+terminal, written for people). The codes: `no_engine` (serve isn't running), `no_space`,
+`other_machine` (the space is on another machine: comet watches this one), `bad_args`,
+`bad_settings`, `running` (another serve reads the pipes already), `io` (a file or folder couldn't
+be read or written, or `next` ran past its wait while the space's folder was still being listed).
+
+- **`serve`** is the engine. Its launch agent runs it at login (`watch/mac/install-engine.sh`).
+  It listens on `~/.local/state/comet/sock` (the folder made mode 700), reads Herdr (`hc events
+  --json` and `hc events --json --doc herdr-app` as children, started again when they end;
+  `herdr-app ls` and `hc ls --json` again on each change and every minute), and reads each
+  watcher's pipe that is there and switched on. A space is watched while its monitor calls `next`
+  (25 s without a call: closed) or while it's watched all the time; then serve opens the pipe,
+  makes the want file, touches it every 20 s, and removes it when no space needs the watcher, and
+  when it stops (TERM, INT or HUP). It sees settings.json and always.json change within a second.
+  It logs errors only, on stderr, never a path. One serve at a time reads the pipes.
+- **`next`** prints the space's picture (DESIGN.md §7) as soon as there's one newer than SEQ, or
+  the current one after the wait (20 s, at most 60). `at` is when it was made. `--unfold PATH`
+  (any number, as the picture spells it): a folder the engine folds, its own entries listed in
+  this picture and its own folders still folded by the usual rules, so `target` opens a level at
+  a time. Any other PATH (not there, a file, a folder deleted or never folded) is no matter, never
+  an error. While the space's folder is still being listed (or Herdr not read yet), it waits up to
+  5 s past its wait, then answers `io`.
+- **`seen`**: the owner looked; the alert count starts again from now.
+- **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
+  run): the folder locked while one is changed, a temp file of its own renamed over the old one, so
+  two changes at once both land. `settings` lists the kinds (close "exact changes", write "every
+  write", readdir "folder listings", stat "file details"): `installed` (its pipe is there), `rate`
+  (events a second over the last minute while it's on and serve reads it, else null), `cost`.
+- **`doctor`** checks every piece and says what's missing: the watcher's jobs in
+  `/Library/LaunchDaemons`, its folder, the pipes and `user/` with their owners and modes, the
+  state folder, the engine, events arriving once a want file is there (Full Disk Access; with
+  serve running serve wants the watcher a few seconds, else doctor opens the pipe and makes the
+  want file itself, and removes it after; `--quick` skips this), Herdr answering, the launch agent,
+  the installed link, the settings. One line a check in a terminal.
+
+```sh
+$ comet-core next --space sp1 --after 1 --wait 2
+{"comet":1,"kind":"picture","seq":10,"at":1796784320832,"space":{"id":"sp1","name":"demo",...},
+ "files":[{"path":"Cargo.toml","did":"read","last":1796784320479,"score":4.99,"who":[...]},...],
+ "procs":[...,{"id":"4242@1796784258810/cargo","name":"cargo","argv":["cargo","test"],"count":5,...}],...}
+$ comet-core seen --space sp1
+{"comet":1,"kind":"seen","space":"sp1"}
+$ comet-core settings kind close on
+{"comet":1,"kind":"settings","trail":8,"kinds":[{"kind":"close","name":"exact changes","on":true,
+ "installed":true,"rate":null,"cost":"about 14% of one core"},...]}
+$ comet-core doctor
+ok      watcher's jobs: comet.pipes, comet.watch and comet.stop are in /Library/LaunchDaemons, root's; ...
+ok      events: events came 103 ms after the want file
+MISSING launch agent: ~/Library/LaunchAgents/comet.engine.plist isn't there: watch/mac/install-engine.sh puts it there
+...
+```
+
+The socket's requests, one JSON line each way (`src/proto.rs`): `{"op":"next","space":ID,
+"after":SEQ,"wait":20,"unfold":[...]}`, `{"op":"seen","space":ID}`, `{"op":"status"}` (what serve
+is doing: its pipes, rates, spaces, memory) and `{"op":"probe","kind":"events","wait":8}`
+(doctor's).
+
+Places and programs, for tests and odd setups: `$COMET_CONFIG` (`~/.config/comet`),
+`$COMET_STATE` (`~/.local/state/comet`), `$COMET_RUN` (`/var/run/comet`),
+`$COMET_LAUNCH_DAEMONS`, `$COMET_LAUNCH_AGENTS`, `$COMET_BIN` (`~/.local/bin`), `$COMET_HC` and
+`$COMET_HERDR_APP` (else found by full path: PATH, `~/.local/bin`, Homebrew's folders, Herdr's
+own). Timings: `$COMET_RENEW_MS` (20000), `$COMET_IDLE_MS` (25000), `$COMET_MAINTAIN_MS` (10000),
+`$COMET_LISTING_MS` (5000: how long past its wait `next` waits for a folder still being listed),
+`$COMET_PROBE_MS` (8000), and for tests `$COMET_SLOW_LISTING_MS` (each listing that much slower);
+`$COMET_ROOT_UID` (0) is who doctor counts as root.
+
+`tests/live-check.sh` (the repo's) runs serve on the real pipes during a real cargo test, for
+phase 2's live check.
 
 ## Replay
 
@@ -42,7 +133,7 @@ at each time asked for.
 | `--seen TIME` | the owner looks: alerts count again from here |
 | `--home DIR`, `--tmp DIR` | the recording's home and temp folders (`/Users/owner`, `/private/var/folders/00/owner/T`) |
 | `--uid N` | the owner's uid (the uid of the terminals' shells) |
-| `--unfold PATH` | a folded folder listed file by file, as the monitor's `next --unfold` asks (any number) |
+| `--unfold PATH` | a folded folder's own entries listed, as the monitor's `next --unfold` asks (any number) |
 | `--pretty` | pictures on several lines |
 | `--stats` | how fast it went, on stderr |
 
@@ -68,16 +159,11 @@ text (`null` for an empty file; a path ending in `/` is a folder).
 
 ## The other commands
 
-- `comet-core always [ID on|off] [--file ALWAYS.json]`: the spaces watched all the time, or one
-  switched on or off (`~/.config/comet/always.json`, or `$COMET_CONFIG/always.json`). Changes made
-  at the same moment by several programs all land: the folder is locked while one is made, and the
-  file is written to a temp file of its own and renamed over the old one.
+- `comet-core always ... --file ALWAYS.json`: `always` on another file than
+  `~/.config/comet/always.json` (or `$COMET_CONFIG/always.json`).
 - `comet-core version`.
 - `comet-scrub RAW OUT --pid PID ...`: makes a raw eslogger recording safe to keep as a test
   fixture (see `src/scrub.rs`; `tests/scene.sh` says when).
-
-Errors are written for people in a terminal, and as JSON with a code otherwise
-(`{"comet":1,"kind":"error","code":"bad_args",...}`).
 
 ## Where things are
 
@@ -87,5 +173,10 @@ Errors are written for people in a terminal, and as JSON with a code otherwise
 - `src/listing.rs` lists the project (following .gitignore); `src/space.rs` keeps a watched
   space's record and its rules; `src/picture.rs` builds the picture.
 - `src/engine.rs` takes the events one by one; `src/replay.rs` is the replay command.
+- `src/serve.rs` is serve: its loop, the want files, Herdr live, the socket's answers;
+  `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the
+  socket's requests; `src/paths.rs` says where everything is and finds programs by full path;
+  `src/run.rs` runs Herdr's commands and `ps`; `src/sys.rs` catches TERM, INT and HUP;
+  `src/doctor.rs` is doctor.
 - `tests/recordings.rs` runs everything on the Mac's recordings; `src/rules_tests.rs` checks the
-  rules on small made-up streams.
+  rules on small made-up streams; `tests/serve.rs` runs serve and the commands on a fake system.

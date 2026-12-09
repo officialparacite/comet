@@ -23,6 +23,12 @@ pub enum Code {
     BadSettings,
     /// No such space in Herdr's state.
     NoSpace,
+    /// serve isn't running (no socket, or it refuses).
+    NoEngine,
+    /// The space is on another machine: comet watches this one only.
+    OtherMachine,
+    /// serve is running already.
+    Running,
     /// Reading or writing a file went wrong.
     Io,
 }
@@ -36,6 +42,9 @@ impl Code {
             Code::BadHerdr => "bad_herdr",
             Code::BadSettings => "bad_settings",
             Code::NoSpace => "no_space",
+            Code::NoEngine => "no_engine",
+            Code::OtherMachine => "other_machine",
+            Code::Running => "running",
             Code::Io => "io",
         }
     }

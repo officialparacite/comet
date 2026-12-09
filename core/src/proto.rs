@@ -1,0 +1,134 @@
+//! What comet-core's commands say to `serve` over its socket: one JSON line
+//! asked, one JSON line answered (the very line the command prints), then
+//! the connection closes.
+//!
+//! ```text
+//! {"op":"next","space":ID,"after":SEQ,"wait":20,"unfold":["target"]}
+//! {"op":"seen","space":ID}
+//! {"op":"status"}                      what serve is doing (doctor, settings)
+//! {"op":"probe","kind":"events","wait":8}
+//!                                      wants a watcher a few seconds, says
+//!                                      whether events came (doctor)
+//! ```
+use crate::err::{Code, Error, Result};
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::time::Duration;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Request {
+    Next {
+        space: String,
+        #[serde(default)]
+        after: Option<u64>,
+        #[serde(default = "twenty")]
+        wait: f64,
+        #[serde(default)]
+        unfold: Vec<String>,
+    },
+    Seen {
+        space: String,
+    },
+    Status,
+    Probe {
+        kind: String,
+        #[serde(default = "eight")]
+        wait: f64,
+    },
+}
+
+fn twenty() -> f64 {
+    20.0
+}
+
+fn eight() -> f64 {
+    8.0
+}
+
+/// `next`'s longest wait: a monitor asks again well before 25 s pass.
+pub const MAX_WAIT: f64 = 60.0;
+
+fn no_engine(why: &str) -> Error {
+    Error::new(Code::NoEngine, format!("comet's engine isn't running ({why})"))
+        .help("it runs as `comet-core serve`, started at login by its launch agent (watch/mac/install-engine.sh); `comet-core doctor` says what's missing")
+}
+
+/// Asks serve, at the socket `sock`, and gives its answer line. `timeout`:
+/// how long to wait for it (a `next` waits as long as it was asked to).
+pub fn ask(sock: &Path, req: &Request, timeout: Duration) -> Result<String> {
+    let mut s = UnixStream::connect(sock).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => no_engine("no socket"),
+        std::io::ErrorKind::ConnectionRefused => no_engine("its socket refuses"),
+        _ => no_engine("its socket can't be reached"),
+    })?;
+    let _ = s.set_read_timeout(Some(timeout));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
+    let line = serde_json::to_string(req).unwrap_or_default() + "\n";
+    s.write_all(line.as_bytes()).map_err(|_| no_engine("it closed the connection"))?;
+    let mut answer = String::new();
+    BufReader::new(&s).read_line(&mut answer).map_err(|e| match e.kind() {
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => no_engine("it didn't answer in time"),
+        _ => no_engine("it closed the connection"),
+    })?;
+    if answer.trim().is_empty() {
+        return Err(no_engine("it closed the connection"));
+    }
+    Ok(answer.trim_end().to_string())
+}
+
+/// An answer line that's an error, as an Error (code, message, help).
+pub fn error_of(answer: &str) -> Option<Error> {
+    let v: serde_json::Value = serde_json::from_str(answer).ok()?;
+    if v.get("kind")?.as_str()? != "error" {
+        return None;
+    }
+    let code = match v.get("code")?.as_str()? {
+        "bad_args" => Code::BadArgs,
+        "no_space" => Code::NoSpace,
+        "no_engine" => Code::NoEngine,
+        "other_machine" => Code::OtherMachine,
+        "bad_settings" => Code::BadSettings,
+        "bad_herdr" => Code::BadHerdr,
+        "running" => Code::Running,
+        _ => Code::Io,
+    };
+    let mut e = Error::new(code, v.get("message").and_then(|m| m.as_str()).unwrap_or_default());
+    if let Some(h) = v.get("help").and_then(|h| h.as_str()) {
+        e = e.help(h);
+    }
+    Some(e)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_read_back() {
+        let r: Request = serde_json::from_str(r#"{"op":"next","space":"sp1"}"#).unwrap();
+        assert_eq!(r, Request::Next { space: "sp1".into(), after: None, wait: 20.0, unfold: Vec::new() });
+        let r = Request::Next { space: "sp1".into(), after: Some(4), wait: 2.5, unfold: vec!["target".into()] };
+        assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"next","space":"sp1","after":4,"wait":2.5,"unfold":["target"]}"#);
+        let back: Request = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+        assert_eq!(back, r);
+        assert!(serde_json::from_str::<Request>(r#"{"op":"reboot"}"#).is_err());
+    }
+
+    #[test]
+    fn no_socket_is_no_engine() {
+        let d = crate::temp::TempDir::new("proto");
+        let e = ask(&d.path().join("sock"), &Request::Status, Duration::from_secs(1)).unwrap_err();
+        assert_eq!(e.code, Code::NoEngine);
+        // A socket file nobody listens on refuses.
+        let l = std::os::unix::net::UnixListener::bind(d.path().join("dead")).unwrap();
+        drop(l);
+        let e = ask(&d.path().join("dead"), &Request::Status, Duration::from_secs(1)).unwrap_err();
+        assert_eq!(e.code, Code::NoEngine);
+        let err = r#"{"comet":1,"kind":"error","code":"no_space","message":"no such space: x","help":null}"#;
+        assert_eq!(error_of(err).unwrap().code, Code::NoSpace);
+        assert!(error_of(r#"{"comet":1,"kind":"seen","space":"x"}"#).is_none());
+    }
+}

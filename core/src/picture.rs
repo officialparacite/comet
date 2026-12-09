@@ -165,8 +165,13 @@ struct Build<'a> {
     named: HashSet<usize>,
     /// The boxes the picture has, by spot (what trails and circles point at).
     paths: HashMap<Spot, String>,
-    /// Folded folders the monitor unfolded (`next --unfold`): drawn file by file.
+    /// Folded folders the monitor unfolded (`next --unfold`): drawn entry by
+    /// entry (`unfolded`).
     open: HashSet<Nid>,
+    /// Each folded box's touched files there now (`group`).
+    in_box: HashMap<Nid, Vec<Nid>>,
+    /// Each folder's score: its files' that still show (`group`).
+    folder_score: HashMap<Nid, f64>,
 }
 
 impl Build<'_> {
@@ -197,10 +202,40 @@ impl Build<'_> {
         )
     }
 
+    /// Each touched file's box and score, once a picture: the folded boxes'
+    /// touched files (there now), and every folder's score (its files' that
+    /// still show). A folded folder's files are never walked.
+    fn group(&mut self) {
+        let w = self.w;
+        let l = &w.listing;
+        let mut stated: Vec<Nid> = l.stated.iter().copied().collect();
+        stated.sort_unstable();
+        for f in stated {
+            let node = &l.nodes[f];
+            if node.folder || node.free {
+                continue;
+            }
+            let Some(t) = node.state.as_deref() else { continue };
+            let b = l.shown_by(f, |k| self.folded(k));
+            if b != f && node.gone.is_none() {
+                self.in_box.entry(b).or_default().push(f);
+            }
+            if showing(node.gone, self.now) {
+                let score = t.score_now(self.now, self.inp.half_life_ns);
+                let mut at = node.parent;
+                while let Some(p) = at {
+                    *self.folder_score.entry(p).or_default() += score;
+                    at = l.nodes[p].parent;
+                }
+            }
+        }
+    }
+
     /// The project's boxes, each folder before what's in it.
     fn files(&mut self, n: Nid, out: &mut Vec<Entry>) {
-        let l = &self.w.listing;
-        for k in l.sorted(n) {
+        let w = self.w;
+        let l = &w.listing;
+        for &k in l.sorted(n) {
             let node = &l.nodes[k];
             if !showing(node.gone, self.now) {
                 continue;
@@ -223,37 +258,41 @@ impl Build<'_> {
                 continue;
             }
             let at = out.len();
-            out.push(Entry { path: path.clone(), folder: true, gone: node.gone.map(ms), ..Default::default() });
+            let mut e = Entry { path: path.clone(), folder: true, gone: node.gone.map(ms), ..Default::default() };
+            // A folder listed (readdir switched on) is read itself.
+            let mut own = 0.0;
+            if let Some(t) = node.state.as_deref() {
+                e.did = Some(t.did);
+                e.last = Some(ms(t.last));
+                e.who = self.who(&t.who);
+                own = t.score_now(self.now, self.inp.half_life_ns);
+            }
+            out.push(e);
             self.paths.insert(Spot::In(k), path);
             self.files(k, out);
-            let score = self.score_under(k);
+            let score = self.folder_score.get(&k).copied().unwrap_or(0.0) + own;
             if score > 0.0 {
                 out[at].score = Some(round2(score));
             }
         }
     }
 
-    fn score_under(&self, n: Nid) -> f64 {
-        let l = &self.w.listing;
-        let mut files = Vec::new();
-        l.files_under(n, &mut files);
-        files
-            .iter()
-            .filter(|&&f| showing(l.nodes[f].gone, self.now))
-            .filter_map(|&f| l.nodes[f].state.as_deref())
-            .map(|t| t.score_now(self.now, self.inp.half_life_ns))
-            .sum()
-    }
-
+    /// A folded folder: its count, the most done to its files there now, and
+    /// its field of dots, a dot for every few files in name order, lit where
+    /// one was touched (each touched file's place found by counts, not by
+    /// walking the folder).
     fn folded_entry(&mut self, n: Nid, path: String) -> Entry {
-        let l = &self.w.listing;
-        let mut files = Vec::new();
-        l.files_under(n, &mut files);
-        files.retain(|&f| l.nodes[f].gone.is_none());
-        let mut e = Entry { path: path.clone(), folder: true, folded: true, count: Some(files.len()), ..Default::default() };
+        let w = self.w;
+        let l = &w.listing;
+        let count = l.nodes[n].deep;
+        let mut touched = self.in_box.remove(&n).unwrap_or_default();
+        let mut placed: Vec<(usize, Nid)> = touched.drain(..).filter_map(|f| l.rank(f, n).map(|r| (r, f))).collect();
+        placed.sort_unstable();
+        let mut e = Entry { path: path.clone(), folder: true, folded: true, count: Some(count), gone: l.nodes[n].gone.map(ms), ..Default::default() };
         let (mut score, mut did, mut last) = (0.0, None::<Did>, None::<i64>);
         let mut who: HashMap<usize, Who> = HashMap::new();
-        for &f in &files {
+        // Its files, and the folder itself if it was listed (readdir).
+        for f in placed.iter().map(|x| x.1).chain(std::iter::once(n)) {
             if let Some(t) = l.nodes[f].state.as_deref() {
                 score += t.score_now(self.now, self.inp.half_life_ns);
                 did = Some(did.map_or(t.did, |d| d.max(t.did)));
@@ -275,19 +314,15 @@ impl Build<'_> {
             who.truncate(WHO);
             e.who = self.who(&who);
         }
-        let cells = CELLS.min(files.len());
-        if cells > 0 {
-            let mut v = vec![0.0f64; cells];
-            for (i, &f) in files.iter().enumerate() {
-                if let Some(t) = l.nodes[f].state.as_deref() {
-                    let c = i * cells / files.len();
-                    v[c] = v[c].max(round2(brightness(t, self.now)));
-                }
+        let cells = CELLS.min(count);
+        let mut v = vec![0.0f64; cells];
+        for &(rank, f) in &placed {
+            if let (Some(t), true) = (l.nodes[f].state.as_deref(), rank < count) {
+                let c = rank * cells / count;
+                v[c] = v[c].max(round2(brightness(t, self.now)));
             }
-            e.cells = Some(v);
-        } else {
-            e.cells = Some(Vec::new());
         }
+        e.cells = Some(v);
         self.paths.insert(Spot::In(n), path);
         e
     }
@@ -356,13 +391,28 @@ impl Build<'_> {
     }
 }
 
+/// The folders `unfold` names (as the picture spells them, `target/debug`)
+/// that the listing folds: each lists its own entries in this picture, its
+/// own folders folded by the usual rules (so `target` opens a level at a
+/// time). Anything else is no matter, never an error: a path that isn't
+/// there, a file, a folder deleted (its box stays folded, crossed out), a
+/// folder never folded. One inside a folded folder that isn't unfolded
+/// stays in that folder's box.
+pub fn unfolded(l: &crate::listing::Listing, unfold: &[String]) -> HashSet<Nid> {
+    unfold
+        .iter()
+        .filter_map(|p| l.find(p.trim_end_matches('/')))
+        .filter(|&n| l.nodes[n].folder && l.nodes[n].gone.is_none() && l.folded(n))
+        .collect()
+}
+
 /// The picture of watched space `w` at `now`. `unfold`: folders the monitor
-/// unfolded (as the picture spells them, `target/debug`), listed file by
-/// file this time instead of folded; nothing is kept about them.
+/// unfolded, listed entry by entry this time instead of folded (`unfolded`);
+/// nothing is kept about them.
 pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Picture {
-    let open: HashSet<Nid> =
-        unfold.iter().filter_map(|p| w.listing.find(p.trim_end_matches('/'))).filter(|&n| w.listing.nodes[n].folder).collect();
-    let mut b = Build { w, inp, now, named: HashSet::new(), paths: HashMap::new(), open };
+    let open = unfolded(&w.listing, unfold);
+    let mut b = Build { w, inp, now, named: HashSet::new(), paths: HashMap::new(), open, in_box: HashMap::new(), folder_score: HashMap::new() };
+    b.group();
     let mut files = Vec::new();
     b.files(ROOT, &mut files);
     let outside = b.outside();
@@ -409,7 +459,8 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
 /// KEEP_NS (decision 3).
 fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
     let ps = inp.procs;
-    let mut want: Vec<usize> = (0..w.circles.len()).filter(|&c| w.circles[c].procs.iter().any(|&p| ps.shown(p, now, KEEP_NS))).collect();
+    let mut want: Vec<usize> =
+        (0..w.circles.len()).filter(|&c| !w.circles[c].dead && w.circles[c].procs.iter().any(|&p| ps.shown(p, now, KEEP_NS))).collect();
     want.extend(b.named.iter().copied());
     let mut seen: HashSet<usize> = HashSet::new();
     let mut i = 0;
@@ -432,8 +483,14 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         let running = shown.iter().any(|&p| ps.list[p].ended.is_none());
         let r = &ps.list[rep];
         let name = if circle.top { r.name.clone() } else { circle.name.clone() };
-        let ended = if running { None } else { group.iter().filter_map(|&p| ps.list[p].ended).max().map(ms) };
-        let started = group.iter().map(|&p| ps.list[p].start).min().map(ms).unwrap_or(0);
+        // A record also counts the processes let go (the circle's aggregates).
+        let record = shown.is_empty();
+        let ended = match running {
+            true => None,
+            false => group.iter().filter_map(|&p| ps.list[p].ended).max().max(if record { circle.last_end } else { None }).map(ms),
+        };
+        let first = group.iter().map(|&p| ps.list[p].start).min().unwrap_or(i64::MAX);
+        let started = ms(if record { first.min(circle.first) } else { first }.min(i64::MAX / 2));
         let (term, tab, agent) = match r.terminal.filter(|_| !circle.outsider) {
             Some(t) => {
                 let t = &inp.herdr.terminals[t];
@@ -441,7 +498,7 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
             }
             None => (None, None, None),
         };
-        let stats = w.stats(c);
+        let stats = w.view(c);
         // The trail through the boxes the picture has, one dot a box.
         let mut trail: Vec<(String, i64)> = Vec::new();
         for s in &circle.trail {
@@ -464,7 +521,7 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
             }
         }
         let mut files: HashMap<String, (u32, i64)> = HashMap::new();
-        for (&spot, &(n, t)) in &stats.boxes {
+        for (&spot, &(n, t)) in stats.boxes.iter() {
             let Some(path) = b.paths.get(&b.shown(spot)).or_else(|| b.paths.get(&spot)) else { continue };
             let f = files.entry(path.clone()).or_insert((0, t));
             f.0 += n;
@@ -473,7 +530,6 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         let mut files: Vec<(String, u32, i64)> = files.into_iter().map(|(p, (n, t))| (p, n, ms(t))).collect();
         files.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
         files.truncate(PROC_FILES);
-        let outs = |set: &HashSet<Spot>| set.iter().filter(|s| matches!(s, Spot::Out(_))).count() as u32;
         out.push(ProcEntry {
             id: circle.id.clone(),
             pid: r.pid,
@@ -491,10 +547,10 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
             count: shown.len(),
             at: trail.last().map(|s| s.0.clone()),
             trail: if circle.outsider { Vec::new() } else { trail },
-            read: stats.read.len(),
-            written: stats.written.len(),
-            read_out: outs(&stats.read),
-            written_out: outs(&stats.written),
+            read: stats.read,
+            written: stats.written,
+            read_out: stats.read_out,
+            written_out: stats.written_out,
             last30,
             files,
             outside: circle.outsider,

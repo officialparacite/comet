@@ -1,23 +1,57 @@
 //! comet-core: comet's engine, as a command.
 //!
+//!     comet-core serve
+//!     comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+//!     comet-core seen --space ID
+//!     comet-core always [ID on|off]
+//!     comet-core settings [trail N | kind KIND on|off]
+//!     comet-core doctor [--quick]
 //!     comet-core replay EVENTS... --herdr HERDR.json [options]
-//!     comet-core always [ID on|off] [--file ALWAYS.json]
 //!     comet-core version
 //!
-//! Pictures and answers are JSON on stdout. Run in a terminal, errors are
-//! written for people; otherwise they're JSON with a code, as rift's are.
+//! Answers are one JSON line on stdout, starting `{"comet":1,"kind":...`. Run
+//! in a terminal, errors are written for people; otherwise they're JSON with
+//! a code, as rift's are, and the exit code is 1.
+use comet_core::doctor;
 use comet_core::err::{Code, Error, Result};
+use comet_core::paths::Paths;
+use comet_core::proto::{self, Request};
 use comet_core::replay::{self, When};
-use comet_core::settings::Always;
-use serde_json::json;
+use comet_core::settings::{Always, Change, Platform, Settings, KINDS};
+use serde_json::{json, Value};
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
+use std::time::Duration;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const HELP: &str = "\
 comet-core: comet's engine. It turns the watcher's events into pictures of a
 Herdr space for comet's monitor to draw.
+
+  comet-core serve
+      The engine itself (its launch agent runs it at login): reads the
+      watchers' pipes and Herdr, answers on ~/.local/state/comet/sock.
+
+  comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+      The space's picture, as soon as there's one newer than SEQ, or the
+      current one after the wait (20 s). --unfold: a folder comet folds,
+      its own entries listed this time (any number; a PATH that isn't such
+      a folder is no matter).
+
+  comet-core seen --space ID
+      The owner looked: the alert count starts again from now.
+
+  comet-core always [ID on|off]
+      The spaces watched all the time, or one switched on or off.
+
+  comet-core settings [trail N | kind KIND on|off]
+      comet's settings: the trail's length (2 to 50), the event kinds
+      switched on (close, write, readdir, stat).
+
+  comet-core doctor [--quick]
+      Checks every piece and says what's missing. --quick: no want file
+      made to see events come.
 
   comet-core replay EVENTS... --herdr HERDR.json [options]
       Runs recorded watcher lines (eslogger's JSON, .gz too; one file a
@@ -35,15 +69,11 @@ Herdr space for comet's monitor to draw.
         --home DIR          the recording's home folder (/Users/owner)
         --tmp DIR           its temp folder (/private/var/folders/00/owner/T)
         --uid N             the owner's uid (the terminals' shells' uid)
-        --unfold PATH       a folded folder listed file by file (any number)
+        --unfold PATH       a folded folder's own entries listed (any number)
         --pretty            pictures on several lines each
         --stats             how fast it went, on stderr
       TIME: +SECONDS after the first event (+7.5), a time
       (2026-12-08T12:09:00.9Z) or milliseconds since 1970.
-
-  comet-core always [ID on|off] [--file ALWAYS.json]
-      The spaces watched all the time, or one switched on or off
-      (~/.config/comet/always.json, or $COMET_CONFIG/always.json).
 
   comet-core version
 
@@ -53,7 +83,7 @@ Herdr space for comet's monitor to draw.
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json_errors = args.iter().any(|a| a == "--json") || !std::io::stdout().is_terminal();
-    if let Err(e) = work(&args) {
+    if let Err(e) = work(&args, json_errors) {
         if json_errors {
             println!("{}", e.json());
         } else {
@@ -63,8 +93,9 @@ fn main() {
     }
 }
 
-fn work(args: &[String]) -> Result<()> {
+fn work(args: &[String], json_errors: bool) -> Result<()> {
     let args: Vec<String> = args.iter().filter(|a| *a != "--json").cloned().collect();
+    let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
         None | Some("help" | "-h" | "--help") => {
             print!("{HELP}");
@@ -74,10 +105,184 @@ fn work(args: &[String]) -> Result<()> {
             println!("{}", json!({"comet": 1, "kind": "version", "version": VERSION}));
             Ok(())
         }
-        Some("replay") => replay_cmd(&args[1..]),
-        Some("always") => always_cmd(&args[1..]),
+        Some("replay") => replay_cmd(rest),
+        Some("always") => always_cmd(rest),
+        Some("serve") => serve_cmd(rest),
+        Some("next") => next_cmd(rest, json_errors),
+        Some("seen") => seen_cmd(rest, json_errors),
+        Some("settings") => settings_cmd(rest),
+        Some("doctor") => doctor_cmd(rest, json_errors),
         Some(other) => Err(Error::new(Code::BadArgs, format!("no such command: {other}")).help("comet-core --help lists them")),
     }
+}
+
+/// Options as (`--name`, value) pairs (a flag's value is empty), and the
+/// words left.
+type Options = (Vec<(String, String)>, Vec<String>);
+
+/// `--name VALUE` options, and the words left.
+fn options(args: &[String], takes: &[&str], flags: &[&str]) -> Result<Options> {
+    let (mut opts, mut words) = (Vec::new(), Vec::new());
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if takes.contains(&a.as_str()) {
+            let v = args.get(i + 1).ok_or_else(|| Error::new(Code::BadArgs, format!("{a} needs a value")))?;
+            opts.push((a.clone(), v.clone()));
+            i += 2;
+        } else if flags.contains(&a.as_str()) {
+            opts.push((a.clone(), String::new()));
+            i += 1;
+        } else if a.starts_with("--") {
+            return Err(Error::new(Code::BadArgs, format!("no such option: {a}")).help("comet-core --help lists them"));
+        } else {
+            words.push(a.clone());
+            i += 1;
+        }
+    }
+    Ok((opts, words))
+}
+
+fn serve_cmd(args: &[String]) -> Result<()> {
+    if !args.is_empty() {
+        return Err(Error::new(Code::BadArgs, "comet-core serve takes no arguments"));
+    }
+    comet_core::serve::serve(Paths::from_env(), comet_core::serve::Timing::from_env())
+}
+
+/// Prints serve's answer; an error answer is an error (printed for people
+/// in a terminal).
+fn print_answer(answer: &str, json_errors: bool) -> Result<()> {
+    if let Some(e) = proto::error_of(answer) {
+        if json_errors {
+            println!("{answer}");
+            std::process::exit(1);
+        }
+        return Err(e);
+    }
+    println!("{answer}");
+    Ok(())
+}
+
+fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let (opts, words) = options(args, &["--space", "--after", "--wait", "--unfold"], &[])?;
+    if !words.is_empty() {
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ] [--wait SECONDS]"));
+    }
+    let (mut space, mut after, mut wait, mut unfold) = (None, None, 20.0, Vec::new());
+    for (k, v) in opts {
+        match k.as_str() {
+            "--space" => space = Some(v),
+            "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--after wants a picture's seq, not {v}")))?),
+            "--wait" => {
+                wait = v.parse::<f64>().ok().filter(|w| w.is_finite() && *w >= 0.0).ok_or_else(|| Error::new(Code::BadArgs, format!("--wait wants seconds, not {v}")))?;
+                wait = wait.min(proto::MAX_WAIT);
+            }
+            _ => unfold.push(v),
+        }
+    }
+    let space = space.ok_or_else(|| Error::new(Code::BadArgs, "next needs --space ID"))?;
+    let paths = Paths::from_env();
+    let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
+    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, wait, unfold }, limit)?;
+    print_answer(&answer, json_errors)
+}
+
+fn seen_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let (opts, words) = options(args, &["--space"], &[])?;
+    let space = opts.into_iter().find(|(k, _)| k == "--space").map(|(_, v)| v);
+    let space = match (space, words.as_slice()) {
+        (Some(s), []) => s,
+        _ => return Err(Error::new(Code::BadArgs, "comet-core seen --space ID")),
+    };
+    let paths = Paths::from_env();
+    let answer = proto::ask(&paths.sock(), &Request::Seen { space }, Duration::from_secs(10))?;
+    print_answer(&answer, json_errors)
+}
+
+fn always_cmd(args: &[String]) -> Result<()> {
+    let (opts, rest) = options(args, &["--file"], &[])?;
+    let path = match opts.into_iter().find(|(k, _)| k == "--file") {
+        Some((_, f)) => PathBuf::from(f),
+        None => Paths::from_env().always(),
+    };
+    let a = match rest.as_slice() {
+        [] => Always::load(&path)?,
+        [id, on] if on == "on" || on == "off" => Always::change(&path, id, on == "on")?,
+        _ => return Err(Error::new(Code::BadArgs, "comet-core always [ID on|off]")),
+    };
+    println!("{}", json!({"comet": 1, "kind": "always", "spaces": a.spaces}));
+    Ok(())
+}
+
+/// Each kind's name in comet's settings window, and what phase 0 measured
+/// it costing (percent of one core, and the events a second it was at).
+fn kind_info(kind: &str) -> (&'static str, Option<(f64, f64)>) {
+    match kind {
+        "close" => ("exact changes", Some((13.8, 976.0))),
+        "write" => ("every write", None),
+        "readdir" => ("folder listings", None),
+        _ => ("file details", None),
+    }
+}
+
+/// What a kind costs, in plain words: from the rate serve measures while
+/// it's on, else from phase 0.
+fn cost(kind: &str, rate: Option<f64>) -> String {
+    // One kind's watcher cost phase 0 about 0.0141% of a core an event a second.
+    let per_event = 13.8 / 976.0;
+    match (rate, kind_info(kind).1, kind) {
+        (Some(r), _, _) => format!("about {:.0}% of one core at {:.0} events a second", (r * per_event).max(0.5), r),
+        (None, Some((pct, _)), _) => format!("about {pct:.0}% of one core"),
+        (None, None, "write") => "not measured yet: an event each write call".to_string(),
+        (None, None, "stat") => "not measured yet: a great many events".to_string(),
+        _ => "not measured yet".to_string(),
+    }
+}
+
+fn settings_cmd(args: &[String]) -> Result<()> {
+    let paths = Paths::from_env();
+    let platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Linux };
+    let usage = || Error::new(Code::BadArgs, "comet-core settings [trail N | kind KIND on|off]");
+    let s = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        [] => Settings::load_or_default(&paths.settings(), platform)?,
+        ["trail", n] => {
+            let n: usize = n.parse().map_err(|_| Error::new(Code::BadArgs, format!("a trail holds 2 to 50 files, not {n}")))?;
+            Settings::change(&paths.settings(), platform, &Change::Trail(n))?
+        }
+        ["kind", k, on] if *on == "on" || *on == "off" => Settings::change(&paths.settings(), platform, &Change::Kind(k.to_string(), *on == "on"))?,
+        _ => return Err(usage()),
+    };
+    // serve's measured rates, if it runs.
+    let status: Option<Value> =
+        proto::ask(&paths.sock(), &Request::Status, Duration::from_secs(2)).ok().and_then(|a| serde_json::from_str(&a).ok());
+    let rate = |kind: &str| -> Option<f64> {
+        status.as_ref()?["kinds"].as_array()?.iter().find(|k| k["kind"] == kind)?["rate"].as_f64().filter(|_| s.on(kind))
+    };
+    let kinds: Vec<Value> = KINDS
+        .iter()
+        .map(|&k| {
+            let r = rate(k);
+            json!({"kind": k, "name": kind_info(k).0, "on": s.on(k), "installed": paths.pipe(k).exists(), "rate": r, "cost": cost(k, r)})
+        })
+        .collect();
+    println!("{}", json!({"comet": 1, "kind": "settings", "trail": s.trail, "kinds": kinds}));
+    Ok(())
+}
+
+fn doctor_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let (opts, words) = options(args, &[], &["--quick"])?;
+    if !words.is_empty() {
+        return Err(Error::new(Code::BadArgs, "comet-core doctor [--quick]"));
+    }
+    let o = doctor::Options::from_env(opts.is_empty());
+    let checks = doctor::doctor(&Paths::from_env(), &o);
+    if json_errors {
+        println!("{}", json!({"comet": 1, "kind": "doctor", "checks": checks}));
+    } else {
+        print!("{}", doctor::lines(&checks));
+    }
+    Ok(())
 }
 
 fn replay_cmd(args: &[String]) -> Result<()> {
@@ -141,31 +346,5 @@ fn replay_cmd(args: &[String]) -> Result<()> {
             run.pictures.len()
         );
     }
-    Ok(())
-}
-
-fn always_cmd(args: &[String]) -> Result<()> {
-    let mut file = None;
-    let mut rest = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == "--file" {
-            file = Some(PathBuf::from(args.get(i + 1).ok_or_else(|| Error::new(Code::BadArgs, "--file needs a value"))?));
-            i += 2;
-        } else {
-            rest.push(args[i].clone());
-            i += 1;
-        }
-    }
-    let path = match file {
-        Some(f) => f,
-        None => comet_core::settings::config_dir().join("always.json"),
-    };
-    let a = match rest.as_slice() {
-        [] => Always::load(&path)?,
-        [id, on] if on == "on" || on == "off" => Always::change(&path, id, on == "on")?,
-        _ => return Err(Error::new(Code::BadArgs, "comet-core always [ID on|off]")),
-    };
-    println!("{}", json!({"comet": 1, "kind": "always", "spaces": a.spaces}));
     Ok(())
 }

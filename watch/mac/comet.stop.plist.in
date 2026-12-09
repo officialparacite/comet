@@ -5,7 +5,8 @@
      stops a running job when its PathState changes, so root has to end it.
      launchd runs this whenever the owner's folder /var/run/comet/user changes
      (a want file made or removed) and once a minute. For each watcher and its
-     want file (comet.watch: want; comet.watch.close: want-close):
+     want file (comet.watch: want; comet.watch.close: want-close; and
+     comet.watch.write, .readdir, .stat: want-write, want-readdir, want-stat):
        - a want file comet-core stopped renewing (it touches each one every
          20 s while it wants that watcher) for over a minute is removed;
        - with no want file, that watcher's eslogger gets TERM; launchd doesn't
@@ -24,7 +25,7 @@
   <array>
     <string>/bin/sh</string>
     <string>-c</string>
-    <string>for x in comet.watch:want comet.watch.close:want-close; do j=${x%%:*}; w=/var/run/comet/user/${x#*:}; if [ -f "$w" ] &amp;&amp; [ ! -L "$w" ] &amp;&amp; [ -n "$(/usr/bin/find "$w" -mmin +1 2&gt;/dev/null)" ]; then /bin/rm -f "$w"; fi; if [ ! -e "$w" ] &amp;&amp; [ ! -L "$w" ]; then /bin/launchctl kill TERM "system/$j" &gt;/dev/null 2&gt;&amp;1 || true; fi; done; exit 0</string>
+    <string>for x in comet.watch:want comet.watch.close:want-close comet.watch.write:want-write comet.watch.readdir:want-readdir comet.watch.stat:want-stat; do j=${x%%:*}; w=/var/run/comet/user/${x#*:}; if [ -f "$w" ] &amp;&amp; [ ! -L "$w" ] &amp;&amp; [ -n "$(/usr/bin/find "$w" -mmin +1 2&gt;/dev/null)" ]; then /bin/rm -f "$w"; fi; if [ ! -e "$w" ] &amp;&amp; [ ! -L "$w" ]; then /bin/launchctl kill TERM "system/$j" &gt;/dev/null 2&gt;&amp;1 || true; fi; done; exit 0</string>
   </array>
   <key>WatchPaths</key>
   <array>

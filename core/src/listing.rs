@@ -5,11 +5,16 @@
 //! Folders git ignores and `.git` are folded (a field of dots and a file
 //! count) instead of drawn file by file; so are big and deep folders (DESIGN.md
 //! §13.2, not yet confirmed: BIG and DEEP below). Every file stays in the
-//! tree, folded or not, with what was done to it.
+//! tree, folded or not, with what was done to it, until it's deleted and its
+//! crossed-out box has gone (then its node is freed for another: `purge`).
+//!
+//! Each folder keeps its children in name order and how many files under it
+//! are there now, so a picture never walks a folded folder's files: a big
+//! `.git` costs no more than a small one.
 use crate::err::{io, Result};
 use crate::touch::Touched;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 pub type Nid = usize;
@@ -25,6 +30,8 @@ pub struct Node {
     pub parent: Option<Nid>,
     pub folder: bool,
     pub children: HashMap<String, Nid>,
+    /// The children in name order (case aside, as Finder sorts).
+    kids: Vec<Nid>,
     /// Git ignores it, or a folder it's in.
     pub ignored: bool,
     /// `.git`, or inside it.
@@ -33,6 +40,8 @@ pub struct Node {
     pub depth: usize,
     /// Files straight inside it that are there now.
     pub nfiles: usize,
+    /// Files anywhere under it that are there now (a folder's).
+    pub deep: usize,
     /// Deleted at (its box stays crossed out a while: §13.3).
     pub gone: Option<i64>,
     /// A sensitive file (§3's places, or a sensitive file moved or linked here).
@@ -41,33 +50,69 @@ pub struct Node {
     pub state: Option<Box<Touched>>,
     /// This folder's .gitignore.
     matcher: Option<Gitignore>,
+    /// Freed: no path leads here, and `add` may give it to another.
+    pub free: bool,
+}
+
+impl Node {
+    fn new(name: &str, parent: Option<Nid>, folder: bool) -> Node {
+        Node {
+            name: name.to_string(),
+            parent,
+            folder,
+            children: HashMap::new(),
+            kids: Vec::new(),
+            ignored: false,
+            dotgit: false,
+            depth: 0,
+            nfiles: 0,
+            deep: 0,
+            gone: None,
+            sensitive: false,
+            state: None,
+            matcher: None,
+            free: false,
+        }
+    }
+
+    /// Files there now in this node: itself if it's a file, else those under it.
+    fn live(&self) -> usize {
+        match (self.folder, self.gone) {
+            (true, _) => self.deep,
+            (false, None) => 1,
+            (false, Some(_)) => 0,
+        }
+    }
 }
 
 #[derive(Debug)]
 pub struct Listing {
     pub nodes: Vec<Node>,
+    /// Freed nodes, for `add` to give out again.
+    free: Vec<Nid>,
+    /// The nodes with a state (what a picture's boxes are made from).
+    pub stated: HashSet<Nid>,
 }
 
 pub const ROOT: Nid = 0;
 
+/// The order children are kept in: by name, case aside, then exactly.
+fn order(a: &str, b: &str) -> std::cmp::Ordering {
+    a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| a.cmp(b))
+}
+
 impl Listing {
     pub fn empty() -> Listing {
-        Listing {
-            nodes: vec![Node {
-                name: String::new(),
-                parent: None,
-                folder: true,
-                children: HashMap::new(),
-                ignored: false,
-                dotgit: false,
-                depth: 0,
-                nfiles: 0,
-                gone: None,
-                sensitive: false,
-                state: None,
-                matcher: None,
-            }],
-        }
+        Listing { nodes: vec![Node::new("", None, true)], free: Vec::new(), stated: HashSet::new() }
+    }
+
+    /// Nodes in use (the listing's size, freed ones aside).
+    pub fn len(&self) -> usize {
+        self.nodes.len() - self.free.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() <= 1
     }
 
     /// Lists `root` (the live engine its space's folder; a replay the
@@ -89,25 +134,33 @@ impl Listing {
         Ok(l)
     }
 
+    /// Lists folder `abs` into folder node `n`. A folder inside it that
+    /// can't be read (no permission, gone meanwhile) is listed empty, so the
+    /// rest of the project still is; only `abs` itself failing is an error.
     fn walk_dir(&mut self, abs: &Path, n: Nid) -> Result<()> {
         let rd = std::fs::read_dir(abs).map_err(|e| io(&abs.display().to_string(), e))?;
         let mut entries: Vec<(String, bool)> = Vec::new();
         for entry in rd {
-            let entry = entry.map_err(|e| io(&abs.display().to_string(), e))?;
+            let Ok(entry) = entry else { continue };
             // The entry's own type: a symbolic link is a file here, never
             // followed (to a folder, or out of the project).
-            let ft = entry.file_type().map_err(|e| io(&abs.display().to_string(), e))?;
+            let Ok(ft) = entry.file_type() else { continue };
             entries.push((entry.file_name().to_string_lossy().into_owned(), ft.is_dir()));
         }
         entries.sort();
         for (name, is_dir) in entries {
             let child = match self.child(n, &name) {
                 Some(c) => {
-                    self.nodes[c].folder = is_dir;
-                    if self.nodes[c].gone.is_some() {
-                        self.revive(c);
+                    if self.nodes[c].folder != is_dir {
+                        // A file where a folder was, or the other way: a new node.
+                        self.unlink(c);
+                        self.add(n, &name, is_dir)
+                    } else {
+                        if self.nodes[c].gone.is_some() {
+                            self.revive(c);
+                        }
+                        c
                     }
-                    c
                 }
                 None => self.add(n, &name, is_dir),
             };
@@ -119,7 +172,7 @@ impl Listing {
                     b.add(here.join(".gitignore"));
                     self.nodes[child].matcher = b.build().ok();
                 }
-                self.walk_dir(&here, child)?;
+                let _ = self.walk_dir(&here, child);
             }
         }
         Ok(())
@@ -137,30 +190,55 @@ impl Listing {
         self.walk_dir(abs, n)
     }
 
+    /// `count` more (or fewer) files there now under each folder above `n`.
+    fn shift_deep(&mut self, n: Nid, count: usize, more: bool) {
+        if count == 0 {
+            return;
+        }
+        let mut at = self.nodes[n].parent;
+        while let Some(p) = at {
+            let d = &mut self.nodes[p].deep;
+            *d = if more { *d + count } else { d.saturating_sub(count) };
+            at = self.nodes[p].parent;
+        }
+    }
+
+    /// Puts `n` among `parent`'s children, in name order.
+    fn link_into(&mut self, parent: Nid, n: Nid) {
+        let name = self.nodes[n].name.clone();
+        if let Some(old) = self.nodes[parent].children.insert(name.clone(), n) {
+            if old != n {
+                self.nodes[parent].kids.retain(|&k| k != old);
+            }
+        }
+        let nodes = &self.nodes;
+        let at = nodes[parent].kids.partition_point(|&k| order(&nodes[k].name, &name).is_lt());
+        if nodes[parent].kids.get(at) != Some(&n) {
+            self.nodes[parent].kids.insert(at, n);
+        }
+    }
+
     /// A new node `name` in folder `parent`, ignored if git would ignore it.
     fn add(&mut self, parent: Nid, name: &str, folder: bool) -> Nid {
-        let i = self.nodes.len();
         let p = &self.nodes[parent];
         let dotgit = p.dotgit || (folder && name == ".git");
         let depth = p.depth + 1;
         let ignored = p.ignored || (!dotgit && self.git_ignores(parent, name, folder));
-        self.nodes.push(Node {
-            name: name.to_string(),
-            parent: Some(parent),
-            folder,
-            children: HashMap::new(),
-            ignored,
-            dotgit,
-            depth,
-            nfiles: 0,
-            gone: None,
-            sensitive: false,
-            state: None,
-            matcher: None,
-        });
-        self.nodes[parent].children.insert(name.to_string(), i);
+        let node = Node { ignored, dotgit, depth, ..Node::new(name, Some(parent), folder) };
+        let i = match self.free.pop() {
+            Some(i) => {
+                self.nodes[i] = node;
+                i
+            }
+            None => {
+                self.nodes.push(node);
+                self.nodes.len() - 1
+            }
+        };
+        self.link_into(parent, i);
         if !folder {
             self.nodes[parent].nfiles += 1;
+            self.shift_deep(i, 1, true);
         }
         i
     }
@@ -225,6 +303,7 @@ impl Listing {
             if let Some(p) = self.nodes[n].parent {
                 self.nodes[p].nfiles += 1;
             }
+            self.shift_deep(n, 1, true);
         }
     }
 
@@ -235,30 +314,37 @@ impl Listing {
         if n == ROOT || self.nodes[n].gone.is_some() {
             return;
         }
+        let live = self.nodes[n].live();
+        self.shift_deep(n, live, false);
         let mut todo = vec![n];
         while let Some(k) = todo.pop() {
             if self.nodes[k].gone.is_some() {
                 continue;
             }
             self.nodes[k].gone = Some(at);
+            self.nodes[k].deep = 0;
             if !self.nodes[k].folder {
                 if let Some(p) = self.nodes[k].parent {
                     self.nodes[p].nfiles -= 1;
                 }
             }
-            todo.extend(self.nodes[k].children.values().copied());
+            todo.extend(self.nodes[k].kids.iter().copied());
         }
     }
 
-    /// Takes `n` out of its folder (it moved away).
+    /// Takes `n` out of its folder (it moved away, or something new took its
+    /// name).
     pub fn unlink(&mut self, n: Nid) {
         let Some(p) = self.nodes[n].parent else { return };
         if self.nodes[p].children.get(&self.nodes[n].name) == Some(&n) {
             let name = self.nodes[n].name.clone();
             self.nodes[p].children.remove(&name);
+            self.nodes[p].kids.retain(|&k| k != n);
             if !self.nodes[n].folder && self.nodes[n].gone.is_none() {
                 self.nodes[p].nfiles -= 1;
             }
+            let live = self.nodes[n].live();
+            self.shift_deep(n, live, false);
         }
     }
 
@@ -275,13 +361,15 @@ impl Listing {
             }
         }
         self.unlink(n);
+        self.nodes[n].gone = None;
         self.nodes[n].name = name.clone();
         self.nodes[n].parent = Some(dir);
-        self.nodes[n].gone = None;
-        self.nodes[dir].children.insert(name.clone(), n);
+        self.link_into(dir, n);
         if !self.nodes[n].folder {
             self.nodes[dir].nfiles += 1;
         }
+        let live = self.nodes[n].live();
+        self.shift_deep(n, live, true);
         // Where it lands decides again whether git ignores it.
         let (ignored, dotgit, depth) = {
             let p = &self.nodes[dir];
@@ -295,13 +383,37 @@ impl Listing {
         self.nodes[n].ignored = ignored;
         self.nodes[n].dotgit = dotgit;
         self.nodes[n].depth = depth;
-        let kids: Vec<Nid> = self.nodes[n].children.values().copied().collect();
+        let kids: Vec<Nid> = self.nodes[n].kids.clone();
         for k in kids {
             let (name, folder) = (self.nodes[k].name.clone(), self.nodes[k].folder);
             let kid_git = dotgit || (folder && name == ".git");
             let kid_ignored = ignored || (!kid_git && self.git_ignores(n, &name, folder));
             self.restamp(k, kid_ignored, kid_git, depth + 1);
         }
+    }
+
+    /// Frees node `n`, deleted and done with: no path leads to it any more,
+    /// and `add` may give it to another file. Its children go first (the
+    /// caller frees from the bottom up); it must hold no state anyone
+    /// points at (space.rs purges those first).
+    pub fn purge(&mut self, n: Nid) {
+        if n == ROOT || self.nodes[n].free {
+            return;
+        }
+        for k in self.nodes[n].kids.clone() {
+            self.purge(k);
+        }
+        self.unlink(n);
+        self.stated.remove(&n);
+        let node = &mut self.nodes[n];
+        node.free = true;
+        node.name = String::new();
+        node.children = HashMap::new();
+        node.kids = Vec::new();
+        node.state = None;
+        node.matcher = None;
+        node.parent = None;
+        self.free.push(n);
     }
 
     /// The path from the project's folder (`src/main.rs`).
@@ -340,24 +452,43 @@ impl Listing {
     }
 
     /// A folder's children in name order (case aside, as Finder sorts).
-    pub fn sorted(&self, n: Nid) -> Vec<Nid> {
-        let mut kids: Vec<Nid> = self.nodes[n].children.values().copied().collect();
-        kids.sort_by(|&a, &b| {
-            let (x, y) = (&self.nodes[a].name, &self.nodes[b].name);
-            x.to_lowercase().cmp(&y.to_lowercase()).then_with(|| x.cmp(y))
-        });
-        kids
+    pub fn sorted(&self, n: Nid) -> &[Nid] {
+        &self.nodes[n].kids
     }
 
     /// Every file under folder `n`, in name order (deleted ones too).
     pub fn files_under(&self, n: Nid, out: &mut Vec<Nid>) {
-        for k in self.sorted(n) {
+        for &k in self.sorted(n) {
             if self.nodes[k].folder {
                 self.files_under(k, out);
             } else {
                 out.push(k);
             }
         }
+    }
+
+    /// How many files there now come before file `f` under folder `top`, in
+    /// name order (where its dot sits in `top`'s folded field), without
+    /// walking the files: by the counts of the folders and files before it
+    /// at each level on the way down. None if `f` isn't under `top`.
+    pub fn rank(&self, f: Nid, top: Nid) -> Option<usize> {
+        let mut path = vec![f];
+        let mut at = f;
+        while at != top {
+            at = self.nodes[at].parent?;
+            path.push(at);
+        }
+        let mut before = 0;
+        for w in path.windows(2).rev() {
+            let (next, level) = (w[0], w[1]);
+            for &k in &self.nodes[level].kids {
+                if k == next {
+                    break;
+                }
+                before += self.nodes[k].live();
+            }
+        }
+        Some(before)
     }
 }
 
@@ -511,6 +642,22 @@ mod tests {
         assert!(l.find("vendor/lib.rs").is_some() && l.find("vendor/lib/x.rs").is_some());
         assert!(l.nodes[l.find("vendor/out.log").unwrap()].ignored, "the project's .gitignore applies");
         assert_eq!(l.nodes[n].nfiles, 2);
+    }
+
+    #[test]
+    fn a_folder_that_cant_be_read_is_listed_empty() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = make(&[("a.rs", ""), ("locked/x.rs", ""), ("z/y.rs", "")]);
+        let locked = d.path().join("locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let l = Listing::walk(d.path());
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let l = l.unwrap();
+        assert!(l.find("a.rs").is_some() && l.find("z/y.rs").is_some(), "the rest is listed");
+        let n = l.find("locked").unwrap();
+        assert!(l.nodes[n].folder && l.sorted(n).is_empty());
+        // The project's folder itself not there: an error (serve watches it empty).
+        assert!(Listing::walk(&d.path().join("nope")).is_err());
     }
 
     #[test]

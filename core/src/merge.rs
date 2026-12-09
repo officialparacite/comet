@@ -19,11 +19,16 @@ pub struct Merger {
     window: i64,
     held: BinaryHeap<Held>,
     order: u64,
+    /// The newest event time pushed (live: lines are held against it, and
+    /// against the wall clock).
+    newest: i64,
 }
 
 struct Held {
     time: i64,
     order: u64,
+    /// When it arrived (live), on the wall clock; i64::MIN in a replay.
+    arrived: i64,
     event: Event,
 }
 
@@ -47,13 +52,34 @@ impl Ord for Held {
 
 impl Merger {
     pub fn new(window: i64) -> Merger {
-        Merger { window, held: BinaryHeap::new(), order: 0 }
+        Merger { window, held: BinaryHeap::new(), order: 0, newest: i64::MIN }
     }
 
     /// An event that arrived. Ties in time keep the order they arrived in.
     pub fn push(&mut self, event: Event) {
+        self.push_arrived(event, i64::MIN);
+    }
+
+    /// An event that arrived at `arrived` on the wall clock (live).
+    pub fn push_arrived(&mut self, event: Event, arrived: i64) {
         self.order += 1;
-        self.held.push(Held { time: event.time, order: self.order, event });
+        self.newest = self.newest.max(event.time);
+        self.held.push(Held { time: event.time, order: self.order, arrived, event });
+    }
+
+    /// Live: the events that waited long enough at wall time `now`, oldest
+    /// first. The oldest held goes once a line `window` newer came (on any
+    /// pipe, as in a replay), or once it has waited `window` itself: so a
+    /// quiet moment holds nothing back longer than the window.
+    pub fn ready_live(&mut self, now: i64, out: &mut Vec<Event>) {
+        while self.held.peek().is_some_and(|h| h.time <= self.newest - self.window || h.arrived <= now - self.window) {
+            out.push(self.held.pop().unwrap().event);
+        }
+    }
+
+    /// How many events are held.
+    pub fn len(&self) -> usize {
+        self.held.len()
     }
 
     /// The events that have waited long enough at `now` (the newest arrival
@@ -138,6 +164,26 @@ mod tests {
         m.push(ev(1000, 2)); // 4 s late, like a build script's exec
         m.ready(5011, &mut out);
         assert_eq!(out.iter().map(|e| e.seq).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn live_holds_against_newer_lines_and_the_wall_clock() {
+        let mut m = Merger::new(10);
+        let mut out = Vec::new();
+        // Two pipes' lines arrive at wall time 1000, a little out of order.
+        m.push_arrived(ev(500, 1), 1000);
+        m.push_arrived(ev(495, 2), 1000);
+        m.ready_live(1005, &mut out);
+        assert!(out.is_empty(), "held: nothing newer yet, and not waited 10");
+        m.push_arrived(ev(520, 3), 1006);
+        m.ready_live(1006, &mut out);
+        assert_eq!(out.iter().map(|e| e.seq).collect::<Vec<_>>(), [2, 1], "a line 10 newer let them out, in time order");
+        // Nothing newer comes: the wall clock lets 520 go after it waited 10.
+        m.ready_live(1015, &mut out);
+        assert_eq!(out.len(), 2);
+        m.ready_live(1016, &mut out);
+        assert_eq!(out.iter().map(|e| e.seq).collect::<Vec<_>>(), [2, 1, 3]);
+        assert_eq!(m.len(), 0);
     }
 
     #[test]
