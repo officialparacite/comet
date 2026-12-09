@@ -50,14 +50,16 @@ function cardEl(c, act, sel) {
   el = live(el, c, c.depth, act);
   return el;
 }
-// A folder's name, its often-bar and (folded) its count badge: above the trails.
+// A folder's name (crossed out once deleted), its often-bar and (folded) its count badge: above the
+// trails. The count as comet-core gives it: "100,000+" when it stopped counting, none when it didn't count.
 function cardTop(c) {
   const out = [], folded = c.kind === "folded", color = c.did ? KIND[c.did] : DIM;
-  const badge = folded ? num(c.count) : null, bw = badge ? textW(badge, 11 * U) + 14 * U : 0;
+  const badge = folded && c.count != null ? `${num(c.count)}${c.more ? "+" : ""}` : null, bw = badge ? textW(badge, 11 * U) + 14 * U : 0;
   const tx = c.x + PAD + (folded ? 16 * U : 0), room = c.w - 2 * PAD - (folded ? 16 * U : 0) - (bw ? bw + 8 * U : 0);
   if (folded) out.push(svg(ICON.chevron).absolute().left(c.x + 14 * U).top(c.y + 15 * U).size(12 * U).text_color(MUTED));
-  out.push(div().absolute().left(tx).top(c.y + 12 * U).w(Math.max(10, room)).whitespace_nowrap().overflow_hidden()
-    .text_size(NAME).font_weight(700).text_color(MUTED).child(fit(shown(c.name), NAME, Math.max(10, room))));
+  const name = div().absolute().left(tx).top(c.y + 12 * U).w(Math.max(10, room)).whitespace_nowrap().overflow_hidden()
+    .text_size(NAME).font_weight(700).text_color(MUTED).child(fit(shown(c.name), NAME, Math.max(10, room)));
+  out.push(c.gone ? name.line_through().opacity(0.6) : name);
   if (c.bar > 0) out.push(meter(c.x + PAD, c.y + 33 * U, c.w - 2 * PAD, c.bar, MUTED));
   if (badge) out.push(div().absolute().left(c.x + c.w - PAD - bw).top(c.y + 12 * U).w(bw).h(20 * U).rounded(10 * U)
     .bg(alpha(color, 0.12)).border(1).border_color(alpha(color, 0.5)).flex().items_center().justify_center()

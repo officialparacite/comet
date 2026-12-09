@@ -21,9 +21,9 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { props, spaces, shared, setShared, run, layouts, nextCommand, checking, home, window as hostWindow, settings as hostSettings } from "herdr";
 import { layout } from "./layout.js";
-import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
+import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, files } from "./words.js";
 import { mapContent, probeFor, notice, topBar, hintLine, inspector, inspectorIds } from "./draw.js";
-import { core, trouble } from "./engine.js";
+import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, tilde, baseName, parentOf, num } from "./look.js";
 
@@ -41,6 +41,9 @@ export const EDIT = 'p=$1; case $p in "~"/*) p=$HOME/${p#"~/"};; "\\$TMPDIR"/*) 
 export const KEYS = [["j k", "box"], ["[ ]", "circle"], ["l h", "unfold/fold"], ["\u23ce", "open"], ["w", "watch"], ["o", "settings"],
   ["a", "alert"], ["esc", "clear"], ["^b M", "back"]];
 export const NOTE_MS = 6000;
+// `next` waits up to WAIT s for a newer picture (said on every call, so the timeout can't drift from it) and
+// answers within WAIT + 5 s (contract.md): Herdr stops the call after NEXT_TIMEOUT ms, the wait + 15 s.
+export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
 // Shared comet.kb ({at: ms}): a popup over the monitor closed (comet's settings window, the prefix
 // mod's ^b bar), so Herdr gave the keyboard to the window: the monitor takes it back on a newer `at`.
 export const KB_BACK = "comet.kb";
@@ -74,6 +77,8 @@ export class Monitor {
     this.space = s ? { id: s.id, name: s.name, machine: s.machine ?? null, folder: s.folder } : null;
     this.state = !s ? "none" : s.machine ? "remote" : "starting";
     this.problem = null;
+    // What the hint line says, where the keys go, while comet-core is slow or not ready (the map keeps its picture).
+    this.lag = null;
     this.pic = null;
     this.base = 0;
     this.got = 0;
@@ -108,7 +113,7 @@ export class Monitor {
     this.act = {
       hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pick: (it, cx, e) => this.pick(it, cx, e),
       alerts: cx => this.alerts(cx), mark: cx => this.mark(cx), settings: cx => this.settings(cx), back: cx => this.back(cx),
-      win: (command, cx) => { cx.stop_propagation(); try { run(command); } catch (err) { this.say(String(err?.message ?? err), cx); } },
+      win: (command, cx) => { cx.stop_propagation(); try { run(command); } catch (err) { this.say(hostWords(err), cx); } },
     };
     this.top = cx.new(TopPart, { key: this.pk });
     this.map = cx.new(MapPart, { key: this.pk });
@@ -139,11 +144,12 @@ export class Monitor {
       if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);
       const args = ["next", "--space", this.space.id];
       if (this.seq !== null && !this.asap) args.push("--after", String(this.seq));
+      args.push("--wait", String(WAIT));
       this.asap = false;
       for (const p of this.unfolded) args.push("--unfold", p);
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
-      const a = await Promise.race([core(args, 35000), new Promise(r => { this.wake = r; })]);
+      const a = await Promise.race([core(args, NEXT_TIMEOUT), new Promise(r => { this.wake = r; })]);
       this.wake = null;
       if (this.closed) return;
       if (a === undefined) continue;
@@ -165,8 +171,11 @@ export class Monitor {
           continue;
         }
       }
+      // The engine says the space is on another machine (its watcher can't see it): asked no more.
+      if (!a.ok && a.code === "other_machine") { this.fail({ ...a, code: "remote" }, cx); return; }
       this.fail(a.ok ? { code: "garbled", message: `comet-core answered ${a.answer.kind}` } : a, cx);
-      await cx.sleep(a.code === "missing" ? 10000 : 3000);
+      // (Not ready yet, the space's folder still being listed: comet-core answers that after its wait, so soon again.)
+      await cx.sleep(a.code === "missing" ? 10000 : a.code === "io" ? 1000 : 3000);
     }
   }
   // The engine's picture: always the newest it has (an engine started again
@@ -185,6 +194,7 @@ export class Monitor {
     this.seq = Number(pic.seq) || 0;
     this.state = "ok";
     this.problem = null;
+    this.lag = null;
     // (The mark just changed: a picture made before the engine read it doesn't turn it back.)
     if (pic.space && typeof pic.space.always === "boolean" && !(this.marked && Date.now() - this.marked < 2000)) this.always = pic.space.always;
     // Folders asked for with their files: one gone from the project is asked for no more, nor one
@@ -198,48 +208,61 @@ export class Monitor {
         this.open.delete(p);
         // (Asked for again at once without it: comet-core's own fold, and a picture of the usual size.)
         this.asap = true;
-        this.say(`${shown(p)}/ holds more than the map draws at once (${num(L.byPath.get(p)?.count ?? 0)} files): it stays folded`, cx);
+        this.say(`${shown(p)}/ holds more than the map draws at once (${files(L.byPath.get(p))}): it stays folded`, cx);
       }
     }
-    this.prune();
     this.refresh({ top: !before || topKey(before) !== topKey(pic), map: true, insp: true, hint: true }, cx);
   }
   fail(a, cx) {
-    const had = this.state;
+    // (What the map and the hint line say: the code, and the engine's words, which can change under one code.)
+    const said = p => JSON.stringify([p?.message ?? null, p?.help ?? null]), had = this.state, hadWords = said(this.problem);
     this.state = a.code;
     this.problem = a;
-    // A slow or garbled answer, or a picture that can't be drawn: the picture it has stays.
-    if (this.pic && (a.code === "timeout" || a.code === "garbled" || a.code === "undrawable")) { this.state = "ok"; return; }
-    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.prune(); }
-    if (had !== this.state) this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    // A slow, garbled or not-ready answer, or a picture that can't be drawn: the picture it has stays. A slow
+    // engine or one not ready yet (still listing the space's folder) says so on the hint line meanwhile.
+    if (this.pic && ["timeout", "garbled", "undrawable", "io"].includes(a.code)) {
+      this.state = "ok";
+      const lag = a.code === "timeout" || a.code === "io" ? trouble(a.code, a, this.platform).hint : null;
+      if (lag !== this.lag) { this.lag = lag; this.showHint(true); }
+      return;
+    }
+    if (this.pic) { this.pic = null; this.L = null; this.seq = null; }
+    if (had !== this.state || hadWords !== said(a)) this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
   }
   relayout() {
     if (!this.pic) { this.L = null; return; }
     this.L = layout(this.pic, { width: this.mapW, folded: this.folded, open: this.open, now: this.now() });
-    this.prune();
   }
-  // After a new layout: a pick that went away is dropped, and so is a part under the
-  // pointer that went away (it never says it was left).
+  // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
+  // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
+  // box, a circle, a name tag (drawn only for some circles, and for the picked one: draw.js circleEl), the
+  // top bar's counts (they change only with a picture, which redraws the map too).
   prune() {
     const L = this.L;
     if (this.sel && !this.find(this.sel)) this.sel = null;
-    const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => [`core:${c.id}`, `tag:${c.id}`]), ...L.more.map(x => x.id), "band"] : []);
+    const tagged = c => c.tag !== false || this.sel === `circle:${c.id}`;
+    const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`]),
+      ...L.more.map(x => x.id), "band"] : []);
     if (this.pic?.missed > 0) here.add("top-missed");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more):|band$|top-missed$)/.test(h.el) || here.has(h.el));
+    if (this.pic?.unseen > 0) here.add("top-alerts");
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more):|band$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
   refresh(what, cx) {
+    const n = this.hovers.length;
+    if (what.map) this.prune();
     if (what.top) this.top.set_props({ key: this.pk });
     if (what.map) this.map.set_props({ key: this.pk });
     if (what.insp) {
       this.D = this.describe();
-      const ids = new Set(inspectorIds(this.D)), n = this.hovers.length;
+      const ids = new Set(inspectorIds(this.D));
       this.hovers = this.hovers.filter(h => !h.el.startsWith("insp-") || ids.has(h.el));
       this.insp.set_props({ key: this.pk });
-      if (this.hovers.length !== n && !what.hint) this.showHint(false);
     }
+    // (A part under the pointer gone: the words of what's under it now.)
     if (what.hint) this.showHint(true);
+    else if (this.hovers.length !== n) this.showHint(false);
     if (what.map || what.insp) this.keepFading(cx);
   }
   // Brightness fades over 30 s and a running circle's clock ticks: once a
@@ -384,6 +407,8 @@ export class Monitor {
   // call from now on (`next --unfold PATH`), and the current picture comes at once.
   reopen(it, cx) {
     const path = it.path;
+    // (A folder deleted while watched stays a while crossed out: nothing to open.)
+    if (it.gone) { this.select(it.id, cx); this.say(`${shown(path)}/ was deleted`, cx); return; }
     if (byEngine(it)) {
       if (this.noUnfold) { this.say(`${shown(path)}/ is folded by comet-core, and this comet-core can't list its files (it doesn't know next --unfold)`, cx); return; }
       this.folded.delete(path);
@@ -398,7 +423,7 @@ export class Monitor {
     this.open.add(path);
     this.toggleFold(path, false, cx);
     const now = this.L.byPath.get(path);
-    if (now?.kind === "folded") this.say(`${shown(path)}/ holds more than the map draws at once (${num(now.count)} files): it stays folded`, cx);
+    if (now?.kind === "folded") this.say(`${shown(path)}/ holds more than the map draws at once (${files(now)}): it stays folded`, cx);
   }
   // The current picture at once, with the folders to unfold as they are now (the call waiting is left).
   askNow() {
@@ -425,7 +450,7 @@ export class Monitor {
     try {
       run("tab.new", { space: this.space.id, name: baseName(path), argv: ["exec", "sh", "-c", EDIT, "sh", path], ...at });
       this.say(`Opened ${shown(it.path)} in your editor: a new tab in ${shown(this.space.name)} (← to see it)`, cx);
-    } catch (err) { this.say(`Couldn't open ${shown(it.path)}: ${err?.message ?? err}`, cx); }
+    } catch (err) { this.say(`Couldn't open ${shown(it.path)}: ${hostWords(err)}`, cx); }
     // The new tab's terminal takes the keyboard, out of sight: take it back.
     cx.timer.after(120, cx => this.claim(cx));
   }
@@ -442,13 +467,18 @@ export class Monitor {
       if (a.ok && a.answer.kind === "always") {
         this.always = (a.answer.spaces ?? []).includes(this.space.id);
         this.say(this.always ? `${shown(this.space.name)} is watched all the time now` : `${shown(this.space.name)} is watched only while this monitor is open`, cx);
-      } else { this.always = !on; this.say(trouble(a.code ?? "garbled", a, this.platform).hint, cx); }
+      } else {
+        // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).
+        this.always = !on;
+        const why = a.code === "timeout" ? `comet-core took longer than ${a.secs} s to answer and was stopped` : trouble(a.code ?? "garbled", a, this.platform).hint;
+        this.say(`Watched all the time stays ${on ? "off" : "on"}: ${why}`, cx);
+      }
       this.marked = Date.now();
       this.refresh({ top: true }, cx);
     });
   }
   settings(cx) {
-    try { openSettings(); } catch (err) { this.say(`Couldn't open comet's settings: ${err?.message ?? err}`, cx); }
+    try { openSettings(); } catch (err) { this.say(`Couldn't open comet's settings: ${hostWords(err)}`, cx); }
   }
   // ← RAM (and ^b M, the prefix mod's): back to the layout the monitor came from (shared comet.back),
   // or, when that's unset, gone or comet itself, to RAM when there's a ram layout, else to main.
@@ -458,7 +488,7 @@ export class Monitor {
     return names.includes("ram") ? "ram" : "main";
   }
   back(cx) {
-    try { run("layout.switch", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back: ${err?.message ?? err}`, cx); }
+    try { run("layout.switch", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
   // a and the alert count: the newest alert's file.
   alerts(cx) {
@@ -509,7 +539,7 @@ export class Monitor {
       }
       case "missed": return { text: `missed ${num(pic?.missed ?? 0)}: the watcher dropped that many events because comet-core fell behind, so some touches aren't on the map` };
       case "mark": {
-        if (this.state === "remote") return { text: `${space} is on ${this.space.machine}: comet watches this machine's spaces only` };
+        if (this.state === "remote") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : "on another machine"}: comet watches this machine's spaces only` };
         const on = this.always ?? pic?.space?.always ?? false;
         return on ? { text: `Watched all the time: on · comet keeps ${space}'s record even while this monitor is closed`, click: "turn it off", key: "w" }
           : { text: `Watched all the time: off · ${space} is watched only while this monitor is open`, click: "turn it on", key: "w" };
@@ -528,7 +558,7 @@ export class Monitor {
         // A double-click opens a file (not a sensitive or a deleted one, nor a group of files) and folds a folder.
         if ((found?.kind === "file" || (found?.kind === "out" && !found.count)) && !found.sensitive && !found.gone) h.double = "open in $EDITOR";
         if (found?.kind === "card") h.double = "fold";
-        if (found?.kind === "folded" && !(this.noUnfold && byEngine(found))) h.click = "unfold";
+        if (found?.kind === "folded" && !found.gone && !(this.noUnfold && byEngine(found))) h.click = "unfold";
         if (found?.kind === "folded" && this.L?.auto?.has(found.path)) h.text = h.text.replace(", folded", ", folded to keep the map quick");
         return h;
       }
@@ -576,6 +606,8 @@ export class Monitor {
       return hintLine({ text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click }, KEYS, this.winW);
     }
     if (this.state !== "ok") return hintLine({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, KEYS, this.winW);
+    // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
+    if (this.lag) return hintLine({ text: this.lag, click: null }, KEYS, this.winW);
     return hintLine(null, KEYS, this.winW);
   }
   inspW() { return Math.max(180 * U, Math.min(INSP_W, this.winW * 0.28, this.winW - MAP_MIN - 3 * EDGE)); }

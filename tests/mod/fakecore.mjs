@@ -3,18 +3,26 @@
 // does (an error line with code bad_args, exit code 1), so a call the mod
 // makes that the engine wouldn't take fails here too.
 //   next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
-//        a picture newer than SEQ (waits for one), the folded folders named by
+//        a picture newer than SEQ (waits for one, up to the wait: 20 s unless
+//        given, then the current one, made then), the folded folders named by
 //        --unfold listed with their files instead (`inside[PATH]`, else as many
 //        untouched files as the folded entry counts); the engine keeps nothing
-//        of them between calls
+//        of them between calls. `errors.next` = {code, message, help, delay}:
+//        that error instead (after DELAY ms: io comes after the wait, as the
+//        engine's does), in the engine's words (ENGINE_WORDS).
 //   seen --space ID                                  the owner looked
 //   always [ID on|off]                               the spaces watched all the time
 //   settings | settings trail N | settings kind KIND on|off
 //   doctor | version
 // MODE: "ok"; "no_engine" (serve isn't running: next and seen fail with
 // no_engine, the rest work: they edit files); "missing" (no comet-core:
-// exec can't start it); "garbled" (it prints no JSON). `old`: a comet-core
+// exec can't start it, Herdr's words); "unrunnable" (it's there but can't be
+// run: Permission denied); "garbled" (it prints no JSON). `old`: a comet-core
 // built before --unfold (it refuses the option, as any unknown one).
+// `sleep[CMD]` = ms: a slow comet-core, doing nothing for that long first; past
+// the exec's timeout Herdr stops it (the stub's exec), and it then does nothing.
+import { hostError } from "./stub.mjs";
+
 export const KINDS = [
   { kind: "close", name: "exact changes", on: false, installed: true, rate: null, cost: "about 14% of one core" },
   { kind: "write", name: "every write", on: false, installed: false, rate: null, cost: "about 10% of one core" },
@@ -22,12 +30,22 @@ export const KINDS = [
   { kind: "stat", name: "file details", on: false, installed: false, rate: null, cost: "a great many events" },
 ];
 
+// The engine's own words for next's errors (comet-core's serve.rs at 2ef559a).
+export const ENGINE_WORDS = {
+  listing: { code: "io", message: "comet is still listing the space's folder", help: "ask again in a moment" },
+  herdr: { code: "io", message: "comet-core hasn't read Herdr's spaces yet", help: "is Herdr running? `comet-core doctor` says what's missing" },
+  other_machine: { code: "other_machine", message: "this space is on another machine: comet watches this machine only" },
+  running: { code: "running", message: "another comet-core serve reads the watcher's pipes", help: "one serve at a time: stop the other one first" },
+};
+
 export function fakeCore(host, { spaces = [], always = [] } = {}) {
   const line = o => JSON.stringify({ comet: 1, ...o }) + "\n";
   const err = (code, message, help = "") => ({ code: 1, stdout: line({ kind: "error", code, message, help }), stderr: "" });
   const ok = o => ({ code: 0, stdout: line(o), stderr: "" });
   // A program's answer comes after the call, as a real process's would (a macrotask, not at once).
   const later = v => new Promise(r => setImmediate(() => r(v)));
+  // MS on the fake clock (a timer of the copy that called: closing the copy drops it, as Herdr drops its execs).
+  const onClock = (ms, rec) => new Promise(r => host.timers.push({ at: host.clock + ms, sleep: true, view: null, copy: rec?.view ?? null, fn: r }));
   // The picture as `next --unfold LIST` gives it: each folded folder LIST names is listed with its
   // entries instead (a folded one among them that LIST names too, likewise).
   const unfolded = (pic, list) => {
@@ -44,7 +62,7 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
     return pic;
   };
   const core = {
-    mode: "ok", old: false, spaces: new Set(spaces), pictures: [], waiting: [], always: new Set(always),
+    mode: "ok", old: false, spaces: new Set(spaces), pictures: [], waiting: [], always: new Set(always), sleep: {}, errors: {},
     settings: { trail: 8, kinds: KINDS.map(k => ({ ...k })) }, calls: [], refused: [], seen: [],
     // What a folded folder holds (PATH: its entries, in the picture's order), for --unfold; and the
     // --unfold list of every next call, in order.
@@ -57,9 +75,17 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
     // The 20 s wait ran out: every waiting next gets the current picture (made now: its `at` is AT, when given).
     timeout(at) { for (const w of core.waiting.splice(0)) if (!w.drop) w.answer(true, at); },
     newest() { return core.pictures[core.pictures.length - 1] ?? null; },
-    exec(args, _opts, rec) {
+    exec(args, opts, rec) {
       core.calls.push(args);
-      if (core.mode === "missing") return later().then(() => { throw new Error("No such file or directory (os error 2)"); });
+      // Herdr can't start it (src/mods.rs run_blocking: "cannot run <program>: <the system's reason>").
+      if (core.mode === "missing") return later().then(() => { throw hostError("exec", `cannot run ${rec?.command}: No such file or directory (os error 2)`); });
+      if (core.mode === "unrunnable") return later().then(() => { throw hostError("exec", `cannot run ${rec?.command}: Permission denied (os error 13)`); });
+      // A slow comet-core: nothing for a while; stopped by Herdr meanwhile, it does nothing more.
+      const nap = core.sleep[args[0]] ?? 0;
+      if (nap > 0) return onClock(nap, rec).then(() => rec?.timedOut ? new Promise(() => {}) : core.answer(args, opts, rec));
+      return core.answer(args, opts, rec);
+    },
+    answer(args, _opts, rec) {
       if (core.mode === "garbled") return later({ code: 0, stdout: "not json\n", stderr: "" });
       const [cmd, ...rest] = args;
       const refuse = why => { core.refused.push(args); return later(err("bad_args", why, "comet-core --help lists them")); };
@@ -87,7 +113,8 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
         if (o.after !== undefined && !/^\d+$/.test(o.after)) return refuse("--after wants a number");
         if (o.wait !== undefined && !/^\d+$/.test(o.wait)) return refuse("--wait wants seconds");
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
-        if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space}`));
+        if (core.errors.next) { const e = core.errors.next; return (e.delay ? onClock(e.delay, rec) : later()).then(() => err(e.code, e.message, e.help ?? "")); }
+        if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
         core.unfolds.push(o.unfold);
         const after = o.after === undefined ? -1 : Number(o.after);
         // The engine has one picture a space, the newest: it answers that one when it's newer than SEQ.
@@ -96,11 +123,20 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
         const now = newer();
         if (now) return later(answer(now));
         return new Promise(resolve => {
-          const w = { view: rec?.view, drop: false, answer: (late, at) => {
+          const w = { view: rec?.view, drop: false, done: false, answer: (late, at) => {
+            if (w.done) return;
             const p = newer() ?? (late ? core.newest() : null);
-            if (p) resolve(answer(p, late ? at : undefined)); else core.waiting.push(w);
+            if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);
           } };
           core.waiting.push(w);
+          // The wait runs out: the current picture, made now.
+          const wait = o.wait === undefined ? 20 : Number(o.wait);
+          onClock(wait * 1000, rec).then(() => {
+            if (w.done || w.drop) return;
+            const i = core.waiting.indexOf(w);
+            if (i >= 0) core.waiting.splice(i, 1);
+            w.answer(true, host.clock);
+          });
         });
       }
       if (cmd === "seen") {

@@ -50,6 +50,11 @@ function countUnder(n) {
   for (const d of n.dirs) k += d.entry?.folded ? (d.entry.count ?? 0) : countUnder(d);
   return k;
 }
+// Whether that is only at least how many: a folder the engine folded under N it stopped counting
+// ("more": at least its count) or didn't count at all (count null: its counting budget ran out).
+function countMore(n) {
+  return n.dirs.some(d => d.entry?.folded ? Boolean(d.entry.more) || d.entry.count === null : countMore(d));
+}
 
 // What a folder the owner folded (h) shows: its files' count and dots, as
 // the engine works them out for the folders it folds (picture.rs folded()).
@@ -70,7 +75,7 @@ function foldMine(n, now) {
       who.set(id, w);
     }
   });
-  const e = { path: n.path, folder: true, folded: true, count: countUnder(n), cells: v, mine: true };
+  const e = { path: n.path, folder: true, folded: true, count: countUnder(n), more: countMore(n), cells: v, mine: true, gone: n.entry?.gone ?? null };
   if (did) Object.assign(e, { did, last, score: Math.round(score * 100) / 100, who: [...who.values()].sort((a, b) => b[3] - a[3]) });
   return e;
 }
@@ -270,7 +275,8 @@ export function layout(pic, o = {}) {
       const did = e.did ?? null, s = did ? bright(now - (e.last ?? 0)) : 0;
       const it = item({ kind: m.folded ? "folded" : "card", id: `dir:${n.path}`, path: n.path, name: baseName(n.path), x, y, w: m.w, h: m.h,
         entry: e, did, s, hot: Boolean(did) && now - (e.last ?? 0) < 1000, bar: share(e.score ?? 0, topDir), depth,
-        count: m.folded ? (e.count ?? 0) : countUnder(n), mine: Boolean(e.mine) && !auto.has(n.path), auto: auto.has(n.path), node: n });
+        count: m.folded ? (e.count === null ? null : e.count ?? 0) : countUnder(n), more: m.folded ? Boolean(e.more) : countMore(n), gone: e.gone ?? null,
+        mine: Boolean(e.mine) && !auto.has(n.path), auto: auto.has(n.path), node: n });
       L.cards.push(it);
       if (m.folded) { placeField(it); return; }
     }

@@ -98,7 +98,7 @@
  [
   "no count badge on a folded folder",
   "draw.js",
-  "const badge = folded ? num(c.count) : null,",
+  "const badge = folded && c.count != null ? `${num(c.count)}${c.more ? \"+\" : \"\"}` : null,",
   "const badge = null,"
  ],
  [
@@ -230,8 +230,8 @@
  [
   "asked again at once when the engine is down",
   "main.js",
-  "await cx.sleep(a.code === \"missing\" ? 10000 : 3000);",
-  "await cx.sleep(a.code === \"missing\" ? 10000 : 0);"
+  "await cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 3000);",
+  "await cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 0);"
  ],
  [
   "no seen on close",
@@ -512,7 +512,7 @@
  [
   "3 a part gone from the map keeps its words",
   "main.js",
-  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more):|band$|top-missed$)/.test(h.el) || here.has(h.el));\n",
+  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more):|band$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));\n",
   ""
  ],
  [
@@ -524,8 +524,8 @@
  [
   "3 a picture keeps a pick that's gone",
   "main.js",
-  "    this.prune();\n    this.refresh({ top: !before",
-  "    this.refresh({ top: !before"
+  "    if (what.map) this.prune();\n",
+  ""
  ],
  [
   "4 a message under the part's words",
@@ -668,13 +668,13 @@
  [
   "11 Linux told of the launch agent",
   "engine.js",
-  "    hint: platform === \"macos\"",
-  "    hint: true"
+  "sub: \"Start it with: comet-core serve\",\n    hint: platform === \"macos\"",
+  "sub: \"Start it with: comet-core serve\",\n    hint: true"
  ],
  [
   "11 another machine's mark says on or off",
   "main.js",
-  "        if (this.state === \"remote\") return { text: `${space} is on ${this.space.machine}: comet watches this machine's spaces only` };\n",
+  "        if (this.state === \"remote\") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : \"on another machine\"}: comet watches this machine's spaces only` };\n",
   ""
  ],
  [
@@ -698,8 +698,8 @@
  [
   "12 a folder's count its own files only",
   "layout.js",
-  "count: m.folded ? (e.count ?? 0) : countUnder(n),",
-  "count: m.folded ? (e.count ?? 0) : n.files.length,"
+  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : countUnder(n),",
+  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : n.files.length,"
  ],
  [
   "13 Linux: room for macOS's buttons",
@@ -794,8 +794,8 @@
  [
   "a stopped engine keeps the parts' words",
   "main.js",
-  "this.L = null; this.seq = null; this.prune(); }",
-  "this.L = null; this.seq = null; }"
+  "      ...L.more.map(x => x.id), \"band\"] : []);",
+  "      ...L.more.map(x => x.id), \"band\"] : this.hovers.map(h => h.el));"
  ],
  [
   "U1 --unfold not passed",
@@ -806,8 +806,8 @@
  [
   "U2 an unfold waits for the waiting call",
   "main.js",
-  "const a = await Promise.race([core(args, 35000), new Promise(r => { this.wake = r; })]);",
-  "const a = await core(args, 35000);"
+  "const a = await Promise.race([core(args, NEXT_TIMEOUT), new Promise(r => { this.wake = r; })]);",
+  "const a = await core(args, NEXT_TIMEOUT);"
  ],
  [
   "U3 asked at once with --after",
@@ -962,8 +962,8 @@
  [
   "U28 an old comet-core's folds still offered to unfold",
   "main.js",
-  "if (found?.kind === \"folded\" && !(this.noUnfold && byEngine(found))) h.click = \"unfold\";",
-  "if (found?.kind === \"folded\") h.click = \"unfold\";"
+  "if (found?.kind === \"folded\" && !found.gone && !(this.noUnfold && byEngine(found))) h.click = \"unfold\";",
+  "if (found?.kind === \"folded\" && !found.gone) h.click = \"unfold\";"
  ],
  [
   "U29 a click after the refusal doesn't pick",
@@ -976,5 +976,287 @@
   "main.js",
   "      if (this.noUnfold) { this.say(",
   "      if (false) { this.say("
+ ],
+ [
+  "F1 S1 back: Herdr's words read with the old /timed out|timeout/",
+  "engine.js",
+  "    const why = hostWords(e), slow = /took longer than ([\\d.]+) s(?: on .+?)? and was stopped/.exec(why);\n    if (slow) return { ok: false, code: \"timeout\", message: why, secs: Number(slow[1]) };\n    const cant = /^cannot run .*?: (.*)$/s.exec(why);\n    if (cant) return { ok: false, code: /\\(os error 2\\)/.test(cant[1]) ? \"missing\" : \"unrunnable\", message: cant[1] };\n    return { ok: false, code: \"exec\", message: why };",
+  "    const why = String(e?.message ?? e);\n    return /timed out|timeout/i.test(why) ? { ok: false, code: \"timeout\", message: why } : { ok: false, code: \"missing\", message: why };"
+ ],
+ [
+  "F2 Herdr's prefix kept",
+  "engine.js",
+  "export const hostWords = e => String(e?.message ?? e ?? \"\").replace(/^\\s*`?herdr\\.[A-Za-z_]+`?:\\s*/, \"\");",
+  "export const hostWords = e => String(e?.message ?? e ?? \"\");"
+ ],
+ [
+  "F3 any program that can't start read as missing",
+  "engine.js",
+  "code: /\\(os error 2\\)/.test(cant[1]) ? \"missing\" : \"unrunnable\"",
+  "code: \"missing\""
+ ],
+ [
+  "F4 the slow call's seconds lost",
+  "engine.js",
+  "secs: Number(slow[1]) };",
+  "secs: NaN };"
+ ],
+ [
+  "F5 next without its wait",
+  "main.js",
+  "      args.push(\"--wait\", String(WAIT));\n",
+  ""
+ ],
+ [
+  "F6 Herdr's timeout under the wait + 10 s",
+  "main.js",
+  "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;",
+  "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 5) * 1000;"
+ ],
+ [
+  "F7 io asked again after 3 s",
+  "main.js",
+  "a.code === \"io\" ? 1000 : 3000",
+  "a.code === \"io\" ? 3000 : 3000"
+ ],
+ [
+  "F8 io clears the picture",
+  "main.js",
+  "[\"timeout\", \"garbled\", \"undrawable\", \"io\"].includes(a.code)",
+  "[\"timeout\", \"garbled\", \"undrawable\"].includes(a.code)"
+ ],
+ [
+  "F9 io with a picture not said",
+  "main.js",
+  "const lag = a.code === \"timeout\" || a.code === \"io\" ? trouble",
+  "const lag = a.code === \"timeout\" ? trouble"
+ ],
+ [
+  "F10 a slow comet-core with a picture not said",
+  "main.js",
+  "const lag = a.code === \"timeout\" || a.code === \"io\" ? trouble",
+  "const lag = a.code === \"io\" ? trouble"
+ ],
+ [
+  "F11 the slow words kept after the next picture",
+  "main.js",
+  "    this.problem = null;\n    this.lag = null;\n    // (The mark just changed",
+  "    this.problem = null;\n    // (The mark just changed"
+ ],
+ [
+  "F12 the slow words never shown",
+  "main.js",
+  "    if (this.lag) return hintLine({ text: this.lag, click: null }, KEYS, this.winW);\n",
+  ""
+ ],
+ [
+  "F13 other_machine said as an error",
+  "main.js",
+  "      if (!a.ok && a.code === \"other_machine\") { this.fail({ ...a, code: \"remote\" }, cx); return; }\n",
+  ""
+ ],
+ [
+  "F14 other_machine asked again",
+  "main.js",
+  "{ this.fail({ ...a, code: \"remote\" }, cx); return; }",
+  "{ this.fail({ ...a, code: \"remote\" }, cx); await cx.sleep(3000); continue; }"
+ ],
+ [
+  "F15 the engine's new words under one code not drawn",
+  "main.js",
+  "if (had !== this.state || hadWords !== said(a)) this.refresh(",
+  "if (had !== this.state) this.refresh("
+ ],
+ [
+  "F16 the mark's slow always said as the loop's",
+  "main.js",
+  "const why = a.code === \"timeout\" ? `comet-core took longer",
+  "const why = a.code === \"timeout!\" ? `comet-core took longer"
+ ],
+ [
+  "F17 a refusal of back shown with Herdr's prefix",
+  "main.js",
+  "this.say(`Couldn't go back: ${hostWords(err)}`, cx);",
+  "this.say(`Couldn't go back: ${err?.message ?? err}`, cx);"
+ ],
+ [
+  "F18 running said as no answer",
+  "engine.js",
+  "  if (code === \"running\") return {",
+  "  if (code === \"running!\") return {"
+ ],
+ [
+  "F19 no_space said as no answer",
+  "engine.js",
+  "  if (code === \"no_space\") return {",
+  "  if (code === \"no_space!\") return {"
+ ],
+ [
+  "F20 io said as no answer",
+  "engine.js",
+  "  if (code === \"io\") return {",
+  "  if (code === \"io!\") return {"
+ ],
+ [
+  "F21 the engine's help dropped",
+  "engine.js",
+  "const help = a.help && !/ask again/i.test(a.help) ? ` · ${said(a.help)}` : \"\";",
+  "const help = \"\";"
+ ],
+ [
+  "F22 ask again said twice",
+  "engine.js",
+  "const help = a.help && !/ask again/i.test(a.help) ? ` · ${said(a.help)}` : \"\";",
+  "const help = a.help ? ` · ${said(a.help)}` : \"\";"
+ ],
+ [
+  "F23 another machine said as on undefined",
+  "engine.js",
+  "const where = a.machine ? `on ${a.machine}` : \"on another machine\";",
+  "const where = `on ${a.machine}`;"
+ ],
+ [
+  "F24 the mark's another machine on null",
+  "main.js",
+  "${space} is ${this.space.machine ? `on ${this.space.machine}` : \"on another machine\"}: comet",
+  "${space} is on ${this.space.machine}: comet"
+ ],
+ [
+  "F25 a slow comet-core said as no answer on the map",
+  "engine.js",
+  "  if (code === \"timeout\") {",
+  "  if (code === \"timeout!\") {"
+ ],
+ [
+  "F26 can't be run said as no answer",
+  "engine.js",
+  "  if (code === \"unrunnable\") return {",
+  "  if (code === \"unrunnable!\") return {"
+ ],
+ [
+  "F27 the settings' slow answer said as the loop's",
+  "settings.js",
+  "      const t = this.problem.code === \"timeout\"",
+  "      const t = this.problem.code === \"timeout!\""
+ ],
+ [
+  "F28 more not written",
+  "draw.js",
+  "`${num(c.count)}${c.more ? \"+\" : \"\"}` : null, bw",
+  "`${num(c.count)}` : null, bw"
+ ],
+ [
+  "F29 a count not made drawn as 0",
+  "layout.js",
+  "(e.count === null ? null : e.count ?? 0)",
+  "(e.count ?? 0)"
+ ],
+ [
+  "F30 a null count's badge drawn",
+  "draw.js",
+  "const badge = folded && c.count != null ?",
+  "const badge = folded ?"
+ ],
+ [
+  "F31 a deleted folder not crossed out",
+  "draw.js",
+  "  out.push(c.gone ? name.line_through().opacity(0.6) : name);",
+  "  out.push(name);"
+ ],
+ [
+  "F32 a folder's gone not carried",
+  "layout.js",
+  "more: m.folded ? Boolean(e.more) : countMore(n), gone: e.gone ?? null,",
+  "more: m.folded ? Boolean(e.more) : countMore(n), gone: null,"
+ ],
+ [
+  "F33 a deleted folder offered to unfold",
+  "main.js",
+  "found?.kind === \"folded\" && !found.gone && !(this.noUnfold",
+  "found?.kind === \"folded\" && !(this.noUnfold"
+ ],
+ [
+  "F34 a deleted folder opened on a click",
+  "main.js",
+  "    if (it.gone) { this.select(it.id, cx); this.say(`${shown(path)}/ was deleted`, cx); return; }\n",
+  ""
+ ],
+ [
+  "F35 deleted said with a time it hasn't",
+  "words.js",
+  "const deleted = (g, now) => typeof g === \"number\" ? `deleted ${said(now - g)}` : \"deleted\";",
+  "const deleted = (g, now) => `deleted ${said(now - g)}`;"
+ ],
+ [
+  "F36 a folder not counted taken as counted",
+  "layout.js",
+  "? Boolean(d.entry.more) || d.entry.count === null : countMore(d));",
+  "? Boolean(d.entry.more) : countMore(d));"
+ ],
+ [
+  "F37 the bound not looked for deeper",
+  "layout.js",
+  "|| d.entry.count === null : countMore(d));",
+  "|| d.entry.count === null : false);"
+ ],
+ [
+  "F38 the Inspector's not counted as 0",
+  "words.js",
+  "[it.count == null ? \"not counted\" : `${num(it.count)}${it.more ? \"+\" : \"\"}`]",
+  "[num(it.count ?? 0)]"
+ ],
+ [
+  "F39 a folder you fold loses the bound",
+  "layout.js",
+  "count: countUnder(n), more: countMore(n), cells: v, mine: true",
+  "count: countUnder(n), more: false, cells: v, mine: true"
+ ],
+ [
+  "F40 a deleted folder you fold not crossed out",
+  "layout.js",
+  "mine: true, gone: n.entry?.gone ?? null };",
+  "mine: true, gone: null };"
+ ],
+ [
+  "F41 a folder's hint without its bound",
+  "words.js",
+  "export const files = it => it?.count == null ? \"files not counted\" : `${num(it.count)}${it.more ? \"+\" : \"\"} ",
+  "export const files = it => it?.count == null ? \"files not counted\" : `${num(it.count)} "
+ ],
+ [
+  "F42 a deleted folder's hint without it",
+  "words.js",
+  "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}${gone}`, click };",
+  "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}`, click };"
+ ],
+ [
+  "F43 S3 back: every circle's tag kept as drawn",
+  "main.js",
+  "...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`])",
+  "...L.circles.flatMap(c => [`core:${c.id}`, `tag:${c.id}`])"
+ ],
+ [
+  "F44 the picked circle's tag taken as not drawn",
+  "main.js",
+  "const tagged = c => c.tag !== false || this.sel === `circle:${c.id}`;",
+  "const tagged = c => c.tag !== false;"
+ ],
+ [
+  "F45 the alert count never dropped",
+  "main.js",
+  "|band$|top-(missed|alerts)$)/.test(h.el)",
+  "|band$|top-missed$)/.test(h.el)"
+ ],
+ [
+  "F46 the alert count dropped though drawn",
+  "main.js",
+  "    if (this.pic?.unseen > 0) here.add(\"top-alerts\");\n",
+  ""
+ ],
+ [
+  "F47 a part gone, the hint line not redrawn",
+  "main.js",
+  "    else if (this.hovers.length !== n) this.showHint(false);\n",
+  ""
  ]
 ]

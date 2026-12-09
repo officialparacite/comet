@@ -102,6 +102,20 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     return hit;
   };
   w.hover = async (id, on = true) => { const n = w.byId(id); if (!n) throw new Error(`nothing drawn with id ${id}`); w.fire(n, "on_hover", on); return w.frame(); };
+  // The pointer as GPUI's hover listeners see it (Herdr v0.1.21's vendored GPUI, div.rs 3257-3300): an element
+  // with an on_hover tells a change of its own state, hovered or not, when the pointer moves and at a paint
+  // where it's drawn (window.rs 4283: the new frame's hit test); one that isn't drawn any more tells nothing,
+  // ever (its listener and state went with it). w.pointer: the parts GPUI last told "hovered". w.moveTo(IDS):
+  // the pointer (moved, or still while the picture changed under it) is now over the parts IDS (the part and
+  // those around it with a hover handler): an exit for each part it left that's still drawn, then an entry for
+  // each new one. A key in between: GPUI reads nothing as hovered at the next paint (input modality), moveTo([]).
+  w.pointer = new Set();
+  w.moveTo = async (ids = []) => {
+    const t = w.tree(), on = new Set(ids), drawn = id => { const n = w.byId(id, t); return n && n.handlers.on_hover ? n : null; };
+    for (const id of [...w.pointer]) if (!on.has(id)) { w.pointer.delete(id); const n = drawn(id); if (n) w.fire(n, "on_hover", false); }
+    for (const id of ids) if (!w.pointer.has(id)) { const n = drawn(id); if (!n) throw new Error(`nothing drawn with id ${id} and a hover handler`); w.pointer.add(id); w.fire(n, "on_hover", true); }
+    return w.frame();
+  };
   w.press = async id => { const n = w.byId(id); if (!n) throw new Error(`nothing drawn with id ${id}`); w.bubble(n, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} }); return w.frame(); };
   w.click = async (id, count = 1, modifiers = {}) => {
     const t = w.tree(), n = w.byId(id, t);

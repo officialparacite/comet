@@ -11,6 +11,11 @@ export const DID = { read: "read", write: "written", new: "made" };
 export const shown = s => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, ch => ch === "\u007f" ? "\u2421" : String.fromCharCode(0x2400 + ch.charCodeAt(0)));
 const said = ms => { const a = ago(ms); return a === "now" ? "just now" : `${a} ago`; };
 const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+// How many files a folder holds as comet-core counted them: "2,341 files"; "100,000+ files" (it stopped
+// counting there: at least that many); a folder it didn't count (count null: its counting budget ran out).
+export const files = it => it?.count == null ? "files not counted" : `${num(it.count)}${it.more ? "+" : ""} ${it.count === 1 && !it.more ? "file" : "files"}`;
+// When a box was deleted: its time, or only that it was (a folder's `gone` may be true).
+const deleted = (g, now) => typeof g === "number" ? `deleted ${said(now - g)}` : "deleted";
 
 // The picture's circles by id.
 export const procsById = pic => new Map((pic?.procs ?? []).map(p => [p.id, p]));
@@ -49,13 +54,14 @@ export function hintFor(it, pic, now) {
   const last = latest(e, byId), by = e.did && last ? ` by ${who(last, pic, byId)}` : "";
   const when = e.did ? `${DID[e.did] ?? e.did} ${said(now - (e.last ?? now))}${by}` : "not touched while watched";
   const n = touches(e), times = n > 1 ? ` · ${plural(n, "touch", "touches")}` : "";
-  const gone = e.gone ? ` · deleted ${said(now - e.gone)}` : "";
+  const gone = e.gone ? ` · ${deleted(e.gone, now)}` : "";
   const alert = it.sensitive || e.sensitive ? " · sensitive: reading or writing it is an alert" : "";
   if (it.kind === "file") return { text: `${path} · ${when}${times}${gone}${alert}`, click };
-  if (it.kind === "card") return { text: `${path}/ · ${plural(it.count, "file")}${e.did ? ` · ${when}` : ""}`, click };
+  if (it.kind === "card") return { text: `${path}/ · ${files(it)}${e.did ? ` · ${when}` : ""}${gone}`, click };
   if (it.kind === "folded") {
     const how = it.mine ? "you folded it" : "folded";
-    return { text: `${path}/ · ${plural(it.count, "file")}, ${how}${e.did ? ` · ${when}` : ""}${times}`, click };
+    const many = it.count == null ? `${how} · comet-core didn't count its files` : `${files(it)}, ${how}`;
+    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : ""}${times}${gone}`, click };
   }
   if (it.kind === "out") {
     const group = it.count ? ` · ${plural(it.count, "file")} in it` : "";
@@ -100,11 +106,13 @@ export function inspectBox(it, pic, now) {
   const byId = procsById(pic), e = it.entry ?? {};
   const color = it.sensitive ? RED : e.did ? KIND[e.did] : DIM;
   const rows = [];
-  if (it.kind === "card" || it.kind === "folded" || it.count) rows.push(["files", [num(it.count ?? 0)]]);
+  const folder = it.kind === "card" || it.kind === "folded";
+  if (folder) rows.push(["files", [it.count == null ? "not counted" : `${num(it.count)}${it.more ? "+" : ""}`]]);
+  else if (it.count) rows.push(["files", [num(it.count)]]);
   if (e.did) rows.push(["last", [`${DID[e.did] ?? e.did} ${said(now - e.last)}`]]);
   const n = touches(e);
   if (n) rows.push(["touched", [`${plural(n, "time")}`]]);
-  if (e.gone) rows.push(["deleted", [said(now - e.gone)]]);
+  if (e.gone) rows.push(["deleted", [typeof e.gone === "number" ? said(now - e.gone) : "while watched"]]);
   if (it.sensitive) rows.push(["alert", ["a sensitive file"]]);
   if (it.kind === "out") rows.push(["where", [`outside ${shown(pic?.space?.name ?? "")}`]]);
   const whoRows = (e.who ?? []).map(([id, did, count, last]) => {

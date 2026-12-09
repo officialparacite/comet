@@ -1,20 +1,30 @@
 // Talking to comet-core (contract.md): run by its full path, since Herdr's
 // PATH may not have ~/.local/bin; each answer is one JSON line,
 // {"comet":1,"kind":...}, an error one with a code (no_engine, no_space,
-// bad_args, ...) and exit code 1.
+// bad_args, io, other_machine, running, ...) and exit code 1.
 import { exec, home } from "herdr";
+import { shown as said } from "./words.js";
 
 export const coreBin = () => `${home()}/.local/bin/comet-core`;
 
+// Herdr's words for a host call that failed, without the call's name Herdr puts first
+// ("`herdr.exec`: ", v0.1.21 crates/herdr-shell/src/engine/quickjs/host_modules.rs): what a person reads.
+export const hostWords = e => String(e?.message ?? e ?? "").replace(/^\s*`?herdr\.[A-Za-z_]+`?:\s*/, "");
+
 // The answer of `comet-core ARGS`: { ok: true, answer } or { ok: false, code, message, help }.
-// "missing": comet-core isn't there (exec couldn't start it).
+// When exec itself fails, Herdr says why (v0.1.21 src/mods.rs run_blocking): "<program> took longer than
+// N s and was stopped" (code "timeout", with secs), "cannot run <program>: No such file or directory (os
+// error 2)" (code "missing": comet-core isn't there), "cannot run <program>: <another reason>" ("unrunnable").
 export async function core(args, timeout = 30000) {
   let r;
   try {
     r = await exec(coreBin(), args, { timeout });
   } catch (e) {
-    const why = String(e?.message ?? e);
-    return /timed out|timeout/i.test(why) ? { ok: false, code: "timeout", message: why } : { ok: false, code: "missing", message: why };
+    const why = hostWords(e), slow = /took longer than ([\d.]+) s(?: on .+?)? and was stopped/.exec(why);
+    if (slow) return { ok: false, code: "timeout", message: why, secs: Number(slow[1]) };
+    const cant = /^cannot run .*?: (.*)$/s.exec(why);
+    if (cant) return { ok: false, code: /\(os error 2\)/.test(cant[1]) ? "missing" : "unrunnable", message: cant[1] };
+    return { ok: false, code: "exec", message: why };
   }
   let a = null;
   for (const line of String(r.stdout ?? "").split("\n")) {
@@ -29,19 +39,37 @@ export async function core(args, timeout = 30000) {
 // What the map and the hint line say when there's no picture, by code.
 export function trouble(code, a = {}, platform = "macos") {
   const at = "~/.local/bin/comet-core";
+  const help = a.help && !/ask again/i.test(a.help) ? ` · ${said(a.help)}` : "";
   if (code === "missing") return { line: "comet-core isn't installed", sub: `It should be at ${at}.`,
-    hint: `comet-core isn't installed · build it in comet's folder (cargo build --release in core/), then link core/target/release/comet-core to ${at}` };
+    hint: platform === "macos"
+      ? "comet-core isn't installed · in comet's folder: (cd core && cargo build --release), then watch/mac/install-engine.sh"
+      : `comet-core isn't installed · build it in comet's folder (cargo build --release in core/), then link core/target/release/comet-core to ${at}` };
+  if (code === "unrunnable") return { line: "comet-core can't be run", sub: said(a.message),
+    hint: `${at} is there but can't be run (${said(a.message)}) · install it again${platform === "macos" ? ": watch/mac/install-engine.sh" : ""}` };
+  if (code === "timeout") {
+    const s = Number.isFinite(a.secs) ? `${a.secs} s` : "its time";
+    return { line: "comet-core is slow to answer", sub: `It took longer than ${s} and was stopped: asked again in a moment.`,
+      hint: `comet-core took longer than ${s} to answer and was stopped · asked again in a moment · comet-core doctor says how the engine is doing` };
+  }
   if (code === "no_engine") return { line: "comet's engine isn't running", sub: "Start it with: comet-core serve",
     hint: platform === "macos"
       ? "The engine isn't running · start it with comet-core serve (its launch agent, comet.engine, runs it at login) · comet-core doctor says what's missing"
       : "The engine isn't running · start it with comet-core serve (its user service: systemctl --user start comet) · comet-core doctor says what's missing" };
-  if (code === "no_space") return { line: "comet doesn't know this space yet", sub: "It asks again in a moment.",
-    hint: "comet-core doesn't know this space yet (it reads Herdr's spaces itself) · comet-core doctor says what's missing" };
-  if (code === "remote") return { line: `comet watches this machine only`, sub: `${a.name ?? "This space"} is on ${a.machine}: its files aren't seen from here.`,
-    hint: `${a.name ?? "This space"} is on ${a.machine} · comet's watcher sees this machine's files only; comet on that machine could watch it later` };
+  // Still listing the space's folder, or Herdr's spaces not read yet: nothing wrong, it takes a moment.
+  if (code === "io") return { line: "comet-core is getting this space ready", sub: a.message ? `${said(a.message)}.` : "",
+    hint: `${a.message ? said(a.message) : "comet-core isn't ready yet"} · the map shows as soon as it's done · asked again in a moment${help}` };
+  if (code === "no_space") return { line: "comet-core doesn't know this space", sub: "It reads Herdr's spaces itself: a space made just now shows up in a moment.",
+    hint: "comet-core doesn't find this space among Herdr's spaces (a space made just now shows up in a moment) · asked again in 3 s · comet-core doctor says what's missing" };
+  if (code === "running") return { line: "Another comet-core serve is running", sub: a.message ? `${said(a.message)}.` : "",
+    hint: `Two comet-core serves: ${a.message ? said(a.message) : "another one already reads the watcher's pipes"} · one serve at a time: stop the other one · comet-core doctor says which runs` };
+  if (code === "remote") {
+    const where = a.machine ? `on ${a.machine}` : "on another machine";
+    return { line: `comet watches this machine only`, sub: `${a.name ?? "This space"} is ${where}: its files aren't seen from here.`,
+      hint: `${a.name ?? "This space"} is ${where} · comet's watcher sees this machine's files only; comet on that machine could watch it later` };
+  }
   if (code === "none") return { line: "No space to watch", sub: "", hint: "No space is shown · open a space, then the monitor" };
   if (code === "starting") return { line: "Asking comet-core\u2026", sub: "", hint: "Asking comet-core for the space's picture" };
   if (code === "undrawable") return { line: "comet couldn't draw comet-core's picture", sub: a.message ?? "",
     hint: `comet couldn't draw comet-core's picture (${a.message ?? ""}) · it draws the next one that comes` };
-  return { line: "comet-core couldn't answer", sub: a.message || code, hint: `comet-core: ${a.message || code}${a.help ? ` · ${a.help}` : ""}` };
+  return { line: "comet-core couldn't answer", sub: said(a.message) || code, hint: `comet-core: ${said(a.message) || code}${a.help ? ` · ${said(a.help)}` : ""}` };
 }

@@ -175,7 +175,10 @@ export class SettingsWindow {
     const body = [];
     // A command that failed: what went wrong, above the settings as comet-core last gave them.
     if (this.problem) {
-      const t = trouble(this.problem.code, this.problem, this.platform);
+      // (Slow: Herdr stopped comet-core; nothing asks again here, the rows are as it last gave them.)
+      const t = this.problem.code === "timeout"
+        ? { line: "comet-core is slow to answer", hint: `It took longer than ${this.problem.secs} s and was stopped: the settings below are as it last gave them` }
+        : trouble(this.problem.code, this.problem, this.platform);
       body.push(v_flex().id("settings-problem").pt(14 * U).pb(this.answer ? 10 * U : 0).gap(4 * U)
         .child(div().text_size(12 * U).text_color(this.answer ? AMBER : FG).child(t.line))
         .child(div().text_size(11 * U).text_color(DIM).child(t.hint)));

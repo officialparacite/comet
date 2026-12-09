@@ -12,6 +12,11 @@
 // - run() of a Herdr command with an argument it doesn't take, an id that
 //   isn't a string, or a missing required one (Herdr's validate_args);
 // - a call spread over more than 65,535 arguments (Herdr's QuickJS);
+// - an exec timeout that isn't a positive number of ms (Herdr's exec_limit);
+// and its host calls fail with Herdr's words, its prefix included (v0.1.21 host_modules.rs: "`herdr.exec`: "):
+// an exec past its timeout ("<program> took longer than N s and was stopped": the timeout is kept on the
+// fake clock, 30 s unless given, 10 min at most), a program that isn't there ("cannot run <program>: No
+// such file or directory (os error 2)"), run()'s refusals;
 // and it notes what GPUI would do quietly: a hover light or a hover handler
 // on an element with no id, two hover handlers on one element (GPUI keeps one).
 // Nested views (cx.new) are views of their own: rebuilt when their entity's
@@ -21,6 +26,8 @@
 // digits ((2341).toLocaleString("en-US") is "2341" there): so it is here.
 // Everything lives on globalThis.__cometHost (made by newHost()).
 const H = () => globalThis.__cometHost;
+// A host call's failure as Herdr words it: "`herdr.FN`: WORDS" (v0.1.21 crates/herdr-shell/src/engine/quickjs/host_modules.rs 148, 157, 358).
+export const hostError = (fn, words) => new Error(`\`herdr.${fn}\`: ${words}`);
 delete globalThis.Intl;
 Object.defineProperty(Number.prototype, "toLocaleString", { value: function () { return String(Number(this)); }, writable: true, configurable: true });
 
@@ -254,10 +261,13 @@ export async function closeCopy(view) {
   const h = H();
   const p = call(view, "event", cx => view.close?.(cx), [], true);
   await p;
-  for (const [v, c] of h.viewCopy) if (c === h.viewCopy.get(view)) h.dead.add(v);
+  const copy = h.viewCopy.get(view);
+  for (const [v, c] of h.viewCopy) if (c === copy) h.dead.add(v);
   h.dead.add(view);
-  h.timers = h.timers.filter(t => !h.dead.has(t.view));
-  for (const w of h.core?.waiting ?? []) if (h.dead.has(w.view)) w.drop = true;
+  // (Its pending execs go with it: they never settle, and the programs' answers reach nothing.)
+  if (copy) h.deadCopies.add(copy);
+  h.timers = h.timers.filter(t => !h.dead.has(t.view) && !h.deadCopies.has(t.copy));
+  for (const w of h.core?.waiting ?? []) if (h.dead.has(w.view) || h.deadCopies.has(w.view)) w.drop = true;
 }
 // A frame: every view whose description is stale is rendered again (in the render phase, its own cx).
 export function draw(root) {
@@ -337,26 +347,44 @@ export const closeOverlay = id => { const h = H(); h.closedOverlays.push(id); h.
 export const notify = n => { H().notes.push(n); return "n1"; };
 export function run(name, args) {
   const h = H();
-  if (args !== undefined && args !== null && (typeof args !== "object" || Array.isArray(args))) throw new Error(`${name}: arguments must be an object (Herdr)`);
+  if (args !== undefined && args !== null && (typeof args !== "object" || Array.isArray(args))) throw hostError("run", `${name}: arguments must be an object`);
   const cmd = h.commands.find(c => c.name === name);
   if (cmd) {
     const names = new Set(cmd.args.map(a => a.name));
-    for (const k of Object.keys(args ?? {})) if (!names.has(k)) throw new Error(`${name} takes no argument ${k} (Herdr: valid are ${[...names].join(", ")})`);
-    for (const a of cmd.args) if (a.required && (args?.[a.name] === undefined || args?.[a.name] === null)) throw new Error(`${name} needs ${a.name} (Herdr)`);
-    for (const k of ["id", "pane", "space", "terminal", "target"]) if (args?.[k] !== undefined && args[k] !== null && typeof args[k] !== "string") throw new Error(`${name}: ${k} must be a string (Herdr)`);
-  } else if (!/^[a-z0-9-]+\.[a-z]/.test(name)) throw new Error(`unknown command ${name} (Herdr)`);
+    for (const k of Object.keys(args ?? {})) if (!names.has(k)) throw hostError("run", `${name} takes no argument ${k} (valid are ${[...names].join(", ")})`);
+    for (const a of cmd.args) if (a.required && (args?.[a.name] === undefined || args?.[a.name] === null)) throw hostError("run", `${name} needs ${a.name}`);
+    for (const k of ["id", "pane", "space", "terminal", "target"]) if (args?.[k] !== undefined && args[k] !== null && typeof args[k] !== "string") throw hostError("run", `${name}: ${k} must be a string`);
+  } else if (!/^[a-z0-9-]+\.[a-z]/.test(name)) throw hostError("run", `unknown command ${name}`);
+  // (A test can have Herdr refuse a command's arguments: h.refuseRun[NAME] = its words.)
+  if (h.refuseRun?.[name]) throw hostError("run", h.refuseRun[name]);
   h.ran.push({ name, args: args ?? {} });
   h.events.push(`run ${name}`);
   return null;
 }
 export const hc = async args => { H().hcs.push(args); return { code: 1, stdout: "", stderr: "hc isn't part of comet's checks" }; };
-export async function exec(command, args = [], opts = {}) {
+export function exec(command, args = [], opts = {}) {
   const h = H();
+  // Arguments are checked at the call: a refusal is thrown there, not a rejected promise (host_modules.rs 144-149).
+  if (typeof command !== "string") throw hostError("exec", "a command is a string");
   if (!Array.isArray(args) || args.some(a => typeof a !== "string")) throw new TypeError("exec's arguments are strings");
-  const rec = { command, args, opts, view: h.copy };
+  const t = opts?.timeout;
+  if (t !== undefined && t !== null && !(typeof t === "number" && Number.isFinite(t) && t > 0)) throw hostError("exec", "timeout must be a positive number of milliseconds");
+  const limit = Math.min(t ?? 30000, 600000);
+  const rec = { command, args, opts, view: h.copy, limit, timedOut: false };
   h.execs.push(rec);
-  if (h.core && command === `${h.home}/.local/bin/comet-core`) return h.core.exec(args, opts, rec);
-  throw new Error(`${command}: no such program here (comet's checks run only comet-core)`);
+  if (!(h.core && command === `${h.home}/.local/bin/comet-core`)) {
+    // (comet's checks run only comet-core: noErrors() fails on any other.)
+    (h.foreign ??= []).push(rec);
+    return Promise.reject(hostError("exec", `cannot run ${command}: No such file or directory (os error 2)`));
+  }
+  // The program runs until it answers, or until its time is up: Herdr stops it then (src/mods.rs run_blocking).
+  return new Promise((resolve, reject) => {
+    const timer = { at: h.clock + limit, sleep: true, view: null, copy: h.copy, cancelled: false,
+      fn: () => { rec.timedOut = true; reject(hostError("exec", `${command} took longer than ${limit / 1000} s and was stopped`)); } };
+    h.timers.push(timer);
+    Promise.resolve().then(() => h.core.exec(args, opts, rec))
+      .then(v => { if (!rec.timedOut) { timer.cancelled = true; resolve(v); } }, e => { if (!rec.timedOut) { timer.cancelled = true; reject(e); } });
+  });
 }
 export const readTextFile = async () => null;
 export const writeTextFile = async () => { throw new Error("comet writes no files"); };
@@ -385,7 +413,7 @@ export function newHost(opts = {}) {
     methods: opts.methods, commands: opts.commands ?? [], home: opts.home ?? "/Users/owner",
     clock: opts.clock ?? 1796731733998, phase: null, copy: null, rendering: null, copySerial: 0, drawSerial: 0,
     dirty: new Set(), trees: new Map(), renders: new Map(), viewCopy: new Map(), parents: new Map(), entities: new Map(), copies: new Map(),
-    dead: new Set(), timers: [], errors: [], setProps: [], shared: new Map(), execs: [], ran: [], events: [], overlays: [], closedOverlays: [],
+    dead: new Set(), deadCopies: new Set(), timers: [], errors: [], setProps: [], shared: new Map(), execs: [], ran: [], events: [], overlays: [], closedOverlays: [],
     notes: [], hcs: [], commandWaiters: [], keyboard: null, spaces: opts.spaces ?? [], layoutNames: opts.layoutNames, zoom: opts.zoom ?? 1,
     win: opts.win, checking: false, core: null, reads: [], pathCalls: 0,
   };
@@ -403,7 +431,7 @@ export async function advance(ms) {
     if (!due) break;
     h.clock = Math.max(h.clock, due.at);
     if (due.every) due.at += due.every; else h.timers.splice(h.timers.indexOf(due), 1);
-    if (h.dead.has(due.view)) continue;
+    if (h.dead.has(due.view) || h.deadCopies.has(due.copy)) continue;
     if (due.sleep) { due.fn(); continue; }
     const was = [h.phase, h.copy], { cx } = makeCx(due.view, "task", true);
     h.phase = "task"; h.copy = copyOf(due.view);
