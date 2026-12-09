@@ -4410,4 +4410,131 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("the stub refuses what Herdr refuses: unknown builder methods, non-#hex colors, NaN lengths, % corners, motion on a property that can't move, run() arguments Herdr doesn't take, an element used twice, over 65,535 call arguments, a cx kept past its call");
 }
 
+// ---- the visible set (view.js; contract.md, the comets pass): the search bar, the kind chips, the comet count,
+// ---- where they came from, the touched view's life, packed and fixed, programs' own files ----
+{
+  const { view: V, layout: Lm } = await (await import("./harness.mjs")).loadMod();
+  // Smart case: no capital, any case; a capital, exactly; an invalid pattern says so.
+  assert.equal(V.pattern("cargo").re.test("Cargo test"), true, "no capital: any case");
+  assert.equal(V.pattern("Cargo").re.test("cargo test"), false, "a capital: that case");
+  assert.equal(V.pattern("Cargo").re.test("Cargo test"), true);
+  assert.deepEqual([V.pattern("(").ok, V.pattern("").ok, V.pattern("").re], [false, true, null], "an invalid pattern isn't ok; no text is no filter");
+  // The fold rule's examples (contract.md): a name without its leading dot starts with the program's or the agent's.
+  assert.deepEqual([V.progName("kiro-cli"), V.progName("python3.12"), V.progName("Cargo"), V.progName("node-18")], ["kiro", "python", "cargo", "node"]);
+  for (const [path, names, want] of [["~/.kiro/logs/x.log", ["kiro"], true], ["~/Library/Application Support/kiro-cli/data.db", ["kiro"], true],
+    ["$TMPDIR/kiro-log", ["kiro"], true], ["~/.zshenv", ["zsh"], true], ["~/.cargo/registry/index", ["cargo"], true], ["~/.gitconfig", ["cargo"], false],
+    ["~/.cargo/registry", ["git"], false], ["/private/etc/ssl/openssl.cnf", ["cargo"], false], ["~/.sh_history", ["s"], false]])
+    assert.equal(V.ownedBy(path, names), want, `${path} for ${names}`);
+  const T = 1796731741000;
+  const busy = n => ({ read: Array(30).fill(0).map((_, i) => i >= 20 ? n : 0), written: Array(30).fill(0) });
+  const pic = () => ({ seq: 3, at: T, space: { id: "sp1", name: "web", folder: "/w", always: false, agents: ["kiro"] }, unseen: 1, hidden_reads: 0, missed: 0,
+    procs: [
+      { id: "A", name: "kiro", argv: ["kiro", "chat"], agent: "kiro", parent: null, running: true, started: T - 60000, at: "src/a.rs", trail: [["src/b.rs", T - 9000], ["src/a.rs", T - 1000]],
+        files: [["src/a.rs", 2, T - 1000], ["~/.kiro/logs/x.log", 1, T - 100]], last30: busy(1) },
+      { id: "B", name: "bash", argv: ["/bin/bash", "-c", "cargo test"], agent: "kiro", parent: "A", running: true, started: T - 50000, at: null, files: [], last30: busy(0) },
+      { id: "C", name: "cargo", argv: ["cargo", "test", "-q"], agent: "kiro", parent: "B", running: true, started: T - 40000, at: "target", trail: [["src/b.rs", T - 30000], ["target", T - 200]],
+        files: [["target", 40, T - 200], ["src/b.rs", 1, T - 30000], ["~/.cargo/registry", 3, T - 20000]], last30: busy(9) },
+      { id: "D", name: "Git", argv: ["git", "status"], agent: "kiro", parent: "B", running: true, started: T - 30000, at: "src/c.rs", trail: [["src/c.rs", T - 20000]],
+        files: [["src/c.rs", 1, T - 20000]], last30: busy(3) },
+      { id: "E", name: "cat", argv: ["cat", "~/.ssh/id"], agent: "kiro", parent: "B", running: true, started: T - 5000, at: "~/.ssh/id", files: [["~/.ssh/id", 1, T - 4000]], last30: busy(0) },
+    ],
+    files: [
+      { path: "src", folder: true },
+      { path: "src/a.rs", did: "write", last: T - 1000, score: 2, who: [["A", "write", 2, T - 1000]] },
+      { path: "src/b.rs", did: "read", last: T - 9000, score: 1, who: [["A", "read", 1, T - 9000], ["C", "read", 1, T - 30000]] },
+      { path: "src/c.rs", did: "new", last: T - 20000, score: 1, who: [["D", "new", 1, T - 20000]] },
+      { path: "src/old.rs" },
+      { path: "src/gone.rs", did: "write", last: T - 3000, gone: T - 2000, who: [["A", "write", 1, T - 3000]] },
+      { path: "target", folder: true, folded: true, count: 120, cells: [0, 1, 0.5], did: "write", last: T - 200, score: 40, who: [["C", "write", 40, T - 200]] },
+    ],
+    outside: [
+      { path: "~/.cargo/registry", did: "read", last: T - 20000, score: 3, who: [["C", "read", 3, T - 20000]] },
+      { path: "~/.kiro/logs/x.log", did: "write", last: T - 100, score: 1, who: [["A", "write", 1, T - 100]] },
+      { path: "~/.ssh/id", did: "read", last: T - 4000, score: 1, sensitive: true, who: [["E", "read", 1, T - 4000]] },
+      { path: "/private/etc/ssl/openssl.cnf", did: "read", last: T - 30000, score: 1, who: [["C", "read", 1, T - 30000]] },
+    ],
+    alerts: [{ path: "~/.ssh/id", proc: "E", at: T - 4000 }] });
+  const ids = s => [...s].sort();
+  // Nothing filters in the whole space with no own files: null (everything, as before).
+  { const p = pic(); p.outside = p.outside.filter(e => !e.path.includes(".cargo") && !e.path.includes(".kiro")); assert.equal(V.visibleSet(p, { whole: true }), null, "nothing narrows: everything"); }
+  // Programs' own files: folded into the comet's count, not boxes; a sensitive or alerted one stays a box.
+  {
+    const v = V.visibleSet(pic(), { whole: true });
+    assert.deepEqual(ids(v.own.keys()), ["A", "C"]);
+    assert.deepEqual([v.own.get("C").count, v.own.get("C").paths, v.own.get("A").paths], [1, ["~/.cargo/registry"], ["~/.kiro/logs/x.log"]], "cargo's ~/.cargo, kiro's ~/.kiro (by its program and its agent)");
+    assert(!v.boxes.has("~/.cargo/registry") && !v.boxes.has("~/.kiro/logs/x.log") && v.boxes.has("~/.ssh/id") && v.boxes.has("/private/etc/ssl/openssl.cnf") && v.boxes.has("src/old.rs"), "own files aren't boxes; the rest of the whole space is");
+    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
+    assert.deepEqual(L.oboxes.map(b => b.path).sort(), ["/private/etc/ssl/openssl.cnf", "~/.ssh/id"], "the map draws no box for them");
+    assert.deepEqual(L.circles.find(c => c.id === "C").own, { count: 1, paths: ["~/.cargo/registry"] }, "the comet carries its own files' count");
+    const W = Lm.layout(pic(), { width: 1200, now: T });
+    assert.equal(W.oboxes.length, 4, "(without the visible set, all four)");
+    assert(W.circles.every(c => !c.own && !c.dim));
+  }
+  // The search bar: name or command line, smart case; where they came from dim; an alert always shows.
+  {
+    const v = V.visibleSet(pic(), { whole: true, find: "cargo" });
+    assert.deepEqual([ids(v.procs), ids(v.dim), v.matches], [["B", "C", "E"], ["A"], 2], "cargo (by name) and bash -c cargo (by its command line); cat for its alert; kiro dim");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, find: "git" }).procs), ["D", "E"], "no capital: Git matches git");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, find: "Git status" }).procs), ["E"], "a capital: exactly (Git's command line is git status)");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, find: "Git" }).procs), ["D", "E"], "a capital matches its name");
+    assert(v.lit.has("target") && v.lit.has("src/b.rs") && !v.lit.has("src/a.rs") && v.lit.has("~/.ssh/id"), "lit: what the shown comets touched, and the alerted file");
+    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
+    const byP = p => L.byPath.get(p);
+    assert.deepEqual([byP("src/a.rs").unlit, byP("src/a.rs").did, byP("src/b.rs").did, byP("target").did], [true, null, "read", "write"], "the rest drawn plain, in their places");
+    const k = L.circles.find(c => c.id === "A");
+    assert(k && k.dim && !L.trails.some(t => t.id === "A"), "kiro, where cargo came from: a dim head with no trail");
+    assert(L.trails.some(t => t.id === "C") && !L.circles.some(c => c.id === "D"), "cargo's trail; git hidden");
+  }
+  // The kind chips: reads only lights where something was read, trails only through those, hides who read nothing.
+  {
+    const v = V.visibleSet(pic(), { whole: true, kinds: ["read"] });
+    assert.deepEqual(ids(v.procs), ["A", "C", "E"], "kiro, cargo and cat read; git made a new file only");
+    assert.deepEqual([...v.lit].sort(), ["/private/etc/ssl/openssl.cnf", "src/b.rs", "~/.ssh/id"], "only the reads lit");
+    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
+    assert.equal(L.byPath.get("src/a.rs").unlit, true);
+    assert.equal(V.visibleSet(pic(), { whole: true, kinds: ["read", "write", "new", "gone"] })?.lit ?? null, null, "all four: no chip narrows");
+    const g = V.visibleSet(pic(), { whole: true, kinds: ["gone"] });
+    assert.deepEqual([ids(g.procs), [...g.lit].sort()], [["A", "E"], ["src/gone.rs", "~/.ssh/id"]], "deleted: the deleted box, by the last to touch it (and the alert)");
+  }
+  // The comet count: busiest over the last 10 s (running first) or the most recent; the picked one always; after the search bar.
+  {
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 1 }).procs), ["C", "E"], "1 busiest: cargo (and cat's alert)");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 2 }).procs), ["C", "D", "E"]);
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 1, rank: "recent" }).procs), ["A", "E"], "1 most recent: kiro (its log, 0.1 s ago)");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 1, pick: "D" }).procs), ["C", "D", "E"], "the picked comet always shows");
+    assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, count: 1, find: "git|kiro" }).procs), ["D", "E"], "the count after the search bar: of kiro and git, git is busier");
+    const p = pic(); p.procs[2].running = false; p.procs[2].ended = T - 100;
+    assert.deepEqual(ids(V.visibleSet(p, { whole: true, count: 1 }).procs), ["D", "E"], "running ones first");
+  }
+  // The touched view: a box only while touched within its life, dimming; an alerted file until it's seen; null never goes.
+  {
+    const p = pic(), at = s => V.visibleSet(p, { now: T + s * 1000, life: 60 });
+    assert.deepEqual([...at(0).boxes].sort(), ["/private/etc/ssl/openssl.cnf", "src/a.rs", "src/b.rs", "src/c.rs", "src/gone.rs", "target", "~/.ssh/id"], "touched ones only (no src/old.rs, no own files)");
+    assert(at(0).fade.get("src/a.rs") > at(30).fade.get("src/a.rs"), "it dims with age");
+    assert.equal(at(25).boxes.has("/private/etc/ssl/openssl.cnf"), true, "touched 55 s ago: still there");
+    assert.equal(at(31).boxes.has("/private/etc/ssl/openssl.cnf"), false, "61 s ago: gone");
+    assert.equal(at(3600).boxes.has("~/.ssh/id"), true, "an alerted file stays while its alert is unseen");
+    p.unseen = 0;
+    assert.equal(at(3600).boxes.has("~/.ssh/id"), true, "(its comet still sits on it)");
+    p.procs[4].at = null;
+    assert.equal(at(3600).boxes.has("~/.ssh/id"), false, "seen, and nothing on it: it goes");
+    assert.equal(at(3600).boxes.has("target"), true, "a comet's box stays while it's on it");
+    assert.equal(V.visibleSet(p, { now: T + 7200000, life: null }).boxes.has("/private/etc/ssl/openssl.cnf"), true, "never: it stays");
+    const L = Lm.layout(p, { width: 1200, now: T + 30000, visible: at(30) });
+    assert(!L.byPath.has("src/old.rs") && L.byPath.has("src/a.rs") && L.byPath.get("src/a.rs").s <= 0.15 + 0.85 * at(30).fade.get("src/a.rs") + 1e-9, "the map: untouched ones not drawn, the touched dimmed by their life");
+  }
+  // Fixed keeps the whole listing's places; packed lays out only them.
+  {
+    const p = pic(), whole = Lm.layout(p, { width: 1200, now: T });
+    const fixed = Lm.layout(p, { width: 1200, now: T, visible: V.visibleSet(p, { now: T, places: "fixed" }) });
+    const packed = Lm.layout(p, { width: 1200, now: T, visible: V.visibleSet(p, { now: T, places: "packed" }) });
+    assert.deepEqual([fixed.byPath.get("src/c.rs").x, fixed.byPath.get("src/c.rs").y], [whole.byPath.get("src/c.rs").x, whole.byPath.get("src/c.rs").y], "fixed: the same place");
+    assert(!fixed.byPath.has("src/old.rs") && !packed.byPath.has("src/old.rs"));
+    const was = whole.byPath.get("src/gone.rs"), now = packed.byPath.get("src/gone.rs"), still = fixed.byPath.get("src/gone.rs");
+    assert(now.x < was.x && still.x === was.x, "packed: src/old.rs's place is taken by the next one; fixed: it stays empty");
+    assert.equal(V.visibleSet(p, { now: T, places: "packed", whole: true })?.packed, false, "the whole space is never packed");
+  }
+  pass("the visible set (view.js): smart-case search over names and command lines; the kind chips (reads only, deleted); the comet count (busiest, most recent, the picked one, after the search bar, running first); dim ancestors without tails; alerts always; the touched view's life on a stepped clock; fixed and packed; programs' own files folded into the comet's count");
+}
+
 console.log(`\n${passed} sections passed`);
