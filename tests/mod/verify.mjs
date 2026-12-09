@@ -5092,6 +5092,13 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     const was = whole.byPath.get("src/gone.rs"), now = packed.byPath.get("src/gone.rs"), still = fixed.byPath.get("src/gone.rs");
     assert(now.x < was.x && still.x === was.x, "packed: src/old.rs's place is taken by the next one; fixed: it stays empty");
     assert.equal(V.visibleSet(p, { now: T, places: "packed", whole: true })?.packed, false, "the whole space is never packed");
+    // (The merge: the touched view, fixed or packed, leaves the strip where idle agents rest, as the whole space does:
+    // the frame and the band start at x = 96, every box right of it.)
+    const GUT = (await (await import("./harness.mjs")).loadMod()).comets.GUT;
+    for (const [what, Lx] of [["whole", whole], ["fixed", fixed], ["packed", packed]]) {
+      assert(Lx.frame.x === GUT && Lx.band.x === GUT, `${what}: the frame and the band at x ${GUT} (${Lx.frame.x}, ${Lx.band.x})`);
+      assert([...Lx.boxes, ...Lx.oboxes].every(b => b.x >= GUT), `${what}: every box right of the strip`);
+    }
   }
   pass("the visible set (view.js): smart-case search over names and command lines; the kind chips (reads only, deleted); the comet count (busiest, most recent, the picked one, after the search bar, running first); dim ancestors without tails; alerts always; the touched view's life on a stepped clock; fixed and packed; programs' own files folded into the comet's count");
 }
