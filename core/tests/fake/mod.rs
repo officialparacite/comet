@@ -1,12 +1,13 @@
 //! The fake Mac that tests/install.rs and tests/doctor.rs share: a pretend
 //! root in a temp folder (`run` plays /var/run/comet, `daemons`
 //! /Library/LaunchDaemons), a fake home (`~/.local/state/comet`,
-//! `~/Library/LaunchAgents` ... all in it), the fake launchctl and install
-//! beside this file, a folder of traps for programs run by a bare name, and
-//! fake hc and herdr-app (one space, `p`, whose folder is `proj`). The real
-//! /var/run/comet, /Library/LaunchDaemons, ~/Library/LaunchAgents,
-//! ~/.config/comet and ~/.local/state/comet are never touched, nor the real
-//! launchd: every command runs with these places in its environment.
+//! `~/Library/LaunchAgents` ... all in it), the fake launchctl, install, sudo
+//! and eslogger beside this file, a folder of traps for programs run by a
+//! bare name, and fake hc and herdr-app (one space, `p`, whose folder is
+//! `proj`). The real /var/run/comet, /Library/LaunchDaemons,
+//! ~/Library/LaunchAgents, ~/.config/comet and ~/.local/state/comet are
+//! never touched, nor the real launchd, sudo or eslogger: every command runs
+//! with these places in its environment.
 #![allow(dead_code)]
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -68,6 +69,46 @@ pub fn root_script(paste: &str) -> String {
     paste[start..start + len].to_string()
 }
 
+/// A paste with each here-document's text (a job file root writes as it
+/// is, `write JOB <<"PLIST"` up to the line `PLIST`) taken out: the rest,
+/// a line `@@N@@` where the Nth text was, and the texts.
+pub fn heredocs(paste: &str) -> (String, Vec<String>) {
+    let (mut rest, mut texts) = (String::new(), Vec::new());
+    let mut open: Option<(String, String)> = None;
+    for line in paste.split_inclusive('\n') {
+        let bare = line.strip_suffix('\n').unwrap_or(line);
+        if let Some((end, text)) = &mut open {
+            if bare == end {
+                rest.push_str(&format!("@@{}@@\n", texts.len()));
+                texts.push(std::mem::take(text));
+                rest.push_str(line);
+                open = None;
+            } else {
+                text.push_str(line);
+            }
+            continue;
+        }
+        rest.push_str(line);
+        if let Some(i) = bare.find("<<\"") {
+            let word = &bare[i + 3..];
+            if let Some(j) = word.find('"') {
+                open = Some((word[..j].to_string(), String::new()));
+            }
+        }
+    }
+    assert!(open.is_none(), "a here-document with no end");
+    (rest, texts)
+}
+
+/// `heredocs`' parts put together again.
+pub fn put_back(rest: &str, texts: &[String]) -> String {
+    let mut out = rest.to_string();
+    for (n, t) in texts.iter().enumerate() {
+        out = out.replacen(&format!("@@{n}@@\n"), t, 1);
+    }
+    out
+}
+
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 pub struct Mac {
@@ -110,7 +151,7 @@ impl Mac {
             std::fs::create_dir_all(d).unwrap();
         }
         std::fs::write(m.proj.join("src/a.rs"), "x\n").unwrap();
-        for p in ["launchctl", "install"] {
+        for p in ["launchctl", "install", "sudo", "eslogger"] {
             std::fs::copy(repo().join("core/tests/fake").join(p), m.bin.join(p)).unwrap();
             chmod(&m.bin.join(p), 0o755);
         }
@@ -148,7 +189,7 @@ esac
         }
         // macOS checks a new program the first time it runs (most of a
         // second): run each once now.
-        for p in ["hc", "herdr-app", "launchctl", "install"] {
+        for p in ["hc", "herdr-app", "launchctl", "install", "sudo"] {
             let _ = Command::new(m.bin.join(p)).env("FAKE_LAUNCHD", &m.launchd).arg("ls").stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         let _ = std::fs::remove_file(m.launchd.join("log"));
@@ -197,9 +238,6 @@ esac
             .env("COMET_ROOT_UID", &me)
             .env("COMET_PROBE_MS", "2000")
             .env("COMET_RENEW_MS", "300")
-            // How long a starting serve waits for the pipe lock (serve's own
-            // tests set it short too).
-            .env("COMET_LOCK_WAIT_MS", "300")
             .env_remove("COMET_STATE")
             .env_remove("COMET_CONFIG")
             .env_remove("COMET_BIN")
@@ -236,37 +274,57 @@ esac
         out
     }
 
-    /// A README paste, made to run against this pretend root: root's script
-    /// as you (playing root: FAKE_ROOT=1), its places and launchctl and
-    /// install the fakes, its PATH the traps. Each change must be found.
+    /// A README paste, made to run against this pretend root: its sudo the
+    /// fake (as you, playing root, SUDO_UID and SUDO_GID yours), root's
+    /// places and launchctl and install the fakes, its PATH the traps. Each
+    /// change must be found. The job files the paste writes keep the real
+    /// places: the fake launchd runs them against the pretend root.
     pub fn for_test(&self, paste: &str) -> String {
-        let mut p = paste.to_string();
+        let (mut p, texts) = heredocs(paste);
         let mut sub = |from: &str, to: String, needed: bool| {
             assert!(!needed || p.contains(from), "the paste has no `{from}`");
             p = p.replace(from, &to);
         };
-        sub("/usr/bin/sudo /bin/sh -c '", "/bin/sh -c '".into(), true);
+        sub("/usr/bin/sudo /bin/sh -c '", format!("{} /bin/sh -c '", self.bin.join("sudo").display()), true);
         sub("daemons=/Library/LaunchDaemons run=/var/run/comet", format!("daemons={} run={}", self.daemons.display(), self.run.display()), true);
         sub("PATH=/usr/bin:/bin:/usr/sbin:/sbin", format!("PATH={}", self.traps.display()), true);
         sub("/bin/launchctl", self.bin.join("launchctl").display().to_string(), true);
         sub("/usr/bin/install", self.bin.join("install").display().to_string(), false);
         sub("/private/tmp/comet-jobs.", format!("{}/comet-jobs.", self.tmp.display()), false);
         sub("~/Desktop/Projects/comet", repo().display().to_string(), false);
-        for real in ["/Library/LaunchDaemons", "/var/run/comet", "sudo", "/private/tmp/comet-jobs."] {
+        for real in ["/Library/LaunchDaemons", "/var/run/comet", "/usr/bin/sudo", "/private/tmp/comet-jobs."] {
             assert!(!p.contains(real), "the paste for the test still names {real}:\n{p}");
         }
-        p
+        put_back(&p, &texts)
     }
 
     /// Runs a README paste (`for_test`) in zsh, as the owner pastes it.
     pub fn paste(&self, paste: &str, vars: &[(&str, &str)]) -> Output {
+        self.paste_command(paste, vars).output().unwrap()
+    }
+
+    /// The command that runs a paste (`paste`), to start it yourself.
+    pub fn paste_command(&self, paste: &str, vars: &[(&str, &str)]) -> Command {
         let text = self.for_test(paste);
         let mut c = self.command("/bin/zsh");
-        c.args(["-f", "-c", &text]).env("FAKE_ROOT", "1");
+        c.args(["-f", "-c", &text]);
         for (k, v) in vars {
             c.env(k, v);
         }
-        c.output().unwrap()
+        c
+    }
+
+    /// Fake eslogger processes running now (each started by the fake launchd
+    /// for a watcher's job), by pid.
+    pub fn esloggers(&self) -> Vec<u32> {
+        let running = self.root.join("eslogger-running");
+        std::fs::read_dir(&running)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()))
+            .filter(|pid| Command::new("/bin/kill").args(["-0", &pid.to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success()))
+            .collect()
     }
 
     /// Lines of the fake launchd's log that start with `what`.
@@ -320,6 +378,23 @@ impl Drop for Mac {
 /// A command's stdout and stderr, for assertion messages.
 pub fn said(o: &Output) -> String {
     format!("exit {:?}\n--- stdout\n{}\n--- stderr\n{}", o.status.code(), String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+}
+
+/// Ctrl-C reaches what `c` runs as it reaches what a terminal runs: SIGINT
+/// back to its default action (tests started in the background, as `cargo
+/// test &` is, have it ignored, and a shell can't catch a signal that was
+/// ignored when it started).
+pub fn with_ctrl_c(c: &mut Command) {
+    extern "C" {
+        fn signal(sig: i32, handler: usize) -> usize;
+    }
+    // SAFETY: signal(2) is async-signal-safe; 0 is SIG_DFL.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(c, || {
+            signal(2, 0);
+            Ok(())
+        });
+    }
 }
 
 /// An eslogger line from a process of the owner's (`event`: its own object).

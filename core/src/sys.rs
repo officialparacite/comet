@@ -1,36 +1,64 @@
 //! The few things comet-core asks of the system that Rust's own library
-//! doesn't offer: being told to stop (TERM, INT, HUP), whether a process
-//! is still there, and opening a plain file that's never a link or a pipe.
-//! Unix only, as comet is.
+//! doesn't offer: being told to stop (TERM, INT, HUP) and ending as told
+//! after, whether a process is still there, and opening a plain file that's
+//! never a link or a pipe. Unix only, as comet is.
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
 static STOP: AtomicBool = AtomicBool::new(false);
+/// The signal that said "stop" (0: none yet).
+static SIGNAL: AtomicI32 = AtomicI32::new(0);
+/// What HUP, INT and TERM did before `catch_stops` (their handlers).
+static BEFORE: [AtomicUsize; 3] = [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
 
-extern "C" fn on_signal(_: i32) {
+extern "C" fn on_signal(sig: i32) {
     // Only this: a signal handler may do nothing that could wait or allocate.
+    SIGNAL.store(sig, Ordering::SeqCst);
     STOP.store(true, Ordering::SeqCst);
 }
 
 extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
     fn kill(pid: i32, sig: i32) -> i32;
+    fn raise(sig: i32) -> i32;
 }
 
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
 const ESRCH: i32 = 3;
+/// signal(2)'s SIG_DFL, and SIG_ERR (-1) for a call that failed.
+const SIG_DFL: usize = 0;
+const SIG_ERR: usize = usize::MAX;
 
 /// From now on TERM, INT and HUP only say "stop" (see `stopping`): serve
-/// then removes its want files and its socket before it ends.
+/// then removes its want files and its socket before it ends, and doctor
+/// its want file.
 pub fn catch_stops() {
     let handler = on_signal as extern "C" fn(i32) as usize;
-    for s in [SIGHUP, SIGINT, SIGTERM] {
-        // SAFETY: `on_signal` only stores to an atomic, which is
+    for (i, s) in [SIGHUP, SIGINT, SIGTERM].into_iter().enumerate() {
+        // SAFETY: `on_signal` only stores to atomics, which is
         // async-signal-safe; the handler is a plain extern "C" fn.
+        let before = unsafe { signal(s, handler) };
+        BEFORE[i].store(if before == SIG_ERR { SIG_DFL } else { before }, Ordering::SeqCst);
+    }
+}
+
+/// TERM, INT and HUP do again what they did before `catch_stops` (end the
+/// process, mostly); one that came meanwhile does it now, as it would have.
+pub fn end_on_stops() {
+    for (i, s) in [SIGHUP, SIGINT, SIGTERM].into_iter().enumerate() {
+        // SAFETY: puts back the handler signal(2) gave for it before (the
+        // default action, being ignored, or a plain extern "C" fn).
         unsafe {
-            signal(s, handler);
+            signal(s, BEFORE[i].load(Ordering::SeqCst));
+        }
+    }
+    let sig = SIGNAL.load(Ordering::SeqCst);
+    if sig != 0 {
+        // SAFETY: raise sends this process the signal it was sent before.
+        unsafe {
+            raise(sig);
         }
     }
 }

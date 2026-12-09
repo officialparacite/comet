@@ -150,6 +150,15 @@ pub fn current_uid() -> u32 {
     unsafe { getuid() }
 }
 
+/// This process's group id (the owner's own group: sudo's SUDO_GID).
+pub fn current_gid() -> u32 {
+    extern "C" {
+        fn getgid() -> u32;
+    }
+    // SAFETY: getgid has no arguments and can't fail.
+    unsafe { getgid() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -80,6 +80,15 @@ for _ in $(seq 1 100); do
   kill -0 "$serve_pid" 2> /dev/null || { say "serve ended at once: $(head -c 300 "$work/serve.err")"; exit 1; }
   sleep 0.1
 done
+# It reads the pipes only with their lock: another serve holding it (one
+# with a state folder of its own) would leave this one seeing nothing.
+lock=
+for _ in $(seq 1 50); do
+  lock=$(printf '{"op":"status"}\n' | /usr/bin/nc -U -w 2 "$work/state/sock" 2> /dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin).get("pipe_lock"))' 2> /dev/null) || lock=
+  [ "$lock" = held ] && break
+  sleep 0.1
+done
+[ "$lock" = held ] || { say "serve can't read the watcher's pipes (pipe_lock: ${lock:-unknown}): another comet-core serve reads them; stop it first"; exit 1; }
 
 # Polls the pictures while the cargo test runs: a line a second, then a
 # summary. Its exit code is 0 when cargo's circle showed in this terminal's

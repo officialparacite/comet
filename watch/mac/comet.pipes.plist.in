@@ -17,8 +17,8 @@
      in the owner's home). /var/run empties at every boot, and the want files
      with it. Root owns the folder, so no program running as the owner can
      swap a pipe for a link. It runs root's own /bin/sh with the script below,
-     nothing from the owner's home. (watch/mac/fill.sh writes this from the
-     .in file.) -->
+     nothing from the owner's home. (The install paste writes this, its
+     comment left out: watch/mac/make-paste.sh puts this text in it.) -->
 <plist version="1.0">
 <dict>
   <key>Label</key>

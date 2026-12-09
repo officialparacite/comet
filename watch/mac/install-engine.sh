@@ -159,28 +159,49 @@ for try in 1 2 3 4 5; do
   /bin/sleep 1
 done
 
-# Running, and still in its first run a moment later: a serve that fails at
-# once is started again (every 10 s) and ends each time.
-now=
-for _ in $(/usr/bin/seq 1 50); do
+# Running, and its serve answering on the socket with the pid launchd shows:
+# a starting serve that ends (another serve on this state folder: `running`,
+# exit 0, at once; an error) ends before its socket answers, so "installed"
+# is never said of a serve about to end. Then a look again a moment later.
+job_pid() { "$launchctl" print "$job" 2> /dev/null | /usr/bin/sed -n 's/^[[:space:]]pid = \([0-9][0-9]*\)$/\1/p' | /usr/bin/head -n 1; }
+sock_pid() {
+  [ -S "$state/sock" ] || return 0
+  printf '{"op":"status"}\n' | /usr/bin/nc -U -w 2 "$state/sock" 2> /dev/null | /usr/bin/sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p' | /usr/bin/head -n 1
+}
+now= answered=
+for _ in $(/usr/bin/seq 1 100); do
   now=$(job_state)
   case $now in
-    *"state = running"* | *"spawn scheduled"* | *"last exit code = "[0-9]* | *"last terminating signal"*) break ;;
+    "state = running"*)
+      pid=$(job_pid)
+      if [ -n "$pid" ] && [ "$(sock_pid)" = "$pid" ]; then
+        answered=$pid
+        break
+      fi
+      ;;
+    *"last exit code = "[0-9]* | *"last terminating signal"*) break ;;
   esac
   /bin/sleep 0.1
 done
-first=$now
-/bin/sleep 1.5
-now=$(job_state)
-say "launchctl print $job: ${now:-not loaded}"
-case $now in
-  "state = running, runs = 1, "*)
-    if [ "$now" = "$first" ]; then
+if [ -n "$answered" ]; then
+  /bin/sleep 1
+  now=$(job_state)
+  case $now in
+    "state = running, runs = 1, pid = $answered,"*)
+      say "launchctl print $job: $now"
+      say "its serve (pid $answered) answers on $state/sock"
       say "installed: $copy, $link -> it, and the agent, which runs it; \`comet-core doctor\` says how every piece is doing"
       exit 0
-    fi
-    ;;
-esac
+      ;;
+  esac
+fi
+say "launchctl print $job: ${now:-not loaded}"
+other=$(sock_pid)
+if [ -n "$other" ] && [ "$other" != "$(job_pid)" ]; then
+  say "another comet-core serve (pid $other) answers on $state/sock, so the agent's ended at once: stop that one (kill $other), then run this again"
+elif [ -z "$answered" ] && [ -n "$(job_pid)" ]; then
+  say "the agent's serve runs but hasn't answered on $state/sock within 10 s"
+fi
 say "the agent isn't running comet-core serve (it ended, or keeps ending). serve.err's last lines:"
 /usr/bin/tail -n 3 "$state/serve.err" >&2 2> /dev/null || true
 exit 1

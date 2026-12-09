@@ -1,0 +1,15 @@
+#!/bin/sh
+# A fake /usr/bin/sudo for comet's tests: runs its command as you, playing
+# root ($FAKE_ROOT=1, which the fake launchctl takes for root), with
+# SUDO_UID and SUDO_GID as sudo sets them: your uid and gid ($FAKE_SUDO_UID
+# and $FAKE_SUDO_GID, when set, even empty, say otherwise). $FAKE_SUDO_FIRST
+# names a program run first, as you: one of your programs at work while sudo
+# waits for your password.
+SUDO_UID=${FAKE_SUDO_UID-$(/usr/bin/id -u)}
+SUDO_GID=${FAKE_SUDO_GID-$(/usr/bin/id -g)}
+FAKE_ROOT=1
+export SUDO_UID SUDO_GID FAKE_ROOT
+if [ -n "${FAKE_SUDO_FIRST:-}" ]; then
+  "$FAKE_SUDO_FIRST" || exit 1
+fi
+exec "$@"

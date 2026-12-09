@@ -156,7 +156,6 @@ esac
             .env("COMET_RENEW_MS", "300")
             .env("COMET_IDLE_MS", "1500")
             .env("COMET_MAINTAIN_MS", "500")
-            .env("COMET_LOCK_WAIT_MS", "300")
             .stdin(Stdio::null());
         c
     }
@@ -329,10 +328,16 @@ fn serve_answers_next_with_live_pictures() {
     // KeepAlive doesn't start it again).
     let (ok, e) = f.run(&["serve"]);
     assert_eq!((ok, e["code"].as_str()), (true, Some("running")));
-    // So does one with a state folder of its own: it would share the pipes.
-    let out = f.command(&["serve"]).env("COMET_STATE", f.root.join("state2")).output().unwrap();
-    let e: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
-    assert_eq!((out.status.success(), e["code"].as_str()), (true, Some("running")), "{e}");
+    // One with a state folder of its own runs, but reads none of the pipes
+    // this one reads (it would take part of their lines).
+    let state2 = f.root.join("state2");
+    let mut other = f.command(&["serve"]).env("COMET_STATE", &state2).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let ask = || comet_core::proto::ask(&state2.join("sock"), &comet_core::proto::Request::Status, Duration::from_secs(1)).ok();
+    wait_for("the other serve", Duration::from_secs(10), || ask().is_some());
+    let s: Value = serde_json::from_str(&ask().unwrap()).unwrap();
+    assert_eq!(s["pipe_lock"], "busy", "{s}");
+    assert!(Command::new("/bin/kill").args(["-TERM", &other.id().to_string()]).status().unwrap().success());
+    assert!(other.wait().unwrap().success());
     // TERM: no want file left, no socket; it ended well.
     let status = f.stop();
     assert!(status.success(), "{status}: {}", f.log());
