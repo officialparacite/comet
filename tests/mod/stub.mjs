@@ -347,6 +347,8 @@ export const spaces = () => read("spaces", JSON.parse(JSON.stringify(H().spaces 
 export const shared = k => { const h = H(); if (h.rendering) (h.sharedReaders ??= new Set()).add(h.rendering);
   return read("shared", h.shared.has(k) ? JSON.parse(JSON.stringify(h.shared.get(k))) : null); };
 export const setShared = (k, v) => { const h = H(); if (h.phase === "render") (h.renderWrites ??= []).push(k);
+  // (B1) Every write, in order, with the host's events (a check can tell a write from a run or an exec before it).
+  (h.sharedWrites ??= []).push([k, JSON.parse(JSON.stringify(v ?? null))]); h.events.push(`shared ${k}`);
   const was = JSON.stringify(h.shared.get(k) ?? null); h.shared.set(k, v);
   if (JSON.stringify(v ?? null) !== was) for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
   return null; };
@@ -416,6 +418,15 @@ function panesCommand(h, name, a) {
     (h.paneClosed ??= []).push({ pane: target, bare: a.pane == null });
     h.panes.splice(i, 1);
     if (h.focused?.pane === target) h.focused = { ...h.focused, pane: null, terminal: null };
+  } else if (name === "tab.new" && a.mod) {
+    // (B1) A mod tab: a new tab at the end of the space (Herdr's tab.new with mod and props), its one pane the mod's.
+    const sp = (h.spaces ?? []).find(x => x.id === (a.space ?? h.focused?.space));
+    if (!sp) throw hostError("run", `tab.new: no space ${JSON.stringify(a.space ?? null)}`);
+    const tab = `tb${++paneSerial}`;
+    (sp.tabs ??= []).push({ id: tab, index: sp.tabs.length + 1, name: a.name ?? String(sp.tabs.length + 1), active: false });
+    const p = { pane: `p${++paneSerial}`, terminal: null, mod: a.mod, tab, title: a.mod, name: null, focused: true, zoomed: false, props: a.props ?? null };
+    h.panes.push(p);
+    (h.newTabs ??= []).push({ space: sp.id, tab, pane: p.pane });
   } else if (name === "pane.focus" && a.pane != null) {
     const i = find(a.pane);
     if (i < 0) throw hostError("run", `pane.focus: no pane ${JSON.stringify(a.pane)}`);
@@ -435,6 +446,7 @@ export function exec(command, args = [], opts = {}) {
   const limit = Math.min(t ?? 30000, 600000);
   const rec = { command, args, opts, view: h.copy, limit, timedOut: false };
   h.execs.push(rec);
+  h.events.push(`exec ${args.join(" ")}`);
   if (!(h.core && command === `${h.home}/.local/bin/comet-core`)) {
     // (comet's checks run only comet-core: noErrors() fails on any other.)
     (h.foreign ??= []).push(rec);
