@@ -6,28 +6,10 @@
   "// The pill's text: its name's own size, never under PILL_MIN"
  ],
  [
-  "L1 trails under every name again",
-  "draw.js",
-  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n",
-  "  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n"
- ],
- [
-  "L2 trails under the file boxes' names",
-  "draw.js",
-  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n",
-  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n"
- ],
- [
-  "L3 outside boxes' names over the trails",
-  "draw.js",
-  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n",
-  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n"
- ],
- [
-  "L4 folders' names over the trails",
-  "draw.js",
-  "  for (const c of cards) kids.push(...cardTop(c, V));\n  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n",
-  "  for (const b of boxes) kids.push(...boxTop(b, V));\n  for (const b of oboxes) kids.push(...boxTop(b, V));\n  // The trails over every name, meter, count and icon (nothing hides a line), under the circles.\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  for (const c of cards) kids.push(...cardTop(c, V));\n"
+  "L1 the tails under the map's parts again",
+  "canvas.js",
+  ".w(L.w * z).h(L.h * z).child(part.world);",
+  ".w(L.w * z).h(L.h * z).child(part.tails ?? div()).child(part.world);"
  ],
  [
   "L5 names with a text background again",
@@ -36,10 +18,10 @@
   ".text_size(NAME * z)\n      .text_bg(TILE_BG).child(name);"
  ],
  [
-  "L6 at its own size the circles under the trails",
+  "L6 at its own size the circles under the tails",
   "draw.js",
-  "  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n  // (Drawn at its own size, as the map was before the canvas: the circles too.)\n  if (!ui.view) kids.push(circlesContent(L, ui));\n",
-  "  // (Drawn at its own size, as the map was before the canvas: the circles too.)\n  if (!ui.view) kids.push(circlesContent(L, ui));\n  for (const t of L.trails) kids.push(...trailEls(t, L, V));\n"
+  "  if (!ui.view) kids.push(tailsContent(L, ui), circlesContent(L, ui));",
+  "  if (!ui.view) kids.push(circlesContent(L, ui), tailsContent(L, ui));"
  ],
  [
   "L7 no pill on hover",
@@ -122,8 +104,8 @@
  [
   "L20 the light under the ties",
   "canvas.js",
-  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.light).child(part.circles));",
-  ".child(part.world).child(part.light);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.circles));"
+  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
+  ".child(part.world).child(part.light);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.circles));"
  ],
  [
   "L21 the pill kept after the pointer leaves",

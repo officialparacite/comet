@@ -188,7 +188,7 @@
  [
   "M31 the canvas's ties over the circles",
   "canvas.js",
-  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.light).child(part.circles));",
+  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
   ".child(part.world).child(part.light).child(part.circles);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer);"
  ],
  [

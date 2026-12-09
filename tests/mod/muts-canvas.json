@@ -314,8 +314,8 @@
  [
   "the circles not drawn again",
   "canvas.js",
-  "if (what.world) { part?.world?.set_props(key); part?.circles?.set_props(key); }",
-  "if (what.world) { part?.world?.set_props(key); }"
+  "if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key);",
+  "if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key);"
  ],
  [
   "the light not drawn again",
@@ -480,10 +480,10 @@
   "    const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked)];"
  ],
  [
-  "a core's size forgets far out",
+  "a head's size forgets far out",
   "canvas.js",
-  "    const half = 11 * U * D.k / z;",
-  "    const half = 11 * U;"
+  "const r = c.r ?? 11 * U, half = r * Math.max(D.k, 8 / (2 * r)) / z;",
+  "const r = c.r ?? 11 * U, half = r;"
  ],
  [
   "tags of tagless circles found",
@@ -710,8 +710,8 @@
  [
   "the light over the circles",
   "canvas.js",
-  "      el = el.child(layer.child(part.light).child(part.circles));",
-  "      el = el.child(layer.child(part.circles).child(part.light));"
+  "el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
+  "el = el.child(layer.child(part.tails ?? div()).child(part.circles).child(part.light));"
  ],
  [
   "the zoom's figure never",
@@ -888,18 +888,6 @@
   "  if (b.count) {"
  ],
  [
-  "trail lines 1 px far out",
-  "draw.js",
-  "export const widthOf = (d, V) => Math.max(1.2, d * V.z);",
-  "export const widthOf = (d, V) => Math.max(1, d * V.z);"
- ],
- [
-  "every trail step built",
-  "draw.js",
-  "    if (!stepIn(V, s.x0, s.y0, s.cx, s.cy, s.x1, s.y1)) continue;\n",
-  ""
- ],
- [
   "a tag below sits lower",
   "draw.js",
   "  const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 30) * U - 13 * U;",
@@ -914,8 +902,8 @@
  [
   "glow rings far out",
   "draw.js",
-  "  if (run && !outsider && V.glows) kids.push(",
-  "  if (run && !outsider) kids.push("
+  "  if (run && !outsider && V.glows && !c.dim) kids.push(",
+  "  if (run && !outsider && !c.dim) kids.push("
  ],
  [
   "springs while zooming",
@@ -932,14 +920,14 @@
  [
   "circles in the world too",
   "draw.js",
-  "  if (!ui.view) kids.push(circlesContent(L, ui));",
-  "  kids.push(circlesContent(L, ui));"
+  "  if (!ui.view) kids.push(tailsContent(L, ui), circlesContent(L, ui));",
+  "  kids.push(tailsContent(L, ui), circlesContent(L, ui));"
  ],
  [
   "the picked circle under the rest (drawn)",
   "draw.js",
-  "  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V));\n  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V));",
-  "  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V));\n  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V));"
+  "  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam));\n  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam));",
+  "  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam));\n  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam));"
  ],
  [
   "a folded folder not lit",
@@ -1004,8 +992,8 @@
  [
   "the circles at 100% always",
   "main.js",
-  "    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view() }) : div();",
-  "    return this.L ? circlesContent(this.L, { act: null, sel: this.sel }) : div();"
+  "circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() })",
+  "circlesContent(this.L, { act: null, sel: this.sel, focus: this.canvas.focus() })"
  ],
  [
   "j k: the view never follows",

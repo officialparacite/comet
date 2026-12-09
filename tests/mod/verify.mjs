@@ -650,9 +650,12 @@ const famSpace = riftSpace();
       const d = c.tail.dense, back = ds.length;
       assert(back > 0);
     }
+    if (ds.length > 3) assert(ds[0].r > ds.at(-1).r, `${c.pr.name}: the dots by the head bigger than its oldest`);
     const mine = dots.filter(n => opv(n, "bg") === c.color);
     assert(mine.length >= ds.length, `${c.pr.name}: its dots in its hue`);
-    assert(near(Math.hypot(ds[0].x - c.x, ds[0].y - c.y), CM.DOT_GAP, 1.5), `${c.pr.name}: the first dot 10 px back from the head`);
+    // (10 px of arc length apart: the mockup's; straight across, a little less where the path bends.)
+    assert(near(Math.hypot(ds[0].x - c.x, ds[0].y - c.y), 10 * U, 1.5), `${c.pr.name}: the first dot 10 px back from the head`);
+    for (let i = 1; i < ds.length; i++) assert(Math.hypot(ds[i].x - ds[i - 1].x, ds[i].y - ds[i - 1].y) <= 10 * U + 1e-6, `${c.pr.name}: a dot every 10 px`);
   }
   // Back to lines.
   w.core.settings.trail_style = "lines";
@@ -670,6 +673,10 @@ const famSpace = riftSpace();
   // tail, its name to its right; an agent's own terminal shell gets no comet (the agent stands for it); a shell
   // whose processes touched nothing in the space gets none.
   const at = FAM.at, P = JSON.parse(JSON.stringify(FAM));
+  // (kiro read a.rs before b.rs: a tail of two files, gone once it rests.)
+  P.procs.find(p => p.name === "kiro").trail = [["src/a.rs", at - 1500], ["src/b.rs", at - 500]];
+  // (kiro's terminal shell touched a file of its own: still no comet.)
+  Object.assign(P.procs.find(p => p.name === "bash" && p.parent == null && p.agent === "kiro"), { at: "src/c.rs", trail: [["src/c.rs", at - 200]] });
   P.procs.push({ ...P.procs.find(p => p.name === "zsh"), id: "9000@1796731729000", pid: 9000, terminal: "t4" },
     { ...P.procs.find(p => p.name === "nvim"), id: "9000@1796731729000/ls", pid: 9001, name: "ls", parent: "9000@1796731729000", terminal: "t4", at: "~/.gitconfig", trail: [["~/.gitconfig", at - 5000]] });
   const w = await world({ pics: [P], claim: false });
@@ -678,7 +685,7 @@ const famSpace = riftSpace();
   const anchorY = path => { const b = L.where(path); return b.y + b.h - 26 * U; };
   assert(L.frame.x === GUT && L.band.x === GUT && L.boxes.every(b => b.x >= GUT) && L.oboxes.every(b => b.x >= GUT), "the frame, the band and every box right of the strip");
   const kiro = byName(L, "kiro")[0], zsh = byName(L, "zsh"), nvim = byName(L, "nvim")[0];
-  assert(!kiro.rest && kiro.x > GUT, "kiro touched b.rs half a second ago: on its file, not resting");
+  assert(!kiro.rest && kiro.x > GUT && kiro.tail, "kiro touched b.rs half a second ago: on its file with its tail, not resting");
   assert.equal(zsh.length, 1, `one zsh comet: the one whose nvim touched the space, not t4's whose ls touched only ~/.gitconfig (${zsh.map(c => c.id)})`);
   assert(zsh[0].pr.terminal === "t2" && zsh[0].rest && zsh[0].x === GUT / 2 && near(zsh[0].y, anchorY("src/b.rs"), 1e-9), "t2's shell rests in the strip, level with b.rs (nvim's file: it touched none itself)");
   assert(!zsh[0].tail && !L.trails.some(x => x.id === zsh[0].id), "resting: no tail");
