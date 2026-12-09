@@ -258,10 +258,17 @@ function circleEl(c, act, sel, V = AT_100) {
       .overflow_hidden().text_size(12 * U * z).font_weight(600).text_color(color).opacity(run ? 1 : 0.55).child(fit(shown(c.pr.name), 12 * U, t.w - 10 * U)),
     me, 10, act, `tag:${c.id}`));
   }
+  // (Part B2, until part A1's drawing: its own files folded into it, a "+N" under it; where shown comets came from,
+  // the whole circle dim.)
+  if (c.own?.count && V.bubble) kids.push(div().id(`own:${c.id}`).absolute().left(Rq - 20 * U * q).top(Rq + 13 * U * q).w(40 * U * q).flex().justify_center()
+    .text_size(10 * U * q).font_weight(700).text_color(alpha(color, 0.85)).child(`+${num(c.own.count)}`));
   let el = div().id(c.id).absolute().left(c.x * z - Rq).top(c.y * z - Rq).size(2 * Rq);
+  if (c.dim) el = el.opacity(DIM_HEAD);
   if (V.springs) el = el.spring("left", { response: 200, damping: 1 }).spring("top", { response: 200, damping: 1 });
   return el.children(kids);
 }
+// (Part B2) A dim head's opacity (where shown comets came from), until part A1's drawing.
+export const DIM_HEAD = 0.35;
 // Whether circle C (with its glow and tag) is in the region view V builds.
 const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
 

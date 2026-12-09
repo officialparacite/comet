@@ -4718,6 +4718,15 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.notEqual(opv(find(), "border_color"), RED, "good again");
   await w.key("escape");
   await w.key("escape");
+  // (Until part A1's drawing: where the shown comets came from, a dim head; a comet's own files, a "+N" under it.)
+  await w.key("f", { key_char: "f" });
+  for (const ch of "^rustc$") await w.key(ch, { key_char: ch });
+  await w.key("escape");
+  const dimC = m.L.circles.find(c => c.dim && c.pr.name === "cargo"), ownC = m.L.circles.find(c => c.own);
+  assert(dimC && opv(w.byId(dimC.id), "opacity") === w.mod.draw.DIM_HEAD, `cargo, where rustc came from: a dim head (${m.L.circles.map(c => c.pr.name + (c.dim ? " dim" : ""))})`);
+  assert(m.L.circles.filter(c => !c.dim).every(c => !has(w.byId(c.id), "opacity")), "the shown ones not dimmed so");
+  assert(ownC && text(w.byId(`own:${ownC.id}`)) === `+${ownC.own.count}`, `${ownC?.pr.name}: its own files' count, +${ownC?.own.count}`);
+  await w.key("escape");
   // The kind chips: the boxes' icons; a click shows that kind alone, again all; ⌘-click adds or removes.
   const icons = ["read", "write", "new", "gone"].map(k => opv(svgOf(w.byId(`top-kind:${k}`)), "src"));
   assert.deepEqual(icons, ["mods/comet/icons/eye.svg", "mods/comet/icons/pencil.svg", "mods/comet/icons/plus.svg", "mods/comet/icons/close.svg"], "eye, pencil, plus, ✕");
