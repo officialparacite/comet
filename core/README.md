@@ -158,9 +158,12 @@ own). Timings: `$COMET_RENEW_MS` (20000), `$COMET_IDLE_MS` (25000), `$COMET_MAIN
 `$COMET_LISTING_MS` (5000: how long past its wait `next` waits for a folder still being listed),
 `$COMET_PROBE_MS` (8000), `$COMET_LOCK_WAIT_MS` (10000: how long a starting serve waits for the
 pipe lock), and for tests `$COMET_SLOW_LISTING_MS` (each listing that much slower),
-`$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that much slower) and `$COMET_LIST_NODES`,
-`$COMET_LIST_PER_FOLDER`, `$COMET_LIST_ENTRIES` (the listing's caps, smaller); `$COMET_ROOT_UID`
-(0) is who doctor counts as root, `$COMET_LAUNCHCTL` (`/bin/launchctl`) the launchctl it asks.
+`$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that much slower), `$COMET_LIST_NODES`,
+`$COMET_LIST_PER_FOLDER`, `$COMET_LIST_ENTRIES` (the listing's caps, smaller) and
+`$COMET_CLOCK_FILE` (a file holding milliseconds added to serve's wall clock: the clock set back
+or forward, as NTP or the owner may set it; the merger's hold runs on a clock that never steps);
+`$COMET_ROOT_UID` (0) is who doctor counts as root, `$COMET_LAUNCHCTL` (`/bin/launchctl`) the
+launchctl it asks.
 
 `tests/live-check.sh` (the repo's) runs serve on the real pipes during a real cargo test, for
 phase 2's live check. `tests/agent-check.sh` checks the launch agent once it's installed:

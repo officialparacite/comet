@@ -46,8 +46,36 @@ pub struct Batch {
 /// A line that grew this long without ending is dropped.
 const LONGEST: usize = 16 << 20;
 
+/// The wall clock, nanoseconds since 1970: the clock eslogger's times are
+/// on, which NTP or the owner may set back or forward. Tests set it:
+/// `$COMET_CLOCK_FILE` names a file holding milliseconds added to it (read
+/// again at most every 20 ms), as setting the Mac's clock would.
 pub fn now_ns() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0)
+    let real = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0);
+    real + clock_shift_ns()
+}
+
+/// What `$COMET_CLOCK_FILE` adds to the wall clock (0 without it).
+fn clock_shift_ns() -> i64 {
+    use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
+    static FILE: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
+    static SHIFT: Mutex<(Option<Instant>, i64)> = Mutex::new((None, 0));
+    let Some(file) = FILE.get_or_init(|| std::env::var_os("COMET_CLOCK_FILE").map(Into::into)) else { return 0 };
+    let Ok(mut s) = SHIFT.lock() else { return 0 };
+    if s.0.is_none_or(|t| t.elapsed() >= Duration::from_millis(20)) {
+        let ms = std::fs::read_to_string(file).ok().and_then(|t| t.trim().parse::<i64>().ok()).unwrap_or(0);
+        *s = (Some(Instant::now()), ms.saturating_mul(crate::time::NS_PER_MS));
+    }
+    s.1
+}
+
+/// A clock that never steps: nanoseconds since comet-core first looked at
+/// it, going on whatever the wall clock does (live, the merger's hold runs
+/// on it; it stands still while the Mac sleeps, as Rust's Instant does).
+pub fn mono_ns() -> i64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_nanos() as i64
 }
 
 /// Opens pipe `path` to read, at once, and reads it on a thread of its own,

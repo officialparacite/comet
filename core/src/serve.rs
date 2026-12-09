@@ -15,14 +15,15 @@
 //!   and each folded folder a monitor unfolds, read on one of its own.
 //!
 //! Between messages it lets the merged events out by time (the 50 ms hold,
-//! as replay does), answers the `next` calls waiting, makes, renews and
-//! removes the want files (a reader on the pipe first, then the want file),
-//! reloads settings.json and always.json when they change, and keeps memory
-//! bounded (its channels hold a few batches: a slow engine slows the pipes'
-//! readers, and eslogger's drops show in `missed`). On TERM, INT or HUP it
-//! removes its want files and its socket. It logs errors only, on stderr,
-//! and never a path. One serve runs a state folder (a lock in it), and one
-//! reads the watcher's pipes (a lock on its user/).
+//! as replay does, on a clock that never steps: merge.rs), answers the
+//! `next` calls waiting, makes, renews and removes the want files (a reader
+//! on the pipe first, then the want file), reloads settings.json and
+//! always.json when they change, and keeps memory bounded (its channels
+//! hold a few batches: a slow engine slows the pipes' readers, and
+//! eslogger's drops show in `missed`). On TERM, INT or HUP it removes its
+//! want files and its socket. It logs errors only, on stderr, and never a
+//! path. One serve runs a state folder (a lock in it), and one reads the
+//! watcher's pipes (a lock on its user/).
 use crate::engine::{Config, Engine};
 use crate::err::{io, Code, Error, Result};
 use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, SnapTerminal};
@@ -30,7 +31,7 @@ use crate::listing::{Level, Limits, Listing, Progress, State};
 use crate::merge::{Gaps, Merger, WINDOW_NS};
 use crate::paths::{self, Paths, PIPES};
 use crate::picture::Picture;
-use crate::pipes::{self, now_ns, Batch, Job};
+use crate::pipes::{self, mono_ns, now_ns, Batch, Job};
 use crate::proto::{Request, DEADLINE, MAX_CONNECTIONS, MAX_REQUEST, MAX_WAIT};
 use crate::settings::{Always, Places, Platform, Settings};
 use crate::time::NS_PER_S;
@@ -868,12 +869,12 @@ impl Server {
 
     /// A pipe's batch: taken in its number's order, its events merged. They
     /// wait in the merger from now (not from when the reader read them, which
-    /// a backlog of batches would eat into).
+    /// a backlog of batches would eat into), on a clock that never steps.
     fn batch(&mut self, b: Batch) {
         if !self.timing.slow_batch.is_zero() {
             std::thread::sleep(self.timing.slow_batch);
         }
-        let at = now_ns();
+        let at = mono_ns();
         let p = &mut self.pipes[b.pipe];
         p.early.insert(b.n, b);
         while let Some(b) = p.early.remove(&p.next_n) {
@@ -882,7 +883,9 @@ impl Server {
             if let Some(c) = b.complaint {
                 p.complaint = Some(c);
             }
-            let sec = b.arrived.div_euclid(NS_PER_S);
+            // The rate's seconds by the same clock: one set back doesn't
+            // count a minute twice.
+            let sec = at.div_euclid(NS_PER_S);
             match p.secs.back_mut() {
                 Some(x) if x.0 == sec => x.1 += b.events.len() as u32,
                 _ => p.secs.push_back((sec, b.events.len() as u32)),
@@ -1070,7 +1073,7 @@ impl Server {
     fn step(&mut self) {
         let wall = now_ns();
         let mut ready = Vec::new();
-        self.merger.ready_live(wall, &mut ready);
+        self.merger.ready_live(mono_ns(), &mut ready);
         for e in &ready {
             self.engine.take(e);
         }

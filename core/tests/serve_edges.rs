@@ -842,3 +842,42 @@ fn the_socket_takes_short_lines_from_a_few_clients_that_keep_up() {
     }
     assert!(f.stop().success());
 }
+
+// ------------------------------------------------------------ the clock set back
+
+/// Found by part L, fixed at the merge: the wall clock set back an hour
+/// (NTP, or the owner) while events wait in the merger's 50 ms hold. They
+/// come out once they've waited, not when the clock catches up an hour
+/// later, and lines after the step come out too; the picture shows both (its
+/// seq grows on the stepped-back clock). `$COMET_CLOCK_FILE` sets serve's
+/// wall clock; each batch takes the engine 1 s here, so the step lands
+/// between the first batch going into the hold and the engine letting it out.
+#[test]
+fn events_waiting_when_the_clock_is_set_back_come_out_as_ever() {
+    let mut f = Fake::new("edges-clock-back");
+    let clock = f.root.join("clock-shift");
+    std::fs::write(&clock, "0").unwrap();
+    f.start_with(&[("COMET_CLOCK_FILE", clock.to_str().unwrap()), ("COMET_SLOW_BATCH_MS", "1000")]);
+    let p = f.next(&["--wait", "3"]);
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    let hour = 3_600_000;
+    let start = now_ms() - 500;
+    let first = f.program(SHELL, f.shell_start, 4700, start, "/bin/cat", &[("src/a.rs", false)]);
+    let t = Instant::now();
+    f.watcher("events.pipe", &first);
+    std::thread::sleep(Duration::from_millis(300));
+    // A line from after the step (its time an hour earlier), while the engine
+    // still takes the first batch.
+    let b = f.proj.join("src/b.rs").display().to_string();
+    let after = line_at(f.seq(), now_ms() - hour, 4700, SHELL, start, "/bin/cat", json!({"open": {"fflag": 1, "file": {"path": b, "stat": {"st_mode": 33188}}}}));
+    f.watcher("events.pipe", &[after]);
+    // The step: the first batch is in the hold (it went in at ~1 s), the
+    // engine takes the second one (until ~2 s).
+    std::thread::sleep(Duration::from_millis(1_500).saturating_sub(t.elapsed()));
+    std::fs::write(&clock, (-hour).to_string()).unwrap();
+    let did = |q: &Value, file: &str| find(q, file).and_then(|e| e["did"].as_str()).unwrap_or("").to_string();
+    let q = f.next_until(&p, |q| did(q, "src/a.rs") == "read" && did(q, "src/b.rs") == "read");
+    assert!(circle(&q, "cat").is_some(), "{q}");
+    wait_for("the merger let everything out", Duration::from_secs(3), || f.status()["merging"] == 0);
+    assert!(f.stop().success());
+}
