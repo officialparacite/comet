@@ -233,11 +233,11 @@ const famSpace = riftSpace();
   await w.hover(`core:${spot.id}`, false);
   // The top bar's parts.
   const top = async (id, want, right) => { await w.hover(id); const s = text(w.byId("hint-text")); assert(want.test(s), `${id}: ${s}`); if (right) assert(hintText().endsWith(right), `${id}: ${hintText()}`); await w.hover(id, false); };
-  await top("top-alerts", /^1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "show the newest  a");
+  await top("top-alerts", /^1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "show the newest  !");
   await top("top-missed", /^missed 120: the watcher dropped that many events because comet-core fell behind/);
-  await top("top-mark", /^Watched all the time: off · rift is watched only while this monitor is open$/, "turn it on  w");
-  await top("top-gear", /^comet's settings/, "open  o");
-  await top("top-back", /^Back to RAM$/, "go back  ^b M");
+  await top("top-mark", /^Watched all the time: off · rift is watched only while this monitor is open$/, "turn it on  W");
+  await top("top-gear", /^comet's settings/, "open  ,");
+  await top("top-back", /^Back to RAM$/, "go back  q");
   await top("band", /^Outside rift: files outside the project · 14,920 reads of the system's own files aren't drawn$/);
   // Families: other agents in the order their terminals appeared (claude, the first after Kiro), a process from outside the space gray, without a trail.
   const L2 = w.monitor().L, col = name => L2.circles.find(c => c.pr.name === name);
@@ -608,7 +608,7 @@ const famSpace = riftSpace();
   assert.equal(own.stdout.trim(), String(own.pid), "the editor takes sh's place (exec), so quitting it ends the tab");
   // a and the alert count: the newest alert's file.
   await w.key("escape");
-  await w.key("a");
+  await w.key("!", { key_char: "!" });
   assert.equal(m.sel, "out:~/.ssh/id_ed25519", "a: the newest alert's file");
   const two = JSON.parse(JSON.stringify(FAM));
   two.seq += 1;
@@ -617,23 +617,23 @@ const famSpace = riftSpace();
   w.core.push(two);
   await w.frame();
   await w.key("escape");
-  await w.key("a");
+  await w.key("!", { key_char: "!" });
   assert.equal(m.sel, "out:~/.gitconfig", "of several alerts, the newest");
   await w.key("escape");
   await w.click("top-alerts");
   assert.equal(m.sel, "out:~/.gitconfig", "a click on the alert count does the same");
-  // o and the gear: comet's settings.
+  // , and the gear: comet's settings.
   w.h.overlays.length = 0;
-  await w.key("o");
+  await w.key(",", { key_char: "," });
   await w.click("top-gear");
   assert.equal(w.h.overlays.length, 2);
   for (const o of w.h.overlays) assert.deepEqual([o.mod, o.kind, o.props.role], ["comet", "dialog", "settings"]);
-  // w and the mark: watched all the time, on and off (comet-core always ID on|off). The mark changes at once,
+  // W and the mark: watched all the time, on and off (comet-core always ID on|off). The mark changes at once,
   // before comet-core answers, and a picture made before the engine read the change doesn't turn it back.
   // The mark is a pin (the crossed-out eye is the outside band's), lit (cyan) while watched all the time.
   const mark = () => { const icon = w.byId("top-mark").kidsResolved[0]; assert.equal(opv(icon, "src"), "mods/comet/icons/pin.svg");
     return opv(icon, "text_color") === "#6fe3d3" && opv(w.byId("top-mark"), "bg") !== "#00000000" ? "on" : opv(icon, "text_color") === "#6f9a7e" ? "off" : "?"; };
-  w.fire(w.tree().root, "on_key_down", { key: "w", keystroke: "w", modifiers: { shift: false, control: false, alt: false, platform: false, function: false } });
+  w.fire(w.tree().root, "on_key_down", { key: "w", keystroke: "shift-w", key_char: "W", modifiers: { shift: true, control: false, alt: false, platform: false, function: false } });
   w.draw();
   assert.equal(mark(), "on", "the mark lit at once: watched all the time");
   await w.frame();
@@ -1264,7 +1264,7 @@ const plainHint = w => { const s = text(w.byId("comet-hint")) + text(w.byId("map
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor();
   w.core.sleep.always = 34000;
-  await w.key("w");
+  await w.key("shift-w", { key: "w", key_char: "W", modifiers: { shift: true } });
   assert.equal(m.always, true, "lit at once");
   await S.advance(1000);
   assert.equal(m.always, true, "and while comet-core is asked");
@@ -1361,8 +1361,8 @@ const plainHint = w => { const s = text(w.byId("comet-hint")) + text(w.byId("map
   await w.hover("top-mark");
   assert.equal(text(w.byId("hint-text")), "rift is on another machine: comet watches this machine's spaces only", "its mark says so");
   await w.hover("top-mark", false);
-  await w.key("w");
-  assert(!w.core.calls.some(c => c[0] === "always") && text(w.byId("hint-text")) === "comet watches this machine's spaces only", "w asks nothing");
+  await w.key("shift-w", { key: "w", key_char: "W", modifiers: { shift: true } });
+  assert(!w.core.calls.some(c => c[0] === "always") && text(w.byId("hint-text")) === "comet watches this machine's spaces only", "W asks nothing");
   await S.closeCopy(w.root);
   assert.deepEqual(w.core.seen, [], "no seen for it");
   noErrors(w);
@@ -2047,7 +2047,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
 {
   const w = await world({ pics: [CAT] });
   await w.frame();
-  await w.key("o");
+  await w.key(",", { key_char: "," });
   const spec = w.h.overlays.at(-1);
   // The window is another copy of the mod, with the props openOverlay gave it.
   const win = S.open(w.mod.main.default, spec.props);
@@ -2507,12 +2507,12 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   w.h.shared.set(`comet.view.${RIFT}.pane`, { zoom: 1, x: 0, y: 0 });
   await w.hover("top-close");
   assert(text(w.byId("hint-text")).startsWith("Close the monitor for rift: comet stops watching it (unless it's watched all the time)"), text(w.byId("hint-text")));
-  assert(text(w.byId("comet-hint")).endsWith("click  close it  q"));
+  assert(text(w.byId("comet-hint")).endsWith("click  close it  Q"));
   await w.hover("top-close", false);
   assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/a.rs", nest: m.nav.nest }, "the place, as it changed");
   w.h.ran.length = 0;
-  await w.key("q", { key_char: "q" });
-  assert.deepEqual(w.core.calls.filter(c => c[0] === "close"), [["close", "--space", RIFT]], "q: close --space ID");
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  assert.deepEqual(w.core.calls.filter(c => c[0] === "close"), [["close", "--space", RIFT]], "Q: close --space ID");
   assert.deepEqual(w.h.shared.get("comet.open").spaces, [], "comet.open from close's answer: no space open");
   assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: m.nav.nest }, "the place forgotten but the nesting");
   assert(w.h.shared.get(`comet.view.${RIFT}.layout`) === null && w.h.shared.get(`comet.view.${RIFT}.pane`) === null, "the view's keys removed");
@@ -2553,9 +2553,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(m.state === "ok" && m.L && m.nav.noOpen, "drawn all the same");
   assert(w.core.refused.some(c => c[0] === "open") && !w.core.calls.slice(1).some(c => c[0] === "open"), "open asked once");
   w.h.ran.length = 0;
-  await w.key("q", { key_char: "q" });
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
-  assert(!w.core.calls.some(c => c[0] === "close") && w.h.ran.some(x => x.name === "layout.switch"), "q: back, no close asked");
+  assert(!w.core.calls.some(c => c[0] === "close") && w.h.ran.some(x => x.name === "layout.switch"), "Q: back, no close asked");
   noErrors(w);
 }
 {
@@ -2777,7 +2777,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   noErrors(w);
 }
 {
-  // q in a pane closes the monitor: close --space ID, then every pane comet.panes names for that space (this
+  // Q (or the ✕) in a pane closes the monitor: close --space ID, then every pane comet.panes names for that space (this
   // one last), their entries dropped (and one whose pane is gone); another space's pane stays.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
     { pane: "p51", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false },
@@ -2812,7 +2812,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   await w.key("escape");
   assert(text(w.byId("hint-text")).startsWith("Click the terminal to type there"), text(w.byId("hint-text")));
   noErrors(w);
-  pass("the pane form and docking: | and the dock button split the pane the owner was in (props {space, dock: a token}), record it in comet.panes, give the keyboard back to it and switch back (one pane per space a tab: that pane gets the keyboard instead); a pane shows its own space, a smaller top bar (⤢, no ← RAM, the path clear of Herdr's grip), takes the keyboard only when clicked, shows the Inspector over the map on a click (i shows or hides it, its ✕ and Esc hide it, Esc then clears the pick, then gives the keyboard back to the pane it's beside); off screen it asks nothing, back it asks at once; its monitor closed elsewhere (space.open false, or comet.open without it and open agreeing) it closes itself by its id; q closes the monitor and every pane comet.panes names for it, never a bare pane.close");
+  pass("the pane form and docking: | and the dock button split the pane the owner was in (props {space, dock: a token}), record it in comet.panes, give the keyboard back to it and switch back (one pane per space a tab: that pane gets the keyboard instead); a pane shows its own space, a smaller top bar (⤢, no ← RAM, the path clear of Herdr's grip), takes the keyboard only when clicked, shows the Inspector over the map on a click (i shows or hides it, its ✕ and Esc hide it, Esc then clears the pick, then gives the keyboard back to the pane it's beside); off screen it asks nothing, back it asks at once; its monitor closed elsewhere (space.open false, or comet.open without it and open agreeing) it closes itself by its id; Q closes the monitor and every pane comet.panes names for it, never a bare pane.close");
 }
 
 // ---- the keys' table (keys.js) and a space comet-core can't measure (part M2) ------------------------------
@@ -2829,19 +2829,33 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   await press("shift-\\", "|", { shift: true });
   assert.deepEqual(ran, ["fewer", "more", "dock"], "<, > and | by the character typed");
   ran.length = 0;
-  for (const [ks, ch] of [["j"], ["k"], ["down"], ["up"], ["]"], ["["], ["l"], ["h"], ["right"], ["left"], ["enter", "\n"], ["w"], ["o"], ["a"], ["escape"]]) await press(ks, ch ?? (ks.length === 1 ? ks : undefined));
-  assert.deepEqual(ran, ["next", "prev", "next", "prev", "circleNext", "circlePrev", "into", "up", "into", "up", "open", "watch", "settings", "alert", "escape"]);
+  for (const [ks, ch] of [["j"], ["k"], ["down"], ["up"], ["]"], ["["], ["l"], ["h"], ["right"], ["left"], ["enter", "\n"], ["o"], ["escape"]]) await press(ks, ch ?? (ks.length === 1 ? ks : undefined));
+  assert.deepEqual(ran, ["next", "prev", "next", "prev", "circleNext", "circlePrev", "into", "up", "into", "up", "open", "open", "escape"]);
+  ran.length = 0;
+  // The owner's keys (contract ~20:20) as Herdr reports them on the Mac and on Linux (GPUI parse_keystroke,
+  // keystroke_from_xkb): a ⇧ letter as the key with ⇧ held, with its character or without one; ! and , as their
+  // characters, or as keystrokes of their own (GPUI drops the ⇧ there); Caps Lock's Q (no ⇧) is q.
+  for (const [ks, ch, mods] of [["shift-w", "W", { shift: true }], ["shift-w", undefined, { shift: true }], ["!", "!"], ["!", undefined], [",", ","], [",", undefined],
+    ["q", "q"], ["q", "Q"]]) await press(ks, ch, mods);
+  assert.deepEqual(ran, ["watch", "watch", "alert", "alert", "settings", "settings", "back", "back"], `W, ! and , typed or shifted; q back, Caps Lock or not: ${ran}`);
+  // (W's words on the hint line go after their 6 s.)
+  await S.advance(6500);
+  await w.frame();
+  ran.length = 0;
+  await press("shift-q", undefined, { shift: true });
+  assert.deepEqual(ran, ["close"], "Q without its character: close");
   ran.length = 0;
   await press("i", "i");
   assert.deepEqual(ran, [], "i is a pane's key");
   const r = await press("cmd-j", "j", { platform: true });
   assert(!r.stopped && !ran.length, "chords with ⌘ go on to Herdr");
-  const r2 = await press("q", "q");
-  assert(r2.stopped && ran.join() === "close", "q closes");
+  ran.length = 0;
+  const r2 = await press("shift-q", "Q", { shift: true });
+  assert(r2.stopped && ran.join() === "close", "Q closes");
   // The hint line's keys: the table's, the layout's and a pane's.
   const { barKeys, KEYS } = w.mod.keys;
-  assert.deepEqual(barKeys("layout").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "|", "q", "w", "o", "a", "esc", "^b M"]);
-  assert.deepEqual(barKeys("pane").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "i", "q", "w", "o", "a", "esc"]);
+  assert.deepEqual(barKeys("layout").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "|", "q", "Q", "W", ",", "!", "esc"]);
+  assert.deepEqual(barKeys("pane").map(x => x[0]), ["j k", "l h", "g s", "[ ]", "< >", "+ -", "0", "\u23ce", "i", "q", "Q", "W", ",", "!", "esc"]);
   for (const x of KEYS) assert(m.does[x.does], `${x.does}: an action the monitor has`);
   assert(text(w.byId("comet-hint")).includes("< >nesting"), `the hint line lists them: ${text(w.byId("comet-hint"))}`);
   noErrors(w);
@@ -2881,6 +2895,60 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   pass("the keys' table: every key runs its entry, spelled as typed (< > | from their characters, whatever shift does), ⌘ chords left to Herdr, i only in a pane; the hint line lists the table's keys per form; a home space (space.depth null): the nesting starts at 1, > opens a level at a time while there are more folders, the guarded folders stay folded until entered");
 }
 
+// ---- the owner's keys (contract.md ~20:20): q back without closing, Q closes, W, !, , and o -------------------
+{
+  // q in the monitor's own layout goes back (to RAM, as ^b M and ← RAM), closing nothing; its words say so.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor();
+  await w.hover("top-close");
+  assert(text(w.byId("hint-text")).endsWith("\u2190 RAM and q leave it open") && text(w.byId("comet-hint")).endsWith("click  close it  Q"), text(w.byId("comet-hint")));
+  await w.hover("top-close", false);
+  w.h.ran.length = 0;
+  const r = await w.key("q", { key_char: "q" });
+  assert(r.stopped && w.h.ran.some(x => x.name === "layout.switch" && x.args.name === "ram"), "q: back to RAM");
+  assert(!w.core.calls.some(c => c[0] === "close") && !m.nav.done, "q closes nothing");
+  // o opens the pick as Enter does: a file in $EDITOR, a folder entered.
+  S.call(w.root, "event", cx => m.select("file:src/a.rs", cx));
+  w.h.ran.length = 0;
+  await w.key("o", { key_char: "o" });
+  assert(w.h.ran.find(x => x.name === "tab.new")?.args.argv.at(-1).endsWith("/src/a.rs"), "o on a file: in $EDITOR");
+  S.call(w.root, "event", cx => m.select("dir:src", cx));
+  await w.key("o", { key_char: "o" });
+  assert.equal(m.nav.folder, "src", "o on a folder: entered");
+  // ! the newest alert, , the settings, W the mark; the words of their parts name them.
+  await w.key("!", { key_char: "!" });
+  assert.equal(m.sel, "out:~/.ssh/id_ed25519", "! picks the newest alert's file");
+  w.h.overlays.length = 0;
+  await w.key(",", { key_char: "," });
+  assert.equal(w.h.overlays.at(-1)?.props?.role, "settings", ", opens comet's settings");
+  // Q closes it: comet-core close, then back.
+  w.h.ran.length = 0;
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  assert(w.core.calls.some(c => c[0] === "close") && w.h.ran.some(x => x.name === "layout.switch"), "Q: closed, then back");
+  noErrors(w);
+}
+{
+  // q in a pane gives the keyboard back to the terminal it's beside (as Esc with nothing left to clear), whatever
+  // is picked, closing nothing; Q closes the monitor from a pane too.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [700, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const m = w.monitor();
+  w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  S.call(w.root, "event", cx => m.select("file:src/a.rs", cx));
+  await w.frame();
+  w.h.ran.length = 0;
+  await w.key("q", { key_char: "q" });
+  assert(w.h.ran.some(x => x.name === "pane.focus" && x.args.pane === "p1"), `q in a pane: the keyboard to the terminal beside it (${w.h.ran.map(x => x.name)})`);
+  assert(m.sel === "file:src/a.rs" && !w.core.calls.some(c => c[0] === "close"), "the pick kept, nothing closed");
+  assert(w.mod.keys.barKeys("pane").some(([k, what]) => k === "q" && what === "back"), "a pane's hint line lists q back (where there's room)");
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.frame();
+  assert(w.core.calls.some(c => c[0] === "close"), "Q in a pane: closed");
+  noErrors(w);
+  pass("the owner's keys (contract ~20:20): q goes back without closing (the layout's to RAM, a pane's keyboard to its terminal), Q closes in both forms, o opens the pick as Enter does, ! the newest alert, , the settings, W the mark; the hint words name them");
+}
+
 // ---- part M2's review: what Herdr does that the first checks didn't model ----------------------------------
 {
   // A press in a pane goes on to Herdr's wrapper around the mod pane, which makes it the focused pane (so ^b x and
@@ -2898,11 +2966,11 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   noErrors(w);
 }
 {
-  // q in the layout: serve answers the next waiting for the space (space.open false) before close's own answer;
+  // Q in the layout: serve answers the next waiting for the space (space.open false) before close's own answer;
   // the copy closing it doesn't open it again.
   const w = await world({ pics: [FAM], claim: true });
   const before = w.core.calls.length;
-  await w.key("q", { key_char: "q" });
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame(30000);
   assert(!w.core.calls.slice(before).some(c => c[0] === "open") && !w.core.open.has(RIFT), `closed, not opened again: ${w.core.calls.slice(before).map(c => c[0])}`);
   noErrors(w);
@@ -3045,8 +3113,8 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   S.call(w.root, "event", cx => m.select("out:~/.ssh/id_ed25519", cx));
   await w.frame();
   assert(!w.byId("comet-insp"));
-  await w.key("a", { key_char: "a" });
-  assert(w.byId("comet-insp"), "a on the part picked: the Inspector");
+  await w.key("!", { key_char: "!" });
+  assert(w.byId("comet-insp"), "! on the part picked: the Inspector");
   const less = JSON.parse(JSON.stringify(FAM));
   less.seq += 1;
   less.outside = less.outside.filter(o => o.path !== "~/.ssh/id_ed25519");
@@ -3203,7 +3271,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   noErrors(w);
 }
 {
-  // q, then the copy ends (q's layout switch ends it): the place stays forgotten (the copy's end writes nothing
+  // Q, then the copy ends (Q's layout switch ends it): the place stays forgotten (the copy's end writes nothing
   // over it); comet.open carries the unseen alerts (RAM's red dot).
   const w = await world({ pics: [FAM], claim: true, start: false });
   w.core.unseen[RIFT] = 2;
@@ -3217,7 +3285,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   await w.frame();
   await w.key("j");
   assert(m.sel && w.h.shared.get(`comet.place.${RIFT}`).sel === null, "(a pick alone waits for the copy's end)");
-  await w.key("q", { key_char: "q" });
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
   await S.closeCopy(w.root);
   assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null }, "forgotten but the nesting, after the copy's end too");
@@ -3236,7 +3304,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   assert(w.monitor().state === "ok" && !w.monitor().nav.opened, "(open failed; the pictures came all the same)");
   w.core.sleep.close = 9500;
   const n = w.core.calls.length;
-  await w.key("q", { key_char: "q" });
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   for (let i = 0; i < 4; i++) { w.core.push({ ...FAM, seq: FAM.seq + 1 + i }); await S.advance(2000); await w.frame(); }
   assert(w.monitor().nav.closing && !w.core.calls.slice(n).some(c => c[0] === "open"), `nothing opened while closing: ${w.core.calls.slice(n).map(c => c[0])}`);
   noErrors(w);

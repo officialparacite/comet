@@ -1,12 +1,14 @@
 // The monitor's keys, in one table (DESIGN.md §13.1, contract.md): what each key does (main.js runs the entry's
 // action), and what the hint line lists while the pointer is on nothing. A change of key is one line here.
-// The owner is still being asked about some (contract.md ~17:20: - w a o clash with RAM's panels, and q); these
-// are the contract's for now.
+// The owner's keys (contract.md, Dec 9 ~20:20): q goes back without closing (to RAM; in a pane, the keyboard to
+// the terminal), Q closes, W watch all the time, ! the newest alert, , the settings, o opens as Enter does.
 // Each entry: { keys, does, bar: [label, words] or null (not listed), form: "both" | "layout" | "pane", mouse: its mouse
 // way (every key has one, DESIGN.md §13.1) }.
-// A key is spelled as typed (typed()): the character when it types one ("<", "|", "j"), else the key's name
-// ("enter", "escape", "down", "left"); two keys with a space between ("g s"). + is the character, whichever key
-// types it (⇧= on one keyboard, a key of its own on another), and = is the + key without ⇧.
+// A key is spelled as typed (typed()): a letter as its key and ⇧ make it ("q", "Q": Herdr says ⇧Q as the key q
+// with ⇧ held and the character Q, or only the first), else the character when it types one ("<", "|", "!", ",",
+// whatever shift does on that keyboard), else the key's name ("enter", "escape", "down", "left"); two keys with a
+// space between ("g s"). + is the character, whichever key types it (⇧= on one keyboard, a key of its own on
+// another), and = is the + key without ⇧.
 export const KEYS = [
   { keys: ["j", "down"], does: "next", bar: ["j k", "box"], form: "both", mouse: "a click on a box" },
   { keys: ["k", "up"], does: "prev", bar: null, form: "both", mouse: "a click on a box" },
@@ -20,19 +22,22 @@ export const KEYS = [
   { keys: ["+", "="], does: "zoomIn", bar: ["+ -", "zoom"], form: "both", mouse: "the zoom control's +, a pinch, \u2318 and scrolling" },
   { keys: ["-"], does: "zoomOut", bar: null, form: "both", mouse: "the zoom control's \u2212, a pinch, \u2318 and scrolling" },
   { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },
-  { keys: ["enter"], does: "open", bar: ["\u23ce", "open"], form: "both", mouse: "a double-click on a file, a click on a folder" },
+  { keys: ["enter", "o"], does: "open", bar: ["\u23ce", "open"], form: "both", mouse: "a double-click on a file, a click on a folder" },
   { keys: ["i"], does: "inspector", bar: ["i", "inspector"], form: "pane", mouse: "a click on a box or a circle" },
   { keys: ["|"], does: "dock", bar: ["|", "dock"], form: "layout", mouse: "the dock button" },
   // (In a pane | only says it's docked already: not listed there.)
   { keys: ["|"], does: "dock", bar: null, form: "pane", mouse: "the dock button, in the monitor's own layout" },
-  { keys: ["q"], does: "close", bar: ["q", "close"], form: "both", mouse: "the \u2715" },
-  { keys: ["w"], does: "watch", bar: ["w", "watch"], form: "both", mouse: "the mark" },
-  { keys: ["o"], does: "settings", bar: ["o", "settings"], form: "both", mouse: "the gear" },
-  { keys: ["a"], does: "alert", bar: ["a", "alert"], form: "both", mouse: "the alert count" },
+  { keys: ["q"], does: "back", bar: ["q", "back"], form: "layout", mouse: "\u2190 RAM" },
+  { keys: ["q"], does: "giveBack", bar: ["q", "back"], form: "pane", mouse: "a click on the terminal" },
+  { keys: ["Q"], does: "close", bar: ["Q", "close"], form: "both", mouse: "the \u2715" },
+  { keys: ["W"], does: "watch", bar: ["W", "watch"], form: "both", mouse: "the mark" },
+  { keys: [","], does: "settings", bar: [",", "settings"], form: "both", mouse: "the gear" },
+  { keys: ["!"], does: "alert", bar: ["!", "alert"], form: "both", mouse: "the alert count" },
   { keys: ["escape"], does: "escape", bar: ["esc", "clear"], form: "both", mouse: "a click on the map's empty space" },
 ];
-// Keys that aren't the monitor's (the prefix mod's: Herdr's own binding), listed on the hint line all the same.
-export const ALSO = [{ keys: ["^b M"], does: "back", bar: ["^b M", "back"], form: "layout", mouse: "\u2190 RAM" }, { keys: ["^b M"], does: "layoutForm", bar: null, form: "pane", mouse: "\u2922 in the pane's top bar" }];
+// Keys that aren't the monitor's (the prefix mod's: Herdr's own binding). (^b M isn't listed on the hint line: q does
+// the same in the monitor.)
+export const ALSO = [{ keys: ["^b M"], does: "back", bar: null, form: "layout", mouse: "\u2190 RAM" }, { keys: ["^b M"], does: "layoutForm", bar: null, form: "pane", mouse: "\u2922 in the pane's top bar" }];
 
 const on = (x, form) => x.form === "both" || x.form === form;
 // The entry KEY (a whole chord: "g s") runs in FORM ("layout" or "pane"), or null.
@@ -57,9 +62,14 @@ export function actionOf(e, form) {
   if (m.control || m.platform || m.alt || m.function) return null;
   return entryOf(typed(e), form)?.does ?? null;
 }
-// An event's key as typed: the character when it types one (so < is "<" whatever shift does on that keyboard),
-// else the key's name ("escape", "enter", "left").
+// An event's key as typed: a letter by its key and ⇧ (macOS and Linux both report ⇧Q as the key q with ⇧ held, the
+// character Q when there is one: GPUI's parse_keystroke, keystroke_from_xkb), else the character when it types one
+// (so < is "<" and ! is "!" whatever shift does on that keyboard: GPUI drops ⇧ from such keys), else the key's name
+// ("escape", "enter", "left").
 export function typed(e) {
+  // (A letter by its key and ⇧, not the character: with Caps Lock on, q types Q, and q mustn't close the monitor.)
+  const k = e?.key, m = e?.modifiers ?? {};
+  if (typeof k === "string" && /^[a-z]$/.test(k)) return m.shift ? k.toUpperCase() : k;
   const ch = e?.key_char;
   return typeof ch === "string" && ch.length === 1 && ch !== " " && !/[\x00-\x1f\x7f]/.test(ch) ? ch : String(e?.keystroke ?? e?.key ?? "");
 }

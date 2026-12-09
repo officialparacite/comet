@@ -414,7 +414,7 @@ export function topBar(T, act) {
       .child(svg(ICON.back).size(16 * U).text_color(FG)).child(div().text_size(13 * U).font_weight(600).text_color(FG).whitespace_nowrap().child(fit(backLabel, 13 * U, 120 * U)))
       .on_hover((on, cx) => act.hover({ id: "top-back", kind: "back" }, 1, on, cx)).on_click((_e, cx) => act.back(cx)), bw);
   }
-  // The ✕: closes the monitor (q). Not the window's close: it has a border, as the gear has.
+  // The ✕: closes the monitor (Q). Not the window's close: it has a border, as the gear has.
   if (T.closable) add(btn("top-close", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(RED))
     .child(svg(ICON.close).size(icon).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-close", kind: "close" }, 1, on, cx)).on_click((_e, cx) => act.close(cx)), side);

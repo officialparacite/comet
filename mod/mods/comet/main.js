@@ -1,7 +1,7 @@
 // Comet's monitor (DESIGN.md §8): the one block of the layout `comet`, for
 // the space shown when it opened, or a mod pane beside a terminal (props
 // {space, dock}: nav.js). It opens the space's monitor first (`comet-core
-// open`: it stays open until q or the ✕ closes it; a pane only checks that
+// open`: it stays open until Q or the ✕ closes it; a pane only checks that
 // it's open, nav.js), then a task asks
 // comet-core for the space's picture again and again (`next --space ID
 // --after SEQ`, with `--unfold PATH` for the folders on the way to the one
@@ -17,10 +17,11 @@
 // Keys (DESIGN.md §13.1, contract.md; the table in keys.js): j k the next or previous box, [ ] the next or
 // previous running circle, l or Enter on a folder enters it (on a file: opens it in $EDITOR, a tab of its own,
 // as RAM's Files), h up one folder, g s back to the space's folder, < > one level of nesting fewer or more,
-// | the monitor as a pane beside your terminal, q closes the monitor (✕), w watched all the time on or off,
-// o comet's settings, a the newest alert, i (in a pane) the Inspector over the map, Esc clears one thing at a
-// time. ^b M (the prefix mod's) goes back, closing nothing; ctrl-b is a Herdr key, so it never reaches this
-// view. Each has a mouse way: a click on a box, a circle, a folder (enters it), a part of the path, the nesting
+// | the monitor as a pane beside your terminal, q back without closing (to RAM, as ^b M; in a pane the keyboard
+// to the terminal beside it), Q closes the monitor (✕), W watched all the time on or off, , comet's settings,
+// ! the newest alert, o opens the pick as Enter does, i (in a pane) the Inspector over the map, Esc clears one
+// thing at a time (the owner's keys, contract.md ~20:20). ^b M (the prefix mod's) goes back, closing nothing;
+// ctrl-b is a Herdr key, so it never reaches this view. Each has a mouse way: a click on a box, a circle, a folder (enters it), a part of the path, the nesting
 // control, the dock button, the ✕, the mark, the gear, the alert count, ← RAM; a double-click on a file opens
 // it; a click on the map's empty space clears the selection. The map is a canvas (canvas.js) that zooms and
 // moves: + (or =) and - zoom, 0 fits, as the control in its bottom right corner does; a pinch, or ⌘ (Ctrl on
@@ -414,6 +415,8 @@ export class Monitor {
       open: cx => { const it = this.find(this.sel); if (isFolder(it)) this.nav.into(it, cx); else this.edit(cx); },
       fewer: cx => this.nav.fewer(cx), more: cx => this.nav.more(cx), inspector: cx => this.nav.inspector(cx),
       dock: cx => this.nav.dock(cx), close: cx => this.nav.close(cx),
+      // q: back without closing (the layout's: as ← RAM and ^b M; a pane's: the keyboard to its terminal, as Esc).
+      back: cx => this.back(cx), giveBack: cx => { this.note = null; this.nav.giveBack(cx); },
       watch: cx => this.mark(cx), settings: cx => this.settings(cx), alert: cx => this.alerts(cx), escape: cx => this.escape(cx),
       zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx),
     };
@@ -511,7 +514,7 @@ export class Monitor {
     // pane's tab gives way to the new one, which keeps the keyboard.)
     if (this.form !== "pane") cx.timer.after(120, cx => this.claim(cx));
   }
-  // w and the mark: watched all the time, on or off (comet-core always ID on|off).
+  // W and the mark: watched all the time, on or off (comet-core always ID on|off).
   mark(cx) {
     if (!this.space || this.state === "remote") { this.say("comet watches this machine's spaces only", cx); return; }
     const on = !(this.always ?? this.pic?.space?.always ?? false);
@@ -547,7 +550,7 @@ export class Monitor {
   back(cx) {
     try { run("layout.switch", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
-  // a and the alert count: the newest alert's file (on the map, or the strip's box for it).
+  // ! and the alert count: the newest alert's file (on the map, or the strip's box for it).
   alerts(cx) {
     const list = this.pic?.alerts ?? [];
     if (!list.length) { this.say("No alerts", cx); return; }

@@ -9,7 +9,7 @@
 //   shown (the picture's space.depth, counted from the space's folder), 3 by default; at a home or / space
 //   (space.depth null) from 1, a level more at a time while a level brings more folders.
 // - Its life: comet-core open --space ID when the layout's copy starts showing a space (it stays open until it's
-//   closed, whether or not anything asks for pictures), close on q or the ✕; every answer written to shared
+//   closed, whether or not anything asks for pictures), close on Q or the ✕; every answer written to shared
 //   comet.open (RAM's icon). Leaving the layout (^b M, ← RAM) closes nothing. A pane only checks (open alone):
 //   whoever docked it opened its space, and a pane mustn't open one the owner closed.
 // - The place per space: shared comet.place.<space id> {folder, sel, nest}, written as it changes and as the
@@ -352,7 +352,7 @@ export class Nav {
   }
   // Whether the copy may open the space (not once the owner closed it here, nor while it's closing it).
   mayOpen() { return !this.opened && !this.noOpen && !this.done && !this.closing && Date.now() >= this.openAgain; }
-  // q and the ✕: the monitor closed (comet-core close --space ID, comet.open from its answer), every pane
+  // Q and the ✕: the monitor closed (comet-core close --space ID, comet.open from its answer), every pane
   // comet.panes names for it closed at once (this one last), its place forgotten but the nesting, its view
   // removed; then the layout goes back (as ← RAM does).
   close(cx) {
@@ -419,7 +419,7 @@ export class Nav {
     }
   }
   // A picture's space.open: false while the space's monitor isn't open. A pane closes itself (the monitor was
-  // closed elsewhere: its ✕, q, RAM's icon menu); the layout's copy, which the owner is looking at, opens it again.
+  // closed elsewhere: its ✕, Q, RAM's icon menu); the layout's copy, which the owner is looking at, opens it again.
   checkOpen(pic, cx) {
     if (pic?.space?.open !== false || !this.opened || this.done || this.closing) return;
     if (this.form === "pane") { this.closedElsewhere(cx); return; }
