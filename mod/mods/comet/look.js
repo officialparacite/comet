@@ -8,8 +8,6 @@ export const BG = "#0a100d", HEADER_BG = "#0c1510", HEADER_LINE = "#1c2b22", FRA
   FG = "#c8f7d3", MUTED = "#9fc7aa", DIM = "#6f9a7e",
   AMBER = "#ffb547", CYAN = "#6fe3d3", GREEN = "#7ee2a0", RED = "#ff6b6b", VIOLET = "#b48cff", WHITE = "#e8efe9",
   SENS_BG = "#1a0e0e", SENS_TEXT = "#ffd6d6", GRAY = "#7d8a83", CLEAR = "#00000000";
-// What was done: read, written, new (made while watched).
-export const KIND = { read: CYAN, write: AMBER, new: GREEN };
 // The color a touched box takes, the one rule for every box, folder, strip box and Inspector row (the owner's
 // choice, Dec 10 2026: color always means which process): the color of the process that touched it last
 // (`by`, which layout.js sets: hues.js lastBy), neutral when that process isn't known any more; null when

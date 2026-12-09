@@ -888,22 +888,16 @@
   "  if (b.count) {"
  ],
  [
-  "trail dots 1 px far out",
+  "trail lines 1 px far out",
   "draw.js",
-  "export const dashOf = (d, gap, V) => { const dd = Math.max(1.2, d * V.z);",
-  "export const dashOf = (d, gap, V) => { const dd = Math.max(1, d * V.z);"
+  "export const widthOf = (d, V) => Math.max(1.2, d * V.z);",
+  "export const widthOf = (d, V) => Math.max(1, d * V.z);"
  ],
  [
   "every trail step built",
   "draw.js",
   "    if (!stepIn(V, s.x0, s.y0, s.cx, s.cy, s.x1, s.y1)) continue;\n",
   ""
- ],
- [
-  "round dots 1 px far out",
-  "draw.js",
-  "  const d = Math.max(3, 8 * U * V.z), out = [];",
-  "  const d = Math.max(1, 8 * U * V.z), out = [];"
  ],
  [
   "a tag below sits lower",

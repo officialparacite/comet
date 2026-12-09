@@ -538,6 +538,7 @@ const famSpace = riftSpace();
     `its words go with it (the pointer was on it): the box it sat on speaks now (${text(w.byId("comet-hint"))})`);
   assert(!m.L.circles.some(c => c.id === cat.id) && !w.byId(cat.id), "5 s after it ended it's gone from the map");
   assert(!m.L.trails.some(x => x.id === cat.id), "and its trail");
+  assert(!m.hues.of.has(cat.id) && m.hues.of.has(git.id), "its hue freed as it goes, with no new picture (git's kept)");
   assert(m.L.circles.some(c => c.id === git.id), "git, which ended 2 s after it, not yet");
   await w.frame(2100);
   assert(!m.L.circles.some(c => c.id === git.id), "then git");
@@ -4132,6 +4133,10 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const P5 = pic(pr("b", "rustc"), pr("c", "git"), pr("d", "cargo"), pr("e", "cargo"));
   h.take(P5, 7100);
   assert.equal(P5.procs[3].hue, PALETTE[3], "a second cargo while the first has it: the first free hue");
+  h.take(pic(pr("d", "cargo")), 7110);
+  const P5c = pic(pr("d", "cargo"), pr("f", "git"));
+  h.take(P5c, 7120);
+  assert.equal(P5c.procs[1].hue, PALETTE[2], "git again while an earlier hue is free too: git's own old hue, not the first free");
   // Outsiders take none: gray.
   const P6 = pic(pr("o", "mdworker", { outside: true }));
   h.take(P6, 7200);
@@ -4243,6 +4248,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   let t = await w.frame();
   const m = w.monitor(), S0 = m.L.strip;
   if (S0) {
+    assert(S0.items.some(x => x.did && w.mod.look.PALETTE.includes(x.by)), `the strip's boxes in their processes' hues: ${S0.items.map(x => x.path + " " + x.by)}`);
     for (const b of S0.items.filter(x => x.did && !x.sensitive)) {
       const el = sub(w.byId("strip")).find(x => S.idOf(x) === b.id);
       assert(el && sub(el).some(k => k.kind === "svg" && opv(k, "text_color") === (b.by ?? "#6f9a7e")), `${b.path}: on the strip, its icon in its toucher's color`);
