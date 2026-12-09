@@ -204,9 +204,8 @@ export class Nav {
     this.wantDeep();
     // (The current picture at once, with the folders to unfold as they are now.)
     if (this.unfolds().join("\n") !== before) m.askNow();
-    // (The new map shown fitted, and fitted again as its folder's files come in while the owner leaves the view be:
-    // canvas.js.)
-    m.canvas?.refit();
+    // (The canvas shows the new map fitted, another folder being its top, and fits it again as its folder's files come
+    // in while the owner leaves the view be: canvas.js placed().)
     m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     this.save();
   }
@@ -447,6 +446,8 @@ export class Nav {
   }
   closedElsewhere(cx) {
     this.done = true;
+    // (Closed: its view forgotten, as the closer forgot it; this copy's end mustn't write it back.)
+    this.m.canvas?.forget();
     this.closePanes(this.m.space?.id, cx);
   }
 

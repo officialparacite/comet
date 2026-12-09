@@ -422,8 +422,8 @@
  [
   "Fit to 100%",
   "canvas.js",
-  "  fit(cx) { return this.m.L && this.w > 0 ? this.set(fitView(this.m.L, this.w, this.h), cx) : false; }",
-  "  fit(cx) { return this.m.L && this.w > 0 ? this.set({ ...this.v, z: 1 }, cx) : false; }"
+  "    const moved = this.set(fitView(L, this.w, this.h), cx);",
+  "    const moved = this.set({ ...this.v, z: 1 }, cx);"
  ],
  [
   "the view never follows",
@@ -518,20 +518,20 @@
  [
   "the control's corner the map's",
   "canvas.js",
-  "    return w > 0 && p.x >= this.w - CTRL_IN - w && p.x <= this.w - CTRL_IN",
-  "    return false && p.x >= this.w - CTRL_IN - w && p.x <= this.w - CTRL_IN"
+  "    return w > 0 && p.x >= right - w && p.x <= right",
+  "    return false && p.x >= right - w && p.x <= right"
  ],
  [
   "the control always whole",
   "canvas.js",
-  "  controlW() { return this.w >= CTRL_W + 2 * CTRL_IN ? CTRL_W : this.w >= CTRL_SMALL + 2 * CTRL_IN ? CTRL_SMALL : 0; }",
-  "  controlW() { return CTRL_W; }"
+  "    const kind = this.corners().zoom;\n    if (L && kind)",
+  "    const kind = this.corners().zoom && \"wide\";\n    if (L && kind)"
  ],
  [
   "the small control never",
   "canvas.js",
-  "  controlW() { return this.w >= CTRL_W + 2 * CTRL_IN ? CTRL_W : this.w >= CTRL_SMALL + 2 * CTRL_IN ? CTRL_SMALL : 0; }",
-  "  controlW() { return this.w >= CTRL_W + 2 * CTRL_IN ? CTRL_W : 0; }"
+  "export const CORNERS = [[\"wide\", \"full\"], [\"small\", \"full\"], [\"small\", \"arrows\"], [\"small\", null], [\"fit\", null], [null, null]];",
+  "export const CORNERS = [[\"wide\", \"full\"], [\"fit\", null], [null, null]];"
  ],
  [
   "positions not in Herdr's px",
@@ -674,8 +674,8 @@
  [
   "+'s words name -",
   "canvas.js",
-  "return { text: `Zoom in · the map is at ${at}`, click: \"zoom in\", key: \"+\" };",
-  "return { text: `Zoom in · the map is at ${at}`, click: \"zoom in\", key: \"-\" };"
+  "click: \"zoom in\", key: k(\"zoomIn\") };",
+  "click: \"zoom in\", key: k(\"zoomOut\") };"
  ],
  [
   "the zoom's words say ⌥",
@@ -698,20 +698,20 @@
  [
   "the grid over the map",
   "canvas.js",
-  "    if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));\n    if (L && part?.world) el = el.child(div().id(\"map-world\")",
-  "    if (L && part?.world) el = el.child(div().id(\"map-world\")"
+  "    if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));\n    if (L && part?.world) {",
+  "    if (L && part?.world) {"
  ],
  [
   "the layer not zoomed",
   "canvas.js",
-  "    if (L && part?.world) el = el.child(div().id(\"map-world\").absolute().left(-v.x * z).top(-v.y * z)",
-  "    if (L && part?.world) el = el.child(div().id(\"map-world\").absolute().left(-v.x).top(-v.y * z)"
+  "let layer = div().id(\"map-world\").absolute().left(-v.x * z).top(-v.y * z)",
+  "let layer = div().id(\"map-world\").absolute().left(-v.x).top(-v.y * z)"
  ],
  [
   "the light over the circles",
   "canvas.js",
-  "      .child(part.world).child(part.light).child(part.circles));",
-  "      .child(part.world).child(part.circles).child(part.light));"
+  ".child(part.world).child(part.light);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.circles));\n",
+  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.circles).child(part.light));\n"
  ],
  [
   "the zoom's figure never",
@@ -746,26 +746,26 @@
  [
   "a pane's view under the layout's",
   "canvas.js",
-  "    this.form = props()?.space ? \"pane\" : \"layout\";",
+  "    this.form = m.form ?? (props()?.space ? \"pane\" : \"layout\");",
   "    this.form = \"layout\";"
  ],
  [
   "down isn't next",
   "keys.js",
-  "{ act: \"next\", keys: [\"j\", \"down\"],",
-  "{ act: \"next\", keys: [\"j\"],"
+  "{ keys: [\"j\", \"down\"], does: \"next\",",
+  "{ keys: [\"j\"], does: \"next\","
  ],
  [
   "= doesn't zoom",
   "keys.js",
-  "{ act: \"zoomIn\", typed: [\"+\", \"=\"],",
-  "{ act: \"zoomIn\", typed: [\"+\"],"
+  "{ keys: [\"+\", \"=\"], does: \"zoomIn\",",
+  "{ keys: [\"+\"], does: \"zoomIn\","
  ],
  [
   "0 doesn't fit",
   "keys.js",
-  "{ act: \"fit\", typed: [\"0\"],",
-  "{ act: \"fit\", typed: [],"
+  "{ keys: [\"0\"], does: \"fit\",",
+  "{ keys: [], does: \"fit\","
  ],
  [
   "chords taken",
@@ -776,14 +776,14 @@
  [
   "a shifted key taken by its name",
   "keys.js",
-  "e.key_char : m.shift ? null : e?.key;",
-  "e.key_char : e?.key;"
+  ": String(e?.keystroke ?? e?.key ?? \"\");",
+  ": String(e?.key ?? e?.keystroke ?? \"\");"
  ],
  [
   "the hint line without the zoom",
   "keys.js",
-  " hint: [\"+ -\", \"zoom\"],",
-  ""
+  "does: \"zoomIn\", bar: [\"+ -\", \"zoom\"],",
+  "does: \"zoomIn\", bar: null,"
  ],
  [
   "map parts with handlers",
@@ -980,8 +980,8 @@
  [
   "a key goes on to Herdr",
   "main.js",
-  "    did(cx);\n    cx.stop_propagation();\n  }",
-  "    did(cx);\n  }"
+  "    does(cx);\n    cx.stop_propagation();\n  }",
+  "    does(cx);\n  }"
  ],
  [
   "a new layout not placed",
@@ -992,14 +992,14 @@
  [
   "a new layout: the canvas not drawn",
   "main.js",
-  "    if (what.map) this.canvas.redraw({ canvas: true, world: true }, cx);",
-  "    if (what.map) this.canvas.redraw({ world: true }, cx);"
+  "    if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }",
+  "    if (what.map) { this.canvas.redraw({ world: true }, cx); this.fixedParts(); }"
  ],
  [
   "a picture laid out to the room",
-  "main.js",
-  "    const L = this.canvas.lay(pic, { width: this.mapW, folded: this.folded, open: this.open, now: base });",
-  "    const L = layout(pic, { width: this.mapW, folded: this.folded, open: this.open, now: base });"
+  "canvas.js",
+  "  lay(pic, o) {\n",
+  "  lay(pic, o) {\n    return layout(pic, o);\n"
  ],
  [
   "the map's parts with handlers (main)",
@@ -1016,7 +1016,7 @@
  [
   "j k: the view never follows",
   "main.js",
-  "    if (reveal) this.canvas.follow(this.find(id), cx);\n",
+  "    if (it && !it.strip && it.kind !== \"else\") this.canvas.follow(it, cx);\n",
   ""
  ],
  [

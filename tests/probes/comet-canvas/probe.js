@@ -1,36 +1,43 @@
-// Comet's map as a canvas (canvas.js), timed in Herdr's own engine (its QuickJS, run by `herdr-app check`):
-// run.sh copies the mod's files beside this one (as main.js) with the pictures as a module (pics.js) and runs
-// check once per case. init has no time limit, so it lays the picture out for the canvas (canvas.lay, as the
-// monitor does: about the view's shape) and times N builds; render times one build of the whole monitor (the
-// top bar, the canvas with its grid, darker edges, map, hover light, circles and control, the Inspector, the
-// hint line) and throws the numbers (check prints them as its error).
-//   CASE (case.js): "grid" (the grid and the darker edges alone over the whole window, at their densest: dots
-//   18 px apart), or "<picture>:<zoom>[:<built>]": picture "busiest" (the scene's busiest, the busiest running
-//   circle picked), "big" (300 file boxes, 15 circles with trails of 8), "f2000" (2,012 files in 80 folders,
-//   15 circles); zoom "fit" (the canvas's Fit: far out for the big ones, every file a tile), "names" (the least
-//   zoom that draws names, the most boxes at full detail), or a number; built "view" (only what's in view, as
-//   while the view zooms) or "margin" (the view and half a view around, as after it settles: the default).
-//   The view is centred on the picked circle, kept on the map. Parts: "canvas" (the canvas alone, as a move of
-//   the view within what's built draws it), "world" (the map's parts), "circles".
+// Comet's monitor as the merged redesign builds it (main.js render and its parts: the top bar with the path, the
+// map as a canvas, the nesting control, the strip "elsewhere" with its trails' ties, the Inspector, the hint line),
+// timed in Herdr's own engine (its QuickJS, run by `herdr-app check`): run.sh copies the mod's files beside this one
+// (as main.js) with the pictures as a module (pics.js) and runs check once per case. init has no time limit, so it
+// lays the picture out for the canvas (canvas.lay, as the monitor does: about the view's shape) and times N builds;
+// render times one build of the whole monitor and throws the numbers (check prints them as its error).
+//   CASE (case.js): "grid" (the grid and the darker edges alone over the whole window, at their densest: dots 18 px
+//   apart), or "<picture>:<zoom>[:<built>]": picture "busiest" (the scene's busiest, the busiest running circle
+//   picked), "big" (300 file boxes, 15 circles with trails of 8), "t50" (big, trails of 50), "f1000" and "f2000"
+//   (about 1,000 and 2,000 files), "o100" (big, 100 places outside), "n500" and "n45" (big, and a folder of 500 or
+//   45 folded folders), "inside" (the busiest with src entered: the path, the strip and its circles and ties); zoom
+//   "fit" (the canvas's Fit, what a space with no view kept opens at), "names" (the least zoom that draws names), or a
+//   number (1: 100%); built "view" (only what's in view, as while the view zooms) or "margin" (the view and half a
+//   view around, as after it settles: the default). The view is centred on the picked circle, kept on the map.
+//   Parts: "canvas" (the canvas alone, as a move of the view within what's built draws it), "world", "circles".
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { Canvas, regionOf, fitView, clampView, gridEl, edgesEl, MARGIN, MIN_TEXT } from "./canvas.js";
-import { mapContent, circlesContent, topBar, hintLine, inspector, NAME } from "./draw.js";
+import { mapContent, circlesContent, topBar, hintLine, inspector, stripEl, nestEl, NAME } from "./draw.js";
 import { inspectProc, hintFor } from "./words.js";
-import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W } from "./look.js";
+import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W, STRIP_H, STRIP_MT } from "./look.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
 import { PICS } from "./pics.js";
 
 const time = fn => { const t0 = performance.now(); const v = fn(); return [performance.now() - t0, v]; };
 const round = v => Math.round(v * 100) / 100;
-const act = { hover() {}, press() {}, pick() {}, alerts() {}, mark() {}, settings() {}, back() {}, win() {} };
-// The monitor's parts at this window (main.js): the Inspector's width, the canvas's size.
-const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 2 * EDGE - GAP - INSP, MAP_H = WIN_H - TOP_H - HINT_H - 2 * GAP;
+const act = { hover() {}, press() {}, pick() {}, alerts() {}, mark() {}, settings() {}, back() {}, win() {}, path() {}, close() {}, dock() {}, expand() {},
+  fewer() {}, more() {}, clear() {}, hideInsp() {} };
+// The monitor's parts at this window (main.js): the Inspector's width, the map's area, the canvas (the map's area
+// less the strip while a folder is shown).
+const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 2 * EDGE - GAP - INSP, AREA_H = WIN_H - TOP_H - HINT_H - 2 * GAP;
 const [picName, zoomName, built] = CASE === "grid" ? [null, null, null] : CASE.split(":");
-const TEXT = picName ? JSON.stringify(PICS[picName]) : "";
-// What the canvas reads of its monitor (main.js Monitor), and the canvas, sized as the window's.
-const mon = { act, space: { id: "probe" }, zoom: 1, platform: "macos", sel: null, L: null, pic: null, pk: "probe", closed: false,
-  find: () => null, say() {}, hover() {}, press() {}, claim() {}, clear() {}, pick() {}, relayout() {}, refresh() {} };
+const ROOT = picName === "inside" ? "src" : "";
+const MAP_H = ROOT ? AREA_H - STRIP_H - STRIP_MT : AREA_H;
+const TEXT = picName ? JSON.stringify(PICS[picName === "inside" ? "busiest" : picName]) : "";
+// What the canvas reads of its monitor (main.js Monitor), and the canvas, sized as the map's area.
+const nav = { nest: 3, nestNow: () => 3, nestMax: () => 4 };
+const mon = { act, space: { id: "probe" }, zoom: 1, platform: "macos", sel: null, L: null, pic: null, pk: "probe", closed: false, form: "layout", nav,
+  find: () => null, say() {}, hover() {}, press() {}, claim() {}, clear() {}, pick() {}, relayout() {}, refresh() {}, fixedParts() {},
+  paneInsp: () => false, paneInspW: () => 0, k: () => "" };
 const cv = new Canvas(mon);
 cv.w = MAP_W;
 cv.h = MAP_H;
@@ -43,19 +50,28 @@ function build(pic, L, part = null) {
   if (part === "circles") return circles();
   if (part === "canvas") return cv.el(L, { world: div(), light: div(), circles: div() }, null);
   const map = cv.el(L, { world: world(), light: cv.lightEl(), circles: circles() }, null);
+  const plan = cv.corners();
+  const nest = plan.nest ? nestEl({ n: nav.nestNow(), max: nav.nestMax(), figure: plan.nest === "full" }, act) : div();
+  const ties = L.strip && L.tied ? div().id("strip-ties").absolute().left(0).top(0).w(L.strip.w).h(L.strip.h).children(cv.tieEls("strip")) : null;
+  const strip = L.strip ? stripEl(L.strip, { act, sel, space: pic.space.name, ties, trails: L.trails }) : div().h(0);
   const busy = mon.find(sel)?.pr ?? null, now = pic.at;
   const D = busy ? inspectProc(busy, pic, L, now) : null;
-  const top = topBar({ left: 143, name: pic.space.name, unseen: pic.unseen, missed: pic.missed, always: false, backName: "ram" }, act);
+  const parts = [{ path: "", label: pic.space.name }, ...(ROOT ? [{ path: ROOT, label: ROOT }] : [])];
+  const top = topBar({ left: 143, parts, unseen: pic.unseen, missed: pic.missed, always: false, backName: "ram", width: WIN_W, closable: true }, act);
   const first = L.order.find(x => x.kind === "out") ?? L.order[0];
   const hint = hintLine(hintFor(first, pic, now), [["j k", "box"]], WIN_W);
-  return v_flex().id("comet").size_full().child(top).child(h_flex().gap(GAP).px(EDGE).py(GAP).child(div().w(MAP_W).h(MAP_H).child(map))
+  const col = v_flex().w(MAP_W).child(div().relative().w(MAP_W).h(MAP_H).overflow_hidden().child(map).child(nest)).child(strip);
+  return v_flex().id("comet").size_full().child(top).child(h_flex().gap(GAP).px(EDGE).py(GAP).child(col)
     .child(div().w(INSP).h_full().child(inspector(D, act, INSP)))).child(hint);
 }
-// What's built at the view: boxes and folders in the region, whether names are drawn, circles.
+// What's built at the view: boxes and folders in the region, whether names are drawn, circles, the strip's boxes and ties.
 function counts(L) {
   const r = cv.region, inR = b => b.x + b.w >= r.x0 && b.x <= r.x1 && b.y + b.h >= r.y0 && b.y <= r.y1;
-  return { boxes: [...L.boxes, ...L.oboxes].filter(inR).length, folders: L.cards.filter(inR).length, names: cv.view().names, circles: L.circles.length };
+  return { boxes: [...L.boxes, ...L.oboxes].filter(inR).length, folders: L.cards.filter(inR).length, names: cv.view().names, circles: L.circles.length,
+    strip: L.strip ? L.strip.items.length : 0, strip_circles: L.strip?.circles.length ?? 0, ties: L.trails.reduce((a, t) => a + (t.ties?.length ?? 0) + (t.olderTies ? 1 : 0), 0),
+    corners: plan(cv.corners()) };
 }
+const plan = p => `${p.zoom ?? "-"}/${p.nest ?? "-"}`;
 
 export default class Probe extends View {
   init(_p, _cx) {
@@ -66,7 +82,7 @@ export default class Probe extends View {
       for (let i = 0; i < N; i++) this.builds.push(time(() => { gridEl(this.v, WIN_W, WIN_H); edgesEl(WIN_W, WIN_H); })[0]);
       return;
     }
-    const pic = JSON.parse(TEXT), o = { width: MAP_W, folded: new Set(), open: new Set(), now: pic.at };
+    const pic = JSON.parse(TEXT), o = { width: MAP_W, now: pic.at, root: ROOT, nest: 3, stripW: MAP_W, strip: true };
     this.parse = [];
     for (let i = 0; i < 3; i++) this.parse.push(time(() => JSON.parse(TEXT))[0]);
     this.lay = [];

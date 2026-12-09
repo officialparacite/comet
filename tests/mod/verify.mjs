@@ -2029,7 +2029,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     [ev("=", {}), "zoomIn"], [ev("-", { key_char: "-" }), "zoomOut"], [ev("0", { key_char: "0" }), "fit"],
     [ev("shift--", { key: "-", key_char: "_", modifiers: { shift: true } }), null], [ev("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }), null],
     [ev("shift-=", { key: "=", modifiers: { shift: true } }), null], [ev("shift-j", { key: "j", key_char: "J", modifiers: { shift: true } }), null],
-    [ev("cmd-=", { key: "=", modifiers: { platform: true } }), null], [ev("alt-0", { key: "0", modifiers: { alt: true } }), null], [ev("ctrl-b", { key: "b", modifiers: { control: true } }), null]])
+    [ev("cmd-=", { key: "=", modifiers: { platform: true } }), null], [ev("alt-0", { key: "0", modifiers: { alt: true } }), null], [ev("ctrl-b", { key: "b", modifiers: { control: true } }), null],
+    [ev("cmd-j", { key: "j", key_char: "j", modifiers: { platform: true } }), null], [ev("alt-o", { key: "o", key_char: "o", modifiers: { alt: true } }), null]])
     assert.equal(actionOf(e, "layout"), want, `${e.keystroke} (${e.key_char ?? "no character"})`);
   // The keys do it: + and - a quarter in and out, 0 fits.
   const z0 = m.canvas.v.z;
@@ -2341,7 +2342,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       return w.frame();
     };
     let was = -1;
-    for (let width = 420; width >= 60; width -= 10) {
+    for (let width = 440; width >= 60; width -= 1) {
       const t = await size(width, 500), plan = m.canvas.corners(), at = CORNERS.findIndex(([z, n]) => z === plan.zoom && n === plan.nest);
       assert(at >= was, `${width} px: the parts go in one order (${JSON.stringify(plan)} after ${JSON.stringify(CORNERS[was])})`);
       was = at;
@@ -2909,6 +2910,20 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   const m = w.monitor(), cv = m.canvas;
   await w.click("file:src/a.rs");
   assert(m.sel === "file:src/a.rs" && w.byId("comet-insp"), "a click: picked, the Inspector over the map");
+  // The corner controls share what the Inspector leaves of the map: the zoom control moves to its left (a click on the
+  // Inspector would reach a control under it), and they go where it leaves too little.
+  {
+    const iw0 = m.paneInspW(), z0 = w.byId("map-zoom");
+    assert(z0 && opv(z0, "right") >= iw0 && cv.corners().zoom, `the zoom control left of the Inspector (right ${opv(z0, "right")}, the Inspector ${iw0} wide)`);
+    const room = cv.w - iw0, { corners } = w.mod.canvas, { nestWidths } = w.mod.draw;
+    assert.deepEqual(cv.corners(), corners(room, cv.h, nestWidths(m.nav.nestNow())), "planned for what the Inspector leaves");
+    // (A press on the control where it's drawn now: no drag of the map from it.)
+    const cp = { x: cv.w - iw0 - 15 * U - 6, y: cv.h - 15 * U - 6 };
+    w.fire(w.canvasNode(), "on_mouse_down:left", w.canvasEvent(cp, { button: "left", click_count: 1 }));
+    assert(!cv.drag && cv.hit(cp) === null, "a press on the moved control: no drag, no map part");
+    w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} });
+    await w.frame();
+  }
   // A spot on the map under the Inspector: a map part there, and the Inspector over it.
   const iw = m.paneInspW(), parts = w.parts();
   const under = parts.map(q => ({ q, p: { x: Math.max(q.x + 2, cv.w - iw + 4), y: q.y + q.h / 2 } })).find(({ q, p }) => p.x < q.x + q.w && p.x > cv.w - iw && w.topAt(p, parts) === q.id && p.y < cv.h - 80);
@@ -2929,17 +2944,148 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
     w.fire(w.canvasNode(), "on_scroll_wheel", ev);
     await w.frame();
     assert(cv.v.y === v0.y && !w.h.stopped, "the wheel over the Inspector: left to it (the map doesn't move)");
+    w.fire(w.canvasNode(), "on_pinch", w.canvasEvent(under.p, { delta: 0.2, touch_phase: "moved", modifiers: {} }));
+    await w.frame();
+    assert(cv.v.z === v0.z, "nor does a pinch there zoom it");
   }
-  // The nesting control's spot: no map part, no drag from a press there.
+  // Hidden (Esc), the controls are back at the map's right edge.
+  await w.key("escape");
+  assert(!w.byId("comet-insp") && opv(w.byId("map-zoom"), "right") < 20 * U, "the Inspector hidden: the zoom control at the right edge again");
+  // The nesting control's spot, with a box moved under it: no map part, no drag from a press there.
   const plan = cv.corners();
-  if (plan.nest) {
-    const np = { x: w.mod.look.NEST_IN + 6, y: cv.h - w.mod.look.NEST_IN - 6 };
+  assert(plan.nest, "(the nesting control drawn)");
+  {
+    const np = { x: w.mod.look.NEST_IN + 6, y: cv.h - w.mod.look.NEST_IN - 6 }, b = m.L.order.find(x => x.id === "file:src/b.rs"), z = cv.v.z;
+    await setView(w, { x: b.x + b.w / 2 - np.x / z, y: b.y + b.h / 2 - np.y / z, z });
+    assert.equal(w.topAt(np), "file:src/b.rs", "(src/b.rs under the nesting control)");
     assert(cv.hit(np) === null, "over the nesting control: no map part");
     w.fire(w.canvasNode(), "on_mouse_down:left", w.canvasEvent(np, { button: "left", click_count: 1 }));
     assert(!cv.drag, "and a press there starts no drag");
   }
   noErrors(w);
-  pass("what's over the canvas: over a pane's Inspector and the corner controls the canvas finds no map part, starts no drag, picks and clears nothing, and leaves the wheel to the Inspector (Herdr hands the pointer to every part under it, and a pane passes its presses on)");
+  // A pane the Inspector covers whole: no corner control under it.
+  {
+    const narrow = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [420, 900],
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } }, view: "fit" });
+    const nm = narrow.monitor();
+    await narrow.click("file:src/a.rs");
+    assert(narrow.byId("comet-insp") && nm.paneInspW() >= nm.canvas.w - 0.5 && !narrow.byId("map-zoom") && !narrow.byId("comet-nest"),
+      "a pane the Inspector covers whole: no corner control under it");
+    noErrors(narrow);
+  }
+  pass("what's over the canvas: over a pane's Inspector and the corner controls the canvas finds no map part, starts no drag, picks and clears nothing, and leaves the wheel to the Inspector; the corner controls share what the Inspector leaves (the zoom control moves to its left, none where it covers the map whole) (Herdr hands the pointer to every part under it, and a pane passes its presses on)");
+}
+
+// ---- the merge's canvas rules: Fit kept while the view is untouched; a closed monitor's view stays forgotten ----
+{
+  // Fitted by the canvas (no view kept), the view follows the map's size: a resize, a bigger map. Moved or zoomed by
+  // the owner, it stays as he left it; his Fit (0) fits it again, and keeps it fitted.
+  const w = await world({ pics: [FAM], view: "fit", claim: true });
+  const m = w.monitor(), cv = m.canvas, { fitView } = w.mod.canvas;
+  const fits = what => { const f = fitView(m.L, cv.w, cv.h); assert(near(cv.v.z, f.z, 1e-9) && near(cv.v.x, f.x, 1e-6) && near(cv.v.y, f.y, 1e-6), `${what}: fitted (${cv.v.z} vs ${f.z})`); };
+  fits("the first map");
+  await w.resize(2000, 1300);
+  fits("a resize");
+  const more = n => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = FAM.seq + n; p.files.push({ path: "extra", folder: true }, ...Array.from({ length: 6 * n }, (_, i) => ({ path: `extra/f${String(i).padStart(3, "0")}.rs` }))); return p; };
+  const h0 = m.L.h;
+  w.core.push(more(10));
+  await w.frame();
+  await w.frame();
+  assert(m.L.h > h0, "(a bigger map)");
+  fits("a bigger map");
+  await wheelAt(w, { x: 200, y: 200 }, { x: 0, y: -60 });
+  const kept = { ...cv.v };
+  w.core.push(more(20));
+  await w.frame();
+  await w.frame();
+  assert(cv.v.z === kept.z && cv.v.y === kept.y, "moved by the owner: a bigger map leaves the view be");
+  await w.resize(1900, 1250);
+  assert(cv.v.z === kept.z, "and so does a resize");
+  await w.key("0", { key_char: "0" });
+  fits("0");
+  w.core.push(more(30));
+  await w.frame();
+  await w.frame();
+  fits("after 0, a bigger map");
+  noErrors(w);
+}
+{
+  // Q, then the copy ends: the view's keys stay removed (the settling's timer and the copy's end write nothing).
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), key = `comet.view.${RIFT}.layout`;
+  await setView(w, { x: 40, y: 40, z: 0.8 });
+  await w.frame(600);
+  assert.deepEqual(w.h.shared.get(key), { x: 40, y: 40, z: 0.8 }, "(the view kept)");
+  await setView(w, { x: 60, y: 60, z: 0.9 });
+  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.frame(600);
+  await S.closeCopy(w.root);
+  assert.equal(w.h.shared.get(key), null, "Q: the view forgotten, the copy's end writes nothing over it");
+  // A pane whose monitor was closed elsewhere: its own view forgotten too, before its copy ends.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const wp = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [900, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const pk = `comet.view.${RIFT}.pane`;
+  await setView(wp, { x: 30, y: 30, z: 0.7 });
+  await wp.frame(600);
+  assert.deepEqual(wp.h.shared.get(pk), { x: 30, y: 30, z: 0.7 }, "(the pane's view kept)");
+  await setView(wp, { x: 50, y: 50, z: 0.75 });
+  wp.core.open.delete(RIFT);
+  await S.advance(5);
+  S.setShared("comet.open", { at: Date.now(), spaces: [] });
+  await wp.frame(1);
+  await wp.frame(600);
+  assert(wp.monitor().nav.done, "(closed elsewhere: the pane closes)");
+  await S.closeCopy(wp.root);
+  assert.equal(wp.h.shared.get(pk), null, "closed elsewhere: the pane's view forgotten, its copy's end writes nothing");
+  noErrors(wp);
+}
+{
+  // A part of the zoom control under the pointer that a narrower map takes away (its figure) lets go of its words.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor();
+  w.fire(w.canvasNode(), "on_size_change", { width: 500, height: 600 });
+  w.fire(w.byId("comet-map"), "on_size_change", { width: 500, height: 600 });
+  await w.frame();
+  await w.hover("zoom-level");
+  assert(text(w.byId("hint-text")).startsWith("The map is at"), text(w.byId("hint-text")));
+  w.fire(w.canvasNode(), "on_size_change", { width: 320, height: 600 });
+  w.fire(w.byId("comet-map"), "on_size_change", { width: 320, height: 600 });
+  await w.frame();
+  assert(!w.byId("zoom-level") && !text(w.byId("comet-hint")).startsWith("The map is at"), `the figure gone, its words too: ${text(w.byId("comet-hint"))}`);
+  // A part still drawn keeps its words over a new picture: + and the nesting's figure.
+  await w.hover("zoom-in");
+  w.core.push({ ...FAM, seq: FAM.seq + 40 });
+  await w.frame();
+  assert(text(w.byId("hint-text")).startsWith("Zoom in"), `+ under the pointer through a picture: ${text(w.byId("hint-text"))}`);
+  await w.hover("zoom-in", false);
+  w.fire(w.canvasNode(), "on_size_change", { width: 600, height: 600 });
+  w.fire(w.byId("comet-map"), "on_size_change", { width: 600, height: 600 });
+  await w.frame();
+  await w.hover("nest-value");
+  assert(text(w.byId("hint-text")).startsWith("Nesting:"), text(w.byId("hint-text")));
+  w.fire(w.canvasNode(), "on_size_change", { width: 290, height: 600 });
+  w.fire(w.byId("comet-map"), "on_size_change", { width: 290, height: 600 });
+  await w.frame();
+  assert(!w.byId("nest-value") && !text(w.byId("comet-hint")).startsWith("Nesting:"), `the nesting's figure gone, its words too: ${text(w.byId("comet-hint"))}`);
+  noErrors(w);
+}
+{
+  // The strip nests its boxes (a box's hover inside the strip's): in GPUI's order (hover listeners run child first,
+  // parent last) the box speaks, not the strip. And the strip's room: a window just tall enough for it lays the map
+  // out again with it, though the canvas keeps about its shape.
+  const w = await world({ pics: [FAM], claim: true, size: [1800, 450] });
+  const m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("src", null, cx));
+  await w.frame();
+  assert(!m.L.strip, "450 px tall: no room for the strip");
+  await w.resize(1800, 470);
+  assert(m.L.strip && w.byId("strip"), "470 px: the strip");
+  const box = m.L.strip.items[0];
+  await w.moveTo([box.id, "strip"]);
+  assert(text(w.byId("hint-text")).startsWith(box.path), `the box under the pointer speaks, not the strip: ${text(w.byId("hint-text"))}`);
+  noErrors(w);
+  pass("the merge's canvas rules: fitted by the canvas, the view follows a resize and a bigger map until the owner moves or zooms it (his 0 fits it again and keeps it fitted); Q's forgotten view, and a pane's closed elsewhere, stay forgotten past the copy's end; a control's part taken away lets go of its words");
 }
 
 // ---- the owner's keys (contract.md ~20:20): q back without closing, Q closes, W, !, , and o -------------------
@@ -3535,13 +3681,32 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   // the older ones in one.
   const lt = m.L.trails.find(t => t.id === LONG);
   assert(lt && lt.ties.length === 8 && lt.olderTies && lt.olderTies.ties.length >= 1, `long's ties: 8 and the older ones together (${lt?.ties.length}, ${lt?.olderTies?.ties.length})`);
-  const paths = calls("strip-ties").length;
+  const paths = calls("strip-ties").length, mapped = t => !(t.p.strip && t.q.strip);
   assert.equal(paths, m.L.trails.reduce((a, t) => a + (t.ties?.length ?? 0) + (t.olderTies ? 1 : 0), 0), "one path a tie on the strip, one for each trail's older ties");
+  assert.equal(calls("map-ties").length, m.L.trails.reduce((a, t) => a + t.ties.filter(mapped).length + (t.olderTies?.ties.some(mapped) ? 1 : 0), 0),
+    "on the canvas only those with an end on the map (cargo's, all on the strip, aren't)");
+  assert(m.L.trails.some(t => t.ties.length && !t.ties.some(mapped)), "(a trail all on the strip)");
+  // A box touched in the last second glows on the strip too (as the map's do).
+  const hot = m.L.strip.items.find(x => x.hot && !x.gone);
+  assert(hot && sub(w.byId("strip")).some(n => near(opv(n, "left"), hot.x - 5 * U2) && near(opv(n, "top"), hot.y - 5 * U2)), `${hot?.path}: its glow`);
+  // A new picture: the strip's half drawn again with it.
+  w.core.push({ ...P, seq: P.seq + 50 });
+  await w.frame();
+  assert(w.rendered.map(v => v.constructor.name).includes("TiesPart"), `a picture redraws the strip's ties: ${w.rendered.map(v => v.constructor.name)}`);
   // The strip's dots: drawn on its boxes.
   assert(sub(w.byId("strip")).some(n => near(opv(n, "left"), bt.scrumbs[0].x - 4 * U2) && near(opv(n, "top"), bt.scrumbs[0].y - 4 * U2) && opv(n, "size") === 8 * U2), "a round dot on b.rs's box");
   // Under the circles: the canvas's half is in the map's layer before them.
   const layer = w.byId("map-world"), kids = layer.kidsResolved.map(k => S.idOf(k) ?? "");
   assert(kids.indexOf("map-ties") >= 0 && kids.indexOf("map-ties") < kids.length - 1, `the ties under the circles: ${kids}`);
+  // The processes gone (a picture without any): no ties left on the strip either.
+  const gone = JSON.parse(JSON.stringify(P));
+  gone.seq = P.seq + 60;
+  gone.procs = [];
+  gone.alerts = [];
+  w.core.push(gone);
+  await w.frame();
+  await w.frame();
+  assert(!m.L.tied && !calls("strip-ties").length && !w.byId("map-ties"), `the ties gone with their processes (${calls("strip-ties").length} left on the strip)`);
   // Back at the space's folder: no strip, no ties.
   await w.key("g", { key_char: "g" });
   await w.key("s", { key_char: "s" });

@@ -345,14 +345,14 @@ export class Canvas {
   }
   save() {
     const key = this.store ?? this.storeNow();
-    if (!key || this.forgot || this.m.nav?.done) return;
+    if (!key || this.forgot) return;
     const v = { x: round(this.v.x, 100), y: round(this.v.y, 100), z: round(this.v.z, 10000) }, s = JSON.stringify(v);
     if (s === this.saved) return;
     this.saved = s;
     setShared(key, v);
   }
-  // Closing the monitor (✕, q: nav.js close()) forgets the kept view, and nothing writes it again (the settling's
-  // timer, the copy's end).
+  // Closing the monitor (✕, Q: nav.js close(); or elsewhere, for a pane: closedElsewhere()) forgets the kept view,
+  // and nothing writes it again (the settling's timer, the copy's end).
   forget() { const key = this.store ?? this.storeNow(); this.forgot = true; if (key) { this.saved = null; setShared(key, null); } }
   zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.w, this.h)), p.x, p.y), cx); }
   // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
@@ -444,8 +444,8 @@ export class Canvas {
     this.redraw({ light: true }, cx);
   }
   inControl(p) {
-    const w = this.controlW();
-    return w > 0 && p.x >= this.w - CTRL_IN - w && p.x <= this.w - CTRL_IN && p.y >= this.h - CTRL_IN - CTRL_H && p.y <= this.h - CTRL_IN;
+    const w = this.controlW(), right = this.w - this.inspCut() - CTRL_IN;
+    return w > 0 && p.x >= right - w && p.x <= right && p.y >= this.h - CTRL_IN - CTRL_H && p.y <= this.h - CTRL_IN;
   }
   // Whether P (in the canvas) is under something drawn over the canvas: the zoom control, the nesting control, a
   // pane's Inspector over the map (main.js drawOver: the map's right side, all its height). Herdr hands the pointer
@@ -460,10 +460,14 @@ export class Canvas {
   }
   inInsp(p) { return Boolean(this.m.paneInsp?.()) && p.x >= this.w - (this.m.paneInspW?.() ?? 0); }
   // The corner controls drawn now (corners()): the nesting's only under a map.
+  // (While a pane's Inspector shows over the map's right side, they share what it leaves: the zoom control moves to
+  // its left, and both go where it leaves too little; Herdr would hand a click on the Inspector to a control under it.)
   corners() {
     const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null;
-    return corners(this.w, this.h, n);
+    return corners(this.w - this.inspCut(), this.h, n);
   }
+  // How much of the canvas's right side a pane's Inspector covers (0 while it doesn't show).
+  inspCut() { return this.m.paneInsp?.() ? Math.min(this.w, this.m.paneInspW?.() ?? 0) : 0; }
   controlW() { const z = this.corners().zoom; return z ? ZOOM_W[z] : 0; }
 
   // ---------------------------------------------------------------- input
@@ -601,7 +605,7 @@ export class Canvas {
     if (kind !== "fit") kids.push(btn("zoom-in", BTN, svg(ICON.plus).size(14 * U).text_color(FG)));
     if (wide) kids.push(div().flex_none().w(1).h(16 * U).bg(TILE_STROKE));
     kids.push(btn("zoom-fit", FIT_W, div().text_size(12 * U).font_weight(600).text_color(FG).child("Fit")));
-    return h_flex().id("map-zoom").absolute().right(CTRL_IN).bottom(CTRL_IN).h(CTRL_H).px(CTRL_PAD).gap(CTRL_GAP).items_center()
+    return h_flex().id("map-zoom").absolute().right(CTRL_IN + this.inspCut()).bottom(CTRL_IN).h(CTRL_H).px(CTRL_PAD).gap(CTRL_GAP).items_center()
       .rounded(10 * U).bg(HEADER_BG).border(1).border_color(TILE_STROKE)
       .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => cx.stop_propagation()).children(kids);
   }

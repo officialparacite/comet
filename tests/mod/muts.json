@@ -62,32 +62,32 @@
  [
   "a sensitive file not red",
   "draw.js",
-  ".bg(SENS_BG).border(1.8 * U).border_color(sel ? WHITE : RED)",
-  ".bg(TILE_BG).border(1.8 * U).border_color(sel ? WHITE : TILE_STROKE)"
+  "    let el = at().bg(SENS_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : RED);",
+  "    let el = at().bg(TILE_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : TILE_STROKE);"
  ],
  [
   "no glow on a sensitive file",
   "draw.js",
-  "  for (const b of [...L.boxes, ...L.oboxes]) if (b.sensitive && !b.hot) kids.push(...glow(b, RED, (b.kind === \"out\" ? 10 : 8) * U).slice(0, 1));\n",
+  "    for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot) kids.push(...glow(b, RED, (b.kind === \"out\" ? 10 : 8) * U, V).slice(0, 1));\n",
   ""
  ],
  [
   "the outside band not dashed",
   "draw.js",
-  "rounded(14 * U).bg(BAND_BG).border(1.2 * U).border_dashed()",
-  "rounded(14 * U).bg(BAND_BG).border(1.2 * U)"
+  ".bg(BAND_BG).border(line(1.2 * U, V))\n    .border_dashed().border_color(FRAME_STROKE);",
+  ".bg(BAND_BG).border(line(1.2 * U, V))\n    .border_color(FRAME_STROKE);"
  ],
  [
   "no hidden-reads count",
   "draw.js",
-  ".child(div().text_size(12 * U).text_color(DIM).child(num(b.hidden))));",
-  ".child(div().text_size(12 * U).text_color(DIM).child(\"\")));"
+  ".child(div().text_size(12 * U * z).text_color(DIM).child(num(b.hidden)))",
+  ".child(div().text_size(12 * U * z).text_color(DIM).child(\"\"))"
  ],
  [
   "a folded field's rows each a path",
   "draw.js",
-  "    for (const r of f.runs) p = p.move_to(r.x - DOT / 2, r.y).line_to(r.x + (r.n - 1) * f.pitch + DOT / 2, r.y);\n    out.push(window.paint_path(p.build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));",
-  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(DOT).dash_array([DOT, f.pitch - DOT]).move_to(r.x - DOT / 2, r.y).line_to(r.x + (r.n - 1) * f.pitch + DOT / 2, r.y).build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));"
+  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z);\n    out.push(window.paint_path(p.build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));",
+  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, (f.pitch - DOT) * z]).move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z).build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));"
  ],
  [
   "lit cells not drawn",
@@ -98,13 +98,13 @@
  [
   "no count badge on a folded folder",
   "draw.js",
-  "const badge = folded && c.count != null ? `${num(c.count)}${c.more ? \"+\" : \"\"}` : null,",
+  "const badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? \"+\" : \"\"}` : null,",
   "const badge = null,"
  ],
  [
   "no › before a folded folder's name",
   "draw.js",
-  "  if (folded) out.push(svg(ICON.chevron)",
+  "  if (chev) out.push(svg(ICON.chevron)",
   "  if (false) out.push(svg(ICON.chevron)"
  ],
  [
@@ -134,8 +134,8 @@
  [
   "no count bubble",
   "draw.js",
-  "  if (c.count > 1) kids.push(",
-  "  if (c.count > 99999) kids.push("
+  "  if (c.count > 1 && V.bubble) kids.push(",
+  "  if (c.count > 99999 && V.bubble) kids.push("
  ],
  [
   "springs on left only",
@@ -146,14 +146,14 @@
  [
   "a circle keyed by its place, not its id",
   "draw.js",
-  "  return div().id(c.id).absolute().left(c.x - R)",
-  "  return div().absolute().left(c.x - R)"
+  "  let el = div().id(c.id).absolute().left(c.x * z - Rq)",
+  "  let el = div().absolute().left(c.x * z - Rq)"
  ],
  [
   "trail dots not growing",
   "layout.js",
-  "const d = (1.6 + 3.2 * t) * U,",
-  "const d = 3.2 * U,"
+  "const d = (1.6 + 3.2 * t) * U, op =",
+  "const d = 3.2 * U, op ="
  ],
  [
   "trail dots not every 10 px",
@@ -356,8 +356,8 @@
  [
   "a step not brought into view",
   "main.js",
-  "if (it && !it.strip && it.kind !== \"else\") this.mapPart?.scroll?.scroll_to_item(1);",
-  "if (it && !it.strip && it.kind !== \"else\") this.mapPart?.scroll?.scroll_to_item(0);"
+  "    this.select(order[j].id, cx, { reveal: true });",
+  "    this.select(order[j].id, cx, { reveal: false });"
  ],
  [
   "the newest alert: the oldest",
@@ -458,8 +458,8 @@
  [
   "a tooltip on a box",
   "draw.js",
-  "    .hover(st => st.border_color(MUTED));\n  return live(el, b, b.depth, act);",
-  "    .hover(st => st.border_color(MUTED)).tooltip(b.path);\n  return live(el, b, b.depth, act);"
+  "  let el = at().bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG))",
+  "  let el = at().tooltip(b.path).bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG))"
  ],
  [
   "a shown hint not redrawn",
@@ -500,7 +500,7 @@
  [
   "3 a part gone from the map keeps its words",
   "main.js",
-  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));\n",
+  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));\n",
   ""
  ],
  [
@@ -560,26 +560,20 @@
  [
   "7 no box budget",
   "look.js",
-  "export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 8;",
-  "export const BOX_BUDGET = 4000, OUT_MAX = 60, TRAIL_PATHS = 8;"
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;",
+  "export const BOX_BUDGET = 40000, OUT_MAX = 60, TRAIL_PATHS = 8;"
  ],
  [
   "7 no outside budget",
   "look.js",
-  "export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 8;",
-  "export const BOX_BUDGET = 300, OUT_MAX = 600, TRAIL_PATHS = 8;"
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;",
+  "export const BOX_BUDGET = 2000, OUT_MAX = 600, TRAIL_PATHS = 8;"
  ],
  [
   "7 every trail step a path",
   "look.js",
-  "export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 8;",
-  "export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 80;"
- ],
- [
-  "7 a folder the box budget folded taken for comet-core's",
-  "nav.js",
-  "(it?.kind === \"folded\" && Boolean(it.entry?.folded) && !it.entry?.mine)",
-  "(it?.kind === \"folded\" && Boolean(it.entry?.folded))"
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 8;",
+  "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 80;"
  ],
  [
   "7 every file of the project's own folder drawn",
@@ -608,8 +602,8 @@
  [
   "9 a sensitive project file doesn't glow",
   "draw.js",
-  "  for (const b of [...L.boxes, ...L.oboxes]) if (b.sensitive && !b.hot)",
-  "  for (const b of L.oboxes) if (b.sensitive && !b.hot)"
+  "    for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot)",
+  "    for (const list of [oboxes]) for (const b of list) if (b.sensitive && !b.hot)"
  ],
  [
   "9 sensitive said from the engine's mark only",
@@ -842,26 +836,14 @@
  [
   "U21 the older steps each moved to",
   "draw.js",
-  "      if (x0 !== ex || y0 !== ey) p = p.move_to(x0, y0);",
-  "      p = p.move_to(x0, y0);"
- ],
- [
-  "U22 the box budget at 400",
-  "look.js",
-  "BOX_BUDGET = 300,",
-  "BOX_BUDGET = 400,"
+  "      if (x0 !== ex || y0 !== ey) p = p.move_to(x0 * z, y0 * z);",
+  "      p = p.move_to(x0 * z, y0 * z);"
  ],
  [
   "U23 no folder budget",
   "look.js",
-  "export const FOLDER_BUDGET = 60;",
+  "export const FOLDER_BUDGET = 200;",
   "export const FOLDER_BUDGET = 6000;"
- ],
- [
-  "U24 the folder budget at 120",
-  "look.js",
-  "export const FOLDER_BUDGET = 60;",
-  "export const FOLDER_BUDGET = 120;"
  ],
  [
   "U26 the folder budget folds the smallest",
@@ -876,22 +858,10 @@
   "      auto.add(best.path);\n"
  ],
  [
-  "U28 an old comet-core's folds still offered to go into",
-  "main.js",
-  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) {",
-  "if (isFolder(found) && !found.gone) {"
- ],
- [
   "U29 a click after the refusal doesn't pick",
   "nav.js",
   "    if (engine && this.noUnfold) {\n      m.select(it.id, cx);\n",
   "    if (engine && this.noUnfold) {\n"
- ],
- [
-  "U30 l after the refusal goes in and asks",
-  "nav.js",
-  "    if (engine && this.noUnfold) {",
-  "    if (engine && false) {"
  ],
  [
   "F1 S1 back: Herdr's words read with the old /timed out|timeout/",
@@ -1070,8 +1040,8 @@
  [
   "F30 a null count's badge drawn",
   "draw.js",
-  "const badge = folded && c.count != null ?",
-  "const badge = folded ?"
+  "const badge = folded && c.count != null && V.small ?",
+  "const badge = folded && V.small ?"
  ],
  [
   "F31 a deleted folder not crossed out",
@@ -1084,12 +1054,6 @@
   "layout.js",
   "more: m.folded ? Boolean(e.more) : countMore(n), gone: e.gone ?? null,",
   "more: m.folded ? Boolean(e.more) : countMore(n), gone: null,"
- ],
- [
-  "F33 a deleted folder offered to go into",
-  "main.js",
-  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold",
-  "if (isFolder(found) && !(this.nav.noUnfold"
  ],
  [
   "F34 a deleted folder opened on a click",
@@ -1146,16 +1110,10 @@
   "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}`, click };"
  ],
  [
-  "F43 S3 back: every circle's tag kept as drawn",
-  "main.js",
-  "...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`])",
-  "...L.circles.flatMap(c => [`core:${c.id}`, `tag:${c.id}`])"
- ],
- [
   "F44 the picked circle's tag taken as not drawn",
   "main.js",
-  "const tagged = c => c.tag !== false || this.sel === `circle:${c.id}`;",
-  "const tagged = c => c.tag !== false;"
+  "const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);",
+  "const tagged = c => this.canvas.tags() && c.tag !== false;"
  ],
  [
   "F45 the alert count never dropped",
@@ -1174,5 +1132,41 @@
   "main.js",
   "    else if (this.hovers.length !== n) this.showHint(false);\n",
   ""
+ ],
+ [
+  "7 a folder the box budget folded taken for comet-core's",
+  "nav.js",
+  "(it?.kind === \"folded\" && Boolean(it.entry?.folded) && !it.entry?.mine)",
+  "(it?.kind === \"folded\" && Boolean(it.entry?.folded))"
+ ],
+ [
+  "U28 an old comet-core's folds still offered to go into",
+  "main.js",
+  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) {",
+  "if (isFolder(found) && !found.gone) {"
+ ],
+ [
+  "U30 l after the refusal goes in and asks",
+  "nav.js",
+  "    if (engine && this.noUnfold) {",
+  "    if (engine && false) {"
+ ],
+ [
+  "F33 a deleted folder offered to go into",
+  "main.js",
+  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold",
+  "if (isFolder(found) && !(this.nav.noUnfold"
+ ],
+ [
+  "U22 the box budget at 2,400",
+  "look.js",
+  "BOX_BUDGET = 2000,",
+  "BOX_BUDGET = 2400,"
+ ],
+ [
+  "U24 the folder budget at 400",
+  "look.js",
+  "export const FOLDER_BUDGET = 200;",
+  "export const FOLDER_BUDGET = 400;"
  ]
 ]

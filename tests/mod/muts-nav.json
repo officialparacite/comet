@@ -110,8 +110,8 @@
  [
   "N19 a folder entered not kept",
   "nav.js",
-  "    m.fitView?.(cx);\n    this.save();",
-  "    m.fitView?.(cx);"
+  "    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    this.save();\n  }",
+  "    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n  }"
  ],
  [
   "N20 the path: only the last folder",
@@ -464,20 +464,20 @@
  [
   "K1 i in the layout too",
   "keys.js",
-  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"pane\" },",
-  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"both\" },"
+  "does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"pane\"",
+  "does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"both\""
  ],
  [
-  "K2 q isn't close",
+  "K2 Q isn't close",
   "keys.js",
-  "{ keys: [\"q\"], does: \"close\"",
-  "{ keys: [\"Q\"], does: \"close\""
+  "{ keys: [\"Q\"], does: \"close\"",
+  "{ keys: [\"X\"], does: \"close\""
  ],
  [
-  "K3 ^b M not listed",
+  "K3 q back not listed",
   "keys.js",
-  "bar: [\"^b M\", \"back\"]",
-  "bar: null"
+  "{ keys: [\"q\"], does: \"back\", bar: [\"q\", \"back\"]",
+  "{ keys: [\"q\"], does: \"back\", bar: null"
  ],
  [
   "K4 the key's character not read first",
@@ -612,10 +612,10 @@
   "const boxes = onBox"
  ],
  [
-  "L20 trails across to the strip",
+  "L20 no trails across to the strip",
   "layout.js",
-  "if (!it || onStrip(it)) continue;",
-  "if (!it) continue;"
+  "      if (!it) continue;\n      if (pts.length && pts[pts.length - 1].it === it)",
+  "      if (!it || onStrip(it)) continue;\n      if (pts.length && pts[pts.length - 1].it === it)"
  ],
  [
   "D1 the folder shown's part clickable",
@@ -680,8 +680,8 @@
  [
   "D11 the strip's pick not outlined",
   "draw.js",
-  "const line = picked ? WHITE : b.sensitive ? RED",
-  "const line = false ? WHITE : b.sensitive ? RED"
+  "    kids.push(boxEl(b, act, picked).flex()",
+  "    kids.push(boxEl(b, act, false).flex()"
  ],
  [
   "D12 › live at the deepest",
@@ -800,8 +800,8 @@
  [
   "W16 the control without room",
   "main.js",
-  "if (!this.L || !this.nestRoom())",
-  "if (!this.L)"
+  "    const plan = this.L ? this.canvas.corners().nest : null;\n    if (!plan)",
+  "    const plan = this.L ? this.canvas.corners().nest ?? \"full\" : null;\n    if (!plan)"
  ],
  [
   "W17 the strip always has room",

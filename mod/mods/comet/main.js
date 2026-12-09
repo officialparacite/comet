@@ -319,7 +319,13 @@ export class Monitor {
       this.insp.set_props({ key: this.pk });
       // (A pane's Inspector comes over the map and goes.)
       const over = this.paneInsp();
-      if (this.over && over !== this.inspOver) { this.inspOver = over; this.over.set_props({ key: this.pk }); }
+      if (this.over && over !== this.inspOver) {
+        this.inspOver = over;
+        this.over.set_props({ key: this.pk });
+        // (The corner controls share what the Inspector leaves of the map: canvas.js corners().)
+        this.canvas.redraw({ canvas: true }, cx);
+        this.fixedParts();
+      }
     }
     // (A part under the pointer gone: the words of what's under it now.)
     if (what.hint) this.showHint(true);
