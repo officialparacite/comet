@@ -717,7 +717,7 @@ export function nestEl(N, act) {
     .cursor_pointer().hover(st => st.bg(RAISED))
     .on_hover((h, cx) => act.hover({ id: "nest-eye", kind: "nest", part: "eye" }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
     .on_click((_e, cx) => act.eye(cx))
-    .child(svg(ICON.eye).size(12 * U).text_color(on ? FG : alpha(DIM, 0.8)));
+    .child(svg(ICON.ignored).size(12 * U).text_color(on ? FG : alpha(DIM, 0.8)));
   return h_flex().id("comet-nest-box").absolute().left(NEST_IN).bottom(NEST_IN).h(NEST_H).gap(EYE_GAP).items_center().child(control).child(eye);
 }
 // The eye's gap from the nesting control (its own width, NEST_PART and its border: look.js NEST_EYE holds both).

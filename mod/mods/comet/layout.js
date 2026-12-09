@@ -6,6 +6,7 @@
 // right of their last file and their trails. Plain math: no Herdr calls, so
 // node runs it as it is (the tests) and Herdr's engine times it (the probe).
 import { procColor, lastBy } from "./hues.js";
+import { lay } from "./comets.js";
 import {
   TW, TH, HG, VG, PAD, TITLE, BPAD, FRAME_IN, FRAME_TITLE, FRAME_BOTTOM, BAND_GAP, BAND_TITLE, BAND_BOTTOM,
   OTW, OTH, PITCH, STEP, HEAD_GAP, U, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS,
@@ -493,6 +494,8 @@ export function layout(pic, o = {}) {
     if (!pts.length) return;
     const last = pts[pts.length - 1];
     if (last.it === c.on) { last.x = c.x; last.y = c.y; } else pts.push({ it: c.on, t: now, x: c.x, y: c.y, strip: Boolean(c.strip) });
+    // (The comet's tail goes through the map's points in order, its head last: comets.js.)
+    if (!c.strip) c.pts = pts.filter(q => !q.strip).map(q => ({ x: q.x, y: q.y }));
     const n = pts.length - 1, steps = [], ties = [];
     const dim = c.running ? 1 : 0.45;
     for (let i = 0; i < n; i++) {
@@ -539,5 +542,6 @@ export function layout(pic, o = {}) {
     if (ties.length) L.tied = true;
     if (steps.length || ties.length) L.trails.push({ id: c.id, color: c.color, steps, older, ties, olderTies });
   }
-  return L;
+  // ---- the comets: the folded tree, sizes by generation, tails, launch arcs, names beside heads (comets.js).
+  return lay(L, pic, o.visible ?? null);
 }

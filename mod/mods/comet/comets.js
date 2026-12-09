@@ -1,0 +1,253 @@
+// The comets' look (the owner, Dec 10 2026, of mockup-comets.png: "looks sick. I like how the trails look and the
+// way the comets look"): each process a comet, its head the process, its tail its path through the files it
+// touched. Worked out once a picture (layout.js), in layout px; draw.js only builds. Plain math: no Herdr calls.
+// - Size shows the generation: an agent or a terminal's shell is big, the commands it runs smaller, their
+//   helpers smaller still, down to a minimum (the mockup's HEAD_R and TAIL_W).
+// - A tail: solid and tapered along a centripetal Catmull-Rom curve through the trail's files in order, widest
+//   and brightest at the head, thinning and fading with distance from it (not by a jump's share: that made long
+//   jumps thick). Herdr fills one color a path, so a tail is a few bands, each one polygon (add_polygon: one
+//   native call) of its own brightness; the width changes smoothly inside each.
+// - The dots option (settings' trail_style "dots"): the same path as dots every 10 px of arc length, growing
+//   toward the head.
+// - A launch arc: a thin, faint quadratic arc in the child's hue, from its parent's head to its tail's start.
+// - A family: a comet, the comets it came from and the ones it started (the folded tree: wrappers have none).
+import { U, textW } from "./look.js";
+
+export const HEAD_R = [12 * U, 8 * U, 6 * U], MIN_R = 5 * U;
+export const TAIL_W = [17 * U, 12 * U, 9 * U], MIN_W = 7 * U;
+/** A head's radius and a tail's width at the head for generation G (0 an agent or a terminal's shell). */
+export const headR = g => g < HEAD_R.length ? HEAD_R[Math.max(0, g)] : Math.max(MIN_R, HEAD_R[2] - (g - 2) * U);
+export const tailW = g => g < TAIL_W.length ? TAIL_W[Math.max(0, g)] : Math.max(MIN_W, TAIL_W[2] - (g - 2) * 1.5 * U);
+// A tail's oldest end, its head's brightness and its oldest's; how fast width and brightness fall with distance
+// from the head (make_comets.py tail_poly: e-folding over 170 and 420 px).
+export const W_OLD = 1.2 * U, O_HEAD = 0.92, O_OLD = 0.10, W_FALL = 170 * U, O_FALL = 420 * U;
+// The bands' edges, in layout px back from the head: brightness is one value inside each.
+export const BANDS = [0, 18, 40, 70, 110, 170, 260, 400, 640].map(d => d * U);
+// The dots option: one every DOT_GAP of arc length, from DOT_OLD to the head's DOT_HEAD (radii).
+export const DOT_GAP = 10 * U, DOT_OLD = 0.9 * U, DOT_HEAD_F = 0.36;
+// Where a name pill goes: GAP beyond the head's edge; the pill PILL_H tall at size NAME_S, its text padded PILL_X.
+export const NAME_S = [14 * U, 12 * U], PILL_X = 8 * U;
+export const pillH = g => (g === 0 ? NAME_S[0] : NAME_S[1]) + 9 * U;
+// A launch arc's width and brightness, lit and dimmed; how much it bows.
+export const ARC_W = 1.4 * U, ARC_LIT = 0.42, ARC_DIM = 0.13, ARC_BOW = 0.16;
+// What a comet outside the lit family keeps: its tail, its head, its name.
+export const DIM_TAIL = 0.28, DIM_HEAD = 0.3, DIM_NAME = 0.35;
+
+const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+/** Centripetal Catmull-Rom (alpha 0.5: no loops or cusps where the path turns back) through POINTS ([{x, y}]),
+ * N samples a jump: the samples, the first point first, the last one last. */
+export function catmull(points, n = 10, alpha = 0.5) {
+  const pts = points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.5);
+  if (pts.length < 2) return pts.map(p => ({ x: p.x, y: p.y }));
+  if (pts.length === 2) return Array.from({ length: n + 1 }, (_, k) => lerp(pts[0], pts[1], k / n));
+  const P = [lerp(pts[0], pts[1], -1), ...pts, lerp(pts[pts.length - 2], pts[pts.length - 1], 2)], out = [];
+  const nxt = (t, a, b) => t + Math.max(1e-3, Math.hypot(b.x - a.x, b.y - a.y)) ** alpha;
+  for (let i = 1; i < P.length - 2; i++) {
+    const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
+    const t0 = 0, t1 = nxt(t0, p0, p1), t2 = nxt(t1, p1, p2), t3 = nxt(t2, p2, p3);
+    for (let k = 0; k < n; k++) {
+      const t = t1 + (t2 - t1) * k / n;
+      const a1 = lerp(p0, p1, (t - t0) / (t1 - t0)), a2 = lerp(p1, p2, (t - t1) / (t2 - t1)), a3 = lerp(p2, p3, (t - t2) / (t3 - t2));
+      const b1 = lerp(a1, a2, (t - t0) / (t2 - t0)), b2 = lerp(a2, a3, (t - t1) / (t3 - t1));
+      out.push(lerp(b1, b2, (t - t1) / (t2 - t1)));
+    }
+  }
+  out.push({ x: pts[pts.length - 1].x, y: pts[pts.length - 1].y });
+  return out;
+}
+// Each sample's distance back from the head (the last sample) along the curve.
+function backDist(d) {
+  const back = new Array(d.length).fill(0);
+  for (let i = d.length - 2; i >= 0; i--) back[i] = back[i + 1] + Math.hypot(d[i + 1].x - d[i].x, d[i + 1].y - d[i].y);
+  return back;
+}
+/** The width and brightness of a tail at distance S back from its head (W its width at the head). */
+export const widthAt = (s, w) => W_OLD + (w - W_OLD) * Math.exp(-s / W_FALL);
+export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
+/**
+ * A tail through POINTS (oldest first, the head last), W wide at the head: its bands, head first
+ * ([{poly: [[x, y], ...], o, s0}]: one filled polygon each, o its brightness, s0 its distance from the head),
+ * and the curve itself (dense). A tail of one point has none.
+ */
+export function tailOf(points, w) {
+  const dense = catmull(points);
+  if (dense.length < 2) return { bands: [], dense, len: 0 };
+  const back = backDist(dense), n = dense.length, total = back[0];
+  // The samples with each band's edges put in exactly, so neighbouring bands share an edge (no seam, no overlap).
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    if (i > 0) for (let k = BANDS.length - 1; k >= 1; k--) {
+      const e = BANDS[k];
+      if (back[i - 1] > e && e > back[i]) pts.push({ ...lerp(dense[i - 1], dense[i], (back[i - 1] - e) / (back[i - 1] - back[i])), s: e });
+    }
+    pts.push({ x: dense[i].x, y: dense[i].y, s: back[i] });
+  }
+  const m = pts.length, normals = pts.map((_, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(m - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+    return { x: -dy / l, y: dx / l };
+  });
+  const bands = [];
+  for (let k = 0; k < BANDS.length && BANDS[k] < total; k++) {
+    const near = BANDS[k], far = k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, left = [], right = [];
+    for (let i = 0; i < m; i++) {
+      if (pts[i].s > far + 1e-9 || pts[i].s < near - 1e-9) continue;
+      const hw = widthAt(pts[i].s, w) / 2, q = normals[i];
+      left.push([pts[i].x + q.x * hw, pts[i].y + q.y * hw]);
+      right.push([pts[i].x - q.x * hw, pts[i].y - q.y * hw]);
+    }
+    if (left.length < 2) continue;
+    bands.push({ poly: [...left, ...right.reverse()], o: opacityAt((near + Math.min(far, total)) / 2), s0: near });
+  }
+  return { bands, dense, len: total };
+}
+/** The dots option: dots every DOT_GAP back from the head along DENSE, growing toward it (W the tail's width
+ * at the head): [{x, y, r, o}], the head's first. */
+export function dotsOf(dense, w) {
+  if (dense.length < 2) return [];
+  const back = backDist(dense), out = [];
+  let j = dense.length - 1;
+  for (let s = DOT_GAP; s <= back[0]; s += DOT_GAP) {
+    while (j > 0 && back[j - 1] < s) j--;
+    const a = dense[j - 1] ?? dense[0], b = dense[j], f = (s - back[j]) / ((back[j - 1] - back[j]) || 1);
+    const p = lerp(b, a, Math.max(0, Math.min(1, f)));
+    out.push({ x: p.x, y: p.y, r: Math.max(DOT_OLD, widthAt(s, w) * DOT_HEAD_F), o: opacityAt(s) });
+  }
+  return out;
+}
+/** A launch arc from P (the parent's head) to Q (the child's tail's start), bowed by B: its control point. */
+export const arcCtl = (p, q, b = ARC_BOW) => ({ x: (p.x + q.x) / 2 - (q.y - p.y) * b, y: (p.y + q.y) / 2 + (q.x - p.x) * b });
+
+// ---------------------------------------------------------------- the folded tree
+
+// A program's name as the comet's own-files rule compares it: no leading dot, lower case, a trailing "-cli" or
+// version dropped ("kiro-cli" and "Kiro" both "kiro").
+export const plain = s => String(s ?? "").replace(/^\./, "").toLowerCase().replace(/[-_ ]?(cli)?[-_ ]?v?\d[\d.]*$/, "").replace(/-cli$/, "");
+/** Whether process PR is an agent (the topmost of its family named after it) or a terminal's shell (the root of
+ * a terminal's tree with no agent): a big comet (generation 0) that rests at the map's left when idle. */
+export function isRoot(pr, byId) {
+  if (!pr) return false;
+  if (pr.agent && plain(pr.name) === plain(pr.agent)) {
+    for (let up = byId.get(pr.parent); up; up = byId.get(up.parent)) if (up.agent === pr.agent && plain(up.name) === plain(pr.agent)) return false;
+    return true;
+  }
+  return pr.parent == null && !pr.agent && Boolean(pr.terminal);
+}
+/**
+ * The folded tree over the comets shown (IDS: a Set of process ids): each one's nearest shown ancestor (`up`, or
+ * null) and its generation (`gen`: 0 for an agent or a terminal's shell, else one more than its `up`'s, 1 when
+ * none is shown). Wrappers (no comet: they touched no file themselves) are skipped over.
+ */
+export function folded(procs, ids) {
+  const byId = new Map((procs ?? []).map(p => [p.id, p])), up = new Map(), gen = new Map();
+  for (const id of ids) {
+    let a = byId.get(byId.get(id)?.parent), seen = 0;
+    while (a && !ids.has(a.id) && seen++ < 512) a = byId.get(a.parent);
+    up.set(id, a && ids.has(a.id) ? a.id : null);
+  }
+  const genOf = (id, depth = 0) => {
+    if (gen.has(id)) return gen.get(id);
+    const pr = byId.get(id), u = up.get(id);
+    const g = isRoot(pr, byId) ? 0 : u != null && depth < 512 ? genOf(u, depth + 1) + 1 : 1;
+    gen.set(id, g);
+    return g;
+  };
+  for (const id of ids) genOf(id);
+  return { up, gen, byId };
+}
+/** Comet FOCUS's family among CIRCLES ([{id, up}]): itself, the ones it came from, the ones it started (and
+ * theirs). Null focus: null (everything lit). */
+export function familyOf(circles, focus) {
+  if (focus == null) return null;
+  const by = new Map(circles.map(c => [c.id, c]));
+  if (!by.has(focus)) return null;
+  const fam = new Set([focus]);
+  for (let u = by.get(focus).up, n = 0; u != null && by.has(u) && n < 512; u = by.get(u).up, n++) fam.add(u);
+  const kids = new Map();
+  for (const c of circles) if (c.up != null) (kids.get(c.up) ?? kids.set(c.up, []).get(c.up)).push(c.id);
+  const stack = [focus];
+  while (stack.length) for (const k of kids.get(stack.pop()) ?? []) if (!fam.has(k)) { fam.add(k); stack.push(k); }
+  return fam;
+}
+
+// ---------------------------------------------------------------- names beside heads
+
+// The sides a name tries, the way the comet is heading (DIR) first, then beside it; never on its tail first.
+const SIDES = { r: [1, 0], l: [-1, 0], a: [0, -1], b: [0, 1], ar: [1, -1], al: [-1, -1], br: [1, 1], bl: [-1, 1] };
+export function sidesFor(dir, rest) {
+  if (rest || !dir) return ["r", "a", "b", "ar", "br", "al", "bl", "l"];
+  const [dx, dy] = dir;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const f = dx > 0 ? "r" : "l";
+    return [f, "a", "b", "a" + f, "b" + f, f === "l" ? "ar" : "al", f === "l" ? "br" : "bl", f === "r" ? "l" : "r"];
+  }
+  const f = dy > 0 ? "b" : "a";
+  return [f, "r", "l", f + "r", f + "l", f === "b" ? "ar" : "br", f === "b" ? "al" : "bl", f === "b" ? "a" : "b"];
+}
+const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+/** The pill's place for a head at (X, Y) of radius R, W x H, trying SIDES in order: the one covering the least
+ * of BLOCKED (rects: names, icons, heads), inside BOUNDS ({x0, y0, x1, y1}); ties go to the earlier side. */
+export function placeName(x, y, r, w, h, sides, blocked, bounds) {
+  const g = r + 6 * U;
+  const at = { r: [x + g, y - h / 2], l: [x - g - w, y - h / 2], a: [x - w / 2, y - g - h + 2 * U], b: [x - w / 2, y + g - 2 * U],
+    ar: [x + r * 0.6, y - r * 0.6 - h - 4 * U], al: [x - r * 0.6 - w, y - r * 0.6 - h - 4 * U], br: [x + r * 0.6, y + r * 0.6 + 4 * U], bl: [x - r * 0.6 - w, y + r * 0.6 + 4 * U] };
+  let best = null;
+  sides.forEach((side, rank) => {
+    const [px, py] = at[side], box = { x: px, y: py, w, h };
+    let cost = rank * 0.5;
+    if (bounds && (px < bounds.x0 || py < bounds.y0 || px + w > bounds.x1 || py + h > bounds.y1)) cost += 1e6;
+    for (const b of blocked) cost += overlap(box, b);
+    if (!best || cost < best.cost) best = { cost, side, ...box };
+  });
+  return best;
+}
+export { SIDES };
+
+/**
+ * The comets of layout L (its circles, from picture PIC; VISIBLE the contract's visible set or null): each
+ * circle's `up` (its nearest shown ancestor), `gen`, head radius `r`, `tail` (tailOf, through `pts`: its
+ * files in order, its head last), `arc` (from its up's head to its tail's start: {p, c, q}), `dim` (a dim
+ * head: no tail, no arc), `own` ({count, paths}: a "+N" badge) and its name pill `name` ({x, y, w, h, side}).
+ */
+export function lay(L, pic, visible = null) {
+  const list = L.circles, ids = new Set(list.map(c => c.id)), { up, gen } = folded(pic.procs, ids);
+  const by = new Map(list.map(c => [c.id, c]));
+  for (const c of list) {
+    c.up = up.get(c.id) ?? null;
+    c.gen = gen.get(c.id) ?? 1;
+    c.r = headR(c.gen);
+    c.tw = tailW(c.gen);
+    if (visible?.dim?.has?.(c.id)) c.dim = true; else c.dim = Boolean(c.dim);
+    const own = visible?.own?.get?.(c.id) ?? c.own;
+    c.own = own && own.count > 0 ? own : null;
+    const pts = c.pts ?? [];
+    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw) : null;
+    // The way it's heading: its tail's last stretch.
+    const d = c.tail?.dense, a = d && d[Math.max(0, d.length - 4)], b = d && d[d.length - 1];
+    c.dir = a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.5 ? [b.x - a.x, b.y - a.y] : null;
+  }
+  for (const c of list) {
+    const p = c.up != null ? by.get(c.up) : null;
+    if (!p || c.dim) { c.arc = null; continue; }
+    const q = c.pts?.[0] ?? { x: c.x, y: c.y };
+    if (Math.hypot(q.x - p.x, q.y - p.y) < p.r + c.r) { c.arc = null; continue; }
+    // (Alternate bows, so two children's arcs from one parent part.)
+    const k = list.filter(x => x.up === c.up).indexOf(c);
+    c.arc = { p: { x: p.x, y: p.y }, c: arcCtl(p, q, k % 2 ? -ARC_BOW : ARC_BOW), q };
+  }
+  // Names, most important first: agents and terminals' shells, then by generation; each kept off the heads and
+  // the names placed before it.
+  const blocked = list.map(c => ({ x: c.x - c.r - 3 * U, y: c.y - c.r - 3 * U, w: 2 * c.r + 6 * U, h: 2 * c.r + 6 * U }));
+  const bounds = { x0: 0, y0: 0, x1: Math.max(L.w, 1), y1: Math.max(L.h, 1) };
+  for (const c of [...list].sort((a, b) => a.gen - b.gen)) {
+    const s = c.gen === 0 ? NAME_S[0] : NAME_S[1], h = pillH(c.gen);
+    const label = String(c.pr?.name ?? "");
+    const chip = c.count > 1 ? chipW(c.count) : 0, plus = c.own ? chipW(`+${c.own.count}`) : 0;
+    const w = Math.min(textW(label, s), 140 * U) + 2 * PILL_X + (chip ? chip + 4 * U : 0) + (plus ? plus + 4 * U : 0);
+    const mine = blocked.filter(b => !(Math.abs(b.x + b.w / 2 - c.x) < 0.01 && Math.abs(b.y + b.h / 2 - c.y) < 0.01));
+    const at = placeName(c.x, c.y, c.r, w, h, sidesFor(c.dir, c.rest), mine, bounds);
+    c.name = { x: at.x, y: at.y, w, h, side: at.side, s, chip, plus };
+    blocked.push({ x: at.x - 2 * U, y: at.y - 2 * U, w: w + 4 * U, h: h + 4 * U });
+  }
+  return L;
+}
+export const chipW = k => String(k).length * 10 * U * 0.6 + 10 * U;
