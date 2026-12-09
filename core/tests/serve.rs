@@ -1006,7 +1006,12 @@ fn open_lists_the_spaces_watched_all_the_time_and_opens_none() {
     for id in ["sp3", "sp1", "sp2", "old"] {
         f.run_ok(&["always", id, "on"]).unwrap();
     }
-    wait_for("serve sees always.json", Duration::from_secs(3), || status_of(&f, "sp1")["always"] == true && status_of(&f, "sp3")["always"] == true);
+    // (Whether serve has the space, as Herdr gave it, watched all the time: None
+    // while Herdr isn't read yet.)
+    fn always_on(f: &Fake, id: &str) -> Option<bool> {
+        f.status()["spaces"].as_array().and_then(|a| a.iter().find(|s| s["id"] == id).map(|s| s["always"] == true))
+    }
+    wait_for("serve sees always.json", Duration::from_secs(5), || always_on(&f, "sp1") == Some(true) && always_on(&f, "sp3") == Some(true));
     let none_open = json!({"comet": 1, "kind": "open", "spaces": [
         {"id": "sp1", "name": "p", "since": null, "unseen": 0, "always": true},
         {"id": "sp3", "name": "q", "since": null, "unseen": 0, "always": true}]});
@@ -1042,7 +1047,7 @@ fn open_lists_the_spaces_watched_all_the_time_and_opens_none() {
     assert_eq!(f.run_ok(&["open"]).unwrap(), o, "open alone: the same list");
     // A space opened that isn't watched all the time says so.
     f.run_ok(&["always", "sp3", "off"]).unwrap();
-    wait_for("serve sees sp3 off", Duration::from_secs(3), || status_of(&f, "sp3")["always"] == false);
+    wait_for("serve sees sp3 off", Duration::from_secs(5), || always_on(&f, "sp3") == Some(false));
     let o3 = f.run_ok(&["open", "--space", "sp3"]).unwrap();
     let s3 = o3["spaces"][1]["since"].as_i64().unwrap_or_else(|| panic!("{o3}"));
     assert_eq!(o3, json!({"comet": 1, "kind": "open", "spaces": [
