@@ -169,18 +169,19 @@ fn doctor_says_jobs_not_loaded_or_out_of_date() {
     let jobs = get(&d, "watcher's jobs");
     assert_eq!(jobs["ok"], false, "{jobs}");
     let s = jobs["say"].as_str().unwrap();
+    let (before, daemons) = (old.display(), m.daemons.display());
     for part in [
-        "comet.watch.stat in ",
-        "should be root's and writable by root alone",
-        "comet.watch.write: the file is there but launchd hasn't loaded it",
-        "comet.pipes, as launchd loaded it, isn't comet's own job: its arguments differ",
-        "comet.stop, as launchd loaded it, isn't comet's own job: its arguments differ",
-        "(an older install, or changed)",
-        "comet.stop, as loaded, doesn't stop comet.watch.write, comet.watch.readdir, comet.watch.stat",
-        "comet.pipes, as loaded, doesn't make write.pipe, readdir.pipe, stat.pipe",
-        "watch/mac/README.md's install paste installs and loads them all",
+        "comet.watch.stat in ".to_string(),
+        "should be root's and writable by root alone".to_string(),
+        "comet.watch.write: the file is there but launchd hasn't loaded it".to_string(),
+        format!("comet.pipes, as launchd loaded it, isn't comet's own job: launchd loaded it from {before}/comet.pipes.plist, not from {daemons}/comet.pipes.plist, its arguments differ"),
+        format!("comet.stop, as launchd loaded it, isn't comet's own job: launchd loaded it from {before}/comet.stop.plist, not from {daemons}/comet.stop.plist, its arguments differ"),
+        "(an older install, or changed)".to_string(),
+        "comet.stop, as loaded, doesn't stop comet.watch.write, comet.watch.readdir, comet.watch.stat".to_string(),
+        "comet.pipes, as loaded, doesn't make write.pipe, readdir.pipe, stat.pipe".to_string(),
+        "watch/mac/README.md's install paste installs and loads them all".to_string(),
     ] {
-        assert!(s.contains(part), "{part:?} in {s}");
+        assert!(s.contains(&part), "{part:?} in {s}");
     }
     let errs = get(&d, "watcher's errors");
     assert_eq!(errs["ok"], false);
@@ -294,7 +295,7 @@ fn doctor_says_a_job_that_isnt_comets_own() {
         "comet.watch.close, as launchd loaded it, isn't comet's own job: it runs as nobody".to_string(),
         format!("comet.watch.write's file in {daemons} isn't comet's own job: it adds EnvironmentVariables"),
         "comet.watch.write, as launchd loaded it, isn't comet's own job: it's given DYLD_INSERT_LIBRARIES (environment)".to_string(),
-        "comet.watch.stat, as launchd loaded it, isn't comet's own job: its arguments differ".to_string(),
+        format!("comet.watch.stat, as launchd loaded it, isn't comet's own job: launchd loaded it from {}/comet.watch.stat.plist, not from {daemons}/comet.watch.stat.plist, its arguments differ", changed.display()),
         format!("comet.watch.readdir's file in {daemons} isn't comet's own job: it adds Nice"),
         "watch/mac/README.md's install paste installs and loads them all".to_string(),
     ] {
@@ -303,6 +304,137 @@ fn doctor_says_a_job_that_isnt_comets_own() {
     for fine in ["comet.watch.stat's file", "comet.watch.readdir, as launchd", "comet.stop"] {
         assert!(!s.contains(fine), "{fine} is comet's own: {s}");
     }
+}
+
+/// Finding 3 of the third review (its probe p5): doctor read only some of
+/// what `launchctl print` shows, so it called comet's own a job launchd
+/// loaded from another file, and one loaded with KeepAlive true and RunAtLoad
+/// (eslogger running with no want file). It holds every line against comet's
+/// own job now: the file it was loaded from, what starts it (PathState,
+/// WatchPaths), its run interval and minimum runtime, its properties, umask,
+/// nice and input; it names any line comet's jobs don't have, and says a
+/// watcher runs with no want file.
+#[test]
+fn doctor_says_a_loaded_job_that_runs_otherwise_than_comets_own() {
+    let m = installed();
+    let other = m.root.join("elsewhere");
+    std::fs::create_dir_all(&other).unwrap();
+    let text = |j: &str| std::fs::read_to_string(m.daemons.join(format!("{j}.plist"))).unwrap();
+    let elsewhere = |j: &str, t: &str| {
+        let f = other.join(format!("{j}.plist"));
+        std::fs::write(&f, t).unwrap();
+        load_instead(&m, j, &f);
+        f
+    };
+    let label = "  <key>Label</key>";
+    let with = |j: &str, from: &str, to: &str| {
+        let t = text(j);
+        assert!(t.contains(from), "{j}: {from}");
+        t.replacen(from, to, 1)
+    };
+    // The probe's two: comet's own text loaded from another file; KeepAlive
+    // true and RunAtLoad instead of the want file's PathState.
+    let watch = elsewhere("comet.watch", &text("comet.watch"));
+    let close = text("comet.watch.close");
+    let (a, b) = (close.find("  <key>KeepAlive</key>").unwrap(), close.find("</dict>\n</plist>").unwrap());
+    elsewhere("comet.watch.close", &format!("{}  <key>KeepAlive</key>\n  <true/>\n  <key>RunAtLoad</key>\n  <true/>\n{}", &close[..a], &close[b..]));
+    // The other lines: a run interval, a minimum runtime, a umask, a nice, an
+    // input, and a Mach service (launchd prints `endpoints`).
+    elsewhere(
+        "comet.watch.write",
+        &with(
+            "comet.watch.write",
+            label,
+            &format!(
+                "  <key>StartInterval</key>\n  <integer>30</integer>\n  <key>ThrottleInterval</key>\n  <integer>5</integer>\n  <key>Umask</key>\n  <integer>0</integer>\n  <key>Nice</key>\n  <integer>-5</integer>\n  <key>StandardInPath</key>\n  <string>/dev/null</string>\n  <key>MachServices</key>\n  <dict>\n    <key>comet.test</key>\n    <true/>\n  </dict>\n{label}"
+            ),
+        ),
+    );
+    // comet.stop watching another folder (one that isn't there: nothing
+    // starts it) and run every minute no more; comet.pipes not run at load.
+    let stop = with("comet.stop", "<string>/var/run/comet/user</string>", "<string>/var/run/comet/elsewhere</string>");
+    let stop = with_text(&stop, "  <key>StartInterval</key>\n  <integer>60</integer>\n", "");
+    elsewhere("comet.stop", &stop);
+    elsewhere("comet.pipes", &with("comet.pipes", "  <key>RunAtLoad</key>\n  <true/>\n", ""));
+    wait_for("comet.watch.close's eslogger", Duration::from_secs(5), || m.esloggers().len() == 1);
+    let t = Instant::now();
+    let d = doctor(&m, &["--quick"], &[]);
+    let took = t.elapsed();
+    let jobs = get(&d, "watcher's jobs");
+    assert_eq!(jobs["ok"], false, "{jobs}");
+    let s = jobs["say"].as_str().unwrap();
+    let daemons = m.daemons.display().to_string();
+    let run = m.run.display().to_string();
+    for part in [
+        format!("comet.watch, as launchd loaded it, isn't comet's own job: launchd loaded it from {}, not from {daemons}/comet.watch.plist", watch.display()),
+        "comet.watch.close, as launchd loaded it, isn't comet's own job: launchd loaded it from".to_string(),
+        "it lacks comet's PathState trigger, its properties add keepalive, runatload".to_string(),
+        "its input comes from /dev/null".to_string(),
+        "launchd also runs it every 30 seconds, its minimum runtime is 5, not 10".to_string(),
+        "it runs with umask 0, it runs at nice -5, launchd shows endpoints for it, which comet's own jobs don't have".to_string(),
+        "its WatchPaths trigger differs, launchd doesn't run it every 60 seconds".to_string(),
+        "comet.pipes, as launchd loaded it, isn't comet's own job: launchd loaded it from".to_string(),
+        "its properties lack runatload".to_string(),
+        format!("comet.watch.close runs (pid {}) with no want file ({run}/user/want-close isn't there), and nothing has stopped it in 3 s", m.esloggers()[0]),
+        "watch/mac/README.md's install paste installs and loads them all".to_string(),
+    ] {
+        assert!(s.contains(&part), "{part:?} in {s}");
+    }
+    // The files in /Library/LaunchDaemons are comet's own: only what launchd loaded is said.
+    assert!(!s.contains("file in"), "{s}");
+    for fine in ["comet.watch.readdir", "comet.watch.stat"] {
+        assert!(!s.contains(fine), "{fine} is comet's own: {s}");
+    }
+    // Its wait (a watcher running with no want file is looked at again) is
+    // the only time it adds.
+    assert!(took < Duration::from_secs(10), "doctor --quick took {took:?}");
+}
+
+/// `text` with `from` replaced by `to` once (it must be there).
+fn with_text(text: &str, from: &str, to: &str) -> String {
+    assert!(text.contains(from), "{from}");
+    text.replacen(from, to, 1)
+}
+
+/// How long `doctor --quick` takes on an installed fake Mac (the fourth fix
+/// pass reports it before and after its changes): run when asked,
+/// `cargo test --test doctor doctor_quick_time -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn doctor_quick_time() {
+    let m = installed();
+    let _ = doctor(&m, &["--quick"], &[]);
+    let mut took: Vec<Duration> = (0..7)
+        .map(|_| {
+            let t = Instant::now();
+            let d = doctor(&m, &["--quick"], &[]);
+            assert_eq!(get(&d, "watcher's jobs")["ok"], true, "{d}");
+            t.elapsed()
+        })
+        .collect();
+    took.sort();
+    eprintln!("doctor --quick on the fake Mac, 7 runs: median {:?}, fastest {:?}, slowest {:?}", took[3], took[0], took[6]);
+}
+
+/// The lead's note (Dec 9 ~20:10): serve's status `pipe_lock` can say
+/// `unlockable` (user/ is there but can't be opened or locked; serve reads
+/// the pipes unlocked). doctor says so, not "reading".
+#[test]
+fn doctor_says_when_serve_cant_lock_the_want_folder() {
+    let m = Mac::new();
+    let status = json!({"comet": 1, "kind": "status", "pid": 4321, "up": 60.0, "pipe_lock": "unlockable",
+        "kinds": [{"kind": "events", "pipe": true, "reading": true}], "spaces": []});
+    let t = fake_serve(m.sock(), status);
+    let d = doctor(&m, &["--quick"], &[]);
+    let _ = comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1));
+    t.join().unwrap();
+    let e = get(&d, "engine");
+    assert_eq!(e["ok"], false, "{e}");
+    let run = m.run.display();
+    assert_eq!(
+        e["say"].as_str().unwrap(),
+        format!("comet-core serve is running (pid 4321, up 1 min), reading events, but {run}/user can't be opened or locked: a second comet-core serve could read the pipes beside it (see the want folder's check)")
+    );
 }
 
 /// Finding 8 of the second review: Ctrl-C during doctor's own probe (no

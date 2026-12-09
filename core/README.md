@@ -17,7 +17,9 @@ cargo test                       # the rules, replay over tests/fixtures, serve,
 `herdr-app` scripts, the test writing eslogger's lines itself. `tests/install.rs` and
 `tests/doctor.rs` (the Mac's) run watch/mac/README.md's sudo pastes, `install-engine.sh` and
 doctor on a fake Mac (`tests/fake/`): a pretend root folder, a fake home, and a fake `launchctl`
-that loads, prints and refuses as the real one does. None of them uses the real
+that loads, prints and refuses as the real one does (its print copies the Mac's, line for line), and
+runs each job as launchd would: a watcher while its want file is there, comet.stop's own script
+whenever the names in `user/` change. None of them uses the real
 `/var/run/comet`, `/Library/LaunchDaemons`, `~/Library/LaunchAgents`, `~/.config/comet` or
 `~/.local/state/comet`, or the real launchd. serve's speed test prints what it measured:
 
@@ -147,9 +149,12 @@ open at once).
 - **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
   `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print
   system/JOB`: every job loaded, each file and each loaded job held against comet's own job, the
-  `.in` files built into comet-core (every key of the file; what launchd runs, with what, its
-  output and errors, as whom, from where, with what environment), comet.stop stopping and
-  comet.pipes making the pipe of every kind installed), its folder, the pipes and `user/` with
+  `.in` files built into comet-core (every key of the file; the file launchd loaded, what it runs,
+  with what, its input, output and errors, as whom, from where, with what environment, what starts
+  it (PathState, WatchPaths, a run interval), its minimum runtime, properties (runatload,
+  keepalive), umask and nice, and any line comet's jobs don't print, named), comet.stop stopping
+  and comet.pipes making the pipe of every kind installed, a watcher running with no want file),
+  its folder, the pipes and `user/` with
   their owners and modes, the errors eslogger wrote (`watch*.err`), the state folder, the engine
   (reading the pipes, or why not), the launch
   agent (its file runs the installed copy, and `launchctl print gui/UID/comet.engine`: loaded,

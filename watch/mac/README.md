@@ -65,9 +65,11 @@ those. It reads no file of yours (none in the repo, none in your temp
 folder), so no program of yours can change what root installs while sudo
 waits for your password, and it needs nothing from the repo: you can run it
 from anywhere. `watch/mac/make-paste.sh` prints it from the `.in` files, so
-the two can't drift (the tests check that the paste below is its output); the
-paste you're given to run is its output too, and `watch/mac/make-paste.sh |
-shasum -a 256` gives the checksum to compare.
+the two can't drift (the tests check that the paste below is its output, and
+that the sha256 beside it is the output's). Both pastes end with
+`/usr/bin/sudo -k`, which ends sudo's login whether the script worked or not
+(otherwise, for 5 minutes, sudo runs anything typed into that terminal as
+root without asking for the password again).
 
 eslogger's errors go to `/var/run/comet/watch.err` (and `watch.close.err`,
 `watch.write.err` ...), root's files that anyone can read (644), so `comet-core
@@ -88,7 +90,21 @@ Disk Access, +, ⌘⇧G, `/usr/bin/eslogger`). Every watcher runs that same
 program, so it's needed once.
 
 The root jobs, in one paste (it asks for your password once; on a Mac that
-has the jobs already, it loads their new files):
+has the jobs already, it loads their new files). Run it in a new Terminal.app
+window, never in a Herdr terminal: any program running as you can type into a
+Herdr terminal and read its screen, so it could run sudo there itself while
+sudo still remembers your password, or change what `/usr/bin/sudo` means in
+that shell before you paste.
+
+Copy it with the block's copy button on GitHub's page for this file
+(github.com/officialparacite/comet, `watch/mac/README.md`), and just before
+you paste it, run `/usr/bin/pbpaste | /usr/bin/shasum -a 256` in that window.
+It must say the sha256 below as GitHub's page shows it, not as a copy of this
+file on your Mac does: your programs can change your files, this one and
+`make-paste.sh` included. (`watch/mac/make-paste.sh | shasum -a 256` gives the
+same value from the `.in` files: that only shows the files agree.)
+
+sha256 `851358a10642c367103b5fa074cb224fd9521abe88ec670f3210f2e85b24718f`
 
 ```sh
 /usr/bin/sudo /bin/sh -c '
@@ -112,7 +128,7 @@ end() {
   exit $s
 }
 trap end EXIT
-trap "exit 1" INT TERM HUP
+trap "exit 1" INT TERM HUP QUIT
 write() { /usr/bin/sed -e "s/@UID@/$uid/g" -e "s/@GID@/$gid/g" > "$t/$1.plist"; }
 write comet.pipes <<"PLIST"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -313,9 +329,11 @@ for j in $jobs; do
     i=$((i + 1))
   done
 done
-for j in $jobs; do /usr/bin/install -o root -g wheel -m 644 "$t/$j.plist" "$daemons/$j.plist"; done
-for j in comet.stop $watchers comet.pipes; do
-  if /bin/launchctl print "system/$j" > /dev/null 2>&1; then /bin/launchctl bootout "system/$j"; fi
+for j in comet.stop comet.pipes $watchers; do /usr/bin/install -o root -g wheel -m 644 "$t/$j.plist" "$daemons/$j.plist"; done
+for j in $watchers comet.stop comet.pipes; do
+  if /bin/launchctl print "system/$j" > /dev/null 2>&1; then
+    /bin/launchctl bootout "system/$j" || { echo "comet: launchd would not boot out $j" >&2; exit 1; }
+  fi
 done
 up() {
   n=0
@@ -334,13 +352,17 @@ until /bin/launchctl print system/comet.pipes | /usr/bin/grep -q "last exit code
 done
 for k in events close write readdir stat; do [ -p "$run/$k.pipe" ] || { echo "comet: $k.pipe is not there" >&2; exit 1; }; done
 [ -d "$run/user" ] && [ ! -L "$run/user" ] || { echo "comet: user/ is not there" >&2; exit 1; }
+removed=0 left=0
 for w in "$run"/user/want*; do
   if [ -L "$w" ] || [ -f "$w" ]; then
     /bin/rm -f "$w"
+    removed=$((removed + 1))
   elif [ -e "$w" ]; then
-    echo "comet: left $w as it is: it is not a file or a link (remove it yourself: a watcher runs while its want file is there)" >&2
+    left=$((left + 1))
   fi
 done
+[ "$removed" = 0 ] || echo "comet: want files left in $run/user, removed: $removed"
+[ "$left" = 0 ] || echo "comet: want* in $run/user that are neither files nor links, left as they are: $left (remove them yourself: a watcher runs while its want file is there)" >&2
 up comet.stop
 for j in $watchers; do
   tried="$tried $j"
@@ -349,18 +371,28 @@ done
 finished=1
 for j in $jobs; do
   /bin/launchctl print "system/$j" | /usr/bin/sed -n -e "s/^[[:space:]]\(state = .*\)/$j: \1/p" -e "s/^[[:space:]]\(last exit code = .*\)/$j: \1/p"
-done'
+done'; /usr/bin/sudo -k
 ```
 
-It writes each job file, prints what root will run, loads `comet.pipes` and
-waits until it has made the pipes and `user/`, removes any want file left in
-`user/` (a watcher loaded with its want file there starts at once; anything
-there that is neither a file nor a link is left and named), loads
-`comet.stop`, then the watchers, and prints each job's state: `not running` is
-right for all of them while no monitor is open (`comet.pipes` with `last exit
-code = 0`). A step that fails stops it with its error, and so does Ctrl-C;
-either way it boots out each watcher it had loaded (`comet.stop` is loaded
-before them), so none is left running, and it can be run again.
+It writes each job file, prints what root will run, installs the files
+(`comet.stop`'s first, so the one in `/Library/LaunchDaemons` always stops
+every watcher there), boots out the jobs launchd has loaded (the watchers,
+then `comet.stop`, then `comet.pipes`), loads `comet.pipes` and waits until it
+has made the pipes and `user/`, removes any want file left in `user/` and
+says how many (a watcher loaded with its want file there starts at once;
+anything there that is neither a file nor a link is left and counted, never
+named, since its name is your programs' to choose), loads `comet.stop`, then
+the watchers, and prints each job's state: `not running` is right for all of
+them while no monitor is open (`comet.pipes` with `last exit code = 0`). Last,
+`/usr/bin/sudo -k` ends sudo's login; close the window when it's done.
+
+A step that fails stops it with its error (a bootout launchd refuses names
+its job), and so do Ctrl-C, Ctrl-\ and closing the window. While it boots out
+the old jobs, `comet.stop` goes only after every watcher, so a watcher still
+loaded is still stopped when its want file goes; while it loads the new ones,
+it boots out each watcher it had loaded (`comet.stop` is loaded before them).
+Either way no watcher is left running with nothing to stop it, and it can be
+run again.
 
 The engine, no sudo (build it first: `cd ~/Desktop/Projects/comet/core &&
 cargo build --release`):
@@ -415,20 +447,32 @@ said, and nothing is removed until it has ended.
 ~/Desktop/Projects/comet/watch/mac/install-engine.sh --remove
 ```
 
-Then the root jobs:
+Then the root jobs, in a new Terminal.app window too, copied from GitHub's page
+and checked as the install paste is (`/usr/bin/pbpaste | /usr/bin/shasum -a
+256` just before you paste it):
+
+sha256 `913e9c6403218c58115cdd4f3cb4ba960acbeb8c54f908cf8eb4fc481bc0b89c`
 
 ```sh
 /usr/bin/sudo /bin/sh -c '
 set -e
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 daemons=/Library/LaunchDaemons run=/var/run/comet
-for j in comet.stop comet.watch comet.watch.close comet.watch.write comet.watch.readdir comet.watch.stat comet.pipes; do
-  if /bin/launchctl print "system/$j" > /dev/null 2>&1; then /bin/launchctl bootout "system/$j"; fi
+for j in comet.watch comet.watch.close comet.watch.write comet.watch.readdir comet.watch.stat comet.stop comet.pipes; do
+  if /bin/launchctl print "system/$j" > /dev/null 2>&1; then
+    /bin/launchctl bootout "system/$j" || { echo "comet: launchd would not boot out $j" >&2; exit 1; }
+  fi
   /bin/rm -f "$daemons/$j.plist"
 done
 /bin/rm -rf "$run"
-echo "comet: the watcher is removed"'
+echo "comet: the watcher is removed"'; /usr/bin/sudo -k
 ```
+
+It boots out each watcher and removes its file, then `comet.stop`'s, then
+`comet.pipes`', then `/var/run/comet`, and ends sudo's login. If a step fails
+(a bootout launchd refuses names its job) or you stop it, it stops there with
+`comet.stop` still loaded and its file in place, so a watcher left loaded is
+still stopped when its want file goes, at every boot too; run it again.
 
 What stays: eslogger's Full Disk Access, and comet-core's line in Files and
 Folders if macOS asked (System Settings › Privacy & Security › Full Disk

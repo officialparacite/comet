@@ -10,7 +10,10 @@
 //! launchd says what it loaded through `launchctl print` (no sudo needed),
 //! the files what they ask for through `plutil`; both are held against
 //! comet's own jobs, the `.in` files built into comet-core, so a job changed
-//! or added to (its Label kept, a Program, a user, an environment) is said.
+//! or added to (its Label kept, a Program, a user, an environment, another
+//! file loaded, what starts it, how often it runs, its umask, nice or input,
+//! any line comet's jobs don't print) is said, and so is a watcher running
+//! while its want file is gone.
 //! To see events come it asks a running serve to probe (serve wants the
 //! watcher a few seconds); with no serve it opens the pipe and makes the want
 //! file itself for a few seconds, and removes it after, Ctrl-C or TERM
@@ -151,20 +154,45 @@ pub struct Job {
     pub exit: Option<String>,
     /// `last terminating signal = ...`: `Terminated: 15`.
     pub signal: Option<String>,
+    /// `path = ...`: the file launchd loaded it from.
+    pub path: Option<String>,
     /// `program = ...`: what launchd runs (the Program key, else the first
     /// argument).
     pub program: Option<String>,
     pub arguments: Vec<String>,
-    /// `stdout path`, `stderr path`, `working directory`, `username`,
-    /// `group`: each only when the job's file sets it.
+    /// `stdin path`, `stdout path`, `stderr path`, `working directory`,
+    /// `username`, `group`, `umask` (octal), `nice`: each only when the job's
+    /// file sets it.
+    pub stdin: Option<String>,
     pub stdout: Option<String>,
     pub stderr: Option<String>,
     pub workdir: Option<String>,
     pub username: Option<String>,
     pub group: Option<String>,
+    pub umask: Option<String>,
+    pub nice: Option<String>,
+    /// `minimum runtime = 10`: the least time between its runs (the file's
+    /// ThrottleInterval, else launchd's 10).
+    pub min_runtime: Option<String>,
+    /// `run interval = 60 seconds`: the file's StartInterval.
+    pub run_interval: Option<String>,
     /// The names in `environment = {` (launchd's own among them).
     pub environment: Vec<String>,
+    /// What starts it (`event triggers = {`: KeepAlive's PathState,
+    /// WatchPaths ...).
+    pub triggers: Vec<Trigger>,
     pub properties: String,
+    /// Every key at the top level, in the order printed.
+    pub keys: Vec<String>,
+}
+
+/// One of a job's `event triggers`: its name (`com.apple.launchd.PathState`)
+/// and its `descriptor = {` block's lines, trimmed (`"PathState" => {`,
+/// `"/var/run/comet/user/want" => true`, `}`).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Trigger {
+    pub name: String,
+    pub descriptor: Vec<String>,
 }
 
 impl Job {
@@ -183,9 +211,10 @@ impl Job {
     }
 }
 
-/// Reads `launchctl print`'s lines: `\tkey = value` at the top level, the
-/// `\targuments = {` block, one `\t\t<argument>` a line, up to `\t}`, and the
-/// `\tenvironment = {` block's names (`\t\tNAME => value`).
+/// Reads `launchctl print`'s lines: `\tkey = value` at the top level (every
+/// key kept in `keys`), the `\targuments = {` block, one `\t\t<argument>` a
+/// line, up to `\t}`, the `\tenvironment = {` block's names
+/// (`\t\tNAME => value`), and the `\tevent triggers = {` block's triggers.
 pub fn parse_print(text: &str) -> Job {
     let mut job = Job::default();
     let mut lines = text.lines();
@@ -193,6 +222,10 @@ pub fn parse_print(text: &str) -> Job {
         let Some(rest) = line.strip_prefix('\t') else { continue };
         if rest.starts_with('\t') {
             continue;
+        }
+        let key = rest.split_once(" = ").map_or(rest, |(k, _)| k).trim();
+        if !key.is_empty() && key != "}" {
+            job.keys.push(key.to_string());
         }
         if rest == "arguments = {" || rest == "environment = {" {
             for a in lines.by_ref() {
@@ -207,6 +240,10 @@ pub fn parse_print(text: &str) -> Job {
             }
             continue;
         }
+        if rest == "event triggers = {" {
+            job.triggers = triggers(&mut lines);
+            continue;
+        }
         let Some((key, value)) = rest.split_once(" = ") else { continue };
         let value = value.to_string();
         match key {
@@ -215,17 +252,53 @@ pub fn parse_print(text: &str) -> Job {
             "runs" => job.runs = value.parse().unwrap_or(0),
             "last exit code" => job.exit = Some(value),
             "last terminating signal" => job.signal = Some(value),
+            "path" => job.path = Some(value),
             "program" => job.program = Some(value),
+            "stdin path" => job.stdin = Some(value),
             "stdout path" => job.stdout = Some(value),
             "stderr path" => job.stderr = Some(value),
             "working directory" => job.workdir = Some(value),
             "username" => job.username = Some(value),
             "group" => job.group = Some(value),
+            "umask" => job.umask = Some(value),
+            "nice" => job.nice = Some(value),
+            "minimum runtime" => job.min_runtime = Some(value),
+            "run interval" => job.run_interval = Some(value),
             "properties" => job.properties = value,
             _ => {}
         }
     }
     job
+}
+
+/// An `event triggers = {` block's triggers, up to its `\t}`: each starts
+/// `\t\tNAME => {`, and its `\t\t\tdescriptor = {` block's lines are kept.
+fn triggers<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<Trigger> {
+    let mut out: Vec<Trigger> = Vec::new();
+    let mut in_descriptor = false;
+    for l in lines.by_ref() {
+        if l == "\t}" {
+            break;
+        }
+        let depth = l.len() - l.trim_start_matches('\t').len();
+        let t = l.trim();
+        match depth {
+            2 => {
+                if let Some(name) = t.strip_suffix(" => {") {
+                    out.push(Trigger { name: name.to_string(), descriptor: Vec::new() });
+                }
+                in_descriptor = false;
+            }
+            3 => in_descriptor = t == "descriptor = {",
+            _ if depth >= 4 && in_descriptor => {
+                if let Some(tr) = out.last_mut() {
+                    tr.descriptor.push(t.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// comet's own root jobs, as the install paste writes them (watch/mac's
@@ -291,17 +364,26 @@ fn file_differences(file: &Value, own: &Value) -> Vec<String> {
 }
 
 /// How a job launchd loaded differs from comet's own, as far as `launchctl
-/// print` shows it: what it runs, with what, where its output goes, as whom,
-/// from where, with what environment.
-fn loaded_differences(job: &Job, own: &Value) -> Vec<String> {
+/// print` shows it: the file it was loaded from (`path`: comet's own is
+/// `<daemons>/<label>.plist`), what it runs, with what, where its output goes,
+/// as whom, from where, with what environment, what starts it (its event
+/// triggers, run interval, properties), how often it may run, its umask,
+/// nice and input, and any key comet's jobs don't have.
+fn loaded_differences(job: &Job, own: &Value, path: &str) -> Vec<String> {
     let args: Vec<String> = own["ProgramArguments"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect();
     let program = own["Program"].as_str().map(String::from).or_else(|| args.first().cloned());
     let mut out = Vec::new();
+    if let Some(p) = job.path.as_deref().filter(|p| *p != path) {
+        out.push(format!("launchd loaded it from {p}, not from {path}"));
+    }
     if job.program != program {
         out.push(format!("its program is {}", job.program.as_deref().unwrap_or("none")));
     }
     if job.arguments != args {
         out.push("its arguments differ".to_string());
+    }
+    if job.stdin.as_deref() != own["StandardInPath"].as_str() {
+        out.push(format!("its input comes from {}", job.stdin.as_deref().unwrap_or("nowhere")));
     }
     if job.stdout.as_deref() != own["StandardOutPath"].as_str() {
         out.push(format!("its output goes to {}", job.stdout.as_deref().unwrap_or("nowhere")));
@@ -322,7 +404,123 @@ fn loaded_differences(job: &Job, own: &Value) -> Vec<String> {
     if !extra.is_empty() {
         out.push(format!("it's given {} (environment)", extra.join(", ")));
     }
+    // What starts it.
+    let want = own_triggers(own);
+    let sorted = |v: &[String]| {
+        let mut v = v.to_vec();
+        v.sort();
+        v
+    };
+    for t in &want {
+        match job.triggers.iter().find(|j| j.name == t.name) {
+            None => out.push(format!("it lacks comet's {} trigger", short_trigger(&t.name))),
+            Some(j) if sorted(&j.descriptor) != sorted(&t.descriptor) => out.push(format!("its {} trigger differs", short_trigger(&t.name))),
+            Some(_) => {}
+        }
+    }
+    for j in job.triggers.iter().filter(|j| !want.iter().any(|t| t.name == j.name)) {
+        out.push(format!("launchd also starts it on {}", short_trigger(&j.name)));
+    }
+    let every = own["StartInterval"].as_i64().map(|n| format!("{n} seconds"));
+    match (&job.run_interval, &every) {
+        (Some(got), None) => out.push(format!("launchd also runs it every {got}")),
+        (None, Some(e)) => out.push(format!("launchd doesn't run it every {e}")),
+        (Some(got), Some(e)) if got != e => out.push(format!("launchd runs it every {got}, not every {e}")),
+        _ => {}
+    }
+    let throttle = own["ThrottleInterval"].as_i64().unwrap_or(10).to_string();
+    if let Some(m) = job.min_runtime.as_deref().filter(|m| *m != throttle) {
+        out.push(format!("its minimum runtime is {m}, not {throttle}"));
+    }
+    let flags: Vec<&str> = job.properties.split('|').map(str::trim).filter(|f| !f.is_empty() && !STATE_FLAGS.contains(f)).collect();
+    let own_flags = own_properties(own);
+    let added: Vec<&str> = flags.iter().copied().filter(|f| !own_flags.contains(f)).collect();
+    if !added.is_empty() {
+        out.push(format!("its properties add {}", added.join(", ")));
+    }
+    let lacks: Vec<&str> = own_flags.iter().copied().filter(|f| !flags.contains(f)).collect();
+    if !lacks.is_empty() {
+        out.push(format!("its properties lack {}", lacks.join(", ")));
+    }
+    let umask = own["Umask"].as_i64().map(|n| format!("{n:o}"));
+    match (&job.umask, &umask) {
+        (Some(got), _) if Some(got) != umask.as_ref() => out.push(format!("it runs with umask {got}")),
+        (None, Some(u)) => out.push(format!("it runs with launchd's umask, not {u}")),
+        _ => {}
+    }
+    let nice = own["Nice"].as_i64().map(|n| n.to_string());
+    match (&job.nice, &nice) {
+        (Some(got), _) if Some(got) != nice.as_ref() => out.push(format!("it runs at nice {got}")),
+        (None, Some(n)) => out.push(format!("it runs at launchd's nice, not {n}")),
+        _ => {}
+    }
+    let mut other: Vec<&str> = Vec::new();
+    for k in job.keys.iter().map(String::as_str).filter(|k| !PRINTED.contains(k)) {
+        if !other.contains(&k) {
+            other.push(k);
+        }
+    }
+    if !other.is_empty() {
+        out.push(format!("launchd shows {} for it, which comet's own jobs don't have", other.join(", ")));
+    }
     out
+}
+
+/// The lines `launchctl print` shows for comet's own jobs (macOS 26.7:
+/// phase 0's jobs and Apple's own, read on the Mac), compared above or saying
+/// how a job runs now (its pid and runs, why it started, how it last ended,
+/// its coalitions and jetsam limits). Any other key is named.
+const PRINTED: [&str; 51] = [
+    "active count", "path", "type", "state", "program", "arguments", "working directory", "stdin path", "stdout path", "stderr path",
+    "default environment", "environment", "domain", "username", "group", "umask", "minimum runtime", "base minimum runtime", "exit timeout",
+    "nice", "runs", "pid", "immediate reason", "forks", "execs", "initialized", "trampolined", "started suspended", "proxy started suspended",
+    "checked allocations", "checked allocations reason", "checked allocations flags", "last exit code", "last terminating signal",
+    "last exit reason", "last jetsam exit details", "event triggers", "event channels", "resource coalition", "jetsam coalition", "spawn type",
+    "jetsam priority", "jetsam memory limit (active)", "jetsam memory limit (inactive)", "jetsamproperties category", "jetsam thread limit",
+    "cpumon", "exponential throttling grace limit", "job state", "run interval", "properties",
+];
+
+/// `properties` flags that say how a job runs now, not what its file asks.
+const STATE_FLAGS: [&str; 1] = ["penalty box"];
+
+/// The `properties` flags a job file's keys give it (RunAtLoad, KeepAlive
+/// true or SuccessfulExit, no Program key).
+fn own_properties(own: &Value) -> Vec<&'static str> {
+    let mut v = Vec::new();
+    if own["KeepAlive"] == true || own["KeepAlive"].get("SuccessfulExit").is_some() {
+        v.push("keepalive");
+    }
+    if own["RunAtLoad"] == true {
+        v.push("runatload");
+    }
+    if own.get("Program").is_none() {
+        v.push("inferred program");
+    }
+    v
+}
+
+/// The event triggers launchd makes of a job file's KeepAlive PathState and
+/// WatchPaths, as `launchctl print` shows them.
+fn own_triggers(own: &Value) -> Vec<Trigger> {
+    let mut out = Vec::new();
+    if let Some(ps) = own["KeepAlive"]["PathState"].as_object() {
+        let mut d = vec!["\"PathState\" => {".to_string()];
+        d.extend(ps.iter().map(|(p, v)| format!("\"{p}\" => {}", v.as_bool().unwrap_or(false))));
+        d.push("}".to_string());
+        out.push(Trigger { name: "com.apple.launchd.PathState".to_string(), descriptor: d });
+    }
+    if let Some(wp) = own["WatchPaths"].as_array() {
+        let mut d = vec!["\"WatchPaths\" => [".to_string()];
+        d.extend(wp.iter().enumerate().map(|(i, p)| format!("{i} = \"{}\"", p.as_str().unwrap_or_default())));
+        d.push("]".to_string());
+        out.push(Trigger { name: "com.apple.launchd.WatchPaths".to_string(), descriptor: d });
+    }
+    out
+}
+
+/// A trigger's name as people say it: launchd's own without its prefix.
+fn short_trigger(name: &str) -> &str {
+    name.strip_prefix("com.apple.launchd.").unwrap_or(name)
 }
 
 /// What launchd has loaded under a target (`system/comet.stop`,
@@ -411,7 +609,7 @@ fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
             }
         }
         if let (Print::Loaded(job), Some(own)) = (&print, &own) {
-            let diff = loaded_differences(job, own);
+            let diff = loaded_differences(job, own, &file.display().to_string());
             if !diff.is_empty() {
                 foreign.push(format!("{label}, as launchd loaded it, isn't comet's own job: {}", diff.join(", ")));
             }
@@ -451,6 +649,7 @@ fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
     // comet.pipes is a script that ends by itself: its last run should have
     // ended well (the watchers end by TERM from comet.stop: no matter).
     let pipes_ended = loaded.get("comet.pipes").filter(|j| j.failed()).map(|j| j.ended());
+    let unwanted = running_unwanted(paths, o, &loaded);
     let not_installed: Vec<String> = on.iter().filter(|k| !installed.contains(&k.as_str())).cloned().collect();
     let mut parts = Vec::new();
     if !errors.is_empty() {
@@ -480,6 +679,7 @@ fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
     if let Some(e) = pipes_ended {
         parts.push(format!("comet.pipes' last run ended with {e} (its pipes may be missing)"));
     }
+    parts.extend(unwanted);
     if !not_installed.is_empty() {
         parts.push(format!("settings switch on {} but its watcher's job isn't installed", names(&not_installed)));
     }
@@ -489,6 +689,44 @@ fn jobs_check(paths: &Paths, o: &Options, on: &[String]) -> Check {
         return check("watcher's jobs", true, format!("comet.pipes, comet.watch and comet.stop are in {daemons}, root's, comet's own and loaded as they say; {extra}"));
     }
     check("watcher's jobs", false, format!("{}: watch/mac/README.md's install paste installs and loads them all (it needs sudo)", parts.join("; ")))
+}
+
+/// How long a watcher may run on once its want file is gone before doctor
+/// says so: comet.stop ends one about a second after (phase 0: 1.1 s).
+const STOP_WITHIN: Duration = Duration::from_secs(3);
+
+/// Each watcher launchd runs while its want file isn't there, said plainly.
+/// One seen so is looked at again for up to `STOP_WITHIN` (it may be
+/// stopping: serve, or doctor's own probe, removed its want file a moment
+/// ago); a doctor that sees none waits for nothing.
+fn running_unwanted(paths: &Paths, o: &Options, loaded: &std::collections::HashMap<&str, Job>) -> Vec<String> {
+    let unwanted = |job: &Job, want: &Path| job.state == "running" && std::fs::symlink_metadata(want).is_err();
+    let mut seen: Vec<(String, PathBuf, Option<u64>)> = PIPES
+        .iter()
+        .map(|k| (job_of(k), paths.want(k)))
+        .filter_map(|(label, want)| loaded.get(label.as_str()).filter(|j| unwanted(j, &want)).map(|j| (label.clone(), want, j.pid)))
+        .collect();
+    let deadline = Instant::now() + STOP_WITHIN;
+    while !seen.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(200));
+        seen.retain_mut(|(label, want, pid)| match print_job(&o.launchctl, &format!("system/{label}")) {
+            Print::Loaded(j) if unwanted(&j, want) => {
+                *pid = j.pid;
+                true
+            }
+            _ => false,
+        });
+    }
+    seen.into_iter()
+        .map(|(label, want, pid)| {
+            let pid = pid.map(|p| format!(" (pid {p})")).unwrap_or_default();
+            format!(
+                "{label} runs{pid} with no want file ({} isn't there), and nothing has stopped it in {} s: comet.stop ends a watcher within seconds of its want file going, so this one runs on, at 12-15% of a core",
+                want.display(),
+                STOP_WITHIN.as_secs()
+            )
+        })
+        .collect()
 }
 
 /// The files eslogger writes its own errors in (watch.err, watch.close.err
@@ -801,6 +1039,15 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                     format!("{running}, but reads no pipe: another comet-core serve reads the watcher's pipes (one with a state folder of its own, as the live check's); this one reads them within 5 s once that one stops"),
                 ),
                 Some("waiting") => check("engine", false, format!("{running}, but reads no pipe yet: {} isn't there (comet.pipes makes it)", run.join("user").display())),
+                Some("unlockable") => check(
+                    "engine",
+                    false,
+                    format!(
+                        "{running}, reading {}, but {} can't be opened or locked: a second comet-core serve could read the pipes beside it (see the want folder's check)",
+                        if reading.is_empty() { "no pipe".to_string() } else { reading.join(", ") },
+                        run.join("user").display()
+                    ),
+                ),
                 _ => check("engine", true, format!("{running}, reading {}", if reading.is_empty() { "no pipe".to_string() } else { reading.join(", ") })),
             }
         }
@@ -1060,5 +1307,69 @@ mod tests {
         let v = serde_json::to_value(&c).unwrap();
         assert_eq!(v[0], serde_json::json!({"name": "pipes", "ok": true, "say": "fine"}), "no `skipped` on a check made");
         assert_eq!(v[1], serde_json::json!({"name": "events", "ok": false, "skipped": true, "say": "skipped (--quick)"}));
+    }
+
+    /// comet.watch.close as `launchctl print system/comet.watch.close` shows
+    /// it on macOS 26.7 while its eslogger runs: phase 0's job's lines as the
+    /// Mac printed them (ids and ports changed), with the lines launchd adds
+    /// to a running job (Apple's running daemons show them).
+    const WATCH_CLOSE: &str = "system/comet.watch.close = {\n\tactive count = 1\n\tpath = /Library/LaunchDaemons/comet.watch.close.plist\n\ttype = LaunchDaemon\n\tstate = running\n\n\tprogram = /usr/bin/eslogger\n\targuments = {\n\t\t/usr/bin/eslogger\n\t\tclose\n\t}\n\n\tstdout path = /var/run/comet/close.pipe\n\tstderr path = /var/run/comet/watch.close.err\n\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n\tenvironment = {\n\t\tOSLogRateLimit => 64\n\t\tXPC_SERVICE_NAME => comet.watch.close\n\t}\n\n\tdomain = system\n\tminimum runtime = 10\n\texit timeout = 5\n\truns = 4\n\tpid = 4242\n\timmediate reason = speculative\n\tforks = 0\n\texecs = 1\n\tinitialized = 1\n\ttrampolined = 1\n\tstarted suspended = 0\n\tproxy started suspended = 0\n\tchecked allocations = 0 (queried = 1)\n\tchecked allocations reason = no host\n\tchecked allocations flags = 0x0\n\tlast terminating signal = Terminated: 15\n\n\tevent triggers = {\n\t\tcom.apple.launchd.PathState => {\n\t\t\tkeepalive = 0\n\t\t\tservice = comet.watch.close\n\t\t\tstream = com.apple.fsevents.matching\n\t\t\tmonitor = com.apple.UserEventAgent-System\n\t\t\tdescriptor = {\n\t\t\t\t\"PathState\" => {\n\t\t\t\t\t\"/var/run/comet/user/want-close\" => true\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n\n\tevent channels = {\n\t\t\"com.apple.fsevents.matching\" = {\n\t\t\tport = 0x1\n\t\t\tactive = 0\n\t\t\tmanaged = 1\n\t\t\treset = 0\n\t\t\thide = 0\n\t\t\twatching = 1\n\t\t}\n\t}\n\n\tresource coalition = {\n\t\tID = 1\n\t\ttype = resource\n\t\tstate = active\n\t\tactive count = 1\n\t\tname = comet.watch.close\n\t}\n\n\tjetsam coalition = {\n\t\tID = 2\n\t\ttype = jetsam\n\t\tstate = active\n\t\tactive count = 1\n\t\tname = comet.watch.close\n\t}\n\n\tspawn type = daemon (3)\n\tjetsam priority = 40\n\tjetsam memory limit (active) = (unlimited)\n\tjetsam memory limit (inactive) = (unlimited)\n\tjetsamproperties category = daemon\n\tjetsam thread limit = 32\n\tcpumon = default\n\tjob state = running\n\n\tproperties = inferred program\n}\n";
+
+    /// comet.stop as the Mac prints phase 0's (its script now comet's own).
+    fn stop_printed(script: &str) -> String {
+        format!("system/comet.stop = {{\n\tactive count = 0\n\tpath = /Library/LaunchDaemons/comet.stop.plist\n\ttype = LaunchDaemon\n\tstate = not running\n\n\tprogram = /bin/sh\n\targuments = {{\n\t\t/bin/sh\n\t\t-c\n\t\t{script}\n\t}}\n\n\tdefault environment = {{\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}}\n\n\tenvironment = {{\n\t\tOSLogRateLimit => 64\n\t\tXPC_SERVICE_NAME => comet.stop\n\t}}\n\n\tdomain = system\n\tminimum runtime = 1\n\texit timeout = 5\n\truns = 1413\n\tlast exit code = 0\n\n\tevent triggers = {{\n\t\tcom.apple.launchd.WatchPaths => {{\n\t\t\tkeepalive = 0\n\t\t\tservice = comet.stop\n\t\t\tstream = com.apple.fsevents.matching\n\t\t\tmonitor = com.apple.UserEventAgent-System\n\t\t\tdescriptor = {{\n\t\t\t\t\"WatchPaths\" => [\n\t\t\t\t\t0 = \"/var/run/comet/user\"\n\t\t\t\t]\n\t\t\t}}\n\t\t}}\n\t}}\n\n\tevent channels = {{\n\t\t\"com.apple.fsevents.matching\" = {{\n\t\t\tport = 0x1\n\t\t\tactive = 0\n\t\t\tmanaged = 1\n\t\t\treset = 0\n\t\t\thide = 0\n\t\t\twatching = 1\n\t\t}}\n\t}}\n\n\tresource coalition = {{\n\t\tID = 1\n\t\ttype = resource\n\t\tstate = active\n\t\tactive count = 1\n\t\tname = comet.stop\n\t}}\n\n\tjetsam coalition = {{\n\t\tID = 2\n\t\ttype = jetsam\n\t\tstate = active\n\t\tactive count = 1\n\t\tname = comet.stop\n\t}}\n\n\tspawn type = daemon (3)\n\tjetsam priority = 40\n\tjetsam memory limit (active) = (unlimited)\n\tjetsam memory limit (inactive) = (unlimited)\n\tjetsamproperties category = daemon\n\tjetsam thread limit = 32\n\tcpumon = default\n\trun interval = 60 seconds\n\n\tproperties = inferred program\n}}\n")
+    }
+
+    #[test]
+    fn launchctl_prints_triggers_and_settings_are_read() {
+        let j = parse_print(WATCH_CLOSE);
+        assert_eq!(j.path.as_deref(), Some("/Library/LaunchDaemons/comet.watch.close.plist"));
+        assert_eq!((j.state.as_str(), j.pid, j.min_runtime.as_deref(), j.run_interval.as_deref()), ("running", Some(4242), Some("10"), None));
+        assert_eq!(
+            j.triggers,
+            [Trigger {
+                name: "com.apple.launchd.PathState".into(),
+                descriptor: vec!["\"PathState\" => {".into(), "\"/var/run/comet/user/want-close\" => true".into(), "}".into()]
+            }]
+        );
+        assert!(j.keys.starts_with(&["active count".to_string(), "path".to_string(), "type".to_string(), "state".to_string()]), "{:?}", j.keys);
+        assert!(j.keys.contains(&"job state".to_string()) && !j.keys.contains(&"ID".to_string()), "nested lines aren't keys: {:?}", j.keys);
+        let s = parse_print(&stop_printed("exit 0"));
+        assert_eq!((s.min_runtime.as_deref(), s.run_interval.as_deref()), (Some("1"), Some("60 seconds")));
+        assert_eq!(s.triggers[0].descriptor, ["\"WatchPaths\" => [", "0 = \"/var/run/comet/user\"", "]"]);
+    }
+
+    /// The Mac's own print of comet's jobs, running or not, is comet's own:
+    /// every key it shows is one doctor knows.
+    #[test]
+    fn the_macs_print_of_comets_own_jobs_is_comets_own() {
+        let close = own_job("comet.watch.close").expect("plutil reads comet's own job");
+        assert_eq!(loaded_differences(&parse_print(WATCH_CLOSE), &close, "/Library/LaunchDaemons/comet.watch.close.plist"), Vec::<String>::new());
+        let stop = own_job("comet.stop").unwrap();
+        let script = stop["ProgramArguments"][2].as_str().unwrap();
+        assert_eq!(loaded_differences(&parse_print(&stop_printed(script)), &stop, "/Library/LaunchDaemons/comet.stop.plist"), Vec::<String>::new());
+        // The probe's job (finding 3 of the third review): KeepAlive true and
+        // RunAtLoad instead of PathState, loaded from another file.
+        let changed = WATCH_CLOSE
+            .replace("path = /Library/LaunchDaemons/", "path = /tmp/x/")
+            .replace("properties = inferred program", "properties = keepalive | runatload | inferred program");
+        let (a, b) = (changed.find("\tevent triggers = {").unwrap(), changed.find("\tevent channels = {").unwrap());
+        let changed = format!("{}{}", &changed[..a], &changed[b..]);
+        assert_eq!(
+            loaded_differences(&parse_print(&changed), &close, "/Library/LaunchDaemons/comet.watch.close.plist"),
+            [
+                "launchd loaded it from /tmp/x/comet.watch.close.plist, not from /Library/LaunchDaemons/comet.watch.close.plist",
+                "it lacks comet's PathState trigger",
+                "its properties add keepalive, runatload"
+            ]
+        );
+        // A line comet's jobs don't print is named; a penalty box isn't a difference.
+        let more = WATCH_CLOSE
+            .replace("\tcpumon = default\n", "\tcpumon = default\n\tresource limits = {\n\t\tCPU => 1\n\t}\n\tpanic on consecutive crashes (0)\n")
+            .replace("properties = inferred program", "properties = penalty box | inferred program");
+        assert_eq!(
+            loaded_differences(&parse_print(&more), &close, "/Library/LaunchDaemons/comet.watch.close.plist"),
+            ["launchd shows resource limits, panic on consecutive crashes (0) for it, which comet's own jobs don't have"]
+        );
     }
 }
