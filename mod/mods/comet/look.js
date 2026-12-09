@@ -28,6 +28,15 @@ export const INSP_W = 398 * U, INSP_MIN = 300 * U, MAP_MIN = 320 * U;
 export const STEP = 10 * U, HEAD_GAP = 16 * U;
 // Brightness: full at a touch, down to a resting tint over 30 s (DESIGN.md §3).
 export const REST = 0.15, FADE_MS = 30000, HOT_MS = 1000;
+// An ended process stays this long on the map, dim, then goes with its trail (DESIGN.md §3).
+export const KEEP_MS = 5000;
+// What one draw may hold, so a big project stays well under Herdr's 50 ms a
+// render: file boxes (the biggest folders fold beyond it), outside boxes, and
+// a trail's steps drawn one by one (older ones share one path).
+export const BOX_BUDGET = 300, OUT_MAX = 60, TRAIL_PATHS = 8;
+// And folder boxes (each its name, meter and, folded, its dots): beyond this many, the folders
+// holding the most of them fold (a folder of hundreds of folders, node_modules opened).
+export const FOLDER_BUDGET = 60;
 
 // About how wide some text is: JetBrains Mono's glyphs are 0.6 em.
 export const textW = (s, size) => [...String(s ?? "")].length * size * 0.6;
@@ -48,8 +57,8 @@ export const alpha = (c, a) => c.slice(0, 7) + Math.round(Math.max(0, Math.min(1
 export const bright = age => REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age) / FADE_MS);
 // The meter: log scale, the busiest one in its area full (the mockup's share()).
 export const share = (score, top) => score > 0 && top > 0 ? Math.min(1, Math.log1p(score) / Math.log1p(top)) : 0;
-// 1,204
-export const num = n => Math.round(Number(n) || 0).toLocaleString("en-US");
+// 1,204 (by hand: Herdr's QuickJS has no Intl, so toLocaleString gives 1204)
+export const num = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 // How long ago, said short: now, 4 s, 2 min, 3 h, 2 d.
 export function ago(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -80,5 +89,5 @@ export const ICON = {
   alert: "mods/comet/icons/alert.svg", back: "mods/comet/icons/back.svg", gear: "mods/comet/icons/gear.svg",
   eye: "mods/comet/icons/eye.svg", eyeOff: "mods/comet/icons/eye-off.svg", out: "mods/comet/icons/out.svg",
   chevron: "mods/comet/icons/chevron.svg", check: "mods/comet/icons/check.svg", close: "mods/comet/icons/close.svg",
-  minus: "mods/comet/icons/minus.svg", plus: "mods/comet/icons/plus.svg",
+  minus: "mods/comet/icons/minus.svg", plus: "mods/comet/icons/plus.svg", pin: "mods/comet/icons/pin.svg",
 };

@@ -14,7 +14,7 @@ const NAME = 13 * U;
 // A part's hover and click (ACT: the monitor's): its hint, and the Inspector.
 function live(el, it, depth, act, elId = it.id) {
   return el.id(elId)
-    .on_hover((on, cx) => act.hover(it, depth, on, cx))
+    .on_hover((on, cx) => act.hover(it, depth, on, cx, elId))
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     .on_click((e, cx) => act.pick(it, cx, e));
 }
@@ -124,6 +124,16 @@ function boxTop(b) {
 // toward the circle), a round dot on each file it passed.
 function trailEls(t, L) {
   const out = [];
+  if (t.older) {
+    // (Its steps join end to end: one move, then a curve a step.)
+    let p = PathBuilder.stroke(t.older.d).dash_array([t.older.d, t.older.gap]), ex = NaN, ey = NaN;
+    for (const [x0, y0, cx, cy, x1, y1] of t.older.segs) {
+      if (x0 !== ex || y0 !== ey) p = p.move_to(x0, y0);
+      p = p.curve_to(x1, y1, cx, cy);
+      ex = x1; ey = y1;
+    }
+    out.push(window.paint_path(p.build(), t.older.color).absolute().left(0).top(0).w(L.w).h(L.h).opacity(t.older.o));
+  }
   for (const s of t.steps) {
     const p = PathBuilder.stroke(s.d).dash_array([s.d, s.gap]).move_to(s.x0, s.y0).curve_to(s.x1, s.y1, s.cx, s.cy).build();
     out.push(window.paint_path(p, s.color).absolute().left(0).top(0).w(L.w).h(L.h).opacity(s.o));
@@ -152,9 +162,9 @@ function circleEl(c, act, sel) {
   if (c.count > 1) kids.push(k(14 * U, -12 * U, 18 * U).bg(color).border(2 * U).border_color(BG).flex().items_center().justify_center()
     .text_size(10 * U).font_weight(700).text_color(BG).child(num(c.count)));
   // Its name on a tag above it (below it for every other circle on one box, so neighbours' tags don't cover each other).
-  const name = shown(c.pr.name), pw = Math.min(textW(name, 12 * U) + 16 * U, 160 * U), ly = (sel ? 36 : 30) * U;
+  const name = shown(c.pr.name), pw = c.tagW ?? Math.min(textW(name, 12 * U) + 16 * U, 160 * U), ly = (sel ? 36 : 30) * U;
   const tagTop = c.below ? R + (sel ? 26 : 18) * U : R - ly - 13 * U;
-  if (c.tag !== false || sel) kids.push(live(div().absolute().left(R - pw / 2).top(tagTop).w(pw).h(19 * U).rounded(9.5 * U).bg(alpha(BG, 0.92))
+  if (c.tag !== false || sel) kids.push(live(div().absolute().left(R - pw / 2 + (c.tagDx ?? 0)).top(tagTop).w(pw).h(19 * U).rounded(9.5 * U).bg(alpha(BG, 0.92))
     .border(1).border_color(alpha(color, run ? 0.55 : 0.25)).flex().items_center().justify_center().whitespace_nowrap().overflow_hidden()
     .text_size(12 * U).font_weight(600).text_color(color).opacity(run ? 1 : 0.55).child(fit(name, 12 * U, pw - 10 * U)),
   me, 10, act, `tag:${c.id}`));
@@ -168,10 +178,15 @@ export function mapContent(L, ui) {
   const selItem = sel ? L.order.find(x => x.id === sel) : null;
   for (const c of L.cards) kids.push(cardEl(c, act, c.id === sel));
   for (const b of [...L.boxes, ...L.oboxes]) if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : KIND[b.did] ?? DIM, (b.kind === "out" ? 10 : 8) * U));
-  for (const b of L.oboxes) if (b.sensitive) kids.push(...glow(b, RED, 10 * U).slice(0, 1));
+  // A sensitive file always glows red, inside the project or out.
+  for (const b of [...L.boxes, ...L.oboxes]) if (b.sensitive && !b.hot) kids.push(...glow(b, RED, (b.kind === "out" ? 10 : 8) * U).slice(0, 1));
   for (const b of L.boxes) kids.push(boxEl(b, act, b.id === sel));
   for (const b of L.oboxes) kids.push(boxEl(b, act, b.id === sel));
   for (const f of L.fields) kids.push(...fieldEls(f));
+  // What the box budget left out: one box saying how many more.
+  for (const x of L.more) kids.push(div().id(x.id).absolute().left(x.x).top(x.y).w(x.w).h(x.h).rounded(8 * U).border(1).border_dashed()
+    .border_color(TILE_STROKE).flex().items_center().justify_center().text_size(NAME).text_color(DIM).child(`+${num(x.count)} more`)
+    .on_hover((on, cx) => act.hover(x, 2, on, cx)));
   for (const t of L.trails) kids.push(...trailEls(t, L));
   for (const c of L.cards) kids.push(...cardTop(c));
   for (const b of L.boxes) kids.push(...boxTop(b));
@@ -197,7 +212,7 @@ export const notice = (text, sub) => v_flex().id("map-notice").size_full().items
 
 // ---------------------------------------------------------------- the top bar
 
-/** T: { left (room for the window buttons), name, machine, unseen, missed, always, back, busy } */
+/** T: { left (room for the window buttons), name, unseen, missed, always, backName, buttons (draw the window's own) } */
 export function topBar(T, act) {
   const btn = (id, w) => h_flex().id(id).flex_none().h(30 * U).w(w).rounded(8 * U).items_center().justify_center().gap(8 * U)
     .cursor_pointer().on_mouse_down("left", (_e, cx) => act.press(cx));
@@ -212,9 +227,11 @@ export function topBar(T, act) {
     .bg(alpha(RED, 0.12)).border(1).border_color(alpha(RED, 0.6))
     .child(svg(ICON.alert).size(16 * U).text_color(RED)).child(div().text_size(13 * U).font_weight(700).text_color(RED).child(num(T.unseen)))
     .on_hover((on, cx) => act.hover({ id: "top-alerts", kind: "alerts" }, 1, on, cx)).on_click((_e, cx) => act.alerts(cx)));
+  // The always-watched mark: a pin, lit while the space is watched all the time (the crossed-out
+  // eye is the outside band's: the reads it doesn't draw).
   kids.push(btn("top-mark", 34 * U).bg(T.always ? alpha(CYAN, 0.14) : CLEAR).border(1).border_color(T.always ? alpha(CYAN, 0.7) : FRAME_STROKE)
     .hover(st => st.border_color(MUTED))
-    .child(svg(T.always ? ICON.eye : ICON.eyeOff).size(16 * U).text_color(T.always ? CYAN : DIM))
+    .child(svg(ICON.pin).size(16 * U).text_color(T.always ? CYAN : DIM))
     .on_hover((on, cx) => act.hover({ id: "top-mark", kind: "mark" }, 1, on, cx)).on_click((_e, cx) => act.mark(cx)));
   kids.push(btn("top-gear", 34 * U).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.gear).size(16 * U).text_color(MUTED))
@@ -223,6 +240,10 @@ export function topBar(T, act) {
   kids.push(btn("top-back", Math.max(92 * U, textW(backLabel, 13 * U) + 54 * U)).bg(RAISED).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.back).size(16 * U).text_color(FG)).child(div().text_size(13 * U).font_weight(600).text_color(FG).whitespace_nowrap().child(fit(backLabel, 13 * U, 120 * U)))
     .on_hover((on, cx) => act.hover({ id: "top-back", kind: "back" }, 1, on, cx)).on_click((_e, cx) => act.back(cx)));
+  // Where the system draws no window buttons (Linux), the layout draws them (Herdr: window().buttons).
+  if (T.buttons) for (const [id, label, command] of [["min", "_", "window.minimize"], ["max", "\u25a1", "window.maximize"], ["close", "\u00d7", "window.close"]])
+    kids.push(btn(`top-win-${id}`, 30 * U).text_size(14 * U).text_color(MUTED).hover(st => st.bg(RAISED)).child(label)
+      .on_hover((on, cx) => act.hover({ id: `top-win-${id}`, kind: "win", command }, 1, on, cx)).on_click((_e, cx) => act.win(command, cx)));
   return h_flex().id("comet-top").w_full().h(TOP_H).flex_none().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(12 * U)
     .pr(20 * U).children(kids);
 }
@@ -275,7 +296,7 @@ function dotOf(color, running, d = 12 * U) {
 }
 function listRow(id, act, it, kids) {
   return h_flex().id(id).h(28 * U).flex_none().w_full().items_center().gap(10 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
-    .on_hover((on, cx) => act.hover(it, 2, on, cx)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
+    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
     .children(kids);
 }
 
@@ -291,6 +312,16 @@ function bars(l30, w) {
   return div().id("insp-bars").relative().w(w).h(up + down + 6 * U).flex_none().children(kids);
 }
 
+// How many rows the Inspector's lists show (then "+N more").
+const ROWS = { procs: 18, children: 6, files: 10, who: 12 };
+// The ids of the Inspector's parts that have words for the hint line, for D (as inspector() draws them).
+export function inspectorIds(D) {
+  if (!D || D.kind === "space") return (D?.procs ?? []).slice(0, ROWS.procs).map(p => `insp-proc:${p.id}`);
+  if (D.kind === "proc") return ["insp-command", ...D.children.slice(0, ROWS.children).map(c => `insp-child:${c.id}`),
+    ...D.files.slice(0, ROWS.files).map(f => `insp-file:${f.path}`)];
+  return D.who.slice(0, ROWS.who).map(x => `insp-who:${x.id}`);
+}
+
 /** The Inspector for description D (words.js), W wide. */
 export function inspector(D, act, w) {
   const inner = w - 40 * U, kids = [];
@@ -302,11 +333,11 @@ export function inspector(D, act, w) {
     kids.push(head(MUTED, false, D?.title ?? "", null));
     kids.push(label("processes"));
     const list = D?.procs ?? [];
-    for (const p of list.slice(0, 18)) kids.push(listRow(`insp-proc:${p.id}`, act, { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, [
+    for (const p of list.slice(0, ROWS.procs)) kids.push(listRow(`insp-proc:${p.id}`, act, { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, [
       dotOf(p.color, p.running, 6 * U),
       div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.running ? FG : MUTED).child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, inner - 110 * U)),
       div().flex_none().text_size(12 * U).text_color(p.running ? p.color : DIM).child(p.when)]));
-    if (list.length > 18) kids.push(label(`+${num(list.length - 18)} more`));
+    if (list.length > ROWS.procs) kids.push(label(`+${num(list.length - ROWS.procs)} more`));
   } else if (D.kind === "proc") {
     kids.push(head(D.color, D.running, D.title + (D.count > 1 ? ` \u00d7${num(D.count)}` : ""), D.time));
     kids.push(div().id("insp-command").h(38 * U).flex_none().w_full().px(14 * U).flex().items_center().rounded(8 * U).bg(TILE_BG).border(1).border_color(TILE_STROKE)
@@ -322,21 +353,21 @@ export function inspector(D, act, w) {
     kids.push(div().h(14 * U).flex_none(), label("last 30 s"), div().h(8 * U).flex_none(), bars(D.last30, inner));
     if (D.children.length) {
       kids.push(div().h(10 * U).flex_none(), label("children"));
-      for (const c of D.children.slice(0, 6)) kids.push(listRow(`insp-child:${c.id}`, act, { id: `circle:${c.id}`, kind: "circle", pid: c.id, from: "list" }, [
+      for (const c of D.children.slice(0, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`, act, { id: `circle:${c.id}`, kind: "circle", pid: c.id, from: "list" }, [
         dotOf(c.color, c.running, 6 * U),
         div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(c.running ? FG : MUTED).child(fit(c.name + (c.count > 1 ? ` \u00d7${num(c.count)}` : ""), NAME, inner - 110 * U)),
         div().flex_none().text_size(12 * U).text_color(c.running ? c.color : DIM).child(c.running ? "running" : "done")]));
-      if (D.children.length > 6) kids.push(label(`+${num(D.children.length - 6)} more`));
+      if (D.children.length > ROWS.children) kids.push(label(`+${num(D.children.length - ROWS.children)} more`));
     }
     if (D.files.length) {
       kids.push(div().h(10 * U).flex_none(), label("files"));
-      for (const f of D.files.slice(0, 10)) kids.push(listRow(`insp-file:${f.path}`, act, f.it ?? { id: `path:${f.path}`, kind: "gone", path: f.path }, [
+      for (const f of D.files.slice(0, ROWS.files)) kids.push(listRow(`insp-file:${f.path}`, act, f.it ?? { id: `path:${f.path}`, kind: "gone", path: f.path }, [
         div().flex_none().size(12 * U).rounded(3 * U).bg(f.color),
         div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(FG).child(fit(f.name, NAME, inner - 170 * U)),
         div().flex_none().text_size(12 * U).text_color(f.color).child(f.count > 1 ? num(f.count) : ""),
         f.out ? svg(ICON.out).flex_none().size(12 * U).text_color(DIM) : div().flex_none().w(12 * U),
         div().flex_none().w(44 * U).text_right().text_size(12 * U).text_color(DIM).child(f.ago)]));
-      if (D.files.length > 10) kids.push(label(`+${num(D.files.length - 10)} more`));
+      if (D.files.length > ROWS.files) kids.push(label(`+${num(D.files.length - ROWS.files)} more`));
     }
   } else {
     kids.push(head(D.color, false, D.title, D.did ? null : ""));
@@ -345,7 +376,7 @@ export function inspector(D, act, w) {
     for (const [k, parts] of D.rows) kids.push(rowOf(k, parts, inner));
     if (D.who.length) {
       kids.push(div().h(10 * U).flex_none(), label("who"));
-      for (const x of D.who.slice(0, 12)) kids.push(listRow(`insp-who:${x.id}`, act, { id: `circle:${x.id}`, kind: "circle", pid: x.id, from: "list" }, [
+      for (const x of D.who.slice(0, ROWS.who)) kids.push(listRow(`insp-who:${x.id}`, act, { id: `circle:${x.id}`, kind: "circle", pid: x.id, from: "list" }, [
         dotOf(x.color, false, 6 * U),
         div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(FG).child(fit(`${x.name}${x.pid ? ` (pid ${x.pid})` : ""}`, NAME, inner - 190 * U)),
         div().flex_none().text_size(12 * U).text_color(KIND[x.did] ?? DIM).child(`${x.word}${x.count > 1 ? ` \u00d7${num(x.count)}` : ""}`),

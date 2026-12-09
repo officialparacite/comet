@@ -50,7 +50,7 @@ export function hintFor(it, pic, now) {
   const when = e.did ? `${DID[e.did] ?? e.did} ${said(now - (e.last ?? now))}${by}` : "not touched while watched";
   const n = touches(e), times = n > 1 ? ` · ${plural(n, "touch", "touches")}` : "";
   const gone = e.gone ? ` · deleted ${said(now - e.gone)}` : "";
-  const alert = e.sensitive ? " · sensitive: reading or writing it is an alert" : "";
+  const alert = it.sensitive || e.sensitive ? " · sensitive: reading or writing it is an alert" : "";
   if (it.kind === "file") return { text: `${path} · ${when}${times}${gone}${alert}`, click };
   if (it.kind === "card") return { text: `${path}/ · ${plural(it.count, "file")}${e.did ? ` · ${when}` : ""}`, click };
   if (it.kind === "folded") {

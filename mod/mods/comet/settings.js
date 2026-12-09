@@ -10,9 +10,9 @@
 // trail's length.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, openOverlay, props, shared, setShared, checking } from "herdr";
+import { closeOverlay, openOverlay, props, shared, setShared, checking, window as hostWindow } from "herdr";
 import { core, trouble } from "./engine.js";
-import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON } from "./look.js";
+import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num } from "./look.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
 export const TRAIL_MIN = 2, TRAIL_MAX = 50;
@@ -43,6 +43,7 @@ export class SettingsWindow {
     this.busy = false;
     this.hover = null;
     this.leaving = false;
+    this.platform = hostWindow()?.platform ?? "macos";
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (!checking()) cx.spawn(async cx => this.ask(["settings"], cx));
@@ -66,7 +67,7 @@ export class SettingsWindow {
   sections() {
     const a = this.answer;
     const kinds = (a?.kinds ?? []).map(k => {
-      const rate = k.on && Number.isFinite(k.rate) ? `${Math.round(k.rate).toLocaleString("en-US")} events a second` : null;
+      const rate = k.on && Number.isFinite(k.rate) ? `${num(k.rate)} events a second` : null;
       const cost = [k.cost, rate].filter(Boolean).join(" \u00b7 ");
       const can = k.installed || k.on;
       return { id: `kind-${k.kind}`, title: k.name[0].toUpperCase() + k.name.slice(1), about: ABOUT[k.kind] ?? "", cost,
@@ -172,10 +173,14 @@ export class SettingsWindow {
         .child(div().text_size(10.5 * U).text_color(DIM).child("comet")))
       .children(list.map(tab));
     const body = [];
+    // A command that failed: what went wrong, above the settings as comet-core last gave them.
     if (this.problem) {
-      const t = trouble(this.problem.code, this.problem);
-      body.push(div().pt(14 * U).text_size(12 * U).text_color(FG).child(t.line), div().pt(4 * U).text_size(11 * U).text_color(DIM).child(t.hint));
-    } else if (!this.answer) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Asking comet-core\u2026"));
+      const t = trouble(this.problem.code, this.problem, this.platform);
+      body.push(v_flex().id("settings-problem").pt(14 * U).pb(this.answer ? 10 * U : 0).gap(4 * U)
+        .child(div().text_size(12 * U).text_color(this.answer ? AMBER : FG).child(t.line))
+        .child(div().text_size(11 * U).text_color(DIM).child(t.hint)));
+    }
+    if (!this.answer) { if (!this.problem) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Asking comet-core\u2026")); }
     else if (!rows.length) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Nothing to switch here."));
     else for (const r of rows) body.push(this.rowEl(r, cursor, rows));
     const page = v_flex().id("settings-page").w_full().max_w(700 * U).px(24 * U).pt(18 * U).pb(12 * U)

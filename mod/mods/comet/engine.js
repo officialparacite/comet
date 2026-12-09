@@ -27,17 +27,21 @@ export async function core(args, timeout = 30000) {
 }
 
 // What the map and the hint line say when there's no picture, by code.
-export function trouble(code, a = {}) {
+export function trouble(code, a = {}, platform = "macos") {
   const at = "~/.local/bin/comet-core";
   if (code === "missing") return { line: "comet-core isn't installed", sub: `It should be at ${at}.`,
     hint: `comet-core isn't installed · build it in comet's folder (cargo build --release in core/), then link core/target/release/comet-core to ${at}` };
   if (code === "no_engine") return { line: "comet's engine isn't running", sub: "Start it with: comet-core serve",
-    hint: "The engine isn't running · start it with comet-core serve (its launch agent, comet.engine, runs it at login) · comet-core doctor says what's missing" };
+    hint: platform === "macos"
+      ? "The engine isn't running · start it with comet-core serve (its launch agent, comet.engine, runs it at login) · comet-core doctor says what's missing"
+      : "The engine isn't running · start it with comet-core serve (its user service: systemctl --user start comet) · comet-core doctor says what's missing" };
   if (code === "no_space") return { line: "comet doesn't know this space yet", sub: "It asks again in a moment.",
     hint: "comet-core doesn't know this space yet (it reads Herdr's spaces itself) · comet-core doctor says what's missing" };
   if (code === "remote") return { line: `comet watches this machine only`, sub: `${a.name ?? "This space"} is on ${a.machine}: its files aren't seen from here.`,
     hint: `${a.name ?? "This space"} is on ${a.machine} · comet's watcher sees this machine's files only; comet on that machine could watch it later` };
   if (code === "none") return { line: "No space to watch", sub: "", hint: "No space is shown · open a space, then the monitor" };
   if (code === "starting") return { line: "Asking comet-core\u2026", sub: "", hint: "Asking comet-core for the space's picture" };
+  if (code === "undrawable") return { line: "comet couldn't draw comet-core's picture", sub: a.message ?? "",
+    hint: `comet couldn't draw comet-core's picture (${a.message ?? ""}) · it draws the next one that comes` };
   return { line: "comet-core couldn't answer", sub: a.message || code, hint: `comet-core: ${a.message || code}${a.help ? ` · ${a.help}` : ""}` };
 }

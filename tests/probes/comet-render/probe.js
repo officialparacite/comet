@@ -6,6 +6,10 @@
 // numbers (check prints them as its error).
 //   CASE (case.js): "busiest" (the scene's busiest picture, cargo picked)
 //                   "big" (300 file boxes, 15 circles with trails of 8)
+//                   "t50" (big, trails of 50), "f1000" and "f2000" (about 1,000
+//                   and 2,000 files: the box budget folds the biggest folders),
+//                   "o100" (big, 100 places outside), "n500" and "n45" (big, and
+//                   a folder of 500 or 45 folded folders: node_modules opened)
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { layout } from "./layout.js";
@@ -47,8 +51,10 @@ export default class Probe extends View {
   render(_cx) {
     const [ms] = time(() => build(this.pic, this.L));
     const L = this.L;
-    const out = { case: CASE, bytes: TEXT.length, boxes: L.boxes.length + L.oboxes.length, cards: L.cards.length, circles: L.circles.length,
-      steps: L.trails.reduce((a, t) => a + t.steps.length, 0), lit: L.fields.reduce((a, f) => a + f.lit.length, 0),
+    const out = { case: CASE, bytes: TEXT.length, files: this.pic.files.filter(f => !f.folder).length, outside: this.pic.outside.length,
+      boxes: L.boxes.length + L.oboxes.length, folded_by_budget: L.auto.size, more: L.more.map(x => x.count), cards: L.cards.length, circles: L.circles.length,
+      steps: L.trails.reduce((a, t) => a + t.steps.length, 0), older_steps: L.trails.reduce((a, t) => a + (t.older?.segs.length ?? 0), 0),
+      lit: L.fields.reduce((a, f) => a + f.lit.length, 0),
       render: round(ms), init_builds: this.builds.map(round), layout: this.lay.map(round), parse: this.parse.map(round) };
     throw new Error("PROBE " + JSON.stringify(out));
   }

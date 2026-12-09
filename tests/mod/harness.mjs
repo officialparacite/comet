@@ -64,17 +64,24 @@ export const riftSpace = (more = {}) => ({ id: RIFT, index: 1, name: "rift", nam
   machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }], ...more });
 
 const METHODS = builderMethods();
+// The world before this one: its monitor is closed when the next opens (as a layout switch ends a copy),
+// so a loop of its own can't go on calling the next world's comet-core.
+let current = null;
 
 // A world: Herdr (the stub) with SPACES, a comet-core that knows them, the
 // monitor's copy open. PICS: pictures comet-core has from the start.
-export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true } = {}) {
+export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {} } = {}) {
   const mod = await loadMod();
+  if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
   Date.now = () => globalThis.__cometHost.clock;
   const core = fakeCore(h, { spaces: spaces.filter(s => !s.machine).map(s => s.id), always });
   core.mode = mode;
   for (const p of pics) core.pictures.push(p);
+  // Shared values set before the monitor opens (comet.back: the prefix mod sets it before it switches).
+  for (const [k, v] of Object.entries(shared)) h.shared.set(k, v);
   const w = { h, core, mod, root: null };
+  current = w;
   w.open = () => { w.root = S.open(mod.main.default, {}); return w.root; };
   w.draw = () => S.draw(w.root);
   w.tree = () => S.tree(w.root);

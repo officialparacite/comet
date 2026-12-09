@@ -2,14 +2,19 @@
 // contract.md, in its JSON, and refuses anything else the way the real one
 // does (an error line with code bad_args, exit code 1), so a call the mod
 // makes that the engine wouldn't take fails here too.
-//   next --space ID [--after SEQ] [--wait SECONDS]   a picture newer than SEQ (waits for one)
+//   next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+//        a picture newer than SEQ (waits for one), the folded folders named by
+//        --unfold listed with their files instead (`inside[PATH]`, else as many
+//        untouched files as the folded entry counts); the engine keeps nothing
+//        of them between calls
 //   seen --space ID                                  the owner looked
 //   always [ID on|off]                               the spaces watched all the time
 //   settings | settings trail N | settings kind KIND on|off
 //   doctor | version
 // MODE: "ok"; "no_engine" (serve isn't running: next and seen fail with
 // no_engine, the rest work: they edit files); "missing" (no comet-core:
-// exec can't start it); "garbled" (it prints no JSON).
+// exec can't start it); "garbled" (it prints no JSON). `old`: a comet-core
+// built before --unfold (it refuses the option, as any unknown one).
 export const KINDS = [
   { kind: "close", name: "exact changes", on: false, installed: true, rate: null, cost: "about 14% of one core" },
   { kind: "write", name: "every write", on: false, installed: false, rate: null, cost: "about 10% of one core" },
@@ -23,16 +28,34 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
   const ok = o => ({ code: 0, stdout: line(o), stderr: "" });
   // A program's answer comes after the call, as a real process's would (a macrotask, not at once).
   const later = v => new Promise(r => setImmediate(() => r(v)));
+  // The picture as `next --unfold LIST` gives it: each folded folder LIST names is listed with its
+  // entries instead (a folded one among them that LIST names too, likewise).
+  const unfolded = (pic, list) => {
+    const want = new Set(list), out = [];
+    const add = entries => {
+      for (const e of entries) {
+        if (!(e?.folder && e.folded && want.has(e.path))) { out.push(e); continue; }
+        out.push({ path: e.path, folder: true, score: e.score ?? 0 });
+        add(JSON.parse(JSON.stringify(core.inside[e.path] ?? Array.from({ length: e.count ?? 0 }, (_, i) => ({ path: `${e.path}/file_${String(i).padStart(4, "0")}` })))));
+      }
+    };
+    add(pic.files ?? []);
+    pic.files = out;
+    return pic;
+  };
   const core = {
-    mode: "ok", spaces: new Set(spaces), pictures: [], waiting: [], always: new Set(always),
+    mode: "ok", old: false, spaces: new Set(spaces), pictures: [], waiting: [], always: new Set(always),
     settings: { trail: 8, kinds: KINDS.map(k => ({ ...k })) }, calls: [], refused: [], seen: [],
+    // What a folded folder holds (PATH: its entries, in the picture's order), for --unfold; and the
+    // --unfold list of every next call, in order.
+    inside: {}, unfolds: [],
     // A picture the engine has now (in seq order): next calls waiting for a newer one get it.
     push(pic) {
       core.pictures.push(pic);
       for (const w of core.waiting.splice(0)) if (!w.drop) w.answer();
     },
-    // The 20 s wait ran out: every waiting next gets the current picture.
-    timeout() { for (const w of core.waiting.splice(0)) if (!w.drop) w.answer(true); },
+    // The 20 s wait ran out: every waiting next gets the current picture (made now: its `at` is AT, when given).
+    timeout(at) { for (const w of core.waiting.splice(0)) if (!w.drop) w.answer(true, at); },
     newest() { return core.pictures[core.pictures.length - 1] ?? null; },
     exec(args, _opts, rec) {
       core.calls.push(args);
@@ -51,21 +74,31 @@ export function fakeCore(host, { spaces = [], always = [] } = {}) {
         return o;
       };
       if (cmd === "next") {
-        const o = opts(["--space", "--after", "--wait"], rest);
-        if (!o || !o.space) return refuse("next needs --space ID");
+        const o = { unfold: [] };
+        for (let i = 0; i < rest.length; i += 2) {
+          const k = rest[i], v = rest[i + 1];
+          if (!["--space", "--after", "--wait", "--unfold"].includes(k) || (k === "--unfold" && core.old)) return refuse(`next: unknown option ${k}`);
+          if (v === undefined) return refuse(`next: ${k} wants a value`);
+          if (k === "--unfold") o.unfold.push(v);
+          else if (o[k.slice(2)] !== undefined) return refuse(`next: ${k} given twice`);
+          else o[k.slice(2)] = v;
+        }
+        if (!o.space) return refuse("next needs --space ID");
         if (o.after !== undefined && !/^\d+$/.test(o.after)) return refuse("--after wants a number");
         if (o.wait !== undefined && !/^\d+$/.test(o.wait)) return refuse("--wait wants seconds");
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
         if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space}`));
+        core.unfolds.push(o.unfold);
         const after = o.after === undefined ? -1 : Number(o.after);
-        const newer = () => core.pictures.find(p => p.seq > after);
-        const answer = p => ok({ kind: "picture", ...JSON.parse(JSON.stringify(p)) });
+        // The engine has one picture a space, the newest: it answers that one when it's newer than SEQ.
+        const newer = () => { const p = core.newest(); return p && p.seq > after ? p : null; };
+        const answer = (p, at) => ok({ kind: "picture", ...unfolded(JSON.parse(JSON.stringify(p)), o.unfold), ...(at === undefined ? {} : { at }) });
         const now = newer();
         if (now) return later(answer(now));
         return new Promise(resolve => {
-          const w = { view: rec?.view, drop: false, answer: late => {
+          const w = { view: rec?.view, drop: false, answer: (late, at) => {
             const p = newer() ?? (late ? core.newest() : null);
-            if (p) resolve(answer(p)); else core.waiting.push(w);
+            if (p) resolve(answer(p, late ? at : undefined)); else core.waiting.push(w);
           } };
           core.waiting.push(w);
         });

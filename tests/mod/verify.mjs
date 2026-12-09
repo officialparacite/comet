@@ -17,6 +17,8 @@ import { big, deep } from "./pictures.mjs";
 let passed = 0;
 const pass = what => { passed++; console.log(`PASS: ${what}`); };
 const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
+// 2,341: digits in threes (the stub, as Herdr's QuickJS, has no Intl).
+const commas = n => { const s = String(n); let out = ""; for (let i = 0; i < s.length; i++) out += (i && (s.length - i) % 3 === 0 ? "," : "") + s[i]; return out; };
 const U = 1.25;
 const at = n => ({ x: opv(n, "left"), y: opv(n, "top"), w: opv(n, "w") ?? opv(n, "size"), h: opv(n, "h") ?? opv(n, "size") });
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element");
@@ -84,6 +86,9 @@ const CAT = picture("scene-cat-read");
   // A deleted file's box stays a while, its name crossed out (DESIGN.md §13.3).
   const goneName = t.all.find(n => text(n) === made.path.split("/").pop() && has(n, "line_through"));
   assert(made.gone && goneName, "a deleted file's name is crossed out");
+  await w.hover(madeBox.id);
+  assert(text(w.byId("hint-text")).includes("deleted") && !text(w.byId("comet-hint")).includes("double-click"), "and no double-click opens it");
+  await w.hover(madeBox.id, false);
   const untouched = CAT.files.find(f => !f.folder && !f.did);
   if (untouched) { const n = w.byId(`file:${untouched.path}`, t); assert.deepEqual([opv(n, "bg"), opv(n, "border_color")], ["#16241c", "#22352a"], "untouched: dark"); }
   // Brightness: full at a touch, fading over 30 s to a resting tint (15%).
@@ -114,7 +119,7 @@ const CAT = picture("scene-cat-read");
   const tp = dashed.map(n => opv(n, "path")).find(p => p.calls.length === 2 * field.runs.length);
   assert(tp, "the field's rows are one path: a move and a line a row");
   assert.equal(field.lit.length, target.entry.cells.filter(v => v > 0).length, "every lit cell is a small box");
-  const badge = t.all.find(n => text(n) === "2,341" || text(n) === target.count.toLocaleString("en-US"));
+  const badge = t.all.find(n => text(n) === commas(target.count));
   assert(badge, "a badge with the count");
   assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/chevron.svg" && near(opv(n, "left"), target.x + 14 * U)), "a › before the name");
   pass("the scene: folded folders (target, .git) as a dot field: dashed rows in one paint_path, lit cells as small boxes, a count badge, a › before the name");
@@ -123,15 +128,16 @@ const CAT = picture("scene-cat-read");
   const band = w.byId("band", t);
   assert(has(band, "border_dashed"), "the outside band is dashed");
   assert(opv(band, "top") > L.frame.y + L.frame.h, "under the frame");
-  assert(text(band).startsWith("outside") && text(band).includes(CAT.hidden_reads.toLocaleString("en-US")), "outside, and how many library reads aren't drawn");
-  assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/eye-off.svg"));
+  assert(text(band).startsWith("outside") && text(band).includes(commas(CAT.hidden_reads)), "outside, and how many library reads aren't drawn");
+  assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/eye-off.svg" && w.ancestors(n, t).includes(band)), "the crossed-out eye, in the band");
+  assert(!t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/eye-off.svg" && !w.ancestors(n, t).includes(band)), "and only there: it means the reads it doesn't draw");
   const key = L.oboxes.find(b => b.sensitive);
   assert.equal(L.oboxes[0], key, "a sensitive file comes first");
   const keyEl = w.byId(key.id, t);
   assert.deepEqual([opv(keyEl, "bg"), opv(keyEl, "border_color")], ["#1a0e0e", "#ff6b6b"], "a sensitive file is red");
   assert(t.all.some(n => near(opv(n, "left"), key.x - 5 * U) && near(opv(n, "top"), key.y - 5 * U) && String(opv(n, "bg")).startsWith("#ff6b6b")), "with a glow");
   const group = L.oboxes.find(b => b.count > 1);
-  if (group) assert(t.all.some(n => text(n) === group.count.toLocaleString("en-US") && near(opv(n, "left"), group.x + 14 * U)), "a group's count badge");
+  if (group) assert(t.all.some(n => text(n) === commas(group.count) && near(opv(n, "left"), group.x + 14 * U)), "a group's count badge");
   pass("the scene: the dashed outside band under the frame (its eye counts hidden reads), sensitive files first, red, glowing");
 
   // Circles: at the bottom right of their last file; glowing while running, dim after; count bubbles; families' colors.
@@ -234,8 +240,113 @@ const famSpace = riftSpace();
   assert(!L2.trails.some(x => x.id === col("mdworker").id), "and without a trail");
   const ring = w.byId(`core:${col("mdworker").id}`);
   assert.deepEqual([opv(ring, "bg"), opv(ring, "border_color")], ["#0a100d", "#7d8a83"], "marked as outside: a hollow ring");
+  // A circle's tag over a box: whatever order GPUI reports the two in, the deeper part speaks.
+  const kiro = FAM.procs.find(p => p.name === "kiro");
+  await w.hover(`tag:${kiro.id}`);
+  await w.hover("file:src/b.rs");
+  assert(text(w.byId("hint-text")).startsWith("kiro (pid"), `the tag over the box: the circle's words (${text(w.byId("hint-text"))})`);
+  await w.hover(`tag:${kiro.id}`, false);
+  assert(text(w.byId("hint-text")).startsWith("src/b.rs"), "off the tag: the box's");
+  await w.hover("file:src/b.rs", false);
+  // A double-click said only where it does something: a file opens, a folder folds.
+  for (const [id, dbl] of [["file:src/a.rs", "open in $EDITOR"], ["out:~/.gitconfig", "open in $EDITOR"], ["out:~/.ssh/id_ed25519", null],
+    ["out:$TMPDIR/rustdoctest", null], ["dir:src", "fold"], ["dir:target", null], [`core:${kiro.id}`, null]]) {
+    await w.hover(id);
+    assert(dbl ? hintText().includes(`double-click  ${dbl}`) : !hintText().includes("double-click"), `${id}: ${hintText()}`);
+    await w.hover(id, false);
+  }
+  // A message (what a key or a click just did) shows over the words of the part under the pointer;
+  // it stays when the pointer leaves for nothing, until it moves onto another part, or 6 s pass.
+  const fold = "h folds a folder: pick one of the project's folders or files (j k)";
+  await w.hover("out:~/.gitconfig");
+  await w.click("out:~/.gitconfig");
+  await w.key("h");
+  assert.equal(text(w.byId("hint-text")), fold, "h on an outside file says what h folds, over the file's own words");
+  await w.hover("out:~/.gitconfig", false);
+  assert.equal(text(w.byId("hint-text")), fold, "the pointer gone to nothing: the message stays");
+  await w.hover("file:src/a.rs");
+  assert(text(w.byId("hint-text")).startsWith("src/a.rs"), "the pointer on another part: its words");
+  await w.hover("file:src/a.rs", false);
+  await w.key("h");
+  assert.equal(text(w.byId("hint-text")), fold);
+  await w.frame(6100);
+  assert(hintText().includes("j k"), "6 s on: the keys again");
+  // A picture without the picked part, the pointer on it: the pick goes, and its words.
+  const m = w.monitor();
+  await w.click("file:src/d.rs");
+  await w.hover("file:src/d.rs");
+  assert(text(w.byId("comet-inspector")).startsWith("d.rs"));
+  const less = JSON.parse(JSON.stringify(FAM));
+  less.seq = m.seq + 1;
+  less.files = less.files.filter(f => f.path !== "src/d.rs");
+  w.core.push(less);
+  await w.frame();
+  assert.equal(m.sel, null, "the pick gone with its box");
+  assert(text(w.byId("comet-inspector")).startsWith("rift") && hintText().includes("j k"), "the Inspector shows the space, the hint line the keys");
   noErrors(w);
   pass("the hint line: what's under the pointer in words (the mockup's \"~/.ssh/id_ed25519 · read 4 s ago by cat (pid 5120), which kiro ran · outside rift\"), what a click does on the right; the keys when it's on nothing; a part's hint under a deeper one comes back");
+}
+
+{
+  // A sensitive file in the project (a .env, touched: an alert) is red and glows, as one outside does.
+  const cat = FAM.procs.find(p => p.name === "cat");
+  const ENV = JSON.parse(JSON.stringify(FAM));
+  ENV.files.splice(ENV.files.findIndex(f => f.path === "src/a.rs"), 0, { path: "src/.env", did: "read", last: FAM.at - 5000, score: 1, who: [[cat.id, "read", 1, FAM.at - 5000]] });
+  ENV.alerts.push({ path: "src/.env", proc: cat.id, at: FAM.at - 5000 });
+  const w = await world({ pics: [ENV], claim: false });
+  const t = await w.frame(), b = w.monitor().L.boxes.find(x => x.path === "src/.env"), el = w.byId("file:src/.env", t);
+  assert(b.sensitive && !b.hot, "the engine marks only outside files: an alert marks it");
+  assert.deepEqual([opv(el, "bg"), opv(el, "border_color")], ["#1a0e0e", "#ff6b6b"], "red");
+  assert(t.all.some(n => near(opv(n, "left"), b.x - 5 * U) && near(opv(n, "top"), b.y - 5 * U) && String(opv(n, "bg")).startsWith("#ff6b6b")), "glowing seconds after the touch");
+  await w.hover("file:src/.env");
+  assert(text(w.byId("hint-text")).includes("sensitive: reading or writing it is an alert"), text(w.byId("hint-text")));
+  assert(!text(w.byId("comet-hint")).includes("double-click"), "no double-click opens it");
+  noErrors(w);
+}
+{
+  // Project files can be sensitive in a picture too (contract.md: a .env in the project, marked by the engine):
+  // red and glowing like outside ones, untouched and with no alert; said so; Enter doesn't open it.
+  const P = JSON.parse(JSON.stringify(FAM));
+  P.files.splice(P.files.findIndex(f => f.path === "src/a.rs"), 0, { path: "src/.env", sensitive: true });
+  assert(!P.alerts.some(a => a.path === "src/.env"));
+  const w = await world({ pics: [P], claim: false });
+  const t = await w.frame(), b = w.monitor().L.boxes.find(x => x.path === "src/.env"), el = w.byId("file:src/.env", t);
+  assert(b.sensitive && !b.did && !b.hot, "sensitive as the engine marks it");
+  assert.deepEqual([opv(el, "bg"), opv(el, "border_color")], ["#1a0e0e", "#ff6b6b"], "red");
+  assert(t.all.some(n => near(opv(n, "left"), b.x - 5 * U) && near(opv(n, "top"), b.y - 5 * U) && String(opv(n, "bg")).startsWith("#ff6b6b")), "with a glow");
+  assert(t.all.some(n => text(n) === ".env" && opv(n, "text_color") === "#ffd6d6"), "its name in the sensitive color");
+  await w.hover("file:src/.env");
+  assert.equal(text(w.byId("hint-text")), "src/.env · not touched while watched · sensitive: reading or writing it is an alert");
+  assert(!text(w.byId("comet-hint")).includes("double-click"), "no double-click opens it");
+  await w.click("file:src/.env");
+  w.h.ran.length = 0;
+  await w.key("enter");
+  assert(!w.h.ran.some(x => x.name === "tab.new") && text(w.byId("hint-text")).includes("sensitive file: comet doesn't open it"), "Enter refuses it");
+  await w.click("file:src/.env", 2);
+  assert(!w.h.ran.some(x => x.name === "tab.new"), "and so does a double-click");
+  noErrors(w);
+}
+{
+  // An ended process stays on the map 5 s, dim, then leaves with its trail; the Inspector's list keeps it.
+  const w = await world({ pics: [FAM], claim: false });
+  const m = w.monitor(), cat = FAM.procs.find(p => p.name === "cat"), git = FAM.procs.find(p => p.name === "git");
+  assert(m.L.circles.some(c => c.id === cat.id) && w.byId(cat.id), "cat ended 3.9 s ago: on the map");
+  assert.equal(opv(w.byId(`core:${cat.id}`), "opacity"), 0.4, "dim");
+  assert(m.L.trails.some(x => x.id === cat.id), "with its trail");
+  await w.hover(`core:${cat.id}`);
+  assert(text(w.byId("hint-text")).startsWith("cat (pid 5120)"));
+  await w.frame(2100);
+  assert(text(w.byId("comet-hint")).includes("j k"), "its words go with it (the pointer was on it)");
+  assert(!m.L.circles.some(c => c.id === cat.id) && !w.byId(cat.id), "5 s after it ended it's gone from the map");
+  assert(!m.L.trails.some(x => x.id === cat.id), "and its trail");
+  assert(m.L.circles.some(c => c.id === git.id), "git, which ended 2 s after it, not yet");
+  await w.frame(2100);
+  assert(!m.L.circles.some(c => c.id === git.id), "then git");
+  assert(w.byId(`insp-proc:${cat.id}`), "the Inspector still lists cat");
+  await w.click(`insp-proc:${cat.id}`);
+  assert(text(w.byId("comet-inspector")).startsWith("cat"), "and shows it on a click");
+  noErrors(w);
+  pass("the review's map fixes: a sensitive file in the project (by an alert, or as the engine marks it) red and glowing, never opened; an ended process leaves the map 5 s after it ended (the Inspector keeps it); the deeper of two parts under the pointer speaks; a double-click said only where it does something; a message stays over the hint until the pointer moves onto another part");
 }
 
 // ---- the Inspector -----------------------------------------------------------
@@ -266,8 +377,11 @@ const famSpace = riftSpace();
   assert(w.byId(`insp-file:~/.cargo/registry`, t), "each file a row with an id");
   // A click on a child row shows that child.
   const rustc = FAM.procs.find(p => p.name === "rustc");
+  await w.hover(`insp-child:${rustc.id}`);
+  assert(text(w.byId("hint-text")).startsWith("rustc (pid"), "a child row's words");
   await w.click(`insp-child:${rustc.id}`);
   assert(text(insp()).startsWith("rustc ×12"), "a child row shows the child");
+  assert(!w.byId(`insp-child:${rustc.id}`) && text(w.byId("comet-hint")).includes("j k"), "the row went away under the pointer: its words too");
   // A file: who read or wrote it, how often, when.
   await w.click("out:~/.ssh/id_ed25519");
   const f = text(insp());
@@ -314,7 +428,7 @@ const famSpace = riftSpace();
   const probe = w.byId("map-scroll").kidsResolved[1], last = m.L.order.at(-1);
   assert(near(opv(probe, "left"), Math.max(0, last.x - 12 * U)) && near(opv(probe, "top"), Math.max(0, last.y - 12 * U)), "the probe sits on the picked box");
   // A press on the monitor's parts stops before the block (window_drag would move the window); the top bar's empty part drags it.
-  for (const id of ["file:src/b.rs", "dir:src", "map-scroll", "comet-inspector", "comet-hint", "top-gear", "top-back", "top-mark"]) {
+  for (const id of ["file:src/b.rs", "dir:src", "map-scroll", "comet-inspector", "comet-hint", "top-gear", "top-back", "top-mark", "comet-body"]) {
     const hit = w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
     assert(!hit.includes(w.tree().root), `a press on ${id} doesn't reach the window's drag`);
   }
@@ -358,10 +472,17 @@ const famSpace = riftSpace();
   assert.equal(m.L.cards.find(c => c.path === "src").kind, "folded", "a double-click on a folder folds it");
   await w.click("dir:src");
   assert.equal(m.L.cards.find(c => c.path === "src").kind, "card", "a click on a folder you folded unfolds it");
+  assert(!w.core.calls.some(c => c.includes("--unfold")), "src's files are in the picture: comet-core isn't asked for them");
+  // target (comet-core folds it): a click asks for its files (next --unfold target), but 2,341 are more
+  // than the map draws at once, so it stays folded, and it isn't asked for again.
   await w.click("dir:target");
-  await w.key("l");
-  assert.equal(m.L.cards.find(c => c.path === "target").kind, "folded", "target stays folded: its files aren't in the picture");
-  assert(text(w.byId("hint-text")).includes("folded by comet-core"), "and the hint line says why");
+  await w.frame();
+  assert(w.core.unfolds.some(u => u.includes("target")), "a click on target asks comet-core for its files");
+  assert.equal(m.L.cards.find(c => c.path === "target").kind, "folded", "target stays folded: 2,341 files are more than the map draws");
+  assert(text(w.byId("hint-text")).includes("target/ holds more than the map draws at once (2,341 files)"), text(w.byId("hint-text")));
+  assert(!m.unfolded.has("target") && m.L.cards.find(c => c.path === "src").kind === "card", "not asked for again, and src stayed open meanwhile");
+  await w.frame();
+  assert.deepEqual(w.core.unfolds.at(-1), [], "the next call asks for no folder's files");
   await w.click("file:Cargo.toml");
   await w.key("h");
   assert(text(w.byId("hint-text")).includes("project's own folder"), "a file at the top has no folder to fold");
@@ -398,6 +519,8 @@ const famSpace = riftSpace();
   assert.equal(sh("echo", "~/.gitconfig").stdout, "/home/x/.gitconfig\n", "~ is the home");
   assert.equal(sh("echo", "$TMPDIR/x/y").stdout, "/tmp/t/x/y\n", "$TMPDIR is the temp folder");
   assert.equal(sh("echo", "/f", { VISUAL: "printf '[%s]'" }).stdout, "[/f]", "$VISUAL first, as RAM's Files");
+  const bare = spawnSync("sh", ["-c", EDIT, "sh", "$TMPDIR/x/y"], { env: { PATH: process.env.PATH, HOME: "/home/x", EDITOR: "echo" }, encoding: "utf8" });
+  assert.equal(bare.stdout, "/tmp/x/y\n", "no $TMPDIR set: /tmp");
   const own = spawnSync("sh", ["-c", EDIT, "sh", "/f"], { env: { PATH: process.env.PATH, EDITOR: "sh -c 'echo $$' x" }, encoding: "utf8" });
   assert.equal(own.stdout.trim(), String(own.pid), "the editor takes sh's place (exec), so quitting it ends the tab");
   // a and the alert count: the newest alert's file.
@@ -422,15 +545,33 @@ const famSpace = riftSpace();
   await w.click("top-gear");
   assert.equal(w.h.overlays.length, 2);
   for (const o of w.h.overlays) assert.deepEqual([o.mod, o.kind, o.props.role], ["comet", "dialog", "settings"]);
-  // w and the mark: watched all the time, on and off (comet-core always ID on|off).
-  await w.key("w");
+  // w and the mark: watched all the time, on and off (comet-core always ID on|off). The mark changes at once,
+  // before comet-core answers, and a picture made before the engine read the change doesn't turn it back.
+  // The mark is a pin (the crossed-out eye is the outside band's), lit (cyan) while watched all the time.
+  const mark = () => { const icon = w.byId("top-mark").kidsResolved[0]; assert.equal(opv(icon, "src"), "mods/comet/icons/pin.svg");
+    return opv(icon, "text_color") === "#6fe3d3" && opv(w.byId("top-mark"), "bg") !== "#00000000" ? "on" : opv(icon, "text_color") === "#6f9a7e" ? "off" : "?"; };
+  w.fire(w.tree().root, "on_key_down", { key: "w", keystroke: "w", modifiers: { shift: false, control: false, alt: false, platform: false, function: false } });
+  w.draw();
+  assert.equal(mark(), "on", "the mark lit at once: watched all the time");
   await w.frame();
   assert.deepEqual(w.core.calls.filter(c => c[0] === "always").at(-1), ["always", RIFT, "on"]);
-  assert.equal(opv(w.byId("top-mark").kidsResolved[0], "src"), "mods/comet/icons/eye.svg", "the mark lit: watched all the time");
+  const stale = { ...JSON.parse(JSON.stringify(FAM)), seq: m.seq + 1 };
+  assert.equal(stale.space.always, false);
+  w.core.push(stale);
+  await w.frame();
+  assert.equal(m.pic.seq, stale.seq);
+  assert.equal(mark(), "on", "a picture made before the engine read the change doesn't turn the mark back");
+  await w.hover("top-mark");
   await w.click("top-mark");
   await w.frame();
   assert.deepEqual(w.core.calls.filter(c => c[0] === "always").at(-1), ["always", RIFT, "off"], "a click on the mark flips it back");
-  assert.equal(opv(w.byId("top-mark").kidsResolved[0], "src"), "mods/comet/icons/eye-off.svg");
+  assert.equal(mark(), "off");
+  assert.equal(text(w.byId("hint-text")), "rift is watched only while this monitor is open", "and says so, over the mark's own words");
+  await w.hover("top-mark", false);
+  await S.advance(2100);
+  w.core.push({ ...stale, seq: stale.seq + 1, space: { ...stale.space, always: true } });
+  await w.frame();
+  assert.equal(mark(), "on", "2 s on, the pictures say again");
   noErrors(w);
   pass("keys and their mouse ways: j k next/previous box (brought into view) and a click on a box; [ ] the running circles and a click on a circle; h l fold/unfold (a double-click folds, a click unfolds; target can't); Enter and a double-click open the file in $EDITOR in a tab of its own (refused for sensitive files, groups, folders); a and the alert count; o and the gear; w and the mark; Esc and a click on empty map; ctrl-b and other chords left to Herdr");
 }
@@ -450,24 +591,178 @@ const famSpace = riftSpace();
   }
   const w = await world({ pics: [CAT] });
   assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-name", "top-alerts", "top-mark", "top-gear", "top-back"], "no missed events: no missed N");
-  pass("the top bar: room for macOS's window buttons (100 points at any zoom), the space's name, missed N when the watcher dropped events, the red alert count, the always-watched mark, the gear and ← RAM");
+  {
+    // Linux: a margin where macOS has its window buttons, and the window's own buttons where the system draws none.
+    const w = await world({ pics: [FAM], win: { platform: "linux", buttons: true } });
+    const top = w.byId("comet-top");
+    assert.equal(opv(top.kidsResolved[0], "w"), 16 * U, "a 16 px margin");
+    assert.deepEqual(w.ids(x => x.startsWith("top-win-")), ["top-win-min", "top-win-max", "top-win-close"], "minimize, maximize and close");
+    assert.equal(S.idOf(top.kidsResolved.at(-1)), "top-win-close", "at the right end");
+    for (const [id, command, words] of [["top-win-min", "window.minimize", "Minimize the window"], ["top-win-max", "window.maximize", "Maximize the window, or back"],
+      ["top-win-close", "window.close", "Close the window"]]) {
+      await w.hover(id);
+      assert.equal(text(w.byId("hint-text")), words);
+      await w.hover(id, false);
+      assert(!w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }).includes(w.tree().root), `a press on ${id} doesn't drag the window`);
+      w.h.ran.length = 0;
+      await w.click(id);
+      assert.deepEqual(w.h.ran.map(x => x.name), [command], `${id} runs ${command}`);
+    }
+    noErrors(w);
+    const w2 = await world({ pics: [FAM], win: { platform: "linux", buttons: false } });
+    assert.deepEqual(w2.ids(x => x.startsWith("top-win-")), [], "where the system draws them: none of its own");
+    assert.equal(opv(w2.byId("comet-top").kidsResolved[0], "w"), 16 * U);
+    noErrors(w2);
+  }
+  pass("the top bar: room for macOS's window buttons (100 points at any zoom), the space's name, missed N when the watcher dropped events, the red alert count, the always-watched mark, the gear and ← RAM; on Linux a margin, and the window's own buttons where the system draws none");
 }
 
 // ---- ← RAM --------------------------------------------------------------------
 {
   for (const [back, names, want] of [[null, undefined, "ram"], ["traveler", ["main", "ram", "comet", "traveler"], "traveler"], ["gone", undefined, "ram"],
-    ["comet", undefined, "ram"], [null, ["main", "comet"], "main"]]) {
-    const w = await world({ pics: [FAM], layouts: names });
-    if (back) w.h.shared.set("comet.back", back);
+    ["comet", undefined, "ram"], [null, ["main", "comet"], "main"], ["gone", ["main", "comet", "traveler"], "main"], ["comet", ["comet", "traveler"], "main"]]) {
+    const w = await world({ pics: [FAM], layouts: names, shared: back ? { "comet.back": back } : {} });
     w.h.ran.length = 0;
     await w.click("top-back");
     assert.deepEqual(w.h.ran.filter(x => x.name === "layout.switch").map(x => x.args), [{ name: want }], `comet.back ${back}: back to ${want}`);
+    assert.equal(text(w.byId("top-back")), want === "ram" ? "RAM" : want, "the button names where it goes");
+    await w.hover("top-back");
+    assert.equal(text(w.byId("hint-text")), `Back to ${want === "ram" ? "RAM" : want}`);
+    await w.hover("top-back", false);
     w.h.ran.length = 0;
     await w.command("back");
     assert.deepEqual(w.h.ran.filter(x => x.name === "layout.switch").map(x => x.args), [{ name: want }], "the mod's own back command does the same");
     noErrors(w);
   }
-  pass("← RAM: layout.switch to shared comet.back, or ram when it's unset, gone or comet itself (main when there's no ram)");
+  pass("← RAM: layout.switch to shared comet.back, or, when it's unset, gone or comet itself, to ram when there's a ram layout, else to main (the button and the hint line name it)");
+}
+
+// ---- folders comet-core folds, opened: next --unfold PATH on every call ----------------
+{
+  const D = deep(), DEEPER = "app/ui/forms/deeper", SP = D.space.id;
+  const w = await world({ spaces: [riftSpace({ id: SP })], pics: [D] });
+  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p), nexts = () => w.core.calls.filter(c => c[0] === "next");
+  const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+  w.core.inside[DEEPER] = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"].map((n, i) => ({ path: `${DEEPER}/${n}`,
+    ...(i === 2 ? { did: "read", last: D.at - 200, score: 1 } : i === 6 ? { did: "write", last: D.at - 100, score: 2 } : {}) }));
+  assert(card(DEEPER).kind === "folded" && !card(DEEPER).entry.mine, "deeper than three levels: comet-core folds it (no files in the picture)");
+  await w.hover(`dir:${DEEPER}`);
+  assert(text(w.byId("comet-hint")).includes("click  unfold"), "a click unfolds it");
+  await w.hover(`dir:${DEEPER}`, false);
+  // A click: the current picture asked for at once (no --after, so comet-core answers at once), with that folder's files.
+  const n0 = nexts().length;
+  await w.click(`dir:${DEEPER}`);
+  assert.deepEqual(nexts()[n0], ["next", "--space", SP, "--unfold", DEEPER], "asked for at once, with --unfold");
+  assert.equal(card(DEEPER).kind, "card", "drawn with its files");
+  assert.deepEqual(m.L.boxes.filter(b => b.path.startsWith(DEEPER + "/")).map(b => b.path), w.core.inside[DEEPER].map(f => f.path), "its 7 files, in name order");
+  assert(inside(card(DEEPER), card("app/ui/forms")), "a fourth level of boxes, inside its folder's");
+  assert.equal(m.sel, `dir:${DEEPER}`, "picked");
+  assert(text(w.byId("comet-inspector")).startsWith("deeper/"), "and shown in the Inspector");
+  assert(text(w.byId("hint-text")).startsWith(`Opening ${DEEPER}/: asking comet-core for its files`), text(w.byId("hint-text")));
+  // Every call from now on asks for it (the engine keeps nothing between calls); the one that was waiting is left aside.
+  assert.deepEqual(nexts().at(-1), ["next", "--space", SP, "--after", String(D.seq), "--unfold", DEEPER]);
+  w.core.push({ ...D, seq: D.seq + 1 });
+  await w.frame();
+  assert(m.seq === D.seq + 1 && card(DEEPER).kind === "card", "a newer picture lists them too (the call made before the click, answered without them, left aside)");
+  assert.deepEqual(nexts().at(-1), ["next", "--space", SP, "--after", String(D.seq + 1), "--unfold", DEEPER]);
+  // h folds it again: at once, and asked for without its files (comet-core folds it again).
+  await w.click(`file:${DEEPER}/c.ts`);
+  const n1 = nexts().length;
+  await w.key("h");
+  assert.deepEqual(nexts()[n1], ["next", "--space", SP], "asked for at once, without --unfold");
+  assert(card(DEEPER).kind === "folded" && !card(DEEPER).entry.mine, "folded: comet-core's dot field again");
+  assert(!m.L.boxes.some(b => b.path.startsWith(DEEPER + "/")));
+  // l opens it again (and a double-click on its box folds it, as on any folder).
+  await w.key("l");
+  assert.equal(card(DEEPER).kind, "card", "l opens it again");
+  await w.click(`dir:${DEEPER}`, 2);
+  await w.frame();
+  assert(card(DEEPER).kind === "folded" && !nexts().at(-1).includes("--unfold"), "a double-click folds it, asked for without its files");
+  await w.click(`dir:${DEEPER}`);
+  assert.equal(card(DEEPER).kind, "card");
+  // assets: 412 files, more than the map draws at once. Asked for once, it stays folded (and folds first: the folders
+  // open stay open), and isn't asked for again.
+  const n2 = nexts().length, laid = takes(m);
+  await w.click("dir:assets");
+  await w.frame();
+  assert.deepEqual(nexts()[n2], ["next", "--space", SP, "--unfold", DEEPER, "--unfold", "assets"], "assets asked for, beside the folder open");
+  assert.equal(card("assets").kind, "folded", "412 files: it stays folded");
+  assert(text(w.byId("hint-text")).includes("assets/ holds more than the map draws at once (412 files): it stays folded"), text(w.byId("hint-text")));
+  assert(card("app").kind === "card" && card(DEEPER).kind === "card", "the folders open stay open");
+  assert.equal(laid.length, 2, "the picture listing assets, then (too many files) at once one without them");
+  assert(laid.every(L => ["app", DEEPER].every(p => L.cards.find(c => c.path === p)?.kind === "card")),
+    "the folders open stay open in both, the one listing assets' 412 files too (assets folds first)");
+  assert.deepEqual(nexts().at(-1).filter(x => x === "--unfold").length, 1, "assets asked for no more");
+  // A folder gone from the project isn't asked for.
+  const G = JSON.parse(JSON.stringify(D));
+  G.seq = D.seq + 9;
+  G.files = G.files.filter(f => f.path !== DEEPER);
+  w.core.push(G);
+  await w.frame();
+  await w.frame();
+  assert(!nexts().at(-1).includes("--unfold"), "the folder gone: no --unfold");
+  assert.equal(w.core.refused.length, 0, "nothing comet-core refuses");
+  noErrors(w);
+}
+{
+  // A folder of 500 folders (node_modules, opened): past 60 folder boxes the folder holding them folds again (the
+  // folder budget), it says so, and it isn't asked for again.
+  const B = big(), NM = "node_modules", SP = B.space.id;
+  B.files.splice(B.files.findIndex(f => f.path === "target"), 0, { path: NM, folder: true, folded: true, count: 27500,
+    cells: Array.from({ length: 300 }, (_, i) => i % 9 ? 0 : 0.5), did: "read", last: B.at - 5000, score: 40 });
+  // (and a small folder of folders beside it, which the folder budget leaves open)
+  B.files.splice(B.files.findIndex(f => f.path === "target"), 0, { path: "vendor", folder: true, score: 2 },
+    ...["a", "b", "c"].map(x => ({ path: `vendor/${x}`, folder: true, folded: true, count: 3, cells: [0, 0, 0] })));
+  const w = await world({ spaces: [riftSpace({ id: SP })], pics: [B], size: [2200, 1300] });
+  w.core.inside[NM] = Array.from({ length: 500 }, (_, i) => ({ path: `${NM}/pkg${String(i).padStart(3, "0")}`, folder: true, folded: true, count: 55,
+    cells: [0, 0.5, 0], did: "read", last: B.at - 6000, score: 1 }));
+  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
+  assert.equal(m.L.cards.length, 19, "19 folder boxes before");
+  const n0 = nextsOf(w).length, laid = takes(m);
+  await w.click(`dir:${NM}`);
+  await w.frame();
+  assert.deepEqual(nextsOf(w).slice(n0, n0 + 2), [["next", "--space", SP, "--unfold", NM], ["next", "--space", SP]],
+    "asked for with its folders, then (too many) at once without them");
+  assert(card(NM).kind === "folded" && m.L.cards.length <= 60 && m.L.boxes.length === 300, `it stays folded (${m.L.cards.length} folder boxes, the 300 file boxes as they were)`);
+  assert.equal(card("vendor").kind, "card", "the folder holding the most folders folds, not the small one beside it");
+  assert(laid.length >= 2 && laid.every(L => L.cards.length <= 60), `no picture laid out with over 60 folder boxes, the one listing 500 too (${laid.map(L => L.cards.length)})`);
+  assert(laid.every(L => L.cards.find(c => c.path === "vendor")?.kind === "card"), "vendor open in every one: node_modules folds, as it holds the most");
+  assert(text(w.byId("hint-text")).includes("node_modules/ holds more than the map draws at once (27,500 files): it stays folded"), text(w.byId("hint-text")));
+  await w.frame();
+  assert(!m.unfolded.has(NM) && !nextsOf(w).at(-1).includes("--unfold"), "and isn't asked for again");
+  // 60 folder boxes at most: 40 more folders are drawn (59 in all), 42 more aren't (61).
+  for (const [k, open] of [[40, true], [42, false]]) {
+    w.core.inside[NM] = Array.from({ length: k }, (_, i) => ({ path: `${NM}/pkg${String(i).padStart(3, "0")}`, folder: true, folded: true, count: 55, cells: [0, 0.5, 0] }));
+    if (card(NM).kind === "card") { await w.click(`dir:${NM}`, 2); await w.frame(); }
+    await w.click(`dir:${NM}`);
+    await w.frame();
+    assert.equal(card(NM).kind, open ? "card" : "folded", `${k} folders in it: ${19 + k} folder boxes`);
+  }
+  noErrors(w);
+}
+{
+  // A comet-core built before --unfold refuses it: the map keeps its picture, the folders it folds stay folded, and it says so.
+  const D = deep(), DEEPER = "app/ui/forms/deeper";
+  const w = await world({ spaces: [riftSpace({ id: D.space.id })], pics: [D] });
+  w.core.old = true;
+  const m = w.monitor();
+  await w.click(`dir:${DEEPER}`);
+  await w.frame();
+  assert(w.core.refused.some(c => c.includes("--unfold")), "(it refused --unfold)");
+  assert(m.state === "ok" && m.L && !w.byId("map-notice") && m.L.cards.find(c => c.path === DEEPER).kind === "folded", "the map as it was");
+  assert(text(w.byId("hint-text")).startsWith("This comet-core can't open the folders it folds"), text(w.byId("hint-text")));
+  assert(!w.core.calls.at(-1).includes("--unfold"), "asked again without it");
+  const n = w.core.calls.length;
+  await w.key("escape");
+  await w.click(`dir:${DEEPER}`);
+  assert(w.core.calls.length === n && m.sel === `dir:${DEEPER}`, "a click now picks it, asking nothing");
+  await w.hover(`dir:${DEEPER}`);
+  assert(!text(w.byId("comet-hint")).includes("unfold"), "and the hint line doesn't offer to unfold it");
+  await w.hover(`dir:${DEEPER}`, false);
+  await w.key("l");
+  assert(w.core.calls.length === n && text(w.byId("hint-text")).includes("can't list its files"), "l says why it can't");
+  noErrors(w);
+  pass("folders comet-core folds open on a click or l: the current picture asked for at once with next --unfold PATH, and every call after with it (the waiting call's answer left aside); h or a double-click folds it again (asked for without it); one with more files than the map draws stays folded and isn't asked for again, nor one gone; a comet-core that refuses --unfold leaves the map as it was and says so");
 }
 
 // ---- the loop: asking comet-core, and stopping --------------------------------
@@ -489,6 +784,13 @@ const famSpace = riftSpace();
   w.core.timeout();
   await w.frame();
   assert.equal(w.monitor().seq, newer.seq);
+  // Again 8 s later (the picture keeps its old `at`): the clock goes on, never back.
+  await S.advance(8000);
+  const mon = w.monitor(), t1 = mon.now(), s1 = mon.L.boxes.find(b => b.did).s;
+  w.core.timeout();
+  await w.frame();
+  assert(mon.now() >= t1, `a picture sent again doesn't turn the clock back (${mon.now() - t1} ms)`);
+  assert(mon.L.boxes.find(b => b.did).s <= s1, "nor brighten what had faded");
   // The engine started again: its pictures count from 1, and they're taken all the same.
   w.core.pictures.length = 0;
   const restarted = { ...picture("scene-busiest"), seq: 3 };
@@ -519,13 +821,54 @@ const famSpace = riftSpace();
   await S.advance(3000);
   await w.frame();
   assert(w.monitor().L && !w.byId("map-notice"), "and it draws once the engine answers");
-  // It stops: the map says so again.
+  // It stops (the pointer on the outside band): the map says so again, and the hint line how to start it.
+  await w.hover("band");
+  assert(text(w.byId("hint-text")).startsWith("Outside rift"));
   w.core.mode = "no_engine";
   w.core.push(newerOf(CAT));
   await w.frame();
+  assert(w.byId("map-notice") && !w.byId("band"), "the map's notice again");
+  assert(text(w.byId("comet-hint")).includes("start it with comet-core serve"), "the band went away under the pointer: its words too");
   noErrors(w);
 }
 function newerOf(p) { return { ...p, seq: p.seq + 1000 }; }
+// Every picture monitor M takes from now on, as it laid it out (an answer may be followed at once by another).
+function takes(m) { const seen = [], take = m.take.bind(m); m.take = (pic, cx) => { take(pic, cx); seen.push(m.L); }; return seen; }
+function nextsOf(w) { return w.core.calls.filter(c => c[0] === "next"); }
+{
+  // A picture comet can't draw: the one it has stays (and says so), the loop asks after the bad one 3 s later,
+  // and draws the next good one.
+  const w = await world({ pics: [CAT] });
+  const m = w.monitor(), nexts = () => w.core.calls.filter(c => c[0] === "next");
+  const bad = { ...CAT, seq: CAT.seq + 1, files: [null] };
+  const n = nexts().length;
+  w.core.push(bad);
+  await w.frame();
+  assert(m.pic.seq === CAT.seq && m.state === "ok" && m.L && w.byId("frame"), "the picture it had stays");
+  assert(text(w.byId("hint-text")).startsWith("comet couldn't draw comet-core's newest picture"), text(w.byId("hint-text")));
+  assert.equal(nexts().length, n, "not asked again at once");
+  await S.advance(2900);
+  assert.equal(nexts().length, n, "3 s before asking again");
+  await S.advance(200);
+  assert.equal(nexts().length, n + 1);
+  assert.deepEqual(nexts().at(-1), ["next", "--space", RIFT, "--after", String(bad.seq)], "after the bad one");
+  w.core.push({ ...picture("scene-rustc-scan"), seq: bad.seq + 1 });
+  await w.frame();
+  assert.equal(m.pic.seq, bad.seq + 1, "the next good one drawn");
+  noErrors(w);
+  // With no picture before it: the map says what went wrong.
+  const w2 = await world({ pics: [bad] });
+  await w2.frame();
+  assert(text(w2.byId("map-notice")).startsWith("comet couldn't draw comet-core's picture"), text(w2.byId("map-notice")));
+  noErrors(w2);
+}
+{
+  // On Linux the engine is a systemd user service.
+  const w = await world({ pics: [CAT], mode: "no_engine", win: { platform: "linux" } });
+  await w.frame();
+  assert(text(w.byId("comet-hint")).includes("systemctl --user start comet"), text(w.byId("comet-hint")));
+  noErrors(w);
+}
 {
   const w = await world({ pics: [CAT], mode: "missing" });
   await w.frame();
@@ -548,6 +891,9 @@ function newerOf(p) { return { ...p, seq: p.seq + 1000 }; }
   assert.equal(w.core.calls.length, 0, "nothing asked for another machine's space");
   assert.equal(text(w.byId("map-notice")), "comet watches this machine onlyrift is on pc: its files aren't seen from here.");
   assert(text(w.byId("comet-top")).includes("rift @pc"));
+  await w.hover("top-mark");
+  assert.equal(text(w.byId("hint-text")), "rift is on pc: comet watches this machine's spaces only", "its mark says so");
+  await w.hover("top-mark", false);
   await S.closeCopy(w.root);
   assert.deepEqual(w.core.seen, [], "and no seen for it");
   noErrors(w);
@@ -571,7 +917,18 @@ function newerOf(p) { return { ...p, seq: p.seq + 1000 }; }
   assert.equal(w.core.calls.length, n + 1, "then asks (2 s later)");
   noErrors(w);
 }
-pass("the loop: comet-core by its full path, next --space ID then --after SEQ, the newest picture kept; no_engine and a missing comet-core each a line on the map and how to fix it on the hint line, asked again (3 s, 10 s); another machine's space and no space: nothing asked; closing sends seen and stops; a hidden window asks slowly");
+{
+  // A picture's `at` is when next answered (contract.md), also when the wait ran out: the clock follows it.
+  const w = await world({ pics: [FAM], claim: false });
+  const m = w.monitor(), a = () => m.L.boxes.find(x => x.path === "src/a.rs"), last = a().entry.last;
+  w.core.timeout(FAM.at + 25000);
+  await w.frame();
+  assert.equal(m.pic.seq, FAM.seq, "the same picture, sent again when the wait ran out");
+  assert(near(m.now(), FAM.at + 25000, 5), `the clock at its at (${m.now() - FAM.at} ms on)`);
+  assert(near(a().s, 0.15 + 0.85 * Math.max(0, 1 - (FAM.at + 25000 - last) / 30000), 1e-6), "the boxes faded as of then");
+  noErrors(w);
+}
+pass("the loop: comet-core by its full path, next --space ID then --after SEQ, the newest picture kept, its clock never going back and following a picture's at; a picture comet can't draw skipped; no_engine and a missing comet-core each a line on the map and how to fix it on the hint line, asked again (3 s, 10 s); another machine's space and no space: nothing asked; closing sends seen and stops; a hidden window asks slowly");
 
 // ---- nested views: a change redraws only its part ------------------------------
 {
@@ -667,8 +1024,50 @@ pass("the loop: comet-core by its full path, next --space ID then --after SEQ, t
   S.setShared("comet.settings.top", Date.now() + 5);
   t = await sdraw();
   assert(w.h.closedOverlays.includes("ov1"), "an older window closes itself");
+  // Closed, Herdr gives the keyboard to the window: the monitor takes it back (shared comet.kb).
+  const m = w.monitor();
+  await w.frame(); await S.advance(1);
+  w.h.keyboard = null;
+  await w.frame(); await S.advance(1);
+  assert(!m.kb.is_focused(), "(nothing has closed since)");
+  await S.closeCopy(win);
+  await w.frame(); await S.advance(1);
+  assert(m.kb.is_focused(), "the monitor has the keyboard again once comet's settings close");
+  const kbv = w.h.shared.get("comet.kb");
+  assert(kbv && Object.keys(kbv).join() === "at" && near(kbv.at, w.h.clock, 2), `shared comet.kb is {at: ms}: ${JSON.stringify(kbv)}`);
+  // The prefix mod sets it too, when its ^b bar closes over the monitor: a newer `at` takes the keyboard back,
+  // one not newer than the last seen doesn't.
+  w.h.keyboard = null;
+  await S.advance(5);
+  S.setShared("comet.kb", { at: Date.now() });
+  await w.frame(); await S.advance(1);
+  assert(m.kb.is_focused(), "the ^b bar closed over the monitor: the keyboard back");
+  w.h.keyboard = null;
+  S.setShared("comet.kb", { at: Date.now() - 60000 });
+  await w.frame(); await S.advance(1);
+  assert(!m.kb.is_focused(), "an older at: left as it is");
+  // A kind that's on: its rate, digits in threes (Herdr's QuickJS has no Intl).
+  Object.assign(w.core.settings.kinds[0], { on: true, rate: 12345.6 });
+  const third = S.open(w.mod.main.default, { role: "settings", at: 3 });
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { role: "settings", at: 3, overlay: "ov12" };
+  S.setShared("comet.settings.top", 3);
+  await S.settle(); S.draw(third);
+  let tt = S.tree(third);
+  const tid = x => tt.all.find(n => S.idOf(n) === x);
+  assert(text(tid("settings-row-kind-close")).includes("about 14% of one core · 12,346 events a second"), text(tid("settings-row-kind-close")));
+  // A change that fails: what went wrong, above the settings as comet-core last gave them.
+  w.core.mode = "missing";
+  w.bubble(tid("settings-row-kind-close"), "on_click", { click_count: 1, modifiers: {} }, tt);
+  await S.settle(); S.draw(third); tt = S.tree(third);
+  assert(text(tid("settings-problem")).startsWith("comet-core isn't installed"), "the problem");
+  assert(text(tid("settings-row-kind-close")).includes("12,346 events a second"), "and under it the rows, as they were");
+  w.core.mode = "ok";
+  w.bubble(tid("settings-row-kind-close"), "on_click", { click_count: 1, modifiers: {} }, tt);
+  await S.settle(); S.draw(third); tt = S.tree(third);
+  assert(!tid("settings-problem") && tid("settings-kind-close").kidsResolved.length === 0, "the next change that works clears it");
+  await S.closeCopy(third);
   noErrors(w);
-  pass("comet's settings window: opened from the gear or o, laid out like RAM's (sections Watch and Map); each kind with its name and cost, on or off by a click or Enter (settings kind KIND on|off), one whose watcher isn't installed says so and can't be switched on; the trail's length by - and + (settings trail N, 2 to 50)");
+  pass("comet's settings window: opened from the gear or o, laid out like RAM's (sections Watch and Map); each kind with its name and cost, on or off by a click or Enter (settings kind KIND on|off), one whose watcher isn't installed says so and can't be switched on; the trail's length by - and + (settings trail N, 2 to 50); a kind's rate; a change that fails says why above the rows; closed, it sets shared comet.kb {at} and the monitor takes the keyboard back (as when the prefix mod's bar closes over it with a newer at)");
 }
 
 // ---- edges: an empty project, a big one, deep folders, long names, small windows ------
@@ -705,6 +1104,66 @@ pass("the loop: comet-core by its full path, next --space ID then --after SEQ, t
   assert(inside(card("app/ui"), card("app")) && inside(card("app/ui/forms"), card("app/ui")) && inside(card("app/ui/forms/deeper"), card("app/ui/forms")), "boxes inside boxes");
   assert.equal(card("assets").kind, "folded", "a folder of 412 files: folded");
   assert(w.tree().all.some(n => text(n) === "412"), "its count on a badge");
+  assert.deepEqual(["app", "app/ui", "app/ui/forms"].map(p => card(p).count), [10, 9, 8], "a folder counts every file under it, those in its folded folders too");
+  await w.hover("dir:app");
+  assert(text(w.byId("hint-text")).startsWith("app/ · 10 files"), text(w.byId("hint-text")));
+  noErrors(w);
+}
+{
+  // The box budget: past 300 file boxes the biggest folders fold, saying why; a click or l opens one again
+  // (others fold instead), and it stays open.
+  const B = big({ folders: 40, per: 24 });
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
+  const m = w.monitor(), card = p => m.L.cards.find(c => c.path === p);
+  assert.equal(B.files.filter(f => !f.folder).length, 972);
+  assert(m.L.boxes.length <= 300 && m.L.boxes.length > 270, `${m.L.boxes.length} file boxes`);
+  assert.equal(m.L.auto.size, 28, "28 folders folded");
+  assert(card("dir00").kind === "folded" && card("dir00").count === 24 && card("dir39").kind === "card", "the first in name order of the biggest");
+  await w.hover("dir:dir00");
+  assert(text(w.byId("hint-text")).startsWith("dir00/ · 24 files, folded to keep the map quick"), text(w.byId("hint-text")));
+  assert(text(w.byId("comet-hint")).includes("unfold"), "a click unfolds it");
+  await w.hover("dir:dir00", false);
+  await w.click("dir:dir00");
+  assert.equal(card("dir00").kind, "card", "a click opens it");
+  assert(m.L.boxes.some(b => b.path.startsWith("dir00/")) && m.L.boxes.length <= 300, "its files drawn, another folder folded instead");
+  m.sel = "dir:dir05";
+  await w.key("l");
+  assert.equal(card("dir05").kind, "card", "l opens one too");
+  assert(card("dir00").kind === "card" && m.L.boxes.length <= 300, "the one opened before stays open");
+  assert(!w.core.calls.some(c => c.includes("--unfold")), "the box budget's folders open without asking comet-core (their files are in the picture)");
+  noErrors(w);
+}
+{
+  // Past 60 places outside, and past 300 files in the project's own folder: a box saying how many more.
+  const B = big({ folders: 0, top: 450 });
+  B.outside = Array.from({ length: 100 }, (_, i) => ({ path: `~/.out/place_${String(i).padStart(3, "0")}`, did: "read", last: B.at - i * 100, score: 1 }));
+  B.alerts = [];
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
+  const L = w.monitor().L;
+  assert.equal(L.oboxes.length, 59);
+  assert.equal(text(w.byId("more:outside")), "+41 more");
+  assert.equal(L.boxes.length, 299);
+  assert.equal(text(w.byId("more:files")), "+151 more");
+  await w.hover("more:outside");
+  assert.equal(text(w.byId("hint-text")), "41 more places outside aren't drawn, to keep the map quick");
+  await w.hover("more:outside", false);
+  await w.hover("more:files");
+  assert.equal(text(w.byId("hint-text")), "151 more files in the project's own folder aren't drawn, to keep the map quick");
+  noErrors(w);
+}
+{
+  // Trails of 50: each one's newest 8 steps a path apiece, the older ones in one path.
+  const B = big({ trail: 50 });
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300] });
+  const t = await w.frame(), L = w.monitor().L;
+  const long = L.trails.filter(x => x.older);
+  assert(long.length >= 10, `${long.length} long trails`);
+  for (const x of long) assert(x.steps.length === 8 && x.older.segs.length >= 30 && x.crumbs.length === 8, `${x.id}: ${x.steps.length} + ${x.older.segs.length}`);
+  const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").calls.some(c => c[0] === "curve_to"));
+  assert.equal(paths.length, L.trails.reduce((a, x) => a + x.steps.length + (x.older ? 1 : 0), 0), "a path a step, one for the older steps");
+  const old = paths.find(n => opv(n, "path").calls.filter(c => c[0] === "curve_to").length >= 30);
+  assert(old && opv(old, "path").dash, "the older steps dashed as the rest");
+  assert.equal(opv(old, "path").calls.filter(c => c[0] === "move_to").length, 1, "joined end to end: one move, a curve a step");
   noErrors(w);
 }
 {
@@ -722,7 +1181,7 @@ pass("the loop: comet-core by its full path, next --space ID then --after SEQ, t
 }
 {
   // Nothing past an edge: at every size the map's parts stay inside the map's content (which scrolls).
-  for (const pic of [CAT, picture("scene-busiest"), FAM, big()]) for (const [W, z] of [[700, 0.7], [900, 1], [1300, 1], [1800, 0.7], [2600, 1]]) {
+  for (const pic of [CAT, picture("scene-busiest"), FAM, picture("long-names"), big()]) for (const [W, z] of [[700, 0.7], [900, 1], [1300, 1], [1800, 0.7], [2600, 1]]) {
     const w = await world({ spaces: [riftSpace({ id: pic.space.id })], pics: [pic], zoom: z, size: [W, 900] });
     const t = await w.frame(), L = w.monitor().L, content = w.byId("map-content", t);
     assert(near(opv(content, "w"), L.w) && near(opv(content, "h"), L.h));
@@ -733,7 +1192,8 @@ pass("the loop: comet-core by its full path, next --space ID then --after SEQ, t
       const wd = opv(n, "w") ?? opv(n, "size"), ht = opv(n, "h") ?? opv(n, "size") ?? (opv(n, "text_size") ?? 0) * 1.3;
       if (abs && typeof wd === "number" && n.kind !== "path" && !String(S.idOf(n) ?? "").includes("#")) {
         const id = S.idOf(n) ?? "";
-        if (!(id.startsWith("core:") || id.startsWith("tag:") || n.ops.some(o => o[0] === "rounded_full"))) assert(x >= -12 * U && y >= -12 * U && x + wd <= L.w + 12 * U && y + ht <= L.h + 12 * U, `${W}px at zoom ${z}: ${id || n.kind} at ${x},${y} ${wd}x${ht} is past the map's ${L.w}x${L.h}`);
+        // (A circle's glow and dots may spill a little past a box; its name tag stays inside the map.)
+        if (!(id.startsWith("core:") || n.ops.some(o => o[0] === "rounded_full"))) assert(x >= -12 * U && y >= -12 * U && x + wd <= L.w + 12 * U && y + ht <= L.h + 12 * U, `${W}px at zoom ${z}: ${id || n.kind} at ${x},${y} ${wd}x${ht} is past the map's ${L.w}x${L.h}`);
       }
       for (const k of n.kidsResolved ?? n.kids) walk(k, abs ? x : ox, abs ? y : oy);
     };
@@ -747,7 +1207,30 @@ pass("the loop: comet-core by its full path, next --space ID then --after SEQ, t
     assert(mapW > 0 && insp >= 180 * U, `${W}px: the Inspector and the map share the window`);
     noErrors(w);
   }
-  pass("edges: an empty project; 300 boxes and 15 circles at their files; three levels of boxes inside boxes, deeper folded; a folder of 412 files folded with its count; long names cut with … (the hint line has them); at 700 to 2600 px and zoom 0.7 and 1 nothing is past the map's edge (it scrolls) and every name fits its box");
+  pass("edges: an empty project; 300 boxes and 15 circles at their files; the box budget (300 file boxes, 60 outside, 8 paths a trail) and opening a folder it folded; three levels of boxes inside boxes, deeper folded; a folder of 412 files folded with its count; long names cut with … (the hint line has them); at 700 to 2600 px and zoom 0.7 and 1 nothing is past the map's edge (it scrolls) and every name fits its box");
+}
+
+{
+  // Name tags stay inside the map at its right edge: 40 files in the project's own folder, a long-named
+  // process on each, at map widths where the last box of a row is close to the edge.
+  const TAGS = big({ folders: 0, top: 40 }), like = TAGS.procs[0];
+  TAGS.procs = TAGS.files.filter(f => !f.folder).map((f, i) => ({ ...like, id: `${9100 + i}@${TAGS.at - 9000}`, pid: 9100 + i, name: `a-long-process-name-${i}`,
+    at: f.path, trail: [[f.path, TAGS.at - 900]], running: true, ended: null, count: 1 }));
+  TAGS.alerts = [];
+  const w = await world({ spaces: [riftSpace({ id: TAGS.space.id })], pics: [TAGS], size: [2600, 900] });
+  for (const width of [600, 790, 980, 1160, 1350, 1540]) {
+    w.fire(w.byId("comet-map"), "on_size_change", { width, height: 700 });
+    const t = await w.frame(), L = w.monitor().L;
+    assert(near(L.w, width), `the map ${width} wide`);
+    const tags = t.all.filter(n => String(S.idOf(n) ?? "").startsWith("tag:"));
+    assert.equal(tags.length, 40);
+    for (const n of tags) {
+      const x = opv(t.parent.get(n), "left") + opv(n, "left");
+      assert(x >= 0 && x + opv(n, "w") <= L.w, `${width}: ${S.idOf(n)} at ${x.toFixed(1)} to ${(x + opv(n, "w")).toFixed(1)}, past the map's ${L.w}`);
+    }
+  }
+  noErrors(w);
+  pass("name tags stay inside the map, at its right edge too");
 }
 
 // ---- the stub refuses what Herdr refuses -------------------------------------------

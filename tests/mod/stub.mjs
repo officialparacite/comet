@@ -17,8 +17,12 @@
 // Nested views (cx.new) are views of their own: rebuilt when their entity's
 // set_props runs or a handler or task of theirs calls cx.notify(). Timers and
 // cx.sleep run on a fake clock the test moves (host.advance).
+// Herdr's QuickJS has no Intl, so a number's toLocaleString gives its plain
+// digits ((2341).toLocaleString("en-US") is "2341" there): so it is here.
 // Everything lives on globalThis.__cometHost (made by newHost()).
 const H = () => globalThis.__cometHost;
+delete globalThis.Intl;
+Object.defineProperty(Number.prototype, "toLocaleString", { value: function () { return String(Number(this)); }, writable: true, configurable: true });
 
 // ---------------------------------------------------------------- elements
 
