@@ -6240,4 +6240,31 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   pass("(A2b) tracking (comet.track): only that terminal's comets (an alert's too), its boxes lit only where they touched; where they came from in another terminal dim; a chip 'tracking &2 nvim' beside the mark chip with its words, its ✕ clears comet.track and keeps the mark, said; a track for another space does nothing here; the mark moved to another space, or cleared, clears it; read as RAM writes it");
 }
 
+// ---- (merge 2) the parts together: a preset picked in the settings window (part P) reaches the monitor's moving
+// ---- dots (A2a, settings' grid_motion) and the lines from the Inspector's comet list (A2b, comet.try.lines) ----
+{
+  const w = await world({ pics: [FAM] });
+  await w.frame();
+  const m = w.monitor();
+  const quarters = () => (w.canvasNode()?.kidsResolved ?? []).filter(k => String(S.idOf(k) ?? "").startsWith("map-grid-")).length;
+  const lineCount = () => { const l = w.byId("insp-lines", w.tree()); return l ? l.kidsResolved.filter(n => n.kind === "path").length : 0; };
+  const settle = async () => { await w.frame(); await w.frame(10); await w.frame(50); };
+  assert(quarters() === 0 && !m.motion() && lineCount() > 0 && m.linesDrawn?.length, `as it comes: still dots, the lines drawn (${lineCount()})`);
+  const W = await settingsWin(w);
+  await W.click("settings-preset-space");
+  await settle();
+  assert(m.motion() && quarters() === 4 && m.canvas.twinkling, `Space: the monitor's dots move (grid_motion ${m.filters.settings.grid_motion}, ${quarters()} quarters)`);
+  assert(lineCount() > 0, "Space: the lines still drawn (every Try switch on)");
+  await W.click("settings-preset-classic");
+  await settle();
+  assert(w.h.shared.get("comet.try").lines === false && !m.motion() && quarters() === 0, "Classic: still dots, lines off");
+  assert(lineCount() === 0 && !m.linesDrawn, `Classic: no lines from the Inspector (${lineCount()})`);
+  await W.click("settings-preset-default");
+  await settle();
+  assert(lineCount() > 0 && m.linesDrawn?.length && quarters() === 0, "Default: the lines back, the dots still");
+  await S.closeCopy(W.win);
+  noErrors(w);
+  pass("(merge 2) the parts together: Space picked in the settings window moves the monitor's dots (four quarters, the timer waiting), Classic stills them and takes the Inspector's lines away (comet.try.lines false), Default brings the lines back with still dots");
+}
+
 console.log(`\n${passed} sections passed`);
