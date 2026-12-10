@@ -8,9 +8,9 @@
 // - The comet count: the N first by the `rank` setting (busiest over the last 10 s, running ones first; or the most
 //   recently active); the picked comet always; after the search bar and the chips.
 // - Where they came from: the ancestors of the shown comets drawn as dim heads. Alerts always show.
-// - The touched view (the default; `A` the whole space): a box shows only while it has ticks left (H1 below), dimming
-//   as they go; an alerted file stays until the alert is seen. `places` "fixed" keeps the
-//   whole listing's places, "packed" lays out only them.
+// - The touched view (the default, Dead boxes "go"; (GR1) "gray": the whole space, its dead boxes gray): a box shows
+//   only while it has ticks left (H1 below), dimming as they go; an alerted file stays until the alert is seen. `places`
+//   "fixed" keeps the whole listing's places, "packed" lays out only them.
 // - Tracking (contract.md, Dec 10 ~05:45: shared comet.track, RAM's drag of a HEAP row onto its comet button): only the
 //   processes of that terminal (the program and everything it runs, later commands in it too), before the other
 //   filters; the ones they came from dim, as with the rest. (Alerts and the pick show all the same.)
@@ -26,7 +26,7 @@
 // of paths drawn (null: all); lit: Set of paths lit (null: all); ticks: Map path → ticks left of every box still alive;
 // most: the most a box holds; decaying: some box still loses ticks; own: Map circle id → {count, paths}; packed;
 // matches: how many processes the search bar matches (null: no search); held: Set of paths drawn at 0 ticks only
-// because the pointer names them (H2) }.
+// because the pointer names them (H2); gray: (GR1) the whole space, its dead boxes drawn gray }.
 
 import { search } from "./rx.js";
 
@@ -51,6 +51,15 @@ export const BUSY_S = 10;
 // of macOS's Reduce motion). A missing or bad value: on.
 export const SLIDE = "comet.slide";
 export const slideOf = v => v !== false;
+// (GR1, the owner, Dec 10 2026 ~20:40: "I also want an another option where it arranges the entire space with all
+// files/folders but if a file/folder is dead they turn gray") Dead boxes (Settings › Map, the Look menu and the top bar's
+// whole-space button, no key; shared comet.dead, the monitor's own, one for every space, written only on a change): "go",
+// the touched view (a box at 0 ticks goes; the first value), or "gray", the whole space laid out (every file and folder
+// in its place: a box alive as ever, one at 0 ticks or never touched gray with no meter, layout.js keepVisible). A
+// missing or bad value: go.
+export const DEAD = "comet.dead";
+export const DEAD_CHOICES = ["go", "gray"];
+export const deadOf = v => v === "gray" ? "gray" : "go";
 export const TICKS = "comet.ticks";
 export const TICK_DEFAULTS = { start: 60, feed: 20, tick_s: 1 };
 // The slider's steps, s a tick, fast to slow (null: stopped); the settings window's for start and feed.
@@ -364,5 +373,6 @@ export function visibleSet(pic, o = {}) {
   }
   if (drawn) for (const at of on) drawn.add(at);
   H.kept = whole ? null : drawn;
-  return { procs: P, dim, boxes: drawn, lit, ticks, next, most: mostOf(T), decaying, own, packed: !whole && o.places === "packed", matches: matched, found, folded, held };
+  // ((GR1) GRAY: the whole space is drawn with its dead boxes gray, comet.dead "gray": layout.js keepVisible.)
+  return { procs: P, dim, boxes: drawn, lit, ticks, next, most: mostOf(T), decaying, own, packed: !whole && o.places === "packed", matches: matched, found, folded, held, gray: whole };
 }

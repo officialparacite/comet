@@ -8,6 +8,11 @@ export const BG = "#0a100d", HEADER_BG = "#0c1510", HEADER_LINE = "#1c2b22", FRA
   FG = "#c8f7d3", MUTED = "#9fc7aa", DIM = "#6f9a7e",
   AMBER = "#ffb547", CYAN = "#6fe3d3", GREEN = "#7ee2a0", RED = "#ff6b6b", VIOLET = "#b48cff", WHITE = "#e8efe9",
   SENS_BG = "#1a0e0e", SENS_TEXT = "#ffd6d6", GRAY = "#7d8a83", CLEAR = "#00000000";
+// (GR1) Dead boxes gray (comet.dead "gray", view.js DEAD): a box with no ticks left or never touched, and a folder with
+// nothing alive in it, in plain grays with no green in them, so they read as gray beside the theme's green-tinted tiles:
+// a box's fill, border and far-out tile, a folder's, the resting dots of a folded one, and their names (dim).
+export const DEAD_FILL = "#1d201f", DEAD_LINE = "#3a3f3d", DEAD_TILE = "#2c302e", DEAD_CARD = "#151716", DEAD_CARD_LINE = "#2f3432",
+  DEAD_DOT = "#3d4240", DEAD_NAME = "#6c7270";
 // The color a touched box takes, the one rule for every box, folder, strip box and Inspector row (the owner's
 // choice, Dec 10 2026: color always means which process): the color of the process that touched it last
 // (`by`, which layout.js sets: hues.js lastBy), neutral when that process isn't known any more; null when

@@ -23,14 +23,15 @@ export const KEYS = [
   { keys: ["<"], does: "fewer", bar: ["< >", "nesting"], form: "both", mouse: "the nesting control's \u2039" },
   { keys: [">"], does: "more", bar: null, form: "both", mouse: "the nesting control's \u203a" },
   { keys: ["."], does: "eye", bar: null, form: "both", mouse: "the eye beside the nesting control" },
-  // (Part B2, the comets pass: the search bar, the kind chips' menu, the comet count, the whole space or the touched view.
-  // The hint line has room for two more at 1800 px before esc: f and { }; e and A are named by the chips' and the
-  // whole-space button's own words.)
+  // (Part B2, the comets pass: the search bar, the kind chips' menu, the comet count. The hint line has room for two more
+  // at 1800 px before esc: f and { }; e is named by the chips' own words. ((GR1) A, the whole space or the touched view
+  // per space, went with that view: Dead boxes, every space's, is the whole-space button's, Settings › Map's and the Look
+  // menu's alone, no key (the owner, Dec 10 2026 ~20:45: "remove all the keybinds for comet. We'll set proper keybinds,
+  // once I'm happy with the design").))
   { keys: ["f"], does: "search", bar: ["f", "search"], form: "both", mouse: "a click on the search bar" },
   { keys: ["e"], does: "kinds", bar: null, form: "both", mouse: "a click on a kind chip (\u2318-click adds or removes it)" },
   { keys: ["{"], does: "fewerComets", bar: ["{ }", "comets"], form: "both", mouse: "the comet count's \u2039" },
   { keys: ["}"], does: "moreComets", bar: null, form: "both", mouse: "the comet count's \u203a" },
-  { keys: ["A"], does: "whole", bar: null, form: "both", mouse: "the whole-space button" },
   // (H1) ( and ) how fast boxes' health bars drain: ( slower, ) faster (the slider beside the comet count names them on
   // hover; the hint line has no room for them before esc).
   { keys: ["("], does: "slower", bar: null, form: "both", mouse: "a notch of the slider beside the comet count" },

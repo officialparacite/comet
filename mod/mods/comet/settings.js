@@ -14,7 +14,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
 import { core, trouble, hostWords } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha } from "./look.js";
-import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf } from "./view.js";
+import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf, DEAD, deadOf, DEAD_CHOICES } from "./view.js";
 import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf } from "./comets.js";
@@ -87,8 +87,8 @@ export const PRESETS = [
 ];
 // ((FD) And the Trail fade, shared comet.fade: 25% in every shipped one. ((S1) Slide the view, shared comet.slide, is a
 // comfort setting as Reduce motion is, the owner's: no preset holds it, picking one leaves it as it is, and it never
-// makes the values "custom".)
-for (const p of PRESETS) p.fade = FADE;
+// makes the values "custom".) ((GR1) And Dead boxes, shared comet.dead: go in every shipped one; gray is "custom".)
+for (const p of PRESETS) { p.fade = FADE; p.dead = "go"; }
 export const PRESETS_DIR = "/.config/comet", PRESETS_FILE = `${PRESETS_DIR}/presets.json`;
 export const NAME_MAX = 24;
 // (Part P2) Esc while a preset's name is typed cancels the typing and keeps the window. Herdr binds escape to
@@ -98,10 +98,10 @@ export const NAME_CONTEXT = "CometPresetName", UNNAME = "comet_settings.unname";
 export const BINDINGS = [{ keystroke: "escape", action: UNNAME, context: NAME_CONTEXT }];
 const reserved = name => name.toLowerCase() === "custom" || PRESETS.some(p => p.name.toLowerCase() === name.toLowerCase());
 // The same values: every view setting and every Try switch.
-// ((H1) and the ticks.)
+// ((H1) and the ticks; (GR1) and Dead boxes.)
 const TICK_KEYS = ["start", "feed", "tick_s"];
 export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k])
-  && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]);
+  && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]) && deadOf(p.dead) === deadOf(c.dead);
 // A saved preset in words: how it differs from Default.
 const differs = p => {
   const d = [];
@@ -115,6 +115,8 @@ const differs = p => {
   if (t.start !== TICK_DEFAULTS.start) d.push(`${t.start} ticks to start`);
   if (t.feed !== TICK_DEFAULTS.feed) d.push(`${t.feed} ticks a touch`);
   if (t.tick_s !== TICK_DEFAULTS.tick_s) d.push(t.tick_s === null ? "ticks stopped" : `a tick every ${tickWords(t.tick_s)}`);
+  // ((GR1) Dead boxes against go.)
+  if (deadOf(p.dead) !== "go") d.push("dead boxes gray");
   return d.length ? d.join(", ") : "the same as Default";
 };
 // One entry of presets.json as a preset: a value it doesn't hold (or one no row offers) is the default; a Try switch
@@ -126,8 +128,9 @@ const fromFile = e => {
   if (!name || [...name].length > NAME_MAX || reserved(name)) return null;
   const p = { name, saved: true, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.options.some(o => o[0] === s[v.field]) ? s[v.field] : DEFAULTS[v.field]])),
     try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks: ticksOf(e.ticks) };
-  // ((FD) Its Trail fade: one it doesn't hold, or a bad one, 25%.)
+  // ((FD) Its Trail fade: one it doesn't hold, or a bad one, 25%. (GR1) Its Dead boxes: none or a bad one, go.)
   p.fade = fadeOf(e.fade);
+  p.dead = deadOf(e.dead);
   p.about = differs(p);
   return p;
 };
@@ -226,7 +229,7 @@ export class SettingsWindow {
   current() {
     const a = this.answer, t = shared(TRY), now = t && typeof t === "object" ? t : {};
     return { settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, a && v.field in a ? a[v.field] : DEFAULTS[v.field]])),
-      try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])), ticks: ticksOf(shared(TICKS)) };
+      try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])), ticks: ticksOf(shared(TICKS)), dead: deadOf(shared(DEAD)) };
   }
   // The preset the values are (the one picked or saved last first); null: custom; undefined: comet-core not read yet.
   presetNow() {
@@ -247,10 +250,11 @@ export class SettingsWindow {
     this.picked = p.name; this.deleting = null; this.presetWords = null;
     const tries = () => {
       const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY, { ...now, ...p.try });
-      // ((H1) Its ticks, written only if one changes.)
+      // ((H1) Its ticks, written only if one changes. (GR1) Its Dead boxes likewise.)
       const want = ticksOf(p.ticks), had = ticksOf(shared(TICKS)); if (TICK_KEYS.some(k => want[k] !== had[k])) setShared(TICKS, want);
+      this.putDead(p.dead);
     };
-    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]) || TICK_KEYS.some(k => ticksOf(c.ticks)[k] !== ticksOf(p.ticks)[k]);
+    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]) || TICK_KEYS.some(k => ticksOf(c.ticks)[k] !== ticksOf(p.ticks)[k]) || deadOf(c.dead) !== deadOf(p.dead);
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
     // now; a problem comet-core gave stays, since nothing has asked it again.
@@ -290,7 +294,7 @@ export class SettingsWindow {
     const c = this.current();
     this.busy = true;
     cx.spawn(async cx => {
-      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)) }]);
+      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), dead: c.dead }]);
       this.busy = false; this.took(r);
       if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${shown(name)} in ~${PRESETS_FILE}.` }; }
       cx.notify();
@@ -387,8 +391,20 @@ export class SettingsWindow {
       return { id: v.id, title: v.title, about: v.about, cost: `${v.options.map(o => o[2]).join(", ")} \u00b7 ${v.options.find(o => o[0] === DEFAULTS[v.field])[2]} at first`,
         note, type: v.type, options: v.options, at, value: v.options[at][2], on: v.type === "switch" ? v.options[at][0] === true : undefined, can: true,
         set, act: cx => set((at + 1) % v.options.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < v.options.length - 1 && set(at + 1, cx) };
-    }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : [r]);
+    }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : r.id === "places" ? [r, this.deadRow()] : [r]);
   }
+  // (GR1) Dead boxes (shared comet.dead, the monitor's own: no comet-core command), right after Places: go (the touched
+  // view) or gray (the whole space, dead boxes gray), as the top bar's whole-space button sets it; written only on a
+  // change, and every monitor draws it at once (its render watches comet.dead).
+  deadRow() {
+    const v = deadOf(shared(DEAD)), at = DEAD_CHOICES.indexOf(v);
+    const set = (i, _cx) => { if (i >= 0 && i < DEAD_CHOICES.length && i !== at) this.putDead(DEAD_CHOICES[i]); };
+    return { id: "dead", title: "Dead boxes", about: "A box lives on ticks (Ticks). Go: a box with none left goes, so the map shows what's alive. Gray: the whole space in its places, a box with none left (or never touched) gray, a folder gray when nothing in it is alive. The map's whole-space button switches it too.",
+      cost: "go, gray \u00b7 go at first", note: null, type: "choice", options: DEAD_CHOICES.map(x => [x, x, x]), at, value: v, can: true,
+      set, act: cx => set((at + 1) % DEAD_CHOICES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
+  }
+  // (GR1) Shared comet.dead set to V (the row's, a preset's), only if it changes.
+  putDead(v) { const d = deadOf(v); if (d !== deadOf(shared(DEAD))) setShared(DEAD, d); }
   // (FD) Trail fade (shared comet.fade, the monitor's own: no comet-core command), right after Trail style: a - +
   // stepper as Trail length's, 0% to 50% in 5% steps; written only on a change (a shared write draws every mod again).
   fadeRow() {

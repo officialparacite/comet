@@ -104,8 +104,9 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // (B1) The mark: every copy shows the marked space. Unless a check says otherwise (shared "comet.mark", null for
   // none), the space a check names (a pane's props.space, else the space on screen) is the one marked.
   if (!Object.prototype.hasOwnProperty.call(shared, "comet.mark")) { const id = props.space ?? spaces.find(s => s.active)?.id; if (id) h.shared.set("comet.mark", { space: id, at: 1 }); }
-  // (The checks written before the comets pass look at the whole space: its place says so, unless a check gives its own.)
-  if (whole) for (const s of spaces) if (!h.shared.has(`comet.place.${s.id}`)) h.shared.set(`comet.place.${s.id}`, { whole: true });
+  // (The checks written before the comets pass look at the whole space: (GR1) Dead boxes gray (shared comet.dead, one for
+  // every space) says so, unless a check gives its own.)
+  if (whole && !h.shared.has("comet.dead")) h.shared.set("comet.dead", "gray");
   const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
   if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);
   const w = { h, core, mod, root: null };
