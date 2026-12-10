@@ -341,6 +341,8 @@ export class Canvas {
     // (The trails' ties to the strip "elsewhere": their strip half is drawn with the strip, main.js drawTies.)
     if (what.canvas && this.m.L?.tied) this.m.ties?.set_props(key);
     if (what.world || what.comets) { if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); this.lit = this.focus(); }
+    // (A2b) The lines from the Inspector's comet list follow the view, and the family lit, while they're drawn.
+    if ((what.canvas || what.world || what.comets) && this.m.linesDrawn) this.m.lines?.set_props(key);
     if (what.world || what.light) part?.light?.set_props(key);
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
@@ -494,10 +496,13 @@ export class Canvas {
     // (A comet under the pointer lights its family: the tails and the heads drawn again when that changes.)
     this.redraw({ light: true, comets: this.focus() !== (this.lit ?? null) }, cx);
   }
-  // The comet whose family is lit: the one under the pointer, else the picked one (null: none, all lit).
+  // The comet whose family is lit: the one under the pointer, else the one of the Inspector's row under it (A2b),
+  // else the picked one (null: none, all lit).
   focus() {
     const it = this.hot?.item;
     if (it?.kind === "circle") return it.id.slice(7);
+    const row = this.m.listHot?.();
+    if (row) return row;
     const sel = this.m.sel;
     return sel?.startsWith?.("circle:") ? sel.slice(7) : null;
   }

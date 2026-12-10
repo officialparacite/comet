@@ -10,6 +10,9 @@
 // - The touched view (the default; `A` the whole space): a box shows only while touched within the box's life
 //   (null: always), dimming with age; an alerted file stays until the alert is seen. `places` "fixed" keeps the
 //   whole listing's places, "packed" lays out only them.
+// - Tracking (contract.md, Dec 10 ~05:45: shared comet.track, RAM's drag of a HEAP row onto its comet button): only the
+//   processes of that terminal (the program and everything it runs, later commands in it too), before the other
+//   filters; the ones they came from dim, as with the rest. (Alerts and the pick show all the same.)
 // - Programs' own files: an outside path one of whose names, without a leading dot, starts with the program's name
 //   or its agent's ("-cli" or a version dropped, any case) is folded into that comet's count ("+38"), not a box.
 // The visible set: null (everything, as before), or { procs, dim: Sets of circle ids; boxes: Set of paths drawn (null:
@@ -108,7 +111,7 @@ export function unseenAlerts(pic) {
  * O: { find: the search bar's text (its last good one), kinds: a list of KINDS (absent or all four: all),
  *      count: how many comets (absent: all), rank: "busiest" | "recent", pick: the picked circle's id,
  *      whole: the whole space (true) or the touched view, life: a box's life in s (null: never goes),
- *      places: "fixed" | "packed", now: ms }
+ *      places: "fixed" | "packed", now: ms, track: the tracked terminal (null: none) }
  */
 export function visibleSet(pic, o = {}) {
   const now = o.now ?? pic.at ?? 0, procs = (pic.procs ?? []).filter(p => p && typeof p.id === "string");
@@ -118,6 +121,7 @@ export function visibleSet(pic, o = {}) {
   const count = Number.isInteger(o.count) && o.count >= 1 ? o.count : null;
   const life = o.life === null ? null : Number.isFinite(o.life) && o.life > 0 ? o.life : DEFAULTS.box_life_s;
   const whole = Boolean(o.whole), boxes = boxesOf(pic);
+  const track = typeof o.track === "string" && o.track ? o.track : null;
   const alerts = pic.alerts ?? [], unseen = unseenAlerts(pic);
   const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), alertPaths = new Set(unseen.map(a => a?.path).filter(Boolean));
   const allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
@@ -141,7 +145,7 @@ export function visibleSet(pic, o = {}) {
   }
 
   // The comets: the search bar, the chips, then the count; the picked one and those with an alert always.
-  let shownProcs = procs.filter(pr => matches(re, pr));
+  let shownProcs = procs.filter(pr => matches(re, pr) && (track === null || pr.terminal === track));
   const matched = re ? shownProcs.length : null;
   if (kinds) shownProcs = shownProcs.filter(pr => boxes.some(e => [...kindsAt(e, pr.id)].some(k => kinds.has(k))));
   if (count !== null) shownProcs = ranked(shownProcs, o.rank === "recent" ? "recent" : "busiest").slice(0, count);
@@ -151,7 +155,7 @@ export function visibleSet(pic, o = {}) {
   // Where they came from: their ancestors, dim.
   const dim = new Set();
   for (const id of P) for (let up = byId.get(id)?.parent, k = 0; up && k < 64; up = byId.get(up)?.parent, k++) if (!P.has(up) && byId.has(up)) dim.add(up);
-  const narrowed = re !== null || count !== null || kinds !== null;
+  const narrowed = re !== null || count !== null || kinds !== null || track !== null;
   if (!narrowed && whole && !folded.size) return null;
 
   // The boxes lit: touched by a shown comet with a kind shown (everything, when nothing narrows); alerted always.
@@ -162,7 +166,7 @@ export function visibleSet(pic, o = {}) {
       if (folded.has(e.path)) continue;
       const ok = k => !kinds || kinds.has(k);
       const who = Array.isArray(e.who) ? e.who : null;
-      const did = who ? [...P].some(id => [...kindsAt(e, id)].some(ok)) : (re === null && count === null && [...kindsAt(e, null)].some(ok));
+      const did = who ? [...P].some(id => [...kindsAt(e, id)].some(ok)) : (re === null && count === null && track === null && [...kindsAt(e, null)].some(ok));
       if (did || allAlertPaths.has(e.path)) lit.add(e.path);
     }
   }

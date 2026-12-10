@@ -581,7 +581,10 @@ export function topBar(T, act) {
   // stay), so nothing runs past its right edge; the mark chip, the alerts and the ✕ always stay.
   const W = T.width ?? 1600;
   // (B1) The mark chip, left of the path: its room is kept first.
-  const chip = markChip(T, act, pane), chipW = chip.w;
+  // (A2b) The tracking chip beside it while a terminal is tracked: kept as the mark chip is (its least, "tracking…" and
+  // the ✕, counted before a pane's buttons give way; its words get what's left beside the path's least, below).
+  const chip = markChip(T, act, pane), tmin = T.track ? trackChip(T, act, pane, 0).w : 0;
+  let chipW = chip.w + (T.track ? tmin + gap : 0);
   if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark", "top-insp", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap;
     if (total <= W - T.left - 40 * U) break;
@@ -590,6 +593,12 @@ export function topBar(T, act) {
   }
   // What's left for the path (a pane's keeps clear of the middle, where Herdr draws its grip for moving panes).
   const rightW = widths.reduce((a, x) => a + x, 0) + gap * right.length + (pane ? 8 : 20) * U;
+  const track = T.track ? trackChip(T, act, pane, Math.max(tmin, W - T.left - rightW - 8 * U - chip.w - 4 * gap - 40 * U)) : null;
+  // (Too narrow even so: the mark chip's name is cut first, down to its icon; the tracking chip says what shows.)
+  let markEl = chip.el, markW = chip.w;
+  const over = track ? T.left + chip.w + track.w + 4 * gap + 40 * U + 8 * U + rightW - W : 0;
+  if (over > 0 && chip.nameW > 0) { const c = markChip(T, act, pane, chip.nameW - over); markEl = c.el; markW = c.w; }
+  chipW = markW + (track ? track.w + gap : 0);
   // (B1) The mark chip first, the path after it. (Where the menus open: the chip's left edge, and the dock button's
   // right edge from the window's right.)
   const di = ids.indexOf("top-dock");
@@ -615,7 +624,7 @@ export function topBar(T, act) {
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
   let room = W - T.left - rightW - flW - gap - 8 * U - chipW - gap;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
-  const kids = [div().flex_none().w(T.left), chip.el, pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
+  const kids = [div().flex_none().w(T.left), markEl, ...(track ? [track.el] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...fl.map(x => x[0]), ...right];
   return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
     .pr((pane ? 8 : 20) * U).children(kids);
@@ -623,9 +632,10 @@ export function topBar(T, act) {
 
 // (B1) The mark chip: comet's icon, the marked space's name and a ▾ (empty without a mark); a click lists the spaces
 // (@). Its width with it, so the path gets the rest.
-function markChip(T, act, pane) {
-  const h = pane ? 20 * U : 26 * U, ic = pane ? 12 * U : 14 * U, size = pane ? 12 * U : 13 * U, cap = pane ? 120 * U : 200 * U;
-  const name = T.mark ? fit(T.mark.name, size, cap) : "", lit = Boolean(T.mark), open = T.menu === "mark";
+function markChip(T, act, pane, nameCap = null) {
+  const h = pane ? 20 * U : 26 * U, ic = pane ? 12 * U : 14 * U, size = pane ? 12 * U : 13 * U, cap = nameCap ?? (pane ? 120 * U : 200 * U);
+  // ((A2b) NAMECAP: the name's room when the tracking chip needs it; under two letters' room, no name.)
+  const name = T.mark && cap >= 2 * size * 0.6 ? fit(T.mark.name, size, cap) : "", lit = Boolean(T.mark), open = T.menu === "mark";
   const w = ic + 12 * U + (name ? textW(name, size) + 6 * U : 0) + 10 * U + 12 * U;
   const el = h_flex().id("top-chip").flex_none().h(h).w(w).px(6 * U).gap(3 * U).rounded(h / 2).items_center().cursor_pointer()
     .bg(open ? RAISED : lit ? alpha(CYAN, 0.1) : CLEAR).border(1).border_color(lit ? alpha(CYAN, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
@@ -634,6 +644,21 @@ function markChip(T, act, pane) {
     .when(Boolean(name), el => el.child(div().text_size(size).font_weight(600).text_color(FG).whitespace_nowrap().child(name)))
     .child(svg(ICON.down).size(10 * U).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-chip", kind: "chip" }, 1, on, cx)).on_click((_e, cx) => act.markList(cx));
+  return { el, w, nameW: name ? textW(name, size) : 0 };
+}
+// (A2b) The tracking chip (contract.md, Dec 10 ~05:45): "tracking &4 cargo test" and a ✕ that stops it (the mark
+// stays), at most ROOM wide (its words cut, never below "tracking…"). Its width with it.
+function trackChip(T, act, pane, room = Infinity) {
+  const h = pane ? 20 * U : 26 * U, size = pane ? 12 * U : 13 * U, cap = pane ? 140 * U : 240 * U, x = pane ? 16 * U : 20 * U;
+  const words = fit(`tracking ${T.track.label}`, size, Math.max(textW("tracking\u2026", size), Math.min(cap, room - 10 * U - x - 6 * U)));
+  const w = textW(words, size) + 10 * U + x + 6 * U;
+  const el = h_flex().id("top-track").flex_none().h(h).w(w).pl(10 * U).pr(3 * U).gap(3 * U).rounded(h / 2).items_center()
+    .bg(alpha(AMBER, 0.1)).border(1).border_color(alpha(AMBER, 0.55))
+    .on_hover((on, cx) => act.hover({ id: "top-track", kind: "track" }, 1, on, cx))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(size).font_weight(600).text_color(AMBER).child(words))
+    .child(h_flex().id("top-track-x").flex_none().size(x).rounded(x / 2).items_center().justify_center().cursor_pointer().hover(st => st.bg(RAISED))
+      .child(svg(ICON.close).size(pane ? 9 * U : 10 * U).text_color(AMBER))
+      .on_hover((on, cx) => act.hover({ id: "top-track-x", kind: "track-x" }, 2, on, cx)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.untrack(cx)));
   return { el, w };
 }
 // (B1) The Inspector's button: a panel-right icon, lit while the Inspector shows (i).
@@ -796,6 +821,21 @@ function listRow(id, act, it, kids) {
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
     .children(kids);
 }
+// (A2b) A row of the comet list: indented under the comet it came from; its hue dot (where its line starts), its name
+// and count, how long it has run, and what it's doing now (the kind's icon and the file). A dim one (only where a
+// shown comet came from) in grey.
+function cometRow(p, act, inner) {
+  const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
+  const indent = p.depth * LIST_INDENT, nameW = Math.max(40 * U, inner * 0.4 - indent), fileW = Math.max(20 * U, inner - indent - nameW - 12 * U - 44 * U - ICON_S - 46 * U);
+  return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
+    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
+    .child(dotOf(p.dim ? DIM : p.color, live, 6 * U))
+    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
+      .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, nameW)))
+    .child(div().flex_none().w(44 * U).text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
+    .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(ICON_S).text_color(live ? p.color : DIM) : div().flex_none().w(ICON_S))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""));
+}
 
 // The last 30 s: reads up, writes down, in the process's color C.
 function bars(l30, w, c) {
@@ -812,9 +852,19 @@ function bars(l30, w, c) {
 
 // How many rows the Inspector's lists show (then "+N more").
 const ROWS = { procs: 18, children: 6, files: 10, who: 12 };
+// (A2b) The comet list's rows (nothing picked): fixed heights, so the lines from the rows (main.js drawLines) know
+// where each row is: the Inspector's border, its top padding, the space's name, the "comets" label, then rows.
+export const LIST_LABEL_H = 20 * U, LIST_ROW = 28 * U, LIST_GAP = 2 * U, LIST_INDENT = 14 * U, INSP_BORDER = 1.5 * U;
+export const LIST_TOP = INSP_BORDER + 14 * U + 52 * U + LIST_GAP + LIST_LABEL_H + LIST_GAP;
+// Row I's middle, from the Inspector's top; a row's hue dot's middle, from its left (DEPTH its indent).
+export const listRowY = i => LIST_TOP + i * (LIST_ROW + LIST_GAP) + LIST_ROW / 2;
+export const listDotX = depth => INSP_BORDER + 20 * U + 6 * U + depth * LIST_INDENT + 6 * U;
+// How many rows an Inspector H tall shows without scrolling (room kept for "+N more"; the lines need rows that stay put).
+export const listFits = h => Number.isFinite(h) ? Math.max(1, Math.floor((h - LIST_TOP - 14 * U - LIST_LABEL_H) / (LIST_ROW + LIST_GAP))) : ROWS.procs;
+const listMax = D => Math.min(ROWS.procs, D?.max ?? ROWS.procs);
 // The ids of the Inspector's parts that have words for the hint line, for D (as inspector() draws them).
 export function inspectorIds(D) {
-  if (!D || D.kind === "space") return (D?.procs ?? []).slice(0, ROWS.procs).map(p => `insp-proc:${p.id}`);
+  if (!D || D.kind === "space") return (D?.procs ?? []).slice(0, listMax(D)).map(p => `insp-proc:${p.id}`);
   if (D.kind === "proc") return ["insp-command", ...D.children.slice(0, ROWS.children).map(c => `insp-child:${c.id}`),
     ...D.files.slice(0, ROWS.files).map(f => `insp-file:${f.path}`)];
   return D.who.slice(0, ROWS.who).map(x => `insp-who:${x.id}`);
@@ -829,13 +879,10 @@ export function inspector(D, act, w, o = {}) {
     .when(Boolean(right), el => el.child(div().flex_none().text_size(13 * U).font_weight(600).text_color(color).child(right)));
   if (!D || D.kind === "space") {
     kids.push(head(MUTED, false, D?.title ?? "", null));
-    kids.push(label("processes"));
-    const list = D?.procs ?? [];
-    for (const p of list.slice(0, ROWS.procs)) kids.push(listRow(`insp-proc:${p.id}`, act, { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, [
-      dotOf(p.color, p.running, 6 * U),
-      div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.running ? FG : MUTED).child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, inner - 110 * U)),
-      div().flex_none().text_size(12 * U).text_color(p.running ? p.color : DIM).child(p.when)]));
-    if (list.length > ROWS.procs) kids.push(label(`+${num(list.length - ROWS.procs)} more`));
+    const list = D?.procs ?? [], n = listMax(D);
+    kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(12 * U).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
+    for (const p of list.slice(0, n)) kids.push(cometRow(p, act, inner));
+    if (list.length > n) kids.push(label(`+${num(list.length - n)} more`));
   } else if (D.kind === "proc") {
     kids.push(head(D.color, D.running, D.title + (D.count > 1 ? ` \u00d7${num(D.count)}` : ""), D.time));
     kids.push(div().id("insp-command").h(38 * U).flex_none().w_full().px(14 * U).flex().items_center().rounded(8 * U).bg(TILE_BG).border(1).border_color(TILE_STROKE)

@@ -446,7 +446,7 @@
  [
   "3 a part gone from the map keeps its words",
   "main.js",
-  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu):|band$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole)$)/.test(h.el) || here.has(h.el));\n",
+  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu):|band$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el) || here.has(h.el));\n",
   ""
  ],
  [
@@ -1056,11 +1056,7 @@
   "(labelsOf(L, this.view()).pills.has(c.id))"
  ],
  [
-  "F45 the alert count never dropped",
-  "main.js",
-  "top-(missed|alerts|find|whole)$)/.test(h.el)",
-  "top-(missed|find|whole)$)/.test(h.el)"
- ],
+  "F45 the alert count never dropped", "main.js", "top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el)", "top-(missed|find|whole|track|track-x)$)/.test(h.el)"],
  [
   "F46 the alert count dropped though drawn",
   "main.js",

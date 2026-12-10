@@ -36,6 +36,12 @@ export const OPEN = "comet.open", MARK = "comet.mark", PANES = "comet.panes", BA
 // (B1) The mark (contract.md, Dec 10 ~03:45): shared comet.mark {space, at} or null, the one space comet shows, in its
 // layout and in every pane; whoever moves it closes the old space (unless it's watched all the time), opens the new
 // one, then writes it. Its space's id, or null.
+// (A2b) Shared comet.track (contract.md, Dec 10 ~05:45): {space, terminal, label, at}, the terminal comet tracks (RAM's
+// drag of a HEAP row onto its comet button); a space and a terminal, else none (the label, else the terminal), as RAM
+// reads it.
+export const TRACK = "comet.track";
+export const trackOf = (v = shared(TRACK)) => v && typeof v === "object" && typeof v.space === "string" && v.space && typeof v.terminal === "string" && v.terminal
+  ? { space: v.space, terminal: v.terminal, label: typeof v.label === "string" && v.label ? v.label : v.terminal, at: Number.isFinite(Number(v.at)) ? Number(v.at) : 0 } : null;
 export const markOf = () => { const v = shared(MARK); return v && typeof v === "object" && typeof v.space === "string" && v.space ? v.space : null; };
 // A space's monitor closed while the mark still names it is opened again this much later: a move of the mark closes
 // the old space before it writes the new mark, and the copy follows the mark instead.

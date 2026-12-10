@@ -149,7 +149,8 @@ export function isRoot(pr, byId) {
 // a missing key on): arcs (launch arcs), wrappers (off: node, bun, sh get comets of their own), family (off:
 // pointing or picking dims nothing), rest (off: idle agents stay on their last file), own (part B2's), sizes
 // (off: all comets one size).
-export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes"];
+// (A2b) lines: the lines from the Inspector's comet list to the comets (main.js linePlan; the settings window's row is part P's).
+export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
 export const tries = v => Object.fromEntries(TRY.map(k => [k, !(v && typeof v === "object" && v[k] === false)]));
 /** With the wrappers switch off: each running wrapper of PIC (touched no file itself; not an agent, a terminal's
  * shell or an agent's own shell; not from outside) that has a descendant with a file → that descendant's last
