@@ -11494,6 +11494,13 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(!lit("Default") && opv(w.byId("look-preset-custom"), "font_weight") === 700, "Default but a 20% fade: custom");
   await w.click("look-more:trail-fade");
   assert(lit("Default"), "(25% again: Default)");
+  // (A switch written elsewhere, by another copy's menu or the settings window: the open menu shows it.)
+  const off = opv(w.byId("look-pill:glow"), "bg");
+  S.setShared("comet.try", { ...(w.h.shared.get("comet.try") ?? {}), arcs: false });
+  await w.frame(); await w.frame(16);
+  assert(m.look && opv(w.byId("look-pill:arcs"), "bg") === off && m.L.tries.arcs === false, "a switch written elsewhere: the open menu shows it off, the map without arcs");
+  S.setShared("comet.try", { ...(w.h.shared.get("comet.try") ?? {}), arcs: true });
+  await w.frame(); await w.frame(16);
   // Closing: Esc; T opens and closes it; the button again; a click outside it.
   await w.key("escape");
   assert(!m.look && !w.byId("look-menu"), "Esc closes it");
