@@ -56,7 +56,7 @@
  [
   "X9 a change of what the filters use not laid out again",
   "main.js",
-  "    if (relay) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }\n",
+  "    if (relay) { this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }\n",
   ""
  ],
  [

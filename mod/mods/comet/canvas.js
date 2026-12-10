@@ -147,6 +147,9 @@ export function followView(v, r, w, h) {
   const axis = (at, len, from, room) => len + 2 * m >= room ? at - m : at - m < from ? at - m : at + len + m > from + room ? at + len + m - room : from;
   return { x: axis(r.x, r.w, v.x, w / z), y: axis(r.y, r.h, v.y, h / z), z };
 }
+// (FW1) Which comets CIRCLES are, as one text (their ids in order): follow compares what shows before and after the
+// owner's change of it.
+export const shownKey = circles => circles.map(c => c.id).sort().join("\n");
 // Where a part is on the map (layout px): a box, or a circle with its name tag above it.
 export function rectOf(it) {
   if (!it || !Number.isFinite(it.x) || !Number.isFinite(it.y)) return null;
@@ -326,6 +329,10 @@ export class Canvas {
     this.followOn = false;
     this.aim = null;
     this.lead = null;
+    // ((FW1) The comets that showed when the owner last changed which show (reaim(): the running ones drawn, a key),
+    // undefined once the next aim has been taken; whether follow rests, no running comet shown.)
+    this.shownWas = undefined;
+    this.resting = false;
     // (LAG) The frame's steps: the view to apply (the latest drag, wheel or pinch step's, kept on the map), the pointer to
     // apply (the latest move's; undefined: none); whether parts redrawn since their last draw wait for it (redraw()),
     // whether a timer waits (FRAME_MS, or the draw's 0 ms); when the last wheel or pinch step came.
@@ -433,7 +440,7 @@ export class Canvas {
       const f = s?.follow === true;
       this.keptZ = f && !okView(s) && Number.isFinite(s?.z) && s.z > 0 ? s.z : null;
       this.saved = okView(s) ? JSON.stringify({ x: s.x, y: s.y, z: s.z, ...(f ? { follow: true } : {}) }) : this.keptZ ? JSON.stringify({ z: s.z, follow: true }) : f ? JSON.stringify({ follow: true }) : null;
-      if (f !== this.followOn) { this.followOn = f; this.aim = null; this.lead = null; this.m.followShown?.(cx); }
+      if (f !== this.followOn) { this.followOn = f; this.aim = null; this.lead = null; this.resting = false; this.m.followShown?.(cx); }
       this.root = root;
     } else if (root !== this.root) {
       this.root = root;
@@ -565,7 +572,8 @@ export class Canvas {
     if (n.x === to.x && n.y === to.y) return false;
     this.lent = false;
     this.fitted = null;
-    this.glide = this.glide ? { ...this.glide, to: n } : { to: n, u: { x: 0, y: 0 }, at: Date.now() };
+    // ((FW1) For no comet till chase says which: a turn by any other move isn't follow's.)
+    this.glide = this.glide ? { ...this.glide, to: n, for: null } : { to: n, u: { x: 0, y: 0 }, at: Date.now(), for: null };
     this.glideNext(cx, FRAME_MS);
     return true;
   }
@@ -654,7 +662,7 @@ export class Canvas {
   // (B1) The mark moved (main.js follow()): the next layout reads the new space's kept view, or fits.
   reset() { this.store = null; this.saved = null; this.fitted = null; this.forgot = false; this.root = undefined; this.fresh = false; this.hot = null; this.index = null;
     // (Follow is the new space's own: read with its view at its first layout.)
-    this.followOn = false; this.aim = null; this.lead = null; this.keptZ = null; this.stopGlide(); }
+    this.followOn = false; this.aim = null; this.lead = null; this.shownWas = undefined; this.resting = false; this.keptZ = null; this.stopGlide(); }
   zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.seen(), this.h)), p.x, p.y), cx); }
   // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
   // middle of the canvas ((F3) of the part in view: seen()); at the end of the range, said on the hint line.
@@ -692,6 +700,7 @@ export class Canvas {
     this.followOn = on;
     this.aim = null;
     this.lead = null;
+    this.resting = false;
     this.save();
     this.redraw({ canvas: true }, cx);
     this.m.followSaid?.(on, why, cx);
@@ -703,24 +712,37 @@ export class Canvas {
   glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }
   // (fix6) Whether such a move slides at all (Settings › Map's Slide the view, shared comet.slide): off, it jumps there.
   slides() { return slideOf(shared(SLIDE)); }
-  // The comet followed in layout L at NOW (ms): the picked one while it's on the map, else the busiest of the running
-  // ones drawn (not the dim heads) by the rank setting, kept until it ends or goes, or until another has led for
-  // FOLLOW_LEAD_MS. Null: none to follow.
+  // The comet followed in layout L at NOW (ms): the picked one while it's on the map, else the first of the running
+  // ones drawn (not the dim heads) by the rank the comet count uses (the settings' "Which comets win": the busiest or
+  // the most recently active), kept until it ends or goes, or until it hasn't been the first for FOLLOW_LEAD_MS
+  // (whichever led meanwhile: (FW1) two taking turns, as the most recent ones do, no longer keep it for ever); and the
+  // first at once when the owner's count, rank, search, kinds or tracking changed which comets show (reaim()). Null:
+  // none to follow.
   aimAt(L, now) {
     const sel = this.m.sel, picked = sel?.startsWith?.("circle:") ? sel.slice(7) : null;
     const on = (L?.circles ?? []).filter(c => !c.dim && Number.isFinite(c.x) && Number.isFinite(c.y));
+    const live = on.filter(c => c.running);
+    // ((FW1) The owner changed which comets show: the one followed before is kept no longer than they're the same.)
+    if (this.shownWas !== undefined) { if (this.shownWas === null || this.shownWas !== shownKey(live)) { this.aim = null; this.lead = null; } this.shownWas = undefined; }
     const pc = picked ? on.find(c => c.id === picked) : null;
     if (pc) { this.lead = null; return pc; }
-    const live = on.filter(c => c.running);
     if (!live.length) { this.aim = null; this.lead = null; return null; }
     const best = ranked(live.map(c => c.pr ?? { id: c.id, running: true }), this.m.filters?.settings?.rank === "recent" ? "recent" : "busiest")[0].id;
     const cur = live.find(c => c.id === this.aim);
     if (!cur || best === cur.id) { this.aim = best; this.lead = null; return live.find(c => c.id === best); }
-    if (this.lead?.id !== best) this.lead = { id: best, since: now };
+    // ((FW1) Since the one followed was last the first, whichever leads now.)
+    if (this.lead) this.lead.id = best; else this.lead = { id: best, since: now };
     if (now - this.lead.since < FOLLOW_LEAD_MS) return cur;
     this.aim = best;
     this.lead = null;
     return live.find(c => c.id === best);
+  }
+  // (FW1) The owner is changing which comets show (the comet count, the search bar, the kind chips, tracking): called
+  // before the map is laid out again with it, so the next aim, when they're no longer the same, is the first of those
+  // shown at once (not after FOLLOW_LEAD_MS). ALWAYS: the rank changed (what "first" means), the first at once anyway.
+  reaim(always = false) {
+    if (always) { this.shownWas = null; return; }
+    if (this.shownWas === undefined) this.shownWas = shownKey((this.m.L?.circles ?? []).filter(c => !c.dim && c.running && Number.isFinite(c.x) && Number.isFinite(c.y)));
   }
   // Following: when the followed comet's head has left the middle FOLLOW_ZONE of what the canvas shows (a pane's
   // Inspector over its right side left out), the view moves (gliding) to put it in the middle. Whether it moved.
@@ -730,12 +752,20 @@ export class Canvas {
     // ((F3) An Inspector row naming a place under the pointer: that place first, follow waits.)
     if (this.m.place) return false;
     const c = this.aimAt(L, Date.now());
+    // ((FW1) None to follow (no running comet shows: the count, the search, the kinds or tracking hide them): follow
+    // rests, said on the hint line, and goes on when one shows (main.js followRests).)
+    if (!c !== this.resting) { this.resting = !c; this.m.followRests?.(this.resting, cx); }
     if (!c) return false;
-    // ((W1) Its head against where the view is going: a glide's target.)
+    // ((W1) Its head against where the view is going: a glide's target. (FW1) Unless that glide goes for another comet
+    // (one hidden since, or the one before a switch): it turns to bring this one to the middle, so the view never ends
+    // on a place no comet followed is.)
     const z = this.v.z, W = this.seen(), H = this.h, G = this.goal(), sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;
     const lo = (1 - FOLLOW_ZONE) / 2, hi = (1 + FOLLOW_ZONE) / 2;
-    if (sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;
-    return this.set({ x: c.x - W / 2 / z, y: c.y - H / 2 / z, z }, cx);
+    const other = Boolean(this.glide?.for) && this.glide.for !== c.id;
+    if (!other && sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;
+    const moved = this.set({ x: c.x - W / 2 / z, y: c.y - H / 2 / z, z }, cx);
+    if (this.glide) this.glide.for = c.id;
+    return moved;
   }
   // (F3) Place IT (main.js placeHover: an Inspector row's) brought to the middle of the part of the map in view when it's
   // outside that part's middle FOLLOW_ZONE (follow's rule), gliding (glides). Whether the view moved.

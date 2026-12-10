@@ -197,6 +197,9 @@ export class Filters {
     // ((F3, review 7) A gesture going on (a drag, a wheel, the Inspector's edge): the pass waits for its end, these waits
     // not counted among its GO_ON_PASSES, so its end never lays the map out between two steps of the view.)
     if (m.canvas?.busy?.()) { this.goOn(cx); return; }
+    const reaim = m.canvas?.reaim?.bind(m.canvas);
+    // ((FW1) The comets the map shows before the pass's set: follow's next aim the first of the new ones at once.)
+    reaim?.();
     const V = this.visible(m.pic, m.now(), m.T, true);
     if (this.going && this.going.find === g.find) { this.goOn(cx); return; }
     m.relayout(V);
@@ -206,6 +209,8 @@ export class Filters {
   // redraws every mod.)
   changed(words, cx) {
     const m = this.m;
+    // ((FW1) Which comets show may change: follow takes the first of them at once when they do.)
+    m.canvas?.reaim?.();
     m.relayout();
     m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     if (words) m.say(words, cx);

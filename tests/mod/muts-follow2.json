@@ -1,0 +1,134 @@
+[
+ [
+  "comment only (must survive)",
+  "canvas.js",
+  "  // ((FW1) Since the one followed was last the first, whichever leads now.)",
+  "  // ((FW1) Since the one followed was last the first, whoever leads now.)"
+ ],
+ [
+  "FW1 the lead's 3 s started again by each new leader (two taking turns keep the old one for ever)",
+  "canvas.js",
+  "    if (this.lead) this.lead.id = best; else this.lead = { id: best, since: now };",
+  "    if (this.lead?.id !== best) this.lead = { id: best, since: now };"
+ ],
+ [
+  "FW2 the owner's change of what shows never re-aims",
+  "canvas.js",
+  "if (this.shownWas === null || this.shownWas !== shownKey(live)) { this.aim = null; this.lead = null; }",
+  "if (false) { this.aim = null; this.lead = null; }"
+ ],
+ [
+  "FW3 re-aims only on a rank change, never on another set shown",
+  "canvas.js",
+  "if (this.shownWas === null || this.shownWas !== shownKey(live))",
+  "if (this.shownWas === null)"
+ ],
+ [
+  "FW4 re-aims at any change, the same comets shown or not",
+  "canvas.js",
+  "if (this.shownWas === null || this.shownWas !== shownKey(live))",
+  "if (true)"
+ ],
+ [
+  "FW5 a rank change re-aims only when the set shown changed",
+  "canvas.js",
+  "    if (always) { this.shownWas = null; return; }\n",
+  ""
+ ],
+ [
+  "FW6 the comet count, the search and the chips don't re-aim (filter.js changed)",
+  "filter.js",
+  "    m.canvas?.reaim?.();\n    m.relayout();",
+  "    m.relayout();"
+ ],
+ [
+  "FW7 the rank's relay doesn't re-aim",
+  "main.js",
+  "this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); ",
+  ""
+ ],
+ [
+  "FW8 the rank's relay re-aims only when the set shown changed",
+  "main.js",
+  "this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); ",
+  "this.canvas.reaim(); "
+ ],
+ [
+  "FW9 resting never said",
+  "canvas.js",
+  "    if (!c !== this.resting) { this.resting = !c; this.m.followRests?.(this.resting, cx); }",
+  "    if (!c !== this.resting) { this.resting = !c; }"
+ ],
+ [
+  "FW10 resting's words kept once one shows",
+  "main.js",
+  "    if (this.note?.text?.startsWith(FOLLOW_WAITS)) { this.note = null; this.showHint(true); }\n",
+  ""
+ ],
+ [
+  "FW11 the crosshair's words never say it waits",
+  "main.js",
+  "text: this.canvas.resting ? `Follow is on, waiting",
+  "text: false ? `Follow is on, waiting"
+ ],
+ [
+  "FW12 F turned on again doesn't say it waits (resting kept from before)",
+  "canvas.js",
+  "    this.lead = null;\n    this.resting = false;\n    this.save();",
+  "    this.lead = null;\n    this.save();"
+ ],
+ [
+  "FW13 a glide going for a hidden comet goes on there",
+  "canvas.js",
+  "    const other = Boolean(this.glide?.for) && this.glide.for !== c.id;",
+  "    const other = false;"
+ ],
+ [
+  "FW14 the glide never told which comet it goes for",
+  "canvas.js",
+  "    if (this.glide) this.glide.for = c.id;\n",
+  ""
+ ],
+ [
+  "FW15 F's words say the busiest whatever the rank",
+  "main.js",
+  "  followFirst() { return this.filters.settings.rank === \"recent\" ? \"most recently active\" : \"busiest\"; }",
+  "  followFirst() { return \"busiest\"; }"
+ ],
+ [
+  "FW16 the rank read from the count's setting no more (always the busiest)",
+  "canvas.js",
+  "this.m.filters?.settings?.rank === \"recent\" ? \"recent\" : \"busiest\")[0].id;",
+  "\"busiest\")[0].id;"
+ ],
+ [
+  "FW17 the shown set compared with the dim heads too (a dim one's coming or going re-aims)",
+  "canvas.js",
+  "shownKey(live)) { this.aim",
+  "shownKey((L?.circles ?? []).filter(c => c.running))) { this.aim"
+ ],
+ [
+  "FW18 reaim() taken from the new layout (the same set always)",
+  "canvas.js",
+  "    if (this.shownWas === undefined) this.shownWas = shownKey((this.m.L?.circles ?? []).filter(c => !c.dim && c.running && Number.isFinite(c.x) && Number.isFinite(c.y)));",
+  "    if (this.shownWas === undefined) this.shownWas = undefined;"
+ ],
+ [
+  "FW19 a glide's turn by another move keeps follow's comet",
+  "canvas.js",
+  "{ ...this.glide, to: n, for: null }",
+  "{ ...this.glide, to: n }"
+ ],
+ [
+  "FW20 the search pass's end doesn't re-aim (filter.js tick)",
+  "filter.js",
+  "    reaim?.();\n",
+  ""
+ ],
+ [
+  "FW21 tracking doesn't re-aim",
+  "main.js",
+  "cx.timer.after(0, cx => { this.canvas.reaim(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }",
+  "cx.timer.after(0, cx => { this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }"
+ ]
+]
