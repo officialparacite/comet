@@ -7855,8 +7855,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   };
   const want = (p, pic) => pic.procs.filter(pr => V.matches({ test: t => new RegExp(p, "i").test(t) }, pr)).length;
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  // (A pane opened on FAM, then the busy picture: the opening's size events lay the map out again, each a pass afresh,
-  // so a first pass at the opening goes on at once; a picture after it is the case.)
+  // (A pane opened on FAM, then the busy picture: the opening's size events lay the map out again, which made a pass
+  // afresh each till merge 7 (they reuse the pass now: merge 7's block, 4); a picture after the opening is the case.)
   const inPane = async (pic, places, more = {}) => {
     const w = await world({ spaces: [riftSpace(), API2()], pics: [JSON.parse(JSON.stringify(FAM))], props: { space: RID, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [600, 900],
       shared: { "comet.panes": { tok1: { pane: "p50", space: RID, beside: "p1" } }, ...Object.fromEntries(Object.entries(places).map(([id, pl]) => [`comet.place.${id}`, pl])), ...more } });
