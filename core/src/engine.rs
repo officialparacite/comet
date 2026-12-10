@@ -168,7 +168,7 @@ fn takes(w: &Watched, fam: Option<usize>, tracked: bool) -> Option<bool> {
 /// Is process `p` in the family of a terminal Whole Mac tracks?
 fn tracks(tracked: &[String], procs: &Procs, herdr: &Herdr, p: Pidx) -> bool {
     !tracked.is_empty()
-        && procs.list[p].terminal.and_then(|t| herdr.terminals.get(t)).is_some_and(|t| tracked.iter().any(|a| *a == t.address))
+        && procs.list[p].terminal.and_then(|t| herdr.terminals.get(t)).is_some_and(|t| tracked.contains(&t.address))
 }
 
 /// The rules' context for the watched spaces (fields borrowed one by one, so
@@ -446,7 +446,10 @@ impl Engine {
             return;
         }
         let mut w = Watched::new(space, self.herdr.spaces[space].key.clone(), listing, at, self.missed, &self.sensitive);
-        w.whole = self.herdr.spaces[space].id == crate::track::MAC;
+        // Whole Mac as add_mac made it (a space of Herdr's with the id mac
+        // stays Herdr's own: add_mac left it as it is).
+        let s = &self.herdr.spaces[space];
+        w.whole = s.id == crate::track::MAC && s.name == crate::track::MAC_NAME && s.key == "/";
         self.watched.push(w);
     }
 

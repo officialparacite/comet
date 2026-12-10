@@ -852,6 +852,23 @@ fn agent_check(paths: &Paths, o: &Options) -> Check {
     check("launch agent", true, format!("comet.engine runs {} serve{pid}, as its file says", tilde(&copy, home)))
 }
 
+/// The spaces serve has open, for the engine's line ("2 spaces open, Whole
+/// Mac among them"). Whole Mac (track.rs) is a space of serve's, not of
+/// Herdr's (the Herdr line's count leaves it out), so it's named when it's
+/// one of them.
+fn open_said(s: &Value) -> String {
+    let open: Vec<&Value> = s["spaces"].as_array().into_iter().flatten().filter(|sp| sp["open"] == true).collect();
+    let mac = crate::track::MAC_NAME;
+    let whole = open.iter().any(|sp| sp["id"] == crate::track::MAC && sp["name"] == mac);
+    match (open.len(), whole) {
+        (0, _) => "no space open".to_string(),
+        (1, true) => format!("1 space open: {mac}"),
+        (1, false) => "1 space open".to_string(),
+        (n, true) => format!("{n} spaces open, {mac} among them"),
+        (n, false) => format!("{n} spaces open"),
+    }
+}
+
 /// Each open or always-on space's folder, listed by serve (the listing's
 /// state in serve's status answer; a serve that doesn't say: unknown).
 fn spaces_check(status: &Option<Value>) -> Check {
@@ -1050,7 +1067,11 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                         run.join("user").display()
                     ),
                 ),
-                _ => check("engine", true, format!("{running}, reading {}", if reading.is_empty() { "no pipe".to_string() } else { reading.join(", ") })),
+                _ => check(
+                    "engine",
+                    true,
+                    format!("{running}, reading {}; {}", if reading.is_empty() { "no pipe".to_string() } else { reading.join(", ") }, open_said(s)),
+                ),
             }
         }
         None => check("engine", false, "comet-core serve isn't running: its launch agent starts it at login (watch/mac/install-engine.sh), or run `comet-core serve`"),
@@ -1320,6 +1341,22 @@ pub fn lines(checks: &[Check]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_engine_line_counts_the_open_spaces_and_names_whole_mac_among_them() {
+        use serde_json::json;
+        let space = |id: &str, name: &str, open: bool| json!({"id": id, "name": name, "local": true, "open": open, "always": !open, "watched": true});
+        let said = |spaces: Vec<Value>| open_said(&json!({"spaces": spaces}));
+        assert_eq!(said(vec![]), "no space open");
+        assert_eq!(said(vec![space("s1", "p", false), space("mac", "Whole Mac", false)]), "no space open", "watched all the time isn't open");
+        assert_eq!(said(vec![space("s1", "p", true)]), "1 space open");
+        assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", true)]), "2 spaces open");
+        assert_eq!(said(vec![space("mac", "Whole Mac", true)]), "1 space open: Whole Mac");
+        assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", false), space("mac", "Whole Mac", true)]), "2 spaces open, Whole Mac among them");
+        // A space of Herdr's with the id mac (Herdr's then, not Whole Mac): not named.
+        assert_eq!(said(vec![space("s1", "p", true), space("mac", "work", true)]), "2 spaces open");
+        assert_eq!(open_said(&json!({})), "no space open", "a serve that doesn't say");
+    }
 
     #[test]
     fn the_settings_line_says_the_monitors_view_only_where_it_isnt_comets_default() {

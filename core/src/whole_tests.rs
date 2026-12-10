@@ -207,4 +207,10 @@ fn a_herdr_space_named_mac_wins_and_whole_mac_is_not_added() {
     let mut h = Herdr { spaces: vec![Space { id: "mac".into(), name: "work".into(), folder: "/w".into(), key: "/w".into(), first: None, cwd: None, active: true, local: true, gone: false }], terminals: Vec::new() };
     h.add_mac();
     assert_eq!((h.spaces.len(), h.spaces[0].name.as_str()), (1, "work"));
+    // Watched, it's Herdr's own space, not Whole Mac: its folder's paths
+    // alone are inside it.
+    let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: TMP.into(), uid: Some(UID) });
+    e.watch(0, Listing::empty(), 0);
+    let w = e.watched(0).unwrap();
+    assert!(!w.whole && w.inside("/w/x").is_some() && w.inside("/etc/x").is_none());
 }

@@ -541,7 +541,18 @@ fn doctor_reports_each_open_spaces_listing() {
         assert!(s.contains(part), "{part:?} in {s}");
     }
     assert!(!s.contains("closed"), "a space neither open nor watched all the time: {s}");
+    assert!(say(&d, "engine").ends_with(", reading events; 4 spaces open"), "{}", say(&d, "engine"));
     assert_eq!(say(&d, "events"), "events came 4 ms after the want file");
+    // Whole Mac open beside p: a space of serve's, named on the engine's line.
+    std::fs::remove_file(m.sock()).unwrap();
+    let t = fake_serve(m.sock(), json!({"comet": 1, "kind": "status", "pid": 1, "up": 1.0, "kinds": [{"kind": "events", "pipe": true, "reading": true}],
+        "spaces": [space("s1", "p", true, false, json!({"state": "done", "nodes": 3, "counted": 0, "why": null})),
+                   space("mac", "Whole Mac", true, false, json!({"state": "done", "nodes": 20, "counted": 0, "why": null}))]}));
+    let d = doctor(&m, &["--quick"], &[]);
+    let _ = comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1));
+    t.join().unwrap();
+    assert_eq!(say(&d, "engine"), "comet-core serve is running (pid 1, up 0 min), reading events; 2 spaces open, Whole Mac among them");
+    assert_eq!(say(&d, "spaces' folders"), "listed: p, Whole Mac");
     // None open: fine. No serve: not checked, and said so.
     std::fs::remove_file(m.sock()).unwrap();
     let t = fake_serve(m.sock(), json!({"comet": 1, "kind": "status", "pid": 1, "up": 1.0, "kinds": [], "spaces": [space("s1", "p", false, false, Value::Null)]}));

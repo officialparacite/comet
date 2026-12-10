@@ -1899,7 +1899,6 @@ impl Server {
         json!({"comet": 1, "kind": "open", "spaces": spaces})
     }
 
-    /// Writes open.json (the spaces' names as Herdr has them now).
     /// `track`: Whole Mac tracks terminal `t` (`on`) or no longer, kept in
     /// track.json; answers the tracked ones after it. Only `mac` tracks.
     fn track(&mut self, space: &str, t: Option<&str>, on: Option<bool>) -> std::result::Result<Value, Error> {
@@ -1917,6 +1916,7 @@ impl Server {
         Ok(json!({"comet": 1, "kind": "track", "space": crate::track::MAC, "terminals": self.tracked.terminals}))
     }
 
+    /// Writes open.json (the spaces' names as Herdr has them now).
     fn save_open(&mut self) {
         for o in self.opened.spaces.iter_mut() {
             if let Some(s) = self.engine.herdr.spaces.iter().find(|s| s.id == o.id && !s.gone) {
