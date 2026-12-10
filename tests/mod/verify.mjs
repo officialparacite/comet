@@ -7459,8 +7459,12 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
       if (track && W >= 420) assert(text(w.byId("top-track")).startsWith("tracking"), `${say}: the tracking chip keeps its words`);
     }
   }
-  // Its text on the hint line, first; a click opens the field (typing), Esc leaves it as the magnifier again, f opens it.
+  // (The kept magnifier's room comes out of the tracking chip's words first, as the mark chip's name is cut only past
+  // "tracking…": at 680 px the tracking chip at "tracking…" and the mark chip keeping some of its name.)
   S.setShared("comet.track", TRACK);
+  await w.resize(680, 900);
+  assert(text(w.byId("top-chip")).startsWith("ri") && text(w.byId("top-track")) === "tracking\u2026" && used() <= 680 + 1e-6, `680 px, tracking: the tracking chip's words go first, the mark chip keeps some of its name (${JSON.stringify([text(w.byId("top-chip")), text(w.byId("top-track"))])})`);
+  // Its text on the hint line, first; a click opens the field (typing), Esc leaves it as the magnifier again, f opens it.
   for (const [W, words] of [[600, `Search: cargo \u00b7 ${N} process`], [340, "Search: cargo"]]) {
     await w.resize(W, 900);
     await w.hover("top-find");
