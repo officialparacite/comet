@@ -11645,7 +11645,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // launch arcs, the glow and the strip's ties. (stub.mjs refuses such an opacity at the next PASS line; harness.mjs's opv
   // reads a path's opacity from its paint.)
   const own = n => n.ops.some(o => o[0] === "opacity" || (["transition", "spring", "loop"].includes(o[0]) && o[1] === "opacity"));
-  const LAYERS = ["insp-lines", "map-tails", "map-ties", "strip-ties"], said = { lines: 0, points: 0, arcs: 0, pieces: 0, joins: 0, bands: 0, glows: 0, ties: 0, full: 0 }, dim = new Set();
+  const LAYERS = ["insp-lines", "map-tails", "map-ties", "strip-ties"], said = { lines: 0, points: 0, arcs: 0, pieces: 0, joins: 0, older: 0, bands: 0, glows: 0, ties: 0, full: 0 }, dim = new Set();
   // Every path drawn now: none with an opacity of its own, each painted with a Background whose factor is 0 to 1; one
   // outside the dimmed layers (the grid's dots, the stars in their fading divs, the darker edges, a folded field's dots)
   // at full, as designed.
@@ -11696,10 +11696,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
         const lit = !fam || fam.has(c.id), f = (lit ? 1 : CM.DIM_TAIL) * (c.running ? 1 : 0.5);
         if (c.arc) { next("stroke", c.color, lit ? CM.ARC_LIT : CM.ARC_DIM, `${c.id}'s arc`); said.arcs++; }
         if (!c.tail) continue;
-        if (c.tail.line) for (const b of c.tail.line) {
+        if (c.tail.line) c.tail.line.forEach((b, k) => {
           const s = next("stroke", c.color, Math.min(1, b.o * f), `${c.id}'s piece`); said.pieces++;
-          if (b.join) { const j = next("fill", c.color, Math.min(1, b.o * f), `${c.id}'s join`); assert.equal(paintOf(j), paintOf(s), `${what}: a join painted as its piece`); said.joins++; }
-        }
+          if (b.join) { const j = next("fill", c.color, Math.min(1, b.o * f), `${c.id}'s join`); assert.equal(paintOf(j), paintOf(s), `${what}: a join painted as its piece`); said.joins++; if (k) said.older++; }
+        });
         else {
           if (c.tail.glow) { next("fill", c.color, Math.min(1, CM.GLOW_O * (c.tail.bands[0]?.o ?? 1) * f), `${c.id}'s glow`); said.glows++; }
           for (const b of c.tail.bands) { next("fill", c.color, Math.min(1, b.o * f), `${c.id}'s band`); said.bands++; }
@@ -11708,14 +11708,18 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
       assert.equal(i, kids.length, `${what}: every arc, piece, join, glow and band, nothing else`);
     }
   };
-  // 1. Thin trails (on at first), the list's lines: at rest, a row hovered (its line 0.9, its family 0.45, the rest 0.14),
-  // and the heads out of view (a point each).
+  // 1. Thin trails (on at first; and a comet zigzagging over five files: joins on its older stretches too), the list's
+  // lines: at rest, a row hovered (its line 0.9, its family 0.45, the rest 0.14), and the heads out of view (a point each).
   {
-    const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, Dr = w.mod.draw;
+    const Z = JSON.parse(JSON.stringify(FAM)), at = FAM.at, kiro = FAM.procs.find(p => p.name === "kiro");
+    Z.procs.push({ ...kiro, id: "9400@1796731729000", pid: 9400, name: "zig", at: "src/c.rs", parent: null, count: 1,
+      trail: [["src/a.rs", at - 4000], ["src/d.rs", at - 3000], ["Cargo.toml", at - 2000], ["src/b.rs", at - 1000], ["src/c.rs", at - 100]] });
+    const w = await world({ pics: [Z], claim: false }), m = w.monitor(), cv = m.canvas, Dr = w.mod.draw;
     await w.frame();
     assert(m.L.circles.some(c => c.tail?.line) && m.linesDrawn?.length >= 2, "(thin trails and the Inspector's lines drawn)");
     linesOk(w, allPaths(w, "at rest"), "at rest");
     tailsOk(w, "thin trails");
+    assert(said.older >= 1, `a join on an older stretch, in that stretch's paint (${said.older} of ${said.joins})`);
     const cargo = m.L.circles.find(c => c.pr.name === "cargo");
     await w.hover(`insp-proc:${cargo.id}`);
     linesOk(w, allPaths(w, "a row hovered"), "a row hovered");
