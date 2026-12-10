@@ -102,66 +102,6 @@
   ""
  ],
  [
-  "R1 Thick tails and Glow never dimmed",
-  "settings.js",
-  "          if (THIN_ONLY.includes(key) && tryOn(now, \"thin\")) return {",
-  "          if (false && THIN_ONLY.includes(key) && tryOn(now, \"thin\")) return {"
- ],
- [
-  "R2 dimmed but still switching",
-  "settings.js",
-  "can: false, dim: true, why: THIN_NOTE, note: THIN_NOTE, act: _cx => {} };",
-  "can: true, dim: true, why: THIN_NOTE, note: THIN_NOTE, act: _cx => setShared(TRY, { ...now, [key]: !on }) };"
- ],
- [
-  "R3 no note",
-  "settings.js",
-  "why: THIN_NOTE, note: THIN_NOTE, act",
-  "why: THIN_NOTE, note: null, act"
- ],
- [
-  "R4 the words not faint",
-  "settings.js",
-  "    const faint = e => r.dim ? e.opacity(0.45) : e;",
-  "    const faint = e => e;"
- ],
- [
-  "R5 a dimmed row still lights under the pointer",
-  "settings.js",
-  ".when(!r.dim, e => e.hover(st => st.bg(HOVER)))",
-  ".hover(st => st.bg(HOVER))"
- ],
- [
-  "R6 the hint says the watcher isn't installed",
-  "settings.js",
-  "(!r.can ? r.why ?? \"its watcher isn't installed\"",
-  "(!r.can ? \"its watcher isn't installed\""
- ],
- [
-  "R7 dimmed whether Thin trails is on or off",
-  "settings.js",
-  "          if (THIN_ONLY.includes(key) && tryOn(now, \"thin\")) return {",
-  "          if (THIN_ONLY.includes(key)) return {"
- ],
- [
-  "R8 another row dimmed too (lines)",
-  "settings.js",
-  "export const THIN_ONLY = [\"thick\", \"glow\"]",
-  "export const THIN_ONLY = [\"thick\", \"glow\", \"lines\"]"
- ],
- [
-  "R9 only Glow dimmed",
-  "settings.js",
-  "export const THIN_ONLY = [\"thick\", \"glow\"]",
-  "export const THIN_ONLY = [\"glow\"]"
- ],
- [
-  "R10 the switch not faint",
-  "settings.js",
-  "can: false, dim: true, why: THIN_NOTE,",
-  "can: true, dim: true, why: THIN_NOTE,"
- ],
- [
   "V1 it always slides",
   "canvas.js",
   "  slides() { return slideOf(shared(SLIDE)); }",

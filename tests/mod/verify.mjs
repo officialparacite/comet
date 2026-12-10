@@ -11214,59 +11214,6 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(X1) moving dots that show: no grid path carries a level of its own (Herdr never paints it); the still grid as it is, and over it four layers of stars, each an id'd div whose level Herdr fades natively (500 ms) holding one path of the grid's own dots in a color far brighter than #1d3026, a tile (16 dots) apart, every layer's stars the STARS table's dots of the map's tile at every pan and zoom, a tile past the canvas, none in two layers; a pan keeps them on their dots; lit, dimmer, out, out, one layer after another every 2 s; the row says \"The dot grid twinkles slowly, like stars.\"");
 }
 
-// ---- (X1) Thick tails and Glow dimmed while Thin trails is on ----
-{
-  // The owner: "toggling glow does not look like it made any difference": with Thin trails on (as it comes) Thick tails
-  // and Glow change nothing (T1's design, said only in their words). Their rows are drawn dimmed and can't be switched
-  // while it's on, their note "Turn Thin trails off to use this"; Thin trails off, they're as any other row.
-  const w = await world({ pics: [CAT] });
-  await w.frame();
-  const W = await settingsWin(w);
-  await W.click("settings-section-try");
-  const NOTE = "Turn Thin trails off to use this";
-  const words = id => W.sid(`settings-row-try-${id}`).kidsResolved[0];
-  const faint = id => { const [title, about] = words(id).kidsResolved; return [title, about].map(n => opv(n, "opacity") ?? 1); };
-  const lights = id => W.sid(`settings-row-try-${id}`).ops.some(o => o[0] === "hover");
-  const tryNow = () => JSON.stringify(w.h.shared.get("comet.try") ?? null);
-  const others = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin"];
-  // 1. Thin trails on (as it comes): the two rows dimmed, their note, no light under the pointer, their switch faint.
-  for (const id of ["thick", "glow"]) {
-    assert(text(W.sid(`settings-row-try-${id}`)).includes(NOTE), `${id}: its note while Thin trails is on (${text(W.sid(`settings-row-try-${id}`))})`);
-    assert(faint(id).every(o => o <= 0.5), `${id}: its words dimmed (${faint(id)})`);
-    assert(!lights(id), `${id}: no light under the pointer`);
-    assert((opv(W.sid(`settings-try-${id}`), "opacity") ?? 1) <= 0.5, `${id}: its switch faint`);
-  }
-  for (const id of others) assert(!text(W.sid(`settings-row-try-${id}`)).includes(NOTE) && faint(id).every(o => o === 1) && lights(id) && (opv(W.sid(`settings-try-${id}`), "opacity") ?? 1) === 1, `${id}: as ever`);
-  // 2. Not clickable: a click on the row or its switch, or Enter on it, changes nothing; the hint says why.
-  const before = tryNow(), glowOn = W.sid("settings-try-glow").kidsResolved.length;
-  await W.click("settings-row-try-glow");
-  await W.click("settings-try-glow");
-  await W.click("settings-row-try-thick");
-  assert(tryNow() === before && W.sid("settings-try-glow").kidsResolved.length === glowOn && W.sid("settings-try-thick").kidsResolved.length === 1, `clicks change nothing (${tryNow()})`);
-  for (let i = 0; i < 12; i++) await W.type("k", "k");
-  for (let i = 0; i < 9; i++) await W.type("j", "j");
-  await W.type("enter", "");
-  await W.type("space", " ");
-  assert(tryNow() === before, `Enter on Glow changes nothing (${tryNow()})`);
-  w.fire(W.sid("settings-row-try-glow"), "on_hover", true);
-  await W.draw();
-  assert(text(W.sid("settings-hint")).includes(NOTE), `the hint says why: ${text(W.sid("settings-hint"))}`);
-  // 3. Thin trails off: the two rows as any other, and they switch.
-  await W.click("settings-row-try-thin");
-  assert.equal(w.h.shared.get("comet.try")?.thin, false, "Thin trails off");
-  for (const id of ["thick", "glow"]) assert(!text(W.sid(`settings-row-try-${id}`)).includes(NOTE) && faint(id).every(o => o === 1) && lights(id) && (opv(W.sid(`settings-try-${id}`), "opacity") ?? 1) === 1, `${id}: as any row with Thin trails off`);
-  await W.click("settings-row-try-glow");
-  assert.equal(w.h.shared.get("comet.try")?.glow, true, "Glow switches on");
-  await W.click("settings-row-try-thick");
-  assert.equal(w.h.shared.get("comet.try")?.thick, false, "Thick tails switches off");
-  // 4. On again: dimmed again, their values kept as set.
-  await W.click("settings-row-try-thin");
-  assert(w.h.shared.get("comet.try")?.thin === true && text(W.sid("settings-row-try-glow")).includes(NOTE) && W.sid("settings-try-glow").kidsResolved.length === 1 && W.sid("settings-try-thick").kidsResolved.length === 0, "Thin trails on again: dimmed again, their values as set");
-  await S.closeCopy(W.win);
-  noErrors(w);
-  pass("(X1) Thick tails and Glow while Thin trails is on: their rows dimmed (words and switch faint, no light under the pointer), their note \"Turn Thin trails off to use this\", and neither a click on the row or switch nor Enter changes them, the hint saying why; the other Try rows as ever; Thin trails off, they're rows as any other and switch; on again, dimmed again with their values as set");
-}
-
 // ---- (X1) Slide the view (Settings › Map, shared comet.slide): on at first; off, following a comet and an Inspector
 // ---- row's place jump there instead of sliding (Herdr doesn't tell mods of macOS's Reduce motion); presets on ----
 {

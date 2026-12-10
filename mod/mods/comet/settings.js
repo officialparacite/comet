@@ -68,8 +68,6 @@ export const TRY_ROWS = [
   ["glow", "Glow", "With Thin trails off: a soft glow round each tail, as in the mockup: one wide faint band under it. Thin trails on hides it."],
 ];
 export const TRY_KEYS = TRY_ROWS.map(r => r[0]);
-// (fix6) The Try switches that only change the solid tails (Thin trails off), and their rows' note while Thin trails is on.
-export const THIN_ONLY = ["thick", "glow"], THIN_NOTE = "Turn Thin trails off to use this";
 
 // (Part P, contract.md Dec 10 ~04:50) Presets: one sets every view setting (VIEW_ROWS, through comet-core settings as
 // their rows do) and every Try switch at once; any of them can still be changed, and the Presets row then says
@@ -360,8 +358,6 @@ export class SettingsWindow {
       { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first.", local: true,
         rows: TRY_ROWS.map(([key, title, about]) => {
           const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = tryOn(now, key);
-          // ((fix6) Thick tails and Glow do nothing while Thin trails is on: dimmed, not clickable, the note says why.)
-          if (THIN_ONLY.includes(key) && tryOn(now, "thin")) return { id: `try-${key}`, title, about, type: "switch", on, can: false, dim: true, why: THIN_NOTE, note: THIN_NOTE, act: _cx => {} };
           return { id: `try-${key}`, title, about, type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, [key]: !on }) };
         }) },
     ];
@@ -481,17 +477,15 @@ export class SettingsWindow {
         .child(div().id("settings-trail-value").w(34 * U).text_center().text_size(13 * U).font_weight(600).text_color(FG).child(String(r.value)))
         .child(this.stepper(`settings-trail-more`, ICON.plus, r.value < TRAIL_MAX, cx => r.more(cx), `Trail length: ${r.value} · Click: one more`));
     const state = r.type === "switch" ? (r.on ? "on" : "off") : String(r.value);
-    const verb = r.type === "choice" ? "Click a choice, or Enter for the next" : r.type === "switch" ? (!r.can ? r.why ?? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "- and + change it";
-    // ((fix6) A row dimmed (r.dim): its words and switch faint, no light under the pointer, its note as bright as ever.)
-    const faint = e => r.dim ? e.opacity(0.45) : e;
+    const verb = r.type === "choice" ? "Click a choice, or Enter for the next" : r.type === "switch" ? (!r.can ? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "- and + change it";
     const el = h_flex().id(`settings-row-${r.id}`).relative().w_full().gap(14 * U).px(10 * U).py(9 * U).items_center().rounded(3)
-      .border_b(1).border_color(BORDER).when(!r.dim, e => e.hover(st => st.bg(HOVER)))
+      .border_b(1).border_color(BORDER).hover(st => st.bg(HOVER))
       .on_hover(this.said(`settings-row-${r.id}`, `${r.title}: ${state} · ${verb}`, r.type === "switch" || r.type === "choice" ? "enter" : "- +"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.row = rows.findIndex(x => x.id === r.id); if (r.type === "switch" && r.can) r.act(cx); cx.notify(); })
       .child(v_flex().flex_1().min_w(0).gap(3 * U)
-        .child(faint(div().text_size(12 * U).text_color(FG)).child(r.title))
-        .child(faint(div().text_size(10.5 * U).text_color(DIM)).child(r.about))
+        .child(div().text_size(12 * U).text_color(FG).child(r.title))
+        .child(div().text_size(10.5 * U).text_color(DIM).child(r.about))
         .when(Boolean(r.cost), e => e.child(div().text_size(10.5 * U).text_color(MUTED).child(r.cost)))
         .when(Boolean(r.note), e => e.child(div().text_size(10.5 * U).text_color(AMBER).child(r.note))))
       .child(control);
