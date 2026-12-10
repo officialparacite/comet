@@ -879,7 +879,10 @@ impl Server {
             Msg::Ls(r) => match r.map(|t| serde_json::from_str::<Ls>(&t)) {
                 Ok(Ok(ls)) => {
                     self.live.ls = Some(ls);
-                    self.folders.again();
+                    // The first terminals' live folders now: only their tops are looked up again.
+                    let fresh = Herdr::from_state(&self.live.state(), &self.engine.home, self.engine.platform);
+                    let in_use: HashSet<String> = fresh.spaces.into_iter().filter(|s| s.local).filter_map(|s| s.cwd).collect();
+                    self.folders.again(&in_use);
                     self.herdr_changed();
                 }
                 Ok(Err(_)) => log_once(&mut self.logged, "herdr-app ls printed what comet-core can't read"),

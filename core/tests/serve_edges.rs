@@ -1141,3 +1141,37 @@ fn a_spaces_new_folder_counts_once_it_has_held() {
     assert!(f.stop().success());
     assert!(!f.log().contains(&f.root.display().to_string()), "no path in the log: {}", f.log());
 }
+
+/// A space seen before its first terminal's record (serve up before
+/// Herdr, hc's snapshot after herdr-app ls): herdr-app ls's folder (where
+/// the space was made) stands in, and the first terminal's live folder
+/// replaces it at once, not once it has held.
+#[test]
+fn a_stand_in_folder_gives_way_at_once_to_the_first_terminals_live_one() {
+    let mut f = Fake::new("edges-stand-in");
+    let made = f.root.join("made");
+    std::fs::create_dir_all(made.join("lib")).unwrap();
+    std::fs::write(made.join("lib/m.rs"), "m\n").unwrap();
+    let (proj, made) = (f.proj.display().to_string(), made.display().to_string());
+    // herdr-app ls: the space made from `made`, its first terminal t1,
+    // whose record hc's snapshot doesn't have yet.
+    let ls = std::fs::read_to_string(f.herdr.join("ls.json")).unwrap().replace(&proj, &made);
+    std::fs::write(f.herdr.join("ls.json"), ls).unwrap();
+    std::fs::write(f.herdr.join("snapshot.json"), format!("{}\n", json!({"channel": null, "seq": 1, "terminals": []}))).unwrap();
+    f.start_with(&[("COMET_FOLDER_HOLD_MS", "60000"), ("COMET_FIRSTS_MS", "100")]);
+    let p = f.next(&["--wait", "3"]);
+    assert_eq!(p["space"]["folder"], json!(made), "{}", p["space"]);
+    // t1's record comes: its shell in proj.
+    let mut r = record("t1", SHELL, "tb1", f.created);
+    r["cwd"] = json!(proj);
+    r["foreground"] = json!({"pid": 4250, "name": "zsh", "argv": ["zsh"], "cwd": proj});
+    std::fs::write(f.herdr.join("get-t1.json"), r.to_string()).unwrap();
+    let t = Instant::now();
+    f.herdr_event("events.jsonl", change("created", "t1", 2, r));
+    let moved = f.next_until(&p, |q| q["space"]["folder"] == json!(proj));
+    let took = t.elapsed();
+    assert!(took < Duration::from_secs(20), "at once, not after the 60 s hold: {took:?}");
+    assert!(find(&moved, "src/a.rs").is_some() && find(&moved, "lib/m.rs").is_none(), "the live folder's files: {moved}");
+    eprintln!("serve: the live folder pictured {} ms after the record came (hold 60 s)", took.as_millis());
+    assert!(f.stop().success());
+}

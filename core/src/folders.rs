@@ -17,6 +17,8 @@
 //! Tests make one folder's lookup slow (macOS asking): `$COMET_SLOW_FOLDER`
 //! names it, `$COMET_SLOW_FOLDER_MS` says how long.
 use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader, Read};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
@@ -27,38 +29,155 @@ use std::time::Duration;
 /// and the home folder is never asked); this is git's own search, done
 /// here so that no git runs in the space (the watcher would show it as a
 /// program from outside) and nothing waits on macOS's git shim: the
-/// nearest folder upward holding `.git` (a folder with `HEAD`, or a file
-/// `gitdir: ...` as a linked worktree and a submodule have). A folder
-/// inside `.git`, or in a bare repo, has no top (git says "not a work
-/// tree"): the folder itself. Nor has a checkout whose HEAD isn't a commit
-/// yet (`git init` and nothing committed): Herdr's call asks for HEAD's
-/// name too (`--abbrev-ref HEAD`), git fails, and Herdr names the space
-/// after the folder itself.
+/// nearest folder upward holding `.git` (a git folder, or a link to one,
+/// or a file `gitdir: ...` as a linked worktree and a submodule have). A
+/// folder inside `.git`, or in a bare repo, has no top (git says "not a
+/// work tree"): the folder itself. Nor has a checkout whose HEAD isn't a
+/// commit yet (`git init` and nothing committed): Herdr's call asks for
+/// HEAD's name too (`--abbrev-ref HEAD`), git fails, and Herdr names the
+/// space after the folder itself. Nor has one owned by another account
+/// (git's safe.directory rule: `owned_by_me`).
+///
+/// Git's files are read as git reads them, never more (`read_small`): only
+/// regular files, a few KiB each, and a HEAD only naming a ref under
+/// `refs/`; a `.git` that anyone could leave in /tmp can't make the lookup
+/// read without end or wait on a pipe.
 pub fn checkout_top(folder: &Path, home: &Path) -> PathBuf {
+    let me = crate::paths::current_uid();
+    top_where(folder, home, &|p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.uid() == me))
+}
+
+/// `checkout_top`, with whose files count as the owner's (`mine`) given,
+/// so tests can say a file is another account's. Git (setup.c
+/// `ensure_valid_ownership`) takes a repo only if the top folder, the
+/// `.git` (a link itself, not what it names) and the git folder are all
+/// the owner's; else it refuses it ("detected dubious ownership", unless
+/// the owner's own git config lists it in `safe.directory`, which comet
+/// doesn't read) and stops there, and Herdr names the space after the
+/// folder itself.
+fn top_where(folder: &Path, home: &Path, mine: &dyn Fn(&Path) -> bool) -> PathBuf {
     if folder == home || folder.components().any(|c| c.as_os_str() == ".git") {
         return folder.to_path_buf();
     }
     let mut at = Some(folder);
     while let Some(d) = at {
         let dot = d.join(".git");
-        let git_dir = match std::fs::symlink_metadata(&dot) {
-            Ok(m) if m.is_dir() && dot.join("HEAD").is_file() => Some(dot),
-            Ok(m) if m.is_file() => std::fs::read_to_string(&dot).ok().and_then(|t| {
-                let to = PathBuf::from(t.strip_prefix("gitdir:")?.trim());
-                Some(if to.is_absolute() { to } else { d.join(to) })
-            }),
-            _ => None,
+        // As git's setup.c looks: `.git` followed if it's a link.
+        let git_dir = match std::fs::metadata(&dot) {
+            Ok(m) if m.is_dir() => is_git_dir(&dot).then(|| dot.clone()),
+            // A `.git` file git can't use stops git there with an error
+            // (too large, not `gitdir: `, naming no git folder).
+            Ok(m) if m.is_file() => match read_small(&dot).as_deref().and_then(gitdir_of).map(|g| d.join(g)) {
+                Some(g) if is_git_dir(&g) => Some(g),
+                _ => return folder.to_path_buf(),
+            },
+            // A pipe or a device: git stops there ("not a regular file").
+            Ok(_) => return folder.to_path_buf(),
+            // Not there (or a link to nothing): on upward.
+            Err(_) => None,
         };
         if let Some(g) = git_dir {
-            return if has_commit(&g) { d.to_path_buf() } else { folder.to_path_buf() };
+            // The git folder a `.git` file names counts by its real path; a
+            // `.git` folder (or link) by itself.
+            let theirs = !mine(d) || !mine(&dot) || (g != dot && !mine(&std::fs::canonicalize(&g).unwrap_or_else(|_| g.clone())));
+            return if !theirs && has_commit(&g) { d.to_path_buf() } else { folder.to_path_buf() };
         }
         // A bare repo (or a git folder): no work tree.
-        if d.join("HEAD").is_file() && d.join("objects").is_dir() && d.join("refs").is_dir() {
+        if is_git_dir(d) {
             return folder.to_path_buf();
         }
         at = d.parent();
     }
     folder.to_path_buf()
+}
+
+/// The most of a git file read (`.git`, HEAD, commondir, a branch): each
+/// is one line, a path, a name or an id.
+const SMALL: u64 = 4096;
+/// The most of packed-refs read: a bigger one is taken as holding the
+/// branch, as a reftable is.
+const PACKED: u64 = 64 << 20;
+/// A line of packed-refs: an id and a ref's name.
+const LINE: u64 = 4096;
+
+// open(2)'s O_NONBLOCK: a pipe opened so doesn't wait for a writer.
+#[cfg(target_os = "macos")]
+const O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const O_NONBLOCK: i32 = 0o4000;
+
+/// A git file opened to read, if it's a regular file (a link followed). A
+/// pipe or a device is never opened: its type is looked at first; and as
+/// it could be swapped in meanwhile, the open doesn't wait (O_NONBLOCK) and
+/// what was opened is looked at again.
+fn open_regular(path: &Path) -> Option<std::fs::File> {
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let f = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(path).ok()?;
+    f.metadata().ok()?.is_file().then_some(f)
+}
+
+/// At most `most` bytes from the start of a git file (None: it isn't a
+/// regular file, or can't be read).
+fn read_start(path: &Path, most: u64) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    open_regular(path)?.take(most).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// A small git file's whole text: None if it isn't a regular file, or is
+/// bigger than SMALL (git's own never are).
+fn read_small(path: &Path) -> Option<String> {
+    let bytes = read_start(path, SMALL + 1)?;
+    if bytes.len() as u64 > SMALL {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// The git folder a `.git` file names, as git reads one (setup.c
+/// `read_gitfile_gently`): `gitdir: <path>`, the line's end dropped.
+fn gitdir_of(text: &str) -> Option<&str> {
+    Some(text.strip_prefix("gitdir: ")?.trim_end_matches(['\n', '\r'])).filter(|p| !p.is_empty())
+}
+
+/// Is `dir` a git folder, as git's `is_git_directory` asks: a HEAD git can
+/// take (`validate_headref`: a link to `refs/...`, `ref: refs/...` or a
+/// commit's id), and `objects` and `refs` in its common folder.
+fn is_git_dir(dir: &Path) -> bool {
+    let head = dir.join("HEAD");
+    let head_ok = match std::fs::symlink_metadata(&head) {
+        Ok(m) if m.file_type().is_symlink() => std::fs::read_link(&head).is_ok_and(|t| t.to_string_lossy().starts_with("refs/")),
+        // Its first 255 bytes, as git reads them here.
+        Ok(_) => read_start(&head, 255).is_some_and(|b| match b.strip_prefix(b"ref:") {
+            Some(name) => name.trim_ascii_start().starts_with(b"refs/"),
+            None => b.len() >= 40 && b[..40].iter().all(|b| b.is_ascii_hexdigit()),
+        }),
+        Err(_) => false,
+    };
+    head_ok && common_dir(dir).is_some_and(|c| c.join("objects").is_dir() && c.join("refs").is_dir())
+}
+
+/// A git folder's common folder: a linked worktree's `commondir` names the
+/// main one's; else itself. None: a `commondir` that can't be read.
+fn common_dir(git_dir: &Path) -> Option<PathBuf> {
+    let named = git_dir.join("commondir");
+    if std::fs::symlink_metadata(&named).is_err() {
+        return Some(git_dir.to_path_buf());
+    }
+    Some(git_dir.join(read_small(&named)?.trim()))
+}
+
+/// A name a HEAD (or a branch) may point at, as git takes one: under
+/// `refs/` and no `..` part (refs.c `refname_is_safe`). Anything else
+/// (`ref: /dev/zero`, `ref: ../../x`) would name a file outside the refs.
+fn ref_name_ok(name: &str) -> bool {
+    name.starts_with("refs/") && !name.split('/').any(|p| p == "..")
+}
+
+fn is_id(t: &str) -> bool {
+    t.len() >= 40 && t.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Does HEAD in git folder `git_dir` name a commit, as git's `rev-parse
@@ -68,30 +187,51 @@ pub fn checkout_top(folder: &Path, home: &Path) -> PathBuf {
 /// commits) isn't one. Refs kept in a reftable can't be read this simply:
 /// taken as there.
 fn has_commit(git_dir: &Path) -> bool {
-    let common = match std::fs::read_to_string(git_dir.join("commondir")) {
-        Ok(c) => git_dir.join(c.trim()),
-        Err(_) => git_dir.to_path_buf(),
-    };
-    let is_id = |t: &str| t.len() >= 40 && t.bytes().all(|b| b.is_ascii_hexdigit());
-    let Ok(mut head) = std::fs::read_to_string(git_dir.join("HEAD")) else { return false };
+    let Some(common) = common_dir(git_dir) else { return false };
+    let Some(mut head) = read_small(&git_dir.join("HEAD")) else { return false };
     // A branch may name another (a symbolic ref): a few steps at most.
     for _ in 0..5 {
         let Some(name) = head.trim().strip_prefix("ref:").map(|n| n.trim().to_string()) else {
             return is_id(head.trim());
         };
+        if !ref_name_ok(&name) {
+            return false;
+        }
         if common.join("reftable").is_dir() {
             return true;
         }
-        let base = if name.starts_with("refs/") { &common } else { git_dir };
-        match std::fs::read_to_string(base.join(&name)) {
-            Ok(t) => head = t,
-            Err(_) => {
-                return std::fs::read_to_string(common.join("packed-refs"))
-                    .is_ok_and(|t| t.lines().any(|l| l.split_once(' ').is_some_and(|(id, n)| n.trim() == name && is_id(id))));
-            }
+        match read_small(&common.join(&name)) {
+            Some(t) => head = t,
+            None => return packed_has(&common.join("packed-refs"), &name),
         }
     }
     false
+}
+
+/// Is branch `name` a line of packed-refs (`<id> <name>`)? Read a line at
+/// a time, stopping at it; one bigger than PACKED is taken as holding it.
+fn packed_has(path: &Path, name: &str) -> bool {
+    let Some(f) = open_regular(path) else { return false };
+    if f.metadata().map_or(true, |m| m.len() > PACKED) {
+        return true;
+    }
+    let mut r = BufReader::new(f.take(PACKED));
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        match r.by_ref().take(LINE).read_until(b'\n', &mut line) {
+            Ok(0) | Err(_) => return false,
+            Ok(_) => {}
+        }
+        // A line longer than any ref's: the rest of it passed over.
+        if line.last() != Some(&b'\n') && r.skip_until(b'\n').is_err() {
+            return false;
+        }
+        let l = String::from_utf8_lossy(&line);
+        if l.split_once(' ').is_some_and(|(id, n)| n.trim() == name && is_id(id)) {
+            return true;
+        }
+    }
 }
 
 pub struct Folders {
@@ -187,12 +327,17 @@ impl Folders {
         }
     }
 
-    /// Every folder known is looked up again (Herdr's spaces read again).
-    pub fn again(&mut self) {
+    /// Every folder known is looked up again (Herdr's spaces read again),
+    /// and the tops of `in_use`, the first terminals' live folders now; the
+    /// tops of folders no first terminal is in any more are forgotten (a
+    /// long-running serve would otherwise ask again for every folder one
+    /// has ever been in).
+    pub fn again(&mut self, in_use: &HashSet<String>) {
         let known: Vec<String> = self.known.keys().cloned().collect();
         for f in known {
             self.look_up(&f);
         }
+        self.tops.retain(|f, _| in_use.contains(f));
         // A repo made or removed since (git init, a worktree removed).
         let tops: Vec<String> = self.tops.keys().cloned().collect();
         for f in tops {
@@ -276,6 +421,13 @@ mod tests {
             std::fs::create_dir_all(cut.join(g)).unwrap();
         }
         std::fs::write(cut.join(".git/HEAD"), "0123456789abcdef\n").unwrap();
+        // A checkout whose `.git` is a link to its git folder, kept elsewhere.
+        let linked = root.join("linked");
+        std::fs::create_dir_all(linked.join("sub")).unwrap();
+        git(&linked, &["init", "-q"]).unwrap();
+        commit(&linked);
+        std::fs::rename(linked.join(".git"), root.join("linked-git")).unwrap();
+        std::os::unix::fs::symlink(root.join("linked-git"), linked.join(".git")).unwrap();
         let home = root.join("nohome");
         for f in [
             p.clone(),
@@ -294,14 +446,28 @@ mod tests {
             orphan.join("sub"),
             root.join("lost/src"),
             cut.join("sub"),
+            linked.join("sub"),
         ] {
             // Herdr's own call (0.1.21 window.rs `folder_info`): its first
             // line, else the folder itself.
-            let out = git(&f, &["rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD"]).unwrap();
-            let first = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or("").to_string();
-            let by_git = if out.status.success() && !first.is_empty() { PathBuf::from(first) } else { f.clone() };
-            assert_eq!(checkout_top(&f, &home), by_git, "{}", f.strip_prefix(&root).unwrap().display());
+            let herdr = |other_owner: bool| {
+                let mut c = std::process::Command::new("git");
+                c.arg("-C").arg(&f).args(["rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD"]);
+                if other_owner {
+                    // Every file another account's (git's own test switch),
+                    // the owner's git config left out (its safe.directory).
+                    c.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null");
+                }
+                let out = c.output().unwrap();
+                let first = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or("").to_string();
+                if out.status.success() && !first.is_empty() { PathBuf::from(first) } else { f.clone() }
+            };
+            let name = f.strip_prefix(&root).unwrap().display().to_string();
+            assert_eq!(checkout_top(&f, &home), herdr(false), "{name}");
+            // Git refuses a repo another account owns ("dubious ownership").
+            assert_eq!(top_where(&f, &home, &|_| false), herdr(true), "{name}, owned by another account");
         }
+        assert_eq!(checkout_top(&linked.join("sub"), &home), linked, "a linked .git folder: its checkout's top");
         assert!(!packed.join(".git/refs/heads").read_dir().unwrap().any(|_| true), "the branch is packed");
         assert_eq!(checkout_top(&orphan.join("sub"), &home), orphan.join("sub"), "an orphan branch: the folder itself");
         assert_eq!(checkout_top(&root.join("lost/src"), &home), root.join("lost/src"), "a lost worktree: the folder itself");
@@ -312,6 +478,144 @@ mod tests {
         assert_eq!(checkout_top(&empty.join("sub"), &home), empty);
         // The home folder is its own (Herdr never asks git there).
         assert_eq!(checkout_top(&p.join("src"), &p.join("src")), p.join("src"));
+        // One file another account's is enough: the top folder, the `.git`
+        // (a link itself), or the git folder a `.git` file names. What a
+        // `.git` link names isn't asked (git looks at the link alone).
+        let not = |q: PathBuf| move |x: &Path| x != q;
+        assert_eq!(top_where(&p.join("src/deep"), &home, &not(p.clone())), p.join("src/deep"), "the top another's");
+        assert_eq!(top_where(&p.join("src/deep"), &home, &not(p.join(".git"))), p.join("src/deep"), "its .git another's");
+        let wt_git = std::fs::canonicalize(p.join(".git/worktrees/wt")).unwrap();
+        assert_eq!(top_where(&root.join("wt/src"), &home, &not(wt_git)), root.join("wt/src"), "a worktree's git folder another's");
+        assert_eq!(top_where(&root.join("wt/src"), &home, &not(root.join("wt/.git"))), root.join("wt/src"), "its .git file another's");
+        assert_eq!(top_where(&root.join("wt/src"), &home, &not(p.join(".git"))), root.join("wt"), "the main git folder isn't asked");
+        assert_eq!(top_where(&linked.join("sub"), &home, &not(linked.join(".git"))), linked.join("sub"), "the .git link another's");
+        assert_eq!(top_where(&linked.join("sub"), &home, &not(root.join("linked-git"))), linked, "what the link names isn't asked");
+    }
+
+    /// Git's files read as git reads them, never more: hostile ones (huge,
+    /// a pipe, a device, a HEAD naming a file outside the refs) give what
+    /// git gives where git answers at all (on a pipe git itself waits), and
+    /// every lookup answers at once.
+    #[test]
+    fn hostile_git_files_are_read_as_git_reads_them() {
+        let git = |dir: &Path, args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).output();
+        let d = crate::temp::TempDir::new("hostile");
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        if git(&root, &["init", "-q", "probe"]).map(|o| !o.status.success()).unwrap_or(true) {
+            eprintln!("no git here: skipped");
+            return;
+        }
+        // A repo with a commit and a subfolder `sub`: its folder, its git
+        // folder, its branch's name and the commit's id.
+        let repo = |at: PathBuf| {
+            std::fs::create_dir_all(at.join("sub")).unwrap();
+            git(&at, &["init", "-q"]).unwrap();
+            std::fs::write(at.join("f"), "x").unwrap();
+            git(&at, &["add", "f"]).unwrap();
+            git(&at, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]).unwrap();
+            let head = std::fs::read_to_string(at.join(".git/HEAD")).unwrap();
+            let branch = head.trim().strip_prefix("ref: ").unwrap().to_string();
+            let id = std::fs::read_to_string(at.join(".git").join(&branch)).unwrap().trim().to_string();
+            (at.clone(), at.join(".git"), branch, id)
+        };
+        let home = root.join("nohome");
+        // comet's answer, which must come within 5 s (one waiting on a pipe never does).
+        let top = |f: &Path| {
+            let (f, home) = (f.to_path_buf(), home.clone());
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || tx.send(checkout_top(&f, &home)));
+            rx.recv_timeout(Duration::from_secs(5)).expect("the lookup answers at once")
+        };
+        let by_git = |f: &Path| {
+            let out = git(f, &["rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD"]).unwrap();
+            let first = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or("").to_string();
+            if out.status.success() && !first.is_empty() { PathBuf::from(first) } else { f.to_path_buf() }
+        };
+        let mkfifo = |p: &Path| {
+            let _ = std::fs::remove_file(p);
+            assert!(std::process::Command::new("mkfifo").arg(p).status().unwrap().success());
+        };
+        let sparse = |p: &Path, len: u64| std::fs::File::create(p).unwrap().set_len(len).unwrap();
+        // A HEAD naming a device: not a git folder (git passes it over to
+        // the repo above).
+        let (outer, ..) = repo(root.join("outer"));
+        let (zero, zgit, ..) = repo(outer.join("zero"));
+        std::fs::write(zgit.join("HEAD"), "ref: /dev/zero\n").unwrap();
+        assert_eq!(top(&zero.join("sub")), outer, "ref: /dev/zero");
+        assert_eq!(by_git(&zero.join("sub")), outer);
+        // `..` out of the refs: a file holding the commit's id isn't read.
+        let (dots, dgit, _, id) = repo(root.join("dots"));
+        std::fs::write(dots.join("x"), format!("{id}\n")).unwrap();
+        std::fs::write(root.join("x"), format!("{id}\n")).unwrap();
+        for head in ["ref: refs/../../x", "ref: refs/heads/../../../x", "ref: ../../x"] {
+            std::fs::write(dgit.join("HEAD"), format!("{head}\n")).unwrap();
+            assert_eq!(top(&dots.join("sub")), dots.join("sub"), "{head}");
+            assert_eq!(by_git(&dots.join("sub")), dots.join("sub"), "{head}");
+        }
+        // The branch a pipe, or a link to a device (git itself waits, or
+        // reads /dev/zero without end): no commit.
+        let (pipe, pgit, branch, _) = repo(root.join("pipe"));
+        mkfifo(&pgit.join(&branch));
+        assert_eq!(top(&pipe.join("sub")), pipe.join("sub"), "the branch a pipe");
+        std::fs::remove_file(pgit.join(&branch)).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", pgit.join(&branch)).unwrap();
+        assert_eq!(top(&pipe.join("sub")), pipe.join("sub"), "the branch /dev/zero");
+        // HEAD or commondir a pipe: not a git folder.
+        let (ph, phgit, ..) = repo(root.join("pipehead"));
+        mkfifo(&phgit.join("HEAD"));
+        assert_eq!(top(&ph.join("sub")), ph.join("sub"), "HEAD a pipe");
+        let (pc, pcgit, ..) = repo(root.join("pipecommon"));
+        mkfifo(&pcgit.join("commondir"));
+        assert_eq!(top(&pc.join("sub")), pc.join("sub"), "commondir a pipe");
+        // `.git` itself a pipe: git stops there ("not a regular file").
+        let (outer2, ..) = repo(root.join("outer2"));
+        mkfifo(&outer2.join("sub/.git"));
+        assert_eq!(top(&outer2.join("sub")), outer2.join("sub"), ".git a pipe");
+        assert_eq!(by_git(&outer2.join("sub")), outer2.join("sub"));
+        // A `.git` file git can't use, inside a repo: git stops there
+        // ("invalid gitfile format", "too large to be a .git file").
+        let (outer3, ..) = repo(root.join("outer3"));
+        for (text, why) in [("garbage\n".to_string(), "not gitdir: "), (format!("gitdir: {}", "x".repeat(5000)), "over 4 KiB")] {
+            std::fs::write(outer3.join("sub/.git"), text).unwrap();
+            assert_eq!(top(&outer3.join("sub")), outer3.join("sub"), "a .git file {why}");
+        }
+        std::fs::write(outer3.join("sub/.git"), "garbage\n").unwrap();
+        assert_eq!(by_git(&outer3.join("sub")), outer3.join("sub"));
+        // Huge: a 300 MB HEAD or `.git` file (git: not a repo; too large to
+        // be a .git file), never read whole.
+        let (big, bgit, ..) = repo(root.join("big"));
+        sparse(&bgit.join("HEAD"), 300 << 20);
+        assert_eq!(top(&big.join("sub")), big.join("sub"), "a 300 MB HEAD");
+        assert_eq!(by_git(&big.join("sub")), big.join("sub"));
+        let bigfile = root.join("bigfile");
+        std::fs::create_dir_all(bigfile.join("sub")).unwrap();
+        sparse(&bigfile.join(".git"), 300 << 20);
+        assert_eq!(top(&bigfile.join("sub")), bigfile.join("sub"), "a 300 MB .git file");
+        assert_eq!(by_git(&bigfile.join("sub")), bigfile.join("sub"));
+        // Over the cap (4 KiB), though git would take it (it trims the
+        // end): git's own are a line.
+        let (pad, padgit, branch, id) = repo(root.join("pad"));
+        std::fs::write(padgit.join(&branch), format!("{id}{}", "\n".repeat(5000))).unwrap();
+        assert_eq!(top(&pad.join("sub")), pad.join("sub"), "a branch file over 4 KiB");
+        std::fs::write(padgit.join(&branch), format!("{id}\n")).unwrap();
+        std::fs::write(padgit.join("HEAD"), format!("ref: {branch}{}", "\n".repeat(5000))).unwrap();
+        assert_eq!(top(&pad.join("sub")), pad.join("sub"), "a HEAD over 4 KiB");
+        // packed-refs: read a line at a time; a long line's end isn't a
+        // line of its own; one over 64 MB is taken as holding the branch.
+        let (packed, kgit, branch, id) = repo(root.join("packed"));
+        std::fs::remove_file(kgit.join(&branch)).unwrap();
+        std::fs::write(kgit.join("packed-refs"), format!("# pack-refs with: peeled\n{} {branch}\n", "0".repeat(40))).unwrap();
+        assert_eq!(top(&packed.join("sub")), packed, "the branch's line");
+        std::fs::write(kgit.join("packed-refs"), format!("{}{id} {branch}\n", "a".repeat(LINE as usize))).unwrap();
+        assert_eq!(top(&packed.join("sub")), packed.join("sub"), "a long line's end");
+        std::fs::write(kgit.join("packed-refs"), format!("{id} refs/heads/other\n")).unwrap();
+        assert_eq!(top(&packed.join("sub")), packed.join("sub"), "another branch's line");
+        sparse(&kgit.join("packed-refs"), PACKED + 1);
+        assert_eq!(top(&packed.join("sub")), packed, "packed-refs over 64 MB");
+        sparse(&kgit.join("packed-refs"), PACKED);
+        assert_eq!(top(&packed.join("sub")), packed.join("sub"), "64 MB of nothing, read");
+        mkfifo(&kgit.join("packed-refs"));
+        assert_eq!(top(&packed.join("sub")), packed.join("sub"), "packed-refs a pipe");
     }
 
     #[test]
@@ -340,7 +644,7 @@ mod tests {
         std::fs::create_dir(real.join("q")).unwrap();
         std::fs::remove_file(real.join("link")).unwrap();
         std::os::unix::fs::symlink(real.join("q"), real.join("link")).unwrap();
-        f.again();
+        f.again(&HashSet::new());
         let mut changed = 0;
         for _ in 0..2 {
             let (folder, found) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -348,5 +652,34 @@ mod tests {
         }
         assert_eq!(changed, 1);
         assert_eq!(f.real(&link), Some(real.join("q").display().to_string()));
+    }
+
+    /// Asked again: only the tops of the folders first terminals are in
+    /// now; the others are forgotten.
+    #[test]
+    fn only_the_tops_in_use_are_looked_up_again() {
+        let d = crate::temp::TempDir::new("tops-again");
+        let real = std::fs::canonicalize(d.path()).unwrap();
+        let (a, b) = (real.join("a"), real.join("b"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let (a, b) = (a.display().to_string(), b.display().to_string());
+        let (tx, rx) = std::sync::mpsc::sync_channel(8);
+        let mut f = Folders::start(tx, |folder, real| (folder, real), |folder, top| (folder, Some(top)), real.join("nohome"));
+        for x in [&a, &b] {
+            assert_eq!(f.top(x), None);
+        }
+        for _ in 0..2 {
+            let (folder, top) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(f.found_top(folder, top.unwrap()));
+        }
+        assert_eq!(f.top(&a), Some(a.clone()));
+        f.again(&HashSet::from([a.clone()]));
+        let (folder, _) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(folder, a, "the one in use asked again");
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "and no other");
+        assert_eq!(f.top(&a), Some(a.clone()), "kept meanwhile");
+        assert_eq!(f.top(&b), None, "forgotten: looked up anew when in use again");
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().0, b);
     }
 }
