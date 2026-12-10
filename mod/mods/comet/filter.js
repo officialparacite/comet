@@ -8,6 +8,7 @@
 // No element is built here: draw.js draws, main.js wires it.
 import { shared } from "herdr";
 import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS } from "./view.js";
+import { TooSlow } from "./rx.js";
 import { placeKey } from "./nav.js";
 
 // The comet count's steps: 1 up to MAX_COUNT, then all (null).
@@ -59,11 +60,25 @@ export class Filters {
   // (main.js readSettings reads `comet-core settings`, as the copy first asks for a picture and again when shared
   // comet.settings.at changes, and hands the answer to took().)
   // The visible set for PIC at NOW (view.js), the picked circle always in it; T the Try switches (comets.js tries).
+  // (RX2) One pass of the search over the picture's texts, within rx.js's budget: a pattern past it is refused as too
+  // slow for these command lines (rx.js keeps that: the bar red, the reason on the hint line, never kept in
+  // comet.place), and the pass made again with the pattern the last visible set was made with (none once that set
+  // has gone, as after a moved mark), else with no search.
   visible(pic, now, T) {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
-    this.last = visibleSet(pic, { now, find: this.good, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
-      whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null });
-    return this.last;
+    for (;;) {
+      pattern(this.good).re?.pass();
+      try {
+        this.last = visibleSet(pic, { now, find: this.good, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
+          whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null });
+        this.drawn = { set: this.last, find: this.good };
+        return this.last;
+      } catch (err) {
+        if (!(err instanceof TooSlow) || !this.good) throw err;
+        const d = this.drawn;
+        this.good = d && d.set === this.last && d.find !== this.good && pattern(d.find).ok ? d.find : "";
+      }
+    }
   }
   // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state
   // redraws every mod.)
@@ -138,6 +153,8 @@ export class Filters {
     return s === null ? "never" : s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
   }
   typingWords() {
+    const p = pattern(this.find);
+    if (p.slow) return `Too slow: ${this.find} \u00b7 ${p.error} \u00b7 ${this.good ? `the map keeps the last good one (${this.good})` : "the map shows every process"}`;
     if (this.bad()) return `Not a pattern yet: ${this.find} \u00b7 ${pattern(this.find).error} \u00b7 the map keeps the last good one${this.good ? ` (${this.good})` : ""}`;
     const n = this.last?.matches;
     return `Searching names and command lines (no capital: any case)${this.find && n != null ? `: ${n} ${n === 1 ? "process matches" : "processes match"}` : ""} \u00b7 esc or \u23ce leaves the bar, the search kept`;
