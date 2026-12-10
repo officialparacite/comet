@@ -11524,6 +11524,13 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // Its goal the ticks a second on, to a fraction of a tick: between one and two ticks under its whole ticks now.
   assert(b.goal < b.bar && b.bar - b.goal >= 1 / M - 1e-9 && b.bar - b.goal < 2 / M, `its goal a second on (${b.bar * M} now, ${b.goal * M} then)`);
   assert(near(opv(n, "w"), Math.max(6, b.goal * track(b)), 1e-9), `drawn at its goal (${opv(n, "w")})`);
+  // To a fraction of a tick: the copy's Health a second on, not counted in whole ticks; a folder's its best file's.
+  // ((The fake clock's layouts come 0.3 s past a tick of src/a.rs's: its goal 0.7 into one.))
+  assert(near(b.goal * M - Math.floor(b.goal * M), 0.7, 1e-6) && m.filters.health.exact(b.path, m.now(), 1) % 1 !== 0, `its goal ${b.goal * M} ticks: the exact ticks a second on, not whole ones`);
+  assert(m.L.cards.some(c => c.bar > 0 && c.goal < c.bar), "a folder's meter glides with its best file's");
+  // Near its end a round dot as wide as tall.
+  const dot = D.metersContent({ w: 900, h: 900, cards: [], boxes: [{ id: "file:d", kind: "file", x: 0, y: 0, w: 172, h: 95, bar: 0.01, goal: 0.001, did: "read", by: "#7aa2f7" }], oboxes: [] }, {}).node.kids[0];
+  assert(dot && near(opv(dot.node ?? dot, "w"), 6, 1e-9), `near its end a round dot (${dot && opv(dot.node ?? dot, "w")})`);
   // A second on (the warm loop's layout): a tick's worth less, the same id (it glides on), one layout a second, the meters'
   // view drawn again with the world, nothing shared written.
   let layouts = 0;
