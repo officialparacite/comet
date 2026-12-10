@@ -153,7 +153,6 @@ export function detail(z, region = null, springs = true) {
   return {
     z, k, region, springs, names: text(NAME), tags: true, small: text(11 * U), bubble: 10 * U * k >= MIN_TEXT - 1e-9,
     meters: 3 * U * z >= 1 - 1e-9, glows: z >= 0.4 - 1e-9, dots: DOT * z >= 2 - 1e-9,
-    label: (size, strip) => text(size) ? size * z : strip * z >= 1.3 * MIN_TEXT ? MIN_TEXT : null,
   };
 }
 

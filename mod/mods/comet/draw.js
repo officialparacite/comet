@@ -29,12 +29,12 @@ function live(el, it, depth, act, elId = it.id) {
 
 // The view a part of the map is drawn at (canvas.js detail()): z, Herdr's px a layout px (places and sizes
 // alike); k, the circles' own scale (an 8 px core at the least); what that zoom draws (names, tags, small:
-// counts and badges, bubble: a circle's count, meters, glows, dots: a folded field's, label(size, strip): the
-// size a folder's name is drawn at, kept at 9 px while its title strip holds it, or null); region: the part
-// of the map built (layout px; null: all of it); springs: whether circles glide (not while the view zooms).
+// counts and badges, bubble: a circle's count, meters, glows, dots: a folded field's; folders' names: labelsOf);
+// region: the part of the map built (layout px; null: all of it); springs: whether circles glide (not while the
+// view zooms).
 // AT_100: the map at 100%, everything drawn and built (what a part drawn at its own size uses).
 export const AT_100 = Object.freeze({ z: 1, k: 1, region: null, springs: true, names: true, tags: true, small: true, bubble: true,
-  meters: true, glows: true, dots: true, label: size => size });
+  meters: true, glows: true, dots: true });
 // A line the zoom thins, never under a pixel.
 const line = (w, V) => Math.max(1, w * V.z);
 // Whether a part (layout px) is in the region view V builds.
