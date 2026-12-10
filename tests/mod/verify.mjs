@@ -7544,4 +7544,24 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   pass("(merge 5) the settings window's warning line: an answer with why (comet-core won't take settings.json) shows one line at the window's top, a lit warning icon, the sentence and then that comet-core doctor says how to fix it (no path of the window's own); why null or no why (an older engine): nothing; the next answer decides (a change answered without it: the line goes; with it: back)");
 }
 
+// ---- (merge 5, RX2's run: muts-rx X44 survived) each visible() starts its search pass afresh: two pictures, each pass
+// ---- under the budget and the two together over it, keep a good pattern good ----
+{
+  const unit = "--crate-name miette_derive --edition=2018 /Users/owner/.cargo/registry/src/index.crates.io-6f17d22bba15001f/miette-derive-5.10.0/src/lib.rs ";
+  const long = unit.repeat(Math.ceil(4000 / unit.length)).slice(0, 4000);
+  const w = await world({ pics: [FAM] });
+  await w.frame();
+  const m = w.monitor(), F = m.filters, V = w.mod.view, X = w.mod.rx ?? (await (await import("./harness.mjs")).loadMod()).rx;
+  // (Steps through every line to its end: no needed letters, and $ only matches there.)
+  const P = "(?:\\S{0,9}\\s){12}$", rc = FAM.procs.find(x => x.name === "rustc");
+  const pic = k => { const p = JSON.parse(JSON.stringify(FAM)); for (let j = 0; j < 30; j++) p.procs.push({ ...JSON.parse(JSON.stringify(rc)), id: `5${k}${j}@1`, pid: 5000 + 100 * k + j, argv: [`p${k}x${j}`, ...long.split(" ")], parent: null }); return p; };
+  F.find = F.good = P;
+  const works = [];
+  for (const k of [1, 2]) { F.visible(pic(k), m.now(), m.T); works.push(V.pattern(P).re?.work ?? null); }
+  assert.deepEqual([F.good, V.pattern(P).ok], [P, true], `two passes of 30 fresh 4,000-character lines: still good (${works})`);
+  assert(works.every(n => n > X.BUDGET / 2 && n < X.BUDGET) && works[0] + works[1] > X.BUDGET, `(each pass under the budget, the two together over it: ${works} of ${X.BUDGET})`);
+  noErrors(w);
+  pass(`(merge 5) each visible() starts its search pass afresh: two pictures of 30 fresh 4,000-character command lines, ${works.join(" and ")} of the budget's ${X.BUDGET} each, keep a good pattern good`);
+}
+
 console.log(`\n${passed} sections passed`);
