@@ -5437,6 +5437,10 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w2.frame();
   const F2 = w2.monitor().filters;
   assert.deepEqual([F2.find, F2.good, F2.bad()], ["(", "", true], "an invalid find: kept as text, no filter");
+  // ((RX3) Before any pass too: visible() drops a good one pattern() no longer takes, but restore() never takes it.)
+  const w2b = await world({ pics: [CAT], start: false, shared: { [`comet.place.${RIFT}`]: { find: "(" } } });
+  w2b.open();
+  assert.deepEqual([w2b.monitor().filters.find, w2b.monitor().filters.good], ["(", ""], "restore() never takes an invalid find");
   // An engine before the five settings: the defaults.
   const w3 = await world({ pics: [CAT] });
   w3.core.noView = true;
