@@ -208,19 +208,28 @@ export function packedPic(pic, V, ups = V?.boxes ? upsOf(V.boxes) : null) {
 }
 // Fixed (and packed, after it): everything has its place, but a box V doesn't draw is never made (layout's
 // drawsBox: a folder's box shows while it holds something drawn); here the boxes V doesn't light are drawn
-// plain, and a touched box's life left (fade) dims it.
+// plain, and (H1) a touched box's ticks left are its meter (full at V.most) and its brightness, as its age was: a
+// folder's (open or folded here) its healthiest file's, one the engine folds its own (its files aren't listed).
 export function keepVisible(L, V) {
   if (!V) return;
   const plain = it => { it.did = null; it.s = 0; it.hot = false; it.by = null; it.unlit = true; };
   const fields = new Map(L.fields.map(f => [f.path, f]));
+  const H = V.ticks ?? null, M = V.most > 0 ? V.most : 1, best = new Map();
+  if (H) for (const [p, h] of H) for (let q = parentOf(p); q && !((best.get(q) ?? 0) >= h); q = parentOf(q)) best.set(q, h);
   for (const it of L.order) {
     if (V.lit && it.kind !== "card" && !V.lit.has(it.path)) {
       plain(it);
       const f = fields.get(it.path);
       if (f) { f.lit = []; f.color = DIM; f.s = 0; }
     }
-    const left = V.fade?.get(it.path);
-    if (left !== undefined && it.did) it.s = Math.min(it.s, REST + (1 - REST) * left);
+    // (An open folder's meter shows its healthiest box's ticks though nothing touched the folder itself.)
+    if (!H || (!it.did && it.kind !== "card")) continue;
+    const h = Math.max(H.get(it.path) ?? 0, it.kind === "card" || it.kind === "folded" ? best.get(it.path) ?? 0 : 0);
+    it.ticks = h;
+    it.bar = Math.min(1, h / M);
+    if (it.did) it.s = REST + (1 - REST) * it.bar;
+    const f = it.kind === "folded" ? fields.get(it.path) : null;
+    if (f && !it.unlit) f.s = it.s;
   }
 }
 

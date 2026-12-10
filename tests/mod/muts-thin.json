@@ -146,7 +146,7 @@
  [
   "T24 Calm turns thin trails off",
   "settings.js",
-  "{ box_life_s: 30, grid_motion: false }, [\"arcs\"]),",
-  "{ box_life_s: 30, grid_motion: false }, [\"arcs\", \"thin\"]),"
+  "{ grid_motion: false }, [\"arcs\"], { tick_s: 0.5 }),",
+  "{ grid_motion: false }, [\"arcs\", \"thin\"], { tick_s: 0.5 }),"
  ]
 ]

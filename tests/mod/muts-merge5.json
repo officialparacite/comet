@@ -8,8 +8,8 @@
  [
   "W1 reset() keeps the last visible set, so a moved mark falls back on the space before's pattern (merge 5)",
   "filter.js",
-  "    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // ((Merge 6)",
-  "    this.menu = null;\n    this.lastPic = null;\n    // ((Merge 6)"
+  "    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)",
+  "    this.menu = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)"
  ],
  [
   "W2 the fallback taken from any set, not the last one (merge 5)",

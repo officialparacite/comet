@@ -9,9 +9,11 @@ import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
   FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, touchColor, DID_ICON, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
   TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, mix, alpha, num,
+  LIFE_W, LIFE_NOTCH, LIFE_FIG, LIFE_ICON,
 } from "./look.js";
 import { shown, layoutWord } from "./words.js";
 import { touchOrder } from "./layout.js";
+import { TICK_STEPS, tickShort } from "./view.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, THIN_W } from "./comets.js";
 
 export const NAME = 13 * U;
@@ -67,7 +69,8 @@ export function paint(L) {
   return L;
 }
 
-// A meter: the busiest in its area spans the whole width.
+// A meter: (H1) the box's ticks left, full at the most a box holds (layout.js keepVisible), in the color of what touched
+// it last.
 const meter = (x, y, w, frac, color, V = AT_100) => div().absolute().left(x * V.z).top(y * V.z).h(3 * U * V.z).w(Math.max(6 * U, w * frac) * V.z)
   .rounded(1.5 * U * V.z).bg(color).opacity(0.85);
 // A name drawn at size S (Herdr's px) in a title strip from Y to Y + STRIP (layout px): where the map's
@@ -252,7 +255,7 @@ function cardTop(c, V = AT_100, lab = null) {
       .text_size(T.s).font_weight(700).text_color(MUTED).child(fit(shown(c.name), T.s, T.room));
     out.push(c.gone ? name.line_through().opacity(0.6) : name);
   }
-  if (c.bar > 0 && V.meters) out.push(meter(c.x + PAD, c.y + 33 * U, c.w - 2 * PAD, c.bar, MUTED, V));
+  if (c.bar > 0 && V.meters) out.push(meter(c.x + PAD, c.y + 33 * U, c.w - 2 * PAD, c.bar, touchColor(c) ?? MUTED, V));
   // What was done in it, a small icon before its badge (or at its top right), in its color (who did it).
   if (c.did && DID_ICON[c.did] && V.small) out.push(svg(DID_ICON[c.did]).absolute().left((c.x + c.w - PAD - (bw ? bw + 6 * U : 0) - ICON_S) * z)
     .top((c.y + 12 * U + (20 * U - ICON_S) / 2) * z).size(ICON_S * z).text_color(color).opacity(0.5 + 0.5 * (c.s ?? 0)));
@@ -1237,7 +1240,29 @@ export function nestEl(N, act) {
     .on_click((_e, cx) => act.eye(cx))
     .child(svg(ICON.ignored).size(12 * U).text_color(on ? FG : alpha(DIM, 0.8)));
   return h_flex().id("comet-nest-box").absolute().left(NEST_IN).bottom(NEST_IN).h(NEST_H).gap(EYE_GAP).items_center().child(control).child(eye)
-    .when(Boolean(N.count), el => el.child(countEl(N.count, act)));
+    .when(Boolean(N.count), el => el.child(countEl(N.count, act)))
+    .when(Boolean(N.count && N.life), el => el.child(lifeEl(N.life, act)));
+}
+// (H1) The tick slider, beside the comet count: how fast boxes' ticks run out, from slow on the left (stopped, a tick
+// every 10 s) to fast on the right (every 0.25 s), a notch a step (view.js TICK_STEPS), the one set lit, its figure
+// the tick. A click on a notch takes that step; ( slower, ) faster. Its words are the hint line's (filter.js hint
+// "life"). C: { tick (s, or null: stopped) }.
+export function lifeEl(C, act) {
+  const order = [...TICK_STEPS].reverse(), at = Math.max(0, order.indexOf(C.tick));
+  const notch = (s, i) => {
+    const id = `life-notch-${i}`, on = i === at, by = i < at;
+    return h_flex().id(id).flex_none().h(NEST_H - 6 * U).w(LIFE_NOTCH).items_center().justify_center().rounded(4 * U).cursor_pointer()
+      .hover(st => st.bg(RAISED))
+      .on_hover((h, cx) => act.hover({ id, kind: "life", part: "notch", what: s }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
+      .on_click((_e, cx) => act.lifeStep(s, cx))
+      .child(div().flex_none().size((on ? 8 : 4) * U).rounded((on ? 4 : 2) * U).bg(on ? FG : by ? MUTED : alpha(DIM, 0.6)));
+  };
+  return h_flex().id("comet-life").flex_none().h(NEST_H).w(LIFE_W).px(3 * U).items_center().rounded(8 * U)
+    .bg(alpha(HEADER_BG, 0.94)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
+    .on_hover((h, cx) => act.hover({ id: "comet-life", kind: "life", part: "slider" }, 2, h, cx))
+    .child(h_flex().flex_none().w(LIFE_ICON).justify_center().child(svg(ICON.hourglass).size(12 * U).text_color(MUTED)))
+    .children(order.map(notch))
+    .child(div().id("life-value").flex_none().w(LIFE_FIG).text_size(12 * U).font_weight(700).text_color(FG).flex().justify_center().child(tickShort(C.tick)));
 }
 // The eye's gap from the nesting control (its own width, NEST_PART and its border: look.js NEST_EYE holds both).
 export const EYE_GAP = 4 * U;

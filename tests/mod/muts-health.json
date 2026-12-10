@@ -1,0 +1,200 @@
+[
+ [
+  "comment only (must survive)",
+  "view.js",
+  "// The most ticks a box holds.",
+  "// The most ticks a box can hold."
+ ],
+ [
+  "T1 a new box starts with one feed, not the start",
+  "view.js",
+  "h > 0 ? h + T.feed * n : T.start + T.feed * (n - 1)",
+  "h > 0 ? h + T.feed * n : T.feed * n"
+ ],
+ [
+  "T2 no most a box holds",
+  "view.js",
+  "export const fed = (h, n, T) => n <= 0 ? h : Math.min(mostOf(T), ",
+  "export const fed = (h, n, T) => n <= 0 ? h : ("
+ ],
+ [
+  "T3 the most twice the start",
+  "view.js",
+  "export const mostOf = T => 3 * T.start;",
+  "export const mostOf = T => 2 * T.start;"
+ ],
+ [
+  "T4 a picture's touches feed one only",
+  "view.js",
+  "h > 0 ? h + T.feed * n :",
+  "h > 0 ? h + T.feed :"
+ ],
+ [
+  "T5 the counts seen not kept: the same picture feeds again",
+  "view.js",
+  " st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }",
+  " }"
+ ],
+ [
+  "T6 no tick ever taken",
+  "view.js",
+  "export const ticksLeft = (h, at, now, tick) => tick === null ? h :",
+  "export const ticksLeft = (h, at, now, tick) => tick === null || tick > 0 ? h :"
+ ],
+ [
+  "T7 ticks rounded, not whole ones taken",
+  "view.js",
+  "Math.floor(Math.max(0, now - at) / (tick * 1000))",
+  "Math.round(Math.max(0, now - at) / (tick * 1000))"
+ ],
+ [
+  "T8 a change of the clock gives ticks back",
+  "view.js",
+  "    if (this.tick !== undefined && tick !== this.tick) {",
+  "    if (false) {"
+ ],
+ [
+  "T9 an unseen alert's box ticks down",
+  "view.js",
+  "    if (held) { if (now > st.at) st.at = now; return st.h; }",
+  "    if (false) { if (now > st.at) st.at = now; return st.h; }"
+ ],
+ [
+  "T10 another space keeps the ticks",
+  "view.js",
+  "    if (space !== this.space) { this.space = space; this.pic = null; this.boxes = new Map(); }",
+  "    if (space !== this.space) { this.space = space; this.pic = null; }"
+ ],
+ [
+  "T11 the mark moved: the filters keep the ticks",
+  "filter.js",
+  "    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n",
+  ""
+ ],
+ [
+  "T12 the copy's Health not used: each set from its picture alone",
+  "view.js",
+  "  const H = o.health instanceof Health ? o.health : new Health();",
+  "  const H = new Health();"
+ ],
+ [
+  "T13 a dead box in the whole space keeps its old brightness",
+  "layout.js",
+  "    if (it.did) it.s = REST + (1 - REST) * it.bar;",
+  "    if (it.did && it.bar > 0) it.s = REST + (1 - REST) * it.bar;"
+ ],
+ [
+  "T14 a folder not by its healthiest box",
+  "layout.js",
+  "it.kind === \"card\" || it.kind === \"folded\" ? best.get(it.path) ?? 0 : 0);",
+  "0);"
+ ],
+ [
+  "T15 the meter against the start, not the most",
+  "layout.js",
+  "M = V.most > 0 ? V.most : 1,",
+  "M = V.most > 0 ? V.most / 3 : 1,"
+ ],
+ [
+  "T16 a folder's meter muted again",
+  "draw.js",
+  "c.bar, touchColor(c) ?? MUTED, V));",
+  "c.bar, MUTED, V));"
+ ],
+ [
+  "T17 the slider fast on the left",
+  "draw.js",
+  "  const order = [...TICK_STEPS].reverse(), at",
+  "  const order = [...TICK_STEPS], at"
+ ],
+ [
+  "T18 ( and ) swapped",
+  "filter.js",
+  "  slower(cx) { this.moveTick(1, cx); }",
+  "  slower(cx) { this.moveTick(-1, cx); }"
+ ],
+ [
+  "T19 the step already set written again",
+  "filter.js",
+  " || v === this.ticks().tick_s) return;",
+  ") return;"
+ ],
+ [
+  "T20 comet.ticks changed elsewhere: not laid out again",
+  "main.js",
+  "    if (ticksKey !== this.ticksKey) {",
+  "    if (false) {"
+ ],
+ [
+  "T21 not laid out again while ticks go",
+  "main.js",
+  "      || Boolean(this.filters.last?.decaying);",
+  "      || false;"
+ ],
+ [
+  "T22 an unseen alert's box counts as losing ticks",
+  "view.js",
+  "if (!held && T.tick_s !== null) decaying = true;",
+  "if (T.tick_s !== null) decaying = true;"
+ ],
+ [
+  "T23 no ticks left in a box's hint",
+  "words.js",
+  "  const left = e.did && Number.isFinite(it.ticks) ?",
+  "  const left = false ?"
+ ],
+ [
+  "T24 every Ticks row sets the start",
+  "settings.js",
+  "if (i >= 0 && i < steps.length) put(k, steps[i]);",
+  "if (i >= 0 && i < steps.length) put(\"start\", steps[i]);"
+ ],
+ [
+  "T25 a preset's ticks not set",
+  "settings.js",
+  "if (TICK_KEYS.some(k => want[k] !== had[k])) setShared(TICKS, want);",
+  ""
+ ],
+ [
+  "T26 the ticks not compared: a preset lit on other ticks",
+  "settings.js",
+  "  && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]);",
+  "  ;"
+ ],
+ [
+  "T27 comet.ticks off its steps taken as it is",
+  "view.js",
+  "tick_s: o.tick_s === null || TICK_STEPS.includes(o.tick_s) ? o.tick_s : TICK_DEFAULTS.tick_s };",
+  "tick_s: o.tick_s === undefined ? TICK_DEFAULTS.tick_s : o.tick_s };"
+ ],
+ [
+  "T28 the slider without its room",
+  "canvas.js",
+  "export const lifeFits = (w, plan, nest) => countFits(w - LIFE_ROOM, plan, nest);",
+  "export const lifeFits = (w, plan, nest) => countFits(w, plan, nest);"
+ ],
+ [
+  "T29 a notch picks the first step",
+  "draw.js",
+  "      .on_click((_e, cx) => act.lifeStep(s, cx))",
+  "      .on_click((_e, cx) => act.lifeStep(order[0], cx))"
+ ],
+ [
+  "T30 own files get no ticks (a comet on one: no meter)",
+  "view.js",
+  "  for (const e of boxes) {\n    const held = alertPaths.has(e.path), h = H.level(e.path, now, T.tick_s, held);",
+  "  for (const e of boxes) {\n    if (folded.has(e.path)) continue;\n    const held = alertPaths.has(e.path), h = H.level(e.path, now, T.tick_s, held);"
+ ],
+ [
+  "T31 a dead box touched again fed, not new",
+  "view.js",
+  "if (n > 0) { const t = Math.max(st.at, last ?? now); st.h = fed(ticksLeft(st.h, st.at, t, T.tick_s), n, T); st.at = t; }",
+  "if (n > 0) { const t = Math.max(st.at, last ?? now); st.h = Math.min(mostOf(T), ticksLeft(st.h, st.at, t, T.tick_s) + T.feed * n); st.at = t; }"
+ ],
+ [
+  "T32 the presets row's ticks words left out",
+  "settings.js",
+  "  if (t.tick_s !== TICK_DEFAULTS.tick_s) d.push(",
+  "  if (false) d.push("
+ ]
+]

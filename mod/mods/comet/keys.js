@@ -31,6 +31,10 @@ export const KEYS = [
   { keys: ["{"], does: "fewerComets", bar: ["{ }", "comets"], form: "both", mouse: "the comet count's \u2039" },
   { keys: ["}"], does: "moreComets", bar: null, form: "both", mouse: "the comet count's \u203a" },
   { keys: ["A"], does: "whole", bar: null, form: "both", mouse: "the whole-space button" },
+  // (H1) ( and ) how fast boxes' health bars drain: ( slower, ) faster (the slider beside the comet count names them on
+  // hover; the hint line has no room for them before esc).
+  { keys: ["("], does: "slower", bar: null, form: "both", mouse: "a notch of the slider beside the comet count" },
+  { keys: [")"], does: "faster", bar: null, form: "both", mouse: "a notch of the slider beside the comet count" },
   { keys: ["+", "="], does: "zoomIn", bar: ["+ -", "zoom"], form: "both", mouse: "the zoom control's +, a pinch, \u2318 and scrolling" },
   { keys: ["-"], does: "zoomOut", bar: null, form: "both", mouse: "the zoom control's \u2212, a pinch, \u2318 and scrolling" },
   { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },

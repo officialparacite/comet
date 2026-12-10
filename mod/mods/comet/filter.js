@@ -6,8 +6,8 @@
 // Esc again clears it, as in Files), e the kind chips' menu (j k, Enter that kind alone, Space adds or removes it,
 // Esc), { } fewer or more comets, A the whole space or the touched view.
 // No element is built here: draw.js draws, main.js wires it.
-import { shared } from "herdr";
-import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS } from "./view.js";
+import { shared, setShared } from "herdr";
+import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS, Health, TICKS, TICK_STEPS, ticksOf, tickStep, tickWords, mostOf } from "./view.js";
 import { TooSlow, Unfinished } from "./rx.js";
 import { placeKey } from "./nav.js";
 import { NAME } from "./draw.js";
@@ -38,6 +38,9 @@ export function middle(s, n) {
   return c.slice(0, a).join("") + "\u2026" + c.slice(c.length - (n - 1 - a)).join("");
 }
 
+// (H1) S seconds said short: 15 s, 1 min, 2.5 min.
+const seconds = S => S < 60 ? `${Math.round(S * 10) / 10} s` : `${Math.round(S / 6) / 10} min`;
+
 export class Filters {
   constructor(m) {
     this.m = m;
@@ -50,6 +53,8 @@ export class Filters {
     this.typing = false;
     this.menu = null;
     this.settings = { ...DEFAULTS };
+    // (H1) The boxes' health for the space shown (view.js Health): this copy's own, started again with another space.
+    this.health = new Health();
     this.last = null;
     // ((Merge 7) The picture LAST was made from.)
     this.lastPic = null;
@@ -70,6 +75,8 @@ export class Filters {
     this.menu = null;
     this.last = null;
     this.lastPic = null;
+    // (H1) A space shown again starts from its picture.
+    this.health = new Health();
     // ((Merge 6) A pass going on for the space before goes with it: no picture is laid out till the new space's first,
     // and a stale one would ask for a timer at every refresh meanwhile. A timer already asked for keeps its slot
     // (ticking): it finds nothing going, or the new space's own pass.)
@@ -117,7 +124,8 @@ export class Filters {
   visible(pic, now, T, tick = false) {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
     const set = (find, ids) => visibleSet(pic, { now, find, ids, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
-      whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null });
+      whole: this.whole, ticks: this.ticks(), places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null,
+      health: this.health });
     const g0 = this.going;
     if (!tick && g0 && g0.find === this.good && g0.space === (this.m.space?.id ?? null) && this.lastPic === pic && pattern(this.good).ok) return this.kept(pic, set);
     for (;;) {
@@ -257,9 +265,24 @@ export class Filters {
   bar() { return { find: this.find, bad: this.bad(), typing: this.typing, matches: this.going ? null : this.last?.matches ?? null, kinds: this.kinds, whole: this.whole }; }
   // (RX3) The hint line's words while a pass goes on.
   goingWords() { return `Still searching the command lines for ${this.good}\u2026`; }
-  lifeWords() {
-    const s = this.settings.box_life_s;
-    return s === null ? "never" : s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
+  // ---- (H1) The tick slider (draw.js lifeEl, beside the comet count): how fast boxes' ticks run out, shared comet.ticks'
+  // tick_s (view.js TICK_STEPS; written only when it changes, as comet.try). ( slower (toward stopped), ) faster (toward
+  // 0.25 s), a click on a notch that step. Every copy lays its map out again (main.js render watches comet.ticks).
+  ticks() { return ticksOf(shared(TICKS)); }
+  slower(cx) { this.moveTick(1, cx); }
+  faster(cx) { this.moveTick(-1, cx); }
+  moveTick(dir, cx) {
+    const v = tickStep(this.ticks().tick_s, dir);
+    if (v === undefined) { this.m.say(dir > 0 ? "The ticks are stopped: no box dies" : `A tick every ${tickWords(TICK_STEPS[0])}: the fastest`, cx); return; }
+    this.setTick(v, cx);
+  }
+  setTick(v, cx) {
+    const t = shared(TICKS), now = t && typeof t === "object" ? t : {};
+    if (!(v === null || TICK_STEPS.includes(v)) || v === this.ticks().tick_s) return;
+    setShared(TICKS, { ...now, tick_s: v });
+    this.m.relayout();
+    this.m.refresh({ map: true, insp: true, hint: true }, cx);
+    this.m.say(v === null ? "The ticks are stopped: no box dies" : `A tick every ${tickWords(v)}: a box nothing touches dies when its ticks run out`, cx);
   }
   typingWords() {
     const p = pattern(this.find);
@@ -300,8 +323,15 @@ export class Filters {
           click: alone ? "show every kind" : `${what[it.what]} only`, key: k("kinds") };
       }
       case "whole": return this.whole
-        ? { text: `The whole space: every file in its place \u00b7 again: only the files touched lately (a box goes after ${this.lifeWords()} untouched)`, click: "touched files only", key: k("whole") }
-        : { text: `Touched files only: a box goes after ${this.lifeWords()} untouched (the settings window sets it) \u00b7 the whole space shows every file`, click: "the whole space", key: k("whole") };
+        ? { text: `The whole space: every file in its place, dimmed as its ticks run out \u00b7 again: only the files with ticks left`, click: "touched files only", key: k("whole") }
+        : { text: `Touched files only: a box lives on ticks, fed by each touch, and dies when they run out (the slider sets the clock) \u00b7 the whole space shows every file`, click: "the whole space", key: k("whole") };
+      // (H1) The tick slider: its words here only (it has none).
+      case "life": {
+        const T = this.ticks(), v = it.part === "notch" ? it.what : T.tick_s, here = v === T.tick_s;
+        const what = v === null ? "stopped, no box dies" : `a tick every ${tickWords(v)}, a new box lives ${seconds(T.start * v)}`;
+        return { text: `How fast boxes die (${k("slower")} slower, ${k("faster")} faster) \u00b7 ${here ? "now" : "this step"}: ${what} \u00b7 ticks: ${T.start} new, +${T.feed} a touch, ${mostOf(T)} at most`,
+          click: it.part === "notch" && !here ? (v === null ? "stop the ticks" : `a tick every ${tickWords(v)}`) : null, key: k("slower") };
+      }
       case "count": {
         const by = this.settings.rank === "recent" ? "the most recently active" : "the busiest over the last 10 s";
         return { text: `How many comets show: ${this.count === null ? "all" : this.count}, ${by} (the settings window picks) \u00b7 the picked one and those with an alert always \u00b7 ${k("fewerComets")} fewer, ${k("moreComets")} more`,
