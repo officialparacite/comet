@@ -380,13 +380,13 @@
  [
   "+ around the middle always",
   "canvas.js",
-  "at && at.x >= 0 && at.y >= 0 && at.x <= W && at.y <= this.h ? at : mid, cx);",
+  "at && at.x >= F.x && at.y >= F.y && at.x <= F.x + F.w && at.y <= F.y + F.h ? at : mid, cx);",
   "mid, cx);"
  ],
  [
   "+ around the pick out of view too",
   "canvas.js",
-  "at && at.x >= 0 && at.y >= 0 && at.x <= W && at.y <= this.h ? at : mid, cx);",
+  "at && at.x >= F.x && at.y >= F.y && at.x <= F.x + F.w && at.y <= F.y + F.h ? at : mid, cx);",
   "at ?? mid, cx);"
  ],
  [
@@ -398,13 +398,13 @@
  [
   "Fit to 100%",
   "canvas.js",
-  "    const moved = this.set(fitView(L, this.seen(), this.h), cx);\n    this.fitted",
-  "    const moved = this.set({ ...this.v, z: 1 }, cx);\n    this.fitted"
+  "    const moved = this.set(this.fitIn(L), cx);\n    this.fitted = { w: L.w, h: L.h };\n    return moved;",
+  "    const moved = this.set({ ...this.v, z: 1 }, cx);\n    this.fitted = { w: L.w, h: L.h };\n    return moved;"
  ],
  [
   "the view never follows",
   "canvas.js",
-  "    return r && this.w > 0 ? this.set(followView(this.v, r, this.seen(), this.h), cx) : false;",
+  "    return r && this.w > 0 ? this.set(fromFree(followView(intoFree(this.v, F), r, F.w, F.h), F), cx) : false;",
   "    return false;"
  ],
  [

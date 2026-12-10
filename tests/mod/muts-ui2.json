@@ -44,8 +44,8 @@
  [
   "V7 the lines from where the rows were before the scroll",
   "main.js",
-  "y: oy + listRowY(i) - W.top };",
-  "y: oy + listRowY(i) };"
+  "const y = P.y + listRowY(i) - W.top,",
+  "const y = P.y + listRowY(i),"
  ],
  [
   "V8 the scroll not kept by its top row",
@@ -106,90 +106,6 @@
   "draw.js",
   "Math.floor(h - LIST_TOP - 14 * U - INSP_BORDER)",
   "Math.floor(h)"
- ],
- [
-  "B1 the bottom edge drags the wrong way",
-  "main.js",
-  "d.h0 + (fin(e.position?.y, d.y) - d.y) / (this.zoom || 1)",
-  "d.h0 - (fin(e.position?.y, d.y) - d.y) / (this.zoom || 1)"
- ],
- [
-  "B2 the height written at every step",
-  "main.js",
-  "      d.h = h;\n    } else {",
-  "      d.h = h;\n      setShared(`comet.insp.${this.form}`, { ...this.inspState(), h });\n    } else {"
- ],
- [
-  "B3 the height not written at the release",
-  "main.js",
-  "    if (d.moved && d.kind === \"h\") this.keepInspH(",
-  "    if (false && d.kind === \"h\") this.keepInspH("
- ],
- [
-  "B4 full height kept as a number",
-  "main.js",
-  "this.keepInspH(d.h >= this.inspHBounds().hi - 0.5 ? null : d.h, cx);",
-  "this.keepInspH(d.h, cx);"
- ],
- [
-  "B5 no least height",
-  "main.js",
-  "return { lo: Math.min(INSP_H_LEAST, hi), hi }; }",
-  "return { lo: Math.min(1, hi), hi }; }"
- ],
- [
-  "B7 shorter, still beside the map",
-  "main.js",
-  "overMap() { return (this.form === \"pane\" && !this.paneWide()) || this.inspShort(); }",
-  "overMap() { return (this.form === \"pane\" && !this.paneWide()); }"
- ],
- [
-  "B8 under the shorter Inspector the map still covered",
-  "canvas.js",
-  " && p.y <= (this.m.inspH?.() ?? Infinity); }",
-  "; }"
- ],
- [
-  "B9 a height written elsewhere not read",
-  "main.js",
-  "    if (kh !== this.keptH) { const was = this.keptH; this.keptH = kh;",
-  "    if (false) { const was = this.keptH; this.keptH = kh;"
- ],
- [
-  "B10 the drag's height not drawn beside the map",
-  "main.js",
-  "const el = div().id(\"comet-insp\").flex_none().w(this.sideW); return (this.inspHWant() === null ? el.h_full() : el.h(this.inspH())).child(this.insp); }",
-  "const el = div().id(\"comet-insp\").flex_none().w(this.sideW); return el.h_full().child(this.insp); }"
- ],
- [
-  "B11 over the map at full height though shorter",
-  "main.js",
-  "    return (this.inspHWant() === null ? el.h_full() : el.h(this.inspH())).child(this.insp);\n  }",
-  "    return el.h_full().child(this.insp);\n  }"
- ],
- [
-  "B12 the Inspector's height ignores the drag and the kept height",
-  "main.js",
-  "    const v = k === null ? b.hi : Math.max(b.lo, Math.min(b.hi, k));",
-  "    const v = b.hi;"
- ],
- [
-  "B13 the bottom edge's words missing",
-  "main.js",
-  "      case \"insp-bottom\": return",
-  "      case \"insp-bottom-gone\": return"
- ],
- [
-  "B14 the bottom edge's cursor a column's",
-  "draw.js",
-  "h(EDGE_GRIP).cursor_row_resize()",
-  "h(EDGE_GRIP).cursor_col_resize()"
- ],
- [
-  "B15 the bottom edge's press drags the width",
-  "draw.js",
-  "act.edgeDown(e, cx, \"h\")",
-  "act.edgeDown(e, cx)"
  ],
  [
   "H1 no window observers during a HEAP drag",

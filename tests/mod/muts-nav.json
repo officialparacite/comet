@@ -764,7 +764,7 @@
  [
   "W20 a pane's Inspector over the map with nothing picked",
   "main.js",
-  "if (!this.paneInsp()) return div().id(\"comet-insp-none\")",
+  "if (!r) return div().id(\"comet-insp-none\")",
   "if (false) return div().id(\"comet-insp-none\")"
  ],
  [
@@ -788,7 +788,7 @@
  [
   "W24 the pane's Inspector without its ✕",
   "main.js",
-  "{ close: over, edge: true",
+  "{ close: this.form === \"pane\" && !this.paneWide(), edge: true",
   "{ close: false, edge: true"
  ]
 ]

@@ -2,32 +2,32 @@
  [
   "comment only (must survive)",
   "canvas.js",
-  "  // (F3) How wide the part of the map in view is:",
-  "  // (F3) How wide the piece of the map in view is:"
+  "  // (F3, FP1) The part of the map in view:",
+  "  // (F3, FP1) The piece of the map in view:"
  ],
  [
   "F1 Fit in the whole canvas, under a pane's Inspector too",
   "canvas.js",
-  "    const moved = this.set(fitView(L, this.seen(), this.h), cx);\n    this.fitted",
-  "    const moved = this.set(fitView(L, this.w, this.h), cx);\n    this.fitted"
+  "    const moved = this.set(this.fitIn(L), cx);\n    this.fitted = { w: L.w, h: L.h };\n    return moved;",
+  "    const moved = this.set(fitView(L, this.w, this.h), cx);\n    this.fitted = { w: L.w, h: L.h };\n    return moved;"
  ],
  [
   "F2 + and - around the whole canvas's middle",
   "canvas.js",
-  "mid = { x: W / 2, y: this.h / 2 }",
+  "mid = { x: F.x + F.w / 2, y: F.y + F.h / 2 }",
   "mid = { x: this.w / 2, y: this.h / 2 }"
  ],
  [
   "F3 a pick brought into the whole canvas (under the Inspector)",
   "canvas.js",
-  "followView(this.v, r, this.seen(), this.h)",
+  "fromFree(followView(intoFree(this.v, F), r, F.w, F.h), F)",
   "followView(this.v, r, this.w, this.h)"
  ],
  [
   "F4 follow's middle zone and glide by the whole canvas",
   "canvas.js",
-  "    const z = this.v.z, W = this.seen(), H = this.h, G = this.goal(), sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;",
-  "    const z = this.v.z, W = this.w, H = this.h, G = this.goal(), sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;"
+  "    const z = this.v.z, F = this.free(), W = F.w, H = F.h, G = this.goal(), sx = (c.x - G.x) * z - F.x, sy = (c.y - G.y) * z - F.y;",
+  "    const z = this.v.z, F = { x: 0, y: 0, w: this.w, h: this.h }, W = F.w, H = F.h, G = this.goal(), sx = (c.x - G.x) * z - F.x, sy = (c.y - G.y) * z - F.y;"
  ],
  [
   "F5 a comet-list row's click brings nothing into view",
@@ -38,14 +38,8 @@
  [
   "F6 the part in view ignores the Inspector",
   "canvas.js",
-  "  seen() { return Math.max(1, this.w - this.inspCut()); }",
-  "  seen() { return Math.max(1, this.w); }"
- ],
- [
-  "F7 the edge's width written to shared state at every step",
-  "main.js",
-  "      d.w = w;\n    }\n    d.moved = true;",
-  "      d.w = w;\n      setShared(`comet.insp.${this.form}`, { ...this.inspState(), w });\n    }\n    d.moved = true;"
+  "  free() { return freeOf(this.m.panelRect?.() ?? null, this.w, this.h); }",
+  "  free() { return freeOf(null, this.w, this.h); }"
  ],
  [
   "F8 the edge drawn at every step (no frame pacing)",
@@ -60,34 +54,10 @@
   "    if (false) { this.edge.size = size; this.canvas.sized(size, cx); return; }"
  ],
  [
-  "F10 no layout at the edge's release",
-  "main.js",
-  "    if (d.size) this.mapSized(d.size, cx);\n",
-  ""
- ],
- [
-  "F11 nothing written at the edge's release",
-  "main.js",
-  "    else if (d.moved) { const { w: _was, ...rest } = this.inspState(); setShared(",
-  "    else if (false) { const { w: _was, ...rest } = this.inspState(); setShared("
- ],
- [
   "F12 pictures not held while the edge is dragged",
   "canvas.js",
   "this.dragging() || Boolean(this.m.edge) || Date.now()",
   "this.dragging() || Date.now()"
- ],
- [
-  "F13 a held picture not taken at the edge's release",
-  "main.js",
-  "    this.gestureOver(cx);\n    this.showHint(true);\n  }\n  // (U2) The height kept",
-  "    this.showHint(true);\n  }\n  // (U2) The height kept"
- ],
- [
-  "F14 the Inspector beside the map not drawn at its new width",
-  "main.js",
-  "if (this.overMap()) this.over.set_props({ key: this.pk }); else this.side.set_props({ key: this.pk });",
-  "if (this.overMap()) this.over.set_props({ key: this.pk });"
  ],
  [
   "F15 the canvas's normal resize during the edge drag (the map's parts drawn again at every step, a layout when off shape)",

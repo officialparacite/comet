@@ -62,8 +62,8 @@
  [
   "M10 the pane's Inspector not over the canvas",
   "canvas.js",
-  "return cut > 0 && p.x >= this.w - cut && p.y <=",
-  "return cut > 0 && p.x > this.w && p.y <="
+  "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p); }",
+  "  inInsp(p) { const r = this.m.panelRect?.() ?? null; return under(r && { ...r, x: r.x + r.w }, p); }"
  ],
  [
   "M11 the nesting control not over the canvas",
@@ -96,12 +96,6 @@
   "    const at = this.local(e);\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    this.stopGlide();\n    const base = this.ahead ?? this.v, p = at"
  ],
  [
-  "M16 the Inspector over the map in the layout too",
-  "canvas.js",
-  "  inInsp(p) { const cut = this.inspCut(); return",
-  "  inInsp(p) { const cut = this.inspCut() || (this.m.paneInspW?.() ?? 0); return"
- ],
- [
   "M17 the owner's move keeps the view fitted",
   "canvas.js",
   "    this.v = n;\n    this.fitted = null;",
@@ -116,14 +110,14 @@
  [
   "M19 a resize not fitted again",
   "canvas.js",
-  "      if (this.fresh || this.fitted) { this.v = fitView(L, W, h);",
-  "      if (this.fresh) { this.v = fitView(L, W, h);"
+  "      if (this.fresh || this.fitted) { this.v = this.fitIn(L, F);",
+  "      if (this.fresh) { this.v = this.fitIn(L, F);"
  ],
  [
   "M20 the owner's Fit not kept",
   "canvas.js",
-  "    const moved = this.set(fitView(L, this.seen(), this.h), cx);\n    this.fitted = { w: L.w, h: L.h };",
-  "    const moved = this.set(fitView(L, this.seen(), this.h), cx);"
+  "    const moved = this.set(this.fitIn(L), cx);\n    this.fitted = { w: L.w, h: L.h };\n    return moved;",
+  "    const moved = this.set(this.fitIn(L), cx);\n    return moved;"
  ],
  [
   "M21 a forgotten view written again",
@@ -140,14 +134,14 @@
  [
   "M24 the canvas sized before the layout",
   "main.js",
-  "    if (Math.abs(w - this.mapW) >= 1) {\n      this.mapW = w;",
-  "    this.canvas.sized(size, cx);\n    if (Math.abs(w - this.mapW) >= 1) {\n      this.mapW = w;"
+  "    const wider = Math.abs(w - this.mapW) >= 1;\n    this.mapW = w;",
+  "    this.canvas.sized(size, cx);\n    const wider = Math.abs(w - this.mapW) >= 1;\n    this.mapW = w;"
  ],
  [
   "M25 the map's size not told to the canvas",
   "main.js",
-  "    this.canvas.sized(size, cx);\n  }\n  // (M2) Room for the strip",
-  "  }\n  // (M2) Room for the strip"
+  "      laid = true;\n    }\n    this.canvas.sized(size, cx);",
+  "      laid = true;\n    }"
  ],
  [
   "M26 the strip's ties off by the gap above it",
@@ -326,19 +320,19 @@
  [
   "M57 the controls planned under a pane's Inspector",
   "canvas.js",
-  "    return corners(this.w - this.inspCut(), this.h, n);",
+  "    return corners(s.x1 - s.x0, this.h, n);",
   "    return corners(this.w, this.h, n);"
  ],
  [
   "M58 the zoom control drawn under the Inspector",
   "canvas.js",
-  ".right(CTRL_IN + this.inspCut())",
+  ".right(CTRL_IN + this.w - this.span().x1)",
   ".right(CTRL_IN)"
  ],
  [
   "M59 the moved zoom control's spot not kept off the map",
   "canvas.js",
-  "right = this.w - this.inspCut() - CTRL_IN;",
+  "right = this.span().x1 - CTRL_IN;",
   "right = this.w - CTRL_IN;"
  ],
  [
