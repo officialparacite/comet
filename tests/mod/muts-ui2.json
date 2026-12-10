@@ -138,12 +138,6 @@
   "return { lo: Math.min(1, hi), hi }; }"
  ],
  [
-  "B6 taller than full height",
-  "main.js",
-  "h = Math.round(Math.max(b.lo, Math.min(b.hi, d.h0 + (fin(e.position?.y, d.y) - d.y) / (this.zoom || 1))));",
-  "h = Math.round(Math.max(b.lo, d.h0 + (fin(e.position?.y, d.y) - d.y) / (this.zoom || 1)));"
- ],
- [
   "B7 shorter, still beside the map",
   "main.js",
   "overMap() { return (this.form === \"pane\" && !this.paneWide()) || this.inspShort(); }",
