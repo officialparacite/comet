@@ -110,12 +110,21 @@ export function unseenAlerts(pic) {
 // Programs' own files (outside places only; never one with an alert, nor a sensitive one: they stay boxes): {own: Map
 // circle id -> {count, paths}, folded: Set of paths}. The Try switch `own` off (shared comet.try; ON false): none
 // folded, they're boxes.
+// ((Merge 7b, review 6) The processes' files indexed by path once per set, only those paths an outside place has: who
+// has each, in the processes' order, so a box's lookup is the index's and not a scan of every process's files (a
+// busy build's 90 rustc circles with 50 files each and 110 outside places: ~37 ms a set in Herdr's engine, scanning).)
 function ownFiles(pic, procs, byId, on, allAlertPaths) {
   const own = new Map(), folded = new Set();
-  for (const e of on ? pic.outside ?? [] : []) {
-    if (!e || typeof e.path !== "string" || e.sensitive || allAlertPaths.has(e.path)) continue;
+  const outs = on ? (pic.outside ?? []).filter(e => e && typeof e.path === "string" && !e.sensitive && !allAlertPaths.has(e.path)) : [];
+  if (!outs.length) return { own, folded };
+  const has = new Map(outs.map(e => [e.path, []]));
+  for (const pr of procs) for (const f of pr.files ?? []) {
+    const list = Array.isArray(f) ? has.get(f[0]) : undefined;
+    if (list && list[list.length - 1] !== pr.id) list.push(pr.id);
+  }
+  for (const e of outs) {
     const ids = new Set((Array.isArray(e.who) ? e.who : []).map(w => Array.isArray(w) ? w[0] : null).filter(id => byId.has(id)));
-    for (const pr of procs) if ((pr.files ?? []).some(f => Array.isArray(f) && f[0] === e.path)) ids.add(pr.id);
+    for (const id of has.get(e.path)) ids.add(id);
     let mine = false;
     for (const id of ids) {
       if (!ownedBy(e.path, namesOf(byId.get(id)))) continue;

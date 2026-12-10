@@ -8365,7 +8365,85 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     }
     said.words = n;
   }
-  pass(`(merge 7b) a search that never ends refused after GO_ON_PASSES (${FL.GO_ON_PASSES}) passes: ${said.refused} in Herdr's engine; a refused pattern's words whole on the hint line, a long pattern shortened in the middle so what the map shows stays (${said.words} cases: 600 and 1600 px, in a pane and in the layout, with and without a last good one, typing and with the pointer on the search)`);
+  // 3. The processes' files indexed by path once per set (review 6's finding 1c): the own-files fold reads each process's
+  // files once, not once an outside place (the busy build with 50 files a rustc and 100 outside boxes, the files read
+  // through a counter); and every visible set the same as with the scan it replaced (view.js with ownFiles the scan
+  // again, a copy in a folder of its own), comets, dim ones, boxes drawn and lit, fades, the own counts and their paths
+  // in order, the folded, the matches and the alerts' comets and boxes, on every saved picture, the made ones, the busy
+  // builds, and pictures with an alerted, a sensitive and a shared own file, under each filter.
+  {
+    const files90 = (n = 90) => {
+      const B = busy(n), at = B.at ?? 0;
+      B.procs.forEach((pr, i) => { if (i >= B.procs.length - n) pr.files = Array.from({ length: 50 }, (_, j) => [`target/debug/deps/lib${i}_${j}.rlib`, "read", at - j]); });
+      for (let j = 0; j < 100; j++) B.outside.push({ path: `/opt/sdk/lib/part${j}.a`, did: "read", last: at - j, who: [[`${7000 + (j % n)}@1`, "read", 1, at - j]] });
+      return B;
+    };
+    const B = files90();
+    let reads = 0;
+    for (const pr of B.procs) { const f = pr.files; Object.defineProperty(pr, "files", { get() { reads++; return f; }, enumerable: true, configurable: true }); }
+    const s0 = V.visibleSet(B, { now: B.at, own: true });
+    const outs = B.outside.length;
+    assert(reads <= B.procs.length && s0.folded instanceof Set, `the fold reads each process's files once a set: ${reads} reads for ${B.procs.length} processes and ${outs} outside places (the scan: ${B.procs.length * outs})`);
+    said.reads = `${reads} reads for ${B.procs.length} processes and ${outs} outside places`;
+    // (The scan, as view.js had it before merge 7b.)
+    const SCAN = `function ownFiles(pic, procs, byId, on, allAlertPaths) {
+  const own = new Map(), folded = new Set();
+  for (const e of on ? pic.outside ?? [] : []) {
+    if (!e || typeof e.path !== "string" || e.sensitive || allAlertPaths.has(e.path)) continue;
+    const ids = new Set((Array.isArray(e.who) ? e.who : []).map(w => Array.isArray(w) ? w[0] : null).filter(id => byId.has(id)));
+    for (const pr of procs) if ((pr.files ?? []).some(f => Array.isArray(f) && f[0] === e.path)) ids.add(pr.id);
+    let mine = false;
+    for (const id of ids) {
+      if (!ownedBy(e.path, namesOf(byId.get(id)))) continue;
+      mine = true;
+      const x = own.get(id) ?? own.set(id, { count: 0, paths: [] }).get(id);
+      x.count++;
+      x.paths.push(e.path);
+    }
+    if (mine) folded.add(e.path);
+  }
+  return { own, folded };
+}
+`;
+    const src = readFileSync(join(MOD, "view.js"), "utf8"), a = src.indexOf("function ownFiles("), b = a < 0 ? -1 : src.indexOf("\n}\n", a);
+    assert(a > 0 && b > a, "(view.js's ownFiles found)");
+    const dir = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-scan."));
+    let S2;
+    try {
+      writeFileSync(join(dir, "view.js"), src.slice(0, a) + SCAN + src.slice(b + 3));
+      writeFileSync(join(dir, "rx.js"), readFileSync(join(MOD, "rx.js"), "utf8"));
+      S2 = await import(pathToFileURL(join(dir, "view.js")).href);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    const canon = v => v === null ? null : JSON.stringify({ procs: [...v.procs].sort(), dim: [...v.dim].sort(), boxes: v.boxes ? [...v.boxes] : null, lit: v.lit ? [...v.lit] : null,
+      fade: [...v.fade], own: [...v.own], folded: [...v.folded], packed: v.packed, matches: v.matches, found: v.found ? [...v.found] : null });
+    // Pictures with an alerted own file, a sensitive one, and one file two programs share (each folds its own).
+    const own3 = () => {
+      const P = JSON.parse(JSON.stringify(FAM)), at = P.at ?? 0, [a1, a2] = P.procs;
+      a1.name = "kiro-cli"; a2.name = "node";
+      a1.files = [...(a1.files ?? []), ["~/.kiro/logs/a.log", "write", at], ["~/.kiro/secret", "read", at], ["~/.node/x.json", "read", at]];
+      a2.files = [...(a2.files ?? []), ["~/.node/x.json", "read", at], ["~/.kiro/logs/a.log", "read", at]];
+      P.outside = [...(P.outside ?? []), { path: "~/.kiro/logs/a.log", did: "write", last: at, who: [[a1.id, "write", 1, at]] }, { path: "~/.kiro/secret", did: "read", last: at, sensitive: true },
+        { path: "~/.node/x.json", did: "read", last: at }, { path: "~/.kiro/alerted", did: "read", last: at, who: [[a1.id, "read", 1, at]] }];
+      P.alerts = [...(P.alerts ?? []), { proc: a2.id, path: "~/.kiro/alerted", at, kind: "secret" }];
+      P.unseen = 1;
+      return P;
+    };
+    const names = readdirSync(join(REPO, "tests/mod/pictures")).filter(f => f.endsWith(".json")).map(f => f.slice(0, -5));
+    const pics = [...names.map(n => [n, picture(n)]), ["big", big()], ["deep", deep()], ["busy", busy()], ["busy+files", files90()], ["busy+files 250", files90(250)], ["own files", own3()]];
+    const opts = [{}, { find: "rustc" }, { find: "cargo|nvim|kiro" }, { kinds: ["write"] }, { count: 1 }, { whole: true }, { own: false }, { places: "packed" }, { find: "rustc", count: 2, whole: true },
+      { track: "p1t" }, { life: null }, { rank: "recent", count: 3 }];
+    let n = 0, folds = 0, alerts = 0;
+    for (const [name, P] of pics) for (const o of opts) {
+      const O = { now: P.at ?? 0, ...o }, x = V.visibleSet(P, O), y = S2.visibleSet(P, O);
+      assert.equal(canon(x), canon(y), `${name} ${JSON.stringify(o)}: the same visible set as with the scan`);
+      n++; folds += x?.folded?.size ?? 0;
+      for (const al of V.unseenAlerts(P)) { if (x && al.proc && P.procs.some(pr => pr.id === al.proc)) assert(x.procs.has(al.proc) && y.procs.has(al.proc), `${name}: the alert's comet in both`); if (x?.boxes && al.path) assert(x.boxes.has(al.path) && y.boxes.has(al.path), `${name} ${JSON.stringify(o)}: the alert's box in both`); alerts++; }
+    }
+    const O3 = V.visibleSet(own3(), { now: FAM.at ?? 0 });
+    assert(O3.folded.has("~/.kiro/logs/a.log") && O3.folded.has("~/.node/x.json") && !O3.folded.has("~/.kiro/secret") && !O3.folded.has("~/.kiro/alerted") && O3.boxes.has("~/.kiro/alerted"), `(own files: the log and the shared file folded, the sensitive and the alerted ones boxes: ${JSON.stringify([...O3.folded])})`);
+    said.same = `${n} sets on ${pics.length} pictures (${folds} folded files, ${alerts} alerts)`;
+  }
+  pass(`(merge 7b) a search that never ends refused after GO_ON_PASSES (${FL.GO_ON_PASSES}) passes: ${said.refused} in Herdr's engine; a refused pattern's words whole on the hint line, a long pattern shortened in the middle so what the map shows stays (${said.words} cases: 600 and 1600 px, in a pane and in the layout, with and without a last good one, typing and with the pointer on the search); the processes' files indexed by path once a set (${said.reads}), every visible set as with the scan (${said.same})`);
 }
 
 console.log(`\n${passed} sections passed`);
