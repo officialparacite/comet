@@ -3745,27 +3745,27 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   w.h.sharedWrites = [];
   await w.key("i", { key_char: "i" });
   await w.frame();
-  assert(!w.byId("comet-insp") && w.h.shared.get("comet.insp.layout") === false, "i hides it");
+  assert(!w.byId("comet-insp") && w.h.shared.get("comet.insp.layout")?.shown === false, "i hides it");
   assert(JSON.stringify(w.byId("top-insp").ops.find(o => o[0] === "bg")) !== lit, "its button no longer lit");
   const body = w.byId("comet-body");
   assert.equal(body.kidsResolved.length, 1, "the map alone in the body: it takes the Inspector's room");
   await w.click("top-insp");
   await w.frame();
-  assert(w.byId("comet-insp") && w.h.shared.get("comet.insp.layout") === true, "the button shows it again");
-  assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp")).map(x => x[1]), [false, true], "written only when it changes");
+  assert(w.byId("comet-insp") && w.h.shared.get("comet.insp.layout")?.shown === true, "the button shows it again");
+  assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp")).map(x => x[1]), [{ shown: false }, { shown: true }], "written only when it changes");
   // Kept for the next copy of the form, the pane's apart.
   await w.key("i", { key_char: "i" });
-  const w2 = await world({ pics: [FAM], claim: true, shared: { "comet.insp.layout": false } });
+  const w2 = await world({ pics: [FAM], claim: true, shared: { "comet.insp.layout": { shown: false } } });
   assert(!w2.byId("comet-insp"), "the next copy: hidden as it was left");
   noErrors(w2);
   // A pane's: hidden at first; a click shows it (written once, however many clicks), apart from the layout's.
-  const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", shared: { ...B1TOK(), "comet.insp.layout": false } });
+  const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", shared: { ...B1TOK(), "comet.insp.layout": { shown: false } } });
   assert(!wp.byId("comet-insp"), "a pane's hidden at first");
   wp.h.sharedWrites = [];
   await wp.click("file:src/b.rs");
   await wp.click("file:src/a.rs");
-  assert(wp.byId("comet-insp") && wp.h.shared.get("comet.insp.layout") === false, "a click shows it, the layout's choice apart");
-  assert.deepEqual(wp.h.sharedWrites.filter(x => x[0] === "comet.insp.pane").map(x => x[1]), [true], "written once");
+  assert(wp.byId("comet-insp") && wp.h.shared.get("comet.insp.layout")?.shown === false, "a click shows it, the layout's choice apart");
+  assert.deepEqual(wp.h.sharedWrites.filter(x => x[0] === "comet.insp.pane").map(x => x[1]), [{ shown: true }], "written once");
   noErrors(wp);
 }
 {
@@ -4458,10 +4458,10 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.frame();
   await w.frame();
   // (B1) The Inspector stays as the owner set it (shared comet.insp.pane): the pick gone, it shows the space.
-  assert(!m.sel && w.byId("comet-insp") && w.h.shared.get("comet.insp.pane") === true, "the pick gone: the Inspector shows the space");
+  assert(!m.sel && w.byId("comet-insp") && w.h.shared.get("comet.insp.pane")?.shown === true, "the pick gone: the Inspector shows the space");
   await w.key("i", { key_char: "i" });
   await w.key("j");
-  assert(m.sel && !w.byId("comet-insp") && w.h.shared.get("comet.insp.pane") === false, "i hid it: the next j picks without it");
+  assert(m.sel && !w.byId("comet-insp") && w.h.shared.get("comet.insp.pane")?.shown === false, "i hid it: the next j picks without it");
   noErrors(w);
 }
 {
@@ -8361,6 +8361,116 @@ const U1 = {};
   assert(pn.n >= 6 && pn.edges.has("top"), `a pane: lines out of view checked (${pn.n}, ${[...pn.edges]})`);
   noErrors(p);
   pass(`(U1) the lines in both forms: a pane's drawn over its Inspector, out of each row's dot leftward across its left padding; a line to a head out of view ends on the map's top, bottom or left, the one nearest the head (${lay.n} in the layout, ${pn.n} in a pane, over five views), its point toward the head, and never runs along the Inspector's edge (within 20 px of its side, within 50 px of its row's height)`);
+}
+
+// ---- (U1) the Inspector resizes (the owner: "inspector is not resizable") and folds (his "inspector should have a toggle
+// ---- to toggle it"): its left edge drags it wider or narrower in both forms, within 260 px and 60% of the monitor's width
+// ---- (the layout's map keeps its least), kept per form in shared comet.insp.<form> = {shown, w}; a double-click on the
+// ---- edge gives the default width back; a chevron on its left edge folds it away, a tab at the map's right edge brings
+// ---- it back; cues on them, words on the hint line ----
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), Dr = w.mod.draw, L = w.mod.look;
+  await w.frame();
+  const w0 = m.inspW(), hint = () => [text(w.byId("hint-text")), text(w.byId("comet-hint"))].join(" | ");
+  const edge = w.byId("insp-edge");
+  assert(edge && has(edge, "cursor_col_resize") && opv(edge, "left") === 0 && has(edge, "h_full") && !text(edge), "its left edge: a strip with the resize cursor, no words");
+  await w.hover("insp-edge");
+  assert(/drag it to make the Inspector wider or narrower/.test(hint()) && /double-click\s+its default width/.test(hint()), `the hint line says what the edge does (${hint()})`);
+  await w.hover("insp-edge", false);
+  // A drag: the width follows the pointer (the Inspector is on the right: left is wider), kept as it goes.
+  assert(!w.byId("comet-inspector").handlers.on_window_mouse_move, "no window observers before a press");
+  await w.press("insp-edge");
+  const drag = async x => { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x }, pressed_button: "left", modifiers: {} }); await w.frame(); };
+  // (w.press sends x 0: the drag starts there.)
+  await drag(-100);
+  assert.equal(w.h.shared.get("comet.insp.layout")?.w, Math.round(w0 + 100), "100 px left: 100 px wider, kept in comet.insp.layout's w");
+  assert.equal(opv(w.byId("comet-insp"), "w"), m.inspW(), "the Inspector drawn at it");
+  assert(near(m.inspW(), w0 + 100, 0.5), `as wide as dragged (${m.inspW()})`);
+  // The map follows (Herdr tells the map's new size), and the lines from the rows with it.
+  await w.resize(1800, 1100);
+  const cv = m.canvas;
+  assert(near(cv.w, 1800 - m.inspW() - 2 * L.EDGE - L.GAP, 0.6), `the map narrower by as much (${cv.w})`);
+  const l0 = m.linesDrawn?.[0], r0 = m.D.procs.findIndex(p => p.id === l0?.id);
+  assert(l0 && near(l0.s.x, L.EDGE + cv.w + L.GAP + Dr.listDotX(m.D.procs[r0].depth) - 7 * U, 1e-6), "the lines leave the rows where they are now");
+  // Its bounds: 60% of the monitor's width at most (here the map's least isn't the limit), 260 px at least.
+  await drag(-5000);
+  assert.equal(m.inspW(), Math.round(1800 * 0.6), `60% of the monitor's width at most (${m.inspW()})`);
+  await drag(5000);
+  assert.equal(m.inspW(), 260, `260 px at least (${m.inspW()})`);
+  // (Narrow: the map keeps its least before 60%.)
+  const b = (W => { const was = m.winW; m.winW = W; const r = m.inspBounds(); m.winW = was; return r; })(900);
+  assert.equal(b.hi, 900 - L.MAP_MIN - 3 * L.EDGE, `900 px wide: the map keeps its ${L.MAP_MIN} px (${b.hi})`);
+  // The release: the window's moves left alone again; a move with no button held ends it too.
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 5000 } });
+  await w.frame();
+  assert(!m.edge && !w.byId("comet-inspector").handlers.on_window_mouse_move, "the release ends the drag");
+  await w.press("insp-edge");
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -50 }, modifiers: {} });
+  await w.frame();
+  assert(!m.edge && m.inspW() === 260, "a move with no button held ends it, the width as it was");
+  // A double-click on the edge: the default width back, the key gone (no old shape kept).
+  await w.click("insp-edge", 2);
+  assert(near(m.inspW(), w0, 1e-9) && !("w" in (w.h.shared.get("comet.insp.layout") ?? {})) && w.h.shared.get("comet.insp.layout")?.shown !== false, "a double-click: the default width");
+  assert(/default width/.test(hint()), `said (${hint()})`);
+  // Kept for the next copy of the form; the old boolean shape is no shape at all (the layout's shown, as when absent).
+  const w2 = await world({ pics: [FAM], claim: false, shared: { "comet.insp.layout": { shown: true, w: 600 } } });
+  assert.equal(w2.monitor().inspW(), 600, "the next copy: as wide as it was left");
+  assert.equal(opv(w2.byId("comet-insp"), "w"), 600, "drawn so");
+  noErrors(w2);
+  const w3 = await world({ pics: [FAM], claim: false, shared: { "comet.insp.layout": false } });
+  assert(w3.byId("comet-insp") && near(w3.monitor().inspW(), w0, 1e-9), "an old true/false is read as nothing set");
+  noErrors(w3);
+  // The chevron on its left edge, level with its title: folds it away; the tab at the map's right edge brings it back.
+  const w4 = await world({ pics: [FAM], claim: false }), m4 = w4.monitor();
+  await w4.frame();
+  const fold = w4.byId("insp-fold");
+  assert(fold && opv(fold, "left") === 0 && near(opv(fold, "top"), Dr.FOLD_TOP, 1e-9) && !text(fold) && fold.kids.some(k => k?.kind === "svg"), "a chevron on its left edge: a cue, no words");
+  assert(!w4.byId("insp-tab"), "no tab while it shows");
+  await w4.hover("insp-fold");
+  assert(/Fold the Inspector away/.test(text(w4.byId("hint-text"))), `the hint line says it (${text(w4.byId("hint-text"))})`);
+  await w4.click("insp-fold");
+  assert(!w4.byId("comet-insp") && w4.h.shared.get("comet.insp.layout")?.shown === false, "the chevron folds it away (the map takes its room)");
+  const tab = w4.byId("insp-tab"), mapKids = w4.byId("comet-map").kidsResolved;
+  assert(tab && mapKids.includes(tab) && opv(tab, "right") === 0 && !text(tab) && tab.kids.some(k => k?.kind === "svg"), "folded: a tab at the map's right edge, a cue, no words");
+  await w4.hover("insp-tab");
+  assert(/Bring the Inspector back out/.test(text(w4.byId("hint-text"))), "its words on the hint line");
+  // (A second's tick keeps the tab's words: its hover isn't dropped with the Inspector's.)
+  await w4.frame(1000);
+  assert(/Bring the Inspector back out/.test(text(w4.byId("hint-text"))), "kept over the clock's tick");
+  await w4.click("insp-tab");
+  assert(w4.byId("comet-insp") && !w4.byId("insp-tab") && w4.h.shared.get("comet.insp.layout")?.shown === true, "the tab brings it back");
+  await w4.key("i", { key_char: "i" });
+  assert(!w4.byId("comet-insp") && w4.byId("insp-tab"), "i still folds it");
+  await w4.click("top-insp");
+  assert(w4.byId("comet-insp"), "and the top bar's button still brings it");
+  noErrors(w4);
+  // A pane: its Inspector over the map drags and folds too, its width its own (the layout's apart).
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.layout": { shown: true, w: 700 } } });
+  const pm = p.monitor();
+  assert(p.byId("insp-tab") && !p.byId("comet-insp"), "a pane's hidden at first: its tab at the map's right edge");
+  await p.click("insp-tab");
+  const pw0 = pm.paneInspW();
+  assert(p.byId("comet-insp") && near(pw0, Math.min(L.INSP_W, pm.mapW), 1e-9), `shown, at its own default width (${pw0}), not the layout's 700`);
+  await p.press("insp-edge");
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -80 }, pressed_button: "left", modifiers: {} });
+  await p.frame();
+  assert(near(pm.paneInspW(), Math.round(pw0 + 80), 1e-9) && p.h.shared.get("comet.insp.pane")?.w === Math.round(pw0 + 80) && p.h.shared.get("comet.insp.layout").w === 700, "a pane's drag: its own width, the layout's kept");
+  assert.equal(opv(p.byId("comet-insp"), "w"), pm.paneInspW(), "drawn at it over the map");
+  assert(near(pm.canvas.inspCut(), pm.paneInspW(), 1e-9), "the corner controls share what it leaves of the map");
+  const left = pm.canvas.w - pm.paneInspW(), l1 = pm.linesDrawn?.[0], i1 = pm.D.procs.findIndex(r => r.id === l1?.id);
+  assert(l1 && near(l1.s.x, left + Dr.listDotX(pm.D.procs[i1].depth) - 7 * U, 1e-6), "its lines leave the rows where they are now");
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -5000 }, pressed_button: "left", modifiers: {} });
+  await p.frame();
+  assert(near(pm.paneInspW(), Math.min(pm.winW * 0.6, pm.mapW), 0.5), `a pane's at most 60% of the monitor's width and the map (${pm.paneInspW()})`);
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0 } });
+  await p.frame();
+  await p.click("insp-fold");
+  assert(!p.byId("comet-insp") && p.byId("insp-tab") && p.h.shared.get("comet.insp.pane")?.shown === false, "a pane's chevron folds it away");
+  noErrors(p);
+  pass(`(U1) the Inspector resizes and folds: its left edge drags it in both forms (the width kept in comet.insp.<form>'s w as it goes, ${w0} px by default in the layout, 260 px at least, 60% of the monitor's width at most, the layout's map its ${L.MAP_MIN} px), the map and the lines following; a double-click on the edge gives the default width back; a chevron on its left edge folds it away and a tab at the map's right edge brings it back (i and the top bar's button too); words only on the hint line`);
 }
 
 console.log(`\n${passed} sections passed`);

@@ -999,6 +999,17 @@ export function inspector(D, act, w, o = {}) {
   let el = v_flex().id("comet-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(FRAME_BG).border(1.5 * U).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(v_flex().id("insp-scroll").size_full().overflow_y_scroll().px(20 * U).py(14 * U).gap(2 * U).children(kids));
+  // (U1) Its left edge drags it wider or narrower (a double-click: the default width), the window's moves followed
+  // while a drag goes on; a chevron on it, level with the title, folds it away. Cues here, words on the hint line.
+  if (o.edge) {
+    el = el.child(div().id("insp-edge").absolute().left(0).top(0).w(EDGE_GRIP).h_full().cursor_col_resize().hover(st => st.bg(alpha(MUTED, 0.18)))
+      .on_hover((on, cx) => act.hover({ id: "insp-edge", kind: "insp-edge" }, 3, on, cx)).on_mouse_down("left", (e, cx) => act.edgeDown(e, cx)).on_click((_e, cx) => act.edgeUp(cx)))
+      .child(h_flex().id("insp-fold").absolute().left(0).top(FOLD_TOP).w(FOLD_W).h(FOLD_H).rounded_r(6 * U).items_center().justify_center().cursor_pointer()
+        .bg(alpha(FRAME_STROKE, 0.5)).hover(st => st.bg(RAISED)).child(svg(ICON.chevron).size(12 * U).text_color(MUTED))
+        .on_hover((on, cx) => act.hover({ id: "insp-fold", kind: "insp-fold" }, 4, on, cx))
+        .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.hideInsp(cx)));
+    if (o.dragging) el = el.on_window_mouse_move((e, cx) => act.edgeMove(e, cx)).on_window_mouse_up("left", (_e, cx) => act.edgeUp(cx));
+  }
   // (A pane's Inspector comes over the map: its ✕ hides it, as Esc does.)
   if (o.close) el = el.child(h_flex().id("insp-close").absolute().right(10 * U).top(10 * U).size(26 * U).rounded(6 * U).items_center().justify_center()
     .cursor_pointer().bg(alpha(FRAME_BG, 0.92)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
@@ -1007,6 +1018,14 @@ export function inspector(D, act, w, o = {}) {
     .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.hideInsp(cx)));
   return el;
 }
+
+// (U1) The Inspector's edge strip and its chevron (on its left edge, level with its title), and the tab at the map's right
+// edge that brings a folded Inspector back (its chevron pointing back), at the same height.
+export const EDGE_GRIP = 6 * U, FOLD_W = 16 * U, FOLD_H = 26 * U, FOLD_TOP = 14 * U + 13 * U;
+export const inspTab = act => h_flex().id("insp-tab").absolute().right(0).top(FOLD_TOP).w(FOLD_W).h(FOLD_H).rounded_l(6 * U).items_center().justify_center()
+  .cursor_pointer().bg(alpha(FRAME_BG, 0.92)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED)).child(svg(ICON.left).size(12 * U).text_color(MUTED))
+  .on_hover((on, cx) => act.hover({ id: "insp-tab", kind: "insp-tab" }, 3, on, cx))
+  .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.showInsp(cx));
 
 // ---------------------------------------------------------------- the strip "elsewhere" and the nesting's control
 
