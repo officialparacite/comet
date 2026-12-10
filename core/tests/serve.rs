@@ -593,6 +593,25 @@ fn serve_takes_only_the_owners_own_plain_settings_files() {
     assert!(f.next(&["--wait", "0"])["procs"].is_array(), "serve answers");
     assert!(!f.log().contains(&f.config.display().to_string()), "no path logged: {}", f.log());
     assert!(f.stop().success(), "TERM ends it");
+    // always.json others can change: refused as settings.json is. And as
+    // serve starts: comet's defaults, said the same way.
+    let always = f.config.join("always.json");
+    std::fs::remove_file(&always).unwrap();
+    std::fs::write(&always, "{\"spaces\": [\"sp1\"]}\n").unwrap();
+    chmod(&always, 0o666);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&path, "{\"kinds\": [\"close\"]}\n").unwrap();
+    chmod(&path, 0o646);
+    f.start();
+    assert_eq!(why(&f, "settings_why"), "settings.json can be changed by other accounts (mode 646)");
+    assert_eq!(why(&f, "always_why"), "always.json can be changed by other accounts (mode 666)");
+    assert!(!on(&f), "comet's defaults");
+    wait_for("Herdr read", Duration::from_secs(10), || f.status()["spaces"].as_array().is_some_and(|a| !a.is_empty()));
+    assert_eq!(f.status()["spaces"][0]["always"], false, "{}", f.status());
+    chmod(&always, 0o600);
+    wait_for("always.json taken", Duration::from_secs(5), || why(&f, "always_why").is_null());
+    assert_eq!(f.status()["spaces"][0]["always"], true);
+    assert!(f.stop().success());
 }
 
 /// Without HOME, or with $COMET_CONFIG empty, settings are never written
