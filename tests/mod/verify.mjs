@@ -12625,10 +12625,16 @@ const fp1Lines = (w, what) => {
   }
   // Another copy (or the settings window) writes 40% and 30%: within one frame every fill lets it through, nothing else
   // drawn changes, nothing is laid out, the monitor writes nothing.
-  const writes0 = w.h.sharedWrites.length;
+  const writes0 = w.h.sharedWrites.length, props0 = w.h.setProps.length;
   S.setShared("comet.see.nodes", 0.4); S.setShared("comet.see.panels", 0.3);
   await w.frame(); await w.frame(16);
   const T1 = w.tree(), D1 = diff(T0, T1, "40% / 30%");
+  // (Herdr draws only the roots again on a shared write; the stub draws every view that read any shared value, so a
+  // part left out would still look drawn here: each part with a fill is handed its props again, as Herdr needs.)
+  const handed = new Set(w.h.setProps.slice(props0));
+  for (const [what, e] of [["the map", m.map], ["the world", m.mapPart?.world], ["the top bar", m.top], ["the Inspector", m.insp], ["the nest box", m.nest], ["the hint line", m.hint],
+    ["the kinds menu", m.kinds], ["the mark's and dock's menus", m.menuPart], ["the Look menu", m.lookPart], ["the strip", m.strip]])
+    assert(e && handed.has(e.view), `${what} drawn again on the change`);
   assert(m.L === L0, "nothing laid out: only colours change");
   assert.deepEqual(w.h.sharedWrites.slice(writes0).map(x => x[0]), ["comet.see.nodes", "comet.see.panels"], "the monitor writes nothing itself");
   const L = m.L, nodeIds = new Set(["frame", "band", ...L.cards.map(c => c.id), ...L.boxes.map(b => b.id), ...L.oboxes.map(b => b.id)]);
