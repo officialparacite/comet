@@ -86,8 +86,8 @@
  [
   "F19 follow pulls the view back during a row's hover",
   "canvas.js",
-  "    if (this.m.place) return false;\n    const c = this.aimAt",
-  "    const c = this.aimAt"
+  "    if (this.m.place) return false;\n    // ((UX1) And while",
+  "    // ((UX1) And while"
  ],
  [
   "F20 a view a row's place brought kept as the space's",

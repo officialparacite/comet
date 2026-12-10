@@ -170,8 +170,8 @@
  [
   "W28 closed: the glide goes on stepping",
   "canvas.js",
-  "    if (this.m.closed) { this.stopGlide(); return; }\n    if (g.to.z",
-  "    if (g.to.z"
+  "    if (this.m.closed) { this.stopGlide(); return; }\n    // ((UX1) A comet row's spread",
+  "    // ((UX1) A comet row's spread"
  ],
  [
   "W29 a new picture's layout lets a glide's target off the map",
@@ -188,8 +188,8 @@
  [
   "W31 a mark moved leaves the old space's glide going",
   "canvas.js",
-  "this.keptZ = null; this.stopGlide(); }",
-  "this.keptZ = null; }"
+  "this.keptZ = null; this.stopGlide();\n",
+  "this.keptZ = null;\n"
  ],
  [
   "W32 a pinch doesn't stop a glide",

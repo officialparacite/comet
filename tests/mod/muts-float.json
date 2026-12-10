@@ -68,8 +68,8 @@
  [
   "P12 the right side's line from the left",
   "main.js",
-  "x: side === \"l\" ? P.x + listDotX(p.depth) - 7 * U : P.x + P.w - ROW_OUT, y });",
-  "x: P.x + listDotX(p.depth) - 7 * U, y });"
+  "x: side === \"l\" ? P.x + listDotX(p.depth) - 7 * U : P.x + P.w - ROW_OUT, y, side });",
+  "x: P.x + listDotX(p.depth) - 7 * U, y, side });"
  ],
  [
   "P13 its place written at every step of a drag",

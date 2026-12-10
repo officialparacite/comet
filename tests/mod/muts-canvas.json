@@ -704,7 +704,7 @@
  [
   "no light",
   "canvas.js",
-  "    return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();",
+  "    return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null, many) ?? div();",
   "    return div();"
  ],
  [
@@ -890,8 +890,8 @@
  [
   "the picked circle under the rest (drawn) (replanted A2a)",
   "draw.js",
-  "  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab));\n  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab));",
-  "  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab));\n  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab));"
+  "  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab, ring));\n  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring));",
+  "  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring));\n  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab, ring));"
  ],
  [
   "a folded folder not lit",
@@ -902,14 +902,14 @@
  [
   "a sensitive box lit gray",
   "draw.js",
-  "      .border_color(box && it.sensitive ? SENS_TEXT : MUTED));",
-  "      .border_color(MUTED));"
+  "    .border_color(box && it.sensitive ? SENS_TEXT : MUTED);\n}",
+  "    .border_color(MUTED);\n}"
  ],
  [
   "the light at 100% always",
   "draw.js",
-  "kids.push(div().id(\"map-light\").absolute().left(it.x * z).top(it.y * z)",
-  "kids.push(div().id(\"map-light\").absolute().left(it.x).top(it.y * z)"
+  "return div().id(id).absolute().left(it.x * z).top(it.y * z)",
+  "return div().id(id).absolute().left(it.x).top(it.y * z)"
  ],
  [
   "- zooms in (keys)",

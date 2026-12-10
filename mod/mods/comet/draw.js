@@ -395,12 +395,16 @@ export function tagRect(c, z = 1, L = null) {
 // round dots just behind it move with it. Its core keeps 8 px at the least (V.k), its glow, tag and bubble
 // only where the zoom shows them.
 const R = 40 * U;
+// (UX1) Rings: a head's ring's width (design px at 100%), the one under the pointer's (and the picked one's), the least
+// on screen, its brightness against its head's.
+export const RING_W = 3, RING_HOT = 4, RING_LEAST = 1.5, RING_O = 0.6;
 // A comet's head (the owner's pick, mockup-comets.png): round and glowing in its hue, its size its generation
 // (comets.js headR), a light spot on it, the picked one ringed in white; ended ones faint; outside its lit family
 // (FAM: a Set, or null for all) dim; a dim head (`dim`, where shown comets came from) faint and without a tail.
 // Its name in a pill beside it (comets.js placed it), with its count (a fold of one name: rustc 12) and its own
 // files' "+N". It glides by itself (springs keyed by its id; none while the view zooms).
-function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
+// ((UX1) RING: Rings on ({hot: the comet under the pointer or its row's, canvas.js focus}), null off.)
+function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null) {
   // (Its scale: the view's, a head kept 8 px across at the least.)
   const r = (c.r ?? 8 * U), z = V.z, q = headQ(r, V.k), Rq = R * V.k, color = c.color, run = c.running;
   const lit = !fam || fam.has(c.id), op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);
@@ -413,7 +417,14 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
   kids.push(live(outsider ? k(0, 0, 2 * r).bg(BG).border(Math.max(1, 3 * U * q)).border_color(color).opacity(op)
     : k(0, 0, 2 * r).bg(color).opacity(op), me, 10, act, `core:${c.id}`));
   if (!outsider) kids.push(k(-r * 0.25, -r * 0.25, r * 0.84).bg(mix(color, WHITE, 0.7)).opacity(op * 0.9));
-  if (sel) kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(1, 2 * U * q)).border_color(WHITE));
+  // ((UX1, the owner: "I once saw a thick circle drawn around the comet circle and it looked cool. do that for all comets")
+  // Rings on: every head ringed as the picked one is, in its own hue, RING_O as bright as its head (an ended one's, one
+  // outside the lit family and a dim head's dimmer with it), RING_W thick; the one under the pointer (or its row's) at
+  // full and RING_HOT; the picked one's white, RING_HOT too. Scaled with the head at every zoom, RING_LEAST px at the
+  // least; its brightness in the border's colour (no opacity). A head with an alert keeps its red ring alone.)
+  if (sel) kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(1, (ring ? RING_HOT : 2) * U * q)).border_color(WHITE));
+  else if (ring && !c.alert) { const hot = ring.hot === c.id;
+    kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(RING_LEAST, (hot ? RING_HOT : RING_W) * U * q)).border_color(alpha(color, hot ? (run ? 1 : 0.6) : RING_O * op))); }
   // (An ended comet among three or more on one file shows its name only while picked: layout.js `tag`.)
   // (Its name where the map's names leave it room, labelsOf; the picked one's always. Far out at its own 100% size.)
   const P = !c.name ? null : lab?.pills.get(c.id) ?? (sel || !lab && c.tag !== false ? pillAt(c, z, lab?.L) : null);
@@ -611,8 +622,10 @@ export function circlesContent(L, ui) {
   const { act = null } = ui, V = ui.view ?? AT_100, z = V.z, kids = [];
   const picked = ui.sel?.startsWith?.("circle:") ? ui.sel.slice(7) : null, fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? picked);
   const lab = labelsOf(L, V);
-  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab));
-  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab));
+  // ((UX1) Rings: comet.try.rings, a missing key on.)
+  const ring = L.tries?.rings === false ? null : { hot: ui.focus ?? null };
+  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab, ring));
+  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring));
   return div().id("map-circles").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // The parts the light outlines and names: boxes and folders.
@@ -680,19 +693,23 @@ export function rowPills(items, V, o) {
   }
   return { els, placed };
 }
+// Part IT outlined at view V, ID: the part under the pointer, (UX1) a comet row's places.
+function outlineEl(it, V, id) {
+  const z = V.z, box = it.kind === "file" || it.kind === "out";
+  // ((N1) Over the box's own border, as wide: a folder's, a file's (a sensitive one's bolder); far out a tile has none.)
+  const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = box && !V.names ? 1 : box && it.sensitive ? edgeW(V, SENS_EDGE) : edgeW(V);
+  return div().id(id).absolute().left(it.x * z).top(it.y * z).w(it.w * z).h(it.h * z).rounded(r).border(bw)
+    .border_color(box && it.sensitive ? SENS_TEXT : MUTED);
+}
 /** The canvas's light at view V, in the layer's coordinates (null: nothing lit): part IT under the pointer outlined
  * (as the parts' own hover borders were; a circle, the band and "+N more" have none), and above the lines a pill
  * with a full name: IT's, or while the pointer is on no box or folder, the picked part's (PICK; hover wins on
  * another part). EDGE: the canvas's left and right in the layer's px (the pill kept inside them). */
-export function lightEl(it, V, pick = null, edge = null) {
+export function lightEl(it, V, pick = null, edge = null, many = null) {
   const kids = [], hot = litPart(it);
-  if (hot) {
-    const z = V.z, box = it.kind === "file" || it.kind === "out";
-    // ((N1) Over the box's own border, as wide: a folder's, a file's (a sensitive one's bolder); far out a tile has none.)
-    const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = box && !V.names ? 1 : box && it.sensitive ? edgeW(V, SENS_EDGE) : edgeW(V);
-    kids.push(div().id("map-light").absolute().left(it.x * z).top(it.y * z).w(it.w * z).h(it.h * z).rounded(r).border(bw)
-      .border_color(box && it.sensitive ? SENS_TEXT : MUTED));
-  }
+  // ((UX1) MANY: a comet-list row's places (main.js spreadHot), each outlined as the part under the pointer is.)
+  for (const p of many ?? []) if (p !== it && litPart(p)) kids.push(outlineEl(p, V, `map-light:${p.id}`));
+  if (hot) kids.push(outlineEl(it, V, "map-light"));
   const pill = hot ? pillEl(it, V, it.sensitive ? SENS_TEXT : MUTED, edge) : litPart(pick) ? pillEl(pick, V, WHITE, edge) : null;
   if (pill) kids.push(pill);
   return kids.length ? div().id("map-lit").absolute().left(0).top(0).size_full().children(kids) : null;
@@ -1146,16 +1163,18 @@ function listRow(id, act, it, kids) {
 }
 // (A2b) A row of the comet list: indented under the comet it came from; its hue dot (where its line starts), its name
 // and count, how long it has run, and what it's doing now (the kind's icon and the file). A dim one (only where a
-// shown comet came from) in grey.
-function cometRow(p, act, inner) {
+// shown comet came from) in grey. ((UX1) RIGHT: its line leaves from the Inspector's right side, so its port (the hue
+// dot) is at the row's right end, after the file, the rest shifted left into its room.)
+function cometRow(p, act, inner, right = false) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
   const indent = p.depth * LIST_INDENT, timeW = textW(p.time, 12 * U), fixed = indent + 12 * U + timeW + ICON_S + 46 * U, fileMin = textW("\u2026", 12 * U);
   const nameW = Math.max(textW("x\u2026", NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
+  const port = dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`);
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
-    .child(dotOf(p.dim ? DIM : p.color, live, 6 * U))
+    .when(!right, el => el.child(port))
     .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
@@ -1163,7 +1182,8 @@ function cometRow(p, act, inner) {
     // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
     .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM)
       .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, 12 * U, fileW))
-      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""));
+      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""))
+    .when(right, el => el.child(port));
 }
 
 // The last 30 s: reads up, writes down, in the process's color C.
@@ -1213,7 +1233,8 @@ export function inspectorIds(D) {
   return D.who.slice(0, ROWS.who).map(x => `insp-who:${x.id}`);
 }
 
-/** The Inspector for description D (words.js), W wide; O.close: a ✕ that hides it (a pane's, over the map). */
+/** The Inspector for description D (words.js), W wide; O.close: a ✕ that hides it (a pane's, over the map); (UX1) O.ports:
+ * the comet-list rows (by comet id) whose port is on the right (null: all on the left). */
 export function inspector(D, act, w, o = {}) {
   const inner = w - 40 * U, kids = [];
   const head = (color, running, title, right) => h_flex().h(52 * U).flex_none().items_center().gap(10 * U)
@@ -1225,7 +1246,8 @@ export function inspector(D, act, w, o = {}) {
     const list = D?.procs ?? [], W = listWin(D), rows = [];
     kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(12 * U).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
     // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)
-    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner).absolute().left(0).top(i * LIST_STEP - W.top));
+    // ((UX1) O.ports: the rows whose port is on the right, by comet id: main.js rowSides.)
+    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r").absolute().left(0).top(i * LIST_STEP - W.top));
     if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
   } else if (D.kind === "proc") {
@@ -1368,7 +1390,9 @@ export function stripEl(S, ui) {
     if (c.running) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().bg(alpha(c.color, 0.16)));
     if (c.alert) parts.push(div().absolute().left(3 * U).top(3 * U).size(20 * U).rounded_full().border(2 * U).border_color(RED));
     parts.push(live(div().absolute().left(13 * U - d / 2).top(13 * U - d / 2).size(d).rounded_full().bg(c.color).opacity(c.running ? 1 : 0.4), me, 10, act, `score:${c.id}`));
-    if (picked) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().border(2 * U).border_color(WHITE));
+    if (picked) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().border((ui.rings ? RING_HOT : 2) * U).border_color(WHITE));
+    // ((UX1) Rings: the strip's heads too, in their hue (ui.rings: comet.try.rings).)
+    else if (ui.rings && !c.alert) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().border(RING_W * U).border_color(alpha(c.color, RING_O * (c.running ? 1 : 0.4))));
     if (c.count > 1) parts.push(div().absolute().left(17 * U).top(-4 * U).size(14 * U).rounded_full().bg(c.color).flex().items_center().justify_center()
       .text_size(8 * U).font_weight(700).text_color(BG).child(num(c.count)));
     kids.push(div().id(`strip:${c.id}`).absolute().left(c.x - 13 * U).top(c.y - 13 * U).size(26 * U).children(parts));

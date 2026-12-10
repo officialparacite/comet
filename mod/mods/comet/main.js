@@ -90,6 +90,7 @@ export const LOOK = [
   { id: "arcs", kind: "switch", try: "arcs", label: "Launch arcs" },
   { id: "lines", kind: "switch", try: "lines", label: "Lines from the Inspector" },
   { id: "sizes", kind: "switch", try: "sizes", label: "Sizes by generation" },
+  { id: "rings", kind: "switch", try: "rings", label: "Rings" },
   { id: "family", kind: "switch", try: "family", label: "Family dimming" },
   { id: "rest", kind: "switch", try: "rest", label: "Idle agents rest" },
   { id: "wrappers", kind: "switch", try: "wrappers", label: "Wrappers in the chain" },
@@ -596,6 +597,8 @@ export class Monitor {
       this.hovers = this.hovers.filter(h => !h.el.startsWith("insp-") || ids.has(h.el));
       // ((F3) The row naming a place gone from the Inspector: its hover ends there, GPUI tells no exit for it.)
       if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
+      // ((UX1) And a comet row's spread: back to the view before.)
+      if (this.spread && !ids.has(this.spread.el)) this.spreadHover(undefined, this.spread.el, cx);
       this.insp.set_props({ key: this.pk });
       // (A pane's Inspector comes over the map and goes; (FP1) any form's.)
       const over = this.inspShown();
@@ -1110,6 +1113,8 @@ export class Monitor {
     if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }
     // ((F3) A row naming a place: resting on it brings that place into view, placeHover.)
     if (/^insp-(file|procfile):/.test(el)) this.placeHover(on ? (el.startsWith("insp-file:") ? el.slice(10) : it.path ?? null) : undefined, el, cx);
+    // ((UX1) A comet-list row: resting on it shows every place its process touched, spreadHover.)
+    if (el.startsWith("insp-proc:")) this.spreadHover(on ? String(it.pid ?? "") || null : undefined, el, cx);
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
@@ -1153,6 +1158,55 @@ export class Monitor {
   }
   // (F3) The place a row under the pointer brought into view, once it has (null: none).
   placeHot() { return this.place?.it ?? null; }
+  // (UX1, the owner: "when I hover on a process in comets, the focus should kinda zoomout and highlight all files and
+  // folders and then zoom back in again to the zoom I had") A row of the Inspector's comet list under the pointer:
+  // SPREAD_DWELL_MS later, still there, the view glides out to fit every file and folder its process touched in the free
+  // part beside the Inspector (canvas.js spreadTo: W1's glide, the zoom too; a jump with Slide the view off), each
+  // outlined (canvas.js lightEl, spreadHot) and named (rowNames' pills, as today); all in view already, nothing moves.
+  // Leaving the row, the view glides back to exactly the view before (spreadBack). A quick move down the list moves
+  // nothing (each row's wait starts again); follow waits meanwhile (canvas.js chase); nothing shared is written (the view
+  // kept is the one before). PID: the row's comet (null: none); undefined: the pointer left row EL.
+  spreadHover(pid, el, cx) {
+    const p = this.spread;
+    if (pid === undefined) {
+      if (p?.el !== el) return;
+      this.spread = null;
+      if (p.on) this.canvas.redraw({ light: true }, cx);
+      this.canvas.spreadBack(cx);
+      return;
+    }
+    if (p?.on) this.canvas.redraw({ light: true }, cx);
+    if (!pid) { this.spread = null; return; }
+    const token = {};
+    this.spread = { el, pid, on: false, token };
+    cx?.timer?.after(SPREAD_DWELL_MS, cx => {
+      const q = this.spread;
+      if (q?.token !== token || this.closed) return;
+      const items = this.spreadItems(q.pid);
+      if (!items.length) return;
+      q.on = true;
+      this.canvas.spreadTo(items, cx);
+      this.canvas.redraw({ light: true }, cx);
+    });
+  }
+  // (UX1) The places comet PID's process touched as the map draws them (a file's box, or the folded folder or card that
+  // holds it; none for one the map doesn't show), the most recent first, SPREAD_MOST at most; kept for the layout.
+  spreadItems(pid) {
+    const L = this.L, memo = this.spreadMemo;
+    if (memo && memo.L === L && memo.pid === pid && memo.pic === this.pic) return memo.items;
+    const pr = (this.pic?.procs ?? []).find(x => String(x.id) === pid), items = [], seen = new Set();
+    if (pr?.files?.length && L?.where) for (const [path] of [...pr.files].sort((f, g) => (g[2] ?? 0) - (f[2] ?? 0))) {
+      const it = L.where(path);
+      if (!it || seen.has(it.id) || it.kind === "frame" || it.kind === "else" || it.kind === "smore" || !Number.isFinite(it.w)) continue;
+      seen.add(it.id);
+      items.push(it);
+      if (items.length >= SPREAD_MOST) break;
+    }
+    this.spreadMemo = { L, pid, pic: this.pic, items };
+    return items;
+  }
+  // (UX1) The places the comet row under the pointer has spread out, once it has (null: none).
+  spreadHot() { const s = this.spread; return s?.on ? this.spreadItems(s.pid) : null; }
   // (A2b) The comet of the Inspector's row under the pointer (its list, a comet's children, a box's who), or null.
   listHot() { const h = this.hovers.find(x => /^insp-(proc|child|who):/.test(x.el) && x.it?.kind === "circle"); return h ? String(h.it.pid ?? "") || null : null; }
   // The comets drawn again when the family lit changed (canvas.js focus: the comet under the pointer, a row's, the pick).
@@ -1310,13 +1364,16 @@ export class Monitor {
     return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
   }
   drawInsp(_cx) {
-    return inspector(this.D, this.act, this.panelAt().w, { close: this.form === "pane" && !this.paneWide(), edge: true, dragging: Boolean(this.edge), see: this.see.panels });
+    // ((UX1) Each row's port on the side its line leaves from: rowSides.)
+    const ports = this.rowSides();
+    this.portsDrawn = portsKey(ports);
+    return inspector(this.D, this.act, this.panelAt().w, { close: this.form === "pane" && !this.paneWide(), edge: true, dragging: Boolean(this.edge), see: this.see.panels, ports });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
     const S = this.L?.strip;
     if (!S) return div().id("comet-strip-none").w_full().h(0);
-    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails, see: this.see.nodes });
+    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails, see: this.see.nodes, rings: this.L.tries?.rings !== false });
   }
   drawTies(_cx) {
     const S = this.L?.strip;
@@ -1638,6 +1695,7 @@ export class Monitor {
     const ids = new Set(inspectorIds(this.D)), n = this.hovers.length, hot = this.listHot();
     this.hovers = this.hovers.filter(h => !/^insp-(proc|procfile):/.test(h.el) || ids.has(h.el));
     if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
+    if (this.spread && !ids.has(this.spread.el)) this.spreadHover(undefined, this.spread.el, cx);
     this.insp.set_props({ key: this.pk });
     this.lines.set_props({ key: this.pk });
     if (this.hovers.length !== n) { if (hot !== this.listHot()) this.relight(cx); this.showHint(false); }
@@ -1711,7 +1769,8 @@ export class Monitor {
       // The head on screen: the map's moves with the view; the strip's stays (under the map: off it, below).
       const h = c.strip ? { x: STRIP_BORDER + c.x, y: vh + STRIP_MT + STRIP_BORDER + c.y } : { x: (c.x - v.x) * z, y: (c.y - v.y) * z };
       const inView = h.x >= 0 && h.x <= vw && h.y >= 0 && h.y <= vh, hid = inView && under(P, h), seen = inView && !hid;
-      const y = P.y + listRowY(i) - W.top, at = side => ({ x: side === "l" ? P.x + listDotX(p.depth) - 7 * U : P.x + P.w - ROW_OUT, y });
+      // ((UX1) Each start carries its side: the row's port (its hue dot) sits there, draw.js cometRow, rowSides.)
+      const y = P.y + listRowY(i) - W.top, at = side => ({ x: side === "l" ? P.x + listDotX(p.depth) - 7 * U : P.x + P.w - ROW_OUT, y, side });
       let e, s;
       if (seen) { s = at(sideFacing(P, h)); e = h; }
       else if (hid) { e = edgeOut(P, h, vw, vh, inset); if (!e) continue; s = at(sideFacing(P, e)); }
@@ -1730,6 +1789,17 @@ export class Monitor {
     }
     return out.length ? out : null;
   }
+  // (UX1, the owner: "if the wires start from right, the port from which the wires come from should also go on right")
+  // The comet-list rows whose line leaves from the Inspector's right side (linePlan's own sides), by comet id: their
+  // port (the hue dot) is drawn at the row's right end, the row's other parts shifted left (draw.js cometRow); the rest
+  // keep it on the left. Null: no lines.
+  rowSides() {
+    const plan = this.linePlan();
+    return plan ? new Map(plan.filter(l => l.s.side === "r").map(l => [String(l.id), "r"])) : null;
+  }
+  // (UX1) A move of the view, the panel or the list that turns a row's line to its other side: the Inspector drawn again
+  // with its ports there, in the same frame as the lines (no render may set a part's props: the view's own move does).
+  portsMoved() { if (this.insp && portsKey(this.rowSides()) !== this.portsDrawn) this.insp.set_props({ key: this.pk }); }
   // (U1, FP1) Where the lines' layer is: over the map's area (the Inspector floats in it), the map at 0, 0 in it.
   linesAt() { return { over: true, ox: 0, oy: 0 }; }
   drawHint(_cx) {
@@ -1838,7 +1908,7 @@ export class Monitor {
     this.winH = Number(size.height) / z;
     if (Math.abs(old - w) > 0.5) { cx.notify(); this.over?.set_props({ key: this.pk }); this.refresh({ top: true, insp: true, hint: true }, cx); }
     // ((U1) A pane as wide as PANE_SIDE or no longer: its Inspector shown or not at first, its lines with it.)
-    if (this.form === "pane" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); }
+    if (this.form === "pane" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); this.portsMoved(); }
     // (A2b) Taller or shorter: how many of the comet list's rows fit, and where the lines go.
     else if (Math.abs((hWas ?? 0) - this.winH) > 0.5) this.refresh({ insp: true }, cx);
     // (Tall enough for the strip "elsewhere" or no longer: laid out with it or without.)
@@ -1939,7 +2009,7 @@ export class Monitor {
       if (was !== undefined) cx.timer.after(0, cx => { this.over.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); this.refresh({ insp: true }, cx); this.canvas.redraw({ canvas: true }, cx); this.fixedParts(); }); }
     // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another copy): the lines with it.
     const io = this.inspShown();
-    if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => this.lines.set_props({ key: this.pk })); }
+    if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => { this.lines.set_props({ key: this.pk }); this.portsMoved(); }); }
     // (The lines aren't drawn while the Inspector is hidden: none to move with the view.)
     if (!io) this.linesDrawn = null;
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
@@ -1976,6 +2046,8 @@ export const INSP_H_LEAST = LIST_TOP + 3 * LIST_STEP - 2 * U + 14 * U + 1.5 * U;
 export const ROW_NAMES = 30;
 // (F3) How long the pointer rests on an Inspector row naming a place before the map brings that place into view.
 export const PLACE_DWELL_MS = 250;
+// (UX1) How long it rests on a comet-list row before the map shows all its process's places; how many it outlines at most.
+export const SPREAD_DWELL_MS = 250, SPREAD_MOST = 200;
 // (H2) How long a part the pointer left still names what it named (main.js pointed()): a frame or so for the canvas to
 // find a box under a pointer moved onto the map, so that box isn't let go meanwhile.
 export const LET_GO_MS = 120;
@@ -2016,8 +2088,11 @@ export function offEdge(h, s, room, inset, not = "right", side = "l", panel = nu
 }
 // (FP1) The kept Inspector of FORM (shared comet.insp.<form>), {} when none.
 function keptRead(form) { const v = shared(`comet.insp.${form}`); return v && typeof v === "object" ? v : {}; }
-// (FP1) How far inside its right side a row's line leaves the Inspector when its comet is to the right.
-export const ROW_OUT = 8 * U;
+// (FP1) How far inside its right side a row's line leaves the Inspector when its comet is to the right: (UX1) just
+// outside its port, drawn at the row's right end as far in as a top-level row's is from the left side (listDotX(0)).
+export const ROW_OUT = listDotX(0) - 7 * U;
+// (UX1) The rows with their port on the right, as one text (rowSides' keys).
+const portsKey = m => m ? [...m.keys()].join("\n") : "";
 
 export default class Comet extends View {
   init(_p, cx) {

@@ -194,8 +194,8 @@
  [
   "U40 (glow) Classic leaves it on",
   "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"glow\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\"]"
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"glow\", \"rings\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"rings\"]"
  ],
  [
   "U41 (glow) as bright as its band",

@@ -140,8 +140,8 @@
  [
   "T23 Classic leaves thin trails on",
   "settings.js",
-  "\"lines\", \"glow\"], {}, \"tapered\"),",
-  "\"lines\", \"glow\"], {}, \"thick\"),"
+  "\"lines\", \"glow\", \"rings\"], {}, \"tapered\"),",
+  "\"lines\", \"glow\", \"rings\"], {}, \"thick\"),"
  ],
  [
   "T24 Calm turns thin trails off",

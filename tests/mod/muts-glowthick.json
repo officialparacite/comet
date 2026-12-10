@@ -158,8 +158,8 @@
  [
   "G27 Classic thin",
   "settings.js",
-  "\"lines\", \"glow\"], {}, \"tapered\"),",
-  "\"lines\", \"glow\"], {}, \"thin\"),"
+  "\"lines\", \"glow\", \"rings\"], {}, \"tapered\"),",
+  "\"lines\", \"glow\", \"rings\"], {}, \"thin\"),"
  ],
  [
   "G28 presets alike whatever the width",

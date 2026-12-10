@@ -6374,7 +6374,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await draw();
   await click("settings-section-try");
   // ((G1) The Trail width, one choice of three, where Thin trails and Thick tails were: before Glow.)
-  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
+  // ((UX1) Rings after Sizes by generation: both about the heads.)
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "rings", "lines"];
   for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
   assert(["thin", "thick", "tapered"].every(o => sid(`settings-try-width-${o}`)) && text(sid("settings-try-width-thin")) === "thin" && !sid("settings-try-thin") && !sid("settings-try-thick"), "(G1) Trail width: a choice of thin, thick and tapered, no Thin or Thick switch");
   // ((U1) Glow: off at first, its switch without the check.)
@@ -6419,7 +6420,8 @@ async function settingsWin(w, overlay = "ov1") {
   return W;
 }
 // ((U1) and thick tails: eight now; and the glow, off at first and in every preset: nine. (T1) Thin trails: ten.)
-const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "glow"];
+// ((UX1) and rings.)
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "glow", "rings"];
 const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k => [k, !off.includes(k) && k !== "glow"])), width });
 {
   const w = await world({ pics: [CAT] });
@@ -6442,7 +6444,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   let n0 = cmds().length, a0 = atWrites();
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"]], "Classic: trail dots (places already fixed)");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"], "tapered"), "Classic's Try switches (P2: lines off too; G1: its Trail width tapered)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "rings"], "tapered"), "Classic's Try switches (P2: lines off too; G1: its Trail width tapered; UX1: rings off too)");
   assert.equal(atWrites(), a0 + 1, "comet.settings.at written once, after its commands");
   assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
   n0 = cmds().length; a0 = atWrites();
@@ -6651,7 +6653,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
     // 2. Classic: every look the first one had, so no lines from the Inspector either.
     await W.click("settings-preset-classic");
     assert.equal(w.h.shared.get("comet.try").lines, false, "Classic: lines from the Inspector off");
-    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector or glow."), "Classic's line says so");
+    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector, glow or rings."), "Classic's line says so (UX1: rings too)");
     await W.click("settings-preset-default");
     assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
     // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
@@ -7518,7 +7520,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"], ["settings", "places", "fixed"], ["settings", "rank", "busiest"], ["settings", "grid-motion", "off"]], "every command run, the refused first one too");
   assert.deepEqual([w.core.settings.places, w.core.settings.rank, w.core.settings.grid_motion], ["fixed", "busiest", false], "the rest set");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"], "tapered"), "Classic's Try switches set");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "rings"], "tapered"), "Classic's Try switches set");
   assert.equal(writes("comet.settings.at"), a0 + 1);
   assert.equal(problem(), "Classic was applied only in partcomet-core here doesn't have trail style yet, so the monitor uses its default \u00b7 the rest is set");
   // An old problem, then a batch that goes through: no problem said, the Try switches set.
@@ -9563,7 +9565,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(!row("thin") && !row("thick") && w.mod.settings.WIDTH_ROW.title === "Trail width" && /one bright line/.test(w.mod.settings.WIDTH_ROW.about), "(G1) no Thin trails or Thick tails row: the Trail width's choice");
   const P = Object.fromEntries(w.mod.settings.PRESETS.map(p => [p.name, p]));
   assert(P.Default.try.width === "thin" && P.Calm.try.width === "thin" && P.Space.try.width === "thin" && P.Classic.try.width === "tapered" && P.Classic.settings.trail_style === "dots", "presets: Default, Calm and Space thin, Classic tapered (dots)");
-  assert(st.includes("fixed places, tapered trails; no launch arcs"), "Classic's words say so");
+  assert(st.includes("fixed places, tapered trails; no launch arcs") && st.includes("lines from the Inspector, glow or rings"), "Classic's words say so (UX1: rings too)");
   pass(`(T1) thin trails ((G1) Trail width thin, at first): a tail one line of strokes end to end along its curve (one a stretch), ${THIN_W} px on screen at every zoom, no band (Glow off); ${Object.entries(said).map(([z, [a, b]]) => `${a.toFixed(2)} at the head, ${b.toFixed(2)} at the end at ${z}`).join("; ")}; the launch arcs and the Inspector's lines thinner and fainter; each piece's path kept at a zoom and taken over by a new picture where its comet didn't move; tapered, today's bands with Glow or not; Classic tapered, Default, Calm and Space thin`);
 }
 
@@ -10306,6 +10308,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // (A comet-list row under the pointer: its process's names in the lines' layer, as the lines are.)
   const row = m.D.procs.find(p => p.id === CARGO);
   assert(row, "(cargo's row in the Inspector's list)");
+  // ((UX1) Its spread kept out of this: resting on a comet row now shows its places and follow waits meanwhile; the
+  // spread's own glide, with the names on their boxes at each step, is UX1's section.)
+  m.spreadHover = () => {};
   await w.hover(`insp-proc:${CARGO}`);
   assert(m.rowNamesDrawn?.placed.length >= 1, "(cargo's names drawn while its row is under the pointer)");
   // A follow move: cargo put at 90% across, a picture: the view glides back, from where it is, at rest. (The picture
@@ -10711,6 +10716,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const Y = [...m.L.boxes, ...m.L.oboxes].filter(q => q.did && !names(q.path) && !ats().has(q.path) && tk(q.path) > 0 && !q.sensitive).map(q => q.path).sort((a, b) => tk(a) - tk(b))[0];
   assert(Y, "(a box the row doesn't name)");
   const x0 = tk(X);
+  // ((UX1) The row's spread kept out of this (it's about what's held while pointed at, at one view): resting on a comet
+  // row now fits all its places in view and glides back as the pointer leaves, so the box would move under the pointer
+  // going onto it; that is UX1's section.)
+  m.spreadHover = () => {};
   await w.moveTo([`insp-proc:${row.id}`]);
   // Half way: its ticks still fall.
   await w.frame(Math.floor(x0 / 2) * 250);
@@ -13037,6 +13046,269 @@ const fp1Lines = (w, what) => {
     } finally { rmSync(disk, { recursive: true, force: true }); }
   }
   pass("(TR1) nodes and panels see-through: Settings › Map's two rows right after Moving dots and the Look menu's two items (0% to 80% in 10% steps, solid at first; shared comet.see.nodes and comet.see.panels, a bad value solid), one write a change, none past either end; within one frame, nothing laid out, the frame's, the band's, every folder's, box's and folded field's fill (the strip's boxes too) at the nodes' share and the Inspector's, the top bar's, the corner controls', the menus', the fold tab's, the command box's and the hint line's at the panels'; nothing else drawn changes (text, icons, trails, heads, meters, borders); 0% and bad values draw exactly as today; Space 40% / 30%, the others solid, custom counts them, Save as preset keeps them");
+}
+
+// ---- (UX1) each comet-list row's port on the side its wire leaves from (the owner: "when I move it to left the wires
+// ---- start from right. if the wires start from right, the port from which the wires come from should also go on right"):
+// ---- a row whose line leaves the Inspector's right side has its hue dot at its right end, after its file (the rest
+// ---- shifted left into its room); the others keep it first, on the left; each line starts just outside its port; a move
+// ---- of the view that turns a row's line round moves its port in the same frame ----
+const ux1Kids = n => (n?.kidsResolved ?? []).filter(k => k && typeof k === "object");
+const ux1Ports = (w, what) => {
+  const m = w.monitor(), Dr = w.mod.draw, P = m.panelAt(), t = w.tree(), seen = { l: 0, r: 0 };
+  for (const l of m.linesDrawn ?? []) {
+    const p = m.D.procs.find(x => x.id === l.id), row = w.byId(`insp-proc:${l.id}`, t), port = w.byId(`insp-port:${l.id}`, t);
+    assert(row && port && t.parent.get(port) === row, `${what}: ${p?.name}'s row drawn with its port in it`);
+    assert.equal(w.ids(x => x === `insp-port:${l.id}`).length, 1, `${what}: ${p.name}'s port drawn once`);
+    const kids = ux1Kids(row), at = kids.indexOf(port);
+    if (l.s.side === "r") {
+      assert(kids.length >= 5 && at === kids.length - 1, `${what}: ${p.name}'s line leaves the Inspector's right side: its port the row's last part, after its file (${at} of ${kids.length})`);
+      assert(near(l.s.x, P.x + P.w - Dr.listDotX(0) + 7 * U, 0.5), `${what}: ${p.name}'s line starts just right of its port (${l.s.x.toFixed(1)})`);
+      seen.r++;
+    } else {
+      assert(at === 0, `${what}: ${p.name}'s line leaves the left side: its port the row's first part (${at} of ${kids.length})`);
+      assert(near(l.s.x, P.x + Dr.listDotX(p.depth) - 7 * U, 0.5), `${what}: ${p.name}'s line starts just left of its port (${l.s.x.toFixed(1)})`);
+      seen.l++;
+    }
+  }
+  return seen;
+};
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas;
+  await w.frame();
+  const s0 = ux1Ports(w, "top right");
+  assert(s0.l > 0 && s0.r === 0, `top right: every port on its row's left (${JSON.stringify(s0)})`);
+  // The owner's case: the Inspector moved to the left edge, the comets right of it.
+  S.setShared("comet.insp.layout", { shown: true, at: "tl", x: 0, y: 0, w: 420, h: 300 }); await w.frame(); await w.frame(50);
+  const s1 = ux1Ports(w, "at the left");
+  assert(s1.r > 0, `at the left: the rows lined to comets on their right have their ports on the right (${JSON.stringify(s1)})`);
+  // A head brought left of the Inspector's middle (below it): that row's line and its port turn to the left together.
+  const P = m.panelAt(), l = (m.linesDrawn ?? []).find(x => x.s.side === "r" && m.L.circles.some(c => c.id === x.id && !c.strip));
+  assert(l, "(a row lined right to a comet on the map)");
+  const c = m.L.circles.find(x => x.id === l.id), z = cv.v.z;
+  await setView(w, { x: c.x - (P.x + P.w * 0.2) / z, y: c.y - (P.y + P.h + 200) / z, z });
+  const l2 = (m.linesDrawn ?? []).find(x => x.id === l.id), kids = ux1Kids(w.byId(`insp-proc:${l.id}`));
+  assert(l2?.s.side === "l" && S.idOf(kids[0]) === `insp-port:${l.id}`, `the view moved: ${c.pr?.name}'s line leaves the left side and its port is first again, in the same frame (${l2?.s.side})`);
+  ux1Ports(w, "after the move");
+  // Mid-drag of its title to the view's right side: the ports turn with the lines at each move, before the release.
+  const sides = () => new Map((m.linesDrawn ?? []).map(x => [x.id, x.s.side])), before = sides(), Pd = m.panelAt();
+  w.fire(w.byId("insp-grip:move"), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
+  await w.frame();
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 + (cv.w - Pd.w - Pd.x), y: 500 }, pressed_button: "left", modifiers: {} });
+  await w.frame(20);
+  const mid = sides();
+  assert([...mid].some(([id, sd]) => before.has(id) && before.get(id) !== sd), "(mid-drag: some row's line turned to its other side)");
+  ux1Ports(w, "mid-drag");
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 900 + (cv.w - Pd.w - Pd.x), y: 500 } });
+  await w.frame(20);
+  // And back: the Inspector at the top right again, every port on the left.
+  S.setShared("comet.insp.layout", { shown: true }); await w.frame(); await w.frame(50);
+  const s2 = ux1Ports(w, "back at the top right");
+  assert(s2.r === 0, `back at the top right: every port on the left (${JSON.stringify(s2)})`);
+  noErrors(w);
+  pass(`(UX1) each comet-list row's port on its wire's side: at the left edge ${s1.r} rows lined right with their port last (after the file), ${s1.l} on the left first; each line from just outside its port (0.5 px); a move of the view turning a row's line round moves its port in the same frame; back at the top right all ${s2.l} on the left`);
+}
+
+// ---- (UX1) a thick ring round every comet's head (the owner: "I once saw a thick circle drawn around the comet circle and
+// ---- it looked cool. do that for all comets"): Rings (comet.try.rings, on at first: the Look menu's switch and a Try row)
+// ---- ring every head on the map as the picked one is, a little out from it, in its own hue (the brightness in the
+// ---- border's colour, no opacity), RING_W thick, dim with a dim or ended head; the one under the pointer (its row's) at
+// ---- full and thicker; the picked one's white and thicker; the same at every zoom, scaled with the head; an alerting
+// ---- head keeps its red ring alone; off (the Look menu's click): only the picked one's, as before ----
+{
+  const w = await world({ pics: [FAM], claim: true }), m = w.monitor(), cv = m.canvas, Dr = w.mod.draw, Cm = w.mod.comets;
+  await w.frame();
+  // (A ring: round, bordered in the hue with a brightness; the name's pill has a border in the hue too, but isn't round.)
+  const hueRing = (c, t) => ux1Kids(w.byId(c.id, t)).filter(k => has(k, "border") && has(k, "rounded_full") && String(opv(k, "border_color") ?? "").length === 9 && String(opv(k, "border_color")).startsWith(c.color.slice(0, 7)));
+  const whiteRing = (c, t) => ux1Kids(w.byId(c.id, t)).filter(k => has(k, "border") && has(k, "rounded_full") && opv(k, "border_color") === w.mod.look.WHITE);
+  const aOf = k => parseInt(String(opv(k, "border_color")).slice(7), 16) / 255;
+  const check = (what, hot = null, sel = null) => {
+    const t = w.tree(), V = cv.view(), said = { rings: 0 }, fam = Cm.familyOf(m.L.circles, cv.focus());
+    for (const c of m.L.circles) {
+      if (!w.byId(c.id, t)) continue;
+      const r = c.r ?? 8 * U, q = Dr.headQ(r, V.k), rings = hueRing(c, t), run = c.running;
+      if (c.id === sel) {
+        assert(rings.length === 0 && whiteRing(c, t).length === 1 && near(opv(whiteRing(c, t)[0], "border"), Math.max(1, Dr.RING_HOT * U * q), 1e-9), `${what}: the picked ${c.pr?.name} ringed in white, thicker (${opv(whiteRing(c, t)[0], "border")})`);
+        continue;
+      }
+      if (c.alert) { assert.equal(rings.length, 0, `${what}: ${c.pr?.name} alerting keeps its red ring alone`); continue; }
+      assert.equal(rings.length, 1, `${what}: ${c.pr?.name}'s head ringed in its hue`);
+      const g = rings[0], me = hot === c.id, lit = !fam || fam.has(c.id), op = (c.dim || !lit ? Cm.DIM_HEAD : 1) * (run ? 1 : 0.4);
+      assert(near(opv(g, "size"), (2 * r + 12 * U) * q, 1e-6) && !has(g, "opacity") && has(g, "rounded_full"), `${what}: ${c.pr?.name}'s ring a little out from its head (${opv(g, "size")} across, the head ${2 * r * q}), its brightness in its colour`);
+      assert(near(opv(g, "border"), Math.max(Dr.RING_LEAST, (me ? Dr.RING_HOT : Dr.RING_W) * U * q), 1e-9), `${what}: ${c.pr?.name}'s ring ${me ? "thicker, under the pointer" : "thick"} (${opv(g, "border")})`);
+      assert(near(aOf(g), me ? (run ? 1 : 0.6) : Dr.RING_O * op, 0.01), `${what}: ${c.pr?.name}'s ring at ${aOf(g).toFixed(2)} (${me ? "full under the pointer" : c.dim ? "dim with its head" : !lit ? "outside the lit family: dim with its head" : run ? "its head's" : "ended: dimmer"})`);
+      if (!me && (c.dim || !lit)) said.dim = (said.dim ?? 0) + 1;
+      said.rings++;
+    }
+    return said;
+  };
+  assert(m.L.tries.rings === true && w.mod.main.LOOK.some(x => x.id === "rings" && x.try === "rings" && x.label === "Rings"), "Rings: on at first, a switch in the Look menu");
+  const s0 = check("at first");
+  assert(s0.rings >= 3, `at first: every head ringed (${s0.rings})`);
+  // The one under the pointer (its Inspector row): brighter and thicker.
+  const c1 = m.L.circles.find(x => !x.dim && x.running && !x.alert && w.byId(`insp-proc:${x.id}`));
+  await w.hover(`insp-proc:${c1.id}`);
+  check("its row under the pointer", c1.id);
+  await w.hover(`insp-proc:${c1.id}`, false);
+  // Picked: white and thicker.
+  S.call(w.root, "event", cx => m.select(`circle:${c1.id}`, cx)); await w.frame();
+  check("picked", null, c1.id);
+  // Far out: the same rings, scaled with the heads, never thinner than RING_LEAST.
+  await setView(w, { x: cv.v.x, y: cv.v.y, z: 0.3 });
+  const s1 = check("at 30%", null, c1.id);
+  await setView(w, { x: cv.v.x, y: cv.v.y, z: 1.6 });
+  check("at 160%", null, c1.id);
+  // Off from the Look menu: laid out in the click, only the picked one's white ring, as before.
+  await w.click("top-look");
+  w.bubble(w.byId("look-row:rings"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  w.bubble(w.byId("look-row:rings"), "on_click", { click_count: 1, modifiers: {} });
+  assert(w.h.shared.get("comet.try")?.rings === false && m.L.tries.rings === false, "the Look menu's Rings: off, written and laid out in the click");
+  await w.frame();
+  const t = w.tree(), V = cv.view();
+  for (const c of m.L.circles) if (w.byId(c.id, t)) assert.equal(hueRing(c, t).length, 0, `off: ${c.pr?.name} without a ring`);
+  assert(near(opv(whiteRing(c1, t)[0], "border"), Math.max(1, 2 * U * Dr.headQ(c1.r ?? 8 * U, V.k)), 1e-9), "off: the picked one's white ring as before");
+  noErrors(w);
+  pass(`(UX1) a thick ring round every comet's head: on at first, ${s0.rings} heads ringed in their hue (${Dr.RING_W} px at 100%, ${Dr.RING_O} of their head's brightness in the colour, dim with a dim or ended head), the one under the pointer's row at full and ${Dr.RING_HOT} px, the picked one's white ${Dr.RING_HOT} px; at 30% (${s1.rings}) and 160% scaled with the heads; the Look menu's Rings off: only the picked one's, as before`);
+}
+
+// ---- (UX1) a comet row's rest shows all its places (the owner: "when I hover on a process in comets, the focus should
+// ---- kinda zoomout and highlight all files and folders and then zoom back in again to the zoom I had"): ~250 ms on a
+// ---- comet-list row, the view glides out (place and zoom, a step a frame, the lines and names drawn at each) to fit
+// ---- every file and folder its process touched in the free part beside the Inspector, each outlined and named; leaving
+// ---- the row, it glides back to exactly the view before; a quick move down the list moves nothing; follow waits
+// ---- meanwhile; all in view already: nothing moves, outlined; Slide the view off: jumps; the owner's own move keeps his
+// ---- view; nothing shared written ----
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas, Dr = w.mod.draw;
+  await w.frame();
+  const run = f => { S.call(w.root, "event", f); return w.frame(); };
+  const placed = p => !p.dim && w.byId(`insp-proc:${p.id}`) ? m.spreadItems(String(p.id)).length : 0;
+  const ra = m.D.procs.find(p => placed(p) >= 2), rb = m.D.procs.find(p => p !== ra && placed(p) >= 1);
+  assert(ra && rb, "(a comet row with two places or more on the map, another with one)");
+  const A = `insp-proc:${ra.id}`, B = `insp-proc:${rb.id}`, items = m.spreadItems(String(ra.id)), R = K.unionOf(items);
+  const shown = () => K.shows(cv.v, R, cv.free());
+  const viewW = () => w.h.sharedWrites.filter(x => x[0].startsWith("comet.view."));
+  // Zoomed in on its first place: the rest out of view.
+  const r0 = K.rectOf(items[0]), F0 = cv.free();
+  await setView(w, { x: r0.x + r0.w / 2 - (F0.x + F0.w / 2) / 1.8, y: r0.y + r0.h / 2 - (F0.y + F0.h / 2) / 1.8, z: 1.8 });
+  await w.frame(700);
+  assert(!shown(), "(its places not all in view)");
+  const v0 = { ...cv.v };
+  w.h.sharedWrites = [];
+  await w.hover(A);
+  await w.frame(120);
+  assert(cv.v.x === v0.x && cv.v.y === v0.y && cv.v.z === v0.z && !cv.glide, "120 ms on the row: nothing moved yet");
+  await w.frame(160);
+  assert(cv.glide?.fly && m.spreadHot()?.length === items.length, "250 ms on it: the view glides out (place and zoom)");
+  // (A picture meanwhile: the glide goes on, to the same places.)
+  await w.frame(16);
+  w.core.push(FAM); await w.frame();
+  assert(cv.glide?.fly, "a picture mid-glide: it goes on");
+  // Each step: the zoom on its way out, the lines drawn at the view (each seen head's line on its head).
+  let steps = 0, out = true;
+  for (let i = 0; i < 90 && cv.glide; i++) {
+    const z0 = cv.v.z;
+    await w.frame(16);
+    steps++;
+    out = out && cv.v.z <= z0 + 1e-9;
+    const P = m.panelAt(), v = cv.v, z = v.z;
+    for (const l of m.linesDrawn ?? []) {
+      const c = m.L.circles.find(x => x.id === l.id);
+      if (!c || c.strip || l.out) continue;
+      const h = { x: (c.x - v.x) * z, y: (c.y - v.y) * z }, r = (c.r ?? 8 * U) * Dr.headQ(c.r ?? 8 * U, Math.max(z, K.KMIN)) + 2 * U;
+      assert(Math.abs(Math.hypot(l.e.x - h.x, l.e.y - h.y) - r) <= 0.5, `step ${steps}: ${c.pr?.name}'s line on its head (${Math.hypot(l.e.x - h.x, l.e.y - h.y).toFixed(2)} from it)`);
+    }
+  }
+  assert(!cv.glide && steps >= 10 && out && cv.v.z < v0.z, `the glide out: ${steps} steps, the zoom only going out (${v0.z} to ${cv.v.z.toFixed(3)})`);
+  assert(shown(), `every place it touched in the free part beside the Inspector (${JSON.stringify(R)})`);
+  const lit = w.ids(x => x.startsWith("map-light:"));
+  assert(items.every(it => lit.includes(`map-light:${it.id}`)), `each outlined (${lit.length} of ${items.length})`);
+  assert(m.rowNamesDrawn?.placed.length >= 1, `and named (${m.rowNamesDrawn?.placed.length} pills)`);
+  // (Resting there past the view's settling: nothing of it kept.)
+  await w.frame(700);
+  assert.deepEqual(viewW(), [], "resting on the row out there: nothing of the view kept");
+  // (Its current file under the pointer meanwhile (F3's place): the view stays, every place is in it.)
+  const pf = w.byId(`insp-procfile:${ra.id}`) ? `insp-procfile:${ra.id}` : null, vs = { ...cv.v };
+  if (pf) { await w.hover(pf); await w.frame(300); for (let i = 0; i < 40 && cv.glide; i++) await w.frame(16);
+    assert.deepEqual(cv.v, vs, "its current file under the pointer meanwhile: the view stays (every place in it)"); await w.hover(pf, false); }
+  // Leaving: back to exactly the view before.
+  await w.hover(A, false);
+  assert(cv.glide?.fly && !w.ids(x => x.startsWith("map-light:")).length, "the row left: the outlines gone, the view gliding back");
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert.deepEqual(cv.v, v0, "back exactly at the view before (place and zoom)");
+  await w.frame(700);
+  assert.deepEqual(viewW(), [], "nothing of the view kept for it (the view kept is the one before)");
+  // A quick move down the list: nothing moves at any row.
+  w.h.sharedWrites = [];
+  for (const id of [A, B, A, B]) { await w.hover(id); await w.frame(100); await w.hover(id, false); }
+  await w.frame(400);
+  assert.deepEqual(cv.v, v0, "a quick move down the list: nothing moves");
+  assert.equal(w.h.sharedWrites.length, 0, "and nothing written");
+  // From one row to the next: the next one's places, and back to the first view before at the end.
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await w.hover(A, false); await w.hover(B); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert(K.shows(cv.v, K.unionOf(m.spreadItems(String(rb.id))), cv.free()) && cv.v.z <= v0.z + 1e-9, "the next row's rest: its places in view, never zoomed in past the view before");
+  await w.hover(B, false);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert.deepEqual(cv.v, v0, "and back to the view before the first row's");
+  // Follow waits meanwhile, and goes on after.
+  await run(cx => cv.setFollow(true, cx));
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await w.frame(700);
+  const vf = { ...cv.v };
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert(!cv.chase(null) && cv.followOn, "following: follow doesn't pull the view back while the row shows its places");
+  await w.hover(A, false);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert(cv.followOn && near(cv.v.x, vf.x, 1e-9) && near(cv.v.z, vf.z, 1e-9), "the row left: back where follow had it, follow still on");
+  // (Its comet put far off the middle while the pointer rests on the row: follow still waits; the row left, it goes on.)
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  const fc = cv.aimAt(m.L, Date.now());
+  await setView(w, { x: fc.x - 0.95 * cv.w / cv.v.z, y: cv.v.y, z: cv.v.z });
+  assert(!cv.chase(null), "its comet off the middle while the row is under the pointer: follow waits");
+  await w.hover(A, false);
+  assert(cv.chase(null), "the row left: follow goes on by its rule");
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await run(cx => cv.setFollow(false, cx));
+  await setView(w, v0); await w.frame(700);
+  // The owner's own move meanwhile: his view stays when he leaves the row.
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await setView(w, { x: cv.v.x + 40 / cv.v.z, y: cv.v.y, z: cv.v.z });
+  const vm = { ...cv.v };
+  await w.hover(A, false); await w.frame(300);
+  assert.deepEqual(cv.v, vm, "the owner moved it meanwhile: leaving the row keeps his view");
+  // The row gone from the Inspector (a pick): back to the view before.
+  await setView(w, v0); await w.frame(700);
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await run(cx => m.select(`circle:${rb.id}`, cx));
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert(!m.spread && near(cv.v.z, v0.z, 1e-9) && near(cv.v.x, v0.x, 1e-6), "the row gone from the Inspector (a pick): back to the view before");
+  w.pointer.delete(A);
+  await run(cx => m.select(null, cx));
+  // All in view already: outlined, nothing moves.
+  await run(cx => cv.fit(cx)); await w.frame(700);
+  const vfit = { ...cv.v };
+  w.h.sharedWrites = [];
+  await w.hover(A); await w.frame(300);
+  assert(!cv.glide && cv.v.x === vfit.x && cv.v.z === vfit.z && items.every(it => w.byId(`map-light:${it.id}`)), "all in view already: outlined, nothing moved");
+  await w.hover(A, false); await w.frame(700);
+  assert(cv.fitted && viewW().length === 0, "still the fitted view, nothing written");
+  // Slide the view off: out and back at once.
+  await setView(w, v0); await w.frame(700);
+  S.setShared("comet.slide", false); await w.frame();
+  await w.hover(A); await w.frame(300);
+  assert(!cv.glide && shown(), "Slide the view off: the places shown at once");
+  await w.hover(A, false);
+  assert(!cv.glide && cv.v.x === v0.x && cv.v.y === v0.y && cv.v.z === v0.z, "and back at once");
+  S.setShared("comet.slide", null);
+  noErrors(w);
+  pass(`(UX1) a comet row's rest shows all its places: 250 ms on it, the view glides out in ${steps} steps (the zoom ${v0.z} to the fit, only out; the lines on the heads at each) to fit its ${items.length} places in the free part, each outlined and named; leaving, back exactly to the view before; a quick move down the list moves nothing; the next row's rest its places, then back to the first view; follow waits meanwhile; all in view: outlined, nothing moved; Slide the view off: at once; the owner's move keeps his view; nothing of the view written`);
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

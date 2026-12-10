@@ -32,8 +32,8 @@
  [
   "V5 the rows placed without the scroll",
   "draw.js",
-  "cometRow(list[i], act, inner).absolute().left(0).top(i * LIST_STEP - W.top)",
-  "cometRow(list[i], act, inner).absolute().left(0).top(i * LIST_STEP)"
+  "cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === \"r\").absolute().left(0).top(i * LIST_STEP - W.top)",
+  "cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === \"r\").absolute().left(0).top(i * LIST_STEP)"
  ],
  [
   "V6 the lines from every row built, in view or not",
