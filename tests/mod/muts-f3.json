@@ -74,8 +74,8 @@
  [
   "F17 a row's place never brought into view",
   "main.js",
-  "        this.canvas.bringIn(it, cx);\n        this.canvas.redraw({ light: true }, cx);",
-  "        this.canvas.redraw({ light: true }, cx);"
+  "        if (!this.canvas.bringIn(it, cx)) this.placeV = before;\n        this.canvas.redraw({ light: true }, cx);",
+  "        this.placeV = before;\n        this.canvas.redraw({ light: true }, cx);"
  ],
  [
   "F18 a row's place moved to the middle though inside the middle zone",

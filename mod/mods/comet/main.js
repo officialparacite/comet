@@ -684,7 +684,7 @@ export class Monitor {
   // ((FP1) And at, x, y: its place as its distance to the view's corner nearest it, panel.js keptOf. Read once a window's
   // render (render) and kept: the canvas asks it at every pointer move.)
   inspState() { if (this.kept === undefined) this.kept = keptRead(this.form); return this.kept; }
-  writeInsp(v) { this.kept = v; this.keptKey = JSON.stringify(v); setShared(`comet.insp.${this.form}`, v); }
+  writeInsp(v) { this.placeV = null; this.kept = v; this.keptKey = JSON.stringify(v); setShared(`comet.insp.${this.form}`, v); }
   // ((IG1) It never hides (the owner: "We can't make the inspector dissappear, it's the core part of the grid"): no fold,
   // no ✕ or Esc, no top bar button, no key; an old kept `shown` is left aside.)
   inspShown() { return true; }
@@ -1122,6 +1122,8 @@ export class Monitor {
     if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }
     // ((F3) A row naming a place: resting on it brings that place into view, placeHover.)
     if (/^insp-(file|procfile):/.test(el)) this.placeHover(on ? (el.startsWith("insp-file:") ? el.slice(10) : it.path ?? null) : undefined, el, cx);
+    // ((FK) A part of the Inspector left: its hold for a row's place goes once none is under the pointer, placeLet.)
+    if (!on && String(el).startsWith("insp-")) this.placeLet(cx);
     // ((UX1) A comet-list row: resting on it shows every place its process touched, spreadHover.)
     if (el.startsWith("insp-proc:")) this.spreadHover(on ? String(it.pid ?? "") || null : undefined, el, cx);
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
@@ -1158,7 +1160,11 @@ export class Monitor {
         const it = this.L?.where?.(q.path);
         if (!it || it.kind === "frame" || it.kind === "else" || it.kind === "smore") return;
         q.it = it;
-        this.canvas.bringIn(it, cx);
+        // ((FK) The Inspector on the grid held where it is on screen now while the view moves for it (placeHeld), so the
+        // place comes to the middle of the part beside it; not held when the view doesn't move.)
+        const was = this.heldAt() ?? { ...this.canvas.v }, before = this.placeV ?? null;
+        if (!this.pinned()) this.placeV ??= was;
+        if (!this.canvas.bringIn(it, cx)) this.placeV = before;
         this.canvas.redraw({ light: true }, cx);
       });
     }
@@ -1753,7 +1759,24 @@ export class Monitor {
   // back), the Inspector on the grid holds where it was on screen in the view before, as if it stayed on top: the row under
   // the pointer stays under it, the places fit in the free part beside it, and landing back (that view again) it's where the
   // grid has it; nothing of it written. The view it's held against (null: not held).
-  heldAt() { const cv = this.canvas; return !this.pinned() && cv && (this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : null; }
+  heldAt() { const cv = this.canvas; return !this.pinned() && cv && (this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : this.placeHeld(); }
+  // (FK) And while a row naming a place (placeHover) has moved the view: held where it was on screen in the view before
+  // the row's first move, so the row stays under the pointer as the view glides, and from row to row; the hold goes when
+  // no part of the Inspector is under the pointer (placeLet) or its place is written (writeInsp). The view it's held
+  // against (null: not held).
+  placeHeld() { return this.pinned() ? null : this.placeV ?? null; }
+  // (FK) The pointer off the Inspector (at the next frame: a move from one of its parts to another keeps the hold): the
+  // hold goes, the Inspector where the grid has it in the view now.
+  placeLet(cx) {
+    if (!this.placeV) return;
+    const token = this.placeLetT = {};
+    cx?.timer?.after(FRAME_MS, cx => {
+      if (this.placeLetT !== token || this.closed || !this.placeV) return;
+      if (this.place || this.hovers.some(h => String(h.el).startsWith("insp-"))) return;
+      this.placeV = null;
+      this.canvas.redraw({ canvas: true }, cx);
+    });
+  }
   // (IG1) Its default size on the grid: its width as pinned, GRID_H of Fit's room's height (so Fit holds it beside the map).
   gridDef(v) { return { w: this.panelDef(v).w, h: Math.max(1, Math.round(GRID_H * (v.h - 2 * FIT_IN - CTRL_H))) }; }
   // (IG1) The space its place on the grid is kept for (comet.insp.<form>.grid.<space>).
