@@ -8,8 +8,8 @@
  [
   "which() ignores the mark: the space on screen",
   "nav.js",
-  "    return this.spaceOf(markOf());\n  }",
-  "    return this.spaceOf((spaces() ?? []).find(s => s.active)?.id ?? null);\n  }"
+  "    if (this.form !== \"pane\") return markOf();",
+  "    if (this.form !== \"pane\") return (spaces() ?? []).find(s => s.active)?.id ?? null;"
  ],
  [
   "the mark moving moves nothing",
@@ -38,8 +38,8 @@
  [
   "marking closes a space watched all the time",
   "nav.js",
-  "const keepOld = Boolean(old && old === m.space?.id && (m.always ?? m.pic?.space?.always));",
-  "const keepOld = false;"
+  "const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false)));",
+  "const keepOld = Boolean(old && this.othersShow(old, false));"
  ],
  [
   "marking writes the mark before close and open",
@@ -62,20 +62,20 @@
  [
   "Q keeps the mark",
   "nav.js",
-  "      this.unmark(s.id);\n      this.closePanes(cx);\n    });",
-  "      this.closePanes(cx);\n    });"
+  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
+  "      this.closePanes(cx, s.id);\n    });"
  ],
  [
   "Q goes back again",
   "nav.js",
-  "      this.unmark(s.id);\n      this.closePanes(cx);\n    });",
-  "      this.unmark(s.id);\n      this.closePanes(cx);\n      if (this.form !== \"pane\") m.back(cx);\n    });"
+  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
+  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n      if (this.form !== \"pane\") m.back(cx);\n    });"
  ],
  [
-  "Q closes only the marked space's panes",
+  "Q closes the panes by their record's space, not by what they show",
   "nav.js",
-  "for (const e of live) if (e[1].pane !== mine && !(e[0] in keep) && !this.shut(e[1].pane, cx)) back(e);",
-  "for (const e of live) if (e[1].pane !== mine && !(e[0] in keep) && e[1].space === markOf() && !this.shut(e[1].pane, cx)) back(e);"
+  "      if (paneShows(r) !== id) next[t] = r;",
+  "      if (r.space !== id) next[t] = r;"
  ],
  [
   "a pane only checks that its space is open (open alone)",
@@ -146,7 +146,7 @@
  [
   "a move leaves the old pane",
   "nav.js",
-  "    this.shut(mine, cx);\n  }",
+  "    if (this.shut(mine, cx)) this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx);\n  }",
   "  }"
  ],
  [
@@ -164,7 +164,7 @@
  [
   "New tab without the dock token",
   "nav.js",
-  "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token } });",
+  "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token, space: it.space } });",
   "run(\"tab.new\", { space: it.space, mod: \"comet\" });"
  ],
  [
