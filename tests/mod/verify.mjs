@@ -11450,6 +11450,14 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
       const ring = w.byId("map-light");
       assert(ring && near(opv(ring, "border"), want, 1e-9), `${z}: the light's outline ${ring ? opv(ring, "border") : "missing"} px`);
       await w.hover(b.id, false);
+      // And over a folder's.
+      const c = L.cards.find(x => x.kind === "card" && w.byId(x.id, t));
+      if (c) {
+        await w.hover(c.id);
+        const r2 = w.byId("map-light");
+        assert(r2 && near(opv(r2, "border"), want, 1e-9), `${z}: the light's outline over ${c.path} ${r2 ? opv(r2, "border") : "missing"} px`);
+        await w.hover(c.id, false);
+      }
     }
   }
   assert(Math.max(1.5, 2.5 * 1) > 1.5 * U, "(at 100% thicker than a touched box's 1.875 px was)");
