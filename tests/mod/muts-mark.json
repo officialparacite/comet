@@ -188,7 +188,7 @@
  [
   "the layout's Inspector hidden by default",
   "main.js",
-  "return typeof v === \"boolean\" ? v : this.form !== \"pane\"; }",
+  "return typeof v === \"boolean\" ? v : this.form !== \"pane\" || this.paneWide(); }",
   "return typeof v === \"boolean\" ? v : false; }"
  ],
  [

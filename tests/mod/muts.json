@@ -632,8 +632,8 @@
  [
   "14 a press between the parts drags the window",
   "main.js",
-  ".py(GAP).on_mouse_down(\"left\", (_e, cx) => this.press(cx))",
-  ".py(GAP)"
+  ".py(pane ? PANE_EDGE : GAP).on_mouse_down(\"left\", (_e, cx) => this.press(cx))",
+  ".py(pane ? PANE_EDGE : GAP)"
  ],
  [
   "15 the mark waits for comet-core",

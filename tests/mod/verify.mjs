@@ -9336,7 +9336,7 @@ const U1 = {};
   const seen = {};
   for (const good of ["", "cargo", "cargo|rustc|nvim|kiro"]) {
     const least = n(`Too slow:  \u00b7 ${X0} \u00b7 ${mapWords(good ? "" : null)}`) + 1 + (good ? 1 : 0), w = [], wo = [];
-    for (let W = 880; W <= 1400; W += 10) {
+    for (let W = 880; W <= 1400; W++) {
       m.winW = W; F.find = SLOW; F.good = good;
       const t = F.typingWords(), room = FL.hintChars(W), G = good ? t.slice(t.lastIndexOf("(") + 1, -1) : null;
       // (The line never cuts them: the words about the map whole, the last good one whole or shortened in its middle.)

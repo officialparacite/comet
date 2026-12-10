@@ -14,8 +14,8 @@
  [
   "U2 a pane's lines under its Inspector",
   "main.js",
-  "if (this.over) map = map.child(this.over).child(this.lines);",
-  "if (this.over) map = map.child(this.lines).child(this.over);"
+  "if (this.over && !wide) map = map.child(this.over).child(this.lines);",
+  "if (this.over && !wide) map = map.child(this.lines).child(this.over);"
  ],
  [
   "U3 a line out of view may end beside the Inspector's side",
@@ -32,8 +32,8 @@
  [
   "U5 no 60% bound",
   "main.js",
-  "const hi = Math.max(1, Math.min(W * INSP_MOST, pane ? this.mapW : W - MAP_MIN - 3 * EDGE));",
-  "const hi = Math.max(1, pane ? this.mapW : W - MAP_MIN - 3 * EDGE);"
+  "const hi = Math.max(1, Math.min(W * INSP_MOST, pane ? this.mapW : W - MAP_MIN - this.besideEdges()));",
+  "const hi = Math.max(1, pane ? this.mapW : W - MAP_MIN - this.besideEdges());"
  ],
  [
   "U6 the width not kept per form (the layout's always)",
@@ -238,5 +238,95 @@
   "comets.js",
   "export const GLOW_W = 2.4, GLOW_O = 0.16;",
   "export const GLOW_W = 2.4, GLOW_O = 1;"
+ ],
+ [
+  "U42 (wide pane) its Inspector over the map at any width",
+  "main.js",
+  "paneInsp() { return this.form === \"pane\" && !this.paneWide() && this.inspShown(); }",
+  "paneInsp() { return this.form === \"pane\" && this.inspShown(); }"
+ ],
+ [
+  "U43 (wide pane) no pane is wide enough",
+  "look.js",
+  "export const PANE_SIDE = 576 * U;",
+  "export const PANE_SIDE = 5760 * U;"
+ ],
+ [
+  "U44 (wide pane) its Inspector hidden at first",
+  "main.js",
+  "return typeof v === \"boolean\" ? v : this.form !== \"pane\" || this.paneWide(); }",
+  "return typeof v === \"boolean\" ? v : this.form !== \"pane\"; }"
+ ],
+ [
+  "U45 (wide pane) its Inspector with the over-the-map close button",
+  "main.js",
+  "{ close: over, edge: true",
+  "{ close: this.form === \"pane\", edge: true"
+ ],
+ [
+  "U46 (wide pane) its lines at the layout's offsets",
+  "main.js",
+  "return { over, ox: over ? 0 : side ? PANE_EDGE : EDGE, oy: over ? 0 : side ? PANE_EDGE : GAP };",
+  "return { over, ox: over ? 0 : EDGE, oy: over ? 0 : GAP };"
+ ],
+ [
+  "U47 (wide pane) laid out as a narrow one",
+  "main.js",
+  "const body = pane && !wide",
+  "const body = pane"
+ ],
+ [
+  "U48 (wide pane) its Inspector put over the map too",
+  "main.js",
+  "if (this.over && !wide) map = map.child(this.over).child(this.lines);",
+  "if (this.over) map = map.child(this.over).child(this.lines);"
+ ],
+ [
+  "U49 (wide pane) a resize across 720 px draws neither the over part nor the lines again",
+  "main.js",
+  "if (this.form === \"pane\" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); }",
+  "if (this.form === \"pane\" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { }"
+ ],
+ [
+  "U50 (wide pane) its edge's drag starts from the over-the-map width",
+  "main.js",
+  "w0: this.paneInsp() ? this.paneInspW() : this.inspW()",
+  "w0: this.form === \"pane\" ? this.paneInspW() : this.inspW()"
+ ],
+ [
+  "U51 (lines gap) the release ending a drag draws no lines that weren't drawn before it",
+  "canvas.js",
+  "this.redraw({ canvas: true, ended: moved }, cx);",
+  "this.redraw({ canvas: true }, cx);"
+ ],
+ [
+  "U52 (lines gap) the click ending a drag draws no lines that weren't drawn before it",
+  "canvas.js",
+  "this.redraw({ canvas: true, ended: was }, cx);",
+  "this.redraw({ canvas: true }, cx);"
+ ],
+ [
+  "U53 (lines gap) redraw ignores a drag's end",
+  "canvas.js",
+  "if (what.ended || (what.lines",
+  "if (false || (what.lines"
+ ],
+ [
+  "U54 (reason by fit) by the 900 px line again",
+  "filter.js",
+  "const why = least(reason) <= room ? reason : \"\", words",
+  "const why = this.m.winW < 900 ? \"\" : reason, words"
+ ],
+ [
+  "U55 (reason by fit) its least without the last good one's ellipsis",
+  "filter.js",
+  "const least = why => n(said(\"\", \"\", why)) + 1 + (this.good ? 1 : 0);",
+  "const least = why => n(said(\"\", \"\", why)) + 1;"
+ ],
+ [
+  "U56 (reason by fit) kept one character past the room",
+  "filter.js",
+  "const why = least(reason) <= room ? reason : \"\", words",
+  "const why = least(reason) <= room + 1 ? reason : \"\", words"
  ]
 ]
