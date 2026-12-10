@@ -203,20 +203,25 @@ const CAT = picture("scene-cat-read");
   for (const b of L.oboxes.filter(x => x.entry.score > 0)) assert(near(b.bar, Math.log1p(b.entry.score) / Math.log1p(outTop.entry.score), 1e-9), `${b.path}: against the busiest outside box`);
   pass("the scene: meters grow with how often (log scale), the busiest file full; outside boxes compared among themselves");
 
-  // Folded folders: a field of dots (dashed rows in one path), lit cells as small boxes, a count badge, a chevron.
+  // Folded folders: a field of dots like the grid's (the owner, Dec 10 ~05:00: "instead we can have dots in there like
+  // how grid looks"): the resting ones its 2.2 px dots in a faint tint of its color (dashed rows in one path), lit cells
+  // round in the color of who touched them, a count badge, a chevron.
   const target = L.cards.find(c => c.path === "target");
   assert.equal(target.kind, "folded");
   const field = L.fields.find(f => f.path === "target");
   assert.equal(field.dots, target.entry.cells.length > 0 ? Math.min(target.entry.cells.length, Math.floor(field.w / (12 * U)) * Math.floor(field.h / (12 * U))) : 0);
-  const dashed = t.all.filter(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").w === 5.6 * U);
+  const dashed = t.all.filter(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").w === 2.2 && !w.ancestors(n, t).every(a => S.idOf(a) !== "map-world"));
   assert(dashed.length >= 2, "a dashed path for each folded field");
+  assert(dashed.every(n => n.ops.find(o => o[0] === "path")[2] === w.mod.draw.FIELD_REST && near(opv(n, "path").dash[0], 2.2, 1e-9)), "the grid's dots, in a faint tint of its color");
   const tp = dashed.map(n => opv(n, "path")).find(p => p.calls.length === 2 * field.runs.length);
   assert(tp, "the field's rows are one path: a move and a line a row");
-  assert.equal(field.lit.length, target.entry.cells.filter(v => v > 0).length, "every lit cell is a small box");
+  assert.equal(field.lit.length, target.entry.cells.filter(v => v > 0).length, "every lit cell a dot");
+  const litDots = t.all.filter(n => field.lit.some(c => near(opv(n, "left"), c.x - opv(n, "size") / 2, 1e-6) && near(opv(n, "top"), c.y - opv(n, "size") / 2, 1e-6)) && opv(n, "bg") === field.color);
+  assert(litDots.length === field.lit.length && litDots.every(n => near(opv(n, "rounded"), opv(n, "size") / 2, 1e-9) && opv(n, "size") >= 2.2), `lit cells round, never squares (${litDots.length} of ${field.lit.length})`);
   const badge = t.all.find(n => text(n) === commas(target.count));
   assert(badge, "a badge with the count");
   assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/chevron.svg" && near(opv(n, "left"), target.x + 14 * U)), "a › before the name");
-  pass("the scene: folded folders (target, .git) as a dot field: dashed rows in one paint_path, lit cells as small boxes, a count badge, a › before the name");
+  pass("the scene: folded folders (target, .git) as a dot field like the grid's: its 2.2 px dots in a faint tint (dashed rows in one paint_path), lit cells round in their process's color, never squares, a count badge, a › before the name");
 
   // Outside: a dashed band under the frame, its title, the crossed-out eye with the hidden reads, the sensitive file red with a glow.
   const band = w.byId("band", t);
@@ -2072,6 +2077,15 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       return room >= Math.min(textOf12(w.mod.words.shown(b.name)) / 12 * rs, 8 * rs * 0.6) - 1e-9 && (b.h - 14 * U) * z >= rs * 1.25; };
     is("file names", names.length > 0, [...L.boxes, ...L.oboxes].some(fitsIn));
     assert(names.length === lab.names.size && names.every(n => near(opv(n, "text_size"), rs, 1e-9)), `${z}: files' names at ${rs} px, as placed`);
+    // (A name drawn whole, or 8 letters of it at the least with its …: never cut to a stub.)
+    const whole8 = (n, full) => [...text(n)].length >= Math.min([...full].length, 8);
+    for (const n of names) { const b = [...L.boxes, ...L.oboxes].find(b => near(opv(n, "left"), (b.x + 14 * U) * z, 1e-9) && near(opv(n, "top"), (b.y + 14 * U) * z, 1e-9));
+      assert(b && whole8(n, w.mod.words.shown(b.name)), `${z}: ${b?.path}'s name whole or 8 letters of it (${text(n)})`); }
+    for (const c of L.cards) { const tn = lab.titles.get(c.id) ? world_.find(n => has(n, "font_weight") && opv(n, "font_weight") === 700 && near(opv(n, "left"), lab.titles.get(c.id).x, 1e-9) && near(opv(n, "top"), lab.titles.get(c.id).y, 1e-9)) : null;
+      if (tn) assert(whole8(tn, w.mod.words.shown(c.name)), `${z}: ${c.path}'s title whole or 8 letters of it (${text(tn)})`); }
+    // (What was done, the icons, come back with the counts and badges, after the names.)
+    const ICONS = Object.values(w.mod.look.DID_ICON), icons = world_.filter(n => n.kind === "svg" && ICONS.includes(opv(n, "src")));
+    is("what was done, its icons", icons.length > 0, 11 * U * z >= 9);
     const tags = circles.filter(n => String(S.idOf(n) ?? "").startsWith("tag:"));
     assert(tags.length > 0 && tags.length === lab.pills.size, `${z}: comets' names at every zoom (${tags.length} of ${L.circles.length})`);
     const pillText = tags.flatMap(n => sub(n)).filter(n => has(n, "text_size") && !String(S.idOf(n) ?? "").includes(":"));
@@ -2091,7 +2105,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     is("a box's meter", meterAt(aBox.x + 12 * U, aBox.y + aBox.h - 9 * U), 3 * U * z >= 1);
     const hot = L.boxes.find(b => b.hot), glows = world_.filter(n => String(opv(n, "bg")).endsWith("14") && near(opv(n, "left"), (hot.x - 5 * U) * z, 1e-9));
     is("glows", glows.length > 0, z >= 0.4);
-    const dots = world_.filter(n => n.kind === "path" && near(opv(n, "path").w, 7 * z, 1e-9));
+    const dots = world_.filter(n => n.kind === "path" && opv(n, "path").dash && near(opv(n, "path").w, 2.2, 1e-9));
     is("a folded field's dots", dots.length > 0, 7 * z >= 2);
     const boxes = L.boxes.map(b => w.byId(b.id, t)).filter(Boolean);
     assert.equal(boxes.length, L.boxes.length, `${z}: every box in view drawn`);
@@ -2253,12 +2267,14 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const n = await stepsOver(4000);
   assert(n === 2, `a step each 2 s (${n} in 4 s)`);
   assert.notDeepEqual(levels(), before, "the quarters' levels moved on");
-  // Off screen (the window hidden): the timer ends, nothing draws; back on screen it starts again.
+  // Off screen (the window hidden): the timer waiting ends without a step, nothing draws, and a draw while hidden (as
+  // any change of shared state can make) starts no timer; back on screen it starts again.
   w.h.win = { ...(w.h.win ?? {}), visible: false };
-  await w.frame(2100);
-  watchTw();
   assert.equal(await stepsOver(6000), 0, "off screen: no step");
   assert(!cv.twinkling, "no timer waiting while off screen");
+  S.call(w.root, "event", cx => cv.redraw({ canvas: true }, cx));
+  await w.frame(10);
+  assert(!cv.twinkling, "a draw while off screen starts no timer");
   w.h.win = { ...(w.h.win ?? {}), visible: true };
   S.call(w.root, "event", cx => cv.redraw({ canvas: true }, cx));
   await w.frame(10);

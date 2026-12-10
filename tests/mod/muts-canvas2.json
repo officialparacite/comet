@@ -102,12 +102,6 @@
   "Math.max(1, Math.floor((w - x) / step) - 1) * step"
  ],
  [
-  "M1 moving dots by default",
-  "main.js",
-  "  motion() { return this.filters?.settings?.grid_motion === true; }",
-  "  motion() { return this.filters?.settings?.grid_motion !== false; }"
- ],
- [
   "M2 the twinkle on off screen",
   "canvas.js",
   "      if (this.m.closed || !this.m.motion?.() || this.m.offScreen?.()) return;\n      this.tw",

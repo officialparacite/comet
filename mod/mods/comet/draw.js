@@ -217,20 +217,26 @@ function cardTop(c, V = AT_100, lab = null) {
   return out;
 }
 
-// A folded folder's field: the dots as dashed rows in one path, the lit ones as small boxes (far out, where
-// the dots would be under 2 px, the field is a box tinted by how recently its files were touched).
+// A folded folder's field: dots like the canvas's dot grid, never squares (the owner, Dec 10 2026 ~05:00: "instead we
+// can have dots in there like how grid looks"): the resting ones the grid's 2.2 px dots in a faint tint of its color
+// (dashed rows in one path, as the grid's), the touched ones round, in the color of the process that touched them
+// last (FIELD_LIT px, from the grid's size up as the zoom allows), brighter while recent. Far out, where the dots would
+// crowd (DOT under 2 px), the field is a box tinted by how recently its files were touched.
+const GRID_DOT = 2.2, GRID_COLOR = "#1d3026", FIELD_REST = mix(GRID_COLOR, "#6f9a7e", 0.35), FIELD_LIT = 4.4;
+export { FIELD_REST, FIELD_LIT };
 function fieldEls(f, V = AT_100) {
   const z = V.z;
   const box = div().absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(8 * U * z).border(line(1.2 * U, V))
     .border_color(alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));
   if (!V.dots) return [box.bg(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)))];
-  const out = [box.bg(TILE_BG)], d = DOT * z;
+  const out = [box.bg(TILE_BG)], d = GRID_DOT, gap = Math.max(d, f.pitch * z - d);
   if (f.runs.length) {
-    let p = PathBuilder.stroke(d).dash_array([d, (f.pitch - DOT) * z]);
-    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z);
-    out.push(window.paint_path(p.build(), f.color).absolute().left(0).top(0).w("100%").h("100%").opacity(0.12));
+    let p = PathBuilder.stroke(d).dash_array([d, gap]);
+    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);
+    out.push(window.paint_path(p.build(), FIELD_REST).absolute().left(0).top(0).w("100%").h("100%"));
   }
-  for (const c of f.lit) out.push(div().absolute().left((c.x - DOT / 2) * z).top((c.y - DOT / 2) * z).size(d).rounded(1.5 * U * z).bg(f.color)
+  const ld = Math.max(d, Math.min(FIELD_LIT, DOT * z));
+  for (const c of f.lit) out.push(div().absolute().left(c.x * z - ld / 2).top(c.y * z - ld / 2).size(ld).rounded(ld / 2).bg(f.color)
     .opacity(Math.min(0.95, 0.15 + 0.8 * c.v)));
   return out;
 }
