@@ -30,7 +30,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf } from "./comets.js";
@@ -1250,12 +1250,12 @@ export class Monitor {
     const kids = [];
     for (const l of plan ?? []) {
       const path = PathBuilder.stroke(l.w).move_to(l.s.x, l.s.y).curve_to(l.e.x, l.e.y, l.c.x, l.c.y).build();
-      kids.push(window.paint_path(path, l.color).absolute().left(0).top(0).w("100%").h("100%").opacity(l.o));
+      kids.push(window.paint_path(path, pathPaint(l.color, l.o)).absolute().left(0).top(0).w("100%").h("100%"));
       if (l.out) {
         // The point toward a head out of view, at the map's edge.
         const { x, y } = l.e, d = l.out, px = -d.y, py = d.x, tip = 7 * U, half = 4.5 * U;
         const tri = PathBuilder.fill().add_polygon([[x + d.x * tip, y + d.y * tip], [x + px * half, y + py * half], [x - px * half, y - py * half]], true).build();
-        kids.push(window.paint_path(tri, l.color).absolute().left(0).top(0).w("100%").h("100%").opacity(Math.min(1, l.o + 0.2)));
+        kids.push(window.paint_path(tri, pathPaint(l.color, Math.min(1, l.o + 0.2))).absolute().left(0).top(0).w("100%").h("100%"));
       }
     }
     // (U1) Over the lines, the names of what the hovered row's process touched.

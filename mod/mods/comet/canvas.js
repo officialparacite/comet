@@ -26,7 +26,7 @@ import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
-import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ } from "./draw.js";
+import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ, pathPaint } from "./draw.js";
 import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, LIFE_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
 import { ranked, SLIDE, slideOf } from "./view.js";
 
@@ -1070,13 +1070,13 @@ export class Canvas {
     for (const tr of L.trails) {
       for (const t of tr.ties ?? []) {
         const path = curve(PathBuilder.stroke(t.d), t);
-        if (path) out.push(window.paint_path(path.build(), t.color).absolute().left(0).top(0).w(W).h(H).opacity(t.o));
+        if (path) out.push(window.paint_path(path.build(), pathPaint(t.color, t.o)).absolute().left(0).top(0).w(W).h(H));
       }
       const o = tr.olderTies;
       if (o) {
         let path = PathBuilder.stroke(o.d), any = false;
         for (const t of o.ties) { const next = curve(path, { ...t, last: false }); if (next) { path = next; any = true; } }
-        if (any) out.push(window.paint_path(path.build(), o.color).absolute().left(0).top(0).w(W).h(H).opacity(o.o));
+        if (any) out.push(window.paint_path(path.build(), pathPaint(o.color, o.o)).absolute().left(0).top(0).w(W).h(H));
       }
     }
     return out;

@@ -276,6 +276,10 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
 // The text an element shows (its strings, its children's too).
 export const text = n => !n ? "" : typeof n === "string" ? n : (n.kidsResolved ?? n.kids).map(text).join("");
 export const op = (n, name) => n?.ops.find(o => o[0] === name) ?? null;
-export const opv = (n, name) => op(n, name)?.[1];
+// A part's value of NAME. (OP1) A path's "opacity" is its paint's (its Background's own factor): Herdr paints that alone,
+// never an opacity on the element (the stub refuses one), so a check reads a path's brightness as Herdr draws it.
+export const opv = (n, name) => name === "opacity" && n?.kind === "path" ? op(n, "path")?.[3]?.o : op(n, name)?.[1];
+// (OP1) A path's paint as Herdr paints it: its Background (kind, color, o: its opacity factor).
+export const paintOf = n => n?.kind === "path" ? op(n, "path")?.[3] ?? null : null;
 export const has = (n, name) => Boolean(op(n, name));
 export { S };

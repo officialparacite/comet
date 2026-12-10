@@ -12,12 +12,13 @@ import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, realpath
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { world, picture, text, op, opv, has, S, MOD, REPO, RIFT, riftSpace } from "./harness.mjs";
+import { world, picture, text, op, opv, has, paintOf, S, MOD, REPO, RIFT, riftSpace } from "./harness.mjs";
 import { big, deep } from "./pictures.mjs";
 import { ENGINE_WORDS } from "./fakecore.mjs";
 
 let passed = 0;
-const pass = what => { passed++; console.log(`PASS: ${what}`); };
+// ((OP1) A PASS line first fails on any path the mod gave an opacity of its own (Herdr never paints one: stub.mjs refused()).)
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
 // (H1) A box's ticks left worked out by hand from its picture alone (a space's first picture): its touches (each
 // process's in `who`) as at its last touch, 60 for the first and 20 more each, 180 at most, then one taken every TICK s
@@ -11635,4 +11636,151 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(X1) Slide the view: the Map section's last row, a switch on at first, nothing written until it changes, then comet.slide once (no comet-core command); off, a follow move and an Inspector row's place jump there at once (no glide, no timer), on they slide, and turned off mid-glide the next step puts the view at its end; every shipped preset has it on (Default with it off is custom, picking one turns it on, one that doesn't change it writes nothing); a saved preset keeps it off and says so");
 }
 
+// ---- (OP1) paths' brightness in their paint: every window.paint_path the monitor draws carries its brightness in its
+// ---- Background (Background.solid(color).opacity(o), kept by color and brightness), none on the element ----
+{
+  // Herdr never paints an opacity set on a paint_path element (v0.1.21 path.rs paints a path with its Background's own
+  // factor alone; .opacity() and an opacity motion land in the element's style, which only lays it out): the owner saw the
+  // Inspector's lines, set to 0.14-0.45, at full color, and so drew the Trail fade, the thin trails' pieces and joins, the
+  // launch arcs, the glow and the strip's ties. (stub.mjs refuses such an opacity at the next PASS line; harness.mjs's opv
+  // reads a path's opacity from its paint.)
+  const own = n => n.ops.some(o => o[0] === "opacity" || (["transition", "spring", "loop"].includes(o[0]) && o[1] === "opacity"));
+  const LAYERS = ["insp-lines", "map-tails", "map-ties", "strip-ties"], said = { lines: 0, points: 0, arcs: 0, pieces: 0, joins: 0, bands: 0, glows: 0, ties: 0, full: 0 }, dim = new Set();
+  // Every path drawn now: none with an opacity of its own, each painted with a Background whose factor is 0 to 1; one
+  // outside the dimmed layers (the grid's dots, the stars in their fading divs, the darker edges, a folded field's dots)
+  // at full, as designed.
+  const allPaths = (w, what) => {
+    const t = w.tree(), ps = t.all.filter(n => n.kind === "path");
+    assert(ps.length >= 10, `${what}: paths drawn (${ps.length})`);
+    assert.deepEqual(ps.filter(own).map(n => S.idOf(n) ?? "path"), [], `${what}: no path with an opacity of its own (Herdr never paints it)`);
+    assert(ps.every(n => paintOf(n)?.__bg && Number.isFinite(paintOf(n).o) && paintOf(n).o >= 0 && paintOf(n).o <= 1), `${what}: each painted with a Background, its brightness 0 to 1`);
+    const inLayer = n => w.ancestors(n, t).some(a => LAYERS.includes(S.idOf(a)));
+    const rest = ps.filter(n => !inLayer(n));
+    assert(rest.every(n => paintOf(n).o === 1), `${what}: the grid, the stars, the edges at full in their paint (${rest.filter(n => paintOf(n).o !== 1).length} not)`);
+    said.full += rest.length;
+    assert.deepEqual(S.refused(), [], `${what}: nothing refused`);
+    return t;
+  };
+  // The Inspector's lines in the layer's order: a line at its plan's brightness, then a point toward a head out of view
+  // 0.2 brighter, each in its hue.
+  const linesOk = (w, t, what) => {
+    const m = w.monitor(), kids = w.byId("insp-lines", t)?.kidsResolved.filter(n => n.kind === "path") ?? [], plan = m.linesDrawn ?? [];
+    let i = 0;
+    for (const l of plan) {
+      const s = kids[i++];
+      assert(s && opv(s, "path").kind === "stroke" && paintOf(s).color === l.color && paintOf(s).o === l.o, `${what}: ${l.id}'s line at ${l.o} in its paint (${paintOf(s)?.o})`);
+      said.lines++; if (l.o < 1) dim.add(`line ${l.o}`);
+      if (!l.out) continue;
+      const p = kids[i++], po = Math.min(1, l.o + 0.2);
+      assert(p && opv(p, "path").kind === "fill" && paintOf(p).color === l.color && paintOf(p).o === po, `${what}: ${l.id}'s point at ${po} in its paint (${paintOf(p)?.o})`);
+      said.points++; if (po < 1) dim.add(`point ${po}`);
+    }
+    assert.equal(i, kids.length, `${what}: every line and point, nothing else`);
+  };
+  // The tails' layer in tailsContent's order at zoom 0.5 (the whole map), with and without a comet lit: each launch arc
+  // lit or dim, each thin piece (its join with the same paint) or band at its stretch's brightness times the comet's, a
+  // glow at GLOW_O of its head's band.
+  const tailsOk = (w, what) => {
+    const m = w.monitor(), L = m.L, CM = w.mod.comets, Dr = w.mod.draw;
+    for (const focus of [null, L.circles.find(c => c.tail && !c.dim && c.up != null)?.id ?? null]) {
+      const fam = L.tries?.family === false ? null : CM.familyOf(L.circles, focus), kids = Dr.tailsContent(L, { view: w.mod.canvas.detail(0.5), focus, dots: false }).node.kids;
+      let i = 0;
+      const next = (kind, color, o, name) => {
+        const n = kids[i++];
+        assert(n && n.kind === "path" && opv(n, "path").kind === kind && paintOf(n).color === color && near(paintOf(n).o, o, 1e-12), `${what}${focus ? " (one lit)" : ""}: ${name} at ${o} in its paint (${paintOf(n)?.o})`);
+        if (o < 1) dim.add(`${name.split(" ").pop()} ${o.toFixed(3)}`);
+        return n;
+      };
+      for (const c of L.circles) {
+        if (c.dim) continue;
+        const lit = !fam || fam.has(c.id), f = (lit ? 1 : CM.DIM_TAIL) * (c.running ? 1 : 0.5);
+        if (c.arc) { next("stroke", c.color, lit ? CM.ARC_LIT : CM.ARC_DIM, `${c.id}'s arc`); said.arcs++; }
+        if (!c.tail) continue;
+        if (c.tail.line) for (const b of c.tail.line) {
+          const s = next("stroke", c.color, Math.min(1, b.o * f), `${c.id}'s piece`); said.pieces++;
+          if (b.join) { const j = next("fill", c.color, Math.min(1, b.o * f), `${c.id}'s join`); assert.equal(paintOf(j), paintOf(s), `${what}: a join painted as its piece`); said.joins++; }
+        }
+        else {
+          if (c.tail.glow) { next("fill", c.color, Math.min(1, CM.GLOW_O * (c.tail.bands[0]?.o ?? 1) * f), `${c.id}'s glow`); said.glows++; }
+          for (const b of c.tail.bands) { next("fill", c.color, Math.min(1, b.o * f), `${c.id}'s band`); said.bands++; }
+        }
+      }
+      assert.equal(i, kids.length, `${what}: every arc, piece, join, glow and band, nothing else`);
+    }
+  };
+  // 1. Thin trails (on at first), the list's lines: at rest, a row hovered (its line 0.9, its family 0.45, the rest 0.14),
+  // and the heads out of view (a point each).
+  {
+    const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, Dr = w.mod.draw;
+    await w.frame();
+    assert(m.L.circles.some(c => c.tail?.line) && m.linesDrawn?.length >= 2, "(thin trails and the Inspector's lines drawn)");
+    linesOk(w, allPaths(w, "at rest"), "at rest");
+    tailsOk(w, "thin trails");
+    const cargo = m.L.circles.find(c => c.pr.name === "cargo");
+    await w.hover(`insp-proc:${cargo.id}`);
+    linesOk(w, allPaths(w, "a row hovered"), "a row hovered");
+    assert(m.linesDrawn.some(l => l.o === 0.9) && m.linesDrawn.some(l => l.o === 0.14), `a row hovered: its line 0.9, the rest of the list 0.14 (${m.linesDrawn.map(l => l.o)})`);
+    await w.hover(`insp-proc:${cargo.id}`, false);
+    cv.set({ ...cv.v, x: cv.v.x + 1.5 * cv.w / cv.v.z }, null);
+    await w.frame();
+    linesOk(w, allPaths(w, "heads out of view"), "heads out of view");
+    assert(said.points >= 2, `points toward the heads out of view (${said.points})`);
+    // Kept: drawn again, the same paints (none made); each one color and brightness's own.
+    const B = S.Background, solid0 = B.solid, layer = () => Dr.tailsContent(m.L, { view: cv.view(), focus: null, dots: false }).node.kids.map(paintOf);
+    let made = 0;
+    const p0 = layer();
+    B.solid = c => { made++; return solid0(c); };
+    try {
+      const p1 = layer();
+      assert(made === 0 && p1.length === p0.length && p1.every((p, i) => p === p0[i]), `drawn again: the same paints, none made (${made})`);
+      assert(Dr.pathPaint(cargo.color, 0.25) === Dr.pathPaint(cargo.color, 0.25) && Dr.pathPaint(cargo.color, 0.25) !== Dr.pathPaint(cargo.color, 0.5), "a paint for each color and brightness");
+      for (let k = 0; k < Dr.PAINTS_KEPT + 50; k++) Dr.pathPaint("#123456", k / (Dr.PAINTS_KEPT + 50));
+      assert(Dr.paintsKept() >= 1 && Dr.paintsKept() <= Dr.PAINTS_KEPT, `kept ${Dr.PAINTS_KEPT} at most (${Dr.paintsKept()})`);
+    } finally { B.solid = solid0; }
+    noErrors(w);
+  }
+  // 2. Thin trails off and the glow on: the bands and the glow.
+  {
+    const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true, thin: false } } });
+    await w.frame();
+    allPaths(w, "bands and glow");
+    tailsOk(w, "bands and glow");
+    assert(said.bands >= 10 && said.glows >= 3, `bands and glows drawn (${said.bands}, ${said.glows})`);
+    noErrors(w);
+  }
+  // 3. The strip's ties (a folder entered, trails to and from the strip "elsewhere"), on the canvas and on the strip.
+  {
+    const P = JSON.parse(JSON.stringify(FAM)), at = FAM.at, kiro = FAM.procs.find(p => p.name === "kiro");
+    P.files.splice(P.files.findIndex(f => f.path === "src/a.rs"), 0,
+      { path: "src/fs", folder: true }, { path: "src/fs/a.rs", did: "write", last: at - 100, score: 3 }, { path: "src/fs/b.rs", did: "read", last: at - 900, score: 1 },
+      { path: "src/net", folder: true }, { path: "src/net/tcp.rs", did: "read", last: at - 600, score: 2 }, { path: "src/net/udp.rs", did: "read", last: at - 700, score: 1 });
+    const zig = Array.from({ length: 22 }, (_, i) => [i % 2 ? "src/fs/b.rs" : "src/net/udp.rs", at - 3000 + i * 100]);
+    P.procs.push({ ...kiro, id: "9300@1796731729000", pid: 9300, name: "out", at: "src/fs/a.rs", trail: [["src/net/tcp.rs", at - 600], ["src/fs/a.rs", at - 100]], parent: null, count: 1 },
+      { ...kiro, id: "9302@1796731729000", pid: 9302, name: "long", at: "src/net/tcp.rs", trail: [...zig, ["src/net/tcp.rs", at - 50]], parent: null, count: 1 });
+    const w = await world({ pics: [P], claim: true, size: [2600, 1300] }), m = w.monitor();
+    S.call(w.root, "event", cx => m.nav.go("src/net", null, cx));
+    await w.frame();
+    await w.resize(2600, 1300);
+    assert(m.L.tied && w.byId("map-ties") && w.byId("strip-ties"), "(the ties drawn on both halves)");
+    allPaths(w, "the ties");
+    for (const [id, frame] of [["map-ties", "canvas"], ["strip-ties", "strip"]]) {
+      const kids = sub(w.byId(id)).filter(n => n.kind === "path"), want = [], mapped = t => !(frame === "canvas" && t.p.strip && t.q.strip);
+      for (const tr of m.L.trails) {
+        for (const t of tr.ties ?? []) if (mapped(t)) want.push([t.color, t.o]);
+        if (tr.olderTies?.ties.some(mapped)) want.push([tr.olderTies.color, tr.olderTies.o]);
+      }
+      assert(want.length >= 2 && kids.length === want.length && kids.every((n, i) => paintOf(n).color === want[i][0] && paintOf(n).o === want[i][1]),
+        `${id}: each tie at its brightness in its paint (${kids.map(n => paintOf(n).o.toFixed(2))} for ${want.map(x => x[1].toFixed(2))})`);
+      said.ties += kids.length;
+      for (const x of want) if (x[1] < 1) dim.add(`tie ${x[1].toFixed(3)}`);
+    }
+    assert([...dim].some(d => d.startsWith("tie ")), "a tie dimmer than full");
+    noErrors(w);
+  }
+  const kinds = new Set([...dim].map(d => d.split(" ")[0]));
+  assert(["line", "point", "arc", "piece", "join", "band", "glow", "tie"].every(k => kinds.has(k)), `every kind dimmed somewhere (${[...kinds]})`);
+  pass(`(OP1) paths' brightness in their paint: every path drawn in the scenes painted with a Background carrying its brightness, none with an opacity of its own (Herdr never paints one; the stub refuses it): the Inspector's ${said.lines} lines (0.14-0.45, the hovered 0.9) and ${said.points} points, ${said.arcs} launch arcs (0.3/0.1), ${said.pieces} thin pieces and ${said.joins} joins (a join its piece's paint), ${said.bands} bands and ${said.glows} glows at their stretches' brightness times the comet's, ${said.ties} ties; ${said.full} others (grid, stars, edges) at full; drawn again the same paints, none made; ${dim.size} brightnesses below full`);
+}
+
+if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
 console.log(`\n${passed} sections passed`);

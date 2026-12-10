@@ -3,7 +3,7 @@
 // building here: every place and size was worked out when the picture came.
 // The map is drawn through a view (canvas.js): every place and size times its
 // zoom, and only the detail that zoom can show.
-import { div, svg, PathBuilder } from "gpui-kit";
+import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
@@ -42,6 +42,26 @@ export const AT_100 = Object.freeze({ z: 1, k: 1, region: null, springs: true, n
 const line = (w, V) => Math.max(1, w * V.z);
 // Whether a part (layout px) is in the region view V builds.
 const inR = (V, x, y, w, h) => { const r = V.region; return !r || (x + w >= r.x0 && x <= r.x1 && y + h >= r.y0 && y <= r.y1); };
+// (OP1) A path's brightness is in its paint. Herdr paints a window.paint_path element with its Background's own factor
+// alone (v0.1.21 path.rs: background.opacity(self.background.opacity)); an opacity set on the element, or a motion of
+// it, lands in the element's style, which only lays it out, so it never shows (the Inspector's lines at 0.14-0.45 came
+// out at full color). So every path comet dims is painted Background.solid(color).opacity(o) (a group that fades as a
+// whole sits in a div whose opacity Herdr paints: canvas.js's stars). Each paint kept by its color and brightness, so a
+// redraw makes none; PAINTS_KEPT at most (a tie's or a band's brightness can change with every picture), all let go
+// when full.
+const PAINTS = new Map();
+export const PAINTS_KEPT = 2048;
+let paints = 0;
+export const paintsKept = () => paints;
+export function pathPaint(color, o) {
+  let byO = PAINTS.get(color), bg = byO?.get(o);
+  if (bg !== undefined) return bg;
+  if (paints >= PAINTS_KEPT) { PAINTS.clear(); paints = 0; byO = undefined; }
+  if (byO === undefined) PAINTS.set(color, byO = new Map());
+  byO.set(o, bg = Background.solid(color).opacity(o));
+  paints++;
+  return bg;
+}
 
 // Every box's colors, worked out once a layout (not in each draw): its fill and line close in, and its tile far
 // out (a plain colored box as bright as the touch is recent); a folded field's tint far out. The same colors
@@ -417,7 +437,7 @@ export function tailsContent(L, ui) {
     if (c.arc) {
       // (U1) 1 px on screen at any zoom, fainter than a tail: it doesn't read as one.
       const a = c.arc, p = PathBuilder.stroke(ARC_W).move_to(a.p.x * z, a.p.y * z).curve_to(a.q.x * z, a.q.y * z, a.c.x * z, a.c.y * z).build();
-      kids.push(full(window.paint_path(p, c.color)).opacity(lit ? ARC_LIT : ARC_DIM));
+      kids.push(full(window.paint_path(p, pathPaint(c.color, lit ? ARC_LIT : ARC_DIM))));
     }
     if (!c.tail) continue;
     if (ui.dots) {
@@ -448,9 +468,9 @@ export function tailsContent(L, ui) {
           }
           BAND_PATHS.set(b, m);
         }
-        const o = Math.min(1, b.o * f);
-        kids.push(full(window.paint_path(m.p, c.color)).opacity(o));
-        if (m.j) kids.push(full(window.paint_path(m.j, c.color)).opacity(o));
+        const bg = pathPaint(c.color, Math.min(1, b.o * f));
+        kids.push(full(window.paint_path(m.p, bg)));
+        if (m.j) kids.push(full(window.paint_path(m.j, bg)));
       }
       TAILS.set(c.id, c.tail);
       continue;
@@ -465,7 +485,7 @@ export function tailsContent(L, ui) {
         else { const n = ring.length >> 1, q = new Array(n); for (let i = 0; i < n; i++) q[i] = [ring[2 * i] * z, ring[2 * i + 1] * z]; g = { z, p: PathBuilder.fill().add_polygon(q, true).build() }; }
         GLOW_PATHS.set(c.tail, g);
       }
-      kids.push(full(window.paint_path(g.p, c.color)).id(`glow:${c.id}`).opacity(Math.min(1, GLOW_O * (bands[0]?.o ?? 1) * f)));
+      kids.push(full(window.paint_path(g.p, pathPaint(c.color, Math.min(1, GLOW_O * (bands[0]?.o ?? 1) * f)))).id(`glow:${c.id}`));
     }
     for (let k = 0; k < bands.length; k++) {
       const b = bands[k];
@@ -490,7 +510,7 @@ export function tailsContent(L, ui) {
         }
         BAND_PATHS.set(b, m);
       }
-      kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));
+      kids.push(full(window.paint_path(m.p, pathPaint(c.color, Math.min(1, b.o * f)))));
     }
     TAILS.set(c.id, c.tail);
   }
