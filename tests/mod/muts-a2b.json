@@ -33,7 +33,7 @@
  ["MG1 a twinkle step draws the lines again (merge 2)", "canvas.js", "if ((what.canvas && !what.grid || what.world || what.comets) && this.m.linesDrawn)", "if ((what.canvas || what.world || what.comets) && this.m.linesDrawn)"],
  ["M9 the lines not in their hue", "main.js", "color: p.dim ? DIM : c.color,", "color: DIM,"],
  ["M10 a row doesn't light its family", "canvas.js", "    if (row) return row;", ""],
- ["M11 a row's hover doesn't redraw the comets", "main.js", "    if (/^insp-(proc|child|who):/.test(el)) this.relight(cx);", ""],
+ ["M11 a row's hover doesn't redraw the comets", "main.js", "    if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }", "    if (/^insp-(proc|child|who):/.test(el)) { this.lines.set_props({ key: this.pk }); }"],
  ["M12 a pane's Esc hides instead of going back to the list", "main.js", "    if (this.paneInsp() && this.sel && this.sel === this.fromList) { this.clear(cx); return; }", ""],
  ["M13 every pick counts as from the list", "main.js", "this.fromList = it.from === \"list\" ? id : null;", "this.fromList = id;"],
  ["M14 rows not capped by the height", "main.js", " D.max = listFits(this.inspH());", ""],

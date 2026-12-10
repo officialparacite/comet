@@ -493,6 +493,33 @@ function pillEl(it, V, ring, edge) {
   return h_flex().id("map-name").absolute().left(x).top(n.y + n.s * 1.25 / 2 - h / 2).w(wd).h(h).px(PILL_PAD).items_center().rounded(h / 2)
     .bg(n.bg).border(1).border_color(ring).child(t);
 }
+/** (U1) The names of the parts ITEMS (boxes and folders, the most recently touched first) in pills as the light's
+ * (pillEl), for an Inspector row under the pointer (the owner: "the folder/file which was touched by the process will
+ * show it's name like that"): at view V, shifted by O.dx, O.dy into the layer's px, inside O.room ({x0, y0, x1, y1}),
+ * O.max at most; one that would cover another is tried a row lower, then higher, and else left out. {els, placed}:
+ * the pills and their boxes ({id, x, y, w, h}). */
+export function rowPills(items, V, o) {
+  const { room, dx = 0, dy = 0, max = 30 } = o, placed = [], els = [], gap = 2;
+  const hits = r => placed.some(q => r.x < q.x + q.w + gap && q.x < r.x + r.w + gap && r.y < q.y + q.h + gap && q.y < r.y + r.h + gap);
+  for (const it of items) {
+    if (els.length >= max) break;
+    if (!litPart(it)) continue;
+    const n = nameAt(it, V);
+    if (!n) continue;
+    const ts = Math.max(n.s, PILL_MIN), h = ts * 1.25 + 6 * U, roomW = Math.max(4 * PILL_PAD, room.x1 - room.x0 - 8);
+    let text = n.text, wd = textW(text, ts) + 2 * PILL_PAD;
+    if (wd > roomW) { text = fit(n.text, ts, roomW - 2 * PILL_PAD); wd = roomW; }
+    const x = Math.max(room.x0 + 4, Math.min(n.x + dx - PILL_PAD, room.x1 - 4 - wd)), y0 = n.y + dy + n.s * 1.25 / 2 - h / 2;
+    const r = [0, 1, -1, 2, -2].map(k => ({ x, y: y0 + k * (h + gap), w: wd, h })).find(q => q.y >= room.y0 && q.y + q.h <= room.y1 && !hits(q));
+    if (!r) continue;
+    placed.push({ id: it.id, ...r });
+    let t = div().whitespace_nowrap().overflow_hidden().text_size(ts).font_weight(n.weight).text_color(n.color).child(text);
+    if (it.gone) t = t.line_through();
+    els.push(h_flex().id(`row-name:${it.id}`).absolute().left(r.x).top(r.y).w(wd).h(h).px(PILL_PAD).items_center().rounded(h / 2)
+      .bg(n.bg).border(1).border_color(it.sensitive ? SENS_TEXT : MUTED).child(t));
+  }
+  return { els, placed };
+}
 /** The canvas's light at view V, in the layer's coordinates (null: nothing lit): part IT under the pointer outlined
  * (as the parts' own hover borders were; a circle, the band and "+N more" have none), and above the lines a pill
  * with a full name: IT's, or while the pointer is on no box or folder, the picked part's (PICK; hover wins on

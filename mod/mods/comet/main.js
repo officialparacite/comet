@@ -30,7 +30,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
-import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX, headQ } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX, headQ } from "./draw.js";
 import { Canvas, KMIN } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf } from "./comets.js";
@@ -867,8 +867,9 @@ export class Monitor {
   hover(it, depth, on, cx, el = it.id) {
     const rest = this.hovers.filter(h => h.el !== el);
     this.hovers = on ? [...rest, { it, depth, el }] : rest;
-    // (A2b) A row of the Inspector's lists under the pointer lights its comet's family on the map.
-    if (/^insp-(proc|child|who):/.test(el)) this.relight(cx);
+    // (A2b) A row of the Inspector's lists under the pointer lights its comet's family on the map; (U1) and names
+    // what its process touched (in the lines' layer).
+    if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
@@ -1035,11 +1036,13 @@ export class Monitor {
     return div().id("strip-ties").absolute().left(0).top(0).w(S.w).h(S.h).children(this.canvas.tieEls("strip"));
   }
   drawLines(_cx) {
-    const plan = this.linePlan();
-    this.linesDrawn = plan;
-    if (!plan) return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
+    const plan = this.linePlan(), names = this.rowNames();
+    this.rowNamesDrawn = names;
+    // ((U1) While a row's names show, the layer follows the view as the lines do: canvas.js redraws it while this is set.)
+    this.linesDrawn = plan ?? (names ? [] : null);
+    if (!plan && !names) return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
     const kids = [];
-    for (const l of plan) {
+    for (const l of plan ?? []) {
       const path = PathBuilder.stroke(l.w).move_to(l.s.x, l.s.y).curve_to(l.e.x, l.e.y, l.c.x, l.c.y).build();
       kids.push(window.paint_path(path, l.color).absolute().left(0).top(0).w("100%").h("100%").opacity(l.o));
       if (l.out) {
@@ -1049,7 +1052,28 @@ export class Monitor {
         kids.push(window.paint_path(tri, l.color).absolute().left(0).top(0).w("100%").h("100%").opacity(Math.min(1, l.o + 0.2)));
       }
     }
+    // (U1) Over the lines, the names of what the hovered row's process touched.
+    if (names) kids.push(...names.els);
     return div().id("insp-lines").absolute().left(0).top(0).size_full().children(kids);
+  }
+  // (U1) The names of what the process of the Inspector's row under the pointer touched (its list, a comet's children,
+  // a box's who), as the hover pill names a box, at any zoom: ROW_NAMES at most, the most recently touched first, none
+  // covering another, inside the map's part on screen (a pane's left of its Inspector). In the lines' layer: the
+  // layout's body (the map at EDGE, GAP), a pane's map. Null: none.
+  rowNames() {
+    const pid = this.listHot(), L = this.L, cv = this.canvas, pic = this.pic;
+    if (!pid || !L?.where || !pic || !(cv.w > 0 && cv.h > 0)) return null;
+    const pr = (pic.procs ?? []).find(p => String(p.id) === pid);
+    if (!pr?.files?.length) return null;
+    const pane = this.form === "pane", ox = pane ? 0 : EDGE, oy = pane ? 0 : GAP, v = cv.v;
+    const room = { x0: ox, y0: oy, x1: pane ? cv.w - (this.paneInsp() ? Math.min(cv.w, this.paneInspW()) : 0) : ox + cv.w, y1: oy + cv.h };
+    const items = [], seen = new Set();
+    for (const [path] of [...pr.files].sort((a, b) => (b[2] ?? 0) - (a[2] ?? 0))) {
+      const it = L.where(path);
+      if (it && !seen.has(it.id)) { seen.add(it.id); items.push(it); }
+    }
+    const out = rowPills(items, cv.view(), { room, dx: ox - v.x * v.z, dy: oy - v.y * v.z, max: ROW_NAMES });
+    return out.els.length ? out : null;
   }
   drawOver(_cx) {
     if (!this.paneInsp()) return div().id("comet-insp-none").absolute().right(0).top(0).size(0);
@@ -1281,6 +1305,8 @@ export class Monitor {
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart);
   }
 }
+// (U1) How many names a row under the pointer shows at most.
+export const ROW_NAMES = 30;
 // (U1) The Inspector's lines' widths: a row's, the hovered row's.
 export const LINE_W = 1, LINE_HOT_W = 1.6;
 // (U1) A pointer event's number, or D when Herdr didn't give one.

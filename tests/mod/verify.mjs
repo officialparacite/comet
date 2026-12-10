@@ -8551,4 +8551,67 @@ const U1 = {};
   pass(`(U1) thick tails (the Try switch "thick", on at first): near the head's width over the first 65% of a tail (86% at the least), 30% of it at the end, ${C.THICK_MIN} px on screen at the least at every zoom (${Object.entries(said).map(([z, v]) => `${v.toFixed(1)} at ${z}`).join(", ")}); off: today's taper; the launch arcs 1 px at 0.3 at most, the Inspector's lines 1 px, the hovered row's brighter and 1.6 px; a comet on one box says it has no tail since it hasn't moved`);
 }
 
+// ---- (U1) a row's hover names what it touched (the owner: "I want that to happen as I hover on the process on the
+// ---- inpector as well. So the folder/file which was touched by the process will show it's name like that"): while the
+// ---- pointer is on a process row, the boxes its process touched show their names in pills as the hover pill does, at
+// ---- any zoom; 30 at most, the most recently touched first, none covering another; leaving the row takes them away ----
+{
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const check = (m, w, pr, form) => {
+    const R = m.rowNamesDrawn, cv = m.canvas, pane = form === "pane", ox = pane ? 0 : w.mod.look.EDGE, oy = pane ? 0 : 16 * U;
+    assert(R && R.placed.length >= 1 && R.placed.length <= 30, `${form}: names drawn (${R?.placed.length})`);
+    const x1 = pane ? cv.w - m.paneInspW() : ox + cv.w;
+    for (const [i, a] of R.placed.entries()) {
+      for (const b of R.placed.slice(i + 1)) assert(!overlap(a, b), `${form}: ${a.id} and ${b.id} don't cover each other`);
+      assert(a.x >= ox && a.x + a.w <= x1 + 1e-6 && a.y >= oy && a.y + a.h <= oy + cv.h + 1e-6, `${form}: ${a.id} inside the map's part on screen`);
+      const n = w.byId(`row-name:${a.id}`), it = m.L.where(pr.files.find(f => m.L.where(f[0])?.id === a.id)[0]);
+      assert(n && w.ancestors(n).includes(w.byId("insp-lines")) && opv(n, "text_size") === undefined, `${form}: ${a.id}'s pill drawn in the lines' layer`);
+      const t = n.kidsResolved[0];
+      assert(opv(t, "text_size") >= 12 - 1e-9 && text(n).length > 0 && (text(n) === w.mod.words.shown(it.name) || text(n).endsWith("\u2026")), `${form}: its full name, 12 px at the least (${text(n)})`);
+    }
+    // (The most recently touched first: the placed ones in the order of their last touch.)
+    const last = id => Math.max(...pr.files.filter(f => m.L.where(f[0])?.id === id).map(f => f[2]));
+    for (let i = 1; i < R.placed.length; i++) assert(last(R.placed[i - 1].id) >= last(R.placed[i].id), `${form}: newest first`);
+    return R.placed.length;
+  };
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor();
+  await w.frame();
+  // (The row whose process touched the most boxes.)
+  const boxesOf = id => new Set((m.pic.procs.find(q => q.id === id)?.files ?? []).map(f => m.L.where(f[0])?.id).filter(Boolean)).size;
+  const row = m.D.procs.slice(0, m.D.max).reduce((a, b) => boxesOf(b.id) > boxesOf(a.id) ? b : a), pr = m.pic.procs.find(q => q.id === row.id);
+  assert(boxesOf(row.id) >= 2, `(a row whose process touched ${boxesOf(row.id)} boxes)`);
+  assert(!w.ids(x => x.startsWith("row-name:")).length, "no names before a row is under the pointer");
+  await w.hover(`insp-proc:${row.id}`);
+  const n1 = check(m, w, pr, "layout");
+  // At any zoom: far out too (the map's own names are gone there).
+  const v0 = { ...m.canvas.v };
+  m.canvas.set({ ...v0, z: 0.12 }, null);
+  await w.frame();
+  const far = check(m, w, pr, "layout far out");
+  m.canvas.set(v0, null);
+  await w.frame();
+  await w.hover(`insp-proc:${row.id}`, false);
+  assert(!w.ids(x => x.startsWith("row-name:")).length && !m.rowNamesDrawn, "leaving the row takes them away");
+  noErrors(w);
+  // 30 at most, the newest first: a process that touched 60 files.
+  const B = big();
+  B.procs[0].files = B.files.filter(f => !f.folder && !f.folded).slice(0, 60).map((f, j) => [f.path, 1, B.at - j * 100]);
+  const wb = await world({ pics: [B], claim: false, view: "fit" }), mb = wb.monitor();
+  await wb.frame();
+  await wb.hover(`insp-proc:${B.procs[0].id}`);
+  const nb = check(mb, wb, B.procs[0], "60 touched");
+  assert(nb <= 30 && nb >= 10, `30 at most (${nb})`);
+  noErrors(wb);
+  // A pane: left of its Inspector.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const pm = p.monitor();
+  await p.click("top-insp");
+  await p.hover(`insp-proc:${row.id}`);
+  const np = check(pm, p, pm.pic.procs.find(q => q.id === row.id), "pane");
+  noErrors(p);
+  pass(`(U1) a row's hover names what its process touched: pills as the hover pill's (the box's full name, 12 px at the least), ${n1} at the fit, ${far} far out, ${nb} of 60 (30 at most), ${np} in a pane left of its Inspector; the most recently touched first, none covering another, inside the map's part on screen; leaving the row takes them away`);
+}
+
 console.log(`\n${passed} sections passed`);

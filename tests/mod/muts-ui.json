@@ -124,5 +124,41 @@
   "main.js",
   "export const LINE_W = 1,",
   "export const LINE_W = 1.3 * U,"
+ ],
+ [
+  "U21 a row's names never drawn",
+  "main.js",
+  "    if (names) kids.push(...names.els);\n",
+  ""
+ ],
+ [
+  "U22 a row's names cover each other",
+  "draw.js",
+  ".find(q => q.y >= room.y0 && q.y + q.h <= room.y1 && !hits(q));",
+  ".find(q => q.y >= room.y0 && q.y + q.h <= room.y1);"
+ ],
+ [
+  "U23 no cap on a row's names",
+  "main.js",
+  "export const ROW_NAMES = 30;",
+  "export const ROW_NAMES = 1000;"
+ ],
+ [
+  "U24 a row's names oldest first",
+  "main.js",
+  "[...pr.files].sort((a, b) => (b[2] ?? 0) - (a[2] ?? 0))",
+  "[...pr.files].sort((a, b) => (a[2] ?? 0) - (b[2] ?? 0))"
+ ],
+ [
+  "U25 a row's names past the pane's Inspector",
+  "main.js",
+  "x1: pane ? cv.w - (this.paneInsp() ? Math.min(cv.w, this.paneInspW()) : 0) : ox + cv.w",
+  "x1: pane ? cv.w : ox + cv.w"
+ ],
+ [
+  "U26 leaving the row leaves its names (not drawn again)",
+  "main.js",
+  "if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }",
+  "if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); if (on) this.lines.set_props({ key: this.pk }); }"
  ]
 ]
