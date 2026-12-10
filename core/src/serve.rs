@@ -233,20 +233,22 @@ struct Opening {
 }
 
 /// A settings file as last looked at: its time, size and inode, and who
-/// may change it and its folder (owner, mode), so a chmod that makes it
-/// usable again (or not) is seen too.
+/// may change it (owner, mode); and, apart from it, who may change its
+/// folder, so a chmod that makes either usable again (or not) is seen too,
+/// with the file there or not. None: not there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp(i64, u64, u64, (u32, u32), Option<(u32, u32)>);
+struct Stamp(Option<(i64, u64, u64, (u32, u32))>, Option<(u32, u32)>);
 
 /// A space's folder being listed, on a thread of its own.
 struct Running {
     progress: Arc<Progress>,
 }
 
-fn stamp(p: &Path) -> Option<Stamp> {
+fn stamp(p: &Path) -> Stamp {
     use std::os::unix::fs::MetadataExt;
     let folder = p.parent().and_then(|d| std::fs::metadata(d).ok()).map(|m| (m.uid(), m.mode()));
-    std::fs::metadata(p).ok().map(|m| Stamp(m.mtime_nsec() + m.mtime() * NS_PER_S, m.len(), m.ino(), (m.uid(), m.mode()), folder))
+    let file = std::fs::metadata(p).ok().map(|m| (m.mtime_nsec() + m.mtime() * NS_PER_S, m.len(), m.ino(), (m.uid(), m.mode())));
+    Stamp(file, folder)
 }
 
 /// What the refresher reads of Herdr.
@@ -329,8 +331,8 @@ struct Server {
     listing_logged: HashMap<String, String>,
     waiting: Vec<Waiting>,
     probing: Vec<Probing>,
-    settings_stamp: Option<Stamp>,
-    always_stamp: Option<Stamp>,
+    settings_stamp: Stamp,
+    always_stamp: Stamp,
     /// Why settings.json or always.json isn't used now (the last good one
     /// is), for the status answer: a sentence with no path, None when it's used.
     settings_why: Option<String>,
@@ -506,8 +508,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         listing_logged: HashMap::new(),
         waiting: Vec::new(),
         probing: Vec::new(),
-        settings_stamp: None,
-        always_stamp: None,
+        settings_stamp: Stamp(None, None),
+        always_stamp: Stamp(None, None),
         settings_why,
         always_why,
         refresh,

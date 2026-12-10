@@ -163,7 +163,11 @@ open at once).
   then says `io`), the file written as open.json is (a temp file of its own, mode 600, synced,
   renamed over the old one), so two changes at once both land; the folder is made mode 700. They
   read only a plain file of at most 1 MiB (a link to one is followed). A file comet can't use is
-  refused with what's wrong where the file has it, and "fix or remove" it. `settings` lists the kinds (close "exact changes", write "every
+  refused with what's wrong where the file has it, and "fix or remove" it. A change refuses a file
+  serve wouldn't take (another account's, or one others can change, or in such a folder) with
+  serve's sentence and what to do, and writes nothing: it never makes such a file the owner's own.
+  `always`'s answer is `{"comet":1,"kind":"always","spaces":[ID,...],"why":TEXT|null}`: `why` as
+  the settings answer's (null when serve would take always.json). `settings` lists the kinds (close "exact changes", write "every
   write", readdir "folder listings", stat "file details"): `installed` (its pipe is there), `rate`
   (events a second over the last minute while it's on and serve reads it, else null), `cost`.
   It also keeps the monitor's view (the engine doesn't use these; the monitor reads them from the

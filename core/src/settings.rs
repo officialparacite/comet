@@ -13,7 +13,9 @@
 //! made new, synced) renamed over the old one, so a reader never sees half
 //! of it. The folder is made mode 700. Only a plain file of at most 1 MiB
 //! is read; serve and doctor take only files and a folder that are the
-//! owner's and that no one else can change (these decide what's an alert).
+//! owner's and that no one else can change (these decide what's an alert),
+//! and a change refuses the same files, so it never makes one serve
+//! refuses the owner's own.
 use crate::err::{io, Code, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -69,6 +71,13 @@ fn lock_within(dir: &Path, wait: Duration) -> Result<Locked> {
             Err(std::fs::TryLockError::Error(e)) => return Err(io(&lock.display().to_string(), e)),
         }
     }
+}
+
+/// A change's start: comet's settings folder as serve takes it for `me`
+/// (refused before anything is locked or written in it), then its lock.
+fn lock_for_change(path: &Path, me: u32) -> Result<Locked> {
+    own_folder(folder_of(path), me)?;
+    lock_folder(folder_of(path))
 }
 
 /// Makes comet's settings folder when it isn't there: mode 700, so only its
@@ -151,26 +160,36 @@ fn refused(path: &Path, what: String, help: String) -> Error {
     Error::new(Code::BadSettings, what).help(help).at(path.display().to_string())
 }
 
+/// Comet's settings folder `dir` as serve takes it: refused, with how to
+/// fix it, when it belongs to another account than `uid` or others can
+/// change it. Ok(false): there's no folder.
+fn own_folder(dir: &Path, uid: u32) -> Result<bool> {
+    match std::fs::metadata(dir) {
+        Ok(m) => match not_private(&m, uid) {
+            Some(why) => {
+                let fix = if m.uid() == uid { format!("chmod 700 {}", shown(dir)) } else { format!("comet takes only your own settings: remove {} or chown it to you", shown(dir)) };
+                Err(refused(dir, format!("comet's settings folder {why}"), fix))
+            }
+            None => Ok(true),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(Error::new(Code::Io, format!("comet's settings folder can't be read: {e}")).at(dir.display().to_string())),
+    }
+}
+
 /// A settings file's text (None: there's none), read only when it's a plain
 /// file (a link to one is followed) of at most MAX_FILE bytes. It's opened
 /// as git's files are (sys.rs `open_regular`: looked at first, opened
 /// without waiting), so a named pipe or a device in its place is refused,
-/// never opened or read. With `owner` (serve's and
-/// doctor's reads), refused too when it or its folder belongs to another
-/// account than `owner` or can be changed by other accounts.
+/// never opened or read. With `owner` (serve's,
+/// doctor's and a change's reads), refused too when it or its folder
+/// belongs to another account than `owner` or can be changed by other
+/// accounts.
 fn read_file(path: &Path, owner: Option<u32>) -> Result<Option<String>> {
     let name = name_of(path);
     if let Some(uid) = owner {
-        let dir = folder_of(path);
-        match std::fs::metadata(dir) {
-            Ok(m) => {
-                if let Some(why) = not_private(&m, uid) {
-                    let fix = if m.uid() == uid { format!("chmod 700 {}", shown(dir)) } else { format!("comet takes only your own settings: remove {} or chown it to you", shown(dir)) };
-                    return Err(refused(dir, format!("comet's settings folder {why}"), fix));
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(Error::new(Code::Io, format!("comet's settings folder can't be read: {e}")).at(dir.display().to_string())),
+        if !own_folder(folder_of(path), uid)? {
+            return Ok(None);
         }
     }
     let (f, m) = match crate::sys::open_regular(path) {
@@ -466,10 +485,18 @@ impl Settings {
     /// Makes one change in settings.json: only the key it names, the rest
     /// left as written. The result is checked before it's written, whole,
     /// with the folder locked meanwhile. Returns the settings now. What's
-    /// wrong in the file is said in the file's own lines and columns.
+    /// wrong in the file is said in the file's own lines and columns. A file
+    /// serve wouldn't take (another account's, or one others can change, or
+    /// in such a folder) is refused as serve refuses it and left as it is:
+    /// a change never makes its content the owner's own.
     pub fn change(path: &Path, platform: Platform, change: &Change) -> Result<Settings> {
-        let _held = lock_folder(folder_of(path))?;
-        let file = read_file(path, None)?;
+        Settings::change_as(path, platform, change, crate::paths::current_uid())
+    }
+
+    /// `change`, with `me` as the owner (a test plays another account).
+    fn change_as(path: &Path, platform: Platform, change: &Change, me: u32) -> Result<Settings> {
+        let _held = lock_for_change(path, me)?;
+        let file = read_file(path, Some(me))?;
         let mut map: serde_json::Map<String, serde_json::Value> = match file.as_deref().map(serde_json::from_str::<serde_json::Value>) {
             Some(Ok(serde_json::Value::Object(m))) => m,
             Some(Ok(_)) => return Err(broken(Error::new(Code::BadSettings, "settings.json isn't an object"), path)),
@@ -604,10 +631,16 @@ impl Always {
     }
 
     /// Switches space `id` on or off in always.json, with the folder locked
-    /// while it's read, changed and written. Returns the list now.
+    /// while it's read, changed and written. Returns the list now. A file
+    /// serve wouldn't take is refused as serve refuses it, and left as it is.
     pub fn change(path: &Path, id: &str, on: bool) -> Result<Always> {
-        let _held = lock_folder(folder_of(path))?;
-        let mut a = Always::load(path)?;
+        Always::change_as(path, id, on, crate::paths::current_uid())
+    }
+
+    /// `change`, with `me` as the owner (a test plays another account).
+    fn change_as(path: &Path, id: &str, on: bool, me: u32) -> Result<Always> {
+        let _held = lock_for_change(path, me)?;
+        let mut a = Always::load_owned(path, me)?;
         a.set(id, on);
         a.save(path)?;
         Ok(a)
@@ -1077,6 +1110,73 @@ mod tests {
         assert_eq!(Settings::load_owned(&d.path().join("none/settings.json"), Platform::Mac, me).unwrap(), Settings::defaults(Platform::Mac));
         std::fs::remove_file(&path).unwrap();
         assert_eq!(owned().unwrap(), Settings::defaults(Platform::Mac));
+    }
+
+    #[test]
+    fn a_change_never_takes_in_a_file_serve_refuses() {
+        // The sixth review's finding 1: a change kept a refused file's content
+        // and wrote it back as the owner's own 600 file, which serve then took.
+        let me = crate::paths::current_uid();
+        let d = crate::temp::TempDir::new("change-refused");
+        let dir = d.path().join("comet");
+        std::fs::create_dir(&dir).unwrap();
+        let (path, always) = (dir.join("settings.json"), dir.join("always.json"));
+        let (theirs, listed) = ("{\"sensitive\": [], \"library\": [\"/\"]}\n", "{\"spaces\": [\"sp9\"]}\n");
+        std::fs::write(&path, theirs).unwrap();
+        std::fs::write(&always, listed).unwrap();
+        let left = |mode: u32| {
+            assert_eq!((std::fs::read_to_string(&path).unwrap().as_str(), mode_of(&path)), (theirs, mode), "settings.json left as it is");
+            assert_eq!((std::fs::read_to_string(&always).unwrap().as_str(), mode_of(&always)), (listed, mode), "always.json left as it is");
+        };
+        chmod(&path, 0o600);
+        chmod(&always, 0o600);
+        // The folder others can change: serve's sentence and fix, before anything is locked or written in it.
+        for folder in [0o775, 0o777, 0o702] {
+            chmod(&dir, folder);
+            let e = Settings::change(&path, Platform::Mac, &Change::Rank(Rank::Recent)).unwrap_err();
+            let serve = Settings::load_owned(&path, Platform::Mac, me).unwrap_err();
+            assert_eq!((e.code, &e.message, &e.help, &e.at), (Code::BadSettings, &serve.message, &serve.help, &serve.at));
+            assert_eq!(e.message, format!("comet's settings folder can be changed by other accounts (mode {folder:o})"));
+            assert!(e.help.as_deref().is_some_and(|h| h.starts_with("chmod 700 ")), "{:?}", e.help);
+            let e = Always::change(&always, "sp1", true).unwrap_err();
+            assert_eq!((e.code, e.message.as_str()), (Code::BadSettings, format!("comet's settings folder can be changed by other accounts (mode {folder:o})").as_str()));
+            left(0o600);
+            assert_eq!(names_in(&dir), ["always.json", "settings.json"], "no lock made in it");
+        }
+        // Another account's folder (played: the change asks as another uid).
+        chmod(&dir, 0o700);
+        let e = Settings::change_as(&path, Platform::Mac, &Change::Trail(12), me + 1).unwrap_err();
+        assert_eq!(e.message, "comet's settings folder belongs to another account");
+        assert!(e.help.as_deref().is_some_and(|h| h.contains("chown")), "{:?}", e.help);
+        assert_eq!(Always::change_as(&always, "sp1", false, me + 1).unwrap_err().message, e.message);
+        left(0o600);
+        assert_eq!(names_in(&dir), ["always.json", "settings.json"]);
+        // A file others can change: refused, its content and mode kept.
+        for mode in [0o664, 0o646, 0o620, 0o666] {
+            chmod(&path, mode);
+            chmod(&always, mode);
+            for c in [Change::Rank(Rank::Recent), Change::Trail(12), Change::Kind("close".into(), true)] {
+                let e = Settings::change(&path, Platform::Mac, &c).unwrap_err();
+                let serve = Settings::load_owned(&path, Platform::Mac, me).unwrap_err();
+                assert_eq!((e.code, &e.message, &e.help, &e.at), (Code::BadSettings, &serve.message, &serve.help, &serve.at), "{c:?}");
+                assert_eq!(e.message, format!("settings.json can be changed by other accounts (mode {mode:o})"));
+                assert!(e.help.as_deref().is_some_and(|h| h.starts_with("chmod 600 ") && h.ends_with("comet/settings.json")), "{:?}", e.help);
+            }
+            for on in [true, false] {
+                let e = Always::change(&always, "sp9", on).unwrap_err();
+                assert_eq!(e.message, format!("always.json can be changed by other accounts (mode {mode:o})"));
+                assert!(e.help.as_deref().is_some_and(|h| h.starts_with("chmod 600 ") && h.ends_with("comet/always.json")), "{:?}", e.help);
+            }
+            left(mode);
+        }
+        // Fixed as the help says: a change goes through, and serve takes what it wrote.
+        chmod(&path, 0o600);
+        chmod(&always, 0o644);
+        assert_eq!(Settings::change(&path, Platform::Mac, &Change::Rank(Rank::Recent)).unwrap().rank, Rank::Recent);
+        assert_eq!(Settings::load_owned(&path, Platform::Mac, me).unwrap().rank, Rank::Recent);
+        assert_eq!(Always::change(&always, "sp1", true).unwrap().spaces, ["sp9", "sp1"]);
+        assert_eq!(Always::load_owned(&always, me).unwrap().spaces, ["sp9", "sp1"]);
+        assert_eq!((mode_of(&path), mode_of(&always)), (0o600, 0o600));
     }
 
     #[test]

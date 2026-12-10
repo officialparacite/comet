@@ -255,7 +255,10 @@ fn always_cmd(args: &[String]) -> Result<()> {
         [id, on] if on == "on" || on == "off" => Always::change(&path, id, on == "on")?,
         _ => return Err(Error::new(Code::BadArgs, "comet-core always [ID on|off]")),
     };
-    println!("{}", json!({"comet": 1, "kind": "always", "spaces": a.spaces}));
+    // Would serve take always.json? As the settings answer's why: null when
+    // it would, else status's always_why sentence (no path in it).
+    let why = Always::load_owned(&path, comet_core::paths::current_uid()).err().map(|e| e.message);
+    println!("{}", json!({"comet": 1, "kind": "always", "spaces": a.spaces, "why": why}));
     Ok(())
 }
 

@@ -396,7 +396,7 @@ fn serve_renews_its_want_file_and_lets_it_go() {
     // nothing is wanted, the file goes.
     wait_for("the want file gone", Duration::from_secs(5), || !want.exists());
     // Watched all the time: wanted with no monitor open.
-    assert_eq!(f.run_ok(&["always", "sp1", "on"]).unwrap(), json!({"comet": 1, "kind": "always", "spaces": ["sp1"]}));
+    assert_eq!(f.run_ok(&["always", "sp1", "on"]).unwrap(), json!({"comet": 1, "kind": "always", "spaces": ["sp1"], "why": null}));
     wait_for("the want file back", Duration::from_secs(3), || want.exists());
     std::thread::sleep(Duration::from_millis(2_000));
     assert!(want.exists(), "still wanted after the idle time");
@@ -525,12 +525,69 @@ fn the_settings_answer_says_when_serve_wont_take_the_file() {
         assert_eq!(w.as_str(), Some(says), "{what}: {w}");
         assert!(!w.as_str().unwrap().contains('/'), "{what}: no path: {w}");
     }
-    // A change rewrites the file as comet writes it (600); the folder is the owner's to fix.
+    // A change refuses a file serve wouldn't take, with serve's sentence and
+    // its fix, and leaves it as it is (the sixth review's finding 1: it was
+    // rewritten 600 with its content kept, and serve then took it).
     chmod(&f.config, 0o700);
     chmod(&file, 0o664);
-    assert_eq!(why(&["settings", "rank", "busiest"]), Value::Null, "rewritten 600");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mode = |p: &Path| std::os::unix::fs::MetadataExt::mode(&std::fs::metadata(p).unwrap()) & 0o777;
+    for (folder, says, fix) in [
+        (0o700, "settings.json can be changed by other accounts (mode 664)", "chmod 600 "),
+        (0o775, "comet's settings folder can be changed by other accounts (mode 775)", "chmod 700 "),
+    ] {
+        chmod(&f.config, folder);
+        let (ok, e) = f.run(&["settings", "rank", "busiest"]);
+        assert_eq!((ok, e["code"].as_str(), e["message"].as_str()), (false, Some("bad_settings"), Some(says)), "{e}");
+        assert!(e["help"].as_str().is_some_and(|h| h.starts_with(fix)), "{e}");
+        assert_eq!((std::fs::read_to_string(&file).unwrap(), mode(&file)), (text.clone(), 0o664), "left as it is");
+        assert_eq!(why(&["settings"]).as_str(), Some(says), "still refused");
+    }
+    // Fixed as the help says: the change goes through.
+    chmod(&f.config, 0o700);
+    chmod(&file, 0o600);
+    assert_eq!(why(&["settings", "rank", "busiest"]), Value::Null);
+    assert_eq!(mode(&file), 0o600);
     chmod(&file, 0o644);
     assert_eq!(why(&["settings"]), Value::Null, "others may read it");
+}
+
+#[test]
+fn the_always_answer_says_when_serve_wont_take_the_file() {
+    // `why` as the settings answer's: null when serve would take
+    // always.json, else serve's own sentence (status's always_why), no
+    // path in it. And a change refuses such a file, leaving it as it is.
+    let f = Fake::new("serve-always-why");
+    chmod(&f.config, 0o700);
+    let why = |args: &[&str]| -> Value {
+        let a = f.run_ok(args).unwrap_or_else(|| panic!("{args:?} refused"));
+        assert_eq!(a["kind"], "always", "{a}");
+        assert!(a.as_object().unwrap().contains_key("why"), "{a}");
+        a["why"].clone()
+    };
+    assert_eq!(why(&["always"]), Value::Null, "no always.json: serve takes none");
+    assert_eq!(why(&["always", "sp1", "on"]), Value::Null, "the file comet wrote");
+    let file = f.config.join("always.json");
+    let text = std::fs::read_to_string(&file).unwrap();
+    for (what, mode, folder, says, fix) in [
+        ("others can change the file", 0o664, 0o700, "always.json can be changed by other accounts (mode 664)", "chmod 600 "),
+        ("others can change its folder", 0o600, 0o775, "comet's settings folder can be changed by other accounts (mode 775)", "chmod 700 "),
+    ] {
+        chmod(&file, mode);
+        chmod(&f.config, folder);
+        let a = f.run_ok(&["always"]).unwrap();
+        assert_eq!((a["why"].as_str(), &a["spaces"]), (Some(says), &json!(["sp1"])), "{what}: {a}");
+        assert!(!says.contains('/'));
+        let (ok, e) = f.run(&["always", "sp2", "on"]);
+        assert_eq!((ok, e["code"].as_str(), e["message"].as_str()), (false, Some("bad_settings"), Some(says)), "{what}: {e}");
+        assert!(e["help"].as_str().is_some_and(|h| h.starts_with(fix)), "{what}: {e}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "{what}: left as it is");
+    }
+    chmod(&f.config, 0o700);
+    chmod(&file, 0o644);
+    assert_eq!(why(&["always"]), Value::Null, "others may read it");
+    let a = f.run_ok(&["always", "sp2", "on"]).unwrap();
+    assert_eq!((&a["spaces"], &a["why"]), (&json!(["sp1", "sp2"]), &Value::Null));
 }
 
 #[test]
@@ -649,6 +706,43 @@ fn serve_takes_only_the_owners_own_plain_settings_files() {
     std::fs::write(&always, "{\"spaces\": []}\n").unwrap();
     wait_for("always.json refused again", Duration::from_secs(5), || why(&f, "always_why") == "always.json can be changed by other accounts (mode 620)");
     assert_eq!(f.status()["spaces"][0]["always"], true, "the last list stays");
+    assert!(f.stop().success());
+}
+
+/// The settings folder's owner and mode are looked at apart from the files,
+/// so a chmod of a folder with no settings file in it is seen (the sixth
+/// review's finding 3: with no file, it went unseen until a file came).
+#[test]
+fn serve_sees_its_settings_folders_mode_with_no_file_in_it() {
+    let mut f = Fake::new("serve-folder-alone");
+    let always = f.config.join("always.json");
+    chmod(&f.config, 0o775);
+    f.start();
+    let why = |f: &Fake, file: &str| f.status()[file].clone();
+    let refused = |mode: u32| json!(format!("comet's settings folder can be changed by other accounts (mode {mode:o})"));
+    let both = |f: &Fake, v: &Value| why(f, "settings_why") == *v && why(f, "always_why") == *v;
+    // No files, and others can change the folder: both refused as serve starts.
+    assert!(both(&f, &refused(0o775)), "{}", f.status());
+    // chmod 700, as doctor says: seen, with no file written.
+    chmod(&f.config, 0o700);
+    wait_for("the folder taken", Duration::from_secs(5), || both(&f, &Value::Null));
+    assert!(!f.config.join("settings.json").exists() && !always.exists());
+    // Open to others again, still with no files: seen too.
+    chmod(&f.config, 0o770);
+    wait_for("the folder refused", Duration::from_secs(5), || both(&f, &refused(0o770)));
+    // always.json taken, then removed while the folder is refused (the last
+    // list stays): once the folder is fixed, no space is watched all the time.
+    chmod(&f.config, 0o700);
+    std::fs::write(&always, "{\"spaces\": [\"sp1\"]}\n").unwrap();
+    chmod(&always, 0o600);
+    wait_for("sp1 watched all the time", Duration::from_secs(10), || f.status()["spaces"][0]["always"] == true);
+    chmod(&f.config, 0o775);
+    wait_for("the folder refused again", Duration::from_secs(5), || why(&f, "always_why") == refused(0o775));
+    std::fs::remove_file(&always).unwrap();
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert_eq!((f.status()["spaces"][0]["always"].clone(), why(&f, "always_why")), (json!(true), refused(0o775)), "the last list stays");
+    chmod(&f.config, 0o700);
+    wait_for("no space watched all the time", Duration::from_secs(5), || why(&f, "always_why").is_null() && f.status()["spaces"][0]["always"] == false);
     assert!(f.stop().success());
 }
 
