@@ -12044,6 +12044,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
           assert(opv(s, "path").kind === "stroke" && opv(s, "path").w === lw + e && samePts(ptsOf(s).flat(), p.poly.map(v => v * z)) && paintOf(s).color === c.color && near(paintOf(s).o, o, 1e-12), `${z} (${width}): ${c.id}'s halo ${lw + e} px along its piece at ${o.toFixed(3)} in its paint (${paintOf(s).o})`);
           if (p.join) { const j = halo[i++], q = ptsOf(j); assert(opv(j, "path").kind === "fill" && paintOf(j) === paintOf(s) && q.slice(1).every(pt => near(Math.hypot(pt[0] - q[0][0], pt[1] - q[0][1]), (lw + e) / 2, 1e-9)), `${z} (${width}): ${c.id}'s halo join ${lw + e} px across`); }
         }
+        // (Kept: drawn again at the zoom, the same built halo paths.)
+        const again = draw(L, z).filter(n => idOf(n).startsWith(`glow:${c.id}:`));
+        assert(again.length === halo.length && again.every((n, j) => opv(n, "path") === opv(halo[j], "path")), `${z} (${width}): ${c.id}: drawn again, its halo's paths kept`);
         // (Visible on the dark map: the head's halo mixed into the background as it's painted.)
         if (c.running && width === "thin" && z === 1) said.lift = Math.min(said.lift, lift(c.color, CM.GLOW_O * c.tail.line[0].o));
       }
@@ -12059,6 +12062,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
       const g = kids.filter(n => idOf(n).startsWith(`glow:${c.id}:`)), f = c.running ? 1 : 0.5;
       assert(g.length === 2 * c.tail.bands.length && g.every((n, i) => near(paintOf(n).o, Math.min(1, CM.GLOW_O * c.tail.bands[i >> 1].o * f), 1e-12)), `tapered: ${c.id}'s rings at ${CM.GLOW_O} of their band's brightness`);
     }
+    // (Far out, floored as the bands are: a ring never thinner than THICK_MIN times its own share.)
+    const far = draw(L, 0.08), ringW = n => { const q = ptsOf(n), k = q.length; let least = Infinity; for (let i = 0, j = k - 1; i < j; i++, j--) least = Math.min(least, Math.hypot(q[i][0] - q[j][0], q[i][1] - q[j][1])); return least; };
+    for (const c of tailed(L)) far.filter(n => idOf(n).startsWith(`glow:${c.id}:`)).forEach((n, i) => assert(ringW(n) >= CM.THICK_MIN * (i % 2 ? CM.GLOW_W2 : CM.GLOW_W) - 1e-6, `far out: ${c.id}'s ring ${i} floored (${ringW(n).toFixed(2)} px)`));
   }
   // Off again, and back to thin: no glow, the 2 px line, at once.
   await switched({}, "back at first");

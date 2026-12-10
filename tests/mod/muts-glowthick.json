@@ -1,0 +1,200 @@
+[
+ [
+  "comment only (must survive)",
+  "comets.js",
+  "// lineW: the line's width on screen for it (draw.js; the layout's geometry is the same for thin and thick).",
+  "// lineW: the line's width on screen for it (draw.js; the layout's geometry is the same for thin and for thick)."
+ ],
+ [
+  "G1 thick as thin",
+  "comets.js",
+  "export const THICK_W = 2.5 * THIN_W;",
+  "export const THICK_W = THIN_W;"
+ ],
+ [
+  "G2 the Trail width never read",
+  "comets.js",
+  "WIDTHS.includes(t.width) ? t.width : WIDTH;",
+  "WIDTHS.includes(t.width) ? WIDTH : WIDTH;"
+ ],
+ [
+  "G3 thin drawn thick",
+  "comets.js",
+  "widthOf(t) === \"thick\" ? THICK_W : THIN_W;",
+  "widthOf(t) === \"thick\" ? THICK_W : THICK_W;"
+ ],
+ [
+  "G4 tapered drawn as the line",
+  "comets.js",
+  "tailOf(pts, w, true, Boolean(T.glow), width !== \"tapered\", fade)",
+  "tailOf(pts, w, true, Boolean(T.glow), true, fade)"
+ ],
+ [
+  "G5 thick made as the bands",
+  "comets.js",
+  "tailOf(pts, w, true, Boolean(T.glow), width !== \"tapered\", fade)",
+  "tailOf(pts, w, true, Boolean(T.glow), width === \"thin\", fade)"
+ ],
+ [
+  "G6 keptTail: the width not compared",
+  "comets.js",
+  "if (!m || m.width !== widthOf(T) || m.glow",
+  "if (!m || m.glow"
+ ],
+ [
+  "G7 keptTail: the glow not compared",
+  "comets.js",
+  " || m.glow !== Boolean(T.glow) || !sameNum(m.w, w)",
+  " || !sameNum(m.w, w)"
+ ],
+ [
+  "G8 a band's inner ring as wide as its outer",
+  "comets.js",
+  "band.glow = [widened(f, GLOW_W), widened(f, GLOW_W2)];",
+  "band.glow = [widened(f, GLOW_W), widened(f, GLOW_W)];"
+ ],
+ [
+  "G9 the glow's share back to 0.16",
+  "comets.js",
+  "GLOW_O = 0.22, HALO",
+  "GLOW_O = 0.16, HALO"
+ ],
+ [
+  "G10 one halo layer",
+  "comets.js",
+  "HALO = [10, 5];",
+  "HALO = [10];"
+ ],
+ [
+  "G11 a ring's right side not widened",
+  "comets.js",
+  "    g[2 * j] = mx + (f[2 * j] - mx) * s; g[2 * j + 1] = my + (f[2 * j + 1] - my) * s;",
+  "    g[2 * j] = f[2 * j]; g[2 * j + 1] = f[2 * j + 1];"
+ ],
+ [
+  "G12 tries() without the Trail width",
+  "comets.js",
+  "width: widthOf(v) });",
+  "width: WIDTH });"
+ ],
+ [
+  "G13 a piece's path taken over at another width",
+  "draw.js",
+  "if (om && om.z === z && om.w === lw && samePoints(o.poly, b.poly)",
+  "if (om && om.z === z && samePoints(o.poly, b.poly)"
+ ],
+ [
+  "G14 joins at the thin line's radius",
+  "draw.js",
+  "j: b.join ? joinPath(b.join, z, lw / 2) : null",
+  "j: b.join ? joinPath(b.join, z, 1) : null"
+ ],
+ [
+  "G15 a halo at its piece's own brightness",
+  "draw.js",
+  "const bg = pathPaint(c.color, Math.min(1, GLOW_O * line[k].o * f));",
+  "const bg = pathPaint(c.color, Math.min(1, line[k].o * f));"
+ ],
+ [
+  "G16 halos without joins",
+  "draw.js",
+  "m.h = HALO.flatMap(e => b.join ? [",
+  "m.h = HALO.flatMap(e => false ? ["
+ ],
+ [
+  "G17 a halo's join at the line's radius",
+  "draw.js",
+  "joinPath(b.join, z, (lw + e) / 2)]",
+  "joinPath(b.join, z, lw / 2)]"
+ ],
+ [
+  "G18 a halo (with a join) as wide as the line",
+  "draw.js",
+  "[PathBuilder.stroke(lw + e).add_polygon(q, false).build(), joinPath",
+  "[PathBuilder.stroke(lw).add_polygon(q, false).build(), joinPath"
+ ],
+ [
+  "G19 halos built at every draw",
+  "draw.js",
+  "if (glows && !m.h) {",
+  "if (glows) {"
+ ],
+ [
+  "G20 halos over the line (drawn after it)",
+  "draw.js",
+  "      if (glows) for (let k = 0, n = 0; k < line.length; k++) {\n        const bg = pathPaint(c.color, Math.min(1, GLOW_O * line[k].o * f));\n        for (const p of ms[k].h) kids.push(full(window.paint_path(p, bg)).id(`glow:${c.id}:${n++}`));\n      }\n      for (let k = 0; k < line.length; k++) {\n        const m = ms[k], bg = pathPaint(c.color, Math.min(1, line[k].o * f));\n        kids.push(full(window.paint_path(m.p, bg)));\n        if (m.j) kids.push(full(window.paint_path(m.j, bg)));\n      }",
+  "      for (let k = 0; k < line.length; k++) {\n        const m = ms[k], bg = pathPaint(c.color, Math.min(1, line[k].o * f));\n        kids.push(full(window.paint_path(m.p, bg)));\n        if (m.j) kids.push(full(window.paint_path(m.j, bg)));\n      }\n      if (glows) for (let k = 0, n = 0; k < line.length; k++) {\n        const bg = pathPaint(c.color, Math.min(1, GLOW_O * line[k].o * f));\n        for (const p of ms[k].h) kids.push(full(window.paint_path(p, bg)).id(`glow:${c.id}:${n++}`));\n      }"
+ ],
+ [
+  "G21 a band's one ring drawn",
+  "draw.js",
+  "for (const p of ms[k].g) kids.push(",
+  "for (const p of ms[k].g.slice(0, 1)) kids.push("
+ ],
+ [
+  "G22 a ring not by its band's brightness",
+  "draw.js",
+  "pathPaint(c.color, Math.min(1, GLOW_O * bands[k].o * f))",
+  "pathPaint(c.color, Math.min(1, GLOW_O * f))"
+ ],
+ [
+  "G23 rings not floored far out",
+  "draw.js",
+  "zoomed(b.glow[i], z, THICK_MIN * s, b.wmin * z >= THICK_MIN)",
+  "zoomed(b.glow[i], z)"
+ ],
+ [
+  "G24 Glow on at first",
+  "draw.js",
+  "glows = L.tries?.glow === true;",
+  "glows = L.tries?.glow !== false;"
+ ],
+ [
+  "G25 setTrailWidth writes the same again",
+  "settings.js",
+  "if (WIDTHS.includes(w) && widthOf(now) !== w) setShared",
+  "if (WIDTHS.includes(w)) setShared"
+ ],
+ [
+  "G26 setTrailWidth takes a width not offered",
+  "settings.js",
+  "if (WIDTHS.includes(w) && widthOf(now) !== w) setShared",
+  "if (widthOf(now) !== w) setShared"
+ ],
+ [
+  "G27 Classic thin",
+  "settings.js",
+  "\"lines\", \"glow\"], {}, \"tapered\"),",
+  "\"lines\", \"glow\"], {}, \"thin\"),"
+ ],
+ [
+  "G28 presets alike whatever the width",
+  "settings.js",
+  " && widthOf(p.try) === widthOf(c.try)",
+  ""
+ ],
+ [
+  "G29 a preset's width alone not written",
+  "settings.js",
+  " || widthOf(now) !== widthOf(p.try)) setShared(TRY",
+  ") setShared(TRY"
+ ],
+ [
+  "G30 Trail width after Glow",
+  "settings.js",
+  "rows.splice(rows.findIndex(r => r.id === \"try-glow\"), 0,",
+  "rows.splice(rows.length, 0,"
+ ],
+ [
+  "G31 Glow's words say thin trails hide it",
+  "settings.js",
+  "\"A soft glow round each trail, as in the mockup.\"",
+  "\"A soft glow round each trail, as in the mockup. Thin trails on hides it.\""
+ ],
+ [
+  "G32 a saved preset's width dropped",
+  "settings.js",
+  "width: widthOf(t) }, ticks: ticksOf(e.ticks) };",
+  "width: WIDTH }, ticks: ticksOf(e.ticks) };"
+ ]
+]
