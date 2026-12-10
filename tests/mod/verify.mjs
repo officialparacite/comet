@@ -5736,14 +5736,14 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const m = w.monitor(), F = m.filters, RED = w.mod.look.RED, place = () => w.h.shared.get(`comet.place.${RIFT}`) ?? {};
   await w.key("f", { key_char: "f" });
   for (const ch of GOOD) await w.key(ch, { key_char: ch });
-  for (let k = 0; k < 10 && F.going; k++) await w.frame(20);
+  for (let k = 0; k < 10 && F.going; k++) await w.frame(w.mod.filter.GO_ON_MS);
   const M0 = F.last.matches;
   assert.deepEqual([F.good, F.bad(), M0 > 0, F.last.procs.has("998@1")], [GOOD, false, true, true], `${GOOD}: good, ${M0} match`);
   const t0 = performance.now();
   await w.key("$", { key_char: "$" });
   const took = performance.now() - t0;
   // (RX3) The cat scene's texts first, then the long line: unfinished, then refused a tick later by the long line alone.
-  for (let k = 0; k < 10 && F.going; k++) await w.frame(20);
+  for (let k = 0; k < 10 && F.going; k++) await w.frame(w.mod.filter.GO_ON_MS);
   assert.deepEqual([F.find, F.good, F.bad(), w.mod.view.pattern(SLOW).slow, F.last.matches, F.going], [SLOW, GOOD, true, true, M0, null], "too slow: refused, the last good one in use");
   assert.equal(opv(w.byId("top-find"), "border_color"), RED, "the bar red");
   assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW} \u00b7 ${X.TOO_SLOW} \u00b7 the map keeps the last good one (${GOOD})`, "the hint line says why");
@@ -5893,7 +5893,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     re.pass = () => { re.seen.clear(); re.chars = 0; pass0(); };
     F.find = F.good = p;
     let k = 0;
-    for (; k < FL.GO_ON_PASSES + 5 && (k === 0 || F.going); k++) F.visible(BUSY, m.now(), m.T);
+    // ((Merge 7) Each a tick's: another visible() on the same picture while it goes on reuses its pass.)
+    for (; k < FL.GO_ON_PASSES + 5 && (k === 0 || F.going); k++) F.visible(BUSY, m.now(), m.T, k > 0);
     assert.deepEqual([F.good, V.pattern(p).slow, F.going, k], ["", true, null, FL.GO_ON_PASSES + 1], `never done: refused after ${FL.GO_ON_PASSES} passes`);
     noErrors(w);
   }
@@ -5999,7 +6000,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     assert.deepEqual([F.good, F.going, V.pattern(A).slow ?? false], [A, null, false], "A in use");
     P2.procs.push({ ...pr, id: "996@1", pid: 996, name: "gen", argv: ["gen", RND], parent: null });
     F.find = F.good = B;
-    for (let k = 0; k < 6 && (k === 0 || F.going); k++) F.visible(P2, m.now(), m.T);
+    // ((Merge 7) Each after the first a tick's: another visible() on the same picture while it goes on reuses its pass.)
+    for (let k = 0; k < 6 && (k === 0 || F.going); k++) F.visible(P2, m.now(), m.T, k > 0);
     assert.deepEqual([F.good, V.pattern(B).slow, V.pattern(A).slow, F.last.matches ?? null, F.going], ["", true, true, null, null], "B refused, then A too on this picture: no search");
     noErrors(w);
   }
@@ -7969,8 +7971,9 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     assert.deepEqual([F.going, F.good, F.bad(), V.pattern(P).slow, timers(), r.writes, r.peak <= 1], [null, "", true, true, 0, 0, true], `refused after ${r.n} ticks (${JSON.stringify(r)})`);
     assert.deepEqual(look(), { kept: true, border: L.RED, glass: L.RED, count: null }, "the magnifier red, no count");
     await w.hover("top-find");
-    // (A 600 px pane's hint line cuts the rest: the reason and what the map shows.)
-    assert(text(w.byId("hint-text")).startsWith(`Too slow: ${P} \u00b7 `) && F.typingWords().endsWith("the map shows every process"), `its words: ${text(w.byId("hint-text"))}`);
+    // ((Merge 7) Under 900 px what the map shows comes right after the pattern, the reason left to the wide form.)
+    // (A 600 px pane's hint line still cuts the end of these words with this long pattern.)
+    assert(text(w.byId("hint-text")).startsWith(`Too slow: ${P} \u00b7 the map shows`) && F.typingWords() === `Too slow: ${P} \u00b7 the map shows every process`, `its words at 600 px: what the map shows, not the reason (${text(w.byId("hint-text"))})`);
     await w.hover("top-find", false);
     said.slow = r.n;
     noErrors(w);
@@ -8130,6 +8133,139 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     assert.deepEqual([re.seen.size <= X.CACHE_ENTRIES, re.seen.has(`t${n - 1}`), re.seen.has("t0")], [true, true, false], `${n} short texts: ${re.seen.size} answers kept (CACHE_ENTRIES ${X.CACHE_ENTRIES}), the newest`);
   }
   pass(`(merge 6, review 5 of RX3) an unfinished pass's ticks run the pass alone, laying out and drawing nothing until it's done (${said.ticks} ticks, the last laying out once); an alert arriving mid-pass drawn at once with its box (the set kept made from the new picture, the kept comets standing in for the search, no new one before the pass is done) and ! finds it; a closed monitor's queued tick makes no pass; goOn() takes the timer's slot only once it's asked for; the branches' letters looked for natively for ${X.EITHER_MAX} branches at most; a class that can't merge read ${said.reads} ranges for three tests; the answers capped at ${X.CACHE_ENTRIES}`);
+}
+
+// ---- (merge 7, review 6 of merge 6) an unfinished tick costs the pass alone (the search before the rest of the set,
+// ---- the kept set kept as it is); the search's matches stand in whatever is tracked; the kept matches come before
+// ---- the chips and the count; relayouts reuse the pass going on (a pane's opening spends one budget); the ticks
+// ---- 50 ms apart; a refusal's words under 900 px ----
+{
+  const { view: V, filter: FL } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, T0 = FAM.procs.find(p => p.name === "rustc");
+  let seq = 500;
+  // A busy build on FAM (90 rustc lines of 1,950 characters ending in --edition=2021 --test); FILES: each with 50 files,
+  // and 100 outside boxes they touched (the own-files fold's work grows as boxes x processes x files).
+  const busy = (files = false, n = 90, k0 = 0, base = FAM) => {
+    const B = JSON.parse(JSON.stringify(base)), at = B.at ?? 0;
+    B.seq = ++seq;
+    for (let k = k0; k < k0 + n; k++) {
+      const tail = "--edition=2021 --test", fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+      const line = (`rustc --crate-name crate_${k}_x ` + fill).slice(0, 1950 - tail.length - 1) + " " + tail;
+      const fs = files ? Array.from({ length: 50 }, (_, j) => [`target/debug/deps/lib${k}_${j}.rlib`, "read", at - j]) : [];
+      B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: fs });
+    }
+    if (files) for (let j = 0; j < 100; j++) B.outside.push({ path: `/opt/sdk/lib/part${j}.a`, did: "read", last: at - j, who: [[`${7000 + (j % n) + k0}@1`, "read", 1, at - j]] });
+    return B;
+  };
+  const tickTimers = w => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn)));
+  // (A world on FAM with PLACE kept, then PIC: the opening's own passes done on FAM.)
+  const open = async (place, pic) => {
+    const w = await world({ pics: [JSON.parse(JSON.stringify(FAM))], shared: { [`comet.place.${RIFT}`]: place } });
+    await w.frame();
+    if (pic) { w.core.push(pic); await w.frame(); await w.frame(10); }
+    return { w, m: w.monitor(), F: w.monitor().filters };
+  };
+  const said = {};
+  // 1. A tick that finds the pass still unfinished costs the pass alone: no visible set is made past it (the picture's
+  // outside places, which only the rest of the set reads, read through a counter while visible() runs), the pass going
+  // on each tick; the done tick makes the set and lays it out once.
+  {
+    // (250 lines, 487,500 characters stepped through: three passes at the least.)
+    const P = "benchmarks|--test", B = busy(true, 250);
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const { w, m, F } = await open({ find: P }, B);
+    assert(F.going?.find === P && tickTimers(w).length === 1, `(the first pass unfinished: ${JSON.stringify(F.going)})`);
+    const out = m.pic.outside;
+    let reads = 0, inside = false, lays = 0;
+    Object.defineProperty(m.pic, "outside", { get() { if (inside) reads++; return out; }, configurable: true, enumerable: true });
+    const v0 = F.visible.bind(F), lay0 = m.canvas.lay.bind(m.canvas);
+    F.visible = (...a) => { inside = true; try { return v0(...a); } finally { inside = false; } };
+    m.canvas.lay = (...a) => { lays++; return lay0(...a); };
+    const per = [];
+    for (let k = 0; k < 40 && F.going; k++) { reads = lays = 0; const n0 = F.going.passes; await w.frame(FL.GO_ON_MS); per.push([reads, lays, F.going ? F.going.passes - n0 : "done"]); }
+    F.visible = v0; m.canvas.lay = lay0;
+    assert(per.length >= 2 && !F.going, `(done after ${per.length} ticks, one at least unfinished: ${JSON.stringify(per)})`);
+    assert(per.slice(0, -1).every(([r, l, d]) => r === 0 && l === 0 && d === 1), `unfinished ticks: the pass alone, going on each tick, no set made past it and nothing laid out ([outside reads, lays, passes]: ${JSON.stringify(per)})`);
+    assert(per.at(-1)[0] > 0 && per.at(-1)[1] === 1, `the done tick makes the set and lays it out once (${JSON.stringify(per.at(-1))})`);
+    assert.equal(F.last.matches, B.procs.filter(pr => V.matches({ test: t => new RegExp(P, "i").test(t) }, pr)).length, "done: the right count");
+    said.ticks = per.length;
+    noErrors(w);
+  }
+  // 2. Tracking stops while a pass goes on: the processes in other terminals the drawn pattern matched show at once
+  // (the matches standing in are the search's own, before tracking), the count after tracking as before.
+  {
+    const P = "nvim|cargo|--test", NV = FAM.procs.find(p => p.name === "nvim").id, CG = FAM.procs.find(p => p.name === "cargo").id;
+    let track = T0.terminal;
+    const m = { sel: null, space: { id: RID }, tracked: () => (track ? { terminal: track } : null), closed: false };
+    const F = new FL.Filters(m);
+    F.find = F.good = P;
+    const s0 = F.visible(FAM, FAM.at, null);
+    assert.deepEqual([F.going, s0.procs.has(CG), s0.procs.has(NV), s0.matches], [null, true, false, 1], "(tracking kiro's terminal, done on FAM: cargo, not nvim)");
+    const B = busy(false, 90);
+    F.visible(B, B.at, null);
+    assert(F.going?.find === P && !F.last.procs.has(NV), "(the busy picture: unfinished, tracking still on)");
+    track = null;
+    const s1 = F.visible(B, B.at, null);
+    assert.deepEqual([F.going?.find, s1.procs.has(CG), s1.procs.has(NV), s1.matches], [P, true, true, 2], "tracking stopped mid-pass: nvim, in another terminal, shows at once");
+  }
+  // 3. The kept matches come before the chips and the count: count 1 kept, a pass unfinished, } pressed: two comets drawn
+  // at once (and a chip: the kept set's other comet back as written-only goes).
+  {
+    const P = "cargo|nvim|--test", B = busy(false, 90);
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const { w, m, F } = await open({ find: P, count: 1 }, B);
+    // (The comets drawn the pattern matches: cat, with FAM's alert, shows always.)
+    const drawn = () => m.L.circles.filter(c => !c.dim && ["cargo", "nvim"].includes(c.pr?.name)).map(c => c.pr.name).sort();
+    assert.deepEqual([F.going?.find, F.count, drawn().length], [P, 1, 1], `(count 1, the pass unfinished: one comet drawn: ${drawn()})`);
+    await w.key("}", { key_char: "}" });
+    assert.deepEqual([F.going?.find, F.count, drawn()], [P, 2, ["cargo", "nvim"]], "} pressed mid-pass: two comets drawn at once");
+    said.kept = drawn().join(" and ");
+    noErrors(w);
+  }
+  // 4. Relayouts reuse the pass going on: a pane opening on the busy picture (its size events lay it out again) spends
+  // one budget, the pass still unfinished after it; then the ticks 50 ms apart.
+  {
+    const P = "benched|--tests?", B = busy(false, 250), re = V.pattern(P).re;
+    assert(!V.pattern(P).slow && re, "(P fresh)");
+    const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    let passes = 0, calls = 0;
+    const proto = FL.Filters.prototype, v0 = proto.visible;
+    re.pass = function () { passes++; return Object.getPrototypeOf(this).pass.call(this); };
+    proto.visible = function (...a) { calls++; return v0.apply(this, a); };
+    let w;
+    try {
+      w = await world({ spaces: [riftSpace(), API2()], pics: [B], props: { space: RID, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [600, 900],
+        shared: { "comet.panes": { tok1: { pane: "p50", space: RID, beside: "p1" } }, [`comet.place.${RID}`]: { find: P } } });
+      await w.frame(); await w.frame(10);
+    } finally { proto.visible = v0; delete re.pass; }
+    const m = w.monitor(), F = m.filters;
+    assert(m.form === "pane" && m.pic, `(a pane with the busy picture: ${m.form})`);
+    assert(calls >= 2, `(the opening laid the map out ${calls} times)`);
+    assert.deepEqual([passes, F.going?.find, F.going?.passes], [1, P, 1], `the opening: ${calls} visible sets, one pass, still unfinished`);
+    said.opening = calls;
+    // The ticks: each asks the next GO_ON_MS (50 ms) after it.
+    assert.equal(FL.GO_ON_MS, 50, "GO_ON_MS");
+    const ats = [];
+    for (let k = 0; k < 3 && F.going; k++) { const t = tickTimers(w); assert.equal(t.length, 1, "(one timer)"); ats.push(t[0].at); await w.frame(t[0].at - w.h.clock); }
+    assert(ats.length >= 2 && ats.slice(1).every((a, k) => a - ats[k] === 50), `ticks 50 ms apart (${ats.map(a => a - ats[0])})`);
+    for (let k = 0; k < 20 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    assert.equal(F.going, null, "done");
+    noErrors(w);
+  }
+  // 5. A refusal's words: under 900 px what the map shows right after the pattern, the reason in the wide form only.
+  {
+    const SLOW = "(?:x{0,20}y){6}$", m = { winW: 600, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F = new FL.Filters(m);
+    V.pattern(SLOW).re.refuse();
+    F.find = SLOW; F.good = "cargo";
+    const narrow = F.typingWords();
+    m.winW = 1600;
+    const wide = F.typingWords();
+    F.good = "";
+    const none = F.typingWords();
+    assert.deepEqual([narrow, wide], [`Too slow: ${SLOW} \u00b7 the map keeps the last good one (cargo)`, `Too slow: ${SLOW} \u00b7 ${V.pattern(SLOW).error} \u00b7 the map keeps the last good one (cargo)`], "600 px: no reason; 1600: the reason");
+    assert(none.endsWith("\u00b7 the map shows every process") && none.includes(V.pattern(SLOW).error), "(wide, no good one)");
+  }
+  pass(`(merge 7, review 6 of merge 6) an unfinished tick costs the pass alone: no visible set made past it and nothing laid out, the pass going on each tick (${said.ticks} ticks on a busy build of 250 rustc lines with 50 files each and 100 outside boxes, the done one making the set and laying it out once); tracking stopped mid-pass: another terminal's match shows at once; count 1 kept, } pressed mid-pass: ${said.kept} drawn at once; a pane's opening on a busy build: ${said.opening} visible sets, one pass; the ticks 50 ms apart; a refusal's words at 600 px without the reason`);
 }
 
 console.log(`\n${passed} sections passed`);

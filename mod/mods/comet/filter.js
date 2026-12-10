@@ -10,12 +10,14 @@ import { shared } from "herdr";
 import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS } from "./view.js";
 import { TooSlow, Unfinished } from "./rx.js";
 import { placeKey } from "./nav.js";
+import { FILTER_NARROW } from "./draw.js";
 
 // The comet count's steps: 1 up to MAX_COUNT, then all (null).
 export const MAX_COUNT = 20;
-// (RX3) An unfinished pass goes on a frame later (GO_ON_MS), GO_ON_PASSES times at most (then the pattern is refused as
-// too slow: a picture whose texts the answers kept can't all hold never finishes).
-export const GO_ON_MS = 16;
+// (RX3) An unfinished pass goes on a little later (GO_ON_MS), GO_ON_PASSES times at most (then the pattern is refused as
+// too slow: a picture whose texts the answers kept can't all hold never finishes). ((Merge 7) 50 ms, not a frame's 16: a
+// pass costs about 20 ms of the UI thread in Herdr's engine, so it was busy more than half the time while one went on.)
+export const GO_ON_MS = 50;
 export const GO_ON_PASSES = 64;
 // Shared: ms of the last settings change (contract.md).
 export const SETTINGS_AT = "comet.settings.at";
@@ -36,6 +38,8 @@ export class Filters {
     this.menu = null;
     this.settings = { ...DEFAULTS };
     this.last = null;
+    // ((Merge 7) The picture LAST was made from.)
+    this.lastPic = null;
     // (RX3) The pass going on over several ticks: {find, space, passes}, null when none; whether its timer waits.
     this.going = null;
     this.ticking = false;
@@ -52,6 +56,7 @@ export class Filters {
     this.typing = false;
     this.menu = null;
     this.last = null;
+    this.lastPic = null;
     // ((Merge 6) A pass going on for the space before goes with it: no picture is laid out till the new space's first,
     // and a stale one would ask for a timer at every refresh meanwhile. A timer already asked for keeps its slot
     // (ticking): it finds nothing going, or the new space's own pass.)
@@ -92,16 +97,23 @@ export class Filters {
   // map keeping the set it had (none drawn yet: no search meanwhile) and the pass going on a frame later (goOn()), the
   // answers so far kept. A good pattern another copy refused since (rx.js keeps refusals for every copy) is refused
   // here too.
-  visible(pic, now, T) {
+  // ((Merge 7) TICK: tick() going on with the pass. Any other call while a pass goes on on this picture (a pane's size
+  // events lay it out two or three times as it opens; a key; a picture's own layout came first) reuses the pass made
+  // before it: no budget spent, the set the map keeps made again from this picture with the filters as they are now.
+  // So the pass goes on only with a new picture or a tick, one budget each.)
+  visible(pic, now, T, tick = false) {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
     const set = (find, ids) => visibleSet(pic, { now, find, ids, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
       whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null });
+    const g0 = this.going;
+    if (!tick && g0 && g0.find === this.good && g0.space === (this.m.space?.id ?? null) && this.lastPic === pic && pattern(this.good).ok) return this.kept(pic, set);
     for (;;) {
       const p = pattern(this.good);
       if (this.good && !p.ok) { this.good = this.fallback(); continue; }
       p.re?.pass();
       try {
         this.last = set(this.good);
+        this.lastPic = pic;
         this.drawn = { set: this.last, find: this.good };
         this.going = null;
         return this.last;
@@ -110,25 +122,32 @@ export class Filters {
           const space = this.m.space?.id ?? null, g = this.going, passes = g && g.find === this.good && g.space === space ? g.passes + 1 : 1;
           if (passes > GO_ON_PASSES) { p.re.refuse(); this.good = this.fallback(); continue; }
           this.going = { find: this.good, space, passes };
-          // ((Merge 6, review 5) The set the map keeps is made from this picture, the processes the drawn set's pattern
-          // matched standing in for the search (none drawn: no search), so a new alert, the pick, the touched view and
-          // its fades are this picture's; new processes wait for the pass.)
-          const d = this.drawn?.set === this.last ? this.drawn : null;
-          this.last = d?.find && d.set?.found ? set("", d.set.found) : set("");
-          this.drawn = { set: this.last, find: d?.find && d.set?.found ? d.find : "" };
-          return this.last;
+          // ((Merge 7, review 6) A tick finding this pass still unfinished on the same picture keeps the set as it is: it
+          // was made from this picture, and nothing is laid out with it till the pass is done.)
+          if (tick && passes > 1 && this.lastPic === pic) return this.last;
+          return this.kept(pic, set);
         }
         if (!(err instanceof TooSlow) || !this.good) throw err;
         this.good = this.fallback();
       }
     }
   }
+  // ((Merge 6, review 5) The set the map keeps while a pass goes on, made from PIC, the processes the drawn set's pattern
+  // matched standing in for the search (none drawn: no search), so a new alert, the pick, the touched view and its
+  // fades are this picture's; new processes wait for the pass. SET makes a set with the filters.)
+  kept(pic, set) {
+    const d = this.drawn?.set === this.last ? this.drawn : null;
+    this.last = d?.find && d.set?.found ? set("", d.set.found) : set("");
+    this.lastPic = pic;
+    this.drawn = { set: this.last, find: d?.find && d.set?.found ? d.find : "" };
+    return this.last;
+  }
   // The pattern to fall back on: the last visible set's, while that set is still the one drawn (none once it has gone).
   fallback() {
     const d = this.drawn;
     return d && d.set === this.last && d.find !== this.good && pattern(d.find).ok ? d.find : "";
   }
-  // (RX3) An unfinished pass: one timer at a time, a frame later (main.js refresh() asks after every refresh).
+  // (RX3) An unfinished pass: one timer at a time, GO_ON_MS later (main.js refresh() asks after every refresh).
   goOn(cx) {
     if (!this.going || this.ticking || this.m.closed) return;
     cx.timer.after(GO_ON_MS, cx => this.tick(cx));
@@ -146,7 +165,7 @@ export class Filters {
     const g = this.going, m = this.m;
     if (!g || m.closed || !m.pic) return;
     if (m.offScreen()) return;
-    const V = this.visible(m.pic, m.now(), m.T);
+    const V = this.visible(m.pic, m.now(), m.T, true);
     if (this.going && this.going.find === g.find) { this.goOn(cx); return; }
     m.relayout(V);
     m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
@@ -228,7 +247,9 @@ export class Filters {
   }
   typingWords() {
     const p = pattern(this.find);
-    if (p.slow) return `Too slow: ${this.find} \u00b7 ${p.error} \u00b7 ${this.good ? `the map keeps the last good one (${this.good})` : "the map shows every process"}`;
+    // ((Merge 7) Under FILTER_NARROW px (a pane; the hint line has room for little) what the map shows comes right after
+    // the pattern, the reason left to the wide form.)
+    if (p.slow) return `Too slow: ${this.find} \u00b7 ${this.m.winW < FILTER_NARROW ? "" : `${p.error} \u00b7 `}${this.good ? `the map keeps the last good one (${this.good})` : "the map shows every process"}`;
     if (this.bad()) return `Not a pattern yet: ${this.find} \u00b7 ${pattern(this.find).error} \u00b7 the map keeps the last good one${this.good ? ` (${this.good})` : ""}`;
     if (this.going) return `${this.goingWords()} \u00b7 esc or \u23ce leaves the bar, the search kept`;
     const n = this.last?.matches;

@@ -107,32 +107,12 @@ export function unseenAlerts(pic) {
   return n ? all.slice(-n) : [];
 }
 
-/**
- * The visible set for picture PIC.
- * O: { find: the search bar's text (its last good one), kinds: a list of KINDS (absent or all four: all),
- *      count: how many comets (absent: all), rank: "busiest" | "recent", pick: the picked circle's id,
- *      whole: the whole space (true) or the touched view, life: a box's life in s (null: never goes),
- *      places: "fixed" | "packed", now: ms, track: the tracked terminal (null: none) }
- */
-export function visibleSet(pic, o = {}) {
-  const now = o.now ?? pic.at ?? 0, procs = (pic.procs ?? []).filter(p => p && typeof p.id === "string");
-  const byId = new Map(procs.map(p => [p.id, p]));
-  // ((Merge 6, review 5) IDS, a Set of process ids, in place of the search: the ones a finished pass matched, standing
-  // in while the next pass goes on (filter.js visible()), the rest of the set this picture's.)
-  const ids = o.ids instanceof Set ? o.ids : null, { re } = ids ? { re: null } : pattern(o.find), searched = re !== null || ids !== null;
-  const kinds = Array.isArray(o.kinds) && o.kinds.length && KINDS.some(k => !o.kinds.includes(k)) ? new Set(o.kinds.filter(k => KINDS.includes(k))) : null;
-  const count = Number.isInteger(o.count) && o.count >= 1 ? o.count : null;
-  const life = o.life === null ? null : Number.isFinite(o.life) && o.life > 0 ? o.life : DEFAULTS.box_life_s;
-  const whole = Boolean(o.whole), boxes = boxesOf(pic);
-  const track = typeof o.track === "string" && o.track ? o.track : null;
-  const alerts = pic.alerts ?? [], unseen = unseenAlerts(pic);
-  const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), alertPaths = new Set(unseen.map(a => a?.path).filter(Boolean));
-  const allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
-
-  // Programs' own files (outside places only; never one with an alert, nor a sensitive one: they stay boxes). The
-  // Try switch `own` off (shared comet.try, O.own false): none folded, they're boxes.
+// Programs' own files (outside places only; never one with an alert, nor a sensitive one: they stay boxes): {own: Map
+// circle id -> {count, paths}, folded: Set of paths}. The Try switch `own` off (shared comet.try; ON false): none
+// folded, they're boxes.
+function ownFiles(pic, procs, byId, on, allAlertPaths) {
   const own = new Map(), folded = new Set();
-  for (const e of o.own === false ? [] : pic.outside ?? []) {
+  for (const e of on ? pic.outside ?? [] : []) {
     if (!e || typeof e.path !== "string" || e.sensitive || allAlertPaths.has(e.path)) continue;
     const ids = new Set((Array.isArray(e.who) ? e.who : []).map(w => Array.isArray(w) ? w[0] : null).filter(id => byId.has(id)));
     for (const pr of procs) if ((pr.files ?? []).some(f => Array.isArray(f) && f[0] === e.path)) ids.add(pr.id);
@@ -146,10 +126,41 @@ export function visibleSet(pic, o = {}) {
     }
     if (mine) folded.add(e.path);
   }
+  return { own, folded };
+}
 
-  // The comets: the search bar, the chips, then the count; the picked one and those with an alert always.
-  let shownProcs = procs.filter(pr => (ids ? ids.has(pr.id) : matches(re, pr)) && (track === null || pr.terminal === track));
-  const matched = searched ? shownProcs.length : null, found = searched ? new Set(shownProcs.map(p => p.id)) : null;
+/**
+ * The visible set for picture PIC.
+ * O: { find: the search bar's text (its last good one), kinds: a list of KINDS (absent or all four: all),
+ *      count: how many comets (absent: all), rank: "busiest" | "recent", pick: the picked circle's id,
+ *      whole: the whole space (true) or the touched view, life: a box's life in s (null: never goes),
+ *      places: "fixed" | "packed", now: ms, track: the tracked terminal (null: none) }
+ */
+export function visibleSet(pic, o = {}) {
+  const now = o.now ?? pic.at ?? 0, procs = (pic.procs ?? []).filter(p => p && typeof p.id === "string");
+  const byId = new Map(procs.map(p => [p.id, p]));
+  // ((Merge 6, review 5) IDS, a Set of process ids, in place of the search: the ones a finished pass matched, standing
+  // in while the next pass goes on (filter.js visible()), the rest of the set this picture's.)
+  const ids = o.ids instanceof Set ? o.ids : null, { re } = ids ? { re: null } : pattern(o.find), searched = re !== null || ids !== null;
+  const track = typeof o.track === "string" && o.track ? o.track : null;
+  // ((Merge 7, review 6) The search first, before anything else is made: a pass cut short throws here (rx.js
+  // Unfinished), so a tick that goes on with it costs the pass alone. FOUND, what it matched in this picture, is the
+  // search's own (before tracking, the chips and the count): it stands in for the search while a pass goes on, so the
+  // matches in other terminals come back at once when tracking stops. The count of matches is after tracking.)
+  const searchedProcs = ids ? procs.filter(pr => ids.has(pr.id)) : procs.filter(pr => matches(re, pr));
+  const found = searched ? new Set(searchedProcs.map(p => p.id)) : null;
+  let shownProcs = track === null ? searchedProcs : searchedProcs.filter(pr => pr.terminal === track);
+  const matched = searched ? shownProcs.length : null;
+  const kinds = Array.isArray(o.kinds) && o.kinds.length && KINDS.some(k => !o.kinds.includes(k)) ? new Set(o.kinds.filter(k => KINDS.includes(k))) : null;
+  const count = Number.isInteger(o.count) && o.count >= 1 ? o.count : null;
+  const life = o.life === null ? null : Number.isFinite(o.life) && o.life > 0 ? o.life : DEFAULTS.box_life_s;
+  const whole = Boolean(o.whole), boxes = boxesOf(pic);
+  const alerts = pic.alerts ?? [], unseen = unseenAlerts(pic);
+  const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), alertPaths = new Set(unseen.map(a => a?.path).filter(Boolean));
+  const allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
+  const { own, folded } = ownFiles(pic, procs, byId, o.own !== false, allAlertPaths);
+
+  // The comets: the search bar (above), the chips, then the count; the picked one and those with an alert always.
   if (kinds) shownProcs = shownProcs.filter(pr => boxes.some(e => [...kindsAt(e, pr.id)].some(k => kinds.has(k))));
   if (count !== null) shownProcs = ranked(shownProcs, o.rank === "recent" ? "recent" : "busiest").slice(0, count);
   const P = new Set(shownProcs.map(p => p.id));
