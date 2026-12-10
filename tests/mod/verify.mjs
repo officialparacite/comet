@@ -7490,7 +7490,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     await w.frame();
     for (const W of [340, 600]) {
       await w.resize(W, 900);
-      assert.deepEqual([F.bad(), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color"), w.byId("top-find-count"), w.byId("top-find-text")], [true, L.RED, L.RED, null, null], `${t} at ${W} px: the magnifier red, no count`);
+      assert.deepEqual([F.bad(), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color"), Boolean(w.byId("top-find-count")), Boolean(w.byId("top-find-text"))], [true, L.RED, L.RED, false, false], `${t} at ${W} px: the magnifier red, no count`);
       assert(used() <= W + 1e-6, `${t} at ${W} px: nothing past the edge (${used()})`);
     }
     await w.hover("top-find");
@@ -7521,7 +7521,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     if (why) {
       assert.equal(text(W.sid("settings-warning-text")), WORDS, `${label}: the warning line's words`);
       assert.deepEqual([opv(icon(W), "src"), opv(icon(W), "text_color")], ["mods/comet/icons/alert.svg", AMBER], `${label}: a lit warning icon`);
-      assert.equal(W.sid("comet-settings").kidsResolved.filter(k => typeof k !== "string")[0], W.sid("settings-warning"), `${label}: at the window's top`);
+      // (Ids compared, not the elements: an assertion's message over two element trees takes minutes to make.)
+      assert.equal(S.idOf(W.sid("comet-settings").kidsResolved.filter(k => typeof k !== "string")[0]), "settings-warning", `${label}: at the window's top`);
       assert(W.sid("settings-presets") && W.sid("settings-sections"), `${label}: the window as before under it`);
     } else assert(!W.sid("settings-warning") && !W.t.all.some(n => (text(n) ?? "").includes("doctor says")), `${label}: no warning line`);
     await S.closeCopy(W.win);
