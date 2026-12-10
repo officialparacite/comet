@@ -6,6 +6,7 @@ checks run against the copy (COMET_MOD). A mutation the checks don't notice
 
     python3 tests/mod/mutate.py tests/mod/muts.json
     COMET_MUT_DIR=/tmp/comet-mut-2 python3 tests/mod/mutate.py part2.json   its own copy, so runs can go side by side
+    COMET_SUITE=insp.mjs python3 tests/mod/mutate.py tests/mod/muts-fi.json   against another file of checks
 
 muts.json is a list of [name, file, old, new]: in the copy of mod/mods/comet/FILE,
 OLD (which must occur exactly once) becomes NEW. A FILE starting "comet-open/" is the
@@ -27,6 +28,8 @@ SRC = os.path.join(HERE, "..", "..", "mod", "mods", "comet")
 SRC_OPEN = os.path.join(HERE, "..", "..", "mod", "mods", "comet-open")
 COPY = os.environ.get("COMET_MUT_DIR", os.path.join(tempfile.gettempdir(), "comet-mut"))
 COPY_OPEN = COPY + "-open"
+# The checks a list runs against (COMET_SUITE: another file of tests/mod, e.g. insp.mjs for part FI's list).
+SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 
 
@@ -41,7 +44,7 @@ def suite():
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         env = {**os.environ, "COMET_MOD": COPY, "COMET_OPEN": COPY_OPEN, "TZ": "UTC"}
         try:
-            r = subprocess.run(["node", os.path.join(HERE, "verify.mjs")], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=90)
+            r = subprocess.run(["node", os.path.join(HERE, SUITE)], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=90)
             code = r.returncode
         except subprocess.TimeoutExpired:
             code = "timeout"

@@ -113,8 +113,24 @@ const FM = (await loadMod()).files;
   await w.hover(`files-row:${git.path}`);
   const hint = text(w.byId("hint-text"));
   assert(hint.includes("~/.gitconfig") && hint.includes("read 203"), `a row's words on the hint line: ${hint}`);
+  // (H2) A row under the pointer names its file: it stays while pointed at.
+  assert(m.pointed()?.paths?.includes(git.path), "a row under the pointer names its file (H2's hold)");
   await w.hover(`files-row:${git.path}`, false);
   assert.deepEqual(plainHovers(w.tree()), [], "every hovered part has an id");
+  // The pointing part's hook: a row's brightness (kind "file"), a comet row's ("proc"); 1 when absent.
+  const pid = w.ids(x => x.startsWith("insp-proc:"))[0].slice(10);
+  assert(opv(w.byId(`files-row:${git.path}`), "opacity") === undefined && opv(w.byId(`insp-proc:${pid}`), "opacity") === undefined, "no hook: full brightness");
+  m.fade = (kind, ref) => (kind === "file" && ref === git.path) || (kind === "proc" && ref === pid) ? 0.22 : 1;
+  S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
+  await w.frame();
+  assert(near(opv(w.byId(`files-row:${git.path}`), "opacity"), 0.22, 1e-9) && opv(w.byId(`files-row:${R.find(r => r.path !== git.path).path}`), "opacity") === undefined, "fade(\"file\", path) dims that row alone");
+  assert(near(opv(w.byId(`insp-proc:${pid}`), "opacity"), 0.22, 1e-9), "fade(\"proc\", id) dims that comet row");
+  m.fade = null;
+  // A long path cut in its middle: its start and its file's name kept.
+  const long = "src/a-very-long-folder/another-long-folder/yet-another/main.rs", cut = FM.midFit(long, FM.FILES_NAME, 20 * FM.FILES_NAME * 0.6);
+  assert([...cut].length === 20 && cut.startsWith("src/a-ver") && cut.endsWith("main.rs") && cut.includes("\u2026"), `middle-cut: ${cut}`);
+  assert.equal(FM.midFit("short.rs", FM.FILES_NAME, 400), "short.rs", "a short path whole");
+  assert.equal(FM.shortDigits("rift-pins-37885-1796731748233473-41"), "rift-pins-37885-\u2026-41", "long digit runs read …, short numbers stay");
   noErrors(w);
   pass("(FI) the files Inspector drawn: its rows in order from the top, each kind's icon and count in its last toucher's colour, the alert triangle on a sensitive file, the head's count, a row's words on the hint line");
 }
@@ -128,6 +144,22 @@ const FM = (await loadMod()).files;
   assert.equal(m.slotOf("files"), null, "no slot places in boxes mode");
   noErrors(w);
   pass("(FI) boxes mode: no files Inspector, no slots, slotOf null");
+}
+// ---- (FI) tree mode beginning and ending with both Inspectors pinned (nothing on the grid redraws them with the view) ----
+{
+  const w = await treeWorld({ pics: [BUSY], shared: { "comet.files.layout": { pin: true } } }), m = w.monitor();
+  assert(m.pinned() && m.filesPinned(), "both pinned");
+  assert(w.byId("comet-files") && w.byId("files-slot") && w.byId("insp-slot"), "tree mode begun: the files Inspector and both slots drawn");
+  const P = m.filesAt(), v = m.viewWH();
+  assert(near(P.x + P.w, v.w, 1e-6) && near(P.y, 0, 1e-6), `pinned at first at the top right (${JSON.stringify(P)})`);
+  // Back to boxes mode: they go.
+  const cv = m.canvas, lay = Object.getPrototypeOf(cv).lay.bind(cv);
+  cv.lay = lay;
+  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true, hint: true }, cx); });
+  await w.frame();
+  assert(m.L.mode !== "tree" && !w.byId("comet-files") && !w.byId("files-slot") && !w.byId("insp-slot"), "tree mode ended: the files Inspector and the slots gone");
+  noErrors(w);
+  pass("(FI) tree mode beginning and ending with both Inspectors pinned: the files Inspector (at first at the top right) and both slots drawn, then gone");
 }
 
 // ---- (FI) the files Inspector on the grid: right of the tree, moving with the map at its on-screen size, kept per space --
@@ -224,6 +256,7 @@ const FM = (await loadMod()).files;
   // Each row at its fixed step below the one before.
   const tops = built1.map(p => opv(w.byId(`files-row:${p}`), "top"));
   for (let i = 1; i < tops.length; i++) assert(near(tops[i] - tops[i - 1], step, 1e-9), "rows a fixed step apart");
+  assert(built1[0] === R[L1.from].path && near(tops[0], L1.from * step - L1.top, 1e-9), `each row where the scroll puts it (row ${L1.from} at ${tops[0]})`);
   // A row's click: its file's row in the tree picked.
   const p = built1[Math.min(5, built1.length - 1)];
   await w.click(`files-row:${p}`);

@@ -1,0 +1,302 @@
+[
+ [
+  "comment only (must survive)",
+  "files.js",
+  "// Its pin, Stay on top (ON: pinned), as the process Inspector's (draw.js pinEl), at the title's right end.",
+  "// Its pin, Stay on top (ON: pinned), as the process Inspector's (draw.js pinEl), at its title's right end."
+ ],
+ [
+  "FI1 alerts not first",
+  "files.js",
+  "(Number(b.alert) - Number(a.alert)) || ",
+  ""
+ ],
+ [
+  "FI2 the oldest touch first",
+  "files.js",
+  "((b.last ?? -Infinity) - (a.last ?? -Infinity))",
+  "((a.last ?? -Infinity) - (b.last ?? -Infinity))"
+ ],
+ [
+  "FI3 a path the map shows twice listed twice",
+  "files.js",
+  "if (seen.has(p) || (alive && !alive.has(p))) continue;",
+  "if (alive && !alive.has(p)) continue;"
+ ],
+ [
+  "FI4 dead paths and programs' own files listed",
+  "files.js",
+  "if (seen.has(p) || (alive && !alive.has(p))) continue;",
+  "if (seen.has(p)) continue;"
+ ],
+ [
+  "FI5 each who row counted once",
+  "files.js",
+  "n[w[1]] += Math.max(1, Number(w[2]) || 0);",
+  "n[w[1]] += 1;"
+ ],
+ [
+  "FI6 a sensitive file in its toucher's colour",
+  "files.js",
+  "color: sens ? RED : lastBy(e, byId) ?? DIM",
+  "color: lastBy(e, byId) ?? DIM"
+ ],
+ [
+  "FI7 no alert triangle",
+  "files.js",
+  "if (r.sens) el = el.child(svg(ICON.alert)",
+  "if (false) el = el.child(svg(ICON.alert)"
+ ],
+ [
+  "FI8 the kinds' icons not in the toucher's colour",
+  "files.js",
+  ".child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(r.color))",
+  ".child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(MUTED))"
+ ],
+ [
+  "FI9 every row built (no window)",
+  "files.js",
+  "to: Math.min(n, Math.ceil((t + bh) / FILES_STEP) + FILES_SPARE) };",
+  "to: n };"
+ ],
+ [
+  "FI10 rows placed without the scroll",
+  "files.js",
+  ".absolute().left(0).top(i * FILES_STEP - W.top)",
+  ".absolute().left(0).top(i * FILES_STEP)"
+ ],
+ [
+  "FI11 the wheel doesn't scroll",
+  "main.js",
+  "const W = filesWindow(F.rows.length, F.list.h, F.list.top - dy / (this.zoom || 1));",
+  "const W = filesWindow(F.rows.length, F.list.h, F.list.top);"
+ ],
+ [
+  "FI12 the head doesn't count",
+  "files.js",
+  ".text_color(rows.length ? FG : DIM).child(num(rows.length))",
+  ".text_color(rows.length ? FG : DIM).child(\"\")"
+ ],
+ [
+  "FI13 a row's click picks nothing",
+  "main.js",
+  "    if (this.sel === id) this.refresh({ insp: true }, cx); else this.select(id, cx, { reveal: true });\n  }\n  drawFiles",
+  "    void id;\n  }\n  drawFiles"
+ ],
+ [
+  "FI14 at first left of the tree",
+  "main.js",
+  "    if (T) return { x: T.x1 + GRID_GAP, y: T.y0 };",
+  "    if (T) return { x: T.x0 + GRID_GAP, y: T.y0 };"
+ ],
+ [
+  "FI15 the tree's box without its pillars",
+  "main.js",
+  "for (const b of [L.prism, L.pillar, ...(L.rows ?? [])])",
+  "for (const b of [...(L.rows ?? [])])"
+ ],
+ [
+  "FI16 on the grid it doesn't move with a pan",
+  "main.js",
+  "    return onScreen(this.filesPlace(r, cv), r.w, r.h, cv);",
+  "    return onScreen(this.filesPlace(r, cv), r.w, r.h, { x: 0, y: 0, z: cv.z });"
+ ],
+ [
+  "FI17 its size scaled with the zoom",
+  "main.js",
+  "    return onScreen(this.filesPlace(r, cv), r.w, r.h, cv);",
+  "    return onScreen(this.filesPlace(r, cv), r.w * cv.z, r.h * cv.z, cv);"
+ ],
+ [
+  "FI18 a drag on the grid written nowhere",
+  "main.js",
+  "    if (d.moved && d.grid) { const st = this.filesState(); this.writeFiles(",
+  "    if (false) { const st = this.filesState(); this.writeFiles("
+ ],
+ [
+  "FI19 its place written as the process Inspector's",
+  "main.js",
+  "setShared(`comet.files.${this.form}`, v); }",
+  "setShared(`comet.insp.${this.form}`, v); }"
+ ],
+ [
+  "FI20 a drag doesn't follow the pointer",
+  "main.js",
+  "    d.r = r;\n    d.moved = true;\n    this.filesDraw(cx);",
+  "    d.moved = true;\n    this.filesDraw(cx);"
+ ],
+ [
+  "FI21 the pin writes nothing",
+  "main.js",
+  "this.writeFiles({ ...st, pin: true, ...keptOf(r, v.w, v.h) });",
+  "this.fkept = { ...st, pin: true, ...keptOf(r, v.w, v.h) };"
+ ],
+ [
+  "FI22 pinned at first",
+  "main.js",
+  "  filesPinned() { return this.filesState().pin === true; }",
+  "  filesPinned() { return this.filesState().pin !== false; }"
+ ],
+ [
+  "FI23 its chip not drawn",
+  "main.js",
+  "      if (fc) el = el.child(filesChipEl(",
+  "      if (false) el = el.child(filesChipEl("
+ ],
+ [
+  "FI24 its chip's click doesn't bring it into view",
+  "main.js",
+  "    this.canvas.glideOver({ x: g.x, y: g.y, w: P.w / v.z, h: P.h / v.z }, cx);\n    this.showHint(true);\n  }\n  // Its pin's click: pinned where",
+  "    this.showHint(true);\n  }\n  // Its pin's click: pinned where"
+ ],
+ [
+  "FI25 the canvas takes its presses",
+  "main.js",
+  "  inFiles(p) { return this.treeOn() && (under(this.filesAt(), p) || under(this.filesChipNow(), p)); }",
+  "  inFiles(p) { return false; }"
+ ],
+ [
+  "FI26 shown in boxes mode",
+  "main.js",
+  "  treeOn() { return this.L?.mode === \"tree\"; }",
+  "  treeOn() { return Boolean(this.L); }"
+ ],
+ [
+  "FI27 the files slot on its right edge",
+  "main.js",
+  "slotEl(\"files-slot\", 0, f.h / 2,",
+  "slotEl(\"files-slot\", f.w, f.h / 2,"
+ ],
+ [
+  "FI28 the process Inspector's slot on its left edge",
+  "main.js",
+  "slotEl(\"insp-slot\", r.w, r.h / 2,",
+  "slotEl(\"insp-slot\", 0, r.h / 2,"
+ ],
+ [
+  "FI29 slotOf(procs) at its left edge",
+  "main.js",
+  "    if (which === \"procs\") { const P = this.panelAt(); return { x: P.x + P.w, y: P.y + P.h / 2 }; }",
+  "    if (which === \"procs\") { const P = this.panelAt(); return { x: P.x, y: P.y + P.h / 2 }; }"
+ ],
+ [
+  "FI30 slotOf(files) at its top",
+  "main.js",
+  "    if (which === \"files\") { const F = this.filesAt(); return { x: F.x, y: F.y + F.h / 2 }; }",
+  "    if (which === \"files\") { const F = this.filesAt(); return { x: F.x, y: F.y }; }"
+ ],
+ [
+  "FI31 slot places in boxes mode",
+  "main.js",
+  "  slotOf(which) {\n    if (!this.treeOn()) return null;\n",
+  "  slotOf(which) {\n"
+ ],
+ [
+  "FI32 per-row ports kept in tree mode",
+  "draw.js",
+  ".when(!right && !o.tree, el => el.child(port))",
+  ".when(!right, el => el.child(port))"
+ ],
+ [
+  "FI33 per-row wires in tree mode",
+  "main.js",
+  "    if (this.treeOn()) return null;\n    const D = this.D, cv = this.canvas, L = this.L;",
+  "    const D = this.D, cv = this.canvas, L = this.L;"
+ ],
+ [
+  "FI34 the process Inspector's place not by the tree at another zoom",
+  "main.js",
+  "return { x: T.x0 - GRID_GAP - r.w / hv.z, y: T.y0 }; }",
+  "return { x: T.x0 - GRID_GAP - r.w, y: T.y0 }; }"
+ ],
+ [
+  "FI35 the process Inspector right of the tree in tree mode",
+  "main.js",
+  "    const T = this.treeBox();\n    if (T) { const hv",
+  "    const T = null;\n    if (T) { const hv"
+ ],
+ [
+  "FI36 FF's flow ignored",
+  "main.js",
+  "    if (typeof f === \"boolean\") return f ? 1 : SLOT_DIM;",
+  "    if (false) return f ? 1 : SLOT_DIM;"
+ ],
+ [
+  "FI37 the process slot dim while comets show",
+  "main.js",
+  "    if (which === \"procs\") return this.L?.circles?.length ? 1 : SLOT_DIM;",
+  "    if (which === \"procs\") return SLOT_DIM;"
+ ],
+ [
+  "FI38 the Inspectors' text at its old size",
+  "draw.js",
+  "export const INSP_K = 0.85;",
+  "export const INSP_K = 1;"
+ ],
+ [
+  "FI39 the rows at their old height",
+  "draw.js",
+  "export const INSP_ROW = 24 * U,",
+  "export const INSP_ROW = 28 * U,"
+ ],
+ [
+  "FI40 a comet row's name at its old size",
+  "draw.js",
+  ".text_size(INSP_NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)",
+  ".text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)"
+ ],
+ [
+  "FI41 a picked comet's command at its old size",
+  "draw.js",
+  ".text_size(INSP_CMD).font_weight(500)",
+  ".text_size(14 * U).font_weight(500)"
+ ],
+ [
+  "FI42 the files rows at another height",
+  "files.js",
+  "export const FILES_ROW = 24 * U,",
+  "export const FILES_ROW = 28 * U,"
+ ],
+ [
+  "FI43 a path cut at its end",
+  "files.js",
+  "const keep = room - 1, head = Math.floor(keep / 2), tail = keep - head;",
+  "const keep = room - 1, head = keep, tail = keep - head;"
+ ],
+ [
+  "FI44 a row's words without what was done",
+  "main.js",
+  "const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\\u00d7`).join(\", \")",
+  "const did = \"\""
+ ],
+ [
+  "FI45 a row under the pointer names nothing",
+  "main.js",
+  "      else if (el.startsWith(\"files-row:\")) paths.push(el.slice(10));\n",
+  ""
+ ],
+ [
+  "FI46 the fade hook ignored on files rows",
+  "files.js",
+  "return Number.isFinite(a) && a < 1 ? el.opacity(Math.max(0, a)) : el;",
+  "return el;"
+ ],
+ [
+  "FI47 the fade hook ignored on comet rows",
+  "draw.js",
+  "    .when(typeof o.fade === \"function\" && o.fade(\"proc\", String(p.id)) < 1,",
+  "    .when(false,"
+ ],
+ [
+  "FI48 the files Inspector never drawn when tree mode begins",
+  "main.js",
+  "    if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props({ key: this.pk }); }",
+  "    if (lit !== this.slotsKey) { this.slotsKey = lit; }"
+ ],
+ [
+  "FI49 long digit runs kept",
+  "files.js",
+  "export const shortDigits = s => String(s ?? \"\").replace(/\\d{9,}/g, \"\\u2026\")",
+  "export const shortDigits = s => String(s ?? \"\").replace(/\\d{99,}/g, \"\\u2026\")"
+ ]
+]

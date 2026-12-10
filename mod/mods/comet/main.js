@@ -1951,13 +1951,13 @@ export class Monitor {
   filesShown(cx) {
     const on = this.treeOn();
     if (!this.filesPart || (!on && !this.filesWas)) return;
-    // (Tree mode begun or ended: the over part drawn again, with the files Inspector and the slots or without them.)
-    const turned = on !== Boolean(this.filesWas);
     this.filesWas = on;
     this.F = this.filesDescribe();
     this.filesRedraw();
+    // (Tree mode begun or ended, or a slot lit or dimmed: the over part drawn again, with the files Inspector and the slots
+    // or without them.)
     const lit = on ? `${this.slotLit("procs")}/${this.slotLit("files")}` : "";
-    if (turned || lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props({ key: this.pk }); }
+    if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props({ key: this.pk }); }
   }
   filesRedraw() {
     const ids = new Set([...filesIds(this.F), ...gripIds("files")]), n = this.hovers.length;
