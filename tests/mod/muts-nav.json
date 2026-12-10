@@ -368,7 +368,7 @@
  [
   "N73 a second pane for the space in a tab",
   "nav.js",
-  "const there = Object.values(keep).find(r => r.space === s.id && before.find(p => p.pane === r.pane)?.tab === tab);",
+  "const there = Object.values(keep).find(r => before.find(p => p.pane === r.pane)?.tab === tab);",
   "const there = null;"
  ],
  [

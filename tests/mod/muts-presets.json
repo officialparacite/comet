@@ -68,8 +68,8 @@
  [
   "P11 a preset leaves the Try switches",
   "settings.js",
-  "    if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY, { ...now, ...p.try });\n",
-  ""
+  "if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };",
+  " };"
  ],
  [
   "P12 never custom",
@@ -134,8 +134,8 @@
  [
   "P22 a file that doesn't parse taken for none",
   "settings.js",
-  "  try { doc = JSON.parse(text); } catch (_) { return { problem: `~${PRESETS_FILE} doesn't parse, so it's left as it is: mend it or move it away to save presets.` }; }",
-  "  try { doc = JSON.parse(text); } catch (_) { return { text: null, doc: { presets: [] }, list: [] }; }"
+  "  try { doc = JSON.parse(text.replace(/^\\uFEFF/, \"\")); } catch (_) { return { problem: `~${PRESETS_FILE} doesn't parse, so it's left as it is: mend it or move it away to save presets.` }; }",
+  "  try { doc = JSON.parse(text.replace(/^\\uFEFF/, \"\")); } catch (_) { return { text: null, doc: { presets: [] }, list: [] }; }"
  ],
  [
   "P23 deleted at the first click",
@@ -164,7 +164,7 @@
  [
   "P27 a shipped name saved",
   "settings.js",
-  "    if (reserved(name)) { this.presetWords = { warn: true, text: `${name} is a shipped preset's name: pick another one.` }; return; }\n",
+  "    if (reserved(name)) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }\n",
   ""
  ],
  [

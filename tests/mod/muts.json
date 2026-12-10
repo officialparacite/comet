@@ -962,8 +962,8 @@
  [
   "F27 the settings' slow answer said as the loop's",
   "settings.js",
-  "      const t = this.problem.code === \"timeout\"",
-  "      const t = this.problem.code === \"timeout!\""
+  "      const t = this.problem.code === \"preset\" ? this.problem : this.problem.code === \"timeout\"",
+  "      const t = this.problem.code === \"preset\" ? this.problem : this.problem.code === \"timeout!\""
  ],
  [
   "F28 more not written",
@@ -1056,7 +1056,11 @@
   "(labelsOf(L, this.view()).pills.has(c.id))"
  ],
  [
-  "F45 the alert count never dropped", "main.js", "top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el)", "top-(missed|find|whole|track|track-x)$)/.test(h.el)"],
+  "F45 the alert count never dropped",
+  "main.js",
+  "top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el)",
+  "top-(missed|find|whole|track|track-x)$)/.test(h.el)"
+ ],
  [
   "F46 the alert count dropped though drawn",
   "main.js",

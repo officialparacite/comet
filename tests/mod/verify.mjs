@@ -6799,6 +6799,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     const hovered = n => { w.fire(W.sid(n), "on_hover", true); return W.draw(); };
     await hovered("settings-preset-mine-1");
     assert(text(W.sid("settings-hint")).startsWith("c\u241b[31md: "), `its hint: ${text(W.sid("settings-hint"))}`);
+    await hovered("settings-preset-mine-0-delete");
+    assert(text(W.sid("settings-hint")).startsWith("Delete a\u240ab (a second click"), `its ✕'s hint: ${text(W.sid("settings-hint"))}`);
     await W.click("settings-preset-mine-1");
     assert(text(W.sid("settings-presets")).includes("c\u241b[31md: sizes by generation off."), "its line");
     await W.click("settings-preset-mine-0-delete");
