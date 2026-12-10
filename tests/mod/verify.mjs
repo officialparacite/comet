@@ -9698,4 +9698,80 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass(`(F3) the Inspector's edge drag: 30 steps drawn ${drawn} times (once a frame at most), the canvas alone resized, no layout and nothing shared written till the release, then one write and one layout; a picture coming meanwhile waits and is taken at the release; a pane's drag one write, no layout`);
 }
 
+// ---- (F3) a row's place on hover (the owner: "comets focus is focusing the file/folder right but when I hover on the list
+// ---- from the inspector. It should focus on the file/folder and prioritize that over the recent one"): the pointer resting
+// ---- ~250 ms on an Inspector row naming a place (a picked comet's file, a comet-list row's current file) brings it into
+// ---- the part of the map in view (gliding, only when outside that part's middle), outlined with its name pill; follow
+// ---- waits meanwhile; leaving, the view stays and follow goes on by its rule; a quick move down the list moves nothing
+// ---- and nothing shared is written ----
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
+  await w.frame();
+  const run = f => { S.call(w.root, "event", f); return w.frame(); };
+  const mid = it => { const r = K.rectOf(it); return { x: (r.x + r.w / 2 - cv.v.x) * cv.v.z, y: (r.y + r.h / 2 - cv.v.y) * cv.v.z }; };
+  // A comet picked whose files list has two rows with boxes on the map.
+  let c = null, rows = [];
+  for (const k of m.L.circles.filter(x => !x.dim)) {
+    await run(cx => m.select(`circle:${k.id}`, cx));
+    rows = w.ids(x => x.startsWith("insp-file:")).filter(id => ["file", "folded", "dir"].includes(m.L.where(id.slice(10))?.kind));
+    if (rows.length >= 2) { c = k; break; }
+  }
+  assert(c, "(a comet with two files on the map)");
+  const [ra, rb] = rows, A = m.L.where(ra.slice(10)), B = m.L.where(rb.slice(10));
+  const away = async it => { const r = K.rectOf(it); await run(cx => cv.set({ x: r.x + r.w / 2 - 0.92 * cv.w / cv.v.z, y: r.y + r.h / 2 - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx)); await w.frame(700); };
+  await away(A);
+  const v0 = { ...cv.v };
+  w.h.sharedWrites = [];
+  await w.hover(ra);
+  assert(cv.glides() && has(w.byId("map-world"), "spring"), "a row naming a place under the pointer: the map's layer gets its springs (at rest) first");
+  await w.frame(120);
+  assert(cv.v.x === v0.x && cv.v.y === v0.y, "120 ms on the row: nothing moved yet");
+  await w.frame(160);
+  const at = mid(A);
+  assert(near(at.x, cv.w / 2, 0.5) && near(at.y, cv.h / 2, 0.5), `250 ms on it: ${A.id} brought to the middle of the map in view (${at.x}, ${at.y})`);
+  const ring = w.byId("map-light"), pill = w.byId("map-name");
+  assert(ring && near(opv(ring, "left"), A.x * cv.v.z, 1e-6) && pill && text(pill).includes(A.name ?? w.mod.look.baseName(ra.slice(10))), `outlined, with its name pill (${pill && text(pill)})`);
+  // Inside the middle already: a rest on its row moves nothing more.
+  await w.hover(ra, false);
+  assert(cv.v.x !== v0.x && near(mid(A).x, cv.w / 2, 0.5) && !w.byId("map-light"), "the pointer gone from it: the view stays where it is, the outline goes");
+  await w.frame(1000);
+  assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.view.")), [], "nothing of the view kept for it");
+  // A quick move down the list: nothing moves at any row.
+  await away(B);
+  const v1 = { ...cv.v };
+  w.h.sharedWrites = [];
+  for (const id of [ra, rb, ra, rb]) { await w.hover(id); await w.frame(100); await w.hover(id, false); }
+  await w.frame(400);
+  assert(cv.v.x === v1.x && cv.v.y === v1.y && w.h.sharedWrites.length === 0, "a quick move down the list: the map doesn't jump at each row, nothing written");
+  // Follow waits while the row is under the pointer, and goes on by its own rule once it isn't.
+  await run(cx => cv.setFollow(true, cx));
+  await w.frame(200);
+  await w.hover(rb);
+  await w.frame(300);
+  assert(near(mid(B).x, cv.w / 2, 0.5), `following, a row's place first (${mid(B).x})`);
+  const head = { x: c.x, y: c.y };
+  await run(cx => cv.set({ x: head.x - 0.95 * cv.w / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+  assert(!cv.chase(null), "the comet followed off the middle: follow doesn't pull the view back while the row is under the pointer");
+  await w.hover(rb, false);
+  const v2 = { ...cv.v };
+  await w.frame();
+  assert(cv.v.x === v2.x && cv.followOn, "the pointer gone: the view stays, follow still on");
+  assert(cv.chase(null) && near((head.x - cv.v.x) * cv.v.z, cv.seen() / 2, 0.5), "and follow goes on by its rule: its comet off the middle, back to it");
+  await run(cx => cv.setFollow(false, cx));
+  noErrors(w);
+  // A comet-list row's current file: its place too.
+  await run(cx => m.select(null, cx));
+  const pf = w.ids(x => x.startsWith("insp-procfile:")).map(id => ({ id, d: m.D.procs.find(p => `insp-procfile:${p.id}` === id) })).find(x => x.d && ["file", "folded", "dir"].includes(m.L.where(x.d.path)?.kind));
+  assert(pf, "(a comet-list row whose current file is on the map)");
+  const P = m.L.where(pf.d.path);
+  await away(P);
+  await w.hover(pf.id);
+  await w.frame(300);
+  assert(near(mid(P).x, cv.w / 2, 0.5) && w.byId("map-light"), `a comet-list row's current file under the pointer: ${P.id} brought into view, outlined`);
+  assert(/the map shows it/.test(text(w.byId("hint-text"))), `its words on the hint line (${text(w.byId("hint-text"))})`);
+  await w.hover(pf.id, false);
+  noErrors(w);
+  pass(`(F3) a row's place on hover: 250 ms on an Inspector row naming a place brings it into the part of the map in view, gliding, outlined with its name pill; follow waits meanwhile and goes on by its rule after; a quick move down the list moves nothing; nothing shared written`);
+}
+
 console.log(`\n${passed} sections passed`);

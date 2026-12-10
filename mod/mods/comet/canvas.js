@@ -474,6 +474,7 @@ export class Canvas {
     const n = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.seen(), this.h)) }, L, this.seen(), this.h);
     const zoomed = n.z !== this.v.z, moved = zoomed || n.x !== this.v.x || n.y !== this.v.y;
     if (!moved) return false;
+    this.lent = false;
     this.v = n;
     this.fitted = null;
     let world = false;
@@ -501,7 +502,8 @@ export class Canvas {
     if (this.m.closed || this.drag?.moving) return;
     const rest = SETTLE_MS - (Date.now() - this.changed);
     if (rest > 1) { this.waiting = true; cx.timer.after(rest, cx => this.settled(cx)); return; }
-    this.save();
+    // ((F3) Not a view the owner chose: one an Inspector row's place brought (bringIn), till another move.)
+    if (!this.lent) this.save();
     if (this.zooming) {
       this.zooming = false;
       this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;
@@ -575,7 +577,8 @@ export class Canvas {
     return true;
   }
   // Whether the layer glides (while following, not while zooming or dragged).
-  glides() { return this.followOn && !this.zooming && !this.drag?.moving; }
+  // ((F3) And while an Inspector row naming a place is under the pointer: main.js placeHover.)
+  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }
   // The comet followed in layout L at NOW (ms): the picked one while it's on the map, else the busiest of the running
   // ones drawn (not the dim heads) by the rank setting, kept until it ends or goes, or until another has led for
   // FOLLOW_LEAD_MS. Null: none to follow.
@@ -600,12 +603,27 @@ export class Canvas {
   chase(cx) {
     const L = this.m.L;
     if (!this.followOn || !L || !(this.w > 0) || !(this.h > 0)) return false;
+    // ((F3) An Inspector row naming a place under the pointer: that place first, follow waits.)
+    if (this.m.place) return false;
     const c = this.aimAt(L, Date.now());
     if (!c) return false;
     const z = this.v.z, W = this.seen(), H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;
     const lo = (1 - FOLLOW_ZONE) / 2, hi = (1 + FOLLOW_ZONE) / 2;
     if (sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;
     return this.set({ x: c.x - W / 2 / z, y: c.y - H / 2 / z, z }, cx);
+  }
+  // (F3) Place IT (main.js placeHover: an Inspector row's) brought to the middle of the part of the map in view when it's
+  // outside that part's middle FOLLOW_ZONE (follow's rule), gliding (glides). Whether the view moved.
+  bringIn(it, cx) {
+    const r = rectOf(it);
+    if (!r || !this.m.L || !(this.w > 0) || !(this.h > 0)) return false;
+    const z = this.v.z, W = this.seen(), H = this.h, px = r.x + r.w / 2, py = r.y + r.h / 2, sx = (px - this.v.x) * z, sy = (py - this.v.y) * z;
+    const lo = (1 - FOLLOW_ZONE) / 2, hi = (1 + FOLLOW_ZONE) / 2;
+    if (sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;
+    const moved = this.set({ x: px - W / 2 / z, y: py - H / 2 / z, z }, cx);
+    // (Lent to the row: not kept as the space's view, settled.)
+    if (moved) this.lent = true;
+    return moved;
   }
   // What the map's parts are drawn at now (draw.js).
   view() { return detail(this.v.z, this.region, !this.zooming); }
@@ -941,8 +959,10 @@ export class Canvas {
     const z = this.v.z, sel = this.m.sel, r = this.w > 0 ? regionOf(this.v, this.w, this.h, 0) : null;
     let pick = sel && !sel.startsWith("circle:") ? this.m.find(sel) : null;
     if (pick && r && !(pick.x + pick.w >= r.x0 && pick.x <= r.x1 && pick.y + pick.h >= r.y0 && pick.y <= r.y1)) pick = null;
-    this.named = Boolean(this.hot?.item || pick);
-    return lightEl(this.hot?.item ?? null, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();
+    // ((F3) With nothing under the pointer on the map, the place an Inspector row brought into view: main.js placeHot.)
+    const hot = this.hot?.item ?? this.m.placeHot?.() ?? null;
+    this.named = Boolean(hot || pick);
+    return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();
   }
 }
 // A zoom as people read it: 75%.

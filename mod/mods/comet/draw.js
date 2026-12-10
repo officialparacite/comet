@@ -993,7 +993,10 @@ function cometRow(p, act, inner) {
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
     .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(ICON_S).text_color(live ? p.color : DIM) : div().flex_none().w(ICON_S))
-    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""));
+    // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
+    .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM)
+      .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, 12 * U, fileW))
+      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""));
 }
 
 // The last 30 s: reads up, writes down, in the process's color C.
@@ -1023,7 +1026,7 @@ export const listFits = h => Number.isFinite(h) ? Math.max(1, Math.floor((h - LI
 const listMax = D => Math.min(ROWS.procs, D?.max ?? ROWS.procs);
 // The ids of the Inspector's parts that have words for the hint line, for D (as inspector() draws them).
 export function inspectorIds(D) {
-  if (!D || D.kind === "space") return (D?.procs ?? []).slice(0, listMax(D)).map(p => `insp-proc:${p.id}`);
+  if (!D || D.kind === "space") return (D?.procs ?? []).slice(0, listMax(D)).flatMap(p => p.file && p.path ? [`insp-proc:${p.id}`, `insp-procfile:${p.id}`] : [`insp-proc:${p.id}`]);
   if (D.kind === "proc") return ["insp-command", ...D.children.slice(0, ROWS.children).map(c => `insp-child:${c.id}`),
     ...D.files.slice(0, ROWS.files).map(f => `insp-file:${f.path}`)];
   return D.who.slice(0, ROWS.who).map(x => `insp-who:${x.id}`);

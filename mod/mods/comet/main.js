@@ -508,6 +508,8 @@ export class Monitor {
       // (U1) Its edge and chevron while it shows, the tab that brings it back while it doesn't.
       for (const x of this.inspShown() ? ["insp-edge", "insp-fold"] : ["insp-tab"]) ids.add(x);
       this.hovers = this.hovers.filter(h => !h.el.startsWith("insp-") || ids.has(h.el));
+      // ((F3) The row naming a place gone from the Inspector: its hover ends there, GPUI tells no exit for it.)
+      if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
       this.insp.set_props({ key: this.pk });
       // (A pane's Inspector comes over the map and goes.)
       const over = this.paneInsp();
@@ -931,6 +933,8 @@ export class Monitor {
     // (A2b) A row of the Inspector's lists under the pointer lights its comet's family on the map; (U1) and names
     // what its process touched (in the lines' layer).
     if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }
+    // ((F3) A row naming a place: resting on it brings that place into view, placeHover.)
+    if (/^insp-(file|procfile):/.test(el)) this.placeHover(on ? (el.startsWith("insp-file:") ? el.slice(10) : it.path ?? null) : undefined, el, cx);
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
@@ -939,6 +943,40 @@ export class Monitor {
     if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
+  // (F3, the owner: "when I hover on the list from the inspector. It should focus on the file/folder and prioritize that
+  // over the recent one") A row of the Inspector's lists that names a place (a picked comet's file, a comet-list row's
+  // current file) under the pointer: PLACE_DWELL_MS later, still there, the place is brought into the part of the map in
+  // view (canvas.js bringIn: gliding, and only when it's outside that part's middle, as follow moves), outlined with its
+  // name pill (canvas.js lightEl). Meanwhile follow doesn't pull the view back (chase) and nothing is kept of the view
+  // (settled); the pointer gone from the row, the view stays where it is and follow goes on by its own rule. A quick move
+  // down the list moves nothing (each row's wait starts again) and writes nothing. PATH: the row's place (null: none),
+  // undefined: the pointer left row EL.
+  placeHover(path, el, cx) {
+    const was = this.canvas.glides(), p = this.place;
+    if (path === undefined) {
+      if (p?.el !== el) return;
+      this.place = null;
+      if (p.it) this.canvas.redraw({ light: true }, cx);
+    } else {
+      if (p?.it) this.canvas.redraw({ light: true }, cx);
+      if (!path) { this.place = null; return; }
+      const token = {};
+      this.place = { el, path, it: null, token };
+      cx?.timer?.after(PLACE_DWELL_MS, cx => {
+        const q = this.place;
+        if (q?.token !== token || this.closed) return;
+        const it = this.L?.where?.(q.path);
+        if (!it || it.kind === "frame" || it.kind === "else" || it.kind === "smore") return;
+        q.it = it;
+        this.canvas.bringIn(it, cx);
+        this.canvas.redraw({ light: true }, cx);
+      });
+    }
+    // (The map layer's springs, at rest, before a move that glides; gone again with the hover: canvas.js glides.)
+    if (this.canvas.glides() !== was) this.canvas.redraw({ canvas: true }, cx);
+  }
+  // (F3) The place a row under the pointer brought into view, once it has (null: none).
+  placeHot() { return this.place?.it ?? null; }
   // (A2b) The comet of the Inspector's row under the pointer (its list, a comet's children, a box's who), or null.
   listHot() { const h = this.hovers.find(x => /^insp-(proc|child|who):/.test(x.el) && x.it?.kind === "circle"); return h ? String(h.it.pid ?? "") || null : null; }
   // The comets drawn again when the family lit changed (canvas.js focus: the comet under the pointer, a row's, the pick).
@@ -1001,6 +1039,7 @@ export class Monitor {
       case "back": return { text: `Back to ${this.backTo() === "ram" ? "RAM" : this.backTo()}`, click: "go back", key: this.k("back") };
       case "band": return { text: `Outside ${space}: files outside the project · ${num(pic?.hidden_reads ?? 0)} reads of the system's own files aren't drawn` };
       case "command": return { text: it.text };
+      case "place": return { text: `Now on ${shown(tilde(it.path))}: the map shows it`, click: "pick the comet" };
       case "more": return { text: `${num(it.count)} more ${it.what} aren't drawn, to keep the map quick` };
       case "canvas": return this.canvas.hint(it);
       case "win": return { text: { "window.minimize": "Minimize the window", "window.maximize": "Maximize the window, or back", "window.close": "Close the window" }[it.command], click: "do it" };
@@ -1435,6 +1474,8 @@ export class Monitor {
 }
 // (U1) How many names a row under the pointer shows at most.
 export const ROW_NAMES = 30;
+// (F3) How long the pointer rests on an Inspector row naming a place before the map brings that place into view.
+export const PLACE_DWELL_MS = 250;
 // (U1) The Inspector's lines' widths: a row's, the hovered row's.
 export const LINE_W = 1, LINE_HOT_W = 1.6;
 // (U1) A pointer event's number, or D when Herdr didn't give one.
