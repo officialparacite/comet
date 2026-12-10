@@ -8,7 +8,7 @@
 //   COMET_MOD=<a mod folder> ...      another copy of the mod (tests/mod/mutate.py)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, readdirSync, mkdtempSync, realpathSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -5588,9 +5588,11 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); };
   await draw();
   await click("settings-section-try");
-  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes"];
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
   for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
+  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), keys.map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector last");
   assert(text(sid("settings-row-try-own")).includes("+N"), "each with a line saying what it changes");
+  assert(text(sid("settings-row-try-lines")).startsWith("Lines from the Inspector") && text(sid("settings-row-try-lines")).includes("from its row in the Inspector's list to its head on the map"), "lines: its plain line");
   assert.equal(w.h.shared.get("comet.try"), undefined, "nothing written while none changed");
   const calls = w.core.calls.length;
   await click("settings-row-try-own");
@@ -5608,7 +5610,328 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const V = w.mod.view, pic = picture("scene-cat-read");
   assert(V.visibleSet(pic, { whole: true }).own.size > 0 && V.visibleSet(pic, { whole: true, own: false }) === null, "own: false: nothing folded (the whole space: everything)");
   noErrors(w);
-  pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
+  pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes, lines), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
+}
+
+// ---- part P: presets (contract.md Dec 10 ~04:50) -------------------------------------------------------------
+// The settings window as another copy of the mod (as above), drawn again once its answers are in.
+async function settingsWin(w, overlay = "ov1") {
+  await w.key(",", { key_char: "," });
+  const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
+  const W = { win, t: null };
+  W.draw = async () => { await S.settle(); S.draw(win); W.t = S.tree(win); return W.t; };
+  W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+  W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
+  W.type = async (keystroke, key_char) => { w.fire(W.t.root, "on_key_down", { key: keystroke, keystroke, key_char, modifiers: {} }); await W.draw(); await W.draw(); };
+  W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (n.ops.some(o => o[0] === "bg" && o[1] === "#e0b050") || S.idOf(n) === "settings-preset-custom")).map(n => S.idOf(n));
+  await W.draw(); await W.draw();
+  return W;
+}
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
+const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k)]));
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const W = await settingsWin(w);
+  const amber = w.mod.look.AMBER;
+  W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+  // The row, at the top of every section's page, the shipped presets in order; the values as they come are Default's.
+  for (const sec of ["watch", "map", "try"]) {
+    await W.click(`settings-section-${sec}`);
+    const page = W.sid("settings-page"), first = page.kidsResolved?.[0] ?? page.kids?.[0];
+    assert.equal(S.idOf(first), "settings-presets", `${sec}: the Presets row first on the page`);
+    assert.deepEqual(W.t.all.map(n => S.idOf(n)).filter(x => /^settings-preset-(default|classic|calm|space)$/.test(x ?? "")), ["settings-preset-default", "settings-preset-classic", "settings-preset-calm", "settings-preset-space"], "Default, Classic, Calm, Space");
+  }
+  assert.deepEqual(W.lit(), ["settings-preset-default"], "the values as they come: Default lit, no custom");
+  assert(text(W.sid("settings-presets")).includes("Default: every setting as it comes, every Try switch on."), "the lit one's line");
+  // Picking one: each view setting that differs, through comet-core settings as the rows run them; every Try switch.
+  const cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+  const atWrites = () => (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.settings.at").length;
+  let n0 = cmds().length, a0 = atWrites();
+  await W.click("settings-preset-classic");
+  assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"]], "Classic: trail dots (places already fixed)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"]), "Classic's Try switches (P2: lines off too)");
+  assert.equal(atWrites(), a0 + 1, "comet.settings.at written once, after its commands");
+  assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
+  n0 = cmds().length; a0 = atWrites();
+  await W.click("settings-preset-calm");
+  assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "lines"], ["settings", "box-life", "30"]], "Calm: lines again, boxes go after 30 s (the grid already still)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs"]), "Calm: arcs off, family on");
+  assert.equal(atWrites(), a0 + 1, "once for two commands");
+  assert.deepEqual(W.lit(), ["settings-preset-calm"]);
+  // The monitor follows (one read of comet-core settings on the newer comet.settings.at).
+  await w.frame(); await w.frame(10);
+  assert.equal(w.monitor().filters.settings.box_life_s, 30, "the monitor reads the box life again");
+  n0 = cmds().length;
+  await W.click("settings-preset-space");
+  assert.deepEqual(cmds().slice(n0), [["settings", "box-life", "60"], ["settings", "grid-motion", "on"]], "Space: moving dots, the rest Default");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(), "Space: every Try switch on");
+  n0 = cmds().length;
+  const tw = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.try").length;
+  await W.click("settings-preset-default");
+  assert.deepEqual(cmds().slice(n0), [["settings", "grid-motion", "off"]], "Default: the grid still again");
+  assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.try").length, tw, "no Try switch changed: comet.try not written");
+  assert.deepEqual(W.lit(), ["settings-preset-default"]);
+  // Picking the preset the values already are: nothing asked.
+  n0 = cmds().length;
+  await W.click("settings-preset-default");
+  assert.equal(cmds().length, n0, "already Default: no command");
+  // After any change, the row says custom: a view row, then a Try switch.
+  await W.click("settings-section-map");
+  await W.click("settings-places-packed");
+  assert.deepEqual(W.lit(), ["settings-preset-custom"], "a view setting changed: custom");
+  assert(text(W.sid("settings-presets")).includes("custom: the settings below aren't any preset's."));
+  await W.click("settings-places-fixed");
+  assert.deepEqual(W.lit(), ["settings-preset-default"], "back to Default's values");
+  await W.click("settings-section-try");
+  await W.click("settings-row-try-lines");
+  assert.deepEqual(w.h.shared.get("comet.try"), { ...tryOf(), lines: false }, "lines off");
+  assert.deepEqual(W.lit(), ["settings-preset-custom"], "a Try switch changed: custom");
+  // An engine before the view settings: the rows say so, the Try switches still set.
+  w.core.noView = true;
+  const n1 = cmds().length;
+  await W.click("settings-preset-calm");
+  assert.deepEqual(w.core.refused.slice(-1), [["settings", "box-life", "30"]], "comet-core refuses what it doesn't have");
+  assert(text(W.sid("settings-row-try-arcs")) && w.h.shared.get("comet.try").arcs === false, "Calm's Try switches set all the same");
+  assert(cmds().length > n1);
+  w.core.noView = false;
+  await S.closeCopy(W.win);
+  noErrors(w);
+  pass("part P, presets: a Presets row first on every section's page (Default, Classic, Calm, Space); the values as they come are Default's; picking one runs each view setting that differs through comet-core settings (one comet.settings.at after them) and sets every Try switch (comet.try written only if one changes); the monitor follows; after any change (a view row or a Try switch) the row says custom, and back on a preset's values it's lit again");
+}
+
+// ---- part P: Save as preset, into ~/.config/comet/presets.json (a home folder of the check's own) ----------------
+{
+  const w = await world({ pics: [CAT] });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  const file = join(disk, ".config/comet/presets.json"), home = w.h.home;
+  try {
+    await w.frame();
+    let W = await settingsWin(w);
+    const amber = w.mod.look.AMBER;
+    const lit = () => W.t.all.filter(n => /^settings-preset-/.test(S.idOf(n) ?? "") && !/-(delete|save|name.*)$/.test(S.idOf(n)) && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+    assert.deepEqual((w.h.files ?? []).filter(f => f[0] === "read").map(f => f[1]), [`${home}/.config/comet/presets.json`], "presets.json read as the window opens");
+    // Calm, then a change of its own (packed places): custom; saved as "Mine".
+    await W.click("settings-preset-calm");
+    await W.click("settings-section-map");
+    await W.click("settings-places-packed");
+    assert.deepEqual(lit(), ["settings-preset-custom"]);
+    await W.click("settings-preset-save");
+    assert(W.sid("settings-preset-name"), "Save as preset: a field for its name");
+    for (const ch of "Mine") await W.type(ch, ch);
+    await W.type("x", "x"); await W.type("backspace", undefined);
+    assert(text(W.sid("settings-preset-name")).startsWith("Mine"), "typed, one erased");
+    const n0 = w.core.calls.length;
+    await W.type("j", "j");
+    assert.equal(w.core.calls.length, n0, "j while naming is the name's");
+    await W.type("backspace", undefined);
+    const files0 = w.h.files.length;
+    await W.type("enter", "\n");
+    const io = w.h.files.slice(files0).map(f => f.slice(0, 2));
+    assert.deepEqual(io, [["read", `${home}/.config/comet`], ["read", `${home}/.config/comet/presets.json`], ["write", `${home}/.config/comet/presets.json`], ["read", `${home}/.config/comet/presets.json`]],
+      "the folder checked first, the file read, written with writeTextFile, read back");
+    assert.equal(w.h.files.slice(files0)[2][3], null, "no file yet: written as a new one (Herdr makes the folder)");
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 30, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]) }] }, "the values now, under its name");
+    assert(!W.sid("settings-preset-name"), "the field closes");
+    assert.deepEqual(lit(), ["settings-preset-mine-0"], "listed after the shipped ones, lit");
+    assert(text(W.sid("settings-presets")).includes("Mine: how long an untouched box stays 30 s, places packed, launch arcs off."), "its line: how it differs from Default");
+    assert(text(W.sid("settings-preset-said")).includes("Saved Mine in ~/.config/comet/presets.json."));
+    // Default, then Mine again: its values back.
+    await W.click("settings-preset-default");
+    const n1 = w.core.calls.filter(c => c[0] === "settings" && c.length > 1).length;
+    await W.click("settings-preset-mine-0");
+    assert.deepEqual(w.core.calls.filter(c => c[0] === "settings" && c.length > 1).slice(n1), [["settings", "box-life", "30"], ["settings", "places", "packed"]], "a saved one sets its values");
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs"]));
+    // A shipped preset's name is refused; another window's preset written meanwhile is kept (the file read again).
+    await W.click("settings-preset-save");
+    for (const ch of "calm") await W.type(ch, ch);
+    await W.type("enter", "\n");
+    assert(text(W.sid("settings-preset-said")).includes("calm is a shipped preset's name"), "a shipped name refused");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).presets.length, 1, "nothing written");
+    await W.click("settings-preset-name-cancel");
+    writeFileSync(file, JSON.stringify({ presets: [...saved.presets, { name: "Other", settings: { trail_style: "dots" }, try: { sizes: false }, note: "kept" }] }));
+    await W.click("settings-preset-save");
+    for (const ch of "Mine") await W.type(ch, ch);
+    // (And another window writes in the moment between this one's read and its write: Herdr refuses that write, and
+    // the file is read again.)
+    w.h.beforeWrite = p => { const d = JSON.parse(readFileSync(p, "utf8")); d.presets.push({ name: "Third" }); writeFileSync(p, JSON.stringify(d)); };
+    await W.type("enter", "\n");
+    const after = JSON.parse(readFileSync(file, "utf8")).presets;
+    assert.deepEqual(after.map(p => p.name), ["Other", "Third", "Mine"], "one of the same name replaced, another window's kept, one written meanwhile too");
+    assert(!W.sid("settings-preset-said") || !text(W.sid("settings-preset-said")).includes("wasn't written"), "written on the second try");
+    writeFileSync(file, JSON.stringify({ presets: after.filter(p => p.name !== "Third") }, null, 2));
+    assert.equal(after[0].note, "kept", "an entry left as it was written");
+    // A new window lists them, in the file's order, after the shipped ones.
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov2");
+    assert.deepEqual([text(W.sid("settings-preset-mine-0")), text(W.sid("settings-preset-mine-1"))], ["Other", "Mine"], "read when the window opens");
+    // One written by hand, with values left out: those are the defaults, its Try switches not named on.
+    await W.click("settings-preset-mine-0");
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["sizes"]), "a Try switch the file doesn't name is on");
+    assert(text(W.sid("settings-presets")).includes("Other: trail style dots, sizes by generation off."), "its line");
+    // Deleting: the ✕ asks for a second click.
+    const before = readFileSync(file, "utf8");
+    await W.click("settings-preset-mine-0-delete");
+    assert.equal(readFileSync(file, "utf8"), before, "one click: nothing deleted");
+    assert(text(W.sid("settings-preset-mine-0-delete")).includes("delete?"), "it asks");
+    await W.click("settings-preset-mine-0-delete");
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).presets.map(p => p.name), ["Mine"], "the second deletes it");
+    assert.equal(text(W.sid("settings-preset-mine-0")), "Mine");
+    assert(!W.sid("settings-preset-mine-1"));
+    // Default's values saved as Plain: Plain lit (saved last); in a window opened after, Default (shipped first).
+    await W.click("settings-preset-default");
+    await W.click("settings-preset-save");
+    for (const ch of "Plain") await W.type(ch, ch);
+    await W.type("enter", "\n");
+    assert.deepEqual(lit(), ["settings-preset-mine-1"], "the one saved last lit");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov3");
+    assert.deepEqual(lit(), ["settings-preset-default"], "a new window: the shipped one first");
+    // A file that doesn't parse: left alone, said; nothing saved or deleted.
+    writeFileSync(file, "{\"presets\": [oops");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov4");
+    assert(text(W.sid("settings-preset-said")).includes("~/.config/comet/presets.json doesn't parse, so it's left as it is"), "said");
+    const writes = w.h.files.filter(f => f[0] === "write").length;
+    await W.click("settings-preset-save");
+    assert(!W.sid("settings-preset-name"), "Save as preset does nothing");
+    assert.equal(readFileSync(file, "utf8"), "{\"presets\": [oops", "the file as it was");
+    assert.equal(w.h.files.filter(f => f[0] === "write").length, writes, "nothing written");
+    // A file where the folder should be, put there after the window opened: the folder check before the write says
+    // so, nothing written; a window opened then says presets.json can't be read, and Save as preset does nothing.
+    await S.closeCopy(W.win);
+    rmSync(join(disk, ".config"), { recursive: true, force: true });
+    W = await settingsWin(w, "ov5");
+    await W.click("settings-preset-save");
+    for (const ch of "Mine") await W.type(ch, ch);
+    mkdirSync(join(disk, ".config"));
+    writeFileSync(join(disk, ".config/comet"), "a file\n");
+    const writes2 = w.h.files.filter(f => f[0] === "write").length;
+    await W.type("enter", "\n");
+    assert(text(W.sid("settings-preset-said")).includes("~/.config/comet is a file, not a folder: presets can't be saved there."), text(W.sid("settings-preset-said")));
+    assert.equal(w.h.files.filter(f => f[0] === "write").length, writes2, "no write tried");
+    assert.equal(readFileSync(join(disk, ".config/comet"), "utf8"), "a file\n", "left as it was");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov6");
+    assert(text(W.sid("settings-preset-said")).includes("~/.config/comet/presets.json can't be read ("), "said as the window opens");
+    await W.click("settings-preset-save");
+    assert(!W.sid("settings-preset-name"), "Save as preset does nothing");
+    await S.closeCopy(W.win);
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("part P, Save as preset: a name typed in the row (keys go to it; Enter saves; a shipped name refused), the values now written with writeTextFile into ~/.config/comet/presets.json after the folder is checked (none yet: Herdr makes it), read back and lit, listed after the shipped ones; the file read again before each write (another window's entries kept, one of the same name replaced); read when a window opens; a saved one's ✕ deletes it on a second click; a file that doesn't parse, or a file where the folder should be, is left alone and said");
+}
+
+// ---- part P2: Classic without the Inspector's lines; Esc while naming cancels it; [ and ] step the presets ---------
+{
+  const w = await world({ pics: [CAT] });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  const file = join(disk, ".config/comet/presets.json");
+  mkdirSync(join(disk, ".config/comet"), { recursive: true });
+  writeFileSync(file, JSON.stringify({ presets: [{ name: "Mine", settings: { places: "packed" }, try: { sizes: false } }] }));
+  try {
+    await w.frame();
+    let W = await settingsWin(w);
+    const amber = w.mod.look.AMBER;
+    const lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+    const cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+    const hint = () => text(W.sid("settings-hint"));
+    // Esc as GPUI dispatches it (Herdr 0.1.21): a cx.bind_keys binding whose context the focused root declares sits
+    // deeper than Herdr's Overlay context (escape: overlay.close), so its action goes to the root's on_action;
+    // without one, Herdr closes the window (close() runs).
+    const contexts = () => W.t.root.ops.filter(o => o[0] === "key_context").map(o => o[1]);
+    const esc = async () => {
+      const b = (w.h.bindings ?? []).filter(x => x.keystroke === "escape" && contexts().includes(x.context)).at(-1);
+      if (!b) { await S.closeCopy(W.win); return "overlay.close"; }
+      w.h.stopped = false;
+      assert(w.fire(W.t.root, `on_action:${b.action}`, { action: b.action }), `the root answers ${b.action}`);
+      await W.draw(); await W.draw();
+      return b.action;
+    };
+    // 2. Classic: every look the first one had, so no lines from the Inspector either.
+    await W.click("settings-preset-classic");
+    assert.equal(w.h.shared.get("comet.try").lines, false, "Classic: lines from the Inspector off");
+    assert(text(W.sid("settings-presets")).includes("sizes or lines from the Inspector."), "Classic's line says so");
+    await W.click("settings-preset-default");
+    assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
+    // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
+    assert(!contexts().includes("CometPresetName"), "not naming: no context of its own (Esc is Herdr's overlay.close)");
+    assert(hint().includes("escape") && hint().includes("close"));
+    await W.click("settings-preset-save");
+    for (const ch of "Mi") await W.type(ch, ch);
+    assert(contexts().includes("CometPresetName"), "naming: the root declares the name's context");
+    assert(hint().includes("escape") && hint().includes("cancel") && !hint().includes("close"), "the hint line: escape cancel");
+    const before = readFileSync(file, "utf8"), writes = (w.h.files ?? []).filter(f => f[0] === "write").length, closed = w.h.closedOverlays.length;
+    assert.equal(await esc(), "comet_settings.unname", "Esc while naming: the window's own action, not overlay.close");
+    assert(!W.sid("settings-preset-name"), "the field closes");
+    assert(W.sid("settings-preset-save"), "Save as preset is back");
+    assert.equal(w.h.closedOverlays.length, closed, "the window stays open");
+    assert(!w.h.dead.has(W.win), "the window's copy runs on");
+    assert.equal(readFileSync(file, "utf8"), before, "nothing saved");
+    assert.equal((w.h.files ?? []).filter(f => f[0] === "write").length, writes, "nothing written");
+    assert(!contexts().includes("CometPresetName"), "the context goes with the field");
+    await W.type("j", "j");
+    assert.equal(W.win.window.row, 1, "keys are the window's again (j moves)");
+    // 5. [ and ]: shipped ones first, then the saved; nothing past either end; the row's hint names them.
+    assert.deepEqual(lit(), ["settings-preset-default"]);
+    let n0 = cmds().length;
+    await W.type("[", "[");
+    assert.equal(cmds().length, n0, "[ on the first: nothing");
+    assert.deepEqual(lit(), ["settings-preset-default"]);
+    const seen = [];
+    for (let i = 0; i < 5; i++) { await W.type("]", "]"); seen.push(lit()[0]); }
+    assert.deepEqual(seen, ["settings-preset-classic", "settings-preset-calm", "settings-preset-space", "settings-preset-mine-0", "settings-preset-mine-0"], "] steps on, the saved one after the shipped, then stops");
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["sizes"]), "Mine's Try switches set");
+    n0 = cmds().length;
+    await W.type("]", "]");
+    assert.equal(cmds().length, n0, "] on the last: nothing");
+    await W.type("[", "[");
+    assert.deepEqual(lit(), ["settings-preset-space"], "[ back one");
+    assert.equal(w.h.shared.get("comet.try").sizes, true);
+    // From custom: steps from the one picked last.
+    await W.click("settings-section-map");
+    await W.click("settings-rank-recent");
+    assert.deepEqual(lit(), ["settings-preset-custom"]);
+    n0 = cmds().length;
+    await W.type("[", "[");
+    assert.deepEqual(lit(), ["settings-preset-calm"], "custom after Space: [ to Calm");
+    assert(cmds().slice(n0).some(c => c[1] === "rank" && c[2] === "busiest"), "Calm's rank set back");
+    // While naming, [ and ] are the name's.
+    await W.click("settings-preset-save");
+    n0 = cmds().length;
+    await W.type("[", "["); await W.type("]", "]");
+    assert(text(W.sid("settings-preset-name")).startsWith("[]"), "typed into the name");
+    assert.equal(cmds().length, n0, "no preset stepped");
+    assert.equal(await esc(), "comet_settings.unname");
+    // The row's hint names them: a pill's, and the hint line's keys.
+    assert(hint().includes("[ ]") && hint().includes("preset"), "the hint line: [ ] preset");
+    w.fire(W.sid("settings-preset-space"), "on_hover", true); await W.draw();
+    assert(hint().includes("[ ]"), `a preset's hint names [ ]: ${hint()}`);
+    w.fire(W.sid("settings-preset-space"), "on_hover", false); await W.draw();
+    // None picked and custom (a new window): ] the first, [ the last.
+    await W.click("settings-section-map");
+    await W.click("settings-rank-recent");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov2");
+    assert.deepEqual(lit(), ["settings-preset-custom"], "a new window: rank recent is no preset's");
+    await W.type("]", "]");
+    assert.deepEqual(lit(), ["settings-preset-default"], "custom, none picked: ] the first");
+    await W.click("settings-section-map");
+    await W.click("settings-rank-recent");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov3");
+    assert.deepEqual(lit(), ["settings-preset-custom"]);
+    await W.type("[", "[");
+    assert.deepEqual(lit(), ["settings-preset-mine-0"], "custom, none picked: [ the last (the saved one)");
+    // After all that, Esc not naming: Herdr's overlay.close.
+    assert.equal(await esc(), "overlay.close", "Esc not naming: Herdr closes the window");
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("part P2: Classic turns lines from the Inspector off too; Esc while a preset's name is typed cancels the typing and keeps the window (a binding in the window's own key context, declared only while naming, deeper than Herdr's Overlay escape), Esc otherwise still closes it; [ and ] step through the presets, the shipped ones first, then the saved ones, stopping at the ends, from custom stepping from the one picked last (none: ] the first, [ the last), typed into a name while naming; the row's hint and the hint line name them");
 }
 
 // ---- (A2b) the touched view's layout (the lead, Dec 10 ~06:20: 40 ms at 2,000 files against 31 ms for the whole space):
