@@ -111,8 +111,18 @@ const inspWrites = w => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout
     const okY = kind.includes("t") ? onDot(K, P.y, v.y, v.z) && near(P.y + P.h, P0.y + P0.h, 0.6) : kind.includes("b") ? onDot(K, P.y + P.h, v.y, v.z) && near(P.y, P0.y, 0.6) : near(P.y, P0.y, 0.6) && near(P.h, P0.h, 0.6);
     assert(okX && okY, `on the grid, ${kind} resized onto the dots, the others staying: ${JSON.stringify(P)} from ${JSON.stringify(P0)}`);
   }
+  // To the least and back past the most: the first and the last dots within its bounds, never past them.
+  const Bd = m.panelBounds(m.viewWH());
+  for (const [d, what] of [[-5000, "least"], [5000, "most"]]) {
+    const v = { ...cv.v };
+    await grip(w, "br", d, d, 2, false);
+    const P = m.panelAt();
+    assert(m.edge && P.w >= Bd.wlo - 1e-6 && P.w <= Bd.whi + 1e-6 && P.h >= Bd.hlo - 1e-6 && P.h <= Bd.hhi + 1e-6 && onDot(K, P.x + P.w, v.x, v.z) && onDot(K, P.y + P.h, v.y, v.z), `on the grid, resized to the ${what}: on the dots within its bounds (${JSON.stringify(P)}, ${JSON.stringify(Bd)})`);
+    w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 900 + d, y: 500 + d } });
+    await w.frame(20);
+  }
   noErrors(w);
-  pass("(FS) the Inspector on the grid: its title dragged lands its corner on the visible dots as it goes (the nearest to the pointer's place, drawn there) and is written once as a multiple of the map's step, at 100%, zoomed out (bigger steps on the map) and in (smaller); its edges and corners resized onto the dots, the others staying");
+  pass("(FS) the Inspector on the grid: its title dragged lands its corner on the visible dots as it goes (the nearest to the pointer's place, drawn there) and is written once as a multiple of the map's step, at 100%, zoomed out (bigger steps on the map) and in (smaller); its edges and corners resized onto the dots, the others staying; to its least and most sizes the first and last dots within them");
 }
 
 // ---- (FS) a pinned Inspector: dragged onto the dots under it now, kept inside the view; after a pan, the dots there;
