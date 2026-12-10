@@ -11541,6 +11541,15 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(r1[0] !== r0[0] && r1[0] === r0[1], "the wheel: a row further");
   for (let i = 0; i < M.LOOK.length && pm.look.at !== M.LOOK.length - 1; i++) await p.key("down");
   assert(shownRows().includes("look-row:presets") && pm.look.at === M.LOOK.length - 1, "the keyboard's row kept among those shown (the presets, last)");
+  // A narrowing pane's buttons: the gear gives way before the Look button (T stays).
+  let lookAlone = 0;
+  for (let W = 360; W <= 760; W += 8) {
+    await p.resize(W, 420);
+    const ids = p.ids(x => x.startsWith("top-"));
+    assert(!(ids.includes("top-gear") && !ids.includes("top-look")), `${W} px: the gear goes first (${ids})`);
+    if (ids.includes("top-look") && !ids.includes("top-gear")) lookAlone++;
+  }
+  assert(lookAlone > 0, `(some widths keep the Look button without the gear: ${lookAlone})`);
   noErrors(p);
   pass("(LM1) the Look menu: the palette button left of the gear (its words: The look · the menu) opens comet's own menu under it, no overlay, the button lit; every item in order (thick tails and glow say they need thin trails off); a click on a switch writes it and lays the map out in that click, the menu staying; a row's words on the hint line, the keyboard's row's while the pointer is on nothing; j k, ⏎ and Space, ← → the fade's − +; trail style and moving dots through comet-core, drawn as it answers, its answer shared; presets lit, custom when none, Classic and Default applied; Esc, T, the button again and a press outside close it; @'s list and e's menu one at a time with it; a short pane's rows that fit, the wheel moving them, the keyboard's row kept in view");
 }
