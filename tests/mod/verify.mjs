@@ -11111,4 +11111,156 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(H2) held while pointed at: a box at 0 ticks stays on the map while the pointer is on its comet's row, a picked comet's file row or the box itself (a folded folder by a file in it), its meter 0 and its hint \"0 ticks left \u00b7 stays while you point at it\"; its ticks fall as ever, a box not named dies on time; the pointer gone it goes within a second, and doesn't come back for it; fed meanwhile it lives on its ticks; no layout for a move of the pointer, nothing shared written");
 }
 
+// ---- (P1) a busy map's names laid out near-linearly, every one where it was ----------------------------------------
+{
+  const C = await import(pathToFileURL(join(MOD, "comets.js")).href), { layout } = await import(pathToFileURL(join(MOD, "layout.js")).href), AT_P1 = big().at;
+  // The names' places as main 8f575b5 worked them out (each name weighed against every head and every name placed
+  // before it: a cost growing with the square of the comets), copied here whole to compare with: its sides, its order
+  // of sides, its overlap and its loop.
+  const ov = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const oldSides = (dir, rest) => {
+    if (rest || !dir) return ["r", "a", "b", "ar", "br", "al", "bl", "l"];
+    const [dx, dy] = dir;
+    if (Math.abs(dx) >= Math.abs(dy)) { const f = dx > 0 ? "r" : "l"; return [f, "a", "b", "a" + f, "b" + f, f === "l" ? "ar" : "al", f === "l" ? "br" : "bl", f === "r" ? "l" : "r"]; }
+    const f = dy > 0 ? "b" : "a";
+    return [f, "r", "l", f + "r", f + "l", f === "b" ? "ar" : "br", f === "b" ? "al" : "bl", f === "b" ? "a" : "b"];
+  };
+  const oldPlace = (x, y, r, w, h, sides, blocked, bounds) => {
+    const g = r + 6 * U;
+    const at = { r: [x + g, y - h / 2], l: [x - g - w, y - h / 2], a: [x - w / 2, y - g - h + 2 * U], b: [x - w / 2, y + g - 2 * U],
+      ar: [x + r * 0.6, y - r * 0.6 - h - 4 * U], al: [x - r * 0.6 - w, y - r * 0.6 - h - 4 * U], br: [x + r * 0.6, y + r * 0.6 + 4 * U], bl: [x - r * 0.6 - w, y + r * 0.6 + 4 * U] };
+    let best = null;
+    sides.forEach((side, rank) => {
+      const [px, py] = at[side], box = { x: px, y: py, w, h };
+      let cost = rank * 0.5;
+      if (bounds && (px < bounds.x0 || py < bounds.y0 || px + w > bounds.x1 || py + h > bounds.y1)) cost += 1e6;
+      for (const b of blocked) cost += ov(box, b);
+      if (!best || cost < best.cost) best = { cost, rank, side, ...box };
+    });
+    return best;
+  };
+  const oldNames = L => {
+    const list = L.circles, out = new Map(), bounds = { x0: 0, y0: 0, x1: Math.max(L.w, 1), y1: Math.max(L.h, 1) };
+    const blocked = list.map(c => ({ x: c.x - c.r - 3 * U, y: c.y - c.r - 3 * U, w: 2 * c.r + 6 * U, h: 2 * c.r + 6 * U }));
+    for (const c of [...list].sort((a, b) => a.gen - b.gen)) {
+      const { w, h } = c.name, mine = blocked.filter(b => !(Math.abs(b.x + b.w / 2 - c.x) < 0.01 && Math.abs(b.y + b.h / 2 - c.y) < 0.01));
+      const at = oldPlace(c.x, c.y, c.r, w, h, oldSides(c.dir, c.rest), mine, bounds);
+      out.set(c, at);
+      if (c.tag !== false) blocked.push({ x: at.x - 2 * U, y: at.y - 2 * U, w: w + 4 * U, h: h + 4 * U });
+    }
+    return out;
+  };
+  const oldArc = (L, c) => {
+    const k = L.circles.filter(x => x.up === c.up).indexOf(c), b = k % 2 ? -0.16 : 0.16, p = c.arc.p, q = c.arc.q;
+    return { k, x: (p.x + q.x) / 2 - (q.y - p.y) * b, y: (p.y + q.y) / 2 + (q.x - p.x) * b };
+  };
+  const dir = join(REPO, "tests", "mod", "pictures"), pics = readdirSync(dir).filter(f => f.endsWith(".json")).map(f => [f.replace(".json", ""), JSON.parse(readFileSync(join(dir, f), "utf8"))]);
+  for (const n of [50, 250, 500]) pics.push([`big(${n})`, big({ circles: n })], [`crowded(${n})`, big({ circles: n, folders: 1, per: 12, top: 3 })]);
+  let names = 0, pushed = 0, arcs = 0, odd = 0;
+  for (const [what, pic] of pics) for (const width of [1200, 2400]) for (const off of width === 1200 ? [[], ["sizes"]] : [[]]) {
+    const L = layout(JSON.parse(JSON.stringify(pic)), { width, now: pic.at, root: "", nest: 3, stripW: width, strip: true, tries: tryOf(off) }), old = oldNames(L);
+    for (const c of L.circles) {
+      const o = old.get(c);
+      assert(Object.is(c.name.x, o.x) && Object.is(c.name.y, o.y) && c.name.side === o.side,
+        `${what} at ${width}${off.length ? " " + off : ""}: ${c.id}'s name ${c.name.side} (${c.name.x}, ${c.name.y}), as before ${o.side} (${o.x}, ${o.y})`);
+      names++;
+      if (o.cost > o.rank * 0.5) pushed++;
+      if (c.arc) {
+        const a = oldArc(L, c);
+        assert(Object.is(c.arc.c.x, a.x) && Object.is(c.arc.c.y, a.y), `${what}: ${c.id}'s launch arc bows as before (its ${a.k}th sibling)`);
+        arcs++;
+        if (a.k % 2) odd++;
+      }
+    }
+    // (Near-linear: about 20 rects a name on a busy map, where every head and every name before it was.)
+    // (Each name is weighed against its own head at least.)
+    if (L.circles.length >= 250) assert(L.looks >= L.circles.length && L.looks <= 100 * L.circles.length, `${what}: ${L.looks} rects weighed for ${L.circles.length} names (old: ${Math.round(1.5 * L.circles.length ** 2)})`);
+  }
+  // (A head at no plain place (NaN): its rect is near everything, every cost NaN, every name on its first side, as
+  // before: Math's path then, not the finite one.)
+  {
+    const pic = big({ circles: 50, folders: 1, per: 12, top: 3 }), L = layout(pic, { width: 1200, now: pic.at, root: "", nest: 3, stripW: 1200, strip: true });
+    L.circles[3].x = NaN;
+    C.lay(L, pic);
+    const old = oldNames(L);
+    for (const c of L.circles) { const o = old.get(c); assert(Object.is(c.name.x, o.x) && Object.is(c.name.y, o.y) && c.name.side === o.side, `a NaN head among them: ${c.id}'s name ${c.name.side}, as before ${o.side}`); }
+  }
+  assert(pushed >= 500 && arcs >= 20 && odd >= 5, `the pictures put names on others (${pushed} of ${names} pushed off a side or over something) and siblings' arcs bow both ways (${arcs}, ${odd} the other way)`);
+  // placeName itself, its finite path and Math's, against the old one: random pills among random rects (seeded), every
+  // side's order; with a NaN rect (Math's path only, as lay takes it) as before too.
+  let sd = 11;
+  const rn = () => (sd = (sd * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let i = 0; i < 400; i++) {
+    const x = rn() * 600, y = rn() * 400, r = 5 + rn() * 12, w = 30 + rn() * 170, h = 20 + rn() * 9, sides = oldSides(i % 3 ? [rn() - 0.5, rn() - 0.5] : null, i % 7 === 0);
+    const bl = Array.from({ length: 1 + Math.floor(rn() * 30) }, () => ({ x: rn() * 700 - 50, y: rn() * 500 - 50, w: 5 + rn() * 200, h: 5 + rn() * 40 }));
+    const bounds = { x0: 0, y0: 0, x1: 640, y1: 440 }, o = oldPlace(x, y, r, w, h, sides, bl, bounds);
+    for (const plain of [true, false]) {
+      const a = C.placeName(x, y, r, w, h, sides, bl, bounds, plain);
+      assert(Object.is(a.x, o.x) && Object.is(a.y, o.y) && a.side === o.side && Object.is(a.cost, o.cost), `placeName (${plain ? "finite" : "Math's"} path): ${a.side} at ${a.cost}, as before ${o.side} at ${o.cost}`);
+    }
+    if (i % 4 === 0) {
+      const nb = [...bl.slice(0, 2), { x: NaN, y: y, w: 10, h: 10 }, ...bl.slice(2)], a = C.placeName(x, y, r, w, h, sides, nb, bounds), on = oldPlace(x, y, r, w, h, sides, nb, bounds);
+      assert(a.side === on.side && Object.is(a.x, on.x) && Object.is(a.cost, on.cost), `placeName with a NaN rect: ${a.side}, as before ${on.side}`);
+    }
+  }
+  // The tails' curve (catmull, its lerps written out) as 8f575b5 drew it, bit for bit, through every comet's files above
+  // and a few made ones.
+  const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const oldCatmull = (points, n = 10, alpha = 0.5) => {
+    const pts = points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.5);
+    if (pts.length < 2) return pts.map(p => ({ x: p.x, y: p.y }));
+    if (pts.length === 2) return Array.from({ length: n + 1 }, (_, k) => lerp(pts[0], pts[1], k / n));
+    const P = [lerp(pts[0], pts[1], -1), ...pts, lerp(pts[pts.length - 2], pts[pts.length - 1], 2)], out = [];
+    const nxt = (t, a, b) => t + Math.max(1e-3, Math.hypot(b.x - a.x, b.y - a.y)) ** alpha;
+    for (let i = 1; i < P.length - 2; i++) {
+      const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
+      const t0 = 0, t1 = nxt(t0, p0, p1), t2 = nxt(t1, p1, p2), t3 = nxt(t2, p2, p3);
+      const m = Math.max(2, Math.min(n, Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y) / (14 * U))));
+      for (let k = 0; k < m; k++) {
+        const t = t1 + (t2 - t1) * k / m;
+        const a1 = lerp(p0, p1, (t - t0) / (t1 - t0)), a2 = lerp(p1, p2, (t - t1) / (t2 - t1)), a3 = lerp(p2, p3, (t - t2) / (t3 - t2));
+        const b1 = lerp(a1, a2, (t - t0) / (t2 - t0)), b2 = lerp(a2, a3, (t - t1) / (t3 - t1));
+        out.push(lerp(b1, b2, (t - t1) / (t2 - t1)));
+      }
+    }
+    out.push({ x: pts[pts.length - 1].x, y: pts[pts.length - 1].y });
+    return out;
+  };
+  const curves = [[{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 4 }], [{ x: 3, y: 7 }, { x: 903.3, y: -40.1 }, { x: 900, y: 40 }, { x: 13.7, y: 2.2 }, { x: 500, y: 500 }]];
+  for (const n of [50, 500]) { const L = layout(big({ circles: n, folders: 1, per: 12, top: 3 }), { width: 1200, now: AT_P1, root: "", nest: 3, stripW: 1200, strip: true }); for (const c of L.circles) if (c.pts?.length >= 2) curves.push(c.pts); }
+  let samples = 0;
+  for (const pts of curves) {
+    const a = C.catmull(pts), b = oldCatmull(pts);
+    assert(a.length === b.length && a.every((p, i) => Object.is(p.x, b[i].x) && Object.is(p.y, b[i].y)), `a tail's curve through ${pts.length} files as before, bit for bit`);
+    samples += a.length;
+  }
+  assert(curves.length > 400 && samples > 10000, `curves compared: ${curves.length}, ${samples} samples`);
+  // The grid itself: random rects (seeded), added between questions; every rect that overlaps a region comes back, in
+  // the order added, once, and few others; one too big for the grid, or at no plain place, comes back every time; a
+  // region of that kind gives every rect.
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const G = C.rectGrid(), rects = [], idx = new Map();
+  const add = b => { idx.set(b, rects.length); rects.push(b); G.add(b); };
+  const wild = [{ x: -50000, y: -50000, w: 100000, h: 100000 }, { x: NaN, y: 10, w: 5, h: 5 }, { x: 10, y: 10, w: Infinity, h: 5 }, { x: 3e8, y: 0, w: 5, h: 5 }];
+  let asked = 0, got = 0, hit = 0;
+  const ask = () => {
+    const x0 = rnd() * 6000 - 500, y0 = rnd() * 6000 - 500, q = { x: x0, y: y0, w: rnd() * 400, h: rnd() * 120 };
+    const near = G.near(q.x, q.y, q.x + q.w, q.y + q.h), at = near.map(b => idx.get(b));
+    assert(at.every((k, i) => i === 0 || k > at[i - 1]), "near(): in the order added, each once");
+    for (const b of rects) if (ov(q, b) > 0) { assert(near.includes(b), `near(): a rect overlapping the region is there (${JSON.stringify(b)} for ${JSON.stringify(q)})`); hit++; }
+    for (const b of wild) if (rects.includes(b)) assert(near.includes(b), `near(): a rect the grid can't hold is near everything (${JSON.stringify(b)})`);
+    asked++; got += near.length;
+  };
+  for (let i = 0; i < 1500; i++) { add({ x: rnd() * 5000, y: rnd() * 5000, w: 1 + rnd() * 220, h: 1 + rnd() * 60 }); if (i % 10 === 0) ask(); }
+  for (const b of wild) add(b);
+  for (let i = 0; i < 1500; i++) { add({ x: rnd() * 5000, y: rnd() * 5000, w: 1 + rnd() * 220, h: 1 + rnd() * 60 }); if (i % 10 === 0) ask(); }
+  assert(hit > 200 && got / asked < 40, `near(): every overlapping rect (${hit}) and few more: ${(got / asked).toFixed(1)} a question of ${rects.length}`);
+  for (const q of [[NaN, 0, 10, 10], [0, 0, Infinity, 10], [-1e9, 0, 10, 10], [0, 0, 5000, 5000]]) {
+    const all = G.near(...q);
+    assert(all.length === rects.length && all.every((b, i) => b === rects[i]), `near(${q}): every rect, in order`);
+  }
+  pass("(P1) a busy map's names laid out near-linearly (comets.js rectGrid: a name is weighed against the heads and names near its head, not all of them): every name on the scenes and on 50, 250 and 500 comets (spread, and crowding 15 boxes), at two widths and with the sizes off, where main 8f575b5's loop puts it, bit for bit, every launch arc's bow too, and every tail's curve; about 20 rects a name at most on a busy map; the grid gives every overlapping rect in the order added, once, a rect or region it can't hold as everything");
+}
+
 console.log(`\n${passed} sections passed`);

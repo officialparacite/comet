@@ -536,7 +536,7 @@
  [
   "8 a tag past the map's edge",
   "comets.js",
-  "    if (bounds && (px < bounds.x0 || py < bounds.y0 || px + w > bounds.x1 || py + h > bounds.y1)) cost += 1e6;",
+  "    if (bounds && (px < bounds.x0 || py < bounds.y0 || qx > bounds.x1 || qy > bounds.y1)) cost += 1e6;",
   "    if (false) cost += 1e6;"
  ],
  [

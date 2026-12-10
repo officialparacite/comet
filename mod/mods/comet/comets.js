@@ -55,11 +55,13 @@ export function catmull(points, n = 10, alpha = 0.5, at = null) {
     // (Samples by the jump's length: a short one needs few; N at the most.)
     const m = Math.max(2, Math.min(n, Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y) / (14 * U))));
     if (at) at.push(out.length);
+    // ((P1) Its lerps written out, the same sums in the same order: one object a sample, not six.)
     for (let k = 0; k < m; k++) {
-      const t = t1 + (t2 - t1) * k / m;
-      const a1 = lerp(p0, p1, (t - t0) / (t1 - t0)), a2 = lerp(p1, p2, (t - t1) / (t2 - t1)), a3 = lerp(p2, p3, (t - t2) / (t3 - t2));
-      const b1 = lerp(a1, a2, (t - t0) / (t2 - t0)), b2 = lerp(a2, a3, (t - t1) / (t3 - t1));
-      out.push(lerp(b1, b2, (t - t1) / (t2 - t1)));
+      const t = t1 + (t2 - t1) * k / m, u1 = (t - t0) / (t1 - t0), u2 = (t - t1) / (t2 - t1), u3 = (t - t2) / (t3 - t2);
+      const a1x = p0.x + (p1.x - p0.x) * u1, a1y = p0.y + (p1.y - p0.y) * u1, a2x = p1.x + (p2.x - p1.x) * u2, a2y = p1.y + (p2.y - p1.y) * u2;
+      const a3x = p2.x + (p3.x - p2.x) * u3, a3y = p2.y + (p3.y - p2.y) * u3, v1 = (t - t0) / (t2 - t0), v2 = (t - t1) / (t3 - t1);
+      const b1x = a1x + (a2x - a1x) * v1, b1y = a1y + (a2y - a1y) * v1, b2x = a2x + (a3x - a2x) * v2, b2y = a2y + (a3y - a2y) * v2;
+      out.push({ x: b1x + (b2x - b1x) * u2, y: b1y + (b2y - b1y) * u2 });
     }
   }
   if (at) at.push(out.length);
@@ -399,24 +401,99 @@ export function sidesFor(dir, rest) {
   const f = dy > 0 ? "b" : "a";
   return [f, "r", "l", f + "r", f + "l", f === "b" ? "ar" : "br", f === "b" ? "al" : "bl", f === "b" ? "a" : "b"];
 }
-const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-/** The pill's place for a head at (X, Y) of radius R, W x H, trying SIDES in order: the one covering the least
- * of BLOCKED (rects: names, icons, heads), inside BOUNDS ({x0, y0, x1, y1}); ties go to the earlier side. */
-export function placeName(x, y, r, w, h, sides, blocked, bounds) {
+/** Where a W x H pill beside a head at (X, Y) of radius R goes on each side: side → [x, y], its top left. */
+export function sideAt(x, y, r, w, h) {
   const g = r + 6 * U;
-  const at = { r: [x + g, y - h / 2], l: [x - g - w, y - h / 2], a: [x - w / 2, y - g - h + 2 * U], b: [x - w / 2, y + g - 2 * U],
+  return { r: [x + g, y - h / 2], l: [x - g - w, y - h / 2], a: [x - w / 2, y - g - h + 2 * U], b: [x - w / 2, y + g - 2 * U],
     ar: [x + r * 0.6, y - r * 0.6 - h - 4 * U], al: [x - r * 0.6 - w, y - r * 0.6 - h - 4 * U], br: [x + r * 0.6, y + r * 0.6 + 4 * U], bl: [x - r * 0.6 - w, y + r * 0.6 + 4 * U] };
+}
+/** The pill's place for a head at (X, Y) of radius R, W x H, trying SIDES in order: the one covering the least
+ * of BLOCKED (rects: names, icons, heads), inside BOUNDS ({x0, y0, x1, y1}); ties go to the earlier side. PLAIN: every
+ * place and size is a finite number (comets.js lay knows). */
+export function placeName(x, y, r, w, h, sides, blocked, bounds, plain = false) {
+  const at = sideAt(x, y, r, w, h);
   let best = null;
   sides.forEach((side, rank) => {
-    const [px, py] = at[side], box = { x: px, y: py, w, h };
+    const [px, py] = at[side], qx = px + w, qy = py + h;
     let cost = rank * 0.5;
-    if (bounds && (px < bounds.x0 || py < bounds.y0 || px + w > bounds.x1 || py + h > bounds.y1)) cost += 1e6;
-    for (const b of blocked) cost += overlap(box, b);
-    if (!best || cost < best.cost) best = { cost, side, ...box };
+    if (bounds && (px < bounds.x0 || py < bounds.y0 || qx > bounds.x1 || qy > bounds.y1)) cost += 1e6;
+    // (How much of rect b the side's pill covers, its overlap written out ((P1): the same sums in the same order as
+    // before, without a call and a box object a rect). With finite numbers only a rect it overlaps adds anything (the
+    // rest add exactly 0), the same product; else (NaN, Infinity) Math's min and max, as before.
+    if (plain) for (let i = 0; i < blocked.length; i++) {
+      const b = blocked[i], bx = b.x + b.w, dx = (qx < bx ? qx : bx) - (px > b.x ? px : b.x);
+      if (dx > 0) { const by = b.y + b.h, dy = (qy < by ? qy : by) - (py > b.y ? py : b.y); if (dy > 0) cost += dx * dy; }
+    }
+    else for (let i = 0; i < blocked.length; i++) {
+      const b = blocked[i];
+      cost += Math.max(0, Math.min(qx, b.x + b.w) - Math.max(px, b.x)) * Math.max(0, Math.min(qy, b.y + b.h) - Math.max(py, b.y));
+    }
+    if (!best || cost < best.cost) best = { cost, side, x: px, y: py, w, h };
   });
   return best;
 }
 export { SIDES };
+// (P1) The rects names keep off, kept in a grid of GRID px cells, so a name looks only at the ones near its head.
+// Before, each name looked at every head and every name placed before it, a cost growing with the square of the
+// comets: a 300-comet picture's layout took about half a second in Herdr's engine, the window frozen meanwhile. A rect
+// that doesn't overlap a side adds exactly 0 to that side's cost, and near() gives every rect that might, in the order
+// they were added: so each side's cost is the same sum, added in the same order, bit for bit, and every name lands
+// where it did. A rect over GRID_MOST cells, or not at a plain number's place (NaN, Infinity, GRID_FAR or more), is
+// near everything; so is a region of that kind (then near() gives every rect, as before).
+export const GRID = 64 * U, GRID_MOST = 256, GRID_FAR = 1e8;
+export function rectGrid(cell = GRID) {
+  // (A cell's key: its column times 2^23 plus its row; both within ±GRID_FAR / GRID, so the key is exact and one a cell.)
+  const rects = [], cells = new Map(), wild = [], K = 8388608;
+  let marks = new Int32Array(256), stamp = 0;
+  // The columns (or rows) from A to B: [the first, how many], or null for no plain place.
+  const span = (a, b) => {
+    if (!(Math.abs(a) < GRID_FAR && Math.abs(b) < GRID_FAR)) return null;
+    const i = Math.floor(a / cell);
+    return [i, Math.floor(b / cell) - i + 1];
+  };
+  return {
+    // (How many rects near() has given in all: what the names were weighed against, comets.js lay's L.looks.)
+    rects, looked: 0,
+    /** Whether every rect is at a plain number's place (none near everything). */
+    tame: () => wild.length === 0,
+    /** Rect B ({x, y, w, h}) added, after every one before it. */
+    add(b) {
+      const n = rects.length, X = span(b.x, b.x + b.w), Y = span(b.y, b.y + b.h);
+      rects.push(b);
+      if (!X || !Y || X[1] * Y[1] > GRID_MOST) { wild.push(n); return; }
+      for (let u = 0; u < X[1]; u++) for (let v = 0; v < Y[1]; v++) {
+        const k = (X[0] + u) * K + Y[0] + v, list = cells.get(k);
+        if (list) list.push(n); else cells.set(k, [n]);
+      }
+    },
+    /** The rects that might overlap the region from (X0, Y0) to (X1, Y1), in the order they were added. */
+    near(x0, y0, x1, y1) {
+      const X = span(x0, x1), Y = span(y0, y1);
+      if (!X || !Y || X[1] * Y[1] > GRID_MOST) { this.looked += rects.length; return rects.slice(); }
+      if (marks.length < rects.length) { const m = new Int32Array(2 * rects.length); m.set(marks); marks = m; }
+      const found = [];
+      stamp++;
+      for (let i = 0; i < wild.length; i++) found.push(wild[i]);
+      for (let u = 0; u < X[1]; u++) for (let v = 0; v < Y[1]; v++) {
+        const list = cells.get((X[0] + u) * K + Y[0] + v);
+        if (list) for (let i = 0; i < list.length; i++) {
+          const n = list[i];
+          if (marks[n] === stamp) continue;
+          marks[n] = stamp;
+          // (One the region misses can't overlap anything in it: it would add exactly 0. Every rect in a cell is
+          // at a plain number's place, so the test is exact.)
+          const b = rects[n];
+          if (!(b.x >= x1 || b.x + b.w <= x0 || b.y >= y1 || b.y + b.h <= y0)) found.push(n);
+        }
+      }
+      // (A typed array sorts by number, natively.)
+      const order = found.length > 1 ? Int32Array.from(found).sort() : found, out = new Array(order.length);
+      for (let i = 0; i < order.length; i++) out[i] = rects[order[i]];
+      this.looked += out.length;
+      return out;
+    },
+  };
+}
 
 /**
  * The comets of layout L (its circles, from picture PIC; VISIBLE the contract's visible set or null): each
@@ -445,30 +522,41 @@ export function lay(L, pic, visible = null) {
     const d = c.tail?.dense, a = d && d[Math.max(0, d.length - 4)], b = d && d[d.length - 1];
     c.dir = a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.5 ? [b.x - a.x, b.y - a.y] : null;
   }
+  // ((P1) Each comet's place among the ones with the same `up`, in the list's order, counted once.)
+  const nth = new Map(), kth = new Map();
+  for (const x of list) { const k = nth.get(x.up) ?? 0; kth.set(x, k); nth.set(x.up, k + 1); }
   for (const c of list) {
     const p = c.up != null ? by.get(c.up) : null;
     if (!T.arcs || !p || c.dim) { c.arc = null; continue; }
     const q = c.pts?.[0] ?? { x: c.x, y: c.y };
     if (Math.hypot(q.x - p.x, q.y - p.y) < p.r + c.r) { c.arc = null; continue; }
     // (Alternate bows, so two children's arcs from one parent part.)
-    const k = list.filter(x => x.up === c.up).indexOf(c);
+    const k = kth.get(c);
     c.arc = { p: { x: p.x, y: p.y }, c: arcCtl(p, q, k % 2 ? -ARC_BOW : ARC_BOW), q };
   }
   // Names, most important first: agents and terminals' shells, then by generation; each kept off the heads and
-  // the names placed before it.
-  const blocked = list.map(c => ({ x: c.x - c.r - 3 * U, y: c.y - c.r - 3 * U, w: 2 * c.r + 6 * U, h: 2 * c.r + 6 * U }));
+  // the names placed before it ((P1) those near it, rectGrid).
+  const blocked = rectGrid();
+  for (const c of list) blocked.add({ x: c.x - c.r - 3 * U, y: c.y - c.r - 3 * U, w: 2 * c.r + 6 * U, h: 2 * c.r + 6 * U });
   const bounds = { x0: 0, y0: 0, x1: Math.max(L.w, 1), y1: Math.max(L.h, 1) };
   for (const c of [...list].sort((a, b) => a.gen - b.gen)) {
     const s = c.gen === 0 ? NAME_S[0] : NAME_S[1], h = pillH(c.gen);
     const label = String(c.pr?.name ?? "");
     const chip = c.count > 1 ? chipW(c.count) : 0, plus = c.own ? chipW(`+${c.own.count}`) : 0;
     const w = Math.min(textW(label, s), 140 * U) + 2 * PILL_X + (chip ? chip + 4 * U : 0) + (plus ? plus + 4 * U : 0);
-    const mine = blocked.filter(b => !(Math.abs(b.x + b.w / 2 - c.x) < 0.01 && Math.abs(b.y + b.h / 2 - c.y) < 0.01));
-    const at = placeName(c.x, c.y, c.r, w, h, sidesFor(c.dir, c.rest), mine, bounds);
+    // ((P1) The region every side's pill lies in.)
+    const sides = sidesFor(c.dir, c.rest), spots = sideAt(c.x, c.y, c.r, w, h);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const side of sides) { const [px, py] = spots[side]; x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px + w); y1 = Math.max(y1, py + h); }
+    const mine = blocked.near(x0, y0, x1, y1).filter(b => !(Math.abs(b.x + b.w / 2 - c.x) < 0.01 && Math.abs(b.y + b.h / 2 - c.y) < 0.01));
+    const at = placeName(c.x, c.y, c.r, w, h, sides, mine, bounds, blocked.tame() && Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1));
     c.name = { x: at.x, y: at.y, w, h, side: at.side, s, chip, plus };
     // (A name drawn only while picked, layout.js `tag` false, keeps no room from the others.)
-    if (c.tag !== false) blocked.push({ x: at.x - 2 * U, y: at.y - 2 * U, w: w + 4 * U, h: h + 4 * U });
+    if (c.tag !== false) blocked.add({ x: at.x - 2 * U, y: at.y - 2 * U, w: w + 4 * U, h: h + 4 * U });
   }
+  // ((P1) How many rects the names were weighed against: about 20 a comet on a busy map, where every head and name
+  // placed before was, 1.5 n^2 in all for n comets.)
+  L.looks = blocked.looked;
   return L;
 }
 export const chipW = k => String(k).length * 10 * U * 0.6 + 10 * U;

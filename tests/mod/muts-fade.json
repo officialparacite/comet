@@ -4,7 +4,7 @@
  ["F2 a bad shared value taken as it is", "comets.js", "export const fadeOf = v => typeof v === \"number\" && v >= 0 && v <= FADE_MAX + 1e-9 ?", "export const fadeOf = v => typeof v === \"number\" ?"],
  ["F3 no floor", "comets.js", "export const stretchO = (k, f = FADE) => Math.max(FADE_FLOOR, (1 - fadeOf(f)) ** k);", "export const stretchO = (k, f = FADE) => (1 - fadeOf(f)) ** k;"],
  ["F4 the floor's stretches a piece each", "comets.js", "    while (e + 1 < stretches.length && stretchO(e + 1, fade) === o) e++;", "    while (false && e + 1 < stretches.length && stretchO(e + 1, fade) === o) e++;"],
- ["F5 the step a sample off its file", "comets.js", "    if (at) at.push(out.length);\n    for (let k = 0; k < m; k++) {", "    if (at) at.push(out.length + 1);\n    for (let k = 0; k < m; k++) {"],
+ ["F5 the step a sample off its file", "comets.js", "    if (at) at.push(out.length);\n    // ((P1) Its lerps written out", "    if (at) at.push(out.length + 1);\n    // ((P1) Its lerps written out"],
  ["F6 no round joins", "comets.js", "join: e + 1 < stretches.length ? joinAt(dense, a) : null });", "join: null });"],
  ["F7 the join inside the bend", "comets.js", "  if (a.x * m.x + a.y * m.y < 0) a = { x: -a.x, y: -a.y };", "  if (a.x * m.x + a.y * m.y > 0) a = { x: -a.x, y: -a.y };"],
  ["F8 the join's arc half the turn", "comets.js", "  const sweep = (a.x * m.y - a.y * m.x < 0 ? -1 : 1) * turn,", "  const sweep = (a.x * m.y - a.y * m.x < 0 ? -1 : 1) * turn / 2,"],
