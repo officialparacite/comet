@@ -889,13 +889,16 @@ function listRow(id, act, it, kids) {
 // shown comet came from) in grey.
 function cometRow(p, act, inner) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
-  const indent = p.depth * LIST_INDENT, nameW = Math.max(40 * U, inner * 0.4 - indent), fileW = Math.max(20 * U, inner - indent - nameW - 12 * U - 44 * U - ICON_S - 46 * U);
+  // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
+  // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
+  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, 12 * U), fixed = indent + 12 * U + timeW + ICON_S + 46 * U, fileMin = textW("\u2026", 12 * U);
+  const nameW = Math.max(textW("x\u2026", NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
     .child(dotOf(p.dim ? DIM : p.color, live, 6 * U))
     .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, nameW)))
-    .child(div().flex_none().w(44 * U).text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
+    .child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
     .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(ICON_S).text_color(live ? p.color : DIM) : div().flex_none().w(ICON_S))
     .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""));
 }
