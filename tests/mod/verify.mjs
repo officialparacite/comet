@@ -5728,8 +5728,10 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     F.drawn = { set: was, find: GOOD };
     F.last = null;
     F.find = F.good = "(?:[a-r]{0,20}[^a-r]){6}$";
-    // ((RX3) Unfinished after the cat scene's texts, then refused by the long line alone.)
-    for (let k = 0; k < 5 && (k === 0 || F.going); k++) F.visible(P, m.now(), m.T);
+    // ((RX3) Refused in the first pass, by its first text alone (a process named with the random line: a name is
+    // matched before its command line), so no pass goes unfinished first and the fallback is the drawn set's.)
+    const PR = { ...P, procs: [{ ...pr, id: "995@1", pid: 995, name: rnd, argv: ["x"], parent: null }, ...P.procs] };
+    F.visible(PR, m.now(), m.T);
     assert.deepEqual([F.good, F.last.matches ?? null], ["", null], "a refusal after the set has gone: no search, not the other one");
   }
   // Kept before (an older comet, or another copy's), too slow at the start: no search, the bar red.
