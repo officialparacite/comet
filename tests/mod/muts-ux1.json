@@ -8,14 +8,14 @@
  [
   "X1 the port always first",
   "draw.js",
-  ".when(!right, el => el.child(port))",
+  ".when(!right && !o.tree, el => el.child(port))",
   ".child(port)"
  ],
  [
   "X2 no port on the right",
   "draw.js",
-  ".when(right, el => el.child(port));",
-  ";"
+  ".when(right && !o.tree, el => el.child(port))\n",
+  "\n"
  ],
  [
   "X3 a line's start without its side",
@@ -50,8 +50,8 @@
  [
   "X8 the Inspector drawn without the ports",
   "main.js",
-  "dragging: Boolean(this.edge), see: this.see.panels, ports });",
-  "dragging: Boolean(this.edge), see: this.see.panels, ports: null });"
+  "dragging: Boolean(this.edge), see: this.see.panels, ports, tree:",
+  "dragging: Boolean(this.edge), see: this.see.panels, ports: null, tree:"
  ],
  [
   "X9 the rows ignore the ports",

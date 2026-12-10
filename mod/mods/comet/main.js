@@ -1392,7 +1392,8 @@ export class Monitor {
     // ((UX1) Each row's port on the side its line leaves from: rowSides.)
     const ports = this.rowSides();
     this.portsDrawn = portsKey(ports);
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports });
+    // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.fade ?? null });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
@@ -1790,6 +1791,10 @@ export class Monitor {
   gridPlace(r) {
     const k = gridsOf(this.inspState())[this.gridKey()];
     if (k && fin(k.x, NaN) === k.x && fin(k.y, NaN) === k.y) return { x: k.x, y: k.y };
+    // ((FI) In tree mode the source sits left of the tree: its right edge GRID_GAP left of the tree (its prism and rows) at
+    // every zoom (it keeps its on-screen size), level with the tree's top.)
+    const T = this.treeBox();
+    if (T) { const hv = this.heldAt() ?? this.canvas.v; return { x: T.x0 - GRID_GAP - r.w / hv.z, y: T.y0 }; }
     const L = this.L, F = L?.frame ?? (L ? { x: 0, y: 0, w: L.w, h: L.h } : null), v = this.canvas.v;
     if (F) return { x: F.x + F.w + GRID_GAP, y: F.y };
     return { x: v.x + Math.max(0, (this.viewWH().w - r.w)) / v.z, y: v.y };
@@ -2058,6 +2063,8 @@ export class Monitor {
   // gets a line ending at its edge nearest the head with a point toward it (edgeOut), as a head off the map does at the
   // map's edge (offEdge).)
   linePlan() {
+    // ((FI) Tree mode: no per-row wires (the flow's one beam leaves the Inspector's slot: FF's).)
+    if (this.treeOn()) return null;
     const D = this.D, cv = this.canvas, L = this.L;
     // (Nothing of Herdr's read here: the Try switches as the map was laid out with them, the Inspector shown as the
     // window's render saw it.)

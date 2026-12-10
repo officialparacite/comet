@@ -232,5 +232,49 @@ const FM = (await loadMod()).files;
   pass(`(FI) the files Inspector's list is windowed (${built.length} of ${R.length} rows built), the wheel scrolls it (other rows built, a fixed step apart), a row's click picks its tree row (sel)`);
 }
 
+// ---- (FI) the process Inspector in tree mode: left of the tree, its one output slot, no per-row ports or wires; slotOf -----
+{
+  const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), GG = w.mod.main.GRID_GAP, PN = w.mod.panel;
+  await setView(w, { x: 0, y: 0, z: 1 });
+  const T = m.treeBox(), P = m.panelAt();
+  assert(near(P.x + P.w, T.x0 - GG, 1e-6) && near(P.y, T.y0, 1e-6), `at first its right edge GRID_GAP left of the tree, level with its top (${JSON.stringify(P)}, the tree ${JSON.stringify(T)})`);
+  await setView(w, { x: 0, y: 0, z: 0.5 });
+  const P2 = m.panelAt();
+  assert(near(P2.x + P2.w, (T.x0 - GG) * 0.5, 1e-6) && near(P2.w, P.w, 1e-6), "at another zoom too, its on-screen size kept (its right edge by the tree)");
+  await setView(w, { x: 0, y: 0, z: 1 });
+  // Its one output slot: at the middle of its right edge; the files Inspector's input at the middle of its left edge.
+  const so = m.slotOf("procs"), si = m.slotOf("files"), F0 = m.filesAt();
+  assert(so && near(so.x, P.x + P.w, 1e-6) && near(so.y, P.y + P.h / 2, 1e-6), `slotOf("procs"): the middle of its right edge (${JSON.stringify(so)})`);
+  assert(si && near(si.x, F0.x, 1e-6) && near(si.y, F0.y + F0.h / 2, 1e-6), `slotOf("files"): the middle of the files Inspector's left edge (${JSON.stringify(si)})`);
+  assert.equal(m.slotOf("other"), null, "no other slot");
+  const ins = w.byId("insp-slot"), outs = w.byId("files-slot");
+  assert(ins && outs, "both slots drawn");
+  const sw = opv(ins, "w"), sh = opv(ins, "h"), ic = w.byId("insp-slot-core");
+  assert(ic && opv(ic, "h") > 3 * opv(ic, "w") && opv(ic, "w") >= PN.SLOT_W && sw > opv(ic, "w"), `a wide (tall) white core in its glow: ${opv(ic, "w")} x ${opv(ic, "h")} in ${sw} x ${sh}`);
+  assert(near(opv(ins, "left") + sw / 2, P.w, 1e-6) && near(opv(ins, "top") + sh / 2, P.h / 2, 1e-6), "the process Inspector's slot centred on its right edge's middle");
+  assert(near(opv(outs, "left") + opv(outs, "w") / 2, 0, 1e-6) && near(opv(outs, "top") + opv(outs, "h") / 2, F0.h / 2, 1e-6), "the files Inspector's slot centred on its left edge's middle");
+  // After a pan the slots' places move with the Inspectors.
+  await setView(w, { x: 120, y: 0, z: 1 });
+  assert(near(m.slotOf("procs").x, so.x - 120, 1e-6) && near(m.slotOf("files").x, si.x - 120, 1e-6), "slotOf follows a pan");
+  // No per-row ports and no per-row wires in tree mode.
+  assert(m.D?.kind === "space" && w.ids(x => x.startsWith("insp-proc:")).length > 0, "the comet list's rows drawn");
+  assert.deepEqual(w.ids(x => x.startsWith("insp-port:")), [], "no per-row ports in tree mode");
+  assert.equal(m.linePlan(), null, "no per-row wires in tree mode");
+  assert(!w.byId("insp-lines"), "no lines drawn");
+  // Lit while comets show (FF's flow says it when there), else dimmer.
+  const core = w.byId("insp-slot-core"), lit0 = m.slotLit("procs");
+  assert(m.L.circles.length > 0 && lit0 === 1, "lit while comets show");
+  m.flow = { slotLit: which => which === "files" };
+  assert(m.slotLit("procs") === PN.SLOT_DIM && m.slotLit("files") === 1, "FF's flow says when each is lit");
+  m.flow = null;
+  assert(core && opv(core, "bg") !== undefined, "the slot's core drawn");
+  noErrors(w);
+  // Boxes mode keeps its ports and wires.
+  const b = await world({ pics: [BUSY], pin: false }), bm = b.monitor();
+  assert(b.ids(x => x.startsWith("insp-port:")).length > 0 && bm.linePlan()?.length > 0, "boxes mode keeps each row's port and wire");
+  noErrors(b);
+  pass("(FI) the process Inspector in tree mode: at first left of the tree (its right edge GRID_GAP from it at every zoom), one wide glowing output slot on the middle of its right edge, the files Inspector's input slot on the middle of its left edge (slotOf gives both on screen, following a pan; null outside tree mode), lit while comets show or as FF's flow says; no per-row ports or wires (boxes mode keeps them)");
+}
+
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
 console.log(`\n${passed} sections passed`);

@@ -1167,7 +1167,8 @@ function listRow(id, act, it, kids) {
 // and count, how long it has run, and what it's doing now (the kind's icon and the file). A dim one (only where a
 // shown comet came from) in grey. ((UX1) RIGHT: its line leaves from the Inspector's right side, so its port (the hue
 // dot) is at the row's right end, after the file, the rest shifted left into its room.)
-function cometRow(p, act, inner, right = false) {
+// ((FI) O.tree: tree mode, no port (the flow's one slot is the Inspector's); O.fade: the pointing part's hook, "proc".)
+function cometRow(p, act, inner, right = false, o = {}) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
@@ -1176,7 +1177,7 @@ function cometRow(p, act, inner, right = false) {
   const port = dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`);
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
-    .when(!right, el => el.child(port))
+    .when(!right && !o.tree, el => el.child(port))
     .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
@@ -1185,7 +1186,8 @@ function cometRow(p, act, inner, right = false) {
     .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM)
       .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, 12 * U, fileW))
       : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""))
-    .when(right, el => el.child(port));
+    .when(right && !o.tree, el => el.child(port))
+    .when(typeof o.fade === "function" && o.fade("proc", String(p.id)) < 1, el => el.opacity(Math.max(0, o.fade("proc", String(p.id)))));
 }
 
 // The last 30 s: reads up, writes down, in the process's color C.
@@ -1249,7 +1251,7 @@ export function inspector(D, act, w, o = {}) {
     kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(12 * U).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
     // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)
     // ((UX1) O.ports: the rows whose port is on the right, by comet id: main.js rowSides.)
-    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r").absolute().left(0).top(i * LIST_STEP - W.top));
+    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r", o).absolute().left(0).top(i * LIST_STEP - W.top));
     if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
   } else if (D.kind === "proc") {
