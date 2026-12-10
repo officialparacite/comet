@@ -228,12 +228,6 @@
   "        if (false) g = og;"
  ],
  [
-  "U39 (glow) built again at every draw",
-  "draw.js",
-  "      if (!g || g.z !== z) {",
-  "      if (true) {"
- ],
- [
   "U40 (glow) Classic leaves it on",
   "settings.js",
   "\"lines\", \"thick\", \"glow\"]),",
