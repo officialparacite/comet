@@ -2077,7 +2077,15 @@ fn places_go_with_a_program_that_turns_into_another() {
 }
 
 
-// ---------------------------------------------------------------- execs: RAM's HEAP (E5)
+// ---------------------------------------------------------------- execs: RAM's HEAP (E5, E5b)
+
+fn names_of(list: &[Value]) -> Vec<&str> {
+    list.iter().map(|e| e["name"].as_str().unwrap()).collect()
+}
+
+fn seqs_of(list: &[Value]) -> Vec<u64> {
+    list.iter().map(|e| e["seq"].as_u64().unwrap()).collect()
+}
 
 #[test]
 fn execs_keep_the_programs_started_in_terminals_lately() {
@@ -2093,29 +2101,29 @@ fn execs_keep_the_programs_started_in_terminals_lately() {
     s.exec(7, &rustc, "/usr/bin/rustc", &long.iter().map(String::as_str).collect::<Vec<_>>());
     s.exit(9, &cat);
     let now = 10 * NS_PER_MS;
-    let (list, skipped) = s.e.execs_since(None, now, 100);
-    assert_eq!((list.len(), skipped), (2, 0), "{list:?}");
+    let (list, skipped, newest) = s.e.execs_after(None, now, 100);
+    assert_eq!((list.len(), skipped, newest), (2, 0, 2), "{list:?}");
     let c = &list[0];
     assert_eq!(
-        (c["pid"].as_i64(), c["ppid"].as_i64(), c["name"].as_str(), c["terminal"].as_str(), c["space"].as_str(), c["at"].as_i64(), c["ended"].as_i64()),
-        (Some(11), Some(10), Some("cat"), Some("t1"), Some("sp1"), Some(3), Some(9))
+        (c["seq"].as_u64(), c["pid"].as_i64(), c["ppid"].as_i64(), c["name"].as_str(), c["terminal"].as_str(), c["space"].as_str(), c["at"].as_i64(), c["ended"].as_i64()),
+        (Some(1), Some(11), Some(10), Some("cat"), Some("t1"), Some("sp1"), Some(3), Some(9))
     );
     assert_eq!(c["argv"], serde_json::json!(["cat"]));
     let r = &list[1];
-    assert_eq!((r["name"].as_str(), r["argc"].as_u64(), r["ended"].as_i64()), (Some("rustc"), Some(40), None));
+    assert_eq!((r["seq"].as_u64(), r["name"].as_str(), r["argc"].as_u64(), r["ended"].as_i64()), (Some(2), Some("rustc"), Some(40), None));
     let argv: Vec<String> = serde_json::from_value(r["argv"].clone()).unwrap();
     assert_eq!(argv.len(), crate::picture::ARGS);
     assert_eq!(argv[0], "rustc");
     assert_eq!(argv[1].chars().count(), crate::picture::ARG_CHARS + 1, "256 characters and …");
     assert!(argv[1].ends_with('…'));
-    // After a time: only the later ones; at most `most`, the newest, with how many weren't listed.
-    let (list, _) = s.e.execs_since(Some(3), now, 100);
-    assert_eq!(list.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(), ["rustc"]);
-    let (list, skipped) = s.e.execs_since(None, now, 1);
+    // After a number: only the later ones; at most `most`, the newest, with how many weren't listed.
+    let (list, skipped, _) = s.e.execs_after(Some(1), now, 100);
+    assert_eq!((names_of(&list), skipped), (vec!["rustc"], 0));
+    let (list, skipped, _) = s.e.execs_after(None, now, 1);
     assert_eq!((list.len(), list[0]["name"].as_str(), skipped), (1, Some("rustc"), 1));
-    // Only the last few seconds.
-    let (list, _) = s.e.execs_since(None, 3 * NS_PER_MS + crate::engine::EXECS_NS + 1, 100);
-    assert_eq!(list.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(), ["rustc"], "cat's exec is over 10 s old");
+    // Only the last few seconds; one past N that's too old is counted.
+    let (list, skipped, _) = s.e.execs_after(Some(0), 3 * NS_PER_MS + crate::engine::EXECS_NS + 1, 100);
+    assert_eq!((names_of(&list), skipped), (vec!["rustc"], 1), "cat's exec is over 10 s old");
     // Bounded, however many start.
     for i in 0..400 {
         let p = proc(1_000 + i, 10, "/bin/zsh");
@@ -2123,6 +2131,172 @@ fn execs_keep_the_programs_started_in_terminals_lately() {
         s.exec(100 + i as i64, &p, "/bin/echo", &["echo"]);
     }
     assert_eq!(s.e.execs.len(), crate::engine::EXECS);
-    let (list, skipped) = s.e.execs_since(None, 600 * NS_PER_MS, 100);
-    assert_eq!((list.len(), skipped), (100, crate::engine::EXECS - 100));
+    let (list, skipped, newest) = s.e.execs_after(None, 600 * NS_PER_MS, 100);
+    assert_eq!((list.len(), skipped, newest), (100, (crate::engine::EXECS - 100) as u64, 402));
+}
+
+#[test]
+fn execs_are_numbered_so_a_caller_loses_none() {
+    // The review of E5: a `--since MS` cursor lost a late exec, a second one
+    // in the same ms, and those dropped past the cap. Numbers lose none.
+    let mut s = S::new();
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    let run = |s: &mut S, pid: i32, ms: i64, name: &str| {
+        let p = proc(pid, 10, "/bin/zsh");
+        s.fork(ms, &proc(10, 1, "/bin/zsh"), &p);
+        s.exec(ms, &p, &format!("/usr/bin/{name}"), &[name]);
+    };
+    run(&mut s, 11, 500, "cargo");
+    let now = 600 * NS_PER_MS;
+    let (list, skipped, n) = s.e.execs_after(None, now, 100);
+    assert_eq!((names_of(&list), skipped, n), (vec!["cargo"], 0, 1));
+    // A late one (the merger let its event out after cargo's: its time is
+    // earlier), and two in one ms let out one at a time.
+    run(&mut s, 12, 300, "build-script");
+    run(&mut s, 13, 520, "rustc");
+    let (list, skipped, n2) = s.e.execs_after(Some(n), now, 100);
+    assert_eq!((names_of(&list), seqs_of(&list), skipped, n2), (vec!["build-script", "rustc"], vec![2, 3], 0, 3));
+    run(&mut s, 14, 520, "cc");
+    let (list, skipped, n3) = s.e.execs_after(Some(n2), now, 100);
+    assert_eq!((names_of(&list), skipped, n3), (vec!["cc"], 0, 4), "the second exec of 520 ms");
+    let (list, skipped, _) = s.e.execs_after(Some(n3), now, 100);
+    assert_eq!((list.len(), skipped), (0, 0), "nothing after the newest");
+    // 400 more between two calls: the newest 100 listed, every other one
+    // counted, those dropped past the cap of 256 too.
+    for i in 0..400 {
+        run(&mut s, 1_000 + i, 1_000 + i as i64, "echo");
+    }
+    let (list, skipped, n4) = s.e.execs_after(Some(n3), 1_500 * NS_PER_MS, 100);
+    assert_eq!((list.len(), skipped, n4), (100, 300, 404));
+    assert_eq!(list[0]["seq"].as_u64(), Some(305));
+    // A number newer than the newest (serve started again): every one kept.
+    let (list, skipped, _) = s.e.execs_after(Some(10_000), 1_500 * NS_PER_MS, 100);
+    assert_eq!((list.len(), skipped), (100, (crate::engine::EXECS - 100) as u64));
+}
+
+/// Engine with a second space, `q` (sp2, /w/q, not watched), whose terminal
+/// t3's shell is pid 30.
+fn two_spaces() -> S {
+    let mut h = herdr();
+    h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: false, local: true, gone: false });
+    let mut t3 = h.terminals[1].clone();
+    (t3.address, t3.shell, t3.space, t3.created_ms) = ("t3".into(), 30, Some(1), 3);
+    h.terminals.push(t3);
+    let always = Always { spaces: Vec::new() };
+    let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always, herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+    let mut l = Listing::empty();
+    l.ensure("src/a.rs", false, true);
+    e.watch(0, l, 0);
+    S::with(e)
+}
+
+#[test]
+fn execs_only_for_the_spaces_comet_records_now() {
+    // The review of E5: execs answered every terminal's commands, in spaces
+    // nobody watches. Now only those of spaces with a record, as pictures.
+    let mut s = two_spaces();
+    let q_shell = proc(30, 1, "/bin/zsh");
+    s.at(1, q_shell.clone(), What::Other("lookup".into()));
+    let gh = proc(31, 30, "/bin/zsh");
+    s.fork(2, &q_shell, &gh);
+    s.exec(3, &gh, "/usr/bin/env", &["env", "GITHUB_TOKEN=ghp_x", "gh", "api", "/user"]);
+    let cat = family(&mut s, "cat"); // sp1, watched: t1's cat at 3 ms
+    let now = 10 * NS_PER_MS;
+    let (list, skipped, n) = s.e.execs_after(None, now, 100);
+    assert_eq!((names_of(&list), skipped, n), (vec!["cat"], 0, 1), "q's exec isn't kept, nor numbered: {list:?}");
+    assert!(s.e.execs.iter().all(|e| e.space == "sp1"));
+    // q watched now (its monitor opened): its terminals' execs are kept from then on.
+    let mut l = Listing::empty();
+    l.ensure("README.md", false, true);
+    s.e.watch(1, l, 20 * NS_PER_MS);
+    let ls = proc(32, 30, "/bin/zsh");
+    s.fork(21, &q_shell, &ls);
+    s.exec(22, &ls, "/bin/ls", &["ls"]);
+    let (list, _, n2) = s.e.execs_after(Some(n), 30 * NS_PER_MS, 100);
+    assert_eq!((names_of(&list), list[0]["space"].as_str(), n2), (vec!["ls"], Some("sp2"), 2));
+    // Its monitor closed (not watched all the time): its record goes, and its
+    // execs with it; a caller after 0 is told one isn't listed.
+    s.e.close(1);
+    let (list, skipped, _) = s.e.execs_after(Some(0), 30 * NS_PER_MS, 100);
+    assert_eq!((names_of(&list), skipped), (vec!["cat"], 1));
+    // p unwatched: nothing at all, though cat's exec is within its 10 s.
+    s.e.unwatch(0);
+    s.exit(40, &cat);
+    let (list, skipped, _) = s.e.execs_after(None, 40 * NS_PER_MS, 100);
+    assert_eq!((list.len(), skipped), (0, 0));
+    let echo = proc(33, 30, "/bin/zsh");
+    s.fork(41, &q_shell, &echo);
+    s.exec(42, &echo, "/bin/echo", &["echo"]);
+    assert!(s.e.execs.is_empty(), "no space watched: no exec kept");
+}
+
+#[test]
+fn a_pictures_command_lines_hide_the_values_of_assignments() {
+    // The owner, Dec 10 2026 (E5b's question 1): pictures hide NAME=value values as execs does, so a shell that stays
+    // the parent of what it runs (bash -c 'API_KEY=... ./deploy') shows no secret on the map or in the Inspector.
+    let mut s = S::new();
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    let deploy = proc(12, 10, "/bin/zsh");
+    s.fork(2, &shell, &deploy);
+    s.exec(3, &deploy, "/bin/bash", &["bash", "-c", "API_KEY=secret3 ./deploy --env=prod"]);
+    let bash = proc(12, 10, "/bin/bash");
+    s.open(4, &bash, "/w/p/README.md", false);
+    let p = s.pic(10);
+    assert_eq!(circle(&p, "bash")["argv"], serde_json::json!(["bash", "-c", "API_KEY=… ./deploy --env=prod"]));
+    assert!(!serde_json::to_string(&p).unwrap().contains("secret3"), "no secret anywhere in the picture");
+}
+
+#[test]
+fn execs_hide_the_values_of_assignments() {
+    // The review of E5: an exec's command line can hold a secret no picture
+    // shows (the process becomes another program at once).
+    let mut s = S::new();
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    let gh = proc(11, 10, "/bin/zsh");
+    s.fork(2, &shell, &gh);
+    s.exec(3, &gh, "/usr/bin/env", &["env", "GITHUB_TOKEN=ghp_secret1", "gh", "api", "/user"]);
+    let deploy = proc(12, 10, "/bin/zsh");
+    s.fork(4, &shell, &deploy);
+    s.exec(5, &deploy, "/bin/bash", &["bash", "-c", "API_KEY=secret2 ./deploy --env=prod"]);
+    let (list, _, _) = s.e.execs_after(None, 10 * NS_PER_MS, 100);
+    assert_eq!(list[0]["argv"], serde_json::json!(["env", "GITHUB_TOKEN=…", "gh", "api", "/user"]));
+    assert_eq!(list[1]["argv"], serde_json::json!(["bash", "-c", "API_KEY=… ./deploy --env=prod"]));
+    assert!(!serde_json::to_string(&list).unwrap().contains("secret"));
+    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    // In a shell's script: each value ends where sh ends it, quotes and $( ) whole.
+    assert_eq!(
+        hide(&["sh", "-lc", "cd /w/p && export TOKEN='a b' DEBUG=1; A=\"x y\" B=$(cat f g) make|tee log"]),
+        ["sh", "-lc", "cd /w/p && export TOKEN=… DEBUG=…; A=… B=… make|tee log"]
+    );
+    // Any other word: the value runs to the word's end (its quotes went with its shell).
+    assert_eq!(hide(&["env", "PASSWORD=correct horse battery", "cmd"]), ["env", "PASSWORD=…", "cmd"]);
+    assert_eq!(hide(&["docker", "run", "--env=API_KEY=xyz", "-e", "DB_PASS=p"]), ["docker", "run", "--env=API_KEY=…", "-e", "DB_PASS=…"]);
+    // Options and lower-case words stay as they are, and a name with no value.
+    let kept = ["cargo", "--config=build.jobs=2", "--target-dir=t", "-DDEBUG=1", "foo=bar", "fooBAR=1", "Mixed_Case=1", "EMPTY=", "a==b"];
+    assert_eq!(hide(&kept), kept);
+    // Not a script after a lone `-c` of another kind? Still read as one: the value ends at the blank.
+    assert_eq!(hide(&["git", "-c", "X=1 y"]), ["git", "-c", "X=… y"]);
+}
+
+#[test]
+fn a_save_through_a_backup_is_a_write_in_its_places() {
+    // The review of E5: come_back moved the backup's `new` place onto the
+    // saved file, so the picture's place said `new` while the box said `write`.
+    let mut s = S::new();
+    let nvim = owners(&mut s, "nvim");
+    s.open(100, &nvim, "/w/p/src/a.rs", false);
+    let first = s.pic_after(200, None);
+    s.at(5_000, nvim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
+    s.at(5_001, nvim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(5_004, nvim.clone(), What::SetMode { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(5_004, nvim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    let p = s.pic_after(5_100, seq(&first));
+    assert_eq!(file(&p, "src/a.rs")["did"], "write");
+    let c = circles_named(&p, "nvim")[0];
+    let pl = places(c);
+    assert!(!pl.is_empty(), "{c}");
+    assert!(pl.iter().all(|(path, what, _)| path == "src/a.rs" && what == "write"), "{pl:?}");
 }

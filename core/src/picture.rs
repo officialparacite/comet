@@ -33,6 +33,98 @@ pub fn short_args(argv: &[String]) -> Vec<String> {
         })
         .collect()
 }
+
+/// A command as `comet-core execs` and a picture answer it: the value of each
+/// environment-style assignment hidden (NAME=… for `[A-Z_][A-Z0-9_]*=` and a
+/// value: `env GITHUB_TOKEN=… gh api`, `bash -c 'API_KEY=… ./deploy'`), then
+/// cut as pictures cut one.
+pub fn exec_args(argv: &[String]) -> Vec<String> {
+    let hidden: Vec<String> = argv
+        .iter()
+        .take(ARGS)
+        .enumerate()
+        .map(|(i, a)| hide_values(a, i > 0 && is_script_flag(&argv[i - 1])))
+        .collect();
+    short_args(&hidden)
+}
+
+/// `-c`, or a cluster of short options ending in it (`-lc`, `-ec`): the word
+/// after it is a shell's script.
+fn is_script_flag(w: &str) -> bool {
+    w.len() >= 2 && w.starts_with('-') && w.ends_with('c') && w[1..].bytes().all(|b| b.is_ascii_alphabetic())
+}
+
+/// `word` with each assignment's value hidden as `NAME=…`. A NAME starts the
+/// word or follows a character that isn't a letter, a digit, `_` or `-`
+/// (`--opt=value`, `-DDEBUG=1`, `fooBAR=1` and lower-case names stay). In a
+/// shell's `script`, a value ends as sh reads it, at an unquoted blank or one
+/// of ; & | < > ( ) (quotes, `…`, $( ) and ${ } taken whole: the command
+/// after it stays); in any other word it runs to the word's end, since the
+/// shell that made the word took its quotes (`env 'PASSWORD=a b c' cmd`).
+pub fn hide_values(word: &str, script: bool) -> String {
+    let b = word.as_bytes();
+    let mut out = String::with_capacity(word.len());
+    let (mut i, mut copied) = (0, 0);
+    while i < b.len() {
+        let starts = (b[i].is_ascii_uppercase() || b[i] == b'_') && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_' || b[i - 1] == b'-'));
+        if !starts {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && (b[j].is_ascii_uppercase() || b[j].is_ascii_digit() || b[j] == b'_') {
+            j += 1;
+        }
+        if j >= b.len() || b[j] != b'=' {
+            i = j;
+            continue;
+        }
+        let from = j + 1;
+        let end = if script { value_end(b, from) } else { b.len() };
+        if end > from {
+            out.push_str(&word[copied..from]);
+            out.push('…');
+            copied = end;
+        }
+        i = end.max(from);
+    }
+    out.push_str(&word[copied..]);
+    out
+}
+
+/// Where a shell word's value starting at `i` ends (a byte index of `b`, at
+/// an ASCII byte or the end, so always a character boundary).
+fn value_end(b: &[u8], mut i: usize) -> usize {
+    let mut depth = 0usize;
+    let close = |from: usize, q: u8| b[from.min(b.len())..].iter().position(|&c| c == q).map_or(b.len(), |k| from + k + 1);
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 2,
+            b'\'' => i = close(i + 1, b'\''),
+            b'`' => i = close(i + 1, b'`'),
+            b'"' => {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'$' if b.get(i + 1).is_some_and(|&c| c == b'(' || c == b'{') => {
+                depth += 1;
+                i += 2;
+            }
+            b')' | b'}' if depth > 0 => {
+                depth -= 1;
+                i += 1;
+            }
+            _ if depth > 0 => i += 1,
+            b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'<' | b'>' | b'(' | b')' => break,
+            _ => i += 1,
+        }
+    }
+    i.min(b.len())
+}
+
 /// Brightness: full at a touch, down to a resting tint over 30 s (§3).
 const REST: f64 = 0.15;
 const FADE_NS: i64 = 30 * NS_PER_S;
@@ -600,7 +692,8 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
             pid: r.pid,
             name,
             argc: r.argv.len(),
-            argv: short_args(&r.argv),
+            // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
+            argv: exec_args(&r.argv),
             terminal: term,
             tab,
             agent,

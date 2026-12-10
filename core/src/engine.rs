@@ -25,15 +25,21 @@ pub const SILENT_NS: i64 = 600 * NS_PER_S;
 /// program's files are closed as it ends: in a recording, 3 of 10 changed
 /// files were closed within 50 ms of their program's exit).
 pub const EARLY_CLOSE_NS: i64 = 2 * NS_PER_S;
-/// The programs started in Herdr's terminals the engine keeps for
-/// `comet-core execs` (RAM's HEAP): those of the last EXECS_NS, at most EXECS.
+/// The programs started in the watched spaces' terminals the engine keeps
+/// for `comet-core execs` (RAM's HEAP): those of the last EXECS_NS, at most
+/// EXECS.
 pub const EXECS: usize = 256;
 pub const EXECS_NS: i64 = 10 * NS_PER_S;
 
-/// A program started in a Herdr terminal's family, as the watcher saw its
-/// exec: what `comet-core execs` answers (its command as pictures show one).
+/// A program started in the family of a terminal of a space comet records
+/// now (watched: open, or watched all the time), as the watcher saw its exec:
+/// what `comet-core execs` answers (its command as pictures cut one, the
+/// values of NAME=value hidden: picture::exec_args).
 #[derive(Debug, Clone)]
 pub struct ExecSeen {
+    /// Its number: execs are numbered 1, 2, ... as the engine takes them
+    /// (`execs --after N`), whatever their events' times.
+    pub seq: u64,
     /// When (ns), its process and that process's start (its slot may go to
     /// another later).
     pub at: i64,
@@ -44,9 +50,10 @@ pub struct ExecSeen {
     pub name: String,
     pub argv: Vec<String>,
     pub argc: usize,
-    /// The terminal's address, and its space's id.
+    /// The terminal's address, and its space's id and index.
     pub terminal: String,
-    pub space: Option<String>,
+    pub space: String,
+    pub si: usize,
 }
 
 /// A space's name, folder, and its terminals' (address, tab, agent).
@@ -138,8 +145,10 @@ pub struct Engine {
     /// Live: the system's process tree, a pid's parents nearest first, for
     /// a process that started before the watcher (procs.rs `get_live`).
     pub ancestry: Option<Box<dyn FnMut(i32) -> Vec<i32>>>,
-    /// The programs started in Herdr's terminals lately, oldest first.
+    /// The programs started in the watched spaces' terminals lately, in the
+    /// order taken (by number), and the newest one's number (0: none yet).
     pub execs: VecDeque<ExecSeen>,
+    pub exec_seq: u64,
 }
 
 /// The rules' context for the watched spaces (fields borrowed one by one, so
@@ -190,6 +199,7 @@ impl Engine {
             steady: None,
             ancestry: None,
             execs: VecDeque::new(),
+            exec_seq: 0,
         }
     }
 
@@ -307,6 +317,7 @@ impl Engine {
         for &i in change.moved.iter().chain(change.removed.iter()) {
             self.watched.retain(|w| w.space != i);
         }
+        self.forget_execs();
         // A picture changes only if what it shows of Herdr did.
         for (space, look) in before {
             if self.look(space) != look {
@@ -371,6 +382,13 @@ impl Engine {
     /// Stops watching a space: its record goes.
     pub fn unwatch(&mut self, space: usize) {
         self.watched.retain(|w| w.space != space);
+        self.forget_execs();
+    }
+
+    /// A space's record went: its execs go with it (as its pictures did).
+    fn forget_execs(&mut self) {
+        let watched = &self.watched;
+        self.execs.retain(|e| watched.iter().any(|w| w.space == e.si));
     }
 
     pub fn is_always(&self, space: usize) -> bool {
@@ -409,6 +427,7 @@ impl Engine {
     pub fn close(&mut self, space: usize) {
         if !self.is_always(space) {
             self.watched.retain(|w| w.space != space);
+            self.forget_execs();
         }
     }
 
@@ -679,51 +698,67 @@ impl Engine {
         }
     }
 
-    /// Process `p` started a program at `at`: kept for `execs` when it's in
-    /// a Herdr terminal's family (no other process's command is kept, as
-    /// pictures show only the families'), its command cut as pictures cut one.
+    /// Process `p` started a program at `at`: kept for `execs` only when
+    /// it's in the family of a terminal of a space comet records now, the
+    /// rule pictures follow (DESIGN §4: events outside the watched spaces are
+    /// thrown away at once), its command cut as pictures cut one and the
+    /// values of its NAME=value words hidden (an earlier command line, `env
+    /// TOKEN=... cmd`, is in no picture). Numbered as it's taken.
     fn saw_exec(&mut self, p: Pidx, at: i64) {
         let pr = &self.procs.list[p];
         let Some(t) = pr.terminal else { return };
         let Some(term) = self.herdr.terminals.get(t).filter(|t| !t.gone) else { return };
-        let space = term.space.and_then(|s| self.herdr.spaces.get(s)).filter(|s| s.local).map(|s| s.id.clone());
+        let Some(si) = term.space.filter(|&s| self.watched(s).is_some()) else { return };
+        self.exec_seq += 1;
         self.execs.push_back(ExecSeen {
+            seq: self.exec_seq,
             at,
             p,
             start: pr.start,
             pid: pr.pid,
             ppid: pr.parent.map(|u| self.procs.list[u].pid),
             name: pr.name.clone(),
-            argv: picture::short_args(&pr.argv),
+            argv: picture::exec_args(&pr.argv),
             argc: pr.argv.len(),
             terminal: term.address.clone(),
-            space,
+            space: self.herdr.spaces[si].id.clone(),
+            si,
         });
         while self.execs.len() > EXECS || self.execs.front().is_some_and(|e| at - e.at > EXECS_NS) {
             self.execs.pop_front();
         }
     }
 
-    /// The programs started after `since` (ms; None: all kept), at `now`
-    /// (ns): those of the last EXECS_NS, oldest first, the newest `most` at
-    /// most, and how many more since then weren't listed. Each with its end
-    /// (ms) if it ended.
-    pub fn execs_since(&self, since: Option<i64>, now: i64, most: usize) -> (Vec<serde_json::Value>, usize) {
+    /// The execs numbered after `after` (None, or a number newer than the
+    /// newest: serve started again, its numbers from 1: every one kept), at
+    /// `now` (ns): those of the last EXECS_NS, in their numbers' order, the
+    /// newest `most` at most. Also how many numbered after `after` aren't
+    /// listed (older than EXECS_NS, dropped past EXECS, their space's record
+    /// gone, or past the newest `most`; without `after`: the kept ones not
+    /// listed), and the newest number (the next call's `after`). Each with
+    /// its end (ms) if it ended.
+    pub fn execs_after(&self, after: Option<u64>, now: i64, most: usize) -> (Vec<serde_json::Value>, u64, u64) {
         let ms = crate::time::ms;
-        let fresh: Vec<&ExecSeen> = self.execs.iter().filter(|e| now - e.at <= EXECS_NS && since.is_none_or(|s| ms(e.at) > s)).collect();
-        let skipped = fresh.len().saturating_sub(most);
-        let list = fresh[skipped..]
+        let newest = self.exec_seq;
+        let after = after.filter(|&n| n <= newest);
+        let fresh: Vec<&ExecSeen> = self.execs.iter().filter(|e| now - e.at <= EXECS_NS && after.is_none_or(|n| e.seq > n)).collect();
+        let listed = fresh.len().min(most);
+        let skipped = match after {
+            Some(n) => newest - n - listed as u64,
+            None => (fresh.len() - listed) as u64,
+        };
+        let list = fresh[fresh.len() - listed..]
             .iter()
             .map(|e| {
                 // Its slot may hold another process now: only its own end.
                 let ended = self.procs.list.get(e.p).filter(|pr| !pr.free && pr.start == e.start && pr.pid == e.pid).and_then(|pr| pr.ended).map(ms);
                 serde_json::json!({
-                    "at": ms(e.at), "pid": e.pid, "ppid": e.ppid, "name": e.name, "argv": e.argv, "argc": e.argc,
+                    "seq": e.seq, "at": ms(e.at), "pid": e.pid, "ppid": e.ppid, "name": e.name, "argv": e.argv, "argc": e.argc,
                     "terminal": e.terminal, "space": e.space, "ended": ended,
                 })
             })
             .collect();
-        (list, skipped)
+        (list, skipped, newest)
     }
 
     fn touched_family(&mut self, p: Pidx) {

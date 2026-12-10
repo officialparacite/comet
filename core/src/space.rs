@@ -1222,10 +1222,13 @@ impl Watched {
                 }
             }
             refold(&mut self.circles[c].trail);
+            // The backup's place (the rename's `new`) is the save's now: a
+            // write, as the box says.
             for pl in self.circles[c].visits.list.iter_mut() {
                 if pl.spot == a.to {
                     pl.spot = spot;
                     pl.boxed = back_box;
+                    pl.what = What::Write;
                 }
             }
         }
