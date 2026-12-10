@@ -675,19 +675,23 @@ export function rowPills(items, V, o) {
   }
   return { els, placed };
 }
+// Part IT outlined at view V, ID: the part under the pointer, (UX1) a comet row's places.
+function outlineEl(it, V, id) {
+  const z = V.z, box = it.kind === "file" || it.kind === "out";
+  // ((N1) Over the box's own border, as wide: a folder's, a file's (a sensitive one's bolder); far out a tile has none.)
+  const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = box && !V.names ? 1 : box && it.sensitive ? edgeW(V, SENS_EDGE) : edgeW(V);
+  return div().id(id).absolute().left(it.x * z).top(it.y * z).w(it.w * z).h(it.h * z).rounded(r).border(bw)
+    .border_color(box && it.sensitive ? SENS_TEXT : MUTED);
+}
 /** The canvas's light at view V, in the layer's coordinates (null: nothing lit): part IT under the pointer outlined
  * (as the parts' own hover borders were; a circle, the band and "+N more" have none), and above the lines a pill
  * with a full name: IT's, or while the pointer is on no box or folder, the picked part's (PICK; hover wins on
  * another part). EDGE: the canvas's left and right in the layer's px (the pill kept inside them). */
-export function lightEl(it, V, pick = null, edge = null) {
+export function lightEl(it, V, pick = null, edge = null, many = null) {
   const kids = [], hot = litPart(it);
-  if (hot) {
-    const z = V.z, box = it.kind === "file" || it.kind === "out";
-    // ((N1) Over the box's own border, as wide: a folder's, a file's (a sensitive one's bolder); far out a tile has none.)
-    const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = box && !V.names ? 1 : box && it.sensitive ? edgeW(V, SENS_EDGE) : edgeW(V);
-    kids.push(div().id("map-light").absolute().left(it.x * z).top(it.y * z).w(it.w * z).h(it.h * z).rounded(r).border(bw)
-      .border_color(box && it.sensitive ? SENS_TEXT : MUTED));
-  }
+  // ((UX1) MANY: a comet-list row's places (main.js spreadHot), each outlined as the part under the pointer is.)
+  for (const p of many ?? []) if (p !== it && litPart(p)) kids.push(outlineEl(p, V, `map-light:${p.id}`));
+  if (hot) kids.push(outlineEl(it, V, "map-light"));
   const pill = hot ? pillEl(it, V, it.sensitive ? SENS_TEXT : MUTED, edge) : litPart(pick) ? pillEl(pick, V, WHITE, edge) : null;
   if (pill) kids.push(pill);
   return kids.length ? div().id("map-lit").absolute().left(0).top(0).size_full().children(kids) : null;
@@ -1147,9 +1151,10 @@ function cometRow(p, act, inner, right = false) {
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
   const indent = p.depth * LIST_INDENT, timeW = textW(p.time, 12 * U), fixed = indent + 12 * U + timeW + ICON_S + 46 * U, fileMin = textW("\u2026", 12 * U);
   const nameW = Math.max(textW("x\u2026", NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
+  const port = dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`);
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
-    .when(!right, el => el.child(dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`)))
+    .when(!right, el => el.child(port))
     .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
@@ -1158,7 +1163,7 @@ function cometRow(p, act, inner, right = false) {
     .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM)
       .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, 12 * U, fileW))
       : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""))
-    .when(right, el => el.child(dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`)));
+    .when(right, el => el.child(port));
 }
 
 // The last 30 s: reads up, writes down, in the process's color C.

@@ -14,8 +14,8 @@
  [
   "T2 no thin switch (not a Try key)",
   "comets.js",
-  "\"lines\", \"thin\", \"thick\", \"glow\"];",
-  "\"lines\", \"thick\", \"glow\"];"
+  "\"lines\", \"thin\", \"thick\", \"glow\", \"rings\"];",
+  "\"lines\", \"thick\", \"glow\", \"rings\"];"
  ],
  [
   "T3 the layout ignores the switch",
@@ -140,8 +140,8 @@
  [
   "T23 Classic leaves thin trails on",
   "settings.js",
-  "\"lines\", \"thin\", \"thick\", \"glow\"]),",
-  "\"lines\", \"thick\", \"glow\"]),"
+  "\"lines\", \"thin\", \"thick\", \"glow\", \"rings\"]),",
+  "\"lines\", \"thick\", \"glow\", \"rings\"]),"
  ],
  [
   "T24 Calm turns thin trails off",

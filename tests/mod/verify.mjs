@@ -10306,6 +10306,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // (A comet-list row under the pointer: its process's names in the lines' layer, as the lines are.)
   const row = m.D.procs.find(p => p.id === CARGO);
   assert(row, "(cargo's row in the Inspector's list)");
+  // ((UX1) Its spread kept out of this: resting on a comet row now shows its places and follow waits meanwhile; the
+  // spread's own glide, with the names on their boxes at each step, is UX1's section.)
+  m.spreadHover = () => {};
   await w.hover(`insp-proc:${CARGO}`);
   assert(m.rowNamesDrawn?.placed.length >= 1, "(cargo's names drawn while its row is under the pointer)");
   // A follow move: cargo put at 90% across, a picture: the view glides back, from where it is, at rest. (The picture
@@ -10711,6 +10714,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const Y = [...m.L.boxes, ...m.L.oboxes].filter(q => q.did && !names(q.path) && !ats().has(q.path) && tk(q.path) > 0 && !q.sensitive).map(q => q.path).sort((a, b) => tk(a) - tk(b))[0];
   assert(Y, "(a box the row doesn't name)");
   const x0 = tk(X);
+  // ((UX1) The row's spread kept out of this (it's about what's held while pointed at, at one view): resting on a comet
+  // row now fits all its places in view and glides back as the pointer leaves, so the box would move under the pointer
+  // going onto it; that is UX1's section.)
+  m.spreadHover = () => {};
   await w.moveTo([`insp-proc:${row.id}`]);
   // Half way: its ticks still fall.
   await w.frame(Math.floor(x0 / 2) * 250);
@@ -12609,6 +12616,17 @@ const ux1Ports = (w, what) => {
   const l2 = (m.linesDrawn ?? []).find(x => x.id === l.id), kids = ux1Kids(w.byId(`insp-proc:${l.id}`));
   assert(l2?.s.side === "l" && S.idOf(kids[0]) === `insp-port:${l.id}`, `the view moved: ${c.pr?.name}'s line leaves the left side and its port is first again, in the same frame (${l2?.s.side})`);
   ux1Ports(w, "after the move");
+  // Mid-drag of its title to the view's right side: the ports turn with the lines at each move, before the release.
+  const sides = () => new Map((m.linesDrawn ?? []).map(x => [x.id, x.s.side])), before = sides(), Pd = m.panelAt();
+  w.fire(w.byId("insp-grip:move"), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
+  await w.frame();
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 + (cv.w - Pd.w - Pd.x), y: 500 }, pressed_button: "left", modifiers: {} });
+  await w.frame(20);
+  const mid = sides();
+  assert([...mid].some(([id, sd]) => before.has(id) && before.get(id) !== sd), "(mid-drag: some row's line turned to its other side)");
+  ux1Ports(w, "mid-drag");
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 900 + (cv.w - Pd.w - Pd.x), y: 500 } });
+  await w.frame(20);
   // And back: the Inspector at the top right again, every port on the left.
   S.setShared("comet.insp.layout", { shown: true }); await w.frame(); await w.frame(50);
   const s2 = ux1Ports(w, "back at the top right");
@@ -12677,6 +12695,143 @@ const ux1Ports = (w, what) => {
   assert(near(opv(whiteRing(c1, t)[0], "border"), Math.max(1, 2 * U * Dr.headQ(c1.r ?? 8 * U, V.k)), 1e-9), "off: the picked one's white ring as before");
   noErrors(w);
   pass(`(UX1) a thick ring round every comet's head: on at first, ${s0.rings} heads ringed in their hue (${Dr.RING_W} px at 100%, ${Dr.RING_O} of their head's brightness in the colour, dim with a dim or ended head), the one under the pointer's row at full and ${Dr.RING_HOT} px, the picked one's white ${Dr.RING_HOT} px; at 30% (${s1.rings}) and 160% scaled with the heads; the Look menu's Rings off: only the picked one's, as before`);
+}
+
+// ---- (UX1) a comet row's rest shows all its places (the owner: "when I hover on a process in comets, the focus should
+// ---- kinda zoomout and highlight all files and folders and then zoom back in again to the zoom I had"): ~250 ms on a
+// ---- comet-list row, the view glides out (place and zoom, a step a frame, the lines and names drawn at each) to fit
+// ---- every file and folder its process touched in the free part beside the Inspector, each outlined and named; leaving
+// ---- the row, it glides back to exactly the view before; a quick move down the list moves nothing; follow waits
+// ---- meanwhile; all in view already: nothing moves, outlined; Slide the view off: jumps; the owner's own move keeps his
+// ---- view; nothing shared written ----
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas, Dr = w.mod.draw;
+  await w.frame();
+  const run = f => { S.call(w.root, "event", f); return w.frame(); };
+  const placed = p => !p.dim && w.byId(`insp-proc:${p.id}`) ? m.spreadItems(String(p.id)).length : 0;
+  const ra = m.D.procs.find(p => placed(p) >= 2), rb = m.D.procs.find(p => p !== ra && placed(p) >= 1);
+  assert(ra && rb, "(a comet row with two places or more on the map, another with one)");
+  const A = `insp-proc:${ra.id}`, B = `insp-proc:${rb.id}`, items = m.spreadItems(String(ra.id)), R = K.unionOf(items);
+  const shown = () => K.shows(cv.v, R, cv.free());
+  const viewW = () => w.h.sharedWrites.filter(x => x[0].startsWith("comet.view."));
+  // Zoomed in on its first place: the rest out of view.
+  const r0 = K.rectOf(items[0]), F0 = cv.free();
+  await setView(w, { x: r0.x + r0.w / 2 - (F0.x + F0.w / 2) / 1.8, y: r0.y + r0.h / 2 - (F0.y + F0.h / 2) / 1.8, z: 1.8 });
+  await w.frame(700);
+  assert(!shown(), "(its places not all in view)");
+  const v0 = { ...cv.v };
+  w.h.sharedWrites = [];
+  await w.hover(A);
+  await w.frame(120);
+  assert(cv.v.x === v0.x && cv.v.y === v0.y && cv.v.z === v0.z && !cv.glide, "120 ms on the row: nothing moved yet");
+  await w.frame(160);
+  assert(cv.glide?.fly && m.spreadHot()?.length === items.length, "250 ms on it: the view glides out (place and zoom)");
+  // (A picture meanwhile: the glide goes on, to the same places.)
+  await w.frame(16);
+  w.core.push(FAM); await w.frame();
+  assert(cv.glide?.fly, "a picture mid-glide: it goes on");
+  // Each step: the zoom on its way out, the lines drawn at the view (each seen head's line on its head).
+  let steps = 0, out = true;
+  for (let i = 0; i < 90 && cv.glide; i++) {
+    const z0 = cv.v.z;
+    await w.frame(16);
+    steps++;
+    out = out && cv.v.z <= z0 + 1e-9;
+    const P = m.panelAt(), v = cv.v, z = v.z;
+    for (const l of m.linesDrawn ?? []) {
+      const c = m.L.circles.find(x => x.id === l.id);
+      if (!c || c.strip || l.out) continue;
+      const h = { x: (c.x - v.x) * z, y: (c.y - v.y) * z }, r = (c.r ?? 8 * U) * Dr.headQ(c.r ?? 8 * U, Math.max(z, K.KMIN)) + 2 * U;
+      assert(Math.abs(Math.hypot(l.e.x - h.x, l.e.y - h.y) - r) <= 0.5, `step ${steps}: ${c.pr?.name}'s line on its head (${Math.hypot(l.e.x - h.x, l.e.y - h.y).toFixed(2)} from it)`);
+    }
+  }
+  assert(!cv.glide && steps >= 10 && out && cv.v.z < v0.z, `the glide out: ${steps} steps, the zoom only going out (${v0.z} to ${cv.v.z.toFixed(3)})`);
+  assert(shown(), `every place it touched in the free part beside the Inspector (${JSON.stringify(R)})`);
+  const lit = w.ids(x => x.startsWith("map-light:"));
+  assert(items.every(it => lit.includes(`map-light:${it.id}`)), `each outlined (${lit.length} of ${items.length})`);
+  assert(m.rowNamesDrawn?.placed.length >= 1, `and named (${m.rowNamesDrawn?.placed.length} pills)`);
+  // (Its current file under the pointer meanwhile (F3's place): the view stays, every place is in it.)
+  const pf = w.byId(`insp-procfile:${ra.id}`) ? `insp-procfile:${ra.id}` : null, vs = { ...cv.v };
+  if (pf) { await w.hover(pf); await w.frame(300); for (let i = 0; i < 40 && cv.glide; i++) await w.frame(16);
+    assert.deepEqual(cv.v, vs, "its current file under the pointer meanwhile: the view stays (every place in it)"); await w.hover(pf, false); }
+  // Leaving: back to exactly the view before.
+  await w.hover(A, false);
+  assert(cv.glide?.fly && !w.ids(x => x.startsWith("map-light:")).length, "the row left: the outlines gone, the view gliding back");
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert.deepEqual(cv.v, v0, "back exactly at the view before (place and zoom)");
+  await w.frame(700);
+  assert.deepEqual(viewW(), [], "nothing of the view kept for it (the view kept is the one before)");
+  // A quick move down the list: nothing moves at any row.
+  w.h.sharedWrites = [];
+  for (const id of [A, B, A, B]) { await w.hover(id); await w.frame(100); await w.hover(id, false); }
+  await w.frame(400);
+  assert.deepEqual(cv.v, v0, "a quick move down the list: nothing moves");
+  assert.equal(w.h.sharedWrites.length, 0, "and nothing written");
+  // From one row to the next: the next one's places, and back to the first view before at the end.
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await w.hover(A, false); await w.hover(B); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert(K.shows(cv.v, K.unionOf(m.spreadItems(String(rb.id))), cv.free()) && cv.v.z <= v0.z + 1e-9, "the next row's rest: its places in view, never zoomed in past the view before");
+  await w.hover(B, false);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert.deepEqual(cv.v, v0, "and back to the view before the first row's");
+  // Follow waits meanwhile, and goes on after.
+  await run(cx => cv.setFollow(true, cx));
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await w.frame(700);
+  const vf = { ...cv.v };
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert(!cv.chase(null) && cv.followOn, "following: follow doesn't pull the view back while the row shows its places");
+  await w.hover(A, false);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert(cv.followOn && near(cv.v.x, vf.x, 1e-9) && near(cv.v.z, vf.z, 1e-9), "the row left: back where follow had it, follow still on");
+  // (Its comet put far off the middle while the pointer rests on the row: follow still waits; the row left, it goes on.)
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  const fc = cv.aimAt(m.L, Date.now());
+  await setView(w, { x: fc.x - 0.95 * cv.w / cv.v.z, y: cv.v.y, z: cv.v.z });
+  assert(!cv.chase(null), "its comet off the middle while the row is under the pointer: follow waits");
+  await w.hover(A, false);
+  assert(cv.chase(null), "the row left: follow goes on by its rule");
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await run(cx => cv.setFollow(false, cx));
+  await setView(w, v0); await w.frame(700);
+  // The owner's own move meanwhile: his view stays when he leaves the row.
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await setView(w, { x: cv.v.x + 40 / cv.v.z, y: cv.v.y, z: cv.v.z });
+  const vm = { ...cv.v };
+  await w.hover(A, false); await w.frame(300);
+  assert.deepEqual(cv.v, vm, "the owner moved it meanwhile: leaving the row keeps his view");
+  // The row gone from the Inspector (a pick): back to the view before.
+  await setView(w, v0); await w.frame(700);
+  await w.hover(A); await w.frame(300);
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  await run(cx => m.select(`circle:${rb.id}`, cx));
+  for (let i = 0; i < 90 && cv.glide; i++) await w.frame(16);
+  assert(!m.spread && near(cv.v.z, v0.z, 1e-9) && near(cv.v.x, v0.x, 1e-6), "the row gone from the Inspector (a pick): back to the view before");
+  w.pointer.delete(A);
+  await run(cx => m.select(null, cx));
+  // All in view already: outlined, nothing moves.
+  await run(cx => cv.fit(cx)); await w.frame(700);
+  const vfit = { ...cv.v };
+  w.h.sharedWrites = [];
+  await w.hover(A); await w.frame(300);
+  assert(!cv.glide && cv.v.x === vfit.x && cv.v.z === vfit.z && items.every(it => w.byId(`map-light:${it.id}`)), "all in view already: outlined, nothing moved");
+  await w.hover(A, false); await w.frame(700);
+  assert(cv.fitted && viewW().length === 0, "still the fitted view, nothing written");
+  // Slide the view off: out and back at once.
+  await setView(w, v0); await w.frame(700);
+  S.setShared("comet.slide", false); await w.frame();
+  await w.hover(A); await w.frame(300);
+  assert(!cv.glide && shown(), "Slide the view off: the places shown at once");
+  await w.hover(A, false);
+  assert(!cv.glide && cv.v.x === v0.x && cv.v.y === v0.y && cv.v.z === v0.z, "and back at once");
+  S.setShared("comet.slide", null);
+  noErrors(w);
+  pass(`(UX1) a comet row's rest shows all its places: 250 ms on it, the view glides out in ${steps} steps (the zoom ${v0.z} to the fit, only out; the lines on the heads at each) to fit its ${items.length} places in the free part, each outlined and named; leaving, back exactly to the view before; a quick move down the list moves nothing; the next row's rest its places, then back to the first view; follow waits meanwhile; all in view: outlined, nothing moved; Slide the view off: at once; the owner's move keeps his view; nothing of the view written`);
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

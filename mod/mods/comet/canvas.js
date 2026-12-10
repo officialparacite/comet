@@ -161,6 +161,14 @@ export function rectOf(it) {
   if (it.kind === "circle") return { x: it.x - 40 * U, y: it.y - 46 * U, w: 80 * U, h: 86 * U };
   return Number.isFinite(it.w) && Number.isFinite(it.h) ? { x: it.x, y: it.y, w: it.w, h: it.h } : null;
 }
+// (UX1) The rectangle (layout px) round every part of ITEMS (rectOf), null for none.
+export function unionOf(items) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const it of items ?? []) { const r = rectOf(it); if (!r) continue; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+// (UX1) Whether view V shows rectangle R (layout px) whole inside the free part F of the canvas.
+export const shows = (v, R, F) => (R.x - v.x) * v.z >= F.x - 0.5 && (R.y - v.y) * v.z >= F.y - 0.5 && (R.x + R.w - v.x) * v.z <= F.x + F.w + 0.5 && (R.y + R.h - v.y) * v.z <= F.y + F.h + 0.5;
 // The part of the map (layout px) a W x H canvas at view V shows, and SHARE of a view more on each side.
 export function regionOf(v, w, h, share) {
   const vw = w / v.z, vh = h / v.z;
@@ -455,7 +463,9 @@ export class Canvas {
     if (fits) { this.v = this.fitIn(L, F); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, F); }
     this.v = this.keepIn({ ...this.v, z: clampZ(this.v.z, this.zLow(L, F)) }, L, F);
     // ((W1) A glide going on: its target kept on the new map too, or let go with a new zoom.)
-    if (this.glide) { if (fits || this.v.z !== this.glide.to.z) this.stopGlide(); else this.glide.to = this.keepIn(this.glide.to, L, F); }
+    if (this.glide) { if (fits || (!this.glide.fly && this.v.z !== this.glide.to.z)) this.stopGlide(); else this.glide.to = this.keepIn(this.glide.to, L, F); }
+    // ((UX1) A comet row's spread going on keeps flying (its zoom isn't its target's yet); a fresh fit ends it.)
+    if (fits && this.back) { this.back = null; this.lent = false; }
     // (Once a layout, not on each pick: where its parts are, and their colors.)
     if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }
     const moved = this.v.x !== before.x || this.v.y !== before.y || this.v.z !== before.z;
@@ -548,6 +558,9 @@ export class Canvas {
     const n = this.keepIn({ x: num(v.x), y: num(v.y), z: clampZ(v.z, this.zLow(L)) }, L);
     if (!gesture && n.z === this.v.z && this.glides() && this.slides() && cx?.timer && !this.m.closed && !this.m.offScreen?.()) return this.glideTo(n, cx);
     this.stopGlide();
+    // ((UX1) Any other move (the owner's wheel, drag, keys, a pick's focus) ends a comet row's spread: the view is his,
+    // leaving the row moves nothing then.)
+    this.back = null;
     return this.jump(n, cx);
   }
   // The view put at N (kept on the map already) at once.
@@ -603,6 +616,8 @@ export class Canvas {
     const g = this.glide;
     if (!g) return;
     if (this.m.closed) { this.stopGlide(); return; }
+    // ((UX1) A comet row's spread glides the zoom too: flyStep; at its end at once off screen or with Slide the view off.)
+    if (g.fly) { if (this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.landed(g.to, g.home, cx); return; } this.flyStep(g, cx); return; }
     if (g.to.z !== this.v.z || !this.glides()) { this.stopGlide(); return; }
     const lent = this.lent;
     // ((fix6) And with Slide the view turned off meanwhile.)
@@ -621,6 +636,66 @@ export class Canvas {
     this.jump({ x: g.to.x + ax.d, y: g.to.y + ay.d, z }, cx);
     this.lent = lent;
     // (Its draw asks the next, drawn(): this only when none comes.)
+    this.glideNext(cx, GLIDE_WAIT);
+  }
+  // (UX1, the owner: "when I hover on a process in comets, the focus should kinda zoomout and highlight all files and
+  // folders and then zoom back in again to the zoom I had") A comet-list row's places (main.js spreadHover: ITEMS, every
+  // file and folder its process touched, as the map draws them): the view glides out to fit them all in the free part
+  // beside the Inspector (as Fit fits the map: FIT_IN round them, the control's row under them; never zooming in), from
+  // the view it was in or going to; that view kept (back: with what's kept of it, fitted and lent) until the spread has
+  // glided back to it, a move down the list to another row keeping the first one. Places all in view already (of the
+  // view before): nothing moves (a glide back going on goes on). Lent meanwhile: nothing kept of the view. Whether it
+  // moves.
+  spreadTo(items, cx) {
+    const L = this.m.L, R = unionOf(items);
+    if (!R || !L || !(this.w > 0) || !(this.h > 0)) return false;
+    const F = this.free(), from = this.back?.v ?? this.goal();
+    if (shows(from, R, F)) { if (this.back) this.fly(this.back.v, cx, true); return false; }
+    if (!this.back) this.back = { v: { ...from }, fitted: this.fitted, lent: this.lent };
+    const zf = Math.min(Math.max(1, F.w - 2 * FIT_IN) / Math.max(1, R.w), Math.max(1, F.h - 2 * FIT_IN - CTRL_H) / Math.max(1, R.h));
+    const z = clampZ(Math.min(from.z, zf), this.zLow(L, F)), mx = F.x + F.w / 2, my = F.y + FIT_IN + Math.max(1, F.h - 2 * FIT_IN - CTRL_H) / 2;
+    this.lent = true;
+    this.fly(this.keepIn({ x: R.x + R.w / 2 - mx / z, y: R.y + R.h / 2 - my / z, z }, L, F), cx);
+    return true;
+  }
+  // (UX1) The row left (main.js spreadHover): back to exactly the view before, gliding (at once with Slide the view off).
+  spreadBack(cx) { if (this.back) this.fly(this.back.v, cx, true); }
+  // (UX1) A glide of the place and the zoom together to N (W1's steps and pacing, flyStep); HOME: the way back to the view
+  // before. At once while it can't glide (no timer, closed, off screen, Slide the view off).
+  fly(n, cx, home = false) {
+    if (!cx?.timer || this.m.closed || this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.landed(n, home, cx); return; }
+    const g = this.glide;
+    this.glide = g?.fly ? { ...g, to: n, home } : { to: n, u: { x: 0, y: 0, l: 0 }, at: Date.now(), for: null, fly: true, home };
+    this.fitted = null;
+    this.glideNext(cx, FRAME_MS);
+  }
+  // (UX1) A fly's end: the view at N exactly (lent kept); home, what was kept of the view before comes back with it
+  // (fitted, lent), so the hover writes nothing.
+  landed(n, home, cx) {
+    const lent = this.lent;
+    this.jump(n, cx);
+    this.lent = lent;
+    if (!home) return;
+    const b = this.back;
+    this.back = null;
+    if (b) { this.fitted = b.fitted; this.lent = b.lent; }
+  }
+  // (UX1) A step of a fly: the free part's middle (layout px) and the zoom's log on W1's spring curve toward N's (each its
+  // own speed, kept over a new target), the view drawn there (the world at each zoom, as a pinch's steps); on N exactly once
+  // within GLIDE_END px of it on screen in both and moving less than that a frame.
+  flyStep(g, cx) {
+    const F = this.free(), mx = F.x + F.w / 2, my = F.y + F.h / 2, v = this.v, to = g.to, span = Math.max(F.w, F.h) / 2;
+    const now = Date.now(), t = Math.max(0, now - g.at), e = Math.exp(-GLIDE_W * t);
+    const axis = (p, q, u) => { const d = p - q, b = u + GLIDE_W * d; return { d: (d + b * t) * e, u: (u - GLIDE_W * b * t) * e }; };
+    const tx = to.x + mx / to.z, ty = to.y + my / to.z, tl = Math.log(to.z);
+    const ax = axis(v.x + mx / v.z, tx, g.u.x), ay = axis(v.y + my / v.z, ty, g.u.y), al = axis(Math.log(v.z), tl, g.u.l), z = Math.exp(tl + al.d);
+    if (Math.hypot(ax.d, ay.d) * z <= GLIDE_END && Math.abs(al.d) * span <= GLIDE_END
+      && Math.hypot(ax.u, ay.u) * z * FRAME_MS <= GLIDE_END && Math.abs(al.u) * span * FRAME_MS <= GLIDE_END) { this.stopGlide(); this.landed(to, g.home, cx); return; }
+    g.u = { x: ax.u, y: ay.u, l: al.u };
+    g.at = now;
+    const lent = this.lent;
+    this.jump({ x: tx + ax.d - mx / z, y: ty + ay.d - my / z, z }, cx);
+    this.lent = lent;
     this.glideNext(cx, GLIDE_WAIT);
   }
   // Half a second after the view last changed: the view kept, and after a zoom the circles' springs back and
@@ -667,7 +742,9 @@ export class Canvas {
   // (B1) The mark moved (main.js follow()): the next layout reads the new space's kept view, or fits.
   reset() { this.store = null; this.saved = null; this.fitted = null; this.forgot = false; this.root = undefined; this.fresh = false; this.hot = null; this.index = null;
     // (Follow is the new space's own: read with its view at its first layout.)
-    this.followOn = false; this.aim = null; this.lead = null; this.shownWas = undefined; this.resting = false; this.keptZ = null; this.stopGlide(); }
+    this.followOn = false; this.aim = null; this.lead = null; this.shownWas = undefined; this.resting = false; this.keptZ = null; this.stopGlide();
+    // ((UX1) And a comet row's spread: no view before to go back to in another space.)
+    this.back = null; }
   zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, this.zLow(this.m.L)), p.x, p.y), cx); }
   // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
   // middle of the canvas ((F3) of the part in view: seen()); at the end of the range, said on the hint line.
@@ -757,6 +834,8 @@ export class Canvas {
     if (!this.followOn || !L || !(this.w > 0) || !(this.h > 0)) return false;
     // ((F3) An Inspector row naming a place under the pointer: that place first, follow waits.)
     if (this.m.place) return false;
+    // ((UX1) And while a comet-list row is under the pointer, or its spread glides back to the view before.)
+    if (this.m.spread || this.back) return false;
     const c = this.aimAt(L, Date.now());
     // ((FW1) None to follow (no running comet shows: the count, the search, the kinds or tracking hide them): follow
     // rests, said on the hint line, and goes on when one shows (main.js followRests).)
@@ -777,6 +856,8 @@ export class Canvas {
   // (F3) Place IT (main.js placeHover: an Inspector row's) brought to the middle of the part of the map in view when it's
   // outside that part's middle FOLLOW_ZONE (follow's rule), gliding (glides). Whether the view moved.
   bringIn(it, cx) {
+    // ((UX1) A comet row's spread holds the view: every place of its process is in it already.)
+    if (this.back) return false;
     const r = rectOf(it);
     if (!r || !this.m.L || !(this.w > 0) || !(this.h > 0)) return false;
     const z = this.v.z, F = this.free(), W = F.w, H = F.h, G = this.goal(), px = r.x + r.w / 2, py = r.y + r.h / 2, sx = (px - G.x) * z - F.x, sy = (py - G.y) * z - F.y;
@@ -1156,8 +1237,10 @@ export class Canvas {
     if (pick && r && !(pick.x + pick.w >= r.x0 && pick.x <= r.x1 && pick.y + pick.h >= r.y0 && pick.y <= r.y1)) pick = null;
     // ((F3) With nothing under the pointer on the map, the place an Inspector row brought into view: main.js placeHot.)
     const hot = this.hot?.item ?? this.m.placeHot?.() ?? null;
-    this.named = Boolean(hot || pick);
-    return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();
+    // ((UX1) And a comet-list row's places, each outlined: main.js spreadHot.)
+    const many = this.m.spreadHot?.() ?? null;
+    this.named = Boolean(hot || pick || many?.length);
+    return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null, many) ?? div();
   }
 }
 // A zoom as people read it: 75%.

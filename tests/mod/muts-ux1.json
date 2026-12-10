@@ -1,0 +1,266 @@
+[
+ [
+  "comment only (must survive)",
+  "main.js",
+  "// (UX1) The rows with their port on the right, as one text (rowSides' keys).",
+  "// (UX1) The rows with their port on the right as one text (rowSides' keys)."
+ ],
+ [
+  "X1 the port always first",
+  "draw.js",
+  ".when(!right, el => el.child(port))",
+  ".child(port)"
+ ],
+ [
+  "X2 no port on the right",
+  "draw.js",
+  ".when(right, el => el.child(port));",
+  ";"
+ ],
+ [
+  "X3 a line's start without its side",
+  "main.js",
+  "- ROW_OUT, y, side });",
+  "- ROW_OUT, y, side: \"l\" });"
+ ],
+ [
+  "X4 the left rows taken for the right",
+  "main.js",
+  "plan.filter(l => l.s.side === \"r\")",
+  "plan.filter(l => l.s.side === \"l\")"
+ ],
+ [
+  "X5 the Inspector never drawn again for a turned line",
+  "main.js",
+  "portsMoved() { if (this.insp && portsKey(this.rowSides()) !== this.portsDrawn)",
+  "portsMoved() { if (false)"
+ ],
+ [
+  "X6 a move of the view leaves the ports",
+  "canvas.js",
+  "{ this.m.lines?.set_props(key); this.m.portsMoved?.(); }",
+  "this.m.lines?.set_props(key);"
+ ],
+ [
+  "X7 the right line from the Inspector's edge, not its port",
+  "main.js",
+  "export const ROW_OUT = listDotX(0) - 7 * U;",
+  "export const ROW_OUT = 8 * U;"
+ ],
+ [
+  "X8 the Inspector drawn without the ports",
+  "main.js",
+  "dragging: Boolean(this.edge), ports });",
+  "dragging: Boolean(this.edge), ports: null });"
+ ],
+ [
+  "X9 the rows ignore the ports",
+  "draw.js",
+  "o.ports?.get(String(list[i].id)) === \"r\"",
+  "false"
+ ],
+ [
+  "X10 a drag of the title leaves the ports",
+  "main.js",
+  "if (moved) { this.lines.set_props({ key: this.pk }); this.portsMoved(); }",
+  "if (moved) { this.lines.set_props({ key: this.pk }); }"
+ ],
+ [
+  "R1 no rings",
+  "draw.js",
+  "else if (ring && !c.alert) { const hot = ring.hot === c.id;",
+  "else if (false) { const hot = ring.hot === c.id;"
+ ],
+ [
+  "R2 an alerting head ringed too",
+  "draw.js",
+  "else if (ring && !c.alert) { const hot",
+  "else if (ring) { const hot"
+ ],
+ [
+  "R3 a dim head's ring bright",
+  "draw.js",
+  ": RING_O * op))); }",
+  ": RING_O))); }"
+ ],
+ [
+  "R4 the one under the pointer no thicker",
+  "draw.js",
+  "(hot ? RING_HOT : RING_W) * U * q",
+  "RING_W * U * q"
+ ],
+ [
+  "R5 the one under the pointer no brighter",
+  "draw.js",
+  "alpha(color, hot ? (run ? 1 : 0.6) : RING_O * op)",
+  "alpha(color, RING_O * op)"
+ ],
+ [
+  "R6 the picked one's ring no thicker with rings",
+  "draw.js",
+  "border(Math.max(1, (ring ? RING_HOT : 2) * U * q))",
+  "border(Math.max(1, 2 * U * q))"
+ ],
+ [
+  "R7 the ring on the head's edge",
+  "draw.js",
+  "kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(RING_LEAST",
+  "kids.push(k(0, 0, 2 * r).border(Math.max(RING_LEAST"
+ ],
+ [
+  "R8 the switch ignored",
+  "draw.js",
+  "const ring = L.tries?.rings === false ? null : { hot: ui.focus ?? null };",
+  "const ring = { hot: ui.focus ?? null };"
+ ],
+ [
+  "R9 the one under the pointer not known",
+  "draw.js",
+  "? null : { hot: ui.focus ?? null };",
+  "? null : { hot: null };"
+ ],
+ [
+  "R10 no Rings in the Look menu",
+  "main.js",
+  "  { id: \"rings\", kind: \"switch\", try: \"rings\", label: \"Rings\" },\n",
+  ""
+ ],
+ [
+  "R11 Classic leaves rings on",
+  "settings.js",
+  "\"thick\", \"glow\", \"rings\"]),",
+  "\"thick\", \"glow\"]),"
+ ],
+ [
+  "R12 rings not a Try key",
+  "comets.js",
+  "\"thick\", \"glow\", \"rings\"];",
+  "\"thick\", \"glow\"];"
+ ],
+ [
+  "R13 no Rings row in the settings window",
+  "settings.js",
+  "  [\"rings\", \"Rings\", ",
+  "  [\"rings2\", \"Rings\", "
+ ],
+ [
+  "S1 no wait on the row",
+  "main.js",
+  "cx?.timer?.after(SPREAD_DWELL_MS, cx => {",
+  "cx?.timer?.after(0, cx => {"
+ ],
+ [
+  "S2 the view never goes out",
+  "main.js",
+  "      q.on = true;\n      this.canvas.spreadTo(items, cx);",
+  "      q.on = true;"
+ ],
+ [
+  "S3 no way back",
+  "canvas.js",
+  "spreadBack(cx) { if (this.back) this.fly(this.back.v, cx, true); }",
+  "spreadBack(cx) { }"
+ ],
+ [
+  "S4 the spread view kept for the space",
+  "canvas.js",
+  "    this.lent = true;\n    this.fly(this.keepIn(",
+  "    this.fly(this.keepIn("
+ ],
+ [
+  "S5 it zooms in to fit",
+  "canvas.js",
+  "clampZ(Math.min(from.z, zf), this.zLow(L, F))",
+  "clampZ(zf, this.zLow(L, F))"
+ ],
+ [
+  "S6 a jump, not a glide",
+  "canvas.js",
+  "    if (!cx?.timer || this.m.closed || this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.landed(n, home, cx); return; }",
+  "    if (true) { this.stopGlide(); this.landed(n, home, cx); return; }"
+ ],
+ [
+  "S7 follow doesn't wait",
+  "canvas.js",
+  "    if (this.m.spread || this.back) return false;\n",
+  ""
+ ],
+ [
+  "S8 F3's place moves the spread view",
+  "canvas.js",
+  "    if (this.back) return false;\n    const r = rectOf(it);",
+  "    const r = rectOf(it);"
+ ],
+ [
+  "S9 no outlines",
+  "draw.js",
+  "for (const p of many ?? []) if (p !== it && litPart(p))",
+  "for (const p of []) if (p !== it && litPart(p))"
+ ],
+ [
+  "S10 the outlines stay after the row",
+  "main.js",
+  "      this.spread = null;\n      if (p.on) this.canvas.redraw({ light: true }, cx);\n      this.canvas.spreadBack(cx);",
+  "      this.spread = null;\n      this.canvas.spreadBack(cx);"
+ ],
+ [
+  "S11 a picture stops the glide out",
+  "canvas.js",
+  "if (fits || (!this.glide.fly && this.v.z !== this.glide.to.z)) this.stopGlide();",
+  "if (fits || this.v.z !== this.glide.to.z) this.stopGlide();"
+ ],
+ [
+  "S12 the owner's move goes back anyway",
+  "canvas.js",
+  "    this.back = null;\n    return this.jump(n, cx);",
+  "    return this.jump(n, cx);"
+ ],
+ [
+  "S13 Slide the view off still glides",
+  "canvas.js",
+  "this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.landed(n, home, cx); return; }",
+  "this.m.offScreen?.()) { this.stopGlide(); this.landed(n, home, cx); return; }"
+ ],
+ [
+  "S14 the glide ends off its target",
+  "canvas.js",
+  "<= GLIDE_END) { this.stopGlide(); this.landed(to, g.home, cx); return; }",
+  "<= GLIDE_END) { this.stopGlide(); return; }"
+ ],
+ [
+  "S15 the places fitted over the whole view, under the Inspector",
+  "canvas.js",
+  "const F = this.free(), from = this.back?.v ?? this.goal();",
+  "const F = { x: 0, y: 0, w: this.w, h: this.h }, from = this.back?.v ?? this.goal();"
+ ],
+ [
+  "S16 the row gone from the Inspector keeps its spread",
+  "main.js",
+  "      if (this.spread && !ids.has(this.spread.el)) this.spreadHover(undefined, this.spread.el, cx);\n",
+  ""
+ ],
+ [
+  "S17 a left row's wait still spreads",
+  "main.js",
+  "      if (q?.token !== token || this.closed) return;\n      const items = this.spreadItems(q.pid);",
+  "      if (this.closed) return;\n      const items = this.spreadItems(q.pid);"
+ ],
+ [
+  "S18 the next row's spread from the view it's in",
+  "canvas.js",
+  "from = this.back?.v ?? this.goal();",
+  "from = this.goal();"
+ ],
+ [
+  "S19 the zoom's glide never stepped",
+  "canvas.js",
+  "this.flyStep(g, cx); return; }",
+  "this.stopGlide(); return; }"
+ ],
+ [
+  "S20 the spread's places all fitted: still moved",
+  "canvas.js",
+  "    if (shows(from, R, F)) { if (this.back) this.fly(this.back.v, cx, true); return false; }\n",
+  ""
+ ]
+]

@@ -591,6 +591,8 @@ export class Monitor {
       this.hovers = this.hovers.filter(h => !h.el.startsWith("insp-") || ids.has(h.el));
       // ((F3) The row naming a place gone from the Inspector: its hover ends there, GPUI tells no exit for it.)
       if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
+      // ((UX1) And a comet row's spread: back to the view before.)
+      if (this.spread && !ids.has(this.spread.el)) this.spreadHover(undefined, this.spread.el, cx);
       this.insp.set_props({ key: this.pk });
       // (A pane's Inspector comes over the map and goes; (FP1) any form's.)
       const over = this.inspShown();
@@ -1105,6 +1107,8 @@ export class Monitor {
     if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }
     // ((F3) A row naming a place: resting on it brings that place into view, placeHover.)
     if (/^insp-(file|procfile):/.test(el)) this.placeHover(on ? (el.startsWith("insp-file:") ? el.slice(10) : it.path ?? null) : undefined, el, cx);
+    // ((UX1) A comet-list row: resting on it shows every place its process touched, spreadHover.)
+    if (el.startsWith("insp-proc:")) this.spreadHover(on ? String(it.pid ?? "") || null : undefined, el, cx);
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
@@ -1148,6 +1152,55 @@ export class Monitor {
   }
   // (F3) The place a row under the pointer brought into view, once it has (null: none).
   placeHot() { return this.place?.it ?? null; }
+  // (UX1, the owner: "when I hover on a process in comets, the focus should kinda zoomout and highlight all files and
+  // folders and then zoom back in again to the zoom I had") A row of the Inspector's comet list under the pointer:
+  // SPREAD_DWELL_MS later, still there, the view glides out to fit every file and folder its process touched in the free
+  // part beside the Inspector (canvas.js spreadTo: W1's glide, the zoom too; a jump with Slide the view off), each
+  // outlined (canvas.js lightEl, spreadHot) and named (rowNames' pills, as today); all in view already, nothing moves.
+  // Leaving the row, the view glides back to exactly the view before (spreadBack). A quick move down the list moves
+  // nothing (each row's wait starts again); follow waits meanwhile (canvas.js chase); nothing shared is written (the view
+  // kept is the one before). PID: the row's comet (null: none); undefined: the pointer left row EL.
+  spreadHover(pid, el, cx) {
+    const p = this.spread;
+    if (pid === undefined) {
+      if (p?.el !== el) return;
+      this.spread = null;
+      if (p.on) this.canvas.redraw({ light: true }, cx);
+      this.canvas.spreadBack(cx);
+      return;
+    }
+    if (p?.on) this.canvas.redraw({ light: true }, cx);
+    if (!pid) { this.spread = null; return; }
+    const token = {};
+    this.spread = { el, pid, on: false, token };
+    cx?.timer?.after(SPREAD_DWELL_MS, cx => {
+      const q = this.spread;
+      if (q?.token !== token || this.closed) return;
+      const items = this.spreadItems(q.pid);
+      if (!items.length) return;
+      q.on = true;
+      this.canvas.spreadTo(items, cx);
+      this.canvas.redraw({ light: true }, cx);
+    });
+  }
+  // (UX1) The places comet PID's process touched as the map draws them (a file's box, or the folded folder or card that
+  // holds it; none for one the map doesn't show), the most recent first, SPREAD_MOST at most; kept for the layout.
+  spreadItems(pid) {
+    const L = this.L, memo = this.spreadMemo;
+    if (memo && memo.L === L && memo.pid === pid && memo.pic === this.pic) return memo.items;
+    const pr = (this.pic?.procs ?? []).find(x => String(x.id) === pid), items = [], seen = new Set();
+    if (pr?.files?.length && L?.where) for (const [path] of [...pr.files].sort((f, g) => (g[2] ?? 0) - (f[2] ?? 0))) {
+      const it = L.where(path);
+      if (!it || seen.has(it.id) || it.kind === "frame" || it.kind === "else" || it.kind === "smore" || !Number.isFinite(it.w)) continue;
+      seen.add(it.id);
+      items.push(it);
+      if (items.length >= SPREAD_MOST) break;
+    }
+    this.spreadMemo = { L, pid, pic: this.pic, items };
+    return items;
+  }
+  // (UX1) The places the comet row under the pointer has spread out, once it has (null: none).
+  spreadHot() { const s = this.spread; return s?.on ? this.spreadItems(s.pid) : null; }
   // (A2b) The comet of the Inspector's row under the pointer (its list, a comet's children, a box's who), or null.
   listHot() { const h = this.hovers.find(x => /^insp-(proc|child|who):/.test(x.el) && x.it?.kind === "circle"); return h ? String(h.it.pid ?? "") || null : null; }
   // The comets drawn again when the family lit changed (canvas.js focus: the comet under the pointer, a row's, the pick).
@@ -1600,6 +1653,7 @@ export class Monitor {
     const ids = new Set(inspectorIds(this.D)), n = this.hovers.length, hot = this.listHot();
     this.hovers = this.hovers.filter(h => !/^insp-(proc|procfile):/.test(h.el) || ids.has(h.el));
     if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
+    if (this.spread && !ids.has(this.spread.el)) this.spreadHover(undefined, this.spread.el, cx);
     this.insp.set_props({ key: this.pk });
     this.lines.set_props({ key: this.pk });
     if (this.hovers.length !== n) { if (hot !== this.listHot()) this.relight(cx); this.showHint(false); }
@@ -1947,6 +2001,8 @@ export const INSP_H_LEAST = LIST_TOP + 3 * LIST_STEP - 2 * U + 14 * U + 1.5 * U;
 export const ROW_NAMES = 30;
 // (F3) How long the pointer rests on an Inspector row naming a place before the map brings that place into view.
 export const PLACE_DWELL_MS = 250;
+// (UX1) How long it rests on a comet-list row before the map shows all its process's places; how many it outlines at most.
+export const SPREAD_DWELL_MS = 250, SPREAD_MOST = 200;
 // (H2) How long a part the pointer left still names what it named (main.js pointed()): a frame or so for the canvas to
 // find a box under a pointer moved onto the map, so that box isn't let go meanwhile.
 export const LET_GO_MS = 120;
