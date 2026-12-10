@@ -56,8 +56,8 @@
  [
   "L12 the pill cut to its box",
   "draw.js",
-  "let text = n.text, wd = textW(text, ts) + 2 * PILL_PAD",
-  "let text = fit(n.text, ts, (it.w - 28 * U) * V.z), wd = textW(text, ts) + 2 * PILL_PAD"
+  "let text = n.text, wd = textW(text, ts) + 2 * PILL_PAD, x = n.x - PILL_PAD",
+  "let text = fit(n.text, ts, (it.w - 28 * U) * V.z), wd = textW(text, ts) + 2 * PILL_PAD, x = n.x - PILL_PAD"
  ],
  [
   "L13 a box's pill in a folder's background",
@@ -74,8 +74,8 @@
  [
   "L15 the pill's text under 12 px",
   "draw.js",
-  "const ts = Math.max(n.s, PILL_MIN)",
-  "const ts = n.s"
+  "const ts = Math.max(n.s, PILL_MIN), h = ts * 1.25 + 6 * U;",
+  "const ts = n.s, h = ts * 1.25 + 6 * U;"
  ],
  [
   "L16 a pill far out (replanted A2a)",

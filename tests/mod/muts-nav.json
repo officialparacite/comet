@@ -788,7 +788,7 @@
  [
   "W24 the pane's Inspector without its ✕",
   "main.js",
-  "{ close: this.form === \"pane\" }",
-  "{ close: false }"
+  "{ close: this.form === \"pane\", edge: true",
+  "{ close: false, edge: true"
  ]
 ]

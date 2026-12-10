@@ -30,8 +30,9 @@ export const DOT_GAP = 10 * U, DOT_OLD = 0.9 * U, DOT_HEAD_F = 0.36;
 // Where a name pill goes: GAP beyond the head's edge; the pill PILL_H tall at size NAME_S, its text padded PILL_X.
 export const NAME_S = [14 * U, 12 * U], PILL_X = 8 * U;
 export const pillH = g => (g === 0 ? NAME_S[0] : NAME_S[1]) + 9 * U;
-// A launch arc's width and brightness, lit and dimmed; how much it bows.
-export const ARC_W = 1.4 * U, ARC_LIT = 0.42, ARC_DIM = 0.13, ARC_BOW = 0.16;
+// A launch arc's width and brightness, lit and dimmed; how much it bows. (U1) On screen: 1 px whatever the zoom, and
+// fainter than a tail, so it doesn't read as one (a tail is THICK_MIN px at the least).
+export const ARC_W = 1, ARC_LIT = 0.3, ARC_DIM = 0.1, ARC_BOW = 0.16;
 // What a comet outside the lit family keeps: its tail, its head, its name.
 export const DIM_TAIL = 0.28, DIM_HEAD = 0.3, DIM_NAME = 0.35;
 
@@ -67,6 +68,18 @@ function backDist(d) {
 }
 /** The width and brightness of a tail at distance S back from its head (W its width at the head). */
 export const widthAt = (s, w) => W_OLD + (w - W_OLD) * Math.exp(-s / W_FALL);
+// (U1) Thick tails (the Try switch "thick", on at first; the owner: "only some comets have thick trails like the
+// mockup-comets png others are still appearing like lines"): a tail keeps near its head's width for most of its
+// length, THICK_HOLD of it (down to THICK_MID of the width there), and tapers only after, smoothly, to THICK_END of
+// it at its oldest end; on screen never thinner than THICK_MIN px at any zoom (draw.js tailsContent).
+export const THICK_HOLD = 0.65, THICK_MID = 0.86, THICK_END = 0.3, THICK_MIN = 3;
+/** A thick tail's width at distance S back from its head, TOTAL its length, W its width at the head. */
+export function thickAt(s, total, w) {
+  const f = total > 0 ? Math.max(0, Math.min(1, s / total)) : 0;
+  if (f <= THICK_HOLD) return w * (1 - (1 - THICK_MID) * f / THICK_HOLD);
+  const t = (f - THICK_HOLD) / (1 - THICK_HOLD), e = t * t * (3 - 2 * t);
+  return w * (THICK_MID + (THICK_END - THICK_MID) * e);
+}
 export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
 /**
  * A tail through POINTS (oldest first, the head last), W wide at the head: its bands, head first
@@ -74,7 +87,7 @@ export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
  * band for the heap a garbage collection walks, not one a point), o its brightness, s0 its distance from the head),
  * and the curve itself (dense). A tail of one point has none.
  */
-export function tailOf(points, w) {
+export function tailOf(points, w, thick = false, glow = false) {
   // (Smoothed where it's wide and bright: the last FAR_PX back from the head, as straight lines from the
   // files before it, thin and faint there; a long trail then costs little.)
   let j = points.length - 1;
@@ -99,13 +112,16 @@ export function tailOf(points, w) {
     return { x: -dy / l, y: dx / l };
   });
   // (One walk from the head back: each point goes to its band, an edge point to both.)
-  const bands = [];
-  let k = 0, left = [], right = [];
-  const done = () => { if (left.length >= 2) bands.push({ poly: [...left, ...right.reverse()], o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2), s0: BANDS[k] }); };
+  const bands = [], gl = [], gr = [];
+  let k = 0, left = [], right = [], least = Infinity;
+  // ((U1) wmin: the band's least width, so a draw far out floors only the bands that need it: draw.js tailsContent.)
+  const done = () => { if (left.length >= 2) bands.push({ poly: [...left, ...right.reverse()], o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2), s0: BANDS[k], wmin: least }); };
   for (let i = m - 1; i >= 0; i--) {
-    const hw = widthAt(pts[i].s, w) / 2, q = normals[i], l = [pts[i].x + q.x * hw, pts[i].y + q.y * hw], r = [pts[i].x - q.x * hw, pts[i].y - q.y * hw];
+    const hw = (thick ? thickAt(pts[i].s, total, w) : widthAt(pts[i].s, w)) / 2, q = normals[i], l = [pts[i].x + q.x * hw, pts[i].y + q.y * hw], r = [pts[i].x - q.x * hw, pts[i].y - q.y * hw];
     left.push(l); right.push(r);
-    if (k + 1 < BANDS.length && pts[i].s >= BANDS[k + 1] - 1e-9 && i > 0) { done(); k++; left = [l]; right = [r]; }
+    if (glow) { gl.push(l); gr.push(r); }
+    least = Math.min(least, 2 * hw);
+    if (k + 1 < BANDS.length && pts[i].s >= BANDS[k + 1] - 1e-9 && i > 0) { done(); k++; left = [l]; right = [r]; least = 2 * hw; }
   }
   done();
   // (Walked from the head: each band's points run head-to-tail; flip them so a band runs oldest first, kept flat.)
@@ -114,8 +130,23 @@ export function tailOf(points, w) {
     for (let i = 0; i < q.length; i++) { f[2 * i] = q[i][0]; f[2 * i + 1] = q[i][1]; }
     b.poly = f;
   }
-  return { bands, dense, len: total };
+  // (U1) Its glow (the Try switch "glow"): the whole tail's outline GLOW_W times as wide about its middle, one ring
+  // (its left side from the oldest end to the head, back down its right), flat as the bands are.
+  let ring = null;
+  if (glow && gl.length >= 2) {
+    const g = gl.length;
+    ring = new Float64Array(4 * g);
+    for (let i = 0; i < g; i++) {
+      const [lx, ly] = gl[g - 1 - i], [rx, ry] = gr[g - 1 - i], mx = (lx + rx) / 2, my = (ly + ry) / 2, j = 2 * g - 1 - i;
+      ring[2 * i] = mx + (lx - mx) * GLOW_W; ring[2 * i + 1] = my + (ly - my) * GLOW_W;
+      ring[2 * j] = mx + (rx - mx) * GLOW_W; ring[2 * j + 1] = my + (ry - my) * GLOW_W;
+    }
+  }
+  return { bands, dense, len: total, glow: ring };
 }
+// (U1) The glow round a tail (mockup-comets.png's blurred copies 1.65, 2.4 and 3.4 times as wide at 0.18, 0.09 and 0.05):
+// one band GLOW_W times as wide at GLOW_O of its head's band's brightness, under its bands.
+export const GLOW_W = 2.4, GLOW_O = 0.16;
 /** The dots option: dots every DOT_GAP back from the head along DENSE, growing toward it (W the tail's width
  * at the head): [{x, y, r, o}], the head's first. */
 export function dotsOf(dense, w) {
@@ -155,8 +186,14 @@ export function isRoot(pr, byId) {
 // pointing or picking dims nothing), rest (off: idle agents stay on their last file), own (part B2's), sizes
 // (off: all comets one size).
 // (A2b) lines: the lines from the Inspector's comet list to the comets (main.js linePlan; the settings window's row is part P's).
-export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
-export const tries = v => Object.fromEntries(TRY.map(k => [k, !(v && typeof v === "object" && v[k] === false)]));
+// (U1) thick: thick tails (thickAt; off: they thin from the head, widthAt).
+// (U1) glow: a soft glow round each tail (tailOf's glow, GLOW_W and GLOW_O); the one switch off at first (TRY_OFF: on
+// f2000 at fit it took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
+export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick", "glow"];
+export const TRY_OFF = ["glow"];
+/** Whether Try switch K is on in shared comet.try's value T: a missing key on, but TRY_OFF's off. */
+export const tryOn = (t, k) => { const v = t && typeof t === "object" ? t[k] : undefined; return TRY_OFF.includes(k) ? v === true : v !== false; };
+export const tries = v => Object.fromEntries(TRY.map(k => [k, tryOn(v, k)]));
 /** With the wrappers switch off: each running wrapper of PIC (touched no file itself; not an agent, a terminal's
  * shell or an agent's own shell; not from outside) that has a descendant with a file → that descendant's last
  * file (the newest one's): the wrapper's comet sits there, without a tail. id → path. */
@@ -309,7 +346,7 @@ export function lay(L, pic, visible = null) {
     const own = visible?.own?.get?.(c.id) ?? null;
     c.own = own && own.count > 0 ? own : null;
     const pts = c.pts ?? [];
-    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw) : null;
+    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow) : null;
     // The way it's heading: its tail's last stretch.
     const d = c.tail?.dense, a = d && d[Math.max(0, d.length - 4)], b = d && d[d.length - 1];
     c.dir = a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.5 ? [b.x - a.x, b.y - a.y] : null;

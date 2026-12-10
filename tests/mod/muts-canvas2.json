@@ -38,14 +38,14 @@
  [
   "A6 a file's name past its box",
   "draw.js",
-  "    if (room >= Math.min(tw, FIT_CHARS * s * 0.6) - 1e-9) files.push(",
-  "    files.push("
+  "w: inside ? Math.min(room, tw) : Math.min(tw, L.w * z - nx)",
+  "w: inside ? tw : Math.min(tw, L.w * z - nx)"
  ],
  [
   "A7 titles cover files' names",
   "draw.js",
-  "    if (S.put({ x, y, w: Math.min(room, tw), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });",
-  "    out.titles.set(c.id, { s, x, y, room });"
+  "    const w = S.widest({ x, y, w: room >= least - 1e-9 ? Math.min(room, tw) : Math.min(tw, L.w * z - x), h: s * 1.25 }, least);",
+  "    const w = spots().widest({ x, y, w: room >= least - 1e-9 ? Math.min(room, tw) : Math.min(tw, L.w * z - x), h: s * 1.25 }, least);"
  ],
  [
   "A8 no pill for comets far out",

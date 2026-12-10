@@ -1,0 +1,242 @@
+[
+ [
+  "comment only (must survive)",
+  "main.js",
+  "// (U1) A pointer event's number, or D when Herdr didn't give one.",
+  "// (U1) A pointer event's number, or D when Herdr didn't give it."
+ ],
+ [
+  "U1 a row's time wraps again (a fixed box)",
+  "draw.js",
+  ".child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))",
+  ".child(div().flex_none().w(44 * U).text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))"
+ ],
+ [
+  "U2 a pane's lines under its Inspector",
+  "main.js",
+  "if (this.over) map = map.child(this.over).child(this.lines);",
+  "if (this.over) map = map.child(this.lines).child(this.over);"
+ ],
+ [
+  "U3 a line out of view may end beside the Inspector's side",
+  "main.js",
+  "most = Math.max(x0 + inset, x1 - Math.max(inset, Math.abs(s.y - y)));",
+  "most = x1 - inset;"
+ ],
+ [
+  "U4 the drag the wrong way",
+  "main.js",
+  "d.w0 - (fin(e.position?.x, d.x) - d.x) / (this.zoom || 1)",
+  "d.w0 + (fin(e.position?.x, d.x) - d.x) / (this.zoom || 1)"
+ ],
+ [
+  "U5 no 60% bound",
+  "main.js",
+  "const hi = Math.max(1, Math.min(W * INSP_MOST, pane ? this.mapW : W - MAP_MIN - 3 * EDGE));",
+  "const hi = Math.max(1, pane ? this.mapW : W - MAP_MIN - 3 * EDGE);"
+ ],
+ [
+  "U6 the width not kept per form (the layout's always)",
+  "main.js",
+  "    setShared(`comet.insp.${this.form}`, w === null ? rest : { ...rest, w });",
+  "    setShared(`comet.insp.layout`, w === null ? rest : { ...rest, w });"
+ ],
+ [
+  "U7 a double-click doesn't give the default width back",
+  "main.js",
+  "if (fin(e?.click_count) >= 2) {",
+  "if (fin(e?.click_count) >= 3) {"
+ ],
+ [
+  "U8 a move with no button held doesn't end the drag",
+  "main.js",
+  "    if (!e?.pressed_button) { this.edgeUp(cx); return; }\n",
+  ""
+ ],
+ [
+  "U9 the edge's, chevron's and tab's hovers dropped at a refresh",
+  "main.js",
+  "      for (const x of this.inspShown() ? [\"insp-edge\", \"insp-fold\"] : [\"insp-tab\"]) ids.add(x);\n",
+  ""
+ ],
+ [
+  "U10 the chevron doesn't fold it",
+  "draw.js",
+  "4, on, cx))\n        .on_mouse_down(\"left\", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.hideInsp(cx)));",
+  "4, on, cx))\n        .on_mouse_down(\"left\", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.press(cx)));"
+ ],
+ [
+  "U11 no tab while it's folded",
+  "main.js",
+  "if (!io && this.state !== \"none\") map = map.child(inspTab(this.act));",
+  "if (false) map = map.child(inspTab(this.act));"
+ ],
+ [
+  "U12 the edge's number from the formatter again (\"5,000\")",
+  "main.js",
+  "const fin = (v, d = 0) => typeof v === \"number\" && Number.isFinite(v) ? v : d;",
+  "const fin = (v, d = 0) => num(v ?? d);"
+ ],
+ [
+  "U13 thick tails never made (the switch ignored)",
+  "comets.js",
+  "tailOf(pts, c.tw, T.thick, T.glow)",
+  "tailOf(pts, c.tw, false, T.glow)"
+ ],
+ [
+  "U14 no floor on screen",
+  "draw.js",
+  "if (!thick || b.wmin * z >= THICK_MIN) for",
+  "if (true) for"
+ ],
+ [
+  "U15 the floor skipped by the band's width in layout px",
+  "draw.js",
+  "if (!thick || b.wmin * z >= THICK_MIN) for",
+  "if (!thick || b.wmin >= THICK_MIN) for"
+ ],
+ [
+  "U16 a thick tail holds too little of its width",
+  "comets.js",
+  "THICK_MID = 0.86,",
+  "THICK_MID = 0.5,"
+ ],
+ [
+  "U17 launch arcs as bright as before",
+  "comets.js",
+  "ARC_LIT = 0.3,",
+  "ARC_LIT = 0.6,"
+ ],
+ [
+  "U18 the hovered row's line not brighter",
+  "main.js",
+  "const me = hot !== null && hot === String(p.id),",
+  "const me = false,"
+ ],
+ [
+  "U19 no word for a comet on one box",
+  "main.js",
+  "found.pts?.length === 1) h.text +=",
+  "found.pts?.length === 0) h.text +="
+ ],
+ [
+  "U20 the lines as wide as before",
+  "main.js",
+  "export const LINE_W = 1,",
+  "export const LINE_W = 1.3 * U,"
+ ],
+ [
+  "U21 a row's names never drawn",
+  "main.js",
+  "    if (names) kids.push(...names.els);\n",
+  ""
+ ],
+ [
+  "U22 a row's names cover each other",
+  "draw.js",
+  ".find(q => q.y >= room.y0 && q.y + q.h <= room.y1 && !hits(q));",
+  ".find(q => q.y >= room.y0 && q.y + q.h <= room.y1);"
+ ],
+ [
+  "U23 no cap on a row's names",
+  "main.js",
+  "export const ROW_NAMES = 30;",
+  "export const ROW_NAMES = 1000;"
+ ],
+ [
+  "U24 a row's names oldest first",
+  "main.js",
+  "[...pr.files].sort((a, b) => (b[2] ?? 0) - (a[2] ?? 0))",
+  "[...pr.files].sort((a, b) => (a[2] ?? 0) - (b[2] ?? 0))"
+ ],
+ [
+  "U25 a row's names past the pane's Inspector",
+  "main.js",
+  "x1: pane ? cv.w - (this.paneInsp() ? Math.min(cv.w, this.paneInspW()) : 0) : ox + cv.w",
+  "x1: pane ? cv.w : ox + cv.w"
+ ],
+ [
+  "U27 (A) a name its box doesn't hold never runs on past it",
+  "draw.js",
+  "    if (!inside && far >= FAR_NAMES) continue;",
+  "    if (!inside) continue;"
+ ],
+ [
+  "U28 (A) names cover comets' heads",
+  "draw.js",
+  "S.block({ x: c.x * z - r, y: c.y * z - r, w: 2 * r, h: 2 * r });",
+  ""
+ ],
+ [
+  "U29 (A) no cap on the names running on",
+  "draw.js",
+  "export const FAR_NAMES = 40;",
+  "export const FAR_NAMES = 4000;"
+ ],
+ [
+  "U30 (A) a name runs on past the map's bottom",
+  "draw.js",
+  "    if (!inside && ny + s * 1.25 > L.h * z) continue;",
+  ""
+ ],
+ [
+  "U31 (A) a folder's title never runs on past it",
+  "draw.js",
+  "Math.min(room, tw) : Math.min(tw, L.w * z - x), h: s * 1.25 }, least);",
+  "Math.min(room, tw) : 0, h: s * 1.25 }, least);"
+ ],
+ [
+  "U32 (A) a name whole or not at all (never cut to what's free)",
+  "draw.js",
+  "          if (ww < w) w = ww;",
+  "          if (ww < w) return 0;"
+ ],
+ [
+  "U33 (A) the names placed oldest first",
+  "layout.js",
+  "keys[i] = Math.floor((1 - Math.max(0, Math.min(1, all[i].s ?? 0))) * 2147483648)",
+  "keys[i] = Math.floor(Math.max(0, Math.min(1, all[i].s ?? 0)) * 2147483648)"
+ ],
+ [
+  "U34 (A) a name runs on past the map's right edge",
+  "draw.js",
+  "Math.min(tw, L.w * z - nx), h: s * 1.25 }, least);",
+  "tw, h: s * 1.25 }, least);"
+ ],
+ [
+  "U35 (glow) no glow ring",
+  "comets.js",
+  "  if (glow && gl.length >= 2) {",
+  "  if (false && gl.length >= 2) {"
+ ],
+ [
+  "U36 (glow) as wide as the tail",
+  "comets.js",
+  "export const GLOW_W = 2.4, GLOW_O = 0.16;",
+  "export const GLOW_W = 1, GLOW_O = 0.16;"
+ ],
+ [
+  "U37 (glow) on at first",
+  "comets.js",
+  "export const TRY_OFF = [\"glow\"];",
+  "export const TRY_OFF = [];"
+ ],
+ [
+  "U38 (glow) a new picture's same tail builds its glow again",
+  "draw.js",
+  "        if (og && og.z === z && samePoints(before.glow, ring)) g = og;",
+  "        if (false) g = og;"
+ ],
+ [
+  "U40 (glow) Classic leaves it on",
+  "settings.js",
+  "\"lines\", \"thick\", \"glow\"]),",
+  "\"lines\", \"thick\"]),"
+ ],
+ [
+  "U41 (glow) as bright as its band",
+  "comets.js",
+  "export const GLOW_W = 2.4, GLOW_O = 0.16;",
+  "export const GLOW_W = 2.4, GLOW_O = 1;"
+ ]
+]

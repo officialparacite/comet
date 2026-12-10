@@ -35,6 +35,8 @@ export const OTW = 2 * TW + HG, OTH = TH;                                // an o
 export const PITCH = 12 * U, DOT = 5.6 * U;                              // a folded folder's dots
 export const TOP_H = 56 * U, HINT_H = 52 * U, GAP = 16 * U, EDGE = 20 * U; // the window's parts
 export const INSP_W = 398 * U, INSP_MIN = 300 * U, MAP_MIN = 320 * U;
+// (U1) The Inspector dragged by its left edge: 260 px at least, 60% of the monitor's width at most.
+export const INSP_LEAST = 208 * U, INSP_MOST = 0.6;
 // Trails: a dot every 10 px, from 16 px behind the circle.
 export const STEP = 10 * U, HEAD_GAP = 16 * U;
 // Brightness: full at a touch, down to a resting tint over 30 s (DESIGN.md §3).

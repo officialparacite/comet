@@ -17,6 +17,7 @@ import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, C
 import { DEFAULTS } from "./view.js";
 import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
+import { tryOn, TRY_OFF } from "./comets.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
 export const TRAIL_MIN = 2, TRAIL_MAX = 50;
@@ -55,6 +56,10 @@ export const TRY_ROWS = [
   ["sizes", "Sizes by generation", "A comet's size says how far down its family it is (off: all one size)."],
   // (Part P) Drawn by part A2b: comet.try.lines, a missing key on.
   ["lines", "Lines from the Inspector", "A thin line in each comet's hue runs from its row in the Inspector's list to its head on the map (to the map's edge, pointing at it, when it's off screen)."],
+  // (U1) comet.try.thick, a missing key on.
+  ["thick", "Thick tails", "A tail keeps its width for most of its length and thins only toward its end, a few px at the least (off: it thins from its head)."],
+  // (U1) comet.try.glow, off at first (comets.js TRY_OFF): a missing key off.
+  ["glow", "Glow", "A soft glow round each tail, as in the mockup: one wide faint band under it."],
 ];
 export const TRY_KEYS = TRY_ROWS.map(r => r[0]);
 
@@ -63,12 +68,13 @@ export const TRY_KEYS = TRY_ROWS.map(r => r[0]);
 // "custom". The trail's length and the Watch kinds aren't part of one (what's watched costs CPU; a preset is a look).
 // Shipped first, then the owner's own, saved by name into ~/.config/comet/presets.json.
 const preset = (name, about, settings = {}, off = []) => ({ name, about, settings: { ...DEFAULTS, ...settings },
-  try: Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k)])) });
+  try: Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k) && !TRY_OFF.includes(k)])) });
 export const PRESETS = [
   preset("Default", "every setting as it comes, every Try switch on"),
   // (Part P2) The first look had no lines from the Inspector either.
-  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes or lines from the Inspector",
-    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"]),
+  // ((U1) and no thick tails or glow: it had dotted trails.)
+  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, thick tails or glow",
+    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thick", "glow"]),
   preset("Calm", "boxes go after 30 s, no launch arcs, family dimming on, the grid still", { box_life_s: 30, grid_motion: false }, ["arcs"]),
   preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
 ];
@@ -86,7 +92,8 @@ export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.set
 const differs = p => {
   const d = [];
   for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
-  for (const [k, title] of TRY_ROWS) if (!p.try[k]) d.push(`${title.toLowerCase()} off`);
+  // ((U1) Against each switch's own start: the glow is off at first, so a preset with it on says so.)
+  for (const [k, title] of TRY_ROWS) if (p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
   return d.length ? d.join(", ") : "the same as Default";
 };
 // One entry of presets.json as a preset: a value it doesn't hold (or one no row offers) is the default; a Try switch
@@ -97,7 +104,7 @@ const fromFile = e => {
   // ((Fix 2) Its length in characters, as typing counts it: an emoji is one.)
   if (!name || [...name].length > NAME_MAX || reserved(name)) return null;
   const p = { name, saved: true, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.options.some(o => o[0] === s[v.field]) ? s[v.field] : DEFAULTS[v.field]])),
-    try: Object.fromEntries(TRY_KEYS.map(k => [k, t[k] !== false])) };
+    try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])) };
   p.about = differs(p);
   return p;
 };
@@ -196,7 +203,7 @@ export class SettingsWindow {
   current() {
     const a = this.answer, t = shared(TRY), now = t && typeof t === "object" ? t : {};
     return { settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, a && v.field in a ? a[v.field] : DEFAULTS[v.field]])),
-      try: Object.fromEntries(TRY_KEYS.map(k => [k, now[k] !== false])) };
+      try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])) };
   }
   // The preset the values are (the one picked or saved last first); null: custom; undefined: comet-core not read yet.
   presetNow() {
@@ -212,7 +219,7 @@ export class SettingsWindow {
   pick(p, cx) {
     if (this.busy || !this.answer) return;
     this.picked = p.name; this.deleting = null; this.presetWords = null;
-    const tries = () => { const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };
+    const tries = () => { const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };
     const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]);
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
@@ -314,7 +321,7 @@ export class SettingsWindow {
           more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a)] },
       { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first.", local: true,
         rows: TRY_ROWS.map(([key, title, about]) => {
-          const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = now[key] !== false;
+          const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = tryOn(now, key);
           return { id: `try-${key}`, title, about, type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, [key]: !on }) };
         }) },
     ];
