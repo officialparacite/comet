@@ -2196,11 +2196,84 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const e = Math.round(Math.min(cv.w, cv.h) * 0.18), boxOf = s => [opv(s, "left"), opv(s, "top"), opv(s, "w"), opv(s, "h")];
   assert.deepEqual(strips.map(boxOf), [[0, 0, cv.w, e], [0, cv.h - e, cv.w, e], [0, 0, e, cv.h], [cv.w - e, 0, e, cv.h]], "each 18% of the shorter side in, dark at its edge");
   assert.deepEqual(strips.map(s => s.ops.find(o => o[0] === "path")[2].angle), [180, 0, 90, 270], "the top dark at the top, the bottom at the bottom, the left at the left, the right at the right");
-  // Below the map: the grid and the edges first, then the map's layer, then the control.
+  // Below the map: the edges first, the grid over them (its dots show to every edge: the owner's "I want the entire
+  // screen in comet look like grid. But instead the dots are present only in a square"), then the map's layer, then the
+  // control.
   const kids = w.canvasNode().kidsResolved.map(k => S.idOf(k) ?? k.kind);
   assert.deepEqual(kids, ["path", "path", "path", "path", "path", "map-world", "map-zoom"], kids.join());
+  const order = w.canvasNode().kidsResolved.filter(k => k.kind === "path").map(k => opv(k, "path").dash ? "grid" : "edge");
+  assert.deepEqual(order, ["edge", "edge", "edge", "edge", "grid"], `the dots over the darker edges (${order})`);
+  // At every pan and zoom, off the map too, the dots reach every edge of the canvas: rows from the top to the bottom,
+  // each from the left edge to past the right one.
+  for (const v of [{ x: -5000, y: -3000, z: 0.1 }, { x: 37, y: 11, z: 4 }, { x: 20000, y: 9000, z: 0.5 }, { x: -200, y: 400, z: 1.7 }]) {
+    await setView(w, v);
+    const g = gridOf(), path = opv(g, "path"), p = path.dash[0] + path.dash[1], moves = path.calls.filter(k => k[0] === "move_to"), lines = path.calls.filter(k => k[0] === "line_to");
+    assert(moves.length && moves[0][2] < p && moves.at(-1)[2] >= cv.h - p && moves.every(k => k[1] <= p) && lines.every(k => k[1] >= cv.w), `${JSON.stringify(cv.v)}: the dots over the whole canvas`);
+    // (Each row a whole number of dots: its dashes start at its first dot.)
+    assert(lines.every((k, i) => near(((k[1] - moves[i][1]) / p) % 1, 0, 1e-6) || near(((k[1] - moves[i][1]) / p) % 1, 1, 1e-6)), "rows of whole dots");
+  }
   noErrors(w);
-  pass("the dot grid: one path of dashed 2.2 px dots in #1d3026 over the canvas, 26 px apart at 100%, thinned or filled in by twos (18 to 36 px apart), on the canvas's own spots so it moves and zooms with the map; the darker edges four straight gradients; the map's layer above them, the control on top");
+  pass("the dot grid: one path of dashed 2.2 px dots in #1d3026 over the canvas, 26 px apart at 100%, thinned or filled in by twos (18 to 36 px apart), on the canvas's own spots so it moves and zooms with the map, reaching every edge at every pan and zoom (rows of whole dots); the darker edges four straight gradients under the dots; the map's layer above them, the control on top");
+}
+{
+  // Moving dots (settings' grid_motion, off by default; the owner: "Option to animate the dots in setting like it's in
+  // space"): the grid in four interleaved quarters, each an id'd path whose opacity Herdr eases (a 500 ms transition)
+  // to the next of its levels every 2 s; one canvas draw per step and nothing else; no timer while the monitor is off
+  // screen, and back on screen it starts again; off again, the one still path.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), cv = m.canvas, C = w.mod.canvas;
+  const quarters = () => w.canvasNode().kidsResolved.filter(k => String(S.idOf(k) ?? "").startsWith("map-grid-"));
+  // (The steps: the twinkle's step moving on, looked at every 250 ms.)
+  let stepCount = 0;
+  const was = { tw: cv.tw };
+  const watchTw = () => { if (cv.tw !== was.tw) { stepCount++; was.tw = cv.tw; } };
+  const stepsOver = async ms => { const n0 = stepCount; for (let t = 0; t < ms; t += 250) { await w.frame(250); watchTw(); } return stepCount - n0; };
+  assert(!quarters().length && w.canvasNode().kidsResolved.filter(k => k.kind === "path" && opv(k, "path").dash).length === 1, "off by default: one still path");
+  assert(await stepsOver(4000) === 0 && !cv.twinkling, "still dots: no step and no timer while idle");
+  w.core.settings.grid_motion = true;
+  S.setShared("comet.settings.at", Date.now());
+  await w.frame(50);
+  await w.frame(50);
+  let q = quarters();
+  assert.equal(q.length, 4, "on: four quarters");
+  const p = C.gridOf(cv.v).p;
+  for (const [g, n] of q.entries()) {
+    const path = opv(n, "path"), moves = path.calls.filter(k => k[0] === "move_to");
+    assert.equal(S.idOf(n), `map-grid-${g}`);
+    assert(near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], 2 * p, 1e-6), `quarter ${g}: every other dot`);
+    assert(moves.every((k, i) => !i || near(k[2] - moves[i - 1][2], 2 * p, 1e-6)), `quarter ${g}: every other row`);
+    const tr = n.ops.find(o => o[0] === "transition");
+    assert(tr && tr[1] === "opacity" && tr[2].duration === 500, `quarter ${g}: its opacity eased natively (${JSON.stringify(tr)})`);
+  }
+  // (Together the four are the still grid's dots: rows y0 and y0 + p, dots x0 and x0 + p.)
+  const ys = q.map(n => opv(n, "path").calls.find(k => k[0] === "move_to")[2]), xs = q.map(n => opv(n, "path").calls.find(k => k[0] === "move_to")[1]);
+  assert(near(ys[2] - ys[0], p, 1e-6) && near(ys[1], ys[0], 1e-9) && near(xs[1] - xs[0], p, 1e-6) && near(xs[3] - xs[2], p, 1e-6), "the four together: the whole grid");
+  const levels = () => quarters().map(n => opv(n, "opacity"));
+  const before = levels();
+  const n = await stepsOver(4000);
+  assert(n === 2, `a step each 2 s (${n} in 4 s)`);
+  assert.notDeepEqual(levels(), before, "the quarters' levels moved on");
+  // Off screen (the window hidden): the timer ends, nothing draws; back on screen it starts again.
+  w.h.win = { ...(w.h.win ?? {}), visible: false };
+  await w.frame(2100);
+  watchTw();
+  assert.equal(await stepsOver(6000), 0, "off screen: no step");
+  assert(!cv.twinkling, "no timer waiting while off screen");
+  w.h.win = { ...(w.h.win ?? {}), visible: true };
+  S.call(w.root, "event", cx => cv.redraw({ canvas: true }, cx));
+  await w.frame(10);
+  assert(cv.twinkling, "back on screen: the timer again");
+  // Off again: one still path, and the timer lets go.
+  w.core.settings.grid_motion = false;
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(50);
+  await w.frame(50);
+  assert(!quarters().length && w.canvasNode().kidsResolved.filter(k => k.kind === "path" && opv(k, "path").dash).length === 1, "off again: one still path");
+  await w.frame(2100);
+  watchTw();
+  assert(await stepsOver(4000) === 0 && !cv.twinkling, "off again: no step and no timer");
+  noErrors(w);
+  pass("moving dots (grid_motion): off by default (one still path, no draw while idle); on, four interleaved quarters (every other row and dot), each id'd, its opacity eased natively over 500 ms to its next level every 2 s, one canvas draw a step and nothing else; off screen no timer and no draw, back on screen it starts again; off again, the one still path");
 }
 {
   // Built for the view and half a view around it: parts past that aren't drawn at all; a move within it draws the

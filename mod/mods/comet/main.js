@@ -235,6 +235,7 @@ export class Monitor {
     const relay = this.pic && ["box_life_s", "places", "rank"].some(k => JSON.parse(before)[k] !== this.filters.settings[k]);
     if (relay) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
     if (style !== this.trailStyle) { this.trailStyle = style; this.canvas.redraw({ comets: true }, cx); }
+    if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);
   }
   // The loop for the space shown, when there's one to ask for and none runs for this generation.
   startLoop(cx) {
@@ -919,7 +920,11 @@ export class Monitor {
     });
     return el;
   }
-  drawMap(_cx, part) {
+  // (Moving dots: settings' grid_motion, off by default; the monitor off screen: its window hidden, a pane's tab not shown.)
+  motion() { return this.filters?.settings?.grid_motion === true; }
+  offScreen() { return hostWindow()?.visible === false || !this.nav.onScreen(); }
+  drawMap(cx, part) {
+    this.canvas.twinkle(cx);
     const L = this.L;
     let body = null;
     // (No mark: only the dot grid.)

@@ -155,12 +155,31 @@ export function gridOf(v) {
   for (let i = 0; i < 24 && s * v.z >= GRID_MAX; i++) s /= 2;
   return { s, p: s * v.z };
 }
-export function gridEl(v, w, h) {
+// Moving dots (settings' grid_motion, off by default; the owner: "like it's in space"), a slow twinkle that costs
+// almost nothing: the grid in TWINKLE interleaved quarters (every other row, every other dot), each its own path with
+// an id whose opacity Herdr eases natively toward a new target (a transition of TWINKLE_FADE) that a timer sets every
+// TWINKLE_MS; no JavaScript between, and no timer at all while the monitor isn't on screen (Canvas.twinkle). Herdr
+// paints window frames only while a fade runs (a quarter of the time), none between. TW: the timer's step (null:
+// still dots, the one path).
+export const TWINKLE = 4, TWINKLE_MS = 2000, TWINKLE_FADE = 500, TWINKLE_O = [1, 0.4, 0.75, 0.25];
+export function gridEl(v, w, h, tw = null) {
   const { s, p } = gridOf(v), d = GRID_DOT;
   const x0 = (Math.ceil(v.x / s) * s - v.x) * v.z, y0 = (Math.ceil(v.y / s) * s - v.y) * v.z;
-  let path = PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;
-  for (let y = y0; y <= h + d / 2; y += p, rows++) path = path.move_to(x0 - d / 2, y).line_to(w + d, y);
-  return (rows ? window.paint_path(path.build(), GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);
+  // (Each row a whole number of dots long, so a row's dashes start where its first dot is, whatever came before.)
+  const row = (path, x, y, step) => path.move_to(x - d / 2, y).line_to(x - d / 2 + Math.max(1, Math.ceil((w + d - x + d / 2) / step)) * step, y);
+  if (tw == null) {
+    let path = PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;
+    for (let y = y0; y <= h + d / 2; y += p, rows++) path = row(path, x0, y, p);
+    return (rows ? window.paint_path(path.build(), GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);
+  }
+  const out = [];
+  for (let g = 0; g < TWINKLE; g++) {
+    let path = PathBuilder.stroke(d).dash_array([d, 2 * p - d]), rows = 0;
+    for (let y = y0 + (g >> 1) * p; y <= h + d / 2; y += 2 * p, rows++) path = row(path, x0 + (g & 1) * p, y, 2 * p);
+    if (rows) out.push(window.paint_path(path.build(), GRID_COLOR).id(`map-grid-${g}`).absolute().left(0).top(0).w(w).h(h)
+      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition("opacity", { duration: TWINKLE_FADE, easing: "ease-in-out" }));
+  }
+  return out;
 }
 // The darker edges: four strips, each a straight gradient from dark at the edge to clear.
 export function edgesEl(w, h) {
@@ -214,6 +233,22 @@ export class Canvas {
     // folder's files coming in, a level of the nesting opening) is fitted again; null once he has.
     this.fitted = null;
     this.act = { hover: m.act.hover, press: m.act.press, button: (id, cx) => this.button(id, cx) };
+    // (Moving dots) the twinkle's step, and whether its timer waits.
+    this.tw = 0;
+    this.twinkling = false;
+  }
+  // The canvas drawn (MapPart's render) with moving dots on: the next step in TWINKLE_MS, one timer at a time, and only
+  // while the monitor is on screen (its window shown; a pane, its tab shown): off screen the timer ends without a draw,
+  // and the next draw back on screen starts it again.
+  twinkle(cx) {
+    if (this.twinkling || !cx?.timer || !this.m.motion?.() || this.m.closed || this.m.offScreen?.()) return;
+    this.twinkling = true;
+    cx.timer.after(TWINKLE_MS, cx => {
+      this.twinkling = false;
+      if (this.m.closed || !this.m.motion?.() || this.m.offScreen?.()) return;
+      this.tw = (this.tw + 1) % TWINKLE_O.length;
+      this.redraw({ canvas: true }, cx);
+    });
   }
   storeNow() { const id = this.m.space?.id; return id ? `comet.view.${id}.${this.form}` : null; }
 
@@ -604,7 +639,8 @@ export class Canvas {
       .on_pinch((e, cx) => this.pinch(e, cx));
     if (this.drag) el = el.on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
     if (this.drag?.moving) el = el.cursor_grabbing();
-    if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));
+    // (The darker edges under the dots: the dots show to every edge of the canvas, the owner's "entire screen".)
+    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); }
     if (L && part?.world) {
       let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);
       // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's
