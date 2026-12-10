@@ -31,7 +31,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
 import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX, headQ } from "./draw.js";
-import { Canvas, KMIN, HOLD_MS } from "./canvas.js";
+import { Canvas, KMIN, HOLD_MS, FRAME_MS } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -81,6 +81,9 @@ class NestPart extends Part { static draw = "drawNest"; }
 // (B1) The mark's space list and "Dock where?": a menu under its button, over the map.
 class MenuPart extends Part { static draw = "drawMenu"; }
 class OverPart extends Part { static draw = "drawOver"; }
+// (F3) The Inspector beside the map (the layout's, a wide pane's): a part of its own, so a drag of its edge redraws it at
+// the new width without the whole window drawn again.
+class SidePart extends Part { static draw = "drawSide"; }
 // (Part B2) The kind chips' menu (e), above everything, under the chips.
 class KindsPart extends Part { static draw = "drawKinds"; }
 // The strip's half of the trails' ties (canvas.js tieEls): it moves with the canvas's view.
@@ -208,6 +211,7 @@ export class Monitor {
     this.menuPart = cx.new(MenuPart, { key: this.pk });
     // (A pane's Inspector comes over the map: a part of its own that holds it while it shows.)
     this.over = this.form === "pane" ? cx.new(OverPart, { key: this.pk }) : null;
+    this.side = cx.new(SidePart, { key: this.pk });
     this.lines = cx.new(LinesPart, { key: this.pk });
     this.kinds = cx.new(KindsPart, { key: this.pk });
     // The keyboard: Herdr gives it to the window after a layout switch, so
@@ -1139,6 +1143,8 @@ export class Monitor {
     if (!this.paneInsp()) return div().id("comet-insp-none").absolute().right(0).top(0).size(0);
     return div().id("comet-insp").absolute().right(0).top(0).h_full().w(this.paneInspW()).child(this.insp);
   }
+  // (F3) The Inspector beside the map, at its width now (a drag of its edge going on: the copy's).
+  drawSide(_cx) { this.sideW = this.inspW(); return div().id("comet-insp").flex_none().w(this.sideW).h_full().child(this.insp); }
   drawNest(_cx) {
     const plan = this.L ? this.canvas.corners().nest : null;
     if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
@@ -1251,17 +1257,22 @@ export class Monitor {
     const hi = Math.max(1, Math.min(W * INSP_MOST, pane ? this.mapW : W - MAP_MIN - this.besideEdges()));
     return { lo: Math.min(INSP_LEAST, hi), hi };
   }
-  inspWant() { const w = this.inspState().w; return Number.isFinite(w) && w > 0 ? w : null; }
+  inspWant() { if (this.edge) return this.edge.w; const w = this.inspState().w; return Number.isFinite(w) && w > 0 ? w : null; }
   // (U1) What the body keeps beside an Inspector laid out beside the map: the layout's edges and gap, a wide pane's.
   besideEdges() { return this.form === "pane" ? 2 * PANE_EDGE + GAP : 3 * EDGE; }
-  // (U1) Its left edge: a press starts a drag (the width follows the pointer, within its bounds, kept in shared
-  // comet.insp.<form> as it goes, so the map, the lines and the pane's controls follow); a double-click gives the
+  // (U1) Its left edge: a press starts a drag (the width follows the pointer, within its bounds); a double-click gives the
   // default width back. The drag ends at the release, or at a move with no button held (a release Herdr never told).
+  // (F3, review 7) While it goes on, the width is the copy's (this.edge.w, inspWant), drawn at most once a frame
+  // (edgeDraw): the Inspector's part, the lines, a pane's corner controls; in the layout and a wide pane the map's area
+  // follows and the canvas alone is resized (mapSized), pictures waiting as during a drag of the map (canvas.js busy).
+  // At the release the width is written once to shared comet.insp.<form> (each shared write draws every mod in the
+  // window again), the map laid out once for its new width, a held picture taken (edgeUp).
   edgeDown(e, cx) {
     cx.stop_propagation();
     this.claim(cx);
     if (fin(e?.click_count) >= 2) { this.edge = null; this.setInspW(null, cx); this.say("The Inspector's default width", cx); return; }
-    this.edge = { x: fin(e?.position?.x), w0: this.paneInsp() ? this.paneInspW() : this.inspW() };
+    const w0 = this.paneInsp() ? this.paneInspW() : this.inspW();
+    this.edge = { x: fin(e?.position?.x), w0, w: w0, moved: false, wait: false, later: false, size: null };
     this.insp.set_props({ key: this.pk });
   }
   edgeMove(e, cx) {
@@ -1269,17 +1280,48 @@ export class Monitor {
     if (!d) return;
     if (!e?.pressed_button) { this.edgeUp(cx); return; }
     const b = this.inspBounds(), w = Math.round(Math.max(b.lo, Math.min(b.hi, d.w0 - (fin(e.position?.x, d.x) - d.x) / (this.zoom || 1))));
-    if (w !== this.inspWant()) this.setInspW(w, cx);
+    if (w === d.w) return;
+    d.w = w;
+    d.moved = true;
+    this.edgeDraw(cx);
   }
-  edgeUp(cx) { if (!this.edge) return; this.edge = null; this.insp.set_props({ key: this.pk }); this.showHint(true); }
+  // (F3) The drag's width drawn: at once when nothing was drawn for it in the last FRAME_MS, else once that frame ends.
+  edgeDraw(cx) {
+    const d = this.edge;
+    if (!d) return;
+    if (d.wait) { d.later = true; return; }
+    d.wait = true;
+    d.later = false;
+    this.inspSized(cx);
+    cx?.timer?.after(FRAME_MS, cx => { d.wait = false; if (this.edge === d && d.later && !this.closed) this.edgeDraw(cx); });
+  }
+  edgeUp(cx) {
+    const d = this.edge;
+    if (!d) return;
+    this.edge = null;
+    // (F3) The width the drag left written once; the map laid out once for its new width (the canvas's size Herdr told
+    // during the drag); a pane's view kept on the map in what its Inspector leaves, the comet followed back to its
+    // middle; a picture held meanwhile taken.
+    if (d.moved) { const { w: _was, ...rest } = this.inspState(); setShared(`comet.insp.${this.form}`, { ...rest, w: d.w }); }
+    this.inspSized(cx);
+    if (d.size) this.mapSized(d.size, cx);
+    this.canvas.sizeLet(cx);
+    if (this.paneInsp()) this.canvas.cutMoved(cx);
+    this.gestureOver(cx);
+    this.showHint(true);
+  }
   setInspW(w, cx) {
     const { w: _was, ...rest } = this.inspState();
     setShared(`comet.insp.${this.form}`, w === null ? rest : { ...rest, w });
-    this.over?.set_props({ key: this.pk });
+    this.inspSized(cx);
+    if (this.paneInsp()) this.canvas.cutMoved(cx);
+  }
+  // The Inspector drawn at its width now: its part (over the map in a narrow pane, beside it otherwise), its rows and
+  // lines, and a pane's corner controls, which share what it leaves of the map (canvas.js corners(), seen()).
+  inspSized(cx) {
+    if (this.form === "pane" && !this.paneWide()) this.over?.set_props({ key: this.pk }); else this.side.set_props({ key: this.pk });
     this.refresh({ top: true, insp: true }, cx);
-    // (A pane's corner controls share what its Inspector leaves of the map: canvas.js corners(); (F3) so does what
-    // centers the view: canvas.js seen().)
-    if (this.paneInsp()) { this.canvas.redraw({ canvas: true }, cx); this.fixedParts(); this.canvas.cutMoved(cx); }
+    if (this.paneInsp()) { this.canvas.redraw({ canvas: true }, cx); this.fixedParts(); }
   }
 
   sized(size, cx) {
@@ -1288,7 +1330,7 @@ export class Monitor {
     this.zoom = z;
     this.winW = w;
     this.winH = Number(size.height) / z;
-    if (Math.abs(old - w) > 0.5) { cx.notify(); this.refresh({ top: true, insp: true, hint: true }, cx); }
+    if (Math.abs(old - w) > 0.5) { cx.notify(); this.side.set_props({ key: this.pk }); this.refresh({ top: true, insp: true, hint: true }, cx); }
     // ((U1) A pane as wide as PANE_SIDE or no longer: its Inspector beside the map or over it, its lines with it.)
     if (this.form === "pane" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); }
     // (A2b) Taller or shorter: how many of the comet list's rows fit, and where the lines go.
@@ -1300,6 +1342,8 @@ export class Monitor {
   // and by its own element: the same size, whichever Herdr tells first; after the layout, so the canvas weighs the
   // map's shape as laid out for this width).
   mapSized(size, cx) {
+    // ((F3) A drag of the Inspector's edge going on: the canvas alone resized, the map laid out once at the release.)
+    if (this.edge) { this.edge.size = size; this.canvas.sized(size, cx); return; }
     const z = Number(hostSettings()?.zoom) || 1, w = size.width / z;
     if (Math.abs(w - this.mapW) >= 1) {
       this.mapW = w;
@@ -1373,6 +1417,8 @@ export class Monitor {
     // they leave it at its rows' dots across its left padding (under it they seemed to start at its left edge).
     if (this.over && !wide) map = map.child(this.over).child(this.lines);
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
+    // ((F3) The Inspector beside the map at a width changed elsewhere (another copy's write, a size): its part drawn again.)
+    if (io && (!pane || wide) && this.sideW !== undefined && this.sideW !== this.inspW()) cx.timer.after(0, () => this.side.set_props({ key: this.pk }));
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
       .on_mouse_down("left", (_e, cx) => { if (this.nav.chord) { this.nav.chord = null; this.showHint(true); } if (this.menu && !this.keepMenu) this.closeMenu(cx); this.keepMenu = false; this.claim(cx); })
@@ -1383,7 +1429,7 @@ export class Monitor {
       ? div().id("comet-body").flex_1().min_h(0).w_full().flex().overflow_hidden().px(PANE_EDGE).py(PANE_EDGE).on_mouse_down("left", (_e, cx) => this.press(cx)).child(col)
       : h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().gap(GAP).px(pane ? PANE_EDGE : EDGE).py(pane ? PANE_EDGE : GAP).on_mouse_down("left", (_e, cx) => this.press(cx))
         // (A2b) With the Inspector, the lines from its list to the comets, over the map and the gap to it.
-        .child(col).when(io, el => el.child(div().id("comet-insp").flex_none().w(this.inspW()).h_full().child(this.insp)).child(this.lines));
+        .child(col).when(io, el => el.child(this.side).child(this.lines));
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart);
   }
 }

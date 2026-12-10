@@ -315,7 +315,8 @@ export class Canvas {
   }
   // (LAG) Whether a gesture goes on (main.js holds a new picture meanwhile): a drag of the view, or a wheel or pinch
   // step HOLD_MS ago or less.
-  busy() { return this.dragging() || Date.now() - this.stepAt < HOLD_MS; }
+  // ((F3) And while the Inspector's edge is dragged: main.js edgeUp takes a held picture.)
+  busy() { return this.dragging() || Boolean(this.m.edge) || Date.now() - this.stepAt < HOLD_MS; }
   // (LAG) Whether a drag of the view goes on (the press has moved it): the Inspector's lines are hidden meanwhile.
   dragging() { return Boolean(this.drag?.moving); }
   // The canvas drawn (MapPart's render) with moving dots on: the next step in TWINKLE_MS, one timer at a time, and only
@@ -413,6 +414,19 @@ export class Canvas {
     const shape = this.offShape(this.m.L, w, h);
     this.w = w;
     this.h = h;
+    // ((F3) The Inspector's edge dragged: the canvas alone, its view kept on the map and the world drawn again only past
+    // what it built; laid out, fitted and followed once at the release, sizeLet.)
+    if (this.m.edge) {
+      this.later = true;
+      const L = this.m.L;
+      if (L) this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, this.seen(), h)) }, L, this.seen(), h);
+      const world = !this.region || !holds(this.region, regionOf(this.v, w, h, 0));
+      if (world) this.region = regionOf(this.v, w, h, this.zooming ? 0 : MARGIN);
+      this.redraw({ canvas: true, world }, cx);
+      this.m.fixedParts?.();
+      this.rehit(cx);
+      return;
+    }
     // (A canvas of another shape: the map laid out for it.)
     if (shape && this.m.pic) { this.m.relayout(); this.m.refresh({ map: true }, cx); return; }
     const L = this.m.L;
@@ -697,6 +711,17 @@ export class Canvas {
   // (dragged or not). Fit, the least zoom, + and - around the middle, a pick's and j/k's focus, follow's middle and
   // what's kept of the map in view use it; what's drawn (the region) is still the whole canvas.
   seen() { return Math.max(1, this.w - this.inspCut()); }
+  // (F3) The Inspector's edge let go after the canvas was resized during its drag (sized): laid out again for the shape
+  // when it's off it, a fitted view fitted again, the comet followed back to the middle; once.
+  sizeLet(cx) {
+    if (!this.later) return false;
+    this.later = false;
+    const L = this.m.L;
+    if (!L || !(this.w > 0 && this.h > 0)) return false;
+    if (this.offShape(L, this.w, this.h) && this.m.pic) { this.m.relayout(); this.m.refresh({ map: true }, cx); return true; }
+    if (this.fresh || this.fitted) { const moved = this.set(fitView(L, this.seen(), this.h), cx); this.fresh = false; this.fitted = { w: L.w, h: L.h }; return this.chase(cx) || moved; }
+    return this.chase(cx);
+  }
   // (F3) What a pane's Inspector covers of the map changed (it came or went, its edge was let go): the view stays where it
   // is (a click that brings the Inspector moves nothing) but on the map in the part in view, and the comet followed comes
   // back to that part's middle.
