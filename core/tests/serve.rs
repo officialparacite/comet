@@ -583,9 +583,11 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     assert!(t.elapsed() < Duration::from_secs(3), "answered at once: {:?}", t.elapsed());
     std::thread::sleep(Duration::from_millis(500));
     assert!(!f.run.join("user/want").exists(), "execs never starts the watcher");
-    // A comet view: the watcher is wanted, and its events come.
-    f.next(&["--wait", "5"]);
-    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    // The space's monitor open (until close, however long the checks take
+    // under load): the watcher is wanted, and its events come.
+    let opened = f.run_ok(&["open", "--space", "sp1"]).unwrap();
+    assert_eq!(opened["kind"], "open", "{opened}");
+    wait_for("the want file", Duration::from_secs(5), || f.run.join("user/want").exists());
     let shell_start = f.shell_start;
     let hello = line(f.seq(), SHELL, 1, shell_start, "/bin/zsh", json!({"lookup": {"source_dir": {"path": "/"}}}));
     f.watcher("events.pipe", &[hello]);
@@ -623,6 +625,14 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let again = f.run_ok(&["execs", "--after", "0"]).unwrap();
     assert_eq!(again["execs"][0]["pid"], 4400, "{again}");
     assert!(!again.to_string().contains("secret3"), "{again}");
+    // The monitor closed: the space's record goes, its execs with it, and the
+    // watcher isn't wanted: none listed, every one after N counted.
+    f.run_ok(&["close", "--space", "sp1"]).unwrap();
+    wait_for("the watcher let go", Duration::from_secs(5), || f.run_ok(&["execs"]).unwrap()["watching"] == false);
+    let closed = f.run_ok(&["execs", "--after", "0"]).unwrap();
+    assert_eq!((&closed["execs"], closed["skipped"].as_u64(), closed["seq"].as_u64()), (&json!([]), Some(1), Some(1)), "{closed}");
+    let none = f.run_ok(&["execs", "--after", "1"]).unwrap();
+    assert_eq!((none["skipped"].as_u64(), none["seq"].as_u64()), (Some(0), Some(1)), "{none}");
     // Bad words: refused; --since is gone.
     for bad in [&["execs", "--after", "soon"][..], &["execs", "--after", "-1"], &["execs", "--since", "5"]] {
         let (ok, e) = f.run(bad);
