@@ -4215,6 +4215,13 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
     if (small) assert(opv(chipIcon(), "src") === "mods/comet/icons/terminal.svg" && words === "", `${say}: the tracking chip at its icon and ✕ (${JSON.stringify(words)})`);
     else assert(!chipIcon() && words.startsWith("tracking"), `${say}: the tracking chip keeps its words (${JSON.stringify(words)})`);
   }
+  // (A search kept: its open field is its own width, as before; the chip keeps its words while a pane's buttons can
+  // still give way.)
+  S.call(w.root, "event", cx => { m.filters.find = "cargo"; m.filters.good = "cargo"; m.filters.changed(null, cx); });
+  await w.resize(600, 900);
+  assert(!chipIcon() && text(w.byId("top-track")).startsWith("tracking") && w.byId("top-gear"), `600 px, a search kept: the tracking chip keeps its words, a pane's buttons not all gone (${w.ids(x => x.startsWith("top-"))})`);
+  S.call(w.root, "event", cx => { m.filters.find = ""; m.filters.good = ""; m.filters.changed(null, cx); });
+  await w.resize(300, 900);
   await w.resize(300, 900);
   await w.hover("top-track");
   assert(text(w.byId("comet-hint")).startsWith("Tracking &1 kiro"), `the icon's words on the hint line (cut to the pane): ${text(w.byId("comet-hint"))}`);

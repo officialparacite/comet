@@ -629,8 +629,10 @@ export function topBar(T, act) {
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
   // (Merge 4) Narrower still (a pane under about 330 px while tracking): the tracking chip goes to its icon and ✕ rather
   // than run the bar past its right edge with the path and the drag area at their least (its words on the hint line).
+  // (The pane's buttons that are left count, the filters don't: the chip keeps its words while a pane's buttons can
+  // still give way; an open search field kept in a narrow pane is its own width, as before.)
   let trackEl = track?.el;
-  if (track && T.left + markW + track.w + 4 * gap + 8 * U + flW + rightW > W) { const s = trackChip(T, act, pane, 0, true); trackEl = s.el; chipW = markW + s.w + gap; }
+  if (track && T.left + markW + track.w + 4 * gap + 8 * U + rightW > W) { const s = trackChip(T, act, pane, 0, true); trackEl = s.el; chipW = markW + s.w + gap; }
   let room = W - T.left - rightW - flW - gap - 8 * U - chipW - gap;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
   const kids = [div().flex_none().w(T.left), markEl, ...(track ? [trackEl] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
