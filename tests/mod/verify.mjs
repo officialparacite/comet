@@ -2930,6 +2930,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       walk(content, 0, 0);
       walk(w.byId("map-circles", t), 0, 0);
       for (const c of L.circles) assert(c.x >= 0 && c.y >= 0 && c.x <= L.w && c.y <= L.h, `${c.pr.name} inside`);
+      // (Merge 2) A comet's name pill is placed inside the map (comets.js placeName's bounds), so it isn't pushed back
+      // over its own head when drawn (draw.js pillAt keeps a pill inside the map whatever side it was given).
+      for (const c of L.circles) if (c.name) assert(c.name.x >= -1e-6 && c.name.y >= -1e-6 && c.name.x + c.name.w <= L.w + 1e-6 && c.name.y + c.name.h <= L.h + 1e-6,
+        `${at}: ${c.pr.name}'s pill placed inside the map (${c.name.side} at ${c.name.x.toFixed(1)},${c.name.y.toFixed(1)}, ${c.name.w.toFixed(0)}x${c.name.h.toFixed(0)} in ${L.w}x${L.h})`);
       const drawn = new Set(w.ids(x => x.startsWith("file:") || x.startsWith("out:"), t));
       // (Every name drawn, where the map's names placed one: draw.js labelsOf, at 12 px at the least.)
       const placed = w.mod.draw.labelsOf(L, cv.view()).names;

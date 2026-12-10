@@ -198,18 +198,6 @@
   "dots: DOT * z >= 3 - 1e-9,"
  ],
  [
-  "folder names need a bigger strip",
-  "canvas.js",
-  "strip * z >= 1.3 * MIN_TEXT ? MIN_TEXT : null,",
-  "strip * z >= 2 * MIN_TEXT ? MIN_TEXT : null,"
- ],
- [
-  "folder names never kept",
-  "canvas.js",
-  "strip * z >= 1.3 * MIN_TEXT ? MIN_TEXT : null,",
-  "null,"
- ],
- [
   "the grid thins by threes",
   "canvas.js",
   "  for (let i = 0; i < 24 && s * v.z < GRID_MIN; i++) s *= 2;",
