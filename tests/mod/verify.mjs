@@ -10420,6 +10420,42 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await push();
   assert(!cv.glide && near((cargo().x - cv.v.x) * z, W() / 2, 0.5), "a move off screen: at once, no glide");
   m.offScreen = off;
+  // A pinch stops it at once too; F (follow off) stops it where it is; closing ends it; a drag started during a glide
+  // moves the map from where the glide got to.
+  const again = async () => { put(0.9); await push(); await w.frame(16); await w.frame(16); assert(cv.glide, "(gliding again)"); };
+  await again();
+  await onCanvas(w, "on_pinch", { x: 300, y: 200 }, { delta: 0.2, touch_phase: "moved" });
+  assert(!cv.glide && timers() === 0, "a pinch: the glide stops at once");
+  await w.frame(600);
+  await again();
+  const vf = { ...cv.v };
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(16);
+  assert(!cv.followOn && !cv.glide && cv.v.x === vf.x && cv.v.y === vf.y, "F, follow off: the glide stops where it is");
+  await w.frame(600);
+  assert(cv.v.x === vf.x && cv.v.y === vf.y, "(and stays)");
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(700);
+  await again();
+  m.closed = true;
+  const n3 = calls;
+  await w.frame(40);
+  assert(!cv.glide && calls <= n3 + 1 && timers() === 0, "closed: the glide ends, no timer");
+  m.closed = false;
+  await again();
+  const p0 = { x: 400, y: 300 }, vp = { ...cv.v };
+  w.bubble(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(p0) });
+  await w.frame(16); await w.frame(16); await w.frame(16);
+  const vd = { ...cv.v };
+  assert(d(vd, vp) > 0, "(the glide goes on while the button is only pressed)");
+  const ev2 = { ...w.canvasEvent({ x: p0.x + 30, y: p0.y }), pressed_button: "left" };
+  w.fire(w.canvasNode(), "on_window_mouse_move", ev2); w.fire(w.canvasNode(), "on_mouse_move", ev2);
+  assert(!cv.glide && near(cv.v.x, vd.x - 30 / (m.zoom || 1) / cv.v.z, 1e-6) && near(cv.v.y, vd.y, 1e-6), `a drag started during a glide: from where the glide got to (${(cv.v.x - vd.x).toFixed(2)})`);
+  w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...w.canvasEvent({ x: p0.x + 30, y: p0.y }) });
+  w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} });
+  await w.frame(600);
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(700);
   // A zoom while following doesn't glide: + zooms at once, a glide going on let go.
   put(0.9);
   await push();
