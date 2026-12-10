@@ -8282,4 +8282,118 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   pass(`(merge 6, review 5 of RX3) an unfinished pass's ticks run the pass alone, laying out and drawing nothing until it's done (${said.ticks} ticks, the last laying out once); an alert arriving mid-pass drawn at once with its box (the set kept made from the new picture, the kept comets standing in for the search, no new one before the pass is done) and ! finds it; a closed monitor's queued tick makes no pass; goOn() takes the timer's slot only once it's asked for; the branches' letters looked for natively for ${X.EITHER_MAX} branches at most; a class that can't merge read ${said.reads} ranges for three tests; the answers capped at ${X.CACHE_ENTRIES}`);
 }
 
+// ---- (LAG) the map's moves cost less: a drag's and a pointer's steps applied at most once a frame, the latest
+// ---- (canvas.js pace, flush, drawn); a step of the view inside the built region draws the canvas (and the lines)
+// ---- alone, building no grid or edge path (gridPath, edgesEl); a hover lighting a family builds no tail; a new
+// ---- picture waits while a drag or a wheel goes on, the newest taken when it ends (main.js take, gestureOver); the
+// ---- grid's paths, paint's colors and the hues' names bounded ----
+{
+  const B = big();
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const m = w.monitor(), cv = m.canvas, C = w.mod.canvas, D = w.mod.draw, LK = w.mod.look;
+  await w.frame();
+  let sets = 0, rehits = 0;
+  const set0 = cv.set, rehit0 = cv.rehit;
+  cv.set = function (v, cx) { sets++; return set0.call(this, v, cx); };
+  cv.rehit = function (cx) { rehits++; return rehit0.call(this, cx); };
+  const names = () => [...new Set(w.rendered.map(v => v.constructor.name))].sort();
+  const mid = { x: Math.round(cv.w / 2), y: Math.round(cv.h / 2) };
+  const moveTo = (p, held = true) => { const ev = { ...w.canvasEvent(p), ...(held ? { pressed_button: "left" } : {}) };
+    w.fire(w.canvasNode(), "on_window_mouse_move", ev); w.fire(w.canvasNode(), "on_mouse_move", ev); };
+  const release = p => { w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...w.canvasEvent(p) }); w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} }); };
+  // (The canvas's own paths: the darker edges' and the grid's, its first kids.)
+  const own = () => w.canvasNode().kidsResolved.filter(k => k.kind === "path").map(k => opv(k, "path"));
+  w.bubble(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(mid) });
+  await w.frame();
+  const v0 = { ...cv.v };
+  sets = 0;
+  moveTo({ x: mid.x - 10, y: mid.y });
+  assert(sets === 1 && near(cv.v.x, v0.x + 10 / v0.z, 1e-9), `a drag's first step at once (${sets})`);
+  // 1. Steps before the canvas is drawn again (120 events a second, a frame every 8-16 ms): kept, the latest applied
+  // once it's drawn.
+  for (const dx of [20, 30, 40]) moveTo({ x: mid.x - dx, y: mid.y - dx / 4 });
+  assert(sets === 1 && near(cv.v.x, v0.x + 10 / v0.z, 1e-9), `three steps before the canvas is drawn: kept, none applied (${sets})`);
+  // (The canvas drawn, then the 0 ms timer its draw asked for, well inside FRAME_MS.)
+  await w.frame();
+  await w.frame(1);
+  assert(sets === 2 && near(cv.v.x, v0.x + 40 / v0.z, 1e-9) && near(cv.v.y, v0.y + 10 / v0.z, 1e-9), `the canvas drawn: the latest alone applied (${sets}, ${JSON.stringify(cv.v)})`);
+  // 2. A step inside the built region: the canvas (and the Inspector's lines, while drawn) alone, no path built for
+  // the grid or the edges (the same built paths, the grid's element placed at its first dot).
+  const before = own();
+  assert(before.length >= 5 && before.some(p => p.dash), `(the canvas's edges and grid: ${before.length} paths)`);
+  moveTo({ x: mid.x - 47, y: mid.y - 13 });
+  await w.frame();
+  const drawn = names();
+  assert(drawn.includes("MapPart") && drawn.every(n => ["MapPart", "LinesPart", "TiesPart"].includes(n)), `a step of the view draws the canvas alone: ${drawn}`);
+  const after = own();
+  assert(after.length === before.length && after.every((p, i) => p === before[i]), "a step of the view builds no grid or edge path (the kept ones)");
+  // 3. A picture during the drag waits; the newest is taken at its end.
+  const seq0 = Number(m.pic.seq);
+  w.core.push({ ...B, seq: seq0 + 1, at: B.at + 1000 });
+  await w.frame(1000);
+  w.core.push({ ...B, seq: seq0 + 2, at: B.at + 2000 });
+  await w.frame(1000);
+  assert(!names().includes("WorldPart"), `nor the fades' relayout (${names()})`);
+  assert(Number(m.pic.seq) === seq0 && Number(m.held?.pic?.seq) === seq0 + 2, `pictures during a drag wait, the newest kept (${m.pic.seq}, held ${m.held?.pic?.seq})`);
+  release({ x: mid.x - 47, y: mid.y - 13 });
+  await w.frame();
+  assert(Number(m.pic.seq) === seq0 + 2 && !m.held, `the drag's end: the newest taken (${m.pic.seq})`);
+  // 4. A wheel step: a picture just after it waits HOLD_MS (a wheel has no end event), then it's taken.
+  await w.frame(C.HOLD_MS);
+  await wheelAt(w, mid, { x: 0, y: -40 });
+  w.core.push({ ...B, seq: seq0 + 3, at: B.at + 3000 });
+  await w.frame();
+  assert.equal(Number(m.pic.seq), seq0 + 2, "a picture just after a wheel step waits");
+  await w.frame(C.HOLD_MS);
+  assert.equal(Number(m.pic.seq), seq0 + 3, `taken HOLD_MS (${C.HOLD_MS} ms) after the wheel's last step`);
+  // 5. Pointer moves (no button): at most one applied a frame, the latest; one that lights a comet's family builds
+  // no tail (the bands' kept paths, opacities set).
+  await w.frame(C.HOLD_MS);
+  w.fire(w.canvasNode(), "on_hover", true);
+  const spotOf = id => { try { return w.spot(id); } catch { return null; } };
+  const boxes = w.ids(id => id.startsWith("file:")).map(id => [id, spotOf(id)]).filter(([, p]) => p).slice(0, 2);
+  assert.equal(boxes.length, 2, "(two boxes in view)");
+  const ptr = p => w.fire(w.canvasNode(), "on_mouse_move", w.canvasEvent(p));
+  ptr(boxes[0][1]);
+  await w.frame();
+  await w.frame();
+  rehits = 0;
+  ptr(boxes[1][1]); ptr(boxes[0][1]); ptr(boxes[1][1]);
+  assert.equal(rehits, 1, `three moves before the light is drawn again: one applied (${rehits})`);
+  await w.frame();
+  await w.frame(1);
+  assert(rehits === 2 && cv.hot?.el === boxes[1][0], `the light drawn: the latest move applied (${rehits}, ${cv.hot?.el})`);
+  const tailed = m.L.circles.find(c => c.tail && !c.dim && spotOf(`core:${c.id}`));
+  assert(tailed, "(a comet with a tail in view)");
+  const bands = () => sub(w.byId("map-world")).filter(n => n.kind === "path" && opv(n, "path").kind === "fill").map(n => [opv(n, "path"), opv(n, "opacity")]);
+  const t0 = bands();
+  ptr(spotOf(`core:${tailed.id}`));
+  await w.frame();
+  const tails = w.rendered.some(v => v.constructor.name === "TailsPart");
+  await w.frame(1);
+  const t1 = bands();
+  assert(cv.focus() === tailed.id && tails, "(the pointer on the comet: its family lit, the tails drawn again)");
+  assert(t1.length === t0.length && t1.every((b, i) => b[0] === t0[i][0]), `a hover lighting a family builds no tail (${t1.filter((b, i) => b[0] !== t0[i]?.[0]).length} of ${t1.length} bands' paths new)`);
+  assert(t1.some((b, i) => b[1] !== t0[i][1]), "only the opacities change");
+  // 6. The caches bounded: the grid's paths (a zoom or a size each), paint's colors (each parsed once; the mixes as
+  // look.js mix() makes them), the hues' programs' names.
+  for (let i = 0; i < 30; i++) await setView(w, { x: cv.v.x, y: cv.v.y, z: 0.3 + 0.07 * i });
+  assert(C.gridKept() <= 8, `30 zooms: ${C.gridKept()} grid paths kept`);
+  const tint = (c, s) => LK.mix(LK.TILE_BG, c, 0.06 + 0.24 * s);
+  const F = Array.from({ length: 400 }, (_, i) => ({ color: "#" + ((i * 40503 + 0x123456) & 0xffffff).toString(16).padStart(6, "0"), s: (i % 7) / 7 }));
+  D.paint({ boxes: [], oboxes: [], fields: F });
+  assert(F.every(f => f.tint === tint(f.color, f.s)), "paint's mixes as look.js mix() makes them");
+  assert(D.kept().colors <= 256, `400 colors: ${D.kept().colors} kept`);
+  for (const b of m.L.boxes) {
+    const c = LK.touchColor(b);
+    if (b.sensitive || !c) continue;
+    assert(b.fill === LK.mix(LK.TILE_BG, c, 0.05 + 0.17 * b.s) && b.line === LK.mix(LK.TILE_BG, c, 0.22 + 0.78 * b.s) && b.tile === LK.mix(LK.TILE_BG, c, 0.22 + 0.6 * b.s), `${b.path}: its colors as mix() makes them`);
+  }
+  const Hu = new w.mod.hues.Hues(), N = w.mod.hues.NAMES_KEPT;
+  for (let k = 0; k < N + 300; k++) Hu.take({ procs: [{ id: `p${k}`, pid: 10 + k, name: `prog${k}`, at: "a.rs", running: true }], files: [] }, 1000 + k);
+  assert(Hu.byName.size <= N && Hu.byName.has(`prog${N + 299}`) && !Hu.byName.has("prog0"), `${N + 300} programs' names: ${Hu.byName.size} kept (NAMES_KEPT ${N}), the newest`);
+  noErrors(w);
+  pass(`(LAG) the map's moves cost less: a drag's steps and the pointer's moves applied at most once a frame (the latest, once the canvas or the light is drawn); a step of the view draws the canvas alone and builds no grid or edge path; pictures during a drag wait and the newest is taken at its end, and one just after a wheel step ${C.HOLD_MS} ms later; a hover lighting a family builds no tail (opacities only); the grid's paths, paint's colors and the hues' names bounded`);
+}
+
 console.log(`\n${passed} sections passed`);
