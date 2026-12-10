@@ -395,12 +395,16 @@ export function tagRect(c, z = 1, L = null) {
 // round dots just behind it move with it. Its core keeps 8 px at the least (V.k), its glow, tag and bubble
 // only where the zoom shows them.
 const R = 40 * U;
+// (UX1) Rings: a head's ring's width (design px at 100%), the one under the pointer's (and the picked one's), the least
+// on screen, its brightness against its head's.
+export const RING_W = 3, RING_HOT = 4, RING_LEAST = 1.5, RING_O = 0.6;
 // A comet's head (the owner's pick, mockup-comets.png): round and glowing in its hue, its size its generation
 // (comets.js headR), a light spot on it, the picked one ringed in white; ended ones faint; outside its lit family
 // (FAM: a Set, or null for all) dim; a dim head (`dim`, where shown comets came from) faint and without a tail.
 // Its name in a pill beside it (comets.js placed it), with its count (a fold of one name: rustc 12) and its own
 // files' "+N". It glides by itself (springs keyed by its id; none while the view zooms).
-function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
+// ((UX1) RING: Rings on ({hot: the comet under the pointer or its row's, canvas.js focus}), null off.)
+function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null) {
   // (Its scale: the view's, a head kept 8 px across at the least.)
   const r = (c.r ?? 8 * U), z = V.z, q = headQ(r, V.k), Rq = R * V.k, color = c.color, run = c.running;
   const lit = !fam || fam.has(c.id), op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);
@@ -413,7 +417,14 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
   kids.push(live(outsider ? k(0, 0, 2 * r).bg(BG).border(Math.max(1, 3 * U * q)).border_color(color).opacity(op)
     : k(0, 0, 2 * r).bg(color).opacity(op), me, 10, act, `core:${c.id}`));
   if (!outsider) kids.push(k(-r * 0.25, -r * 0.25, r * 0.84).bg(mix(color, WHITE, 0.7)).opacity(op * 0.9));
-  if (sel) kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(1, 2 * U * q)).border_color(WHITE));
+  // ((UX1, the owner: "I once saw a thick circle drawn around the comet circle and it looked cool. do that for all comets")
+  // Rings on: every head ringed as the picked one is, in its own hue, RING_O as bright as its head (an ended one's, one
+  // outside the lit family and a dim head's dimmer with it), RING_W thick; the one under the pointer (or its row's) at
+  // full and RING_HOT; the picked one's white, RING_HOT too. Scaled with the head at every zoom, RING_LEAST px at the
+  // least; its brightness in the border's colour (no opacity). A head with an alert keeps its red ring alone.)
+  if (sel) kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(1, (ring ? RING_HOT : 2) * U * q)).border_color(WHITE));
+  else if (ring && !c.alert) { const hot = ring.hot === c.id;
+    kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(RING_LEAST, (hot ? RING_HOT : RING_W) * U * q)).border_color(alpha(color, hot ? (run ? 1 : 0.6) : RING_O * op))); }
   // (An ended comet among three or more on one file shows its name only while picked: layout.js `tag`.)
   // (Its name where the map's names leave it room, labelsOf; the picked one's always. Far out at its own 100% size.)
   const P = !c.name ? null : lab?.pills.get(c.id) ?? (sel || !lab && c.tag !== false ? pillAt(c, z, lab?.L) : null);
@@ -593,8 +604,10 @@ export function circlesContent(L, ui) {
   const { act = null } = ui, V = ui.view ?? AT_100, z = V.z, kids = [];
   const picked = ui.sel?.startsWith?.("circle:") ? ui.sel.slice(7) : null, fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? picked);
   const lab = labelsOf(L, V);
-  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab));
-  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab));
+  // ((UX1) Rings: comet.try.rings, a missing key on.)
+  const ring = L.tries?.rings === false ? null : { hot: ui.focus ?? null };
+  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab, ring));
+  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring));
   return div().id("map-circles").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // The parts the light outlines and names: boxes and folders.
@@ -1349,7 +1362,9 @@ export function stripEl(S, ui) {
     if (c.running) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().bg(alpha(c.color, 0.16)));
     if (c.alert) parts.push(div().absolute().left(3 * U).top(3 * U).size(20 * U).rounded_full().border(2 * U).border_color(RED));
     parts.push(live(div().absolute().left(13 * U - d / 2).top(13 * U - d / 2).size(d).rounded_full().bg(c.color).opacity(c.running ? 1 : 0.4), me, 10, act, `score:${c.id}`));
-    if (picked) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().border(2 * U).border_color(WHITE));
+    if (picked) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().border((ui.rings ? RING_HOT : 2) * U).border_color(WHITE));
+    // ((UX1) Rings: the strip's heads too, in their hue (ui.rings: comet.try.rings).)
+    else if (ui.rings && !c.alert) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().border(RING_W * U).border_color(alpha(c.color, RING_O * (c.running ? 1 : 0.4))));
     if (c.count > 1) parts.push(div().absolute().left(17 * U).top(-4 * U).size(14 * U).rounded_full().bg(c.color).flex().items_center().justify_center()
       .text_size(8 * U).font_weight(700).text_color(BG).child(num(c.count)));
     kids.push(div().id(`strip:${c.id}`).absolute().left(c.x - 13 * U).top(c.y - 13 * U).size(26 * U).children(parts));

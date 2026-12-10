@@ -58,6 +58,8 @@ export const TRY_ROWS = [
   ["rest", "Idle agents rest", "An agent doing nothing rests in the strip left of the frame (off: it stays on its last file)."],
   ["own", "Programs' own files as +N", "A program's own files (cargo's ~/.cargo, kiro's ~/.kiro) fold into a +N on its comet (off: they're boxes)."],
   ["sizes", "Sizes by generation", "A comet's size says how far down its family it is (off: all one size)."],
+  // (UX1) comet.try.rings, a missing key on.
+  ["rings", "Rings", "A thick ring in its comet's hue round every head, a little out from it, dim with a dim head; the one under the pointer brighter, the picked one's white (off: only the picked one's)."],
   // (Part P) Drawn by part A2b: comet.try.lines, a missing key on.
   ["lines", "Lines from the Inspector", "A thin line in each comet's hue runs from its row in the Inspector's list to its head on the map (to the map's edge, pointing at it, when it's off screen)."],
   // (T1) comet.try.thin, a missing key on: on, Thick tails and Glow do nothing (their words say so).
@@ -80,8 +82,9 @@ export const PRESETS = [
   preset("Default", "every setting as it comes, every Try switch on"),
   // (Part P2) The first look had no lines from the Inspector either.
   // ((U1) and no thick tails or glow: it had dotted trails. (T1) Nor thin trails.)
-  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, thin trails, thick tails or glow",
-    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick", "glow"]),
+  // ((UX1) nor rings.)
+  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, thin trails, thick tails, glow or rings",
+    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick", "glow", "rings"]),
   preset("Calm", "ticks twice as fast (one every 0.5 s), no launch arcs, family dimming on, the grid still", { grid_motion: false }, ["arcs"], { tick_s: 0.5 }),
   preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
 ];

@@ -6374,7 +6374,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await draw();
   await click("settings-section-try");
   // ((T1) Thin trails before Thick tails.)
-  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick"];
+  // ((UX1) Rings after Sizes by generation: both about the heads.)
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "rings", "lines", "thin", "thick"];
   for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
   // ((U1) Glow: off at first, its switch without the check.)
   assert(sid("settings-row-try-glow") && sid("settings-try-glow").kidsResolved.length === 0, "glow: a switch, off at first");
@@ -6418,7 +6419,8 @@ async function settingsWin(w, overlay = "ov1") {
   return W;
 }
 // ((U1) and thick tails: eight now; and the glow, off at first and in every preset: nine. (T1) Thin trails: ten.)
-const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick", "glow"];
+// ((UX1) and rings.)
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick", "glow", "rings"];
 const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k) && k !== "glow"]));
 {
   const w = await world({ pics: [CAT] });
@@ -6441,7 +6443,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   let n0 = cmds().length, a0 = atWrites();
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"]], "Classic: trail dots (places already fixed)");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick"]), "Classic's Try switches (P2: lines off too; U1: thick tails too; T1: thin trails too)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick", "rings"]), "Classic's Try switches (P2: lines off too; U1: thick tails too; T1: thin trails too)");
   assert.equal(atWrites(), a0 + 1, "comet.settings.at written once, after its commands");
   assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
   n0 = cmds().length; a0 = atWrites();
@@ -6650,7 +6652,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     // 2. Classic: every look the first one had, so no lines from the Inspector either.
     await W.click("settings-preset-classic");
     assert.equal(w.h.shared.get("comet.try").lines, false, "Classic: lines from the Inspector off");
-    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector, thin trails, thick tails or glow."), "Classic's line says so");
+    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector, thin trails, thick tails, glow or rings."), "Classic's line says so (UX1: rings too)");
     await W.click("settings-preset-default");
     assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
     // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
@@ -7517,7 +7519,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"], ["settings", "places", "fixed"], ["settings", "rank", "busiest"], ["settings", "grid-motion", "off"]], "every command run, the refused first one too");
   assert.deepEqual([w.core.settings.places, w.core.settings.rank, w.core.settings.grid_motion], ["fixed", "busiest", false], "the rest set");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick"]), "Classic's Try switches set");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick", "rings"]), "Classic's Try switches set");
   assert.equal(writes("comet.settings.at"), a0 + 1);
   assert.equal(problem(), "Classic was applied only in partcomet-core here doesn't have trail style yet, so the monitor uses its default \u00b7 the rest is set");
   // An old problem, then a batch that goes through: no problem said, the Try switches set.
@@ -9561,7 +9563,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(["thick", "glow"].every(k => /^With Thin trails off: /.test(row(k)[2]) && /Thin trails on hides it\.$/.test(row(k)[2])), "Thick tails' and Glow's words say Thin trails hides them");
   const P = Object.fromEntries(w.mod.settings.PRESETS.map(p => [p.name, p]));
   assert(P.Default.try.thin === true && P.Calm.try.thin === true && P.Space.try.thin === true && P.Classic.try.thin === false && P.Classic.settings.trail_style === "dots", "presets: Default, Calm and Space on, Classic off (dots)");
-  assert(st.includes("lines from the Inspector, thin trails, thick tails or glow"), "Classic's words say so");
+  assert(st.includes("lines from the Inspector, thin trails, thick tails, glow or rings"), "Classic's words say so (UX1: rings too)");
   pass(`(T1) thin trails (the Try switch "thin", on at first): a tail one line of strokes end to end along its curve (one a stretch), ${THIN_W} px on screen at every zoom, no band and no glow whatever Thick tails and Glow say; ${Object.entries(said).map(([z, [a, b]]) => `${a.toFixed(2)} at the head, ${b.toFixed(2)} at the end at ${z}`).join("; ")}; the launch arcs and the Inspector's lines thinner and fainter; each piece's path kept at a zoom and taken over by a new picture where its comet didn't move; off, today's bands as Thick tails and Glow say; Classic off, Default, Calm and Space on`);
 }
 
@@ -12613,6 +12615,68 @@ const ux1Ports = (w, what) => {
   assert(s2.r === 0, `back at the top right: every port on the left (${JSON.stringify(s2)})`);
   noErrors(w);
   pass(`(UX1) each comet-list row's port on its wire's side: at the left edge ${s1.r} rows lined right with their port last (after the file), ${s1.l} on the left first; each line from just outside its port (0.5 px); a move of the view turning a row's line round moves its port in the same frame; back at the top right all ${s2.l} on the left`);
+}
+
+// ---- (UX1) a thick ring round every comet's head (the owner: "I once saw a thick circle drawn around the comet circle and
+// ---- it looked cool. do that for all comets"): Rings (comet.try.rings, on at first: the Look menu's switch and a Try row)
+// ---- ring every head on the map as the picked one is, a little out from it, in its own hue (the brightness in the
+// ---- border's colour, no opacity), RING_W thick, dim with a dim or ended head; the one under the pointer (its row's) at
+// ---- full and thicker; the picked one's white and thicker; the same at every zoom, scaled with the head; an alerting
+// ---- head keeps its red ring alone; off (the Look menu's click): only the picked one's, as before ----
+{
+  const w = await world({ pics: [FAM], claim: true }), m = w.monitor(), cv = m.canvas, Dr = w.mod.draw, Cm = w.mod.comets;
+  await w.frame();
+  // (A ring: round, bordered in the hue with a brightness; the name's pill has a border in the hue too, but isn't round.)
+  const hueRing = (c, t) => ux1Kids(w.byId(c.id, t)).filter(k => has(k, "border") && has(k, "rounded_full") && String(opv(k, "border_color") ?? "").length === 9 && String(opv(k, "border_color")).startsWith(c.color.slice(0, 7)));
+  const whiteRing = (c, t) => ux1Kids(w.byId(c.id, t)).filter(k => has(k, "border") && has(k, "rounded_full") && opv(k, "border_color") === w.mod.look.WHITE);
+  const aOf = k => parseInt(String(opv(k, "border_color")).slice(7), 16) / 255;
+  const check = (what, hot = null, sel = null) => {
+    const t = w.tree(), V = cv.view(), said = { rings: 0 }, fam = Cm.familyOf(m.L.circles, cv.focus());
+    for (const c of m.L.circles) {
+      if (!w.byId(c.id, t)) continue;
+      const r = c.r ?? 8 * U, q = Dr.headQ(r, V.k), rings = hueRing(c, t), run = c.running;
+      if (c.id === sel) {
+        assert(rings.length === 0 && whiteRing(c, t).length === 1 && near(opv(whiteRing(c, t)[0], "border"), Math.max(1, Dr.RING_HOT * U * q), 1e-9), `${what}: the picked ${c.pr?.name} ringed in white, thicker (${opv(whiteRing(c, t)[0], "border")})`);
+        continue;
+      }
+      if (c.alert) { assert.equal(rings.length, 0, `${what}: ${c.pr?.name} alerting keeps its red ring alone`); continue; }
+      assert.equal(rings.length, 1, `${what}: ${c.pr?.name}'s head ringed in its hue`);
+      const g = rings[0], me = hot === c.id, lit = !fam || fam.has(c.id), op = (c.dim || !lit ? Cm.DIM_HEAD : 1) * (run ? 1 : 0.4);
+      assert(near(opv(g, "size"), (2 * r + 12 * U) * q, 1e-6) && !has(g, "opacity") && has(g, "rounded_full"), `${what}: ${c.pr?.name}'s ring a little out from its head (${opv(g, "size")} across, the head ${2 * r * q}), its brightness in its colour`);
+      assert(near(opv(g, "border"), Math.max(Dr.RING_LEAST, (me ? Dr.RING_HOT : Dr.RING_W) * U * q), 1e-9), `${what}: ${c.pr?.name}'s ring ${me ? "thicker, under the pointer" : "thick"} (${opv(g, "border")})`);
+      assert(near(aOf(g), me ? (run ? 1 : 0.6) : Dr.RING_O * op, 0.01), `${what}: ${c.pr?.name}'s ring at ${aOf(g).toFixed(2)} (${me ? "full under the pointer" : c.dim ? "dim with its head" : !lit ? "outside the lit family: dim with its head" : run ? "its head's" : "ended: dimmer"})`);
+      if (!me && (c.dim || !lit)) said.dim = (said.dim ?? 0) + 1;
+      said.rings++;
+    }
+    return said;
+  };
+  assert(m.L.tries.rings === true && w.mod.main.LOOK.some(x => x.id === "rings" && x.try === "rings" && x.label === "Rings"), "Rings: on at first, a switch in the Look menu");
+  const s0 = check("at first");
+  assert(s0.rings >= 3, `at first: every head ringed (${s0.rings})`);
+  // The one under the pointer (its Inspector row): brighter and thicker.
+  const c1 = m.L.circles.find(x => !x.dim && x.running && !x.alert && w.byId(`insp-proc:${x.id}`));
+  await w.hover(`insp-proc:${c1.id}`);
+  check("its row under the pointer", c1.id);
+  await w.hover(`insp-proc:${c1.id}`, false);
+  // Picked: white and thicker.
+  S.call(w.root, "event", cx => m.select(`circle:${c1.id}`, cx)); await w.frame();
+  check("picked", null, c1.id);
+  // Far out: the same rings, scaled with the heads, never thinner than RING_LEAST.
+  await setView(w, { x: cv.v.x, y: cv.v.y, z: 0.3 });
+  const s1 = check("at 30%", null, c1.id);
+  await setView(w, { x: cv.v.x, y: cv.v.y, z: 1.6 });
+  check("at 160%", null, c1.id);
+  // Off from the Look menu: laid out in the click, only the picked one's white ring, as before.
+  await w.click("top-look");
+  w.bubble(w.byId("look-row:rings"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  w.bubble(w.byId("look-row:rings"), "on_click", { click_count: 1, modifiers: {} });
+  assert(w.h.shared.get("comet.try")?.rings === false && m.L.tries.rings === false, "the Look menu's Rings: off, written and laid out in the click");
+  await w.frame();
+  const t = w.tree(), V = cv.view();
+  for (const c of m.L.circles) if (w.byId(c.id, t)) assert.equal(hueRing(c, t).length, 0, `off: ${c.pr?.name} without a ring`);
+  assert(near(opv(whiteRing(c1, t)[0], "border"), Math.max(1, 2 * U * Dr.headQ(c1.r ?? 8 * U, V.k)), 1e-9), "off: the picked one's white ring as before");
+  noErrors(w);
+  pass(`(UX1) a thick ring round every comet's head: on at first, ${s0.rings} heads ringed in their hue (${Dr.RING_W} px at 100%, ${Dr.RING_O} of their head's brightness in the colour, dim with a dim or ended head), the one under the pointer's row at full and ${Dr.RING_HOT} px, the picked one's white ${Dr.RING_HOT} px; at 30% (${s1.rings}) and 160% scaled with the heads; the Look menu's Rings off: only the picked one's, as before`);
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

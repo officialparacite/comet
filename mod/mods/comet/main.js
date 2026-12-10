@@ -87,6 +87,7 @@ export const LOOK = [
   { id: "arcs", kind: "switch", try: "arcs", label: "Launch arcs" },
   { id: "lines", kind: "switch", try: "lines", label: "Lines from the Inspector" },
   { id: "sizes", kind: "switch", try: "sizes", label: "Sizes by generation" },
+  { id: "rings", kind: "switch", try: "rings", label: "Rings" },
   { id: "family", kind: "switch", try: "family", label: "Family dimming" },
   { id: "rest", kind: "switch", try: "rest", label: "Idle agents rest" },
   { id: "wrappers", kind: "switch", try: "wrappers", label: "Wrappers in the chain" },
@@ -1313,7 +1314,7 @@ export class Monitor {
   drawStrip(_cx) {
     const S = this.L?.strip;
     if (!S) return div().id("comet-strip-none").w_full().h(0);
-    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails });
+    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails, rings: this.L.tries?.rings !== false });
   }
   drawTies(_cx) {
     const S = this.L?.strip;

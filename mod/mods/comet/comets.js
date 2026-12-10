@@ -316,7 +316,8 @@ export function isRoot(pr, byId) {
 // (U1) glow: a soft glow round each tail (tailOf's glow, GLOW_W and GLOW_O); the one switch off at first (TRY_OFF: on
 // f2000 at fit it took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
 // (T1) thin: thin trails (thinOf: one thin bright line a tail); on, thick and glow do nothing (off: the bands as before).
-export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick", "glow"];
+// (UX1) rings: a thick ring round every comet's head in its hue (draw.js circleEl), on at first.
+export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick", "glow", "rings"];
 export const TRY_OFF = ["glow"];
 /** Whether Try switch K is on in shared comet.try's value T: a missing key on, but TRY_OFF's off. */
 export const tryOn = (t, k) => { const v = t && typeof t === "object" ? t[k] : undefined; return TRY_OFF.includes(k) ? v === true : v !== false; };
