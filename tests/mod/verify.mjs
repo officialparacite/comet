@@ -7748,8 +7748,9 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert(F.typing && w.byId("top-find-text"), "f opens the field");
   await w.key("escape");
   // Refused (rx.js has no backreferences) or too slow on these command lines: the magnifier red, no count; its words
-  // on the hint line.
-  for (const [t, start] of [["(cargo)\\1", "Not a pattern yet: (cargo)\\1"], [SLOW, `Too slow: ${SLOW}`]]) {
+  // on the hint line. ((Merge 7b) At 600 px the refused pattern is shortened in the middle so the words about the map
+  // stay whole: with the last good one beside them, to its ellipsis.)
+  for (const [t, start] of [["(cargo)\\1", "Not a pattern yet: (cargo)\\1"], [SLOW, "Too slow: \u2026 \u00b7 the map keeps the last good one (cargo)"]]) {
     S.call(w.root, "event", cx => { F.find = t; if (V.pattern(t).ok) F.good = t; F.changed(null, cx); });
     await w.frame();
     // ((Merge 6) SLOW's first pass unfinished: the magnifier lit, its count waiting; refused a tick later.)
@@ -7971,9 +7972,9 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     assert.deepEqual([F.going, F.good, F.bad(), V.pattern(P).slow, timers(), r.writes, r.peak <= 1], [null, "", true, true, 0, 0, true], `refused after ${r.n} ticks (${JSON.stringify(r)})`);
     assert.deepEqual(look(), { kept: true, border: L.RED, glass: L.RED, count: null }, "the magnifier red, no count");
     await w.hover("top-find");
-    // ((Merge 7) Under 900 px what the map shows comes right after the pattern, the reason left to the wide form.)
-    // (A 600 px pane's hint line still cuts the end of these words with this long pattern.)
-    assert(text(w.byId("hint-text")).startsWith(`Too slow: ${P} \u00b7 the map shows`) && F.typingWords() === `Too slow: ${P} \u00b7 the map shows every process`, `its words at 600 px: what the map shows, not the reason (${text(w.byId("hint-text"))})`);
+    // ((Merge 7) Under 900 px what the map shows comes right after the pattern, the reason left to the wide form.
+    // (Merge 7b) This long pattern shortened in the middle, so a 600 px pane's hint line has them whole.)
+    assert(text(w.byId("hint-text")) === F.typingWords() && F.typingWords() === "Too slow: (?:[a-\u2026]){6}$ \u00b7 the map shows every process", `its words at 600 px: what the map shows, not the reason, whole (${text(w.byId("hint-text"))})`);
     await w.hover("top-find", false);
     said.slow = r.n;
     noErrors(w);
@@ -8262,10 +8263,109 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     const wide = F.typingWords();
     F.good = "";
     const none = F.typingWords();
-    assert.deepEqual([narrow, wide], [`Too slow: ${SLOW} \u00b7 the map keeps the last good one (cargo)`, `Too slow: ${SLOW} \u00b7 ${V.pattern(SLOW).error} \u00b7 the map keeps the last good one (cargo)`], "600 px: no reason; 1600: the reason");
+    // ((Merge 7b) At 600 px the words about the map whole: the pattern, beside the last good one, shortened to its ellipsis.)
+    assert.deepEqual([narrow, wide], ["Too slow: \u2026 \u00b7 the map keeps the last good one (cargo)", `Too slow: ${SLOW} \u00b7 ${V.pattern(SLOW).error} \u00b7 the map keeps the last good one (cargo)`], "600 px: no reason; 1600: the reason");
     assert(none.endsWith("\u00b7 the map shows every process") && none.includes(V.pattern(SLOW).error), "(wide, no good one)");
   }
   pass(`(merge 7, review 6 of merge 6) an unfinished tick costs the pass alone: no visible set made past it and nothing laid out, the pass going on each tick (${said.ticks} ticks on a busy build of 250 rustc lines with 50 files each and 100 outside boxes, the done one making the set and laying it out once); count 1 kept, } pressed mid-pass: ${said.kept} drawn at once; tracking stopped mid-pass: another terminal's match shows at once; a pane's opening on a busy build: ${said.opening} visible sets, one pass; the ticks 50 ms apart; a refusal's words at 600 px without the reason`);
+}
+
+// ---- (merge 7b) a search that never ends refused after about 2 s; a long refused pattern shortened in the middle so
+// ---- the words about the map stay whole (600 and 1600 px, in a pane and in the layout) ----
+{
+  const { view: V, filter: FL, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, T0 = FAM.procs.find(p => p.name === "rustc");
+  let seq = 700;
+  // A busy build on FAM, as merge 7's block: 90 rustc lines of 1,950 characters ending in --edition=2021 --test.
+  const busy = (n = 90) => {
+    const B = JSON.parse(JSON.stringify(FAM));
+    B.seq = ++seq;
+    for (let k = 0; k < n; k++) {
+      const tail = "--edition=2021 --test", fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+      const line = (`rustc --crate-name crate_${k}_x ` + fill).slice(0, 1950 - tail.length - 1) + " " + tail;
+      B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: [] });
+    }
+    return B;
+  };
+  const said = {};
+  // 1. A search that never ends (its answers dropped at each pass): refused after GO_ON_PASSES passes, the first in the
+  // picture's layout and a tick GO_ON_MS apart for each after it, about 2 s in Herdr's engine where such a pass costs
+  // ~20 ms of its own (64 passes took ~4.5 s once the ticks were 50 ms apart).
+  {
+    const P = "test|bench|x{4}y", re = V.pattern(P).re, pass0 = re.pass.bind(re);
+    re.pass = () => { re.seen.clear(); re.chars = 0; pass0(); };
+    try {
+      const w = await world({ pics: [JSON.parse(JSON.stringify(FAM))], shared: { [`comet.place.${RIFT}`]: { find: P } } });
+      await w.frame();
+      const m = w.monitor(), F = m.filters;
+      assert.deepEqual([F.good, F.going], [P, null], "(done on FAM)");
+      w.core.push(busy()); await w.frame(); await w.frame(10);
+      assert.deepEqual([F.going?.find, F.going?.passes], [P, 1], "(the busy build's first pass unfinished)");
+      const t0 = w.h.clock;
+      let n = 0;
+      while (F.going && n < 100) { await w.frame(FL.GO_ON_MS); n++; }
+      const ms = n * (FL.GO_ON_MS + 20);
+      assert.deepEqual([F.going, F.good, V.pattern(P).slow, n], [null, "", true, FL.GO_ON_PASSES], `refused after ${n} ticks`);
+      assert(ms >= 1500 && ms <= 2500, `about 2 s in Herdr's engine: ${n} ticks ${FL.GO_ON_MS} ms apart, a pass ~20 ms each (${ms} ms; the stub's clock ${w.h.clock - t0} ms)`);
+      said.refused = `${n} ticks, ~${(ms / 1000).toFixed(1)} s`;
+      noErrors(w);
+    } finally { re.pass = pass0; }
+  }
+  // 2. A refused pattern's words on the hint line, whole: the pattern shortened in the middle when the line has no room
+  // for it beside what the map shows (with the last good one beside them at 600 px, to its ellipsis); at 1600 px the
+  // reason too, a pattern that fits whole, a long one shortened. The same in a pane and in the monitor's own layout,
+  // typing and with the pointer on the search (out of the bar).
+  {
+    const SLOW = "(?:[a-y]{0,20}[^a-w]){6}$", LONG = `^(?:${Array.from({ length: 22 }, (_, k) => `crate${k}`).join("|")}) --test$`;
+    assert(V.pattern(SLOW).ok && V.pattern(LONG).ok && !V.pattern(SLOW).slow && [...LONG].length > 150, `(both fresh and good, LONG ${[...LONG].length} characters)`);
+    V.pattern(SLOW).re.refuse(); V.pattern(LONG).re.refuse();
+    const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    const open = async (form, W, place) => {
+      const w = form === "pane"
+        ? await world({ spaces: [riftSpace(), API2()], pics: [JSON.parse(JSON.stringify(FAM))], props: { space: RID, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [W, 900],
+          shared: { "comet.panes": { tok1: { pane: "p50", space: RID, beside: "p1" } }, [`comet.place.${RID}`]: place } })
+        : await world({ pics: [JSON.parse(JSON.stringify(FAM))], size: [W, 900], shared: { [`comet.place.${RIFT}`]: place } });
+      await w.frame();
+      return w;
+    };
+    const X0 = X.TOO_SLOW;
+    const want = {
+      "600,": "Too slow: (?:[a-\u2026]){6}$ \u00b7 the map shows every process",
+      "600,cargo": "Too slow: \u2026 \u00b7 the map keeps the last good one (cargo)",
+      "1600,": `Too slow: ${SLOW} \u00b7 ${X0} \u00b7 the map shows every process`,
+      "1600,cargo": `Too slow: ${SLOW} \u00b7 ${X0} \u00b7 the map keeps the last good one (cargo)`,
+    };
+    let n = 0;
+    for (const form of ["pane", "layout"]) for (const W of [600, 1600]) for (const good of ["", "cargo"]) {
+      const w = await open(form, W, good ? { find: good } : {}), m = w.monitor(), F = m.filters, room = FL.hintChars(m.winW);
+      assert.deepEqual([m.form, m.winW, F.good], [form, W, good], `(${form} at ${W} px, ${good || "no search"} kept)`);
+      for (const t of [SLOW, ...(W === 1600 ? [LONG] : [])]) {
+        S.call(w.root, "event", cx => { F.focus(cx); F.setText(t, cx); });
+        await w.frame();
+        const typed = text(w.byId("hint-text"));
+        S.call(w.root, "event", cx => F.typeKey({ key: "escape" }, cx));
+        await w.frame();
+        await w.hover("top-find");
+        const over = text(w.byId("hint-text"));
+        await w.hover("top-find", false);
+        const exact = t === SLOW ? want[`${W},${good}`] : null;
+        assert(F.bad() && typed === F.typingWords() && over === typed && [...typed].length <= room && !typed.endsWith("\u2026"), `${form} at ${W} px, ${t === SLOW ? "SLOW" : "LONG"}${good ? " beside cargo" : ""}: the words whole, typing and with the pointer on the search (${room} characters: ${JSON.stringify(typed)}; over: ${JSON.stringify(over)})`);
+        if (exact) assert.equal(typed, exact, `${form} at ${W} px${good ? " beside cargo" : ""}`);
+        else {
+          const part = typed.startsWith("Too slow: ") ? typed.slice(10, typed.indexOf(` \u00b7 ${X0} \u00b7 `)) : "", [head, tail, more] = part.split("\u2026");
+          assert(more === undefined && [...part].length < [...LONG].length && head.length >= 10 && tail.length >= 10 && LONG.startsWith(head) && LONG.endsWith(tail)
+            && typed.endsWith(` \u00b7 ${X0} \u00b7 ${good ? "the map keeps the last good one (cargo)" : "the map shows every process"}`), `LONG at 1600 px: shortened in the middle, the reason and what the map shows whole (${typed})`);
+        }
+        n++;
+        // (Cleared for the next pattern: Esc out of the bar clears the search.)
+        S.call(w.root, "event", cx => { F.find = good; F.good = good; F.changed(null, cx); });
+        await w.frame();
+      }
+      noErrors(w);
+    }
+    said.words = n;
+  }
+  pass(`(merge 7b) a search that never ends refused after GO_ON_PASSES (${FL.GO_ON_PASSES}) passes: ${said.refused} in Herdr's engine; a refused pattern's words whole on the hint line, a long pattern shortened in the middle so what the map shows stays (${said.words} cases: 600 and 1600 px, in a pane and in the layout, with and without a last good one, typing and with the pointer on the search)`);
 }
 
 console.log(`\n${passed} sections passed`);

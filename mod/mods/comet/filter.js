@@ -10,20 +10,33 @@ import { shared } from "herdr";
 import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS } from "./view.js";
 import { TooSlow, Unfinished } from "./rx.js";
 import { placeKey } from "./nav.js";
-import { FILTER_NARROW } from "./draw.js";
+import { FILTER_NARROW, NAME } from "./draw.js";
+import { U } from "./look.js";
 
 // The comet count's steps: 1 up to MAX_COUNT, then all (null).
 export const MAX_COUNT = 20;
 // (RX3) An unfinished pass goes on a little later (GO_ON_MS), GO_ON_PASSES times at most (then the pattern is refused as
 // too slow: a picture whose texts the answers kept can't all hold never finishes). ((Merge 7) 50 ms, not a frame's 16: a
 // pass costs about 20 ms of the UI thread in Herdr's engine, so it was busy more than half the time while one went on.)
+// ((Merge 7b) 30 passes, not 64: with the ticks 50 ms apart a pass that never ends is refused after about 2 s again,
+// 30 x (50 + ~20 ms), as it was at a frame's 16 ms.)
 export const GO_ON_MS = 50;
-export const GO_ON_PASSES = 64;
+export const GO_ON_PASSES = 30;
 // Shared: ms of the last settings change (contract.md).
 export const SETTINGS_AT = "comet.settings.at";
 // Shared: the Try switches (contract.md, Dec 10 ~04:40): {arcs, wrappers, family, rest, own, sizes}, a missing key on
 // (read in one place, comets.js tries: main.js hands them to visible()).
 export const TRY = "comet.try";
+// ((Merge 7b) How many characters the hint line has room for at width W with nothing on its right (draw.js hintLine:
+// W less its padding, at NAME's 0.6 em a character, look.js fit()), and S shortened in the middle to N characters.)
+export const hintChars = W => Math.floor(Math.max(40, W - 64 * U) / (NAME * 0.6));
+export function middle(s, n) {
+  const c = [...String(s)];
+  if (c.length <= n) return c.join("");
+  if (n <= 1) return "\u2026";
+  const a = Math.ceil((n - 1) / 2);
+  return c.slice(0, a).join("") + "\u2026" + c.slice(c.length - (n - 1 - a)).join("");
+}
 
 export class Filters {
   constructor(m) {
@@ -248,8 +261,19 @@ export class Filters {
   typingWords() {
     const p = pattern(this.find);
     // ((Merge 7) Under FILTER_NARROW px (a pane; the hint line has room for little) what the map shows comes right after
-    // the pattern, the reason left to the wide form.)
-    if (p.slow) return `Too slow: ${this.find} \u00b7 ${this.m.winW < FILTER_NARROW ? "" : `${p.error} \u00b7 `}${this.good ? `the map keeps the last good one (${this.good})` : "the map shows every process"}`;
+    // the pattern, the reason left to the wide form. (Merge 7b) A pattern too long for the line is shortened in the
+    // middle, so the words about the map stay whole: they come first, the pattern has what's left (the ellipsis at
+    // least), and a long last good one is shortened too when the line still has no room for it. When even that leaves
+    // no room for them (under ~480 px, or from 900 px to ~1,170 with the reason's long words), the words stay as they
+    // are and the line cuts their end, as before.)
+    if (p.slow) {
+      const why = this.m.winW < FILTER_NARROW ? "" : `${p.error} \u00b7 `;
+      const words = (P, G) => `Too slow: ${P} \u00b7 ${why}${this.good ? `the map keeps the last good one (${G})` : "the map shows every process"}`;
+      const room = hintChars(this.m.winW), rest = [...words("", "")].length, n = s => [...s].length, all = words(this.find, this.good);
+      if (n(all) <= room || rest + 1 + (this.good ? 1 : 0) > room) return all;
+      const P = middle(this.find, Math.max(1, room - rest - n(this.good)));
+      return words(P, middle(this.good, room - rest - n(P)));
+    }
     if (this.bad()) return `Not a pattern yet: ${this.find} \u00b7 ${pattern(this.find).error} \u00b7 the map keeps the last good one${this.good ? ` (${this.good})` : ""}`;
     if (this.going) return `${this.goingWords()} \u00b7 esc or \u23ce leaves the bar, the search kept`;
     const n = this.last?.matches;
