@@ -5609,14 +5609,23 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     writeFileSync(file, JSON.stringify({ presets: [...saved.presets, { name: "Other", settings: { trail_style: "dots" }, try: { sizes: false }, note: "kept" }] }));
     await W.click("settings-preset-save");
     for (const ch of "Mine") await W.type(ch, ch);
+    // (And another window writes in the moment between this one's read and its write: Herdr refuses that write, and
+    // the file is read again.)
+    w.h.beforeWrite = p => { const d = JSON.parse(readFileSync(p, "utf8")); d.presets.push({ name: "Third" }); writeFileSync(p, JSON.stringify(d)); };
     await W.type("enter", "\n");
     const after = JSON.parse(readFileSync(file, "utf8")).presets;
-    assert.deepEqual(after.map(p => p.name), ["Other", "Mine"], "one of the same name replaced, another window's kept");
+    assert.deepEqual(after.map(p => p.name), ["Other", "Third", "Mine"], "one of the same name replaced, another window's kept, one written meanwhile too");
+    assert(!W.sid("settings-preset-said") || !text(W.sid("settings-preset-said")).includes("wasn't written"), "written on the second try");
+    writeFileSync(file, JSON.stringify({ presets: after.filter(p => p.name !== "Third") }, null, 2));
     assert.equal(after[0].note, "kept", "an entry left as it was written");
     // A new window lists them, in the file's order, after the shipped ones.
     await S.closeCopy(W.win);
     W = await settingsWin(w, "ov2");
     assert.deepEqual([text(W.sid("settings-preset-mine-0")), text(W.sid("settings-preset-mine-1"))], ["Other", "Mine"], "read when the window opens");
+    // One written by hand, with values left out: those are the defaults, its Try switches not named on.
+    await W.click("settings-preset-mine-0");
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["sizes"]), "a Try switch the file doesn't name is on");
+    assert(text(W.sid("settings-presets")).includes("Other: trail style dots, sizes by generation off."), "its line");
     // Deleting: the ✕ asks for a second click.
     const before = readFileSync(file, "utf8");
     await W.click("settings-preset-mine-0-delete");
@@ -5626,10 +5635,19 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).presets.map(p => p.name), ["Mine"], "the second deletes it");
     assert.equal(text(W.sid("settings-preset-mine-0")), "Mine");
     assert(!W.sid("settings-preset-mine-1"));
+    // Default's values saved as Plain: Plain lit (saved last); in a window opened after, Default (shipped first).
+    await W.click("settings-preset-default");
+    await W.click("settings-preset-save");
+    for (const ch of "Plain") await W.type(ch, ch);
+    await W.type("enter", "\n");
+    assert.deepEqual(lit(), ["settings-preset-mine-1"], "the one saved last lit");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov3");
+    assert.deepEqual(lit(), ["settings-preset-default"], "a new window: the shipped one first");
     // A file that doesn't parse: left alone, said; nothing saved or deleted.
     writeFileSync(file, "{\"presets\": [oops");
     await S.closeCopy(W.win);
-    W = await settingsWin(w, "ov3");
+    W = await settingsWin(w, "ov4");
     assert(text(W.sid("settings-preset-said")).includes("~/.config/comet/presets.json doesn't parse, so it's left as it is"), "said");
     const writes = w.h.files.filter(f => f[0] === "write").length;
     await W.click("settings-preset-save");
@@ -5640,7 +5658,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     // so, nothing written; a window opened then says presets.json can't be read, and Save as preset does nothing.
     await S.closeCopy(W.win);
     rmSync(join(disk, ".config"), { recursive: true, force: true });
-    W = await settingsWin(w, "ov4");
+    W = await settingsWin(w, "ov5");
     await W.click("settings-preset-save");
     for (const ch of "Mine") await W.type(ch, ch);
     mkdirSync(join(disk, ".config"));
@@ -5651,7 +5669,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     assert.equal(w.h.files.filter(f => f[0] === "write").length, writes2, "no write tried");
     assert.equal(readFileSync(join(disk, ".config/comet"), "utf8"), "a file\n", "left as it was");
     await S.closeCopy(W.win);
-    W = await settingsWin(w, "ov5");
+    W = await settingsWin(w, "ov6");
     assert(text(W.sid("settings-preset-said")).includes("~/.config/comet/presets.json can't be read ("), "said as the window opens");
     await W.click("settings-preset-save");
     assert(!W.sid("settings-preset-name"), "Save as preset does nothing");

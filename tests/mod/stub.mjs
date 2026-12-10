@@ -493,6 +493,8 @@ export const writeTextFile = async (path, text, expected) => {
   (h.files ??= []).push(["write", path, text, expected]);
   if (p === null) throw hostError("writeTextFile", "this check gave comet no home folder to write in");
   if (Buffer.byteLength(text) > 1024 * 1024) throw hostError("writeTextFile", "Text file exceeds 1 MiB");
+  // (A check can change the file just before this write looks at it: another window's write in between.)
+  if (h.beforeWrite) { const f = h.beforeWrite; h.beforeWrite = null; f(p); }
   if (readNow("writeTextFile", p) !== expected) throw hostError("writeTextFile", "The file changed outside Herdr. Reload before saving; your draft is still here.");
   try { mkdirSync(dirname(p), { recursive: true }); } catch (e) { throw hostError("writeTextFile", e.message); }
   if (expected === null) {
