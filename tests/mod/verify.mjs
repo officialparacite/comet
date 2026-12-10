@@ -12725,6 +12725,10 @@ const fp1Lines = (w, what) => {
     assert.equal(text(W.sid("settings-see-nodes-value")), "10%");
     for (let k = 0; k < 9; k++) await W.click("settings-see-nodes-more");
     assert.deepEqual(seen("comet.see.nodes").slice(n0), [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8], "up to 80%, nothing past it");
+    // (And the window's own + key on the row at 80% (every list row has it today): nothing.)
+    await W.click("settings-row-see-nodes");
+    await W.type("+", "+");
+    assert.deepEqual(seen("comet.see.nodes").slice(n0), [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8], "+ at 80%: nothing written");
     n0 = seen("comet.see.panels").length;
     const top0 = opv(w.byId("comet-top"), "bg");
     await W.click("settings-see-panels-more");
@@ -12781,16 +12785,14 @@ const fp1Lines = (w, what) => {
     await w.click("look-row:see-nodes");
     assert(!w.h.sharedWrites.slice(n4).some(x => /^comet\.see\./.test(x[0])), "Default again, or a click on the row: nothing written");
     assert(!w.byId("look-less:see-nodes").handlers.on_click && w.byId("look-more:see-nodes").handlers.on_click, "at 0% the − can't be clicked, the + can");
-    // Its words on the hint line.
-    await w.hover("look-row:see-nodes");
-    assert(text(w.byId("comet-hint")).includes("Nodes see-through 0%"), `the row's words (${text(w.byId("comet-hint"))})`);
-    await w.hover("look-row:see-nodes", false);
-    // The keyboard: → on the row.
-    const n3 = w.h.sharedWrites.length;
-    const at = w.mod.main.LOOK.findIndex(x => x.id === "see-panels");
-    S.call(w.root, "event", cx => { m.look.at = at; m.lookPart.set_props({ key: m.pk }); });
-    await w.key("right");
-    assert.deepEqual(w.h.sharedWrites.slice(n3), [["comet.see.panels", 0.1]], "→ on Panels see-through: one write");
+    // Its words on the hint line: (mouse only, the owner, Dec 10 2026: "remove all the keybinds for comet") no key named.
+    for (const [id, words] of [["see-nodes", "Nodes see-through 0%"], ["see-panels", "Panels see-through 0%"]]) {
+      await w.hover(`look-row:${id}`);
+      const said = text(w.byId("comet-hint"));
+      assert(said.includes(words) && !/\u2190|\u2192|\bkey\b/.test(said), `the row's words, no key named (${said})`);
+      await w.hover(`look-row:${id}`, false);
+    }
+    await w.click("look-more:see-panels");
   }
   // The fold tab from the Look menu's click: drawn again in it (the root's own part).
   {

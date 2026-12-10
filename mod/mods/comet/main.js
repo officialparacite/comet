@@ -1569,8 +1569,8 @@ export class Monitor {
     if (it.try) return { text: `${TRY_WORDS[it.try].title}: ${TRY_WORDS[it.try].about}`, click: flip };
     if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
     if (it.kind === "choice") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: it.value === "lines" ? "dots" : "lines" };
-    if (it.kind === "steps" && it.see === "nodes") return { text: `Nodes see-through ${it.value}: how much of the dot grid and the stars shows through the boxes' and folders' fills (0%: solid; their names, icons and meters stay solid) \u00b7 \u2190 less, \u2192 more` };
-    if (it.kind === "steps" && it.see) return { text: `Panels see-through ${it.value}: how much of the map shows through the Inspector, the bars, the corner controls and the menus (0%: solid; their words and icons stay solid) \u00b7 \u2190 less, \u2192 more` };
+    if (it.kind === "steps" && it.see === "nodes") return { text: `Nodes see-through ${it.value}: how much of the dot grid and the stars shows through the boxes' and folders' fills (0%: solid; their names, icons and meters stay solid)` };
+    if (it.kind === "steps" && it.see) return { text: `Panels see-through ${it.value}: how much of the map shows through the Inspector, the bars, the corner controls and the menus (0%: solid; their words and icons stay solid)` };
     if (it.kind === "steps") return { text: `Trail fade ${it.value}: how much dimmer each older stretch of a trail is than the one after it, so its newest moves stand out \u00b7 \u2190 less, \u2192 more` };
     const now = it.options.find(o => o.on)?.name;
     return { text: `Presets: each sets the whole look at once \u00b7 ${now ? `${now} now` : "custom now: your own mix (comet's settings can save it as a preset)"} \u00b7 \u2190 \u2192 pick, \u23ce applies` };
