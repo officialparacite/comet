@@ -112,5 +112,71 @@
   "comets.js",
   "  return o;\n}\n/** (P2) tailOf's tail",
   "  MADE.delete(o);\n  return o;\n}\n/** (P2) tailOf's tail"
+ ],
+ [
+  "R1 a band's edge put in from the newer sample (the same line, other sums)",
+  "comets.js",
+  "PX[m] = a.x + (b.x - a.x) * f; PY[m] = a.y + (b.y - a.y) * f; PS[m] = x; m++;",
+  "PX[m] = b.x + (a.x - b.x) * (1 - f); PY[m] = a.y + (b.y - a.y) * f; PS[m] = x; m++;"
+ ],
+ [
+  "R2 no room kept for the bands' edges",
+  "comets.js",
+  "const cap = n + BANDS.length, PX",
+  "const cap = n, PX"
+ ],
+ [
+  "R3 a band's right side oldest first",
+  "comets.js",
+  "for (let i = hi, j = c; i >= lo; i--, j++) { f[2 * j] = RX[i]; f[2 * j + 1] = RY[i]; }",
+  "for (let i = lo, j = c; i <= hi; i++, j++) { f[2 * j] = RX[i]; f[2 * j + 1] = RY[i]; }"
+ ],
+ [
+  "R4 a normal from the sample itself, not the one after",
+  "comets.js",
+  "b = Math.min(m - 1, i + 1), dx = PX[b] - PX[a]",
+  "b = Math.min(m - 1, i), dx = PX[b] - PX[a]"
+ ],
+ [
+  "R5 a band's least width not started again at its edge",
+  "comets.js",
+  "{ done(i); k++; hi = i; least = 2 * hw; }",
+  "{ done(i); k++; hi = i; }"
+ ],
+ [
+  "R6 a band's head end not moved at its edge",
+  "comets.js",
+  "{ done(i); k++; hi = i; least = 2 * hw; }",
+  "{ done(i); k++; least = 2 * hw; }"
+ ],
+ [
+  "R7 the glow ring's right side one place off",
+  "comets.js",
+  "my = (ly + ry) / 2, j = 2 * m - 1 - i;",
+  "my = (ly + ry) / 2, j = Math.max(m, 2 * m - 2 - i);"
+ ],
+ [
+  "R8 a thin piece's point on the one before kept",
+  "comets.js",
+  "if (c === 0 || Math.abs(d.x - px) + Math.abs(d.y - py) > 1e-9) {",
+  "if (c === 0 || Math.abs(d.x - px) + Math.abs(d.y - py) >= 0) {"
+ ],
+ [
+  "R9 a thin piece compared with its first point, not the one before",
+  "comets.js",
+  "{ px = d.x; py = d.y; poly[2 * c] = px; poly[2 * c + 1] = py; c++; }",
+  "{ if (c === 0) { px = d.x; py = d.y; } poly[2 * c] = d.x; poly[2 * c + 1] = d.y; c++; }"
+ ],
+ [
+  "R10 a thin piece's unused end kept (zeros)",
+  "comets.js",
+  "    if (c < b - a + 1) poly = poly.slice(0, 2 * c);\n",
+  ""
+ ],
+ [
+  "R11 the distances back as float32",
+  "comets.js",
+  "  const back = new Float64Array(d.length);",
+  "  const back = new Float32Array(d.length);"
  ]
 ]

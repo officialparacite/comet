@@ -68,9 +68,9 @@ export function catmull(points, n = 10, alpha = 0.5, at = null) {
   out.push({ x: pts[pts.length - 1].x, y: pts[pts.length - 1].y });
   return out;
 }
-// Each sample's distance back from the head (the last sample) along the curve.
+// Each sample's distance back from the head (the last sample) along the curve ((P2) a Float64Array).
 function backDist(d) {
-  const back = new Array(d.length).fill(0);
+  const back = new Float64Array(d.length);
   for (let i = d.length - 2; i >= 0; i--) back[i] = back[i + 1] + Math.hypot(d[i + 1].x - d[i].x, d[i + 1].y - d[i].y);
   return back;
 }
@@ -157,10 +157,14 @@ function thinOf(dense, back, stretches, fade) {
     const o = stretchO(k, fade);
     let e = k;
     while (e + 1 < stretches.length && stretchO(e + 1, fade) === o) e++;
-    const a = stretches[e].a, b = stretches[k].b, q = [];
-    for (let i = a; i <= b; i++) { const p = q[q.length - 1]; if (!p || Math.abs(dense[i].x - p.x) + Math.abs(dense[i].y - p.y) > 1e-9) q.push(dense[i]); }
-    const poly = new Float64Array(2 * q.length);
-    for (let i = 0; i < q.length; i++) { poly[2 * i] = q[i].x; poly[2 * i + 1] = q[i].y; }
+    const a = stretches[e].a, b = stretches[k].b;
+    // ((P2) Its points straight into its Float64Array, one on the one before it dropped, not an array of them first.)
+    let poly = new Float64Array(2 * (b - a + 1)), c = 0, px = 0, py = 0;
+    for (let i = a; i <= b; i++) {
+      const d = dense[i];
+      if (c === 0 || Math.abs(d.x - px) + Math.abs(d.y - py) > 1e-9) { px = d.x; py = d.y; poly[2 * c] = px; poly[2 * c + 1] = py; c++; }
+    }
+    if (c < b - a + 1) poly = poly.slice(0, 2 * c);
     line.push({ poly, o, s0: back[b], k, join: e + 1 < stretches.length ? joinAt(dense, a) : null });
     k = e + 1;
   }
@@ -188,47 +192,51 @@ export function tailOf(points, w, thick = false, glow = false, thin = false, fad
   const steps = Float64Array.from(stretches.slice(0, -1), s => back[s.a]);
   if (thin) return { bands: [], line: thinOf(dense, back, stretches, fade), dense, len: total, glow: null, steps, fade };
   // The samples with each band's edges put in exactly, so neighbouring bands share an edge (no seam, no overlap).
-  const pts = [];
-  let e = BANDS.length - 1;
+  // ((P2) Kept flat, as everything below until a band's own points: x, y and distance back a sample in Float64Arrays,
+  // not an object a sample (the same sums in the same order). A band's edge comes at most once each.)
+  const cap = n + BANDS.length, PX = new Float64Array(cap), PY = new Float64Array(cap), PS = new Float64Array(cap);
+  let m = 0, e = BANDS.length - 1;
   while (e >= 1 && BANDS[e] >= total) e--;
   for (let i = 0; i < n; i++) {
     for (; i > 0 && e >= 1 && back[i] < BANDS[e]; e--) {
-      const x = BANDS[e], f = (back[i - 1] - x) / ((back[i - 1] - back[i]) || 1), p = lerp(dense[i - 1], dense[i], f);
-      pts.push({ x: p.x, y: p.y, s: x });
+      const x = BANDS[e], f = (back[i - 1] - x) / ((back[i - 1] - back[i]) || 1), a = dense[i - 1], b = dense[i];
+      PX[m] = a.x + (b.x - a.x) * f; PY[m] = a.y + (b.y - a.y) * f; PS[m] = x; m++;
     }
-    pts.push({ x: dense[i].x, y: dense[i].y, s: back[i] });
+    PX[m] = dense[i].x; PY[m] = dense[i].y; PS[m] = back[i]; m++;
   }
-  const m = pts.length, normals = pts.map((_, i) => {
-    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(m - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
-    return { x: -dy / l, y: dx / l };
-  });
-  // (One walk from the head back: each point goes to its band, an edge point to both.)
-  const bands = [], gl = [], gr = [];
-  let k = 0, left = [], right = [], least = Infinity;
+  // (Each sample's normal: the unit vector across the line between its neighbours.)
+  const NX = new Float64Array(m), NY = new Float64Array(m);
+  for (let i = 0; i < m; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(m - 1, i + 1), dx = PX[b] - PX[a], dy = PY[b] - PY[a], l = Math.hypot(dx, dy) || 1;
+    NX[i] = -dy / l; NY[i] = dx / l;
+  }
+  // (One walk from the head back: each point's two sides; a band is its points from LO to HI (an edge point in both),
+  // its ring oldest first: up its left side, back down its right.)
+  const LX = new Float64Array(m), LY = new Float64Array(m), RX = new Float64Array(m), RY = new Float64Array(m), bands = [];
+  let k = 0, hi = m - 1, least = Infinity;
   // ((U1) wmin: the band's least width, so a draw far out floors only the bands that need it: draw.js tailsContent.)
-  const done = () => { if (left.length >= 2) bands.push({ poly: [...left, ...right.reverse()], o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2), s0: BANDS[k], wmin: least }); };
+  const done = lo => {
+    const c = hi - lo + 1;
+    if (c < 2) return;
+    const f = new Float64Array(4 * c);
+    for (let i = lo, j = 0; i <= hi; i++, j++) { f[2 * j] = LX[i]; f[2 * j + 1] = LY[i]; }
+    for (let i = hi, j = c; i >= lo; i--, j++) { f[2 * j] = RX[i]; f[2 * j + 1] = RY[i]; }
+    bands.push({ poly: f, o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2), s0: BANDS[k], wmin: least });
+  };
   for (let i = m - 1; i >= 0; i--) {
-    const hw = (thick ? thickAt(pts[i].s, total, w) : widthAt(pts[i].s, w)) / 2, q = normals[i], l = [pts[i].x + q.x * hw, pts[i].y + q.y * hw], r = [pts[i].x - q.x * hw, pts[i].y - q.y * hw];
-    left.push(l); right.push(r);
-    if (glow) { gl.push(l); gr.push(r); }
+    const hw = (thick ? thickAt(PS[i], total, w) : widthAt(PS[i], w)) / 2;
+    LX[i] = PX[i] + NX[i] * hw; LY[i] = PY[i] + NY[i] * hw; RX[i] = PX[i] - NX[i] * hw; RY[i] = PY[i] - NY[i] * hw;
     least = Math.min(least, 2 * hw);
-    if (k + 1 < BANDS.length && pts[i].s >= BANDS[k + 1] - 1e-9 && i > 0) { done(); k++; left = [l]; right = [r]; least = 2 * hw; }
+    if (k + 1 < BANDS.length && PS[i] >= BANDS[k + 1] - 1e-9 && i > 0) { done(i); k++; hi = i; least = 2 * hw; }
   }
-  done();
-  // (Walked from the head: each band's points run head-to-tail; flip them so a band runs oldest first, kept flat.)
-  for (const b of bands) {
-    const h = b.poly.length / 2, q = [...b.poly.slice(0, h).reverse(), ...b.poly.slice(h).reverse()], f = new Float64Array(2 * q.length);
-    for (let i = 0; i < q.length; i++) { f[2 * i] = q[i][0]; f[2 * i + 1] = q[i][1]; }
-    b.poly = f;
-  }
+  done(0);
   // (U1) Its glow (the Try switch "glow"): the whole tail's outline GLOW_W times as wide about its middle, one ring
   // (its left side from the oldest end to the head, back down its right), flat as the bands are.
   let ring = null;
-  if (glow && gl.length >= 2) {
-    const g = gl.length;
-    ring = new Float64Array(4 * g);
-    for (let i = 0; i < g; i++) {
-      const [lx, ly] = gl[g - 1 - i], [rx, ry] = gr[g - 1 - i], mx = (lx + rx) / 2, my = (ly + ry) / 2, j = 2 * g - 1 - i;
+  if (glow && m >= 2) {
+    ring = new Float64Array(4 * m);
+    for (let i = 0; i < m; i++) {
+      const lx = LX[i], ly = LY[i], rx = RX[i], ry = RY[i], mx = (lx + rx) / 2, my = (ly + ry) / 2, j = 2 * m - 1 - i;
       ring[2 * i] = mx + (lx - mx) * GLOW_W; ring[2 * i + 1] = my + (ly - my) * GLOW_W;
       ring[2 * j] = mx + (rx - mx) * GLOW_W; ring[2 * j + 1] = my + (ry - my) * GLOW_W;
     }

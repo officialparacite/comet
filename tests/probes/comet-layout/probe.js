@@ -15,7 +15,7 @@
 // of the next picture's tails are the layout before's, of how many tails.
 import { View } from "gpui-kit";
 import { Canvas } from "./canvas.js";
-import { lay, sidesFor } from "./comets.js";
+import { lay, sidesFor, tries } from "./comets.js";
 import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W } from "./look.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
 import { TEXT } from "./pics.js";
@@ -33,6 +33,8 @@ cv.w = MAP_W;
 cv.h = AREA_H;
 mon.canvas = cv;
 
+// ((P2) A CASE with ":bands": Thin trails off (the bands), else the Try switches as they are at first.)
+const LOOK = /:bands/.test(CASE) ? { tries: tries({ thin: false }) } : {};
 // (P2) The picture a second later: a tenth of its running comets with a file (spread through the list) each touching one
 // more file (the canvas probe's nextOf).
 function nextOf(pic) {
@@ -53,7 +55,7 @@ export default class Probe extends View {
     let L = null, pic = null;
     for (let i = 0; i < N; i++) {
       pic = JSON.parse(TEXT);
-      const o = { width: MAP_W, now: pic.at, root: "", nest: 3, stripW: MAP_W, strip: true };
+      const o = { width: MAP_W, now: pic.at, root: "", nest: 3, stripW: MAP_W, strip: true, ...LOOK };
       const [t, l] = time(() => cv.lay(pic, o));
       ms.push(t);
       L = l;
@@ -63,7 +65,7 @@ export default class Probe extends View {
     if (/:next$/.test(CASE)) {
       const nx = [];
       for (let i = 0; i < N; i++) {
-        const p1 = nextOf(JSON.parse(TEXT)), o1 = { width: MAP_W, now: p1.at, root: "", nest: 3, stripW: MAP_W, strip: true, before: L };
+        const p1 = nextOf(JSON.parse(TEXT)), o1 = { width: MAP_W, now: p1.at, root: "", nest: 3, stripW: MAP_W, strip: true, ...LOOK, before: L };
         const [t, L1] = time(() => cv.lay(p1, o1));
         nx.push(t);
         const by0 = new Map(L.circles.map(c => [c.id, c.tail]));
