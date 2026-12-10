@@ -515,7 +515,7 @@ export class Canvas {
     if (what.canvas) this.m.map?.set_props(key);
     // (The trails' ties to the strip "elsewhere": their strip half is drawn with the strip, main.js drawTies.)
     if (what.canvas && this.m.L?.tied) this.m.ties?.set_props(key);
-    if (what.world || what.comets) { if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); this.lit = this.focus(); }
+    if (what.world || what.comets) { if (what.world) { part?.world?.set_props(key); part?.meters?.set_props(key); } part?.tails?.set_props(key); part?.circles?.set_props(key); this.lit = this.focus(); }
     // (A2b) The lines from the Inspector's comet list follow the view, and the family lit, while they're drawn. (LAG: not
     // during a drag of the view: hidden then (main.js linesNow), drawn once as it starts (what.lines) and again at its end.)
     // ((U1b) At a drag's end (what.ended) whether drawn before it or not: a picture with a new alert, taken during the
@@ -1016,6 +1016,8 @@ export class Canvas {
     if (L && part?.world) {
       // ((W1) No spring: a glide moves the view itself, a step a frame, glideStep.)
       let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);
+      // ((N1) The boxes' meters over the map's parts, under the ties and tails: a view of their own, main.js MetersPart.)
+      if (part.meters) layer = layer.child(part.meters);
       // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's
       // name and the circles.)
       if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id("map-ties").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls("canvas")));

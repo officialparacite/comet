@@ -56,8 +56,8 @@
  [
   "a sensitive file not red",
   "draw.js",
-  "    let el = at().bg(SENS_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : RED);",
-  "    let el = at().bg(TILE_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : TILE_STROKE);"
+  "    let el = at().bg(SENS_BG).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);",
+  "    let el = at().bg(TILE_BG).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : TILE_STROKE);"
  ],
  [
   "no glow on a sensitive file",

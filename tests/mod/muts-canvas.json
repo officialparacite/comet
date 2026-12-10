@@ -290,8 +290,8 @@
  [
   "the circles not drawn again",
   "canvas.js",
-  "if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key);",
-  "if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key);"
+  "if (what.world) { part?.world?.set_props(key); part?.meters?.set_props(key); } part?.tails?.set_props(key); part?.circles?.set_props(key);",
+  "if (what.world) { part?.world?.set_props(key); part?.meters?.set_props(key); } part?.tails?.set_props(key);"
  ],
  [
   "the light not drawn again",
@@ -824,8 +824,8 @@
  [
   "a folder's meter with names only",
   "draw.js",
-  "  if (c.bar > 0 && V.meters) out.push(meter(c.x + PAD, c.y + 33 * U,",
-  "  if (c.bar > 0 && V.names) out.push(meter(c.x + PAD, c.y + 33 * U,"
+  "    for (const c of L.cards) if (c.bar > 0 && inR(V, c.x, c.y, c.w, c.h)) kids.push(",
+  "    for (const c of L.cards) if (c.bar > 0 && V.names && inR(V, c.x, c.y, c.w, c.h)) kids.push("
  ],
  [
   "a field's tint always plain",
@@ -842,7 +842,7 @@
  [
   "the picked tile not outlined",
   "draw.js",
-  "    if (sel) el = el.border(line(1.5 * U, V)).border_color(WHITE);\n",
+  "    if (sel) el = el.border(edgeW(V)).border_color(WHITE);\n",
   ""
  ],
  [
@@ -854,8 +854,8 @@
  [
   "a box's meter with names only",
   "draw.js",
-  "  if (c && b.bar > 0 && V.meters) out.push(meter(b.x + 12 * U,",
-  "  if (c && b.bar > 0 && V.names) out.push(meter(b.x + 12 * U,"
+  "      if (c && b.bar > 0 && inR(V, b.x, b.y, b.w, b.h)) kids.push(meter(",
+  "      if (c && b.bar > 0 && V.names && inR(V, b.x, b.y, b.w, b.h)) kids.push(meter("
  ],
  [
   "a box's count far out",
@@ -884,8 +884,8 @@
  [
   "circles in the world too",
   "draw.js",
-  "  if (!ui.view) kids.push(tailsContent(L, ui), circlesContent(L, ui));",
-  "  kids.push(tailsContent(L, ui), circlesContent(L, ui));"
+  "  if (!ui.view) kids.push(metersContent(L, ui), tailsContent(L, ui), circlesContent(L, ui));",
+  "  kids.push(metersContent(L, ui), tailsContent(L, ui), circlesContent(L, ui));"
  ],
  [
   "the picked circle under the rest (drawn) (replanted A2a)",

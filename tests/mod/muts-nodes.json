@@ -1,0 +1,206 @@
+[
+ [
+  "comment only (must survive)",
+  "draw.js",
+  "// Where a meter's middle is (layout px): a folder's under its title, a box's near its bottom, a strip box's.",
+  "// Where a meter's middle sits (layout px): a folder's under its title, a box's near its bottom, a strip box's."
+ ],
+ [
+  "N1 the border not floored far out",
+  "draw.js",
+  "export const edgeW = (V, k = 1) => Math.max(BOX_EDGE_LEAST * k, BOX_EDGE * k * V.z);",
+  "export const edgeW = (V, k = 1) => Math.max(1, BOX_EDGE * k * V.z);"
+ ],
+ [
+  "N2 the border not zoomed",
+  "draw.js",
+  "export const edgeW = (V, k = 1) => Math.max(BOX_EDGE_LEAST * k, BOX_EDGE * k * V.z);",
+  "export const edgeW = (V, k = 1) => Math.max(BOX_EDGE_LEAST * k, BOX_EDGE * k);"
+ ],
+ [
+  "N3 a folder's border as before",
+  "draw.js",
+  ".bg(CARD_BG).border(edgeW(V))",
+  ".bg(CARD_BG).border(1)"
+ ],
+ [
+  "N4 a folded field's border as before",
+  "draw.js",
+  ".rounded(8 * U * z).border(edgeW(V))\n    .border_color(alpha(f.color",
+  ".rounded(8 * U * z).border(line(1.2 * U, V))\n    .border_color(alpha(f.color"
+ ],
+ [
+  "N5 a touched box's border as before",
+  "draw.js",
+  ".border(edgeW(V))\n    .border_color(sel ? WHITE : b.line",
+  ".border(c ? line(1.5 * U, V) : 1)\n    .border_color(sel ? WHITE : b.line"
+ ],
+ [
+  "N6 a sensitive box no bolder",
+  "draw.js",
+  "border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED)",
+  "border(edgeW(V)).border_color(sel ? WHITE : RED)"
+ ],
+ [
+  "N7 the light's outline over a box as before",
+  "draw.js",
+  "box && it.sensitive ? edgeW(V, SENS_EDGE) : edgeW(V);",
+  "box && it.sensitive ? edgeW(V, SENS_EDGE) : line(1.5 * U, V);"
+ ],
+ [
+  "N8 a folder's light outline 1 px",
+  "draw.js",
+  "bw = box && !V.names ? 1 : box && it.sensitive",
+  "bw = !box || !V.names ? 1 : box && it.sensitive"
+ ],
+ [
+  "N9 the strip's words moved by the border",
+  "draw.js",
+  "pad = 10 * U + was - (b.sensitive ? edgeW(AT_100, SENS_EDGE) : edgeW(AT_100));",
+  "pad = 10 * U;"
+ ],
+ [
+  "N10 the strip's words by a touched box's border alone",
+  "draw.js",
+  "const was = b.sensitive ? 1.8 * U : c ? 1.5 * U : 1,",
+  "const was = 1.5 * U,"
+ ],
+ [
+  "N11 the meter's least not kept",
+  "draw.js",
+  "h = Math.max(METER_LEAST, METER_H * z), el = div()",
+  "h = METER_H * z, el = div()"
+ ],
+ [
+  "N12 the meter's ends square-ish",
+  "draw.js",
+  ".rounded(h / 2).bg(color).opacity(0.85);",
+  ".rounded(1.5 * U * z).bg(color).opacity(0.85);"
+ ],
+ [
+  "N13 the meter narrower than tall near its end",
+  "draw.js",
+  ".w(Math.max(h, w * frac * z))",
+  ".w(w * frac * z)"
+ ],
+ [
+  "N14 the meter's top at its middle",
+  "draw.js",
+  ".top(mid * z - h / 2).h(h)",
+  ".top(mid * z).h(h)"
+ ],
+ [
+  "N15 a folder's meter where the thin one's top was",
+  "draw.js",
+  "CARD_METER = 34.5 * U,",
+  "CARD_METER = 33 * U,"
+ ],
+ [
+  "N16 a box's meter where the thin one's top was",
+  "draw.js",
+  "BOX_METER = 7.5 * U,",
+  "BOX_METER = 9 * U,"
+ ],
+ [
+  "N17 the strip's meter on its border",
+  "draw.js",
+  "STRIP_METER = 6 * U;",
+  "STRIP_METER = 4.5 * U;"
+ ],
+ [
+  "N18 no glide",
+  "draw.js",
+  "  return V.springs ? el.spring(\"width\", METER_SPRING) : el;",
+  "  return el;"
+ ],
+ [
+  "N19 a glide while zooming",
+  "draw.js",
+  "  return V.springs ? el.spring(\"width\", METER_SPRING) : el;",
+  "  return el.spring(\"width\", METER_SPRING);"
+ ],
+ [
+  "N20 the meter overshoots",
+  "draw.js",
+  "METER_SPRING = Object.freeze({ response: 2000, damping: 1 });",
+  "METER_SPRING = Object.freeze({ response: 2000, damping: 0.5 });"
+ ],
+ [
+  "N21 another size, the same spring",
+  "draw.js",
+  "div().id(`${id}~${Math.round(w * 10)}`)",
+  "div().id(`${id}~0`)"
+ ],
+ [
+  "N22 a box's meter at its bar, not its goal",
+  "draw.js",
+  "b.w - 24 * U, b.goal ?? b.bar, c, V)",
+  "b.w - 24 * U, b.bar, c, V)"
+ ],
+ [
+  "N23 the strip's meter at its bar",
+  "draw.js",
+  "b.w - 20 * U, b.goal ?? b.bar, c));",
+  "b.w - 20 * U, b.bar, c));"
+ ],
+ [
+  "N24 meters at every zoom",
+  "draw.js",
+  "  if (V.meters) {\n    for (const c of L.cards)",
+  "  if (true) {\n    for (const c of L.cards)"
+ ],
+ [
+  "N25 a sensitive box's meter in its toucher's colour",
+  "draw.js",
+  "      const c = b.sensitive ? RED : touchColor(b);\n      if (c && b.bar > 0 && inR(V, b.x",
+  "      const c = touchColor(b);\n      if (c && b.bar > 0 && inR(V, b.x"
+ ],
+ [
+  "N26 the meters not drawn again with the world",
+  "canvas.js",
+  "if (what.world) { part?.world?.set_props(key); part?.meters?.set_props(key); }",
+  "if (what.world) { part?.world?.set_props(key); }"
+ ],
+ [
+  "N27 the meters not in the layer",
+  "canvas.js",
+  "      if (part.meters) layer = layer.child(part.meters);\n",
+  ""
+ ],
+ [
+  "N28 the meters' view not made",
+  "main.js",
+  "    this.meters = cx.new(MetersPart, { key: this.key });\n",
+  ""
+ ],
+ [
+  "N29 the goal the bar",
+  "layout.js",
+  "    it.goal = h > 0 ? Math.min(it.bar,",
+  "    it.goal = h > 0 ? it.bar + 0 * Math.min(it.bar,"
+ ],
+ [
+  "N30 a folder's goal its own",
+  "layout.js",
+  "    const nx = nextOf(p);\n",
+  "    const nx = H.get(p) ?? 0;\n"
+ ],
+ [
+  "N31 no goals a second on",
+  "view.js",
+  "{ decaying = true; next.set(e.path, H.exact(e.path, now + GLIDE_MS, T.tick_s)); }",
+  "{ decaying = true; }"
+ ],
+ [
+  "N32 the goal now",
+  "view.js",
+  "export const GLIDE_MS = 1000;",
+  "export const GLIDE_MS = 0;"
+ ],
+ [
+  "N33 the goal in whole ticks",
+  "view.js",
+  "Math.max(0, st.h - Math.max(0, now - st.at) / (tick * 1000));",
+  "Math.max(0, st.h - Math.floor(Math.max(0, now - st.at) / (tick * 1000)));"
+ ]
+]

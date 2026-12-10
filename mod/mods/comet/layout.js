@@ -215,8 +215,14 @@ export function keepVisible(L, V) {
   if (!V) return;
   const plain = it => { it.did = null; it.s = 0; it.hot = false; it.by = null; it.unlit = true; };
   const fields = new Map(L.fields.map(f => [f.path, f]));
-  const H = V.ticks ?? null, M = V.most > 0 ? V.most : 1, best = new Map();
-  if (H) for (const [p, h] of H) for (let q = parentOf(p); q && !((best.get(q) ?? 0) >= h); q = parentOf(q)) best.set(q, h);
+  // ((N1) The meters' goals, a second on (V.next: the boxes losing ticks; the rest keep theirs), a folder's its best file's.)
+  const H = V.ticks ?? null, N = V.next ?? null, M = V.most > 0 ? V.most : 1, best = new Map(), bestNext = new Map();
+  const nextOf = p => N?.get(p) ?? H.get(p) ?? 0;
+  if (H) for (const [p, h] of H) {
+    for (let q = parentOf(p); q && !((best.get(q) ?? 0) >= h); q = parentOf(q)) best.set(q, h);
+    const nx = nextOf(p);
+    for (let q = parentOf(p); q && !((bestNext.get(q) ?? 0) >= nx); q = parentOf(q)) bestNext.set(q, nx);
+  }
   const heldUp = new Set();
   if (V.held?.size) for (const p of V.held) for (let q = parentOf(p); q && !heldUp.has(q); q = parentOf(q)) heldUp.add(q);
   for (const it of L.order) {
@@ -227,10 +233,12 @@ export function keepVisible(L, V) {
     }
     // (An open folder's meter shows its healthiest box's ticks though nothing touched the folder itself.)
     if (!H || (!it.did && it.kind !== "card")) continue;
-    const h = Math.max(H.get(it.path) ?? 0, it.kind === "card" || it.kind === "folded" ? best.get(it.path) ?? 0 : 0);
+    const up = it.kind === "card" || it.kind === "folded", h = Math.max(H.get(it.path) ?? 0, up ? best.get(it.path) ?? 0 : 0);
     it.ticks = h;
     if (heldUp.size || V.held?.size) it.held = h === 0 && (V.held.has(it.path) || ((it.kind === "card" || it.kind === "folded") && heldUp.has(it.path)));
     it.bar = Math.min(1, h / M);
+    // ((N1) Where its meter glides to: the ticks it will have a second on, never above its bar now.)
+    it.goal = h > 0 ? Math.min(it.bar, Math.max(H.has(it.path) ? nextOf(it.path) : 0, up ? bestNext.get(it.path) ?? 0 : 0) / M) : 0;
     if (it.did) it.s = REST + (1 - REST) * it.bar;
     const f = it.kind === "folded" ? fields.get(it.path) : null;
     if (f && !it.unlit) f.s = it.s;

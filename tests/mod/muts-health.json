@@ -86,7 +86,7 @@
  [
   "T14 a folder not by its healthiest box",
   "layout.js",
-  "it.kind === \"card\" || it.kind === \"folded\" ? best.get(it.path) ?? 0 : 0);",
+  "up ? best.get(it.path) ?? 0 : 0);",
   "0);"
  ],
  [
@@ -134,8 +134,8 @@
  [
   "T22 an unseen alert's box counts as losing ticks",
   "view.js",
-  "if (!held && T.tick_s !== null) decaying = true;",
-  "if (T.tick_s !== null) decaying = true;"
+  "if (!held && T.tick_s !== null) { decaying = true;",
+  "if (T.tick_s !== null) { decaying = true;"
  ],
  [
   "T23 no ticks left in a box's hint",
