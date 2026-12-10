@@ -74,8 +74,8 @@
  [
   "P12 never custom",
   "settings.js",
-  "all.find(p => same(p, c)) ?? null;",
-  "all.find(p => same(p, c)) ?? PRESETS[0];"
+  "return last && alike(last) ? last : all.find(alike) ?? null;",
+  "return last && alike(last) ? last : all.find(alike) ?? PRESETS[0];"
  ],
  [
   "P13 Try switches not compared",
@@ -92,7 +92,7 @@
  [
   "P15 the one picked or saved last not preferred",
   "settings.js",
-  "return last && same(last, c) ? last : all.find",
+  "return last && alike(last) ? last : all.find",
   "return all.find"
  ],
  [

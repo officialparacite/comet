@@ -2344,8 +2344,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     for (const c of L.circles) assert.equal(Boolean(w.byId(c.id, t)), meets({ x: c.x - 100 * U, y: c.y - 100 * U, w: 200 * U, h: 200 * U }, r), `${what}: ${c.pr.name} drawn only in the region`);
     // (A comet's tail is built when its head or a point of its curve is in the region.)
     const tailIn = c => c.tail && !c.dim && (meets({ x: c.x - 80 * U, y: c.y - 80 * U, w: 160 * U, h: 160 * U }, r) || c.tail.dense.some(p => meets({ x: p.x - 20, y: p.y - 20, w: 40, h: 40 }, r)));
-    // ((T1) A thin tail's pieces as its bands.)
-    const want = L.circles.filter(tailIn).reduce((a, c) => a + (c.tail.line ?? c.tail.bands).length, 0);
+    // ((T1) A thin tail's pieces as its bands, (FD) and their round joins.)
+    const want = L.circles.filter(tailIn).reduce((a, c) => a + (c.tail.line ? c.tail.line.length + c.tail.line.filter(b => b.join).length : c.tail.bands.length), 0);
     const paths = t.all.filter(n => tailPath(n) && w.ancestors(n, t).includes(w.byId("map-tails", t))).length;
     if (L.circles.some(c => c.tail && !tailIn(c))) tailsOut++;
     assert(want > 0 && paths === want, `${what}: the tails in the region only (${paths} of ${want}; ${L.circles.filter(c => c.tail && !tailIn(c)).length} out)`);
@@ -6524,8 +6524,8 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
       "the folder checked first, the file read, written with writeTextFile, read back");
     assert.equal(w.h.files.slice(files0)[2][3], null, "no file yet: written as a new one (Herdr makes the folder)");
     const saved = JSON.parse(readFileSync(file, "utf8"));
-    // ((H1) Calm's ticks too; its box_life_s is comet-core's as it was, 60.)
-    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 } }] }, "the values now, under its name");
+    // ((H1) Calm's ticks too; its box_life_s is comet-core's as it was, 60. (FD) And the Trail fade, 25% as it comes.)
+    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25 }] }, "the values now, under its name");
     assert(!W.sid("settings-preset-name"), "the field closes");
     assert.deepEqual(lit(), ["settings-preset-mine-0"], "listed after the shipped ones, lit");
     assert(text(W.sid("settings-presets")).includes("Mine: places packed, launch arcs off, a tick every 0.5 s."), "its line: how it differs from Default");
@@ -9624,13 +9624,15 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame();
   const tails = m.L.circles.filter(c => c.tail && !c.dim), running = tails.filter(c => c.running);
   assert(m.L.tries.thin === true && m.L.tries.thick === true && m.L.tries.glow === true && tails.length >= 3 && running.length >= 2, `on at first, with thick tails and the glow on (${tails.length} tails)`);
-  assert(tails.every(c => c.tail.bands.length === 0 && !c.tail.glow && c.tail.line.length === CM.THIN_SEGS), "no bands or glow laid out: a line of pieces");
+  // ((FD) One piece a stretch, the floor's sharing one: the section "(FD) a trail's brightness in order" checks them.)
+  assert(tails.every(c => c.tail.bands.length === 0 && !c.tail.glow && c.tail.line.length >= 1 && c.tail.line.length <= c.pts.length - 1), "no bands or glow laid out: a line of pieces");
   const ptsOf = n => opv(n, "path").calls.find(k => k[0] === "add_polygon")[1], hue = n => n.ops.find(o => o[0] === "path")[2];
   const said = {};
   for (const z of [0.08, 0.5, 2.5]) {
     const kids = Dr.tailsContent(m.L, { view: w.mod.canvas.detail(z), focus: null, dots: false }).node.kids.filter(n => n.kind === "path");
-    assert(!kids.some(n => opv(n, "path").kind === "fill") && !kids.some(n => String(opv(n, "id") ?? "").startsWith("glow:")), `${z}: no filled band, no glow`);
-    const strokes = kids.filter(n => opv(n, "path").calls.some(k => k[0] === "add_polygon")), arcs = kids.filter(n => opv(n, "path").calls.some(k => k[0] === "curve_to"));
+    // ((FD) Filled: only the round joins, one where an older piece meets a newer one at an angle.)
+    assert(kids.filter(n => opv(n, "path").kind === "fill").length === tails.reduce((a, c) => a + c.tail.line.filter(b => b.join).length, 0) && !kids.some(n => String(opv(n, "id") ?? "").startsWith("glow:")), `${z}: no filled band, no glow`);
+    const strokes = kids.filter(n => opv(n, "path").kind === "stroke" && opv(n, "path").calls.some(k => k[0] === "add_polygon")), arcs = kids.filter(n => opv(n, "path").calls.some(k => k[0] === "curve_to"));
     assert.equal(strokes.length, tails.reduce((a, c) => a + c.tail.line.length, 0), `${z}: a stroke a piece`);
     let k = 0, faint = Infinity;
     for (const c of tails) {
@@ -9643,18 +9645,19 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
       assert(near(q[0].at(-1)[0], c.x * z, 1e-6) && near(q[0].at(-1)[1], c.y * z, 1e-6) && near(q.at(-1)[0][0], d[0].x * z, 1e-6) && near(q.at(-1)[0][1], d[0].y * z, 1e-6), `${z}: ${c.id}: from its oldest file to its head`);
       const len = q.reduce((a, p) => a + p.slice(1).reduce((b, pt, i) => b + Math.hypot(pt[0] - p[i][0], pt[1] - p[i][1]), 0), 0);
       assert(near(len, c.tail.len * z, 1e-6 * Math.max(1, len)), `${z}: ${c.id}: the whole curve (${len.toFixed(2)} of ${(c.tail.len * z).toFixed(2)})`);
-      // Bright at the head, fading toward the oldest end (an ended comet's at half).
+      // Bright at the head, fading toward the oldest end (an ended comet's at half). ((FD) By the order of its moves: the
+      // newest stretch full, each older one Trail fade dimmer.)
       const os = mine.map(n => opv(n, "opacity")), f = c.running ? 1 : 0.5;
       assert(os.every((o, i) => i === 0 || o < os[i - 1] - 1e-9), `${z}: ${c.id}: fading away from the head (${os.map(o => o.toFixed(2))})`);
-      assert(near(os[0], f * CM.thinAt(0.5 / CM.THIN_SEGS), 1e-9) && near(os.at(-1), f * CM.thinAt(1 - 0.5 / CM.THIN_SEGS), 1e-9), `${z}: ${c.id}: its brightness at the head and the end`);
-      if (c.running) { assert(os[0] >= 0.95 && os.at(-1) >= 0.45 && os.at(-1) <= 0.5, `${z}: ${c.id}: near full at its head (${os[0]}), about half at its oldest end (${os.at(-1)})`); faint = Math.min(faint, ...os); }
+      assert(near(os[0], f, 1e-9) && c.tail.line.every((b, i) => near(os[i], f * CM.stretchO(b.k, CM.FADE), 1e-9)), `${z}: ${c.id}: its brightness at the head and the end`);
+      if (c.running) faint = Math.min(faint, os[0]);
       said[z] = [os[0], os.at(-1)];
     }
-    // The launch arcs: thinner and fainter than any running trail.
+    // The launch arcs: thinner and fainter than any running trail ((FD) than its newest stretch: its older ones fade below them).
     assert(arcs.length >= 2 && arcs.every(n => opv(n, "path").w < THIN_W && opv(n, "opacity") < faint - 0.1), `${z}: the launch arcs thinner and fainter than a trail (${faint.toFixed(2)} at its faintest)`);
   }
   // The Inspector's lines: thinner and fainter too (none hovered).
-  const faintest = Math.min(...running.flatMap(c => c.tail.line.map(b => b.o)));
+  const faintest = Math.min(...running.flatMap(c => c.tail.line.filter(b => b.k === 0).map(b => b.o)));
   assert(m.linesDrawn?.length >= 2 && m.linesDrawn.every(l => l.w < THIN_W && l.o < faintest), `the Inspector's lines thinner and fainter than a trail (${Math.max(...(m.linesDrawn ?? []).map(l => l.o))} under ${faintest.toFixed(2)})`);
   noErrors(w);
   // Kept: a draw again at the zoom builds none; a new picture where a comet didn't move takes its pieces' paths over,
@@ -9715,7 +9718,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const P = Object.fromEntries(w.mod.settings.PRESETS.map(p => [p.name, p]));
   assert(P.Default.try.thin === true && P.Calm.try.thin === true && P.Space.try.thin === true && P.Classic.try.thin === false && P.Classic.settings.trail_style === "dots", "presets: Default, Calm and Space on, Classic off (dots)");
   assert(st.includes("lines from the Inspector, thin trails, thick tails or glow"), "Classic's words say so");
-  pass(`(T1) thin trails (the Try switch "thin", on at first): a tail one line of ${CM.THIN_SEGS} strokes end to end along its curve, ${THIN_W} px on screen at every zoom, no band and no glow whatever Thick tails and Glow say; ${Object.entries(said).map(([z, [a, b]]) => `${a.toFixed(2)} at the head, ${b.toFixed(2)} at the end at ${z}`).join("; ")}; the launch arcs and the Inspector's lines thinner and fainter; each piece's path kept at a zoom and taken over by a new picture where its comet didn't move; off, today's bands as Thick tails and Glow say; Classic off, Default, Calm and Space on`);
+  pass(`(T1) thin trails (the Try switch "thin", on at first): a tail one line of strokes end to end along its curve (one a stretch), ${THIN_W} px on screen at every zoom, no band and no glow whatever Thick tails and Glow say; ${Object.entries(said).map(([z, [a, b]]) => `${a.toFixed(2)} at the head, ${b.toFixed(2)} at the end at ${z}`).join("; ")}; the launch arcs and the Inspector's lines thinner and fainter; each piece's path kept at a zoom and taken over by a new picture where its comet didn't move; off, today's bands as Thick tails and Glow say; Classic off, Default, Calm and Space on`);
 }
 
 // ---- (F3) focus around the Inspector (the owner: "say if I make my inpector panel bigger and even if it's in the center, I
@@ -10280,6 +10283,212 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(m.filters.last?.decaying === false, "stopped: nothing loses ticks");
   noErrors(w);
   pass("(H1) the tick slider: seven notches beside the comet count (slow on the left: stopped, 10, 5, 2, 1, 0.5, 0.25 s), the one set lit, its figure; ( slower, ) faster (the ends said, nothing written), a click on a notch; comet.ticks written only on a change, every copy laid out again; its words only on the hint line; a box's hint says its ticks left; the settings window's Ticks rows (start, feed, the tick) and comet-core's box life said unused; the map laid out again while a box loses ticks, not while stopped");
+}
+
+// ---- (FD) a trail's brightness in order (the owner, Dec 10 2026, after trying thin trails live: "brightness of comet lines
+// ---- should be in order. The recent glows brighter in comparison. there should be visible decay difference. And
+// ---- obviously I can adjust this in setttings"; on the joins: "round the joins"): a stretch is one move, from one file to
+// ---- the next; the newest full, each older one Trail fade dimmer (shared comet.fade, 25% at first), never below 10%, one
+// ---- brightness a stretch whatever its length, the step at the file; dots by stretch; a dim or unfocused comet
+// ---- multiplies; a round join wherever two pieces meet at an angle; Settings › Map's Trail fade row; the presets ----
+{
+  const CM = await import(pathToFileURL(join(MOD, "comets.js")).href), R = CM.THIN_W / 2;
+  // A trail of 8 files: 7 stretches, its newest a long jump; the far part straight lines, the near part smoothed.
+  const files = [{ x: 0, y: 0 }, { x: 700, y: 120 }, { x: 1400, y: 0 }, { x: 2100, y: 160 }, { x: 2300, y: 40 }, { x: 2500, y: 180 }, { x: 2700, y: 60 }, { x: 5200, y: 1500 }];
+  const at = (b, i) => ({ x: b.poly[2 * i], y: b.poly[2 * i + 1] }), last = b => at(b, b.poly.length / 2 - 1);
+  const t25 = CM.tailOf(files, 12, true, false, true, 0.25);
+  assert.deepEqual(t25.line.map(b => b.o), [1, 0.75, 0.5625, 0.421875, 0.31640625, 0.2373046875, 0.177978515625], `25%: the stretches 1, 0.75, 0.5625 ... exactly (${t25.line.map(b => b.o)})`);
+  assert.deepEqual(t25.line.map(b => b.k), [0, 1, 2, 3, 4, 5, 6], "one piece a stretch");
+  // Each a step at its file: piece K runs from file 6-K to file 7-K.
+  t25.line.forEach((b, k) => assert(nearP(at(b, 0), files[6 - k], 1e-6) && nearP(last(b), files[7 - k], 1e-6), `stretch ${k}: from file ${6 - k} to file ${7 - k}`));
+  // The long newest jump: one stretch, full all along (its length the jump's curve).
+  const jump = t25.line[0], jl = Array.from({ length: jump.poly.length / 2 - 1 }, (_, i) => Math.hypot(at(jump, i + 1).x - at(jump, i).x, at(jump, i + 1).y - at(jump, i).y)).reduce((a, b) => a + b, 0);
+  assert(jump.o === 1 && jl > 2800 && near(jump.s0, 0, 1e-9) && jl / t25.len > 0.4, `a long newest jump still full (${jl.toFixed(0)} of ${t25.len.toFixed(0)} px)`);
+  // 0%: one brightness all along, one piece; 50%: down to the floor, the stretches there sharing one piece.
+  const t0 = CM.tailOf(files, 12, true, false, true, 0), t50 = CM.tailOf(files, 12, true, false, true, 0.5);
+  assert(t0.line.length === 1 && t0.line[0].o === 1 && !t0.line[0].join && nearP(at(t0.line[0], 0), files[0], 1e-6) && nearP(last(t0.line[0]), files[7], 1e-6), "0%: one brightness all along");
+  assert.deepEqual(t50.line.map(b => b.o), [1, 0.5, 0.25, 0.125, CM.FADE_FLOOR], "50%: 1, 0.5, 0.25, 0.125, then the floor");
+  assert(nearP(at(t50.line[4], 0), files[0], 1e-6) && nearP(last(t50.line[4]), files[3], 1e-6) && t50.line[4].k === 4, "the floor's stretches share one piece (files 0 to 3)");
+  assert(CM.stretchO(50, 0.05) === CM.FADE_FLOOR && near(CM.stretchO(1, 0.05), 0.95, 1e-12) && CM.stretchO(44, 0.05) > CM.FADE_FLOOR && CM.FADE === 0.25, "never below 10%");
+  // Two files at one spot (a move of no length): no step between them.
+  // (In the far part, where the curve keeps both: the head's jump longer than SMOOTH.)
+  const S3 = 3 * CM.SMOOTH, twice = CM.tailOf([{ x: 0, y: 0 }, { x: S3, y: 0 }, { x: S3, y: 0 }, { x: S3, y: S3 }, { x: S3, y: S3 + 1.2 * CM.SMOOTH }], 12, true, false, true, 0.25);
+  assert.deepEqual(twice.line.map(b => b.o), [1, 0.75, 0.5625], "two files at one spot: no step between them");
+  // A trail of one stretch: full.
+  const one = CM.tailOf([{ x: 0, y: 0 }, { x: 400, y: 300 }], 12, true, false, true, 0.5);
+  assert(one.line.length === 1 && one.line[0].o === 1 && !one.line[0].join, "a trail of one stretch: full brightness");
+  // A bad shared value: 25%; a value off the steps at its nearest.
+  for (const v of [undefined, null, "0.3", NaN, -0.1, 0.51, 3, {}, [0.3]]) assert.equal(CM.fadeOf(v), 0.25, `a bad value (${JSON.stringify(v)}) is 25%`);
+  assert(CM.fadeOf(0) === 0 && CM.fadeOf(0.5) === 0.5 && CM.fadeOf(0.33) === 0.35, "0 and 50% kept, 0.33 at 35%");
+  // Dots by stretch: each as bright as the stretch it's on (its size as before).
+  const dots = CM.dotsOf(t25.dense, 12, t25), plain = CM.dotsOf(t25.dense, 12);
+  let k = 0;
+  const cum = [0];
+  for (let i = t25.dense.length - 1; i > 0; i--) cum.push(cum.at(-1) + Math.hypot(t25.dense[i].x - t25.dense[i - 1].x, t25.dense[i].y - t25.dense[i - 1].y));
+  dots.forEach((d, i) => { const s = (i + 1) * CM.DOT_GAP; while (k < t25.steps.length && t25.steps[k] < s - 1e-9) k++; assert(d.o === CM.stretchO(k, 0.25) && d.r === plain[i].r, `dot ${i} as bright as its stretch (${k})`); });
+  assert(new Set(dots.map(d => d.o)).size === 7 && dots[0].o === 1, "dots: the seven stretches' brightness");
+  // The round join where two pieces meet at an angle: at the file, a slice of a disc THIN_W wide, behind both square ends,
+  // so the two strokes and it cover a disc round the file: no notch at any angle; a turn under 4°: none.
+  const covered = (P, n, o, J, q) => {
+    const d = { x: q.x - P.x, y: q.y - P.y };
+    // (In a stroke: ahead of its square end, within R of its line.)
+    const inStroke = u => d.x * u.x + d.y * u.y >= -1e-9 && Math.abs(d.x * u.y - d.y * u.x) <= R + 1e-9;
+    if (inStroke(n) || inStroke(o)) return true;
+    // (In the join: inside its polygon, the point then its arc's points R out.)
+    const g = [{ x: J[0], y: J[1] }]; for (let i = 2; i < J.length; i += 2) g.push({ x: J[0] + R * J[i], y: J[1] + R * J[i + 1] });
+    const side = (a, b) => Math.sign((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x));
+    const sides = g.map((a, i) => side(a, g[(i + 1) % g.length])).filter(x => x !== 0);
+    return sides.every(x => x === sides[0]);
+  };
+  let seen = 0;
+  for (const deg of [5, 15, 30, 45, 60, 90, 120, 135, 150, 170, 179, 179.99]) {
+    for (const rot of [0, 1.1, 2.7, 4.4]) {
+      const th = deg * Math.PI / 180, P = { x: 3000, y: 2000 }, o = { x: Math.cos(rot), y: Math.sin(rot) }, n = { x: -Math.cos(rot + th), y: -Math.sin(rot + th) };
+      // (Far apart, so the joint's samples are the files: the far part is straight lines.)
+      // (The head's jump longer than SMOOTH: the smoothed part is that jump alone, the file a corner of straight lines.)
+      const S3 = 3 * CM.SMOOTH, S4 = 4.2 * CM.SMOOTH, pts = [{ x: P.x + S3 * o.x, y: P.y + S3 * o.y }, P, { x: P.x + S3 * n.x, y: P.y + S3 * n.y }, { x: P.x + S4 * n.x, y: P.y + S4 * n.y }];
+      const t = CM.tailOf(pts, 12, true, false, true, 0.25), piece = t.line.find(b => nearP(at(b, 0), P, 1e-6));
+      assert(piece && piece.k >= 1 && piece.join, `${deg}°: a join at the file (${t.line.length} pieces)`);
+      const J = piece.join;
+      assert(nearP({ x: J[0], y: J[1] }, P, 1e-9) && near(Math.atan2(J[3], J[2]) - Math.atan2(J[J.length - 1], J[J.length - 2]), 0, 7) && Array.from({ length: (J.length - 2) / 2 }, (_, i) => Math.hypot(J[2 + 2 * i], J[3 + 2 * i])).every(l => near(l, 1, 1e-9)), `${deg}°: its point the file, its arc unit vectors`);
+      // (Behind both square ends: no point of its arc inside either stroke.)
+      for (let i = 2; i < J.length; i += 2) assert(J[i] * n.x + J[i + 1] * n.y <= 1e-9 && J[i] * o.x + J[i + 1] * o.y <= 1e-9, `${deg}°: the join behind both ends`);
+      // (Round to within its polygon's chords, JOIN_STEP apart on the arc: R (1 - cos 15°), 0.03 px.)
+      const rho = Math.cos(CM.JOIN_STEP / 2) * 0.9999;
+      for (let a = 0; a < 360; a += 3) { const q = { x: P.x + rho * R * Math.cos(a * Math.PI / 180), y: P.y + rho * R * Math.sin(a * Math.PI / 180) }; assert(covered(P, n, o, J, q), `${deg}° at ${rot}: no notch at ${a}°`); seen++; }
+    }
+  }
+  const tan1 = Math.tan(Math.PI / 180), S1 = 3 * CM.SMOOTH, straight = CM.tailOf([{ x: 0, y: 0 }, { x: S1, y: 0 }, { x: 2 * S1, y: S1 * tan1 }, { x: 3.4 * S1, y: 2.4 * S1 * tan1 }], 12, true, false, true, 0.25);
+  assert(straight.line.length === 3 && straight.line.every(b => !b.join), "a turn of 1° at a file: no join (a gap too thin to show)");
+  // Drawn: at every zoom, each join right after its piece, in its brightness (the focus and an ended comet multiplying),
+  // a fill THIN_W wide on screen; kept with its piece at a zoom.
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), Dr = w.mod.draw;
+  await w.frame();
+  const tails = m.L.circles.filter(c => c.tail && !c.dim);
+  assert(m.L.fade === 0.25 && tails.every(c => c.tail.fade === 0.25), "25% at first (no shared comet.fade)");
+  const fam = CM.familyOf(m.L.circles, tails[0].id), dimmed = tails.filter(c => !fam.has(c.id));
+  assert(dimmed.length >= 1, "(a comet outside the family)");
+  const zooms = {};
+  for (const z of [0.08, 0.5, 2.5]) for (const focus of [null, tails[0].id]) {
+    const kids = Dr.tailsContent(m.L, { view: w.mod.canvas.detail(z), focus, dots: false }).node.kids.filter(n => n.kind === "path" && !opv(n, "path").calls.some(c => c[0] === "curve_to"));
+    let i = 0;
+    for (const c of tails) {
+      const f = (!focus || CM.familyOf(m.L.circles, focus).has(c.id) ? 1 : CM.DIM_TAIL) * (c.running ? 1 : 0.5);
+      for (const b of c.tail.line) {
+        const s = kids[i++];
+        assert(opv(s, "path").kind === "stroke" && near(opv(s, "opacity"), Math.min(1, CM.stretchO(b.k, 0.25) * f), 1e-12), `${z}: ${c.id}: stretch ${b.k} at ${CM.stretchO(b.k, 0.25)} x ${f}`);
+        if (!b.join) continue;
+        const j = kids[i++], g = opv(j, "path").calls.find(x => x[0] === "add_polygon")[1];
+        assert(opv(j, "path").kind === "fill" && opv(j, "opacity") === opv(s, "opacity"), `${z}: ${c.id}: its join right after it, in its brightness`);
+        assert(near(g[0][0], b.join[0] * z, 1e-9) && near(g[0][1], b.join[1] * z, 1e-9) && g.slice(1).every(p => near(Math.hypot(p[0] - g[0][0], p[1] - g[0][1]), R, 1e-9)), `${z}: ${c.id}: the join at its file, ${CM.THIN_W} px wide on screen`);
+        zooms[z] = (zooms[z] ?? 0) + 1;
+      }
+    }
+    assert.equal(i, kids.length, `${z}: every piece and join, nothing else`);
+  }
+  assert(Object.values(zooms).every(v => v >= 2), `joins drawn (${JSON.stringify(zooms)})`);
+  // The dots option: each dot its stretch's brightness times the comet's.
+  const dk = Dr.tailsContent(m.L, { view: w.mod.canvas.detail(1), focus: null, dots: true }).node.kids.filter(n => n.kind !== "path");
+  const wantDots = tails.flatMap(c => CM.dotsOf(c.tail.dense, c.tw, c.tail).map(d => Math.min(1, d.o * (c.running ? 1 : 0.5))));
+  assert(dk.length === wantDots.length && dk.every((n, i) => near(opv(n, "opacity"), wantDots[i], 1e-12)) && new Set(wantDots).size >= 3, `dots by stretch (${dk.length} of ${wantDots.length}, ${new Set(wantDots).size} brightnesses; ${dk.findIndex((n, i) => !near(opv(n, "opacity"), wantDots[i], 1e-12))})`);
+  // Kept: a join built once a zoom with its piece; a redraw builds none.
+  const PB = S.PathBuilder, fill0 = PB.fill;
+  let fills = 0;
+  PB.fill = () => { fills++; return fill0(); };
+  try {
+    const z = 0.43, joins = tails.reduce((a, c) => a + c.tail.line.filter(b => b.join).length, 0);
+    Dr.tailsContent(m.L, { view: w.mod.canvas.detail(z), focus: null, dots: false });
+    assert.equal(fills, joins, `a zoom's first draw builds each join once (${fills})`);
+    fills = 0;
+    Dr.tailsContent(m.L, { view: w.mod.canvas.detail(z), focus: null, dots: false });
+    assert.equal(fills, 0, "drawn again at the zoom: no join built");
+  } finally { PB.fill = fill0; }
+  noErrors(w);
+  // The fade changed while the map shows: laid out again, the kept paths reused (only the brightness changes).
+  {
+    const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), D = w.mod.draw, PB = S.PathBuilder, stroke0 = PB.stroke;
+    await w.frame();
+    const z = m.canvas.v.z, L0 = m.L;
+    // (A piece's join is built with it: counting the thin strokes counts both.)
+    let built = 0;
+    PB.stroke = wd => { if (wd === CM.THIN_W) built++; return stroke0(wd); };
+    try {
+      D.tailsContent(L0, { view: m.canvas.view(), focus: null, dots: false });
+      built = 0;
+      S.setShared("comet.fade", 0.2);
+      await w.frame(50); await w.frame(50);
+      assert(m.L !== L0 && m.L.fade === 0.2, "a change of comet.fade: laid out again at 20%");
+      const kids = D.tailsContent(m.L, { view: m.canvas.view(), focus: null, dots: false }).node.kids.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke" && opv(n, "path").w === CM.THIN_W);
+      const want = m.L.circles.filter(c => c.tail && !c.dim).flatMap(c => c.tail.line.map(b => Math.min(1, CM.stretchO(b.k, 0.2) * (c.running ? 1 : 0.5))));
+      assert(kids.length === want.length && kids.every((n, i) => near(opv(n, "opacity"), want[i], 1e-12)), "drawn at 20% at once");
+      assert(m.canvas.v.z === z && built === 0 && m.L.circles.some(c => c.tail?.line?.some(b => b.join)), `the kept paths reused: none built (${built})`);
+      // (And the next picture's layout reads it too.)
+      const L1 = m.L, P1 = structuredClone(FAM);
+      P1.seq = (FAM.seq ?? 0) + 1; P1.at = FAM.at + 1000;
+      w.core.push(P1);
+      await w.frame(50); await w.frame(50);
+      assert(m.L !== L1 && m.pic?.seq === P1.seq && m.L.fade === 0.2, `the next picture laid out at 20% too (${m.L.fade})`);
+    } finally { PB.stroke = stroke0; }
+    S.setShared("comet.fade", null);
+    noErrors(w);
+  }
+  // A bad shared value read as 25%; a good one as it is, from the first picture on.
+  for (const [v, f] of [["x", 0.25], [0.9, 0.25], [-1, 0.25], [0.4, 0.4]]) {
+    const b = await world({ pics: [FAM], claim: false, shared: { "comet.fade": v } });
+    await b.frame();
+    assert(b.monitor().L.fade === f && b.monitor().L.circles.filter(c => c.tail && !c.dim).every(c => c.tail.line[0].o === 1 && (c.tail.line[1]?.o ?? 1 - f) === 1 - f), `comet.fade ${JSON.stringify(v)}: read as ${f * 100}%`);
+    noErrors(b);
+  }
+  // The row: Settings › Map, right after Trail style; - and + (clicks and keys) in 5% steps, 0 and 50% the ends; one shared
+  // write a change; the presets 25% each, another fade "custom"; Save as preset keeps it.
+  {
+    const w = await world({ pics: [CAT] });
+    await w.frame();
+    const W = await settingsWin(w), writes = () => (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.fade").length, amber = w.mod.look.AMBER;
+    W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+    await W.click("settings-section-map");
+    const ids = W.t.all.map(n => S.idOf(n)).filter(x => /^settings-row-/.test(x ?? ""));
+    assert.equal(ids[ids.indexOf("settings-row-trail-style") + 1], "settings-row-trail-fade", `right after Trail style (${ids.join(", ")})`);
+    const row = text(W.sid("settings-row-trail-fade"));
+    assert(row.startsWith("Trail fade") && row.includes("How much dimmer each older stretch of a comet's trail is than the one after it, so its newest moves stand out (a stretch is one move, from one file to the next).") && row.includes("With Thin trails off (Try), the solid tails fade by distance instead.") && row.includes("0% to 50%, 25% at first"), `its words (${row})`);
+    assert.equal(text(W.sid("settings-trail-fade-value")), "25%", "25% at first");
+    assert.deepEqual(W.lit(), ["settings-preset-default"], "Default lit at 25%");
+    let n = writes();
+    await W.click("settings-trail-fade-more");
+    assert(w.h.shared.get("comet.fade") === 0.3 && writes() === n + 1 && text(W.sid("settings-trail-fade-value")) === "30%", "+: 30%, written once");
+    assert.deepEqual(W.lit(), ["settings-preset-custom"], "30%: custom");
+    for (let i = 0; i < 6; i++) await W.click("settings-trail-fade-more");
+    n = writes();
+    assert(w.h.shared.get("comet.fade") === 0.5 && text(W.sid("settings-trail-fade-value")) === "50%", "up to 50%");
+    await W.click("settings-trail-fade-more");
+    assert(writes() === n && w.h.shared.get("comet.fade") === 0.5, "+ at 50%: nothing written");
+    // (Keys: the row's place on the page, then - and +.)
+    // (The cursor on Trail length, the page's first row, as a section's click leaves it: Trail fade two down.)
+    await W.click("settings-section-map");
+    await W.type("down", ""); await W.type("down", "");
+    await W.type("-", "-");
+    assert(w.h.shared.get("comet.fade") === 0.45, "-: 45%");
+    await W.type("=", "+");
+    assert(w.h.shared.get("comet.fade") === 0.5, "+: 50%");
+    n = writes();
+    await W.type("=", "+");
+    assert(writes() === n && w.h.shared.get("comet.fade") === 0.5, "the + key at 50%: nothing written");
+    for (let i = 0; i < 12; i++) await W.type("-", "-");
+    n = writes();
+    assert(w.h.shared.get("comet.fade") === 0 && text(W.sid("settings-trail-fade-value")) === "0%", "down to 0%");
+    await W.type("-", "-");
+    assert(writes() === n, "- at 0%: nothing written");
+    // Presets: each 25%; picking one sets it (one write); Save as preset keeps it, and a saved one at another fade says so.
+    assert(w.mod.settings.PRESETS.every(p => p.fade === 0.25), "every preset 25%");
+    n = writes();
+    await W.click("settings-preset-default");
+    assert(w.h.shared.get("comet.fade") === 0.25 && writes() === n + 1, "Default: 25% again, one write");
+    assert.deepEqual(W.lit(), ["settings-preset-default"]);
+    await W.click("settings-preset-default");
+    assert.equal(writes(), n + 1, "picked again: nothing written");
+    noErrors(w);
+  }
+  pass(`(FD) a trail's brightness in order: at 25% a trail of 8 files 1, 0.75, 0.5625 ... 0.178 exactly, a stretch a piece, the step at its file, a long newest jump full; 0% one piece; 50% down to the floor, its stretches sharing one piece; dots by stretch; the focus and an ended comet multiply; a round join at every file where pieces meet at an angle (no notch at ${seen} points round 48 bends), ${CM.THIN_W} px on screen at every zoom, in the newer piece's brightness, kept with it; a fade change reuses the kept paths; a bad comet.fade 25%; the Trail fade row after Trail style, 0 to 50% in 5% steps, one write a change; every preset 25%, another fade custom`);
 }
 
 console.log(`\n${passed} sections passed`);

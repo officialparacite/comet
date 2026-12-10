@@ -494,6 +494,8 @@ export function layout(pic, o = {}) {
   // (The Try switches, comets.js tries: rest off, idle agents stay on their files; wrappers off, they get comets.)
   const T = o.tries ?? tries(null);
   L.tries = T;
+  // ((FD) The Trail fade, shared comet.fade as read: comets.js lay takes it, a missing or bad value 25%.)
+  L.fade = o.fade;
   const resting = [], restOf = T.rest ? rests(pic, now) : new Map(), shells = agentShells(pic.procs), wrapOf = T.wrappers ? new Map() : wrappers(pic);
   // (The visible set, view.js: the comets it shows and the dim heads where they came from; the rest aren't drawn.)
   const drawsProc = pr => !V || V.procs.has(pr.id) || V.dim.has(pr.id);
