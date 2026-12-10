@@ -1207,7 +1207,7 @@ const famSpace = riftSpace();
   // (The view fitted to them as they came, far out, where the box's words are too small to draw; at 100% they are.)
   const mb = m.L.more.find(x => x.id === "more:files");
   assert(m.canvas.v.z < 0.3 && text(w.byId("more:files")) === "", `fitted far out as the files came (${m.canvas.v.z})`);
-  S.call(w.root, "event", cx => m.canvas.set({ x: mb.x - 40, y: mb.y - 40, z: 1 }, cx));
+  S.call(w.root, "event", cx => m.canvas.set({ x: mb.x - 40, y: mb.y - 40, z: 1 }, cx, true));
   await w.frame();
   assert.equal(text(w.byId("more:files")), "+413 more");
   await w.hover("more:files");
@@ -1275,7 +1275,7 @@ const famSpace = riftSpace();
   await w.frame();
   assert(m.nav.folder === NM && m.L.cards.length === 199, `199 folder boxes (${m.L.cards.length})`);
   const md = m.L.more.find(x => x.id === "more:dirs");
-  S.call(w.root, "event", cx => m.canvas.set({ x: md.x - 40, y: md.y - 40, z: 1 }, cx));
+  S.call(w.root, "event", cx => m.canvas.set({ x: md.x - 40, y: md.y - 40, z: 1 }, cx, true));
   await w.frame();
   assert.equal(text(w.byId("more:dirs")), "+301 more");
   await w.hover("more:dirs");
@@ -1818,7 +1818,8 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
 const cvAt = (cv, p) => ({ x: cv.v.x + p.x / cv.v.z, y: cv.v.y + p.y / cv.v.z });
 const onCanvas = (w, name, p, more) => { w.fire(w.canvasNode(), name, w.canvasEvent(p, more)); return w.frame(); };
 const wheelAt = (w, p, delta, modifiers = {}) => onCanvas(w, "on_scroll_wheel", p, { delta, touch_phase: "moved", modifiers });
-const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canvas.set(v, cx)); return w.frame(); };
+// ((W1) At once, as the owner's own step puts it: a move while following would glide.)
+const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canvas.set(v, cx, true)); return w.frame(); };
 const sub = n => { const out = []; const go = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) go(k); }; go(n); return out; };
 const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
 {
@@ -2579,7 +2580,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     await w3.frame();
     assert(m3.canvas.v.z < 1 && m3.L.circles.every(c => !w3.byId(c.id) || !w3.byId(c.id).ops.some(o => o[0] === "spring")), "another top folder: fitted, no glide");
     await w3.frame(600);
-    S.call(w3.root, "event", cx => { m3.relayout(); m3.refresh({ map: true }, cx); m3.canvas.set({ x: 0, y: 0, z: 3 }, cx); });
+    S.call(w3.root, "event", cx => { m3.relayout(); m3.refresh({ map: true }, cx); m3.canvas.set({ x: 0, y: 0, z: 3 }, cx, true); });
     await w3.frame(600);
     S.call(w3.root, "event", cx => { m3.canvas.refit(); m3.relayout(); m3.refresh({ map: true }, cx); });
     await w3.frame();
@@ -7108,13 +7109,13 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   let v0 = { ...cv.v };
   await push();
   assert.deepEqual(cv.v, v0, "off: a new picture moves nothing");
-  // F: on, lit, said, the layer's springs, then (FOLLOW_START_MS on) cargo glides to the middle; kept with the view.
+  // F: on, lit, said, then cargo glides to the middle ((W1) comet's own steps, no spring on the layer); kept with the view.
   await F();
   assert(cv.followOn && lit() !== unlit, "F: on, the crosshair lit");
   assert(text(w.byId("hint-text")).startsWith("Follow: the view keeps the picked comet, else the busiest"), text(w.byId("hint-text")));
-  assert.deepEqual(springs(), [["left", { response: 350, damping: 1 }], ["top", { response: 350, damping: 1 }]], "the layer glides: a spring on its left and top");
-  assert.deepEqual(cv.v, v0, "(the springs come first, at rest)");
-  await w.frame(100);
+  assert(springs().length === 0 && cv.glide, "the view glides by comet's own steps: no spring on the layer");
+  assert.deepEqual(cv.v, v0, "(its first step a frame on)");
+  await w.frame(700);
   assert(mid(cOf(CARGO)) && cv.aim === CARGO, `F: cargo, the busiest, brought to the middle (${JSON.stringify(scr(cOf(CARGO)))} in ${W()} x ${cv.h})`);
   await w.frame(600);
   assert.deepEqual(w.h.shared.get(VKEY), { z: cv.v.z, follow: true }, "kept with the view: follow true, and the zoom (where the view is, is the comet's: merge 3)");
@@ -7126,7 +7127,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   }
   for (const [fx, fy] of [[0.8, 0.5], [0.5, 0.2], [0.1, 0.9]]) {
     await put(CARGO, fx, fy, 1); await w.frame(600);
-    await push();
+    await push(); await w.frame(700);
     assert(mid(cOf(CARGO)), `out of the middle (${fx}, ${fy}): back in the middle`);
   }
   // In screen space: cargo travels to another file; zoomed in the view moves, zoomed out it stays (same travel).
@@ -7144,7 +7145,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   assert.deepEqual(cv.v, v0, `zoomed out (${zOut.toFixed(2)}): the same travel stays in the middle, no move`);
   await push();
   await put(CARGO, 0.5, 0.5, zIn); await w.frame(600); v0 = { ...cv.v };
-  await push(travel);
+  await push(travel); await w.frame(700);
   assert(cv.v.x !== v0.x || cv.v.y !== v0.y, `zoomed in (${zIn.toFixed(2)}): the travel leaves the middle, the view moves`);
   assert(mid(cOf(CARGO)) && cv.v.z === zIn, "and puts cargo back in the middle, at that zoom");
   await push();
@@ -7153,11 +7154,11 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   // The picked comet wins; Esc: the busiest again.
   await put(RUSTC, 0.85, 0.15); await w.frame(600);
   // (Picked as a click picks it: rustc's head sits under cargo's in this picture.)
-  S.call(w.root, "event", cx => m.select(`circle:${RUSTC}`, cx)); await w.frame();
+  S.call(w.root, "event", cx => m.select(`circle:${RUSTC}`, cx)); await w.frame(); await w.frame(700);
   assert(m.sel === `circle:${RUSTC}` && mid(cOf(RUSTC)), "a picked comet is the one followed");
   await w.key("escape"); await w.key("escape");
   await put(CARGO, 0.9, 0.9); await w.frame(600);
-  await push();
+  await push(); await w.frame(700);
   assert(!m.sel && mid(cOf(CARGO)), "no pick: the busiest again");
   // Another busier: followed only once it has led 3 s; the one followed ending: the next at once.
   const rustcLeads = (_p, P) => busier(P("rustc"), 90);
@@ -7175,24 +7176,24 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   assert(cOf(CARGO) && !cOf(CARGO).running, "(cargo ended, still on the map)");
   assert(cv.aim && cv.aim !== CARGO && cOf(cv.aim)?.running, `cargo ended: the next at once (${cv.aim})`);
   await push();
-  // Zooming keeps it: a pinch, ⌘ and the wheel, + - 0. Springs off while it zooms, back once it settles.
+  // Zooming keeps it: a pinch, ⌘ and the wheel, + - 0. No glide while it zooms, again once it settles.
   for (const zoom of [() => onCanvas(w, "on_pinch", { x: 300, y: 200 }, { delta: 0.2, touch_phase: "moved" }), () => wheelAt(w, { x: 300, y: 200 }, { x: 0, y: 80 }, { platform: true }),
     () => w.key("="), () => w.key("-", { key: "-", key_char: "-" }), () => w.key("0")]) {
     await zoom();
     assert(cv.followOn, "a zoom keeps follow on");
   }
   await onCanvas(w, "on_pinch", { x: 300, y: 200 }, { delta: 0.2, touch_phase: "moved" });
-  assert(cv.zooming && springs().length === 0, "while it zooms: no springs (the layer would lag its zoomed parts)");
+  assert(cv.zooming && !cv.glides() && springs().length === 0, "while it zooms: no glide (the view would lag its zoomed parts)");
   await w.frame(600);
-  assert.equal(springs().length, 2, "settled: the springs back");
-  // A press that moves 3 px keeps it; a drag past DRAG_PX turns it off, said; the springs go.
+  assert(cv.glides() && springs().length === 0, "settled: moves glide again (comet's own steps, no spring)");
+  // A press that moves 3 px keeps it; a drag past DRAG_PX turns it off, said; no glide.
   const p0 = w.spot(`core:${cv.aim}`), press = () => w.bubble(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(p0) });
   const moveTo = q => { const ev = { ...w.canvasEvent(q), pressed_button: "left" }; w.fire(w.canvasNode(), "on_window_mouse_move", ev); w.fire(w.canvasNode(), "on_mouse_move", ev); };
   const release = q => { w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...w.canvasEvent(q) }); w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} }); };
   press(); await w.frame(); moveTo({ x: p0.x + 3, y: p0.y }); await w.frame(); release({ x: p0.x + 3, y: p0.y }); await w.frame();
   assert(cv.followOn, "3 px: a click, follow stays");
   press(); await w.frame(); moveTo({ x: p0.x + 30, y: p0.y + 10 }); await w.frame();
-  assert(!cv.followOn && lit() === unlit && springs().length === 0, "a drag: follow off, the crosshair unlit, no springs");
+  assert(!cv.followOn && lit() === unlit && !cv.glides() && !cv.glide && springs().length === 0, "a drag: follow off, the crosshair unlit, no glide");
   assert(text(w.byId("hint-text")).startsWith("Follow is off: you moved the map"), text(w.byId("hint-text")));
   release({ x: p0.x + 30, y: p0.y + 10 }); await w.frame(600);
   assert(!("follow" in (w.h.shared.get(VKEY) ?? {})), "kept off");
@@ -7200,6 +7201,9 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   await push((_p, P) => busier(P("rustc"), 200));
   assert.deepEqual(cv.v, v0, "off: nothing moves the view");
   // The crosshair turns it on again; the wheel without the zoom modifier turns it off.
+  // ((W1) The pointer leaves the map for the crosshair, as in Herdr: the drag, which now starts where a glide had got
+  // to, may leave a head under the canvas's last pointer, whose words the hint line would keep.)
+  S.call(w.root, "event", cx => cv.hovered(false, cx));
   await w.click("top-follow");
   assert(cv.followOn && lit() !== unlit, "the crosshair: on");
   await w.hover("top-follow");
@@ -7237,7 +7241,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     assert(kept?.follow === true, `on: kept (${JSON.stringify(kept)})`);
     noErrors(w3);
   }
-  pass("follow (A2c): F and the crosshair (lit while on, its words on the hint line); off at first; on, the layer glides (a spring on its left and top, none while zooming, back once it settles) and the followed comet comes to the middle; it moves only when the comet's head leaves the middle 50% (screen space: the same travel moves a zoomed-in view, not a zoomed-out one); the picked comet, else the busiest; another busier is followed after 3 s, the followed one ending switches at once; zooming keeps it, a drag past 4 px or a scroll turns it off (said); kept per space with the view ({x, y, z, follow} or {follow} while fitted); a box's pick leaves the view to the follow");
+  pass("follow (A2c): F and the crosshair (lit while on, its words on the hint line); off at first; on, the view glides ((W1) comet's own steps, no spring; none while zooming, again once it settles) and the followed comet comes to the middle; it moves only when the comet's head leaves the middle 50% (screen space: the same travel moves a zoomed-in view, not a zoomed-out one); the picked comet, else the busiest; another busier is followed after 3 s, the followed one ending switches at once; zooming keeps it, a drag past 4 px or a scroll turns it off (said); kept per space with the view ({x, y, z, follow} or {follow} while fitted); a box's pick leaves the view to the follow");
 }
 
 // ---- (merge 3) the parts together with follow (A2c): the Inspector's lines while the layer glides (A2b); the filters
@@ -7260,25 +7264,33 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(100);
   assert(cv.followOn && cv.aim === CARGO, "(following cargo, the busiest)");
-  // The Inspector's lines while the layer glides: drawn for the view's new place at once (a line's head end where the
-  // head will be when the glide ends) while the layer's springs take the heads there over 350 ms. (Left for the hand
-  // test: whether that jump reads badly; the lines can't glide with Herdr's springs, being paths drawn per view.)
+  // ((W1) The Inspector's lines while the view glides: comet moves the view itself, a step a frame, the layer and the
+  // lines drawn at each step for the view then, so cargo's line ends on its head all along. Before, Herdr's springs took
+  // the layer there over ~350 ms while the lines were drawn for the end place at once: the owner saw the wires come off.)
   const lineOf = () => m.linesDrawn?.find(l => l.id === CARGO);
   assert(lineOf(), "(cargo's line drawn)");
-  // (Cargo put at 90% across, then a picture: its chase moves the view, the layer gliding.)
-  ev(cx => { const c = cOf(CARGO); cv.set({ x: c.x - 0.9 * W(), y: c.y - 0.5 * cv.h, z: 1 }, cx); });
+  // (Cargo put at 90% across, then a picture: its chase glides the view.)
+  ev(cx => { const c = cOf(CARGO); cv.set({ x: c.x - 0.9 * W(), y: c.y - 0.5 * cv.h, z: 1 }, cx, true); });
   const v0 = { ...cv.v };
   await push();
-  const v1 = { ...cv.v }, line = lineOf(), c = cOf(CARGO), z = v1.z, layer = w.byId("map-world");
-  assert(v1.x !== v0.x || v1.y !== v0.y, "(the view moves to bring cargo back to the middle)");
-  assert(layer.ops.some(o => o[0] === "spring" && o[1] === "left") && near(opv(layer, "left"), -v1.x * z, 0.01) && near(opv(layer, "top"), -v1.y * z, 0.01), "the layer glides to the new place");
+  const to = { ...cv.goal() }, c = cOf(CARGO), z = cv.v.z;
+  assert(cv.glide && (to.x !== v0.x || to.y !== v0.y), "(the view glides to bring cargo back to the middle)");
   const head = v => ({ x: w.mod.look.EDGE + (c.x - v.x) * z, y: w.mod.look.GAP + (c.y - v.y) * z }), d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
   const edge = (c.r ?? 8 * U) * w.mod.draw.headQ(c.r ?? 8 * U, Math.max(z, w.mod.canvas.KMIN)) + 2 * U;
-  assert(line && near(d(line.e, head(v1)), edge, 0.5) && d(line.e, head(v0)) > 100, `the lines don't glide: cargo's ends at its head's new place at once (${line && d(line.e, head(v1)).toFixed(1)} px from it, ${line && d(line.e, head(v0)).toFixed(1)} from where its head starts the glide)`);
-  // (The same when F turns follow on with cargo off the middle: the first move, FOLLOW_START_MS on, comes with no new
-  // picture, and the lines are drawn for it too.)
+  let steps = 0, mids = 0;
+  for (let i = 0; i < 80 && cv.glide; i++) {
+    await w.frame(16);
+    const v = cv.v, line = lineOf(), layer = w.byId("map-world");
+    assert(!layer.ops.some(o => o[0] === "spring") && near(opv(layer, "left"), -v.x * z, 0.01) && near(opv(layer, "top"), -v.y * z, 0.01), `step ${i}: the layer at the view drawn, no spring`);
+    assert(line && near(d(line.e, head(v)), edge, 0.5), `step ${i}: cargo's line ends on its head (${line && d(line.e, head(v)).toFixed(2)} px from it, ${edge.toFixed(2)} its edge)`);
+    steps++;
+    if (d(head(v), head(v0)) > 50 && d(head(v), head(to)) > 50) mids++;
+  }
+  assert(!cv.glide && cv.v.x === to.x && cv.v.y === to.y && steps >= 10 && mids >= 3, `the glide ends on its target in steps, the line on the head at each (${steps} steps, ${mids} well between)`);
+  // (The same when F turns follow on with cargo off the middle: the first move comes with no new picture, and the lines
+  // are drawn for it too.)
   ev(cx => cv.setFollow(false, cx));
-  ev(cx => { const c = cOf(CARGO); cv.set({ x: c.x - 0.9 * W(), y: c.y - 0.5 * cv.h, z: 1 }, cx); });
+  ev(cx => { const c = cOf(CARGO); cv.set({ x: c.x - 0.9 * W(), y: c.y - 0.5 * cv.h, z: 1 }, cx, true); });
   await w.frame(600);
   const v2 = { ...cv.v };
   await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
@@ -7735,7 +7747,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert(c2.followOn && nm(c2.aim) === "cargo", `rift again: following cargo (${nm(c2.aim)})`);
   // (The view keeps up: cargo put at 90% across, the next picture brings it back to the middle.)
   const W2 = () => c2.w - c2.inspCut(), cargo = () => m2.L.circles.find(c => c.pr?.name === "cargo");
-  S.call(w2.root, "event", cx => c2.set({ x: cargo().x - 0.9 * W2() / c2.v.z, y: cargo().y - 0.5 * c2.h / c2.v.z, z: c2.v.z }, cx));
+  S.call(w2.root, "event", cx => c2.set({ x: cargo().x - 0.9 * W2() / c2.v.z, y: cargo().y - 0.5 * c2.h / c2.v.z, z: c2.v.z }, cx, true));
   const v0 = { ...c2.v };
   w2.core.push(busy()); await w2.frame(); await w2.frame(600);
   const sx = (cargo().x - c2.v.x) * c2.v.z;
@@ -9752,7 +9764,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     // A pick under the Inspector: brought into the part left of it (j, k, [ ], a, a click on a found one).
     await run(cx => cv.zoomBy(1, cx));
     const far = [...L.order].filter(b => !b.strip && b.kind !== "else" && b.kind !== "frame").sort((a, b) => (b.x + b.w) - (a.x + a.w))[0], r = K.rectOf(far);
-    await run(cx => cv.set({ x: r.x + r.w / 2 - (W + cut / 2) / cv.v.z, y: r.y + r.h / 2 - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    await run(cx => cv.set({ x: r.x + r.w / 2 - (W + cut / 2) / cv.v.z, y: r.y + r.h / 2 - cv.h / 2 / cv.v.z, z: cv.v.z }, cx, true));
     assert((r.x - cv.v.x) * cv.v.z > W, `${name}: (${far.id} under the Inspector)`);
     await run(cx => m.select(far.id, cx, { reveal: true }));
     const right = (r.x + r.w - cv.v.x) * cv.v.z;
@@ -9761,22 +9773,22 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     // A comet-list row's click: its comet brought into that part.
     const rows = w.ids(x => x.startsWith("insp-proc:")), cs = L.circles.filter(c => rows.includes(`insp-proc:${c.id}`) && !c.dim && Number.isFinite(c.x));
     const c = cs.sort((a, b) => b.x - a.x)[0], cr = K.rectOf(m.find(`circle:${c.id}`));
-    await run(cx => cv.set({ x: cr.x + cr.w / 2 - (W + cut / 2) / cv.v.z, y: cr.y + cr.h / 2 - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    await run(cx => cv.set({ x: cr.x + cr.w / 2 - (W + cut / 2) / cv.v.z, y: cr.y + cr.h / 2 - cv.h / 2 / cv.v.z, z: cv.v.z }, cx, true));
     assert((cr.x - cv.v.x) * cv.v.z > W, `${name}: (${c.name}'s head under the Inspector)`);
     await w.click(`insp-proc:${c.id}`);
     const cRight = (cr.x + cr.w - cv.v.x) * cv.v.z;
     assert(m.sel === `circle:${c.id}` && cRight <= W + 1e-6 && (cr.x - cv.v.x) * cv.v.z >= 0, `${name}: a comet-list row's click brings its comet into the part left of the Inspector (${cRight} of ${W})`);
     // Follow: the comet followed (the picked one) kept in that part's middle zone, its glide to that part's middle.
-    await run(cx => cv.set({ x: c.x - (W + cut / 2) / cv.v.z, y: c.y - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    await run(cx => cv.set({ x: c.x - (W + cut / 2) / cv.v.z, y: c.y - cv.h / 2 / cv.v.z, z: cv.v.z }, cx, true));
     await run(cx => cv.setFollow(true, cx));
     await w.frame(200);
     const hx = (c.x - cv.v.x) * cv.v.z, hy = (c.y - cv.v.y) * cv.v.z;
     assert(cv.followOn && near(hx, W / 2, 0.5) && near(hy, cv.h / 2, 0.5), `${name}: follow brings its comet to the middle of the part left of the Inspector (${hx} of ${W})`);
     // Inside that part's middle zone, it stays; past it, though still left of the Inspector, it moves.
     const hi = (1 + K.FOLLOW_ZONE) / 2 * W;
-    await run(cx => cv.set({ x: c.x - (hi - 4) / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+    await run(cx => cv.set({ x: c.x - (hi - 4) / cv.v.z, y: cv.v.y, z: cv.v.z }, cx, true));
     assert(!cv.chase(null), `${name}: inside the middle zone of that part (${hi - 4} < ${hi}): no move`);
-    await run(cx => cv.set({ x: c.x - (hi + 4) / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+    await run(cx => cv.set({ x: c.x - (hi + 4) / cv.v.z, y: cv.v.y, z: cv.v.z }, cx, true));
     assert(hi + 4 < W && cv.chase(null) && near((c.x - cv.v.x) * cv.v.z, W / 2, 0.5), `${name}: past it (${hi + 4} > ${hi}, left of the Inspector at ${W}): back to its middle`);
     // The corner controls left of it.
     assert(near(opv(w.byId("map-zoom"), "right"), 12 * U + cut, 1e-6), `${name}: the zoom control left of the Inspector`);
@@ -9871,15 +9883,17 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   }
   assert(c, "(a comet with two files on the map)");
   const [ra, rb] = rows, A = m.L.where(ra.slice(10)), B = m.L.where(rb.slice(10));
-  const away = async it => { const r = K.rectOf(it); await run(cx => cv.set({ x: r.x + r.w / 2 - 0.92 * cv.w / cv.v.z, y: r.y + r.h / 2 - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx)); await w.frame(700); };
+  const away = async it => { const r = K.rectOf(it); await run(cx => cv.set({ x: r.x + r.w / 2 - 0.92 * cv.w / cv.v.z, y: r.y + r.h / 2 - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true)); await w.frame(700); };
   await away(A);
   const v0 = { ...cv.v };
   w.h.sharedWrites = [];
   await w.hover(ra);
-  assert(cv.glides() && has(w.byId("map-world"), "spring"), "a row naming a place under the pointer: the map's layer gets its springs (at rest) first");
+  assert(cv.glides() && !has(w.byId("map-world"), "spring"), "a row naming a place under the pointer: moves glide ((W1) comet's own steps, no spring on the layer)");
   await w.frame(120);
   assert(cv.v.x === v0.x && cv.v.y === v0.y, "120 ms on the row: nothing moved yet");
   await w.frame(160);
+  assert(cv.glide, "250 ms on it: the view glides");
+  await w.frame(700);
   const at = mid(A);
   assert(near(at.x, cv.w / 2, 0.5) && near(at.y, cv.h / 2, 0.5), `250 ms on it: ${A.id} brought to the middle of the map in view (${at.x}, ${at.y})`);
   const ring = w.byId("map-light"), pill = w.byId("map-name");
@@ -9889,7 +9903,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame(1000);
   assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.view.")), [], "nothing of the view kept for it");
   // Inside the middle zone already, though not at its middle: a rest on its row moves nothing more.
-  await run(cx => cv.set({ x: cv.v.x + 30 / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+  await run(cx => cv.set({ x: cv.v.x + 30 / cv.v.z, y: cv.v.y, z: cv.v.z }, cx, true));
   const vIn = { ...cv.v };
   await w.hover(ra);
   await w.frame(300);
@@ -9910,10 +9924,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await run(cx => cv.setFollow(true, cx));
   await w.frame(200);
   await w.hover(rb);
-  await w.frame(300);
+  await w.frame(300); await w.frame(700);
   assert(near(mid(B).x, cv.w / 2, 0.5), `following, a row's place first (${mid(B).x})`);
   const head = { x: c.x, y: c.y };
-  await run(cx => cv.set({ x: head.x - 0.95 * cv.w / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+  await run(cx => cv.set({ x: head.x - 0.95 * cv.w / cv.v.z, y: cv.v.y, z: cv.v.z }, cx, true));
   assert(!cv.chase(null), "the comet followed off the middle: follow doesn't pull the view back while the row is under the pointer");
   await w.hover(rb, false);
   const v2 = { ...cv.v };
@@ -9929,7 +9943,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const P = m.L.where(pf.d.path);
   await away(P);
   await w.hover(pf.id);
-  await w.frame(300);
+  await w.frame(300); await w.frame(700);
   assert(near(mid(P).x, cv.w / 2, 0.5) && w.byId("map-light"), `a comet-list row's current file under the pointer: ${P.id} brought into view, outlined`);
   assert(/the map shows it/.test(text(w.byId("hint-text"))), `its words on the hint line (${text(w.byId("hint-text"))})`);
   await w.hover(pf.id, false);
