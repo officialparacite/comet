@@ -90,7 +90,7 @@
   "this.over?.set_props({ key: this.pk });"
  ],
  [
-  "F15 the canvas laid out for its shape during the edge drag",
+  "F15 the canvas's normal resize during the edge drag (the map's parts drawn again at every step, a layout when off shape)",
   "canvas.js",
   "    if (this.m.edge) {\n      this.later = true;",
   "    if (false) {\n      this.later = true;"

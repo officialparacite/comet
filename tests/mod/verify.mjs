@@ -9650,6 +9650,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   m.relayout = (...a) => { lays++; return relayout(...a); };
   // (Each draw of the drag's width draws the Inspector's part again.)
   insp.set_props = (...a) => { if (m.edge) drawn++; return setProps(...a); };
+  // (The map's parts: drawn again during it only past what the view built.)
+  let worlds = 0;
+  const world0 = m.mapPart.world, wsp = world0.set_props.bind(world0);
+  world0.set_props = (...a) => { if (m.edge) worlds++; return wsp(...a); };
   const w0 = m.inspW(), L0 = m.L, seq0 = m.seq;
   w.h.sharedWrites = [];
   await w.press("insp-edge");
@@ -9666,6 +9670,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(near(cv.w, 1800 - m.inspW() - 2 * w.mod.look.EDGE - w.mod.look.GAP, 0.6), `the canvas resized with it (${cv.w})`);
   assert.equal(writes().length, 0, "nothing shared written during the drag");
   assert.equal(lays, 0, `no layout during the drag (${lays})`);
+  assert.equal(worlds, 0, `the canvas alone resized: the map's parts not drawn again within what the view built (${worlds})`);
   assert(drawn >= 15 && drawn <= 17, `drawn at most once a frame: ${drawn} times for 30 steps over 240 ms`);
   assert(m.L === L0 && m.held && m.seq === seq0 + 1000, "the picture that came during it waits (its number taken)");
   assert(cv.busy(), "a gesture goes on (pictures wait)");
