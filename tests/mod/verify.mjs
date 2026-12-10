@@ -10053,6 +10053,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   for (let i = 0; i < 4; i++) await W.click("settings-ticks-tick-more");
   assert.deepEqual(ticks(), { tick_s: null, start: 120, feed: 5 }, "feed 5, stopped");
   assert(text(W.sid("settings-row-ticks-start")).includes("360 at most"), "the most a box holds: three times the start");
+  // ((GR1) Dead boxes go, as every preset has it: custom for the ticks alone.)
+  S.setShared("comet.dead", "go"); await w.frame(); await W.draw();
   assert(text(W.sid("settings-presets")).includes("custom"), "the presets row: custom");
   await W.click("settings-section-map");
   assert(text(W.sid("settings-page")).includes("no longer decides how long a box stays"), "comet-core's box life: not used now");
