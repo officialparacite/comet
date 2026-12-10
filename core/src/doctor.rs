@@ -1154,6 +1154,18 @@ fn view_said(s: &Settings, d: &Settings) -> String {
     if s.grid_motion != d.grid_motion {
         parts.push(if s.grid_motion { "the grid's dots drifting" } else { "the grid still" }.to_string());
     }
+    if s.ticks.start != d.ticks.start {
+        parts.push(format!("boxes start with {} ticks", s.ticks.start));
+    }
+    if s.ticks.feed != d.ticks.feed {
+        parts.push(format!("a touch feeds {} ticks", s.ticks.feed));
+    }
+    if s.ticks.tick_s != d.ticks.tick_s {
+        parts.push(match s.ticks.tick_s {
+            Some(t) => format!("a tick every {t} s"),
+            None => "ticks stopped".to_string(),
+        });
+    }
     if parts.is_empty() {
         String::new()
     } else {
@@ -1319,6 +1331,12 @@ mod tests {
         for (life, says) in [(Some(300), "boxes go after 5 min"), (Some(3600), "boxes go after 1 h"), (Some(90), "boxes go after 90 s"), (Some(10), "boxes go after 10 s")] {
             assert_eq!(view_said(&Settings { box_life_s: life, ..d.clone() }, &d), format!("; the monitor: {says}"));
         }
+        // A box's ticks, each where it isn't the default.
+        use crate::settings::Ticks;
+        let ticks = Settings { ticks: Ticks { start: 120, feed: 5, tick_s: Some(0.25) }, ..d.clone() };
+        assert_eq!(view_said(&ticks, &d), "; the monitor: boxes start with 120 ticks, a touch feeds 5 ticks, a tick every 0.25 s");
+        let stopped = Settings { ticks: Ticks { tick_s: None, ..Ticks::DEFAULTS }, ..d.clone() };
+        assert_eq!(view_said(&stopped, &d), "; the monitor: ticks stopped");
     }
 
     const PRINTED: &str = "gui/501/comet.engine = {\n\tactive count = 1\n\tpath = /Users/owner/Library/LaunchAgents/comet.engine.plist\n\ttype = LaunchAgent\n\tstate = spawn scheduled\n\n\tprogram = /Users/owner/.local/libexec/comet/comet-core\n\targuments = {\n\t\t/Users/owner/.local/libexec/comet/comet-core\n\t\tserve\n\t}\n\n\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n\truns = 41\n\tlast exit code = 78: EX_CONFIG\n\n\tresource coalition = {\n\t\tstate = active\n\t}\n\n\tproperties = keepalive | penalty box | inferred program\n}\n";

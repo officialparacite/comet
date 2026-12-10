@@ -79,6 +79,11 @@ impl S {
     fn pic(&mut self, ms: i64) -> Value {
         self.pic_unfolded(ms, &[])
     }
+    /// The picture a monitor that has picture `after` gets (`next --after`).
+    fn pic_after(&mut self, ms: i64, after: Option<u64>) -> Value {
+        self.e.tick(ms * NS_PER_MS);
+        serde_json::to_value(self.e.picture_after(0, ms * NS_PER_MS, &[], after).unwrap()).unwrap()
+    }
     fn pic_unfolded(&mut self, ms: i64, unfold: &[&str]) -> Value {
         self.e.tick(ms * NS_PER_MS);
         let unfold: Vec<String> = unfold.iter().map(|s| s.to_string()).collect();
@@ -1921,4 +1926,203 @@ fn answer_folded_folders_say_why() {
     s.at(10, sh.clone(), What::Create { path: "/w/p/src/a/b/c/build".into(), node: Node::Folder });
     let p = s.pic_unfolded(20, &["src/a/b/c"]);
     assert_eq!(why(&p, "src/a/b/c/build"), serde_json::json!(["deep", "ignored"]));
+}
+
+
+// ---------------------------------------------------------------- places since the picture before (E5)
+
+fn places(c: &Value) -> Vec<(String, String, i64)> {
+    serde_json::from_value(c["places"].clone()).unwrap()
+}
+
+fn seq(p: &Value) -> Option<u64> {
+    p["seq"].as_u64()
+}
+
+#[test]
+fn a_picture_carries_every_place_since_the_one_before_in_order() {
+    let mut s = S::new();
+    let sh = family(&mut s, "sh");
+    s.open(10, &sh, "/w/p/src/a.rs", false);
+    // seq counts each tenth of a second once: the touch at 10 ms came after
+    // the first event's slot counted, so it's in the picture of the next.
+    let first = s.pic_after(150, None);
+    assert_eq!(places(circle(&first, "sh")), [("src/a.rs".to_string(), "read".to_string(), 10)]);
+    // Read, written, made, deleted, each its own place, oldest first; a read
+    // then a write of one file in one picture is one place, written.
+    s.open(200, &sh, "/w/p/src/b.rs", false);
+    s.open(201, &sh, "/w/p/src/b.rs", true);
+    s.at(202, sh.clone(), What::Create { path: "/w/p/src/new.rs".into(), node: Node::File });
+    s.at(203, sh.clone(), What::Unlink { path: "/w/p/README.md".into(), node: Node::File });
+    s.open(204, &sh, "/w/p/src/a.rs", false);
+    let p = s.pic_after(300, seq(&first));
+    let c = circle(&p, "sh");
+    assert_eq!(
+        places(c),
+        [
+            ("src/b.rs".to_string(), "write".to_string(), 201),
+            ("src/new.rs".into(), "new".into(), 202),
+            ("README.md".into(), "gone".into(), 203),
+            ("src/a.rs".into(), "read".into(), 204)
+        ]
+    );
+    assert_eq!(c["skipped"], 0);
+    // Nothing new since: no places (a picture at the wait's end).
+    let again = s.pic_after(400, seq(&p));
+    assert_eq!(seq(&again), seq(&p));
+    assert_eq!(places(circle(&again, "sh")), []);
+    // A monitor that missed pictures gets every place since the one it has.
+    s.open(500, &sh, "/w/p/src/b.rs", false);
+    let missed = s.pic_after(600, seq(&p));
+    s.open(700, &sh, "/w/p/src/a.rs", true);
+    let now = s.pic_after(800, seq(&missed));
+    assert_eq!(places(circle(&now, "sh")), [("src/a.rs".to_string(), "write".to_string(), 700)]);
+    let behind = s.pic_after(800, seq(&p));
+    assert_eq!(places(circle(&behind, "sh")), [("src/b.rs".to_string(), "read".to_string(), 500), ("src/a.rs".into(), "write".into(), 700)]);
+    // No `after`: since the picture before this one. One after a newer
+    // picture than this record has (serve started again): every place kept.
+    assert_eq!(places(circle(&s.pic_after(800, None), "sh")), [("src/a.rs".to_string(), "write".to_string(), 700)]);
+    assert_eq!(places(circle(&s.pic_after(800, Some(9_999)), "sh")).len(), 7, "every place this record has");
+}
+
+#[test]
+fn a_place_touched_after_a_picture_of_its_seq_is_in_the_next_one() {
+    // seq grows at most once a tenth of a second: a touch late in a slot
+    // that already counted is in no picture of that seq, and in the next.
+    let mut s = S::new();
+    let sh = family(&mut s, "sh");
+    s.open(10, &sh, "/w/p/src/a.rs", false);
+    let p = s.pic_after(200, None);
+    s.open(250, &sh, "/w/p/src/b.rs", false);
+    let same = s.pic_after(260, None);
+    assert_eq!(seq(&same), seq(&p), "the same slot: no new seq yet");
+    assert_eq!(places(circle(&same, "sh")), [("src/a.rs".to_string(), "read".to_string(), 10)], "b.rs waits for its picture");
+    let next = s.pic_after(310, seq(&p));
+    assert_eq!(seq(&next), seq(&p).map(|q| q + 1));
+    assert_eq!(places(circle(&next, "sh")), [("src/b.rs".to_string(), "read".to_string(), 250)], "once, in the next");
+}
+
+#[test]
+fn a_picture_lists_the_newest_fifty_places_and_counts_those_skipped() {
+    // 300 files, 15 a folder (a folder of over 40 files is one folded box).
+    let name = |i: usize| format!("d{:02}/f{:02}.rs", i / 15, i % 15);
+    let names: Vec<String> = (0..300).map(name).collect();
+    let mut s = listed(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let rg = family(&mut s, "rg");
+    let first = s.pic_after(5, None);
+    for i in 0..300 {
+        s.open(10 + i as i64, &rg, &format!("/w/p/{}", name(i)), false);
+    }
+    // Between two pictures (as rg reads the project).
+    let p = s.pic_after(1_000, seq(&first));
+    let c = circle(&p, "rg");
+    let got = places(c);
+    assert_eq!(got.len(), crate::space::PLACES);
+    assert_eq!(got[0], (name(250), "read".to_string(), 260), "the newest 50, oldest first");
+    assert_eq!(got[49].0, name(299));
+    assert_eq!(c["skipped"], 250);
+    // The trail stays the last 8.
+    assert_eq!(c["trail"].as_array().unwrap().len(), 8);
+    // Bounded, however many: a circle keeps 50 places.
+    for i in 0..5_000 {
+        s.open(2_000 + i as i64, &rg, &format!("/w/p/{}", name(i % 300)), false);
+    }
+    let w = &s.e.watched[0];
+    let most = w.circles.iter().filter(|c| !c.dead).map(|c| c.visits.list.len()).max().unwrap();
+    assert!(most <= crate::space::PLACES, "{most}");
+    let p = s.pic_after(8_000, seq(&p));
+    assert_eq!(circle(&p, "rg")["skipped"], 5_000 - 50);
+}
+
+#[test]
+fn places_show_nothing_a_picture_wouldnt() {
+    let mut s = S::new();
+    let cc = family(&mut s, "cc");
+    let first = s.pic_after(5, None);
+    s.open(10, &cc, "/usr/lib/libSystem.B.dylib", false); // a library read: hidden
+    s.open(11, &cc, "/usr/bin/cc", false); // its own program
+    s.open(12, &cc, "/Users/o/.cargo/registry/src/x/lib.rs", false); // outside: alone in its group, its own box
+    s.open(13, &cc, "/w/p/src/a.rs", false);
+    let p = s.pic_after(150, seq(&first));
+    let c = circle(&p, "cc");
+    assert_eq!(places(c), [("~/.cargo/registry/src/x/lib.rs".to_string(), "read".to_string(), 12), ("src/a.rs".into(), "read".into(), 13)]);
+    assert_eq!(c["skipped"], 0);
+    // Every place is a box this picture has.
+    let boxes: Vec<&str> = p["files"].as_array().unwrap().iter().chain(p["outside"].as_array().unwrap()).map(|b| b["path"].as_str().unwrap()).collect();
+    assert!(places(c).iter().all(|pl| boxes.contains(&pl.0.as_str())), "{boxes:?}");
+    // From outside the space: drawn without a trail, so no places either.
+    let mdworker = proc(40, 1, "/System/Library/mdworker");
+    s.open(200, &mdworker, "/w/p/src/b.rs", false);
+    let p = s.pic_after(300, seq(&p));
+    let m = circle(&p, "mdworker");
+    assert_eq!((places(m), m["skipped"].as_u64()), (vec![], Some(0)));
+}
+
+#[test]
+fn places_go_with_a_program_that_turns_into_another() {
+    let mut s = S::new();
+    let make = family(&mut s, "make");
+    let clang = "/Library/Developer/CommandLineTools/usr/bin/clang";
+    let first = s.pic_after(5, None);
+    let c = proc(200, 11, "/usr/bin/make");
+    s.fork(10, &make, &c);
+    s.exec(11, &c, "/usr/bin/cc", &["cc", "y.c"]);
+    s.open(12, &proc(200, 11, "/usr/bin/cc"), "/w/p/src/a.rs", false);
+    s.exec(13, &proc(200, 11, "/usr/bin/cc"), clang, &[clang, "-cc1", "y.c"]);
+    s.open(14, &proc(200, 11, clang), "/w/p/src/b.rs", true);
+    let p = s.pic_after(100, seq(&first));
+    assert!(circles_named(&p, "cc").is_empty(), "{:?}", circle_ids(&p));
+    let c = circles_named(&p, "clang")[0];
+    assert_eq!(places(c), [("src/a.rs".to_string(), "read".to_string(), 12), ("src/b.rs".into(), "write".into(), 14)]);
+}
+
+
+// ---------------------------------------------------------------- execs: RAM's HEAP (E5)
+
+#[test]
+fn execs_keep_the_programs_started_in_terminals_lately() {
+    let mut s = S::new();
+    let cat = family(&mut s, "cat"); // pid 11 runs cat in t1's family at 3 ms
+    // A process in no terminal's family: its command isn't kept.
+    let md = proc(40, 1, "/System/Library/mdworker");
+    s.exec(5, &md, "/System/Library/mdworker2", &["mdworker2", "-s"]);
+    // A long command line: cut as pictures cut one.
+    let long: Vec<String> = (0..40).map(|i| if i == 0 { "rustc".to_string() } else { format!("{i}{}", "x".repeat(300)) }).collect();
+    let rustc = proc(12, 10, "/bin/zsh");
+    s.fork(6, &proc(10, 1, "/bin/zsh"), &rustc);
+    s.exec(7, &rustc, "/usr/bin/rustc", &long.iter().map(String::as_str).collect::<Vec<_>>());
+    s.exit(9, &cat);
+    let now = 10 * NS_PER_MS;
+    let (list, skipped) = s.e.execs_since(None, now, 100);
+    assert_eq!((list.len(), skipped), (2, 0), "{list:?}");
+    let c = &list[0];
+    assert_eq!(
+        (c["pid"].as_i64(), c["ppid"].as_i64(), c["name"].as_str(), c["terminal"].as_str(), c["space"].as_str(), c["at"].as_i64(), c["ended"].as_i64()),
+        (Some(11), Some(10), Some("cat"), Some("t1"), Some("sp1"), Some(3), Some(9))
+    );
+    assert_eq!(c["argv"], serde_json::json!(["cat"]));
+    let r = &list[1];
+    assert_eq!((r["name"].as_str(), r["argc"].as_u64(), r["ended"].as_i64()), (Some("rustc"), Some(40), None));
+    let argv: Vec<String> = serde_json::from_value(r["argv"].clone()).unwrap();
+    assert_eq!(argv.len(), crate::picture::ARGS);
+    assert_eq!(argv[0], "rustc");
+    assert_eq!(argv[1].chars().count(), crate::picture::ARG_CHARS + 1, "256 characters and …");
+    assert!(argv[1].ends_with('…'));
+    // After a time: only the later ones; at most `most`, the newest, with how many weren't listed.
+    let (list, _) = s.e.execs_since(Some(3), now, 100);
+    assert_eq!(list.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(), ["rustc"]);
+    let (list, skipped) = s.e.execs_since(None, now, 1);
+    assert_eq!((list.len(), list[0]["name"].as_str(), skipped), (1, Some("rustc"), 1));
+    // Only the last few seconds.
+    let (list, _) = s.e.execs_since(None, 3 * NS_PER_MS + crate::engine::EXECS_NS + 1, 100);
+    assert_eq!(list.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(), ["rustc"], "cat's exec is over 10 s old");
+    // Bounded, however many start.
+    for i in 0..400 {
+        let p = proc(1_000 + i, 10, "/bin/zsh");
+        s.fork(100 + i as i64, &proc(10, 1, "/bin/zsh"), &p);
+        s.exec(100 + i as i64, &p, "/bin/echo", &["echo"]);
+    }
+    assert_eq!(s.e.execs.len(), crate::engine::EXECS);
+    let (list, skipped) = s.e.execs_since(None, 600 * NS_PER_MS, 100);
+    assert_eq!((list.len(), skipped), (100, crate::engine::EXECS - 100));
 }

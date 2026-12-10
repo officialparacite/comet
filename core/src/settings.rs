@@ -284,11 +284,58 @@ pub const BOX_LIFE_IS: &str = "a box goes 10 to 3600 seconds after its last touc
 pub const PLACES_IS: &str = "boxes keep their place in the whole space (fixed) or are packed together (packed)";
 pub const RANK_IS: &str = "the comet count keeps the busiest over the last 10 s (busiest) or the most recently active (recent)";
 pub const GRID_MOTION_IS: &str = "the grid's dots move (on) or stay still (off)";
+pub const START_IS: &str = "a new box starts with 10, 20, 30, 60, 120, 300 or 600 ticks";
+pub const FEED_IS: &str = "a touch feeds a box 5, 10, 20, 30 or 60 ticks";
+pub const TICK_IS: &str = "a tick goes every 0.25, 0.5, 1, 2, 5 or 10 seconds, or stopped";
 /// How long a box can stay, in seconds (10 s to 1 h; or never).
 pub const BOX_LIFE: std::ops::RangeInclusive<u64> = 10..=3600;
+/// A box's ticks to live (the owner's, Dec 10 2026, as in Screeps): the
+/// steps the monitor's settings window and slider allow (mod view.js's
+/// START_STEPS, FEED_STEPS, TICK_STEPS; a tick's None: stopped).
+pub const START_STEPS: [u64; 7] = [10, 20, 30, 60, 120, 300, 600];
+pub const FEED_STEPS: [u64; 5] = [5, 10, 20, 30, 60];
+pub const TICK_STEPS: [f64; 6] = [0.25, 0.5, 1.0, 2.0, 5.0, 10.0];
 
 /// `comet-core settings`'s words.
-pub const USAGE: &str = "comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent | grid-motion on|off]";
+pub const USAGE: &str = "comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent | grid-motion on|off | start TICKS | feed TICKS | tick SECONDS|stopped]";
+
+/// A box's ticks to live in the touched view: a new box starts with
+/// `start`, each touch feeds it `feed` up to 3 x start, one goes every
+/// `tick_s` seconds (None: stopped, nothing dies), at 0 the box dies.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ticks {
+    pub start: u64,
+    pub feed: u64,
+    pub tick_s: Option<f64>,
+}
+
+impl Ticks {
+    pub const DEFAULTS: Ticks = Ticks { start: 60, feed: 20, tick_s: Some(1.0) };
+
+    /// settings.json's `ticks`, each key on top of the defaults: a key it
+    /// doesn't know, or a value that isn't one of the steps, is refused.
+    fn parse(v: &Value) -> Result<Ticks> {
+        let Value::Object(m) = v else {
+            return Err(bad_file("ticks", v, "it's an object of start, feed and tick_s"));
+        };
+        let mut t = Ticks::DEFAULTS;
+        for (k, v) in m {
+            match k.as_str() {
+                "start" => t.start = v.as_u64().filter(|n| START_STEPS.contains(n)).ok_or_else(|| bad_file("ticks.start", v, START_IS))?,
+                "feed" => t.feed = v.as_u64().filter(|n| FEED_STEPS.contains(n)).ok_or_else(|| bad_file("ticks.feed", v, FEED_IS))?,
+                "tick_s" => {
+                    t.tick_s = match v {
+                        Value::Null => None,
+                        _ => Some(v.as_f64().filter(|s| TICK_STEPS.contains(s)).ok_or_else(|| bad_file("ticks.tick_s", v, &format!("{TICK_IS} (null)")))?),
+                    }
+                }
+                _ => return Err(Error::new(Code::BadSettings, format!("ticks has {}: it holds start, feed and tick_s", cut(k)))),
+            }
+        }
+        Ok(t)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -317,6 +364,8 @@ pub struct Settings {
     pub rank: Rank,
     /// The dot grid drifts, as in space.
     pub grid_motion: bool,
+    /// A box's ticks to live (box_life_s no longer decides it).
+    pub ticks: Ticks,
 }
 
 #[derive(Deserialize)]
@@ -339,6 +388,8 @@ struct SettingsFile {
     rank: Option<Value>,
     #[serde(default, deserialize_with = "present")]
     grid_motion: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    ticks: Option<Value>,
 }
 
 /// A key that's there is Some, even when it's null (a missing one is None).
@@ -399,6 +450,7 @@ impl Settings {
             places: Placing::Fixed,
             rank: Rank::Busiest,
             grid_motion: false,
+            ticks: Ticks::DEFAULTS,
         }
     }
 
@@ -450,6 +502,9 @@ impl Settings {
         }
         if let Some(v) = f.grid_motion {
             s.grid_motion = v.as_bool().ok_or_else(|| bad_file("grid_motion", &v, "it's true (the grid's dots move) or false (they stay still)"))?;
+        }
+        if let Some(v) = f.ticks {
+            s.ticks = Ticks::parse(&v)?;
         }
         Ok(s)
     }
@@ -544,6 +599,26 @@ impl Settings {
             Change::GridMotion(on) => {
                 map.insert("grid_motion".into(), Value::from(*on));
             }
+            Change::Start(_) | Change::Feed(_) | Change::Tick(_) => {
+                let (key, value) = match change {
+                    Change::Start(n) if START_STEPS.contains(n) => ("start", Value::from(*n)),
+                    Change::Feed(n) if FEED_STEPS.contains(n) => ("feed", Value::from(*n)),
+                    Change::Tick(None) => ("tick_s", Value::Null),
+                    Change::Tick(Some(t)) if TICK_STEPS.contains(t) => ("tick_s", Value::from(*t)),
+                    Change::Start(n) => return Err(Error::new(Code::BadArgs, format!("{START_IS}, not {n}"))),
+                    Change::Feed(n) => return Err(Error::new(Code::BadArgs, format!("{FEED_IS}, not {n}"))),
+                    _ => return Err(Error::new(Code::BadArgs, format!("{TICK_IS}, not {}", change.tick_word()))),
+                };
+                // The other keys of ticks as written (a broken one is said
+                // where it is, below).
+                let mut ticks = match map.remove("ticks") {
+                    Some(Value::Object(m)) => m,
+                    Some(other) => return Err(broken(bad_file("ticks", &other, "it's an object of start, feed and tick_s"), path)),
+                    None => serde_json::Map::new(),
+                };
+                ticks.insert(key.into(), value);
+                map.insert("ticks".into(), Value::Object(ticks));
+            }
         }
         let text = serde_json::to_string_pretty(&map).unwrap_or_default() + "\n";
         // When the file is what's wrong, it's said as the file has it (the
@@ -563,7 +638,7 @@ impl Settings {
 
 /// One change to settings.json (`comet-core settings trail N`, `... kind
 /// KIND on|off`, and the view's `trail-style`, `box-life`, `places`, `rank`,
-/// `grid-motion`).
+/// `grid-motion`, and a box's ticks: `start`, `feed`, `tick`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
     Trail(usize),
@@ -574,6 +649,11 @@ pub enum Change {
     Places(Placing),
     Rank(Rank),
     GridMotion(bool),
+    /// A box's ticks to live: a new box's, a touch's, and a tick's seconds
+    /// (None: stopped).
+    Start(u64),
+    Feed(u64),
+    Tick(Option<f64>),
 }
 
 impl Change {
@@ -593,8 +673,20 @@ impl Change {
             ["grid-motion", "on"] => Change::GridMotion(true),
             ["grid-motion", "off"] => Change::GridMotion(false),
             ["grid-motion", v] => return Err(bad(GRID_MOTION_IS, v)),
+            ["start", n] => Change::Start(n.parse().map_err(|_| bad(START_IS, n))?),
+            ["feed", n] => Change::Feed(n.parse().map_err(|_| bad(FEED_IS, n))?),
+            ["tick", "stopped"] => Change::Tick(None),
+            ["tick", n] => Change::Tick(Some(n.parse::<f64>().ok().filter(|t| t.is_finite()).ok_or_else(|| bad(TICK_IS, n))?)),
             _ => return Err(Error::new(Code::BadArgs, USAGE)),
         })
+    }
+
+    /// A tick's seconds as the owner wrote them (an error says it back).
+    fn tick_word(&self) -> String {
+        match self {
+            Change::Tick(Some(t)) => format!("{t}"),
+            _ => "stopped".into(),
+        }
     }
 }
 
@@ -845,6 +937,68 @@ mod tests {
             assert_eq!(e.code, Code::BadSettings, "{bad}");
             assert!(e.message.contains(says), "{bad}: {}", e.message);
         }
+    }
+
+    #[test]
+    fn a_boxs_ticks_each_step_the_defaults_and_their_commands() {
+        // The defaults and the steps are the monitor's (mod view.js).
+        let d = Settings::defaults(Platform::Mac);
+        assert_eq!(d.ticks, Ticks { start: 60, feed: 20, tick_s: Some(1.0) });
+        assert_eq!(serde_json::to_value(d.ticks).unwrap(), serde_json::json!({"start": 60, "feed": 20, "tick_s": 1.0}));
+        let p = |t: &str| Settings::parse(t, Platform::Mac).unwrap_or_else(|e| panic!("{t}: {}", e.message)).ticks;
+        assert_eq!(p(r#"{"ticks": {}}"#), Ticks::DEFAULTS);
+        assert_eq!(p(r#"{"ticks": {"start": 600}}"#), Ticks { start: 600, ..Ticks::DEFAULTS }, "the rest as the defaults");
+        assert_eq!(p(r#"{"ticks": {"feed": 5, "tick_s": null}}"#), Ticks { feed: 5, tick_s: None, ..Ticks::DEFAULTS }, "null: stopped");
+        for n in START_STEPS {
+            assert_eq!(p(&format!(r#"{{"ticks": {{"start": {n}}}}}"#)).start, n);
+        }
+        for n in FEED_STEPS {
+            assert_eq!(p(&format!(r#"{{"ticks": {{"feed": {n}}}}}"#)).feed, n);
+        }
+        for t in ["0.25", "0.5", "1", "1.0", "2", "5", "10"] {
+            assert!(p(&format!(r#"{{"ticks": {{"tick_s": {t}}}}}"#)).tick_s.is_some(), "{t}");
+        }
+        for (bad, says) in [
+            (r#"{"ticks": {"start": 50}}"#, "ticks.start is 50: a new box starts with 10, 20, 30, 60, 120, 300 or 600 ticks"),
+            (r#"{"ticks": {"start": "60"}}"#, "600 ticks"),
+            (r#"{"ticks": {"feed": 0}}"#, "ticks.feed is 0: a touch feeds a box 5, 10, 20, 30 or 60 ticks"),
+            (r#"{"ticks": {"tick_s": 0.3}}"#, "ticks.tick_s is 0.3: a tick goes every 0.25, 0.5, 1, 2, 5 or 10 seconds, or stopped (null)"),
+            (r#"{"ticks": {"tick_s": "stopped"}}"#, "or stopped (null)"),
+            (r#"{"ticks": {"start": 60, "speed": 2}}"#, "ticks has speed: it holds start, feed and tick_s"),
+            (r#"{"ticks": 60}"#, "ticks is 60: it's an object of start, feed and tick_s"),
+            (r#"{"ticks": null}"#, "it's an object"),
+        ] {
+            let e = Settings::parse(bad, Platform::Mac).unwrap_err();
+            assert_eq!(e.code, Code::BadSettings, "{bad}");
+            assert!(e.message.contains(says), "{bad}: {}", e.message);
+        }
+        // The commands: each step, refused otherwise, and nothing written then.
+        let c = |w: &str| Change::parse(&w.split(' ').collect::<Vec<_>>());
+        assert_eq!(c("start 120").unwrap(), Change::Start(120));
+        assert_eq!(c("feed 30").unwrap(), Change::Feed(30));
+        assert_eq!(c("tick 0.25").unwrap(), Change::Tick(Some(0.25)));
+        assert_eq!(c("tick stopped").unwrap(), Change::Tick(None));
+        for (bad, says) in [("start many", "600 ticks, not many"), ("tick never", "or stopped, not never"), ("tick inf", "not inf"), ("tick", USAGE)] {
+            let e = c(bad).unwrap_err();
+            assert_eq!(e.code, Code::BadArgs, "{bad}");
+            assert!(e.message.contains(says), "{bad}: {}", e.message);
+        }
+        let dir = crate::temp::TempDir::new("ticks-change");
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "{\n  \"rank\": \"recent\"\n}\n").unwrap();
+        assert_eq!(Settings::change(&path, Platform::Mac, &c("start 300").unwrap()).unwrap().ticks, Ticks { start: 300, ..Ticks::DEFAULTS });
+        assert_eq!(Settings::change(&path, Platform::Mac, &c("tick stopped").unwrap()).unwrap().ticks, Ticks { start: 300, tick_s: None, ..Ticks::DEFAULTS });
+        let text = std::fs::read_to_string(&path).unwrap();
+        for (w, says) in [("start 50", "a new box starts with 10, 20, 30, 60, 120, 300 or 600 ticks, not 50"), ("feed 7", "a touch feeds a box 5, 10, 20, 30 or 60 ticks, not 7"), ("tick 3", "a tick goes every 0.25, 0.5, 1, 2, 5 or 10 seconds, or stopped, not 3")] {
+            let e = Settings::change(&path, Platform::Mac, &c(w).unwrap()).unwrap_err();
+            assert_eq!((e.code, e.message.as_str()), (Code::BadArgs, says), "{w}");
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "a refused change writes nothing");
+        let s = Settings::change(&path, Platform::Mac, &c("tick 0.5").unwrap()).unwrap();
+        assert_eq!(s.ticks, Ticks { start: 300, feed: 20, tick_s: Some(0.5) });
+        let file: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(file, serde_json::json!({"rank": "recent", "ticks": {"start": 300, "tick_s": 0.5}}), "only the key changed, the rest as written");
+        assert_eq!(Settings::load(&path, Platform::Mac).unwrap(), s);
     }
 
     #[test]

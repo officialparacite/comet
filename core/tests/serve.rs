@@ -501,6 +501,131 @@ fn the_settings_answer_carries_the_monitors_view() {
 }
 
 #[test]
+fn the_settings_answer_carries_a_boxs_ticks() {
+    // A box's ticks to live, kept for the monitor (comet.ticks's shape): the
+    // defaults, each command, a value not one of the steps refused.
+    let f = Fake::new("serve-ticks-settings");
+    let s = f.run_ok(&["settings"]).unwrap();
+    assert_eq!(s["ticks"], json!({"start": 60, "feed": 20, "tick_s": 1.0}), "{s}");
+    assert_eq!(s["box_life_s"], 60, "box_life_s stays as it is");
+    for (args, ticks) in [
+        (["settings", "start", "120"], json!({"start": 120, "feed": 20, "tick_s": 1.0})),
+        (["settings", "feed", "5"], json!({"start": 120, "feed": 5, "tick_s": 1.0})),
+        (["settings", "tick", "stopped"], json!({"start": 120, "feed": 5, "tick_s": null})),
+        (["settings", "tick", "0.25"], json!({"start": 120, "feed": 5, "tick_s": 0.25})),
+    ] {
+        let s = f.run_ok(&args).unwrap_or_else(|| panic!("{args:?} refused"));
+        assert_eq!((s["kind"].as_str(), &s["ticks"]), (Some("settings"), &ticks), "{args:?}: {s}");
+    }
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(f.config.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(file, json!({"ticks": {"start": 120, "feed": 5, "tick_s": 0.25}}));
+    let before = std::fs::read_to_string(f.config.join("settings.json")).unwrap();
+    for (args, says) in [
+        (&["settings", "start", "50"][..], "a new box starts with 10, 20, 30, 60, 120, 300 or 600 ticks, not 50"),
+        (&["settings", "feed", "7"], "a touch feeds a box 5, 10, 20, 30 or 60 ticks, not 7"),
+        (&["settings", "tick", "3"], "a tick goes every 0.25, 0.5, 1, 2, 5 or 10 seconds, or stopped, not 3"),
+        (&["settings", "tick", "never"], "or stopped, not never"),
+        (&["settings", "tick"], "tick SECONDS|stopped"),
+    ] {
+        let (ok, e) = f.run(args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{args:?}: {e}");
+        assert!(e["message"].as_str().unwrap().contains(says), "{args:?}: {e}");
+    }
+    assert_eq!(std::fs::read_to_string(f.config.join("settings.json")).unwrap(), before, "nothing written");
+    std::fs::write(f.config.join("settings.json"), "{\"ticks\": {\"start\": 50}}\n").unwrap();
+    let (ok, e) = f.run(&["settings"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("bad_settings")), "{e}");
+    assert!(e["message"].as_str().unwrap().contains("ticks.start is 50: a new box starts with"), "{e}");
+}
+
+#[test]
+fn next_gives_each_circle_every_place_since_the_callers_picture() {
+    // A monitor that missed a picture gets the places of both; one that has
+    // the newest, only those since; one with no --after, those since the
+    // picture before.
+    let mut f = Fake::new("serve-places");
+    f.start();
+    let p0 = f.next(&["--wait", "5"]);
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    let lines = f.program(SHELL, f.shell_start, 4300, "/bin/cat", &[("src/a.rs", false), ("src/b.rs", true)]);
+    let (first, second) = lines.split_at(lines.len() - 1);
+    let seq0 = p0["seq"].as_u64().unwrap().to_string();
+    f.watcher("events.pipe", first);
+    let p1 = f.next(&["--after", &seq0, "--wait", "5"]);
+    let names = |p: &Value| -> Vec<(String, String)> {
+        let c = circle(p, "cat").unwrap_or_else(|| panic!("no cat: {p}"));
+        c["places"].as_array().unwrap().iter().map(|pl| (pl[0].as_str().unwrap().to_string(), pl[1].as_str().unwrap().to_string())).collect()
+    };
+    assert_eq!(names(&p1), [("src/a.rs".to_string(), "read".to_string())], "{p1}");
+    std::thread::sleep(Duration::from_millis(250));
+    let seq1 = p1["seq"].as_u64().unwrap().to_string();
+    f.watcher("events.pipe", second);
+    let p2 = f.next(&["--after", &seq1, "--wait", "5"]);
+    assert_eq!(names(&p2), [("src/b.rs".to_string(), "write".to_string())], "{p2}");
+    let behind = f.next(&["--after", &seq0, "--wait", "0"]);
+    assert_eq!(names(&behind), [("src/a.rs".to_string(), "read".to_string()), ("src/b.rs".into(), "write".into())], "{behind}");
+    assert_eq!(circle(&behind, "cat").unwrap()["skipped"], 0);
+    let fresh = f.next(&["--wait", "0"]);
+    assert_eq!(names(&fresh), [("src/b.rs".to_string(), "write".to_string())], "{fresh}");
+    assert!(f.stop().success());
+}
+
+#[test]
+fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
+    let mut f = Fake::new("serve-execs");
+    f.start();
+    // No comet view: the watcher isn't wanted. execs says so at once, with
+    // nothing, and starts nothing.
+    let t = Instant::now();
+    let e = f.run_ok(&["execs", "--wait", "5"]).unwrap();
+    assert_eq!((e["kind"].as_str(), e["watching"].as_bool(), &e["execs"]), (Some("execs"), Some(false), &json!([])), "{e}");
+    assert!(e["why"].as_str().unwrap().contains("isn't running"), "{e}");
+    assert!(t.elapsed() < Duration::from_secs(3), "answered at once: {:?}", t.elapsed());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!f.run.join("user/want").exists(), "execs never starts the watcher");
+    // A comet view: the watcher is wanted, and its events come.
+    f.next(&["--wait", "5"]);
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    let shell_start = f.shell_start;
+    let hello = line(f.seq(), SHELL, 1, shell_start, "/bin/zsh", json!({"lookup": {"source_dir": {"path": "/"}}}));
+    f.watcher("events.pipe", &[hello]);
+    wait_for("the watcher's first event", Duration::from_secs(5), || f.status()["kinds"][0]["events"].as_u64() > Some(0));
+    // A call waiting; cargo starts in Kiro's terminal: it's told at once.
+    let since = (now_ms() - 1).to_string();
+    let waiter = f.command(&["execs", "--since", &since, "--wait", "10"]).stdout(Stdio::piped()).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let lines = f.program(SHELL, shell_start, 4400, "/usr/bin/cargo", &[]);
+    let t = Instant::now();
+    f.watcher("events.pipe", &lines);
+    let out = waiter.wait_with_output().unwrap();
+    let took = t.elapsed();
+    let e: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+    assert_eq!((e["watching"].as_bool(), &e["why"], e["skipped"].as_u64()), (Some(true), &Value::Null, Some(0)), "{e}");
+    let execs = e["execs"].as_array().unwrap();
+    assert_eq!(execs.len(), 1, "{e}");
+    let x = &execs[0];
+    assert_eq!(
+        (x["pid"].as_i64(), x["ppid"].as_i64(), x["name"].as_str(), x["terminal"].as_str(), x["space"].as_str(), &x["argv"], &x["ended"]),
+        (Some(4400), Some(SHELL as i64), Some("cargo"), Some("t1"), Some("sp1"), &json!(["cargo"]), &Value::Null),
+        "{e}"
+    );
+    assert!(took < Duration::from_millis(1_500), "told {took:?} after the event");
+    eprintln!("serve: execs told of cargo {} ms after its exec was written", took.as_millis());
+    // Asked again after it: nothing newer, at once with no wait; from before, it again.
+    let after = f.run_ok(&["execs", "--since", &x["at"].to_string()]).unwrap();
+    assert_eq!((after["watching"].as_bool(), &after["execs"]), (Some(true), &json!([])), "{after}");
+    let again = f.run_ok(&["execs", "--since", &since]).unwrap();
+    assert_eq!(again["execs"][0]["pid"], 4400, "{again}");
+    // Bad words: refused.
+    let (ok, e) = f.run(&["execs", "--since", "soon"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{e}");
+    assert!(f.stop().success());
+    // No serve: no_engine, as next says it.
+    let (ok, e) = f.run(&["execs"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("no_engine")), "{e}");
+}
+
+#[test]
 fn the_settings_answer_says_when_serve_wont_take_the_file() {
     // `why`: null when serve would take settings.json, else serve's own
     // sentence (load_owned's rule, as status's settings_why), no path in it.

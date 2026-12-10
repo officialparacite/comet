@@ -304,7 +304,9 @@ pub fn run(o: &Options) -> Result<Run> {
                 }
                 Action::Seen => engine.seen(space, t),
                 Action::Print => {
-                    let p = engine.picture(space, t, &o.unfold).ok_or_else(|| {
+                    // One monitor asking after the picture it printed before.
+                    let after = pictures.last().map(|p| p.seq);
+                    let p = engine.picture_after(space, t, &o.unfold, after).ok_or_else(|| {
                         Error::new(Code::BadArgs, format!("the monitor isn't open at {}", time::fmt_ms(time::ms(t)))).help("--open says when it opens")
                     })?;
                     pictures.push(p);

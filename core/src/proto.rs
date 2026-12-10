@@ -60,6 +60,15 @@ pub enum Request {
         space: String,
     },
     Status,
+    /// The programs started in Herdr's terminals after `since` (ms), as
+    /// comet's watcher saw their exec, while it runs (RAM's HEAP): at once,
+    /// or with `wait` (seconds) as soon as there's one.
+    Execs {
+        #[serde(default)]
+        since: Option<i64>,
+        #[serde(default)]
+        wait: f64,
+    },
     Probe {
         kind: String,
         #[serde(default = "eight")]

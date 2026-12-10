@@ -215,6 +215,19 @@ struct Waiting {
     reply: Sender<String>,
 }
 
+/// An `execs` call waiting for a program started after `since` (ms).
+struct ExecWaiting {
+    since: Option<i64>,
+    deadline: Instant,
+    reply: Sender<String>,
+}
+
+/// An `execs` answer lists at most this many, the newest.
+pub const EXECS_LISTED: usize = 100;
+/// comet's watcher counts as running while an event came this lately
+/// (a running eslogger sends hundreds a second).
+const WATCHER_QUIET_NS: i64 = 5 * crate::time::NS_PER_S;
+
 struct Probing {
     pipe: usize,
     events_before: u64,
@@ -330,6 +343,7 @@ struct Server {
     /// The last listing outcome logged for each space (cut or failed).
     listing_logged: HashMap<String, String>,
     waiting: Vec<Waiting>,
+    waiting_execs: Vec<ExecWaiting>,
     probing: Vec<Probing>,
     settings_stamp: Stamp,
     always_stamp: Stamp,
@@ -507,6 +521,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         unfolding: HashMap::new(),
         listing_logged: HashMap::new(),
         waiting: Vec::new(),
+        waiting_execs: Vec::new(),
         probing: Vec::new(),
         settings_stamp: Stamp(None, None),
         always_stamp: Stamp(None, None),
@@ -713,6 +728,7 @@ fn answer(stream: UnixStream, asks: Sender<Msg>, wake: SyncSender<Msg>) {
             Ok(req) => {
                 let limit = match &req {
                     Request::Next { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(45),
+                    Request::Execs { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(10),
                     Request::Probe { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, 30.0)) + Duration::from_secs(10),
                     _ => Duration::from_secs(10),
                 };
@@ -1107,6 +1123,11 @@ impl Server {
             Request::Status => {
                 let _ = reply.send(self.status().to_string());
             }
+            Request::Execs { since, wait } => {
+                let deadline = now + Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
+                self.waiting_execs.push(ExecWaiting { since, deadline, reply });
+                self.answer_execs(now);
+            }
             Request::Open { space } => self.opening(Opening { close: false, space, hard: now + self.timing.listing, reply }),
             Request::Close { space } => self.opening(Opening { close: true, space: Some(space), hard: now + self.timing.listing, reply }),
             Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && p.reading) {
@@ -1262,6 +1283,7 @@ impl Server {
             self.open_pipes();
         }
         self.answer_waiting(now);
+        self.answer_execs(now);
         self.answer_probes(now);
         self.close_vanished();
         self.answer_openings(now);
@@ -1399,13 +1421,52 @@ impl Server {
             };
             let newer = w.after.is_none_or(|a| watched.seq != a);
             if newer || now >= w.deadline {
-                if let Some(p) = self.engine.picture(i, now_ns(), &w.unfold) {
+                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, w.after) {
                     let _ = w.reply.send(picture_line(&p));
                 }
             } else {
                 self.waiting.push(w);
             }
         }
+    }
+
+    /// `execs` calls: answered once a program started after their `since`,
+    /// or at their wait's end; at once, with nothing, while comet's watcher
+    /// isn't running (serve never starts it for this; the answer says why).
+    fn answer_execs(&mut self, now: Instant) {
+        if self.waiting_execs.is_empty() {
+            return;
+        }
+        let wall = now_ns();
+        let why = self.watcher_why(wall);
+        for w in std::mem::take(&mut self.waiting_execs) {
+            let (list, skipped) = match why {
+                None => self.engine.execs_since(w.since, wall, EXECS_LISTED),
+                Some(_) => (Vec::new(), 0),
+            };
+            if list.is_empty() && why.is_none() && now < w.deadline {
+                self.waiting_execs.push(w);
+                continue;
+            }
+            let answer = json!({"comet": 1, "kind": "execs", "at": crate::time::ms(wall), "watching": why.is_none(), "why": why,
+                                "execs": list, "skipped": skipped});
+            let _ = w.reply.send(answer.to_string());
+        }
+    }
+
+    /// Why comet's watcher isn't running now; None: it is (serve wants it,
+    /// reads its pipe, and its events come).
+    fn watcher_why(&self, wall: i64) -> Option<&'static str> {
+        let Some(p) = self.pipes.iter().find(|p| p.kind == "events") else {
+            return Some("comet's watcher isn't running");
+        };
+        if !p.reading || p.want.is_none() {
+            return Some("comet's watcher isn't running: no comet view or space watched all the time wants it");
+        }
+        if !p.last.is_some_and(|l| wall - l <= WATCHER_QUIET_NS) {
+            return Some("comet's watcher sends nothing: comet-core doctor says why");
+        }
+        None
     }
 
     fn answer_probes(&mut self, now: Instant) {
@@ -1762,7 +1823,7 @@ impl Server {
         let mut left = Vec::new();
         for w in std::mem::take(&mut self.waiting) {
             if self.engine.herdr.space(&w.id) == Some(i) {
-                if let Some(p) = self.engine.picture(i, now_ns(), &w.unfold) {
+                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, w.after) {
                     let _ = w.reply.send(picture_line(&p));
                     continue;
                 }

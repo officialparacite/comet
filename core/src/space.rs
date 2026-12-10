@@ -196,6 +196,154 @@ fn refold(trail: &mut VecDeque<Step>) {
     *trail = out;
 }
 
+/// What a touch did to a place, as a picture's `places` say it: read,
+/// written, made (`new`, as a box's `did` says it) or deleted (`gone`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum What {
+    Read,
+    Write,
+    New,
+    Gone,
+}
+
+impl What {
+    /// Two touches of one place folded into one: the most done (read,
+    /// written, made); a delete, or what came after one, wins.
+    pub fn and(self, later: What) -> What {
+        match (self, later) {
+            (_, What::Gone) | (What::Gone, _) => later,
+            (a, b) => a.max(b),
+        }
+    }
+}
+
+/// A circle keeps its newest this many places: a picture lists at most
+/// these since the one before (the owner's travelling comets, Dec 10 2026).
+pub const PLACES: usize = 50;
+/// The pictures (seqs) a circle keeps its count of places for, its last
+/// this many with places: a picture's `skipped` is exact while the picture
+/// asked after is within them (at most 10 pictures a second), a lower
+/// bound before.
+pub const PLACE_STEPS: usize = 256;
+
+/// One place a circle touched: the box it was at (as a trail's step), the
+/// file it touched there last, what it did there, when, and `stamp`, the
+/// seq of the first picture that has it (the one after the seq it came in).
+#[derive(Debug, Clone)]
+pub struct Place {
+    pub spot: Spot,
+    pub boxed: Spot,
+    pub what: What,
+    pub at: i64,
+    pub stamp: u64,
+    /// The process that touched it (it moves with its process's circle).
+    by: Pidx,
+}
+
+/// A circle's places: the newest PLACES, oldest first (touches next to each
+/// other in one box, by one process, for one picture fold into one), and
+/// how many places each of its last PLACE_STEPS pictures had. Bounded
+/// whatever a process does.
+#[derive(Debug, Default)]
+pub struct Visits {
+    pub list: VecDeque<Place>,
+    /// (stamp, places), by stamp.
+    counts: VecDeque<(u64, u64)>,
+}
+
+impl Visits {
+    fn count(&mut self, stamp: u64, up: bool) {
+        let i = self.counts.partition_point(|c| c.0 < stamp);
+        match self.counts.get_mut(i) {
+            Some(c) if c.0 == stamp => {
+                if up {
+                    c.1 += 1;
+                } else {
+                    c.1 = c.1.saturating_sub(1);
+                    if c.1 == 0 {
+                        self.counts.remove(i);
+                    }
+                }
+            }
+            _ if up => self.counts.insert(i, (stamp, 1)),
+            _ => {}
+        }
+        while self.counts.len() > PLACE_STEPS {
+            self.counts.pop_front();
+        }
+    }
+
+    fn add(&mut self, p: Place) {
+        if let Some(last) = self.list.back_mut() {
+            if last.stamp == p.stamp && last.boxed == p.boxed && last.by == p.by {
+                if p.at >= last.at {
+                    last.spot = p.spot;
+                    last.at = p.at;
+                }
+                last.what = last.what.and(p.what);
+                return;
+            }
+        }
+        self.count(p.stamp, true);
+        self.list.push_back(p);
+        while self.list.len() > PLACES {
+            self.list.pop_front();
+        }
+    }
+
+    /// The places pictures after `after` up to `upto` have (stamps
+    /// `after+1..=upto`), oldest first, and how many came before them in
+    /// those pictures that aren't kept.
+    pub fn since(&self, after: u64, upto: u64) -> (Vec<&Place>, u64) {
+        let fits = |s: u64| s > after && s <= upto;
+        let list: Vec<&Place> = self.list.iter().filter(|p| fits(p.stamp)).collect();
+        let total: u64 = self.counts.iter().filter(|c| fits(c.0)).map(|c| c.1).sum();
+        (list.clone(), total.saturating_sub(list.len() as u64))
+    }
+
+    /// Takes the places process `p` made (it moves to another circle).
+    fn take_by(&mut self, p: Pidx) -> Vec<Place> {
+        let (out, keep): (Vec<Place>, Vec<Place>) = self.list.drain(..).partition(|pl| pl.by == p);
+        self.list = keep.into();
+        for pl in &out {
+            self.count(pl.stamp, false);
+        }
+        out
+    }
+
+    /// Places of a process that moved here, in among these by picture and time.
+    fn put(&mut self, places: Vec<Place>) {
+        if places.is_empty() {
+            return;
+        }
+        for pl in &places {
+            self.count(pl.stamp, true);
+        }
+        let mut all: Vec<Place> = self.list.drain(..).chain(places).collect();
+        all.sort_by_key(|p| (p.stamp, p.at));
+        self.list = all.into();
+        while self.list.len() > PLACES {
+            self.list.pop_front();
+        }
+    }
+
+    /// Keeps the places `keep` says (it may move them), forgetting the others.
+    fn retain_spots(&mut self, mut keep: impl FnMut(&mut Spot, &mut Spot) -> bool) {
+        let mut gone = Vec::new();
+        self.list.retain_mut(|pl| {
+            let k = keep(&mut pl.spot, &mut pl.boxed);
+            if !k {
+                gone.push(pl.stamp);
+            }
+            k
+        });
+        for s in gone {
+            self.count(s, false);
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Circle {
     /// The way down from its family's root, as it was made:
@@ -223,6 +371,8 @@ pub struct Circle {
     pub past: Agg,
     /// The files it touched last, oldest first. Steps in one box fold into one.
     pub trail: VecDeque<Step>,
+    /// The places it touched, for pictures' `places` (none for an outsider's).
+    pub visits: Visits,
     /// Its key in `tops`, if it's one of them.
     top_key: Option<String>,
     /// Let go: nothing points at it, and its slot goes to the next circle.
@@ -524,6 +674,7 @@ impl Watched {
             last_end: None,
             past: Agg::default(),
             trail: VecDeque::new(),
+            visits: Visits::default(),
             top_key: None,
             dead: false,
         };
@@ -649,6 +800,11 @@ impl Watched {
             while trail.len() > trail_len {
                 trail.pop_front();
             }
+        }
+        // Its places since the pictures before go with it too.
+        let places = self.circles[old].visits.take_by(p);
+        if !self.circles[new].outsider {
+            self.circles[new].visits.put(places);
         }
         for a in &mut self.alerts {
             if a.by == p && a.circle == old {
@@ -1020,6 +1176,14 @@ impl Watched {
             circle.trail.clear();
             circle.trail.push_back(Step::new(spot, boxed, at, p));
         } else {
+            let what = match (act, did) {
+                (Act::Delete, _) => What::Gone,
+                (_, Did::Read) => What::Read,
+                (_, Did::Write) => What::Write,
+                (_, Did::New) => What::New,
+            };
+            // First in the picture after the one `seq` counts now.
+            circle.visits.add(Place { spot, boxed, what, at, stamp: self.seq + 1, by: p });
             match circle.trail.back_mut() {
                 Some(last) if last.boxed == boxed => {
                     if at >= last.at {
@@ -1058,6 +1222,12 @@ impl Watched {
                 }
             }
             refold(&mut self.circles[c].trail);
+            for pl in self.circles[c].visits.list.iter_mut() {
+                if pl.spot == a.to {
+                    pl.spot = spot;
+                    pl.boxed = back_box;
+                }
+            }
         }
         for al in &mut self.alerts {
             if al.spot == a.to {
@@ -1314,6 +1484,10 @@ impl Watched {
                 add(&s.spot);
                 add(&s.boxed);
             }
+            for pl in &c.visits.list {
+                add(&pl.spot);
+                add(&pl.boxed);
+            }
             agg(&c.past, &mut add);
         }
         for sh in self.shares.values() {
@@ -1432,6 +1606,10 @@ impl Watched {
             for step in circle.trail.iter_mut() {
                 step.makers.retain(|m| !gone.contains(&m.0));
             }
+            // A slot let go goes to another process: no place names it.
+            for pl in circle.visits.list.iter_mut().filter(|pl| gone.contains(&pl.by)) {
+                pl.by = NOBODY;
+            }
             for p in &gone {
                 self.pcircle.remove(p);
             }
@@ -1504,6 +1682,7 @@ impl Watched {
             circle.children = HashMap::new();
             circle.past = Agg::default();
             circle.trail = VecDeque::new();
+            circle.visits = Visits::default();
             self.free_circles.push(c);
         }
     }
@@ -1579,31 +1758,8 @@ impl Watched {
             groups[g].members.iter().copied().find(|&m| m != o && !dead.contains(&Spot::Out(m)))
         };
         for circle in self.circles.iter_mut().filter(|c| !c.dead) {
-            circle.trail.retain_mut(|step| {
-                if !dead.contains(&step.spot) {
-                    if dead.contains(&step.boxed) {
-                        step.boxed = step.spot;
-                    }
-                    return true;
-                }
-                match step.spot {
-                    Spot::In(_) if !dead.contains(&step.boxed) && step.boxed != step.spot => {
-                        step.spot = step.boxed;
-                        true
-                    }
-                    Spot::Out(o) => match other_member(o) {
-                        Some(m) => {
-                            step.spot = Spot::Out(m);
-                            if dead.contains(&step.boxed) {
-                                step.boxed = Spot::Out(m);
-                            }
-                            true
-                        }
-                        None => false,
-                    },
-                    _ => false,
-                }
-            });
+            circle.trail.retain_mut(|step| kept_spot(&mut step.spot, &mut step.boxed, &dead, &other_member));
+            circle.visits.retain_spots(|spot, boxed| kept_spot(spot, boxed, &dead, &other_member));
         }
         // Counts: each circle counts a file it read or wrote once, past or
         // running, as gone.
@@ -1661,6 +1817,35 @@ impl Watched {
             self.listing.let_go_file(n);
         }
         self.dirty = true;
+    }
+}
+
+/// A trail's step or a place on a box let go moves to the box it was drawn
+/// in (its folded folder, or another file of its outside group), or goes
+/// (false).
+fn kept_spot(spot: &mut Spot, boxed: &mut Spot, dead: &HashSet<Spot>, other_member: &dyn Fn(usize) -> Option<usize>) -> bool {
+    if !dead.contains(spot) {
+        if dead.contains(boxed) {
+            *boxed = *spot;
+        }
+        return true;
+    }
+    match *spot {
+        Spot::In(_) if !dead.contains(boxed) && *boxed != *spot => {
+            *spot = *boxed;
+            true
+        }
+        Spot::Out(o) => match other_member(o) {
+            Some(m) => {
+                *spot = Spot::Out(m);
+                if dead.contains(boxed) {
+                    *boxed = Spot::Out(m);
+                }
+                true
+            }
+            None => false,
+        },
+        _ => false,
     }
 }
 
