@@ -61,6 +61,7 @@ export async function loadMod() {
     comets: await import(pathToFileURL(join(out, "comets.mjs")).href),
     view: await import(pathToFileURL(join(out, "view.mjs")).href),
     rx: await import(pathToFileURL(join(out, "rx.mjs")).href),
+    filter: await import(pathToFileURL(join(out, "filter.mjs")).href),
   };
   return loaded;
 }

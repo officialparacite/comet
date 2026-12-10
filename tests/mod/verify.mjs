@@ -5682,8 +5682,16 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const P = JSON.parse(JSON.stringify(CAT));
   const pr = JSON.parse(JSON.stringify(P.procs.find(x => x.name === "cat") ?? P.procs[0]));
   P.procs.push({ ...pr, id: "998@1", pid: 998, name: "rustc", argv: long.split(" "), parent: null });
-  // ((RX3) {6}: its $ form takes more than the budget on the long line alone; {3}$ no longer does once it goes first.)
-  const GOOD = "(?:[a-z]{0,20}[^a-z]){6}", SLOW = GOOD + "$";
+  // ((RX3) And a line of 40,000 seeded random letters and signs: the $ forms take many budgets on it alone, even with
+  // the DFA's steps kept from an unfinished pass before.)
+  let sd = 11;
+  const rnd = Array.from({ length: 40000 }, () => { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; const r = (sd >>> 16) % 30; return r < 24 ? String.fromCharCode(97 + r) : "-/._0 "[r - 24]; }).join("");
+  P.procs.push({ ...pr, id: "999@1", pid: 999, name: "gen", argv: ["gen", rnd], parent: null });
+  const w0slow = p => V.pattern(p).slow === true;
+  // ((RX3) Its $ form takes more than the budget on the long line alone ({3}$ no longer does once it goes first), and
+  // no check before refused it (rx.js keeps refusals for the whole module: the "hard" list refused [a-z]'s).)
+  const GOOD = "(?:[a-y]{0,20}[^a-y]){6}", SLOW = GOOD + "$";
+  assert(!w0slow(SLOW), "(no check refused it before)");
   const w = await world({ pics: [P], whole: false });
   await w.frame();
   const m = w.monitor(), F = m.filters, RED = w.mod.look.RED, place = () => w.h.shared.get(`comet.place.${RIFT}`) ?? {};
@@ -5719,7 +5727,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     const was = F.last;
     F.drawn = { set: was, find: GOOD };
     F.last = null;
-    F.find = F.good = "(?:[a-z]{0,20}[^a-z]){7}$";
+    F.find = F.good = "(?:[a-r]{0,20}[^a-r]){6}$";
     // ((RX3) Unfinished after the cat scene's texts, then refused by the long line alone.)
     for (let k = 0; k < 5 && (k === 0 || F.going); k++) F.visible(P, m.now(), m.T);
     assert.deepEqual([F.good, F.last.matches ?? null], ["", null], "a refusal after the set has gone: no search, not the other one");
@@ -5733,6 +5741,225 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.equal(text(w2.byId("hint-text")), `Too slow: ${SLOW} \u00b7 ${X.TOO_SLOW} \u00b7 the map shows every process`, "its hint");
   noErrors(w); noErrors(w2);
   pass(`the matcher's work bounded (RX2): over the cap (${X.MAX_STATES} states) refused at once; one set per class node; any case on big classes as JS's (the review's 56 and the odd members); the review's fuzz shapes, seeds 7 and 20261211 (${fuzzed} answers, as JS's); the usual patterns on the rustc scene (${JSON.stringify(usual)}); just under the cap on 4,000 characters (${JSON.stringify(hard)}); past the budget (${X.BUDGET}) refused as too slow, the last good one in use and kept, the refused one never, a kept one too slow at the start leaving no search`);
+}
+{
+  // (RX3) The matcher's last round: a class costs what it's charged (its ranges merged as it's parsed and
+  // binary-searched); needed letters per top-level branch; the first pass of a new pattern goes on over several ticks
+  // instead of being refused (only a text past the budget alone refuses it); the budget's hooks; a refusal holding in
+  // every copy; the far steps, the fallback itself too slow, the answers bounded by characters.
+  const { view: V, rx: X, filter: FL } = await (await import("./harness.mjs")).loadMod();
+  const SC = picture("scene-rustc-scan"), texts = SC.procs.flatMap(pr => [String(pr.name ?? ""), V.cmdline(pr)]);
+  const JS = (p, ts, fold) => ts.filter(t => new RegExp(p, fold ? "i" : "").test(t)).length;
+  // Seeded random letters and signs: (?:[a-?]{0,20}[^a-?]){6}$ takes many budgets on 40,000 of them alone, even with
+  // the DFA's steps kept from an unfinished pass before.
+  const rand = (n, seed) => { let sd = seed; return Array.from({ length: n }, () => { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; const r = (sd >>> 16) % 30; return r < 24 ? String.fromCharCode(97 + r) : "-/._0 "[r - 24]; }).join(""); };
+  const RND = rand(40000, 11);
+  // Passes over TS, each a fresh budget, until one finishes: [matches, passes, each pass's work]; "too slow" refused.
+  const passes = (re, ts) => {
+    const works = [];
+    for (let k = 1; k <= 70; k++) {
+      re.pass();
+      try { const n = ts.filter(t => re.test(t)).length; works.push(re.work); return [n, k, works]; } catch (err) {
+        works.push(re.work);
+        if (err instanceof X.TooSlow) return ["too slow", k, works];
+        if (!(err instanceof X.Unfinished)) throw err;
+      }
+    }
+    return ["never done", 70, works];
+  };
+  // 1. Classes: `[!!!…]` one range, `[\S\S…]` eleven, the members apart from \d \w \s and the rest; and the review's
+  // big class costs per unit about what `.` does (before: 4.7 us a unit in Herdr's engine against 0.39).
+  const BIG = "[^" + "!".repeat(183) + "]{100}$";
+  assert.deepEqual(X.compile(BIG, true).nfa.sets[0].lit, [[33, 33]], "183 times ! is one range");
+  { const s = X.compile("[" + "\\S".repeat(85) + "]", false).nfa.sets[0]; assert.deepEqual([s.lit.length, s.esc.length], [0, 11], "85 times \\S is \\S's eleven"); }
+  { const s = X.compile("[a-cb-ex\\dz-z0y]", true).nfa.sets[0]; assert.deepEqual([s.lit, s.esc], [[[48, 48], [97, 101], [120, 122]], [[48, 57]]], "touching ones merged, \\d apart"); }
+  {
+    // (Each member a range of its own: 190 of them.)
+    const many = "[" + Array.from({ length: 190 }, (_, k) => String.fromCharCode(0x100 + 2 * k)).join("") + "]";
+    const re = X.compile(many, true);
+    assert.equal(re.nfa.sets[0].lit.length, 190, "190 ranges");
+    const t = "x".repeat(50) + String.fromCharCode(0x100 + 2 * 189) + String.fromCharCode(0x101), all = [];
+    for (let c = 0xf0; c < 0x300; c++) all.push(String.fromCharCode(c));
+    assert.deepEqual([re.test(t), all.filter(c => re.test(c)).join("")], [true, all.filter(c => new RegExp(many, "i").test(c)).join("")], "as JS's on every member and between");
+  }
+  // (Fresh matchers, no answers kept; timed back to back, three tries under load.)
+  const time = (p, ts) => { const re = X.compile(p, true), t0 = performance.now(); const r = passes(re, ts), ms = performance.now() - t0; return { r, ms, units: r[2].reduce((a, b) => a + b, 0) }; };
+  let big, dot;
+  for (let k = 0; k < 3; k++) { big = time(BIG, texts); dot = time(".{100}$", texts); if (big.ms / big.units < 2.5 * dot.ms / dot.units) break; }
+  assert.deepEqual(big.r[0], JS(BIG, texts, true), `the review's big class on the rustc scene: ${big.r[0]} after ${big.r[1]} passes, as JS's`);
+  assert(big.ms / big.units < 2.5 * dot.ms / dot.units, `a unit of the big class about one of .: ${(1000 * big.ms / big.units).toFixed(3)} us against ${(1000 * dot.ms / dot.units).toFixed(3)}`);
+  // 2. Needed letters per branch: a text without test or bench isn't stepped at all.
+  assert.deepEqual([X.compile("test|bench", true).either, X.compile("(?:test|Bench)", true).either, X.compile("test|b.", true).either, X.compile("test|.*", true).either, X.compile("(test|bench)+", true).either],
+    [["test", "bench"], ["test", "bench"], ["test", "b"], null, null], "each branch's letters, none when a branch needs none");
+  { const re = V.pattern("test|bench").re; re.pass(); assert.deepEqual([re.test("x".repeat(5000)), re.work, re.test("a BENCH"), re.test("x".repeat(3000) + "tes" + "t")], [false, 0, true, true], "a text without them: no work"); }
+  // A busy build: 90 rustc lines of 1,950 characters, --edition and --test at their ends (175,500 characters): the
+  // usual patterns go on over a few ticks and end with the right set, never refused.
+  const T0 = SC.procs.find(p => p.name === "rustc") ?? SC.procs[0], BUSY = JSON.parse(JSON.stringify(SC));
+  for (let k = 0; k < 90; k++) {
+    const head = ["rustc", "--crate-name", `crate_${k}_x`], tail = ["--edition=2021", "--test"];
+    const fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+    const line = (head.join(" ") + " " + fill).slice(0, 1950 - tail.join(" ").length - 1) + " " + tail.join(" ");
+    BUSY.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: [] });
+  }
+  const btexts = BUSY.procs.flatMap(pr => [String(pr.name ?? ""), V.cmdline(pr)]);
+  assert(btexts.reduce((a, t) => a + t.length, 0) > X.BUDGET, "(more characters than the budget)");
+  const ticks = {};
+  for (const p of ["test|bench", "rustc.*--edition"]) {
+    assert(!V.pattern(p).slow, `(${p} not refused before)`);
+    const w = await world({ pics: [BUSY], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters;
+    await w.key("f", { key_char: "f" });
+    const tick = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
+    for (const ch of p.slice(0, -1)) await w.key(ch, { key_char: ch });
+    assert(tick() <= 1, `typed fast: one timer at most (${tick()})`);
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    const prev = F.last;
+    await w.key(p.slice(-1), { key_char: p.slice(-1) });
+    assert.deepEqual([F.going?.find, F.good, F.bar().matches, tick(), F.last === prev], [p, p, null, 1, true], `${p}: unfinished after the first pass, the map keeping the set it had, the count waiting, one timer`);
+    assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${p}\u2026 \u00b7 esc or \u23ce leaves the bar, the search kept`, "the hint line says so");
+    assert(!w.byId("top-find-count"), "no count yet");
+    // (Out of the bar, the search kept: the hint line says it all the same.)
+    await w.key("escape");
+    assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${p}\u2026`, "the hint line out of the bar");
+    let n = 0, writes = 0;
+    const set0 = w.h.shared.set.bind(w.h.shared);
+    w.h.shared.set = (k, v) => { writes++; return set0(k, v); };
+    while (F.going && n < 10) { await w.frame(FL.GO_ON_MS); n++; }
+    w.h.shared.set = set0;
+    const want = BUSY.procs.filter(pr => V.matches({ test: t => new RegExp(p, "i").test(t) }, pr)).length;
+    assert.deepEqual([F.going, F.good, F.last.matches, V.pattern(p).slow ?? false, tick(), writes], [null, p, want, false, 0, 0], `${p}: done after ${n} more ticks with the right set (${want}), never refused, no timer left, nothing shared written`);
+    assert(n >= 1 && n <= 4, `(a few ticks: ${n})`);
+    assert.equal(text(w.byId("top-find-count")), String(want), "the count then");
+    ticks[p] = n;
+    // Typing on while it goes on: the next pattern's pass takes over, and nothing is left once it's done.
+    await w.key("f", { key_char: "f" });
+    await w.key("backspace"); await w.key("backspace");
+    assert(tick() <= 1, "one timer at most");
+    await w.key("escape"); await w.key("escape");
+    for (let k = 0; k < 5; k++) await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.going, tick(), F.good], [null, 0, ""], "cleared: no timer left");
+    noErrors(w);
+  }
+  // A pass that never finishes (its answers never all kept): refused after GO_ON_PASSES passes.
+  {
+    const p = "test|bench|x{3}y", w = await world({ pics: [CAT], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, re = V.pattern(p).re, pass0 = re.pass.bind(re);
+    re.pass = () => { re.seen.clear(); re.chars = 0; pass0(); };
+    F.find = F.good = p;
+    let k = 0;
+    for (; k < FL.GO_ON_PASSES + 5 && (k === 0 || F.going); k++) F.visible(BUSY, m.now(), m.T);
+    assert.deepEqual([F.good, V.pattern(p).slow, F.going, k], ["", true, null, FL.GO_ON_PASSES + 1], `never done: refused after ${FL.GO_ON_PASSES} passes`);
+    noErrors(w);
+  }
+  // Off screen, the pass waits (no timer), and goes on as the monitor comes back.
+  {
+    const p = "bench|test";
+    const w = await world({ pics: [BUSY], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, tick = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
+    await w.key("f", { key_char: "f" });
+    for (const ch of p.slice(0, -1)) await w.key(ch, { key_char: ch });
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    const off = m.offScreen;
+    m.offScreen = () => true;
+    await w.key(p.slice(-1), { key_char: p.slice(-1) });
+    for (let k = 0; k < 4; k++) await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.going?.find, tick()], [p, 0], "off screen: unfinished, no timer");
+    m.offScreen = off;
+    // (Back on screen: the next picture goes on.)
+    w.core.push({ ...BUSY, seq: (BUSY.seq ?? 1) + 1 });
+    await w.frame(); await w.frame(10);
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.going, F.last.matches, tick()], [null, BUSY.procs.filter(pr => V.matches({ test: t => /bench|test/i.test(t) }, pr)).length, 0], "back on screen: done");
+    noErrors(w);
+  }
+  // 3. The budget's hooks. Every picture's pass starts afresh: 45 pictures, each a new 4,000-character line (about
+  // 4,000 units each, 180,000 in all), every one shown at once.
+  {
+    const w = await world({ pics: [CAT], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, p = "[#]\\d{3}$", Q = JSON.parse(JSON.stringify(CAT)), pr0 = Q.procs[0];
+    F.find = F.good = p;
+    for (let k = 0; k < 45; k++) {
+      Q.procs.push({ ...JSON.parse(JSON.stringify(pr0)), id: `8${k}@1`, pid: 8000 + k, name: "job", argv: ["job", "a".repeat(3990) + k, `#${100 + k}`], parent: null });
+      const s = F.visible(Q, m.now(), m.T);
+      assert(!F.going && s.procs.has(`8${k}@1`) && s.matches === k + 1, `picture ${k + 1}: its new line shown at once (${s.matches}, work ${V.pattern(p).re.work})`);
+    }
+  }
+  // The stop comes at once, inside a text: a line whose work alone is ten budgets stops within one step past it.
+  {
+    const re = X.compile("(?:[a-t]{0,20}[^a-t]){6}$", true), t = rand(40000, 5);
+    re.pass();
+    let v;
+    try { v = re.test(t); } catch (err) { v = err instanceof X.TooSlow ? "too slow" : err; }
+    const STEP = (3 * X.MAX_STATES + 1) * X.VISIT + 1;
+    assert(v === "too slow" && re.work <= X.BUDGET + STEP, `a ${t.length}-character line: ${v}, stopped at ${re.work} (budget ${X.BUDGET}, one step ${STEP})`);
+  }
+  // A kept pattern restore() takes, refused by its first pass, no set drawn yet: no search, the bar red, no fault.
+  {
+    const START = "(?:[a-x]{0,20}[^a-x]){6}$";
+    assert(!V.pattern(START).slow, "(no check refused it before)");
+    const P1 = JSON.parse(JSON.stringify(CAT)), pr = JSON.parse(JSON.stringify(P1.procs[0]));
+    // (The long line first: its own work refuses the pattern in the first pass.)
+    // (Its name the long text: a process's name is matched before its command line, and costs work.)
+    P1.procs.unshift({ ...pr, id: "997@1", pid: 997, name: RND, argv: ["x"], parent: null });
+    const w = await world({ pics: [P1], whole: false, shared: { [`comet.place.${RIFT}`]: { find: START } } });
+    await w.frame(); await w.frame(10);
+    const F = w.monitor().filters;
+    assert.deepEqual([F.find, F.good, F.bad(), V.pattern(START).slow, F.last?.matches ?? null, F.going], [START, "", true, true, null, null], "a kept one refused by its first pass: no search, kept as text");
+    noErrors(w);
+  }
+  // 4. A refusal holds in every copy: a good pattern another copy refused since is refused here too, and never saved.
+  {
+    const TWO = "(?:[a-s]{0,20}[^a-s]){6}$";
+    assert(!V.pattern(TWO).slow, "(no check refused it before)");
+    const w = await world({ pics: [CAT], whole: false, shared: { [`comet.place.${RIFT}`]: { find: TWO } } });
+    await w.frame(); await w.frame(10);
+    const m = w.monitor(), F = m.filters;
+    assert.deepEqual([F.good, F.last.matches != null], [TWO, true], "kept and in use");
+    // (Another copy's pass, the same module: the long line refuses it.)
+    { const re = V.pattern(TWO).re; re.pass(); assert.throws(() => re.test(RND), X.TooSlow, "the other copy refuses it"); }
+    m.nav.save();
+    assert.equal((w.h.shared.get(`comet.place.${RIFT}`) ?? {}).find, undefined, "comet.place no longer keeps it");
+    w.core.push({ ...CAT, seq: (CAT.seq ?? 1) + 1 });
+    await w.frame(); await w.frame(10);
+    assert.deepEqual([F.good, F.last.matches ?? null], ["", null], "this copy: refused too, no search");
+    noErrors(w);
+  }
+  // 5. The bounds. The far steps (other than ASCII) bounded: FAR_STEPS, then dropped, the answers as JS's.
+  {
+    // (Four passes of 5,000 different characters each: a pass alone can't make FAR_STEPS steps within its budget.)
+    const re = X.compile("[\\u4e00-\\u9fff]x", false), sizes = [];
+    for (let k = 0; k < 4; k++) {
+      let s = "";
+      for (let c = 0x4e00 + 5000 * k; c < 0x4e00 + 5000 * (k + 1); c++) s += String.fromCharCode(c);
+      re.pass();
+      assert.deepEqual([re.test(s + "x"), re.test(s + "y")], [true, false], "as JS's");
+      sizes.push(re.far.size);
+    }
+    assert(Math.max(...sizes) <= X.FAR_STEPS && sizes[3] < sizes[2], `20,000 other characters: far steps kept ${sizes} (FAR_STEPS ${X.FAR_STEPS}), dropped when full`);
+  }
+  // The fallback itself too slow: the pattern before it refused as well on the new picture, then no search.
+  {
+    const A = "(?:[a-w]{0,20}[^a-w]){6}$", B = "(?:[a-u]{0,20}[^a-u]){6}$";
+    assert(!V.pattern(A).slow && !V.pattern(B).slow, "(no check refused them before)");
+    const w = await world({ pics: [CAT], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, P2 = JSON.parse(JSON.stringify(CAT)), pr = JSON.parse(JSON.stringify(P2.procs[0]));
+    await w.key("f", { key_char: "f" });
+    for (const ch of A) await w.key(ch, { key_char: ch });
+    await w.key("escape");
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.good, F.going, V.pattern(A).slow ?? false], [A, null, false], "A in use");
+    P2.procs.push({ ...pr, id: "996@1", pid: 996, name: "gen", argv: ["gen", RND], parent: null });
+    F.find = F.good = B;
+    for (let k = 0; k < 6 && (k === 0 || F.going); k++) F.visible(P2, m.now(), m.T);
+    assert.deepEqual([F.good, V.pattern(B).slow, V.pattern(A).slow, F.last.matches ?? null, F.going], ["", true, true, null, null], "B refused, then A too on this picture: no search");
+    noErrors(w);
+  }
+  pass(`the matcher's last round (RX3): a class's ranges merged and binary-searched (the review's big class ${(1000 * big.ms / big.units).toFixed(3)} us a unit in node against . ${(1000 * dot.ms / dot.units).toFixed(3)}); needed letters per branch; a busy build's first pass over a few ticks, never refused (${JSON.stringify(ticks)}), one timer, none left, nothing shared written; each picture's pass afresh (45 pictures); the stop inside a text; a kept one refused at the start; a refusal in every copy; the far steps bounded; the fallback itself too slow`);
 }
 {
   // The top bar's filters (draw.js filterEls): the magnifier, the field, the match count, red while invalid; the kind
