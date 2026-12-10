@@ -341,7 +341,7 @@ class Matcher {
   clear() {
     this.states = [];
     this.keys = new Map();
-    this.table = new Int32Array(64 * 128);
+    this.table = new Int32Array(4 * 128);
     this.far = new Map();
   }
   // The DFA state for the waiting states IDS (sorted) after a character of kind AFTER (0 a non-word one, 1 a word
