@@ -8,7 +8,7 @@
  [
   "W1 a follow move jumps (no glide at all)",
   "canvas.js",
-  "    if (!gesture && n.z === this.v.z && this.glides() && cx?.timer && !this.m.closed && !this.m.offScreen?.()) return this.glideTo(n, cx);",
+  "    if (!gesture && n.z === this.v.z && this.glides() && this.slides() && cx?.timer && !this.m.closed && !this.m.offScreen?.()) return this.glideTo(n, cx);",
   "    if (false) return this.glideTo(n, cx);"
  ],
  [
@@ -56,14 +56,14 @@
  [
   "W9 off screen: it stops where it is (not at its end)",
   "canvas.js",
-  "    if (this.m.offScreen?.()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }",
-  "    if (this.m.offScreen?.()) { this.stopGlide(); return; }"
+  "    if (this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }",
+  "    if (this.m.offScreen?.() || !this.slides()) { this.stopGlide(); return; }"
  ],
  [
   "W10 off screen: it keeps stepping",
   "canvas.js",
-  "    if (this.m.offScreen?.()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }",
-  ""
+  "    if (this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }",
+  "    if (!this.slides()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }"
  ],
  [
   "W11 the curve twice as fast (response halved)",
