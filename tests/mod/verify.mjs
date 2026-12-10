@@ -10314,7 +10314,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // (Herdr's spring for FOLLOW_SPRING, response 350 ms, damping 1: x(t) = to + (d + (u + w d) t) e^(-w t), w = 2 pi / 350.)
   const w0 = 2 * Math.PI / 350, at = (s, u, to, t) => to + ((s - to) + (u + w0 * (s - to)) * t) * Math.exp(-w0 * t);
   const d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y), layer = () => w.byId("map-world");
-  // (Steps counted: glideStep shadowed on the copy.)
+  // (The glide's timers waiting in the stub: the ones that would step it.)
+  const timers = () => w.h.timers.filter(t => !t.cancelled && String(t.fn).includes("glideStep")).length;
   let calls = 0;
   const step0 = cv.glideStep;
   assert(typeof step0 === "function", "the canvas steps a glide itself (glideStep)");
@@ -10368,14 +10369,16 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // No timer once it ends: no step comes.
   const n0 = calls;
   await w.frame(16); await w.frame(500);
-  assert(calls === n0 && !cv.gliding, `no timer once it ends (${calls - n0} steps after it)`);
+  assert(calls === n0 && !cv.gliding && timers() === 0, `no timer once it ends (${calls - n0} steps after it, ${timers()} waiting)`);
   // A new target mid-glide keeps the place and the speed: no jump.
   put(0.9);
   await push();
   for (let i = 0; i < 6; i++) await w.frame(16);
   assert(cv.glide, "(gliding again)");
   const g0 = { v: { ...cv.v }, u: { ...cv.glide.u }, at: cv.glide.at }, to2 = { x: cv.goal().x, y: cv.goal().y - 200 / z, z };
+  assert.equal(timers(), 1, "(one timer for its next step)");
   ev(cx => cv.set(to2, cx));
+  assert.equal(timers(), 1, "a new target: still one timer for the next step");
   assert(cv.glide && cv.v.x === g0.v.x && cv.v.y === g0.v.y && cv.glide.u.x === g0.u.x && cv.glide.u.y === g0.u.y && cv.goal().y === to2.y, "a new target mid-glide: the place and the speed kept");
   await w.frame(16);
   const t1 = cv.glide.at - g0.at;
@@ -10389,7 +10392,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(cv.glide, "(gliding again)");
   const vb = { ...cv.v };
   await wheelAt(w, { x: 300, y: 200 }, { x: 0, y: -40 });
-  assert(!cv.glide && !cv.gliding && !cv.followOn && cv.v.x === vb.x && cv.v.y === vb.y, "the owner's scroll: the glide stops at once, where it is");
+  assert(!cv.glide && !cv.gliding && timers() === 0 && !cv.followOn && cv.v.x === vb.x && cv.v.y === vb.y, "the owner's scroll: the glide stops at once, where it is, its timer cancelled");
   // (Its step applied at the frame's end, LAG's pace.)
   await w.frame(16);
   assert(!cv.glide && !cv.followOn && near(cv.v.x, vb.x, 1e-9) && near(cv.v.y, vb.y + 40 / (m.zoom || 1) / z, 1e-9), `the owner's scroll: the glide stops where it is, the scroll's step from there (${cv.v.y - vb.y})`);
@@ -10407,7 +10410,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   m.offScreen = () => true;
   await w.frame(40);
   const n2 = calls;
-  assert(!cv.glide && cv.v.x === to3.x && cv.v.y === to3.y, "off screen: at its end at once");
+  assert(!cv.glide && cv.v.x === to3.x && cv.v.y === to3.y && timers() === 0, "off screen: at its end at once");
   await w.frame(500);
   assert(calls === n2, "and no timer after");
   // And a glide that starts off screen: the view put there at once.
@@ -10415,9 +10418,17 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await push();
   assert(!cv.glide && near((cargo().x - cv.v.x) * z, W() / 2, 0.5), "a move off screen: at once, no glide");
   m.offScreen = off;
+  // A zoom while following doesn't glide: + zooms at once, a glide going on let go.
+  put(0.9);
+  await push();
+  await w.frame(16); await w.frame(16);
+  assert(cv.glide, "(gliding again)");
+  const zb = cv.v.z;
+  await w.key("=");
+  assert(cv.followOn && cv.v.z > zb * 1.2 && !cv.glide && timers() === 0, `+ while following: zoomed at once (${zb} -> ${cv.v.z}), no glide`);
   await w.hover(`insp-proc:${CARGO}`, false);
   noErrors(w);
-  pass(`(W1) follow's slide by comet: a follow move glides the view by comet's own steps (${mid.length} steps of 16 ms for ${d(head(s0), head(to)).toFixed(0)} px), each on the spring's curve (350 ms, critically damped) and the last exactly on the target, no spring on the layer; the layer, the Inspector's lines and a row's names drawn at the view at each step (the lines' ends on the heads, the names on their boxes, within 0.5 px); a new target mid-glide keeps the place and the speed; the owner's scroll stops it where it is; no timer once it ends; off screen it jumps to its end`);
+  pass(`(W1) follow's slide by comet: a follow move glides the view by comet's own steps (${mid.length} steps of 16 ms for ${d(head(s0), head(to)).toFixed(0)} px), each on the spring's curve (350 ms, critically damped) and the last exactly on the target, no spring on the layer; the layer, the Inspector's lines and a row's names drawn at the view at each step (the lines' ends on the heads, the names on their boxes, within 0.5 px); a new target mid-glide keeps the place and the speed (one timer still); the owner's scroll stops it where it is (its timer cancelled); no timer once it ends; off screen it jumps to its end; a zoom while following is at once`);
 }
 
 console.log(`\n${passed} sections passed`);
