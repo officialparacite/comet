@@ -139,14 +139,16 @@ export function fitView(L, w, h) {
 }
 // (IG1) Fit with the Inspector on the grid (G: its place in the map's px; PW x PH: its size on screen, the same at every
 // zoom): the most zoom (100% at the most, the least zoom's floor at the least) at which the map and it fit the W x H canvas
-// with Fit's margin and the control's room, both in the middle of that room.
-export function fitWith(L, w, h, g, pw, ph) {
-  const W = Math.max(1, w - 2 * FIT_IN), H = Math.max(1, h - 2 * FIT_IN - CTRL_H);
+// with Fit's margin and the control's room, both in the middle of that room. (Its size counted no bigger than the room;
+// where no zoom from the least's floor holds both, as a tall one placed below the map's top: the map alone, fitView's.)
+export function fitWith(L, w, h, g, pw0, ph0) {
+  const W = Math.max(1, w - 2 * FIT_IN), H = Math.max(1, h - 2 * FIT_IN - CTRL_H), pw = Math.min(pw0, W), ph = Math.min(ph0, H);
   const box = z => ({ x0: Math.min(0, g.x), x1: Math.max(L.w, g.x + pw / z), y0: Math.min(0, g.y), y1: Math.max(L.h, g.y + ph / z) });
   const fits = z => { const b = box(z); return (b.x1 - b.x0) * z <= W + 1e-6 && (b.y1 - b.y0) * z <= H + 1e-6; };
   let lo = Math.min(ZFLOOR, fitZ(L, w, h)), hi = 1;
   if (fits(hi)) lo = hi;
   else if (fits(lo)) for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+  else return fitView(L, w, h);
   const z = lo, b = box(z);
   return { x: (b.x0 + b.x1) / 2 - w / (2 * z), y: (b.y0 + b.y1) / 2 - (FIT_IN + H / 2) / z, z };
 }

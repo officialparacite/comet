@@ -13052,7 +13052,7 @@ const igWrites = w => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout")
   await w.click("zoom-fit");
   await w.frame(800);
   P = m.panelAt();
-  const z = cv.v.z, fx0 = (F.x - cv.v.x) * z, fx1 = (m.L.w - cv.v.x) * z, fy0 = (0 - cv.v.y) * z, fy1 = (m.L.h - cv.v.y) * z, room = { x0: K.FIT_IN, x1: cv.w - K.FIT_IN, y0: K.FIT_IN, y1: cv.h - K.FIT_IN - K.CTRL_H };
+  const z = cv.v.z, fx0 = (0 - cv.v.x) * z, fx1 = (m.L.w - cv.v.x) * z, fy0 = (0 - cv.v.y) * z, fy1 = (m.L.h - cv.v.y) * z, room = { x0: K.FIT_IN, x1: cv.w - K.FIT_IN, y0: K.FIT_IN, y1: cv.h - K.FIT_IN - K.CTRL_H };
   const inR = (a, b) => a >= room.x0 - 0.6 && b <= room.x1 + 0.6;
   assert(inR(Math.min(fx0, P.x), Math.max(fx1, P.x + P.w)) && Math.min(fy0, P.y) >= room.y0 - 0.6 && Math.max(fy1, P.y + P.h) <= room.y1 + 0.6, `Fit: the map and the Inspector in Fit's room (map ${fx0.toFixed(1)}-${fx1.toFixed(1)}, Inspector ${P.x.toFixed(1)}-${(P.x + P.w).toFixed(1)} in ${room.x0}-${room.x1})`);
   assert(near(Math.max(fx1, P.x + P.w) - Math.min(fx0, P.x), room.x1 - room.x0, 1) || near(Math.max(fy1, P.y + P.h) - Math.min(fy0, P.y), room.y1 - room.y0, 1) || near(z, 1, 1e-9), `Fit: as close as both fit (z ${z})`);
@@ -13104,6 +13104,12 @@ const igWrites = w => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout")
   assert(!m.pinned() && fp1Rect(P, Pr.x, Pr.y, Pr.w, Pr.h, 1) && wr.length === 1 && wr[0].pin === false && near(wr[0].grid?.[sp]?.x, igGrid(m).x, 0.01), `the pin off: on the grid where it was, written once (${JSON.stringify(wr)})`);
   await setView(w, { x: cv.v.x + 60 / cv.v.z, y: cv.v.y, z: cv.v.z });
   assert(near(m.panelAt().x, Pr.x - 60, 0.05), "off: a pan moves it again");
+  // On the grid the map is laid out for the whole canvas; pinned, for the part beside it (FP1's).
+  assert(near(m.layArea().w, cv.w, 1e-6), `on the grid the map laid out for the whole canvas (${m.layArea().w} of ${cv.w})`);
+  await w.click("insp-pin"); await w.frame(50);
+  assert(m.pinned() && m.layArea().w < cv.w - 1, `pinned, the map laid out beside it (${m.layArea().w})`);
+  await w.click("insp-pin"); await w.frame(50);
+  assert(!m.pinned() && near(m.layArea().w, cv.w, 1e-6), "and off again: the whole canvas");
   // Never hidden: no fold, no ✕, no top bar button; Esc and i leave it.
   assert(!w.byId("insp-fold") && !w.byId("insp-tab") && !w.byId("insp-close") && !w.byId("top-insp"), "no fold chevron, no tab, no \u2715, no top bar button");
   w.h.sharedWrites = [];

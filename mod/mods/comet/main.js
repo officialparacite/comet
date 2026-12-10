@@ -1678,8 +1678,8 @@ export class Monitor {
     const r = placeOf({ ...this.inspState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.gridDef(v), this.panelBounds(v));
     return onScreen(this.gridPlace(r), r.w, r.h, this.canvas.v);
   }
-  // (IG1) Its default size on the grid: its width as pinned, Fit's room's height (so Fit holds it beside the map).
-  gridDef(v) { return { w: this.panelDef(v).w, h: Math.max(1, v.h - 2 * FIT_IN - CTRL_H) }; }
+  // (IG1) Its default size on the grid: its width as pinned, GRID_H of Fit's room's height (so Fit holds it beside the map).
+  gridDef(v) { return { w: this.panelDef(v).w, h: Math.max(1, Math.round(GRID_H * (v.h - 2 * FIT_IN - CTRL_H))) }; }
   // (IG1) The space its place on the grid is kept for (comet.insp.<form>.grid.<space>).
   gridKey() { return String(this.space?.id ?? this.pic?.space?.id ?? ""); }
   // (IG1) Its place on the grid (the map's px): kept for this space, else just outside the top right of the space's frame
@@ -2080,6 +2080,8 @@ function keptRead(form) { const v = shared(`comet.insp.${form}`); return v && ty
 export const ROW_OUT = 8 * U;
 // (IG1) How far right of the space's frame the Inspector starts on the grid (the map's px).
 export const GRID_GAP = 24 * U;
+// (IG1) Its default height on the grid: this share of Fit's room's (a little room left for its place below the map's top).
+export const GRID_H = 0.8;
 // (IG1) The kept places on the grid ({<space>: {x, y}}), {} when none; a place rounded as kept.
 const gridsOf = st => st?.grid && typeof st.grid === "object" && !Array.isArray(st.grid) ? st.grid : {};
 const roundG = g => ({ x: Math.round(g.x * 100) / 100, y: Math.round(g.y * 100) / 100 });
