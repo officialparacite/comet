@@ -1,0 +1,11 @@
+[
+  ["comment only (must survive)", "draw.js",
+   " * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */",
+   " * under the pointer or the picked one) bright, the rest dimmed. A dim head has neither. */"],
+  ["R1 the tails' paths built at every draw (the band cache removed, as before R15)", "draw.js",
+   "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) { m = { z, p: PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build() }; BAND_PATHS.set(b, m); }\n      kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));",
+   "      const p = PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build();\n      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));"],
+  ["R2 a band's kept path drawn at any zoom (the zoom not compared)", "draw.js",
+   "if (!m || m.z !== z) { m = { z, p:",
+   "if (!m) { m = { z, p:"]
+]

@@ -2333,6 +2333,52 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   noErrors(w);
   pass("the canvas builds the view and half a view around it (nothing past it); a move within that draws the canvas alone, past it the map's parts are built again");
 }
+
+// ---- (R15b) the comets' tails keep each band's built path for the zoom it was drawn at (draw.js tailsContent): a
+// ---- draw again at that zoom builds no path (Herdr's add_polygon and build are most of a tail's draw), a new zoom
+// ---- builds them all again; only the opacity is set per draw (the lit family) ----
+{
+  const B = big();
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const m = w.monitor(), L = m.L, D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill;
+  const tailed = L.circles.filter(c => c.tail && !c.dim), want = tailed.reduce((a, c) => a + c.tail.bands.length, 0);
+  assert(tailed.length >= 3 && want >= 10, `(comets with tails: ${tailed.length}, bands ${want})`);
+  let fills = 0;
+  PB.fill = () => { fills++; return fill0(); };
+  try {
+    // The bands drawn (filled paths) at zoom Z, the whole map (no region), FOCUS the comet under the pointer.
+    const draw = (z, focus = null) => {
+      fills = 0;
+      const kids = D.tailsContent(L, { view: w.mod.canvas.detail(z), focus, dots: false }).node.kids.filter(n => n.kind === "path" && opv(n, "path").kind === "fill");
+      return { fills, paths: kids.map(n => opv(n, "path")), o: kids.map(n => opv(n, "opacity")) };
+    };
+    const z1 = 0.37, z2 = 0.52;
+    assert(![z1, z2].includes(m.canvas.v.z), "(zooms the monitor hasn't drawn at)");
+    const first = draw(z1);
+    assert.equal(first.fills, want, `a zoom's first draw builds every band's path (${first.fills} of ${want})`);
+    const b0 = tailed[0].tail.bands[0], p0 = first.paths[0].calls.find(k => k[0] === "add_polygon")[1][0];
+    assert(near(p0[0], b0.poly[0][0] * z1, 1e-9) && near(p0[1], b0.poly[0][1] * z1, 1e-9), `its points at the zoom (${p0})`);
+    const again = draw(z1);
+    assert.equal(again.fills, 0, `a draw again at the same zoom builds no path (${again.fills})`);
+    assert(again.paths.length === want && again.paths.every((p, i) => p === first.paths[i]), "the same built paths, kept");
+    assert.deepEqual(again.o, first.o, "the same opacities");
+    // The lit family (the pointer on a comet): no path built, only the opacities change.
+    const lit = draw(z1, tailed[0].id);
+    assert(lit.fills === 0 && lit.paths.every((p, i) => p === first.paths[i]), `the lit family: no path built (${lit.fills})`);
+    assert(lit.o.some((o, i) => o < first.o[i] - 1e-9) && lit.o.some((o, i) => near(o, first.o[i], 1e-9)), "the lit family: the rest dimmed by the opacity alone");
+    const next = draw(z2);
+    assert.equal(next.fills, want, `a new zoom builds them all again (${next.fills} of ${want})`);
+    const p1 = next.paths[0].calls.find(k => k[0] === "add_polygon")[1][0];
+    assert(near(p1[0], b0.poly[0][0] * z2, 1e-9) && near(p1[1], b0.poly[0][1] * z2, 1e-9), `at the new zoom (${p1})`);
+    assert.equal(draw(z2).fills, 0, "and none the next time");
+    // One zoom kept a band (the last drawn): back at the first zoom they're built again.
+    assert.equal(draw(z1).fills, want, "back at the zoom before: built again (one zoom kept)");
+  } finally {
+    PB.fill = fill0;
+  }
+  noErrors(w);
+  pass(`the comets' tails keep each band's built path for its zoom: a zoom's first draw builds every band's path (${want}), a draw again at it none (the same paths, the opacities set per draw: the lit family dims the rest by opacity alone), a new zoom builds them all again`);
+}
 {
   // Circles glide between pictures (springs keyed by their ids), not while the view zooms: a zoom draws them without
   // springs (and only what's in view); half a second after the view settles the springs come back, the half view

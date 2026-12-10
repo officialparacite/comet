@@ -13,6 +13,11 @@
 //   number (1: 100%); built "view" (only what's in view, as while the view zooms) or "margin" (the view and half a
 //   view around, as after it settles: the default). The view is centred on the picked circle, kept on the map.
 //   Parts: "canvas" (the canvas alone, as a move of the view within what's built draws it), "world", "tails", "circles".
+//   A case ending ":cold" (R15b): the timed build is the first at its zoom, as a zoom's first draw is (init builds at
+//   it, then once at a zoom a step in, so what's kept per zoom (the tails' built paths, the names' places) is the
+//   other zoom's). render_gc: 1 when a garbage collection ran inside the timed build (a cyclic object behind a WeakRef
+//   made just before it is gone after it), which counts against the budget too.
+//   The picture is held as text (pics.js TEXT, parsed in init), so the heap a collection walks is the monitor's own.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { Canvas, regionOf, fitView, clampView, gridEl, edgesEl, MARGIN, MIN_TEXT } from "./canvas.js";
@@ -21,10 +26,13 @@ import { inspectProc, hintFor } from "./words.js";
 import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W, STRIP_H, STRIP_MT } from "./look.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
 import { visibleSet } from "./view.js";
-import { PICS } from "./pics.js";
+import { TEXT } from "./pics.js";
 
 const time = fn => { const t0 = performance.now(); const v = fn(); return [performance.now() - t0, v]; };
 const round = v => Math.round(v * 100) / 100;
+// FN timed, and whether a garbage collection ran inside it (QuickJS frees acyclic garbage at once by its counts;
+// only a collection frees a cycle).
+const gcTime = fn => { let a = {}; a.self = a; const w = new WeakRef(a); a = null; const t0 = performance.now(); fn(); const ms = performance.now() - t0; return [ms, w.deref() === undefined ? 1 : 0]; };
 const act = { hover() {}, press() {}, pick() {}, alerts() {}, mark() {}, settings() {}, back() {}, win() {}, path() {}, close() {}, dock() {}, expand() {},
   fewer() {}, more() {}, clear() {}, hideInsp() {} };
 // The monitor's parts at this window (main.js): the Inspector's width, the map's area, the canvas (the map's area
@@ -32,11 +40,11 @@ const act = { hover() {}, press() {}, pick() {}, alerts() {}, mark() {}, setting
 const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 2 * EDGE - GAP - INSP, AREA_H = WIN_H - TOP_H - HINT_H - 2 * GAP;
 // (A fourth field "touched": the touched view's visible set (view.js, part B2), laid out with it; its own time, visible.)
 // (A2c) A case ending ":follow": the canvas follows (the layer carries its springs; one chase timed).
-const FOLLOW = CASE.endsWith(":follow"), CASE0 = FOLLOW ? CASE.slice(0, -7) : CASE;
+const COLD = CASE.endsWith(":cold"), CASE1 = COLD ? CASE.slice(0, -5) : CASE;
+const FOLLOW = CASE1.endsWith(":follow"), CASE0 = FOLLOW ? CASE1.slice(0, -7) : CASE1;
 const [picName, zoomName, built, filt] = CASE0 === "grid" ? [null, null, null, null] : CASE0.split(":");
 const ROOT = picName === "inside" ? "src" : "";
 const MAP_H = ROOT ? AREA_H - STRIP_H - STRIP_MT : AREA_H;
-const TEXT = picName ? JSON.stringify(PICS[picName === "inside" ? "busiest" : picName]) : "";
 // What the canvas reads of its monitor (main.js Monitor), and the canvas, sized as the map's area.
 const nav = { nest: 3, nestNow: () => 3, nestMax: () => 4 };
 const mon = { act, space: { id: "probe" }, zoom: 1, platform: "macos", sel: null, L: null, pic: null, pk: "probe", closed: false, form: "layout", nav,
@@ -118,16 +126,26 @@ export default class Probe extends View {
     for (let i = 0; i < N; i++) this.builds.push(time(() => build(pic, L))[0]);
     this.parts = {};
     for (const p of ["canvas", "world", "tails", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
+    // (:cold) One build at a zoom a step in (10%), the view and region then put back: the timed build is the zoom's first.
+    if (COLD) {
+      const v = cv.v, r = cv.region, z2 = v.z * 1.1;
+      cv.v = clampView({ x: v.x + MAP_W / (2 * v.z) - MAP_W / (2 * z2), y: v.y + MAP_H / (2 * v.z) - MAP_H / (2 * z2), z: z2 }, L, MAP_W, MAP_H);
+      cv.region = regionOf(cv.v, MAP_W, MAP_H, built === "view" ? 0 : MARGIN);
+      this.before = time(() => build(pic, L))[0];
+      this.z2 = cv.v.z;
+      cv.v = v;
+      cv.region = r;
+    }
   }
   render(_cx) {
     if (!picName) {
-      const [ms] = time(() => div().id("comet").size_full().relative().child(gridEl(this.v, WIN_W, WIN_H)).children(edgesEl(WIN_W, WIN_H)));
-      throw new Error("PROBE " + JSON.stringify({ case: CASE, window: [WIN_W, WIN_H], render: round(ms), init_builds: this.builds.map(round) }));
+      const [ms, rgc] = gcTime(() => div().id("comet").size_full().relative().child(gridEl(this.v, WIN_W, WIN_H)).children(edgesEl(WIN_W, WIN_H)));
+      throw new Error("PROBE " + JSON.stringify({ case: CASE, window: [WIN_W, WIN_H], render: round(ms), render_gc: rgc, init_builds: this.builds.map(round) }));
     }
-    const [ms] = time(() => build(this.pic, this.L));
+    const [ms, rgc] = gcTime(() => build(this.pic, this.L));
     const L = this.L;
     throw new Error("PROBE " + JSON.stringify({ case: CASE, zoom: round(cv.v.z * 1000) / 1000, map: [Math.round(L.w), Math.round(L.h)], view: [Math.round(MAP_W), Math.round(MAP_H)],
-      files: this.pic.files.filter(f => !f.folder).length, built: counts(L), render: round(ms), parts_min: this.parts, init_builds: this.builds.map(round), ...(this.visible ? { visible: this.visible.map(round) } : {}),
+      files: this.pic.files.filter(f => !f.folder).length, built: counts(L), render: round(ms), render_gc: rgc, ...(COLD ? { cold: true, zoom_before: Math.round(this.z2 * 1e5) / 1e5, build_before: round(this.before) } : {}), parts_min: this.parts, init_builds: this.builds.map(round), ...(this.visible ? { visible: this.visible.map(round) } : {}),
       index: round(this.index), layout: this.lay.map(round), parse: this.parse.map(round), ...(FOLLOW ? { follow: true, springs: cv.glides(), chase: round(this.chase) } : {}) }));
   }
 }
