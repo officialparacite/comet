@@ -254,26 +254,26 @@
  [
   "N48 q leaves the panes open",
   "nav.js",
-  "      this.unmark(s.id);\n      this.closePanes(cx);\n    });",
+  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
   "      this.unmark(s.id);\n    });"
  ],
  [
   "N49 q keeps the place",
   "nav.js",
-  "      setShared(placeKey(s.id), this.place(\"\", null));\n",
-  ""
+  "      setShared(placeKey(s.id), this.place(\"\", null));\n      // (The view kept",
+  "      // (The view kept"
  ],
  [
   "N50 q keeps the view's keys",
   "nav.js",
-  "      for (const k of viewKeys(s.id)) setShared(k, null);\n",
-  ""
+  "      m.canvas?.forget();\n      for (const k of viewKeys(s.id)) setShared(k, null);\n      this.unmark(s.id);",
+  "      m.canvas?.forget();\n      this.unmark(s.id);"
  ],
  [
   "N51 a slow close closes anyway",
   "nav.js",
-  "if (!(a.ok || a.code === \"no_engine\" || a.code === \"bad_args\")) {",
-  "if (false) {"
+  "      // (No engine: nothing is watched; a comet-core before close: the monitor closes as it did, when next stops.)\n      if (!(a.ok || a.code === \"no_engine\" || a.code === \"bad_args\")) {",
+  "      // (No engine: nothing is watched; a comet-core before close: the monitor closes as it did, when next stops.)\n      if (false) {"
  ],
  [
   "N53 a bare pane.close",
@@ -374,7 +374,7 @@
  [
   "N74 the split without its token",
   "nav.js",
-  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token } });",
+  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });",
   "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: {} });"
  ],
  [
@@ -392,7 +392,7 @@
  [
   "N77 the new pane not recorded",
   "nav.js",
-  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, space: d.space, beside: d.beside } });\n",
+  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, space: d.space, beside: d.beside, ...(d.point ? { point: d.point } : {}) } });\n",
   ""
  ],
  [

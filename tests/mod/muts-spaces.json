@@ -1,0 +1,230 @@
+[
+ [
+  "comment only (must survive)",
+  "nav.js",
+  "// (PS) The space pane PANE sits in (its tab's, by Herdr's panes() and spaces()), or null while Herdr doesn't list it.",
+  "// (PS) The space pane PANE sits in (its tab's, from Herdr's panes() and spaces()), or null while Herdr doesn't list it."
+ ],
+ [
+  "S1 a pane follows the mark",
+  "nav.js",
+  "    if (this.form !== \"pane\") return markOf();",
+  "    if (this.form !== \"pane\" || true) return markOf();"
+ ],
+ [
+  "S2 @'s point ignored",
+  "nav.js",
+  "  if (typeof r.point === \"string\" && r.point) return r.point;\n",
+  ""
+ ],
+ [
+  "S3 a closed record still shows its space",
+  "nav.js",
+  "  if (r.closed === true) return null;\n",
+  ""
+ ],
+ [
+  "S4 a pane shows the space on screen, not the one it sits in",
+  "nav.js",
+  "  return info ? (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab))?.id ?? null : null;",
+  "  return info ? (spaces() ?? []).find(s => s.active)?.id ?? null : null;"
+ ],
+ [
+  "S5 the record's space over the one it sits in",
+  "nav.js",
+  "  return sitsIn(r.pane) ?? (typeof r.space === \"string\" && r.space ? r.space : fallback);",
+  "  return (typeof r.space === \"string\" && r.space ? r.space : null) ?? sitsIn(r.pane) ?? fallback;"
+ ],
+ [
+  "S6 render follows the mark, not the copy's own space",
+  "main.js",
+  "    if ((this.nav.want() ?? null) !== (this.space?.id ?? null) && !this.following)",
+  "    if ((markOf() ?? null) !== (this.space?.id ?? null) && !this.following)"
+ ],
+ [
+  "S7 follow() moves to the mark",
+  "main.js",
+  "    const id = this.nav.want();\n    if (id === (this.space?.id ?? null)) return;",
+  "    const id = markOf();\n    if (id === (this.space?.id ?? null)) return;"
+ ],
+ [
+  "S8 a pane's move lets nothing go",
+  "main.js",
+  "    if (this.form === \"pane\" && this.space) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);\n",
+  ""
+ ],
+ [
+  "S9 letting go ignores the other views",
+  "nav.js",
+  "|| always || this.noOpen || this.othersShow(s.id) || this.letGone === s.id) return false;",
+  "|| always || this.noOpen || this.letGone === s.id) return false;"
+ ],
+ [
+  "S10 the mark doesn't count as a view",
+  "nav.js",
+  "    if (mark && markOf() === id) return true;\n",
+  ""
+ ],
+ [
+  "S11 a copy counts its own record as another view",
+  "nav.js",
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);",
+  "    return Object.entries(record()).some(([t, r]) => r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);"
+ ],
+ [
+  "S12 a gone pane's record counts as a view",
+  "nav.js",
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);",
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && paneShows(r) === id);"
+ ],
+ [
+  "S13 the layout's Q closes every pane, as before",
+  "nav.js",
+  "      if (paneShows(r) !== id) next[t] = r;",
+  "      if (false) next[t] = r;"
+ ],
+ [
+  "S14 a lone pane left standing still shows the closed space",
+  "nav.js",
+  "      else if (this.lone(r.pane)) next[t] = { ...r, closed: true };",
+  "      else if (this.lone(r.pane)) next[t] = r;"
+ ],
+ [
+  "S15 the layout's Q closes no pane",
+  "nav.js",
+  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
+  "      this.unmark(s.id);\n      this.closePanes(cx, null);\n    });"
+ ],
+ [
+  "S16 a pane's Q closes the space the mark shows",
+  "nav.js",
+  "    const last = Boolean(s && !s.missing && m.state !== \"remote\" && !always && !this.othersShow(s.id));",
+  "    const last = Boolean(s && !s.missing && m.state !== \"remote\" && !always);"
+ ],
+ [
+  "S17 a pane's Q clears the mark, as before",
+  "nav.js",
+  "      if (last) this.letGone = s.id;\n      this.done = true;",
+  "      if (last) this.letGone = s.id;\n      this.done = true;\n      this.unmark(s.id);"
+ ],
+ [
+  "S18 a lone pane's own Q leaves its record open",
+  "nav.js",
+  "      else if (r && typeof r === \"object\") setShared(PANES, { ...record(), [t]: { ...r, closed: true } });",
+  "      else if (r && typeof r === \"object\") setShared(PANES, record());"
+ ],
+ [
+  "S19 a pane's Q keeps its record when closed",
+  "nav.js",
+  "      if (this.closeMine(cx)) { if (r) { const next = { ...record() }; delete next[t]; setShared(PANES, next); } }",
+  "      if (this.closeMine(cx)) { }"
+ ],
+ [
+  "S20 @ in a pane moves the mark",
+  "main.js",
+  "if (this.form === \"pane\") this.nav.point(it.id, it.label, cx); else this.nav.markSpace(it.id, it.label, cx);",
+  "this.nav.markSpace(it.id, it.label, cx);"
+ ],
+ [
+  "S21 @ and its own space keeps the point",
+  "nav.js",
+  "    if (id === own) delete next.point; else next.point = id;",
+  "    next.point = id;"
+ ],
+ [
+  "S22 @ leaves a closed record closed",
+  "nav.js",
+  "    delete next.closed;\n    if (id === own)",
+  "    if (id === own)"
+ ],
+ [
+  "S23 a moved pane's point dropped",
+  "nav.js",
+  "        this.docking = { token, space: it.space, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };",
+  "        this.docking = { token, space: it.space, beside: at.pane, tab: it.tab, now, tries: 0, move: true };"
+ ],
+ [
+  "S24 the point not recorded",
+  "nav.js",
+  ", beside: d.beside, ...(d.point ? { point: d.point } : {}) } });",
+  ", beside: d.beside } });"
+ ],
+ [
+  "S25 a move records the space it left",
+  "nav.js",
+  "        this.docking = { token, space: it.space, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };",
+  "        this.docking = { token, space: s.id, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };"
+ ],
+ [
+  "S26 a move's props without the space",
+  "nav.js",
+  "run(\"pane.split\", { direction: \"right\", pane: at.pane, mod: \"comet\", props: { dock: token, space: it.space } });",
+  "run(\"pane.split\", { direction: \"right\", pane: at.pane, mod: \"comet\", props: { dock: token } });"
+ ],
+ [
+  "S27 a dock's props without the space",
+  "nav.js",
+  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });",
+  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token } });"
+ ],
+ [
+  "S28 a dock records the mark's space",
+  "nav.js",
+  "const token = newToken(), dest = sitsIn(beside) ?? f.space ?? s.id;",
+  "const token = newToken(), dest = s.id;"
+ ],
+ [
+  "S29 a space closed elsewhere opened again only while marked",
+  "nav.js",
+  "|| this.m.space?.id !== id || this.want() !== id) return;",
+  "|| this.m.space?.id !== id || markOf() !== id) return;"
+ ],
+ [
+  "S30 moving the mark closes a space a pane shows",
+  "nav.js",
+  " || this.othersShow(old, false)));",
+  "));"
+ ],
+ [
+  "S31 a pane's move clears the track",
+  "main.js",
+  "    this.canvas.save();\n    if (this.form === \"pane\" && this.space) this.nav.letGo(",
+  "    this.canvas.save();\n    { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n    if (this.form === \"pane\" && this.space) this.nav.letGo("
+ ],
+ [
+  "S32 a pane gone closes nothing",
+  "main.js",
+  "    if (gone && this.space && !this.nav.othersShow(this.space.id)",
+  "    if (false && gone && this.space && !this.nav.othersShow(this.space.id)"
+ ],
+ [
+  "S33 a pane gone closes a space another view shows",
+  "main.js",
+  "    if (gone && this.space && !this.nav.othersShow(this.space.id) && ",
+  "    if (gone && this.space && "
+ ],
+ [
+  "S34 a pane off screen asks all the same",
+  "main.js",
+  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n",
+  ""
+ ],
+ [
+  "S35 a pane on screen whatever tab is shown",
+  "nav.js",
+  "    return !info || !tab || info.tab === tab;",
+  "    return true;"
+ ],
+ [
+  "S36 a pane's @ list marks the mark's space",
+  "main.js",
+  "mk = pane ? this.space?.id ?? null : markOf()",
+  "mk = markOf()"
+ ],
+ [
+  "S37 a move back keeps the space let go",
+  "nav.js",
+  "    this.saved = null;\n    this.letGone = null;\n  }",
+  "    this.saved = null;\n  }"
+ ]
+]
