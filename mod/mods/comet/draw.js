@@ -552,6 +552,11 @@ export function topBar(T, act) {
     .child(svg(ICON.gear).size(icon).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-gear", kind: "gear" }, 1, on, cx)).on_click((_e, cx) => act.settings(cx)), side, "top-gear");
   // (B1) The Inspector's button (lit while it shows) and "Dock where?" (the dock button, in both forms).
+  // (A2c) Follow's crosshair before it, lit while the view follows a comet (F).
+  add(btn("top-follow", side).bg(T.follow ? alpha(CYAN, 0.14) : CLEAR).border(1).border_color(T.follow ? alpha(CYAN, 0.7) : FRAME_STROKE)
+    .hover(st => st.border_color(MUTED))
+    .child(svg(ICON.crosshair).size(icon).text_color(T.follow ? CYAN : MUTED))
+    .on_hover((on, cx) => act.hover({ id: "top-follow", kind: "follow" }, 1, on, cx)).on_click((_e, cx) => act.follow(cx)), side, "top-follow");
   add(inspButton(T, act, btn, side, icon), side, "top-insp");
   if (T.closable) add(btn("top-dock", side, true).bg(T.menu === "dock" ? RAISED : CLEAR).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.dock).size(icon).text_color(MUTED))
@@ -582,7 +587,7 @@ export function topBar(T, act) {
   const W = T.width ?? 1600;
   // (B1) The mark chip, left of the path: its room is kept first.
   const chip = markChip(T, act, pane), chipW = chip.w;
-  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark", "top-insp", "top-dock"]) {
+  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark", "top-follow", "top-insp", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap;
     if (total <= W - T.left - 40 * U) break;
     const i = ids.indexOf(drop);
