@@ -2264,42 +2264,41 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
 }
 {
   // Moving dots (settings' grid_motion, off by default; the owner: "Option to animate the dots in setting like it's in
-  // space"): the grid in four interleaved quarters, each an id'd path whose opacity Herdr eases (a 500 ms transition)
-  // to the next of its levels every 2 s; one canvas draw per step and nothing else; no timer while the monitor is off
-  // screen, and back on screen it starts again; off again, the one still path.
+  // space"): the still grid as it is, and over it four layers of stars, each an id'd div (Herdr paints a path's level
+  // only from a div around it: fix6) whose opacity Herdr eases (a 500 ms transition) to the next of its levels every
+  // 2 s; one canvas draw per step and nothing else; no timer while the monitor is off screen, and back on screen it
+  // starts again; off again, the one still path.
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor(), cv = m.canvas, C = w.mod.canvas;
-  const quarters = () => w.canvasNode().kidsResolved.filter(k => String(S.idOf(k) ?? "").startsWith("map-grid-"));
+  const quarters = () => w.canvasNode().kidsResolved.filter(k => String(S.idOf(k) ?? "").startsWith("map-star-"));
+  const stills = () => w.canvasNode().kidsResolved.filter(k => k.kind === "path" && opv(k, "path").dash);
   // (The steps: the twinkle's step moving on, looked at every 250 ms.)
   let stepCount = 0;
   const was = { tw: cv.tw };
   const watchTw = () => { if (cv.tw !== was.tw) { stepCount++; was.tw = cv.tw; } };
   const stepsOver = async ms => { const n0 = stepCount; for (let t = 0; t < ms; t += 250) { await w.frame(250); watchTw(); } return stepCount - n0; };
-  assert(!quarters().length && w.canvasNode().kidsResolved.filter(k => k.kind === "path" && opv(k, "path").dash).length === 1, "off by default: one still path");
+  assert(!quarters().length && stills().length === 1, "off by default: one still path");
   assert(await stepsOver(4000) === 0 && !cv.twinkling, "still dots: no step and no timer while idle");
   w.core.settings.grid_motion = true;
   S.setShared("comet.settings.at", Date.now());
   await w.frame(50);
   await w.frame(50);
   let q = quarters();
-  assert.equal(q.length, 4, "on: four quarters");
+  assert.equal(q.length, 4, "on: four layers of stars");
+  assert(stills().length === 1 && opv(stills()[0], "path").dash[0] + opv(stills()[0], "path").dash[1] === C.gridOf(cv.v).p, "on: the still grid as it is, under them");
   const p = C.gridOf(cv.v).p;
   for (const [g, n] of q.entries()) {
-    const path = opv(n, "path"), moves = path.calls.filter(k => k[0] === "move_to");
-    assert.equal(S.idOf(n), `map-grid-${g}`);
-    assert(near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], 2 * p, 1e-6), `quarter ${g}: every other dot`);
-    assert(moves.every((k, i) => !i || near(k[2] - moves[i - 1][2], 2 * p, 1e-6)), `quarter ${g}: every other row`);
+    assert(n.kind === "div" && S.idOf(n) === `map-star-${g}`, `layer ${g}: an id'd div`);
+    const star = n.kidsResolved.find(k => k.kind === "path"), path = opv(star, "path");
+    assert(star && near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], C.STAR_TILE * p, 1e-6), `layer ${g}: a star a tile apart in its rows`);
     const tr = n.ops.find(o => o[0] === "transition");
-    assert(tr && tr[1] === "opacity" && tr[2].duration === 500, `quarter ${g}: its opacity eased natively (${JSON.stringify(tr)})`);
+    assert(tr && tr[1] === "opacity" && tr[2].duration === 500, `layer ${g}: its opacity eased natively (${JSON.stringify(tr)})`);
   }
-  // (Together the four are the still grid's dots: rows y0 and y0 + p, dots x0 and x0 + p.)
-  const ys = q.map(n => opv(n, "path").calls.find(k => k[0] === "move_to")[2]), xs = q.map(n => opv(n, "path").calls.find(k => k[0] === "move_to")[1]);
-  assert(near(ys[2] - ys[0], p, 1e-6) && near(ys[1], ys[0], 1e-9) && near(xs[1] - xs[0], p, 1e-6) && near(xs[3] - xs[2], p, 1e-6), "the four together: the whole grid");
   const levels = () => quarters().map(n => opv(n, "opacity"));
   const before = levels();
   const n = await stepsOver(4000);
   assert(n === 2, `a step each 2 s (${n} in 4 s)`);
-  assert.notDeepEqual(levels(), before, "the quarters' levels moved on");
+  assert.notDeepEqual(levels(), before, "the layers' levels moved on");
   // Off screen (the window hidden): the timer waiting ends without a step, nothing draws, and a draw while hidden (as
   // any change of shared state can make) starts no timer; back on screen it starts again.
   w.h.win = { ...(w.h.win ?? {}), visible: false };
@@ -2322,7 +2321,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   watchTw();
   assert(await stepsOver(4000) === 0 && !cv.twinkling, "off again: no step and no timer");
   noErrors(w);
-  pass("moving dots (grid_motion): off by default (one still path, no draw while idle); on, four interleaved quarters (every other row and dot), each id'd, its opacity eased natively over 500 ms to its next level every 2 s, one canvas draw a step and nothing else; off screen no timer and no draw, back on screen it starts again; off again, the one still path");
+  pass("moving dots (grid_motion): off by default (one still path, no draw while idle); on, the still grid as it is under four layers of stars, each an id'd div whose opacity Herdr eases natively over 500 ms to its next level every 2 s, one canvas draw a step and nothing else; off screen no timer and no draw, back on screen it starts again; off again, the one still path");
 }
 {
   // Built for the view and half a view around it: parts past that aren't drawn at all; a move within it draws the
@@ -6526,7 +6525,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     assert.equal(w.h.files.slice(files0)[2][3], null, "no file yet: written as a new one (Herdr makes the folder)");
     const saved = JSON.parse(readFileSync(file, "utf8"));
     // ((H1) Calm's ticks too; its box_life_s is comet-core's as it was, 60. (FD) And the Trail fade, 25% as it comes.)
-    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25 }] }, "the values now, under its name");
+    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25, slide: true }] }, "the values now, under its name ((X1) Slide the view as it comes: on)");
     assert(!W.sid("settings-preset-name"), "the field closes");
     assert.deepEqual(lit(), ["settings-preset-mine-0"], "listed after the shipped ones, lit");
     assert(text(W.sid("settings-presets")).includes("Mine: places packed, launch arcs off, a tick every 0.5 s."), "its line: how it differs from Default");
@@ -7042,14 +7041,14 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   const w = await world({ pics: [FAM] });
   await w.frame();
   const m = w.monitor();
-  const quarters = () => (w.canvasNode()?.kidsResolved ?? []).filter(k => String(S.idOf(k) ?? "").startsWith("map-grid-")).length;
+  const quarters = () => (w.canvasNode()?.kidsResolved ?? []).filter(k => String(S.idOf(k) ?? "").startsWith("map-star-")).length;
   const lineCount = () => { const l = w.byId("insp-lines", w.tree()); return l ? l.kidsResolved.filter(n => n.kind === "path").length : 0; };
   const settle = async () => { await w.frame(); await w.frame(10); await w.frame(50); };
   assert(quarters() === 0 && !m.motion() && lineCount() > 0 && m.linesDrawn?.length, `as it comes: still dots, the lines drawn (${lineCount()})`);
   const W = await settingsWin(w);
   await W.click("settings-preset-space");
   await settle();
-  assert(m.motion() && quarters() === 4 && m.canvas.twinkling, `Space: the monitor's dots move (grid_motion ${m.filters.settings.grid_motion}, ${quarters()} quarters)`);
+  assert(m.motion() && quarters() === 4 && m.canvas.twinkling, `Space: the monitor's dots move (grid_motion ${m.filters.settings.grid_motion}, ${quarters()} layers of stars)`);
   assert(lineCount() > 0, "Space: the lines still drawn (every Try switch on)");
   // (A twinkle step draws the canvas alone: the Inspector's lines stay as drawn, A2a's "one canvas draw a step".)
   {
@@ -7075,7 +7074,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   assert(lineCount() > 0 && m.linesDrawn?.length && quarters() === 0, "Default: the lines back, the dots still");
   await S.closeCopy(W.win);
   noErrors(w);
-  pass("(merge 2) the parts together: Space picked in the settings window moves the monitor's dots (four quarters, the timer waiting), Classic stills them and takes the Inspector's lines away (comet.try.lines false), Default brings the lines back with still dots");
+  pass("(merge 2) the parts together: Space picked in the settings window moves the monitor's dots (four layers of stars, the timer waiting), Classic stills them and takes the Inspector's lines away (comet.try.lines false), Default brings the lines back with still dots");
 }
 
 // ---- (A2c) follow: a camera that keeps a comet in view (the owner, Dec 10 ~04:00, decided ~04:05) ----------------
@@ -8805,7 +8804,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   // 6. The caches bounded: the grid's paths (a zoom or a size each), paint's colors (each parsed once; the mixes as
   // look.js mix() makes them), the hues' programs' names.
   for (let i = 0; i < 30; i++) await setView(w, { x: cv.v.x, y: cv.v.y, z: 0.3 + 0.07 * i });
-  assert(C.gridKept() <= 8, `30 zooms: ${C.gridKept()} grid paths kept`);
+  assert(C.gridKept() <= C.GRID_KEPT && C.GRID_KEPT <= 10, `30 zooms: ${C.gridKept()} grid paths kept`);
   const tint = (c, s) => LK.mix(LK.TILE_BG, c, 0.06 + 0.24 * s);
   const F = Array.from({ length: 400 }, (_, i) => ({ color: "#" + ((i * 40503 + 0x123456) & 0xffffff).toString(16).padStart(6, "0"), s: (i % 7) / 7 }));
   D.paint({ boxes: [], oboxes: [], fields: F });
@@ -11404,6 +11403,236 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.deepEqual([m.nav.nestNow(), m.nav.nestMax()], nest0, "(the nesting the same all along)");
   noErrors(w);
   pass("(P1) the hold's and the count's checks that were missing: a held box whose row left the Inspector without an exit keeps the warm loop going though nothing else does, and goes within a second (H24); the comet count's figure drawn again at each ‹ and › in the whole space, where the boxes and the nesting stay the same, while the search bar has the keyboard (H13)");
+}
+
+// ---- (X1) moving dots that show: stars over the still grid, each layer's level on a div ----
+{
+  // The owner: "moving grid does not show any difference". Herdr never paints a path's own opacity: its NativePath
+  // paints with its Background's own factor, and GPUI's paint_path multiplies that by the opacity the path's
+  // ancestors set (a div's paint), so the old quarters' levels never showed (every dot stayed #1d3026 in six shots
+  // 0.8 s apart). Now the still grid stays as it is and stars twinkle over it: four layers, each an id'd div whose
+  // opacity Herdr eases natively, holding one path of a scattered 32nd of the grid's dots in a bright color.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), cv = m.canvas, C = w.mod.canvas;
+  const kids = () => w.canvasNode().kidsResolved;
+  const stills = () => kids().filter(k => k.kind === "path" && opv(k, "path").dash);
+  const stillOff = JSON.stringify(stills().map(k => [opv(k, "path"), k.ops.find(o => o[0] === "path")[2], opv(k, "left"), opv(k, "top"), opv(k, "w"), opv(k, "h")]));
+  w.core.settings.grid_motion = true;
+  S.setShared("comet.settings.at", Date.now());
+  await w.frame(50);
+  await w.frame(50);
+  assert(m.motion() && cv.twinkling, "on");
+  // 1. Nothing in the grid leans on a path's own opacity (Herdr paints none).
+  const walk = (n, out = []) => { if (n && typeof n === "object") { out.push(n); for (const k of n.kidsResolved ?? []) walk(k, out); } return out; };
+  const gridParts = kids().filter(k => String(S.idOf(k) ?? "").startsWith("map-") ? /^map-(star|grid)-/.test(S.idOf(k)) : k.kind === "path");
+  const ownOpacity = gridParts.flatMap(k => walk(k)).filter(n => n.kind === "path" && n.ops.some(o => o[0] === "opacity" || (o[0] === "transition" && o[1] === "opacity")));
+  assert.equal(ownOpacity.length, 0, `no path in the grid carries an opacity of its own (${ownOpacity.length}: Herdr never paints it)`);
+  // 2. The still grid as it is, whether the dots move or not.
+  const stillOn = JSON.stringify(stills().map(k => [opv(k, "path"), k.ops.find(o => o[0] === "path")[2], opv(k, "left"), opv(k, "top"), opv(k, "w"), opv(k, "h")]));
+  assert(stills().length === 1 && stillOn === stillOff, "the still grid as it is (one path, #1d3026, the same dots)");
+  // 3. Four layers over it, each an id'd div with its level and a 500 ms native fade, holding a path in the stars' color.
+  const layers = () => kids().filter(k => /^map-star-\d$/.test(S.idOf(k) ?? ""));
+  assert.equal(layers().length, 4, "four layers of stars");
+  const order = kids().map(k => /^map-star-/.test(S.idOf(k) ?? "") ? "star" : k.kind === "path" && opv(k, "path").dash ? "grid" : S.idOf(k) ?? k.kind);
+  assert(order.indexOf("grid") < order.indexOf("star") && order.lastIndexOf("star") < order.indexOf("map-world"), `the stars over the still grid, under the map (${order})`);
+  const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const { s, p } = C.gridOf(cv.v), T = C.STAR_TILE;
+  for (const [g, n] of layers().entries()) {
+    assert(n.kind === "div" && S.idOf(n) === `map-star-${g}`, `layer ${g}: an id'd div`);
+    const tr = n.ops.find(o => o[0] === "transition");
+    assert(tr && tr[1] === "opacity" && tr[2].duration === 500 && tr[2].easing === "ease-in-out", `layer ${g}: its level eased natively on the div (${JSON.stringify(tr)})`);
+    assert(C.TWINKLE_O.includes(opv(n, "opacity")), `layer ${g}: at one of its levels (${opv(n, "opacity")})`);
+    const star = n.kidsResolved.filter(k => k.kind === "path");
+    assert.equal(star.length, 1, `layer ${g}: one path`);
+    const color = star[0].ops.find(o => o[0] === "path")[2];
+    assert(typeof color === "string" && (lum(color) + 0.05) / (lum("#1d3026") + 0.05) >= 6, `layer ${g}: a star far brighter than the still dots (${color})`);
+    const path = opv(star[0], "path");
+    assert(near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], T * p, 1e-6), `layer ${g}: the grid's dot size, a tile apart`);
+    assert(near(opv(n, "w"), opv(star[0], "w"), 1e-9) && opv(n, "w") >= cv.w + T * p - 1e-6 && opv(n, "h") >= cv.h + T * p - 1e-6, `layer ${g}: a tile past the canvas`);
+  }
+  // 4. The stars are the grid's own dots, the same ones in the map at every pan and zoom: each on a still dot's spot,
+  // each layer's dots STARS[g] in the map's tile, all of them over the canvas, rows down to its bottom.
+  const whole = v => { const f = ((v % 1) + 1) % 1; return f < 1e-6 || f > 1 - 1e-6; };
+  const starsOf = n => {
+    const path = opv(n.kidsResolved.find(k => k.kind === "path"), "path"), gx = opv(n, "left"), gy = opv(n, "top"), step = path.dash[0] + path.dash[1];
+    const out = [], moves = path.calls.filter(k => k[0] === "move_to"), lines = path.calls.filter(k => k[0] === "line_to");
+    moves.forEach((k, i) => { for (let x = k[1]; x < lines[i][1] - 1e-6; x += step) out.push([x + 1.1 + gx, k[2] + gy]); });
+    return { out, rows: moves.map(k => k[2] + gy), ends: lines.map(k => k[1] + gx) };
+  };
+  for (const v of [null, { x: -5000, y: -3000, z: 0.4 }, { x: 37, y: 11, z: 2.5 }, { x: 20000, y: 9000, z: 0.5 }, { x: 37 + 3 * 26 + 5, y: 11 - 7 * 26, z: 2.5 }]) {
+    if (v) await setView(w, v);
+    const { s, p } = C.gridOf(cv.v), g0 = stills()[0], gx = opv(g0, "left"), gy = opv(g0, "top");
+    const set = [];
+    for (const [g, n] of layers().entries()) {
+      const { out, rows, ends } = starsOf(n);
+      assert(rows.length && rows.at(-1) >= cv.h - T * p && ends.every(e => e >= cv.w), `${JSON.stringify(cv.v)}: layer ${g} over the whole canvas`);
+      for (const [x, y] of out) {
+        assert(whole((x - gx) / p) && whole((y - gy) / p), `${JSON.stringify(cv.v)}: a star on a still dot's spot (${x}, ${y}; the grid from ${gx}, ${gy}, ${p} apart)`);
+        const c = Math.round(cv.v.x / s + x / p), r = Math.round(cv.v.y / s + y / p), tc = ((c % T) + T) % T, tr = ((r % T) + T) % T;
+        assert(C.STARS[g].some(([a, b]) => a === tc && b === tr), `${JSON.stringify(cv.v)}: layer ${g}'s star at the map's dot ${c}, ${r} (${tc}, ${tr} in the tile) is one of its own`);
+        if (x >= 0 && y >= 0 && x <= cv.w && y <= cv.h) set.push(`${c}:${r}`);
+      }
+      const seen = new Set(out.map(([x, y]) => { const c = Math.round(cv.v.x / s + x / p), r = Math.round(cv.v.y / s + y / p); return `${((c % T) + T) % T},${((r % T) + T) % T}`; }));
+      assert(C.STARS[g].every(([a, b]) => seen.has(`${a},${b}`)), `layer ${g}: every one of its tile's stars drawn`);
+    }
+    assert(new Set(set).size === set.length, "no dot in two layers");
+  }
+  // (A pan of whole dots keeps every star on its map dot: the same map dots lit, only moved on screen.)
+  await setView(w, { x: 37, y: 11, z: 2.5 });
+  const lit = () => { const out = new Set(); for (const [g, n] of layers().entries()) for (const [x, y] of starsOf(n).out) { const { s, p } = C.gridOf(cv.v); if (x >= 0 && y >= 0 && x <= cv.w && y <= cv.h) out.add(`${g}:${Math.round(cv.v.x / s + x / p)}:${Math.round(cv.v.y / s + y / p)}`); } return out; };
+  const a = lit();
+  await setView(w, { x: 37 + 26 * 0.4 * 2, y: 11 + 26 * 0.4 * 3, z: 2.5 });
+  const b = lit(), both = [...a].filter(k => b.has(k)).length;
+  assert(both >= 0.6 * Math.min(a.size, b.size) && both > 0, `a pan keeps the stars on their dots (${both} of ${a.size} and ${b.size} the same dots)`);
+  // (A move of the view builds no star path: the kept ones, the layers only placed.)
+  const starPaths = () => layers().map(n => opv(n.kidsResolved.find(k => k.kind === "path"), "path"));
+  const sp0 = starPaths();
+  await setView(w, { x: cv.v.x + 26 * 0.4 * 3 + 7, y: cv.v.y - 26 * 0.4 * 2 - 3, z: cv.v.z });
+  assert(sp0.length === 4 && starPaths().every((q, i) => q === sp0[i]), "a move of the view builds no star path (the kept ones)");
+  // 5. The levels: lit, dimmer, out, out, one layer after another: at every step one layer lit and one dimming.
+  const levels = () => layers().map(n => opv(n, "opacity"));
+  const seenLevels = [];
+  for (let i = 0; i < 4; i++) {
+    const L = levels();
+    seenLevels.push(L);
+    assert(L.filter(o => o === 1).length === 1 && L.filter(o => o > 0 && o < 1).length === 1 && L.filter(o => o === 0).length === 2, `step ${cv.tw}: one layer lit, one dimming, two out (${L})`);
+    const tw = cv.tw;
+    for (let t = 0; t < 2600 && cv.tw === tw; t += 100) await w.frame(100);
+    assert(cv.tw !== tw, "a step every 2 s");
+  }
+  for (let g = 0; g < 4; g++) assert.deepEqual(seenLevels.map(L => L[g]).sort((x, y) => x - y), [0, 0, C.TWINKLE_O[1], 1], `layer ${g}: lit once, dimmer once, out twice in four steps`);
+  for (let i = 1; i < 4; i++) { const was = seenLevels[i - 1].indexOf(1), now = seenLevels[i].indexOf(1); assert(seenLevels[i][was] === C.TWINKLE_O[1] && now !== was, "the lit layer dims as the next one lights"); }
+  // 6. The row's words: it twinkles, it doesn't drift.
+  const row = w.mod.settings.VIEW_ROWS.find(r => r.field === "grid_motion");
+  assert.equal(row.about, "The dot grid twinkles slowly, like stars.");
+  noErrors(w);
+  pass("(X1) moving dots that show: no grid path carries a level of its own (Herdr never paints it); the still grid as it is, and over it four layers of stars, each an id'd div whose level Herdr fades natively (500 ms) holding one path of the grid's own dots in a color far brighter than #1d3026, a tile (16 dots) apart, every layer's stars the STARS table's dots of the map's tile at every pan and zoom, a tile past the canvas, none in two layers; a pan keeps them on their dots; lit, dimmer, out, out, one layer after another every 2 s; the row says \"The dot grid twinkles slowly, like stars.\"");
+}
+
+// ---- (X1) Slide the view (Settings › Map, shared comet.slide): on at first; off, following a comet and an Inspector
+// ---- row's place jump there instead of sliding (Herdr doesn't tell mods of macOS's Reduce motion); presets on ----
+{
+  // 1. The row: the Map section's last, a switch, on at first; nothing written until it changes; a change writes
+  // comet.slide once, no comet-core command.
+  {
+    const w = await world({ pics: [CAT] });
+    await w.frame();
+    w.h.sharedWrites = [];
+    const W = await settingsWin(w);
+    const amber = w.mod.look.AMBER;
+    W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+    await W.click("settings-section-map");
+    const ids = W.t.all.map(n => S.idOf(n)).filter(x => /^settings-row-/.test(x ?? ""));
+    assert.equal(ids.at(-1), "settings-row-slide", `the Map section's last row (${ids.join()})`);
+    assert(text(W.sid("settings-row-slide")).startsWith("Slide the view") && text(W.sid("settings-row-slide")).includes("(off: it jumps there at once)"), `its words: ${text(W.sid("settings-row-slide"))}`);
+    assert.equal(W.sid("settings-slide").kidsResolved.length, 1, "on at first");
+    assert.equal(w.h.shared.get("comet.slide"), undefined, "nothing written while it hasn't changed");
+    const calls = w.core.calls.length;
+    await W.click("settings-row-slide");
+    assert.deepEqual((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.slide").map(x => x[1]), [false], "a click: comet.slide false, written once");
+    assert(W.sid("settings-slide").kidsResolved.length === 0 && w.core.calls.length === calls, "shown off; no comet-core command");
+    // (Its hint, as any switch's.)
+    w.fire(W.sid("settings-row-slide"), "on_hover", true);
+    await W.draw();
+    assert(text(W.sid("settings-hint")).startsWith("Slide the view: off"), `its hint: ${text(W.sid("settings-hint"))}`);
+    // Presets: each shipped one has it on; Default with it off is custom, picking Default turns it on.
+    assert(w.mod.settings.PRESETS.every(p => p.slide === true), "on in every shipped preset");
+    assert.deepEqual(W.lit(), ["settings-preset-custom"], `Default with it off: custom (${W.lit()})`);
+    // (Space through comet-core's settings command, moving dots; Default back with none for it.)
+    await W.click("settings-preset-space");
+    await S.settle(); await W.draw();
+    assert(w.h.shared.get("comet.slide") === true && W.lit()[0] === "settings-preset-space", `picking Space (a comet-core command first): on again, Space lit (${W.lit()})`);
+    await W.click("settings-preset-default");
+    await S.settle(); await W.draw();
+    assert(W.lit()[0] === "settings-preset-default", `(Default lit: ${W.lit()})`);
+    assert.deepEqual((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.slide").map(x => x[1]), [false, true], "a preset that doesn't change it writes nothing");
+    await S.closeCopy(W.win);
+    noErrors(w);
+  }
+  // 2. Off: a follow move jumps there at once (no glide, no glide timer); on: it slides; turned off mid-glide, the
+  // next step puts it at its end.
+  {
+    let seq = FAM.seq;
+    const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+    const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+    const w = await world({ pics: [series((_p, P) => busier(P("cargo"), 40))] });
+    await w.frame(600);
+    const m = w.monitor(), cv = m.canvas, ev = f => S.call(w.root, "event", f);
+    const push = async () => { w.core.push(series((_p, P) => busier(P("cargo"), 40))); await w.frame(); };
+    const cargo = () => m.L.circles.find(c => c.pr?.name === "cargo"), Wd = () => cv.w - cv.inspCut();
+    const put = fx => ev(cx => { const c = cargo(); cv.set({ x: c.x - fx * Wd() / cv.v.z, y: c.y - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true); });
+    const middle = () => { const c = cargo(), z = cv.v.z; return near((c.x - cv.v.x) * z, Wd() / 2, 0.5) && near((c.y - cv.v.y) * z, cv.h / 2, 0.5); };
+    const timers = () => w.h.timers.filter(t => !t.cancelled && String(t.fn).includes("glideStep")).length;
+    await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+    await w.frame(700);
+    assert(cv.followOn && cv.aim === cargo().id, "(following cargo)");
+    S.setShared("comet.slide", false);
+    await w.frame();
+    put(0.9);
+    await push();
+    assert(!cv.glide && !cv.gliding && timers() === 0 && middle(), `off: the view jumps to cargo at once, no glide (${JSON.stringify(cv.v)})`);
+    S.setShared("comet.slide", true);
+    await w.frame();
+    put(0.9);
+    const s0 = { ...cv.v };
+    await push();
+    assert(cv.glide && cv.v.x === s0.x && cv.v.y === s0.y, "on: it slides (a glide, nothing moved at once)");
+    await w.frame(16); await w.frame(16); await w.frame(16);
+    assert(cv.glide && !middle() && (cv.v.x !== s0.x || cv.v.y !== s0.y), "(on its way)");
+    S.setShared("comet.slide", false);
+    await w.frame(16); await w.frame(16);
+    assert(!cv.glide && !cv.gliding && timers() === 0 && middle(), `turned off mid-glide: at its end at once (${JSON.stringify(cv.v)})`);
+    noErrors(w);
+  }
+  // 3. Off: an Inspector row's place jumps into view when the pointer rests on its row.
+  {
+    const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
+    await w.frame();
+    const run = f => { S.call(w.root, "event", f); return w.frame(); };
+    const mid = it => { const r = K.rectOf(it); return { x: (r.x + r.w / 2 - cv.v.x) * cv.v.z, y: (r.y + r.h / 2 - cv.v.y) * cv.v.z }; };
+    let rows = [];
+    for (const k of m.L.circles.filter(x => !x.dim)) {
+      await run(cx => m.select(`circle:${k.id}`, cx));
+      rows = w.ids(x => x.startsWith("insp-file:")).filter(id => ["file", "folded", "dir"].includes(m.L.where(id.slice(10))?.kind));
+      if (rows.length) break;
+    }
+    assert(rows.length, "(a comet with a file on the map)");
+    const A = m.L.where(rows[0].slice(10)), r = K.rectOf(A);
+    await run(cx => cv.set({ x: r.x + r.w / 2 - 0.92 * cv.w / cv.v.z, y: r.y + r.h / 2 - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true));
+    await w.frame(700);
+    S.setShared("comet.slide", false);
+    await w.frame();
+    await w.hover(rows[0]);
+    await w.frame(280);
+    const at = mid(A);
+    assert(!cv.glide && !cv.gliding && near(at.x, cv.w / 2, 0.5) && near(at.y, cv.h / 2, 0.5), `off: 250 ms on its row, ${A.id} jumped to the middle at once (${at.x}, ${at.y}; gliding ${Boolean(cv.glide)})`);
+    noErrors(w);
+  }
+  // 4. Saved presets keep it: one saved with it off says so, and picking it turns it off.
+  {
+    const w = await world({ pics: [CAT] });
+    const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+    w.h.disk = disk;
+    const file = join(disk, ".config/comet/presets.json");
+    await w.frame();
+    const W = await settingsWin(w);
+    await W.click("settings-section-map");
+    await W.click("settings-row-slide");
+    await W.click("settings-preset-save");
+    for (const ch of "Still") await W.type(ch, ch);
+    await W.type("enter", "\n");
+    await S.settle(); await W.draw();
+    const saved = JSON.parse(readFileSync(file, "utf8")).presets.find(p => p.name === "Still");
+    assert(saved && saved.slide === false, `saved with it off (${JSON.stringify(saved)})`);
+    await W.click("settings-preset-default");
+    assert.equal(w.h.shared.get("comet.slide"), true, "(Default: on)");
+    await W.click("settings-preset-mine-0");
+    assert(w.h.shared.get("comet.slide") === false && text(W.sid("settings-presets")).includes("slide the view off"), `picking it: off, its line says so (${text(W.sid("settings-presets"))})`);
+    await S.closeCopy(W.win);
+    rmSync(disk, { recursive: true, force: true });
+    noErrors(w);
+  }
+  pass("(X1) Slide the view: the Map section's last row, a switch on at first, nothing written until it changes, then comet.slide once (no comet-core command); off, a follow move and an Inspector row's place jump there at once (no glide, no timer), on they slide, and turned off mid-glide the next step puts the view at its end; every shipped preset has it on (Default with it off is custom, picking one turns it on, one that doesn't change it writes nothing); a saved preset keeps it off and says so");
 }
 
 console.log(`\n${passed} sections passed`);

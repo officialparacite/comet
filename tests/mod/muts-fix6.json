@@ -1,0 +1,194 @@
+[
+ [
+  "comment only (must survive)",
+  "canvas.js",
+  "// (fix6) The stars: in a STAR_TILE x STAR_TILE tile of the grid's dots, layer g's dots [column, row], one a row (a",
+  "// (fix6) The stars: in a STAR_TILE x STAR_TILE tile of the grid's dots, layer g's dots [column, row], one per row (a"
+ ],
+ [
+  "D1 the level on the path again, not a div around it (Herdr never paints it)",
+  "canvas.js",
+  "    if (sp) out.push(div().id(`map-star-${g}`).absolute().left(sx).top(sy).w(W).h(H)\n      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition(\"opacity\", { duration: TWINKLE_FADE, easing: \"ease-in-out\" })\n      .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H)));",
+  "    if (sp) out.push(window.paint_path(sp, STAR_COLOR).id(`map-star-${g}`).absolute().left(sx).top(sy).w(W).h(H)\n      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition(\"opacity\", { duration: TWINKLE_FADE, easing: \"ease-in-out\" }));"
+ ],
+ [
+  "D2 stars in the still grid's color",
+  "canvas.js",
+  "export const STAR_COLOR = \"#9fe8c4\"",
+  "export const STAR_COLOR = \"#1d3026\""
+ ],
+ [
+  "D3 the still grid gone while the dots move",
+  "canvas.js",
+  "W = w + step, H = h + step, out = [still];",
+  "W = w + step, H = h + step, out = [];"
+ ],
+ [
+  "D4 the stars kept to the screen, not the map's dots",
+  "canvas.js",
+  "const sx = x0 - mod(ix) * p, sy = y0 - mod(iy) * p,",
+  "const sx = x0, sy = y0,"
+ ],
+ [
+  "D5 the stars off the dots' centers",
+  "canvas.js",
+  "    const x = c * p - d / 2;\n",
+  "    const x = c * p;\n"
+ ],
+ [
+  "D6 the layers no bigger than the canvas",
+  "canvas.js",
+  "W = w + step, H = h + step, out = [still];",
+  "W = w, H = h, out = [still];"
+ ],
+ [
+  "D7 the stars' rows stop short",
+  "canvas.js",
+  "  for (let k = 0; k * p <= h + step + d / 2; k++) {",
+  "  for (let k = 0; k * p <= h / 2; k++) {"
+ ],
+ [
+  "D8 two layers dim at once (lit, dimmer, dimmer, out)",
+  "canvas.js",
+  "TWINKLE_O = [1, 0.45, 0, 0];",
+  "TWINKLE_O = [1, 0.45, 0.45, 0];"
+ ],
+ [
+  "D9 no fade (the levels jump)",
+  "canvas.js",
+  "TWINKLE_FADE = 500, TWINKLE_O",
+  "TWINKLE_FADE = 0, TWINKLE_O"
+ ],
+ [
+  "D10 the stars under the still grid",
+  "canvas.js",
+  "    if (sp) out.push(div().id(`map-star-${g}`)",
+  "    if (sp) out.unshift(div().id(`map-star-${g}`)"
+ ],
+ [
+  "D11 a star every dot of its rows (no tile apart)",
+  "canvas.js",
+  "dash_array([d, step - d])",
+  "dash_array([d, p - d])"
+ ],
+ [
+  "D12 a dot in two layers",
+  "canvas.js",
+  "  [[7, 2], [14, 3], [4, 4], [12, 7], [4, 10], [2, 13], [13, 14], [3, 15]],",
+  "  [[2, 0], [14, 3], [4, 4], [12, 7], [4, 10], [2, 13], [13, 14], [3, 15]],"
+ ],
+ [
+  "D13 every layer lit all the time",
+  "canvas.js",
+  "      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition(",
+  "      .opacity(1).transition("
+ ],
+ [
+  "D14 the stars' paths built at every draw (not kept)",
+  "canvas.js",
+  "  const key = `${p}|${w}|${h}|star${g}`;\n  let path = GRID_PATHS.get(key);\n  if (path !== undefined) return path;\n",
+  "  const key = `${p}|${w}|${h}|star${g}`;\n  let path = GRID_PATHS.get(key);\n"
+ ],
+ [
+  "D15 the old words (it drifts)",
+  "settings.js",
+  "about: \"The dot grid twinkles slowly, like stars.\"",
+  "about: \"The dot grid drifts slowly, like space.\""
+ ],
+ [
+  "D16 the layers without ids (their fades lose their place)",
+  "canvas.js",
+  ".id(`map-star-${g}`)",
+  ""
+ ],
+ [
+  "V1 it always slides",
+  "canvas.js",
+  "  slides() { return slideOf(shared(SLIDE)); }",
+  "  slides() { return true; }"
+ ],
+ [
+  "V2 turned off mid-glide: it slides on",
+  "canvas.js",
+  "    if (this.m.offScreen?.() || !this.slides()) {",
+  "    if (this.m.offScreen?.()) {"
+ ],
+ [
+  "V3 off, a move still starts a glide",
+  "canvas.js",
+  "this.glides() && this.slides() && cx?.timer",
+  "this.glides() && cx?.timer"
+ ],
+ [
+  "V4 off at first",
+  "view.js",
+  "export const slideOf = v => v !== false;",
+  "export const slideOf = v => v === true;"
+ ],
+ [
+  "V5 no row",
+  "settings.js",
+  "...this.viewRows(a), this.slideRow()] },",
+  "...this.viewRows(a)] },"
+ ],
+ [
+  "V6 written at every pick (not only on a change)",
+  "settings.js",
+  "  putSlide(s) { const v = slideOf(s); if (v !== slideOf(shared(SLIDE))) setShared(SLIDE, v); }",
+  "  putSlide(s) { setShared(SLIDE, slideOf(s)); }"
+ ],
+ [
+  "V7 the shipped presets have it off",
+  "settings.js",
+  "p.fade = FADE; p.slide = true; }",
+  "p.fade = FADE; p.slide = false; }"
+ ],
+ [
+  "V8 another slide isn't custom",
+  "settings.js",
+  " && slideOf(p.slide) === slideOf(shared(SLIDE));",
+  ";"
+ ],
+ [
+  "V9 Save as preset drops it",
+  "settings.js",
+  ", slide: slideOf(shared(SLIDE)) }]);",
+  " }]);"
+ ],
+ [
+  "V10 a saved preset read as on",
+  "settings.js",
+  "  p.slide = slideOf(e.slide);\n",
+  "  p.slide = true;\n"
+ ],
+ [
+  "V11 a saved preset's line doesn't say it",
+  "settings.js",
+  "  if (!slideOf(p.slide)) d.push(\"slide the view off\");",
+  ""
+ ],
+ [
+  "V12 a pick without commands leaves it",
+  "settings.js",
+  "tries(); this.putFade(p.fade); this.putSlide(p.slide); return; }",
+  "tries(); this.putFade(p.fade); return; }"
+ ],
+ [
+  "V13 a pick with commands leaves it",
+  "settings.js",
+  "      if (!failed) { tries(); this.putFade(p.fade); this.putSlide(p.slide); }",
+  "      if (!failed) { tries(); this.putFade(p.fade); }"
+ ],
+ [
+  "V14 the row's click does nothing",
+  "settings.js",
+  "set: (i, _cx) => this.putSlide(i === 0), act: _cx => this.putSlide(!on) };",
+  "set: (i, _cx) => this.putSlide(i === 0), act: _cx => {} };"
+ ],
+ [
+  "V15 the row shown on whatever it is",
+  "settings.js",
+  "at: on ? 0 : 1, value: on ? \"on\" : \"off\", on, can: true,",
+  "at: 0, value: \"on\", on: true, can: true,"
+ ]
+]

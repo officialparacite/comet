@@ -20,8 +20,8 @@
  [
   "L3 the grid's paths built at every draw (not kept)",
   "canvas.js",
-  "  let path = GRID_PATHS.get(key);\n  if (path !== undefined) return path;\n",
-  "  let path = GRID_PATHS.get(key);\n"
+  "  const key = `${p}|${w}|${h}`;\n  let path = GRID_PATHS.get(key);\n  if (path !== undefined) return path;\n",
+  "  const key = `${p}|${w}|${h}`;\n  let path = GRID_PATHS.get(key);\n"
  ],
  [
   "L4 the darker edges' paths built at every draw",
@@ -38,8 +38,8 @@
  [
   "L6 the grid's element at the canvas's corner, not at its first dot",
   "canvas.js",
-  "    return (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(x0).top(y0).w(w).h(h);",
-  "    return (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);"
+  "  const still = (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(x0).top(y0).w(w).h(h);",
+  "  const still = (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);"
  ],
  [
   "L7 a picture taken during a drag, a wheel or a pinch",

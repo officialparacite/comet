@@ -206,8 +206,8 @@
  [
   "the grid's rows off the spots",
   "canvas.js",
-  "y0 = (Math.ceil(v.y / s) * s - v.y) * v.z;",
-  "y0 = (Math.floor(v.y / s) * s - v.y) * v.z;"
+  "iy = Math.ceil(v.y / s);",
+  "iy = Math.floor(v.y / s);"
  ],
  [
   "the grid's gaps too wide",
@@ -218,14 +218,14 @@
  [
   "the grid's dots off center (replanted A2a)",
   "canvas.js",
-  "b = b.move_to(x0 - d / 2, y).line_to(",
-  "b = b.move_to(x0, y).line_to("
+  "b = b.move_to(-d / 2, y).line_to(",
+  "b = b.move_to(0, y).line_to("
  ],
  [
   "the grid stops short",
   "canvas.js",
-  "y <= h + p + d / 2; y += step, rows++)",
-  "y <= h / 2; y += step, rows++)"
+  "y <= h + p + d / 2; y += p, rows++)",
+  "y <= h / 2; y += p, rows++)"
  ],
  [
   "the top edge's gradient upside down",
