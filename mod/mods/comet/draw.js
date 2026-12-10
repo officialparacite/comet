@@ -10,7 +10,7 @@ import {
   FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, touchColor, DID_ICON, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
   TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, mix, alpha, num,
 } from "./look.js";
-import { shown } from "./words.js";
+import { shown, layoutWord } from "./words.js";
 import { touchOrder } from "./layout.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, THIN_W } from "./comets.js";
 
@@ -706,7 +706,7 @@ export function topBar(T, act) {
       .child(svg(ICON.expand).size(icon).text_color(MUTED))
       .on_hover((on, cx) => act.hover({ id: "top-expand", kind: "expand" }, 1, on, cx)).on_click((_e, cx) => act.expand(cx)), side, "top-expand");
   } else {
-    const backLabel = T.backName === "ram" ? "RAM" : T.backName, bw = Math.max(92 * U, textW(fit(backLabel, 13 * U, 120 * U), 13 * U) + 54 * U);
+    const backLabel = layoutWord(T.backName), bw = Math.max(92 * U, textW(fit(backLabel, 13 * U, 120 * U), 13 * U) + 54 * U);
     add(btn("top-back", bw).bg(RAISED).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
       .child(svg(ICON.back).size(16 * U).text_color(FG)).child(div().text_size(13 * U).font_weight(600).text_color(FG).whitespace_nowrap().child(fit(backLabel, 13 * U, 120 * U)))
       .on_hover((on, cx) => act.hover({ id: "top-back", kind: "back" }, 1, on, cx)).on_click((_e, cx) => act.back(cx)), bw);

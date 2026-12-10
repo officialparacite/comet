@@ -44,7 +44,7 @@ export const KEYS = [
   { keys: ["i"], does: "inspector", bar: null, form: "both", mouse: "the Inspector's button in the top bar" },
   { keys: ["|"], does: "dockMenu", bar: null, form: "both", mouse: "the dock button" },
   { keys: ["@"], does: "markList", bar: ["@", "mark"], form: "both", mouse: "a click on the mark chip" },
-  { keys: ["q"], does: "back", bar: ["q", "back"], form: "layout", mouse: "\u2190 RAM" },
+  { keys: ["q"], does: "back", bar: ["q", "back"], form: "layout", mouse: "\u2190 CATALYST" },
   { keys: ["q"], does: "giveBack", bar: ["q", "back"], form: "pane", mouse: "a click on the terminal" },
   // (B1) Q closes the marked space, clears the mark and closes the monitor's panes; q keeps the mark.
   { keys: ["Q"], does: "close", bar: ["Q", "close"], form: "both", mouse: "the \u2715" },
@@ -55,7 +55,7 @@ export const KEYS = [
 ];
 // Keys that aren't the monitor's (the prefix mod's: Herdr's own binding). (^b M isn't listed on the hint line: q does
 // the same in the monitor.)
-export const ALSO = [{ keys: ["^b M"], does: "back", bar: null, form: "layout", mouse: "\u2190 RAM" }, { keys: ["^b M"], does: "layoutForm", bar: null, form: "pane", mouse: "\u2922 in the pane's top bar" }];
+export const ALSO = [{ keys: ["^b M"], does: "back", bar: null, form: "layout", mouse: "\u2190 CATALYST" }, { keys: ["^b M"], does: "layoutForm", bar: null, form: "pane", mouse: "\u2922 in the pane's top bar" }];
 
 const on = (x, form) => x.form === "both" || x.form === form;
 // The entry KEY (a whole chord: "g s") runs in FORM ("layout" or "pane"), or null.

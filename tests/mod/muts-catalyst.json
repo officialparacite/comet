@@ -1,0 +1,62 @@
+[
+ [
+  "comment only (must survive)",
+  "words.js",
+  "// A layout's name on screen: the ram layout is CATALYST, as its own strip says",
+  "// A layout's name on the screen: the ram layout is CATALYST, as its own strip says"
+ ],
+ [
+  "layoutWord says RAM again",
+  "words.js",
+  "export const layoutWord = name => (name === \"ram\" ? \"CATALYST\" : String(name ?? \"\"));",
+  "export const layoutWord = name => (name === \"ram\" ? \"RAM\" : String(name ?? \"\"));"
+ ],
+ [
+  "layoutWord names every layout CATALYST",
+  "words.js",
+  "export const layoutWord = name => (name === \"ram\" ? \"CATALYST\" : String(name ?? \"\"));",
+  "export const layoutWord = name => \"CATALYST\";"
+ ],
+ [
+  "the back button names the layout raw",
+  "draw.js",
+  "const backLabel = layoutWord(T.backName), bw",
+  "const backLabel = String(T.backName), bw"
+ ],
+ [
+  "the close button's hint names the layout raw",
+  "main.js",
+  "\\u2190 ${layoutWord(this.backTo())} and ${this.k(\"back\")} keep it",
+  "\\u2190 ${this.backTo()} and ${this.k(\"back\")} keep it"
+ ],
+ [
+  "the back button's hint names the layout raw",
+  "main.js",
+  "text: `Back to ${layoutWord(this.backTo())}`",
+  "text: `Back to ${this.backTo()}`"
+ ],
+ [
+  "q's mouse words say RAM",
+  "keys.js",
+  "{ keys: [\"q\"], does: \"back\", bar: [\"q\", \"back\"], form: \"layout\", mouse: \"\\u2190 CATALYST\" }",
+  "{ keys: [\"q\"], does: \"back\", bar: [\"q\", \"back\"], form: \"layout\", mouse: \"\\u2190 RAM\" }"
+ ],
+ [
+  "^b M's mouse words say RAM",
+  "keys.js",
+  "export const ALSO = [{ keys: [\"^b M\"], does: \"back\", bar: null, form: \"layout\", mouse: \"\\u2190 CATALYST\" }",
+  "export const ALSO = [{ keys: [\"^b M\"], does: \"back\", bar: null, form: \"layout\", mouse: \"\\u2190 RAM\" }"
+ ],
+ [
+  "a closed pane's hint says RAM's icon",
+  "engine.js",
+  "(its ✕, Q, or CATALYST's comet icon) and this pane",
+  "(its ✕, Q, or RAM's icon) and this pane"
+ ],
+ [
+  "a lone pane's hint says RAM's icon",
+  "engine.js",
+  "(its ✕, Q, or CATALYST's comet icon) · this pane stays",
+  "(its ✕, Q, or RAM's icon) · this pane stays"
+ ]
+]

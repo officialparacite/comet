@@ -29,7 +29,7 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
-import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
+import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
 import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX, headQ } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS } from "./canvas.js";
 import { Hues } from "./hues.js";
@@ -1015,7 +1015,7 @@ export class Monitor {
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · ${this.k("up")} goes up one folder at a time` } : this.nav.partHint(it.path);
       case "close": return this.form === "pane"
         ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)`, click: "close it", key: this.k("close") }
-        : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time) · \u2190 ${this.backTo() === "ram" ? "RAM" : this.backTo()} and ${this.k("back")} keep it`, click: "close it", key: this.k("close") };
+        : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time) · \u2190 ${layoutWord(this.backTo())} and ${this.k("back")} keep it`, click: "close it", key: this.k("close") };
       case "dock": return { text: "Dock where? Beside the terminal you came from, or in another tab or space", click: "choose", key: this.k("dockMenu") };
       case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it", key: this.k("layoutForm") };
       case "nest": return this.nestHint(it.part);
@@ -1051,7 +1051,7 @@ export class Monitor {
           : { text: `Watched all the time: off · ${space} is watched only while this monitor is open`, click: "turn it on", key: this.k("watch") };
       }
       case "gear": return { text: "comet's settings: which events are watched, and the trail's length", click: "open", key: this.k("settings") };
-      case "back": return { text: `Back to ${this.backTo() === "ram" ? "RAM" : this.backTo()}`, click: "go back", key: this.k("back") };
+      case "back": return { text: `Back to ${layoutWord(this.backTo())}`, click: "go back", key: this.k("back") };
       case "band": return { text: `Outside ${space}: files outside the project · ${num(pic?.hidden_reads ?? 0)} reads of the system's own files aren't drawn` };
       case "command": return { text: it.text };
       case "place": return { text: `Now on ${shown(tilde(it.path))}: the map shows it`, click: "pick the comet" };

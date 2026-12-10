@@ -6,6 +6,9 @@ import { DIM, RED, ago, clock, num, timeOfDay, baseName, touchColor } from "./lo
 import { procColor } from "./hues.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
+// A layout's name on screen: the ram layout is CATALYST, as its own strip says (the owner, Dec 10 2026: "The
+// project is called CATALYST right. So it should say that instead"); any other as Herdr names it.
+export const layoutWord = name => (name === "ram" ? "CATALYST" : String(name ?? ""));
 // Control characters (a file name may hold a bell or a newline) drawn as
 // their Unicode pictures, so a name stays on one line and shows them.
 export const shown = s => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, ch => ch === "\u007f" ? "\u2421" : String.fromCharCode(0x2400 + ch.charCodeAt(0)));

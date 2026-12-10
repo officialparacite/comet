@@ -416,7 +416,7 @@ const famSpace = riftSpace();
   await top("top-missed", /^missed 120: the watcher dropped that many events because comet-core fell behind/);
   await top("top-mark", /^Watched all the time: off · rift is watched only while this monitor is open$/, "turn it on  W");
   await top("top-gear", /^comet's settings/, "open  ,");
-  await top("top-back", /^Back to RAM$/, "go back  q");
+  await top("top-back", /^Back to CATALYST$/, "go back  q");
   await top("band", /^Outside rift: files outside the project · 14,920 reads of the system's own files aren't drawn$/);
   // Hues, not families (the owner, Dec 10): another agent's process a hue of its own; a process from outside the space gray, without a trail.
   const L2 = w.monitor().L, col = name => L2.circles.find(c => c.pr.name === name);
@@ -1041,7 +1041,7 @@ const famSpace = riftSpace();
       "the mark chip, the path (the space's folder), the search bar, the kind chips, the whole-space button, missed N, the alerts, the mark, the gear, follow's crosshair, the Inspector's button, the dock button, ← RAM, the ✕");
     assert.equal(text(w.byId("top-alerts")), "1");
     assert.equal(text(w.byId("top-missed")), "missed 120");
-    assert.equal(text(w.byId("top-back")), "RAM");
+    assert.equal(text(w.byId("top-back")), "CATALYST");
     noErrors(w);
   }
   const w = await world({ pics: [CAT] });
@@ -1080,16 +1080,16 @@ const famSpace = riftSpace();
     w.h.ran.length = 0;
     await w.click("top-back");
     assert.deepEqual(w.h.ran.filter(x => x.name === "layout.switch").map(x => x.args), [{ name: want }], `comet.back ${back}: back to ${want}`);
-    assert.equal(text(w.byId("top-back")), want === "ram" ? "RAM" : want, "the button names where it goes");
+    assert.equal(text(w.byId("top-back")), want === "ram" ? "CATALYST" : want, "the button names where it goes (the ram layout as CATALYST, as its strip says)");
     await w.hover("top-back");
-    assert.equal(text(w.byId("hint-text")), `Back to ${want === "ram" ? "RAM" : want}`);
+    assert.equal(text(w.byId("hint-text")), `Back to ${want === "ram" ? "CATALYST" : want}`);
     await w.hover("top-back", false);
     w.h.ran.length = 0;
     await w.command("back");
     assert.deepEqual(w.h.ran.filter(x => x.name === "layout.switch").map(x => x.args), [{ name: want }], "the mod's own back command does the same");
     noErrors(w);
   }
-  pass("← RAM: layout.switch to shared comet.back, or, when it's unset, gone or comet itself, to ram when there's a ram layout, else to main (the button and the hint line name it)");
+  pass("← CATALYST: layout.switch to shared comet.back, or, when it's unset, gone or comet itself, to ram when there's a ram layout, else to main (the button and the hint line name it, the ram layout as CATALYST)");
 }
 
 // ---- folders: a click, l or Enter goes into one, h back up, g s to the space's folder, the path (part M2) ----
@@ -4179,7 +4179,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor();
   await w.hover("top-close");
-  assert(text(w.byId("hint-text")).endsWith("\u2190 RAM and q keep it") && text(w.byId("comet-hint")).endsWith("click  close it  Q"), text(w.byId("comet-hint")));
+  assert(text(w.byId("hint-text")).endsWith("\u2190 CATALYST and q keep it") && text(w.byId("comet-hint")).endsWith("click  close it  Q"), text(w.byId("comet-hint")));
   await w.hover("top-close", false);
   w.h.ran.length = 0;
   const r = await w.key("q", { key_char: "q" });
@@ -10064,6 +10064,28 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(runs >= 1, `the gesture over: it goes on (${runs})`);
   noErrors(w2);
   pass("(F3) review 7's small ones: the touch order whole with a brightness that isn't a number; a drag whose pane went off screen before its release ends at the held picture's timer and the picture is taken; a search pass's ticks wait during a gesture, uncounted, and go on after it");
+}
+
+// ---- (CATALYST) the ram layout named CATALYST on screen (the owner, Dec 10 2026: "also inside comet it says RAM when I
+// ---- want to go back. The project is called CATALYST right. So it should say that instead"): the back button and its
+// ---- hint (re-aimed above), the close button's hint, the keys' mouse words, a closed pane's hints; another layout as
+// ---- Herdr names it.
+{
+  const { words: Wd, keys: K } = await (await import("./harness.mjs")).loadMod();
+  assert(Wd.layoutWord("ram") === "CATALYST" && Wd.layoutWord("traveler") === "traveler" && Wd.layoutWord("main") === "main", "layoutWord: ram is CATALYST, the others as named");
+  const backs = [...K.KEYS, ...K.ALSO].filter(k => k.does === "back");
+  assert(backs.length === 2 && backs.every(k => k.mouse === "\u2190 CATALYST"), `the keys' mouse words for back (${backs.map(k => k.mouse).join(", ")})`);
+  const eng = readFileSync(join(MOD, "engine.js"), "utf8");
+  assert((eng.match(/\(its \u2715, Q, or CATALYST's comet icon\)/g) ?? []).length === 2 && !/\bRAM\b/.test(eng.replace(/\/\/.*$/gm, "")), "a closed pane's hints name CATALYST's comet icon, and no word on screen says RAM");
+  const w = await world({ pics: [FAM], claim: true });
+  await w.hover("top-close");
+  assert(text(w.byId("hint-text")).includes("\u2190 CATALYST and q keep it"), text(w.byId("hint-text")));
+  await w.hover("top-close", false);
+  noErrors(w);
+  const w2 = await world({ pics: [FAM], layouts: ["main", "ram", "comet", "traveler"], shared: { "comet.back": "traveler" } });
+  assert.equal(text(w2.byId("top-back")), "traveler", "another layout as Herdr names it");
+  noErrors(w2);
+  pass("(CATALYST) the ram layout named CATALYST on screen: the back button and its hint, the close button's hint, the keys' mouse words, a closed pane's hints; another layout as Herdr names it");
 }
 
 console.log(`\n${passed} sections passed`);

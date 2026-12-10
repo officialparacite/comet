@@ -72,10 +72,10 @@ export function trouble(code, a = {}, platform = "macos") {
   if (code === "gone") return { line: "This space isn't there any more", sub: "Herdr closed it: close this pane (Herdr's own pane close).",
     hint: "The space this monitor was showing isn't one of Herdr's spaces any more · close this pane with Herdr's own pane close" };
   if (code === "closed") return { line: "This monitor is closed", sub: "Close this pane with Herdr's own pane close.",
-    hint: "The monitor was closed (its ✕, Q, or RAM's icon) and this pane wasn't put here by comet, so it can't close itself · close it with Herdr's own pane close" };
+    hint: "The monitor was closed (its ✕, Q, or CATALYST's comet icon) and this pane wasn't put here by comet, so it can't close itself · close it with Herdr's own pane close" };
   // (A pane comet docked, its space's only pane now: closing it would close the space, so comet leaves it.)
   if (code === "lone") return { line: "This monitor is closed", sub: "This pane is its space's only pane: close it with Herdr's own pane close.",
-    hint: "The monitor was closed (its ✕, Q, or RAM's icon) · this pane stays because it's its space's only pane, and closing it would close the space · close it with Herdr's own pane close" };
+    hint: "The monitor was closed (its ✕, Q, or CATALYST's comet icon) · this pane stays because it's its space's only pane, and closing it would close the space · close it with Herdr's own pane close" };
   if (code === "starting") return { line: "Asking comet-core\u2026", sub: "", hint: "Asking comet-core for the space's picture" };
   if (code === "undrawable") return { line: "comet couldn't draw comet-core's picture", sub: a.message ?? "",
     hint: `comet couldn't draw comet-core's picture (${a.message ?? ""}) · it draws the next one that comes` };
