@@ -8562,10 +8562,15 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // Q in the layout: the marked space closed, the mark cleared, only the panes showing it closed by their ids; alpha's
   // pane stays and still shows alpha. Before that, the layout's @ moving the mark away from beta while beta's panes
   // show it: beta stays open.
-  const panes = [psTerm("pA1", "tbA"), psPane("pA", "tbA"), psTerm("pB1", "tbB"), psPane("pB", "tbB"), psPane("pB2", "tbB"), psTerm("pC1", "tbC")];
-  const rec = { tA: { pane: "pA", space: "spA", beside: "pA1" }, tB: { pane: "pB", space: "spB", beside: "pB1" }, tB2: { pane: "pB2", space: "spB", beside: "pB1" } };
+  // (tX: the record of a pane Herdr no longer has, once in gamma: it shows nothing. pD: alone in delta's only tab,
+  // pointed at beta.)
+  const panes = [psTerm("pA1", "tbA"), psPane("pA", "tbA"), psTerm("pB1", "tbB"), psPane("pB", "tbB"), psPane("pB2", "tbB"), psTerm("pC1", "tbC"), psPane("pD", "tbD")];
+  const rec = { tA: { pane: "pA", space: "spA", beside: "pA1" }, tB: { pane: "pB", space: "spB", beside: "pB1" }, tB2: { pane: "pB2", space: "spB", beside: "pB1" },
+    tX: { pane: "p999", space: "spC", beside: "pC1" }, tD: { pane: "pD", space: "spD", beside: null, point: "spB" } };
   const w = await psWorld({ mark: "spB", panes, rec });
-  const pa = w.pane({ dock: "tA", space: "spA" });
+  w.h.spaces.push(riftSpace({ id: "spD", name: "delta", active: false, folder: "/Users/owner/delta", tabs: [{ id: "tbD", index: 1, name: "1", active: true }] }));
+  w.core.spaces.add("spD");
+  const pa = w.pane({ dock: "tA", space: "spA" }), pd = w.pane({ dock: "tD", space: "spD" });
   await w.all(10); await w.all(600);
   const n0 = w.core.calls.length;
   S.call(w.root, "event", cx => w.monitor().nav.markSpace("spC", "gamma", cx));
@@ -8574,13 +8579,36 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.call(w.root, "event", cx => w.monitor().nav.markSpace("spB", "beta", cx));
   await w.all(10); await w.all(600);
   assert(w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spC") && w.monitor().space?.id === "spB", "(back to beta: gamma, shown nowhere, closed)");
+  // (The owner is in delta, where pD shows beta.)
+  for (const x of w.h.spaces) x.active = x.id === "spD";
+  await w.all(2100); await w.all(10);
+  assert(pd.monitor.space?.id === "spB" && pd.monitor.nav.opened, "(pD shows beta)");
   w.h.ran.length = 0;
   await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.all(10); await w.all(10);
   assert.deepEqual(w.core.calls.slice(n0).filter(c => c[0] === "close"), [["close", "--space", "spC"], ["close", "--space", "spB"]], "Q: the marked space closed");
-  assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["pB", "pB2"], "beta's panes closed by their ids; alpha's left");
-  assert.deepEqual([w.h.shared.get("comet.panes"), w.h.shared.get("comet.mark")], [{ tA: rec.tA }, null], "alpha's pane's record kept; the mark cleared");
+  assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["pB", "pB2"], "beta's panes closed by their ids; alpha's left, and delta's alone in its space");
+  assert.deepEqual([w.h.shared.get("comet.panes"), w.h.shared.get("comet.mark")], [{ tA: rec.tA, tD: { ...rec.tD, closed: true } }, null], "alpha's pane's record kept, delta's lone one kept closed; the mark cleared");
   assert.equal(pa.monitor.space?.id, "spA", "alpha's pane still shows alpha");
+  w.core.push({ ...FAM, seq: FAM.seq + 5 });
+  await w.all(10); await w.all(2100); await w.all(10);
+  assert(pd.monitor.space === null && pd.monitor.state === "none" && !w.core.open.has("spB"), `the lone pane left standing shows nothing, and beta isn't opened again (${pd.monitor.state})`);
+  noErrors(w);
+}
+{
+  // The layout's | beside the terminal you came from, in gamma while beta is marked: the pane sits in gamma, its props
+  // and record name gamma, and it shows gamma.
+  const w = await psWorld({ mark: "spB", rec: {} });
+  w.h.focused = { space: "spC", tab: "tbC", pane: "pC1", terminal: "tpC1", shown: null, agent: null, cwd: "/" };
+  await w.all(600);
+  w.h.ran.length = 0;
+  S.call(w.root, "event", cx => w.monitor().nav.dock(cx));
+  await w.all(60); await w.all(10);
+  const split = w.h.ran.find(x => x.name === "pane.split"), made = w.h.splits.at(-1);
+  assert.deepEqual([split?.args.pane, split?.args.props.space, w.h.shared.get("comet.panes")[split?.args.props.dock]], ["pC1", "spC", { pane: made.pane, space: "spC", beside: "pC1" }], "docked beside gamma's terminal: props and record name gamma");
+  const pc = w.pane({ dock: split.args.props.dock, space: "spC" });
+  await w.all(10);
+  assert.deepEqual([pc.monitor.space?.id, w.monitor().space?.id], ["spC", "spB"], "the pane shows gamma; the layout beta, the mark");
   noErrors(w);
   pass("(PS) a docked pane shows its own space: the layout the marked space, each pane the space it sits in, with that space's picture, place and filters; a pane whose space isn't on screen asks nothing, not even open, and catches up at once when shown; @ in a pane shows another space in it alone (its record's point; the mark and the other views stay) and @ with the space it sits in brings it back; | moves a pane to another space, which it then shows, unless @ pointed it elsewhere (its point goes with it); tracking applies to the views of the tracked terminal's space alone, a pane's move clears nothing, a mark moved elsewhere clears it; the layout's Q closes the marked space and only the panes showing it; a space no view shows any more (a pane pointed or moved away, or gone) closed in the engine, one a pane or the mark still shows kept open, also when the mark moves away from it");
 }

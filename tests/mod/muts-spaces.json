@@ -50,7 +50,7 @@
  [
   "S8 a pane's move lets nothing go",
   "main.js",
-  "    if (this.form === \"pane\" && this.space) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);\n",
+  "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);\n",
   ""
  ],
  [
@@ -188,8 +188,8 @@
  [
   "S31 a pane's move clears the track",
   "main.js",
-  "    this.canvas.save();\n    if (this.form === \"pane\" && this.space) this.nav.letGo(",
-  "    this.canvas.save();\n    { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n    if (this.form === \"pane\" && this.space) this.nav.letGo("
+  "    this.canvas.save();\n    // ((PS) To no space:",
+  "    this.canvas.save();\n    { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n    // ((PS) To no space:"
  ],
  [
   "S32 a pane gone closes nothing",
@@ -226,5 +226,11 @@
   "nav.js",
   "    this.saved = null;\n    this.letGone = null;\n  }",
   "    this.saved = null;\n  }"
+ ],
+ [
+  "S38 a pane whose space was closed lets it go again",
+  "main.js",
+  "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(",
+  "    if (this.form === \"pane\" && this.space) this.nav.letGo("
  ]
 ]

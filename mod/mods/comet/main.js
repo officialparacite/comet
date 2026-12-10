@@ -265,7 +265,8 @@ export class Monitor {
     if (!id && this.nav.done && this.form === "pane") return;
     if (this.space && !this.space.missing) this.nav.save();
     this.canvas.save();
-    if (this.form === "pane" && this.space) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);
+    // ((PS) To no space: its record closed by whoever closed that space.)
+    if (this.form === "pane" && this.space && id) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);
     this.gen++;
     this.looping = false;
     this.wake?.();
