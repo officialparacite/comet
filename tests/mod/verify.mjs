@@ -6477,4 +6477,90 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   pass("follow (A2c): F and the crosshair (lit while on, its words on the hint line); off at first; on, the layer glides (a spring on its left and top, none while zooming, back once it settles) and the followed comet comes to the middle; it moves only when the comet's head leaves the middle 50% (screen space: the same travel moves a zoomed-in view, not a zoomed-out one); the picked comet, else the busiest; another busier is followed after 3 s, the followed one ending switches at once; zooming keeps it, a drag past 4 px or a scroll turns it off (said); kept per space with the view ({x, y, z, follow} or {follow} while fitted); a box's pick leaves the view to the follow");
 }
 
+// ---- (merge 3) the parts together with follow (A2c): the Inspector's lines while the layer glides (A2b); the filters
+// ---- (B2, A2b's tracking) decide what's followed; presets (P) leave follow alone; a moved mark (B1) resets it ----
+{
+  const RID = riftSpace().id, VKEY = `comet.view.${RID}.layout`, api = riftSpace({ id: "sp2", name: "api", folder: "/Users/owner/api" });
+  let seq = FAM.seq;
+  const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+  const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+  const w = await world({ spaces: [{ ...riftSpace(), active: true }, { ...api, active: false }], pics: [series((_p, P) => busier(P("cargo"), 40))] });
+  await w.frame(600);
+  const m = w.monitor(), cv = m.canvas, ev = f => S.call(w.root, "event", f);
+  const push = async edit => { w.core.push(series((p, P) => { busier(P("cargo"), 40); edit?.(p, P); })); await w.frame(); return w.frame(10); };
+  const idOf = n => m.L.circles.find(c => c.pr?.name === n)?.id, cOf = id => m.L.circles.find(c => c.id === id), nameOf = id => cOf(id)?.pr?.name;
+  const onMap = () => m.L.circles.filter(c => !c.dim).map(c => c.id);
+  const W = () => cv.w - cv.inspCut();
+  const put = (id, fx, fy, z = cv.v.z) => { const c = cOf(id); return setView(w, { x: c.x - fx * W() / z, y: c.y - fy * cv.h / z, z }); };
+  const CARGO = idOf("cargo");
+  const refollow = async () => { ev(cx => cv.setFollow(false, cx)); ev(cx => cv.setFollow(true, cx)); await w.frame(100); assert.equal(cv.aim, CARGO, "(following cargo, the busiest)"); };
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(100);
+  assert(cv.followOn && cv.aim === CARGO, "(following cargo, the busiest)");
+  // The Inspector's lines while the layer glides: drawn for the view's new place at once (a line's head end where the
+  // head will be when the glide ends) while the layer's springs take the heads there over 350 ms. (Left for the hand
+  // test: whether that jump reads badly; the lines can't glide with Herdr's springs, being paths drawn per view.)
+  const lineOf = () => m.linesDrawn?.find(l => l.id === CARGO);
+  assert(lineOf(), "(cargo's line drawn)");
+  // (Cargo put at 90% across, then a picture: its chase moves the view, the layer gliding.)
+  ev(cx => { const c = cOf(CARGO); cv.set({ x: c.x - 0.9 * W(), y: c.y - 0.5 * cv.h, z: 1 }, cx); });
+  const v0 = { ...cv.v };
+  await push();
+  const v1 = { ...cv.v }, line = lineOf(), c = cOf(CARGO), z = v1.z, layer = w.byId("map-world");
+  assert(v1.x !== v0.x || v1.y !== v0.y, "(the view moves to bring cargo back to the middle)");
+  assert(layer.ops.some(o => o[0] === "spring" && o[1] === "left") && near(opv(layer, "left"), -v1.x * z, 0.01) && near(opv(layer, "top"), -v1.y * z, 0.01), "the layer glides to the new place");
+  const head = v => ({ x: w.mod.look.EDGE + (c.x - v.x) * z, y: w.mod.look.GAP + (c.y - v.y) * z }), d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  const edge = (c.r ?? 8 * U) * w.mod.draw.headQ(c.r ?? 8 * U, Math.max(z, w.mod.canvas.KMIN)) + 2 * U;
+  assert(line && near(d(line.e, head(v1)), edge, 0.5) && d(line.e, head(v0)) > 100, `the lines don't glide: cargo's ends at its head's new place at once (${line && d(line.e, head(v1)).toFixed(1)} px from it, ${line && d(line.e, head(v0)).toFixed(1)} from where its head starts the glide)`);
+  // The filters decide what's followed: a followed comet the search bar, the kind chips, the comet count or tracking
+  // hides (or leaves as a dim head) is followed no longer, at once (not after 3 s), and follow picks only from the
+  // comets on screen.
+  const hidden = what => {
+    const shown = onMap();
+    assert(!shown.includes(CARGO), `(${what}: cargo hidden or dim: ${shown.map(nameOf)})`);
+    assert(cv.aim !== CARGO && (cv.aim == null || shown.includes(cv.aim)), `${what}: cargo followed no longer, the comet followed one on screen (${nameOf(cv.aim) ?? cv.aim})`);
+  };
+  ev(cx => m.filters.setText("nvim", cx)); await push();
+  hidden("the search bar 'nvim'");
+  assert.equal(nameOf(cv.aim), "nvim", "the search bar: nvim, the one on screen, followed at once");
+  ev(cx => m.filters.escape(cx)); await push(); await refollow();
+  const kind = ["gone", "new", "write", "read"].find(k => { ev(cx => m.filters.chip(k, false, cx)); const out = !m.filters.visible(m.pic, m.now())?.procs?.has(CARGO); ev(cx => m.filters.chip(k, false, cx)); return out; });
+  assert(kind, "(a kind chip that hides cargo)");
+  ev(cx => m.filters.chip(kind, false, cx)); await push();
+  hidden(`the kind chip '${kind}' alone`);
+  ev(cx => m.filters.chip(kind, false, cx)); await push(); await refollow();
+  // (The comet count at 1 with rustc the busiest: cargo, where it came from, a dim head.)
+  while (m.filters.count !== 1) ev(cx => m.filters.fewer(cx));
+  await push((_p, P) => busier(P("rustc"), 90));
+  hidden("the comet count at 1");
+  assert.equal(nameOf(cv.aim), "rustc", "the comet count: rustc, the one shown, followed at once");
+  ev(cx => { m.filters.count = null; m.filters.changed(null, cx); }); await push(); await refollow();
+  S.setShared("comet.track", { space: RIFT, terminal: "t2", label: "&2 nvim", at: 5 });
+  await w.frame(); await push();
+  hidden("tracking &2 nvim");
+  assert.equal(nameOf(cv.aim), "nvim", "tracking: nvim, in the tracked terminal, followed at once");
+  S.setShared("comet.track", null); await w.frame(); await push(); await refollow();
+  // Presets (part P) leave follow alone, and follow is in none of them.
+  {
+    const SW = await settingsWin(w);
+    for (const p of ["classic", "space", "calm", "default"]) {
+      await SW.click(`settings-preset-${p}`);
+      await w.frame(); await w.frame(600);
+      assert(cv.followOn && w.h.shared.get(VKEY)?.follow === true && !("follow" in (w.h.shared.get("comet.try") ?? {})), `the preset ${p}: follow still on, kept; comet.try without it`);
+    }
+    await S.closeCopy(SW.win);
+    const src = readFileSync(join(MOD, "settings.js"), "utf8"), presets = src.slice(src.indexOf("export const PRESETS"), src.indexOf("PRESETS_DIR"));
+    assert(presets.length > 100 && !/follow/i.test(presets), "no shipped preset names follow");
+  }
+  // A moved mark (B1) resets follow: the new space's own (nothing kept: off), and back, the old space's (kept: on).
+  S.setShared("comet.mark", { space: "sp2", at: 20 });
+  await w.frame(); await w.frame(10); await w.frame(600);
+  assert(!cv.followOn && cv.aim == null, "the mark moved to api: follow off (api keeps none)");
+  S.setShared("comet.mark", { space: RIFT, at: 21 });
+  await w.frame(); await w.frame(10); await w.frame(600);
+  assert(cv.followOn, "the mark back on rift: its follow, kept with its view, on again");
+  noErrors(w);
+  pass("(merge 3) the parts together with follow: the Inspector's lines are drawn for the view's new place at once while the layer glides (their head ends don't glide); the search bar, a kind chip, the comet count and tracking each stop following a comet they hide, follow taking one on screen at once; presets leave follow on and name it nowhere; a moved mark resets it to the new space's own");
+}
+
 console.log(`\n${passed} sections passed`);
