@@ -34,9 +34,9 @@ import { placeOf, keptOf, boundsOf, dragged, freeOf, nearestEdge, sideFacing, un
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS } from "./canvas.js";
 import { Hues } from "./hues.js";
-import { tries, familyOf, tryOn, fadeOf } from "./comets.js";
+import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
-import { SettingsWindow, openSettings, TRY_ROWS, TRY_KEYS, VIEW_ROWS, PRESETS, FADE_KEY, FADES, same } from "./settings.js";
+import { SettingsWindow, openSettings, TRY_ROWS, TRY_KEYS, VIEW_ROWS, PRESETS, FADE_KEY, FADES, same, WIDTH_ROW, trailWidth, setTrailWidth } from "./settings.js";
 import { TICKS, ticksOf, DEFAULTS } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
@@ -73,14 +73,14 @@ export const KB_BACK = "comet.kb";
 // `comet-core always` again only when it changes.
 export const ALWAYS_AT = "comet.always.at";
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
-// (LM1) The Look menu's items, in order (the owner's "I'm good with the suggestions", Dec 10 ~19:05): the trails' Try
-// switches, Trail style and Trail fade, Moving dots, the other Try switches, the presets. TRY: a Try switch's key (shared
-// comet.try); ENGINE: a comet-core setting (its command's name). (Room for one more: a menu taller than its room shows
-// the rows that fit and scrolls.)
+// (LM1) The Look menu's items, in order (the owner's "I'm good with the suggestions", Dec 10 ~19:05): (G1) the Trail
+// width and Glow, Trail style and Trail fade, Moving dots, the other Try switches, the presets. TRY: a Try switch's key
+// (shared comet.try); ENGINE: a comet-core setting (its command's name). (Room for one more: a menu taller than its room
+// shows the rows that fit and scrolls.)
 export const LOOK = [
-  { id: "thin", kind: "switch", try: "thin", label: "Thin trails" },
-  { id: "thick", kind: "switch", try: "thick", label: "Thick tails (with Thin trails off)" },
-  { id: "glow", kind: "switch", try: "glow", label: "Glow (with Thin trails off)" },
+  // ((G1) Trail width, one choice: thin, thick or tapered (shared comet.try.width; settings.js trailWidth).)
+  { id: "width", kind: "choice", width: true, label: "Trail width" },
+  { id: "glow", kind: "switch", try: "glow", label: "Glow" },
   { id: "trail-style", kind: "choice", engine: "trail-style", label: "Trail style" },
   { id: "trail-fade", kind: "steps", label: "Trail fade" },
   { id: "grid-motion", kind: "switch", engine: "grid-motion", label: "Moving dots" },
@@ -1423,10 +1423,11 @@ export class Monitor {
     L.at = Math.max(L.from, Math.min(L.from + fit - 1, L.at));
     this.lookPart.set_props({ key: this.pk });
   }
-  // The values the presets are compared with: comet-core's view settings as this copy has them, the Try switches, the ticks.
+  // The values the presets are compared with: comet-core's view settings as this copy has them, the Try switches ((G1)
+  // and the Trail width), the ticks.
   lookCurrent() {
     const t = objOf(shared(TRY));
-    return { settings: { ...DEFAULTS, ...(this.filters.settings ?? {}) }, try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks: ticksOf(shared(TICKS)) };
+    return { settings: { ...DEFAULTS, ...(this.filters.settings ?? {}) }, try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) }, ticks: ticksOf(shared(TICKS)) };
   }
   // The preset the values are now (null: custom).
   lookPresetNow() {
@@ -1439,6 +1440,7 @@ export class Monitor {
     return LOOK.map(x => {
       if (x.try) return { ...x, on: tryOn(t, x.try) };
       if (x.id === "grid-motion") return { ...x, on: s.grid_motion === true };
+      if (x.width) return { ...x, options: WIDTH_ROW.options.map(([v, word]) => [v, word]), value: trailWidth() };
       if (x.id === "trail-style") return { ...x, options: [["lines", "lines"], ["dots", "dots"]], value: s.trail_style === "dots" ? "dots" : "lines" };
       if (x.id === "trail-fade") return { ...x, value: `${Math.round(f * 100)}%`, less: fi > 0, more: fi < FADES.length - 1 };
       return { ...x, options: PRESETS.map(p => ({ name: p.name, on: p === pnow })), custom: !pnow };
@@ -1457,7 +1459,8 @@ export class Monitor {
     } else if (it.kind === "choice") {
       const vs = it.options.map(o => o[0]), at = vs.indexOf(it.value);
       const v = vs.includes(how) ? how : how === "less" ? vs[Math.max(0, at - 1)] : how === "more" ? vs[Math.min(vs.length - 1, at + 1)] : vs[(at + 1) % vs.length];
-      if (v !== it.value) this.lookEngine([it.engine, v], it.label, cx);
+      if (v !== it.value && it.width) { setTrailWidth(v); this.lookShown(cx); }
+      else if (v !== it.value) this.lookEngine([it.engine, v], it.label, cx);
     } else if (it.kind === "steps") {
       const fi = FADES.indexOf(fadeOf(shared(FADE_KEY))), to = how === "less" ? fi - 1 : how === "more" ? fi + 1 : how === "switch" ? (fi + 1) % FADES.length : fi;
       if (to >= 0 && to < FADES.length && to !== fi) { setShared(FADE_KEY, FADES[to]); this.lookShown(cx); }
@@ -1505,8 +1508,9 @@ export class Monitor {
   lookPreset(p, cx) {
     const c = this.lookCurrent(), cmds = VIEW_ROWS.filter(v => p.settings[v.field] !== c.settings[v.field]).map(v => [v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     const local = cx => {
-      const t = objOf(shared(TRY));
-      if (TRY_KEYS.some(k => tryOn(t, k) !== p.try[k])) setShared(TRY, { ...t, ...p.try });
+      // ((G1) Its Trail width too, even when it's all that differs.)
+      const t = objOf(shared(TRY)), width = widthOf(p.try);
+      if (TRY_KEYS.some(k => tryOn(t, k) !== p.try[k]) || widthOf(t) !== width) setShared(TRY, { ...t, ...p.try, width });
       const want = ticksOf(p.ticks), had = ticksOf(shared(TICKS));
       if (["start", "feed", "tick_s"].some(k => want[k] !== had[k])) setShared(TICKS, want);
       if (fadeOf(p.fade) !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, fadeOf(p.fade));
@@ -1533,6 +1537,7 @@ export class Monitor {
     const flip = it.on ? "switch it off" : "switch it on";
     if (it.try) return { text: `${TRY_WORDS[it.try].title}: ${TRY_WORDS[it.try].about}`, click: flip };
     if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
+    if (it.kind === "choice" && it.width) { const vs = it.options.map(o => o[0]); return { text: `${WIDTH_ROW.title}: ${WIDTH_ROW.about}`, click: vs[(vs.indexOf(it.value) + 1) % vs.length] }; }
     if (it.kind === "choice") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: it.value === "lines" ? "dots" : "lines" };
     if (it.kind === "steps") return { text: `Trail fade ${it.value}: how much dimmer each older stretch of a trail is than the one after it, so its newest moves stand out \u00b7 \u2190 less, \u2192 more` };
     const now = it.options.find(o => o.on)?.name;

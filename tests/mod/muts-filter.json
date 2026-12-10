@@ -79,5 +79,5 @@
   ["T1 own off ignored", "view.js", "const outs = on ? (pic.outside ?? []).filter(e => e && typeof e.path === \"string\" && !e.sensitive && !allAlertPaths.has(e.path)) : [];", "const outs = (pic.outside ?? []).filter(e => e && typeof e.path === \"string\" && !e.sensitive && !allAlertPaths.has(e.path));"],
   ["T2 a switch writes every key", "settings.js", "act: _cx => setShared(TRY, { ...now, [key]: !on })", "act: _cx => setShared(TRY, Object.fromEntries(TRY_ROWS.map(([k]) => [k, k === key ? !on : now[k] !== false])))"],
   ["T3 a missing key read as off (window)", "settings.js", "on = tryOn(now, key);", "on = now[key] === true;"],
-  ["T5 a missing key read as off (monitor)", "comets.js", "export const tries = v => Object.fromEntries(TRY.map(k => [k, tryOn(v, k)]));", "export const tries = v => Object.fromEntries(TRY.map(k => [k, Boolean(v && v[k] === true)]));"]
+  ["T5 a missing key read as off (monitor)", "comets.js", "export const tries = v => ({ ...Object.fromEntries(TRY.map(k => [k, tryOn(v, k)])), width: widthOf(v) });", "export const tries = v => ({ ...Object.fromEntries(TRY.map(k => [k, Boolean(v && v[k] === true)])), width: widthOf(v) });"]
 ]

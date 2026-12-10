@@ -44,20 +44,20 @@
  [
   "U13 thick tails never made (the switch ignored)",
   "comets.js",
-  "tailOf(pts, w, T.thick, T.glow, T.thin, fade)",
-  "tailOf(pts, w, false, T.glow, T.thin, fade)"
+  "tailOf(pts, w, true, Boolean(T.glow), width !== \"tapered\", fade)",
+  "tailOf(pts, w, false, Boolean(T.glow), width !== \"tapered\", fade)"
  ],
  [
   "U14 no floor on screen",
   "draw.js",
-  "if (!thick || b.wmin * z >= THICK_MIN) for",
-  "if (true) for"
+  "zoomed(b.poly, z, THICK_MIN, b.wmin * z >= THICK_MIN)",
+  "zoomed(b.poly, z, THICK_MIN, true)"
  ],
  [
   "U15 the floor skipped by the band's width in layout px",
   "draw.js",
-  "if (!thick || b.wmin * z >= THICK_MIN) for",
-  "if (!thick || b.wmin >= THICK_MIN) for"
+  "zoomed(b.poly, z, THICK_MIN, b.wmin * z >= THICK_MIN)",
+  "zoomed(b.poly, z, THICK_MIN, b.wmin >= THICK_MIN)"
  ],
  [
   "U16 a thick tail holds too little of its width",
@@ -170,14 +170,14 @@
  [
   "U35 (glow) no glow ring",
   "comets.js",
-  "  if (glow && m >= 2) {",
-  "  if (false && m >= 2) {"
+  "    if (glow) band.glow = [widened(f, GLOW_W), widened(f, GLOW_W2)];",
+  "    if (false) band.glow = [widened(f, GLOW_W), widened(f, GLOW_W2)];"
  ],
  [
   "U36 (glow) as wide as the tail",
   "comets.js",
-  "export const GLOW_W = 2.4, GLOW_O = 0.16;",
-  "export const GLOW_W = 1, GLOW_O = 0.16;"
+  "export const GLOW_W = 2.4, GLOW_W2 = 1.6, GLOW_O = 0.22, HALO = [10, 5];",
+  "export const GLOW_W = 1, GLOW_W2 = 1, GLOW_O = 0.22, HALO = [10, 5];"
  ],
  [
   "U37 (glow) on at first",
@@ -188,20 +188,20 @@
  [
   "U38 (glow) a new picture's same tail builds its glow again",
   "draw.js",
-  "        if (og && og.z === z && samePoints(before.glow, ring)) g = og;",
-  "        if (false) g = og;"
+  "if (b.glow && !m.g) m.g =",
+  "if (b.glow) m.g ="
  ],
  [
   "U40 (glow) Classic leaves it on",
   "settings.js",
-  "\"lines\", \"thin\", \"thick\", \"glow\"]),",
-  "\"lines\", \"thin\", \"thick\"]),"
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"glow\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\"]"
  ],
  [
   "U41 (glow) as bright as its band",
   "comets.js",
-  "export const GLOW_W = 2.4, GLOW_O = 0.16;",
-  "export const GLOW_W = 2.4, GLOW_O = 1;"
+  "export const GLOW_W = 2.4, GLOW_W2 = 1.6, GLOW_O = 0.22, HALO = [10, 5];",
+  "export const GLOW_W = 2.4, GLOW_W2 = 1.6, GLOW_O = 1, HALO = [10, 5];"
  ],
  [
   "U43 (wide pane) no pane is wide enough",

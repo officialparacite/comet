@@ -3,9 +3,10 @@
 // touched. Worked out once a picture (layout.js), in layout px; draw.js only builds. Plain math: no Herdr calls.
 // - Size shows the generation: an agent or a terminal's shell is big, the commands it runs smaller, their
 //   helpers smaller still, down to a minimum (the mockup's HEAD_R and TAIL_W).
-// - (T1) A tail at first: one thin bright line along the curve below, the same width all along (thinOf; the Try
-//   switch "thin"), (FD) its brightness in the order of the comet's moves: the newest stretch (one move, from one file
-//   to the next) full, each older one Trail fade dimmer (stretchO). With it off, as before:
+// - (T1) A tail at first: one thin bright line along the curve below, the same width all along (thinOf; (G1) Trail
+//   width "thin", or "thick": the same line wider), (FD) its brightness in the order of the comet's moves: the newest
+//   stretch (one move, from one file to the next) full, each older one Trail fade dimmer (stretchO). (G1) Trail width
+//   "tapered", as before:
 // - A tail: solid and tapered along a centripetal Catmull-Rom curve through the trail's files in order, widest
 //   and brightest at the head, thinning and fading with distance from it (not by a jump's share: that made long
 //   jumps thick). Herdr fills one color a path, so a tail is a few bands, each one polygon (add_polygon: one
@@ -76,7 +77,7 @@ function backDist(d) {
 }
 /** The width and brightness of a tail at distance S back from its head (W its width at the head). */
 export const widthAt = (s, w) => W_OLD + (w - W_OLD) * Math.exp(-s / W_FALL);
-// (U1) Thick tails (the Try switch "thick", on at first; the owner: "only some comets have thick trails like the
+// (U1) Thick tails ((G1) Trail width "tapered"; the owner: "only some comets have thick trails like the
 // mockup-comets png others are still appearing like lines"): a tail keeps near its head's width for most of its
 // length, THICK_HOLD of it (down to THICK_MID of the width there), and tapers only after, smoothly, to THICK_END of
 // it at its oldest end; on screen never thinner than THICK_MIN px at any zoom (draw.js tailsContent).
@@ -89,11 +90,21 @@ export function thickAt(s, total, w) {
   return w * (THICK_MID + (THICK_END - THICK_MID) * e);
 }
 export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
-// (T1) Thin trails (the Try switch "thin", on at first; the owner, Dec 10 2026: "thick line trails don't look good.
+// (T1) Thin trails ((G1) Trail width "thin", the default; the owner, Dec 10 2026: "thick line trails don't look good.
 // let's have the simple bright thin line"): a tail is one line along its curve, THIN_W px on screen at any zoom (a
 // launch arc is ARC_W, the Inspector's lines 1 px: both thinner), drawn as strokes end to end (Herdr strokes one color
 // a path, so the brightness steps from one to the next).
 export const THIN_W = 2;
+// (G1) Trail width, one choice in shared comet.try.width (the owner, Dec 10 2026: "A person can't have both at the same
+// time so the setting should be like I can only choose one ... Also for thick trails, the trail coming from comet should
+// also be thick"): "thin", the line THIN_W px on screen; "thick", the same line THICK_W px (2.5 times: the same fade by
+// stretch, its round joins as wide), every comet's; "tapered", the solid bands, held then tapered (thickAt). Anything
+// else (missing, or the old thin and thick switches) reads as WIDTH. widthOf reads comet.try's value or a tries() one;
+// lineW: the line's width on screen for it (draw.js; the layout's geometry is the same for thin and thick).
+export const THICK_W = 2.5 * THIN_W;
+export const WIDTHS = ["thin", "thick", "tapered"], WIDTH = "thin";
+export const widthOf = t => t && typeof t === "object" && WIDTHS.includes(t.width) ? t.width : WIDTH;
+export const lineW = t => widthOf(t) === "thick" ? THICK_W : THIN_W;
 // (FD) A trail's brightness in the order of its moves (the owner, Dec 10 2026: "brightness of comet lines should be in
 // order. The recent glows brighter in comparison. there should be visible decay difference. And obviously I can adjust
 // this in setttings"): a stretch is one move of the comet, from one of its files to the next. The newest, ending at its
@@ -175,8 +186,10 @@ function thinOf(dense, back, stretches, fade) {
  * ([{poly, o, s0}]: one filled polygon each, poly its points flat (a Float64Array, x and y in turn: one object a
  * band for the heap a garbage collection walks, not one a point), o its brightness, s0 its distance from the head),
  * and the curve itself (dense). A tail of one point has none. (T1) THIN: no bands, its `line` instead (thinOf:
- * thin strokes; THICK and GLOW do nothing then). (FD) Its stretches' ends as distances back from the head (`steps`,
- * ascending: where each older stretch starts) and the FADE its line's brightness and the dots' take (stretchO).
+ * strokes; THICK and GLOW do nothing here then: (G1) the line's width and its glow are draw.js's, on screen). (FD) Its
+ * stretches' ends as distances back from the head (`steps`, ascending: where each older stretch starts) and the FADE
+ * its line's brightness and the dots' take (stretchO). (G1) GLOW with the bands: each band's `glow`, two rings about
+ * its middle (GLOW_W and GLOW_W2 times as wide), and the tail's `glow` true.
  */
 export function tailOf(points, w, thick = false, glow = false, thin = false, fade = FADE) {
   // (Smoothed where it's wide and bright: the last FAR_PX back from the head, as straight lines from the
@@ -221,7 +234,9 @@ export function tailOf(points, w, thick = false, glow = false, thin = false, fad
     const f = new Float64Array(4 * c);
     for (let i = lo, j = 0; i <= hi; i++, j++) { f[2 * j] = LX[i]; f[2 * j + 1] = LY[i]; }
     for (let i = hi, j = c; i >= lo; i--, j++) { f[2 * j] = RX[i]; f[2 * j + 1] = RY[i]; }
-    bands.push({ poly: f, o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2), s0: BANDS[k], wmin: least });
+    const band = { poly: f, o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2), s0: BANDS[k], wmin: least };
+    if (glow) band.glow = [widened(f, GLOW_W), widened(f, GLOW_W2)];
+    bands.push(band);
   };
   for (let i = m - 1; i >= 0; i--) {
     const hw = (thick ? thickAt(PS[i], total, w) : widthAt(PS[i], w)) / 2;
@@ -230,24 +245,24 @@ export function tailOf(points, w, thick = false, glow = false, thin = false, fad
     if (k + 1 < BANDS.length && PS[i] >= BANDS[k + 1] - 1e-9 && i > 0) { done(i); k++; hi = i; least = 2 * hw; }
   }
   done(0);
-  // (U1) Its glow (the Try switch "glow"): the whole tail's outline GLOW_W times as wide about its middle, one ring
-  // (its left side from the oldest end to the head, back down its right), flat as the bands are.
-  let ring = null;
-  if (glow && m >= 2) {
-    ring = new Float64Array(4 * m);
-    for (let i = 0; i < m; i++) {
-      const lx = LX[i], ly = LY[i], rx = RX[i], ry = RY[i], mx = (lx + rx) / 2, my = (ly + ry) / 2, j = 2 * m - 1 - i;
-      ring[2 * i] = mx + (lx - mx) * GLOW_W; ring[2 * i + 1] = my + (ly - my) * GLOW_W;
-      ring[2 * j] = mx + (rx - mx) * GLOW_W; ring[2 * j + 1] = my + (ry - my) * GLOW_W;
-    }
+  return { bands, dense, len: total, glow: glow && bands.length ? true : null, steps, fade };
+}
+// (G1) A band's ring F (up its left side, back down its right: point I faces point N-1-I across the tail) S times as
+// wide about its middle, flat as the band is.
+function widened(f, s) {
+  const n = f.length >> 1, g = new Float64Array(f.length);
+  for (let i = 0, j = n - 1; i <= j; i++, j--) {
+    const mx = (f[2 * i] + f[2 * j]) / 2, my = (f[2 * i + 1] + f[2 * j + 1]) / 2;
+    g[2 * i] = mx + (f[2 * i] - mx) * s; g[2 * i + 1] = my + (f[2 * i + 1] - my) * s;
+    g[2 * j] = mx + (f[2 * j] - mx) * s; g[2 * j + 1] = my + (f[2 * j + 1] - my) * s;
   }
-  return { bands, dense, len: total, glow: ring, steps, fade };
+  return g;
 }
 // (P2) A comet's tail kept between pictures. Most comets don't move from one picture to the next (a recorded scene: none
 // moved in 65 of 113 pairs in a row), yet every new layout built every tail again: on a 300-comet build about a third of
 // the layout's time, and garbage for the collector. lay() hands on the tail of the same comet in the layout before (its
 // BEFORE: the same copy's, main.js take() and relayout()) when everything tailOf makes it from is the same as then: its
-// points (layout px, each the same number), its width, the Try switches tailOf reads (thick, glow, thin: on or off) and
+// points (layout px, each the same number), its width, the Try switches tailOf reads ((G1) Trail width and glow) and
 // the Trail fade. The same object, so draw.js finds its built paths at once (BAND_PATHS); anything else changed, it's
 // built again. MADE: what each tail was made from, as tailOf was given it (the points' numbers copied).
 const MADE = new WeakMap();
@@ -256,21 +271,25 @@ const sameNum = (a, b) => a === b && (a !== 0 || 1 / a === 1 / b);
  * fade FADE, exactly; else null. */
 export function keptTail(o, pts, w, T, fade) {
   const m = o ? MADE.get(o) : undefined;
-  if (!m || m.thick !== Boolean(T.thick) || m.glow !== Boolean(T.glow) || m.thin !== Boolean(T.thin) || !sameNum(m.w, w) || !sameNum(m.fade, fade) || m.xy.length !== 2 * pts.length) return null;
+  if (!m || m.width !== widthOf(T) || m.glow !== Boolean(T.glow) || !sameNum(m.w, w) || !sameNum(m.fade, fade) || m.xy.length !== 2 * pts.length) return null;
   const xy = m.xy;
   for (let i = 0; i < pts.length; i++) if (!sameNum(xy[2 * i], pts[i].x) || !sameNum(xy[2 * i + 1], pts[i].y)) return null;
   return o;
 }
-/** (P2) tailOf's tail through PTS, W wide, with the Try switches T and fade FADE, and what it was made from kept. */
+/** (P2) tailOf's tail through PTS, W wide, with the Try switches T and fade FADE, and what it was made from kept. (G1)
+ * Trail width "tapered": the bands, held then tapered; else the line (thin or thick: draw.js's width). */
 export function tailMade(pts, w, T, fade) {
-  const t = tailOf(pts, w, T.thick, T.glow, T.thin, fade), xy = new Array(2 * pts.length);
+  const width = widthOf(T), t = tailOf(pts, w, true, Boolean(T.glow), width !== "tapered", fade), xy = new Array(2 * pts.length);
   for (let i = 0; i < pts.length; i++) { xy[2 * i] = pts[i].x; xy[2 * i + 1] = pts[i].y; }
-  MADE.set(t, { xy, w, thick: Boolean(T.thick), glow: Boolean(T.glow), thin: Boolean(T.thin), fade });
+  MADE.set(t, { xy, w, width, glow: Boolean(T.glow), fade });
   return t;
 }
-// (U1) The glow round a tail (mockup-comets.png's blurred copies 1.65, 2.4 and 3.4 times as wide at 0.18, 0.09 and 0.05):
-// one band GLOW_W times as wide at GLOW_O of its head's band's brightness, under its bands.
-export const GLOW_W = 2.4, GLOW_O = 0.16;
+// (U1) The glow round a tail (mockup-comets.png's blurred copies 1.65, 2.4 and 3.4 times as wide at 0.18, 0.09 and 0.05).
+// (G1) Made visible (the owner: "it should actually make a visual difference"), for every Trail width: two layers, so
+// it reads soft rather than as a second line, each at GLOW_O of the brightness of the part it's round. The bands: each
+// band's two rings GLOW_W and GLOW_W2 times as wide, under the bands. The line (draw.js): each piece's two strokes
+// HALO px wider than the line on screen (12 and 7 round a thin one), and their round joins, under the line.
+export const GLOW_W = 2.4, GLOW_W2 = 1.6, GLOW_O = 0.22, HALO = [10, 5];
 /** The dots option: dots every DOT_GAP back from the head along DENSE, growing toward it (W the tail's width
  * at the head): [{x, y, r, o}], the head's first. (FD) TAIL (tailOf's) given: each dot as bright as the stretch it's on
  * (a dot on a file the newer one's); else fading with distance (opacityAt). */
@@ -312,15 +331,15 @@ export function isRoot(pr, byId) {
 // pointing or picking dims nothing), rest (off: idle agents stay on their last file), own (part B2's), sizes
 // (off: all comets one size).
 // (A2b) lines: the lines from the Inspector's comet list to the comets (main.js linePlan; the settings window's row is part P's).
-// (U1) thick: thick tails (thickAt; off: they thin from the head, widthAt).
-// (U1) glow: a soft glow round each tail (tailOf's glow, GLOW_W and GLOW_O); the one switch off at first (TRY_OFF: on
-// f2000 at fit it took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
-// (T1) thin: thin trails (thinOf: one thin bright line a tail); on, thick and glow do nothing (off: the bands as before).
-export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick", "glow"];
+// (U1) glow: a soft glow round each tail (GLOW_W, GLOW_W2, HALO and GLOW_O; (G1) every Trail width); the one switch off
+// at first (TRY_OFF: on f2000 at fit it took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
+// (G1) Not a switch: comet.try.width, the Trail width (widthOf: thin, thick or tapered), in tries()'s `width`.
+export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "glow"];
 export const TRY_OFF = ["glow"];
 /** Whether Try switch K is on in shared comet.try's value T: a missing key on, but TRY_OFF's off. */
 export const tryOn = (t, k) => { const v = t && typeof t === "object" ? t[k] : undefined; return TRY_OFF.includes(k) ? v === true : v !== false; };
-export const tries = v => Object.fromEntries(TRY.map(k => [k, tryOn(v, k)]));
+/** The Try switches in shared comet.try's value V, each on or off, and (G1) its Trail width (`width`, widthOf). */
+export const tries = v => ({ ...Object.fromEntries(TRY.map(k => [k, tryOn(v, k)])), width: widthOf(v) });
 /** With the wrappers switch off: each running wrapper of PIC (touched no file itself; not an agent, a terminal's
  * shell or an agent's own shell; not from outside) that has a descendant with a file → that descendant's last
  * file (the newest one's): the wrapper's comet sits there, without a tail. id → path. */

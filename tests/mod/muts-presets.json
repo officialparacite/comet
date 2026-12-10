@@ -32,8 +32,8 @@
  [
   "P5 Classic keeps family dimming",
   "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"thin\", \"thick\", \"glow\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"lines\", \"thin\", \"thick\", \"glow\"]"
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"glow\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"lines\", \"glow\"]"
  ],
  [
   "P6 no lines row in Try",
@@ -62,13 +62,13 @@
  [
   "P10 comet.try written though none changed",
   "settings.js",
-  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY,",
+  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k]) || widthOf(now) !== widthOf(p.try)) setShared(TRY,",
   "setShared(TRY,"
  ],
  [
   "P11 a preset leaves the Try switches",
   "settings.js",
-  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY, { ...now, ...p.try });",
+  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k]) || widthOf(now) !== widthOf(p.try)) setShared(TRY, { ...now, ...p.try, width: widthOf(p.try) });",
   ""
  ],
  [
@@ -80,8 +80,8 @@
  [
   "P13 Try switches not compared",
   "settings.js",
-  " && TRY_KEYS.every(k => p.try[k] === c.try[k])\n",
-  "\n"
+  " && TRY_KEYS.every(k => p.try[k] === c.try[k]) && widthOf(p.try) === widthOf(c.try)\n",
+  " && widthOf(p.try) === widthOf(c.try)\n"
  ],
  [
   "P14 view settings not compared",
@@ -182,8 +182,8 @@
  [
   "P30 a Try switch the file doesn't name off",
   "settings.js",
-  "try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks",
-  "try: Object.fromEntries(TRY_KEYS.map(k => [k, t[k] === true])), ticks"
+  "try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) }, ticks",
+  "try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, t[k] === true])), width: widthOf(t) }, ticks"
  ],
  [
   "P31 saved ones matched before the shipped",
@@ -206,8 +206,8 @@
  [
   "P34 Classic keeps the Inspector's lines",
   "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"thin\", \"thick\", \"glow\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"thin\", \"thick\", \"glow\"]"
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"glow\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"glow\"]"
  ],
  [
   "P35 Esc's binding never made",

@@ -2,8 +2,8 @@
  [
   "comment only (must survive)",
   "comets.js",
-  "// (T1) thin: thin trails (thinOf: one thin bright line a tail); on, thick and glow do nothing (off: the bands as before).",
-  "// (T1) thin: thin trails (thinOf: one thin bright line per tail); on, thick and glow do nothing (off: the bands as before)."
+  "// (G1) Not a switch: comet.try.width, the Trail width",
+  "// (G1) Not a switch: comet.try.width, that is the Trail width"
  ],
  [
   "T1 thin trails off at first",
@@ -14,14 +14,14 @@
  [
   "T2 no thin switch (not a Try key)",
   "comets.js",
-  "\"lines\", \"thin\", \"thick\", \"glow\"];",
-  "\"lines\", \"thick\", \"glow\"];"
+  "export const WIDTHS = [\"thin\", \"thick\", \"tapered\"], WIDTH = \"thin\";",
+  "export const WIDTHS = [\"thick\", \"tapered\"], WIDTH = \"thin\";"
  ],
  [
   "T3 the layout ignores the switch",
   "comets.js",
-  "tailOf(pts, w, T.thick, T.glow, T.thin, fade)",
-  "tailOf(pts, w, T.thick, T.glow, false, fade)"
+  "tailOf(pts, w, true, Boolean(T.glow), width !== \"tapered\", fade)",
+  "tailOf(pts, w, true, Boolean(T.glow), false, fade)"
  ],
  [
   "T4 tailOf makes bands too when thin",
@@ -32,8 +32,8 @@
  [
   "T5 the line's width grows with the zoom",
   "draw.js",
-  "            m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build(), j };",
-  "            m = { z, p: PathBuilder.stroke(THIN_W * Math.max(1, z)).add_polygon(q, false).build(), j };"
+  "m = { z, w: lw, p: PathBuilder.stroke(lw).add_polygon(q, false).build(),",
+  "m = { z, w: lw, p: PathBuilder.stroke(lw * Math.max(1, z)).add_polygon(q, false).build(),"
  ],
  [
   "T6 a thick line (3 px)",
@@ -44,8 +44,8 @@
  [
   "T7 the line filled, not stroked",
   "draw.js",
-  "            m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build(), j };",
-  "            m = { z, p: PathBuilder.fill().add_polygon(q, true).build(), j };"
+  "m = { z, w: lw, p: PathBuilder.stroke(lw).add_polygon(q, false).build(),",
+  "m = { z, w: lw, p: PathBuilder.fill().add_polygon(q, true).build(),"
  ],
  [
   "T8 no fade (every piece the head's brightness)",
@@ -86,20 +86,20 @@
  [
   "T14 a piece's points not at the zoom",
   "draw.js",
-  "            for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n            let j = null;",
-  "            for (let i = 0; i < n; i++) q[i] = [xy[2 * i], xy[2 * i + 1]];\n            let j = null;"
+  "else { const q = zoomed(b.poly, z); m = { z, w: lw,",
+  "else { const q = zoomed(b.poly, 1); m = { z, w: lw,"
  ],
  [
   "T15 a new picture's pieces never take the paths drawn before",
   "draw.js",
-  "          if (om && om.z === z && samePoints(o.poly, b.poly) && (o.join",
-  "          if (false && om && om.z === z && samePoints(o.poly, b.poly) && (o.join"
+  "          if (om && om.z === z && om.w === lw && samePoints(o.poly, b.poly) && (o.join",
+  "          if (false && om && om.z === z && om.w === lw && samePoints(o.poly, b.poly) && (o.join"
  ],
  [
   "T16 a taken-over path at any zoom (the zoom not compared)",
   "draw.js",
-  "          if (om && om.z === z && samePoints(o.poly, b.poly) && (o.join",
-  "          if (om && samePoints(o.poly, b.poly) && (o.join"
+  "          if (om && om.z === z && om.w === lw && samePoints(o.poly, b.poly) && (o.join",
+  "          if (om && om.w === lw && samePoints(o.poly, b.poly) && (o.join"
  ],
  [
   "T17 a thin tail not kept for the next picture",
@@ -110,8 +110,8 @@
  [
   "T18 the lit family not dimming a thin tail",
   "draw.js",
-  "        const bg = pathPaint(c.color, Math.min(1, b.o * f));",
-  "        const bg = pathPaint(c.color, Math.min(1, b.o));"
+  "        const m = ms[k], bg = pathPaint(c.color, Math.min(1, line[k].o * f));",
+  "        const m = ms[k], bg = pathPaint(c.color, Math.min(1, line[k].o));"
  ],
  [
   "T19 the launch arcs as wide as a trail",
@@ -122,26 +122,26 @@
  [
   "T20 no Thin trails row",
   "settings.js",
-  "[\"thin\", \"Thin trails\", ",
-  "[\"thin2\", \"Thin trails\", "
+  "rows.splice(rows.findIndex(r => r.id === \"try-glow\"), 0, { id: \"try-width\",",
+  "rows.splice(rows.findIndex(r => r.id === \"try-glow\"), 0, { id: \"try-width2\","
  ],
  [
   "T21 Thin trails after Glow",
   "settings.js",
-  "  [\"glow\", \"Glow\", \"With Thin trails off: a soft glow round each tail, as in the mockup: one wide faint band under it. Thin trails on hides it.\"],\n];",
-  "  [\"glow\", \"Glow\", \"With Thin trails off: a soft glow round each tail, as in the mockup: one wide faint band under it. Thin trails on hides it.\"],\n  [\"thin\", \"Thin trails\", \"x\"],\n];"
+  "rows.splice(rows.findIndex(r => r.id === \"try-glow\"), 0,",
+  "rows.splice(0, 0,"
  ],
  [
   "T22 Thick tails' words don't say Thin trails hides it",
   "settings.js",
-  "(off: it thins from its head). Thin trails on hides it.",
-  "(off: it thins from its head)."
+  "thick, the same line thicker, every comet's;",
+  "thick, every comet's;"
  ],
  [
   "T23 Classic leaves thin trails on",
   "settings.js",
-  "\"lines\", \"thin\", \"thick\", \"glow\"]),",
-  "\"lines\", \"thick\", \"glow\"]),"
+  "\"lines\", \"glow\"], {}, \"tapered\"),",
+  "\"lines\", \"glow\"], {}, \"thick\"),"
  ],
  [
   "T24 Calm turns thin trails off",

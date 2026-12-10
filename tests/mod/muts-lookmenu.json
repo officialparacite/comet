@@ -19,7 +19,7 @@
  ["L17 custom never lit", "main.js", "custom: !pnow };", "custom: false };"],
  ["L18 the wheel the wrong way", "main.js", "(L.from ?? 0) + (dy < 0 ? 1 : -1)", "(L.from ?? 0) + (dy < 0 ? -1 : 1)"],
  ["L19 the keyboard's row not kept in view", "main.js", "    else if (L.at >= (L.from ?? 0) + fitN) L.from = L.at - fitN + 1;\n", ""],
- ["L20 thick tails without its note", "main.js", "label: \"Thick tails (with Thin trails off)\"", "label: \"Thick tails\""],
+ ["L20 Glow with the old note (with Thin trails off)", "main.js", "label: \"Glow\" }", "label: \"Glow (with Thin trails off)\" }"],
  ["L21 no words for the keyboard's row", "main.js", "const H = top ? this.hintOf(top.it) : this.look ? this.lookHint(LOOK[this.look.at]?.id) : null", "const H = top ? this.hintOf(top.it) : null"],
  ["L22 a new trail style not drawn", "main.js", "if (style !== this.trailStyle) { this.trailStyle = style; this.canvas.redraw({ comets: true }, cx); }", "if (style !== this.trailStyle) { this.trailStyle = style; }"],
  ["L23 moving dots not drawn again", "main.js", "    if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);\n", ""],
