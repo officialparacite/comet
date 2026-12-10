@@ -10960,4 +10960,155 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(U2) a HEAP row let go on a comet pane: the pane follows the window's moves only while RAM's ram.track.drag lasts (120 s at most); over it (anywhere in the pane) an amber outline round its map and \"Let go to track <label> in comet\"; a release over it writes comet.track (another space's: the pane pointed there first, the mark kept), its chip shows; nothing on a release elsewhere, after a move without the button, or once RAM cleared the drag; the keyboard never taken");
 }
 
+// ---- (H2) held while pointed at (the owner, Dec 10 2026, trying the live ticks: "when I'm hovering on a row that row
+// ---- should wait till I let go of the hover. The health can still drop but as long as my mouse is on that it [shouldn't]
+// ---- go away"): a box at 0 ticks stays on the map while the pointer is on an Inspector row naming it or on the box
+// ---- itself, its meter 0 and its hint saying so; its ticks fall as ever; the pointer gone, it goes within a second; fed
+// ---- meanwhile it lives on; no layout for a move of the pointer, nothing shared written ----
+{
+  const V = w0 => w0.mod.view;
+  // The rule itself (view.js): a box named and drawn at the last set stays at 0 ticks; one already gone doesn't come back.
+  {
+    const w = await world({ pics: [CAT] });
+    await w.frame();
+    const v = V(w), T0 = 1_000_000_000, T = { tick_s: 1 };
+    const P = (at, seq, files, procs = []) => ({ at, seq, space: { id: "s1", name: "s1", folder: "/x" }, files, outside: [], procs, alerts: [] });
+    const F1 = (path, n, last, id = "a") => ({ path, did: "read", last, who: [[id, "read", n, last]] });
+    const pr = { id: "a", name: "cat", files: [["x", 1, T0], ["src/a/y", 1, T0]] };
+    const files = [F1("x", 1, T0), F1("z", 1, T0), { path: "src", folder: true }, { path: "src/a", folder: true }, F1("src/a/y", 1, T0), F1("w", 1, T0)];
+    const p = P(T0, 1, files, [pr]), H = new v.Health(), at = (t, point) => v.visibleSet(p, { now: t, ticks: T, health: H, point });
+    at(T0 + 59000, { procs: ["a"] });
+    const s = at(T0 + 61000, { procs: ["a"] });
+    assert(s.boxes.has("x") && s.boxes.has("src/a/y") && !s.ticks.has("x") && s.held.has("x") && s.held.has("src/a/y"), "dead under a comet's row: its boxes stay, held at 0 ticks");
+    assert(!s.boxes.has("z") && !s.held.has("z"), "a box the row doesn't name dies on time");
+    assert.equal(H.level("x", T0 + 61000, 1), 0, "its ticks fell as ever: 0");
+    assert(!s.decaying, "nothing held at 0 is still decaying");
+    const s2 = at(T0 + 62000, null);
+    assert(!s2.boxes.has("x") && !s2.held.size, "the pointer gone: the next set leaves it out");
+    const s3 = at(T0 + 63000, { procs: ["a"] });
+    assert(!s3.boxes.has("x") && !s3.held.size, "back on the row: a box already gone doesn't come back");
+    // A box on the map named by its path, a folder by every box in it; the whole space holds nothing (it keeps every box).
+    const H2 = new v.Health(), b = (t, point, whole = false) => v.visibleSet(p, { now: t, ticks: T, health: H2, point, whole });
+    b(T0 + 59000, { paths: ["w"], under: ["src"] });
+    const s4 = b(T0 + 61000, { paths: ["w"], under: ["src"] });
+    assert(s4.held.has("w") && s4.held.has("src/a/y") && !s4.boxes.has("x") && !s4.boxes.has("z"), "a box on the map and a folder's boxes held; the rest die");
+    assert(!b(T0 + 62000, { paths: ["w"] }, true).held.size, "the whole space: none held (every box stays, dimmed)");
+    // From the whole space back to the touched view, pointed at: the dead ones go with the switch (none held).
+    const s6 = b(T0 + 63000, { paths: ["w"], under: ["src"] });
+    assert(!s6.held.size && !s6.boxes.has("w") && !s6.boxes.has("src/a/y"), "from the whole space to the touched view: the dead ones go, none held");
+    // A folded folder held by a file in it, its meter 0, its words.
+    const H3 = new v.Health();
+    v.visibleSet(p, { now: T0 + 59000, ticks: T, health: H3, point: { procs: ["a"] } });
+    const s5 = v.visibleSet(p, { now: T0 + 61000, ticks: T, health: H3, point: { procs: ["a"] } });
+    const L = w.mod.layout.layout(p, { width: 1400, now: T0 + 61000, nest: 1, visible: s5 }), f = L.cards.find(c => c.path === "src/a");
+    assert(f?.kind === "folded" && f.ticks === 0 && f.bar === 0 && f.held, `folded src/a held at 0 ticks by its file (${f?.kind} ${f?.ticks} ${f?.held})`);
+    const xb = L.boxes.find(q => q.path === "x");
+    assert(xb && xb.ticks === 0 && xb.bar === 0 && xb.held, "a held box: its meter 0");
+    assert(w.mod.words.hintFor(xb, p, T0 + 61000).text.includes("0 ticks left \u00b7 stays while you point at it"), `its words (${w.mod.words.hintFor(xb, p, T0 + 61000).text})`);
+    assert(!L.boxes.find(q => q.path === "w"), "a box not named: gone");
+    noErrors(w);
+  }
+  // In the monitor: a comet's row, a picked comet's file row, the box itself. (Every process running: their rows stay.)
+  const LIVE = JSON.parse(JSON.stringify(CAT));
+  for (const q of LIVE.procs) { q.running = true; delete q.ended; }
+  const w = await world({ pics: [LIVE], shared: { "comet.ticks": { tick_s: 0.25 } }, claim: false, whole: false }), m = w.monitor();
+  await w.frame();
+  const run = f => { S.call(w.root, "event", f); return w.frame(); };
+  let lays = 0;
+  const lay0 = m.canvas.lay.bind(m.canvas);
+  m.canvas.lay = (...a) => { lays++; return lay0(...a); };
+  const writes = () => (w.h.sharedWrites ?? []).length;
+  const ats = () => new Set(m.pic.procs.map(q => q.at).filter(Boolean));
+  const tk = path => m.filters.last.ticks.get(path) ?? 0;
+  const boxAt = path => m.L.byPath.get(path), spotted = id => { try { return Boolean(w.spot(id)); } catch { return false; } };
+  // A comet-list row whose process touched a file box on the map (in view) no comet sits on; another box it doesn't name.
+  const rows = m.D.procs.slice(0, m.D.max);
+  let row = null, X = null;
+  for (const r of rows) {
+    const pr = m.pic.procs.find(q => q.id === r.id);
+    if (!pr?.running) continue;
+    const xs = (pr?.files ?? []).map(f => f[0]).filter(p => boxAt(p)?.kind === "file" && !ats().has(p) && tk(p) > 0 && spotted(boxAt(p).id)).sort((a, b) => tk(a) - tk(b));
+    if (xs.length && (!X || tk(xs[0]) < tk(X))) { row = r; X = xs[0]; }
+  }
+  assert(row && X, "(a comet row naming a file box on the map)");
+  const names = V(w).pointedAt(m.pic, { procs: [row.id] });
+  const Y = [...m.L.boxes, ...m.L.oboxes].filter(q => q.did && !names(q.path) && !ats().has(q.path) && tk(q.path) > 0 && !q.sensitive).map(q => q.path).sort((a, b) => tk(a) - tk(b))[0];
+  assert(Y, "(a box the row doesn't name)");
+  const x0 = tk(X);
+  await w.moveTo([`insp-proc:${row.id}`]);
+  // Half way: its ticks still fall.
+  await w.frame(Math.floor(x0 / 2) * 250);
+  assert(tk(X) > 0 && tk(X) < x0, `under the row its ticks fall as ever (${x0} -> ${tk(X)})`);
+  await w.frame(Math.max(x0, tk(Y)) * 250 + 1500);
+  assert(boxAt(X) && boxAt(X).ticks === 0 && boxAt(X).bar === 0 && boxAt(X).held && m.filters.last.held.has(X), `${X} at 0 ticks stays while its comet's row is under the pointer, its meter 0`);
+  assert(!boxAt(Y), `${Y}, not named, died on time`);
+  // (The warm loop held off from here, so every layout counted is the pointer's.)
+  const warm0 = m.warm;
+  m.warm = () => false;
+  await w.frame(1100);
+  assert(boxAt(X)?.held, `(the warm loop off: ${X} held at 0)`);
+  const w0 = writes();
+  // A layout in the frame between the pointer leaving the row and the canvas finding the box under it (canvas.js pace)
+  // keeps it: a part just left still names for LET_GO_MS.
+  await w.hover(`insp-proc:${row.id}`, false);
+  await run(cx => { m.relayout(); m.refresh({ map: true }, cx); });
+  assert(boxAt(X)?.held, `${X}: a layout just after the pointer left the row keeps it (a part just left names for ${w.mod.main.LET_GO_MS} ms)`);
+  // Onto the box itself (from the row: both name it): it stays (the row's other held boxes, if any, go: one layout at
+  // most); its hint says so.
+  const l1 = lays, others = [...m.filters.last.held].filter(p => p !== X).length;
+  await w.moveTo([boxAt(X).id]);
+  await w.frame(400);
+  assert(boxAt(X)?.held && lays - l1 === (others ? 1 : 0) && [...m.filters.last.held].join() === X, `on the box itself it stays, the row's ${others} others gone in ${lays - l1} layout`);
+  assert(text(w.byId("hint-text")).includes("0 ticks left \u00b7 stays while you point at it"), `its hint (${text(w.byId("hint-text"))})`);
+  // Back and forth between the row and the box, and across the top bar: nothing laid out.
+  const l2 = lays;
+  for (let i = 0; i < 3; i++) { await w.moveTo([`insp-proc:${row.id}`]); await w.frame(30); await w.moveTo([boxAt(X).id]); await w.frame(30); }
+  await w.frame(400);
+  assert.equal(lays, l2, "moves among what names it: no layout");
+  // The pointer gone: within a second, gone.
+  const l4 = lays;
+  await w.moveTo([]);
+  await w.frame(1000);
+  assert(!boxAt(X) && !m.filters.last.held.size, `${X}: the pointer gone, gone within a second`);
+  assert.equal(lays - l4, 1, "one layout for it");
+  m.warm = warm0;
+  assert.equal(writes(), w0, "nothing shared written");
+  // Nothing held: moves lay nothing out.
+  const l3 = lays;
+  for (const r of rows.slice(0, 4)) { await w.moveTo([`insp-proc:${r.id}`]); await w.frame(30); }
+  await w.moveTo([]); await w.frame(30);
+  assert.equal(lays, l3, "nothing held: a move of the pointer lays nothing out");
+  noErrors(w);
+  // A picked comet's file row; fed meanwhile, it lives on with its ticks.
+  {
+    const w = await world({ pics: [LIVE], shared: { "comet.ticks": { tick_s: 0.25 } }, claim: false, whole: false }), m = w.monitor();
+    await w.frame();
+    const run = f => { S.call(w.root, "event", f); return w.frame(); };
+    const tk = path => m.filters.last.ticks.get(path) ?? 0, boxAt = path => m.L.byPath.get(path);
+    const ats = new Set(m.pic.procs.map(q => q.at).filter(Boolean));
+    let pick = null, Z = null;
+    for (const pr of m.pic.procs) {
+      const zs = (pr.files ?? []).map(f => f[0]).filter(p => boxAt(p)?.kind === "file" && !ats.has(p) && tk(p) > 0).sort((a, b) => tk(a) - tk(b));
+      if (zs.length && (!Z || tk(zs[0]) < tk(Z))) { pick = pr; Z = zs[0]; }
+    }
+    await run(cx => m.select(`circle:${pick.id}`, cx));
+    assert(w.byId(`insp-file:${Z}`), `(${pick.name}'s file row for ${Z})`);
+    await w.moveTo([`insp-file:${Z}`]);
+    await w.frame(tk(Z) * 250 + 1500);
+    assert(boxAt(Z)?.held && boxAt(Z).ticks === 0, `${Z} at 0 stays while the picked comet's file row is under the pointer`);
+    // Touched again meanwhile: it lives on its ticks, and the pointer gone it stays.
+    const pic = JSON.parse(JSON.stringify(m.pic)), now = m.now();
+    pic.at = now; pic.seq = (pic.seq ?? 0) + 1;
+    const e = pic.files.find(f => f.path === Z) ?? pic.outside.find(f => f.path === Z);
+    e.last = now; e.who[0][2] += 1; e.who[0][3] = now;
+    await run(cx => m.take(pic, cx));
+    assert(boxAt(Z) && !boxAt(Z).held && boxAt(Z).ticks === 60, `fed meanwhile: it lives on its ticks (${boxAt(Z)?.ticks})`);
+    await w.moveTo([]);
+    await w.frame(1000);
+    assert(boxAt(Z) && boxAt(Z).ticks > 0, "the pointer gone: still there on its ticks");
+    noErrors(w);
+  }
+  pass("(H2) held while pointed at: a box at 0 ticks stays on the map while the pointer is on its comet's row, a picked comet's file row or the box itself (a folded folder by a file in it), its meter 0 and its hint \"0 ticks left \u00b7 stays while you point at it\"; its ticks fall as ever, a box not named dies on time; the pointer gone it goes within a second, and doesn't come back for it; fed meanwhile it lives on its ticks; no layout for a move of the pointer, nothing shared written");
+}
+
 console.log(`\n${passed} sections passed`);

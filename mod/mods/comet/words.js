@@ -60,7 +60,8 @@ export function hintFor(it, pic, now) {
   const gone = e.gone ? ` · ${deleted(e.gone, now)}` : "";
   const alert = it.sensitive || e.sensitive ? " · sensitive: reading or writing it is an alert" : "";
   // (H1) What it has left to live: its ticks (layout.js keepVisible).
-  const left = e.did && Number.isFinite(it.ticks) ? ` · ${plural(Math.ceil(it.ticks), "tick")} left` : "";
+  // ((H2) At 0, kept on the map while the pointer names it: view.js held.)
+  const left = it.held ? ` · ${plural(0, "tick")} left · stays while you point at it` : e.did && Number.isFinite(it.ticks) ? ` · ${plural(Math.ceil(it.ticks), "tick")} left` : "";
   if (it.kind === "file") return { text: `${path} · ${when}${times}${left}${gone}${alert}`, click };
   if (it.kind === "card") return { text: `${path}/ · ${files(it)}${e.did ? ` · ${when}` : ""}${left}${gone}`, click };
   if (it.kind === "folded") {

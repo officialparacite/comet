@@ -19,10 +19,14 @@
 // - (Part H1, contract.md Dec 10 ~17:00: the owner's idea) A box's ticks to live (Health below): a new box starts with
 //   60, each touch feeds it 20 more, 180 at most, one taken a second (the slider); at 0 the box dies (the whole space
 //   keeps it, dimmed). A box with an unseen alert loses none.
+// - (Part H2, the owner, Dec 10 2026 ~18:45: "as long as my mouse is on that it [shouldn't] go away") A box the pointer
+//   names (pointedAt: an Inspector row whose hover names it, the box itself on the map) that was on the map at the last
+//   set stays there at 0 ticks while it does (`held`); its ticks fall as ever, and with the pointer gone it goes.
 // The visible set: null (everything, as before: no health asked for), or { procs, dim: Sets of circle ids; boxes: Set
 // of paths drawn (null: all); lit: Set of paths lit (null: all); ticks: Map path → ticks left of every box still alive;
 // most: the most a box holds; decaying: some box still loses ticks; own: Map circle id → {count, paths}; packed;
-// matches: how many processes the search bar matches (null: no search) }.
+// matches: how many processes the search bar matches (null: no search); held: Set of paths drawn at 0 ticks only
+// because the pointer names them (H2) }.
 
 import { search } from "./rx.js";
 
@@ -77,7 +81,8 @@ function touchesOf(e) {
 }
 const lastOf = e => Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null;
 export class Health {
-  constructor() { this.space = null; this.pic = null; this.boxes = new Map(); this.tick = undefined; }
+  // ((H2) KEPT: the paths the last set drew in the touched view, null in the whole space's.)
+  constructor() { this.space = null; this.pic = null; this.boxes = new Map(); this.tick = undefined; this.kept = null; }
   // The clock's speed is TICK from NOW: a change counts every box's ticks as of then, and on from there at the new speed.
   retick(now, tick) {
     if (this.tick !== undefined && tick !== this.tick) {
@@ -90,7 +95,7 @@ export class Health {
   // forgotten (back, it starts from its picture).
   take(pic, boxes, now, T) {
     const space = pic?.space?.id ?? null;
-    if (space !== this.space) { this.space = space; this.pic = null; this.boxes = new Map(); }
+    if (space !== this.space) { this.space = space; this.pic = null; this.boxes = new Map(); this.kept = null; }
     this.retick(now, T.tick_s);
     if (pic === this.pic) return;
     this.pic = pic;
@@ -120,6 +125,26 @@ export class Health {
     if (held) { if (now > st.at) st.at = now; return st.h; }
     return ticksLeft(st.h, st.at, now, tick);
   }
+}
+
+// (H2) The parent folder of PATH ("" none).
+const upOf = p => { const i = p.lastIndexOf("/"); return i > 0 ? p.slice(0, i) : ""; };
+// (H2) What the pointer names, POINT (main.js pointed(): {procs: the processes of the Inspector's comet rows under it,
+// each naming every box its process touched, its row's names among them; paths: a file row's place, a box on the map;
+// under: a folder on the map, naming every box in it}), as a test of a box's path (a folded folder named by a file in
+// it); null: it names nothing.
+export function pointedAt(pic, point) {
+  if (!point) return null;
+  const named = new Set((point.paths ?? []).filter(p => typeof p === "string" && p));
+  for (const id of point.procs ?? []) {
+    const pr = (pic?.procs ?? []).find(p => p?.id === id);
+    for (const f of pr?.files ?? []) if (Array.isArray(f) && typeof f[0] === "string" && f[0]) named.add(f[0]);
+  }
+  const under = (point.under ?? []).filter(p => typeof p === "string" && p);
+  if (!named.size && !under.length) return null;
+  const ups = new Set();
+  for (const p of named) for (let q = upOf(p); q && !ups.has(q); q = upOf(q)) ups.add(q);
+  return path => named.has(path) || ups.has(path) || under.some(u => path === u || path.startsWith(`${u}/`));
 }
 
 // The search bar's text as a pattern: {ok, re} (re null: no text); an invalid or refused one {ok: false, error}, the
@@ -236,7 +261,8 @@ function ownFiles(pic, procs, byId, on, allAlertPaths) {
  *      count: how many comets (absent: all), rank: "busiest" | "recent", pick: the picked circle's id,
  *      whole: the whole space (true) or the touched view, ticks: comet.ticks (view.js ticksOf), places: "fixed" |
  *      "packed", now: ms, track: the tracked terminal (null: none),
- *      health: the copy's Health for the space (absent: one from this picture alone) }
+ *      health: the copy's Health for the space (absent: one from this picture alone),
+ *      point: what the pointer is on (pointedAt; H2: a box it names, drawn at the last set, stays at 0 ticks) }
  */
 export function visibleSet(pic, o = {}) {
   const now = o.now ?? pic.at ?? 0, procs = (pic.procs ?? []).filter(p => p && typeof p.id === "string");
@@ -299,6 +325,13 @@ export function visibleSet(pic, o = {}) {
     if (h > 0) { ticks.set(e.path, h); if (!held && T.tick_s !== null) decaying = true; }
     else if (held) ticks.set(e.path, T.start);
   }
+  // (A drawn comet keeps the box it's on, its own file too, and a dim one where it came from: ON.)
+  const on = new Set();
+  for (const id of [...P, ...dim]) { const at = byId.get(id)?.at; if (typeof at === "string") on.add(at); }
+  // ((H2) A box the pointer names that was on the map at the last set (H.kept) stays at 0 ticks while it does: HELD.
+  // Its ticks fall as ever (nothing fed, nothing kept back); touched meanwhile it lives on them; the pointer gone, the
+  // next set leaves it out. Only what's on the map: a box already gone doesn't come back for the pointer.)
+  const held = new Set(), names = whole ? null : pointedAt(pic, o.point), before = H.kept ?? null;
   if (!whole) {
     drawn = new Set();
     for (const e of boxes) {
@@ -307,11 +340,12 @@ export function visibleSet(pic, o = {}) {
       if (!e.did && !e.gone) continue;
       if (lit && !lit.has(e.path)) continue;
       if (ticks.has(e.path)) drawn.add(e.path);
+      else if (names && before?.has(e.path) && !on.has(e.path) && names(e.path)) { drawn.add(e.path); held.add(e.path); }
     }
   } else if (folded.size) {
     drawn = new Set(boxes.map(e => e.path).filter(p => !folded.has(p)));
   }
-  // A drawn comet keeps the box it's on, its own file too (and a dim one where it came from).
-  if (drawn) for (const id of [...P, ...dim]) { const at = byId.get(id)?.at; if (typeof at === "string") drawn.add(at); }
-  return { procs: P, dim, boxes: drawn, lit, ticks, most: mostOf(T), decaying, own, packed: !whole && o.places === "packed", matches: matched, found, folded };
+  if (drawn) for (const at of on) drawn.add(at);
+  H.kept = whole ? null : drawn;
+  return { procs: P, dim, boxes: drawn, lit, ticks, most: mostOf(T), decaying, own, packed: !whole && o.places === "packed", matches: matched, found, folded, held };
 }

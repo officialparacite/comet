@@ -637,8 +637,42 @@ export class Monitor {
     const now = this.now(), pic = this.pic;
     return [...pic.files, ...pic.outside].some(f => f.last && now - f.last < FADE_MS + 1000)
       || pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)
-      // (H1) while a box still loses ticks.
-      || Boolean(this.filters.last?.decaying);
+      // (H1) while a box still loses ticks; (H2) while one held at 0 ticks isn't pointed at any more.
+      || Boolean(this.filters.last?.decaying) || this.filters.letGo(this.pointed());
+  }
+  // (H2, the owner: "when I'm hovering on a row that row should wait till I let go of the hover. The health can still
+  // drop but as long as my mouse is on that it [shouldn't] go away") What the pointer names, as the visible set reads it
+  // at each layout (view.js pointedAt): the processes of the Inspector's comet rows under it (U1's row names), a picked
+  // comet's file row's place and a comet row's current file (F3's), a box on the map (a folder: every box in it). Null:
+  // nothing. Read, never kept: no layout for a move of the pointer.
+  // (A part left less than LET_GO_MS ago names still: the canvas finds a box under a pointer moved onto the map a frame
+  // or so later, canvas.js pace.)
+  pointed() {
+    const procs = [], paths = [], under = [], now = Date.now();
+    if (this.lately?.length) this.lately = this.lately.filter(x => x.until > now);
+    for (const { it, el } of [...this.hovers, ...(this.lately ?? []).map(x => x.h)]) {
+      if (/^insp-(proc|child|who):/.test(el)) { if (it?.kind === "circle" && it.pid != null) procs.push(String(it.pid)); }
+      else if (el.startsWith("insp-file:")) paths.push(el.slice(10));
+      else if (el.startsWith("insp-procfile:")) { if (typeof it?.path === "string") paths.push(it.path); }
+      else if (/^(file|dir|out|else):/.test(el) && typeof it?.path === "string") (it.kind === "card" || it.kind === "folded" || it.group || it.folder ? under : paths).push(it.path);
+    }
+    return procs.length || paths.length || under.length ? { procs, paths, under } : null;
+  }
+  // (H2) The pointer has left part H: a box held only by it goes at the layout this asks for LET_GO_MS later (so a move
+  // onto the box on the map, or onto the next row naming it too, keeps it; one at a time), or during a gesture or off
+  // screen at the warm loop's (warm() says so: a part gone from the Inspector without an exit too).
+  unhold(h, cx) {
+    if (!this.filters.last?.held?.size || !cx?.timer) return;
+    if (h) (this.lately ??= []).push({ h, until: Date.now() + LET_GO_MS });
+    if (this.unholding) return;
+    this.unholding = true;
+    cx.timer.after(LET_GO_MS, cx => {
+      this.unholding = false;
+      if (this.closed || !this.pic || !this.filters.letGo(this.pointed())) return;
+      if (this.canvas.busy() || hostWindow()?.visible === false || !this.nav.onScreen()) { this.keepFading(cx); return; }
+      this.relayout();
+      this.refresh({ map: true, insp: true, hint: true }, cx);
+    });
   }
   ticking() {
     const it = this.find(this.sel), top = this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null)?.it;
@@ -992,8 +1026,10 @@ export class Monitor {
   // GPUI reports each part's entry and exit, top part first: they're kept until their exit
   // (or until the part goes away), and the deepest one speaks.
   hover(it, depth, on, cx, el = it.id) {
-    const rest = this.hovers.filter(h => h.el !== el);
+    const rest = this.hovers.filter(h => h.el !== el), gone = on ? null : this.hovers.find(h => h.el === el);
     this.hovers = on ? [...rest, { it, depth, el }] : rest;
+    // ((H2) A box held at 0 ticks by what the pointer named goes once it names it no more.)
+    if (gone) this.unhold(gone, cx);
     // (A2b) A row of the Inspector's lists under the pointer lights its comet's family on the map; (U1) and names
     // what its process touched (in the lines' layer).
     if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }
@@ -1661,6 +1697,9 @@ export const INSP_H_LEAST = LIST_TOP + 3 * LIST_STEP - 2 * U + 14 * U + 1.5 * U;
 export const ROW_NAMES = 30;
 // (F3) How long the pointer rests on an Inspector row naming a place before the map brings that place into view.
 export const PLACE_DWELL_MS = 250;
+// (H2) How long a part the pointer left still names what it named (main.js pointed()): a frame or so for the canvas to
+// find a box under a pointer moved onto the map, so that box isn't let go meanwhile.
+export const LET_GO_MS = 120;
 // (F3) How long the hint line says since when a space is recorded again after a pane was off screen.
 export const SINCE_MS = 60000;
 const hhmm = t => { const d = new Date(t), p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}`; };

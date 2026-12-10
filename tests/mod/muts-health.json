@@ -62,8 +62,8 @@
  [
   "T10 another space keeps the ticks",
   "view.js",
-  "    if (space !== this.space) { this.space = space; this.pic = null; this.boxes = new Map(); }",
-  "    if (space !== this.space) { this.space = space; this.pic = null; }"
+  "    if (space !== this.space) { this.space = space; this.pic = null; this.boxes = new Map(); this.kept = null; }",
+  "    if (space !== this.space) { this.space = space; this.pic = null; this.kept = null; }"
  ],
  [
   "T11 the mark moved: the filters keep the ticks",
@@ -128,8 +128,8 @@
  [
   "T21 not laid out again while ticks go",
   "main.js",
-  "      || Boolean(this.filters.last?.decaying);",
-  "      || false;"
+  "      || Boolean(this.filters.last?.decaying) || this.filters.letGo(this.pointed());",
+  "      || this.filters.letGo(this.pointed());"
  ],
  [
   "T22 an unseen alert's box counts as losing ticks",
@@ -140,8 +140,8 @@
  [
   "T23 no ticks left in a box's hint",
   "words.js",
-  "  const left = e.did && Number.isFinite(it.ticks) ?",
-  "  const left = false ?"
+  " : e.did && Number.isFinite(it.ticks) ? ` · ${plural(Math.ceil(it.ticks), \"tick\")} left` : \"\";",
+  " : false ? ` · ${plural(Math.ceil(it.ticks), \"tick\")} left` : \"\";"
  ],
  [
   "T24 every Ticks row sets the start",
