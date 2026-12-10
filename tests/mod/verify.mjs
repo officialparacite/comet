@@ -2138,7 +2138,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const tl = sub(w.byId("map-tails", t)), bands = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), arcs = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
     assert(bands.length && !world_.some(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to")), `${z}: the tails drawn, in their own layer`);
     for (const c of L.circles.filter(c => c.tail)) for (const b of c.tail.bands) {
-      const n = bands.find(n => n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "path").calls[0][1][1][0], b.poly[1][0] * z, 1e-6) && near(opv(n, "path").calls[0][1][1][1], b.poly[1][1] * z, 1e-6));
+      const n = bands.find(n => n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "path").calls[0][1][1][0], b.poly[2] * z, 1e-6) && near(opv(n, "path").calls[0][1][1][1], b.poly[3] * z, 1e-6));
       if (whole) assert(n, `${z}: ${c.pr.name}'s tail at the zoom`);
     }
     assert(arcs.length && arcs.every(n => opv(n, "path").dash === null && near(opv(n, "path").w, Math.max(1, w.mod.comets.ARC_W * z), 1e-9)), `${z}: launch arcs solid, 1 px wide at the least`);
@@ -2343,6 +2343,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const m = w.monitor(), L = m.L, D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill;
   const tailed = L.circles.filter(c => c.tail && !c.dim), want = tailed.reduce((a, c) => a + c.tail.bands.length, 0);
   assert(tailed.length >= 3 && want >= 10, `(comets with tails: ${tailed.length}, bands ${want})`);
+  // (A band's points kept flat in the layout, x and y in turn (comets.js tailOf): one object a band for a garbage
+  // collection to walk, not one a point.)
+  assert(tailed.every(c => c.tail.bands.every(b => b.poly instanceof Float64Array && b.poly.length >= 8 && b.poly.length % 4 === 0)), "a band's points kept flat");
   let fills = 0;
   PB.fill = () => { fills++; return fill0(); };
   try {
@@ -2357,7 +2360,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const first = draw(z1);
     assert.equal(first.fills, want, `a zoom's first draw builds every band's path (${first.fills} of ${want})`);
     const b0 = tailed[0].tail.bands[0], p0 = first.paths[0].calls.find(k => k[0] === "add_polygon")[1][0];
-    assert(near(p0[0], b0.poly[0][0] * z1, 1e-9) && near(p0[1], b0.poly[0][1] * z1, 1e-9), `its points at the zoom (${p0})`);
+    assert(near(p0[0], b0.poly[0] * z1, 1e-9) && near(p0[1], b0.poly[1] * z1, 1e-9), `its points at the zoom (${p0})`);
     const again = draw(z1);
     assert.equal(again.fills, 0, `a draw again at the same zoom builds no path (${again.fills})`);
     assert(again.paths.length === want && again.paths.every((p, i) => p === first.paths[i]), "the same built paths, kept");
@@ -2369,7 +2372,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const next = draw(z2);
     assert.equal(next.fills, want, `a new zoom builds them all again (${next.fills} of ${want})`);
     const p1 = next.paths[0].calls.find(k => k[0] === "add_polygon")[1][0];
-    assert(near(p1[0], b0.poly[0][0] * z2, 1e-9) && near(p1[1], b0.poly[0][1] * z2, 1e-9), `at the new zoom (${p1})`);
+    assert(near(p1[0], b0.poly[0] * z2, 1e-9) && near(p1[1], b0.poly[1] * z2, 1e-9), `at the new zoom (${p1})`);
     assert.equal(draw(z2).fills, 0, "and none the next time");
     // One zoom kept a band (the last drawn): back at the first zoom they're built again.
     assert.equal(draw(z1).fills, want, "back at the zoom before: built again (one zoom kept)");
@@ -2377,7 +2380,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     PB.fill = fill0;
   }
   noErrors(w);
-  pass(`the comets' tails keep each band's built path for its zoom: a zoom's first draw builds every band's path (${want}), a draw again at it none (the same paths, the opacities set per draw: the lit family dims the rest by opacity alone), a new zoom builds them all again`);
+  pass(`the comets' tails keep each band's points flat and its built path for its zoom: a zoom's first draw builds every band's path (${want}), a draw again at it none (the same paths, the opacities set per draw: the lit family dims the rest by opacity alone), a new zoom builds them all again`);
 }
 {
   // Circles glide between pictures (springs keyed by their ids), not while the view zooms: a zoom draws them without

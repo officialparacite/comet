@@ -367,7 +367,13 @@ export function tailsContent(L, ui) {
     }
     for (const b of c.tail.bands) {
       let m = BAND_PATHS.get(b);
-      if (!m || m.z !== z) { m = { z, p: PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build() }; BAND_PATHS.set(b, m); }
+      if (!m || m.z !== z) {
+        // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)
+        const xy = b.poly, n = xy.length >> 1, q = new Array(n);
+        for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];
+        m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };
+        BAND_PATHS.set(b, m);
+      }
       kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));
     }
   }

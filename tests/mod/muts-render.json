@@ -1,11 +1,32 @@
 [
-  ["comment only (must survive)", "draw.js",
-   " * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */",
-   " * under the pointer or the picked one) bright, the rest dimmed. A dim head has neither. */"],
-  ["R1 the tails' paths built at every draw (the band cache removed, as before R15)", "draw.js",
-   "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) { m = { z, p: PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build() }; BAND_PATHS.set(b, m); }\n      kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));",
-   "      const p = PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build();\n      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));"],
-  ["R2 a band's kept path drawn at any zoom (the zoom not compared)", "draw.js",
-   "if (!m || m.z !== z) { m = { z, p:",
-   "if (!m) { m = { z, p:"]
+ [
+  "comment only (must survive)",
+  "draw.js",
+  " * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */",
+  " * under the pointer or the picked one) bright, the rest dimmed. A dim head has neither. */"
+ ],
+ [
+  "R1 the tails' paths built at every draw (the band cache removed, as before R15)",
+  "draw.js",
+  "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) {\n        // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)\n        const xy = b.poly, n = xy.length >> 1, q = new Array(n);\n        for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n        m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };\n        BAND_PATHS.set(b, m);\n      }\n      kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));",
+  "      const xy = b.poly, n = xy.length >> 1, q = new Array(n);\n      for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n      const p = PathBuilder.fill().add_polygon(q, true).build();\n      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));"
+ ],
+ [
+  "R2 a band's kept path drawn at any zoom (the zoom not compared)",
+  "draw.js",
+  "      if (!m || m.z !== z) {\n",
+  "      if (!m) {\n"
+ ],
+ [
+  "R3 a band's points kept as [x, y] pairs again (the flat arrays undone in the layout)",
+  "comets.js",
+  "    for (let i = 0; i < q.length; i++) { f[2 * i] = q[i][0]; f[2 * i + 1] = q[i][1]; }\n    b.poly = f;",
+  "    b.poly = q;"
+ ],
+ [
+  "R4 a band's points kept flat in a plain array (not a Float64Array)",
+  "comets.js",
+  "f = new Float64Array(2 * q.length);",
+  "f = new Array(2 * q.length).fill(0);"
+ ]
 ]
