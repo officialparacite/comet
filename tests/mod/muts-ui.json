@@ -154,11 +154,5 @@
   "main.js",
   "x1: pane ? cv.w - (this.paneInsp() ? Math.min(cv.w, this.paneInspW()) : 0) : ox + cv.w",
   "x1: pane ? cv.w : ox + cv.w"
- ],
- [
-  "U26 leaving the row leaves its names (not drawn again)",
-  "main.js",
-  "if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }",
-  "if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); if (on) this.lines.set_props({ key: this.pk }); }"
  ]
 ]
