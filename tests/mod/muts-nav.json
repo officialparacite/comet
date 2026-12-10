@@ -330,12 +330,6 @@
   "return true;"
  ],
  [
-  "N66 i never hides the Inspector",
-  "main.js",
-  "toggleInsp(cx) { this.setInsp(!this.inspShown(), cx);",
-  "toggleInsp(cx) { this.setInsp(true, cx);"
- ],
- [
   "N68 ⤢ without comet.back",
   "nav.js",
   "if (typeof here === \"string\" && here && here !== \"comet\") setShared(BACK, here);",
@@ -702,24 +696,6 @@
   ""
  ],
  [
-  "W11 a click in a pane: no Inspector",
-  "main.js",
-  "    // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).\n    if (this.form === \"pane\") this.setInsp(true, cx);\n",
-  "    // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).\n"
- ],
- [
-  "W26 a in a pane: no Inspector",
-  "main.js",
-  "it = this.L?.where(a.path);\n    if (this.form === \"pane\") this.setInsp(true, cx);\n",
-  "it = this.L?.where(a.path);\n"
- ],
- [
-  "W12 Esc clears the pick before the pane's Inspector",
-  "main.js",
-  "    if (this.paneInsp()) { this.setInsp(false, cx); return; }\n",
-  ""
- ],
- [
   "W13 Esc never gives the keyboard back",
   "main.js",
   "    this.nav.giveBack(cx);\n",
@@ -762,12 +738,6 @@
   "if (false) cx?.timer?.after(0, () => {"
  ],
  [
-  "W20 a pane's Inspector over the map with nothing picked",
-  "main.js",
-  "if (!r) return div().id(\"comet-insp-none\")",
-  "if (false) return div().id(\"comet-insp-none\")"
- ],
- [
   "W21 a folder's hint without its key",
   "main.js",
   "h.click = \"go into it\"; h.key = this.k(\"into\");",
@@ -784,11 +754,5 @@
   "main.js",
   "if (this.form !== \"pane\") {\n      cx.timer.after(0, cx => this.claim(cx));",
   "{\n      cx.timer.after(0, cx => this.claim(cx));"
- ],
- [
-  "W24 the pane's Inspector without its ✕",
-  "main.js",
-  "{ close: this.form === \"pane\" && !this.paneWide(), edge: true",
-  "{ close: false, edge: true"
  ]
 ]

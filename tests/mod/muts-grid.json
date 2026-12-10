@@ -1,0 +1,176 @@
+[
+ [
+  "comment only (must survive)",
+  "panel.js",
+  "// (IG1) The Inspector on the grid (the owner, Dec 10 2026:",
+  "// (IG1) The Inspector on the grid (the owner said, Dec 10 2026:"
+ ],
+ [
+  "G1 on the grid it doesn't move with a pan",
+  "panel.js",
+  "({ x: (g.x - v.x) * v.z, y: (g.y - v.y) * v.z, w, h })",
+  "({ x: g.x * v.z, y: g.y * v.z, w, h })"
+ ],
+ [
+  "G2 its size on screen scaled with the zoom",
+  "panel.js",
+  "({ x: (g.x - v.x) * v.z, y: (g.y - v.y) * v.z, w, h })",
+  "({ x: (g.x - v.x) * v.z, y: (g.y - v.y) * v.z, w: w * v.z, h: h * v.z })"
+ ],
+ [
+  "G3 its part not drawn again on a move of the view",
+  "canvas.js",
+  "    if (what.canvas && !what.grid && this.m.onGridNow?.()) this.m.over?.set_props(key);",
+  "    if (false) this.m.over?.set_props(key);"
+ ],
+ [
+  "G4 pinned at first",
+  "main.js",
+  "  pinned() { return this.inspState().pin === true; }",
+  "  pinned() { return this.inspState().pin !== false; }"
+ ],
+ [
+  "G5 at first left of the frame",
+  "main.js",
+  "    if (F) return { x: F.x + F.w + GRID_GAP, y: F.y };",
+  "    if (F) return { x: F.x - GRID_GAP, y: F.y };"
+ ],
+ [
+  "G6 another space's kept place read",
+  "main.js",
+  "    const k = gridsOf(this.inspState())[this.gridKey()];",
+  "    const k = Object.values(gridsOf(this.inspState()))[0];"
+ ],
+ [
+  "G7 a release on the grid writes nothing",
+  "main.js",
+  "    if (d.moved && d.grid) { const st = this.inspState(); this.writeInsp({ ...st, grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(d.r, this.canvas.v)) }, w: d.r.w, h: d.r.h }); }",
+  "    if (d.moved && d.grid) { }"
+ ],
+ [
+  "G8 a drag on the grid writes at every step",
+  "main.js",
+  "    d.r = r;\n    d.moved = true;\n    this.edgeDraw(cx);",
+  "    d.r = r;\n    d.moved = true;\n    if (d.grid) this.writeInsp({ ...this.inspState(), w: r.w });\n    this.edgeDraw(cx);"
+ ],
+ [
+  "G9 the pin writes nothing",
+  "main.js",
+  "this.writeInsp({ ...st, pin: true, ...keptOf(r, v.w, v.h) }); }",
+  "this.kept = { ...st, pin: true, ...keptOf(r, v.w, v.h) }; }"
+ ],
+ [
+  "G10 pinned, it jumps to the top right",
+  "main.js",
+  "placeOf({ at: \"tl\", x: P.x, y: P.y, w: P.w, h: P.h }, v.w, v.h, this.panelDef(v), B)",
+  "placeOf({ at: \"tr\", x: 0, y: 0, w: P.w, h: P.h }, v.w, v.h, this.panelDef(v), B)"
+ ],
+ [
+  "G11 unpinned, back to its old place on the grid",
+  "main.js",
+  "grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(P, this.canvas.v)) }, w: Math.round(P.w)",
+  "grid: { ...gridsOf(st) }, w: Math.round(P.w)"
+ ],
+ [
+  "G12 pinned, the free part ignores it",
+  "main.js",
+  "  pinRect() { return this.pinned() ? this.panelAt() : null; }",
+  "  pinRect() { return null; }"
+ ],
+ [
+  "G13 on the grid, the free-part rule still",
+  "main.js",
+  "  pinRect() { return this.pinned() ? this.panelAt() : null; }",
+  "  pinRect() { return this.panelAt(); }"
+ ],
+ [
+  "G14 Fit ignores it",
+  "canvas.js",
+  "  fitIn(L, F = this.free()) { const G = L && this.m.gridAt?.(); return",
+  "  fitIn(L, F = this.free()) { const G = null; return"
+ ],
+ [
+  "G15 Fit without its height",
+  "canvas.js",
+  "y1: Math.max(L.h, g.y + ph / z) });",
+  "y1: L.h });"
+ ],
+ [
+  "G16 what's kept in view ignores it",
+  "canvas.js",
+  "B = G ? { x: G.g.x, y: G.g.y, w: G.w / z, h: G.h / z } : null;",
+  "B = null;"
+ ],
+ [
+  "G17 the chip never drawn",
+  "main.js",
+  "    if (c) el = el.child(chipEl(c, r.x, r.y, this.act, this.see.panels));",
+  "    if (false) el = el.child(chipEl(c, r.x, r.y, this.act, this.see.panels));"
+ ],
+ [
+  "G18 the chip's arrow the wrong way",
+  "panel.js",
+  "\"-1,0\": \"\\u2190\", \"1,0\": \"\\u2192\"",
+  "\"-1,0\": \"\\u2192\", \"1,0\": \"\\u2190\""
+ ],
+ [
+  "G19 the chip at the far edge",
+  "panel.js",
+  "x: ox < 0 ? CHIP_IN : ox > 0 ? Math.max(CHIP_IN, vw - CHIP_W - CHIP_IN) : x",
+  "x: ox > 0 ? CHIP_IN : ox < 0 ? Math.max(CHIP_IN, vw - CHIP_W - CHIP_IN) : x"
+ ],
+ [
+  "G20 the chip's click jumps (no glide)",
+  "canvas.js",
+  "if (this.slides() && cx?.timer && !this.m.closed && !this.m.offScreen?.() && n.z === this.v.z) { this.toward = true;",
+  "if (false) { this.toward = true;"
+ ],
+ [
+  "G21 the chip's glide stops at its first step",
+  "canvas.js",
+  "  glides() { return (this.followOn || Boolean(this.m.place) || Boolean(this.toward)) && !this.zooming",
+  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming"
+ ],
+ [
+  "G22 the canvas takes the chip's presses",
+  "canvas.js",
+  " || under(this.m.chipRect?.() ?? null, p); }",
+  "; }"
+ ],
+ [
+  "G23 no wires while it's off screen",
+  "main.js",
+  "    if (vw < 40 * U || vh < 40 * U) return null;\n    // ((IG1)",
+  "    if (vw < 40 * U || vh < 40 * U || P.x > vw || P.x + P.w < 0) return null;\n    // ((IG1)"
+ ],
+ [
+  "G24 a pane's Inspector hidden",
+  "main.js",
+  "  inspShown() { return true; }",
+  "  inspShown() { return this.form !== \"pane\"; }"
+ ],
+ [
+  "G25 the pin's words swapped",
+  "main.js",
+  "      case \"insp-pin\": return this.pinned() ?",
+  "      case \"insp-pin\": return !this.pinned() ?"
+ ],
+ [
+  "G26 the pin never lit",
+  "draw.js",
+  ".bg(on ? alpha(CYAN, 0.14) : see(alpha(FRAME_BG, 0.92), s))",
+  ".bg(see(alpha(FRAME_BG, 0.92), s))"
+ ],
+ [
+  "G27 on the grid the map laid out beside it",
+  "main.js",
+  "    if ((this.form === \"pane\" && !this.paneWide()) || !this.pinned()) return { w, h };",
+  "    if (this.form === \"pane\" && !this.paneWide()) return { w, h };"
+ ],
+ [
+  "G28 the pin's click moves the view",
+  "main.js",
+  "    this.freeLaid(cx);\n    this.canvas.cutMoved(cx);\n    this.say(on ?",
+  "    this.freeLaid(cx);\n    this.canvas.freeMoved(cx);\n    this.say(on ?"
+ ]
+]

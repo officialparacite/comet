@@ -180,36 +180,6 @@
   "if (false) {"
  ],
  [
-  "i is a pane's key again",
-  "keys.js",
-  "{ keys: [\"i\"], does: \"inspector\", bar: null, form: \"both\"",
-  "{ keys: [\"i\"], does: \"inspector\", bar: null, form: \"pane\""
- ],
- [
-  "the layout's Inspector hidden by default",
-  "main.js",
-  "return typeof v === \"boolean\" ? v : this.form !== \"pane\" || this.paneWide(); }",
-  "return typeof v === \"boolean\" ? v : false; }"
- ],
- [
-  "the Inspector written though unchanged",
-  "main.js",
-  "    if (on === this.inspShown()) return;\n    this.writeInsp(",
-  "    this.writeInsp("
- ],
- [
-  "hidden, the Inspector keeps its room",
-  "main.js",
-  "    if (io) map = map.child(this.over).child(this.lines);",
-  "    map = map.child(this.over).child(this.lines);"
- ],
- [
-  "the Inspector's button never lit",
-  "draw.js",
-  "btn(\"top-insp\", side).bg(T.insp ? alpha(CYAN, 0.14) : CLEAR)",
-  "btn(\"top-insp\", side).bg(CLEAR)"
- ],
- [
   "a press on the map leaves the menu open",
   "main.js",
   "    else { if (this.menu) this.closeMenu(cx); if (this.look) this.closeLook(cx); }",
