@@ -79,7 +79,10 @@ open at once).
   by the wall clock (made again at once when comet.stop took it away, as after a sleep: that time
   is counted in status's `missed_ms`), and removes it when no space needs the watcher, and when it
   stops (TERM, INT or HUP). Anything else in a want file's place (a link, a pipe) is replaced by a
-  plain file, never followed. It sees settings.json and always.json change within a second. It
+  plain file, never followed. It sees settings.json and always.json change within a second, and
+  takes them only when they're plain files of at most 1 MiB, the owner's, in a folder of the
+  owner's, that no other account can change (others may read them): else the last good ones stay
+  and status's `settings_why` and `always_why` say why (null while the file is used). It
   logs errors only, on stderr, never a path. An error that ends it goes to stderr too, besides its
   JSON on stdout (under the agent: serve.err, which doctor reads). One serve runs a state folder:
   it holds a lock on `serve.lock` beside the socket, and a socket that takes a connection is
@@ -156,8 +159,11 @@ open at once).
   more, is closed and leaves the list. As serve starts, they wait up to 5 s for Herdr's spaces,
   then answer `io`. Without serve: `no_engine`.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
-  run): the folder locked while one is changed, a temp file of its own renamed over the old one, so
-  two changes at once both land. `settings` lists the kinds (close "exact changes", write "every
+  run): the folder's `.lock` locked while one is changed (a change waits 3 s at most for another,
+  then says `io`), the file written as open.json is (a temp file of its own, mode 600, synced,
+  renamed over the old one), so two changes at once both land; the folder is made mode 700. They
+  read only a plain file of at most 1 MiB (a link to one is followed). A file comet can't use is
+  refused with what's wrong where the file has it, and "fix or remove" it. `settings` lists the kinds (close "exact changes", write "every
   write", readdir "folder listings", stat "file details"): `installed` (its pipe is there), `rate`
   (events a second over the last minute while it's on and serve reads it, else null), `cost`.
   It also keeps the monitor's view (the engine doesn't use these; the monitor reads them from the

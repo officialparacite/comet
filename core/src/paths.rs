@@ -30,13 +30,20 @@ pub struct Paths {
     pub bin: PathBuf,
 }
 
-fn var(name: &str) -> Option<PathBuf> {
+/// An environment variable naming a place: an empty one counts as unset.
+pub(crate) fn var(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// The home folder: `$HOME`, or `/` without one (never a relative path, so
+/// nothing is ever written where comet-core happens to run).
+pub(crate) fn home() -> PathBuf {
+    var("HOME").unwrap_or_else(|| PathBuf::from("/"))
 }
 
 impl Paths {
     pub fn from_env() -> Paths {
-        let home = var("HOME").unwrap_or_else(|| PathBuf::from("/"));
+        let home = home();
         Paths {
             config: crate::settings::config_dir(),
             state: var("COMET_STATE").unwrap_or_else(|| home.join(".local/state/comet")),

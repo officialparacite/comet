@@ -232,8 +232,11 @@ struct Opening {
     reply: Sender<String>,
 }
 
+/// A settings file as last looked at: its time, size and inode, and who
+/// may change it and its folder (owner, mode), so a chmod that makes it
+/// usable again (or not) is seen too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp(i64, u64, u64);
+struct Stamp(i64, u64, u64, (u32, u32), Option<(u32, u32)>);
 
 /// A space's folder being listed, on a thread of its own.
 struct Running {
@@ -242,7 +245,8 @@ struct Running {
 
 fn stamp(p: &Path) -> Option<Stamp> {
     use std::os::unix::fs::MetadataExt;
-    std::fs::metadata(p).ok().map(|m| Stamp(m.mtime_nsec() + m.mtime() * NS_PER_S, m.len(), m.ino()))
+    let folder = p.parent().and_then(|d| std::fs::metadata(d).ok()).map(|m| (m.uid(), m.mode()));
+    std::fs::metadata(p).ok().map(|m| Stamp(m.mtime_nsec() + m.mtime() * NS_PER_S, m.len(), m.ino(), (m.uid(), m.mode()), folder))
 }
 
 /// What the refresher reads of Herdr.
@@ -327,6 +331,10 @@ struct Server {
     probing: Vec<Probing>,
     settings_stamp: Option<Stamp>,
     always_stamp: Option<Stamp>,
+    /// Why settings.json or always.json isn't used now (the last good one
+    /// is), for the status answer: a sentence with no path, None when it's used.
+    settings_why: Option<String>,
+    always_why: Option<String>,
     refresh: Sender<Fetch>,
     /// herdr-app ls and hc ls read again then (changes come in bursts).
     refresh_at: Option<Instant>,
@@ -415,14 +423,22 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let home = canon(&paths.home);
     let tmp = canon(&std::env::temp_dir()).trim_end_matches('/').to_string();
     let mut logged = HashMap::new();
-    let settings = Settings::load_or_default(&paths.settings(), platform).unwrap_or_else(|_| {
-        log_once(&mut logged, "settings.json can't be used: comet's defaults until it's fixed");
-        Settings::defaults(platform)
-    });
-    let always = Always::load(&paths.always()).unwrap_or_else(|_| {
-        log_once(&mut logged, "always.json can't be used: no space watched all the time until it's fixed");
-        Always::default()
-    });
+    // Only the owner's own settings, which no one else can change (they
+    // decide what's an alert): else the defaults, and status says why.
+    let (settings, settings_why) = match Settings::load_owned(&paths.settings(), platform, paths::current_uid()) {
+        Ok(s) => (s, None),
+        Err(e) => {
+            log_once(&mut logged, "settings.json can't be used: comet's defaults until it's fixed (`comet-core doctor` says why)");
+            (Settings::defaults(platform), Some(e.message))
+        }
+    };
+    let (always, always_why) = match Always::load_owned(&paths.always(), paths::current_uid()) {
+        Ok(a) => (a, None),
+        Err(e) => {
+            log_once(&mut logged, "always.json can't be used: no space watched all the time until it's fixed (`comet-core doctor` says why)");
+            (Always::default(), Some(e.message))
+        }
+    };
     let mut engine = Engine::new(Config { settings, always, herdr: Herdr::default(), platform, home, tmp, uid: Some(paths::current_uid()) });
     engine.live = true;
     engine.steady = Some(mono_ns);
@@ -492,6 +508,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         probing: Vec::new(),
         settings_stamp: None,
         always_stamp: None,
+        settings_why,
+        always_why,
         refresh,
         refresh_at: Some(now),
         agents_at: None,
@@ -1169,6 +1187,9 @@ impl Server {
             "herdr": {"ready": self.herdr_ready, "terminals": self.engine.herdr.terminals.iter().filter(|t| !t.gone).count()},
             "kinds": kinds,
             "pipe_lock": self.pipe_lock_said,
+            // Why settings.json or always.json isn't used (the last good one is): null when it is.
+            "settings_why": self.settings_why,
+            "always_why": self.always_why,
             "spaces": spaces,
             "held": {"procs": held.procs, "pending": held.pending, "early": held.early, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
                      "circles": held.spaces.circles, "members": held.spaces.members, "alerts": held.spaces.alerts},
@@ -1286,25 +1307,39 @@ impl Server {
         }
     }
 
+    /// settings.json and always.json read again when they've changed (or
+    /// who may change them has). One serve can't use (not a plain file, over
+    /// 1 MiB, another account's or one others can change, not comet's
+    /// settings) leaves the last good one in use, and status says why.
     fn reload(&mut self) {
         let st = stamp(&self.paths.settings());
         if st != self.settings_stamp {
             self.settings_stamp = st;
-            match Settings::load_or_default(&self.paths.settings(), self.engine.platform) {
+            match Settings::load_owned(&self.paths.settings(), self.engine.platform, paths::current_uid()) {
                 Ok(s) => {
+                    self.settings_why = None;
                     if s != self.engine.settings {
                         self.engine.set_settings(s);
                     }
                 }
-                Err(_) => log_once(&mut self.logged, "settings.json can't be used: the last settings stay"),
+                Err(e) => {
+                    log_once(&mut self.logged, "settings.json can't be used: the last settings stay (`comet-core doctor` says why)");
+                    self.settings_why = Some(e.message);
+                }
             }
         }
         let st = stamp(&self.paths.always());
         if st != self.always_stamp {
             self.always_stamp = st;
-            match Always::load(&self.paths.always()) {
-                Ok(a) => self.engine.set_always(a),
-                Err(_) => log_once(&mut self.logged, "always.json can't be used: the last list stays"),
+            match Always::load_owned(&self.paths.always(), paths::current_uid()) {
+                Ok(a) => {
+                    self.always_why = None;
+                    self.engine.set_always(a);
+                }
+                Err(e) => {
+                    log_once(&mut self.logged, "always.json can't be used: the last list stays (`comet-core doctor` says why)");
+                    self.always_why = Some(e.message);
+                }
             }
         }
     }
