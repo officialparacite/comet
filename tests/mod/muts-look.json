@@ -132,10 +132,10 @@
   "export const DID_ICON = { read: ICON.eye, write: ICON.plus, new: ICON.plus };"
  ],
  [
-  "no icon on boxes",
+  "no icon on boxes (replanted A2a)",
   "draw.js",
-  "    const icon = DID_ICON[b.did] ?? null;\n    if (icon) out.push(",
-  "    const icon = null;\n    if (icon) out.push("
+  "  const icon = V.small ? DID_ICON[b.did] ?? null : null;\n  if (icon) out.push(",
+  "  const icon = null;\n  if (icon) out.push("
  ],
  [
   "the icon not in the box's color",

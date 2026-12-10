@@ -168,10 +168,10 @@
   "names: text(11 * U), tags:"
  ],
  [
-  "tags from 13 px text",
-  "canvas.js",
-  "tags: text(12 * U), small:",
-  "tags: text(13 * U), small:"
+  "tags from 13 px text (replanted A2a)",
+  "draw.js",
+  "ps = Math.max(z, READ / t.s, ",
+  "ps = Math.max(z, (READ - 2) / t.s, "
  ],
  [
   "counts from 10 px text",
@@ -228,10 +228,10 @@
   "PathBuilder.stroke(d).dash_array([d, p]), rows = 0;"
  ],
  [
-  "the grid's dots off center",
+  "the grid's dots off center (replanted A2a)",
   "canvas.js",
-  "path = path.move_to(x0 - d / 2, y).line_to(w + d, y);",
-  "path = path.move_to(x0, y).line_to(w + d, y);"
+  "const row = (path, x, y, step) => path.move_to(x - d / 2, y)",
+  "const row = (path, x, y, step) => path.move_to(x, y)"
  ],
  [
   "the grid stops short",
@@ -468,22 +468,22 @@
   "    const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked)];"
  ],
  [
-  "a head's size forgets far out",
+  "a head's size forgets far out (replanted A2a)",
   "canvas.js",
-  "const r = c.r ?? 11 * U, half = r * Math.max(D.k, 8 / (2 * r)) / z;",
-  "const r = c.r ?? 11 * U, half = r;"
+  "const r = c.r ?? 11 * U, half = r * headQ(r, D.k) + 1e-6;",
+  "const r = c.r ?? 11 * U, half = r * D.k + 1e-6;"
  ],
  [
-  "tags of tagless circles found",
-  "canvas.js",
-  "      if (D.tags && (c.tag !== false || isSel)) {",
-  "      if (D.tags) {"
+  "tags of tagless circles found (replanted A2a)",
+  "draw.js",
+  "const comets = L.circles.filter(c => c.name && c.tag !== false && circleIn(c, V))",
+  "const comets = L.circles.filter(c => c.name && circleIn(c, V))"
  ],
  [
-  "tags found far out",
+  "tags found far out (replanted A2a)",
   "canvas.js",
-  "      if (D.tags && (c.tag !== false || isSel)) {",
-  "      if (c.tag !== false || isSel) {"
+  "const t = !c.name ? null : lab.pills.get(c.id) ?? (isSel ? pillAt(c, z, L) : null);",
+  "const t = !c.name ? null : lab.pills.get(c.id) ?? pillAt(c, z, L);"
  ],
  [
   "the bottom part found first",
@@ -684,10 +684,10 @@
   "    if (this.drag) el = el.cursor_grabbing();"
  ],
  [
-  "the grid over the map",
+  "the grid over the map (replanted A2a)",
   "canvas.js",
-  "    if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));\n    if (L && part?.world) {",
-  "    if (L && part?.world) {"
+  "el = Array.isArray(g) ? el.children(g) : el.child(g); }",
+  "}"
  ],
  [
   "the layer not zoomed",
@@ -828,10 +828,10 @@
   "  let el = div().absolute().left(b.x * z)"
  ],
  [
-  "chevrons far out",
+  "chevrons far out (replanted A2a)",
   "draw.js",
-  "const s = V.label(NAME, TITLE), chev = folded && V.names;",
-  "const s = V.label(NAME, TITLE), chev = folded;"
+  "const T = lab?.titles.get(c.id), chev = folded && V.names;",
+  "const T = lab?.titles.get(c.id), chev = folded;"
  ],
  [
   "a folder's meter with names only",
@@ -876,18 +876,6 @@
   "  if (b.count) {"
  ],
  [
-  "a tag below sits lower",
-  "draw.js",
-  "  const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 30) * U - 13 * U;",
-  "  const top = c.below ? (sel ? 26 : 20) * U : -(sel ? 36 : 30) * U - 13 * U;"
- ],
- [
-  "a tag above sits higher",
-  "draw.js",
-  "  const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 30) * U - 13 * U;",
-  "  const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 32) * U - 13 * U;"
- ],
- [
   "glow rings far out",
   "draw.js",
   "  if (run && !outsider && V.glows && !c.dim) kids.push(",
@@ -912,10 +900,10 @@
   "  kids.push(tailsContent(L, ui), circlesContent(L, ui));"
  ],
  [
-  "the picked circle under the rest (drawn)",
+  "the picked circle under the rest (drawn) (replanted A2a)",
   "draw.js",
-  "  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam));\n  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam));",
-  "  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam));\n  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam));"
+  "  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab));\n  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab));",
+  "  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab));\n  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab));"
  ],
  [
   "a folded folder not lit",

@@ -1,0 +1,158 @@
+[
+ [
+  "comment only (must survive)",
+  "draw.js",
+  "// ---------------------------------------------------------------- map-style names",
+  "// ---------------------------------------------------------------- map-style names (a comment)"
+ ],
+ [
+  "A1 names overlap (placed rects never kept)",
+  "draw.js",
+  "      if (free) each(q, k => {",
+  "      if (false) each(q, k => {"
+ ],
+ [
+  "A2 pills shrink with the map",
+  "draw.js",
+  "ps = Math.max(z, READ / t.s, t.chip || t.plus ? 9 / (10 * U) : 0)",
+  "ps = z"
+ ],
+ [
+  "A3 a pill past the map's edge",
+  "draw.js",
+  "  if (L) { x = Math.max(0, Math.min(x, L.w * z - w)); y = Math.max(0, Math.min(y, L.h * z - h)); }",
+  ""
+ ],
+ [
+  "A4 the generation forgets far out",
+  "draw.js",
+  "export const headQ = (r, k) => Math.max(k, 8 / (2 * Math.min(r, HEAD_R[2])));",
+  "export const headQ = (r, k) => Math.max(k, 8 / (2 * r));"
+ ],
+ [
+  "A5 names shrink with the map",
+  "draw.js",
+  "const sizeAt = z => Math.max(NAME * z, READ);",
+  "const sizeAt = z => NAME * z;"
+ ],
+ [
+  "A6 a file's name past its box",
+  "draw.js",
+  "    if (fits(text, s, room)) files.push(",
+  "    files.push("
+ ],
+ [
+  "A7 titles cover files' names",
+  "draw.js",
+  "    if (S.put({ x, y, w: Math.min(room, textW(text, s)), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });",
+  "    out.titles.set(c.id, { s, x, y, room });"
+ ],
+ [
+  "A8 no pill for comets far out",
+  "draw.js",
+  "  for (const c of comets) { const p = pillAt(c, z, L); if (S.put(p)) out.pills.set(c.id, p); }",
+  "  for (const c of comets) { const p = pillAt(c, z, L); if (z >= 0.6 && S.put(p)) out.pills.set(c.id, p); }"
+ ],
+ [
+  "A9 icons before names (at the names' zoom)",
+  "draw.js",
+  "  const icon = V.small ? DID_ICON[b.did] ?? null : null;",
+  "  const icon = DID_ICON[b.did] ?? null;"
+ ],
+ [
+  "A10 the labels kept across zooms",
+  "draw.js",
+  "  if (LABELS && LABELS.L === L && LABELS.key === key) return LABELS.out;",
+  "  if (LABELS && LABELS.L === L) return LABELS.out;"
+ ],
+ [
+  "A11 a title cut to nothing",
+  "draw.js",
+  "const fits = (name, s, room) => room >= Math.min(textW(name, s), FIT_CHARS * s * 0.6) - 1e-9;",
+  "const fits = (name, s, room) => room > 0;"
+ ],
+ [
+  "A12 pills found where not drawn (no labels)",
+  "canvas.js",
+  "      if (t && lx >= t.x && lx <= t.x + t.w && ly >= t.y && ly <= t.y + t.h) return",
+  "      if (t && lx >= t.x && lx <= t.x + t.w + 40 && ly >= t.y && ly <= t.y + t.h) return"
+ ],
+ [
+  "A13 the far hover pill gone",
+  "draw.js",
+  "  if (it.kind === \"file\" || it.kind === \"out\") {\n    const c = touchColor(it);",
+  "  if (it.kind === \"file\" || it.kind === \"out\") {\n    if (!V.names) return null;\n    const c = touchColor(it);"
+ ],
+ [
+  "G1 the edges over the dots",
+  "canvas.js",
+  "    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); }",
+  "    if (w > 0 && h > 0) { const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); el = el.children(edgesEl(w, h)); }"
+ ],
+ [
+  "G2 rows of partial dots",
+  "canvas.js",
+  "path.move_to(x - d / 2, y).line_to(x - d / 2 + Math.max(1, Math.ceil((w + d - x + d / 2) / step)) * step, y);",
+  "path.move_to(x - d / 2, y).line_to(w + d, y);"
+ ],
+ [
+  "G3 the grid short of the right edge",
+  "canvas.js",
+  "Math.max(1, Math.ceil((w + d - x + d / 2) / step)) * step",
+  "Math.max(1, Math.floor((w - x) / step) - 1) * step"
+ ],
+ [
+  "M1 moving dots by default",
+  "main.js",
+  "  motion() { return this.filters?.settings?.grid_motion === true; }",
+  "  motion() { return this.filters?.settings?.grid_motion !== false; }"
+ ],
+ [
+  "M2 the twinkle on off screen",
+  "canvas.js",
+  "      if (this.m.closed || !this.m.motion?.() || this.m.offScreen?.()) return;\n      this.tw",
+  "      if (this.m.closed || !this.m.motion?.()) return;\n      this.tw"
+ ],
+ [
+  "M3 a timer off screen",
+  "canvas.js",
+  "    if (this.twinkling || !cx?.timer || !this.m.motion?.() || this.m.closed || this.m.offScreen?.()) return;",
+  "    if (this.twinkling || !cx?.timer || !this.m.motion?.() || this.m.closed) return;"
+ ],
+ [
+  "M4 the dots jump (no fade)",
+  "canvas.js",
+  ".transition(\"opacity\", { duration: TWINKLE_FADE, easing: \"ease-in-out\" })",
+  ".opacity(1)"
+ ],
+ [
+  "M5 the quarters on the same rows",
+  "canvas.js",
+  "for (let y = y0 + (g >> 1) * p; y <= h + d / 2; y += 2 * p, rows++)",
+  "for (let y = y0; y <= h + d / 2; y += 2 * p, rows++)"
+ ],
+ [
+  "M6 no step",
+  "canvas.js",
+  "      this.tw = (this.tw + 1) % TWINKLE_O.length;",
+  ""
+ ],
+ [
+  "M7 two timers at once",
+  "canvas.js",
+  "    if (this.twinkling || !cx?.timer ||",
+  "    if (!cx?.timer ||"
+ ],
+ [
+  "M8 a settings change not drawn",
+  "main.js",
+  "    if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);\n",
+  ""
+ ],
+ [
+  "M9 the quarters without ids",
+  "canvas.js",
+  ".id(`map-grid-${g}`)",
+  ""
+ ]
+]

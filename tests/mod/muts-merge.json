@@ -354,10 +354,10 @@
   "child(fit(label, 12 * U, Math.max(10, room)))"
  ],
  [
-  "X3 a box's name raw",
+  "X3 a box's name raw (replanted A2a)",
   "draw.js",
-  "name = fit(shown(b.name), NAME, room)",
-  "name = fit(b.name, NAME, room)"
+  ".child(fit(shown(b.name), N.s, N.room));",
+  ".child(fit(b.name, N.s, N.room));"
  ],
  [
   "F1 the new tab's name raw",

@@ -2427,10 +2427,12 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     noErrors(w);
   }
   {
-    // Far out (cores overlapping) with a pick: the picked circle on top; a crowded box (a circle without a tag).
+    // Far out (cores overlapping) with a pick: the picked circle on top; a crowded box (a circle without a tag); and
+    // with no pick far out, where heads overlap, the one drawn last found first (the muts-canvas survivor "circles found
+    // in draw order").
     const P2 = JSON.parse(JSON.stringify(FAM));
     for (const pr of P2.procs) if (pr.name === "git" || pr.name === "nvim") pr.at = "src/b.rs";
-    for (const [pic, z, pick] of [[FAM, 0.15, "kiro"], [FAM, 0.15, "nvim"], [P2, 1, null], [P2, 0.7, "git"]]) {
+    for (const [pic, z, pick] of [[FAM, 0.15, "kiro"], [FAM, 0.15, "nvim"], [P2, 1, null], [P2, 0.7, "git"], [P2, 0.12, null], [FAM, 0.1, null]]) {
       const w = await world({ pics: [pic], claim: false });
       const m = w.monitor(), cv = m.canvas;
       if (pick) S.call(w.root, "event", cx => m.select(`circle:${pic.procs.find(p => p.name === pick).id}`, cx));
@@ -2440,7 +2442,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
         if (x > cv.w - 260 && y > cv.h - 75) continue;
         assert.equal(cv.hit({ x, y })?.el ?? null, w.topAt({ x, y }, parts), `${z}${pick ? ` ${pick} picked` : ""}: at ${x},${y}`);
       }
-      if (pic === P2 && !pick) assert(!w.byId(`tag:${pic.procs.find(p => p.name === "git").id}`), "(git on a crowded box: no tag)");
+      if (pic === P2 && !pick && z === 1) assert(!w.byId(`tag:${pic.procs.find(p => p.name === "git").id}`), "(git on a crowded box: no tag)");
+      // (Heads overlapping with no pick: the sweep met a spot where two cores cover each other.)
+      if (!pick && z < 0.2) { const cs = m.L.circles.filter(c => w.byId(`core:${c.id}`)), q = c => c.r * w.mod.draw.headQ(c.r, cv.view().k);
+        assert(cs.some((a, i) => cs.some((b, j) => j > i && Math.abs(a.x - b.x) * z < q(a) + q(b) && Math.abs(a.y - b.y) * z < q(a) + q(b))), `${z}: (two heads overlap)`); }
       noErrors(w);
     }
   }

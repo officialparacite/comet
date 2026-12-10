@@ -114,10 +114,10 @@
   "    : k(0, 0, 2 * r).bg(color).opacity(1), me"
  ],
  [
-  "no count in the name pill (was: no count bubble)",
+  "no count in the name pill (was: no count bubble) (replanted A2a)",
   "draw.js",
-  "    if (t.chip && chips) parts.push(",
-  "    if (c.count > 99999 && t.chip && chips) parts.push("
+  "    if (t.chip) parts.push(",
+  "    if (c.count > 99999 && t.chip) parts.push("
  ],
  [
   "springs on left only",
@@ -378,10 +378,10 @@
   ""
  ],
  [
-  "a long name not cut",
+  "a long name not cut (replanted A2a)",
   "draw.js",
-  "const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = fit(shown(b.name), NAME, room);",
-  "const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = shown(b.name);"
+  ".child(fit(shown(b.name), N.s, N.room));",
+  ".child(shown(b.name));"
  ],
  [
   "the frame narrower than what's in it",
@@ -1050,10 +1050,10 @@
   "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}`, click };"
  ],
  [
-  "F44 the picked circle's tag taken as not drawn",
-  "main.js",
-  "const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);",
-  "const tagged = c => this.canvas.tags() && c.tag !== false;"
+  "F44 the picked circle's tag taken as not drawn (replanted A2a)",
+  "canvas.js",
+  "(sel === `circle:${c.id}` || labelsOf(L, this.view()).pills.has(c.id))",
+  "(labelsOf(L, this.view()).pills.has(c.id))"
  ],
  [
   "F45 the alert count never dropped",
