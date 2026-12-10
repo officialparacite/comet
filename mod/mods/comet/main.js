@@ -33,6 +33,9 @@ import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, 
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl } from "./panel.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
+// ((FT) The tree map: its layout and drawing, Map's shared key.)
+import { treeLayout, mapOf, MAP, MAP_CHOICES, groupOf } from "./tree.js";
+import { treeContent, treeMetersContent } from "./treedraw.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -95,10 +98,19 @@ export const LOOK = [
   { id: "rest", kind: "switch", try: "rest", label: "Idle agents rest" },
   { id: "wrappers", kind: "switch", try: "wrappers", label: "Wrappers in the chain" },
   { id: "own", kind: "switch", try: "own", label: "Programs' own files as +N" },
+  // ((FT) Map: tree or boxes, shared comet.map; in the boxes' menu before Dead boxes, to go back to the tree.)
+  { id: "map", kind: "choice", label: "Map" },
   // ((GR1) Dead boxes: go or gray, shared comet.dead, as the top bar's whole-space button sets it.)
   { id: "dead", kind: "choice", label: "Dead boxes" },
   { id: "presets", kind: "presets", label: "Presets" },
 ];
+// ((FT, the owner's bar, contract.md Dec 11 2026 later) The Look menu in tree mode, in his order: Map, Dead boxes, Group
+// numbered folders (the tree's switch, comet.try.group, on when absent), the width, Glow, Moving dots, the see-throughs,
+// Presets; the boxes' own items (Trail style, Trail fade, Launch arcs, Lines, Sizes, Rings, Family, Rest, Wrappers, +N)
+// hidden there. Boxes mode keeps LOOK.)
+export const GROUP_ITEM = { id: "group", kind: "switch", try: "group", label: "Group numbered folders" };
+export const TREE_LOOK = ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "presets"];
+export const lookList = map => map === "tree" ? TREE_LOOK.map(id => id === "group" ? GROUP_ITEM : LOOK.find(x => x.id === id)).filter(Boolean) : LOOK;
 const TRY_WORDS = Object.fromEntries(TRY_ROWS.map(([k, title, about]) => [k, { title, about }]));
 const objOf = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 // (U2) A HEAP row dragged from RAM (RAM's mods/ram/comet.js TRACK_DRAG): its side column writes shared ram.track.drag
@@ -552,6 +564,14 @@ export class Monitor {
     const T = tries(shared("comet.try"));
     this.T = T;
     this.hues.take(this.pic, now, T);
+    // ((FT) Map: tree, shared comet.map (tree when absent): tree.js lays it out with layout()'s options, the folders'
+    // chevrons and the group switch; then the flow (FF, when there) adds its cables and heads. Boxes: as before.)
+    if (mapOf(shared(MAP)) === "tree") {
+      const vis = V !== undefined ? V : this.filters.visible(this.pic, now, T);
+      this.L = treeLayout(this.pic, { width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(), group: groupOf(shared("comet.try")) });
+      this.flow?.take?.(this.L, this.pic, now);
+      return;
+    }
     this.L = this.canvas.lay(this.pic, { width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: V !== undefined ? V : this.filters.visible(this.pic, now, T), before: this.L });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
@@ -908,6 +928,9 @@ export class Monitor {
     const id = it.kind === "circle" ? `circle:${it.pid ?? it.pr?.id ?? String(it.id).replace(/^circle:/, "")}` : it.id;
     const found = this.find(id);
     if (!found) return;
+    // ((FT) A tree row: a click on a folder's row opens or closes it (its chevron; the engine's folds and a folder
+    // holding a sensitive file stay as they are); a file's row shows it in the Inspector, as a box does.)
+    if (this.L.mode === "tree" && String(found.id).startsWith("row:")) { if (found.kind === "dir") { if (n < 2 && found.canOpen) this.toggleRow(found, cx); return; } }
     // A click on a folder enters it (as l); its second click does nothing more.
     if (isFolder(found)) { if (n < 2) this.nav.into(found, cx); return; }
     // A click on a box or a circle shows it in the Inspector ((IG1) always there: it never hides).
@@ -916,6 +939,33 @@ export class Monitor {
     if (n === 2 && isFile(found)) { this.select(id, cx); this.edit(cx); return; }
     // ((F3) A row of the Inspector's lists: what it names brought into the part of the map in view, as j and k do.)
     if (this.sel === id) this.refresh({ insp: true }, cx); else this.select(id, cx, { reveal: it.from === "list" });
+  }
+  // ((FT) The tree's folders opened or closed by their chevrons, per space (shared comet.tree.open.<space id>: key ->
+  // true | false), and a chevron's click: written once, the tree laid out again at once.)
+  treeOpen() { const v = this.space ? shared(`comet.tree.open.${this.space.id}`) : null; return v && typeof v === "object" ? v : {}; }
+  toggleRow(r, cx) {
+    if (!this.space) return;
+    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });
+    this.relayout();
+    this.refresh({ map: true, insp: true, hint: true }, cx);
+  }
+  // ((FT) Map: tree or boxes (shared comet.map), the Look menu's and Settings › Map's; every copy lays out again (its render
+  // watches comet.map).)
+  setMap(v, cx) {
+    if (mapOf(v) === mapOf(shared(MAP))) return;
+    setShared(MAP, mapOf(v));
+    this.mapKey = mapOf(v);
+    if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }
+  }
+  // ((FT) A tree row's words: its full name, its folder, who touched it last and what it did, its +N.)
+  rowHint(r) {
+    const pr = r.by ? this.pic?.procs?.find(p => p.id === r.by) : null, up = r.parent === null ? null : this.L?.row?.get(r.parent);
+    const did = r.sens ? "sensitive" : r.gone ? "deleted" : r.did === "write" ? "written" : r.did === "new" ? "new" : r.did === "read" ? "read" : null;
+    const parts = [shown(r.group ? `${r.name} \u00d7${r.group}` : r.path ?? r.name)];
+    if (up) parts.push(`in ${shown(up.name)}`);
+    if (pr) parts.push(`${did ?? "touched"} by ${shown(pr.name)}`); else if (r.gray) parts.push("nothing alive here"); else if (did) parts.push(did);
+    if (r.folded > 0) parts.push(`${num(r.folded)} more folded in it`);
+    return { text: parts.join(" \u00b7 "), click: r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null };
   }
   clear(cx) {
     this.note = null;
@@ -1223,13 +1273,14 @@ export class Monitor {
   showHint(force) {
     const top = this.topHover();
     // ((LM1) The pointer on nothing while the Look menu is open: the words of the row the keyboard is on.)
-    const H = top ? this.hintOf(top.it) : this.look ? this.lookHint(LOOK[this.look.at]?.id) : null, key = JSON.stringify(H);
+    const H = top ? this.hintOf(top.it) : this.look ? this.lookHint(lookList(mapOf(shared(MAP)))[this.look.at]?.id) : null, key = JSON.stringify(H);
     if (!force && key === this.hintKey) return;
     this.hintKey = key;
     this.H = H;
     this.hint.set_props({ key: this.pk });
   }
   hintOf(it) {
+    if (String(it?.id ?? "").startsWith("row:")) return this.rowHint(it);
     const pic = this.pic, now = this.now(), space = shown(this.space?.name ?? "");
     switch (it.kind) {
       // (M2) The path's parts, the ✕, the dock button, ⤢, the nesting's control, the strip.
@@ -1360,15 +1411,19 @@ export class Monitor {
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
   // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
   drawWorld(_cx) {
+    if (this.L?.mode === "tree") return treeContent(this.L, { sel: this.sel, view: this.canvas.view() });
     return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view(), see: this.see.nodes }) : div();
   }
   drawLight(cx) { this.canvas.drawn(cx); return this.canvas.lightEl(); }
   // (N1) The meters, at the world's view and region (drawn again with it).
-  drawMeters(_cx) { return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
+  drawMeters(_cx) { if (this.L?.mode === "tree") return treeMetersContent(this.L, { view: this.canvas.view() }); return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
   drawCircles(_cx) {
+    // ((FT) In tree mode the heads are the flow's (FF): nothing from the boxes.)
+    if (this.L?.mode === "tree") return div();
     return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() }) : div();
   }
   drawTails(_cx) {
+    if (this.L?.mode === "tree") return div();
     return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
   }
   drawInsp(_cx) {
@@ -1475,7 +1530,7 @@ export class Monitor {
   // Its keys: j k and the arrows move, ⏎ or Space switches the row (a preset: applies the one the keyboard is on), ← →
   // the row's − and + (the presets: the one before or after), Esc or its own key closes it; false: not its key.
   lookKey(k, cx) {
-    const L = this.look, n = LOOK.length;
+    const L = this.look, n = lookList(mapOf(shared(MAP))).length;
     if (k === "escape" || k === this.k("look")) { this.closeLook(cx); return true; }
     if (k === "j" || k === "down" || k === "k" || k === "up") {
       L.at = (L.at + (k === "j" || k === "down" ? 1 : n - 1)) % n;
@@ -1483,17 +1538,17 @@ export class Monitor {
       this.showHint(true);
       return true;
     }
-    const id = LOOK[L.at]?.id;
+    const id = lookList(mapOf(shared(MAP)))[L.at]?.id;
     if (k === "enter" || k === "space") { this.lookDo(id, "switch", cx); return true; }
     if (k === "left" || k === "right") { this.lookDo(id, k === "left" ? "less" : "more", cx); return true; }
     return false;
   }
   lookWheel(e, cx) {
     cx.stop_propagation();
-    const L = this.look, dy = Number(e?.delta?.y ?? 0), fit = Math.min(LOOK.length, this.lookFit ?? LOOK.length);
+    const L = this.look, dy = Number(e?.delta?.y ?? 0), fit = Math.min(lookList(mapOf(shared(MAP))).length, this.lookFit ?? lookList(mapOf(shared(MAP))).length);
     if (!L || !Number.isFinite(dy) || !dy) return;
     // (The rows shown move a row a step, the keyboard's row with them when it would leave them.)
-    L.from = Math.max(0, Math.min(LOOK.length - fit, (L.from ?? 0) + (dy < 0 ? 1 : -1)));
+    L.from = Math.max(0, Math.min(lookList(mapOf(shared(MAP))).length - fit, (L.from ?? 0) + (dy < 0 ? 1 : -1)));
     L.at = Math.max(L.from, Math.min(L.from + fit - 1, L.at));
     this.lookPart.set_props({ key: this.pk });
   }
@@ -1512,7 +1567,9 @@ export class Monitor {
   // Each item with its value now.
   lookItems() {
     const t = objOf(shared(TRY)), s = this.filters.settings ?? DEFAULTS, f = fadeOf(shared(FADE_KEY)), fi = FADES.indexOf(f), pnow = this.lookPresetNow();
-    return LOOK.map(x => {
+    const map = mapOf(shared(MAP));
+    return lookList(map).map(x => {
+      if (x.id === "map") return { ...x, options: MAP_CHOICES.map(v => [v, v]), value: map };
       if (x.try) return { ...x, on: tryOn(t, x.try) };
       if (x.id === "grid-motion") return { ...x, on: s.grid_motion === true };
       if (x.width) return { ...x, options: WIDTH_ROW.options.map(([v, word]) => [v, word]), value: trailWidth() };
@@ -1539,7 +1596,7 @@ export class Monitor {
       const v = vs.includes(how) ? how : how === "less" ? vs[Math.max(0, at - 1)] : how === "more" ? vs[Math.min(vs.length - 1, at + 1)] : vs[(at + 1) % vs.length];
       if (v !== it.value && it.width) { setTrailWidth(v); this.lookShown(cx); }
       // ((GR1) Dead boxes: the monitor's own, comet.dead, no comet-core command.)
-      else if (v !== it.value) { if (it.id === "dead") this.filters.setDead(v, cx); else this.lookEngine([it.engine, v], it.label, cx); }
+      else if (v !== it.value) { if (it.id === "dead") this.filters.setDead(v, cx); else if (it.id === "map") this.setMap(v, cx); else this.lookEngine([it.engine, v], it.label, cx); }
     } else if (it.kind === "steps" && it.see) {
       // ((TR1) A see-through: one write, the parts drawn again in the click.)
       const si = SEES.indexOf(this.see[it.see]), to = how === "less" ? si - 1 : how === "more" ? si + 1 : how === "switch" ? (si + 1) % SEES.length : si;
@@ -1645,6 +1702,8 @@ export class Monitor {
     const it = this.lookItems().find(x => x.id === id);
     if (!it) return null;
     const flip = it.on ? "switch it off" : "switch it on";
+    if (it.id === "group") return { text: "Group numbered folders: sibling folders whose names differ only in their numbers (3 or more) share one row, prefix-\u2026 \u00d7N", click: flip };
+    if (it.id === "map") return { text: "Map: tree, one row per folder or file with the flow beside it; boxes, the folders as boxes of files", click: it.value === "tree" ? "boxes" : "tree" };
     if (it.try) return { text: `${TRY_WORDS[it.try].title}: ${TRY_WORDS[it.try].about}`, click: flip };
     if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
     if (it.kind === "choice" && it.width) { const vs = it.options.map(o => o[0]); return { text: `${WIDTH_ROW.title}: ${WIDTH_ROW.about}`, click: vs[(vs.indexOf(it.value) + 1) % vs.length] }; }
@@ -2037,6 +2096,9 @@ export class Monitor {
     if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }
     // comet's settings changed (shared comet.settings.at): read them again, from a timer (a task started in render
     // would be stranded).
+    // ((FT) Map, tree or boxes: another copy's or the settings window's change lays this one out again.)
+    const mapKey = mapOf(shared(MAP));
+    if (mapKey !== this.mapKey) { const was = this.mapKey; this.mapKey = mapKey; if (was !== undefined && (this.pic || this.look)) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); } this.lookPart?.set_props({ key: this.pk }); }); }
     const tryKey = JSON.stringify(shared("comet.try") ?? null);
     // ((LM1) And an open Look menu shows the values another copy or the settings window wrote.)
     if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }

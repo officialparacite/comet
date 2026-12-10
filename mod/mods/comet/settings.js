@@ -16,6 +16,8 @@ import { core, trouble, hostWords } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha, SEE_NODES, SEE_PANELS, SEE_MAX, SEES, seeOf } from "./look.js";
 import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf, DEAD, deadOf, DEAD_CHOICES } from "./view.js";
 import { shown } from "./words.js";
+// ((FT) The tree map: Map's shared key and the group switch.)
+import { MAP, MAP_CHOICES, mapOf, groupOf } from "./tree.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf, WIDTHS, WIDTH, widthOf } from "./comets.js";
 
@@ -383,10 +385,10 @@ export class SettingsWindow {
       { id: "watch", name: "Watch", icon: ICON.eye, about: "The kinds of events comet watches besides the default ones. One watcher serves every space, so a kind costs the same whichever space shows it.",
         rows: kinds },
       { id: "map", name: "Map", icon: ICON.gear, about: "How the map draws what happened.",
-        rows: [{ id: "trail", title: "Trail length", about: "How many of its last files each circle's trail shows, however long ago: more shows a more detailed trail.",
+        rows: this.mapRows([{ id: "trail", title: "Trail length", about: "How many of its last files each circle's trail shows, however long ago: more shows a more detailed trail.",
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
-          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()] },
+          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()]) },
       // (H1) The ticks: a box's life (shared comet.ticks, written only when one changes; the map's slider is the tick).
       { id: "ticks", name: "Ticks", icon: ICON.plus, about: "A box lives on ticks: a new one starts with some, each touch feeds it more (three times the start at most), one is taken every tick, and at 0 it dies.", local: true,
         rows: this.tickRows() },
@@ -435,6 +437,24 @@ export class SettingsWindow {
         set, act: cx => set((at + 1) % v.options.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < v.options.length - 1 && set(at + 1, cx) };
     // ((TR1) The see-throughs right after Moving dots. (GR1) Dead boxes right after Places.)
     }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : r.id === "places" ? [r, this.deadRow()] : r.id === "grid-motion" ? [r, ...SEE_ROWS.map(x => this.seeRow(x))] : [r]);
+  }
+  // ((FT, the owner's bar, contract.md Dec 11 2026 later) Settings › Map in tree mode: Map first (tree | boxes, shared
+  // comet.map), Group numbered folders right after Dead boxes (comet.try.group, on when absent); the boxes' own rows
+  // (Trail length, Trail style, Trail fade, Places) hidden there. In boxes mode the rows as before, Map before Slide the view.)
+  mapRows(rows) {
+    if (mapOf(shared(MAP)) !== "tree") return rows.flatMap(r => r.id === "slide" ? [this.mapRow(), r] : [r]);
+    return [this.mapRow(), ...rows.filter(r => !["trail", "trail-style", "trail-fade", "places"].includes(r.id)).flatMap(r => r.id === "dead" ? [r, this.groupRow()] : [r])];
+  }
+  mapRow() {
+    const v = mapOf(shared(MAP)), at = MAP_CHOICES.indexOf(v), set = (i, _cx) => { if (i >= 0 && i < MAP_CHOICES.length && i !== at) setShared(MAP, MAP_CHOICES[i]); };
+    return { id: "map", title: "Map", about: "Tree: one row per folder or file, like a file tree, with the flow beside it (the prism, each comet's cable to the folder it touches). Boxes: the folders as boxes of files, as before. The Look menu switches it too.",
+      cost: "tree, boxes \u00b7 tree at first", note: null, type: "choice", options: MAP_CHOICES.map(x => [x, x, x]), at, value: v, can: true,
+      set, act: cx => set((at + 1) % MAP_CHOICES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
+  }
+  groupRow() {
+    const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = groupOf(now);
+    return { id: "group", title: "Group numbered folders", about: "Sibling folders whose names differ only in their numbers (3 or more alive, such as a test's temporary folders) share one row, prefix-\u2026 \u00d7N, its +N what's inside them. The Look menu switches it too.",
+      type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, group: !on }) };
   }
   // (GR1) Dead boxes (shared comet.dead, the monitor's own: no comet-core command), right after Places: go (the touched
   // view) or gray (the whole space, dead boxes gray), as the top bar's whole-space button sets it; written only on a

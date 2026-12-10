@@ -202,6 +202,9 @@ pass("digit runs of 9+ read … (rift-pins-37885-…-41); id_ed25519 and 8 digit
   assert(main && main.unlit && main.did === null && main.by === null, "kiro's file plain while the search shows cat");
   const go = replay(scene, { find: "^cat$" }).L;
   assert(!go.row.has("src/main.rs") && go.row.has("$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519"), "go: only cat's rows");
+  // (A comet's own box stays in the touched view (view.js): kiro, cat's dim ancestor, sits on src/err.rs: drawn, not lit, plain.)
+  const err = go.row.get("src/err.rs");
+  assert(err && err.unlit && !err.gray && err.by === null && err.color === null && err.did === null, "a dim comet's own file: its row plain");
   pass("the search (and so the chips, count and tracking) choose the rows: only cat's in the touched view, the rest plain in the whole space");
 }
 
@@ -239,3 +242,60 @@ for (const name of ["mac-scene", "mac-scene-exact", "mac-scene-always", "mac-wor
   console.log(`  ${name}: ${pics.length} pictures, ${L.rows.length} rows`);
 }
 pass("every fixture answer replays: one row per key, placed, every drawn path on a row, own files on none");
+
+// ---- the monitor in tree mode (the strict stub, harness.mjs): the rows drawn as the canvas's world, a row's words on
+// the hint line, a folder row's click opening and closing it (kept per space), the Look menu's Map and Group numbered
+// folders (the boxes' own items hidden), Map back to boxes.
+{
+  const { world, text } = await import("./harness.mjs");
+  const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+  const pic = { ...last, comet: 1, kind: "picture" };
+  const w = await world({ pics: [pic], map: "tree", whole: false });
+  const m = w.monitor();
+  await w.frame();
+  // (A row's spot on the canvas, its name's part, in Herdr's px; the canvas finds it itself, as GPUI would send it.)
+  const spot = key => { const r = m.L.row.get(key), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+  const rowHover = async key => { if (key) { assert.equal(m.canvas.hit(spot(key))?.el, `row:${key}`, `${key} hit`); return w.pointAt(spot(key)); } return w.leaveCanvas(); };
+  const rowClick = async key => { const c = w.canvasNode(), e = w.canvasEvent(spot(key)); await w.pointAt(spot(key)); w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} }); return w.frame(); };
+  assert.equal(m.L?.mode, "tree", "Map tree: the tree's layout");
+  assert(w.byId("tree-rows") && !w.byId("map-content"), "the rows drawn as the world, no boxes");
+  const ids = w.ids(x => x.startsWith("row:"));
+  assert(ids.includes("row:src") && ids.includes("row:$TMPDIR") && !ids.includes("row:src/main.rs"), `rows drawn: ${ids.length} (the space's nesting, 1)`);
+  assert(w.byId("tree-meters"), "the meters a layer of their own");
+  assert(m.L.row.get("src").open === false && m.L.row.get("src").folded === 10, "src closed at the nesting, +10");
+  await rowClick("src");
+  assert(m.L.row.get("src").open === true && m.L.row.has("src/main.rs") && w.byId("row:src/main.rs"), "a click on src's row opens it");
+  assert.deepEqual(w.h.shared.get(`comet.tree.open.${pic.space.id}`), { src: true }, "kept per space");
+  await rowHover("src/main.rs");
+  assert(/main\.rs/.test(m.H?.text ?? "") && /in src/.test(m.H?.text ?? "") && / by /.test(m.H?.text ?? ""), `its words: ${m.H?.text}`);
+  await rowHover(null);
+  await rowClick("src");
+  assert(m.L.row.get("src").open === false && !m.L.row.has("src/main.rs"), "again: closed");
+  await rowClick(".git");
+  assert(m.L.row.get(".git").open === false, "an engine's fold doesn't open");
+  await w.click("top-look");
+  const look = w.ids(x => x.startsWith("look-row:"));
+  assert.deepEqual(look, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "presets"].map(x => `look-row:${x}`), `the Look menu in tree mode: ${look}`);
+  assert(text(w.byId("look-row:group")).includes("Group numbered folders"), "Group numbered folders");
+  await w.click("look-opt:map:boxes");
+  assert.equal(w.h.shared.get("comet.map"), "boxes", "Map: boxes written");
+  await w.frame();
+  assert(m.L.mode !== "tree" && w.byId("map-content"), "the boxes at once");
+  const boxesLook = w.ids(x => x.startsWith("look-row:"));
+  assert(boxesLook.includes("look-row:map") && !boxesLook.includes("look-row:group") && boxesLook.includes("look-row:trail-style"), `the boxes' Look menu with Map: ${boxesLook}`);
+  // Settings › Map: in tree mode Map first, Group numbered folders after Dead boxes, the boxes' own rows hidden; in boxes
+  // mode the rows as before with Map before Slide the view.
+  const SW = w.mod.settings.SettingsWindow.prototype, me = { mapRow: SW.mapRow, groupRow: SW.groupRow };
+  const rows = ["trail", "trail-style", "trail-fade", "box-life", "places", "dead", "rank", "grid-motion", "see-nodes", "see-panels", "slide"].map(id => ({ id }));
+  assert.deepEqual(SW.mapRows.call(me, rows).map(r => r.id), ["trail", "trail-style", "trail-fade", "box-life", "places", "dead", "rank", "grid-motion", "see-nodes", "see-panels", "map", "slide"], "boxes: Map before Slide the view");
+  w.h.shared.set("comet.map", "tree");
+  const treeRows = SW.mapRows.call(me, rows);
+  assert.deepEqual(treeRows.map(r => r.id), ["map", "box-life", "dead", "group", "rank", "grid-motion", "see-nodes", "see-panels", "slide"], "tree: Map first, Group after Dead boxes");
+  assert(treeRows[0].value === "tree" && treeRows[3].on === true, "Map tree, Group on when absent");
+  treeRows[3].act(null);
+  assert.equal(w.h.shared.get("comet.try").group, false, "the Group row writes comet.try.group");
+  treeRows[0].set(1, null);
+  assert.equal(w.h.shared.get("comet.map"), "boxes", "the Map row writes comet.map");
+  noErrors(w);
+  pass("the monitor in tree mode: rows as the world and meters as their own layer, a row's words (its name, folder, toucher), a folder row's click closing and opening it (kept per space), the Look menu's Map and Group numbered folders with the boxes' items hidden, Map back to boxes at once; Settings › Map's Map and Group rows in their places");
+}

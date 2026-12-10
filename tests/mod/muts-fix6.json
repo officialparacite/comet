@@ -110,8 +110,8 @@
  [
   "V5 no row",
   "settings.js",
-  "...this.viewRows(a), this.slideRow()] },",
-  "...this.viewRows(a)] },"
+  "...this.viewRows(a), this.slideRow()]) },",
+  "...this.viewRows(a)]) },"
  ],
  [
   "V6 written at every pick (not only on a change)",

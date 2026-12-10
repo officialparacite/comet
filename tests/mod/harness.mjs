@@ -90,7 +90,7 @@ let current = null;
 // VIEW: the map's view the monitor finds kept for the space (shared comet.view.<id>.layout, or .pane for a pane,
 // as a monitor left it): 100% at the map's top left unless a check says otherwise; "fit": none kept (it fits).
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
-  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true, pin = true } = {}) {
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true, pin = true, map = "boxes" } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
@@ -111,6 +111,9 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   if (whole && !h.shared.has("comet.dead")) h.shared.set("comet.dead", "gray");
   // ((IG1) The checks written before the Inspector went on the grid look at FP1's floating Inspector: pinned (Stay on top),
   // unless a check gives its own (pin: false: on the grid, as at first).)
+  // ((FT) The checks written before the tree map look at the boxes (shared comet.map: tree when absent), unless a check
+  // gives its own (map: "tree", or null to leave comet.map absent).)
+  if (map && !h.shared.has("comet.map")) h.shared.set("comet.map", map);
   if (pin) for (const form of ["layout", "pane"]) if (!h.shared.has(`comet.insp.${form}`)) h.shared.set(`comet.insp.${form}`, { pin: true });
   const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
   if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);

@@ -31,10 +31,10 @@ export const groupOf = t => !(t && typeof t === "object" && t.group === false);
 
 // ---- sizes (world design px)
 export const ROW_H = 30 * U, ROW_GAP = 6 * U, INDENT = 26 * U, ROOT_GAP = 16 * U;
-// Where a folder's guide runs down, from its row's left edge (under its icon); its children's rows start INDENT in.
-export const GUIDE_IN = 12 * U;
-// A row's insides: its padding, the icon, the gap after it, the name's size; the kind icon and badge at its right end.
-export const ROW_PAD = 8 * U, ICON = 16 * U, ICON_GAP = 7 * U, NAME_SIZE = 13 * U, KIND_W = 22 * U, BADGE_W = 44 * U;
+// A row's insides from its left: its padding, the chevron's room (folders draw one there), the icon, the name.
+export const ROW_PAD = 8 * U, CHEV_W = 14 * U, ICON = 16 * U, ICON_GAP = 7 * U, NAME_SIZE = 13 * U, KIND_W = 22 * U, BADGE_W = 44 * U;
+// Where a folder's guide runs down, from its row's left edge (under its chevron); its children's rows start INDENT in.
+export const GUIDE_IN = ROW_PAD + CHEV_W / 2;
 // The tree's width (every row ends at its right edge): its longest row's needs, within these.
 export const TREE_MIN = 340 * U, TREE_MAX = 640 * U;
 // The pillars: the prism left of the tree (the cables' room between), the second pillar right of it (the sparks').
@@ -235,7 +235,7 @@ export function treeLayout(pic, o = {}) {
   const rootName = r => r === "" ? spaceName : r === "/" ? "/" : `${r}/`;
   const shown = n => n.name ?? (n.rel ? shortDigits(baseName(n.rel)) : rootName(n.root));
   let need = 0;
-  for (const n of order) need = Math.max(need, n.depth * INDENT + 2 * ROW_PAD + ICON + ICON_GAP + textW(shown(n) + (n.group ? ` \u00d7${n.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W);
+  for (const n of order) need = Math.max(need, n.depth * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(shown(n) + (n.group ? ` \u00d7${n.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W);
   const treeW = Math.min(TREE_MAX, Math.max(TREE_MIN, need));
   const TX = PRISM_W + CABLE_ROOM, RX = TX + treeW;
   const rows = [], row = new Map(), rowOf = new Map();
