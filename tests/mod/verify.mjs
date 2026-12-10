@@ -6612,6 +6612,15 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert.deepEqual(state(), { ...none, find: "cargo", good: "cargo", count: riftF.count }, "rift: its search and comet count again, the touched view, every kind, not typing");
   assert.deepEqual(F.place(), riftF);
   assert.deepEqual(w.h.shared.get("comet.place.sp2"), { ...kept, find: "x" }, "api's place as left: its own search x, nothing of rift's");
+  // api keeping a search of its own: until api's first picture comes, the bar has no count (rift's isn't api's).
+  await w.frame(600);
+  assert(Number.isInteger(F.bar().matches), "rift's picture: its count");
+  w.core.sleep.next = 60000;
+  S.setShared("comet.place.sp2", { ...w.h.shared.get("comet.place.sp2"), find: "test" });
+  S.setShared("comet.mark", { space: "sp2", at: 7 });
+  await w.frame(); await w.frame(10);
+  assert(F.bar().find === "test" && F.bar().matches === null, `api's search, no count before its picture: ${JSON.stringify(F.bar())}`);
+  w.core.sleep.next = 0;
   noErrors(w);
   pass("(fix 2) the filters follow the mark: a moved mark brings the new space's own search, kinds, comet count and view (each back to its default where its place keeps none), the typing ended and the kinds' menu closed; nothing of one space's filters is shown in or kept into another's place");
 }
