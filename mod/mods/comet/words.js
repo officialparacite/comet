@@ -132,12 +132,27 @@ export function inspectBox(it, pic, now) {
     full: shown(it.path), color, did: e.did ?? null, rows, who: whoRows, folded: it.kind === "folded" };
 }
 
-// The Inspector with nothing picked: the space's circles, running first.
-export function inspectSpace(pic, now) {
-  const space = pic?.space ?? {};
-  const list = (pic?.procs ?? []).filter(p => p.at || (p.files ?? []).length)
-    .sort((a, b) => Number(b.running) - Number(a.running) || b.started - a.started)
-    .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: procColor(p),
-      when: p.running ? clock(now - p.started) : ago(now - (p.ended ?? now)) }));
-  return { kind: "space", title: shown(space.name ?? ""), procs: list, alerts: (pic?.alerts ?? []).length, unseen: pic?.unseen ?? 0 };
+// The Inspector with nothing picked (contract.md, Dec 10 ~05:10): the comets on screen, the map's and the strip's
+// (L's circles), as a family tree: each under the nearest one it came from that's on screen (Kiro, then what it ran,
+// indented); at each level the running ones first, then in the order they started. A row: its hue, its name and
+// count, how long it has run, and what it's doing now: the kind of its touch of its last file (`at`) and that file.
+export function inspectSpace(pic, now, L = null) {
+  const space = pic?.space ?? {}, byId = procsById(pic);
+  const circles = [...(L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr);
+  const on = new Map(circles.map(c => [c.id, c]));
+  const upOf = id => { for (let u = byId.get(id)?.parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
+  const kids = new Map();
+  for (const c of circles) { const u = upOf(c.id); (kids.get(u) ?? kids.set(u, []).get(u)).push(c); }
+  const order = list => [...list].sort((a, b) => Number(b.running) - Number(a.running) || (a.pr.started ?? 0) - (b.pr.started ?? 0) || (a.id < b.id ? -1 : 1));
+  const rows = [], seen = new Set();
+  const row = (c, depth) => {
+    const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;
+    const mine = (Array.isArray(e?.who) ? e.who : []).find(w => Array.isArray(w) && w[0] === pr.id);
+    return { id: pr.id, depth, name: shown(pr.name), count: pr.count ?? 1, running: Boolean(pr.running), color: c.color ?? procColor(pr),
+      dim: Boolean(c.dim), strip: Boolean(c.strip), time: clock((pr.running ? now : (pr.ended ?? now)) - (pr.started ?? now)),
+      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : null, path: pr.at ?? null };
+  };
+  const walk = (u, depth) => { for (const c of order(kids.get(u) ?? [])) { if (seen.has(c.id)) continue; seen.add(c.id); rows.push(row(c, depth)); walk(c.id, depth + 1); } };
+  walk(null, 0);
+  return { kind: "space", title: shown(space.name ?? ""), procs: rows, alerts: (pic?.alerts ?? []).length, unseen: pic?.unseen ?? 0 };
 }

@@ -26,20 +26,20 @@
 // it; a click on the map's empty space clears the selection. The map is a canvas (canvas.js) that zooms and
 // moves: + (or =) and - zoom, 0 fits, as the control in its bottom right corner does; a pinch, or ⌘ (Ctrl on
 // Linux) with the wheel, zooms around the pointer; the wheel and a drag of the canvas move it.
-import { View, div } from "gpui-kit";
+import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
-import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX } from "./draw.js";
 import { Canvas } from "./canvas.js";
 import { Hues } from "./hues.js";
-import { tries } from "./comets.js";
+import { tries, familyOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
-import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, tilde, baseName, parentOf, num } from "./look.js";
+import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -85,6 +85,8 @@ class OverPart extends Part { static draw = "drawOver"; }
 class KindsPart extends Part { static draw = "drawKinds"; }
 // The strip's half of the trails' ties (canvas.js tieEls): it moves with the canvas's view.
 class TiesPart extends Part { static draw = "drawTies"; }
+// (A2b) The lines from the Inspector's comet list to the comets' heads: a layer of its own above the canvas.
+class LinesPart extends Part { static draw = "drawLines"; }
 // The map's canvas (canvas.js: the dot grid, the zoom control, a layer moved to the view) and, in that
 // layer, the map's parts at the view's zoom (the world), the hover light and the circles above them: moving
 // the view draws the canvas alone, a hover the light alone.
@@ -198,6 +200,7 @@ export class Monitor {
     this.menuPart = cx.new(MenuPart, { key: this.pk });
     // (A pane's Inspector comes over the map: a part of its own that holds it while it shows.)
     this.over = this.form === "pane" ? cx.new(OverPart, { key: this.pk }) : null;
+    this.lines = cx.new(LinesPart, { key: this.pk });
     this.kinds = cx.new(KindsPart, { key: this.pk });
     // The keyboard: Herdr gives it to the window after a layout switch, so
     // the monitor takes it once things settle (and on a press, a pointer move
@@ -360,6 +363,7 @@ export class Monitor {
     const hues = this.hues.copy();
     // (The Try switches, comet.try: one reader, comets.js tries, for the drawing and the visible set alike.)
     const T = tries(shared("comet.try"));
+    this.T = T;
     try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), tries: T, visible: this.filters.visible(pic, base, T) }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
@@ -397,6 +401,7 @@ export class Monitor {
     const now = this.now();
     // (A circle that has left the map since the picture came frees its hue.)
     const T = tries(shared("comet.try"));
+    this.T = T;
     this.hues.take(this.pic, now, T);
     this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T, visible: this.filters.visible(this.pic, now, T) });
   }
@@ -452,6 +457,9 @@ export class Monitor {
         this.fixedParts();
       }
     }
+    // (A2b) The lines from the comet list: with the map and with the Inspector's rows; a row under the pointer gone, its
+    // family no longer lit.
+    if (what.map || what.insp) { this.lines.set_props({ key: this.pk }); this.relight(cx); }
     // (A part under the pointer gone: the words of what's under it now.)
     if (what.hint) this.showHint(true);
     else if (this.hovers.length !== n) this.showHint(false);
@@ -616,6 +624,8 @@ export class Monitor {
     if (isFolder(found)) { if (n < 2) this.nav.into(found, cx); return; }
     // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).
     if (this.form === "pane") this.setInsp(true, cx);
+    // (A2b) A pick from the Inspector's lists: Esc goes back to the list.
+    this.fromList = it.from === "list" ? id : null;
     if (n === 2 && isFile(found)) { this.select(id, cx); this.edit(cx); return; }
     if (this.sel === id) this.refresh({ insp: true }, cx); else this.select(id, cx);
   }
@@ -627,6 +637,8 @@ export class Monitor {
   // to the terminal it's beside (nav.js). (A g waiting for its second key goes first: onKey.)
   escape(cx) {
     if (this.menu) { this.closeMenu(cx); return; }
+    // (A2b) A comet picked from the Inspector's list: back to the list (a pane's Inspector stays).
+    if (this.paneInsp() && this.sel && this.sel === this.fromList) { this.clear(cx); return; }
     if (this.paneInsp()) { this.setInsp(false, cx); return; }
     // (Part B2) Esc again after leaving the search bar clears it (as in Files).
     if (this.filters.escape(cx)) return;
@@ -808,14 +820,20 @@ export class Monitor {
   // The parts under the pointer, each by its element's id (a circle's core and tag are two).
   // GPUI reports each part's entry and exit, top part first: they're kept until their exit
   // (or until the part goes away), and the deepest one speaks.
-  hover(it, depth, on, _cx, el = it.id) {
+  hover(it, depth, on, cx, el = it.id) {
     const rest = this.hovers.filter(h => h.el !== el);
     this.hovers = on ? [...rest, { it, depth, el }] : rest;
+    // (A2b) A row of the Inspector's lists under the pointer lights its comet's family on the map.
+    if (/^insp-(proc|child|who):/.test(el)) this.relight(cx);
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
+  // (A2b) The comet of the Inspector's row under the pointer (its list, a comet's children, a box's who), or null.
+  listHot() { const h = this.hovers.find(x => /^insp-(proc|child|who):/.test(x.el) && x.it?.kind === "circle"); return h ? String(h.it.pid ?? "") || null : null; }
+  // The comets drawn again when the family lit changed (canvas.js focus: the comet under the pointer, a row's, the pick).
+  relight(cx) { if (this.L && this.canvas.focus() !== (this.canvas.lit ?? null)) this.canvas.redraw({ comets: true }, cx); }
   showHint(force) {
     const top = this.topHover();
     const H = top ? this.hintOf(top.it) : null, key = JSON.stringify(H);
@@ -952,6 +970,23 @@ export class Monitor {
     if (!S || !this.L.tied) return div().id("strip-ties-none").absolute().left(0).top(0).size(0);
     return div().id("strip-ties").absolute().left(0).top(0).w(S.w).h(S.h).children(this.canvas.tieEls("strip"));
   }
+  drawLines(_cx) {
+    const plan = this.linePlan();
+    this.linesDrawn = plan;
+    if (!plan) return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
+    const kids = [];
+    for (const l of plan) {
+      const path = PathBuilder.stroke(1.3 * U).move_to(l.s.x, l.s.y).curve_to(l.e.x, l.e.y, l.c.x, l.c.y).build();
+      kids.push(window.paint_path(path, l.color).absolute().left(0).top(0).w("100%").h("100%").opacity(l.o));
+      if (l.out) {
+        // The point toward a head out of view, at the map's edge.
+        const { x, y } = l.e, d = l.out, px = -d.y, py = d.x, tip = 7 * U, half = 4.5 * U;
+        const tri = PathBuilder.fill().add_polygon([[x + d.x * tip, y + d.y * tip], [x + px * half, y + py * half], [x - px * half, y - py * half]], true).build();
+        kids.push(window.paint_path(tri, l.color).absolute().left(0).top(0).w("100%").h("100%").opacity(Math.min(1, l.o + 0.2)));
+      }
+    }
+    return div().id("insp-lines").absolute().left(0).top(0).size_full().children(kids);
+  }
   drawOver(_cx) {
     if (!this.paneInsp()) return div().id("comet-insp-none").absolute().right(0).top(0).size(0);
     return div().id("comet-insp").absolute().right(0).top(0).h_full().w(this.paneInspW()).child(this.insp);
@@ -973,7 +1008,52 @@ export class Monitor {
     const pic = this.pic, now = this.now();
     if (!pic) return null;
     const it = this.find(this.sel);
-    return !it ? inspectSpace(pic, now) : it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
+    if (!it) { const D = inspectSpace(pic, now, this.L); D.max = listFits(this.inspH()); return D; }
+    return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
+  }
+  // (A2b) How tall the Inspector is: the body's height in the layout, a pane's map's (it comes over the map).
+  inspH() {
+    const h = Number.isFinite(this.winH) ? this.winH : NaN;
+    if (this.form === "pane") return this.canvas.h > 0 ? this.canvas.h : h - PANE_TOP_H - PANE_HINT_H - 2 * PANE_EDGE;
+    return h - TOP_H - HINT_H - 2 * GAP;
+  }
+  // (A2b) The lines from the Inspector's comet list (contract.md, Dec 10 ~05:10): from each row's hue dot a thin line
+  // in its hue to its comet's head on the map, or, while the head is out of view, to the map's edge with a point
+  // toward it. In a layer of its own above the canvas, only while the Inspector shows the list (a pane's comes over
+  // the map: the lines come out from under it); the Try switch comet.try.lines (a missing key: on). Each line
+  // {id, color, o, s: its start, c: its bend, e: its end, out: the point's direction when the head is out of view}, in
+  // the layer's px: the layout's body (the map at EDGE, GAP), a pane's map. Null: no lines.
+  linePlan() {
+    const D = this.D, cv = this.canvas, L = this.L;
+    // (Nothing of Herdr's read here: the Try switches as the map was laid out with them, the Inspector shown as the
+    // window's render saw it.)
+    if (!L || D?.kind !== "space" || !D.procs.length || !(this.inspNow ?? this.inspShown()) || this.T?.lines === false || !(cv.w > 0 && cv.h > 0)) return null;
+    const pane = this.form === "pane", v = cv.v, z = v.z;
+    const ox = pane ? 0 : EDGE, oy = pane ? 0 : GAP, iw = pane ? this.paneInspW() : this.inspW();
+    const ix = pane ? cv.w - iw : ox + cv.w + GAP, room = { x0: ox, y0: oy, x1: pane ? ix : ox + cv.w, y1: oy + cv.h };
+    if (room.x1 - room.x0 < 40 * U || room.y1 - room.y0 < 40 * U) return null;
+    const S = L.strip, onMap = new Map(L.circles.map(c => [c.id, c])), onStrip = new Map((S?.circles ?? []).map(c => [c.id, c]));
+    const fam = L.tries?.family === false ? null : familyOf(L.circles, cv.focus());
+    const out = [], inset = 8 * U, max = Math.min(D.procs.length, D.max ?? D.procs.length);
+    for (let i = 0; i < max; i++) {
+      const p = D.procs[i], c = onMap.get(p.id) ?? onStrip.get(p.id);
+      if (!c) continue;
+      const s = { x: ix + listDotX(p.depth) - 7 * U, y: oy + listRowY(i) };
+      // The head on screen: the map's moves with the view; the strip's stays (under the map, in the layout's body).
+      const h = c.strip ? { x: ox + STRIP_BORDER + c.x, y: oy + cv.h + STRIP_MT + STRIP_BORDER + c.y } : { x: ox + (c.x - v.x) * z, y: oy + (c.y - v.y) * z };
+      const inStrip = c.strip && !pane && S && h.x <= ox + S.w && h.y <= oy + cv.h + STRIP_MT + S.h;
+      const seen = inStrip || (h.x >= room.x0 && h.x <= room.x1 && h.y >= room.y0 && h.y <= room.y1);
+      let e = seen ? h : { x: Math.max(room.x0 + inset, Math.min(room.x1 - inset, h.x)), y: Math.max(room.y0 + inset, Math.min(room.y1 - inset, h.y)) };
+      const bend = { x: e.x + (s.x - e.x) * 0.55, y: s.y };
+      if (seen) {
+        // (It stops at the head's edge.)
+        const r = (c.strip ? 6 * U : (c.r ?? 8 * U) * Math.max(z, 8 / (22 * U))) + 2 * U, ux = e.x - bend.x, uy = e.y - bend.y, len = Math.hypot(ux, uy) || 1;
+        e = { x: e.x - ux / len * r, y: e.y - uy / len * r };
+      }
+      const dx = h.x - e.x, dy = h.y - e.y, dl = Math.hypot(dx, dy) || 1;
+      out.push({ id: p.id, color: p.dim ? "#7d8a84" : c.color, o: p.dim ? 0.25 : !fam ? 0.55 : fam.has(p.id) ? 0.9 : 0.2, s, c: bend, e, out: seen ? null : { x: dx / dl, y: dy / dl } });
+    }
+    return out.length ? out : null;
   }
   drawHint(_cx) {
     const H = this.H, keys = barKeys(this.form), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane);
@@ -1002,11 +1082,13 @@ export class Monitor {
 
   sized(size, cx) {
     const z = Number(hostSettings()?.zoom) || 1, w = size.width / z;
-    const old = this.winW, roomWas = this.stripRoom();
+    const old = this.winW, roomWas = this.stripRoom(), hWas = this.winH;
     this.zoom = z;
     this.winW = w;
     this.winH = Number(size.height) / z;
     if (Math.abs(old - w) > 0.5) { cx.notify(); this.refresh({ top: true, insp: true, hint: true }, cx); }
+    // (A2b) Taller or shorter: how many of the comet list's rows fit, and where the lines go.
+    else if (Math.abs((hWas ?? 0) - this.winH) > 0.5) this.refresh({ insp: true }, cx);
     // (Tall enough for the strip "elsewhere" or no longer: laid out with it or without.)
     if (this.stripRoom() !== roomWas && this.pic) { this.relayout(); this.refresh({ map: true }, cx); }
   }
@@ -1057,10 +1139,14 @@ export class Monitor {
     if (vis && this.wasVisible === false && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); });
     this.wasVisible = vis;
     const pane = this.form === "pane";
+    // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another copy): the lines with it.
+    const io = this.inspShown();
+    if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => this.lines.set_props({ key: this.pk })); }
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, a pane's Inspector over
     // it; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);
-    if (this.over) map = map.child(this.over);
+    // (A2b) A pane's lines from its Inspector's list: over the map, under the Inspector.
+    if (this.over) map = map.child(this.lines).child(this.over);
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
@@ -1070,8 +1156,9 @@ export class Monitor {
     if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));
     const body = pane
       ? div().id("comet-body").flex_1().min_h(0).w_full().flex().overflow_hidden().px(PANE_EDGE).py(PANE_EDGE).on_mouse_down("left", (_e, cx) => this.press(cx)).child(col)
-      : h_flex().id("comet-body").flex_1().min_h(0).w_full().overflow_hidden().gap(GAP).px(EDGE).py(GAP).on_mouse_down("left", (_e, cx) => this.press(cx))
-        .child(col).when(this.inspShown(), el => el.child(div().id("comet-insp").flex_none().w(this.inspW()).h_full().child(this.insp)));
+      : h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().gap(GAP).px(EDGE).py(GAP).on_mouse_down("left", (_e, cx) => this.press(cx))
+        // (A2b) With the Inspector, the lines from its list to the comets, over the map and the gap to it.
+        .child(col).when(io, el => el.child(div().id("comet-insp").flex_none().w(this.inspW()).h_full().child(this.insp)).child(this.lines));
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart);
   }
 }

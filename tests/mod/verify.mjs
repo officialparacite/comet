@@ -789,11 +789,10 @@ const famSpace = riftSpace();
   assert(m.L.circles.some(c => c.id === git.id), "git, which ended 2 s after it, not yet");
   await w.frame(2100);
   assert(!m.L.circles.some(c => c.id === git.id), "then git");
-  assert(w.byId(`insp-proc:${cat.id}`), "the Inspector still lists cat");
-  await w.click(`insp-proc:${cat.id}`);
-  assert(text(w.byId("comet-inspector")).startsWith("cat"), "and shows it on a click");
+  // (A2b, contract.md Dec 10 ~05:10: the Inspector lists the comets on screen.)
+  assert(!w.byId(`insp-proc:${cat.id}`) && !w.byId(`insp-proc:${git.id}`), "gone from the map, gone from the Inspector's comet list");
   noErrors(w);
-  pass("the review's map fixes: a sensitive file in the project (by an alert, or as the engine marks it) red and glowing, never opened; an ended process leaves the map 5 s after it ended (the Inspector keeps it); the deeper of two parts under the pointer speaks; a double-click said only where it does something; a message stays over the hint until the pointer moves onto another part");
+  pass("the review's map fixes: a sensitive file in the project (by an alert, or as the engine marks it) red and glowing, never opened; an ended process leaves the map 5 s after it ended (and the Inspector's comet list, A2b); the deeper of two parts under the pointer speaks; a double-click said only where it does something; a message stays over the hint until the pointer moves onto another part");
 }
 
 // ---- the Inspector -----------------------------------------------------------
@@ -1765,7 +1764,8 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   await w.hover("top-gear");
   assert.deepEqual(w.rendered.map(name), ["HintPart"], "a hover elsewhere, the hint line only");
   await w.hover("top-gear", false);
-  const MAP = ["CirclesPart", "LightPart", "MapPart", "TailsPart", "WorldPart"];
+  // (A2b: the lines from the Inspector's comet list go with the map.)
+  const MAP = ["CirclesPart", "LightPart", "LinesPart", "MapPart", "TailsPart", "WorldPart"];
   await w.key("j");
   assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "InspPart"].sort(), "a step redraws the map (its canvas, parts, light and circles) and the Inspector");
   w.core.push({ ...picture("scene-rustc-scan") });
@@ -2201,7 +2201,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   };
   check("at the top left");
   await wheelAt(w, { x: 100, y: 100 }, { x: 0, y: -0.3 * cv.h });
-  assert.deepEqual(w.rendered.map(name), ["MapPart"], "a move within it: the canvas alone");
+  // (A2b: and the lines from the Inspector's comet list, which follow the view, while they're drawn.)
+  assert.deepEqual(w.rendered.map(name), w.monitor().linesDrawn ? ["MapPart", "LinesPart"] : ["MapPart"], "a move within it: the canvas alone (and the Inspector's lines)");
   const layer = w.byId("map-world");
   assert(near(opv(layer, "top"), -cv.v.y * cv.v.z, 1e-9) && near(opv(layer, "left"), -cv.v.x * cv.v.z, 1e-9), "its layer at the view");
   await wheelAt(w, { x: 100, y: 100 }, { x: 0, y: -0.4 * cv.h });
@@ -5506,6 +5507,76 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   }
   noErrors(w);
   pass("(A2b) the touched view's layout: a box it doesn't draw is never made (no list, field or where() holds it), a folder's box shows while something drawn is in it (three deep too), fixed: every drawn box where the whole space puts it; packed: the same boxes");
+}
+
+// ---- (A2b) the Inspector's comet list (contract.md, Dec 10 ~05:10): nothing picked, the comets on screen as a family
+// ---- tree; hovering a row lights its family, a click picks it, Esc goes back to the list ----
+{
+  const w = await world({ pics: [FAM], claim: false });
+  await w.frame();
+  const m = w.monitor(), L = m.L, D = m.D, byId = new Map(FAM.procs.map(p => [p.id, p]));
+  const onScreen = [...L.circles, ...(L.strip?.circles ?? [])].map(c => c.id);
+  const rows = () => w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10));
+  assert.deepEqual([...rows()].sort(), [...onScreen].sort(), "a row for each comet on screen, and no other (FAM's agent shell and the wrappers have none)");
+  assert(text(w.byId("insp-list-label")) === "comets", "under the space's name, 'comets'");
+  const on = new Set(onScreen), nearest = id => { for (let u = byId.get(id).parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
+  D.procs.forEach((p, i) => {
+    const up = nearest(p.id);
+    if (!up) { assert.equal(p.depth, 0, `${p.name}: a root`); return; }
+    const j = D.procs.findIndex(q => q.id === up);
+    assert(j >= 0 && j < i && D.procs[j].depth === p.depth - 1 && D.procs.slice(j + 1, i).every(q => q.depth > D.procs[j].depth), `${p.name} under ${byId.get(up).name}, the nearest it came from on screen`);
+  });
+  // At each level running ones first, then in the order they started.
+  for (let i = 1; i < D.procs.length; i++) {
+    const a = D.procs[i - 1], b = D.procs[i];
+    if (a.depth === b.depth && nearest(a.id) === nearest(b.id)) assert(Number(a.running) > Number(b.running) || (a.running === b.running && byId.get(a.id).started <= byId.get(b.id).started), `${a.name} before ${b.name}`);
+  }
+  const kiro = D.procs.find(p => p.name === "kiro"), rustc = D.procs.find(p => p.name === "rustc"), cargo = D.procs.find(p => p.name === "cargo");
+  assert(kiro.depth === 0 && cargo.depth === 1 && rustc.depth === 2, `kiro, then what it ran, indented (kiro ${kiro.depth}, cargo ${cargo.depth}, rustc ${rustc.depth})`);
+  const row = id => w.byId(`insp-proc:${id}`);
+  assert(opv(row(rustc.id), "pl") > opv(row(cargo.id), "pl") && opv(row(cargo.id), "pl") > opv(row(kiro.id), "pl"), "drawn indented");
+  // A row: its hue dot, its name and count, how long it has run, the kind's icon and its file.
+  const r = text(row(rustc.id)), rc = L.circles.find(c => c.id === rustc.id);
+  assert(r.startsWith("rustc \u00d712") && r.includes("0:12") && r.endsWith("a.rs"), `rustc's row: ${r}`);
+  const t = w.tree(), inRow = id => t.all.filter(n => w.ancestors(n, t).includes(row(id)));
+  assert(inRow(rustc.id).some(n => opv(n, "bg") === rc.color && has(n, "rounded_full")), "its dot in its comet's hue");
+  const DID = w.mod.look.DID_ICON;
+  assert(rustc.did && inRow(rustc.id).some(n => n.kind === "svg" && opv(n, "src") === DID[rustc.did]), `the kind's icon (${rustc.did})`);
+  const kw = (FAM.files.find(f => f.path === byId.get(kiro.id).at)?.who ?? []).find(x => x[0] === kiro.id);
+  assert.equal(kiro.did, kw?.[1] ?? FAM.files.find(f => f.path === "src/b.rs")?.did ?? null, "the kind of its own touch of that file");
+  // Hovering a row lights the family on the map (and lets go).
+  w.rendered.length = 0;
+  await w.hover(`insp-proc:${cargo.id}`);
+  assert.equal(m.canvas.focus(), cargo.id, "a row under the pointer: its comet's family lit");
+  assert(w.rendered.some(v => v.constructor.name === "TailsPart"), "the comets drawn again for it");
+  const lit = t2 => t2.all.filter(n => n.kind === "path" && w.ancestors(n, t2).includes(w.byId("map-tails", t2)) && opv(n, "opacity") > 0.5).length;
+  await w.hover(`insp-proc:${cargo.id}`, false);
+  assert.equal(m.canvas.focus(), null, "off it: nothing lit");
+  // A click picks the comet; Esc goes back to the list.
+  await w.click(`insp-proc:${cargo.id}`);
+  assert(m.sel === `circle:${cargo.id}` && text(w.byId("comet-inspector")).startsWith("cargo"), "a click picks it: its details");
+  await w.key("escape");
+  assert(m.sel === null && rows().length === onScreen.length, "Esc: back to the list");
+  void lit;
+  noErrors(w);
+  // A pane: a comet picked from its Inspector's list, Esc goes back to the list (the Inspector stays); again, it hides.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1100, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const pm = p.monitor();
+  await p.click("top-insp");
+  assert(p.byId("comet-insp") && p.ids(x => x.startsWith("insp-proc:")).length > 0, "its button: the pane's Inspector over the map, the list in it");
+  await p.click(`insp-proc:${cargo.id}`);
+  assert(pm.sel === `circle:${cargo.id}` && p.byId("comet-insp"), "a row picked");
+  await p.key("escape");
+  assert(pm.sel === null && p.byId("comet-insp") && p.byId(`insp-proc:${cargo.id}`), "Esc: back to the list, the Inspector stays");
+  await p.key("escape");
+  assert(!p.byId("comet-insp"), "Esc again hides it");
+  await p.click(`core:${cargo.id}`);
+  await p.key("escape");
+  assert(!p.byId("comet-insp") && pm.sel === `circle:${cargo.id}`, "a pick on the map: Esc hides the Inspector first, as before");
+  noErrors(p);
+  pass("(A2b) the Inspector's comet list: nothing picked, a row for each comet on screen as a family tree (each under the nearest one it came from on screen: kiro, cargo, rustc indented; running first, then by start), each with its hue dot, its name and count, how long it has run, the kind's icon of its touch and its file; a row under the pointer lights its family on the map; a click picks it, Esc goes back to the list (in a pane too, the Inspector staying; a pick on the map: Esc hides it first, as before)");
 }
 
 console.log(`\n${passed} sections passed`);
