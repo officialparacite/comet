@@ -1399,7 +1399,7 @@ impl Server {
             };
             let newer = w.after.is_none_or(|a| watched.seq != a);
             if newer || now >= w.deadline {
-                if let Some(p) = self.engine.picture(i, now_ns(), &w.unfold) {
+                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, w.after) {
                     let _ = w.reply.send(picture_line(&p));
                 }
             } else {
@@ -1762,7 +1762,7 @@ impl Server {
         let mut left = Vec::new();
         for w in std::mem::take(&mut self.waiting) {
             if self.engine.herdr.space(&w.id) == Some(i) {
-                if let Some(p) = self.engine.picture(i, now_ns(), &w.unfold) {
+                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, w.after) {
                     let _ = w.reply.send(picture_line(&p));
                     continue;
                 }

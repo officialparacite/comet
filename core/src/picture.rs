@@ -6,7 +6,7 @@
 use crate::herdr::Herdr;
 use crate::listing::{Nid, ROOT};
 use crate::procs::{Pidx, Procs};
-use crate::space::{display, Spot, Watched, GONE_NS, KEEP_NS};
+use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS};
 use crate::time::{ms, NS_PER_S};
 use crate::touch::{round2, Did, Touched, Who, WHO};
 use serde::Serialize;
@@ -141,6 +141,13 @@ pub struct ProcEntry {
     pub written_out: u32,
     pub last30: Last30,
     pub files: Vec<(String, u32, i64)>,
+    /// Every place it touched since the picture before (the one `next
+    /// --after` names), oldest first: [path, what, ms], what being read,
+    /// write, new or gone; the newest PLACES at most, touches next to each
+    /// other in one box as one. None for an outsider (no trail).
+    pub places: Vec<(String, What, i64)>,
+    /// How many places came before them since then, not listed.
+    pub skipped: u64,
     /// From outside the space's families (§13.4): drawn gray, without a trail.
     #[serde(skip_serializing_if = "no")]
     pub outside: bool,
@@ -166,6 +173,20 @@ pub struct Inputs<'a> {
     pub always: bool,
     pub open: bool,
     pub missed: u64,
+    /// The picture the caller has (`next --after`): `places` are those since.
+    pub after: Option<u64>,
+}
+
+/// The picture whose places a caller has seen: `after` when it's one of
+/// this record's (not newer than this picture), else none of them (0): its
+/// picture was of an earlier record (serve started again, the space watched
+/// again). No `after`: the picture before this one.
+pub fn since(seq: u64, after: Option<u64>) -> u64 {
+    match after {
+        Some(a) if a <= seq => a,
+        Some(_) => 0,
+        None => seq.saturating_sub(1),
+    }
 }
 
 fn brightness(t: &Touched, now: i64) -> f64 {
@@ -560,6 +581,20 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         let mut files: Vec<(String, u32, i64)> = files.into_iter().map(|(p, (n, t))| (p, n, ms(t))).collect();
         files.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
         files.truncate(PROC_FILES);
+        // Its places since the caller's picture, through the boxes this one
+        // has (as the trail), one a box where they follow each other.
+        let (kept, skipped) = circle.visits.since(since(w.seq, inp.after), w.seq);
+        let mut places: Vec<(String, What, i64)> = Vec::new();
+        for pl in kept {
+            let Some(path) = b.paths.get(&b.shown(pl.spot)).or_else(|| b.paths.get(&pl.spot)) else { continue };
+            match places.last_mut() {
+                Some(last) if &last.0 == path => {
+                    last.1 = last.1.and(pl.what);
+                    last.2 = last.2.max(ms(pl.at));
+                }
+                _ => places.push((path.clone(), pl.what, ms(pl.at))),
+            }
+        }
         out.push(ProcEntry {
             id: circle.id.clone(),
             pid: r.pid,
@@ -583,6 +618,8 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
             written_out: stats.written_out,
             last30,
             files,
+            places: if circle.outsider { Vec::new() } else { places },
+            skipped: if circle.outsider { 0 } else { skipped },
             outside: circle.outsider,
         });
     }

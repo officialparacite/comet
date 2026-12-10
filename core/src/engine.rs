@@ -744,6 +744,12 @@ impl Engine {
     /// The picture of a watched space at `now`, the folded folders in
     /// `unfold` listing their own entries (`next --unfold`).
     pub fn picture(&self, space: usize, now: i64, unfold: &[String]) -> Option<Picture> {
+        self.picture_after(space, now, unfold, None)
+    }
+
+    /// The same, for a caller that has picture `after` (`next --after`):
+    /// each circle's `places` are those since that one.
+    pub fn picture_after(&self, space: usize, now: i64, unfold: &[String], after: Option<u64>) -> Option<Picture> {
         let w = self.watched(space)?;
         let inp = Inputs {
             herdr: &self.herdr,
@@ -755,6 +761,7 @@ impl Engine {
             always: self.is_always(space),
             open: self.opened.contains(&self.herdr.spaces[space].id),
             missed: self.missed,
+            after,
         };
         Some(picture::picture(w, &inp, now, unfold))
     }
