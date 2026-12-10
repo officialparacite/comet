@@ -5471,6 +5471,11 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const w2b = await world({ pics: [CAT], start: false, shared: { [`comet.place.${RIFT}`]: { find: "(" } } });
   w2b.open();
   assert.deepEqual([w2b.monitor().filters.find, w2b.monitor().filters.good], ["(", ""], "restore() never takes an invalid find");
+  // ((Merge 6) Nor one JS's RegExp takes but rx.js refuses, a backreference: muts-merge4 Z5 (restore() asking JS's
+  // RegExp) survived without it, visible() dropping it at the first pass.)
+  const w2c = await world({ pics: [CAT], start: false, shared: { [`comet.place.${RIFT}`]: { find: "(cargo)\\1" } } });
+  w2c.open();
+  assert.deepEqual([w2c.monitor().filters.find, w2c.monitor().filters.good], ["(cargo)\\1", ""], "restore() never takes a pattern rx.js refuses (a backreference JS's RegExp takes)");
   // An engine before the five settings: the defaults.
   const w3 = await world({ pics: [CAT] });
   w3.core.noView = true;
