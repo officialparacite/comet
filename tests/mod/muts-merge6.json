@@ -20,5 +20,5 @@
  ["Y18 a relayout while a pass goes on spends a budget of its own (merge 7)", "filter.js", "    if (!tick && g0 && g0.find === this.good", "    if (false && !tick && g0 && g0.find === this.good"],
  ["Y19 GO_ON_MS back to a frame's 16 ms (merge 7)", "filter.js", "export const GO_ON_MS = 50;", "export const GO_ON_MS = 16;"],
  ["Y20 the tick's timer asked 16 ms later (merge 7)", "filter.js", "cx.timer.after(GO_ON_MS, cx => this.tick(cx));", "cx.timer.after(16, cx => this.tick(cx));"],
- ["Y21 a refusal's reason kept under 900 px (merge 7)", "filter.js", "${this.m.winW < FILTER_NARROW ? \"\" : `${p.error} \\u00b7 `}", "${`${p.error} \\u00b7 `}"]
+ ["Y21 a refusal's reason kept under 900 px (merge 7)", "filter.js", "const why = this.m.winW < FILTER_NARROW ? \"\" : `${p.error} \\u00b7 `;", "const why = `${p.error} \\u00b7 `;"]
 ]

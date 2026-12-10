@@ -5,7 +5,7 @@
  ["F3 own files: leading dot kept", "view.js", "part.replace(/^\\.+/, \"\").toLowerCase()", "part.toLowerCase()"],
  ["F4 own files: the agent's name not used", "view.js", "[progName(pr?.name), progName(pr?.agent)]", "[progName(pr?.name)]"],
  ["F5 own files: -cli kept", "view.js", ".replace(/-cli$/, \"\")", ""],
- ["F6 a sensitive outside file folded too", "view.js", "if (!e || typeof e.path !== \"string\" || e.sensitive || allAlertPaths.has(e.path)) continue;", "if (!e || typeof e.path !== \"string\") continue;"],
+ ["F6 a sensitive outside file folded too", "view.js", "e && typeof e.path === \"string\" && !e.sensitive && !allAlertPaths.has(e.path)", "e && typeof e.path === \"string\""],
  ["F7 no dim ancestors", "view.js", "if (!P.has(up) && byId.has(up)) dim.add(up);", "if (false) dim.add(up);"],
  ["F8 the picked comet not kept", "view.js", "if (o.pick && byId.has(o.pick)) P.add(o.pick);", ""],
  ["F9 alerts not always shown", "view.js", "for (const id of alertProcs) if (byId.has(id)) P.add(id);", ""],
@@ -76,7 +76,7 @@
  ["S8 moving dots under another command", "settings.js", "{ id: \"grid-motion\", field: \"grid_motion\"", "{ id: \"grid\", field: \"grid_motion\""],
  ["S9 Enter on a choice does nothing", "settings.js", "if ((r?.type === \"switch\" || r?.type === \"choice\") && r.can) r.act(cx);", "if (r?.type === \"switch\" && r.can) r.act(cx);"],
  ["S10 the refused note never shown", "settings.js", "const note = this.refused.has(v.id) || (a && !has) ?", "const note = false ?"],
- ["T1 own off ignored", "view.js", "for (const e of on ? pic.outside ?? [] : []) {", "for (const e of pic.outside ?? []) {"],
+ ["T1 own off ignored", "view.js", "const outs = on ? (pic.outside ?? []).filter(e => e && typeof e.path === \"string\" && !e.sensitive && !allAlertPaths.has(e.path)) : [];", "const outs = (pic.outside ?? []).filter(e => e && typeof e.path === \"string\" && !e.sensitive && !allAlertPaths.has(e.path));"],
  ["T2 a switch writes every key", "settings.js", "act: _cx => setShared(TRY, { ...now, [key]: !on })", "act: _cx => setShared(TRY, Object.fromEntries(TRY_ROWS.map(([k]) => [k, k === key ? !on : now[k] !== false])))"],
  ["T3 a missing key read as off (window)", "settings.js", "on = now[key] !== false;", "on = now[key] === true;"],
  ["T5 a missing key read as off (monitor)", "comets.js", "export const tries = v => Object.fromEntries(TRY.map(k => [k, !(v && typeof v === \"object\" && v[k] === false)]));", "export const tries = v => Object.fromEntries(TRY.map(k => [k, Boolean(v && v[k] === true)]));"]

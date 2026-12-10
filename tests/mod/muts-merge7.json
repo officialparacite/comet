@@ -1,0 +1,13 @@
+[
+ ["comment only (must survive)", "filter.js", "// ((Merge 7b) 30 passes, not 64:", "// ((Merge 7b) Thirty passes, not 64:"],
+ ["Z1 GO_ON_PASSES back at 64: a search that never ends refused after ~4.5 s (merge 7b)", "filter.js", "export const GO_ON_PASSES = 30;", "export const GO_ON_PASSES = 64;"],
+ ["Z2 refused a pass late (merge 7b)", "filter.js", "if (passes > GO_ON_PASSES) {", "if (passes > GO_ON_PASSES + 1) {"],
+ ["Z3 a refused pattern never shortened (merge 7b)", "filter.js", "      if (n(all) <= room || rest + 1 + (this.good ? 1 : 0) > room) return all;\n", "      return all;\n"],
+ ["Z4 shortened at its end, not in the middle (merge 7b)", "filter.js", "  return c.slice(0, a).join(\"\") + \"\\u2026\" + c.slice(c.length - (n - 1 - a)).join(\"\");", "  return c.slice(0, n - 1).join(\"\") + \"\\u2026\";"],
+ ["Z5 the hint line's room counted without its padding (merge 7b)", "filter.js", "Math.max(40, W - 64 * U)", "Math.max(40, W)"],
+ ["Z6 a long last good one never shortened (merge 7b)", "filter.js", "return words(P, middle(this.good, room - rest - n(P)));", "return words(P, this.good);"],
+ ["Z7 shortened even where it can't make the words fit (merge 7b)", "filter.js", "      if (n(all) <= room || rest + 1 + (this.good ? 1 : 0) > room) return all;\n", "      if (n(all) <= room) return all;\n"],
+ ["Z8 the index keeps only the first process with a path (merge 7b)", "view.js", "if (list && list[list.length - 1] !== pr.id) list.push(pr.id);", "if (list && !list.length) list.push(pr.id);"],
+ ["Z9 the index not looked at: only the box's own who (merge 7b)", "view.js", "    for (const id of has.get(e.path)) ids.add(id);\n", ""],
+ ["Z10 every process's files scanned again for each box (merge 7b)", "view.js", "    for (const id of has.get(e.path)) ids.add(id);\n", "    for (const pr of procs) if ((pr.files ?? []).some(f => Array.isArray(f) && f[0] === e.path)) ids.add(pr.id);\n"]
+]

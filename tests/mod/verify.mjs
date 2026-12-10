@@ -8363,7 +8363,16 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
       }
       noErrors(w);
     }
-    said.words = n;
+    // (A long last good one at 600 px is shortened too; from 900 px to ~1,170 the reason's long words leave no room even
+    // then: the words as before, the line cutting their end.)
+    const m0 = { winW: 600, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F0 = new FL.Filters(m0), G = "cargo|rustc|nvim|kiro";
+    F0.find = SLOW; F0.good = G;
+    const at600 = F0.typingWords();
+    m0.winW = 1000;
+    const at1000 = F0.typingWords();
+    assert.deepEqual([at600, [...at600].length <= FL.hintChars(600), at1000], ["Too slow: \u2026 \u00b7 the map keeps the last good one (ca\u2026ro)", true,
+      `Too slow: ${SLOW} \u00b7 ${X0} \u00b7 the map keeps the last good one (${G})`], "a long last good one at 600 px; 1000 px as before");
+    said.words = n + 2;
   }
   // 3. The processes' files indexed by path once per set (review 6's finding 1c): the own-files fold reads each process's
   // files once, not once an outside place (the busy build with 50 files a rustc and 100 outside boxes, the files read
