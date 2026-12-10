@@ -572,6 +572,15 @@ mod tests {
         mkfifo(&outer2.join("sub/.git"));
         assert_eq!(top(&outer2.join("sub")), outer2.join("sub"), ".git a pipe");
         assert_eq!(by_git(&outer2.join("sub")), outer2.join("sub"));
+        // A `.git` file git can't use, inside a repo: git stops there
+        // ("invalid gitfile format", "too large to be a .git file").
+        let (outer3, ..) = repo(root.join("outer3"));
+        for (text, why) in [("garbage\n".to_string(), "not gitdir: "), (format!("gitdir: {}", "x".repeat(5000)), "over 4 KiB")] {
+            std::fs::write(outer3.join("sub/.git"), text).unwrap();
+            assert_eq!(top(&outer3.join("sub")), outer3.join("sub"), "a .git file {why}");
+        }
+        std::fs::write(outer3.join("sub/.git"), "garbage\n").unwrap();
+        assert_eq!(by_git(&outer3.join("sub")), outer3.join("sub"));
         // Huge: a 300 MB HEAD or `.git` file (git: not a repo; too large to
         // be a .git file), never read whole.
         let (big, bgit, ..) = repo(root.join("big"));
