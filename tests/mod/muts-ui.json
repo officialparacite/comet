@@ -8,8 +8,8 @@
  [
   "U1 a row's time wraps again (a fixed box)",
   "draw.js",
-  ".child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))",
-  ".child(div().flex_none().w(44 * U).text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))"
+  ".child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))",
+  ".child(div().flex_none().w(44 * U).text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))"
  ],
  [
   "U2 a pane's lines under its Inspector",

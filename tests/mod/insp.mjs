@@ -276,5 +276,39 @@ const FM = (await loadMod()).files;
   pass("(FI) the process Inspector in tree mode: at first left of the tree (its right edge GRID_GAP from it at every zoom), one wide glowing output slot on the middle of its right edge, the files Inspector's input slot on the middle of its left edge (slotOf gives both on screen, following a pan; null outside tree mode), lit while comets show or as FF's flow says; no per-row ports or wires (boxes mode keeps them)");
 }
 
+// ---- (FI) both Inspectors' text about 15% smaller, both modes; rows a little shorter, each row's height fixed -----------
+{
+  const Dm = (await loadMod()).draw, U = (await loadMod()).look.U, K = Dm.INSP_K;
+  assert(K > 0.8 && K < 0.9, `about 15% smaller: ${K}`);
+  const sizesIn = n => { const out = []; const walk = x => { if (!x || typeof x === "string") return; const t = opv(x, "text_size"); if (t !== undefined) out.push(t); for (const k of x.kidsResolved ?? []) walk(k); }; walk(n); return out; };
+  const before = { name: 13 * U, small: 12 * U, title: 20 * U, cmd: 14 * U };
+  for (const [tree, label] of [[false, "boxes"], [true, "tree"]]) {
+    const w = tree ? await treeWorld({ pics: [BUSY], pin: false }) : await world({ pics: [BUSY], pin: false }), m = w.monitor();
+    const row = w.byId(w.ids(x => x.startsWith("insp-proc:"))[0]);
+    const rs = sizesIn(row);
+    assert(rs.length >= 2 && rs.every(t => near(t, before.name * K, 1e-9) || near(t, before.small * K, 1e-9)), `${label}: a comet row's name, time and place at ${K} of before (${rs.join(", ")})`);
+    assert(near(opv(row, "h"), Dm.INSP_ROW, 1e-9) && Dm.INSP_ROW < 28 * U && Dm.LIST_ROW === Dm.INSP_ROW, `${label}: a comet row a little shorter (${opv(row, "h")}), fixed`);
+    const tops = w.ids(x => /^insp-proc:/.test(x)).slice(0, 4).map(id => opv(w.byId(id), "top"));
+    for (let i = 1; i < tops.length; i++) assert(near(tops[i] - tops[i - 1], Dm.LIST_STEP, 1e-9), `${label}: rows a fixed step apart`);
+    const head = sizesIn(w.byId("comet-inspector")).filter(t => t > before.small);
+    assert(head.length && head.every(t => t < before.name || near(t, before.title * K, 1e-9) || near(t, before.name * K, 1e-9)), `${label}: the head's title smaller too (${head.join(", ")})`);
+    assert(sizesIn(w.byId("comet-inspector")).every(t => t <= before.title * K + 1e-9), `${label}: nothing in the Inspector at its old sizes`);
+    // A picked comet's view: its command, its cards, its rows smaller too.
+    const pid = w.ids(x => x.startsWith("insp-proc:"))[0].slice(10);
+    await w.click(`insp-proc:${pid}`);
+    assert.equal(m.D?.kind, "proc", `${label}: a comet picked from the list`);
+    const ps = sizesIn(w.byId("comet-inspector"));
+    assert(ps.length && ps.every(t => t <= before.title * K + 1e-9) && ps.some(t => near(t, before.cmd * K, 1e-9)), `${label}: a picked comet's view at ${K} of before (${[...new Set(ps)].join(", ")})`);
+    if (tree) {
+      const fs = sizesIn(w.byId("comet-files-inspector"));
+      assert(fs.length && fs.every(t => t <= before.title * K + 1e-9) && fs.some(t => near(t, before.name * K, 1e-9)), `the files Inspector's text at ${K} of before (${[...new Set(fs)].join(", ")})`);
+      const fr = w.byId(w.ids(x => x.startsWith("files-row:"))[0]);
+      assert(near(opv(fr, "h"), Dm.INSP_ROW, 1e-9) && FM.FILES_ROW === Dm.INSP_ROW, "its rows as tall as the comet rows, fixed");
+    }
+    noErrors(w);
+  }
+  pass(`(FI) both Inspectors' text at ${K} of before in both modes (rows' names, times and places, the head's title, a picked comet's command and cards, the files Inspector's rows), the rows a little shorter (${Dm.INSP_ROW / U} design px a row, a fixed step apart)`);
+}
+
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
 console.log(`\n${passed} sections passed`);
