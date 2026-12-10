@@ -10524,6 +10524,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const s4 = b(T0 + 61000, { paths: ["w"], under: ["src"] });
     assert(s4.held.has("w") && s4.held.has("src/a/y") && !s4.boxes.has("x") && !s4.boxes.has("z"), "a box on the map and a folder's boxes held; the rest die");
     assert(!b(T0 + 62000, { paths: ["w"] }, true).held.size, "the whole space: none held (every box stays, dimmed)");
+    // From the whole space back to the touched view, pointed at: the dead ones go with the switch (none held).
+    const s6 = b(T0 + 63000, { paths: ["w"], under: ["src"] });
+    assert(!s6.held.size && !s6.boxes.has("w") && !s6.boxes.has("src/a/y"), "from the whole space to the touched view: the dead ones go, none held");
     // A folded folder held by a file in it, its meter 0, its words.
     const H3 = new v.Health();
     v.visibleSet(p, { now: T0 + 59000, ticks: T, health: H3, point: { procs: ["a"] } });

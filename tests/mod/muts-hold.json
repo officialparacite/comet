@@ -42,10 +42,10 @@
   "under.some(u => path === u)"
  ],
  [
-  "H7 the whole space holds too",
+  "H7 the whole space's boxes kept as on the map: back in the touched view, the dead ones held",
   "view.js",
-  "names = whole ? null : pointedAt(pic, o.point)",
-  "names = pointedAt(pic, o.point)"
+  "  H.kept = whole ? null : drawn;",
+  "  H.kept = drawn ?? new Set(boxes.map(e => e.path));"
  ],
  [
   "H8 the last set not kept: nothing is ever held",
