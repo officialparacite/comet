@@ -14,32 +14,14 @@
  [
   "U2 a pane's lines under its Inspector",
   "main.js",
-  "if (over) map = map.child(this.over).child(this.lines);",
-  "if (over) map = map.child(this.lines).child(this.over);"
+  "    if (io) map = map.child(this.over).child(this.lines);",
+  "    if (io) map = map.child(this.lines).child(this.over);"
  ],
  [
   "U3 a line out of view may end beside the Inspector's side",
   "main.js",
-  "most = Math.max(x0 + inset, x1 - Math.max(inset, Math.abs(s.y - y)));",
-  "most = x1 - inset;"
- ],
- [
-  "U4 the drag the wrong way",
-  "main.js",
-  "d.w0 - (fin(e.position?.x, d.x) - d.x) / (this.zoom || 1)",
-  "d.w0 + (fin(e.position?.x, d.x) - d.x) / (this.zoom || 1)"
- ],
- [
-  "U5 no 60% bound",
-  "main.js",
-  "const hi = Math.max(1, Math.min(W * INSP_MOST, pane ? this.mapW : W - MAP_MIN - this.besideEdges()));",
-  "const hi = Math.max(1, pane ? this.mapW : W - MAP_MIN - this.besideEdges());"
- ],
- [
-  "U6 the width not kept per form (the layout's always)",
-  "main.js",
-  "    setShared(`comet.insp.${this.form}`, w === null ? rest : { ...rest, w });",
-  "    setShared(`comet.insp.layout`, w === null ? rest : { ...rest, w });"
+  "  const most = Math.max(x0 + inset, Math.min(x1, panel ? panel.x : x1) - rise);",
+  "  const most = x1 - inset;"
  ],
  [
   "U7 a double-click doesn't give the default width back",
@@ -48,28 +30,10 @@
   "if (fin(e?.click_count) >= 3) {"
  ],
  [
-  "U8 a move with no button held doesn't end the drag",
-  "main.js",
-  "    if (!e?.pressed_button) { this.edgeUp(cx); return; }\n",
-  ""
- ],
- [
-  "U9 the edge's, chevron's and tab's hovers dropped at a refresh",
-  "main.js",
-  "      for (const x of this.inspShown() ? [\"insp-edge\", \"insp-bottom\", \"insp-fold\"] : [\"insp-tab\"]) ids.add(x);\n",
-  ""
- ],
- [
   "U10 the chevron doesn't fold it",
   "draw.js",
   "4, on, cx))\n        .on_mouse_down(\"left\", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.hideInsp(cx)));",
   "4, on, cx))\n        .on_mouse_down(\"left\", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.press(cx)));"
- ],
- [
-  "U11 no tab while it's folded",
-  "main.js",
-  "if (!io && this.state !== \"none\") map = map.child(inspTab(this.act));",
-  "if (false) map = map.child(inspTab(this.act));"
  ],
  [
   "U12 the edge's number from the formatter again (\"5,000\")",
@@ -152,8 +116,8 @@
  [
   "U25 a row's names past the pane's Inspector",
   "main.js",
-  "x1: pane ? cv.w - (this.paneInsp() ? Math.min(cv.w, this.paneInspW()) : 0) : ox + cv.w",
-  "x1: pane ? cv.w : ox + cv.w"
+  "const room = { x0: ox + F.x, y0: oy + F.y, x1: ox + F.x + F.w, y1: oy + F.y + F.h };",
+  "const room = { x0: ox, y0: oy, x1: ox + cv.w, y1: oy + cv.h };"
  ],
  [
   "U27 (A) a name its box doesn't hold never runs on past it",
@@ -240,12 +204,6 @@
   "export const GLOW_W = 2.4, GLOW_O = 1;"
  ],
  [
-  "U42 (wide pane) its Inspector over the map at any width",
-  "main.js",
-  "overMap() { return (this.form === \"pane\" && !this.paneWide()) || this.inspShort(); }",
-  "overMap() { return this.form === \"pane\" || this.inspShort(); }"
- ],
- [
   "U43 (wide pane) no pane is wide enough",
   "look.js",
   "export const PANE_SIDE = 576 * U;",
@@ -256,36 +214,6 @@
   "main.js",
   "return typeof v === \"boolean\" ? v : this.form !== \"pane\" || this.paneWide(); }",
   "return typeof v === \"boolean\" ? v : this.form !== \"pane\"; }"
- ],
- [
-  "U45 (wide pane) its Inspector with the over-the-map close button",
-  "main.js",
-  "{ close: over, edge: true",
-  "{ close: this.form === \"pane\", edge: true"
- ],
- [
-  "U46 (wide pane) its lines at the layout's offsets",
-  "main.js",
-  "return { over, ox: over ? 0 : side ? PANE_EDGE : EDGE, oy: over ? 0 : side ? PANE_EDGE : GAP };",
-  "return { over, ox: over ? 0 : EDGE, oy: over ? 0 : GAP };"
- ],
- [
-  "U47 (wide pane) laid out as a narrow one",
-  "main.js",
-  "const body = pane && !wide",
-  "const body = pane"
- ],
- [
-  "U48 (wide pane) its Inspector put over the map too",
-  "main.js",
-  "if (over) map = map.child(this.over).child(this.lines);",
-  "if (over || pane) map = map.child(this.over).child(this.lines);"
- ],
- [
-  "U50 (wide pane) its edge's drag starts from the over-the-map width",
-  "main.js",
-  "const w0 = this.paneInsp() ? this.paneInspW() : this.inspW();",
-  "const w0 = this.form === \"pane\" ? this.paneInspW() : this.inspW();"
  ],
  [
   "U51 (lines gap) the release ending a drag draws no lines that weren't drawn before it",

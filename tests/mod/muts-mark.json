@@ -194,14 +194,14 @@
  [
   "the Inspector written though unchanged",
   "main.js",
-  "    if (on === this.inspShown()) return;\n    setShared(",
-  "    setShared("
+  "    if (on === this.inspShown()) return;\n    this.writeInsp(",
+  "    this.writeInsp("
  ],
  [
   "hidden, the Inspector keeps its room",
   "main.js",
-  ".when(io && !over, el => el.child(this.side)",
-  ".when(!over, el => el.child(this.side)"
+  "    if (io) map = map.child(this.over).child(this.lines);",
+  "    map = map.child(this.over).child(this.lines);"
  ],
  [
   "the Inspector's button never lit",

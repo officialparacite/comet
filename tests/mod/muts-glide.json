@@ -146,8 +146,8 @@
  [
   "W24 chase's zone against the view now, not where it goes",
   "canvas.js",
-  "    const z = this.v.z, W = this.seen(), H = this.h, G = this.goal(), sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;",
-  "    const z = this.v.z, W = this.seen(), H = this.h, G = this.v, sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;"
+  "    const z = this.v.z, F = this.free(), W = F.w, H = F.h, G = this.goal(), sx = (c.x - G.x) * z - F.x",
+  "    const z = this.v.z, F = this.free(), W = F.w, H = F.h, G = this.v, sx = (c.x - G.x) * z - F.x"
  ],
  [
   "W25 a glide's step clears the row's lent view (kept as the space's)",
@@ -176,7 +176,7 @@
  [
   "W29 a new picture's layout lets a glide's target off the map",
   "canvas.js",
-  "else this.glide.to = clampView(this.glide.to, L, W, this.h); }",
+  "else this.glide.to = this.keepIn(this.glide.to, L, F); }",
   "}"
  ],
  [
@@ -194,7 +194,7 @@
  [
   "W32 a pinch doesn't stop a glide",
   "canvas.js",
-  "    this.stopGlide();\n    const base = this.ahead ?? this.v, p = at ?? { x: this.seen() / 2, y: this.h / 2 };",
-  "    const base = this.ahead ?? this.v, p = at ?? { x: this.seen() / 2, y: this.h / 2 };"
+  "    this.stopGlide();\n    const base = this.ahead ?? this.v, p = at ?? this.mid();",
+  "    const base = this.ahead ?? this.v, p = at ?? this.mid();"
  ]
 ]

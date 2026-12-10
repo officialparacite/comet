@@ -14,8 +14,8 @@
  [
   "F2 the dead zone in layout px",
   "canvas.js",
-  "sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;",
-  "sx = (c.x - G.x), sy = (c.y - G.y);"
+  "sx = (c.x - G.x) * z - F.x, sy = (c.y - G.y) * z - F.y;",
+  "sx = (c.x - G.x) - F.x, sy = (c.y - G.y) - F.y;"
  ],
  [
   "F3 no lead: switches at once",

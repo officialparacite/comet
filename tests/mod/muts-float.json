@@ -1,0 +1,182 @@
+[
+ [
+  "comment only (must survive)",
+  "panel.js",
+  "// The view's edge nearest rect R",
+  "// The view's side nearest rect R"
+ ],
+ [
+  "P1 the kept corner ignored: always from the top left",
+  "panel.js",
+  "const x = at[1] === \"l\" ? dx : vw - w - dx, y = at[0] === \"t\" ? dy : vh - h - dy;",
+  "const x = dx, y = dy;"
+ ],
+ [
+  "P2 kept from the top right whatever corner is nearest",
+  "panel.js",
+  "const at = (top <= bottom ? \"t\" : \"b\") + (right <= left ? \"r\" : \"l\")",
+  "const at = \"tr\""
+ ],
+ [
+  "P3 the left edge drags the width but not the place",
+  "panel.js",
+  "x = clamp(start.x + dx, Math.max(0, x1 - b.whi), x1 - b.wlo); w = x1 - x;",
+  "x = start.x; w = clamp(start.w - dx, b.wlo, b.whi);"
+ ],
+ [
+  "P4 no least width",
+  "panel.js",
+  "if (kind.includes(\"r\")) w = clamp(start.w + dx, b.wlo,",
+  "if (kind.includes(\"r\")) w = clamp(start.w + dx, 1,"
+ ],
+ [
+  "P6 the bottom edge past the view",
+  "panel.js",
+  "h = clamp(start.h + dy, b.hlo, Math.max(b.hlo, Math.min(b.hhi, vh - y)));",
+  "h = clamp(start.h + dy, b.hlo, b.hhi + 500);"
+ ],
+ [
+  "P7 the free part always left of it",
+  "panel.js",
+  "for (const p of parts) if (",
+  "for (const p of parts.slice(0, 1)) if ("
+ ],
+ [
+  "P8 the fold tab always at the right edge",
+  "panel.js",
+  "return d.reduce((a, c) => c[1] < a[1] - 1e-6 ? c : a)[0];",
+  "return \"r\";"
+ ],
+ [
+  "P9 every line from the rows' left sides",
+  "panel.js",
+  "export const sideFacing = (r, p) => p.x < r.x + r.w / 2 ? \"l\" : \"r\";",
+  "export const sideFacing = (r, p) => \"l\";"
+ ],
+ [
+  "P10 a line to a head under it ends inside it",
+  "panel.js",
+  "if (r.x >= room) out.push([p.x - r.x, { x: r.x - inset, y: cy }]);",
+  "if (r.x >= room) out.push([p.x - r.x, { x: r.x + inset, y: cy }]);"
+ ],
+ [
+  "P11 a head under it counted as seen",
+  "main.js",
+  "hid = inView && under(P, h), seen = inView && !hid;",
+  "hid = false, seen = inView;"
+ ],
+ [
+  "P12 the right side's line from the left",
+  "main.js",
+  "x: side === \"l\" ? P.x + listDotX(p.depth) - 7 * U : P.x + P.w - ROW_OUT, y });",
+  "x: P.x + listDotX(p.depth) - 7 * U, y });"
+ ],
+ [
+  "P13 its place written at every step of a drag",
+  "main.js",
+  "    d.r = r;\n    d.moved = true;\n    this.edgeDraw(cx);",
+  "    d.r = r;\n    d.moved = true;\n    this.writeInsp({ ...this.inspState(), ...keptOf(r, v.w, v.h) });\n    this.edgeDraw(cx);"
+ ],
+ [
+  "P14 nothing written at the release",
+  "main.js",
+  "    if (d.moved) { const v = this.viewWH(), { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState(); this.writeInsp({ ...rest, ...keptOf(d.r, v.w, v.h) }); }\n",
+  ""
+ ],
+ [
+  "P15 drawn at every step, not once a frame",
+  "main.js",
+  "    if (d.wait) { d.later = true; return; }\n    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");",
+  "    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");"
+ ],
+ [
+  "P16 a move with no button held doesn't end the drag",
+  "main.js",
+  "    if (!e?.pressed_button) { this.frameUp(cx); return; }\n    const z = this.zoom || 1, v = this.viewWH();",
+  "    const z = this.zoom || 1, v = this.viewWH();"
+ ],
+ [
+  "P17 a double-click starts a drag",
+  "main.js",
+  "    if (fin(e?.click_count) >= 2) { this.edge = null; this.placeDefault(cx); return; }\n    const r0 = this.panelAt();",
+  "    const r0 = this.panelAt();"
+ ],
+ [
+  "P18 the canvas finds parts under the Inspector",
+  "canvas.js",
+  "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p); }",
+  "  inInsp(p) { return false; }"
+ ],
+ [
+  "P19 the corner controls under it",
+  "canvas.js",
+  "    if (!r || r.y + r.h <= this.h - CTRL_ROW) return { x0: 0, x1: w };",
+  "    return { x0: 0, x1: w };"
+ ],
+ [
+  "P20 the nest box not moved aside",
+  "draw.js",
+  ".left(NEST_IN + (N.left ?? 0))",
+  ".left(NEST_IN)"
+ ],
+ [
+  "P21 Fit at the canvas's top left, not the free part's",
+  "canvas.js",
+  "  fitIn(L, F = this.free()) { return fromFree(fitView(L, F.w, F.h), F); }",
+  "  fitIn(L, F = this.free()) { return fitView(L, F.w, F.h); }"
+ ],
+ [
+  "P22 follow's middle without the free part's place",
+  "canvas.js",
+  "    const moved = this.set({ x: c.x - (F.x + W / 2) / z, y: c.y - (F.y + H / 2) / z, z }, cx);",
+  "    const moved = this.set({ x: c.x - W / 2 / z, y: c.y - H / 2 / z, z }, cx);"
+ ],
+ [
+  "P23 the fold tab at the right edge (render)",
+  "main.js",
+  "foldTab(\"insp\", nearestEdge(P, v.w, v.h), P,",
+  "foldTab(\"insp\", \"r\", P,"
+ ],
+ [
+  "P24 a kept place written elsewhere not read",
+  "main.js",
+  "    if (keptKey !== this.keptKey) {",
+  "    if (false) {"
+ ],
+ [
+  "P25 the view resized: the Inspector not drawn again",
+  "main.js",
+  "    if (laid || taller) { this.over?.set_props({ key: this.pk }); this.refresh({ insp: true }, cx); }",
+  ""
+ ],
+ [
+  "P26 the release leaves the view as it was",
+  "main.js",
+  "    if (d.moved) { this.freeLaid(cx); this.canvas.freeMoved(cx); }",
+  "    if (d.moved) { this.freeLaid(cx); }"
+ ],
+ [
+  "P27 a fitted view not fitted again at the release",
+  "canvas.js",
+  "    if (!this.fitted) return this.cutMoved(cx);",
+  "    return this.cutMoved(cx);"
+ ],
+ [
+  "P28 the least height ignored",
+  "panel.js",
+  "  return { wlo: Math.min(least.w, whi), whi, hlo: Math.min(least.h, hhi), hhi };",
+  "  return { wlo: Math.min(least.w, whi), whi, hlo: 1, hhi };"
+ ],
+ [
+  "P29 the most width ignored",
+  "main.js",
+  "    return boundsOf(v.w, v.h, { w: INSP_LEAST, h: INSP_H_LEAST }, { w: W * INSP_MOST, h: v.h });",
+  "    return boundsOf(v.w, v.h, { w: INSP_LEAST, h: INSP_H_LEAST }, { w: Infinity, h: v.h });"
+ ],
+ [
+  "P30 the default not at its default size",
+  "main.js",
+  "    const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState();\n    this.writeInsp(rest);",
+  "    const { at: _a, x: _x, y: _y, ...rest } = this.inspState();\n    this.writeInsp(rest);"
+ ]
+]
