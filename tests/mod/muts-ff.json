@@ -274,5 +274,17 @@
   "main.js",
   "    if (this.L?.mode === \"tree\") return this.flowLinesNow(cx);\n",
   ""
+ ],
+ [
+  "FF29 a row's light at its ripple's start",
+  "flow.js",
+  "return r ? r.start + RIPPLE_MS : null;",
+  "return r ? r.start : null;"
+ ],
+ [
+  "FD12 the pointing part's hook ignored on cables",
+  "flowdraw.js",
+  "* fade(\"cable\", c.id) * fade(\"proc\", c.id));",
+  "* fade(\"proc\", c.id));"
  ]
 ]

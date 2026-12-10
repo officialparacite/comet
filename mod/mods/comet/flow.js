@@ -194,6 +194,9 @@ export class Flow {
   // Whether anything flows into the prism (its beam lit), whether sparks reach the second pillar (its beam lit).
   flowing() { return this.cables.length > 0; }
   sparking(now = this.now) { return this.sparks.some(s => now >= s.start && now < s.start + SPARK_MS + LAND_MS); }
+  // When row KEY's ripple arrives (its start + RIPPLE_MS), or null for none: the row's light (colour, kind icon, meter)
+  // waits for it (the tree's drawing, tree.js's rows, reads it; contract: "meter fed when the pulse arrives").
+  arrives(key) { const r = this.ripples.find(x => x.key === key); return r ? r.start + RIPPLE_MS : null; }
   // Whether cable C's head sits on its input (its port drawn): a joined one's stretch always reaches it.
   plugged(c) { return Boolean(c.join) || Boolean(c.head?.landed); }
 }

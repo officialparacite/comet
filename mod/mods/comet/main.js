@@ -1398,14 +1398,15 @@ export class Monitor {
   flowTailsNow(cx) {
     const L = this.L, F = this.flow;
     if (!L || !F) return div().id("flow-tails-none").absolute().left(0).top(0).size(0);
-    const el = flowTails(L, F, { view: this.canvas.view(), now: F.now });
+    // ((FF) FADE_AT: the pointing part's alpha hook, fadeAt(kind, ref), when it's there; else everything at 1.)
+    const el = flowTails(L, F, { view: this.canvas.view(), now: F.now, fade: typeof this.fadeAt === "function" ? (k, r) => this.fadeAt(k, r) : null });
     this.flowNext(cx);
     return el;
   }
   flowCirclesNow(_cx) {
     const L = this.L, F = this.flow;
     if (!L || !F) return div().id("flow-circles-none").absolute().left(0).top(0).size(0);
-    return flowCircles(L, F, { view: this.canvas.view(), sel: this.sel, focus: this.canvas.focus(), now: F.now });
+    return flowCircles(L, F, { view: this.canvas.view(), sel: this.sel, focus: this.canvas.focus(), now: F.now, fade: typeof this.fadeAt === "function" ? (k, r) => this.fadeAt(k, r) : null });
   }
   // (FF) The Lines part: the beams, screen px in the lines' layer (linesAt; the view's place), from the Inspectors' slots
   // (slotOf, the files Inspector's part: none yet, none drawn) to the prism's input and from the second pillar's output.

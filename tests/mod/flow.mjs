@@ -147,6 +147,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
   assert.deepEqual(Object.keys(rip).sort(), ["docs", "src/a.rs"], "a ripple a touched row (none without a row)");
   assert.deepEqual([rip["src/a.rs"].from, rip["src/a.rs"].start, rip["src/a.rs"].did, rip["src/a.rs"].color], ["src", NOW, "write", hue("amber")], "a file row's from its folder row, starting now");
   assert.deepEqual([rip.docs.from, rip.docs.start], [null, NOW + 200], "a folder row's a flash, replayed in the touches' rhythm");
+  assert.deepEqual([f.arrives("src/a.rs"), f.arrives("docs"), f.arrives("Cargo.toml")], [NOW + F.RIPPLE_MS, NOW + 200 + F.RIPPLE_MS, null], "when each row's pulse arrives (its light waits)");
   const sp = Object.fromEntries(f.sparks.map(s => [s.key, s.start]));
   assert.deepEqual(sp, { "src/a.rs": NOW + F.RIPPLE_MS, docs: NOW + 200 + F.RIPPLE_MS }, "each spark once its ripple is over");
   // (The same picture laid out again: nothing new.)
@@ -285,6 +286,10 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
   const B2 = D.flowBeams({ x: 10, y: 10 }, { x: 100, y: 110 }, { x: 1100, y: 110 }, { x: 1300, y: 50 }, { procs: false, files: false });
   assert(paintOf(B2.find(n => S.idOf(n) === "flow-beam-out")).o === D.BEAM_DIM && paintOf(B2.find(n => S.idOf(n) === "flow-beam-in")).o === D.BEAM_DIM, "dim while nothing flows");
   assert.equal(S.refused().length, before, "no path opacity (Herdr ignores it)");
+  // (The pointing part's hook: a cable faded by fade("cable", id), its paint dimmed with it.)
+  const faded = paths(D.flowTails(L, f, { view: { z: 1 }, now: t, fade: (k, r) => k === "cable" && r === "a" ? 0.22 : 1 }))
+    .filter(n => op(n, "path")?.[1]?.calls.some(c => c[0] === "cubic_bezier_to") && paintOf(n).color === hue("amber"));
+  assert(faded.length > 0 && faded.every(n => Math.abs(paintOf(n).o - 0.22) < 1e-9), "fade(kind, ref) dims what it names");
   pass("drawn: cubic cables in their hues through their paints (ended dim), solid, Cable width thin or thick and Glow; both pillars; ports once plugged in; heads without springs, rings always; beams lit or dim, none without a slot");
 }
 
