@@ -5601,4 +5601,160 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
 }
 
+// ---- (A2c) follow: a camera that keeps a comet in view (the owner, Dec 10 ~04:00, decided ~04:05) ----------------
+// F and the crosshair; the view moves only when the followed comet's head leaves the middle 50% of the canvas (screen
+// space), gliding there; the picked comet, else the busiest, switching when it ends or another has led 3 s; his drag or
+// scroll turns it off, zooming keeps it; off by default, kept per space with the view. A picture series: FAM with cargo
+// the busiest, then cargo travelling, rustc busier, cargo ending.
+{
+  const RID = riftSpace().id, VKEY = `comet.view.${RID}.layout`;
+  let seq = FAM.seq;
+  const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+  const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+  const base = series((_p, P) => busier(P("cargo"), 40));
+  const w = await world({ pics: [base] });
+  await w.frame(600);
+  const m = w.monitor(), cv = m.canvas, V = w.mod.view;
+  const push = async (edit, ms = 0) => { if (ms) await w.frame(ms); w.core.push(series((p, P) => { busier(P("cargo"), 40); edit?.(p, P); })); return w.frame(); };
+  const idOf = n => m.L.circles.find(c => c.pr?.name === n)?.id, cOf = id => m.L.circles.find(c => c.id === id);
+  const W = () => cv.w - cv.inspCut(), scr = c => ({ x: (c.x - cv.v.x) * cv.v.z, y: (c.y - cv.v.y) * cv.v.z });
+  const mid = c => near(scr(c).x, W() / 2, 1) && near(scr(c).y, cv.h / 2, 1);
+  const put = (id, fx, fy, z = cv.v.z) => { const c = cOf(id); return setView(w, { x: c.x - fx * W() / z, y: c.y - fy * cv.h / z, z }); };
+  const springs = () => (w.byId("map-world")?.ops ?? []).filter(o => o[0] === "spring").map(o => [o[1], o[2]]);
+  const lit = () => JSON.stringify(w.byId("top-follow")?.ops.find(o => o[0] === "bg"));
+  const F = () => w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  const CARGO = idOf("cargo"), RUSTC = idOf("rustc");
+  assert(CARGO && RUSTC && cOf(CARGO).running && !cOf(CARGO).dim, "(the picture: cargo and rustc running comets)");
+  assert.equal(V.ranked(m.L.circles.filter(c => c.running && !c.dim).map(c => c.pr), "busiest")[0].id, CARGO, "(cargo the busiest)");
+  // Off by default: the crosshair drawn unlit, the layer without springs; a new picture moves nothing.
+  assert(w.byId("top-follow") && !cv.followOn && springs().length === 0, "off at first: the crosshair, no springs");
+  const unlit = lit();
+  await put(CARGO, 0.9, 0.5, 1);
+  await w.frame(600);
+  let v0 = { ...cv.v };
+  await push();
+  assert.deepEqual(cv.v, v0, "off: a new picture moves nothing");
+  // F: on, lit, said, the layer's springs, then (FOLLOW_START_MS on) cargo glides to the middle; kept with the view.
+  await F();
+  assert(cv.followOn && lit() !== unlit, "F: on, the crosshair lit");
+  assert(text(w.byId("hint-text")).startsWith("Follow: the view keeps the picked comet, else the busiest"), text(w.byId("hint-text")));
+  assert.deepEqual(springs(), [["left", { response: 350, damping: 1 }], ["top", { response: 350, damping: 1 }]], "the layer glides: a spring on its left and top");
+  assert.deepEqual(cv.v, v0, "(the springs come first, at rest)");
+  await w.frame(100);
+  assert(mid(cOf(CARGO)) && cv.aim === CARGO, `F: cargo, the busiest, brought to the middle (${JSON.stringify(scr(cOf(CARGO)))} in ${W()} x ${cv.h})`);
+  await w.frame(600);
+  assert.deepEqual(w.h.shared.get(VKEY), { x: Math.round(cv.v.x * 100) / 100, y: Math.round(cv.v.y * 100) / 100, z: cv.v.z, follow: true }, "kept with the view: follow true");
+  // The dead zone: inside the middle 50% a new picture moves nothing; past it the view puts cargo back in the middle.
+  for (const [fx, fy] of [[0.7, 0.3], [0.26, 0.74], [0.5, 0.26]]) {
+    await put(CARGO, fx, fy, 1); await w.frame(600); v0 = { ...cv.v };
+    await push();
+    assert.deepEqual(cv.v, v0, `in the middle (${fx}, ${fy}): no move`);
+  }
+  for (const [fx, fy] of [[0.8, 0.5], [0.5, 0.2], [0.1, 0.9]]) {
+    await put(CARGO, fx, fy, 1); await w.frame(600);
+    await push();
+    assert(mid(cOf(CARGO)), `out of the middle (${fx}, ${fy}): back in the middle`);
+  }
+  // In screen space: cargo travels to another file; zoomed in the view moves, zoomed out it stays (same travel).
+  const from = { ...cOf(CARGO) };
+  const travel = (p, P) => { const c = P("cargo"); c.at = "src/d.rs"; c.trail.push(["src/d.rs", FAM.at + 500]); };
+  const probe = series(travel);
+  const LP = m.canvas.lay(probe, { width: m.mapW, now: m.now(), ...m.nav.opts(), tries: w.mod.comets?.tries?.(null) ?? undefined, visible: m.filters.visible(probe, m.now()) });
+  const to = LP.circles.find(c => c.pr?.name === "cargo"), dx = Math.abs(to.x - from.x), dy = Math.abs(to.y - from.y);
+  assert(dx + dy > 20, `(cargo travels: ${dx}, ${dy})`);
+  const need = Math.min(dx > 0 ? W() / 4 / dx : Infinity, dy > 0 ? cv.h / 4 / dy : Infinity);
+  const zIn = Math.min(4, need * 1.6), zOut = Math.max(0.1, need * 0.5);
+  assert(zIn > need && zOut < need, "(a zoom where the travel leaves the middle, and one where it doesn't)");
+  await put(CARGO, 0.5, 0.5, zOut); await w.frame(600); v0 = { ...cv.v };
+  await push(travel);
+  assert.deepEqual(cv.v, v0, `zoomed out (${zOut.toFixed(2)}): the same travel stays in the middle, no move`);
+  await push();
+  await put(CARGO, 0.5, 0.5, zIn); await w.frame(600); v0 = { ...cv.v };
+  await push(travel);
+  assert(cv.v.x !== v0.x || cv.v.y !== v0.y, `zoomed in (${zIn.toFixed(2)}): the travel leaves the middle, the view moves`);
+  assert(mid(cOf(CARGO)) && cv.v.z === zIn, "and puts cargo back in the middle, at that zoom");
+  await push();
+  await w.key("0");
+  await w.frame(600);
+  // The picked comet wins; Esc: the busiest again.
+  await put(RUSTC, 0.85, 0.15); await w.frame(600);
+  // (Picked as a click picks it: rustc's head sits under cargo's in this picture.)
+  S.call(w.root, "event", cx => m.select(`circle:${RUSTC}`, cx)); await w.frame();
+  assert(m.sel === `circle:${RUSTC}` && mid(cOf(RUSTC)), "a picked comet is the one followed");
+  await w.key("escape"); await w.key("escape");
+  await put(CARGO, 0.9, 0.9); await w.frame(600);
+  await push();
+  assert(!m.sel && mid(cOf(CARGO)), "no pick: the busiest again");
+  // Another busier: followed only once it has led 3 s; the one followed ending: the next at once.
+  const rustcLeads = (_p, P) => busier(P("rustc"), 90);
+  await push(rustcLeads);
+  assert.equal(cv.aim, CARGO, "rustc busier: cargo still followed");
+  await push(rustcLeads, 1500);
+  assert.equal(cv.aim, CARGO, "1.5 s on: still cargo");
+  await push(rustcLeads, 1600);
+  assert.equal(cv.aim, RUSTC, "3 s on: rustc");
+  await push();
+  assert.equal(cv.aim, RUSTC, "cargo the busiest again: rustc kept for now");
+  await push(undefined, 1600); await push(undefined, 1600);
+  assert.equal(cv.aim, CARGO, "back to cargo once it has led 3 s");
+  await push((_p, P) => { const c = P("cargo"); c.running = false; c.ended = FAM.at + 900; });
+  assert(cv.aim && cv.aim !== CARGO && cOf(cv.aim)?.running, `cargo ended: the next at once (${cv.aim})`);
+  await push();
+  // Zooming keeps it: a pinch, ⌘ and the wheel, + - 0. Springs off while it zooms, back once it settles.
+  for (const zoom of [() => onCanvas(w, "on_pinch", { x: 300, y: 200 }, { delta: 0.2, touch_phase: "moved" }), () => wheelAt(w, { x: 300, y: 200 }, { x: 0, y: 80 }, { platform: true }),
+    () => w.key("="), () => w.key("-", { key: "-", key_char: "-" }), () => w.key("0")]) {
+    await zoom();
+    assert(cv.followOn, "a zoom keeps follow on");
+  }
+  await onCanvas(w, "on_pinch", { x: 300, y: 200 }, { delta: 0.2, touch_phase: "moved" });
+  assert(cv.zooming && springs().length === 0, "while it zooms: no springs (the layer would lag its zoomed parts)");
+  await w.frame(600);
+  assert.equal(springs().length, 2, "settled: the springs back");
+  // A press that moves 3 px keeps it; a drag past DRAG_PX turns it off, said; the springs go.
+  const p0 = w.spot(`core:${cv.aim}`), press = () => w.bubble(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(p0) });
+  const moveTo = q => { const ev = { ...w.canvasEvent(q), pressed_button: "left" }; w.fire(w.canvasNode(), "on_window_mouse_move", ev); w.fire(w.canvasNode(), "on_mouse_move", ev); };
+  const release = q => { w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...w.canvasEvent(q) }); w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} }); };
+  press(); await w.frame(); moveTo({ x: p0.x + 3, y: p0.y }); await w.frame(); release({ x: p0.x + 3, y: p0.y }); await w.frame();
+  assert(cv.followOn, "3 px: a click, follow stays");
+  press(); await w.frame(); moveTo({ x: p0.x + 30, y: p0.y + 10 }); await w.frame();
+  assert(!cv.followOn && lit() === unlit && springs().length === 0, "a drag: follow off, the crosshair unlit, no springs");
+  assert(text(w.byId("hint-text")).startsWith("Follow is off: you moved the map"), text(w.byId("hint-text")));
+  release({ x: p0.x + 30, y: p0.y + 10 }); await w.frame(600);
+  assert(!("follow" in (w.h.shared.get(VKEY) ?? {})), "kept off");
+  v0 = { ...cv.v };
+  await push((_p, P) => busier(P("rustc"), 200));
+  assert.deepEqual(cv.v, v0, "off: nothing moves the view");
+  // The crosshair turns it on again; the wheel without the zoom modifier turns it off.
+  await w.click("top-follow");
+  assert(cv.followOn && lit() !== unlit, "the crosshair: on");
+  await w.hover("top-follow");
+  assert(text(w.byId("hint-text")).startsWith("Follow is on:") && text(w.byId("comet-hint")).endsWith("click  stop following  F"), text(w.byId("comet-hint")));
+  await w.hover("top-follow", false);
+  await wheelAt(w, { x: 300, y: 200 }, { x: 0, y: -40 });
+  assert(!cv.followOn, "a scroll: follow off");
+  await w.click("top-follow");
+  await F();
+  assert(!cv.followOn && text(w.byId("hint-text")).startsWith("Follow is off ("), "F again: off");
+  // j k while following: a box's pick leaves the view to the follow.
+  await F(); await w.frame(600); v0 = { ...cv.v };
+  await w.key("j"); await w.key("j");
+  assert(m.sel?.startsWith("file:") && cv.v.x === v0.x && cv.v.y === v0.y, "j while following: the box is picked, the view stays on the comet");
+  noErrors(w);
+  // Kept per space: a copy with follow kept starts following, its crosshair lit; a fitted view keeps {follow: true} alone.
+  {
+    const w2 = await world({ pics: [base], shared: { [VKEY]: { x: 0, y: 0, z: 1, follow: true } } });
+    await w2.frame(600);
+    assert(w2.monitor().canvas.followOn && JSON.stringify(w2.byId("top-follow").ops.find(o => o[0] === "bg")) !== unlit, "follow kept: on at the start, lit");
+    const w3 = await world({ pics: [base], view: "fit" });
+    await w3.frame(600);
+    assert(!w3.monitor().canvas.followOn && w3.h.shared.get(VKEY) == null, "(fitted, off: nothing kept)");
+    await w3.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+    await w3.frame(30);
+    const kept = w3.h.shared.get(VKEY);
+    assert(kept?.follow === true, `on: kept (${JSON.stringify(kept)})`);
+    noErrors(w3);
+  }
+  pass("follow (A2c): F and the crosshair (lit while on, its words on the hint line); off at first; on, the layer glides (a spring on its left and top, none while zooming, back once it settles) and the followed comet comes to the middle; it moves only when the comet's head leaves the middle 50% (screen space: the same travel moves a zoomed-in view, not a zoomed-out one); the picked comet, else the busiest; another busier is followed after 3 s, the followed one ending switches at once; zooming keeps it, a drag past 4 px or a scroll turns it off (said); kept per space with the view ({x, y, z, follow} or {follow} while fitted); a box's pick leaves the view to the follow");
+}
+
 console.log(`\n${passed} sections passed`);
