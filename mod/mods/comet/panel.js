@@ -4,12 +4,12 @@
 // of the view (so a view that grows or shrinks keeps it there), folded to a tab on the view's edge nearest it. Pure
 // functions on rectangles {x, y, w, h} in the view's px (the map's area, its top left 0, 0), and the frame's grips:
 // the Inspector uses it now, the files panel (FP2) will too.
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { U, MUTED, FRAME_BG, FRAME_STROKE, ICON, alpha, see } from "./look.js";
+import { U, MUTED, FRAME_BG, FRAME_STROKE, alpha, see } from "./look.js";
 
-// The grips: an edge's strip, a corner's square, the title's band (from the panel's top), the fold tab's size.
-export const GRIP = 6 * U, CORNER = 14 * U, TITLE_H = 66 * U, TITLE_RIGHT = 44 * U, TAB_W = 16 * U, TAB_H = 26 * U, TAB_TOP = 27 * U;
+// The grips: an edge's strip, a corner's square, the title's band (from the panel's top; its right end left of the pin).
+export const GRIP = 6 * U, CORNER = 14 * U, TITLE_H = 66 * U, TITLE_RIGHT = 44 * U;
 // The kinds of a press on the frame: the title (move) and each edge and corner (t, b, l, r and their pairs).
 export const EDGES = ["l", "r", "t", "b"], CORNERS = ["tl", "tr", "bl", "br"];
 const CORNER_AT = new Set(CORNERS);
@@ -114,21 +114,30 @@ export function frameGrips(id, act) {
   return els;
 }
 export const gripIds = id => ["move", ...EDGES, ...CORNERS].map(k => `${id}-grip:${k}`);
-// The tab a folded panel leaves on the view's edge SIDE nearest it (by its rect R in a VW x VH view), its chevron
-// pointing back in; a click brings it out (act.showInsp). S: (TR1) Panels see-through (its fill's).
-export function foldTab(id, side, r, vw, vh, act, onClick, s = 0) {
-  const across = side === "l" || side === "r";
-  let el = h_flex().id(`${id}-tab`).absolute();
-  if (across) {
-    const top = clamp(r.y + TAB_TOP, 0, Math.max(0, vh - TAB_H));
-    el = (side === "r" ? el.right(0).rounded_l(6 * U) : el.left(0).rounded_r(6 * U)).top(top).w(TAB_W).h(TAB_H);
-  } else {
-    const left = clamp(r.x + r.w / 2 - TAB_H / 2, 0, Math.max(0, vw - TAB_H));
-    el = (side === "t" ? el.top(0).rounded_b(6 * U) : el.bottom(0).rounded_t(6 * U)).left(left).w(TAB_H).h(TAB_W);
-  }
-  const icon = side === "r" ? ICON.left : side === "l" ? ICON.chevron : ICON.down;
-  return el.items_center().justify_center().cursor_pointer().bg(see(alpha(FRAME_BG, 0.92), s)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
-    .child(svg(icon).size(12 * U).text_color(MUTED))
-    .on_hover((on, cx) => act.hover({ id: `${id}-tab`, kind: `${id}-tab`, side }, 3, on, cx))
-    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => onClick(cx));
+// (IG1) The Inspector on the grid (the owner, Dec 10 2026: "The inspector should be part of grid, so if screen moves the
+// inspector is not shows since it's placed like any other node on the grid. Except if I toggle on the option on the
+// inspector itself to always stay on top"): its place G {x, y} in the map's px, its size W x H in the view's px at every
+// zoom (its words stay readable); where it is in view V {x, y, z}.
+export const onScreen = (g, w, h, v) => ({ x: (g.x - v.x) * v.z, y: (g.y - v.y) * v.z, w, h });
+// Its place on the grid for rect R in view V (R's top left).
+export const onGrid = (r, v) => ({ x: v.x + r.x / v.z, y: v.y + r.y / v.z });
+// How much of it must show for it to count as in view, and its chip's size.
+export const SEEN = 24 * U, CHIP_W = 98 * U, CHIP_H = 24 * U, CHIP_IN = 10 * U;
+// (IG1) Where the chip that points to it goes while rect R is off the VW x VH view (null: in view): at the view's edge
+// nearest it, level with it (inside by CHIP_IN), and its arrow the way to it.
+export function chipOf(r, vw, vh) {
+  const ox = r.x + r.w < SEEN ? -1 : r.x > vw - SEEN ? 1 : 0, oy = r.y + r.h < SEEN ? -1 : r.y > vh - SEEN ? 1 : 0;
+  if (!ox && !oy) return null;
+  const x = clamp(r.x + r.w / 2 - CHIP_W / 2, CHIP_IN, Math.max(CHIP_IN, vw - CHIP_W - CHIP_IN)), y = clamp(r.y + r.h / 2 - CHIP_H / 2, CHIP_IN, Math.max(CHIP_IN, vh - CHIP_H - CHIP_IN));
+  const arrow = { "-1,-1": "\u2196", "0,-1": "\u2191", "1,-1": "\u2197", "-1,0": "\u2190", "1,0": "\u2192", "-1,1": "\u2199", "0,1": "\u2193", "1,1": "\u2198" }[`${ox},${oy}`];
+  return { x: ox < 0 ? CHIP_IN : ox > 0 ? Math.max(CHIP_IN, vw - CHIP_W - CHIP_IN) : x, y: oy < 0 ? CHIP_IN : oy > 0 ? Math.max(CHIP_IN, vh - CHIP_H - CHIP_IN) : y, w: CHIP_W, h: CHIP_H, ox, oy, arrow };
+}
+// (IG1) The chip itself (C from chipOf; DX, DY: where it's drawn from, the Inspector's top left): "Inspector" and the
+// arrow toward it; a click brings it into view (act.inspChip). S: (TR1) Panels see-through (its fill's).
+export function chipEl(c, dx, dy, act, s = 0) {
+  return h_flex().id("insp-chip").absolute().left(c.x - dx).top(c.y - dy).w(c.w).h(c.h).rounded(c.h / 2).items_center().justify_center().gap(5 * U)
+    .cursor_pointer().bg(see(alpha(FRAME_BG, 0.92), s)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
+    .child(div().text_size(12 * U).font_weight(600).text_color(MUTED).child(c.ox < 0 || (c.ox === 0 && c.oy < 0) ? `${c.arrow} Inspector` : `Inspector ${c.arrow}`))
+    .on_hover((on, cx) => act.hover({ id: "insp-chip", kind: "insp-chip", ox: c.ox, oy: c.oy }, 3, on, cx))
+    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.inspChip(cx));
 }
