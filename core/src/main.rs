@@ -314,7 +314,7 @@ fn settings_cmd(args: &[String]) -> Result<()> {
     println!(
         "{}",
         json!({"comet": 1, "kind": "settings", "trail": s.trail, "trail_style": s.trail_style.word(), "box_life_s": s.box_life_s,
-            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "kinds": kinds, "why": why})
+            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "ticks": s.ticks, "kinds": kinds, "why": why})
     );
     Ok(())
 }

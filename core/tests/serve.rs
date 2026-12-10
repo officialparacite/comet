@@ -501,6 +501,44 @@ fn the_settings_answer_carries_the_monitors_view() {
 }
 
 #[test]
+fn the_settings_answer_carries_a_boxs_ticks() {
+    // A box's ticks to live, kept for the monitor (comet.ticks's shape): the
+    // defaults, each command, a value not one of the steps refused.
+    let f = Fake::new("serve-ticks-settings");
+    let s = f.run_ok(&["settings"]).unwrap();
+    assert_eq!(s["ticks"], json!({"start": 60, "feed": 20, "tick_s": 1.0}), "{s}");
+    assert_eq!(s["box_life_s"], 60, "box_life_s stays as it is");
+    for (args, ticks) in [
+        (["settings", "start", "120"], json!({"start": 120, "feed": 20, "tick_s": 1.0})),
+        (["settings", "feed", "5"], json!({"start": 120, "feed": 5, "tick_s": 1.0})),
+        (["settings", "tick", "stopped"], json!({"start": 120, "feed": 5, "tick_s": null})),
+        (["settings", "tick", "0.25"], json!({"start": 120, "feed": 5, "tick_s": 0.25})),
+    ] {
+        let s = f.run_ok(&args).unwrap_or_else(|| panic!("{args:?} refused"));
+        assert_eq!((s["kind"].as_str(), &s["ticks"]), (Some("settings"), &ticks), "{args:?}: {s}");
+    }
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(f.config.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(file, json!({"ticks": {"start": 120, "feed": 5, "tick_s": 0.25}}));
+    let before = std::fs::read_to_string(f.config.join("settings.json")).unwrap();
+    for (args, says) in [
+        (&["settings", "start", "50"][..], "a new box starts with 10, 20, 30, 60, 120, 300 or 600 ticks, not 50"),
+        (&["settings", "feed", "7"], "a touch feeds a box 5, 10, 20, 30 or 60 ticks, not 7"),
+        (&["settings", "tick", "3"], "a tick goes every 0.25, 0.5, 1, 2, 5 or 10 seconds, or stopped, not 3"),
+        (&["settings", "tick", "never"], "or stopped, not never"),
+        (&["settings", "tick"], "tick SECONDS|stopped"),
+    ] {
+        let (ok, e) = f.run(args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{args:?}: {e}");
+        assert!(e["message"].as_str().unwrap().contains(says), "{args:?}: {e}");
+    }
+    assert_eq!(std::fs::read_to_string(f.config.join("settings.json")).unwrap(), before, "nothing written");
+    std::fs::write(f.config.join("settings.json"), "{\"ticks\": {\"start\": 50}}\n").unwrap();
+    let (ok, e) = f.run(&["settings"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("bad_settings")), "{e}");
+    assert!(e["message"].as_str().unwrap().contains("ticks.start is 50: a new box starts with"), "{e}");
+}
+
+#[test]
 fn the_settings_answer_says_when_serve_wont_take_the_file() {
     // `why`: null when serve would take settings.json, else serve's own
     // sentence (load_owned's rule, as status's settings_why), no path in it.
