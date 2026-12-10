@@ -3774,7 +3774,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(!w2.byId("comet-insp"), "the next copy: hidden as it was left");
   noErrors(w2);
   // A pane's: hidden at first; a click shows it (written once, however many clicks), apart from the layout's.
-  const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", shared: { ...B1TOK(), "comet.insp.layout": { shown: false } } });
+  // ((U1) A pane under PANE_SIDE: its Inspector over the map.)
+  const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", size: [710, 900], shared: { ...B1TOK(), "comet.insp.layout": { shown: false } } });
   assert(!wp.byId("comet-insp"), "a pane's hidden at first");
   wp.h.sharedWrites = [];
   await wp.click("file:src/b.rs");
@@ -3975,8 +3976,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // the corner controls the canvas finds no map part, starts no drag, picks and clears nothing, and leaves the wheel
   // to the Inspector.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 900],
-    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } }, view: "fit" });
+  // ((U1) A pane under PANE_SIDE: its Inspector over the map, dragged to its least so the map keeps room.)
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [710, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } }, view: "fit" });
   const m = w.monitor(), cv = m.canvas;
   await w.click("file:src/a.rs");
   assert(m.sel === "file:src/a.rs" && w.byId("comet-insp"), "a click: picked, the Inspector over the map");
@@ -4455,8 +4457,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
 }
 {
   // a in a pane on the part already picked: the Inspector at once; a pick that goes away takes it with it.
+  // ((U1b) A pane under PANE_SIDE, whose Inspector is hidden until asked for.)
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [710, 900],
     shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
   const m = w.monitor();
   await w.press("file:src/b.rs");
@@ -6793,9 +6796,10 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   void lit;
   noErrors(w);
   // A pane: a comet picked from its Inspector's list, Esc goes back to the list (the Inspector stays); again, it hides.
+  // ((U1b) A pane under PANE_SIDE, whose Inspector comes over the map, at its least; the map fitted, so cargo's head is in it.)
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1100, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, view: "fit", shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
   const pm = p.monitor();
   await p.click("top-insp");
   assert(p.byId("comet-insp") && p.ids(x => x.startsWith("insp-proc:")).length > 0, "its button: the pane's Inspector over the map, the list in it");
@@ -6895,7 +6899,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   // A pane: the lines inside the map, under its Inspector (which comes over the map), out from its left edge.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
   const pm = p.monitor();
   assert(!pm.linesDrawn, "a pane's Inspector hidden: no lines");
   await p.click("top-insp");
@@ -8832,7 +8836,7 @@ const U1 = {};
   // A pane, its Inspector over the map.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
   const pm = p.monitor(), Dr = p.mod.draw;
   await p.click("top-insp");
   const kids = p.byId("comet-map").kidsResolved.map(n => S.idOf(n)), left = pm.canvas.w - pm.paneInspW();
@@ -8931,7 +8935,7 @@ const U1 = {};
   // A pane: its Inspector over the map drags and folds too, its width its own (the layout's apart).
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false,
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
     shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.layout": { shown: true, w: 700 } } });
   const pm = p.monitor();
   assert(p.byId("insp-tab") && !p.byId("comet-insp"), "a pane's hidden at first: its tab at the map's right edge");
@@ -8939,9 +8943,12 @@ const U1 = {};
   const pw0 = pm.paneInspW();
   assert(p.byId("comet-insp") && near(pw0, Math.min(L.INSP_W, pm.mapW), 1e-9), `shown, at its own default width (${pw0}), not the layout's 700`);
   await p.press("insp-edge");
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -80 }, pressed_button: "left", modifiers: {} });
+  // ((U1) A pane under PANE_SIDE, 710 px: 60% of it is under the default width, so 80 px narrower.)
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 80 }, pressed_button: "left", modifiers: {} });
   await p.frame();
-  assert(near(pm.paneInspW(), Math.round(pw0 + 80), 1e-9) && p.h.shared.get("comet.insp.pane")?.w === Math.round(pw0 + 80) && p.h.shared.get("comet.insp.layout").w === 700, "a pane's drag: its own width, the layout's kept");
+  assert(near(pm.paneInspW(), Math.round(pw0 - 80), 1e-9) && p.h.shared.get("comet.insp.pane")?.w === Math.round(pw0 - 80) && p.h.shared.get("comet.insp.layout").w === 700, "a pane's drag: its own width, the layout's kept");
+  // (The corner controls drawn again for it: the zoom control left of the Inspector at its new width.)
+  assert(near(opv(p.byId("map-zoom"), "right"), 12 * U + pm.paneInspW(), 1e-9), `the zoom control drawn left of it at its new width (right ${opv(p.byId("map-zoom"), "right")})`);
   assert.equal(opv(p.byId("comet-insp"), "w"), pm.paneInspW(), "drawn at it over the map");
   assert(near(pm.canvas.inspCut(), pm.paneInspW(), 1e-9), "the corner controls share what it leaves of the map");
   const left = pm.canvas.w - pm.paneInspW(), l1 = pm.linesDrawn?.[0], i1 = pm.D.procs.findIndex(r => r.id === l1?.id);
@@ -9085,7 +9092,7 @@ const U1 = {};
   // A pane: left of its Inspector.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
   const pm = p.monitor();
   await p.click("top-insp");
   await p.hover(`insp-proc:${row.id}`);
@@ -9216,4 +9223,61 @@ const U1 = {};
   pass(`(U1) a glow round the tails: one band ${C.GLOW_W} times as wide under each tail at ${C.GLOW_O} of its head's band's brightness (the Try switch "Glow", off at first, Classic off), its built path kept at a zoom and taken over by a new picture with the same tail`);
 }
 
+// ---- (U1) a wide docked pane shows the Inspector beside the map (item 15): a pane PANE_SIDE (720 px) wide or more lays it
+// ---- out beside the map as the layout does, with its lines from the rows; a narrower one keeps it hidden until a click
+// ---- or i, then over the map's right side; the owner's choice (i, the chevron, the width dragged) kept per form ----
+{
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const paneWorld = (size, shared = {}) => world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, ...shared } });
+  const p = await paneWorld([1240, 900]), pm = p.monitor(), Lk = p.mod.look, Dr = p.mod.draw;
+  await p.frame();
+  assert.equal(Lk.PANE_SIDE, 720, "the width that lays it beside: 720 px");
+  // Beside the map, as the layout's: in the pane's body after the map's column, the map narrower by it.
+  const body = p.byId("comet-body"), kids = body.kidsResolved.map(n => S.idOf(n));
+  assert(pm.paneWide() && pm.inspShown() && !pm.paneInsp() && kids.indexOf("comet-insp") > kids.indexOf("comet-mapcol") && kids.includes("comet-insp"), `1,240 px: shown beside the map at first (${kids})`);
+  assert(!sub(p.byId("comet-map")).some(n => S.idOf(n) === "comet-insp"), "not over the map");
+  assert(near(opv(p.byId("comet-insp"), "w"), pm.inspW(), 1e-9) && near(pm.canvas.w, 1240 - pm.inspW() - 2 * Lk.PANE_EDGE - Lk.GAP, 0.6), `the map narrower by it (${pm.canvas.w}, the Inspector ${pm.inspW()})`);
+  assert(!p.byId("insp-close") && p.byId("insp-edge") && p.byId("insp-fold"), "no close button (it's laid out, not over the map); its edge and chevron");
+  // Its lines from the rows, over the body as the layout's (the map at the pane's edge).
+  const l0 = pm.linesDrawn?.[0], i0 = pm.D.procs.findIndex(r => r.id === l0?.id);
+  assert(l0 && near(l0.s.x, Lk.PANE_EDGE + pm.canvas.w + Lk.GAP + Dr.listDotX(pm.D.procs[i0].depth) - 7 * U, 1e-6) && kids.includes("insp-lines"), "its lines leave the rows' dots, in the body");
+  // The corner controls have the whole canvas (nothing over it).
+  assert(near(pm.canvas.inspCut(), 0, 1e-9) && near(opv(p.byId("map-zoom"), "right"), 12 * U, 1e-9), "the corner controls at the canvas's own corner");
+  // Esc doesn't hide it (as the layout's); a click on a box picks it there.
+  await p.click("file:src/a.rs");
+  assert(pm.sel === "file:src/a.rs" && p.byId("comet-insp"), "a click shows the box in it");
+  await p.key("escape");
+  assert(p.byId("comet-insp") && !pm.sel, "Esc clears the pick, the Inspector stays");
+  // The owner's choice kept: dragged wider, folded, and the next copy as he left it.
+  await p.press("insp-edge");
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -60 }, pressed_button: "left", modifiers: {} });
+  await p.frame();
+  const wd = pm.inspW();
+  assert(p.h.shared.get("comet.insp.pane")?.w === wd && near(wd, Math.round(Math.max(180 * U, Math.min(Lk.INSP_W, 1240 * 0.28, 1240 - Lk.MAP_MIN - 2 * Lk.PANE_EDGE - Lk.GAP)) + 60), 1e-9), `dragged 60 px wider, kept in comet.insp.pane (${wd})`);
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0 } });
+  await p.frame();
+  await p.click("insp-fold");
+  assert(!p.byId("comet-insp") && p.byId("insp-tab") && p.h.shared.get("comet.insp.pane")?.shown === false && !pm.linesDrawn, "the chevron folds it away, kept; no lines");
+  noErrors(p);
+  const q = await paneWorld([1240, 900], { "comet.insp.pane": { shown: false, w: wd } }), qm = q.monitor();
+  await q.frame();
+  assert(!q.byId("comet-insp") && q.byId("insp-tab"), "the next copy: folded, as he left it");
+  await q.click("insp-tab");
+  assert(q.byId("comet-insp") && near(qm.inspW(), wd, 1e-9), "brought back at the width he dragged");
+  noErrors(q);
+  // Narrower than 720: hidden until a click, then over the map's right side, as before.
+  const n = await paneWorld([700, 900]), nm = n.monitor();
+  await n.frame();
+  assert(!nm.paneWide() && !n.byId("comet-insp") && n.byId("insp-tab"), "700 px: hidden at first");
+  await n.click("file:src/a.rs");
+  assert(nm.paneInsp() && sub(n.byId("comet-map")).some(x => S.idOf(x) === "comet-insp") && n.byId("insp-close"), "a click: over the map's right side, with its close button");
+  // Wider (Herdr's new size): beside the map, then narrower again: over it.
+  await n.resize(1300, 900);
+  assert(nm.paneWide() && !nm.paneInsp() && n.byId("comet-body").kidsResolved.some(x => S.idOf(x) === "comet-insp") && !n.byId("insp-close"), "1,300 px: beside the map");
+  await n.resize(700, 900);
+  assert(nm.paneInsp() && sub(n.byId("comet-map")).some(x => S.idOf(x) === "comet-insp"), "700 px again: over the map");
+  noErrors(n);
+  pass(`(U1) a wide docked pane shows the Inspector beside the map: ${Lk.PANE_SIDE} px or more lays it out beside it (the map narrower by it, its lines from the rows over the body, the corner controls the whole canvas's, no close button, Esc clearing the pick only), narrower hides it until a click and brings it over the map; the owner's fold and width kept in comet.insp.pane; a resize across ${Lk.PANE_SIDE} px moves it between the two`);
+}
 console.log(`\n${passed} sections passed`);

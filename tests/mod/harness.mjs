@@ -188,7 +188,16 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     const free = (x, y) => x > 1 && y > 1 && x < cv.w - 1 && y < cv.h - 1 && !(x > cv.w - 260 && y > cv.h - 75);
     const tries = [[0.5, 0.5]];
     for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) tries.push([j / 16, i / 16]);
-    for (const [fx, fy] of tries) { const p = { x: me.x + me.w * fx, y: me.y + me.h * fy }; if (free(p.x, p.y) && w.topAt(p, parts) === id) return p; }
+    // ((U1b) The first such spot where the canvas's own hit finds it too: a comet's head is hit a little past its drawn
+    // core (canvas.js hit), so on a small map a click at a box's middle can land on a head over it. Else, as before.)
+    let first = null;
+    for (const [fx, fy] of tries) {
+      const p = { x: me.x + me.w * fx, y: me.y + me.h * fy };
+      if (!free(p.x, p.y) || w.topAt(p, parts) !== id) continue;
+      if (!cv.hit || cv.hit(p)?.el === id) return p;
+      first ??= p;
+    }
+    if (first) return first;
     throw new Error(`${id}: no spot in view where it's the topmost part`);
   };
   // A pointer event of the canvas's at P (Herdr's px in the canvas).
@@ -235,7 +244,9 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     w.fire(r, "on_size_change", { width, height });
     await w.frame();
     const m = w.monitor(), z = h.zoom ?? 1, L = mod.look, pane = m.form === "pane";
-    const mapW = pane ? width / z - 2 * L.PANE_EDGE : width / z - m.inspW() - 2 * L.EDGE - L.GAP;
+    // ((U1) A docked pane PANE_SIDE wide or more lays its Inspector out beside the map, as the layout does, while it shows.)
+    const beside = pane && m.paneWide?.() && m.inspShown();
+    const mapW = pane ? width / z - 2 * L.PANE_EDGE - (beside ? m.inspW() + L.GAP : 0) : width / z - m.inspW() - 2 * L.EDGE - L.GAP;
     // (The map's area: under the top bar, over the hint line, inside the margins, and over the strip "elsewhere"
     // while it shows.)
     const strip = m.L?.strip ? L.STRIP_H + L.STRIP_MT : 0;
