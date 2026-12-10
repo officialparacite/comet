@@ -12,7 +12,7 @@ import {
 } from "./look.js";
 import { shown } from "./words.js";
 import { touchOrder } from "./layout.js";
-import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN } from "./comets.js";
+import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O } from "./comets.js";
 
 export const NAME = 13 * U;
 // The icon for what was done to a box (look.js DID_ICON), beside its name.
@@ -392,6 +392,9 @@ const BAND_PATHS = new WeakMap();
 // comet that's gone is dropped with its bands.
 const TAILS = new Map();
 let TAILS_L = null;
+// (U1) Each tail's glow ring's built path, per zoom (one zoom a tail), taken over from the tail drawn at the comet's place
+// before when its ring has the same points, as the bands' are.
+const GLOW_PATHS = new WeakMap();
 const samePoints = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 export function tailsContent(L, ui) {
   // (The family switch off: nothing dims.)
@@ -412,7 +415,19 @@ export function tailsContent(L, ui) {
         .bg(c.color).opacity(Math.min(1, d.o * f)));
       continue;
     }
-    const was = TAILS.get(c.id)?.bands, bands = c.tail.bands;
+    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands;
+    // (U1) Its glow first, under its bands: one wide faint band, its built path kept as theirs are.
+    const ring = c.tail.glow;
+    if (ring) {
+      let g = GLOW_PATHS.get(c.tail);
+      if (!g || g.z !== z) {
+        const og = before?.glow && GLOW_PATHS.get(before);
+        if (og && og.z === z && samePoints(before.glow, ring)) g = og;
+        else { const n = ring.length >> 1, q = new Array(n); for (let i = 0; i < n; i++) q[i] = [ring[2 * i] * z, ring[2 * i + 1] * z]; g = { z, p: PathBuilder.fill().add_polygon(q, true).build() }; }
+        GLOW_PATHS.set(c.tail, g);
+      }
+      kids.push(full(window.paint_path(g.p, c.color)).id(`glow:${c.id}`).opacity(Math.min(1, GLOW_O * (bands[0]?.o ?? 1) * f)));
+    }
     for (let k = 0; k < bands.length; k++) {
       const b = bands[k];
       let m = BAND_PATHS.get(b);

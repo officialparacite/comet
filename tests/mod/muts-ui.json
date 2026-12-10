@@ -80,8 +80,8 @@
  [
   "U13 thick tails never made (the switch ignored)",
   "comets.js",
-  "tailOf(pts, c.tw, T.thick)",
-  "tailOf(pts, c.tw, false)"
+  "tailOf(pts, c.tw, T.thick, T.glow)",
+  "tailOf(pts, c.tw, false, T.glow)"
  ],
  [
   "U14 no floor on screen",
@@ -202,5 +202,47 @@
   "draw.js",
   "Math.min(tw, L.w * z - nx), h: s * 1.25 }, least);",
   "tw, h: s * 1.25 }, least);"
+ ],
+ [
+  "U35 (glow) no glow ring",
+  "comets.js",
+  "  if (glow && gl.length >= 2) {",
+  "  if (false && gl.length >= 2) {"
+ ],
+ [
+  "U36 (glow) as wide as the tail",
+  "comets.js",
+  "export const GLOW_W = 2.4, GLOW_O = 0.16;",
+  "export const GLOW_W = 1, GLOW_O = 0.16;"
+ ],
+ [
+  "U37 (glow) on at first",
+  "comets.js",
+  "export const TRY_OFF = [\"glow\"];",
+  "export const TRY_OFF = [];"
+ ],
+ [
+  "U38 (glow) a new picture's same tail builds its glow again",
+  "draw.js",
+  "        if (og && og.z === z && samePoints(before.glow, ring)) g = og;",
+  "        if (false) g = og;"
+ ],
+ [
+  "U39 (glow) built again at every draw",
+  "draw.js",
+  "      if (!g || g.z !== z) {",
+  "      if (true) {"
+ ],
+ [
+  "U40 (glow) Classic leaves it on",
+  "settings.js",
+  "\"lines\", \"thick\", \"glow\"]),",
+  "\"lines\", \"thick\"]),"
+ ],
+ [
+  "U41 (glow) as bright as its band",
+  "comets.js",
+  "export const GLOW_W = 2.4, GLOW_O = 0.16;",
+  "export const GLOW_W = 2.4, GLOW_O = 1;"
  ]
 ]

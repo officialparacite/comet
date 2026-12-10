@@ -30,6 +30,7 @@ const at = n => ({ x: opv(n, "left"), y: opv(n, "top"), w: opv(n, "w") ?? opv(n,
 // The box names among NODES at zoom Z (a name: text at 13 px times Z, 12 px at the least since the map zooms like a
 // map, where layout L puts a box's name; no name has a text background since the lines went over them, Dec 10 2026).
 const textOf12 = t => [...t].length * 12 * 0.6;
+const samePts = (a, b) => Boolean(a && b) && a.length === b.length && a.every((v, i) => v === b[i]);
 const key3 = (x, y) => `${Number(x).toFixed(3)},${Number(y).toFixed(3)}`;
 const nameNodes = (nodes, L, z) => { const spots = new Set([...L.boxes, ...L.oboxes].map(b => key3((b.x + 14 * U) * z, (b.y + 14 * U) * z)));
   return nodes.filter(n => n && typeof n !== "string" && has(n, "text_size") && Math.abs(opv(n, "text_size") - Math.max(13 * U * z, 12)) < 1e-9 && spots.has(key3(opv(n, "left"), opv(n, "top")))); };
@@ -307,10 +308,13 @@ const CAT = picture("scene-cat-read");
     // comet's hue, brightest at the head and fading with distance from it; a launch arc from the parent's head.
     const tailsEl = w.byId("map-tails", t), inTails = under(tailsEl);
     assert(tailsEl, "the tails' own layer");
-    const bands = inTails.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && opv(n, "path").calls.some(k => k[0] === "add_polygon"));
+    // ((U1) A tail's glow under its bands apart: glow:<id>.)
+    const glowOf = n => String(S.idOf(n) ?? opv(n, "id") ?? "").startsWith("glow:");
+    const bands = inTails.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && opv(n, "path").calls.some(k => k[0] === "add_polygon") && !glowOf(n));
     const tailed = L.circles.filter(c => c.tail);
     assert(tailed.length >= 3, `comets with tails: ${tailed.length}`);
     assert.equal(bands.length, tailed.reduce((a, c) => a + c.tail.bands.length, 0), "a filled band for each part of each tail");
+    assert.equal(inTails.filter(glowOf).length, 0, "(U1) no glow at first (the Try switch Glow is off at first)");
     for (const c of tailed) {
       const mine = bands.filter(n => n.ops.find(o => o[0] === "path")[2] === c.color);
       assert(mine.length >= c.tail.bands.length, `${c.pr.name}: its tail in its hue`);
@@ -6328,7 +6332,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await click("settings-section-try");
   const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick"];
   for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
-  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), keys.map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector, then (U1) thick tails last");
+  // ((U1) Glow: off at first, its switch without the check.)
+  assert(sid("settings-row-try-glow") && sid("settings-try-glow").kidsResolved.length === 0, "glow: a switch, off at first");
+  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), [...keys, "glow"].map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector, then (U1) thick tails and the glow last");
   assert(text(sid("settings-row-try-own")).includes("+N"), "each with a line saying what it changes");
   assert(text(sid("settings-row-try-lines")).startsWith("Lines from the Inspector") && text(sid("settings-row-try-lines")).includes("from its row in the Inspector's list to its head on the map"), "lines: its plain line");
   assert.equal(w.h.shared.get("comet.try"), undefined, "nothing written while none changed");
@@ -6366,9 +6372,9 @@ async function settingsWin(w, overlay = "ov1") {
   await W.draw(); await W.draw();
   return W;
 }
-// ((U1) and thick tails: eight now.)
-const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick"];
-const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k)]));
+// ((U1) and thick tails: eight now; and the glow, off at first and in every preset: nine.)
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick", "glow"];
+const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k) && k !== "glow"]));
 {
   const w = await world({ pics: [CAT] });
   await w.frame();
@@ -6594,7 +6600,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     // 2. Classic: every look the first one had, so no lines from the Inspector either.
     await W.click("settings-preset-classic");
     assert.equal(w.h.shared.get("comet.try").lines, false, "Classic: lines from the Inspector off");
-    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector or thick tails."), "Classic's line says so");
+    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector, thick tails or glow."), "Classic's line says so");
     await W.click("settings-preset-default");
     assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
     // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
@@ -8511,7 +8517,8 @@ const U1 = {};
   const ringW = n => { const q = opv(n, "path").calls.find(k => k[0] === "add_polygon")[1], f = q.flat(); return widths(f); };
   const said = {};
   for (const z of [0.08, 0.3, 1, 2.5]) {
-    const fills = drawn(m.L, z).filter(n => opv(n, "path").kind === "fill"), least = Math.min(...fills.flatMap(ringW));
+    // ((U1) The tails' bands: not their glow under them.)
+    const fills = drawn(m.L, z).filter(n => opv(n, "path").kind === "fill" && !String(opv(n, "id") ?? "").startsWith("glow:")), least = Math.min(...fills.flatMap(ringW));
     assert(fills.length >= 10 && least >= C.THICK_MIN - 1e-6, `at ${z}: every tail ${C.THICK_MIN} px wide on screen at the least (${least.toFixed(2)})`);
     said[z] = least;
     // The launch arcs: 1 px on screen at any zoom, fainter than the tail's brightest band; the lines' layer apart.
@@ -8687,6 +8694,55 @@ const U1 = {};
     noErrors(w);
   }
   pass(`(U1) names when zoomed out: a name its box doesn't hold runs on past it or is cut to 8 letters at the least, giving way only to names, pills and heads placed before it (the most recently touched files first); files' names drawn: ${Object.entries(said).map(([k, v]) => `${v} ${k}`).join(", ")}`);
+}
+
+// ---- (U1) a glow round the tails, as in the mockup (its blurred copies 1.65, 2.4 and 3.4 times as wide at 0.18, 0.09 and
+// ---- 0.05): the Try switch "glow", off at first, one wide faint band under each tail, its built path kept per zoom and
+// ---- across pictures as the bands' are; Classic turns it off ----
+{
+  const C = await import(pathToFileURL(join(MOD, "comets.js")).href);
+  const widths = poly => { const n = poly.length >> 1, out = []; for (let i = 0, j = n - 1; i < j; i++, j--) out.push(Math.hypot(poly[2 * i] - poly[2 * j], poly[2 * i + 1] - poly[2 * j + 1])); return out; };
+  // (Off at first: on f2000 at fit it took a new picture's render past 15 ms in Herdr's engine. Switched on here.)
+  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true } } }), m = w.monitor(), Dr = w.mod.draw, V = w.mod.canvas.detail(1);
+  await w.frame();
+  const tails = m.L.circles.filter(c => c.tail && !c.dim);
+  assert(m.L.tries.glow === true && tails.length >= 3, `on once switched on (${tails.length} tails)`);
+  const draw = L => Dr.tailsContent(L, { view: V, focus: null, dots: false }).node.kids.filter(n => n.kind === "path");
+  const kids = draw(m.L), idOf = n => String(opv(n, "id") ?? "");
+  for (const c of tails) {
+    const g = kids.filter(n => idOf(n) === `glow:${c.id}`);
+    assert.equal(g.length, 1, `${c.id}: one glow band`);
+    // (Under its bands: they're drawn right after it.)
+    const i = kids.indexOf(g[0]), next = kids.slice(i + 1, i + 1 + c.tail.bands.length);
+    assert(next.length === c.tail.bands.length && next.every(n => opv(n, "path").kind === "fill" && !idOf(n)), `${c.id}: under its bands`);
+    // (GLOW_W times as wide as the tail at each of its points, about its middle.)
+    const tw = c.tail.bands.flatMap(b => widths(b.poly)), gw = widths(c.tail.glow);
+    assert(C.GLOW_W === 2.4 && near(Math.max(...gw), 2.4 * Math.max(...tw), 1e-6) && near(Math.min(...gw), 2.4 * Math.min(...tw), 1e-6), `${c.id}: 2.4 times as wide as the tail`);
+    assert(near(opv(g[0], "opacity"), Math.min(1, 0.16 * c.tail.bands[0].o * (c.running ? 1 : 0.5)), 1e-9), `${c.id}: faint, 0.16 of its head's band (${opv(g[0], "opacity")})`);
+  }
+  // Kept: a draw again at the zoom builds no path again; a new picture with the same tail takes it over.
+  const pathOf = (list, id) => opv(list.find(n => idOf(n) === `glow:${id}`), "path");
+  const again = draw(m.L);
+  assert(tails.every(c => pathOf(again, c.id) === pathOf(kids, c.id)), "drawn again at the zoom: the same built paths");
+  const L2 = w.mod.layout.layout(m.pic, { width: m.L.w, now: m.pic.at, nest: 3, strip: Boolean(m.L.strip), stripW: m.L.w, tries: m.L.tries });
+  const t2 = L2.circles.filter(c => c.tail && !c.dim && samePts(c.tail.glow, m.L.circles.find(x => x.id === c.id)?.tail?.glow));
+  const k2 = draw(L2);
+  assert(t2.length >= 2 && t2.every(c => pathOf(k2, c.id) === pathOf(kids, c.id)), `a new picture with the same tails: their glow's paths taken over (${t2.length})`);
+  const Vz = w.mod.canvas.detail(0.5), k3 = Dr.tailsContent(L2, { view: Vz, focus: null, dots: false }).node.kids;
+  assert(t2.every(c => opv(k3.find(n => idOf(n) === `glow:${c.id}`), "path") !== pathOf(k2, c.id)), "a new zoom: built again");
+  noErrors(w);
+  // Off, and at first (no key): none.
+  for (const sh of [{ "comet.try": { glow: false } }, {}]) {
+    const off = await world({ pics: [FAM], claim: false, shared: sh });
+    await off.frame();
+    assert(off.monitor().L.tries.glow === false && !off.monitor().L.circles.some(c => c.tail?.glow) && !draw(off.monitor().L).some(n => idOf(n).startsWith("glow:")), `off${sh["comet.try"] ? "" : " at first"}: no glow`);
+    noErrors(off);
+  }
+  // The settings window's Try row "Glow", after "Thick tails"; Classic turns it off.
+  const st = readFileSync(join(MOD, "settings.js"), "utf8");
+  assert(st.includes('["glow", "Glow", ') && st.indexOf('["glow", "Glow", ') > st.indexOf('["thick", "Thick tails", '), "a Try switch of its own, after Thick tails");
+  assert(/preset\("Classic"[^)]*\[[^\]]*"glow"/s.test(st), "Classic turns it off");
+  pass(`(U1) a glow round the tails: one band ${C.GLOW_W} times as wide under each tail at ${C.GLOW_O} of its head's band's brightness (the Try switch "Glow", off at first, Classic off), its built path kept at a zoom and taken over by a new picture with the same tail`);
 }
 
 console.log(`\n${passed} sections passed`);

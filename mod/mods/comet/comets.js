@@ -87,7 +87,7 @@ export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
  * band for the heap a garbage collection walks, not one a point), o its brightness, s0 its distance from the head),
  * and the curve itself (dense). A tail of one point has none.
  */
-export function tailOf(points, w, thick = false) {
+export function tailOf(points, w, thick = false, glow = false) {
   // (Smoothed where it's wide and bright: the last FAR_PX back from the head, as straight lines from the
   // files before it, thin and faint there; a long trail then costs little.)
   let j = points.length - 1;
@@ -112,13 +112,14 @@ export function tailOf(points, w, thick = false) {
     return { x: -dy / l, y: dx / l };
   });
   // (One walk from the head back: each point goes to its band, an edge point to both.)
-  const bands = [];
+  const bands = [], gl = [], gr = [];
   let k = 0, left = [], right = [], least = Infinity;
   // ((U1) wmin: the band's least width, so a draw far out floors only the bands that need it: draw.js tailsContent.)
   const done = () => { if (left.length >= 2) bands.push({ poly: [...left, ...right.reverse()], o: opacityAt((BANDS[k] + Math.min(k + 1 < BANDS.length ? BANDS[k + 1] : Infinity, total)) / 2), s0: BANDS[k], wmin: least }); };
   for (let i = m - 1; i >= 0; i--) {
     const hw = (thick ? thickAt(pts[i].s, total, w) : widthAt(pts[i].s, w)) / 2, q = normals[i], l = [pts[i].x + q.x * hw, pts[i].y + q.y * hw], r = [pts[i].x - q.x * hw, pts[i].y - q.y * hw];
     left.push(l); right.push(r);
+    if (glow) { gl.push(l); gr.push(r); }
     least = Math.min(least, 2 * hw);
     if (k + 1 < BANDS.length && pts[i].s >= BANDS[k + 1] - 1e-9 && i > 0) { done(); k++; left = [l]; right = [r]; least = 2 * hw; }
   }
@@ -129,8 +130,23 @@ export function tailOf(points, w, thick = false) {
     for (let i = 0; i < q.length; i++) { f[2 * i] = q[i][0]; f[2 * i + 1] = q[i][1]; }
     b.poly = f;
   }
-  return { bands, dense, len: total };
+  // (U1) Its glow (the Try switch "glow"): the whole tail's outline GLOW_W times as wide about its middle, one ring
+  // (its left side from the oldest end to the head, back down its right), flat as the bands are.
+  let ring = null;
+  if (glow && gl.length >= 2) {
+    const g = gl.length;
+    ring = new Float64Array(4 * g);
+    for (let i = 0; i < g; i++) {
+      const [lx, ly] = gl[g - 1 - i], [rx, ry] = gr[g - 1 - i], mx = (lx + rx) / 2, my = (ly + ry) / 2, j = 2 * g - 1 - i;
+      ring[2 * i] = mx + (lx - mx) * GLOW_W; ring[2 * i + 1] = my + (ly - my) * GLOW_W;
+      ring[2 * j] = mx + (rx - mx) * GLOW_W; ring[2 * j + 1] = my + (ry - my) * GLOW_W;
+    }
+  }
+  return { bands, dense, len: total, glow: ring };
 }
+// (U1) The glow round a tail (mockup-comets.png's blurred copies 1.65, 2.4 and 3.4 times as wide at 0.18, 0.09 and 0.05):
+// one band GLOW_W times as wide at GLOW_O of its head's band's brightness, under its bands.
+export const GLOW_W = 2.4, GLOW_O = 0.16;
 /** The dots option: dots every DOT_GAP back from the head along DENSE, growing toward it (W the tail's width
  * at the head): [{x, y, r, o}], the head's first. */
 export function dotsOf(dense, w) {
@@ -171,8 +187,13 @@ export function isRoot(pr, byId) {
 // (off: all comets one size).
 // (A2b) lines: the lines from the Inspector's comet list to the comets (main.js linePlan; the settings window's row is part P's).
 // (U1) thick: thick tails (thickAt; off: they thin from the head, widthAt).
-export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick"];
-export const tries = v => Object.fromEntries(TRY.map(k => [k, !(v && typeof v === "object" && v[k] === false)]));
+// (U1) glow: a soft glow round each tail (tailOf's glow, GLOW_W and GLOW_O); the one switch off at first (TRY_OFF: on
+// f2000 at fit it took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
+export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick", "glow"];
+export const TRY_OFF = ["glow"];
+/** Whether Try switch K is on in shared comet.try's value T: a missing key on, but TRY_OFF's off. */
+export const tryOn = (t, k) => { const v = t && typeof t === "object" ? t[k] : undefined; return TRY_OFF.includes(k) ? v === true : v !== false; };
+export const tries = v => Object.fromEntries(TRY.map(k => [k, tryOn(v, k)]));
 /** With the wrappers switch off: each running wrapper of PIC (touched no file itself; not an agent, a terminal's
  * shell or an agent's own shell; not from outside) that has a descendant with a file → that descendant's last
  * file (the newest one's): the wrapper's comet sits there, without a tail. id → path. */
@@ -325,7 +346,7 @@ export function lay(L, pic, visible = null) {
     const own = visible?.own?.get?.(c.id) ?? null;
     c.own = own && own.count > 0 ? own : null;
     const pts = c.pts ?? [];
-    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick) : null;
+    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow) : null;
     // The way it's heading: its tail's last stretch.
     const d = c.tail?.dense, a = d && d[Math.max(0, d.length - 4)], b = d && d[d.length - 1];
     c.dir = a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.5 ? [b.x - a.x, b.y - a.y] : null;

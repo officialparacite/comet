@@ -32,8 +32,8 @@
  [
   "R5 (R15c) a new picture's bands never take the paths drawn before (the comets' kept tails not looked at)",
   "draw.js",
-  "    const was = TAILS.get(c.id)?.bands, bands = c.tail.bands;",
-  "    const was = undefined, bands = c.tail.bands;"
+  "    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands;",
+  "    const before = TAILS.get(c.id), was = undefined, bands = c.tail.bands;"
  ],
  [
   "R6 (R15c) a band takes the path drawn before at its place without its points compared (a moved comet drawn where it was)",
