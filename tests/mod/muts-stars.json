@@ -50,8 +50,8 @@
  [
   "P1 the shipped presets hold Slide the view again",
   "settings.js",
-  "for (const p of PRESETS) p.fade = FADE;",
-  "for (const p of PRESETS) { p.fade = FADE; p.slide = true; }"
+  "for (const p of PRESETS) { p.fade = FADE; p.dead = \"go\"; }",
+  "for (const p of PRESETS) { p.fade = FADE; p.dead = \"go\"; p.slide = true; }"
  ],
  [
   "P2 Slide the view off makes the values custom",
@@ -74,7 +74,7 @@
  [
   "P5 Save as preset keeps it again",
   "settings.js",
-  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)) }]);",
-  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), slide: slideOf(shared(SLIDE)) }]);"
+  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), dead: c.dead }]);",
+  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), dead: c.dead, slide: slideOf(shared(SLIDE)) }]);"
  ]
 ]

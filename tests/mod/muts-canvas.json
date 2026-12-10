@@ -800,8 +800,8 @@
  [
   "a field's tint",
   "draw.js",
-  "  for (const f of L.fields) f.tint = mixed(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0));",
-  "  for (const f of L.fields) f.tint = mixed(TILE_BG, f.color, 0.1 + 0.24 * (f.s ?? 0));"
+  "  for (const f of L.fields) f.tint = f.gray ? DEAD_FILL : mixed(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0));",
+  "  for (const f of L.fields) f.tint = f.gray ? DEAD_FILL : mixed(TILE_BG, f.color, 0.1 + 0.24 * (f.s ?? 0));"
  ],
  [
   "a 9 px name at the strip's top",

@@ -26,8 +26,8 @@
  [
   "W4 the typing kept through a moved mark (merge 5)",
   "filter.js",
-  "    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;",
-  "    this.whole = false;\n    this.menu = null;\n    this.last = null;"
+  "    this.count = null;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;",
+  "    this.count = null;\n    this.menu = null;\n    this.last = null;"
  ],
  [
   "W5 the fallback is no search even with a last good one (merge 5)",

@@ -7421,11 +7421,11 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
 {
   // Finding 1: each space shows its own search, kinds, comet count and view as the mark moves, and nothing of one
   // space's is kept in the other's place. rift keeps none (everything); api keeps written files only. ((GR1) Dead boxes is
-  // every space's, comet.dead: go here, in both.)
+  // every space's, comet.dead: gray here, in both, as the mark moves.)
   const apiPlace = { folder: "", sel: null, nest: null, kinds: ["write"] };
-  const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], claim: true, whole: false, shared: { "comet.place.sp2": apiPlace } });
+  const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], claim: true, whole: false, shared: { "comet.place.sp2": apiPlace, "comet.dead": "gray" } });
   await w.frame(600);
-  const m = w.monitor(), F = m.filters, none = { find: "", good: "", kinds: null, count: null, whole: false, typing: false, menu: null };
+  const m = w.monitor(), F = m.filters, none = { find: "", good: "", kinds: null, count: null, whole: true, typing: false, menu: null };
   const state = () => ({ find: F.find, good: F.good, kinds: F.kinds, count: F.count, whole: F.whole, typing: F.typing, menu: F.menu });
   const shiftA = () => w.click("top-whole");
   // On rift: "cargo" searched, a comet fewer, then the kinds' menu opened.
@@ -7441,7 +7441,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   S.setShared("comet.mark", { space: "sp2", at: 5 });
   await w.frame(); await w.frame(10);
   assert.equal(m.space?.id, "sp2", "the copy follows the mark");
-  assert.deepEqual(state(), { ...none, kinds: ["write"] }, "api: written files only (its place), dead boxes go as everywhere; no search, every comet, the menu closed");
+  assert.deepEqual(state(), { ...none, kinds: ["write"] }, "api: written files only (its place), dead boxes gray as everywhere; no search, every comet, the menu closed");
   assert(F.bar().find === "" && F.bar().matches === null, "the bar: no search, no count of rift's");
   assert.deepEqual(w.h.shared.get("comet.place.sp2"), apiPlace, "api's place as it was");
   const apiWrites = () => (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.place.sp2").length, aw = apiWrites();
@@ -7452,7 +7452,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   // it was: nothing of rift's.
   await shiftA(); await shiftA();
   const kept = w.h.shared.get("comet.place.sp2");
-  assert(!("whole" in kept) && JSON.stringify(kept.kinds) === '["write"]' && !("find" in kept) && !("count" in kept) && w.h.shared.get("comet.dead") === "go", `api's place after a change: ${JSON.stringify(kept)}`);
+  assert(!("whole" in kept) && JSON.stringify(kept.kinds) === '["write"]' && !("find" in kept) && !("count" in kept) && w.h.shared.get("comet.dead") === "gray", `api's place after a change: ${JSON.stringify(kept)}`);
   // Typing in api's bar as the mark moves back: rift's own again, the typing ended.
   await w.key("f", { key_char: "f" });
   await w.key("x", { key_char: "x" });
@@ -7460,7 +7460,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   S.setShared("comet.mark", { space: RIFT, at: 6 });
   await w.frame(); await w.frame(10);
   assert.equal(m.space?.id, RIFT);
-  assert.deepEqual(state(), { ...none, find: "cargo", good: "cargo", count: riftF.count }, "rift: its search and comet count again, the touched view, every kind, not typing");
+  assert.deepEqual(state(), { ...none, find: "cargo", good: "cargo", count: riftF.count }, "rift: its search and comet count again, dead boxes gray still, every kind, not typing");
   assert.deepEqual(F.place(), riftF);
   assert.deepEqual(w.h.shared.get("comet.place.sp2"), { ...kept, find: "x" }, "api's place as left: its own search x, nothing of rift's");
   // api keeping a search of its own: until api's first picture comes, the bar has no count (rift's isn't api's).
@@ -12623,6 +12623,16 @@ const fp1Lines = (w, what) => {
     assert(!G.byPath.has("src/c.rs") && Y.byPath.has("src/c.rs"), "(the touched view leaves it out)");
     const ssh = Y.byPath.get("~/.ssh/id_ed25519");
     assert(ssh && !ssh.gray && ssh.fill === Lk.SENS_BG, "a sensitive file stays red");
+    // A sensitive file never touched stays red too; with a search, what the comets shown didn't touch is gray (alive or not:
+    // the touched view leaves it out), a folder in color only for what's alive and lit in it.
+    const F2 = JSON.parse(JSON.stringify(FAM));
+    F2.files.push({ path: "src/.env", sensitive: true });
+    const env = D.paint(Lm.layout(F2, { width: 1600, now, visible: V.visibleSet(F2, { now, ticks: TK, whole: true, health: new V.Health() }) })).byPath.get("src/.env");
+    assert(env && !env.gray && env.fill === Lk.SENS_BG, "a sensitive file never touched: red, not gray");
+    const N = D.paint(Lm.layout(FAM, { width: 1600, now, visible: V.visibleSet(FAM, { now, ticks: TK, whole: true, find: "nvim", health: new V.Health() }) }));
+    const na = N.byPath.get("src/a.rs"), nb = N.byPath.get("src/b.rs");
+    assert(na?.gray && na.bar === 0 && na.goal === 0 && nb && !nb.gray && nb.bar > 0 && !N.byPath.get("src").gray && N.byPath.get("target").gray,
+      "a search for nvim: a.rs (alive, not nvim's) and target gray with no meter, b.rs and src in color");
   }
   // The whole-space button: gray, one write, laid out in the click (no frame more): every file and folder of the space
   // (programs' own files still a +N), the dead and untouched gray; the button lit; the words on the hint line; no key.
@@ -12644,8 +12654,11 @@ const fp1Lines = (w, what) => {
   assert(grayDrawn("src/b.rs") && colored("src/a.rs") && !box("src").gray && metered("src") && opv(el("src"), "bg") === Lk.CARD_BG, "a folder with a live box in it: as ever, its meter");
   await w.frame(8000);
   assert(box("src").gray && opv(el("src"), "bg") === Lk.DEAD_CARD && opv(el("src"), "border_color") === Lk.DEAD_CARD_LINE && !metered("src"), "src: nothing alive in it, gray, no meter");
+  assert.equal(opv(nameOf("src"), "text_color"), Lk.DEAD_NAME, "its title dim gray");
   const tg = box("target"), field = m.L.fields.find(f => f.path === "target");
   assert(tg.gray && !metered("target") && field.gray && field.lit.length === 0 && opv(el("target"), "bg") === Lk.DEAD_CARD, "target, folded: gray, no lit dots");
+  const fb = sub(w.byId("map-content")).find(n => near(opv(n, "left"), field.x, 1e-9) && near(opv(n, "top"), field.y, 1e-9) && near(opv(n, "w"), field.w, 1e-9));
+  assert(fb && opv(fb, "bg") === Lk.DEAD_FILL && opv(fb, "border_color") === Lk.DEAD_LINE, "its field's ground and border gray");
   assert(sub(w.byId("map-content")).some(n => n.kind === "path" && op(n, "path")?.[2] === Lk.DEAD_DOT), "its resting dots gray");
   assert(!box("~/.ssh/id_ed25519").gray, "(the sensitive one stays red)");
   // A touch brings the colour back: c.rs touched again, alive on its new ticks, src with it.
@@ -12718,7 +12731,12 @@ const fp1Lines = (w, what) => {
   assert.deepEqual(W.lit(), ["settings-preset-custom"], "gray: custom (every preset is go)");
   await w.click("top-look");
   assert(opv(w.byId("look-preset-custom"), "bg") === Lk.alpha(Lk.FG, 0.14) && opv(w.byId("look-preset:Default"), "bg") !== Lk.alpha(Lk.FG, 0.14), "the Look menu's presets: custom");
+  n0 = writes();
+  await w.click("look-preset:Default");
+  assert(w.h.shared.get("comet.dead") === "go" && writes() === n0 + 1 && !m.filters.whole && !box("Cargo.toml") && !lit("top-whole"), "Default from the Look menu: go, written once, drawn");
   await w.click("top-look");
+  S.setShared("comet.dead", "gray");
+  await w.frame(); await W.draw();
   n0 = writes();
   await W.click("settings-preset-default");
   await w.frame(); await w.frame(16);

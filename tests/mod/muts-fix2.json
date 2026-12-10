@@ -2,8 +2,8 @@
  [
   "comment only (must survive)",
   "filter.js",
-  "// (Fix 2) The mark moved (main.js follow()): the search, the kinds, the comet count, the whole view, the typing and",
-  "// (Fix 2) The mark moved (in main.js follow()): the search, the kinds, the comet count, the whole view, the typing and"
+  "// (Fix 2) The mark moved (main.js follow()): the search, the kinds, the comet count, the typing and the kinds' menu",
+  "// (Fix 2) The mark moved (in main.js follow()): the search, the kinds, the comet count, the typing and the kinds' menu"
  ],
  [
   "X1 a moved mark keeps the filters",
@@ -32,20 +32,20 @@
  [
   "X5 reset keeps the kinds",
   "filter.js",
-  "    this.kinds = null;\n    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)",
-  "    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)"
+  "    this.kinds = null;\n    this.count = null;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)",
+  "    this.count = null;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)"
  ],
  [
   "X6 reset keeps the comet count",
   "filter.js",
-  "    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)",
-  "    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)"
+  "    this.count = null;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)",
+  "    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)"
  ],
  [
-  "X7 reset keeps the whole view",
+  "X7 reset puts Dead boxes back to go ((GR1) every space's: a moved mark keeps it)",
   "filter.js",
-  "    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)",
-  "    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)"
+  "    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)",
+  "    setShared(DEAD, \"go\");\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // (H1) A space shown again starts from its picture.\n    this.health = new Health();\n    // ((Merge 6)"
  ],
  [
   "X8 reset keeps the typing",
