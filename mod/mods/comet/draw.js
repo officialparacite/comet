@@ -782,13 +782,12 @@ export function topBar(T, act) {
   add(btn("top-gear", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.gear).size(icon).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-gear", kind: "gear" }, 1, on, cx)).on_click((_e, cx) => act.settings(cx)), side, "top-gear");
-  // (B1) The Inspector's button (lit while it shows) and "Dock where?" (the dock button, in both forms).
+  // (B1) "Dock where?" (the dock button, in both forms). ((IG1) No Inspector button: it never hides.)
   // (A2c) Follow's crosshair before it, lit while the view follows a comet (F).
   add(btn("top-follow", side).bg(T.follow ? alpha(CYAN, 0.14) : CLEAR).border(1).border_color(T.follow ? alpha(CYAN, 0.7) : FRAME_STROKE)
     .hover(st => st.border_color(MUTED))
     .child(svg(ICON.crosshair).size(icon).text_color(T.follow ? CYAN : MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-follow", kind: "follow" }, 1, on, cx)).on_click((_e, cx) => act.follow(cx)), side, "top-follow");
-  add(inspButton(T, act, btn, side, icon), side, "top-insp");
   if (T.closable) add(btn("top-dock", side, true).bg(T.menu === "dock" ? RAISED : CLEAR).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.dock).size(icon).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-dock", kind: "dock" }, 1, on, cx)).on_click((_e, cx) => act.dockMenu(cx)), side, "top-dock");
@@ -826,7 +825,7 @@ export function topBar(T, act) {
   // (Merge 5) What of the filters always stays in a pane: the field while typing, a kept search's lit magnifier (they
   // never give way), counted as the chips are, before a pane's buttons go.
   const least = pane && T.filters ? (T.filters.typing ? findW(pane, true, W) + gap : T.filters.find ? keptFindW(T.filters) + gap : 0) : 0;
-  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-insp", "top-dock"]) {
+  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap + least;
     if (total <= W - T.left - 40 * U) break;
     const i = ids.indexOf(drop);
@@ -911,13 +910,6 @@ function trackChip(T, act, pane, room = Infinity, small = false) {
       .child(svg(ICON.close).size(pane ? 9 * U : 10 * U).text_color(AMBER))
       .on_hover((on, cx) => act.hover({ id: "top-track-x", kind: "track-x" }, 2, on, cx)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.untrack(cx)));
   return { el, w };
-}
-// (B1) The Inspector's button: a panel-right icon, lit while the Inspector shows (i).
-function inspButton(T, act, btn, side, icon) {
-  return btn("top-insp", side).bg(T.insp ? alpha(CYAN, 0.14) : CLEAR).border(1).border_color(T.insp ? alpha(CYAN, 0.7) : FRAME_STROKE)
-    .hover(st => st.border_color(MUTED))
-    .child(svg(ICON.panel).size(icon).text_color(T.insp ? CYAN : MUTED))
-    .on_hover((on, cx) => act.hover({ id: "top-insp", kind: "insp" }, 1, on, cx)).on_click((_e, cx) => act.inspToggle(cx));
 }
 // (B1) A menu under its button (M {kind, items, i}; O {top, room, left | right, width}): rows of MENU_ROW, the picked
 // one raised; "Dock where?" has its spaces' names as headings; the marked space carries comet's icon. As many rows as
@@ -1213,7 +1205,7 @@ export function inspectorIds(D) {
   return D.who.slice(0, ROWS.who).map(x => `insp-who:${x.id}`);
 }
 
-/** The Inspector for description D (words.js), W wide; O.close: a ✕ that hides it (a pane's, over the map). */
+/** The Inspector for description D (words.js), W wide; O.edge: its frame's grips and (IG1) its pin (O.pin: on). */
 export function inspector(D, act, w, o = {}) {
   const inner = w - 40 * U, kids = [];
   const head = (color, running, title, right) => h_flex().h(52 * U).flex_none().items_center().gap(10 * U)
@@ -1280,33 +1272,23 @@ export function inspector(D, act, w, o = {}) {
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     // ((U2) The space's: its list scrolls by itself, the rest stays put; a pick's scrolls whole.)
     .child(((scroll) => !D || D.kind === "space" ? scroll.overflow_hidden() : scroll.overflow_y_scroll())(v_flex().id("insp-scroll").size_full().px(20 * U).py(14 * U).gap(2 * U).children(kids)));
-  // ((FP1) It floats over the map: its title moves it, every edge and corner resizes it (a double-click on any: back at
-  // the top right at its default size; panel.js frameGrips), the window's moves followed while a drag goes on; a
-  // chevron on its left edge, level with the title, folds it away. Cues here, words on the hint line.)
+  // ((FP1) Its title moves it, every edge and corner resizes it (a double-click on any: back at its first place at its
+  // default size; panel.js frameGrips), the window's moves followed while a drag goes on. ((IG1) No fold and no \u2715: it
+  // never hides. Its pin in the title bar's right end, Stay on top: lit while on (it stays put on screen), else it's on
+  // the grid. Cues here, words on the hint line.))
   if (o.edge) {
-    el = el.children(frameGrips("insp", act))
-      .child(h_flex().id("insp-fold").absolute().left(0).top(FOLD_TOP).w(FOLD_W).h(FOLD_H).rounded_r(6 * U).items_center().justify_center().cursor_pointer()
-        .bg(alpha(FRAME_STROKE, 0.5)).hover(st => st.bg(RAISED)).child(svg(ICON.chevron).size(12 * U).text_color(MUTED))
-        .on_hover((on, cx) => act.hover({ id: "insp-fold", kind: "insp-fold" }, 4, on, cx))
-        .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.hideInsp(cx)));
+    el = el.children(frameGrips("insp", act)).child(pinEl(Boolean(o.pin), act, o.see));
     if (o.dragging) el = el.on_window_mouse_move((e, cx) => act.frameMove(e, cx)).on_window_mouse_up("left", (_e, cx) => act.frameUp(cx));
   }
-  // (A pane's Inspector comes over the map: its ✕ hides it, as Esc does.)
-  if (o.close) el = el.child(h_flex().id("insp-close").absolute().right(10 * U).top(10 * U).size(26 * U).rounded(6 * U).items_center().justify_center()
-    .cursor_pointer().bg(see(alpha(FRAME_BG, 0.92), o.see)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
-    .child(svg(ICON.close).size(13 * U).text_color(MUTED))
-    .on_hover((on, cx) => act.hover({ id: "insp-close", kind: "insp-close" }, 3, on, cx))
-    .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.hideInsp(cx)));
   return el;
 }
-
-// (U1) The Inspector's edge strip and its chevron (on its left edge, level with its title), and the tab at the map's right
-// edge that brings a folded Inspector back (its chevron pointing back), at the same height.
-export const EDGE_GRIP = 6 * U, FOLD_W = 16 * U, FOLD_H = 26 * U, FOLD_TOP = 14 * U + 13 * U;
-export const inspTab = act => h_flex().id("insp-tab").absolute().right(0).top(FOLD_TOP).w(FOLD_W).h(FOLD_H).rounded_l(6 * U).items_center().justify_center()
-  .cursor_pointer().bg(alpha(FRAME_BG, 0.92)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED)).child(svg(ICON.left).size(12 * U).text_color(MUTED))
-  .on_hover((on, cx) => act.hover({ id: "insp-tab", kind: "insp-tab" }, 3, on, cx))
-  .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.showInsp(cx));
+// (IG1) The Inspector's pin, Stay on top (ON: pinned), where the title's grip ends (panel.js TITLE_RIGHT).
+export const PIN_S = 26 * U, PIN_IN = 10 * U;
+const pinEl = (on, act, s) => h_flex().id("insp-pin").absolute().right(PIN_IN).top(PIN_IN).size(PIN_S).rounded(6 * U).items_center().justify_center()
+  .cursor_pointer().bg(on ? alpha(CYAN, 0.14) : see(alpha(FRAME_BG, 0.92), s)).border(1).border_color(on ? alpha(CYAN, 0.7) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+  .child(svg(ICON.pin).size(13 * U).text_color(on ? CYAN : MUTED))
+  .on_hover((hov, cx) => act.hover({ id: "insp-pin", kind: "insp-pin" }, 3, hov, cx))
+  .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.pinInsp(cx));
 
 // ---------------------------------------------------------------- the strip "elsewhere" and the nesting's control
 

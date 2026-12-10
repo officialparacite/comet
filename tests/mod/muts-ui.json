@@ -14,8 +14,8 @@
  [
   "U2 a pane's lines under its Inspector",
   "main.js",
-  "    if (io) map = map.child(this.over).child(this.lines);",
-  "    if (io) map = map.child(this.lines).child(this.over);"
+  "    map = map.child(this.over).child(this.lines);",
+  "    map = map.child(this.lines).child(this.over);"
  ],
  [
   "U3 a line out of view may end beside the Inspector's side",
@@ -28,12 +28,6 @@
   "main.js",
   "if (fin(e?.click_count) >= 2) {",
   "if (fin(e?.click_count) >= 3) {"
- ],
- [
-  "U10 the chevron doesn't fold it",
-  "draw.js",
-  "4, on, cx))\n        .on_mouse_down(\"left\", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.hideInsp(cx)));",
-  "4, on, cx))\n        .on_mouse_down(\"left\", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.press(cx)));"
  ],
  [
   "U12 the edge's number from the formatter again (\"5,000\")",
@@ -208,12 +202,6 @@
   "look.js",
   "export const PANE_SIDE = 576 * U;",
   "export const PANE_SIDE = 5760 * U;"
- ],
- [
-  "U44 (wide pane) its Inspector hidden at first",
-  "main.js",
-  "return typeof v === \"boolean\" ? v : this.form !== \"pane\" || this.paneWide(); }",
-  "return typeof v === \"boolean\" ? v : this.form !== \"pane\"; }"
  ],
  [
   "U51 (lines gap) the release ending a drag draws no lines that weren't drawn before it",

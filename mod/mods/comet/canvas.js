@@ -74,10 +74,14 @@ const GLIDE_W = 2 * Math.PI / FOLLOW_SPRING.response;
 // ⌘ and the wheel: the zoom a px of scrolling makes (e^(px x WHEEL_ZOOM)); the room Fit keeps around the map;
 // the margin the view keeps round a picked part it follows; how much of the map stays in view however far
 // it's moved.
-const WHEEL_ZOOM = 0.003, FIT_IN = 20 * U, FOLLOW_IN = 16 * U, KEEP = 48 * U;
+const WHEEL_ZOOM = 0.003, FOLLOW_IN = 16 * U, KEEP = 48 * U;
+// Fit's margin round the map ((IG1) exported: the Inspector's default height on the grid leaves it, main.js gridDef).
+export const FIT_IN = 20 * U;
 // The zoom control in the canvas's bottom right corner: −, the zoom, +, Fit (and without the zoom's figure
 // where the canvas is too narrow for it, and none where it's narrower still).
-const CTRL_IN = 12 * U, CTRL_H = 34 * U, CTRL_ROW = Math.max(CTRL_IN + CTRL_H, NEST_IN + NEST_H) + 4 * U, CTRL_PAD = 4 * U, CTRL_GAP = 2 * U, BTN = 28 * U;
+const CTRL_IN = 12 * U;
+export const CTRL_H = 34 * U;
+const CTRL_ROW = Math.max(CTRL_IN + CTRL_H, NEST_IN + NEST_H) + 4 * U, CTRL_PAD = 4 * U, CTRL_GAP = 2 * U, BTN = 28 * U;
 const LEVEL_W = textW("400%", 12 * U) + 10 * U, FIT_W = textW("Fit", 12 * U) + 18 * U;
 export const CTRL_W = 2 * CTRL_PAD + BTN + CTRL_GAP + LEVEL_W + CTRL_GAP + BTN + CTRL_GAP + 1 + CTRL_GAP + FIT_W;
 export const CTRL_SMALL = 2 * CTRL_PAD + BTN + CTRL_GAP + BTN + CTRL_GAP + FIT_W;
@@ -133,13 +137,30 @@ export function fitView(L, w, h) {
   const z = fitZ(L, w, h);
   return { x: L.w / 2 - w / (2 * z), y: L.h / 2 - (FIT_IN + (h - 2 * FIT_IN - CTRL_H) / 2) / z, z };
 }
+// (IG1) Fit with the Inspector on the grid (G: its place in the map's px; PW x PH: its size on screen, the same at every
+// zoom): the most zoom (100% at the most, the least zoom's floor at the least) at which the map and it fit the W x H canvas
+// with Fit's margin and the control's room, both in the middle of that room. (Its size counted no bigger than the room;
+// where no zoom from the least's floor holds both, as a tall one placed below the map's top: the map alone, fitView's.)
+export function fitWith(L, w, h, g, pw0, ph0) {
+  const W = Math.max(1, w - 2 * FIT_IN), H = Math.max(1, h - 2 * FIT_IN - CTRL_H), pw = Math.min(pw0, W), ph = Math.min(ph0, H);
+  const box = z => ({ x0: Math.min(0, g.x), x1: Math.max(L.w, g.x + pw / z), y0: Math.min(0, g.y), y1: Math.max(L.h, g.y + ph / z) });
+  const fits = z => { const b = box(z); return (b.x1 - b.x0) * z <= W + 1e-6 && (b.y1 - b.y0) * z <= H + 1e-6; };
+  let lo = Math.min(ZFLOOR, fitZ(L, w, h)), hi = 1;
+  if (fits(hi)) lo = hi;
+  else if (fits(lo)) for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+  else return fitView(L, w, h);
+  const z = lo, b = box(z);
+  return { x: (b.x0 + b.x1) / 2 - w / (2 * z), y: (b.y0 + b.y1) / 2 - (FIT_IN + H / 2) / z, z };
+}
 // The least zoom: 10%, or what Fit needs when that's less.
 export const zMin = (L, w, h) => L && w > 0 && h > 0 ? Math.min(ZFLOOR, fitZ(L, w, h)) : ZFLOOR;
 // V kept on the map: however far it's moved, part of the map (KEEP, or all of it when it's smaller) stays in view.
-export function clampView(v, L, w, h) {
+// ((IG1) B: the Inspector on the grid at V's zoom {x, y, w, h} in the map's px, a part of the map as any node.)
+export function clampView(v, L, w, h, B = null) {
   if (!L || !(w > 0) || !(h > 0) || !(L.w > 0) || !(L.h > 0)) return v;
-  const z = v.z, kx = Math.min(KEEP, L.w * z, w) / z, ky = Math.min(KEEP, L.h * z, h) / z;
-  return { x: Math.min(L.w - kx, Math.max(kx - w / z, v.x)), y: Math.min(L.h - ky, Math.max(ky - h / z, v.y)), z };
+  const x0 = B ? Math.min(0, B.x) : 0, y0 = B ? Math.min(0, B.y) : 0, x1 = B ? Math.max(L.w, B.x + B.w) : L.w, y1 = B ? Math.max(L.h, B.y + B.h) : L.h;
+  const z = v.z, kx = Math.min(KEEP, (x1 - x0) * z, w) / z, ky = Math.min(KEEP, (y1 - y0) * z, h) / z;
+  return { x: Math.min(x1 - kx, Math.max(x0 + kx - w / z, v.x)), y: Math.min(y1 - ky, Math.max(y0 + ky - h / z, v.y)), z };
 }
 // V moved just enough that rectangle R (layout px) is in the W x H canvas with a margin (its top left when
 // it's bigger than the canvas); unchanged when it's in view.
@@ -532,6 +553,8 @@ export class Canvas {
     // ((U1b) At a drag's end (what.ended) whether drawn before it or not: a picture with a new alert, taken during the
     // drag, may have made some while they were hidden.)
     if (what.ended || (what.lines || (what.canvas && !what.grid || what.world || what.comets) && !this.dragging()) && this.m.linesDrawn) this.m.lines?.set_props(key);
+    // ((IG1) The Inspector on the grid moves with the view, a drag's steps too: its part drawn again at its place.)
+    if (what.canvas && !what.grid && this.m.onGridNow?.()) this.m.over?.set_props(key);
     if (what.world || what.light) part?.light?.set_props(key);
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
@@ -591,6 +614,7 @@ export class Canvas {
   // (W1) The glide ended (a jump, the owner's own move, closing): where it is, its timer cancelled.
   stopGlide() {
     this.glide = null;
+    this.toward = false;
     if (this.gliding) { this.gliding.task?.cancel?.(); this.gliding = null; }
   }
   // (W1) A step of the glide: the view where the spring's curve has it now (the last step's place and speed, the time
@@ -714,7 +738,8 @@ export class Canvas {
   }
   // Whether a move of the view glides (while following, not while zooming or dragged): (W1) comet's own steps, glideTo.
   // ((F3) And while an Inspector row naming a place is under the pointer: main.js placeHover.)
-  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }
+  // ((IG1) And the chip's glide to the Inspector, till it ends: glideOver.)
+  glides() { return (this.followOn || Boolean(this.m.place) || Boolean(this.toward)) && !this.zooming && !this.drag?.moving; }
   // (fix6) Whether such a move slides at all (Settings › Map's Slide the view, shared comet.slide): off, it jumps there.
   slides() { return slideOf(shared(SLIDE)); }
   // The comet followed in layout L at NOW (ms): the picked one while it's on the map, else the first of the running
@@ -878,7 +903,8 @@ export class Canvas {
     return p.x >= x0 + NEST_IN && p.x <= x0 + NEST_IN + nw && p.y >= this.h - NEST_IN - NEST_H && p.y <= this.h - NEST_IN;
   }
   // ((FP1) The floating Inspector covers its own rect: around it the map is the map's.)
-  inInsp(p) { return under(this.m.panelRect?.() ?? null, p); }
+  // ((IG1) On the grid too, wherever it is in view, and the chip that points to it while it's off screen.)
+  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p); }
   // The corner controls drawn now (corners()): the nesting's only under a map.
   // (While a pane's Inspector shows over the map's right side, they share what it leaves: the zoom control moves to
   // its left, and both go where it leaves too little; Herdr would hand a click on the Inspector to a control under it.)
@@ -890,8 +916,9 @@ export class Canvas {
   // (FP1) The part of the canvas's bottom the corner controls share: all of it, or while the floating Inspector comes down
   // over their row, the bigger part beside it (a tie: its left), the nesting's box at that part's left, the zoom control at
   // its right, so neither is ever under the Inspector (Herdr would hand a click on it to a control under it).
+  // ((IG1) Only from a pinned Inspector: on the grid it's part of the map.)
   span() {
-    const r = this.m.panelRect?.() ?? null, w = this.w;
+    const r = this.m.pinRect?.() ?? null, w = this.w;
     if (!r || r.y + r.h <= this.h - CTRL_ROW) return { x0: 0, x1: w };
     return r.x >= w - r.x - r.w ? { x0: 0, x1: Math.max(0, r.x) } : { x0: Math.min(w, r.x + r.w), x1: w };
   }
@@ -899,11 +926,25 @@ export class Canvas {
   // right, top or bottom; panel.js freeOf), the whole canvas while it's folded. Fit, the least zoom, + and - around the
   // middle, a pick's and j/k's focus, follow's zone and middle and what's kept of the map in view use it; what's drawn
   // (the region) is still the whole canvas.
-  free() { return freeOf(this.m.panelRect?.() ?? null, this.w, this.h); }
+  // ((IG1) Only beside a pinned Inspector; on the grid the whole canvas, and Fit, the least zoom and what's kept in view
+  // count the Inspector with the map: main.js gridBox.)
+  free() { return freeOf(this.m.pinRect?.() ?? null, this.w, this.h); }
   seen() { return this.free().w; }
-  zLow(L, F = this.free()) { return zMin(L, F.w, F.h); }
-  fitIn(L, F = this.free()) { return fromFree(fitView(L, F.w, F.h), F); }
-  keepIn(v, L, F = this.free()) { return L ? fromFree(clampView(intoFree(v, F), L, F.w, F.h), F) : v; }
+  zLow(L, F = this.free()) { const G = L && this.m.gridAt?.(); return G ? Math.min(zMin(L, F.w, F.h), fitWith(L, F.w, F.h, G.g, G.w, G.h).z) : zMin(L, F.w, F.h); }
+  fitIn(L, F = this.free()) { const G = L && this.m.gridAt?.(); return fromFree(G ? fitWith(L, F.w, F.h, G.g, G.w, G.h) : fitView(L, F.w, F.h), F); }
+  keepIn(v, L, F = this.free()) {
+    if (!L) return v;
+    const G = this.m.gridAt?.(), z = num(v.z, 1), B = G ? { x: G.g.x, y: G.g.y, w: G.w / z, h: G.h / z } : null;
+    return fromFree(clampView(intoFree(v, F), L, F.w, F.h, B), F);
+  }
+  // (IG1) The chip's click: the view glides (W1's glide; Slide the view off: jumps) just far enough that R, the
+  // Inspector's place in the map's px at the view's zoom, is in view with follow's margin.
+  glideOver(r, cx) {
+    const L = this.m.L, n = this.keepIn(followView(this.goal(), r, this.w, this.h), L);
+    if (this.slides() && cx?.timer && !this.m.closed && !this.m.offScreen?.() && n.z === this.v.z) { this.toward = true; return this.glideTo(n, cx); }
+    this.stopGlide();
+    return this.jump(n, cx);
+  }
   mid() { const F = this.free(); return { x: F.x + F.w / 2, y: F.y + F.h / 2 }; }
   // (F3) The Inspector's edge let go after the canvas was resized during its drag (sized): laid out again for the shape
   // when it's off it, a fitted view fitted again, the comet followed back to the middle; once.

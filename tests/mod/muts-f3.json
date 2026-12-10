@@ -38,7 +38,7 @@
  [
   "F6 the part in view ignores the Inspector",
   "canvas.js",
-  "  free() { return freeOf(this.m.panelRect?.() ?? null, this.w, this.h); }",
+  "  free() { return freeOf(this.m.pinRect?.() ?? null, this.w, this.h); }",
   "  free() { return freeOf(null, this.w, this.h); }"
  ],
  [
@@ -116,8 +116,8 @@
  [
   "F24 no springs for a row's place (it jumps)",
   "canvas.js",
-  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }",
-  "  glides() { return this.followOn && !this.zooming && !this.drag?.moving; }"
+  "  glides() { return (this.followOn || Boolean(this.m.place) || Boolean(this.toward)) && !this.zooming && !this.drag?.moving; }",
+  "  glides() { return (this.followOn || Boolean(this.toward)) && !this.zooming && !this.drag?.moving; }"
  ],
  [
   "F25 an off-screen pane never stops recording",
