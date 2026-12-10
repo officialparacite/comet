@@ -62,8 +62,8 @@
  [
   "X10 the Try switches not handed to the visible set",
   "main.js",
-  "tries: T, fade: shared(\"comet.fade\"), visible: this.filters.visible(pic, base, T) });",
-  "tries: T, fade: shared(\"comet.fade\"), visible: this.filters.visible(pic, base, null) });"
+  "tries: T, fade: shared(\"comet.fade\"), visible: this.filters.visible(pic, base, T), before: this.L });",
+  "tries: T, fade: shared(\"comet.fade\"), visible: this.filters.visible(pic, base, null), before: this.L });"
  ],
  [
   "X11 dim not marked before the trail",

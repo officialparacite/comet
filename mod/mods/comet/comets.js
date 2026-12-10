@@ -235,6 +235,31 @@ export function tailOf(points, w, thick = false, glow = false, thin = false, fad
   }
   return { bands, dense, len: total, glow: ring, steps, fade };
 }
+// (P2) A comet's tail kept between pictures. Most comets don't move from one picture to the next (a recorded scene: none
+// moved in 65 of 113 pairs in a row), yet every new layout built every tail again: on a 300-comet build about a third of
+// the layout's time, and garbage for the collector. lay() hands on the tail of the same comet in the layout before (its
+// BEFORE: the same copy's, main.js take() and relayout()) when everything tailOf makes it from is the same as then: its
+// points (layout px, each the same number), its width, the Try switches tailOf reads (thick, glow, thin: on or off) and
+// the Trail fade. The same object, so draw.js finds its built paths at once (BAND_PATHS); anything else changed, it's
+// built again. MADE: what each tail was made from, as tailOf was given it (the points' numbers copied).
+const MADE = new WeakMap();
+const sameNum = (a, b) => a === b && (a !== 0 || 1 / a === 1 / b);
+/** (P2) Tail O (a tail of the layout before, or nothing) if it was made from points PTS, width W, the Try switches T and
+ * fade FADE, exactly; else null. */
+export function keptTail(o, pts, w, T, fade) {
+  const m = o ? MADE.get(o) : undefined;
+  if (!m || m.thick !== Boolean(T.thick) || m.glow !== Boolean(T.glow) || m.thin !== Boolean(T.thin) || !sameNum(m.w, w) || !sameNum(m.fade, fade) || m.xy.length !== 2 * pts.length) return null;
+  const xy = m.xy;
+  for (let i = 0; i < pts.length; i++) if (!sameNum(xy[2 * i], pts[i].x) || !sameNum(xy[2 * i + 1], pts[i].y)) return null;
+  return o;
+}
+/** (P2) tailOf's tail through PTS, W wide, with the Try switches T and fade FADE, and what it was made from kept. */
+export function tailMade(pts, w, T, fade) {
+  const t = tailOf(pts, w, T.thick, T.glow, T.thin, fade), xy = new Array(2 * pts.length);
+  for (let i = 0; i < pts.length; i++) { xy[2 * i] = pts[i].x; xy[2 * i + 1] = pts[i].y; }
+  MADE.set(t, { xy, w, thick: Boolean(T.thick), glow: Boolean(T.glow), thin: Boolean(T.thin), fade });
+  return t;
+}
 // (U1) The glow round a tail (mockup-comets.png's blurred copies 1.65, 2.4 and 3.4 times as wide at 0.18, 0.09 and 0.05):
 // one band GLOW_W times as wide at GLOW_O of its head's band's brightness, under its bands.
 export const GLOW_W = 2.4, GLOW_O = 0.16;
@@ -500,12 +525,16 @@ export function rectGrid(cell = GRID) {
  * circle's `up` (its nearest shown ancestor), `gen`, head radius `r`, `tail` (tailOf, through `pts`: its
  * files in order, its head last), `arc` (from its up's head to its tail's start: {p, c, q}), `dim` (a dim
  * head: no tail, no arc), `own` ({count, paths}: a "+N" badge) and its name pill `name` ({x, y, w, h, side}).
+ * (P2) BEFORE (the layout before, or null): a comet's tail there handed on when it's made from the same (keptTail).
  */
-export function lay(L, pic, visible = null) {
+export function lay(L, pic, visible = null, before = null) {
   const list = L.circles, ids = new Set(list.map(c => c.id)), { up, gen } = folded(pic.procs, ids), T = L.tries ?? tries(null);
   // ((FD) The Trail fade, shared comet.fade as the monitor read it for this layout: L.fade, layout.js's option.)
   const fade = L.fade = fadeOf(L.fade);
   const by = new Map(list.map(c => [c.id, c]));
+  // ((P2) The layout before's tails, by comet.)
+  const was = Array.isArray(before?.circles) ? new Map() : null;
+  if (was) for (const c of before.circles) if (c?.tail) was.set(c.id, c.tail);
   for (const c of list) {
     c.up = up.get(c.id) ?? null;
     c.gen = gen.get(c.id) ?? 1;
@@ -517,7 +546,7 @@ export function lay(L, pic, visible = null) {
     const own = visible?.own?.get?.(c.id) ?? null;
     c.own = own && own.count > 0 ? own : null;
     const pts = c.pts ?? [];
-    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow, T.thin, fade) : null;
+    c.tail = !c.dim && pts.length >= 2 ? keptTail(was?.get(c.id), pts, c.tw, T, fade) ?? tailMade(pts, c.tw, T, fade) : null;
     // The way it's heading: its tail's last stretch.
     const d = c.tail?.dense, a = d && d[Math.max(0, d.length - 4)], b = d && d[d.length - 1];
     c.dir = a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.5 ? [b.x - a.x, b.y - a.y] : null;

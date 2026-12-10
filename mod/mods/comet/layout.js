@@ -633,7 +633,8 @@ export function layout(pic, o = {}) {
     if (steps.length || ties.length) L.trails.push({ id: c.id, color: c.color, steps, older, ties, olderTies });
   }
   // ---- the comets: the folded tree, sizes by generation, tails, launch arcs, names beside heads (comets.js).
-  lay(L, pic, o.visible ?? null);
+  // ((P2) The layout before, o.before: its tails handed on where nothing they're made from changed.)
+  lay(L, pic, o.visible ?? null, o.before ?? null);
   L.byTouch = touchOrder(L);
   return L;
 }

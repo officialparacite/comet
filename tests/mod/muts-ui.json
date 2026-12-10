@@ -80,8 +80,8 @@
  [
   "U13 thick tails never made (the switch ignored)",
   "comets.js",
-  "tailOf(pts, c.tw, T.thick, T.glow, T.thin, fade)",
-  "tailOf(pts, c.tw, false, T.glow, T.thin, fade)"
+  "tailOf(pts, w, T.thick, T.glow, T.thin, fade)",
+  "tailOf(pts, w, false, T.glow, T.thin, fade)"
  ],
  [
   "U14 no floor on screen",

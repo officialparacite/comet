@@ -177,7 +177,7 @@ export default class Probe extends View {
     for (const p of ["canvas", "world", "tails", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
     // (:next) The next picture laid out (as take() does, the view kept), and how much of it is this one's.
     if (NEXT) {
-      const pic1 = nextOf(JSON.parse(TEXT), NEXT, busy?.id ?? null), L1 = cv.lay(pic1, { ...o, now: pic1.at });
+      const pic1 = nextOf(JSON.parse(TEXT), NEXT, busy?.id ?? null), L1 = cv.lay(pic1, { ...o, now: pic1.at, before: L });
       this.same = sameOf(L, L1, labelsOf(L, cv.view()), cv.view());
       const c1 = busy ? L1.circles.find(x => x.id === busy.id) : null;
       mon.L = L1;

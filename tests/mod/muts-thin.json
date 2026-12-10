@@ -20,8 +20,8 @@
  [
   "T3 the layout ignores the switch",
   "comets.js",
-  "tailOf(pts, c.tw, T.thick, T.glow, T.thin, fade)",
-  "tailOf(pts, c.tw, T.thick, T.glow, false, fade)"
+  "tailOf(pts, w, T.thick, T.glow, T.thin, fade)",
+  "tailOf(pts, w, T.thick, T.glow, false, fade)"
  ],
  [
   "T4 tailOf makes bands too when thin",
