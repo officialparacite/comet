@@ -32,14 +32,14 @@
  [
   "Q5 the thin switch not compared",
   "comets.js",
-  " || m.thin !== Boolean(T.thin) || ",
-  " || "
+  "if (!m || m.width !== widthOf(T) || m.glow",
+  "if (!m || m.glow"
  ],
  [
   "Q6 the thick switch not compared",
   "comets.js",
-  "if (!m || m.thick !== Boolean(T.thick) || ",
-  "if (!m || "
+  "if (!m || m.width !== widthOf(T) || m.glow",
+  "if (!m || (m.width === \"tapered\") !== (widthOf(T) === \"tapered\") || m.glow"
  ],
  [
   "Q7 the glow switch not compared",
@@ -74,8 +74,8 @@
  [
   "Q12 the thin switch kept as the thick one",
   "comets.js",
-  "MADE.set(t, { xy, w, thick: Boolean(T.thick), glow: Boolean(T.glow), thin: Boolean(T.thin), fade });",
-  "MADE.set(t, { xy, w, thick: Boolean(T.thick), glow: Boolean(T.glow), thin: Boolean(T.thick), fade });"
+  "MADE.set(t, { xy, w, width, glow: Boolean(T.glow), fade });",
+  "MADE.set(t, { xy, w, width: WIDTH, glow: Boolean(T.glow), fade });"
  ],
  [
   "Q13 a point's y kept as its x",
@@ -152,8 +152,8 @@
  [
   "R7 the glow ring's right side one place off",
   "comets.js",
-  "my = (ly + ry) / 2, j = 2 * m - 1 - i;",
-  "my = (ly + ry) / 2, j = Math.max(m, 2 * m - 2 - i);"
+  "    g[2 * j] = mx + (f[2 * j] - mx) * s; g[2 * j + 1] = my + (f[2 * j + 1] - my) * s;",
+  "    g[2 * Math.max(n >> 1, j - 1)] = mx + (f[2 * j] - mx) * s; g[2 * Math.max(n >> 1, j - 1) + 1] = my + (f[2 * j + 1] - my) * s;"
  ],
  [
   "R8 a thin piece's point on the one before kept",

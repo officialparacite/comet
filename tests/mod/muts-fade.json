@@ -10,7 +10,7 @@
  ["F8 the join's arc half the turn", "comets.js", "  const sweep = (a.x * m.y - a.y * m.x < 0 ? -1 : 1) * turn,", "  const sweep = (a.x * m.y - a.y * m.x < 0 ? -1 : 1) * turn / 2,"],
  ["F9 joins only past 30 degrees", "comets.js", "export const JOIN_MIN = 4 * Math.PI / 180,", "export const JOIN_MIN = 30 * Math.PI / 180,"],
  ["F10 a join at every file, however straight", "comets.js", "  if (!(turn >= JOIN_MIN)) return null;\n", ""],
- ["F11 the join's size grows with the zoom", "draw.js", "const x = J[0] * z, y = J[1] * z, r = THIN_W / 2,", "const x = J[0] * z, y = J[1] * z, r = THIN_W / 2 * z,"],
+ ["F11 the join's size grows with the zoom", "draw.js", "j: b.join ? joinPath(b.join, z, lw / 2) : null", "j: b.join ? joinPath(b.join, z, lw / 2 * z) : null"],
  ["F12 the join at full brightness", "draw.js", "        if (m.j) kids.push(full(window.paint_path(m.j, bg)));", "        if (m.j) kids.push(full(window.paint_path(m.j, pathPaint(c.color, 1))));"],
  ["F13 the join in the older piece's brightness", "draw.js", "        if (m.j) kids.push(full(window.paint_path(m.j, bg)));", "        if (m.j) kids.push(full(window.paint_path(m.j, pathPaint(c.color, Math.min(1, (line[k + 1]?.o ?? b.o) * f)))));"],
  ["F14 the join never drawn", "draw.js", "        if (m.j) kids.push(full(window.paint_path(m.j, bg)));\n", ""],

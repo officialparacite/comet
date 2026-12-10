@@ -182,8 +182,8 @@
  [
   "tails as strokes",
   "draw.js",
-  "m = { z, thick, p: PathBuilder.fill().add_polygon(q, true).build() };",
-  "m = { z, thick, p: PathBuilder.stroke(2).move_to(q[0][0], q[0][1]).line_to(q[1][0], q[1][1]).build() };"
+  "else m = { z, p: PathBuilder.fill().add_polygon(zoomed(b.poly, z, THICK_MIN, b.wmin * z >= THICK_MIN), true).build(), g: null };",
+  "else { const q = zoomed(b.poly, z); m = { z, p: PathBuilder.stroke(2).move_to(q[0][0], q[0][1]).line_to(q[1][0], q[1][1]).build(), g: null }; }"
  ],
  [
   "tails over the heads",
