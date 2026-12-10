@@ -517,11 +517,15 @@ pub const FOLDER_HOLD: Duration = Duration::from_secs(10);
 /// once that folder has held for FOLDER_HOLD (`$COMET_FOLDER_HOLD_MS` in
 /// tests), so a quick `cd` elsewhere and back starts nothing again.
 /// Meanwhile it keeps the folder it has, and its record with it. A space
-/// seen the first time takes its folder at once.
+/// seen the first time takes its folder at once, and so does one whose
+/// folder was only a stand-in (`herdr-app ls`'s, its first terminal's
+/// record not known yet, as when serve starts before Herdr) once its first
+/// terminal's live folder is known.
 #[derive(Debug)]
 pub struct Settled {
-    /// Each space's folder (by id): its key and folder.
-    now: HashMap<String, (String, String)>,
+    /// Each space's folder (by id): its key and folder, and whether it came
+    /// from its first terminal's live folder.
+    now: HashMap<String, (String, String, bool)>,
     /// A different folder each space has had since then, and since when.
     next: HashMap<String, (String, String, Instant)>,
     /// How long a new folder must hold (FOLDER_HOLD; tests: shorter).
@@ -551,9 +555,10 @@ impl Settled {
         self.next.retain(|id, _| ids.contains(id.as_str()));
         let mut due: Option<Instant> = None;
         for sp in fresh.spaces.iter_mut() {
-            let Some((key, folder)) = self.now.get(&sp.id).cloned() else {
+            let live = sp.cwd.is_some();
+            let Some((key, folder, was_live)) = self.now.get(&sp.id).cloned() else {
                 if !unknown.contains(&sp.id) {
-                    self.now.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone()));
+                    self.now.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone(), live));
                 }
                 continue;
             };
@@ -561,9 +566,10 @@ impl Settled {
                 (sp.key, sp.folder) = (key, folder);
                 continue;
             }
-            if sp.key == key {
+            // The same folder, or the first live one after a stand-in.
+            if sp.key == key || (live && !was_live) {
                 self.next.remove(&sp.id);
-                self.now.insert(sp.id.clone(), (key, sp.folder.clone()));
+                self.now.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone(), live));
                 continue;
             }
             let since = match self.next.get(&sp.id) {
@@ -575,7 +581,7 @@ impl Settled {
             };
             if now.saturating_duration_since(since) >= self.hold {
                 self.next.remove(&sp.id);
-                self.now.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone()));
+                self.now.insert(sp.id.clone(), (sp.key.clone(), sp.folder.clone(), live));
             } else {
                 let at = since + self.hold;
                 due = Some(due.map_or(at, |d| d.min(at)));
@@ -645,6 +651,35 @@ mod tests {
         // A space removed, then back: a new space, its folder at once.
         assert_eq!(held.hold(&mut Herdr::default(), &mut HashSet::new(), at(50_000)), None);
         assert_eq!(step(&mut held, "/p9", at(51_000), &mut unknown), (p("/p9"), None));
+        // Seen before its first terminal's record (serve up before Herdr):
+        // herdr-app ls's folder stands in, and the first live folder
+        // replaces it at once; after that, a new one holds again.
+        let stand_in = |key: &str| {
+            let mut h = herdr("sp3", key);
+            h.spaces[0].cwd = None;
+            h
+        };
+        let mut fresh = stand_in("/made-from");
+        assert_eq!(held.hold(&mut fresh, &mut HashSet::new(), at(60_000)), None);
+        assert_eq!(fresh.spaces[0].key, "/made-from");
+        let mut fresh = herdr("sp3", "/live");
+        assert_eq!(held.hold(&mut fresh, &mut HashSet::new(), at(60_500)), None, "taken at once");
+        assert_eq!(fresh.spaces[0].key, "/live");
+        let mut fresh = herdr("sp3", "/live2");
+        assert_eq!(held.hold(&mut fresh, &mut HashSet::new(), at(61_000)), Some(at(71_000)), "a live folder holds");
+        assert_eq!(fresh.spaces[0].key, "/live");
+        // Its first terminal gone (no record): herdr-app ls's folder holds too.
+        let mut fresh = stand_in("/made-from");
+        assert_eq!(held.hold(&mut fresh, &mut HashSet::new(), at(62_000)), Some(at(72_000)));
+        assert_eq!(fresh.spaces[0].key, "/live");
+        let mut fresh = stand_in("/made-from");
+        assert_eq!(held.hold(&mut fresh, &mut HashSet::new(), at(72_000)), None);
+        assert_eq!(fresh.spaces[0].key, "/made-from");
+        // A stand-in held the same as the live folder: the live one next time.
+        let mut fresh = herdr("sp3", "/made-from");
+        assert_eq!(held.hold(&mut fresh, &mut HashSet::new(), at(73_000)), None);
+        let mut fresh = herdr("sp3", "/live3");
+        assert_eq!(held.hold(&mut fresh, &mut HashSet::new(), at(73_500)), Some(at(83_500)), "it was live: it holds");
     }
 
     #[test]
