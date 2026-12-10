@@ -5651,4 +5651,81 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("(A2b) the lines from the Inspector's comet list: from each row's hue dot (rows of fixed heights, as the lines count them) a thin curve in its comet's hue to its head, or, out of view, to the map's edge with a point toward it; they follow the view; only while the list shows (none for a pick, with the Inspector hidden or comet.try.lines false; a missing key on); in a pane over the map, under its Inspector");
 }
 
+// ---- (A2b) tracking, the monitor's side (contract.md, Dec 10 ~05:45): shared comet.track {space, terminal, label, at}:
+// ---- only that terminal's family (where they came from dim), a top-bar chip with a ✕ that keeps the mark; a mark moved
+// ---- to another space, or cleared, clears it ----
+{
+  const api = riftSpace({ id: "sp2", name: "api", folder: "/Users/owner/api" });
+  const w = await world({ spaces: [{ ...riftSpace(), active: true }, { ...api, active: false }], pics: [FAM], claim: false });
+  await w.frame();
+  const m = w.monitor(), byId = new Map(FAM.procs.map(p => [p.id, p]));
+  const lit = () => m.L.circles.filter(c => !c.dim).map(c => c.id).sort(), every = lit();
+  const alerted = new Set((FAM.alerts ?? []).map(a => a.proc));
+  assert(!w.byId("top-track"), "nothing tracked: no chip");
+  S.setShared("comet.track", { space: RIFT, terminal: "t2", label: "&2 nvim", at: 5 });
+  await w.frame(); await w.frame(10);
+  const t2 = lit();
+  assert(t2.length >= 1 && t2.every(id => byId.get(id).terminal === "t2" || alerted.has(id)) && t2.some(id => byId.get(id).name === "nvim"), `only t2's comets (and an alert's): ${t2.map(id => byId.get(id).name)}`);
+  assert(every.some(id => !t2.includes(id) && byId.get(id).name === "claude"), "claude's, in another terminal, gone");
+  const V = m.filters.last;
+  assert(V && [...V.procs].every(id => byId.get(id).terminal === "t2" || alerted.has(id)), "the visible set: that terminal's processes");
+  // Its boxes lit: only what they (and an alert's process) touched.
+  for (const path of V.lit) {
+    const e = [...FAM.files, ...FAM.outside].find(f => f.path === path);
+    assert((e?.who ?? []).some(x => V.procs.has(x[0])) || (FAM.alerts ?? []).some(a => a.path === path), `${path}: touched by a tracked comet`);
+  }
+  // The chip: "tracking &2 nvim" right of the mark chip, with its ✕.
+  const ids = w.ids(x => x.startsWith("top-"));
+  assert.deepEqual(ids.slice(0, 3), ["top-chip", "top-track", "top-track-x"], `the chip beside the mark's (${ids.slice(0, 4)})`);
+  assert(text(w.byId("top-track")).startsWith("tracking &2 nvim"), text(w.byId("top-track")));
+  await w.hover("top-track");
+  assert(text(w.byId("hint-text")).startsWith("Tracking &2 nvim: comet shows only what runs in that terminal"), text(w.byId("hint-text")));
+  await w.hover("top-track", false);
+  await w.hover("top-track-x");
+  assert(text(w.byId("comet-hint")).includes("Stop tracking &2 nvim") && text(w.byId("comet-hint")).includes("stop"), text(w.byId("comet-hint")));
+  await w.hover("top-track-x", false);
+  // A pane's narrow bar keeps it (as the mark chip): its room comes first.
+  // The ✕: comet.track cleared, the mark kept, every comet back.
+  await w.click("top-track-x");
+  await w.frame(10);
+  assert.equal(w.h.shared.get("comet.track"), null, "the ✕ clears comet.track");
+  assert.equal(w.h.shared.get("comet.mark")?.space, RIFT, "the mark stays");
+  assert.deepEqual(lit(), every, "every comet back");
+  assert(!w.byId("top-track") && text(w.byId("hint-text")).startsWith("Stopped tracking &2 nvim"), "the chip gone, and said");
+  // Another space's terminal: not this copy's (no chip, every comet).
+  S.setShared("comet.track", { space: "sp2", terminal: "t2", label: "&2 api", at: 6 });
+  await w.frame(); await w.frame(10);
+  assert(!w.byId("top-track") && lit().length === every.length, "a track for another space: nothing here");
+  // The mark moved to another space: comet.track cleared (unless it names that space); cleared: cleared too.
+  S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro", at: 7 });
+  await w.frame(); await w.frame(10);
+  assert(w.byId("top-track"), "tracked again");
+  S.setShared("comet.mark", { space: "sp2", at: 8 });
+  await w.frame(); await w.frame(10);
+  assert.equal(w.h.shared.get("comet.track"), null, "the mark moved to api: what was tracked in rift goes");
+  S.setShared("comet.track", { space: "sp2", terminal: "t9", label: "&9 make", at: 9 });
+  S.setShared("comet.mark", { space: RIFT, at: 10 });
+  await w.frame(); await w.frame(10);
+  assert.equal(w.h.shared.get("comet.track"), null, "and back");
+  S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro", at: 11 });
+  await w.frame();
+  S.setShared("comet.mark", null);
+  await w.frame(); await w.frame(10);
+  assert.equal(w.h.shared.get("comet.track"), null, "the mark cleared: cleared");
+  noErrors(w);
+  // view.js: the ones they came from in other terminals, dim; a track and a search together; the shape RAM writes.
+  const VS = w.mod.view.visibleSet, nvim = FAM.procs.find(p => p.name === "nvim"), kiro = FAM.procs.find(p => p.name === "kiro" && p.parent);
+  const moved = { ...FAM, procs: FAM.procs.map(p => p.id === nvim.id ? { ...p, parent: kiro.id } : p), alerts: [], unseen: 0 };
+  const T = VS(moved, { whole: true, track: "t2" });
+  assert(T.procs.has(nvim.id) && T.dim.has(kiro.id) && !T.procs.has(kiro.id), "a tracked comet started from another terminal: where it came from dim");
+  const both = VS(moved, { whole: true, track: "t1", find: "rustc" });
+  assert([...both.procs].every(id => byId.get(id).name === "rustc"), "a search within it");
+  const none = VS(moved, { whole: true });
+  assert(!none || (moved.procs.every(p => none.procs.has(p.id)) && none.lit === null), "nothing tracked: every process, nothing unlit");
+  const NV = w.mod.nav;
+  assert.deepEqual([NV.trackOf({ space: "s0", terminal: "t2", label: "&2 Claude", at: 5 }), NV.trackOf({ space: "s0", terminal: "" }), NV.trackOf({ space: "s0", terminal: "t2" }), NV.trackOf(null), NV.trackOf({ terminal: "t2" })],
+    [{ space: "s0", terminal: "t2", label: "&2 Claude", at: 5 }, null, { space: "s0", terminal: "t2", label: "t2", at: 0 }, null, null], "comet.track read as RAM writes it (round 18's trackOf)");
+  pass("(A2b) tracking (comet.track): only that terminal's comets (an alert's too), its boxes lit only where they touched; where they came from in another terminal dim; a chip 'tracking &2 nvim' beside the mark chip with its words, its ✕ clears comet.track and keeps the mark, said; a track for another space does nothing here; the mark moved to another space, or cleared, clears it; read as RAM writes it");
+}
+
 console.log(`\n${passed} sections passed`);

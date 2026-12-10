@@ -489,7 +489,8 @@ export function topBar(T, act) {
   // stay), so nothing runs past its right edge; the mark chip, the alerts and the ✕ always stay.
   const W = T.width ?? 1600;
   // (B1) The mark chip, left of the path: its room is kept first.
-  const chip = markChip(T, act, pane), chipW = chip.w;
+  // (A2b) The tracking chip beside it while a terminal is tracked: kept as the mark chip is.
+  const chip = markChip(T, act, pane), track = T.track ? trackChip(T, act, pane) : null, chipW = chip.w + (track ? track.w + gap : 0);
   if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark", "top-insp", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap;
     if (total <= W - T.left - 40 * U) break;
@@ -523,7 +524,7 @@ export function topBar(T, act) {
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
   let room = W - T.left - rightW - flW - gap - 8 * U - chipW - gap;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
-  const kids = [div().flex_none().w(T.left), chip.el, pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
+  const kids = [div().flex_none().w(T.left), chip.el, ...(track ? [track.el] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...fl.map(x => x[0]), ...right];
   return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
     .pr((pane ? 8 : 20) * U).children(kids);
@@ -542,6 +543,20 @@ function markChip(T, act, pane) {
     .when(Boolean(name), el => el.child(div().text_size(size).font_weight(600).text_color(FG).whitespace_nowrap().child(name)))
     .child(svg(ICON.down).size(10 * U).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-chip", kind: "chip" }, 1, on, cx)).on_click((_e, cx) => act.markList(cx));
+  return { el, w };
+}
+// (A2b) The tracking chip (contract.md, Dec 10 ~05:45): "tracking &4 cargo test" and a ✕ that stops it (the mark
+// stays). Its width with it.
+function trackChip(T, act, pane) {
+  const h = pane ? 20 * U : 26 * U, size = pane ? 12 * U : 13 * U, cap = pane ? 140 * U : 240 * U, x = pane ? 16 * U : 20 * U;
+  const words = fit(`tracking ${T.track.label}`, size, cap), w = textW(words, size) + 10 * U + x + 6 * U;
+  const el = h_flex().id("top-track").flex_none().h(h).w(w).pl(10 * U).pr(3 * U).gap(3 * U).rounded(h / 2).items_center()
+    .bg(alpha(AMBER, 0.1)).border(1).border_color(alpha(AMBER, 0.55))
+    .on_hover((on, cx) => act.hover({ id: "top-track", kind: "track" }, 1, on, cx))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(size).font_weight(600).text_color(AMBER).child(words))
+    .child(h_flex().id("top-track-x").flex_none().size(x).rounded(x / 2).items_center().justify_center().cursor_pointer().hover(st => st.bg(RAISED))
+      .child(svg(ICON.close).size(pane ? 9 * U : 10 * U).text_color(AMBER))
+      .on_hover((on, cx) => act.hover({ id: "top-track-x", kind: "track-x" }, 2, on, cx)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.untrack(cx)));
   return { el, w };
 }
 // (B1) The Inspector's button: a panel-right icon, lit while the Inspector shows (i).

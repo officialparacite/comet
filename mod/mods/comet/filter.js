@@ -62,7 +62,7 @@ export class Filters {
   visible(pic, now, T) {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
     this.last = visibleSet(pic, { now, find: this.good, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
-      whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false });
+      whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null });
     return this.last;
   }
   // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state

@@ -37,7 +37,7 @@ import { tries, familyOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings } from "./settings.js";
 import { Filters } from "./filter.js";
-import { Nav, isFolder, isFile, byEngine, markOf, MARK, OPEN_TIMEOUT } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
 import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num } from "./look.js";
 
@@ -180,6 +180,8 @@ export class Monitor {
       dockMenu: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("dock", cx); },
       menuPick: (i, cx) => { cx.stop_propagation(); this.claim(cx); this.menuPick(i, cx); },
       inspToggle: cx => { cx.stop_propagation(); this.claim(cx); this.toggleInsp(cx); },
+      // (A2b) The tracking chip's ✕: comet.track cleared, the mark kept.
+      untrack: cx => { cx.stop_propagation(); this.claim(cx); this.untrack(cx); },
       // (Part B2) the search bar, the kind chips (and their menu's rows: a click shows that kind alone and closes it,
       // \u2318 adds or removes it), the whole-space button, the comet count's \u2039 \u203a.
       find: cx => { cx.stop_propagation(); this.claim(cx); this.filters.focus(cx); },
@@ -255,6 +257,9 @@ export class Monitor {
     const id = markOf();
     if (id === (this.space?.id ?? null)) return;
     if (!id && this.nav.done && this.form === "pane") return;
+    // (A2b) The mark moved to another space, or cleared: what was tracked goes (comet.track names its space).
+    const tr = trackOf();
+    if (tr && tr.space !== id) setShared(TRACK, null);
     if (this.space && !this.space.missing) this.nav.save();
     this.canvas.save();
     this.gen++;
@@ -428,8 +433,9 @@ export class Monitor {
     if (this.space && this.state !== "remote") for (const x of ["top-find", "top-whole", ...FILTER_KINDS.map(k => `top-kind:${k}`)]) here.add(x);
     if (this.filters.menu) for (const k of FILTER_KINDS) here.add(`kind-menu:${k}`);
     if (this.pic?.missed > 0) here.add("top-missed");
+    if (this.tracked()) { here.add("top-track"); here.add("top-track-x"); }
     if (this.pic?.unseen > 0) here.add("top-alerts");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu):|band$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole)$)/.test(h.el) || here.has(h.el));
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu):|band$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el) || here.has(h.el));
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
@@ -474,6 +480,14 @@ export class Monitor {
     // (Part B2: the comet count beside them, while it fits, and its N.)
     const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}/${this.canvas.countShows()}/${this.filters.count}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
+  }
+  // (A2b) The terminal tracked here (shared comet.track, for this copy's space), or null.
+  tracked() { const t = trackOf(); return t && this.space && t.space === this.space.id ? t : null; }
+  untrack(cx) {
+    const t = this.tracked();
+    if (!t) return;
+    setShared(TRACK, null);
+    this.say(`Stopped tracking ${shown(t.label)}: every comet shows again (the mark stays)`, cx);
   }
   // A pane's Inspector shows over the map: when the owner clicked something, or i showed it.
   paneInsp() { return this.form === "pane" && this.inspShown(); }
@@ -864,6 +878,9 @@ export class Monitor {
       case "strip": return { text: `Elsewhere in ${space}: what's touched outside ${shown(this.nav.folder)}/, grouped by folder` };
       case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (${this.k("up")} or ${this.k("top")} shows them on the map)` };
       case "insp-close": return { text: "Hide the Inspector (the pick stays)", click: "hide it", key: this.k("escape") };
+      // (A2b) The tracking chip and its ✕.
+      case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
+      case "track-x": { const t = this.tracked(); return t ? { text: `Stop tracking ${shown(t.label)}: every comet shows again, ${space} stays marked`, click: "stop" } : null; }
       case "alerts": {
         const byId = procsById(pic), list = [...(pic?.alerts ?? [])].sort((a, b) => b.at - a.at);
         const n = pic?.unseen ?? 0, a = list[0];
@@ -928,6 +945,7 @@ export class Monitor {
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), places: p => { this.menuAt = p; },
+      track: this.tracked() ? { label: shown(this.tracked().label) } : null,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
       filters: this.space && this.state !== "remote" ? this.filters.bar() : null, chipsAt: right => { this.chipsRight = right; } }, this.act);
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
@@ -1124,6 +1142,9 @@ export class Monitor {
     // would be stranded).
     const tryKey = JSON.stringify(shared("comet.try") ?? null);
     if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
+    // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
+    const trackKey = JSON.stringify(this.tracked());
+    if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }
     const setAt = shared("comet.settings.at") ?? null;
     if (setAt !== this.settingsAt) { this.settingsAt = setAt; if (!checking()) cx.timer.after(0, cx => cx.spawn(async cx => this.readSettings(cx))); }
     // (B1) The mark moved: the copy follows it (after this render: it redraws every part).
