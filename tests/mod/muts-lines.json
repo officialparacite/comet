@@ -12,10 +12,10 @@
   ".w(L.w * z).h(L.h * z).child(part.tails ?? div()).child(part.world);"
  ],
  [
-  "L5 names with a text background again",
+  "L5 names with a text background again (replanted A2a)",
   "draw.js",
-  ".text_size(NAME * z)\n      .child(name);",
-  ".text_size(NAME * z)\n      .text_bg(TILE_BG).child(name);"
+  ".text_size(N.s)\n      .child(fit(shown(b.name), N.s, N.room));",
+  ".text_size(N.s)\n      .text_bg(TILE_BG).child(fit(shown(b.name), N.s, N.room));"
  ],
  [
   "L6 at its own size the circles under the tails",
@@ -78,10 +78,10 @@
   "const ts = n.s"
  ],
  [
-  "L16 a pill far out",
+  "L16 a pill far out (replanted A2a)",
   "draw.js",
-  "    if (!V.names) return null;\n    const c = touchColor(it);",
-  "    const c = touchColor(it);"
+  "  if (it.kind === \"file\" || it.kind === \"out\") {\n    const c = touchColor(it);",
+  "  if (it.kind === \"file\" || it.kind === \"out\") {\n    if (!V.names) return null;\n    const c = touchColor(it);"
  ],
  [
   "L17 the pill not kept inside the canvas",

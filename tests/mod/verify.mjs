@@ -27,12 +27,12 @@ const nq = (space, after, ...unfold) => ["next", "--space", space, ...(after == 
 const commas = n => { const s = String(n); let out = ""; for (let i = 0; i < s.length; i++) out += (i && (s.length - i) % 3 === 0 ? "," : "") + s[i]; return out; };
 const U = 1.25;
 const at = n => ({ x: opv(n, "left"), y: opv(n, "top"), w: opv(n, "w") ?? opv(n, "size"), h: opv(n, "h") ?? opv(n, "size") });
-// The box names among NODES at zoom Z (a name: text at 13 px times Z where layout L puts a box's name; no name has a
-// text background since the lines went over them, Dec 10 2026).
+// The box names among NODES at zoom Z (a name: text at 13 px times Z, 12 px at the least since the map zooms like a
+// map, where layout L puts a box's name; no name has a text background since the lines went over them, Dec 10 2026).
 const textOf12 = t => [...t].length * 12 * 0.6;
 const key3 = (x, y) => `${Number(x).toFixed(3)},${Number(y).toFixed(3)}`;
 const nameNodes = (nodes, L, z) => { const spots = new Set([...L.boxes, ...L.oboxes].map(b => key3((b.x + 14 * U) * z, (b.y + 14 * U) * z)));
-  return nodes.filter(n => n && typeof n !== "string" && has(n, "text_size") && Math.abs(opv(n, "text_size") - 13 * U * z) < 1e-9 && spots.has(key3(opv(n, "left"), opv(n, "top")))); };
+  return nodes.filter(n => n && typeof n !== "string" && has(n, "text_size") && Math.abs(opv(n, "text_size") - Math.max(13 * U * z, 12)) < 1e-9 && spots.has(key3(opv(n, "left"), opv(n, "top")))); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element");
   assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core");
   assert.deepEqual(w.h.tooltips ?? [], [], "no tooltips anywhere: the hint line says it"); };
@@ -203,20 +203,25 @@ const CAT = picture("scene-cat-read");
   for (const b of L.oboxes.filter(x => x.entry.score > 0)) assert(near(b.bar, Math.log1p(b.entry.score) / Math.log1p(outTop.entry.score), 1e-9), `${b.path}: against the busiest outside box`);
   pass("the scene: meters grow with how often (log scale), the busiest file full; outside boxes compared among themselves");
 
-  // Folded folders: a field of dots (dashed rows in one path), lit cells as small boxes, a count badge, a chevron.
+  // Folded folders: a field of dots like the grid's (the owner, Dec 10 ~05:00: "instead we can have dots in there like
+  // how grid looks"): the resting ones its 2.2 px dots in a faint tint of its color (dashed rows in one path), lit cells
+  // round in the color of who touched them, a count badge, a chevron.
   const target = L.cards.find(c => c.path === "target");
   assert.equal(target.kind, "folded");
   const field = L.fields.find(f => f.path === "target");
   assert.equal(field.dots, target.entry.cells.length > 0 ? Math.min(target.entry.cells.length, Math.floor(field.w / (12 * U)) * Math.floor(field.h / (12 * U))) : 0);
-  const dashed = t.all.filter(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").w === 5.6 * U);
+  const dashed = t.all.filter(n => n.kind === "path" && opv(n, "path").dash && opv(n, "path").w === 2.2 && !w.ancestors(n, t).every(a => S.idOf(a) !== "map-world"));
   assert(dashed.length >= 2, "a dashed path for each folded field");
+  assert(dashed.every(n => n.ops.find(o => o[0] === "path")[2] === w.mod.draw.FIELD_REST && near(opv(n, "path").dash[0], 2.2, 1e-9)), "the grid's dots, in a faint tint of its color");
   const tp = dashed.map(n => opv(n, "path")).find(p => p.calls.length === 2 * field.runs.length);
   assert(tp, "the field's rows are one path: a move and a line a row");
-  assert.equal(field.lit.length, target.entry.cells.filter(v => v > 0).length, "every lit cell is a small box");
+  assert.equal(field.lit.length, target.entry.cells.filter(v => v > 0).length, "every lit cell a dot");
+  const litDots = t.all.filter(n => field.lit.some(c => near(opv(n, "left"), c.x - opv(n, "size") / 2, 1e-6) && near(opv(n, "top"), c.y - opv(n, "size") / 2, 1e-6)) && opv(n, "bg") === field.color);
+  assert(litDots.length === field.lit.length && litDots.every(n => near(opv(n, "rounded"), opv(n, "size") / 2, 1e-9) && opv(n, "size") >= 2.2), `lit cells round, never squares (${litDots.length} of ${field.lit.length})`);
   const badge = t.all.find(n => text(n) === commas(target.count));
   assert(badge, "a badge with the count");
   assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/chevron.svg" && near(opv(n, "left"), target.x + 14 * U)), "a › before the name");
-  pass("the scene: folded folders (target, .git) as a dot field: dashed rows in one paint_path, lit cells as small boxes, a count badge, a › before the name");
+  pass("the scene: folded folders (target, .git) as a dot field like the grid's: its 2.2 px dots in a faint tint (dashed rows in one paint_path), lit cells round in their process's color, never squares, a count badge, a › before the name");
 
   // Outside: a dashed band under the frame, its title, the crossed-out eye with the hidden reads, the sensitive file red with a glow.
   const band = w.byId("band", t);
@@ -2048,10 +2053,12 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   pass("moving the canvas: the wheel moves it (⇧ sideways, a trackpad both ways, in Herdr's zoom), kept on the map; a drag (a press anywhere on the map, past 4 px) moves it with the pointer in GPUI's order (window observers only while pressed, a closed hand, the release's click picking nothing) and ends on a move with no button held; a press that hardly moves is a click; the empty canvas clears; the view follows a pick only when it would leave the view");
 }
 {
-  // What each zoom draws (DESIGN.md §3): text from 9 px only; names from about 55%, tags from 60%, counts and badges
-  // from about 65%; meters once they're a pixel tall; glows from 40%; a folded field's dots once they're 2 px (else
-  // a tinted box); far out the boxes plain tiles (no outline but the pick's); a folder's name kept at 9 px while its
-  // title strip holds it; a circle's core 8 px at the least, a trail's dots 1.2 px.
+  // What each zoom draws (DESIGN.md §3, and since the comets pass the map's zoom, contract.md Dec 10 ~02:25): text
+  // from 9 px only, and every name (a comet's pill, a folder's title, a file's) at 12 px at the least (READ), each
+  // only where it fits and covers no other: comets' names at every zoom, folders' titles where their strip holds
+  // the name, files' names where their box does; counts and badges from about 65%; meters once they're a pixel
+  // tall; glows from 40%; a folded field's dots once they're 2 px (else a tinted box); far out the boxes plain tiles
+  // (no outline but the pick's); a circle's core 8 px at the least, bigger by generation far out too.
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor(), cv = m.canvas, L = m.L, NAME = 13 * U;
   for (const z of [0.12, 0.2, 0.25, 0.3, 0.45, 0.56, 0.62, 0.7, 1, 2.5]) {
@@ -2062,10 +2069,34 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert(sizes.every(s => s >= 9 - 1e-9), `${z}: no text under 9 px (${Math.min(...sizes)})`);
     // (Up to 100% the whole map is in view: each detail is either drawn or not; closer in, only what's in view.)
     const whole = z <= 1, is = (what, drawn, cond) => { if (whole || drawn) assert.equal(drawn, cond, `${z}: ${what}`); };
-    const names = nameNodes(world_, L, z);
-    is("file names", names.length > 0, NAME * z >= 9);
+    const READ = w.mod.look.READ, rs = Math.max(NAME * z, READ), lab = w.mod.draw.labelsOf(L, cv.view());
+    const spots = new Set([...L.boxes, ...L.oboxes].map(b => key3((b.x + 14 * U) * z, (b.y + 14 * U) * z)));
+    const names = world_.filter(n => has(n, "text_size") && near(opv(n, "text_size"), rs, 1e-9) && spots.has(key3(opv(n, "left"), opv(n, "top"))));
+    // (A file's name where its box holds it, whole or 8 letters of it, at READ px at the least.)
+    const fitsIn = b => { const room = (b.w - 28 * U - (w.mod.look.DID_ICON[b.did] && 11 * U * z >= 9 ? 12 * U + 6 * U : 0)) * z;
+      return room >= Math.min(textOf12(w.mod.words.shown(b.name)) / 12 * rs, 8 * rs * 0.6) - 1e-9 && (b.h - 14 * U) * z >= rs * 1.25; };
+    is("file names", names.length > 0, [...L.boxes, ...L.oboxes].some(fitsIn));
+    assert(names.length === lab.names.size && names.every(n => near(opv(n, "text_size"), rs, 1e-9)), `${z}: files' names at ${rs} px, as placed`);
+    // (A name drawn whole, or 8 letters of it at the least with its …: never cut to a stub.)
+    const whole8 = (n, full) => [...text(n)].length >= Math.min([...full].length, 8);
+    for (const n of names) { const b = [...L.boxes, ...L.oboxes].find(b => near(opv(n, "left"), (b.x + 14 * U) * z, 1e-9) && near(opv(n, "top"), (b.y + 14 * U) * z, 1e-9));
+      assert(b && whole8(n, w.mod.words.shown(b.name)), `${z}: ${b?.path}'s name whole or 8 letters of it (${text(n)})`); }
+    for (const c of L.cards) { const tn = lab.titles.get(c.id) ? world_.find(n => has(n, "font_weight") && opv(n, "font_weight") === 700 && near(opv(n, "left"), lab.titles.get(c.id).x, 1e-9) && near(opv(n, "top"), lab.titles.get(c.id).y, 1e-9)) : null;
+      if (tn) assert(whole8(tn, w.mod.words.shown(c.name)), `${z}: ${c.path}'s title whole or 8 letters of it (${text(tn)})`); }
+    // (What was done, the icons, come back with the counts and badges, after the names.)
+    const ICONS = Object.values(w.mod.look.DID_ICON), icons = world_.filter(n => n.kind === "svg" && ICONS.includes(opv(n, "src")));
+    is("what was done, its icons", icons.length > 0, 11 * U * z >= 9);
     const tags = circles.filter(n => String(S.idOf(n) ?? "").startsWith("tag:"));
-    is("tags", tags.length > 0, 12 * U * z >= 9);
+    assert(tags.length > 0 && tags.length === lab.pills.size, `${z}: comets' names at every zoom (${tags.length} of ${L.circles.length})`);
+    const pillText = tags.flatMap(n => sub(n)).filter(n => has(n, "text_size") && !String(S.idOf(n) ?? "").includes(":"));
+    assert(pillText.length && pillText.every(n => opv(n, "text_size") >= READ - 1e-9), `${z}: comets' names never under ${READ} px`);
+    // (No name covers another: the pills, the titles and the files' names as placed.)
+    const rects = [...lab.pills.values(), ...[...lab.titles.values()].map(t => ({ x: t.x, y: t.y, w: Math.min(t.room, 3 * t.s * 0.6), h: t.s * 1.25 })),
+      ...[...lab.names].map(([id, n]) => { const b = L.boxes.find(x => x.id === id) ?? L.oboxes.find(x => x.id === id); return { x: (b.x + 14 * U) * z, y: (b.y + 14 * U) * z, w: Math.min(n.room, 3 * n.s * 0.6), h: n.s * 1.25 }; })];
+    for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i], b = rects[j];
+      assert(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), `${z}: two names overlap (${JSON.stringify([a, b])})`);
+    }
     const counts = all.filter(n => opv(n, "text_size") === 11 * U * z);
     is("counts and badges", counts.length > 0, 11 * U * z >= 9);
     const meterAt = (x, y) => world_.some(n => opv(n, "opacity") === 0.85 && near(opv(n, "h"), 3 * U * z, 1e-9) && near(opv(n, "left"), x * z, 1e-9) && near(opv(n, "top"), y * z, 1e-9));
@@ -2074,7 +2105,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     is("a box's meter", meterAt(aBox.x + 12 * U, aBox.y + aBox.h - 9 * U), 3 * U * z >= 1);
     const hot = L.boxes.find(b => b.hot), glows = world_.filter(n => String(opv(n, "bg")).endsWith("14") && near(opv(n, "left"), (hot.x - 5 * U) * z, 1e-9));
     is("glows", glows.length > 0, z >= 0.4);
-    const dots = world_.filter(n => n.kind === "path" && near(opv(n, "path").w, 7 * z, 1e-9));
+    const dots = world_.filter(n => n.kind === "path" && opv(n, "path").dash && near(opv(n, "path").w, 2.2, 1e-9));
     is("a folded field's dots", dots.length > 0, 7 * z >= 2);
     const boxes = L.boxes.map(b => w.byId(b.id, t)).filter(Boolean);
     assert.equal(boxes.length, L.boxes.length, `${z}: every box in view drawn`);
@@ -2093,13 +2124,16 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       if (el) assert.equal(el.kidsResolved.some(k => String(opv(k, "bg")) === w.mod.look.alpha(c.color, 0.06)), z >= 0.4, `${z}: ${c.pr.name}'s glow`);
     }
     const dir = w.byId("dir:src", t), title = world_.find(n => text(n) === "src" && has(n, "font_weight"));
-    const kept = NAME * z < 9 && 42 * U * z >= 1.3 * 9;
-    is("the folder's name", Boolean(title), NAME * z >= 9 || kept);
     const src = L.cards.find(c => c.path === "src");
-    if (title) assert(near(opv(title, "text_size"), NAME * z >= 9 ? NAME * z : 9, 1e-9)
-      && near(opv(title, "top"), NAME * z >= 9 ? (src.y + 12 * U) * z : src.y * z + (42 * U * z - 9 * 1.25) / 2, 1e-9), `${z}: at ${NAME * z >= 9 ? "the map's size" : "9 px, in its title strip's middle"}`);
+    is("the folder's name", Boolean(title), lab.titles.has(src.id));
+    if (whole) assert(lab.titles.has(src.id) || lab.pills.size > 0, `${z}: src's title where it fits`);
+    if (title) assert(near(opv(title, "text_size"), rs, 1e-9)
+      && near(opv(title, "top"), NAME * z >= READ ? (src.y + 12 * U) * z : src.y * z + Math.max(0, (42 * U * z - rs * 1.25) / 2), 1e-9), `${z}: at ${NAME * z >= READ ? "the map's size" : `${READ} px, in its title strip's middle`}`);
     const cores = L.circles.map(c => w.byId(`core:${c.id}`, t)).filter(Boolean);
     assert(cores.length && cores.every(n => opv(n, "size") >= 8 - 1e-9), `${z}: the circles' cores 8 px at the least`);
+    // (Far out a generation's size still shows: an agent's head bigger than what it ran.)
+    const g0 = L.circles.find(c => c.gen === 0 && w.byId(`core:${c.id}`, t)), g1 = L.circles.find(c => c.gen >= 1 && w.byId(`core:${c.id}`, t));
+    if (g0 && g1 && L.tries?.sizes !== false) assert(opv(w.byId(`core:${g0.id}`, t), "size") > opv(w.byId(`core:${g1.id}`, t), "size") + 1, `${z}: ${g0.pr.name}'s head bigger than ${g1.pr.name}'s`);
     // (The comets' tails: their bands follow the zoom; a launch arc 1 px wide at the least.)
     const tl = sub(w.byId("map-tails", t)), bands = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), arcs = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
     assert(bands.length && !world_.some(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to")), `${z}: the tails drawn, in their own layer`);
@@ -2140,8 +2174,13 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   walk(at100);
   const byId = id => nodes.find(n => S.idOf(n) === id);
   assert(L.boxes.every(b => byId(b.id)?.handlers.on_hover && byId(b.id).handlers.on_click && opv(byId(b.id), "left") === b.x), "at its own size: every box, with its handlers");
-  assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nameNodes(nodes, L, 1).length === L.boxes.length + L.oboxes.length, "its circles (with springs) and every name");
-  pass("what each zoom draws: no text under 9 px; names from about 55%, tags from 60%, counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined), folder names kept at 9 px while their strip holds them; circles' cores 8 px and trail lines 1.2 px wide at the least, no trail dots; the top bar, Inspector and hint line never zoom");
+  // (Every file's name, but where a comet's name pill covers it: the pill is placed first.)
+  const lab100 = w.mod.draw.labelsOf(L, w.mod.draw.AT_100), pills = [...lab100.pills.values()];
+  const under = b => { const nx = b.x + 14 * U, ny = b.y + 14 * U, nw = textOf12(w.mod.words.shown(b.name)) / 12 * 13 * U, nh = 13 * U * 1.25;
+    return pills.some(p => p.x - 6 < nx + nw && nx < p.x + p.w + 6 && p.y - 6 < ny + nh && ny < p.y + p.h + 6); };
+  assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nameNodes(nodes, L, 1).length === lab100.names.size
+    && [...L.boxes, ...L.oboxes].every(b => lab100.names.has(b.id) || under(b)), `its circles (with springs) and every name a comet's pill doesn't cover (${nameNodes(nodes, L, 1).length} drawn, ${lab100.names.size} placed, ${[...L.boxes, ...L.oboxes].filter(b => !lab100.names.has(b.id) && !under(b)).map(b => b.path)} left out)`);
+  pass("what each zoom draws: no text under 9 px, and every name at 12 px at the least, only where it fits and covers no other (comets' names at every zoom, then folders' titles, then files' names); counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined); circles' cores 8 px at the least and bigger by generation far out; no trail dots; the top bar, Inspector and hint line never zoom");
 }
 {
   // The dot grid (Matrix's: 26 px at 100%, #1d3026, 2.2 px dots): one path of dashed rows over the canvas, the
@@ -2171,16 +2210,96 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const e = Math.round(Math.min(cv.w, cv.h) * 0.18), boxOf = s => [opv(s, "left"), opv(s, "top"), opv(s, "w"), opv(s, "h")];
   assert.deepEqual(strips.map(boxOf), [[0, 0, cv.w, e], [0, cv.h - e, cv.w, e], [0, 0, e, cv.h], [cv.w - e, 0, e, cv.h]], "each 18% of the shorter side in, dark at its edge");
   assert.deepEqual(strips.map(s => s.ops.find(o => o[0] === "path")[2].angle), [180, 0, 90, 270], "the top dark at the top, the bottom at the bottom, the left at the left, the right at the right");
-  // Below the map: the grid and the edges first, then the map's layer, then the control.
+  // Below the map: the edges first, the grid over them (its dots show to every edge: the owner's "I want the entire
+  // screen in comet look like grid. But instead the dots are present only in a square"), then the map's layer, then the
+  // control.
   const kids = w.canvasNode().kidsResolved.map(k => S.idOf(k) ?? k.kind);
   assert.deepEqual(kids, ["path", "path", "path", "path", "path", "map-world", "map-zoom"], kids.join());
+  const order = w.canvasNode().kidsResolved.filter(k => k.kind === "path").map(k => opv(k, "path").dash ? "grid" : "edge");
+  assert.deepEqual(order, ["edge", "edge", "edge", "edge", "grid"], `the dots over the darker edges (${order})`);
+  // At every pan and zoom, off the map too, the dots reach every edge of the canvas: rows from the top to the bottom,
+  // each from the left edge to past the right one.
+  for (const v of [{ x: -5000, y: -3000, z: 0.1 }, { x: 37, y: 11, z: 4 }, { x: 20000, y: 9000, z: 0.5 }, { x: -200, y: 400, z: 1.7 }]) {
+    await setView(w, v);
+    const g = gridOf(), path = opv(g, "path"), p = path.dash[0] + path.dash[1], moves = path.calls.filter(k => k[0] === "move_to"), lines = path.calls.filter(k => k[0] === "line_to");
+    assert(moves.length && moves[0][2] < p && moves.at(-1)[2] >= cv.h - p && moves.every(k => k[1] <= p) && lines.every(k => k[1] >= cv.w), `${JSON.stringify(cv.v)}: the dots over the whole canvas`);
+    // (Each row a whole number of dots: its dashes start at its first dot.)
+    assert(lines.every((k, i) => near(((k[1] - moves[i][1]) / p) % 1, 0, 1e-6) || near(((k[1] - moves[i][1]) / p) % 1, 1, 1e-6)), "rows of whole dots");
+  }
   noErrors(w);
-  pass("the dot grid: one path of dashed 2.2 px dots in #1d3026 over the canvas, 26 px apart at 100%, thinned or filled in by twos (18 to 36 px apart), on the canvas's own spots so it moves and zooms with the map; the darker edges four straight gradients; the map's layer above them, the control on top");
+  pass("the dot grid: one path of dashed 2.2 px dots in #1d3026 over the canvas, 26 px apart at 100%, thinned or filled in by twos (18 to 36 px apart), on the canvas's own spots so it moves and zooms with the map, reaching every edge at every pan and zoom (rows of whole dots); the darker edges four straight gradients under the dots; the map's layer above them, the control on top");
+}
+{
+  // Moving dots (settings' grid_motion, off by default; the owner: "Option to animate the dots in setting like it's in
+  // space"): the grid in four interleaved quarters, each an id'd path whose opacity Herdr eases (a 500 ms transition)
+  // to the next of its levels every 2 s; one canvas draw per step and nothing else; no timer while the monitor is off
+  // screen, and back on screen it starts again; off again, the one still path.
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), cv = m.canvas, C = w.mod.canvas;
+  const quarters = () => w.canvasNode().kidsResolved.filter(k => String(S.idOf(k) ?? "").startsWith("map-grid-"));
+  // (The steps: the twinkle's step moving on, looked at every 250 ms.)
+  let stepCount = 0;
+  const was = { tw: cv.tw };
+  const watchTw = () => { if (cv.tw !== was.tw) { stepCount++; was.tw = cv.tw; } };
+  const stepsOver = async ms => { const n0 = stepCount; for (let t = 0; t < ms; t += 250) { await w.frame(250); watchTw(); } return stepCount - n0; };
+  assert(!quarters().length && w.canvasNode().kidsResolved.filter(k => k.kind === "path" && opv(k, "path").dash).length === 1, "off by default: one still path");
+  assert(await stepsOver(4000) === 0 && !cv.twinkling, "still dots: no step and no timer while idle");
+  w.core.settings.grid_motion = true;
+  S.setShared("comet.settings.at", Date.now());
+  await w.frame(50);
+  await w.frame(50);
+  let q = quarters();
+  assert.equal(q.length, 4, "on: four quarters");
+  const p = C.gridOf(cv.v).p;
+  for (const [g, n] of q.entries()) {
+    const path = opv(n, "path"), moves = path.calls.filter(k => k[0] === "move_to");
+    assert.equal(S.idOf(n), `map-grid-${g}`);
+    assert(near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], 2 * p, 1e-6), `quarter ${g}: every other dot`);
+    assert(moves.every((k, i) => !i || near(k[2] - moves[i - 1][2], 2 * p, 1e-6)), `quarter ${g}: every other row`);
+    const tr = n.ops.find(o => o[0] === "transition");
+    assert(tr && tr[1] === "opacity" && tr[2].duration === 500, `quarter ${g}: its opacity eased natively (${JSON.stringify(tr)})`);
+  }
+  // (Together the four are the still grid's dots: rows y0 and y0 + p, dots x0 and x0 + p.)
+  const ys = q.map(n => opv(n, "path").calls.find(k => k[0] === "move_to")[2]), xs = q.map(n => opv(n, "path").calls.find(k => k[0] === "move_to")[1]);
+  assert(near(ys[2] - ys[0], p, 1e-6) && near(ys[1], ys[0], 1e-9) && near(xs[1] - xs[0], p, 1e-6) && near(xs[3] - xs[2], p, 1e-6), "the four together: the whole grid");
+  const levels = () => quarters().map(n => opv(n, "opacity"));
+  const before = levels();
+  const n = await stepsOver(4000);
+  assert(n === 2, `a step each 2 s (${n} in 4 s)`);
+  assert.notDeepEqual(levels(), before, "the quarters' levels moved on");
+  // Off screen (the window hidden): the timer waiting ends without a step, nothing draws, and a draw while hidden (as
+  // any change of shared state can make) starts no timer; back on screen it starts again.
+  w.h.win = { ...(w.h.win ?? {}), visible: false };
+  assert.equal(await stepsOver(6000), 0, "off screen: no step");
+  assert(!cv.twinkling, "no timer waiting while off screen");
+  S.call(w.root, "event", cx => cv.redraw({ canvas: true }, cx));
+  await w.frame(10);
+  assert(!cv.twinkling, "a draw while off screen starts no timer");
+  w.h.win = { ...(w.h.win ?? {}), visible: true };
+  S.call(w.root, "event", cx => cv.redraw({ canvas: true }, cx));
+  await w.frame(10);
+  assert(cv.twinkling, "back on screen: the timer again");
+  // Off again: one still path, and the timer lets go.
+  w.core.settings.grid_motion = false;
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(50);
+  await w.frame(50);
+  assert(!quarters().length && w.canvasNode().kidsResolved.filter(k => k.kind === "path" && opv(k, "path").dash).length === 1, "off again: one still path");
+  await w.frame(2100);
+  watchTw();
+  assert(await stepsOver(4000) === 0 && !cv.twinkling, "off again: no step and no timer");
+  noErrors(w);
+  pass("moving dots (grid_motion): off by default (one still path, no draw while idle); on, four interleaved quarters (every other row and dot), each id'd, its opacity eased natively over 500 ms to its next level every 2 s, one canvas draw a step and nothing else; off screen no timer and no draw, back on screen it starts again; off again, the one still path");
 }
 {
   // Built for the view and half a view around it: parts past that aren't drawn at all; a move within it draws the
   // canvas alone (its layer moves); past it the map's parts are built again for the new place.
   const B = big();
+  // (A2a) A comet far from the rest: its whole trail among the last folder's last files, so a tail outside the region is
+  // there to be culled (every other tail of this picture crosses the whole map).
+  const lastFiles = B.files.filter(f => f.path.startsWith("dir11/") && f.did).map(f => f.path).slice(-4);
+  B.procs.push({ ...B.procs[2], id: `4799@${B.at - 9000}`, pid: 4799, name: "zig", agent: null, at: lastFiles.at(-1),
+    trail: lastFiles.map((p, j) => [p, B.at - (lastFiles.length - j) * 900]), files: lastFiles.map((p, j) => [p, 1, B.at - j * 1000]) });
   const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
   const m = w.monitor(), cv = m.canvas, L = m.L, name = v => v.constructor.name;
   const vw = cv.w / cv.v.z, vh = cv.h / cv.v.z, want = { x0: cv.v.x - vw / 2, y0: cv.v.y - vh / 2, x1: cv.v.x + 1.5 * vw, y1: cv.v.y + 1.5 * vh };
@@ -2207,9 +2326,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await wheelAt(w, { x: 100, y: 100 }, { x: 0, y: -0.4 * cv.h });
   assert(["CirclesPart", "MapPart", "WorldPart"].every(n => w.rendered.map(name).includes(n)), `past it: the map's parts again (${w.rendered.map(name)})`);
   check("moved down");
-  // (Every tail of this picture crosses each of these regions since the rest strip moved the frame: the count
-  // above is the culling's check.)
-  void tailsOut;
+  // (The far comet's tail outside the region at the top left: culled, the count above being the culling's check.)
+  const far = L.circles.find(c => c.pr.name === "zig");
+  assert(far?.tail && tailsOut >= 1, `a comet far from the rest: its tail outside the region culled (${tailsOut} of 2 checks had one out)`);
   noErrors(w);
   pass("the canvas builds the view and half a view around it (nothing past it); a move within that draws the canvas alone, past it the map's parts are built again");
 }
@@ -2329,10 +2448,12 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     noErrors(w);
   }
   {
-    // Far out (cores overlapping) with a pick: the picked circle on top; a crowded box (a circle without a tag).
+    // Far out (cores overlapping) with a pick: the picked circle on top; a crowded box (a circle without a tag); and
+    // with no pick far out, where heads overlap, the one drawn last found first (the muts-canvas survivor "circles found
+    // in draw order").
     const P2 = JSON.parse(JSON.stringify(FAM));
     for (const pr of P2.procs) if (pr.name === "git" || pr.name === "nvim") pr.at = "src/b.rs";
-    for (const [pic, z, pick] of [[FAM, 0.15, "kiro"], [FAM, 0.15, "nvim"], [P2, 1, null], [P2, 0.7, "git"]]) {
+    for (const [pic, z, pick] of [[FAM, 0.15, "kiro"], [FAM, 0.15, "nvim"], [P2, 1, null], [P2, 0.7, "git"], [P2, 0.12, null], [FAM, 0.1, null]]) {
       const w = await world({ pics: [pic], claim: false });
       const m = w.monitor(), cv = m.canvas;
       if (pick) S.call(w.root, "event", cx => m.select(`circle:${pic.procs.find(p => p.name === pick).id}`, cx));
@@ -2342,7 +2463,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
         if (x > cv.w - 260 && y > cv.h - 75) continue;
         assert.equal(cv.hit({ x, y })?.el ?? null, w.topAt({ x, y }, parts), `${z}${pick ? ` ${pick} picked` : ""}: at ${x},${y}`);
       }
-      if (pic === P2 && !pick) assert(!w.byId(`tag:${pic.procs.find(p => p.name === "git").id}`), "(git on a crowded box: no tag)");
+      if (pic === P2 && !pick && z === 1) assert(!w.byId(`tag:${pic.procs.find(p => p.name === "git").id}`), "(git on a crowded box: no tag)");
+      // (Heads overlapping with no pick: the sweep met a spot where two cores cover each other.)
+      if (!pick && z < 0.2) { const cs = m.L.circles.filter(c => w.byId(`core:${c.id}`)), q = c => c.r * w.mod.draw.headQ(c.r, cv.view().k);
+        assert(cs.some((a, i) => cs.some((b, j) => j > i && Math.abs(a.x - b.x) * z < q(a) + q(b) && Math.abs(a.y - b.y) * z < q(a) + q(b))), `${z}: (two heads overlap)`); }
       noErrors(w);
     }
   }
@@ -2715,15 +2839,16 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await w.hover("dir:a-folder-whose-name-is-much-longer-than-any-box-could-ever-show");
   p = pill();
   assert(p && text(p) === "a-folder-whose-name-is-much-longer-than-any-box-could-ever-show" && opv(p, "bg") === "#111c16", `a folder's full name in its own background (${text(p)})`);
-  // At the least zoom with names the pill's text is still readable (12 px at the least); far out, where names
-  // aren't drawn, no pill: the hint line still names the part.
+  // At the least zoom with names the pill's text is still readable (12 px at the least); far out too (the map zooms like
+  // a map: the mockup's far pane names the hovered box in its pill), and the hint line names the part.
   const zNames = 9 / (13 * U) + 0.001;
   await setView(w, { x: 0, y: 0, z: zNames });
   await w.hover(g.id);
   assert(pill() && opv(pill().kidsResolved[0], "text_size") >= 12 - 1e-9 && opv(pill(), "w") >= textOf12("b.rs"), "at the least zoom with names: a pill readable (12 px)");
   await setView(w, { x: 0, y: 0, z: 0.3 });
   await w.hover(g.id);
-  assert(!pill() && w.byId("map-light") && text(w.byId("hint-text")).startsWith("src/b.rs"), "far out: no pill, the hint line names the part");
+  assert(pill() && opv(pill().kidsResolved[0], "text_size") >= 12 - 1e-9 && text(pill()) === "b.rs" && w.byId("map-light") && text(w.byId("hint-text")).startsWith("src/b.rs"),
+    "far out: the pill names the part at 12 px, and so does the hint line");
   await w.leaveCanvas();
   noErrors(w);
   // A canvas narrower than the name: the pill kept inside it (moved in, cut only there); a move of the view draws it
@@ -2805,8 +2930,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       walk(w.byId("map-circles", t), 0, 0);
       for (const c of L.circles) assert(c.x >= 0 && c.y >= 0 && c.x <= L.w && c.y <= L.h, `${c.pr.name} inside`);
       const drawn = new Set(w.ids(x => x.startsWith("file:") || x.startsWith("out:"), t));
-      for (const b of [...L.boxes, ...L.oboxes].filter(b => drawn.has(b.id) && cv.view().names)) {
-        const n = t.all.find(x => has(x, "text_size") && near(opv(x, "text_size"), 13 * U * Z, 1e-9) && near(opv(x, "left"), (b.x + 14 * U) * Z) && near(opv(x, "top"), (b.y + 14 * U) * Z));
+      // (Every name drawn, where the map's names placed one: draw.js labelsOf, at 12 px at the least.)
+      const placed = w.mod.draw.labelsOf(L, cv.view()).names;
+      for (const b of [...L.boxes, ...L.oboxes].filter(b => drawn.has(b.id) && placed.has(b.id))) {
+        const n = t.all.find(x => has(x, "text_size") && near(opv(x, "text_size"), Math.max(13 * U * Z, 12), 1e-9) && near(opv(x, "left"), (b.x + 14 * U) * Z) && near(opv(x, "top"), (b.y + 14 * U) * Z));
         assert(n && [...text(n)].length * opv(n, "text_size") * 0.6 <= (b.w - 28 * U) * Z + 0.01, `${at}: ${b.path}'s name fits its box`);
       }
       // The control: its parts' widths, its gaps and its padding, inside the canvas with its margin.
@@ -2947,10 +3074,16 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const ct = m.L.trails.find(t => t.id === cargo.id);
   assert(ct && !ct.steps.length && ct.ties.length && ct.ties.at(-1).q.strip && ct.ties.at(-1).last, "cargo's trail: ties on the strip, to its circle there");
   // Hover, click: a folder on the strip goes into it, a file is picked (the Inspector), a circle picked.
+  assert(!w.byId("strip-name"), "(no name pill on the strip with nothing under the pointer or picked there)");
   await w.hover("else:src/fs");
   assert(text(w.byId("hint-text")).startsWith("src/fs/ · 2 touched files in it · written"), text(w.byId("hint-text")));
+  // (A2a) The strip's boxes get the name pill too, as the canvas's: the full name in its box's background, ringed, inside the strip.
+  const sp = w.byId("strip-name"), sb = S0.items.find(x => x.path === "src/fs");
+  assert(sp && text(sp) === "src/fs/" && opv(sp, "border_color") === "#9fc7aa" && opv(sp, "left") >= 0 && opv(sp, "left") + opv(sp, "w") <= S0.w
+    && near(opv(sp, "top") + opv(sp, "h") / 2, sb.y + sb.h / 2, 1e-6), `the strip's box under the pointer: its name pill (${sp && [text(sp), opv(sp, "border_color")]})`);
   assert(text(w.byId("hint-text")).endsWith("elsewhere in rift") && text(w.byId("comet-hint")).endsWith("click  go into it  l"), text(w.byId("comet-hint")));
   await w.hover("else:src/fs", false);
+  assert(!w.byId("strip-name"), "gone when the pointer leaves");
   await w.hover("else:src/main.rs");
   assert(text(w.byId("hint-text")).startsWith("src/main.rs · read") && text(w.byId("comet-hint")).includes("double-click  open in $EDITOR"), text(w.byId("comet-hint")));
   await w.hover("else:src/main.rs", false);
@@ -2958,6 +3091,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(m.sel === "else:src/main.rs" && text(w.byId("comet-inspector")).startsWith("main.rs") && text(w.byId("comet-inspector")).includes("whereelsewhere in rift"),
     "a click on a file of the strip picks it: the Inspector");
   assert.equal(opv(w.byId("else:src/main.rs"), "border_color"), "#e8efe9", "outlined");
+  // (A2a) The picked box's name pill, ringed white, while the pointer is on no other box of the strip.
+  await w.hover("else:src/main.rs", false);
+  assert(text(w.byId("strip-name")) === "src/main.rs" && opv(w.byId("strip-name"), "border_color") === "#e8efe9", "the picked box of the strip: its name pill, ringed white");
   await w.hover(`score:${cargo.id}`);
   assert(text(w.byId("hint-text")).startsWith("cargo (pid 4710)"), text(w.byId("hint-text")));
   await w.hover(`score:${cargo.id}`, false);

@@ -144,16 +144,16 @@
   "  if (!outsider && V.glows && !c.dim) kids.push("
  ],
  [
-  "heads not kept 8 px",
+  "heads not kept 8 px (replanted A2a)",
   "draw.js",
-  "q = Math.max(V.k, 8 / (2 * r)), Rq",
+  "q = headQ(r, V.k), Rq",
   "q = V.z, Rq"
  ],
  [
-  "no count in the pill",
+  "no count in the pill (replanted A2a)",
   "draw.js",
-  "    if (t.chip && chips) parts.push(",
-  "    if (false && t.chip && chips) parts.push("
+  "    if (t.chip) parts.push(",
+  "    if (false && t.chip) parts.push("
  ],
  [
   "names outside the family not dimmed",
@@ -204,10 +204,10 @@
   ""
  ],
  [
-  "a head's hit the old core's",
+  "a head's hit the old core's (replanted A2a)",
   "canvas.js",
-  "const r = c.r ?? 11 * U, half = r * Math.max(D.k, 8 / (2 * r)) / z;",
-  "const r = c.r ?? 11 * U, half = 11 * U * D.k / z;"
+  "const r = c.r ?? 11 * U, half = r * headQ(r, D.k) + 1e-6;",
+  "const r = c.r ?? 11 * U, half = 11 * U * D.k + 1e-6;"
  ],
  [
   "trail_style never read",

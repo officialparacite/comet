@@ -8,10 +8,10 @@ import { h_flex, v_flex } from "gpui-base";
 import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
   FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, touchColor, DID_ICON, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
-  TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, textW, fit, mix, alpha, num,
+  TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, mix, alpha, num,
 } from "./look.js";
 import { shown } from "./words.js";
-import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X } from "./comets.js";
+import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R } from "./comets.js";
 
 export const NAME = 13 * U;
 // The icon for what was done to a box (look.js DID_ICON), beside its name.
@@ -66,6 +66,99 @@ const meter = (x, y, w, frac, color, V = AT_100) => div().absolute().left(x * V.
 // own size puts it, or, kept at 9 px far out, in the strip's middle.
 const nameTop = (y, at, strip, s, V) => s <= NAME * V.z + 1e-9 ? (y + at) * V.z : y * V.z + Math.max(0, (strip * V.z - s * 1.25) / 2);
 
+// ---------------------------------------------------------------- map-style names
+
+// The map zooms like a map (the owner, Dec 10 2026 ~02:25: "when we zoom out the text gets bigger with less details";
+// memory zoom-canvases-like-a-map). A name never shrinks on screen below READ px: a comet's name pill keeps its 100%
+// size from 80% out, a folder's title and a file's name keep READ from 74% out. Far out fewer show, the most
+// important first: comets' names (agents and running ones first), then folders' titles (the project's, "outside",
+// each folder's, the shallower and bigger first), then files' names (the most recently touched first); each only
+// where it fits (a file's name in its box, a folder's title along its strip: the whole name, or 8 letters of it
+// with an ellipsis) and where it covers no name placed before it. Zooming in brings back the files' names, then
+// (V.small) their icons, counts and badges. Worked out once a layout, zoom and region: the world and the circles
+// parts both read it, and neither depends on the pick (the picked comet's name always shows, over the rest).
+const FIT_CHARS = 8, LABEL_PAD = 3, LCELL = 96;
+// A comet's name pill at zoom Z, in the layer's px ({x, y, w, h} and its scale ps): where comets.js placed it
+// beside its head, at the head's zoom, or far out at its own 100% size (its count chips' 10 px text at 9 at the least),
+// kept inside layout L's map as comets.js placed it.
+export function pillAt(c, z, L = null) {
+  const t = c.name, ps = Math.max(z, READ / t.s, t.chip || t.plus ? 9 / (10 * U) : 0), w = t.w * ps, h = t.h * ps;
+  let x = c.x * z + (t.x - c.x) * ps, y = c.y * z + (t.y - c.y) * ps;
+  if (L) { x = Math.max(0, Math.min(x, L.w * z - w)); y = Math.max(0, Math.min(y, L.h * z - h)); }
+  return { x, y, w, h, ps };
+}
+// A head's own scale at the view's K: far out the smallest heads keep 8 px across and bigger ones keep their size
+// over them (a generation's size still shows: Kiro 16 px, what it ran 11, theirs 8).
+export const headQ = (r, k) => Math.max(k, 8 / (2 * Math.min(r, HEAD_R[2])));
+// The size a folder's title or a file's name is drawn at, at zoom Z.
+const sizeAt = z => Math.max(NAME * z, READ);
+// Whether NAME fits in ROOM px at size S: whole, or FIT_CHARS letters of it.
+const fits = (name, s, room) => room >= Math.min(textW(name, s), FIT_CHARS * s * 0.6) - 1e-9;
+function spots() {
+  const cells = new Map();
+  const each = (r, fn) => {
+    for (let cx = Math.floor(r.x / LCELL); cx <= Math.floor((r.x + r.w) / LCELL); cx++)
+      for (let cy = Math.floor(r.y / LCELL); cy <= Math.floor((r.y + r.h) / LCELL); cy++) if (fn(cx * 65536 + cy) === false) return false;
+    return true;
+  };
+  return {
+    // R placed (with LABEL_PAD round it) unless it covers a name placed before it.
+    put(r) {
+      const q = { x: r.x - LABEL_PAD, y: r.y - LABEL_PAD, w: r.w + 2 * LABEL_PAD, h: r.h + 2 * LABEL_PAD };
+      const free = each(q, k => { for (const o of cells.get(k) ?? []) if (q.x < o.x + o.w && o.x < q.x + q.w && q.y < o.y + o.h && o.y < q.y + q.h) return false; });
+      if (free) each(q, k => { (cells.get(k) ?? cells.set(k, []).get(k)).push(q); });
+      return free;
+    },
+  };
+}
+let LABELS = null;
+/** The names a draw of layout L at view V shows: {pills: Map(circle id -> pillAt), frame, band: {s} or null,
+ *  titles: Map(folder id -> {s, x, y, room}), names: Map(box id -> {s, room}); places in the layer's px. */
+export function labelsOf(L, V) {
+  const z = V.z, r = V.region, key = r ? `${z}|${r.x0}|${r.y0}|${r.x1}|${r.y1}|${V.small}|${V.names}` : `${z}|all|${V.small}|${V.names}`;
+  if (LABELS && LABELS.L === L && LABELS.key === key) return LABELS.out;
+  const S = spots(), s = sizeAt(z), out = { L, pills: new Map(), frame: null, band: null, titles: new Map(), names: new Map() };
+  // Comets' names: agents and terminals' shells first, then by generation; running before ended, dim heads last.
+  const rank = c => (c.dim ? 2 : c.running ? 0 : 1) * 1000 + (c.gen ?? 1);
+  const comets = L.circles.filter(c => c.name && c.tag !== false && circleIn(c, V)).sort((a, b) => rank(a) - rank(b));
+  for (const c of comets) { const p = pillAt(c, z, L); if (S.put(p)) out.pills.set(c.id, p); }
+  // The project's folder (its path's width at the most: home() shortens it), then "outside".
+  const f = L.frame;
+  if (f && inR(V, f.x, f.y, f.w, FRAME_TITLE)) {
+    const room = (f.w - 2 * FRAME_IN) * z, text = shown(f.title);
+    if (fits(text, s, room) && S.put({ x: (f.x + FRAME_IN) * z, y: nameTop(f.y, 14 * U, FRAME_TITLE, s, V), w: Math.min(room, textW(text, s)), h: s * 1.25 })) out.frame = { s };
+  }
+  const b = L.band;
+  if (b && inR(V, b.x, b.y, b.w, b.h)) {
+    const w = textW("outside", s) + (V.small ? (26 * U + 10 * U) * z + textW(num(b.hidden), 12 * U * z) : 0);
+    if (w <= (b.w - 2 * FRAME_IN) * z && S.put({ x: (b.x + FRAME_IN) * z, y: b.y * z + nameTop(0, 10 * U, BAND_TITLE, s, V), w, h: s * 1.25 })) out.band = { s };
+  }
+  // Folders: the shallower first, then the bigger.
+  const cards = L.cards.filter(c => inR(V, c.x, c.y, c.w, c.h)).sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0) || b.w * b.h - a.w * a.h);
+  for (const c of cards) {
+    const folded = c.kind === "folded", chev = folded && V.names, badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? "+" : ""}` : null;
+    const bw = badge ? textW(badge, 11 * U) + 14 * U : 0, icon = c.did && DID_ICON[c.did] && V.small;
+    const x = (c.x + PAD + (chev ? 16 * U : 0)) * z, room = (c.w - 2 * PAD - (chev ? 16 * U : 0) - (bw ? bw + 8 * U : 0) - (icon ? ICON_S + 6 * U : 0)) * z;
+    const text = shown(c.name);
+    if (!fits(text, s, room)) continue;
+    const y = nameTop(c.y, 12 * U, TITLE, s, V);
+    if (S.put({ x, y, w: Math.min(room, textW(text, s)), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });
+  }
+  // Files: in their boxes (the name's top 14 px in, its line inside the box), the most recently touched first.
+  const files = [];
+  for (const list of [L.boxes, L.oboxes]) for (const x of list) {
+    if (!inR(V, x.x, x.y, x.w, x.h)) continue;
+    const icon = DID_ICON[x.did] && V.small, room = (x.w - 28 * U - (icon ? ICON_S + 6 * U : 0)) * z;
+    if (room < 3 * s * 0.6 || (x.h - 14 * U) * z < s * 1.25) continue;
+    const text = shown(x.name);
+    if (fits(text, s, room)) files.push({ x, room, w: Math.min(room, textW(text, s)) });
+  }
+  files.sort((a, b) => (b.x.s ?? 0) - (a.x.s ?? 0));
+  for (const { x, room, w } of files) if (S.put({ x: (x.x + 14 * U) * z, y: (x.y + 14 * U) * z, w, h: s * 1.25 })) out.names.set(x.id, { s, room });
+  LABELS = { L, key, out };
+  return out;
+}
+
 // ---------------------------------------------------------------- the map's layers
 
 function frameEl(L, V = AT_100) {
@@ -74,20 +167,20 @@ function frameEl(L, V = AT_100) {
     .border_color(FRAME_STROKE);
 }
 // The project's folder over the frame, while its title strip holds it readable (null: not drawn).
-function frameTitle(L, home, V = AT_100) {
-  const f = L.frame, s = V.label(NAME, FRAME_TITLE), z = V.z, room = (f.w - 2 * FRAME_IN) * z;
-  if (!s || !inR(V, f.x, f.y, f.w, FRAME_TITLE) || room < 3 * s * 0.6) return null;
+function frameTitle(L, home, V = AT_100, lab = labelsOf(L, V)) {
+  const f = L.frame, s = lab.frame?.s, z = V.z, room = (f.w - 2 * FRAME_IN) * z;
+  if (!s) return null;
   return div().absolute().left((f.x + FRAME_IN) * z).top(nameTop(f.y, 14 * U, FRAME_TITLE, s, V)).w(room).whitespace_nowrap().overflow_hidden()
     .text_size(s).font_weight(700).text_color(MUTED).child(fit(shown(home(f.title)), s, room));
 }
 
-function bandEl(L, act, V = AT_100) {
+function bandEl(L, act, V = AT_100, lab = labelsOf(L, V)) {
   const b = L.band, z = V.z;
   if (!inR(V, b.x, b.y, b.w, b.h)) return null;
   let el = div().absolute().left(b.x * z).top(b.y * z).w(b.w * z).h(b.h * z).rounded(14 * U * z).bg(BAND_BG).border(line(1.2 * U, V))
     .border_dashed().border_color(FRAME_STROKE);
   el = act ? el.id("band").on_hover((on, cx) => act.hover({ id: "band", kind: "band" }, 1, on, cx)) : el.id("band");
-  const s = V.label(NAME, BAND_TITLE);
+  const s = lab.band?.s;
   if (s) el = el.child(h_flex().absolute().left(FRAME_IN * z).top(nameTop(0, 10 * U, BAND_TITLE, s, V)).h(V.names ? 24 * U * z : s * 1.5).gap(10 * U * z).items_center()
     .child(div().text_size(s).font_weight(700).text_color(DIM).child("outside"))
     .when(V.small, r => r.child(svg(ICON.eyeOff).size(16 * U * z).text_color(DIM)).child(div().text_size(12 * U * z).text_color(DIM).child(num(b.hidden)))));
@@ -104,20 +197,19 @@ function cardEl(c, act, sel, V = AT_100) {
 // A folder's name (crossed out once deleted), its often-bar and (folded) its count badge: under the trails
 // (lightEl's pill shows the name under the pointer, or the picked one's, above them). The count as comet-core gives it: "100,000+" when it stopped counting, none when it didn't count.
 // Far out the name stays at 9 px while the folder's title strip holds it; the rest comes with closer zooms.
-function cardTop(c, V = AT_100) {
+function cardTop(c, V = AT_100, lab = null) {
   const out = [], folded = c.kind === "folded", color = touchColor(c) ?? DIM, z = V.z;
   const badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? "+" : ""}` : null, bw = badge ? textW(badge, 11 * U) + 14 * U : 0;
-  const s = V.label(NAME, TITLE), chev = folded && V.names;
-  const tx = (c.x + PAD + (chev ? 16 * U : 0)) * z, room = (c.w - 2 * PAD - (chev ? 16 * U : 0) - (bw ? bw + 8 * U : 0) - (c.did && V.names ? ICON_S + 6 * U : 0)) * z;
+  const T = lab?.titles.get(c.id), chev = folded && V.names;
   if (chev) out.push(svg(ICON.chevron).absolute().left((c.x + 14 * U) * z).top((c.y + 15 * U) * z).size(12 * U * z).text_color(MUTED));
-  if (s && room >= 3 * s * 0.6) {
-    const name = div().absolute().left(tx).top(nameTop(c.y, 12 * U, TITLE, s, V)).w(room).whitespace_nowrap().overflow_hidden()
-      .text_size(s).font_weight(700).text_color(MUTED).child(fit(shown(c.name), s, room));
+  if (T) {
+    const name = div().absolute().left(T.x).top(T.y).w(T.room).whitespace_nowrap().overflow_hidden()
+      .text_size(T.s).font_weight(700).text_color(MUTED).child(fit(shown(c.name), T.s, T.room));
     out.push(c.gone ? name.line_through().opacity(0.6) : name);
   }
   if (c.bar > 0 && V.meters) out.push(meter(c.x + PAD, c.y + 33 * U, c.w - 2 * PAD, c.bar, MUTED, V));
   // What was done in it, a small icon before its badge (or at its top right), in its color (who did it).
-  if (c.did && DID_ICON[c.did] && V.names) out.push(svg(DID_ICON[c.did]).absolute().left((c.x + c.w - PAD - (bw ? bw + 6 * U : 0) - ICON_S) * z)
+  if (c.did && DID_ICON[c.did] && V.small) out.push(svg(DID_ICON[c.did]).absolute().left((c.x + c.w - PAD - (bw ? bw + 6 * U : 0) - ICON_S) * z)
     .top((c.y + 12 * U + (20 * U - ICON_S) / 2) * z).size(ICON_S * z).text_color(color).opacity(0.5 + 0.5 * (c.s ?? 0)));
   if (badge) out.push(div().absolute().left((c.x + c.w - PAD - bw) * z).top((c.y + 12 * U) * z).w(bw * z).h(20 * U * z).rounded(10 * U * z)
     .bg(alpha(color, 0.12)).border(1).border_color(alpha(color, 0.5)).flex().items_center().justify_center()
@@ -125,20 +217,26 @@ function cardTop(c, V = AT_100) {
   return out;
 }
 
-// A folded folder's field: the dots as dashed rows in one path, the lit ones as small boxes (far out, where
-// the dots would be under 2 px, the field is a box tinted by how recently its files were touched).
+// A folded folder's field: dots like the canvas's dot grid, never squares (the owner, Dec 10 2026 ~05:00: "instead we
+// can have dots in there like how grid looks"): the resting ones the grid's 2.2 px dots in a faint tint of its color
+// (dashed rows in one path, as the grid's), the touched ones round, in the color of the process that touched them
+// last (FIELD_LIT px, from the grid's size up as the zoom allows), brighter while recent. Far out, where the dots would
+// crowd (DOT under 2 px), the field is a box tinted by how recently its files were touched.
+const GRID_DOT = 2.2, GRID_COLOR = "#1d3026", FIELD_REST = mix(GRID_COLOR, "#6f9a7e", 0.35), FIELD_LIT = 4.4;
+export { FIELD_REST, FIELD_LIT };
 function fieldEls(f, V = AT_100) {
   const z = V.z;
   const box = div().absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(8 * U * z).border(line(1.2 * U, V))
     .border_color(alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));
   if (!V.dots) return [box.bg(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)))];
-  const out = [box.bg(TILE_BG)], d = DOT * z;
+  const out = [box.bg(TILE_BG)], d = GRID_DOT, gap = Math.max(d, f.pitch * z - d);
   if (f.runs.length) {
-    let p = PathBuilder.stroke(d).dash_array([d, (f.pitch - DOT) * z]);
-    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z);
-    out.push(window.paint_path(p.build(), f.color).absolute().left(0).top(0).w("100%").h("100%").opacity(0.12));
+    let p = PathBuilder.stroke(d).dash_array([d, gap]);
+    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);
+    out.push(window.paint_path(p.build(), FIELD_REST).absolute().left(0).top(0).w("100%").h("100%"));
   }
-  for (const c of f.lit) out.push(div().absolute().left((c.x - DOT / 2) * z).top((c.y - DOT / 2) * z).size(d).rounded(1.5 * U * z).bg(f.color)
+  const ld = Math.max(d, Math.min(FIELD_LIT, DOT * z));
+  for (const c of f.lit) out.push(div().absolute().left(c.x * z - ld / 2).top(c.y * z - ld / 2).size(ld).rounded(ld / 2).bg(f.color)
     .opacity(Math.min(0.95, 0.15 + 0.8 * c.v)));
   return out;
 }
@@ -175,16 +273,15 @@ function boxEl(b, act, sel, V = AT_100) {
 // A box's name, meter, count and icon: under the trails (the lines go over them, and nothing hides a line: the
 // name under the pointer, or the picked one, comes above the lines in the light's pill, lightEl). Names where
 // they're readable; the meter once it's a pixel tall; the count where its figures are readable.
-function boxTop(b, V = AT_100) {
-  const out = [], c = b.sensitive ? RED : touchColor(b), z = V.z;
-  if (V.names) {
-    // What was done, a small icon at the top right in the box's color (who did it).
-    const icon = DID_ICON[b.did] ?? null;
-    if (icon) out.push(svg(icon).absolute().left((b.x + b.w - 14 * U - ICON_S) * z).top((b.y + 14 * U + (NAME * 1.25 - ICON_S) / 2) * z).size(ICON_S * z)
+function boxTop(b, V = AT_100, lab = null) {
+  const out = [], c = b.sensitive ? RED : touchColor(b), z = V.z, N = lab?.names.get(b.id);
+  // What was done, a small icon at the top right in the box's color (who did it), with the counts and badges.
+  const icon = V.small ? DID_ICON[b.did] ?? null : null;
+  if (icon) out.push(svg(icon).absolute().left((b.x + b.w - 14 * U - ICON_S) * z).top((b.y + 14 * U + (NAME * 1.25 - ICON_S) / 2) * z).size(ICON_S * z)
       .text_color(b.sensitive ? SENS_TEXT : c).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s));
-    const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = fit(shown(b.name), NAME, room);
-    let t = div().absolute().left((b.x + 14 * U) * z).top((b.y + 14 * U) * z).w(room * z).whitespace_nowrap().overflow_hidden().text_size(NAME * z)
-      .child(name);
+  if (N) {
+    let t = div().absolute().left((b.x + 14 * U) * z).top((b.y + 14 * U) * z).w(N.room).whitespace_nowrap().overflow_hidden().text_size(N.s)
+      .child(fit(shown(b.name), N.s, N.room));
     t = b.sensitive ? t.font_weight(600).text_color(SENS_TEXT) : c ? t.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s) : t.text_color(DIM);
     if (b.gone) t = t.line_through().opacity(0.6);
     out.push(t);
@@ -199,13 +296,10 @@ function boxTop(b, V = AT_100) {
   return out;
 }
 
-// A circle's name tag (layout px): above it, or below it for every other circle on one box (so neighbours'
-// tags don't cover each other); the picked one's a little further off. What the canvas's pointer finds too.
-export function tagRect(c, sel) {
-  if (c.name) return { x: c.name.x, y: c.name.y, w: c.name.w, h: c.name.h };
-  const pw = c.tagW ?? Math.min(textW(shown(c.pr.name), 12 * U) + 16 * U, 160 * U);
-  const top = c.below ? (sel ? 26 : 18) * U : -(sel ? 36 : 30) * U - 13 * U;
-  return { x: c.x - pw / 2 + (c.tagDx ?? 0), y: c.y + top, w: pw, h: 19 * U };
+// A comet's name pill (layout px) at zoom Z, as drawn (pillAt): where comets.js placed it, kept at its own size far out.
+export function tagRect(c, z = 1, L = null) {
+  const p = pillAt(c, z, L);
+  return { x: c.x + (p.x - c.x * z) / z, y: c.y + (p.y - c.y * z) / z, w: p.w / z, h: p.h / z };
 }
 // A circle: glows while it runs, dim when it has ended, its name on a tag above, a bubble with how many it
 // stands for. It moves by itself (springs, keyed by its id; none while the view zooms: V.springs); the few
@@ -217,9 +311,9 @@ const R = 40 * U;
 // (FAM: a Set, or null for all) dim; a dim head (`dim`, where shown comets came from) faint and without a tail.
 // Its name in a pill beside it (comets.js placed it), with its count (a fold of one name: rustc 12) and its own
 // files' "+N". It glides by itself (springs keyed by its id; none while the view zooms).
-function circleEl(c, act, sel, V = AT_100, fam = null) {
+function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
   // (Its scale: the view's, a head kept 8 px across at the least.)
-  const r = (c.r ?? 8 * U), z = V.z, q = Math.max(V.k, 8 / (2 * r)), Rq = R * V.k, color = c.color, run = c.running;
+  const r = (c.r ?? 8 * U), z = V.z, q = headQ(r, V.k), Rq = R * V.k, color = c.color, run = c.running;
   const lit = !fam || fam.has(c.id), op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);
   const k = (x, y, d) => div().absolute().left(Rq + (x - d / 2) * q).top(Rq + (y - d / 2) * q).size(d * q).rounded_full();
   const kids = [], outsider = Boolean(c.pr.outside);
@@ -232,18 +326,18 @@ function circleEl(c, act, sel, V = AT_100, fam = null) {
   if (!outsider) kids.push(k(-r * 0.25, -r * 0.25, r * 0.84).bg(mix(color, WHITE, 0.7)).opacity(op * 0.9));
   if (sel) kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(1, 2 * U * q)).border_color(WHITE));
   // (An ended comet among three or more on one file shows its name only while picked: layout.js `tag`.)
-  if ((c.tag !== false || sel) && V.tags && c.name) {
-    const t = c.name, nop = c.dim ? DIM_NAME : lit ? (run ? 1 : 0.55) : DIM_NAME;
-    const parts = [div().flex_none().whitespace_nowrap().overflow_hidden().text_size(t.s * z).font_weight(c.gen === 0 ? 700 : 600).text_color(color)
+  // (Its name where the map's names leave it room, labelsOf; the picked one's always. Far out at its own 100% size.)
+  const P = !c.name ? null : lab?.pills.get(c.id) ?? (sel || !lab && c.tag !== false ? pillAt(c, z, lab?.L) : null);
+  if (P) {
+    const t = c.name, ps = P.ps, nop = c.dim ? DIM_NAME : lit ? (run ? 1 : 0.55) : DIM_NAME;
+    const parts = [div().flex_none().whitespace_nowrap().overflow_hidden().text_size(t.s * ps).font_weight(c.gen === 0 ? 700 : 600).text_color(color)
       .child(fit(shown(c.pr.name), t.s, t.w - 2 * PILL_X - (t.chip ? t.chip + 4 * U : 0) - (t.plus ? t.plus + 4 * U : 0)))];
-    const chip = (id, w, text, bg, fg) => div().id(id).flex_none().w(w * z).h((t.h - 7 * U) * z).rounded((t.h - 7 * U) / 2 * z).bg(bg).flex().items_center()
-      .justify_center().text_size(10 * U * z).font_weight(700).text_color(fg).child(text);
-    // (The chips' 10 px text only where the zoom keeps it 9 px at the least.)
-    const chips = 10 * U * z >= 9 - 1e-9;
-    if (t.chip && chips) parts.push(chip(`count:${c.id}`, t.chip, num(c.count), alpha(color, 0.9), BG));
-    if (t.plus && chips) parts.push(chip(`own:${c.id}`, t.plus, `+${num(c.own.count)}`, alpha(color, 0.16), color));
-    kids.push(live(h_flex().absolute().left(Rq + (t.x - c.x) * z).top(Rq + (t.y - c.y) * z).w(t.w * z).h(t.h * z).px(PILL_X * z).gap(4 * U * z)
-      .items_center().rounded(t.h / 2 * z).bg(alpha(BG, 0.92)).border(1).border_color(alpha(color, 0.6 * nop)).opacity(nop).children(parts),
+    const chip = (id, w, text, bg, fg) => div().id(id).flex_none().w(w * ps).h((t.h - 7 * U) * ps).rounded((t.h - 7 * U) / 2 * ps).bg(bg).flex().items_center()
+      .justify_center().text_size(10 * U * ps).font_weight(700).text_color(fg).child(text);
+    if (t.chip) parts.push(chip(`count:${c.id}`, t.chip, num(c.count), alpha(color, 0.9), BG));
+    if (t.plus) parts.push(chip(`own:${c.id}`, t.plus, `+${num(c.own.count)}`, alpha(color, 0.16), color));
+    kids.push(live(h_flex().absolute().left(Rq + P.x - c.x * z).top(Rq + P.y - c.y * z).w(P.w).h(P.h).px(PILL_X * ps).gap(4 * U * ps)
+      .items_center().rounded(t.h / 2 * ps).bg(alpha(BG, 0.92)).border(1).border_color(alpha(color, 0.6 * nop)).opacity(nop).children(parts),
     me, 10, act, `tag:${c.id}`));
   }
   let el = div().id(c.id).absolute().left(c.x * z - Rq).top(c.y * z - Rq).size(2 * Rq);
@@ -286,7 +380,7 @@ const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
 export function mapContent(L, ui) {
   const { act = null, sel, home } = ui, V = ui.view ?? AT_100, z = V.z;
   paint(L);
-  const kids = [frameEl(L, V), frameTitle(L, home, V), bandEl(L, act, V)].filter(Boolean);
+  const lab = labelsOf(L, V), kids = [frameEl(L, V), frameTitle(L, home, V, lab), bandEl(L, act, V, lab)].filter(Boolean);
   const cards = L.cards.filter(c => inR(V, c.x, c.y, c.w, c.h)), boxes = L.boxes.filter(b => inR(V, b.x, b.y, b.w, b.h));
   const oboxes = L.oboxes.filter(b => inR(V, b.x, b.y, b.w, b.h));
   for (const c of cards) kids.push(cardEl(c, act, c.id === sel, V));
@@ -305,9 +399,9 @@ export function mapContent(L, ui) {
       .border_color(TILE_STROKE).flex().items_center().justify_center().text_size(NAME * z).text_color(DIM).child(V.names ? `+${num(x.count)} more` : "");
     kids.push(act ? el.id(x.id).on_hover((on, cx) => act.hover(x, 2, on, cx)) : el.id(x.id));
   }
-  for (const c of cards) kids.push(...cardTop(c, V));
-  for (const b of boxes) kids.push(...boxTop(b, V));
-  for (const b of oboxes) kids.push(...boxTop(b, V));
+  for (const c of cards) kids.push(...cardTop(c, V, lab));
+  for (const b of boxes) kids.push(...boxTop(b, V, lab));
+  for (const b of oboxes) kids.push(...boxTop(b, V, lab));
   // (The comets' tails are their own part, over every name, meter, count and icon: tailsContent.)
   // (Drawn at its own size, as the map was before the canvas: the circles too.)
   if (!ui.view) kids.push(tailsContent(L, ui), circlesContent(L, ui));
@@ -317,8 +411,9 @@ export function mapContent(L, ui) {
 export function circlesContent(L, ui) {
   const { act = null } = ui, V = ui.view ?? AT_100, z = V.z, kids = [];
   const picked = ui.sel?.startsWith?.("circle:") ? ui.sel.slice(7) : null, fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? picked);
-  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam));
-  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam));
+  const lab = labelsOf(L, V);
+  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab));
+  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab));
   return div().id("map-circles").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // The parts the light outlines and names: boxes and folders.
@@ -333,15 +428,12 @@ export const PILL_MIN = 12, PILL_PAD = 6 * U;
 export function nameAt(it, V) {
   const z = V.z;
   if (it.kind === "file" || it.kind === "out") {
-    if (!V.names) return null;
     const c = touchColor(it);
     return { x: (it.x + 14 * U) * z, y: (it.y + 14 * U) * z, s: NAME * z, text: shown(it.name),
       bg: it.sensitive ? SENS_BG : it.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * it.s) : TILE_BG),
       color: it.sensitive ? SENS_TEXT : c ? FG : MUTED, weight: it.sensitive ? 600 : 500 };
   }
-  const s = V.label(NAME, TITLE);
-  if (!s) return null;
-  const chev = it.kind === "folded" && V.names;
+  const s = sizeAt(z), chev = it.kind === "folded" && V.names;
   return { x: (it.x + PAD + (chev ? 16 * U : 0)) * z, y: nameTop(it.y, 12 * U, TITLE, s, V), s, text: shown(it.name), bg: CARD_BG, color: MUTED, weight: 700 };
 }
 // Part IT's full name in a pill over the lines (not cut to its box), its text where the name's is, in its box's own
@@ -838,6 +930,20 @@ export function stripEl(S, ui) {
   // The round dots the trails left on its boxes, and the trails' ties to the canvas (canvas.js tieEls: a nested view of
   // their own, ui.ties, which moves with the canvas's view).
   if (ui.ties) kids.push(ui.ties);
+  // The name pill, as the canvas's (lightEl): the box under the pointer (ui.hot), else the picked one, its full name
+  // over the lines in its own background, ringed (white for the pick), kept inside the strip (which clips).
+  const pb = S.items.find(b => b.id === ui.hot) ?? (ui.hot ? null : S.items.find(b => b.id === sel));
+  if (pb) {
+    const ts = 12 * U, h = ts * 1.25 + 6 * U, room = Math.max(4 * PILL_PAD, S.w - 8);
+    let text = shown(pb.folder ? `${pb.name}/` : pb.name), wd = textW(text, ts) + 2 * PILL_PAD;
+    if (wd > room) { text = fit(text, ts, room - 2 * PILL_PAD); wd = room; }
+    const x = Math.max(4, Math.min(pb.x + 10 * U - PILL_PAD, S.w - 4 - wd)), y = Math.max(0, Math.min(pb.y + pb.h / 2 - h / 2, S.h - h));
+    const c = touchColor(pb), bg = pb.sensitive ? SENS_BG : pb.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * pb.s) : TILE_BG);
+    let t = div().whitespace_nowrap().overflow_hidden().text_size(ts).font_weight(pb.sensitive ? 600 : 500).text_color(pb.sensitive ? SENS_TEXT : c ? FG : MUTED).child(text);
+    if (pb.gone) t = t.line_through();
+    kids.push(h_flex().id("strip-name").absolute().left(x).top(y).w(wd).h(h).px(PILL_PAD).items_center().rounded(h / 2).bg(bg).border(1)
+      .border_color(ui.hot ? (pb.sensitive ? SENS_TEXT : MUTED) : WHITE).child(t));
+  }
   // Its circles: small, glowing while they run, dim when ended, a ring round the picked one (no tags: the hint line names them).
   for (const c of S.circles) {
     const picked = sel === `circle:${c.id}`, me = { ...c, id: `circle:${c.id}`, kind: "circle" }, d = 14 * U;

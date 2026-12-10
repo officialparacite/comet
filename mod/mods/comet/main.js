@@ -235,6 +235,7 @@ export class Monitor {
     const relay = this.pic && ["box_life_s", "places", "rank"].some(k => JSON.parse(before)[k] !== this.filters.settings[k]);
     if (relay) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
     if (style !== this.trailStyle) { this.trailStyle = style; this.canvas.redraw({ comets: true }, cx); }
+    if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);
   }
   // The loop for the space shown, when there's one to ask for and none runs for this generation.
   startLoop(cx) {
@@ -408,8 +409,8 @@ export class Monitor {
   prune() {
     const L = this.L, S = L?.strip;
     if (this.sel && !this.find(this.sel)) this.sel = null;
-    // (Name tags are drawn only where the zoom makes them readable.)
-    const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);
+    // (Name tags are drawn where the map's names leave them room: draw.js labelsOf.)
+    const tagged = c => this.canvas.tagged(c, this.sel);
     const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`]),
       ...L.more.map(x => x.id), "band"] : []);
     if (S) { for (const x of S.items) here.add(x.id); for (const c of S.circles) here.add(`score:${c.id}`); if (S.more) here.add(S.more.id); here.add("strip"); }
@@ -814,6 +815,9 @@ export class Monitor {
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
+    // (A2a) The strip's box under the pointer gets its name pill: the strip drawn again when that box changes.
+    const hot = top?.it?.kind === "else" && this.L?.strip?.items.some(b => b.id === top.it.id) ? top.it.id : null;
+    if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
   showHint(force) {
@@ -919,7 +923,11 @@ export class Monitor {
     });
     return el;
   }
-  drawMap(_cx, part) {
+  // (Moving dots: settings' grid_motion, off by default; the monitor off screen: its window hidden, a pane's tab not shown.)
+  motion() { return this.filters?.settings?.grid_motion === true; }
+  offScreen() { return hostWindow()?.visible === false || !this.nav.onScreen(); }
+  drawMap(cx, part) {
+    this.canvas.twinkle(cx);
     const L = this.L;
     let body = null;
     // (No mark: only the dot grid.)
@@ -945,7 +953,7 @@ export class Monitor {
   drawStrip(_cx) {
     const S = this.L?.strip;
     if (!S) return div().id("comet-strip-none").w_full().h(0);
-    return stripEl(S, { act: this.act, sel: this.sel, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails });
+    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails });
   }
   drawTies(_cx) {
     const S = this.L?.strip;

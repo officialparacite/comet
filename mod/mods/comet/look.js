@@ -73,6 +73,9 @@ export const GRIP_W = 40;
 
 // About how wide some text is: JetBrains Mono's glyphs are 0.6 em.
 export const textW = (s, size) => [...String(s ?? "")].length * size * 0.6;
+// The least size a name on the map is drawn at, on screen (Herdr's px, before the window's own zoom): the map zooms
+// like a map (the owner, Dec 10 2026 ~02:25), so a name far out keeps this size and fewer names show (draw.js labelsOf).
+export const READ = 12;
 // Text cut to fit W px at SIZE, with an ellipsis: the hint line has it whole.
 export function fit(s, size, w) {
   const chars = [...String(s ?? "")], room = Math.floor(w / (size * 0.6));

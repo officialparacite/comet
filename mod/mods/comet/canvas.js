@@ -26,12 +26,13 @@ import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
-import { NAME, tagRect, lightEl, paint, nestWidths } from "./draw.js";
+import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ } from "./draw.js";
 import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
 
 // How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
 export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;
-// Text under 9 px (Herdr's px, before the window's own zoom) isn't drawn (DESIGN.md §3).
+// The detail levels (names: boxes drawn as boxes, not tiles; small: icons, counts, badges) come where their own size is 9
+// px (Herdr's px, before the window's own zoom); names themselves keep READ px at the least (draw.js labelsOf).
 export const MIN_TEXT = 9;
 // A circle keeps at least an 8 px core (22 px at 100%), so a busy process shows at every zoom.
 export const KMIN = 8 / (22 * U);
@@ -140,7 +141,7 @@ const holds = (r, s) => Boolean(r) && s.x0 >= r.x0 - 0.01 && s.y0 >= r.y0 - 0.01
 export function detail(z, region = null, springs = true) {
   const text = size => size * z >= MIN_TEXT - 1e-9, k = Math.max(z, KMIN);
   return {
-    z, k, region, springs, names: text(NAME), tags: text(12 * U), small: text(11 * U), bubble: 10 * U * k >= MIN_TEXT - 1e-9,
+    z, k, region, springs, names: text(NAME), tags: true, small: text(11 * U), bubble: 10 * U * k >= MIN_TEXT - 1e-9,
     meters: 3 * U * z >= 1 - 1e-9, glows: z >= 0.4 - 1e-9, dots: DOT * z >= 2 - 1e-9,
     label: (size, strip) => text(size) ? size * z : strip * z >= 1.3 * MIN_TEXT ? MIN_TEXT : null,
   };
@@ -154,12 +155,31 @@ export function gridOf(v) {
   for (let i = 0; i < 24 && s * v.z >= GRID_MAX; i++) s /= 2;
   return { s, p: s * v.z };
 }
-export function gridEl(v, w, h) {
+// Moving dots (settings' grid_motion, off by default; the owner: "like it's in space"), a slow twinkle that costs
+// almost nothing: the grid in TWINKLE interleaved quarters (every other row, every other dot), each its own path with
+// an id whose opacity Herdr eases natively toward a new target (a transition of TWINKLE_FADE) that a timer sets every
+// TWINKLE_MS; no JavaScript between, and no timer at all while the monitor isn't on screen (Canvas.twinkle). Herdr
+// paints window frames only while a fade runs (a quarter of the time), none between. TW: the timer's step (null:
+// still dots, the one path).
+export const TWINKLE = 4, TWINKLE_MS = 2000, TWINKLE_FADE = 500, TWINKLE_O = [1, 0.4, 0.75, 0.25];
+export function gridEl(v, w, h, tw = null) {
   const { s, p } = gridOf(v), d = GRID_DOT;
   const x0 = (Math.ceil(v.x / s) * s - v.x) * v.z, y0 = (Math.ceil(v.y / s) * s - v.y) * v.z;
-  let path = PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;
-  for (let y = y0; y <= h + d / 2; y += p, rows++) path = path.move_to(x0 - d / 2, y).line_to(w + d, y);
-  return (rows ? window.paint_path(path.build(), GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);
+  // (Each row a whole number of dots long, so a row's dashes start where its first dot is, whatever came before.)
+  const row = (path, x, y, step) => path.move_to(x - d / 2, y).line_to(x - d / 2 + Math.max(1, Math.ceil((w + d - x + d / 2) / step)) * step, y);
+  if (tw == null) {
+    let path = PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;
+    for (let y = y0; y <= h + d / 2; y += p, rows++) path = row(path, x0, y, p);
+    return (rows ? window.paint_path(path.build(), GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);
+  }
+  const out = [];
+  for (let g = 0; g < TWINKLE; g++) {
+    let path = PathBuilder.stroke(d).dash_array([d, 2 * p - d]), rows = 0;
+    for (let y = y0 + (g >> 1) * p; y <= h + d / 2; y += 2 * p, rows++) path = row(path, x0 + (g & 1) * p, y, 2 * p);
+    if (rows) out.push(window.paint_path(path.build(), GRID_COLOR).id(`map-grid-${g}`).absolute().left(0).top(0).w(w).h(h)
+      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition("opacity", { duration: TWINKLE_FADE, easing: "ease-in-out" }));
+  }
+  return out;
 }
 // The darker edges: four strips, each a straight gradient from dark at the edge to clear.
 export function edgesEl(w, h) {
@@ -213,6 +233,22 @@ export class Canvas {
     // folder's files coming in, a level of the nesting opening) is fitted again; null once he has.
     this.fitted = null;
     this.act = { hover: m.act.hover, press: m.act.press, button: (id, cx) => this.button(id, cx) };
+    // (Moving dots) the twinkle's step, and whether its timer waits.
+    this.tw = 0;
+    this.twinkling = false;
+  }
+  // The canvas drawn (MapPart's render) with moving dots on: the next step in TWINKLE_MS, one timer at a time, and only
+  // while the monitor is on screen (its window shown; a pane, its tab shown): off screen the timer ends without a draw,
+  // and the next draw back on screen starts it again.
+  twinkle(cx) {
+    if (this.twinkling || !cx?.timer || !this.m.motion?.() || this.m.closed || this.m.offScreen?.()) return;
+    this.twinkling = true;
+    cx.timer.after(TWINKLE_MS, cx => {
+      this.twinkling = false;
+      if (this.m.closed || !this.m.motion?.() || this.m.offScreen?.()) return;
+      this.tw = (this.tw + 1) % TWINKLE_O.length;
+      this.redraw({ canvas: true }, cx);
+    });
   }
   storeNow() { const id = this.m.space?.id; return id ? `comet.view.${id}.${this.form}` : null; }
 
@@ -396,8 +432,9 @@ export class Canvas {
   }
   // What the map's parts are drawn at now (draw.js).
   view() { return detail(this.v.z, this.region, !this.zooming); }
-  // Whether circles' name tags are drawn at this zoom (the monitor forgets a tag under the pointer that isn't).
-  tags() { return detail(this.v.z).tags; }
+  // Whether circle C's name pill is drawn at this view (the monitor forgets a tag under the pointer that isn't):
+  // where the map's names leave it room (draw.js labelsOf), and the picked one's always.
+  tagged(c, sel) { const L = this.m.L; return Boolean(L && c?.name) && (sel === `circle:${c.id}` || labelsOf(L, this.view()).pills.has(c.id)); }
 
   // ---------------------------------------------------------------- what's under the pointer
 
@@ -426,18 +463,18 @@ export class Canvas {
   hit(p) {
     const L = this.m.L, ix = this.index;
     if (!L || !ix || !p || this.covered(p)) return null;
-    const z = this.v.z, X = this.v.x + p.x / z, Y = this.v.y + p.y / z, D = detail(z);
+    const z = this.v.z, X = this.v.x + p.x / z, Y = this.v.y + p.y / z, D = detail(z), lab = labelsOf(L, this.view()), lx = X * z, ly = Y * z;
     const sel = this.m.sel, picked = sel?.startsWith?.("circle:") ? sel.slice(7) : null;
     const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];
     for (const { c, item } of order) {
       // (A head's square: its radius at its scale, 8 px across at the least: draw.js circleEl.)
-      const r = c.r ?? 11 * U, half = r * Math.max(D.k, 8 / (2 * r)) / z;
+      // (In the canvas's px, as drawn: its edge belongs to it.)
+      const r = c.r ?? 11 * U, half = r * headQ(r, D.k) + 1e-6;
       const isSel = c.id === picked;
-      if (D.tags && (c.tag !== false || isSel)) {
-        const t = tagRect(c, isSel);
-        if (X >= t.x && X <= t.x + t.w && Y >= t.y && Y <= t.y + t.h) return { el: `tag:${c.id}`, item, depth: 10, click: true };
-      }
-      if (Math.abs(X - c.x) <= half && Math.abs(Y - c.y) <= half) return { el: `core:${c.id}`, item, depth: 10, click: true };
+      // (Its name pill where the map's names drew it: draw.js labelsOf; the picked one's always.)
+      const t = !c.name ? null : lab.pills.get(c.id) ?? (isSel ? pillAt(c, z, L) : null);
+      if (t && lx >= t.x && lx <= t.x + t.w && ly >= t.y && ly <= t.y + t.h) return { el: `tag:${c.id}`, item, depth: 10, click: true };
+      if (Math.abs(lx - c.x * z) <= half && Math.abs(ly - c.y * z) <= half) return { el: `core:${c.id}`, item, depth: 10, click: true };
     }
     const list = ix.cells.get(cellKey(Math.floor(X / CELL), Math.floor(Y / CELL)));
     if (list) for (let i = list.length - 1; i >= 0; i--) {
@@ -602,7 +639,8 @@ export class Canvas {
       .on_pinch((e, cx) => this.pinch(e, cx));
     if (this.drag) el = el.on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
     if (this.drag?.moving) el = el.cursor_grabbing();
-    if (w > 0 && h > 0) el = el.child(gridEl(v, w, h)).children(edgesEl(w, h));
+    // (The darker edges under the dots: the dots show to every edge of the canvas, the owner's "entire screen".)
+    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); }
     if (L && part?.world) {
       let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);
       // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's
