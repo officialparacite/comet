@@ -7327,4 +7327,96 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   pass("(merge 4, review 3) a preset that differs only in Try switches runs no comet-core command and clears a preset's words from before (Default applied only in part), its Try switches set; a problem comet-core itself gave stays, since nothing asked it again");
 }
 
+// ---- (merge 5) the parts together: RX2's too-slow refusal (rx.js's budget, filter.js visible()'s hook) with fix 2's
+// ---- filters that follow the mark, follow (A2c) and the comet count (B2): a refusal is never kept and stays on its own
+// ---- space, each space's last good pattern its own; after a moved mark the hook falls back to no search ----
+{
+  const { rx: X, view: V } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id;
+  // FAM with a command line at comet-core's cap (4,000 characters), so a pattern can be too slow on these texts. (Texts
+  // of their own: rx.js keeps the ones it refused as too slow while the copy runs, and every world here shares it.)
+  const unit = "--crate-name miette_derive --edition=2018 /Users/owner/.cargo/registry/src/index.crates.io-6f17d22bba15001f/miette-derive-5.10.0/src/lib.rs ";
+  const long = unit.repeat(Math.ceil(4000 / unit.length)).slice(0, 4000), LONG = "4800@1796731729000";
+  const GOOD = "(?:[a-z]{0,20}[^a-y]){6}", SLOW1 = GOOD + "$", SLOW2 = "(?:[a-y]{0,20}[^a-z]){6}$", B = "^(nvim|claude)$";
+  let seq = FAM.seq;
+  // (cargo the busiest, then nvim; the long line a rustc of its own.)
+  const series = () => {
+    const p = JSON.parse(JSON.stringify(FAM)), P = n => p.procs.find(x => x.name === n);
+    p.seq = ++seq;
+    p.procs.push({ ...JSON.parse(JSON.stringify(P("rustc"))), id: LONG, pid: 4800, argv: long.split(" "), parent: null });
+    P("cargo").last30.read[29] = 40; P("nvim").last30.read[29] = 30;
+    return p;
+  };
+  const ALL = series().procs.map(pr => pr.id).sort();
+  const want = t => { const re = X.compile(t, true); return series().procs.filter(pr => re.test(pr.name) || re.test(V.cmdline(pr))).map(pr => pr.id).sort(); };
+  assert.deepEqual(want(GOOD), ["4700@1796731729000/kiro/bash/cargo", LONG].sort(), "(GOOD: cargo and the long line)");
+  const alerted = new Set((FAM.alerts ?? []).map(a => a.proc));
+  const w = await world({ spaces: [riftSpace(), API2()], pics: [series()], whole: false,
+    shared: { [`comet.place.${RID}`]: { whole: true, find: GOOD }, "comet.place.sp2": { whole: true, find: B } } });
+  await w.frame(600);
+  const m = w.monitor(), F = m.filters, RED = w.mod.look.RED, place = id => w.h.shared.get(`comet.place.${id}`) ?? {};
+  const move = async (space, at) => { S.setShared("comet.mark", { space, at }); await w.frame(); await w.frame(10); w.core.push(series()); await w.frame(); await w.frame(600); assert.equal(m.space?.id, space, `(the copy on ${space})`); };
+  const shown = () => [...(F.last?.procs ?? [])].filter(id => !alerted.has(id)).sort();
+  const drawn = () => m.L.circles.filter(c => !c.dim && !alerted.has(c.pr?.id)).map(c => c.pr.id).sort();
+  const red = () => opv(w.byId("top-find"), "border_color") === RED;
+  const look = (t, where) => {
+    assert.deepEqual([F.find, F.good, F.bad(), red(), shown(), drawn()], [t, t, false, false, want(t), want(t)], `${where}: its own pattern, good, drawn (${JSON.stringify([F.find, F.good, shown()])})`);
+  };
+  look(GOOD, "rift");
+  // Too slow as it's typed: the bar red, the reason on the hint line, rift's last good one in use.
+  await w.key("f", { key_char: "f" });
+  await w.key("$", { key_char: "$" });
+  assert.deepEqual([F.find, F.good, F.bad(), V.pattern(SLOW1).slow, red(), shown(), drawn()], [SLOW1, GOOD, true, true, true, want(GOOD), want(GOOD)], "rift: too slow, its last good one in use");
+  assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW1} \u00b7 ${X.TOO_SLOW} \u00b7 the map keeps the last good one (${GOOD})`, "rift's hint");
+  // The mark moves while it's typed: api's own pattern, not red, nothing of rift's refusal; rift's place keeps its last
+  // good one, never the refused one.
+  await move("sp2", 5);
+  look(B, "api");
+  assert(!F.typing, "the typing ended with the move");
+  assert.deepEqual([place(RID).find, place("sp2").find], [GOOD, B], "the places: rift's last good one (not the refused one), api's own");
+  await w.key("f", { key_char: "f" });
+  assert(text(w.byId("hint-text")).startsWith("Searching names and command lines"), `api's hint: ${text(w.byId("hint-text"))}`);
+  await w.key("escape");
+  // Back on rift: its own last good one, not red.
+  await move(RID, 6);
+  look(GOOD, "rift again");
+  // A kept pattern that's too slow on rift's texts (an older copy's), the mark coming from api: the hook falls back to
+  // no search, never api's pattern (the visible set it was made with went with the move): every comet, the bar red,
+  // the hint saying the map shows every process; a save keeps no refused text.
+  await move("sp2", 7);
+  look(B, "api again");
+  S.setShared(`comet.place.${RID}`, { whole: true, find: SLOW2 });
+  await move(RID, 8);
+  assert.deepEqual([F.find, F.good, F.bad(), V.pattern(SLOW2).slow, F.bar().matches, red()], [SLOW2, "", true, true, null, true], `rift after the move: too slow, no search (${JSON.stringify([F.find, F.good, F.bar().matches])})`);
+  assert.deepEqual([shown(), drawn()], [ALL.filter(id => !alerted.has(id)), m.L.circles.filter(c => !c.dim && !alerted.has(c.pr?.id)).map(c => c.pr.id).sort()], "every comet, not api's pattern's");
+  assert(drawn().includes("4700@1796731729000/kiro/bash/cargo"), "cargo drawn (api's pattern would hide it)");
+  await w.key("f", { key_char: "f" });
+  assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW2} \u00b7 ${X.TOO_SLOW} \u00b7 the map shows every process`, "the hint: no search");
+  await w.key("escape");
+  await w.key("A", { key_char: "A" });
+  assert.equal(place(RID).find, undefined, `a save keeps no refused text (${JSON.stringify(place(RID))})`);
+  noErrors(w);
+  // Follow and the comet count through a refusal: rift keeps one comet and follow; the refused pattern leaves both
+  // working on the last good one's comets, and } then shows two.
+  const w2 = await world({ spaces: [riftSpace(), API2()], pics: [series()], whole: false,
+    shared: { [`comet.place.${RID}`]: { whole: true, find: GOOD, count: 1 }, [`comet.view.${RID}.layout`]: { z: 1, follow: true } } });
+  await w2.frame(600);
+  const m2 = w2.monitor(), F2 = m2.filters, c2 = m2.canvas, nm = id => m2.L?.circles.find(c => c.id === id)?.pr?.id;
+  const drawn2 = () => m2.L.circles.filter(c => !c.dim && !alerted.has(c.pr?.id)).map(c => c.pr.id).sort();
+  const CARGO = "4700@1796731729000/kiro/bash/cargo";
+  assert.deepEqual([c2.followOn, nm(c2.aim), drawn2()], [true, CARGO, [CARGO]], `one comet, followed (${JSON.stringify([nm(c2.aim), drawn2()])})`);
+  await w2.key("f", { key_char: "f" });
+  await w2.key("$", { key_char: "$" });
+  assert.deepEqual([F2.find, F2.good, F2.bad(), F2.count], [SLOW1, GOOD, true, 1], "refused, the last good one and the count kept");
+  w2.core.push(series()); await w2.frame(); await w2.frame(600);
+  assert.deepEqual([c2.followOn, nm(c2.aim), drawn2()], [true, CARGO, [CARGO]], `through the refusal: one comet, still followed (${JSON.stringify([nm(c2.aim), drawn2()])})`);
+  await w2.key("escape");
+  await w2.key("}", { key_char: "}" });
+  w2.core.push(series()); await w2.frame(); await w2.frame(600);
+  assert.deepEqual([F2.count, drawn2(), c2.followOn, nm(c2.aim), F2.bad()], [2, want(GOOD), true, CARGO, true], `} shows two, follow stays on cargo (${JSON.stringify([F2.count, drawn2(), nm(c2.aim)])})`);
+  assert.deepEqual([w2.h.shared.get(`comet.place.${RID}`)?.find, w2.h.shared.get(`comet.place.${RID}`)?.count], [GOOD, 2], "kept: the last good one and the count");
+  noErrors(w2);
+  pass("(merge 5) the parts together: a pattern too slow on rift's command lines (RX2) as it's typed keeps rift's last good one in use; the mark moved while typing: api's own pattern, not red, its hint its own, rift's place keeping its last good one and never the refused text; back on rift its own again; a kept pattern too slow on rift after a move from api falls back to no search (every comet, the bar red, the hint saying so), never api's pattern, and a save keeps no refused text; follow and the comet count keep working through a refusal (one comet followed, then } two)");
+}
+
 console.log(`\n${passed} sections passed`);
