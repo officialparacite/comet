@@ -654,6 +654,25 @@ fn doctor_refuses_settings_other_accounts_can_change() {
     assert_eq!(settings(&m)["ok"], true);
 }
 
+/// doctor's pipes check follows the kinds serve takes: a settings.json
+/// serve refuses switches nothing on there either (the sixth review's nit:
+/// doctor asked for close.pipe while serve used the defaults).
+#[test]
+fn doctor_asks_for_the_pipes_of_the_kinds_serve_takes() {
+    let m = Mac::new();
+    bare_run(&m);
+    let path = m.home.join(".config/comet/settings.json");
+    let pipes = |m: &Mac| get(&doctor(m, &["--quick"], &[]), "pipes");
+    let defaults = pipes(&m);
+    assert!(m.command(BIN).args(["settings", "kind", "close", "on"]).stdout(Stdio::null()).status().unwrap().success());
+    let close = pipes(&m);
+    assert!(close["say"].as_str().is_some_and(|s| s.contains("close.pipe")), "close switched on: {close} (defaults: {defaults})");
+    fake::chmod(&path, 0o664);
+    assert_eq!(pipes(&m), defaults, "serve refuses the file: the defaults' pipes");
+    fake::chmod(&path, 0o600);
+    assert_eq!(pipes(&m), close);
+}
+
 // ---------------------------------------------------------------- the parts together (the merge)
 
 /// A serve's status, asked on the owner's socket.

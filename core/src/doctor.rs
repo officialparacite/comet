@@ -108,10 +108,12 @@ fn tilde(p: &Path, home: &Path) -> String {
     }
 }
 
-/// The kinds settings.json switches on (the defaults when it can't be read).
+/// The kinds serve switches on: settings.json's, read by serve's rule (the
+/// owner's own file, which no one else can change), else the defaults', as
+/// serve then takes them.
 fn kinds_on(paths: &Paths) -> Vec<String> {
     let platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Linux };
-    Settings::load_or_default(&paths.settings(), platform).map(|s| s.kinds).unwrap_or_default()
+    Settings::load_owned(&paths.settings(), platform, paths::current_uid()).map(|s| s.kinds).unwrap_or_default()
 }
 
 /// A program's exit code, stdout and stderr, within `limit` (killed after).
