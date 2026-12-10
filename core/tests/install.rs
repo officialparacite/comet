@@ -15,6 +15,12 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// How long a test waits for the fake launchd (or a paste it runs) to get
+/// somewhere before the test goes on: a wait for progress, not a time limit,
+/// so it ends as soon as the step is there. A Mac busy with other builds took
+/// over 20 s to load the first three watchers, and over 3 s to start one.
+const PROGRESS: Duration = Duration::from_secs(60);
+
 const WATCHERS: [&str; 5] = ["comet.watch", "comet.watch.close", "comet.watch.write", "comet.watch.readdir", "comet.watch.stat"];
 
 /// Root's jobs, in the order the install paste writes them.
@@ -289,7 +295,7 @@ fn the_install_paste_loads_the_pipes_first_then_stop_then_the_watchers() {
     // The fake launchd starts a watcher once its want file is there, as
     // launchd does.
     std::fs::write(m.run.join("user/want-close"), "").unwrap();
-    wait_for("comet.watch.close started", Duration::from_secs(3), || m.esloggers().len() == 1);
+    wait_for("comet.watch.close started", PROGRESS, || m.esloggers().len() == 1);
     assert_eq!(m.logged("started"), ["started comet.watch.close"]);
 }
 
@@ -307,7 +313,7 @@ fn comet_stop_stops_a_watcher_whose_want_file_is_gone() {
     assert!(o.status.success(), "{}\n{}", said(&o), m.log());
     let user = m.run.join("user");
     std::fs::write(user.join("want-close"), "").unwrap();
-    wait_for("comet.watch.close started", Duration::from_secs(3), || m.esloggers().len() == 1);
+    wait_for("comet.watch.close started", PROGRESS, || m.esloggers().len() == 1);
     std::fs::remove_file(user.join("want-close")).unwrap();
     wait_for("comet.stop stopped comet.watch.close", Duration::from_secs(5), || m.esloggers().is_empty());
     assert!(m.at("kill TERM system/comet.watch.close").unwrap() > m.at("started comet.watch.close").unwrap(), "{}", m.log());
@@ -315,7 +321,7 @@ fn comet_stop_stops_a_watcher_whose_want_file_is_gone() {
     // A want file not renewed for over a minute: comet.stop removes it (here
     // when it runs on another change in user/) and stops its watcher.
     std::fs::write(user.join("want-write"), "").unwrap();
-    wait_for("comet.watch.write started", Duration::from_secs(3), || m.esloggers().len() == 1);
+    wait_for("comet.watch.write started", PROGRESS, || m.esloggers().len() == 1);
     let old = std::time::SystemTime::now() - Duration::from_secs(150);
     std::fs::File::options().write(true).open(user.join("want-write")).unwrap().set_modified(old).unwrap();
     std::fs::write(user.join("x"), "").unwrap();
@@ -324,7 +330,7 @@ fn comet_stop_stops_a_watcher_whose_want_file_is_gone() {
     // Without comet.stop, launchd doesn't stop a watcher when its want file goes.
     assert!(m.launchctl(&["bootout", "system/comet.stop"], true).status.success());
     std::fs::write(user.join("want-close"), "").unwrap();
-    wait_for("comet.watch.close started again", Duration::from_secs(3), || m.esloggers().len() == 1);
+    wait_for("comet.watch.close started again", PROGRESS, || m.esloggers().len() == 1);
     std::fs::remove_file(user.join("want-close")).unwrap();
     std::thread::sleep(Duration::from_millis(800));
     assert_eq!(m.esloggers().len(), 1, "launchd doesn't stop it when its want file goes");
@@ -355,7 +361,7 @@ fn an_update_reloads_every_job_and_removes_stray_want_files() {
     let kept = m.root.join("kept");
     std::fs::write(&kept, "mine\n").unwrap();
     std::os::unix::fs::symlink(&kept, m.run.join("user/want-close")).unwrap();
-    wait_for("the old watchers started", Duration::from_secs(3), || m.esloggers().len() == 2);
+    wait_for("the old watchers started", PROGRESS, || m.esloggers().len() == 2);
     std::fs::remove_file(m.launchd.join("log")).unwrap();
     let o = m.paste(&install_paste(), &[]);
     assert!(o.status.success(), "{}\n{}", said(&o), m.log());
@@ -402,7 +408,7 @@ fn a_folder_named_want_in_user_is_left_and_counted_never_named_and_the_update_go
     std::fs::write(user.join(file), "").unwrap();
     std::fs::write(user.join("want-write"), "").unwrap();
     std::os::unix::fs::symlink("/nowhere", user.join("want-stat")).unwrap();
-    wait_for("comet.watch.write started", Duration::from_secs(3), || m.esloggers().len() == 1);
+    wait_for("comet.watch.write started", PROGRESS, || m.esloggers().len() == 1);
     std::fs::remove_file(m.launchd.join("log")).unwrap();
     let o = m.paste(&install_paste(), &[]);
     assert!(o.status.success(), "{}\n{}", said(&o), m.log());
@@ -484,7 +490,7 @@ fn a_failing_paste_leaves_no_watcher_loaded_or_running() {
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
     with_ctrl_c(&mut c);
     let mut child = c.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
-    wait_for("the third watcher loaded", Duration::from_secs(20), || m.at("loaded comet.watch.write").is_some());
+    wait_for("the third watcher loaded", PROGRESS, || m.at("loaded comet.watch.write").is_some());
     std::thread::sleep(Duration::from_millis(300));
     let t = Instant::now();
     assert!(Command::new("/bin/kill").args(["-INT", &format!("-{}", child.id())]).status().unwrap().success());
@@ -599,7 +605,7 @@ fn ctrl_c_while_an_update_boots_out_the_old_jobs_leaves_comet_stop_loaded() {
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
     with_ctrl_c(&mut c);
     let mut child = c.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-    wait_for("comet.watch.close's bootout", Duration::from_secs(20), || m.at("bootout system/comet.watch.close").is_some());
+    wait_for("comet.watch.close's bootout", PROGRESS, || m.at("bootout system/comet.watch.close").is_some());
     std::thread::sleep(Duration::from_millis(300));
     assert!(Command::new("/bin/kill").args(["-INT", &format!("-{}", child.id())]).status().unwrap().success());
     assert!(!child.wait().unwrap().success());
@@ -634,7 +640,7 @@ fn the_removal_paste_keeps_comet_stop_until_every_watcher_is_out() {
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
     with_ctrl_c(&mut c);
     let mut child = c.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-    wait_for("comet.watch.close's bootout", Duration::from_secs(20), || m.at("bootout system/comet.watch.close").is_some());
+    wait_for("comet.watch.close's bootout", PROGRESS, || m.at("bootout system/comet.watch.close").is_some());
     std::thread::sleep(Duration::from_millis(300));
     assert!(Command::new("/bin/kill").args(["-INT", &format!("-{}", child.id())]).status().unwrap().success());
     assert!(!child.wait().unwrap().success());
@@ -662,9 +668,7 @@ fn ctrl_backslash_while_the_watchers_load_cleans_up_and_sudos_login_still_ends()
         }
         with_ctrl_c(&mut c);
         let child = c.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-        // A wait for progress, not a time limit: a Mac busy with other builds
-        // took over 20 s to load the first three watchers.
-        wait_for("the third watcher loaded", Duration::from_secs(60), || m.at("loaded comet.watch.write").is_some());
+        wait_for("the third watcher loaded", PROGRESS, || m.at("loaded comet.watch.write").is_some());
         std::thread::sleep(Duration::from_millis(300));
         child
     };

@@ -1089,15 +1089,24 @@ fn a_spaces_new_folder_counts_once_it_has_held() {
     std::fs::write(other.join("src/z.rs"), "z\n").unwrap();
     std::fs::write(f.proj.join(".env"), "KEY=1\n").unwrap();
     let (proj, there) = (f.proj.display().to_string(), other.display().to_string());
-    // t1's record as `hc get` says it: its shell's program in front in `dir`.
-    let cd = |f: &Fake, dir: &str| {
+    // t1's record as `hc get` says it, and as the snapshot does (real hc
+    // gives a terminal's live folder in both): its shell's program in front
+    // in `dir`.
+    let rec = |f: &Fake, dir: &str| {
         let mut r = record("t1", SHELL, "tb1", f.created);
         r["cwd"] = json!(proj);
         r["foreground"] = json!({"pid": 4250, "name": "zsh", "argv": ["zsh"], "cwd": dir});
-        std::fs::write(f.herdr.join("get-t1.json"), r.to_string()).unwrap();
+        r
     };
+    let cd = |f: &Fake, dir: &str| std::fs::write(f.herdr.join("get-t1.json"), rec(f, dir).to_string()).unwrap();
     let gets = |f: &Fake| f.calls("hc", "get t1 --json");
     cd(&f, &proj);
+    // So proj is a live folder from serve's first read of Herdr. (With no
+    // folder in the snapshot, a cd made before serve's first `hc get` was
+    // the first live folder after herdr-app ls's stand-in, rightly taken at
+    // once, and the test failed on a quiet Mac: the sixth review's finding 2.)
+    let snap = json!({"channel": null, "seq": 1, "terminals": [rec(&f, &proj)]});
+    std::fs::write(f.herdr.join("snapshot.json"), format!("{snap}\n")).unwrap();
     let hold_ms = HOLD.as_millis().to_string();
     f.start_with(&[("COMET_FOLDER_HOLD_MS", hold_ms.as_str()), ("COMET_FIRSTS_MS", "100")]);
     let p = f.next(&["--wait", "3"]);
