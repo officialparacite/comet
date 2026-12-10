@@ -8883,13 +8883,14 @@ const U1 = {};
   await w.hover("insp-edge");
   assert(/drag it to make the Inspector wider or narrower/.test(hint()) && /double-click\s+its default width/.test(hint()), `the hint line says what the edge does (${hint()})`);
   await w.hover("insp-edge", false);
-  // A drag: the width follows the pointer (the Inspector is on the right: left is wider), kept as it goes.
+  // A drag: the width follows the pointer (the Inspector is on the right: left is wider), (F3) the copy's as it goes,
+  // written once at the release.
   assert(!w.byId("comet-inspector").handlers.on_window_mouse_move, "no window observers before a press");
   await w.press("insp-edge");
   const drag = async x => { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x }, pressed_button: "left", modifiers: {} }); await w.frame(); };
   // (w.press sends x 0: the drag starts there.)
   await drag(-100);
-  assert.equal(w.h.shared.get("comet.insp.layout")?.w, Math.round(w0 + 100), "100 px left: 100 px wider, kept in comet.insp.layout's w");
+  assert(m.inspW() === Math.round(w0 + 100) && !("w" in (w.h.shared.get("comet.insp.layout") ?? {})), "100 px left: 100 px wider, the copy's while the drag goes on (nothing written yet)");
   assert.equal(opv(w.byId("comet-insp"), "w"), m.inspW(), "the Inspector drawn at it");
   assert(near(m.inspW(), w0 + 100, 0.5), `as wide as dragged (${m.inspW()})`);
   // The map follows (Herdr tells the map's new size), and the lines from the rows with it.
@@ -8910,6 +8911,7 @@ const U1 = {};
   w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 5000 } });
   await w.frame();
   assert(!m.edge && !w.byId("comet-inspector").handlers.on_window_mouse_move, "the release ends the drag");
+  assert.equal(w.h.shared.get("comet.insp.layout")?.w, 260, "the release writes the width the drag left in comet.insp.layout's w");
   await w.press("insp-edge");
   w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -50 }, modifiers: {} });
   await w.frame();
@@ -8964,7 +8966,7 @@ const U1 = {};
   // ((U1) A pane under PANE_SIDE, 710 px: 60% of it is under the default width, so 80 px narrower.)
   p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 80 }, pressed_button: "left", modifiers: {} });
   await p.frame();
-  assert(near(pm.paneInspW(), Math.round(pw0 - 80), 1e-9) && p.h.shared.get("comet.insp.pane")?.w === Math.round(pw0 - 80) && p.h.shared.get("comet.insp.layout").w === 700, "a pane's drag: its own width, the layout's kept");
+  assert(near(pm.paneInspW(), Math.round(pw0 - 80), 1e-9) && !("w" in (p.h.shared.get("comet.insp.pane") ?? {})) && p.h.shared.get("comet.insp.layout").w === 700, "a pane's drag: its own width (the copy's till the release), the layout's kept");
   // (The corner controls drawn again for it: the zoom control left of the Inspector at its new width.)
   assert(near(opv(p.byId("map-zoom"), "right"), 12 * U + pm.paneInspW(), 1e-9), `the zoom control drawn left of it at its new width (right ${opv(p.byId("map-zoom"), "right")})`);
   assert.equal(opv(p.byId("comet-insp"), "w"), pm.paneInspW(), "drawn at it over the map");
@@ -8976,6 +8978,7 @@ const U1 = {};
   assert(near(pm.paneInspW(), Math.min(pm.winW * 0.6, pm.mapW), 0.5), `a pane's at most 60% of the monitor's width and the map (${pm.paneInspW()})`);
   p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0 } });
   await p.frame();
+  assert(near(p.h.shared.get("comet.insp.pane")?.w, pm.paneInspW(), 1e-9) && p.h.shared.get("comet.insp.layout").w === 700, "the release writes the pane's own width");
   await p.click("insp-fold");
   assert(!p.byId("comet-insp") && p.byId("insp-tab") && p.h.shared.get("comet.insp.pane")?.shown === false, "a pane's chevron folds it away");
   noErrors(p);
@@ -9315,8 +9318,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.deepEqual([A.space?.id, "point" in w.h.shared.get("comet.panes").tA], ["spA", false], "@ alpha, the space it sits in: back, the point dropped");
   assert(!w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spB") && w.core.open.has("spB") && w.core.open.has("spA"), "beta, still shown by pane B, kept open; alpha opened again");
   assert.deepEqual([A.nav.folder, A.filters.good], ["src", "cargo"], "alpha's place and filters back");
-  // Tracking alpha's terminal: every view of alpha, the others left alone; a pane's own move clears nothing; the mark
-  // moving to another space clears it, as before, and moves the layout alone.
+  // Tracking alpha's terminal: every view of alpha, the others left alone; a pane's own move clears nothing; (F3, the
+  // owner's "I'm okay with your suggestions") the mark moving to another space keeps it while a view shows alpha, and
+  // moves the layout alone.
   S.setShared("comet.track", { space: "spA", terminal: "tpA1", label: "&1 cargo test", at: 5 });
   await w.all(10);
   assert(A.tracked()?.terminal === "tpA1" && B.tracked() === null && L.tracked() === null, "tracking in alpha: pane A tracks, pane B and the layout are left alone");
@@ -9325,7 +9329,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(B.space?.id === "spA" && B.tracked()?.terminal === "tpA1" && w.h.shared.get("comet.track"), "pane B pointed at alpha: it tracks too, and its move cleared nothing");
   S.setShared("comet.mark", { space: "spB", at: 9 });
   await w.all(10); await w.all(10);
-  assert.equal(w.h.shared.get("comet.track"), null, "the mark moved to another space: what was tracked goes");
+  assert.equal(w.h.shared.get("comet.track")?.terminal, "tpA1", "the mark moved to another space: what was tracked stays, panes A and B still show alpha");
   assert.deepEqual([A.space?.id, B.space?.id, L.space?.id], ["spA", "spA", "spB"], "the panes keep their spaces; the layout follows the mark");
   // Herdr closes pane B: alpha still shown by pane A, kept; then pane A: alpha shown nowhere, closed in the engine.
   const n1 = w.core.calls.length;
@@ -9468,9 +9472,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -60 }, pressed_button: "left", modifiers: {} });
   await p.frame();
   const wd = pm.inspW();
-  assert(p.h.shared.get("comet.insp.pane")?.w === wd && near(wd, Math.round(Math.max(180 * U, Math.min(Lk.INSP_W, 1240 * 0.28, 1240 - Lk.MAP_MIN - 2 * Lk.PANE_EDGE - Lk.GAP)) + 60), 1e-9), `dragged 60 px wider, kept in comet.insp.pane (${wd})`);
+  assert(near(wd, Math.round(Math.max(180 * U, Math.min(Lk.INSP_W, 1240 * 0.28, 1240 - Lk.MAP_MIN - 2 * Lk.PANE_EDGE - Lk.GAP)) + 60), 1e-9), `dragged 60 px wider (${wd})`);
   p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0 } });
   await p.frame();
+  assert(p.h.shared.get("comet.insp.pane")?.w === wd, `kept in comet.insp.pane at the release (${wd})`);
   await p.click("insp-fold");
   assert(!p.byId("comet-insp") && p.byId("insp-tab") && p.h.shared.get("comet.insp.pane")?.shown === false && !pm.linesDrawn, "the chevron folds it away, kept; no lines");
   noErrors(p);
@@ -9685,6 +9690,380 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(P.Default.try.thin === true && P.Calm.try.thin === true && P.Space.try.thin === true && P.Classic.try.thin === false && P.Classic.settings.trail_style === "dots", "presets: Default, Calm and Space on, Classic off (dots)");
   assert(st.includes("lines from the Inspector, thin trails, thick tails or glow"), "Classic's words say so");
   pass(`(T1) thin trails (the Try switch "thin", on at first): a tail one line of ${CM.THIN_SEGS} strokes end to end along its curve, ${THIN_W} px on screen at every zoom, no band and no glow whatever Thick tails and Glow say; ${Object.entries(said).map(([z, [a, b]]) => `${a.toFixed(2)} at the head, ${b.toFixed(2)} at the end at ${z}`).join("; ")}; the launch arcs and the Inspector's lines thinner and fainter; each piece's path kept at a zoom and taken over by a new picture where its comet didn't move; off, today's bands as Thick tails and Glow say; Classic off, Default, Calm and Space on`);
+}
+
+// ---- (F3) focus around the Inspector (the owner: "say if I make my inpector panel bigger and even if it's in the center, I
+// ---- think the inpector is covering it so the focus is not as good as I want it to be"): where a pane's Inspector comes
+// ---- over the map, what centers the view or keeps something in view uses the part left of it, at its width now (260 px,
+// ---- its default, 60%): Fit, + and - around the middle, a pick's focus, a comet-list row's click, follow's middle and
+// ---- glide target, the corner controls.
+{
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const at = iw => world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { shown: true, ...(iw === null ? {} : { w: iw }) } } });
+  const said = [];
+  for (const iw of [260, null, 5000]) {
+    const w = await at(iw), m = w.monitor(), cv = m.canvas, K = w.mod.canvas, LK = w.mod.look;
+    await w.frame();
+    const L = m.L, cut = cv.inspCut(), W = cv.w - cut, name = iw === 260 ? "260 px" : iw === null ? "its default" : "60%";
+    const want = iw === 260 ? 260 : iw === null ? Math.min(LK.INSP_W, m.mapW) : Math.min(m.winW * 0.6, m.mapW);
+    assert(m.paneInsp() && near(cut, want, 0.5) && W > 100, `${name}: the Inspector over the map, ${want} px (${cut} of ${cv.w})`);
+    const run = f => { S.call(w.root, "event", f); return w.frame(); };
+    // Fit: the whole map in the part left of the Inspector, in its middle.
+    await run(cx => cv.fit(cx));
+    let v = cv.v;
+    const mid = (L.w / 2 - v.x) * v.z;
+    assert(near(mid, W / 2, 0.5) && (L.w - v.x) * v.z <= W + 0.5 && near(v.z, K.fitZ(L, W, cv.h), 1e-9), `${name}: Fit, the map in the middle of the part left of the Inspector (${mid} of ${W}, ${v.z})`);
+    // + and -, nothing picked: around that part's middle.
+    const c0 = { x: v.x + W / 2 / v.z, y: v.y + cv.h / 2 / v.z }, z0 = v.z;
+    await run(cx => cv.zoomBy(1, cx));
+    v = cv.v;
+    assert(v.z > z0 && near(v.x + W / 2 / v.z, c0.x, 1e-6) && near(v.y + cv.h / 2 / v.z, c0.y, 1e-6), `${name}: + zooms around that part's middle`);
+    await run(cx => cv.zoomBy(-1, cx));
+    v = cv.v;
+    assert(near(v.x + W / 2 / v.z, c0.x, 1e-6), `${name}: - too`);
+    // A pick under the Inspector: brought into the part left of it (j, k, [ ], a, a click on a found one).
+    await run(cx => cv.zoomBy(1, cx));
+    const far = [...L.order].filter(b => !b.strip && b.kind !== "else" && b.kind !== "frame").sort((a, b) => (b.x + b.w) - (a.x + a.w))[0], r = K.rectOf(far);
+    await run(cx => cv.set({ x: r.x + r.w / 2 - (W + cut / 2) / cv.v.z, y: r.y + r.h / 2 - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    assert((r.x - cv.v.x) * cv.v.z > W, `${name}: (${far.id} under the Inspector)`);
+    await run(cx => m.select(far.id, cx, { reveal: true }));
+    const right = (r.x + r.w - cv.v.x) * cv.v.z;
+    assert(m.sel === far.id && right <= W + 1e-6 && (r.x - cv.v.x) * cv.v.z >= 0, `${name}: the pick brought into the part left of the Inspector (its right edge at ${right} of ${W})`);
+    await run(cx => m.select(null, cx));
+    // A comet-list row's click: its comet brought into that part.
+    const rows = w.ids(x => x.startsWith("insp-proc:")), cs = L.circles.filter(c => rows.includes(`insp-proc:${c.id}`) && !c.dim && Number.isFinite(c.x));
+    const c = cs.sort((a, b) => b.x - a.x)[0], cr = K.rectOf(m.find(`circle:${c.id}`));
+    await run(cx => cv.set({ x: cr.x + cr.w / 2 - (W + cut / 2) / cv.v.z, y: cr.y + cr.h / 2 - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    assert((cr.x - cv.v.x) * cv.v.z > W, `${name}: (${c.name}'s head under the Inspector)`);
+    await w.click(`insp-proc:${c.id}`);
+    const cRight = (cr.x + cr.w - cv.v.x) * cv.v.z;
+    assert(m.sel === `circle:${c.id}` && cRight <= W + 1e-6 && (cr.x - cv.v.x) * cv.v.z >= 0, `${name}: a comet-list row's click brings its comet into the part left of the Inspector (${cRight} of ${W})`);
+    // Follow: the comet followed (the picked one) kept in that part's middle zone, its glide to that part's middle.
+    await run(cx => cv.set({ x: c.x - (W + cut / 2) / cv.v.z, y: c.y - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    await run(cx => cv.setFollow(true, cx));
+    await w.frame(200);
+    const hx = (c.x - cv.v.x) * cv.v.z, hy = (c.y - cv.v.y) * cv.v.z;
+    assert(cv.followOn && near(hx, W / 2, 0.5) && near(hy, cv.h / 2, 0.5), `${name}: follow brings its comet to the middle of the part left of the Inspector (${hx} of ${W})`);
+    // Inside that part's middle zone, it stays; past it, though still left of the Inspector, it moves.
+    const hi = (1 + K.FOLLOW_ZONE) / 2 * W;
+    await run(cx => cv.set({ x: c.x - (hi - 4) / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+    assert(!cv.chase(null), `${name}: inside the middle zone of that part (${hi - 4} < ${hi}): no move`);
+    await run(cx => cv.set({ x: c.x - (hi + 4) / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+    assert(hi + 4 < W && cv.chase(null) && near((c.x - cv.v.x) * cv.v.z, W / 2, 0.5), `${name}: past it (${hi + 4} > ${hi}, left of the Inspector at ${W}): back to its middle`);
+    // The corner controls left of it.
+    assert(near(opv(w.byId("map-zoom"), "right"), 12 * U + cut, 1e-6), `${name}: the zoom control left of the Inspector`);
+    said.push(`${name} ${Math.round(cut)} px`);
+    noErrors(w);
+  }
+  pass(`(F3) focus around the Inspector: a pane's Inspector over the map (${said.join(", ")}): Fit, + and - around the middle, a pick and a comet-list row's click brought into view, follow's middle zone and glide target, and the corner controls use the part of the map left of it at its width now`);
+}
+
+// ---- (F3) the Inspector's edge drag (review 7, finding 1): while the edge is dragged the width is the copy's, drawn at
+// ---- most once a frame; the layout's map area follows with the canvas alone resized (no layout per step) and pictures
+// ---- wait as during a drag of the map; the release writes shared comet.insp.<form> once and lays the map out once ----
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas;
+  await w.frame();
+  let lays = 0, drawn = 0;
+  const relayout = m.relayout.bind(m), insp = m.insp, setProps = insp.set_props.bind(insp);
+  m.relayout = (...a) => { lays++; return relayout(...a); };
+  // (Each draw of the drag's width draws the Inspector's part again.)
+  insp.set_props = (...a) => { if (m.edge) drawn++; return setProps(...a); };
+  // (The map's parts: drawn again during it only past what the view built.)
+  let worlds = 0;
+  const world0 = m.mapPart.world, wsp = world0.set_props.bind(world0);
+  world0.set_props = (...a) => { if (m.edge) worlds++; return wsp(...a); };
+  const w0 = m.inspW(), L0 = m.L, seq0 = m.seq;
+  w.h.sharedWrites = [];
+  await w.press("insp-edge");
+  // 30 steps of 1 px, 8 ms apart (two a frame), each with the sizes Herdr then tells (the map's area narrower).
+  for (let i = 1; i <= 30; i++) {
+    w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -i }, pressed_button: "left", modifiers: {} });
+    await w.frame(8);
+    await w.resize(1800, 1100);
+    // (A picture comes in the middle of the drag: it waits.)
+    if (i === 15) { S.call(w.root, "event", cx => m.take(newerOf(JSON.parse(JSON.stringify(FAM))), cx)); await w.frame(); }
+  }
+  const writes = () => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout");
+  assert(m.edge && m.inspW() === Math.round(w0 + 30) && near(opv(w.byId("comet-insp"), "w"), m.inspW(), 1e-9), `the drag's width drawn (${m.inspW()}, drawn ${opv(w.byId("comet-insp"), "w")})`);
+  assert(near(cv.w, 1800 - m.inspW() - 2 * w.mod.look.EDGE - w.mod.look.GAP, 0.6), `the canvas resized with it (${cv.w})`);
+  assert.equal(writes().length, 0, "nothing shared written during the drag");
+  assert.equal(lays, 0, `no layout during the drag (${lays})`);
+  assert.equal(worlds, 0, `the canvas alone resized: the map's parts not drawn again within what the view built (${worlds})`);
+  assert(drawn >= 15 && drawn <= 17, `drawn at most once a frame: ${drawn} times for 30 steps over 240 ms`);
+  assert(m.L === L0 && m.held && m.seq === seq0 + 1000, "the picture that came during it waits (its number taken)");
+  assert(cv.busy(), "a gesture goes on (pictures wait)");
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: -30 } });
+  await w.frame();
+  assert(!m.edge && !cv.busy(), "the release ends it");
+  assert.deepEqual(writes().map(x => x[1]?.w), [Math.round(w0 + 30)], "one write, at the release, of the width it left");
+  assert.equal(lays, 1, `the map laid out once, at the release (${lays})`);
+  assert(!m.held && m.L !== L0, "the picture that waited taken");
+  noErrors(w);
+  // A pane's, over the map: one write, no layout (the map's area doesn't change).
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { shown: true, w: 320 } } });
+  const pm = p.monitor();
+  await p.frame();
+  let plays = 0;
+  const prl = pm.relayout.bind(pm);
+  pm.relayout = (...a) => { plays++; return prl(...a); };
+  const pw0 = pm.paneInspW();
+  p.h.sharedWrites = [];
+  await p.press("insp-edge");
+  for (let i = 1; i <= 20; i++) { p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 2 * i }, pressed_button: "left", modifiers: {} }); await p.frame(8); }
+  assert(near(pm.paneInspW(), pw0 - 40, 1e-9) && near(opv(p.byId("comet-insp"), "w"), pw0 - 40, 1e-9) && near(opv(p.byId("map-zoom"), "right"), 12 * U + pw0 - 40, 1e-9), `a pane's: its width and its corner controls drawn as it goes (${pw0} -> ${pm.paneInspW()}, drawn ${opv(p.byId("comet-insp"), "w")}, zoom right ${opv(p.byId("map-zoom"), "right")})`);
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 40 } });
+  await p.frame();
+  assert.deepEqual(p.h.sharedWrites.filter(x => x[0] === "comet.insp.pane").map(x => x[1]), [{ shown: true, w: 280 }], "a pane's: one write at the release");
+  assert.equal(plays, 0, "a pane's: no layout (its map's area is the same)");
+  noErrors(p);
+  pass(`(F3) the Inspector's edge drag: 30 steps drawn ${drawn} times (once a frame at most), the canvas alone resized, no layout and nothing shared written till the release, then one write and one layout; a picture coming meanwhile waits and is taken at the release; a pane's drag one write, no layout`);
+}
+
+// ---- (F3) a row's place on hover (the owner: "comets focus is focusing the file/folder right but when I hover on the list
+// ---- from the inspector. It should focus on the file/folder and prioritize that over the recent one"): the pointer resting
+// ---- ~250 ms on an Inspector row naming a place (a picked comet's file, a comet-list row's current file) brings it into
+// ---- the part of the map in view (gliding, only when outside that part's middle), outlined with its name pill; follow
+// ---- waits meanwhile; leaving, the view stays and follow goes on by its rule; a quick move down the list moves nothing
+// ---- and nothing shared is written ----
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
+  await w.frame();
+  const run = f => { S.call(w.root, "event", f); return w.frame(); };
+  const mid = it => { const r = K.rectOf(it); return { x: (r.x + r.w / 2 - cv.v.x) * cv.v.z, y: (r.y + r.h / 2 - cv.v.y) * cv.v.z }; };
+  // A comet picked whose files list has two rows with boxes on the map.
+  let c = null, rows = [];
+  for (const k of m.L.circles.filter(x => !x.dim)) {
+    await run(cx => m.select(`circle:${k.id}`, cx));
+    rows = w.ids(x => x.startsWith("insp-file:")).filter(id => ["file", "folded", "dir"].includes(m.L.where(id.slice(10))?.kind));
+    if (rows.length >= 2) { c = k; break; }
+  }
+  assert(c, "(a comet with two files on the map)");
+  const [ra, rb] = rows, A = m.L.where(ra.slice(10)), B = m.L.where(rb.slice(10));
+  const away = async it => { const r = K.rectOf(it); await run(cx => cv.set({ x: r.x + r.w / 2 - 0.92 * cv.w / cv.v.z, y: r.y + r.h / 2 - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx)); await w.frame(700); };
+  await away(A);
+  const v0 = { ...cv.v };
+  w.h.sharedWrites = [];
+  await w.hover(ra);
+  assert(cv.glides() && has(w.byId("map-world"), "spring"), "a row naming a place under the pointer: the map's layer gets its springs (at rest) first");
+  await w.frame(120);
+  assert(cv.v.x === v0.x && cv.v.y === v0.y, "120 ms on the row: nothing moved yet");
+  await w.frame(160);
+  const at = mid(A);
+  assert(near(at.x, cv.w / 2, 0.5) && near(at.y, cv.h / 2, 0.5), `250 ms on it: ${A.id} brought to the middle of the map in view (${at.x}, ${at.y})`);
+  const ring = w.byId("map-light"), pill = w.byId("map-name");
+  assert(ring && near(opv(ring, "left"), A.x * cv.v.z, 1e-6) && pill && text(pill).includes(A.name ?? w.mod.look.baseName(ra.slice(10))), `outlined, with its name pill (${pill && text(pill)})`);
+  await w.hover(ra, false);
+  assert(cv.v.x !== v0.x && near(mid(A).x, cv.w / 2, 0.5) && !w.byId("map-light"), "the pointer gone from it: the view stays where it is, the outline goes");
+  await w.frame(1000);
+  assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.view.")), [], "nothing of the view kept for it");
+  // Inside the middle zone already, though not at its middle: a rest on its row moves nothing more.
+  await run(cx => cv.set({ x: cv.v.x + 30 / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+  const vIn = { ...cv.v };
+  await w.hover(ra);
+  await w.frame(300);
+  assert(cv.v.x === vIn.x && cv.v.y === vIn.y && w.byId("map-light"), "inside that part's middle zone: outlined, the view not moved");
+  // (A row gone from the Inspector, GPUI telling no exit for it: its hover ends there.)
+  await run(cx => m.select(null, cx));
+  assert(!m.place && !w.byId("map-light"), "the row gone from the Inspector: its hover ended, the outline gone");
+  await run(cx => m.select(`circle:${c.id}`, cx));
+  w.pointer.delete(ra);
+  // A quick move down the list: nothing moves at any row.
+  await away(B);
+  const v1 = { ...cv.v };
+  w.h.sharedWrites = [];
+  for (const id of [ra, rb, ra, rb]) { await w.hover(id); await w.frame(100); await w.hover(id, false); }
+  await w.frame(400);
+  assert(cv.v.x === v1.x && cv.v.y === v1.y && w.h.sharedWrites.length === 0, "a quick move down the list: the map doesn't jump at each row, nothing written");
+  // Follow waits while the row is under the pointer, and goes on by its own rule once it isn't.
+  await run(cx => cv.setFollow(true, cx));
+  await w.frame(200);
+  await w.hover(rb);
+  await w.frame(300);
+  assert(near(mid(B).x, cv.w / 2, 0.5), `following, a row's place first (${mid(B).x})`);
+  const head = { x: c.x, y: c.y };
+  await run(cx => cv.set({ x: head.x - 0.95 * cv.w / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+  assert(!cv.chase(null), "the comet followed off the middle: follow doesn't pull the view back while the row is under the pointer");
+  await w.hover(rb, false);
+  const v2 = { ...cv.v };
+  await w.frame();
+  assert(cv.v.x === v2.x && cv.followOn, "the pointer gone: the view stays, follow still on");
+  assert(cv.chase(null) && near((head.x - cv.v.x) * cv.v.z, cv.seen() / 2, 0.5), "and follow goes on by its rule: its comet off the middle, back to it");
+  await run(cx => cv.setFollow(false, cx));
+  noErrors(w);
+  // A comet-list row's current file: its place too.
+  await run(cx => m.select(null, cx));
+  const pf = w.ids(x => x.startsWith("insp-procfile:")).map(id => ({ id, d: m.D.procs.find(p => `insp-procfile:${p.id}` === id) })).find(x => x.d && ["file", "folded", "dir"].includes(m.L.where(x.d.path)?.kind));
+  assert(pf, "(a comet-list row whose current file is on the map)");
+  const P = m.L.where(pf.d.path);
+  await away(P);
+  await w.hover(pf.id);
+  await w.frame(300);
+  assert(near(mid(P).x, cv.w / 2, 0.5) && w.byId("map-light"), `a comet-list row's current file under the pointer: ${P.id} brought into view, outlined`);
+  assert(/the map shows it/.test(text(w.byId("hint-text"))), `its words on the hint line (${text(w.byId("hint-text"))})`);
+  await w.hover(pf.id, false);
+  noErrors(w);
+  pass(`(F3) a row's place on hover: 250 ms on an Inspector row naming a place brings it into the part of the map in view, gliding, outlined with its name pill; follow waits meanwhile and goes on by its rule after; a quick move down the list moves nothing; nothing shared written`);
+}
+
+// ---- (F3) the owner's three approved changes ("I'm okay with your suggestions"): a docked pane off screen about 25 s stops
+// ---- recording its space (close) unless it's watched all the time or another view on screen shows it, and back on screen
+// ---- opens it again, the hint line saying since when; ⤢ in a pane marks the pane's space first; a tracked terminal stays
+// ---- tracked while any view shows its space, even after the mark moves elsewhere ----
+{
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const offWorld = (shared = {}, more = [], always = []) => world({ pics: [always.length ? { ...FAM, space: { ...FAM.space, always: true } } : FAM], props: { space: RIFT, dock: "tok1" }, panes: [...panes, ...more], focused: FOCUS, claim: false, always,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": null, ...shared } });
+  const hidden = () => [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+  const closes = w => w.core.calls.filter(c => c.join(" ") === `close --space ${RIFT}`).length;
+  const opens = w => w.core.calls.filter(c => c.join(" ") === `open --space ${RIFT}`).length;
+  {
+    const w = await offWorld(), m = w.monitor();
+    await w.frame();
+    assert(m.nav.opened && opens(w) >= 1, "(the pane opened its space)");
+    const o0 = opens(w);
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(20000);
+    assert.equal(closes(w), 0, "off screen 20 s: still recorded");
+    await S.advance(8000);
+    await w.frame();
+    assert(closes(w) === 1 && !w.core.open.has(RIFT), `off screen about 25 s, nothing else showing it: comet-core stops recording it (${closes(w)} close)`);
+    await S.advance(30000);
+    assert(closes(w) === 1 && opens(w) === o0, "closed once, not opened while off screen");
+    w.h.spaces = [riftSpace()];
+    await S.advance(2100);
+    await w.frame();
+    assert(opens(w) === o0 + 1 && w.core.open.has(RIFT), "back on screen: opened again");
+    const hint = text(w.byId("hint-text"));
+    assert(/^Recording rift again since \d\d:\d\d: comet stopped while this pane was off screen$/.test(hint), `the hint line says since when (${hint})`);
+    noErrors(w);
+  }
+  {
+    // Watched all the time: kept.
+    const w = await offWorld({}, [], [RIFT]);
+    await w.frame();
+    assert(w.monitor().always === true || w.monitor().pic?.space?.always === true, "(watched all the time)");
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w), 0, "watched all the time (W): kept");
+    noErrors(w);
+  }
+  {
+    // Another pane on screen showing it: kept; the mark naming it: kept.
+    const p2 = { pane: "p51", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false };
+    const w = await offWorld({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p51", space: RIFT, beside: "p1" } } }, [p2]);
+    await w.frame();
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w), 0, "another pane on screen shows it: kept");
+    noErrors(w);
+    // Another pane showing it, off screen too: closed all the same.
+    const p3 = { pane: "p52", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const w3 = await offWorld({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok3: { pane: "p52", space: RIFT, beside: "p1" } } }, [p3]);
+    await w3.frame();
+    w3.h.spaces = hidden();
+    w3.core.timeout();
+    await S.advance(40000);
+    assert(closes(w3) >= 1, "another pane showing it, off screen too: closed");
+    noErrors(w3);
+    const w2 = await offWorld({ "comet.mark": { space: RIFT, at: 1 } });
+    await w2.frame();
+    w2.h.spaces = hidden();
+    w2.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w2), 0, "the mark names it (the layout, RAM's icon): kept");
+    noErrors(w2);
+  }
+  {
+    // ⤢ in a pane whose space isn't the marked one: marked first, then the layout.
+    const other = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api" });
+    const w = await world({ spaces: [riftSpace(), other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": { space: "sp2", at: 1 } } });
+    await w.frame();
+    w.h.shared.set("layout", "ram");
+    w.h.ran.length = 0;
+    await w.click("top-expand");
+    await w.frame(10);
+    assert.equal(w.h.shared.get("comet.mark")?.space, RIFT, "⤢: the pane's space marked first");
+    assert.deepEqual(w.h.ran.map(x => [x.name, x.args.name]), [["layout.switch", "comet"]], "then the layout (which shows the same space)");
+    noErrors(w);
+  }
+  {
+    // Tracking: kept while a pane shows its space after the mark moves; gone once no view shows it.
+    const other = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api" });
+    const w = await world({ spaces: [riftSpace(), other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": { space: RIFT, at: 1 } } });
+    await w.frame();
+    S.setShared("comet.track", { space: RIFT, terminal: "p1t", label: "&1 cargo test", at: 5 });
+    await w.frame(10);
+    S.setShared("comet.mark", { space: "sp2", at: 9 });
+    await w.frame(10);
+    await w.frame(10);
+    assert.equal(w.h.shared.get("comet.track")?.terminal, "p1t", "the mark moved elsewhere: kept, the pane still shows its space");
+    const w2 = await world({ spaces: [riftSpace(), other], pics: [FAM], claim: false, shared: { "comet.mark": { space: RIFT, at: 1 } } });
+    await w2.frame();
+    S.setShared("comet.track", { space: RIFT, terminal: "p1t", label: "&1 cargo test", at: 5 });
+    await w2.frame(10);
+    S.setShared("comet.mark", { space: "sp2", at: 9 });
+    await w2.frame(10);
+    await w2.frame(10);
+    assert.equal(w2.h.shared.get("comet.track"), null, "the mark moved elsewhere and no view shows its space: it goes");
+    noErrors(w2);
+  }
+  pass("(F3) the approved changes: a docked pane off screen about 25 s stops recording its space (close), kept while watched all the time, while another pane on screen or the mark shows it; back on screen opened again, the hint line saying since when; ⤢ in a pane marks its space first; a tracked terminal kept while a view shows its space after the mark moves, gone once none does");
+}
+
+// ---- (F3) review 7's small ones: a brightness that isn't a number can't leave a hole in the touch order (read in render);
+// ---- a drag whose copy went off screen before its release ends at the held picture's timer; a search pass waits for a
+// ---- gesture's end, those waits not counted among its passes ----
+{
+  const { touchOrder } = await import(pathToFileURL(join(MOD, "layout.js")).href);
+  const o = touchOrder({ boxes: [{ id: "a", s: 0.5 }, { id: "b", s: NaN }, { id: "c", s: "x" }, { id: "d", s: 1 }], oboxes: [{ id: "e" }] });
+  assert(o.length === 5 && o.every(x => x && x.id) && o[0].id === "d", `the touch order whole with a NaN or text brightness (${o.map(x => x?.id)})`);
+  // A drag of the map in a pane whose tab a key hid before the release: the picture that came waits, then the drag ends.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1240, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const m = w.monitor(), cv = m.canvas;
+  await w.frame();
+  let empty = null;
+  for (let y = 40; !empty && y < cv.h - 80; y += 9) for (let x = 40; !empty && x < cv.w - 300; x += 9) if (!w.topAt({ x, y })) empty = { x, y };
+  w.fire(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(empty) });
+  await w.frame();
+  w.fire(w.canvasNode(), "on_window_mouse_move", w.canvasEvent({ x: empty.x + 40, y: empty.y + 30 }, { pressed_button: "left" }));
+  await w.frame(20);
+  assert(cv.dragging(), "(a drag of the map going on)");
+  const L0 = m.L;
+  S.call(w.root, "event", cx => m.take(newerOf(JSON.parse(JSON.stringify(FAM))), cx));
+  await w.frame();
+  assert(m.held && m.L === L0, "(the picture that came waits)");
+  w.h.spaces = [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+  await w.frame(350);
+  assert(!cv.drag && !cv.dragging() && !m.held && m.L !== L0, "off screen before the release: the drag ends at the held picture's timer, the picture taken");
+  noErrors(w);
+  // A search pass going on: during a gesture its ticks wait, uncounted; at the gesture's end it goes on.
+  const w2 = await world({ pics: [FAM], claim: false }), m2 = w2.monitor(), F = m2.filters;
+  await w2.frame();
+  let runs = 0;
+  const vis = F.visible.bind(F);
+  F.visible = (...a) => { if (a[3]) runs++; return vis(...a); };
+  F.going = { find: F.good, space: m2.space?.id ?? null, passes: 7 };
+  m2.canvas.stepAt = Date.now();
+  S.call(w2.root, "event", cx => F.goOn(cx));
+  await w2.frame(120);
+  assert(runs === 0 && F.going?.passes === 7, `a wheel step 120 ms ago: the pass waits, uncounted (${runs} ticks run, ${F.going?.passes} passes)`);
+  await w2.frame(400);
+  assert(runs >= 1, `the gesture over: it goes on (${runs})`);
+  noErrors(w2);
+  pass("(F3) review 7's small ones: the touch order whole with a brightness that isn't a number; a drag whose pane went off screen before its release ends at the held picture's timer and the picture is taken; a search pass's ticks wait during a gesture, uncounted, and go on after it");
 }
 
 console.log(`\n${passed} sections passed`);

@@ -68,14 +68,14 @@
  [
   "S11 a copy counts its own record as another view",
   "nav.js",
-  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);",
-  "    return Object.entries(record()).some(([t, r]) => r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);"
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));",
+  "    return Object.entries(record()).some(([t, r]) => r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));"
  ],
  [
   "S12 a gone pane's record counts as a view",
   "nav.js",
-  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id);",
-  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && paneShows(r) === id);"
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));",
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && paneShows(r) === id && shownNow(r.pane));"
  ],
  [
   "S13 the layout's Q closes every pane, as before",
@@ -206,7 +206,7 @@
  [
   "S34 a pane off screen asks all the same",
   "main.js",
-  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n",
+  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }\n",
   ""
  ],
  [

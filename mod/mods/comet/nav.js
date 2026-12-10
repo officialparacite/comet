@@ -78,6 +78,8 @@ export const DOCK_STEP = 50, DOCK_TRIES = 40;
 export const OPEN_AGAIN = 10000;
 // open and close answer at once (a file and a socket): Herdr stops them after this.
 export const OPEN_TIMEOUT = 10000;
+// (F3) How long a docked pane stays off screen before comet-core stops recording its space for it (offScreen).
+export const OFF_CLOSE_MS = 25000;
 // A double-click right after the folder changed lands on the new map: it does nothing then.
 export const DOUBLE_MS = 800;
 // The codes a failed open can't go past (next would fail the same way): asked again after this long.
@@ -152,12 +154,30 @@ export class Nav {
   }
   // (PS) Whether a view other than this copy shows space ID: the marked space (the layout and RAM's icon; MARK false:
   // not counted), or a pane comet.panes names that Herdr still has.
-  othersShow(id, mark = true) {
+  // ((F3) SEEN: only panes on screen count.)
+  othersShow(id, mark = true, seen = false) {
     if (!id) return false;
     if (mark && markOf() === id) return true;
-    const all = new Set((panes() ?? []).map(p => p.pane));
-    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === "object" && all.has(r.pane) && paneShows(r) === id);
+    const list = panes() ?? [], all = new Set(list.map(p => p.pane)), tab = seen ? shownTab() : null;
+    const shownNow = pane => !seen || (shared("layout") !== "comet" && hostWindow()?.visible !== false && Boolean(tab) && list.find(p => p.pane === pane)?.tab === tab);
+    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === "object" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));
   }
+  // (F3, the owner's "I'm okay with your suggestions") A pane off screen for OFF_CLOSE_MS: comet-core stops recording its
+  // space (close), unless it's watched all the time (ALWAYS) or another view on screen shows it (the mark counts: the
+  // layout and RAM's icon show it); back on screen the copy opens it again (mayOpen) and the map starts from then
+  // (backOnScreen). Whether it closed it now.
+  offScreen(always, cx) {
+    const s = this.m.space, now = Date.now();
+    this.offSince ??= now;
+    if (!s || s.missing || s.machine || this.offClosed || !this.opened || this.noOpen || now - this.offSince < OFF_CLOSE_MS) return false;
+    if (always || this.othersShow(s.id, true, true)) return false;
+    this.offClosed = now;
+    this.opened = false;
+    cx.spawn(async () => { const a = await core(["close", "--space", s.id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
+    return true;
+  }
+  // (F3) Back on screen: whether comet-core stopped recording the space meanwhile (offScreen).
+  backOnScreen() { const c = this.offClosed ?? null; this.offSince = null; this.offClosed = null; return c; }
   // (PS) This copy no longer shows space S (ALWAYS: watched all the time): comet-core close for it when no other view
   // shows it, the answer into comet.open. Once a space.
   letGo(s, always, cx) {
@@ -531,7 +551,7 @@ export class Nav {
   // (B1) The @ list's Enter: space ID (named NAME) marked. comet-core close for the space marked before (unless
   // it's watched all the time: its record goes on), comet-core open for ID, then comet.mark written: every copy moves
   // to ID at once (main.js follow()). A failed open still marks it: the copies show why and open it again.
-  markSpace(id, name, cx) {
+  markSpace(id, name, cx, then = null) {
     const m = this.m, old = markOf();
     if (old === id) { m.say(`${name} is the marked space already`, cx); return; }
     if (this.marking) return;
@@ -545,6 +565,7 @@ export class Nav {
         if (m.closed) return;
         setShared(MARK, { space: id, at: Date.now() });
         m.say(`${name} is marked: comet shows it`, cx);
+        then?.(cx);
       } finally { this.marking = false; }
     });
   }
@@ -644,14 +665,18 @@ export class Nav {
   // only while it's the focused pane (the owner was in it).
   mayTakeKeys() { const p = this.myPane(); return this.form !== "pane" || (p != null && focused()?.pane === p); }
   // ⤢ in a pane's top bar: the monitor in its own layout (as ^b M; it shows the mark too), and back from there to this layout.
+  // ((F3, the owner's "I'm okay with your suggestions") The pane's space marked first, so the layout shows the same space.)
   toLayout(cx) {
     const m = this.m, s = m.space;
     if (!s || s.missing) return;
     const here = shared("layout");
-    try {
-      if (typeof here === "string" && here && here !== "comet") setShared(BACK, here);
-      run("layout.switch", { name: "comet" });
-    } catch (err) { m.say(`Couldn't open the monitor's layout: ${hostWords(err)}`, cx); }
+    const go = cx => {
+      try {
+        if (typeof here === "string" && here && here !== "comet") setShared(BACK, here);
+        run("layout.switch", { name: "comet" });
+      } catch (err) { m.say(`Couldn't open the monitor's layout: ${hostWords(err)}`, cx); }
+    };
+    if (markOf() !== s.id) this.markSpace(s.id, s.name, cx, go); else go(cx);
   }
   // The copy ends: its place written; a pane's entry in comet.panes dropped once its pane is gone.
   ended() {

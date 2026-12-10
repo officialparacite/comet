@@ -662,14 +662,14 @@
  [
   "W4 a pane off screen asks",
   "main.js",
-  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n",
+  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }\n",
   ""
  ],
  [
   "W5 back on screen not asked at once",
   "main.js",
-  "if (this.nav.away) { this.nav.away = false; this.asap = true; }",
-  "if (this.nav.away) { this.nav.away = false; }"
+  "      if (this.nav.away) {\n        this.nav.away = false;\n        this.asap = true;",
+  "      if (this.nav.away) {\n        this.nav.away = false;"
  ],
  [
   "W6 a press in a pane stopped",

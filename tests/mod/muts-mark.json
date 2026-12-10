@@ -200,8 +200,8 @@
  [
   "hidden, the Inspector keeps its room",
   "main.js",
-  ".when(io, el => el.child(div().id(\"comet-insp\")",
-  ".when(true, el => el.child(div().id(\"comet-insp\")"
+  ".when(io, el => el.child(this.side)",
+  ".when(true, el => el.child(this.side)"
  ],
  [
   "the Inspector's button never lit",
