@@ -122,8 +122,8 @@
  [
   "FW20 the search pass's end doesn't re-aim (filter.js tick)",
   "filter.js",
-  "    reaim?.();\n",
-  ""
+  "    m.canvas?.reaim?.();\n    m.relayout(V);",
+  "    m.relayout(V);"
  ],
  [
   "FW21 tracking doesn't re-aim",
