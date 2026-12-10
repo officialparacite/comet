@@ -54,7 +54,7 @@ comet-core always [ID on|off]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
                     | places fixed|packed | rank busiest|recent | grid-motion on|off
                     | start TICKS | feed TICKS | tick SECONDS|stopped]
-comet-core execs [--since MS] [--wait SECONDS]
+comet-core execs [--after N] [--wait SECONDS]
 comet-core doctor [--quick]
 ```
 
@@ -189,16 +189,31 @@ open at once).
   command's with `bad_args` (nothing written). `why` is null when serve would take settings.json,
   else why it won't (serve's rule and its sentence, status's `settings_why`, with no path), so the
   monitor's settings window can warn.
-- **`execs [--since MS] [--wait SECONDS]`** (RAM's HEAP): the programs started in Herdr's
-  terminals (a terminal's family: no other process's command) after MS, as comet's watcher saw
-  their exec, while the watcher already runs (serve never starts it for this): those of the last
-  10 s, oldest first, the newest 100 at most, `skipped` the rest since MS. With `--wait`, it
-  answers as soon as there's one (or at the wait's end, at most 60 s). Each is `{"at": MS,
-  "pid", "ppid", "name", "argv" (cut as pictures cut one), "argc", "terminal", "space", "ended":
-  MS|null}`. `{"comet":1,"kind":"execs","at":MS,"watching":true,"why":null,"execs":[...],
+- **`execs [--after N] [--wait SECONDS]`** (RAM's HEAP): the programs started in the terminals of
+  the spaces comet records now (open, or watched all the time: the rule pictures follow; a
+  terminal's family only, no other process's command; a space's execs go with its record), as
+  comet's watcher saw their exec, while the watcher already runs (serve never starts it for this).
+  Each exec is numbered as the engine takes it (1, 2, ...), and the answer's `seq` is the newest
+  number (0: none yet): `--after N` lists those numbered after N, in their numbers' order, of the
+  last 10 s, the newest 100 at most; `skipped` counts every one numbered after N that isn't listed
+  (older than 10 s, dropped past the 256 kept, its space's record gone, or past the newest 100).
+  Always ask `--after` the last answer's `seq`: then none is missed unknowingly, a late exec or two
+  in one millisecond included. Without `--after`, or with a number newer than the newest (serve
+  started again, its numbers from 1): every one kept, `skipped` those of them not listed. With
+  `--wait`, it answers as soon as there's one to list or count (or at the wait's end, at most 60 s).
+  Each is `{"seq": N, "at": MS, "pid", "ppid", "name", "argv" (cut as pictures cut one, the value
+  of each NAME=value hidden), "argc", "terminal", "space", "ended": MS|null}`.
+  `{"comet":1,"kind":"execs","seq":NEWEST,"at":MS,"watching":true,"why":null,"execs":[...],
   "skipped":N}`; while the watcher isn't running (no comet view or always-watched space wants it,
-  or its events stopped coming), at once `"watching": false`, `why` in words and no execs.
-  Without serve: `no_engine`.
+  or its events stopped coming), at once `"watching": false`, `why` in words, no execs, and every
+  one after N in `skipped`. Without serve: `no_engine` (start again without `--after`).
+  Hidden values: in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…` (a NAME
+  starts the word or follows a character that isn't a letter, digit, `_` or `-`, so `--opt=value`,
+  `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=… gh api /user`. In a shell's script
+  (the word after `-c`, `-lc`, `-ec`) a value ends where sh ends it (an unquoted blank or
+  `; & | < > ( )`; quotes, backquotes, `$( )` and `${ }` whole), so the command stays: `bash -c
+  'API_KEY=… ./deploy'`; in any other word it runs to the word's end (`env 'PASSWORD=a b c' cmd`
+  reaches env as one word, its quotes gone).
 - **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
   `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print
   system/JOB`: every job loaded, each file and each loaded job held against comet's own job, the

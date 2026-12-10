@@ -9,6 +9,7 @@
 //!     comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
 //!                          | box-life SECONDS|never | places fixed|packed
 //!                          | rank busiest|recent | grid-motion on|off]
+//!     comet-core execs [--after N] [--wait SECONDS]
 //!     comet-core doctor [--quick]
 //!     comet-core replay EVENTS... --herdr HERDR.json [options]
 //!     comet-core version
@@ -67,6 +68,13 @@ Herdr space for comet's monitor to draw.
       boxes in their places in the whole space or packed (fixed), which
       comets the comet count keeps, the busiest over the last 10 s or the
       most recent (busiest), the grid's dots drifting (off).
+
+  comet-core execs [--after N] [--wait SECONDS]
+      The programs started in the terminals of the spaces comet watches
+      now, numbered after N (each answer's seq is the newest number), as
+      comet's watcher saw their exec, while it already runs (it's never
+      started for this); with --wait, as soon as there's one (at most 60 s).
+      The values of NAME=value words are hidden (NAME=…).
 
   comet-core doctor [--quick]
       Checks every piece and says what's missing. --quick: no want file
@@ -217,19 +225,19 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
     print_answer(&answer, json_errors)
 }
 
-/// `comet-core execs [--since MS] [--wait SECONDS]`: the programs started in
-/// Herdr's terminals after MS, as comet's watcher saw them, while it runs
-/// (RAM's HEAP; serve never starts the watcher for it).
+/// `comet-core execs [--after N] [--wait SECONDS]`: the programs started in
+/// the watched spaces' terminals numbered after N, as comet's watcher saw
+/// them, while it runs (RAM's HEAP; serve never starts the watcher for it).
 fn execs_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let usage = "comet-core execs [--since MS] [--wait SECONDS]";
-    let (opts, words) = options(args, &["--since", "--wait"], &[])?;
+    let usage = "comet-core execs [--after N] [--wait SECONDS]";
+    let (opts, words) = options(args, &["--after", "--wait"], &[])?;
     if !words.is_empty() {
         return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help(usage));
     }
-    let (mut since, mut wait) = (None, 0.0);
+    let (mut after, mut wait) = (None, 0.0);
     for (k, v) in opts {
         match k.as_str() {
-            "--since" => since = Some(v.parse::<i64>().map_err(|_| Error::new(Code::BadArgs, format!("--since wants milliseconds since 1970, not {v}")))?),
+            "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--after wants an exec's number (an answer's seq), not {v}")).help(usage))?),
             _ => {
                 wait = v.parse::<f64>().ok().filter(|w| w.is_finite() && *w >= 0.0).ok_or_else(|| Error::new(Code::BadArgs, format!("--wait wants seconds, not {v}")))?;
                 wait = wait.min(proto::MAX_WAIT);
@@ -238,7 +246,7 @@ fn execs_cmd(args: &[String], json_errors: bool) -> Result<()> {
     }
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
-    let answer = proto::ask(&paths.sock(), &Request::Execs { since, wait }, limit)?;
+    let answer = proto::ask(&paths.sock(), &Request::Execs { after, wait }, limit)?;
     print_answer(&answer, json_errors)
 }
 

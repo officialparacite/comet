@@ -9,6 +9,15 @@
 //! {"op":"close","space":ID}            closed; both answer the open ones,
 //! {"op":"open"}                        as `open` alone does
 //! {"op":"status"}                      what serve is doing (doctor, settings)
+//! {"op":"execs","after":N,"wait":20}  the programs started in the
+//!                                      watched spaces' terminals numbered
+//!                                      after N (RAM's HEAP), at once or as
+//!                                      soon as there's one; never starts
+//!                                      the watcher. `after` (none: every one
+//!                                      kept) and `wait` (0) can be left out
+//!   -> {"comet":1,"kind":"execs","seq":NEWEST,"at":MS,"watching":BOOL,
+//!       "why":TEXT|null,"execs":[{"seq","at","pid","ppid","name","argv",
+//!       "argc","terminal","space","ended"}],"skipped":N}
 //! {"op":"probe","kind":"events","wait":8}
 //!                                      wants a watcher a few seconds, says
 //!                                      whether events came (doctor)
@@ -60,12 +69,13 @@ pub enum Request {
         space: String,
     },
     Status,
-    /// The programs started in Herdr's terminals after `since` (ms), as
+    /// The programs started in the watched spaces' terminals numbered after
+    /// `after` (each exec's `seq`; the answer's `seq` is the newest), as
     /// comet's watcher saw their exec, while it runs (RAM's HEAP): at once,
     /// or with `wait` (seconds) as soon as there's one.
     Execs {
         #[serde(default)]
-        since: Option<i64>,
+        after: Option<u64>,
         #[serde(default)]
         wait: f64,
     },
@@ -157,6 +167,10 @@ mod tests {
         assert_eq!(serde_json::to_string(&Request::Close { space: "sp1".into() }).unwrap(), r#"{"op":"close","space":"sp1"}"#);
         assert_eq!(serde_json::from_str::<Request>(r#"{"op":"open"}"#).unwrap(), Request::Open { space: None });
         assert!(serde_json::from_str::<Request>(r#"{"op":"close"}"#).is_err(), "close needs its space");
+        // execs: `after` and `wait` can be left out.
+        assert_eq!(serde_json::from_str::<Request>(r#"{"op":"execs"}"#).unwrap(), Request::Execs { after: None, wait: 0.0 });
+        let r = Request::Execs { after: Some(7), wait: 20.0 };
+        assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"execs","after":7,"wait":20.0}"#);
     }
 
     #[test]

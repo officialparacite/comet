@@ -590,11 +590,16 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let hello = line(f.seq(), SHELL, 1, shell_start, "/bin/zsh", json!({"lookup": {"source_dir": {"path": "/"}}}));
     f.watcher("events.pipe", &[hello]);
     wait_for("the watcher's first event", Duration::from_secs(5), || f.status()["kinds"][0]["events"].as_u64() > Some(0));
-    // A call waiting; cargo starts in Kiro's terminal: it's told at once.
-    let since = (now_ms() - 1).to_string();
-    let waiter = f.command(&["execs", "--since", &since, "--wait", "10"]).stdout(Stdio::piped()).spawn().unwrap();
+    // A call waiting after the newest number; cargo starts in Kiro's
+    // terminal: it's told at once.
+    let first = f.run_ok(&["execs"]).unwrap();
+    assert_eq!((first["seq"].as_u64(), first["skipped"].as_u64()), (Some(0), Some(0)), "{first}");
+    let waiter = f.command(&["execs", "--after", "0", "--wait", "10"]).stdout(Stdio::piped()).spawn().unwrap();
     std::thread::sleep(Duration::from_millis(300));
-    let lines = f.program(SHELL, shell_start, 4400, "/usr/bin/cargo", &[]);
+    // `env CARGO_TOKEN=... cargo`: env's exec, its value hidden.
+    let mut lines = f.program(SHELL, shell_start, 4400, "/usr/bin/env", &[]);
+    lines[2] = lines[2].replace(r#""args":["env"]"#, r#""args":["env","CARGO_TOKEN=secret3","cargo"]"#);
+    assert!(lines[2].contains("secret3"), "{}", lines[2]);
     let t = Instant::now();
     f.watcher("events.pipe", &lines);
     let out = waiter.wait_with_output().unwrap();
@@ -606,19 +611,23 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let x = &execs[0];
     assert_eq!(
         (x["pid"].as_i64(), x["ppid"].as_i64(), x["name"].as_str(), x["terminal"].as_str(), x["space"].as_str(), &x["argv"], &x["ended"]),
-        (Some(4400), Some(SHELL as i64), Some("cargo"), Some("t1"), Some("sp1"), &json!(["cargo"]), &Value::Null),
+        (Some(4400), Some(SHELL as i64), Some("env"), Some("t1"), Some("sp1"), &json!(["env", "CARGO_TOKEN=…", "cargo"]), &Value::Null),
         "{e}"
     );
+    assert_eq!((x["seq"].as_u64(), e["seq"].as_u64()), (Some(1), Some(1)), "{e}");
     assert!(took < Duration::from_millis(1_500), "told {took:?} after the event");
     eprintln!("serve: execs told of cargo {} ms after its exec was written", took.as_millis());
     // Asked again after it: nothing newer, at once with no wait; from before, it again.
-    let after = f.run_ok(&["execs", "--since", &x["at"].to_string()]).unwrap();
-    assert_eq!((after["watching"].as_bool(), &after["execs"]), (Some(true), &json!([])), "{after}");
-    let again = f.run_ok(&["execs", "--since", &since]).unwrap();
+    let after = f.run_ok(&["execs", "--after", "1"]).unwrap();
+    assert_eq!((after["watching"].as_bool(), &after["execs"], after["seq"].as_u64()), (Some(true), &json!([]), Some(1)), "{after}");
+    let again = f.run_ok(&["execs", "--after", "0"]).unwrap();
     assert_eq!(again["execs"][0]["pid"], 4400, "{again}");
-    // Bad words: refused.
-    let (ok, e) = f.run(&["execs", "--since", "soon"]);
-    assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{e}");
+    assert!(!again.to_string().contains("secret3"), "{again}");
+    // Bad words: refused; --since is gone.
+    for bad in [&["execs", "--after", "soon"][..], &["execs", "--after", "-1"], &["execs", "--since", "5"]] {
+        let (ok, e) = f.run(bad);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{bad:?}: {e}");
+    }
     assert!(f.stop().success());
     // No serve: no_engine, as next says it.
     let (ok, e) = f.run(&["execs"]);

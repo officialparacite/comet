@@ -215,9 +215,9 @@ struct Waiting {
     reply: Sender<String>,
 }
 
-/// An `execs` call waiting for a program started after `since` (ms).
+/// An `execs` call waiting for an exec numbered after `after`.
 struct ExecWaiting {
-    since: Option<i64>,
+    after: Option<u64>,
     deadline: Instant,
     reply: Sender<String>,
 }
@@ -1123,9 +1123,9 @@ impl Server {
             Request::Status => {
                 let _ = reply.send(self.status().to_string());
             }
-            Request::Execs { since, wait } => {
+            Request::Execs { after, wait } => {
                 let deadline = now + Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
-                self.waiting_execs.push(ExecWaiting { since, deadline, reply });
+                self.waiting_execs.push(ExecWaiting { after, deadline, reply });
                 self.answer_execs(now);
             }
             Request::Open { space } => self.opening(Opening { close: false, space, hard: now + self.timing.listing, reply }),
@@ -1430,9 +1430,12 @@ impl Server {
         }
     }
 
-    /// `execs` calls: answered once a program started after their `since`,
-    /// or at their wait's end; at once, with nothing, while comet's watcher
-    /// isn't running (serve never starts it for this; the answer says why).
+    /// `execs` calls: answered once there's an exec numbered after their
+    /// `after` (listed, or counted in `skipped`), or at their wait's end; at
+    /// once, with none listed, while comet's watcher isn't running (serve
+    /// never starts it for this; the answer says why, and `skipped` counts
+    /// every exec after `after`, so a caller going on from `seq` misses none
+    /// unknowingly).
     fn answer_execs(&mut self, now: Instant) {
         if self.waiting_execs.is_empty() {
             return;
@@ -1440,15 +1443,16 @@ impl Server {
         let wall = now_ns();
         let why = self.watcher_why(wall);
         for w in std::mem::take(&mut self.waiting_execs) {
-            let (list, skipped) = match why {
-                None => self.engine.execs_since(w.since, wall, EXECS_LISTED),
-                Some(_) => (Vec::new(), 0),
-            };
-            if list.is_empty() && why.is_none() && now < w.deadline {
+            let (mut list, mut skipped, newest) = self.engine.execs_after(w.after, wall, EXECS_LISTED);
+            if why.is_some() {
+                skipped += list.len() as u64;
+                list.clear();
+            }
+            if list.is_empty() && skipped == 0 && why.is_none() && now < w.deadline {
                 self.waiting_execs.push(w);
                 continue;
             }
-            let answer = json!({"comet": 1, "kind": "execs", "at": crate::time::ms(wall), "watching": why.is_none(), "why": why,
+            let answer = json!({"comet": 1, "kind": "execs", "seq": newest, "at": crate::time::ms(wall), "watching": why.is_none(), "why": why,
                                 "execs": list, "skipped": skipped});
             let _ = w.reply.send(answer.to_string());
         }
