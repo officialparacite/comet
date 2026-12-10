@@ -56,15 +56,17 @@ export function hintFor(it, pic, now) {
   const n = touches(e), times = n > 1 ? ` · ${plural(n, "touch", "touches")}` : "";
   const gone = e.gone ? ` · ${deleted(e.gone, now)}` : "";
   const alert = it.sensitive || e.sensitive ? " · sensitive: reading or writing it is an alert" : "";
-  if (it.kind === "file") return { text: `${path} · ${when}${times}${gone}${alert}`, click };
-  if (it.kind === "card") return { text: `${path}/ · ${files(it)}${e.did ? ` · ${when}` : ""}${gone}`, click };
+  // (H1) What it has left to live: its ticks (layout.js keepVisible).
+  const left = e.did && Number.isFinite(it.ticks) ? ` · ${plural(Math.ceil(it.ticks), "tick")} left` : "";
+  if (it.kind === "file") return { text: `${path} · ${when}${times}${left}${gone}${alert}`, click };
+  if (it.kind === "card") return { text: `${path}/ · ${files(it)}${e.did ? ` · ${when}` : ""}${left}${gone}`, click };
   if (it.kind === "folded") {
     const many = it.count == null ? "folded · comet-core didn't count its files" : `${files(it)}, folded`;
-    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : ""}${times}${gone}`, click };
+    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : ""}${times}${left}${gone}`, click };
   }
   if (it.kind === "out") {
     const group = it.count ? ` · ${plural(it.count, "file")} in it` : "";
-    return { text: `${path}${group} · ${when}${times}${gone}${alert} · outside ${space}`, click };
+    return { text: `${path}${group} · ${when}${times}${left}${gone}${alert} · outside ${space}`, click };
   }
   // The strip "elsewhere" (a folder entered): a file, a folded folder, or a folder's touched files together.
   if (it.kind === "else") {

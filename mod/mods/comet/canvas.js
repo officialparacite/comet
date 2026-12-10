@@ -27,7 +27,7 @@ import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
 import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ } from "./draw.js";
-import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
+import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, LIFE_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
 import { ranked } from "./view.js";
 
 // How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
@@ -91,6 +91,8 @@ export function countFits(w, plan, nest) {
   const used = NEST_IN + nest[plan.nest] + NEST_EYE + (plan.zoom ? ZOOM_W[plan.zoom] + CTRL_IN + CORNER_GAP : NEST_IN);
   return used + COUNT_ROOM <= w + 1e-6;
 }
+// (H1) The health slider beside the comet count, while the room holds both.
+export const lifeFits = (w, plan, nest) => countFits(w - LIFE_ROOM, plan, nest);
 export function corners(w, h, nest) {
   if (!(w > 0) || !(h > 0)) return { zoom: null, nest: null };
   const zoomOk = h >= 2.5 * CTRL_H, nestOk = Boolean(nest) && h >= 2.5 * NEST_H;
@@ -695,6 +697,7 @@ export class Canvas {
   inspCut() { return this.m.paneInsp?.() ? Math.min(this.w, this.m.paneInspW?.() ?? 0) : 0; }
   controlW() { const z = this.corners().zoom; return z ? ZOOM_W[z] : 0; }
   countShows() { const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null; return countFits(this.w - this.inspCut(), this.corners(), n); }
+  lifeShows() { const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null; return lifeFits(this.w - this.inspCut(), this.corners(), n); }
 
   // ---------------------------------------------------------------- input
 

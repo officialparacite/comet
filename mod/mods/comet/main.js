@@ -195,6 +195,8 @@ export class Monitor {
       whole: cx => { cx.stop_propagation(); this.claim(cx); this.filters.toggleWhole(cx); },
       fewerComets: cx => { cx.stop_propagation(); this.claim(cx); this.filters.fewer(cx); },
       moreComets: cx => { cx.stop_propagation(); this.claim(cx); this.filters.more(cx); },
+      // (H1) a notch of the tick slider: that step.
+      lifeStep: (v, cx) => { cx.stop_propagation(); this.claim(cx); this.filters.setTick(v, cx); },
     };
     // The map's view: its zoom and where it's moved to, and the input that changes them (canvas.js).
     this.canvas = new Canvas(this);
@@ -225,6 +227,8 @@ export class Monitor {
     this.settingsAt = shared("comet.settings.at") ?? null;
     // The Try switches (shared comet.try): a change lays the map out again (render watches it).
     this.tryKey = JSON.stringify(shared("comet.try") ?? null);
+    // (H1) The ticks (shared comet.ticks): a change lays the map out again, as the Try switches do.
+    this.ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
     if (checking()) return;
     cx.spawn(async cx => this.commands(cx));
     // (Only a copy that watches a space here asks comet-core anything: asksCore is set as its loop first starts.)
@@ -532,7 +536,7 @@ export class Monitor {
     if (strip || this.stripWas) { this.strip.set_props({ key: this.pk }); this.ties.set_props({ key: this.pk }); }
     this.stripWas = strip;
     // (Part B2: the comet count beside them, while it fits, and its N.)
-    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}/${this.canvas.countShows()}/${this.filters.count}` : "";
+    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
   // (A2b) The terminal tracked here (shared comet.track, for this copy's space), or null.
@@ -567,7 +571,9 @@ export class Monitor {
   warm() {
     const now = this.now(), pic = this.pic;
     return [...pic.files, ...pic.outside].some(f => f.last && now - f.last < FADE_MS + 1000)
-      || pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000);
+      || pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)
+      // (H1) while a box still loses ticks.
+      || Boolean(this.filters.last?.decaying);
   }
   ticking() {
     const it = this.find(this.sel), top = this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null)?.it;
@@ -665,6 +671,7 @@ export class Monitor {
       zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx), follow: cx => this.toggleFollow(cx),
       search: cx => this.filters.focus(cx), kinds: cx => this.filters.openMenu(cx), whole: cx => this.filters.toggleWhole(cx),
       fewerComets: cx => this.filters.fewer(cx), moreComets: cx => this.filters.more(cx),
+      slower: cx => this.filters.slower(cx), faster: cx => this.filters.faster(cx),
     };
   }
 
@@ -970,7 +977,7 @@ export class Monitor {
         : { text: "Follow: the view keeps the picked comet, else the busiest, in view, moving only when it leaves the middle", click: "follow", key: this.k("follow") };
       case "menu": return this.menuHint(it.i);
       // (Part B2) the filters' parts.
-      case "find": case "kind": case "kindRow": case "whole": case "count": return this.filters.hint(it, space);
+      case "find": case "kind": case "kindRow": case "whole": case "count": case "life": return this.filters.hint(it, space);
       case "strip": return { text: `Elsewhere in ${space}: what's touched outside ${shown(this.nav.folder)}/, grouped by folder` };
       case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (${this.k("up")} or ${this.k("top")} shows them on the map)` };
       case "insp-close": return { text: "Hide the Inspector (the pick stays)", click: "hide it", key: this.k("escape") };
@@ -1139,7 +1146,8 @@ export class Monitor {
   drawNest(_cx) {
     const plan = this.L ? this.canvas.corners().nest : null;
     if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
-    return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all, count: this.canvas.countShows() ? { n: this.filters.count } : null }, this.act);
+    return nestEl({ n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all, count: this.canvas.countShows() ? { n: this.filters.count } : null,
+      life: this.canvas.lifeShows() ? { tick: this.filters.ticks().tick_s } : null }, this.act);
   }
   // (Part B2) The kind chips' menu, under the chips (where topBar says they end), while e has it open.
   drawKinds(_cx) {
@@ -1324,6 +1332,8 @@ export class Monitor {
     // would be stranded).
     const tryKey = JSON.stringify(shared("comet.try") ?? null);
     if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
+    const ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
+    if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
     if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }

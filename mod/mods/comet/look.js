@@ -72,6 +72,9 @@ export const NEST_IN = 10 * U, NEST_PART = 22 * U;
 export const NEST_EYE = 4 * U + NEST_PART + 2;
 // (Part B2) The comet count beside the eye (draw.js countEl): its width, and the room kept for it with its gap.
 export const COUNT_W = 2 * 3 * U + 2 + 12 * U + 2 * NEST_PART + 30 * U + 3 * 2 * U, COUNT_ROOM = 4 * U + COUNT_W;
+// (H1) The tick slider beside it (draw.js lifeEl): its seven notches, the figure; LIFE_ROOM with its gap.
+export const LIFE_NOTCH = 10 * U, LIFE_FIG = 30 * U;
+export const LIFE_ICON = 16 * U, LIFE_W = 2 * 3 * U + 2 + LIFE_ICON + 7 * LIFE_NOTCH + LIFE_FIG, LIFE_ROOM = 4 * U + LIFE_W;
 // Herdr's grip for moving a pane (28 x 18 px at the pane's top centre, shown while the pointer is on its top
 // edge; it takes the press): the pane's top bar keeps that much of its middle free.
 export const GRIP_W = 40;
@@ -139,6 +142,8 @@ export const ICON = {
   crosshair: "mods/comet/icons/crosshair.svg",
   // (Merge 4) the tracking chip in a pane too narrow for its words: a terminal (what's tracked).
   terminal: "mods/comet/icons/terminal.svg",
+  // (H1) the tick slider: how fast boxes' ticks run out.
+  hourglass: "mods/comet/icons/hourglass.svg",
 };
 // What was done to a box, as a small icon beside its name (its color says who): read an eye, written a pencil,
 // new a plus (the most done: new over written over read).

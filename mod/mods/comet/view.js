@@ -8,17 +8,21 @@
 // - The comet count: the N first by the `rank` setting (busiest over the last 10 s, running ones first; or the most
 //   recently active); the picked comet always; after the search bar and the chips.
 // - Where they came from: the ancestors of the shown comets drawn as dim heads. Alerts always show.
-// - The touched view (the default; `A` the whole space): a box shows only while touched within the box's life
-//   (null: always), dimming with age; an alerted file stays until the alert is seen. `places` "fixed" keeps the
+// - The touched view (the default; `A` the whole space): a box shows only while it has ticks left (H1 below), dimming
+//   as they go; an alerted file stays until the alert is seen. `places` "fixed" keeps the
 //   whole listing's places, "packed" lays out only them.
 // - Tracking (contract.md, Dec 10 ~05:45: shared comet.track, RAM's drag of a HEAP row onto its comet button): only the
 //   processes of that terminal (the program and everything it runs, later commands in it too), before the other
 //   filters; the ones they came from dim, as with the rest. (Alerts and the pick show all the same.)
 // - Programs' own files: an outside path one of whose names, without a leading dot, starts with the program's name
 //   or its agent's ("-cli" or a version dropped, any case) is folded into that comet's count ("+38"), not a box.
-// The visible set: null (everything, as before), or { procs, dim: Sets of circle ids; boxes: Set of paths drawn (null:
-// all); lit: Set of paths lit (null: all); fade: Map path → life left (0..1); own: Map circle id → {count, paths};
-// packed; matches: how many processes the search bar matches (null: no search) }.
+// - (Part H1, contract.md Dec 10 ~17:00: the owner's idea) A box's ticks to live (Health below): a new box starts with
+//   60, each touch feeds it 20 more, 180 at most, one taken a second (the slider); at 0 the box dies (the whole space
+//   keeps it, dimmed). A box with an unseen alert loses none.
+// The visible set: null (everything, as before: no health asked for), or { procs, dim: Sets of circle ids; boxes: Set
+// of paths drawn (null: all); lit: Set of paths lit (null: all); ticks: Map path → ticks left of every box still alive;
+// most: the most a box holds; decaying: some box still loses ticks; own: Map circle id → {count, paths}; packed;
+// matches: how many processes the search bar matches (null: no search) }.
 
 import { search } from "./rx.js";
 
@@ -29,6 +33,94 @@ export const KIND_WORDS = { read: "read", write: "written", new: "new", gone: "d
 export const DEFAULTS = { trail_style: "lines", box_life_s: 60, places: "fixed", rank: "busiest", grid_motion: false };
 // Busiest: touches over the last BUSY_S seconds of `last30` (one-second buckets, oldest first).
 export const BUSY_S = 10;
+
+// ---- (Part H1, the owner, Dec 10 2026 ~17:00: "imagine a character on game whose health is constantly [falling] and he
+// constantly has to get something to keep himself alive ... in ticks like in screeps") A box's ticks to live: a new box
+// starts with `start` ticks, every touch feeds it `feed` more, up to 3 x start (mostOf); one is taken every `tick_s`
+// seconds (the map's slider; null: stopped, nothing dies), and at 0 the box dies (touched again, it's new). Shared
+// comet.ticks {start, feed, tick_s}, written only when the owner changes one (comet-core's box_life_s no longer decides
+// a box's life). Kept per copy and per space (filter.js keeps one Health; nothing shared per picture), worked out from
+// the pictures: each new touch since the picture before, by the box's counts (`who`: each process's touches) and times.
+// A space shown again starts from its picture (each box's touches as at its last touch).
+export const TICKS = "comet.ticks";
+export const TICK_DEFAULTS = { start: 60, feed: 20, tick_s: 1 };
+// The slider's steps, s a tick, fast to slow (null: stopped); the settings window's for start and feed.
+export const TICK_STEPS = [0.25, 0.5, 1, 2, 5, 10, null];
+export const START_STEPS = [10, 20, 30, 60, 120, 300, 600];
+export const FEED_STEPS = [5, 10, 20, 30, 60];
+// The most ticks a box holds.
+export const mostOf = T => 3 * T.start;
+// comet.ticks as the monitor uses it: each value one of its steps, else the default.
+export function ticksOf(v) {
+  const o = v && typeof v === "object" ? v : {};
+  return { start: START_STEPS.includes(o.start) ? o.start : TICK_DEFAULTS.start, feed: FEED_STEPS.includes(o.feed) ? o.feed : TICK_DEFAULTS.feed,
+    tick_s: o.tick_s === null || TICK_STEPS.includes(o.tick_s) ? o.tick_s : TICK_DEFAULTS.tick_s };
+}
+// The step after TICK going DIR (1: slower, toward stopped; -1: faster, toward 0.25 s); undefined: none further.
+export function tickStep(tick, dir) {
+  const i = TICK_STEPS.indexOf(tick === undefined ? TICK_DEFAULTS.tick_s : tick);
+  return TICK_STEPS[i + (dir > 0 ? 1 : -1)];
+}
+// A tick written short (the slider's figure) and in words: ¼s ½s 1s 10s ‖ (stopped); "0.25 s", "stopped".
+export const tickShort = t => t === null ? "\u2016" : t === 0.25 ? "\u00bcs" : t === 0.5 ? "\u00bds" : `${t}s`;
+export const tickWords = t => t === null ? "stopped" : `${t} s`;
+// Ticks left of H fed at AT (ms), as of NOW, one taken every TICK s (null: stopped).
+export const ticksLeft = (h, at, now, tick) => tick === null ? h : Math.max(0, h - Math.floor(Math.max(0, now - at) / (tick * 1000)));
+// N more touches on a box with H ticks left (0: dead, or new), with comet.ticks T.
+export const fed = (h, n, T) => n <= 0 ? h : Math.min(mostOf(T), h > 0 ? h + T.feed * n : T.start + T.feed * (n - 1));
+// A box's touches as its entry counts them: each process's ([id, did, touches, last] in `who`), or null (no `who`).
+function touchesOf(e) {
+  if (!Array.isArray(e.who)) return null;
+  const by = new Map();
+  for (const w of e.who) if (Array.isArray(w) && typeof w[0] === "string") by.set(w[0], Math.max(by.get(w[0]) ?? 0, Number(w[2]) || 0));
+  return by;
+}
+const lastOf = e => Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null;
+export class Health {
+  constructor() { this.space = null; this.pic = null; this.boxes = new Map(); this.tick = undefined; }
+  // The clock's speed is TICK from NOW: a change counts every box's ticks as of then, and on from there at the new speed.
+  retick(now, tick) {
+    if (this.tick !== undefined && tick !== this.tick) {
+      for (const st of this.boxes.values()) { const t = Math.max(now, st.at); st.h = ticksLeft(st.h, st.at, t, this.tick); st.at = t; }
+    }
+    this.tick = tick;
+  }
+  // Picture PIC's boxes (view.js boxesOf), at NOW, with comet.ticks T: each box's new touches since the picture before
+  // (taken once: the same picture again feeds nothing). Another space starts again; a box the picture no longer has is
+  // forgotten (back, it starts from its picture).
+  take(pic, boxes, now, T) {
+    const space = pic?.space?.id ?? null;
+    if (space !== this.space) { this.space = space; this.pic = null; this.boxes = new Map(); }
+    this.retick(now, T.tick_s);
+    if (pic === this.pic) return;
+    this.pic = pic;
+    const seen = new Set();
+    for (const e of boxes) {
+      seen.add(e.path);
+      const by = touchesOf(e), last = lastOf(e);
+      const st = this.boxes.get(e.path);
+      if (!st) {
+        if (!e.did && !e.gone) continue;
+        const n = by ? [...by.values()].reduce((a, k) => a + k, 0) : 0;
+        this.boxes.set(e.path, { h: fed(0, Math.max(1, n), T), at: last ?? now, by: by ?? new Map(), last });
+        continue;
+      }
+      let n = 0;
+      if (by) for (const [id, k] of by) { n += Math.max(0, k - (st.by.get(id) ?? 0)); st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }
+      else if (last !== null && (st.last === null || last > st.last)) n = 1;
+      if (n > 0) { const t = Math.max(st.at, last ?? now); st.h = fed(ticksLeft(st.h, st.at, t, T.tick_s), n, T); st.at = t; }
+      if (last !== null) st.last = Math.max(st.last ?? last, last);
+    }
+    for (const p of this.boxes.keys()) if (!seen.has(p)) this.boxes.delete(p);
+  }
+  // PATH's ticks left at NOW (0: dead or never touched), one taken every TICK s; HELD (an unseen alert): none taken meanwhile.
+  level(path, now, tick, held = false) {
+    const st = this.boxes.get(path);
+    if (!st) return 0;
+    if (held) { if (now > st.at) st.at = now; return st.h; }
+    return ticksLeft(st.h, st.at, now, tick);
+  }
+}
 
 // The search bar's text as a pattern: {ok, re} (re null: no text); an invalid or refused one {ok: false, error}, the
 // error the hint bar's words. rx.js matches in time linear in the text (JS's RegExp backtracks: a pattern could freeze
@@ -142,8 +234,9 @@ function ownFiles(pic, procs, byId, on, allAlertPaths) {
  * The visible set for picture PIC.
  * O: { find: the search bar's text (its last good one), kinds: a list of KINDS (absent or all four: all),
  *      count: how many comets (absent: all), rank: "busiest" | "recent", pick: the picked circle's id,
- *      whole: the whole space (true) or the touched view, life: a box's life in s (null: never goes),
- *      places: "fixed" | "packed", now: ms, track: the tracked terminal (null: none) }
+ *      whole: the whole space (true) or the touched view, ticks: comet.ticks (view.js ticksOf), places: "fixed" |
+ *      "packed", now: ms, track: the tracked terminal (null: none),
+ *      health: the copy's Health for the space (absent: one from this picture alone) }
  */
 export function visibleSet(pic, o = {}) {
   const now = o.now ?? pic.at ?? 0, procs = (pic.procs ?? []).filter(p => p && typeof p.id === "string");
@@ -162,12 +255,15 @@ export function visibleSet(pic, o = {}) {
   const matched = searched ? shownProcs.length : null;
   const kinds = Array.isArray(o.kinds) && o.kinds.length && KINDS.some(k => !o.kinds.includes(k)) ? new Set(o.kinds.filter(k => KINDS.includes(k))) : null;
   const count = Number.isInteger(o.count) && o.count >= 1 ? o.count : null;
-  const life = o.life === null ? null : Number.isFinite(o.life) && o.life > 0 ? o.life : DEFAULTS.box_life_s;
+  const T = ticksOf(o.ticks);
   const whole = Boolean(o.whole), boxes = boxesOf(pic);
   const alerts = pic.alerts ?? [], unseen = unseenAlerts(pic);
   const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), alertPaths = new Set(unseen.map(a => a?.path).filter(Boolean));
   const allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
   const { own, folded } = ownFiles(pic, procs, byId, o.own !== false, allAlertPaths);
+  // (H1) Each box's ticks, this picture's touches fed.
+  const H = o.health instanceof Health ? o.health : new Health();
+  H.take(pic, boxes, now, T);
 
   // The comets: the search bar (above), the chips, then the count; the picked one and those with an alert always.
   if (kinds) shownProcs = shownProcs.filter(pr => boxes.some(e => [...kindsAt(e, pr.id)].some(k => kinds.has(k))));
@@ -179,7 +275,6 @@ export function visibleSet(pic, o = {}) {
   const dim = new Set();
   for (const id of P) for (let up = byId.get(id)?.parent, k = 0; up && k < 64; up = byId.get(up)?.parent, k++) if (!P.has(up) && byId.has(up)) dim.add(up);
   const narrowed = searched || count !== null || kinds !== null || track !== null;
-  if (!narrowed && whole && !folded.size) return null;
 
   // The boxes lit: touched by a shown comet with a kind shown (everything, when nothing narrows); alerted always.
   let lit = null;
@@ -193,9 +288,17 @@ export function visibleSet(pic, o = {}) {
       if (did || allAlertPaths.has(e.path)) lit.add(e.path);
     }
   }
-  // The boxes drawn: the whole space (all but the folded own files), or those touched within their life.
-  const fade = new Map();
-  let drawn = null;
+  // The boxes drawn: the whole space (all but the folded own files, each dimmed by its ticks), or those with ticks left
+  // (H1: in place of a life by age); an unseen alert's box always, its ticks kept.
+  // (DECAYING: some box still loses ticks, so the map is laid out again each second: main.js warm().)
+  const ticks = new Map();
+  let drawn = null, decaying = false;
+  // (Own files folded into their comet's count too: a comet on one keeps its box drawn.)
+  for (const e of boxes) {
+    const held = alertPaths.has(e.path), h = H.level(e.path, now, T.tick_s, held);
+    if (h > 0) { ticks.set(e.path, h); if (!held && T.tick_s !== null) decaying = true; }
+    else if (held) ticks.set(e.path, T.start);
+  }
   if (!whole) {
     drawn = new Set();
     for (const e of boxes) {
@@ -203,15 +306,12 @@ export function visibleSet(pic, o = {}) {
       if (alertPaths.has(e.path)) { drawn.add(e.path); continue; }
       if (!e.did && !e.gone) continue;
       if (lit && !lit.has(e.path)) continue;
-      const age = Math.max(0, now - (e.last ?? (typeof e.gone === "number" ? e.gone : 0)));
-      if (life !== null && age >= life * 1000) continue;
-      drawn.add(e.path);
-      if (life !== null) fade.set(e.path, Math.max(0, 1 - age / (life * 1000)));
+      if (ticks.has(e.path)) drawn.add(e.path);
     }
   } else if (folded.size) {
     drawn = new Set(boxes.map(e => e.path).filter(p => !folded.has(p)));
   }
   // A drawn comet keeps the box it's on, its own file too (and a dim one where it came from).
   if (drawn) for (const id of [...P, ...dim]) { const at = byId.get(id)?.at; if (typeof at === "string") drawn.add(at); }
-  return { procs: P, dim, boxes: drawn, lit, fade, own, packed: !whole && o.places === "packed", matches: matched, found, folded };
+  return { procs: P, dim, boxes: drawn, lit, ticks, most: mostOf(T), decaying, own, packed: !whole && o.places === "packed", matches: matched, found, folded };
 }

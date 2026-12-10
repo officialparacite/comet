@@ -19,6 +19,13 @@ import { ENGINE_WORDS } from "./fakecore.mjs";
 let passed = 0;
 const pass = what => { passed++; console.log(`PASS: ${what}`); };
 const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
+// (H1) A box's ticks left worked out by hand from its picture alone (a space's first picture): its touches (each
+// process's in `who`) as at its last touch, 60 for the first and 20 more each, 180 at most, then one taken every TICK s
+// (null: stopped).
+const healthOf = (e, now, tick = 1) => {
+  const n = Math.max(1, (e.who ?? []).reduce((a, x) => a + (x[2] ?? 0), 0)), h = Math.min(180, 60 + 20 * (n - 1));
+  return tick === null ? h : Math.max(0, h - Math.floor(Math.max(0, now - (e.last ?? 0)) / (tick * 1000)));
+};
 // A next call as the monitor makes it: --after when it has a picture, its wait (20 s), each folder to unfold.
 const nx = (space, after, ...unfold) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "20", ...unfold.flatMap(p => ["--unfold", p])];
 // ... and one made just after a change of what to ask for (a folder entered, the nesting): its wait is 2 s.
@@ -186,23 +193,27 @@ const CAT = picture("scene-cat-read");
   await w.hover(madeBox.id, false);
   const untouched = CAT.files.find(f => !f.folder && !f.did);
   if (untouched) { const n = w.byId(`file:${untouched.path}`, t); assert.deepEqual([opv(n, "bg"), opv(n, "border_color")], ["#16241c", "#22352a"], "untouched: dark"); }
-  // Brightness: full at a touch, fading over 30 s to a resting tint (15%).
-  const touched = L.boxes.filter(b => b.did).sort((a, b) => b.entry.last - a.entry.last);
-  for (const b of touched) assert(near(b.s, Math.max(0.15, 0.15 + 0.85 * (1 - (CAT.at - b.entry.last) / 30000)), 1e-9), `${b.path}: its brightness from how long ago`);
-  assert(touched[0].s > touched.at(-1).s, "the newest touch is the brightest");
+  // Brightness (H1: its ticks left, as it was its age): 0.15 + 0.85 x ticks left / 180, the space's first picture
+  // counting each box's touches as at its last touch.
+  const touched = L.boxes.filter(b => b.did).sort((a, b) => healthOf(b.entry, CAT.at) - healthOf(a.entry, CAT.at));
+  for (const b of touched) assert(near(b.s, 0.15 + 0.85 * healthOf(b.entry, CAT.at, w.mod.view.unseenAlerts(CAT).some(a => a.path === b.path) ? null : 1) / 180, 1e-9), `${b.path}: its brightness from its ticks left (${b.s})`);
+  assert(touched[0].s > touched.at(-1).s, "the healthiest is the brightest");
   const hot = L.boxes.find(b => b.hot);
   if (hot) assert(t.all.some(n => near(opv(n, "left"), hot.x - 2 * U) && near(opv(n, "top"), hot.y - 2 * U)), "a box touched in the last second glows");
   pass("the scene: a box in the color of the process that touched it last, an icon for what was done (eye read, pencil written, plus new), dark untouched, brightness how recently");
 
-  // The meter: the busiest file's bar is full, every other one shorter, on a log scale.
-  const scored = L.boxes.filter(b => b.entry.score > 0);
-  const top = scored.reduce((a, b) => b.entry.score > a.entry.score ? b : a);
-  assert.equal(top.bar, 1, "the busiest file in the project gets a full bar");
-  for (const b of scored) assert(near(b.bar, Math.log1p(b.entry.score) / Math.log1p(top.entry.score), 1e-9), `${b.path}'s bar is log(1+score)/log(1+top)`);
-  const outTop = L.oboxes.reduce((a, b) => (b.entry.score ?? 0) > (a.entry.score ?? 0) ? b : a);
-  assert.equal(outTop.bar, 1, "outside boxes are compared among themselves");
-  for (const b of L.oboxes.filter(x => x.entry.score > 0)) assert(near(b.bar, Math.log1p(b.entry.score) / Math.log1p(outTop.entry.score), 1e-9), `${b.path}: against the busiest outside box`);
-  pass("the scene: meters grow with how often (log scale), the busiest file full; outside boxes compared among themselves");
+  // The meter (H1): the box's ticks left, full at 180 (3 x 60), files and outside boxes alike; a folder's its healthiest
+  // file's.
+  // (An unseen alert's box keeps its ticks: none is taken.)
+  const heldP = new Set(w.mod.view.unseenAlerts(CAT).map(a => a.path));
+  assert(heldP.size >= 1, "the scene has an unseen alert");
+  for (const b of [...L.boxes, ...L.oboxes].filter(x => x.did)) assert(near(b.bar, healthOf(b.entry, CAT.at, heldP.has(b.path) ? null : 1) / 180, 1e-9), `${b.path}'s bar is its ticks left (${b.bar})`);
+  assert(L.boxes.some(b => b.did && b.bar > 0) && L.oboxes.some(b => b.bar > 0), "some bars drawn");
+  for (const c of L.cards.filter(x => x.kind === "card")) {
+    const best = Math.max(0, ...[...L.boxes, ...L.cards.filter(x => x.kind === "folded")].filter(b => b.did && b.path.startsWith(c.path + "/")).map(b => b.ticks ?? 0));
+    assert(near(c.bar, best / 180, 1e-9), `${c.path}: its healthiest box's bar (${c.bar}, ${best})`);
+  }
+  pass("the scene: (H1) meters are ticks left, full at 180 (a new box 60, each touch 20 more), files and outside boxes alike; a folder's its healthiest file's");
 
   // Folded folders: a field of dots like the grid's (the owner, Dec 10 ~05:00: "instead we can have dots in there like
   // how grid looks"): the resting ones its 2.2 px dots in a faint tint of its color (dashed rows in one path), lit cells
@@ -375,7 +386,8 @@ const famSpace = riftSpace();
   const key4 = w.monitor().L.oboxes.find(b => b.sensitive);
   assert(!key4.hot && t.all.some(n => near(opv(n, "left"), key4.x - 5 * U) && String(opv(n, "bg")).startsWith("#ff6b6b")), "a sensitive file glows red even seconds later");
   await w.hover("out:~/.ssh/id_ed25519");
-  assert.equal(text(w.byId("hint-text")), "~/.ssh/id_ed25519 · read 4 s ago by cat (pid 5120), which kiro ran · sensitive: reading or writing it is an alert · outside rift");
+  // ((H1) its ticks left too: an unseen alert's box keeps its 60.)
+  assert.equal(text(w.byId("hint-text")), "~/.ssh/id_ed25519 · read 4 s ago by cat (pid 5120), which kiro ran · 60 ticks left · sensitive: reading or writing it is an alert · outside rift");
   assert(hintText().endsWith("click  show in Inspector"), "and on the right what a click does");
   await w.hover("out:~/.ssh/id_ed25519", false);
   assert(hintText().includes("j k"), "the pointer gone: the keys again");
@@ -383,7 +395,7 @@ const famSpace = riftSpace();
   await w.hover("dir:src");
   assert(text(w.byId("hint-text")).startsWith("src/ · 4 files"), text(w.byId("hint-text")));
   await w.hover("file:src/a.rs");
-  assert.equal(text(w.byId("hint-text")), "src/a.rs · read just now by claude (pid 6001), in claude's terminal · 14 touches");
+  assert.equal(text(w.byId("hint-text")), "src/a.rs · read just now by claude (pid 6001), in claude's terminal · 14 touches · 180 ticks left");
   assert(hintText().includes("double-click  open in $EDITOR"), "a file's double-click opens it");
   await w.hover("dir:src");
   assert(text(w.byId("hint-text")).startsWith("src/ · 4 files"), "back to the folder it's in");
@@ -394,7 +406,7 @@ const famSpace = riftSpace();
   assert.equal(text(w.byId("hint-text")), "cargo (pid 4710), which kiro ran · running 0:12 · on target");
   await w.hover(`core:${cargo.id}`, false);
   await w.hover("dir:target");
-  assert.equal(text(w.byId("hint-text")), "target/ · 2,341 files, folded · written just now by cargo (pid 4710), which kiro ran · 2,341 touches");
+  assert.equal(text(w.byId("hint-text")), "target/ · 2,341 files, folded · written just now by cargo (pid 4710), which kiro ran · 2,341 touches · 180 ticks left");
   await w.hover("dir:target", false);
   await w.hover("out:$TMPDIR/rustdoctest");
   assert(text(w.byId("hint-text")).startsWith("$TMPDIR/rustdoctest · 86 files in it · written 12 s ago by cargo"), text(w.byId("hint-text")));
@@ -1556,7 +1568,8 @@ function nextsOf(w) { return w.core.calls.filter(c => c[0] === "next"); }
   await w.frame();
   assert.equal(m.pic.seq, FAM.seq, "the same picture, sent again when the wait ran out");
   assert(near(m.now(), FAM.at + 25000, 5), `the clock at its at (${m.now() - FAM.at} ms on)`);
-  assert(near(a().s, 0.15 + 0.85 * Math.max(0, 1 - (FAM.at + 25000 - last) / 30000), 1e-6), "the boxes faded as of then");
+  // ((H1) by its ticks left as of then: the same picture again feeds nothing.)
+  assert(near(a().s, 0.15 + 0.85 * healthOf(a().entry, FAM.at + 25000) / 180, 1e-6) && last === a().entry.last, `the boxes faded as of then (${a().s})`);
   noErrors(w);
 }
 pass("the loop: comet-core by its full path, next --space ID then --after SEQ, the newest picture kept, its clock never going back and following a picture's at; a picture comet can't draw skipped; no_engine and a missing comet-core each a line on the map and how to fix it on the hint line, asked again (3 s, 10 s); another machine's space and no space: nothing asked; closing sends seen and stops; a hidden window asks slowly");
@@ -1849,11 +1862,13 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await w.key("+", { key: "+", key_char: "+" });
   await w.key("-", { key: "-", key_char: "-" });
   assert(near(cv.v.z, zFit * 1.25 * 1.25, 1e-9), "+ (its own key) and - a quarter out");
-  for (const [k, o] of [["shift--", { key: "-", key_char: "_", modifiers: { shift: true } }], ["shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }],
+  for (const [k, o] of [["shift--", { key: "-", key_char: "_", modifiers: { shift: true } }],
     ["cmd-=", { key: "=", modifiers: { platform: true } }], ["cmd--", { key: "-", modifiers: { platform: true } }], ["ctrl-0", { key: "0", modifiers: { control: true } }]]) {
     const z = cv.v.z, r = await w.key(k, o);
-    assert(cv.v.z === z && !r.stopped, `${k}: not the monitor's (⇧- is _, ⇧0 is ); ⌘= ⌘- are Herdr's text size)`);
+    assert(cv.v.z === z && !r.stopped, `${k}: not the monitor's (⇧- is _; ⌘= ⌘- are Herdr's text size)`);
   }
+  // ((H1) ⇧0 types ), the tick slider's faster: no zoom.)
+  { const z = cv.v.z, r = await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }); assert(cv.v.z === z && r.stopped, "⇧0 is ): the ticks faster, not a zoom"); }
   // The picked part in view: the zoom keeps it where it is.
   await w.key("0");
   await w.click("file:src/c.rs");
@@ -2685,8 +2700,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   for (const [e, want] of [[ev("j", { key_char: "j" }), "next"], [ev("down"), "next"], [ev("escape"), "escape"], [ev("enter", { key_char: "\n" }), "open"],
     [ev("=", { key_char: "=" }), "zoomIn"], [ev("shift-=", { key: "=", key_char: "+", modifiers: { shift: true } }), "zoomIn"], [ev("+", { key_char: "+" }), "zoomIn"],
     [ev("=", {}), "zoomIn"], [ev("-", { key_char: "-" }), "zoomOut"], [ev("0", { key_char: "0" }), "fit"],
-    [ev("shift--", { key: "-", key_char: "_", modifiers: { shift: true } }), null], [ev("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }), null],
-    [ev("shift-=", { key: "=", modifiers: { shift: true } }), null], [ev("shift-j", { key: "j", key_char: "J", modifiers: { shift: true } }), null],
+    [ev("shift--", { key: "-", key_char: "_", modifiers: { shift: true } }), null], [ev("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }), "faster"],
+    [ev("shift-9", { key: "9", key_char: "(", modifiers: { shift: true } }), "slower"], [ev("shift-=", { key: "=", modifiers: { shift: true } }), null], [ev("shift-j", { key: "j", key_char: "J", modifiers: { shift: true } }), null],
     [ev("cmd-=", { key: "=", modifiers: { platform: true } }), null], [ev("alt-0", { key: "0", modifiers: { alt: true } }), null], [ev("ctrl-b", { key: "b", modifiers: { control: true } }), null],
     [ev("cmd-j", { key: "j", key_char: "j", modifiers: { platform: true } }), null], [ev("alt-o", { key: "o", key_char: "o", modifiers: { alt: true } }), null]])
     assert.equal(actionOf(e, "layout"), want, `${e.keystroke} (${e.key_char ?? "no character"})`);
@@ -5390,7 +5405,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     alerts: [{ path: "~/.ssh/id", proc: "E", at: T - 4000 }] });
   const ids = s => [...s].sort();
   // Nothing filters in the whole space with no own files: null (everything, as before).
-  { const p = pic(); p.outside = p.outside.filter(e => !e.path.includes(".cargo") && !e.path.includes(".kiro")); assert.equal(V.visibleSet(p, { whole: true }), null, "nothing narrows: everything"); }
+  // ((H1) Not null any more: the whole space dims each box by its ticks left.)
+  { const p = pic(); p.outside = p.outside.filter(e => !e.path.includes(".cargo") && !e.path.includes(".kiro")); const v = V.visibleSet(p, { whole: true });
+    assert(v.boxes === null && v.lit === null && v.dim.size === 0 && v.procs.size === p.procs.length && v.ticks.get("src/a.rs") > 0, "nothing narrows: everything, each box with its ticks left"); }
   // Programs' own files: folded into the comet's count, not boxes; a sensitive or alerted one stays a box.
   {
     const v = V.visibleSet(pic(), { whole: true });
@@ -5447,23 +5464,24 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     const p = pic(); p.procs[2].running = false; p.procs[2].ended = T - 100;
     assert.deepEqual(ids(V.visibleSet(p, { whole: true, count: 1 }).procs), ["D", "E"], "running ones first");
   }
-  // The touched view: a box only while touched within its life, dimming; an alerted file until it's seen; null never goes.
+  // The touched view: a box only while it has ticks left (H1: a new box 60, a tick a second), dimming; an alerted file
+  // until it's seen; stopped ticks: none goes.
   {
-    const p = pic(), at = s => V.visibleSet(p, { now: T + s * 1000, life: 60 });
+    const p = pic(), at = s => V.visibleSet(p, { now: T + s * 1000 });
     assert.deepEqual([...at(0).boxes].sort(), ["/private/etc/ssl/openssl.cnf", "src/a.rs", "src/b.rs", "src/c.rs", "src/gone.rs", "target", "~/.ssh/id"], "touched ones only (no src/old.rs, no own files)");
-    assert(at(0).fade.get("src/a.rs") > at(30).fade.get("src/a.rs"), "it dims with age");
+    assert(at(0).ticks.get("src/a.rs") > at(30).ticks.get("src/a.rs"), "it dims as its ticks go");
     assert.equal(at(25).boxes.has("/private/etc/ssl/openssl.cnf"), true, "touched 55 s ago: still there");
     assert.equal(at(31).boxes.has("/private/etc/ssl/openssl.cnf"), false, "61 s ago: gone");
     assert.equal(at(3600).boxes.has("~/.ssh/id"), true, "an alerted file stays while its alert is unseen");
-    { const q = pic(); q.procs[4].at = null; assert.equal(V.visibleSet(q, { now: T + 3600000, life: 60 }).boxes.has("~/.ssh/id"), true, "(by its alert alone, nothing on it)"); }
+    { const q = pic(); q.procs[4].at = null; assert.equal(V.visibleSet(q, { now: T + 3600000 }).boxes.has("~/.ssh/id"), true, "(by its alert alone, nothing on it)"); }
     p.unseen = 0;
     assert.equal(at(3600).boxes.has("~/.ssh/id"), true, "(its comet still sits on it)");
     p.procs[4].at = null;
     assert.equal(at(3600).boxes.has("~/.ssh/id"), false, "seen, and nothing on it: it goes");
     assert.equal(at(3600).boxes.has("target"), true, "a comet's box stays while it's on it");
-    assert.equal(V.visibleSet(p, { now: T + 7200000, life: null }).boxes.has("/private/etc/ssl/openssl.cnf"), true, "never: it stays");
+    assert.equal(V.visibleSet(p, { now: T + 7200000, ticks: { tick_s: null } }).boxes.has("/private/etc/ssl/openssl.cnf"), true, "the ticks stopped: it stays");
     const L = Lm.layout(p, { width: 1200, now: T + 30000, visible: at(30) });
-    assert(!L.byPath.has("src/old.rs") && L.byPath.has("src/a.rs") && L.byPath.get("src/a.rs").s <= 0.15 + 0.85 * at(30).fade.get("src/a.rs") + 1e-9, "the map: untouched ones not drawn, the touched dimmed by their life");
+    assert(!L.byPath.has("src/old.rs") && L.byPath.has("src/a.rs") && near(L.byPath.get("src/a.rs").s, 0.15 + 0.85 * at(30).ticks.get("src/a.rs") / 180, 1e-9), "the map: untouched ones not drawn, the touched dimmed by their ticks left");
   }
   // Fixed keeps the whole listing's places; packed lays out only them.
   {
@@ -6363,7 +6381,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(m.L.circles.some(c => c.own), "folded again");
   // view.js alone: own false folds nothing.
   const V = w.mod.view, pic = picture("scene-cat-read");
-  assert(V.visibleSet(pic, { whole: true }).own.size > 0 && V.visibleSet(pic, { whole: true, own: false }) === null, "own: false: nothing folded (the whole space: everything)");
+  { const off = V.visibleSet(pic, { whole: true, own: false });
+    assert(V.visibleSet(pic, { whole: true }).own.size > 0 && off.own.size === 0 && off.folded.size === 0 && off.boxes === null, "own: false: nothing folded (the whole space: everything)"); }
   noErrors(w);
   pass("the Try switches: the settings window's Try section (arcs, wrappers, family, rest, own, sizes, lines), each on at first with a line saying what it changes; a change writes comet.try (that key; nothing before any change), no comet-core command; own off: programs' own files are boxes again (view.js), and back");
 }
@@ -6412,17 +6431,20 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
   n0 = cmds().length; a0 = atWrites();
   await W.click("settings-preset-calm");
-  assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "lines"], ["settings", "box-life", "30"]], "Calm: lines again, boxes go after 30 s (the grid already still)");
+  // ((H1) Calm's ticks twice as fast, in shared comet.ticks: no comet-core command for them.)
+  assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "lines"]], "Calm: lines again (the grid already still)");
   assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs"]), "Calm: arcs off, family on");
-  assert.equal(atWrites(), a0 + 1, "once for two commands");
+  assert.deepEqual(w.h.shared.get("comet.ticks"), { start: 60, feed: 20, tick_s: 0.5 }, "Calm: a tick every 0.5 s");
+  assert.equal(atWrites(), a0 + 1, "once for its command");
   assert.deepEqual(W.lit(), ["settings-preset-calm"]);
-  // The monitor follows (one read of comet-core settings on the newer comet.settings.at).
+  // The monitor follows (comet.ticks read at each visible set).
   await w.frame(); await w.frame(10);
-  assert.equal(w.monitor().filters.settings.box_life_s, 30, "the monitor reads the box life again");
+  assert.equal(w.monitor().filters.ticks().tick_s, 0.5, "the monitor ticks twice as fast");
   n0 = cmds().length;
   await W.click("settings-preset-space");
-  assert.deepEqual(cmds().slice(n0), [["settings", "box-life", "60"], ["settings", "grid-motion", "on"]], "Space: moving dots, the rest Default");
+  assert.deepEqual(cmds().slice(n0), [["settings", "grid-motion", "on"]], "Space: moving dots, the rest Default");
   assert.deepEqual(w.h.shared.get("comet.try"), tryOf(), "Space: every Try switch on");
+  assert.deepEqual(w.h.shared.get("comet.ticks"), { start: 60, feed: 20, tick_s: 1 }, "Space: the ticks as at first");
   n0 = cmds().length;
   const tw = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.try").length;
   await W.click("settings-preset-default");
@@ -6447,9 +6469,10 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   // An engine before the view settings: the rows say so, the Try switches still set.
   w.core.noView = true;
   const n1 = cmds().length;
-  await W.click("settings-preset-calm");
-  assert.deepEqual(w.core.refused.slice(-1), [["settings", "box-life", "30"]], "comet-core refuses what it doesn't have");
-  assert(text(W.sid("settings-row-try-arcs")) && w.h.shared.get("comet.try").arcs === false, "Calm's Try switches set all the same");
+  // ((H1) Classic: Calm has no comet-core command now.)
+  await W.click("settings-preset-classic");
+  assert.deepEqual(w.core.refused.slice(-1), [["settings", "trail-style", "dots"]], "comet-core refuses what it doesn't have");
+  assert(text(W.sid("settings-row-try-arcs")) && w.h.shared.get("comet.try").arcs === false, "Classic's Try switches set all the same");
   assert(cmds().length > n1);
   w.core.noView = false;
   await S.closeCopy(W.win);
@@ -6490,16 +6513,17 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
       "the folder checked first, the file read, written with writeTextFile, read back");
     assert.equal(w.h.files.slice(files0)[2][3], null, "no file yet: written as a new one (Herdr makes the folder)");
     const saved = JSON.parse(readFileSync(file, "utf8"));
-    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 30, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]) }] }, "the values now, under its name");
+    // ((H1) Calm's ticks too; its box_life_s is comet-core's as it was, 60.)
+    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 } }] }, "the values now, under its name");
     assert(!W.sid("settings-preset-name"), "the field closes");
     assert.deepEqual(lit(), ["settings-preset-mine-0"], "listed after the shipped ones, lit");
-    assert(text(W.sid("settings-presets")).includes("Mine: how long an untouched box stays 30 s, places packed, launch arcs off."), "its line: how it differs from Default");
+    assert(text(W.sid("settings-presets")).includes("Mine: places packed, launch arcs off, a tick every 0.5 s."), "its line: how it differs from Default");
     assert(text(W.sid("settings-preset-said")).includes("Saved Mine in ~/.config/comet/presets.json."));
     // Default, then Mine again: its values back.
     await W.click("settings-preset-default");
     const n1 = w.core.calls.filter(c => c[0] === "settings" && c.length > 1).length;
     await W.click("settings-preset-mine-0");
-    assert.deepEqual(w.core.calls.filter(c => c[0] === "settings" && c.length > 1).slice(n1), [["settings", "box-life", "30"], ["settings", "places", "packed"]], "a saved one sets its values");
+    assert.deepEqual(w.core.calls.filter(c => c[0] === "settings" && c.length > 1).slice(n1), [["settings", "places", "packed"]], "a saved one sets its values");
     assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs"]));
     // A shipped preset's name is refused; another window's preset written meanwhile is kept (the file read again).
     await W.click("settings-preset-save");
@@ -7453,7 +7477,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert.equal(writes("comet.try"), t0, "comet.try not written");
   assert.deepEqual(w.h.shared.get("comet.try"), { arcs: false }, "the Try switches as they were");
   assert.equal(writes("comet.settings.at"), a0 + 1, "comet.settings.at once: two settings did change");
-  assert.equal(problem(), "Default was applied only in partcomet-core took longer than 30 s to answer and was stopped \u00b7 set: trail style, how long an untouched box stays \u00b7 not set: places, which comets win, moving dots, the Try switches");
+  assert.equal(problem(), "Default was applied only in partcomet-core took longer than 30 s to answer and was stopped \u00b7 set: trail style, box life in comet-core (not used now) \u00b7 not set: places, which comets win, moving dots, the Try switches");
   assert.deepEqual(W.lit(), ["settings-preset-custom"], "the values are no preset's: custom");
   // An old problem (comet-core missing a moment), then Classic, whose first setting comet-core here refuses (an engine
   // without it): the batch goes on (the old problem cleared first), the rest set, the Try switches too, and it's said.
@@ -7477,16 +7501,18 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   w.core.mode = "ok";
   nth = 0; refuse = 0;
   n0 = cmds().length;
-  await W.click("settings-preset-calm");
-  assert.deepEqual(cmds().slice(n0), [["settings", "box-life", "30"]], "Calm: its box life");
+  // ((H1) Space: Calm has no comet-core command now (its ticks are comet.ticks), and an old problem stays when nothing
+  // asks comet-core again.)
+  await W.click("settings-preset-space");
+  assert.deepEqual(cmds().slice(n0), [["settings", "grid-motion", "on"]], "Space: its moving dots");
   assert(!W.sid("settings-problem"), "nothing said over the window");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs"]), "Calm's Try switches");
-  assert.deepEqual(W.lit(), ["settings-preset-calm"]);
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(), "Space's Try switches");
+  assert.deepEqual(W.lit(), ["settings-preset-space"]);
   // The first command failing: nothing set, so it wasn't applied.
   w.core.mode = "missing";
   t0 = writes("comet.try");
-  await W.click("settings-preset-space");
-  assert(problem().startsWith("Space wasn't appliedcomet-core isn't installed") && problem().endsWith(" \u00b7 not set: how long an untouched box stays, moving dots, the Try switches"), problem());
+  await W.click("settings-preset-calm");
+  assert(problem().startsWith("Calm wasn't appliedcomet-core isn't installed") && problem().endsWith(" \u00b7 not set: moving dots, the Try switches"), problem());
   assert.equal(writes("comet.try"), t0, "comet.try not written");
   w.core.mode = "ok";
   w.core.exec = exec0;
@@ -8599,7 +8625,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
       S2 = await import(pathToFileURL(join(dir, "view.js")).href);
     } finally { rmSync(dir, { recursive: true, force: true }); }
     const canon = v => v === null ? null : JSON.stringify({ procs: [...v.procs].sort(), dim: [...v.dim].sort(), boxes: v.boxes ? [...v.boxes] : null, lit: v.lit ? [...v.lit] : null,
-      fade: [...v.fade], own: [...v.own], folded: [...v.folded], packed: v.packed, matches: v.matches, found: v.found ? [...v.found] : null });
+      ticks: [...v.ticks], own: [...v.own], folded: [...v.folded], packed: v.packed, matches: v.matches, found: v.found ? [...v.found] : null });
     // Pictures with an alerted own file, a sensitive one, and one file two programs share (each folds its own).
     const own3 = () => {
       const P = JSON.parse(JSON.stringify(FAM)), at = P.at ?? 0, [a1, a2] = P.procs;
@@ -8615,7 +8641,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     const names = readdirSync(join(REPO, "tests/mod/pictures")).filter(f => f.endsWith(".json")).map(f => f.slice(0, -5));
     const pics = [...names.map(n => [n, picture(n)]), ["big", big()], ["deep", deep()], ["busy", busy()], ["busy+files", files90()], ["busy+files 250", files90(250)], ["own files", own3()]];
     const opts = [{}, { find: "rustc" }, { find: "cargo|nvim|kiro" }, { kinds: ["write"] }, { count: 1 }, { whole: true }, { own: false }, { places: "packed" }, { find: "rustc", count: 2, whole: true },
-      { track: "p1t" }, { life: null }, { rank: "recent", count: 3 }];
+      { track: "p1t" }, { ticks: { tick_s: null } }, { rank: "recent", count: 3 }];
     let n = 0, folds = 0, alerts = 0;
     for (const [name, P] of pics) for (const o of opts) {
       const O = { now: P.at ?? 0, ...o }, x = V.visibleSet(P, O), y = S2.visibleSet(P, O);
@@ -9564,6 +9590,154 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     noErrors(w);
   }
   pass(`(U1b) a refusal's reason by fit: without it from 900 px while it leaves no room for the words about the map, with it from ${Object.entries(seen).map(([k, v]) => `${v} px (${k})`).join(", ")}; the line never cuts them; a pane and the layout at 1,000 px draw them whole`);
+}
+
+// ---- (H1) a box's ticks to live (contract.md Dec 10 ~17:00; the owner: "imagine a character on game whose health is
+// ---- constantly [falling] and he constantly has to get something to keep himself alive ... in ticks like in screeps"):
+// ---- a new box 60 ticks, each touch feeds 20, 180 at most, one taken every tick (the slider, comet.ticks), at 0 it dies
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const V = w.mod.view, Lm = w.mod.layout, T0 = 1_000_000_000;
+  const P = (at, seq, files, extra = {}) => ({ at, seq, space: { id: "s1", name: "s1", folder: "/x" }, files, outside: [], procs: [], alerts: [], ...extra });
+  const F1 = (path, n, last, id = "a") => ({ path, did: "read", last, who: [[id, "read", n, last]] });
+  const ks = (v, ps) => ps.map(p => v.ticks.get(p) ?? 0);
+  // Touched once, ten times and forty times, at three speeds of the clock.
+  for (const tick of [0.5, 1, 5]) {
+    const H = new V.Health(), T = { tick_s: tick }, ms = tick * 1000;
+    const p1 = P(T0, 1, [F1("once", 1, T0), F1("ten", 1, T0), F1("forty", 40, T0)]);
+    assert.deepEqual(ks(V.visibleSet(p1, { now: T0, ticks: T, health: H }), ["once", "ten", "forty"]), [60, 60, 180], `${tick} s: a new box 60 ticks; forty touches 60 + 39 x 20, 180 at most`);
+    const t2 = T0 + 10000, lost = Math.floor(10000 / ms), p2 = P(t2, 2, [F1("once", 1, T0), F1("ten", 10, t2), F1("forty", 40, T0)]);
+    assert.deepEqual(ks(V.visibleSet(p2, { now: t2, ticks: T, health: H }), ["once", "ten", "forty"]), [60 - lost, 180, 180 - lost], `${tick} s: 10 s on, ${lost} ticks taken; nine more touches feed ten up to 180`);
+    // The same picture again (as after the engine's wait) feeds nothing.
+    assert.deepEqual(ks(V.visibleSet(JSON.parse(JSON.stringify(p2)), { now: t2, ticks: T, health: H }), ["once", "ten", "forty"]), [60 - lost, 180, 180 - lost], `${tick} s: the same counts again feed nothing`);
+    const at = t => V.visibleSet(p2, { now: t, ticks: T, health: H });
+    assert(at(T0 + 60 * ms - 1).boxes.has("once") && !at(T0 + 60 * ms).boxes.has("once"), `${tick} s: touched once, it dies after 60 ticks (${60 * tick} s)`);
+    assert(at(t2 + 180 * ms - 1).boxes.has("ten") && !at(t2 + 180 * ms).boxes.has("ten") && !at(T0 + 180 * ms).boxes.has("forty"), `${tick} s: a full box dies after 180 ticks untouched`);
+    assert(near(at(t2 + 90 * ms).ticks.get("ten"), 90, 1e-9), `${tick} s: one tick a ${tick} s`);
+  }
+  // Dead, then touched again: a new box (60, not fed), and the clock's speed changed: no tick given back.
+  {
+    const H = new V.Health(), T = { tick_s: 1 }, p1 = P(T0, 1, [F1("x", 1, T0)]);
+    V.visibleSet(p1, { now: T0, ticks: T, health: H });
+    assert.equal(V.visibleSet(p1, { now: T0 + 61000, ticks: T, health: H }).ticks.has("x"), false, "dead at 60 s");
+    const p2 = P(T0 + 70000, 2, [F1("x", 2, T0 + 70000)]);
+    assert.equal(V.visibleSet(p2, { now: T0 + 70000, ticks: T, health: H }).ticks.get("x"), 60, "touched again: a new box, 60 ticks");
+    assert.equal(V.visibleSet(p2, { now: T0 + 100000, ticks: { tick_s: 10 }, health: H }).ticks.get("x"), 30, "30 s on, the clock slowed to 10 s: still 30 left");
+    assert.equal(V.visibleSet(p2, { now: T0 + 150000, ticks: { tick_s: 10 }, health: H }).ticks.get("x"), 25, "then a tick every 10 s");
+    assert.equal(V.visibleSet(p2, { now: T0 + 150000, ticks: { tick_s: null }, health: H }).ticks.get("x"), 25, "stopped then");
+    assert.equal(V.visibleSet(p2, { now: T0 + 9e9, ticks: { tick_s: null }, health: H }).ticks.get("x"), 25, "stopped: none taken");
+    assert.equal(V.visibleSet(p2, { now: T0 + 9e9, ticks: { tick_s: null }, health: H }).decaying, false, "nothing to lay out again while stopped");
+  }
+  // An unseen alert's box loses no tick; seen, it ticks down from then.
+  {
+    const H = new V.Health(), al = [{ path: "key", proc: "a", at: T0 }];
+    const p1 = P(T0, 1, [F1("key", 1, T0)], { alerts: al, unseen: 1 });
+    const v1 = V.visibleSet(p1, { now: T0 + 3600000, health: H });
+    assert(v1.boxes.has("key") && v1.ticks.get("key") === 60 && !v1.decaying, "unseen an hour on: still 60 ticks, nothing ticking");
+    const p2 = P(T0 + 3600000, 2, [F1("key", 1, T0)], { alerts: al, unseen: 0 });
+    assert.equal(V.visibleSet(p2, { now: T0 + 3600000 + 30000, health: H }).ticks.get("key"), 30, "seen: 30 s later, 30 left");
+  }
+  // A folded folder lives as long as its healthiest file; the whole space keeps every box, dimmed by its ticks.
+  {
+    const files = [{ path: "src", folder: true }, { path: "src/a", folder: true }, F1("src/a/x", 1, T0), F1("src/a/y", 40, T0), F1("top.rs", 1, T0)];
+    const p = P(T0, 1, files), H = new V.Health();
+    const v = V.visibleSet(p, { now: T0 + 30000, health: H });
+    const L = Lm.layout(p, { width: 1400, now: T0 + 30000, nest: 1, visible: v });
+    const a = L.cards.find(c => c.path === "src/a"), top = L.boxes.find(b => b.path === "top.rs");
+    assert(a?.kind === "folded" && a.ticks === 150 && near(a.bar, 150 / 180, 1e-9), `folded src/a: its healthiest file's 150 ticks (${a?.ticks})`);
+    assert(near(top.bar, 30 / 180, 1e-9) && near(top.s, 0.15 + 0.85 * 30 / 180, 1e-9), "a box's meter and brightness are its ticks left of 180");
+    assert(near(L.cards.find(c => c.path === "src").bar, 150 / 180, 1e-9), "an open folder's meter its healthiest box's");
+    const W = V.visibleSet(p, { now: T0 + 70000, whole: true, health: H }), LW = Lm.layout(p, { width: 1400, now: T0 + 70000, nest: 1, visible: W });
+    const dead = LW.boxes.find(b => b.path === "top.rs");
+    assert(dead && dead.bar === 0 && near(dead.s, 0.15, 1e-9) && near(LW.cards.find(c => c.path === "src/a").bar, 110 / 180, 1e-9), "the whole space: a dead box kept at its dimmest, no meter; the rest dimmed by their ticks");
+    const TV = V.visibleSet(p, { now: T0 + 70000, health: H });
+    assert(!TV.boxes.has("top.rs") && TV.boxes.has("src/a/y"), "the touched view: the dead box goes");
+  }
+  // Another space: the ticks start again from its picture; a space shown again too (the filters' own Health).
+  {
+    const H = new V.Health(), q = (sp, at, seq, n, last) => ({ ...P(at, seq, [F1("x", n, last)]), space: { id: sp, name: sp, folder: "/x" } });
+    V.visibleSet(q("s1", T0, 1, 1, T0), { now: T0, health: H });
+    V.visibleSet(q("s1", T0 + 5000, 2, 5, T0 + 5000), { now: T0 + 5000, health: H });
+    assert.equal(H.level("x", T0 + 5000, 1), 135, "fed four times at 55 left: 135");
+    V.visibleSet(q("s2", T0 + 6000, 7, 1, T0 + 6000), { now: T0 + 6000, health: H });
+    assert.equal(V.visibleSet(q("s1", T0 + 10000, 3, 5, T0 + 5000), { now: T0 + 10000, health: H }).ticks.get("x"), 135, "s1 shown again: from its picture (5 touches as at the last, 140, then 5 s), not its old count (130)");
+    const F = w.monitor().filters, h0 = F.health;
+    F.reset();
+    assert(F.health !== h0 && F.health.boxes.size === 0, "the mark moved: the filters' ticks start again");
+  }
+  noErrors(w);
+  pass("(H1) ticks to live: a new box 60, each touch 20 more, 180 at most, one taken a tick (0.5, 1 and 5 s: touched once, ten and forty times, each dying on time); the same picture again feeds nothing; dead and touched again it's new; a change of the clock gives no tick back, stopped takes none; an unseen alert's box loses none, seen it ticks from then; a folded folder its healthiest file's, an open one's meter too; the whole space keeps a dead box at its dimmest; another space, or the same shown again, starts from its picture");
+}
+
+// ---- (H1) the tick slider beside the comet count, ( and ), the hint's ticks left, the settings window's Ticks rows
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const m = w.monitor(), F = m.filters, ticks = () => w.h.shared.get("comet.ticks");
+  const notch = i => w.byId(`life-notch-${i}`), lit = () => [0, 1, 2, 3, 4, 5, 6].filter(i => notch(i)?.kidsResolved?.[0] && near(opv(notch(i).kidsResolved[0], "size") ?? 0, 8 * U, 1e-6));
+  assert(w.byId("comet-life") && w.byId("comet-count"), "the slider beside the comet count");
+  assert.deepEqual([lit(), text(w.byId("life-value"))], [[4], "1s"], "a tick a second at first: its notch lit (slow on the left: stopped, 10, 5, 2, 1, 0.5, 0.25 s)");
+  assert.equal(ticks(), undefined, "comet.ticks not written before any change");
+  await w.key("shift-9", { key: "9", key_char: "(", modifiers: { shift: true } });
+  assert.deepEqual([ticks(), lit(), text(w.byId("life-value"))], [{ tick_s: 2 }, [3], "2s"], "( slower: a tick every 2 s");
+  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  assert.deepEqual([ticks().tick_s, lit(), text(w.byId("life-value"))], [0.25, [6], "\u00bcs"], ") faster, to 0.25 s");
+  const n0 = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.ticks").length;
+  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.ticks").length, n0, "the fastest: nothing written");
+  assert(text(w.byId("hint-text")).includes("the fastest"), "and said");
+  await w.click("life-notch-0");
+  assert.deepEqual([ticks().tick_s, lit(), text(w.byId("life-value"))], [null, [0], "\u2016"], "a click on the first notch: stopped");
+  assert(m.L.boxes.every(b => !b.did || b.ticks > 0), "stopped: no box dies");
+  await w.hover("life-notch-2");
+  const h = text(w.byId("hint-text"));
+  assert(h.includes("ticks: 60 new, +20 a touch, 180 at most") && h.includes("this step: a tick every 5 s, a new box lives 5 min") && h.includes("(( slower, ) faster)"), `its words on the hint line (${h})`);
+  await w.hover("life-notch-2", false);
+  // The map follows the clock: 1 s again, the boxes' meters as their ticks.
+  await w.click("life-notch-4");
+  const b = m.L.boxes.find(x => x.did && !x.sensitive);
+  assert(near(b.bar, b.ticks / 180, 1e-9) && b.ticks < 180, "the meters as the ticks left");
+  // The hint on a box: its ticks left.
+  await w.hover(b.id);
+  assert(text(w.byId("hint-text")).includes(`${Math.ceil(b.ticks)} ticks left`), `the box's hint: its ticks left (${text(w.byId("hint-text"))})`);
+  await w.hover(b.id, false);
+  // A folder's meter in the color of what touched it last (a folded one's here: the scene's open folders aren't touched).
+  {
+    const t = await w.frame(), c = m.L.cards.find(x => x.did && x.bar > 0 && x.by), z = m.canvas.v.z;
+    assert(c && t.all.some(n => near(opv(n, "left"), (c.x + 16 * U) * z, 1e-6) && near(opv(n, "top"), (c.y + 33 * U) * z, 1e-6) && opv(n, "bg") === c.by), `${c?.path}'s meter in ${c?.by}`);
+  }
+  // The settings window's Ticks rows: start, feed, the tick; comet-core's box life said unused.
+  const W = await settingsWin(w);
+  await W.click("settings-section-ticks");
+  await W.click("settings-ticks-start-more");
+  assert.deepEqual(ticks(), { tick_s: 1, start: 120 }, "start 120");
+  await W.click("settings-ticks-feed-less"); await W.click("settings-ticks-feed-less");
+  for (let i = 0; i < 4; i++) await W.click("settings-ticks-tick-more");
+  assert.deepEqual(ticks(), { tick_s: null, start: 120, feed: 5 }, "feed 5, stopped");
+  assert(text(W.sid("settings-row-ticks-start")).includes("360 at most"), "the most a box holds: three times the start");
+  assert(text(W.sid("settings-presets")).includes("custom"), "the presets row: custom");
+  await W.click("settings-section-map");
+  assert(text(W.sid("settings-page")).includes("no longer decides how long a box stays"), "comet-core's box life: not used now");
+  await S.closeCopy(W.win);
+  // A copy elsewhere follows comet.ticks (render watches it): laid out again.
+  const L0 = m.L;
+  w.h.shared.set("comet.ticks", { tick_s: 5 });
+  await w.frame(); await w.frame(10);
+  assert(m.L !== L0, "comet.ticks changed elsewhere: the map laid out again");
+  // The map laid out again each second while a box loses ticks, not once nothing does.
+  const old = JSON.parse(JSON.stringify(CAT));
+  old.at += 40000;
+  m.take(old, null);
+  assert(m.filters.last?.decaying === true && m.warm(), "a box still losing ticks 40 s on: warm");
+  w.h.shared.set("comet.ticks", { tick_s: null });
+  m.relayout();
+  assert(m.filters.last?.decaying === false, "stopped: nothing loses ticks");
+  noErrors(w);
+  pass("(H1) the tick slider: seven notches beside the comet count (slow on the left: stopped, 10, 5, 2, 1, 0.5, 0.25 s), the one set lit, its figure; ( slower, ) faster (the ends said, nothing written), a click on a notch; comet.ticks written only on a change, every copy laid out again; its words only on the hint line; a box's hint says its ticks left; the settings window's Ticks rows (start, feed, the tick) and comet-core's box life said unused; the map laid out again while a box loses ticks, not while stopped");
 }
 
 console.log(`\n${passed} sections passed`);

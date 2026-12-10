@@ -14,7 +14,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
 import { core, trouble, hostWords } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha } from "./look.js";
-import { DEFAULTS } from "./view.js";
+import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf } from "./view.js";
 import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF } from "./comets.js";
@@ -36,7 +36,7 @@ export const LIFE = [[10, "10", "10 s"], [30, "30", "30 s"], [60, "60", "1 min"]
 export const VIEW_ROWS = [
   { id: "trail-style", field: "trail_style", title: "Trail style", about: "How a comet's trail is drawn: solid lines, or dots along the way.", type: "choice",
     options: [["lines", "lines", "lines"], ["dots", "dots", "dots"]] },
-  { id: "box-life", field: "box_life_s", title: "How long an untouched box stays", about: "In the touched view, a file's box goes once nothing has touched it for this long (files with an alert stay until it's seen).", type: "list",
+  { id: "box-life", field: "box_life_s", title: "Box life in comet-core (not used now)", about: "comet-core still keeps this, but it no longer decides how long a box stays: the Ticks rows do (they move into comet-core later).", type: "list",
     options: LIFE },
   { id: "places", field: "places", title: "Places", about: "In the touched view: fixed keeps every box where the whole space has it; packed lays out only the boxes shown.", type: "choice",
     options: [["fixed", "fixed", "fixed"], ["packed", "packed", "packed"]] },
@@ -67,15 +67,16 @@ export const TRY_KEYS = TRY_ROWS.map(r => r[0]);
 // their rows do) and every Try switch at once; any of them can still be changed, and the Presets row then says
 // "custom". The trail's length and the Watch kinds aren't part of one (what's watched costs CPU; a preset is a look).
 // Shipped first, then the owner's own, saved by name into ~/.config/comet/presets.json.
-const preset = (name, about, settings = {}, off = []) => ({ name, about, settings: { ...DEFAULTS, ...settings },
-  try: Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k) && !TRY_OFF.includes(k)])) });
+// ((H1) And the ticks, shared comet.ticks: TICK_DEFAULTS but what TICKS names.)
+const preset = (name, about, settings = {}, off = [], ticks = {}) => ({ name, about, settings: { ...DEFAULTS, ...settings },
+  try: Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k) && !TRY_OFF.includes(k)])), ticks: { ...TICK_DEFAULTS, ...ticks } });
 export const PRESETS = [
   preset("Default", "every setting as it comes, every Try switch on"),
   // (Part P2) The first look had no lines from the Inspector either.
   // ((U1) and no thick tails or glow: it had dotted trails.)
   preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, thick tails or glow",
     { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thick", "glow"]),
-  preset("Calm", "boxes go after 30 s, no launch arcs, family dimming on, the grid still", { box_life_s: 30, grid_motion: false }, ["arcs"]),
+  preset("Calm", "ticks twice as fast (one every 0.5 s), no launch arcs, family dimming on, the grid still", { grid_motion: false }, ["arcs"], { tick_s: 0.5 }),
   preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
 ];
 export const PRESETS_DIR = "/.config/comet", PRESETS_FILE = `${PRESETS_DIR}/presets.json`;
@@ -87,13 +88,21 @@ export const NAME_CONTEXT = "CometPresetName", UNNAME = "comet_settings.unname";
 export const BINDINGS = [{ keystroke: "escape", action: UNNAME, context: NAME_CONTEXT }];
 const reserved = name => name.toLowerCase() === "custom" || PRESETS.some(p => p.name.toLowerCase() === name.toLowerCase());
 // The same values: every view setting and every Try switch.
-export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k]);
+// ((H1) and the ticks.)
+const TICK_KEYS = ["start", "feed", "tick_s"];
+export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k])
+  && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]);
 // A saved preset in words: how it differs from Default.
 const differs = p => {
   const d = [];
   for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
   // ((U1) Against each switch's own start: the glow is off at first, so a preset with it on says so.)
   for (const [k, title] of TRY_ROWS) if (p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
+  // ((H1) The ticks against theirs.)
+  const t = ticksOf(p.ticks);
+  if (t.start !== TICK_DEFAULTS.start) d.push(`${t.start} ticks to start`);
+  if (t.feed !== TICK_DEFAULTS.feed) d.push(`${t.feed} ticks a touch`);
+  if (t.tick_s !== TICK_DEFAULTS.tick_s) d.push(t.tick_s === null ? "ticks stopped" : `a tick every ${tickWords(t.tick_s)}`);
   return d.length ? d.join(", ") : "the same as Default";
 };
 // One entry of presets.json as a preset: a value it doesn't hold (or one no row offers) is the default; a Try switch
@@ -104,7 +113,7 @@ const fromFile = e => {
   // ((Fix 2) Its length in characters, as typing counts it: an emoji is one.)
   if (!name || [...name].length > NAME_MAX || reserved(name)) return null;
   const p = { name, saved: true, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.options.some(o => o[0] === s[v.field]) ? s[v.field] : DEFAULTS[v.field]])),
-    try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])) };
+    try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks: ticksOf(e.ticks) };
   p.about = differs(p);
   return p;
 };
@@ -203,7 +212,7 @@ export class SettingsWindow {
   current() {
     const a = this.answer, t = shared(TRY), now = t && typeof t === "object" ? t : {};
     return { settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, a && v.field in a ? a[v.field] : DEFAULTS[v.field]])),
-      try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])) };
+      try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])), ticks: ticksOf(shared(TICKS)) };
   }
   // The preset the values are (the one picked or saved last first); null: custom; undefined: comet-core not read yet.
   presetNow() {
@@ -219,8 +228,12 @@ export class SettingsWindow {
   pick(p, cx) {
     if (this.busy || !this.answer) return;
     this.picked = p.name; this.deleting = null; this.presetWords = null;
-    const tries = () => { const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };
-    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]);
+    const tries = () => {
+      const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY, { ...now, ...p.try });
+      // ((H1) Its ticks, written only if one changes.)
+      const want = ticksOf(p.ticks), had = ticksOf(shared(TICKS)); if (TICK_KEYS.some(k => want[k] !== had[k])) setShared(TICKS, want);
+    };
+    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]) || TICK_KEYS.some(k => ticksOf(c.ticks)[k] !== ticksOf(p.ticks)[k]);
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
     // now; a problem comet-core gave stays, since nothing has asked it again.
@@ -259,7 +272,7 @@ export class SettingsWindow {
     const c = this.current();
     this.busy = true;
     cx.spawn(async cx => {
-      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try }]);
+      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, ticks: c.ticks }]);
       this.busy = false; this.took(r);
       if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${shown(name)} in ~${PRESETS_FILE}.` }; }
       cx.notify();
@@ -319,11 +332,29 @@ export class SettingsWindow {
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
           more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a)] },
+      // (H1) The ticks: a box's life (shared comet.ticks, written only when one changes; the map's slider is the tick).
+      { id: "ticks", name: "Ticks", icon: ICON.plus, about: "A box lives on ticks: a new one starts with some, each touch feeds it more (three times the start at most), one is taken every tick, and at 0 it dies.", local: true,
+        rows: this.tickRows() },
       { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first.", local: true,
         rows: TRY_ROWS.map(([key, title, about]) => {
           const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = tryOn(now, key);
           return { id: `try-${key}`, title, about, type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, [key]: !on }) };
         }) },
+    ];
+  }
+  // (H1) The Ticks rows: start, feed and the tick, each a list of its steps (view.js), written into comet.ticks.
+  tickRows() {
+    const T = ticksOf(shared(TICKS)), put = (k, v) => { const t = shared(TICKS), now = t && typeof t === "object" ? t : {}; if (ticksOf(now)[k] !== v) setShared(TICKS, { ...now, [k]: v }); };
+    const row = (id, k, title, about, steps, word) => {
+      const at = Math.max(0, steps.indexOf(T[k])), set = (i, _cx) => { if (i >= 0 && i < steps.length) put(k, steps[i]); };
+      return { id, title, about, cost: `${steps.map(word).join(", ")} \u00b7 ${word(TICK_DEFAULTS[k])} at first`, note: null, type: "list",
+        options: steps.map(v => [v, v === null ? "stopped" : String(v), word(v)]), at, value: word(steps[at]), can: true,
+        set, act: cx => set((at + 1) % steps.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < steps.length - 1 && set(at + 1, cx) };
+    };
+    return [
+      row("ticks-start", "start", "Ticks a new box starts with", `An untouched new box lives this many ticks; a box holds ${mostOf(T)} at most (three times this).`, START_STEPS, v => `${v}`),
+      row("ticks-feed", "feed", "Ticks a touch feeds", "Each touch of a box gives it this many more ticks.", FEED_STEPS, v => `${v}`),
+      row("ticks-tick", "tick_s", "A tick every", "How often a box loses a tick: the slider beside the comet count is the same (( slower, ) faster). Stopped: no box dies.", TICK_STEPS, tickWords),
     ];
   }
   // (Part B2) The view settings' rows: each value as the answer gives it (an engine without it: the default, said).
