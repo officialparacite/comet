@@ -179,6 +179,8 @@ export const ICON = {
   terminal: "mods/comet/icons/terminal.svg",
   // (H1) the tick slider: how fast boxes' ticks run out.
   hourglass: "mods/comet/icons/hourglass.svg",
+  // (FI) the files Inspector's head: a file.
+  file: "mods/comet/icons/file.svg",
 };
 // What was done to a box, as a small icon beside its name (its color says who): read an eye, written a pencil,
 // new a plus (the most done: new over written over read).

@@ -6,6 +6,7 @@ checks run against the copy (COMET_MOD). A mutation the checks don't notice
 
     python3 tests/mod/mutate.py tests/mod/muts.json
     COMET_MUT_DIR=/tmp/comet-mut-2 python3 tests/mod/mutate.py part2.json   its own copy, so runs can go side by side
+    COMET_SUITE=insp.mjs python3 tests/mod/mutate.py tests/mod/muts-fi.json   against another file of checks
 
 muts.json is a list of [name, file, old, new]: in the copy of mod/mods/comet/FILE,
 OLD (which must occur exactly once) becomes NEW. A FILE starting "comet-open/" is the
@@ -27,7 +28,8 @@ SRC = os.path.join(HERE, "..", "..", "mod", "mods", "comet")
 SRC_OPEN = os.path.join(HERE, "..", "..", "mod", "mods", "comet-open")
 COPY = os.environ.get("COMET_MUT_DIR", os.path.join(tempfile.gettempdir(), "comet-mut"))
 COPY_OPEN = COPY + "-open"
-# (Part FT) The checks to run: verify.mjs, or COMET_SUITE (a file beside this one, e.g. tree.mjs).
+# (Parts FT, FI) The checks a list runs against: verify.mjs, or COMET_SUITE (another file of tests/mod, e.g. tree.mjs
+# for part FT's list, insp.mjs for part FI's).
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

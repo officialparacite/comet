@@ -151,6 +151,10 @@ export class Flow {
     L.circles = cables.map(c => ({ id: c.id, pr: c.pr, x: c.head.x, y: c.head.y, r: c.r, gen: c.gen, color: c.color, hue: c.color, running: c.running,
       alert: alarmed.has(c.id), count: c.pr.count ?? 1, up: c.up, dim: false, own: null, tail: null, arc: null, name: null, tag: false, rest: false,
       head: true, on: rows.get(c.key) ?? null }));
+    // ((M1) Every shown process, cable or not, for the process Inspector's list (words.js inspectSpace: its rows as today,
+    // the comets that show; outsiders and dim ones too); the heads alone are L.circles.)
+    L.comets = (pic.procs ?? []).filter(pr => pr && typeof pr.id === "string" && (!shown || shown.has(pr.id)))
+      .map(pr => ({ id: pr.id, pr, color: procColor(pr), dim: Boolean(dim?.has(pr.id)) }));
     // Ripples and sparks: a new picture's new touches on shown rows.
     if (pic !== this.pic) {
       const after = this.picAt;

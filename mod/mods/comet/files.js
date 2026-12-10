@@ -1,0 +1,153 @@
+// (FI) The files Inspector (the flow redesign, Dec 11 2026; contract.md "The two Inspectors"): the flow's sink, right of
+// the tree in tree mode only. A grid node of the same kind as the process Inspector (IG1: on the grid at its on-screen
+// size, its place kept per space and form, the "Stay on top" pin, never hidden, a chip at the view's edge while it's off
+// screen; main.js filesAt), with one wide glowing input slot on its left edge (panel.js slotEl). Its rows are the exact
+// files the map shows (L.rows' members that are alive, L.rowOf; folded folders by their own paths), alerts first, then
+// the newest touch first; a row: the path cut in the middle to fit, each kind done to it with its count in its last
+// toucher's colour (a sensitive file red, with the alert triangle). A windowed list that scrolls by itself (as the comet
+// list, U2): only the rows near the view are built. Words go on the hint line (main.js hintOf), the panel shows icons,
+// colours and counts. Pure here: main.js places it and draws it (drawFiles), with ACT's handlers.
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { U, FG, MUTED, DIM, RED, CYAN, FRAME_BG, FRAME_STROKE, RAISED, ICON, alpha, see, num, textW } from "./look.js";
+import { frameGrips } from "./panel.js";
+import { shown } from "./words.js";
+import { lastBy } from "./hues.js";
+import { KIND_ICON, PIN_S, PIN_IN, INSP_K } from "./draw.js";
+
+// Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
+// relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
+export const FILES_NAME = 13 * U * INSP_K, FILES_SMALL = 12 * U * INSP_K, FILES_TITLE = 20 * U * INSP_K, FILES_KIND = 12 * U * INSP_K;
+export const FILES_ROW = 24 * U, FILES_GAP = 2 * U, FILES_STEP = FILES_ROW + FILES_GAP, FILES_SPARE = 3;
+export const FILES_HEAD = 44 * U, FILES_BORDER = 1.5 * U, FILES_PX = 16 * U, FILES_PY = 12 * U;
+export const FILES_TOP = FILES_BORDER + FILES_PY + FILES_HEAD + FILES_GAP;
+// Its default width (a pane's narrower), its least height (its head and three rows).
+export const FILES_W = 380 * U, FILES_W_PANE = 300 * U;
+export const FILES_H_LEAST = FILES_TOP + 3 * FILES_STEP + FILES_PY + FILES_BORDER;
+// The kinds a row shows, in this order left to right.
+export const FILES_KINDS = ["read", "write", "new", "gone"];
+
+// (As FT's tree names: digit runs of 9 or more read "…", short numbers stay; with Group numbered folders on.)
+export const shortDigits = s => String(s ?? "").replace(/\d{9,}/g, "\u2026").replace(/\u2026([-_.]\u2026)+/g, "\u2026");
+// Text cut in its middle to fit W px at SIZE (a path keeps its start and its file's name): "src/a/…/main.rs".
+export function midFit(s, size, w) {
+  const chars = [...String(s ?? "")], room = Math.floor(w / (size * 0.6));
+  if (chars.length <= room) return chars.join("");
+  if (room <= 1) return "\u2026";
+  const keep = room - 1, head = Math.floor(keep / 2), tail = keep - head;
+  return chars.slice(0, head).join("") + "\u2026" + (tail > 0 ? chars.slice(chars.length - tail).join("") : "");
+}
+// When E was last touched (its delete when it's gone and has no other time), null: never.
+export const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
+// What was done to E and how often ([{k, n}] in FILES_KINDS' order, only kinds done): its `who` rows' counts by kind
+// (an older picture without `who`: its own `did` once), deleted once when it's gone.
+export function kindsOf(e) {
+  const n = { read: 0, write: 0, new: 0, gone: 0 }, who = Array.isArray(e?.who) ? e.who : null;
+  if (who) for (const w of who) if (Array.isArray(w) && (w[1] === "read" || w[1] === "write" || w[1] === "new")) n[w[1]] += Math.max(1, Number(w[2]) || 0);
+  if ((!who || !who.length) && (e?.did === "read" || e?.did === "write" || e?.did === "new")) n[e.did] = 1;
+  if (e?.gone) n.gone = 1;
+  return FILES_KINDS.filter(k => n[k] > 0).map(k => ({ k, n: n[k] }));
+}
+// The rows for tree layout L and picture PIC (O.group: Group numbered folders, on unless false; O.byId: the picture's
+// processes by id): every alive touched path the map shows once (L.rows' members that L.rowOf knows), each {path, key
+// (its tree row), name (as shown), sens, alert, last, kinds, color}; alerts (a sensitive file, or one an alert names)
+// first, then the newest touch first, then by path. None outside tree mode.
+export function filesRows(L, pic, o = {}) {
+  if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
+  const byPath = new Map(), byId = o.byId ?? new Map((pic.procs ?? []).map(p => [p.id, p]));
+  for (const e of [...(pic.files ?? []), ...(pic.outside ?? [])]) if (e && typeof e.path === "string") byPath.set(e.path, e);
+  const alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
+  const seen = new Set(), out = [], alive = L.rowOf instanceof Map ? L.rowOf : null;
+  for (const r of L.rows) for (const p of r?.members ?? []) {
+    if (seen.has(p) || (alive && !alive.has(p))) continue;
+    seen.add(p);
+    const e = byPath.get(p);
+    if (!e) continue;
+    const sens = Boolean(e.sensitive), name = shown(p);
+    out.push({ path: p, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e),
+      color: sens ? RED : lastBy(e, byId) ?? DIM });
+  }
+  out.sort((a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return out;
+}
+// The list's part's height in a panel H tall (a row at the least); its window {h, top, from, to} at scroll TOP (as the
+// comet list's, draw.js listWindow): the rows built [from, to), FILES_SPARE beyond the view on each side.
+export const filesBoxH = h => Number.isFinite(h) ? Math.max(FILES_ROW, Math.floor(h - FILES_TOP - FILES_PY - FILES_BORDER)) : 12 * FILES_STEP - FILES_GAP;
+export const filesTopMost = (n, bh) => Math.max(0, n * FILES_STEP - FILES_GAP - bh);
+export function filesWindow(n, bh, top) {
+  const t = Math.max(0, Math.min(filesTopMost(n, bh), Number.isFinite(top) ? top : 0));
+  return { h: bh, top: t, from: Math.max(0, Math.floor(t / FILES_STEP) - FILES_SPARE), to: Math.min(n, Math.ceil((t + bh) / FILES_STEP) + FILES_SPARE) };
+}
+// The scroll kept by the row at its top (its path) and how far into it, so new rows above don't move what's in view
+// (at the very top the list stays at the top: new rows show).
+export function filesAnchor(rows, top, space) {
+  const i = Math.min(rows.length - 1, Math.floor(top / FILES_STEP));
+  return { space, top, path: i >= 0 ? rows[i].path : null, off: i >= 0 ? top - i * FILES_STEP : 0 };
+}
+export function filesTopOf(rows, a, space) {
+  if (!a || a.space !== space || !(a.top > 0)) return 0;
+  const j = a.path === null ? -1 : rows.findIndex(r => r.path === a.path);
+  return j >= 0 ? j * FILES_STEP + a.off : a.top;
+}
+// The ids of its parts with words for the hint line (as filesInspector draws them).
+export function filesIds(F) {
+  const rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0);
+  return ["files-head", "files-pin", "files-chip", ...(rows.length ? ["files-list"] : []), ...rows.slice(W.from, W.to).map(r => `files-row:${r.path}`)];
+}
+const KIND_S = 12 * U * INSP_K;
+// How wide a row's kinds are (each icon, its count, the gaps; the alert triangle).
+const kindsW = r => r.kinds.reduce((a, x) => a + KIND_S + 3 * U + textW(num(x.n), FILES_KIND) + 7 * U, 0) + (r.sens ? KIND_S + 7 * U : 0);
+// A row: the path (middle-cut), its kinds with counts in its colour, the alert triangle on a sensitive file. FADE: its
+// brightness (the pointing part's hook; 1 when absent).
+function fileRow(r, act, inner, fade) {
+  const id = `files-row:${r.path}`, it = { id, kind: "files-row", path: r.path, key: r.key, sens: r.sens };
+  const nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(r));
+  let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().items_center().gap(7 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
+    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.filesPick(r.path, cx, e))
+    .child(div().id(`files-name:${r.path}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).font_weight(r.sens ? 600 : 400).text_color(r.color)
+      .child(midFit(r.name, FILES_NAME, nameW)));
+  for (const x of r.kinds) el = el.child(h_flex().id(`files-kind:${r.path}:${x.k}`).flex_none().items_center().gap(3 * U)
+    .child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(r.color)).child(div().text_size(FILES_KIND).text_color(r.color).child(num(x.n))));
+  if (r.sens) el = el.child(svg(ICON.alert).id(`files-alert:${r.path}`).flex_none().size(KIND_S).text_color(RED));
+  const a = typeof fade === "function" ? fade("file", r.path) : 1;
+  return Number.isFinite(a) && a < 1 ? el.opacity(Math.max(0, a)) : el;
+}
+// Its pin, Stay on top (ON: pinned), as the process Inspector's (draw.js pinEl), at the title's right end.
+const filesPin = (on, act, s) => h_flex().id("files-pin").absolute().right(PIN_IN).top(PIN_IN).size(PIN_S).rounded(6 * U).items_center().justify_center()
+  .cursor_pointer().bg(on ? alpha(CYAN, 0.14) : see(alpha(FRAME_BG, 0.92), s)).border(1).border_color(on ? alpha(CYAN, 0.7) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+  .child(svg(ICON.pin).size(13 * U).text_color(on ? CYAN : MUTED))
+  .on_hover((hov, cx) => act.hover({ id: "files-pin", kind: "files-pin" }, 3, hov, cx))
+  .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.pinFiles(cx));
+
+/** The files Inspector for F {rows, list} (filesRows, filesWindow), W wide; O.pin: Stay on top on; O.dragging: a drag of
+ * its frame going on (the window's moves followed); O.see: Panels see-through; O.fade: the pointing part's hook; O.grips:
+ * the handlers its frame's grips call (main.js: its own drag). */
+export function filesInspector(F, act, w, o = {}) {
+  const inner = w - 2 * FILES_PX, rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0), kids = [];
+  kids.push(h_flex().id("files-head").h(FILES_HEAD).flex_none().items_center().gap(8 * U).pr(PIN_S + 4 * U)
+    .on_hover((on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx))
+    .child(svg(ICON.file).flex_none().size(16 * U).text_color(MUTED))
+    .child(div().flex_none().text_size(FILES_TITLE).font_weight(700).text_color(rows.length ? FG : DIM).child(num(rows.length))));
+  const items = [];
+  for (let i = W.from; i < W.to; i++) items.push(fileRow(rows[i], act, inner, o.fade).absolute().left(0).top(i * FILES_STEP - W.top));
+  if (rows.length) kids.push(div().id("files-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
+    .on_hover((on, cx) => act.hover({ id: "files-list", kind: "files-list", n: rows.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.filesWheel(e, cx)).children(items));
+  let el = v_flex().id("comet-files-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(see(FRAME_BG, o.see)).border(FILES_BORDER).border_color(FRAME_STROKE)
+    .on_mouse_down("left", (_e, cx) => act.press(cx))
+    .child(v_flex().id("files-scroll").size_full().px(FILES_PX).py(FILES_PY).gap(FILES_GAP).overflow_hidden().children(kids));
+  // (Its title moves it, every edge and corner resizes it, as the process Inspector's: panel.js frameGrips, its own drag.)
+  el = el.children(frameGrips("files", o.grips ?? act)).child(filesPin(Boolean(o.pin), act, o.see));
+  if (o.dragging) el = el.on_window_mouse_move((e, cx) => (o.grips ?? act).frameMove(e, cx)).on_window_mouse_up("left", (_e, cx) => (o.grips ?? act).frameUp(cx));
+  return el;
+}
+// (As IG1's chip, panel.js chipEl) The chip pointing to it while it's off screen (C from panel.js chipOf; DX, DY: where
+// it's drawn from): a file icon and the arrow toward it; a click brings it into view (act.filesChip).
+export function filesChipEl(c, dx, dy, act, s = 0) {
+  const arrow = div().text_size(12 * U).font_weight(600).text_color(MUTED).child(c.arrow), icon = svg(ICON.file).flex_none().size(13 * U).text_color(MUTED);
+  const before = c.ox < 0 || (c.ox === 0 && c.oy < 0);
+  return h_flex().id("files-chip").absolute().left(c.x - dx).top(c.y - dy).w(c.w).h(c.h).rounded(c.h / 2).items_center().justify_center().gap(5 * U)
+    .cursor_pointer().bg(see(alpha(FRAME_BG, 0.92), s)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
+    .children(before ? [arrow, icon] : [icon, arrow])
+    .on_hover((on, cx) => act.hover({ id: "files-chip", kind: "files-chip", ox: c.ox, oy: c.oy }, 3, on, cx))
+    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.filesChip(cx));
+}

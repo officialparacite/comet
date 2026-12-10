@@ -353,7 +353,10 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
   await w.frame(); await w.frame(10);
   assert(m.flow.ripples.some(r => r.key === "src/c.rs") && timers() === 1, "a new picture's touch: a ripple and a frame timer");
   // (Closed: its timer does nothing more.)
-  // (Beams: none without slots; with them, drawn.)
+  // (Beams: none without slots ((M1) FI's slotOf is there since the merge: none from it here); with them, drawn.)
+  m.slotOf = () => null;
+  S.call(w.root, "event", cx => m.refresh({ map: true }, cx));
+  await w.frame();
   assert(!w.byId("flow-beam-in"), "no slot: no beam");
   m.slotOf = k => k === "procs" ? { x: 20, y: 300 } : { x: 1700, y: 300 };
   S.call(w.root, "event", cx => m.refresh({ map: true }, cx));

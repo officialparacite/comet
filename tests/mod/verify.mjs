@@ -6856,10 +6856,11 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   const strokes = () => (lines() ?? []).filter(l => l.path.kind === "stroke"), points = () => (lines() ?? []).filter(l => l.path.kind === "fill");
   // The rows' heights as the lines count them: the Inspector's border, its padding, the space's name, the label, the rows.
   const insp = w.byId("comet-inspector"), scroll = w.byId("insp-scroll"), head = scroll.kidsResolved[0];
-  assert(near(opv(insp, "border"), Dr.INSP_BORDER, 1e-9) && near(opv(scroll, "py"), 14 * U, 1e-9) && near(opv(scroll, "gap"), Dr.LIST_GAP, 1e-9) && near(opv(head, "h"), 52 * U, 1e-9)
+  assert(near(opv(insp, "border"), Dr.INSP_BORDER, 1e-9) && near(opv(scroll, "py"), 14 * U, 1e-9) && near(opv(scroll, "gap"), Dr.LIST_GAP, 1e-9) && near(opv(head, "h"), 44 * U, 1e-9)
     && near(opv(w.byId("insp-list-label"), "h"), Dr.LIST_LABEL_H, 1e-9), "the Inspector drawn as the lines count it");
   // (The sums, by hand: border 1.5, padding 14, the name 52, gaps 2, the label 20, rows 28 + 2, half a row.)
-  for (const i of [0, 1, 5]) assert(near(Dr.listRowY(i), (1.5 + 14 + 52 + 2 + 20 + 2 + i * 30 + 14) * U, 1e-9), `row ${i}'s middle`);
+  // ((FI) Since the Inspectors' text went about 15% smaller: the name 44, the label 17, rows 24 + 2.)
+  for (const i of [0, 1, 5]) assert(near(Dr.listRowY(i), (1.5 + 14 + 44 + 2 + 17 + 2 + i * 26 + 12) * U, 1e-9), `row ${i}'s middle`);
   assert(near(Dr.listDotX(2), (1.5 + 20 + 6 + 2 * 14 + 6) * U, 1e-9), "a row's dot, two deep");
   const D = m.D, plan = m.linesDrawn;
   assert(plan && plan.length === strokes().length && plan.length === D.procs.filter(p => m.L.circles.some(c => c.id === p.id) || m.L.strip?.circles.some(c => c.id === p.id)).length, `a line for each row with its comet on screen (${plan?.length})`);
@@ -8834,7 +8835,8 @@ const U1 = {};
     const ft = text(f), inner = iw - 40 * U;
     assert(ft === file || ft.endsWith("\u2026"), `${time}: the file's name whole or cut with "…" (${ft})`);
     // (The row's parts as wide as drawn: its padding and indent, the dot, the name, the time, the icon, the gaps, the file: they fit.)
-    const used = 12 * U + depth * Dr.LIST_INDENT + 12 * U + tw(text(name), Dr.NAME) + tw(time, 12 * U) + 12 * U + 4 * 8 * U + tw(ft, 12 * U);
+    // ((FI) At the Inspectors' sizes: their text and icons INSP_K of before.)
+    const used = 12 * U + depth * Dr.LIST_INDENT + 12 * U + tw(text(name), Dr.INSP_NAME) + tw(time, Dr.INSP_SMALL) + Dr.INSP_ICON + 4 * 8 * U + tw(ft, Dr.INSP_SMALL);
     assert(used <= inner + 1e-6, `${time} at ${iw}, ${depth} deep: the row's parts fit its ${inner.toFixed(1)} px (${used.toFixed(1)})`);
     assert(near(opv(row, "h"), Dr.LIST_ROW, 1e-9) && has(row, "flex_none"), "the row keeps its fixed height");
     U1[`${time}@${iw}`] = ft;

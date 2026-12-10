@@ -144,7 +144,8 @@ export function inspectBox(it, pic, now) {
 // count, how long it has run, and what it's doing now: the kind of its touch of its last file (`at`) and that file.
 export function inspectSpace(pic, now, L = null) {
   const space = pic?.space ?? {}, byId = procsById(pic);
-  const circles = [...(L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr);
+  // ((M1) In tree mode every shown process (flow.js L.comets), not only those with a cable's head now.)
+  const circles = [...(L?.comets ?? L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr);
   const on = new Map(circles.map(c => [c.id, c]));
   const upOf = id => { for (let u = byId.get(id)?.parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
   const kids = new Map();

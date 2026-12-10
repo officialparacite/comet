@@ -158,8 +158,8 @@
  [
   "the Inspector's who word by what was done",
   "draw.js",
-  "div().flex_none().text_size(12 * U).text_color(x.color).child(`${x.word}",
-  "div().flex_none().text_size(12 * U).text_color(touchColor(x) ?? DIM).child(`${x.word}"
+  "div().flex_none().text_size(INSP_SMALL).text_color(x.color).child(`${x.word}",
+  "div().flex_none().text_size(INSP_SMALL).text_color(touchColor(x) ?? DIM).child(`${x.word}"
  ],
  [
   "a process's read count by what was done",

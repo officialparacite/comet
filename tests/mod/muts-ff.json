@@ -26,8 +26,8 @@
  [
   "FF4 hidden processes cabled",
   "flow.js",
-  "(!shown || shown.has(pr.id))",
-  "true"
+  "!pr.outside && (!shown || shown.has(pr.id)) && !dim?.has(pr.id)",
+  "!pr.outside && true && !dim?.has(pr.id)"
  ],
  [
   "FF5 no spectrum order",

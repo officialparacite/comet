@@ -92,8 +92,8 @@
  [
   "G15 Fit without its height",
   "canvas.js",
-  "y1: Math.max(L.h, g.y + ph / z) });",
-  "y1: L.h });"
+  "y1: Math.max(L.h, g.y + ph / z) };",
+  "y1: L.h };"
  ],
  [
   "G16 what's kept in view ignores it",
@@ -134,8 +134,8 @@
  [
   "G22 the canvas takes the chip's presses",
   "canvas.js",
-  " || under(this.m.chipRect?.() ?? null, p); }",
-  "; }"
+  " || under(this.m.chipRect?.() ?? null, p) || Boolean(this.m.inFiles?.(p)); }",
+  " || Boolean(this.m.inFiles?.(p)); }"
  ],
  [
   "G23 no wires while it's off screen",

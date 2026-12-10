@@ -18,6 +18,14 @@ import { frameGrips } from "./panel.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
 
 export const NAME = 13 * U;
+// (FI) The Inspectors' text (both, both modes): this much of its size before the flow redesign (the owner's "about 15%
+// smaller").
+export const INSP_K = 0.85;
+// Their sizes so: a name, the small text (times, places, labels, counts), the title, a command, a title's right end, a kind's
+// icon; the rows a little shorter so more fit (each row's height fixed: the lines and the windowing rely on it), the head,
+// its dot, the command's box, the read and written cards.
+export const INSP_NAME = 13 * U * INSP_K, INSP_SMALL = 12 * U * INSP_K, INSP_TITLE = 20 * U * INSP_K, INSP_CMD = 14 * U * INSP_K, INSP_RIGHT = 13 * U * INSP_K, INSP_ICON = 12 * U * INSP_K;
+export const INSP_ROW = 24 * U, INSP_HEAD = 44 * U, INSP_HEAD_DOT = 15 * U, INSP_CMD_H = 32 * U, INSP_CARD_H = 64 * U;
 // The icon for what was done to a box (look.js DID_ICON), beside its name.
 const ICON_S = 12 * U;
 // A part's hover and click (ACT: the monitor's): its hint, and the Inspector. On the canvas (ACT null) a part
@@ -1137,16 +1145,16 @@ export function hintLine(H, keys, width, pane = false, s = 0) {
 
 // ---------------------------------------------------------------- the Inspector
 
-const label = s => div().text_size(12 * U).text_color(DIM).child(s);
+const label = s => div().text_size(INSP_SMALL).text_color(DIM).child(s);
 function rowOf(k, parts, w) {
   const each = Math.max(30 * U, (w - 108 * U) / Math.max(1, parts.length) - 22 * U);
   const items = [];
   parts.forEach((p, j) => {
     if (j) items.push(svg(ICON.chevron).size(10 * U).flex_none().text_color(DIM));
-    items.push(div().flex_none().whitespace_nowrap().text_size(NAME).text_color(FG).child(fit(p, NAME, each)));
+    items.push(div().flex_none().whitespace_nowrap().text_size(INSP_NAME).text_color(FG).child(fit(p, INSP_NAME, each)));
   });
-  return h_flex().h(28 * U).flex_none().items_center()
-    .child(div().w(88 * U).flex_none().text_size(12 * U).text_color(DIM).child(k))
+  return h_flex().h(INSP_ROW).flex_none().items_center()
+    .child(div().w(88 * U).flex_none().text_size(INSP_SMALL).text_color(DIM).child(k))
     .child(h_flex().min_w(0).gap(6 * U).items_center().overflow_hidden().children(items));
 }
 function dotOf(color, running, d = 12 * U) {
@@ -1156,7 +1164,7 @@ function dotOf(color, running, d = 12 * U) {
     : div().flex_none().size(2 * d).flex().items_center().justify_center().child(core);
 }
 function listRow(id, act, it, kids) {
-  return h_flex().id(id).h(28 * U).flex_none().w_full().items_center().gap(10 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
+  return h_flex().id(id).h(INSP_ROW).flex_none().w_full().items_center().gap(10 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
     .children(kids);
 }
@@ -1164,25 +1172,27 @@ function listRow(id, act, it, kids) {
 // and count, how long it has run, and what it's doing now (the kind's icon and the file). A dim one (only where a
 // shown comet came from) in grey. ((UX1) RIGHT: its line leaves from the Inspector's right side, so its port (the hue
 // dot) is at the row's right end, after the file, the rest shifted left into its room.)
-function cometRow(p, act, inner, right = false) {
+// ((FI) O.tree: tree mode, no port (the flow's one slot is the Inspector's); O.fade: the pointing part's hook, "proc".)
+function cometRow(p, act, inner, right = false, o = {}) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
-  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, 12 * U), fixed = indent + 12 * U + timeW + ICON_S + 46 * U, fileMin = textW("\u2026", 12 * U);
-  const nameW = Math.max(textW("x\u2026", NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
+  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
+  const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
   const port = dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`);
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
-    .when(!right, el => el.child(port))
-    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
-      .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, nameW)))
-    .child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
-    .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(ICON_S).text_color(live ? p.color : DIM) : div().flex_none().w(ICON_S))
+    .when(!right && !o.tree, el => el.child(port))
+    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
+      .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), INSP_NAME, nameW)))
+    .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))
+    .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(live ? p.color : DIM) : div().flex_none().w(INSP_ICON))
     // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
-    .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM)
-      .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, 12 * U, fileW))
-      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""))
-    .when(right, el => el.child(port));
+    .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM)
+      .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, INSP_SMALL, fileW))
+      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, INSP_SMALL, fileW) : ""))
+    .when(right && !o.tree, el => el.child(port))
+    .when(typeof o.fade === "function" && o.fade("proc", String(p.id)) < 1, el => el.opacity(Math.max(0, o.fade("proc", String(p.id)))));
 }
 
 // The last 30 s: reads up, writes down, in the process's color C.
@@ -1202,8 +1212,8 @@ function bars(l30, w, c) {
 const ROWS = { procs: 18, children: 6, files: 10, who: 12 };
 // (A2b) The comet list's rows (nothing picked): fixed heights, so the lines from the rows (main.js drawLines) know
 // where each row is: the Inspector's border, its top padding, the space's name, the "comets" label, then rows.
-export const LIST_LABEL_H = 20 * U, LIST_ROW = 28 * U, LIST_GAP = 2 * U, LIST_INDENT = 14 * U, INSP_BORDER = 1.5 * U;
-export const LIST_TOP = INSP_BORDER + 14 * U + 52 * U + LIST_GAP + LIST_LABEL_H + LIST_GAP;
+export const LIST_LABEL_H = 17 * U, LIST_ROW = INSP_ROW, LIST_GAP = 2 * U, LIST_INDENT = 14 * U, INSP_BORDER = 1.5 * U;
+export const LIST_TOP = INSP_BORDER + 14 * U + INSP_HEAD + LIST_GAP + LIST_LABEL_H + LIST_GAP;
 // Row I's middle, from the Inspector's top; a row's hue dot's middle, from its left (DEPTH its indent).
 export const listRowY = i => LIST_TOP + i * (LIST_ROW + LIST_GAP) + LIST_ROW / 2;
 export const listDotX = depth => INSP_BORDER + 20 * U + 6 * U + depth * LIST_INDENT + 6 * U;
@@ -1236,30 +1246,30 @@ export function inspectorIds(D) {
  * the comet-list rows (by comet id) whose port is on the right (null: all on the left). */
 export function inspector(D, act, w, o = {}) {
   const inner = w - 40 * U, kids = [];
-  const head = (color, running, title, right) => h_flex().h(52 * U).flex_none().items_center().gap(10 * U)
-    .child(dotOf(color, running, 18 * U))
-    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(20 * U).font_weight(700).text_color(FG).child(fit(title, 20 * U, inner - 120 * U)))
-    .when(Boolean(right), el => el.child(div().flex_none().text_size(13 * U).font_weight(600).text_color(color).child(right)));
+  const head = (color, running, title, right) => h_flex().h(INSP_HEAD).flex_none().items_center().gap(10 * U)
+    .child(dotOf(color, running, INSP_HEAD_DOT))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_TITLE).font_weight(700).text_color(FG).child(fit(title, INSP_TITLE, inner - 120 * U)))
+    .when(Boolean(right), el => el.child(div().flex_none().text_size(INSP_RIGHT).font_weight(600).text_color(color).child(right)));
   if (!D || D.kind === "space") {
     kids.push(head(MUTED, false, D?.title ?? "", null));
     const list = D?.procs ?? [], W = listWin(D), rows = [];
-    kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(12 * U).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
+    kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
     // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)
     // ((UX1) O.ports: the rows whose port is on the right, by comet id: main.js rowSides.)
-    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r").absolute().left(0).top(i * LIST_STEP - W.top));
+    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r", o).absolute().left(0).top(i * LIST_STEP - W.top));
     if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
   } else if (D.kind === "proc") {
     kids.push(head(D.color, D.running, D.title + (D.count > 1 ? ` \u00d7${num(D.count)}` : ""), D.time));
-    kids.push(div().id("insp-command").h(38 * U).flex_none().w_full().px(14 * U).flex().items_center().rounded(8 * U).bg(see(TILE_BG, o.see)).border(1).border_color(TILE_STROKE)
-      .whitespace_nowrap().overflow_hidden().text_size(14 * U).font_weight(500).text_color(FG).child(fit(D.command, 14 * U, inner - 28 * U))
+    kids.push(div().id("insp-command").h(INSP_CMD_H).flex_none().w_full().px(14 * U).flex().items_center().rounded(8 * U).bg(see(TILE_BG, o.see)).border(1).border_color(TILE_STROKE)
+      .whitespace_nowrap().overflow_hidden().text_size(INSP_CMD).font_weight(500).text_color(FG).child(fit(D.command, INSP_CMD, inner - 28 * U))
       .on_hover((on, cx) => act.hover({ id: "insp-command", kind: "command", text: D.command }, 2, on, cx)));
     kids.push(div().h(10 * U).flex_none());
     for (const [k, parts] of D.rows) kids.push(rowOf(k, parts, inner));
-    const card = (n, word, out, color, fo) => v_flex().flex_1().min_w(0).h(74 * U).px(14 * U).py(10 * U).rounded(9 * U).bg(alpha(color, fo)).border(1.2 * U).border_color(alpha(color, 0.6))
-      .child(div().text_size(20 * U).font_weight(700).text_color(FG).child(num(n)))
-      .child(h_flex().items_center().gap(6 * U).child(div().flex_1().text_size(12 * U).text_color(color).child(word))
-        .when(out > 0, el => el.child(svg(ICON.out).size(12 * U).text_color(color)).child(div().text_size(12 * U).text_color(color).child(num(out)))));
+    const card = (n, word, out, color, fo) => v_flex().flex_1().min_w(0).h(INSP_CARD_H).px(14 * U).py(10 * U).rounded(9 * U).bg(alpha(color, fo)).border(1.2 * U).border_color(alpha(color, 0.6))
+      .child(div().text_size(INSP_TITLE).font_weight(700).text_color(FG).child(num(n)))
+      .child(h_flex().items_center().gap(6 * U).child(div().flex_1().text_size(INSP_SMALL).text_color(color).child(word))
+        .when(out > 0, el => el.child(svg(ICON.out).size(12 * U).text_color(color)).child(div().text_size(INSP_SMALL).text_color(color).child(num(out)))));
     // (In its own color: color always means which process; the words, and the bars' direction, say what.)
     kids.push(h_flex().flex_none().gap(12 * U).mt(14 * U).child(card(D.read.n, "read", D.read.out, D.color, 0.13)).child(card(D.written.n, "written", D.written.out, D.color, 0.15)));
     kids.push(div().h(14 * U).flex_none(), label("last 30 s"), div().h(8 * U).flex_none(), bars(D.last30, inner, D.color));
@@ -1267,33 +1277,33 @@ export function inspector(D, act, w, o = {}) {
       kids.push(div().h(10 * U).flex_none(), label("children"));
       for (const c of D.children.slice(0, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`, act, { id: `circle:${c.id}`, kind: "circle", pid: c.id, from: "list" }, [
         dotOf(c.color, c.running, 6 * U),
-        div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(c.running ? FG : MUTED).child(fit(c.name + (c.count > 1 ? ` \u00d7${num(c.count)}` : ""), NAME, inner - 110 * U)),
-        div().flex_none().text_size(12 * U).text_color(c.running ? c.color : DIM).child(c.running ? "running" : "done")]));
+        div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(c.running ? FG : MUTED).child(fit(c.name + (c.count > 1 ? ` \u00d7${num(c.count)}` : ""), INSP_NAME, inner - 110 * U)),
+        div().flex_none().text_size(INSP_SMALL).text_color(c.running ? c.color : DIM).child(c.running ? "running" : "done")]));
       if (D.children.length > ROWS.children) kids.push(label(`+${num(D.children.length - ROWS.children)} more`));
     }
     if (D.files.length) {
       kids.push(div().h(10 * U).flex_none(), label("files"));
       for (const f of D.files.slice(0, ROWS.files)) kids.push(listRow(`insp-file:${f.path}`, act, f.it ?? { id: `path:${f.path}`, kind: "gone", path: f.path }, [
         div().flex_none().size(12 * U).rounded(3 * U).bg(f.color),
-        div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(FG).child(fit(f.name, NAME, inner - 170 * U)),
-        div().flex_none().text_size(12 * U).text_color(f.color).child(f.count > 1 ? num(f.count) : ""),
+        div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(FG).child(fit(f.name, INSP_NAME, inner - 170 * U)),
+        div().flex_none().text_size(INSP_SMALL).text_color(f.color).child(f.count > 1 ? num(f.count) : ""),
         f.out ? svg(ICON.out).flex_none().size(12 * U).text_color(DIM) : div().flex_none().w(12 * U),
-        div().flex_none().w(44 * U).text_right().text_size(12 * U).text_color(DIM).child(f.ago)]));
+        div().flex_none().w(44 * U).text_right().text_size(INSP_SMALL).text_color(DIM).child(f.ago)]));
       if (D.files.length > ROWS.files) kids.push(label(`+${num(D.files.length - ROWS.files)} more`));
     }
   } else {
     kids.push(head(D.color, false, D.title, D.did ? null : ""));
-    kids.push(div().id("insp-path").flex_none().w_full().whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(MUTED).child(fit(D.full, 12 * U, inner)));
+    kids.push(div().id("insp-path").flex_none().w_full().whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(MUTED).child(fit(D.full, INSP_SMALL, inner)));
     kids.push(div().h(10 * U).flex_none());
     for (const [k, parts] of D.rows) kids.push(rowOf(k, parts, inner));
     if (D.who.length) {
       kids.push(div().h(10 * U).flex_none(), label("who"));
       for (const x of D.who.slice(0, ROWS.who)) kids.push(listRow(`insp-who:${x.id}`, act, { id: `circle:${x.id}`, kind: "circle", pid: x.id, from: "list" }, [
         dotOf(x.color, false, 6 * U),
-        div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(FG).child(fit(`${x.name}${x.pid ? ` (pid ${x.pid})` : ""}`, NAME, inner - 190 * U)),
-        DID_ICON[x.did] ? svg(DID_ICON[x.did]).flex_none().size(ICON_S).text_color(x.color) : div().flex_none().w(ICON_S),
-        div().flex_none().text_size(12 * U).text_color(x.color).child(`${x.word}${x.count > 1 ? ` \u00d7${num(x.count)}` : ""}`),
-        div().flex_none().w(44 * U).text_right().text_size(12 * U).text_color(DIM).child(x.ago)]));
+        div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(FG).child(fit(`${x.name}${x.pid ? ` (pid ${x.pid})` : ""}`, INSP_NAME, inner - 190 * U)),
+        DID_ICON[x.did] ? svg(DID_ICON[x.did]).flex_none().size(INSP_ICON).text_color(x.color) : div().flex_none().w(INSP_ICON),
+        div().flex_none().text_size(INSP_SMALL).text_color(x.color).child(`${x.word}${x.count > 1 ? ` \u00d7${num(x.count)}` : ""}`),
+        div().flex_none().w(44 * U).text_right().text_size(INSP_SMALL).text_color(DIM).child(x.ago)]));
     }
   }
   // ((TR1) Its fills let Panels see-through through, o.see: its own, its command's box, its ✕.)

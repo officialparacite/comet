@@ -7,7 +7,7 @@
  ["L5 the folders on the way: only the first file's", "layout.js", "    if (seen.has(d)) continue;", "    if (seen.size) continue;"],
  ["L6 the folders on the way: the parent only", "layout.js", "    for (const q of prefixes(d)) ups.add(q);", "    ups.add(d);"],
  ["L7 packed: its own folders on the way not used", "layout.js", "  if (V?.packed) pic = packedPic(pic, V, ups);", "  if (V?.packed) pic = packedPic(pic, V, new Set());"],
- ["I1 the list: every process, not those on screen", "words.js", "const circles = [...(L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr);", "const circles = (pic?.procs ?? []).map(pr => ({ id: pr.id, pr, running: Boolean(pr.running), color: procColor(pr) }));"],
+ ["I1 the list: every process, not those on screen", "words.js", "const circles = [...(L?.comets ?? L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr);", "const circles = (pic?.procs ?? []).map(pr => ({ id: pr.id, pr, running: Boolean(pr.running), color: procColor(pr) }));"],
  ["I2 flat: no tree", "words.js", "rows.push(row(c, depth)); walk(c.id, depth + 1);", "rows.push(row(c, 0)); walk(c.id, depth + 1);"],
  ["I3 under its parent only, not the nearest on screen", "words.js", "if (on.has(u)) return u; return null; };", "return on.has(u) ? u : null; return null; };"],
  ["I4 running ones not first", "words.js", "Number(Boolean(b.pr.running)) - Number(Boolean(a.pr.running)) || ", ""],
