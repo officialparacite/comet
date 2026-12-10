@@ -7,7 +7,7 @@
 // Esc), { } fewer or more comets, A the whole space or the touched view.
 // No element is built here: draw.js draws, main.js wires it.
 import { shared, setShared } from "herdr";
-import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS, Health, TICKS, TICK_STEPS, ticksOf, tickStep, tickWords, mostOf } from "./view.js";
+import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS, Health, TICKS, TICK_STEPS, ticksOf, tickStep, tickWords, mostOf, pointedAt } from "./view.js";
 import { TooSlow, Unfinished } from "./rx.js";
 import { placeKey } from "./nav.js";
 import { NAME } from "./draw.js";
@@ -125,7 +125,7 @@ export class Filters {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
     const set = (find, ids) => visibleSet(pic, { now, find, ids, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
       whole: this.whole, ticks: this.ticks(), places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null,
-      health: this.health });
+      health: this.health, point: this.m.pointed?.() ?? null });
     const g0 = this.going;
     if (!tick && g0 && g0.find === this.good && g0.space === (this.m.space?.id ?? null) && this.lastPic === pic && pattern(this.good).ok) return this.kept(pic, set);
     for (;;) {
@@ -152,6 +152,14 @@ export class Filters {
         this.good = this.fallback();
       }
     }
+  }
+  // (H2) Whether the last set holds a box at 0 ticks (view.js held) that POINT (main.js pointed()) no longer names: the
+  // next layout leaves it out.
+  letGo(point) {
+    const held = this.last?.held;
+    if (!held?.size) return false;
+    const names = pointedAt(this.lastPic, point);
+    return !names || [...held].some(p => !names(p));
   }
   // ((Merge 6, review 5) The set the map keeps while a pass goes on, made from PIC, the processes the drawn set's pattern
   // matched standing in for the search (none drawn: no search), so a new alert, the pick, the touched view and its
