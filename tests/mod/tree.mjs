@@ -271,7 +271,8 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   assert.equal(opv(srcEl, "bg"), LK.mix(LK.TILE_BG, srcRow.color, 0.1), "a faint fill in its toucher's colour");
   assert.equal(opv(srcEl, "border_color"), LK.mix(LK.CARD_STROKE, srcRow.color, 0.75), "its frame in the toucher's colour");
   assert(op(srcEl, "spring")?.[1] === "top", "its top on a native spring");
-  assert(text(srcEl).includes("src") && text(srcEl).includes("+10"), `its name and +N: ${text(srcEl)}`);
+  assert(text(srcEl).includes("src/") && text(srcEl).includes("+10"), `its name with its slash, as the reference renders, and +N: ${text(srcEl)}`);
+  assert(text(w.byId("row:")).includes("rift/") && !text(w.byId("row:README.md")).includes("README.md/"), "a folder's name with its slash, a file's without");
   const gitEl = w.byId("row:.git");
   assert(text(gitEl).includes("+9"), "the engine's fold: +9");
   const sens = w.byId("row:$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519");

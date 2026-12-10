@@ -39,11 +39,13 @@ export function rowColors(r) {
 }
 // The kind icon at a row's right end: the alert triangle on a sensitive file, a cross for deleted, else what was done.
 export const kindIcon = r => r.sens ? ICONS.alert : r.gone ? ICONS.close : r.did ? DID_ICON[r.did] ?? null : null;
+// A folder's name written as the reference renders show it, with its slash (rift/, target/, rift-many-…/ ×18).
+export const slashed = r => r.kind === "dir" && !String(r.name).endsWith("/") ? `${r.name}/` : String(r.name);
 // The name a row shows (layout px wide ROOM at most), cut with "…"; null when not 3 letters fit (the pill shows it).
 export function rowName(r) {
   if (r.cut !== undefined) return r.cut;
   const x = ROW_PAD + CHEV_W + ICON + ICON_GAP, room = r.w - x - ROW_PAD - KIND_W - (r.folded > 0 ? BADGE_W : 0);
-  const text = shown(r.name) + (r.group ? ` \u00d7${r.group}` : "");
+  const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
   r.cut = room < textW("abc", NAME_SIZE) ? null : fit(text, NAME_SIZE, room);
   if (r.cut !== null && [...r.cut].length < LEAST) r.cut = null;
   return r.cut;
@@ -146,7 +148,7 @@ export function treeMetersContent(L, ui = {}) {
 // The pill's least text size (Herdr's px): as draw.js PILL_MIN.
 const PILL_LEAST = 12, PILL_PAD = 6 * U;
 // A row's full name (the pill's): its own name, digits and all; a group's with its count.
-export const fullName = r => r.group ? `${r.name} \u00d7${r.group}` : r.depth === 0 ? r.name : shown(String(r.path ?? r.name).split("/").pop());
+export const fullName = r => r.group ? `${slashed(r)} \u00d7${r.group}` : r.depth === 0 ? slashed(r) : shown(String(r.path ?? r.name).split("/").pop()) + (r.kind === "dir" ? "/" : "");
 /** The hover light in tree mode (the canvas's LightPart): the row under the pointer outlined and, above the lines, a pill
  * with its full name where its name is (else the picked row's, in white), kept inside EDGE (the canvas's left and right
  * in the layer's px). Null: nothing to light. */
