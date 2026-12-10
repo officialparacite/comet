@@ -218,7 +218,7 @@
  [
   "settings not read again on comet.settings.at",
   "main.js",
-  "    if (setAt !== this.settingsAt) {",
+  "    if (setKey !== this.settingsKey) {",
   "    if (false) {"
  ],
  [

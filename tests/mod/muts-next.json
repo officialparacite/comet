@@ -50,7 +50,7 @@
  [
   "X8 the filters' settings not taken from the one reader",
   "main.js",
-  "    this.filters.took(a.answer);\n",
+  "    this.filters.took(answer);\n",
   ""
  ],
  [
