@@ -17,7 +17,7 @@ import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, C
 import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf } from "./view.js";
 import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
-import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf } from "./comets.js";
+import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf, WIDTHS, WIDTH, widthOf } from "./comets.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
 // (FD) The Trail fade's shared key (comets.js fadeOf reads it: the share, 0 to FADE_MAX) and its steps, as words.
@@ -60,28 +60,39 @@ export const TRY_ROWS = [
   ["sizes", "Sizes by generation", "A comet's size says how far down its family it is (off: all one size)."],
   // (Part P) Drawn by part A2b: comet.try.lines, a missing key on.
   ["lines", "Lines from the Inspector", "A thin line in each comet's hue runs from its row in the Inspector's list to its head on the map (to the map's edge, pointing at it, when it's off screen)."],
-  // (T1) comet.try.thin, a missing key on: on, Thick tails and Glow do nothing (their words say so).
-  ["thin", "Thin trails", "A tail is one thin bright line in its comet's hue, each older stretch dimmer by Trail fade (Map), so its newest moves stand out (off: solid tapered bands, as Thick tails and Glow say)."],
-  // (U1) comet.try.thick, a missing key on.
-  ["thick", "Thick tails", "With Thin trails off: a tail keeps its width for most of its length and thins only toward its end, a few px at the least (off: it thins from its head). Thin trails on hides it."],
-  // (U1) comet.try.glow, off at first (comets.js TRY_OFF): a missing key off.
-  ["glow", "Glow", "With Thin trails off: a soft glow round each tail, as in the mockup: one wide faint band under it. Thin trails on hides it."],
+  // (U1) comet.try.glow, off at first (comets.js TRY_OFF): a missing key off. (G1) With every Trail width.
+  ["glow", "Glow", "A soft glow round each trail, as in the mockup."],
 ];
 export const TRY_KEYS = TRY_ROWS.map(r => r[0]);
+// (G1) The Trail width (the owner, Dec 10 2026: "we have thin trails and thick trails. A person can't have both at the
+// same time so the setting should be like I can only choose one"): one choice, shared comet.try.width (comets.js
+// widthOf), in the Try section before Glow, instead of the Thin trails and Thick tails switches. Its options: the value,
+// the word in its pills' ids, the word shown.
+export const WIDTH_ROW = { title: "Trail width", about: "How each comet's trail is drawn: thin, one bright line, each older stretch dimmer by Trail fade (Map); thick, the same line thicker, every comet's; tapered, a solid tail that keeps its width for most of its length and thins toward its end.",
+  options: WIDTHS.map(w => [w, w, w]) };
+/** (G1) The Trail width now (shared comet.try.width: comets.js WIDTHS, thin at first). */
+export const trailWidth = () => widthOf(shared(TRY));
+/** (G1) Shared comet.try.width set to W (one of comets.js WIDTHS), written only when it changes; the map redraws at
+ * once (main.js lays it out again on a change of comet.try). */
+export function setTrailWidth(w) {
+  const t = shared(TRY), now = t && typeof t === "object" ? t : {};
+  if (WIDTHS.includes(w) && widthOf(now) !== w) setShared(TRY, { ...now, width: w });
+}
 
 // (Part P, contract.md Dec 10 ~04:50) Presets: one sets every view setting (VIEW_ROWS, through comet-core settings as
 // their rows do) and every Try switch at once; any of them can still be changed, and the Presets row then says
 // "custom". The trail's length and the Watch kinds aren't part of one (what's watched costs CPU; a preset is a look).
 // Shipped first, then the owner's own, saved by name into ~/.config/comet/presets.json.
 // ((H1) And the ticks, shared comet.ticks: TICK_DEFAULTS but what TICKS names.)
-const preset = (name, about, settings = {}, off = [], ticks = {}) => ({ name, about, settings: { ...DEFAULTS, ...settings },
-  try: Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k) && !TRY_OFF.includes(k)])), ticks: { ...TICK_DEFAULTS, ...ticks } });
+// ((G1) And the Trail width, comet.try.width: WIDTH but where WIDTH says.)
+const preset = (name, about, settings = {}, off = [], ticks = {}, width = WIDTH) => ({ name, about, settings: { ...DEFAULTS, ...settings },
+  try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k) && !TRY_OFF.includes(k)])), width }, ticks: { ...TICK_DEFAULTS, ...ticks } });
 export const PRESETS = [
   preset("Default", "every setting as it comes, every Try switch on"),
   // (Part P2) The first look had no lines from the Inspector either.
-  // ((U1) and no thick tails or glow: it had dotted trails. (T1) Nor thin trails.)
-  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, thin trails, thick tails or glow",
-    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick", "glow"]),
+  // ((U1) and no glow: it had dotted trails. (G1) Its Trail width tapered.)
+  preset("Classic", "the first look: dotted trails, fixed places, tapered trails; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector or glow",
+    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "glow"], {}, "tapered"),
   preset("Calm", "ticks twice as fast (one every 0.5 s), no launch arcs, family dimming on, the grid still", { grid_motion: false }, ["arcs"], { tick_s: 0.5 }),
   preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
 ];
@@ -99,7 +110,7 @@ const reserved = name => name.toLowerCase() === "custom" || PRESETS.some(p => p.
 // The same values: every view setting and every Try switch.
 // ((H1) and the ticks.)
 const TICK_KEYS = ["start", "feed", "tick_s"];
-export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k])
+export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k]) && widthOf(p.try) === widthOf(c.try)
   && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]);
 // A saved preset in words: how it differs from Default.
 const differs = p => {
@@ -111,6 +122,8 @@ const differs = p => {
   for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
   // ((U1) Against each switch's own start: the glow is off at first, so a preset with it on says so.)
   for (const [k, title] of TRY_ROWS) if (p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
+  // ((G1) The Trail width against its thin.)
+  if (widthOf(p.try) !== WIDTH) d.push(`trail width ${widthOf(p.try)}`);
   // ((H1) The ticks against theirs.)
   const t = ticksOf(p.ticks);
   if (t.start !== TICK_DEFAULTS.start) d.push(`${t.start} ticks to start`);
@@ -126,7 +139,7 @@ const fromFile = e => {
   // ((Fix 2) Its length in characters, as typing counts it: an emoji is one.)
   if (!name || [...name].length > NAME_MAX || reserved(name)) return null;
   const p = { name, saved: true, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.options.some(o => o[0] === s[v.field]) ? s[v.field] : DEFAULTS[v.field]])),
-    try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks: ticksOf(e.ticks) };
+    try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) }, ticks: ticksOf(e.ticks) };
   // ((FD) Its Trail fade: one it doesn't hold, or a bad one, 25%.)
   p.fade = fadeOf(e.fade);
   // ((fix6) Its Slide the view: on unless it says false.)
@@ -229,7 +242,7 @@ export class SettingsWindow {
   current() {
     const a = this.answer, t = shared(TRY), now = t && typeof t === "object" ? t : {};
     return { settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, a && v.field in a ? a[v.field] : DEFAULTS[v.field]])),
-      try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])), ticks: ticksOf(shared(TICKS)) };
+      try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])), width: widthOf(now) }, ticks: ticksOf(shared(TICKS)) };
   }
   // The preset the values are (the one picked or saved last first); null: custom; undefined: comet-core not read yet.
   presetNow() {
@@ -249,11 +262,11 @@ export class SettingsWindow {
     if (this.busy || !this.answer) return;
     this.picked = p.name; this.deleting = null; this.presetWords = null;
     const tries = () => {
-      const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY, { ...now, ...p.try });
+      const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k]) || widthOf(now) !== widthOf(p.try)) setShared(TRY, { ...now, ...p.try, width: widthOf(p.try) });
       // ((H1) Its ticks, written only if one changes.)
       const want = ticksOf(p.ticks), had = ticksOf(shared(TICKS)); if (TICK_KEYS.some(k => want[k] !== had[k])) setShared(TICKS, want);
     };
-    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]) || TICK_KEYS.some(k => ticksOf(c.ticks)[k] !== ticksOf(p.ticks)[k]);
+    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]) || widthOf(c.try) !== widthOf(p.try) || TICK_KEYS.some(k => ticksOf(c.ticks)[k] !== ticksOf(p.ticks)[k]);
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
     // now; a problem comet-core gave stays, since nothing has asked it again.
@@ -355,12 +368,22 @@ export class SettingsWindow {
       // (H1) The ticks: a box's life (shared comet.ticks, written only when one changes; the map's slider is the tick).
       { id: "ticks", name: "Ticks", icon: ICON.plus, about: "A box lives on ticks: a new one starts with some, each touch feeds it more (three times the start at most), one is taken every tick, and at 0 it dies.", local: true,
         rows: this.tickRows() },
-      { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first.", local: true,
-        rows: TRY_ROWS.map(([key, title, about]) => {
-          const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = tryOn(now, key);
-          return { id: `try-${key}`, title, about, type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, [key]: !on }) };
-        }) },
+      { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first but Glow; Trail width is thin at first.", local: true,
+        rows: this.tryRows() },
     ];
+  }
+  // The Try rows: a switch each (comet.try.<key>), (G1) and the Trail width's choice (comet.try.width) before Glow.
+  tryRows() {
+    const t = shared(TRY), now = t && typeof t === "object" ? t : {};
+    const rows = TRY_ROWS.map(([key, title, about]) => {
+      const on = tryOn(now, key);
+      return { id: `try-${key}`, title, about, type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, [key]: !on }) };
+    });
+    const O = WIDTH_ROW.options, at = WIDTHS.indexOf(widthOf(now)), set = (i, _cx) => { if (O[i]) setTrailWidth(O[i][0]); };
+    rows.splice(rows.findIndex(r => r.id === "try-glow"), 0, { id: "try-width", title: WIDTH_ROW.title, about: WIDTH_ROW.about,
+      cost: `${O.map(o => o[2]).join(", ")} \u00b7 ${WIDTH} at first`, note: null, type: "choice", options: O, at, value: O[at][2], can: true,
+      set, act: cx => set((at + 1) % O.length, cx) });
+    return rows;
   }
   // (H1) The Ticks rows: start, feed and the tick, each a list of its steps (view.js), written into comet.ticks.
   tickRows() {
@@ -394,7 +417,7 @@ export class SettingsWindow {
   // stepper as Trail length's, 0% to 50% in 5% steps; written only on a change (a shared write draws every mod again).
   fadeRow() {
     const f = fadeOf(shared(FADE_KEY)), at = FADES.indexOf(f), set = (i, _cx) => { if (i >= 0 && i < FADES.length && i !== at) this.putFade(FADES[i]); };
-    return { id: "trail-fade", title: "Trail fade", about: "How much dimmer each older stretch of a comet's trail is than the one after it, so its newest moves stand out (a stretch is one move, from one file to the next). With Thin trails off (Try), the solid tails fade by distance instead.",
+    return { id: "trail-fade", title: "Trail fade", about: "How much dimmer each older stretch of a comet's trail is than the one after it, so its newest moves stand out (a stretch is one move, from one file to the next). With Trail width tapered (Try), the solid tails fade by distance instead.",
       cost: `${pct(0)} to ${pct(FADE_MAX)}, ${pct(FADE)} at first`, type: "list", options: FADES.map(v => [v, String(Math.round(v * 100)), pct(v)]), at, value: pct(f), can: true,
       words: ["less", "more"], set, act: cx => set((at + 1) % FADES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
   }

@@ -33,8 +33,9 @@ cv.w = MAP_W;
 cv.h = AREA_H;
 mon.canvas = cv;
 
-// ((P2) A CASE with ":bands": Thin trails off (the bands), else the Try switches as they are at first.)
-const LOOK = /:bands/.test(CASE) ? { tries: tries({ thin: false }) } : {};
+// ((P2) A CASE with ":bands" ((G1) or ":tapered"): Trail width tapered (the bands); (G1) ":thick": the line thick;
+// ":glow": Glow on (put before ":next"); else the Try switches as they are at first.)
+const LOOK = /:(bands|tapered|thick|glow)(:|$)/.test(CASE) ? { tries: tries({ width: /:(bands|tapered)(:|$)/.test(CASE) ? "tapered" : /:thick(:|$)/.test(CASE) ? "thick" : "thin", glow: /:glow(:|$)/.test(CASE) }) } : {};
 // (P2) The picture a second later: a tenth of its running comets with a file (spread through the list) each touching one
 // more file (the canvas probe's nextOf).
 function nextOf(pic) {

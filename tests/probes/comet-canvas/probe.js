@@ -33,6 +33,7 @@ import { inspectProc, hintFor } from "./words.js";
 import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W, STRIP_H, STRIP_MT } from "./look.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
 import { visibleSet } from "./view.js";
+import { tries } from "./comets.js";
 import { TEXT } from "./pics.js";
 
 const time = fn => { const t0 = performance.now(); const v = fn(); return [performance.now() - t0, v]; };
@@ -47,7 +48,10 @@ const act = { hover() {}, press() {}, pick() {}, alerts() {}, mark() {}, setting
 const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 2 * EDGE - GAP - INSP, AREA_H = WIN_H - TOP_H - HINT_H - 2 * GAP;
 // (A fourth field "touched": the touched view's visible set (view.js, part B2), laid out with it; its own time, visible.)
 // (A2c) A case ending ":follow": the canvas follows (the layer carries its springs; one chase timed).
-const NX = /:next(\d*)$/.exec(CASE), NEXT = NX ? Number(NX[1] || 3) : 0, CASEN = NX ? CASE.slice(0, NX.index) : CASE;
+// ((G1) A case with ":thick", ":tapered" or ":glow" anywhere: that Trail width, Glow on; taken out before the rest is read.)
+const LOOKS = CASE.match(/:(thick|tapered|glow)(?=:|$)/g) ?? [], CASEL = CASE.replace(/:(thick|tapered|glow)(?=:|$)/g, "");
+const TRIES = LOOKS.length ? tries({ width: LOOKS.includes(":thick") ? "thick" : LOOKS.includes(":tapered") ? "tapered" : "thin", glow: LOOKS.includes(":glow") }) : null;
+const NX = /:next(\d*)$/.exec(CASEL), NEXT = NX ? Number(NX[1] || 3) : 0, CASEN = NX ? CASEL.slice(0, NX.index) : CASEL;
 const COLD = CASEN.endsWith(":cold"), CASE1 = COLD ? CASEN.slice(0, -5) : CASEN;
 const FOLLOW = CASE1.endsWith(":follow"), CASE0 = FOLLOW ? CASE1.slice(0, -7) : CASE1;
 const [picName, zoomName, built, filt] = CASE0 === "grid" ? [null, null, null, null] : CASE0.split(":");
@@ -148,7 +152,7 @@ export default class Probe extends View {
       for (let i = 0; i < N; i++) this.builds.push(time(() => { gridEl(this.v, WIN_W, WIN_H); edgesEl(WIN_W, WIN_H); })[0]);
       return;
     }
-    const pic = JSON.parse(TEXT), o = { width: MAP_W, now: pic.at, root: ROOT, nest: 3, stripW: MAP_W, strip: true };
+    const pic = JSON.parse(TEXT), o = { width: MAP_W, now: pic.at, root: ROOT, nest: 3, stripW: MAP_W, strip: true, ...(TRIES ? { tries: TRIES } : {}) };
     this.visible = null;
     if (filt === "touched") { const vs = []; for (let i = 0; i < 3; i++) vs.push(time(() => { o.visible = visibleSet(pic, { now: pic.at, whole: false, life: 60, places: "fixed" }); })[0]); this.visible = vs; }
     this.parse = [];

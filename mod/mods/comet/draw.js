@@ -14,7 +14,7 @@ import {
 import { shown, layoutWord } from "./words.js";
 import { touchOrder } from "./layout.js";
 import { TICK_STEPS, tickShort } from "./view.js";
-import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, THIN_W } from "./comets.js";
+import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
 
 export const NAME = 13 * U;
 // The icon for what was done to a box (look.js DID_ICON), beside its name.
@@ -414,7 +414,8 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
 }
 /** The comets' tails and launch arcs at view UI.view (the canvas's layer between the map's parts and its light):
  * (T1) a thin line (comets.js thinOf) or tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
- * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */
+ * under the pointer or the picked one) bright, the rest dim. A dim head has neither. (G1) The line as wide as the
+ * Trail width says (comets.js lineW), with Glow its soft halo under it; the bands with Glow their rings under them. */
 const BAND_PATHS = new WeakMap();
 // (R15c) A new picture is a new layout, so its bands are new objects: a band with the same points as the one drawn at
 // its place in the comet's tail before (TAILS: each comet's last drawn tail, by its id), at the same zoom, takes that
@@ -422,13 +423,13 @@ const BAND_PATHS = new WeakMap();
 // comet that's gone is dropped with its bands.
 const TAILS = new Map();
 let TAILS_L = null;
-// (U1) Each tail's glow ring's built path, per zoom (one zoom a tail), taken over from the tail drawn at the comet's place
-// before when its ring has the same points, as the bands' are.
-const GLOW_PATHS = new WeakMap();
+// (G1) A glow's paths are kept with the piece's or band's own (BAND_PATHS: `h`, `g`), built the first time Glow draws it.
 const samePoints = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 export function tailsContent(L, ui) {
   // (The family switch off: nothing dims.)
-  const V = ui.view ?? AT_100, z = V.z, kids = [], fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? null), thick = L.tries?.thick !== false;
+  const V = ui.view ?? AT_100, z = V.z, kids = [], fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? null);
+  // ((G1) The line's width on screen, the Trail width's (thin or thick); whether Glow draws.)
+  const lw = lineW(L.tries), glows = L.tries?.glow === true;
   const full = el => el.absolute().left(0).top(0).w(L.w * z).h(L.h * z);
   if (L !== TAILS_L) { TAILS_L = L; const ids = new Set(L.circles.map(c => c.id)); for (const id of TAILS.keys()) if (!ids.has(id)) TAILS.delete(id); }
   for (const c of L.circles) {
@@ -446,77 +447,93 @@ export function tailsContent(L, ui) {
       continue;
     }
     const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands, line = c.tail.line;
-    // (T1) A thin tail: its pieces as strokes THIN_W px wide on screen at any zoom (the points at the zoom, the width
-    // not), each piece's built path kept per zoom and taken over from the tail drawn before as the bands' are. (FD) One
-    // a stretch, each as bright as its place in the order (comets.js stretchO); a piece's round join at its older end
-    // (comets.js joinAt: a slice of a disc THIN_W wide on screen, filling the notch the square ends leave) built and
-    // kept with it, drawn in its brightness right after it.
+    // (T1) A thin tail: its pieces as strokes LW px wide on screen at any zoom ((G1) THIN_W, or THICK_W with Trail width
+    // thick; the points at the zoom, the width not), each piece's built path kept per zoom and width and taken over from
+    // the tail drawn before as the bands' are. (FD) One a stretch, each as bright as its place in the order (comets.js
+    // stretchO); a piece's round join at its older end (comets.js joinAt: a slice of a disc LW wide on screen, filling the
+    // notch the square ends leave) built and kept with it, drawn in its brightness right after it. (G1) With Glow, first,
+    // under the whole line, each piece's halo: two strokes HALO px wider than it and their round joins, in GLOW_O of its
+    // brightness (kept with its paths, `h`, built the first time Glow draws it).
     if (line) {
-      const wl = before?.line;
+      const wl = before?.line, ms = new Array(line.length);
       for (let k = 0; k < line.length; k++) {
         const b = line[k];
         let m = BAND_PATHS.get(b);
-        if (!m || m.z !== z) {
+        if (!m || m.z !== z || m.w !== lw) {
           const o = wl?.[k], om = o && BAND_PATHS.get(o);
-          if (om && om.z === z && samePoints(o.poly, b.poly) && (o.join === b.join || o.join && b.join && samePoints(o.join, b.join))) m = om;
-          else {
-            const xy = b.poly, n = xy.length >> 1, q = new Array(n), J = b.join;
-            for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];
-            let j = null;
-            if (J) { const x = J[0] * z, y = J[1] * z, r = THIN_W / 2, u = (J.length >> 1) - 1, g = new Array(u + 1); g[0] = [x, y]; for (let i = 1; i <= u; i++) g[i] = [x + r * J[2 * i], y + r * J[2 * i + 1]]; j = PathBuilder.fill().add_polygon(g, true).build(); }
-            m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build(), j };
-          }
+          if (om && om.z === z && om.w === lw && samePoints(o.poly, b.poly) && (o.join === b.join || o.join && b.join && samePoints(o.join, b.join))) m = om;
+          else { const q = zoomed(b.poly, z); m = { z, w: lw, p: PathBuilder.stroke(lw).add_polygon(q, false).build(), j: b.join ? joinPath(b.join, z, lw / 2) : null, h: null }; }
           BAND_PATHS.set(b, m);
         }
-        const bg = pathPaint(c.color, Math.min(1, b.o * f));
+        if (glows && !m.h) {
+          const q = zoomed(b.poly, z);
+          m.h = HALO.flatMap(e => b.join ? [PathBuilder.stroke(lw + e).add_polygon(q, false).build(), joinPath(b.join, z, (lw + e) / 2)] : [PathBuilder.stroke(lw + e).add_polygon(q, false).build()]);
+        }
+        ms[k] = m;
+      }
+      if (glows) for (let k = 0, n = 0; k < line.length; k++) {
+        const bg = pathPaint(c.color, Math.min(1, GLOW_O * line[k].o * f));
+        for (const p of ms[k].h) kids.push(full(window.paint_path(p, bg)).id(`glow:${c.id}:${n++}`));
+      }
+      for (let k = 0; k < line.length; k++) {
+        const m = ms[k], bg = pathPaint(c.color, Math.min(1, line[k].o * f));
         kids.push(full(window.paint_path(m.p, bg)));
         if (m.j) kids.push(full(window.paint_path(m.j, bg)));
       }
       TAILS.set(c.id, c.tail);
       continue;
     }
-    // (U1) Its glow first, under its bands: one wide faint band, its built path kept as theirs are.
-    const ring = c.tail.glow;
-    if (ring) {
-      let g = GLOW_PATHS.get(c.tail);
-      if (!g || g.z !== z) {
-        const og = before?.glow && GLOW_PATHS.get(before);
-        if (og && og.z === z && samePoints(before.glow, ring)) g = og;
-        else { const n = ring.length >> 1, q = new Array(n); for (let i = 0; i < n; i++) q[i] = [ring[2 * i] * z, ring[2 * i + 1] * z]; g = { z, p: PathBuilder.fill().add_polygon(q, true).build() }; }
-        GLOW_PATHS.set(c.tail, g);
-      }
-      kids.push(full(window.paint_path(g.p, pathPaint(c.color, Math.min(1, GLOW_O * (bands[0]?.o ?? 1) * f)))).id(`glow:${c.id}`));
-    }
+    // (U1) Each band's built path kept per zoom. (G1) With Glow, first, under all its bands, each band's two rings
+    // (comets.js tailOf's band.glow) in GLOW_O of its brightness, kept with its path (`g`), floored as it is (GLOW_W and
+    // GLOW_W2 times THICK_MIN).
+    const ms = new Array(bands.length);
     for (let k = 0; k < bands.length; k++) {
       const b = bands[k];
       let m = BAND_PATHS.get(b);
       if (!m || m.z !== z) {
         const o = was?.[k], om = o && BAND_PATHS.get(o);
-        if (om && om.z === z && om.thick === thick && samePoints(o.poly, b.poly)) m = om;
-        else {
-          // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)
-          const xy = b.poly, n = xy.length >> 1, q = new Array(n);
-          if (!thick || b.wmin * z >= THICK_MIN) for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];
-          // (U1) Thick tails: never thinner than THICK_MIN px on screen. A band's ring runs up its left side and back
-          // down its right, so point I faces point N-1-I across the tail: a pair closer than that moves apart about
-          // its middle (paired in the same pass: a root only for a pair that moves).
-          else for (let i = 0, j = n - 1; i <= j; i++, j--) {
-            const ax = xy[2 * i] * z, ay = xy[2 * i + 1] * z, bx = xy[2 * j] * z, by = xy[2 * j + 1] * z, dx = ax - bx, dy = ay - by, d2 = dx * dx + dy * dy;
-            if (i === j || d2 >= MIN2 || d2 < 1e-18) { q[i] = [ax, ay]; q[j] = [bx, by]; continue; }
-            const mx = (ax + bx) / 2, my = (ay + by) / 2, f = THICK_MIN / 2 / Math.sqrt(d2);
-            q[i] = [mx + dx * f, my + dy * f]; q[j] = [mx - dx * f, my - dy * f];
-          }
-          m = { z, thick, p: PathBuilder.fill().add_polygon(q, true).build() };
-        }
+        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;
+        // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them;
+        // (U1) never thinner than THICK_MIN px on screen: zoomed.)
+        else m = { z, p: PathBuilder.fill().add_polygon(zoomed(b.poly, z, THICK_MIN, b.wmin * z >= THICK_MIN), true).build(), g: null };
         BAND_PATHS.set(b, m);
       }
-      kids.push(full(window.paint_path(m.p, pathPaint(c.color, Math.min(1, b.o * f)))));
+      if (b.glow && !m.g) m.g = [GLOW_W, GLOW_W2].map((s, i) => PathBuilder.fill().add_polygon(zoomed(b.glow[i], z, THICK_MIN * s, b.wmin * z >= THICK_MIN), true).build());
+      ms[k] = m;
     }
+    if (c.tail.glow) for (let k = 0, n = 0; k < bands.length; k++) {
+      if (!bands[k].glow) continue;
+      const bg = pathPaint(c.color, Math.min(1, GLOW_O * bands[k].o * f));
+      for (const p of ms[k].g) kids.push(full(window.paint_path(p, bg)).id(`glow:${c.id}:${n++}`));
+    }
+    for (let k = 0; k < bands.length; k++) kids.push(full(window.paint_path(ms[k].p, pathPaint(c.color, Math.min(1, bands[k].o * f)))));
     TAILS.set(c.id, c.tail);
   }
   return div().id("map-tails").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
-const MIN2 = THICK_MIN * THICK_MIN;
+// The flat points XY ((x, y) in turn, layout px) paired at zoom Z, as add_polygon takes them. MIN given and not PLAIN:
+// a ring's (up its left side, back down its right: point I faces point N-1-I across the tail) pairs closer than MIN px
+// on screen moved apart about their middle to MIN (paired in the same pass: a root only for a pair that moves).
+function zoomed(xy, z, min = 0, plain = true) {
+  const n = xy.length >> 1, q = new Array(n);
+  if (plain) { for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z]; return q; }
+  const min2 = min * min;
+  for (let i = 0, j = n - 1; i <= j; i++, j--) {
+    const ax = xy[2 * i] * z, ay = xy[2 * i + 1] * z, bx = xy[2 * j] * z, by = xy[2 * j + 1] * z, dx = ax - bx, dy = ay - by, d2 = dx * dx + dy * dy;
+    if (i === j || d2 >= min2 || d2 < 1e-18) { q[i] = [ax, ay]; q[j] = [bx, by]; continue; }
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, f = min / 2 / Math.sqrt(d2);
+    q[i] = [mx + dx * f, my + dy * f]; q[j] = [mx - dx * f, my - dy * f];
+  }
+  return q;
+}
+// (FD) A round join J (comets.js joinAt: its point, then its arc's unit vectors) at zoom Z, R px round on screen: a
+// filled slice of a disc.
+function joinPath(J, z, r) {
+  const x = J[0] * z, y = J[1] * z, u = (J.length >> 1) - 1, g = new Array(u + 1);
+  g[0] = [x, y];
+  for (let i = 1; i <= u; i++) g[i] = [x + r * J[2 * i], y + r * J[2 * i + 1]];
+  return PathBuilder.fill().add_polygon(g, true).build();
+}
 // Whether circle C (with its glow and tag) is in the region view V builds.
 const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
 

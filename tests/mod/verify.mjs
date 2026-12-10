@@ -313,7 +313,7 @@ const CAT = picture("scene-cat-read");
   assert(L.circles.some(c => c.tail) && L.circles.filter(c => c.tail).every(c => !["cargo", "rustc"].includes(c.pr.name)), "no tail through cargo's own places");
   {
     // ((T1) Today's bands: Thin trails off. The thin line's look: section (T1) thin trails.)
-    const w = await world({ pics: [CAT], shared: { "comet.try": { own: false, thin: false } } });
+    const w = await world({ pics: [CAT], shared: { "comet.try": { own: false, width: "tapered" } } });
     const t = await w.frame(), L = w.monitor().L;
     noErrors(w);
     // (A new picture is laid out with the switches too, not only a relayout: take() hands them to the visible set.)
@@ -2086,7 +2086,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // tall; glows from 40%; a folded field's dots once they're 2 px (else a tinted box); far out the boxes plain tiles
   // (no outline but the pick's); a circle's core 8 px at the least, bigger by generation far out too. ((T1) The tails'
   // bands at each zoom with Thin trails off; the thin line at each zoom: section (T1) thin trails.)
-  const w = await world({ pics: [FAM], claim: true, shared: { "comet.try": { thin: false } } });
+  const w = await world({ pics: [FAM], claim: true, shared: { "comet.try": { width: "tapered" } } });
   const m = w.monitor(), cv = m.canvas, L = m.L, NAME = 13 * U;
   for (const z of [0.12, 0.2, 0.25, 0.3, 0.45, 0.56, 0.62, 0.7, 1, 2.5]) {
     // (Closer in, the view at the frame's left: the rest strip is left of it.)
@@ -2374,7 +2374,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
 {
   const B = big();
   // ((T1) The bands: Thin trails off. The thin line's pieces kept alike: section (T1) thin trails.)
-  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100], shared: { "comet.try": { thin: false } } });
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100], shared: { "comet.try": { width: "tapered" } } });
   const m = w.monitor(), L = m.L, D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill;
   const tailed = L.circles.filter(c => c.tail && !c.dim), want = tailed.reduce((a, c) => a + c.tail.bands.length, 0);
   assert(tailed.length >= 3 && want >= 10, `(comets with tails: ${tailed.length}, bands ${want})`);
@@ -2424,9 +2424,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
 {
   const B = big();
   // ((T1) The bands: Thin trails off. The thin line's pieces taken over alike: section (T1) thin trails.)
-  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100], shared: { "comet.try": { thin: false } } });
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100], shared: { "comet.try": { width: "tapered" } } });
   const m = w.monitor(), D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill, at = B.at + 1000;
-  const lay = pic => m.canvas.lay(pic, { width: m.mapW, now: pic.at, ...m.nav.opts(), tries: w.mod.comets.tries({ thin: false }), visible: m.filters.visible(pic, pic.at) });
+  const lay = pic => m.canvas.lay(pic, { width: m.mapW, now: pic.at, ...m.nav.opts(), tries: w.mod.comets.tries({ width: "tapered" }), visible: m.filters.visible(pic, pic.at) });
   const tailed = L => L.circles.filter(c => c.tail && !c.dim), bandsOf = L => tailed(L).reduce((a, c) => a + c.tail.bands.length, 0);
   const L0 = m.L, X = tailed(L0).find(c => c.running), Y = tailed(L0).find(c => c.running && c.id !== X.id);
   // The picture a second later with X on a file 5 along from its own (its trail gains it, its oldest step dropped).
@@ -2946,7 +2946,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // files joined by straight lines, thin and faint there). (The whole map in view.)
   const B = big({ trail: 50 });
   // ((T1) The bands: Thin trails off.)
-  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300], view: "fit", shared: { "comet.try": { thin: false } } });
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300], view: "fit", shared: { "comet.try": { width: "tapered" } } });
   const t = await w.frame(), L = w.monitor().L, CM = w.mod.comets;
   const long = L.circles.filter(c => c.tail && c.pts.length >= 30);
   assert(long.length >= 10, `${long.length} long tails`);
@@ -6370,12 +6370,13 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); };
   await draw();
   await click("settings-section-try");
-  // ((T1) Thin trails before Thick tails.)
-  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick"];
+  // ((G1) The Trail width, one choice of three, where Thin trails and Thick tails were: before Glow.)
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
   for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
+  assert(["thin", "thick", "tapered"].every(o => sid(`settings-try-width-${o}`)) && text(sid("settings-try-width-thin")) === "thin" && !sid("settings-try-thin") && !sid("settings-try-thick"), "(G1) Trail width: a choice of thin, thick and tapered, no Thin or Thick switch");
   // ((U1) Glow: off at first, its switch without the check.)
   assert(sid("settings-row-try-glow") && sid("settings-try-glow").kidsResolved.length === 0, "glow: a switch, off at first");
-  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), [...keys, "glow"].map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector, then (T1) thin trails, (U1) thick tails and the glow last");
+  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), [...keys, "width", "glow"].map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector, then (G1) the Trail width and the glow last");
   assert(text(sid("settings-row-try-own")).includes("+N"), "each with a line saying what it changes");
   assert(text(sid("settings-row-try-lines")).startsWith("Lines from the Inspector") && text(sid("settings-row-try-lines")).includes("from its row in the Inspector's list to its head on the map"), "lines: its plain line");
   assert.equal(w.h.shared.get("comet.try"), undefined, "nothing written while none changed");
@@ -6415,8 +6416,8 @@ async function settingsWin(w, overlay = "ov1") {
   return W;
 }
 // ((U1) and thick tails: eight now; and the glow, off at first and in every preset: nine. (T1) Thin trails: ten.)
-const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick", "glow"];
-const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k) && k !== "glow"]));
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "glow"];
+const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k => [k, !off.includes(k) && k !== "glow"])), width });
 {
   const w = await world({ pics: [CAT] });
   await w.frame();
@@ -6438,7 +6439,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   let n0 = cmds().length, a0 = atWrites();
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"]], "Classic: trail dots (places already fixed)");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick"]), "Classic's Try switches (P2: lines off too; U1: thick tails too; T1: thin trails too)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"], "tapered"), "Classic's Try switches (P2: lines off too; G1: its Trail width tapered)");
   assert.equal(atWrites(), a0 + 1, "comet.settings.at written once, after its commands");
   assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
   n0 = cmds().length; a0 = atWrites();
@@ -6647,7 +6648,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     // 2. Classic: every look the first one had, so no lines from the Inspector either.
     await W.click("settings-preset-classic");
     assert.equal(w.h.shared.get("comet.try").lines, false, "Classic: lines from the Inspector off");
-    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector, thin trails, thick tails or glow."), "Classic's line says so");
+    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector or glow."), "Classic's line says so");
     await W.click("settings-preset-default");
     assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
     // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
@@ -7516,7 +7517,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"], ["settings", "places", "fixed"], ["settings", "rank", "busiest"], ["settings", "grid-motion", "off"]], "every command run, the refused first one too");
   assert.deepEqual([w.core.settings.places, w.core.settings.rank, w.core.settings.grid_motion], ["fixed", "busiest", false], "the rest set");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick"]), "Classic's Try switches set");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"], "tapered"), "Classic's Try switches set");
   assert.equal(writes("comet.settings.at"), a0 + 1);
   assert.equal(problem(), "Classic was applied only in partcomet-core here doesn't have trail style yet, so the monitor uses its default \u00b7 the rest is set");
   // An old problem, then a batch that goes through: no problem said, the Try switches set.
@@ -9043,10 +9044,10 @@ const U1 = {};
   // Each pair of a band's ring (point I faces N-1-I): the tail's width there.
   const widths = poly => { const n = poly.length >> 1, out = []; for (let i = 0, j = n - 1; i < j; i++, j--) out.push(Math.hypot(poly[2 * i] - poly[2 * j], poly[2 * i + 1] - poly[2 * j + 1])); return out; };
   // ((T1) Thick tails do something only with Thin trails off.)
-  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { thin: false } } }), m = w.monitor();
+  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { width: "tapered" } } }), m = w.monitor();
   await w.frame();
   const tails = m.L.circles.filter(c => c.tail && c.tail.len > 40);
-  assert(tails.length >= 3 && m.L.tries.thick === true, `thick tails on at first (${tails.length} tails)`);
+  assert(tails.length >= 3 && m.L.tries.width === "tapered" && tails.every(c => c.tail.bands.length), `(G1) Trail width tapered: the bands held then tapered (${tails.length} tails)`);
   for (const c of tails) {
     // (The bands that end within the first 65% of it.)
     const bs = c.tail.bands, held = bs.filter((b, k) => k + 1 < bs.length && bs[k + 1].s0 <= c.tail.len * 0.65), ws = held.flatMap(b => widths(b.poly));
@@ -9067,7 +9068,7 @@ const U1 = {};
     assert(Math.max(...fills.map(n => opv(n, "opacity"))) > 0.3 + 0.2, "a lit tail's brightest band brighter than any arc");
   }
   // The settings window's Try rows: "Thick tails".
-  assert(readFileSync(join(MOD, "settings.js"), "utf8").includes('["thick", "Thick tails", '), "a Try switch of its own in the settings window");
+  assert(readFileSync(join(MOD, "settings.js"), "utf8").includes('title: "Trail width"'), "(G1) a choice of its own in the settings window (Trail width)");
   // The Inspector's lines: 1 px, the hovered row's line brighter and wider than every other.
   const first = m.D.procs[0];
   assert(m.linesDrawn?.length >= 2 && m.linesDrawn.every(l => l.w === 1 && l.o <= 0.45 + 1e-9), "the lines 1 px, fainter than a tail, none hovered");
@@ -9085,19 +9086,13 @@ const U1 = {};
   const moved = m.L.circles.find(c => c.tail);
   assert(!/no tail/.test(m.hintOf({ kind: "circle", pid: moved.id }).text), "not for a comet with a tail");
   noErrors(w);
-  // The switch off (shared comet.try.thick false): today's taper, no floor.
+  // ((G1) The switches gone: the old comet.try.thick and thin false read as the Trail width's default, the thin line.)
   const w2 = await world({ pics: [FAM], claim: false, shared: { "comet.try": { thick: false, thin: false } } }), m2 = w2.monitor();
   await w2.frame();
-  assert(m2.L.tries.thick === false, "the switch off");
-  for (const c of m2.L.circles.filter(c => c.tail && c.tail.len > 40)) {
-    const b = c.tail.bands[0], n = b.poly.length >> 1;
-    // (The head's end of the first band is today's width there.)
-    assert(near(widths(b.poly)[n / 2 - 1], C.widthAt(0, c.tw), 0.05) || near(widths(b.poly)[0], C.widthAt(b.s0, c.tw), 2), "today's widths");
-  }
-  const off = Math.min(...drawn(m2.L, 0.08).filter(n => opv(n, "path").kind === "fill").flatMap(ringW));
-  assert(off < C.THICK_MIN - 0.5, `off, far out: thinner than ${C.THICK_MIN} px somewhere (${off.toFixed(2)})`);
+  assert(m2.L.tries.width === "thin" && !("thick" in m2.L.tries) && !("thin" in m2.L.tries), "(G1) the old switches read as the default Trail width");
+  assert(m2.L.circles.filter(c => c.tail).every(c => c.tail.line && !c.tail.bands.length), "(G1) the old switches off: the thin line, no bands");
   noErrors(w2);
-  pass(`(U1) thick tails (the Try switch "thick", on at first): near the head's width over the first 65% of a tail (86% at the least), 30% of it at the end, ${C.THICK_MIN} px on screen at the least at every zoom (${Object.entries(said).map(([z, v]) => `${v.toFixed(1)} at ${z}`).join(", ")}); off: today's taper; the launch arcs 1 px at 0.3 at most, the Inspector's lines 1 px, the hovered row's brighter and 1.6 px; a comet on one box says it has no tail since it hasn't moved`);
+  pass(`(U1) thick tails ((G1) Trail width tapered): near the head's width over the first 65% of a tail (86% at the least), 30% of it at the end, ${C.THICK_MIN} px on screen at the least at every zoom (${Object.entries(said).map(([z, v]) => `${v.toFixed(1)} at ${z}`).join(", ")}); off: today's taper; the launch arcs 1 px at 0.3 at most, the Inspector's lines 1 px, the hovered row's brighter and 1.6 px; a comet on one box says it has no tail since it hasn't moved`);
 }
 
 // ---- (U1) a row's hover names what it touched (the owner: "I want that to happen as I hover on the process on the
@@ -9244,46 +9239,54 @@ const U1 = {};
   const widths = poly => { const n = poly.length >> 1, out = []; for (let i = 0, j = n - 1; i < j; i++, j--) out.push(Math.hypot(poly[2 * i] - poly[2 * j], poly[2 * i + 1] - poly[2 * j + 1])); return out; };
   // (Off at first: on f2000 at fit it took a new picture's render past 15 ms in Herdr's engine. Switched on here.)
   // ((T1) The glow shows only with Thin trails off.)
-  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true, thin: false } } }), m = w.monitor(), Dr = w.mod.draw, V = w.mod.canvas.detail(1);
+  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true, width: "tapered" } } }), m = w.monitor(), Dr = w.mod.draw, V = w.mod.canvas.detail(1);
   await w.frame();
   const tails = m.L.circles.filter(c => c.tail && !c.dim);
   assert(m.L.tries.glow === true && tails.length >= 3, `on once switched on (${tails.length} tails)`);
   const draw = L => Dr.tailsContent(L, { view: V, focus: null, dots: false }).node.kids.filter(n => n.kind === "path");
   const kids = draw(m.L), idOf = n => String(opv(n, "id") ?? "");
+  // ((G1) Made visible: each band's two rings, GLOW_W and GLOW_W2 times as wide, all of a tail's under all its bands, each
+  // in GLOW_O of its band's brightness in its paint.)
+  const glows = (list, id) => list.filter(n => idOf(n).startsWith(`glow:${id}:`));
   for (const c of tails) {
-    const g = kids.filter(n => idOf(n) === `glow:${c.id}`);
-    assert.equal(g.length, 1, `${c.id}: one glow band`);
-    // (Under its bands: they're drawn right after it.)
-    const i = kids.indexOf(g[0]), next = kids.slice(i + 1, i + 1 + c.tail.bands.length);
-    assert(next.length === c.tail.bands.length && next.every(n => opv(n, "path").kind === "fill" && !idOf(n)), `${c.id}: under its bands`);
-    // (GLOW_W times as wide as the tail at each of its points, about its middle.)
-    const tw = c.tail.bands.flatMap(b => widths(b.poly)), gw = widths(c.tail.glow);
-    assert(C.GLOW_W === 2.4 && near(Math.max(...gw), 2.4 * Math.max(...tw), 1e-6) && near(Math.min(...gw), 2.4 * Math.min(...tw), 1e-6), `${c.id}: 2.4 times as wide as the tail`);
-    assert(near(opv(g[0], "opacity"), Math.min(1, 0.16 * c.tail.bands[0].o * (c.running ? 1 : 0.5)), 1e-9), `${c.id}: faint, 0.16 of its head's band (${opv(g[0], "opacity")})`);
+    const g = glows(kids, c.id), bs = c.tail.bands;
+    assert.equal(g.length, 2 * bs.length, `${c.id}: two glow rings a band`);
+    // (Under its bands: they're drawn right after them.)
+    const i = kids.indexOf(g[g.length - 1]), next = kids.slice(i + 1, i + 1 + bs.length);
+    assert(kids.indexOf(g[0]) === i - g.length + 1 && next.length === bs.length && next.every(n => opv(n, "path").kind === "fill" && !idOf(n)), `${c.id}: under its bands`);
+    bs.forEach((b, k) => {
+      for (const [r, s] of [[0, C.GLOW_W], [1, C.GLOW_W2]]) {
+        const tw = widths(b.poly), gw = widths(b.glow[r]);
+        assert(gw.length === tw.length && gw.every((x, j) => near(x, s * tw[j], 1e-6)), `${c.id}: band ${k}'s ring ${r} ${s} times as wide`);
+        assert(near(opv(g[2 * k + r], "opacity"), Math.min(1, C.GLOW_O * b.o * (c.running ? 1 : 0.5)), 1e-9), `${c.id}: band ${k}'s ring ${r} at ${C.GLOW_O} of its band's brightness (${opv(g[2 * k + r], "opacity")})`);
+      }
+    });
   }
+  assert(C.GLOW_W === 2.4 && C.GLOW_W2 === 1.6 && C.GLOW_O === 0.22, "(G1) 2.4 and 1.6 times as wide, at 0.22");
   // Kept: a draw again at the zoom builds no path again; a new picture with the same tail takes it over.
-  const pathOf = (list, id) => opv(list.find(n => idOf(n) === `glow:${id}`), "path");
-  const again = draw(m.L);
-  assert(tails.every(c => pathOf(again, c.id) === pathOf(kids, c.id)), "drawn again at the zoom: the same built paths");
+  const pathsOf = (list, id) => glows(list, id).map(n => opv(n, "path"));
+  const again = draw(m.L), samePaths = (a, b) => a.length === b.length && a.every((p, i) => p === b[i]);
+  assert(tails.every(c => samePaths(pathsOf(again, c.id), pathsOf(kids, c.id))), "drawn again at the zoom: the same built paths");
   const L2 = w.mod.layout.layout(m.pic, { width: m.L.w, now: m.pic.at, nest: 3, strip: Boolean(m.L.strip), stripW: m.L.w, tries: m.L.tries });
-  const t2 = L2.circles.filter(c => c.tail && !c.dim && samePts(c.tail.glow, m.L.circles.find(x => x.id === c.id)?.tail?.glow));
+  const sameBands = (a, b) => a && b && a.bands.length === b.bands.length && a.bands.every((x, i) => samePts(x.poly, b.bands[i].poly));
+  const t2 = L2.circles.filter(c => c.tail && !c.dim && sameBands(c.tail, m.L.circles.find(x => x.id === c.id)?.tail));
   const k2 = draw(L2);
-  assert(t2.length >= 2 && t2.every(c => pathOf(k2, c.id) === pathOf(kids, c.id)), `a new picture with the same tails: their glow's paths taken over (${t2.length})`);
+  assert(t2.length >= 2 && t2.every(c => c.tail !== m.L.circles.find(x => x.id === c.id).tail && samePaths(pathsOf(k2, c.id), pathsOf(kids, c.id))), `a new picture with the same tails: their glow's paths taken over (${t2.length})`);
   const Vz = w.mod.canvas.detail(0.5), k3 = Dr.tailsContent(L2, { view: Vz, focus: null, dots: false }).node.kids;
-  assert(t2.every(c => opv(k3.find(n => idOf(n) === `glow:${c.id}`), "path") !== pathOf(k2, c.id)), "a new zoom: built again");
+  assert(t2.every(c => pathsOf(k3, c.id).every((p, i) => p !== pathsOf(k2, c.id)[i])), "a new zoom: built again");
   noErrors(w);
   // Off, and at first (no key): none.
   for (const sh of [{ "comet.try": { glow: false } }, {}]) {
     const off = await world({ pics: [FAM], claim: false, shared: sh });
     await off.frame();
-    assert(off.monitor().L.tries.glow === false && !off.monitor().L.circles.some(c => c.tail?.glow) && !draw(off.monitor().L).some(n => idOf(n).startsWith("glow:")), `off${sh["comet.try"] ? "" : " at first"}: no glow`);
+    assert(off.monitor().L.tries.glow === false && !off.monitor().L.circles.some(c => c.tail?.glow || c.tail?.bands.some(b => b.glow)) && !draw(off.monitor().L).some(n => idOf(n).startsWith("glow:")), `off${sh["comet.try"] ? "" : " at first"}: no glow`);
     noErrors(off);
   }
-  // The settings window's Try row "Glow", after "Thick tails"; Classic turns it off.
+  // The settings window's Try row "Glow" ((G1) after the Trail width: the Try section's check); Classic turns it off.
   const st = readFileSync(join(MOD, "settings.js"), "utf8");
-  assert(st.includes('["glow", "Glow", ') && st.indexOf('["glow", "Glow", ') > st.indexOf('["thick", "Thick tails", '), "a Try switch of its own, after Thick tails");
+  assert(st.includes('["glow", "Glow", '), "a Try switch of its own");
   assert(/preset\("Classic"[^)]*\[[^\]]*"glow"/s.test(st), "Classic turns it off");
-  pass(`(U1) a glow round the tails: one band ${C.GLOW_W} times as wide under each tail at ${C.GLOW_O} of its head's band's brightness (the Try switch "Glow", off at first, Classic off), its built path kept at a zoom and taken over by a new picture with the same tail`);
+  pass(`(U1) a glow round the tails ((G1) Trail width tapered): each band's two rings ${C.GLOW_W} and ${C.GLOW_W2} times as wide under the tail at ${C.GLOW_O} of the band's brightness (the Try switch "Glow", off at first, Classic off), their built paths kept at a zoom and taken over by a new picture with the same tail`);
 }
 
 // ---- (PS) a docked pane shows its own space (contract.md, Dec 10 ~16:15): the layout the marked space, a pane the
@@ -9633,11 +9636,11 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
 {
   const CM = await import(pathToFileURL(join(MOD, "comets.js")).href), THIN_W = CM.THIN_W;
   assert(THIN_W >= 1.5 && THIN_W <= 2.5 && CM.ARC_W < THIN_W, `about 2 px (${THIN_W}), a launch arc thinner (${CM.ARC_W})`);
-  // (Glow switched on and Thick tails on at first: Thin trails on hides both.)
-  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true } } }), m = w.monitor(), Dr = w.mod.draw;
+  // ((G1) The Trail width thin at first, Glow off at first: the halos and the thick line are section (G1)'s.)
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), Dr = w.mod.draw;
   await w.frame();
   const tails = m.L.circles.filter(c => c.tail && !c.dim), running = tails.filter(c => c.running);
-  assert(m.L.tries.thin === true && m.L.tries.thick === true && m.L.tries.glow === true && tails.length >= 3 && running.length >= 2, `on at first, with thick tails and the glow on (${tails.length} tails)`);
+  assert(m.L.tries.width === "thin" && m.L.tries.glow === false && tails.length >= 3 && running.length >= 2, `(G1) Trail width thin at first, Glow off (${tails.length} tails)`);
   // ((FD) One piece a stretch, the floor's sharing one: the section "(FD) a trail's brightness in order" checks them.)
   assert(tails.every(c => c.tail.bands.length === 0 && !c.tail.glow && c.tail.line.length >= 1 && c.tail.line.length <= c.pts.length - 1), "no bands or glow laid out: a line of pieces");
   const ptsOf = n => opv(n, "path").calls.find(k => k[0] === "add_polygon")[1], hue = n => n.ops.find(o => o[0] === "path")[2];
@@ -9686,7 +9689,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const plainFiles = B.files.filter(f => !f.folder).map(f => f.path), B1 = structuredClone(B), p = B1.procs.find(q => q.id === X.id), fx = plainFiles[(plainFiles.indexOf(p.at) + 5) % plainFiles.length];
     p.trail = [...p.trail.slice(1), [fx, at]]; p.at = fx; B1.at = at; B1.seq++;
     const L1 = lay(B1), x1 = L1.circles.find(c => c.id === X.id), same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-    assert(L0.tries.thin === true && x1?.tail?.line && !same(x1.tail.line[0].poly, X.tail.line[0].poly), "(X's line moved)");
+    assert(L0.tries.width === "thin" && x1?.tail?.line && !same(x1.tail.line[0].poly, X.tail.line[0].poly), "(X's line moved)");
     assert(tailed(L1).filter(c => c.id !== X.id).every(c => { const o = L0.circles.find(q => q.id === c.id); return c.tail.line.every((b, i) => same(b.poly, o.tail.line[i].poly)); }), "(the rest as before)");
     let built = 0;
     PB.stroke = wd => { if (wd === THIN_W) built++; return stroke0(wd); };
@@ -9709,12 +9712,12 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     }
     noErrors(w);
   }
-  // Off: today's bands, as Thick tails and Glow say (filled, the same polygons as tailOf makes without it).
-  for (const [sh, thick, glow] of [[{ thin: false, glow: true }, true, true], [{ thin: false, thick: false }, false, false]]) {
+  // ((G1) Trail width tapered): today's bands, with Glow or not (filled, the same polygons as tailOf makes without it).
+  for (const [sh, thick, glow] of [[{ width: "tapered", glow: true }, true, true], [{ width: "tapered" }, true, false]]) {
     const off = await world({ pics: [FAM], claim: false, shared: { "comet.try": sh } }), Lo = off.monitor().L;
     await off.frame();
     const tl = Lo.circles.filter(c => c.tail && !c.dim);
-    assert(Lo.tries.thin === false && tl.length >= 3 && tl.every(c => !c.tail.line && c.tail.bands.length >= 1), `off (${JSON.stringify(sh)}): bands, no line`);
+    assert(Lo.tries.width === "tapered" && tl.length >= 3 && tl.every(c => !c.tail.line && c.tail.bands.length >= 1), `off (${JSON.stringify(sh)}): bands, no line`);
     for (const c of tl) {
       const t = CM.tailOf(c.pts, c.tw, thick, glow);
       assert(t.bands.length === c.tail.bands.length && t.bands.every((b, i) => samePts(b.poly, c.tail.bands[i].poly)) && Boolean(c.tail.glow) === glow, `off: ${c.id}'s bands today's (thick ${thick}, glow ${glow})`);
@@ -9724,15 +9727,14 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     assert(!kids.some(n => opv(n, "path").w === THIN_W) && kids.filter(n => opv(n, "path").kind === "fill" && !String(opv(n, "id") ?? "").startsWith("glow:")).length === tl.reduce((a, c) => a + c.tail.bands.length, 0), "off: drawn as filled bands, no thin stroke");
     noErrors(off);
   }
-  // The settings window's rows: Thin trails before Thick tails; their words say Thin trails hides them. The presets:
-  // Default, Calm and Space on, Classic off (its dotted trails).
+  // ((G1) The settings window's Trail width (its words: section (G1)). The presets: Default, Calm and Space thin,
+  // Classic tapered (its dotted trails).)
   const st = readFileSync(join(MOD, "settings.js"), "utf8"), rows = w.mod.settings.TRY_ROWS, row = k => rows.find(r => r[0] === k);
-  assert(row("thin")?.[1] === "Thin trails" && rows.indexOf(row("thin")) + 1 === rows.indexOf(row("thick")) && /thin bright line/.test(row("thin")[2]), "a Try row of its own, before Thick tails");
-  assert(["thick", "glow"].every(k => /^With Thin trails off: /.test(row(k)[2]) && /Thin trails on hides it\.$/.test(row(k)[2])), "Thick tails' and Glow's words say Thin trails hides them");
+  assert(!row("thin") && !row("thick") && w.mod.settings.WIDTH_ROW.title === "Trail width" && /one bright line/.test(w.mod.settings.WIDTH_ROW.about), "(G1) no Thin trails or Thick tails row: the Trail width's choice");
   const P = Object.fromEntries(w.mod.settings.PRESETS.map(p => [p.name, p]));
-  assert(P.Default.try.thin === true && P.Calm.try.thin === true && P.Space.try.thin === true && P.Classic.try.thin === false && P.Classic.settings.trail_style === "dots", "presets: Default, Calm and Space on, Classic off (dots)");
-  assert(st.includes("lines from the Inspector, thin trails, thick tails or glow"), "Classic's words say so");
-  pass(`(T1) thin trails (the Try switch "thin", on at first): a tail one line of strokes end to end along its curve (one a stretch), ${THIN_W} px on screen at every zoom, no band and no glow whatever Thick tails and Glow say; ${Object.entries(said).map(([z, [a, b]]) => `${a.toFixed(2)} at the head, ${b.toFixed(2)} at the end at ${z}`).join("; ")}; the launch arcs and the Inspector's lines thinner and fainter; each piece's path kept at a zoom and taken over by a new picture where its comet didn't move; off, today's bands as Thick tails and Glow say; Classic off, Default, Calm and Space on`);
+  assert(P.Default.try.width === "thin" && P.Calm.try.width === "thin" && P.Space.try.width === "thin" && P.Classic.try.width === "tapered" && P.Classic.settings.trail_style === "dots", "presets: Default, Calm and Space thin, Classic tapered (dots)");
+  assert(st.includes("fixed places, tapered trails; no launch arcs"), "Classic's words say so");
+  pass(`(T1) thin trails ((G1) Trail width thin, at first): a tail one line of strokes end to end along its curve (one a stretch), ${THIN_W} px on screen at every zoom, no band (Glow off); ${Object.entries(said).map(([z, [a, b]]) => `${a.toFixed(2)} at the head, ${b.toFixed(2)} at the end at ${z}`).join("; ")}; the launch arcs and the Inspector's lines thinner and fainter; each piece's path kept at a zoom and taken over by a new picture where its comet didn't move; tapered, today's bands with Glow or not; Classic tapered, Default, Calm and Space thin`);
 }
 
 // ---- (F3) focus around the Inspector (the owner: "say if I make my inpector panel bigger and even if it's in the center, I
@@ -10466,7 +10468,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const ids = W.t.all.map(n => S.idOf(n)).filter(x => /^settings-row-/.test(x ?? ""));
     assert.equal(ids[ids.indexOf("settings-row-trail-style") + 1], "settings-row-trail-fade", `right after Trail style (${ids.join(", ")})`);
     const row = text(W.sid("settings-row-trail-fade"));
-    assert(row.startsWith("Trail fade") && row.includes("How much dimmer each older stretch of a comet's trail is than the one after it, so its newest moves stand out (a stretch is one move, from one file to the next).") && row.includes("With Thin trails off (Try), the solid tails fade by distance instead.") && row.includes("0% to 50%, 25% at first"), `its words (${row})`);
+    assert(row.startsWith("Trail fade") && row.includes("How much dimmer each older stretch of a comet's trail is than the one after it, so its newest moves stand out (a stretch is one move, from one file to the next).") && row.includes("With Trail width tapered (Try), the solid tails fade by distance instead.") && row.includes("0% to 50%, 25% at first"), `its words (${row})`);
     assert.equal(text(W.sid("settings-trail-fade-value")), "25%", "25% at first");
     assert.deepEqual(W.lit(), ["settings-preset-default"], "Default lit at 25%");
     let n = writes();
@@ -11697,7 +11699,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const scenes = readdirSync(dir).filter(f => f.endsWith(".json")).sort().map(f => [f.replace(".json", ""), JSON.parse(readFileSync(join(dir, f), "utf8"))]);
   const bigs = [300, 500].flatMap(n => [[`big(${n})`, big({ circles: n })], [`crowded(${n})`, big({ circles: n, folders: 1, per: 12, top: 3 })]]);
   const T0 = C.tries(null);
-  const looks = [["thin", T0], ["bands", { ...T0, thin: false }], ["bands thin-edged with glow", { ...T0, thin: false, thick: false, glow: true }]];
+  // ((G1) The Trail width's three, and Glow with the bands.)
+  const looks = [["thin", T0], ["bands", { ...T0, width: "tapered" }], ["thick", { ...T0, width: "thick" }], ["bands with glow", { ...T0, width: "tapered", glow: true }]];
   for (const [name, pic] of [...scenes, ...bigs]) for (const [look, T] of name.includes("(") ? looks.slice(0, 2) : looks) {
     const what = `${name} (${look})`, L0 = layout(copy(pic), opts(pic, T));
     // The same picture again (a picture where nothing moved, or a relayout): every tail handed on.
@@ -11710,10 +11713,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     check(`${what}, the next picture`, layout(copy(P2), opts(P2, T, undefined, L0)), layout(copy(P2), opts(P2, T)), L0, sameIn);
     // Another Trail fade, the line or bands switched: every tail built again.
     check(`${what}, the fade 10%`, layout(copy(pic), opts(pic, T, 0.1, L0)), layout(copy(pic), opts(pic, T, 0.1)), L0, never);
-    const T2 = { ...T, thin: !T.thin };
-    check(`${what}, thin ${T2.thin ? "on" : "off"}`, layout(copy(pic), opts(pic, T2, undefined, L0)), layout(copy(pic), opts(pic, T2)), L0, never);
-    // (Thick or glow switched alone: built again, with the bands (where they change it) and with the line alike.)
-    for (const k of ["thick", "glow"]) { const T3 = { ...T, [k]: !T[k] }; check(`${what}, ${k} ${T3[k] ? "on" : "off"}`, layout(copy(pic), opts(pic, T3, undefined, L0)), layout(copy(pic), opts(pic, T3)), L0, never); }
+    // ((G1) Another Trail width, or Glow switched: built again, with the bands and with the line alike.)
+    for (const wd of C.WIDTHS.filter(x => x !== T.width)) { const T2 = { ...T, width: wd }; check(`${what}, Trail width ${wd}`, layout(copy(pic), opts(pic, T2, undefined, L0)), layout(copy(pic), opts(pic, T2)), L0, never); }
+    { const T3 = { ...T, glow: !T.glow }; check(`${what}, glow ${T3.glow ? "on" : "off"}`, layout(copy(pic), opts(pic, T3, undefined, L0)), layout(copy(pic), opts(pic, T3)), L0, never); }
     // Sizes off: the same points, another width for every comet but a command's (generation 1): those built again.
     const T4 = { ...T, sizes: false };
     check(`${what}, sizes off`, layout(copy(pic), opts(pic, T4, undefined, L0)), layout(copy(pic), opts(pic, T4)), L0, sameIn);
@@ -11732,7 +11734,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const pic = big({ circles: 40 }), L0 = layout(copy(pic), opts(pic, T0)), L1 = layout(copy(pic), opts(pic, T0)), c0 = L0.circles.find(c => c.tail), c1 = L1.circles.find(c => c.id === c0.id);
     c0.pts[1] = { x: NaN, y: c0.pts[1].y }; c1.pts[1] = { x: NaN, y: c1.pts[1].y };
     C.lay(L0, pic); C.lay(L1, pic, null, L0);
-    assert(c1.tail && c1.tail !== c0.tail && !diff(c1.tail, C.tailOf(c1.pts, c1.tw, T0.thick, T0.glow, T0.thin, L1.fade), "NaN"), "a point at NaN: its tail built again, as tailOf makes it");
+    assert(c1.tail && c1.tail !== c0.tail && !diff(c1.tail, C.tailOf(c1.pts, c1.tw, true, T0.glow, T0.width !== "tapered", L1.fade), "NaN"), "a point at NaN: its tail built again, as tailOf makes it");
     const z0 = { ...L0.circles[2].pts[0] };
     for (const [L, x] of [[L0, 0], [L1, -0]]) { const c = L.circles.find(q => q.id === L0.circles[2].id); c.pts[0] = { x, y: z0.y }; }
     C.lay(L0, pic); C.lay(L1, pic, null, L0);
@@ -11745,7 +11747,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const L2 = layout(copy(pic), opts(pic, T0)), d2 = L2.circles.find(q => q.id === d.id);
     d2.pts = d.pts.slice(0, -1).map(p => ({ ...p }));
     C.lay(L2, pic, null, L1);
-    assert(d2.tail && d2.tail !== d.tail && !diff(d2.tail, C.tailOf(d2.pts, d2.tw, T0.thick, T0.glow, T0.thin, L2.fade), "fewer"), "a point fewer, the first ones the same: built again, as tailOf makes it");
+    assert(d2.tail && d2.tail !== d.tail && !diff(d2.tail, C.tailOf(d2.pts, d2.tw, true, T0.glow, T0.width !== "tapered", L2.fade), "fewer"), "a point fewer, the first ones the same: built again, as tailOf makes it");
   }
   assert(kept > 5000 && built > 5000 && byWidth > 300 && byPts > 300, `tails compared: ${compared} comets; ${kept} handed on, ${built} built again (${byPts} whose points moved, ${byWidth} only their width)`);
   // In the monitor: take() and relayout() give the layout before (main.js): a picture where nothing moved hands on every
@@ -11886,12 +11888,19 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
         const lit = !fam || fam.has(c.id), f = (lit ? 1 : CM.DIM_TAIL) * (c.running ? 1 : 0.5);
         if (c.arc) { next("stroke", c.color, lit ? CM.ARC_LIT : CM.ARC_DIM, `${c.id}'s arc`); said.arcs++; }
         if (!c.tail) continue;
+        // ((G1) With Glow, first each piece's halo: a stroke a layer (its join, if any, after it in the same paint), at GLOW_O
+        // of the piece's brightness.)
+        if (c.tail.line && L.tries?.glow) c.tail.line.forEach(b => CM.HALO.forEach(() => {
+          const h = next("stroke", c.color, Math.min(1, CM.GLOW_O * b.o * f), `${c.id}'s halo`); said.halos = (said.halos ?? 0) + 1;
+          if (b.join) assert.equal(paintOf(next("fill", c.color, Math.min(1, CM.GLOW_O * b.o * f), `${c.id}'s halo join`)), paintOf(h), `${what}: a halo's join painted as its halo`);
+        }));
         if (c.tail.line) c.tail.line.forEach((b, k) => {
           const s = next("stroke", c.color, Math.min(1, b.o * f), `${c.id}'s piece`); said.pieces++;
           if (b.join) { const j = next("fill", c.color, Math.min(1, b.o * f), `${c.id}'s join`); assert.equal(paintOf(j), paintOf(s), `${what}: a join painted as its piece`); said.joins++; if (k) said.older++; }
         });
         else {
-          if (c.tail.glow) { next("fill", c.color, Math.min(1, CM.GLOW_O * (c.tail.bands[0]?.o ?? 1) * f), `${c.id}'s glow`); said.glows++; }
+          // ((G1) Each band's two rings first, at GLOW_O of its brightness.)
+          if (c.tail.glow) for (const b of c.tail.bands) for (let r = 0; r < 2; r++) { next("fill", c.color, Math.min(1, CM.GLOW_O * b.o * f), `${c.id}'s glow`); said.glows++; }
           for (const b of c.tail.bands) { next("fill", c.color, Math.min(1, b.o * f), `${c.id}'s band`); said.bands++; }
         }
       }
@@ -11935,7 +11944,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   }
   // 2. Thin trails off and the glow on: the bands and the glow.
   {
-    const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true, thin: false } } });
+    const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true, width: "tapered" } } });
     await w.frame();
     allPaths(w, "bands and glow");
     tailsOk(w, "bands and glow");
@@ -11974,6 +11983,101 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const kinds = new Set([...dim].map(d => d.split(" ")[0]));
   assert(["line", "point", "arc", "piece", "join", "band", "glow", "tie"].every(k => kinds.has(k)), `every kind dimmed somewhere (${[...kinds]})`);
   pass(`(OP1) paths' brightness in their paint: every path drawn in the scenes painted with a Background carrying its brightness, none with an opacity of its own (Herdr never paints one; the stub refuses it): the Inspector's ${said.lines} lines (0.14-0.45, the hovered 0.9) and ${said.points} points, ${said.arcs} launch arcs (0.3/0.1), ${said.pieces} thin pieces and ${said.joins} joins (a join its piece's paint), ${said.bands} bands and ${said.glows} glows at their stretches' brightness times the comet's, ${said.ties} ties; ${said.full} others (grid, stars, edges) at full; drawn again the same paints, none made; ${dim.size} brightnesses below full`);
+}
+
+// ---- (G1) Trail width and Glow, every trail, visibly (the owner, Dec 10 2026: "I want this implemented for both and it
+// ---- should actually make a visual difference"; "A person can't have both at the same time so the setting should be
+// ---- like I can only choose one ... for thick trails, the trail coming from comet should also be thick"): one choice,
+// ---- comet.try.width: thin (the 2 px line, at first), thick (the same line THICK_W px on screen at every zoom, the same
+// ---- fade by stretch, its round joins as wide) or tapered (the bands); Glow a soft halo round every trail (two layers
+// ---- under it, each in GLOW_O of the brightness of the part it's round, in its paint); either switched while the map
+// ---- shows: drawn again at once, no new picture ----
+{
+  const CM = await import(pathToFileURL(join(MOD, "comets.js")).href), { BG } = await import(pathToFileURL(join(MOD, "look.js")).href);
+  const idOf = n => String(opv(n, "id") ?? ""), ptsOf = n => opv(n, "path").calls.find(k => k[0] === "add_polygon")[1];
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), lift = (hue, a) => Math.max(...rgb(hue).map((v, i) => Math.abs(rgb(BG)[i] + (v - rgb(BG)[i]) * a - rgb(BG)[i])));
+  const said = { zooms: [], lift: Infinity };
+  assert(CM.THICK_W >= 2.4 * CM.THIN_W && CM.THICK_W <= 3 * CM.THIN_W && CM.WIDTH === "thin" && CM.WIDTHS.join() === "thin,thick,tapered", `thick about 2.5 times thin (${CM.THICK_W} px), thin at first`);
+  assert(CM.widthOf(null) === "thin" && CM.widthOf({ thin: false, thick: true }) === "thin" && CM.widthOf({ width: "wide" }) === "thin" && CM.widthOf({ width: "tapered" }) === "tapered" && CM.tries({ width: "thick" }).width === "thick", "the Trail width read: the old switches and anything else the default");
+  const w = await world({ pics: [FAM], claim: true }), m = w.monitor(), Dr = w.mod.draw, pic0 = m.pic;
+  await w.frame();
+  const draw = (L, z) => Dr.tailsContent(L, { view: w.mod.canvas.detail(z), focus: null, dots: false }).node.kids.filter(n => n.kind === "path");
+  const shown = () => sub(w.byId("map-tails")).filter(n => n.kind === "path");
+  const lineOf = kids => kids.filter(n => !idOf(n).startsWith("glow:") && opv(n, "path").kind === "stroke" && !opv(n, "path").calls.some(k => k[0] === "curve_to"));
+  const tailed = L => L.circles.filter(c => c.tail && !c.dim), pieces = L => tailed(L).reduce((a, c) => a + c.tail.line.length, 0), joins = L => tailed(L).reduce((a, c) => a + c.tail.line.filter(b => b.join).length, 0);
+  // (Thin at first: the 2 px line.)
+  const L0 = m.L, thin = {};
+  assert(L0.tries.width === "thin" && L0.tries.glow === false && tailed(L0).length >= 3 && shown().length && lineOf(shown()).every(n => opv(n, "path").w === CM.THIN_W), "(thin at first: the line 2 px on screen)");
+  for (const z of [0.08, 0.5, 2.5]) thin[z] = draw(L0, z);
+  // Switched to thick while it shows: drawn again at once, every tail made again, no picture asked.
+  const switched = async (v, what) => { const L = m.L; S.setShared("comet.try", v); await w.frame(1); await w.frame(1); assert(m.pic === pic0 && m.L !== L && JSON.stringify(m.L.tries) === JSON.stringify(CM.tries(v)), `${what}: laid out again at once, the same picture`); };
+  await switched({ width: "thick" }, "thick");
+  const L1 = m.L;
+  assert(tailed(L1).every(c => c.tail !== L0.circles.find(x => x.id === c.id)?.tail), "thick: every tail made again (its input changed)");
+  const now = lineOf(shown());
+  assert(now.length === pieces(L1) && now.every(n => opv(n, "path").w === CM.THICK_W), `thick, on screen at once: every piece ${CM.THICK_W} px (${[...new Set(now.map(n => opv(n, "path").w))]})`);
+  for (const z of [0.08, 0.5, 2.5]) {
+    const a = thin[z], b = draw(L1, z), la = lineOf(a), lb = lineOf(b), ja = a.filter(n => opv(n, "path").kind === "fill"), jb = b.filter(n => opv(n, "path").kind === "fill");
+    assert(lb.length === la.length && lb.length === pieces(L1) && lb.every(n => opv(n, "path").w === CM.THICK_W) && la.every(n => opv(n, "path").w === CM.THIN_W), `${z}: the line ${CM.THICK_W} px, was ${CM.THIN_W}`);
+    // (The same line: the same points, the same brightness by stretch, Trail fade's.)
+    assert(lb.every((n, i) => samePts(ptsOf(n).flat(), ptsOf(la[i]).flat()) && paintOf(n).o === paintOf(la[i]).o && paintOf(n).color === paintOf(la[i]).color), `${z}: the same line and fade`);
+    let k = 0;
+    for (const c of tailed(L1)) c.tail.line.forEach(p => { const n = lb[k++]; assert(near(paintOf(n).o, Math.min(1, p.o * (c.running ? 1 : 0.5)), 1e-12) && near(p.o, CM.stretchO(p.k, CM.FADE), 1e-12), `${z}: ${c.id}'s piece at its stretch's brightness`); });
+    // (Its round joins as wide: a slice of a disc THICK_W round.)
+    assert(jb.length === ja.length && jb.length === joins(L1) && jb.every(n => { const q = ptsOf(n); return q.slice(1).every(p => near(Math.hypot(p[0] - q[0][0], p[1] - q[0][1]), CM.THICK_W / 2, 1e-9)); }), `${z}: ${jb.length} round joins ${CM.THICK_W} px across`);
+    said.zooms.push(z);
+  }
+  // Glow on with the thin line: each piece's halo, two strokes 12 and 7 px (HALO wider) and their joins, under the whole line.
+  for (const [width, lw] of [["thin", CM.THIN_W], ["thick", CM.THICK_W]]) {
+    await switched({ width, glow: true }, `glow (${width})`);
+    const L = m.L;
+    assert(shown().some(n => idOf(n).startsWith("glow:")), `glow (${width}): on screen at once`);
+    for (const z of [0.08, 1]) {
+      const kids = draw(L, z);
+      for (const c of tailed(L)) {
+        const halo = kids.filter(n => idOf(n).startsWith(`glow:${c.id}:`)), first = kids.findIndex(n => lineOf([n]).length && samePts(ptsOf(n).flat(), c.tail.line[0].poly.map(v => v * z)));
+        const want = c.tail.line.reduce((a, p) => a + CM.HALO.length * (p.join ? 2 : 1), 0), f = c.running ? 1 : 0.5;
+        assert(halo.length === want && first > 0 && halo.every(n => kids.indexOf(n) < first), `${z} (${width}): ${c.id}: its halo under its line (${halo.length} of ${want})`);
+        let i = 0;
+        for (const p of c.tail.line) for (const e of CM.HALO) {
+          const s = halo[i++], o = Math.min(1, CM.GLOW_O * p.o * f);
+          assert(opv(s, "path").kind === "stroke" && opv(s, "path").w === lw + e && samePts(ptsOf(s).flat(), p.poly.map(v => v * z)) && paintOf(s).color === c.color && near(paintOf(s).o, o, 1e-12), `${z} (${width}): ${c.id}'s halo ${lw + e} px along its piece at ${o.toFixed(3)} in its paint (${paintOf(s).o})`);
+          if (p.join) { const j = halo[i++], q = ptsOf(j); assert(opv(j, "path").kind === "fill" && paintOf(j) === paintOf(s) && q.slice(1).every(pt => near(Math.hypot(pt[0] - q[0][0], pt[1] - q[0][1]), (lw + e) / 2, 1e-9)), `${z} (${width}): ${c.id}'s halo join ${lw + e} px across`); }
+        }
+        // (Visible on the dark map: the head's halo mixed into the background as it's painted.)
+        if (c.running && width === "thin" && z === 1) said.lift = Math.min(said.lift, lift(c.color, CM.GLOW_O * c.tail.line[0].o));
+      }
+    }
+  }
+  assert(CM.HALO.join() === "10,5" && CM.GLOW_O >= 0.2 && said.lift >= 20, `a halo you can see: 12 and 7 px round a 2 px line, at ${CM.GLOW_O} of the head's (it lifts the background by ${said.lift.toFixed(0)} of 255 at least, two layers twice that)`);
+  // Glow with the bands (tapered): each band's two rings under them, at GLOW_O of the band's brightness.
+  await switched({ width: "tapered", glow: true }, "glow (tapered)");
+  {
+    const L = m.L, kids = draw(L, 1);
+    assert(tailed(L).every(c => !c.tail.line && c.tail.bands.length && c.tail.bands.every(b => b.glow?.length === 2)), "tapered: bands, each with its two rings");
+    for (const c of tailed(L)) {
+      const g = kids.filter(n => idOf(n).startsWith(`glow:${c.id}:`)), f = c.running ? 1 : 0.5;
+      assert(g.length === 2 * c.tail.bands.length && g.every((n, i) => near(paintOf(n).o, Math.min(1, CM.GLOW_O * c.tail.bands[i >> 1].o * f), 1e-12)), `tapered: ${c.id}'s rings at ${CM.GLOW_O} of their band's brightness`);
+    }
+  }
+  // Off again, and back to thin: no glow, the 2 px line, at once.
+  await switched({}, "back at first");
+  assert(!shown().some(n => idOf(n).startsWith("glow:")) && lineOf(shown()).every(n => opv(n, "path").w === CM.THIN_W), "back at first: no glow, the 2 px line, at once");
+  // The words (settings.js): the Trail width's row and choices; Glow says nothing of thin trails hiding it. One function
+  // reads the choice, one sets it (written only when it changes, never a value not offered).
+  const St = w.mod.settings, R = St.TRY_ROWS, glow = R.find(r => r[0] === "glow");
+  assert(St.WIDTH_ROW.title === "Trail width" && St.WIDTH_ROW.options.map(o => o[2]).join() === "thin,thick,tapered" && /thin, one bright line/.test(St.WIDTH_ROW.about) && /thick, the same line thicker/.test(St.WIDTH_ROW.about) && /tapered, a solid tail/.test(St.WIDTH_ROW.about), "Trail width: its words and its three choices");
+  assert(glow[1] === "Glow" && glow[2] === "A soft glow round each trail, as in the mockup." && !R.some(r => /Thin trails|hides it/.test(r[2])) && !R.some(r => r[0] === "thin" || r[0] === "thick"), "Glow's words; no row says Thin trails hides it");
+  const writes = () => (w.h.sharedWrites ?? []).filter(x => x[0] === "comet.try").length;
+  S.call(w.root, "event", () => St.setTrailWidth("tapered"));
+  assert(w.h.shared.get("comet.try")?.width === "tapered" && St.trailWidth() === "tapered", "setTrailWidth sets it, trailWidth reads it");
+  const n0 = writes();
+  S.call(w.root, "event", () => { St.setTrailWidth("tapered"); St.setTrailWidth("wide"); });
+  assert(writes() === n0 && w.h.shared.get("comet.try").width === "tapered", "the same again, or a width not offered: nothing written");
+  await w.frame(1); await w.frame(1);
+  assert(m.L.tries.width === "tapered" && m.pic === pic0, "set: laid out again at once");
+  noErrors(w);
+  pass(`(G1) Trail width and Glow on every trail: one choice (thin at first, thick ${CM.THICK_W} px at ${said.zooms.join(", ")} with the same fade by stretch and joins as wide, tapered the bands); Glow a halo of two strokes ${CM.HALO.map(e => CM.THIN_W + e).join(" and ")} px round a thin line (${CM.HALO.map(e => CM.THICK_W + e).join(" and ")} round a thick one) and their joins under it, in ${CM.GLOW_O} of each stretch's brightness in its paint (the head's lifts the dark map by ${said.lift.toFixed(0)} of 255 at least), two rings a band with the bands; each switch drawn again at once; the words`);
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
