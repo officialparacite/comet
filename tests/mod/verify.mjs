@@ -1828,8 +1828,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await w.frame(600);
   const m = w.monitor(), cv = m.canvas, L = m.L, C = w.mod.canvas;
   const onScreen = () => ({ x0: -cv.v.x * cv.v.z, y0: -cv.v.y * cv.v.z, x1: (L.w - cv.v.x) * cv.v.z, y1: (L.h - cv.v.y) * cv.v.z });
-  const fitted = () => { const s = onScreen(); return cv.v.z <= 1 && s.x0 >= -1e-6 && s.y0 >= -1e-6 && s.x1 <= cv.w + 1e-6 && s.y1 <= cv.h + 1e-6
-    && near(s.x0, cv.w - s.x1, 0.5) && (cv.v.z === 1 || s.x1 - s.x0 >= cv.w - 51 || s.y1 - s.y0 >= cv.h - 94); };
+  // ((FP1) In the free part beside the floating Inspector.)
+  const fitted = () => { const s = onScreen(), F = cv.free(); return cv.v.z <= 1 && s.x0 >= F.x - 1e-6 && s.y0 >= F.y - 1e-6 && s.x1 <= F.x + F.w + 1e-6 && s.y1 <= F.y + F.h + 1e-6
+    && near(s.x0 - F.x, F.x + F.w - s.x1, 0.5) && (cv.v.z === 1 || s.x1 - s.x0 >= F.w - 51 || s.y1 - s.y0 >= F.h - 94); };
   assert(fitted(), `fitted: ${JSON.stringify(onScreen())} in ${cv.w} x ${cv.h} at ${cv.v.z}`);
   const zFit = cv.v.z;
   // ⌘ (or ⌥: the owner's Mac sends ⌥ for the key labeled Command) with the wheel zooms, the point under the pointer kept still.
@@ -1860,7 +1861,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // 0 fits; = and + (⇧= or a key of its own) zoom in by a quarter, - out, around the middle when nothing picked is in view.
   await w.key("0");
   assert(fitted() && cv.v.z === zFit, "0: the whole map again");
-  const mid = { x: cv.w / 2, y: cv.h / 2 }, c0 = cvAt(cv, mid);
+  const mid = cv.mid(), c0 = cvAt(cv, mid);
   await w.key("=");
   assert(near(cv.v.z, zFit * 1.25, 1e-9) && nearP(cvAt(cv, mid), c0), "= a quarter in, around the middle");
   await w.key("shift-=", { key: "=", key_char: "+", modifiers: { shift: true } });
@@ -1958,7 +1959,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(near(C.zMin(huge, 1000, 800), C.fitZ(huge, 1000, 800), 1e-12) && C.fitZ(huge, 1000, 800) < 0.1 && C.zMin(L, cv.w, cv.h) === 0.1, "the least zoom: 10%, or Fit's when that's less");
   {
     const wb = await world({ spaces: [riftSpace({ id: big().space.id })], pics: [big({ folders: 80, per: 25 })], size: [900, 700], view: "fit" });
-    const cb = wb.monitor().canvas, fz = C.fitZ(wb.monitor().L, cb.w, cb.h);
+    // ((FP1) Fit in the free part beside the floating Inspector.)
+    const cb = wb.monitor().canvas, fz = C.fitZ(wb.monitor().L, cb.free().w, cb.free().h);
     for (let i = 0; i < 12; i++) await onCanvas(wb, "on_pinch", { x: 100, y: 100 }, { delta: -0.5, touch_phase: "moved" });
     assert(fz < 0.1 && near(cb.v.z, fz, 1e-9), `2,012 files in a small window: out to Fit's ${fz}, past 10%`);
     noErrors(wb);
@@ -2614,6 +2616,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       const parts = w.parts(), seen = new Set();
       for (let y = 3; y < cv.h; y += 13) for (let x = 3; x < cv.w; x += 17) {
         if (x > cv.w - 260 && y > cv.h - 75) continue;
+        // ((FP1) Under the floating Inspector the canvas finds nothing: Herdr hands the pointer to it.)
+        if (cv.inInsp({ x, y })) { assert.equal(cv.hit({ x, y }), null, `${what}: under the Inspector at ${x},${y}`); continue; }
         const want = w.topAt({ x, y }, parts), got = cv.hit({ x, y })?.el ?? null;
         assert.equal(got, want, `${what}: at ${x},${y}`);
         seen.add(String(want).split(":")[0]);
@@ -3140,8 +3144,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     // The two corner controls (the merge, contract ~20:00): the nesting's at the bottom left, the zoom's at the bottom
     // right, never over each other, inside the canvas. A narrower canvas drops their parts in one order (the zoom's
     // figure, the nesting's figure, the nesting control, − and +, then Fit); a short one drops a control under 2.5
-    // of it tall. Their keys stay.
-    const w = await world({ pics: [FAM] });
+    // of it tall. Their keys stay. ((FP1) The Inspector folded: the canvas's own corners.)
+    const w = await world({ pics: [FAM], shared: { "comet.insp.layout": { shown: false } } });
     const m = w.monitor(), { CORNERS, corners } = w.mod.canvas, look = w.mod.look;
     const kinds = (t, id) => { const c = w.byId(id, t); return c ? c.kidsResolved.map(k => S.idOf(k)) : null; };
     const ZOOM = { wide: ["zoom-out", "zoom-level", "zoom-in", null, "zoom-fit"], small: ["zoom-out", "zoom-in", "zoom-fit"], fit: ["zoom-fit"] };
@@ -3208,7 +3212,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   TAGS.procs = TAGS.files.filter(f => !f.folder).map((f, i) => ({ ...like, id: `${9100 + i}@${TAGS.at - 9000}`, pid: 9100 + i, name: `a-long-process-name-${i}`,
     at: f.path, trail: [[f.path, TAGS.at - 900]], running: true, ended: null, count: 1 }));
   TAGS.alerts = [];
-  const w = await world({ spaces: [riftSpace({ id: TAGS.space.id })], pics: [TAGS], size: [2600, 900] });
+  // ((FP1) The Inspector folded: the map's room is the whole canvas.)
+  const w = await world({ spaces: [riftSpace({ id: TAGS.space.id })], pics: [TAGS], size: [2600, 900], shared: { "comet.insp.layout": { shown: false } } });
   for (const width of [600, 790, 980, 1160, 1350, 1540]) {
     w.fire(w.byId("map-scroll"), "on_size_change", { width, height: 3000 });
     w.fire(w.byId("comet-map"), "on_size_change", { width, height: 3000 });
@@ -4082,7 +4087,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // the owner, it stays as he left it; his Fit (0) fits it again, and keeps it fitted.
   const w = await world({ pics: [FAM], view: "fit", claim: true });
   const m = w.monitor(), cv = m.canvas, { fitView } = w.mod.canvas;
-  const fits = what => { const f = fitView(m.L, cv.w, cv.h); assert(near(cv.v.z, f.z, 1e-9) && near(cv.v.x, f.x, 1e-6) && near(cv.v.y, f.y, 1e-6), `${what}: fitted (${cv.v.z} vs ${f.z})`); };
+  // ((FP1) In the free part beside the floating Inspector: canvas.js fitIn.)
+  const fits = what => { const f = cv.fitIn(m.L); assert(near(cv.v.z, f.z, 1e-9) && near(cv.v.x, f.x, 1e-6) && near(cv.v.y, f.y, 1e-6), `${what}: fitted (${cv.v.z} vs ${f.z})`); };
   fits("the first map");
   await w.resize(2000, 1300);
   fits("a resize");
@@ -4143,7 +4149,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
 }
 {
   // A part of the zoom control under the pointer that a narrower map takes away (its figure) lets go of its words.
-  const w = await world({ pics: [FAM], claim: true });
+  // ((FP1) The Inspector folded: the canvas's own corner.)
+  const w = await world({ pics: [FAM], claim: true, shared: { "comet.insp.layout": { shown: false } } });
   const m = w.monitor();
   w.fire(w.canvasNode(), "on_size_change", { width: 500, height: 600 });
   w.fire(w.byId("comet-map"), "on_size_change", { width: 500, height: 600 });
@@ -6869,17 +6876,18 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   assert(near(Dr.listDotX(2), (1.5 + 20 + 6 + 2 * 14 + 6) * U, 1e-9), "a row's dot, two deep");
   const D = m.D, plan = m.linesDrawn;
   assert(plan && plan.length === strokes().length && plan.length === D.procs.filter(p => m.L.circles.some(c => c.id === p.id) || m.L.strip?.circles.some(c => c.id === p.id)).length, `a line for each row with its comet on screen (${plan?.length})`);
-  const ix = EDGE + cv.w + 16 * U;
+  // ((FP1) The lines' layer over the map (its 0, 0), the Inspector floating at its place.)
+  const P = m.panelAt(), ix = P.x;
   D.procs.slice(0, D.max).forEach((p, i) => {
     assert(near(opv(w.byId(`insp-proc:${p.id}`), "h"), Dr.LIST_ROW, 1e-9), "each row as tall as the lines count it");
     const l = plan.find(x => x.id === p.id), c = m.L.circles.find(x => x.id === p.id);
     if (!l || !c) return;
-    assert(near(l.s.y, 16 * U + Dr.listRowY(i), 1e-6) && near(l.s.x, ix + Dr.listDotX(p.depth) - 7 * U, 1e-6), `${p.name}: from its row's dot`);
-    const hx = EDGE + (c.x - cv.v.x) * cv.v.z, hy = 16 * U + (c.y - cv.v.y) * cv.v.z;
-    const inView = hx >= EDGE && hx <= EDGE + cv.w && hy >= 16 * U && hy <= 16 * U + cv.h;
+    assert(near(l.s.y, P.y + Dr.listRowY(i), 1e-6) && near(l.s.x, ix + Dr.listDotX(p.depth) - 7 * U, 1e-6), `${p.name}: from its row's dot`);
+    const hx = (c.x - cv.v.x) * cv.v.z, hy = (c.y - cv.v.y) * cv.v.z;
+    const inView = hx >= 0 && hx <= cv.w && hy >= 0 && hy <= cv.h && !(hx >= P.x && hx <= P.x + P.w && hy >= P.y && hy <= P.y + P.h);
     // (Merge 2: a head as drawn, A2a's headQ: far out the smallest keep 8 px across, the bigger their size over them.)
     if (inView) assert(!l.out && Math.hypot(l.e.x - hx, l.e.y - hy) <= (c.r * Math.max(cv.v.z, 8 / (2 * Math.min(c.r, 6 * U))) + 2 * U) + 1e-6, `${p.name}: to its head`);
-    else assert(l.out && l.e.x >= EDGE && l.e.x <= EDGE + cv.w && l.e.y >= 16 * U && l.e.y <= 16 * U + cv.h, `${p.name}: out of view, to the map's edge`);
+    else assert(l.out && l.e.x >= 0 && l.e.x <= cv.w && l.e.y >= 0 && l.e.y <= cv.h, `${p.name}: out of view, to the map's edge`);
     assert.equal(l.color, c.dim ? w.mod.look.DIM : c.color, `${p.name}: in its hue`);
   });
   const st = strokes();
@@ -6894,7 +6902,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     for (const l of far) {
       const c = m.L.circles.find(x => x.id === l.id);
       if (!c) continue;
-      const hx = EDGE + (c.x - cv.v.x) * cv.v.z, hy = 16 * U + (c.y - cv.v.y) * cv.v.z, drawn = c.r * Math.max(cv.v.z, 8 / (2 * Math.min(c.r, 6 * U)));
+      const hx = (c.x - cv.v.x) * cv.v.z, hy = (c.y - cv.v.y) * cv.v.z, drawn = c.r * Math.max(cv.v.z, 8 / (2 * Math.min(c.r, 6 * U)));
       const d = Math.hypot(l.e.x - hx, l.e.y - hy);
       assert(d >= drawn - 1e-6 && d <= drawn + 2 * U + 1e-6, `far out (${cv.v.z.toFixed(2)}): ${c.name?.text ?? c.id}'s line stops at its head's edge as drawn (${d.toFixed(2)} from its middle, the head ${drawn.toFixed(2)})`);
       gens.add(c.gen);
@@ -6910,8 +6918,8 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   const after = m.linesDrawn;
   assert(after && after.some(l => l.out) && points().length === after.filter(l => l.out).length, `moved: the comets out of view pointed at from the map's edge (${after?.filter(l => l.out).length} of ${after?.length})`);
   for (const l of after.filter(x => x.out)) {
-    assert(l.e.x >= EDGE && l.e.x <= EDGE + cv.w && l.e.y >= 16 * U && l.e.y <= 16 * U + cv.h, "the end on the map's edge, inside it");
-    const c = m.L.circles.find(x => x.id === l.id), hx = EDGE + (c.x - cv.v.x) * cv.v.z, hy = 16 * U + (c.y - cv.v.y) * cv.v.z;
+    assert(l.e.x >= 0 && l.e.x <= cv.w && l.e.y >= 0 && l.e.y <= cv.h, "the end on the map's edge, inside it");
+    const c = m.L.circles.find(x => x.id === l.id), hx = (c.x - cv.v.x) * cv.v.z, hy = (c.y - cv.v.y) * cv.v.z;
     assert((hx - l.e.x) * l.out.x + (hy - l.e.y) * l.out.y > 0, "the point toward its head");
   }
   cv.set(v0, null);
@@ -7094,7 +7102,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   const m = w.monitor(), cv = m.canvas, V = w.mod.view;
   const push = async (edit, ms = 0) => { if (ms) await w.frame(ms); w.core.push(series((p, P) => { busier(P("cargo"), 40); edit?.(p, P); })); return w.frame(); };
   const idOf = n => m.L.circles.find(c => c.pr?.name === n)?.id, cOf = id => m.L.circles.find(c => c.id === id);
-  const W = () => cv.w - cv.inspCut(), scr = c => ({ x: (c.x - cv.v.x) * cv.v.z, y: (c.y - cv.v.y) * cv.v.z });
+  const W = () => cv.free().w, scr = c => ({ x: (c.x - cv.v.x) * cv.v.z, y: (c.y - cv.v.y) * cv.v.z });
   const mid = c => near(scr(c).x, W() / 2, 1) && near(scr(c).y, cv.h / 2, 1);
   const put = (id, fx, fy, z = cv.v.z) => { const c = cOf(id); return setView(w, { x: c.x - fx * W() / z, y: c.y - fy * cv.h / z, z }); };
   const springs = () => (w.byId("map-world")?.ops ?? []).filter(o => o[0] === "spring").map(o => [o[1], o[2]]);
@@ -7220,7 +7228,8 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   await F(); await w.key("escape"); await w.key("escape"); await w.frame(600);
   assert(!m.sel && cv.aim, "(no pick: the busiest followed)");
   await put(cv.aim, 0.6, 0.4, 3); await w.frame(600); v0 = { ...cv.v };
-  const r0 = { x0: cv.v.x, y0: cv.v.y, x1: cv.v.x + cv.w / cv.v.z, y1: cv.v.y + cv.h / cv.v.z };
+  // ((FP1) What's in view: the free part beside the floating Inspector.)
+  const r0 = { x0: cv.v.x, y0: cv.v.y, x1: cv.v.x + cv.free().w / cv.v.z, y1: cv.v.y + cv.h / cv.v.z };
   const far = m.L.order.find(b => b.kind === "file" && (b.x > r0.x1 || b.x + b.w < r0.x0 || b.y > r0.y1 || b.y + b.h < r0.y0));
   assert(far, "(a box out of view)");
   // (As j picks: select with reveal, main.js step.)
@@ -7259,7 +7268,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   const push = async edit => { w.core.push(series((p, P) => { busier(P("cargo"), 40); edit?.(p, P); })); await w.frame(); return w.frame(10); };
   const idOf = n => m.L.circles.find(c => c.pr?.name === n)?.id, cOf = id => m.L.circles.find(c => c.id === id), nameOf = id => cOf(id)?.pr?.name;
   const onMap = () => m.L.circles.filter(c => !c.dim).map(c => c.id);
-  const W = () => cv.w - cv.inspCut();
+  const W = () => cv.free().w;
   const put = (id, fx, fy, z = cv.v.z) => { const c = cOf(id); return setView(w, { x: c.x - fx * W() / z, y: c.y - fy * cv.h / z, z }); };
   const CARGO = idOf("cargo");
   const refollow = async () => { ev(cx => cv.setFollow(false, cx)); ev(cx => cv.setFollow(true, cx)); await w.frame(100); assert.equal(cv.aim, CARGO, "(following cargo, the busiest)"); };
@@ -7277,7 +7286,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   await push();
   const to = { ...cv.goal() }, c = cOf(CARGO), z = cv.v.z;
   assert(cv.glide && (to.x !== v0.x || to.y !== v0.y), "(the view glides to bring cargo back to the middle)");
-  const head = v => ({ x: w.mod.look.EDGE + (c.x - v.x) * z, y: w.mod.look.GAP + (c.y - v.y) * z }), d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  const head = v => ({ x: (c.x - v.x) * z, y: (c.y - v.y) * z }), d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
   const edge = (c.r ?? 8 * U) * w.mod.draw.headQ(c.r ?? 8 * U, Math.max(z, w.mod.canvas.KMIN)) + 2 * U;
   let steps = 0, mids = 0;
   for (let i = 0; i < 80 && cv.glide; i++) {
@@ -7403,7 +7412,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   const w2 = await world({ pics: [series((_p, P) => busier(P("cargo"), 40))], shared: { [VKEY]: { z: 2, follow: true } } });
   await w2.frame(600);
   const c2 = w2.monitor().canvas, cargo = w2.monitor().L.circles.find(c => c.pr?.name === "cargo");
-  const sx = (cargo.x - c2.v.x) * c2.v.z, sy = (cargo.y - c2.v.y) * c2.v.z, W2 = c2.w - c2.inspCut();
+  const sx = (cargo.x - c2.v.x) * c2.v.z, sy = (cargo.y - c2.v.y) * c2.v.z, W2 = c2.free().w;
   assert(c2.followOn && c2.v.z === 2 && near(sx, W2 / 2, 1) && near(sy, c2.h / 2, 1), `{z: 2, follow: true} read back: following at 200%, cargo in the middle (z ${c2.v.z}, ${sx.toFixed(0)}, ${sy.toFixed(0)} in ${W2} x ${c2.h})`);
   noErrors(w2);
   pass("(merge 3) follow's kept view: following, 12 pictures with cargo moving at 200% write nothing (the view's place is the comet's); F keeps {z, follow: true}, the owner's zoom its zoom, follow off the whole view; {z, follow: true} reads back as following at that zoom");
@@ -7748,7 +7757,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await move2(RID, 6);
   assert(c2.followOn && nm(c2.aim) === "cargo", `rift again: following cargo (${nm(c2.aim)})`);
   // (The view keeps up: cargo put at 90% across, the next picture brings it back to the middle.)
-  const W2 = () => c2.w - c2.inspCut(), cargo = () => m2.L.circles.find(c => c.pr?.name === "cargo");
+  const W2 = () => c2.free().w, cargo = () => m2.L.circles.find(c => c.pr?.name === "cargo");
   S.call(w2.root, "event", cx => c2.set({ x: cargo().x - 0.9 * W2() / c2.v.z, y: cargo().y - 0.5 * c2.h / c2.v.z, z: c2.v.z }, cx, true));
   const v0 = { ...c2.v };
   w2.core.push(busy()); await w2.frame(); await w2.frame(600);
@@ -8857,14 +8866,16 @@ const U1 = {};
 {
   const bez = (l, t) => ({ x: (1 - t) ** 2 * l.s.x + 2 * t * (1 - t) * l.c.x + t * t * l.e.x, y: (1 - t) ** 2 * l.s.y + 2 * t * (1 - t) * l.c.y + t * t * l.e.y });
   const offChecks = async (w, m, form) => {
-    const cv = m.canvas, v0 = { ...cv.v }, pane = form === "pane", ox = pane ? 0 : w.mod.look.EDGE, oy = pane ? 0 : 16 * U, inset = 8 * U, said = { n: 0, edges: new Set() };
+    const cv = m.canvas, v0 = { ...cv.v }, pane = form === "pane", ox = 0, oy = 0, inset = 8 * U, said = { n: 0, edges: new Set() };
     for (const [fx, fy] of [[-0.9, 1.2], [0, 1.2], [-0.9, 0], [-0.9, -1.2], [0.9, 0.3]]) {
       cv.set({ x: v0.x + cv.w / v0.z * fx, y: v0.y + cv.h / v0.z * fy, z: v0.z }, null);
       await w.frame();
-      const x0 = ox, y0 = oy, y1 = oy + cv.h, x1 = pane ? cv.w - m.paneInspW() : ox + cv.w, v = cv.v;
+      const x0 = ox, y0 = oy, y1 = oy + cv.h, x1 = cv.free().x + cv.free().w, v = cv.v;
       for (const l of (m.linesDrawn ?? []).filter(l => l.out)) {
         said.n++;
         const c = m.L.circles.find(x => x.id === l.id), h = { x: ox + (c.x - v.x) * v.z, y: oy + (c.y - v.y) * v.z };
+        // ((FP1) A head under the floating Inspector: to its edge, the point toward it.)
+        if (h.x >= x1 && h.x <= cv.w && h.y >= y0 && h.y <= y1) { assert(near(l.e.x, x1 - inset, 1e-6) && l.out.x > 0, `${form}: ${l.id} under the Inspector: to its edge`); said.edges.add("under"); continue; }
         const top = near(l.e.y, y0 + inset, 1e-6), bottom = near(l.e.y, y1 - inset, 1e-6), left = near(l.e.x, x0 + inset, 1e-6);
         assert(top || bottom || left, `${form} (${fx}, ${fy}): ${l.id}'s end on the map's top, bottom or left (${l.e.x.toFixed(1)}, ${l.e.y.toFixed(1)}; the Inspector's side at ${x1.toFixed(1)})`);
         // (The nearest of the three to the head.)
@@ -8907,122 +8918,6 @@ const U1 = {};
   assert(pn.n >= 6 && pn.edges.has("top"), `a pane: lines out of view checked (${pn.n}, ${[...pn.edges]})`);
   noErrors(p);
   pass(`(U1) the lines in both forms: a pane's drawn over its Inspector, out of each row's dot leftward across its left padding; a line to a head out of view ends on the map's top, bottom or left, the one nearest the head (${lay.n} in the layout, ${pn.n} in a pane, over five views), its point toward the head, and never runs along the Inspector's edge (within 20 px of its side, within 50 px of its row's height)`);
-}
-
-// ---- (U1) the Inspector resizes (the owner: "inspector is not resizable") and folds (his "inspector should have a toggle
-// ---- to toggle it"): its left edge drags it wider or narrower in both forms, within 260 px and 60% of the monitor's width
-// ---- (the layout's map keeps its least), kept per form in shared comet.insp.<form> = {shown, w}; a double-click on the
-// ---- edge gives the default width back; a chevron on its left edge folds it away, a tab at the map's right edge brings
-// ---- it back; cues on them, words on the hint line ----
-{
-  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), Dr = w.mod.draw, L = w.mod.look;
-  await w.frame();
-  const w0 = m.inspW(), hint = () => [text(w.byId("hint-text")), text(w.byId("comet-hint"))].join(" | ");
-  const edge = w.byId("insp-edge");
-  assert(edge && has(edge, "cursor_col_resize") && opv(edge, "left") === 0 && has(edge, "h_full") && !text(edge), "its left edge: a strip with the resize cursor, no words");
-  await w.hover("insp-edge");
-  assert(/drag it to make the Inspector wider or narrower/.test(hint()) && /double-click\s+its default width/.test(hint()), `the hint line says what the edge does (${hint()})`);
-  await w.hover("insp-edge", false);
-  // A drag: the width follows the pointer (the Inspector is on the right: left is wider), (F3) the copy's as it goes,
-  // written once at the release.
-  assert(!w.byId("comet-inspector").handlers.on_window_mouse_move, "no window observers before a press");
-  await w.press("insp-edge");
-  const drag = async x => { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x }, pressed_button: "left", modifiers: {} }); await w.frame(); };
-  // (w.press sends x 0: the drag starts there.)
-  await drag(-100);
-  assert(m.inspW() === Math.round(w0 + 100) && !("w" in (w.h.shared.get("comet.insp.layout") ?? {})), "100 px left: 100 px wider, the copy's while the drag goes on (nothing written yet)");
-  assert.equal(opv(w.byId("comet-insp"), "w"), m.inspW(), "the Inspector drawn at it");
-  assert(near(m.inspW(), w0 + 100, 0.5), `as wide as dragged (${m.inspW()})`);
-  // The map follows (Herdr tells the map's new size), and the lines from the rows with it.
-  await w.resize(1800, 1100);
-  const cv = m.canvas;
-  assert(near(cv.w, 1800 - m.inspW() - 2 * L.EDGE - L.GAP, 0.6), `the map narrower by as much (${cv.w})`);
-  const l0 = m.linesDrawn?.[0], r0 = m.D.procs.findIndex(p => p.id === l0?.id);
-  assert(l0 && near(l0.s.x, L.EDGE + cv.w + L.GAP + Dr.listDotX(m.D.procs[r0].depth) - 7 * U, 1e-6), "the lines leave the rows where they are now");
-  // Its bounds: 60% of the monitor's width at most (here the map's least isn't the limit), 260 px at least.
-  await drag(-5000);
-  assert.equal(m.inspW(), Math.round(1800 * 0.6), `60% of the monitor's width at most (${m.inspW()})`);
-  await drag(5000);
-  assert.equal(m.inspW(), 260, `260 px at least (${m.inspW()})`);
-  // (Narrow: the map keeps its least before 60%.)
-  const b = (W => { const was = m.winW; m.winW = W; const r = m.inspBounds(); m.winW = was; return r; })(900);
-  assert.equal(b.hi, 900 - L.MAP_MIN - 3 * L.EDGE, `900 px wide: the map keeps its ${L.MAP_MIN} px (${b.hi})`);
-  // The release: the window's moves left alone again; a move with no button held ends it too.
-  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 5000 } });
-  await w.frame();
-  assert(!m.edge && !w.byId("comet-inspector").handlers.on_window_mouse_move, "the release ends the drag");
-  assert.equal(w.h.shared.get("comet.insp.layout")?.w, 260, "the release writes the width the drag left in comet.insp.layout's w");
-  await w.press("insp-edge");
-  w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -50 }, modifiers: {} });
-  await w.frame();
-  assert(!m.edge && m.inspW() === 260, "a move with no button held ends it, the width as it was");
-  // A double-click on the edge: the default width back, the key gone (no old shape kept).
-  await w.click("insp-edge", 2);
-  assert(near(m.inspW(), w0, 1e-9) && !("w" in (w.h.shared.get("comet.insp.layout") ?? {})) && w.h.shared.get("comet.insp.layout")?.shown !== false, "a double-click: the default width");
-  assert(/default width/.test(hint()), `said (${hint()})`);
-  // Kept for the next copy of the form; the old boolean shape is no shape at all (the layout's shown, as when absent).
-  const w2 = await world({ pics: [FAM], claim: false, shared: { "comet.insp.layout": { shown: true, w: 600 } } });
-  assert.equal(w2.monitor().inspW(), 600, "the next copy: as wide as it was left");
-  assert.equal(opv(w2.byId("comet-insp"), "w"), 600, "drawn so");
-  noErrors(w2);
-  const w3 = await world({ pics: [FAM], claim: false, shared: { "comet.insp.layout": false } });
-  assert(w3.byId("comet-insp") && near(w3.monitor().inspW(), w0, 1e-9), "an old true/false is read as nothing set");
-  noErrors(w3);
-  // The chevron on its left edge, level with its title: folds it away; the tab at the map's right edge brings it back.
-  const w4 = await world({ pics: [FAM], claim: false }), m4 = w4.monitor();
-  await w4.frame();
-  const fold = w4.byId("insp-fold");
-  assert(fold && opv(fold, "left") === 0 && near(opv(fold, "top"), Dr.FOLD_TOP, 1e-9) && !text(fold) && fold.kids.some(k => k?.kind === "svg"), "a chevron on its left edge: a cue, no words");
-  assert(!w4.byId("insp-tab"), "no tab while it shows");
-  await w4.hover("insp-fold");
-  assert(/Fold the Inspector away/.test(text(w4.byId("hint-text"))), `the hint line says it (${text(w4.byId("hint-text"))})`);
-  await w4.click("insp-fold");
-  assert(!w4.byId("comet-insp") && w4.h.shared.get("comet.insp.layout")?.shown === false, "the chevron folds it away (the map takes its room)");
-  const tab = w4.byId("insp-tab"), mapKids = w4.byId("comet-map").kidsResolved;
-  assert(tab && mapKids.includes(tab) && opv(tab, "right") === 0 && !text(tab) && tab.kids.some(k => k?.kind === "svg"), "folded: a tab at the map's right edge, a cue, no words");
-  await w4.hover("insp-tab");
-  assert(/Bring the Inspector back out/.test(text(w4.byId("hint-text"))), "its words on the hint line");
-  // (A second's tick keeps the tab's words: its hover isn't dropped with the Inspector's.)
-  await w4.frame(1000);
-  assert(/Bring the Inspector back out/.test(text(w4.byId("hint-text"))), "kept over the clock's tick");
-  await w4.click("insp-tab");
-  assert(w4.byId("comet-insp") && !w4.byId("insp-tab") && w4.h.shared.get("comet.insp.layout")?.shown === true, "the tab brings it back");
-  await w4.key("i", { key_char: "i" });
-  assert(!w4.byId("comet-insp") && w4.byId("insp-tab"), "i still folds it");
-  await w4.click("top-insp");
-  assert(w4.byId("comet-insp"), "and the top bar's button still brings it");
-  noErrors(w4);
-  // A pane: its Inspector over the map drags and folds too, its width its own (the layout's apart).
-  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
-    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.layout": { shown: true, w: 700 } } });
-  const pm = p.monitor();
-  assert(p.byId("insp-tab") && !p.byId("comet-insp"), "a pane's hidden at first: its tab at the map's right edge");
-  await p.click("insp-tab");
-  const pw0 = pm.paneInspW();
-  assert(p.byId("comet-insp") && near(pw0, Math.min(L.INSP_W, pm.mapW), 1e-9), `shown, at its own default width (${pw0}), not the layout's 700`);
-  await p.press("insp-edge");
-  // ((U1) A pane under PANE_SIDE, 710 px: 60% of it is under the default width, so 80 px narrower.)
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 80 }, pressed_button: "left", modifiers: {} });
-  await p.frame();
-  assert(near(pm.paneInspW(), Math.round(pw0 - 80), 1e-9) && !("w" in (p.h.shared.get("comet.insp.pane") ?? {})) && p.h.shared.get("comet.insp.layout").w === 700, "a pane's drag: its own width (the copy's till the release), the layout's kept");
-  // (The corner controls drawn again for it: the zoom control left of the Inspector at its new width.)
-  assert(near(opv(p.byId("map-zoom"), "right"), 12 * U + pm.paneInspW(), 1e-9), `the zoom control drawn left of it at its new width (right ${opv(p.byId("map-zoom"), "right")})`);
-  assert.equal(opv(p.byId("comet-insp"), "w"), pm.paneInspW(), "drawn at it over the map");
-  assert(near(pm.canvas.inspCut(), pm.paneInspW(), 1e-9), "the corner controls share what it leaves of the map");
-  const left = pm.canvas.w - pm.paneInspW(), l1 = pm.linesDrawn?.[0], i1 = pm.D.procs.findIndex(r => r.id === l1?.id);
-  assert(l1 && near(l1.s.x, left + Dr.listDotX(pm.D.procs[i1].depth) - 7 * U, 1e-6), "its lines leave the rows where they are now");
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -5000 }, pressed_button: "left", modifiers: {} });
-  await p.frame();
-  assert(near(pm.paneInspW(), Math.min(pm.winW * 0.6, pm.mapW), 0.5), `a pane's at most 60% of the monitor's width and the map (${pm.paneInspW()})`);
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0 } });
-  await p.frame();
-  assert(near(p.h.shared.get("comet.insp.pane")?.w, pm.paneInspW(), 1e-9) && p.h.shared.get("comet.insp.layout").w === 700, "the release writes the pane's own width");
-  await p.click("insp-fold");
-  assert(!p.byId("comet-insp") && p.byId("insp-tab") && p.h.shared.get("comet.insp.pane")?.shown === false, "a pane's chevron folds it away");
-  noErrors(p);
-  pass(`(U1) the Inspector resizes and folds: its left edge drags it in both forms (the width kept in comet.insp.<form>'s w as it goes, ${w0} px by default in the layout, 260 px at least, 60% of the monitor's width at most, the layout's map its ${L.MAP_MIN} px), the map and the lines following; a double-click on the edge gives the default width back; a chevron on its left edge folds it away and a tab at the map's right edge brings it back (i and the top bar's button too); words only on the hint line`);
 }
 
 // ---- (U1) thick tails (the owner: "only some comets have thick trails like the mockup-comets png others are still
@@ -9107,9 +9002,9 @@ const U1 = {};
 {
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const check = (m, w, pr, form) => {
-    const R = m.rowNamesDrawn, cv = m.canvas, pane = form === "pane", ox = pane ? 0 : w.mod.look.EDGE, oy = pane ? 0 : 16 * U;
+    const R = m.rowNamesDrawn, cv = m.canvas, pane = form === "pane", ox = 0, oy = 0;
     assert(R && R.placed.length >= 1 && R.placed.length <= 30, `${form}: names drawn (${R?.placed.length})`);
-    const x1 = pane ? cv.w - m.paneInspW() : ox + cv.w;
+    const x1 = cv.free().x + cv.free().w;
     for (const [i, a] of R.placed.entries()) {
       for (const b of R.placed.slice(i + 1)) assert(!overlap(a, b), `${form}: ${a.id} and ${b.id} don't cover each other`);
       assert(a.x >= ox && a.x + a.w <= x1 + 1e-6 && a.y >= oy && a.y + a.h <= oy + cv.h + 1e-6, `${form}: ${a.id} inside the map's part on screen`);
@@ -9481,64 +9376,6 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(PS) a docked pane shows its own space: the layout the marked space, each pane the space it sits in, with that space's picture, place and filters; a pane whose space isn't on screen asks nothing, not even open, and catches up at once when shown; @ in a pane shows another space in it alone (its record's point; the mark and the other views stay) and @ with the space it sits in brings it back; | moves a pane to another space, which it then shows, unless @ pointed it elsewhere (its point goes with it); tracking applies to the views of the tracked terminal's space alone, a pane's move clears nothing, a mark moved elsewhere clears it; the layout's Q closes the marked space and only the panes showing it; a space no view shows any more (a pane pointed or moved away, or gone) closed in the engine, one a pane or the mark still shows kept open, also when the mark moves away from it");
 }
 
-// ---- (U1) a wide docked pane shows the Inspector beside the map (item 15): a pane PANE_SIDE (720 px) wide or more lays it
-// ---- out beside the map as the layout does, with its lines from the rows; a narrower one keeps it hidden until a click
-// ---- or i, then over the map's right side; the owner's choice (i, the chevron, the width dragged) kept per form ----
-{
-  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const paneWorld = (size, shared = {}) => world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, ...shared } });
-  const p = await paneWorld([1240, 900]), pm = p.monitor(), Lk = p.mod.look, Dr = p.mod.draw;
-  await p.frame();
-  assert.equal(Lk.PANE_SIDE, 720, "the width that lays it beside: 720 px");
-  // Beside the map, as the layout's: in the pane's body after the map's column, the map narrower by it.
-  const body = p.byId("comet-body"), kids = body.kidsResolved.map(n => S.idOf(n));
-  assert(pm.paneWide() && pm.inspShown() && !pm.paneInsp() && kids.indexOf("comet-insp") > kids.indexOf("comet-mapcol") && kids.includes("comet-insp"), `1,240 px: shown beside the map at first (${kids})`);
-  assert(!sub(p.byId("comet-map")).some(n => S.idOf(n) === "comet-insp"), "not over the map");
-  assert(near(opv(p.byId("comet-insp"), "w"), pm.inspW(), 1e-9) && near(pm.canvas.w, 1240 - pm.inspW() - 2 * Lk.PANE_EDGE - Lk.GAP, 0.6), `the map narrower by it (${pm.canvas.w}, the Inspector ${pm.inspW()})`);
-  assert(!p.byId("insp-close") && p.byId("insp-edge") && p.byId("insp-fold"), "no close button (it's laid out, not over the map); its edge and chevron");
-  // Its lines from the rows, over the body as the layout's (the map at the pane's edge).
-  const l0 = pm.linesDrawn?.[0], i0 = pm.D.procs.findIndex(r => r.id === l0?.id);
-  assert(l0 && near(l0.s.x, Lk.PANE_EDGE + pm.canvas.w + Lk.GAP + Dr.listDotX(pm.D.procs[i0].depth) - 7 * U, 1e-6) && kids.includes("insp-lines"), "its lines leave the rows' dots, in the body");
-  // The corner controls have the whole canvas (nothing over it).
-  assert(near(pm.canvas.inspCut(), 0, 1e-9) && near(opv(p.byId("map-zoom"), "right"), 12 * U, 1e-9), "the corner controls at the canvas's own corner");
-  // Esc doesn't hide it (as the layout's); a click on a box picks it there.
-  await p.click("file:src/a.rs");
-  assert(pm.sel === "file:src/a.rs" && p.byId("comet-insp"), "a click shows the box in it");
-  await p.key("escape");
-  assert(p.byId("comet-insp") && !pm.sel, "Esc clears the pick, the Inspector stays");
-  // The owner's choice kept: dragged wider, folded, and the next copy as he left it.
-  await p.press("insp-edge");
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -60 }, pressed_button: "left", modifiers: {} });
-  await p.frame();
-  const wd = pm.inspW();
-  assert(near(wd, Math.round(Math.max(180 * U, Math.min(Lk.INSP_W, 1240 * 0.28, 1240 - Lk.MAP_MIN - 2 * Lk.PANE_EDGE - Lk.GAP)) + 60), 1e-9), `dragged 60 px wider (${wd})`);
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0 } });
-  await p.frame();
-  assert(p.h.shared.get("comet.insp.pane")?.w === wd, `kept in comet.insp.pane at the release (${wd})`);
-  await p.click("insp-fold");
-  assert(!p.byId("comet-insp") && p.byId("insp-tab") && p.h.shared.get("comet.insp.pane")?.shown === false && !pm.linesDrawn, "the chevron folds it away, kept; no lines");
-  noErrors(p);
-  const q = await paneWorld([1240, 900], { "comet.insp.pane": { shown: false, w: wd } }), qm = q.monitor();
-  await q.frame();
-  assert(!q.byId("comet-insp") && q.byId("insp-tab"), "the next copy: folded, as he left it");
-  await q.click("insp-tab");
-  assert(q.byId("comet-insp") && near(qm.inspW(), wd, 1e-9), "brought back at the width he dragged");
-  noErrors(q);
-  // Narrower than 720: hidden until a click, then over the map's right side, as before.
-  const n = await paneWorld([700, 900]), nm = n.monitor();
-  await n.frame();
-  assert(!nm.paneWide() && !n.byId("comet-insp") && n.byId("insp-tab"), "700 px: hidden at first");
-  await n.click("file:src/a.rs");
-  assert(nm.paneInsp() && sub(n.byId("comet-map")).some(x => S.idOf(x) === "comet-insp") && n.byId("insp-close"), "a click: over the map's right side, with its close button");
-  // Wider (Herdr's new size): beside the map, then narrower again: over it.
-  await n.resize(1300, 900);
-  assert(nm.paneWide() && !nm.paneInsp() && n.byId("comet-body").kidsResolved.some(x => S.idOf(x) === "comet-insp") && !n.byId("insp-close"), "1,300 px: beside the map");
-  await n.resize(700, 900);
-  assert(nm.paneInsp() && sub(n.byId("comet-map")).some(x => S.idOf(x) === "comet-insp"), "700 px again: over the map");
-  noErrors(n);
-  pass(`(U1) a wide docked pane shows the Inspector beside the map: ${Lk.PANE_SIDE} px or more lays it out beside it (the map narrower by it, its lines from the rows over the body, the corner controls the whole canvas's, no close button, Esc clearing the pick only), narrower hides it until a click and brings it over the map; the owner's fold and width kept in comet.insp.pane; a resize across ${Lk.PANE_SIDE} px moves it between the two`);
-}
 // ---- (U1b) a drag's end draws the Inspector's lines (LAG's gap): none were drawn before a drag, a picture with a new
 // ---- alert taken during it makes some (hidden while the drag goes on), and the drag's end draws them, whether it ends
 // ---- by the window's release or by the click Herdr sends for it ----
@@ -9749,7 +9586,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   for (const iw of [260, null, 5000]) {
     const w = await at(iw), m = w.monitor(), cv = m.canvas, K = w.mod.canvas, LK = w.mod.look;
     await w.frame();
-    const L = m.L, cut = cv.inspCut(), W = cv.w - cut, name = iw === 260 ? "260 px" : iw === null ? "its default" : "60%";
+    const L = m.L, cut = cv.w - cv.free().w, W = cv.w - cut, name = iw === 260 ? "260 px" : iw === null ? "its default" : "60%";
     const want = iw === 260 ? 260 : iw === null ? Math.min(LK.INSP_W, m.mapW) : Math.min(m.winW * 0.6, m.mapW);
     assert(m.paneInsp() && near(cut, want, 0.5) && W > 100, `${name}: the Inspector over the map, ${want} px (${cut} of ${cv.w})`);
     const run = f => { S.call(w.root, "event", f); return w.frame(); };
@@ -9803,71 +9640,6 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass(`(F3) focus around the Inspector: a pane's Inspector over the map (${said.join(", ")}): Fit, + and - around the middle, a pick and a comet-list row's click brought into view, follow's middle zone and glide target, and the corner controls use the part of the map left of it at its width now`);
 }
 
-// ---- (F3) the Inspector's edge drag (review 7, finding 1): while the edge is dragged the width is the copy's, drawn at
-// ---- most once a frame; the layout's map area follows with the canvas alone resized (no layout per step) and pictures
-// ---- wait as during a drag of the map; the release writes shared comet.insp.<form> once and lays the map out once ----
-{
-  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas;
-  await w.frame();
-  let lays = 0, drawn = 0;
-  const relayout = m.relayout.bind(m), insp = m.insp, setProps = insp.set_props.bind(insp);
-  m.relayout = (...a) => { lays++; return relayout(...a); };
-  // (Each draw of the drag's width draws the Inspector's part again.)
-  insp.set_props = (...a) => { if (m.edge) drawn++; return setProps(...a); };
-  // (The map's parts: drawn again during it only past what the view built.)
-  let worlds = 0;
-  const world0 = m.mapPart.world, wsp = world0.set_props.bind(world0);
-  world0.set_props = (...a) => { if (m.edge) worlds++; return wsp(...a); };
-  const w0 = m.inspW(), L0 = m.L, seq0 = m.seq;
-  w.h.sharedWrites = [];
-  await w.press("insp-edge");
-  // 30 steps of 1 px, 8 ms apart (two a frame), each with the sizes Herdr then tells (the map's area narrower).
-  for (let i = 1; i <= 30; i++) {
-    w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -i }, pressed_button: "left", modifiers: {} });
-    await w.frame(8);
-    await w.resize(1800, 1100);
-    // (A picture comes in the middle of the drag: it waits.)
-    if (i === 15) { S.call(w.root, "event", cx => m.take(newerOf(JSON.parse(JSON.stringify(FAM))), cx)); await w.frame(); }
-  }
-  const writes = () => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout");
-  assert(m.edge && m.inspW() === Math.round(w0 + 30) && near(opv(w.byId("comet-insp"), "w"), m.inspW(), 1e-9), `the drag's width drawn (${m.inspW()}, drawn ${opv(w.byId("comet-insp"), "w")})`);
-  assert(near(cv.w, 1800 - m.inspW() - 2 * w.mod.look.EDGE - w.mod.look.GAP, 0.6), `the canvas resized with it (${cv.w})`);
-  assert.equal(writes().length, 0, "nothing shared written during the drag");
-  assert.equal(lays, 0, `no layout during the drag (${lays})`);
-  assert.equal(worlds, 0, `the canvas alone resized: the map's parts not drawn again within what the view built (${worlds})`);
-  assert(drawn >= 15 && drawn <= 17, `drawn at most once a frame: ${drawn} times for 30 steps over 240 ms`);
-  assert(m.L === L0 && m.held && m.seq === seq0 + 1000, "the picture that came during it waits (its number taken)");
-  assert(cv.busy(), "a gesture goes on (pictures wait)");
-  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: -30 } });
-  await w.frame();
-  assert(!m.edge && !cv.busy(), "the release ends it");
-  assert.deepEqual(writes().map(x => x[1]?.w), [Math.round(w0 + 30)], "one write, at the release, of the width it left");
-  assert.equal(lays, 1, `the map laid out once, at the release (${lays})`);
-  assert(!m.held && m.L !== L0, "the picture that waited taken");
-  noErrors(w);
-  // A pane's, over the map: one write, no layout (the map's area doesn't change).
-  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
-    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { shown: true, w: 320 } } });
-  const pm = p.monitor();
-  await p.frame();
-  let plays = 0;
-  const prl = pm.relayout.bind(pm);
-  pm.relayout = (...a) => { plays++; return prl(...a); };
-  const pw0 = pm.paneInspW();
-  p.h.sharedWrites = [];
-  await p.press("insp-edge");
-  for (let i = 1; i <= 20; i++) { p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 2 * i }, pressed_button: "left", modifiers: {} }); await p.frame(8); }
-  assert(near(pm.paneInspW(), pw0 - 40, 1e-9) && near(opv(p.byId("comet-insp"), "w"), pw0 - 40, 1e-9) && near(opv(p.byId("map-zoom"), "right"), 12 * U + pw0 - 40, 1e-9), `a pane's: its width and its corner controls drawn as it goes (${pw0} -> ${pm.paneInspW()}, drawn ${opv(p.byId("comet-insp"), "w")}, zoom right ${opv(p.byId("map-zoom"), "right")})`);
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 40 } });
-  await p.frame();
-  assert.deepEqual(p.h.sharedWrites.filter(x => x[0] === "comet.insp.pane").map(x => x[1]), [{ shown: true, w: 280 }], "a pane's: one write at the release");
-  assert.equal(plays, 0, "a pane's: no layout (its map's area is the same)");
-  noErrors(p);
-  pass(`(F3) the Inspector's edge drag: 30 steps drawn ${drawn} times (once a frame at most), the canvas alone resized, no layout and nothing shared written till the release, then one write and one layout; a picture coming meanwhile waits and is taken at the release; a pane's drag one write, no layout`);
-}
-
 // ---- (F3) a row's place on hover (the owner: "comets focus is focusing the file/folder right but when I hover on the list
 // ---- from the inspector. It should focus on the file/folder and prioritize that over the recent one"): the pointer resting
 // ---- ~250 ms on an Inspector row naming a place (a picked comet's file, a comet-list row's current file) brings it into
@@ -9900,11 +9672,11 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(cv.glide, "250 ms on it: the view glides");
   await w.frame(700);
   const at = mid(A);
-  assert(near(at.x, cv.w / 2, 0.5) && near(at.y, cv.h / 2, 0.5), `250 ms on it: ${A.id} brought to the middle of the map in view (${at.x}, ${at.y})`);
+  assert(near(at.x, cv.mid().x, 0.5) && near(at.y, cv.mid().y, 0.5), `250 ms on it: ${A.id} brought to the middle of the map in view (${at.x}, ${at.y})`);
   const ring = w.byId("map-light"), pill = w.byId("map-name");
   assert(ring && near(opv(ring, "left"), A.x * cv.v.z, 1e-6) && pill && text(pill).includes(A.name ?? w.mod.look.baseName(ra.slice(10))), `outlined, with its name pill (${pill && text(pill)})`);
   await w.hover(ra, false);
-  assert(cv.v.x !== v0.x && near(mid(A).x, cv.w / 2, 0.5) && !w.byId("map-light"), "the pointer gone from it: the view stays where it is, the outline goes");
+  assert(cv.v.x !== v0.x && near(mid(A).x, cv.mid().x, 0.5) && !w.byId("map-light"), "the pointer gone from it: the view stays where it is, the outline goes");
   await w.frame(1000);
   assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.view.")), [], "nothing of the view kept for it");
   // Inside the middle zone already, though not at its middle: a rest on its row moves nothing more.
@@ -9930,7 +9702,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame(200);
   await w.hover(rb);
   await w.frame(300); await w.frame(700);
-  assert(near(mid(B).x, cv.w / 2, 0.5), `following, a row's place first (${mid(B).x})`);
+  assert(near(mid(B).x, cv.mid().x, 0.5), `following, a row's place first (${mid(B).x})`);
   const head = { x: c.x, y: c.y };
   await run(cx => cv.set({ x: head.x - 0.95 * cv.w / cv.v.z, y: cv.v.y, z: cv.v.z }, cx, true));
   assert(!cv.chase(null), "the comet followed off the middle: follow doesn't pull the view back while the row is under the pointer");
@@ -9949,7 +9721,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await away(P);
   await w.hover(pf.id);
   await w.frame(300); await w.frame(700);
-  assert(near(mid(P).x, cv.w / 2, 0.5) && w.byId("map-light"), `a comet-list row's current file under the pointer: ${P.id} brought into view, outlined`);
+  assert(near(mid(P).x, cv.mid().x, 0.5) && w.byId("map-light"), `a comet-list row's current file under the pointer: ${P.id} brought into view, outlined`);
   assert(/the map shows it/.test(text(w.byId("hint-text"))), `its words on the hint line (${text(w.byId("hint-text"))})`);
   await w.hover(pf.id, false);
   noErrors(w);
@@ -10520,7 +10292,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame(600);
   const m = w.monitor(), cv = m.canvas, ev = f => S.call(w.root, "event", f), EDGE = w.mod.look.EDGE, GAP = w.mod.look.GAP;
   const push = async edit => { w.core.push(series((p, P) => { busier(P("cargo"), 40); edit?.(p, P); })); await w.frame(); };
-  const cargo = () => m.L.circles.find(c => c.pr?.name === "cargo"), W = () => cv.w - cv.inspCut();
+  const cargo = () => m.L.circles.find(c => c.pr?.name === "cargo"), W = () => cv.free().w;
   const put = fx => ev(cx => { const c = cargo(); cv.set({ x: c.x - fx * W() / cv.v.z, y: c.y - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true); });
   // (Herdr's spring for FOLLOW_SPRING, response 350 ms, damping 1: x(t) = to + (d + (u + w d) t) e^(-w t), w = 2 pi / 350.)
   const w0 = 2 * Math.PI / 350, at = (s, u, to, t) => to + ((s - to) + (u + w0 * (s - to)) * t) * Math.exp(-w0 * t);
@@ -10549,7 +10321,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const to = { ...cv.goal() }, t0 = cv.glide.at, c = cargo(), z = cv.v.z;
   assert(near((c.x - to.x) * z, W() / 2, 0.5) && near((c.y - to.y) * z, cv.h / 2, 0.5), "toward cargo in the middle");
   assert(!w.byId("map-world").ops.some(o => o[0] === "spring"), "no spring on the map's layer");
-  const head = v => ({ x: EDGE + (c.x - v.x) * z, y: GAP + (c.y - v.y) * z });
+  const head = v => ({ x: (c.x - v.x) * z, y: (c.y - v.y) * z });
   const edge = (c.r ?? 8 * U) * w.mod.draw.headQ(c.r ?? 8 * U, Math.max(z, w.mod.canvas.KMIN)) + 2 * U;
   // (A row's name's place in the layer: its pill's left less the layer's, the same at every step but where the room's
   // edge holds it; at the end, at rest, as drawn without a glide.)
@@ -10702,7 +10474,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     });
   };
   await w.frame();
-  const m = w.monitor(), Dr = w.mod.draw, STEP = Dr.LIST_STEP, oy = w.mod.look.GAP;
+  // ((FP1) The lines' layer over the map: its top at 0.)
+  const m = w.monitor(), Dr = w.mod.draw, STEP = Dr.LIST_STEP, oy = 0;
   const built = () => w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10));
   const inView = () => m.D.procs.map((p, i) => [p, i]).filter(([, i]) => Dr.listSeen(i, m.D.list));
   const wheel = async dy => { w.fire(w.byId("insp-list"), "on_scroll_wheel", { delta: { x: 0, y: dy }, touch_phase: "moved", modifiers: {} }); return w.frame(20); };
@@ -10728,7 +10501,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // The lines from the rows in view only, from where those rows are now.
   await wheel(4000 * 3);
   await wheel(-1234);
-  const W = m.D.list, ix = m.canvas.w + w.mod.look.EDGE + w.mod.look.GAP;
+  const W = m.D.list, ix = m.panelAt().x;
   const want = inView().filter(([p]) => m.L.circles.some(c => c.id === p.id)).map(([p]) => p.id);
   assert(W.top > 0 && m.linesDrawn && JSON.stringify(m.linesDrawn.map(l => l.id)) === JSON.stringify(want), `after a scroll the lines from the rows in view (${m.linesDrawn?.length} of ${want.length})`);
   for (const l of m.linesDrawn) { const i = m.D.procs.findIndex(p => p.id === l.id); assert(near(l.s.y, oy + Dr.listRowY(i) - W.top, 1e-9) && l.s.x > ix, `${l.id}: from its row's dot as it sits now`); }
@@ -10775,99 +10548,6 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   noErrors(w);
   assert.deepEqual(plainHovers(w.tree()), [], "every hovered part has an id");
   pass("(U2) every comet in a list that scrolls: 300 comets all listed (no \"+N more\"), the wheel over the list scrolls it (the map stays), only about a screen of rows built at any scroll, every comet reached, no further than the end; the lines from the rows in view only, from where they sit; a row's hover in view, ended when it's scrolled away; a comet coming in above keeps the rows in view (at the top the new one shows); another space starts at the top; its words on the hint line");
-}
-
-// ---- (U2) the Inspector's bottom edge (the owner: "inspector panel can be made shorter from the bottom too"): it drags the
-// ---- height as the left edge drags the width (the copy's during the drag, drawn at most once a frame, one write of
-// ---- comet.insp.<form> {shown, w, h} at the release); its head and three rows at the least, full height at the most; at
-// ---- full height beside the map as before, shorter over the map's top right corner with the map the whole width under
-// ---- it (laid out once at the release); focus centres on the part left of it ----
-{
-  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, L = w.mod.look, Dr = w.mod.draw;
-  await w.frame();
-  let lays = 0, drawn = 0;
-  const relayout = m.relayout.bind(m), side = m.side, sideProps = side.set_props.bind(side);
-  m.relayout = (...a) => { lays++; return relayout(...a); };
-  side.set_props = (...a) => { if (m.edge) drawn++; return sideProps(...a); };
-  const full = 1100 - L.TOP_H - L.HINT_H - 2 * L.GAP, mapFull = 1800 - 2 * L.EDGE, mapBeside = 1800 - m.inspW() - 2 * L.EDGE - L.GAP;
-  const parentOf = id => S.idOf(w.ancestors(w.byId(id))[0]);
-  // At full height: beside the map, as before.
-  assert(!m.inspShort() && parentOf("comet-insp") === "comet-body" && has(w.byId("comet-insp"), "h_full") && near(cv.w, mapBeside, 0.6), `full height: beside the map (${parentOf("comet-insp")}, the map ${cv.w})`);
-  const edge = w.byId("insp-bottom");
-  assert(edge && has(edge, "cursor_row_resize") && has(edge, "bottom") && has(edge, "w_full"), "its bottom edge: a strip along it with a cursor that says it drags");
-  await w.hover("insp-bottom");
-  const hint = () => [text(w.byId("hint-text")), text(w.byId("comet-hint"))].join(" | ");
-  assert(hint().includes("Drag: the Inspector's height") && /double-click\s+full height/.test(hint()), `its words (${hint()})`);
-  await w.hover("insp-bottom", false);
-  const writes = () => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout");
-  w.h.sharedWrites = [];
-  const L0 = m.L;
-  await w.press("insp-bottom");
-  // 40 steps of 10 px up, 8 ms apart (two a frame).
-  for (let i = 1; i <= 40; i++) { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 0, y: -10 * i }, pressed_button: "left", modifiers: {} }); await w.frame(8); }
-  assert(m.edge && near(m.inspH(), full - 400, 1) && near(opv(w.byId("comet-insp"), "h"), m.inspH(), 1e-9) && parentOf("comet-insp") === "comet-body", `the drag's height drawn, beside the map still (${m.inspH()})`);
-  assert(near(m.D.list.h, Dr.listBoxH(m.inspH()), 1e-9), "the list's part as tall as it leaves");
-  assert.equal(writes().length, 0, "nothing shared written during the drag");
-  assert.equal(lays, 0, "no layout during the drag");
-  assert(m.L === L0 && near(cv.w, mapBeside, 0.6), "the map as it was during it");
-  assert(drawn >= 19 && drawn <= 22, `drawn at most once a frame: ${drawn} times for 40 steps over 320 ms`);
-  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0, y: -400 } });
-  await w.frame();
-  await w.resize(1800, 1100);
-  const h1 = Math.round(full - 400);
-  assert(!m.edge && writes().length === 1 && writes()[0][1].h === h1, `one write at the release: its height (${JSON.stringify(writes().map(x => x[1]))})`);
-  assert(m.inspShort() && parentOf("comet-insp") === "comet-map" && near(opv(w.byId("comet-insp"), "h"), h1, 1e-9) && has(w.byId("comet-insp"), "right") && has(w.byId("comet-insp"), "top"), `shorter: over the map's top right corner (${parentOf("comet-insp")})`);
-  assert(near(cv.w, mapFull, 0.6) && lays === 1 && m.L !== L0, `the map the whole width under it (${cv.w}), laid out once (${lays})`);
-  // Focus centres on the part left of it; under it, the map is the map's.
-  assert(near(cv.seen(), cv.w - m.inspW(), 1e-9), "focus on the part left of it");
-  assert(cv.covered({ x: cv.w - 10, y: 20 }) && !cv.covered({ x: cv.w - 10, y: h1 + 20 }), "over it the Inspector's, under it the map's");
-  // The lines from its rows, over the map.
-  assert(m.linesDrawn?.length && m.linesDrawn.every(l => l.s.x > cv.w - m.inspW() && near(l.s.y, Dr.listRowY(m.D.procs.findIndex(p => p.id === l.id)) - m.D.list.top, 1e-9)), "its lines from its rows, over the map");
-  // The least: its head and three rows.
-  await w.press("insp-bottom");
-  for (let i = 1; i <= 5; i++) { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 0, y: -300 * i }, pressed_button: "left", modifiers: {} }); await w.frame(20); }
-  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0, y: -1500 } });
-  await w.frame();
-  assert(near(m.inspH(), w.mod.main.INSP_H_LEAST, 1) && Dr.listBoxH(m.inspH()) >= 3 * Dr.LIST_STEP - Dr.LIST_GAP - 1, `the least: its head and three rows (${m.inspH()}, the list ${Dr.listBoxH(m.inspH())})`);
-  // The most: full height, beside the map again (h dropped).
-  w.h.sharedWrites = [];
-  await w.press("insp-bottom");
-  for (let i = 1; i <= 5; i++) { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 0, y: 400 * i }, pressed_button: "left", modifiers: {} }); await w.frame(20); }
-  assert(near(m.inspH(), full, 1e-9), "no taller than full height");
-  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0, y: 2000 } });
-  await w.frame();
-  await w.resize(1800, 1100);
-  assert(writes().length === 1 && !("h" in writes()[0][1]) && !m.inspShort() && parentOf("comet-insp") === "comet-body" && near(cv.w, mapBeside, 0.6), `the most: full height, beside the map again (${JSON.stringify(writes().map(x => x[1]))}, the map ${cv.w})`);
-  // A double-click: full height.
-  S.setShared("comet.insp.layout", { shown: true, h: 300 });
-  await w.frame(); await w.frame(10);
-  assert(m.inspShort() && near(m.inspH(), 300, 1e-9), "a height written elsewhere: read at the window's next draw");
-  await w.click("insp-bottom", 2);
-  assert(!("h" in (w.h.shared.get("comet.insp.layout") ?? {})) && !m.inspShort(), "a double-click: full height");
-  noErrors(w);
-  // Kept: {shown, w, h} read back by a copy that starts.
-  const k = await world({ pics: [FAM], claim: false, shared: { "comet.insp.layout": { shown: true, w: 400, h: 300 } } }), km = k.monitor();
-  await k.frame();
-  assert(km.inspShort() && near(km.inspH(), 300, 1e-9) && near(km.inspW(), 400, 1e-9) && S.idOf(k.ancestors(k.byId("comet-insp"))[0]) === "comet-map" && near(km.canvas.w, mapFull, 0.6), `kept {shown, w, h}: over the corner, 400 x 300, the map full width (${km.canvas.w})`);
-  assert(near(km.canvas.seen(), km.canvas.w - 400, 1e-9), "focus left of it");
-  noErrors(k);
-  // A narrow pane's (over the map already): shorter in its corner, one write.
-  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
-    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { shown: true, w: 320 } } });
-  const pm = p.monitor();
-  await p.frame();
-  const ph0 = pm.inspH();
-  p.h.sharedWrites = [];
-  await p.press("insp-bottom");
-  for (let i = 1; i <= 10; i++) { p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 0, y: -20 * i }, pressed_button: "left", modifiers: {} }); await p.frame(20); }
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0, y: -200 } });
-  await p.frame();
-  assert.deepEqual(p.h.sharedWrites.filter(x => x[0] === "comet.insp.pane").map(x => x[1]), [{ shown: true, w: 320, h: Math.round(ph0 - 200) }], "a pane's: one write at the release");
-  assert(near(opv(p.byId("comet-insp"), "h"), Math.round(ph0 - 200), 1e-9) && !pm.canvas.covered({ x: pm.canvas.w - 10, y: ph0 - 150 }), "a pane's: shorter in the map's corner, the map under it the map's");
-  noErrors(p);
-  pass("(U2) the Inspector's bottom edge: a strip with a cursor that drags and its words; a drag's height the copy's (drawn at most once a frame, beside the map still, no layout and nothing written till the release), then one write {shown, w, h} and, shorter, the Inspector over the map's top right corner with the map the whole width under it, laid out once; its head and three rows at the least, full height at the most (h dropped, beside again), a double-click full height; {shown, w, h} read back; focus left of it, the map under it the map's; a narrow pane's shorter in its corner");
 }
 
 // ---- (U2) a HEAP row let go on a comet pane (the owner: "I can drag a process from the heap and put it on a open comet ui
@@ -11275,7 +10955,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame(600);
   const m = w.monitor(), cv = m.canvas, K = w.mod.canvas, ev = f => S.call(w.root, "event", f);
   const push = async edit => { w.core.push(series((p, P) => { busier(P("cargo"), 40); edit?.(p, P); })); await w.frame(); };
-  const cargo = () => m.L.circles.find(c => c.pr?.name === "cargo"), W = () => cv.w - cv.inspCut();
+  const cargo = () => m.L.circles.find(c => c.pr?.name === "cargo"), W = () => cv.free().w;
   const put = fx => ev(cx => { const c = cargo(); cv.set({ x: c.x - fx * W() / cv.v.z, y: c.y - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true); });
   const timers = () => w.h.timers.filter(t => !t.cancelled && String(t.fn).includes("glideStep")).length;
   const gliding = async () => { put(0.9); await push(); await w.frame(16); await w.frame(16); assert(cv.glide, "(gliding)"); };
@@ -11404,6 +11084,229 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.deepEqual([m.nav.nestNow(), m.nav.nestMax()], nest0, "(the nesting the same all along)");
   noErrors(w);
   pass("(P1) the hold's and the count's checks that were missing: a held box whose row left the Inspector without an exit keeps the warm loop going though nothing else does, and goes within a second (H24); the comet count's figure drawn again at each ‹ and › in the whole space, where the boxes and the nesting stay the same, while the search bar has the keyboard (H13)");
+}
+
+// ---- (FP1) the floating Inspector (the owner, Dec 10 2026: "the inspector panel is freely movable and freely resizable
+// ---- inside the view. So I could literally place it on left and the lines would still draw"): the map fills the view in
+// ---- every form and the Inspector floats over it; its title moves it (a cursor that says so), kept inside the view; each
+// ---- row's line leaves the side facing its comet and ends on its head; a head under it is lined to its edge, a point
+// ---- toward it; each release writes comet.insp.<form> once, as its distance to its nearest corner ----
+const fp1Grip = async (w, kind, dx, dy, steps = 1, ms = 20) => {
+  const g = w.byId(`insp-grip:${kind}`);
+  if (!g) throw new Error(`nothing drawn with id insp-grip:${kind}`);
+  w.fire(g, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
+  await w.frame();
+  for (let i = 1; i <= steps; i++) {
+    w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 + dx * i / steps, y: 500 + dy * i / steps }, pressed_button: "left", modifiers: {} });
+    await w.frame(ms);
+  }
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 900 + dx, y: 500 + dy } });
+  return w.frame(20);
+};
+const fp1Rect = (P, x, y, wd, ht, d = 0.6) => near(P.x, x, d) && near(P.y, y, d) && near(P.w, wd, d) && near(P.h, ht, d);
+// Every line from the list: from its row's side facing its comet, to the head's edge as drawn (within 0.5 px); a head
+// under the Inspector: to INSET outside its edge, the point toward the head; off the map: on the map's edge.
+const fp1Lines = (w, what) => {
+  const m = w.monitor(), cv = m.canvas, Dr = w.mod.draw, P = m.panelAt(), v = cv.v, inset = 8 * U, plan = m.linesDrawn ?? [], seen = { l: 0, r: 0, under: 0, off: 0 };
+  assert(plan.length > 0, `${what}: lines drawn`);
+  for (const l of plan) {
+    const i = m.D.procs.findIndex(p => p.id === l.id), p = m.D.procs[i], c = m.L.circles.find(x => x.id === l.id);
+    if (!c) continue;
+    const h = { x: (c.x - v.x) * v.z, y: (c.y - v.y) * v.z }, top = m.D.list?.top ?? 0;
+    assert(near(l.s.y, P.y + Dr.listRowY(i) - top, 0.5), `${what}: ${p.name}'s line from its row`);
+    const onMap = h.x >= 0 && h.x <= cv.w && h.y >= 0 && h.y <= cv.h, hid = onMap && h.x >= P.x && h.x <= P.x + P.w && h.y >= P.y && h.y <= P.y + P.h;
+    const leftS = near(l.s.x, P.x + Dr.listDotX(p.depth) - 7 * U, 0.5), rightS = near(l.s.x, P.x + P.w - w.mod.main.ROW_OUT, 0.5);
+    if (onMap && !hid) {
+      const side = h.x < P.x + P.w / 2 ? "l" : "r";
+      assert(side === "l" ? leftS : rightS, `${what}: ${p.name}'s line leaves its row's ${side === "l" ? "left" : "right"} side, facing its comet (${l.s.x.toFixed(1)}; the Inspector ${P.x.toFixed(1)} to ${(P.x + P.w).toFixed(1)}, the head at ${h.x.toFixed(1)})`);
+      const r = (c.r ?? 8 * U) * Dr.headQ(c.r ?? 8 * U, Math.max(v.z, w.mod.canvas.KMIN)) + 2 * U;
+      assert(!l.out && Math.abs(Math.hypot(l.e.x - h.x, l.e.y - h.y) - r) <= 0.5, `${what}: ${p.name}'s line ends on its head (${Math.hypot(l.e.x - h.x, l.e.y - h.y).toFixed(2)} from it, its edge ${r.toFixed(2)})`);
+      seen[side]++;
+    } else if (hid) {
+      const dx = Math.max(P.x - l.e.x, l.e.x - P.x - P.w, 0), dy = Math.max(P.y - l.e.y, l.e.y - P.y - P.h, 0);
+      assert(l.out && near(Math.max(dx, dy), inset, 0.5) && (l.out.x * (h.x - l.e.x) + l.out.y * (h.y - l.e.y)) > 0, `${what}: ${p.name}'s head under the Inspector: its line ends at its edge, the point toward the head`);
+      assert(leftS || rightS, `${what}: ${p.name}'s line (to the Inspector's edge) from its row's side`);
+      seen.under++;
+    } else {
+      assert(l.out && l.e.x >= -1e-6 && l.e.x <= cv.w + 1e-6 && l.e.y >= -1e-6 && l.e.y <= cv.h + 1e-6, `${what}: ${p.name} off the map: to the map's edge`);
+      seen.off++;
+    }
+  }
+  return seen;
+};
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, L = w.mod.look;
+  let t = await w.frame();
+  // The map fills the view: the Inspector over it, in the map's own area.
+  const ins = w.byId("comet-insp", t);
+  assert(ins && S.idOf(t.parent.get(ins)) === "comet-map" && near(cv.w, 1800 - 2 * L.EDGE, 0.6), `the layout's map the whole width (${cv.w}), the Inspector over it`);
+  const P0 = m.panelAt();
+  assert(fp1Rect(P0, cv.w - P0.w, 0, P0.w, cv.h) && near(opv(ins, "left"), P0.x, 1e-9) && near(opv(ins, "w"), P0.w, 1e-9), "at first at the top right, the view's whole height");
+  const g = w.byId("insp-grip:move", t);
+  assert(g && has(g, "cursor_move") && !text(g), "its title: a grip with the move cursor, no words on it");
+  await w.hover("insp-grip:move");
+  assert(text(w.byId("hint-text")).startsWith("The Inspector's title") && text(w.byId("comet-hint")).includes("double-click  back at the top right"), text(w.byId("comet-hint")));
+  await w.hover("insp-grip:move", false);
+  let s0 = fp1Lines(w, "top right");
+  assert(s0.l > 0 && s0.r === 0, "top right: every line from the rows' left sides");
+  // The owner's example: 300 px wide, half the height, at the left edge.
+  w.h.sharedWrites = [];
+  await fp1Grip(w, "l", P0.w - 300 * U, 0);
+  await fp1Grip(w, "b", 0, -Math.round(cv.h / 2));
+  let P = m.panelAt();
+  assert(fp1Rect(P, cv.w - 300 * U, 0, 300 * U, Math.round(cv.h - Math.round(cv.h / 2)), 1), `resized: 300 px wide, half the height (${JSON.stringify(P)})`);
+  await fp1Grip(w, "move", -P.x, 0, 6);
+  P = m.panelAt();
+  const writes = () => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]);
+  assert(near(P.x, 0, 0.6) && near(P.y, 0, 0.6) && near(cv.w, 1800 - 2 * L.EDGE, 0.6), `moved to the left edge (${P.x}), the map still the whole width`);
+  assert.equal(writes().length, 3, "one write a release");
+  assert.deepEqual(writes()[2], { at: "tl", x: 0, y: 0, w: Math.round(P.w), h: Math.round(P.h) }, "kept as its distance to its nearest corner, the top left");
+  const s1 = fp1Lines(w, "left");
+  assert(s1.r > 0, "at the left: the lines leave the rows' right sides toward the comets");
+  await fp1Grip(w, "move", 0, cv.h, 4);
+  P = m.panelAt();
+  assert(near(P.y + P.h, cv.h, 0.6) && P.x >= 0, "moved down: at the bottom, inside the view");
+  assert.equal(writes().at(-1).at, "bl", "kept from the bottom left");
+  fp1Lines(w, "bottom left");
+  await fp1Grip(w, "move", 5000, -5000, 4);
+  P = m.panelAt();
+  assert(near(P.x + P.w, cv.w, 0.6) && near(P.y, 0, 0.6), "dragged past the top right corner: kept inside the view, at that corner");
+  fp1Lines(w, "top right, short");
+  // A head under it: lined to its edge with a point toward it.
+  await fp1Grip(w, "move", -cv.w / 2, cv.h / 4, 2);
+  P = m.panelAt();
+  const c = m.L.circles.find(x => !x.strip && x.pr?.name === "cargo"), z = cv.v.z;
+  await setView(w, { x: c.x - (P.x + P.w / 2) / z, y: c.y - (P.y + P.h / 2) / z, z });
+  await w.frame();
+  const s2 = fp1Lines(w, "a head under it");
+  assert(s2.under >= 1, `a head under the Inspector lined to its edge (${JSON.stringify(s2)})`);
+  noErrors(w);
+  pass("(FP1) the floating Inspector: the map the whole width under it, its title moves it (the move cursor, words on the hint line) left, down, to the top right, kept inside the view; each release one write, its distance to its nearest corner; each line from its row's side facing its comet to the head's edge (0.5 px); a head under it lined to its edge, the point toward it");
+}
+// ---- (FP1) its edges and corners resize it (least and most sizes, inside the view); a double-click puts it back at the
+// ---- top right at its default size; a drag draws at most once a frame, writes nothing shared and lays nothing out till
+// ---- the release; the kept place read back at another view size keeps its distance to its nearest corner ----
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, L = w.mod.look;
+  await w.frame();
+  const start = { at: "tl", x: 400, y: 200, w: 400, h: 400 }, put = async () => { S.setShared("comet.insp.layout", { shown: true, ...start }); await w.frame(); await w.frame(); };
+  await put();
+  assert(fp1Rect(m.panelAt(), 400, 200, 400, 400), `the kept place read (${JSON.stringify(m.panelAt())})`);
+  const want = { l: [460, 200, 340, 400], r: [400, 200, 460, 400], t: [400, 240, 400, 360], b: [400, 200, 400, 440], tl: [460, 240, 340, 360], tr: [400, 240, 460, 360], bl: [460, 200, 340, 440], br: [400, 200, 460, 440] };
+  const cursor = { l: "cursor_col_resize", r: "cursor_col_resize", t: "cursor_row_resize", b: "cursor_row_resize", tl: "cursor_nwse_resize", br: "cursor_nwse_resize", tr: "cursor_nesw_resize", bl: "cursor_nesw_resize" };
+  for (const [k, r] of Object.entries(want)) {
+    await put();
+    assert(has(w.byId(`insp-grip:${k}`), cursor[k]), `${k}: its resize cursor`);
+    await fp1Grip(w, k, 60, 40);
+    assert(fp1Rect(m.panelAt(), ...r), `${k} dragged 60, 40: ${JSON.stringify(m.panelAt())}`);
+  }
+  // The least and the most, inside the view.
+  const B = m.panelBounds(m.viewWH()), inside = P => P.x >= -1e-6 && P.y >= -1e-6 && P.x + P.w <= cv.w + 1e-6 && P.y + P.h <= cv.h + 1e-6;
+  await put(); await fp1Grip(w, "br", -5000, -5000);
+  assert(fp1Rect(m.panelAt(), 400, 200, L.INSP_LEAST, w.mod.main.INSP_H_LEAST), `the least: ${JSON.stringify(m.panelAt())}`);
+  await put(); await fp1Grip(w, "tl", 5000, 5000);
+  assert(near(m.panelAt().w, L.INSP_LEAST, 0.6) && near(m.panelAt().h, w.mod.main.INSP_H_LEAST, 0.6) && near(m.panelAt().x + m.panelAt().w, 800, 0.6), "the least from the top left: its right and bottom stay");
+  await put(); await fp1Grip(w, "br", 5000, 5000);
+  let P = m.panelAt();
+  assert(inside(P) && near(P.w, Math.min(B.whi, cv.w - 400), 0.6) && near(P.y + P.h, cv.h, 0.6), `the most: ${JSON.stringify(P)} (60% of the window, the view's edge)`);
+  await put(); await fp1Grip(w, "tl", -5000, -5000);
+  P = m.panelAt();
+  assert(inside(P) && near(P.y, 0, 0.6) && near(P.x + P.w, 800, 0.6) && near(P.w, Math.min(B.whi, 800), 0.6), `the most from the top left, inside the view: ${JSON.stringify(P)}`);
+  // A drag: drawn at most once a frame, nothing shared written and nothing laid out till the release, then one write.
+  await put();
+  let lays = 0, drawn = 0;
+  const relayout = m.relayout.bind(m), over = m.over, sp = over.set_props.bind(over);
+  m.relayout = (...a) => { lays++; return relayout(...a); };
+  over.set_props = (...a) => { if (m.edge) drawn++; return sp(...a); };
+  w.h.sharedWrites = [];
+  w.fire(w.byId("insp-grip:move"), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
+  for (let i = 1; i <= 30; i++) { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 - i, y: 500 + i }, pressed_button: "left", modifiers: {} }); await w.frame(8); }
+  await w.frame(20);
+  assert(m.edge && fp1Rect(m.panelAt(), 370, 230, 400, 400) && near(opv(w.byId("comet-insp"), "left"), 370, 1e-9), `the drag's place drawn (${JSON.stringify(m.panelAt())})`);
+  assert.equal(w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").length, 0, "nothing shared written during the drag");
+  assert.equal(lays, 0, "no layout during the drag");
+  assert(drawn >= 15 && drawn <= 18, `drawn at most once a frame: ${drawn} times for 30 steps over 260 ms`);
+  assert(cv.busy(), "a gesture goes on (pictures wait)");
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 870, y: 530 } });
+  await w.frame();
+  assert.deepEqual(w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]), [{ shown: true, at: "tl", x: 370, y: 230, w: 400, h: 400 }], "one write, at the release");
+  assert(!m.edge && !cv.busy() && lays <= 1, `the release ends it (laid out ${lays} times: once at the most, when the free part's width changed)`);
+  m.relayout = relayout; over.set_props = sp;
+  // A move with no button held ends it (a release Herdr never told).
+  w.fire(w.byId("insp-grip:r"), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
+  await w.frame();
+  assert(m.edge, "(a press on its right edge: a drag)");
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 950, y: 500 }, modifiers: {} });
+  await w.frame(20);
+  assert(!m.edge, "a move with no button held ends the drag");
+  // The double-click on its title (or any grip): back at the top right at its default size.
+  w.fire(w.byId("insp-grip:move"), "on_mouse_down:left", { button: "left", click_count: 2, position: { x: 900, y: 500 }, modifiers: {} });
+  await w.frame(20);
+  P = m.panelAt();
+  assert(fp1Rect(P, cv.w - P.w, 0, m.panelDef(m.viewWH()).w, cv.h) && !("at" in (S.shared?.("comet.insp.layout") ?? w.h.shared.get("comet.insp.layout") ?? {})), `a double-click: back at the top right, its default size (${JSON.stringify(P)})`);
+  // Kept by its nearest corner: the view another size keeps its distance to that corner.
+  S.setShared("comet.insp.layout", { shown: true, at: "br", x: 20, y: 30, w: 300, h: 300 }); await w.frame(); await w.frame();
+  await w.resize(1500, 1000);
+  P = m.panelAt();
+  assert(near(P.x + P.w, cv.w - 20, 0.6) && near(P.y + P.h, cv.h - 30, 0.6) && near(P.w, 300, 0.6), `the view resized: still 20, 30 from the bottom right (${JSON.stringify(P)} in ${cv.w} x ${cv.h})`);
+  await w.resize(900, 700);
+  P = m.panelAt();
+  assert(near(P.x + P.w, cv.w - 20, 0.6) && near(P.y + P.h, cv.h - 30, 0.6) && inside(P), `smaller: still there, inside (${JSON.stringify(P)})`);
+  noErrors(w);
+  pass("(FP1) its 4 edges and 4 corners resize it (each its cursor; the least, the most, inside the view); a drag drawn once a frame at the most, nothing written or laid out till the release, one write then; a move with no button ends it; a double-click: the top right, its default size; the kept place keeps its distance to its nearest corner at other view sizes");
+}
+// ---- (FP1) focus, Fit and follow centre in the biggest free part beside it (left, right, above or below); the corner
+// ---- controls and the nest box never under it; folded, its tab on the view's edge nearest it ----
+{
+  const w = await world({ pics: [FAM], view: "fit", claim: true }), m = w.monitor(), cv = m.canvas, L = m.L, Lk = w.mod.look;
+  await w.frame(600);
+  // The owner's example: at the left edge, 300 px wide, half the height: the free part is right of it.
+  S.setShared("comet.insp.layout", { shown: true, at: "tl", x: 0, y: 0, w: 300, h: Math.round(cv.h / 2) }); await w.frame(); await w.frame(600);
+  let F = cv.free();
+  assert(near(F.x, 300, 0.6) && near(F.w, cv.w - 300, 0.6) && near(F.y, 0, 1e-9) && near(F.h, cv.h, 1e-9), `the biggest free part: right of it (${JSON.stringify(F)})`);
+  await w.key("0");
+  const mx = (m.L.w / 2 - cv.v.x) * cv.v.z, my = (m.L.h / 2 - cv.v.y) * cv.v.z;
+  assert(near(mx, F.x + F.w / 2, 0.5) && cv.v.z <= 1, `Fit: the map's middle across at the free part's (${mx} vs ${F.x + F.w / 2})`);
+  // Follow: the followed comet put far left, at the edge: brought to the free part's middle.
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(800);
+  const a = () => m.L.circles.find(c => c.id === cv.aim);
+  assert(cv.followOn && a(), "(following)");
+  const z = cv.v.z;
+  await setView(w, { x: a().x - 10 / z, y: a().y - cv.h / 2 / z, z });
+  S.call(w.root, "event", cx => cv.chase(cx));
+  await w.frame(800); await w.frame(800);
+  const hx = (a().x - cv.v.x) * cv.v.z;
+  assert(near(hx, F.x + F.w / 2, 0.5), `follow: the comet at the free part's middle (${hx} vs ${F.x + F.w / 2})`);
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  // A wide short one at the top: the free part below it; at the bottom: above it.
+  S.setShared("comet.insp.layout", { shown: true, at: "tl", x: 0, y: 0, w: 1000, h: 300 }); await w.frame(); await w.frame(600);
+  F = cv.free();
+  assert(near(F.y, 300, 0.6) && near(F.h, cv.h - 300, 0.6) && near(F.w, cv.w, 1e-9), `a wide short one at the top: the free part below it (${JSON.stringify(F)})`);
+  await w.key("0");
+  const my2 = (m.L.h / 2 - cv.v.y) * cv.v.z;
+  assert(my2 > F.y && (-cv.v.y) * cv.v.z >= F.y - 1e-6, `Fit below it: the map's top under the Inspector's bottom (${(-cv.v.y) * cv.v.z})`);
+  // The corner controls: over their row at the bottom right, the zoom control left of it; at the bottom left, the nest box right of it.
+  S.setShared("comet.insp.layout", { shown: true, at: "br", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
+  let P = m.panelAt(), zoomEl = w.byId("map-zoom");
+  assert(zoomEl && near(opv(zoomEl, "right"), 12 * U + P.w, 1e-6), `at the bottom right: the zoom control left of it (${opv(zoomEl, "right")})`);
+  S.setShared("comet.insp.layout", { shown: true, at: "bl", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
+  P = m.panelAt();
+  const nest = w.byId("comet-nest-box");
+  assert(nest && near(opv(nest, "left"), Lk.NEST_IN + P.x + P.w, 1e-6) && cv.covered({ x: P.x + P.w + Lk.NEST_IN + 4, y: cv.h - Lk.NEST_IN - 4 }), `at the bottom left: the nest box right of it (${opv(nest, "left")})`);
+  S.setShared("comet.insp.layout", { shown: true, at: "tr", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
+  assert(near(opv(w.byId("map-zoom"), "right"), 12 * U, 1e-6) && near(opv(w.byId("comet-nest-box"), "left"), Lk.NEST_IN, 1e-6), "short at the top: the corner controls at the canvas's own corners");
+  // Folded: the tab on the view's edge nearest it.
+  for (const [kept, side, op] of [[{ at: "tl", x: 0, y: 100, w: 300, h: 300 }, "l", "left"], [{ at: "tr", x: 0, y: 100, w: 300, h: 300 }, "r", "right"], [{ at: "bl", x: 500, y: 0, w: 300, h: 300 }, "b", "bottom"]]) {
+    S.setShared("comet.insp.layout", { shown: true, ...kept }); await w.frame(); await w.frame(50);
+    await w.click("insp-fold");
+    const tab = w.byId("insp-tab");
+    assert(!m.inspShown() && tab && near(opv(tab, op), 0, 1e-9), `folded at its ${op}: the tab on the view's ${op} edge`);
+    await w.click("insp-tab");
+    assert(m.inspShown() && fp1Rect(m.panelAt(), m.panelAt().x, m.panelAt().y, kept.w, kept.h), "the tab brings it back where it was");
+  }
+  noErrors(w);
+  pass("(FP1) Fit and follow centre in the biggest free part beside the Inspector (right of a left one, below a wide short one); the zoom control and the nest box move aside when it comes down over their row; folded, its tab on the view's edge nearest it (left, right, bottom), and back where it was");
 }
 
 console.log(`\n${passed} sections passed`);

@@ -246,10 +246,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     w.fire(r, "on_size_change", { width, height });
     await w.frame();
     const m = w.monitor(), z = h.zoom ?? 1, L = mod.look, pane = m.form === "pane";
-    // ((U1) A docked pane PANE_SIDE wide or more lays its Inspector out beside the map, as the layout does, while it shows.)
-    // ((U2) Kept shorter than full height, the Inspector sits over the map's corner: the map takes the whole width.)
-    const over = m.overMap?.() && m.inspShown(), beside = pane && m.paneWide?.() && m.inspShown() && !over;
-    const mapW = pane ? width / z - 2 * L.PANE_EDGE - (beside ? m.inspW() + L.GAP : 0) : width / z - 2 * L.EDGE - (over ? 0 : m.inspW() + L.GAP);
+    // ((FP1) The Inspector floats over the map in every form: the map takes the whole width.)
+    const mapW = pane ? width / z - 2 * L.PANE_EDGE : width / z - 2 * L.EDGE;
     // (The map's area: under the top bar, over the hint line, inside the margins, and over the strip "elsewhere"
     // while it shows.)
     const strip = m.L?.strip ? L.STRIP_H + L.STRIP_MT : 0;
