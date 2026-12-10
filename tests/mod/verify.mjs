@@ -5579,4 +5579,76 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   pass("(A2b) the Inspector's comet list: nothing picked, a row for each comet on screen as a family tree (each under the nearest one it came from on screen: kiro, cargo, rustc indented; running first, then by start), each with its hue dot, its name and count, how long it has run, the kind's icon of its touch and its file; a row under the pointer lights its family on the map; a click picks it, Esc goes back to the list (in a pane too, the Inspector staying; a pick on the map: Esc hides it first, as before)");
 }
 
+// ---- (A2b) the lines from the Inspector's comet list (contract.md, Dec 10 ~05:10): from each row a thin line in its hue
+// ---- to its comet's head, or to the map's edge pointing at it; a layer of its own, only while the list shows ----
+{
+  const w = await world({ pics: [FAM], claim: false });
+  await w.frame();
+  const m = w.monitor(), cv = m.canvas, Dr = w.mod.draw, EDGE = w.mod.look.EDGE;
+  const lines = () => { const t = w.tree(), layer = w.byId("insp-lines", t); return layer ? layer.kidsResolved.filter(n => n.kind === "path").map(n => { const o = n.ops.find(x => x[0] === "path"); return { path: o[1], color: o[2], o: opv(n, "opacity") }; }) : null; };
+  const strokes = () => (lines() ?? []).filter(l => l.path.kind === "stroke"), points = () => (lines() ?? []).filter(l => l.path.kind === "fill");
+  // The rows' heights as the lines count them: the Inspector's border, its padding, the space's name, the label, the rows.
+  const insp = w.byId("comet-inspector"), scroll = w.byId("insp-scroll"), head = scroll.kidsResolved[0];
+  assert(near(opv(insp, "border"), Dr.INSP_BORDER, 1e-9) && near(opv(scroll, "py"), 14 * U, 1e-9) && near(opv(scroll, "gap"), Dr.LIST_GAP, 1e-9) && near(opv(head, "h"), 52 * U, 1e-9)
+    && near(opv(w.byId("insp-list-label"), "h"), Dr.LIST_LABEL_H, 1e-9), "the Inspector drawn as the lines count it");
+  const D = m.D, plan = m.linesDrawn;
+  assert(plan && plan.length === strokes().length && plan.length === D.procs.filter(p => m.L.circles.some(c => c.id === p.id) || m.L.strip?.circles.some(c => c.id === p.id)).length, `a line for each row with its comet on screen (${plan?.length})`);
+  const ix = EDGE + cv.w + 16 * U;
+  D.procs.slice(0, D.max).forEach((p, i) => {
+    assert(near(opv(w.byId(`insp-proc:${p.id}`), "h"), Dr.LIST_ROW, 1e-9), "each row as tall as the lines count it");
+    const l = plan.find(x => x.id === p.id), c = m.L.circles.find(x => x.id === p.id);
+    if (!l || !c) return;
+    assert(near(l.s.y, 16 * U + Dr.listRowY(i), 1e-6) && near(l.s.x, ix + Dr.listDotX(p.depth) - 7 * U, 1e-6), `${p.name}: from its row's dot`);
+    const hx = EDGE + (c.x - cv.v.x) * cv.v.z, hy = 16 * U + (c.y - cv.v.y) * cv.v.z;
+    const inView = hx >= EDGE && hx <= EDGE + cv.w && hy >= 16 * U && hy <= 16 * U + cv.h;
+    if (inView) assert(!l.out && Math.hypot(l.e.x - hx, l.e.y - hy) <= (c.r * Math.max(cv.v.z, 8 / (22 * U)) + 2 * U) + 1e-6, `${p.name}: to its head`);
+    else assert(l.out && l.e.x >= EDGE && l.e.x <= EDGE + cv.w && l.e.y >= 16 * U && l.e.y <= 16 * U + cv.h, `${p.name}: out of view, to the map's edge`);
+    assert.equal(l.color, c.dim ? w.mod.look.DIM : c.color, `${p.name}: in its hue`);
+  });
+  const st = strokes();
+  assert(st.every(l => l.path.w <= 2 * U) && st.every(l => l.path.calls[0][0] === "move_to" && l.path.calls[1][0] === "curve_to"), "thin, one curve each");
+  // A view that leaves comets out of it: their lines end at the map's edge with a point toward them.
+  const v0 = { ...cv.v };
+  cv.set({ x: v0.x - cv.w / v0.z * 0.9, y: v0.y, z: v0.z }, null);
+  await w.frame();
+  const after = m.linesDrawn;
+  assert(after && after.some(l => l.out) && points().length === after.filter(l => l.out).length, `moved: the comets out of view pointed at from the map's edge (${after?.filter(l => l.out).length} of ${after?.length})`);
+  for (const l of after.filter(x => x.out)) {
+    assert(l.e.x >= EDGE && l.e.x <= EDGE + cv.w && l.e.y >= 16 * U && l.e.y <= 16 * U + cv.h, "the end on the map's edge, inside it");
+    const c = m.L.circles.find(x => x.id === l.id), hx = EDGE + (c.x - cv.v.x) * cv.v.z, hy = 16 * U + (c.y - cv.v.y) * cv.v.z;
+    assert((hx - l.e.x) * l.out.x + (hy - l.e.y) * l.out.y > 0, "the point toward its head");
+  }
+  cv.set(v0, null);
+  await w.frame();
+  // Only while the list shows: a pick, the Inspector hidden, or the Try switch off: none.
+  const cargo = FAM.procs.find(p => p.name === "cargo");
+  await w.click(`insp-proc:${cargo.id}`);
+  assert(!m.linesDrawn && !w.byId("insp-lines"), "a comet picked: its details, no lines");
+  await w.key("escape");
+  assert(m.linesDrawn && w.byId("insp-lines"), "back to the list: the lines again");
+  S.setShared("comet.try", { lines: false });
+  await w.frame(50); await w.frame(50);
+  assert(!m.linesDrawn && !w.byId("insp-lines"), "comet.try.lines false: none");
+  S.setShared("comet.try", {});
+  await w.frame(50); await w.frame(50);
+  assert(m.linesDrawn, "a missing key: on");
+  await w.key("i", { key_char: "i" });
+  await w.frame();
+  assert(!w.byId("insp-lines") && !w.byId("insp-lines-none"), "the Inspector hidden: no lines layer");
+  noErrors(w);
+  // A pane: the lines inside the map, under its Inspector (which comes over the map), out from its left edge.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const pm = p.monitor();
+  assert(!pm.linesDrawn, "a pane's Inspector hidden: no lines");
+  await p.click("top-insp");
+  const mapKids = p.byId("comet-map").kidsResolved.map(n => S.idOf(n));
+  assert(pm.linesDrawn && mapKids.indexOf("insp-lines") >= 0 && mapKids.indexOf("insp-lines") < mapKids.indexOf("comet-insp"), `over the map, under the Inspector (${mapKids})`);
+  const left = pm.canvas.w - pm.paneInspW();
+  assert(pm.linesDrawn.every(l => l.s.x > left && (l.out ? l.e.x <= left : l.e.x < left)), "out from under the Inspector's left edge, to heads in what it leaves of the map");
+  noErrors(p);
+  pass("(A2b) the lines from the Inspector's comet list: from each row's hue dot (rows of fixed heights, as the lines count them) a thin curve in its comet's hue to its head, or, out of view, to the map's edge with a point toward it; they follow the view; only while the list shows (none for a pick, with the Inspector hidden or comet.try.lines false; a missing key on); in a pane over the map, under its Inspector");
+}
+
 console.log(`\n${passed} sections passed`);
