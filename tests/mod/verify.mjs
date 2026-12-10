@@ -6944,13 +6944,15 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   const left = pm.canvas.w - pm.paneInspW();
   assert(pm.linesDrawn.every(l => l.s.x > left && (l.out ? l.e.x <= left : l.e.x < left)), "out from under the Inspector's left edge, to heads in what it leaves of the map");
   noErrors(p);
-  // A short window: as many rows as fit (the rest "+N more"), so the list never scrolls under its lines.
+  // A short window: (U2) the list's part as tall as the Inspector leaves under its label (it scrolls by itself: no
+  // "+N more"), the rows near the view built; a line only for a row in view.
   const sh = await world({ pics: [FAM], claim: false, size: [1800, 380] });
   await sh.frame();
   const sm = sh.monitor(), drawnRows = sh.ids(x => x.startsWith("insp-proc:")).length, ih = 380 - w.mod.look.TOP_H - w.mod.look.HINT_H - 2 * 16 * U;
-  assert(sm.D.procs.length > drawnRows && drawnRows === sm.D.max && text(sh.byId("insp-scroll")).includes(`+${sm.D.procs.length - drawnRows} more`), `${drawnRows} of ${sm.D.procs.length} rows, then "+N more"`);
-  assert(Dr.LIST_TOP + drawnRows * (Dr.LIST_ROW + Dr.LIST_GAP) + Dr.LIST_LABEL_H + 14 * U <= ih + 1e-6, "they fit the Inspector's height, with the \"+N more\"");
-  assert(sm.linesDrawn.length <= drawnRows, "a line only for a row drawn");
+  const SW = sm.D.list, seenRows = sm.D.procs.filter((_p, i) => Dr.listSeen(i, SW)).length;
+  assert(sm.D.procs.length > seenRows && drawnRows === SW.to - SW.from && !text(sh.byId("insp-scroll")).includes("more"), `${drawnRows} of ${sm.D.procs.length} rows built, ${seenRows} in view, no "+N more"`);
+  assert(Dr.LIST_TOP + SW.h + 14 * U <= ih + 1e-6, "the list's part fits the Inspector's height");
+  assert(sm.linesDrawn.length <= seenRows, "a line only for a row in view");
   noErrors(sh);
   pass("(A2b) the lines from the Inspector's comet list: from each row's hue dot (rows of fixed heights, as the lines count them) a thin curve in its comet's hue to its head, or, out of view, to the map's edge with a point toward it; they follow the view; only while the list shows (none for a pick, with the Inspector hidden or comet.try.lines false; a missing key on); in a pane over the map and its Inspector");
 }
@@ -10280,6 +10282,92 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(m.filters.last?.decaying === false, "stopped: nothing loses ticks");
   noErrors(w);
   pass("(H1) the tick slider: seven notches beside the comet count (slow on the left: stopped, 10, 5, 2, 1, 0.5, 0.25 s), the one set lit, its figure; ( slower, ) faster (the ends said, nothing written), a click on a notch; comet.ticks written only on a change, every copy laid out again; its words only on the hint line; a box's hint says its ticks left; the settings window's Ticks rows (start, feed, the tick) and comet-core's box life said unused; the map laid out again while a box loses ticks, not while stopped");
+}
+
+// ---- (U2) every comet in a list that scrolls (the owner, Dec 10 2026: "The comets panel is not showing all processes in
+// ---- a scrollable windows instead says 10+ more. why?"): the space's comet list holds every comet in a part that scrolls
+// ---- by itself (the wheel or the trackpad over it), only the rows near the view built; the lines from the rows in view;
+// ---- the scroll kept while the list changes (the top row stays put), back at the top for another space ----
+{
+  const B = big({ circles: 300 }), ONE = riftSpace({ id: B.space.id, name: "space", folder: B.space.folder }), TWO = riftSpace({ id: "spO", name: "other", active: false, folder: "/Users/owner/other" });
+  const w = await world({ spaces: [ONE, TWO], pics: [B], claim: false });
+  // (Each space's own picture: the answer to next --space X names X.)
+  const answer = w.core.answer.bind(w.core);
+  w.core.answer = (args, o, r) => {
+    const v0 = answer(args, o, r);
+    if (args[0] !== "next") return v0;
+    const id = args[2], sp = w.h.spaces.find(x => x.id === id);
+    return Promise.resolve(v0).then(v => {
+      if (!v?.stdout) return v;
+      const j = JSON.parse(v.stdout);
+      if (j.kind !== "picture") return v;
+      j.space = { ...j.space, id, name: sp?.name ?? id, folder: sp?.folder ?? "" };
+      return { ...v, stdout: JSON.stringify(j) + "\n" };
+    });
+  };
+  await w.frame();
+  const m = w.monitor(), Dr = w.mod.draw, STEP = Dr.LIST_STEP, oy = w.mod.look.GAP;
+  const built = () => w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10));
+  const inView = () => m.D.procs.map((p, i) => [p, i]).filter(([, i]) => Dr.listSeen(i, m.D.list));
+  const wheel = async dy => { w.fire(w.byId("insp-list"), "on_scroll_wheel", { delta: { x: 0, y: dy }, touch_phase: "moved", modifiers: {} }); return w.frame(20); };
+  assert.equal(m.D.procs.length, 300, "300 comets listed");
+  assert(!text(w.byId("insp-scroll")).includes("more"), "no \"+N more\"");
+  const most = Math.ceil(m.D.list.h / STEP) + 2 * Dr.LIST_SPARE + 1;
+  assert(built().length <= most && built().length >= Math.floor(m.D.list.h / STEP), `about a screen of rows built (${built().length}, at most ${most})`);
+  // Its words on the hint line.
+  await w.hover("insp-list");
+  assert(text(w.byId("hint-text")).includes("Comets: every comet in this space (300) \u00b7 Scroll: more"), `the list's words (${text(w.byId("hint-text"))})`);
+  await w.hover("insp-list", false);
+  // The wheel down over it: the list scrolls (Herdr's px), the map stays.
+  const v0 = { ...m.canvas.v }, met = new Set(built());
+  await wheel(-300);
+  assert(near(m.D.list.top, 300, 1e-9) && JSON.stringify(m.canvas.v) === JSON.stringify(v0), `the wheel down: 300 px down the list, the map still (${m.D.list.top})`);
+  // Every comet reachable by scrolling: each one built at some scroll, the last in view at the end.
+  for (const id of built()) met.add(id);
+  for (let k = 0; k < 60 && m.D.list.top < Dr.listTopMost(300, m.D.list.h); k++) { await wheel(-400); for (const id of built()) met.add(id); assert(built().length <= most, `never more than a screen built (${built().length})`); }
+  assert(met.size === 300 && inView().some(([, i]) => i === 299), `every comet reached by scrolling (${met.size}), the last in view at the end`);
+  await wheel(-400);
+  assert(near(m.D.list.top, Dr.listTopMost(300, m.D.list.h), 1e-9), "no further than the end");
+  // The lines from the rows in view only, from where those rows are now.
+  await wheel(4000 * 3);
+  await wheel(-1234);
+  const W = m.D.list, ix = m.canvas.w + w.mod.look.EDGE + w.mod.look.GAP;
+  const want = inView().filter(([p]) => m.L.circles.some(c => c.id === p.id)).map(([p]) => p.id);
+  assert(W.top > 0 && m.linesDrawn && JSON.stringify(m.linesDrawn.map(l => l.id)) === JSON.stringify(want), `after a scroll the lines from the rows in view (${m.linesDrawn?.length} of ${want.length})`);
+  for (const l of m.linesDrawn) { const i = m.D.procs.findIndex(p => p.id === l.id); assert(near(l.s.y, oy + Dr.listRowY(i) - W.top, 1e-9) && l.s.x > ix, `${l.id}: from its row's dot as it sits now`); }
+  // A row in view under the pointer: its words, its line the bright one; scrolled far away, its hover ends.
+  const [hp] = inView()[2];
+  await w.hover(`insp-proc:${hp.id}`);
+  assert(m.listHot() === String(hp.id) && m.linesDrawn.find(l => l.id === hp.id)?.w === w.mod.main.LINE_HOT_W, "a row in view: its comet lit, its line the bright one");
+  await wheel(-2000);
+  assert(!built().includes(hp.id) && m.listHot() === null, "scrolled away: the row's hover ends with it");
+  // A comet coming in above: the rows in view stay where they are (the top row kept).
+  await wheel(2000);
+  const top0 = m.D.list.top, ids0 = inView().map(([p]) => p.id), first = B.procs[1];
+  const B2 = JSON.parse(JSON.stringify(B));
+  B2.seq += 1; B2.at += 1000;
+  B2.procs.unshift({ ...JSON.parse(JSON.stringify(first)), id: `9999@${B.at - 30000}`, pid: 9999, started: B.at - 30000, running: true, ended: null });
+  w.core.push(B2);
+  await w.frame(); await w.frame(20);
+  assert.equal(m.D.procs.length, 301, "the new comet listed");
+  assert(m.D.procs[0].id === `9999@${B.at - 30000}` && near(m.D.list.top, top0 + STEP, 1e-9) && JSON.stringify(inView().map(([p]) => p.id)) === JSON.stringify(ids0), `a comet coming in above: the rows in view kept (${top0} -> ${m.D.list.top})`);
+  // At the very top the list stays at the top: the new one shows.
+  await wheel(100000);
+  const B3 = JSON.parse(JSON.stringify(B2));
+  B3.seq += 1; B3.at += 1000;
+  B3.procs.unshift({ ...JSON.parse(JSON.stringify(first)), id: `9998@${B.at - 40000}`, pid: 9998, started: B.at - 40000, running: true, ended: null });
+  w.core.push(B3);
+  await w.frame(); await w.frame(20);
+  assert(m.D.list.top === 0 && built()[0] === `9998@${B.at - 40000}`, "at the top: the new comet shows at the top");
+  // Another space: its list from the top.
+  await wheel(-900);
+  assert(m.D.list.top > 0, "scrolled");
+  S.setShared("comet.mark", { space: TWO.id, at: 7 });
+  for (let k = 0; k < 4; k++) await w.frame(20);
+  assert(m.space.id === TWO.id && m.D?.kind === "space" && m.D.list.top === 0, `another space: its list from the top (${m.space?.id}, ${m.D?.list?.top})`);
+  noErrors(w);
+  assert.deepEqual(plainHovers(w.tree()), [], "every hovered part has an id");
+  pass("(U2) every comet in a list that scrolls: 300 comets all listed (no \"+N more\"), the wheel over the list scrolls it (the map stays), only about a screen of rows built at any scroll, every comet reached, no further than the end; the lines from the rows in view only, from where they sit; a row's hover in view, ended when it's scrolled away; a comet coming in above keeps the rows in view (at the top the new one shows); another space starts at the top; its words on the hint line");
 }
 
 console.log(`\n${passed} sections passed`);

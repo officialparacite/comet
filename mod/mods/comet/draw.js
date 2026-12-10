@@ -1042,12 +1042,26 @@ export const LIST_TOP = INSP_BORDER + 14 * U + 52 * U + LIST_GAP + LIST_LABEL_H 
 // Row I's middle, from the Inspector's top; a row's hue dot's middle, from its left (DEPTH its indent).
 export const listRowY = i => LIST_TOP + i * (LIST_ROW + LIST_GAP) + LIST_ROW / 2;
 export const listDotX = depth => INSP_BORDER + 20 * U + 6 * U + depth * LIST_INDENT + 6 * U;
-// How many rows an Inspector H tall shows without scrolling (room kept for "+N more"; the lines need rows that stay put).
-export const listFits = h => Number.isFinite(h) ? Math.max(1, Math.floor((h - LIST_TOP - 14 * U - LIST_LABEL_H) / (LIST_ROW + LIST_GAP))) : ROWS.procs;
-const listMax = D => Math.min(ROWS.procs, D?.max ?? ROWS.procs);
+// (U2, the owner: "The comets panel is not showing all processes in a scrollable windows instead says 10+ more") The
+// comet list holds every comet and scrolls by itself (the wheel or the trackpad over it: main.js listWheel), its part
+// as tall as the Inspector leaves under its label (a row at the least); a row LIST_STEP below the one before.
+// Only the rows in view and LIST_SPARE on each side are built (windowing: the rest is empty room, so 250 comets cost
+// what ~20 do); the lines start from the rows in view alone (listSeen). The window {h, top, from, to}: its part's
+// height, how far down the list it's scrolled (px), the rows built [from, to).
+export const LIST_STEP = LIST_ROW + LIST_GAP, LIST_SPARE = 3;
+export const listBoxH = h => Number.isFinite(h) ? Math.max(LIST_ROW, Math.floor(h - LIST_TOP - 14 * U - INSP_BORDER)) : ROWS.procs * LIST_STEP - LIST_GAP;
+export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP - bh);
+export function listWindow(n, bh, top) {
+  const t = Math.max(0, Math.min(listTopMost(n, bh), Number.isFinite(top) ? top : 0));
+  return { h: bh, top: t, from: Math.max(0, Math.floor(t / LIST_STEP) - LIST_SPARE), to: Math.min(n, Math.ceil((t + bh) / LIST_STEP) + LIST_SPARE) };
+}
+// Whether row I's middle (where its line starts) is in view in window W.
+export const listSeen = (i, W) => { const y = i * LIST_STEP + LIST_ROW / 2 - W.top; return y >= 0 && y <= W.h; };
+const listWin = D => D?.list ?? listWindow((D?.procs ?? []).length, listBoxH(NaN), 0);
 // The ids of the Inspector's parts that have words for the hint line, for D (as inspector() draws them).
 export function inspectorIds(D) {
-  if (!D || D.kind === "space") return (D?.procs ?? []).slice(0, listMax(D)).flatMap(p => p.file && p.path ? [`insp-proc:${p.id}`, `insp-procfile:${p.id}`] : [`insp-proc:${p.id}`]);
+  if (!D || D.kind === "space") { const W = listWin(D), list = D?.procs ?? [];
+    return [...(list.length ? ["insp-list"] : []), ...list.slice(W.from, W.to).flatMap(p => p.file && p.path ? [`insp-proc:${p.id}`, `insp-procfile:${p.id}`] : [`insp-proc:${p.id}`])]; }
   if (D.kind === "proc") return ["insp-command", ...D.children.slice(0, ROWS.children).map(c => `insp-child:${c.id}`),
     ...D.files.slice(0, ROWS.files).map(f => `insp-file:${f.path}`)];
   return D.who.slice(0, ROWS.who).map(x => `insp-who:${x.id}`);
@@ -1062,10 +1076,12 @@ export function inspector(D, act, w, o = {}) {
     .when(Boolean(right), el => el.child(div().flex_none().text_size(13 * U).font_weight(600).text_color(color).child(right)));
   if (!D || D.kind === "space") {
     kids.push(head(MUTED, false, D?.title ?? "", null));
-    const list = D?.procs ?? [], n = listMax(D);
+    const list = D?.procs ?? [], W = listWin(D), rows = [];
     kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(12 * U).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
-    for (const p of list.slice(0, n)) kids.push(cometRow(p, act, inner));
-    if (list.length > n) kids.push(label(`+${num(list.length - n)} more`));
+    // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)
+    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner).absolute().left(0).top(i * LIST_STEP - W.top));
+    if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
+      .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
   } else if (D.kind === "proc") {
     kids.push(head(D.color, D.running, D.title + (D.count > 1 ? ` \u00d7${num(D.count)}` : ""), D.time));
     kids.push(div().id("insp-command").h(38 * U).flex_none().w_full().px(14 * U).flex().items_center().rounded(8 * U).bg(TILE_BG).border(1).border_color(TILE_STROKE)
@@ -1115,7 +1131,8 @@ export function inspector(D, act, w, o = {}) {
   }
   let el = v_flex().id("comet-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(FRAME_BG).border(1.5 * U).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
-    .child(v_flex().id("insp-scroll").size_full().overflow_y_scroll().px(20 * U).py(14 * U).gap(2 * U).children(kids));
+    // ((U2) The space's: its list scrolls by itself, the rest stays put; a pick's scrolls whole.)
+    .child(((scroll) => !D || D.kind === "space" ? scroll.overflow_hidden() : scroll.overflow_y_scroll())(v_flex().id("insp-scroll").size_full().px(20 * U).py(14 * U).gap(2 * U).children(kids)));
   // (U1) Its left edge drags it wider or narrower (a double-click: the default width), the window's moves followed
   // while a drag goes on; a chevron on it, level with the title, folds it away. Cues here, words on the hint line.
   if (o.edge) {

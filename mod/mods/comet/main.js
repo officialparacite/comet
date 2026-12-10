@@ -30,7 +30,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX, headQ } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, listRowY, listDotX, headQ } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf } from "./comets.js";
@@ -180,6 +180,7 @@ export class Monitor {
       hideInsp: cx => { cx.stop_propagation(); this.setInsp(false, cx); },
       // (U1) the Inspector's edge (drag, double-click), its chevron (fold it away) and the tab that brings it back.
       edgeDown: (e, cx) => this.edgeDown(e, cx), edgeMove: (e, cx) => this.edgeMove(e, cx), edgeUp: cx => this.edgeUp(cx),
+      listWheel: (e, cx) => this.listWheel(e, cx),
       showInsp: cx => { cx.stop_propagation(); this.claim(cx); this.setInsp(true, cx); },
       clear: cx => this.clear(cx),
       // (B1) the mark chip, the dock button's menu, a menu's item, the Inspector's button.
@@ -1017,6 +1018,7 @@ export class Monitor {
       // (M2) The path's parts, the ✕, the dock button, ⤢, the nesting's control, the strip.
       // (U1) The Inspector's edge, its chevron and the tab that brings it back: words here, cues on them.
       case "insp-edge": return { text: "The Inspector's edge: drag it to make the Inspector wider or narrower", double: "its default width" };
+      case "insp-list": return { text: `Comets: every comet in this space (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "insp-fold": return { text: "Fold the Inspector away: the map takes its room", click: "fold it", key: this.k("inspector") };
       case "insp-tab": return { text: "Bring the Inspector back out", click: "show it", key: this.k("inspector") };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · ${this.k("up")} goes up one folder at a time` } : this.nav.partHint(it.path);
@@ -1224,8 +1226,51 @@ export class Monitor {
     const pic = this.pic, now = this.now();
     if (!pic) return null;
     const it = this.find(this.sel);
-    if (!it) { const D = inspectSpace(pic, now, this.L); D.max = listFits(this.inspH()); return D; }
+    if (!it) { const D = inspectSpace(pic, now, this.L); D.list = this.listWin(D); return D; }
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
+  }
+  // (U2) The comet list's scroll, the copy's own (listAt {space, top, id, off}: px down the list, the row at its top and
+  // how far into it): kept while the list changes, a row coming in above leaving the rows in view where they are (the
+  // top row stays put, as a chat list's; at the very top the list stays at the top, so new comets show); a space of
+  // its own starts at the top.
+  listWin(D) {
+    const s = this.listAt, here = this.space?.id ?? null;
+    let top = 0;
+    if (s && s.space === here && s.top > 0) { const j = s.id === null ? -1 : D.procs.findIndex(p => String(p.id) === s.id); top = j >= 0 ? j * LIST_STEP + s.off : s.top; }
+    const W = listWindow(D.procs.length, listBoxH(this.inspH()), top);
+    this.listAt = listAnchor(D.procs, W.top, here);
+    return W;
+  }
+  // (U2) The wheel or the trackpad over the comet list: it scrolls (Herdr's px, its zoom taken off), the rows near the
+  // view built again and the lines from them, at most once a frame (listDraw); the map doesn't move.
+  listWheel(e, cx) {
+    cx.stop_propagation();
+    const D = this.D;
+    if (D?.kind !== "space" || !D.list) return;
+    const dy = fin(e?.delta?.y);
+    if (!dy) return;
+    const W = listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1));
+    if (W.top === D.list.top) return;
+    D.list = W;
+    this.listAt = listAnchor(D.procs, W.top, this.space?.id ?? null);
+    this.listDraw(cx);
+  }
+  listDraw(cx) {
+    if (this.listWait) { this.listLater = true; return; }
+    this.listWait = true;
+    this.listLater = false;
+    this.listShown(cx);
+    cx?.timer?.after(FRAME_MS, cx => { this.listWait = false; if (this.listLater && !this.closed) this.listDraw(cx); });
+  }
+  // The list at its scroll now: its part and the lines drawn again; a row no longer built, its hover ended (GPUI tells
+  // no exit for a part gone).
+  listShown(cx) {
+    const ids = new Set(inspectorIds(this.D)), n = this.hovers.length, hot = this.listHot();
+    this.hovers = this.hovers.filter(h => !/^insp-(proc|procfile):/.test(h.el) || ids.has(h.el));
+    if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
+    this.insp.set_props({ key: this.pk });
+    this.lines.set_props({ key: this.pk });
+    if (this.hovers.length !== n) { if (hot !== this.listHot()) this.relight(cx); this.showHint(false); }
   }
   // (A2b) How tall the Inspector is: the body's height in the layout, a pane's map's (it comes over the map).
   inspH() {
@@ -1249,11 +1294,12 @@ export class Monitor {
     if (room.x1 - room.x0 < 40 * U || room.y1 - room.y0 < 40 * U) return null;
     const S = L.strip, onMap = new Map(L.circles.map(c => [c.id, c])), onStrip = new Map((S?.circles ?? []).map(c => [c.id, c]));
     const fam = L.tries?.family === false ? null : familyOf(L.circles, cv.focus()), hot = this.listHot();
-    const out = [], inset = 8 * U, max = Math.min(D.procs.length, D.max ?? D.procs.length);
-    for (let i = 0; i < max; i++) {
+    // ((U2) From the rows in view only: a row scrolled away has none.)
+    const out = [], inset = 8 * U, W = D.list ?? listWindow(D.procs.length, listBoxH(this.inspH()), 0);
+    for (let i = W.from; i < W.to; i++) {
       const p = D.procs[i], c = onMap.get(p.id) ?? onStrip.get(p.id);
-      if (!c) continue;
-      const s = { x: ix + listDotX(p.depth) - 7 * U, y: oy + listRowY(i) };
+      if (!c || !listSeen(i, W)) continue;
+      const s = { x: ix + listDotX(p.depth) - 7 * U, y: oy + listRowY(i) - W.top };
       // The head on screen: the map's moves with the view; the strip's stays (under the map, in the layout's body).
       const h = c.strip ? { x: ox + STRIP_BORDER + c.x, y: oy + cv.h + STRIP_MT + STRIP_BORDER + c.y } : { x: ox + (c.x - v.x) * z, y: oy + (c.y - v.y) * z };
       const inStrip = c.strip && !pane && S && h.x <= ox + S.w && h.y <= oy + cv.h + STRIP_MT + S.h;
@@ -1498,6 +1544,11 @@ export class Monitor {
         .child(col).when(io, el => el.child(this.side).child(this.lines));
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart);
   }
+}
+// (U2) The comet list's scroll at TOP px kept by the row at its top (its id) and how far into it.
+function listAnchor(procs, top, space) {
+  const i = Math.min(procs.length - 1, Math.floor(top / LIST_STEP));
+  return { space, top, id: i >= 0 ? String(procs[i].id) : null, off: i >= 0 ? top - i * LIST_STEP : 0 };
 }
 // (U1) How many names a row under the pointer shows at most.
 export const ROW_NAMES = 30;
