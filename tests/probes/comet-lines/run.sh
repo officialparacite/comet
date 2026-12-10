@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The Inspector's comet list and its lines (part A2b), timed in Herdr's own engine: one build of each in render (Herdr
 # refuses one over 50 ms; the budget is 15 ms), with nothing picked, for the families picture, the scene's busiest and
-# a 300-box map with 15 circles, fitted, at 100% and far out (some heads out of view: lines to the map's edge).
+# a 300-box map with 15 circles, fitted, at 100% and far out (some heads out of view: lines to the map's edge); (U2) and
+# 300 comets on that map (its 15 copied), the list at its top, scrolled 4,000 px down, and during a scroll (ten steps of
+# a row).
 #   tests/probes/comet-lines/run.sh [runs per case]    (default 3)
 # Each run is a fresh engine (herdr-app check in a copy under $TMPDIR). The monitor's own code: main.js is copied as
 # monitor.js, so its linePlan and drawLines are what's timed. One picture per case in memory (as comet-canvas does).
@@ -22,14 +24,14 @@ node --input-type=module -e '
   import { readFileSync, writeFileSync } from "node:fs";
   import { big } from "'"$repo"'/tests/mod/pictures.mjs";
   const read = n => JSON.parse(readFileSync("'"$repo"'/tests/mod/pictures/" + n + ".json", "utf8"));
-  writeFileSync("'"$work"'/pics-all.json", JSON.stringify({ families: read("families"), busiest: read("scene-busiest"), big: big() }));
+  writeFileSync("'"$work"'/pics-all.json", JSON.stringify({ families: read("families"), busiest: read("scene-busiest"), big: big(), big300: big() }));
 '
 pics_for() { node --input-type=module -e '
   import { readFileSync, writeFileSync } from "node:fs";
   const all = JSON.parse(readFileSync("'"$work"'/pics-all.json", "utf8")), name = process.argv[1];
   writeFileSync("'"$work"'/pics.js", "export const PICS = " + JSON.stringify(name in all ? { [name]: all[name] } : {}) + ";\n");
 ' "$1"; }
-for c in ${COMET_PROBE_CASES:-families:fit families:1 families:0.3 busiest:fit busiest:1 busiest:0.3 big:fit big:1 big:0.3}; do
+for c in ${COMET_PROBE_CASES:-families:fit families:1 families:0.3 busiest:fit busiest:1 busiest:0.3 big:fit big:1 big:0.3 big300:fit:0 big300:fit:4000 big300:fit:scroll}; do
   printf 'export const CASE = "%s", N = 5, WIN_W = %s, WIN_H = %s;\n' "$c" "${win%x*}" "${win#*x}" > "$work/case.js"
   pics_for "${c%%:*}"
   for ((i = 1; i <= runs; i++)); do

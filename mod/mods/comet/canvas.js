@@ -797,7 +797,8 @@ export class Canvas {
     const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);
     return p.x >= NEST_IN && p.x <= NEST_IN + nw && p.y >= this.h - NEST_IN - NEST_H && p.y <= this.h - NEST_IN;
   }
-  inInsp(p) { const cut = this.inspCut(); return cut > 0 && p.x >= this.w - cut; }
+  // ((U2) Shorter than full height it covers the map's top right corner alone: under it the map is the map's.)
+  inInsp(p) { const cut = this.inspCut(); return cut > 0 && p.x >= this.w - cut && p.y <= (this.m.inspH?.() ?? Infinity); }
   // The corner controls drawn now (corners()): the nesting's only under a map.
   // (While a pane's Inspector shows over the map's right side, they share what it leaves: the zoom control moves to
   // its left, and both go where it leaves too little; Herdr would hand a click on the Inspector to a control under it.)
