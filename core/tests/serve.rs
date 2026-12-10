@@ -539,6 +539,38 @@ fn the_settings_answer_carries_a_boxs_ticks() {
 }
 
 #[test]
+fn next_gives_each_circle_every_place_since_the_callers_picture() {
+    // A monitor that missed a picture gets the places of both; one that has
+    // the newest, only those since; one with no --after, those since the
+    // picture before.
+    let mut f = Fake::new("serve-places");
+    f.start();
+    let p0 = f.next(&["--wait", "5"]);
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    let lines = f.program(SHELL, f.shell_start, 4300, "/bin/cat", &[("src/a.rs", false), ("src/b.rs", true)]);
+    let (first, second) = lines.split_at(lines.len() - 1);
+    let seq0 = p0["seq"].as_u64().unwrap().to_string();
+    f.watcher("events.pipe", first);
+    let p1 = f.next(&["--after", &seq0, "--wait", "5"]);
+    let names = |p: &Value| -> Vec<(String, String)> {
+        let c = circle(p, "cat").unwrap_or_else(|| panic!("no cat: {p}"));
+        c["places"].as_array().unwrap().iter().map(|pl| (pl[0].as_str().unwrap().to_string(), pl[1].as_str().unwrap().to_string())).collect()
+    };
+    assert_eq!(names(&p1), [("src/a.rs".to_string(), "read".to_string())], "{p1}");
+    std::thread::sleep(Duration::from_millis(250));
+    let seq1 = p1["seq"].as_u64().unwrap().to_string();
+    f.watcher("events.pipe", second);
+    let p2 = f.next(&["--after", &seq1, "--wait", "5"]);
+    assert_eq!(names(&p2), [("src/b.rs".to_string(), "write".to_string())], "{p2}");
+    let behind = f.next(&["--after", &seq0, "--wait", "0"]);
+    assert_eq!(names(&behind), [("src/a.rs".to_string(), "read".to_string()), ("src/b.rs".into(), "write".into())], "{behind}");
+    assert_eq!(circle(&behind, "cat").unwrap()["skipped"], 0);
+    let fresh = f.next(&["--wait", "0"]);
+    assert_eq!(names(&fresh), [("src/b.rs".to_string(), "write".to_string())], "{fresh}");
+    assert!(f.stop().success());
+}
+
+#[test]
 fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let mut f = Fake::new("serve-execs");
     f.start();
