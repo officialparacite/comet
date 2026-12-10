@@ -235,6 +235,13 @@ mod tests {
         let fd = std::os::fd::AsRawFd::as_raw_fd(&main);
         assert!(unsafe { grantpt(fd) } == 0 && unsafe { unlockpt(fd) } == 0, "{}", std::io::Error::last_os_error());
         let name = unsafe { std::ffi::CStr::from_ptr(ptsname(fd)) }.to_string_lossy().into_owned();
+        // That side held open meanwhile, as a terminal in use is: a tty's last
+        // close forgets its session, which would hide a controlling terminal
+        // the helper took and closed at once.
+        let _side = {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new().read(true).write(true).custom_flags(O_NOCTTY).open(&name).unwrap()
+        };
         for which in ["checked", "plain"] {
             let mut c = std::process::Command::new(std::env::current_exe().unwrap());
             c.args(["--exact", "sys::tests::opens_a_terminal_as_a_session_leader", "--ignored", "--nocapture", "--test-threads=1"])
