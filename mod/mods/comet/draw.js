@@ -40,6 +40,11 @@ export const AT_100 = Object.freeze({ z: 1, k: 1, region: null, springs: true, n
   meters: true, glows: true, dots: true });
 // A line the zoom thins, never under a pixel.
 const line = (w, V) => Math.max(1, w * V.z);
+// (N1, the owner, Dec 10 2026 ~19:05: "The nodes should have a thicker border") A file's or folder's box's border:
+// BOX_EDGE px at 100%, as the zoom thins it never under BOX_EDGE_LEAST, growing with the box zoomed in; a sensitive
+// box's SENS_EDGE times that (a little bolder, as before). GPUI draws a border inside its box, so nothing in it moves.
+export const BOX_EDGE = 2.5, BOX_EDGE_LEAST = 1.5, SENS_EDGE = 1.2;
+export const edgeW = (V, k = 1) => Math.max(BOX_EDGE_LEAST * k, BOX_EDGE * k * V.z);
 // Whether a part (layout px) is in the region view V builds.
 const inR = (V, x, y, w, h) => { const r = V.region; return !r || (x + w >= r.x0 && x <= r.x1 && y + h >= r.y0 && y <= r.y1); };
 
@@ -70,9 +75,24 @@ export function paint(L) {
 }
 
 // A meter: (H1) the box's ticks left, full at the most a box holds (layout.js keepVisible), in the color of what touched
-// it last.
-const meter = (x, y, w, frac, color, V = AT_100) => div().absolute().left(x * V.z).top(y * V.z).h(3 * U * V.z).w(Math.max(6 * U, w * frac) * V.z)
-  .rounded(1.5 * U * V.z).bg(color).opacity(0.85);
+// it last. (N1, the owner: "much thicker health meter", "I want it to look smooth") METER_H px tall at 100% (METER_LEAST
+// at the least far out), its ends round, its middle at MID (layout px) where the 3 px one's was, at least as wide as
+// tall; FRAC its goal (layout.js: the ticks a second on). Its width glides there natively: a spring with no overshoot
+// (METER_SPRING) keyed by its ID, which each layout (the warm loop's, once a second while a box loses ticks) gives the
+// next second's goal, so it keeps moving at about the speed the box loses them, and a feed glides it up. A spring, not
+// a transition: Herdr's springs on a div's left and top glide in the real app (the map layer's old follow), its width
+// goes the same way (materialize.rs animate_length), and a div's opacity transition didn't (X1's stars, Dec 10 2026).
+// No spring while the view zooms (V.springs: it follows the zoom at once and Herdr forgets the spring, so the next
+// starts at rest); the track's width in the ID, so a box or folder drawn another size starts at rest too (its meter
+// never glides past its edge).
+export const METER_H = 6, METER_LEAST = 3, METER_SPRING = Object.freeze({ response: 2000, damping: 1 });
+const meter = (id, x, mid, w, frac, color, V = AT_100) => {
+  const z = V.z, h = Math.max(METER_LEAST, METER_H * z), el = div().id(`${id}~${Math.round(w * 10)}`).absolute().left(x * z).top(mid * z - h / 2).h(h)
+    .w(Math.max(h, w * frac * z)).rounded(h / 2).bg(color).opacity(0.85);
+  return V.springs ? el.spring("width", METER_SPRING) : el;
+};
+// Where a meter's middle is (layout px): a folder's under its title, a box's near its bottom, a strip box's.
+export const CARD_METER = 34.5 * U, BOX_METER = 7.5 * U, STRIP_METER = 6 * U;
 // A name drawn at size S (Herdr's px) in a title strip from Y to Y + STRIP (layout px): where the map's
 // own size puts it, or, kept at 9 px far out, in the strip's middle.
 const nameTop = (y, at, strip, s, V) => s <= NAME * V.z + 1e-9 ? (y + at) * V.z : y * V.z + Math.max(0, (strip * V.z - s * 1.25) / 2);
@@ -237,7 +257,7 @@ function bandEl(L, act, V = AT_100, lab = labelsOf(L, V)) {
 
 function cardEl(c, act, sel, V = AT_100) {
   const z = V.z;
-  let el = div().absolute().left(c.x * z).top(c.y * z).w(c.w * z).h(c.h * z).rounded(10 * U * z).bg(CARD_BG).border(1)
+  let el = div().absolute().left(c.x * z).top(c.y * z).w(c.w * z).h(c.h * z).rounded(10 * U * z).bg(CARD_BG).border(edgeW(V))
     .border_color(sel ? WHITE : CARD_STROKE);
   if (act) el = el.hover(st => st.border_color(MUTED));
   return live(el, c, c.depth, act);
@@ -255,7 +275,7 @@ function cardTop(c, V = AT_100, lab = null) {
       .text_size(T.s).font_weight(700).text_color(MUTED).child(fit(shown(c.name), T.s, T.room));
     out.push(c.gone ? name.line_through().opacity(0.6) : name);
   }
-  if (c.bar > 0 && V.meters) out.push(meter(c.x + PAD, c.y + 33 * U, c.w - 2 * PAD, c.bar, touchColor(c) ?? MUTED, V));
+  // ((N1) Its meter: a layer of its own over the map's parts, metersContent.)
   // What was done in it, a small icon before its badge (or at its top right), in its color (who did it).
   if (c.did && DID_ICON[c.did] && V.small) out.push(svg(DID_ICON[c.did]).absolute().left((c.x + c.w - PAD - (bw ? bw + 6 * U : 0) - ICON_S) * z)
     .top((c.y + 12 * U + (20 * U - ICON_S) / 2) * z).size(ICON_S * z).text_color(color).opacity(0.5 + 0.5 * (c.s ?? 0)));
@@ -274,7 +294,7 @@ const GRID_DOT = 2.2, GRID_COLOR = "#1d3026", FIELD_REST = mix(GRID_COLOR, "#6f9
 export { FIELD_REST, FIELD_LIT };
 function fieldEls(f, V = AT_100) {
   const z = V.z;
-  const box = div().absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(8 * U * z).border(line(1.2 * U, V))
+  const box = div().absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(8 * U * z).border(edgeW(V))
     .border_color(alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));
   if (!V.dots) return [box.bg(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)))];
   const out = [box.bg(TILE_BG)], d = GRID_DOT, gap = Math.max(d, f.pitch * z - d);
@@ -304,16 +324,16 @@ function boxEl(b, act, sel, V = AT_100) {
   // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.
   if (!V.names) {
     let el = at().bg(b.tile ?? (b.sensitive ? mix(SENS_BG, RED, 0.45) : c ? mix(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE));
-    if (sel) el = el.border(line(1.5 * U, V)).border_color(WHITE);
+    if (sel) el = el.border(edgeW(V)).border_color(WHITE);
     return live(b.gone ? el.opacity(0.45) : el, b, b.depth, act);
   }
   if (b.sensitive) {
-    let el = at().bg(SENS_BG).border(line(1.8 * U, V)).border_color(sel ? WHITE : RED);
+    let el = at().bg(SENS_BG).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);
     if (act) el = el.hover(st => st.border_color(SENS_TEXT));
     return live(el, b, b.depth, act);
   }
   // Touched: its color, as bright as the touch is recent (the mockup's fill 0.05 + 0.17 s, line 0.22 + 0.78 s).
-  let el = at().bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG)).border(c ? line(1.5 * U, V) : 1)
+  let el = at().bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG)).border(edgeW(V))
     .border_color(sel ? WHITE : b.line ?? (c ? mix(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE));
   if (act) el = el.hover(st => st.border_color(MUTED));
   return live(el, b, b.depth, act);
@@ -334,7 +354,7 @@ function boxTop(b, V = AT_100, lab = null) {
     if (b.gone) t = t.line_through().opacity(0.6);
     out.push(t);
   }
-  if (c && b.bar > 0 && V.meters) out.push(meter(b.x + 12 * U, b.y + b.h - 9 * U, b.w - 24 * U, b.bar, c, V));
+  // ((N1) Its meter: metersContent.)
   if (b.count && V.small) {
     const k = num(b.count), bw = textW(k, 11 * U) + 14 * U, col = c ?? DIM;
     out.push(div().absolute().left((b.x + 14 * U) * z).top((b.y + b.h - 31 * U) * z).w(bw * z).h(19 * U * z).rounded(9.5 * U * z).bg(alpha(col, 0.12))
@@ -530,8 +550,22 @@ export function mapContent(L, ui) {
   for (const b of oboxes) kids.push(...boxTop(b, V, lab));
   // (The comets' tails are their own part, over every name, meter, count and icon: tailsContent.)
   // (Drawn at its own size, as the map was before the canvas: the circles too.)
-  if (!ui.view) kids.push(tailsContent(L, ui), circlesContent(L, ui));
+  if (!ui.view) kids.push(metersContent(L, ui), tailsContent(L, ui), circlesContent(L, ui));
   return div().id("map-content").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
+}
+/** (N1) The map's meters at view UI.view, in its region (a layer of their own over the map's parts and under the tails:
+ * main.js MetersPart, so a frame of their glide draws them alone, not the whole world): each folder's under its title,
+ * each touched box's near its bottom, by their goals (layout.js keepVisible; without a visible set their bars). */
+export function metersContent(L, ui) {
+  const V = ui.view ?? AT_100, z = V.z, kids = [];
+  if (V.meters) {
+    for (const c of L.cards) if (c.bar > 0 && inR(V, c.x, c.y, c.w, c.h)) kids.push(meter(`meter:${c.id}`, c.x + PAD, c.y + CARD_METER, c.w - 2 * PAD, c.goal ?? c.bar, touchColor(c) ?? MUTED, V));
+    for (const list of [L.boxes, L.oboxes]) for (const b of list) {
+      const c = b.sensitive ? RED : touchColor(b);
+      if (c && b.bar > 0 && inR(V, b.x, b.y, b.w, b.h)) kids.push(meter(`meter:${b.id}`, b.x + 12 * U, b.y + b.h - BOX_METER, b.w - 24 * U, b.goal ?? b.bar, c, V));
+    }
+  }
+  return div().id("map-meters").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 /** The map's circles at view UI.view, the picked one last (on top): the canvas's layer above its hover light. */
 export function circlesContent(L, ui) {
@@ -615,7 +649,8 @@ export function lightEl(it, V, pick = null, edge = null) {
   const kids = [], hot = litPart(it);
   if (hot) {
     const z = V.z, box = it.kind === "file" || it.kind === "out";
-    const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = !box || !V.names ? 1 : it.sensitive ? line(1.8 * U, V) : it.did ? line(1.5 * U, V) : 1;
+    // ((N1) Over the box's own border, as wide: a folder's, a file's (a sensitive one's bolder); far out a tile has none.)
+    const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = box && !V.names ? 1 : box && it.sensitive ? edgeW(V, SENS_EDGE) : edgeW(V);
     kids.push(div().id("map-light").absolute().left(it.x * z).top(it.y * z).w(it.w * z).h(it.h * z).rounded(r).border(bw)
       .border_color(box && it.sensitive ? SENS_TEXT : MUTED));
   }
@@ -1197,12 +1232,14 @@ export function stripEl(S, ui) {
     let name = div().whitespace_nowrap().overflow_hidden().text_size(12 * U).child(fit(shown(label), 12 * U, Math.max(10, room)));
     name = b.sensitive ? name.font_weight(600).text_color(SENS_TEXT) : name.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s);
     if (b.gone) name = name.line_through().opacity(0.6);
-    kids.push(boxEl(b, act, picked).flex().px(10 * U).gap(6 * U).items_center()
+    // ((N1) Its words where they were with the thinner border: the padding gives back what the border took.)
+    const was = b.sensitive ? 1.8 * U : c ? 1.5 * U : 1, pad = 10 * U + was - (b.sensitive ? edgeW(AT_100, SENS_EDGE) : edgeW(AT_100));
+    kids.push(boxEl(b, act, picked).flex().px(pad).gap(6 * U).items_center()
       .child(name)
       .when(Boolean(icon), el => el.child(svg(icon).flex_none().size(ICON_S).text_color(b.sensitive ? SENS_TEXT : c ?? DIM).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s)))
       .when(Boolean(badge), el => el.child(div().flex_none().h(17 * U).w(bw).rounded(8.5 * U).bg(alpha(c ?? DIM, 0.12)).border(1).border_color(alpha(c ?? DIM, 0.45))
         .flex().items_center().justify_center().text_size(11 * U).font_weight(600).text_color(c ?? DIM).child(badge))));
-    if (c && b.bar > 0) kids.push(meter(b.x + 10 * U, b.y + b.h - 6 * U, b.w - 20 * U, b.bar, c));
+    if (c && b.bar > 0) kids.push(meter(`strip-meter:${b.id}`, b.x + 10 * U, b.y + b.h - STRIP_METER, b.w - 20 * U, b.goal ?? b.bar, c));
   }
   if (S.more) kids.push(div().id(S.more.id).absolute().left(S.more.x).top(S.more.y).w(S.more.w).h(S.more.h).rounded(8 * U).border(1).border_dashed()
     .border_color(TILE_STROKE).flex().items_center().justify_center().text_size(12 * U).text_color(DIM).child(`+${num(S.more.count)} more`)

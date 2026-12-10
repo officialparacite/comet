@@ -1792,7 +1792,8 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   assert.deepEqual(w.rendered.map(name), ["HintPart"], "a hover elsewhere, the hint line only");
   await w.hover("top-gear", false);
   // (A2b: the lines from the Inspector's comet list go with the map.)
-  const MAP = ["CirclesPart", "LightPart", "LinesPart", "MapPart", "TailsPart", "WorldPart"];
+  // ((N1) The boxes' meters a view of their own, drawn with the world.)
+  const MAP = ["CirclesPart", "LightPart", "LinesPart", "MapPart", "MetersPart", "TailsPart", "WorldPart"];
   await w.key("j");
   assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "InspPart"].sort(), "a step redraws the map (its canvas, parts, light and circles) and the Inspector");
   w.core.push({ ...picture("scene-rustc-scan") });
@@ -2124,10 +2125,13 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     }
     const counts = all.filter(n => opv(n, "text_size") === 11 * U * z);
     is("counts and badges", counts.length > 0, 11 * U * z >= 9);
-    const meterAt = (x, y) => world_.some(n => opv(n, "opacity") === 0.85 && near(opv(n, "h"), 3 * U * z, 1e-9) && near(opv(n, "left"), x * z, 1e-9) && near(opv(n, "top"), y * z, 1e-9));
+    // ((N1) The meters a layer of their own over the map's parts, 6 px tall at 100% (3 at the least), round, each
+    // where the 3 px one's middle was.)
+    const D = w.mod.draw, mh = Math.max(D.METER_LEAST, D.METER_H * z), meters_ = sub(w.byId("map-meters", t));
+    const meterAt = (x, mid) => meters_.some(n => opv(n, "opacity") === 0.85 && near(opv(n, "h"), mh, 1e-9) && near(opv(n, "rounded"), mh / 2, 1e-9) && near(opv(n, "left"), x * z, 1e-9) && near(opv(n, "top"), mid * z - mh / 2, 1e-9));
     const srcCard = L.cards.find(c => c.path === "src"), aBox = L.boxes.find(b => b.path === "src/a.rs");
-    is("a folder's meter", meterAt(srcCard.x + 16 * U, srcCard.y + 33 * U), 3 * U * z >= 1);
-    is("a box's meter", meterAt(aBox.x + 12 * U, aBox.y + aBox.h - 9 * U), 3 * U * z >= 1);
+    is("a folder's meter", meterAt(srcCard.x + 16 * U, srcCard.y + D.CARD_METER), 3 * U * z >= 1);
+    is("a box's meter", meterAt(aBox.x + 12 * U, aBox.y + aBox.h - D.BOX_METER), 3 * U * z >= 1);
     const hot = L.boxes.find(b => b.hot), glows = world_.filter(n => String(opv(n, "bg")).endsWith("14") && near(opv(n, "left"), (hot.x - 5 * U) * z, 1e-9));
     is("glows", glows.length > 0, z >= 0.4);
     const dots = world_.filter(n => n.kind === "path" && opv(n, "path").dash && near(opv(n, "path").w, 2.2, 1e-9));
@@ -2654,13 +2658,14 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   }
   const w = await world({ pics: [FAM], claim: false });
   const m = w.monitor(), cv = m.canvas, layer = () => w.byId("map-world").kidsResolved.map(k => S.idOf(k));
-  assert.deepEqual(layer(), ["map-content", "map-tails", null, "map-circles"], "the layer: the parts, the tails, the light, the circles on top");
+  // ((N1) The boxes' meters over the parts, under the tails.)
+  assert.deepEqual(layer(), ["map-content", "map-meters", "map-tails", null, "map-circles"], "the layer: the parts, their meters, the tails, the light, the circles on top");
   const a = m.L.boxes.find(b => b.path === "src/a.rs");
   await w.hover(a.id);
   const light = w.byId("map-light");
   assert(light && [opv(light, "left"), opv(light, "top"), opv(light, "w"), opv(light, "h")].every((v, i) => near(v, [a.x, a.y, a.w, a.h][i] * cv.v.z, 1e-9))
     && opv(light, "border_color") === "#9fc7aa", "the box under the pointer outlined (as its own hover was)");
-  assert.deepEqual(layer(), ["map-content", "map-tails", "map-lit", "map-circles"], "the light (the outline and the name's pill) between the parts and the circles");
+  assert.deepEqual(layer(), ["map-content", "map-meters", "map-tails", "map-lit", "map-circles"], "the light (the outline and the name's pill) between the parts and the circles");
   await w.hover("out:~/.ssh/id_ed25519");
   assert.equal(opv(w.byId("map-light"), "border_color"), "#ffd6d6", "a sensitive one in its light red");
   await setView(w, { x: 0, y: 0, z: 0.7 });
@@ -2985,11 +2990,12 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const t = w.tree(), L = w.monitor().L, kids = w.byId("map-content", t).kidsResolved, at = `${label} at ${z}`;
     // (The comets' look: the tails a layer of their own, over all of the map's parts and under the heads.)
     const layer = w.byId("map-world", t).kidsResolved.map(k => S.idOf(k)), tl = sub(w.byId("map-tails", t));
-    assert(!kids.some(isLine) && layer.indexOf("map-tails") === layer.indexOf("map-content") + 1, `${at}: the tails over the map's parts, nothing of them over the tails (${layer})`);
+    // ((N1) The meters a layer of their own between: over the map's parts, under the tails.)
+    assert(!kids.some(isLine) && layer.indexOf("map-meters") === layer.indexOf("map-content") + 1 && layer.indexOf("map-tails") === layer.indexOf("map-meters") + 1, `${at}: the tails over the map's parts and their meters, nothing of them over the tails (${layer})`);
     if (label !== "long names") assert(tl.some(tailPath), `${at}: (tails drawn)`);
     const before = kids, all = n => sub(n);
     const names = nameNodes(before, L, z), folders = before.filter(n => has(n, "font_weight") && opv(n, "font_weight") === 700 && L.cards.some(c => text(n) && near(opv(n, "left"), (c.x + 16 * U + (c.kind === "folded" ? 16 * U : 0)) * z, 1e-6)));
-    const icons = before.filter(n => n.kind === "svg"), meters = before.filter(n => opv(n, "opacity") === 0.85), counts = before.flatMap(all).filter(n => near(opv(n, "text_size") ?? 0, 11 * U * z, 1e-9));
+    const icons = before.filter(n => n.kind === "svg"), meters = sub(w.byId("map-meters", t)).filter(n => opv(n, "opacity") === 0.85), counts = before.flatMap(all).filter(n => near(opv(n, "text_size") ?? 0, 11 * U * z, 1e-9));
     if (label !== "long names" && z <= 1) assert(names.length && folders.length && icons.length && meters.length && counts.length,
       `${at}: names (${names.length}), folders' names (${folders.length}), icons (${icons.length}), meters (${meters.length}) and counts (${counts.length}) all under the tails`);
     assert(!t.all.some(n => has(n, "text_bg")), `${at}: no name with a text background`);
@@ -10269,7 +10275,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // A folder's meter in the color of what touched it last (a folded one's here: the scene's open folders aren't touched).
   {
     const t = await w.frame(), c = m.L.cards.find(x => x.did && x.bar > 0 && x.by), z = m.canvas.v.z;
-    assert(c && t.all.some(n => near(opv(n, "left"), (c.x + 16 * U) * z, 1e-6) && near(opv(n, "top"), (c.y + 33 * U) * z, 1e-6) && opv(n, "bg") === c.by), `${c?.path}'s meter in ${c?.by}`);
+    const mh = Math.max(w.mod.draw.METER_LEAST, w.mod.draw.METER_H * z);
+    assert(c && t.all.some(n => near(opv(n, "left"), (c.x + 16 * U) * z, 1e-6) && near(opv(n, "top"), (c.y + w.mod.draw.CARD_METER) * z - mh / 2, 1e-6) && opv(n, "bg") === c.by), `${c?.path}'s meter in ${c?.by}`);
   }
   // The settings window's Ticks rows: start, feed, the tick; comet-core's box life said unused.
   const W = await settingsWin(w);
@@ -11406,4 +11413,174 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(P1) the hold's and the count's checks that were missing: a held box whose row left the Inspector without an exit keeps the warm loop going though nothing else does, and goes within a second (H24); the comet count's figure drawn again at each ‹ and › in the whole space, where the boxes and the nesting stay the same, while the search bar has the keyboard (H13)");
 }
 
+// ---- (N1) the nodes (the owner, Dec 10 2026 ~19:05: "The nodes should have a thicker border and much thicker health
+// ---- meter", "the health drop on nodes don't look smooth. I want it to look smooth"): every file's, outside box's and
+// ---- folder's border 2.5 px at 100% (a sensitive one's a fifth bolder), never under 1.5 px zoomed out, growing with the
+// ---- zoom in, the light's outline as wide, the strip's words where they were; the meter 6 px tall at 100% (3 at the
+// ---- least), round ends, inside its box clear of its count, its colours as before; its width a native spring (no
+// ---- overshoot) to the ticks a second on, given at each warm layout (no extra layout, nothing shared written), a feed
+// ---- raising it, none while zooming, at rest again after; its own view, drawn with the world ----
+{
+  const w = await world({ pics: [FAM], claim: true, shared: { "comet.try": { thin: false } } });
+  const m = w.monitor(), L = m.L, D = w.mod.draw;
+  assert.deepEqual([D.BOX_EDGE, D.BOX_EDGE_LEAST, D.SENS_EDGE], [2.5, 1.5, 1.2], "2.5 px at 100%, 1.5 at the least, a sensitive box's a fifth bolder");
+  for (const z of [0.2, 0.45, 0.6, 0.8, 1, 2.5]) {
+    await setView(w, { x: z > 1 ? L.frame.x : 0, y: 0, z });
+    const t = w.tree(), want = Math.max(1.5, 2.5 * z), names = 13 * U * z >= 9 - 1e-9;
+    let files = 0, cards = 0;
+    for (const b of [...L.boxes, ...L.oboxes]) {
+      const n = w.byId(b.id, t);
+      if (!n) continue;
+      if (!names) { if (b.id !== m.sel) assert(!has(n, "border"), `${z}: far out ${b.path} a plain tile`); continue; }
+      assert(near(opv(n, "border"), b.sensitive ? 1.2 * want : want, 1e-9), `${z}: ${b.path}'s border ${opv(n, "border")} px (want ${b.sensitive ? 1.2 * want : want})`);
+      files++;
+    }
+    for (const c of L.cards) { const n = w.byId(c.id, t); if (!n) continue; assert(near(opv(n, "border"), want, 1e-9), `${z}: ${c.path}'s border ${opv(n, "border")} px`); cards++; }
+    const content = sub(w.byId("map-content", t));
+    for (const f of L.fields) {
+      const n = content.find(x => has(x, "border") && near(opv(x, "left"), f.x * z, 1e-9) && near(opv(x, "top"), f.y * z, 1e-9) && near(opv(x, "w"), f.w * z, 1e-9));
+      if (!n && z > 1) continue;
+      assert(n && near(opv(n, "border"), want, 1e-9), `${z}: the folded ${f.path}'s border ${n ? opv(n, "border") : "missing"} px`);
+    }
+    assert(cards > 0 && (files > 0 || !names), `${z}: (${files} boxes, ${cards} folders seen)`);
+    // The light's outline over a box as wide as the box's border.
+    const b = L.boxes.find(x => x.did && !x.sensitive && w.byId(x.id, t));
+    if (names && b) {
+      await w.hover(b.id);
+      const ring = w.byId("map-light");
+      assert(ring && near(opv(ring, "border"), want, 1e-9), `${z}: the light's outline ${ring ? opv(ring, "border") : "missing"} px`);
+      await w.hover(b.id, false);
+    }
+  }
+  assert(Math.max(1.5, 2.5 * 1) > 1.5 * U, "(at 100% thicker than a touched box's 1.875 px was)");
+  // The picked box far out: a tile outlined as wide.
+  await setView(w, { x: 0, y: 0, z: 0.3 });
+  const pb = L.boxes.find(x => x.did && !x.sensitive);
+  S.call(w.root, "event", cx => { m.sel = pb.id; m.canvas.redraw({ world: true }, cx); });
+  await w.frame();
+  assert(near(opv(w.byId(pb.id), "border"), 1.5, 1e-9), `far out the picked tile outlined 1.5 px (${opv(w.byId(pb.id), "border")})`);
+  // The strip's boxes (drawn at their own size): the same border, their words where they were (the padding gives back what
+  // the border took: a touched box's text 1.875 + 12.5 px in, an untouched one's 1 + 12.5, a sensitive one's 2.25 + 12.5).
+  {
+    const base = { x: 0, y: 0, w: 150 * U, h: 40 * U, s: 1, hot: false, kind: "file", name: "a.rs", bar: 0.5, goal: 0.4 };
+    const items = [{ ...base, id: "else:a", path: "a", did: "read", by: "#7aa2f7" }, { ...base, id: "else:b", path: "b", x: 200 * U, did: null, by: null, bar: 0 },
+      { ...base, id: "else:c", path: "c", x: 400 * U, did: "read", by: "#7aa2f7", sensitive: true }];
+    const el = D.stripEl({ items, circles: [], h: 76 * U, w: 900 * U, compact: false }, { act: { press() {}, clear() {}, hover() {}, pick() {} }, sel: null, space: "s" });
+    const kids = el.node.kids.map(k => k.node ?? k), box = id => kids.find(k => S.idOf(k) === id);
+    for (const [id, was, now] of [["else:a", 1.5 * U, 2.5], ["else:b", 1, 2.5], ["else:c", 1.8 * U, 3]]) {
+      const n = box(id);
+      assert(n && near(opv(n, "border"), now, 1e-9) && near(opv(n, "border") + opv(n, "px"), was + 10 * U, 1e-9), `the strip's ${id}: border ${opv(n, "border")}, its words ${opv(n, "border") + opv(n, "px")} px in (were ${was + 10 * U})`);
+    }
+    const sm = kids.find(k => String(S.idOf(k) ?? "").startsWith("strip-meter:else:a~"));
+    assert(sm && near(opv(sm, "h"), 6, 1e-9) && near(opv(sm, "top"), 40 * U - 6 * U - 3, 1e-9) && sm.ops.some(o => o[0] === "spring" && o[1] === "width"), "the strip's meter 6 px, round, gliding, clear of its border");
+    assert(near(opv(sm, "w"), 0.4 * (150 * U - 20 * U), 1e-9), "the strip's meter at its goal");
+  }
+  noErrors(w);
+  pass("(N1) the nodes' borders: every file's, outside box's, folder's and folded folder's border 2.5 px at 100% (a sensitive one's 3), thinned with the zoom never under 1.5 px, growing with it zoomed in; far out plain tiles, the picked one outlined 1.5 px; the light's outline as wide as the box's; the strip's boxes too, their words where they were");
+}
+{
+  const w = await world({ pics: [FAM], claim: true });
+  const m = w.monitor(), L = m.L, D = w.mod.draw, look = w.mod.look;
+  assert.deepEqual([D.METER_H, D.METER_LEAST], [6, 3], "6 px tall at 100%, 3 at the least");
+  for (const z of [0.3, 0.6, 1, 2]) {
+    await setView(w, { x: z > 1 ? L.frame.x : 0, y: 0, z });
+    const t = w.tree(), mh = Math.max(3, 6 * z), edge = 13 * U * z >= 9 - 1e-9 ? Math.max(1.5, 2.5 * z) : 0, meters = sub(w.byId("map-meters", t));
+    let seen = 0;
+    for (const b of [...L.cards, ...L.boxes, ...L.oboxes]) {
+      const card = b.kind === "card" || b.kind === "folded", color = card ? look.touchColor(b) ?? look.MUTED : b.sensitive ? look.RED : look.touchColor(b);
+      const n = meters.find(x => String(S.idOf(x) ?? "").startsWith(`meter:${b.id}~`));
+      const inView = z <= 1 && 3 * U * z >= 1;
+      if (!(color && b.bar > 0)) { assert(!n, `${z}: ${b.path} no meter`); continue; }
+      if (!inView && !n) continue;
+      assert(n, `${z}: ${b.path}'s meter`);
+      seen++;
+      const x = opv(n, "left"), y = opv(n, "top"), wd = opv(n, "w"), h = opv(n, "h");
+      assert(near(h, mh, 1e-9) && near(opv(n, "rounded"), mh / 2, 1e-9) && wd >= mh - 1e-9 && opv(n, "opacity") === 0.85 && opv(n, "bg") === color, `${z}: ${b.path}'s meter ${h} px, round, ${opv(n, "bg")}`);
+      assert(x >= b.x * z + edge - 1e-9 && x + wd <= (b.x + b.w) * z - edge + 1e-9 && y >= b.y * z + edge - 1e-9 && y + h <= (b.y + b.h) * z - edge + 1e-9, `${z}: ${b.path}'s meter inside its box`);
+      if (!card) {
+        // Clear of its count (31 px up, 19 tall at 100%), as before.
+        assert(y >= (b.y + b.h - 12 * U) * z - 1e-9, `${z}: ${b.path}'s meter under its count`);
+        assert(near(x, (b.x + 12 * U) * z, 1e-9) && near(y + h / 2, (b.y + b.h - 7.5 * U) * z, 1e-9), `${z}: ${b.path}'s meter where the 3 px one's middle was`);
+      } else assert(near(x, (b.x + 16 * U) * z, 1e-9) && near(y + h / 2, (b.y + 34.5 * U) * z, 1e-9) && y >= (b.y + 30 * U) * z, `${z}: ${b.path}'s meter under its title where the 3 px one's middle was`);
+    }
+    assert(seen > 0 || 3 * U * z < 1, `${z}: (${seen} meters seen)`);
+    // Nothing of the meters in the world part any more (their own view, drawn with it).
+    assert(!sub(w.byId("map-content", t)).some(n => opv(n, "opacity") === 0.85 && has(n, "rounded") && near(opv(n, "h") ?? 0, mh, 1e-9)), `${z}: no meter left in the world`);
+  }
+  noErrors(w);
+  pass("(N1) the meter much thicker: 6 px tall at 100% (3 px at the least far out), its ends round, at least as wide as tall, inside its box and clear of its count, its middle where the 3 px one's was (a folder's under its title), in the colour of what touched it last at 0.85; a layer of its own over the map's parts");
+}
+{
+  const w = await world({ pics: [FAM], claim: true });
+  await w.frame();
+  const m = w.monitor(), D = w.mod.draw, M = 180, track = b => b.w - 24 * U;
+  await setView(w, { x: 0, y: 0, z: 1 });
+  const meterOf = (b, t = w.tree()) => sub(w.byId("map-meters", t)).find(x => String(S.idOf(x) ?? "").startsWith(`meter:${b.id}~`));
+  const B = () => m.L.boxes.find(b => b.path === "src/a.rs");
+  assert(m.filters.last.decaying && m.filters.last.next.has("src/a.rs"), "(src/a.rs loses ticks)");
+  let b = B(), n = meterOf(b);
+  const spring = n.ops.find(o => o[0] === "spring" && o[1] === "width");
+  assert(spring && spring[2].damping === 1 && spring[2].response === 2000 && !n.ops.some(o => o[0] === "transition"), `its width a native spring with no overshoot (${JSON.stringify(n.ops.filter(o => o[0] === "spring" || o[0] === "transition"))})`);
+  // Its goal the ticks a second on, to a fraction of a tick: between one and two ticks under its whole ticks now.
+  assert(b.goal < b.bar && b.bar - b.goal >= 1 / M - 1e-9 && b.bar - b.goal < 2 / M, `its goal a second on (${b.bar * M} now, ${b.goal * M} then)`);
+  assert(near(opv(n, "w"), Math.max(6, b.goal * track(b)), 1e-9), `drawn at its goal (${opv(n, "w")})`);
+  // A second on (the warm loop's layout): a tick's worth less, the same id (it glides on), one layout a second, the meters'
+  // view drawn again with the world, nothing shared written.
+  let layouts = 0;
+  const relayout = m.relayout.bind(m);
+  m.relayout = (...a) => { layouts++; return relayout(...a); };
+  const writes0 = (w.h.sharedWrites ?? []).length, id0 = S.idOf(n), w0 = opv(n, "w");
+  const widths = [];
+  for (let k = 0; k < 3; k++) {
+    await w.frame(1000);
+    assert(w.rendered.some(v => v.constructor.name === "MetersPart"), `second ${k + 1}: the meters drawn again`);
+    const nk = meterOf(B());
+    assert(nk && S.idOf(nk) === id0 && nk.ops.some(o => o[0] === "spring" && o[1] === "width"), `second ${k + 1}: the same meter (${S.idOf(nk)}), still a spring`);
+    widths.push(opv(nk, "w"));
+  }
+  const tickW = track(b) / M;
+  assert(widths.every((x, i) => near((i ? widths[i - 1] : w0) - x, tickW, 1e-6)), `a tick's worth (${tickW.toFixed(3)} px) less each second: ${[w0, ...widths].map(x => x.toFixed(3))}`);
+  assert.equal(layouts, 3, `one layout a second, no more (${layouts})`);
+  assert.equal((w.h.sharedWrites ?? []).length, writes0, "nothing shared written");
+  m.relayout = relayout;
+  // A feed: one more touch of it raises its goal; it glides up (the same spring).
+  {
+    const P = JSON.parse(JSON.stringify(FAM)), now = m.now(), f = P.files.find(x => x.path === "src/a.rs");
+    f.who[0][2] += 1; f.who[0][3] = now; f.last = now; P.seq += 1; P.at = now;
+    const before = opv(meterOf(B()), "w");
+    w.core.push(P);
+    await w.frame();
+    const nf = meterOf(B());
+    assert(nf && opv(nf, "w") > before && nf.ops.some(o => o[0] === "spring" && o[1] === "width"), `fed: its meter grows, gliding (${before.toFixed(2)} -> ${nf ? opv(nf, "w").toFixed(2) : "missing"})`);
+  }
+  // While the view zooms: no spring (its width follows the zoom at once); settled, the spring back, at rest.
+  {
+    const r = m.canvas.v;
+    await wheelAt(w, { x: 300, y: 300 }, { x: 0, y: 70 }, { platform: true });
+    const nz = meterOf(B());
+    assert(m.canvas.zooming && nz && !nz.ops.some(o => o[0] === "spring" || o[0] === "transition"), `zooming: no glide (${m.canvas.zooming})`);
+    assert(near(opv(nz, "w"), Math.max(Math.max(3, 6 * m.canvas.v.z), B().goal * track(B()) * m.canvas.v.z), 1e-9), "at the new zoom at once");
+    await w.frame(w.mod.canvas.SETTLE_MS + 20);
+    assert(!m.canvas.zooming && meterOf(B()).ops.some(o => o[0] === "spring" && o[1] === "width"), "settled: the spring back");
+    assert(r.z !== m.canvas.v.z, "(zoomed)");
+  }
+  // A box or folder drawn another size (packed places) starts at rest: the track's width is in the meter's id.
+  {
+    const c = { id: "dir:x", kind: "card", x: 0, y: 0, w: 300, h: 200, bar: 0.5, goal: 0.4, did: "read", by: "#7aa2f7" };
+    const ids = [300, 400].map(cw => S.idOf(D.metersContent({ w: 900, h: 900, cards: [{ ...c, w: cw }], boxes: [], oboxes: [] }, {}).node.kids[0]));
+    assert(ids[0] !== ids[1] && ids.every(i => i.startsWith("meter:dir:x~")), `another size, another id (${ids})`);
+  }
+  // Stopped (the slider's ‖): nothing loses ticks, every goal its bar, nothing glides on.
+  {
+    const w2 = await world({ pics: [FAM], claim: true, shared: { "comet.ticks": { tick_s: null } } });
+    await w2.frame();
+    const m2 = w2.monitor();
+    assert(!m2.filters.last.decaying && !m2.filters.last.next.size && m2.L.boxes.every(x => x.goal === undefined || near(x.goal, x.bar, 1e-12)), "stopped: every meter at its bar, none to glide to");
+    noErrors(w2);
+  }
+  // H2's held box: at 0, no meter (as before).
+  assert.equal(D.metersContent({ w: 900, h: 900, cards: [], boxes: [{ id: "file:h", kind: "file", x: 0, y: 0, w: 172, h: 95, bar: 0, goal: 0, did: "read", by: "#7aa2f7", held: true }], oboxes: [] }, {}).node.kids.length, 0, "a held box at 0: no meter");
+  noErrors(w);
+  pass("(N1) the meter's drop smooth: its width a native spring (no overshoot, 2 s response) to the ticks a second on (between one and two ticks under its whole ticks now), given at each warm layout (one a second, the same id, a tick's worth less each second); no extra layout and nothing shared written; a feed raises it and it glides up; while the view zooms no spring (it follows the zoom at once), settled the spring back; another size another id (it never glides past its box's edge); stopped, none to glide to; a held box at 0 none; the meters' own view drawn with the world");
+}
 console.log(`\n${passed} sections passed`);

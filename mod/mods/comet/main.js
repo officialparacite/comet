@@ -30,7 +30,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf } from "./comets.js";
@@ -105,6 +105,9 @@ class LightPart extends Part { static draw = "drawLight"; }
 class CirclesPart extends Part { static draw = "drawCircles"; }
 // The comets' tails and launch arcs (between the map's parts and the light): a hover or pick of a comet draws them again.
 class TailsPart extends Part { static draw = "drawTails"; }
+// (N1) The boxes' meters (over the map's parts, under the tails): Herdr eases their widths natively, and each frame of
+// that redraws the view holding them, so they're a view of their own (a few elements), not the world's thousands.
+class MetersPart extends Part { static draw = "drawMeters"; }
 class MapPart extends Part {
   static draw = "drawMap";
   init(p, cx) {
@@ -113,6 +116,7 @@ class MapPart extends Part {
     this.light = cx.new(LightPart, { key: this.key });
     this.circles = cx.new(CirclesPart, { key: this.key });
     this.tails = cx.new(TailsPart, { key: this.key });
+    this.meters = cx.new(MetersPart, { key: this.key });
     const m = PARTS.get(this.key);
     if (m) m.mapPart = this;
   }
@@ -1220,6 +1224,8 @@ export class Monitor {
     return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view() }) : div();
   }
   drawLight(cx) { this.canvas.drawn(cx); return this.canvas.lightEl(); }
+  // (N1) The meters, at the world's view and region (drawn again with it).
+  drawMeters(_cx) { return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
   drawCircles(_cx) {
     return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() }) : div();
   }

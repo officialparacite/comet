@@ -72,6 +72,10 @@ export const tickWords = t => t === null ? "stopped" : `${t} s`;
 export const ticksLeft = (h, at, now, tick) => tick === null ? h : Math.max(0, h - Math.floor(Math.max(0, now - at) / (tick * 1000)));
 // N more touches on a box with H ticks left (0: dead, or new), with comet.ticks T.
 export const fed = (h, n, T) => n <= 0 ? h : Math.min(mostOf(T), h > 0 ? h + T.feed * n : T.start + T.feed * (n - 1));
+// (N1, the owner, Dec 10 2026 ~19:05: "the health drop on nodes don't look smooth") A meter glides: each layout gives it
+// the ticks its box will have GLIDE_MS on (Health.exact, not counted in whole ticks), and Herdr's spring moves its width
+// there natively (draw.js meter), so it shrinks at about the speed the box loses them.
+export const GLIDE_MS = 1000;
 // A box's touches as its entry counts them: each process's ([id, did, touches, last] in `who`), or null (no `who`).
 function touchesOf(e) {
   if (!Array.isArray(e.who)) return null;
@@ -124,6 +128,13 @@ export class Health {
     if (!st) return 0;
     if (held) { if (now > st.at) st.at = now; return st.h; }
     return ticksLeft(st.h, st.at, now, tick);
+  }
+  // (N1) PATH's ticks left at NOW to a fraction of a tick (where its meter is then), one taken every TICK s; 0: dead or
+  // never touched. Reads only (an unseen alert's box: level() keeps its clock).
+  exact(path, now, tick) {
+    const st = this.boxes.get(path);
+    if (!st) return 0;
+    return tick === null ? st.h : Math.max(0, st.h - Math.max(0, now - st.at) / (tick * 1000));
   }
 }
 
@@ -317,12 +328,13 @@ export function visibleSet(pic, o = {}) {
   // The boxes drawn: the whole space (all but the folded own files, each dimmed by its ticks), or those with ticks left
   // (H1: in place of a life by age); an unseen alert's box always, its ticks kept.
   // (DECAYING: some box still loses ticks, so the map is laid out again each second: main.js warm().)
-  const ticks = new Map();
+  // ((N1) NEXT: a box losing ticks, its ticks GLIDE_MS on, to a fraction of a tick: where its meter glides to.)
+  const ticks = new Map(), next = new Map();
   let drawn = null, decaying = false;
   // (Own files folded into their comet's count too: a comet on one keeps its box drawn.)
   for (const e of boxes) {
     const held = alertPaths.has(e.path), h = H.level(e.path, now, T.tick_s, held);
-    if (h > 0) { ticks.set(e.path, h); if (!held && T.tick_s !== null) decaying = true; }
+    if (h > 0) { ticks.set(e.path, h); if (!held && T.tick_s !== null) { decaying = true; next.set(e.path, H.exact(e.path, now + GLIDE_MS, T.tick_s)); } }
     else if (held) ticks.set(e.path, T.start);
   }
   // (A drawn comet keeps the box it's on, its own file too, and a dim one where it came from: ON.)
@@ -347,5 +359,5 @@ export function visibleSet(pic, o = {}) {
   }
   if (drawn) for (const at of on) drawn.add(at);
   H.kept = whole ? null : drawn;
-  return { procs: P, dim, boxes: drawn, lit, ticks, most: mostOf(T), decaying, own, packed: !whole && o.places === "packed", matches: matched, found, folded, held };
+  return { procs: P, dim, boxes: drawn, lit, ticks, next, most: mostOf(T), decaying, own, packed: !whole && o.places === "packed", matches: matched, found, folded, held };
 }
