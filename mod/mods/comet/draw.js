@@ -347,6 +347,7 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
 /** The comets' tails and launch arcs at view UI.view (the canvas's layer between the map's parts and its light):
  * tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
  * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */
+const BAND_PATHS = new WeakMap();
 export function tailsContent(L, ui) {
   // (The family switch off: nothing dims.)
   const V = ui.view ?? AT_100, z = V.z, kids = [], fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? null);
@@ -365,8 +366,9 @@ export function tailsContent(L, ui) {
       continue;
     }
     for (const b of c.tail.bands) {
-      const p = PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build();
-      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));
+      let m = BAND_PATHS.get(b);
+      if (!m || m.z !== z) { m = { z, p: PathBuilder.fill().add_polygon(b.poly.map(([x, y]) => [x * z, y * z]), true).build() }; BAND_PATHS.set(b, m); }
+      kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));
     }
   }
   return div().id("map-tails").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
