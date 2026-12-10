@@ -11175,7 +11175,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
         assert(whole((x - gx) / p) && whole((y - gy) / p), `${JSON.stringify(cv.v)}: a star on a still dot's spot (${x}, ${y}; the grid from ${gx}, ${gy}, ${p} apart)`);
         const c = Math.round(cv.v.x / s + x / p), r = Math.round(cv.v.y / s + y / p), tc = ((c % T) + T) % T, tr = ((r % T) + T) % T;
         assert(C.STARS[g].some(([a, b]) => a === tc && b === tr), `${JSON.stringify(cv.v)}: layer ${g}'s star at the map's dot ${c}, ${r} (${tc}, ${tr} in the tile) is one of its own`);
-        if (x >= 0 && y >= 0 && x <= cv.w && y <= cv.h) set.push(`${g}:${c}:${r}`);
+        if (x >= 0 && y >= 0 && x <= cv.w && y <= cv.h) set.push(`${c}:${r}`);
       }
       const seen = new Set(out.map(([x, y]) => { const c = Math.round(cv.v.x / s + x / p), r = Math.round(cv.v.y / s + y / p); return `${((c % T) + T) % T},${((r % T) + T) % T}`; }));
       assert(C.STARS[g].every(([a, b]) => seen.has(`${a},${b}`)), `layer ${g}: every one of its tile's stars drawn`);
