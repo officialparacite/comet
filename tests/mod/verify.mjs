@@ -10579,6 +10579,11 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame(1100);
   assert(boxAt(X)?.held, `(the warm loop off: ${X} held at 0)`);
   const w0 = writes();
+  // A layout in the frame between the pointer leaving the row and the canvas finding the box under it (canvas.js pace)
+  // keeps it: a part just left still names for LET_GO_MS.
+  await w.hover(`insp-proc:${row.id}`, false);
+  await run(cx => { m.relayout(); m.refresh({ map: true }, cx); });
+  assert(boxAt(X)?.held, `${X}: a layout just after the pointer left the row keeps it (a part just left names for ${w.mod.main.LET_GO_MS} ms)`);
   // Onto the box itself (from the row: both name it): it stays (the row's other held boxes, if any, go: one layout at
   // most); its hint says so.
   const l1 = lays, others = [...m.filters.last.held].filter(p => p !== X).length;
