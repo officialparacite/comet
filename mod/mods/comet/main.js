@@ -39,7 +39,7 @@ import { SettingsWindow, openSettings } from "./settings.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
-import { BG, FG, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num } from "./look.js";
+import { BG, FG, DIM, U, GAP, EDGE, INSP_W, MAP_MIN, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -1069,7 +1069,7 @@ export class Monitor {
         e = { x: e.x - ux / len * r, y: e.y - uy / len * r };
       }
       const dx = h.x - e.x, dy = h.y - e.y, dl = Math.hypot(dx, dy) || 1;
-      out.push({ id: p.id, color: p.dim ? "#7d8a84" : c.color, o: p.dim ? 0.25 : !fam ? 0.55 : fam.has(p.id) ? 0.9 : 0.2, s, c: bend, e, out: seen ? null : { x: dx / dl, y: dy / dl } });
+      out.push({ id: p.id, color: p.dim ? DIM : c.color, o: p.dim ? 0.25 : !fam ? 0.55 : fam.has(p.id) ? 0.9 : 0.2, s, c: bend, e, out: seen ? null : { x: dx / dl, y: dy / dl } });
     }
     return out.length ? out : null;
   }
@@ -1163,6 +1163,8 @@ export class Monitor {
     // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another copy): the lines with it.
     const io = this.inspShown();
     if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => this.lines.set_props({ key: this.pk })); }
+    // (The layout's lines aren't drawn while its Inspector is hidden: none to move with the view.)
+    if (!io && !pane) this.linesDrawn = null;
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, a pane's Inspector over
     // it; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);

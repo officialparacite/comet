@@ -489,8 +489,10 @@ export function topBar(T, act) {
   // stay), so nothing runs past its right edge; the mark chip, the alerts and the ✕ always stay.
   const W = T.width ?? 1600;
   // (B1) The mark chip, left of the path: its room is kept first.
-  // (A2b) The tracking chip beside it while a terminal is tracked: kept as the mark chip is.
-  const chip = markChip(T, act, pane), track = T.track ? trackChip(T, act, pane) : null, chipW = chip.w + (track ? track.w + gap : 0);
+  // (A2b) The tracking chip beside it while a terminal is tracked: kept as the mark chip is (its least, "tracking…" and
+  // the ✕, counted before a pane's buttons give way; its words get what's left beside the path's least, below).
+  const chip = markChip(T, act, pane), tmin = T.track ? trackChip(T, act, pane, 0).w : 0;
+  let chipW = chip.w + (T.track ? tmin + gap : 0);
   if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark", "top-insp", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap;
     if (total <= W - T.left - 40 * U) break;
@@ -499,6 +501,12 @@ export function topBar(T, act) {
   }
   // What's left for the path (a pane's keeps clear of the middle, where Herdr draws its grip for moving panes).
   const rightW = widths.reduce((a, x) => a + x, 0) + gap * right.length + (pane ? 8 : 20) * U;
+  const track = T.track ? trackChip(T, act, pane, Math.max(tmin, W - T.left - rightW - 8 * U - chip.w - 4 * gap - 40 * U)) : null;
+  // (Too narrow even so: the mark chip's name is cut first, down to its icon; the tracking chip says what shows.)
+  let markEl = chip.el, markW = chip.w;
+  const over = track ? T.left + chip.w + track.w + 4 * gap + 40 * U + 8 * U + rightW - W : 0;
+  if (over > 0 && chip.nameW > 0) { const c = markChip(T, act, pane, chip.nameW - over); markEl = c.el; markW = c.w; }
+  chipW = markW + (track ? track.w + gap : 0);
   // (B1) The mark chip first, the path after it. (Where the menus open: the chip's left edge, and the dock button's
   // right edge from the window's right.)
   const di = ids.indexOf("top-dock");
@@ -524,7 +532,7 @@ export function topBar(T, act) {
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
   let room = W - T.left - rightW - flW - gap - 8 * U - chipW - gap;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
-  const kids = [div().flex_none().w(T.left), chip.el, ...(track ? [track.el] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
+  const kids = [div().flex_none().w(T.left), markEl, ...(track ? [track.el] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...fl.map(x => x[0]), ...right];
   return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
     .pr((pane ? 8 : 20) * U).children(kids);
@@ -532,9 +540,10 @@ export function topBar(T, act) {
 
 // (B1) The mark chip: comet's icon, the marked space's name and a ▾ (empty without a mark); a click lists the spaces
 // (@). Its width with it, so the path gets the rest.
-function markChip(T, act, pane) {
-  const h = pane ? 20 * U : 26 * U, ic = pane ? 12 * U : 14 * U, size = pane ? 12 * U : 13 * U, cap = pane ? 120 * U : 200 * U;
-  const name = T.mark ? fit(T.mark.name, size, cap) : "", lit = Boolean(T.mark), open = T.menu === "mark";
+function markChip(T, act, pane, nameCap = null) {
+  const h = pane ? 20 * U : 26 * U, ic = pane ? 12 * U : 14 * U, size = pane ? 12 * U : 13 * U, cap = nameCap ?? (pane ? 120 * U : 200 * U);
+  // ((A2b) NAMECAP: the name's room when the tracking chip needs it; under two letters' room, no name.)
+  const name = T.mark && cap >= 2 * size * 0.6 ? fit(T.mark.name, size, cap) : "", lit = Boolean(T.mark), open = T.menu === "mark";
   const w = ic + 12 * U + (name ? textW(name, size) + 6 * U : 0) + 10 * U + 12 * U;
   const el = h_flex().id("top-chip").flex_none().h(h).w(w).px(6 * U).gap(3 * U).rounded(h / 2).items_center().cursor_pointer()
     .bg(open ? RAISED : lit ? alpha(CYAN, 0.1) : CLEAR).border(1).border_color(lit ? alpha(CYAN, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
@@ -543,13 +552,14 @@ function markChip(T, act, pane) {
     .when(Boolean(name), el => el.child(div().text_size(size).font_weight(600).text_color(FG).whitespace_nowrap().child(name)))
     .child(svg(ICON.down).size(10 * U).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-chip", kind: "chip" }, 1, on, cx)).on_click((_e, cx) => act.markList(cx));
-  return { el, w };
+  return { el, w, nameW: name ? textW(name, size) : 0 };
 }
 // (A2b) The tracking chip (contract.md, Dec 10 ~05:45): "tracking &4 cargo test" and a ✕ that stops it (the mark
-// stays). Its width with it.
-function trackChip(T, act, pane) {
+// stays), at most ROOM wide (its words cut, never below "tracking…"). Its width with it.
+function trackChip(T, act, pane, room = Infinity) {
   const h = pane ? 20 * U : 26 * U, size = pane ? 12 * U : 13 * U, cap = pane ? 140 * U : 240 * U, x = pane ? 16 * U : 20 * U;
-  const words = fit(`tracking ${T.track.label}`, size, cap), w = textW(words, size) + 10 * U + x + 6 * U;
+  const words = fit(`tracking ${T.track.label}`, size, Math.max(textW("tracking\u2026", size), Math.min(cap, room - 10 * U - x - 6 * U)));
+  const w = textW(words, size) + 10 * U + x + 6 * U;
   const el = h_flex().id("top-track").flex_none().h(h).w(w).pl(10 * U).pr(3 * U).gap(3 * U).rounded(h / 2).items_center()
     .bg(alpha(AMBER, 0.1)).border(1).border_color(alpha(AMBER, 0.55))
     .on_hover((on, cx) => act.hover({ id: "top-track", kind: "track" }, 1, on, cx))

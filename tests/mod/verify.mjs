@@ -4027,6 +4027,15 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
     assert(ids.includes("top-chip") && ids.includes("top-close") && ids.includes("top-alerts"), `${W} px: the chip, the alerts and the ✕ stay (${ids})`);
     assert(used() <= W + 1e-6, `${W} px: nothing past the bar's right edge (${used()})`);
   }
+  // (A2b) Tracking: its chip stays beside the mark's, its room kept first, nothing past the right edge.
+  S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 });
+  for (const W of [420, 340]) {
+    await w.resize(W, 900);
+    const ids = w.ids(x => x.startsWith("top-"));
+    assert(ids.includes("top-chip") && ids.includes("top-track") && ids.includes("top-track-x") && ids.includes("top-close") && ids.includes("top-alerts"), `${W} px, tracking: the chips, the alerts and the ✕ stay (${ids})`);
+    assert(used() <= W + 1e-6, `${W} px, tracking: nothing past the bar's right edge (${used()}: ${w.byId("comet-top").kidsResolved.filter(k => typeof k !== "string").map(k => `${S.idOf(k) ?? k.kind}=${Math.round(opv(k, "w") ?? opv(k, "min_w") ?? 0)}`)})`);
+  }
+  S.setShared("comet.track", null);
   await w.resize(260, 900);
   const ids = w.ids(x => x.startsWith("top-"));
   assert(ids.includes("top-close") && ids.includes("top-alerts") && ids.includes("top-chip") && !ids.includes("top-expand") && !ids.includes("top-missed"), `260 px: ${ids}`);
@@ -5542,6 +5551,18 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(inRow(rustc.id).some(n => opv(n, "bg") === rc.color && has(n, "rounded_full")), "its dot in its comet's hue");
   const DID = w.mod.look.DID_ICON;
   assert(rustc.did && inRow(rustc.id).some(n => n.kind === "svg" && opv(n, "src") === DID[rustc.did]), `the kind's icon (${rustc.did})`);
+  // An ended one: how long it ran.
+  const cat = D.procs.find(p => p.name === "cat"), catP = byId.get(cat.id);
+  assert(!cat.running && text(row(cat.id)).includes(w.mod.look.clock(catP.ended - catP.started)), `cat ran ${w.mod.look.clock(catP.ended - catP.started)}: ${text(row(cat.id))}`);
+  // (The order alone, words.js: running first, then by start, at each level.)
+  const IS = w.mod.words.inspectSpace, fake = { circles: [{ id: "a", pr: { id: "a", name: "a", running: false, started: 1, ended: 5 }, color: "#112233" },
+    { id: "b", pr: { id: "b", name: "b", running: true, started: 2 }, color: "#223344" }, { id: "c", pr: { id: "c", name: "c", running: true, started: 1 }, color: "#334455" }], where: () => null };
+  assert.deepEqual(IS({ procs: fake.circles.map(c => c.pr) }, 10, fake).procs.map(p => p.id), ["c", "b", "a"], "running first, then in the order they started");
+  // (The kind its own touch of the file, not the file's latest: a read of a file someone else wrote.)
+  const e = { path: "x.rs", did: "write", who: [["b", "write", 1, 9], ["c", "read", 2, 8]] };
+  const fk = { circles: fake.circles.map(c => ({ ...c, pr: { ...c.pr, at: "x.rs" } })), where: p => p === "x.rs" ? { entry: e } : null };
+  const kinds = Object.fromEntries(IS({ procs: fk.circles.map(c => c.pr) }, 10, fk).procs.map(p => [p.id, p.did]));
+  assert.deepEqual(kinds, { a: "write", b: "write", c: "read" }, "each its own touch's kind (none of its own: the file's)");
   const kw = (FAM.files.find(f => f.path === byId.get(kiro.id).at)?.who ?? []).find(x => x[0] === kiro.id);
   assert.equal(kiro.did, kw?.[1] ?? FAM.files.find(f => f.path === "src/b.rs")?.did ?? null, "the kind of its own touch of that file");
   // Hovering a row lights the family on the map (and lets go).
@@ -5591,6 +5612,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const insp = w.byId("comet-inspector"), scroll = w.byId("insp-scroll"), head = scroll.kidsResolved[0];
   assert(near(opv(insp, "border"), Dr.INSP_BORDER, 1e-9) && near(opv(scroll, "py"), 14 * U, 1e-9) && near(opv(scroll, "gap"), Dr.LIST_GAP, 1e-9) && near(opv(head, "h"), 52 * U, 1e-9)
     && near(opv(w.byId("insp-list-label"), "h"), Dr.LIST_LABEL_H, 1e-9), "the Inspector drawn as the lines count it");
+  // (The sums, by hand: border 1.5, padding 14, the name 52, gaps 2, the label 20, rows 28 + 2, half a row.)
+  for (const i of [0, 1, 5]) assert(near(Dr.listRowY(i), (1.5 + 14 + 52 + 2 + 20 + 2 + i * 30 + 14) * U, 1e-9), `row ${i}'s middle`);
+  assert(near(Dr.listDotX(2), (1.5 + 20 + 6 + 2 * 14 + 6) * U, 1e-9), "a row's dot, two deep");
   const D = m.D, plan = m.linesDrawn;
   assert(plan && plan.length === strokes().length && plan.length === D.procs.filter(p => m.L.circles.some(c => c.id === p.id) || m.L.strip?.circles.some(c => c.id === p.id)).length, `a line for each row with its comet on screen (${plan?.length})`);
   const ix = EDGE + cv.w + 16 * U;
@@ -5648,6 +5672,14 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const left = pm.canvas.w - pm.paneInspW();
   assert(pm.linesDrawn.every(l => l.s.x > left && (l.out ? l.e.x <= left : l.e.x < left)), "out from under the Inspector's left edge, to heads in what it leaves of the map");
   noErrors(p);
+  // A short window: as many rows as fit (the rest "+N more"), so the list never scrolls under its lines.
+  const sh = await world({ pics: [FAM], claim: false, size: [1800, 380] });
+  await sh.frame();
+  const sm = sh.monitor(), drawnRows = sh.ids(x => x.startsWith("insp-proc:")).length, ih = 380 - w.mod.look.TOP_H - w.mod.look.HINT_H - 2 * 16 * U;
+  assert(sm.D.procs.length > drawnRows && drawnRows === sm.D.max && text(sh.byId("insp-scroll")).includes(`+${sm.D.procs.length - drawnRows} more`), `${drawnRows} of ${sm.D.procs.length} rows, then "+N more"`);
+  assert(Dr.LIST_TOP + drawnRows * (Dr.LIST_ROW + Dr.LIST_GAP) + Dr.LIST_LABEL_H + 14 * U <= ih + 1e-6, "they fit the Inspector's height, with the \"+N more\"");
+  assert(sm.linesDrawn.length <= drawnRows, "a line only for a row drawn");
+  noErrors(sh);
   pass("(A2b) the lines from the Inspector's comet list: from each row's hue dot (rows of fixed heights, as the lines count them) a thin curve in its comet's hue to its head, or, out of view, to the map's edge with a point toward it; they follow the view; only while the list shows (none for a pick, with the Inspector hidden or comet.try.lines false; a missing key on); in a pane over the map, under its Inspector");
 }
 
@@ -5669,6 +5701,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(every.some(id => !t2.includes(id) && byId.get(id).name === "claude"), "claude's, in another terminal, gone");
   const V = m.filters.last;
   assert(V && [...V.procs].every(id => byId.get(id).terminal === "t2" || alerted.has(id)), "the visible set: that terminal's processes");
+  assert(V.lit instanceof Set, "tracking narrows what's lit");
   // Its boxes lit: only what they (and an alert's process) touched.
   for (const path of V.lit) {
     const e = [...FAM.files, ...FAM.outside].find(f => f.path === path);

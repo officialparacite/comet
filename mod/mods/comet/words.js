@@ -143,7 +143,7 @@ export function inspectSpace(pic, now, L = null) {
   const upOf = id => { for (let u = byId.get(id)?.parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
   const kids = new Map();
   for (const c of circles) { const u = upOf(c.id); (kids.get(u) ?? kids.set(u, []).get(u)).push(c); }
-  const order = list => [...list].sort((a, b) => Number(b.running) - Number(a.running) || (a.pr.started ?? 0) - (b.pr.started ?? 0) || (a.id < b.id ? -1 : 1));
+  const order = list => [...list].sort((a, b) => Number(Boolean(b.pr.running)) - Number(Boolean(a.pr.running)) || (a.pr.started ?? 0) - (b.pr.started ?? 0) || (a.id < b.id ? -1 : 1));
   const rows = [], seen = new Set();
   const row = (c, depth) => {
     const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;

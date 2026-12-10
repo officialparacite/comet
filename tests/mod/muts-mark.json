@@ -198,11 +198,7 @@
   "    setShared("
  ],
  [
-  "hidden, the Inspector keeps its room",
-  "main.js",
-  ".when(this.inspShown(), el => el.child(div().id(\"comet-insp\")",
-  ".when(true, el => el.child(div().id(\"comet-insp\")"
- ],
+  "hidden, the Inspector keeps its room", "main.js", ".when(io, el => el.child(div().id(\"comet-insp\")", ".when(true, el => el.child(div().id(\"comet-insp\")"],
  [
   "the Inspector's button never lit",
   "draw.js",
