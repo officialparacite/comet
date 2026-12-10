@@ -27,7 +27,7 @@ import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
 import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ, pathPaint } from "./draw.js";
-import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, LIFE_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
+import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, LIFE_ROOM, STRIP_MT, STRIP_BORDER, textW, see } from "./look.js";
 import { ranked, SLIDE, slideOf } from "./view.js";
 import { freeOf, under } from "./panel.js";
 
@@ -1103,7 +1103,7 @@ export class Canvas {
     if (wide) kids.push(div().flex_none().w(1).h(16 * U).bg(TILE_STROKE));
     kids.push(btn("zoom-fit", FIT_W, div().text_size(12 * U).font_weight(600).text_color(FG).child("Fit")));
     return h_flex().id("map-zoom").absolute().right(CTRL_IN + this.w - this.span().x1).bottom(CTRL_IN).h(CTRL_H).px(CTRL_PAD).gap(CTRL_GAP).items_center()
-      .rounded(10 * U).bg(HEADER_BG).border(1).border_color(TILE_STROKE)
+      .rounded(10 * U).bg(see(HEADER_BG, this.m.see?.panels)).border(1).border_color(TILE_STROKE)
       .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => cx.stop_propagation()).children(kids);
   }
   // The trails' ties (layout.js trail(): a step with an end on the strip "elsewhere"), on screen for the view now:

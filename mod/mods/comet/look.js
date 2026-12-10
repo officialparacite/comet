@@ -97,6 +97,20 @@ export function mix(c1, c2, t) {
 }
 // A color with an alpha byte (0..1).
 export const alpha = (c, a) => c.slice(0, 7) + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0");
+// (TR1) See-through fills (the owner, Dec 10 2026: "If I want to feel like it's in space ... People can have opaque
+// setting if they want"; "transparency between the panels and nodes drawn on top of the grid"): Settings › Map's Nodes
+// see-through (the frame's, the outside band's, the folders', the boxes', the folded fields' and the strip's boxes' fills)
+// and Panels see-through (the Inspector's, the top bar's, the corner controls', the menus' and the hint line's), shared
+// comet.see.nodes and comet.see.panels: how much of what's under a fill shows through it, 0 (solid, at first) to SEE_MAX
+// in SEE_STEP steps. Only fills: text, icons, trails, heads, meters, borders and lights stay as they are.
+export const SEE_NODES = "comet.see.nodes", SEE_PANELS = "comet.see.panels", SEE_MAX = 0.8, SEE_STEP = 0.1;
+export const SEES = Array.from({ length: Math.round(SEE_MAX / SEE_STEP) + 1 }, (_, i) => i / Math.round(1 / SEE_STEP));
+/** A shared see-through value V as a share at its nearest step; missing or bad (not a number from 0 to SEE_MAX): 0. */
+export const seeOf = v => typeof v === "number" && v >= 0 && v <= SEE_MAX + 1e-9 ? Math.round(v * Math.round(1 / SEE_STEP)) / Math.round(1 / SEE_STEP) : 0;
+/** Fill color C (#rrggbb or #rrggbbaa) letting share S of what's under it through: its own alpha times 1 - S (C itself
+ * at 0, so a solid setting draws exactly as before). */
+export const see = (c, s) => s > 0 && typeof c === "string" && c[0] === "#" && c.length >= 7
+  ? alpha(c, (c.length >= 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s)) : c;
 // How bright a box is AGE ms after its last touch.
 export const bright = age => REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age) / FADE_MS);
 // The meter: log scale, the busiest one in its area full (the mockup's share()).

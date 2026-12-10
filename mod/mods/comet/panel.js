@@ -6,7 +6,7 @@
 // the Inspector uses it now, the files panel (FP2) will too.
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { U, MUTED, FRAME_BG, FRAME_STROKE, ICON, alpha } from "./look.js";
+import { U, MUTED, FRAME_BG, FRAME_STROKE, ICON, alpha, see } from "./look.js";
 
 // The grips: an edge's strip, a corner's square, the title's band (from the panel's top), the fold tab's size.
 export const GRIP = 6 * U, CORNER = 14 * U, TITLE_H = 66 * U, TITLE_RIGHT = 44 * U, TAB_W = 16 * U, TAB_H = 26 * U, TAB_TOP = 27 * U;
@@ -115,8 +115,8 @@ export function frameGrips(id, act) {
 }
 export const gripIds = id => ["move", ...EDGES, ...CORNERS].map(k => `${id}-grip:${k}`);
 // The tab a folded panel leaves on the view's edge SIDE nearest it (by its rect R in a VW x VH view), its chevron
-// pointing back in; a click brings it out (act.showInsp).
-export function foldTab(id, side, r, vw, vh, act, onClick) {
+// pointing back in; a click brings it out (act.showInsp). S: (TR1) Panels see-through (its fill's).
+export function foldTab(id, side, r, vw, vh, act, onClick, s = 0) {
   const across = side === "l" || side === "r";
   let el = h_flex().id(`${id}-tab`).absolute();
   if (across) {
@@ -127,7 +127,7 @@ export function foldTab(id, side, r, vw, vh, act, onClick) {
     el = (side === "t" ? el.top(0).rounded_b(6 * U) : el.bottom(0).rounded_t(6 * U)).left(left).w(TAB_H).h(TAB_W);
   }
   const icon = side === "r" ? ICON.left : side === "l" ? ICON.chevron : ICON.down;
-  return el.items_center().justify_center().cursor_pointer().bg(alpha(FRAME_BG, 0.92)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
+  return el.items_center().justify_center().cursor_pointer().bg(see(alpha(FRAME_BG, 0.92), s)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(icon).size(12 * U).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: `${id}-tab`, kind: `${id}-tab`, side }, 3, on, cx))
     .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => onClick(cx));

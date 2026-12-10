@@ -13,7 +13,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
 import { core, trouble, hostWords } from "./engine.js";
-import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha } from "./look.js";
+import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha, SEE_NODES, SEE_PANELS, SEE_MAX, SEES, seeOf } from "./look.js";
 import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf } from "./view.js";
 import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
@@ -83,12 +83,24 @@ export const PRESETS = [
   preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, thin trails, thick tails or glow",
     { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick", "glow"]),
   preset("Calm", "ticks twice as fast (one every 0.5 s), no launch arcs, family dimming on, the grid still", { grid_motion: false }, ["arcs"], { tick_s: 0.5 }),
-  preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
+  preset("Space", "moving dots, nodes 40% and panels 30% see-through; everything else as Default", { grid_motion: true }),
 ];
 // ((FD) And the Trail fade, shared comet.fade: 25% in every shipped one. ((S1) Slide the view, shared comet.slide, is a
 // comfort setting as Reduce motion is, the owner's: no preset holds it, picking one leaves it as it is, and it never
 // makes the values "custom".)
 for (const p of PRESETS) p.fade = FADE;
+// ((TR1) And the see-throughs, shared comet.see.nodes and comet.see.panels: solid in every shipped one but Space's, the
+// grid and the stars showing through its boxes (40%) and panels (30%).)
+export const SEE_ROWS = [
+  { key: "nodes", shared: SEE_NODES, id: "see-nodes", title: "Nodes see-through", about: "How much of the dot grid and the stars shows through the fills of the boxes, the folders, the project's frame, the outside band and the strip's boxes (0%: solid). Their names, icons, borders and meters stay solid." },
+  { key: "panels", shared: SEE_PANELS, id: "see-panels", title: "Panels see-through", about: "How much of the map shows through the fills of the Inspector, the top bar, the corner controls (zoom, comet count, tick slider, nesting), the menus and the hint line (0%: solid). Their words and icons stay solid." },
+];
+const PRESET_SEE = { Space: { nodes: 0.4, panels: 0.3 } };
+for (const p of PRESETS) p.see = { nodes: 0, panels: 0, ...PRESET_SEE[p.name] };
+/** Preset P's see-throughs ({nodes, panels}, each a share: a missing or bad one 0). */
+export const seesOf = p => ({ nodes: seeOf(p?.see?.nodes), panels: seeOf(p?.see?.panels) });
+const seesNow = () => ({ nodes: seeOf(shared(SEE_NODES)), panels: seeOf(shared(SEE_PANELS)) });
+const seesAlike = (a, b) => a.nodes === b.nodes && a.panels === b.panels;
 export const PRESETS_DIR = "/.config/comet", PRESETS_FILE = `${PRESETS_DIR}/presets.json`;
 export const NAME_MAX = 24;
 // (Part P2) Esc while a preset's name is typed cancels the typing and keeps the window. Herdr binds escape to
@@ -107,6 +119,8 @@ const differs = p => {
   const d = [];
   // ((FD) The Trail fade against its 25%.)
   if (fadeOf(p.fade) !== FADE) d.push(`trail fade ${pct(fadeOf(p.fade))}`);
+  // ((TR1) The see-throughs against solid.)
+  for (const r of SEE_ROWS) if (seesOf(p)[r.key] > 0) d.push(`${r.title.toLowerCase()} ${pct(seesOf(p)[r.key])}`);
   for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
   // ((U1) Against each switch's own start: the glow is off at first, so a preset with it on says so.)
   for (const [k, title] of TRY_ROWS) if (p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
@@ -128,6 +142,8 @@ const fromFile = e => {
     try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks: ticksOf(e.ticks) };
   // ((FD) Its Trail fade: one it doesn't hold, or a bad one, 25%.)
   p.fade = fadeOf(e.fade);
+  // ((TR1) Its see-throughs: one it doesn't hold, or a bad one, solid.)
+  p.see = seesOf(e);
   p.about = differs(p);
   return p;
 };
@@ -234,7 +250,8 @@ export class SettingsWindow {
     const c = this.current(), all = this.presets(), last = all.find(p => p.name === this.picked);
     // ((FD) The Trail fade too: another one than a preset's is "custom".)
     // ((S1) Not Slide the view: no preset holds it.)
-    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY));
+    // ((TR1) And the see-throughs.)
+    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY)) && seesAlike(seesOf(p), seesNow());
     return last && alike(last) ? last : all.find(alike) ?? null;
   }
   // Picking one: each view setting that differs, one comet-core settings command at a time as the rows run them
@@ -254,7 +271,7 @@ export class SettingsWindow {
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
     // now; a problem comet-core gave stays, since nothing has asked it again.
-    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); this.putFade(p.fade); return; }
+    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }
     this.problem = null;
     this.busy = true;
     cx.spawn(async cx => {
@@ -267,7 +284,7 @@ export class SettingsWindow {
       }
       // ((LM1) Carrying the last answer: every copy of the monitor draws it at once, asking nothing.)
       if (batch.changed) setShared(SETTINGS_AT, { at: Date.now(), answer: this.answer });
-      if (!failed) { tries(); this.putFade(p.fade); }
+      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); }
       if (failed || refused.length) { this.problem = { code: "preset", ...partWords(p, failed, set, refused, left, changes, this.platform) }; cx.notify(); }
     });
   }
@@ -290,7 +307,7 @@ export class SettingsWindow {
     const c = this.current();
     this.busy = true;
     cx.spawn(async cx => {
-      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)) }]);
+      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), see: seesNow() }]);
       this.busy = false; this.took(r);
       if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${shown(name)} in ~${PRESETS_FILE}.` }; }
       cx.notify();
@@ -387,7 +404,8 @@ export class SettingsWindow {
       return { id: v.id, title: v.title, about: v.about, cost: `${v.options.map(o => o[2]).join(", ")} \u00b7 ${v.options.find(o => o[0] === DEFAULTS[v.field])[2]} at first`,
         note, type: v.type, options: v.options, at, value: v.options[at][2], on: v.type === "switch" ? v.options[at][0] === true : undefined, can: true,
         set, act: cx => set((at + 1) % v.options.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < v.options.length - 1 && set(at + 1, cx) };
-    }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : [r]);
+    // ((TR1) The see-throughs right after Moving dots.)
+    }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : r.id === "grid-motion" ? [r, ...SEE_ROWS.map(x => this.seeRow(x))] : [r]);
   }
   // (FD) Trail fade (shared comet.fade, the monitor's own: no comet-core command), right after Trail style: a - +
   // stepper as Trail length's, 0% to 50% in 5% steps; written only on a change (a shared write draws every mod again).
@@ -399,6 +417,17 @@ export class SettingsWindow {
   }
   // (FD) Shared comet.fade set to F (a preset's, the row's), only if it changes what the map reads.
   putFade(f) { const v = fadeOf(f); if (v !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, v); }
+  // (TR1) A see-through's row (R: SEE_ROWS), the monitor's own (shared R.shared, no comet-core command): a - + stepper as
+  // Trail fade's, 0% to 80% in 10% steps, 0% at first; written only on a change.
+  seeRow(R) {
+    const v = seeOf(shared(R.shared)), at = SEES.indexOf(v), set = (i, _cx) => { if (i >= 0 && i < SEES.length && i !== at) this.putSee(R, SEES[i]); };
+    return { id: R.id, title: R.title, about: R.about, cost: `${pct(0)} to ${pct(SEE_MAX)}, ${pct(0)} (solid) at first`, type: "list",
+      options: SEES.map(x => [x, String(Math.round(x * 100)), pct(x)]), at, value: pct(v), can: true,
+      words: ["less", "more"], set, act: cx => set((at + 1) % SEES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
+  }
+  // (TR1) Shared R.shared set to V, only if it changes what the monitor reads; a preset's both.
+  putSee(R, v) { const s = seeOf(v); if (s !== seeOf(shared(R.shared))) setShared(R.shared, s); }
+  putSees(p) { const want = seesOf(p); for (const R of SEE_ROWS) this.putSee(R, want[R.key]); }
   // (fix6) Slide the view (shared comet.slide, the monitor's own: no comet-core command), the Map section's last row:
   // a switch, on at first; off, following a comet and an Inspector row's place jump there instead of sliding.
   slideRow() {

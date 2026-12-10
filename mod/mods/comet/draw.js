@@ -9,7 +9,7 @@ import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
   FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, touchColor, DID_ICON, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
   TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, mix, alpha, num,
-  LIFE_W, LIFE_NOTCH, LIFE_FIG, LIFE_ICON,
+  LIFE_W, LIFE_NOTCH, LIFE_FIG, LIFE_ICON, see,
 } from "./look.js";
 import { shown, layoutWord } from "./words.js";
 import { touchOrder } from "./layout.js";
@@ -252,7 +252,7 @@ export function labelsOf(L, V) {
 
 function frameEl(L, V = AT_100) {
   const f = L.frame, z = V.z;
-  return div().id("frame").absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(14 * U * z).bg(FRAME_BG).border(line(1.5 * U, V))
+  return div().id("frame").absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(14 * U * z).bg(see(FRAME_BG, V.see)).border(line(1.5 * U, V))
     .border_color(FRAME_STROKE);
 }
 // The project's folder over the frame, while its title strip holds it readable (null: not drawn).
@@ -266,7 +266,7 @@ function frameTitle(L, home, V = AT_100, lab = labelsOf(L, V)) {
 function bandEl(L, act, V = AT_100, lab = labelsOf(L, V)) {
   const b = L.band, z = V.z;
   if (!inR(V, b.x, b.y, b.w, b.h)) return null;
-  let el = div().absolute().left(b.x * z).top(b.y * z).w(b.w * z).h(b.h * z).rounded(14 * U * z).bg(BAND_BG).border(line(1.2 * U, V))
+  let el = div().absolute().left(b.x * z).top(b.y * z).w(b.w * z).h(b.h * z).rounded(14 * U * z).bg(see(BAND_BG, V.see)).border(line(1.2 * U, V))
     .border_dashed().border_color(FRAME_STROKE);
   el = act ? el.id("band").on_hover((on, cx) => act.hover({ id: "band", kind: "band" }, 1, on, cx)) : el.id("band");
   const s = lab.band?.s;
@@ -278,7 +278,7 @@ function bandEl(L, act, V = AT_100, lab = labelsOf(L, V)) {
 
 function cardEl(c, act, sel, V = AT_100) {
   const z = V.z;
-  let el = div().absolute().left(c.x * z).top(c.y * z).w(c.w * z).h(c.h * z).rounded(10 * U * z).bg(CARD_BG).border(edgeW(V))
+  let el = div().absolute().left(c.x * z).top(c.y * z).w(c.w * z).h(c.h * z).rounded(10 * U * z).bg(see(CARD_BG, V.see)).border(edgeW(V))
     .border_color(sel ? WHITE : CARD_STROKE);
   if (act) el = el.hover(st => st.border_color(MUTED));
   return live(el, c, c.depth, act);
@@ -317,8 +317,8 @@ function fieldEls(f, V = AT_100) {
   const z = V.z;
   const box = div().absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(8 * U * z).border(edgeW(V))
     .border_color(alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));
-  if (!V.dots) return [box.bg(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)))];
-  const out = [box.bg(TILE_BG)], d = GRID_DOT, gap = Math.max(d, f.pitch * z - d);
+  if (!V.dots) return [box.bg(see(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)), V.see))];
+  const out = [box.bg(see(TILE_BG, V.see))], d = GRID_DOT, gap = Math.max(d, f.pitch * z - d);
   if (f.runs.length) {
     let p = PathBuilder.stroke(d).dash_array([d, gap]);
     for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);
@@ -344,17 +344,17 @@ function boxEl(b, act, sel, V = AT_100) {
   const c = touchColor(b);
   // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.
   if (!V.names) {
-    let el = at().bg(b.tile ?? (b.sensitive ? mix(SENS_BG, RED, 0.45) : c ? mix(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE));
+    let el = at().bg(see(b.tile ?? (b.sensitive ? mix(SENS_BG, RED, 0.45) : c ? mix(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE), V.see));
     if (sel) el = el.border(edgeW(V)).border_color(WHITE);
     return live(b.gone ? el.opacity(0.45) : el, b, b.depth, act);
   }
   if (b.sensitive) {
-    let el = at().bg(SENS_BG).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);
+    let el = at().bg(see(SENS_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);
     if (act) el = el.hover(st => st.border_color(SENS_TEXT));
     return live(el, b, b.depth, act);
   }
   // Touched: its color, as bright as the touch is recent (the mockup's fill 0.05 + 0.17 s, line 0.22 + 0.78 s).
-  let el = at().bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG)).border(edgeW(V))
+  let el = at().bg(see(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG), V.see)).border(edgeW(V))
     .border_color(sel ? WHITE : b.line ?? (c ? mix(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE));
   if (act) el = el.hover(st => st.border_color(MUTED));
   return live(el, b, b.depth, act);
@@ -545,7 +545,8 @@ const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
  * circles: they're circlesContent's, above the canvas's hover light. UI: {act (null on the canvas: no
  * handlers), sel, home}. Only the parts in the view's region are built. */
 export function mapContent(L, ui) {
-  const { act = null, sel, home } = ui, V = ui.view ?? AT_100, z = V.z;
+  // ((TR1) Nodes see-through, ui.see: the view carries it to every fill drawn here.)
+  const { act = null, sel, home } = ui, V0 = ui.view ?? AT_100, V = ui.see > 0 ? { ...V0, see: ui.see } : V0, z = V.z;
   paint(L);
   const lab = labelsOf(L, V), kids = [frameEl(L, V), frameTitle(L, home, V, lab), bandEl(L, act, V, lab)].filter(Boolean);
   const cards = L.cards.filter(c => inR(V, c.x, c.y, c.w, c.h)), boxes = L.boxes.filter(b => inR(V, b.x, b.y, b.w, b.h));
@@ -856,7 +857,8 @@ export function topBar(T, act) {
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
   const kids = [div().flex_none().w(T.left), markEl, ...(track ? [trackEl] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...fl.map(x => x[0]), ...right];
-  return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
+  // ((TR1) Its fill lets Panels see-through through, T.see.)
+  return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(see(HEADER_BG, T.see)).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
     .pr((pane ? 8 : 20) * U).children(kids);
 }
 
@@ -908,7 +910,7 @@ export function menuEl(M, act, O) {
   const n = M.items.length, fitN = Math.max(1, Math.floor((O.room - 12 * U) / MENU_ROW)), from = Math.max(0, Math.min(M.i - Math.floor(fitN / 2), n - fitN));
   const shownItems = M.items.slice(from, from + fitN);
   const W = Math.min(Math.max(220 * U, ...shownItems.map(it => textW(it.label, 13 * U) + 64 * U)), Math.max(160 * U, (O.width ?? 1600) - 16 * U), 360 * U);
-  let box = v_flex().id(`comet-menu-${M.kind}`).absolute().top(O.top).w(W).py(6 * U).bg(HEADER_BG).border(1).border_color(FRAME_STROKE).rounded(8 * U)
+  let box = v_flex().id(`comet-menu-${M.kind}`).absolute().top(O.top).w(W).py(6 * U).bg(see(HEADER_BG, O.see)).border(1).border_color(FRAME_STROKE).rounded(8 * U)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
   box = O.right != null ? box.right(Math.max(8 * U, O.right)) : box.left(Math.max(8 * U, O.left ?? 8 * U));
   return box.children(shownItems.map((it, k) => {
@@ -999,7 +1001,7 @@ export function kindMenu(M, act) {
       .on_click((e, cx) => act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx));
   });
   return v_flex().id("kind-menu").absolute().top(M.top).right(Math.max(0, M.right)).w(170 * U).p(4 * U).gap(2 * U).rounded(8 * U)
-    .bg(HEADER_BG).border(1).border_color(FRAME_STROKE).children(rows);
+    .bg(see(HEADER_BG, M.see)).border(1).border_color(FRAME_STROKE).children(rows);
 }
 // (LM1) The Look menu (the palette button in the top bar, or its key): comet's own menu under the button, over the map
 // (nothing dimmed, so each change shows at once behind it). A row an item: a switch (its pill lit while on), a choice
@@ -1052,7 +1054,7 @@ export function lookMenu(M, act) {
       .child(words.flex_none().w_full().child(it.label)).child(h_flex().flex_none().gap(4 * U).children(chips));
   });
   return v_flex().id("look-menu").absolute().top(M.top).right(Math.max(8 * U, M.right ?? 8 * U)).w(LOOK_W).p(4 * U).gap(2 * U).rounded(8 * U)
-    .bg(HEADER_BG).border(1).border_color(FRAME_STROKE)
+    .bg(see(HEADER_BG, M.see)).border(1).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.lookPress(cx)).on_scroll_wheel((e, cx) => act.lookWheel(e, cx)).children(rows);
 }
 // The comet count (part B2), beside the nesting control at the bottom left (canvas.js corners() places it): a comet
@@ -1066,7 +1068,7 @@ export function countEl(C, act) {
     return el;
   };
   return h_flex().id("comet-count").flex_none().h(NEST_H).w(COUNT_W).px(NEST_PAD).gap(NEST_GAP).items_center().rounded(8 * U)
-    .bg(alpha(HEADER_BG, 0.94)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
+    .bg(see(alpha(HEADER_BG, 0.94), C.see)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(svg(ICON.comet).flex_none().size(12 * U).text_color(MUTED))
     .child(part("count-fewer", "fewerComets", svg(ICON.left).size(12 * U).text_color(can.fewer ? MUTED : alpha(DIM, 0.5)), can.fewer))
     .child(part("count-value", "countValue", div().text_size(12 * U).font_weight(700).text_color(FG).child(all ? "all" : `${C.n}`), false, 30 * U))
@@ -1075,9 +1077,10 @@ export function countEl(C, act) {
 
 // ---------------------------------------------------------------- the hint line
 
-/** H: { text, click } or null; KEYS: [[key, what]] shown when it's null; PANE: a pane's one row, smaller. */
-export function hintLine(H, keys, width, pane = false) {
-  const row = h_flex().id("comet-hint").w_full().h(pane ? PANE_HINT_H : HINT_H).flex_none().bg(HEADER_BG).border_t(1).border_color(HEADER_LINE).items_center()
+/** H: { text, click } or null; KEYS: [[key, what]] shown when it's null; PANE: a pane's one row, smaller; SEE: (TR1)
+ * Panels see-through (its fill's). */
+export function hintLine(H, keys, width, pane = false, s = 0) {
+  const row = h_flex().id("comet-hint").w_full().h(pane ? PANE_HINT_H : HINT_H).flex_none().bg(see(HEADER_BG, s)).border_t(1).border_color(HEADER_LINE).items_center()
     .px((pane ? 10 : 24) * U).gap((pane ? 10 : 16) * U).overflow_hidden().on_mouse_down("left", (_e, cx) => { if (!pane) cx.stop_propagation(); });
   if (H?.text) {
     const right = H.click ? `click  ${H.click}` : "", rw = textW(right, NAME);
@@ -1210,7 +1213,7 @@ export function inspector(D, act, w, o = {}) {
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
   } else if (D.kind === "proc") {
     kids.push(head(D.color, D.running, D.title + (D.count > 1 ? ` \u00d7${num(D.count)}` : ""), D.time));
-    kids.push(div().id("insp-command").h(38 * U).flex_none().w_full().px(14 * U).flex().items_center().rounded(8 * U).bg(TILE_BG).border(1).border_color(TILE_STROKE)
+    kids.push(div().id("insp-command").h(38 * U).flex_none().w_full().px(14 * U).flex().items_center().rounded(8 * U).bg(see(TILE_BG, o.see)).border(1).border_color(TILE_STROKE)
       .whitespace_nowrap().overflow_hidden().text_size(14 * U).font_weight(500).text_color(FG).child(fit(D.command, 14 * U, inner - 28 * U))
       .on_hover((on, cx) => act.hover({ id: "insp-command", kind: "command", text: D.command }, 2, on, cx)));
     kids.push(div().h(10 * U).flex_none());
@@ -1255,7 +1258,8 @@ export function inspector(D, act, w, o = {}) {
         div().flex_none().w(44 * U).text_right().text_size(12 * U).text_color(DIM).child(x.ago)]));
     }
   }
-  let el = v_flex().id("comet-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(FRAME_BG).border(1.5 * U).border_color(FRAME_STROKE)
+  // ((TR1) Its fills let Panels see-through through, o.see: its own, its command's box, its ✕.)
+  let el = v_flex().id("comet-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(see(FRAME_BG, o.see)).border(1.5 * U).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     // ((U2) The space's: its list scrolls by itself, the rest stays put; a pick's scrolls whole.)
     .child(((scroll) => !D || D.kind === "space" ? scroll.overflow_hidden() : scroll.overflow_y_scroll())(v_flex().id("insp-scroll").size_full().px(20 * U).py(14 * U).gap(2 * U).children(kids)));
@@ -1272,7 +1276,7 @@ export function inspector(D, act, w, o = {}) {
   }
   // (A pane's Inspector comes over the map: its ✕ hides it, as Esc does.)
   if (o.close) el = el.child(h_flex().id("insp-close").absolute().right(10 * U).top(10 * U).size(26 * U).rounded(6 * U).items_center().justify_center()
-    .cursor_pointer().bg(alpha(FRAME_BG, 0.92)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
+    .cursor_pointer().bg(see(alpha(FRAME_BG, 0.92), o.see)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.close).size(13 * U).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "insp-close", kind: "insp-close" }, 3, on, cx))
     .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.hideInsp(cx)));
@@ -1294,6 +1298,8 @@ export const inspTab = act => h_flex().id("insp-tab").absolute().right(0).top(FO
 // (a group with how many), circles on them, and "+N more". Fixed: it doesn't zoom or move with the map.
 export function stripEl(S, ui) {
   const { act, sel, space } = ui, kids = [];
+  // ((TR1) Its boxes' fills let Nodes see-through through, ui.see.)
+  const sv = ui.see > 0 ? { ...AT_100, see: ui.see } : AT_100;
   const tw = (S.compact ? STRIP_TITLE_PANE : STRIP_TITLE) - 10 * U;
   kids.push(v_flex().absolute().left(STRIP_PAD).top(0).h(S.h).w(tw).justify_center().overflow_hidden()
     .child(div().whitespace_nowrap().text_size(12 * U).font_weight(700).text_color(DIM).child(S.compact ? "elsewhere" : "elsewhere in"))
@@ -1311,7 +1317,7 @@ export function stripEl(S, ui) {
     if (b.gone) name = name.line_through().opacity(0.6);
     // ((N1) Its words where they were with the thinner border: the padding gives back what the border took.)
     const was = b.sensitive ? 1.8 * U : c ? 1.5 * U : 1, pad = 10 * U + was - (b.sensitive ? edgeW(AT_100, SENS_EDGE) : edgeW(AT_100));
-    kids.push(boxEl(b, act, picked).flex().px(pad).gap(6 * U).items_center()
+    kids.push(boxEl(b, act, picked, sv).flex().px(pad).gap(6 * U).items_center()
       .child(name)
       .when(Boolean(icon), el => el.child(svg(icon).flex_none().size(ICON_S).text_color(b.sensitive ? SENS_TEXT : c ?? DIM).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s)))
       .when(Boolean(badge), el => el.child(div().flex_none().h(17 * U).w(bw).rounded(8.5 * U).bg(alpha(c ?? DIM, 0.12)).border(1).border_color(alpha(c ?? DIM, 0.45))
@@ -1374,20 +1380,21 @@ export function nestEl(N, act) {
   const kids = [part("nest-fewer", "fewer", svg(ICON.left).size(12 * U).text_color(can.fewer ? MUTED : alpha(DIM, 0.5)), can.fewer)];
   if (N.figure !== false) kids.push(part("nest-value", "value", div().text_size(12 * U).font_weight(700).text_color(FG).child(`${N.n}`), false, nestFigure(N.n)));
   kids.push(part("nest-more", "more", svg(ICON.chevron).size(12 * U).text_color(can.more ? MUTED : alpha(DIM, 0.5)), can.more));
+  // ((TR1) Its fills, the eye's, the count's and the slider's let Panels see-through through, N.see.)
   const control = h_flex().id("comet-nest").flex_none().h(NEST_H).px(NEST_PAD).gap(NEST_GAP).items_center().rounded(8 * U)
-    .bg(alpha(HEADER_BG, 0.94)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
+    .bg(see(alpha(HEADER_BG, 0.94), N.see)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
     .children(kids);
   const on = Boolean(N.all);
   const eye = h_flex().id("nest-eye").flex_none().h(NEST_H).w(NEST_PART + 2).items_center().justify_center().rounded(8 * U)
-    .bg(on ? mix(HEADER_BG, FG, 0.14) : alpha(HEADER_BG, 0.94)).border(1).border_color(on ? alpha(FG, 0.55) : FRAME_STROKE)
+    .bg(see(on ? mix(HEADER_BG, FG, 0.14) : alpha(HEADER_BG, 0.94), N.see)).border(1).border_color(on ? alpha(FG, 0.55) : FRAME_STROKE)
     .cursor_pointer().hover(st => st.bg(RAISED))
     .on_hover((h, cx) => act.hover({ id: "nest-eye", kind: "nest", part: "eye" }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
     .on_click((_e, cx) => act.eye(cx))
     .child(svg(ICON.ignored).size(12 * U).text_color(on ? FG : alpha(DIM, 0.8)));
   // ((FP1) Right of the floating Inspector while it comes down over the corner: N.left, canvas.js span().)
   return h_flex().id("comet-nest-box").absolute().left(NEST_IN + (N.left ?? 0)).bottom(NEST_IN).h(NEST_H).gap(EYE_GAP).items_center().child(control).child(eye)
-    .when(Boolean(N.count), el => el.child(countEl(N.count, act)))
-    .when(Boolean(N.count && N.life), el => el.child(lifeEl(N.life, act)));
+    .when(Boolean(N.count), el => el.child(countEl({ ...N.count, see: N.see }, act)))
+    .when(Boolean(N.count && N.life), el => el.child(lifeEl({ ...N.life, see: N.see }, act)));
 }
 // (H1) The tick slider, beside the comet count: how fast boxes' ticks run out, from slow on the left (stopped, a tick
 // every 10 s) to fast on the right (every 0.25 s), a notch a step (view.js TICK_STEPS), the one set lit, its figure
@@ -1404,7 +1411,7 @@ export function lifeEl(C, act) {
       .child(div().flex_none().size((on ? 8 : 4) * U).rounded((on ? 4 : 2) * U).bg(on ? FG : by ? MUTED : alpha(DIM, 0.6)));
   };
   return h_flex().id("comet-life").flex_none().h(NEST_H).w(LIFE_W).px(3 * U).items_center().rounded(8 * U)
-    .bg(alpha(HEADER_BG, 0.94)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
+    .bg(see(alpha(HEADER_BG, 0.94), C.see)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
     .on_hover((h, cx) => act.hover({ id: "comet-life", kind: "life", part: "slider" }, 2, h, cx))
     .child(h_flex().flex_none().w(LIFE_ICON).justify_center().child(svg(ICON.hourglass).size(12 * U).text_color(MUTED)))
     .children(order.map(notch))
