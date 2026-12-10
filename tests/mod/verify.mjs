@@ -5559,8 +5559,15 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     re.run = t => { runs++; return run(t); };
     assert.deepEqual([re.test("cargo test"), re.test("cargo test"), re.test("nvim"), runs], [true, true, false, 2], "the same text answered once");
     assert.equal(V.pattern("ca.go\\s").re, re, "the same pattern: the same matcher, its answers with it");
-    for (let j = 0; j < X.CACHE + 10; j++) re.test(`t${j}`);
-    assert.equal(re.seen.size, X.CACHE, "no more than CACHE kept");
+    // (RX3) Bounded by characters (CACHE_CHARS, about 1 MB): many short texts all kept, long ones the newest that fit.
+    for (let j = 0; j < 5000; j++) re.test(`t${j}`);
+    assert.equal(re.seen.size, 5002, "5,000 short texts all kept");
+    const L = "x".repeat(3990);
+    for (let j = 0; j < 400; j++) re.test(`${L}${j}`);
+    let sum = 0;
+    for (const t of re.seen.keys()) sum += t.length;
+    assert(re.chars === sum && sum <= X.CACHE_CHARS && sum > X.CACHE_CHARS - 4000 && re.seen.has(`${L}399`) && !re.seen.has(`${L}0`) && !re.seen.has("t0"),
+      `no more than CACHE_CHARS kept (${sum} characters in ${re.seen.size} texts), the newest`);
     assert.notEqual(V.pattern("ca.go\\S").re.seen, re.seen, "another pattern starts afresh");
   }
   pass(`the search bar's matcher (rx.js): every supported piece as JS has it, each refusal in its words, smart case on literal capitals only (non-ASCII too), the differential test (seeds ${SEED} and ${SEED + 1}: ${patterns} patterns, ${checked} answers, ${matched} yes, as JS's), in linear time (ms on 2,000 characters: ${JSON.stringify(times)}), each text's answer kept`);
@@ -5675,18 +5682,22 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const P = JSON.parse(JSON.stringify(CAT));
   const pr = JSON.parse(JSON.stringify(P.procs.find(x => x.name === "cat") ?? P.procs[0]));
   P.procs.push({ ...pr, id: "998@1", pid: 998, name: "rustc", argv: long.split(" "), parent: null });
-  const GOOD = "(?:[a-z]{0,20}[^a-z]){3}", SLOW = GOOD + "$";
+  // ((RX3) {6}: its $ form takes more than the budget on the long line alone; {3}$ no longer does once it goes first.)
+  const GOOD = "(?:[a-z]{0,20}[^a-z]){6}", SLOW = GOOD + "$";
   const w = await world({ pics: [P], whole: false });
   await w.frame();
   const m = w.monitor(), F = m.filters, RED = w.mod.look.RED, place = () => w.h.shared.get(`comet.place.${RIFT}`) ?? {};
   await w.key("f", { key_char: "f" });
   for (const ch of GOOD) await w.key(ch, { key_char: ch });
+  for (let k = 0; k < 10 && F.going; k++) await w.frame(20);
   const M0 = F.last.matches;
   assert.deepEqual([F.good, F.bad(), M0 > 0, F.last.procs.has("998@1")], [GOOD, false, true, true], `${GOOD}: good, ${M0} match`);
   const t0 = performance.now();
   await w.key("$", { key_char: "$" });
   const took = performance.now() - t0;
-  assert.deepEqual([F.find, F.good, F.bad(), w.mod.view.pattern(SLOW).slow, F.last.matches], [SLOW, GOOD, true, true, M0], "too slow: refused, the last good one in use");
+  // (RX3) The cat scene's texts first, then the long line: unfinished, then refused a tick later by the long line alone.
+  for (let k = 0; k < 10 && F.going; k++) await w.frame(20);
+  assert.deepEqual([F.find, F.good, F.bad(), w.mod.view.pattern(SLOW).slow, F.last.matches, F.going], [SLOW, GOOD, true, true, M0, null], "too slow: refused, the last good one in use");
   assert.equal(opv(w.byId("top-find"), "border_color"), RED, "the bar red");
   assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW} \u00b7 ${X.TOO_SLOW} \u00b7 the map keeps the last good one (${GOOD})`, "the hint line says why");
   assert(took < 500, `(the keystroke in ${took.toFixed(0)} ms)`);
@@ -5708,8 +5719,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     const was = F.last;
     F.drawn = { set: was, find: GOOD };
     F.last = null;
-    F.find = F.good = "(?:[a-z]{0,20}[^a-z]){4}$";
-    F.visible(P, m.now(), m.T);
+    F.find = F.good = "(?:[a-z]{0,20}[^a-z]){7}$";
+    // ((RX3) Unfinished after the cat scene's texts, then refused by the long line alone.)
+    for (let k = 0; k < 5 && (k === 0 || F.going); k++) F.visible(P, m.now(), m.T);
     assert.deepEqual([F.good, F.last.matches ?? null], ["", null], "a refusal after the set has gone: no search, not the other one");
   }
   // Kept before (an older comet, or another copy's), too slow at the start: no search, the bar red.

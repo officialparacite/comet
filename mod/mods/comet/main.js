@@ -473,6 +473,8 @@ export class Monitor {
     if (what.hint) this.showHint(true);
     else if (this.hovers.length !== n) this.showHint(false);
     if (what.map || what.insp) this.keepFading(cx);
+    // (RX3) A search pass unfinished: it goes on a frame later.
+    this.filters.goOn(cx);
   }
   // (M2) The map's fixed parts, redrawn only when what they show can have changed: the strip "elsewhere"
   // while a folder is shown (and once as it goes), the nesting's control when its numbers or its eye change.
@@ -1116,6 +1118,8 @@ export class Monitor {
     if (this.menu) return line({ text: this.menu.kind === "mark" ? "Mark a space: comet shows it" : "Dock where?", click: `j k  move  \u00b7  \u23ce  pick  \u00b7  esc  close` }, keys);
     if (this.state === "none") return line({ text: `No space is marked: press ${this.k("markList")} or click the chip at the top left to pick the space comet shows`, click: null }, keys);
     if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
+    // (RX3) A search pass going on over several ticks: said till it's done.
+    if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
     if (this.lag) return line({ text: this.lag, click: null }, keys);
     return line(null, keys);

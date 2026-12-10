@@ -14,14 +14,17 @@
 //   other syntax (an escape or a (? it doesn't know, and JS's own syntax errors). And one that takes too long on
 //   the command lines it's matched against: a pass over a picture's texts (one visible set) may cost BUDGET units
 //   of work at most (a step through the DFA 1, an NFA state visited while working out a new step VISIT); past it
-//   the pass stops at once (TooSlow) and the pattern is refused from then on (search() says so).
+//   the pass stops at once. (RX3) Past it on one text alone (the pass's first to cost anything), the pattern is
+//   refused from then on (TooSlow; search() says so); past it with texts answered before it, the pass is only
+//   unfinished (Unfinished): those answers are kept, and the next pass (filter.js, a frame later) goes on from there.
 // - Smart case: any case unless the pattern has a capital written as itself (not in an escape; non-ASCII ones
 //   count: `\S+test` any case, `Ünit` exactly). Any case compares characters as JS's i flag does (each as its
 //   capital, a non-ASCII one never as an ASCII one); a class holds a character when one of its members has the
 //   same capital: the character, its capital, that capital's lowercase when it's the same letter, or one of the
 //   few odd ones (OTHERS).
-// - Each text's answer is kept while the pattern stays (CACHE of them, the oldest dropped), so a new picture only
-//   matches new processes; and so are the DFA's steps (DFA_STATES and FAR_STEPS at most, all dropped when full).
+// - Each text's answer is kept while the pattern stays (CACHE_CHARS characters of them, the oldest dropped), so a new
+//   picture only matches new processes; and so are the DFA's steps (DFA_STATES and FAR_STEPS at most, all dropped
+//   when full).
 //   Plain math: no Herdr calls, node runs it as it is.
 
 export const MAX_LENGTH = 200;
@@ -29,7 +32,9 @@ export const MAX_REPEAT = 100;
 // The NFA's states, once counts are spelled out (`(a{100}){100}` would be 10,000): a count of 100 on one piece
 // (`\w{1,100}` is 199 states) with room for a few more pieces. Each new step of the DFA visits up to this many.
 export const MAX_STATES = 256;
-export const CACHE = 2000;
+// The answers kept per matcher, counted in the texts' characters (about 1 MB: QuickJS keeps an ASCII text a byte a
+// character).
+export const CACHE_CHARS = 1000000;
 // The lazy DFA's cache per pattern: its states (each with a step for every ASCII character) and its steps on
 // other characters. Full: all dropped, the walk going on from where it is.
 export const DFA_STATES = 1024;
@@ -45,8 +50,11 @@ export const TOO_SLOW = "it takes too long on these command lines: comet's searc
 // A refusal: its message is what the hint bar says.
 class Refused extends Error {}
 const no = why => { throw new Refused(why); };
-// A pass past its budget: the pattern refused as too slow (filter.js visible() catches it and keeps the last good one).
+// A pass past its budget on one text alone: the pattern refused as too slow (filter.js visible() catches it and keeps
+// the last good one).
 export class TooSlow extends Refused {}
+// (RX3) A pass past its budget after answering other texts: not a refusal, only unfinished (filter.js goes on).
+export class Unfinished extends Error {}
 
 // ---- characters: code units (as JS without the u flag), ranges [lo, hi] sorted.
 const DIGIT = [[48, 57]];
@@ -60,11 +68,26 @@ function complement(rs) {
   if (at <= 0xffff) out.push([at, 0xffff]);
   return out;
 }
+// (RX3) Binary search over merged ranges: a class of any size is a few comparisons (step() charges it as one visit).
 function inRanges(rs, c) {
-  for (let i = 0; i < rs.length; i++) { if (c < rs[i][0]) return false; if (c <= rs[i][1]) return true; }
+  let lo = 0, hi = rs.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, r = rs[mid];
+    if (c < r[0]) hi = mid - 1;
+    else if (c > r[1]) lo = mid + 1;
+    else return true;
+  }
   return false;
 }
-const sorted = rs => rs.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+// Sorted, and overlapping or touching ranges merged into one (`[!!!]` is one range, `[\S\S]` eleven).
+export function merged(rs) {
+  const out = [];
+  for (const [lo, hi] of rs.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const last = out[out.length - 1];
+    if (last && lo <= last[1] + 1) { if (hi > last[1]) last[1] = hi; } else out.push([lo, hi]);
+  }
+  return out;
+}
 const isWord = c => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || c === 95 || (c >= 97 && c <= 122);
 // JS's i flag without u (Canonicalize): a code unit as its capital, unless that's more than one unit, or ASCII for a
 // non-ASCII one.
@@ -151,7 +174,8 @@ function parse(src) {
       } else if (a.set) esc.push(...a.set);
       else lit.push([a.c, a.c]);
     }
-    return { t: "set", neg, lit: sorted(lit), esc: sorted(esc) };
+    // (RX3) Merged, each apart: any case applies to the class's own members, not to \d \w \s and the rest.
+    return { t: "set", neg, lit: merged(lit), esc: merged(esc) };
   };
   const group = () => {
     i++;
@@ -311,17 +335,21 @@ function build(tree, fold) {
 // anchored at ^ and nothing waits), k + 1 the state k.
 const FOUND = -1, DEAD = -2, NONE = [];
 class Matcher {
-  constructor(source, nfa, fold, need) {
+  constructor(source, nfa, fold, need, either) {
     this.source = source;
     this.ignoreCase = fold;
     this.nfa = nfa;
     // ASCII letters the text must hold, in a row, for any match (lowercase when any case): looked for first, natively.
     this.need = need;
+    // (RX3) Or, for a pattern of top-level branches (test|bench), each branch's: the text must hold one of them.
+    this.either = either;
     this.marks = new Int32Array(nfa.kind.length);
     this.gen = 0;
     this.stack = [];
     this.seen = new Map();
+    this.chars = 0;
     this.work = 0;
+    this.from = 0;
     this.slow = false;
     this.clear();
     this.anchored = anchoredAt(nfa);
@@ -333,10 +361,16 @@ class Matcher {
     const had = this.seen.get(t);
     if (had !== undefined) return had;
     const v = this.run(t);
-    if (this.seen.size >= CACHE) this.seen.delete(this.seen.keys().next().value);
-    this.seen.set(t, v);
+    // (RX3) Bounded by characters: the oldest dropped till this one fits (one longer than all of it isn't kept).
+    if (t.length <= CACHE_CHARS) {
+      while (this.chars + t.length > CACHE_CHARS) { const old = this.seen.keys().next().value; this.chars -= old.length; this.seen.delete(old); }
+      this.seen.set(t, v);
+      this.chars += t.length;
+    }
     return v;
   }
+  // (RX3) Refused as too slow by the one making the passes (filter.js: a pass that never finishes).
+  refuse() { this.slow = true; refuseSlow(this.source); }
   // The DFA dropped (a new matcher, or a full one).
   clear() {
     this.states = [];
@@ -357,10 +391,15 @@ class Matcher {
     if ((k + 1) * 128 > this.table.length) { const t = new Int32Array(this.table.length * 2); t.set(this.table); this.table = t; }
     return k;
   }
-  // The work done: past the budget, the pattern is too slow for these texts and the pass stops at once.
+  // The work done: past the budget the pass stops at once; the pattern too slow for these texts when this text alone
+  // took it all (the pass's first to cost anything: FROM, the work before it, 0), else the pass only unfinished.
   spend(w) {
     this.work += w;
-    if (this.work > BUDGET) { this.slow = true; refuseSlow(this.source); throw new TooSlow(TOO_SLOW); }
+    if (this.work > BUDGET) {
+      if (this.from > 0) throw new Unfinished("unfinished");
+      this.refuse();
+      throw new TooSlow(TOO_SLOW);
+    }
   }
   // The states that read a character, reached from IDS and the start without reading, where the character before
   // is of kind AFTER and the next a word one or not (NEXT 1 or 0), or the text's end (END 1); null when MATCH is.
@@ -420,7 +459,12 @@ class Matcher {
   }
   run(t) {
     const fold = this.ignoreCase, n = t.length;
-    if (this.need && !(fold ? t.toLowerCase() : t).includes(this.need)) return false;
+    if (this.need || this.either) {
+      const low = fold ? t.toLowerCase() : t;
+      if (this.need && !low.includes(this.need)) return false;
+      if (this.either && !this.either.some(s => low.includes(s))) return false;
+    }
+    this.from = this.work;
     let k = this.state(NONE, 2), at = 0;
     try {
       for (; at < n; at++) {
@@ -478,7 +522,7 @@ function has(s, c, up, fold) {
 export function compile(t, fold) {
   if (t.length > MAX_LENGTH) no(`comet's search takes up to ${MAX_LENGTH} characters`);
   const { tree } = parse(t);
-  return new Matcher(t, build(tree, fold), fold, needed(tree, fold));
+  return new Matcher(t, build(tree, fold), fold, needed(tree, fold), eitherOf(tree, fold));
 }
 // The longest row of plain ASCII characters a match must hold: the pattern's own items one after another, with no
 // | above them (an ASCII one is only ever matched by ASCII ones, of either case when any case).
@@ -488,6 +532,20 @@ function needed(tree, fold) {
     if (it.t === "char" && it.c < 128) { run += String.fromCharCode(it.c); if (run.length > best.length) best = run; } else run = "";
   }
   return fold ? best.toLowerCase() : best;
+}
+// (RX3) A pattern of branches at the top (test|bench, or (?:test|bench) alone): each branch's own needed letters, the
+// text holding one of them; null when a branch needs none (then any text may match).
+function eitherOf(tree, fold) {
+  let t = tree;
+  while (t.t === "cat" && t.items.length === 1 && t.items[0].t !== "char") t = t.items[0];
+  if (t.t !== "alt") return null;
+  const out = [];
+  for (const a of t.alts) {
+    const s = needed(a.t === "cat" ? a : { t: "cat", items: [a] }, fold);
+    if (!s) return null;
+    out.push(s);
+  }
+  return out;
 }
 
 // The search bar's text as a matcher: {ok: true, re} (re null: no text), or {ok: false, error} with the words the
