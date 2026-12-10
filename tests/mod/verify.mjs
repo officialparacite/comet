@@ -12565,5 +12565,55 @@ const fp1Lines = (w, what) => {
   pass("(FP1) Fit and follow centre in the biggest free part beside the Inspector (right of a left one, below a wide short one); the zoom control and the nest box move aside when it comes down over their row; folded, its tab on the view's edge nearest it (left, right, bottom), and back where it was");
 }
 
+// ---- (UX1) each comet-list row's port on the side its wire leaves from (the owner: "when I move it to left the wires
+// ---- start from right. if the wires start from right, the port from which the wires come from should also go on right"):
+// ---- a row whose line leaves the Inspector's right side has its hue dot at its right end, after its file (the rest
+// ---- shifted left into its room); the others keep it first, on the left; each line starts just outside its port; a move
+// ---- of the view that turns a row's line round moves its port in the same frame ----
+const ux1Kids = n => (n?.kidsResolved ?? []).filter(k => k && typeof k === "object");
+const ux1Ports = (w, what) => {
+  const m = w.monitor(), Dr = w.mod.draw, P = m.panelAt(), t = w.tree(), seen = { l: 0, r: 0 };
+  for (const l of m.linesDrawn ?? []) {
+    const p = m.D.procs.find(x => x.id === l.id), row = w.byId(`insp-proc:${l.id}`, t), port = w.byId(`insp-port:${l.id}`, t);
+    assert(row && port && t.parent.get(port) === row, `${what}: ${p?.name}'s row drawn with its port in it`);
+    assert.equal(w.ids(x => x === `insp-port:${l.id}`).length, 1, `${what}: ${p.name}'s port drawn once`);
+    const kids = ux1Kids(row), at = kids.indexOf(port);
+    if (l.s.side === "r") {
+      assert(kids.length >= 5 && at === kids.length - 1, `${what}: ${p.name}'s line leaves the Inspector's right side: its port the row's last part, after its file (${at} of ${kids.length})`);
+      assert(near(l.s.x, P.x + P.w - Dr.listDotX(0) + 7 * U, 0.5), `${what}: ${p.name}'s line starts just right of its port (${l.s.x.toFixed(1)})`);
+      seen.r++;
+    } else {
+      assert(at === 0, `${what}: ${p.name}'s line leaves the left side: its port the row's first part (${at} of ${kids.length})`);
+      assert(near(l.s.x, P.x + Dr.listDotX(p.depth) - 7 * U, 0.5), `${what}: ${p.name}'s line starts just left of its port (${l.s.x.toFixed(1)})`);
+      seen.l++;
+    }
+  }
+  return seen;
+};
+{
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas;
+  await w.frame();
+  const s0 = ux1Ports(w, "top right");
+  assert(s0.l > 0 && s0.r === 0, `top right: every port on its row's left (${JSON.stringify(s0)})`);
+  // The owner's case: the Inspector moved to the left edge, the comets right of it.
+  S.setShared("comet.insp.layout", { shown: true, at: "tl", x: 0, y: 0, w: 420, h: 300 }); await w.frame(); await w.frame(50);
+  const s1 = ux1Ports(w, "at the left");
+  assert(s1.r > 0, `at the left: the rows lined to comets on their right have their ports on the right (${JSON.stringify(s1)})`);
+  // A head brought left of the Inspector's middle (below it): that row's line and its port turn to the left together.
+  const P = m.panelAt(), l = (m.linesDrawn ?? []).find(x => x.s.side === "r" && m.L.circles.some(c => c.id === x.id && !c.strip));
+  assert(l, "(a row lined right to a comet on the map)");
+  const c = m.L.circles.find(x => x.id === l.id), z = cv.v.z;
+  await setView(w, { x: c.x - (P.x + P.w * 0.2) / z, y: c.y - (P.y + P.h + 200) / z, z });
+  const l2 = (m.linesDrawn ?? []).find(x => x.id === l.id), kids = ux1Kids(w.byId(`insp-proc:${l.id}`));
+  assert(l2?.s.side === "l" && S.idOf(kids[0]) === `insp-port:${l.id}`, `the view moved: ${c.pr?.name}'s line leaves the left side and its port is first again, in the same frame (${l2?.s.side})`);
+  ux1Ports(w, "after the move");
+  // And back: the Inspector at the top right again, every port on the left.
+  S.setShared("comet.insp.layout", { shown: true }); await w.frame(); await w.frame(50);
+  const s2 = ux1Ports(w, "back at the top right");
+  assert(s2.r === 0, `back at the top right: every port on the left (${JSON.stringify(s2)})`);
+  noErrors(w);
+  pass(`(UX1) each comet-list row's port on its wire's side: at the left edge ${s1.r} rows lined right with their port last (after the file), ${s1.l} on the left first; each line from just outside its port (0.5 px); a move of the view turning a row's line round moves its port in the same frame; back at the top right all ${s2.l} on the left`);
+}
+
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
 console.log(`\n${passed} sections passed`);

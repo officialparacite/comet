@@ -531,7 +531,8 @@ export class Canvas {
     // during a drag of the view: hidden then (main.js linesNow), drawn once as it starts (what.lines) and again at its end.)
     // ((U1b) At a drag's end (what.ended) whether drawn before it or not: a picture with a new alert, taken during the
     // drag, may have made some while they were hidden.)
-    if (what.ended || (what.lines || (what.canvas && !what.grid || what.world || what.comets) && !this.dragging()) && this.m.linesDrawn) this.m.lines?.set_props(key);
+    // ((UX1) The comet list's ports with them: a row whose line turned to its other side has its port moved there.)
+    if (what.ended || (what.lines || (what.canvas && !what.grid || what.world || what.comets) && !this.dragging()) && this.m.linesDrawn) { this.m.lines?.set_props(key); this.m.portsMoved?.(); }
     if (what.world || what.light) part?.light?.set_props(key);
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and

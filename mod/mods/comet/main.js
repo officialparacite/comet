@@ -1304,7 +1304,10 @@ export class Monitor {
     return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
   }
   drawInsp(_cx) {
-    return inspector(this.D, this.act, this.panelAt().w, { close: this.form === "pane" && !this.paneWide(), edge: true, dragging: Boolean(this.edge) });
+    // ((UX1) Each row's port on the side its line leaves from: rowSides.)
+    const ports = this.rowSides();
+    this.portsDrawn = portsKey(ports);
+    return inspector(this.D, this.act, this.panelAt().w, { close: this.form === "pane" && !this.paneWide(), edge: true, dragging: Boolean(this.edge), ports });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
@@ -1669,7 +1672,8 @@ export class Monitor {
       // The head on screen: the map's moves with the view; the strip's stays (under the map: off it, below).
       const h = c.strip ? { x: STRIP_BORDER + c.x, y: vh + STRIP_MT + STRIP_BORDER + c.y } : { x: (c.x - v.x) * z, y: (c.y - v.y) * z };
       const inView = h.x >= 0 && h.x <= vw && h.y >= 0 && h.y <= vh, hid = inView && under(P, h), seen = inView && !hid;
-      const y = P.y + listRowY(i) - W.top, at = side => ({ x: side === "l" ? P.x + listDotX(p.depth) - 7 * U : P.x + P.w - ROW_OUT, y });
+      // ((UX1) Each start carries its side: the row's port (its hue dot) sits there, draw.js cometRow, rowSides.)
+      const y = P.y + listRowY(i) - W.top, at = side => ({ x: side === "l" ? P.x + listDotX(p.depth) - 7 * U : P.x + P.w - ROW_OUT, y, side });
       let e, s;
       if (seen) { s = at(sideFacing(P, h)); e = h; }
       else if (hid) { e = edgeOut(P, h, vw, vh, inset); if (!e) continue; s = at(sideFacing(P, e)); }
@@ -1688,6 +1692,17 @@ export class Monitor {
     }
     return out.length ? out : null;
   }
+  // (UX1, the owner: "if the wires start from right, the port from which the wires come from should also go on right")
+  // The comet-list rows whose line leaves from the Inspector's right side (linePlan's own sides), by comet id: their
+  // port (the hue dot) is drawn at the row's right end, the row's other parts shifted left (draw.js cometRow); the rest
+  // keep it on the left. Null: no lines.
+  rowSides() {
+    const plan = this.linePlan();
+    return plan ? new Map(plan.filter(l => l.s.side === "r").map(l => [String(l.id), "r"])) : null;
+  }
+  // (UX1) A move of the view, the panel or the list that turns a row's line to its other side: the Inspector drawn again
+  // with its ports there, in the same frame as the lines (no render may set a part's props: the view's own move does).
+  portsMoved() { if (this.insp && portsKey(this.rowSides()) !== this.portsDrawn) this.insp.set_props({ key: this.pk }); }
   // (U1, FP1) Where the lines' layer is: over the map's area (the Inspector floats in it), the map at 0, 0 in it.
   linesAt() { return { over: true, ox: 0, oy: 0 }; }
   drawHint(_cx) {
@@ -1782,7 +1797,7 @@ export class Monitor {
   // corner controls, which keep out from under it (canvas.js span()).
   inspSized(cx, moved = false) {
     this.over.set_props({ key: this.pk });
-    if (moved) this.lines.set_props({ key: this.pk }); else this.refresh({ top: true, insp: true }, cx);
+    if (moved) { this.lines.set_props({ key: this.pk }); this.portsMoved(); } else this.refresh({ top: true, insp: true }, cx);
     if (!moved) this.insp.set_props({ key: this.pk });
     this.canvas.redraw({ canvas: true }, cx);
     this.fixedParts();
@@ -1796,7 +1811,7 @@ export class Monitor {
     this.winH = Number(size.height) / z;
     if (Math.abs(old - w) > 0.5) { cx.notify(); this.over?.set_props({ key: this.pk }); this.refresh({ top: true, insp: true, hint: true }, cx); }
     // ((U1) A pane as wide as PANE_SIDE or no longer: its Inspector shown or not at first, its lines with it.)
-    if (this.form === "pane" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); }
+    if (this.form === "pane" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); this.portsMoved(); }
     // (A2b) Taller or shorter: how many of the comet list's rows fit, and where the lines go.
     else if (Math.abs((hWas ?? 0) - this.winH) > 0.5) this.refresh({ insp: true }, cx);
     // (Tall enough for the strip "elsewhere" or no longer: laid out with it or without.)
@@ -1894,7 +1909,7 @@ export class Monitor {
       if (was !== undefined) cx.timer.after(0, cx => { this.over.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); this.refresh({ insp: true }, cx); this.canvas.redraw({ canvas: true }, cx); this.fixedParts(); }); }
     // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another copy): the lines with it.
     const io = this.inspShown();
-    if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => this.lines.set_props({ key: this.pk })); }
+    if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => { this.lines.set_props({ key: this.pk }); this.portsMoved(); }); }
     // (The lines aren't drawn while the Inspector is hidden: none to move with the view.)
     if (!io) this.linesDrawn = null;
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
@@ -1971,8 +1986,11 @@ export function offEdge(h, s, room, inset, not = "right", side = "l", panel = nu
 }
 // (FP1) The kept Inspector of FORM (shared comet.insp.<form>), {} when none.
 function keptRead(form) { const v = shared(`comet.insp.${form}`); return v && typeof v === "object" ? v : {}; }
-// (FP1) How far inside its right side a row's line leaves the Inspector when its comet is to the right.
-export const ROW_OUT = 8 * U;
+// (FP1) How far inside its right side a row's line leaves the Inspector when its comet is to the right: (UX1) just
+// outside its port, drawn at the row's right end as far in as a top-level row's is from the left side (listDotX(0)).
+export const ROW_OUT = listDotX(0) - 7 * U;
+// (UX1) The rows with their port on the right, as one text (rowSides' keys).
+const portsKey = m => m ? [...m.keys()].join("\n") : "";
 
 export default class Comet extends View {
   init(_p, cx) {

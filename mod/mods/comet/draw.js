@@ -1126,8 +1126,9 @@ function listRow(id, act, it, kids) {
 }
 // (A2b) A row of the comet list: indented under the comet it came from; its hue dot (where its line starts), its name
 // and count, how long it has run, and what it's doing now (the kind's icon and the file). A dim one (only where a
-// shown comet came from) in grey.
-function cometRow(p, act, inner) {
+// shown comet came from) in grey. ((UX1) RIGHT: its line leaves from the Inspector's right side, so its port (the hue
+// dot) is at the row's right end, after the file, the rest shifted left into its room.)
+function cometRow(p, act, inner, right = false) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
@@ -1135,7 +1136,7 @@ function cometRow(p, act, inner) {
   const nameW = Math.max(textW("x\u2026", NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
-    .child(dotOf(p.dim ? DIM : p.color, live, 6 * U))
+    .when(!right, el => el.child(dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`)))
     .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(12 * U).text_color(live ? p.color : DIM).child(p.time))
@@ -1143,7 +1144,8 @@ function cometRow(p, act, inner) {
     // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
     .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM)
       .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, 12 * U, fileW))
-      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""));
+      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(12 * U).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, 12 * U, fileW) : ""))
+    .when(right, el => el.child(dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`)));
 }
 
 // The last 30 s: reads up, writes down, in the process's color C.
@@ -1193,7 +1195,8 @@ export function inspectorIds(D) {
   return D.who.slice(0, ROWS.who).map(x => `insp-who:${x.id}`);
 }
 
-/** The Inspector for description D (words.js), W wide; O.close: a ✕ that hides it (a pane's, over the map). */
+/** The Inspector for description D (words.js), W wide; O.close: a ✕ that hides it (a pane's, over the map); (UX1) O.ports:
+ * the comet-list rows (by comet id) whose port is on the right (null: all on the left). */
 export function inspector(D, act, w, o = {}) {
   const inner = w - 40 * U, kids = [];
   const head = (color, running, title, right) => h_flex().h(52 * U).flex_none().items_center().gap(10 * U)
@@ -1205,7 +1208,8 @@ export function inspector(D, act, w, o = {}) {
     const list = D?.procs ?? [], W = listWin(D), rows = [];
     kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(12 * U).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
     // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)
-    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner).absolute().left(0).top(i * LIST_STEP - W.top));
+    // ((UX1) O.ports: the rows whose port is on the right, by comet id: main.js rowSides.)
+    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r").absolute().left(0).top(i * LIST_STEP - W.top));
     if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
   } else if (D.kind === "proc") {
