@@ -186,19 +186,22 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   const strip = L => L.rows.map(({ cut: _c, ...r }) => r);
   for (const [whole, group] of [[false, true], [true, true], [true, false], [false, false]]) {
     const Hw = new Health(), Hc = new Health();
-    let warm = null, kept = 0, fresh = 0;
-    const steps = [...scene.map(p => [p, p.at]), [scene[scene.length - 1], scene[scene.length - 1].at + 1000], [scene[scene.length - 1], scene[scene.length - 1].at + 2500]];
+    let warm = null, kept = 0, fresh = 0, groups0 = null;
+    // (Then later, as the ticks run out: in the whole space a numbered group comes apart once fewer than 3 are alive.)
+    const end = scene[scene.length - 1], steps = [...scene.map(p => [p, p.at]), ...[1000, 2500, 30000, 120000, 600000].map(d => [end, end.at + d])];
     for (const [p, now] of steps) {
       const pw = JSON.parse(JSON.stringify(p)), pc = JSON.parse(JSON.stringify(p));
       const o = V => ({ now, nest: 3, visible: V, group, tries: tries(null), open: { src: true } });
       const Lw = treeLayout(pw, { ...o(visibleSet(pw, { now, whole, health: Hw })), before: warm });
       const Lc = treeLayout(pc, o(visibleSet(pc, { now, whole, health: Hc })));
       if (warm && Lw.rows === warm.rows) kept++; else fresh++;
+      groups0 = Math.max(groups0 ?? 0, Lw.rows.filter(r => r.group).length);
       assert.deepEqual(strip(Lw), strip(Lc), `whole ${whole}, group ${group}, at ${now}: the kept rows' lights as a fresh layout's`);
       assert(Lw.prism.y === Lc.prism.y && Lw.w === Lc.w && Lw.h === Lc.h && Lw.seq === pw.seq && Lw.now === now && Lw.circles.length === 0, "its pillars, bounds and own fields this picture's");
       warm = Lw;
     }
     assert(kept >= 1 && fresh >= 1, `rows kept at some pictures (${kept}), laid out afresh at others (${fresh})`);
+    if (whole && group) assert(warm.rows.filter(r => r.group).length < groups0, `the whole space's groups come apart as their folders die (${groups0} to ${warm.rows.filter(r => r.group).length})`);
   }
   // (A changed shape: a chevron's answer lays out afresh.)
   const p = lastPic(), V = visibleSet(p, { now: p.at, whole: false }), L1 = treeLayout(p, { now: p.at, nest: 3, visible: V, tries: tries(null) });
@@ -211,7 +214,7 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   f.count += 7;
   const L3 = treeLayout(q, { now: q.at, nest: 3, visible: visibleSet(q, { now: q.at, whole: false }), tries: tries(null), before: L1 });
   assert(L3.rows !== L1.rows && L3.row.get(f.path).folded === was + 7, `its count changed: +${was} to +${L3.row.get(f.path).folded}, laid out afresh`);
-  pass("the tree's cost: a picture with the same rows keeps them and their places, its lights exactly a fresh layout's (the scene's pictures and 1 s and 2.5 s on, whole or touched, grouped or not); a changed shape laid out afresh");
+  pass("the tree's cost: a picture with the same rows keeps them and their places, its lights exactly a fresh layout's (the scene's pictures and 1 s to 10 min on, whole or touched, grouped or not); a changed shape laid out afresh");
 }
 
 console.log(`\n${passed} sections passed`);
