@@ -104,7 +104,7 @@
  [
   "P18 the canvas finds parts under the Inspector",
   "canvas.js",
-  "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p); }",
+  "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p) || Boolean(this.m.inFiles?.(p)); }",
   "  inInsp(p) { return false; }"
  ],
  [

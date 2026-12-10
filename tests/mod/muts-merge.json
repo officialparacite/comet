@@ -62,8 +62,8 @@
  [
   "M10 the pane's Inspector not over the canvas",
   "canvas.js",
-  "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p); }",
-  "  inInsp(p) { const r = this.m.panelRect?.() ?? null; return under(r && { ...r, x: r.x + r.w }, p) || under(this.m.chipRect?.() ?? null, p); }"
+  "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p) || Boolean(this.m.inFiles?.(p)); }",
+  "  inInsp(p) { const r = this.m.panelRect?.() ?? null; return under(r && { ...r, x: r.x + r.w }, p) || under(this.m.chipRect?.() ?? null, p) || Boolean(this.m.inFiles?.(p)); }"
  ],
  [
   "M11 the nesting control not over the canvas",

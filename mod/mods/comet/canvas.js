@@ -986,7 +986,7 @@ export class Canvas {
   }
   // ((FP1) The floating Inspector covers its own rect: around it the map is the map's.)
   // ((IG1) On the grid too, wherever it is in view, and the chip that points to it while it's off screen.)
-  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p); }
+  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p) || Boolean(this.m.inFiles?.(p)); }
   // The corner controls drawn now (corners()): the nesting's only under a map.
   // (While a pane's Inspector shows over the map's right side, they share what it leaves: the zoom control moves to
   // its left, and both go where it leaves too little; Herdr would hand a click on the Inspector to a control under it.)

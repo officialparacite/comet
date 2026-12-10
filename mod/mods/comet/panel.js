@@ -6,7 +6,7 @@
 // the Inspector uses it now, the files panel (FP2) will too.
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { U, MUTED, FRAME_BG, FRAME_STROKE, alpha, see } from "./look.js";
+import { U, MUTED, FRAME_BG, FRAME_STROKE, BG, WHITE, alpha, see } from "./look.js";
 
 // The grips: an edge's strip, a corner's square, the title's band (from the panel's top; its right end left of the pin).
 export const GRIP = 6 * U, CORNER = 14 * U, TITLE_H = 66 * U, TITLE_RIGHT = 44 * U;
@@ -140,4 +140,17 @@ export function chipEl(c, dx, dy, act, s = 0) {
     .child(div().text_size(12 * U).font_weight(600).text_color(MUTED).child(c.ox < 0 || (c.ox === 0 && c.oy < 0) ? `${c.arrow} Inspector` : `Inspector ${c.arrow}`))
     .on_hover((on, cx) => act.hover({ id: "insp-chip", kind: "insp-chip", ox: c.ox, oy: c.oy }, 3, on, cx))
     .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.inspChip(cx));
+}
+
+// (FI) The flow's slots (the flow redesign, Dec 11 2026, contract.md "The flow"): the process Inspector's one output on
+// its right edge and the files Inspector's one input on its left edge, each a wide white glowing bar centred on that
+// edge's middle (special nodes' look: three soft glows round a white core edged in the background's colour, as the
+// videos draw it); LIT 1 while something flows through it, SLOT_DIM while nothing does. No handlers: it takes no pointer.
+export const SLOT_W = 10 * U, SLOT_H = 44 * U, SLOT_DIM = 0.55, SLOT_GLOW = [[12 * U, 0.06], [7 * U, 0.12], [3.5 * U, 0.22]];
+// Its element (ID), centred at X, Y in its parent's px.
+export function slotEl(id, x, y, lit = 1) {
+  const g = SLOT_GLOW[0][0], W = SLOT_W + g, H = SLOT_H + g, kids = [];
+  for (const [grow, o] of SLOT_GLOW) kids.push(div().absolute().left((g - grow) / 2).top((g - grow) / 2).w(SLOT_W + grow).h(SLOT_H + grow).rounded((SLOT_W + grow) / 2).bg(alpha(WHITE, o * lit)));
+  kids.push(div().id(`${id}-core`).absolute().left(g / 2).top(g / 2).w(SLOT_W).h(SLOT_H).rounded(SLOT_W / 2).bg(alpha(WHITE, 0.95 * lit)).border(1.5 * U).border_color(BG));
+  return div().id(id).absolute().left(x - W / 2).top(y - H / 2).w(W).h(H).children(kids);
 }

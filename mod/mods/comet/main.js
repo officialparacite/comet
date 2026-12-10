@@ -30,7 +30,9 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl } from "./panel.js";
+import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
+// (FI) The files Inspector.
+import { filesRows, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST } from "./files.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 import { Hues } from "./hues.js";
@@ -42,6 +44,7 @@ import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
+import { ago } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
@@ -115,6 +118,8 @@ class Part extends View {
 }
 class TopPart extends Part { static draw = "drawTop"; }
 class InspPart extends Part { static draw = "drawInsp"; }
+// (FI) The files Inspector (files.js), drawn on its own as the Inspector is.
+class FilesPart extends Part { static draw = "drawFiles"; }
 class HintPart extends Part { static draw = "drawHint"; }
 class StripPart extends Part { static draw = "drawStrip"; }
 class NestPart extends Part { static draw = "drawNest"; }
@@ -228,6 +233,9 @@ export class Monitor {
       inspChip: cx => { cx.stop_propagation(); this.claim(cx); this.toInsp(cx); },
       frameDown: (e, cx, kind) => this.frameDown(e, cx, kind), frameMove: (e, cx) => this.frameMove(e, cx), frameUp: cx => this.frameUp(cx),
       listWheel: (e, cx) => this.listWheel(e, cx),
+      // (FI) The files Inspector: a row's click, its list's scroll, its pin, its chip.
+      filesPick: (path, cx, e) => this.filesPick(path, cx, e), filesWheel: (e, cx) => this.filesWheel(e, cx),
+      pinFiles: cx => { cx.stop_propagation(); this.claim(cx); this.pinFiles(cx); }, filesChip: cx => { cx.stop_propagation(); this.claim(cx); this.toFiles(cx); },
       clear: cx => this.clear(cx),
       // (B1) the mark chip, the dock button's menu, a menu's item.
       markList: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("mark", cx); },
@@ -258,6 +266,9 @@ export class Monitor {
     this.top = cx.new(TopPart, { key: this.pk });
     this.map = cx.new(MapPart, { key: this.pk });
     this.insp = cx.new(InspPart, { key: this.pk });
+    this.filesPart = cx.new(FilesPart, { key: this.pk });
+    // ((FI) Its frame's grips drag it, not the Inspector.)
+    this.filesGrips = { ...this.act, frameDown: (e, cx, kind) => this.filesDown(e, cx, kind), frameMove: (e, cx) => this.filesMove(e, cx), frameUp: cx => this.filesUp(cx) };
     this.hint = cx.new(HintPart, { key: this.pk });
     this.strip = cx.new(StripPart, { key: this.pk });
     this.ties = cx.new(TiesPart, { key: this.pk });
@@ -619,6 +630,8 @@ export class Monitor {
     // (A2b) The lines from the comet list: with the map and with the Inspector's rows; a row under the pointer gone, its
     // family no longer lit.
     if (what.map || what.insp) { this.lines.set_props({ key: this.pk }); this.relight(cx); }
+    // ((FI) The files Inspector's rows: what the map shows now.)
+    if (what.map || what.insp) this.filesShown(cx);
     // (A part under the pointer gone: the words of what's under it now.)
     if (what.hint) this.showHint(true);
     else if (this.hovers.length !== n) this.showHint(false);
@@ -691,7 +704,7 @@ export class Monitor {
   // (IG1) Stay on top (shared comet.insp.<form>.pin): pinned, it stays put on screen (FP1's floating panel, kept by its
   // nearest corner); else (at first) it's on the grid, part of the map.
   pinned() { return this.inspState().pin === true; }
-  onGridNow() { return !this.pinned(); }
+  onGridNow() { return !this.pinned() || (this.treeOn() && !this.filesPinned()); }
   // (IG1) Its pin's click: it stays where it is on screen and becomes pinned there (kept by its nearest corner, inside
   // the view), or it's put on the grid where it is (its place in the map's px kept for this space); written once. The
   // view stays where it is, kept on the map (canvas.js cutMoved); the map laid out again when its room changed.
@@ -729,6 +742,8 @@ export class Monitor {
     for (const { it, el } of [...this.hovers, ...(this.lately ?? []).map(x => x.h)]) {
       if (/^insp-(proc|child|who):/.test(el)) { if (it?.kind === "circle" && it.pid != null) procs.push(String(it.pid)); }
       else if (el.startsWith("insp-file:")) paths.push(el.slice(10));
+      // ((FI) A files Inspector row names its file.)
+      else if (el.startsWith("files-row:")) paths.push(el.slice(10));
       else if (el.startsWith("insp-procfile:")) { if (typeof it?.path === "string") paths.push(it.path); }
       else if (/^(file|dir|out|else):/.test(el) && typeof it?.path === "string") (it.kind === "card" || it.kind === "folded" || it.group || it.folder ? under : paths).push(it.path);
     }
@@ -1231,6 +1246,8 @@ export class Monitor {
   }
   hintOf(it) {
     const pic = this.pic, now = this.now(), space = shown(this.space?.name ?? "");
+    // ((FI) The files Inspector's parts.)
+    if (it.kind?.startsWith?.("files-") || (it.kind === "frame-grip" && it.panel === "files")) return this.filesHint(it);
     switch (it.kind) {
       // (M2) The path's parts, the ✕, the dock button, ⤢, the nesting's control, the strip.
       // (U1) The Inspector's edge, its chevron and the tab that brings it back: words here, cues on them.
@@ -1436,6 +1453,14 @@ export class Monitor {
     const r = this.panelRect(), c = this.chipNow();
     let el = div().id("comet-insp").absolute().left(r.x).top(r.y).w(r.w).h(r.h).child(this.insp);
     if (c) el = el.child(chipEl(c, r.x, r.y, this.act, this.see.panels));
+    // ((FI) In tree mode: the process Inspector's one output slot on its right edge, and the files Inspector beside it (its
+    // place from the Inspector's: they're drawn together, as the chip is) with its input slot on its left edge, its chip.)
+    if (this.treeOn()) {
+      el = el.child(slotEl("insp-slot", r.w, r.h / 2, this.slotLit("procs")));
+      const f = this.filesAt(), fc = this.filesChipNow();
+      el = el.child(div().id("comet-files").absolute().left(f.x - r.x).top(f.y - r.y).w(f.w).h(f.h).child(this.filesPart).child(slotEl("files-slot", 0, f.h / 2, this.slotLit("files"))));
+      if (fc) el = el.child(filesChipEl(fc, r.x, r.y, this.act, this.see.panels));
+    }
     return el;
   }
   drawNest(_cx) {
@@ -1583,6 +1608,8 @@ export class Monitor {
     const key = { key: this.pk };
     if (this.L) this.canvas.redraw({ canvas: true, world: true }, cx);
     for (const part of [this.strip, this.top, this.insp, this.nest, this.kinds, this.menuPart, this.lookPart, this.hint]) part?.set_props(key);
+    // ((FI) The files Inspector too.)
+    this.filesPart?.set_props(key);
   }
   // A comet-core setting changed (`comet-core settings ARGS`): its answer drawn here as soon as it comes and shared
   // (comet.settings.at carries it) for every other copy; refused or failed: said on the hint line, nothing changed.
@@ -1783,6 +1810,223 @@ export class Monitor {
     this.hovers = this.hovers.filter(h => h.el !== "insp-chip");
     this.canvas.glideOver({ x: g.x, y: g.y, w: P.w / v.z, h: P.h / v.z }, cx);
     this.showHint(true);
+  }
+  // ---------------------------------------------------------------- (FI) the files Inspector and the two slots
+  // (FI) Tree mode (the flow redesign: L from FT's tree.js treeLayout, L.mode "tree"): the files Inspector and the two
+  // Inspectors' slots show only then; boxes mode is as before.
+  treeOn() { return this.L?.mode === "tree"; }
+  // The files Inspector's place kept for this form (shared comet.files.<form>, as the Inspector's comet.insp.<form>: pin,
+  // at, x, y, w, h, grid {space: {x, y}}), read once a window's render (render reads it again when another copy wrote it).
+  filesState() { if (this.fkept === undefined) this.fkept = filesRead(this.form); return this.fkept; }
+  writeFiles(v) { this.fkept = v; this.fkeptKey = JSON.stringify(v); setShared(`comet.files.${this.form}`, v); }
+  // Stay on top, its own pin (shared comet.files.<form>.pin); else (at first) on the grid, part of the map.
+  filesPinned() { return this.filesState().pin === true; }
+  // Its default size: FILES_W wide (a pane's FILES_W_PANE), as tall as the Inspector on the grid (GRID_H of Fit's room)
+  // or, pinned, the view; within the Inspector's bounds (its own least height: its head and three rows).
+  filesDef(v) { return { w: this.form === "pane" ? FILES_W_PANE : FILES_W, h: this.filesPinned() ? v.h : this.gridDef(v).h }; }
+  filesBounds(v) { const W = Number.isFinite(this.winW) ? this.winW : 1200; return boundsOf(v.w, v.h, { w: INSP_LEAST, h: FILES_H_LEAST }, { w: W * INSP_MOST, h: v.h }); }
+  // Where it is in the view (the map's px): a drag's copy while one goes on; pinned, kept by its nearest corner (at first
+  // the top right); on the grid, its size kept or the default, at its place on the grid in the view now.
+  filesAt() { return this.fedge?.r ?? this.filesIn(this.viewWH()); }
+  filesIn(v) {
+    if (this.filesPinned()) return placeOf(this.filesState(), v.w, v.h, this.filesDef(v), this.filesBounds(v));
+    const r = placeOf({ ...this.filesState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.filesDef(v), this.filesBounds(v)), cv = this.canvas.v;
+    return onScreen(this.filesPlace(r, cv), r.w, r.h, cv);
+  }
+  // Its place on the grid (the map's px): kept for this space, else GRID_GAP right of the tree (its rows and pillars),
+  // level with the tree's top; before any tree, the view's top right (R: its size, V the view).
+  filesPlace(r, v = this.canvas.v) {
+    const k = gridsOf(this.filesState())[this.gridKey()];
+    if (k && fin(k.x, NaN) === k.x && fin(k.y, NaN) === k.y) return { x: k.x, y: k.y };
+    const T = this.treeBox();
+    if (T) return { x: T.x1 + GRID_GAP, y: T.y0 };
+    return { x: v.x + Math.max(0, (this.viewWH().w - r.w)) / v.z, y: v.y };
+  }
+  // The tree's box in the map's px ({x0, y0, x1, y1}: its rows, the prism, the second pillar), worked out once a layout;
+  // null outside tree mode or with nothing in it.
+  treeBox() {
+    const L = this.L;
+    if (!this.treeOn()) return null;
+    if (this.treeBoxOf === L) return this.treeBoxIs;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const b of [L.prism, L.pillar, ...(L.rows ?? [])]) if (b && [b.x, b.y, b.w, b.h].every(Number.isFinite)) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+    this.treeBoxOf = L;
+    this.treeBoxIs = Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
+    return this.treeBoxIs;
+  }
+  // The chip pointing to it while it's off screen (null: in view, pinned, or not in tree mode), as the Inspector's.
+  filesChipNow() { if (!this.treeOn() || this.filesPinned()) return null; const cv = this.canvas, v = this.viewWH(); return chipOf(this.filesAt(), cv.w > 0 ? cv.w : v.w, cv.h > 0 ? cv.h : v.h); }
+  // Whether point P (the view's px) is on it or on its chip: the canvas leaves those to them (canvas.js inInsp).
+  inFiles(p) { return this.treeOn() && (under(this.filesAt(), p) || under(this.filesChipNow(), p)); }
+  // Its chip's click: the view glides to it (canvas.js glideOver).
+  toFiles(cx) {
+    const P = this.filesAt(), v = this.canvas.v, g = onGrid(P, v);
+    this.hovers = this.hovers.filter(h => h.el !== "files-chip");
+    this.canvas.glideOver({ x: g.x, y: g.y, w: P.w / v.z, h: P.h / v.z }, cx);
+    this.showHint(true);
+  }
+  // Its pin's click: pinned where it is on screen (kept by its nearest corner), or put on the grid where it is (its place in
+  // the map's px kept for this space); written once; the view stays.
+  pinFiles(cx) {
+    const st = this.filesState(), P = this.filesAt(), v = this.viewWH(), on = !this.filesPinned();
+    if (on) { const r = placeOf({ at: "tl", x: P.x, y: P.y, w: P.w, h: P.h }, v.w, v.h, this.filesDef(v), this.filesBounds(v)); this.writeFiles({ ...st, pin: true, ...keptOf(r, v.w, v.h) }); }
+    else { const g = roundG(onGrid(P, this.canvas.v)); this.writeFiles({ ...st, pin: false, grid: { ...gridsOf(st), [this.gridKey()]: g }, w: Math.round(P.w), h: Math.round(P.h) }); }
+    this.filesSized(cx);
+    this.say(on ? "Stay on top: the files Inspector stays put on screen as the map moves" : "The files Inspector is on the grid: it moves with the map", cx);
+  }
+  // Drawn at its place and size now: the over part (it's drawn with the Inspector's), (unless only moved: MOVED) its rows,
+  // and the lines' layer (FF's beam to its slot).
+  filesSized(cx, moved = false) {
+    this.over.set_props({ key: this.pk });
+    if (!moved) this.filesShown(cx);
+    this.lines.set_props({ key: this.pk });
+  }
+  // Its frame dragged (its own grips, panel.js frameGrips with filesGrips): as the Inspector's (frameDown, frameMove,
+  // frameUp): the title moves it, an edge or a corner resizes it, a double-click on any puts it back at its default place
+  // and size; drawn at most once a frame meanwhile, written once at the release (on the grid: its place for this space).
+  filesDown(e, cx, kind = "move") {
+    cx.stop_propagation();
+    this.claim(cx);
+    if (fin(e?.click_count) > 1) { this.fedge = null; this.filesDefault(cx); return; }
+    const r0 = this.filesAt();
+    this.fedge = { kind, x: fin(e?.position?.x), y: fin(e?.position?.y), r0, r: r0, moved: false, wait: false, later: false, grid: !this.filesPinned() };
+    this.filesPart.set_props({ key: this.pk });
+  }
+  filesMove(e, cx) {
+    const d = this.fedge;
+    if (!d) return;
+    if (!e?.pressed_button) { this.filesUp(cx); return; }
+    const z = this.zoom || 1, v = this.viewWH(), dx = (fin(e.position?.x, d.x) - d.x) / z, dy = (fin(e.position?.y, d.y) - d.y) / z, B = this.filesBounds(v);
+    let r;
+    if (d.grid) {
+      const far = 1e6, n = d.kind === "move" ? { ...d.r0, x: d.r0.x + dx, y: d.r0.y + dy } : dragged(d.kind, { ...d.r0, x: d.r0.x + far, y: d.r0.y + far }, dx, dy, v.w + 2 * far, v.h + 2 * far, B);
+      r = d.kind === "move" ? { x: Math.round(n.x), y: Math.round(n.y), w: d.r0.w, h: d.r0.h } : { x: Math.round(n.x - far), y: Math.round(n.y - far), w: Math.round(n.w), h: Math.round(n.h) };
+    } else {
+      const n = dragged(d.kind, d.r0, dx, dy, v.w, v.h, B), w = Math.round(n.w), h = Math.round(n.h);
+      r = { x: Math.max(0, Math.min(Math.round(n.x), v.w - w)), y: Math.max(0, Math.min(Math.round(n.y), v.h - h)), w, h };
+    }
+    if (r.x === d.r.x && r.y === d.r.y && r.w === d.r.w && r.h === d.r.h) return;
+    d.r = r;
+    d.moved = true;
+    this.filesDraw(cx);
+  }
+  filesDraw(cx) {
+    const d = this.fedge;
+    if (!d) return;
+    if (d.wait === true) { d.later = true; return; }
+    d.wait = true;
+    d.later = false;
+    this.filesSized(cx, d.kind === "move");
+    cx?.timer?.after(FRAME_MS, cx => { d.wait = false; if (this.fedge === d && d.later && !this.closed) this.filesDraw(cx); });
+  }
+  filesUp(cx) {
+    const d = this.fedge;
+    if (!d) return;
+    this.fedge = null;
+    if (d.moved && d.grid) { const st = this.filesState(); this.writeFiles({ ...st, grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(d.r, this.canvas.v)) }, w: d.r.w, h: d.r.h }); }
+    else if (d.moved) { const v = this.viewWH(), { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.filesState(); this.writeFiles({ ...rest, ...keptOf(d.r, v.w, v.h) }); }
+    this.filesSized(cx);
+    this.showHint(true);
+  }
+  filesDefault(cx) {
+    if (!this.filesPinned()) { const { w: _w, h: _h, ...st } = this.filesState(), { [this.gridKey()]: _g, ...grid } = gridsOf(st); this.writeFiles({ ...st, grid }); }
+    else { const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.filesState(); this.writeFiles(rest); }
+    this.filesSized(cx);
+    this.say(this.filesPinned() ? "The files Inspector is back at the top right, at its default size" : "The files Inspector is back right of the tree, at its default size", cx);
+  }
+  // Its rows and their window now (files.js filesRows; the scroll kept by the row at its top, as the comet list's).
+  filesDescribe() {
+    const rows = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : [], here = this.space?.id ?? null;
+    const W = filesWindow(rows.length, filesBoxH(this.filesAt().h), filesTopOf(rows, this.filesScroll, here));
+    this.filesScroll = filesAnchor(rows, W.top, here);
+    return { rows, list: W };
+  }
+  // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
+  // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).
+  filesShown(cx) {
+    const on = this.treeOn();
+    if (!this.filesPart || (!on && !this.filesWas)) return;
+    // (Tree mode begun or ended: the over part drawn again, with the files Inspector and the slots or without them.)
+    const turned = on !== Boolean(this.filesWas);
+    this.filesWas = on;
+    this.F = this.filesDescribe();
+    this.filesRedraw();
+    const lit = on ? `${this.slotLit("procs")}/${this.slotLit("files")}` : "";
+    if (turned || lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props({ key: this.pk }); }
+  }
+  filesRedraw() {
+    const ids = new Set([...filesIds(this.F), ...gripIds("files")]), n = this.hovers.length;
+    this.hovers = this.hovers.filter(h => !h.el.startsWith("files-") || ids.has(h.el));
+    this.filesPart.set_props({ key: this.pk });
+    if (this.hovers.length !== n) this.showHint(false);
+  }
+  // The wheel or the trackpad over its list: it scrolls (Herdr's px, its zoom taken off), at most once a frame.
+  filesWheel(e, cx) {
+    cx.stop_propagation();
+    const F = this.F, dy = fin(e?.delta?.y);
+    if (!F?.rows?.length || !dy) return;
+    const W = filesWindow(F.rows.length, F.list.h, F.list.top - dy / (this.zoom || 1));
+    if (W.top === F.list.top) return;
+    F.list = W;
+    this.filesScroll = filesAnchor(F.rows, W.top, this.space?.id ?? null);
+    if (this.fwait) { this.flater = true; return; }
+    this.fwait = true;
+    this.flater = false;
+    this.filesRedraw();
+    cx?.timer?.after(FRAME_MS, cx => { this.fwait = false; if (this.flater && !this.closed) { this.flater = false; this.filesRedraw(); } });
+  }
+  // A row's click: its file's row in the tree picked (sel), brought into view when it would leave it.
+  filesPick(path, cx, _e) {
+    cx.stop_propagation();
+    this.claim(cx);
+    const key = this.L?.rowOf?.get?.(path), row = key != null ? this.L.row?.get?.(key) : null;
+    if (!row) return;
+    const id = row.id ?? `row:${key}`;
+    if (this.sel === id) this.refresh({ insp: true }, cx); else this.select(id, cx, { reveal: true });
+  }
+  drawFiles(_cx) {
+    if (!this.treeOn()) return div().id("comet-files-none").size(0);
+    if (!this.F) this.F = this.filesDescribe();
+    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fade ?? null, grips: this.filesGrips });
+  }
+  // The files Inspector's words on the hint line.
+  filesHint(it) {
+    const pinned = this.filesPinned();
+    if (it.kind === "frame-grip") { const back = pinned ? "back at the top right, its default size" : "back right of the tree, its default size";
+      return it.grip === "move" ? { text: pinned ? "The files Inspector's title \u00b7 Drag: move it anywhere over the map" : "The files Inspector's title \u00b7 Drag: move it on the grid (it moves with the map)", double: back }
+        : { text: `The files Inspector's ${it.grip.length > 1 ? "corner" : "edge"} \u00b7 Drag: resize it`, double: back }; }
+    switch (it.kind) {
+      case "files-pin": return pinned ? { text: "Stay on top is on: the files Inspector stays put on screen as the map moves", click: "put it back on the grid" }
+        : { text: "Stay on top is off: the files Inspector sits on the grid and moves with the map", click: "keep it on top" };
+      case "files-chip": return { text: "The files Inspector is off screen, that way", click: "bring it into view" };
+      case "files-head": return { text: it.n ? `Files: the ${num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
+      case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
+      case "files-row": {
+        const r = (this.F?.rows ?? []).find(x => x.path === it.path);
+        if (!r) return { text: shown(it.path), click: null };
+        const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
+        return { text: `${shown(r.path)}${r.sens ? " \u00b7 a sensitive file" : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
+      }
+    }
+    return null;
+  }
+  // (FI) Each Inspector's slot on screen (the view's px: the lines' layer's, linesAt), for FF's beams: the process
+  // Inspector's output (the middle of its right edge), the files Inspector's input (the middle of its left edge); null
+  // outside tree mode.
+  slotOf(which) {
+    if (!this.treeOn()) return null;
+    if (which === "procs") { const P = this.panelAt(); return { x: P.x + P.w, y: P.y + P.h / 2 }; }
+    if (which === "files") { const F = this.filesAt(); return { x: F.x, y: F.y + F.h / 2 }; }
+    return null;
+  }
+  // How bright a slot is (1 lit, else SLOT_DIM): as FF's flow says (flow.slotLit(which)); without it, the process
+  // Inspector's while comets show, the files Inspector's while a file it lists was touched in the last FILES_LIT_MS.
+  slotLit(which) {
+    const f = this.flow?.slotLit?.(which);
+    if (typeof f === "boolean") return f ? 1 : SLOT_DIM;
+    if (which === "procs") return this.L?.circles?.length ? 1 : SLOT_DIM;
+    const now = this.now();
+    return (this.F?.rows ?? []).some(r => r.last != null && now - r.last < FILES_LIT_MS) ? 1 : SLOT_DIM;
   }
   // (FP1) The room the map is laid out for in a W x H view (canvas.js lay: its width and shape): the free part beside the
   // Inspector in the layout and a wide pane (the map's parts beside it at 100%, as when it sat beside the map), a narrow
@@ -2094,6 +2338,9 @@ export class Monitor {
     const kept = keptRead(this.form), keptKey = JSON.stringify(kept);
     if (keptKey !== this.keptKey) { const was = this.keptKey; this.keptKey = keptKey; this.kept = kept;
       if (was !== undefined) cx.timer.after(0, cx => { this.over.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); this.refresh({ insp: true }, cx); this.canvas.redraw({ canvas: true }, cx); this.fixedParts(); }); }
+    // ((FI) The files Inspector's kept place changed elsewhere (shared comet.files.<form>): read again, drawn where it is.)
+    const fk = filesRead(this.form), fkKey = JSON.stringify(fk);
+    if (fkKey !== this.fkeptKey) { const was = this.fkeptKey; this.fkeptKey = fkKey; this.fkept = fk; if (was !== undefined) cx.timer.after(0, cx => this.filesSized(cx)); }
     // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another copy): the lines with it.
     const io = this.inspShown();
     if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => { this.lines.set_props({ key: this.pk }); this.portsMoved(); }); }
@@ -2172,6 +2419,10 @@ export function offEdge(h, s, room, inset, not = "right", side = "l", panel = nu
   return { x: cl(h.x, x0 + inset, most), y };
 }
 // (FP1) The kept Inspector of FORM (shared comet.insp.<form>), {} when none.
+// (FI) The files Inspector's kept place (shared comet.files.<form>), as keptRead; how long a touch lights its slot; the kinds said.
+function filesRead(form) { const v = shared(`comet.files.${form}`); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
+export const FILES_LIT_MS = 1000;
+const KIND_SAID = { read: "read", write: "written", new: "made", gone: "deleted" };
 function keptRead(form) { const v = shared(`comet.insp.${form}`); return v && typeof v === "object" ? v : {}; }
 // (FP1) How far inside its right side a row's line leaves the Inspector when its comet is to the right: (UX1) just
 // outside its port, drawn at the row's right end as far in as a top-level row's is from the left side (listDotX(0)).

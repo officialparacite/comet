@@ -18,6 +18,9 @@ import { frameGrips } from "./panel.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
 
 export const NAME = 13 * U;
+// (FI) The Inspectors' text (both, both modes): this much of its size before the flow redesign (the owner's "about 15%
+// smaller").
+export const INSP_K = 0.85;
 // The icon for what was done to a box (look.js DID_ICON), beside its name.
 const ICON_S = 12 * U;
 // A part's hover and click (ACT: the monitor's): its hint, and the Inspector. On the canvas (ACT null) a part
