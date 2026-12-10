@@ -775,7 +775,19 @@ function pathEl(parts, act, room, pane, drawn) {
 
 /** T: { left (room for the window buttons), parts (the path: nav.js), unseen, missed, always, backName, buttons (draw
  *  the window's own), pane (a pane's smaller bar), width (the bar's), closable (a ✕: there's a monitor to close) } */
+// ((FTop2) With comet's keys on hold nothing may be out of reach: a bar too narrow for everything (a pane's buttons gave
+// way, or the filters' kind chips, the whole-space button or the magnifier) draws again with a "…" button at its right
+// end (before ← back or the ✕, which stay where they are), and what gave way goes into its menu (main.js "overflow");
+// the kinds' menu opens from there. T.overflow(ids) is told what's in it: OVER_IDS's ids, "kinds", "whole", "find".)
+export const OVER_IDS = ["missed", "expand", "gear", "look", "mark", "follow", "dock"].map(x => `top-${x}`);
 export function topBar(T, act) {
+  const a = topBarOnce(T, act, false);
+  if (!a.gone.length) { T.overflow?.([]); return a.el; }
+  const b = topBarOnce(T, act, true);
+  T.overflow?.(b.gone);
+  return b.el;
+}
+function topBarOnce(T, act, more) {
   const pane = Boolean(T.pane), bh = pane ? 22 * U : 30 * U, side = pane ? 24 * U : 34 * U, icon = pane ? 13 * U : 16 * U, gap = pane ? 6 * U : 12 * U;
   const btn = (id, w, keep = false) => h_flex().id(id).flex_none().h(bh).w(w).rounded((pane ? 6 : 8) * U).items_center().justify_center().gap((pane ? 5 : 8) * U)
     .cursor_pointer().on_mouse_down("left", (_e, cx) => keep ? act.pressKeep(cx) : act.press(cx));
@@ -835,6 +847,15 @@ export function topBar(T, act) {
   if (T.buttons) for (const [id, label, command] of [["min", "_", "window.minimize"], ["max", "\u25a1", "window.maximize"], ["close", "\u00d7", "window.close"]])
     add(btn(`top-win-${id}`, 30 * U).text_size(14 * U).text_color(MUTED).hover(st => st.bg(RAISED)).child(label)
       .on_hover((on, cx) => act.hover({ id: `top-win-${id}`, kind: "win", command }, 1, on, cx)).on_click((_e, cx) => act.win(command, cx)), 30 * U);
+  // ((FTop2) The "…" button, before the bar's fixed end (← back in the layout, the ✕, the window's own buttons).)
+  const had = new Set(ids.filter(Boolean));
+  if (more) {
+    const at = right.length - (T.closable ? 1 : 0) - (pane ? 0 : 1) - (T.buttons ? 3 : 0);
+    right.splice(at, 0, btn("top-overflow", side, true).bg(T.menu === "overflow" ? RAISED : CLEAR).border(1).border_color(T.menu === "overflow" ? alpha(FG, 0.55) : FRAME_STROKE)
+      .hover(st => st.border_color(MUTED)).child(div().text_size(pane ? 14 * U : 17 * U).font_weight(700).text_color(T.menu === "overflow" ? FG : MUTED).child("\u2026"))
+      .on_hover((on, cx) => act.hover({ id: "top-overflow", kind: "overflow" }, 1, on, cx)).on_click((_e, cx) => act.overflow(cx)));
+    widths.splice(at, 0, side); ids.splice(at, 0, "top-overflow");
+  }
   // One order for a narrow bar (the merge of the comets pass): the filters give way first (below: the field to its
   // magnifier, the kind chips, the whole-space button, the magnifier), then the path is cut, then a pane's least
   // needed buttons go (missed's count, ⤢, the gear, the pin, follow's crosshair, the Inspector's button, the dock
@@ -876,8 +897,10 @@ export function topBar(T, act) {
   // (B1) The mark chip first, the path after it. (Where the menus open: the chip's left edge, and the dock button's
   // right edge from the window's right.)
   const di = ids.indexOf("top-dock"), li = ids.indexOf("top-look"), fromRight = i => widths.slice(i + 1).reduce((a, x) => a + x + gap, 0) + (pane ? 8 : 20) * U;
-  // ((LM1) And the Look button's right edge: its menu opens under it.)
-  T.places?.({ chip: T.left + gap, dock: di < 0 ? null : fromRight(di), look: li < 0 ? null : fromRight(li) });
+  // ((LM1) And the Look button's right edge: its menu opens under it.) ((FTop2) And the "…" button's: its menu, and the
+  // menus of what's in it, open under it.)
+  const oi = ids.indexOf("top-overflow");
+  T.places?.({ chip: T.left + gap, dock: di < 0 ? null : fromRight(di), look: li < 0 ? null : fromRight(li), more: oi < 0 ? null : fromRight(oi) });
   // (Part B2) The filters, right of the drag area: as wide as they're drawn (a pane under FILTER_NARROW: the magnifier
   // alone until it's opened), and where the kind chips end, from the bar's right edge (their menu goes under them).
   // (A bar too narrow for them and the path's first part uncut (pathEl caps a part at 45% of its room) or PATH_MIN:
@@ -897,13 +920,23 @@ export function topBar(T, act) {
     if (base - flW >= keepPath) break;
   }
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
+  // ((FTop2) What gave way: a pane's buttons, the filters' parts; with the chips gone, their menu opens under the "…".)
+  const fid = new Set(fl.map(x => x[2]));
+  const gone = [...OVER_IDS.filter(id => had.has(id) && !ids.includes(id)), ...(T.filters ? [["kinds", "top-kind:read"], ["whole", "top-whole"], ["find", "top-find"]].filter(([, id]) => !fid.has(id)).map(([k]) => k) : [])];
+  if (T.filters && T.chipsAt && oi >= 0 && !fid.has("top-kind:read")) T.chipsAt(fromRight(oi));
+  // ((FTop2) The "…" button's room where nothing else is left to give way (a pane's buttons gone, a kept search's
+  // magnifier staying): the mark chip's name is cut, down to its icon, so the bar never runs past its right edge.)
+  if (more && !T.tabs && T.mark) {
+    const used = T.left + 3 * gap + chipW + 8 * U + flW + rightW, bare = markChip({ ...T, mark: null }, act, pane, 0).w;
+    if (used > W && markW > bare) { const c = markChip(T, act, pane, Math.max(0, markW - bare - 6 * U - (used - W))); chipW += c.w - markW; markEl = c.el; markW = c.w; }
+  }
   let room = W - T.left - rightW - flW - gap - 8 * U - chipW - gap;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
   const kids = [div().flex_none().w(T.left), markEl, ...(track ? [trackEl] : []), ...(chip.tabs ? [chip.tabs] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...fl.map(x => x[0]), ...right];
   // ((TR1) Its fill lets Panels see-through through, T.see.)
-  return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(see(HEADER_BG, T.see)).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
-    .pr((pane ? 8 : 20) * U).children(kids);
+  return { gone, el: h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(see(HEADER_BG, T.see)).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
+    .pr((pane ? 8 : 20) * U).children(kids) };
 }
 
 // (B1) The mark chip: comet's icon, the marked space's name and a ▾ (empty without a mark); a click lists the spaces
@@ -1022,7 +1055,9 @@ export function menuEl(M, act, O) {
       .on_hover((on, cx) => act.hover({ id: `menu-${i}`, kind: "menu", i }, 3, on, cx));
     if (head) return row.child(div().text_size(12 * U).font_weight(700).text_color(MUTED).whitespace_nowrap().child(fit(it.label, 12 * U, W - 24 * U)));
     row = row.cursor_pointer().bg(i === M.i ? RAISED : CLEAR).hover(st => st.bg(RAISED)).on_click((_e, cx) => act.menuPick(i, cx));
-    const mark = M.kind === "mark" ? svg(ICON.comet).size(13 * U).text_color(it.marked ? CYAN : CLEAR) : svg(it.kind === "new" ? ICON.plus : ICON.dock).size(13 * U).text_color(it.kind === "beside" ? FG : MUTED);
+    // ((FTop2) The "…" menu's rows: the part's own icon (a word where it has none, as missed's count), lit while on.)
+    const mark = M.kind === "overflow" ? (it.icon ? svg(it.icon).size(13 * U).text_color(it.lit ? CYAN : MUTED) : div().w(13 * U).h(13 * U))
+      : M.kind === "mark" ? svg(ICON.comet).size(13 * U).text_color(it.marked ? CYAN : CLEAR) : svg(it.kind === "new" ? ICON.plus : ICON.dock).size(13 * U).text_color(it.kind === "beside" ? FG : MUTED);
     return row.child(mark).child(div().text_size(13 * U).text_color(FG).whitespace_nowrap().child(fit(it.label, 13 * U, W - 48 * U)));
   }));
 }

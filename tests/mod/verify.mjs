@@ -3548,7 +3548,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   const top = w.byId("comet-top");
   assert(near(opv(top, "h"), 27.2 * U) && opv(top.kidsResolved[0], "w") === 8 * U, "a smaller top bar, no room for the window's buttons");
   // (The merge's one order for a narrow bar: the filters give way first, here to the mark chip and the path.)
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-expand", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, e, A and the keys stay), the counts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ⤢, ✕");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-expand", "top-overflow", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, (FTop2) into the \u2026 menu before the \u2715), the counts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ⤢, ✕");
   assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
   w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
   assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
@@ -4392,11 +4392,12 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.frame();
   // (Merge 4) Tracking in a pane under about 330 px: the tracking chip goes to its icon (a terminal: what's tracked)
   // and its ✕, so the bar never runs past its right edge; at 340 px it keeps its words. The chip's words on the hint
-  // line as the pointer is on it; its ✕ still stops tracking.
+  // line as the pointer is on it; its ✕ still stops tracking. ((FTop2) 380 px: the "…" menu's button, there once a
+  // pane's buttons give way, takes its room too.)
   S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 });
   const chipIcon = () => { const t = w.tree(), c = w.byId("top-track", t), x = w.byId("top-track-x", t);
     return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(c) && !w.ancestors(n, t).includes(x)) ?? null; };
-  for (const [W, small] of [[340, false], [320, true], [300, true]]) {
+  for (const [W, small] of [[380, false], [320, true], [300, true]]) {
     await w.resize(W, 900);
     const ids = w.ids(x => x.startsWith("top-")), say = `${W} px, tracking`, words = text(w.byId("top-track"));
     assert(["top-chip", "top-track", "top-track-x", "top-alerts", "top-close"].every(x => ids.includes(x)), `${say}: the chips, the alerts and the ✕ stay (${ids})`);
@@ -7946,7 +7947,9 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   const TRACK = { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 };
   for (const track of [false, true]) {
     S.setShared("comet.track", track ? TRACK : null);
-    for (const W of [600, 420, 340]) {
+    // ((FTop2) 460 and 380 px where 420 and 340 were: the "…" menu's button, there once a pane's buttons give way, takes
+    // its room too; with a kept search, tracking and alerts, everything that stays fits from about 360 px.)
+    for (const W of [600, 460, 380]) {
       await w.resize(W, 900);
       const ids = w.ids(x => x.startsWith("top-")), say = `${W} px${track ? ", tracking" : ""}`;
       assert(ids.includes("top-find") && !ids.includes("top-find-text") && text(w.byId("top-find-count")) === N, `${say}: the kept search as its magnifier and count (${ids}; ${text(w.byId("top-find-count"))})`);
@@ -7958,7 +7961,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
       if (kept.length < ORDER.length) assert(!ids.some(x => x === "top-whole" || x.startsWith("top-kind:")), `${say}: the other filters gave way first (${ids})`);
       // ((LM1) With the Look button, ⤢ gives way at 600 px too (^b M stays).)
       if (W === 600 && !track) assert(ORDER.slice(2).every(x => ids.includes(x)), `600 px: a pane's buttons all there but missed's count and ⤢ (${ids})`);
-      if (track && W >= 420) assert(text(w.byId("top-track")).startsWith("tracking"), `${say}: the tracking chip keeps its words`);
+      if (track && W >= 460) assert(text(w.byId("top-track")).startsWith("tracking"), `${say}: the tracking chip keeps its words`);
     }
   }
   // (The kept magnifier's room comes out of the tracking chip's words first, as the mark chip's name is cut only past
@@ -7976,7 +7979,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await w.click("top-find");
   assert(F.typing && w.byId("top-find-text"), "a click opens the field");
   // (Typing: the field at most what's left beside the path's least, the text's end shown where it's cut.)
-  for (const [W, end] of [[340, "\u258f"], [420, "o\u258f"], [600, "cargo\u258f"]]) {
+  // ((FTop2) 380 and 460 px where 340 and 420 were: the "…" menu's button takes its room too.)
+  for (const [W, end] of [[380, "\u258f"], [460, "o\u258f"], [600, "cargo\u258f"]]) {
     await w.resize(W, 900);
     assert(used() <= W + 1e-6 && text(w.byId("top-find-text")).endsWith(end), `${W} px, typing: nothing past the edge, the text's end (${used()}: ${JSON.stringify(text(w.byId("top-find-text")))})`);
   }

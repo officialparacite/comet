@@ -31,6 +31,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
 import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, kindCounts } from "./tabs.js";
+// ((FTop2) The "…" menu's rows carry their parts' icons.)
+import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl } from "./panel.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
@@ -233,6 +235,8 @@ export class Monitor {
       // (B1) the mark chip, the dock button's menu, a menu's item.
       markList: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("mark", cx); },
       dockMenu: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("dock", cx); },
+      // ((FTop2) The "…" button: what doesn't fit in the bar, as a menu.)
+      overflow: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("overflow", cx); },
       menuPick: (i, cx) => { cx.stop_propagation(); this.claim(cx); this.menuPick(i, cx); },
       // (A2b) The tracking chip's ✕: comet.track cleared, the mark kept.
       untrack: cx => { cx.stop_propagation(); this.claim(cx); this.untrack(cx); },
@@ -585,6 +589,8 @@ export class Monitor {
     if (this.pic?.unseen > 0) here.add("top-alerts");
     // ((FTop) The tabs drawn now, their ✕s and the "+N".)
     for (const x of this.tabsDrawn ?? []) here.add(x);
+    // ((FTop2) The "…" button gone (the bar wide enough again): its words let go.)
+    if (!this.overGone?.length) this.hovers = this.hovers.filter(h => h.el !== "top-overflow");
     this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el) || here.has(h.el));
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
@@ -719,6 +725,24 @@ export class Monitor {
     if (!t || !t.close) { if (t) this.say(`${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
     if (this.form !== "pane" && t.here) { this.nav.close(cx); return; }
     this.nav.stopSpace(id, shown(t.name), cx);
+  }
+  // ((FTop2) The "…" menu's rows: each part that gave way (draw.js topBar told which, this.overGone), with its icon, one
+  // short word (its words on the hint line, as the part's own), and what its click does.)
+  overItems() {
+    const F = this.filters, a = this.act, missed = this.pic?.missed ?? 0, on = this.always ?? this.pic?.space?.always ?? false;
+    const all = {
+      "top-missed": { label: `missed ${num(missed)}`, icon: null, hint: { kind: "missed" } },
+      "top-expand": { label: "Own layout", icon: ICON.expand, hint: { kind: "expand" }, run: cx => a.expand(cx) },
+      "top-gear": { label: "Settings", icon: ICON.gear, hint: { kind: "gear" }, run: cx => a.settings(cx) },
+      "top-look": { label: "Look", icon: ICON.palette, hint: { kind: "look" }, run: cx => a.look(cx) },
+      "top-mark": { label: "Watch always", icon: ICON.pin, lit: Boolean(on), hint: { kind: "mark" }, run: cx => a.mark(cx) },
+      "top-follow": { label: "Follow", icon: ICON.crosshair, lit: Boolean(this.canvas?.followOn), hint: { kind: "follow" }, run: cx => a.follow(cx) },
+      "top-dock": { label: "Dock where?", icon: ICON.dock, hint: { kind: "dock" }, run: cx => a.dockMenu(cx) },
+      kinds: { label: "Kinds", icon: ICON.eye, lit: Boolean(F.kinds), hint: { kind: "kinds-all" }, run: cx => F.openMenu(cx) },
+      whole: { label: "Whole space", icon: ICON.expand, lit: Boolean(F.bar().whole), hint: { kind: "whole" }, run: cx => a.whole(cx) },
+      find: { label: "Search", icon: ICON.search, lit: Boolean(F.bar().find), hint: { kind: "find" }, run: cx => a.find(cx) },
+    };
+    return (this.overGone ?? []).filter(id => all[id]).map(id => ({ kind: "overflow", id, ...all[id] }));
   }
   // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
   counts() {
@@ -1110,6 +1134,9 @@ export class Monitor {
       items = (spaces() ?? []).map(sp => ({ kind: "space", id: sp.id, label: shown(String(sp.name ?? sp.id)), marked: sp.id === mk, ...(pane && sp.id === own ? { own: true } : {}) }));
       if (!items.length) { this.say("Herdr has no space to mark", cx); return; }
       i = Math.max(0, items.findIndex(x => x.marked));
+    } else if (kind === "overflow") {
+      items = this.overItems();
+      if (!items.length) return;
     } else {
       if (!this.space || this.space.missing || this.state === "remote") { this.say(`No space is marked: ${this.k("markList")} lists the spaces to mark one, then ${this.k("dockMenu")} puts its monitor where you want`, cx); return; }
       items = this.nav.dockItems();
@@ -1146,6 +1173,8 @@ export class Monitor {
     const M = this.menu, it = M?.items[i];
     if (!it || it.kind === "head") return;
     this.closeMenu(cx);
+    // ((FTop2) A "…" row: what its part's click does (a menu of its own opens under the "…").)
+    if (M.kind === "overflow") { it.run?.(cx); return; }
     if (M.kind === "mark") { if (this.form === "pane") this.nav.point(it.id, it.label, cx); else this.nav.markSpace(it.id, it.label, cx); }
     else this.nav.dockTo(it, cx);
   }
@@ -1153,6 +1182,8 @@ export class Monitor {
   menuHint(i) {
     const M = this.menu, it = M?.items[i];
     if (!it) return null;
+    // ((FTop2) A "…" row: what its part says in the bar.)
+    if (M.kind === "overflow") return it.hint ? this.hintOf(it.hint) : null;
     // ((PS) In a pane, @ picks what this pane alone shows; in the layout, the mark: the layout and RAM's icon show it.)
     if (M.kind === "mark" && this.form === "pane") return it.marked ? { text: `${it.label} shows in this pane${it.own ? ": the space it sits in" : ""}` }
       : it.own ? { text: `Show ${it.label} here again: the space this pane sits in`, click: "show it", key: "\u23ce" }
@@ -1168,7 +1199,9 @@ export class Monitor {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);
     const at = this.menuAt ?? {}, pane = this.form === "pane", top = (pane ? PANE_TOP_H : TOP_H) + 4;
     const room = Math.max(MENU_ROW, (Number.isFinite(this.winH) ? this.winH : 800) - top - (pane ? PANE_HINT_H : HINT_H) - 8);
-    return menuEl(this.menu, this.act, { top, room, left: this.menu.kind === "mark" ? at.chip : null, right: this.menu.kind === "dock" ? at.dock : null, width: this.winW, see: this.see.panels });
+    // ((FTop2) The "…" menu under its button; "Dock where?" from it, under it too.)
+    const right = this.menu.kind === "overflow" ? at.more : this.menu.kind === "dock" ? at.dock ?? at.more : null;
+    return menuEl(this.menu, this.act, { top, room, left: this.menu.kind === "mark" ? at.chip : null, right, width: this.winW, see: this.see.panels });
   }
 
   // ---------------------------------------------------------------- the hint line
@@ -1338,6 +1371,9 @@ export class Monitor {
       // (FTop) A tab, its ✕, the "+N" of those left out.
       case "tab": case "tab-x": { const t = this.tabsNow().find(x => x.id === it.tab); return t ? this.tabHint(t, it.kind === "tab-x") : null; }
       case "tab-more": return { text: `${num(it.n ?? 0)} more spaces comet records don't fit here`, click: "list the spaces" };
+      // (FTop2) The "…" button.
+      case "overflow": return { text: `What doesn't fit in this bar: ${this.overItems().map(x => x.label).join(", ")}`, click: "the menu" };
+      case "kinds-all": return { text: "The kinds: an eye read, a pencil written, a plus new, a \u2715 deleted, each with how many rows on the map it touched; their menu shows one alone or adds one", click: "the menu" };
       // (A2b) The tracking chip and its ✕.
       case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
       case "track-x": { const t = this.tracked(); return t ? { text: `Stop tracking ${shown(t.label)}: every comet shows again, ${space} stays marked`, click: "stop" } : null; }
@@ -1414,7 +1450,10 @@ export class Monitor {
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
       filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), counts: this.counts() } : null, chipsAt: right => { this.chipsRight = right; },
       // ((FTop) The tabs in the layout and in panes TABS_MIN wide or wider; the counts drawn, to tell when they change.)
-      tabs: tabsShow(this.form, this.winW) ? this.tabsNow() : null, tabsDrawn: ids => { this.tabsDrawn = ids; } }, this.act);
+      tabs: tabsShow(this.form, this.winW) ? this.tabsNow() : null, tabsDrawn: ids => { this.tabsDrawn = ids; },
+      // ((FTop2) What gave way into the "…" menu.)
+      overflow: ids => { this.overGone = ids; } }, this.act);
+    if (!this.overGone?.length && this.menu?.kind === "overflow") cx?.timer?.after(0, cx => this.closeMenu(cx));
     this.countsKey = JSON.stringify(this.counts());
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
     if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {
@@ -1745,7 +1784,7 @@ export class Monitor {
     this.lookFit = fitN;
     if (L.at < (L.from ?? 0)) L.from = L.at;
     else if (L.at >= (L.from ?? 0) + fitN) L.from = L.at - fitN + 1;
-    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? 8 * U, see: this.see.panels }, this.act);
+    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * U, see: this.see.panels }, this.act);
   }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
   describe() {
@@ -1964,7 +2003,7 @@ export class Monitor {
       const rest = this.k("top").split(" ").slice(1).join(" ");
       return line({ text: `${this.nav.chord}, then ${rest}: back to ${shown(this.pic?.space?.name ?? this.space?.name ?? "the space")}'s folder · any other key: nothing`, click: `${this.k("escape")}  cancel` }, keys);
     }
-    if (this.menu) return line({ text: this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `j k  move  \u00b7  \u23ce  pick  \u00b7  esc  close` }, keys);
+    if (this.menu) return line({ text: this.menu.kind === "overflow" ? "What doesn't fit in this bar" : this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `j k  move  \u00b7  \u23ce  pick  \u00b7  esc  close` }, keys);
     if (this.state === "none") return line({ text: this.form === "pane" ? `This pane shows no space: press ${this.k("markList")} or click the chip at the top left to pick one` : `No space is marked: press ${this.k("markList")} or click the chip at the top left to pick the space comet shows`, click: null }, keys);
     if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
     // (RX3) A search pass going on over several ticks: said till it's done.

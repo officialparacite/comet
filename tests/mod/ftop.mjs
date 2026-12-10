@@ -146,6 +146,80 @@ const paneWorld = W => world({ pics: [picture("scene-cat-read")], whole: false, 
   pass("(FTop) a pane: tabs at 720 px or wider; narrower, the @ chip with its name as before");
 }
 
+// ---- (FTop2) the "…" menu: what doesn't fit in the bar, reachable without keys
+{
+  const rows = w => w.ids(x => /^menu-\d+$/.test(x)).map(id => text(w.byId(id)));
+  // A pane at 400 px: the "…" right before the ✕; its menu lists the buttons and the filters' parts that gave way.
+  const w = await paneWorld(400);
+  await w.frame();
+  const m = w.monitor();
+  const ids = w.ids(x => x.startsWith("top-"));
+  assert(w.byId("top-overflow"), `the "…" button: ${ids}`);
+  const top = w.byId("comet-top"), kids = top.kidsResolved.map(k => S.idOf(k));
+  assert.equal(kids.indexOf("top-overflow"), kids.length - 2, `the "…" at the right end, before the ✕: ${kids}`);
+  for (const id of ["top-gear", "top-look", "top-mark", "top-kind:read", "top-whole"]) assert(!w.byId(id), `${id} gave way`);
+  assert(m.overGone.includes("top-gear") && m.overGone.includes("kinds") && m.overGone.includes("whole"), `in the menu: ${m.overGone}`);
+  await w.hover("top-overflow");
+  assert(text(w.byId("hint-text")).startsWith("What doesn"), text(w.byId("hint-text")));
+  assert.equal(m.hintOf({ kind: "overflow" }).text, `What doesn't fit in this bar: ${m.overItems().map(x => x.label).join(", ")}`, "its words name what's in it");
+  await w.hover("top-overflow", false);
+  await w.click("top-overflow");
+  assert.equal(m.menu?.kind, "overflow", "its click opens the menu");
+  assert(w.byId("comet-menu-overflow"), "drawn under it");
+  const labels = rows(w);
+  for (const l of ["Settings", "Look", "Watch always", "Kinds", "Whole space"]) assert(labels.includes(l), `${l} in the menu: ${labels}`);
+  assert.equal(labels.length, m.overGone.length, "one row per part that gave way");
+  // A row says what its part says in the bar.
+  const gi = labels.indexOf("Settings");
+  await w.hover(`menu-${gi}`);
+  assert(text(w.byId("hint-text")).startsWith("comet's") && m.menuHint(gi).text === m.hintOf({ kind: "gear" }).text, text(w.byId("hint-text")));
+  await w.hover(`menu-${gi}`, false);
+  // Settings from it: the settings window opens, the menu closes.
+  const before = w.h.overlays.length;
+  await w.click(`menu-${gi}`);
+  assert.equal(m.menu, null, "a row's click closes the menu");
+  assert.equal(w.h.overlays.length, before + 1, "and does what its part does: the settings window");
+  // Kinds from it: the kinds' menu, under the "…"; a row there shows that kind alone.
+  await w.click("top-overflow");
+  await w.click(`menu-${rows(w).indexOf("Kinds")}`);
+  assert(m.filters.menu, "the kinds' menu opens from the …");
+  assert(w.byId("kind-menu:write"), "its rows drawn");
+  assert.equal(m.chipsRight, m.menuAt.more, "under the … button");
+  await w.click("kind-menu:write");
+  await w.frame();
+  assert.deepEqual(m.filters.kinds, ["write"], "a kind's row: that kind alone");
+  // The "…" row for Kinds is lit while a kind is picked.
+  await w.click("top-overflow");
+  assert(m.menu.items.find(x => x.id === "kinds").lit, "Kinds lit while a kind is picked");
+  noErrors(w);
+  // At 330 px the dock button gave way too: Dock where? from the "…", under it.
+  const w3 = await paneWorld(330);
+  await w3.frame();
+  const m3 = w3.monitor();
+  assert(m3.overGone.includes("top-dock") && m3.overGone.includes("top-follow"), `330 px: ${m3.overGone}`);
+  await w3.click("top-overflow");
+  await w3.click(`menu-${rows(w3).indexOf("Dock where?")}`);
+  assert.equal(m3.menu?.kind, "dock", "Dock where? opens from the …");
+  assert.equal(m3.menuAt.dock, null, "(its own button gone)");
+  assert(w3.byId("comet-menu-dock") && opv(w3.byId("comet-menu-dock"), "right") === Math.max(10, m3.menuAt.more), "drawn under the …");
+  noErrors(w3);
+  // Wide enough for everything: no "…".
+  const w2 = await world({ pics: [picture("scene-cat-read")], whole: false, size: [2400, 1100] });
+  await w2.frame();
+  assert(!w2.byId("top-overflow") && !w2.monitor().overGone.length, "a wide layout: no …");
+  // The layout at 1,100 px: the filters' parts give way into it, before ← back.
+  await w2.resize(1100, 900);
+  const k2 = w2.byId("comet-top").kidsResolved.map(k => S.idOf(k));
+  assert(w2.byId("top-overflow") && k2.indexOf("top-overflow") === k2.indexOf("top-back") - 1, `the layout's … before ← back: ${k2}`);
+  assert(w2.monitor().overGone.includes("kinds"), `the chips in it: ${w2.monitor().overGone}`);
+  // Widened again: the "…" goes, its words let go.
+  await w2.hover("top-overflow");
+  await w2.resize(2400, 1100);
+  assert(!w2.byId("top-overflow"), "wide again: no …");
+  noErrors(w2);
+  pass("(FTop2) the \u2026 menu: a narrow bar's parts that gave way (a pane's buttons, the kind chips, the whole-space button) in a menu at its right end, before the \u2715 or \u2190 back; each row's words as its part's, its click what the part's does (the settings window; the kinds' menu under the \u2026, a kind alone from it); none when everything fits");
+}
+
 // ---- Whole Mac: the drop outline while empty; the fake engine's track
 {
   const w = await world({ pics: [picture("scene-cat-read")], whole: false, size: [2400, 1100] });

@@ -1,0 +1,218 @@
+[
+ [
+  "comment only (must survive)",
+  "tabs.js",
+  "// The Whole Mac space (comet-core's id `mac`, named \"Whole Mac\", its folder /).",
+  "// The Whole Mac space (comet-core's id `mac`, called \"Whole Mac\", its folder /)."
+ ],
+ [
+  "T1 Whole Mac first, not last",
+  "tabs.js",
+  "  out.push({ ...mac, name: MAC_NAME, close: recorded.has(MAC) && !always.has(MAC), mac: true });",
+  "  out.unshift({ ...mac, name: MAC_NAME, close: recorded.has(MAC) && !always.has(MAC), mac: true });"
+ ],
+ [
+  "T2 an always-watched space gets a ✕",
+  "tabs.js",
+  "close: !always.has(id), mac: false };",
+  "close: true, mac: false };"
+ ],
+ [
+  "T3 tabs in panes of any width",
+  "tabs.js",
+  "(Number.isFinite(width) && width >= TABS_MIN)",
+  "(Number.isFinite(width) && width >= 0)"
+ ],
+ [
+  "T4 a click on the shown tab acts",
+  "tabs.js",
+  "!tab || tab.here ? null",
+  "!tab ? null"
+ ],
+ [
+  "T5 a pane's tab marks instead of pointing",
+  "tabs.js",
+  "form === \"pane\" ? \"point\" : \"mark\"",
+  "form === \"pane\" ? \"mark\" : \"mark\""
+ ],
+ [
+  "T6 track's on and off swapped",
+  "tabs.js",
+  "on ? \"on\" : \"off\"",
+  "on ? \"off\" : \"on\""
+ ],
+ [
+  "T7 another space's track answer taken",
+  "tabs.js",
+  "a.answer.space !== MAC || ",
+  ""
+ ],
+ [
+  "T8 dead boxes counted",
+  "tabs.js",
+  "if (ticks ? !(ticks.get(e.path) > 0) : !(e.did || e.gone)) continue;",
+  "if (ticks ? false : !(e.did || e.gone)) continue;"
+ ],
+ [
+  "T9 programs' own files counted",
+  "tabs.js",
+  "    if (folded?.has(e.path)) continue;\n",
+  ""
+ ],
+ [
+  "T10 +N drops the shown tab",
+  "tabs.js",
+  "keep = new Set(tabs.filter(t => t.here || t.mac).map(t => t.id))",
+  "keep = new Set(tabs.filter(t => t.mac).map(t => t.id))"
+ ],
+ [
+  "T11 a deleted box not counted as gone",
+  "tabs.js",
+  "  if (e.gone && (e.did || (who && who.length))) out.add(\"gone\");\n",
+  ""
+ ],
+ [
+  "D1 the shown tab not lit",
+  "draw.js",
+  ".bg(t.here ? RAISED : CLEAR).border(1).border_color(t.here ? alpha(CYAN, 0.7) : FRAME_STROKE)",
+  ".bg(CLEAR).border(1).border_color(t.here ? alpha(CYAN, 0.7) : FRAME_STROKE)"
+ ],
+ [
+  "D2 a tab's ✕ never drawn",
+  "draw.js",
+  "    if (t.close) {\n      ids.push(`top-tab-x:${t.id}`);",
+  "    if (false) {\n      ids.push(`top-tab-x:${t.id}`);"
+ ],
+ [
+  "D3 a chip at 0 not dimmer",
+  "draw.js",
+  "n === 0 ? alpha(FRAME_STROKE, 0.5) : FRAME_STROKE",
+  "FRAME_STROKE"
+ ],
+ [
+  "D4 the counts not drawn",
+  "draw.js",
+  ".when(words !== null, el =>",
+  ".when(false, el =>"
+ ],
+ [
+  "D5 no drop outline",
+  "draw.js",
+  "    if (o.drop && (!list.length || o.drop.hot)) kids.push(dropZone(inner, o.drop.hot));\n",
+  ""
+ ],
+ [
+  "D6 the … never drawn",
+  "draw.js",
+  "  if (!a.gone.length) { T.overflow?.([]); return a.el; }",
+  "  { T.overflow?.([]); return a.el; }"
+ ],
+ [
+  "D7 the … after the ✕",
+  "draw.js",
+  "const at = right.length - (T.closable ? 1 : 0) - (pane ? 0 : 1) - (T.buttons ? 3 : 0);",
+  "const at = right.length;"
+ ],
+ [
+  "D8 the kind chips gone but not in the …",
+  "draw.js",
+  "[[\"kinds\", \"top-kind:read\"], [\"whole\", \"top-whole\"]",
+  "[[\"whole\", \"top-whole\"]"
+ ],
+ [
+  "D9 the kinds' menu not under the …",
+  "draw.js",
+  "  if (T.filters && T.chipsAt && oi >= 0 && !fid.has(\"top-kind:read\")) T.chipsAt(fromRight(oi));\n",
+  ""
+ ],
+ [
+  "D10 the …'s place not told",
+  "draw.js",
+  "more: oi < 0 ? null : fromRight(oi) });",
+  "more: null });"
+ ],
+ [
+  "D11 the dropped buttons not in the …",
+  "draw.js",
+  "...OVER_IDS.filter(id => had.has(id) && !ids.includes(id)), ",
+  ""
+ ],
+ [
+  "M1 the … menu empty",
+  "main.js",
+  "return (this.overGone ?? []).filter(id => all[id])",
+  "return [].filter(id => all[id])"
+ ],
+ [
+  "M2 a … row's click does nothing",
+  "main.js",
+  "if (M.kind === \"overflow\") { it.run?.(cx); return; }",
+  "if (M.kind === \"overflow\") { return; }"
+ ],
+ [
+  "M3 a … row says nothing",
+  "main.js",
+  "if (M.kind === \"overflow\") return it.hint ? this.hintOf(it.hint) : null;",
+  "if (M.kind === \"overflow\") return null;"
+ ],
+ [
+  "M4 Kinds never lit",
+  "main.js",
+  "lit: Boolean(F.kinds), hint: { kind: \"kinds-all\" }",
+  "lit: false, hint: { kind: \"kinds-all\" }"
+ ],
+ [
+  "M5 Kinds opens nothing",
+  "main.js",
+  "run: cx => F.openMenu(cx) },",
+  "run: cx => null },"
+ ],
+ [
+  "M6 a tab's click points in the layout",
+  "main.js",
+  "if (how === \"point\") this.nav.point(id, shown(t.name), cx); else this.nav.markSpace(id, shown(t.name), cx);",
+  "this.nav.point(id, shown(t.name), cx);"
+ ],
+ [
+  "M7 another tab's ✕ closes the layout's own",
+  "main.js",
+  "if (this.form !== \"pane\" && t.here) { this.nav.close(cx); return; }",
+  "if (this.form !== \"pane\") { this.nav.close(cx); return; }"
+ ],
+ [
+  "M8 the drop tracks off",
+  "main.js",
+  "const a = await core(trackArgs(d.terminal, true), OPEN_TIMEOUT)",
+  "const a = await core(trackArgs(d.terminal, false), OPEN_TIMEOUT)"
+ ],
+ [
+  "M9 Whole Mac without its drop outline",
+  "main.js",
+  "const drop = isMac(this.space?.id) ? { hot: Boolean(this.heapInsp) } : null;",
+  "const drop = null;"
+ ],
+ [
+  "M10 the chips without their counts",
+  "main.js",
+  "{ ...this.filters.bar(), counts: this.counts() }",
+  "{ ...this.filters.bar(), counts: null }"
+ ],
+ [
+  "M11 Dock where? from the … at the left",
+  "main.js",
+  "this.menu.kind === \"dock\" ? at.dock ?? at.more : null",
+  "this.menu.kind === \"dock\" ? at.dock : null"
+ ],
+ [
+  "N1 a stopped space stays in comet.open",
+  "nav.js",
+  "      if (a.ok && a.answer?.kind === \"open\") this.share(a.answer);\n      this.unmark(id);",
+  "      this.unmark(id);"
+ ],
+ [
+  "N2 Whole Mac a lost space",
+  "nav.js",
+  "    if (id === MAC) return { ...MAC_SPACE };\n",
+  ""
+ ]
+]
