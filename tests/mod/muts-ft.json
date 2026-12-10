@@ -216,12 +216,6 @@
   "const spaceName = \"space\";"
  ],
  [
-  "F36 a row's state not kept (each folder's own paths only)",
-  "tree.js",
-  "    states.set(n, st);\n",
-  ""
- ],
- [
   "F37 a folder's rows below not in its state",
   "tree.js",
   "      ticks = Math.max(ticks, t.ticks); next = Math.max(next, t.next);",

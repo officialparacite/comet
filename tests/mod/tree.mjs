@@ -291,7 +291,14 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   await rowClick("src");
   assert(m.L.row.get("src").open === false && !m.L.row.has("src/main.rs"), "again: closed");
   await rowClick(".git");
-  assert(m.L.row.get(".git").open === false, "an engine's fold doesn't open");
+  assert(m.L.row.get(".git").open === false && !(".git" in (w.h.shared.get(`comet.tree.open.${pic.space.id}`) ?? {})), "an engine's fold doesn't open, nothing written for it");
+  // The group switch (comet.try.group) read at each layout: off, each numbered folder its own row.
+  assert(m.L.rows.some(r => r.group === 18), "grouped at first");
+  w.h.shared.set("comet.try", { group: false });
+  m.relayout();
+  assert(!m.L.rows.some(r => r.group) && m.L.rows.filter(r => r.parent === "$TMPDIR" && r.name.startsWith("rift-many-")).length === 18, "group off: 18 rows");
+  w.h.shared.delete("comet.try");
+  m.relayout();
   await w.click("top-look");
   const look = w.ids(x => x.startsWith("look-row:"));
   assert.deepEqual(look, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "presets"].map(x => `look-row:${x}`), `the Look menu in tree mode: ${look}`);
@@ -301,6 +308,14 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   await w.frame();
   assert(m.L.mode !== "tree" && w.byId("map-content"), "the boxes at once");
   const boxesLook = w.ids(x => x.startsWith("look-row:"));
+  // Another copy's (or the settings window's) Map: this one lays out again at its next draw.
+  const { S } = await import("./harness.mjs");
+  S.setShared("comet.map", "tree");
+  await w.frame(); await w.frame(16);
+  assert.equal(m.L.mode, "tree", "another copy's Map tree seen");
+  S.setShared("comet.map", "boxes");
+  await w.frame(); await w.frame(16);
+  assert(m.L.mode !== "tree", "and boxes again");
   assert(boxesLook.includes("look-row:map") && !boxesLook.includes("look-row:group") && boxesLook.includes("look-row:trail-style"), `the boxes' Look menu with Map: ${boxesLook}`);
   // Settings › Map: in tree mode Map first, Group numbered folders after Dead boxes, the boxes' own rows hidden; in boxes
   // mode the rows as before with Map before Slide the view.
