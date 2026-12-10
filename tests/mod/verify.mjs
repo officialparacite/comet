@@ -10296,4 +10296,128 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(H1) the tick slider: seven notches beside the comet count (slow on the left: stopped, 10, 5, 2, 1, 0.5, 0.25 s), the one set lit, its figure; ( slower, ) faster (the ends said, nothing written), a click on a notch; comet.ticks written only on a change, every copy laid out again; its words only on the hint line; a box's hint says its ticks left; the settings window's Ticks rows (start, feed, the tick) and comet-core's box life said unused; the map laid out again while a box loses ticks, not while stopped");
 }
 
+// ---- (W1) follow's slide by comet (the owner: "when I move on the grid the wires don't disconnect and connect but when
+// ---- focus is on it disconnects and connect why?"): follow's and a row's place glide by comet's own steps, a step a
+// ---- frame on the spring's curve (critically damped, 350 ms), the layer, the Inspector's lines and a row's names drawn
+// ---- at the view at each step, ending exactly on the target; a new target mid-glide keeps the place and the speed; the
+// ---- owner's wheel stops it where it is; no timer once it ends; off screen it jumps to its end ----
+{
+  let seq = FAM.seq;
+  const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+  const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+  const w = await world({ pics: [series((_p, P) => busier(P("cargo"), 40))] });
+  await w.frame(600);
+  const m = w.monitor(), cv = m.canvas, ev = f => S.call(w.root, "event", f), EDGE = w.mod.look.EDGE, GAP = w.mod.look.GAP;
+  const push = async edit => { w.core.push(series((p, P) => { busier(P("cargo"), 40); edit?.(p, P); })); await w.frame(); };
+  const cargo = () => m.L.circles.find(c => c.pr?.name === "cargo"), W = () => cv.w - cv.inspCut();
+  const put = fx => ev(cx => { const c = cargo(); cv.set({ x: c.x - fx * W() / cv.v.z, y: c.y - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true); });
+  // (Herdr's spring for FOLLOW_SPRING, response 350 ms, damping 1: x(t) = to + (d + (u + w d) t) e^(-w t), w = 2 pi / 350.)
+  const w0 = 2 * Math.PI / 350, at = (s, u, to, t) => to + ((s - to) + (u + w0 * (s - to)) * t) * Math.exp(-w0 * t);
+  const d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y), layer = () => w.byId("map-world");
+  // (Steps counted: glideStep shadowed on the copy.)
+  let calls = 0;
+  const step0 = cv.glideStep;
+  assert(typeof step0 === "function", "the canvas steps a glide itself (glideStep)");
+  cv.glideStep = function (cx) { calls++; return step0.call(this, cx); };
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(700);
+  const CARGO = cargo().id;
+  assert(cv.followOn && cv.aim === CARGO, "(following cargo)");
+  // (A comet-list row under the pointer: its process's names in the lines' layer, as the lines are.)
+  const row = m.D.procs.find(p => p.id === CARGO);
+  assert(row, "(cargo's row in the Inspector's list)");
+  await w.hover(`insp-proc:${CARGO}`);
+  assert(m.rowNamesDrawn?.placed.length >= 1, "(cargo's names drawn while its row is under the pointer)");
+  // A follow move: cargo put at 90% across, a picture: the view glides back, from where it is, at rest. (The picture
+  // at once: a fade's relayout would chase first.)
+  put(0.9);
+  const s0 = { ...cv.v };
+  await push();
+  assert(cv.glide && cv.v.x === s0.x && cv.v.y === s0.y, "a picture with cargo off the middle: the view glides, from where it is (nothing moved at once)");
+  const to = { ...cv.goal() }, t0 = cv.glide.at, c = cargo(), z = cv.v.z;
+  assert(near((c.x - to.x) * z, W() / 2, 0.5) && near((c.y - to.y) * z, cv.h / 2, 0.5), "toward cargo in the middle");
+  assert(!w.byId("map-world").ops.some(o => o[0] === "spring"), "no spring on the map's layer");
+  const head = v => ({ x: EDGE + (c.x - v.x) * z, y: GAP + (c.y - v.y) * z });
+  const edge = (c.r ?? 8 * U) * w.mod.draw.headQ(c.r ?? 8 * U, Math.max(z, w.mod.canvas.KMIN)) + 2 * U;
+  // (A row's name's place in the layer: its pill's left less the layer's, the same at every step but where the room's
+  // edge holds it; at the end, at rest, as drawn without a glide.)
+  const rel = () => new Map((m.rowNamesDrawn?.placed ?? []).filter(p => p.x > EDGE + 4.01 && p.x + p.w < EDGE + cv.w - 4.01).map(p => [p.id, { x: p.x - EDGE - opv(layer(), "left"), y: p.y - GAP - opv(layer(), "top") }]));
+  const frames = [];
+  for (let i = 0; i < 80 && cv.glide; i++) {
+    await w.frame(16);
+    const v = { ...cv.v }, line = m.linesDrawn?.find(l => l.id === CARGO), L = layer();
+    frames.push({ v, t: cv.glide ? cv.glide.at - t0 : null, line: line && { ...line.e }, rel: rel(), spring: L.ops.some(o => o[0] === "spring"), left: opv(L, "left"), top: opv(L, "top") });
+  }
+  assert(!cv.glide && cv.v.x === to.x && cv.v.y === to.y, `it ends exactly on its target (${JSON.stringify(cv.v)} for ${JSON.stringify(to)})`);
+  const mid = frames.filter(f => f.t !== null);
+  assert(mid.length >= 20 && mid.length <= 40 && frames.length <= mid.length + 1, `a step a frame: ${mid.length} steps, one in each 16 ms frame, the last on the target (${frames.length} frames)`);
+  for (const f of mid) assert(near(f.v.x, at(s0.x, 0, to.x, f.t), 1e-6) && near(f.v.y, at(s0.y, 0, to.y, f.t), 1e-6), `${f.t} ms in: on the spring's curve (${f.v.x} for ${at(s0.x, 0, to.x, f.t)})`);
+  for (const f of frames) assert(!f.spring && near(f.left, -f.v.x * z, 1e-6) && near(f.top, -f.v.y * z, 1e-6), `${f.t} ms in: the layer drawn at the view, no spring`);
+  // The lines' ends on the heads at three steps well into the glide (the head's place on screen: the layer's as drawn).
+  const three = [mid[2], mid[Math.floor(mid.length / 3)], mid[Math.floor(mid.length / 2)]];
+  for (const f of three) {
+    assert(d(head(f.v), head(s0)) > 20 && d(head(f.v), head(to)) > 5, `(${f.t} ms in: between the start and the end, ${d(head(f.v), head(s0)).toFixed(1)} px from the start)`);
+    assert(f.line && near(d(f.line, head(f.v)), edge, 0.5), `${f.t} ms in: cargo's line ends on its head (${f.line && d(f.line, head(f.v)).toFixed(2)} px from it, its edge ${edge.toFixed(2)})`);
+  }
+  // A row's names likewise: each pill's place in the layer as at rest.
+  const end = rel();
+  assert(end.size >= 1, `(a name away from the room's edges: ${end.size})`);
+  let named = 0;
+  for (const f of three) for (const [id, p] of f.rel) { const q = end.get(id); if (!q) continue; named++; assert(near(p.x, q.x, 0.5) && near(p.y, q.y, 0.5), `${f.t} ms in: ${id}'s name on its box (${(p.x - q.x).toFixed(2)} px off)`); }
+  assert(named >= 3, `(names checked at the three steps: ${named})`);
+  // No timer once it ends: no step comes.
+  const n0 = calls;
+  await w.frame(16); await w.frame(500);
+  assert(calls === n0 && !cv.gliding, `no timer once it ends (${calls - n0} steps after it)`);
+  // A new target mid-glide keeps the place and the speed: no jump.
+  put(0.9);
+  await push();
+  for (let i = 0; i < 6; i++) await w.frame(16);
+  assert(cv.glide, "(gliding again)");
+  const g0 = { v: { ...cv.v }, u: { ...cv.glide.u }, at: cv.glide.at }, to2 = { x: cv.goal().x, y: cv.goal().y - 200 / z, z };
+  ev(cx => cv.set(to2, cx));
+  assert(cv.glide && cv.v.x === g0.v.x && cv.v.y === g0.v.y && cv.glide.u.x === g0.u.x && cv.glide.u.y === g0.u.y && cv.goal().y === to2.y, "a new target mid-glide: the place and the speed kept");
+  await w.frame(16);
+  const t1 = cv.glide.at - g0.at;
+  assert(t1 > 0 && near(cv.v.x, at(g0.v.x, g0.u.x, to2.x, t1), 1e-6) && near(cv.v.y, at(g0.v.y, g0.u.y, to2.y, t1), 1e-6), `the next step on the new curve from that place and speed (${cv.v.y} for ${at(g0.v.y, g0.u.y, to2.y, t1)})`);
+  for (let i = 0; i < 80 && cv.glide; i++) await w.frame(16);
+  assert(!cv.glide && cv.v.x === to2.x && cv.v.y === to2.y, "and it ends on the new target");
+  // The owner's wheel stops it at once, where it is; the step goes from there.
+  put(0.9);
+  await push();
+  for (let i = 0; i < 6; i++) await w.frame(16);
+  assert(cv.glide, "(gliding again)");
+  const vb = { ...cv.v };
+  await wheelAt(w, { x: 300, y: 200 }, { x: 0, y: -40 });
+  assert(!cv.glide && !cv.gliding && !cv.followOn && cv.v.x === vb.x && cv.v.y === vb.y, "the owner's scroll: the glide stops at once, where it is");
+  // (Its step applied at the frame's end, LAG's pace.)
+  await w.frame(16);
+  assert(!cv.glide && !cv.followOn && near(cv.v.x, vb.x, 1e-9) && near(cv.v.y, vb.y + 40 / (m.zoom || 1) / z, 1e-9), `the owner's scroll: the glide stops where it is, the scroll's step from there (${cv.v.y - vb.y})`);
+  const n1 = calls, vs = { ...cv.v };
+  await w.frame(600);
+  assert(calls === n1 && cv.v.x === vs.x && cv.v.y === vs.y, "and nothing more moves it");
+  // Off screen: a glide jumps to its end, and no timer after.
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(700);
+  put(0.9);
+  await push();
+  await w.frame(16); await w.frame(16);
+  assert(cv.glide, "(gliding again)");
+  const to3 = { ...cv.goal() }, off = m.offScreen;
+  m.offScreen = () => true;
+  await w.frame(40);
+  const n2 = calls;
+  assert(!cv.glide && cv.v.x === to3.x && cv.v.y === to3.y, "off screen: at its end at once");
+  await w.frame(500);
+  assert(calls === n2, "and no timer after");
+  // And a glide that starts off screen: the view put there at once.
+  put(0.9);
+  await push();
+  assert(!cv.glide && near((cargo().x - cv.v.x) * z, W() / 2, 0.5), "a move off screen: at once, no glide");
+  m.offScreen = off;
+  await w.hover(`insp-proc:${CARGO}`, false);
+  noErrors(w);
+  pass(`(W1) follow's slide by comet: a follow move glides the view by comet's own steps (${mid.length} steps of 16 ms for ${d(head(s0), head(to)).toFixed(0)} px), each on the spring's curve (350 ms, critically damped) and the last exactly on the target, no spring on the layer; the layer, the Inspector's lines and a row's names drawn at the view at each step (the lines' ends on the heads, the names on their boxes, within 0.5 px); a new target mid-glide keeps the place and the speed; the owner's scroll stops it where it is; no timer once it ends; off screen it jumps to its end`);
+}
+
 console.log(`\n${passed} sections passed`);

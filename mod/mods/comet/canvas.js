@@ -59,14 +59,15 @@ export const FRAME_MS = 16, HOLD_MS = 300;
 // led for FOLLOW_LEAD_MS. The owner's drag (past DRAG_PX) or scroll turns it off; zooming keeps it. Off by default,
 // kept per space with the view (comet.view.<id>.<form>: follow true).
 // (W1, the owner, Dec 10 2026: "when focus is on it disconnects and connect why?") The glide is comet's own: the view
-// moves a step a frame (the next once the last is drawn, drawn(); FRAME_MS when no draw comes), each step a move of the
+// moves a step a frame (the first FRAME_MS on, each next once the last is drawn and FRAME_MS after it, drawn();
+// GLIDE_WAIT when no draw comes), each step a move of the
 // view as a scroll's step is, so everything drawn at the view (the layer, the grid, the Inspector's lines, a row's
 // names, the light's pill, the strip's ties) is drawn there again at once. Before, Herdr's spring (FOLLOW_SPRING) slid
 // the map's layer natively while those were drawn at the end place: the wires came off the comets for a third of a
 // second. The steps follow that spring's curve (critically damped, its response: Herdr's GPUI spring, k = w^2,
 // c = 2w, w = 2 pi / response); a new target mid-glide keeps the place and the speed; it ends exactly on its target
 // once within GLIDE_END px of it on screen, moving less than that a frame.
-export const FOLLOW_ZONE = 0.5, FOLLOW_LEAD_MS = 3000, FOLLOW_SPRING = { response: 350, damping: 1 }, GLIDE_END = 0.5;
+export const FOLLOW_ZONE = 0.5, FOLLOW_LEAD_MS = 3000, FOLLOW_SPRING = { response: 350, damping: 1 }, GLIDE_END = 0.5, GLIDE_WAIT = 2 * FRAME_MS;
 // (The spring's angular frequency, a ms.)
 const GLIDE_W = 2 * Math.PI / FOLLOW_SPRING.response;
 // ⌘ and the wheel: the zoom a px of scrolling makes (e^(px x WHEEL_ZOOM)); the room Fit keeps around the map;
@@ -311,8 +312,9 @@ export class Canvas {
   drawn(cx) {
     this.drawWait = false;
     if ((this.ahead || this.ptrAhead !== undefined) && !this.soon && cx?.timer) { this.soon = true; cx.timer.after(0, cx => { this.soon = false; this.flush(cx); }); }
-    // ((W1) A glide's last step drawn: its next now, the next frame's, instead of FRAME_MS on.)
-    if (this.glide && this.gliding && !this.gliding.soon && cx?.timer) { this.gliding.task?.cancel?.(); this.glideNext(cx, 0, true); }
+    // ((W1) A glide's last step drawn: its next a frame (FRAME_MS) after it, at once when the draw came that late; not
+    // GLIDE_WAIT on.)
+    if (this.glide && this.gliding && !this.gliding.soon && cx?.timer) { this.gliding.task?.cancel?.(); this.glideNext(cx, Math.max(0, FRAME_MS - (Date.now() - this.glide.at)), true); }
   }
   flush(cx) {
     const v = this.ahead, p = this.ptrAhead;
@@ -564,7 +566,8 @@ export class Canvas {
     g.at = now;
     this.jump({ x: g.to.x + ax.d, y: g.to.y + ay.d, z }, cx);
     this.lent = lent;
-    this.glideNext(cx, FRAME_MS);
+    // (Its draw asks the next, drawn(): this only when none comes.)
+    this.glideNext(cx, GLIDE_WAIT);
   }
   // Half a second after the view last changed: the view kept, and after a zoom the circles' springs back and
   // the half view around built (one timer at a time).
