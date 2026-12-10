@@ -38,11 +38,6 @@ pub const LOCK_WAIT: Duration = Duration::from_secs(3);
 /// KiB).
 pub const MAX_FILE: u64 = 1 << 20;
 
-#[cfg(target_os = "macos")]
-const O_NONBLOCK: i32 = 0x0004;
-#[cfg(target_os = "linux")]
-const O_NONBLOCK: i32 = 0o4000;
-
 /// Holds comet's settings folder locked until it's dropped.
 pub struct Locked {
     _file: std::fs::File,
@@ -158,8 +153,9 @@ fn refused(path: &Path, what: String, help: String) -> Error {
 
 /// A settings file's text (None: there's none), read only when it's a plain
 /// file (a link to one is followed) of at most MAX_FILE bytes. It's opened
-/// without waiting and looked at before it's read, so a named pipe or a
-/// device in its place is refused, never read. With `owner` (serve's and
+/// as git's files are (sys.rs `open_regular`: looked at first, opened
+/// without waiting), so a named pipe or a device in its place is refused,
+/// never opened or read. With `owner` (serve's and
 /// doctor's reads), refused too when it or its folder belongs to another
 /// account than `owner` or can be changed by other accounts.
 fn read_file(path: &Path, owner: Option<u32>) -> Result<Option<String>> {
@@ -177,15 +173,12 @@ fn read_file(path: &Path, owner: Option<u32>) -> Result<Option<String>> {
             Err(e) => return Err(Error::new(Code::Io, format!("comet's settings folder can't be read: {e}")).at(dir.display().to_string())),
         }
     }
-    let f = match std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(path) {
-        Ok(f) => f,
+    let (f, m) = match crate::sys::open_regular(path) {
+        Ok(Some(opened)) => opened,
+        Ok(None) => return Err(refused(path, format!("{name} isn't a plain file"), format!("remove {}: comet writes a new one at the next change", shown(path)))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Error::new(Code::Io, format!("{name} can't be read: {e}")).at(path.display().to_string())),
     };
-    let m = f.metadata().map_err(|e| Error::new(Code::Io, format!("{name} can't be read: {e}")).at(path.display().to_string()))?;
-    if !m.is_file() {
-        return Err(refused(path, format!("{name} isn't a plain file"), format!("remove {}: comet writes a new one at the next change", shown(path))));
-    }
     if let Some(why) = owner.and_then(|uid| not_private(&m, uid)) {
         let fix = if owner == Some(m.uid()) { format!("chmod 600 {}", shown(path)) } else { format!("comet takes only your own settings: remove {} or chown it to you", shown(path)) };
         return Err(refused(path, format!("{name} {why}"), fix));

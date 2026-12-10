@@ -1,7 +1,8 @@
 //! The few things comet-core asks of the system that Rust's own library
 //! doesn't offer: being told to stop (TERM, INT, HUP) and ending as told
-//! after, whether a process is still there, and opening a plain file that's
-//! never a link or a pipe. Unix only, as comet is.
+//! after, whether a process is still there, opening a plain file that's
+//! never a link or a pipe, and opening a regular file to read without ever
+//! waiting on a pipe put in its place. Unix only, as comet is.
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
@@ -139,9 +140,67 @@ pub fn open_plain(p: &Path) -> std::io::Result<std::fs::File> {
     open(true)
 }
 
+/// Opens `p` to read if it's a regular file (a link to one is followed),
+/// with what was opened; Ok(None) when something else is there (a pipe, a
+/// device, a folder), which is never opened: its type is looked at first.
+/// git's files (folders.rs) and comet's settings files are read so, and
+/// neither a pipe nor a device put there can hold the reader up.
+pub fn open_regular(p: &Path) -> std::io::Result<Option<(std::fs::File, std::fs::Metadata)>> {
+    if !std::fs::metadata(p)?.is_file() {
+        return Ok(None);
+    }
+    open_checked(p)
+}
+
+/// open_regular's open: a pipe swapped in after the look could still be
+/// what's opened, so the open doesn't wait (O_NONBLOCK) and what was opened
+/// is looked at again.
+fn open_checked(p: &Path) -> std::io::Result<Option<(std::fs::File, std::fs::Metadata)>> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let f = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(p)?;
+    let m = f.metadata()?;
+    Ok(m.is_file().then_some((f, m)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_regular_file_is_opened_to_read_and_nothing_waits() {
+        use std::io::Read;
+        let d = crate::temp::TempDir::new("regular");
+        let file = d.path().join("file");
+        std::fs::write(&file, "text").unwrap();
+        let link = d.path().join("link");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        for p in [&file, &link] {
+            let (mut f, m) = open_regular(p).unwrap().expect("a regular file, a link to one followed");
+            let mut s = String::new();
+            f.read_to_string(&mut s).unwrap();
+            assert_eq!((s.as_str(), m.len()), ("text", 4));
+        }
+        // Nothing there, or a link to nothing: not found.
+        let gone = d.path().join("gone");
+        std::os::unix::fs::symlink(d.path().join("nowhere"), &gone).unwrap();
+        for p in [d.path().join("missing"), gone] {
+            assert_eq!(open_regular(&p).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        }
+        // A folder and a device: there, not regular.
+        assert!(open_regular(d.path()).unwrap().is_none());
+        assert!(open_regular(Path::new("/dev/null")).unwrap().is_none());
+        // A pipe nobody writes: refused by its look, and by the open's own
+        // check when it's swapped in after the look; neither waits.
+        let pipe = d.path().join("pipe");
+        assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&pipe).status().unwrap().success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let q = pipe.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send((open_regular(&q).map(|o| o.is_none()).ok(), open_checked(&q).map(|o| o.is_none()).ok()));
+        });
+        let said = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("no wait on a pipe");
+        assert_eq!(said, (Some(true), Some(true)), "a pipe is no regular file");
+    }
 
     #[test]
     fn this_process_is_there_and_a_finished_one_isnt() {

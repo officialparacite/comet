@@ -18,7 +18,7 @@
 //! names it, `$COMET_SLOW_FOLDER_MS` says how long.
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
@@ -100,22 +100,11 @@ const PACKED: u64 = 64 << 20;
 /// A line of packed-refs: an id and a ref's name.
 const LINE: u64 = 4096;
 
-// open(2)'s O_NONBLOCK: a pipe opened so doesn't wait for a writer.
-#[cfg(target_os = "macos")]
-const O_NONBLOCK: i32 = 0x0004;
-#[cfg(target_os = "linux")]
-const O_NONBLOCK: i32 = 0o4000;
-
-/// A git file opened to read, if it's a regular file (a link followed). A
-/// pipe or a device is never opened: its type is looked at first; and as
-/// it could be swapped in meanwhile, the open doesn't wait (O_NONBLOCK) and
-/// what was opened is looked at again.
+/// A git file opened to read, if it's a regular file (sys.rs
+/// `open_regular`: a link followed; a pipe or a device is never opened,
+/// and nothing waits on one swapped in meanwhile).
 fn open_regular(path: &Path) -> Option<std::fs::File> {
-    if !std::fs::metadata(path).ok()?.is_file() {
-        return None;
-    }
-    let f = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(path).ok()?;
-    f.metadata().ok()?.is_file().then_some(f)
+    crate::sys::open_regular(path).ok().flatten().map(|(f, _)| f)
 }
 
 /// At most `most` bytes from the start of a git file (None: it isn't a
