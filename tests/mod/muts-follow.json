@@ -1,0 +1,116 @@
+[
+ [
+  "comment only (must survive)",
+  "canvas.js",
+  "// (Follow: the layer glides to the view's new place.)",
+  "// (Follow: the layer glides to the view's new place.) (a comment)"
+ ],
+ [
+  "F1 the dead zone the whole canvas",
+  "canvas.js",
+  "export const FOLLOW_ZONE = 0.5,",
+  "export const FOLLOW_ZONE = 1,"
+ ],
+ [
+  "F2 the dead zone in layout px",
+  "canvas.js",
+  "sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;",
+  "sx = (c.x - this.v.x), sy = (c.y - this.v.y);"
+ ],
+ [
+  "F3 no lead: switches at once",
+  "canvas.js",
+  "if (now - this.lead.since < FOLLOW_LEAD_MS) return cur;",
+  "if (now - this.lead.since < 0) return cur;"
+ ],
+ [
+  "F4 never switches",
+  "canvas.js",
+  "    if (!cur || best === cur.id) { this.aim = best; this.lead = null; return live.find(c => c.id === best); }",
+  "    if (best === cur?.id) { this.lead = null; return cur; }\n    if (!cur) { this.aim = best; return live.find(c => c.id === best); }\n    return cur;"
+ ],
+ [
+  "F5 the pick ignored",
+  "canvas.js",
+  "    if (pc) { this.lead = null; return pc; }",
+  "    if (pc && false) { this.lead = null; return pc; }"
+ ],
+ [
+  "F6 an ended one kept",
+  "canvas.js",
+  "    const live = on.filter(c => c.running);",
+  "    const live = on;"
+ ],
+ [
+  "F7 a drag keeps follow",
+  "canvas.js",
+  "d.moving = true; this.setFollow(false, cx, \"drag\");",
+  "d.moving = true;"
+ ],
+ [
+  "F8 a scroll keeps follow",
+  "canvas.js",
+  "    if (dx || dy) this.setFollow(false, cx, \"scroll\");\n",
+  ""
+ ],
+ [
+  "F9 springs while zooming",
+  "canvas.js",
+  "  glides() { return this.followOn && !this.zooming && !this.drag?.moving; }",
+  "  glides() { return this.followOn && !this.drag?.moving; }"
+ ],
+ [
+  "F10 springs always",
+  "canvas.js",
+  "  glides() { return this.followOn && !this.zooming && !this.drag?.moving; }",
+  "  glides() { return !this.drag?.moving; }"
+ ],
+ [
+  "F11 follow not kept",
+  "canvas.js",
+  "    const f = this.followOn ? { follow: true } : {};",
+  "    const f = {};"
+ ],
+ [
+  "F12 follow not read back",
+  "canvas.js",
+  "      const f = s?.follow === true;",
+  "      const f = false;"
+ ],
+ [
+  "F13 no chase on a layout",
+  "canvas.js",
+  "    return this.chase(cx) || moved;",
+  "    return moved;"
+ ],
+ [
+  "F14 the first move without springs at rest",
+  "canvas.js",
+  "    if (on && cx?.timer) cx.timer.after(FOLLOW_START_MS, cx => { if (!this.m.closed) this.chase(cx); });",
+  "    if (on) this.chase(cx);"
+ ],
+ [
+  "F15 the crosshair never lit",
+  "draw.js",
+  "  add(btn(\"top-follow\", side).bg(T.follow ? alpha(CYAN, 0.14) : CLEAR)",
+  "  add(btn(\"top-follow\", side).bg(CLEAR)"
+ ],
+ [
+  "F16 F not in the table",
+  "keys.js",
+  "  { keys: [\"F\"], does: \"follow\",",
+  "  { keys: [\"shift-f\"], does: \"follow\","
+ ],
+ [
+  "F17 a box's pick moves the view while following",
+  "main.js",
+  "(it.kind === \"circle\" || !this.canvas.followOn)",
+  "true"
+ ],
+ [
+  "F18 the ranking ignored (first drawn)",
+  "canvas.js",
+  "const best = ranked(live.map(c => c.pr ?? { id: c.id, running: true }), this.m.filters?.settings?.rank === \"recent\" ? \"recent\" : \"busiest\")[0].id;",
+  "const best = live[0].id;"
+ ]
+]

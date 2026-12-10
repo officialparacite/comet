@@ -5697,7 +5697,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.equal(cv.aim, RUSTC, "cargo the busiest again: rustc kept for now");
   await push(undefined, 1600); await push(undefined, 1600);
   assert.equal(cv.aim, CARGO, "back to cargo once it has led 3 s");
-  await push((_p, P) => { const c = P("cargo"); c.running = false; c.ended = FAM.at + 900; });
+  await push((_p, P) => { const c = P("cargo"); c.running = false; c.ended = m.now() - 200; });
+  assert(cOf(CARGO) && !cOf(CARGO).running, "(cargo ended, still on the map)");
   assert(cv.aim && cv.aim !== CARGO && cOf(cv.aim)?.running, `cargo ended: the next at once (${cv.aim})`);
   await push();
   // Zooming keeps it: a pinch, ⌘ and the wheel, + - 0. Springs off while it zooms, back once it settles.
@@ -5735,10 +5736,18 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w.click("top-follow");
   await F();
   assert(!cv.followOn && text(w.byId("hint-text")).startsWith("Follow is off ("), "F again: off");
-  // j k while following: a box's pick leaves the view to the follow.
-  await F(); await w.frame(600); v0 = { ...cv.v };
-  await w.key("j"); await w.key("j");
-  assert(m.sel?.startsWith("file:") && cv.v.x === v0.x && cv.v.y === v0.y, "j while following: the box is picked, the view stays on the comet");
+  // j k while following: a box's pick leaves the view to the follow (else the view would go to the box and back).
+  await F(); await w.key("escape"); await w.key("escape"); await w.frame(600);
+  assert(!m.sel && cv.aim, "(no pick: the busiest followed)");
+  await put(cv.aim, 0.6, 0.4, 3); await w.frame(600); v0 = { ...cv.v };
+  const r0 = { x0: cv.v.x, y0: cv.v.y, x1: cv.v.x + cv.w / cv.v.z, y1: cv.v.y + cv.h / cv.v.z };
+  const far = m.L.order.find(b => b.kind === "file" && (b.x > r0.x1 || b.x + b.w < r0.x0 || b.y > r0.y1 || b.y + b.h < r0.y0));
+  assert(far, "(a box out of view)");
+  // (As j picks: select with reveal, main.js step.)
+  S.call(w.root, "event", cx => m.select(far.id, cx, { reveal: true })); await w.frame();
+  assert(m.sel === far.id && cv.v.x === v0.x && cv.v.y === v0.y, "j while following: the box is picked, the view stays on the comet");
+  await w.key("j");
+  assert(m.sel?.startsWith("file:") && cv.v.x === v0.x && cv.v.y === v0.y, "and j itself");
   noErrors(w);
   // Kept per space: a copy with follow kept starts following, its crosshair lit; a fitted view keeps {follow: true} alone.
   {
