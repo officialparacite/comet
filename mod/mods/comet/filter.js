@@ -151,7 +151,7 @@ export class Filters {
     return s === null ? "never" : s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
   }
   typingWords() {
-    if (this.bad()) return `Not a pattern yet: ${this.find} \u00b7 the map keeps the last good one${this.good ? ` (${this.good})` : ""}`;
+    if (this.bad()) return `Not a pattern yet: ${this.find} \u00b7 ${pattern(this.find).error} \u00b7 the map keeps the last good one${this.good ? ` (${this.good})` : ""}`;
     const n = this.last?.matches;
     return `Searching names and command lines (no capital: any case)${this.find && n != null ? `: ${n} ${n === 1 ? "process matches" : "processes match"}` : ""} \u00b7 esc or \u23ce leaves the bar, the search kept`;
   }

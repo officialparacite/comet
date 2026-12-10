@@ -5449,6 +5449,145 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   noErrors(w3);
   pass("the filters (filter.js): A the whole space or the touched view (whole: true kept only while on); { } from all to one fewer than drawn, down to 1, up to 20 then all; f typing (j too), an invalid pattern keeping the last good one, Esc keeps, Esc again clears, written as the bar is left; e's menu (j k, Enter alone and again all, Space adds or removes, Esc); restored from comet.place; the settings read after the first next and on a newer comet.settings.at, the defaults from an older engine");
 }
+// ---- the search bar's matcher (rx.js; the comets pass, part RX): JS's regex syntax matched in linear time (no
+// ---- pattern can freeze Herdr), its refusals in words, smart case, each text's answer kept, a kept pattern too ----
+{
+  const { view: V, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const yes = (p, t) => { const r = V.pattern(p); assert(r.ok, `${p}: ${r.error}`); return r.re.test(t); };
+  // Each supported piece, with JS's meaning.
+  for (const [p, t, want] of [
+    ["cargo", "cargo test", true], ["carg0", "cargo", false], ["a.c", "abc", true], ["a.c", "a\nc", false], ["a.c", "a\rc", false], ["a.c", "a\u2028c", false],
+    ["[abc]x", "bx", true], ["[a-c]x", "dx", false], ["[^a-c]x", "dx", true], ["[^a-c]x", "cx", false], ["[\\d_]+$", "v_12", true], ["[\\]]", "]", true], ["[a\\-z]", "-", true],
+    ["[-a]", "-", true], ["[a-]", "-", true], ["[^]", "\n", true], ["[]", "a", false], ["[\\b]", "\b", true], ["[.]", "a", false],
+    ["\\d+", "v12", true], ["\\d", "v", false], ["\\D", "1", false], ["\\w+", "_x", true], ["\\W", "abc", false], ["\\s", "a\tb", true], ["\\s", "a\u00a0b", true], ["\\S", "  ", false],
+    ["a\\.b", "a.b", true], ["a\\.b", "axb", false], ["\\\\", "a\\b", true], ["\\/x", "/x", true], ["\\t", "a\tb", true], ["\\n", "a\nb", true], ["\\r", "a\rb", true],
+    ["\\x41", "A", true], ["\\u00e9", "\u00e9", true], ["\\0", "a\0", true], ["\\f\\v", "\f\v", true],
+    ["^ab", "abc", true], ["^ab", "cab", false], ["ab$", "cab", true], ["ab$", "abc", false], ["^$", "", true], ["^a$", "b\na", false],
+    ["\\bfoo\\b", "a foo b", true], ["\\bfoo\\b", "afoob", false], ["\\Bfoo", "afoo", true], ["\\Bfoo", "a foo", false],
+    ["(ab)+c", "xababc", true], ["(?:ab)+c", "xac", false], ["(?<n>ab){2}", "abab", true], ["a|b", "b", true], ["(a|bc)d", "bcd", true], ["x(a|)y", "xy", true],
+    ["a*b", "b", true], ["a+b", "b", false], ["a?b", "ab", true], ["a{2}", "xay", false], ["a{2}", "xaay", true], ["a{2,}", "aaaa", true], ["a{2,3}b", "aab", true], ["^a{2,3}$", "aaaa", false],
+    ["a*?b", "aab", true], ["a+?b", "b", false], ["a??b", "b", true], ["a{2}?b", "aab", true], ["a{2,}?$", "aaa", true],
+    ["a{", "a{", true], ["}x", "}x", true], ["]", "]", true], ["a{1,x}", "a{1,x}", true], ["(a*)*b", "aab", true], ["(|a)+$", "x", true],
+    ["^a{2,3}$", "aaa", true], ["^(ab)+c$", "ababc", true], ["[zb]", "b", true], ["^\\w$", "_", true], ["x\\s", "x\u00a0", true],
+    // (Any case as JS's i flag: a non-ASCII letter never as an ASCII one; final sigma as sigma, in a class too.)
+    ["s", "\u017f", false], ["k", "\u212a", false], ["\u03c3", "\u03c2", true], ["[\u03c2]", "\u03c3", true], ["\u00e9", "\u00c9", true],
+  ]) {
+    assert.equal(yes(p, t), want, `${JSON.stringify(p)} on ${JSON.stringify(t)}`);
+    assert.equal(new RegExp(p, V.pattern(p).re.ignoreCase ? "i" : "").test(t), want, `(JS agrees: ${JSON.stringify(p)})`);
+  }
+  // Refused, each in words the hint bar shows.
+  for (const [p, words] of [["(a)\\1", "comet's search has no backreferences"], ["(?<n>a)\\k<n>", "comet's search has no backreferences"],
+    ["a(?=b)", "comet's search has no lookahead or lookbehind"], ["a(?!b)", "comet's search has no lookahead or lookbehind"],
+    ["(?<=a)b", "comet's search has no lookahead or lookbehind"], ["(?<!a)b", "comet's search has no lookahead or lookbehind"],
+    ["a{101}", "comet's search counts up to 100"], ["a{2,101}", "comet's search counts up to 100"], ["a{101,}", "comet's search counts up to 100"],
+    ["x".repeat(201), "comet's search takes up to 200 characters"], ["(\\S{100}){100}", "comet's search: too many repeats in one pattern"],
+    ["\\p{L}", "comet's search doesn't know \\p"], ["\\cJ", "comet's search doesn't know \\c"], ["(?i:a)", "comet's search doesn't know (?i"], ["\\00", "comet's search has no octal escapes"],
+    ["\\x4", "\\x takes two hex digits"], ["\\u12g4", "\\u takes four hex digits"], ["[\\d-z]", "a range in [ ] goes between two characters"],
+    ["(", "a ( without its )"], ["a)", "a ) without its ("], ["[a", "a [ without its ]"], ["a\\", "a \\ at the end"], ["*a", "nothing to repeat"], ["a**", "nothing to repeat"],
+    ["^*", "nothing to repeat"], ["\\b+", "nothing to repeat"], ["a{2}{3}", "nothing to repeat"], ["[z-a]", "a range out of order: z-a"], ["a{3,1}", "a count out of order: {3,1}"],
+    ["(?<1>a)", "a group's name: a letter, then letters or digits, then >"], ["(?<n>a)(?<n>b)", "the group name n twice"]])
+    assert.deepEqual(V.pattern(p), { ok: false, re: null, error: words }, JSON.stringify(p));
+  assert(V.pattern("x".repeat(200)).ok && V.pattern("a{100}").ok && V.pattern("a{0,100}").ok, "200 characters and a count of 100 are fine");
+  // Smart case: a capital written as itself makes it exact; escapes (\S \W \D \B) don't, non-ASCII capitals do.
+  assert.equal(V.pattern("\\S+test").re.test("cargo unitTest"), true, "\\S+test: any case (the S is an escape's)");
+  for (const p of ["\\S+test", "\\Wx", "\\Dx", "\\Bx", "\\x41"]) assert.equal(V.pattern(p).re.ignoreCase, true, `${p}: any case`);
+  assert.equal(V.pattern("Test").re.test("cargo test"), false, "Test: exactly");
+  assert.deepEqual([V.pattern("Ünit").re.ignoreCase, V.pattern("Ünit").re.test("cargo ünit"), V.pattern("ünit").re.test("cargo ÜNIT")], [false, false, true], "Ünit exactly; ünit any case");
+  assert.deepEqual([V.pattern("[A-Z]x").re.ignoreCase, V.pattern("[a-z]x").re.test("Ax")], [false, true], "a capital in a class counts; [a-z] takes A any case");
+  assert.equal(V.pattern("\u{10400}x").re.ignoreCase, false, "a capital outside the BMP (a surrogate pair) counts");
+  // The differential test: seeded random patterns of the supported pieces, each on seeded random texts, any case and
+  // exactly: every answer JS's RegExp's.
+  const SEED = 20261210;
+  let seed = SEED;
+  const R = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = a => a[Math.floor(R() * a.length)];
+  const LITS = ["a", "a", "b", "c", "A", "B", "k", "s", "i", "0", "1", " ", "-", "_", ",", "\u00e9", "\u00c9", "\u03c3", "{", "}", "]"];
+  const ESCS = ["\\.", "\\-", "\\\\", "\\/", "\\(", "\\)", "\\[", "\\]", "\\{", "\\}", "\\*", "\\+", "\\?", "\\|", "\\^", "\\$", "\\t", "\\n", "\\x41", "\\x61", "\\u00e9", "\\u00c9", "\\u03a3"];
+  const SETS = ["\\d", "\\D", "\\w", "\\W", "\\s", "\\S", "."];
+  const ITEMS = ["a", "b", "A", "k", "S", "0", "_", " ", "\u00e9", "\u03c3", "\\d", "\\w", "\\s", "\\S", "\\W", "\\D", "\\]", "\\-", "\\\\", "\\b", ".", "a-c", "A-C", "0-9", "x-z", "\\x41-\\x43", "\u00e0-\u00ff", "^", "\u03c2"];
+  const QS = ["*", "+", "?", "{2}", "{0,2}", "{1,}", "{2,3}", "{0}", "{1}"];
+  const TEXT = ["a", "a", "a", "b", "b", "c", "A", "B", "C", "k", "K", "\u212a", "s", "S", "\u017f", "i", "I", "\u0130", "\u0131", "0", "1", " ", " ", "\t", "\n", "-", "_", ".", ",",
+    "\u00e9", "\u00c9", "\u03c3", "\u03c2", "\u03a3", "\u00df", "{", "}", "]", "/", "\\", "x"];
+  let names = 0;
+  const cls = () => { const k = 1 + Math.floor(R() * 3); let s = R() < 0.3 ? "[^" : "["; for (let j = 0; j < k; j++) s += pick(ITEMS); return s + (R() < 0.15 ? "-" : "") + "]"; };
+  const term = d => {
+    const r = R();
+    let a, q = true;
+    if (r < 0.34) a = pick(LITS); else if (r < 0.44) a = pick(ESCS); else if (r < 0.57) a = pick(SETS); else if (r < 0.7) a = cls();
+    else if (r < 0.8 || d <= 0) { a = pick(["^", "$", "\\b", "\\B"]); q = false; }
+    else a = pick(["(", "(?:", `(?<g${names++}>`]) + alt(d - 1) + ")";
+    return a + (q && R() < 0.35 ? pick(QS) + (R() < 0.25 ? "?" : "") : "");
+  };
+  const cat = d => { let s = ""; for (let j = Math.floor(R() * 5); j > 0; j--) s += term(d); return s; };
+  function alt(d) { let s = cat(d); while (R() < 0.2) s += "|" + cat(d); return s; }
+  let patterns = 0, checked = 0, matched = 0;
+  for (let n = 0; n < 400; n++) {
+    names = 0;
+    const p = alt(2);
+    const texts = Array.from({ length: 50 }, () => { let t = ""; for (let j = Math.floor(R() * 25); j > 0; j--) t += pick(TEXT); return t; });
+    for (const fold of [false, true]) {
+      let js = null, mine = null;
+      try { js = new RegExp(p, fold ? "i" : ""); } catch { js = null; }
+      try { mine = X.compile(p, fold); } catch { mine = null; }
+      assert.equal(mine === null, js === null, `(seed ${SEED}, pattern ${n}) ${JSON.stringify(p)} fold ${fold}: refused by one of them only`);
+      if (!js) continue;
+      for (const t of texts) {
+        const want = js.test(t);
+        assert.equal(mine.test(t), want, `(seed ${SEED}, pattern ${n}) ${JSON.stringify(p)}${fold ? " any case" : ""} on ${JSON.stringify(t)}`);
+        checked++; if (want) matched++;
+      }
+    }
+    patterns++;
+  }
+  assert(checked >= 30000 && matched > checked * 0.1 && matched < checked * 0.9, `(the test means something: ${matched} of ${checked} answers yes)`);
+  // In linear time: the patterns that make JS backtrack, each in a few ms (a short one first: JS's own takes seconds).
+  const ms = (p, t) => { const re = V.pattern(p).re, t0 = performance.now(); const v = re.test(t); return [v, performance.now() - t0]; };
+  // (Each text holds the letters the pattern needs, so the states are stepped over all of it, not skipped.)
+  { const [v, took] = ms("(\\S+\\s*)+X", "X" + "a".repeat(26) + "!"); assert(!v && took < 50, `(\\S+\\s*)+X on 26 characters: ${took.toFixed(1)} ms`); }
+  const a2000 = "a".repeat(2000), times = {};
+  for (const [p, t, want] of [["(\\S+\\s*)+X", "X" + a2000 + "!", false], ["(a+)+b", "b" + a2000 + "!", false], ["(a|a)*b", a2000 + "b", true],
+    [".*a.*b.*c", "ab".repeat(1000), false], ["\\S*\\S*\\S*X", a2000 + "X", true]]) {
+    const [v, took] = ms(p, t);
+    times[p] = Number(took.toFixed(2));
+    assert(v === want && took < 100, `${p} on 2,000 characters: ${v}, ${took.toFixed(1)} ms`);
+  }
+  // A text without the letters the pattern needs in a row isn't stepped through (the bar's plain words cost nothing).
+  { const re = V.pattern("ca.go\\sbuild").re; assert.deepEqual([re.need, re.run("x".repeat(5000)), re.run("CARGO BUILD")], ["build", false, true], "build needed; found any case"); }
+  // Each text's answer kept while the pattern stays (a new picture only matches new processes), at most CACHE.
+  {
+    const re = V.pattern("ca.go\\s").re, run = re.run.bind(re);
+    let runs = 0;
+    re.run = t => { runs++; return run(t); };
+    assert.deepEqual([re.test("cargo test"), re.test("cargo test"), re.test("nvim"), runs], [true, true, false, 2], "the same text answered once");
+    assert.equal(V.pattern("ca.go\\s").re, re, "the same pattern: the same matcher, its answers with it");
+    for (let j = 0; j < X.CACHE + 10; j++) re.test(`t${j}`);
+    assert.equal(re.seen.size, X.CACHE, "no more than CACHE kept");
+    assert.notEqual(V.pattern("ca.go\\S").re.seen, re.seen, "another pattern starts afresh");
+  }
+  pass(`the search bar's matcher (rx.js): every supported piece as JS has it, each refusal in its words, smart case on literal capitals only (non-ASCII too), the differential test (seed ${SEED}: ${patterns} patterns, ${checked} answers, ${matched} yes, as JS's), in linear time (ms on 2,000 characters: ${JSON.stringify(times)}), each text's answer kept`);
+}
+{
+  // A pattern kept in comet.place comes back through the same matcher: one that backtracks for ages in JS's own takes
+  // no time on a long command line; a refused one is kept as text, no filter, the hint bar saying why.
+  const P = JSON.parse(JSON.stringify(CAT));
+  const pr = JSON.parse(JSON.stringify(P.procs.find(p => p.name === "cat") ?? P.procs[0]));
+  P.procs.push({ ...pr, id: "999@1", pid: 999, name: "rustc", argv: ["rustc", "a".repeat(2000) + "!"], parent: null });
+  const t0 = performance.now();
+  const w = await world({ pics: [P], shared: { [`comet.place.${RIFT}`]: { whole: true, find: "(\\S+\\s*)+X" } } });
+  await w.frame(); await w.frame(10);
+  const F = w.monitor().filters;
+  assert.deepEqual([F.find, F.good, F.bad(), F.last?.matches, F.last?.procs.has("999@1")], ["(\\S+\\s*)+X", "(\\S+\\s*)+X", false, 1, false],
+    "restored and matched: ld's command line (it has an X), not the long one");
+  assert(performance.now() - t0 < 5000, `(in ${(performance.now() - t0).toFixed(0)} ms)`);
+  const w2 = await world({ pics: [CAT], shared: { [`comet.place.${RIFT}`]: { whole: true, find: "(cargo)\\1" } } });
+  await w2.frame();
+  const F2 = w2.monitor().filters;
+  assert.deepEqual([F2.find, F2.good, F2.bad(), F2.last?.matches ?? null], ["(cargo)\\1", "", true, null], "a refused one: kept as text, no filter");
+  await w2.key("f", { key_char: "f" });
+  assert.equal(text(w2.byId("hint-text")), "Not a pattern yet: (cargo)\\1 \u00b7 comet's search has no backreferences \u00b7 the map keeps the last good one", "the hint bar says why");
+  noErrors(w); noErrors(w2);
+  pass("the search bar's matcher for a pattern kept in comet.place: one that backtracks in JS's own on a 2,000-character command line, restored and matched at once; a refused one kept as text with no filter, the hint bar saying why");
+}
 {
   // The top bar's filters (draw.js filterEls): the magnifier, the field, the match count, red while invalid; the kind
   // chips (a click alone, again all, ⌘-click adds or removes); e's menu under them; the whole-space button; in a narrow

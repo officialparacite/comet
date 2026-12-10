@@ -1,7 +1,8 @@
 // The visible set (contract.md, "the comets pass", Dec 10 2026 ~03:45): which comets and boxes the map draws,
 // worked out from the picture and the owner's filters, once per picture (never in render). layout.js lays out
 // what it says (layout(pic, {visible})). Plain math: no Herdr calls, so node runs it as it is.
-// - The search bar: a regex over each process's name and its command line, smart case (no capital: any case).
+// - The search bar: a pattern over each process's name and its command line (rx.js: JS's regex syntax, matched in
+//   linear time), smart case (no capital written as itself: any case).
 // - The kind chips: read, written, new, deleted. Only those kinds lit, trails only through them, and the
 //   processes that did none of them hidden.
 // - The comet count: the N first by the `rank` setting (busiest over the last 10 s, running ones first; or the most
@@ -19,6 +20,8 @@
 // all); lit: Set of paths lit (null: all); fade: Map path → life left (0..1); own: Map circle id → {count, paths};
 // packed; matches: how many processes the search bar matches (null: no search) }.
 
+import { search } from "./rx.js";
+
 // The kind chips, in the top bar's order: the box's `did` (new over written over read), and deleted (`gone`).
 export const KINDS = ["read", "write", "new", "gone"];
 export const KIND_WORDS = { read: "read", write: "written", new: "new", gone: "deleted" };
@@ -27,12 +30,10 @@ export const DEFAULTS = { trail_style: "lines", box_life_s: 60, places: "fixed",
 // Busiest: touches over the last BUSY_S seconds of `last30` (one-second buckets, oldest first).
 export const BUSY_S = 10;
 
-// The search bar's text as a pattern: {ok, re} (re null: no text); an invalid one {ok: false, error}.
-export function pattern(text) {
-  const t = String(text ?? "");
-  if (!t) return { ok: true, re: null };
-  try { return { ok: true, re: new RegExp(t, /[A-Z]/.test(t) ? "" : "i") }; } catch (err) { return { ok: false, re: null, error: String(err?.message ?? err) }; }
-}
+// The search bar's text as a pattern: {ok, re} (re null: no text); an invalid or refused one {ok: false, error}, the
+// error the hint bar's words. rx.js matches in time linear in the text (JS's RegExp backtracks: a pattern could freeze
+// Herdr), each text's answer kept while the pattern stays.
+export const pattern = text => search(text);
 // A process's command line, as the search bar reads it.
 export const cmdline = pr => Array.isArray(pr?.argv) ? pr.argv.join(" ") : "";
 export const matches = (re, pr) => !re || re.test(String(pr?.name ?? "")) || re.test(cmdline(pr));

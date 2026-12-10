@@ -60,6 +60,7 @@ export async function loadMod() {
     hues: await import(pathToFileURL(join(out, "hues.mjs")).href),
     comets: await import(pathToFileURL(join(out, "comets.mjs")).href),
     view: await import(pathToFileURL(join(out, "view.mjs")).href),
+    rx: await import(pathToFileURL(join(out, "rx.mjs")).href),
   };
   return loaded;
 }
