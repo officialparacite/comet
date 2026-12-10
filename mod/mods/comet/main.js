@@ -1766,16 +1766,23 @@ export class Monitor {
   // against (null: not held).
   placeHeld() { return this.pinned() ? null : this.placeV ?? null; }
   // (FK) The pointer off the Inspector (at the next frame: a move from one of its parts to another keeps the hold): the
-  // hold goes, the Inspector where the grid has it in the view now.
+  // hold goes, the Inspector gliding to where the grid has it in the view now (placeGo).
   placeLet(cx) {
     if (!this.placeV) return;
     const token = this.placeLetT = {};
-    cx?.timer?.after(FRAME_MS, cx => {
-      if (this.placeLetT !== token || this.closed || !this.placeV) return;
-      if (this.place || this.hovers.some(h => String(h.el).startsWith("insp-"))) return;
-      this.placeV = null;
-      this.canvas.redraw({ canvas: true }, cx);
-    });
+    cx?.timer?.after(FRAME_MS, cx => this.placeGo(token, null, null, cx));
+  }
+  // (FK) The hold going: the view it's held against eased to the view now over PLACE_LET_MS, a step a frame (the lines with
+  // it, as W1 steps a glide), so the Inspector glides onto its place on the grid; at once with Slide the view off. The
+  // pointer back on the Inspector meanwhile: it stops where it is, held there.
+  placeGo(token, t0, from, cx) {
+    if (this.placeLetT !== token || this.closed || !this.placeV) return;
+    if (this.place || this.hovers.some(h => String(h.el).startsWith("insp-"))) return;
+    const now = Date.now(), v = this.canvas.v, a = from ?? { ...this.placeV }, start = t0 ?? now;
+    const k = this.canvas.slides() ? Math.min(1, (now - start) / PLACE_LET_MS) : 1, e = k * k * (3 - 2 * k);
+    this.placeV = k >= 1 ? null : { x: a.x + (v.x - a.x) * e, y: a.y + (v.y - a.y) * e, z: a.z + (v.z - a.z) * e };
+    this.canvas.redraw({ canvas: true }, cx);
+    if (this.placeV) cx?.timer?.after(FRAME_MS, cx => this.placeGo(token, start, a, cx));
   }
   // (IG1) Its default size on the grid: its width as pinned, GRID_H of Fit's room's height (so Fit holds it beside the map).
   gridDef(v) { return { w: this.panelDef(v).w, h: Math.max(1, Math.round(GRID_H * (v.h - 2 * FIT_IN - CTRL_H))) }; }
@@ -2154,6 +2161,8 @@ export const INSP_H_LEAST = LIST_TOP + 3 * LIST_STEP - 2 * U + 14 * U + 1.5 * U;
 export const ROW_NAMES = 30;
 // (F3) How long the pointer rests on an Inspector row naming a place before the map brings that place into view.
 export const PLACE_DWELL_MS = 250;
+// (FK) How long the Inspector on the grid takes to glide onto its place once a row's place lets it go (main.js placeGo).
+export const PLACE_LET_MS = 280;
 // (UX1) How long it rests on a comet-list row before the map shows all its process's places; how many it outlines at most.
 export const SPREAD_DWELL_MS = 250, SPREAD_MOST = 200;
 // (H2) How long a part the pointer left still names what it named (main.js pointed()): a frame or so for the canvas to

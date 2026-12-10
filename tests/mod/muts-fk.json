@@ -6,9 +6,14 @@
  ["FK4 never held for a row's place", "main.js", "  placeHeld() { return this.pinned() ? null : this.placeV ?? null; }", "  placeHeld() { return null; }"],
  ["FK6 held after the view stays put (the place in view already)", "main.js", "        if (!this.canvas.bringIn(it, cx)) this.placeV = before;", "        this.canvas.bringIn(it, cx);"],
  ["FK7 held only from the second row on (the first bring not held)", "main.js", "        if (!this.pinned()) this.placeV ??= was;\n", "        const first = !this.placeV;\n"],
- ["FK8 never let go off the Inspector", "main.js", "      if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;\n      this.placeV = null;", "      if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;"],
- ["FK9 let go on a part of the Inspector that names no place", "main.js", "      if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;", "      if (this.place) return;"],
  ["FK10 let go at once, row to row too", "main.js", "    if (!on && String(el).startsWith(\"insp-\")) this.placeLet(cx);", "    if (!on && String(el).startsWith(\"insp-\")) { this.placeV = null; this.placeLet(cx); }"],
  ["FK11 a written place keeps the hold", "main.js", "  writeInsp(v) { this.placeV = null; this.kept = v;", "  writeInsp(v) { this.kept = v;"],
- ["FK13 the hold never read for the Inspector's place", "main.js", "? cv.back?.v ?? cv.v : this.placeHeld(); }", "? cv.back?.v ?? cv.v : null; }"]
+ ["FK13 the hold never read for the Inspector's place", "main.js", "? cv.back?.v ?? cv.v : this.placeHeld(); }", "? cv.back?.v ?? cv.v : null; }"],
+ ["FK8 never let go off the Inspector", "main.js", "    cx?.timer?.after(FRAME_MS, cx => this.placeGo(token, null, null, cx));", ""],
+ ["FK9 let go on a part of the Inspector that names no place", "main.js", "    if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;", "    if (this.place) return;"],
+ ["FK14 let go with a jump (no glide)", "main.js", "    const k = this.canvas.slides() ? Math.min(1, (now - start) / PLACE_LET_MS) : 1, e", "    const k = 1, e"],
+ ["FK15 Slide the view off still glides", "main.js", "    const k = this.canvas.slides() ? Math.min(1, (now - start) / PLACE_LET_MS) : 1, e", "    const k = Math.min(1, (now - start) / PLACE_LET_MS), e"],
+ ["FK16 the glide never ends", "main.js", "    this.placeV = k >= 1 ? null :", "    this.placeV = k > 1 ? null :"],
+ ["FK17 the pointer back mid-glide doesn't stop it", "main.js", "    if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;\n    const now", "    const now"],
+ ["FK18 the glide eased from the view now (a jump to the end at once)", "main.js", "const now = Date.now(), v = this.canvas.v, a = from ?? { ...this.placeV }, start", "const now = Date.now(), v = this.canvas.v, a = from ?? { ...this.canvas.v }, start"]
 ]
