@@ -302,7 +302,7 @@
  [
   "a picture always redraws the top bar",
   "main.js",
-  "top: !before || topKey(before) !== topKey(pic),",
+  "top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== bar,",
   "top: true,"
  ],
  [

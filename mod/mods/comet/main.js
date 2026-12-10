@@ -374,6 +374,9 @@ export class Monitor {
     // (The Try switches, comet.try: one reader, comets.js tries, for the drawing and the visible set alike.)
     const T = tries(shared("comet.try"));
     this.T = T;
+    // ((Merge 6) What the top bar draws of the filters, before: a picture can change it (the match count; since RX3 a
+    // pass going on or done, or a pattern refused), and the bar is drawn again then.)
+    const bar = JSON.stringify(this.filters.bar());
     try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), tries: T, visible: this.filters.visible(pic, base, T) }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
@@ -388,7 +391,7 @@ export class Monitor {
     // (M2) The space's monitor closed elsewhere (space.open false); the folder shown gone; the folders to unfold.
     this.nav.checkOpen(pic, cx);
     this.nav.took(L, cx);
-    this.refresh({ top: !before || topKey(before) !== topKey(pic), map: true, insp: true, hint: true }, cx);
+    this.refresh({ top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== bar, map: true, insp: true, hint: true }, cx);
   }
   fail(a, cx) {
     // (What the map and the hint line say: the code, and the engine's words, which can change under one code.)
@@ -475,6 +478,8 @@ export class Monitor {
     if (what.hint) this.showHint(true);
     else if (this.hovers.length !== n) this.showHint(false);
     if (what.map || what.insp) this.keepFading(cx);
+    // (RX3) A search pass unfinished: it goes on a frame later.
+    this.filters.goOn(cx);
   }
   // (M2) The map's fixed parts, redrawn only when what they show can have changed: the strip "elsewhere"
   // while a folder is shown (and once as it goes), the nesting's control when its numbers or its eye change.
@@ -1118,6 +1123,8 @@ export class Monitor {
     if (this.menu) return line({ text: this.menu.kind === "mark" ? "Mark a space: comet shows it" : "Dock where?", click: `j k  move  \u00b7  \u23ce  pick  \u00b7  esc  close` }, keys);
     if (this.state === "none") return line({ text: `No space is marked: press ${this.k("markList")} or click the chip at the top left to pick the space comet shows`, click: null }, keys);
     if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
+    // (RX3) A search pass going on over several ticks: said till it's done.
+    if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
     if (this.lag) return line({ text: this.lag, click: null }, keys);
     return line(null, keys);

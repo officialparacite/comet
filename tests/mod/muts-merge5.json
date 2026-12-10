@@ -14,13 +14,13 @@
  [
   "W2 the fallback taken from any set, not the last one (merge 5)",
   "filter.js",
-  "this.good = d && d.set === this.last && d.find !== this.good && pattern(d.find).ok ? d.find : \"\";",
-  "this.good = d && d.find !== this.good && pattern(d.find).ok ? d.find : \"\";"
+  "return d && d.set === this.last && d.find !== this.good && pattern(d.find).ok ? d.find : \"\";",
+  "return d && d.find !== this.good && pattern(d.find).ok ? d.find : \"\";"
  ],
  [
   "W3 comet.place keeps the bar's text, the refused one too (merge 5)",
   "filter.js",
-  "...(this.good ? { find: this.good } : {})",
+  "...(this.good && pattern(this.good).ok ? { find: this.good } : {})",
   "...(this.find ? { find: this.find } : {})"
  ],
  [
@@ -32,8 +32,8 @@
  [
   "W5 the fallback is no search even with a last good one (merge 5)",
   "filter.js",
-  "        const d = this.drawn;\n        this.good = d && d.set",
-  "        const d = null;\n        this.good = d && d.set"
+  "    const d = this.drawn;\n    return d && d.set",
+  "    const d = null;\n    return d && d.set"
  ],
  [
   "W6 a kept search's field never gives way in a pane (merge 5)",

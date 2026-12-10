@@ -8,11 +8,15 @@
 // No element is built here: draw.js draws, main.js wires it.
 import { shared } from "herdr";
 import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS } from "./view.js";
-import { TooSlow } from "./rx.js";
+import { TooSlow, Unfinished } from "./rx.js";
 import { placeKey } from "./nav.js";
 
 // The comet count's steps: 1 up to MAX_COUNT, then all (null).
 export const MAX_COUNT = 20;
+// (RX3) An unfinished pass goes on a frame later (GO_ON_MS), GO_ON_PASSES times at most (then the pattern is refused as
+// too slow: a picture whose texts the answers kept can't all hold never finishes).
+export const GO_ON_MS = 16;
+export const GO_ON_PASSES = 64;
 // Shared: ms of the last settings change (contract.md).
 export const SETTINGS_AT = "comet.settings.at";
 // Shared: the Try switches (contract.md, Dec 10 ~04:40): {arcs, wrappers, family, rest, own, sizes}, a missing key on
@@ -32,6 +36,9 @@ export class Filters {
     this.menu = null;
     this.settings = { ...DEFAULTS };
     this.last = null;
+    // (RX3) The pass going on over several ticks: {find, space, passes}, null when none; whether its timer waits.
+    this.going = null;
+    this.ticking = false;
   }
   // (Fix 2) The mark moved (main.js follow()): the search, the kinds, the comet count, the whole view, the typing and
   // the kinds' menu back to their defaults, before restore() brings the new space's own back (restore() only sets
@@ -56,7 +63,7 @@ export class Filters {
   }
   // What comet.place keeps of them: only what isn't the default.
   place() {
-    return { ...(this.whole ? { whole: true } : {}), ...(this.good ? { find: this.good } : {}), ...(this.kinds ? { kinds: [...this.kinds] } : {}),
+    return { ...(this.whole ? { whole: true } : {}), ...(this.good && pattern(this.good).ok ? { find: this.good } : {}), ...(this.kinds ? { kinds: [...this.kinds] } : {}),
       ...(this.count !== null ? { count: this.count } : {}) };
   }
   bad() { return !pattern(this.find).ok; }
@@ -77,21 +84,57 @@ export class Filters {
   // slow for these command lines (rx.js keeps that: the bar red, the reason on the hint line, never kept in
   // comet.place), and the pass made again with the pattern the last visible set was made with (none once that set
   // has gone, as after a moved mark), else with no search.
+  // (RX3) Only a text past the budget alone refuses the pattern: a pass past it after other texts is unfinished, the
+  // map keeping the set it had (none drawn yet: no search meanwhile) and the pass going on a frame later (goOn()), the
+  // answers so far kept. A good pattern another copy refused since (rx.js keeps refusals for every copy) is refused
+  // here too.
   visible(pic, now, T) {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
+    const set = find => visibleSet(pic, { now, find, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
+      whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null });
     for (;;) {
-      pattern(this.good).re?.pass();
+      const p = pattern(this.good);
+      if (this.good && !p.ok) { this.good = this.fallback(); continue; }
+      p.re?.pass();
       try {
-        this.last = visibleSet(pic, { now, find: this.good, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
-          whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null });
+        this.last = set(this.good);
         this.drawn = { set: this.last, find: this.good };
+        this.going = null;
         return this.last;
       } catch (err) {
+        if (err instanceof Unfinished && this.good) {
+          const space = this.m.space?.id ?? null, g = this.going, passes = g && g.find === this.good && g.space === space ? g.passes + 1 : 1;
+          if (passes > GO_ON_PASSES) { p.re.refuse(); this.good = this.fallback(); continue; }
+          this.going = { find: this.good, space, passes };
+          if (!this.last || this.drawn?.set !== this.last) { this.last = set(""); this.drawn = { set: this.last, find: "" }; }
+          return this.last;
+        }
         if (!(err instanceof TooSlow) || !this.good) throw err;
-        const d = this.drawn;
-        this.good = d && d.set === this.last && d.find !== this.good && pattern(d.find).ok ? d.find : "";
+        this.good = this.fallback();
       }
     }
+  }
+  // The pattern to fall back on: the last visible set's, while that set is still the one drawn (none once it has gone).
+  fallback() {
+    const d = this.drawn;
+    return d && d.set === this.last && d.find !== this.good && pattern(d.find).ok ? d.find : "";
+  }
+  // (RX3) An unfinished pass: one timer at a time, a frame later (main.js refresh() asks after every refresh).
+  goOn(cx) {
+    if (!this.going || this.ticking || this.m.closed) return;
+    this.ticking = true;
+    cx.timer.after(GO_ON_MS, cx => this.tick(cx));
+  }
+  // The pass goes on (no shared state written): not once the pattern changed or the mark moved, nor while the monitor
+  // is off screen (a picture or coming back goes on), nor once it's closed.
+  tick(cx) {
+    this.ticking = false;
+    const g = this.going, m = this.m;
+    if (!g || m.closed || !m.pic) return;
+    if (g.find !== this.good || g.space !== (m.space?.id ?? null)) { this.going = null; return; }
+    if (m.offScreen()) return;
+    m.relayout();
+    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
   }
   // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state
   // redraws every mod.)
@@ -160,7 +203,10 @@ export class Filters {
   }
   shows(kind) { return !this.kinds || this.kinds.includes(kind); }
   // ---- what the top bar draws of them (draw.js filterEls), and the hint line's words for their parts.
-  bar() { return { find: this.find, bad: this.bad(), typing: this.typing, matches: this.last?.matches ?? null, kinds: this.kinds, whole: this.whole }; }
+  // (RX3) The match count waits while a pass goes on.
+  bar() { return { find: this.find, bad: this.bad(), typing: this.typing, matches: this.going ? null : this.last?.matches ?? null, kinds: this.kinds, whole: this.whole }; }
+  // (RX3) The hint line's words while a pass goes on.
+  goingWords() { return `Still searching the command lines for ${this.good}\u2026`; }
   lifeWords() {
     const s = this.settings.box_life_s;
     return s === null ? "never" : s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
@@ -169,6 +215,7 @@ export class Filters {
     const p = pattern(this.find);
     if (p.slow) return `Too slow: ${this.find} \u00b7 ${p.error} \u00b7 ${this.good ? `the map keeps the last good one (${this.good})` : "the map shows every process"}`;
     if (this.bad()) return `Not a pattern yet: ${this.find} \u00b7 ${pattern(this.find).error} \u00b7 the map keeps the last good one${this.good ? ` (${this.good})` : ""}`;
+    if (this.going) return `${this.goingWords()} \u00b7 esc or \u23ce leaves the bar, the search kept`;
     const n = this.last?.matches;
     return `Searching names and command lines (no capital: any case)${this.find && n != null ? `: ${n} ${n === 1 ? "process matches" : "processes match"}` : ""} \u00b7 esc or \u23ce leaves the bar, the search kept`;
   }
