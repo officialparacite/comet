@@ -5566,7 +5566,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     let W = await settingsWin(w);
     const amber = w.mod.look.AMBER;
     const lit = () => W.t.all.filter(n => /^settings-preset-/.test(S.idOf(n) ?? "") && !/-(delete|save|name.*)$/.test(S.idOf(n)) && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
-    assert.deepEqual(w.h.files.filter(f => f[0] === "read").map(f => f[1]), [`${home}/.config/comet/presets.json`], "presets.json read as the window opens");
+    assert.deepEqual((w.h.files ?? []).filter(f => f[0] === "read").map(f => f[1]), [`${home}/.config/comet/presets.json`], "presets.json read as the window opens");
     // Calm, then a change of its own (packed places): custom; saved as "Mine".
     await W.click("settings-preset-calm");
     await W.click("settings-section-map");
