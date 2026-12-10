@@ -11202,16 +11202,29 @@ const fp1Lines = (w, what) => {
   }
   // The least and the most, inside the view.
   const B = m.panelBounds(m.viewWH()), inside = P => P.x >= -1e-6 && P.y >= -1e-6 && P.x + P.w <= cv.w + 1e-6 && P.y + P.h <= cv.h + 1e-6;
-  await put(); await fp1Grip(w, "br", -5000, -5000);
-  assert(fp1Rect(m.panelAt(), 400, 200, L.INSP_LEAST, w.mod.main.INSP_H_LEAST), `the least: ${JSON.stringify(m.panelAt())}`);
+  await put(); w.h.sharedWrites = []; await fp1Grip(w, "br", -5000, -5000);
+  const lw = w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").at(-1)?.[1];
+  assert(fp1Rect(m.panelAt(), 400, 200, L.INSP_LEAST, w.mod.main.INSP_H_LEAST) && lw && lw.w === Math.round(L.INSP_LEAST) && lw.h === Math.round(w.mod.main.INSP_H_LEAST), `the least, drawn and written: ${JSON.stringify(m.panelAt())} ${JSON.stringify(lw)}`);
   await put(); await fp1Grip(w, "tl", 5000, 5000);
   assert(near(m.panelAt().w, L.INSP_LEAST, 0.6) && near(m.panelAt().h, w.mod.main.INSP_H_LEAST, 0.6) && near(m.panelAt().x + m.panelAt().w, 800, 0.6), "the least from the top left: its right and bottom stay");
-  await put(); await fp1Grip(w, "br", 5000, 5000);
+  await put(); w.h.sharedWrites = []; await fp1Grip(w, "br", 5000, 5000);
   let P = m.panelAt();
-  assert(inside(P) && near(P.w, Math.min(B.whi, cv.w - 400), 0.6) && near(P.y + P.h, cv.h, 0.6), `the most: ${JSON.stringify(P)} (60% of the window, the view's edge)`);
+  const mw = w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").at(-1)?.[1];
+  assert(inside(P) && near(P.w, Math.min(B.whi, cv.w - 400), 0.6) && near(P.y + P.h, cv.h, 0.6) && mw && near(mw.w, Math.min(B.whi, cv.w - 400), 1) && near(mw.h, cv.h - 200, 1),
+    `the most, drawn and written: ${JSON.stringify(P)} ${JSON.stringify(mw)} (60% of the window, the view's edge)`);
   await put(); await fp1Grip(w, "tl", -5000, -5000);
   P = m.panelAt();
   assert(inside(P) && near(P.y, 0, 0.6) && near(P.x + P.w, 800, 0.6) && near(P.w, Math.min(B.whi, 800), 0.6), `the most from the top left, inside the view: ${JSON.stringify(P)}`);
+  // Past the view's corner during a drag: drawn inside it as it goes.
+  await put();
+  w.fire(w.byId("insp-grip:move"), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
+  await w.frame();
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 + 5000, y: 500 - 5000 }, pressed_button: "left", modifiers: {} });
+  await w.frame(20);
+  const dn = w.byId("comet-insp");
+  assert(m.edge && near(opv(dn, "left") + opv(dn, "w"), cv.w, 0.6) && near(opv(dn, "top"), 0, 0.6), `dragged past the top right corner: drawn inside the view as it goes (${opv(dn, "left")}, ${opv(dn, "top")})`);
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 5900, y: -4500 } });
+  await w.frame(20);
   // A drag: drawn at most once a frame, nothing shared written and nothing laid out till the release, then one write.
   await put();
   let lays = 0, drawn = 0;

@@ -30,12 +30,6 @@
   "if (kind.includes(\"r\")) w = clamp(start.w + dx, 1,"
  ],
  [
-  "P5 a move not kept inside the view",
-  "panel.js",
-  "x: clamp(start.x + dx, 0, Math.max(0, vw - start.w))",
-  "x: start.x + dx"
- ],
- [
   "P6 the bottom edge past the view",
   "panel.js",
   "h = clamp(start.h + dy, b.hlo, Math.max(b.hlo, Math.min(b.hhi, vh - y)));",

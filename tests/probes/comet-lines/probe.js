@@ -27,6 +27,8 @@ const round = v => Math.round(v * 100) / 100;
 const act = { hover() {}, press() {}, pick() {} };
 // The monitor's parts at this window (main.js inspW, the layout form): the Inspector's width, the map's area.
 const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 2 * EDGE - GAP - INSP, AREA_H = WIN_H - TOP_H - HINT_H - 2 * GAP;
+// ((FP1) The map the whole width, the Inspector floating over its right side: P0; a drag's copy in mon.edge.r.)
+const CV_W = WIN_W - 2 * EDGE, P0 = { x: CV_W - INSP, y: 0, w: INSP, h: AREA_H };
 const [picName, zoomName, topName] = CASE.split(":");
 const TEXT = JSON.stringify(PICS[picName]);
 const nav = { nest: 3, nestNow: () => 3, nestMax: () => 4 };
@@ -35,12 +37,13 @@ const mon = { act, space: { id: "probe" }, zoom: 1, platform: "macos", sel: null
   find: () => null, say() {}, hover() {}, press() {}, claim() {}, clear() {}, pick() {}, relayout() {}, refresh() {}, fixedParts() {},
   paneInsp: () => false, paneInspW: () => 0, k: () => "", winW: WIN_W, inspNow: true, inspShown: () => true, listHot: () => null,
   // ((U1, U2) The layout's lines' layer, no row's names, the Inspector at full height.)
-  linesAt: () => ({ over: false, ox: EDGE, oy: GAP }), rowNames: () => null, overMap: () => false, inspH: () => AREA_H };
+  linesAt: () => ({ over: true, ox: 0, oy: 0 }), rowNames: () => null, overMap: () => true, inspH: () => AREA_H,
+  panelAt: () => mon.edge?.r ?? P0, panelRect: () => mon.edge?.r ?? P0, layArea: () => ({ w: MAP_W, h: AREA_H }) };
 for (const k of ["linePlan", "drawLines"]) mon[k] = Monitor.prototype[k];
 // ((U1) Its width as main.js inspW gives it with no width dragged: INSP.)
 mon.inspW = () => INSP;
 const cv = new Canvas(mon);
-cv.w = MAP_W;
+cv.w = CV_W;
 cv.h = AREA_H;
 mon.canvas = cv;
 
@@ -65,7 +68,7 @@ export default class Probe extends View {
         if (c) L.circles.push({ ...c, id, x: c.x + (k % 7) * 9, y: c.y + (k % 5) * 9 });
       }
     }
-    D.list = listWindow(D.procs.length, listBoxH(AREA_H), topName === "scroll" ? 4000 : Number(topName ?? 0) || 0);
+    D.list = listWindow(D.procs.length, listBoxH(AREA_H), topName === "scroll" ? 4000 : topName === "drag" ? 0 : Number(topName ?? 0) || 0);
     mon.D = D;
     this.D = D;
     const least = fn => round(Math.min(...Array.from({ length: N }, () => time(fn)[0])));
@@ -79,12 +82,19 @@ export default class Probe extends View {
     const plan = mon.linesDrawn ?? [];
     // ((U2) During a scroll: each step's list and lines, the most and the mean.)
     let steps = null;
+    // ((FP1) During a drag of its title: each step's lines and (a resize) its rows, at a new place, the most and the mean.)
+    if (topName === "drag") {
+      const ms = [];
+      for (let k = 1; k <= 10; k++) { mon.edge = { r: { ...P0, x: P0.x - 40 * k, w: P0.w - 4 * k } }; ms.push(time(() => { inspector(D, act, mon.edge.r.w); mon.drawLines(null); })[0]); }
+      mon.edge = null;
+      steps = { most: round(Math.max(...ms)), mean: round(ms.reduce((a, b) => a + b, 0) / ms.length) };
+    }
     if (topName === "scroll") {
       const ms = [];
       for (let k = 1; k <= 10; k++) { D.list = listWindow(D.procs.length, D.list.h, D.list.top + LIST_STEP); ms.push(time(() => { inspector(D, act, INSP); mon.drawLines(null); })[0]); }
       steps = { most: round(Math.max(...ms)), mean: round(ms.reduce((a, b) => a + b, 0) / ms.length) };
     }
     throw new Error("PROBE " + JSON.stringify({ case: CASE, zoom: round(cv.v.z * 1000) / 1000, rows: D.list.to - D.list.from, top: D.list.top, comets: D.procs.length,
-      lines: plan.length, out: plan.filter(l => l.out).length, render: { list: round(list), lines: round(lines), both: round(both) }, ...(steps ? { scroll: steps } : {}), init_min: this.init_min }));
+      lines: plan.length, out: plan.filter(l => l.out).length, render: { list: round(list), lines: round(lines), both: round(both) }, ...(steps ? { [topName]: steps } : {}), init_min: this.init_min }));
   }
 }
