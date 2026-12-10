@@ -177,7 +177,7 @@
   "N29 the goal the bar",
   "layout.js",
   "    it.goal = h > 0 ? Math.min(it.bar,",
-  "    it.goal = h > 0 ? it.bar : Math.min(it.bar,"
+  "    it.goal = h > 0 ? it.bar + 0 * Math.min(it.bar,"
  ],
  [
   "N30 a folder's goal its own",
