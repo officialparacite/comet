@@ -309,7 +309,7 @@ export class Canvas {
   // (LAG) A wheel or pinch step to view V (from the view the frame's steps make: this.ahead), kept in range and on the map.
   step(v, cx) {
     const L = this.m.L;
-    this.ahead = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
+    this.ahead = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.seen(), this.h)) }, L, this.seen(), this.h);
     this.stepAt = Date.now();
     this.pace(cx);
   }
@@ -382,9 +382,9 @@ export class Canvas {
       this.fresh = true;
     }
     if (this.fitted && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5)) this.fresh = true;
-    const fits = this.fresh && this.w > 0 && this.h > 0;
-    if (fits) { this.v = fitView(L, this.w, this.h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, this.w, this.h); }
-    this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
+    const fits = this.fresh && this.w > 0 && this.h > 0, W = this.seen();
+    if (fits) { this.v = fitView(L, W, this.h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, W, this.h); }
+    this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, W, this.h)) }, L, W, this.h);
     // (Once a layout, not on each pick: where its parts are, and their colors.)
     if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }
     const moved = this.v.x !== before.x || this.v.y !== before.y || this.v.z !== before.z;
@@ -417,9 +417,9 @@ export class Canvas {
     if (shape && this.m.pic) { this.m.relayout(); this.m.refresh({ map: true }, cx); return; }
     const L = this.m.L;
     if (L) {
-      const z = this.v.z;
-      if (this.fresh || this.fitted) { this.v = fitView(L, w, h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, w, h); }
-      this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, w, h)) }, L, w, h);
+      const z = this.v.z, W = this.seen();
+      if (this.fresh || this.fitted) { this.v = fitView(L, W, h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, W, h); }
+      this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, W, h)) }, L, W, h);
       if (this.v.z !== z && cx?.timer) { this.zooming = true; this.settle(cx); }
       this.region = regionOf(this.v, w, h, this.zooming ? 0 : MARGIN);
     }
@@ -457,7 +457,7 @@ export class Canvas {
     const L = this.m.L;
     // (A step of the view made now wins over one kept for the frame's end.)
     this.ahead = null;
-    const n = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
+    const n = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.seen(), this.h)) }, L, this.seen(), this.h);
     const zoomed = n.z !== this.v.z, moved = zoomed || n.x !== this.v.x || n.y !== this.v.y;
     if (!moved) return false;
     this.v = n;
@@ -518,33 +518,33 @@ export class Canvas {
   reset() { this.store = null; this.saved = null; this.fitted = null; this.forgot = false; this.root = undefined; this.fresh = false; this.hot = null; this.index = null;
     // (Follow is the new space's own: read with its view at its first layout.)
     this.followOn = false; this.aim = null; this.lead = null; this.keptZ = null; }
-  zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.w, this.h)), p.x, p.y), cx); }
+  zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.seen(), this.h)), p.x, p.y), cx); }
   // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
-  // middle of the canvas; at the end of the range, said on the hint line.
+  // middle of the canvas ((F3) of the part in view: seen()); at the end of the range, said on the hint line.
   zoomBy(dir, cx) {
     const L = this.m.L;
     if (!L || !(this.w > 0)) return false;
-    const z = this.v.z, lo = zMin(L, this.w, this.h), next = clampZ(dir > 0 ? z * STEP : z / STEP, lo);
+    const z = this.v.z, W = this.seen(), lo = zMin(L, W, this.h), next = clampZ(dir > 0 ? z * STEP : z / STEP, lo);
     if (Math.abs(next - z) < 1e-9) {
       this.m.say(dir > 0 ? `The map is at ${pct(z)}: it zooms in no further` : `The map is at ${pct(z)}: it zooms out no further`, cx);
       return false;
     }
-    const r = rectOf(this.m.find(this.m.sel)), mid = { x: this.w / 2, y: this.h / 2 };
+    const r = rectOf(this.m.find(this.m.sel)), mid = { x: W / 2, y: this.h / 2 };
     const at = r ? { x: (r.x + r.w / 2 - this.v.x) * z, y: (r.y + r.h / 2 - this.v.y) * z } : null;
-    return this.zoomAt(next, at && at.x >= 0 && at.y >= 0 && at.x <= this.w && at.y <= this.h ? at : mid, cx);
+    return this.zoomAt(next, at && at.x >= 0 && at.y >= 0 && at.x <= W && at.y <= this.h ? at : mid, cx);
   }
-  // 0 (and the control's Fit): the whole map in view, at most 100%.
+  // 0 (and the control's Fit): the whole map in view ((F3) in the part a pane's Inspector leaves: seen()), at most 100%.
   fit(cx) {
     const L = this.m.L;
     if (!L || !(this.w > 0)) return false;
-    const moved = this.set(fitView(L, this.w, this.h), cx);
+    const moved = this.set(fitView(L, this.seen(), this.h), cx);
     this.fitted = { w: L.w, h: L.h };
     return moved;
   }
   // The picked part IT brought into view when it would leave it (j k, [ ], a).
   follow(it, cx) {
     const r = rectOf(it);
-    return r && this.w > 0 ? this.set(followView(this.v, r, this.w, this.h), cx) : false;
+    return r && this.w > 0 ? this.set(followView(this.v, r, this.seen(), this.h), cx) : false;
   }
   // (Follow) F and the crosshair: on or off (WHY: "drag" or "scroll" when the owner's own move turned it off), kept with
   // the view; turned on, the layer's springs come first and the first move FOLLOW_START_MS later.
@@ -588,7 +588,7 @@ export class Canvas {
     if (!this.followOn || !L || !(this.w > 0) || !(this.h > 0)) return false;
     const c = this.aimAt(L, Date.now());
     if (!c) return false;
-    const z = this.v.z, W = Math.max(1, this.w - this.inspCut()), H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;
+    const z = this.v.z, W = this.seen(), H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;
     const lo = (1 - FOLLOW_ZONE) / 2, hi = (1 + FOLLOW_ZONE) / 2;
     if (sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;
     return this.set({ x: c.x - W / 2 / z, y: c.y - H / 2 / z, z }, cx);
@@ -683,7 +683,7 @@ export class Canvas {
     const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);
     return p.x >= NEST_IN && p.x <= NEST_IN + nw && p.y >= this.h - NEST_IN - NEST_H && p.y <= this.h - NEST_IN;
   }
-  inInsp(p) { return Boolean(this.m.paneInsp?.()) && p.x >= this.w - (this.m.paneInspW?.() ?? 0); }
+  inInsp(p) { const cut = this.inspCut(); return cut > 0 && p.x >= this.w - cut; }
   // The corner controls drawn now (corners()): the nesting's only under a map.
   // (While a pane's Inspector shows over the map's right side, they share what it leaves: the zoom control moves to
   // its left, and both go where it leaves too little; Herdr would hand a click on the Inspector to a control under it.)
@@ -693,6 +693,19 @@ export class Canvas {
   }
   // How much of the canvas's right side a pane's Inspector covers (0 while it doesn't show).
   inspCut() { return this.m.paneInsp?.() ? Math.min(this.w, this.m.paneInspW?.() ?? 0) : 0; }
+  // (F3) How wide the part of the map in view is: the canvas less what a pane's Inspector covers of it at its width now
+  // (dragged or not). Fit, the least zoom, + and - around the middle, a pick's and j/k's focus, follow's middle and
+  // what's kept of the map in view use it; what's drawn (the region) is still the whole canvas.
+  seen() { return Math.max(1, this.w - this.inspCut()); }
+  // (F3) What a pane's Inspector covers of the map changed (it came or went, its edge was let go): the view stays where it
+  // is (a click that brings the Inspector moves nothing) but on the map in the part in view, and the comet followed comes
+  // back to that part's middle.
+  cutMoved(cx) {
+    const L = this.m.L;
+    if (!L || !(this.w > 0 && this.h > 0)) return false;
+    const moved = this.set(this.v, cx);
+    return this.chase(cx) || moved;
+  }
   controlW() { const z = this.corners().zoom; return z ? ZOOM_W[z] : 0; }
   countShows() { const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null; return countFits(this.w - this.inspCut(), this.corners(), n); }
 
@@ -717,8 +730,8 @@ export class Canvas {
     // (LAG: from the view this frame's steps make, applied at most once a frame: step.)
     const base = this.ahead ?? this.v;
     if (this.m.platform === "macos" ? mods.platform || mods.alt : mods.control) {
-      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM))), p = at ?? { x: this.w / 2, y: this.h / 2 };
-      this.step(zoomAround(base, clampZ(base.z * f, zMin(this.m.L, this.w, this.h)), p.x, p.y), cx);
+      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM))), p = at ?? { x: this.seen() / 2, y: this.h / 2 };
+      this.step(zoomAround(base, clampZ(base.z * f, zMin(this.m.L, this.seen(), this.h)), p.x, p.y), cx);
       return;
     }
     let dx = num(d.x), dy = num(d.y);
@@ -733,8 +746,8 @@ export class Canvas {
     if (at && this.inInsp(at)) return;
     cx.stop_propagation();
     if (!this.m.L || !(this.w > 0)) return;
-    const base = this.ahead ?? this.v, p = at ?? { x: this.w / 2, y: this.h / 2 };
-    this.step(zoomAround(base, clampZ(base.z * (1 + num(e?.delta)), zMin(this.m.L, this.w, this.h)), p.x, p.y), cx);
+    const base = this.ahead ?? this.v, p = at ?? { x: this.seen() / 2, y: this.h / 2 };
+    this.step(zoomAround(base, clampZ(base.z * (1 + num(e?.delta)), zMin(this.m.L, this.seen(), this.h)), p.x, p.y), cx);
   }
   // A press on the map: the keyboard, and the window's moves followed from now (the canvas drawn again with
   // its window observers) in case it's a drag.

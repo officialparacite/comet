@@ -9566,4 +9566,72 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass(`(U1b) a refusal's reason by fit: without it from 900 px while it leaves no room for the words about the map, with it from ${Object.entries(seen).map(([k, v]) => `${v} px (${k})`).join(", ")}; the line never cuts them; a pane and the layout at 1,000 px draw them whole`);
 }
 
+// ---- (F3) focus around the Inspector (the owner: "say if I make my inpector panel bigger and even if it's in the center, I
+// ---- think the inpector is covering it so the focus is not as good as I want it to be"): where a pane's Inspector comes
+// ---- over the map, what centers the view or keeps something in view uses the part left of it, at its width now (260 px,
+// ---- its default, 60%): Fit, + and - around the middle, a pick's focus, a comet-list row's click, follow's middle and
+// ---- glide target, the corner controls.
+{
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const at = iw => world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { shown: true, ...(iw === null ? {} : { w: iw }) } } });
+  const said = [];
+  for (const iw of [260, null, 5000]) {
+    const w = await at(iw), m = w.monitor(), cv = m.canvas, K = w.mod.canvas, LK = w.mod.look;
+    await w.frame();
+    const L = m.L, cut = cv.inspCut(), W = cv.w - cut, name = iw === 260 ? "260 px" : iw === null ? "its default" : "60%";
+    const want = iw === 260 ? 260 : iw === null ? Math.min(LK.INSP_W, m.mapW) : Math.min(m.winW * 0.6, m.mapW);
+    assert(m.paneInsp() && near(cut, want, 0.5) && W > 100, `${name}: the Inspector over the map, ${want} px (${cut} of ${cv.w})`);
+    const run = f => { S.call(w.root, "event", f); return w.frame(); };
+    // Fit: the whole map in the part left of the Inspector, in its middle.
+    await run(cx => cv.fit(cx));
+    let v = cv.v;
+    const mid = (L.w / 2 - v.x) * v.z;
+    assert(near(mid, W / 2, 0.5) && (L.w - v.x) * v.z <= W + 0.5 && near(v.z, K.fitZ(L, W, cv.h), 1e-9), `${name}: Fit, the map in the middle of the part left of the Inspector (${mid} of ${W}, ${v.z})`);
+    // + and -, nothing picked: around that part's middle.
+    const c0 = { x: v.x + W / 2 / v.z, y: v.y + cv.h / 2 / v.z }, z0 = v.z;
+    await run(cx => cv.zoomBy(1, cx));
+    v = cv.v;
+    assert(v.z > z0 && near(v.x + W / 2 / v.z, c0.x, 1e-6) && near(v.y + cv.h / 2 / v.z, c0.y, 1e-6), `${name}: + zooms around that part's middle`);
+    await run(cx => cv.zoomBy(-1, cx));
+    v = cv.v;
+    assert(near(v.x + W / 2 / v.z, c0.x, 1e-6), `${name}: - too`);
+    // A pick under the Inspector: brought into the part left of it (j, k, [ ], a, a click on a found one).
+    await run(cx => cv.zoomBy(1, cx));
+    const far = [...L.order].filter(b => !b.strip && b.kind !== "else" && b.kind !== "frame").sort((a, b) => (b.x + b.w) - (a.x + a.w))[0], r = K.rectOf(far);
+    await run(cx => cv.set({ x: r.x + r.w / 2 - (W + cut / 2) / cv.v.z, y: r.y + r.h / 2 - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    assert((r.x - cv.v.x) * cv.v.z > W, `${name}: (${far.id} under the Inspector)`);
+    await run(cx => m.select(far.id, cx, { reveal: true }));
+    const right = (r.x + r.w - cv.v.x) * cv.v.z;
+    assert(m.sel === far.id && right <= W + 1e-6 && (r.x - cv.v.x) * cv.v.z >= 0, `${name}: the pick brought into the part left of the Inspector (its right edge at ${right} of ${W})`);
+    await run(cx => m.select(null, cx));
+    // A comet-list row's click: its comet brought into that part.
+    const rows = w.ids(x => x.startsWith("insp-proc:")), cs = L.circles.filter(c => rows.includes(`insp-proc:${c.id}`) && !c.dim && Number.isFinite(c.x));
+    const c = cs.sort((a, b) => b.x - a.x)[0], cr = K.rectOf(m.find(`circle:${c.id}`));
+    await run(cx => cv.set({ x: cr.x + cr.w / 2 - (W + cut / 2) / cv.v.z, y: cr.y + cr.h / 2 - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    assert((cr.x - cv.v.x) * cv.v.z > W, `${name}: (${c.name}'s head under the Inspector)`);
+    await w.click(`insp-proc:${c.id}`);
+    const cRight = (cr.x + cr.w - cv.v.x) * cv.v.z;
+    assert(m.sel === `circle:${c.id}` && cRight <= W + 1e-6 && (cr.x - cv.v.x) * cv.v.z >= 0, `${name}: a comet-list row's click brings its comet into the part left of the Inspector (${cRight} of ${W})`);
+    // Follow: the comet followed (the picked one) kept in that part's middle zone, its glide to that part's middle.
+    await run(cx => cv.set({ x: c.x - (W + cut / 2) / cv.v.z, y: c.y - cv.h / 2 / cv.v.z, z: cv.v.z }, cx));
+    await run(cx => cv.setFollow(true, cx));
+    await w.frame(200);
+    const hx = (c.x - cv.v.x) * cv.v.z, hy = (c.y - cv.v.y) * cv.v.z;
+    assert(cv.followOn && near(hx, W / 2, 0.5) && near(hy, cv.h / 2, 0.5), `${name}: follow brings its comet to the middle of the part left of the Inspector (${hx} of ${W})`);
+    // Inside that part's middle zone, it stays; past it, though still left of the Inspector, it moves.
+    const hi = (1 + K.FOLLOW_ZONE) / 2 * W;
+    await run(cx => cv.set({ x: c.x - (hi - 4) / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+    assert(!cv.chase(null), `${name}: inside the middle zone of that part (${hi - 4} < ${hi}): no move`);
+    await run(cx => cv.set({ x: c.x - (hi + 4) / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+    assert(hi + 4 < W && cv.chase(null) && near((c.x - cv.v.x) * cv.v.z, W / 2, 0.5), `${name}: past it (${hi + 4} > ${hi}, left of the Inspector at ${W}): back to its middle`);
+    // The corner controls left of it.
+    assert(near(opv(w.byId("map-zoom"), "right"), 12 * U + cut, 1e-6), `${name}: the zoom control left of the Inspector`);
+    said.push(`${name} ${Math.round(cut)} px`);
+    noErrors(w);
+  }
+  pass(`(F3) focus around the Inspector: a pane's Inspector over the map (${said.join(", ")}): Fit, + and - around the middle, a pick and a comet-list row's click brought into view, follow's middle zone and glide target, and the corner controls use the part of the map left of it at its width now`);
+}
+
 console.log(`\n${passed} sections passed`);

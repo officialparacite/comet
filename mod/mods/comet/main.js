@@ -513,6 +513,8 @@ export class Monitor {
         // (The corner controls share what the Inspector leaves of the map: canvas.js corners().)
         this.canvas.redraw({ canvas: true }, cx);
         this.fixedParts();
+        // ((F3) And what centers the view: a fitted view fits that part again, the comet followed back to its middle.)
+        this.canvas.cutMoved(cx);
       }
     }
     // (A2b) The lines from the comet list: with the map and with the Inspector's rows; a row under the pointer gone, its
@@ -720,7 +722,8 @@ export class Monitor {
     // (A2b) A pick from the Inspector's lists: Esc goes back to the list.
     this.fromList = it.from === "list" ? id : null;
     if (n === 2 && isFile(found)) { this.select(id, cx); this.edit(cx); return; }
-    if (this.sel === id) this.refresh({ insp: true }, cx); else this.select(id, cx);
+    // ((F3) A row of the Inspector's lists: what it names brought into the part of the map in view, as j and k do.)
+    if (this.sel === id) this.refresh({ insp: true }, cx); else this.select(id, cx, { reveal: it.from === "list" });
   }
   clear(cx) {
     this.note = null;
@@ -1274,8 +1277,9 @@ export class Monitor {
     setShared(`comet.insp.${this.form}`, w === null ? rest : { ...rest, w });
     this.over?.set_props({ key: this.pk });
     this.refresh({ top: true, insp: true }, cx);
-    // (A pane's corner controls share what its Inspector leaves of the map: canvas.js corners().)
-    if (this.paneInsp()) { this.canvas.redraw({ canvas: true }, cx); this.fixedParts(); }
+    // (A pane's corner controls share what its Inspector leaves of the map: canvas.js corners(); (F3) so does what
+    // centers the view: canvas.js seen().)
+    if (this.paneInsp()) { this.canvas.redraw({ canvas: true }, cx); this.fixedParts(); this.canvas.cutMoved(cx); }
   }
 
   sized(size, cx) {
