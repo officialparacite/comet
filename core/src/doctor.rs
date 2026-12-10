@@ -1104,7 +1104,10 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
 
     // The settings.
     let platform = if cfg!(target_os = "macos") { Platform::Mac } else { Platform::Linux };
-    out.push(match (Settings::load_or_default(&paths.settings(), platform), Always::load(&paths.always())) {
+    // As serve takes them: plain files of the owner's own, in a folder of
+    // the owner's own, that no one else can change.
+    let me = paths::current_uid();
+    out.push(match (Settings::load_owned(&paths.settings(), platform, me), Always::load_owned(&paths.always(), me)) {
         (Ok(s), Ok(a)) => check(
             "settings",
             true,
@@ -1116,7 +1119,10 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                 view_said(&s, &Settings::defaults(platform))
             ),
         ),
-        (Err(e), _) | (_, Err(e)) => check("settings", false, e.message),
+        (Err(e), _) | (_, Err(e)) => check("settings", false, match e.help {
+            Some(h) => format!("{}: {h}", e.message),
+            None => e.message,
+        }),
     });
     out
 }

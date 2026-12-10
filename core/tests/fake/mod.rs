@@ -410,10 +410,12 @@ pub fn said(o: &Output) -> String {
     format!("exit {:?}\n--- stdout\n{}\n--- stderr\n{}", o.status.code(), String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
 }
 
-/// Ctrl-C and Ctrl-\ reach what `c` runs as they reach what a terminal runs:
-/// SIGINT and SIGQUIT back to their default actions (tests started in the
-/// background, as `cargo test &` is, have both ignored, and a shell can't
-/// catch a signal that was ignored when it started).
+/// Ctrl-C, Ctrl-\ and a hang-up reach what `c` runs as they reach what a
+/// terminal runs: SIGINT, SIGQUIT and SIGHUP back to their default actions.
+/// Tests started in the background, as `cargo test &` is, have INT and QUIT
+/// ignored, and tests started under `nohup` (as detached runs are) have HUP
+/// ignored; a shell can't catch a signal that was ignored when it started,
+/// so the paste's `trap "exit 1" ... HUP` would then do nothing.
 pub fn with_ctrl_c(c: &mut Command) {
     extern "C" {
         fn signal(sig: i32, handler: usize) -> usize;
@@ -421,6 +423,7 @@ pub fn with_ctrl_c(c: &mut Command) {
     // SAFETY: signal(2) is async-signal-safe; 0 is SIG_DFL.
     unsafe {
         std::os::unix::process::CommandExt::pre_exec(c, || {
+            signal(1, 0);
             signal(2, 0);
             signal(3, 0);
             Ok(())

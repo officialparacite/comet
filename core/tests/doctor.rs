@@ -620,6 +620,40 @@ fn doctor_says_every_missing_piece() {
 }
 
 
+/// The settings check takes what serve takes (the fifth review's finding
+/// 3): comet's own folder (700) and files (600), and files others may only
+/// read; a file or folder other accounts can change fails, saying how to
+/// fix it.
+#[test]
+fn doctor_refuses_settings_other_accounts_can_change() {
+    let m = Mac::new();
+    bare_run(&m);
+    let config = m.home.join(".config/comet");
+    let (path, always) = (config.join("settings.json"), config.join("always.json"));
+    for words in [&["settings", "rank", "recent"][..], &["always", "sp1", "on"]] {
+        assert!(m.command(BIN).args(words).stdout(Stdio::null()).status().unwrap().success());
+    }
+    let mode = |p: &std::path::Path| std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(p).unwrap().permissions()) & 0o777;
+    assert_eq!((mode(&config), mode(&path), mode(&always)), (0o700, 0o600, 0o600), "as comet makes them");
+    let settings = |m: &Mac| get(&doctor(m, &["--quick"], &[]), "settings");
+    assert_eq!(settings(&m)["ok"], true);
+    fake::chmod(&path, 0o644);
+    fake::chmod(&config, 0o755);
+    assert_eq!(settings(&m)["ok"], true, "others may read them");
+    for (p, to, says) in [
+        (&path, 0o664, "settings.json can be changed by other accounts (mode 664): chmod 600 ~/.config/comet/settings.json"),
+        (&always, 0o666, "always.json can be changed by other accounts (mode 666): chmod 600 ~/.config/comet/always.json"),
+        (&config, 0o777, "comet's settings folder can be changed by other accounts (mode 777): chmod 700 ~/.config/comet"),
+    ] {
+        let was = mode(p);
+        fake::chmod(p, to);
+        let s = settings(&m);
+        assert_eq!((s["ok"].as_bool(), s["say"].as_str()), (Some(false), Some(says)));
+        fake::chmod(p, was);
+    }
+    assert_eq!(settings(&m)["ok"], true);
+}
+
 // ---------------------------------------------------------------- the parts together (the merge)
 
 /// A serve's status, asked on the owner's socket.

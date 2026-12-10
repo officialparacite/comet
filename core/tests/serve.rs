@@ -548,6 +548,103 @@ fn serve_reloads_its_settings() {
     assert!(f.stop().success());
 }
 
+/// Settings serve can't trust or can't read (the fifth review's findings 3
+/// and 5): a settings.json or always.json, or their folder, that other
+/// accounts can change, or a named pipe in a file's place, leave the last
+/// good settings in use, and status says why (with no path); a chmod that
+/// makes them the owner's alone again is taken; serve never waits on the
+/// pipe (status answers, TERM ends it). Others may read them.
+#[test]
+fn serve_takes_only_the_owners_own_plain_settings_files() {
+    let mut f = Fake::new("serve-owned");
+    let path = f.config.join("settings.json");
+    std::fs::write(&path, "{\"kinds\": [\"close\"]}\n").unwrap();
+    chmod(&path, 0o600);
+    f.start();
+    let on = |f: &Fake| f.status()["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "close").unwrap()["on"] == true;
+    let why = |f: &Fake, file: &str| f.status()[file].clone();
+    assert!(on(&f));
+    assert_eq!((why(&f, "settings_why"), why(&f, "always_why")), (Value::Null, Value::Null));
+    // Others can change it: the last settings stay, and status says why.
+    chmod(&path, 0o664);
+    std::fs::write(&path, "{\"kinds\": []}\n").unwrap();
+    wait_for("serve's refusal", Duration::from_secs(5), || why(&f, "settings_why") == "settings.json can be changed by other accounts (mode 664)");
+    assert!(on(&f), "the last good settings stay");
+    // Only others' reading: taken, on a chmod alone.
+    chmod(&path, 0o644);
+    wait_for("the file taken again", Duration::from_secs(5), || why(&f, "settings_why").is_null());
+    assert!(!on(&f));
+    // The folder open to others: the same, the file left as it is.
+    chmod(&f.config, 0o777);
+    std::fs::write(&path, "{\"kinds\": [\"close\"]}\n").unwrap();
+    wait_for("the folder refused", Duration::from_secs(5), || why(&f, "settings_why") == "comet's settings folder can be changed by other accounts (mode 777)");
+    assert!(!on(&f));
+    chmod(&f.config, 0o755);
+    wait_for("the folder taken again", Duration::from_secs(5), || why(&f, "settings_why").is_null());
+    assert!(on(&f));
+    // A named pipe in either file's place: refused, never waited on.
+    std::fs::remove_file(&path).unwrap();
+    mkfifo(&path);
+    mkfifo(&f.config.join("always.json"));
+    wait_for("the pipes refused", Duration::from_secs(5), || {
+        why(&f, "settings_why") == "settings.json isn't a plain file" && why(&f, "always_why") == "always.json isn't a plain file"
+    });
+    assert!(on(&f), "the last good settings stay");
+    assert!(f.next(&["--wait", "0"])["procs"].is_array(), "serve answers");
+    assert!(!f.log().contains(&f.config.display().to_string()), "no path logged: {}", f.log());
+    assert!(f.stop().success(), "TERM ends it");
+    // always.json others can change: refused as settings.json is. And as
+    // serve starts: comet's defaults, said the same way.
+    let always = f.config.join("always.json");
+    std::fs::remove_file(&always).unwrap();
+    std::fs::write(&always, "{\"spaces\": [\"sp1\"]}\n").unwrap();
+    chmod(&always, 0o666);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&path, "{\"kinds\": [\"close\"]}\n").unwrap();
+    chmod(&path, 0o646);
+    f.start();
+    assert_eq!(why(&f, "settings_why"), "settings.json can be changed by other accounts (mode 646)");
+    assert_eq!(why(&f, "always_why"), "always.json can be changed by other accounts (mode 666)");
+    assert!(!on(&f), "comet's defaults");
+    wait_for("Herdr read", Duration::from_secs(10), || f.status()["spaces"].as_array().is_some_and(|a| !a.is_empty()));
+    assert_eq!(f.status()["spaces"][0]["always"], false, "{}", f.status());
+    chmod(&always, 0o600);
+    wait_for("always.json taken", Duration::from_secs(5), || why(&f, "always_why").is_null());
+    assert_eq!(f.status()["spaces"][0]["always"], true);
+    // Read again once others can change it: refused, the last list stays.
+    chmod(&always, 0o620);
+    std::fs::write(&always, "{\"spaces\": []}\n").unwrap();
+    wait_for("always.json refused again", Duration::from_secs(5), || why(&f, "always_why") == "always.json can be changed by other accounts (mode 620)");
+    assert_eq!(f.status()["spaces"][0]["always"], true, "the last list stays");
+    assert!(f.stop().success());
+}
+
+/// Without HOME, or with $COMET_CONFIG empty, settings are never written
+/// where comet-core runs (the fifth review's finding 8): an empty value
+/// counts as unset, and without HOME the home is `/`.
+#[test]
+fn settings_are_never_written_in_the_current_folder() {
+    let d = TempDir::new("no-home");
+    let here = real(d.path());
+    let home = here.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let run = |vars: &[(&str, &Path)]| {
+        let mut c = Command::new(BIN);
+        c.args(["settings", "rank", "recent"]).current_dir(&here).env_clear().stdin(Stdio::null());
+        for (k, v) in vars {
+            c.env(k, v);
+        }
+        c.output().unwrap()
+    };
+    let o = run(&[("HOME", &home), ("COMET_CONFIG", Path::new(""))]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout));
+    assert!(home.join(".config/comet/settings.json").is_file(), "an empty COMET_CONFIG: ~/.config/comet");
+    let o = run(&[]);
+    assert!(!o.status.success(), "no HOME: / isn't the owner's to write");
+    let names: Vec<String> = std::fs::read_dir(&here).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["home"], "nothing written where it ran");
+}
+
 #[test]
 fn serve_speed_with_fakes() {
     // Events a second through serve, and the time from an event to the picture.

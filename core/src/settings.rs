@@ -7,56 +7,216 @@
 //! know is an error, so a typo can't pass for a setting.
 //!
 //! Changes are written safely when two come at once (RAM's settings window
-//! and the monitor's mark, say): the folder is locked while a change is
-//! read, made and written, and each file is written to a temp file of its
-//! own and renamed over the old one, so a reader never sees half of it.
+//! and the monitor's mark, say): the folder's `.lock` is locked while a
+//! change is read, made and written (a few seconds at most), and each file
+//! is written as serve writes open.json: a temp file of its own (mode 600,
+//! made new, synced) renamed over the old one, so a reader never sees half
+//! of it. The folder is made mode 700. Only a plain file of at most 1 MiB
+//! is read; serve and doctor take only files and a folder that are the
+//! owner's and that no one else can change (these decide what's an alert).
 use crate::err::{io, Code, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::io::{Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
-/// comet's settings folder: `$COMET_CONFIG`, or `~/.config/comet`.
+/// comet's settings folder: `$COMET_CONFIG`, or `~/.config/comet`. An empty
+/// value counts as unset, and without HOME the home is `/` (paths.rs's
+/// rules): never a folder relative to where comet-core runs.
 pub fn config_dir() -> PathBuf {
-    match std::env::var_os("COMET_CONFIG") {
-        Some(d) => PathBuf::from(d),
-        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/comet"),
-    }
+    crate::paths::var("COMET_CONFIG").unwrap_or_else(|| crate::paths::home().join(".config/comet"))
 }
 
-/// Holds a folder locked (an exclusive flock on the folder itself) until
-/// it's dropped: one change at a time to the files in it.
+/// The lock file in comet's settings folder: one change at a time.
+pub const LOCK: &str = ".lock";
+/// How long a change waits for another one to finish.
+pub const LOCK_WAIT: Duration = Duration::from_secs(3);
+/// The most comet reads of settings.json or always.json (its own are a few
+/// KiB).
+pub const MAX_FILE: u64 = 1 << 20;
+
+#[cfg(target_os = "macos")]
+const O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const O_NONBLOCK: i32 = 0o4000;
+
+/// Holds comet's settings folder locked until it's dropped.
 pub struct Locked {
     _file: std::fs::File,
 }
 
-/// Locks folder `dir` (made if missing), waiting for whoever holds it.
+/// Locks folder `dir` (made, mode 700, if it's missing) for one change: a
+/// lock on its `.lock`, a file only its owner can open (mode 600), opened
+/// as serve opens serve.lock (sys.rs `open_plain`: never through a link,
+/// never waiting on a pipe). Whoever holds it is waited for LOCK_WAIT at
+/// most; then `io`, in plain words.
 pub fn lock_folder(dir: &Path) -> Result<Locked> {
-    std::fs::create_dir_all(dir).map_err(|e| io(&dir.display().to_string(), e))?;
-    let f = std::fs::File::open(dir).map_err(|e| io(&dir.display().to_string(), e))?;
-    f.lock().map_err(|e| io(&dir.display().to_string(), e))?;
-    Ok(Locked { _file: f })
+    lock_within(dir, LOCK_WAIT)
+}
+
+fn lock_within(dir: &Path, wait: Duration) -> Result<Locked> {
+    make_folder(dir)?;
+    let lock = dir.join(LOCK);
+    let f = crate::sys::open_plain(&lock).map_err(|e| io(&lock.display().to_string(), e))?;
+    let until = Instant::now() + wait;
+    loop {
+        match f.try_lock() {
+            Ok(()) => return Ok(Locked { _file: f }),
+            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < until => std::thread::sleep(Duration::from_millis(20)),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(Error::new(Code::Io, format!("another program is changing comet's settings: nothing was changed in {} s", wait.as_secs()))
+                    .help("try again in a moment")
+                    .at(lock.display().to_string()))
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(io(&lock.display().to_string(), e)),
+        }
+    }
+}
+
+/// Makes comet's settings folder when it isn't there: mode 700, so only its
+/// owner can look in it or change what's in it (the folders above it as the
+/// umask makes them).
+fn make_folder(dir: &Path) -> Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    let say = |e: std::io::Error| io(&dir.display().to_string(), e);
+    if dir.is_dir() {
+        return Ok(());
+    }
+    if let Some(up) = dir.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(up).map_err(say)?;
+    }
+    match std::fs::DirBuilder::new().mode(0o700).create(dir) {
+        Ok(()) => std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(say),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+        Err(e) => Err(say(e)),
+    }
 }
 
 static WRITES: AtomicU64 = AtomicU64::new(0);
 
-/// Writes `text` to `path` whole: into a temp file beside it, named for this
-/// process and this write alone, then renamed over the old file.
+/// Writes `text` to `path` whole, as serve writes open.json: a temp file
+/// beside it of this process and this write alone (mode 600, made new:
+/// O_EXCL never follows a link), synced, then renamed over the old file (a
+/// link there is replaced, not followed). The temp file is removed when any
+/// step fails.
 pub fn write_whole(path: &Path, text: &str) -> Result<()> {
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
     let n = WRITES.fetch_add(1, Ordering::Relaxed);
-    let tmp = dir.join(format!(".{name}.{}-{n}-{nanos}.tmp", std::process::id()));
-    std::fs::write(&tmp, text).map_err(|e| io(&tmp.display().to_string(), e))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
+    let tmp = folder_of(path).join(format!(".{name}.{}-{n}-{nanos}.tmp", std::process::id()));
+    write_through(&tmp, path, text)
+}
+
+fn write_through(tmp: &Path, path: &Path, text: &str) -> Result<()> {
+    let written = (|| {
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(tmp, path)
+    })();
+    written.map_err(|e| {
+        let _ = std::fs::remove_file(tmp);
         io(&path.display().to_string(), e)
     })
 }
 
 fn folder_of(path: &Path) -> &Path {
     path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."))
+}
+
+/// A path as people write it: `~/...` under the home folder.
+fn shown(p: &Path) -> String {
+    let home = crate::paths::home();
+    match p.strip_prefix(&home) {
+        Ok(rest) if home != Path::new("/") => format!("~/{}", rest.display()),
+        _ => p.display().to_string(),
+    }
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Why comet won't take this file or folder as its owner's own (`uid`'s):
+/// another account's, or one its group or others can change. Others that
+/// may only read it are fine. None: it's fine.
+pub fn not_private(m: &std::fs::Metadata, uid: u32) -> Option<String> {
+    if m.uid() != uid {
+        return Some("belongs to another account".to_string());
+    }
+    let mode = m.mode() & 0o777;
+    (mode & 0o022 != 0).then(|| format!("can be changed by other accounts (mode {mode:o})"))
+}
+
+/// A refusal of a settings file, with the file and what to do about it.
+fn refused(path: &Path, what: String, help: String) -> Error {
+    Error::new(Code::BadSettings, what).help(help).at(path.display().to_string())
+}
+
+/// A settings file's text (None: there's none), read only when it's a plain
+/// file (a link to one is followed) of at most MAX_FILE bytes. It's opened
+/// without waiting and looked at before it's read, so a named pipe or a
+/// device in its place is refused, never read. With `owner` (serve's and
+/// doctor's reads), refused too when it or its folder belongs to another
+/// account than `owner` or can be changed by other accounts.
+fn read_file(path: &Path, owner: Option<u32>) -> Result<Option<String>> {
+    let name = name_of(path);
+    if let Some(uid) = owner {
+        let dir = folder_of(path);
+        match std::fs::metadata(dir) {
+            Ok(m) => {
+                if let Some(why) = not_private(&m, uid) {
+                    let fix = if m.uid() == uid { format!("chmod 700 {}", shown(dir)) } else { format!("comet takes only your own settings: remove {} or chown it to you", shown(dir)) };
+                    return Err(refused(dir, format!("comet's settings folder {why}"), fix));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(Error::new(Code::Io, format!("comet's settings folder can't be read: {e}")).at(dir.display().to_string())),
+        }
+    }
+    let f = match std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(Error::new(Code::Io, format!("{name} can't be read: {e}")).at(path.display().to_string())),
+    };
+    let m = f.metadata().map_err(|e| Error::new(Code::Io, format!("{name} can't be read: {e}")).at(path.display().to_string()))?;
+    if !m.is_file() {
+        return Err(refused(path, format!("{name} isn't a plain file"), format!("remove {}: comet writes a new one at the next change", shown(path))));
+    }
+    if let Some(why) = owner.and_then(|uid| not_private(&m, uid)) {
+        let fix = if owner == Some(m.uid()) { format!("chmod 600 {}", shown(path)) } else { format!("comet takes only your own settings: remove {} or chown it to you", shown(path)) };
+        return Err(refused(path, format!("{name} {why}"), fix));
+    }
+    let big = || refused(path, format!("{name} is over 1 MiB, more than comet's settings ever are"), format!("fix or remove {}", shown(path)));
+    if m.len() > MAX_FILE {
+        return Err(big());
+    }
+    let mut text = String::new();
+    match f.take(MAX_FILE + 1).read_to_string(&mut text) {
+        Ok(_) if text.len() as u64 > MAX_FILE => Err(big()),
+        Ok(_) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Err(refused(path, format!("{name} isn't UTF-8 text"), format!("fix or remove {}", shown(path)))),
+        Err(e) => Err(Error::new(Code::Io, format!("{name} can't be read: {e}")).at(path.display().to_string())),
+    }
+}
+
+/// A settings file comet can't use, said with the file and, unless it says
+/// already what a value can be, how to get past it.
+fn broken(e: Error, path: &Path) -> Error {
+    let e = if e.help.is_none() { e.help(format!("fix or remove {}", shown(path))) } else { e };
+    e.at(path.display().to_string())
+}
+
+/// A value as an error repeats it: cut near 60 characters.
+fn cut(v: &str) -> String {
+    const MAX: usize = 60;
+    if v.chars().count() <= MAX {
+        return v.to_string();
+    }
+    v.chars().take(MAX - 1).collect::<String>() + "…"
 }
 
 /// Whose events these are: the Mac's (eslogger) or Linux's (bpftrace).
@@ -176,7 +336,7 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option
 
 /// settings.json's `key` is `v`, which it can't be: say what it can be.
 fn bad_file(key: &str, v: &Value, is: &str) -> Error {
-    Error::new(Code::BadSettings, format!("{key} is {v}: {is}"))
+    Error::new(Code::BadSettings, format!("{key} is {}: {is}", cut(&v.to_string())))
 }
 
 fn strings(list: &[&str]) -> Vec<String> {
@@ -255,7 +415,7 @@ impl Settings {
         if let Some(v) = f.kinds {
             for k in &v {
                 if !KINDS.contains(&k.as_str()) {
-                    return Err(Error::new(Code::BadSettings, format!("no such event kind to switch on: {k}"))
+                    return Err(Error::new(Code::BadSettings, format!("no such event kind to switch on: {}", cut(k)))
                         .help(format!("these can be: {}", KINDS.join(", "))));
                 }
             }
@@ -282,34 +442,46 @@ impl Settings {
         Ok(s)
     }
 
+    /// settings.json at `path` (replay's `--settings`): one must be there.
     pub fn load(path: &Path, platform: Platform) -> Result<Settings> {
-        let text = std::fs::read_to_string(path).map_err(|e| io(&path.display().to_string(), e))?;
-        Settings::parse(&text, platform).map_err(|e| e.at(path.display().to_string()))
+        match read_file(path, None)? {
+            Some(text) => Settings::parse(&text, platform).map_err(|e| broken(e, path)),
+            None => Err(Error::new(Code::Io, format!("{} isn't there", name_of(path))).at(path.display().to_string())),
+        }
     }
 
     /// settings.json at `path`, or the defaults when there's none.
     pub fn load_or_default(path: &Path, platform: Platform) -> Result<Settings> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => Settings::parse(&text, platform).map_err(|e| e.at(path.display().to_string())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::defaults(platform)),
-            Err(e) => Err(io(&path.display().to_string(), e)),
+        Settings::from_file(path, platform, None)
+    }
+
+    /// settings.json at `path` as serve and doctor take it: only when it,
+    /// and its folder, are `owner`'s and no one else can change them (else
+    /// what's an alert could be changed by any account). The defaults when
+    /// there's none.
+    pub fn load_owned(path: &Path, platform: Platform, owner: u32) -> Result<Settings> {
+        Settings::from_file(path, platform, Some(owner))
+    }
+
+    fn from_file(path: &Path, platform: Platform, owner: Option<u32>) -> Result<Settings> {
+        match read_file(path, owner)? {
+            Some(text) => Settings::parse(&text, platform).map_err(|e| broken(e, path)),
+            None => Ok(Settings::defaults(platform)),
         }
     }
 
     /// Makes one change in settings.json: only the key it names, the rest
     /// left as written. The result is checked before it's written, whole,
-    /// with the folder locked meanwhile. Returns the settings now.
+    /// with the folder locked meanwhile. Returns the settings now. What's
+    /// wrong in the file is said in the file's own lines and columns.
     pub fn change(path: &Path, platform: Platform, change: &Change) -> Result<Settings> {
         let _held = lock_folder(folder_of(path))?;
-        let at = || path.display().to_string();
-        let mut map: serde_json::Map<String, serde_json::Value> = match std::fs::read_to_string(path) {
-            Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
-                Ok(serde_json::Value::Object(m)) => m,
-                Ok(_) => return Err(Error::new(Code::BadSettings, "settings.json isn't an object").at(at())),
-                Err(e) => return Err(Error::new(Code::BadSettings, format!("settings.json: {e}")).at(at())),
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
-            Err(e) => return Err(io(&at(), e)),
+        let file = read_file(path, None)?;
+        let mut map: serde_json::Map<String, serde_json::Value> = match file.as_deref().map(serde_json::from_str::<serde_json::Value>) {
+            Some(Ok(serde_json::Value::Object(m))) => m,
+            Some(Ok(_)) => return Err(broken(Error::new(Code::BadSettings, "settings.json isn't an object"), path)),
+            Some(Err(e)) => return Err(broken(Error::new(Code::BadSettings, format!("settings.json: {e}")), path)),
+            None => serde_json::Map::new(),
         };
         match change {
             Change::Trail(n) => {
@@ -324,7 +496,7 @@ impl Settings {
                         .help(format!("these can be: {}", KINDS.join(", "))));
                 }
                 let mut kinds: Vec<String> = match map.get("kinds") {
-                    Some(v) => serde_json::from_value(v.clone()).map_err(|e| Error::new(Code::BadSettings, format!("settings.json's kinds: {e}")).at(at()))?,
+                    Some(v) => serde_json::from_value(v.clone()).map_err(|e| broken(Error::new(Code::BadSettings, format!("settings.json's kinds: {e}")), path))?,
                     None => Vec::new(),
                 };
                 kinds.retain(|k| k != kind);
@@ -354,7 +526,12 @@ impl Settings {
             }
         }
         let text = serde_json::to_string_pretty(&map).unwrap_or_default() + "\n";
-        let settings = Settings::parse(&text, platform)?;
+        // When the file is what's wrong, it's said as the file has it (the
+        // rewritten text's lines aren't the file's).
+        let settings = Settings::parse(&text, platform).map_err(|e| match file.as_deref().map(|f| Settings::parse(f, platform)) {
+            Some(Err(own)) => broken(own, path),
+            _ => broken(e, path),
+        })?;
         write_whole(path, &text)?;
         Ok(settings)
     }
@@ -409,12 +586,21 @@ pub struct Always {
 }
 
 impl Always {
+    /// always.json at `path` (none watched all the time when there's none).
     pub fn load(path: &Path) -> Result<Always> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => serde_json::from_str(&text)
-                .map_err(|e| Error::new(Code::BadSettings, format!("always.json: {e}")).at(path.display().to_string())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Always::default()),
-            Err(e) => Err(io(&path.display().to_string(), e)),
+        Always::from_file(path, None)
+    }
+
+    /// always.json as serve and doctor take it: only when it, and its
+    /// folder, are `owner`'s and no one else can change them.
+    pub fn load_owned(path: &Path, owner: u32) -> Result<Always> {
+        Always::from_file(path, Some(owner))
+    }
+
+    fn from_file(path: &Path, owner: Option<u32>) -> Result<Always> {
+        match read_file(path, owner)? {
+            Some(text) => serde_json::from_str(&text).map_err(|e| broken(Error::new(Code::BadSettings, format!("{}: {e}", name_of(path))), path)),
+            None => Ok(Always::default()),
         }
     }
 
@@ -747,7 +933,7 @@ mod tests {
         let mut got = Always::load(&path).unwrap().spaces;
         got.sort();
         assert_eq!(got, (0..16).map(|i| format!("sp{i:02}")).collect::<Vec<_>>());
-        assert_eq!(names_in(path.parent().unwrap()), ["always.json"], "no temp file left");
+        assert_eq!(names_in(path.parent().unwrap()), [LOCK, "always.json"], "the lock, and no temp file left");
         assert_eq!(Always::change(&path, "sp03", false).unwrap().spaces.len(), 15);
     }
 
@@ -782,11 +968,255 @@ mod tests {
         let s = Settings::load(&path, Platform::Mac).unwrap();
         assert_eq!(s.kinds, KINDS);
         assert!([11, 13, 15, 17].contains(&s.trail), "{}", s.trail);
-        assert_eq!(names_in(d.path()), ["settings.json"]);
+        assert_eq!(names_in(d.path()), [LOCK, "settings.json"]);
         // No settings.json yet: the defaults, then the one change.
         let fresh = d.path().join("new/settings.json");
         assert_eq!(Settings::load_or_default(&fresh, Platform::Mac).unwrap(), Settings::defaults(Platform::Mac));
         assert_eq!(Settings::change(&fresh, Platform::Mac, &Change::Trail(12)).unwrap().trail, 12);
         assert_eq!(std::fs::read_to_string(&fresh).unwrap(), "{\n  \"trail\": 12\n}\n");
+    }
+
+    fn mode_of(p: &Path) -> u32 {
+        std::fs::symlink_metadata(p).unwrap().permissions().mode() & 0o777
+    }
+
+    fn chmod(p: &Path, mode: u32) {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    fn mkfifo(p: &Path) {
+        assert!(std::process::Command::new("/usr/bin/mkfifo").arg(p).status().unwrap().success());
+    }
+
+    /// `f` on a thread of its own, within `limit` (None: it didn't end).
+    fn within<T: Send + 'static>(limit: Duration, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(f());
+        });
+        rx.recv_timeout(limit).ok()
+    }
+
+    #[test]
+    fn settings_files_are_written_whole_and_private() {
+        let d = crate::temp::TempDir::new("private-write");
+        let dir = d.path().join("config/comet");
+        let path = dir.join("settings.json");
+        // The folder comet makes is 700, the lock and each file 600.
+        Settings::change(&path, Platform::Mac, &Change::Trail(12)).unwrap();
+        assert_eq!((mode_of(&dir), mode_of(&path), mode_of(&dir.join(LOCK))), (0o700, 0o600, 0o600));
+        assert_eq!(mode_of(&d.path().join("config")) & 0o700, 0o700, "the folders above as the umask has them");
+        // A mode the owner set back to 644 doesn't come back after a change: 600 again.
+        chmod(&path, 0o644);
+        Settings::change(&path, Platform::Mac, &Change::Rank(Rank::Recent)).unwrap();
+        assert_eq!(mode_of(&path), 0o600);
+        Always::change(&dir.join("always.json"), "sp1", true).unwrap();
+        assert_eq!(mode_of(&dir.join("always.json")), 0o600);
+        // A folder that's there is left as it is.
+        let theirs = d.path().join("theirs");
+        std::fs::create_dir(&theirs).unwrap();
+        chmod(&theirs, 0o755);
+        Always::change(&theirs.join("always.json"), "sp1", true).unwrap();
+        assert_eq!(mode_of(&theirs), 0o755);
+        // A link at the temp file's name isn't written through: the write fails, what it points at is untouched, and nothing's left.
+        let other = d.path().join("other");
+        std::fs::write(&other, "theirs").unwrap();
+        let tmp = dir.join(".settings.json.planted.tmp");
+        std::os::unix::fs::symlink(&other, &tmp).unwrap();
+        let before = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(write_through(&tmp, &path, "{}\n").unwrap_err().code, Code::Io);
+        assert_eq!((std::fs::read_to_string(&other).unwrap(), std::fs::read_to_string(&path).unwrap()), ("theirs".to_string(), before));
+        assert!(std::fs::symlink_metadata(&tmp).is_err(), "the temp's name is free again");
+        // A rename that fails (a folder in the file's place) leaves no temp file.
+        let blocked = d.path().join("blocked");
+        std::fs::create_dir_all(blocked.join("settings.json/x")).unwrap();
+        assert!(write_whole(&blocked.join("settings.json"), "{}\n").is_err());
+        assert_eq!(names_in(&blocked), ["settings.json"]);
+        assert_eq!(names_in(&dir), [LOCK, "always.json", "settings.json"]);
+    }
+
+    #[test]
+    fn serve_and_doctor_take_only_the_owners_own_settings_files() {
+        let me = crate::paths::current_uid();
+        let d = crate::temp::TempDir::new("owned");
+        let dir = d.path().join("comet");
+        std::fs::create_dir(&dir).unwrap();
+        chmod(&dir, 0o700);
+        let (path, always) = (dir.join("settings.json"), dir.join("always.json"));
+        std::fs::write(&path, "{\"trail\": 9}\n").unwrap();
+        std::fs::write(&always, "{\"spaces\": [\"sp1\"]}\n").unwrap();
+        let owned = || Settings::load_owned(&path, Platform::Mac, me);
+        for (file, folder) in [(0o600, 0o700), (0o644, 0o755), (0o640, 0o750), (0o444, 0o711)] {
+            chmod(&path, file);
+            chmod(&always, file);
+            chmod(&dir, folder);
+            assert_eq!(owned().unwrap_or_else(|e| panic!("{file:o} in {folder:o}: {}", e.message)).trail, 9, "readable by others is fine");
+            assert_eq!(Always::load_owned(&always, me).unwrap().spaces, ["sp1"]);
+        }
+        chmod(&dir, 0o700);
+        for file in [0o664, 0o646, 0o620, 0o602, 0o666] {
+            chmod(&path, file);
+            let e = owned().unwrap_err();
+            assert_eq!((e.code, e.message.as_str()), (Code::BadSettings, format!("settings.json can be changed by other accounts (mode {file:o})").as_str()));
+            assert!(e.help.as_deref().is_some_and(|h| h.starts_with("chmod 600 ") && h.ends_with("comet/settings.json")), "{:?}", e.help);
+            assert_eq!(Settings::load_or_default(&path, Platform::Mac).unwrap().trail, 9, "the settings command still reads it");
+            chmod(&always, file);
+            assert!(Always::load_owned(&always, me).unwrap_err().message.starts_with("always.json can be changed by other accounts"));
+            chmod(&always, 0o600);
+        }
+        chmod(&path, 0o600);
+        for folder in [0o770, 0o707, 0o777, 0o720, 0o702] {
+            chmod(&dir, folder);
+            let e = owned().unwrap_err();
+            assert_eq!(e.message, format!("comet's settings folder can be changed by other accounts (mode {folder:o})"));
+            assert!(e.help.as_deref().is_some_and(|h| h.starts_with("chmod 700 ") && h.ends_with("comet")), "{:?}", e.help);
+            assert!(Always::load_owned(&always, me).unwrap_err().message.starts_with("comet's settings folder can be changed"));
+        }
+        chmod(&dir, 0o700);
+        // Another account's folder or file (played: comet asks as another uid).
+        let e = Settings::load_owned(&path, Platform::Mac, me + 1).unwrap_err();
+        assert_eq!(e.message, "comet's settings folder belongs to another account");
+        assert!(e.help.as_deref().is_some_and(|h| h.contains("chown")), "{:?}", e.help);
+        let m = std::fs::metadata(&path).unwrap();
+        assert_eq!(not_private(&m, me + 1).as_deref(), Some("belongs to another account"));
+        assert_eq!(not_private(&m, me), None);
+        // No folder, no file: the defaults.
+        assert_eq!(Settings::load_owned(&d.path().join("none/settings.json"), Platform::Mac, me).unwrap(), Settings::defaults(Platform::Mac));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(owned().unwrap(), Settings::defaults(Platform::Mac));
+    }
+
+    #[test]
+    fn a_change_waits_a_few_seconds_at_most_for_the_lock() {
+        let d = crate::temp::TempDir::new("lock-wait");
+        let path = d.path().join("settings.json");
+        Settings::change(&path, Platform::Mac, &Change::Trail(12)).unwrap();
+        // The folder itself held (a read-only open is enough for that): no longer comet's lock.
+        let folder = std::fs::File::open(d.path()).unwrap();
+        folder.lock().unwrap();
+        let p = path.clone();
+        let done = within(Duration::from_secs(5), move || Settings::change(&p, Platform::Mac, &Change::Trail(13)).map(|s| s.trail));
+        assert_eq!(done.expect("not held up by the folder's lock").unwrap(), 13);
+        drop(folder);
+        // The lock held by another: `io` after LOCK_WAIT, in plain words, nothing written.
+        let held = crate::sys::open_plain(&d.path().join(LOCK)).unwrap();
+        held.lock().unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("13"), "{text}");
+        let (p, t) = (path.clone(), Instant::now());
+        let e = within(LOCK_WAIT + Duration::from_secs(5), move || Settings::change(&p, Platform::Mac, &Change::Trail(20)).unwrap_err()).expect("a few seconds at most");
+        let took = t.elapsed();
+        assert!(took >= LOCK_WAIT && took < LOCK_WAIT + Duration::from_secs(3), "{took:?}");
+        assert!(LOCK_WAIT <= Duration::from_secs(5), "a few seconds");
+        assert_eq!((e.code, e.message.as_str()), (Code::Io, "another program is changing comet's settings: nothing was changed in 3 s"));
+        let p = d.path().join("always.json");
+        assert_eq!(within(LOCK_WAIT + Duration::from_secs(5), move || Always::change(&p, "sp1", true).unwrap_err().code), Some(Code::Io));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        drop(held);
+        assert_eq!(Settings::change(&path, Platform::Mac, &Change::Trail(20)).unwrap().trail, 20);
+        // A pipe put in the lock's place holds nothing up: a plain file again.
+        std::fs::remove_file(d.path().join(LOCK)).unwrap();
+        mkfifo(&d.path().join(LOCK));
+        let p = path.clone();
+        assert!(within(Duration::from_secs(5), move || Settings::change(&p, Platform::Mac, &Change::Trail(21)).is_ok()).expect("no wait on a pipe"));
+        assert!(std::fs::symlink_metadata(d.path().join(LOCK)).unwrap().file_type().is_file());
+        assert_eq!(mode_of(&d.path().join(LOCK)), 0o600);
+    }
+
+    #[test]
+    fn only_a_plain_file_of_at_most_a_mib_is_read() {
+        let d = crate::temp::TempDir::new("plain-read");
+        let (path, always) = (d.path().join("settings.json"), d.path().join("always.json"));
+        // A named pipe nobody writes: refused at once, never waited on (each read, and a change's).
+        mkfifo(&path);
+        mkfifo(&always);
+        let (p, a) = (path.clone(), always.clone());
+        let said = within(Duration::from_secs(5), move || {
+            let me = crate::paths::current_uid();
+            [
+                Settings::load_or_default(&p, Platform::Mac).unwrap_err(),
+                Settings::load_owned(&p, Platform::Mac, me).unwrap_err(),
+                Settings::load(&p, Platform::Mac).unwrap_err(),
+                Settings::change(&p, Platform::Mac, &Change::Trail(12)).unwrap_err(),
+                Always::load(&a).unwrap_err(),
+                Always::load_owned(&a, me).unwrap_err(),
+                Always::change(&a, "sp1", true).unwrap_err(),
+            ]
+        })
+        .expect("no read waits on a pipe");
+        for e in &said {
+            assert_eq!(e.code, Code::BadSettings);
+            assert!(e.message == "settings.json isn't a plain file" || e.message == "always.json isn't a plain file", "{}", e.message);
+            assert!(e.help.as_deref().is_some_and(|h| h.starts_with("remove ")), "{:?}", e.help);
+        }
+        use std::os::unix::fs::FileTypeExt;
+        assert!(std::fs::symlink_metadata(&path).unwrap().file_type().is_fifo(), "a refused change writes nothing");
+        // A link to a device, or a folder in its place: refused too.
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink("/dev/null", &path).unwrap();
+        assert_eq!(Settings::load_or_default(&path, Platform::Mac).unwrap_err().message, "settings.json isn't a plain file");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert_eq!(Settings::load_or_default(&path, Platform::Mac).unwrap_err().message, "settings.json isn't a plain file");
+        std::fs::remove_dir(&path).unwrap();
+        // 1 MiB is read; one byte more isn't.
+        let (body, mib) = ("{\"trail\": 9}", 1 << 20);
+        std::fs::write(&path, format!("{body}{}", " ".repeat(mib - body.len()))).unwrap();
+        assert_eq!(Settings::load_or_default(&path, Platform::Mac).unwrap().trail, 9);
+        std::fs::write(&path, format!("{body}{}", " ".repeat(mib + 1 - body.len()))).unwrap();
+        let e = Settings::load_or_default(&path, Platform::Mac).unwrap_err();
+        assert_eq!((e.code, e.message.as_str()), (Code::BadSettings, "settings.json is over 1 MiB, more than comet's settings ever are"));
+        assert_eq!(Settings::change(&path, Platform::Mac, &Change::Trail(12)).unwrap_err().message, e.message);
+        std::fs::remove_file(&always).unwrap();
+        std::fs::write(&always, format!("{{\"spaces\": []}}{}", " ".repeat(mib))).unwrap();
+        assert!(Always::load(&always).unwrap_err().message.starts_with("always.json is over 1 MiB"));
+        // A link to a plain file is read through (a dotfiles link).
+        let kept = d.path().join("kept.json");
+        std::fs::write(&kept, "{\"trail\": 7}").unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&kept, &path).unwrap();
+        assert_eq!(Settings::load_or_default(&path, Platform::Mac).unwrap().trail, 7);
+    }
+
+    #[test]
+    fn a_refusal_says_where_in_the_file_and_what_to_do() {
+        let d = crate::temp::TempDir::new("refusals");
+        let path = d.path().join("settings.json");
+        // A key comet doesn't know, in a one-line file: said at the file's own line and column.
+        std::fs::write(&path, "{\"trail\": 8, \"trial\": 3}").unwrap();
+        let e = Settings::change(&path, Platform::Mac, &Change::Rank(Rank::Recent)).unwrap_err();
+        let own = Settings::load_or_default(&path, Platform::Mac).unwrap_err();
+        assert!(e.message.contains("unknown field `trial`") && e.message.contains("at line 1 column"), "{}", e.message);
+        assert_eq!((&e.message, &e.at), (&own.message, &own.at), "as the file is read");
+        assert_eq!(e.at.as_deref(), Some(path.display().to_string().as_str()));
+        // A broken file: how to get past it.
+        for (text, change_says, load_says) in [
+            ("{not json", "key must be a string", "key must be a string"),
+            ("", "EOF while parsing", "EOF while parsing"),
+            ("[1]", "settings.json isn't an object", "invalid type"),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            let change = Settings::change(&path, Platform::Mac, &Change::Trail(12)).unwrap_err();
+            let load = Settings::load_or_default(&path, Platform::Mac).unwrap_err();
+            for (e, says) in [(change, change_says), (load, load_says)] {
+                assert!(e.message.contains(says), "{text}: {}", e.message);
+                assert_eq!(e.help.as_deref(), Some(format!("fix or remove {}", path.display()).as_str()), "{text}");
+                assert_eq!(e.at.as_deref(), Some(path.display().to_string().as_str()));
+            }
+        }
+        std::fs::write(d.path().join("always.json"), "{\"spaces\": 1}").unwrap();
+        assert!(Always::load(&d.path().join("always.json")).unwrap_err().help.is_some_and(|h| h.starts_with("fix or remove ")));
+        // A value it can't be: what it can be still says how to go on; the value cut near 60 characters.
+        let long = "x".repeat(300);
+        std::fs::write(&path, format!("{{\"rank\": \"{long}\"}}")).unwrap();
+        let e = Settings::load_or_default(&path, Platform::Mac).unwrap_err();
+        assert!(e.message.starts_with(&format!("rank is \"{}…: ", "x".repeat(58))), "{}", e.message);
+        assert!(e.message.chars().count() < 60 + 130, "{}", e.message.chars().count());
+        std::fs::write(&path, format!("{{\"kinds\": [\"{long}\"]}}")).unwrap();
+        let e = Settings::load_or_default(&path, Platform::Mac).unwrap_err();
+        assert_eq!(e.message.chars().count(), "no such event kind to switch on: ".len() + 60, "{}", e.message);
+        assert_eq!(e.help.as_deref(), Some("these can be: close, write, readdir, stat"));
+        assert_eq!(cut("short"), "short");
+        assert_eq!(cut(&"é".repeat(61)).chars().count(), 60);
     }
 }

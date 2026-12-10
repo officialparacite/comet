@@ -662,7 +662,9 @@ fn ctrl_backslash_while_the_watchers_load_cleans_up_and_sudos_login_still_ends()
         }
         with_ctrl_c(&mut c);
         let child = c.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-        wait_for("the third watcher loaded", Duration::from_secs(20), || m.at("loaded comet.watch.write").is_some());
+        // A wait for progress, not a time limit: a Mac busy with other builds
+        // took over 20 s to load the first three watchers.
+        wait_for("the third watcher loaded", Duration::from_secs(60), || m.at("loaded comet.watch.write").is_some());
         std::thread::sleep(Duration::from_millis(300));
         child
     };

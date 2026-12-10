@@ -661,7 +661,8 @@ fn always_lists_and_switches_spaces() {
 #[test]
 fn contract_always_changes_from_many_programs_at_once_all_land() {
     // RAM's settings window and the monitor's mark may run comet-core at the
-    // same moment: each change lands, and no temp file stays behind.
+    // same moment: each change lands (each waits its turn for the folder's
+    // lock), and no temp file stays behind.
     let dir = comet_core::temp::TempDir::new("always-many");
     let file = dir.path().join("comet/always.json");
     let kids: Vec<std::process::Child> = (0..12)
@@ -681,8 +682,9 @@ fn contract_always_changes_from_many_programs_at_once_all_land() {
     let mut got: Vec<String> = serde_json::from_value(saved["spaces"].clone()).unwrap();
     got.sort();
     assert_eq!(got, (0..12).map(|i| format!("sp{i:02}")).collect::<Vec<_>>());
-    let names: Vec<String> = std::fs::read_dir(file.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["always.json"]);
+    let mut names: Vec<String> = std::fs::read_dir(file.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, [".lock", "always.json"], "the folder's lock, and no temp file");
 }
 
 // ---------------------------------------------------------------- the story
