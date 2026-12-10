@@ -1142,6 +1142,9 @@ export function inspector(D, act, w, o = {}) {
         .bg(alpha(FRAME_STROKE, 0.5)).hover(st => st.bg(RAISED)).child(svg(ICON.chevron).size(12 * U).text_color(MUTED))
         .on_hover((on, cx) => act.hover({ id: "insp-fold", kind: "insp-fold" }, 4, on, cx))
         .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.hideInsp(cx)));
+    // ((U2) Its bottom edge drags its height the same way (a double-click: full height).)
+    el = el.child(div().id("insp-bottom").absolute().left(0).bottom(0).w_full().h(EDGE_GRIP).cursor_row_resize().hover(st => st.bg(alpha(MUTED, 0.18)))
+      .on_hover((on, cx) => act.hover({ id: "insp-bottom", kind: "insp-bottom" }, 3, on, cx)).on_mouse_down("left", (e, cx) => act.edgeDown(e, cx, "h")).on_click((_e, cx) => act.edgeUp(cx)));
     if (o.dragging) el = el.on_window_mouse_move((e, cx) => act.edgeMove(e, cx)).on_window_mouse_up("left", (_e, cx) => act.edgeUp(cx));
   }
   // (A pane's Inspector comes over the map: its ✕ hides it, as Esc does.)
