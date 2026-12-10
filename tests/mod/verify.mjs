@@ -11582,8 +11582,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   for (const [g, sets] of groups) for (const [look, [thick, glow, thin, fade]] of looks) {
     const out = [];
     for (const [pts, w] of sets) {
-      // (The dots: by each fade once (they take the tail's stretches and fade), and fading with distance once.)
-      const tl = C.tailOf(pts, w, thick, glow, thin, fade), d1 = thin || glow ? C.dotsOf(tl.dense, w, tl) : [], d2 = look === "thin" ? C.dotsOf(tl.dense, w) : [];
+      // (The dots: at two fades (they take the tail's stretches and fade), and fading with distance once.)
+      const tl = C.tailOf(pts, w, thick, glow, thin, fade), d1 = look === "thin" || look === "plain glow" ? C.dotsOf(tl.dense, w, tl) : [], d2 = look === "thin" ? C.dotsOf(tl.dense, w) : [];
       ser(tl, out); ser(d1, out); ser(d2, out);
       tails++; bandsN += tl.bands.length; pieces += tl.line?.length ?? 0; joins += (tl.line ?? []).filter(x => x.join).length; rings += tl.glow ? 1 : 0; dots += d1.length;
     }

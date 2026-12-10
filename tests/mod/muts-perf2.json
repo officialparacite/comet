@@ -138,10 +138,10 @@
   "b = Math.min(m - 1, i), dx = PX[b] - PX[a]"
  ],
  [
-  "R5 a band's least width not started again at its edge",
+  "R5 a band's least width its widest (R5 before, not starting it again at a band's edge, is the same tail: widths only fall going back)",
   "comets.js",
-  "{ done(i); k++; hi = i; least = 2 * hw; }",
-  "{ done(i); k++; hi = i; }"
+  "    least = Math.min(least, 2 * hw);\n    if (k + 1 < BANDS.length && PS[i]",
+  "    least = Math.max(least === Infinity ? 0 : least, 2 * hw);\n    if (k + 1 < BANDS.length && PS[i]"
  ],
  [
   "R6 a band's head end not moved at its edge",
