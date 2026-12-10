@@ -303,9 +303,11 @@ export class Canvas {
       const s = key ? shared(key) : null;
       this.fresh = !okView(s);
       if (!this.fresh) this.v = { x: s.x, y: s.y, z: s.z };
-      // (Follow, kept with the view: {x, y, z, follow: true}, or {follow: true} alone while the view is Fit.)
+      // (Follow, kept with the view: {z, follow: true} (where the view is was the comet's), {follow: true} alone while
+      // the view is Fit, or a whole view with it as kept before merge 3.)
       const f = s?.follow === true;
-      this.saved = okView(s) ? JSON.stringify({ x: s.x, y: s.y, z: s.z, ...(f ? { follow: true } : {}) }) : f ? JSON.stringify({ follow: true }) : null;
+      this.keptZ = f && !okView(s) && Number.isFinite(s?.z) && s.z > 0 ? s.z : null;
+      this.saved = okView(s) ? JSON.stringify({ x: s.x, y: s.y, z: s.z, ...(f ? { follow: true } : {}) }) : this.keptZ ? JSON.stringify({ z: s.z, follow: true }) : f ? JSON.stringify({ follow: true }) : null;
       if (f !== this.followOn) { this.followOn = f; this.aim = null; this.lead = null; this.m.followShown?.(cx); }
       this.root = root;
     } else if (root !== this.root) {
@@ -314,7 +316,7 @@ export class Canvas {
     }
     if (this.fitted && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5)) this.fresh = true;
     const fits = this.fresh && this.w > 0 && this.h > 0;
-    if (fits) { this.v = fitView(L, this.w, this.h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; }
+    if (fits) { this.v = fitView(L, this.w, this.h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, this.w, this.h); }
     this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
     // (Once a layout, not on each pick: where its parts are, and their colors.)
     if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }
@@ -329,6 +331,14 @@ export class Canvas {
   }
   // Fit at the next layout (a folder entered: its own map).
   refit() { this.fresh = true; }
+  // (Follow kept with a zoom, {z, follow: true}: Fit's place at that zoom, around the middle, once; the followed comet
+  // is then brought to the middle.)
+  keepZ(L, w, h) {
+    if (!this.keptZ) return;
+    this.v = zoomAround(this.v, clampZ(this.keptZ, zMin(L, w, h)), w / 2, h / 2);
+    this.fitted = null;
+    this.keptZ = null;
+  }
   // The canvas's size, from its own element (screen points: divided by Herdr's zoom).
   sized(size, cx) {
     const wz = Number(hostSettings()?.zoom) || 1, w = num(size?.width) / wz, h = num(size?.height) / wz;
@@ -341,7 +351,7 @@ export class Canvas {
     const L = this.m.L;
     if (L) {
       const z = this.v.z;
-      if (this.fresh || this.fitted) { this.v = fitView(L, w, h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; }
+      if (this.fresh || this.fitted) { this.v = fitView(L, w, h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, w, h); }
       this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, w, h)) }, L, w, h);
       if (this.v.z !== z && cx?.timer) { this.zooming = true; this.settle(cx); }
       this.region = regionOf(this.v, w, h, this.zooming ? 0 : MARGIN);
@@ -413,13 +423,15 @@ export class Canvas {
   }
   // The view kept in comet.view.<space id>.<form> once it settles. Not while it's fitted (the owner hasn't zoomed or
   // moved it since the canvas fitted it, or he pressed Fit): a fitted view comes back as Fit anyway, and each write
-  // redraws every mod. (A view kept from before is let go then, once, so Fit is what comes back.) Follow is kept with
-  // it: {x, y, z, follow: true}, or {follow: true} alone while the view is fitted.
+  // redraws every mod. (A view kept from before is let go then, once, so Fit is what comes back.) While following,
+  // where the view is comes from the comet (chase), not the owner: only the zoom is kept, {z, follow: true}
+  // ({follow: true} alone while fitted), so a comet on the move writes nothing; follow turned off (F, the button, a
+  // drag, a scroll) keeps the whole view again.
   save() {
     const key = this.store ?? this.storeNow();
     if (!key || this.forgot) return;
-    const f = this.followOn ? { follow: true } : {};
-    const v = this.fitted ? (this.followOn ? f : null) : { x: round(this.v.x, 100), y: round(this.v.y, 100), z: round(this.v.z, 10000), ...f };
+    const v = this.followOn ? (this.fitted ? { follow: true } : { z: round(this.v.z, 10000), follow: true })
+      : this.fitted ? null : { x: round(this.v.x, 100), y: round(this.v.y, 100), z: round(this.v.z, 10000) };
     const s = v ? JSON.stringify(v) : null;
     if (s === this.saved) return;
     this.saved = s;
@@ -431,7 +443,7 @@ export class Canvas {
   // (B1) The mark moved (main.js follow()): the next layout reads the new space's kept view, or fits.
   reset() { this.store = null; this.saved = null; this.fitted = null; this.forgot = false; this.root = undefined; this.fresh = false; this.hot = null; this.index = null;
     // (Follow is the new space's own: read with its view at its first layout.)
-    this.followOn = false; this.aim = null; this.lead = null; }
+    this.followOn = false; this.aim = null; this.lead = null; this.keptZ = null; }
   zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.w, this.h)), p.x, p.y), cx); }
   // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
   // middle of the canvas; at the end of the range, said on the hint line.

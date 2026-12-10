@@ -360,10 +360,10 @@
   "    if (this.m.closed) return;"
  ],
  [
-  "the view kept unrounded",
+  "the view kept unrounded (replanted merge 3)",
   "canvas.js",
-  "const v = this.fitted ? (this.followOn ? f : null) : { x: round(this.v.x, 100), y:",
-  "const v = this.fitted ? (this.followOn ? f : null) : { x: this.v.x, y:"
+  "      : this.fitted ? null : { x: round(this.v.x, 100), y:",
+  "      : this.fitted ? null : { x: this.v.x, y:"
  ],
  [
   "forget keeps it",

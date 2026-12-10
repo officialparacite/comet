@@ -66,10 +66,10 @@
   "  glides() { return !this.drag?.moving; }"
  ],
  [
-  "F11 follow not kept",
+  "F11 follow not kept (replanted merge 3)",
   "canvas.js",
-  "    const f = this.followOn ? { follow: true } : {};",
-  "    const f = {};"
+  "    const v = this.followOn ? (this.fitted ? { follow: true } : { z: round(this.v.z, 10000), follow: true })",
+  "    const v = false ? (this.fitted ? { follow: true } : { z: round(this.v.z, 10000), follow: true })"
  ],
  [
   "F12 follow not read back",

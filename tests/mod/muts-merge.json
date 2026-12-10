@@ -366,10 +366,10 @@
   "name: baseName(path), argv:"
  ],
  [
-  "F2 a fitted view written",
+  "F2 a fitted view written (replanted merge 3)",
   "canvas.js",
-  "    const v = this.fitted ? (this.followOn ? f : null) : {",
-  "    const v = false ? (this.followOn ? f : null) : {"
+  "      : this.fitted ? null : { x: round(this.v.x, 100)",
+  "      : false ? null : { x: round(this.v.x, 100)"
  ],
  [
   "F3 Fit keeps the view kept before",

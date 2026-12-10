@@ -6354,7 +6354,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   await w.frame(100);
   assert(mid(cOf(CARGO)) && cv.aim === CARGO, `F: cargo, the busiest, brought to the middle (${JSON.stringify(scr(cOf(CARGO)))} in ${W()} x ${cv.h})`);
   await w.frame(600);
-  assert.deepEqual(w.h.shared.get(VKEY), { x: Math.round(cv.v.x * 100) / 100, y: Math.round(cv.v.y * 100) / 100, z: cv.v.z, follow: true }, "kept with the view: follow true");
+  assert.deepEqual(w.h.shared.get(VKEY), { z: cv.v.z, follow: true }, "kept with the view: follow true, and the zoom (where the view is, is the comet's: merge 3)");
   // The dead zone: inside the middle 50% a new picture moves nothing; past it the view puts cargo back in the middle.
   for (const [fx, fy] of [[0.7, 0.3], [0.26, 0.74], [0.5, 0.26]]) {
     await put(CARGO, fx, fy, 1); await w.frame(600); v0 = { ...cv.v };
@@ -6512,6 +6512,16 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   const head = v => ({ x: w.mod.look.EDGE + (c.x - v.x) * z, y: w.mod.look.GAP + (c.y - v.y) * z }), d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
   const edge = (c.r ?? 8 * U) * w.mod.draw.headQ(c.r ?? 8 * U, Math.max(z, w.mod.canvas.KMIN)) + 2 * U;
   assert(line && near(d(line.e, head(v1)), edge, 0.5) && d(line.e, head(v0)) > 100, `the lines don't glide: cargo's ends at its head's new place at once (${line && d(line.e, head(v1)).toFixed(1)} px from it, ${line && d(line.e, head(v0)).toFixed(1)} from where its head starts the glide)`);
+  // (The same when F turns follow on with cargo off the middle: the first move, FOLLOW_START_MS on, comes with no new
+  // picture, and the lines are drawn for it too.)
+  ev(cx => cv.setFollow(false, cx));
+  ev(cx => { const c = cOf(CARGO); cv.set({ x: c.x - 0.9 * W(), y: c.y - 0.5 * cv.h, z: 1 }, cx); });
+  await w.frame(600);
+  const v2 = { ...cv.v };
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(100);
+  const v3 = { ...cv.v }, line3 = lineOf();
+  assert((v3.x !== v2.x || v3.y !== v2.y) && line3 && near(d(line3.e, head(v3)), edge, 0.5), `F: the first move draws the lines for it (${line3 && d(line3.e, head(v3)).toFixed(1)} px from cargo's head)`);
   // The filters decide what's followed: a followed comet the search bar, the kind chips, the comet count or tracking
   // hides (or leaves as a dim head) is followed no longer, at once (not after 3 s), and follow picks only from the
   // comets on screen.
@@ -6559,8 +6569,59 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   S.setShared("comet.mark", { space: RIFT, at: 21 });
   await w.frame(); await w.frame(10); await w.frame(600);
   assert(cv.followOn, "the mark back on rift: its follow, kept with its view, on again");
+  // (Cleared: the plain grid, no layout to read a kept follow from; follow off, the crosshair unlit if drawn.)
+  const litNow = () => JSON.stringify(w.byId("top-follow")?.ops.find(o => o[0] === "bg"));
+  const onBg = litNow();
+  S.setShared("comet.mark", null);
+  await w.frame(); await w.frame(10);
+  assert(!cv.followOn && (!w.byId("top-follow") || litNow() !== onBg), "the mark cleared: follow off");
   noErrors(w);
   pass("(merge 3) the parts together with follow: the Inspector's lines are drawn for the view's new place at once while the layer glides (their head ends don't glide); the search bar, a kind chip, the comet count and tracking each stop following a comet they hide, follow taking one on screen at once; presets leave follow on and name it nowhere; a moved mark resets it to the new space's own");
+}
+
+// ---- (merge 3, the monitor review's finding) follow's kept view: while following, where the view is comes from the
+// ---- comet, so a comet on the move writes nothing to comet.view.<id>.<form> (each write redraws every mod) ----
+{
+  const RID = riftSpace().id, VKEY = `comet.view.${RID}.layout`;
+  let seq = FAM.seq, hop = 0;
+  const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+  const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+  // (Cargo, the busiest, moving between files: a picture each, the view left to settle after each.)
+  const moving = () => series((_p, P) => { const c = P("cargo"); busier(c, 40); const f = ["src/d.rs", "src/b.rs"][hop++ % 2]; c.at = f; c.trail.push([f, FAM.at + 100 * hop]); });
+  const w = await world({ pics: [series((_p, P) => busier(P("cargo"), 40))] });
+  await w.frame(600);
+  const m = w.monitor(), cv = m.canvas, ev = f => S.call(w.root, "event", f);
+  const writes = () => (w.h.sharedWrites ?? []).filter(([k]) => k === VKEY).map(([, v]) => v);
+  const run = async n => { let moves = 0; const w0 = writes().length;
+    for (let i = 0; i < n; i++) { const v = { ...cv.v }; w.core.push(moving()); await w.frame(); await w.frame(600); if (cv.v.x !== v.x || cv.v.y !== v.y) moves++; }
+    return { moves, writes: writes().slice(w0) }; };
+  await setView(w, { ...cv.v, z: 2 }); await w.frame(600);
+  const off = await run(12);
+  assert.deepEqual(off.writes, [], `follow off, 12 pictures with cargo moving at 200%: no writes (${JSON.stringify(off.writes)})`);
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(600);
+  assert.deepEqual(writes().at(-1), { z: 2, follow: true }, `F: follow kept with the zoom, not where the view is (${JSON.stringify(writes().at(-1))})`);
+  const on = await run(12);
+  assert(on.moves >= 6, `(following, the view moves with cargo: ${on.moves} of 12)`);
+  assert.deepEqual(on.writes, [], `following, 12 pictures with cargo moving: no writes from the moves (${on.moves} moves, ${on.writes.length} writes: ${JSON.stringify(on.writes.slice(0, 2))})`);
+  // The owner's zoom while following: its zoom kept once it settles; follow off: the whole view.
+  await w.key("="); await w.frame(600);
+  assert.deepEqual(writes().at(-1), { z: Math.round(cv.v.z * 10000) / 10000, follow: true }, `a zoom while following: the zoom kept (${JSON.stringify(writes().at(-1))})`);
+  const n0 = writes().length;
+  await run(4);
+  assert.equal(writes().length, n0, "and the moves after it write nothing");
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(600);
+  assert.deepEqual(writes().at(-1), { x: Math.round(cv.v.x * 100) / 100, y: Math.round(cv.v.y * 100) / 100, z: Math.round(cv.v.z * 10000) / 10000 }, `follow off: the whole view kept (${JSON.stringify(writes().at(-1))})`);
+  noErrors(w);
+  // Read back: {z, follow: true} starts following at that zoom, the followed comet in the middle.
+  const w2 = await world({ pics: [series((_p, P) => busier(P("cargo"), 40))], shared: { [VKEY]: { z: 2, follow: true } } });
+  await w2.frame(600);
+  const c2 = w2.monitor().canvas, cargo = w2.monitor().L.circles.find(c => c.pr?.name === "cargo");
+  const sx = (cargo.x - c2.v.x) * c2.v.z, sy = (cargo.y - c2.v.y) * c2.v.z, W2 = c2.w - c2.inspCut();
+  assert(c2.followOn && c2.v.z === 2 && near(sx, W2 / 2, 1) && near(sy, c2.h / 2, 1), `{z: 2, follow: true} read back: following at 200%, cargo in the middle (z ${c2.v.z}, ${sx.toFixed(0)}, ${sy.toFixed(0)} in ${W2} x ${c2.h})`);
+  noErrors(w2);
+  pass("(merge 3) follow's kept view: following, 12 pictures with cargo moving at 200% write nothing (the view's place is the comet's); F keeps {z, follow: true}, the owner's zoom its zoom, follow off the whole view; {z, follow: true} reads back as following at that zoom");
 }
 
 console.log(`\n${passed} sections passed`);
