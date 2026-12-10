@@ -10096,8 +10096,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(nearP(at(t50.line[4], 0), files[0], 1e-6) && nearP(last(t50.line[4]), files[3], 1e-6) && t50.line[4].k === 4, "the floor's stretches share one piece (files 0 to 3)");
   assert(CM.stretchO(50, 0.05) === CM.FADE_FLOOR && near(CM.stretchO(1, 0.05), 0.95, 1e-12) && CM.stretchO(44, 0.05) > CM.FADE_FLOOR && CM.FADE === 0.25, "never below 10%");
   // Two files at one spot (a move of no length): no step between them.
-  const S3 = 3 * CM.SMOOTH, twice = CM.tailOf([{ x: 0, y: 0 }, { x: S3, y: 0 }, { x: S3, y: 0 }, { x: S3, y: 4 * CM.SMOOTH }], 12, true, false, true, 0.25);
-  assert.deepEqual(twice.line.map(b => b.o), [1, 0.75], "two files at one spot: no step between them");
+  // (In the far part, where the curve keeps both: the head's jump longer than SMOOTH.)
+  const S3 = 3 * CM.SMOOTH, twice = CM.tailOf([{ x: 0, y: 0 }, { x: S3, y: 0 }, { x: S3, y: 0 }, { x: S3, y: S3 }, { x: S3, y: S3 + 1.2 * CM.SMOOTH }], 12, true, false, true, 0.25);
+  assert.deepEqual(twice.line.map(b => b.o), [1, 0.75, 0.5625], "two files at one spot: no step between them");
   // A trail of one stretch: full.
   const one = CM.tailOf([{ x: 0, y: 0 }, { x: 400, y: 300 }], 12, true, false, true, 0.5);
   assert(one.line.length === 1 && one.line[0].o === 1 && !one.line[0].join, "a trail of one stretch: full brightness");
