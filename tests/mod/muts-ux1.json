@@ -50,8 +50,8 @@
  [
   "X8 the Inspector drawn without the ports",
   "main.js",
-  "dragging: Boolean(this.edge), see: this.see.panels, ports });",
-  "dragging: Boolean(this.edge), see: this.see.panels, ports: null });"
+  "dragging: Boolean(this.edge), see: this.see.panels, ports, drop });",
+  "dragging: Boolean(this.edge), see: this.see.panels, ports: null, drop });"
  ],
  [
   "X9 the rows ignore the ports",

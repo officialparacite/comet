@@ -30,6 +30,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
+import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, kindCounts } from "./tabs.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl } from "./panel.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
@@ -40,7 +41,7 @@ import { SettingsWindow, openSettings, TRY_ROWS, TRY_KEYS, VIEW_ROWS, PRESETS, F
 import { TICKS, ticksOf, DEFAULTS, DEAD, deadOf, DEAD_CHOICES } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 
@@ -235,6 +236,9 @@ export class Monitor {
       menuPick: (i, cx) => { cx.stop_propagation(); this.claim(cx); this.menuPick(i, cx); },
       // (A2b) The tracking chip's ✕: comet.track cleared, the mark kept.
       untrack: cx => { cx.stop_propagation(); this.claim(cx); this.untrack(cx); },
+      // (FTop) A tab: that space shown here; its ✕: comet stops recording it and its panes close.
+      tab: (id, cx) => { cx.stop_propagation(); this.claim(cx); this.tabPick(id, cx); },
+      tabClose: (id, cx) => { cx.stop_propagation(); this.claim(cx); this.tabClose(id, cx); },
       // (A2c) follow's crosshair.
       follow: cx => { cx.stop_propagation(); this.claim(cx); this.toggleFollow(cx); },
       // (Part B2) the search bar, the kind chips (and their menu's rows: a click shows that kind alone and closes it,
@@ -579,7 +583,9 @@ export class Monitor {
     if (this.pic?.missed > 0) here.add("top-missed");
     if (this.tracked()) { here.add("top-track"); here.add("top-track-x"); }
     if (this.pic?.unseen > 0) here.add("top-alerts");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu):|band$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el) || here.has(h.el));
+    // ((FTop) The tabs drawn now, their ✕s and the "+N".)
+    for (const x of this.tabsDrawn ?? []) here.add(x);
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el) || here.has(h.el));
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
@@ -590,6 +596,8 @@ export class Monitor {
     if (what.map) this.canvas.placed(this.L, cx);
     if (what.map || what.top) this.prune();
     if (what.top) { this.top.set_props({ key: this.pk }); this.kinds?.set_props({ key: this.pk }); }
+    // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again.)
+    else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) this.top.set_props({ key: this.pk });
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
@@ -646,6 +654,9 @@ export class Monitor {
   // stays where it is (RAM's side column holds it during the drag: Esc stops it there).
   heapMove(e, cx) {
     const over = e?.pressed_button === "left" && Boolean(heapDragOf()) && inside(e);
+    // ((FTop) Whole Mac takes it on its process Inspector only: its drop outline turns amber while it's over it.)
+    const ins = over && isMac(this.space?.id) && this.overInsp(e);
+    if (ins !== Boolean(this.heapInsp)) { this.heapInsp = ins; this.insp?.set_props({ key: this.pk }); if (over === Boolean(this.heapOver)) this.hint.set_props({ key: this.pk }); }
     if (over === Boolean(this.heapOver)) return;
     this.heapOver = over;
     cx.notify();
@@ -659,7 +670,11 @@ export class Monitor {
     const d = heapDragOf(), over = inside(e), was = this.heapOver;
     this.heapOver = false;
     if (was) { cx.notify(); this.hint.set_props({ key: this.pk }); }
+    if (this.heapInsp) { this.heapInsp = false; this.insp?.set_props({ key: this.pk }); }
     if (!d || !over) return;
+    // ((FTop) Whole Mac shown here: the terminal recorded by comet-core (track --space mac --terminal T on), dropped on
+    // its process Inspector; anywhere else in the view, it says where.)
+    if (isMac(this.space?.id)) { if (this.overInsp(e)) this.macTrack(d, cx); else this.say(`Let go on the process Inspector: ${MAC_NAME} records only the terminals dropped there`, cx); return; }
     const name = shown(String((spaces() ?? []).find(x => x.id === d.space)?.name ?? d.space));
     // ((A pane that can't point elsewhere, its record unknown, says so and tracks nothing: no view would show it.))
     if (d.space !== (this.space?.id ?? null)) { this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }
@@ -672,7 +687,63 @@ export class Monitor {
     setShared(TRACK, null);
     this.say(`Stopped tracking ${shown(t.label)}: every comet shows again (the mark stays)`, cx);
   }
-  // A narrow pane's Inspector shows when the owner clicked something, or i showed it, and its ✕ and Esc hide it.
+  // ---------------------------------------------------------------- (FTop) the tabs, Whole Mac, the kinds' counts
+  // The tabs (tabs.js tabsOf): the spaces comet records (comet.open), the marked one, those the panes show, this copy's
+  // own (watched all the time when its picture says so), then Whole Mac.
+  tabsNow() {
+    const all = new Set((panes() ?? []).map(p => p.pane));
+    const shownBy = Object.values(record()).filter(r => r && typeof r === "object" && all.has(r.pane)).map(r => paneShows(r)).filter(Boolean);
+    const here = this.space?.id ?? null, always = here && (this.always ?? this.pic?.space?.always) ? [here] : [];
+    const hereName = this.space ? shown(this.pic?.space?.name ?? this.space.name) : null;
+    return tabsOf({ open: shared(OPEN), spaces: spaces() ?? [], mark: markOf(), panes: shownBy, always, here, hereName, unseen: this.pic?.unseen ?? 0 });
+  }
+  tabHint(t, x) {
+    const name = shown(t.name), alerts = t.unseen > 0 ? ` \u00b7 ${num(t.unseen)} ${t.unseen === 1 ? "alert" : "alerts"} you haven't seen` : "";
+    if (x) return t.mac ? { text: `Stop recording ${MAC_NAME}: comet-core forgets what its terminals did and its panes close`, click: "stop it" }
+      : { text: `Stop recording ${name}: comet-core stops watching it and its comet panes close`, click: "stop it" };
+    const what = t.mac ? `${MAC_NAME}: what the terminals dropped on its process Inspector do anywhere on this Mac` : name;
+    if (t.here) return { text: `${what} shows here${t.always ? " \u00b7 watched all the time" : ""}${alerts}` };
+    return { text: `${what}${t.always ? " \u00b7 watched all the time" : ""}${alerts}`, click: this.form === "pane" ? "show it in this pane" : "show it" };
+  }
+  // A tab's click: the layout marks its space, a pane shows it (nav.js markSpace, point).
+  tabPick(id, cx) {
+    const t = this.tabsNow().find(x => x.id === id), how = tabClick(this.form, t);
+    if (!t) return;
+    if (!how) { this.say(`${shown(t.name)} shows here already`, cx); return; }
+    if (how === "point") this.nav.point(id, shown(t.name), cx); else this.nav.markSpace(id, shown(t.name), cx);
+  }
+  // A tab's ✕: comet-core stops recording its space and its panes close (the layout's own space: as its ✕, Q, does; a
+  // space watched all the time has no ✕).
+  tabClose(id, cx) {
+    const t = this.tabsNow().find(x => x.id === id);
+    if (!t || !t.close) { if (t) this.say(`${shown(t.name)} is watched all the time: RAM's settings or the pin stop that`, cx); return; }
+    if (this.form !== "pane" && t.here) { this.nav.close(cx); return; }
+    this.nav.stopSpace(id, shown(t.name), cx);
+  }
+  // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
+  counts() {
+    const p = this.pic ?? null, V = this.filters?.last ?? null, c = this.countsFor;
+    if (!c || c.p !== p || c.V !== V) this.countsFor = { p, V, n: kindCounts(p, V) };
+    return this.countsFor.n;
+  }
+  // Whether pointer event E (the root's window observer: E.local_position in the root's px) is over the process Inspector.
+  overInsp(e) {
+    const l = e?.local_position, r = this.panelRect(), pane = this.form === "pane";
+    if (!l || !r || ![l.x, l.y, r.x, r.y, r.w, r.h].every(Number.isFinite)) return false;
+    const x = l.x - (pane ? PANE_EDGE : EDGE), y = l.y - (pane ? PANE_TOP_H + PANE_EDGE : TOP_H + GAP);
+    return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+  }
+  // A HEAP row dropped on Whole Mac's process Inspector: comet-core records that terminal's process trees anywhere on the
+  // Mac (track --space mac --terminal T on); its answer lists the terminals it records.
+  macTrack(d, cx) {
+    cx.spawn(async cx => {
+      const a = await core(trackArgs(d.terminal, true), OPEN_TIMEOUT), list = trackList(a);
+      if (this.closed) return;
+      if (list) { this.macTerms = list; this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.askNow?.(); }
+      else this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : a.code === "bad_args" ? "this comet-core has no Whole Mac yet" : hostWords(a.message ?? a.code)}`, cx);
+    });
+  }
+  // A narrow pane's Inspector shows when the owner clicked something, or i showed it, and its \u2715 and Esc hide it.
   paneInsp() { return this.form === "pane" && !this.paneWide(); }
   // ((FP1) The Inspector floats over the map in every form: the map always fills the view.)
   overMap() { return true; }
@@ -1264,6 +1335,9 @@ export class Monitor {
       case "find": case "kind": case "kindRow": case "whole": case "count": case "life": return this.filters.hint(it, space);
       case "strip": return { text: `Elsewhere in ${space}: what's touched outside ${shown(this.nav.folder)}/, grouped by folder` };
       case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (${this.k("up")} or ${this.k("top")} shows them on the map)` };
+      // (FTop) A tab, its ✕, the "+N" of those left out.
+      case "tab": case "tab-x": { const t = this.tabsNow().find(x => x.id === it.tab); return t ? this.tabHint(t, it.kind === "tab-x") : null; }
+      case "tab-more": return { text: `${num(it.n ?? 0)} more spaces comet records don't fit here`, click: "list the spaces" };
       // (A2b) The tracking chip and its ✕.
       case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
       case "track-x": { const t = this.tracked(); return t ? { text: `Stop tracking ${shown(t.label)}: every comet shows again, ${space} stays marked`, click: "stop" } : null; }
@@ -1338,7 +1412,10 @@ export class Monitor {
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: Boolean(this.canvas?.followOn), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
-      filters: this.space && this.state !== "remote" ? this.filters.bar() : null, chipsAt: right => { this.chipsRight = right; } }, this.act);
+      filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), counts: this.counts() } : null, chipsAt: right => { this.chipsRight = right; },
+      // ((FTop) The tabs in the layout and in panes TABS_MIN wide or wider; the counts drawn, to tell when they change.)
+      tabs: tabsShow(this.form, this.winW) ? this.tabsNow() : null, tabsDrawn: ids => { this.tabsDrawn = ids; } }, this.act);
+    this.countsKey = JSON.stringify(this.counts());
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
     if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {
       this.hovers = this.hovers.filter(h => !/^top-path/.test(h.el) || drawn.includes(h.el));
@@ -1375,7 +1452,9 @@ export class Monitor {
     // ((UX1) Each row's port on the side its line leaves from: rowSides.)
     const ports = this.rowSides();
     this.portsDrawn = portsKey(ports);
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports });
+    // ((FTop) Whole Mac: its drop outline while no comet shows, amber while a HEAP row is over it.)
+    const drop = isMac(this.space?.id) ? { hot: Boolean(this.heapInsp) } : null;
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, drop });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
@@ -1870,6 +1949,7 @@ export class Monitor {
     const H = this.H, keys = barKeys(this.form), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane, this.see.panels);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
+    if (hd && isMac(this.space?.id)) return line({ text: this.heapInsp ? `Let go to record ${shown(hd.label)} in ${MAC_NAME}: comet-core then records what it runs anywhere on this Mac` : `Drop it on the process Inspector to record ${shown(hd.label)} in ${MAC_NAME}`, click: null }, keys);
     if (hd) { const other = hd.space !== (this.space?.id ?? null) ? shown(String((spaces() ?? []).find(x => x.id === hd.space)?.name ?? hd.space)) : null;
       return line({ text: `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`, click: null }, keys); }
     if (this.note && Date.now() < this.note.until) return line({ text: this.note.text, click: null }, keys);
@@ -2061,6 +2141,9 @@ export class Monitor {
       const ans = objOf(setRaw).answer?.kind === "settings" ? setRaw.answer : null;
       if (!checking()) cx.timer.after(0, cx => { if (ans) this.applySettings(ans, cx); else cx.spawn(async cx => this.readSettings(cx)); });
     }
+    // ((FTop) What the tabs show changed (comet.open: the spaces comet records; the mark; the panes' records): the bar again.)
+    const tabsKey = tabsShow(this.form, this.winW) ? JSON.stringify([shared(OPEN)?.spaces ?? null, markOf(), record()]) : null;
+    if (tabsKey !== this.tabsKey) { const was = this.tabsKey; this.tabsKey = tabsKey; if (was !== undefined) cx.timer.after(0, () => this.top?.set_props({ key: this.pk })); }
     // (B1, PS) The space this copy shows changed (the layout: the mark moved; a pane: @'s point, its record): the copy
     // follows it (after this render: it redraws every part).
     if ((this.nav.want() ?? null) !== (this.space?.id ?? null) && !this.following) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }
@@ -2106,7 +2189,7 @@ export class Monitor {
     // ((IG1) Always: it never hides.)
     map = map.child(this.over).child(this.lines);
     // ((U2) The drag over this pane: an amber outline round its map, over everything in it, taking no pointer.)
-    if (heap && this.heapOver) map = map.child(div().id("comet-drop").absolute().left(0).top(0).size_full().rounded(10 * U).border(2 * U).border_color(AMBER));
+    if (heap && this.heapOver && !isMac(this.space?.id)) map = map.child(div().id("comet-drop").absolute().left(0).top(0).size_full().rounded(10 * U).border(2 * U).border_color(AMBER));
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))

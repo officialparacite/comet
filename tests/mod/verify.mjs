@@ -1043,22 +1043,28 @@ const famSpace = riftSpace();
 }
 
 // ---- the top bar: room for the window buttons, the name, the counts, the buttons ----
+// ((FTop) 2,000 px wide: every part with the field open beside the layout's tabs and the counted kind chips; at 1,800 the
+// field gives way to its magnifier, the contract's default.)
 {
   for (const z of [1, 0.7]) {
-    const w = await world({ pics: [FAM], zoom: z });
+    const w = await world({ pics: [FAM], zoom: z, size: [2000, 1100] });
     const top = w.byId("comet-top"), first = top.kidsResolved[0];
     assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
     assert.equal(S.idOf(top.kidsResolved[1]), "top-chip");
-    assert.equal(S.idOf(top.kidsResolved[2]), "top-path");
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-back", "top-close"],
+    // ((FTop) The tabs after the chip in the layout: the shown space's, then Whole Mac's.)
+    assert.equal(S.idOf(top.kidsResolved[2]), "top-tabs");
+    assert.equal(S.idOf(top.kidsResolved[3]), "top-path");
+    const tabIds = w.ids(x => x.startsWith("top-tab"));
+    assert(tabIds[0] === "top-tabs" && tabIds.includes(`top-tab:${RIFT}`) && tabIds.at(-2) === "top-tab:mac" && tabIds.at(-1) === "top-tab-name:mac", `the tabs: ${tabIds}`);
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", ...tabIds, "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-back", "top-close"],
       "the mark chip, the path (the space's folder), the search bar, the kind chips, the whole-space button, missed N, the alerts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ← RAM, the ✕");
     assert.equal(text(w.byId("top-alerts")), "1");
     assert.equal(text(w.byId("top-missed")), "missed 120");
     assert.equal(text(w.byId("top-back")), "CATALYST");
     noErrors(w);
   }
-  const w = await world({ pics: [CAT] });
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
+  const w = await world({ pics: [CAT], size: [2000, 1100] });
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", ...w.ids(x => x.startsWith("top-tab")), "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
   {
     // Linux: a margin where macOS has its window buttons, and the window's own buttons where the system draws none.
     const w = await world({ pics: [FAM], win: { platform: "linux", buttons: true } });
@@ -1797,9 +1803,17 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   const MAP = ["CirclesPart", "LightPart", "LinesPart", "MapPart", "MetersPart", "TailsPart", "WorldPart"];
   await w.key("j");
   assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "InspPart"].sort(), "a step redraws the map (its canvas, parts, light and circles) and the Inspector");
+  // ((FTop) The kind chips count the map's rows per kind: a picture that changes them redraws the top bar too, one that
+  // doesn't, not.)
+  const counted = JSON.stringify(m.counts());
   w.core.push({ ...picture("scene-rustc-scan") });
   await w.frame();
-  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart"].sort(), "a picture redraws the map, the Inspector and the hint line, not the top bar when it didn't change");
+  const recount = JSON.stringify(m.counts()) !== counted;
+  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart", ...(recount ? ["TopPart"] : [])].sort(), `a picture redraws the map, the Inspector and the hint line, the top bar only when its counts changed (${recount})`);
+  const again = picture("scene-rustc-scan");
+  w.core.push({ ...again, seq: again.seq + 1 });
+  await w.frame();
+  assert(!w.rendered.map(name).includes("TopPart"), "the same counts again: not the top bar");
   w.core.push({ ...picture("scene-busiest"), unseen: 3 });
   await w.frame();
   assert(w.rendered.map(name).includes("TopPart"), "the top bar when its counts change");
@@ -3722,7 +3736,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   w.core.push({ ...FAM, seq: FAM.seq + 5, space: { ...FAM.space, id: "sp2", name: "api" } });
   await w.frame();
   await w.frame();
-  assert.equal(text(w.byId("top-chip")), "api", "the chip names it");
+  // ((FTop) In the layout the shown space's tab names it; the chip is the spaces' list.)
+  assert.equal(text(w.byId("top-tab:sp2")), "api", "the tab names it");
   // A press elsewhere (the map) closes the list; a second click on the chip too.
   await w.key("@", { key_char: "@" });
   await w.click("file:src/b.rs").catch(() => w.click("map-scroll"));
@@ -4437,11 +4452,14 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const D = deep();
   D.space.name = "web-renamed";
   // (B1: 1,000 px, as the mark chip takes some of the path's room; A2c: 1,060 px, as follow's crosshair takes a button's;
-  // (LM1) 1,120 px, as the Look button takes one more.)
-  const w = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D], size: [1120, 900] });
+  // (LM1) 1,120 px, as the Look button takes one more; (FTop) 1,260 px, as the layout's tabs and the counted kind chips
+  // take more: 1,200 to 1,300 px show app at app/ui and fold it at app/ui/forms/deeper.)
+  const w = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D], size: [1260, 900] });
   const m = w.monitor();
   // (B1) The mark chip has the space's name as the picture has it; the path's first part is the space's folder.
-  assert(text(w.byId("top-chip")).startsWith("web-renamed"), "the picture's name, on the chip");
+  // ((FTop) On the shown space's tab in the layout, cut to the bar's room here (tab names give way first).)
+  const tabName = text(w.byId(`top-tab:${D.space.id}`));
+  assert(m.tabsNow().find(t => t.here)?.name === "web-renamed" && tabName.endsWith("\u2026") && "web-renamed".startsWith(tabName.slice(0, -1)), `the picture's name, on its tab: ${tabName}`);
   assert.equal(text(w.byId("top-path:")), D.space.folder.split("/").filter(Boolean).at(-1), "the path's first part: the space's folder by its name");
   S.call(w.root, "event", cx => m.nav.go("app/ui", null, cx));
   await w.frame();
@@ -6193,7 +6211,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   // The top bar's filters (draw.js filterEls): the magnifier, the field, the match count, red while invalid; the kind
   // chips (a click alone, again all, ⌘-click adds or removes); e's menu under them; the whole-space button; in a narrow
   // pane the magnifier alone, opening the field. The comet count beside the nesting control.
-  const w = await world({ pics: [CAT], whole: false });
+  // ((FTop) 2,000 px: at 1,800 the layout's tabs (the shown one and Whole Mac at their least) and the counted kind chips
+  // leave the open field no room beside the path's keep, so it gives way to its magnifier there, the contract's default.)
+  const w = await world({ pics: [CAT], whole: false, size: [2000, 1100] });
   let t = await w.frame();
   const m = w.monitor(), F = m.filters, RED = w.mod.look.RED;
   const find = () => w.byId("top-find"), svgOf = n => w.tree().all.find(x => x.kind === "svg" && w.ancestors(x, w.tree()).includes(n));

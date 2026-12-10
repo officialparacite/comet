@@ -35,6 +35,7 @@ import { shown } from "./words.js";
 import { prefixes, depthOf, under } from "./layout.js";
 import { entryOf, keyFor } from "./keys.js";
 import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js";
+import { MAC, MAC_SPACE } from "./tabs.js";
 
 export const OPEN = "comet.open", MARK = "comet.mark", PANES = "comet.panes", BACK = "comet.back";
 // (B1) The mark (contract.md, Dec 10 ~03:45): shared comet.mark {space, at} or null, the one space comet shows, in its
@@ -189,6 +190,8 @@ export class Nav {
   // Space ID as spaces() has it (one Herdr no longer has: missing), or null.
   spaceOf(id) {
     if (!id) return null;
+    // ((FTop) Whole Mac: comet-core's space `mac`, which Herdr doesn't list.)
+    if (id === MAC) return { ...MAC_SPACE };
     return (spaces() ?? []).find(s => s.id === id) ?? { id, name: id, machine: null, folder: "", missing: true };
   }
   // The mark moved: what this copy kept for the space before is let go (its place was written first).
@@ -478,7 +481,7 @@ export class Nav {
   }
   share(answer) {
     const list = (Array.isArray(answer?.spaces) ? answer.spaces : []).filter(s => s && typeof s.id === "string")
-      .map(s => ({ id: s.id, name: String(s.name ?? ""), unseen: Number(s.unseen) || 0 }));
+      .map(s => ({ id: s.id, name: String(s.name ?? ""), unseen: Number(s.unseen) || 0, ...(s.always === true ? { always: true } : {}) }));
     setShared(OPEN, { at: Date.now(), spaces: list });
   }
   // Whether the copy may open the space (not once the owner closed it here, nor while it's closing it).
@@ -567,6 +570,24 @@ export class Nav {
         m.say(`${name} is marked: comet shows it`, cx);
         then?.(cx);
       } finally { this.marking = false; }
+    });
+  }
+  // (FTop) A tab's ✕ for space ID (NAME), not the layout's own: comet-core stops recording it (close, its answer into
+  // comet.open), the mark cleared when it names it, every pane showing it closed (closePanes: this one too when it does).
+  stopSpace(id, name, cx) {
+    const m = this.m;
+    cx.spawn(async cx => {
+      const a = this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", id], OPEN_TIMEOUT);
+      if (m.closed) return;
+      if (!(a.ok || a.code === "no_engine" || a.code === "bad_args" || a.code === "no_space")) {
+        const why = a.code === "timeout" ? `comet-core took longer than ${a.secs} s to answer and was stopped` : trouble(a.code ?? "garbled", a, m.platform).hint;
+        m.say(`comet still records ${name}: ${why}`, cx);
+        return;
+      }
+      if (a.ok && a.answer?.kind === "open") this.share(a.answer);
+      this.unmark(id);
+      this.closePanes(cx, id);
+      m.say(`comet stopped recording ${name}`, cx);
     });
   }
   // The mark cleared, when it still names space ID (another copy may have moved it meanwhile).

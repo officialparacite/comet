@@ -27,6 +27,8 @@ SRC = os.path.join(HERE, "..", "..", "mod", "mods", "comet")
 SRC_OPEN = os.path.join(HERE, "..", "..", "mod", "mods", "comet-open")
 COPY = os.environ.get("COMET_MUT_DIR", os.path.join(tempfile.gettempdir(), "comet-mut"))
 COPY_OPEN = COPY + "-open"
+# (Part FT) The checks to run: verify.mjs, or COMET_SUITE (a file beside this one, e.g. tree.mjs).
+SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 
 
@@ -41,7 +43,7 @@ def suite():
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         env = {**os.environ, "COMET_MOD": COPY, "COMET_OPEN": COPY_OPEN, "TZ": "UTC"}
         try:
-            r = subprocess.run(["node", os.path.join(HERE, "verify.mjs")], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=90)
+            r = subprocess.run(["node", os.path.join(HERE, SUITE)], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=90)
             code = r.returncode
         except subprocess.TimeoutExpired:
             code = "timeout"

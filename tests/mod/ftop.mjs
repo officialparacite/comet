@@ -2,7 +2,7 @@
 // chips' counts. Run: node tests/mod/ftop.mjs (from the repo). Uses the strict stub (harness.mjs) and the fake engine
 // (fakecore.mjs, taught `track` and the space `mac` for this part). Made-up names only.
 import assert from "node:assert/strict";
-import { world, picture, text, opv, S } from "./harness.mjs";
+import { world, picture, riftSpace, text, opv, op, S } from "./harness.mjs";
 
 const pass = what => console.log(`PASS: ${what}`);
 const noErrors = w => assert.deepEqual(w.host?.errors ?? [], [], "no task errors");
@@ -66,8 +66,116 @@ const T = await import("../../mod/mods/comet/tabs.js");
   pass("(FTop) the rules: tabs for the spaces comet records (comet.open, the mark, the panes, always-watched) in Herdr's order then Whole Mac; unseen alerts; no ✕ for always-watched, Whole Mac's only while recorded; tabs in the layout and panes 720 px or wider; a click marks or points; names cut, then +N keeping the shown one and Whole Mac; track's words and answer; the kind counts");
 }
 
-// ---- the fake engine's track (Whole Mac's command, contract.md E7); the mod's drop on the Inspector waits for the
-// wiring (ftop-wip.patch)
+// ---- the layout: the tabs in the top bar, a click marks, a ✕ stops recording
+{
+  // Two spaces comet-core records: the shown one and beta (made-up), each a tab, in Herdr's order.
+  const beta = riftSpace({ id: "sp2", index: 2, name: "beta", folder: "/Users/owner/beta", active: false });
+  const w = await world({ spaces: [riftSpace(), beta], pics: [picture("scene-cat-read")], whole: false, size: [2400, 1100], opened: [riftSpace().id, "sp2"] });
+  await w.frame();
+  const m = w.monitor(), here = m.space.id;
+  const top = w.byId("comet-top");
+  assert.deepEqual(w.ids(x => /^top-tab:/.test(x)), [`top-tab:${here}`, "top-tab:sp2", "top-tab:mac"], "the shown space, beta, then Whole Mac");
+  // beta's ✕: comet-core stops recording it, its tab goes.
+  await w.click("top-tab-x:sp2");
+  await w.frame(5);
+  assert(w.core.calls.some(c => c[0] === "close" && c[2] === "sp2"), "the ✕: comet-core close --space sp2");
+  assert(!w.byId("top-tab:sp2"), "its tab gone once comet-core no longer records it");
+  assert.equal(m.space.id, here, "the shown space stays");
+  assert.equal(S.idOf(top.kidsResolved[1]), "top-chip", "the spaces' chip first");
+  assert.equal(S.idOf(top.kidsResolved[2]), "top-tabs", "the tabs after it");
+  assert(w.byId(`top-tab:${here}`) && w.byId("top-tab:mac"), "the shown space's tab and Whole Mac's");
+  assert.equal(text(w.byId("top-tab:mac")), "Whole Mac");
+  assert.notEqual(opv(w.byId(`top-tab:${here}`), "bg"), opv(w.byId("top-tab:mac"), "bg"), "the shown tab lit");
+  assert.equal(text(w.byId("top-chip")), "", "the chip without a name in the layout (the tab names it)");
+  // The chips' counts: rows on the map per kind (a number in each chip), dim at 0.
+  const counts = m.counts();
+  for (const k of ["read", "write", "new", "gone"]) assert.equal(text(w.byId(`top-kind:${k}`)), String(counts[k]), `${k}: its count`);
+  assert(counts.read > 0, "the picture's reads counted");
+  // A kind at 0 (a picture with no deleted boxes): its chip dimmer than one with a count.
+  const none = JSON.parse(JSON.stringify(picture("scene-cat-read")));
+  none.seq += 1;
+  for (const e of [...none.files, ...none.outside]) { delete e.gone; if (Array.isArray(e.who)) e.who = e.who.filter(x => x[1] !== "gone"); }
+  w.core.push(none);
+  await w.frame(); await w.frame();
+  assert.equal(m.counts().gone, 0, "no deleted boxes: gone at 0");
+  assert.equal(text(w.byId("top-kind:gone")), "0", "its chip says 0");
+  assert.notEqual(opv(w.byId("top-kind:read"), "border_color"), opv(w.byId("top-kind:gone"), "border_color"), "a chip at 0 dimmer (its border)");
+  const kidColor = id => { const t = w.tree(), n = w.byId(id, t); return opv(t.all.find(x => x.kind !== "svg" && x !== n && w.ancestors(x, t).includes(n) && op(x, "text_color")), "text_color"); };
+  assert.notEqual(kidColor("top-kind:read"), kidColor("top-kind:gone"), "and its number");
+  // A kind picked: the counts stay (on or off).
+  await w.click("top-kind:write");
+  await w.frame();
+  assert.equal(text(w.byId("top-kind:read")), String(counts.read), "read's count with only written shown");
+  await w.click("top-kind:write");
+  await w.frame();
+  // A click on Whole Mac's tab: the layout marks `mac` and opens it in the engine; the view says Whole Mac.
+  await w.click("top-tab-name:mac");
+  await w.frame(5);
+  assert.equal(w.h.shared.get("comet.mark")?.space, "mac", "Whole Mac marked");
+  assert(w.core.calls.some(c => c[0] === "open" && c[2] === "mac"), "comet-core open --space mac");
+  assert.equal(m.space.id, "mac");
+  assert(!m.space.missing, "Whole Mac isn't a lost space");
+  // Its tab lit now, and a ✕ on it (comet-core records it).
+  assert.notEqual(opv(w.byId("top-tab:mac"), "bg"), opv(w.byId(`top-tab:${here}`), "bg"), "Whole Mac's tab lit");
+  // (The mark moved: the space left is closed in comet-core, as the mark's move does, and its tab goes.)
+  assert(w.core.calls.some(c => c[0] === "close" && c[2] === here) && !w.byId(`top-tab:${here}`), "the space left: closed, no tab");
+  noErrors(w);
+  pass("(FTop) the layout: the chip, then the tabs (the shown space lit, Whole Mac last); the kind chips with counts, the same with a kind picked, dim at 0; Whole Mac's tab marks `mac` and opens it (not a lost space); a tab's ✕ closes its space in comet-core");
+}
+
+// ---- a pane: tabs at 720 px or wider; under it, the @ chip with its name
+const RIFT = riftSpace().id;
+const PANES = () => [
+  { pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
+  { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
+];
+const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: null, agent: null, cwd: "/" };
+const paneWorld = W => world({ pics: [picture("scene-cat-read")], whole: false, props: { space: RIFT, dock: "tok1" }, panes: PANES(), focused: FOCUS, claim: false,
+  size: [W, 700], shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+{
+  for (const [W, tabs] of [[900, true], [720, true], [640, false]]) {
+    const w = await paneWorld(W);
+    await w.frame();
+    const m = w.monitor();
+    assert.equal(m.form, "pane", "a pane's copy");
+    assert.equal(Boolean(w.byId("top-tabs")), tabs, `${W} px: tabs ${tabs ? "shown" : "not shown"}`);
+    if (tabs) assert(w.byId(`top-tab:${RIFT}`) && w.byId("top-tab:mac"), `${W} px: its space's tab and Whole Mac's`);
+    else assert(text(w.byId("top-chip")).length > 0, `${W} px: the @ chip with the space's name`);
+    noErrors(w);
+  }
+  pass("(FTop) a pane: tabs at 720 px or wider; narrower, the @ chip with its name as before");
+}
+
+// ---- Whole Mac: the drop outline while empty; the fake engine's track
+{
+  const w = await world({ pics: [picture("scene-cat-read")], whole: false, size: [2400, 1100] });
+  await w.frame();
+  const m = w.monitor();
+  await w.click("top-tab-name:mac");
+  await w.frame(5);
+  w.core.push({ ...picture("scene-cat-read"), seq: 900, space: { id: "mac", name: "Whole Mac", folder: "/" }, procs: [], files: [{ path: "Users", folder: true, folded: true, count: 3 }], outside: [], alerts: [] });
+  await w.frame(5);
+  assert.equal(m.space.id, "mac");
+  assert(w.byId("insp-drop"), "the process Inspector's drop outline while no comet shows");
+  // track through the fake engine: on, the list; off; a refused shape.
+  const a = await w.core.answer(["track", "--space", "mac", "--terminal", "t7", "on"]);
+  assert.deepEqual(JSON.parse(a.stdout).terminals, ["t7"]);
+  const b = await w.core.answer(["track", "--space", "mac"]);
+  assert.deepEqual(JSON.parse(b.stdout).terminals, ["t7"]);
+  const c = await w.core.answer(["track", "--space", "mac", "--terminal", "t7", "off"]);
+  assert.deepEqual(JSON.parse(c.stdout).terminals, []);
+  const d = await w.core.answer(["track", "--space", "sp1"]);
+  assert.equal(JSON.parse(d.stdout).code, "bad_args", "track is Whole Mac's only");
+  // The drop (m.macTrack, as heapUp calls it over the Inspector): comet-core track --space mac --terminal T on.
+  S.call(w.root, "event", cx => m.macTrack({ space: "sp1", terminal: "t4", label: "&4 npm install", at: Date.now() }, cx));
+  await w.frame(5);
+  assert(w.core.calls.some(c => c.join(" ") === "track --space mac --terminal t4 on"), "the drop tracks the terminal in Whole Mac");
+  assert.deepEqual(m.macTerms, ["t4"]);
+  noErrors(w);
+  pass("(FTop) Whole Mac: the process Inspector's drop outline while empty; a HEAP row dropped on it: comet-core track --space mac --terminal T on (the fake engine's track: on, off, the list; refused for another space)");
+}
+
+// ---- the fake engine's track (Whole Mac's command, contract.md E7)
 {
   const w = await world({ pics: [picture("scene-cat-read")], whole: false });
   await w.frame();
