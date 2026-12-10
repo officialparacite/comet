@@ -20,10 +20,14 @@
 // - The place per space: shared comet.place.<space id> {folder, sel, nest, all (only while the eye is on)}, written
 //   as it changes and as the copy ends, read as a copy starts (a folder gone: the space's folder); closing forgets
 //   all but the nesting and the eye.
-// - The pane form (props {space, dock}): a mod pane beside a terminal. Herdr never tells a mod pane its own pane,
-//   so whoever docks records it in shared comet.panes {TOKEN: {pane, space, beside}} under the props' dock token;
-//   a pane closes itself (pane.close {pane}, never a bare pane.close: that closes the focused pane, which can be
-//   the owner's terminal) when its space's monitor is closed.
+// - The pane form (props {dock, space}): a mod pane beside a terminal. Herdr never tells a mod pane its own pane,
+//   so whoever docks records it in shared comet.panes {TOKEN: {pane, space, beside, point?, closed?}} under the
+//   props' dock token; a pane closes itself (pane.close {pane}, never a bare pane.close: that closes the focused
+//   pane, which can be the owner's terminal) when its monitor is closed.
+// - (PS, contract.md Dec 10 ~16:15) Which space: the layout shows the marked space (shared comet.mark); a pane the
+//   space it sits in (its tab's), unless @ pointed it alone at another (its record's point). A space no view shows
+//   any more is closed in the engine by the copy that stopped showing it (comet-core keeps an opened space open
+//   until close: its 25 s rule closes only a space asked by next alone).
 // No element is built here: draw.js draws, main.js wires the parts, keys.js holds the keys.
 import { shared, setShared, run, spaces, panes, focused, props, window as hostWindow } from "herdr";
 import { core, hostWords, trouble } from "./engine.js";
@@ -43,6 +47,20 @@ export const TRACK = "comet.track";
 export const trackOf = (v = shared(TRACK)) => v && typeof v === "object" && typeof v.space === "string" && v.space && typeof v.terminal === "string" && v.terminal
   ? { space: v.space, terminal: v.terminal, label: typeof v.label === "string" && v.label ? v.label : v.terminal, at: Number.isFinite(Number(v.at)) ? Number(v.at) : 0 } : null;
 export const markOf = () => { const v = shared(MARK); return v && typeof v === "object" && typeof v.space === "string" && v.space ? v.space : null; };
+// (PS) The space pane PANE sits in (its tab's, by Herdr's panes() and spaces()), or null while Herdr doesn't list it.
+export const sitsIn = pane => {
+  const info = pane ? (panes() ?? []).find(p => p.pane === pane) : null;
+  return info ? (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab))?.id ?? null : null;
+};
+// (PS) The space a pane with record R shows: the one @ pointed it at (R.point), else the one it sits in, else where it
+// was docked (R.space, then FALLBACK: its props' space, before its record comes); none once R says closed (the layout's
+// Q closed its space while it was alone in its space's only tab: it shows nothing until @ points it at a space).
+export function paneShows(r, fallback = null) {
+  if (!r || typeof r !== "object") return fallback;
+  if (r.closed === true) return null;
+  if (typeof r.point === "string" && r.point) return r.point;
+  return sitsIn(r.pane) ?? (typeof r.space === "string" && r.space ? r.space : fallback);
+}
 // A space's monitor closed while the mark still names it is opened again this much later: a move of the mark closes
 // the old space before it writes the new mark, and the copy follows the mark instead.
 export const REOPEN_WAIT = 1500;
@@ -109,19 +127,43 @@ export class Nav {
     this.checking = false;
     this.away = false;
     this.saved = null;
+    // (PS) A pane's props' space: where it was docked, until its record says more.
+    this.docked0 = null;
   }
 
   // ---------------------------------------------------------------- which space, and where in it
 
-  // The space this copy shows: the marked one (shared comet.mark), in the layout and in every pane; none without a
-  // mark. A pane is told by its props' dock token (an older pane's props.space no longer decides its space).
+  // The space this copy shows (want()); the form: a pane is told by its props' dock token.
   which() {
     const p = props() ?? {};
     if ((typeof p.dock === "string" && p.dock) || (typeof p.space === "string" && p.space)) {
       this.form = "pane";
       this.token = typeof p.dock === "string" && p.dock ? p.dock : null;
+      this.docked0 = typeof p.space === "string" && p.space ? p.space : null;
     }
-    return this.spaceOf(markOf());
+    return this.spaceOf(this.want());
+  }
+  // (PS) The space this copy should show: the layout the marked one (shared comet.mark; none without a mark); a pane
+  // the one its record says (paneShows: @'s point, else the space it sits in), whatever is marked.
+  want() {
+    if (this.form !== "pane") return markOf();
+    return paneShows(this.token ? record()[this.token] : null, this.docked0);
+  }
+  // (PS) Whether a view other than this copy shows space ID: the marked space (the layout and RAM's icon; MARK false:
+  // not counted), or a pane comet.panes names that Herdr still has.
+  othersShow(id, mark = true) {
+    if (!id) return false;
+    if (mark && markOf() === id) return true;
+    const all = new Set((panes() ?? []).map(p => p.pane));
+    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === "object" && all.has(r.pane) && paneShows(r) === id);
+  }
+  // (PS) This copy no longer shows space S (ALWAYS: watched all the time): comet-core close for it when no other view
+  // shows it, the answer into comet.open. Once a space.
+  letGo(s, always, cx) {
+    if (!s || s.missing || s.machine || always || this.noOpen || this.othersShow(s.id) || this.letGone === s.id) return false;
+    this.letGone = s.id;
+    cx.spawn(async () => { const a = await core(["close", "--space", s.id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
+    return true;
   }
   // Space ID as spaces() has it (one Herdr no longer has: missing), or null.
   spaceOf(id) {
@@ -144,6 +186,7 @@ export class Nav {
     this.openAgain = 0;
     this.reopened = undefined;
     this.saved = null;
+    this.letGone = null;
   }
   // The place kept for the space (comet.place.<id>): the folder shown, the selection, the nesting.
   restore() {
@@ -428,8 +471,10 @@ export class Nav {
     if (this.closing) return;
     // (While a dock waits for its pane: closing now would leave that pane unrecorded, so it couldn't be closed.)
     if (this.docking) { m.say(`Putting the monitor beside your terminal: ${keyFor("close", this.form)} closes it once its pane is there`, cx); return; }
-    if (!s) { m.say(`No space is marked: ${keyFor("markList", this.form)} lists the spaces to mark one`, cx); this.closePanes(cx); return; }
-    if (s.missing || m.state === "remote") { this.unmark(s.id); this.closePanes(cx); return; }
+    // ((PS) In a pane: that pane alone.)
+    if (this.form === "pane") { this.closePane(cx); return; }
+    if (!s) { m.say(`No space is marked: ${keyFor("markList", this.form)} lists the spaces to mark one`, cx); return; }
+    if (s.missing || m.state === "remote") { this.unmark(s.id); this.closePanes(cx, s.id); return; }
     this.closing = true;
     cx.spawn(async cx => {
       const a = this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", s.id], OPEN_TIMEOUT);
@@ -448,7 +493,38 @@ export class Nav {
       m.canvas?.forget();
       for (const k of viewKeys(s.id)) setShared(k, null);
       this.unmark(s.id);
-      this.closePanes(cx);
+      this.closePanes(cx, s.id);
+    });
+  }
+  // (PS) Q and the ✕ in a pane: this pane alone closes, by its id (one alone in its space's only tab stays and says so,
+  // its record closed so it shows nothing more); its space closes in the engine only when no other view shows it (the
+  // mark, another pane) and it isn't watched all the time, its place then forgotten but the nesting (as the layout's Q
+  // forgets it). The mark stays.
+  closePane(cx) {
+    const m = this.m, s = m.space, always = Boolean(m.always ?? m.pic?.space?.always);
+    const last = Boolean(s && !s.missing && m.state !== "remote" && !always && !this.othersShow(s.id));
+    this.closing = true;
+    cx.spawn(async cx => {
+      const a = !last || this.noOpen ? { ok: true, answer: null } : await core(["close", "--space", s.id], OPEN_TIMEOUT);
+      this.closing = false;
+      if (m.closed) return;
+      if (!(a.ok || a.code === "no_engine" || a.code === "bad_args")) {
+        const why = a.code === "timeout" ? `comet-core took longer than ${a.secs} s to answer and was stopped` : trouble(a.code ?? "garbled", a, m.platform).hint;
+        m.say(`The monitor stays open: ${why}`, cx);
+        return;
+      }
+      if (a.ok && a.answer?.kind === "open") this.share(a.answer);
+      if (last) this.letGone = s.id;
+      this.done = true;
+      if (last) {
+        setShared(placeKey(s.id), this.place("", null));
+        m.canvas?.forget();
+        for (const k of viewKeys(s.id)) setShared(k, null);
+      }
+      // (Closed: its record goes, as the layout's Q drops those it closes; left standing: kept, closed.)
+      const t = this.token, r = t ? record()[t] : null;
+      if (this.closeMine(cx)) { if (r) { const next = { ...record() }; delete next[t]; setShared(PANES, next); } }
+      else if (r && typeof r === "object") setShared(PANES, { ...record(), [t]: { ...r, closed: true } });
     });
   }
   // (B1) The @ list's Enter: space ID (named NAME) marked. comet-core close for the space marked before (unless
@@ -461,7 +537,8 @@ export class Nav {
     this.marking = true;
     cx.spawn(async cx => {
       try {
-        const keepOld = Boolean(old && old === m.space?.id && (m.always ?? m.pic?.space?.always));
+        // ((PS) Nor while a pane shows it: each pane shows its own space.)
+        const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false)));
         if (old && !keepOld && !this.noOpen) { const a = await core(["close", "--space", old], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
         if (!this.noOpen) { const a = await core(["open", "--space", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
         if (m.closed) return;
@@ -472,19 +549,21 @@ export class Nav {
   }
   // The mark cleared, when it still names space ID (another copy may have moved it meanwhile).
   unmark(id) { if (markOf() === id) setShared(MARK, null); }
-  // Every pane comet.panes names that panes() still has, closed by its id (this copy's own last), and the record
-  // emptied but for the panes that stay. (B1) Every copy shows the mark, so every recorded pane is the monitor's. A pane
-  // not named there can't be closed by its id: it shows the plain grid (Herdr's own close takes it away). (Fix 2) A
-  // pane alone in its space's only tab stays (shut()), and keeps its record: it can still close itself once it isn't
-  // alone, and knows its own pane (on screen or not, the keyboard back after a popup); one Herdr refused to close too.
-  closePanes(cx) {
-    const all = new Set((panes() ?? []).map(p => p.pane)), rec = record(), mine = this.myPane();
-    const live = Object.entries(rec).filter(([, r]) => r && typeof r === "object" && all.has(r.pane));
-    const keep = Object.fromEntries(live.filter(([, r]) => this.lone(r.pane)));
-    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
-    const back = ([t, r]) => setShared(PANES, { ...record(), [t]: r }), own = live.find(([t, r]) => r.pane === mine && !(t in keep));
-    for (const e of live) if (e[1].pane !== mine && !(e[0] in keep) && !this.shut(e[1].pane, cx)) back(e);
-    if (this.form === "pane" && !this.closeMine(cx, mine) && own) back(own);
+  // (PS) The layout's Q for space ID: every pane comet.panes names that Herdr still has and that shows ID, closed by its
+  // id; the panes showing other spaces stay, and the record keeps them. A pane not named there can't be closed by its
+  // id (Herdr's own close takes it away). (Fix 2) A pane alone in its space's only tab stays (shut()), and keeps its
+  // record, closed (it shows nothing until @ points it at a space): it can still close itself once it isn't alone,
+  // and knows its own pane (on screen or not, the keyboard back after a popup); one Herdr refused to close too.
+  closePanes(cx, id) {
+    const all = new Set((panes() ?? []).map(p => p.pane)), rec = record();
+    const live = Object.entries(rec).filter(([, r]) => r && typeof r === "object" && all.has(r.pane)), next = {}, shuts = [];
+    for (const [t, r] of live) {
+      if (paneShows(r) !== id) next[t] = r;
+      else if (this.lone(r.pane)) next[t] = { ...r, closed: true };
+      else shuts.push([t, r]);
+    }
+    if (JSON.stringify(next) !== JSON.stringify(rec)) setShared(PANES, next);
+    for (const [t, r] of shuts) if (!this.shut(r.pane, cx)) setShared(PANES, { ...record(), [t]: { ...r, closed: true } });
   }
   // pane.close {pane}, but not for a pane alone in its space's only tab: Herdr would close the space with it,
   // asking the owner first ("Close space?"). Such a pane stays, saying its monitor is closed. True when closed.
@@ -515,9 +594,9 @@ export class Nav {
     }
     return true;
   }
-  // A picture's space.open: false while the space's monitor isn't open (closed elsewhere: RAM's icon menu). The mark
-  // still naming it REOPEN_WAIT later, the copy opens it again (the mark says what's watched); a move of the mark
-  // closes the old space before it writes the new mark, and the copy has followed the mark by then.
+  // A picture's space.open: false while the space's monitor isn't open (closed elsewhere: RAM's icon menu). The copy
+  // still showing it REOPEN_WAIT later ((PS) the layout: the mark names it; a pane: it's still the pane's), it opens
+  // it again; a move of the mark closes the old space before it writes the new mark, and the copy has followed by then.
   checkOpen(pic, cx) {
     if (pic?.space?.open !== false || !this.opened || this.done || this.closing) return;
     // (At most once in 10 s: a comet-core that kept saying false would have it asked again and again.)
@@ -525,7 +604,7 @@ export class Nav {
     this.reopened = Date.now();
     const id = this.m.space?.id;
     cx.timer.after(REOPEN_WAIT, () => {
-      if (this.m.closed || this.done || this.closing || this.m.space?.id !== id || markOf() !== id) return;
+      if (this.m.closed || this.done || this.closing || this.m.space?.id !== id || this.want() !== id) return;
       this.opened = false;
       this.m.askNow();
     });
@@ -611,10 +690,11 @@ export class Nav {
         run("layout.switch", { name: m.backTo() });
         return;
       }
-      const token = newToken();
-      run("pane.split", { direction: "right", pane: beside, mod: "comet", props: { dock: token } });
+      // ((PS) The pane shows the space it sits in: its props name it, so it shows it before its record comes.)
+      const token = newToken(), dest = sitsIn(beside) ?? f.space ?? s.id;
+      run("pane.split", { direction: "right", pane: beside, mod: "comet", props: { dock: token, space: dest } });
       run("pane.focus", { pane: beside });
-      this.docking = { token, space: s.id, beside, tab, now, tries: 0 };
+      this.docking = { token, space: dest, beside, tab, now, tries: 0 };
       cx.timer.after(DOCK_STEP, cx => this.docked(cx));
     } catch (err) { m.say(`Couldn't put it beside your terminal: ${hostWords(err)}`, cx); }
   }
@@ -625,7 +705,7 @@ export class Nav {
     if (!made && ++d.tries < DOCK_TRIES) { cx.timer.after(DOCK_STEP, cx => this.docked(cx)); return; }
     this.docking = null;
     if (!made) { m.say("The monitor's pane didn't come: Herdr says why when it can't split a pane", cx); return; }
-    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, space: d.space, beside: d.beside } });
+    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, space: d.space, beside: d.beside, ...(d.point ? { point: d.point } : {}) } });
     if (d.move) { this.moved(made.pane, d.beside, cx); return; }
     try { run("layout.switch", { name: m.backTo() }); } catch (err) { m.say(`Couldn't go back: ${hostWords(err)}`, cx); }
   }
@@ -663,11 +743,13 @@ export class Nav {
     const rec = record(), keep = {};
     for (const [t, r] of Object.entries(rec)) if (r && typeof r === "object" && now.has(r.pane)) keep[t] = r;
     if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
+    // ((PS) The new pane shows the space it goes to, unless @ pointed this one elsewhere: its point goes with it.)
+    const r0 = this.form === "pane" && this.token ? record()[this.token] : null, point = typeof r0?.point === "string" && r0.point ? r0.point : null;
     try {
       if (it.kind === "new") {
         const token = newToken();
-        run("tab.new", { space: it.space, mod: "comet", props: { dock: token } });
-        this.docking = { token, space: s.id, beside: null, tab: null, now, tries: 0, move: true };
+        run("tab.new", { space: it.space, mod: "comet", props: { dock: token, space: it.space } });
+        this.docking = { token, space: it.space, beside: null, tab: null, now, tries: 0, move: true, point };
       } else {
         const there = Object.values(keep).find(r => r.pane !== mine && tabOf(r.pane) === it.tab);
         if (there) { this.moved(there.pane, null, cx, true); return; }
@@ -675,8 +757,8 @@ export class Nav {
         const at = list.find(p => p.terminal && p.focused) ?? list.find(p => p.terminal) ?? list[0];
         if (!at) { m.say(`${it.spaceName} › ${it.label} has no pane to put the monitor beside`, cx); return; }
         const token = newToken();
-        run("pane.split", { direction: "right", pane: at.pane, mod: "comet", props: { dock: token } });
-        this.docking = { token, space: s.id, beside: at.pane, tab: it.tab, now, tries: 0, move: true };
+        run("pane.split", { direction: "right", pane: at.pane, mod: "comet", props: { dock: token, space: it.space } });
+        this.docking = { token, space: it.space, beside: at.pane, tab: it.tab, now, tries: 0, move: true, point };
       }
       cx.timer.after(DOCK_STEP, cx => this.docked(cx));
     } catch (err) { m.say(`Couldn't move the monitor there: ${hostWords(err)}`, cx); }
@@ -694,7 +776,24 @@ export class Nav {
     if (this.form !== "pane") return;
     if (!mine) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays (it doesn't know its own pane, so it can't close itself: Herdr's close takes it away)`, cx); return; }
     if (this.lone(mine)) { m.say(`The monitor is ${there ? "there already" : "there now"}: this pane stays, as it's alone in its space's only tab and closing it would close the space`, cx); return; }
-    this.shut(mine, cx);
+    // ((PS) The space it showed closed in the engine when no view shows it now.)
+    if (this.shut(mine, cx)) this.letGo(m.space, Boolean(m.always ?? m.pic?.space?.always), cx);
+  }
+
+  // ---------------------------------------------------------------- (PS) @ in a pane
+
+  // The @ list's Enter in a pane: this pane alone shows space ID (named NAME), kept as its record's point, the mark
+  // untouched; the space it sits in: the point dropped, back to its own. A pane its Q left closed shows ID again. The
+  // copy follows (main.js render, follow(): the space it showed closed in the engine when no view shows it now).
+  point(id, name, cx) {
+    const m = this.m, t = this.token, rec = record(), r = t ? rec[t] : null;
+    if (!r || typeof r !== "object") { m.say("This pane doesn't know its own pane yet, so it can't keep a space of its own: dock it again (|)", cx); return; }
+    if (id === m.space?.id && r.closed !== true) { m.say(`${name} is the space this pane shows already`, cx); return; }
+    const own = sitsIn(r.pane) ?? r.space, next = { ...r };
+    delete next.closed;
+    if (id === own) delete next.point; else next.point = id;
+    setShared(PANES, { ...rec, [t]: next });
+    m.say(id === own ? `${name}: this pane shows the space it sits in again` : `${name} shows in this pane alone: ${keyFor("markList", this.form)} and ${shown(String((spaces() ?? []).find(x => x.id === own)?.name ?? own ?? "its own space"))} put it back`, cx);
   }
 
   // ---------------------------------------------------------------- the g chord
