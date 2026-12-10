@@ -108,9 +108,23 @@ export const SEES = Array.from({ length: Math.round(SEE_MAX / SEE_STEP) + 1 }, (
 /** A shared see-through value V as a share at its nearest step; missing or bad (not a number from 0 to SEE_MAX): 0. */
 export const seeOf = v => typeof v === "number" && v >= 0 && v <= SEE_MAX + 1e-9 ? Math.round(v * Math.round(1 / SEE_STEP)) / Math.round(1 / SEE_STEP) : 0;
 /** Fill color C (#rrggbb or #rrggbbaa) letting share S of what's under it through: its own alpha times 1 - S (C itself
- * at 0, so a solid setting draws exactly as before). */
-export const see = (c, s) => s > 0 && typeof c === "string" && c[0] === "#" && c.length >= 7
-  ? alpha(c, (c.length >= 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s)) : c;
+ * at 0, so a solid setting draws exactly as before). Each result kept by its share and color (a far-out map of 2,000
+ * tiles asks for a few hundred colors again at every draw: worked out each time they cost ~1.2 ms in Herdr's engine),
+ * SEEN_KEPT at the most, all let go when full. */
+const SEEN = new Map();
+export const SEEN_KEPT = 4096;
+let seenN = 0;
+export const seenKept = () => seenN;
+export const see = (c, s) => {
+  if (!(s > 0) || typeof c !== "string" || c[0] !== "#" || c.length < 7) return c;
+  let byS = SEEN.get(s), v = byS?.get(c);
+  if (v !== undefined) return v;
+  if (seenN >= SEEN_KEPT) { SEEN.clear(); seenN = 0; byS = undefined; }
+  if (byS === undefined) SEEN.set(s, byS = new Map());
+  byS.set(c, v = alpha(c, (c.length >= 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s)));
+  seenN++;
+  return v;
+};
 // How bright a box is AGE ms after its last touch.
 export const bright = age => REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age) / FADE_MS);
 // The meter: log scale, the busiest one in its area full (the mockup's share()).

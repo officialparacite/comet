@@ -12603,12 +12603,19 @@ const fp1Lines = (w, what) => {
     }
     return out;
   };
-  const w = await mk(), m = w.monitor(), Lk = w.mod.look, L0 = m.L, see = Lk.see;
+  const w = await mk(), m = w.monitor(), Lk = w.mod.look, L0 = m.L;
+  // What a fill at share S should be, worked out here (not by the mod's see()): its own alpha times 1 - S, as a byte.
+  const see = (c, s) => !(s > 0) ? c : c.slice(0, 7) + Math.round((c.length >= 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s) * 255).toString(16).padStart(2, "0");
   // The share as read: 0 to 0.8 at its nearest step; anything else 0. A fill's own alpha times 1 - s; at 0 the color itself.
   assert.deepEqual([Lk.SEE_NODES, Lk.SEE_PANELS, Lk.SEE_MAX, Lk.SEES], ["comet.see.nodes", "comet.see.panels", 0.8, [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]], "the keys and the steps");
   for (const [v, want] of [[undefined, 0], [null, 0], ["0.4", 0], [-0.1, 0], [0.9, 0], [true, 0], [{}, 0], [0, 0], [0.4, 0.4], [0.34, 0.3], [0.8, 0.8]])
     assert.equal(Lk.seeOf(v), want, `seeOf(${JSON.stringify(v)}) = ${want}`);
-  assert.deepEqual([see("#16241c", 0), see("#16241c", 0.4), see("#0c1510f0", 0.3), see("#00000000", 0.5)], ["#16241c", "#16241c99", "#0c1510a8", "#00000000"], "a fill's alpha times 1 - s");
+  assert.deepEqual([Lk.see("#16241c", 0), Lk.see("#16241c", 0.4), Lk.see("#0c1510f0", 0.3), Lk.see("#00000000", 0.5)], ["#16241c", "#16241c99", "#0c1510a8", "#00000000"], "a fill's alpha times 1 - s");
+  // Each result kept by its share and color, a bounded number.
+  assert.deepEqual([Lk.see("#16241c", 0.1), Lk.see("#16241c", 0.4), Lk.see("#16241c", 0.8)], ["#16241ce6", "#16241c99", "#16241c33"], "the same color at other shares (kept apart)");
+  for (let i = 0; i < 5000; i++) Lk.see(`#${i.toString(16).padStart(6, "0")}`, 0.5);
+  assert(Lk.seenKept() <= Lk.SEEN_KEPT && Lk.seenKept() > 0, `kept results bounded (${Lk.seenKept()} of ${Lk.SEEN_KEPT})`);
+  assert.equal(Lk.see("#000001", 0.5), "#00000180", "(and right after letting go)");
   // 0% exactly as today: no key, 0 and bad values draw the same tree.
   await w.click("top-look");
   const T0 = w.tree(), sig0 = sigOf(T0);

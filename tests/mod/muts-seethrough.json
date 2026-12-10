@@ -4,7 +4,7 @@
  ["T2 a bad value read as 40%", "look.js", "Math.round(v * Math.round(1 / SEE_STEP)) / Math.round(1 / SEE_STEP) : 0;", "Math.round(v * Math.round(1 / SEE_STEP)) / Math.round(1 / SEE_STEP) : 0.4;"],
  ["T3 a fill's own alpha forgotten", "look.js", "alpha(c, (c.length >= 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s))", "alpha(c, 1 - s)"],
  ["T4 the share as the alpha (not 1 - s)", "look.js", "parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s))", "parseInt(c.slice(7, 9), 16) / 255 : 1) * s)"],
- ["T5 at 0 an alpha byte added (not exactly as today)", "look.js", "export const see = (c, s) => s > 0 && typeof c", "export const see = (c, s) => s >= 0 && typeof c"],
+ ["T5 at 0 an alpha byte added (not exactly as today)", "look.js", "  if (!(s > 0) || typeof c !== \"string\"", "  if (!(s >= 0) || typeof c !== \"string\""],
  ["T6 the frame solid", "draw.js", ".bg(see(FRAME_BG, V.see)).border(line(1.5 * U, V))", ".bg(FRAME_BG).border(line(1.5 * U, V))"],
  ["T7 the outside band solid", "draw.js", ".bg(see(BAND_BG, V.see)).border(line(1.2 * U, V))", ".bg(BAND_BG).border(line(1.2 * U, V))"],
  ["T8 a folder solid", "draw.js", ".bg(see(CARD_BG, V.see)).border(edgeW(V))", ".bg(CARD_BG).border(edgeW(V))"],
@@ -61,5 +61,7 @@
  ["T59 a saved preset's words leave them out", "settings.js", "  for (const r of SEE_ROWS) if (seesOf(p)[r.key] > 0) d.push(`${r.title.toLowerCase()} ${pct(seesOf(p)[r.key])}`);\n", ""],
  ["T60 a preset with no command leaves them", "settings.js", "tries(); this.putFade(p.fade); this.putSees(p); return; }", "tries(); this.putFade(p.fade); return; }"],
  ["T61 a preset's batch leaves them", "settings.js", "      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); }", "      if (!failed) { tries(); this.putFade(p.fade); }"],
- ["T62 the shipped presets all solid (Space too)", "settings.js", "for (const p of PRESETS) p.see = { nodes: 0, panels: 0, ...PRESET_SEE[p.name] };", "for (const p of PRESETS) p.see = { nodes: 0, panels: 0 };"]
+ ["T62 the shipped presets all solid (Space too)", "settings.js", "for (const p of PRESETS) p.see = { nodes: 0, panels: 0, ...PRESET_SEE[p.name] };", "for (const p of PRESETS) p.see = { nodes: 0, panels: 0 };"],
+ ["T63 a kept result found by its color alone (another share's)", "look.js", "  let byS = SEEN.get(s), v = byS?.get(c);\n  if (v !== undefined) return v;\n  if (seenN >= SEEN_KEPT) { SEEN.clear(); seenN = 0; byS = undefined; }\n  if (byS === undefined) SEEN.set(s, byS = new Map());", "  let byS = SEEN.get(1), v = byS?.get(c);\n  if (v !== undefined) return v;\n  if (seenN >= SEEN_KEPT) { SEEN.clear(); seenN = 0; byS = undefined; }\n  if (byS === undefined) SEEN.set(1, byS = new Map());"],
+ ["T64 kept results never let go", "look.js", "  if (seenN >= SEEN_KEPT) { SEEN.clear(); seenN = 0; byS = undefined; }\n  if (byS === undefined) SEEN.set(s, byS = new Map());", "  if (byS === undefined) SEEN.set(s, byS = new Map());"]
 ]

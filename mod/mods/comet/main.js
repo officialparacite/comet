@@ -75,8 +75,8 @@ export const ALWAYS_AT = "comet.always.at";
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 // (LM1) The Look menu's items, in order (the owner's "I'm good with the suggestions", Dec 10 ~19:05): the trails' Try
 // switches, Trail style and Trail fade, Moving dots, the other Try switches, the presets. TRY: a Try switch's key (shared
-// comet.try); ENGINE: a comet-core setting (its command's name). (Room for one more: a menu taller than its room shows
-// the rows that fit and scrolls.)
+// comet.try); ENGINE: a comet-core setting (its command's name); (TR1) SEE: a see-through (shared comet.see.<see>, the
+// monitor's own). (A menu taller than its room shows the rows that fit and scrolls.)
 export const LOOK = [
   { id: "thin", kind: "switch", try: "thin", label: "Thin trails" },
   { id: "thick", kind: "switch", try: "thick", label: "Thick tails (with Thin trails off)" },
