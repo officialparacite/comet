@@ -262,7 +262,8 @@ export class SettingsWindow {
         if (this.problem) { failed = this.problem; left = cmds.slice(i).map(title); break; }
         (a.ok ? set : refused).push(title(args));
       }
-      if (batch.changed) setShared(SETTINGS_AT, Date.now());
+      // ((LM1) Carrying the last answer: every copy of the monitor draws it at once, asking nothing.)
+      if (batch.changed) setShared(SETTINGS_AT, { at: Date.now(), answer: this.answer });
       if (!failed) { tries(); this.putFade(p.fade); }
       if (failed || refused.length) { this.problem = { code: "preset", ...partWords(p, failed, set, refused, left, changes, this.platform) }; cx.notify(); }
     });
@@ -314,8 +315,9 @@ export class SettingsWindow {
     if (a.ok && a.answer.kind === "settings") {
       this.answer = a.answer; this.problem = null;
       if (view) this.refused.delete(view.id);
-      // (A change: every copy of the monitor reads the settings again, shared comet.settings.at.)
-      if (args.length > 1) { if (batch) batch.changed = true; else setShared(SETTINGS_AT, Date.now()); }
+      // (A change: every copy of the monitor takes the settings again, shared comet.settings.at: (LM1) it carries comet-core's
+      // answer, so each draws the new values at once, asking nothing.)
+      if (args.length > 1) { if (batch) batch.changed = true; else setShared(SETTINGS_AT, { at: Date.now(), answer: a.answer }); }
     } else if (view && !a.ok && a.code === "bad_args") this.refused.add(view.id);
     else this.problem = a.ok ? { code: "garbled", message: `comet-core answered ${a.answer.kind}` } : a;
     cx.notify();

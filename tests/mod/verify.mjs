@@ -6322,7 +6322,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.deepEqual(w.core.calls.at(-1), ["settings", "trail-style", "dots"], "a click on dots: settings trail-style dots");
   assert.equal(w.core.settings.trail_style, "dots");
   const at1 = w.h.shared.get("comet.settings.at");
-  assert(Number.isFinite(at1) && at1 !== at0, "comet.settings.at written after the change");
+  // ((LM1) It carries comet-core's answer: {at, answer}.)
+  assert(Number.isFinite(at1?.at) && at1?.at !== at0?.at && at1?.answer?.trail_style === "dots", "comet.settings.at written after the change, with comet-core's answer");
   await W.click("settings-box-life-more");
   assert.deepEqual(w.core.calls.at(-1), ["settings", "box-life", "300"], "+: 5 min");
   for (let i = 0; i < 3; i++) await W.click("settings-box-life-more");
@@ -11530,6 +11531,116 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(shownRows().includes("look-row:presets") && pm.look.at === M.LOOK.length - 1, "the keyboard's row kept among those shown (the presets, last)");
   noErrors(p);
   pass("(LM1) the Look menu: the palette button left of the gear (its words: The look · the menu) opens comet's own menu under it, no overlay, the button lit; every item in order (thick tails and glow say they need thin trails off); a click on a switch writes it and lays the map out in that click, the menu staying; a row's words on the hint line, the keyboard's row's while the pointer is on nothing; j k, ⏎ and Space, ← → the fade's − +; trail style and moving dots through comet-core, drawn as it answers, its answer shared; presets lit, custom when none, Classic and Default applied; Esc, T, the button again and a press outside close it; @'s list and e's menu one at a time with it; a short pane's rows that fit, the wheel moving them, the keyboard's row kept in view");
+}
+
+// ---- (LM1) every setting shown at once (the owner: "as soon as I do something in settings, I should instantly see the
+// ---- change, even if the things are already drawn on screen. Like if I choose thick lines then all thin lines instantly
+// ---- become thick"): with the picture held back (no new one comes), each setting changed in comet's settings window
+// ---- or the Look menu changes what's drawn within one frame of the change (comet-core's settings as soon as it takes
+// ---- them: comet.settings.at carries its answer, so no copy asks it again); nothing changes by itself meanwhile ----
+{
+  // What's drawn under the top bar (the map's column, the Inspector, the lines), as text.
+  const sigOf = w => {
+    const out = [], skip = (_k, v) => typeof v === "function" ? undefined : v && typeof v === "object" && "ops" in v && "kids" in v ? `[${S.idOf(v) ?? v.kind}]` : v;
+    const go = n => { if (n == null) return; if (typeof n !== "object") { out.push(String(n)); return; }
+      let ops; try { ops = JSON.stringify(n.ops, skip); } catch { ops = String(n.ops.length); }
+      out.push(`${S.idOf(n) ?? ""}|${n.kind ?? ""}|${ops}`); for (const k of n.kidsResolved ?? []) go(k); };
+    go(w.byId("comet-body"));
+    return out.join("\n");
+  };
+  const mk = async (opts = {}) => {
+    const w = await world({ pics: [FAM], claim: true, ...opts, shared: { "comet.ticks": { tick_s: null }, ...(opts.shared ?? {}) } });
+    await w.frame(); await w.frame(16);
+    return w;
+  };
+  // comet's settings window over W (its copy drawn by hand, as Herdr would), at section SEC.
+  const win = async (w, sec) => {
+    S.call(w.root, "event", cx => w.monitor().settings(cx));
+    const spec = w.h.overlays.at(-1), copy = S.open(w.mod.main.default, spec.props);
+    w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: `ov-lm${w.h.overlays.length}` };
+    const W = { t: null };
+    W.draw = async () => { await S.settle(); S.draw(copy); W.t = S.tree(copy); return W.t; };
+    W.click = async id => { const n = W.t.all.find(x => S.idOf(x) === id); assert(n, `${id} drawn in the settings window`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
+    await W.draw(); await W.draw();
+    await W.click(`settings-section-${sec}`);
+    return W;
+  };
+  let checked = 0;
+  // CHANGE made (the window's click or the menu's): drawn again within one frame, the picture the same, comet-core not
+  // asked for its settings again; nothing changed by itself in the frame before.
+  const shows = async (w, what, change) => {
+    const m = w.monitor(), pic0 = m.pic;
+    await w.frame(16);
+    const before = sigOf(w);
+    await w.frame(16);
+    assert.equal(sigOf(w), before, `${what}: (nothing changes by itself)`);
+    const n0 = w.core.calls.length;
+    await change();
+    // (The stub draws the monitor's root at a frame's end: that draw is Herdr's redraw of every copy on the shared
+    // write, where the monitor sees the change; one frame on, it shows.)
+    await w.frame();
+    await w.frame(16);
+    assert(m.pic === pic0, `${what}: (the picture held back)`);
+    assert.notEqual(sigOf(w), before, `${what}: drawn again within one frame of the change`);
+    assert(!w.core.calls.slice(n0).some(c => c[0] === "settings" && c.length === 1), `${what}: comet-core not asked for its settings again (${JSON.stringify(w.core.calls.slice(n0))})`);
+    checked++;
+  };
+  // The Map section's engine settings and Trail fade, from the window.
+  {
+    const w = await mk(), W = await win(w, "map");
+    await shows(w, "trail style (window)", () => W.click("settings-trail-style-dots"));
+    assert(w.monitor().trailStyle === "dots", "(dots)");
+    await shows(w, "trail fade (window)", () => W.click("settings-trail-fade-less"));
+    await shows(w, "moving dots (window)", () => W.click("settings-row-grid-motion"));
+    assert(w.monitor().filters.settings.grid_motion === true, "(moving dots on)");
+    noErrors(w);
+  }
+  // Places: the touched view (packed lays out only the boxes shown), on a picture with boxes the touched view leaves out.
+  {
+    const D = deep(), w = await mk({ spaces: [riftSpace({ id: D.space.id })], pics: [D], whole: false }), W = await win(w, "map");
+    assert(!w.monitor().filters.whole, "(the touched view)");
+    await shows(w, "places (window)", () => W.click("settings-places-packed"));
+    noErrors(w);
+  }
+  // Which comets win: two comets shown, on a picture where the busiest two aren't the two most recent.
+  {
+    const P = picture("scene-busiest"), w = await mk({ spaces: [riftSpace({ id: P.space.id })], pics: [P] }), m = w.monitor();
+    for (let i = 0; i < 40 && m.filters.count !== 2; i++) await w.key("{", { key_char: "{" });
+    assert.equal(m.filters.count, 2, "(two comets)");
+    const W = await win(w, "map");
+    await shows(w, "which comets win (window)", () => W.click("settings-rank-recent"));
+    noErrors(w);
+  }
+  // The Ticks: the start, the feed, the tick.
+  {
+    const w = await mk(), W = await win(w, "ticks");
+    await shows(w, "ticks to start (window)", () => W.click("settings-ticks-start-more"));
+    await shows(w, "a tick every (window)", () => W.click("settings-ticks-tick-less"));
+    noErrors(w);
+  }
+  // Every Try switch from the window (thick tails and the glow with thin trails off; family dimming with a comet picked;
+  // idle agents rest once kiro has rested).
+  {
+    const w = await mk(), m = w.monitor(), W = await win(w, "try");
+    const kiro = m.L.circles.find(c => c.pr.name === "kiro");
+    // (The lines run from the Inspector's comet list: nothing picked.)
+    await shows(w, "lines (window)", () => W.click("settings-row-try-lines"));
+    S.call(w.root, "event", cx => m.select(`circle:${m.L.circles.find(c => c.pr.name === "cargo").id}`, cx));
+    await w.frame(3200);
+    assert(kiro && m.L.circles.find(c => c.pr.name === "kiro")?.rest, "(kiro resting)");
+    for (const k of ["thin", "thick", "glow", "arcs", "wrappers", "family", "rest", "sizes"]) await shows(w, `${k} (window)`, () => W.click(`settings-row-try-${k}`));
+    noErrors(w);
+  }
+  // The Look menu: a switch and Trail fade drawn in the click itself; comet-core's in the frame it answers.
+  {
+    const w = await mk(), m = w.monitor();
+    await w.click("top-look");
+    for (const id of ["thin", "thick", "glow", "trail-style", "grid-motion", "arcs", "lines", "sizes"]) await shows(w, `${id} (Look menu)`, () => w.click(`look-row:${id}`));
+    await shows(w, "trail fade (Look menu)", () => w.click("look-more:trail-fade"));
+    await shows(w, "a preset (Look menu)", () => w.click("look-preset:Classic"));
+    noErrors(w);
+  }
+  pass(`(LM1) every setting shown at once: with the picture held back, ${checked} changes (trail style, trail fade, moving dots, places, which comets win, the ticks, every Try switch, from the settings window; the Look menu's switches, fade and a preset) each drawn again within one frame, comet-core never asked for its settings again (comet.settings.at carries its answer); nothing changed by itself before`);
 }
 
 console.log(`\n${passed} sections passed`);
