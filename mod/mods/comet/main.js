@@ -30,8 +30,8 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
-import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX } from "./draw.js";
-import { Canvas } from "./canvas.js";
+import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX, headQ } from "./draw.js";
+import { Canvas, KMIN } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -1072,8 +1072,8 @@ export class Monitor {
       let e = seen ? h : { x: Math.max(room.x0 + inset, Math.min(room.x1 - inset, h.x)), y: Math.max(room.y0 + inset, Math.min(room.y1 - inset, h.y)) };
       const bend = { x: e.x + (s.x - e.x) * 0.55, y: s.y };
       if (seen) {
-        // (It stops at the head's edge.)
-        const r = (c.strip ? 6 * U : (c.r ?? 8 * U) * Math.max(z, 8 / (22 * U))) + 2 * U, ux = e.x - bend.x, uy = e.y - bend.y, len = Math.hypot(ux, uy) || 1;
+        // (It stops at the head's edge, as drawn: far out a head keeps its generation's size, draw.js headQ.)
+        const r = (c.strip ? 6 * U : (c.r ?? 8 * U) * headQ(c.r ?? 8 * U, Math.max(z, KMIN))) + 2 * U, ux = e.x - bend.x, uy = e.y - bend.y, len = Math.hypot(ux, uy) || 1;
         e = { x: e.x - ux / len * r, y: e.y - uy / len * r };
       }
       const dx = h.x - e.x, dy = h.y - e.y, dl = Math.hypot(dx, dy) || 1;

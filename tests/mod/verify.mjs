@@ -6084,12 +6084,32 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     assert(near(l.s.y, 16 * U + Dr.listRowY(i), 1e-6) && near(l.s.x, ix + Dr.listDotX(p.depth) - 7 * U, 1e-6), `${p.name}: from its row's dot`);
     const hx = EDGE + (c.x - cv.v.x) * cv.v.z, hy = 16 * U + (c.y - cv.v.y) * cv.v.z;
     const inView = hx >= EDGE && hx <= EDGE + cv.w && hy >= 16 * U && hy <= 16 * U + cv.h;
-    if (inView) assert(!l.out && Math.hypot(l.e.x - hx, l.e.y - hy) <= (c.r * Math.max(cv.v.z, 8 / (22 * U)) + 2 * U) + 1e-6, `${p.name}: to its head`);
+    // (Merge 2: a head as drawn, A2a's headQ: far out the smallest keep 8 px across, the bigger their size over them.)
+    if (inView) assert(!l.out && Math.hypot(l.e.x - hx, l.e.y - hy) <= (c.r * Math.max(cv.v.z, 8 / (2 * Math.min(c.r, 6 * U))) + 2 * U) + 1e-6, `${p.name}: to its head`);
     else assert(l.out && l.e.x >= EDGE && l.e.x <= EDGE + cv.w && l.e.y >= 16 * U && l.e.y <= 16 * U + cv.h, `${p.name}: out of view, to the map's edge`);
     assert.equal(l.color, c.dim ? w.mod.look.DIM : c.color, `${p.name}: in its hue`);
   });
   const st = strokes();
   assert(st.every(l => l.path.w <= 2 * U) && st.every(l => l.path.calls[0][0] === "move_to" && l.path.calls[1][0] === "curve_to"), "thin, one curve each");
+  // (Merge 2) Far out a head keeps its generation's size (A2a's draw.js headQ: Kiro 16 px across, what it ran 11, theirs
+  // 8): a line stops at the head's edge as drawn, never inside it.
+  {
+    const v1 = { ...cv.v }, zf = 0.3;
+    cv.set({ x: v1.x + cv.w / v1.z / 2 - cv.w / zf / 2, y: v1.y + cv.h / v1.z / 2 - cv.h / zf / 2, z: zf }, null);
+    await w.frame();
+    const far = (m.linesDrawn ?? []).filter(l => !l.out), gens = new Set();
+    for (const l of far) {
+      const c = m.L.circles.find(x => x.id === l.id);
+      if (!c) continue;
+      const hx = EDGE + (c.x - cv.v.x) * cv.v.z, hy = 16 * U + (c.y - cv.v.y) * cv.v.z, drawn = c.r * Math.max(cv.v.z, 8 / (2 * Math.min(c.r, 6 * U)));
+      const d = Math.hypot(l.e.x - hx, l.e.y - hy);
+      assert(d >= drawn - 1e-6 && d <= drawn + 2 * U + 1e-6, `far out (${cv.v.z.toFixed(2)}): ${c.name?.text ?? c.id}'s line stops at its head's edge as drawn (${d.toFixed(2)} from its middle, the head ${drawn.toFixed(2)})`);
+      gens.add(c.gen);
+    }
+    assert(cv.v.z < 0.6 && gens.has(0) && gens.size >= 2, `far out: lines to heads of two generations, Kiro's among them (${[...gens]} at ${cv.v.z})`);
+    cv.set(v1, null);
+    await w.frame();
+  }
   // A view that leaves comets out of it: their lines end at the map's edge with a point toward them.
   const v0 = { ...cv.v };
   cv.set({ x: v0.x - cv.w / v0.z * 0.9, y: v0.y, z: v0.z }, null);
