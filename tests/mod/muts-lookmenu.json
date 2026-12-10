@@ -23,7 +23,7 @@
  ["L21 no words for the keyboard's row", "main.js", "const H = top ? this.hintOf(top.it) : this.look ? this.lookHint(LOOK[this.look.at]?.id) : null", "const H = top ? this.hintOf(top.it) : null"],
  ["L22 a new trail style not drawn", "main.js", "if (style !== this.trailStyle) { this.trailStyle = style; this.canvas.redraw({ comets: true }, cx); }", "if (style !== this.trailStyle) { this.trailStyle = style; }"],
  ["L23 moving dots not drawn again", "main.js", "    if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);\n", ""],
- ["L24 places and which comets win not laid out again", "main.js", "    if (relay) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }\n", ""],
+ ["L24 places and which comets win not laid out again", "main.js", "    if (relay) { this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }\n", ""],
  ["L25 the Look button kept before the gear goes", "draw.js", "\"top-gear\", \"top-look\", \"top-mark\"", "\"top-look\", \"top-gear\", \"top-mark\""],
  ["L26 T not its key", "keys.js", "{ keys: [\"T\"], does: \"look\"", "{ keys: [\"Y\"], does: \"look\""],
  ["L27 the presets compared without the fade", "main.js", "return PRESETS.find(p => same(p, c) && fadeOf(p.fade) === f) ?? null;", "return PRESETS.find(p => same(p, c)) ?? null;"]
