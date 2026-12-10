@@ -36,12 +36,6 @@
   "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + least;"
  ],
  [
-  "X6 the hint line lists i again",
-  "keys.js",
-  "{ keys: [\"i\"], does: \"inspector\", bar: null,",
-  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"],"
- ],
- [
   "X7 the hint line lists | again",
   "keys.js",
   "{ keys: [\"|\"], does: \"dockMenu\", bar: null,",

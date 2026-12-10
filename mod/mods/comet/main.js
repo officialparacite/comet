@@ -30,9 +30,9 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { placeOf, keptOf, boundsOf, dragged, freeOf, nearestEdge, sideFacing, under, edgeOut, offRoom, foldTab, gripIds } from "./panel.js";
+import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl } from "./panel.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
-import { Canvas, KMIN, HOLD_MS, FRAME_MS } from "./canvas.js";
+import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -222,18 +222,17 @@ export class Monitor {
       expand: cx => { cx.stop_propagation(); this.nav.toLayout(cx); },
       fewer: cx => { cx.stop_propagation(); this.claim(cx); this.nav.fewer(cx); }, more: cx => { cx.stop_propagation(); this.claim(cx); this.nav.more(cx); },
       eye: cx => { cx.stop_propagation(); this.claim(cx); this.nav.eye(cx); },
-      hideInsp: cx => { cx.stop_propagation(); this.setInsp(false, cx); },
-      // (U1) the Inspector's edge (drag, double-click), its chevron (fold it away) and the tab that brings it back.
-      // ((FP1) its frame: the title moves it, an edge or a corner resizes it: panel.js frameGrips.)
+      // (U1) the Inspector's edge (drag, double-click). ((FP1) its frame: the title moves it, an edge or a corner resizes it:
+      // panel.js frameGrips.) ((IG1) Its pin, Stay on top, and the chip that points to it while it's off screen.)
+      pinInsp: cx => { cx.stop_propagation(); this.claim(cx); this.pinInsp(cx); },
+      inspChip: cx => { cx.stop_propagation(); this.claim(cx); this.toInsp(cx); },
       frameDown: (e, cx, kind) => this.frameDown(e, cx, kind), frameMove: (e, cx) => this.frameMove(e, cx), frameUp: cx => this.frameUp(cx),
       listWheel: (e, cx) => this.listWheel(e, cx),
-      showInsp: cx => { cx.stop_propagation(); this.claim(cx); this.setInsp(true, cx); },
       clear: cx => this.clear(cx),
-      // (B1) the mark chip, the dock button's menu, a menu's item, the Inspector's button.
+      // (B1) the mark chip, the dock button's menu, a menu's item.
       markList: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("mark", cx); },
       dockMenu: cx => { cx.stop_propagation(); this.claim(cx); this.openMenu("dock", cx); },
       menuPick: (i, cx) => { cx.stop_propagation(); this.claim(cx); this.menuPick(i, cx); },
-      inspToggle: cx => { cx.stop_propagation(); this.claim(cx); this.toggleInsp(cx); },
       // (A2b) The tracking chip's ✕: comet.track cleared, the mark kept.
       untrack: cx => { cx.stop_propagation(); this.claim(cx); this.untrack(cx); },
       // (A2c) follow's crosshair.
@@ -595,9 +594,8 @@ export class Monitor {
     if (what.insp) {
       this.D = this.describe();
       const ids = new Set(inspectorIds(this.D));
-      if (this.paneInsp()) ids.add("insp-close");
-      // (U1, FP1) Its frame's grips and chevron while it shows, the tab that brings it back while it doesn't.
-      for (const x of this.inspShown() ? [...gripIds("insp"), "insp-fold"] : ["insp-tab"]) ids.add(x);
+      // (U1, FP1) Its frame's grips; (IG1) its pin and, while it's off screen, the chip that points to it.
+      for (const x of [...gripIds("insp"), "insp-pin", "insp-chip"]) ids.add(x);
       this.hovers = this.hovers.filter(h => !h.el.startsWith("insp-") || ids.has(h.el));
       // ((F3) The row naming a place gone from the Inspector: its hover ends there, GPUI tells no exit for it.)
       if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
@@ -675,7 +673,7 @@ export class Monitor {
     this.say(`Stopped tracking ${shown(t.label)}: every comet shows again (the mark stays)`, cx);
   }
   // A narrow pane's Inspector shows when the owner clicked something, or i showed it, and its ✕ and Esc hide it.
-  paneInsp() { return this.form === "pane" && !this.paneWide() && this.inspShown(); }
+  paneInsp() { return this.form === "pane" && !this.paneWide(); }
   // ((FP1) The Inspector floats over the map in every form: the map always fills the view.)
   overMap() { return true; }
   // (U1) A docked pane PANE_SIDE wide or more: its Inspector beside the map, as the layout's (the owner's choice kept).
@@ -687,14 +685,24 @@ export class Monitor {
   // render (render) and kept: the canvas asks it at every pointer move.)
   inspState() { if (this.kept === undefined) this.kept = keptRead(this.form); return this.kept; }
   writeInsp(v) { this.kept = v; this.keptKey = JSON.stringify(v); setShared(`comet.insp.${this.form}`, v); }
-  inspShown() { const v = this.inspState().shown; return typeof v === "boolean" ? v : this.form !== "pane" || this.paneWide(); }
-  // i and the top bar's button: shown or hidden, kept per form (written only when it changes). Hidden, the map takes
-  // its room (a pane's Inspector comes over the map).
-  toggleInsp(cx) { this.setInsp(!this.inspShown(), cx); this.say(this.inspShown() ? `The Inspector shows (${this.k("inspector")} hides it)` : `The Inspector is hidden: the map takes its room (${this.k("inspector")} shows it)`, cx); }
-  setInsp(on, cx) {
-    if (on === this.inspShown()) return;
-    this.writeInsp({ ...this.inspState(), shown: on });
-    this.refresh({ top: true, insp: true, hint: true }, cx);
+  // ((IG1) It never hides (the owner: "We can't make the inspector dissappear, it's the core part of the grid"): no fold,
+  // no ✕ or Esc, no top bar button, no key; an old kept `shown` is left aside.)
+  inspShown() { return true; }
+  // (IG1) Stay on top (shared comet.insp.<form>.pin): pinned, it stays put on screen (FP1's floating panel, kept by its
+  // nearest corner); else (at first) it's on the grid, part of the map.
+  pinned() { return this.inspState().pin === true; }
+  onGridNow() { return !this.pinned(); }
+  // (IG1) Its pin's click: it stays where it is on screen and becomes pinned there (kept by its nearest corner, inside
+  // the view), or it's put on the grid where it is (its place in the map's px kept for this space); written once. The
+  // view stays where it is, kept on the map (canvas.js cutMoved); the map laid out again when its room changed.
+  pinInsp(cx) {
+    const st = this.inspState(), P = this.panelAt(), v = this.viewWH(), on = !this.pinned();
+    if (on) { const B = this.panelBounds(v), r = placeOf({ at: "tl", x: P.x, y: P.y, w: P.w, h: P.h }, v.w, v.h, this.panelDef(v), B); this.writeInsp({ ...st, pin: true, ...keptOf(r, v.w, v.h) }); }
+    else this.writeInsp({ ...st, pin: false, grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(P, this.canvas.v)) }, w: Math.round(P.w), h: Math.round(P.h) });
+    this.inspSized(cx);
+    this.freeLaid(cx);
+    this.canvas.cutMoved(cx);
+    this.say(on ? "Stay on top: the Inspector stays put on screen as the map moves" : "The Inspector is on the grid: it moves with the map", cx);
   }
   // Brightness fades over 30 s and a running circle's clock ticks: once a
   // second the map is laid out again for the time that passed, only while
@@ -831,7 +839,7 @@ export class Monitor {
       next: cx => this.step(1, cx), prev: cx => this.step(-1, cx), circleNext: cx => this.circleStep(1, cx), circlePrev: cx => this.circleStep(-1, cx),
       into: cx => this.nav.into(this.find(this.sel), cx), up: cx => this.nav.up(cx), top: cx => this.nav.top(cx),
       open: cx => { const it = this.find(this.sel); if (isFolder(it)) this.nav.into(it, cx); else this.edit(cx); },
-      fewer: cx => this.nav.fewer(cx), more: cx => this.nav.more(cx), eye: cx => this.nav.eye(cx), inspector: cx => this.toggleInsp(cx),
+      fewer: cx => this.nav.fewer(cx), more: cx => this.nav.more(cx), eye: cx => this.nav.eye(cx), 
       dock: cx => this.nav.dock(cx), close: cx => this.nav.close(cx),
       // (B1) @ the mark's space list, | "Dock where?".
       markList: cx => this.openMenu("mark", cx), dockMenu: cx => this.openMenu("dock", cx),
@@ -902,8 +910,7 @@ export class Monitor {
     if (!found) return;
     // A click on a folder enters it (as l); its second click does nothing more.
     if (isFolder(found)) { if (n < 2) this.nav.into(found, cx); return; }
-    // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).
-    if (this.form === "pane") this.setInsp(true, cx);
+    // A click on a box or a circle shows it in the Inspector ((IG1) always there: it never hides).
     // (A2b) A pick from the Inspector's lists: Esc goes back to the list.
     this.fromList = it.from === "list" ? id : null;
     if (n === 2 && isFile(found)) { this.select(id, cx); this.edit(cx); return; }
@@ -920,7 +927,6 @@ export class Monitor {
     if (this.menu) { this.closeMenu(cx); return; }
     // (A2b) A comet picked from the Inspector's list: back to the list (a pane's Inspector stays).
     if (this.paneInsp() && this.sel && this.sel === this.fromList) { this.clear(cx); return; }
-    if (this.paneInsp()) { this.setInsp(false, cx); return; }
     // (Part B2) Esc again after leaving the search bar clears it (as in Files).
     if (this.filters.escape(cx)) return;
     if (this.sel || this.form !== "pane") { this.clear(cx); return; }
@@ -1012,7 +1018,6 @@ export class Monitor {
     const list = this.pic?.alerts ?? [];
     if (!list.length) { this.say("No alerts", cx); return; }
     const a = [...list].sort((x, y) => y.at - x.at)[0], it = this.L?.where(a.path);
-    if (this.form === "pane") this.setInsp(true, cx);
     const id = it && it.kind !== "frame" && it.kind !== "smore" ? it.id : `circle:${a.proc}`;
     if (this.sel === id) this.refresh({ insp: true }, cx);
     else this.select(id, cx, { reveal: true });
@@ -1230,11 +1235,14 @@ export class Monitor {
       // (M2) The path's parts, the ✕, the dock button, ⤢, the nesting's control, the strip.
       // (U1) The Inspector's edge, its chevron and the tab that brings it back: words here, cues on them.
       // ((FP1) Its frame: the title moves it, an edge or a corner resizes it.)
-      case "frame-grip": return it.grip === "move" ? { text: "The Inspector's title \u00b7 Drag: move it anywhere over the map (the lines follow, Fit and follow centre in the room beside it)", double: "back at the top right, its default size" }
-        : { text: `The Inspector's ${it.grip.length > 1 ? "corner" : "edge"} \u00b7 Drag: resize it`, double: "back at the top right, its default size" };
+      // ((IG1) Pinned: over the map, Fit and follow beside it; else on the grid, moving with the map.)
+      case "frame-grip": { const back = this.pinned() ? "back at the top right, its default size" : "back beside the space's top right, its default size";
+        return it.grip === "move" ? { text: this.pinned() ? "The Inspector's title \u00b7 Drag: move it anywhere over the map (the lines follow, Fit and follow centre in the room beside it)" : "The Inspector's title \u00b7 Drag: move it on the grid (it moves with the map, the lines follow)", double: back }
+          : { text: `The Inspector's ${it.grip.length > 1 ? "corner" : "edge"} \u00b7 Drag: resize it`, double: back }; }
+      case "insp-pin": return this.pinned() ? { text: "Stay on top is on: the Inspector stays put on screen as the map moves", click: "put it back on the grid" }
+        : { text: "Stay on top is off: the Inspector sits on the grid and moves with the map", click: "keep it on top" };
+      case "insp-chip": return { text: "The Inspector is off screen, that way", click: "bring it into view" };
       case "insp-list": return { text: `Comets: every comet in this space (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
-      case "insp-fold": return { text: "Fold the Inspector away: the map takes its room", click: "fold it", key: this.k("inspector") };
-      case "insp-tab": return { text: "Bring the Inspector back out", click: "show it", key: this.k("inspector") };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · ${this.k("up")} goes up one folder at a time` } : this.nav.partHint(it.path);
       case "close": return this.form === "pane"
         ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)`, click: "close it", key: this.k("close") }
@@ -1246,8 +1254,6 @@ export class Monitor {
       case "chip": return this.form === "pane" ? (this.space ? { text: `This pane shows ${space}`, click: "show another here", key: this.k("markList") } : { text: "This pane shows no space", click: "pick one", key: this.k("markList") })
         : this.space ? { text: `${space} is the marked space: the comet layout shows it (each pane shows its own space)`, click: "mark another", key: this.k("markList") }
         : { text: "No space is marked: the comet layout shows the space you mark", click: "mark one", key: this.k("markList") };
-      case "insp": return this.inspShown() ? { text: "The Inspector shows: what's picked, or the space", click: "hide it (the map takes its room)", key: this.k("inspector") }
-        : { text: "The Inspector is hidden: the map has its room", click: "show it", key: this.k("inspector") };
       // (A2c) Follow's crosshair.
       // ((FW1) Resting: none shown to follow, said so.)
       case "follow": return this.canvas.followOn ? { text: this.canvas.resting ? `Follow is on, waiting: no running comet shows on the map, it goes on when one does · a drag or a scroll stops it`
@@ -1258,7 +1264,6 @@ export class Monitor {
       case "find": case "kind": case "kindRow": case "whole": case "count": case "life": return this.filters.hint(it, space);
       case "strip": return { text: `Elsewhere in ${space}: what's touched outside ${shown(this.nav.folder)}/, grouped by folder` };
       case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (${this.k("up")} or ${this.k("top")} shows them on the map)` };
-      case "insp-close": return { text: "Hide the Inspector (the pick stays)", click: "hide it", key: this.k("escape") };
       // (A2b) The tracking chip and its ✕.
       case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
       case "track-x": { const t = this.tracked(); return t ? { text: `Stop tracking ${shown(t.label)}: every comet shows again, ${space} stays marked`, click: "stop" } : null; }
@@ -1297,7 +1302,6 @@ export class Monitor {
         if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) { h.click = "go into it"; h.key = this.k("into"); }
         if (found?.kind === "folded" && this.L?.auto?.has(found.path)) h.text = h.text.replace(", folded", ", folded to keep the map quick");
         if (found?.kind === "folded" && found.nested) h.text = h.text.replace(", folded", `, folded: deeper than ${this.nav.nestNow()} ${this.nav.nestNow() === 1 ? "level" : "levels"} (${this.k("more")} shows more)`);
-        if (this.form === "pane" && h.click === "show in Inspector") h.key = this.k("inspector");
         // (U1) A comet on one box only has no tail: it hasn't moved.
         if (found?.kind === "circle" && !found.tail && !found.dim && found.pts?.length === 1) h.text += " · no tail: it touched one file only, so it hasn't moved";
         return h;
@@ -1331,7 +1335,7 @@ export class Monitor {
     let drawn = [];
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
-      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), follow: Boolean(this.canvas?.followOn), look: Boolean(this.look), places: p => { this.menuAt = p; },
+      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: Boolean(this.canvas?.followOn), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
       filters: this.space && this.state !== "remote" ? this.filters.bar() : null, chipsAt: right => { this.chipsRight = right; } }, this.act);
@@ -1371,7 +1375,7 @@ export class Monitor {
     // ((UX1) Each row's port on the side its line leaves from: rowSides.)
     const ports = this.rowSides();
     this.portsDrawn = portsKey(ports);
-    return inspector(this.D, this.act, this.panelAt().w, { close: this.form === "pane" && !this.paneWide(), edge: true, dragging: Boolean(this.edge), see: this.see.panels, ports });
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
@@ -1426,10 +1430,13 @@ export class Monitor {
     return out.els.length ? out : null;
   }
   // (FP1) The Inspector floating over the map at its place and size now (a drag going on: the copy's, this.edge.r).
+  // ((IG1) On the grid, at its place in the view now (drawn again with every move of the view, canvas.js redraw); off
+  // screen, the chip at the view's edge nearest it, pointing to it.)
   drawOver(_cx) {
-    const r = this.panelRect();
-    if (!r) return div().id("comet-insp-none").absolute().right(0).top(0).size(0);
-    return div().id("comet-insp").absolute().left(r.x).top(r.y).w(r.w).h(r.h).child(this.insp);
+    const r = this.panelRect(), c = this.chipNow();
+    let el = div().id("comet-insp").absolute().left(r.x).top(r.y).w(r.w).h(r.h).child(this.insp);
+    if (c) el = el.child(chipEl(c, r.x, r.y, this.act, this.see.panels));
+    return el;
   }
   drawNest(_cx) {
     const plan = this.L ? this.canvas.corners().nest : null;
@@ -1735,14 +1742,55 @@ export class Monitor {
   // (FP1) Where it is in the view (the map's px): a drag's copy while one goes on, else the kept place read against the
   // view's size now (its distance to its nearest corner kept, inside the view, within its bounds). panelRect: null while
   // it's folded or hidden.
+  // ((IG1) On the grid: its size so too (kept or the default, within its bounds), at its place on the grid in the view now.)
   panelAt() { return this.edge?.r ?? this.panelIn(this.viewWH()); }
-  panelIn(v) { return placeOf(this.inspState(), v.w, v.h, this.panelDef(v), this.panelBounds(v)); }
+  panelIn(v) {
+    if (this.pinned()) return placeOf(this.inspState(), v.w, v.h, this.panelDef(v), this.panelBounds(v));
+    const r = placeOf({ ...this.inspState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.gridDef(v), this.panelBounds(v));
+    return onScreen(this.gridPlace(r), r.w, r.h, this.heldAt() ?? this.canvas.v);
+  }
+  // (UX1 at IG1's merge) While a comet row's rest shows its places or the view glides back from them (spreadHover; canvas.js
+  // back), the Inspector on the grid holds where it was on screen in the view before, as if it stayed on top: the row under
+  // the pointer stays under it, the places fit in the free part beside it, and landing back (that view again) it's where the
+  // grid has it; nothing of it written. The view it's held against (null: not held).
+  heldAt() { const cv = this.canvas; return !this.pinned() && cv && (this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : null; }
+  // (IG1) Its default size on the grid: its width as pinned, GRID_H of Fit's room's height (so Fit holds it beside the map).
+  gridDef(v) { return { w: this.panelDef(v).w, h: Math.max(1, Math.round(GRID_H * (v.h - 2 * FIT_IN - CTRL_H))) }; }
+  // (IG1) The space its place on the grid is kept for (comet.insp.<form>.grid.<space>).
+  gridKey() { return String(this.space?.id ?? this.pic?.space?.id ?? ""); }
+  // (IG1) Its place on the grid (the map's px): kept for this space, else just outside the top right of the space's frame
+  // (the whole map's while there's no frame), GRID_GAP right of it; before any map, the view's top right (R: its size).
+  gridPlace(r) {
+    const k = gridsOf(this.inspState())[this.gridKey()];
+    if (k && fin(k.x, NaN) === k.x && fin(k.y, NaN) === k.y) return { x: k.x, y: k.y };
+    const L = this.L, F = L?.frame ?? (L ? { x: 0, y: 0, w: L.w, h: L.h } : null), v = this.canvas.v;
+    if (F) return { x: F.x + F.w + GRID_GAP, y: F.y };
+    return { x: v.x + Math.max(0, (this.viewWH().w - r.w)) / v.z, y: v.y };
+  }
+  // (IG1) For the canvas (Fit, the least zoom, what's kept in view): on the grid, its place G and its size on screen.
+  gridAt() { if (this.pinned()) return null; const P = this.panelAt(); return { g: onGrid(P, this.canvas.v), w: P.w, h: P.h }; }
+  // (IG1) The free-part rule and the corner controls stepping aside: only from a pinned Inspector.
+  pinRect() { return this.pinned() ? this.panelAt() : null; }
+  // ((UX1) The free part beside it (canvas.js free): a pinned one's, or one held for a comet row's rest (heldAt); the corner
+  // controls stay where they are on the grid meanwhile (pinRect).)
+  freeRect() { return this.pinned() || this.heldAt() ? this.panelAt() : null; }
+  // (IG1) The chip pointing to it while it's off screen (null: in view, or pinned).
+  chipNow() { if (this.pinned()) return null; const cv = this.canvas, v = this.viewWH(); return chipOf(this.panelAt(), cv.w > 0 ? cv.w : v.w, cv.h > 0 ? cv.h : v.h); }
+  chipRect() { return this.chipNow(); }
+  // (IG1) The chip's click: the view glides to it (canvas.js glideOver).
+  toInsp(cx) {
+    const P = this.panelAt(), v = this.canvas.v, g = onGrid(P, v);
+    this.hovers = this.hovers.filter(h => h.el !== "insp-chip");
+    this.canvas.glideOver({ x: g.x, y: g.y, w: P.w / v.z, h: P.h / v.z }, cx);
+    this.showHint(true);
+  }
   // (FP1) The room the map is laid out for in a W x H view (canvas.js lay: its width and shape): the free part beside the
   // Inspector in the layout and a wide pane (the map's parts beside it at 100%, as when it sat beside the map), a narrow
   // pane's whole map (its Inspector comes and goes over it: the map doesn't reflow for it).
   layArea(w = this.canvas.w, h = this.canvas.h) {
     if (!(w > 0 && h > 0)) return { w: this.mapW, h: 0 };
-    if ((this.form === "pane" && !this.paneWide()) || !this.inspShown()) return { w, h };
+    // ((IG1) On the grid it's part of the map: the map doesn't reflow for it.)
+    if ((this.form === "pane" && !this.paneWide()) || !this.pinned()) return { w, h };
     const v = { w, h }, F = freeOf(this.panelIn(v), w, h);
     return { w: F.w, h: F.h };
   }
@@ -1750,7 +1798,8 @@ export class Monitor {
   // (FP1) The Inspector let go elsewhere, at another size, shown or folded: the map laid out again once when the room it's
   // laid out for is another width.
   freeLaid(cx) { if (this.pic && Number.isFinite(this.mapH) && Math.abs(this.layArea(this.mapW, this.mapH).w - (this.laidW ?? NaN)) >= 1) { this.relayout(); this.refresh({ map: true }, cx); return true; } return false; }
-  panelRect() { return this.inspShown() ? this.panelAt() : null; }
+  // ((IG1) Always: it never hides.)
+  panelRect() { return this.panelAt(); }
   // (A2b) How tall the Inspector is at full height: (FP1) the view's height.
   inspFull() { return this.viewWH().h; }
   // (U2, FP1) How tall it is now.
@@ -1771,7 +1820,9 @@ export class Monitor {
     if (!L || D?.kind !== "space" || !D.procs.length || !(this.inspNow ?? this.inspShown()) || this.T?.lines === false || !(cv.w > 0 && cv.h > 0)) return null;
     const v = cv.v, z = v.z, P = this.panelAt(), vw = cv.w, vh = cv.h, inset = 8 * U;
     if (vw < 40 * U || vh < 40 * U) return null;
-    const { room, not } = offRoom(P, vw, vh, inset);
+    // ((IG1) On the grid it's part of the map: a line to a head off it ends on any edge of the view; from its rows wherever
+    // it is, off screen too, coming into the view from its side.)
+    const { room, not } = this.pinned() ? offRoom(P, vw, vh, inset) : offRoom(null, vw, vh, inset);
     const S = L.strip, onMap = new Map(L.circles.map(c => [c.id, c])), onStrip = new Map((S?.circles ?? []).map(c => [c.id, c]));
     const fam = L.tries?.family === false ? null : familyOf(L.circles, cv.focus()), hot = this.listHot();
     // ((U2) From the rows in view only: a row scrolled away has none.)
@@ -1859,16 +1910,25 @@ export class Monitor {
     this.claim(cx);
     if (fin(e?.click_count) >= 2) { this.edge = null; this.placeDefault(cx); return; }
     const r0 = this.panelAt();
-    this.edge = { kind, x: fin(e?.position?.x), y: fin(e?.position?.y), r0, r: r0, moved: false, wait: false, later: false, size: null };
+    this.edge = { kind, x: fin(e?.position?.x), y: fin(e?.position?.y), r0, r: r0, moved: false, wait: false, later: false, size: null, grid: !this.pinned() };
     this.insp.set_props({ key: this.pk });
   }
   frameMove(e, cx) {
     const d = this.edge;
     if (!d) return;
     if (!e?.pressed_button) { this.frameUp(cx); return; }
-    const z = this.zoom || 1, v = this.viewWH();
-    const n = dragged(d.kind, d.r0, (fin(e.position?.x, d.x) - d.x) / z, (fin(e.position?.y, d.y) - d.y) / z, v.w, v.h, this.panelBounds(v));
-    const w = Math.round(n.w), h = Math.round(n.h), r = { x: Math.max(0, Math.min(Math.round(n.x), v.w - w)), y: Math.max(0, Math.min(Math.round(n.y), v.h - h)), w, h };
+    const z = this.zoom || 1, v = this.viewWH(), dx = (fin(e.position?.x, d.x) - d.x) / z, dy = (fin(e.position?.y, d.y) - d.y) / z;
+    let r;
+    if (d.grid) {
+      // ((IG1) On the grid: moved anywhere (the pointer holds its title), resized within its bounds, the side not dragged staying.)
+      const far = 1e6, n = d.kind === "move" ? { ...d.r0, x: d.r0.x + dx, y: d.r0.y + dy }
+        : dragged(d.kind, { ...d.r0, x: d.r0.x + far, y: d.r0.y + far }, dx, dy, v.w + 2 * far, v.h + 2 * far, this.panelBounds(v));
+      r = d.kind === "move" ? { x: Math.round(n.x), y: Math.round(n.y), w: d.r0.w, h: d.r0.h } : { x: Math.round(n.x - far), y: Math.round(n.y - far), w: Math.round(n.w), h: Math.round(n.h) };
+    } else {
+      const n = dragged(d.kind, d.r0, dx, dy, v.w, v.h, this.panelBounds(v));
+      const w = Math.round(n.w), h = Math.round(n.h);
+      r = { x: Math.max(0, Math.min(Math.round(n.x), v.w - w)), y: Math.max(0, Math.min(Math.round(n.y), v.h - h)), w, h };
+    }
     if (r.x === d.r.x && r.y === d.r.y && r.w === d.r.w && r.h === d.r.h) return;
     d.r = r;
     d.moved = true;
@@ -1888,14 +1948,24 @@ export class Monitor {
     const d = this.edge;
     if (!d) return;
     this.edge = null;
-    if (d.moved) { const v = this.viewWH(), { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState(); this.writeInsp({ ...rest, ...keptOf(d.r, v.w, v.h) }); }
+    // ((IG1) On the grid: its place in the map's px for this space and its size, the view left where it is.)
+    if (d.moved && d.grid) { const st = this.inspState(); this.writeInsp({ ...st, grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(d.r, this.canvas.v)) }, w: d.r.w, h: d.r.h }); }
+    else if (d.moved) { const v = this.viewWH(), { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState(); this.writeInsp({ ...rest, ...keptOf(d.r, v.w, v.h) }); }
     this.inspSized(cx);
-    if (d.moved) { this.freeLaid(cx); this.canvas.freeMoved(cx); }
+    if (d.moved && !d.grid) { this.freeLaid(cx); this.canvas.freeMoved(cx); }
     this.gestureOver(cx);
     this.showHint(true);
   }
   // (FP1) A double-click on its frame: back at the top right at its default size (written once), the view as at a release.
+  // ((IG1) On the grid: back just outside the top right of the space's frame, at its default size; the view stays.)
   placeDefault(cx) {
+    if (!this.pinned()) {
+      const { w: _w, h: _h, ...st } = this.inspState(), { [this.gridKey()]: _g, ...grid } = gridsOf(st);
+      this.writeInsp({ ...st, grid });
+      this.inspSized(cx);
+      this.say("The Inspector is back beside the space's top right, at its default size", cx);
+      return;
+    }
     const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState();
     this.writeInsp(rest);
     this.inspSized(cx);
@@ -2032,11 +2102,9 @@ export class Monitor {
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, (FP1) the Inspector floating over
     // it in every form; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);
-    // (U1, FP1) Folded away: a tab on the view's edge nearest where it was, its chevron pointing back, brings it out (i and
-    // the top bar's button still do).
-    if (!io && this.state !== "none") { const P = this.panelAt(), v = this.viewWH(); map = map.child(foldTab("insp", nearestEdge(P, v.w, v.h), P, v.w, v.h, this.act, cx => this.act.showInsp(cx), this.see.panels)); }
     // (A2b) The lines from its list: over the map and (U1) over the Inspector, so they leave it at its rows' sides.
-    if (io) map = map.child(this.over).child(this.lines);
+    // ((IG1) Always: it never hides.)
+    map = map.child(this.over).child(this.lines);
     // ((U2) The drag over this pane: an amber outline round its map, over everything in it, taking no pointer.)
     if (heap && this.heapOver) map = map.child(div().id("comet-drop").absolute().left(0).top(0).size_full().rounded(10 * U).border(2 * U).border_color(AMBER));
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
@@ -2110,6 +2178,13 @@ function keptRead(form) { const v = shared(`comet.insp.${form}`); return v && ty
 export const ROW_OUT = listDotX(0) - 7 * U;
 // (UX1) The rows with their port on the right, as one text (rowSides' keys).
 const portsKey = m => m ? [...m.keys()].join("\n") : "";
+// (IG1) How far right of the space's frame the Inspector starts on the grid (the map's px).
+export const GRID_GAP = 24 * U;
+// (IG1) Its default height on the grid: this share of Fit's room's (a little room left for its place below the map's top).
+export const GRID_H = 0.8;
+// (IG1) The kept places on the grid ({<space>: {x, y}}), {} when none; a place rounded as kept.
+const gridsOf = st => st?.grid && typeof st.grid === "object" && !Array.isArray(st.grid) ? st.grid : {};
+const roundG = g => ({ x: Math.round(g.x * 100) / 100, y: Math.round(g.y * 100) / 100 });
 
 export default class Comet extends View {
   init(_p, cx) {

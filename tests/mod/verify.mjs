@@ -1050,7 +1050,7 @@ const famSpace = riftSpace();
     assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
     assert.equal(S.idOf(top.kidsResolved[1]), "top-chip");
     assert.equal(S.idOf(top.kidsResolved[2]), "top-path");
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"],
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-back", "top-close"],
       "the mark chip, the path (the space's folder), the search bar, the kind chips, the whole-space button, missed N, the alerts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ← RAM, the ✕");
     assert.equal(text(w.byId("top-alerts")), "1");
     assert.equal(text(w.byId("top-missed")), "missed 120");
@@ -1058,7 +1058,7 @@ const famSpace = riftSpace();
     noErrors(w);
   }
   const w = await world({ pics: [CAT] });
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
   {
     // Linux: a margin where macOS has its window buttons, and the window's own buttons where the system draws none.
     const w = await world({ pics: [FAM], win: { platform: "linux", buttons: true } });
@@ -3526,7 +3526,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   // buttons, no ← RAM, no dock button: ⤢ instead); the keyboard only when clicked; the Inspector over the map.
   const other = riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" });
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const w = await world({ spaces: [{ ...riftSpace(), active: false }, other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [700, 900], claim: false,
+  const w = await world({ spaces: [{ ...riftSpace(), active: false }, other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [700, 900], claim: false, pin: false,
     shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
   const m = w.monitor();
   assert(m.form === "pane" && m.space.id === RIFT && m.nav.myPane() === "p50" && m.nav.beside() === "p1", "its space the mark's; its pane from comet.panes");
@@ -3534,33 +3534,27 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   const top = w.byId("comet-top");
   assert(near(opv(top, "h"), 27.2 * U) && opv(top.kidsResolved[0], "w") === 8 * U, "a smaller top bar, no room for the window's buttons");
   // (The merge's one order for a narrow bar: the filters give way first, here to the mark chip and the path.)
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-expand", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, e, A and the keys stay), the counts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ⤢, ✕");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-expand", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, e, A and the keys stay), the counts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ⤢, ✕");
   assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
   w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
   assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
   await w.press("file:src/b.rs");
   assert(m.kb.is_focused(), "a press takes it");
-  assert(!w.byId("comet-insp"), "no Inspector until something's picked");
+  // ((IG1) It never hides: there before anything's picked, no \u2715, i and Esc leave it.)
+  assert(w.byId("comet-insp"), "the Inspector there before anything's picked");
   await w.click("file:src/b.rs");
   const insp = w.byId("comet-insp");
   assert(insp && has(insp, "absolute") && opv(insp, "w") <= m.mapW, "a click: the Inspector over the map, no wider than it");
-  assert(text(w.byId("comet-inspector")).startsWith("b.rs") && w.byId("insp-close"), "the pick in it, with a ✕");
+  assert(text(w.byId("comet-inspector")).startsWith("b.rs") && !w.byId("insp-close"), "the pick in it, no \u2715");
   await w.key("i", { key_char: "i" });
-  assert(!w.byId("comet-insp") && m.sel === "file:src/b.rs", "i hides it, the pick stays");
-  await w.key("i", { key_char: "i" });
-  assert(w.byId("comet-insp"), "i again shows it");
-  await w.click("insp-close");
-  assert(!w.byId("comet-insp") && m.sel, "its ✕ hides it");
-  await w.key("i", { key_char: "i" });
+  assert(w.byId("comet-insp") && m.sel === "file:src/b.rs", "i: nothing");
   await w.key("escape");
-  assert(!w.byId("comet-insp") && m.sel === "file:src/b.rs", "Esc hides it first");
-  await w.key("escape");
-  assert(m.sel === null, "then clears the pick");
+  assert(w.byId("comet-insp") && m.sel === null, "Esc clears the pick, the Inspector stays");
   w.h.ran.length = 0;
   await w.key("escape");
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane]), [["pane.focus", "p1"]], "then gives the keyboard back to the pane it's beside");
   await w.key("j");
-  assert(m.sel && !w.byId("comet-insp"), "j picks without the Inspector");
+  assert(m.sel && w.byId("comet-insp"), "j picks ((IG1) the Inspector there)");
   await w.key("|", { key_char: "|" });
   await w.key("enter");
   assert(text(w.byId("hint-text")).startsWith("This monitor is already beside your terminal"), "| then ⏎ in a pane: it's docked already");
@@ -3776,40 +3770,23 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   noErrors(w);
 }
 {
-  // The Inspector toggle in the layout: i and the top bar's button (lit while it shows); hidden, the map takes its
-  // room; kept per form in shared comet.insp.<form>, written only when it changes.
+  // ((IG1) The Inspector never hides (the owner: "We can't make the inspector dissappear, it's the core part of the grid"):
+  // no top bar button, no i, a kept `shown: false` of an older version left aside, a pane's there at first too.)
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor();
-  assert(w.byId("comet-insp") && has(w.byId("top-insp"), "bg"), "shown at first, its button lit");
-  const lit = JSON.stringify(w.byId("top-insp").ops.find(o => o[0] === "bg"));
-  await w.hover("top-insp");
-  assert(text(w.byId("comet-hint")).endsWith("click  hide it (the map takes its room)  i"), text(w.byId("comet-hint")));
-  await w.hover("top-insp", false);
+  assert(w.byId("comet-insp") && !w.byId("top-insp"), "shown at first, no button for it");
   w.h.sharedWrites = [];
   await w.key("i", { key_char: "i" });
   await w.frame();
-  assert(!w.byId("comet-insp") && w.h.shared.get("comet.insp.layout")?.shown === false, "i hides it");
-  assert(JSON.stringify(w.byId("top-insp").ops.find(o => o[0] === "bg")) !== lit, "its button no longer lit");
-  const body = w.byId("comet-body");
-  assert.equal(body.kidsResolved.length, 1, "the map alone in the body: it takes the Inspector's room");
-  await w.click("top-insp");
-  await w.frame();
-  assert(w.byId("comet-insp") && w.h.shared.get("comet.insp.layout")?.shown === true, "the button shows it again");
-  assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp")).map(x => x[1]), [{ shown: false }, { shown: true }], "written only when it changes");
-  // Kept for the next copy of the form, the pane's apart.
-  await w.key("i", { key_char: "i" });
+  assert(w.byId("comet-insp") && !w.h.sharedWrites.some(x => x[0].startsWith("comet.insp")), "i: nothing (no key for it)");
   const w2 = await world({ pics: [FAM], claim: true, shared: { "comet.insp.layout": { shown: false } } });
-  assert(!w2.byId("comet-insp"), "the next copy: hidden as it was left");
+  assert(w2.byId("comet-insp"), "an old kept `shown: false`: shown");
   noErrors(w2);
-  // A pane's: hidden at first; a click shows it (written once, however many clicks), apart from the layout's.
-  // ((U1) A pane under PANE_SIDE: its Inspector over the map.)
   const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", size: [710, 900], shared: { ...B1TOK(), "comet.insp.layout": { shown: false } } });
-  assert(!wp.byId("comet-insp"), "a pane's hidden at first");
+  assert(wp.byId("comet-insp") && !wp.byId("insp-close"), "a narrow pane's: there at first, no \u2715");
   wp.h.sharedWrites = [];
-  await wp.click("file:src/b.rs");
-  await wp.click("file:src/a.rs");
-  assert(wp.byId("comet-insp") && wp.h.shared.get("comet.insp.layout")?.shown === false, "a click shows it, the layout's choice apart");
-  assert.deepEqual(wp.h.sharedWrites.filter(x => x[0] === "comet.insp.pane").map(x => x[1]), [{ shown: true }], "written once");
+  await wp.key("escape");
+  assert(wp.byId("comet-insp") && !wp.h.sharedWrites.some(x => x[0].startsWith("comet.insp")), "Esc: it stays");
   noErrors(wp);
 }
 {
@@ -3941,7 +3918,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert.deepEqual(ran, ["close"], "Q without its character: close");
   ran.length = 0;
   await press("i", "i");
-  assert.deepEqual(ran, ["inspector"], "(B1) i in both forms");
+  assert.deepEqual(ran, [], "((IG1) i: no key now)");
   await press("i", "i");
   ran.length = 0;
   const r = await press("cmd-j", "j", { platform: true });
@@ -4006,7 +3983,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   // ((U1) A pane under PANE_SIDE: its Inspector over the map, dragged to its least so the map keeps room.)
   const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [710, 900],
-    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } }, view: "fit" });
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { pin: true, w: 260 } }, view: "fit" });
   const m = w.monitor(), cv = m.canvas;
   await w.click("file:src/a.rs");
   assert(m.sel === "file:src/a.rs" && w.byId("comet-insp"), "a click: picked, the Inspector over the map");
@@ -4024,7 +4001,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
     w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} });
     await w.frame();
   }
-  // A spot on the map under the Inspector: a map part there, and the Inspector over it.
+  // A spot on the map under the Inspector: a map part there, and the Inspector over it. ((IG1) It was there before the
+  // fit, which keeps the map beside it: the map moved under it first.)
+  await setView(w, { x: cv.v.x - m.paneInspW() / cv.v.z, y: cv.v.y, z: cv.v.z });
   const iw = m.paneInspW(), parts = w.parts();
   const under = parts.map(q => ({ q, p: { x: Math.max(q.x + 2, cv.w - iw + 4), y: q.y + q.h / 2 } })).find(({ q, p }) => p.x < q.x + q.w && p.x > cv.w - iw && w.topAt(p, parts) === q.id && p.y < cv.h - 80);
   assert(under, "(a map part under the Inspector)");
@@ -4048,9 +4027,11 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
     await w.frame();
     assert(cv.v.z === v0.z, "nor does a pinch there zoom it");
   }
-  // Hidden (Esc), the controls are back at the map's right edge.
+  // Hidden (Esc), the controls are back at the map's right edge. ((IG1) It never hides: on the grid (its pin off), the
+  // controls step aside no more.)
   await w.key("escape");
-  assert(!w.byId("comet-insp") && opv(w.byId("map-zoom"), "right") < 20 * U, "the Inspector hidden: the zoom control at the right edge again");
+  await w.click("insp-pin");
+  assert(w.byId("comet-insp") && !m.pinned() && opv(w.byId("map-zoom"), "right") < 20 * U, "the Inspector on the grid: the zoom control at the right edge again");
   // The nesting control's spot, with a box moved under it: no map part, no drag from a press there.
   const plan = cv.corners();
   assert(plan.nest, "(the nesting control drawn)");
@@ -4070,7 +4051,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
     const narrow = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [420, 900],
       shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } }, view: "fit" });
     const nm = narrow.monitor();
-    await narrow.click("file:src/a.rs");
+    // ((IG1) Pinned there from the start: it never hides, so no click brings it.)
+    await narrow.frame();
     assert(narrow.byId("comet-insp") && nm.paneInspW() >= nm.canvas.w - 0.5 && !narrow.byId("map-zoom") && !narrow.byId("comet-nest"),
       "a pane the Inspector covers whole: no corner control under it");
     noErrors(narrow);
@@ -4336,7 +4318,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // A short pane: the strip "elsewhere" isn't drawn (no room), nor the nesting's control in a tiny map; nothing
   // runs past the map's area (clipped). A narrow pane's top bar lets its least needed buttons go (the keys stay).
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [700, 260],
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [700, 260], pin: false,
     shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
   const m = w.monitor();
   S.call(w.root, "event", cx => m.nav.go("src", null, cx));
@@ -4374,7 +4356,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // a pane's buttons go missed's count, ⤢, the gear, the pin, the crosshair, the Inspector's, the dock's (the
   // crosshair after the pin, as follow built it); the search field, the kind chips and the whole-space button have
   // gone before any of them; the crosshair, while it shows, lit only while following.
-  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-insp", "top-dock"];
+  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-dock"];
   const bgOf = () => JSON.stringify(w.byId("top-follow")?.ops.find(o => o[0] === "bg")), bgs = {};
   for (const follow of [false, true]) for (const track of [false, true]) {
     if (m.canvas.followOn !== follow) { S.call(w.root, "event", cx => m.canvas.setFollow(follow, cx)); await w.frame(); }
@@ -4497,7 +4479,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.press("file:src/b.rs");
   S.call(w.root, "event", cx => m.select("out:~/.ssh/id_ed25519", cx));
   await w.frame();
-  assert(!w.byId("comet-insp"));
+  assert(w.byId("comet-insp"), "((IG1) it stays: it never hides)");
   await w.key("!", { key_char: "!" });
   assert(w.byId("comet-insp"), "! on the part picked: the Inspector");
   const less = JSON.parse(JSON.stringify(FAM));
@@ -4507,11 +4489,11 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   w.core.push(less);
   await w.frame();
   await w.frame();
-  // (B1) The Inspector stays as the owner set it (shared comet.insp.pane): the pick gone, it shows the space.
-  assert(!m.sel && w.byId("comet-insp") && w.h.shared.get("comet.insp.pane")?.shown === true, "the pick gone: the Inspector shows the space");
+  // (B1) The Inspector stays: the pick gone, it shows the space. ((IG1) i: nothing; the next j picks in it.)
+  assert(!m.sel && w.byId("comet-insp"), "the pick gone: the Inspector shows the space");
   await w.key("i", { key_char: "i" });
   await w.key("j");
-  assert(m.sel && !w.byId("comet-insp") && w.h.shared.get("comet.insp.pane")?.shown === false, "i hid it: the next j picks without it");
+  assert(m.sel && w.byId("comet-insp"), "i: nothing; the next j picks, the Inspector there");
   noErrors(w);
 }
 {
@@ -5329,7 +5311,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   // The Inspector for a process: its read and written counts in its own color.
   await w.click(`core:${cargo.id}`);
   t = await w.frame();
-  const ins = sub(w.byId("comet-inspector"));
+  // ((IG1) Its pin, lit while on, aside.)
+  const pinned = new Set(sub(w.byId("insp-pin"))), ins = sub(w.byId("comet-inspector")).filter(k => !pinned.has(k) && k !== w.byId("insp-pin"));
   const kinded = ins.filter(k => ["#6fe3d3", "#ffb547"].includes(String(opv(k, "text_color"))) && opv(k, "text_color") !== hueOf(cargo.id));
   assert(!kinded.length && ins.some(k => text(k) === "written" && opv(k, "text_color") === hueOf(cargo.id)), `cargo's counts in cargo's color (${hueOf(cargo.id)}), not by what was done: ${kinded.map(k => text(k) + " " + opv(k, "text_color"))}`);
   noErrors(w);
@@ -6846,19 +6829,19 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   // ((U1b) A pane under PANE_SIDE, whose Inspector comes over the map, at its least; the map fitted, so cargo's head is in it.)
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, view: "fit", shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, view: "fit", shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { pin: true, w: 260 } } });
   const pm = p.monitor();
-  await p.click("top-insp");
   assert(p.byId("comet-insp") && p.ids(x => x.startsWith("insp-proc:")).length > 0, "its button: the pane's Inspector over the map, the list in it");
   await p.click(`insp-proc:${cargo.id}`);
   assert(pm.sel === `circle:${cargo.id}` && p.byId("comet-insp"), "a row picked");
   await p.key("escape");
   assert(pm.sel === null && p.byId("comet-insp") && p.byId(`insp-proc:${cargo.id}`), "Esc: back to the list, the Inspector stays");
+  // ((IG1) Esc never hides it.)
   await p.key("escape");
-  assert(!p.byId("comet-insp"), "Esc again hides it");
+  assert(p.byId("comet-insp"), "Esc again: it stays");
   await p.click(`core:${cargo.id}`);
   await p.key("escape");
-  assert(!p.byId("comet-insp") && pm.sel === `circle:${cargo.id}`, "a pick on the map: Esc hides the Inspector first, as before");
+  assert(p.byId("comet-insp") && pm.sel === null, "a pick on the map: Esc clears it, the Inspector stays");
   noErrors(p);
   pass("(A2b) the Inspector's comet list: nothing picked, a row for each comet on screen as a family tree (each under the nearest one it came from on screen: kiro, cargo, rustc indented; running first, then by start), each with its hue dot, its name and count, how long it has run, the kind's icon of its touch and its file; a row under the pointer lights its family on the map; a click picks it, Esc goes back to the list (in a pane too, the Inspector staying; a pick on the map: Esc hides it first, as before)");
 }
@@ -6942,15 +6925,14 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   assert(m.linesDrawn, "a missing key: on");
   await w.key("i", { key_char: "i" });
   await w.frame();
-  assert(!w.byId("insp-lines") && !w.byId("insp-lines-none"), "the Inspector hidden: no lines layer");
+  assert(m.linesDrawn && w.byId("insp-lines"), "((IG1) i: nothing, the lines stay: it never hides)");
   noErrors(w);
   // A pane: the lines inside the map, under its Inspector (which comes over the map), out from its left edge.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { pin: true, w: 260 } } });
   const pm = p.monitor();
-  assert(!pm.linesDrawn, "a pane's Inspector hidden: no lines");
-  await p.click("top-insp");
+  // ((IG1) A pane's always there.)
   const mapKids = p.byId("comet-map").kidsResolved.map(n => S.idOf(n));
   // (U1) Over the Inspector too, as the layout's: they leave it at its rows' dots across its left padding.
   assert(pm.linesDrawn && mapKids.indexOf("comet-insp") >= 0 && mapKids.indexOf("insp-lines") > mapKids.indexOf("comet-insp"), `over the map and its Inspector (${mapKids})`);
@@ -7940,7 +7922,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     return kids.reduce((a, k) => a + (opv(k, "w") ?? opv(k, "min_w") ?? 0), 0) + (opv(top, "gap") ?? 0) * (kids.length - 1); };
   const glass = () => { const t = w.tree(), f = w.byId("top-find", t); return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(f)) ?? null; };
   const lit = () => [opv(w.byId("top-find"), "bg"), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color")];
-  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-insp", "top-dock"];
+  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-dock"];
   const TRACK = { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 };
   for (const track of [false, true]) {
     S.setShared("comet.track", track ? TRACK : null);
@@ -8907,9 +8889,8 @@ const U1 = {};
   // A pane, its Inspector over the map.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { pin: true, w: 260 } } });
   const pm = p.monitor(), Dr = p.mod.draw;
-  await p.click("top-insp");
   const kids = p.byId("comet-map").kidsResolved.map(n => S.idOf(n)), left = pm.canvas.w - pm.paneInspW();
   assert(kids.indexOf("insp-lines") > kids.indexOf("comet-insp") && kids.indexOf("comet-insp") >= 0, `a pane's lines drawn over its Inspector (${kids})`);
   pm.D.procs.slice(0, pm.D.max).forEach((r, i) => {
@@ -9047,7 +9028,6 @@ const U1 = {};
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
     props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
   const pm = p.monitor();
-  await p.click("top-insp");
   await p.hover(`insp-proc:${row.id}`);
   const np = check(pm, p, pm.pic.procs.find(q => q.id === row.id), "pane");
   noErrors(p);
@@ -9584,7 +9564,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const at = iw => world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
     props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
-    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { shown: true, ...(iw === null ? {} : { w: iw }) } } });
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { pin: true, ...(iw === null ? {} : { w: iw }) } } });
   const said = [];
   for (const iw of [260, null, 5000]) {
     const w = await at(iw), m = w.monitor(), cv = m.canvas, K = w.mod.canvas, LK = w.mod.look;
@@ -12456,7 +12436,7 @@ const fp1Lines = (w, what) => {
   const writes = () => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]);
   assert(near(P.x, 0, 0.6) && near(P.y, 0, 0.6) && near(cv.w, 1800 - 2 * L.EDGE, 0.6), `moved to the left edge (${P.x}), the map still the whole width`);
   assert.equal(writes().length, 3, "one write a release");
-  assert.deepEqual(writes()[2], { at: "tl", x: 0, y: 0, w: Math.round(P.w), h: Math.round(P.h) }, "kept as its distance to its nearest corner, the top left");
+  assert.deepEqual(writes()[2], { pin: true, at: "tl", x: 0, y: 0, w: Math.round(P.w), h: Math.round(P.h) }, "kept as its distance to its nearest corner, the top left");
   const s1 = fp1Lines(w, "left");
   assert(s1.r > 0, "at the left: the lines leave the rows' right sides toward the comets");
   await fp1Grip(w, "move", 0, cv.h, 4);
@@ -12485,7 +12465,7 @@ const fp1Lines = (w, what) => {
 {
   const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, L = w.mod.look;
   await w.frame();
-  const start = { at: "tl", x: 400, y: 200, w: 400, h: 400 }, put = async () => { S.setShared("comet.insp.layout", { shown: true, ...start }); await w.frame(); await w.frame(); };
+  const start = { at: "tl", x: 400, y: 200, w: 400, h: 400 }, put = async () => { S.setShared("comet.insp.layout", { pin: true, ...start }); await w.frame(); await w.frame(); };
   await put();
   assert(fp1Rect(m.panelAt(), 400, 200, 400, 400), `the kept place read (${JSON.stringify(m.panelAt())})`);
   const want = { l: [460, 200, 340, 400], r: [400, 200, 460, 400], t: [400, 240, 400, 360], b: [400, 200, 400, 440], tl: [460, 240, 340, 360], tr: [400, 240, 460, 360], bl: [460, 200, 340, 440], br: [400, 200, 460, 440] };
@@ -12538,7 +12518,7 @@ const fp1Lines = (w, what) => {
   assert(cv.busy(), "a gesture goes on (pictures wait)");
   w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 870, y: 530 } });
   await w.frame();
-  assert.deepEqual(w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]), [{ shown: true, at: "tl", x: 370, y: 230, w: 400, h: 400 }], "one write, at the release");
+  assert.deepEqual(w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]), [{ pin: true, at: "tl", x: 370, y: 230, w: 400, h: 400 }], "one write, at the release");
   assert(!m.edge && !cv.busy() && lays <= 1, `the release ends it (laid out ${lays} times: once at the most, when the free part's width changed)`);
   m.relayout = relayout; over.set_props = sp;
   // A move with no button held ends it (a release Herdr never told).
@@ -12554,7 +12534,7 @@ const fp1Lines = (w, what) => {
   P = m.panelAt();
   assert(fp1Rect(P, cv.w - P.w, 0, m.panelDef(m.viewWH()).w, cv.h) && !("at" in (S.shared?.("comet.insp.layout") ?? w.h.shared.get("comet.insp.layout") ?? {})), `a double-click: back at the top right, its default size (${JSON.stringify(P)})`);
   // Kept by its nearest corner: the view another size keeps its distance to that corner.
-  S.setShared("comet.insp.layout", { shown: true, at: "br", x: 20, y: 30, w: 300, h: 300 }); await w.frame(); await w.frame();
+  S.setShared("comet.insp.layout", { pin: true, at: "br", x: 20, y: 30, w: 300, h: 300 }); await w.frame(); await w.frame();
   await w.resize(1500, 1000);
   P = m.panelAt();
   const rz = w.byId("comet-insp");
@@ -12579,7 +12559,7 @@ const fp1Lines = (w, what) => {
     assert(near(F0.x, m.panelAt().w, 0.6) && near(mx0, F0.x + F0.w / 2, 0.5), `fitted, the Inspector let go at the left: fitted again right of it (${mx0} vs ${F0.x + F0.w / 2})`);
   }
   // The owner's example: at the left edge, 300 px wide, half the height: the free part is right of it.
-  S.setShared("comet.insp.layout", { shown: true, at: "tl", x: 0, y: 0, w: 300, h: Math.round(cv.h / 2) }); await w.frame(); await w.frame(600);
+  S.setShared("comet.insp.layout", { pin: true, at: "tl", x: 0, y: 0, w: 300, h: Math.round(cv.h / 2) }); await w.frame(); await w.frame(600);
   let F = cv.free();
   assert(near(F.x, 300, 0.6) && near(F.w, cv.w - 300, 0.6) && near(F.y, 0, 1e-9) && near(F.h, cv.h, 1e-9), `the biggest free part: right of it (${JSON.stringify(F)})`);
   await w.key("0");
@@ -12598,33 +12578,26 @@ const fp1Lines = (w, what) => {
   assert(near(hx, F.x + F.w / 2, 0.5), `follow: the comet at the free part's middle (${hx} vs ${F.x + F.w / 2})`);
   await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   // A wide short one at the top: the free part below it; at the bottom: above it.
-  S.setShared("comet.insp.layout", { shown: true, at: "tl", x: 0, y: 0, w: 1000, h: 300 }); await w.frame(); await w.frame(600);
+  S.setShared("comet.insp.layout", { pin: true, at: "tl", x: 0, y: 0, w: 1000, h: 300 }); await w.frame(); await w.frame(600);
   F = cv.free();
   assert(near(F.y, 300, 0.6) && near(F.h, cv.h - 300, 0.6) && near(F.w, cv.w, 1e-9), `a wide short one at the top: the free part below it (${JSON.stringify(F)})`);
   await w.key("0");
   const my2 = (m.L.h / 2 - cv.v.y) * cv.v.z;
   assert(my2 > F.y && (-cv.v.y) * cv.v.z >= F.y - 1e-6, `Fit below it: the map's top under the Inspector's bottom (${(-cv.v.y) * cv.v.z})`);
   // The corner controls: over their row at the bottom right, the zoom control left of it; at the bottom left, the nest box right of it.
-  S.setShared("comet.insp.layout", { shown: true, at: "br", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
+  S.setShared("comet.insp.layout", { pin: true, at: "br", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
   let P = m.panelAt(), zoomEl = w.byId("map-zoom");
   assert(zoomEl && near(opv(zoomEl, "right"), 12 * U + P.w, 1e-6), `at the bottom right: the zoom control left of it (${opv(zoomEl, "right")})`);
-  S.setShared("comet.insp.layout", { shown: true, at: "bl", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
+  S.setShared("comet.insp.layout", { pin: true, at: "bl", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
   P = m.panelAt();
   const nest = w.byId("comet-nest-box");
   assert(nest && near(opv(nest, "left"), Lk.NEST_IN + P.x + P.w, 1e-6) && cv.covered({ x: P.x + P.w + Lk.NEST_IN + 4, y: cv.h - Lk.NEST_IN - 4 }), `at the bottom left: the nest box right of it (${opv(nest, "left")})`);
-  S.setShared("comet.insp.layout", { shown: true, at: "tr", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
+  S.setShared("comet.insp.layout", { pin: true, at: "tr", x: 0, y: 0, w: 400, h: 300 }); await w.frame(); await w.frame(50);
   assert(near(opv(w.byId("map-zoom"), "right"), 12 * U, 1e-6) && near(opv(w.byId("comet-nest-box"), "left"), Lk.NEST_IN, 1e-6), "short at the top: the corner controls at the canvas's own corners");
-  // Folded: the tab on the view's edge nearest it.
-  for (const [kept, side, op] of [[{ at: "tl", x: 0, y: 100, w: 300, h: 300 }, "l", "left"], [{ at: "tr", x: 0, y: 100, w: 300, h: 300 }, "r", "right"], [{ at: "bl", x: 500, y: 0, w: 300, h: 300 }, "b", "bottom"]]) {
-    S.setShared("comet.insp.layout", { shown: true, ...kept }); await w.frame(); await w.frame(50);
-    await w.click("insp-fold");
-    const tab = w.byId("insp-tab");
-    assert(!m.inspShown() && tab && near(opv(tab, op), 0, 1e-9), `folded at its ${op}: the tab on the view's ${op} edge`);
-    await w.click("insp-tab");
-    assert(m.inspShown() && fp1Rect(m.panelAt(), m.panelAt().x, m.panelAt().y, kept.w, kept.h), "the tab brings it back where it was");
-  }
+  // ((IG1) No fold: no chevron on it, no tab, wherever it is.)
+  assert(!w.byId("insp-fold") && !w.byId("insp-tab") && w.byId("comet-insp"), "no fold chevron, no tab");
   noErrors(w);
-  pass("(FP1) Fit and follow centre in the biggest free part beside the Inspector (right of a left one, below a wide short one); the zoom control and the nest box move aside when it comes down over their row; folded, its tab on the view's edge nearest it (left, right, bottom), and back where it was");
+  pass("(FP1) Fit and follow centre in the biggest free part beside the Inspector (right of a left one, below a wide short one); the zoom control and the nest box move aside when it comes down over their row; (IG1) no fold");
 }
 
 // ---- (G1) Trail width and Glow, every trail, visibly (the owner, Dec 10 2026: "I want this implemented for both and it
@@ -12874,7 +12847,8 @@ const fp1Lines = (w, what) => {
     await w.key("escape"); await w.key("e", { key_char: "e" }); out.kinds = opv(w.byId("kind-menu"), "bg");
     await w.key("escape"); await w.key("@", { key_char: "@" }); out.mark = opv(w.byId("comet-menu-mark"), "bg");
     await w.key("escape");
-    await w.click("insp-fold"); out.tab = opv(w.byId("insp-tab"), "bg"); await w.click("insp-tab");
+    // ((IG1) No fold tab: the pin's own fill while it's off, the same as the tab's was.)
+    await w.click("insp-pin"); out.tab = opv(w.byId("insp-pin"), "bg"); await w.click("insp-pin");
     const cargo = m.L.circles.find(c => c.pr.name === "cargo");
     S.call(w.root, "event", cx => m.select(`circle:${cargo.id}`, cx)); await w.frame(); await w.frame(16);
     out.command = opv(w.byId("insp-command"), "bg");
@@ -12993,17 +12967,17 @@ const fp1Lines = (w, what) => {
     }
     await w.click("look-more:see-panels");
   }
-  // The fold tab from the Look menu's click: drawn again in it (the root's own part).
+  // The fold tab from the Look menu's click: drawn again in it (the root's own part). ((IG1) No fold: the pin, off.)
   {
     await w.key("escape");
-    await w.click("insp-fold");
+    await w.click("insp-pin");
     await w.click("top-look");
     const n5 = w.h.sharedWrites.length;
     await w.click("look-more:see-panels");
     assert.deepEqual(w.h.sharedWrites.slice(n5), [["comet.see.panels", 0.2]], "(one write)");
-    assert.equal(opv(w.byId("insp-tab"), "bg"), see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.2), "the fold tab at 20% in the click");
+    assert.equal(opv(w.byId("insp-pin"), "bg"), see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.2), "the pin (off) at 20% in the click");
     await w.key("escape");
-    await w.click("insp-tab");
+    await w.click("insp-pin");
   }
   noErrors(w);
   // The strip "elsewhere" (a folder entered): its boxes at the nodes' share within one frame of a change; the strip's own
@@ -13089,7 +13063,8 @@ const ux1Ports = (w, what) => {
   const s0 = ux1Ports(w, "top right");
   assert(s0.l > 0 && s0.r === 0, `top right: every port on its row's left (${JSON.stringify(s0)})`);
   // The owner's case: the Inspector moved to the left edge, the comets right of it.
-  S.setShared("comet.insp.layout", { shown: true, at: "tl", x: 0, y: 0, w: 420, h: 300 }); await w.frame(); await w.frame(50);
+  // ((IG1) Stay on top, as FP1's floating panel: the section after this one checks the ports with it on the grid.)
+  S.setShared("comet.insp.layout", { pin: true, at: "tl", x: 0, y: 0, w: 420, h: 300 }); await w.frame(); await w.frame(50);
   const s1 = ux1Ports(w, "at the left");
   assert(s1.r > 0, `at the left: the rows lined to comets on their right have their ports on the right (${JSON.stringify(s1)})`);
   // A head brought left of the Inspector's middle (below it): that row's line and its port turn to the left together.
@@ -13112,7 +13087,7 @@ const ux1Ports = (w, what) => {
   w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 900 + (cv.w - Pd.w - Pd.x), y: 500 } });
   await w.frame(20);
   // And back: the Inspector at the top right again, every port on the left.
-  S.setShared("comet.insp.layout", { shown: true }); await w.frame(); await w.frame(50);
+  S.setShared("comet.insp.layout", { pin: true }); await w.frame(); await w.frame(50);
   const s2 = ux1Ports(w, "back at the top right");
   assert(s2.r === 0, `back at the top right: every port on the left (${JSON.stringify(s2)})`);
   noErrors(w);
@@ -13514,6 +13489,250 @@ const ux1Ports = (w, what) => {
   assert(!("whole" in place()), "(never in the place)");
   noErrors(w);
   pass("(GR1) Dead boxes, go or gray: one option for every space (shared comet.dead, go at first, a bad value go, one write a change, never in comet.place); go the touched view as before (a dead box goes); gray the whole space laid out, a live box exactly as in the touched view (place, fill, border, meter, brightness, toucher), a dead or untouched one gray (fill, border, dim gray name, no meter, no icon), a sensitive one red, a folder gray once nothing in it is alive (a folded one's dots gray, none lit), a touch bringing its color and meter back; the whole-space button (lit while gray), Settings › Map's row right after Places and the Look menu's item before Presets switch it, drawn in the click or within one frame in every copy, no key (A does nothing); every preset go, gray custom, Default back to go, Save as preset keeps gray and picking it brings it back");
+}
+
+// ---- (IG1) the Inspector as a node on the grid (the owner, Dec 10 2026: "The inspector should be part of grid, so if
+// ---- screen moves the inspector is not shows since it's placed like any other node on the grid. Except if I toggle on the
+// ---- option on the inspector itself to always stay on top"): at first on the grid just outside the top right of the
+// ---- space's frame; it moves with a pan and keeps its size on screen through a zoom; Fit holds it with the map; its title
+// ---- drags it on the grid, nothing shared written till the release, then its place for this space once; its pin, Stay
+// ---- on top, keeps it put on screen (FP1's floating panel, the free part beside it) and back on the grid where it is;
+// ---- never hidden (no fold, no ✕, Esc and i leave it, no top bar button); the kept place read back per space ----
+const igGrid = m => { const P = m.panelAt(), v = m.canvas.v; return { x: v.x + P.x / v.z, y: v.y + P.y / v.z, w: P.w, h: P.h }; };
+const igWrites = w => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]);
+{
+  const w = await world({ pics: [FAM], claim: true, pin: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
+  await w.frame();
+  const F = m.L.frame;
+  assert(w.byId("comet-insp") && !m.pinned() && w.byId("insp-pin"), "on the grid at first, its pin there");
+  let g = igGrid(m);
+  assert(near(g.x, F.x + F.w + w.mod.main.GRID_GAP, 0.01) && near(g.y, F.y, 0.01), `just outside the top right of the frame (${JSON.stringify(g)}, the frame ${JSON.stringify({ x: F.x, y: F.y, w: F.w, h: F.h })})`);
+  const F0 = cv.free();
+  assert(F0.x === 0 && F0.y === 0 && near(F0.w, cv.w, 1e-9) && near(F0.h, cv.h, 1e-9) && near(opv(w.byId("map-zoom"), "right"), 12 * U, 1e-6), `no free-part rule on the grid, the zoom control at its corner (${JSON.stringify(F0)})`);
+  // A pan: it moves with the map, drawn there, the same size.
+  const v0 = { ...cv.v }, P0 = m.panelAt();
+  let P, el;
+  await setView(w, { x: v0.x + 100 / v0.z, y: v0.y + 40 / v0.z, z: v0.z });
+  P = m.panelAt(); el = w.byId("comet-insp");
+  assert(near(P.x, P0.x - 100, 1e-6) && near(P.y, P0.y - 40, 1e-6) && P.w === P0.w && P.h === P0.h && near(opv(el, "left"), P.x, 1e-9) && near(opv(el, "top"), P.y, 1e-9),
+    `a pan: it moves with the map, drawn there (${JSON.stringify(P)} from ${JSON.stringify(P0)}; drawn at ${opv(el, "left")}, ${opv(el, "top")})`);
+  // A zoom: its place on the grid kept, its size on screen too (its words stay readable).
+  const ga = igGrid(m);
+  for (const f of [0.5, 3]) {
+    await setView(w, { x: cv.v.x, y: cv.v.y, z: v0.z * f });
+    P = m.panelAt(); el = w.byId("comet-insp");
+    const gb = igGrid(m);
+    assert(near(cv.v.z, v0.z * f, 1e-9) && near(gb.x, ga.x, 1e-6) && near(gb.y, ga.y, 1e-6) && P.w === P0.w && P.h === P0.h && near(opv(el, "w"), P0.w, 1e-9) && near(opv(el, "h"), P0.h, 1e-9) && near(opv(el, "left"), (ga.x - cv.v.x) * cv.v.z, 1e-6),
+      `zoomed to ${cv.v.z}: its place on the grid kept, its size on screen ${P.w} x ${P.h}`);
+  }
+  // Fit (its button): the map and the Inspector both in view, in Fit's room.
+  w.h.sharedWrites = [];
+  await w.click("zoom-fit");
+  await w.frame(800);
+  P = m.panelAt();
+  const z = cv.v.z, fx0 = (0 - cv.v.x) * z, fx1 = (m.L.w - cv.v.x) * z, fy0 = (0 - cv.v.y) * z, fy1 = (m.L.h - cv.v.y) * z, room = { x0: K.FIT_IN, x1: cv.w - K.FIT_IN, y0: K.FIT_IN, y1: cv.h - K.FIT_IN - K.CTRL_H };
+  const inR = (a, b) => a >= room.x0 - 0.6 && b <= room.x1 + 0.6;
+  assert(inR(Math.min(fx0, P.x), Math.max(fx1, P.x + P.w)) && Math.min(fy0, P.y) >= room.y0 - 0.6 && Math.max(fy1, P.y + P.h) <= room.y1 + 0.6, `Fit: the map and the Inspector in Fit's room (map ${fx0.toFixed(1)}-${fx1.toFixed(1)}, Inspector ${P.x.toFixed(1)}-${(P.x + P.w).toFixed(1)} in ${room.x0}-${room.x1})`);
+  assert(near(Math.max(fx1, P.x + P.w) - Math.min(fx0, P.x), room.x1 - room.x0, 1) || near(Math.max(fy1, P.y + P.h) - Math.min(fy0, P.y), room.y1 - room.y0, 1) || near(z, 1, 1e-9), `Fit: as close as both fit (z ${z})`);
+  assert.equal(igWrites(w).length, 0, "Fit writes nothing of the Inspector's");
+  // Its title dragged on the grid: with the pointer, nothing shared written till the release, then once.
+  const Pd = m.panelAt(), sp = m.gridKey();
+  let sets = 0;
+  const sp0 = m.over.set_props.bind(m.over);
+  m.over.set_props = (...a) => { if (m.edge) sets++; return sp0(...a); };
+  w.h.sharedWrites = [];
+  w.fire(w.byId("insp-grip:move"), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
+  await w.frame();
+  for (let i = 1; i <= 10; i++) { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 - 30 * i, y: 500 + 5 * i }, pressed_button: "left", modifiers: {} }); await w.frame(20); }
+  P = m.panelAt();
+  assert(m.edge && near(P.x, Pd.x - 300, 0.6) && near(P.y, Pd.y + 50, 0.6) && near(opv(w.byId("comet-insp"), "left"), P.x, 1e-9) && sets > 0, `dragged on the grid with the pointer, drawn as it goes (${JSON.stringify(P)})`);
+  assert.equal(w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp")).length, 0, "nothing shared written during the drag");
+  w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 600, y: 550 } });
+  await w.frame(20);
+  m.over.set_props = sp0;
+  let wr = igWrites(w);
+  const gd = igGrid(m);
+  assert(!m.edge && wr.length === 1 && wr[0].pin !== true && near(wr[0].grid?.[sp]?.x, gd.x, 0.01) && near(wr[0].grid?.[sp]?.y, gd.y, 0.01) && wr[0].w === P.w && wr[0].h === P.h, `one write at the release: its place on the grid for this space and its size (${JSON.stringify(wr)})`);
+  // A pan after it: it moves with the map from there.
+  await setView(w, { x: cv.v.x - 50 / cv.v.z, y: cv.v.y, z: cv.v.z });
+  assert(near(m.panelAt().x, P.x + 50, 0.05), "dragged, then a pan: it moves with the map (its place kept to 0.01 px of the map)");
+  // The pin (Stay on top): its words on the hint line; on, it stays where it is on screen, written once; a pan leaves it put.
+  await w.hover("insp-pin");
+  assert(text(w.byId("hint-text")).startsWith("Stay on top is off") && text(w.byId("comet-hint")).includes("keep it on top"), text(w.byId("comet-hint")));
+  await w.hover("insp-pin", false);
+  const Pq = m.panelAt();
+  w.h.sharedWrites = [];
+  await w.click("insp-pin");
+  P = m.panelAt(); wr = igWrites(w);
+  assert(m.pinned() && fp1Rect(P, Pq.x, Pq.y, Pq.w, Pq.h, 1) && wr.length === 1 && wr[0].pin === true && wr[0].grid?.[sp], `the pin on: it stays where it was on screen, written once, its grid place kept (${JSON.stringify(wr)})`);
+  assert(opv(w.byId("insp-pin"), "bg") === w.mod.look.alpha(w.mod.look.CYAN, 0.14), "the pin lit while on");
+  await w.hover("insp-pin");
+  assert(text(w.byId("hint-text")).startsWith("Stay on top is on") && text(w.byId("comet-hint")).includes("put it back on the grid"), text(w.byId("comet-hint")));
+  await w.hover("insp-pin", false);
+  await setView(w, { x: cv.v.x + 120 / cv.v.z, y: cv.v.y + 30 / cv.v.z, z: cv.v.z });
+  P = m.panelAt();
+  assert(fp1Rect(P, Pq.x, Pq.y, Pq.w, Pq.h, 1) && near(opv(w.byId("comet-insp"), "left"), Pq.x, 1), `pinned: a pan leaves it put (${JSON.stringify(P)})`);
+  const Fp = cv.free();
+  assert(Fp.w < cv.w || Fp.h < cv.h, `pinned: the free part beside it (${JSON.stringify(Fp)})`);
+  // Off again: on the grid where it is on screen, written once.
+  const Pr = m.panelAt();
+  w.h.sharedWrites = [];
+  await w.click("insp-pin");
+  wr = igWrites(w); P = m.panelAt();
+  assert(!m.pinned() && fp1Rect(P, Pr.x, Pr.y, Pr.w, Pr.h, 1) && wr.length === 1 && wr[0].pin === false && near(wr[0].grid?.[sp]?.x, igGrid(m).x, 0.01), `the pin off: on the grid where it was, written once (${JSON.stringify(wr)})`);
+  await setView(w, { x: cv.v.x + 60 / cv.v.z, y: cv.v.y, z: cv.v.z });
+  assert(near(m.panelAt().x, Pr.x - 60, 0.05), "off: a pan moves it again");
+  // On the grid the map is laid out for the whole canvas; pinned, for the part beside it (FP1's).
+  assert(near(m.layArea().w, cv.w, 1e-6), `on the grid the map laid out for the whole canvas (${m.layArea().w} of ${cv.w})`);
+  await w.click("insp-pin"); await w.frame(50);
+  assert(m.pinned() && m.layArea().w < cv.w - 1, `pinned, the map laid out beside it (${m.layArea().w})`);
+  await w.click("insp-pin"); await w.frame(50);
+  assert(!m.pinned() && near(m.layArea().w, cv.w, 1e-6), "and off again: the whole canvas");
+  // Never hidden: no fold, no ✕, no top bar button; Esc and i leave it.
+  assert(!w.byId("insp-fold") && !w.byId("insp-tab") && !w.byId("insp-close") && !w.byId("top-insp"), "no fold chevron, no tab, no \u2715, no top bar button");
+  w.h.sharedWrites = [];
+  await w.key("escape"); await w.key("i", { key_char: "i" }); await w.key("escape");
+  assert(w.byId("comet-insp") && w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp")).length === 0, "Esc and i: it stays, nothing written");
+  assert(!w.mod.keys.KEYS.some(k => k.does === "inspector" || k.keys.includes("i")), "no key for it");
+  noErrors(w);
+  // Kept per space and form: read back pinned, on the grid for this space, the default for another.
+  const w2 = await world({ pics: [FAM], claim: false, shared: { "comet.insp.layout": { pin: false, grid: { [RIFT]: { x: 50, y: 60 } }, w: 300, h: 400 } } }), m2 = w2.monitor();
+  await w2.frame();
+  let g2 = igGrid(m2);
+  assert(!m2.pinned() && near(g2.x, 50, 1e-6) && near(g2.y, 60, 1e-6) && g2.w === 300 && g2.h === 400, `read back on the grid for this space (${JSON.stringify(g2)})`);
+  const w3 = await world({ pics: [FAM], claim: false, shared: { "comet.insp.layout": { grid: { other: { x: 50, y: 60 } } } } }), m3 = w3.monitor();
+  await w3.frame();
+  g2 = igGrid(m3);
+  const F3 = m3.L.frame;
+  assert(near(g2.x, F3.x + F3.w + w3.mod.main.GRID_GAP, 0.01) && near(g2.y, F3.y, 0.01), `another space's place: this one's default (${JSON.stringify(g2)})`);
+  const w4 = await world({ pics: [FAM], claim: false, shared: { "comet.insp.layout": { pin: true, at: "tl", x: 10, y: 20, w: 300, h: 400, grid: { [RIFT]: { x: 50, y: 60 } } } } }), m4 = w4.monitor();
+  await w4.frame();
+  assert(m4.pinned() && fp1Rect(m4.panelAt(), 10, 20, 300, 400), `read back pinned at its corner place (${JSON.stringify(m4.panelAt())})`);
+  noErrors(w4);
+  pass("(IG1) the Inspector on the grid: at first just outside the top right of the space's frame (no free-part rule, the controls in their corners); a pan moves it with the map (drawn there), a zoom keeps its place on the grid and its size on screen; Fit holds it with the map in Fit's room; its title drags it on the grid with the pointer, nothing written till the release, then its place for this space and its size once; its pin, Stay on top (words on the hint line, lit while on): on, it stays put where it was (a pan leaves it, the free part beside it), off, back on the grid where it is, each one write; never hidden (no fold, ✕, top bar button or key; Esc and i leave it); read back per space (this one's place, another's default) and pinned");
+}
+// ---- (IG1) off screen: its wires still come from its rows, into the view from its side; a chip at the view's edge
+// ---- nearest it points to it, a click glides the view to it (W1's glide), with Slide the view off it jumps ----
+{
+  const w = await world({ pics: [FAM], claim: true, pin: false, view: "fit" }), m = w.monitor(), cv = m.canvas, Dr = w.mod.draw, Pn = w.mod.panel;
+  await w.frame(600);
+  assert(m.linesDrawn?.length > 0 && !w.byId("insp-chip"), "(in view: its wires, no chip)");
+  const g = igGrid(m), z = cv.v.z;
+  // The view moved left of it: the Inspector 200 px past the right edge.
+  await setView(w, { x: g.x - (cv.w + 200) / z, y: cv.v.y, z });
+  await w.frame();
+  let P = m.panelAt();
+  assert(P.x >= cv.w + 199, `off screen to the right (${P.x} of ${cv.w})`);
+  const plan = m.linesDrawn ?? [], top = m.D.list?.top ?? 0;
+  assert(plan.length > 0 && w.byId("insp-lines") && w.byId("insp-lines").kidsResolved.some(n => n.kind === "path"), `its wires still drawn (${plan.length})`);
+  let inView = 0;
+  for (const l of plan) {
+    const i = m.D.procs.findIndex(p => p.id === l.id);
+    assert(l.s.x > cv.w && near(l.s.y, P.y + Dr.listRowY(i) - top, 0.5), `${m.D.procs[i].name}'s wire from its row, off screen on its side (${l.s.x.toFixed(1)}, ${l.s.y.toFixed(1)})`);
+    if (l.e.x >= 0 && l.e.x <= cv.w) inView++;
+  }
+  assert(inView === plan.length, `every wire comes into the view from the right (${inView} of ${plan.length})`);
+  // The chip: at the right edge, level with it, pointing to it; its words on the hint line.
+  let chip = w.byId("insp-chip"), c = m.chipNow();
+  assert(chip && c && c.ox === 1 && near(c.x, cv.w - Pn.CHIP_W - Pn.CHIP_IN, 1e-6) && near(opv(chip, "left") + P.x, c.x, 1e-6) && text(chip).includes("Inspector") && text(chip).includes("\u2192"), `the chip at the right edge pointing to it (${JSON.stringify(c)})`);
+  assert(cv.covered({ x: c.x + 4, y: c.y + 4 }), "the canvas leaves the chip's presses to it");
+  await w.hover("insp-chip");
+  assert(text(w.byId("hint-text")).startsWith("The Inspector is off screen") && text(w.byId("comet-hint")).includes("bring it into view"), text(w.byId("comet-hint")));
+  await w.hover("insp-chip", false);
+  // Its click: the view glides there (no jump at once), the Inspector in view at the end, the chip gone; nothing written.
+  w.h.sharedWrites = [];
+  const v0 = { ...cv.v };
+  await w.click("insp-chip");
+  assert(cv.glide && near(cv.v.x, v0.x, 40 / z), `a click: the view glides (${JSON.stringify(cv.v)} from ${JSON.stringify(v0)})`);
+  for (let i = 0; i < 12 && cv.glide; i++) await w.frame(100);
+  P = m.panelAt();
+  assert(!cv.glide && P.x >= -0.6 && P.x + P.w <= cv.w + 0.6 && !w.byId("insp-chip") && !m.chipNow(), `glided to it: in view, the chip gone (${JSON.stringify(P)} in ${cv.w})`);
+  assert.equal(w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp")).length, 0, "nothing of the Inspector's written");
+  // Off screen up and left (kept there for this space, the map's top left in view): the chip at the top left corner,
+  // pointing that way.
+  S.setShared("comet.insp.layout", { grid: { [m.gridKey()]: { x: -(cv.w + 400) / z, y: -(cv.h + 400) / z } } }); await w.frame(); await w.frame();
+  await setView(w, { x: 0, y: 0, z });
+  c = m.chipNow();
+  assert(c && c.ox === -1 && c.oy === -1 && near(c.x, Pn.CHIP_IN, 1e-6) && near(c.y, Pn.CHIP_IN, 1e-6) && text(w.byId("insp-chip")).includes("\u2196"), `up and left: the chip in the top left corner (${JSON.stringify(c)})`);
+  // Slide the view off: the click jumps there.
+  S.setShared("comet.slide", false); await w.frame(); await w.frame();
+  await w.click("insp-chip");
+  P = m.panelAt();
+  assert(!cv.glide && P.x >= -0.6 && P.y >= -0.6 && P.x + P.w <= cv.w + 0.6 && !m.chipNow(), `Slide the view off: it jumps there (${JSON.stringify(P)})`);
+  // Pinned, never off screen: no chip.
+  await w.click("insp-pin");
+  await setView(w, { x: cv.v.x - 3000 / z, y: cv.v.y, z });
+  assert(m.pinned() && !m.chipNow() && !w.byId("insp-chip"), "pinned: no chip");
+  noErrors(w);
+  pass("(IG1) off screen the Inspector's wires still come from its rows, into the view from its side; the chip at the view's nearest edge (or corner) points to it (its words on the hint line, the canvas leaves its presses), a click glides the view to it (W1's glide, nothing written) and the chip goes; with Slide the view off it jumps there; pinned, no chip");
+}
+
+// ---- (UX1 at IG1's merge) the comet list's ports and a comet row's rest with the Inspector on the grid (IG1: it moves
+// ---- with the map unless it stays on top): each row's port on its line's side wherever it is on the grid; resting on a
+// ---- comet row, the view glides out to fit the row's places and back exactly, the Inspector held where it was on screen
+// ---- meanwhile (the row stays under the pointer, the places fit in the part beside it, no chip, the corner controls
+// ---- where they were), then on the grid again where it was; nothing written ----
+{
+  const w = await world({ pics: [FAM], claim: false, pin: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
+  await w.frame();
+  assert(!m.pinned() && w.byId("comet-insp"), "(on the grid, as at first)");
+  // The ports: beside the frame's top right, every comet left of it, every port on the left.
+  const s0 = ux1Ports(w, "on the grid");
+  assert(s0.l > 0 && s0.r === 0, `on the grid beside the frame: every port on its row's left (${JSON.stringify(s0)})`);
+  // Its place on the grid left of the frame, the view on it: the comets right of it, their rows' ports on the right.
+  const Fr = m.L.frame, z0 = cv.v.z, gx = Fr.x - m.panelAt().w / z0 - 40;
+  S.setShared("comet.insp.layout", { grid: { [m.gridKey()]: { x: gx, y: Fr.y } } }); await w.frame();
+  await setView(w, { x: gx - 10 / z0, y: cv.v.y, z: z0 }); await w.frame(50);
+  assert(near(m.panelAt().x, 10, 1e-6), `(on the grid left of the frame, at the view's left: ${m.panelAt().x})`);
+  const s1 = ux1Ports(w, "on the grid left of the frame");
+  assert(s1.r > 0, `on the grid left of the frame: the rows lined to comets on their right have their ports on the right (${JSON.stringify(s1)})`);
+  await setView(w, { x: cv.v.x + 60 / z0, y: cv.v.y + 30 / z0, z: z0 });
+  ux1Ports(w, "on the grid after a pan");
+  S.setShared("comet.insp.layout", {}); await w.frame(); await setView(w, { x: 0, y: 0, z: 1 }); await w.frame(50);
+  const s2 = ux1Ports(w, "beside the frame again");
+  assert(s2.r === 0, `beside the frame again: every port on the left (${JSON.stringify(s2)})`);
+  // A comet row's rest with it on the grid: zoomed in on the row's first place, the Inspector put in view at the top right.
+  const placed = p => !p.dim && w.byId(`insp-proc:${p.id}`) ? m.spreadItems(String(p.id)).length : 0;
+  const ra = m.D.procs.find(p => placed(p) >= 2);
+  assert(ra, "(a comet row with two places or more on the map)");
+  const A = `insp-proc:${ra.id}`, items = m.spreadItems(String(ra.id)), R = K.unionOf(items), r0 = K.rectOf(items[0]), z1 = 2.5;
+  await setView(w, { x: r0.x + r0.w / 2 - cv.w / 2 / z1, y: r0.y + r0.h / 2 - cv.h / 2 / z1, z: z1 }); await w.frame(700);
+  const vA = { ...cv.v }, Pw = m.panelAt().w;
+  // (Tall, down over the corner controls' row: they stay where they are on the grid, held or not.)
+  S.setShared("comet.insp.layout", { grid: { [m.gridKey()]: { x: vA.x + (cv.w - Pw - 20) / z1, y: vA.y + 20 / z1 } }, h: Math.round(cv.h - 30) }); await w.frame(); await w.frame(50);
+  const P0 = m.panelAt(), g0 = igGrid(m), v0 = { ...cv.v };
+  assert(!m.pinned() && near(P0.x, cv.w - Pw - 20, 1e-6) && near(P0.y, 20, 1e-6) && P0.y + P0.h >= cv.h - 20 && w.byId(A), `(the Inspector on the grid in view at the top right, down over the controls' row, the row drawn: ${JSON.stringify(P0)})`);
+  assert(!K.shows(v0, R, cv.free()), "(its places not all in view)");
+  const zr0 = opv(w.byId("map-zoom"), "right");
+  assert(near(zr0, 12 * U, 1e-6), `on the grid down over the corner controls' row: the zoom control at its corner, as the map's part (${zr0})`);
+  w.h.sharedWrites = [];
+  await w.hover(A);
+  await w.frame(120);
+  assert(cv.v.x === v0.x && cv.v.y === v0.y && cv.v.z === v0.z && !cv.glide, "on the grid, 120 ms on the row: nothing moved yet");
+  await w.frame(160);
+  assert(cv.glide?.fly && m.spreadHot()?.length === items.length, "250 ms on it: the view glides out");
+  let steps = 0, held = true;
+  const atP0 = () => { const P = m.panelAt(), el = w.byId("comet-insp"); return P.x === P0.x && P.y === P0.y && P.w === P0.w && P.h === P0.h && near(opv(el, "left"), P0.x, 1e-9) && near(opv(el, "top"), P0.y, 1e-9); };
+  for (let i = 0; i < 90 && cv.glide; i++) { await w.frame(16); steps++; held = held && atP0(); }
+  assert(!cv.glide && steps >= 5 && held && cv.v.z < v0.z, `the glide out (${steps} steps, the zoom ${v0.z} to ${cv.v.z.toFixed(3)}): the Inspector held where it was on screen at every step, drawn there (the row stays under the pointer)`);
+  const Fh = cv.free();
+  assert(K.shows(cv.v, R, Fh) && Fh.w * Fh.h < cv.w * cv.h, `every place it touched in the part beside the held Inspector (${JSON.stringify(Fh)})`);
+  assert(!w.byId("insp-chip") && opv(w.byId("map-zoom"), "right") === zr0, "held: no chip, the zoom control where it was");
+  const lit = w.ids(x => x.startsWith("map-light:"));
+  assert(items.every(it => lit.includes(`map-light:${it.id}`)), `each outlined (${lit.length} of ${items.length})`);
+  // Leaving: back exactly to the view before, the Inspector held on the way, then on the grid where it was.
+  await w.hover(A, false);
+  assert(cv.glide?.fly, "the row left: the view gliding back");
+  for (let i = 0; i < 90 && cv.glide; i++) { await w.frame(16); held = held && atP0(); }
+  assert.deepEqual(cv.v, v0, "back exactly at the view before (place and zoom)");
+  const g1 = igGrid(m);
+  assert(held && !m.heldAt() && near(g1.x, g0.x, 1e-9) && near(g1.y, g0.y, 1e-9), `held on the way back too, then on the grid where it was (${JSON.stringify(g1)})`);
+  await w.frame(700);
+  assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp") || x[0].startsWith("comet.view.")), [], "nothing written: neither the Inspector's place nor the view");
+  await setView(w, { x: v0.x + 100 / v0.z, y: v0.y, z: v0.z });
+  assert(near(m.panelAt().x, P0.x - 100, 1e-6), "on the grid again: a pan moves it with the map");
+  noErrors(w);
+  pass(`(UX1 at IG1's merge) with the Inspector on the grid: each comet-list row's port on its line's side beside the frame (all ${s0.l} left), left of it (${s1.r} right) and after a pan; a comet row's rest glides the view out in ${steps} steps to fit its ${items.length} places in the part beside the Inspector, held where it was on screen meanwhile (no chip, the zoom control put), and back exactly, then on the grid where it was; nothing written`);
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

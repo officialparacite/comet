@@ -35,6 +35,7 @@ import { CASE, N, WIN_W, WIN_H } from "./case.js";
 import { visibleSet } from "./view.js";
 import { tries } from "./comets.js";
 import { TEXT } from "./pics.js";
+import { chipOf } from "./panel.js";
 
 const time = fn => { const t0 = performance.now(); const v = fn(); return [performance.now() - t0, v]; };
 const round = v => Math.round(v * 100) / 100;
@@ -49,7 +50,9 @@ const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 
 // (A fourth field "touched": the touched view's visible set (view.js, part B2), laid out with it; its own time, visible.)
 // (A2c) A case ending ":follow": the canvas follows (the layer carries its springs; one chase timed).
 // ((G1) A case with ":thick", ":tapered" or ":glow" anywhere: that Trail width, Glow on; taken out before the rest is read.)
-const LOOKS = CASE.match(/:(thick|tapered|glow)(?=:|$)/g) ?? [], CASEL = CASE.replace(/:(thick|tapered|glow)(?=:|$)/g, "");
+// ((IG1) A case with ":grid" anywhere: also a pan's step with the Inspector on the grid, against one without it.)
+const GRID = /:grid(?=:|$)/.test(CASE), CASEG = CASE.replace(/:grid(?=:|$)/g, "");
+const LOOKS = CASEG.match(/:(thick|tapered|glow)(?=:|$)/g) ?? [], CASEL = CASEG.replace(/:(thick|tapered|glow)(?=:|$)/g, "");
 const TRIES = LOOKS.length ? tries({ width: LOOKS.includes(":thick") ? "thick" : LOOKS.includes(":tapered") ? "tapered" : "thin", glow: LOOKS.includes(":glow") }) : null;
 const NX = /:next(\d*)$/.exec(CASEL), NEXT = NX ? Number(NX[1] || 3) : 0, CASEN = NX ? CASEL.slice(0, NX.index) : CASEL;
 const COLD = CASEN.endsWith(":cold"), CASE1 = COLD ? CASEN.slice(0, -5) : CASEN;
@@ -61,7 +64,9 @@ const MAP_H = ROOT ? AREA_H - STRIP_H - STRIP_MT : AREA_H;
 const nav = { nest: 3, nestNow: () => 3, nestMax: () => 4 };
 const mon = { act, space: { id: "probe" }, zoom: 1, platform: "macos", sel: null, L: null, pic: null, pk: "probe", closed: false, form: "layout", nav,
   find: () => null, say() {}, hover() {}, press() {}, claim() {}, clear() {}, pick() {}, relayout() {}, refresh() {}, fixedParts() {},
-  paneInsp: () => false, paneInspW: () => 0, k: () => "" };
+  paneInsp: () => false, paneInspW: () => 0, k: () => "",
+  // ((IG1) The Inspector on the grid (while gridOn): GRID_GAP right of the map's top right, the probe's width, Fit's room tall.)
+  gridOn: false, gridAt: () => mon.gridOn && mon.L ? { g: { x: mon.L.w + 24 * U, y: 0 }, w: INSP, h: MAP_H - 74 * U } : null, onGridNow: () => mon.gridOn, pinRect: () => null };
 const cv = new Canvas(mon);
 cv.w = MAP_W;
 cv.h = MAP_H;
@@ -182,6 +187,15 @@ export default class Probe extends View {
     for (let i = 0; i < N; i++) this.builds.push(time(() => build(pic, L))[0]);
     this.parts = {};
     for (const p of ["canvas", "world", "meters", "tails", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
+    // ((IG1) :grid: a pan's step as the monitor makes it (the view kept on the map, canvas.js keepIn, its least zoom, the
+    // canvas alone), with the Inspector on the grid also its box and Fit's zoom with it (fitWith) and its part placed
+    // (main.js drawOver: the part, the chip's place); the least of N each.)
+    if (GRID) {
+      const step = on => () => { mon.gridOn = on; const v = cv.keepIn({ x: cv.v.x + 3 / cv.v.z, y: cv.v.y, z: cv.v.z }, L); cv.zLow(L); build(pic, L, "canvas");
+        if (on) { const G = mon.gridAt(), x = (G.g.x - v.x) * v.z, y = (G.g.y - v.y) * v.z, r = { x, y, w: G.w, h: G.h }; div().id("comet-insp").absolute().left(x).top(y).w(G.w).h(G.h).child(div()); chipOf(r, MAP_W, MAP_H); } };
+      this.step = { plain: round(Math.min(...Array.from({ length: N }, () => time(step(false))[0]))), grid: round(Math.min(...Array.from({ length: N }, () => time(step(true))[0]))) };
+      mon.gridOn = false;
+    }
     // (:next) The next picture laid out (as take() does, the view kept), and how much of it is this one's.
     if (NEXT) {
       const pic1 = nextOf(JSON.parse(TEXT), NEXT, busy?.id ?? null), L1 = cv.lay(pic1, { ...o, now: pic1.at, before: L });
@@ -218,6 +232,6 @@ export default class Probe extends View {
     const L = this.L;
     throw new Error("PROBE " + JSON.stringify({ case: CASE, zoom: round(cv.v.z * 1000) / 1000, map: [Math.round(L.w), Math.round(L.h)], view: [Math.round(MAP_W), Math.round(MAP_H)],
       files: this.pic.files.filter(f => !f.folder).length, built: counts(L), render: round(ms), render_gc: rgc, ...(COLD ? { cold: true, zoom_before: Math.round(this.z2 * 1e5) / 1e5, build_before: round(this.before) } : {}), ...(NEXT ? { next: NEXT, same: this.same, paint: round(this.paint) } : {}), parts_min: this.parts, init_builds: this.builds.map(round), ...(this.visible ? { visible: this.visible.map(round) } : {}),
-      index: round(this.index), layout: this.lay.map(round), parse: this.parse.map(round), ...(FOLLOW ? { follow: true, springs: cv.glides(), chase: round(this.chase) } : {}) }));
+      index: round(this.index), ...(GRID ? { step: this.step } : {}), layout: this.lay.map(round), parse: this.parse.map(round), ...(FOLLOW ? { follow: true, springs: cv.glides(), chase: round(this.chase) } : {}) }));
   }
 }

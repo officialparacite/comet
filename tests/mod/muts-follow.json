@@ -56,13 +56,13 @@
  [
   "F9 springs while zooming",
   "canvas.js",
-  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }",
-  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.drag?.moving; }"
+  "  glides() { return (this.followOn || Boolean(this.m.place) || Boolean(this.toward)) && !this.zooming && !this.drag?.moving; }",
+  "  glides() { return (this.followOn || Boolean(this.m.place) || Boolean(this.toward)) && !this.drag?.moving; }"
  ],
  [
   "F10 springs always",
   "canvas.js",
-  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }",
+  "  glides() { return (this.followOn || Boolean(this.m.place) || Boolean(this.toward)) && !this.zooming && !this.drag?.moving; }",
   "  glides() { return !this.drag?.moving; }"
  ],
  [

@@ -80,7 +80,7 @@
  [
   "P14 nothing written at the release",
   "main.js",
-  "    if (d.moved) { const v = this.viewWH(), { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState(); this.writeInsp({ ...rest, ...keptOf(d.r, v.w, v.h) }); }\n",
+  "    else if (d.moved) { const v = this.viewWH(), { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState(); this.writeInsp({ ...rest, ...keptOf(d.r, v.w, v.h) }); }\n",
   ""
  ],
  [
@@ -92,8 +92,8 @@
  [
   "P16 a move with no button held doesn't end the drag",
   "main.js",
-  "    if (!e?.pressed_button) { this.frameUp(cx); return; }\n    const z = this.zoom || 1, v = this.viewWH();",
-  "    const z = this.zoom || 1, v = this.viewWH();"
+  "    if (!e?.pressed_button) { this.frameUp(cx); return; }\n    const z = this.zoom || 1, v = this.viewWH(), dx =",
+  "    const z = this.zoom || 1, v = this.viewWH(), dx ="
  ],
  [
   "P17 a double-click starts a drag",
@@ -104,7 +104,7 @@
  [
   "P18 the canvas finds parts under the Inspector",
   "canvas.js",
-  "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p); }",
+  "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p); }",
   "  inInsp(p) { return false; }"
  ],
  [
@@ -122,20 +122,14 @@
  [
   "P21 Fit at the canvas's top left, not the free part's",
   "canvas.js",
-  "  fitIn(L, F = this.free()) { return fromFree(fitView(L, F.w, F.h), F); }",
-  "  fitIn(L, F = this.free()) { return fitView(L, F.w, F.h); }"
+  "  fitIn(L, F = this.free()) { const G = L && this.m.gridAt?.(); return fromFree(G ? fitWith(L, F.w, F.h, G.g, G.w, G.h) : fitView(L, F.w, F.h), F); }",
+  "  fitIn(L, F = this.free()) { const G = L && this.m.gridAt?.(); return G ? fitWith(L, F.w, F.h, G.g, G.w, G.h) : fitView(L, F.w, F.h); }"
  ],
  [
   "P22 follow's middle without the free part's place",
   "canvas.js",
   "    const moved = this.set({ x: c.x - (F.x + W / 2) / z, y: c.y - (F.y + H / 2) / z, z }, cx);",
   "    const moved = this.set({ x: c.x - W / 2 / z, y: c.y - H / 2 / z, z }, cx);"
- ],
- [
-  "P23 the fold tab at the right edge (render)",
-  "main.js",
-  "foldTab(\"insp\", nearestEdge(P, v.w, v.h), P,",
-  "foldTab(\"insp\", \"r\", P,"
  ],
  [
   "P24 a kept place written elsewhere not read",
@@ -152,8 +146,8 @@
  [
   "P26 the release leaves the view as it was",
   "main.js",
-  "    if (d.moved) { this.freeLaid(cx); this.canvas.freeMoved(cx); }",
-  "    if (d.moved) { this.freeLaid(cx); }"
+  "    if (d.moved && !d.grid) { this.freeLaid(cx); this.canvas.freeMoved(cx); }",
+  "    if (d.moved && !d.grid) { this.freeLaid(cx); }"
  ],
  [
   "P27 a fitted view not fitted again at the release",

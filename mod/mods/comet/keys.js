@@ -49,7 +49,6 @@ export const KEYS = [
   // mark's space list (as @ picks what a panel looks at in RAM's Files and Rift).
   // (The merge: at 1800 px the hint line holds 17 keys with esc last; i and | give way, as their buttons sit in the top
   // bar and name their keys on hover; @, f and { } stay listed.)
-  { keys: ["i"], does: "inspector", bar: null, form: "both", mouse: "the Inspector's button in the top bar" },
   { keys: ["|"], does: "dockMenu", bar: null, form: "both", mouse: "the dock button" },
   { keys: ["@"], does: "markList", bar: ["@", "mark"], form: "both", mouse: "a click on the mark chip" },
   { keys: ["q"], does: "back", bar: ["q", "back"], form: "layout", mouse: "\u2190 CATALYST" },

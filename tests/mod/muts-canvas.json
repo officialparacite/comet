@@ -134,8 +134,8 @@
  [
   "the view goes off the map",
   "canvas.js",
-  "  if (!L || !(w > 0) || !(h > 0) || !(L.w > 0) || !(L.h > 0)) return v;\n  const z = v.z, kx",
-  "  if (true) return v;\n  const z = v.z, kx"
+  "  if (!L || !(w > 0) || !(h > 0) || !(L.w > 0) || !(L.h > 0)) return v;\n  const x0 = B ?",
+  "  if (true) return v;\n  const x0 = B ?"
  ],
  [
   "the view always follows",

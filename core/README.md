@@ -207,7 +207,7 @@ open at once).
   "skipped":N}`; while the watcher isn't running (no comet view or always-watched space wants it,
   or its events stopped coming), at once `"watching": false`, `why` in words, no execs, and every
   one after N in `skipped`. Without serve: `no_engine` (start again without `--after`).
-  Hidden values: in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…` (a NAME
+  Hidden values (in `execs` and in pictures' command lines alike): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…` (a NAME
   starts the word or follows a character that isn't a letter, digit, `_` or `-`, so `--opt=value`,
   `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=… gh api /user`. In a shell's script
   (the word after `-c`, `-lc`, `-ec`) a value ends where sh ends it (an unquoted blank or

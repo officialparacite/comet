@@ -54,6 +54,8 @@ export async function loadMod() {
     words: await import(pathToFileURL(join(out, "words.mjs")).href),
     look: await import(pathToFileURL(join(out, "look.mjs")).href),
     keys: await import(pathToFileURL(join(out, "keys.mjs")).href),
+    // ((IG1) The floating panel's rectangles and the Inspector's chip.)
+    panel: await import(pathToFileURL(join(out, "panel.mjs")).href),
     nav: await import(pathToFileURL(join(out, "nav.mjs")).href),
     canvas: await import(pathToFileURL(join(out, "canvas.mjs")).href),
     draw: await import(pathToFileURL(join(out, "draw.mjs")).href),
@@ -88,7 +90,7 @@ let current = null;
 // VIEW: the map's view the monitor finds kept for the space (shared comet.view.<id>.layout, or .pane for a pane,
 // as a monitor left it): 100% at the map's top left unless a check says otherwise; "fit": none kept (it fits).
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
-  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true } = {}) {
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true, pin = true } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
@@ -107,6 +109,9 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // (The checks written before the comets pass look at the whole space: (GR1) Dead boxes gray (shared comet.dead, one for
   // every space) says so, unless a check gives its own.)
   if (whole && !h.shared.has("comet.dead")) h.shared.set("comet.dead", "gray");
+  // ((IG1) The checks written before the Inspector went on the grid look at FP1's floating Inspector: pinned (Stay on top),
+  // unless a check gives its own (pin: false: on the grid, as at first).)
+  if (pin) for (const form of ["layout", "pane"]) if (!h.shared.has(`comet.insp.${form}`)) h.shared.set(`comet.insp.${form}`, { pin: true });
   const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
   if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);
   const w = { h, core, mod, root: null };
