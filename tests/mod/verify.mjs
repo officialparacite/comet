@@ -31,6 +31,9 @@ const at = n => ({ x: opv(n, "left"), y: opv(n, "top"), w: opv(n, "w") ?? opv(n,
 // map, where layout L puts a box's name; no name has a text background since the lines went over them, Dec 10 2026).
 const textOf12 = t => [...t].length * 12 * 0.6;
 const samePts = (a, b) => Boolean(a && b) && a.length === b.length && a.every((v, i) => v === b[i]);
+// (T1) A tail's drawn path: a band's fill (Thin trails off) or a thin trail's stroke (2 px: comets.js THIN_W; a launch
+// arc is 1 px).
+const tailPath = n => n.kind === "path" && (opv(n, "path").kind === "fill" || opv(n, "path").kind === "stroke" && opv(n, "path").w === 2);
 const key3 = (x, y) => `${Number(x).toFixed(3)},${Number(y).toFixed(3)}`;
 const nameNodes = (nodes, L, z) => { const spots = new Set([...L.boxes, ...L.oboxes].map(b => key3((b.x + 14 * U) * z, (b.y + 14 * U) * z)));
   return nodes.filter(n => n && typeof n !== "string" && has(n, "text_size") && Math.abs(opv(n, "text_size") - Math.max(13 * U * z, 12)) < 1e-9 && spots.has(key3(opv(n, "left"), opv(n, "top")))); };
@@ -297,7 +300,8 @@ const CAT = picture("scene-cat-read");
   // still reaches its head. The tails' look is checked with own off below, where the scene keeps every tail.)
   assert(L.circles.some(c => c.tail) && L.circles.filter(c => c.tail).every(c => !["cargo", "rustc"].includes(c.pr.name)), "no tail through cargo's own places");
   {
-    const w = await world({ pics: [CAT], shared: { "comet.try": { own: false } } });
+    // ((T1) Today's bands: Thin trails off. The thin line's look: section (T1) thin trails.)
+    const w = await world({ pics: [CAT], shared: { "comet.try": { own: false, thin: false } } });
     const t = await w.frame(), L = w.monitor().L;
     noErrors(w);
     // (A new picture is laid out with the switches too, not only a relayout: take() hands them to the visible set.)
@@ -616,7 +620,8 @@ const famSpace = riftSpace();
     const t = w.tree(), tl = w.byId("map-tails", t), paths = t.all.filter(n => n.kind === "path" && w.ancestors(n, t).includes(tl));
     for (const c of L.circles) {
       const f = c.running ? 1 : 0.5, on = lit(c, fam);
-      if (c.tail) for (const b of c.tail.bands) assert(paths.some(n => opv(n, "path").kind === "fill" && n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "opacity"), Math.min(1, b.o * (on ? 1 : CM.DIM_TAIL) * f), 1e-9)),
+      // ((T1) A thin tail's pieces as its bands: strokes.)
+      if (c.tail) for (const b of c.tail.line ?? c.tail.bands) assert(paths.some(n => opv(n, "path").kind === (c.tail.line ? "stroke" : "fill") && n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "opacity"), Math.min(1, b.o * (on ? 1 : CM.DIM_TAIL) * f), 1e-9)),
         `${what}: ${c.pr.name}'s tail ${on ? "at its own brightness" : "dimmed"}`);
       if (c.arc) assert(paths.some(n => opv(n, "path").kind === "stroke" && n.ops.find(o => o[0] === "path")[2] === c.color && opv(n, "opacity") === (on ? CM.ARC_LIT : CM.ARC_DIM)), `${what}: ${c.pr.name}'s launch arc ${on ? "lit" : "dim"}`);
       const core = w.byId(`core:${c.id}`, t);
@@ -658,7 +663,7 @@ const famSpace = riftSpace();
   const w = await world({ pics: [FAM], claim: false });
   const m = w.monitor(), L = m.L, CM = w.mod.comets;
   const tails = () => { const t = w.tree(), tl = w.byId("map-tails", t), kids = t.all.filter(n => n !== tl && w.ancestors(n, t).includes(tl));
-    return { bands: kids.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), dots: kids.filter(n => has(n, "rounded_full")) }; };
+    return { bands: kids.filter(tailPath), dots: kids.filter(n => has(n, "rounded_full")) }; };
   assert(w.core.calls.some(c => c[0] === "settings" && c.length === 1), "comet-core settings read as the copy starts");
   assert.equal(m.trailStyle, "lines", "an engine without trail_style: lines");
   assert(tails().bands.length > 0 && tails().dots.length === 0, "(bands, no dots)");
@@ -744,7 +749,7 @@ const famSpace = riftSpace();
   // The Try switches (the owner, Dec 10 ~04:40: shared comet.try, each a boolean, a missing key on): arcs, wrappers,
   // family, rest and sizes (own is the visible set's).
   const under = n => { const out = []; const go = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) go(k); }; go(n); return out; };
-  const by = (L, n) => L.circles.filter(c => c.pr.name === n), arcsIn = w => under(w.byId("map-tails")).filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
+  const by = (L, n) => L.circles.filter(c => c.pr.name === n), arcsIn = w => under(w.byId("map-tails")).filter(n => n.kind === "path" && opv(n, "path").kind === "stroke" && opv(n, "path").calls.some(k => k[0] === "curve_to"));
   const on = await world({ pics: [FAM], claim: false });
   const L0 = on.monitor().L, CM = on.mod.comets, PAL = on.mod.look.PALETTE;
   assert(L0.circles.some(c => c.arc) && arcsIn(on).length > 0, "(all on: launch arcs)");
@@ -2062,8 +2067,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // only where it fits and covers no other: comets' names at every zoom, folders' titles where their strip holds
   // the name, files' names where their box does; counts and badges from about 65%; meters once they're a pixel
   // tall; glows from 40%; a folded field's dots once they're 2 px (else a tinted box); far out the boxes plain tiles
-  // (no outline but the pick's); a circle's core 8 px at the least, bigger by generation far out too.
-  const w = await world({ pics: [FAM], claim: true });
+  // (no outline but the pick's); a circle's core 8 px at the least, bigger by generation far out too. ((T1) The tails'
+  // bands at each zoom with Thin trails off; the thin line at each zoom: section (T1) thin trails.)
+  const w = await world({ pics: [FAM], claim: true, shared: { "comet.try": { thin: false } } });
   const m = w.monitor(), cv = m.canvas, L = m.L, NAME = 13 * U;
   for (const z of [0.12, 0.2, 0.25, 0.3, 0.45, 0.56, 0.62, 0.7, 1, 2.5]) {
     // (Closer in, the view at the frame's left: the rest strip is left of it.)
@@ -2323,8 +2329,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     for (const c of L.circles) assert.equal(Boolean(w.byId(c.id, t)), meets({ x: c.x - 100 * U, y: c.y - 100 * U, w: 200 * U, h: 200 * U }, r), `${what}: ${c.pr.name} drawn only in the region`);
     // (A comet's tail is built when its head or a point of its curve is in the region.)
     const tailIn = c => c.tail && !c.dim && (meets({ x: c.x - 80 * U, y: c.y - 80 * U, w: 160 * U, h: 160 * U }, r) || c.tail.dense.some(p => meets({ x: p.x - 20, y: p.y - 20, w: 40, h: 40 }, r)));
-    const want = L.circles.filter(tailIn).reduce((a, c) => a + c.tail.bands.length, 0);
-    const paths = t.all.filter(n => n.kind === "path" && opv(n, "path").kind === "fill" && w.ancestors(n, t).includes(w.byId("map-tails", t))).length;
+    // ((T1) A thin tail's pieces as its bands.)
+    const want = L.circles.filter(tailIn).reduce((a, c) => a + (c.tail.line ?? c.tail.bands).length, 0);
+    const paths = t.all.filter(n => tailPath(n) && w.ancestors(n, t).includes(w.byId("map-tails", t))).length;
     if (L.circles.some(c => c.tail && !tailIn(c))) tailsOut++;
     assert(want > 0 && paths === want, `${what}: the tails in the region only (${paths} of ${want}; ${L.circles.filter(c => c.tail && !tailIn(c)).length} out)`);
     assert(L.boxes.some(b => !meets(b, r)) && L.boxes.some(b => meets(b, r)), "(some in, some out)");
@@ -2350,7 +2357,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
 // ---- builds them all again; only the opacity is set per draw (the lit family) ----
 {
   const B = big();
-  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  // ((T1) The bands: Thin trails off. The thin line's pieces kept alike: section (T1) thin trails.)
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100], shared: { "comet.try": { thin: false } } });
   const m = w.monitor(), L = m.L, D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill;
   const tailed = L.circles.filter(c => c.tail && !c.dim), want = tailed.reduce((a, c) => a + c.tail.bands.length, 0);
   assert(tailed.length >= 3 && want >= 10, `(comets with tails: ${tailed.length}, bands ${want})`);
@@ -2399,9 +2407,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
 // ---- moved builds that comet's bands only; a comet that's gone is dropped (built again when it comes back) ----
 {
   const B = big();
-  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  // ((T1) The bands: Thin trails off. The thin line's pieces taken over alike: section (T1) thin trails.)
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100], shared: { "comet.try": { thin: false } } });
   const m = w.monitor(), D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill, at = B.at + 1000;
-  const lay = pic => m.canvas.lay(pic, { width: m.mapW, now: pic.at, ...m.nav.opts(), tries: w.mod.comets.tries(null), visible: m.filters.visible(pic, pic.at) });
+  const lay = pic => m.canvas.lay(pic, { width: m.mapW, now: pic.at, ...m.nav.opts(), tries: w.mod.comets.tries({ thin: false }), visible: m.filters.visible(pic, pic.at) });
   const tailed = L => L.circles.filter(c => c.tail && !c.dim), bandsOf = L => tailed(L).reduce((a, c) => a + c.tail.bands.length, 0);
   const L0 = m.L, X = tailed(L0).find(c => c.running), Y = tailed(L0).find(c => c.running && c.id !== X.id);
   // The picture a second later with X on a file 5 along from its own (its trail gains it, its oldest step dropped).
@@ -2920,7 +2929,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // Trails of 50 (the comets' look): each comet's tail a few filled bands, smoothed only near its head (its oldest
   // files joined by straight lines, thin and faint there). (The whole map in view.)
   const B = big({ trail: 50 });
-  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300], view: "fit" });
+  // ((T1) The bands: Thin trails off.)
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [2200, 1300], view: "fit", shared: { "comet.try": { thin: false } } });
   const t = await w.frame(), L = w.monitor().L, CM = w.mod.comets;
   const long = L.circles.filter(c => c.tail && c.pts.length >= 30);
   assert(long.length >= 10, `${long.length} long tails`);
@@ -2960,7 +2970,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     // (The comets' look: the tails a layer of their own, over all of the map's parts and under the heads.)
     const layer = w.byId("map-world", t).kidsResolved.map(k => S.idOf(k)), tl = sub(w.byId("map-tails", t));
     assert(!kids.some(isLine) && layer.indexOf("map-tails") === layer.indexOf("map-content") + 1, `${at}: the tails over the map's parts, nothing of them over the tails (${layer})`);
-    if (label !== "long names") assert(tl.some(n => n.kind === "path" && opv(n, "path").kind === "fill"), `${at}: (tails drawn)`);
+    if (label !== "long names") assert(tl.some(tailPath), `${at}: (tails drawn)`);
     const before = kids, all = n => sub(n);
     const names = nameNodes(before, L, z), folders = before.filter(n => has(n, "font_weight") && opv(n, "font_weight") === 700 && L.cards.some(c => text(n) && near(opv(n, "left"), (c.x + 16 * U + (c.kind === "folded" ? 16 * U : 0)) * z, 1e-6)));
     const icons = before.filter(n => n.kind === "svg"), meters = before.filter(n => opv(n, "opacity") === 0.85), counts = before.flatMap(all).filter(n => near(opv(n, "text_size") ?? 0, 11 * U * z, 1e-9));
@@ -6341,11 +6351,12 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); };
   await draw();
   await click("settings-section-try");
-  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick"];
+  // ((T1) Thin trails before Thick tails.)
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick"];
   for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
   // ((U1) Glow: off at first, its switch without the check.)
   assert(sid("settings-row-try-glow") && sid("settings-try-glow").kidsResolved.length === 0, "glow: a switch, off at first");
-  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), [...keys, "glow"].map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector, then (U1) thick tails and the glow last");
+  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), [...keys, "glow"].map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector, then (T1) thin trails, (U1) thick tails and the glow last");
   assert(text(sid("settings-row-try-own")).includes("+N"), "each with a line saying what it changes");
   assert(text(sid("settings-row-try-lines")).startsWith("Lines from the Inspector") && text(sid("settings-row-try-lines")).includes("from its row in the Inspector's list to its head on the map"), "lines: its plain line");
   assert.equal(w.h.shared.get("comet.try"), undefined, "nothing written while none changed");
@@ -6383,8 +6394,8 @@ async function settingsWin(w, overlay = "ov1") {
   await W.draw(); await W.draw();
   return W;
 }
-// ((U1) and thick tails: eight now; and the glow, off at first and in every preset: nine.)
-const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick", "glow"];
+// ((U1) and thick tails: eight now; and the glow, off at first and in every preset: nine. (T1) Thin trails: ten.)
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick", "glow"];
 const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k) && k !== "glow"]));
 {
   const w = await world({ pics: [CAT] });
@@ -6407,7 +6418,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   let n0 = cmds().length, a0 = atWrites();
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"]], "Classic: trail dots (places already fixed)");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thick"]), "Classic's Try switches (P2: lines off too; U1: thick tails too)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick"]), "Classic's Try switches (P2: lines off too; U1: thick tails too; T1: thin trails too)");
   assert.equal(atWrites(), a0 + 1, "comet.settings.at written once, after its commands");
   assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
   n0 = cmds().length; a0 = atWrites();
@@ -6611,7 +6622,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     // 2. Classic: every look the first one had, so no lines from the Inspector either.
     await W.click("settings-preset-classic");
     assert.equal(w.h.shared.get("comet.try").lines, false, "Classic: lines from the Inspector off");
-    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector, thick tails or glow."), "Classic's line says so");
+    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector, thin trails, thick tails or glow."), "Classic's line says so");
     await W.click("settings-preset-default");
     assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
     // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
@@ -7467,7 +7478,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"], ["settings", "places", "fixed"], ["settings", "rank", "busiest"], ["settings", "grid-motion", "off"]], "every command run, the refused first one too");
   assert.deepEqual([w.core.settings.places, w.core.settings.rank, w.core.settings.grid_motion], ["fixed", "busiest", false], "the rest set");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thick"]), "Classic's Try switches set");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick"]), "Classic's Try switches set");
   assert.equal(writes("comet.settings.at"), a0 + 1);
   assert.equal(problem(), "Classic was applied only in partcomet-core here doesn't have trail style yet, so the monitor uses its default \u00b7 the rest is set");
   // An old problem, then a batch that goes through: no problem said, the Try switches set.
@@ -8741,7 +8752,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert(rehits === 2 && cv.hot?.el === boxes[1][0], `the light drawn: the latest move applied (${rehits}, ${cv.hot?.el})`);
   const tailed = m.L.circles.find(c => c.tail && !c.dim && spotOf(`core:${c.id}`));
   assert(tailed, "(a comet with a tail in view)");
-  const bands = () => sub(w.byId("map-world")).filter(n => n.kind === "path" && opv(n, "path").kind === "fill").map(n => [opv(n, "path"), opv(n, "opacity")]);
+  const bands = () => sub(w.byId("map-world")).filter(tailPath).map(n => [opv(n, "path"), opv(n, "opacity")]);
   const t0 = bands();
   ptr(spotOf(`core:${tailed.id}`));
   await w.frame();
@@ -8988,7 +8999,8 @@ const U1 = {};
   }
   // Each pair of a band's ring (point I faces N-1-I): the tail's width there.
   const widths = poly => { const n = poly.length >> 1, out = []; for (let i = 0, j = n - 1; i < j; i++, j--) out.push(Math.hypot(poly[2 * i] - poly[2 * j], poly[2 * i + 1] - poly[2 * j + 1])); return out; };
-  const w = await world({ pics: [FAM], claim: false }), m = w.monitor();
+  // ((T1) Thick tails do something only with Thin trails off.)
+  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { thin: false } } }), m = w.monitor();
   await w.frame();
   const tails = m.L.circles.filter(c => c.tail && c.tail.len > 40);
   assert(tails.length >= 3 && m.L.tries.thick === true, `thick tails on at first (${tails.length} tails)`);
@@ -9031,7 +9043,7 @@ const U1 = {};
   assert(!/no tail/.test(m.hintOf({ kind: "circle", pid: moved.id }).text), "not for a comet with a tail");
   noErrors(w);
   // The switch off (shared comet.try.thick false): today's taper, no floor.
-  const w2 = await world({ pics: [FAM], claim: false, shared: { "comet.try": { thick: false } } }), m2 = w2.monitor();
+  const w2 = await world({ pics: [FAM], claim: false, shared: { "comet.try": { thick: false, thin: false } } }), m2 = w2.monitor();
   await w2.frame();
   assert(m2.L.tries.thick === false, "the switch off");
   for (const c of m2.L.circles.filter(c => c.tail && c.tail.len > 40)) {
@@ -9188,7 +9200,8 @@ const U1 = {};
   const C = await import(pathToFileURL(join(MOD, "comets.js")).href);
   const widths = poly => { const n = poly.length >> 1, out = []; for (let i = 0, j = n - 1; i < j; i++, j--) out.push(Math.hypot(poly[2 * i] - poly[2 * j], poly[2 * i + 1] - poly[2 * j + 1])); return out; };
   // (Off at first: on f2000 at fit it took a new picture's render past 15 ms in Herdr's engine. Switched on here.)
-  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true } } }), m = w.monitor(), Dr = w.mod.draw, V = w.mod.canvas.detail(1);
+  // ((T1) The glow shows only with Thin trails off.)
+  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true, thin: false } } }), m = w.monitor(), Dr = w.mod.draw, V = w.mod.canvas.detail(1);
   await w.frame();
   const tails = m.L.circles.filter(c => c.tail && !c.dim);
   assert(m.L.tries.glow === true && tails.length >= 3, `on once switched on (${tails.length} tails)`);
@@ -9564,6 +9577,113 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     noErrors(w);
   }
   pass(`(U1b) a refusal's reason by fit: without it from 900 px while it leaves no room for the words about the map, with it from ${Object.entries(seen).map(([k, v]) => `${v} px (${k})`).join(", ")}; the line never cuts them; a pane and the layout at 1,000 px draw them whole`);
+}
+
+// ---- (T1) thin trails (the owner, Dec 10 2026, after trying the live build: "thick line trails don't look good. let's
+// ---- have the simple bright thin line"): the Try switch "thin", on at first: a tail is one thin line along its curve,
+// ---- 2 px on screen at every zoom, near full brightness at its head and fading toward its oldest end, drawn as strokes
+// ---- (no filled band, no glow, whatever Thick tails and Glow say), each piece's built path kept at a zoom and taken
+// ---- over by a new picture where its comet didn't move; the launch arcs and the Inspector's lines thinner and fainter;
+// ---- off, today's bands (Thick tails and Glow as before); the rows' words and the presets ----
+{
+  const CM = await import(pathToFileURL(join(MOD, "comets.js")).href), THIN_W = CM.THIN_W;
+  assert(THIN_W >= 1.5 && THIN_W <= 2.5 && CM.ARC_W < THIN_W, `about 2 px (${THIN_W}), a launch arc thinner (${CM.ARC_W})`);
+  // (Glow switched on and Thick tails on at first: Thin trails on hides both.)
+  const w = await world({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true } } }), m = w.monitor(), Dr = w.mod.draw;
+  await w.frame();
+  const tails = m.L.circles.filter(c => c.tail && !c.dim), running = tails.filter(c => c.running);
+  assert(m.L.tries.thin === true && m.L.tries.thick === true && m.L.tries.glow === true && tails.length >= 3 && running.length >= 2, `on at first, with thick tails and the glow on (${tails.length} tails)`);
+  assert(tails.every(c => c.tail.bands.length === 0 && !c.tail.glow && c.tail.line.length === CM.THIN_SEGS), "no bands or glow laid out: a line of pieces");
+  const ptsOf = n => opv(n, "path").calls.find(k => k[0] === "add_polygon")[1], hue = n => n.ops.find(o => o[0] === "path")[2];
+  const said = {};
+  for (const z of [0.08, 0.5, 2.5]) {
+    const kids = Dr.tailsContent(m.L, { view: w.mod.canvas.detail(z), focus: null, dots: false }).node.kids.filter(n => n.kind === "path");
+    assert(!kids.some(n => opv(n, "path").kind === "fill") && !kids.some(n => String(opv(n, "id") ?? "").startsWith("glow:")), `${z}: no filled band, no glow`);
+    const strokes = kids.filter(n => opv(n, "path").calls.some(k => k[0] === "add_polygon")), arcs = kids.filter(n => opv(n, "path").calls.some(k => k[0] === "curve_to"));
+    assert.equal(strokes.length, tails.reduce((a, c) => a + c.tail.line.length, 0), `${z}: a stroke a piece`);
+    let k = 0, faint = Infinity;
+    for (const c of tails) {
+      // (In the layout's order: each comet's pieces, its head's first.)
+      const mine = strokes.slice(k, k += c.tail.line.length), q = mine.map(ptsOf), d = c.tail.dense;
+      assert(mine.every(n => opv(n, "path").kind === "stroke" && opv(n, "path").w === THIN_W && opv(n, "path").dash === null && opv(n, "path").calls.length === 1 && hue(n) === c.color),
+        `${z}: ${c.id}: solid strokes ${THIN_W} px wide on screen, one native call each, in its hue`);
+      // One line: the pieces end to end, from its oldest file to its head, as long as its curve at the zoom.
+      for (let i = 0; i + 1 < q.length; i++) assert(near(q[i][0][0], q[i + 1].at(-1)[0], 1e-9) && near(q[i][0][1], q[i + 1].at(-1)[1], 1e-9), `${z}: ${c.id}: piece ${i} meets piece ${i + 1}`);
+      assert(near(q[0].at(-1)[0], c.x * z, 1e-6) && near(q[0].at(-1)[1], c.y * z, 1e-6) && near(q.at(-1)[0][0], d[0].x * z, 1e-6) && near(q.at(-1)[0][1], d[0].y * z, 1e-6), `${z}: ${c.id}: from its oldest file to its head`);
+      const len = q.reduce((a, p) => a + p.slice(1).reduce((b, pt, i) => b + Math.hypot(pt[0] - p[i][0], pt[1] - p[i][1]), 0), 0);
+      assert(near(len, c.tail.len * z, 1e-6 * Math.max(1, len)), `${z}: ${c.id}: the whole curve (${len.toFixed(2)} of ${(c.tail.len * z).toFixed(2)})`);
+      // Bright at the head, fading toward the oldest end (an ended comet's at half).
+      const os = mine.map(n => opv(n, "opacity")), f = c.running ? 1 : 0.5;
+      assert(os.every((o, i) => i === 0 || o < os[i - 1] - 1e-9), `${z}: ${c.id}: fading away from the head (${os.map(o => o.toFixed(2))})`);
+      assert(near(os[0], f * CM.thinAt(0.5 / CM.THIN_SEGS), 1e-9) && near(os.at(-1), f * CM.thinAt(1 - 0.5 / CM.THIN_SEGS), 1e-9), `${z}: ${c.id}: its brightness at the head and the end`);
+      if (c.running) { assert(os[0] >= 0.95 && os.at(-1) >= 0.45 && os.at(-1) <= 0.5, `${z}: ${c.id}: near full at its head (${os[0]}), about half at its oldest end (${os.at(-1)})`); faint = Math.min(faint, ...os); }
+      said[z] = [os[0], os.at(-1)];
+    }
+    // The launch arcs: thinner and fainter than any running trail.
+    assert(arcs.length >= 2 && arcs.every(n => opv(n, "path").w < THIN_W && opv(n, "opacity") < faint - 0.1), `${z}: the launch arcs thinner and fainter than a trail (${faint.toFixed(2)} at its faintest)`);
+  }
+  // The Inspector's lines: thinner and fainter too (none hovered).
+  const faintest = Math.min(...running.flatMap(c => c.tail.line.map(b => b.o)));
+  assert(m.linesDrawn?.length >= 2 && m.linesDrawn.every(l => l.w < THIN_W && l.o < faintest), `the Inspector's lines thinner and fainter than a trail (${Math.max(...(m.linesDrawn ?? []).map(l => l.o))} under ${faintest.toFixed(2)})`);
+  noErrors(w);
+  // Kept: a draw again at the zoom builds none; a new picture where a comet didn't move takes its pieces' paths over,
+  // the one that moved builds its own again.
+  {
+    const B = big();
+    const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+    const m = w.monitor(), D = w.mod.draw, PB = S.PathBuilder, stroke0 = PB.stroke, at = B.at + 1000;
+    const lay = pic => m.canvas.lay(pic, { width: m.mapW, now: pic.at, ...m.nav.opts(), tries: m.L.tries, visible: m.filters.visible(pic, pic.at) });
+    const tailed = L => L.circles.filter(c => c.tail && !c.dim), piecesOf = L => tailed(L).reduce((a, c) => a + c.tail.line.length, 0);
+    const L0 = m.L, X = tailed(L0).find(c => c.running);
+    const plainFiles = B.files.filter(f => !f.folder).map(f => f.path), B1 = structuredClone(B), p = B1.procs.find(q => q.id === X.id), fx = plainFiles[(plainFiles.indexOf(p.at) + 5) % plainFiles.length];
+    p.trail = [...p.trail.slice(1), [fx, at]]; p.at = fx; B1.at = at; B1.seq++;
+    const L1 = lay(B1), x1 = L1.circles.find(c => c.id === X.id), same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    assert(L0.tries.thin === true && x1?.tail?.line && !same(x1.tail.line[0].poly, X.tail.line[0].poly), "(X's line moved)");
+    assert(tailed(L1).filter(c => c.id !== X.id).every(c => { const o = L0.circles.find(q => q.id === c.id); return c.tail.line.every((b, i) => same(b.poly, o.tail.line[i].poly)); }), "(the rest as before)");
+    let built = 0;
+    PB.stroke = wd => { if (wd === THIN_W) built++; return stroke0(wd); };
+    try {
+      const draw = (L, z) => { built = 0; const kids = D.tailsContent(L, { view: w.mod.canvas.detail(z), focus: null, dots: false }).node.kids.filter(n => n.kind === "path" && opv(n, "path").w === THIN_W); return { built, paths: kids.map(n => opv(n, "path")) }; };
+      const z1 = 0.41, z2 = 0.57;
+      assert(![z1, z2].includes(m.canvas.v.z), "(zooms the monitor hasn't drawn at)");
+      const d0 = draw(L0, z1);
+      assert.equal(d0.built, piecesOf(L0), `a zoom's first draw builds every piece (${d0.built})`);
+      const d0b = draw(L0, z1);
+      assert(d0b.built === 0 && d0b.paths.every((q, i) => q === d0.paths[i]), `drawn again at the zoom: none built, the same paths (${d0b.built})`);
+      const d1 = draw(L1, z1);
+      assert.equal(d1.built, x1.tail.line.length, `the next picture, one comet moved: only its ${x1.tail.line.length} pieces built (${d1.built} of ${piecesOf(L1)})`);
+      const pathsOf = (L, d, id) => { let k = 0; const out = []; for (const c of tailed(L)) for (const _ of c.tail.line) { if (c.id === id) out.push(d.paths[k]); k++; } return out; };
+      assert(tailed(L1).filter(c => c.id !== X.id).every(c => pathsOf(L1, d1, c.id).every((q, i) => q === pathsOf(L0, d0, c.id)[i])), "the comets that didn't move keep their built paths");
+      assert(pathsOf(L1, d1, X.id).every(q => !d0.paths.includes(q)), "the moved comet's built again");
+      assert.equal(draw(L1, z2).built, piecesOf(L1), "a new zoom: every piece built again");
+    } finally {
+      PB.stroke = stroke0;
+    }
+    noErrors(w);
+  }
+  // Off: today's bands, as Thick tails and Glow say (filled, the same polygons as tailOf makes without it).
+  for (const [sh, thick, glow] of [[{ thin: false, glow: true }, true, true], [{ thin: false, thick: false }, false, false]]) {
+    const off = await world({ pics: [FAM], claim: false, shared: { "comet.try": sh } }), Lo = off.monitor().L;
+    await off.frame();
+    const tl = Lo.circles.filter(c => c.tail && !c.dim);
+    assert(Lo.tries.thin === false && tl.length >= 3 && tl.every(c => !c.tail.line && c.tail.bands.length >= 1), `off (${JSON.stringify(sh)}): bands, no line`);
+    for (const c of tl) {
+      const t = CM.tailOf(c.pts, c.tw, thick, glow);
+      assert(t.bands.length === c.tail.bands.length && t.bands.every((b, i) => samePts(b.poly, c.tail.bands[i].poly)) && Boolean(c.tail.glow) === glow, `off: ${c.id}'s bands today's (thick ${thick}, glow ${glow})`);
+    }
+    const kids = off.mod.draw.tailsContent(Lo, { view: off.mod.canvas.detail(1), focus: null, dots: false }).node.kids.filter(n => n.kind === "path");
+    assert(!kids.some(n => opv(n, "path").w === THIN_W) && kids.filter(n => opv(n, "path").kind === "fill" && !String(opv(n, "id") ?? "").startsWith("glow:")).length === tl.reduce((a, c) => a + c.tail.bands.length, 0), "off: drawn as filled bands, no thin stroke");
+    noErrors(off);
+  }
+  // The settings window's rows: Thin trails before Thick tails; their words say Thin trails hides them. The presets:
+  // Default, Calm and Space on, Classic off (its dotted trails).
+  const st = readFileSync(join(MOD, "settings.js"), "utf8"), rows = w.mod.settings.TRY_ROWS, row = k => rows.find(r => r[0] === k);
+  assert(row("thin")?.[1] === "Thin trails" && rows.indexOf(row("thin")) + 1 === rows.indexOf(row("thick")) && /thin bright line/.test(row("thin")[2]), "a Try row of its own, before Thick tails");
+  assert(["thick", "glow"].every(k => /^With Thin trails off: /.test(row(k)[2]) && /Thin trails on hides it\.$/.test(row(k)[2])), "Thick tails' and Glow's words say Thin trails hides them");
+  const P = Object.fromEntries(w.mod.settings.PRESETS.map(p => [p.name, p]));
+  assert(P.Default.try.thin === true && P.Calm.try.thin === true && P.Space.try.thin === true && P.Classic.try.thin === false && P.Classic.settings.trail_style === "dots", "presets: Default, Calm and Space on, Classic off (dots)");
+  assert(st.includes("lines from the Inspector, thin trails, thick tails or glow"), "Classic's words say so");
+  pass(`(T1) thin trails (the Try switch "thin", on at first): a tail one line of ${CM.THIN_SEGS} strokes end to end along its curve, ${THIN_W} px on screen at every zoom, no band and no glow whatever Thick tails and Glow say; ${Object.entries(said).map(([z, [a, b]]) => `${a.toFixed(2)} at the head, ${b.toFixed(2)} at the end at ${z}`).join("; ")}; the launch arcs and the Inspector's lines thinner and fainter; each piece's path kept at a zoom and taken over by a new picture where its comet didn't move; off, today's bands as Thick tails and Glow say; Classic off, Default, Calm and Space on`);
 }
 
 console.log(`\n${passed} sections passed`);

@@ -62,6 +62,8 @@ export async function loadMod() {
     view: await import(pathToFileURL(join(out, "view.mjs")).href),
     rx: await import(pathToFileURL(join(out, "rx.mjs")).href),
     filter: await import(pathToFileURL(join(out, "filter.mjs")).href),
+    // ((T1) The shipped presets' Try switches, read by verify's thin trails section.)
+    settings: await import(pathToFileURL(join(out, "settings.mjs")).href),
   };
   return loaded;
 }

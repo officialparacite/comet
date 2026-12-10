@@ -32,8 +32,8 @@
  [
   "P5 Classic keeps family dimming",
   "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"thick\", \"glow\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"lines\", \"thick\", \"glow\"]"
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"thin\", \"thick\", \"glow\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"lines\", \"thin\", \"thick\", \"glow\"]"
  ],
  [
   "P6 no lines row in Try",
@@ -206,8 +206,8 @@
  [
   "P34 Classic keeps the Inspector's lines",
   "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"thick\", \"glow\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"thick\", \"glow\"]"
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"thin\", \"thick\", \"glow\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"thin\", \"thick\", \"glow\"]"
  ],
  [
   "P35 Esc's binding never made",

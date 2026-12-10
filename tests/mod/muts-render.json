@@ -14,8 +14,8 @@
  [
   "R2 a band's kept path drawn at any zoom (the zoom not compared)",
   "draw.js",
-  "      if (!m || m.z !== z) {\n",
-  "      if (!m) {\n"
+  "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) {\n",
+  "      let m = BAND_PATHS.get(b);\n      if (!m) {\n"
  ],
  [
   "R3 a band's points kept as [x, y] pairs again (the flat arrays undone in the layout)",
@@ -32,8 +32,8 @@
  [
   "R5 (R15c) a new picture's bands never take the paths drawn before (the comets' kept tails not looked at)",
   "draw.js",
-  "    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands;",
-  "    const before = TAILS.get(c.id), was = undefined, bands = c.tail.bands;"
+  "    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands, line = c.tail.line;",
+  "    const before = TAILS.get(c.id), was = undefined, bands = c.tail.bands, line = c.tail.line;"
  ],
  [
   "R6 (R15c) a band takes the path drawn before at its place without its points compared (a moved comet drawn where it was)",
@@ -56,8 +56,8 @@
  [
   "R9 (R15c) the tail drawn not kept for the next picture",
   "draw.js",
-  "    TAILS.set(c.id, c.tail);\n",
-  ""
+  "    TAILS.set(c.id, c.tail);\n  }\n  return div().id(\"map-tails\")",
+  "  }\n  return div().id(\"map-tails\")"
  ],
  [
   "R10 (R15c) the files' names measured narrower than textW (0.5 a letter)",

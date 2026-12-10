@@ -12,7 +12,7 @@ import {
 } from "./look.js";
 import { shown } from "./words.js";
 import { touchOrder } from "./layout.js";
-import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O } from "./comets.js";
+import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, THIN_W } from "./comets.js";
 
 export const NAME = 13 * U;
 // The icon for what was done to a box (look.js DID_ICON), beside its name.
@@ -390,7 +390,7 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
   return el.children(kids);
 }
 /** The comets' tails and launch arcs at view UI.view (the canvas's layer between the map's parts and its light):
- * tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
+ * (T1) a thin line (comets.js thinOf) or tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
  * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */
 const BAND_PATHS = new WeakMap();
 // (R15c) A new picture is a new layout, so its bands are new objects: a band with the same points as the one drawn at
@@ -422,7 +422,25 @@ export function tailsContent(L, ui) {
         .bg(c.color).opacity(Math.min(1, d.o * f)));
       continue;
     }
-    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands;
+    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands, line = c.tail.line;
+    // (T1) A thin tail: its pieces as strokes THIN_W px wide on screen at any zoom (the points at the zoom, the width
+    // not), each piece's built path kept per zoom and taken over from the tail drawn before as the bands' are.
+    if (line) {
+      const wl = before?.line;
+      for (let k = 0; k < line.length; k++) {
+        const b = line[k];
+        let m = BAND_PATHS.get(b);
+        if (!m || m.z !== z) {
+          const o = wl?.[k], om = o && BAND_PATHS.get(o);
+          if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;
+          else { const xy = b.poly, n = xy.length >> 1, q = new Array(n); for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z]; m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build() }; }
+          BAND_PATHS.set(b, m);
+        }
+        kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));
+      }
+      TAILS.set(c.id, c.tail);
+      continue;
+    }
     // (U1) Its glow first, under its bands: one wide faint band, its built path kept as theirs are.
     const ring = c.tail.glow;
     if (ring) {

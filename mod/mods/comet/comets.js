@@ -3,6 +3,8 @@
 // touched. Worked out once a picture (layout.js), in layout px; draw.js only builds. Plain math: no Herdr calls.
 // - Size shows the generation: an agent or a terminal's shell is big, the commands it runs smaller, their
 //   helpers smaller still, down to a minimum (the mockup's HEAD_R and TAIL_W).
+// - (T1) A tail at first: one thin bright line along the curve below, the same width all along, fading toward its
+//   oldest end (thinOf; the Try switch "thin"). With it off, as before:
 // - A tail: solid and tapered along a centripetal Catmull-Rom curve through the trail's files in order, widest
 //   and brightest at the head, thinning and fading with distance from it (not by a jump's share: that made long
 //   jumps thick). Herdr fills one color a path, so a tail is a few bands, each one polygon (add_polygon: one
@@ -31,7 +33,7 @@ export const DOT_GAP = 10 * U, DOT_OLD = 0.9 * U, DOT_HEAD_F = 0.36;
 export const NAME_S = [14 * U, 12 * U], PILL_X = 8 * U;
 export const pillH = g => (g === 0 ? NAME_S[0] : NAME_S[1]) + 9 * U;
 // A launch arc's width and brightness, lit and dimmed; how much it bows. (U1) On screen: 1 px whatever the zoom, and
-// fainter than a tail, so it doesn't read as one (a tail is THICK_MIN px at the least).
+// fainter than a tail, so it doesn't read as one (a tail is THICK_MIN px at the least; (T1) a thin one THIN_W px).
 export const ARC_W = 1, ARC_LIT = 0.3, ARC_DIM = 0.1, ARC_BOW = 0.16;
 // What a comet outside the lit family keeps: its tail, its head, its name.
 export const DIM_TAIL = 0.28, DIM_HEAD = 0.3, DIM_NAME = 0.35;
@@ -81,13 +83,41 @@ export function thickAt(s, total, w) {
   return w * (THICK_MID + (THICK_END - THICK_MID) * e);
 }
 export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
+// (T1) Thin trails (the Try switch "thin", on at first; the owner, Dec 10 2026: "thick line trails don't look good.
+// let's have the simple bright thin line"): a tail is one line along its curve, THIN_W px on screen at any zoom (a
+// launch arc is ARC_W, the Inspector's lines 1 px: both thinner and fainter), drawn as THIN_SEGS strokes of equal
+// length end to end (Herdr strokes one color a path, so the brightness steps down the pieces): THIN_HEAD at the
+// head, down to THIN_OLD at the oldest end, along its length, so its direction still reads.
+export const THIN_W = 2, THIN_SEGS = 8, THIN_HEAD = 1, THIN_OLD = 0.45;
+/** A thin tail's brightness at F of its length back from the head (0 the head, 1 its oldest end). */
+export const thinAt = f => THIN_HEAD + (THIN_OLD - THIN_HEAD) * Math.max(0, Math.min(1, f));
+/** (T1) A thin tail's pieces along DENSE (oldest first, the head last; BACK each sample's distance from the head,
+ * TOTAL the length): THIN_SEGS of equal length, head first ([{poly, o, s0}]: poly the piece's points flat, oldest
+ * first, x and y in turn, sharing its ends with its neighbours; o its brightness at its middle; s0 its distance from
+ * the head). */
+function thinOf(dense, back, total) {
+  const line = [], n = dense.length, cut = total / THIN_SEGS;
+  // (From the head back: sample I, from the last; each piece ends where the next starts.)
+  let i = n - 1, at = { x: dense[i].x, y: dense[i].y };
+  for (let k = 0; k < THIN_SEGS; k++) {
+    const s1 = k + 1 === THIN_SEGS ? total : cut * (k + 1), q = [at];
+    while (i > 0 && back[i - 1] < s1 - 1e-9) { i--; const p = q[q.length - 1]; if (Math.abs(dense[i].x - p.x) + Math.abs(dense[i].y - p.y) > 1e-9) q.push({ x: dense[i].x, y: dense[i].y }); }
+    if (k + 1 === THIN_SEGS) { if (i > 0) q.push({ x: dense[0].x, y: dense[0].y }); }
+    else { const f = (s1 - back[i]) / ((back[i - 1] - back[i]) || 1); at = lerp(dense[i], dense[i - 1], Math.max(0, Math.min(1, f))); q.push(at); }
+    const poly = new Float64Array(2 * q.length);
+    for (let a = 0, b = q.length - 1; b >= 0; a++, b--) { poly[2 * a] = q[b].x; poly[2 * a + 1] = q[b].y; }
+    line.push({ poly, o: thinAt((k + 0.5) / THIN_SEGS), s0: cut * k });
+  }
+  return line;
+}
 /**
  * A tail through POINTS (oldest first, the head last), W wide at the head: its bands, head first
  * ([{poly, o, s0}]: one filled polygon each, poly its points flat (a Float64Array, x and y in turn: one object a
  * band for the heap a garbage collection walks, not one a point), o its brightness, s0 its distance from the head),
- * and the curve itself (dense). A tail of one point has none.
+ * and the curve itself (dense). A tail of one point has none. (T1) THIN: no bands, its `line` instead (thinOf:
+ * thin strokes; THICK and GLOW do nothing then).
  */
-export function tailOf(points, w, thick = false, glow = false) {
+export function tailOf(points, w, thick = false, glow = false, thin = false) {
   // (Smoothed where it's wide and bright: the last FAR_PX back from the head, as straight lines from the
   // files before it, thin and faint there; a long trail then costs little.)
   let j = points.length - 1;
@@ -96,6 +126,7 @@ export function tailOf(points, w, thick = false, glow = false) {
   const dense = j0 > 0 ? [...points.slice(0, j0).map(p => ({ x: p.x, y: p.y })), ...catmull(points.slice(j0))] : catmull(points);
   if (dense.length < 2) return { bands: [], dense, len: 0 };
   const back = backDist(dense), n = dense.length, total = back[0];
+  if (thin) return { bands: [], line: thinOf(dense, back, total), dense, len: total, glow: null };
   // The samples with each band's edges put in exactly, so neighbouring bands share an edge (no seam, no overlap).
   const pts = [];
   let e = BANDS.length - 1;
@@ -189,7 +220,8 @@ export function isRoot(pr, byId) {
 // (U1) thick: thick tails (thickAt; off: they thin from the head, widthAt).
 // (U1) glow: a soft glow round each tail (tailOf's glow, GLOW_W and GLOW_O); the one switch off at first (TRY_OFF: on
 // f2000 at fit it took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
-export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick", "glow"];
+// (T1) thin: thin trails (thinOf: one thin bright line a tail); on, thick and glow do nothing (off: the bands as before).
+export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thin", "thick", "glow"];
 export const TRY_OFF = ["glow"];
 /** Whether Try switch K is on in shared comet.try's value T: a missing key on, but TRY_OFF's off. */
 export const tryOn = (t, k) => { const v = t && typeof t === "object" ? t[k] : undefined; return TRY_OFF.includes(k) ? v === true : v !== false; };
@@ -346,7 +378,7 @@ export function lay(L, pic, visible = null) {
     const own = visible?.own?.get?.(c.id) ?? null;
     c.own = own && own.count > 0 ? own : null;
     const pts = c.pts ?? [];
-    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow) : null;
+    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow, T.thin) : null;
     // The way it's heading: its tail's last stretch.
     const d = c.tail?.dense, a = d && d[Math.max(0, d.length - 4)], b = d && d[d.length - 1];
     c.dir = a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.5 ? [b.x - a.x, b.y - a.y] : null;

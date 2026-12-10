@@ -80,8 +80,8 @@
  [
   "U13 thick tails never made (the switch ignored)",
   "comets.js",
-  "tailOf(pts, c.tw, T.thick, T.glow)",
-  "tailOf(pts, c.tw, false, T.glow)"
+  "tailOf(pts, c.tw, T.thick, T.glow, T.thin)",
+  "tailOf(pts, c.tw, false, T.glow, T.thin)"
  ],
  [
   "U14 no floor on screen",
@@ -230,8 +230,8 @@
  [
   "U40 (glow) Classic leaves it on",
   "settings.js",
-  "\"lines\", \"thick\", \"glow\"]),",
-  "\"lines\", \"thick\"]),"
+  "\"lines\", \"thin\", \"thick\", \"glow\"]),",
+  "\"lines\", \"thin\", \"thick\"]),"
  ],
  [
   "U41 (glow) as bright as its band",

@@ -121,7 +121,9 @@ function sameOf(L0, L1, lab0, V) {
     if (!c.tail || c.dim) continue;
     const o = by0.get(c.id)?.tail;
     let all = true;
-    c.tail.bands.forEach((b, i) => { out.bands[1]++; if (o?.bands[i] && eq(o.bands[i].poly, b.poly)) out.bands[0]++; else all = false; });
+    // ((T1) A thin tail's pieces count as its bands.)
+    const parts = t => t ? (t.line ?? t.bands) : [];
+    parts(c.tail).forEach((b, i) => { out.bands[1]++; const ob = parts(o)[i]; if (ob && eq(ob.poly, b.poly)) out.bands[0]++; else all = false; });
     out.comets[1]++;
     if (all) out.comets[0]++;
   }

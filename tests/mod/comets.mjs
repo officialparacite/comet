@@ -75,7 +75,8 @@ const by = name => L.circles.find(c => c.pr.name === name);
 assert.deepEqual(["kiro", "cargo", "rustc"].map(n => by(n).gen), [0, 1, 2], "kiro 0, cargo 1, rustc 2");
 assert(by("kiro").r > by("cargo").r && by("cargo").r > by("rustc").r, "the agent's head biggest");
 assert(by("cargo").arc && by("cargo").arc.p.x === by("kiro").x && by("cargo").arc.p.y === by("kiro").y, "cargo's launch arc starts at Kiro's head");
-assert(by("cargo").tail && by("cargo").tail.bands.length > 0, "cargo has a tail");
+// ((T1) Its thin line at first: Thin trails on.)
+assert(by("cargo").tail && (by("cargo").tail.line ?? by("cargo").tail.bands).length > 0, "cargo has a tail");
 for (const c of L.circles) for (const o of L.circles) {
   const n = c.name, inX = Math.max(0, Math.min(n.x + n.w, o.x + o.r) - Math.max(n.x, o.x - o.r)), inY = Math.max(0, Math.min(n.y + n.h, o.y + o.r) - Math.max(n.y, o.y - o.r));
   if (inX * inY > 0 && o !== c) console.log(`  note: ${c.pr.name}'s name touches ${o.pr.name}'s head`);

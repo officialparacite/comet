@@ -56,10 +56,12 @@ export const TRY_ROWS = [
   ["sizes", "Sizes by generation", "A comet's size says how far down its family it is (off: all one size)."],
   // (Part P) Drawn by part A2b: comet.try.lines, a missing key on.
   ["lines", "Lines from the Inspector", "A thin line in each comet's hue runs from its row in the Inspector's list to its head on the map (to the map's edge, pointing at it, when it's off screen)."],
+  // (T1) comet.try.thin, a missing key on: on, Thick tails and Glow do nothing (their words say so).
+  ["thin", "Thin trails", "A tail is one thin bright line in its comet's hue, fading toward its oldest end (off: solid tapered bands, as Thick tails and Glow say)."],
   // (U1) comet.try.thick, a missing key on.
-  ["thick", "Thick tails", "A tail keeps its width for most of its length and thins only toward its end, a few px at the least (off: it thins from its head)."],
+  ["thick", "Thick tails", "With Thin trails off: a tail keeps its width for most of its length and thins only toward its end, a few px at the least (off: it thins from its head). Thin trails on hides it."],
   // (U1) comet.try.glow, off at first (comets.js TRY_OFF): a missing key off.
-  ["glow", "Glow", "A soft glow round each tail, as in the mockup: one wide faint band under it."],
+  ["glow", "Glow", "With Thin trails off: a soft glow round each tail, as in the mockup: one wide faint band under it. Thin trails on hides it."],
 ];
 export const TRY_KEYS = TRY_ROWS.map(r => r[0]);
 
@@ -72,9 +74,9 @@ const preset = (name, about, settings = {}, off = []) => ({ name, about, setting
 export const PRESETS = [
   preset("Default", "every setting as it comes, every Try switch on"),
   // (Part P2) The first look had no lines from the Inspector either.
-  // ((U1) and no thick tails or glow: it had dotted trails.)
-  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, thick tails or glow",
-    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thick", "glow"]),
+  // ((U1) and no thick tails or glow: it had dotted trails. (T1) Nor thin trails.)
+  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, thin trails, thick tails or glow",
+    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thin", "thick", "glow"]),
   preset("Calm", "boxes go after 30 s, no launch arcs, family dimming on, the grid still", { box_life_s: 30, grid_motion: false }, ["arcs"]),
   preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
 ];
