@@ -254,13 +254,13 @@
  [
   "the first map glides from nothing",
   "canvas.js",
-  "if (moved && this.v.z !== before.z && !first && cx?.timer)",
-  "if (moved && this.v.z !== before.z && cx?.timer)"
+  "if (moved && (this.v.z !== before.z || (fits && this.followOn)) && !first && cx?.timer)",
+  "if (moved && (this.v.z !== before.z || (fits && this.followOn)) && cx?.timer)"
  ],
  [
   "a refit glides",
   "canvas.js",
-  "if (moved && this.v.z !== before.z && !first && cx?.timer) { this.zooming = true; this.settle(cx); }",
+  "if (moved && (this.v.z !== before.z || (fits && this.followOn)) && !first && cx?.timer) { this.zooming = true; this.settle(cx); }",
   "if (false) { this.zooming = true; this.settle(cx); }"
  ],
  [
@@ -350,8 +350,8 @@
  [
   "settled: no half view around",
   "canvas.js",
-  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;\n      this.redraw({ world: true }, cx);",
-  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, 0) : null;\n      this.redraw({ world: true }, cx);"
+  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;\n      // (Following: the layer's springs back, at rest, for the next move to glide.)\n      this.redraw({ world: true, canvas: this.followOn }, cx);",
+  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, 0) : null;\n      // (Following: the layer's springs back, at rest, for the next move to glide.)\n      this.redraw({ world: true, canvas: this.followOn }, cx);"
  ],
  [
   "settled while dragging",
@@ -362,8 +362,8 @@
  [
   "the view kept unrounded",
   "canvas.js",
-  "const v = { x: round(this.v.x, 100), y:",
-  "const v = { x: this.v.x, y:"
+  "const v = this.fitted ? (this.followOn ? f : null) : { x: round(this.v.x, 100), y:",
+  "const v = this.fitted ? (this.followOn ? f : null) : { x: this.v.x, y:"
  ],
  [
   "forget keeps it",
@@ -962,7 +962,7 @@
  [
   "j k: the view never follows",
   "main.js",
-  "    if (it && !it.strip && it.kind !== \"else\") this.canvas.follow(it, cx);\n",
+  "    if (it && !it.strip && it.kind !== \"else\" && (it.kind === \"circle\" || !this.canvas.followOn)) this.canvas.follow(it, cx);\n",
   ""
  ],
  [

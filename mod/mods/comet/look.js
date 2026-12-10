@@ -130,6 +130,8 @@ export const ICON = {
   pencil: "mods/comet/icons/pencil.svg", search: "mods/comet/icons/search.svg",
   // (B1) the mark chip and the comet count (comet's icon, RAM's too), the list's chevron, the Inspector toggle.
   comet: "mods/comet/icons/comet.svg", down: "mods/comet/icons/chevron-down.svg", panel: "mods/comet/icons/panel-right.svg",
+  // (A2c) follow's button.
+  crosshair: "mods/comet/icons/crosshair.svg",
 };
 // What was done to a box, as a small icon beside its name (its color says who): read an eye, written a pencil,
 // new a plus (the most done: new over written over read).

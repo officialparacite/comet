@@ -182,8 +182,8 @@
  [
   "M31 the canvas's ties over the circles",
   "canvas.js",
-  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
-  ".child(part.world).child(part.light).child(part.circles);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer);"
+  ".child(part.world);\n      // (Follow: the layer glides to the view's new place.)\n      if (this.glides()) layer = layer.spring(\"left\", FOLLOW_SPRING).spring(\"top\", FOLLOW_SPRING);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
+  ".child(part.world).child(part.light).child(part.circles);\n      // (Follow: the layer glides to the view's new place.)\n      if (this.glides()) layer = layer.spring(\"left\", FOLLOW_SPRING).spring(\"top\", FOLLOW_SPRING);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer);"
  ],
  [
   "M32 a mixed step as a map step",
@@ -368,14 +368,14 @@
  [
   "F2 a fitted view written",
   "canvas.js",
-  "    if (this.fitted) { if (this.saved !== null) { this.saved = null; setShared(key, null); } return; }\n",
-  ""
+  "    const v = this.fitted ? (this.followOn ? f : null) : {",
+  "    const v = false ? (this.followOn ? f : null) : {"
  ],
  [
   "F3 Fit keeps the view kept before",
   "canvas.js",
-  "if (this.fitted) { if (this.saved !== null) { this.saved = null; setShared(key, null); } return; }",
-  "if (this.fitted) { return; }"
+  "    const s = v ? JSON.stringify(v) : null;\n    if (s === this.saved) return;",
+  "    if (this.fitted) return;\n    const s = v ? JSON.stringify(v) : null;\n    if (s === this.saved) return;"
  ],
  [
   "F4 the lone pane in the words of one comet didn't put there",

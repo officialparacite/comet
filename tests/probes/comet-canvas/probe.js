@@ -31,7 +31,9 @@ const act = { hover() {}, press() {}, pick() {}, alerts() {}, mark() {}, setting
 // less the strip while a folder is shown).
 const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 2 * EDGE - GAP - INSP, AREA_H = WIN_H - TOP_H - HINT_H - 2 * GAP;
 // (A fourth field "touched": the touched view's visible set (view.js, part B2), laid out with it; its own time, visible.)
-const [picName, zoomName, built, filt] = CASE === "grid" ? [null, null, null, null] : CASE.split(":");
+// (A2c) A case ending ":follow": the canvas follows (the layer carries its springs; one chase timed).
+const FOLLOW = CASE.endsWith(":follow"), CASE0 = FOLLOW ? CASE.slice(0, -7) : CASE;
+const [picName, zoomName, built, filt] = CASE0 === "grid" ? [null, null, null, null] : CASE0.split(":");
 const ROOT = picName === "inside" ? "src" : "";
 const MAP_H = ROOT ? AREA_H - STRIP_H - STRIP_MT : AREA_H;
 const TEXT = picName ? JSON.stringify(PICS[picName === "inside" ? "busiest" : picName]) : "";
@@ -112,6 +114,7 @@ export default class Probe extends View {
     cv.zooming = built === "view";
     cv.region = regionOf(cv.v, MAP_W, MAP_H, built === "view" ? 0 : MARGIN);
     this.index = time(() => cv.indexOf(L))[0];
+    if (FOLLOW) { cv.followOn = true; mon.filters = { settings: { rank: "busiest" } }; this.chase = time(() => cv.chase(null))[0]; }
     for (let i = 0; i < N; i++) this.builds.push(time(() => build(pic, L))[0]);
     this.parts = {};
     for (const p of ["canvas", "world", "tails", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
@@ -125,6 +128,6 @@ export default class Probe extends View {
     const L = this.L;
     throw new Error("PROBE " + JSON.stringify({ case: CASE, zoom: round(cv.v.z * 1000) / 1000, map: [Math.round(L.w), Math.round(L.h)], view: [Math.round(MAP_W), Math.round(MAP_H)],
       files: this.pic.files.filter(f => !f.folder).length, built: counts(L), render: round(ms), parts_min: this.parts, init_builds: this.builds.map(round), ...(this.visible ? { visible: this.visible.map(round) } : {}),
-      index: round(this.index), layout: this.lay.map(round), parse: this.parse.map(round) }));
+      index: round(this.index), layout: this.lay.map(round), parse: this.parse.map(round), ...(FOLLOW ? { follow: true, springs: cv.glides(), chase: round(this.chase) } : {}) }));
   }
 }

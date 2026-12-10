@@ -28,6 +28,7 @@ import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
 import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ } from "./draw.js";
 import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
+import { ranked } from "./view.js";
 
 // How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
 export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;
@@ -46,6 +47,15 @@ export const EDGE_DARK = "#00000038", EDGE_CLEAR = "#00000000", EDGE_SHARE = 0.1
 // parts are built MARGIN of a view around what's in view; a layout is laid out again when its shape is off
 // the view's by more than SHAPE.
 export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;
+// Follow (F and the top bar's crosshair; the owner, Dec 10 2026 ~04:00, decided ~04:05): the view keeps one comet in
+// view, moving only when its head leaves the middle FOLLOW_ZONE of the canvas (in screen space: zoomed in it moves
+// often, zoomed out it stays calm), then gliding (FOLLOW_SPRING on the map layer's left and top, only while following
+// and not zooming) to put it back in the middle. It follows the picked comet, else the busiest by the rank setting,
+// switching only when that one ends or another has led for FOLLOW_LEAD_MS. The owner's drag (past DRAG_PX) or scroll
+// turns it off; zooming keeps it. Off by default, kept per space with the view (comet.view.<id>.<form>: follow true).
+// (A spring starts where its first frame puts it: turned on, the layer gets its springs at rest first, and the
+// first move comes FOLLOW_START_MS later.)
+export const FOLLOW_ZONE = 0.5, FOLLOW_LEAD_MS = 3000, FOLLOW_SPRING = { response: 350, damping: 1 }, FOLLOW_START_MS = 60;
 // ⌘ and the wheel: the zoom a px of scrolling makes (e^(px x WHEEL_ZOOM)); the room Fit keeps around the map;
 // the margin the view keeps round a picked part it follows; how much of the map stays in view however far
 // it's moved.
@@ -236,6 +246,11 @@ export class Canvas {
     // (Moving dots) the twinkle's step, and whether its timer waits.
     this.tw = 0;
     this.twinkling = false;
+    // (Follow) whether the view follows a comet, the comet it follows (its circle's id, when not the picked one), and
+    // another that's busier ({id, since}: switched to once it has led FOLLOW_LEAD_MS).
+    this.followOn = false;
+    this.aim = null;
+    this.lead = null;
   }
   // The canvas drawn (MapPart's render) with moving dots on: the next step in TWINKLE_MS, one timer at a time, and only
   // while the monitor is on screen (its window shown; a pane, its tab shown): off screen the timer ends without a draw,
@@ -289,23 +304,29 @@ export class Canvas {
       const s = key ? shared(key) : null;
       this.fresh = !okView(s);
       if (!this.fresh) this.v = { x: s.x, y: s.y, z: s.z };
-      this.saved = okView(s) ? JSON.stringify({ x: s.x, y: s.y, z: s.z }) : null;
+      // (Follow, kept with the view: {x, y, z, follow: true}, or {follow: true} alone while the view is Fit.)
+      const f = s?.follow === true;
+      this.saved = okView(s) ? JSON.stringify({ x: s.x, y: s.y, z: s.z, ...(f ? { follow: true } : {}) }) : f ? JSON.stringify({ follow: true }) : null;
+      if (f !== this.followOn) { this.followOn = f; this.aim = null; this.lead = null; this.m.followShown?.(cx); }
       this.root = root;
     } else if (root !== this.root) {
       this.root = root;
       this.fresh = true;
     }
     if (this.fitted && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5)) this.fresh = true;
-    if (this.fresh && this.w > 0 && this.h > 0) { this.v = fitView(L, this.w, this.h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; }
+    const fits = this.fresh && this.w > 0 && this.h > 0;
+    if (fits) { this.v = fitView(L, this.w, this.h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; }
     this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
     // (Once a layout, not on each pick: where its parts are, and their colors.)
     if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }
     const moved = this.v.x !== before.x || this.v.y !== before.y || this.v.z !== before.z;
-    // (A zoom of a map already drawn: no glide; the copy's first map has drawn no circle yet.)
-    if (moved && this.v.z !== before.z && !first && cx?.timer) { this.zooming = true; this.settle(cx); }
+    // (A zoom of a map already drawn: no glide; the copy's first map has drawn no circle yet. A fit while following: no
+    // glide of the layer either.)
+    if (moved && (this.v.z !== before.z || (fits && this.followOn)) && !first && cx?.timer) { this.zooming = true; this.settle(cx); }
     this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, this.zooming ? 0 : MARGIN) : null;
     this.rehit(cx);
-    return moved;
+    // (Follow: the comet followed brought back to the middle when it has left it.)
+    return this.chase(cx) || moved;
   }
   // Fit at the next layout (a folder entered: its own map).
   refit() { this.fresh = true; }
@@ -330,6 +351,8 @@ export class Canvas {
     // (The corner controls' room: the nesting's control is the monitor's.)
     this.m.fixedParts?.();
     this.rehit(cx);
+    // (Follow: a canvas of another size has another middle.)
+    this.chase(cx);
   }
 
   // ---------------------------------------------------------------- the view
@@ -385,17 +408,20 @@ export class Canvas {
     if (this.zooming) {
       this.zooming = false;
       this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;
-      this.redraw({ world: true }, cx);
+      // (Following: the layer's springs back, at rest, for the next move to glide.)
+      this.redraw({ world: true, canvas: this.followOn }, cx);
     }
   }
   // The view kept in comet.view.<space id>.<form> once it settles. Not while it's fitted (the owner hasn't zoomed or
   // moved it since the canvas fitted it, or he pressed Fit): a fitted view comes back as Fit anyway, and each write
-  // redraws every mod. (A view kept from before is let go then, once, so Fit is what comes back.)
+  // redraws every mod. (A view kept from before is let go then, once, so Fit is what comes back.) Follow is kept with
+  // it: {x, y, z, follow: true}, or {follow: true} alone while the view is fitted.
   save() {
     const key = this.store ?? this.storeNow();
     if (!key || this.forgot) return;
-    if (this.fitted) { if (this.saved !== null) { this.saved = null; setShared(key, null); } return; }
-    const v = { x: round(this.v.x, 100), y: round(this.v.y, 100), z: round(this.v.z, 10000) }, s = JSON.stringify(v);
+    const f = this.followOn ? { follow: true } : {};
+    const v = this.fitted ? (this.followOn ? f : null) : { x: round(this.v.x, 100), y: round(this.v.y, 100), z: round(this.v.z, 10000), ...f };
+    const s = v ? JSON.stringify(v) : null;
     if (s === this.saved) return;
     this.saved = s;
     setShared(key, v);
@@ -404,7 +430,9 @@ export class Canvas {
   // and nothing writes it again (the settling's timer, the copy's end).
   forget() { const key = this.store ?? this.storeNow(); this.forgot = true; if (key) { this.saved = null; setShared(key, null); } }
   // (B1) The mark moved (main.js follow()): the next layout reads the new space's kept view, or fits.
-  reset() { this.store = null; this.saved = null; this.fitted = null; this.forgot = false; this.root = undefined; this.fresh = false; this.hot = null; this.index = null; }
+  reset() { this.store = null; this.saved = null; this.fitted = null; this.forgot = false; this.root = undefined; this.fresh = false; this.hot = null; this.index = null;
+    // (Follow is the new space's own: read with its view at its first layout.)
+    this.followOn = false; this.aim = null; this.lead = null; }
   zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.w, this.h)), p.x, p.y), cx); }
   // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
   // middle of the canvas; at the end of the range, said on the hint line.
@@ -432,6 +460,53 @@ export class Canvas {
   follow(it, cx) {
     const r = rectOf(it);
     return r && this.w > 0 ? this.set(followView(this.v, r, this.w, this.h), cx) : false;
+  }
+  // (Follow) F and the crosshair: on or off (WHY: "drag" or "scroll" when the owner's own move turned it off), kept with
+  // the view; turned on, the layer's springs come first and the first move FOLLOW_START_MS later.
+  setFollow(on, cx, why = null) {
+    on = Boolean(on);
+    if (on === this.followOn) return false;
+    this.followOn = on;
+    this.aim = null;
+    this.lead = null;
+    this.save();
+    this.redraw({ canvas: true }, cx);
+    this.m.followSaid?.(on, why, cx);
+    if (on && cx?.timer) cx.timer.after(FOLLOW_START_MS, cx => { if (!this.m.closed) this.chase(cx); });
+    return true;
+  }
+  // Whether the layer glides (while following, not while zooming or dragged).
+  glides() { return this.followOn && !this.zooming && !this.drag?.moving; }
+  // The comet followed in layout L at NOW (ms): the picked one while it's on the map, else the busiest of the running
+  // ones drawn (not the dim heads) by the rank setting, kept until it ends or goes, or until another has led for
+  // FOLLOW_LEAD_MS. Null: none to follow.
+  aimAt(L, now) {
+    const sel = this.m.sel, picked = sel?.startsWith?.("circle:") ? sel.slice(7) : null;
+    const on = (L?.circles ?? []).filter(c => !c.dim && Number.isFinite(c.x) && Number.isFinite(c.y));
+    const pc = picked ? on.find(c => c.id === picked) : null;
+    if (pc) { this.lead = null; return pc; }
+    const live = on.filter(c => c.running);
+    if (!live.length) { this.aim = null; this.lead = null; return null; }
+    const best = ranked(live.map(c => c.pr ?? { id: c.id, running: true }), this.m.filters?.settings?.rank === "recent" ? "recent" : "busiest")[0].id;
+    const cur = live.find(c => c.id === this.aim);
+    if (!cur || best === cur.id) { this.aim = best; this.lead = null; return live.find(c => c.id === best); }
+    if (this.lead?.id !== best) this.lead = { id: best, since: now };
+    if (now - this.lead.since < FOLLOW_LEAD_MS) return cur;
+    this.aim = best;
+    this.lead = null;
+    return live.find(c => c.id === best);
+  }
+  // Following: when the followed comet's head has left the middle FOLLOW_ZONE of what the canvas shows (a pane's
+  // Inspector over its right side left out), the view moves (gliding) to put it in the middle. Whether it moved.
+  chase(cx) {
+    const L = this.m.L;
+    if (!this.followOn || !L || !(this.w > 0) || !(this.h > 0)) return false;
+    const c = this.aimAt(L, Date.now());
+    if (!c) return false;
+    const z = this.v.z, W = Math.max(1, this.w - this.inspCut()), H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;
+    const lo = (1 - FOLLOW_ZONE) / 2, hi = (1 + FOLLOW_ZONE) / 2;
+    if (sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;
+    return this.set({ x: c.x - W / 2 / z, y: c.y - H / 2 / z, z }, cx);
   }
   // What the map's parts are drawn at now (draw.js).
   view() { return detail(this.v.z, this.region, !this.zooming); }
@@ -561,6 +636,8 @@ export class Canvas {
     let dx = num(d.x), dy = num(d.y);
     if (mods.shift && !dx) { dx = dy; dy = 0; }
     const z = this.v.z;
+    // (The owner's own scroll: follow off.)
+    if (dx || dy) this.setFollow(false, cx, "scroll");
     this.set({ x: this.v.x - dx / wz / z, y: this.v.y - dy / wz / z, z }, cx);
   }
   pinch(e, cx) {
@@ -590,7 +667,7 @@ export class Canvas {
     if (!e?.pressed_button) { this.dragEnd(cx); return; }
     const wz = this.m.zoom || 1, dx = (num(e.position?.x, d.at.x) - d.at.x) / wz, dy = (num(e.position?.y, d.at.y) - d.at.y) / wz;
     if (!this.moved && Math.hypot(dx, dy) <= DRAG_PX) return;
-    if (!this.moved) { this.moved = true; d.moving = true; this.rehit(cx); this.redraw({ canvas: true }, cx); }
+    if (!this.moved) { this.moved = true; d.moving = true; this.setFollow(false, cx, "drag"); this.rehit(cx); this.redraw({ canvas: true }, cx); }
     this.set({ x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z }, cx);
   }
   dragEnd(cx) {
@@ -649,6 +726,8 @@ export class Canvas {
     if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); }
     if (L && part?.world) {
       let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);
+      // (Follow: the layer glides to the view's new place.)
+      if (this.glides()) layer = layer.spring("left", FOLLOW_SPRING).spring("top", FOLLOW_SPRING);
       // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's
       // name and the circles.)
       if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id("map-ties").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls("canvas")));

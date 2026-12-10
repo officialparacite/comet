@@ -34,6 +34,8 @@ export const KEYS = [
   { keys: ["+", "="], does: "zoomIn", bar: ["+ -", "zoom"], form: "both", mouse: "the zoom control's +, a pinch, \u2318 and scrolling" },
   { keys: ["-"], does: "zoomOut", bar: null, form: "both", mouse: "the zoom control's \u2212, a pinch, \u2318 and scrolling" },
   { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },
+  // (A2c) F follows a comet: the view keeps it in view (the crosshair in the top bar names its key on hover).
+  { keys: ["F"], does: "follow", bar: null, form: "both", mouse: "the crosshair button in the top bar" },
   { keys: ["enter", "o"], does: "open", bar: ["\u23ce", "open"], form: "both", mouse: "a double-click on a file, a click on a folder" },
   // (B1, contract.md Dec 10 ~03:45) i shows or hides the Inspector in both forms; | opens "Dock where?" in both; @ the
   // mark's space list (as @ picks what a panel looks at in RAM's Files and Rift).

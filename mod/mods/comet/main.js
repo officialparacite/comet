@@ -182,6 +182,8 @@ export class Monitor {
       inspToggle: cx => { cx.stop_propagation(); this.claim(cx); this.toggleInsp(cx); },
       // (A2b) The tracking chip's ✕: comet.track cleared, the mark kept.
       untrack: cx => { cx.stop_propagation(); this.claim(cx); this.untrack(cx); },
+      // (A2c) follow's crosshair.
+      follow: cx => { cx.stop_propagation(); this.claim(cx); this.toggleFollow(cx); },
       // (Part B2) the search bar, the kind chips (and their menu's rows: a click shows that kind alone and closes it,
       // \u2318 adds or removes it), the whole-space button, the comet count's \u2039 \u203a.
       find: cx => { cx.stop_propagation(); this.claim(cx); this.filters.focus(cx); },
@@ -597,7 +599,7 @@ export class Monitor {
       // q: back without closing (the layout's: as ← RAM and ^b M; a pane's: the keyboard to its terminal, as Esc).
       back: cx => this.back(cx), giveBack: cx => { this.note = null; this.nav.giveBack(cx); },
       watch: cx => this.mark(cx), settings: cx => this.settings(cx), alert: cx => this.alerts(cx), escape: cx => this.escape(cx),
-      zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx),
+      zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx), follow: cx => this.toggleFollow(cx),
       search: cx => this.filters.focus(cx), kinds: cx => this.filters.openMenu(cx), whole: cx => this.filters.toggleWhole(cx),
       fewerComets: cx => this.filters.fewer(cx), moreComets: cx => this.filters.more(cx),
     };
@@ -620,11 +622,24 @@ export class Monitor {
     if (reveal) this.reveal(id, cx);
     this.refresh({ map: true, insp: true }, cx);
   }
-  // The picked part brought into view when it would leave it, when it's on the map (the strip doesn't move).
+  // The picked part brought into view when it would leave it, when it's on the map (the strip doesn't move). (A2c)
+  // While the view follows a comet, a box's pick leaves the view to the follow (else the two would take turns).
   reveal(id, cx) {
     const it = this.find(id);
-    if (it && !it.strip && it.kind !== "else") this.canvas.follow(it, cx);
+    if (it && !it.strip && it.kind !== "else" && (it.kind === "circle" || !this.canvas.followOn)) this.canvas.follow(it, cx);
   }
+  // (A2c) F and the crosshair: follow on or off, said on the hint line.
+  toggleFollow(cx) {
+    this.canvas.setFollow(!this.canvas.followOn, cx);
+  }
+  // (A2c) Follow turned on or off (WHY: "drag" or "scroll" when the owner's own move did it): the crosshair, and words.
+  followSaid(on, why, cx) {
+    this.followShown(cx);
+    const k = this.k("follow");
+    this.say(on ? `Follow: the view keeps the picked comet, else the busiest, in view (${k}, a drag or a scroll stops it)`
+      : why ? `Follow is off: you moved the map (${k} follows again)` : `Follow is off (${k} follows again)`, cx);
+  }
+  followShown(_cx) { this.top?.set_props({ key: this.pk }); }
   pick(it, cx, e) {
     cx.stop_propagation();
     this.claim(cx);
@@ -876,6 +891,9 @@ export class Monitor {
         : { text: "No space is marked: comet shows the space you mark", click: "mark one", key: this.k("markList") };
       case "insp": return this.inspShown() ? { text: "The Inspector shows: what's picked, or the space", click: "hide it (the map takes its room)", key: this.k("inspector") }
         : { text: "The Inspector is hidden: the map has its room", click: "show it", key: this.k("inspector") };
+      // (A2c) Follow's crosshair.
+      case "follow": return this.canvas.followOn ? { text: "Follow is on: the view keeps the picked comet, else the busiest, in view, moving when it leaves the middle · a drag or a scroll stops it", click: "stop following", key: this.k("follow") }
+        : { text: "Follow: the view keeps the picked comet, else the busiest, in view, moving only when it leaves the middle", click: "follow", key: this.k("follow") };
       case "menu": return this.menuHint(it.i);
       // (Part B2) the filters' parts.
       case "find": case "kind": case "kindRow": case "whole": case "count": return this.filters.hint(it, space);
@@ -948,7 +966,7 @@ export class Monitor {
     let drawn = [];
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
-      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), places: p => { this.menuAt = p; },
+      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), follow: Boolean(this.canvas?.followOn), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
       filters: this.space && this.state !== "remote" ? this.filters.bar() : null, chipsAt: right => { this.chipsRight = right; } }, this.act);
