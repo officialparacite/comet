@@ -1,0 +1,9 @@
+[
+ ["comment only (must survive)", "filter.js", "// ((Merge 6) A pass going on for the space before goes with it", "// ((Merge 6) A pass going on for the space before goes along with it"],
+ ["Y1 reset() leaves the space before's pass going (merge 6)", "filter.js", "    this.going = null;\n  }\n  restore() {", "  }\n  restore() {"],
+ ["Y2 reset() frees the waiting timer's slot too: a second timer (merge 6)", "filter.js", "    this.going = null;\n  }\n  restore() {", "    this.going = null;\n    this.ticking = false;\n  }\n  restore() {"],
+ ["Y3 the kept hint's count doesn't wait while a pass goes on (merge 6)", "filter.js", "${this.going ? \" \\u00b7 still searching\\u2026\" : this.last?.matches != null ?", "${false ? \" \\u00b7 still searching\\u2026\" : this.last?.matches != null ?"],
+ ["Y4 the kept hint silent about the search going on (merge 6)", "filter.js", "\" \\u00b7 still searching\\u2026\"", "\"\""],
+ ["Y5 a picture never redraws the bar for what it changed of the filters (merge 6)", "main.js", " || JSON.stringify(this.filters.bar()) !== bar,", ","],
+ ["Y6 the bar redrawn for the filters only when there was no picture before (merge 6)", "main.js", " || JSON.stringify(this.filters.bar()) !== bar,", " || (!before && JSON.stringify(this.filters.bar()) !== bar),"]
+]
