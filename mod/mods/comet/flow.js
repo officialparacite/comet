@@ -8,7 +8,7 @@
 // - Two or more cables into one input join JOIN_IN design px before it; the joined stretch carries beads while a cable
 //   into it flows (its process running and touching within REST_MS).
 // - A head per cable at its tip (today's heads: sizes by generation, rings): a lone cable's just before its input, a
-//   joined one's along its cable before the join. A new target glides there on W1's spring curve (canvas.js glideStep:
+//   joined one's along its cable before the join; sized by generation always (the owner's bar: no switch in tree mode). A new target glides there on W1's spring curve (canvas.js glideStep:
 //   critically damped, FLOW_SPRING's response), keeping its place and speed; it lands on its target exactly. Each
 //   head is one of L.circles (world x, y, r, id, hue), so follow, picks and focus keep working on heads.
 // - New touches since the picture before (a picture's `places`, else its trails' newer steps) become ripples (from the
@@ -93,7 +93,8 @@ export class Flow {
     const rowOf = L.rowOf instanceof Map ? L.rowOf : new Map();
     const rowAt = path => { const k = rowOf.get(path); return k == null ? null : rows.get(k) ?? null; };
     const folderOf = r => r?.kind === "dir" ? r : r?.parent != null && rows.get(r.parent)?.kind === "dir" ? rows.get(r.parent) : null;
-    const ids = new Set(procs.map(p => p.id)), { up, gen } = folded(pic.procs, ids), sizes = L.tries?.sizes !== false;
+    // ((The owner's bar, Dec 11) Heads sized by generation always in tree mode: no switch.)
+    const ids = new Set(procs.map(p => p.id)), { up, gen } = folded(pic.procs, ids);
     const order = new Map(procs.map((p, i) => [p.id, i]));
     const alarmed = new Set((pic.alerts ?? []).map(a => a?.proc).filter(x => typeof x === "string"));
     // Cables: each process's last touch within REST_MS, on a shown folder row (an ended one until KEEP_MS after its end).
@@ -106,7 +107,7 @@ export class Flow {
       if (!row || !row.inp) continue;
       const g = gen.get(pr.id) ?? 1;
       cables.push({ id: pr.id, pr, color: procColor(pr), running: Boolean(pr.running), at: last.t, key: row.key, inp: { x: row.inp.x, y: row.inp.y },
-        gen: g, r: headR(sizes ? g : 1), up: up.get(pr.id) ?? null, join: null, nth: 0 });
+        gen: g, r: headR(g), up: up.get(pr.id) ?? null, join: null, nth: 0 });
     }
     cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || order.get(a.id) - order.get(b.id));
     // Exits on the prism's right face, EXIT_STEP apart (closer when they'd overrun its ends), centred on its middle.
