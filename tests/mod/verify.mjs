@@ -5641,6 +5641,22 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     assert(re.work < X.BUDGET / 20 && took < 20, `${p} on the rustc scene: ${re.work} of ${X.BUDGET}, ${took.toFixed(1)} ms`);
     assert.equal(n, texts.filter(t => new RegExp(p, re.ignoreCase ? "i" : "").test(t)).length, `${p}: as JS's`);
   }
+  // A pass starts afresh (pass()); the DFA's states stay bounded (DFA_STATES, then dropped and the walk goes on), its
+  // answers JS's; a pattern anchored at ^ stops once nothing waits.
+  { const re = V.pattern("cargo").re; re.pass(); assert.equal(re.work, 0, "a pass starts at 0"); }
+  {
+    let sd = 3;
+    const ab = Array.from({ length: 4000 }, () => ((sd = (Math.imul(sd, 1103515245) + 12345) >>> 0) >>> 16) & 1 ? "a" : "b").join("");
+    const re = X.compile("[ab]*a[ab]{9}$", false);
+    re.pass();
+    assert.deepEqual([re.test(ab), re.states.length > 900], [/[ab]*a[ab]{9}$/.test(ab), true], `about a thousand DFA states (${re.states.length}, ${re.work} work), as JS's`);
+    for (let j = 0; j < X.DFA_STATES; j++) re.state([j], 1);
+    assert(re.states.length <= X.DFA_STATES, `the DFA bounded: ${re.states.length} states`);
+    for (const t of ["a".repeat(10), "b" + "a".repeat(9) + "b", ab.slice(0, 2000) + "abbbbbbbbb"]) { re.pass(); assert.equal(re.test(t), /[ab]*a[ab]{9}$/.test(t), "after it was dropped"); }
+    const hat = X.compile("^c", false);
+    hat.pass();
+    assert.deepEqual([hat.test("x" + "c".repeat(4000)), hat.work < 100], [false, true], `^c stops after the first character (${hat.work})`);
+  }
   // On a 4,000-character command line, a fresh pass each: patterns just under the cap answer or are refused as too
   // slow, in a few ms either way, the work never past the budget by more than one step and one text.
   const unit = "--crate-name miette_derive --edition=2018 /Users/owner/.cargo/registry/src/index.crates.io-6f17d22bba15001f/miette-derive-5.10.0/src/lib.rs ";
@@ -5679,6 +5695,23 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   w.core.push({ ...P, seq: (P.seq ?? 1) + 1 });
   await w.frame(); await w.frame(10);
   assert.deepEqual([F.good, F.bad(), F.last.matches, place().find], [GOOD, true, M0, GOOD], "a new picture: still the last good one, the refused one still red");
+  // Each pass has its own budget: the last good one stays good over many passes with new long command lines.
+  for (let k = 0; k < 6; k++) {
+    const Q = JSON.parse(JSON.stringify(P));
+    for (let j = 0; j < 10; j++) Q.procs.push({ ...pr, id: `9${k}${j}@1`, pid: 9000 + 10 * k + j, name: "rustc", argv: [`p${k}x${j}`, ...long.split(" ")], parent: null });
+    F.visible(Q, m.now(), m.T);
+  }
+  assert.deepEqual([F.good, w.mod.view.pattern(GOOD).ok, F.last.matches > M0], [GOOD, true, true], "60 more long lines over six passes: still good");
+  // The pattern to fall back on is the last visible set's: once that set is gone (a moved mark resets the filters),
+  // none.
+  {
+    const was = F.last;
+    F.drawn = { set: was, find: GOOD };
+    F.last = null;
+    F.find = F.good = "(?:[a-z]{0,20}[^a-z]){4}$";
+    F.visible(P, m.now(), m.T);
+    assert.deepEqual([F.good, F.last.matches ?? null], ["", null], "a refusal after the set has gone: no search, not the other one");
+  }
   // Kept before (an older comet, or another copy's), too slow at the start: no search, the bar red.
   const w2 = await world({ pics: [P], shared: { [`comet.place.${RIFT}`]: { find: SLOW } } });
   await w2.frame(); await w2.frame(10);
