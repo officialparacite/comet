@@ -1,32 +1,52 @@
-// The search bar's matcher (the comets pass, part RX): the owner's pattern in JS's regex syntax, matched in time
-// linear in the text, so no pattern can freeze Herdr. JS's RegExp backtracks: `(\S+\s*)+X` took 112 ms on 18
-// characters in Herdr's engine and about four times as long for each two more, and the search runs outside render,
-// where Herdr has no time limit. Here the pattern is parsed, built into a Thompson NFA and the text stepped through
-// once with the set of states it can be in (no backtracking, no captures: the bar only asks "does it match").
+// The search bar's matcher (the comets pass, parts RX and RX2): the owner's pattern in JS's regex syntax, matched
+// with a bounded amount of work, so no pattern can freeze Herdr. JS's RegExp backtracks: `(\S+\s*)+X` took 112 ms
+// on 18 characters in Herdr's engine and about four times as long for each two more, and the search runs outside
+// render, where Herdr has no time limit. Here the pattern is parsed, built into a Thompson NFA (MAX_STATES at most,
+// counted before anything is built), and the text stepped through once by a lazy DFA on top of it, as RE2 does: each
+// step from one set of NFA states to the next, per character, worked out once and kept (no backtracking, no
+// captures: the bar only asks "does it match").
 // - Supported, with JS's meaning (no flags but i; no u, no m): literals; `.` (not a line break); classes `[...]`
 //   with ranges, negation and escapes; \d \D \w \W \s \S; \t \n \r \f \v \0 \xHH \uHHHH and a \ before any other
 //   sign; ^ and $ (the whole text); \b \B; ( ), (?: ) and (?<name> ); |; * + ? {m} {m,} {m,n} and their lazy forms
 //   (the same yes or no). A { or } that isn't a count is itself, as in JS.
 // - Refused, in a few plain words the hint bar shows while the bar is red: backreferences, lookarounds, a count
 //   over MAX_REPEAT, a pattern over MAX_LENGTH characters, one too big once its counts are spelled out, and any
-//   other syntax (an escape or a (? it doesn't know, and JS's own syntax errors).
+//   other syntax (an escape or a (? it doesn't know, and JS's own syntax errors). And one that takes too long on
+//   the command lines it's matched against: a pass over a picture's texts (one visible set) may cost BUDGET units
+//   of work at most (a step through the DFA 1, an NFA state visited while working out a new step VISIT); past it
+//   the pass stops at once (TooSlow) and the pattern is refused from then on (search() says so).
 // - Smart case: any case unless the pattern has a capital written as itself (not in an escape; non-ASCII ones
 //   count: `\S+test` any case, `Ünit` exactly). Any case compares characters as JS's i flag does (each as its
-//   capital, a non-ASCII one never as an ASCII one); a class holds a character when one of its members does so
-//   (a class of over CANON_MAX members: when it holds the character, its capital or their lowercase).
+//   capital, a non-ASCII one never as an ASCII one); a class holds a character when one of its members has the
+//   same capital: the character, its capital, that capital's lowercase when it's the same letter, or one of the
+//   few odd ones (OTHERS).
 // - Each text's answer is kept while the pattern stays (CACHE of them, the oldest dropped), so a new picture only
-//   matches new processes. Plain math: no Herdr calls, node runs it as it is.
+//   matches new processes; and so are the DFA's steps (DFA_STATES and FAR_STEPS at most, all dropped when full).
+//   Plain math: no Herdr calls, node runs it as it is.
 
 export const MAX_LENGTH = 200;
 export const MAX_REPEAT = 100;
-// The NFA's states, once counts are spelled out (`(a{100}){100}` would be 10,000).
-export const MAX_STATES = 2000;
+// The NFA's states, once counts are spelled out (`(a{100}){100}` would be 10,000): a count of 100 on one piece
+// (`\w{1,100}` is 199 states) with room for a few more pieces. Each new step of the DFA visits up to this many.
+export const MAX_STATES = 256;
 export const CACHE = 2000;
-const CANON_MAX = 4096;
+// The lazy DFA's cache per pattern: its states (each with a step for every ASCII character) and its steps on
+// other characters. Full: all dropped, the walk going on from where it is.
+export const DFA_STATES = 1024;
+export const FAR_STEPS = 16384;
+// The work of one pass over the texts (Matcher.pass() starts it), in steps through the DFA; an NFA state visited
+// while working out a new step costs VISIT of them (Herdr's engine, QuickJS, on a busy Mac: 0.29 us a step, 1.1 us
+// a visit), so a pass costs at most about 50 ms there (about 22 on a quiet Mac). The rustc scene's longest lines
+// take the bar's usual patterns under 5,000.
+export const VISIT = 4;
+export const BUDGET = 170000;
+export const TOO_SLOW = "it takes too long on these command lines: comet's search stopped it";
 
 // A refusal: its message is what the hint bar says.
 class Refused extends Error {}
 const no = why => { throw new Refused(why); };
+// A pass past its budget: the pattern refused as too slow (filter.js visible() catches it and keeps the last good one).
+export class TooSlow extends Refused {}
 
 // ---- characters: code units (as JS without the u flag), ranges [lo, hi] sorted.
 const DIGIT = [[48, 57]];
@@ -61,6 +81,14 @@ function lower(c) {
   if (v === undefined) { const l = String.fromCharCode(c).toLowerCase(); v = l.length === 1 ? l.charCodeAt(0) : c; LOWER.set(c, v); }
   return v;
 }
+// The members of a case class beside its capital and that capital's lowercase (two code units are the same letter
+// under JS's i flag when their capitals are): micro, the Greek letters' symbol forms and final sigma, the title-case
+// digraphs, old Cyrillic forms, the long s with a dot. The BMP's 25 (node, every code unit), grouped at load by this
+// engine's own capitals.
+const ODD = [0xb5, 0x1c5, 0x1c8, 0x1cb, 0x1f2, 0x345, 0x1fbe, 0x3d0, 0x3f5, 0x3d1, 0x3f0, 0x3d6, 0x3f1, 0x3c2, 0x3d5,
+  0x1c80, 0x1c81, 0x1c82, 0x1c83, 0x1c84, 0x1c85, 0x1c86, 0x1c87, 0x1c88, 0x1e9b];
+export const OTHERS = new Map();
+for (const m of ODD) { const up = canon(m); if (m !== up && m !== lower(up)) (OTHERS.get(up) ?? OTHERS.set(up, []).get(up)).push(m); }
 // A capital (or a title-case letter): it has a lowercase other than itself.
 const isCapital = s => s !== s.toLowerCase();
 
@@ -197,11 +225,22 @@ function parse(src) {
 }
 
 // ---- the NFA: states in arrays; kinds CHAR (a code unit, as canon() under any case), SET, SPLIT, JUMP, ASSERT,
-// MATCH. Built from the tree, a fresh copy for each repeat a count spells out.
+// MATCH. Built from the tree, a fresh copy of the states for each repeat a count spells out (a class's set shared).
 const CHAR = 0, SET = 1, SPLIT = 2, JUMP = 3, ASSERT = 4, MATCH = 5;
 const ASSERTS = { "^": 0, "$": 1, b: 2, B: 3 };
+// The states build() makes for NODE (MATCH aside), counted on the tree, so a pattern too big is refused before
+// anything is built.
+export function size(node) {
+  switch (node.t) {
+    case "cat": { let x = 0; for (const it of node.items) x += size(it); return x || 1; }
+    case "alt": { let x = node.alts.length - 1; for (const a of node.alts) x += size(a); return x; }
+    case "rep": { const a = size(node.a), { min, max } = node; return min * a + (max === Infinity ? a + 1 : (max - min) * (a + 1)) || 1; }
+  }
+  return 1;
+}
 function build(tree, fold) {
-  const kind = [], arg = [], out1 = [], out2 = [], sets = [];
+  if (size(tree) + 1 > MAX_STATES) no("comet's search: too many repeats in one pattern");
+  const kind = [], arg = [], out1 = [], out2 = [], sets = [], setOf = new Map();
   const state = (k, a = 0) => {
     if (kind.length >= MAX_STATES) no("comet's search: too many repeats in one pattern");
     kind.push(k); arg.push(a); out1.push(-1); out2.push(-1);
@@ -209,14 +248,11 @@ function build(tree, fold) {
   };
   // A fragment: its first state and its loose ends ([state, 1 or 2]), joined later.
   const patch = (ends, to) => { for (const [s, w] of ends) (w === 1 ? out1 : out2)[s] = to; };
+  // One set per class node, its copies sharing it.
   const set = node => {
-    const s = { neg: node.neg, lit: node.lit, esc: node.esc, canon: null };
-    if (fold && node.lit.length) {
-      const size = node.lit.reduce((x, [lo, hi]) => x + hi - lo + 1, 0);
-      if (size <= CANON_MAX) { s.canon = new Set(); for (const [lo, hi] of node.lit) for (let c = lo; c <= hi; c++) s.canon.add(canon(c)); }
-    }
-    sets.push(s);
-    return sets.length - 1;
+    let at = setOf.get(node);
+    if (at === undefined) { at = sets.length; sets.push({ neg: node.neg, lit: node.lit, esc: node.esc }); setOf.set(node, at); }
+    return at;
   };
   const frag = node => {
     switch (node.t) {
@@ -265,7 +301,15 @@ function build(tree, fold) {
 }
 
 // ---- the matcher: {source, ignoreCase, test(text)}, test answering whether the pattern matches anywhere in the
-// text, stepping the set of states over it once.
+// text, stepping through it once with a lazy DFA. A DFA state: the NFA states waiting for the next character (the
+// targets of the last step, sorted), with what the assertions there need to know of the character before (the
+// text's start, or whether it was a word character); the start state is added at every place (a match may begin
+// anywhere). Its step on a character: the waiting states and the start followed through SPLIT, JUMP and the
+// assertions that hold there (^ only at the start, $ never: a character follows; \b \B by the characters on both
+// sides), then each state that reads one taken over this character. Steps on ASCII characters in a flat table,
+// the rest in a Map; 0 not worked out yet, FOUND a match ends here, DEAD no match from here on (the pattern is
+// anchored at ^ and nothing waits), k + 1 the state k.
+const FOUND = -1, DEAD = -2, NONE = [];
 class Matcher {
   constructor(source, nfa, fold, need) {
     this.source = source;
@@ -275,8 +319,15 @@ class Matcher {
     this.need = need;
     this.marks = new Int32Array(nfa.kind.length);
     this.gen = 0;
+    this.stack = [];
     this.seen = new Map();
+    this.work = 0;
+    this.slow = false;
+    this.clear();
+    this.anchored = anchoredAt(nfa);
   }
+  // A pass over a picture's texts starts (filter.js visible()): its budget afresh.
+  pass() { this.work = 0; }
   test(text) {
     const t = String(text ?? "");
     const had = this.seen.get(t);
@@ -286,55 +337,139 @@ class Matcher {
     this.seen.set(t, v);
     return v;
   }
+  // The DFA dropped (a new matcher, or a full one).
+  clear() {
+    this.states = [];
+    this.keys = new Map();
+    this.table = new Int32Array(4 * 128);
+    this.far = new Map();
+  }
+  // The DFA state for the waiting states IDS (sorted) after a character of kind AFTER (0 a non-word one, 1 a word
+  // one, 2 none: the text's start): its number.
+  state(ids, after) {
+    const key = after + ":" + ids.join(",");
+    let k = this.keys.get(key);
+    if (k !== undefined) return k;
+    if (this.states.length >= DFA_STATES) this.clear();
+    k = this.states.length;
+    this.states.push({ ids, after, end: -1 });
+    this.keys.set(key, k);
+    if ((k + 1) * 128 > this.table.length) { const t = new Int32Array(this.table.length * 2); t.set(this.table); this.table = t; }
+    return k;
+  }
+  // The work done: past the budget, the pattern is too slow for these texts and the pass stops at once.
+  spend(w) {
+    this.work += w;
+    if (this.work > BUDGET) { this.slow = true; refuseSlow(this.source); throw new TooSlow(TOO_SLOW); }
+  }
+  // The states that read a character, reached from IDS and the start without reading, where the character before
+  // is of kind AFTER and the next a word one or not (NEXT 1 or 0), or the text's end (END 1); null when MATCH is.
+  close(ids, after, next, end) {
+    const { start, kind, arg, out1, out2 } = this.nfa, marks = this.marks, stack = this.stack;
+    if (++this.gen > 0x3fffffff) { marks.fill(0); this.gen = 1; }
+    const gen = this.gen, out = [];
+    let visits = 0, found = false;
+    stack.length = 0;
+    stack.push(start);
+    for (let j = ids.length - 1; j >= 0; j--) stack.push(ids[j]);
+    while (stack.length) {
+      const q = stack.pop();
+      visits++;
+      if (marks[q] === gen) continue;
+      marks[q] = gen;
+      const k = kind[q];
+      if (k === SPLIT) stack.push(out2[q], out1[q]);
+      else if (k === JUMP) stack.push(out1[q]);
+      else if (k === ASSERT) {
+        const a = arg[q], w = after === 1;
+        if (a === 0 ? after === 2 : a === 1 ? end === 1 : a === 2 ? w !== (next === 1) : w === (next === 1)) stack.push(out1[q]);
+      } else if (k === MATCH) { found = true; break; }
+      else out.push(q);
+    }
+    this.spend(visits * VISIT);
+    return found ? null : out;
+  }
+  // State K's step on character C, worked out and kept.
+  step(k, c) {
+    let st = this.states[k];
+    // (The DFA full: dropped, and this state again in the new one, so it and the next both fit.)
+    if (this.states.length >= DFA_STATES) { this.clear(); k = this.state(st.ids, st.after); st = this.states[k]; }
+    const { kind, arg, out1, sets } = this.nfa, fold = this.ignoreCase, up = fold ? canon(c) : c;
+    const word = isWord(c) ? 1 : 0, list = this.close(st.ids, st.after, word, 0);
+    let to = FOUND;
+    if (list !== null) {
+      if (++this.gen > 0x3fffffff) { this.marks.fill(0); this.gen = 1; }
+      const gen = this.gen, marks = this.marks, ids = [];
+      for (let j = 0; j < list.length; j++) {
+        const q = list[j];
+        if (kind[q] === CHAR ? arg[q] === up : has(sets[arg[q]], c, up, fold)) { const t = out1[q]; if (marks[t] !== gen) { marks[t] = gen; ids.push(t); } }
+      }
+      this.spend(list.length * VISIT);
+      ids.sort((x, y) => x - y);
+      to = !ids.length && this.anchored ? DEAD : this.state(ids, word);
+    }
+    if (c < 128) this.table[k * 128 + c] = to < 0 ? to : to + 1;
+    else { if (this.far.size >= FAR_STEPS) this.far.clear(); this.far.set(k * 65536 + c, to < 0 ? to : to + 1); }
+    return to;
+  }
+  // Whether the pattern matches where state K ends the text.
+  end(k) {
+    const st = this.states[k];
+    if (st.end < 0) st.end = this.close(st.ids, st.after, 0, 1) === null ? 1 : 0;
+    return st.end === 1;
+  }
   run(t) {
-    const { start, kind, arg, out1, out2, sets } = this.nfa, fold = this.ignoreCase, n = t.length, marks = this.marks;
+    const fold = this.ignoreCase, n = t.length;
     if (this.need && !(fold ? t.toLowerCase() : t).includes(this.need)) return false;
-    if (this.gen > 0x3fffffff) { marks.fill(0); this.gen = 0; }
-    let now = [], next = [], gen = ++this.gen, found = false;
-    const stack = [];
-    const holds = (k, at) => {
-      if (k === 0) return at === 0;
-      if (k === 1) return at === n;
-      const a = at > 0 && isWord(t.charCodeAt(at - 1)), b = at < n && isWord(t.charCodeAt(at));
-      return k === 2 ? a !== b : a === b;
-    };
-    // The states reached from S without reading, at position AT, into LIST.
-    const add = (list, s, at) => {
-      stack.push(s);
-      while (stack.length) {
-        const q = stack.pop();
-        if (marks[q] === gen) continue;
-        marks[q] = gen;
-        const k = kind[q];
-        if (k === SPLIT) { stack.push(out2[q], out1[q]); }
-        else if (k === JUMP) stack.push(out1[q]);
-        else if (k === ASSERT) { if (holds(arg[q], at)) stack.push(out1[q]); }
-        else if (k === MATCH) found = true;
-        else list.push(q);
+    let k = this.state(NONE, 2), at = 0;
+    try {
+      for (; at < n; at++) {
+        const c = t.charCodeAt(at);
+        let v = c < 128 ? this.table[k * 128 + c] : this.far.get(k * 65536 + c) ?? 0;
+        if (v === 0) v = (v = this.step(k, c)) < 0 ? v : v + 1;
+        if (v > 0) { k = v - 1; continue; }
+        if (v === FOUND) return true;
+        return false;
       }
-    };
-    for (let at = 0; ; at++) {
-      add(now, start, at);
-      if (found) return true;
-      if (at === n) return false;
-      const c = t.charCodeAt(at), up = fold ? canon(c) : c;
-      gen = ++this.gen;
-      next.length = 0;
-      for (let j = 0; j < now.length; j++) {
-        const q = now[j];
-        if (kind[q] === CHAR ? arg[q] === up : has(sets[arg[q]], c, up, fold)) add(next, out1[q], at + 1);
-      }
-      if (found) return true;
-      const swap = now; now = next; next = swap;
+      return this.end(k);
+    } finally {
+      this.spend(at);
     }
   }
 }
+// Whether nothing can match past the text's start: from NFA's start, nothing is reached but through a ^ (any other
+// assertion taken as holding).
+function anchoredAt(nfa) {
+  const { start, kind, arg, out1, out2 } = nfa, seen = new Set(), stack = [start];
+  while (stack.length) {
+    const q = stack.pop();
+    if (seen.has(q)) continue;
+    seen.add(q);
+    const k = kind[q];
+    if (k === SPLIT) stack.push(out2[q], out1[q]);
+    else if (k === JUMP) stack.push(out1[q]);
+    else if (k === ASSERT) { if (arg[q] !== 0) stack.push(out1[q]); }
+    else return false;
+  }
+  return true;
+}
+// The pattern texts refused as too slow (the newest SLOW_KEPT): search() answers so from then on.
+const SLOW = new Map(), SLOW_KEPT = 64;
+function refuseSlow(t) {
+  SLOW.delete(t);
+  if (SLOW.size >= SLOW_KEPT) SLOW.delete(SLOW.keys().next().value);
+  SLOW.set(t, { ok: false, re: null, error: TOO_SLOW, slow: true });
+  MEMO.delete(t);
+}
+// Whether set S holds character C (UP its capital when any case).
 function has(s, c, up, fold) {
-  let yes = inRanges(s.esc, c);
-  if (!yes && s.lit.length) {
-    if (!fold) yes = inRanges(s.lit, c);
-    else if (s.canon) yes = s.canon.has(up);
-    else yes = inRanges(s.lit, c) || inRanges(s.lit, up) || inRanges(s.lit, lower(c)) || inRanges(s.lit, lower(up));
+  let yes = inRanges(s.esc, c) || inRanges(s.lit, c);
+  if (!yes && fold && s.lit.length) {
+    // (JS's i flag: a member with C's capital. \d \w \s and theirs hold no such other: a non-ASCII character's
+    // capital is never an ASCII one.)
+    if (up !== c) yes = inRanges(s.lit, up);
+    if (!yes) { const l = lower(up); if (l !== up && l !== c && canon(l) === up) yes = inRanges(s.lit, l); }
+    if (!yes) { const o = OTHERS.get(up); if (o) for (let j = 0; j < o.length && !yes; j++) yes = o[j] !== c && inRanges(s.lit, o[j]); }
   }
   return s.neg ? !yes : yes;
 }
@@ -356,11 +491,14 @@ function needed(tree, fold) {
 }
 
 // The search bar's text as a matcher: {ok: true, re} (re null: no text), or {ok: false, error} with the words the
-// hint bar says. The last few are kept (the bar's text and its last good one take turns), each with its answers.
+// hint bar says (slow: true too when a pass found it too slow). The last few are kept (the bar's text and its last
+// good one take turns), each with its answers.
 const MEMO = new Map();
 export function search(text) {
   const t = String(text ?? "");
   if (!t) return { ok: true, re: null };
+  const slow = SLOW.get(t);
+  if (slow) return slow;
   const had = MEMO.get(t);
   if (had) { MEMO.delete(t); MEMO.set(t, had); return had; }
   let r;

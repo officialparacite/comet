@@ -5549,7 +5549,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const cat = d => { let s = ""; for (let j = Math.floor(R() * 5); j > 0; j--) s += term(d); return s; };
   function alt(d) { let s = cat(d); while (R() < 0.2) s += "|" + cat(d); return s; }
   let patterns = 0, checked = 0, matched = 0;
-  for (let n = 0; n < 400; n++) {
+  // (RX2: a second seed too.)
+  for (const S of [SEED, SEED + 1]) for (let n = 0, _ = (seed = S); n < 400; n++) {
     names = 0;
     const p = alt(2);
     const texts = Array.from({ length: 50 }, () => { let t = ""; for (let j = Math.floor(R() * 25); j > 0; j--) t += pick(TEXT); return t; });
@@ -5557,11 +5558,11 @@ const CONTROL = /[\x00-\x1f\x7f]/;
       let js = null, mine = null;
       try { js = new RegExp(p, fold ? "i" : ""); } catch { js = null; }
       try { mine = X.compile(p, fold); } catch { mine = null; }
-      assert.equal(mine === null, js === null, `(seed ${SEED}, pattern ${n}) ${JSON.stringify(p)} fold ${fold}: refused by one of them only`);
+      assert.equal(mine === null, js === null, `(seed ${S}, pattern ${n}) ${JSON.stringify(p)} fold ${fold}: refused by one of them only`);
       if (!js) continue;
       for (const t of texts) {
         const want = js.test(t);
-        assert.equal(mine.test(t), want, `(seed ${SEED}, pattern ${n}) ${JSON.stringify(p)}${fold ? " any case" : ""} on ${JSON.stringify(t)}`);
+        assert.equal(mine.test(t), want, `(seed ${S}, pattern ${n}) ${JSON.stringify(p)}${fold ? " any case" : ""} on ${JSON.stringify(t)}`);
         checked++; if (want) matched++;
       }
     }
@@ -5592,7 +5593,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     assert.equal(re.seen.size, X.CACHE, "no more than CACHE kept");
     assert.notEqual(V.pattern("ca.go\\S").re.seen, re.seen, "another pattern starts afresh");
   }
-  pass(`the search bar's matcher (rx.js): every supported piece as JS has it, each refusal in its words, smart case on literal capitals only (non-ASCII too), the differential test (seed ${SEED}: ${patterns} patterns, ${checked} answers, ${matched} yes, as JS's), in linear time (ms on 2,000 characters: ${JSON.stringify(times)}), each text's answer kept`);
+  pass(`the search bar's matcher (rx.js): every supported piece as JS has it, each refusal in its words, smart case on literal capitals only (non-ASCII too), the differential test (seeds ${SEED} and ${SEED + 1}: ${patterns} patterns, ${checked} answers, ${matched} yes, as JS's), in linear time (ms on 2,000 characters: ${JSON.stringify(times)}), each text's answer kept`);
 }
 {
   // A pattern kept in comet.place comes back through the same matcher: one that backtracks for ages in JS's own takes
@@ -5615,6 +5616,141 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.equal(text(w2.byId("hint-text")), "Not a pattern yet: (cargo)\\1 \u00b7 comet's search has no backreferences \u00b7 the map keeps the last good one", "the hint bar says why");
   noErrors(w); noErrors(w2);
   pass("the search bar's matcher for a pattern kept in comet.place: one that backtracks in JS's own on a 2,000-character command line, restored and matched at once; a refused one kept as text with no filter, the hint bar saying why");
+}
+{
+  // (RX2) The matcher's work bounded: the NFA's size counted before anything is built (MAX_STATES), one set per class
+  // node shared by its copies, a lazy DFA over the NFA, and a budget per pass over a picture's texts: past it the
+  // pattern is refused as too slow for these command lines, the pass stopped at once, the last good one kept and
+  // the refused one never kept.
+  const { view: V, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const msOf = f => { const t0 = performance.now(); const v = f(); return [v, performance.now() - t0]; };
+  // Over the cap: refused at once in its own words (each spells out to thousands of states; the first built 2,000
+  // before, the last took 1.7 s and 422 MB of Sets before its refusal).
+  for (const p of ["(\\S{100}){100}", "(?:.{0,99}){10}[!]", "(.{0,99}){10}$", "a{100}b{100}c{60}", "(?:[\\u0100-\\u10ff]{100}){19}", "(?:[\\u0100-\\u10ff]{100}){20}"]) {
+    const [r, took] = msOf(() => V.pattern(p));
+    assert.deepEqual(r, { ok: false, re: null, error: "comet's search: too many repeats in one pattern" }, `${p}: over the cap`);
+    assert(took < 30, `${p}: refused in ${took.toFixed(1)} ms`);
+  }
+  assert.equal(X.MAX_STATES, 256, "the cap");
+  { const r = V.pattern("a{100}b{100}c{50}"); assert(r.ok && r.re.nfa.kind.length === 251 && r.re.test("a".repeat(100) + "b".repeat(100) + "c".repeat(50)), "just under the cap: accepted, 251 states"); }
+  // One set per class node, its copies sharing it: a class of 4,000 members a hundred times compiles at once.
+  {
+    const [r, took] = msOf(() => V.pattern("[\\u0100-\\u10ff]{100}"));
+    assert(r.ok && r.re.nfa.sets.length === 1 && took < 30, `one set, ${took.toFixed(1)} ms`);
+    assert.deepEqual([r.re.test("\u0100".repeat(99) + "\u10ff"), r.re.test("\u0100".repeat(99) + "a")], [true, false], "and it matches");
+  }
+  // Any case on a big class as JS's i flag: a member with the character's capital (the review's cases: a big range
+  // with a letter whose case class is odd), and each of the BMP's odd members in one.
+  {
+    let n = 0;
+    const big = "\\u3000-\\u4000", same = (p, t) => { n++; assert.equal(X.compile(p, true).test(t), new RegExp(p, "i").test(t), `${p} any case on ${JSON.stringify(t)}`); };
+    for (const [m, t] of [["k", "\u212A"], ["\\u01C5", "\u01C6"], ["\\u01C5", "\u01C4"], ["\\u03C2", "\u03C3"], ["\\u03C3", "\u03C2"], ["\\u03C9", "\u2126"], ["\\u00E5", "\u212B"], ["s", "\u017F"],
+      ["i", "\u0130"], ["\\u0131", "I"], ["\\u1E9E", "\u00DF"], ["\\u0345", "\u0399"], ["\\u03B9", "\u0345"], ["\\u1FBE", "\u03B9"]])
+      for (const p of [`[${m}${big}]`, `[^${m}${big}]`, `[${m}]`, `[^${m}]`]) same(p, t);
+    assert.equal(n, 56, "the review's 56");
+    for (const [up, ms] of X.OTHERS) for (const m of ms) for (const c of [m, up, String.fromCharCode(up).toLowerCase().charCodeAt(0)]) {
+      const u = x => "\\u" + x.toString(16).padStart(4, "0");
+      for (const p of [`[${u(m)}${big}]`, `[${u(c)}${big}]`, `[^${u(c)}${big}]`]) for (const t of [m, up, c]) same(p, String.fromCharCode(t));
+    }
+    assert.deepEqual([X.OTHERS.size, [...X.OTHERS.values()].flat().length], [23, 25], "the 25 odd members under their 23 capitals");
+  }
+  // The review's fuzzer's shapes (its atoms, counts and texts; two seeds): every answer JS's RegExp's. (In a node of its
+  // own, rx-fuzz.mjs: most of its patterns are refused by one or both, and a throw costs ms in this process.)
+  const FZ = spawnSync(process.execPath, [join(REPO, "tests", "mod", "rx-fuzz.mjs")], { env: process.env, encoding: "utf8", timeout: 60000 });
+  assert.equal(FZ.status, 0, `rx-fuzz.mjs: ${FZ.stderr || FZ.stdout}`);
+  const fuzzed = JSON.parse(FZ.stdout).answers;
+  assert(fuzzed > 100000, `(the fuzz means something: ${fuzzed} answers)`);
+  // The bar's usual patterns, each a fresh pass (a new keystroke) over the rustc scene's texts (its longest lines 1,943
+  // characters): far under the budget.
+  const SC = picture("scene-rustc-scan"), texts = SC.procs.flatMap(pr => [String(pr.name ?? ""), V.cmdline(pr)]), usual = {};
+  for (const p of ["cargo", "rustc|cargo", "rustc.*--edition", "\\d+", "^node", "\\btest\\b"]) {
+    const re = V.pattern(p).re;
+    re.pass();
+    const [n, took] = msOf(() => texts.filter(t => re.test(t)).length);
+    usual[p] = { n, work: re.work, ms: Number(took.toFixed(2)) };
+    assert(re.work < X.BUDGET / 20 && took < 20, `${p} on the rustc scene: ${re.work} of ${X.BUDGET}, ${took.toFixed(1)} ms`);
+    assert.equal(n, texts.filter(t => new RegExp(p, re.ignoreCase ? "i" : "").test(t)).length, `${p}: as JS's`);
+  }
+  // A pass starts afresh (pass()); the DFA's states stay bounded (DFA_STATES, then dropped and the walk goes on), its
+  // answers JS's; a pattern anchored at ^ stops once nothing waits.
+  { const re = V.pattern("cargo").re; re.pass(); assert.equal(re.work, 0, "a pass starts at 0"); }
+  {
+    let sd = 3;
+    const ab = Array.from({ length: 4000 }, () => ((sd = (Math.imul(sd, 1103515245) + 12345) >>> 0) >>> 16) & 1 ? "a" : "b").join("");
+    const re = X.compile("[ab]*a[ab]{9}$", false);
+    re.pass();
+    assert.deepEqual([re.test(ab), re.states.length > 900], [/[ab]*a[ab]{9}$/.test(ab), true], `about a thousand DFA states (${re.states.length}, ${re.work} work), as JS's`);
+    for (let j = 0; j < X.DFA_STATES; j++) re.state([j], 1);
+    assert(re.states.length <= X.DFA_STATES, `the DFA bounded: ${re.states.length} states`);
+    for (const t of ["a".repeat(10), "b" + "a".repeat(9) + "b", ab.slice(0, 2000) + "abbbbbbbbb"]) { re.pass(); assert.equal(re.test(t), /[ab]*a[ab]{9}$/.test(t), "after it was dropped"); }
+    const hat = X.compile("^c", false);
+    hat.pass();
+    assert.deepEqual([hat.test("x" + "c".repeat(4000)), hat.work < 100], [false, true], `^c stops after the first character (${hat.work})`);
+  }
+  // On a 4,000-character command line, a fresh pass each: patterns just under the cap answer or are refused as too
+  // slow, in a few ms either way, the work never past the budget by more than one step and one text.
+  const unit = "--crate-name miette_derive --edition=2018 /Users/owner/.cargo/registry/src/index.crates.io-6f17d22bba15001f/miette-derive-5.10.0/src/lib.rs ";
+  const long = unit.repeat(Math.ceil(4000 / unit.length)).slice(0, 4000), OVER = 4 * X.MAX_STATES * X.VISIT + long.length, hard = {};
+  for (const [p, want] of [[".{0,99}.{0,27}[!]", false], ["(.{0,50}){2}$", true], ["(?:\\S{0,9}\\s){12}$", false], ["(?:[a-z]{0,20}[^a-z]){6}", true], ["(?:[a-z]{0,20}[^a-z]){6}$", "too slow"]]) {
+    const re = X.compile(p, true);
+    re.pass();
+    const [v, took] = msOf(() => { try { return re.test(long); } catch (err) { if (err instanceof X.TooSlow) return "too slow"; throw err; } });
+    hard[p] = { v, work: re.work, ms: Number(took.toFixed(2)) };
+    assert(v === want && re.work <= X.BUDGET + OVER && took < 50, `${p} on 4,000 characters: ${v}, ${re.work} of ${X.BUDGET}, ${took.toFixed(1)} ms`);
+    if (v !== "too slow") assert.equal(v, new RegExp(p, "i").test(long), `${p}: as JS's`);
+  }
+  // The budget in the monitor: a pattern past it on a picture's texts is refused as too slow (the bar red, the reason on
+  // the hint line), the last good one kept in use and in comet.place, the refused one never; a kept one that's too slow
+  // at the start leaves no search.
+  const P = JSON.parse(JSON.stringify(CAT));
+  const pr = JSON.parse(JSON.stringify(P.procs.find(x => x.name === "cat") ?? P.procs[0]));
+  P.procs.push({ ...pr, id: "998@1", pid: 998, name: "rustc", argv: long.split(" "), parent: null });
+  const GOOD = "(?:[a-z]{0,20}[^a-z]){3}", SLOW = GOOD + "$";
+  const w = await world({ pics: [P], whole: false });
+  await w.frame();
+  const m = w.monitor(), F = m.filters, RED = w.mod.look.RED, place = () => w.h.shared.get(`comet.place.${RIFT}`) ?? {};
+  await w.key("f", { key_char: "f" });
+  for (const ch of GOOD) await w.key(ch, { key_char: ch });
+  const M0 = F.last.matches;
+  assert.deepEqual([F.good, F.bad(), M0 > 0, F.last.procs.has("998@1")], [GOOD, false, true, true], `${GOOD}: good, ${M0} match`);
+  const t0 = performance.now();
+  await w.key("$", { key_char: "$" });
+  const took = performance.now() - t0;
+  assert.deepEqual([F.find, F.good, F.bad(), w.mod.view.pattern(SLOW).slow, F.last.matches], [SLOW, GOOD, true, true, M0], "too slow: refused, the last good one in use");
+  assert.equal(opv(w.byId("top-find"), "border_color"), RED, "the bar red");
+  assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW} \u00b7 ${X.TOO_SLOW} \u00b7 the map keeps the last good one (${GOOD})`, "the hint line says why");
+  assert(took < 500, `(the keystroke in ${took.toFixed(0)} ms)`);
+  await w.key("escape");
+  assert.equal(place().find, GOOD, "Esc keeps the last good one, not the refused one");
+  w.core.push({ ...P, seq: (P.seq ?? 1) + 1 });
+  await w.frame(); await w.frame(10);
+  assert.deepEqual([F.good, F.bad(), F.last.matches, place().find], [GOOD, true, M0, GOOD], "a new picture: still the last good one, the refused one still red");
+  // Each pass has its own budget: the last good one stays good over many passes with new long command lines.
+  for (let k = 0; k < 6; k++) {
+    const Q = JSON.parse(JSON.stringify(P));
+    for (let j = 0; j < 10; j++) Q.procs.push({ ...pr, id: `9${k}${j}@1`, pid: 9000 + 10 * k + j, name: "rustc", argv: [`p${k}x${j}`, ...long.split(" ")], parent: null });
+    F.visible(Q, m.now(), m.T);
+  }
+  assert.deepEqual([F.good, w.mod.view.pattern(GOOD).ok, F.last.matches > M0], [GOOD, true, true], "60 more long lines over six passes: still good");
+  // The pattern to fall back on is the last visible set's: once that set is gone (a moved mark resets the filters),
+  // none.
+  {
+    const was = F.last;
+    F.drawn = { set: was, find: GOOD };
+    F.last = null;
+    F.find = F.good = "(?:[a-z]{0,20}[^a-z]){4}$";
+    F.visible(P, m.now(), m.T);
+    assert.deepEqual([F.good, F.last.matches ?? null], ["", null], "a refusal after the set has gone: no search, not the other one");
+  }
+  // Kept before (an older comet, or another copy's), too slow at the start: no search, the bar red.
+  const w2 = await world({ pics: [P], shared: { [`comet.place.${RIFT}`]: { find: SLOW } } });
+  await w2.frame(); await w2.frame(10);
+  const F2 = w2.monitor().filters;
+  assert.deepEqual([F2.find, F2.good, F2.bad(), F2.last?.matches ?? null], [SLOW, "", true, null], "a kept one too slow: no search, kept as text");
+  await w2.key("f", { key_char: "f" });
+  assert.equal(text(w2.byId("hint-text")), `Too slow: ${SLOW} \u00b7 ${X.TOO_SLOW} \u00b7 the map shows every process`, "its hint");
+  noErrors(w); noErrors(w2);
+  pass(`the matcher's work bounded (RX2): over the cap (${X.MAX_STATES} states) refused at once; one set per class node; any case on big classes as JS's (the review's 56 and the odd members); the review's fuzz shapes, seeds 7 and 20261211 (${fuzzed} answers, as JS's); the usual patterns on the rustc scene (${JSON.stringify(usual)}); just under the cap on 4,000 characters (${JSON.stringify(hard)}); past the budget (${X.BUDGET}) refused as too slow, the last good one in use and kept, the refused one never, a kept one too slow at the start leaving no search`);
 }
 {
   // The top bar's filters (draw.js filterEls): the magnifier, the field, the match count, red while invalid; the kind
