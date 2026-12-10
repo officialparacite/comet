@@ -92,8 +92,8 @@
  [
   "M15 a pinch under the Inspector zooms",
   "canvas.js",
-  "    const at = this.local(e);\n    if (at && this.inInsp(at)) return;\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    this.zoomAt",
-  "    const at = this.local(e);\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    this.zoomAt"
+  "    const at = this.local(e);\n    if (at && this.inInsp(at)) return;\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    const base = this.ahead ?? this.v, p = at",
+  "    const at = this.local(e);\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    const base = this.ahead ?? this.v, p = at"
  ],
  [
   "M16 the Inspector over the map in the layout too",

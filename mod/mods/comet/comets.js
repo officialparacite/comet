@@ -70,7 +70,8 @@ export const widthAt = (s, w) => W_OLD + (w - W_OLD) * Math.exp(-s / W_FALL);
 export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
 /**
  * A tail through POINTS (oldest first, the head last), W wide at the head: its bands, head first
- * ([{poly: [[x, y], ...], o, s0}]: one filled polygon each, o its brightness, s0 its distance from the head),
+ * ([{poly, o, s0}]: one filled polygon each, poly its points flat (a Float64Array, x and y in turn: one object a
+ * band for the heap a garbage collection walks, not one a point), o its brightness, s0 its distance from the head),
  * and the curve itself (dense). A tail of one point has none.
  */
 export function tailOf(points, w) {
@@ -107,8 +108,12 @@ export function tailOf(points, w) {
     if (k + 1 < BANDS.length && pts[i].s >= BANDS[k + 1] - 1e-9 && i > 0) { done(); k++; left = [l]; right = [r]; }
   }
   done();
-  // (Walked from the head: each band's points run head-to-tail; flip them so a band runs oldest first.)
-  for (const b of bands) { const h = b.poly.length / 2; b.poly = [...b.poly.slice(0, h).reverse(), ...b.poly.slice(h).reverse()]; }
+  // (Walked from the head: each band's points run head-to-tail; flip them so a band runs oldest first, kept flat.)
+  for (const b of bands) {
+    const h = b.poly.length / 2, q = [...b.poly.slice(0, h).reverse(), ...b.poly.slice(h).reverse()], f = new Float64Array(2 * q.length);
+    for (let i = 0; i < q.length; i++) { f[2 * i] = q[i][0]; f[2 * i + 1] = q[i][1]; }
+    b.poly = f;
+  }
   return { bands, dense, len: total };
 }
 /** The dots option: dots every DOT_GAP back from the head along DENSE, growing toward it (W the tail's width

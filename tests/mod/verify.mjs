@@ -2138,7 +2138,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const tl = sub(w.byId("map-tails", t)), bands = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), arcs = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
     assert(bands.length && !world_.some(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to")), `${z}: the tails drawn, in their own layer`);
     for (const c of L.circles.filter(c => c.tail)) for (const b of c.tail.bands) {
-      const n = bands.find(n => n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "path").calls[0][1][1][0], b.poly[1][0] * z, 1e-6) && near(opv(n, "path").calls[0][1][1][1], b.poly[1][1] * z, 1e-6));
+      const n = bands.find(n => n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "path").calls[0][1][1][0], b.poly[2] * z, 1e-6) && near(opv(n, "path").calls[0][1][1][1], b.poly[3] * z, 1e-6));
       if (whole) assert(n, `${z}: ${c.pr.name}'s tail at the zoom`);
     }
     assert(arcs.length && arcs.every(n => opv(n, "path").dash === null && near(opv(n, "path").w, Math.max(1, w.mod.comets.ARC_W * z), 1e-9)), `${z}: launch arcs solid, 1 px wide at the least`);
@@ -2195,7 +2195,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert(g && opv(g, "path").kind === "stroke" && near(path.w, 2.2, 1e-9) && opv(g, "path").dash.length === 2, `${z}: one dashed path`);
     assert(near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], p, 1e-6), `${z}: dots ${p} px apart (${path.dash[0] + path.dash[1]})`);
     assert.equal(g.ops.find(o => o[0] === "path")[2], "#1d3026");
-    const moves = path.calls.filter(k => k[0] === "move_to"), ys = moves.map(k => k[2]);
+    // ((LAG) The path is built for its first dot at the element's top left, and the element placed at that dot's spot:
+    // its rows and dots in the canvas's px are the path's plus the element's place.)
+    const gx = opv(g, "left") ?? 0, gy = opv(g, "top") ?? 0;
+    const moves = path.calls.filter(k => k[0] === "move_to").map(k => [k[0], k[1] + gx, k[2] + gy]), ys = moves.map(k => k[2]);
     assert(ys.every((y, i) => !i || near(y - ys[i - 1], p, 1e-6)) && ys[0] >= -1e-9 && ys[0] < p && ys.at(-1) >= cv.h - p, `${z}: rows ${p} px apart over the canvas`);
     // On the canvas's spots: a dot at layout point k s, for whole k.
     const lx = cv.v.x + (moves[0][1] + 1.1) / cv.v.z, ly = cv.v.y + ys[0] / cv.v.z;
@@ -2221,7 +2224,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // each from the left edge to past the right one.
   for (const v of [{ x: -5000, y: -3000, z: 0.1 }, { x: 37, y: 11, z: 4 }, { x: 20000, y: 9000, z: 0.5 }, { x: -200, y: 400, z: 1.7 }]) {
     await setView(w, v);
-    const g = gridOf(), path = opv(g, "path"), p = path.dash[0] + path.dash[1], moves = path.calls.filter(k => k[0] === "move_to"), lines = path.calls.filter(k => k[0] === "line_to");
+    const g = gridOf(), path = opv(g, "path"), p = path.dash[0] + path.dash[1], gx = opv(g, "left") ?? 0, gy = opv(g, "top") ?? 0, at = k => [k[0], k[1] + gx, k[2] + gy];
+    const moves = path.calls.filter(k => k[0] === "move_to").map(at), lines = path.calls.filter(k => k[0] === "line_to").map(at);
     assert(moves.length && moves[0][2] < p && moves.at(-1)[2] >= cv.h - p && moves.every(k => k[1] <= p) && lines.every(k => k[1] >= cv.w), `${JSON.stringify(cv.v)}: the dots over the whole canvas`);
     // (Each row a whole number of dots: its dashes start at its first dot.)
     assert(lines.every((k, i) => near(((k[1] - moves[i][1]) / p) % 1, 0, 1e-6) || near(((k[1] - moves[i][1]) / p) % 1, 1, 1e-6)), "rows of whole dots");
@@ -2333,6 +2337,150 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   noErrors(w);
   pass("the canvas builds the view and half a view around it (nothing past it); a move within that draws the canvas alone, past it the map's parts are built again");
 }
+
+// ---- (R15b) the comets' tails keep each band's built path for the zoom it was drawn at (draw.js tailsContent): a
+// ---- draw again at that zoom builds no path (Herdr's add_polygon and build are most of a tail's draw), a new zoom
+// ---- builds them all again; only the opacity is set per draw (the lit family) ----
+{
+  const B = big();
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const m = w.monitor(), L = m.L, D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill;
+  const tailed = L.circles.filter(c => c.tail && !c.dim), want = tailed.reduce((a, c) => a + c.tail.bands.length, 0);
+  assert(tailed.length >= 3 && want >= 10, `(comets with tails: ${tailed.length}, bands ${want})`);
+  // (A band's points kept flat in the layout, x and y in turn (comets.js tailOf): one object a band for a garbage
+  // collection to walk, not one a point.)
+  assert(tailed.every(c => c.tail.bands.every(b => b.poly instanceof Float64Array && b.poly.length >= 8 && b.poly.length % 4 === 0)), "a band's points kept flat");
+  let fills = 0;
+  PB.fill = () => { fills++; return fill0(); };
+  try {
+    // The bands drawn (filled paths) at zoom Z, the whole map (no region), FOCUS the comet under the pointer.
+    const draw = (z, focus = null) => {
+      fills = 0;
+      const kids = D.tailsContent(L, { view: w.mod.canvas.detail(z), focus, dots: false }).node.kids.filter(n => n.kind === "path" && opv(n, "path").kind === "fill");
+      return { fills, paths: kids.map(n => opv(n, "path")), o: kids.map(n => opv(n, "opacity")) };
+    };
+    const z1 = 0.37, z2 = 0.52;
+    assert(![z1, z2].includes(m.canvas.v.z), "(zooms the monitor hasn't drawn at)");
+    const first = draw(z1);
+    assert.equal(first.fills, want, `a zoom's first draw builds every band's path (${first.fills} of ${want})`);
+    const b0 = tailed[0].tail.bands[0], p0 = first.paths[0].calls.find(k => k[0] === "add_polygon")[1][0];
+    assert(near(p0[0], b0.poly[0] * z1, 1e-9) && near(p0[1], b0.poly[1] * z1, 1e-9), `its points at the zoom (${p0})`);
+    const again = draw(z1);
+    assert.equal(again.fills, 0, `a draw again at the same zoom builds no path (${again.fills})`);
+    assert(again.paths.length === want && again.paths.every((p, i) => p === first.paths[i]), "the same built paths, kept");
+    assert.deepEqual(again.o, first.o, "the same opacities");
+    // The lit family (the pointer on a comet): no path built, only the opacities change.
+    const lit = draw(z1, tailed[0].id);
+    assert(lit.fills === 0 && lit.paths.every((p, i) => p === first.paths[i]), `the lit family: no path built (${lit.fills})`);
+    assert(lit.o.some((o, i) => o < first.o[i] - 1e-9) && lit.o.some((o, i) => near(o, first.o[i], 1e-9)), "the lit family: the rest dimmed by the opacity alone");
+    const next = draw(z2);
+    assert.equal(next.fills, want, `a new zoom builds them all again (${next.fills} of ${want})`);
+    const p1 = next.paths[0].calls.find(k => k[0] === "add_polygon")[1][0];
+    assert(near(p1[0], b0.poly[0] * z2, 1e-9) && near(p1[1], b0.poly[1] * z2, 1e-9), `at the new zoom (${p1})`);
+    assert.equal(draw(z2).fills, 0, "and none the next time");
+    // One zoom kept a band (the last drawn): back at the first zoom they're built again.
+    assert.equal(draw(z1).fills, want, "back at the zoom before: built again (one zoom kept)");
+  } finally {
+    PB.fill = fill0;
+  }
+  noErrors(w);
+  pass(`the comets' tails keep each band's points flat and its built path for its zoom: a zoom's first draw builds every band's path (${want}), a draw again at it none (the same paths, the opacities set per draw: the lit family dims the rest by opacity alone), a new zoom builds them all again`);
+}
+
+// ---- (R15c) a new picture is a new layout with new bands: a comet whose band has the same points as the one drawn for
+// ---- it before, at the same zoom, takes its built path (draw.js tailsContent, TAILS), so a picture with one comet
+// ---- moved builds that comet's bands only; a comet that's gone is dropped (built again when it comes back) ----
+{
+  const B = big();
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const m = w.monitor(), D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill, at = B.at + 1000;
+  const lay = pic => m.canvas.lay(pic, { width: m.mapW, now: pic.at, ...m.nav.opts(), tries: w.mod.comets.tries(null), visible: m.filters.visible(pic, pic.at) });
+  const tailed = L => L.circles.filter(c => c.tail && !c.dim), bandsOf = L => tailed(L).reduce((a, c) => a + c.tail.bands.length, 0);
+  const L0 = m.L, X = tailed(L0).find(c => c.running), Y = tailed(L0).find(c => c.running && c.id !== X.id);
+  // The picture a second later with X on a file 5 along from its own (its trail gains it, its oldest step dropped).
+  const plainFiles = B.files.filter(f => !f.folder).map(f => f.path), moved = pic => {
+    const P = structuredClone(pic), p = P.procs.find(q => q.id === X.id), f = plainFiles[(plainFiles.indexOf(p.at) + 5) % plainFiles.length];
+    p.trail = [...p.trail.slice(1), [f, at]];
+    p.at = f;
+    P.at = at;
+    P.seq++;
+    return P;
+  };
+  const B1 = moved(B), B2 = structuredClone(B1);
+  B2.procs = B2.procs.filter(q => q.id !== Y.id);
+  const L1 = lay(B1), x1 = L1.circles.find(c => c.id === X.id), same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  // (Every other comet's tail the same points as before: only X moved.)
+  assert(x1?.tail && !same(x1.tail.bands[0].poly, X.tail.bands[0].poly), "(X's tail moved)");
+  assert(tailed(L1).filter(c => c.id !== X.id).every(c => { const o = L0.circles.find(q => q.id === c.id); return o.tail.bands.length === c.tail.bands.length && c.tail.bands.every((b, i) => same(b.poly, o.tail.bands[i].poly)); }), "(the rest as before)");
+  let fills = 0;
+  PB.fill = () => { fills++; return fill0(); };
+  try {
+    const draw = (L, z) => {
+      fills = 0;
+      const kids = D.tailsContent(L, { view: w.mod.canvas.detail(z), focus: null, dots: false }).node.kids.filter(n => n.kind === "path" && opv(n, "path").kind === "fill");
+      return { fills, paths: kids.map(n => opv(n, "path")) };
+    };
+    const z1 = 0.37, z2 = 0.52;
+    assert(![z1, z2].includes(m.canvas.v.z), "(zooms the monitor hasn't drawn at)");
+    const d0 = draw(L0, z1);
+    assert.equal(d0.fills, bandsOf(L0), `the picture at a new zoom: every band built (${d0.fills})`);
+    const d1 = draw(L1, z1), nx = x1.tail.bands.length;
+    assert.equal(d1.fills, nx, `the next picture, one comet moved: only its ${nx} bands built (${d1.fills} of ${bandsOf(L1)})`);
+    // (The others' built paths are the ones drawn before; X's are new.)
+    const pathsOf = (L, d, id) => { let k = 0; const out = []; for (const c of tailed(L)) for (const _ of c.tail.bands) { if (c.id === id) out.push(d.paths[k]); k++; } return out; };
+    assert(tailed(L1).filter(c => c.id !== X.id).every(c => pathsOf(L1, d1, c.id).every((p, i) => p === pathsOf(L0, d0, c.id)[i])), "the comets that didn't move keep their built paths");
+    assert(pathsOf(L1, d1, X.id).every(p => !d0.paths.includes(p)), "the moved comet's are built again");
+    const p1 = pathsOf(L1, d1, X.id)[0].calls.find(k => k[0] === "add_polygon")[1][0];
+    assert(near(p1[0], x1.tail.bands[0].poly[0] * z1, 1e-9) && near(p1[1], x1.tail.bands[0].poly[1] * z1, 1e-9), `at its new points (${p1})`);
+    assert.equal(draw(L1, z1).fills, 0, "drawn again: none");
+    // A layout of the same picture again (a fold, a fade) at a new zoom: one zoom a band, so every band built.
+    const L1b = lay(B1);
+    assert.equal(draw(L1b, z2).fills, bandsOf(L1b), "the same picture laid out again at a new zoom: every band built");
+    // A comet gone (Y), then back with the same points: dropped meanwhile, so its bands are built again.
+    const L2 = lay(B2);
+    assert(!L2.circles.some(c => c.id === Y.id), "(Y gone)");
+    assert.equal(draw(L2, z2).fills, 0, "Y gone: the rest keep theirs");
+    const L3 = lay(B1), ny = L3.circles.find(c => c.id === Y.id).tail.bands.length;
+    assert.equal(draw(L3, z2).fills, ny, `Y back: only its ${ny} bands built again (dropped while it was gone)`);
+  } finally {
+    PB.fill = fill0;
+  }
+  noErrors(w);
+  pass("a new picture keeps the built paths of the comets that didn't move (their bands the same points at the same zoom): one comet moved builds its bands only, the rest take the paths drawn before; the same picture laid out again at a new zoom builds them all (one zoom a band); a comet gone is dropped, and built again when it comes back");
+}
+
+// ---- (R15c) the names' places as before R15c: draw.js labelsOf keeps each name's letters (as drawn, shown()) across
+// ---- pictures and zooms instead of measuring them with textW every time; every name's place on five pictures (big()
+// ---- with names of letters past U+FFFF and a control letter, about 1,000 files, long names, families, the scene's
+// ---- busiest) at 24 zooms is the one 7a4d529 placed (tests/mod/labels-r15c.json: a hash a picture and zoom, made
+// ---- with 7a4d529's draw.js; after a change meant to move names, COMET_LABELS_WRITE=1 writes it again) ----
+{
+  const { createHash } = await import("node:crypto");
+  const B = big(), A = big({ folders: 40, per: 24 }), plain = B.files.filter(f => !f.folder);
+  plain[3].path = plain[3].path.replace(/[^/]+$/, "\u{1F980}\u{1F980}\u{1F980}.rs");
+  plain[7].path = plain[7].path.replace(/[^/]+$/, "a\u0007b\u{1F980}.rs");
+  plain[11].path = plain[11].path.replace(/[^/]+$/, "\u{1D523}\u{1D526}\u{1D529}\u{1D522}_\u{1D52B}\u{1D51E}\u{1D52A}\u{1D522}.rs");
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const { layout } = w.mod.layout, D = w.mod.draw, pics = { big: B, f1000: A, long: picture("long-names"), fam: picture("families"), busiest: picture("scene-busiest") };
+  const zooms = [0.1, 0.12, 0.16, 0.2, 0.25, 0.3, 0.37, 0.45, 0.52, 0.6, 0.66, 0.7, 0.75, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3, 4];
+  const placesOf = (L, z) => { const V = w.mod.canvas.detail(z), lab = D.labelsOf(L, V); return JSON.stringify({ small: V.small, names: V.names, pills: [...lab.pills], frame: lab.frame, band: lab.band, titles: [...lab.titles], files: [...lab.names] }); };
+  const got = {}, file = join(REPO, "tests", "mod", "labels-r15c.json");
+  let placed = 0;
+  for (const [k, pic] of Object.entries(pics)) {
+    const L = layout(pic, { width: 1400, now: pic.at, nest: 3, strip: true, stripW: 1400 });
+    for (const z of zooms) { const t = placesOf(L, z), o = JSON.parse(t); placed += o.pills.length + o.titles.length + o.files.length; got[`${k}@${z}`] = createHash("sha256").update(t).digest("hex").slice(0, 16); }
+  }
+  // (Again in the other order, each picture laid out anew: the letters kept from the draws before give the same.)
+  for (const [k, pic] of Object.entries(pics).reverse()) {
+    const L = layout(pic, { width: 1400, now: pic.at, nest: 3, strip: true, stripW: 1400 });
+    for (const z of [...zooms].reverse()) assert.equal(createHash("sha256").update(placesOf(L, z)).digest("hex").slice(0, 16), got[`${k}@${z}`], `${k} at ${z}: the same places drawn again`);
+  }
+  if (process.env.COMET_LABELS_WRITE) writeFileSync(file, JSON.stringify(got, null, 1) + "\n");
+  const want = JSON.parse(readFileSync(file, "utf8")), off = Object.keys(want).filter(k => want[k] !== got[k]);
+  assert(Object.keys(want).length === zooms.length * 5 && off.length === 0, `the names' places as 7a4d529 placed them (${off.length} of ${Object.keys(want).length} pictures and zooms differ: ${off.slice(0, 6).join(", ")})`);
+  noErrors(w);
+  pass(`the names' places as before R15c (each name's letters kept across pictures and zooms): ${placed} names, titles and pills on five pictures at 24 zooms each, in the same places as 7a4d529 put them, and the same again in the other order`);
+}
 {
   // Circles glide between pictures (springs keyed by their ids), not while the view zooms: a zoom draws them without
   // springs (and only what's in view); half a second after the view settles the springs come back, the half view
@@ -2362,7 +2510,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   P2.seq += 1;
   P2.procs.find(p => p.id === kiro.id).at = "src/d.rs";
   w.core.push(P2);
-  await w.frame();
+  // ((LAG) A wheel step just came: the picture waits until HOLD_MS after it, as the wheel may go on.)
+  await w.frame(w.mod.canvas.HOLD_MS);
   const el = w.byId(kiro.id);
   assert(el.ops.filter(o => o[0] === "spring").length === 2 && !near(opv(el, "top"), oldTop), "a new picture: it glides to its new file");
   // Kept as the copy ends; a copy that starts for the space draws it as it was left.
@@ -4695,7 +4844,8 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert(hot && sub(w.byId("strip")).some(n => near(opv(n, "left"), hot.x - 5 * U2) && near(opv(n, "top"), hot.y - 5 * U2)), `${hot?.path}: its glow`);
   // A new picture: the strip's half drawn again with it.
   w.core.push({ ...P, seq: P.seq + 50 });
-  await w.frame();
+  // ((LAG) The view's last step, a wheel's, just came: the picture waits HOLD_MS for the wheel to end.)
+  await w.frame(w.mod.canvas.HOLD_MS);
   assert(w.rendered.map(v => v.constructor.name).includes("TiesPart"), `a picture redraws the strip's ties: ${w.rendered.map(v => v.constructor.name)}`);
   // The ties solid (the owner, Dec 10: no dotted trails), in their colors; no round dots on the strip's boxes.
   const tieLines = ["strip-ties", "map-ties"].flatMap(id => sub(w.byId(id)).filter(n => n.kind === "path"));
@@ -8453,6 +8603,148 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     said.same = `${n} sets on ${pics.length} pictures (${folds} folded files, ${alerts} alerts)`;
   }
   pass(`(merge 7b) a search that never ends refused after GO_ON_PASSES (${FL.GO_ON_PASSES}) passes: ${said.refused} in Herdr's engine; a refused pattern's words whole on the hint line, a long pattern shortened in the middle so what the map shows stays (${said.words} cases: 600 and 1600 px, in a pane and in the layout, with and without a last good one, typing and with the pointer on the search); the processes' files indexed by path once a set (${said.reads}), every visible set as with the scan (${said.same})`);
+}
+
+// ---- (LAG) the map's moves cost less: a drag's and a pointer's steps applied at most once a frame, the latest
+// ---- (canvas.js pace, flush, drawn); a step of the view inside the built region draws the canvas (and the lines)
+// ---- alone, building no grid or edge path (gridPath, edgesEl); a hover lighting a family builds no tail; a new
+// ---- picture waits while a drag or a wheel goes on, the newest taken when it ends (main.js take, gestureOver); the
+// ---- grid's paths, paint's colors and the hues' names bounded ----
+{
+  const B = big();
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const m = w.monitor(), cv = m.canvas, C = w.mod.canvas, D = w.mod.draw, LK = w.mod.look;
+  await w.frame();
+  let sets = 0, rehits = 0;
+  const set0 = cv.set, rehit0 = cv.rehit;
+  cv.set = function (v, cx) { sets++; return set0.call(this, v, cx); };
+  cv.rehit = function (cx) { rehits++; return rehit0.call(this, cx); };
+  const names = () => [...new Set(w.rendered.map(v => v.constructor.name))].sort();
+  const mid = { x: Math.round(cv.w / 2), y: Math.round(cv.h / 2) };
+  const moveTo = (p, held = true) => { const ev = { ...w.canvasEvent(p), ...(held ? { pressed_button: "left" } : {}) };
+    w.fire(w.canvasNode(), "on_window_mouse_move", ev); w.fire(w.canvasNode(), "on_mouse_move", ev); };
+  const release = p => { w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...w.canvasEvent(p) }); w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} }); };
+  // (The canvas's own paths: the darker edges' and the grid's, its first kids.)
+  const own = () => w.canvasNode().kidsResolved.filter(k => k.kind === "path").map(k => opv(k, "path"));
+  // (The Inspector's lines: their paths drawn, and every draw of them and the native path calls it makes.)
+  const host = globalThis.__cometHost, lineCount = () => { const l = w.byId("insp-lines", w.tree()); return l ? l.kidsResolved.filter(n => n.kind === "path").length : 0; };
+  let lineDraws = 0, linePaths = 0;
+  const drawLines0 = m.drawLines;
+  m.drawLines = function (cx) { lineDraws++; const a = host.pathCalls; try { return drawLines0.call(this, cx); } finally { linePaths += host.pathCalls - a; } };
+  assert(m.linesDrawn?.length && lineCount() > 0, `(the Inspector's lines drawn before the drag: ${lineCount()})`);
+  w.bubble(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(mid) });
+  await w.frame();
+  // (Counted from the drag's first step: the press drew the canvas, and the lines with it, before any move.)
+  lineDraws = 0; linePaths = 0;
+  const v0 = { ...cv.v };
+  sets = 0;
+  moveTo({ x: mid.x - 10, y: mid.y });
+  assert(sets === 1 && near(cv.v.x, v0.x + 10 / v0.z, 1e-9), `a drag's first step at once (${sets})`);
+  // 1. Steps before the canvas is drawn again (120 events a second, a frame every 8-16 ms): kept, the latest applied
+  // once it's drawn.
+  for (const dx of [20, 30, 40]) moveTo({ x: mid.x - dx, y: mid.y - dx / 4 });
+  assert(sets === 1 && near(cv.v.x, v0.x + 10 / v0.z, 1e-9), `three steps before the canvas is drawn: kept, none applied (${sets})`);
+  // (The canvas drawn, then the 0 ms timer its draw asked for, well inside FRAME_MS.)
+  await w.frame();
+  await w.frame(1);
+  assert(sets === 2 && near(cv.v.x, v0.x + 40 / v0.z, 1e-9) && near(cv.v.y, v0.y + 10 / v0.z, 1e-9), `the canvas drawn: the latest alone applied (${sets}, ${JSON.stringify(cv.v)})`);
+  // 2. A step inside the built region: the canvas (and the Inspector's lines, while drawn) alone, no path built for
+  // the grid or the edges (the same built paths, the grid's element placed at its first dot).
+  const before = own();
+  assert(before.length >= 5 && before.some(p => p.dash), `(the canvas's edges and grid: ${before.length} paths)`);
+  moveTo({ x: mid.x - 47, y: mid.y - 13 });
+  await w.frame();
+  const drawn = names();
+  assert(drawn.includes("MapPart") && drawn.every(n => ["MapPart", "TiesPart"].includes(n)), `a step of the view during a drag draws the canvas alone, not the Inspector's lines: ${drawn}`);
+  // (The owner, Dec 10 2026: the Inspector's lines hidden while he drags, back when he lets go.)
+  assert(!w.byId("insp-lines", w.tree()) && w.byId("insp-lines-none", w.tree()), "a drag going on: the Inspector's lines hidden");
+  assert(lineDraws === 0 && linePaths === 0, `a drag's frames build no line path (${lineDraws} draws of the lines, ${linePaths} path calls)`);
+  const after = own();
+  assert(after.length === before.length && after.every((p, i) => p === before[i]), "a step of the view builds no grid or edge path (the kept ones)");
+  // 3. A picture during the drag waits; the newest is taken at its end.
+  const seq0 = Number(m.pic.seq);
+  w.core.push({ ...B, seq: seq0 + 1, at: B.at + 1000 });
+  await w.frame(1000);
+  w.core.push({ ...B, seq: seq0 + 2, at: B.at + 2000 });
+  await w.frame(1000);
+  assert(!names().includes("WorldPart"), `nor the fades' relayout (${names()})`);
+  assert(Number(m.pic.seq) === seq0 && Number(m.held?.pic?.seq) === seq0 + 2, `pictures during a drag wait, the newest kept (${m.pic.seq}, held ${m.held?.pic?.seq})`);
+  // (The owner, Dec 10 2026: except one that brings a new alert, taken at once; alerts always show.)
+  const A = { ...B, alerts: [...B.alerts, { path: "~/.out/place_0", proc: B.procs[6].id, at: B.at + 2400 }] };
+  w.core.push({ ...A, seq: seq0 + 3, at: B.at + 2500 });
+  await w.frame(1);
+  assert(Number(m.pic.seq) === seq0 + 3 && !m.held && cv.dragging(), `a picture with a new alert during a drag taken at once (${m.pic.seq}, held ${m.held?.pic?.seq})`);
+  assert(!w.byId("insp-lines", w.tree()) && lineDraws === 0, `the drag goes on: the lines still hidden (${lineDraws} draws)`);
+  w.core.push({ ...A, seq: seq0 + 4, at: B.at + 2800 });
+  await w.frame(1);
+  assert(Number(m.pic.seq) === seq0 + 3 && Number(m.held?.pic?.seq) === seq0 + 4, `the next with no new alert waits (${m.pic.seq}, held ${m.held?.pic?.seq})`);
+  release({ x: mid.x - 47, y: mid.y - 13 });
+  await w.frame();
+  assert(Number(m.pic.seq) === seq0 + 4 && !m.held, `the drag's end: the newest taken (${m.pic.seq})`);
+  await w.frame();
+  assert(lineCount() > 0 && lineDraws > 0 && m.linesDrawn?.length, `the drag's end: the Inspector's lines back (${lineCount()} paths, ${lineDraws} draws)`);
+  m.drawLines = drawLines0;
+  // 4. A wheel step: a picture just after it waits HOLD_MS (a wheel has no end event), then it's taken.
+  await w.frame(C.HOLD_MS);
+  await wheelAt(w, mid, { x: 0, y: -40 });
+  w.core.push({ ...A, seq: seq0 + 5, at: B.at + 3000 });
+  await w.frame();
+  assert.equal(Number(m.pic.seq), seq0 + 4, "a picture just after a wheel step waits");
+  await w.frame(C.HOLD_MS);
+  assert.equal(Number(m.pic.seq), seq0 + 5, `taken HOLD_MS (${C.HOLD_MS} ms) after the wheel's last step`);
+  // (One with a new alert just after a wheel step: at once.)
+  await wheelAt(w, mid, { x: 0, y: 40 });
+  w.core.push({ ...A, seq: seq0 + 6, at: B.at + 3050, alerts: [...A.alerts, { path: "~/.out/place_1", proc: B.procs[7].id, at: B.at + 3040 }] });
+  await w.frame();
+  assert(cv.busy() && Number(m.pic.seq) === seq0 + 6, `a picture with a new alert just after a wheel step taken at once (${m.pic.seq})`);
+  // 5. Pointer moves (no button): at most one applied a frame, the latest; one that lights a comet's family builds
+  // no tail (the bands' kept paths, opacities set).
+  await w.frame(C.HOLD_MS);
+  w.fire(w.canvasNode(), "on_hover", true);
+  const spotOf = id => { try { return w.spot(id); } catch { return null; } };
+  const boxes = w.ids(id => id.startsWith("file:")).map(id => [id, spotOf(id)]).filter(([, p]) => p).slice(0, 2);
+  assert.equal(boxes.length, 2, "(two boxes in view)");
+  const ptr = p => w.fire(w.canvasNode(), "on_mouse_move", w.canvasEvent(p));
+  ptr(boxes[0][1]);
+  await w.frame();
+  await w.frame();
+  rehits = 0;
+  ptr(boxes[1][1]); ptr(boxes[0][1]); ptr(boxes[1][1]);
+  assert.equal(rehits, 1, `three moves before the light is drawn again: one applied (${rehits})`);
+  await w.frame();
+  await w.frame(1);
+  assert(rehits === 2 && cv.hot?.el === boxes[1][0], `the light drawn: the latest move applied (${rehits}, ${cv.hot?.el})`);
+  const tailed = m.L.circles.find(c => c.tail && !c.dim && spotOf(`core:${c.id}`));
+  assert(tailed, "(a comet with a tail in view)");
+  const bands = () => sub(w.byId("map-world")).filter(n => n.kind === "path" && opv(n, "path").kind === "fill").map(n => [opv(n, "path"), opv(n, "opacity")]);
+  const t0 = bands();
+  ptr(spotOf(`core:${tailed.id}`));
+  await w.frame();
+  const tails = w.rendered.some(v => v.constructor.name === "TailsPart");
+  await w.frame(1);
+  const t1 = bands();
+  assert(cv.focus() === tailed.id && tails, "(the pointer on the comet: its family lit, the tails drawn again)");
+  assert(t1.length === t0.length && t1.every((b, i) => b[0] === t0[i][0]), `a hover lighting a family builds no tail (${t1.filter((b, i) => b[0] !== t0[i]?.[0]).length} of ${t1.length} bands' paths new)`);
+  assert(t1.some((b, i) => b[1] !== t0[i][1]), "only the opacities change");
+  // 6. The caches bounded: the grid's paths (a zoom or a size each), paint's colors (each parsed once; the mixes as
+  // look.js mix() makes them), the hues' programs' names.
+  for (let i = 0; i < 30; i++) await setView(w, { x: cv.v.x, y: cv.v.y, z: 0.3 + 0.07 * i });
+  assert(C.gridKept() <= 8, `30 zooms: ${C.gridKept()} grid paths kept`);
+  const tint = (c, s) => LK.mix(LK.TILE_BG, c, 0.06 + 0.24 * s);
+  const F = Array.from({ length: 400 }, (_, i) => ({ color: "#" + ((i * 40503 + 0x123456) & 0xffffff).toString(16).padStart(6, "0"), s: (i % 7) / 7 }));
+  D.paint({ boxes: [], oboxes: [], fields: F });
+  assert(F.every(f => f.tint === tint(f.color, f.s)), "paint's mixes as look.js mix() makes them");
+  assert(D.kept().colors <= 256, `400 colors: ${D.kept().colors} kept`);
+  for (const b of m.L.boxes) {
+    const c = LK.touchColor(b);
+    if (b.sensitive || !c) continue;
+    assert(b.fill === LK.mix(LK.TILE_BG, c, 0.05 + 0.17 * b.s) && b.line === LK.mix(LK.TILE_BG, c, 0.22 + 0.78 * b.s) && b.tile === LK.mix(LK.TILE_BG, c, 0.22 + 0.6 * b.s), `${b.path}: its colors as mix() makes them`);
+  }
+  const Hu = new w.mod.hues.Hues(), N = w.mod.hues.NAMES_KEPT;
+  for (let k = 0; k < N + 300; k++) Hu.take({ procs: [{ id: `p${k}`, pid: 10 + k, name: `prog${k}`, at: "a.rs", running: true }], files: [] }, 1000 + k);
+  assert(Hu.byName.size <= N && Hu.byName.has(`prog${N + 299}`) && !Hu.byName.has("prog0"), `${N + 300} programs' names: ${Hu.byName.size} kept (NAMES_KEPT ${N}), the newest`);
+  noErrors(w);
+  pass(`(LAG) the map's moves cost less: a drag's steps and the pointer's moves applied at most once a frame (the latest, once the canvas or the light is drawn); a step of the view draws the canvas alone and builds no grid or edge path; the Inspector's lines hidden during a drag (none built in its frames), back at its end; pictures during a drag wait and the newest is taken at its end, and one just after a wheel step ${C.HOLD_MS} ms later, but one bringing a new alert at once; a hover lighting a family builds no tail (opacities only); the grid's paths, paint's colors and the hues' names bounded`);
 }
 
 console.log(`\n${passed} sections passed`);

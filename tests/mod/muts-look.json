@@ -32,8 +32,8 @@
  [
   "a round dot per band (was: a round dot per step again)",
   "draw.js",
-  "      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));",
-  "      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)), div().absolute().left(b.poly[0][0] * z).top(b.poly[0][1] * z).size(4).rounded_full().bg(c.color));"
+  "      kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));",
+  "      kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)), div().absolute().left(b.poly[0] * z).top(b.poly[1] * z).size(4).rounded_full().bg(c.color));"
  ],
  [
   "launch arc thinner than 1 px far out (was: line thinner than 1.2 px)",

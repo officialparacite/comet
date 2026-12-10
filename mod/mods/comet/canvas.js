@@ -47,6 +47,11 @@ export const EDGE_DARK = "#00000038", EDGE_CLEAR = "#00000000", EDGE_SHARE = 0.1
 // parts are built MARGIN of a view around what's in view; a layout is laid out again when its shape is off
 // the view's by more than SHAPE.
 export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;
+// (LAG) Drag, wheel and pinch steps and pointer moves are applied at most once a frame: one at once when the parts the
+// last one redrew have been drawn since, else the latest kept and applied once they are (or FRAME_MS later, should no
+// draw come). A new picture waits while a gesture goes on: a drag of the view, or a wheel or pinch step HOLD_MS ago or
+// less (no event says a wheel has ended; main.js take()).
+export const FRAME_MS = 16, HOLD_MS = 300;
 // Follow (F and the top bar's crosshair; the owner, Dec 10 2026 ~04:00, decided ~04:05): the view keeps one comet in
 // view, moving only when its head leaves the middle FOLLOW_ZONE of the canvas (in screen space: zoomed in it moves
 // often, zoomed out it stays calm), then gliding (FOLLOW_SPRING on the map layer's left and top, only while following
@@ -171,29 +176,50 @@ export function gridOf(v) {
 // paints window frames only while a fade runs (a quarter of the time), none between. TW: the timer's step (null:
 // still dots, the one path).
 export const TWINKLE = 4, TWINKLE_MS = 2000, TWINKLE_FADE = 500, TWINKLE_O = [1, 0.4, 0.75, 0.25];
-export function gridEl(v, w, h, tw = null) {
-  const { s, p } = gridOf(v), d = GRID_DOT;
-  const x0 = (Math.ceil(v.x / s) * s - v.x) * v.z, y0 = (Math.ceil(v.y / s) * s - v.y) * v.z;
+// (LAG) The grid's paths are built for its first dot at the element's top left and kept (GRID_PATHS: by the dots'
+// spacing on screen, the canvas's size and the quarter; Herdr takes a built path again), and the element is placed at
+// the first dot's spot: a move of the view only places it, building no path (a drag rebuilt the whole grid every
+// step); a zoom or another size builds it again. The paths reach a spacing past the canvas's right and bottom edges,
+// which the canvas clips, so every place of the first dot in [0, p) draws the dots the canvas shows.
+const GRID_PATHS = new Map(), GRID_KEPT = 8;
+export const gridKept = () => GRID_PATHS.size;
+function gridPath(p, w, h, g) {
+  const key = `${p}|${w}|${h}|${g}`;
+  let path = GRID_PATHS.get(key);
+  if (path !== undefined) return path;
+  const d = GRID_DOT, step = g < 0 ? p : 2 * p, x0 = g < 0 ? 0 : (g & 1) * p;
   // (Each row a whole number of dots long, so a row's dashes start where its first dot is, whatever came before.)
-  const row = (path, x, y, step) => path.move_to(x - d / 2, y).line_to(x - d / 2 + Math.max(1, Math.ceil((w + d - x + d / 2) / step)) * step, y);
+  let b = PathBuilder.stroke(d).dash_array([d, step - d]), rows = 0;
+  for (let y = g < 0 ? 0 : (g >> 1) * p; y <= h + p + d / 2; y += step, rows++)
+    b = b.move_to(x0 - d / 2, y).line_to(x0 - d / 2 + Math.max(1, Math.ceil((w + p + d - x0 + d / 2) / step)) * step, y);
+  path = rows ? b.build() : null;
+  if (GRID_PATHS.size >= GRID_KEPT) GRID_PATHS.delete(GRID_PATHS.keys().next().value);
+  GRID_PATHS.set(key, path);
+  return path;
+}
+export function gridEl(v, w, h, tw = null) {
+  const { s, p } = gridOf(v);
+  const x0 = (Math.ceil(v.x / s) * s - v.x) * v.z, y0 = (Math.ceil(v.y / s) * s - v.y) * v.z;
   if (tw == null) {
-    let path = PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;
-    for (let y = y0; y <= h + d / 2; y += p, rows++) path = row(path, x0, y, p);
-    return (rows ? window.paint_path(path.build(), GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);
+    const path = gridPath(p, w, h, -1);
+    return (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(x0).top(y0).w(w).h(h);
   }
   const out = [];
   for (let g = 0; g < TWINKLE; g++) {
-    let path = PathBuilder.stroke(d).dash_array([d, 2 * p - d]), rows = 0;
-    for (let y = y0 + (g >> 1) * p; y <= h + d / 2; y += 2 * p, rows++) path = row(path, x0 + (g & 1) * p, y, 2 * p);
-    if (rows) out.push(window.paint_path(path.build(), GRID_COLOR).id(`map-grid-${g}`).absolute().left(0).top(0).w(w).h(h)
+    const path = gridPath(p, w, h, g);
+    if (path) out.push(window.paint_path(path, GRID_COLOR).id(`map-grid-${g}`).absolute().left(x0).top(y0).w(w).h(h)
       .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition("opacity", { duration: TWINKLE_FADE, easing: "ease-in-out" }));
   }
   return out;
 }
 // The darker edges: four strips, each a straight gradient from dark at the edge to clear.
+// (LAG: their paths kept for the canvas's size, as the grid's.)
+let EDGES = null;
 export function edgesEl(w, h) {
   const e = Math.max(1, Math.round(Math.min(w, h) * EDGE_SHARE));
-  const strip = (x, y, sw, sh, angle) => window.paint_path(PathBuilder.fill().add_polygon([[0, 0], [sw, 0], [sw, sh], [0, sh]], true).build(),
+  if (!EDGES || EDGES.w !== w || EDGES.h !== h) EDGES = { w, h, paths: new Map() };
+  const box = (sw, sh) => { const k = `${sw}|${sh}`; let p = EDGES.paths.get(k); if (!p) { p = PathBuilder.fill().add_polygon([[0, 0], [sw, 0], [sw, sh], [0, sh]], true).build(); EDGES.paths.set(k, p); } return p; };
+  const strip = (x, y, sw, sh, angle) => window.paint_path(box(sw, sh),
     Background.linear_gradient(angle, Background.stop(EDGE_DARK, 0), Background.stop(EDGE_CLEAR, 100))).absolute().left(x).top(y).w(sw).h(sh);
   return [strip(0, 0, w, e, 180), strip(0, h - e, w, e, 0), strip(0, 0, e, h, 90), strip(w - e, 0, e, h, 270)];
 }
@@ -250,7 +276,48 @@ export class Canvas {
     this.followOn = false;
     this.aim = null;
     this.lead = null;
+    // (LAG) The frame's steps: the view to apply (the latest drag, wheel or pinch step's, kept on the map), the pointer to
+    // apply (the latest move's; undefined: none); whether parts redrawn since their last draw wait for it (redraw()),
+    // whether a timer waits (FRAME_MS, or the draw's 0 ms); when the last wheel or pinch step came.
+    this.ahead = null;
+    this.ptrAhead = undefined;
+    this.drawWait = false;
+    this.pacing = false;
+    this.soon = false;
+    this.stepAt = -Infinity;
   }
+  // (LAG) The frame's steps applied now when what the last one redrew has been drawn, else kept (the latest) until it is.
+  pace(cx) {
+    if (!this.drawWait || !cx?.timer) { this.flush(cx); return; }
+    if (this.pacing) return;
+    this.pacing = true;
+    cx.timer.after(FRAME_MS, cx => { this.pacing = false; this.drawWait = false; this.flush(cx); });
+  }
+  // (LAG) The canvas or its light drawn (main.js drawMap, drawLight; render may start a timer): a step kept meanwhile next.
+  drawn(cx) {
+    this.drawWait = false;
+    if ((this.ahead || this.ptrAhead !== undefined) && !this.soon && cx?.timer) { this.soon = true; cx.timer.after(0, cx => { this.soon = false; this.flush(cx); }); }
+  }
+  flush(cx) {
+    const v = this.ahead, p = this.ptrAhead;
+    this.ahead = null;
+    this.ptrAhead = undefined;
+    if (this.m.closed || (!v && p === undefined)) return;
+    if (p !== undefined) this.ptr = p;
+    if (!(v && this.set(v, cx)) && p !== undefined) this.rehit(cx);
+  }
+  // (LAG) A wheel or pinch step to view V (from the view the frame's steps make: this.ahead), kept in range and on the map.
+  step(v, cx) {
+    const L = this.m.L;
+    this.ahead = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
+    this.stepAt = Date.now();
+    this.pace(cx);
+  }
+  // (LAG) Whether a gesture goes on (main.js holds a new picture meanwhile): a drag of the view, or a wheel or pinch
+  // step HOLD_MS ago or less.
+  busy() { return this.dragging() || Date.now() - this.stepAt < HOLD_MS; }
+  // (LAG) Whether a drag of the view goes on (the press has moved it): the Inspector's lines are hidden meanwhile.
+  dragging() { return Boolean(this.drag?.moving); }
   // The canvas drawn (MapPart's render) with moving dots on: the next step in TWINKLE_MS, one timer at a time, and only
   // while the monitor is on screen (its window shown; a pane, its tab shown): off screen the timer ends without a draw,
   // and the next draw back on screen starts it again.
@@ -370,12 +437,15 @@ export class Canvas {
   // parts and the circles), the light.
   redraw(what, _cx) {
     const part = this.m.mapPart, key = { key: this.m.pk };
+    // (LAG: the canvas or the light redrawn: the next step waits for their draw, pace().)
+    if (what.canvas || what.world || what.comets || what.light) this.drawWait = true;
     if (what.canvas) this.m.map?.set_props(key);
     // (The trails' ties to the strip "elsewhere": their strip half is drawn with the strip, main.js drawTies.)
     if (what.canvas && this.m.L?.tied) this.m.ties?.set_props(key);
     if (what.world || what.comets) { if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); this.lit = this.focus(); }
-    // (A2b) The lines from the Inspector's comet list follow the view, and the family lit, while they're drawn.
-    if ((what.canvas && !what.grid || what.world || what.comets) && this.m.linesDrawn) this.m.lines?.set_props(key);
+    // (A2b) The lines from the Inspector's comet list follow the view, and the family lit, while they're drawn. (LAG: not
+    // during a drag of the view: hidden then (main.js linesNow), drawn once as it starts (what.lines) and again at its end.)
+    if ((what.lines || (what.canvas && !what.grid || what.world || what.comets) && !this.dragging()) && this.m.linesDrawn) this.m.lines?.set_props(key);
     if (what.world || what.light) part?.light?.set_props(key);
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
@@ -383,6 +453,8 @@ export class Canvas {
   // What's under the pointer may have changed. Whether the view changed.
   set(v, cx) {
     const L = this.m.L;
+    // (A step of the view made now wins over one kept for the frame's end.)
+    this.ahead = null;
     const n = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.w, this.h)) }, L, this.w, this.h);
     const zoomed = n.z !== this.v.z, moved = zoomed || n.x !== this.v.x || n.y !== this.v.y;
     if (!moved) return false;
@@ -629,8 +701,9 @@ export class Canvas {
     const wz = this.m.zoom || 1, p = e?.local_position;
     return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x / wz, y: p.y / wz } : null;
   }
-  over(e, cx) { this.ptr = this.local(e); this.rehit(cx); }
-  hovered(on, cx) { if (!on) { this.ptr = null; this.rehit(cx); } }
+  // (LAG: a move applied at most once a frame, the latest: pace.)
+  over(e, cx) { this.ptrAhead = this.local(e); this.pace(cx); }
+  hovered(on, cx) { if (!on) { this.ptrAhead = undefined; this.ptr = null; this.rehit(cx); } }
   wheel(e, cx) {
     // (Over a pane's Inspector: its own scrolling.)
     const at = this.local(e);
@@ -639,24 +712,27 @@ export class Canvas {
     if (!this.m.L || !(this.w > 0)) return;
     const mods = e?.modifiers ?? {}, d = e?.delta ?? {}, wz = this.m.zoom || 1;
     // ⌘ or ⌥ (this Mac sends ⌥ for the key labeled Command), Ctrl on Linux: zoom around the pointer.
+    // (LAG: from the view this frame's steps make, applied at most once a frame: step.)
+    const base = this.ahead ?? this.v;
     if (this.m.platform === "macos" ? mods.platform || mods.alt : mods.control) {
-      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM)));
-      this.zoomAt(this.v.z * f, this.local(e) ?? { x: this.w / 2, y: this.h / 2 }, cx);
+      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM))), p = at ?? { x: this.w / 2, y: this.h / 2 };
+      this.step(zoomAround(base, clampZ(base.z * f, zMin(this.m.L, this.w, this.h)), p.x, p.y), cx);
       return;
     }
     let dx = num(d.x), dy = num(d.y);
     if (mods.shift && !dx) { dx = dy; dy = 0; }
-    const z = this.v.z;
+    const z = base.z;
     // (The owner's own scroll: follow off.)
     if (dx || dy) this.setFollow(false, cx, "scroll");
-    this.set({ x: this.v.x - dx / wz / z, y: this.v.y - dy / wz / z, z }, cx);
+    this.step({ x: base.x - dx / wz / z, y: base.y - dy / wz / z, z }, cx);
   }
   pinch(e, cx) {
     const at = this.local(e);
     if (at && this.inInsp(at)) return;
     cx.stop_propagation();
     if (!this.m.L || !(this.w > 0)) return;
-    this.zoomAt(this.v.z * (1 + num(e?.delta)), this.local(e) ?? { x: this.w / 2, y: this.h / 2 }, cx);
+    const base = this.ahead ?? this.v, p = at ?? { x: this.w / 2, y: this.h / 2 };
+    this.step(zoomAround(base, clampZ(base.z * (1 + num(e?.delta)), zMin(this.m.L, this.w, this.h)), p.x, p.y), cx);
   }
   // A press on the map: the keyboard, and the window's moves followed from now (the canvas drawn again with
   // its window observers) in case it's a drag.
@@ -678,15 +754,20 @@ export class Canvas {
     if (!e?.pressed_button) { this.dragEnd(cx); return; }
     const wz = this.m.zoom || 1, dx = (num(e.position?.x, d.at.x) - d.at.x) / wz, dy = (num(e.position?.y, d.at.y) - d.at.y) / wz;
     if (!this.moved && Math.hypot(dx, dy) <= DRAG_PX) return;
-    if (!this.moved) { this.moved = true; d.moving = true; this.setFollow(false, cx, "drag"); this.rehit(cx); this.redraw({ canvas: true }, cx); }
-    this.set({ x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z }, cx);
+    this.ahead = { x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z };
+    // (The drag's first step at once; LAG: the rest at most once a frame, the latest: pace.)
+    if (!this.moved) { this.moved = true; d.moving = true; this.setFollow(false, cx, "drag"); this.rehit(cx); this.redraw({ canvas: true, lines: true }, cx); this.flush(cx); return; }
+    this.pace(cx);
   }
   dragEnd(cx) {
     if (!this.drag) return;
+    // (The step kept for the frame's end first.)
+    if (this.ahead) this.flush(cx);
     const moved = this.drag.moving;
     this.drag = null;
     this.redraw({ canvas: true }, cx);
-    if (moved) { this.rehit(cx); this.settle(cx); }
+    // (LAG: a picture that came during the drag is taken now: main.js gestureOver.)
+    if (moved) { this.rehit(cx); this.settle(cx); this.m.gestureOver?.(cx); }
   }
   // A click (the release of a press that didn't move the view): the part pressed is picked, the empty canvas
   // clears the pick. (A click ends the press: its release may have come before the window's observers did.)
@@ -694,7 +775,13 @@ export class Canvas {
     // (The release of a press on what's over the canvas: that part's click, not the map's.)
     if (this.covers) { this.covers = false; return; }
     cx.stop_propagation();
-    if (this.drag) { this.drag = null; this.redraw({ canvas: true }, cx); }
+    if (this.drag) {
+      if (this.ahead) this.flush(cx);
+      const was = this.drag.moving;
+      this.drag = null;
+      this.redraw({ canvas: true }, cx);
+      if (was) this.m.gestureOver?.(cx);
+    }
     if (this.moved) { this.moved = false; return; }
     const hit = this.pressAt ? this.hit(this.pressAt) : null;
     if (hit?.click) this.m.pick(hit.item, cx, e);
