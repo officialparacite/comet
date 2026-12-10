@@ -199,6 +199,8 @@ export class Filters {
     if (m.canvas?.busy?.()) { this.goOn(cx); return; }
     const V = this.visible(m.pic, m.now(), m.T, true);
     if (this.going && this.going.find === g.find) { this.goOn(cx); return; }
+    // ((FW1) The pass's set may show other comets: follow takes the first of them at once when it does.)
+    m.canvas?.reaim?.();
     m.relayout(V);
     m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
   }
@@ -206,6 +208,8 @@ export class Filters {
   // redraws every mod.)
   changed(words, cx) {
     const m = this.m;
+    // ((FW1) Which comets show may change: follow takes the first of them at once when they do.)
+    m.canvas?.reaim?.();
     m.relayout();
     m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     if (words) m.say(words, cx);

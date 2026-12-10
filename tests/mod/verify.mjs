@@ -12430,5 +12430,166 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass(`(LM1) every setting shown at once: with the picture held back, ${checked} changes (trail style, trail fade, moving dots, places, which comets win, the ticks, every Try switch, from the settings window; the Look menu's switches, fade and a preset) each drawn again within one frame, comet-core never asked for its settings again (comet.settings.at carries its answer); nothing changed by itself before`);
 }
 
+// ---- (FW1) follow with the comet count: follow only ever follows a comet drawn on the map now, the first of those by
+// ---- the rank the count uses, and re-aims at once when the count, the rank, the search or the kinds change which show ----
+// The owner (Dec 10 2026, ~19:30): "I think follow does not work properly when I set different comet counts". FAM with
+// cargo the busiest, then rustc, nvim, claude, mdworker; the most recently active the other way round (nvim first).
+// Each check failed on 9dc9fa7 where it says "(9dc9fa7: ...)". (FW1_SOFT=1: every check run, the failing ones listed.)
+{
+  const bad = [], ok = (c, what) => { if (c) return; if (process.env.FW1_SOFT) { bad.push(what); return; } assert.fail(what); };
+  let seq = FAM.seq, at = FAM.at;
+  const BUSY = { cargo: 40, rustc: 30, nvim: 20, claude: 10, mdworker: 5 }, RECENT = { nvim: 50, claude: 60, mdworker: 70, rustc: 80, cargo: 90 };
+  // A picture: each one's busyness, and its last touch RECENCY ms before the picture's time (on the file it's on).
+  const series = ({ busy = BUSY, recent = RECENT, edit } = {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; p.at = at; const P = n => p.procs.find(x => x.name === n);
+    for (const [n, v] of Object.entries(busy)) { const pr = P(n); pr.last30.read[pr.last30.read.length - 1] = v; }
+    for (const [n, ms] of Object.entries(recent)) { const pr = P(n); pr.trail.push([pr.at, at - ms]); }
+    edit?.(p, P); return p; };
+  const w = await world({ pics: [series()] });
+  await w.frame(600);
+  const m = w.monitor(), cv = m.canvas, V = w.mod.view, ev = f => S.call(w.root, "event", f);
+  const push = async (o, ms = 0) => { if (ms) await w.frame(ms); at += Math.max(ms, 100); w.core.push(series(o)); await w.frame(); return w.frame(10); };
+  const cOf = id => m.L.circles.find(c => c.id === id), idOf = n => m.L.circles.find(c => c.pr?.name === n)?.id, nameOf = id => cOf(id)?.pr?.name ?? id;
+  const live = () => m.L.circles.filter(c => !c.dim && c.running);
+  const first = () => { const l = live(); return l.length ? V.ranked(l.map(c => c.pr), m.filters.settings.rank)[0].id : null; };
+  const names = () => live().map(c => c.pr.name).join(", ");
+  // (Following the count's first: drawn now, not a dim head, the first of those shown by the count's rank.)
+  const follows = (n, what) => ok(cv.aim === idOf(n) && cOf(cv.aim) && !cOf(cv.aim).dim && cv.aim === first(), `${what}: follows ${n}, the first shown by ${m.filters.settings.rank} (follows ${nameOf(cv.aim)}; shown ${names()})`);
+  const setCount = n => ev(cx => { m.filters.count = n; m.filters.changed(null, cx); });
+  const rank = async r => { w.core.settings.rank = r; S.setShared("comet.settings.at", Date.now() + 1); await w.frame(); await w.frame(10); assert.equal(m.filters.settings.rank, r, `(rank ${r})`); };
+  const W = () => cv.w - cv.inspCut(), scr = (c, v = cv.v) => ({ x: (c.x - v.x) * v.z, y: (c.y - v.y) * v.z });
+  const mid = c => near(scr(c).x, W() / 2, 1) && near(scr(c).y, cv.h / 2, 1);
+  const hint = () => text(w.byId("hint-text"));
+  // (Follow turned off and on: the first now, no lead kept from before.)
+  const refollow = async () => { ev(cx => cv.setFollow(false, cx)); ev(cx => cv.setFollow(true, cx)); await w.frame(100); };
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } }); await w.frame(700);
+  assert(cv.followOn, "(following)");
+  follows("cargo", "busiest, every comet");
+  // 1. The counts 5, 3, 1 and all, busiest: cargo, the count's first, each time (no picture needed); a picture on keeps it.
+  for (const n of [5, 3, 1, null]) {
+    setCount(n); await w.frame();
+    ok(m.L.circles.filter(c => !c.dim).length <= (n ?? Infinity) + 0, `(count ${n}: at most ${n} drawn)`);
+    follows("cargo", `count ${n ?? "all"}, busiest`);
+    await push(); follows("cargo", `count ${n ?? "all"}, busiest, a picture on`);
+  }
+  // 2. "Which comets win" the most recent: the first of those shown by it, at once, whatever the count (every comet shown
+  // the same: the rank changed what first is). (9dc9fa7: cargo kept 3 s, every comet shown.)
+  await rank("recent");
+  follows("nvim", "the rank turned to the most recent, every comet");
+  await refollow();
+  ok(hint().startsWith("Follow: the view keeps the picked comet, else the most recently active shown, in view"), `F's words say which (${hint()})`);
+  for (const n of [5, 3, 1, null]) { setCount(n); await w.frame(); follows("nvim", `count ${n ?? "all"}, most recent`); await push(); follows("nvim", `count ${n ?? "all"}, most recent, a picture on`); }
+  setCount(3); await w.frame();
+  await rank("busiest");
+  follows("cargo", "count 3, the rank back to the busiest");
+  setCount(null); await w.frame(); await push();
+  // 3. The count lowered while another leads: the count's own first at once (9dc9fa7: cargo kept, as rustc had led < 3 s).
+  await push({ busy: { ...BUSY, rustc: 90 } });
+  ok(cv.aim === idOf("cargo"), `rustc busier, every comet shown: cargo still followed for now (${nameOf(cv.aim)})`);
+  // (A change that leaves the same comets shown keeps the rule: the whole space, a count of 20 with fewer drawn.)
+  ev(cx => m.filters.toggleWhole(cx)); await w.frame();
+  ev(cx => { m.filters.count = 20; m.filters.changed(null, cx); }); await w.frame();
+  ok(cv.aim === idOf("cargo"), `the whole space and a count of 20, the same comets shown: cargo still followed for now (${nameOf(cv.aim)})`);
+  ev(cx => m.filters.toggleWhole(cx)); setCount(null); await w.frame();
+  setCount(3); await w.frame();
+  follows("rustc", "count 3 while rustc leads");
+  // (Count 3, cargo the first again, rustc kept for now: the whole space, the same comets shown (their dim heads too),
+  // keeps rustc.)
+  await push();
+  ok(cv.aim === idOf("rustc") && m.L.circles.some(c => c.dim && c.running), `(count 3, cargo the first again: rustc kept for now, a dim head drawn: ${nameOf(cv.aim)})`);
+  ev(cx => m.filters.toggleWhole(cx)); await w.frame();
+  ok(cv.aim === idOf("rustc"), `count 3, the whole space: the same comets shown, rustc kept for now (${nameOf(cv.aim)})`);
+  ev(cx => m.filters.toggleWhole(cx)); await w.frame();
+  await push({ busy: { ...BUSY, rustc: 90 } });
+  // (Count 1: rustc alone; cargo, where it came from, a dim head, never followed.)
+  setCount(1); await w.frame();
+  ok(cOf(idOf("cargo"))?.dim === true, "(count 1: cargo a dim head)");
+  follows("rustc", "count 1, rustc the first");
+  // (A picture where cargo is the first again: the count shows cargo alone, followed at once.)
+  await push(); follows("cargo", "count 1, cargo the first again");
+  setCount(null); await w.frame(); await push();
+  follows("cargo", "every comet again");
+  // 4. The search and a kind chip: one hiding the followed comet, at once the first of those left; one keeping it while
+  // another leads, at once that one (9dc9fa7: kept 3 s).
+  ev(cx => m.filters.setText("nvim|claude", cx)); await w.frame();
+  follows("nvim", "the search 'nvim|claude' hides cargo");
+  ev(cx => m.filters.escape(cx)); await w.frame();
+  follows("cargo", "the search cleared");
+  await push({ busy: { ...BUSY, rustc: 90 } });
+  ok(cv.aim === idOf("cargo"), `(rustc busier: cargo kept for now: ${nameOf(cv.aim)})`);
+  ev(cx => m.filters.setText("rustc|cargo", cx)); await w.frame();
+  follows("rustc", "the search 'rustc|cargo' while rustc leads");
+  ev(cx => m.filters.escape(cx)); await w.frame(); await push(); await refollow();
+  follows("cargo", "(the search cleared, cargo the first)");
+  ev(cx => m.filters.chip("new", false, cx)); await w.frame();
+  ok(!live().some(c => c.pr.name === "cargo"), `(new files alone: cargo hidden: ${names()})`);
+  follows("rustc", "the kind chip 'new' alone hides cargo");
+  ev(cx => m.filters.chip("new", false, cx)); await w.frame(); await push();
+  follows("cargo", "(every kind again)");
+  await push({ busy: { ...BUSY, rustc: 90 } });
+  ev(cx => m.filters.chip("read", false, cx)); await w.frame();
+  ok(live().some(c => c.pr.name === "cargo") && live().length < 6, `(read alone: cargo still shown, fewer: ${names()})`);
+  follows("rustc", "the kind chip 'read' alone while rustc leads");
+  ev(cx => m.filters.chip("read", false, cx)); await w.frame(); await push(); await refollow();
+  // (Tracking kiro's terminal while rustc leads: nvim, claude and mdworker hidden, rustc at once.)
+  await push({ busy: { ...BUSY, rustc: 90 } });
+  ok(cv.aim === idOf("cargo"), `(rustc busier: cargo kept for now: ${nameOf(cv.aim)})`);
+  S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro", at: 5 }); await w.frame(); await w.frame(10);
+  ok(!live().some(c => c.pr.name === "nvim"), `(tracking &1: nvim hidden: ${names()})`);
+  follows("rustc", "tracking &1 while rustc leads");
+  S.setShared("comet.track", null); await w.frame(); await w.frame(10); await push(); await push();
+  // 5. None shown: follow rests, says so on the hint line (and on the crosshair's), and goes on when one shows.
+  // (9dc9fa7: no words.)
+  ev(cx => m.filters.setText("zzzz", cx)); await w.frame();
+  ok(live().length === 0 && cv.followOn && cv.aim == null && cv.resting === true, "the search shows no comet: follow on, resting");
+  ok(hint().startsWith("Follow waits: no running comet shows on the map"), `said on the hint line (${hint()})`);
+  await w.hover("top-follow");
+  ok(hint().startsWith("Follow is on, waiting: no running comet shows"), `the crosshair says so (${hint()})`);
+  await w.hover("top-follow", false);
+  ev(cx => cv.setFollow(false, cx)); ev(cx => cv.setFollow(true, cx)); await w.frame();
+  ok(hint().startsWith("Follow waits"), `F with none shown: it waits, said (${hint()})`);
+  ev(cx => m.filters.setText("nvim", cx)); await w.frame();
+  ok(cv.resting === false && !hint().startsWith("Follow waits"), `one shows: going on, the words gone (${hint()})`);
+  follows("nvim", "the search 'nvim': going on with it");
+  ev(cx => m.filters.escape(cx)); await w.frame(); await push();
+  follows("cargo", "(every comet again)");
+  // 6. Two taking turns as the most recent: the one followed, no longer the first, is let go after FOLLOW_LEAD_MS
+  // whichever leads meanwhile (9dc9fa7: each turn started the lead's 3 s again, cargo followed for ever).
+  await rank("recent");
+  await push({ recent: { ...RECENT, cargo: 10 } }); await refollow();
+  follows("cargo", "(cargo the most recent)");
+  let gone = null;
+  for (let i = 0; i < 9; i++) {
+    const who = i % 2 ? "nvim" : "claude";
+    await push({ recent: { nvim: who === "nvim" ? 5 : 300, claude: who === "claude" ? 5 : 300, mdworker: 400, rustc: 400, cargo: 500 + 600 * i } }, 500);
+    if (gone === null && cv.aim !== idOf("cargo")) gone = { i, aim: nameOf(cv.aim), first: nameOf(first()) };
+  }
+  ok(gone !== null && gone.i >= 4 && gone.i <= 6 && gone.aim === gone.first, `nvim and claude taking turns: cargo let go ~3 s on, for the first then (${JSON.stringify(gone)})`);
+  await rank("busiest"); await push(); await refollow();
+  follows("cargo", "(busiest again)");
+  // 7. A glide going on for a comet the count hides: it turns to the one followed now, even one near the middle, never
+  // ending on the hidden one's place (9dc9fa7: the glide went on to cargo's old place, rustc left off the middle).
+  {
+    const c0 = cOf(idOf("cargo")), r0 = cOf(idOf("rustc")), dx = Math.abs(r0.x - c0.x), dy = Math.abs(r0.y - c0.y);
+    const z = Math.min(1, 0.15 * W() / Math.max(dx, 1), 0.15 * cv.h / Math.max(dy, 1));
+    // (The zoom first, settled (following, a zoom takes the comet's place at once), then cargo put at 90% across.)
+    await setView(w, { ...cv.v, z }); await w.frame(600);
+    const zNow = cv.v.z;
+    await setView(w, { x: c0.x - 0.9 * W() / zNow, y: c0.y - 0.5 * cv.h / zNow, z: zNow }); await w.frame(600);
+    await push();
+    ok(cv.glide && near(scr(cOf(idOf("cargo")), cv.goal()).x, W() / 2, 1) && !mid(cOf(idOf("cargo"))), "(a glide going to put cargo in the middle)");
+    const G = cv.goal(), rs = scr(cOf(idOf("rustc")), G);
+    ok(rs.x > W() * 0.25 && rs.x < W() * 0.75 && rs.y > cv.h * 0.25 && rs.y < cv.h * 0.75, `(rustc already in the middle half where the glide goes: ${JSON.stringify(rs)} at ${zNow.toFixed(2)})`);
+    await w.frame(48);
+    setCount(1); await push({ busy: { ...BUSY, rustc: 90 } });
+    follows("rustc", "count 1 mid-glide");
+    await w.frame(900);
+    ok(!cv.glide && mid(cOf(idOf("rustc"))), `the glide turned to rustc: in the middle at its end (${JSON.stringify(scr(cOf(idOf("rustc"))))}, the middle ${W() / 2}, ${cv.h / 2})`);
+    setCount(null); await w.frame(); await push();
+  }
+  noErrors(w);
+  if (bad.length) assert.fail(`${bad.length} failed:\n  ${bad.join("\n  ")}`);
+  pass("(FW1) follow with the comet count: the comet followed is always one drawn now (never a dim head or a hidden one), the first of those shown by the rank the count uses (the busiest or the most recently active), at counts 1, 3, 5 and all; at once when the count, the rank, the search or a kind chip change which comets show (lowered while another leads too); two taking turns as the first let the one followed go after 3 s; none shown, it rests, says so on the hint line and the crosshair, and goes on when one shows; a glide going for a comet hidden since turns to the one followed now");
+}
+
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
 console.log(`\n${passed} sections passed`);

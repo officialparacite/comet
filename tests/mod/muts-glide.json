@@ -32,8 +32,8 @@
  [
   "W5 a new target restarts the glide at rest (the speed lost)",
   "canvas.js",
-  "    this.glide = this.glide ? { ...this.glide, to: n } : { to: n, u: { x: 0, y: 0 }, at: Date.now() };",
-  "    this.glide = { to: n, u: { x: 0, y: 0 }, at: Date.now() };"
+  "    this.glide = this.glide ? { ...this.glide, to: n, for: null } : { to: n, u: { x: 0, y: 0 }, at: Date.now(), for: null };",
+  "    this.glide = { to: n, u: { x: 0, y: 0 }, at: Date.now(), for: null };"
  ],
  [
   "W6 the first step comes at once (0 ms, nothing to move)",

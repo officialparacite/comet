@@ -56,6 +56,8 @@ export const EDIT = 'p=$1; case $p in "~"/*) p=$HOME/${p#"~/"};; "\\$TMPDIR"/*) 
 // The keys the hint line lists while the pointer is on nothing (keys.js holds them all), the layout's.
 export const KEYS = barKeys("layout");
 export const NOTE_MS = 6000;
+// (FW1) The hint line's words while follow rests: no running comet shows on the map.
+export const FOLLOW_WAITS = "Follow waits";
 // `next` waits up to WAIT s for a newer picture (said on every call, so the timeout can't drift from it) and
 // answers within WAIT + 5 s (contract.md): Herdr stops the call after NEXT_TIMEOUT ms, the wait + 15 s.
 export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
@@ -312,7 +314,8 @@ export class Monitor {
     const style = this.filters.settings.trail_style === "dots" ? "dots" : "lines";
     if (JSON.stringify(this.filters.settings) === before && style === this.trailStyle) return;
     const relay = this.pic && ["box_life_s", "places", "rank"].some(k => JSON.parse(before)[k] !== this.filters.settings[k]);
-    if (relay) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    // ((FW1) The rank, the box life and the places decide which comets show: follow takes the first of them at once.)
+    if (relay) { this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
     if (style !== this.trailStyle) { this.trailStyle = style; this.canvas.redraw({ comets: true }, cx); }
     if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);
   }
@@ -858,8 +861,17 @@ export class Monitor {
   followSaid(on, why, cx) {
     this.followShown(cx);
     const k = this.k("follow");
-    this.say(on ? `Follow: the view keeps the picked comet, else the busiest, in view (${k}, a drag or a scroll stops it)`
+    this.say(on ? `Follow: the view keeps the picked comet, else the ${this.followFirst()} shown, in view (${k}, a drag or a scroll stops it)`
       : why ? `Follow is off: you moved the map (${k} follows again)` : `Follow is off (${k} follows again)`, cx);
+  }
+  // (FW1) Which comet follow takes when none is picked: the first by the rank the comet count uses (the settings'
+  // "Which comets win").
+  followFirst() { return this.filters.settings.rank === "recent" ? "most recently active" : "busiest"; }
+  // (FW1) Follow resting (ON: no running comet shows on the map, the count, the search, the kinds or tracking hide them)
+  // or going on again: said on the hint line; its words go as soon as one shows.
+  followRests(on, cx) {
+    if (on) { this.say(`${FOLLOW_WAITS}: no running comet shows on the map \u00b7 it goes on when one does (the comet count, the search or the kinds show more)`, cx); return; }
+    if (this.note?.text?.startsWith(FOLLOW_WAITS)) { this.note = null; this.showHint(true); }
   }
   followShown(_cx) { this.top?.set_props({ key: this.pk }); }
   pick(it, cx, e) {
@@ -1169,8 +1181,10 @@ export class Monitor {
       case "insp": return this.inspShown() ? { text: "The Inspector shows: what's picked, or the space", click: "hide it (the map takes its room)", key: this.k("inspector") }
         : { text: "The Inspector is hidden: the map has its room", click: "show it", key: this.k("inspector") };
       // (A2c) Follow's crosshair.
-      case "follow": return this.canvas.followOn ? { text: "Follow is on: the view keeps the picked comet, else the busiest, in view, moving when it leaves the middle · a drag or a scroll stops it", click: "stop following", key: this.k("follow") }
-        : { text: "Follow: the view keeps the picked comet, else the busiest, in view, moving only when it leaves the middle", click: "follow", key: this.k("follow") };
+      // ((FW1) Resting: none shown to follow, said so.)
+      case "follow": return this.canvas.followOn ? { text: this.canvas.resting ? `Follow is on, waiting: no running comet shows on the map, it goes on when one does · a drag or a scroll stops it`
+        : `Follow is on: the view keeps the picked comet, else the ${this.followFirst()} shown, in view, moving when it leaves the middle · a drag or a scroll stops it`, click: "stop following", key: this.k("follow") }
+        : { text: `Follow: the view keeps the picked comet, else the ${this.followFirst()} shown, in view, moving only when it leaves the middle`, click: "follow", key: this.k("follow") };
       case "menu": return this.menuHint(it.i);
       // (Part B2) the filters' parts.
       case "find": case "kind": case "kindRow": case "whole": case "count": case "life": return this.filters.hint(it, space);
@@ -1845,7 +1859,7 @@ export class Monitor {
     if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
-    if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }
+    if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas.reaim(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }
     // ((LM1) Carrying comet-core's answer to the change ({at, answer}): taken at once, nothing asked; a bare time: asked.)
     const setRaw = shared(SETTINGS_AT) ?? null, setKey = JSON.stringify(setRaw);
     if (setKey !== this.settingsKey) {
