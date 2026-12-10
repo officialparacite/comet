@@ -628,7 +628,8 @@ export function layout(pic, o = {}) {
 // picture's render in Herdr's engine with a sort of 2,000 boxes in it.
 export function touchOrder(L) {
   const all = [...L.boxes, ...L.oboxes], keys = new Float64Array(all.length), out = new Array(all.length);
-  for (let i = 0; i < all.length; i++) keys[i] = Math.floor((1 - Math.max(0, Math.min(1, all[i].s ?? 0))) * 2147483648) * 2097152 + i;
+  // ((F3, review 7) A brightness that isn't a number counts as 0: a NaN key would leave a hole in the order, read in render.)
+  for (let i = 0; i < all.length; i++) { const s = all[i].s; keys[i] = Math.floor((1 - Math.max(0, Math.min(1, Number.isFinite(s) ? s : 0))) * 2147483648) * 2097152 + i; }
   keys.sort();
   for (let k = 0; k < keys.length; k++) out[k] = all[keys[k] % 2097152];
   return out;

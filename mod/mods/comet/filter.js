@@ -178,6 +178,9 @@ export class Filters {
     const g = this.going, m = this.m;
     if (!g || m.closed || !m.pic) return;
     if (m.offScreen()) return;
+    // ((F3, review 7) A gesture going on (a drag, a wheel, the Inspector's edge): the pass waits for its end, these waits
+    // not counted among its GO_ON_PASSES, so its end never lays the map out between two steps of the view.)
+    if (m.canvas?.busy?.()) { this.goOn(cx); return; }
     const V = this.visible(m.pic, m.now(), m.T, true);
     if (this.going && this.going.find === g.find) { this.goOn(cx); return; }
     m.relayout(V);

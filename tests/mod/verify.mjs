@@ -9876,4 +9876,49 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(F3) the approved changes: a docked pane off screen about 25 s stops recording its space (close), kept while watched all the time, while another pane on screen or the mark shows it; back on screen opened again, the hint line saying since when; ⤢ in a pane marks its space first; a tracked terminal kept while a view shows its space after the mark moves, gone once none does");
 }
 
+// ---- (F3) review 7's small ones: a brightness that isn't a number can't leave a hole in the touch order (read in render);
+// ---- a drag whose copy went off screen before its release ends at the held picture's timer; a search pass waits for a
+// ---- gesture's end, those waits not counted among its passes ----
+{
+  const { touchOrder } = await import(pathToFileURL(join(MOD, "layout.js")).href);
+  const o = touchOrder({ boxes: [{ id: "a", s: 0.5 }, { id: "b", s: NaN }, { id: "c", s: "x" }, { id: "d", s: 1 }], oboxes: [{ id: "e" }] });
+  assert(o.length === 5 && o.every(x => x && x.id) && o[0].id === "d", `the touch order whole with a NaN or text brightness (${o.map(x => x?.id)})`);
+  // A drag of the map in a pane whose tab a key hid before the release: the picture that came waits, then the drag ends.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1240, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const m = w.monitor(), cv = m.canvas;
+  await w.frame();
+  let empty = null;
+  for (let y = 40; !empty && y < cv.h - 80; y += 9) for (let x = 40; !empty && x < cv.w - 300; x += 9) if (!w.topAt({ x, y })) empty = { x, y };
+  w.fire(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(empty) });
+  await w.frame();
+  w.fire(w.canvasNode(), "on_window_mouse_move", w.canvasEvent({ x: empty.x + 40, y: empty.y + 30 }, { pressed_button: "left" }));
+  await w.frame(20);
+  assert(cv.dragging(), "(a drag of the map going on)");
+  const L0 = m.L;
+  S.call(w.root, "event", cx => m.take(newerOf(JSON.parse(JSON.stringify(FAM))), cx));
+  await w.frame();
+  assert(m.held && m.L === L0, "(the picture that came waits)");
+  w.h.spaces = [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+  await w.frame(350);
+  assert(!cv.drag && !cv.dragging() && !m.held && m.L !== L0, "off screen before the release: the drag ends at the held picture's timer, the picture taken");
+  noErrors(w);
+  // A search pass going on: during a gesture its ticks wait, uncounted; at the gesture's end it goes on.
+  const w2 = await world({ pics: [FAM], claim: false }), m2 = w2.monitor(), F = m2.filters;
+  await w2.frame();
+  let runs = 0;
+  const vis = F.visible.bind(F);
+  F.visible = (...a) => { if (a[3]) runs++; return vis(...a); };
+  F.going = { find: F.good, space: m2.space?.id ?? null, passes: 7 };
+  m2.canvas.stepAt = Date.now();
+  S.call(w2.root, "event", cx => F.goOn(cx));
+  await w2.frame(120);
+  assert(runs === 0 && F.going?.passes === 7, `a wheel step 120 ms ago: the pass waits, uncounted (${runs} ticks run, ${F.going?.passes} passes)`);
+  await w2.frame(400);
+  assert(runs >= 1, `the gesture over: it goes on (${runs})`);
+  noErrors(w2);
+  pass("(F3) review 7's small ones: the touch order whole with a brightness that isn't a number; a drag whose pane went off screen before its release ends at the held picture's timer and the picture is taken; a search pass's ticks wait during a gesture, uncounted, and go on after it");
+}
+
 console.log(`\n${passed} sections passed`);

@@ -436,6 +436,13 @@ export class Monitor {
     const h = this.held;
     if (!h || this.closed) return;
     if (h.gen !== this.gen) { this.held = null; return; }
+    // ((F3, review 7) A drag of the map or of the Inspector's edge whose copy went off screen before its release (a key
+    // hid its tab while the button was held): no release will come, so it ends here; its end takes the picture.)
+    if (this.canvas.busy() && this.offScreen() && (this.canvas.dragging() || this.edge)) {
+      if (this.edge) this.edgeUp(cx);
+      if (this.canvas.drag) this.canvas.dragEnd(cx);
+      if (this.held !== h) return;
+    }
     if (this.canvas.busy()) { this.holdOn(cx); return; }
     this.held = null;
     try { this.take(h.pic, cx); } catch (err) {
