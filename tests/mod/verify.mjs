@@ -2195,7 +2195,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert(g && opv(g, "path").kind === "stroke" && near(path.w, 2.2, 1e-9) && opv(g, "path").dash.length === 2, `${z}: one dashed path`);
     assert(near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], p, 1e-6), `${z}: dots ${p} px apart (${path.dash[0] + path.dash[1]})`);
     assert.equal(g.ops.find(o => o[0] === "path")[2], "#1d3026");
-    const moves = path.calls.filter(k => k[0] === "move_to"), ys = moves.map(k => k[2]);
+    // ((LAG) The path is built for its first dot at the element's top left, and the element placed at that dot's spot:
+    // its rows and dots in the canvas's px are the path's plus the element's place.)
+    const gx = opv(g, "left") ?? 0, gy = opv(g, "top") ?? 0;
+    const moves = path.calls.filter(k => k[0] === "move_to").map(k => [k[0], k[1] + gx, k[2] + gy]), ys = moves.map(k => k[2]);
     assert(ys.every((y, i) => !i || near(y - ys[i - 1], p, 1e-6)) && ys[0] >= -1e-9 && ys[0] < p && ys.at(-1) >= cv.h - p, `${z}: rows ${p} px apart over the canvas`);
     // On the canvas's spots: a dot at layout point k s, for whole k.
     const lx = cv.v.x + (moves[0][1] + 1.1) / cv.v.z, ly = cv.v.y + ys[0] / cv.v.z;
@@ -2221,7 +2224,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // each from the left edge to past the right one.
   for (const v of [{ x: -5000, y: -3000, z: 0.1 }, { x: 37, y: 11, z: 4 }, { x: 20000, y: 9000, z: 0.5 }, { x: -200, y: 400, z: 1.7 }]) {
     await setView(w, v);
-    const g = gridOf(), path = opv(g, "path"), p = path.dash[0] + path.dash[1], moves = path.calls.filter(k => k[0] === "move_to"), lines = path.calls.filter(k => k[0] === "line_to");
+    const g = gridOf(), path = opv(g, "path"), p = path.dash[0] + path.dash[1], gx = opv(g, "left") ?? 0, gy = opv(g, "top") ?? 0, at = k => [k[0], k[1] + gx, k[2] + gy];
+    const moves = path.calls.filter(k => k[0] === "move_to").map(at), lines = path.calls.filter(k => k[0] === "line_to").map(at);
     assert(moves.length && moves[0][2] < p && moves.at(-1)[2] >= cv.h - p && moves.every(k => k[1] <= p) && lines.every(k => k[1] >= cv.w), `${JSON.stringify(cv.v)}: the dots over the whole canvas`);
     // (Each row a whole number of dots: its dashes start at its first dot.)
     assert(lines.every((k, i) => near(((k[1] - moves[i][1]) / p) % 1, 0, 1e-6) || near(((k[1] - moves[i][1]) / p) % 1, 1, 1e-6)), "rows of whole dots");
@@ -2506,7 +2510,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   P2.seq += 1;
   P2.procs.find(p => p.id === kiro.id).at = "src/d.rs";
   w.core.push(P2);
-  await w.frame();
+  // ((LAG) A wheel step just came: the picture waits until HOLD_MS after it, as the wheel may go on.)
+  await w.frame(w.mod.canvas.HOLD_MS);
   const el = w.byId(kiro.id);
   assert(el.ops.filter(o => o[0] === "spring").length === 2 && !near(opv(el, "top"), oldTop), "a new picture: it glides to its new file");
   // Kept as the copy ends; a copy that starts for the space draws it as it was left.
@@ -4839,7 +4844,8 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert(hot && sub(w.byId("strip")).some(n => near(opv(n, "left"), hot.x - 5 * U2) && near(opv(n, "top"), hot.y - 5 * U2)), `${hot?.path}: its glow`);
   // A new picture: the strip's half drawn again with it.
   w.core.push({ ...P, seq: P.seq + 50 });
-  await w.frame();
+  // ((LAG) The view's last step, a wheel's, just came: the picture waits HOLD_MS for the wheel to end.)
+  await w.frame(w.mod.canvas.HOLD_MS);
   assert(w.rendered.map(v => v.constructor.name).includes("TiesPart"), `a picture redraws the strip's ties: ${w.rendered.map(v => v.constructor.name)}`);
   // The ties solid (the owner, Dec 10: no dotted trails), in their colors; no round dots on the strip's boxes.
   const tieLines = ["strip-ties", "map-ties"].flatMap(id => sub(w.byId(id)).filter(n => n.kind === "path"));

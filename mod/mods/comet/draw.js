@@ -43,9 +43,16 @@ const inR = (V, x, y, w, h) => { const r = V.region; return !r || (x + w >= r.x0
 // Every box's colors, worked out once a layout (not in each draw): its fill and line close in, and its tile far
 // out (a plain colored box as bright as the touch is recent); a folded field's tint far out. The same colors
 // recur (untouched files, files at rest), so each mix is kept.
-const MIXES = new Map();
-const mixed = (a, b, t) => { const k = `${a}${b}${t}`; let c = MIXES.get(k);
-  if (c === undefined) { if (MIXES.size > 4096) MIXES.clear(); c = mix(a, b, t); MIXES.set(k, c); } return c; };
+// (LAG) Each color's channels parsed once (RGB: a few dozen colors, the palette's, the tiles', red; bounded), and a
+// mix worked out from them exactly as look.js mix() does (the same rounding): a cache of the mixes themselves, keyed by
+// a box's own t (its brightness), took new keys with every picture and was cleared every picture on a big map.
+const RGB = new Map(), RGB_KEPT = 256, HEX2 = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+const rgb = c => { let v = RGB.get(c); if (v === undefined) { if (RGB.size >= RGB_KEPT) RGB.clear(); v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); RGB.set(c, v); } return v; };
+const hex2 = v => v >= 0 && v <= 255 ? HEX2[v] : v.toString(16).padStart(2, "0");
+const mixed = (a, b, t) => { const p = rgb(a), q = rgb(b);
+  return "#" + hex2(Math.round(p[0] + (q[0] - p[0]) * t)) + hex2(Math.round(p[1] + (q[1] - p[1]) * t)) + hex2(Math.round(p[2] + (q[2] - p[2]) * t)); };
+// (LAG) The module's caches' sizes (the checks read them).
+export const kept = () => ({ colors: RGB.size, letters: LETTERS.size, tails: TAILS.size });
 export function paint(L) {
   if (!L || L.painted) return L;
   for (const list of [L.boxes, L.oboxes]) for (const b of list) {

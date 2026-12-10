@@ -31,7 +31,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById } from "./words.js";
 import { mapContent, circlesContent, tailsContent, notice, topBar, hintLine, inspector, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listFits, listRowY, listDotX, headQ } from "./draw.js";
-import { Canvas, KMIN } from "./canvas.js";
+import { Canvas, KMIN, HOLD_MS } from "./canvas.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -363,6 +363,16 @@ export class Monitor {
   // counts from 1: its pictures are taken all the same, and asked after).
   // Laid out before anything changes, so one that can't be drawn changes nothing.
   take(pic, cx) {
+    // (LAG) While a drag, a wheel or a pinch of the map goes on, a new picture waits (the newest kept, asked after all
+    // the same) and is taken when it ends (gestureOver): laying a picture out and its first draw (~50 ms on a
+    // 2,000-file map in Herdr's engine) never land between two steps of the view.
+    if (this.pic && this.canvas.busy()) {
+      this.held = { pic, gen: this.gen };
+      if (Number.isFinite(Number(pic.seq))) this.seq = Number(pic.seq);
+      this.holdOn(cx);
+      return;
+    }
+    this.held = null;
     for (const k of ["files", "outside", "procs", "alerts"]) if (!Array.isArray(pic[k])) pic[k] = [];
     const at = Number(pic.at), got = Date.now();
     const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);
@@ -392,6 +402,25 @@ export class Monitor {
     this.nav.checkOpen(pic, cx);
     this.nav.took(L, cx);
     this.refresh({ top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== bar, map: true, insp: true, hint: true }, cx);
+  }
+  // (LAG) The picture kept during a gesture taken once it's over: at the drag's end (canvas.js dragEnd), or HOLD_MS after
+  // a wheel's or a pinch's last step (one timer at a time). One made for a space the copy no longer shows is let go.
+  holdOn(cx) {
+    if (this.holding || !cx?.timer) return;
+    this.holding = true;
+    cx.timer.after(HOLD_MS, cx => { this.holding = false; this.gestureOver(cx); });
+  }
+  gestureOver(cx) {
+    const h = this.held;
+    if (!h || this.closed) return;
+    if (h.gen !== this.gen) { this.held = null; return; }
+    if (this.canvas.busy()) { this.holdOn(cx); return; }
+    this.held = null;
+    try { this.take(h.pic, cx); } catch (err) {
+      const why = shown(`${err?.message ?? err}`);
+      this.fail({ code: "undrawable", message: why }, cx);
+      if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
+    }
   }
   fail(a, cx) {
     // (What the map and the hint line say: the code, and the engine's words, which can change under one code.)
@@ -535,6 +564,8 @@ export class Monitor {
       this.fading = false;
       if (this.closed || !this.pic) return;
       if (hostWindow()?.visible === false || !this.nav.onScreen()) return;
+      // (LAG: not during a drag, a wheel or a pinch of the map: a second later.)
+      if (this.canvas.busy()) { this.keepFading(cx); return; }
       if (this.warm()) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
       else { this.refresh({ insp: true, hint: true }, cx); }
     });
@@ -990,6 +1021,7 @@ export class Monitor {
   offScreen() { return hostWindow()?.visible === false || !this.nav.onScreen(); }
   drawMap(cx, part) {
     this.canvas.twinkle(cx);
+    this.canvas.drawn(cx);
     const L = this.L;
     let body = null;
     // (No mark: only the dot grid.)
@@ -1001,7 +1033,7 @@ export class Monitor {
   drawWorld(_cx) {
     return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view() }) : div();
   }
-  drawLight(_cx) { return this.canvas.lightEl(); }
+  drawLight(cx) { this.canvas.drawn(cx); return this.canvas.lightEl(); }
   drawCircles(_cx) {
     return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() }) : div();
   }
