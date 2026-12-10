@@ -2,7 +2,8 @@
 # The tree map's draw (part FT: tree.js's layout, treedraw.js's rows and meters) timed in Herdr's own engine, as the
 # canvas probe times the boxes: about 2,000 files (tests/mod/pictures.mjs big({folders: 80, per: 25})) every file a
 # row (gray: the whole space) fitted, at the least zoom with names and at 100%, and the touched view; the scene's
-# busiest. One PROBE line per run: render = one build in render, init_builds = N builds in init, layout, visible.
+# busiest. One PROBE line per run: render = one build in render, init_builds = N builds in init, layout, visible;
+# (M1) relayout = the next picture a second on with the same rows (kept: its rows and places kept, lights anew).
 #   tests/probes/comet-tree/run.sh [runs per case]    (default 3)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

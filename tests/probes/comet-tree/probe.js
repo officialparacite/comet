@@ -10,7 +10,7 @@ import { View, div } from "gpui-kit";
 import { fitView, regionOf, detail, MARGIN, MIN_TEXT } from "./canvas.js";
 import { treeLayout } from "./tree.js";
 import { treeContent, treeMetersContent } from "./treedraw.js";
-import { visibleSet } from "./view.js";
+import { visibleSet, Health } from "./view.js";
 import { tries } from "./comets.js";
 import { NAME } from "./draw.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
@@ -24,8 +24,13 @@ export default class Probe extends View {
   init(_p, _cx) {
     const [parse, pic] = time(() => JSON.parse(TEXT));
     const now = pic.at;
-    const [vis, V] = time(() => visibleSet(pic, { now, whole: how === "gray" }));
+    const H = new Health();
+    const [vis, V] = time(() => visibleSet(pic, { now, whole: how === "gray", health: H }));
     const [lay, L] = time(() => treeLayout(pic, { now, nest: Infinity, visible: V, tries: tries(null), group: grouping === "group" }));
+    // ((M1) The next picture a second on, the same rows (its own objects, the ticks moved): the layout before given, its
+    // rows and places kept and only their lights worked out again (tree.js relight); "kept" says it was.)
+    const pic2 = JSON.parse(TEXT), V2 = visibleSet(pic2, { now: now + 1000, whole: how === "gray", health: H });
+    const [relay, L2] = time(() => treeLayout(pic2, { now: now + 1000, nest: Infinity, visible: V2, tries: tries(null), group: grouping === "group", before: L }));
     this.L = L;
     const fit = fitView(L, MAP_W, MAP_H), z = zoomName === "fit" ? fit.z : zoomName === "names" ? (MIN_TEXT + 1e-6) / NAME : Number(zoomName);
     const v = { x: zoomName === "fit" ? fit.x : 0, y: zoomName === "fit" ? fit.y : L.rows[Math.floor(L.rows.length / 2)]?.y ?? 0, z };
@@ -33,7 +38,7 @@ export default class Probe extends View {
     this.v = v;
     this.builds = [];
     for (let i = 0; i < N; i++) this.builds.push(time(() => [treeContent(L, { view: this.V }), treeMetersContent(L, { view: this.V })])[0]);
-    this.nums = { parse: round(parse), visible: round(vis), layout: round(lay), rows: L.rows.length };
+    this.nums = { parse: round(parse), visible: round(vis), layout: round(lay), relayout: round(relay), kept: L2.rows === L.rows, rows: L.rows.length };
   }
   render(_cx) {
     const [ms] = time(() => div().size_full().child(treeContent(this.L, { view: this.V })).child(treeMetersContent(this.L, { view: this.V })));

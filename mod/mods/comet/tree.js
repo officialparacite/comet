@@ -76,19 +76,20 @@ const lower = s => String(s).toLowerCase();
  * The layout L in tree mode for picture PIC (contract.md "the layout L in tree mode").
  * O: layout()'s options (width, now, nest, visible, tries, fade, root: unused, the tree shows the whole space) and
  *    open: key -> true | false (a folder's chevron: open or closed; absent: open above the nesting), group: whether
- *    numbered folders are grouped (absent: on).
+ *    numbered folders are grouped (absent: on), before: the layout before ((M1) its rows and places kept when the rows'
+ *    shape is the same: only their lights are worked out again).
  */
 export function treeLayout(pic, o = {}) {
   const V = o.visible ?? null, now = o.now ?? pic?.at ?? 0, T = o.tries ?? tries(null);
   const nest = Number.isFinite(o.nest) && o.nest >= 1 ? Math.floor(o.nest) : Infinity;
   const open = o.open instanceof Map ? o.open : new Map(Object.entries(o.open && typeof o.open === "object" ? o.open : {}));
   const group = o.group !== false;
-  const procs = (pic?.procs ?? []).filter(p => p && typeof p.id === "string"), byId = new Map(procs.map(p => [p.id, p]));
+  let procs = (pic?.procs ?? []).filter(p => p && typeof p.id === "string"), byId = new Map(procs.map(p => [p.id, p]));
   const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(Boolean));
   const isSens = e => Boolean(e?.sensitive) || alerted.has(e?.path);
   const ownOut = V?.folded instanceof Set ? V.folded : new Set();
-  const drawn = V?.boxes instanceof Set ? V.boxes : null, lit = V?.lit instanceof Set ? V.lit : null;
-  const H = V?.ticks instanceof Map ? V.ticks : null, N = V?.next instanceof Map ? V.next : null, M = V?.most > 0 ? V.most : 1, held = V?.held instanceof Set ? V.held : new Set();
+  let drawn = V?.boxes instanceof Set ? V.boxes : null, lit = V?.lit instanceof Set ? V.lit : null;
+  let H = V?.ticks instanceof Map ? V.ticks : null, N = V?.next instanceof Map ? V.next : null, M = V?.most > 0 ? V.most : 1, held = V?.held instanceof Set ? V.held : new Set();
   const gray = Boolean(V?.gray);
 
   // ---- the entries that show: the picture's boxes (files, folded folders, outside places) V draws, own files left
@@ -110,6 +111,16 @@ export function treeLayout(pic, o = {}) {
   // Which shown paths are folders: the engine's folders and places (folded, or counted), and any path another lies under.
   // (An outside place with a count is a folder the engine grouped: DESIGN.md §3's outside grouping, N files in it.)
   const placeFolded = e => splitRoot(e.path)[0] !== "" && Number.isFinite(e.count) && e.count > 0;
+  // ((M1) The rows' shape: everything that decides which rows there are and where (the entries shown, as folders,
+  // folded and counted, the sensitive ones, which are alive while numbered folders are grouped, the whole space's
+  // folders, the nesting, the chevrons, the group switch, the space). The same as O.before's: its rows and places are
+  // kept and only their lights (who, what, ticks, meters, dead, gray, held) worked out again for this picture (FT's
+  // probe: a 2,000-file layout took 57-62 ms in Herdr's engine each picture, the rows the same at almost every one).)
+  const parts = [`${nest}\u0001${group ? 1 : 0}\u0001${gray ? 1 : 0}\u0001${JSON.stringify([...open])}\u0001${pic?.space?.name ?? ""}\u0001${pic?.space?.folder ?? ""}`];
+  for (const e of entries) parts.push(`${e.path}\u0001${e.folder ? 1 : 0}${e.folded ? 1 : 0}${isSens(e) ? 1 : 0}${group && H ? ((H.get(e.path) ?? 0) > 0 ? 1 : 0) : ""}\u0001${Number.isFinite(e.count) ? e.count : ""}`);
+  if (gray) for (const f of folders) parts.push(`\u0003${f}`);
+  const shape = parts.join("\u0002"), B = o.before;
+  if (B && B.mode === "tree" && B.shape === shape && typeof B.relight === "function") return B.relight(pic, { entries, H, N, M, held, lit, byId, now, T, fade: o.fade });
   const isDir = new Set(folders);
   for (const e of entries) if (e.folder || e.folded || placeFolded(e)) isDir.add(e.path);
   for (const e of entries) for (let q = upOf(e.path); q && q !== "~" && q !== "$TMPDIR" && !isDir.has(q); q = upOf(q)) isDir.add(q);
@@ -200,12 +211,12 @@ export function treeLayout(pic, o = {}) {
   }
 
   // ---- each row's state: who touched it last, what was done, its ticks and meter, dead or gray.
-  const byPath = new Map();
+  let byPath = new Map();
   for (const e of entries) byPath.set(e.path, e);
   for (const e of pic?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
   const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w; return b; };
-  const states = new Map();
+  let states = new Map();
   function stateOf(n) {
     // (What it stands for: its own entry and what's folded into it; a folder row's meter is its healthiest path's,
     // through every row below it: its own paths, then its rows' states, each worked out once.)
@@ -257,20 +268,26 @@ export function treeLayout(pic, o = {}) {
   const TX = PRISM_W + CABLE_ROOM, RX = TX + treeW;
   const rows = [], row = new Map(), rowOf = new Map();
   let y = PILLAR_PAD;
-  order.forEach((n, i) => {
-    if (n.depth === 0 && i > 0) y += ROOT_GAP;
-    const s = stateOf(n), x = TX + n.depth * INDENT;
+  // ((M1) A row's light: what changes with the ticks and the touches alone, worked out again for each picture (relight)
+  // while its place is kept.)
+  const lightOf = n => {
+    const s = stateOf(n);
     const ticks = H ? s.ticks : null, meter = H ? Math.min(1, s.ticks / M) : 0;
     const dead = Boolean(H) && n.members.length > 0 && s.ticks <= 0 && !s.sens;
     const grayRow = gray && !s.sens && (!s.lit || (H ? s.ticks <= 0 : !s.did));
+    return { by: grayRow || !s.lit ? null : s.by, color: grayRow || !s.lit ? null : (s.sens ? RED : s.color),
+      did: grayRow || !s.lit ? null : s.did, gone: s.best?.gone ?? null, sens: s.sens, ticks, meter: grayRow ? 0 : meter, goal: grayRow || !H || s.ticks <= 0 ? 0 : Math.min(meter, s.next / M), dead, gray: grayRow,
+      held: s.held, unlit: !s.lit, last: s.last };
+  };
+  order.forEach((n, i) => {
+    if (n.depth === 0 && i > 0) y += ROOT_GAP;
+    const x = TX + n.depth * INDENT;
     const isOpen = n.kind === "dir" ? !n.group && opened(n.key, n.depth) : undefined;
     const folded = n.inside;
     const r = {
       id: `row:${n.key}`, key: n.key, path: n.group ? null : n.rel ? n.key : n.root, root: n.root, depth: n.depth, kind: n.kind, name: shown(n),
       open: isOpen, canOpen: n.kind === "dir" && !n.group && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,
-      members: n.members, by: grayRow || !s.lit ? null : s.by, color: grayRow || !s.lit ? null : (s.sens ? RED : s.color),
-      did: grayRow || !s.lit ? null : s.did, gone: s.best?.gone ?? null, sens: s.sens, ticks, meter: grayRow ? 0 : meter, goal: grayRow || !H || s.ticks <= 0 ? 0 : Math.min(meter, s.next / M), dead, gray: grayRow,
-      held: s.held, unlit: !s.lit, last: s.last, bold: n.depth === 0, engine: engineFolded.has(n.key),
+      members: n.members, ...lightOf(n), bold: n.depth === 0, engine: engineFolded.has(n.key),
       parent: n.depth === 0 ? null : n.parent ?? parentKey(n), x, y, w: RX - x, h: ROW_H,
       inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: n.depth === 0 ? null : TX + (n.depth - 1) * INDENT + GUIDE_IN,
     };
@@ -297,10 +314,22 @@ export function treeLayout(pic, o = {}) {
     const [root] = splitRoot(p);
     return row.get(root) ?? null;
   };
-  return {
+  const L = {
     mode: "tree", rows, row, rowOf, prism, pillar, tree: { x: TX, w: treeW, right: RX },
     w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rows, byPath: new Map(rows.filter(r => r.path !== null).map(r => [r.path, r])),
     more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, root: "", missing: false, nest,
-    where, tries: T, fade: o.fade, now, group,
+    where, tries: T, fade: o.fade, now, group, shape,
   };
+  // ((M1) The next picture with the same shape: the rows (the same objects, their places, names and cuts kept) take
+  // their lights from it, L's per-picture fields its; a new L, its circles the flow's to fill.)
+  L.relight = (pic2, x) => {
+    ({ H, N, M, held, lit, byId } = x);
+    byPath = new Map();
+    for (const e of x.entries) byPath.set(e.path, e);
+    for (const e of pic2?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
+    states = new Map();
+    for (let i = 0; i < rows.length; i++) Object.assign(rows[i], lightOf(order[i]));
+    return { ...L, circles: [], comets: undefined, seq: pic2?.seq, at: pic2?.at, now: x.now, tries: x.T, fade: x.fade };
+  };
+  return L;
 }

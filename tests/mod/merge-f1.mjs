@@ -29,7 +29,7 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   const w = await treeWorld(), m = w.monitor();
   assert.equal(m.L.mode, "tree", "tree mode");
   const seen = [], take = m.take.bind(m);
-  m.take = (pic, cx) => { const r = take(pic, cx); seen.push({ mode: m.L?.mode, flowL: m.flow?.L === m.L, cables: m.flow?.cables?.length ?? 0, circles: m.L?.circles?.length ?? 0 }); return r; };
+  m.take = (pic, cx) => { const r = take(pic, cx); seen.push({ mode: m.L?.mode, flowL: m.flow?.L === m.L, cables: m.flow?.cables?.length ?? 0, circles: m.L?.circles?.length ?? 0, ticked: m.L?.rows?.filter(r => r.ticks > 0).length ?? 0 }); return r; };
   const next = lastPic();
   next.seq += 1;
   w.core.push(next);
@@ -37,9 +37,14 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   assert(seen.length >= 1, "the new picture taken");
   assert.equal(seen[0].mode, "tree", "a new picture laid out as the tree by take() itself, not as boxes until the next relayout");
   assert(seen[0].flowL && seen[0].cables > 0 && seen[0].circles === seen[0].cables, `the flow took that layout: its cables and heads (${JSON.stringify(seen[0])})`);
+  assert(seen[0].ticked > 0, "laid out with the visible set (its rows' ticks)");
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
   await w.frame();
   assert(m.L.mode === "tree" && m.flow.L === m.L && m.L.circles.length === m.flow.cables.length, "relayout(): the tree, then the flow");
+  const rows0 = m.L.rows, L0 = m.L;
+  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
+  await w.frame();
+  assert(m.L !== L0 && m.L.rows === rows0 && m.L.circles.length === m.flow.cables.length && m.flow.L === m.L, "a relayout with the same rows keeps them (the layout before given), the flow's heads on the new L");
   assert(m.L.comets.length > m.L.circles.length && m.D.procs.length === m.L.comets.length, `the process Inspector lists every shown process, cable or not (${m.D.procs.length} rows, ${m.L.circles.length} heads)`);
   noErrors(w);
   pass(`FF's flowTake after the tree's layout in take() and relayout(): ${seen[0].cables} cables and heads; the process Inspector lists all ${m.D.procs.length} shown processes`);
@@ -172,6 +177,41 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   assert(near(g.g.rx, r1, 0.02), "Fit holds it by that edge (gridAt's rx)");
   noErrors(w);
   pass("the defaults: a folder row's click anywhere on it opens or closes it, a file row's click picks it; process names in their colour; heads without name pills; a dragged Inspector kept by its edge facing the tree");
+}
+
+// ---- the tree's cost: a picture whose rows are the same keeps the rows and their places (tree.js shape, relight), its
+// lights exactly a fresh layout's; a changed shape lays out afresh --------------------------------------------------
+{
+  const { treeLayout } = mod.tree, { visibleSet, Health } = mod.view, { tries } = mod.comets;
+  const strip = L => L.rows.map(({ cut: _c, ...r }) => r);
+  for (const [whole, group] of [[false, true], [true, true], [true, false], [false, false]]) {
+    const Hw = new Health(), Hc = new Health();
+    let warm = null, kept = 0, fresh = 0;
+    const steps = [...scene.map(p => [p, p.at]), [scene[scene.length - 1], scene[scene.length - 1].at + 1000], [scene[scene.length - 1], scene[scene.length - 1].at + 2500]];
+    for (const [p, now] of steps) {
+      const pw = JSON.parse(JSON.stringify(p)), pc = JSON.parse(JSON.stringify(p));
+      const o = V => ({ now, nest: 3, visible: V, group, tries: tries(null), open: { src: true } });
+      const Lw = treeLayout(pw, { ...o(visibleSet(pw, { now, whole, health: Hw })), before: warm });
+      const Lc = treeLayout(pc, o(visibleSet(pc, { now, whole, health: Hc })));
+      if (warm && Lw.rows === warm.rows) kept++; else fresh++;
+      assert.deepEqual(strip(Lw), strip(Lc), `whole ${whole}, group ${group}, at ${now}: the kept rows' lights as a fresh layout's`);
+      assert(Lw.prism.y === Lc.prism.y && Lw.w === Lc.w && Lw.h === Lc.h && Lw.seq === pw.seq && Lw.now === now && Lw.circles.length === 0, "its pillars, bounds and own fields this picture's");
+      warm = Lw;
+    }
+    assert(kept >= 1 && fresh >= 1, `rows kept at some pictures (${kept}), laid out afresh at others (${fresh})`);
+  }
+  // (A changed shape: a chevron's answer lays out afresh.)
+  const p = lastPic(), V = visibleSet(p, { now: p.at, whole: false }), L1 = treeLayout(p, { now: p.at, nest: 3, visible: V, tries: tries(null) });
+  const L2 = treeLayout(p, { now: p.at, nest: 3, visible: V, tries: tries(null), open: { src: false }, before: L1 });
+  assert(L2.rows !== L1.rows && !L2.row.has("src/main.rs") && L1.row.has("src/main.rs"), "a folder closed: laid out afresh");
+  // (An engine's fold counted anew: its +N laid out afresh.)
+  const q = lastPic(), f = [...q.files, ...q.outside].find(e => e.folded && Number.isFinite(e.count) && L1.row.get(e.path)?.engine);
+  assert(f, "an engine's fold with a count");
+  const was = L1.row.get(f.path).folded;
+  f.count += 7;
+  const L3 = treeLayout(q, { now: q.at, nest: 3, visible: visibleSet(q, { now: q.at, whole: false }), tries: tries(null), before: L1 });
+  assert(L3.rows !== L1.rows && L3.row.get(f.path).folded === was + 7, `its count changed: +${was} to +${L3.row.get(f.path).folded}, laid out afresh`);
+  pass("the tree's cost: a picture with the same rows keeps them and their places, its lights exactly a fresh layout's (the scene's pictures and 1 s and 2.5 s on, whole or touched, grouped or not); a changed shape laid out afresh");
 }
 
 console.log(`\n${passed} sections passed`);

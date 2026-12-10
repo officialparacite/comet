@@ -597,7 +597,7 @@ export class Monitor {
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
   // next relayout.)
   treeLay(pic, now, T, vis) {
-    return treeLayout(pic, { width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(), group: groupOf(shared("comet.try")) });
+    return treeLayout(pic, { before: this.L, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(), group: groupOf(shared("comet.try")) });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a

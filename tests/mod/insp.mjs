@@ -303,9 +303,13 @@ const FM = (await loadMod()).files;
   // Lit while comets show (FF's flow says it when there), else dimmer.
   const core = w.byId("insp-slot-core"), lit0 = m.slotLit("procs");
   assert(m.L.circles.length > 0 && lit0 === 1, "lit while comets show");
+  // ((M1) Without the flow's word (a flow with no slotLit), the fallback: lit while comets show.)
+  const flow0 = m.flow;
+  m.flow = {};
+  assert(m.L.circles.length > 0 && m.slotLit("procs") === 1, "without the flow's word: lit while comets show");
   m.flow = { slotLit: which => which === "files" };
   assert(m.slotLit("procs") === PN.SLOT_DIM && m.slotLit("files") === 1, "FF's flow says when each is lit");
-  m.flow = null;
+  m.flow = flow0;
   assert(core && opv(core, "bg") !== undefined, "the slot's core drawn");
   noErrors(w);
   // Boxes mode keeps its ports and wires.
