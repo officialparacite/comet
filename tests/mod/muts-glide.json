@@ -1,0 +1,200 @@
+[
+ [
+  "comment only (must survive)",
+  "canvas.js",
+  "  // (W1) Where the view is going: a glide's target, else where it is.",
+  "  // (W1) Where the view goes: a glide's target, else where it is."
+ ],
+ [
+  "W1 a follow move jumps (no glide at all)",
+  "canvas.js",
+  "    if (!gesture && n.z === this.v.z && this.glides() && cx?.timer && !this.m.closed && !this.m.offScreen?.()) return this.glideTo(n, cx);",
+  "    if (false) return this.glideTo(n, cx);"
+ ],
+ [
+  "W2 the owner's own steps glide too (gesture ignored)",
+  "canvas.js",
+  "    if (!gesture && n.z === this.v.z && this.glides()",
+  "    if (n.z === this.v.z && this.glides()"
+ ],
+ [
+  "W3 a zoom glides",
+  "canvas.js",
+  "    if (!gesture && n.z === this.v.z && this.glides()",
+  "    if (!gesture && this.glides()"
+ ],
+ [
+  "W4 a glide off screen still steps",
+  "canvas.js",
+  " && cx?.timer && !this.m.closed && !this.m.offScreen?.()) return this.glideTo(n, cx);",
+  " && cx?.timer && !this.m.closed) return this.glideTo(n, cx);"
+ ],
+ [
+  "W5 a new target restarts the glide at rest (the speed lost)",
+  "canvas.js",
+  "    this.glide = this.glide ? { ...this.glide, to: n } : { to: n, u: { x: 0, y: 0 }, at: Date.now() };",
+  "    this.glide = { to: n, u: { x: 0, y: 0 }, at: Date.now() };"
+ ],
+ [
+  "W6 the first step comes at once (0 ms, nothing to move)",
+  "canvas.js",
+  "    this.glideNext(cx, FRAME_MS);\n    return true;",
+  "    this.glideNext(cx, 0);\n    return true;"
+ ],
+ [
+  "W7 a second timer each retarget (one timer at a time lost)",
+  "canvas.js",
+  "    if (this.gliding && !soon) return;",
+  "    if (false) return;"
+ ],
+ [
+  "W8 a stopped glide's timer left running",
+  "canvas.js",
+  "    if (this.gliding) { this.gliding.task?.cancel?.(); this.gliding = null; }",
+  "    if (this.gliding) { this.gliding = null; }"
+ ],
+ [
+  "W9 off screen: it stops where it is (not at its end)",
+  "canvas.js",
+  "    if (this.m.offScreen?.()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }",
+  "    if (this.m.offScreen?.()) { this.stopGlide(); return; }"
+ ],
+ [
+  "W10 off screen: it keeps stepping",
+  "canvas.js",
+  "    if (this.m.offScreen?.()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }",
+  ""
+ ],
+ [
+  "W11 the curve twice as fast (response halved)",
+  "canvas.js",
+  "const GLIDE_W = 2 * Math.PI / FOLLOW_SPRING.response;",
+  "const GLIDE_W = 4 * Math.PI / FOLLOW_SPRING.response;"
+ ],
+ [
+  "W12 the speed never carried (each step from rest)",
+  "canvas.js",
+  "    g.u = { x: ax.u, y: ay.u };\n    g.at = now;",
+  "    g.u = { x: 0, y: 0 };\n    g.at = now;"
+ ],
+ [
+  "W13 the step's time not kept (each step from the glide's start)",
+  "canvas.js",
+  "    g.u = { x: ax.u, y: ay.u };\n    g.at = now;",
+  "    g.u = { x: ax.u, y: ay.u };"
+ ],
+ [
+  "W14 the end not exactly on the target (the last step's place kept)",
+  "canvas.js",
+  "      this.stopGlide();\n      this.jump(g.to, cx);\n      this.lent = lent;\n      return;",
+  "      this.stopGlide();\n      this.lent = lent;\n      return;"
+ ],
+ [
+  "W15 it never ends (no settling test)",
+  "canvas.js",
+  "    if (Math.hypot(ax.d, ay.d) * z <= GLIDE_END && Math.hypot(ax.u, ay.u) * z * FRAME_MS <= GLIDE_END) {",
+  "    if (false) {"
+ ],
+ [
+  "W16 it ends far from its target (50 px)",
+  "canvas.js",
+  "    if (Math.hypot(ax.d, ay.d) * z <= GLIDE_END && Math.hypot(ax.u, ay.u) * z * FRAME_MS <= GLIDE_END) {",
+  "    if (Math.hypot(ax.d, ay.d) * z <= 50) {"
+ ],
+ [
+  "W17 no next step after one (one step and stuck)",
+  "canvas.js",
+  "    // (Its draw asks the next, drawn(): this only when none comes.)\n    this.glideNext(cx, GLIDE_WAIT);",
+  "    // (Its draw asks the next, drawn(): this only when none comes.)"
+ ],
+ [
+  "W18 the draw doesn't ask the next step (only the two-frame wait)",
+  "canvas.js",
+  "    if (this.glide && this.gliding && !this.gliding.soon && cx?.timer) { this.gliding.task?.cancel?.();",
+  "    if (false && this.glide && this.gliding && !this.gliding.soon && cx?.timer) { this.gliding.task?.cancel?.();"
+ ],
+ [
+  "W19 the draw's step at once, not a frame after the last",
+  "canvas.js",
+  "this.glideNext(cx, Math.max(0, FRAME_MS - (Date.now() - this.glide.at)), true); }",
+  "this.glideNext(cx, 0, true); }"
+ ],
+ [
+  "W20 the layer glides by Herdr's spring again",
+  "canvas.js",
+  "      let layer = div().id(\"map-world\").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);\n",
+  "      let layer = div().id(\"map-world\").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);\n      if (this.glides()) layer = layer.spring(\"left\", FOLLOW_SPRING).spring(\"top\", FOLLOW_SPRING);\n"
+ ],
+ [
+  "W21 a step doesn't draw the Inspector's lines (the canvas alone)",
+  "canvas.js",
+  "    this.jump({ x: g.to.x + ax.d, y: g.to.y + ay.d, z }, cx);\n    this.lent = lent;",
+  "    this.v = { x: g.to.x + ax.d, y: g.to.y + ay.d, z }; this.m.map?.set_props({ key: this.m.pk });\n    this.lent = lent;"
+ ],
+ [
+  "W22 the wheel doesn't stop a glide",
+  "canvas.js",
+  "    // ((W1) The owner's own scroll or zoom: a glide going on stops where it is, the step goes from there.)\n    this.stopGlide();\n",
+  "    // ((W1) The owner's own scroll or zoom: a glide going on stops where it is, the step goes from there.)\n"
+ ],
+ [
+  "W23 a drag's start doesn't re-base on where the glide got to",
+  "canvas.js",
+  "    if (!this.moved && this.glide) { this.stopGlide(); d.v = { ...this.v }; }",
+  "    if (!this.moved && this.glide) { this.stopGlide(); }"
+ ],
+ [
+  "W24 chase's zone against the view now, not where it goes",
+  "canvas.js",
+  "    const z = this.v.z, W = this.seen(), H = this.h, G = this.goal(), sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;",
+  "    const z = this.v.z, W = this.seen(), H = this.h, G = this.v, sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;"
+ ],
+ [
+  "W25 a glide's step clears the row's lent view (kept as the space's)",
+  "canvas.js",
+  "    this.jump({ x: g.to.x + ax.d, y: g.to.y + ay.d, z }, cx);\n    this.lent = lent;",
+  "    this.jump({ x: g.to.x + ax.d, y: g.to.y + ay.d, z }, cx);"
+ ],
+ [
+  "W26 follow turned on waits (no move at once)",
+  "canvas.js",
+  "    if (on) this.chase(cx);\n    return true;",
+  "    return true;"
+ ],
+ [
+  "W27 follow off doesn't stop a glide (it goes on)",
+  "canvas.js",
+  "    if (g.to.z !== this.v.z || !this.glides()) { this.stopGlide(); return; }",
+  "    if (g.to.z !== this.v.z) { this.stopGlide(); return; }"
+ ],
+ [
+  "W28 closed: the glide goes on stepping",
+  "canvas.js",
+  "    if (this.m.closed) { this.stopGlide(); return; }\n    if (g.to.z",
+  "    if (g.to.z"
+ ],
+ [
+  "W29 a new picture's layout lets a glide's target off the map",
+  "canvas.js",
+  "else this.glide.to = clampView(this.glide.to, L, W, this.h); }",
+  "}"
+ ],
+ [
+  "W30 cutMoved retargets a glide to where it is now",
+  "canvas.js",
+  "    const moved = this.set(this.goal(), cx);",
+  "    const moved = this.set(this.v, cx);"
+ ],
+ [
+  "W31 a mark moved leaves the old space's glide going",
+  "canvas.js",
+  "this.keptZ = null; this.stopGlide(); }",
+  "this.keptZ = null; }"
+ ],
+ [
+  "W32 a pinch doesn't stop a glide",
+  "canvas.js",
+  "    this.stopGlide();\n    const base = this.ahead ?? this.v, p = at ?? { x: this.seen() / 2, y: this.h / 2 };",
+  "    const base = this.ahead ?? this.v, p = at ?? { x: this.seen() / 2, y: this.h / 2 };"
+ ]
+]

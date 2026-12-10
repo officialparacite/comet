@@ -26,8 +26,8 @@
  [
   "F4 follow's middle zone and glide by the whole canvas",
   "canvas.js",
-  "    const z = this.v.z, W = this.seen(), H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;",
-  "    const z = this.v.z, W = this.w, H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;"
+  "    const z = this.v.z, W = this.seen(), H = this.h, G = this.goal(), sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;",
+  "    const z = this.v.z, W = this.w, H = this.h, G = this.goal(), sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;"
  ],
  [
   "F5 a comet-list row's click brings nothing into view",

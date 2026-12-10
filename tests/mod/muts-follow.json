@@ -2,8 +2,8 @@
  [
   "comment only (must survive)",
   "canvas.js",
-  "// (Follow: the layer glides to the view's new place.)",
-  "// (Follow: the layer glides to the view's new place.) (a comment)"
+  "      // ((W1) No spring: a glide moves the view itself, a step a frame, glideStep.)",
+  "      // ((W1) No spring: a glide moves the view itself, a step a frame, glideStep.) (a comment)"
  ],
  [
   "F1 the dead zone the whole canvas",
@@ -14,8 +14,8 @@
  [
   "F2 the dead zone in layout px",
   "canvas.js",
-  "sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;",
-  "sx = (c.x - this.v.x), sy = (c.y - this.v.y);"
+  "sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;",
+  "sx = (c.x - G.x), sy = (c.y - G.y);"
  ],
  [
   "F3 no lead: switches at once",
@@ -84,10 +84,10 @@
   "    // (Follow: the comet followed brought back to the middle when it has left it.)\n    return moved;"
  ],
  [
-  "F14 the first move without springs at rest",
+  "F14 follow turned on: its first move a jump, not a glide (W1)",
   "canvas.js",
-  "    if (on && cx?.timer) cx.timer.after(FOLLOW_START_MS, cx => { if (!this.m.closed) this.chase(cx); });",
-  "    if (on) this.chase(cx);"
+  "    if (on) this.chase(cx);\n    return true;",
+  "    if (on) { const g = this.glides; this.glides = () => false; this.chase(cx); this.glides = g; }\n    return true;"
  ],
  [
   "F15 the crosshair never lit",
