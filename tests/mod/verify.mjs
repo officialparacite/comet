@@ -9671,7 +9671,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
       const t = CM.tailOf(c.pts, c.tw, thick, glow);
       assert(t.bands.length === c.tail.bands.length && t.bands.every((b, i) => samePts(b.poly, c.tail.bands[i].poly)) && Boolean(c.tail.glow) === glow, `off: ${c.id}'s bands today's (thick ${thick}, glow ${glow})`);
     }
-    const kids = off.mod.draw.tailsContent(Lo, { view: off.mod.canvas.detail(1), focus: null, dots: false }).node.kids.filter(n => n.kind === "path");
+    const all = off.mod.draw.tailsContent(Lo, { view: off.mod.canvas.detail(1), focus: null, dots: false }).node.kids, kids = all.filter(n => n.kind === "path");
+    assert(kids.length === all.length, `off: paths only, no dot (${all.length - kids.length})`);
     assert(!kids.some(n => opv(n, "path").w === THIN_W) && kids.filter(n => opv(n, "path").kind === "fill" && !String(opv(n, "id") ?? "").startsWith("glow:")).length === tl.reduce((a, c) => a + c.tail.bands.length, 0), "off: drawn as filled bands, no thin stroke");
     noErrors(off);
   }
