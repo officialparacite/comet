@@ -8531,15 +8531,15 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
       }
       noErrors(w);
     }
-    // (A long last good one at 600 px is shortened too; from 900 px to ~1,170 the reason's long words leave no room even
-    // then: the words as before, the line cutting their end.)
+    // (A long last good one at 600 px is shortened too. (U1b) At 1000 px the reason's long words leave no room for the
+    // words about the map: it gives way, and they're whole; before, the line cut their end.)
     const m0 = { winW: 600, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F0 = new FL.Filters(m0), G = "cargo|rustc|nvim|kiro";
     F0.find = SLOW; F0.good = G;
     const at600 = F0.typingWords();
     m0.winW = 1000;
     const at1000 = F0.typingWords();
     assert.deepEqual([at600, [...at600].length <= FL.hintChars(600), at1000], ["Too slow: \u2026 \u00b7 the map keeps the last good one (ca\u2026ro)", true,
-      `Too slow: ${SLOW} \u00b7 ${X0} \u00b7 the map keeps the last good one (${G})`], "a long last good one at 600 px; 1000 px as before");
+      `Too slow: ${SLOW} \u00b7 the map keeps the last good one (${G})`], "a long last good one at 600 px; 1000 px without the reason, the words whole");
     said.words = n + 2;
   }
   // 3. The processes' files indexed by path once per set (review 6's finding 1c): the own-files fold reads each process's
@@ -9321,6 +9321,48 @@ const U1 = {};
     noErrors(w);
   }
   pass(`(U1b) a drag's end draws the Inspector's lines that a picture with a new alert made during it, none drawn before (${said.join(", ")} lines)`);
+}
+
+// ---- (U1b) a refusal's reason by fit (merge 7b's question 2, taken as suggested): the reason only when the words about
+// ---- the map stay whole with it, the pattern and the last good one down to their ellipses at the least, not by the
+// ---- 900 px line; from 900 to ~1,170 px its long words had left no room and the line cut the map's words ----
+{
+  const { view: V, filter: FL, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, SLOW = "(?:x{1,20}z){6}$", X0 = X.TOO_SLOW, n = s => [...s].length;
+  V.pattern(SLOW).re.refuse();
+  assert(V.pattern(SLOW).slow && V.pattern(SLOW).error === X0, "(a refused pattern: its reason TOO_SLOW)");
+  const mapWords = g => g === null ? "the map shows every process" : `the map keeps the last good one (${g})`;
+  const m = { winW: 900, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F = new FL.Filters(m);
+  const seen = {};
+  for (const good of ["", "cargo", "cargo|rustc|nvim|kiro"]) {
+    const least = n(`Too slow:  \u00b7 ${X0} \u00b7 ${mapWords(good ? "" : null)}`) + 1 + (good ? 1 : 0), w = [], wo = [];
+    for (let W = 880; W <= 1400; W += 10) {
+      m.winW = W; F.find = SLOW; F.good = good;
+      const t = F.typingWords(), room = FL.hintChars(W), G = good ? t.slice(t.lastIndexOf("(") + 1, -1) : null;
+      // (The line never cuts them: the words about the map whole, the last good one whole or shortened in its middle.)
+      assert(n(t) <= room && t.startsWith("Too slow: ") && t.endsWith(` \u00b7 ${mapWords(G)}`) && (!good || G === good || G.includes("\u2026")), `${W} px${good ? ` beside ${good}` : ""}: the words whole in ${room} characters (${t})`);
+      // (The reason exactly where it fits with them.)
+      assert.equal(t.includes(X0), least <= room, `${W} px${good ? ` beside ${good}` : ""}: the reason ${least <= room ? "fits" : "gives way"} (${least} of ${room})`);
+      (t.includes(X0) ? w : wo).push(W);
+    }
+    assert(wo.includes(900) && wo.includes(1000) && w.length > 0 && Math.min(...w) > Math.max(...wo), `${good || "no good one"}: without the reason from 900 px, with it from ${Math.min(...w)} px`);
+    seen[good || "none"] = Math.min(...w);
+  }
+  // In Herdr's hint line: a pane and the layout 1,000 px wide, the words drawn whole.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  for (const form of ["pane", "layout"]) {
+    const w = form === "pane"
+      ? await world({ pics: [JSON.parse(JSON.stringify(FAM))], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1000, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } })
+      : await world({ pics: [JSON.parse(JSON.stringify(FAM))], size: [1000, 900] });
+    await w.frame();
+    const wm = w.monitor(), WF = wm.filters;
+    S.call(w.root, "event", cx => { WF.focus(cx); WF.setText(SLOW, cx); });
+    await w.frame();
+    const typed = text(w.byId("hint-text"));
+    assert(WF.bad() && typed === `Too slow: ${SLOW} \u00b7 the map shows every process` && n(typed) <= FL.hintChars(wm.winW), `${form} at 1,000 px: the words whole, no reason (${typed})`);
+    noErrors(w);
+  }
+  pass(`(U1b) a refusal's reason by fit: without it from 900 px while it leaves no room for the words about the map, with it from ${Object.entries(seen).map(([k, v]) => `${v} px (${k})`).join(", ")}; the line never cuts them; a pane and the layout at 1,000 px draw them whole`);
 }
 
 console.log(`\n${passed} sections passed`);

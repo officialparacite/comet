@@ -10,7 +10,7 @@ import { shared } from "herdr";
 import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS } from "./view.js";
 import { TooSlow, Unfinished } from "./rx.js";
 import { placeKey } from "./nav.js";
-import { FILTER_NARROW, NAME } from "./draw.js";
+import { NAME } from "./draw.js";
 import { U } from "./look.js";
 
 // The comet count's steps: 1 up to MAX_COUNT, then all (null).
@@ -260,16 +260,19 @@ export class Filters {
   }
   typingWords() {
     const p = pattern(this.find);
-    // ((Merge 7) Under FILTER_NARROW px (a pane; the hint line has room for little) what the map shows comes right after
-    // the pattern, the reason left to the wide form. (Merge 7b) A pattern too long for the line is shortened in the
-    // middle, so the words about the map stay whole: they come first, the pattern has what's left (the ellipsis at
-    // least), and a long last good one is shortened too when the line still has no room for it. When even that leaves
-    // no room for them (under ~480 px, or from 900 px to ~1,170 with the reason's long words), the words stay as they
-    // are and the line cuts their end, as before.)
+    // ((Merge 7) Where the hint line has room for little, what the map shows comes right after the pattern, the reason
+    // left out. (Merge 7b) A pattern too long for the line is shortened in the middle, so the words about the map stay
+    // whole: they come first, the pattern has what's left (the ellipsis at least), and a long last good one is shortened
+    // too when the line still has no room for it. When even that leaves no room for them (under ~480 px), the words stay
+    // as they are and the line cuts their end, as before. (U1b) The reason only when the words about the map stay whole
+    // with it, the pattern and the last good one down to their ellipses at the least: decided by fit, not by
+    // FILTER_NARROW (from 900 px to ~1,170 its long words had left no room, and the line cut the map's words).)
     if (p.slow) {
-      const why = this.m.winW < FILTER_NARROW ? "" : `${p.error} \u00b7 `;
-      const words = (P, G) => `Too slow: ${P} \u00b7 ${why}${this.good ? `the map keeps the last good one (${G})` : "the map shows every process"}`;
-      const room = hintChars(this.m.winW), rest = [...words("", "")].length, n = s => [...s].length, all = words(this.find, this.good);
+      const n = s => [...s].length, room = hintChars(this.m.winW), reason = `${p.error} \u00b7 `;
+      const said = (P, G, why) => `Too slow: ${P} \u00b7 ${why}${this.good ? `the map keeps the last good one (${G})` : "the map shows every process"}`;
+      const least = why => n(said("", "", why)) + 1 + (this.good ? 1 : 0);
+      const why = least(reason) <= room ? reason : "", words = (P, G) => said(P, G, why);
+      const rest = n(words("", "")), all = words(this.find, this.good);
       if (n(all) <= room || rest + 1 + (this.good ? 1 : 0) > room) return all;
       const P = middle(this.find, Math.max(1, room - rest - n(this.good)));
       return words(P, middle(this.good, room - rest - n(P)));
