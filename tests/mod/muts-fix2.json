@@ -1,224 +1,41 @@
 [
- [
-  "comment only (must survive)",
-  "filter.js",
-  "// (Fix 2) The mark moved (main.js follow()): the search, the kinds, the comet count, the whole view, the typing and",
-  "// (Fix 2) The mark moved (in main.js follow()): the search, the kinds, the comet count, the whole view, the typing and"
- ],
- [
-  "X1 a moved mark keeps the filters",
-  "main.js",
-  "    this.nav.reset();\n    this.filters.reset();\n",
-  "    this.nav.reset();\n"
- ],
- [
-  "X2 a moved mark doesn't bring the new space's filters",
-  "main.js",
-  "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(",
-  "{ this.nav.restore(); }\n    this.refresh("
- ],
- [
-  "X3 the filters restored after the place is recorded",
-  "main.js",
-  "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(",
-  "{ this.nav.restore(); this.filters.restore(); }\n    this.refresh("
- ],
- [
-  "X4 reset keeps the search",
-  "filter.js",
-  "  reset() {\n    this.find = \"\";\n    this.good = \"\";\n",
-  "  reset() {\n"
- ],
- [
-  "X5 reset keeps the kinds",
-  "filter.js",
-  "    this.kinds = null;\n    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }",
-  "    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }"
- ],
- [
-  "X6 reset keeps the comet count",
-  "filter.js",
-  "    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }",
-  "    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }"
- ],
- [
-  "X7 reset keeps the whole view",
-  "filter.js",
-  "    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }",
-  "    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }"
- ],
- [
-  "X8 reset keeps the typing",
-  "filter.js",
-  "    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }",
-  "    this.menu = null;\n    this.last = null;\n  }"
- ],
- [
-  "X9 reset keeps the kinds' menu",
-  "filter.js",
-  "    this.menu = null;\n    this.last = null;\n  }",
-  "    this.last = null;\n  }"
- ],
- [
-  "X10 reset keeps the last visible set (its match count)",
-  "filter.js",
-  "    this.last = null;\n  }\n  restore() {",
-  "  }\n  restore() {"
- ],
- [
-  "X11 a preset's Try switches written after a failure",
-  "settings.js",
-  "      if (!failed) tries();",
-  "      tries();"
- ],
- [
-  "X12 a preset's Try switches written before its commands",
-  "settings.js",
-  "    if (!cmds.length) { tries(); return; }",
-  "    tries();\n    if (!cmds.length) return;"
- ],
- [
-  "X13 an old problem kept into a batch",
-  "settings.js",
-  "    this.problem = null;\n    this.busy = true;",
-  "    this.busy = true;"
- ],
- [
-  "X14 a refused setting counted as set",
-  "settings.js",
-  "(a.ok ? set : refused).push(title(args));",
-  "set.push(title(args));"
- ],
- [
-  "X15 a refused setting not said",
-  "settings.js",
-  "      if (failed || refused.length) {",
-  "      if (failed) {"
- ],
- [
-  "X16 a failed batch not said",
-  "settings.js",
-  "      if (failed || refused.length) {",
-  "      if (refused.length) {"
- ],
- [
-  "X17 a failure doesn't stop the batch",
-  "settings.js",
-  "failed = this.problem; left = cmds.slice(i).map(title); break; }",
-  "failed = this.problem; left = cmds.slice(i).map(title); }"
- ],
- [
-  "X18 the preset's words not drawn",
-  "settings.js",
-  "this.problem.code === \"preset\" ? this.problem : ",
-  ""
- ],
- [
-  "X19 nothing set said as in part",
-  "settings.js",
-  "set.length ? `${name} was applied only in part` : `${name} wasn't applied`",
-  "`${name} was applied only in part`"
- ],
- [
-  "X20 the Try switches never named as not set",
-  "settings.js",
-  "...(tries ? [\"the Try switches\"] : [])",
-  "...[]"
- ],
- [
-  "X21 what was set not said",
-  "settings.js",
-  "${set.length ? ` \\u00b7 set: ${all(set)}` : \"\"}",
-  ""
- ],
- [
-  "X22 the failed setting not among those not set",
-  "settings.js",
-  "left = cmds.slice(i).map(title)",
-  "left = cmds.slice(i + 1).map(title)"
- ],
- [
-  "X23 the dock's pane by its record's space again",
-  "nav.js",
-  "const there = Object.values(keep).find(r => before.find(p => p.pane === r.pane)?.tab === tab);",
-  "const there = Object.values(keep).find(r => r.space === m.space?.id && before.find(p => p.pane === r.pane)?.tab === tab);"
- ],
- [
-  "X24 Q empties the record first, as before",
-  "nav.js",
-  "const keep = Object.fromEntries(live.filter(([, r]) => this.lone(r.pane)));",
-  "const keep = {};"
- ],
- [
-  "X25 Q keeps every record",
-  "nav.js",
-  "const keep = Object.fromEntries(live.filter(([, r]) => this.lone(r.pane)));",
-  "const keep = Object.fromEntries(live);"
- ],
- [
-  "X26 a pane Herdr refused to close loses its record",
-  "nav.js",
-  "for (const e of live) if (e[1].pane !== mine && !(e[0] in keep) && !this.shut(e[1].pane, cx)) back(e);",
-  "for (const e of live) if (e[1].pane !== mine && !(e[0] in keep)) this.shut(e[1].pane, cx);"
- ],
- [
-  "X27 its own pane refused: the record lost",
-  "nav.js",
-  "if (this.form === \"pane\" && !this.closeMine(cx, mine) && own) back(own);",
-  "if (this.form === \"pane\") this.closeMine(cx, mine);"
- ],
- [
-  "X28 closeMine says closed when it isn't",
-  "nav.js",
-  "      return false;\n    }\n    return true;\n  }",
-  "      return true;\n    }\n    return true;\n  }"
- ],
- [
-  "X29 closeMine says not closed when it is",
-  "nav.js",
-  "    return true;\n  }\n  // A picture's space.open",
-  "    return false;\n  }\n  // A picture's space.open"
- ],
- [
-  "X30 a name's length in UTF-16 units",
-  "settings.js",
-  "if (!name || [...name].length > NAME_MAX || reserved(name)) return null;",
-  "if (!name || name.length > NAME_MAX || reserved(name)) return null;"
- ],
- [
-  "X31 a byte order mark not skipped",
-  "settings.js",
-  "JSON.parse(text.replace(/^\\uFEFF/, \"\"))",
-  "JSON.parse(text)"
- ],
- [
-  "X32 a pill's name raw",
-  "settings.js",
-  ".child(div().whitespace_nowrap().child(shown(p.name))).children(kids);",
-  ".child(div().whitespace_nowrap().child(p.name)).children(kids);"
- ],
- [
-  "X33 a pill's hint raw",
-  "settings.js",
-  ".on_hover(this.said(id, `${shown(p.name)}: ${p.about}",
-  ".on_hover(this.said(id, `${p.name}: ${p.about}"
- ],
- [
-  "X34 the preset's line raw",
-  "settings.js",
-  ".child(now ? `${shown(now.name)}: ${now.about}.` :",
-  ".child(now ? `${now.name}: ${now.about}.` :"
- ],
- [
-  "X35 Deleted raw",
-  "settings.js",
-  "text: `Deleted ${shown(p.name)} from",
-  "text: `Deleted ${p.name} from"
- ],
- [
-  "X36 the delete button's hint raw",
-  "settings.js",
-  "`Delete ${shown(p.name)} (a second click deletes it)`",
-  "`Delete ${p.name} (a second click deletes it)`"
- ]
+ ["comment only (must survive)", "filter.js", "// (Fix 2) The mark moved (main.js follow()): the search, the kinds, the comet count, the whole view, the typing and", "// (Fix 2) The mark moved (in main.js follow()): the search, the kinds, the comet count, the whole view, the typing and"],
+ ["X1 a moved mark keeps the filters", "main.js", "    this.nav.reset();\n    this.filters.reset();\n", "    this.nav.reset();\n"],
+ ["X2 a moved mark doesn't bring the new space's filters", "main.js", "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(", "{ this.nav.restore(); }\n    this.refresh("],
+ ["X3 the filters restored after the place is recorded", "main.js", "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(", "{ this.nav.restore(); this.filters.restore(); }\n    this.refresh("],
+ ["X4 reset keeps the search", "filter.js", "  reset() {\n    this.find = \"\";\n    this.good = \"\";\n", "  reset() {\n"],
+ ["X5 reset keeps the kinds", "filter.js", "    this.kinds = null;\n    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }", "    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }"],
+ ["X6 reset keeps the comet count", "filter.js", "    this.count = null;\n    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }", "    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }"],
+ ["X7 reset keeps the whole view", "filter.js", "    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }", "    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }"],
+ ["X8 reset keeps the typing", "filter.js", "    this.typing = false;\n    this.menu = null;\n    this.last = null;\n  }", "    this.menu = null;\n    this.last = null;\n  }"],
+ ["X9 reset keeps the kinds' menu", "filter.js", "    this.menu = null;\n    this.last = null;\n  }", "    this.last = null;\n  }"],
+ ["X10 reset keeps the last visible set (its match count)", "filter.js", "    this.last = null;\n  }\n  restore() {", "  }\n  restore() {"],
+ ["X11 a preset's Try switches written after a failure", "settings.js", "      if (!failed) tries();", "      tries();"],
+ ["X12 a preset's Try switches written before its commands", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); return; }", "    tries();\n    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; return; }"],
+ ["X13 an old problem kept into a batch", "settings.js", "    this.problem = null;\n    this.busy = true;", "    this.busy = true;"],
+ ["X14 a refused setting counted as set", "settings.js", "(a.ok ? set : refused).push(title(args));", "set.push(title(args));"],
+ ["X15 a refused setting not said", "settings.js", "      if (failed || refused.length) {", "      if (failed) {"],
+ ["X16 a failed batch not said", "settings.js", "      if (failed || refused.length) {", "      if (refused.length) {"],
+ ["X17 a failure doesn't stop the batch", "settings.js", "failed = this.problem; left = cmds.slice(i).map(title); break; }", "failed = this.problem; left = cmds.slice(i).map(title); }"],
+ ["X18 the preset's words not drawn", "settings.js", "this.problem.code === \"preset\" ? this.problem : ", ""],
+ ["X19 nothing set said as in part", "settings.js", "set.length ? `${name} was applied only in part` : `${name} wasn't applied`", "`${name} was applied only in part`"],
+ ["X20 the Try switches never named as not set", "settings.js", "...(tries ? [\"the Try switches\"] : [])", "...[]"],
+ ["X21 what was set not said", "settings.js", "${set.length ? ` \\u00b7 set: ${all(set)}` : \"\"}", ""],
+ ["X22 the failed setting not among those not set", "settings.js", "left = cmds.slice(i).map(title)", "left = cmds.slice(i + 1).map(title)"],
+ ["X23 the dock's pane by its record's space again", "nav.js", "const there = Object.values(keep).find(r => before.find(p => p.pane === r.pane)?.tab === tab);", "const there = Object.values(keep).find(r => r.space === m.space?.id && before.find(p => p.pane === r.pane)?.tab === tab);"],
+ ["X24 Q empties the record first, as before", "nav.js", "const keep = Object.fromEntries(live.filter(([, r]) => this.lone(r.pane)));", "const keep = {};"],
+ ["X25 Q keeps every record", "nav.js", "const keep = Object.fromEntries(live.filter(([, r]) => this.lone(r.pane)));", "const keep = Object.fromEntries(live);"],
+ ["X26 a pane Herdr refused to close loses its record", "nav.js", "for (const e of live) if (e[1].pane !== mine && !(e[0] in keep) && !this.shut(e[1].pane, cx)) back(e);", "for (const e of live) if (e[1].pane !== mine && !(e[0] in keep)) this.shut(e[1].pane, cx);"],
+ ["X27 its own pane refused: the record lost", "nav.js", "if (this.form === \"pane\" && !this.closeMine(cx, mine) && own) back(own);", "if (this.form === \"pane\") this.closeMine(cx, mine);"],
+ ["X28 closeMine says closed when it isn't", "nav.js", "      return false;\n    }\n    return true;\n  }", "      return true;\n    }\n    return true;\n  }"],
+ ["X29 closeMine says not closed when it is", "nav.js", "    return true;\n  }\n  // A picture's space.open", "    return false;\n  }\n  // A picture's space.open"],
+ ["X30 a name's length in UTF-16 units", "settings.js", "if (!name || [...name].length > NAME_MAX || reserved(name)) return null;", "if (!name || name.length > NAME_MAX || reserved(name)) return null;"],
+ ["X31 a byte order mark not skipped", "settings.js", "JSON.parse(text.replace(/^\\uFEFF/, \"\"))", "JSON.parse(text)"],
+ ["X32 a pill's name raw", "settings.js", ".child(div().whitespace_nowrap().child(shown(p.name))).children(kids);", ".child(div().whitespace_nowrap().child(p.name)).children(kids);"],
+ ["X33 a pill's hint raw", "settings.js", ".on_hover(this.said(id, `${shown(p.name)}: ${p.about}", ".on_hover(this.said(id, `${p.name}: ${p.about}"],
+ ["X34 the preset's line raw", "settings.js", ".child(now ? `${shown(now.name)}: ${now.about}.` :", ".child(now ? `${now.name}: ${now.about}.` :"],
+ ["X35 Deleted raw", "settings.js", "text: `Deleted ${shown(p.name)} from", "text: `Deleted ${p.name} from"],
+ ["X36 the delete button's hint raw", "settings.js", "`Delete ${shown(p.name)} (a second click deletes it)`", "`Delete ${p.name} (a second click deletes it)`"],
+ ["X37 a Try-only pick keeps a preset's old words (review 3)", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); return; }", "    if (!cmds.length) { tries(); return; }"],
+ ["X38 a Try-only pick clears comet-core's own problem too (merge 4)", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); return; }", "    if (!cmds.length) { this.problem = null; tries(); return; }"]
 ]

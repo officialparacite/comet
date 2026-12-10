@@ -6732,12 +6732,20 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     assert(presets.length > 100 && !/follow/i.test(presets), "no shipped preset names follow");
   }
   // A moved mark (B1) resets follow: the new space's own (nothing kept: off), and back, the old space's (kept: on).
+  // (Merge 4, review 3's finding 5) Following at 200% (the owner's zoom while following: {z: 2, follow: true} kept): the
+  // mark to api and back brings rift back at 200% (placed()'s keepZ), not Fit's zoom, and its next save keeps it.
+  await setView(w, { ...cv.v, z: 2 }); await w.frame(600);
+  assert(cv.followOn && cv.v.z === 2 && JSON.stringify(w.h.shared.get(VKEY)) === JSON.stringify({ z: 2, follow: true }), `(following at 200%, kept: ${JSON.stringify(w.h.shared.get(VKEY))})`);
   S.setShared("comet.mark", { space: "sp2", at: 20 });
   await w.frame(); await w.frame(10); await w.frame(600);
   assert(!cv.followOn && cv.aim == null, "the mark moved to api: follow off (api keeps none)");
+  assert.notEqual(cv.v.z, 2, "(api at its own zoom)");
   S.setShared("comet.mark", { space: RIFT, at: 21 });
   await w.frame(); await w.frame(10); await w.frame(600);
   assert(cv.followOn, "the mark back on rift: its follow, kept with its view, on again");
+  assert.equal(cv.v.z, 2, "the mark back on rift: at its kept zoom, 200%, not Fit's");
+  await w.frame(600);
+  assert.deepEqual(w.h.shared.get(VKEY), { z: 2, follow: true }, "and rift's kept view still holds the zoom");
   // (Cleared: the plain grid, no layout to read a kept follow from; follow off, the crosshair unlit if drawn.)
   const litNow = () => JSON.stringify(w.byId("top-follow")?.ops.find(o => o[0] === "bg"));
   const onBg = litNow();
@@ -7132,6 +7140,55 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert(c2.followOn && (c2.v.x !== v0.x || c2.v.y !== v0.y) && Math.abs(sx - W2() / 2) < W2() / 4, `rift: the view brings cargo back into the middle (${sx.toFixed(0)} of ${W2()})`);
   noErrors(w2);
   pass("(merge 4) the parts together: as the mark goes rift -> api -> rift -> api, each space's kept pattern comes back and is matched by rx.js's matcher for its own text (any case for \\Susers, which JS's RegExp under the old smart case missed), the processes counted and drawn its own; a refused pattern kept on rift leaves it red with no filter at all (api's pattern not left behind it), the hint giving rx.js's reason, and sticks to neither place of api's; follow across the moves follows each space's busiest shown comet and keeps the view on it");
+}
+
+// ---- (merge 4, review 3's finding 6) a preset that differs only in Try switches: no comet-core command, so a
+// ---- preset's words from before ("applied only in part") go; a problem comet-core gave stays (nothing asked it again) ----
+{
+  const w = await world({ pics: [CAT] });
+  Object.assign(w.core.settings, { trail_style: "dots", box_life_s: 300, places: "packed", rank: "recent", grid_motion: true });
+  S.setShared("comet.try", { arcs: false });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  // (Two presets of one's own with the values Default leaves when its third command is too slow, and other Try switches.)
+  const vals = { trail_style: "lines", box_life_s: 60, places: "packed", rank: "recent", grid_motion: true };
+  mkdirSync(join(disk, ".config/comet"), { recursive: true });
+  writeFileSync(join(disk, ".config/comet/presets.json"), JSON.stringify({ presets: [{ name: "sizes off", settings: vals, try: { arcs: false, sizes: false } }, { name: "rest off", settings: vals, try: { arcs: false, rest: false } }] }));
+  try {
+    await w.frame();
+    const W = await settingsWin(w);
+    const problem = () => text(W.sid("settings-problem")), cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+    const exec0 = w.core.exec;
+    let nth = 0;
+    w.core.exec = (args, opts, rec) => {
+      if (args[0] === "settings" && args.length > 1 && ++nth === 3) { w.core.sleep.settings = 31000; try { return exec0(args, opts, rec); } finally { w.core.sleep.settings = 0; } }
+      return exec0(args, opts, rec);
+    };
+    await W.click("settings-preset-default");
+    await S.settle(); await S.advance(30100); await S.settle(); await W.draw(); await W.draw();
+    w.core.exec = exec0;
+    assert(problem().startsWith("Default was applied only in part"), problem());
+    // Try switches alone: comet.try written, no command run, the words about Default gone.
+    const n0 = cmds().length;
+    await W.click("settings-preset-mine-0");
+    await W.draw();
+    assert.equal(cmds().length, n0, "(no comet-core command: only Try switches differ)");
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs", "sizes"]), "its Try switches set");
+    assert(!W.sid("settings-problem"), `the words about Default gone: ${problem()}`);
+    // A problem comet-core gave (missing a moment) stays through a Try-only pick: nothing asked comet-core again.
+    w.core.mode = "missing";
+    await W.click("settings-section-map");
+    await W.click("settings-rank-busiest");
+    assert(problem().startsWith("comet-core isn't installed"), problem());
+    await W.click("settings-preset-mine-1");
+    await W.draw();
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs", "rest"]), "the other's Try switches set");
+    assert(problem().startsWith("comet-core isn't installed"), `comet-core's own problem kept: ${problem()}`);
+    w.core.mode = "ok";
+    await S.closeCopy(W.win);
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("(merge 4, review 3) a preset that differs only in Try switches runs no comet-core command and clears a preset's words from before (Default applied only in part), its Try switches set; a problem comet-core itself gave stays, since nothing asked it again");
 }
 
 console.log(`\n${passed} sections passed`);

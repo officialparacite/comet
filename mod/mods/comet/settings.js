@@ -215,7 +215,9 @@ export class SettingsWindow {
     const tries = () => { const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };
     const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]);
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
-    if (!cmds.length) { tries(); return; }
+    // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
+    // now; a problem comet-core gave stays, since nothing has asked it again.
+    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); return; }
     this.problem = null;
     this.busy = true;
     cx.spawn(async cx => {
