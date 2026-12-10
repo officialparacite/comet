@@ -181,45 +181,84 @@ export function gridOf(v) {
   return { s, p: s * v.z };
 }
 // Moving dots (settings' grid_motion, off by default; the owner: "like it's in space"), a slow twinkle that costs
-// almost nothing: the grid in TWINKLE interleaved quarters (every other row, every other dot), each its own path with
-// an id whose opacity Herdr eases natively toward a new target (a transition of TWINKLE_FADE) that a timer sets every
-// TWINKLE_MS; no JavaScript between, and no timer at all while the monitor isn't on screen (Canvas.twinkle). Herdr
-// paints window frames only while a fade runs (a quarter of the time), none between. TW: the timer's step (null:
-// still dots, the one path).
-export const TWINKLE = 4, TWINKLE_MS = 2000, TWINKLE_FADE = 500, TWINKLE_O = [1, 0.4, 0.75, 0.25];
+// almost nothing: the still grid stays as it is, and over it stars twinkle, TWINKLE layers, each a scattered few of the
+// grid's dots (STARS) in STAR_COLOR, far brighter than the grid. Each layer is a div with an id whose opacity Herdr
+// eases natively (a transition of TWINKLE_FADE) to the next of its levels (TWINKLE_O: lit, dimmer, out, out) that a
+// timer sets every TWINKLE_MS, so every 2 s a new layer lights as the last one dims; no JavaScript between, and no
+// timer at all while the monitor isn't on screen (Canvas.twinkle). Herdr paints window frames only while a fade runs
+// (a quarter of the time), none between. TW: the timer's step (null: still dots, the one path).
+// ((fix6) Herdr never paints a path's own opacity: its NativePath paints with its Background's own factor alone, and
+// GPUI's paint_path multiplies that by the opacity the path's ancestors set (a div's paint). So the level and its
+// fade are on a div around the path: the old quarters' levels, eased or not, never showed, every dot stayed #1d3026.)
+export const TWINKLE = 4, TWINKLE_MS = 2000, TWINKLE_FADE = 500, TWINKLE_O = [1, 0.45, 0, 0];
+// (fix6) The stars: in a STAR_TILE x STAR_TILE tile of the grid's dots, layer g's dots [column, row], one a row (a
+// 32nd of the dots a layer); the tile is anchored at a map dot whose index is a multiple of STAR_TILE, so a star keeps
+// to its dot as the view moves.
+export const STAR_COLOR = "#9fe8c4", STAR_TILE = 16, STARS = [
+  [[2, 0], [13, 1], [9, 5], [0, 6], [8, 9], [12, 10], [0, 11], [9, 12]],
+  [[7, 2], [14, 3], [4, 4], [12, 7], [4, 10], [2, 13], [13, 14], [3, 15]],
+  [[7, 1], [12, 4], [8, 6], [10, 8], [14, 9], [6, 11], [5, 14], [13, 15]],
+  [[13, 0], [12, 2], [4, 3], [15, 5], [1, 7], [5, 8], [15, 12], [10, 13]],
+];
 // (LAG) The grid's paths are built for its first dot at the element's top left and kept (GRID_PATHS: by the dots'
 // spacing on screen, the canvas's size and the quarter; Herdr takes a built path again), and the element is placed at
 // the first dot's spot: a move of the view only places it, building no path (a drag rebuilt the whole grid every
 // step); a zoom or another size builds it again. The paths reach a spacing past the canvas's right and bottom edges,
 // which the canvas clips, so every place of the first dot in [0, p) draws the dots the canvas shows.
-const GRID_PATHS = new Map(), GRID_KEPT = 8;
+// ((fix6) The stars' paths kept the same way, by the spacing, the canvas's size and the layer: a still grid and four
+// layers a size, two sizes kept.)
+const GRID_PATHS = new Map();
+export const GRID_KEPT = 10;
 export const gridKept = () => GRID_PATHS.size;
-function gridPath(p, w, h, g) {
-  const key = `${p}|${w}|${h}|${g}`;
-  let path = GRID_PATHS.get(key);
-  if (path !== undefined) return path;
-  const d = GRID_DOT, step = g < 0 ? p : 2 * p, x0 = g < 0 ? 0 : (g & 1) * p;
-  // (Each row a whole number of dots long, so a row's dashes start where its first dot is, whatever came before.)
-  let b = PathBuilder.stroke(d).dash_array([d, step - d]), rows = 0;
-  for (let y = g < 0 ? 0 : (g >> 1) * p; y <= h + p + d / 2; y += step, rows++)
-    b = b.move_to(x0 - d / 2, y).line_to(x0 - d / 2 + Math.max(1, Math.ceil((w + p + d - x0 + d / 2) / step)) * step, y);
-  path = rows ? b.build() : null;
+const keepPath = (key, path) => {
   if (GRID_PATHS.size >= GRID_KEPT) GRID_PATHS.delete(GRID_PATHS.keys().next().value);
   GRID_PATHS.set(key, path);
   return path;
+};
+function gridPath(p, w, h) {
+  const key = `${p}|${w}|${h}`;
+  let path = GRID_PATHS.get(key);
+  if (path !== undefined) return path;
+  const d = GRID_DOT;
+  // (Each row a whole number of dots long, so a row's dashes start where its first dot is, whatever came before.)
+  let b = PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;
+  for (let y = 0; y <= h + p + d / 2; y += p, rows++)
+    b = b.move_to(-d / 2, y).line_to(-d / 2 + Math.max(1, Math.ceil((w + p + d + d / 2) / p)) * p, y);
+  return keepPath(key, rows ? b.build() : null);
+}
+// (fix6) Layer G's stars for spacing P over a W x H canvas, the tile's first dot at the element's top left: in each row
+// holding one of the layer's stars, dashes a tile apart from its column; rows and dots a tile past the canvas's right
+// and bottom edges (the element is placed up to a tile left of and above the canvas), which the canvas clips.
+function starPath(p, w, h, g) {
+  const key = `${p}|${w}|${h}|star${g}`;
+  let path = GRID_PATHS.get(key);
+  if (path !== undefined) return path;
+  const d = GRID_DOT, T = STAR_TILE, step = T * p, col = new Map(STARS[g].map(([c, r]) => [r, c]));
+  let b = PathBuilder.stroke(d).dash_array([d, step - d]), rows = 0;
+  for (let k = 0; k * p <= h + step + d / 2; k++) {
+    const c = col.get(k % T);
+    if (c === undefined) continue;
+    const x = c * p - d / 2;
+    b = b.move_to(x, k * p).line_to(x + Math.max(1, Math.ceil((w + step + d - x) / step)) * step, k * p);
+    rows++;
+  }
+  return keepPath(key, rows ? b.build() : null);
 }
 export function gridEl(v, w, h, tw = null) {
   const { s, p } = gridOf(v);
-  const x0 = (Math.ceil(v.x / s) * s - v.x) * v.z, y0 = (Math.ceil(v.y / s) * s - v.y) * v.z;
-  if (tw == null) {
-    const path = gridPath(p, w, h, -1);
-    return (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(x0).top(y0).w(w).h(h);
-  }
-  const out = [];
+  const ix = Math.ceil(v.x / s), iy = Math.ceil(v.y / s);
+  const x0 = (ix * s - v.x) * v.z, y0 = (iy * s - v.y) * v.z;
+  const path = gridPath(p, w, h);
+  const still = (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(x0).top(y0).w(w).h(h);
+  if (tw == null) return still;
+  // ((fix6) The stars over the still grid: each layer's level on a div around its path, the one place Herdr paints it.)
+  const T = STAR_TILE, step = T * p, mod = n => ((n % T) + T) % T;
+  const sx = x0 - mod(ix) * p, sy = y0 - mod(iy) * p, W = w + step, H = h + step, out = [still];
   for (let g = 0; g < TWINKLE; g++) {
-    const path = gridPath(p, w, h, g);
-    if (path) out.push(window.paint_path(path, GRID_COLOR).id(`map-grid-${g}`).absolute().left(x0).top(y0).w(w).h(h)
-      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition("opacity", { duration: TWINKLE_FADE, easing: "ease-in-out" }));
+    const sp = starPath(p, w, h, g);
+    if (sp) out.push(div().id(`map-star-${g}`).absolute().left(sx).top(sy).w(W).h(H)
+      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition("opacity", { duration: TWINKLE_FADE, easing: "ease-in-out" })
+      .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H)));
   }
   return out;
 }

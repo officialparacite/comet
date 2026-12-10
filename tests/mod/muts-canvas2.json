@@ -92,14 +92,14 @@
  [
   "G2 rows of partial dots",
   "canvas.js",
-  "b.move_to(x0 - d / 2, y).line_to(x0 - d / 2 + Math.max(1, Math.ceil((w + p + d - x0 + d / 2) / step)) * step, y);",
-  "b.move_to(x0 - d / 2, y).line_to(w + d, y);"
+  "b.move_to(-d / 2, y).line_to(-d / 2 + Math.max(1, Math.ceil((w + p + d + d / 2) / p)) * p, y);",
+  "b.move_to(-d / 2, y).line_to(w + d, y);"
  ],
  [
   "G3 the grid short of the right edge",
   "canvas.js",
-  "Math.max(1, Math.ceil((w + p + d - x0 + d / 2) / step)) * step",
-  "Math.max(1, Math.floor((w - x0) / step) - 1) * step"
+  "Math.max(1, Math.ceil((w + p + d + d / 2) / p)) * p",
+  "Math.max(1, Math.floor(w / p) - 1) * p"
  ],
  [
   "M2 the twinkle on off screen",
@@ -120,10 +120,10 @@
   ".opacity(1)"
  ],
  [
-  "M5 the quarters on the same rows",
+  "M5 the stars' rows a half tile apart (off their tile's rows)",
   "canvas.js",
-  "for (let y = g < 0 ? 0 : (g >> 1) * p; y <= h + p + d / 2; y += step, rows++)",
-  "for (let y = 0; y <= h + p + d / 2; y += step, rows++)"
+  "const c = col.get(k % T);",
+  "const c = col.get(k % (T / 2));"
  ],
  [
   "M6 no step",
@@ -144,9 +144,9 @@
   ""
  ],
  [
-  "M9 the quarters without ids",
+  "M9 the star layers without ids",
   "canvas.js",
-  ".id(`map-grid-${g}`)",
+  ".id(`map-star-${g}`)",
   ""
  ],
  [

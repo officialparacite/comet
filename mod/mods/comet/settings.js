@@ -46,7 +46,7 @@ export const VIEW_ROWS = [
     options: [["fixed", "fixed", "fixed"], ["packed", "packed", "packed"]] },
   { id: "rank", field: "rank", title: "Which comets win", about: "When the comet count shows fewer than all: the busiest over the last 10 s, or the most recently active.", type: "choice",
     options: [["busiest", "busiest", "busiest"], ["recent", "recent", "most recent"]] },
-  { id: "grid-motion", field: "grid_motion", title: "Moving dots", about: "The dot grid drifts slowly, like space.", type: "switch", options: [[true, "on", "on"], [false, "off", "off"]] },
+  { id: "grid-motion", field: "grid_motion", title: "Moving dots", about: "The dot grid twinkles slowly, like stars.", type: "switch", options: [[true, "on", "on"], [false, "off", "off"]] },
 ];
 
 // (Part B2) The Try switches (contract.md, Dec 10 ~04:40): look choices still open, each on at first, kept in shared
