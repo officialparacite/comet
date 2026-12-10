@@ -1,0 +1,308 @@
+[
+ [
+  "comment only (must survive)",
+  "flow.js",
+  "// The prism's exits top to bottom by hue (look.js HUES names).",
+  "// The prism's exits, top to bottom, by hue (look.js HUES names)."
+ ],
+ [
+  "FF1 a touch over 3 s old still cabled",
+  "flow.js",
+  "if (!last || now - last.t > REST_MS) continue;",
+  "if (!last) continue;"
+ ],
+ [
+  "FF2 a file row its own target, not its folder",
+  "flow.js",
+  "const folderOf = r => r?.kind === \"dir\" ? r : r?.parent != null && rows.get(r.parent)?.kind === \"dir\" ? rows.get(r.parent) : null;",
+  "const folderOf = r => r;"
+ ],
+ [
+  "FF3 ended ones never dropped",
+  "flow.js",
+  "if (!pr.running && !(pr.ended != null && now - pr.ended < KEEP_MS)) continue;",
+  "if (false) continue;"
+ ],
+ [
+  "FF4 hidden processes cabled",
+  "flow.js",
+  "(!shown || shown.has(pr.id))",
+  "true"
+ ],
+ [
+  "FF5 no spectrum order",
+  "flow.js",
+  "cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || order.get(a.id) - order.get(b.id));",
+  "cables.sort((a, b) => order.get(a.id) - order.get(b.id));"
+ ],
+ [
+  "FF6 one hue's ties backwards",
+  "flow.js",
+  "spectrumOf(b.color) || order.get(a.id) - order.get(b.id)",
+  "spectrumOf(b.color) || order.get(b.id) - order.get(a.id)"
+ ],
+ [
+  "FF7 exits not centred",
+  "flow.js",
+  "y: mid - step * (n - 1) / 2 + step * i",
+  "y: mid + step * i"
+ ],
+ [
+  "FF8 exits overrunning a short prism",
+  "flow.js",
+  "Math.min(EXIT_STEP, room / (n - 1))",
+  "EXIT_STEP"
+ ],
+ [
+  "FF9 the join at the input",
+  "flow.js",
+  "x: inp.x - JOIN_IN, y: inp.y",
+  "x: inp.x, y: inp.y"
+ ],
+ [
+  "FF10 a lone cable a join",
+  "flow.js",
+  "if (list.length < 2) continue;",
+  "if (list.length < 1) continue;"
+ ],
+ [
+  "FF11 a lone head on its input",
+  "flow.js",
+  "{ x: c.inp.x - c.r - HEAD_GAP, y: c.inp.y }",
+  "{ x: c.inp.x, y: c.inp.y }"
+ ],
+ [
+  "FF12 a new target losing the speed",
+  "flow.js",
+  "{ h.to = c.to; h.landed = false; h.at = now; }",
+  "{ h.to = c.to; h.landed = false; h.at = now; h.ux = 0; h.uy = 0; }"
+ ],
+ [
+  "FF13 a take not stepping the heads first",
+  "flow.js",
+  "    this.step(now);\n    this.L = L;",
+  "    this.L = L;"
+ ],
+ [
+  "FF14 heads never landing",
+  "flow.js",
+  "if (Math.hypot(ax.d, ay.d) <= LAND && Math.hypot(ax.u, ay.u) * FLOW_FRAME <= LAND)",
+  "if (false)"
+ ],
+ [
+  "FF15 not W1's spring curve",
+  "flow.js",
+  "return { d: (d + b * t) * e, u: (u - GW * b * t) * e };",
+  "return { d: d * e, u: u * e };"
+ ],
+ [
+  "FF16 the circles left behind their heads",
+  "flow.js",
+  "if (h) { c.x = h.x; c.y = h.y; }",
+  "if (h) {}"
+ ],
+ [
+  "FF17 ripples again at every layout",
+  "flow.js",
+  "if (pic !== this.pic) {",
+  "if (true) {"
+ ],
+ [
+  "FF18 a picture's touches all at once",
+  "flow.js",
+  "start: now + Math.min(REPLAY_MS, Math.max(0, t.t - t0))",
+  "start: now"
+ ],
+ [
+  "FF19 sparks with their ripples",
+  "flow.js",
+  "start: r.start + RIPPLE_MS }",
+  "start: r.start }"
+ ],
+ [
+  "FF20 ripples kept on",
+  "flow.js",
+  "this.ripples = this.ripples.filter(r => now < r.start + RIPPLE_MS);",
+  "this.ripples = this.ripples.filter(r => now < r.start + 10 * RIPPLE_MS);"
+ ],
+ [
+  "FF21 no cap on ripples",
+  "flow.js",
+  "this.ripples = [...keep, ...fresh].slice(-RIPPLES_MAX);",
+  "this.ripples = [...keep, ...fresh];"
+ ],
+ [
+  "FF22 a sensitive row's ripple not red",
+  "flow.js",
+  "color: row.sens ? RED : procColor(t.pr)",
+  "color: procColor(t.pr)"
+ ],
+ [
+  "FF23 ended processes' beads",
+  "flow.js",
+  "return j.cables.some(c => c.running && now - c.at <= REST_MS);",
+  "return j.cables.some(c => now - c.at <= REST_MS);"
+ ],
+ [
+  "FF24 beads past 3 s",
+  "flow.js",
+  "return j.cables.some(c => c.running && now - c.at <= REST_MS);",
+  "return j.cables.some(c => c.running);"
+ ],
+ [
+  "FF25 no frames for ripples",
+  "flow.js",
+  "if (this.ripples.length || this.sparks.length) return true;",
+  ""
+ ],
+ [
+  "FF26 no frames for gliding heads",
+  "flow.js",
+  "for (const h of this.heads.values()) if (!h.landed) return true;",
+  ""
+ ],
+ [
+  "FF27 sparks lit before their start",
+  "flow.js",
+  "return this.sparks.some(s => now >= s.start && now < s.start + SPARK_MS + LAND_MS);",
+  "return this.sparks.some(s => now < s.start + SPARK_MS + LAND_MS);"
+ ],
+ [
+  "FF28 every cable plugged in",
+  "flow.js",
+  "plugged(c) { return Boolean(c.join) || Boolean(c.head?.landed); }",
+  "plugged(c) { return true; }"
+ ],
+ [
+  "FD1 a cable's brightness on the element",
+  "flowdraw.js",
+  "kids.push(full(window.paint_path(path(lw), pathPaint(c.color, o)), L, z));",
+  "kids.push(full(window.paint_path(path(lw), pathPaint(c.color, 1)).opacity(o), L, z));"
+ ],
+ [
+  "FD2 an ended process's cable not dim",
+  "flowdraw.js",
+  "(c.running ? (c.join ? 0.9 : 1) : ENDED_O)",
+  "(c.running ? (c.join ? 0.9 : 1) : 1)"
+ ],
+ [
+  "FD3 Glow ignored",
+  "flowdraw.js",
+  "if (glows) for (const e of HALO)",
+  "if (false) for (const e of HALO)"
+ ],
+ [
+  "FD4 Cable width ignored",
+  "flowdraw.js",
+  "const lw = lineW(L.tries), glows",
+  "const lw = 2, glows"
+ ],
+ [
+  "FD5 a joined cable drawn to its head alone",
+  "flowdraw.js",
+  "const pieces = c.join ? halves(c) : null",
+  "const pieces = null"
+ ],
+ [
+  "FD6 beads while nothing flows",
+  "flowdraw.js",
+  "if (!flow.flows(j, now)) continue;",
+  ""
+ ],
+ [
+  "FD7 a beam lit always",
+  "flowdraw.js",
+  "const o = on ? 1 : BEAM_DIM, d = reach(s.x, e.x);",
+  "const o = 1, d = reach(s.x, e.x);"
+ ],
+ [
+  "FD8 heads with springs",
+  "flowdraw.js",
+  "view: { ...V, springs: false }",
+  "view: V"
+ ],
+ [
+  "FD9 rings off with the old switch",
+  "flowdraw.js",
+  "rings: true, family: false, sizes: true",
+  "family: false, sizes: true"
+ ],
+ [
+  "FD10 no second pillar",
+  "flowdraw.js",
+  "kids.push(...pillarEls(L.prism, \"left\", z, \"flow-prism\"), ...pillarEls(L.pillar, \"right\", z, \"flow-pillar\"));",
+  "kids.push(...pillarEls(L.prism, \"left\", z, \"flow-prism\"));"
+ ],
+ [
+  "FD11 ports before a head lands",
+  "flowdraw.js",
+  "    if (!flow.plugged(c)) continue;\n",
+  ""
+ ],
+ [
+  "MW1 a new picture not given to the flow",
+  "main.js",
+  "    this.flowTake(base, vis);\n",
+  ""
+ ],
+ [
+  "MW2 frames when still",
+  "main.js",
+  "this.offScreen() || !F.moving(F.now)) return;",
+  "this.offScreen()) return;"
+ ],
+ [
+  "MW3 a timer a draw",
+  "main.js",
+  "if (this.flowWait || !F || !cx?.timer",
+  "if (!F || !cx?.timer"
+ ],
+ [
+  "MW4 boxes mode drawn as the flow",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") return this.flowTailsNow(_cx);",
+  "    if (this.L) return this.flowTailsNow(_cx);"
+ ],
+ [
+  "MW5 a frame without its step",
+  "main.js",
+  "      F.step(this.flowNow());\n",
+  ""
+ ],
+ [
+  "MW6 no beams in tree mode",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") return this.flowLinesNow(cx);\n",
+  ""
+ ],
+ [
+  "FF29 a row's light at its ripple's start",
+  "flow.js",
+  "return r ? r.start + RIPPLE_MS : null;",
+  "return r ? r.start : null;"
+ ],
+ [
+  "FD12 the pointing part's hook ignored on cables",
+  "flowdraw.js",
+  "* fade(\"cable\", c.id) * fade(\"proc\", c.id));",
+  "* fade(\"proc\", c.id));"
+ ],
+ [
+  "FD13 a gliding joined head off its cable",
+  "flowdraw.js",
+  "return [[left[0], left[1], mv(left[2]), { x: h.x, y: h.y }], [{ x: h.x, y: h.y }, mv(right[1]), right[2], right[3]]];",
+  "return [left, right];"
+ ],
+ [
+  "FD14 a cable's kept paths blind to its head's place",
+  "flowdraw.js",
+  "if (m && m.x === h.x && m.y === h.y && m.z === z) return m.p;",
+  "if (m && m.z === z) return m.p;"
+ ],
+ [
+  "FD15 a cable's kept paths blind to the zoom",
+  "flowdraw.js",
+  "if (m && m.x === h.x && m.y === h.y && m.z === z) return m.p;",
+  "if (m && m.x === h.x && m.y === h.y) return m.p;"
+ ]
+]

@@ -92,14 +92,14 @@
  [
   "Q15 take() not giving the layout before",
   "main.js",
-  "visible: this.filters.visible(pic, base, T), before: this.L });",
-  "visible: this.filters.visible(pic, base, T) });"
+  "visible: vis, before: this.L }); } catch (err)",
+  "visible: vis }); } catch (err)"
  ],
  [
   "Q16 relayout() not giving the layout before",
   "main.js",
-  "this.filters.visible(this.pic, now, T), before: this.L });",
-  "this.filters.visible(this.pic, now, T) });"
+  "visible: vis, before: this.L });\n    // ((FF) In tree mode the flow's cables and heads: flowTake.)",
+  "visible: vis });\n    // ((FF) In tree mode the flow's cables and heads: flowTake.)"
  ],
  [
   "Q17 a tail handed on to the comet after it in the list",

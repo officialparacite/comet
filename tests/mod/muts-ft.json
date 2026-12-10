@@ -224,8 +224,8 @@
  [
   "F38 the tree drawn as boxes (relayout)",
   "main.js",
-  "    if (mapOf(shared(MAP)) === \"tree\") {\n      const vis",
-  "    if (false) {\n      const vis"
+  "    if (mapOf(shared(MAP)) === \"tree\") {\n      this.L = this.treeLay(this.pic, now, T, vis);",
+  "    if (false) {\n      this.L = this.treeLay(this.pic, now, T, vis);"
  ],
  [
   "F39 the chevrons' answers not read",
