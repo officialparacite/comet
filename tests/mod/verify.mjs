@@ -4215,11 +4215,11 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
     if (small) assert(opv(chipIcon(), "src") === "mods/comet/icons/terminal.svg" && words === "", `${say}: the tracking chip at its icon and ✕ (${JSON.stringify(words)})`);
     else assert(!chipIcon() && words.startsWith("tracking"), `${say}: the tracking chip keeps its words (${JSON.stringify(words)})`);
   }
-  // (A search kept: its open field is its own width, as before; the chip keeps its words while a pane's buttons can
-  // still give way.)
+  // (A search kept: (merge 5) in a pane its lit magnifier, counted before a pane's buttons go; the chip keeps its words
+  // while a pane's buttons can still give way, nothing past the bar's edge.)
   S.call(w.root, "event", cx => { m.filters.find = "cargo"; m.filters.good = "cargo"; m.filters.changed(null, cx); });
   await w.resize(600, 900);
-  assert(!chipIcon() && text(w.byId("top-track")).startsWith("tracking") && w.byId("top-gear"), `600 px, a search kept: the tracking chip keeps its words, a pane's buttons not all gone (${w.ids(x => x.startsWith("top-"))})`);
+  assert(!chipIcon() && text(w.byId("top-track")).startsWith("tracking") && w.byId("top-dock") && used() <= 600 + 1e-6, `600 px, a search kept: the tracking chip keeps its words, a pane's buttons not all gone, nothing past the edge (${used()}: ${w.ids(x => x.startsWith("top-"))})`);
   S.call(w.root, "event", cx => { m.filters.find = ""; m.filters.good = ""; m.filters.changed(null, cx); });
   await w.resize(300, 900);
   await w.resize(300, 900);
@@ -7417,6 +7417,126 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert.deepEqual([w2.h.shared.get(`comet.place.${RID}`)?.find, w2.h.shared.get(`comet.place.${RID}`)?.count], [GOOD, 2], "kept: the last good one and the count");
   noErrors(w2);
   pass("(merge 5) the parts together: a pattern too slow on rift's command lines (RX2) as it's typed keeps rift's last good one in use; the mark moved while typing: api's own pattern, not red, its hint its own, rift's place keeping its last good one and never the refused text; back on rift its own again; a kept pattern too slow on rift after a move from api falls back to no search (every comet, the bar red, the hint saying so), never api's pattern, and a save keeps no refused text; follow and the comet count keep working through a refusal (one comet followed, then } two)");
+}
+
+// ---- (merge 5) a kept search in a pane (merge 4's question, taken as suggested): its open field (188 px) ran past a
+// ---- narrow pane's edge; in a pane it's the lit magnifier with its count, its text on the hint line as the pointer is
+// ---- on it, f or a click opening the field; counted in the one drop order; red while refused or too slow ----
+{
+  const { view: V } = await (await import("./harness.mjs")).loadMod();
+  const unit = "--crate-name miette_derive --edition=2018 /Users/owner/.cargo/registry/src/index.crates.io-6f17d22bba15001f/miette-derive-5.10.0/src/lib.rs ";
+  const long = unit.repeat(Math.ceil(4000 / unit.length)).slice(0, 4000);
+  const P = JSON.parse(JSON.stringify(FAM)), rc = P.procs.find(x => x.name === "rustc");
+  P.procs.push({ ...JSON.parse(JSON.stringify(rc)), id: "4900@1796731729000", pid: 4900, argv: long.split(" "), parent: null });
+  // (A text of its own, too slow on these command lines: rx.js keeps the refused ones while the copy runs.)
+  const SLOW = "(?:[a-z]{0,20}[^a-x]){6}$";
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ pics: [P], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [600, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, [`comet.place.${RIFT}`]: { whole: true, find: "cargo" } } });
+  await w.frame();
+  const m = w.monitor(), F = m.filters, L = w.mod.look;
+  assert(m.form === "pane" && F.find === "cargo" && F.last?.matches > 0, `(a pane with cargo kept: ${m.form}, ${F.last?.matches})`);
+  const N = String(F.last.matches);
+  const used = () => { const top = w.byId("comet-top"), kids = top.kidsResolved.filter(k => typeof k !== "string");
+    return kids.reduce((a, k) => a + (opv(k, "w") ?? opv(k, "min_w") ?? 0), 0) + (opv(top, "gap") ?? 0) * (kids.length - 1); };
+  const glass = () => { const t = w.tree(), f = w.byId("top-find", t); return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(f)) ?? null; };
+  const lit = () => [opv(w.byId("top-find"), "bg"), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color")];
+  const ORDER = ["top-missed", "top-expand", "top-gear", "top-mark", "top-follow", "top-insp", "top-dock"];
+  const TRACK = { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 };
+  for (const track of [false, true]) {
+    S.setShared("comet.track", track ? TRACK : null);
+    for (const W of [600, 420, 340]) {
+      await w.resize(W, 900);
+      const ids = w.ids(x => x.startsWith("top-")), say = `${W} px${track ? ", tracking" : ""}`;
+      assert(ids.includes("top-find") && !ids.includes("top-find-text") && text(w.byId("top-find-count")) === N, `${say}: the kept search as its magnifier and count (${ids}; ${text(w.byId("top-find-count"))})`);
+      assert.deepEqual(lit(), [L.alpha(L.FG, 0.12), L.alpha(L.FG, 0.55), L.FG], `${say}: lit`);
+      assert(used() <= W + 1e-6, `${say}: nothing past the bar's right edge (${used()}: ${w.byId("comet-top").kidsResolved.filter(k => typeof k !== "string").map(k => `${S.idOf(k) ?? k.kind}=${Math.round(opv(k, "w") ?? opv(k, "min_w") ?? 0)}`)})`);
+      assert(["top-chip", "top-alerts", "top-close", ...(track ? ["top-track", "top-track-x"] : [])].every(x => ids.includes(x)), `${say}: the chips, the alerts and the ✕ stay (${ids})`);
+      const kept = ORDER.filter(x => ids.includes(x));
+      assert.deepEqual(kept, ORDER.slice(ORDER.length - kept.length), `${say}: a pane's buttons go in the one order (${ids})`);
+      if (kept.length < ORDER.length) assert(!ids.some(x => x === "top-whole" || x.startsWith("top-kind:")), `${say}: the other filters gave way first (${ids})`);
+      if (W === 600 && !track) assert(ORDER.slice(1).every(x => ids.includes(x)), `600 px: a pane's buttons all there (${ids})`);
+      if (track && W >= 420) assert(text(w.byId("top-track")).startsWith("tracking"), `${say}: the tracking chip keeps its words`);
+    }
+  }
+  // Its text on the hint line, first; a click opens the field (typing), Esc leaves it as the magnifier again, f opens it.
+  S.setShared("comet.track", TRACK);
+  for (const [W, words] of [[600, `Search: cargo \u00b7 ${N} process`], [340, "Search: cargo"]]) {
+    await w.resize(W, 900);
+    await w.hover("top-find");
+    assert(text(w.byId("comet-hint")).startsWith(words), `${W} px: its text on the hint line: ${text(w.byId("comet-hint"))}`);
+    await w.hover("top-find", false);
+  }
+  await w.click("top-find");
+  assert(F.typing && w.byId("top-find-text"), "a click opens the field");
+  // (Typing: the field at most what's left beside the path's least, the text's end shown where it's cut.)
+  for (const [W, end] of [[340, "\u258f"], [420, "o\u258f"], [600, "cargo\u258f"]]) {
+    await w.resize(W, 900);
+    assert(used() <= W + 1e-6 && text(w.byId("top-find-text")).endsWith(end), `${W} px, typing: nothing past the edge, the text's end (${used()}: ${JSON.stringify(text(w.byId("top-find-text")))})`);
+  }
+  await w.key("escape");
+  assert(!F.typing && !w.byId("top-find-text") && text(w.byId("top-find-count")) === N, "Esc: the magnifier and count again, the search kept");
+  await w.key("f", { key_char: "f" });
+  assert(F.typing && w.byId("top-find-text"), "f opens the field");
+  await w.key("escape");
+  // Refused (rx.js has no backreferences) or too slow on these command lines: the magnifier red, no count; its words
+  // on the hint line.
+  for (const [t, start] of [["(cargo)\\1", "Not a pattern yet: (cargo)\\1"], [SLOW, `Too slow: ${SLOW}`]]) {
+    S.call(w.root, "event", cx => { F.find = t; if (V.pattern(t).ok) F.good = t; F.changed(null, cx); });
+    await w.frame();
+    for (const W of [340, 600]) {
+      await w.resize(W, 900);
+      assert.deepEqual([F.bad(), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color"), w.byId("top-find-count"), w.byId("top-find-text")], [true, L.RED, L.RED, null, null], `${t} at ${W} px: the magnifier red, no count`);
+      assert(used() <= W + 1e-6, `${t} at ${W} px: nothing past the edge (${used()})`);
+    }
+    await w.hover("top-find");
+    assert(text(w.byId("comet-hint")).startsWith(start), `${t}: ${text(w.byId("comet-hint"))}`);
+    await w.hover("top-find", false);
+  }
+  noErrors(w);
+  // The monitor's own layout keeps a kept search's field open.
+  const w2 = await world({ pics: [FAM], shared: { [`comet.place.${RIFT}`]: { whole: true, find: "cargo" } } });
+  await w2.frame();
+  assert(w2.byId("top-find-text") && text(w2.byId("top-find-text")).startsWith("cargo"), "the layout: the field open with its text");
+  noErrors(w2);
+  pass("(merge 5) a kept search in a pane: its lit magnifier and count at 600, 420 and 340 px, with and without tracking (the field gave way, a pane's buttons in the one order, nothing past the bar's edge, the tracking chip's words kept at 420 and up); its text first on the hint line; a click or f opens the field (nothing past the edge while typing), Esc the magnifier again; a refused or too-slow pattern: the magnifier red, no count, its words on the hint line; the monitor's own layout keeps the field");
+}
+
+// ---- (merge 5) the settings window warns when comet-core won't take settings.json (the owner's answer to the engine
+// ---- part's question, taken as suggested): `comet-core settings` answers why (null when serve takes it, else a
+// ---- sentence with no path); an older engine doesn't carry it ----
+{
+  const w = await world({ pics: [CAT] });
+  await w.frame();
+  const { AMBER } = w.mod.look, WHY = "settings.json can be changed by other accounts", WORDS = `${WHY} \u00b7 comet-core doctor says how to fix it`;
+  const icon = W => { const el = W.sid("settings-warning"); return W.t.all.find(n => n.kind === "svg" && w.ancestors(n, W.t).includes(el)) ?? null; };
+  for (const [label, why] of [["an older engine (no why)", undefined], ["why null (serve takes settings.json)", null], ["why a sentence", WHY]]) {
+    w.core.why = why;
+    const W = await settingsWin(w);
+    assert.equal(w.core.calls.filter(c => c[0] === "settings").length > 0, true, "(the window asked comet-core settings)");
+    if (why) {
+      assert.equal(text(W.sid("settings-warning-text")), WORDS, `${label}: the warning line's words`);
+      assert.deepEqual([opv(icon(W), "src"), opv(icon(W), "text_color")], ["mods/comet/icons/alert.svg", AMBER], `${label}: a lit warning icon`);
+      assert.equal(W.sid("comet-settings").kidsResolved.filter(k => typeof k !== "string")[0], W.sid("settings-warning"), `${label}: at the window's top`);
+      assert(W.sid("settings-presets") && W.sid("settings-sections"), `${label}: the window as before under it`);
+    } else assert(!W.sid("settings-warning") && !W.t.all.some(n => (text(n) ?? "").includes("doctor says")), `${label}: no warning line`);
+    await S.closeCopy(W.win);
+  }
+  // A later answer without it (the file mended, a change asked): the line goes; with it again, back.
+  w.core.why = WHY;
+  const W = await settingsWin(w);
+  assert(W.sid("settings-warning"), "(the line)");
+  w.core.why = null;
+  await W.click("settings-section-map");
+  await W.click("settings-rank-recent");
+  assert(!W.sid("settings-warning") && w.core.settings.rank === "recent", "the next answer says serve takes it: the line goes");
+  w.core.why = WHY;
+  await W.click("settings-rank-busiest");
+  assert.equal(text(W.sid("settings-warning-text")), WORDS, "and back with the next answer that has it");
+  await S.closeCopy(W.win);
+  delete w.core.why;
+  noErrors(w);
+  pass("(merge 5) the settings window's warning line: an answer with why (comet-core won't take settings.json) shows one line at the window's top, a lit warning icon, the sentence and then that comet-core doctor says how to fix it (no path of the window's own); why null or no why (an older engine): nothing; the next answer decides (a change answered without it: the line goes; with it: back)");
 }
 
 console.log(`\n${passed} sections passed`);

@@ -44,7 +44,7 @@
  ["T4 another space's track applies here", "main.js", "return t && this.space && t.space === this.space.id ? t : null;", "return t;"],
  ["T5 the ✕ clears the mark too", "main.js", "    setShared(TRACK, null);\n    this.say(", "    setShared(TRACK, null); setShared(MARK, null);\n    this.say("],
  ["T6 a moved mark keeps the track", "main.js", "    if (tr && tr.space !== id) setShared(TRACK, null);", ""],
- ["T7 no chip", "draw.js", "const track = T.track ? trackChip(T, act, pane, Math.max(tmin, W - T.left - rightW - 8 * U - chip.w - 4 * gap - 40 * U)) : null;", "const track = null;"],
+ ["T7 no chip", "draw.js", "const track = T.track ? trackChip(T, act, pane, Math.max(tmin, W - T.left - rightW - 8 * U - chip.w - 4 * gap - 40 * U - least)) : null;", "const track = null;"],
  ["T8 the chip's room not kept", "draw.js", "chipW = markW + (track ? track.w + gap : 0);", "chipW = markW;"],
  ["T9 the label not on the chip", "draw.js", "fit(`tracking ${T.track.label}`, size, Math.max(", "fit(\"tracking\", size, Math.max("],
  ["T10 trackOf: no label fallback", "nav.js", "label: typeof v.label === \"string\" && v.label ? v.label : v.terminal", "label: v.label"],

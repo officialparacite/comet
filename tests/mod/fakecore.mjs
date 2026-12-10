@@ -193,7 +193,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       if (cmd === "settings") {
         // (The five view settings unless a test says the engine is older (noView): it answers without them.)
         const s = core.settings, view = () => core.noView ? {} : { trail_style: s.trail_style, box_life_s: s.box_life_s, places: s.places, rank: s.rank, grid_motion: s.grid_motion };
-        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view() }));
+        // ((Merge 5) why: carried only when a test sets core.why, null or a sentence, as a newer engine does.)
+        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view(), ...(core.why !== undefined ? { why: core.why } : {}) }));
         if (rest.length === 0) return answer();
         // (The comets pass's five, contract.md: refused as unknown by an engine before them.)
         const VIEW = { "trail-style": ["trail_style", { lines: "lines", dots: "dots" }], places: ["places", { fixed: "fixed", packed: "packed" }],

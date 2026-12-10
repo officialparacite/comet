@@ -584,26 +584,37 @@ export function topBar(T, act) {
   // magnifier, the kind chips, the whole-space button, the magnifier), then the path is cut, then a pane's least
   // needed buttons go (missed's count, ⤢, the gear, the pin, follow's crosshair, the Inspector's button, the dock
   // button; their keys stay), so nothing runs past its right edge; the mark chip, the alerts and the ✕ always stay.
+  // (Merge 5) In a pane a kept search's field goes to its magnifier too, lit with its count, and that stays (as the
+  // field does while typing): counted before a pane's buttons go.
   const W = T.width ?? 1600;
   // (B1) The mark chip, left of the path: its room is kept first.
   // (A2b) The tracking chip beside it while a terminal is tracked: kept as the mark chip is (its least, "tracking…" and
   // the ✕, counted before a pane's buttons give way; its words get what's left beside the path's least, below).
   const chip = markChip(T, act, pane), tmin = T.track ? trackChip(T, act, pane, 0).w : 0;
   let chipW = chip.w + (T.track ? tmin + gap : 0);
+  // (Merge 5) What of the filters always stays in a pane: the field while typing, a kept search's lit magnifier (they
+  // never give way), counted as the chips are, before a pane's buttons go.
+  const least = pane && T.filters ? (T.filters.typing ? findW(pane, true, W) + gap : T.filters.find ? keptFindW(T.filters) + gap : 0) : 0;
   if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark", "top-follow", "top-insp", "top-dock"]) {
-    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap;
+    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap + least;
     if (total <= W - T.left - 40 * U) break;
     const i = ids.indexOf(drop);
     if (i >= 0) { right.splice(i, 1); widths.splice(i, 1); ids.splice(i, 1); }
   }
   // What's left for the path (a pane's keeps clear of the middle, where Herdr draws its grip for moving panes).
   const rightW = widths.reduce((a, x) => a + x, 0) + gap * right.length + (pane ? 8 : 20) * U;
-  const track = T.track ? trackChip(T, act, pane, Math.max(tmin, W - T.left - rightW - 8 * U - chip.w - 4 * gap - 40 * U)) : null;
+  const track = T.track ? trackChip(T, act, pane, Math.max(tmin, W - T.left - rightW - 8 * U - chip.w - 4 * gap - 40 * U - least)) : null;
   // (Too narrow even so: the mark chip's name is cut first, down to its icon; the tracking chip says what shows.)
   let markEl = chip.el, markW = chip.w;
-  const over = track ? T.left + chip.w + track.w + 4 * gap + 40 * U + 8 * U + rightW - W : 0;
+  const over = track ? T.left + chip.w + track.w + 4 * gap + 40 * U + 8 * U + rightW + least - W : 0;
   if (over > 0 && chip.nameW > 0) { const c = markChip(T, act, pane, chip.nameW - over); markEl = c.el; markW = c.w; }
   chipW = markW + (track ? track.w + gap : 0);
+  // (Merge 4) Narrower still (a pane under about 330 px while tracking): the tracking chip goes to its icon and ✕ rather
+  // than run the bar past its right edge with the path and the drag area at their least (its words on the hint line).
+  // (The pane's buttons that are left count, and of the filters only what always stays (merge 5: the field while typing,
+  // a kept search's magnifier): the chip keeps its words while a pane's buttons can still give way.)
+  let trackEl = track?.el;
+  if (track && T.left + markW + track.w + 4 * gap + 8 * U + rightW + least > W) { const s = trackChip(T, act, pane, 0, true); trackEl = s.el; chipW = markW + s.w + gap; }
   // (B1) The mark chip first, the path after it. (Where the menus open: the chip's left edge, and the dock button's
   // right edge from the window's right.)
   const di = ids.indexOf("top-dock");
@@ -621,18 +632,12 @@ export function topBar(T, act) {
   let fl = [], flW = 0;
   const kept = Boolean(T.filters?.typing || T.filters?.find);
   if (T.filters) for (const level of kept ? [0, 1, 2, 3] : [0, 1, 2, 3, 4]) {
-    fl = level === 4 ? [] : filterEls(T.filters, act, pane, level > 0 || (pane && W < FILTER_NARROW), W)
+    fl = level === 4 ? [] : filterEls(T.filters, act, pane, level > 0 || (pane && W < FILTER_NARROW), W, base - 40 * U - gap)
       .filter(x => level < 2 || !x[2].startsWith("top-kind:")).filter(x => level < 3 || x[2] !== "top-whole");
     flW = fl.reduce((a, x) => a + x[1], 0) + gap * fl.length;
     if (base - flW >= keepPath) break;
   }
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
-  // (Merge 4) Narrower still (a pane under about 330 px while tracking): the tracking chip goes to its icon and ✕ rather
-  // than run the bar past its right edge with the path and the drag area at their least (its words on the hint line).
-  // (The pane's buttons that are left count, the filters don't: the chip keeps its words while a pane's buttons can
-  // still give way; an open search field kept in a narrow pane is its own width, as before.)
-  let trackEl = track?.el;
-  if (track && T.left + markW + track.w + 4 * gap + 8 * U + rightW > W) { const s = trackChip(T, act, pane, 0, true); trackEl = s.el; chipW = markW + s.w + gap; }
   let room = W - T.left - rightW - flW - gap - 8 * U - chipW - gap;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
   const kids = [div().flex_none().w(T.left), markEl, ...(track ? [trackEl] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
@@ -713,23 +718,40 @@ export const FILTER_KINDS = ["read", "write", "new", "gone"];
 export const FILTER_NARROW = 900, PATH_MIN = 160 * U;
 // (The field: narrower in a narrower bar, so the path keeps its room; W the bar's width.)
 export const findW = (pane, open, W = 1600) => !open ? (pane ? 24 : 34) * U : pane ? 150 * U : Math.min(230 * U, Math.max(100 * U, W * 0.12));
+// (Merge 5) A search kept in a pane where its field gives way: the magnifier, lit, and how many processes match (no
+// count while its pattern is refused or too slow: the magnifier red). Its count's words, and its width.
+// ((Merge 5) While typing, a text too long for its field shows its end, where the caret is.)
+const fitEnd = (t, size, w) => { const chars = [...String(t ?? "")], room = Math.floor(w / (size * 0.6));
+  return chars.length <= room ? chars.join("") : room <= 1 ? "\u2026" : "\u2026" + chars.slice(chars.length - (room - 1)).join(""); };
+export const keptBadge = F => F.find && !F.bad && F.matches != null ? num(F.matches) : null;
+export const keptFindW = F => { const b = keptBadge(F); return b ? 5 * U + 13 * U + 4 * U + textW(b, 11 * U) + 10 * U + 5 * U : 24 * U; };
 // [element, width, id] each.
-export function filterEls(F, act, pane, narrow = false, W = 1600) {
+export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinity) {
   const bh = pane ? 22 * U : 30 * U, side = pane ? 24 * U : 34 * U, icon = pane ? 13 * U : 16 * U, r = (pane ? 6 : 8) * U;
   const hover = (id, kind, extra = {}) => (on, cx) => act.hover({ id, kind, ...extra }, 1, on, cx);
   const press = (_e, cx) => act.press(cx);
-  const open = !narrow || F.typing || Boolean(F.find), fw = findW(pane, open, W), out = [];
-  let find = h_flex().id("top-find").flex_none().h(bh).w(fw).rounded(r).items_center().gap(6 * U).px(open ? 8 * U : 0).cursor_pointer()
-    .border(1).border_color(F.bad ? RED : F.typing ? alpha(FG, 0.55) : FRAME_STROKE).bg(F.bad ? alpha(RED, 0.1) : CLEAR)
-    .hover(st => st.border_color(F.bad ? RED : MUTED)).on_hover(hover("top-find", "find")).on_mouse_down("left", press)
+  // (Merge 5) In a pane the field gives way to its magnifier with a search kept too (it ran past a narrow pane's edge):
+  // lit, with how many processes match, red while the pattern is refused or too slow; the text on the hint line as the
+  // pointer is on it; f or a click opens the field. (The monitor's own layout keeps a kept search's field open.)
+  const kept = pane && narrow && !F.typing && Boolean(F.find), badge0 = kept ? keptBadge(F) : null;
+  // ((Merge 5) A pane's open field is at most ROOM wide, what's left beside the path's least, 60 px at the least.)
+  const open = !narrow || F.typing || (Boolean(F.find) && !pane), fw = kept ? keptFindW(F) : pane && open ? Math.min(findW(pane, open, W), Math.max(48 * U, room)) : findW(pane, open, W), out = [];
+  let find = h_flex().id("top-find").flex_none().h(bh).w(fw).rounded(r).items_center().gap((kept ? 4 : 6) * U).px(open ? 8 * U : badge0 ? 5 * U : 0).cursor_pointer()
+    .border(1).border_color(F.bad ? RED : F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE).bg(F.bad ? alpha(RED, 0.1) : kept ? alpha(FG, 0.12) : CLEAR)
+    .hover(st => st.border_color(F.bad ? RED : MUTED)).on_hover(hover("top-find", "find", kept ? { kept: true } : {})).on_mouse_down("left", press)
     .on_click((_e, cx) => act.find(cx));
-  if (!open) find = find.justify_center();
-  find = find.child(svg(ICON.search).flex_none().size(icon).text_color(F.bad ? RED : F.find ? FG : MUTED));
+  if (!open && !badge0) find = find.justify_center();
+  // ((Merge 5) A pane's field cut to its room: no count (the hint line says it while typing), and under 100 px no
+  // magnifier either, so the text gets the room.)
+  const cut = pane && open && fw < findW(pane, open, W);
+  if (!(cut && fw < 80 * U)) find = find.child(svg(ICON.search).flex_none().size(icon).text_color(F.bad ? RED : F.find ? FG : MUTED));
+  if (badge0) find = find.child(div().id("top-find-count").flex_none().h(16 * U).px(5 * U).rounded(8 * U).bg(alpha(AMBER, 0.14))
+    .flex().items_center().text_size(11 * U).font_weight(700).text_color(AMBER).child(badge0));
   if (open) {
-    const badge = F.find && !F.bad && F.matches != null ? num(F.matches) : null, bw = badge ? textW(badge, 11 * U) + 18 * U : 0;
+    const badge = F.find && !F.bad && F.matches != null && !cut ? num(F.matches) : null, bw = badge ? textW(badge, 11 * U) + 18 * U : 0;
     const words = (F.find || (F.typing ? "" : "search")) + (F.typing ? "\u258f" : "");
     find = find.child(div().id("top-find-text").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(13 * U)
-      .text_color(F.bad ? RED : F.find ? FG : DIM).child(fit(words, 13 * U, Math.max(10, fw - 40 * U - bw))));
+      .text_color(F.bad ? RED : F.find ? FG : DIM).child((F.typing ? fitEnd : fit)(words, 13 * U, Math.max(10, fw - (cut && fw < 80 * U ? 21 * U : 40 * U) - bw))));
     if (badge) find = find.child(div().id("top-find-count").flex_none().h(18 * U).px(6 * U).rounded(9 * U).bg(alpha(AMBER, 0.14))
       .flex().items_center().text_size(11 * U).font_weight(700).text_color(AMBER).child(badge));
   }

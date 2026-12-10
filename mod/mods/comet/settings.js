@@ -13,7 +13,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
 import { core, trouble, hostWords } from "./engine.js";
-import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num } from "./look.js";
+import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha } from "./look.js";
 import { DEFAULTS } from "./view.js";
 import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
@@ -484,6 +484,19 @@ export class SettingsWindow {
       .child(svg(icon).size(12 * U).text_color(FG));
   }
 
+  // (Merge 5) comet-core won't take settings.json (the settings answer's `why`: null when serve takes it, else why not,
+  // with no path in it; an older engine doesn't carry it): one warning line at the window's top, a lit warning icon,
+  // the sentence, and where to look for the fix (doctor's fix line holds the path, so the window shows none).
+  warningEl() {
+    const why = typeof this.answer?.why === "string" ? this.answer.why.trim() : "";
+    if (!why) return [];
+    const words = `${why} \u00b7 comet-core doctor says how to fix it`;
+    return [h_flex().id("settings-warning").flex_none().w_full().px(14 * U).py(7 * U).gap(8 * U).items_center()
+      .bg(alpha(AMBER, 0.1)).border_b(1).border_color(alpha(AMBER, 0.45))
+      .on_hover(this.said("settings-warning", `comet-core won't take settings.json: ${words}`, ""))
+      .child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))
+      .child(div().id("settings-warning-text").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).child(words))];
+  }
   render(cx) {
     const p = props() ?? {};
     if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }
@@ -547,6 +560,7 @@ export class SettingsWindow {
       .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_action(UNNAME, (_e, cx) => this.unname(cx))
+      .children(this.warningEl())
       .child(h_flex().flex_1().min_h(0).items_start()
         .child(nav)
         .child(div().id("settings-body").relative().flex_1().min_w(0).h_full()

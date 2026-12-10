@@ -32,8 +32,8 @@
  [
   "X5 the chip's room not kept as a pane's buttons give way",
   "draw.js",
-  "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap;",
-  "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U;"
+  "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap + least;",
+  "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + least;"
  ],
  [
   "X6 the hint line lists i again",

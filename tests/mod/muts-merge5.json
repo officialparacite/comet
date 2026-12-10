@@ -1,0 +1,140 @@
+[
+ [
+  "comment only (must survive)",
+  "draw.js",
+  "// (Merge 5) A search kept in a pane where its field gives way: the magnifier, lit,",
+  "// (Merge 5) A search kept, in a pane where its field gives way: the magnifier, lit,"
+ ],
+ [
+  "W1 reset() keeps the last visible set, so a moved mark falls back on the space before's pattern (merge 5)",
+  "filter.js",
+  "    this.menu = null;\n    this.last = null;\n  }",
+  "    this.menu = null;\n  }"
+ ],
+ [
+  "W2 the fallback taken from any set, not the last one (merge 5)",
+  "filter.js",
+  "this.good = d && d.set === this.last && d.find !== this.good && pattern(d.find).ok ? d.find : \"\";",
+  "this.good = d && d.find !== this.good && pattern(d.find).ok ? d.find : \"\";"
+ ],
+ [
+  "W3 comet.place keeps the bar's text, the refused one too (merge 5)",
+  "filter.js",
+  "...(this.good ? { find: this.good } : {})",
+  "...(this.find ? { find: this.find } : {})"
+ ],
+ [
+  "W4 the typing kept through a moved mark (merge 5)",
+  "filter.js",
+  "    this.whole = false;\n    this.typing = false;\n    this.menu = null;\n    this.last = null;",
+  "    this.whole = false;\n    this.menu = null;\n    this.last = null;"
+ ],
+ [
+  "W5 the fallback is no search even with a last good one (merge 5)",
+  "filter.js",
+  "        const d = this.drawn;\n        this.good = d && d.set",
+  "        const d = null;\n        this.good = d && d.set"
+ ],
+ [
+  "W6 a kept search's field never gives way in a pane (merge 5)",
+  "draw.js",
+  "const kept = pane && narrow && !F.typing && Boolean(F.find), badge0",
+  "const kept = false && pane && narrow && !F.typing && Boolean(F.find), badge0"
+ ],
+ [
+  "W7 the kept magnifier not lit (merge 5)",
+  "draw.js",
+  ".bg(F.bad ? alpha(RED, 0.1) : kept ? alpha(FG, 0.12) : CLEAR)",
+  ".bg(F.bad ? alpha(RED, 0.1) : CLEAR)"
+ ],
+ [
+  "W8 the kept magnifier without its count (merge 5)",
+  "draw.js",
+  "  if (badge0) find = find.child(div().id(\"top-find-count\")",
+  "  if (false) find = find.child(div().id(\"top-find-count\")"
+ ],
+ [
+  "W9 a count beside a refused or too-slow pattern (merge 5)",
+  "draw.js",
+  "export const keptBadge = F => F.find && !F.bad && F.matches != null ? num(F.matches) : null;",
+  "export const keptBadge = F => F.find && F.matches != null ? num(F.matches) : null;"
+ ],
+ [
+  "W10 the kept magnifier's room not counted before a pane's buttons go (merge 5)",
+  "draw.js",
+  "+ 8 * U + chipW + gap + least;",
+  "+ 8 * U + chipW + gap;"
+ ],
+ [
+  "W11 the tracking chip's words take the kept magnifier's room (merge 5)",
+  "draw.js",
+  "- 4 * gap - 40 * U - least)) : null;",
+  "- 4 * gap - 40 * U)) : null;"
+ ],
+ [
+  "W12 the kept magnifier left out of the tracking chip's icon rule (merge 5)",
+  "draw.js",
+  "+ 8 * U + rightW + least > W)",
+  "+ 8 * U + rightW > W)"
+ ],
+ [
+  "W13 typing in a pane doesn't open the field (merge 5)",
+  "draw.js",
+  "const open = !narrow || F.typing || (Boolean(F.find) && !pane)",
+  "const open = !narrow || (Boolean(F.find) && !pane)"
+ ],
+ [
+  "W14 the field's least while typing not counted (merge 5)",
+  "draw.js",
+  "(T.filters.typing ? findW(pane, true, W) + gap : T.filters.find",
+  "(T.filters.typing ? 0 : T.filters.find"
+ ],
+ [
+  "W15 the kept magnifier's hover without its text (merge 5)",
+  "draw.js",
+  ".on_hover(hover(\"top-find\", \"find\", kept ? { kept: true } : {}))",
+  ".on_hover(hover(\"top-find\", \"find\"))"
+ ],
+ [
+  "W16 the kept hint without the pattern (merge 5)",
+  "filter.js",
+  "        : it.kept ? { text: `Search: ${this.good}",
+  "        : it.kept ? { text: `Search:"
+ ],
+ [
+  "W17 the mark chip's name not cut for the kept magnifier (merge 5)",
+  "draw.js",
+  "+ 8 * U + rightW + least - W : 0;",
+  "+ 8 * U + rightW - W : 0;"
+ ],
+ [
+  "W18 no warning line (merge 5)",
+  "settings.js",
+  "    if (!why) return [];",
+  "    return [];"
+ ],
+ [
+  "W19 a warning for why null (merge 5)",
+  "settings.js",
+  "const why = typeof this.answer?.why === \"string\" ? this.answer.why.trim() : \"\";",
+  "const why = this.answer && \"why\" in this.answer ? String(this.answer.why).trim() : \"\";"
+ ],
+ [
+  "W20 the warning without doctor's words (merge 5)",
+  "settings.js",
+  "const words = `${why} \\u00b7 comet-core doctor says how to fix it`;",
+  "const words = why;"
+ ],
+ [
+  "W21 the warning icon not lit (merge 5)",
+  "settings.js",
+  ".child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))",
+  ".child(svg(ICON.alert).flex_none().size(14 * U).text_color(DIM))"
+ ],
+ [
+  "W22 the warning line drawn last, not at the window's top (merge 5)",
+  "settings.js",
+  "      .children(this.warningEl())\n      .child(h_flex().flex_1().min_h(0).items_start()\n        .child(nav)\n        .child(div().id(\"settings-body\").relative().flex_1().min_w(0).h_full()\n          .child(div().id(\"settings-scroll\").size_full().overflow_y_scroll().child(page))\n          .child(close)))\n      .child(div().flex_none().px(12 * U).pb(6 * U).child(line));",
+  "      .child(h_flex().flex_1().min_h(0).items_start()\n        .child(nav)\n        .child(div().id(\"settings-body\").relative().flex_1().min_w(0).h_full()\n          .child(div().id(\"settings-scroll\").size_full().overflow_y_scroll().child(page))\n          .child(close)))\n      .child(div().flex_none().px(12 * U).pb(6 * U).child(line))\n      .children(this.warningEl());"
+ ]
+]
