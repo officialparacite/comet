@@ -218,14 +218,14 @@
  [
   "H4 the pane not pointed at the terminal's space",
   "main.js",
-  "    if (d.space !== (this.space?.id ?? null)) this.nav.point(d.space, name, cx);\n",
+  "    if (d.space !== (this.space?.id ?? null)) { this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }\n",
   ""
  ],
  [
   "H5 tracked before the pane is pointed",
   "main.js",
-  "    if (d.space !== (this.space?.id ?? null)) this.nav.point(d.space, name, cx);\n    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
-  "    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });\n    if (d.space !== (this.space?.id ?? null)) this.nav.point(d.space, name, cx);"
+  "    if (d.space !== (this.space?.id ?? null)) { this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }\n    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
+  "    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });\n    if (d.space !== (this.space?.id ?? null)) { this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }"
  ],
  [
   "H6 no outline",
@@ -280,5 +280,11 @@
   "main.js",
   "    this.heapOver = false;\n    if (was) {",
   "    if (was) {"
+ ],
+ [
+  "H15 a pane that can't point tracks anyway",
+  "main.js",
+  "{ this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }",
+  "this.nav.point(d.space, name, cx);"
  ]
 ]

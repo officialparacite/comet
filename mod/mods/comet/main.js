@@ -594,7 +594,8 @@ export class Monitor {
     if (was) { cx.notify(); this.hint.set_props({ key: this.pk }); }
     if (!d || !over) return;
     const name = shown(String((spaces() ?? []).find(x => x.id === d.space)?.name ?? d.space));
-    if (d.space !== (this.space?.id ?? null)) this.nav.point(d.space, name, cx);
+    // ((A pane that can't point elsewhere, its record unknown, says so and tracks nothing: no view would show it.))
+    if (d.space !== (this.space?.id ?? null)) { this.nav.point(d.space, name, cx); if (this.nav.want() !== d.space) return; }
     setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });
     this.say(`Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)`, cx);
   }

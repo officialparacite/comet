@@ -10549,6 +10549,17 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.all();
   assert(!root().handlers.on_window_mouse_move, "a drag older than 120 s: over");
   assert(w.h.keyboard === kb0 && w.h.keyboard !== A.kb, "the pane never took the keyboard");
+  // A pane that doesn't know its own pane (no record): it can't point elsewhere, so it says so and tracks nothing.
+  const pz = w.pane({ dock: "tZ", space: "spA" });
+  await w.all(10); await w.all(10);
+  const Z = pz.monitor, rootZ = () => S.tree(pz).root;
+  S.setShared("ram.track.drag", { at: Date.now(), space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  w.fire(rootZ(), "on_window_mouse_move", ev(300, 200, { pressed_button: "left" }));
+  await w.all();
+  w.fire(rootZ(), "on_window_mouse_up:left", ev(300, 200, { button: "left", click_count: 1 }));
+  await w.all();
+  assert(Z.space?.id === "spA" && (w.h.shared.get("comet.track") ?? null) === null && text(S.tree(pz).all.find(n => S.idOf(n) === "hint-text")).includes("doesn't know its own pane"), "no record: nothing tracked, and said");
   noErrors(w);
   pass("(U2) a HEAP row let go on a comet pane: the pane follows the window's moves only while RAM's ram.track.drag lasts (120 s at most); over it (anywhere in the pane) an amber outline round its map and \"Let go to track <label> in comet\"; a release over it writes comet.track (another space's: the pane pointed there first, the mark kept), its chip shows; nothing on a release elsewhere, after a move without the button, or once RAM cleared the drag; the keyboard never taken");
 }
