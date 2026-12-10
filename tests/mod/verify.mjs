@@ -27,12 +27,12 @@ const nq = (space, after, ...unfold) => ["next", "--space", space, ...(after == 
 const commas = n => { const s = String(n); let out = ""; for (let i = 0; i < s.length; i++) out += (i && (s.length - i) % 3 === 0 ? "," : "") + s[i]; return out; };
 const U = 1.25;
 const at = n => ({ x: opv(n, "left"), y: opv(n, "top"), w: opv(n, "w") ?? opv(n, "size"), h: opv(n, "h") ?? opv(n, "size") });
-// The box names among NODES at zoom Z (a name: text at 13 px times Z where layout L puts a box's name; no name has a
-// text background since the lines went over them, Dec 10 2026).
+// The box names among NODES at zoom Z (a name: text at 13 px times Z, 12 px at the least since the map zooms like a
+// map, where layout L puts a box's name; no name has a text background since the lines went over them, Dec 10 2026).
 const textOf12 = t => [...t].length * 12 * 0.6;
 const key3 = (x, y) => `${Number(x).toFixed(3)},${Number(y).toFixed(3)}`;
 const nameNodes = (nodes, L, z) => { const spots = new Set([...L.boxes, ...L.oboxes].map(b => key3((b.x + 14 * U) * z, (b.y + 14 * U) * z)));
-  return nodes.filter(n => n && typeof n !== "string" && has(n, "text_size") && Math.abs(opv(n, "text_size") - 13 * U * z) < 1e-9 && spots.has(key3(opv(n, "left"), opv(n, "top")))); };
+  return nodes.filter(n => n && typeof n !== "string" && has(n, "text_size") && Math.abs(opv(n, "text_size") - Math.max(13 * U * z, 12)) < 1e-9 && spots.has(key3(opv(n, "left"), opv(n, "top")))); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element");
   assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core");
   assert.deepEqual(w.h.tooltips ?? [], [], "no tooltips anywhere: the hint line says it"); };
@@ -2048,10 +2048,12 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   pass("moving the canvas: the wheel moves it (⇧ sideways, a trackpad both ways, in Herdr's zoom), kept on the map; a drag (a press anywhere on the map, past 4 px) moves it with the pointer in GPUI's order (window observers only while pressed, a closed hand, the release's click picking nothing) and ends on a move with no button held; a press that hardly moves is a click; the empty canvas clears; the view follows a pick only when it would leave the view");
 }
 {
-  // What each zoom draws (DESIGN.md §3): text from 9 px only; names from about 55%, tags from 60%, counts and badges
-  // from about 65%; meters once they're a pixel tall; glows from 40%; a folded field's dots once they're 2 px (else
-  // a tinted box); far out the boxes plain tiles (no outline but the pick's); a folder's name kept at 9 px while its
-  // title strip holds it; a circle's core 8 px at the least, a trail's dots 1.2 px.
+  // What each zoom draws (DESIGN.md §3, and since the comets pass the map's zoom, contract.md Dec 10 ~02:25): text
+  // from 9 px only, and every name (a comet's pill, a folder's title, a file's) at 12 px at the least (READ), each
+  // only where it fits and covers no other: comets' names at every zoom, folders' titles where their strip holds
+  // the name, files' names where their box does; counts and badges from about 65%; meters once they're a pixel
+  // tall; glows from 40%; a folded field's dots once they're 2 px (else a tinted box); far out the boxes plain tiles
+  // (no outline but the pick's); a circle's core 8 px at the least, bigger by generation far out too.
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor(), cv = m.canvas, L = m.L, NAME = 13 * U;
   for (const z of [0.12, 0.2, 0.25, 0.3, 0.45, 0.56, 0.62, 0.7, 1, 2.5]) {
@@ -2062,10 +2064,25 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert(sizes.every(s => s >= 9 - 1e-9), `${z}: no text under 9 px (${Math.min(...sizes)})`);
     // (Up to 100% the whole map is in view: each detail is either drawn or not; closer in, only what's in view.)
     const whole = z <= 1, is = (what, drawn, cond) => { if (whole || drawn) assert.equal(drawn, cond, `${z}: ${what}`); };
-    const names = nameNodes(world_, L, z);
-    is("file names", names.length > 0, NAME * z >= 9);
+    const READ = w.mod.look.READ, rs = Math.max(NAME * z, READ), lab = w.mod.draw.labelsOf(L, cv.view());
+    const spots = new Set([...L.boxes, ...L.oboxes].map(b => key3((b.x + 14 * U) * z, (b.y + 14 * U) * z)));
+    const names = world_.filter(n => has(n, "text_size") && near(opv(n, "text_size"), rs, 1e-9) && spots.has(key3(opv(n, "left"), opv(n, "top"))));
+    // (A file's name where its box holds it, whole or 8 letters of it, at READ px at the least.)
+    const fitsIn = b => { const room = (b.w - 28 * U - (w.mod.look.DID_ICON[b.did] && 11 * U * z >= 9 ? 12 * U + 6 * U : 0)) * z;
+      return room >= Math.min(textOf12(w.mod.words.shown(b.name)) / 12 * rs, 8 * rs * 0.6) - 1e-9 && (b.h - 14 * U) * z >= rs * 1.25; };
+    is("file names", names.length > 0, [...L.boxes, ...L.oboxes].some(fitsIn));
+    assert(names.length === lab.names.size && names.every(n => near(opv(n, "text_size"), rs, 1e-9)), `${z}: files' names at ${rs} px, as placed`);
     const tags = circles.filter(n => String(S.idOf(n) ?? "").startsWith("tag:"));
-    is("tags", tags.length > 0, 12 * U * z >= 9);
+    assert(tags.length > 0 && tags.length === lab.pills.size, `${z}: comets' names at every zoom (${tags.length} of ${L.circles.length})`);
+    const pillText = tags.flatMap(n => sub(n)).filter(n => has(n, "text_size") && !String(S.idOf(n) ?? "").includes(":"));
+    assert(pillText.length && pillText.every(n => opv(n, "text_size") >= READ - 1e-9), `${z}: comets' names never under ${READ} px`);
+    // (No name covers another: the pills, the titles and the files' names as placed.)
+    const rects = [...lab.pills.values(), ...[...lab.titles.values()].map(t => ({ x: t.x, y: t.y, w: Math.min(t.room, 3 * t.s * 0.6), h: t.s * 1.25 })),
+      ...[...lab.names].map(([id, n]) => { const b = L.boxes.find(x => x.id === id) ?? L.oboxes.find(x => x.id === id); return { x: (b.x + 14 * U) * z, y: (b.y + 14 * U) * z, w: Math.min(n.room, 3 * n.s * 0.6), h: n.s * 1.25 }; })];
+    for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i], b = rects[j];
+      assert(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), `${z}: two names overlap (${JSON.stringify([a, b])})`);
+    }
     const counts = all.filter(n => opv(n, "text_size") === 11 * U * z);
     is("counts and badges", counts.length > 0, 11 * U * z >= 9);
     const meterAt = (x, y) => world_.some(n => opv(n, "opacity") === 0.85 && near(opv(n, "h"), 3 * U * z, 1e-9) && near(opv(n, "left"), x * z, 1e-9) && near(opv(n, "top"), y * z, 1e-9));
@@ -2093,13 +2110,16 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       if (el) assert.equal(el.kidsResolved.some(k => String(opv(k, "bg")) === w.mod.look.alpha(c.color, 0.06)), z >= 0.4, `${z}: ${c.pr.name}'s glow`);
     }
     const dir = w.byId("dir:src", t), title = world_.find(n => text(n) === "src" && has(n, "font_weight"));
-    const kept = NAME * z < 9 && 42 * U * z >= 1.3 * 9;
-    is("the folder's name", Boolean(title), NAME * z >= 9 || kept);
     const src = L.cards.find(c => c.path === "src");
-    if (title) assert(near(opv(title, "text_size"), NAME * z >= 9 ? NAME * z : 9, 1e-9)
-      && near(opv(title, "top"), NAME * z >= 9 ? (src.y + 12 * U) * z : src.y * z + (42 * U * z - 9 * 1.25) / 2, 1e-9), `${z}: at ${NAME * z >= 9 ? "the map's size" : "9 px, in its title strip's middle"}`);
+    is("the folder's name", Boolean(title), lab.titles.has(src.id));
+    if (whole) assert(lab.titles.has(src.id) || lab.pills.size > 0, `${z}: src's title where it fits`);
+    if (title) assert(near(opv(title, "text_size"), rs, 1e-9)
+      && near(opv(title, "top"), NAME * z >= READ ? (src.y + 12 * U) * z : src.y * z + Math.max(0, (42 * U * z - rs * 1.25) / 2), 1e-9), `${z}: at ${NAME * z >= READ ? "the map's size" : `${READ} px, in its title strip's middle`}`);
     const cores = L.circles.map(c => w.byId(`core:${c.id}`, t)).filter(Boolean);
     assert(cores.length && cores.every(n => opv(n, "size") >= 8 - 1e-9), `${z}: the circles' cores 8 px at the least`);
+    // (Far out a generation's size still shows: an agent's head bigger than what it ran.)
+    const g0 = L.circles.find(c => c.gen === 0 && w.byId(`core:${c.id}`, t)), g1 = L.circles.find(c => c.gen >= 1 && w.byId(`core:${c.id}`, t));
+    if (g0 && g1 && L.tries?.sizes !== false) assert(opv(w.byId(`core:${g0.id}`, t), "size") > opv(w.byId(`core:${g1.id}`, t), "size") + 1, `${z}: ${g0.pr.name}'s head bigger than ${g1.pr.name}'s`);
     // (The comets' tails: their bands follow the zoom; a launch arc 1 px wide at the least.)
     const tl = sub(w.byId("map-tails", t)), bands = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), arcs = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
     assert(bands.length && !world_.some(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to")), `${z}: the tails drawn, in their own layer`);
@@ -2140,8 +2160,13 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   walk(at100);
   const byId = id => nodes.find(n => S.idOf(n) === id);
   assert(L.boxes.every(b => byId(b.id)?.handlers.on_hover && byId(b.id).handlers.on_click && opv(byId(b.id), "left") === b.x), "at its own size: every box, with its handlers");
-  assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nameNodes(nodes, L, 1).length === L.boxes.length + L.oboxes.length, "its circles (with springs) and every name");
-  pass("what each zoom draws: no text under 9 px; names from about 55%, tags from 60%, counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined), folder names kept at 9 px while their strip holds them; circles' cores 8 px and trail lines 1.2 px wide at the least, no trail dots; the top bar, Inspector and hint line never zoom");
+  // (Every file's name, but where a comet's name pill covers it: the pill is placed first.)
+  const lab100 = w.mod.draw.labelsOf(L, w.mod.draw.AT_100), pills = [...lab100.pills.values()];
+  const under = b => { const nx = b.x + 14 * U, ny = b.y + 14 * U, nw = textOf12(w.mod.words.shown(b.name)) / 12 * 13 * U, nh = 13 * U * 1.25;
+    return pills.some(p => p.x - 6 < nx + nw && nx < p.x + p.w + 6 && p.y - 6 < ny + nh && ny < p.y + p.h + 6); };
+  assert(L.circles.every(c => byId(c.id)?.ops.some(o => o[0] === "spring")) && nameNodes(nodes, L, 1).length === lab100.names.size
+    && [...L.boxes, ...L.oboxes].every(b => lab100.names.has(b.id) || under(b)), `its circles (with springs) and every name a comet's pill doesn't cover (${nameNodes(nodes, L, 1).length} drawn, ${lab100.names.size} placed, ${[...L.boxes, ...L.oboxes].filter(b => !lab100.names.has(b.id) && !under(b)).map(b => b.path)} left out)`);
+  pass("what each zoom draws: no text under 9 px, and every name at 12 px at the least, only where it fits and covers no other (comets' names at every zoom, then folders' titles, then files' names); counts and badges from about 65%; meters once a pixel tall; glows from 40%; field dots once 2 px; far out plain tiles (the pick outlined); circles' cores 8 px at the least and bigger by generation far out; no trail dots; the top bar, Inspector and hint line never zoom");
 }
 {
   // The dot grid (Matrix's: 26 px at 100%, #1d3026, 2.2 px dots): one path of dashed rows over the canvas, the
@@ -2715,15 +2740,16 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await w.hover("dir:a-folder-whose-name-is-much-longer-than-any-box-could-ever-show");
   p = pill();
   assert(p && text(p) === "a-folder-whose-name-is-much-longer-than-any-box-could-ever-show" && opv(p, "bg") === "#111c16", `a folder's full name in its own background (${text(p)})`);
-  // At the least zoom with names the pill's text is still readable (12 px at the least); far out, where names
-  // aren't drawn, no pill: the hint line still names the part.
+  // At the least zoom with names the pill's text is still readable (12 px at the least); far out too (the map zooms like
+  // a map: the mockup's far pane names the hovered box in its pill), and the hint line names the part.
   const zNames = 9 / (13 * U) + 0.001;
   await setView(w, { x: 0, y: 0, z: zNames });
   await w.hover(g.id);
   assert(pill() && opv(pill().kidsResolved[0], "text_size") >= 12 - 1e-9 && opv(pill(), "w") >= textOf12("b.rs"), "at the least zoom with names: a pill readable (12 px)");
   await setView(w, { x: 0, y: 0, z: 0.3 });
   await w.hover(g.id);
-  assert(!pill() && w.byId("map-light") && text(w.byId("hint-text")).startsWith("src/b.rs"), "far out: no pill, the hint line names the part");
+  assert(pill() && opv(pill().kidsResolved[0], "text_size") >= 12 - 1e-9 && text(pill()) === "b.rs" && w.byId("map-light") && text(w.byId("hint-text")).startsWith("src/b.rs"),
+    "far out: the pill names the part at 12 px, and so does the hint line");
   await w.leaveCanvas();
   noErrors(w);
   // A canvas narrower than the name: the pill kept inside it (moved in, cut only there); a move of the view draws it
@@ -2805,8 +2831,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       walk(w.byId("map-circles", t), 0, 0);
       for (const c of L.circles) assert(c.x >= 0 && c.y >= 0 && c.x <= L.w && c.y <= L.h, `${c.pr.name} inside`);
       const drawn = new Set(w.ids(x => x.startsWith("file:") || x.startsWith("out:"), t));
-      for (const b of [...L.boxes, ...L.oboxes].filter(b => drawn.has(b.id) && cv.view().names)) {
-        const n = t.all.find(x => has(x, "text_size") && near(opv(x, "text_size"), 13 * U * Z, 1e-9) && near(opv(x, "left"), (b.x + 14 * U) * Z) && near(opv(x, "top"), (b.y + 14 * U) * Z));
+      // (Every name drawn, where the map's names placed one: draw.js labelsOf, at 12 px at the least.)
+      const placed = w.mod.draw.labelsOf(L, cv.view()).names;
+      for (const b of [...L.boxes, ...L.oboxes].filter(b => drawn.has(b.id) && placed.has(b.id))) {
+        const n = t.all.find(x => has(x, "text_size") && near(opv(x, "text_size"), Math.max(13 * U * Z, 12), 1e-9) && near(opv(x, "left"), (b.x + 14 * U) * Z) && near(opv(x, "top"), (b.y + 14 * U) * Z));
         assert(n && [...text(n)].length * opv(n, "text_size") * 0.6 <= (b.w - 28 * U) * Z + 0.01, `${at}: ${b.path}'s name fits its box`);
       }
       // The control: its parts' widths, its gaps and its padding, inside the canvas with its margin.

@@ -408,8 +408,8 @@ export class Monitor {
   prune() {
     const L = this.L, S = L?.strip;
     if (this.sel && !this.find(this.sel)) this.sel = null;
-    // (Name tags are drawn only where the zoom makes them readable.)
-    const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);
+    // (Name tags are drawn where the map's names leave them room: draw.js labelsOf.)
+    const tagged = c => this.canvas.tagged(c, this.sel);
     const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`]),
       ...L.more.map(x => x.id), "band"] : []);
     if (S) { for (const x of S.items) here.add(x.id); for (const c of S.circles) here.add(`score:${c.id}`); if (S.more) here.add(S.more.id); here.add("strip"); }

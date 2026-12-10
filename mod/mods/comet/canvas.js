@@ -26,12 +26,13 @@ import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
-import { NAME, tagRect, lightEl, paint, nestWidths } from "./draw.js";
+import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ } from "./draw.js";
 import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
 
 // How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
 export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;
-// Text under 9 px (Herdr's px, before the window's own zoom) isn't drawn (DESIGN.md §3).
+// The detail levels (names: boxes drawn as boxes, not tiles; small: icons, counts, badges) come where their own size is 9
+// px (Herdr's px, before the window's own zoom); names themselves keep READ px at the least (draw.js labelsOf).
 export const MIN_TEXT = 9;
 // A circle keeps at least an 8 px core (22 px at 100%), so a busy process shows at every zoom.
 export const KMIN = 8 / (22 * U);
@@ -140,7 +141,7 @@ const holds = (r, s) => Boolean(r) && s.x0 >= r.x0 - 0.01 && s.y0 >= r.y0 - 0.01
 export function detail(z, region = null, springs = true) {
   const text = size => size * z >= MIN_TEXT - 1e-9, k = Math.max(z, KMIN);
   return {
-    z, k, region, springs, names: text(NAME), tags: text(12 * U), small: text(11 * U), bubble: 10 * U * k >= MIN_TEXT - 1e-9,
+    z, k, region, springs, names: text(NAME), tags: true, small: text(11 * U), bubble: 10 * U * k >= MIN_TEXT - 1e-9,
     meters: 3 * U * z >= 1 - 1e-9, glows: z >= 0.4 - 1e-9, dots: DOT * z >= 2 - 1e-9,
     label: (size, strip) => text(size) ? size * z : strip * z >= 1.3 * MIN_TEXT ? MIN_TEXT : null,
   };
@@ -396,8 +397,9 @@ export class Canvas {
   }
   // What the map's parts are drawn at now (draw.js).
   view() { return detail(this.v.z, this.region, !this.zooming); }
-  // Whether circles' name tags are drawn at this zoom (the monitor forgets a tag under the pointer that isn't).
-  tags() { return detail(this.v.z).tags; }
+  // Whether circle C's name pill is drawn at this view (the monitor forgets a tag under the pointer that isn't):
+  // where the map's names leave it room (draw.js labelsOf), and the picked one's always.
+  tagged(c, sel) { const L = this.m.L; return Boolean(L && c?.name) && (sel === `circle:${c.id}` || labelsOf(L, this.view()).pills.has(c.id)); }
 
   // ---------------------------------------------------------------- what's under the pointer
 
@@ -426,18 +428,18 @@ export class Canvas {
   hit(p) {
     const L = this.m.L, ix = this.index;
     if (!L || !ix || !p || this.covered(p)) return null;
-    const z = this.v.z, X = this.v.x + p.x / z, Y = this.v.y + p.y / z, D = detail(z);
+    const z = this.v.z, X = this.v.x + p.x / z, Y = this.v.y + p.y / z, D = detail(z), lab = labelsOf(L, this.view()), lx = X * z, ly = Y * z;
     const sel = this.m.sel, picked = sel?.startsWith?.("circle:") ? sel.slice(7) : null;
     const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];
     for (const { c, item } of order) {
       // (A head's square: its radius at its scale, 8 px across at the least: draw.js circleEl.)
-      const r = c.r ?? 11 * U, half = r * Math.max(D.k, 8 / (2 * r)) / z;
+      // (In the canvas's px, as drawn: its edge belongs to it.)
+      const r = c.r ?? 11 * U, half = r * headQ(r, D.k) + 1e-6;
       const isSel = c.id === picked;
-      if (D.tags && (c.tag !== false || isSel)) {
-        const t = tagRect(c, isSel);
-        if (X >= t.x && X <= t.x + t.w && Y >= t.y && Y <= t.y + t.h) return { el: `tag:${c.id}`, item, depth: 10, click: true };
-      }
-      if (Math.abs(X - c.x) <= half && Math.abs(Y - c.y) <= half) return { el: `core:${c.id}`, item, depth: 10, click: true };
+      // (Its name pill where the map's names drew it: draw.js labelsOf; the picked one's always.)
+      const t = !c.name ? null : lab.pills.get(c.id) ?? (isSel ? pillAt(c, z, L) : null);
+      if (t && lx >= t.x && lx <= t.x + t.w && ly >= t.y && ly <= t.y + t.h) return { el: `tag:${c.id}`, item, depth: 10, click: true };
+      if (Math.abs(lx - c.x * z) <= half && Math.abs(ly - c.y * z) <= half) return { el: `core:${c.id}`, item, depth: 10, click: true };
     }
     const list = ix.cells.get(cellKey(Math.floor(X / CELL), Math.floor(Y / CELL)));
     if (list) for (let i = list.length - 1; i >= 0; i--) {
