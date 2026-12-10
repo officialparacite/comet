@@ -7821,4 +7821,177 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   pass(`(merge 5) each visible() starts its search pass afresh: two pictures of 30 fresh 4,000-character command lines, ${works.join(" and ")} of the budget's ${X.BUDGET} each, keep a good pattern good`);
 }
 
+// ---- (merge 6) RX3's unfinished first pass with the parts: a kept search in a pane (its lit magnifier's count and its
+// ---- hint wait while the pass goes on, then the right count), the mark moved mid-pass (no stale timer, the other
+// ---- space's own pattern), follow through it, a too-slow refusal in a pane (the magnifier red); one timer at most,
+// ---- none once done, nothing shared written by it; a pass ending inside a picture's layout draws its count ----
+{
+  const { view: V, filter: FL } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, T0 = FAM.procs.find(p => p.name === "rustc");
+  // A busy build, as RX3's checks: 90 rustc lines of 1,950 characters ending in --edition=2021 --test (more characters
+  // than the budget), and LONG, a 4,000-character line of seeded random letters and signs (comet-core's cap).
+  const rnd = (n, seed) => { let sd = seed; return Array.from({ length: n }, () => { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; const r = (sd >>> 16) % 30; return r < 24 ? String.fromCharCode(97 + r) : "-/._0 "[r - 24]; }).join(""); };
+  let seq = 100;
+  const busy = (long = false) => {
+    const B = JSON.parse(JSON.stringify(FAM));
+    B.seq = ++seq;
+    for (let k = 0; k < 90; k++) {
+      const tail = "--edition=2021 --test", fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+      const line = (`rustc --crate-name crate_${k}_x ` + fill).slice(0, 1950 - tail.length - 1) + " " + tail;
+      B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: [] });
+    }
+    if (long) B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: "7999@1", pid: 7999, name: "gen", argv: ["gen", ...rnd(4000, 29).split(" ")], parent: null, files: [] });
+    return B;
+  };
+  const want = (p, pic) => pic.procs.filter(pr => V.matches({ test: t => new RegExp(p, "i").test(t) }, pr)).length;
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  // (A pane opened on FAM, then the busy picture: the opening's size events lay the map out again, each a pass afresh,
+  // so a first pass at the opening goes on at once; a picture after it is the case.)
+  const inPane = async (pic, places, more = {}) => {
+    const w = await world({ spaces: [riftSpace(), API2()], pics: [JSON.parse(JSON.stringify(FAM))], props: { space: RID, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [600, 900],
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RID, beside: "p1" } }, ...Object.fromEntries(Object.entries(places).map(([id, pl]) => [`comet.place.${id}`, pl])), ...more } });
+    await w.frame();
+    if (pic) { w.core.push(pic); await w.frame(); await w.frame(10); }
+    return w;
+  };
+  const kit = w => {
+    const m = w.monitor(), F = m.filters, L = w.mod.look;
+    const timers = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
+    const glass = () => { const t = w.tree(), f = w.byId("top-find", t); return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(f)) ?? null; };
+    const look = () => ({ kept: Boolean(w.byId("top-find")) && !w.byId("top-find-text"), border: opv(w.byId("top-find"), "border_color"), glass: opv(glass(), "text_color"), count: w.byId("top-find-count") ? text(w.byId("top-find-count")) : null });
+    // (Shared writes counted while the ticks run.)
+    const ticks = async (most = 10) => {
+      let n = 0, writes = 0, peak = timers();
+      const set0 = w.h.shared.set.bind(w.h.shared);
+      w.h.shared.set = (k, v) => { writes++; return set0(k, v); };
+      try { while (F.going && n < most) { await w.frame(FL.GO_ON_MS); n++; peak = Math.max(peak, timers()); } } finally { w.h.shared.set = set0; }
+      return { n, writes, peak };
+    };
+    return { m, F, L, timers, look, ticks };
+  };
+  const lit = L => ({ border: L.alpha(L.FG, 0.55), glass: L.FG });
+  const said = {};
+  // 1. A kept search in a pane under 900 px, a busy build's first pass unfinished: the magnifier lit, its count waiting,
+  // the hint line still searching (and its own words with the pointer on it); a tick or two later the right count.
+  {
+    const P = "benches|--test", pic = busy();
+    assert(!V.pattern(P).slow && V.pattern(P).ok, "(P fresh)");
+    const w = await inPane(pic, { [RID]: { find: P } });
+    const { m, F, L, timers, look, ticks } = kit(w);
+    assert(m.form === "pane" && m.winW < 900, `(a pane under 900 px: ${m.form} ${m.winW})`);
+    assert.deepEqual([F.good, F.going?.find, F.bar().matches, timers()], [P, P, null, 1], "the first pass unfinished: the count waiting, one timer");
+    assert.deepEqual(look(), { kept: true, ...lit(L), count: null }, "the magnifier lit, no count yet");
+    assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${P}\u2026`, "the hint line: still searching");
+    await w.hover("top-find");
+    // (A narrow pane's hint line cuts its end.)
+    assert(text(w.byId("hint-text")).startsWith(`Search: ${P} \u00b7 still searching\u2026`), `the pointer on the magnifier: no count, still searching (${text(w.byId("hint-text"))})`);
+    const r = await ticks();
+    const N = want(P, pic);
+    assert.deepEqual([F.going, F.last.matches, timers(), r.writes, r.peak <= 1], [null, N, 0, 0, true], `done after ${r.n} ticks (${JSON.stringify(r)}): the right count, no timer left, nothing shared written, one timer at most`);
+    assert.deepEqual(look(), { kept: true, ...lit(L), count: String(N) }, "the magnifier's count then");
+    assert(text(w.byId("hint-text")).startsWith(`Search: ${P} \u00b7 ${N} processes match`), `its hint with the count (${text(w.byId("hint-text"))})`);
+    await w.hover("top-find", false);
+    said.pane = r.n;
+    noErrors(w);
+  }
+  // 2. The mark moved mid-pass: the pass goes with rift (no stale one, no second timer while the first waits); api's own
+  // pattern, its own pass going on and done with its own count; rift's place keeping its own pattern.
+  {
+    const P = "benched|--test", Q = "edition=2021 --test", pic = busy();
+    assert(![P, Q].some(t => V.pattern(t).slow), "(P and Q fresh)");
+    const w = await inPane(pic, { [RID]: { find: P }, sp2: { find: Q } });
+    const { m, F, timers, look, ticks, L } = kit(w);
+    assert.deepEqual([F.going?.find, F.going?.space, timers()], [P, RID, 1], "(rift's first pass unfinished, its timer waiting)");
+    // (The copy follows the mark after its next render: a timer at 0 ms, before the tick's 16. comet-core still listing
+    // api's folder: no picture of api's for a while.)
+    w.core.errors.next = { ...ENGINE_WORDS.listing };
+    S.setShared("comet.mark", { space: "sp2", at: 5 });
+    await w.frame(); await w.frame(1);
+    assert.deepEqual([m.space?.id, F.good, F.going, timers(), m.pic], ["sp2", Q, null, 1, null], "moved: api's own pattern, rift's pass gone, the one timer still waiting");
+    // (The old timer fires, then something is redrawn before api's first picture: no timer asked for by a pass that went.)
+    await w.frame(FL.GO_ON_MS);
+    await w.key("i", { key_char: "i" });
+    await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.going, timers()], [null, 0], "the old timer found nothing going: none left, none asked for");
+    delete w.core.errors.next;
+    w.core.push(busy());
+    for (let k = 0; k < 400 && !m.pic; k++) await w.frame(5);
+    assert.deepEqual([F.good, F.going?.find, F.going?.space, timers() <= 1, F.bad()], [Q, Q, "sp2", true, false], "api's first picture: its own pass going on, one timer, not red");
+    const r = await ticks();
+    const N = want(Q, pic);
+    assert.deepEqual([F.going, F.good, F.last.matches, timers(), r.writes, r.peak <= 1, look().count], [null, Q, N, 0, 0, true, String(N)], `api's own done after ${r.n} ticks with its own count (${JSON.stringify(r)})`);
+    assert.equal((w.h.shared.get(`comet.place.${RID}`) ?? {}).find, P, "rift's place keeps its own pattern");
+    assert.deepEqual([look().border, look().glass], [lit(L).border, lit(L).glass], "lit, not red");
+    said.moved = r.n;
+    noErrors(w);
+    // (And with api's picture at once, its pass starting while rift's timer still waits: that timer's slot serves it,
+    // no second one.)
+    const P2 = "benchy|--test", Q2 = "edition=2021 --tes", w2 = await inPane(busy(), { [RID]: { find: P2 }, sp2: { find: Q2 } }), K = kit(w2);
+    assert(![P2, Q2].some(t => V.pattern(t).slow) && K.F.going?.find === P2 && K.timers() === 1, "(rift's pass unfinished, its timer waiting)");
+    S.setShared("comet.mark", { space: "sp2", at: 6 });
+    await w2.frame(); await w2.frame(1);
+    assert.deepEqual([K.m.space?.id, K.F.going?.find, K.F.going?.space, K.timers()], ["sp2", Q2, "sp2", 1], "api's own pass at once: the one timer");
+    const r2 = await K.ticks();
+    assert.deepEqual([K.F.going, K.F.last.matches, K.timers(), r2.peak <= 1, r2.writes], [null, want(Q2, busy()), 0, true, 0], `api's own done (${JSON.stringify(r2)})`);
+    noErrors(w2);
+  }
+  // 3. Follow through an unfinished pass: on, aimed at a comet drawn, before and after it's done.
+  {
+    // (cargo on FAM: something to follow while the busy picture's pass goes on.)
+    const P = "cargo|--test", pic = busy();
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const w = await inPane(pic, { [RID]: { find: P } }, { [`comet.view.${RID}.pane`]: { z: 1, follow: true } });
+    const { m, F, timers, ticks } = kit(w), c = m.canvas;
+    const aimed = () => Boolean(c.aim) && m.L.circles.some(x => x.id === c.aim && !x.dim);
+    assert.deepEqual([F.going?.find, c.followOn, aimed(), timers()], [P, true, true, 1], "unfinished: follow on, aimed at a comet drawn, one timer");
+    const r = await ticks();
+    assert.deepEqual([F.going, c.followOn, aimed(), timers(), r.writes, r.peak <= 1], [null, true, true, 0, 0, true], `done after ${r.n} ticks: follow still on and aimed (${JSON.stringify(r)})`);
+    said.follow = r.n;
+    noErrors(w);
+  }
+  // 4. Too slow in a pane: the first pass unfinished (lit, the count waiting), then refused by the random line alone:
+  // the magnifier red, no count, its words with the pointer on it; no timer once refused.
+  {
+    const P = "(?:[a-z]{0,20}[^a-w]){6}$", pic = busy(true);
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const w = await inPane(pic, { [RID]: { find: P } });
+    const { F, L, timers, look, ticks } = kit(w);
+    assert.deepEqual([F.going?.find, look()], [P, { kept: true, ...lit(L), count: null }], "unfinished first: lit, the count waiting");
+    const r = await ticks();
+    assert.deepEqual([F.going, F.good, F.bad(), V.pattern(P).slow, timers(), r.writes, r.peak <= 1], [null, "", true, true, 0, 0, true], `refused after ${r.n} ticks (${JSON.stringify(r)})`);
+    assert.deepEqual(look(), { kept: true, border: L.RED, glass: L.RED, count: null }, "the magnifier red, no count");
+    await w.hover("top-find");
+    // (A 600 px pane's hint line cuts the rest: the reason and what the map shows.)
+    assert(text(w.byId("hint-text")).startsWith(`Too slow: ${P} \u00b7 `) && F.typingWords().endsWith("the map shows every process"), `its words: ${text(w.byId("hint-text"))}`);
+    await w.hover("top-find", false);
+    said.slow = r.n;
+    noErrors(w);
+  }
+  // 5. A picture's own pass draws what it changed in the bar: the count follows a new picture's matches, and a pass
+  // that goes on off screen ends inside the next picture's layout with its count drawn.
+  {
+    const w = await inPane(null, { [RID]: { find: "cargo" } });
+    const { F, look } = kit(w);
+    const n0 = F.last.matches, p = JSON.parse(JSON.stringify(FAM)), cg = p.procs.find(x => x.name === "cargo");
+    p.seq = ++seq;
+    p.procs.push({ ...JSON.parse(JSON.stringify(cg)), id: "4999@1", pid: 4999, parent: null });
+    w.core.push(p); await w.frame(); await w.frame(600);
+    assert.deepEqual([F.last.matches, look().count], [n0 + 1, String(n0 + 1)], `a new picture's count drawn (${n0} -> ${look().count})`);
+    noErrors(w);
+    const P = "--test|benchwork", pic = busy();
+    const w2 = await inPane(pic, { [RID]: { find: P } });
+    const K = kit(w2), off = K.m.offScreen;
+    K.m.offScreen = () => true;
+    for (let k = 0; k < 3; k++) await w2.frame(FL.GO_ON_MS);
+    assert.deepEqual([K.F.going?.find, K.timers(), K.look().count], [P, 0, null], "off screen: unfinished, no timer, no count");
+    K.m.offScreen = off;
+    w2.core.push(busy());
+    await w2.frame(); await w2.frame(10);
+    const N = want(P, pic);
+    assert.deepEqual([K.F.going, K.F.last.matches, K.look().count, K.timers()], [null, N, String(N), 0], "back: done inside the next picture's layout, its count drawn");
+    noErrors(w2);
+  }
+  pass(`(merge 6) RX3's unfinished first pass with the parts: a kept search in a pane at 600 px, its lit magnifier's count and its hint waiting ("still searching"), then the right count (${said.pane} ticks); the mark moved mid-pass: rift's pass gone with it, no timer asked for by it, api's own pattern going on and done with its own count (${said.moved} ticks), rift's place its own; follow on and aimed through it (${said.follow} ticks); too slow in a pane: lit and waiting, then red with no count (${said.slow} ticks); one timer at most, none once done, nothing shared written by the ticks; a new picture's count drawn, and a pass ending inside a picture's layout too`);
+}
+
 console.log(`\n${passed} sections passed`);

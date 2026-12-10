@@ -52,6 +52,10 @@ export class Filters {
     this.typing = false;
     this.menu = null;
     this.last = null;
+    // ((Merge 6) A pass going on for the space before goes with it: no picture is laid out till the new space's first,
+    // and a stale one would ask for a timer at every refresh meanwhile. A timer already asked for keeps its slot
+    // (ticking): it finds nothing going, or the new space's own pass.)
+    this.going = null;
   }
   restore() {
     const p = this.m.space ? shared(placeKey(this.m.space.id)) : null;
@@ -225,7 +229,8 @@ export class Filters {
       // ((Merge 5) A kept search drawn as its magnifier in a pane: its text first, then how many match (a narrow pane's hint
       // line has room for little else).)
       case "find": return this.typing || this.bad() ? { text: this.typingWords() }
-        : it.kept ? { text: `Search: ${this.good}${this.last?.matches != null ? ` \u00b7 ${this.last.matches} ${this.last.matches === 1 ? "process matches" : "processes match"}` : ""} \u00b7 a click opens it, esc clears it`, key: k("search") }
+        // ((Merge 6) Its count waits while a pass goes on, as the bar's does: the map's set is still the one before.)
+        : it.kept ? { text: `Search: ${this.good}${this.going ? " \u00b7 still searching\u2026" : this.last?.matches != null ? ` \u00b7 ${this.last.matches} ${this.last.matches === 1 ? "process matches" : "processes match"}` : ""} \u00b7 a click opens it, esc clears it`, key: k("search") }
         : { text: `Search ${space}'s processes: a pattern over each one's name and command line, no capital for any case${this.good ? ` \u00b7 now: ${this.good} (esc clears it)` : ""}`, click: "type in it", key: k("search") };
       case "kind": case "kindRow": {
         const alone = this.kinds?.length === 1 && this.kinds[0] === it.what;
