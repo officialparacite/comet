@@ -101,8 +101,12 @@ pub fn alive(pid: i32) -> bool {
 const O_NONBLOCK: i32 = 0x0004;
 #[cfg(target_os = "macos")]
 const O_NOFOLLOW: i32 = 0x0100;
+#[cfg(target_os = "macos")]
+const O_NOCTTY: i32 = 0x20000;
 #[cfg(target_os = "linux")]
 const O_NONBLOCK: i32 = 0o4000;
+#[cfg(target_os = "linux")]
+const O_NOCTTY: i32 = 0o400;
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
 const O_NOFOLLOW: i32 = 0o100000;
 #[cfg(all(target_os = "linux", not(any(target_arch = "aarch64", target_arch = "arm"))))]
@@ -110,7 +114,9 @@ const O_NOFOLLOW: i32 = 0o400000;
 
 /// Opens the plain file `p` to read and write, made (mode 600) if it isn't
 /// there, never through a link and never waiting (O_NOFOLLOW, O_NONBLOCK: a
-/// pipe put in its place can't hold the caller up). Anything else at `p` (a
+/// pipe put in its place can't hold the caller up), and a terminal there
+/// never becomes the caller's controlling terminal (O_NOCTTY: serve under
+/// launchd leads a session that has none). Anything else at `p` (a
 /// link, a pipe, an empty folder) is removed, the link itself and never what
 /// it points at, and a new file made in its place (O_EXCL). serve's want
 /// files and its lock are opened so.
@@ -118,7 +124,7 @@ pub fn open_plain(p: &Path) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     let open = |new: bool| {
         let mut o = std::fs::OpenOptions::new();
-        o.read(true).write(true).mode(0o600).custom_flags(O_NOFOLLOW | O_NONBLOCK);
+        o.read(true).write(true).mode(0o600).custom_flags(O_NOFOLLOW | O_NONBLOCK | O_NOCTTY);
         if new {
             o.create_new(true);
         } else {
@@ -152,12 +158,13 @@ pub fn open_regular(p: &Path) -> std::io::Result<Option<(std::fs::File, std::fs:
     open_checked(p)
 }
 
-/// open_regular's open: a pipe swapped in after the look could still be
-/// what's opened, so the open doesn't wait (O_NONBLOCK) and what was opened
-/// is looked at again.
+/// open_regular's open: a pipe or a device swapped in after the look could
+/// still be what's opened, so the open doesn't wait (O_NONBLOCK), a terminal
+/// doesn't become the caller's controlling terminal (O_NOCTTY), and what was
+/// opened is looked at again.
 fn open_checked(p: &Path) -> std::io::Result<Option<(std::fs::File, std::fs::Metadata)>> {
     use std::os::unix::fs::OpenOptionsExt;
-    let f = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(p)?;
+    let f = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK | O_NOCTTY).open(p)?;
     let m = f.metadata()?;
     Ok(m.is_file().then_some((f, m)))
 }
@@ -200,6 +207,69 @@ mod tests {
         });
         let said = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("no wait on a pipe");
         assert_eq!(said, (Some(true), Some(true)), "a pipe is no regular file");
+    }
+
+    extern "C" {
+        fn setsid() -> i32;
+        fn posix_openpt(flags: i32) -> i32;
+        fn grantpt(fd: i32) -> i32;
+        fn unlockpt(fd: i32) -> i32;
+        fn ptsname(fd: i32) -> *const std::ffi::c_char;
+    }
+
+    /// A terminal opened by open_checked or open_plain never becomes the
+    /// controlling terminal of a session leader that has none (serve under
+    /// launchd), as an open without O_NOCTTY makes it. Each is tried in a
+    /// child of its own: this test binary again, made a session leader (a
+    /// process can't give back a controlling terminal it took).
+    #[test]
+    fn a_terminal_opened_never_becomes_the_callers_controlling_terminal() {
+        use std::os::unix::process::CommandExt;
+        const O_RDWR: i32 = 2;
+        // A pty of the test's own: the other side's name.
+        let main = unsafe { posix_openpt(O_RDWR | O_NOCTTY) };
+        assert!(main >= 0, "{}", std::io::Error::last_os_error());
+        // SAFETY: main is this test's own pty, closed when it goes; ptsname's
+        // answer is copied at once.
+        let main = unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(main) };
+        let fd = std::os::fd::AsRawFd::as_raw_fd(&main);
+        assert!(unsafe { grantpt(fd) } == 0 && unsafe { unlockpt(fd) } == 0, "{}", std::io::Error::last_os_error());
+        let name = unsafe { std::ffi::CStr::from_ptr(ptsname(fd)) }.to_string_lossy().into_owned();
+        for which in ["checked", "plain"] {
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+            c.args(["--exact", "sys::tests::opens_a_terminal_as_a_session_leader", "--ignored", "--nocapture", "--test-threads=1"])
+                .env("COMET_TEST_TTY", &name)
+                .env("COMET_TEST_OPEN", which)
+                .stdin(std::process::Stdio::null());
+            // SAFETY: setsid is async-signal-safe.
+            unsafe {
+                c.pre_exec(|| if setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+            }
+            let out = c.output().unwrap();
+            let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success() && said.contains("1 passed"), "{which}: {said}");
+        }
+    }
+
+    /// a_terminal_opened_never_becomes_the_callers_controlling_terminal's
+    /// child: a session leader with no controlling terminal opens the pty's
+    /// side with one of the helpers; /dev/tty still can't be opened after.
+    #[test]
+    #[ignore = "a_terminal_opened_never_becomes_the_callers_controlling_terminal runs it"]
+    fn opens_a_terminal_as_a_session_leader() {
+        let (Some(tty), Ok(which)) = (std::env::var_os("COMET_TEST_TTY"), std::env::var("COMET_TEST_OPEN")) else {
+            return;
+        };
+        let tty = Path::new(&tty);
+        assert!(std::fs::File::open("/dev/tty").is_err(), "a controlling terminal to start with");
+        if which == "checked" {
+            assert!(open_checked(tty).unwrap().is_none(), "a terminal is no regular file");
+        } else {
+            // open_plain removes what isn't a plain file: in /dev, only root could.
+            assert_ne!(crate::paths::current_uid(), 0, "never as root");
+            assert!(open_plain(tty).is_err(), "a device in /dev isn't the owner's to remove");
+        }
+        assert!(std::fs::File::open("/dev/tty").is_err(), "{which}: the terminal became this session's controlling terminal");
     }
 
     #[test]
