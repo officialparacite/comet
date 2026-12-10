@@ -34,7 +34,7 @@ pub fn short_args(argv: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// A command as `comet-core execs` answers it: the value of each
+/// A command as `comet-core execs` and a picture answer it: the value of each
 /// environment-style assignment hidden (NAME=… for `[A-Z_][A-Z0-9_]*=` and a
 /// value: `env GITHUB_TOKEN=… gh api`, `bash -c 'API_KEY=… ./deploy'`), then
 /// cut as pictures cut one.
@@ -692,7 +692,8 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
             pid: r.pid,
             name,
             argc: r.argv.len(),
-            argv: short_args(&r.argv),
+            // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
+            argv: exec_args(&r.argv),
             terminal: term,
             tab,
             agent,

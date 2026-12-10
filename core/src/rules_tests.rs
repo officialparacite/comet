@@ -2232,6 +2232,23 @@ fn execs_only_for_the_spaces_comet_records_now() {
 }
 
 #[test]
+fn a_pictures_command_lines_hide_the_values_of_assignments() {
+    // The owner, Dec 10 2026 (E5b's question 1): pictures hide NAME=value values as execs does, so a shell that stays
+    // the parent of what it runs (bash -c 'API_KEY=... ./deploy') shows no secret on the map or in the Inspector.
+    let mut s = S::new();
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    let deploy = proc(12, 10, "/bin/zsh");
+    s.fork(2, &shell, &deploy);
+    s.exec(3, &deploy, "/bin/bash", &["bash", "-c", "API_KEY=secret3 ./deploy --env=prod"]);
+    let bash = proc(12, 10, "/bin/bash");
+    s.open(4, &bash, "/w/p/README.md", false);
+    let p = s.pic(10);
+    assert_eq!(circle(&p, "bash")["argv"], serde_json::json!(["bash", "-c", "API_KEY=… ./deploy --env=prod"]));
+    assert!(!serde_json::to_string(&p).unwrap().contains("secret3"), "no secret anywhere in the picture");
+}
+
+#[test]
 fn execs_hide_the_values_of_assignments() {
     // The review of E5: an exec's command line can hold a secret no picture
     // shows (the process becomes another program at once).
