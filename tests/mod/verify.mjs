@@ -10095,6 +10095,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.deepEqual(t50.line.map(b => b.o), [1, 0.5, 0.25, 0.125, CM.FADE_FLOOR], "50%: 1, 0.5, 0.25, 0.125, then the floor");
   assert(nearP(at(t50.line[4], 0), files[0], 1e-6) && nearP(last(t50.line[4]), files[3], 1e-6) && t50.line[4].k === 4, "the floor's stretches share one piece (files 0 to 3)");
   assert(CM.stretchO(50, 0.05) === CM.FADE_FLOOR && near(CM.stretchO(1, 0.05), 0.95, 1e-12) && CM.stretchO(44, 0.05) > CM.FADE_FLOOR && CM.FADE === 0.25, "never below 10%");
+  // Two files at one spot (a move of no length): no step between them.
+  const S3 = 3 * CM.SMOOTH, twice = CM.tailOf([{ x: 0, y: 0 }, { x: S3, y: 0 }, { x: S3, y: 0 }, { x: S3, y: 4 * CM.SMOOTH }], 12, true, false, true, 0.25);
+  assert.deepEqual(twice.line.map(b => b.o), [1, 0.75], "two files at one spot: no step between them");
   // A trail of one stretch: full.
   const one = CM.tailOf([{ x: 0, y: 0 }, { x: 400, y: 300 }], 12, true, false, true, 0.5);
   assert(one.line.length === 1 && one.line[0].o === 1 && !one.line[0].join, "a trail of one stretch: full brightness");
@@ -10203,6 +10206,12 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
       const want = m.L.circles.filter(c => c.tail && !c.dim).flatMap(c => c.tail.line.map(b => Math.min(1, CM.stretchO(b.k, 0.2) * (c.running ? 1 : 0.5))));
       assert(kids.length === want.length && kids.every((n, i) => near(opv(n, "opacity"), want[i], 1e-12)), "drawn at 20% at once");
       assert(m.canvas.v.z === z && built === 0 && m.L.circles.some(c => c.tail?.line?.some(b => b.join)), `the kept paths reused: none built (${built})`);
+      // (And the next picture's layout reads it too.)
+      const L1 = m.L, P1 = structuredClone(FAM);
+      P1.seq = (FAM.seq ?? 0) + 1; P1.at = FAM.at + 1000;
+      w.core.push(P1);
+      await w.frame(50); await w.frame(50);
+      assert(m.L !== L1 && m.pic?.seq === P1.seq && m.L.fade === 0.2, `the next picture laid out at 20% too (${m.L.fade})`);
     } finally { PB.stroke = stroke0; }
     S.setShared("comet.fade", null);
     noErrors(w);
@@ -10245,6 +10254,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     assert(w.h.shared.get("comet.fade") === 0.45, "-: 45%");
     await W.type("=", "+");
     assert(w.h.shared.get("comet.fade") === 0.5, "+: 50%");
+    n = writes();
+    await W.type("=", "+");
+    assert(writes() === n && w.h.shared.get("comet.fade") === 0.5, "the + key at 50%: nothing written");
     for (let i = 0; i < 12; i++) await W.type("-", "-");
     n = writes();
     assert(w.h.shared.get("comet.fade") === 0 && text(W.sid("settings-trail-fade-value")) === "0%", "down to 0%");
