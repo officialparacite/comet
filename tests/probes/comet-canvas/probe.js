@@ -28,7 +28,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { Canvas, regionOf, fitView, clampView, gridEl, edgesEl, MARGIN, MIN_TEXT } from "./canvas.js";
-import { mapContent, circlesContent, tailsContent, topBar, hintLine, inspector, stripEl, nestEl, NAME, labelsOf, paint } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, metersContent, topBar, hintLine, inspector, stripEl, nestEl, NAME, labelsOf, paint } from "./draw.js";
 import { inspectProc, hintFor } from "./words.js";
 import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W, STRIP_H, STRIP_MT } from "./look.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
@@ -68,11 +68,14 @@ function build(pic, L, part = null) {
   const world = () => mapContent(L, { act: null, sel, home: p => p, view: V }), circles = () => circlesContent(L, { act: null, sel, view: V });
   // (The comets' tails and launch arcs: their own part since the comets' look.)
   const tails = () => tailsContent(L, { view: V, focus: null, dots: false });
+  // ((N1) The boxes' meters: their own part since the nodes' pass.)
+  const meters = () => metersContent(L, { view: V });
   if (part === "tails") return tails();
+  if (part === "meters") return meters();
   if (part === "world") return world();
   if (part === "circles") return circles();
-  if (part === "canvas") return cv.el(L, { world: div(), tails: div(), light: div(), circles: div() }, null);
-  const map = cv.el(L, { world: world(), tails: tails(), light: cv.lightEl(), circles: circles() }, null);
+  if (part === "canvas") return cv.el(L, { world: div(), meters: div(), tails: div(), light: div(), circles: div() }, null);
+  const map = cv.el(L, { world: world(), meters: meters(), tails: tails(), light: cv.lightEl(), circles: circles() }, null);
   const plan = cv.corners();
   const nest = plan.nest ? nestEl({ n: nav.nestNow(), max: nav.nestMax(), figure: plan.nest === "full" }, act) : div();
   const ties = L.strip && L.tied ? div().id("strip-ties").absolute().left(0).top(0).w(L.strip.w).h(L.strip.h).children(cv.tieEls("strip")) : null;
@@ -174,7 +177,7 @@ export default class Probe extends View {
     if (FOLLOW) { cv.followOn = true; mon.filters = { settings: { rank: "busiest" } }; this.chase = time(() => cv.chase(null))[0]; }
     for (let i = 0; i < N; i++) this.builds.push(time(() => build(pic, L))[0]);
     this.parts = {};
-    for (const p of ["canvas", "world", "tails", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
+    for (const p of ["canvas", "world", "meters", "tails", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
     // (:next) The next picture laid out (as take() does, the view kept), and how much of it is this one's.
     if (NEXT) {
       const pic1 = nextOf(JSON.parse(TEXT), NEXT, busy?.id ?? null), L1 = cv.lay(pic1, { ...o, now: pic1.at });
