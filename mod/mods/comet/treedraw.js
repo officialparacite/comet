@@ -63,8 +63,13 @@ function guideEls(r, prevMid, V) {
   ];
 }
 
+// ((M1) A row whose light waits for its pulse (UI.waits(key): FF's ripple to it hasn't arrived, flow.arrives): drawn as
+// it was last drawn (UI.was: key -> {color, did, gone}), plain when it wasn't; its colour and kind icon come with the
+// pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits.
+const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null }; };
 /** The tree's rows (the canvas's world in tree mode) at view UI.view (default AT_100: everything). UI: {sel: the
- * picked part's id}. */
+ * picked part's id, fade: the pointing part's hook (kind "row", the row's key) or null, waits: key -> whether its pulse
+ * hasn't arrived, was: the rows' last drawn lights}. */
 export function treeContent(L, ui = {}) {
   const V = ui.view ?? AT_100, z = V.z, kids = [], sel = ui.sel ?? null;
   // (Far out, a row under FAR_PX tall on screen: the rows as bands, one a FAR_PX strip of the screen.)
@@ -78,7 +83,9 @@ export function treeContent(L, ui = {}) {
     // (The guide's piece runs from ABOVE: a row whose span reaches the region is built.)
     const top = above ?? r.y;
     if (!inR(V, r.x - 40 * U, top, r.w + 40 * U, r.y + r.h - top)) continue;
-    kids.push(rowEl(r, above, V, r.id === sel));
+    const wait = !r.sens && Boolean(ui.waits?.(r.key));
+    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
+    kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade));
   }
   return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
@@ -99,10 +106,13 @@ function farEl(L, V) {
   return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // One row, its parts inside it, at its place (gliding there on its top spring while the view isn't zooming).
-function rowEl(r, above, V, picked) {
+function rowEl(r, above, V, picked, fade = null) {
   const z = V.z, c = rowColors(r), h = r.h * z, w = r.w * z;
   let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h).rounded(6 * U * z).bg(c.fill)
     .border(line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V)).border_color(picked ? FG : c.frame);
+  // ((M1) The pointing part's hook: the row's brightness (a div's opacity; 1 when absent).)
+  const a = typeof fade === "function" ? fade("row", r.key) : 1;
+  if (a < 1) el = el.opacity(Math.max(0, a));
   if (V.springs) el = el.spring("top", ROW_SPRING);
   const parts = [];
   if (above !== null && V.small) parts.push(...guideEls(r, above, V));
@@ -136,9 +146,14 @@ export function treeMetersContent(L, ui = {}) {
   const V = ui.view ?? AT_100, z = V.z, kids = [];
   if (V.meters) for (const r of L.rows) {
     if (!(r.meter > 0) || r.gray || !inR(V, r.x, r.y, r.w, r.h)) continue;
-    const color = r.sens ? RED : r.color ?? MUTED, x = r.x + ROW_PAD, mw = r.w - 2 * ROW_PAD, hh = Math.max(METER_LEAST, METER_H * 0.7 * z);
+    // ((M1) Fed when its pulse arrives: while it waits, as it was last drawn (UI.was: id -> {goal, color}), none before.)
+    const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
+    if (!wait) ui.was?.set(r.id, { goal, color: r.color });
+    if (!(goal > 0) && wait) continue;
+    const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, x = r.x + ROW_PAD, mw = r.w - 2 * ROW_PAD, hh = Math.max(METER_LEAST, METER_H * 0.7 * z);
+    const a = typeof ui.fade === "function" ? ui.fade("row", r.key) : 1;
     let el = div().id(`meter:${r.id}~${Math.round(mw * 10)}`).absolute().left(x * z).top((r.y + r.h - ROW_METER) * z - hh / 2).h(hh)
-      .w(Math.max(hh, mw * (r.goal ?? r.meter) * z)).rounded(hh / 2).bg(color).opacity(0.85);
+      .w(Math.max(hh, mw * goal * z)).rounded(hh / 2).bg(color).opacity(0.85 * Math.max(0, Math.min(1, a)));
     if (V.springs) el = el.spring("width", METER_SPRING).spring("top", ROW_SPRING);
     kids.push(el);
   }

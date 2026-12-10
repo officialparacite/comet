@@ -242,8 +242,8 @@
  [
   "FI40 a comet row's name at its old size",
   "draw.js",
-  ".text_size(INSP_NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)",
-  ".text_size(NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)"
+  ".text_size(INSP_NAME)\n      // ((M1, the lead's",
+  ".text_size(NAME)\n      // ((M1, the lead's"
  ],
  [
   "FI41 a picked comet's command at its old size",
@@ -295,9 +295,9 @@
  ],
  [
   "FI49 long digit runs kept",
-  "files.js",
-  "export const shortDigits = s => String(s ?? \"\").replace(/\\d{9,}/g, \"\\u2026\")",
-  "export const shortDigits = s => String(s ?? \"\").replace(/\\d{99,}/g, \"\\u2026\")"
+  "tree.js",
+  "export const shortDigits = name => String(name ?? \"\").replace(/\\d{9,}/g, \"\\u2026\")",
+  "export const shortDigits = name => String(name ?? \"\").replace(/\\d{99,}/g, \"\\u2026\")"
  ],
  [
   "FI50 Fit ignores the files Inspector",

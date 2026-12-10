@@ -1183,7 +1183,10 @@ function cometRow(p, act, inner, right = false, o = {}) {
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
     .when(!right && !o.tree, el => el.child(port))
-    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.dim ? DIM : p.running ? FG : MUTED)
+    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_NAME)
+      // ((M1, the lead's default from FI's question) In tree mode, with the per-row dots gone, the name in its process
+      // colour (as the reference video), an ended one's dimmer.)
+      .text_color(p.dim ? DIM : o.tree && p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), INSP_NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))
     .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(live ? p.color : DIM) : div().flex_none().w(INSP_ICON))

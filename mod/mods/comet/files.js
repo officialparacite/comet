@@ -14,6 +14,7 @@ import { frameGrips } from "./panel.js";
 import { shown } from "./words.js";
 import { lastBy } from "./hues.js";
 import { KIND_ICON, PIN_S, PIN_IN, INSP_K } from "./draw.js";
+import { shortDigits } from "./tree.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -27,8 +28,9 @@ export const FILES_H_LEAST = FILES_TOP + 3 * FILES_STEP + FILES_PY + FILES_BORDE
 // The kinds a row shows, in this order left to right.
 export const FILES_KINDS = ["read", "write", "new", "gone"];
 
-// (As FT's tree names: digit runs of 9 or more read "…", short numbers stay; with Group numbered folders on.)
-export const shortDigits = s => String(s ?? "").replace(/\d{9,}/g, "\u2026").replace(/\u2026([-_.]\u2026)+/g, "\u2026");
+// ((M1) FT's tree.js shortDigits, one for both: digit runs of 9 or more read "…", short numbers stay; with Group numbered
+// folders on.)
+export { shortDigits };
 // Text cut in its middle to fit W px at SIZE (a path keeps its start and its file's name): "src/a/…/main.rs".
 export function midFit(s, size, w) {
   const chars = [...String(s ?? "")], room = Math.floor(w / (size * 0.6));

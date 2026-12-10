@@ -206,6 +206,9 @@ export class Flow {
   }
   // Whether anything flows into the prism (its beam lit), whether sparks reach the second pillar (its beam lit).
   flowing() { return this.cables.length > 0; }
+  // ((M1) How FI's slots are lit (main.js slotLit): the process Inspector's while a cable flows, the files Inspector's while
+  // sparks arrive at the second pillar (as the beams: flowdraw.js flowBeams).)
+  slotLit(which) { return which === "procs" ? this.flowing() : which === "files" ? this.sparking(this.now) : false; }
   sparking(now = this.now) { return this.sparks.some(s => now >= s.start && now < s.start + SPARK_MS + LAND_MS); }
   // When row KEY's ripple arrives (its start + RIPPLE_MS), or null for none: the row's light (colour, kind icon, meter)
   // waits for it (the tree's drawing, tree.js's rows, reads it; contract: "meter fed when the pulse arrives").

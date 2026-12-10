@@ -68,6 +68,9 @@ export async function loadMod() {
     settings: await import(pathToFileURL(join(out, "settings.mjs")).href),
     // ((FI) The files Inspector: its rows, its sizes, its window.)
     files: await import(pathToFileURL(join(out, "files.mjs")).href),
+    // ((M1) The tree and the flow (merge-f1.mjs: one shortDigits, the flow's slots).)
+    tree: await import(pathToFileURL(join(out, "tree.mjs")).href),
+    flow: await import(pathToFileURL(join(out, "flow.mjs")).href),
   };
   return loaded;
 }

@@ -124,12 +124,12 @@ const FM = (await loadMod()).files;
   // The pointing part's hook: a row's brightness (kind "file"), a comet row's ("proc"); 1 when absent.
   const pid = w.ids(x => x.startsWith("insp-proc:"))[0].slice(10);
   assert(opv(w.byId(`files-row:${git.path}`), "opacity") === undefined && opv(w.byId(`insp-proc:${pid}`), "opacity") === undefined, "no hook: full brightness");
-  m.fade = (kind, ref) => (kind === "file" && ref === git.path) || (kind === "proc" && ref === pid) ? 0.22 : 1;
+  m.fadeAt = (kind, ref) => (kind === "file" && ref === git.path) || (kind === "proc" && ref === pid) ? 0.22 : 1;
   S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
   await w.frame();
   assert(near(opv(w.byId(`files-row:${git.path}`), "opacity"), 0.22, 1e-9) && opv(w.byId(`files-row:${R.find(r => r.path !== git.path).path}`), "opacity") === undefined, "fade(\"file\", path) dims that row alone");
   assert(near(opv(w.byId(`insp-proc:${pid}`), "opacity"), 0.22, 1e-9), "fade(\"proc\", id) dims that comet row");
-  m.fade = null;
+  m.fadeAt = null;
   // A long path cut in its middle: its start and its file's name kept.
   const long = "src/a-very-long-folder/another-long-folder/yet-another/main.rs", cut = FM.midFit(long, FM.FILES_NAME, 20 * FM.FILES_NAME * 0.6);
   assert([...cut].length === 20 && cut.startsWith("src/a-ver") && cut.endsWith("main.rs") && cut.includes("\u2026"), `middle-cut: ${cut}`);

@@ -1,0 +1,177 @@
+// The flow redesign's phase 1 joined (merge M1, Dec 11 2026): FT's tree (tree.js, treedraw.js), FF's flow (flow.js,
+// flowdraw.js) and FI's Inspectors (files.js) in one monitor, and the joins the three parts left (contract.md "the
+// layout L in tree mode" and the defaults lines taken from the parts' questions). Each check is on the merged code;
+// tests/mod/muts-merge-f1.json plants each join's mistake back.
+//   node tests/mod/merge-f1.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { world, S, op, opv, text, paintOf, loadMod } from "./harness.mjs";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+// (The scene's last picture: kiro, cargo, rustc and git touching the rift space and $TMPDIR, a sensitive file.)
+const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
+let passed = 0;
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
+const mod = await loadMod(), LK = mod.look, PN = mod.panel;
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
+const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canvas.set(v, cx, true)); return w.frame(); };
+const still = async w => { const F = w.monitor().flow; for (let k = 0; k < 400 && F.moving(F.now); k++) await w.frame(16); };
+const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
+
+// ---- FF's flowTake after the tree's layout, in take() (a new picture) and relayout() alike --------------------------
+{
+  const w = await treeWorld(), m = w.monitor();
+  assert.equal(m.L.mode, "tree", "tree mode");
+  const seen = [], take = m.take.bind(m);
+  m.take = (pic, cx) => { const r = take(pic, cx); seen.push({ mode: m.L?.mode, flowL: m.flow?.L === m.L, cables: m.flow?.cables?.length ?? 0, circles: m.L?.circles?.length ?? 0 }); return r; };
+  const next = lastPic();
+  next.seq += 1;
+  w.core.push(next);
+  await w.frame(); await w.frame(20);
+  assert(seen.length >= 1, "the new picture taken");
+  assert.equal(seen[0].mode, "tree", "a new picture laid out as the tree by take() itself, not as boxes until the next relayout");
+  assert(seen[0].flowL && seen[0].cables > 0 && seen[0].circles === seen[0].cables, `the flow took that layout: its cables and heads (${JSON.stringify(seen[0])})`);
+  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
+  await w.frame();
+  assert(m.L.mode === "tree" && m.flow.L === m.L && m.L.circles.length === m.flow.cables.length, "relayout(): the tree, then the flow");
+  assert(m.L.comets.length > m.L.circles.length && m.D.procs.length === m.L.comets.length, `the process Inspector lists every shown process, cable or not (${m.D.procs.length} rows, ${m.L.circles.length} heads)`);
+  noErrors(w);
+  pass(`FF's flowTake after the tree's layout in take() and relayout(): ${seen[0].cables} cables and heads; the process Inspector lists all ${m.D.procs.length} shown processes`);
+}
+
+// ---- FT's L.w and L.h (Fit's bounds) hold both pillars and every row; Fit shows them --------------------------------
+{
+  const w = await treeWorld(), m = w.monitor(), L = m.L;
+  for (const b of [L.prism, L.pillar, ...L.rows]) assert(b.x >= 0 && b.y >= 0 && b.x + b.w <= L.w + 1e-6 && b.y + b.h <= L.h + 1e-6, `${b.id ?? "a pillar"} inside L's bounds`);
+  const cv = m.canvas;
+  await setView(w, cv.fitIn(L));
+  const v = cv.v, sx = x => (x - v.x) * v.z, sy = y => (y - v.y) * v.z;
+  assert(sx(L.prism.x) >= -1e-6 && sx(L.pillar.x + L.pillar.w) <= cv.w + 1e-6 && sy(L.prism.y) >= -1e-6 && sy(L.pillar.y + L.pillar.h) <= cv.h + 1e-6, "Fit: both pillars on screen");
+  noErrors(w);
+  pass("FT's L.w and L.h, Fit's bounds, hold the prism, the second pillar and every row; Fit shows both pillars");
+}
+
+// ---- a files Inspector row's click lands on its tree row (find knows row:<key>); one shortDigits ---------------------
+{
+  const w = await treeWorld(), m = w.monitor();
+  const f = m.F.rows.find(r => m.L.rowOf.has(r.path) && m.L.row.get(m.L.rowOf.get(r.path)).kind === "file"), key = m.L.rowOf.get(f.path);
+  await w.click(`files-row:${f.path}`);
+  assert.equal(m.sel, `row:${key}`, "its tree row picked");
+  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
+  await w.frame();
+  assert(m.sel === `row:${key}` && m.find(m.sel)?.key === key, "kept after a layout (find knows the row's id, prune keeps it)");
+  assert.equal(opv(w.byId(`row:${key}`), "border_color"), LK.FG, "the tree row drawn picked");
+  assert.equal(mod.files.shortDigits, mod.tree.shortDigits, "one shortDigits: files.js takes tree.js's");
+  noErrors(w);
+  pass("a files Inspector row's click picks its tree row, kept through a layout; one shortDigits (tree.js's)");
+}
+
+// ---- FI's slots lit by FF's flow (flow.slotLit), drawn again when that changes within the flow's frames ---------------
+{
+  const w = await treeWorld(), m = w.monitor(), F = m.flow;
+  assert.equal(typeof F.slotLit, "function", "the flow says how the slots are lit");
+  assert(F.slotLit("procs") === F.flowing() && F.slotLit("files") === F.sparking(F.now), "procs: while a cable flows; files: while sparks arrive");
+  assert.equal(m.slotLit("procs"), 1, "the process Inspector's slot lit while cables flow");
+  const core = () => opv(w.byId("files-slot-core"), "bg"), litBg = l => LK.alpha(LK.WHITE, 0.95 * l);
+  let k = 0;
+  for (; k < 200 && !F.sparking(F.now); k++) await w.frame(16);
+  assert(F.sparking(F.now) && m.slotLit("files") === 1, `sparks arriving (frame ${k})`);
+  assert.equal(core(), litBg(1), "the files slot drawn lit at that frame, no new picture");
+  for (k = 0; k < 400 && F.sparking(F.now); k++) await w.frame(16);
+  assert(!F.sparking(F.now) && m.slotLit("files") === PN.SLOT_DIM, "the sparks over: dim");
+  assert.equal(core(), litBg(PN.SLOT_DIM), "the files slot drawn dim again at that frame");
+  noErrors(w);
+  pass("FI's slots lit as FF's flow says (slotLit: a cable flowing, sparks arriving), drawn again within the flow's frames when that changes");
+}
+
+// ---- one pointing hook, monitor.fadeAt(kind, ref), 1 when absent: tree rows, cables, heads, both Inspectors' rows -----
+{
+  const w = await treeWorld(), m = w.monitor();
+  await still(w);
+  const cab = m.flow.cables.find(c => c.running) ?? m.flow.cables[0], pid = String(cab.id), file = m.F.rows.find(r => !r.sens).path;
+  const fadedRow = m.L.rows.find(r => r.key === "src") ?? m.L.rows[1], other = m.L.rows[0];
+  const alphaOf = id => opv(w.byId(id), "opacity");
+  assert(alphaOf(`row:${fadedRow.key}`) === undefined && alphaOf(`files-row:${file}`) === undefined && alphaOf(`insp-proc:${pid}`) === undefined, "no hook: full brightness");
+  m.fadeAt = (k, r) => (k === "row" && r === fadedRow.key) || (k === "cable" && r === cab.id) || (k === "proc" && r === pid) || (k === "file" && r === file) ? 0.22 : 1;
+  S.call(w.root, "event", cx => { m.refresh({ map: true, insp: true }, cx); m.canvas.redraw({ world: true, comets: true }, cx); });
+  await w.frame();
+  assert(near(alphaOf(`row:${fadedRow.key}`), 0.22) && alphaOf(`row:${other.key}`) === undefined, "a tree row: fadeAt(\"row\", key)");
+  const meter = w.ids(x => x.startsWith(`meter:row:${fadedRow.key}~`))[0];
+  assert(meter && near(alphaOf(meter), 0.85 * 0.22), `its meter with it (${meter && alphaOf(meter)})`);
+  assert(near(alphaOf(`files-row:${file}`), 0.22), "a files Inspector row: fadeAt(\"file\", path)");
+  assert(near(alphaOf(`insp-proc:${pid}`), 0.22), "a comet row: fadeAt(\"proc\", id)");
+  const cables = walk(w.byId("flow-tails")).filter(n => n.kind === "path" && paintOf(n)?.color === cab.color && op(n, "path")?.[1]?.calls?.some(c => c[0] === "cubic_bezier_to"));
+  assert(cables.length > 0 && cables.every(n => paintOf(n).o < 0.5), `its cable's paint dimmed with fadeAt("cable", id) (${cables.map(n => paintOf(n).o.toFixed(2))})`);
+  m.fadeAt = null;
+  noErrors(w);
+  pass("one pointing hook, monitor.fadeAt(kind, ref): FT's tree rows (\"row\"), FF's cables (\"cable\"), FI's files rows (\"file\") and comet rows (\"proc\"); full brightness without it");
+}
+
+// ---- FT's row light waits for its pulse: lit when FF's flow.arrives(key) says the ripple got there -------------------
+{
+  const w = await treeWorld(), m = w.monitor(), F = m.flow;
+  const rip = F.ripples.map(r => ({ r, row: m.L.row.get(r.key) })).find(x => x.row && x.row.color && !x.row.sens && F.arrives(x.r.key) > F.now && w.byId(x.row.id));
+  assert(rip, "a ripple on its way to a lit row");
+  const frameOf = () => opv(w.byId(rip.row.id), "border_color"), lit = LK.mix(LK.CARD_STROKE, rip.row.color, 0.75);
+  assert.notEqual(frameOf(), lit, "before its pulse arrives: drawn as before the touch (unlit here)");
+  const at = F.arrives(rip.r.key);
+  for (let k = 0; k < 200 && F.now < at; k++) await w.frame(16);
+  await w.frame();
+  assert(F.now >= at, "the pulse arrived");
+  assert.equal(frameOf(), lit, "then lit in its toucher's colour, the world drawn again in the flow's frame");
+  noErrors(w);
+  pass("FT's row light waits for its pulse: unlit until FF's flow.arrives(key), then lit (the world drawn again within the flow's frames)");
+}
+
+// ---- the defaults: a folder row's whole-row click, a file row's pick; process names in their colour; a dragged
+// Inspector kept by its edge facing the tree; heads without name pills -----------------------------------------------
+{
+  const w = await treeWorld(), m = w.monitor();
+  await still(w);
+  // (A row's spot near its right end, on its kind icon's side: a click anywhere on the row.)
+  const spot = (key, at = "end") => { const r = m.L.row.get(key), v = m.canvas.v; return { x: (r.x + (at === "end" ? r.w - 6 : 20) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+  const rowClick = async (key, at) => { const c = w.canvasNode(), e = w.canvasEvent(spot(key, at)); await w.pointAt(spot(key, at)); w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} }); return w.frame(); };
+  const dir = m.L.rows.find(r => r.kind === "dir" && r.canOpen && !r.open && r.depth > 0);
+  await rowClick(dir.key);
+  assert.equal(m.L.row.get(dir.key).open, true, `${dir.key}: a click at its row's right end opens it`);
+  await rowClick(dir.key, "start");
+  assert.equal(m.L.row.get(dir.key).open, false, "near its left: closes it");
+  const file = m.L.rows.find(r => r.kind === "file" && !r.sens && r.color);
+  await rowClick(file.key);
+  assert(m.sel === file.id && m.D && m.D.kind !== "space", `a file row's click picks it, its Inspector shows it (${m.D?.kind})`);
+  S.call(w.root, "event", cx => m.clear(cx));
+  await w.frame();
+  // (Process rows' names in their process colour, with the per-row dots gone.)
+  const D = m.D, pr = D.procs.find(p => p.running && !p.dim) ?? D.procs.find(p => !p.dim), row = w.byId(`insp-proc:${pr.id}`);
+  const named = walk(row).find(n => typeof n.kids?.[0] === "string" || (n.kidsResolved ?? []).some(k => typeof k === "string"));
+  assert(named && opv(named, "text_color") === (pr.running ? pr.color : LK.mix(LK.MUTED, pr.color, 0.5)), `a comet row's name in its process colour (${opv(named, "text_color")} for ${pr.color})`);
+  // (Heads have no name pills in tree mode: the hover light names rows only, the heads carry no tags.)
+  const c0 = m.L.circles[0], v0 = m.canvas.v;
+  await w.pointAt({ x: (c0.x - v0.x) * v0.z, y: (c0.y - v0.y) * v0.z });
+  assert(!w.byId("map-name") && w.ids(x => x.startsWith("tag:")).length === 0, "a head under the pointer: no name pill, no tags");
+  await w.leaveCanvas();
+  // (A dragged process Inspector kept by its right edge, the one facing the tree, at every zoom; the files Inspector by
+  // its left, its x.)
+  await setView(w, { x: 0, y: 0, z: 1 });
+  const P0 = m.panelAt();
+  S.call(w.root, "event", cx => m.frameDown({ position: { x: P0.x + 40, y: P0.y + 10 }, click_count: 1 }, cx, "move"));
+  S.call(w.root, "event", cx => m.frameMove({ position: { x: P0.x + 40 - 60, y: P0.y + 10 + 30 }, pressed_button: "left" }, cx));
+  S.call(w.root, "event", cx => m.frameUp(cx));
+  await w.frame();
+  const right = (P, v) => v.x + (P.x + P.w) / v.z;
+  const r1 = right(m.panelAt(), m.canvas.v);
+  await setView(w, { x: 0, y: 0, z: 0.5 });
+  assert(near(right(m.panelAt(), m.canvas.v), r1, 0.02), `its right edge stays at ${r1.toFixed(2)} on the map at another zoom (${right(m.panelAt(), m.canvas.v).toFixed(2)})`);
+  const g = m.gridAt();
+  assert(near(g.g.rx, r1, 0.02), "Fit holds it by that edge (gridAt's rx)");
+  noErrors(w);
+  pass("the defaults: a folder row's click anywhere on it opens or closes it, a file row's click picks it; process names in their colour; heads without name pills; a dragged Inspector kept by its edge facing the tree");
+}
+
+console.log(`\n${passed} sections passed`);

@@ -242,13 +242,13 @@
  [
   "F41 the world drawn as boxes in tree mode",
   "main.js",
-  "    if (this.L?.mode === \"tree\") return treeContent(this.L, { sel: this.sel, view: this.canvas.view() });\n",
+  "    if (this.L?.mode === \"tree\") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map() });\n",
   ""
  ],
  [
   "F42 no meters in tree mode",
   "main.js",
-  "if (this.L?.mode === \"tree\") return treeMetersContent(this.L, { view: this.canvas.view() }); return",
+  "if (this.L?.mode === \"tree\") return treeMetersContent(this.L, { view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.metersWas ??= new Map() }); return",
   "if (this.L?.mode === \"tree\") return div(); return"
  ],
  [
@@ -338,13 +338,13 @@
  [
   "F57 no rows drawn",
   "treedraw.js",
-  "    kids.push(rowEl(r, above, V, r.id === sel));\n",
+  "    kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade));\n",
   ""
  ],
  [
   "F58 a meter always full",
   "treedraw.js",
-  ".w(Math.max(hh, mw * (r.goal ?? r.meter) * z))",
+  ".w(Math.max(hh, mw * goal * z))",
   ".w(Math.max(hh, mw * z))"
  ],
  [

@@ -507,12 +507,13 @@ export class Monitor {
     // pass going on or done, or a pattern refused), and the bar is drawn again then.)
     const bar = JSON.stringify(this.filters.bar());
     let vis = null;
-    try { hues.take(pic, base, T); vis = this.filters.visible(pic, base, T); L = this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L }); } catch (err) { this.pic = before; throw err; }
+    try { hues.take(pic, base, T); vis = this.filters.visible(pic, base, T); L = mapOf(shared(MAP)) === "tree" ? this.treeLay(pic, base, T, vis) : this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
     this.L = L;
-    // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake.)
+    // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
+    // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, vis);
     this.seq = Number(pic.seq) || 0;
     this.state = "ok";
@@ -744,7 +745,7 @@ export class Monitor {
   pinInsp(cx) {
     const st = this.inspState(), P = this.panelAt(), v = this.viewWH(), on = !this.pinned();
     if (on) { const B = this.panelBounds(v), r = placeOf({ at: "tl", x: P.x, y: P.y, w: P.w, h: P.h }, v.w, v.h, this.panelDef(v), B); this.writeInsp({ ...st, pin: true, ...keptOf(r, v.w, v.h) }); }
-    else this.writeInsp({ ...st, pin: false, grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(P, this.canvas.v)) }, w: Math.round(P.w), h: Math.round(P.h) });
+    else this.writeInsp({ ...st, pin: false, grid: { ...gridsOf(st), [this.gridKey()]: this.gridKept(P) }, w: Math.round(P.w), h: Math.round(P.h) });
     this.inspSized(cx);
     this.freeLaid(cx);
     this.canvas.cutMoved(cx);
@@ -1441,12 +1442,12 @@ export class Monitor {
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
   // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
   drawWorld(_cx) {
-    if (this.L?.mode === "tree") return treeContent(this.L, { sel: this.sel, view: this.canvas.view() });
+    if (this.L?.mode === "tree") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map() });
     return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view(), see: this.see.nodes }) : div();
   }
   drawLight(cx) { this.canvas.drawn(cx); return this.canvas.lightEl(); }
   // (N1) The meters, at the world's view and region (drawn again with it).
-  drawMeters(_cx) { if (this.L?.mode === "tree") return treeMetersContent(this.L, { view: this.canvas.view() }); return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
+  drawMeters(_cx) { if (this.L?.mode === "tree") return treeMetersContent(this.L, { view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.metersWas ??= new Map() }); return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
   drawCircles(_cx) {
     // ((FT, FF) In tree mode the heads are the flow's, with its ports: nothing from the boxes.)
     if (this.L?.mode === "tree") return this.flowCirclesNow(_cx);
@@ -1460,6 +1461,19 @@ export class Monitor {
   // (FF) The flow in tree mode (flow.js, flowdraw.js). FLOW_NOW: its clock (the monitor's), so a frame's step and its
   // draw agree. A new layout: its cables and heads (L.circles), the new picture's ripples and sparks; boxes mode, none.
   flowNow() { return this.now(); }
+  // ((M1) The pointing part's one alpha hook, monitor.fadeAt(kind, ref), 1 when absent: read by FT's rows ("row", key), FF's
+  // cables, heads and sparks ("cable" | "proc", id; "row" for their rows) and FI's rows ("file", path; "proc", id).)
+  fadeHook() { return typeof this.fadeAt === "function" ? (k, r) => this.fadeAt(k, r) : null; }
+  // ((M1) Whether row KEY's light waits for its pulse: FF's ripple to it hasn't arrived yet (flow.arrives); the tree's
+  // drawing shows it as before the touch until then. ROWS_WAIT: the keys drawn so, the world drawn again once they've arrived.)
+  rowWaits() {
+    const F = this.flow;
+    if (!F?.ripples?.length) { this.rowsWait = null; return null; }
+    const now = F.now, wait = new Map();
+    for (const r of F.ripples) { const t = F.arrives(r.key); if (t != null && now < t) wait.set(r.key, t); }
+    this.rowsWait = wait.size ? wait : null;
+    return wait.size ? key => wait.has(key) : null;
+  }
   flowTake(now, vis) {
     const L = this.L;
     if (L?.mode !== "tree") { if (this.flow) this.flow.clear(); return; }
@@ -1470,14 +1484,14 @@ export class Monitor {
     const L = this.L, F = this.flow;
     if (!L || !F) return div().id("flow-tails-none").absolute().left(0).top(0).size(0);
     // ((FF) FADE_AT: the pointing part's alpha hook, fadeAt(kind, ref), when it's there; else everything at 1.)
-    const el = flowTails(L, F, { view: this.canvas.view(), now: F.now, fade: typeof this.fadeAt === "function" ? (k, r) => this.fadeAt(k, r) : null });
+    const el = flowTails(L, F, { view: this.canvas.view(), now: F.now, fade: this.fadeHook() });
     this.flowNext(cx);
     return el;
   }
   flowCirclesNow(_cx) {
     const L = this.L, F = this.flow;
     if (!L || !F) return div().id("flow-circles-none").absolute().left(0).top(0).size(0);
-    return flowCircles(L, F, { view: this.canvas.view(), sel: this.sel, focus: this.canvas.focus(), now: F.now, fade: typeof this.fadeAt === "function" ? (k, r) => this.fadeAt(k, r) : null });
+    return flowCircles(L, F, { view: this.canvas.view(), sel: this.sel, focus: this.canvas.focus(), now: F.now, fade: this.fadeHook() });
   }
   // (FF) The Lines part: the beams, screen px in the lines' layer (linesAt; the view's place), from the Inspectors' slots
   // (slotOf, the files Inspector's part: none yet, none drawn) to the prism's input and from the second pillar's output.
@@ -1506,6 +1520,12 @@ export class Monitor {
       const part = this.mapPart, key = { key: this.pk };
       part?.tails?.set_props(key);
       part?.circles?.set_props(key);
+      // ((M1) A row whose light waited for its pulse: the world and the meters drawn again once it has arrived.)
+      const W = this.rowsWait;
+      if (W && [...W.values()].some(t => F.now >= t)) { part?.world?.set_props(key); part?.meters?.set_props(key); }
+      // ((M1) The Inspectors' slots, lit as the flow says (slotLit): drawn again when that changed with the step.)
+      const lit = `${this.slotLit("procs")}/${this.slotLit("files")}`;
+      if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props(key); }
       if (this.linesDrawn && !this.canvas.dragging()) this.lines?.set_props(key);
     });
   }
@@ -1514,7 +1534,7 @@ export class Monitor {
     const ports = this.rowSides();
     this.portsDrawn = portsKey(ports);
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.fade ?? null });
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.fadeHook() });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
@@ -1827,7 +1847,15 @@ export class Monitor {
     if (!pic) return null;
     const it = this.find(this.sel);
     if (!it) { const D = inspectSpace(pic, now, this.L); D.list = this.listWin(D); return D; }
+    if (String(it.id).startsWith("row:")) return inspectBox(this.rowBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
+  }
+  // ((M1) A picked tree row (a file row's click, a files Inspector row's) shown as the box it stands for (words.js
+  // inspectBox): its picture entry, its colour as a box's (a box's by is its toucher's colour, a row's the process id), a
+  // folder as a card, an engine's fold as folded, a file outside the space as an outside box.)
+  rowBox(r) {
+    const pic = this.pic, e = r.path == null ? null : pic.files.find(x => x.path === r.path) ?? pic.outside.find(x => x.path === r.path) ?? null;
+    return { ...r, kind: r.kind === "dir" ? (r.engine ? "folded" : "card") : r.root === "" ? "file" : "out", by: r.color, sensitive: r.sens, entry: e ?? {}, count: e?.count ?? r.folded };
   }
   // (U2) The comet list's scroll, the copy's own (listAt {space, top, id, off}: px down the list, the row at its top and
   // how far into it): kept while the list changes, a row coming in above leaving the rows in view where they are (the
@@ -1915,7 +1943,9 @@ export class Monitor {
   // (the whole map's while there's no frame), GRID_GAP right of it; before any map, the view's top right (R: its size).
   gridPlace(r) {
     const k = gridsOf(this.inspState())[this.gridKey()];
-    if (k && fin(k.x, NaN) === k.x && fin(k.y, NaN) === k.y) return { x: k.x, y: k.y };
+    // ((M1) Kept in tree mode by its right edge, the one facing the tree (gridKept: rx), so zooming never pushes its slot
+    // away from the prism.)
+    if (k && fin(k.x, NaN) === k.x && fin(k.y, NaN) === k.y) { if (this.treeOn() && fin(k.rx, NaN) === k.rx) { const hv = this.heldAt() ?? this.canvas.v; return { x: k.rx - r.w / hv.z, y: k.y }; } return { x: k.x, y: k.y }; }
     // ((FI) In tree mode the source sits left of the tree: its right edge GRID_GAP left of the tree (its prism and rows) at
     // every zoom (it keeps its on-screen size), level with the tree's top.)
     const T = this.treeBox();
@@ -1924,14 +1954,19 @@ export class Monitor {
     if (F) return { x: F.x + F.w + GRID_GAP, y: F.y };
     return { x: v.x + Math.max(0, (this.viewWH().w - r.w)) / v.z, y: v.y };
   }
+  // ((M1) The place on the grid written for R (the view's px): its top left in the map's px, and in tree mode its right edge
+  // too (rx), the edge facing the tree, which gridPlace keeps at every zoom (the files Inspector's facing edge is its left,
+  // its x already).)
+  gridKept(r) { const v = this.canvas.v, g = roundG(onGrid(r, v)); if (this.treeOn()) g.rx = Math.round((onGrid(r, v).x + r.w / v.z) * 100) / 100; return g; }
   // (IG1) For the canvas (Fit, the least zoom, what's kept in view): on the grid, its place G and its size on screen.
   // ((FI) In tree mode the files Inspector on the grid too: more (or alone while the process Inspector is pinned).)
   gridAt() {
     const F = this.treeOn() && !this.filesPinned() ? this.filesAt() : null, fb = F ? { g: onGrid(F, this.canvas.v), w: F.w, h: F.h } : null;
     if (this.pinned()) return fb ? { ...fb, more: [] } : null;
-    const P = this.panelAt(), g = onGrid(P, this.canvas.v), T = gridsOf(this.inspState())[this.gridKey()] ? null : this.treeBox();
-    // (At first in tree mode it's held by its right edge, GRID_GAP left of the tree: gridPlace.)
+    const P = this.panelAt(), g = onGrid(P, this.canvas.v), k = gridsOf(this.inspState())[this.gridKey()], T = k ? null : this.treeBox();
+    // (At first in tree mode it's held by its right edge, GRID_GAP left of the tree: gridPlace; (M1) a kept place too.)
     if (T) g.rx = T.x0 - GRID_GAP;
+    else if (this.treeOn() && fin(k?.rx, NaN) === k?.rx) g.rx = k.rx;
     return { g, w: P.w, h: P.h, more: fb ? [fb] : [] };
   }
   // (IG1) The free-part rule and the corner controls stepping aside: only from a pinned Inspector.
@@ -2125,7 +2160,7 @@ export class Monitor {
   drawFiles(_cx) {
     if (!this.treeOn()) return div().id("comet-files-none").size(0);
     if (!this.F) this.F = this.filesDescribe();
-    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fade ?? null, grips: this.filesGrips });
+    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips });
   }
   // The files Inspector's words on the hint line.
   filesHint(it) {
@@ -2333,7 +2368,7 @@ export class Monitor {
     if (!d) return;
     this.edge = null;
     // ((IG1) On the grid: its place in the map's px for this space and its size, the view left where it is.)
-    if (d.moved && d.grid) { const st = this.inspState(); this.writeInsp({ ...st, grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(d.r, this.canvas.v)) }, w: d.r.w, h: d.r.h }); }
+    if (d.moved && d.grid) { const st = this.inspState(); this.writeInsp({ ...st, grid: { ...gridsOf(st), [this.gridKey()]: this.gridKept(d.r) }, w: d.r.w, h: d.r.h }); }
     else if (d.moved) { const v = this.viewWH(), { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState(); this.writeInsp({ ...rest, ...keptOf(d.r, v.w, v.h) }); }
     this.inspSized(cx);
     if (d.moved && !d.grid) { this.freeLaid(cx); this.canvas.freeMoved(cx); }

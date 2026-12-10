@@ -44,7 +44,7 @@
  [
   "G7 a release on the grid writes nothing",
   "main.js",
-  "    if (d.moved && d.grid) { const st = this.inspState(); this.writeInsp({ ...st, grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(d.r, this.canvas.v)) }, w: d.r.w, h: d.r.h }); }",
+  "    if (d.moved && d.grid) { const st = this.inspState(); this.writeInsp({ ...st, grid: { ...gridsOf(st), [this.gridKey()]: this.gridKept(d.r) }, w: d.r.w, h: d.r.h }); }",
   "    if (d.moved && d.grid) { }"
  ],
  [
@@ -68,7 +68,7 @@
  [
   "G11 unpinned, back to its old place on the grid",
   "main.js",
-  "grid: { ...gridsOf(st), [this.gridKey()]: roundG(onGrid(P, this.canvas.v)) }, w: Math.round(P.w)",
+  "grid: { ...gridsOf(st), [this.gridKey()]: this.gridKept(P) }, w: Math.round(P.w)",
   "grid: { ...gridsOf(st) }, w: Math.round(P.w)"
  ],
  [
