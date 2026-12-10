@@ -232,5 +232,11 @@
   "main.js",
   "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(",
   "    if (this.form === \"pane\" && this.space) this.nav.letGo("
+ ],
+ [
+  "S39 a pane with no record nor space in its props shows nothing",
+  "nav.js",
+  "this.token ? record()[this.token] : null, this.docked0 ?? markOf());",
+  "this.token ? record()[this.token] : null, this.docked0);"
  ]
 ]

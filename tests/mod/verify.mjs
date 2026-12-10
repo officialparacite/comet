@@ -8610,6 +8610,18 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.all(10);
   assert.deepEqual([pc.monitor.space?.id, w.monitor().space?.id], ["spC", "spB"], "the pane shows gamma; the layout beta, the mark");
   noErrors(w);
+}
+{
+  // A pane an older comet docked (its props the token alone) with no record yet: the marked space, as before; its record
+  // come, the space it sits in.
+  const w = await psWorld({ mark: "spC", rec: {} });
+  const pz = w.pane({ dock: "tZ" });
+  await w.all(10);
+  assert.equal(pz.monitor.space?.id, "spC", "no record, no space in its props: the mark's");
+  S.setShared("comet.panes", { tZ: { pane: "pA", space: "spC", beside: "pA1" } });
+  await w.all(10); await w.all(10);
+  assert.equal(pz.monitor.space?.id, "spA", "its record come: the space it sits in");
+  noErrors(w);
   pass("(PS) a docked pane shows its own space: the layout the marked space, each pane the space it sits in, with that space's picture, place and filters; a pane whose space isn't on screen asks nothing, not even open, and catches up at once when shown; @ in a pane shows another space in it alone (its record's point; the mark and the other views stay) and @ with the space it sits in brings it back; | moves a pane to another space, which it then shows, unless @ pointed it elsewhere (its point goes with it); tracking applies to the views of the tracked terminal's space alone, a pane's move clears nothing, a mark moved elsewhere clears it; the layout's Q closes the marked space and only the panes showing it; a space no view shows any more (a pane pointed or moved away, or gone) closed in the engine, one a pane or the mark still shows kept open, also when the mark moves away from it");
 }
 

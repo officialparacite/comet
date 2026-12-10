@@ -147,7 +147,8 @@ export class Nav {
   // the one its record says (paneShows: @'s point, else the space it sits in), whatever is marked.
   want() {
     if (this.form !== "pane") return markOf();
-    return paneShows(this.token ? record()[this.token] : null, this.docked0);
+    // ((PS) A pane docked by an older comet (its props carry the token alone) without a record yet: the mark, as then.)
+    return paneShows(this.token ? record()[this.token] : null, this.docked0 ?? markOf());
   }
   // (PS) Whether a view other than this copy shows space ID: the marked space (the layout and RAM's icon; MARK false:
   // not counted), or a pane comet.panes names that Herdr still has.
