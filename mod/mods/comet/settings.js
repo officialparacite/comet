@@ -14,7 +14,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
 import { core, trouble, hostWords } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha } from "./look.js";
-import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf } from "./view.js";
+import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf } from "./view.js";
 import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf } from "./comets.js";
@@ -87,8 +87,9 @@ export const PRESETS = [
   preset("Calm", "ticks twice as fast (one every 0.5 s), no launch arcs, family dimming on, the grid still", { grid_motion: false }, ["arcs"], { tick_s: 0.5 }),
   preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
 ];
-// ((FD) And the Trail fade, shared comet.fade: 25% in every shipped one.)
-for (const p of PRESETS) p.fade = FADE;
+// ((FD) And the Trail fade, shared comet.fade: 25% in every shipped one. (fix6) Slide the view, shared comet.slide: on
+// in every shipped one.)
+for (const p of PRESETS) { p.fade = FADE; p.slide = true; }
 export const PRESETS_DIR = "/.config/comet", PRESETS_FILE = `${PRESETS_DIR}/presets.json`;
 export const NAME_MAX = 24;
 // (Part P2) Esc while a preset's name is typed cancels the typing and keeps the window. Herdr binds escape to
@@ -107,6 +108,8 @@ const differs = p => {
   const d = [];
   // ((FD) The Trail fade against its 25%.)
   if (fadeOf(p.fade) !== FADE) d.push(`trail fade ${pct(fadeOf(p.fade))}`);
+  // ((fix6) Slide the view against its on.)
+  if (!slideOf(p.slide)) d.push("slide the view off");
   for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
   // ((U1) Against each switch's own start: the glow is off at first, so a preset with it on says so.)
   for (const [k, title] of TRY_ROWS) if (p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
@@ -128,6 +131,8 @@ const fromFile = e => {
     try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks: ticksOf(e.ticks) };
   // ((FD) Its Trail fade: one it doesn't hold, or a bad one, 25%.)
   p.fade = fadeOf(e.fade);
+  // ((fix6) Its Slide the view: on unless it says false.)
+  p.slide = slideOf(e.slide);
   p.about = differs(p);
   return p;
 };
@@ -233,7 +238,8 @@ export class SettingsWindow {
     if (!this.answer) return undefined;
     const c = this.current(), all = this.presets(), last = all.find(p => p.name === this.picked);
     // ((FD) The Trail fade too: another one than a preset's is "custom".)
-    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY));
+    // ((fix6) And Slide the view.)
+    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY)) && slideOf(p.slide) === slideOf(shared(SLIDE));
     return last && alike(last) ? last : all.find(alike) ?? null;
   }
   // Picking one: each view setting that differs, one comet-core settings command at a time as the rows run them
@@ -253,7 +259,7 @@ export class SettingsWindow {
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
     // now; a problem comet-core gave stays, since nothing has asked it again.
-    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); this.putFade(p.fade); return; }
+    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); this.putFade(p.fade); this.putSlide(p.slide); return; }
     this.problem = null;
     this.busy = true;
     cx.spawn(async cx => {
@@ -265,7 +271,7 @@ export class SettingsWindow {
         (a.ok ? set : refused).push(title(args));
       }
       if (batch.changed) setShared(SETTINGS_AT, Date.now());
-      if (!failed) { tries(); this.putFade(p.fade); }
+      if (!failed) { tries(); this.putFade(p.fade); this.putSlide(p.slide); }
       if (failed || refused.length) { this.problem = { code: "preset", ...partWords(p, failed, set, refused, left, changes, this.platform) }; cx.notify(); }
     });
   }
@@ -288,7 +294,7 @@ export class SettingsWindow {
     const c = this.current();
     this.busy = true;
     cx.spawn(async cx => {
-      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)) }]);
+      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), slide: slideOf(shared(SLIDE)) }]);
       this.busy = false; this.took(r);
       if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${shown(name)} in ~${PRESETS_FILE}.` }; }
       cx.notify();
@@ -347,7 +353,7 @@ export class SettingsWindow {
         rows: [{ id: "trail", title: "Trail length", about: "How many of its last files each circle's trail shows, however long ago: more shows a more detailed trail.",
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
-          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a)] },
+          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()] },
       // (H1) The ticks: a box's life (shared comet.ticks, written only when one changes; the map's slider is the tick).
       { id: "ticks", name: "Ticks", icon: ICON.plus, about: "A box lives on ticks: a new one starts with some, each touch feeds it more (three times the start at most), one is taken every tick, and at 0 it dies.", local: true,
         rows: this.tickRows() },
@@ -398,6 +404,16 @@ export class SettingsWindow {
   }
   // (FD) Shared comet.fade set to F (a preset's, the row's), only if it changes what the map reads.
   putFade(f) { const v = fadeOf(f); if (v !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, v); }
+  // (fix6) Slide the view (shared comet.slide, the monitor's own: no comet-core command), the Map section's last row:
+  // a switch, on at first; off, following a comet and an Inspector row's place jump there instead of sliding.
+  slideRow() {
+    const on = slideOf(shared(SLIDE));
+    return { id: "slide", title: "Slide the view", about: "When the view moves to a comet you follow, or to the place an Inspector row names, it slides there (off: it jumps there at once).",
+      cost: "on, off \u00b7 on at first", note: null, type: "switch", options: [[true, "on", "on"], [false, "off", "off"]], at: on ? 0 : 1, value: on ? "on" : "off", on, can: true,
+      set: (i, _cx) => this.putSlide(i === 0), act: _cx => this.putSlide(!on) };
+  }
+  // (fix6) Shared comet.slide set to S (a preset's, the row's), only if it changes.
+  putSlide(s) { const v = slideOf(s); if (v !== slideOf(shared(SLIDE))) setShared(SLIDE, v); }
 
   close() {
     this.leaving = true;

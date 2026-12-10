@@ -6525,7 +6525,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     assert.equal(w.h.files.slice(files0)[2][3], null, "no file yet: written as a new one (Herdr makes the folder)");
     const saved = JSON.parse(readFileSync(file, "utf8"));
     // ((H1) Calm's ticks too; its box_life_s is comet-core's as it was, 60. (FD) And the Trail fade, 25% as it comes.)
-    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25 }] }, "the values now, under its name");
+    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25, slide: true }] }, "the values now, under its name ((X1) Slide the view as it comes: on)");
     assert(!W.sid("settings-preset-name"), "the field closes");
     assert.deepEqual(lit(), ["settings-preset-mine-0"], "listed after the shipped ones, lit");
     assert(text(W.sid("settings-presets")).includes("Mine: places packed, launch arcs off, a tick every 0.5 s."), "its line: how it differs from Default");
@@ -11189,6 +11189,11 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await setView(w, { x: 37 + 26 * 0.4 * 2, y: 11 + 26 * 0.4 * 3, z: 2.5 });
   const b = lit(), both = [...a].filter(k => b.has(k)).length;
   assert(both >= 0.6 * Math.min(a.size, b.size) && both > 0, `a pan keeps the stars on their dots (${both} of ${a.size} and ${b.size} the same dots)`);
+  // (A move of the view builds no star path: the kept ones, the layers only placed.)
+  const starPaths = () => layers().map(n => opv(n.kidsResolved.find(k => k.kind === "path"), "path"));
+  const sp0 = starPaths();
+  await setView(w, { x: cv.v.x + 26 * 0.4 * 3 + 7, y: cv.v.y - 26 * 0.4 * 2 - 3, z: cv.v.z });
+  assert(sp0.length === 4 && starPaths().every((q, i) => q === sp0[i]), "a move of the view builds no star path (the kept ones)");
   // 5. The levels: lit, dimmer, out, out, one layer after another: at every step one layer lit and one dimming.
   const levels = () => layers().map(n => opv(n, "opacity"));
   const seenLevels = [];
@@ -11260,6 +11265,132 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await S.closeCopy(W.win);
   noErrors(w);
   pass("(X1) Thick tails and Glow while Thin trails is on: their rows dimmed (words and switch faint, no light under the pointer), their note \"Turn Thin trails off to use this\", and neither a click on the row or switch nor Enter changes them, the hint saying why; the other Try rows as ever; Thin trails off, they're rows as any other and switch; on again, dimmed again with their values as set");
+}
+
+// ---- (X1) Slide the view (Settings › Map, shared comet.slide): on at first; off, following a comet and an Inspector
+// ---- row's place jump there instead of sliding (Herdr doesn't tell mods of macOS's Reduce motion); presets on ----
+{
+  // 1. The row: the Map section's last, a switch, on at first; nothing written until it changes; a change writes
+  // comet.slide once, no comet-core command.
+  {
+    const w = await world({ pics: [CAT] });
+    await w.frame();
+    w.h.sharedWrites = [];
+    const W = await settingsWin(w);
+    const amber = w.mod.look.AMBER;
+    W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+    await W.click("settings-section-map");
+    const ids = W.t.all.map(n => S.idOf(n)).filter(x => /^settings-row-/.test(x ?? ""));
+    assert.equal(ids.at(-1), "settings-row-slide", `the Map section's last row (${ids.join()})`);
+    assert(text(W.sid("settings-row-slide")).startsWith("Slide the view") && text(W.sid("settings-row-slide")).includes("(off: it jumps there at once)"), `its words: ${text(W.sid("settings-row-slide"))}`);
+    assert.equal(W.sid("settings-slide").kidsResolved.length, 1, "on at first");
+    assert.equal(w.h.shared.get("comet.slide"), undefined, "nothing written while it hasn't changed");
+    const calls = w.core.calls.length;
+    await W.click("settings-row-slide");
+    assert.deepEqual((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.slide").map(x => x[1]), [false], "a click: comet.slide false, written once");
+    assert(W.sid("settings-slide").kidsResolved.length === 0 && w.core.calls.length === calls, "shown off; no comet-core command");
+    // (Its hint, as any switch's.)
+    w.fire(W.sid("settings-row-slide"), "on_hover", true);
+    await W.draw();
+    assert(text(W.sid("settings-hint")).startsWith("Slide the view: off"), `its hint: ${text(W.sid("settings-hint"))}`);
+    // Presets: each shipped one has it on; Default with it off is custom, picking Default turns it on.
+    assert(w.mod.settings.PRESETS.every(p => p.slide === true), "on in every shipped preset");
+    assert.deepEqual(W.lit(), ["settings-preset-custom"], `Default with it off: custom (${W.lit()})`);
+    // (Space through comet-core's settings command, moving dots; Default back with none for it.)
+    await W.click("settings-preset-space");
+    await S.settle(); await W.draw();
+    assert(w.h.shared.get("comet.slide") === true && W.lit()[0] === "settings-preset-space", `picking Space (a comet-core command first): on again, Space lit (${W.lit()})`);
+    await W.click("settings-preset-default");
+    await S.settle(); await W.draw();
+    assert(W.lit()[0] === "settings-preset-default", `(Default lit: ${W.lit()})`);
+    assert.deepEqual((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.slide").map(x => x[1]), [false, true], "a preset that doesn't change it writes nothing");
+    await S.closeCopy(W.win);
+    noErrors(w);
+  }
+  // 2. Off: a follow move jumps there at once (no glide, no glide timer); on: it slides; turned off mid-glide, the
+  // next step puts it at its end.
+  {
+    let seq = FAM.seq;
+    const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+    const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+    const w = await world({ pics: [series((_p, P) => busier(P("cargo"), 40))] });
+    await w.frame(600);
+    const m = w.monitor(), cv = m.canvas, ev = f => S.call(w.root, "event", f);
+    const push = async () => { w.core.push(series((_p, P) => busier(P("cargo"), 40))); await w.frame(); };
+    const cargo = () => m.L.circles.find(c => c.pr?.name === "cargo"), Wd = () => cv.w - cv.inspCut();
+    const put = fx => ev(cx => { const c = cargo(); cv.set({ x: c.x - fx * Wd() / cv.v.z, y: c.y - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true); });
+    const middle = () => { const c = cargo(), z = cv.v.z; return near((c.x - cv.v.x) * z, Wd() / 2, 0.5) && near((c.y - cv.v.y) * z, cv.h / 2, 0.5); };
+    const timers = () => w.h.timers.filter(t => !t.cancelled && String(t.fn).includes("glideStep")).length;
+    await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+    await w.frame(700);
+    assert(cv.followOn && cv.aim === cargo().id, "(following cargo)");
+    S.setShared("comet.slide", false);
+    await w.frame();
+    put(0.9);
+    await push();
+    assert(!cv.glide && !cv.gliding && timers() === 0 && middle(), `off: the view jumps to cargo at once, no glide (${JSON.stringify(cv.v)})`);
+    S.setShared("comet.slide", true);
+    await w.frame();
+    put(0.9);
+    const s0 = { ...cv.v };
+    await push();
+    assert(cv.glide && cv.v.x === s0.x && cv.v.y === s0.y, "on: it slides (a glide, nothing moved at once)");
+    await w.frame(16); await w.frame(16); await w.frame(16);
+    assert(cv.glide && !middle() && (cv.v.x !== s0.x || cv.v.y !== s0.y), "(on its way)");
+    S.setShared("comet.slide", false);
+    await w.frame(16); await w.frame(16);
+    assert(!cv.glide && !cv.gliding && timers() === 0 && middle(), `turned off mid-glide: at its end at once (${JSON.stringify(cv.v)})`);
+    noErrors(w);
+  }
+  // 3. Off: an Inspector row's place jumps into view when the pointer rests on its row.
+  {
+    const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
+    await w.frame();
+    const run = f => { S.call(w.root, "event", f); return w.frame(); };
+    const mid = it => { const r = K.rectOf(it); return { x: (r.x + r.w / 2 - cv.v.x) * cv.v.z, y: (r.y + r.h / 2 - cv.v.y) * cv.v.z }; };
+    let rows = [];
+    for (const k of m.L.circles.filter(x => !x.dim)) {
+      await run(cx => m.select(`circle:${k.id}`, cx));
+      rows = w.ids(x => x.startsWith("insp-file:")).filter(id => ["file", "folded", "dir"].includes(m.L.where(id.slice(10))?.kind));
+      if (rows.length) break;
+    }
+    assert(rows.length, "(a comet with a file on the map)");
+    const A = m.L.where(rows[0].slice(10)), r = K.rectOf(A);
+    await run(cx => cv.set({ x: r.x + r.w / 2 - 0.92 * cv.w / cv.v.z, y: r.y + r.h / 2 - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true));
+    await w.frame(700);
+    S.setShared("comet.slide", false);
+    await w.frame();
+    await w.hover(rows[0]);
+    await w.frame(280);
+    const at = mid(A);
+    assert(!cv.glide && !cv.gliding && near(at.x, cv.w / 2, 0.5) && near(at.y, cv.h / 2, 0.5), `off: 250 ms on its row, ${A.id} jumped to the middle at once (${at.x}, ${at.y}; gliding ${Boolean(cv.glide)})`);
+    noErrors(w);
+  }
+  // 4. Saved presets keep it: one saved with it off says so, and picking it turns it off.
+  {
+    const w = await world({ pics: [CAT] });
+    const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+    w.h.disk = disk;
+    const file = join(disk, ".config/comet/presets.json");
+    await w.frame();
+    const W = await settingsWin(w);
+    await W.click("settings-section-map");
+    await W.click("settings-row-slide");
+    await W.click("settings-preset-save");
+    for (const ch of "Still") await W.type(ch, ch);
+    await W.type("enter", "\n");
+    await S.settle(); await W.draw();
+    const saved = JSON.parse(readFileSync(file, "utf8")).presets.find(p => p.name === "Still");
+    assert(saved && saved.slide === false, `saved with it off (${JSON.stringify(saved)})`);
+    await W.click("settings-preset-default");
+    assert.equal(w.h.shared.get("comet.slide"), true, "(Default: on)");
+    await W.click("settings-preset-mine-0");
+    assert(w.h.shared.get("comet.slide") === false && text(W.sid("settings-presets")).includes("slide the view off"), `picking it: off, its line says so (${text(W.sid("settings-presets"))})`);
+    await S.closeCopy(W.win);
+    rmSync(disk, { recursive: true, force: true });
+    noErrors(w);
+  }
+  pass("(X1) Slide the view: the Map section's last row, a switch on at first, nothing written until it changes, then comet.slide once (no comet-core command); off, a follow move and an Inspector row's place jump there at once (no glide, no timer), on they slide, and turned off mid-glide the next step puts the view at its end; every shipped preset has it on (Default with it off is custom, picking one turns it on, one that doesn't change it writes nothing); a saved preset keeps it off and says so");
 }
 
 console.log(`\n${passed} sections passed`);

@@ -28,7 +28,7 @@ import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
 import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ } from "./draw.js";
 import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, LIFE_ROOM, STRIP_MT, STRIP_BORDER, textW } from "./look.js";
-import { ranked } from "./view.js";
+import { ranked, SLIDE, slideOf } from "./view.js";
 
 // How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
 export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;
@@ -527,13 +527,14 @@ export class Canvas {
   // the world when the view goes past what it built), a zoom the world too, its circles without springs.
   // What's under the pointer may have changed. Whether the view changed (or, gliding, will).
   // ((W1) A move while moves glide (glides(): following, a row's place) at the same zoom glides there (glideTo), unless
-  // it's the owner's own step (GESTURE: a drag's, a wheel's, a pinch's, from flush); any other ends a glide where it is.)
+  // it's the owner's own step (GESTURE: a drag's, a wheel's, a pinch's, from flush); any other ends a glide where it is.
+  // ((fix6) Slide the view off: it jumps there.))
   set(v, cx, gesture = false) {
     const L = this.m.L;
     // (A step of the view made now wins over one kept for the frame's end.)
     this.ahead = null;
     const n = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.seen(), this.h)) }, L, this.seen(), this.h);
-    if (!gesture && n.z === this.v.z && this.glides() && cx?.timer && !this.m.closed && !this.m.offScreen?.()) return this.glideTo(n, cx);
+    if (!gesture && n.z === this.v.z && this.glides() && this.slides() && cx?.timer && !this.m.closed && !this.m.offScreen?.()) return this.glideTo(n, cx);
     this.stopGlide();
     return this.jump(n, cx);
   }
@@ -591,7 +592,8 @@ export class Canvas {
     if (this.m.closed) { this.stopGlide(); return; }
     if (g.to.z !== this.v.z || !this.glides()) { this.stopGlide(); return; }
     const lent = this.lent;
-    if (this.m.offScreen?.()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }
+    // ((fix6) And with Slide the view turned off meanwhile.)
+    if (this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }
     const now = Date.now(), t = Math.max(0, now - g.at), e = Math.exp(-GLIDE_W * t), z = this.v.z;
     const axis = (p, to, u) => { const d = p - to, b = u + GLIDE_W * d; return { d: (d + b * t) * e, u: (u - GLIDE_W * b * t) * e }; };
     const ax = axis(this.v.x, g.to.x, g.u.x), ay = axis(this.v.y, g.to.y, g.u.y);
@@ -699,6 +701,8 @@ export class Canvas {
   // Whether a move of the view glides (while following, not while zooming or dragged): (W1) comet's own steps, glideTo.
   // ((F3) And while an Inspector row naming a place is under the pointer: main.js placeHover.)
   glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }
+  // (fix6) Whether such a move slides at all (Settings › Map's Slide the view, shared comet.slide): off, it jumps there.
+  slides() { return slideOf(shared(SLIDE)); }
   // The comet followed in layout L at NOW (ms): the picked one while it's on the map, else the busiest of the running
   // ones drawn (not the dim heads) by the rank setting, kept until it ends or goes, or until another has led for
   // FOLLOW_LEAD_MS. Null: none to follow.

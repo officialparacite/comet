@@ -46,6 +46,11 @@ export const BUSY_S = 10;
 // a box's life). Kept per copy and per space (filter.js keeps one Health; nothing shared per picture), worked out from
 // the pictures: each new touch since the picture before, by the box's counts (`who`: each process's touches) and times.
 // A space shown again starts from its picture (each box's touches as at its last touch).
+// (fix6) Slide the view (Settings › Map; shared comet.slide, the monitor's own, written only on a change): on at
+// first; off, the view jumps where following a comet or an Inspector row's place would slide it (Herdr doesn't tell mods
+// of macOS's Reduce motion). A missing or bad value: on.
+export const SLIDE = "comet.slide";
+export const slideOf = v => v !== false;
 export const TICKS = "comet.ticks";
 export const TICK_DEFAULTS = { start: 60, feed: 20, tick_s: 1 };
 // The slider's steps, s a tick, fast to slow (null: stopped); the settings window's for start and feed.
