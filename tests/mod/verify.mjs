@@ -11697,6 +11697,14 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   ev(cx => m.filters.toggleWhole(cx)); setCount(null); await w.frame();
   setCount(3); await w.frame();
   follows("rustc", "count 3 while rustc leads");
+  // (Count 3, cargo the first again, rustc kept for now: the whole space, the same comets shown (their dim heads too),
+  // keeps rustc.)
+  await push();
+  ok(cv.aim === idOf("rustc") && m.L.circles.some(c => c.dim && c.running), `(count 3, cargo the first again: rustc kept for now, a dim head drawn: ${nameOf(cv.aim)})`);
+  ev(cx => m.filters.toggleWhole(cx)); await w.frame();
+  ok(cv.aim === idOf("rustc"), `count 3, the whole space: the same comets shown, rustc kept for now (${nameOf(cv.aim)})`);
+  ev(cx => m.filters.toggleWhole(cx)); await w.frame();
+  await push({ busy: { ...BUSY, rustc: 90 } });
   // (Count 1: rustc alone; cargo, where it came from, a dim head, never followed.)
   setCount(1); await w.frame();
   ok(cOf(idOf("cargo"))?.dim === true, "(count 1: cargo a dim head)");
@@ -11726,7 +11734,14 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   ev(cx => m.filters.chip("read", false, cx)); await w.frame();
   ok(live().some(c => c.pr.name === "cargo") && live().length < 6, `(read alone: cargo still shown, fewer: ${names()})`);
   follows("rustc", "the kind chip 'read' alone while rustc leads");
-  ev(cx => m.filters.chip("read", false, cx)); await w.frame(); await push(); await push();
+  ev(cx => m.filters.chip("read", false, cx)); await w.frame(); await push(); await refollow();
+  // (Tracking kiro's terminal while rustc leads: nvim, claude and mdworker hidden, rustc at once.)
+  await push({ busy: { ...BUSY, rustc: 90 } });
+  ok(cv.aim === idOf("cargo"), `(rustc busier: cargo kept for now: ${nameOf(cv.aim)})`);
+  S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro", at: 5 }); await w.frame(); await w.frame(10);
+  ok(!live().some(c => c.pr.name === "nvim"), `(tracking &1: nvim hidden: ${names()})`);
+  follows("rustc", "tracking &1 while rustc leads");
+  S.setShared("comet.track", null); await w.frame(); await w.frame(10); await push(); await push();
   // 5. None shown: follow rests, says so on the hint line (and on the crosshair's), and goes on when one shows.
   // (9dc9fa7: no words.)
   ev(cx => m.filters.setText("zzzz", cx)); await w.frame();
