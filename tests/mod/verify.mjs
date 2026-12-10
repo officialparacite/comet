@@ -10207,11 +10207,11 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     S.setShared("comet.fade", null);
     noErrors(w);
   }
-  // A bad shared value read as 25%.
-  for (const v of ["x", 0.9, -1]) {
+  // A bad shared value read as 25%; a good one as it is, from the first picture on.
+  for (const [v, f] of [["x", 0.25], [0.9, 0.25], [-1, 0.25], [0.4, 0.4]]) {
     const b = await world({ pics: [FAM], claim: false, shared: { "comet.fade": v } });
     await b.frame();
-    assert(b.monitor().L.fade === 0.25 && b.monitor().L.circles.filter(c => c.tail && !c.dim).every(c => c.tail.line[0].o === 1 && (c.tail.line[1]?.o ?? 0.75) === 0.75), `comet.fade ${JSON.stringify(v)}: read as 25%`);
+    assert(b.monitor().L.fade === f && b.monitor().L.circles.filter(c => c.tail && !c.dim).every(c => c.tail.line[0].o === 1 && (c.tail.line[1]?.o ?? 1 - f) === 1 - f), `comet.fade ${JSON.stringify(v)}: read as ${f * 100}%`);
     noErrors(b);
   }
   // The row: Settings › Map, right after Trail style; - and + (clicks and keys) in 5% steps, 0 and 50% the ends; one shared

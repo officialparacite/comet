@@ -10,8 +10,8 @@
  ["X8 reset keeps the typing", "filter.js", "    this.typing = false;\n    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // ((Merge 6)", "    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // ((Merge 6)"],
  ["X9 reset keeps the kinds' menu", "filter.js", "    this.menu = null;\n    this.last = null;\n    this.lastPic = null;\n    // ((Merge 6)", "    this.last = null;\n    this.lastPic = null;\n    // ((Merge 6)"],
  ["X10 reset keeps the last visible set (its match count)", "filter.js", "    this.last = null;\n    this.lastPic = null;\n    // ((Merge 6)", "    this.lastPic = null;\n    // ((Merge 6)"],
- ["X11 a preset's Try switches written after a failure", "settings.js", "      if (!failed) tries();", "      tries();"],
- ["X12 a preset's Try switches written before its commands", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); return; }", "    tries();\n    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; return; }"],
+ ["X11 a preset's Try switches written after a failure", "settings.js", "      if (!failed) { tries(); this.putFade(p.fade); }", "      { tries(); this.putFade(p.fade); }"],
+ ["X12 a preset's Try switches written before its commands", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); return; }", "    tries();\n    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; this.putFade(p.fade); return; }"],
  ["X13 an old problem kept into a batch", "settings.js", "    this.problem = null;\n    this.busy = true;", "    this.busy = true;"],
  ["X14 a refused setting counted as set", "settings.js", "(a.ok ? set : refused).push(title(args));", "set.push(title(args));"],
  ["X15 a refused setting not said", "settings.js", "      if (failed || refused.length) {", "      if (failed) {"],
@@ -36,6 +36,6 @@
  ["X34 the preset's line raw", "settings.js", ".child(now ? `${shown(now.name)}: ${now.about}.` :", ".child(now ? `${now.name}: ${now.about}.` :"],
  ["X35 Deleted raw", "settings.js", "text: `Deleted ${shown(p.name)} from", "text: `Deleted ${p.name} from"],
  ["X36 the delete button's hint raw", "settings.js", "`Delete ${shown(p.name)} (a second click deletes it)`", "`Delete ${p.name} (a second click deletes it)`"],
- ["X37 a Try-only pick keeps a preset's old words (review 3)", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); return; }", "    if (!cmds.length) { tries(); return; }"],
- ["X38 a Try-only pick clears comet-core's own problem too (merge 4)", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); return; }", "    if (!cmds.length) { this.problem = null; tries(); return; }"]
+ ["X37 a Try-only pick keeps a preset's old words (review 3)", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); return; }", "    if (!cmds.length) { tries(); this.putFade(p.fade); return; }"],
+ ["X38 a Try-only pick clears comet-core's own problem too (merge 4)", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); return; }", "    if (!cmds.length) { this.problem = null; tries(); this.putFade(p.fade); return; }"]
 ]

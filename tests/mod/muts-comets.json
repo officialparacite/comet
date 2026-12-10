@@ -32,8 +32,8 @@
  [
   "tail stops short of the head",
   "comets.js",
-  "c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow, T.thin) : null;",
-  "c.tail = !c.dim && pts.length >= 3 ? tailOf(pts.slice(0, -1), c.tw, T.thick, T.glow, T.thin) : null;"
+  "c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow, T.thin, fade) : null;",
+  "c.tail = !c.dim && pts.length >= 3 ? tailOf(pts.slice(0, -1), c.tw, T.thick, T.glow, T.thin, fade) : null;"
  ],
  [
   "launch arc from the child's own tail",
@@ -62,8 +62,8 @@
  [
   "dots all one size",
   "comets.js",
-  "r: Math.max(DOT_OLD, widthAt(s, w) * DOT_HEAD_F), o: opacityAt(s)",
-  "r: DOT_OLD, o: opacityAt(s)"
+  "r: Math.max(DOT_OLD, widthAt(s, w) * DOT_HEAD_F), o: steps",
+  "r: DOT_OLD, o: steps"
  ],
  [
   "dots every 20 px",

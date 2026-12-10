@@ -20,86 +20,86 @@
  [
   "T3 the layout ignores the switch",
   "comets.js",
-  "tailOf(pts, c.tw, T.thick, T.glow, T.thin)",
-  "tailOf(pts, c.tw, T.thick, T.glow)"
+  "tailOf(pts, c.tw, T.thick, T.glow, T.thin, fade)",
+  "tailOf(pts, c.tw, T.thick, T.glow, false, fade)"
  ],
  [
   "T4 tailOf makes bands too when thin",
   "comets.js",
-  "  if (thin) return { bands: [], line: thinOf(dense, back, total), dense, len: total, glow: null };",
-  "  if (thin && false) return { bands: [], line: thinOf(dense, back, total), dense, len: total, glow: null };"
+  "  if (thin) return { bands: [], line: thinOf(dense, back, stretches, fade), dense, len: total, glow: null, steps, fade };",
+  "  if (thin && false) return { bands: [], line: thinOf(dense, back, stretches, fade), dense, len: total, glow: null, steps, fade };"
  ],
  [
   "T5 the line's width grows with the zoom",
   "draw.js",
-  "m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build() };",
-  "m = { z, p: PathBuilder.stroke(THIN_W * Math.max(1, z)).add_polygon(q, false).build() };"
+  "            m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build(), j };",
+  "            m = { z, p: PathBuilder.stroke(THIN_W * Math.max(1, z)).add_polygon(q, false).build(), j };"
  ],
  [
   "T6 a thick line (3 px)",
   "comets.js",
-  "export const THIN_W = 2, THIN_SEGS = 8,",
-  "export const THIN_W = 3, THIN_SEGS = 8,"
+  "export const THIN_W = 2;",
+  "export const THIN_W = 3;"
  ],
  [
   "T7 the line filled, not stroked",
   "draw.js",
-  "m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build() };",
-  "m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };"
+  "            m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build(), j };",
+  "            m = { z, p: PathBuilder.fill().add_polygon(q, true).build(), j };"
  ],
  [
   "T8 no fade (every piece the head's brightness)",
   "comets.js",
-  "line.push({ poly, o: thinAt((k + 0.5) / THIN_SEGS), s0: cut * k });",
-  "line.push({ poly, o: THIN_HEAD, s0: cut * k });"
+  "    line.push({ poly, o, s0: back[b], k, join:",
+  "    line.push({ poly, o: 1, s0: back[b], k, join:"
  ],
  [
   "T9 the fade reversed (brightest at the oldest end)",
   "comets.js",
-  "line.push({ poly, o: thinAt((k + 0.5) / THIN_SEGS), s0: cut * k });",
-  "line.push({ poly, o: thinAt(1 - (k + 0.5) / THIN_SEGS), s0: cut * k });"
+  "    const o = stretchO(k, fade);",
+  "    const o = stretchO(stretches.length - 1 - k, fade);"
  ],
  [
   "T10 the oldest end nearly gone",
   "comets.js",
-  "THIN_HEAD = 1, THIN_OLD = 0.45;",
-  "THIN_HEAD = 1, THIN_OLD = 0.1;"
+  "export const FADE = 0.25, FADE_MAX = 0.5, FADE_STEP = 0.05, FADE_FLOOR = 0.1;",
+  "export const FADE = 0.25, FADE_MAX = 0.5, FADE_STEP = 0.05, FADE_FLOOR = 0.01;"
  ],
  [
   "T11 a dim head",
   "comets.js",
-  "THIN_HEAD = 1, THIN_OLD = 0.45;",
-  "THIN_HEAD = 0.75, THIN_OLD = 0.45;"
+  "export const stretchO = (k, f = FADE) => Math.max(FADE_FLOOR, (1 - fadeOf(f)) ** k);",
+  "export const stretchO = (k, f = FADE) => Math.max(FADE_FLOOR, 0.75 * (1 - fadeOf(f)) ** k);"
  ],
  [
   "T12 the pieces don't meet (no cut point)",
   "comets.js",
-  "at = lerp(dense[i], dense[i - 1], Math.max(0, Math.min(1, f))); q.push(at); }",
-  "at = lerp(dense[i], dense[i - 1], Math.max(0, Math.min(1, f))); }"
+  "    const a = stretches[e].a, b = stretches[k].b, q = [];",
+  "    const a = stretches[e].a + 1, b = stretches[k].b, q = [];"
  ],
  [
   "T13 the line stops short of the oldest file",
   "comets.js",
-  "if (k + 1 === THIN_SEGS) { if (i > 0) q.push({ x: dense[0].x, y: dense[0].y }); }",
-  "if (k + 1 === THIN_SEGS) { }"
+  "  for (let i = files.length - 1; i > 0; i--) if (",
+  "  for (let i = files.length - 1; i > 1; i--) if ("
  ],
  [
   "T14 a piece's points not at the zoom",
   "draw.js",
-  "q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z]; m = { z, p: PathBuilder.stroke(THIN_W)",
-  "q[i] = [xy[2 * i], xy[2 * i + 1]]; m = { z, p: PathBuilder.stroke(THIN_W)"
+  "            for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n            let j = null;",
+  "            for (let i = 0; i < n; i++) q[i] = [xy[2 * i], xy[2 * i + 1]];\n            let j = null;"
  ],
  [
   "T15 a new picture's pieces never take the paths drawn before",
   "draw.js",
-  "if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;",
-  "if (false && om && om.z === z && samePoints(o.poly, b.poly)) m = om;"
+  "          if (om && om.z === z && samePoints(o.poly, b.poly) && (o.join",
+  "          if (false && om && om.z === z && samePoints(o.poly, b.poly) && (o.join"
  ],
  [
   "T16 a taken-over path at any zoom (the zoom not compared)",
   "draw.js",
-  "if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;",
-  "if (om && samePoints(o.poly, b.poly)) m = om;"
+  "          if (om && om.z === z && samePoints(o.poly, b.poly) && (o.join",
+  "          if (om && samePoints(o.poly, b.poly) && (o.join"
  ],
  [
   "T17 a thin tail not kept for the next picture",
@@ -110,8 +110,8 @@
  [
   "T18 the lit family not dimming a thin tail",
   "draw.js",
-  "        kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));\n      }\n      TAILS.set",
-  "        kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o)));\n      }\n      TAILS.set"
+  "        const o = Math.min(1, b.o * f);\n        kids.push(full(window.paint_path(m.p, c.color)).opacity(o));",
+  "        const o = Math.min(1, b.o);\n        kids.push(full(window.paint_path(m.p, c.color)).opacity(o));"
  ],
  [
   "T19 the launch arcs as wide as a trail",
