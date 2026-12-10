@@ -1049,15 +1049,15 @@ const famSpace = riftSpace();
     assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
     assert.equal(S.idOf(top.kidsResolved[1]), "top-chip");
     assert.equal(S.idOf(top.kidsResolved[2]), "top-path");
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"],
-      "the mark chip, the path (the space's folder), the search bar, the kind chips, the whole-space button, missed N, the alerts, the mark, the gear, follow's crosshair, the Inspector's button, the dock button, ← RAM, the ✕");
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"],
+      "the mark chip, the path (the space's folder), the search bar, the kind chips, the whole-space button, missed N, the alerts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ← RAM, the ✕");
     assert.equal(text(w.byId("top-alerts")), "1");
     assert.equal(text(w.byId("top-missed")), "missed 120");
     assert.equal(text(w.byId("top-back")), "CATALYST");
     noErrors(w);
   }
   const w = await world({ pics: [CAT] });
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
   {
     // Linux: a margin where macOS has its window buttons, and the window's own buttons where the system draws none.
     const w = await world({ pics: [FAM], win: { platform: "linux", buttons: true } });
@@ -3532,7 +3532,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   const top = w.byId("comet-top");
   assert(near(opv(top, "h"), 27.2 * U) && opv(top.kidsResolved[0], "w") === 8 * U, "a smaller top bar, no room for the window's buttons");
   // (The merge's one order for a narrow bar: the filters give way first, here to the mark chip and the path.)
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-gear", "top-follow", "top-insp", "top-dock", "top-expand", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, e, A and the keys stay), the counts, the mark, the gear, follow's crosshair, the Inspector's button, the dock button, ⤢, ✕");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-expand", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, e, A and the keys stay), the counts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ⤢, ✕");
   assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
   w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
   assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
@@ -4370,7 +4370,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // a pane's buttons go missed's count, ⤢, the gear, the pin, the crosshair, the Inspector's, the dock's (the
   // crosshair after the pin, as follow built it); the search field, the kind chips and the whole-space button have
   // gone before any of them; the crosshair, while it shows, lit only while following.
-  const ORDER = ["top-missed", "top-expand", "top-gear", "top-mark", "top-follow", "top-insp", "top-dock"];
+  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-insp", "top-dock"];
   const bgOf = () => JSON.stringify(w.byId("top-follow")?.ops.find(o => o[0] === "bg")), bgs = {};
   for (const follow of [false, true]) for (const track of [false, true]) {
     if (m.canvas.followOn !== follow) { S.call(w.root, "event", cx => m.canvas.setFollow(follow, cx)); await w.frame(); }
@@ -4450,8 +4450,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // part has the space's name as the picture has it.
   const D = deep();
   D.space.name = "web-renamed";
-  // (B1: 1,000 px, as the mark chip takes some of the path's room; A2c: 1,060 px, as follow's crosshair takes a button's.)
-  const w = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D], size: [1060, 900] });
+  // (B1: 1,000 px, as the mark chip takes some of the path's room; A2c: 1,060 px, as follow's crosshair takes a button's;
+  // (LM1) 1,120 px, as the Look button takes one more.)
+  const w = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D], size: [1120, 900] });
   const m = w.monitor();
   // (B1) The mark chip has the space's name as the picture has it; the path's first part is the space's folder.
   assert(text(w.byId("top-chip")).startsWith("web-renamed"), "the picture's name, on the chip");
@@ -7930,7 +7931,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     return kids.reduce((a, k) => a + (opv(k, "w") ?? opv(k, "min_w") ?? 0), 0) + (opv(top, "gap") ?? 0) * (kids.length - 1); };
   const glass = () => { const t = w.tree(), f = w.byId("top-find", t); return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(f)) ?? null; };
   const lit = () => [opv(w.byId("top-find"), "bg"), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color")];
-  const ORDER = ["top-missed", "top-expand", "top-gear", "top-mark", "top-follow", "top-insp", "top-dock"];
+  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-insp", "top-dock"];
   const TRACK = { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 };
   for (const track of [false, true]) {
     S.setShared("comet.track", track ? TRACK : null);
@@ -7944,7 +7945,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
       const kept = ORDER.filter(x => ids.includes(x));
       assert.deepEqual(kept, ORDER.slice(ORDER.length - kept.length), `${say}: a pane's buttons go in the one order (${ids})`);
       if (kept.length < ORDER.length) assert(!ids.some(x => x === "top-whole" || x.startsWith("top-kind:")), `${say}: the other filters gave way first (${ids})`);
-      if (W === 600 && !track) assert(ORDER.slice(1).every(x => ids.includes(x)), `600 px: a pane's buttons all there (${ids})`);
+      // ((LM1) With the Look button, ⤢ gives way at 600 px too (^b M stays).)
+      if (W === 600 && !track) assert(ORDER.slice(2).every(x => ids.includes(x)), `600 px: a pane's buttons all there but missed's count and ⤢ (${ids})`);
       if (track && W >= 420) assert(text(w.byId("top-track")).startsWith("tracking"), `${say}: the tracking chip keeps its words`);
     }
   }
@@ -11404,6 +11406,130 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.deepEqual([m.nav.nestNow(), m.nav.nestMax()], nest0, "(the nesting the same all along)");
   noErrors(w);
   pass("(P1) the hold's and the count's checks that were missing: a held box whose row left the Inspector without an exit keeps the warm loop going though nothing else does, and goes within a second (H24); the comet count's figure drawn again at each ‹ and › in the whole space, where the boxes and the nesting stay the same, while the search bar has the keyboard (H13)");
+}
+
+// ---- (LM1) the Look menu (the owner, Dec 10 2026 ~19:05: "none of the ui changes actually look like they are doing
+// ---- anything"; "I'm good with the suggestions"): a palette button left of the gear opens comet's own menu under it,
+// ---- drawn by comet (no overlay, nothing dimmed): the trails' switches, Trail style, Trail fade, Moving dots, the Try
+// ---- switches, the presets; a click changes it at once and the menu stays; its keys (j k, ⏎ Space, ← →, Esc, T);
+// ---- hover words on the hint line; it closes on Esc, a click outside it, the button or T again; one menu at a time;
+// ---- in a short pane the rows that fit, the wheel moving them ----
+{
+  const w = await world({ pics: [FAM], claim: true }), m = w.monitor(), M = w.mod.main;
+  await w.frame();
+  const ids = () => w.ids(x => x.startsWith("look-row:"));
+  assert(w.byId("top-look") && !w.byId("look-menu"), "the palette button in the top bar, the menu closed");
+  const topIds = w.ids(x => x.startsWith("top-"));
+  assert.equal(topIds.indexOf("top-look") + 1, topIds.indexOf("top-gear"), "left of the gear");
+  await w.moveTo(["top-look"]);
+  assert.deepEqual([m.H?.text, m.H?.click], ["The look", "the menu"], "its words: The look · click: the menu");
+  await w.moveTo([]);
+  const overlays = w.h.overlays.length;
+  await w.click("top-look");
+  const menu = w.byId("look-menu");
+  assert(menu && m.look, "a click opens it");
+  assert.equal(w.h.overlays.length, overlays, "comet's own menu: no Herdr overlay (nothing dimmed)");
+  assert.deepEqual(ids(), M.LOOK.map(x => `look-row:${x.id}`), "every item, in order: thin trails, thick tails, glow, trail style, trail fade, moving dots, arcs, lines, sizes, family, rest, wrappers, +N, presets");
+  assert.equal(opv(menu, "right"), Math.max(8 * U, m.menuAt.look), `under the button: its right edge at the button's (${m.menuAt.look})`);
+  assert(opv(w.byId("top-look"), "bg") !== "transparent" && opv(w.byId("top-look"), "bg") === w.mod.look.RAISED, "the button lit while it's open");
+  assert(text(w.byId("look-row:thick")).includes("(with Thin trails off)") && text(w.byId("look-row:glow")).includes("(with Thin trails off)"), "thick tails and glow say they need thin trails off");
+  // A switch: a click changes it at once (the map laid out again in that click), the menu staying.
+  const L0 = m.L;
+  assert(m.L.tries.thin === true, "(thin trails on at first)");
+  w.bubble(w.byId("look-row:thin"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  w.bubble(w.byId("look-row:thin"), "on_click", { click_count: 1, modifiers: {} });
+  assert(w.h.shared.get("comet.try")?.thin === false && m.L !== L0 && m.L.tries.thin === false, "thin trails off: written, and the map laid out again in the click itself");
+  await w.frame();
+  assert(w.byId("look-menu") && m.look, "the menu stays open after a click on an item");
+  assert(opv(w.byId("look-pill:thin"), "bg") !== opv(w.byId("look-pill:thick"), "bg"), "its pill drawn off (thick tails' on)");
+  // Hover words.
+  await w.moveTo(["look-row:arcs"]);
+  assert(m.H?.text?.startsWith("Launch arcs: ") && m.H?.click === "switch it off", `a row's words on the hint line (${m.H?.text})`);
+  await w.moveTo([]);
+  // The keyboard: j k move (the row lit), ⏎ switches, ← → the fade's − +, Esc closes.
+  assert.equal(m.look.at, 0, "(the keyboard on the first row: the one clicked)");
+  await w.key("j");
+  assert.equal(m.look.at, 1, "j: the next row");
+  assert.equal(opv(w.byId("look-row:thick"), "bg"), w.mod.look.RAISED, "the keyboard's row lit");
+  assert(m.H?.text?.startsWith("Thick tails: "), "its words on the hint line while the pointer is on nothing");
+  await w.key("k");
+  await w.key("enter");
+  assert(w.h.shared.get("comet.try")?.thin === true && m.L.tries.thin === true, "⏎ switches it back on");
+  await w.key("space");
+  assert(m.L.tries.thin === false, "Space too");
+  await w.key("space");
+  for (let i = 0; i < 4; i++) await w.key("down");
+  assert.equal(M.LOOK[m.look.at].id, "trail-fade", "(on Trail fade)");
+  assert.equal(text(w.byId("look-value:trail-fade")), "25%", "25% at first");
+  await w.key("left");
+  assert(w.h.shared.get("comet.fade") === 0.2 && m.L.fade === 0.2 && text(w.byId("look-value:trail-fade")) === "20%", "← less: 20%, laid out at once");
+  await w.key("right"); await w.key("right");
+  assert(w.h.shared.get("comet.fade") === 0.3 && m.L.fade === 0.3, "→ more: 30%");
+  await w.click("look-less:trail-fade");
+  assert(w.h.shared.get("comet.fade") === 0.25, "its − too");
+  // Trail style (comet-core's): a click on dots asks comet-core, the tails drawn as dots as soon as it answers.
+  const calls = w.core.calls.length;
+  await w.click("look-opt:trail-style:dots");
+  await w.frame();
+  assert.deepEqual(w.core.calls.slice(calls), [["settings", "trail-style", "dots"]], "dots: settings trail-style dots, nothing else asked");
+  assert(m.trailStyle === "dots" && text(w.byId("look-row:trail-style")).includes("dots"), "drawn as dots once comet-core takes it");
+  const sat = w.h.shared.get("comet.settings.at");
+  assert(Number.isFinite(sat?.at) && sat?.answer?.trail_style === "dots", "comet.settings.at carries comet-core's answer for the other copies");
+  // Moving dots: on.
+  await w.click("look-row:grid-motion");
+  await w.frame();
+  assert(w.core.settings.grid_motion === true && m.filters.settings.grid_motion === true, "Moving dots on (comet-core's grid-motion on)");
+  // A preset: Classic, then Default again; custom while the values are none.
+  const lit = name => opv(w.byId(`look-preset:${name}`), "font_weight") === 700;
+  assert(!lit("Default") && opv(w.byId("look-preset-custom"), "font_weight") === 700, "custom lit: dots and moving dots are no preset's");
+  await w.click("look-preset:Classic");
+  await w.frame(); await w.frame();
+  assert(lit("Classic") && !lit("Default") && m.L.tries.thin === false && m.L.tries.arcs === false && m.trailStyle === "dots" && m.filters.settings.grid_motion === false, "Classic: lit, its look drawn");
+  await w.click("look-preset:Default");
+  await w.frame(); await w.frame();
+  assert(lit("Default") && m.L.tries.thin === true && m.trailStyle === "lines" && w.h.shared.get("comet.fade") === 0.25, "Default again");
+  // Closing: Esc; T opens and closes it; the button again; a click outside it.
+  await w.key("escape");
+  assert(!m.look && !w.byId("look-menu"), "Esc closes it");
+  await w.key("T", { key: "t", key_char: "T", modifiers: { shift: true } });
+  assert(m.look, "T opens it");
+  await w.key("T", { key: "t", key_char: "T", modifiers: { shift: true } });
+  assert(!m.look, "T again closes it");
+  await w.click("top-look");
+  await w.click("top-look");
+  assert(!m.look, "the button again closes it");
+  await w.click("top-look");
+  await w.press("comet-body");
+  assert(!m.look, "a press outside it closes it");
+  // One menu at a time: @ closes it; it closes e's menu.
+  await w.click("top-look");
+  await w.key("@", { key_char: "@" });
+  assert(m.menu?.kind === "mark" && !m.look, "@'s list closes it");
+  await w.key("escape");
+  await w.key("e", { key_char: "e" });
+  assert(m.filters.menu, "(e's menu)");
+  await w.click("top-look");
+  assert(m.look && !m.filters.menu && !w.byId("kind-menu"), "it closes e's menu");
+  noErrors(w);
+  // A short pane: the rows that fit, the keyboard's among them; the wheel moves them.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const p = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [700, 420], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const pm = p.monitor();
+  await p.frame();
+  await p.click("top-look");
+  const shownRows = () => p.ids(x => x.startsWith("look-row:"));
+  const r0 = shownRows();
+  assert(pm.look && r0.length >= 2 && r0.length < M.LOOK.length, `a short pane: the rows that fit (${r0.length} of ${M.LOOK.length})`);
+  const used = M.LOOK.length * (w.mod.draw.LOOK_ROW + 2 * U) + 24 * U;
+  assert(r0.length * (w.mod.draw.LOOK_ROW + 2 * U) + 34 * U <= 420 / 1 - w.mod.look.PANE_TOP_H - w.mod.look.PANE_HINT_H, `they fit above the hint line (all would take ${used.toFixed(0)} px)`);
+  p.fire(p.byId("look-menu"), "on_scroll_wheel", { delta: { x: 0, y: -40 } });
+  await p.frame();
+  const r1 = shownRows();
+  assert(r1[0] !== r0[0] && r1[0] === r0[1], "the wheel: a row further");
+  for (let i = 0; i < M.LOOK.length && pm.look.at !== M.LOOK.length - 1; i++) await p.key("down");
+  assert(shownRows().includes("look-row:presets") && pm.look.at === M.LOOK.length - 1, "the keyboard's row kept among those shown (the presets, last)");
+  noErrors(p);
+  pass("(LM1) the Look menu: the palette button left of the gear (its words: The look · the menu) opens comet's own menu under it, no overlay, the button lit; every item in order (thick tails and glow say they need thin trails off); a click on a switch writes it and lays the map out in that click, the menu staying; a row's words on the hint line, the keyboard's row's while the pointer is on nothing; j k, ⏎ and Space, ← → the fade's − +; trail style and moving dots through comet-core, drawn as it answers, its answer shared; presets lit, custom when none, Classic and Default applied; Esc, T, the button again and a press outside close it; @'s list and e's menu one at a time with it; a short pane's rows that fit, the wheel moving them, the keyboard's row kept in view");
 }
 
 console.log(`\n${passed} sections passed`);
