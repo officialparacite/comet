@@ -53,6 +53,8 @@ function run(tr, from, to, ms = 16) { const out = []; for (let t = from; t <= to
   assert.equal(B.burstsOf(undefined), "fan");
   assert.equal(B.burstsOf("split"), "split");
   for (const v of ["spray", 1, null]) assert.equal(B.burstsOf(v), "fan");
+  // (The contract's numbers: about 1 s and 2 s behind, 50 queued, 5 places a burst, "−N s" over 2 s; s05's 1.2 s and 1.3 s.)
+  assert.deepEqual([T.QUEUE_MAX, T.EASY_MS, T.MOST_MS, T.MARK_MS, B.BURST_AT, B.FAN_MS, B.SPLIT_MS], [50, 1000, 2000, 2000, 5, 1200, 1300]);
   assert.equal(new Travel().speed, "auto");
   assert.equal(new Travel().bursts, "fan");
   pass("settings: Travel speed (comet.travel) Auto at first, 1, 2, 4, 8; Bursts (comet.bursts) fan at first, split");
@@ -137,18 +139,18 @@ function run(tr, from, to, ms = 16) { const out = []; for (let t = from; t <= to
   const got = run(tr, NOW, NOW + 3000, 8);
   assert.equal(got.length, 4);
   const lags = got.map(a => a.at - a.t), gaps = got.slice(1).map((a, i) => a.at - got[i].at);
-  assert(lags.every((l, i) => l <= T.MOST_MS && l > T.EASY_MS && (i === 0 || l < lags[i - 1])), `the lag eases back toward 1 s (${lags.map(Math.round)})`);
+  assert(lags.every((l, i) => l <= 2000 && l > 1000 && (i === 0 || l < lags[i - 1])) && lags[3] < 1700, `the lag eases back toward 1 s (${lags.map(Math.round)})`);
   assert(gaps.every(g => g < 100), `faster than real: 100 ms apart in real time (${gaps.map(Math.round)})`);
   const late = new Travel();
   late.take(pic([pr("p", [["a", "read", NOW - 5000], ["b", "read", NOW - 4000], ["c", "read", NOW - 1900], ["d", "read", NOW - 1500]])]), NOW);
   const g2 = run(late, NOW, NOW + 3000, 8);
   assert.deepEqual(g2.slice(0, 2).map(a => [a.path, a.at, a.how]), [["a", NOW, "pass"], ["b", NOW, "pass"]], "over 2 s behind: passed at once");
-  assert(g2.every(a => a.at - a.t <= T.MOST_MS || a.how === "pass"), "never over 2 s behind");
+  assert(g2.every(a => a.at - a.t <= 2000 || a.how === "pass"), "never over 2 s behind");
   assert(g2.slice(2).every(a => a.how === "fly"), "the rest flown");
   const one = new Travel();
   one.take(pic([pr("p", [["a", "read", NOW - 5000], ["b", "read", NOW - 1900]])]), NOW);
   one.step(NOW);
-  assert(one.behind("p", NOW) <= T.MOST_MS, `Auto is never over 2 s behind (${one.behind("p", NOW)})`);
+  assert(one.behind("p", NOW) <= 2000, `Auto is never over 2 s behind (${one.behind("p", NOW)})`);
   assert.equal(one.mark("p", NOW), null, "so it never shows −N s");
   pass("Auto: faster than real while over 1 s behind (the lag easing back), never over 2 s (older places passed), no −N s");
 }
@@ -177,6 +179,7 @@ function run(tr, from, to, ms = 16) { const out = []; for (let t = from; t <= to
     if (i === 11) assert.equal(tr.trips.get("p").queue.length, 48, "48 queued: no jump yet");
   }
   const q = tr.trips.get("p").queue;
+  assert.equal(tr.due(NOW + 120), NOW + 120, "the jump is due at once");
   assert.equal(q.length, 1, "past 50: only the newest left");
   assert.equal(q[0].path, "d12/f3");
   const got = tr.step(NOW + 120);
@@ -191,6 +194,19 @@ function run(tr, from, to, ms = 16) { const out = []; for (let t = from; t <= to
   assert.equal(T.jumpWords(51), "skipped 51 places to catch up");
   assert.equal(T.jumpWords(1), "skipped 1 place to catch up");
   assert.equal(T.jumpWords(1234), "skipped 1,234 places to catch up");
+  // (A burst among the places passed counts its places and skipped; Auto after a jump starts afresh.)
+  const bu = new Travel({ speed: 1 });
+  for (let i = 0; i < 49; i++) bu.take(pic([pr("p", [[`f${i}`, "read", NOW - 900 + i]])]), NOW + i);
+  bu.take(pic([pr("p", [0, 1, 2, 3].map(k => [`b${k}`, "read", NOW - 400 + k]), { skipped: 3 })]), NOW + 60);
+  bu.take(pic([pr("p", [["last", "read", NOW - 100]])]), NOW + 61);
+  assert.deepEqual(bu.step(NOW + 61).filter(a => a.how === "jump").map(a => a.skipped), [49 + 4 + 3], "49 places and a burst of 4 and 3 skipped");
+  const au = new Travel();
+  for (let i = 0; i < 13; i++) au.take(pic([pr("p", [0, 1, 2, 3].map(k => [`d${i}/f${k}`, "read", NOW - 1000 + i * 40 + k]))]), NOW + i * 10);
+  const aj = au.step(NOW + 120).find(a => a.how === "jump");
+  assert.equal(aj.path, "d12/f3");
+  au.take(pic([pr("p", [["after", "read", NOW + 100]])]), NOW + 130);
+  const after = run(au, NOW + 130, NOW + 1200, 4).find(a => a.path === "after");
+  assert(near(after.at, NOW + 130 + T.FLY_MS, 1e-3), `Auto after a jump: the next place afresh, one flight after it's known (${after.at - NOW})`);
   // (The engine's own skipped before a small picture's places: a jump into its first, in its turn.)
   const s = new Travel({ speed: 2 });
   s.take(pic([pr("p", [["a", "read", NOW - 20], ["b", "read", NOW - 10]], { skipped: 2 })]), NOW);
@@ -236,6 +252,13 @@ function run(tr, from, to, ms = 16) { const out = []; for (let t = from; t <= to
     if (mode === "fan") { assert.equal(w.how, "burst"); assert.equal(w.to.path, "tests/z"); assert(near(w.u, 400 / B.FAN_MS), "the head flies to the newest while the fan plays"); }
     else { assert.equal(w.how, "rest"); assert.equal(w.to.path, "src/a", "split: the head stays on the first"); }
   }
+  // (Auto: the clock stops while a burst plays: the next place flies after it, not passed.)
+  const ab = new Travel({ bursts: "fan" });
+  ab.take(pic([pr("rg", five)]), NOW);
+  ab.take(pic([pr("rg", [["src/c", "read", NOW + 5]])]), NOW + 10);
+  const ag = run(ab, NOW, NOW + 4000, 8);
+  assert.equal(ag.length, 2);
+  assert(ag[1].at >= ag[0].at + B.FAN_MS && ag[1].how === "fly" && ag[1].at - ag[1].t <= T.MOST_MS, `Auto: after the fan, flown (${ag[1].how}, ${Math.round(ag[1].at - ag[0].at)} ms after)`);
   const sk = new Travel();
   sk.take(pic([pr("git", [["a", "read", NOW - 9], ["b", "read", NOW - 8]], { skipped: 538 })]), NOW);
   assert(sk.trips.get("git").queue[0].burst, "two places and 538 skipped: a burst");

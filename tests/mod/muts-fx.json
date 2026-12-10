@@ -1,0 +1,416 @@
+[
+[
+"X0 a comment (must survive)",
+"travel.js",
+"// The hint's words for a jump.",
+"// The hint's words for a jump (FX)."
+],
+[
+"X1 absent speed is 1, not Auto",
+"travel.js",
+"export const speedOf = v => SPEEDS.includes(v) ? v : \"auto\";",
+"export const speedOf = v => SPEEDS.includes(v) ? v : 1;"
+],
+[
+"X2 no 8 a second",
+"travel.js",
+"SPEEDS = Object.freeze([\"auto\", 1, 2, 4, 8]);",
+"SPEEDS = Object.freeze([\"auto\", 1, 2, 4]);"
+],
+[
+"X3 at most 40 queued",
+"travel.js",
+"export const QUEUE_MAX = 50;",
+"export const QUEUE_MAX = 40;"
+],
+[
+"X4 Auto easy up to 1.5 s",
+"travel.js",
+"export const EASY_MS = 1000, MOST_MS = 2000,",
+"export const EASY_MS = 1500, MOST_MS = 2000,"
+],
+[
+"X5 Auto up to 3 s behind",
+"travel.js",
+"export const EASY_MS = 1000, MOST_MS = 2000,",
+"export const EASY_MS = 1000, MOST_MS = 3000,"
+],
+[
+"X6 Auto never faster than real",
+"travel.js",
+"export const lagAt = (L, s, a) => L <= EASY_MS ? L :",
+"export const lagAt = (L, s, a) => true ? L :"
+],
+[
+"X7 real timing loses its lag",
+"travel.js",
+"  if (L <= EASY_MS) return Math.max(from, t + L);",
+"  if (L <= EASY_MS) return Math.max(from, t);"
+],
+[
+"X8 the mark at exactly 2 s",
+"travel.js",
+"behind > MARK_MS ?",
+"behind >= MARK_MS ?"
+],
+[
+"X9 the mark rounds down",
+"travel.js",
+"`\\u2212${Math.round(behind / 1000)} s`",
+"`\\u2212${Math.floor(behind / 1000)} s`"
+],
+[
+"X10 the mark with a hyphen",
+"travel.js",
+"`\\u2212${Math.round(behind / 1000)} s`",
+"`-${Math.round(behind / 1000)} s`"
+],
+[
+"X11 one places",
+"travel.js",
+"${n === 1 ? \"place\" : \"places\"}",
+"${\"places\"}"
+],
+[
+"X12 flights bulge right",
+"travel.js",
+"c1 = { x: a.x - r, y: a.y }",
+"c1 = { x: a.x + r, y: a.y }"
+],
+[
+"X13 a place of the newest ms taken twice",
+"travel.js",
+".filter(p => !trip || p.t > trip.seenT ||",
+".filter(p => !trip || p.t >= trip.seenT ||"
+],
+[
+"X14 another path of the newest ms dropped",
+"travel.js",
+"(p.t === trip.seenT && !trip.seenAt.has(p.path))",
+"(p.t === trip.seenT && false)"
+],
+[
+"X15 newest first",
+"travel.js",
+".sort((a, b) => a.t - b.t)",
+".sort((a, b) => b.t - a.t)"
+],
+[
+"X16 sensitive files aren't alerts",
+"travel.js",
+"const alarm = p => alerts.has(`${pr.id}\\n${p.path}`) || sens.has(p.path);",
+"const alarm = p => alerts.has(`${pr.id}\\n${p.path}`);"
+],
+[
+"X17 alerts wait their turn",
+"travel.js",
+"for (const p of fresh) if (alarm(p)) this.told.push(",
+"for (const p of fresh) if (alarm(p) && false) this.told.push("
+],
+[
+"X18 the alert's turn not early",
+"travel.js",
+"skip: i === 0 ? skipped : 0, early: alarm(p),",
+"skip: i === 0 ? skipped : 0, early: false,"
+],
+[
+"X19 skipped not counted for bursts",
+"travel.js",
+"const entries = isBurst(fresh, skipped)",
+"const entries = isBurst(fresh, 0)"
+],
+[
+"X20 the engine's skipped not a jump",
+"travel.js",
+"skip: i === 0 ? skipped : 0, early: alarm(p),",
+"skip: 0, early: alarm(p),"
+],
+[
+"X21 no fresh start from idle",
+"travel.js",
+"      if (idle) this.anchor(trip, Math.max(now, trip.free), trip.queue[0].t);",
+"      if (false) this.anchor(trip, Math.max(now, trip.free), trip.queue[0].t);"
+],
+[
+"X22 the first flight takes no time",
+"travel.js",
+"trip.L = Math.min(MOST_MS, Math.max(0, s - (t - FLY_MS)));",
+"trip.L = Math.min(MOST_MS, Math.max(0, s - t));"
+],
+[
+"X23 a fresh start over 2 s behind",
+"travel.js",
+"trip.L = Math.min(MOST_MS, Math.max(0, s - (t - FLY_MS)));",
+"trip.L = Math.max(0, s - (t - FLY_MS));"
+],
+[
+"X24 55 queued before a jump",
+"travel.js",
+"if (trip.queue.length > QUEUE_MAX) {",
+"if (trip.queue.length > QUEUE_MAX + 5) {"
+],
+[
+"X25 the passed not told",
+"travel.js",
+"for (const e of passed) for (const p of e.burst ? e.burst.places : [e]) this.told.push(",
+"for (const e of passed) for (const p of e.burst ? e.burst.places : [e]) if (false) this.told.push("
+],
+[
+"X26 a burst passed counts as one",
+"travel.js",
+"const size = e => e.burst ? e.burst.places.length + e.burst.skipped : 1 + e.skip;",
+"const size = e => 1 + (e.skip ?? 0);"
+],
+[
+"X27 the jump waits its turn",
+"travel.js",
+"        newest.now = true;\n",
+"\n"
+],
+[
+"X28 fixed speeds twice as fast",
+"travel.js",
+"    return go + 1000 / this.speed;",
+"    return go + 500 / this.speed;"
+],
+[
+"X29 Auto sets off two flights early",
+"travel.js",
+"    if (this.speed === \"auto\") return Math.max(trip.free, e.known, a - FLY_MS);",
+"    if (this.speed === \"auto\") return Math.max(trip.free, e.known, a - 2 * FLY_MS);"
+],
+[
+"X30 a fixed flight sets off before it's known",
+"travel.js",
+"    return Math.max(trip.free, e.known);\n  }",
+"    return trip.free;\n  }"
+],
+[
+"X31 a pass flown",
+"travel.js",
+"a - d <= 0 ? \"pass\" : \"fly\"",
+"\"fly\""
+],
+[
+"X32 the engine's skipped flown",
+"travel.js",
+"const how = skipped > 0 || e.now ? \"jump\"",
+"const how = e.now ? \"jump\""
+],
+[
+"X33 the next place doesn't wait for a burst",
+"travel.js",
+"          trip.free = a + ms;\n",
+"\n"
+],
+[
+"X34 fan lands on the first",
+"travel.js",
+"mode === \"split\" ? e.burst.places[0].path : e.burst.places[e.burst.places.length - 1].path",
+"mode !== \"split\" ? e.burst.places[0].path : e.burst.places[e.burst.places.length - 1].path"
+],
+[
+"X35 Auto's clock runs through a burst",
+"travel.js",
+"trip.s = trip.free; trip.L = Math.min(MOST_MS, lag + (trip.free - a));",
+"trip.s = trip.free; trip.L = Math.min(MOST_MS, lag);"
+],
+[
+"X36 split's head flies like fan's",
+"travel.js",
+"if (b && now < b.until && b.mode === \"fan\")",
+"if (b && now < b.until)"
+],
+[
+"X37 no rest before setting off",
+"travel.js",
+"    if (now < d || a <= d) return",
+"    if (a <= d) return"
+],
+[
+"X38 behind since known",
+"travel.js",
+"return e ? Math.max(0, now - e.t) : 0;",
+"return e ? Math.max(0, now - e.known) : 0;"
+],
+[
+"X39 a flight isn't moving",
+"travel.js",
+"      if (now >= d && now < a) return true;",
+"      if (now >= d && now < a) return false;"
+],
+[
+"X40 nothing due at once",
+"travel.js",
+"      if (a <= now) return now;\n",
+"\n"
+],
+[
+"X41 gone processes kept",
+"travel.js",
+"for (const id of [...this.trips.keys()]) if (!ids.has(id)) this.trips.delete(id);",
+"for (const id of [...this.trips.keys()]) if (!ids.has(id)) void 0;"
+],
+[
+"X42 outsiders travel",
+"travel.js",
+"if (!pr || typeof pr.id !== \"string\" || pr.outside) continue;",
+"if (!pr || typeof pr.id !== \"string\") continue;"
+],
+[
+"X43 a speed change doesn't start Auto afresh",
+"travel.js",
+"for (const trip of this.trips.values()) if (trip.queue.length) this.anchor(",
+"for (const trip of this.trips.values()) if (false) this.anchor("
+],
+[
+"X44 the jump's line drawn without its count",
+"travel.js",
+"trip.jump = { from: from?.path ?? null, to: trip.at.path, skipped, at: a, until: a + JUMP_MS };",
+"trip.jump = { from: from?.path ?? null, to: trip.at.path, skipped: 0, at: a, until: a + JUMP_MS };"
+],
+[
+"X45 the jump's line forever",
+"travel.js",
+"skipped, at: a, until: a + JUMP_MS };",
+"skipped, at: a, until: Infinity };"
+],
+[
+"Y1 bursts from 6",
+"bursts.js",
+"export const BURST_AT = 5;",
+"export const BURST_AT = 6;"
+],
+[
+"Y2 bursts over 5",
+"bursts.js",
+"  return n >= BURST_AT;",
+"  return n > BURST_AT;"
+],
+[
+"Y3 the engine's skipped not counted",
+"bursts.js",
+"(Number.isFinite(skipped) && skipped > 0 ? skipped : 0)",
+"0"
+],
+[
+"Y4 split at first",
+"bursts.js",
+"export const burstsOf = v => BURSTS.includes(v) ? v : \"fan\";",
+"export const burstsOf = v => BURSTS.includes(v) ? v : \"split\";"
+],
+[
+"Y5 a fan in 1 s",
+"bursts.js",
+"export const FAN_MS = 1200, SPLIT_MS = 1300;",
+"export const FAN_MS = 1000, SPLIT_MS = 1300;"
+],
+[
+"Y6 folders newest first",
+"bursts.js",
+"byKey.set(r.key, t); targets.push(t);",
+"byKey.set(r.key, t); targets.unshift(t);"
+],
+[
+"Y7 the head to the first touched folder",
+"bursts.js",
+"    newest = t;\n",
+"    newest = newest ?? t;\n"
+],
+[
+"Y8 fan from the folder, not the exit",
+"bursts.js",
+"smalls.push({ key: t.key, from: { ...exit }, to: t.inp, start: at, end: at + FAN_MS,",
+"smalls.push({ key: t.key, from: t.inp, to: t.inp, start: at, end: at + FAN_MS,"
+],
+[
+"Y9 fan's ripples at once",
+"bursts.js",
+"lands.push({ key: t.key, at: at + FAN_MS, paths: t.paths });",
+"lands.push({ key: t.key, at, paths: t.paths });"
+],
+[
+"Y10 split's head to the last",
+"bursts.js",
+"    const first = targets[0];",
+"    const first = targets[targets.length - 1];"
+],
+[
+"Y11 split hops to the first too",
+"bursts.js",
+"    for (const t of targets.slice(1)) {",
+"    for (const t of targets) {"
+],
+[
+"Y12 one folder still splits",
+"bursts.js",
+"until = targets.length > 1 ? at + SPLIT_MS : at;",
+"until = at + SPLIT_MS;"
+],
+[
+"Y13 hops bulge right",
+"bursts.js",
+"return cubic(a, { x: a.x - r, y: a.y }, { x: b.x - r, y: b.y }, b, u); }",
+"return cubic(a, { x: a.x + r, y: a.y }, { x: b.x - r, y: b.y }, b, u); }"
+],
+[
+"Y14 cables leave aslant",
+"bursts.js",
+"return cubic(a, { x: a.x + d, y: a.y }, { x: b.x - d, y: b.y }, b, u); }",
+"return cubic(a, { x: a.x + d, y: b.y }, { x: b.x - d, y: b.y }, b, u); }"
+],
+[
+"Y15 small comets before they leave",
+"bursts.js",
+"if (!s || !(now >= s.start) || now >= s.end) return null;",
+"if (!s || now >= s.end) return null;"
+],
+[
+"Y16 small comets after they land",
+"bursts.js",
+"if (!s || !(now >= s.start) || now >= s.end) return null;",
+"if (!s || !(now >= s.start) || now > s.end + 1) return null;"
+],
+[
+"Y17 a dot under the head",
+"bursts.js",
+"for (let k = DOT_STEP; k < d - SMALL_R; k += DOT_STEP)",
+"for (let k = DOT_STEP; k < d + SMALL_R; k += DOT_STEP)"
+],
+[
+"Y18 dots twice as far apart",
+"bursts.js",
+"k < d - SMALL_R; k += DOT_STEP)",
+"k < d - SMALL_R; k += 2 * DOT_STEP)"
+],
+[
+"Y19 flown linearly",
+"bursts.js",
+"  return Math.max(0, Math.min(1, e));\n}",
+"  return t;\n}"
+],
+[
+"Y20 dots on the samples",
+"bursts.js",
+"return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f };",
+"return { x: pts[i].x, y: pts[i].y };"
+],
+[
+"Y21 a burst with no folder drawn",
+"bursts.js",
+"  if (!targets.length) return null;\n",
+"\n"
+],
+[
+"Y22 split as long as fan",
+"bursts.js",
+"export const burstMs = mode => burstsOf(mode) === \"split\" ? SPLIT_MS : FAN_MS;",
+"export const burstMs = mode => FAN_MS;"
+],
+[
+"Y23 places on no row aimed",
+"bursts.js",
+"if (!r || typeof r.key !== \"string\" || !r.inp || !Number.isFinite(r.inp.x) || !Number.isFinite(r.inp.y)) continue;",
+"if (false) continue;"
+]
+]

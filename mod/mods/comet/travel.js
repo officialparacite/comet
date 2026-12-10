@@ -161,12 +161,9 @@ export class Travel {
           trip.free = a + ms;
         }
         out.push({ id: trip.id, path: trip.at.path, did: e.did, t: e.last ?? e.t, at: a, how, early: e.early, burst: e.burst, skipped });
-        // (Auto: after a jump the clock goes on from the newest place; a burst stops it while it plays.)
-        if (this.speed === "auto" && (how === "jump" || e.burst)) {
-          const lag = lagAt(trip.L, trip.s, a);
-          if (how === "jump") { trip.s = a; trip.L = Math.min(MOST_MS, Math.max(0, a - Math.max(a - lag, e.last ?? e.t))); }
-          else { trip.s = trip.free; trip.L = Math.min(MOST_MS, lag + (trip.free - a)); }
-        }
+        // (Auto: a burst stops its clock while it plays. After a jump to the newest nothing is queued: the next place
+        // starts afresh, as after a rest.)
+        if (this.speed === "auto" && e.burst) { const lag = lagAt(trip.L, trip.s, a); trip.s = trip.free; trip.L = Math.min(MOST_MS, lag + (trip.free - a)); }
       }
       if (trip.jump && now >= trip.jump.until) trip.jump = null;
       if (trip.burst && now >= trip.burst.until) trip.burst = null;
