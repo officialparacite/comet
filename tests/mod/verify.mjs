@@ -12786,7 +12786,33 @@ const fp1Lines = (w, what) => {
     await w.key("right");
     assert.deepEqual(w.h.sharedWrites.slice(n3), [["comet.see.panels", 0.1]], "→ on Panels see-through: one write");
   }
+  // The fold tab from the Look menu's click: drawn again in it (the root's own part).
+  {
+    await w.key("escape");
+    await w.click("insp-fold");
+    await w.click("top-look");
+    const n5 = w.h.sharedWrites.length;
+    await w.click("look-more:see-panels");
+    assert.deepEqual(w.h.sharedWrites.slice(n5), [["comet.see.panels", 0.2]], "(one write)");
+    assert.equal(opv(w.byId("insp-tab"), "bg"), see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.2), "the fold tab at 20% in the click");
+    await w.key("escape");
+    await w.click("insp-tab");
+  }
   noErrors(w);
+  // The strip "elsewhere" (a folder entered): its boxes at the nodes' share within one frame of a change; the strip's own
+  // band isn't over the grid (it's under the map): left as it is.
+  {
+    const w3 = await mk(), m3 = w3.monitor();
+    S.call(w3.root, "event", cx => m3.nav.go("src", null, cx));
+    await w3.frame(); await w3.frame(16);
+    const items = m3.L.strip?.items ?? [];
+    assert(items.length && w3.byId("strip"), "(inside src: the strip)");
+    const before = items.map(b => opv(w3.byId(b.id), "bg")), band0 = opv(w3.byId("strip"), "bg");
+    S.setShared("comet.see.nodes", 0.4); await w3.frame(); await w3.frame(16);
+    assert.deepEqual(items.map(b => opv(w3.byId(b.id), "bg")), before.map(c => see(c, 0.4)), "the strip's boxes at 40% within one frame");
+    assert.equal(opv(w3.byId("strip"), "bg"), band0, "the strip's own band as it was");
+    noErrors(w3);
+  }
   // Save as preset keeps them: a preset of one's own with 20% / 10%, read back with them, its words saying so.
   {
     const w2 = await world({ pics: [FAM], claim: true, shared: { "comet.see.nodes": 0.2, "comet.see.panels": 0.1 } });

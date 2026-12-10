@@ -41,7 +41,6 @@
  ["T39 the Inspector not drawn again", "main.js", "[this.strip, this.top, this.insp, this.nest,", "[this.strip, this.top, this.nest,"],
  ["T40 the nest box not drawn again", "main.js", "this.top, this.insp, this.nest, this.kinds,", "this.top, this.insp, this.kinds,"],
  ["T41 the strip not drawn again", "main.js", "for (const part of [this.strip, this.top,", "for (const part of [this.top,"],
- ["T42 the root not drawn again (the fold tab)", "main.js", "part?.set_props(key);\n    cx.notify();\n  }", "part?.set_props(key);\n  }"],
  ["T43 the Look menu's step writes the nodes' key for both", "main.js", "setShared(it.see === \"nodes\" ? SEE_NODES : SEE_PANELS, SEES[to]);", "setShared(SEE_NODES, SEES[to]);"],
  ["T44 the Look menu's step writes with no change", "main.js", "if (to >= 0 && to < SEES.length && to !== si) {", "if (to >= 0 && to < SEES.length) {"],
  ["T45 the Look menu's step not drawn in the click", "main.js", "SEES[to]); this.seeTake(); this.seeShown(cx); }", "SEES[to]); }"],

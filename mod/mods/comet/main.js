@@ -1500,14 +1500,13 @@ export class Monitor {
     return true;
   }
   // (TR1) Every part with a fill drawn again with the see-throughs now (nothing laid out: only colours change): the world
-  // and the strip (the nodes), the canvas (its zoom control), the top bar, the Inspector, the corner controls, the menus,
-  // the hint line, and the root (the Inspector's fold tab).
+  // and the strip (the nodes), the canvas (its zoom control), the top bar, the Inspector, the corner controls, the menus
+  // and the hint line. (The root, with the Inspector's fold tab, is drawn again by Herdr on the shared write itself.)
   seeShown(cx) {
     if (this.closed) return;
     const key = { key: this.pk };
     if (this.L) this.canvas.redraw({ canvas: true, world: true }, cx);
     for (const part of [this.strip, this.top, this.insp, this.nest, this.kinds, this.menuPart, this.lookPart, this.hint]) part?.set_props(key);
-    cx.notify();
   }
   // A comet-core setting changed (`comet-core settings ARGS`): its answer drawn here as soon as it comes and shared
   // (comet.settings.at carries it) for every other copy; refused or failed: said on the hint line, nothing changed.
