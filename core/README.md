@@ -52,7 +52,9 @@ comet-core open [--space ID]
 comet-core close --space ID
 comet-core always [ID on|off]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
-                    | places fixed|packed | rank busiest|recent | grid-motion on|off]
+                    | places fixed|packed | rank busiest|recent | grid-motion on|off
+                    | start TICKS | feed TICKS | tick SECONDS|stopped]
+comet-core execs [--since MS] [--wait SECONDS]
 comet-core doctor [--quick]
 ```
 
@@ -171,17 +173,32 @@ open at once).
   write", readdir "folder listings", stat "file details"): `installed` (its pipe is there), `rate`
   (events a second over the last minute while it's on and serve reads it, else null), `cost`.
   It also keeps the monitor's view (the engine doesn't use these; the monitor reads them from the
-  answer, which carries all five): `trail_style` ("lines", the default, or "dots": `settings
+  answer, which carries them all): `trail_style` ("lines", the default, or "dots": `settings
   trail-style lines|dots`), `box_life_s` (how long a box stays in the touched view after its last
   touch: 10 to 3600 seconds, or null for never; 60: `settings box-life SECONDS|never`), `places`
   ("fixed", the default: boxes at their place in the whole space, or "packed": `settings places
   fixed|packed`), `rank` (which comets the comet count keeps: "busiest" over the last 10 s, the
   default, or "recent", the most recently active: `settings rank busiest|recent`) and
-  `grid_motion` (the dot grid drifts: false by default; `settings grid-motion on|off`). A value
+  `grid_motion` (the dot grid drifts: false by default; `settings grid-motion on|off`), and a
+  box's ticks to live, `ticks` `{"start": 60, "feed": 20, "tick_s": 1}` as shared comet.ticks has
+  them (a new box's ticks, each touch's, a tick's seconds or null for stopped; each one of the
+  monitor's steps: start 10, 20, 30, 60, 120, 300 or 600, `settings start N`; feed 5, 10, 20, 30 or
+  60, `settings feed N`; tick 0.25, 0.5, 1, 2, 5 or 10, `settings tick SECONDS|stopped`; settings.json
+  keeps the keys changed under `ticks`, the rest are the defaults). A value
   it can't be is refused, saying what it can be: settings.json's with `bad_settings`, a
   command's with `bad_args` (nothing written). `why` is null when serve would take settings.json,
   else why it won't (serve's rule and its sentence, status's `settings_why`, with no path), so the
   monitor's settings window can warn.
+- **`execs [--since MS] [--wait SECONDS]`** (RAM's HEAP): the programs started in Herdr's
+  terminals (a terminal's family: no other process's command) after MS, as comet's watcher saw
+  their exec, while the watcher already runs (serve never starts it for this): those of the last
+  10 s, oldest first, the newest 100 at most, `skipped` the rest since MS. With `--wait`, it
+  answers as soon as there's one (or at the wait's end, at most 60 s). Each is `{"at": MS,
+  "pid", "ppid", "name", "argv" (cut as pictures cut one), "argc", "terminal", "space", "ended":
+  MS|null}`. `{"comet":1,"kind":"execs","at":MS,"watching":true,"why":null,"execs":[...],
+  "skipped":N}`; while the watcher isn't running (no comet view or always-watched space wants it,
+  or its events stopped coming), at once `"watching": false`, `why` in words and no execs.
+  Without serve: `no_engine`.
 - **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
   `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print
   system/JOB`: every job loaded, each file and each loaded job held against comet's own job, the

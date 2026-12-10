@@ -539,6 +539,61 @@ fn the_settings_answer_carries_a_boxs_ticks() {
 }
 
 #[test]
+fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
+    let mut f = Fake::new("serve-execs");
+    f.start();
+    // No comet view: the watcher isn't wanted. execs says so at once, with
+    // nothing, and starts nothing.
+    let t = Instant::now();
+    let e = f.run_ok(&["execs", "--wait", "5"]).unwrap();
+    assert_eq!((e["kind"].as_str(), e["watching"].as_bool(), &e["execs"]), (Some("execs"), Some(false), &json!([])), "{e}");
+    assert!(e["why"].as_str().unwrap().contains("isn't running"), "{e}");
+    assert!(t.elapsed() < Duration::from_secs(3), "answered at once: {:?}", t.elapsed());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!f.run.join("user/want").exists(), "execs never starts the watcher");
+    // A comet view: the watcher is wanted, and its events come.
+    f.next(&["--wait", "5"]);
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    let shell_start = f.shell_start;
+    let hello = line(f.seq(), SHELL, 1, shell_start, "/bin/zsh", json!({"lookup": {"source_dir": {"path": "/"}}}));
+    f.watcher("events.pipe", &[hello]);
+    wait_for("the watcher's first event", Duration::from_secs(5), || f.status()["kinds"][0]["events"].as_u64() > Some(0));
+    // A call waiting; cargo starts in Kiro's terminal: it's told at once.
+    let since = (now_ms() - 1).to_string();
+    let waiter = f.command(&["execs", "--since", &since, "--wait", "10"]).stdout(Stdio::piped()).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let lines = f.program(SHELL, shell_start, 4400, "/usr/bin/cargo", &[]);
+    let t = Instant::now();
+    f.watcher("events.pipe", &lines);
+    let out = waiter.wait_with_output().unwrap();
+    let took = t.elapsed();
+    let e: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+    assert_eq!((e["watching"].as_bool(), &e["why"], e["skipped"].as_u64()), (Some(true), &Value::Null, Some(0)), "{e}");
+    let execs = e["execs"].as_array().unwrap();
+    assert_eq!(execs.len(), 1, "{e}");
+    let x = &execs[0];
+    assert_eq!(
+        (x["pid"].as_i64(), x["ppid"].as_i64(), x["name"].as_str(), x["terminal"].as_str(), x["space"].as_str(), &x["argv"], &x["ended"]),
+        (Some(4400), Some(SHELL as i64), Some("cargo"), Some("t1"), Some("sp1"), &json!(["cargo"]), &Value::Null),
+        "{e}"
+    );
+    assert!(took < Duration::from_millis(1_500), "told {took:?} after the event");
+    eprintln!("serve: execs told of cargo {} ms after its exec was written", took.as_millis());
+    // Asked again after it: nothing newer, at once with no wait; from before, it again.
+    let after = f.run_ok(&["execs", "--since", &x["at"].to_string()]).unwrap();
+    assert_eq!((after["watching"].as_bool(), &after["execs"]), (Some(true), &json!([])), "{after}");
+    let again = f.run_ok(&["execs", "--since", &since]).unwrap();
+    assert_eq!(again["execs"][0]["pid"], 4400, "{again}");
+    // Bad words: refused.
+    let (ok, e) = f.run(&["execs", "--since", "soon"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{e}");
+    assert!(f.stop().success());
+    // No serve: no_engine, as next says it.
+    let (ok, e) = f.run(&["execs"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("no_engine")), "{e}");
+}
+
+#[test]
 fn the_settings_answer_says_when_serve_wont_take_the_file() {
     // `why`: null when serve would take settings.json, else serve's own
     // sentence (load_owned's rule, as status's settings_why), no path in it.

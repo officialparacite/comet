@@ -2075,3 +2075,54 @@ fn places_go_with_a_program_that_turns_into_another() {
     let c = circles_named(&p, "clang")[0];
     assert_eq!(places(c), [("src/a.rs".to_string(), "read".to_string(), 12), ("src/b.rs".into(), "write".into(), 14)]);
 }
+
+
+// ---------------------------------------------------------------- execs: RAM's HEAP (E5)
+
+#[test]
+fn execs_keep_the_programs_started_in_terminals_lately() {
+    let mut s = S::new();
+    let cat = family(&mut s, "cat"); // pid 11 runs cat in t1's family at 3 ms
+    // A process in no terminal's family: its command isn't kept.
+    let md = proc(40, 1, "/System/Library/mdworker");
+    s.exec(5, &md, "/System/Library/mdworker2", &["mdworker2", "-s"]);
+    // A long command line: cut as pictures cut one.
+    let long: Vec<String> = (0..40).map(|i| if i == 0 { "rustc".to_string() } else { format!("{i}{}", "x".repeat(300)) }).collect();
+    let rustc = proc(12, 10, "/bin/zsh");
+    s.fork(6, &proc(10, 1, "/bin/zsh"), &rustc);
+    s.exec(7, &rustc, "/usr/bin/rustc", &long.iter().map(String::as_str).collect::<Vec<_>>());
+    s.exit(9, &cat);
+    let now = 10 * NS_PER_MS;
+    let (list, skipped) = s.e.execs_since(None, now, 100);
+    assert_eq!((list.len(), skipped), (2, 0), "{list:?}");
+    let c = &list[0];
+    assert_eq!(
+        (c["pid"].as_i64(), c["ppid"].as_i64(), c["name"].as_str(), c["terminal"].as_str(), c["space"].as_str(), c["at"].as_i64(), c["ended"].as_i64()),
+        (Some(11), Some(10), Some("cat"), Some("t1"), Some("sp1"), Some(3), Some(9))
+    );
+    assert_eq!(c["argv"], serde_json::json!(["cat"]));
+    let r = &list[1];
+    assert_eq!((r["name"].as_str(), r["argc"].as_u64(), r["ended"].as_i64()), (Some("rustc"), Some(40), None));
+    let argv: Vec<String> = serde_json::from_value(r["argv"].clone()).unwrap();
+    assert_eq!(argv.len(), crate::picture::ARGS);
+    assert_eq!(argv[0], "rustc");
+    assert_eq!(argv[1].chars().count(), crate::picture::ARG_CHARS + 1, "256 characters and …");
+    assert!(argv[1].ends_with('…'));
+    // After a time: only the later ones; at most `most`, the newest, with how many weren't listed.
+    let (list, _) = s.e.execs_since(Some(3), now, 100);
+    assert_eq!(list.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(), ["rustc"]);
+    let (list, skipped) = s.e.execs_since(None, now, 1);
+    assert_eq!((list.len(), list[0]["name"].as_str(), skipped), (1, Some("rustc"), 1));
+    // Only the last few seconds.
+    let (list, _) = s.e.execs_since(None, 3 * NS_PER_MS + crate::engine::EXECS_NS + 1, 100);
+    assert_eq!(list.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(), ["rustc"], "cat's exec is over 10 s old");
+    // Bounded, however many start.
+    for i in 0..400 {
+        let p = proc(1_000 + i, 10, "/bin/zsh");
+        s.fork(100 + i as i64, &proc(10, 1, "/bin/zsh"), &p);
+        s.exec(100 + i as i64, &p, "/bin/echo", &["echo"]);
+    }
+    assert_eq!(s.e.execs.len(), crate::engine::EXECS);
+    let (list, skipped) = s.e.execs_since(None, 600 * NS_PER_MS, 100);
+    assert_eq!((list.len(), skipped), (100, crate::engine::EXECS - 100));
+}

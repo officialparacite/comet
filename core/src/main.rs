@@ -139,6 +139,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("open") => open_cmd(rest, json_errors, false),
         Some("close") => open_cmd(rest, json_errors, true),
         Some("settings") => settings_cmd(rest),
+        Some("execs") => execs_cmd(rest, json_errors),
         Some("doctor") => doctor_cmd(rest, json_errors),
         Some(other) => Err(Error::new(Code::BadArgs, format!("no such command: {other}")).help("comet-core --help lists them")),
     }
@@ -213,6 +214,31 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
     let answer = proto::ask(&paths.sock(), &Request::Next { space, after, wait, unfold }, limit)?;
+    print_answer(&answer, json_errors)
+}
+
+/// `comet-core execs [--since MS] [--wait SECONDS]`: the programs started in
+/// Herdr's terminals after MS, as comet's watcher saw them, while it runs
+/// (RAM's HEAP; serve never starts the watcher for it).
+fn execs_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = "comet-core execs [--since MS] [--wait SECONDS]";
+    let (opts, words) = options(args, &["--since", "--wait"], &[])?;
+    if !words.is_empty() {
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help(usage));
+    }
+    let (mut since, mut wait) = (None, 0.0);
+    for (k, v) in opts {
+        match k.as_str() {
+            "--since" => since = Some(v.parse::<i64>().map_err(|_| Error::new(Code::BadArgs, format!("--since wants milliseconds since 1970, not {v}")))?),
+            _ => {
+                wait = v.parse::<f64>().ok().filter(|w| w.is_finite() && *w >= 0.0).ok_or_else(|| Error::new(Code::BadArgs, format!("--wait wants seconds, not {v}")))?;
+                wait = wait.min(proto::MAX_WAIT);
+            }
+        }
+    }
+    let paths = Paths::from_env();
+    let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
+    let answer = proto::ask(&paths.sock(), &Request::Execs { since, wait }, limit)?;
     print_answer(&answer, json_errors)
 }
 

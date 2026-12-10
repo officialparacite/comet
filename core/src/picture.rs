@@ -24,7 +24,7 @@ pub const PROC_FILES: usize = 50;
 pub const ARGS: usize = 16;
 pub const ARG_CHARS: usize = 256;
 
-fn short_args(argv: &[String]) -> Vec<String> {
+pub fn short_args(argv: &[String]) -> Vec<String> {
     argv.iter()
         .take(ARGS)
         .map(|a| match a.char_indices().nth(ARG_CHARS) {
