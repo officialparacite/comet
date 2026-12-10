@@ -627,9 +627,13 @@ export function topBar(T, act) {
     if (base - flW >= keepPath) break;
   }
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
+  // (Merge 4) Narrower still (a pane under about 330 px while tracking): the tracking chip goes to its icon and ✕ rather
+  // than run the bar past its right edge with the path and the drag area at their least (its words on the hint line).
+  let trackEl = track?.el;
+  if (track && T.left + markW + track.w + 4 * gap + 8 * U + flW + rightW > W) { const s = trackChip(T, act, pane, 0, true); trackEl = s.el; chipW = markW + s.w + gap; }
   let room = W - T.left - rightW - flW - gap - 8 * U - chipW - gap;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
-  const kids = [div().flex_none().w(T.left), markEl, ...(track ? [track.el] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
+  const kids = [div().flex_none().w(T.left), markEl, ...(track ? [trackEl] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...fl.map(x => x[0]), ...right];
   return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(HEADER_BG).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
     .pr((pane ? 8 : 20) * U).children(kids);
@@ -652,15 +656,17 @@ function markChip(T, act, pane, nameCap = null) {
   return { el, w, nameW: name ? textW(name, size) : 0 };
 }
 // (A2b) The tracking chip (contract.md, Dec 10 ~05:45): "tracking &4 cargo test" and a ✕ that stops it (the mark
-// stays), at most ROOM wide (its words cut, never below "tracking…"). Its width with it.
-function trackChip(T, act, pane, room = Infinity) {
-  const h = pane ? 20 * U : 26 * U, size = pane ? 12 * U : 13 * U, cap = pane ? 140 * U : 240 * U, x = pane ? 16 * U : 20 * U;
-  const words = fit(`tracking ${T.track.label}`, size, Math.max(textW("tracking\u2026", size), Math.min(cap, room - 10 * U - x - 6 * U)));
-  const w = textW(words, size) + 10 * U + x + 6 * U;
-  const el = h_flex().id("top-track").flex_none().h(h).w(w).pl(10 * U).pr(3 * U).gap(3 * U).rounded(h / 2).items_center()
+// stays), at most ROOM wide (its words cut, never below "tracking…"). Its width with it. (Merge 4) SMALL: a terminal's
+// icon instead of the words, for a pane too narrow for "tracking…" (under about 330 px).
+function trackChip(T, act, pane, room = Infinity, small = false) {
+  const h = pane ? 20 * U : 26 * U, size = pane ? 12 * U : 13 * U, cap = pane ? 140 * U : 240 * U, x = pane ? 16 * U : 20 * U, ic = pane ? 12 * U : 14 * U;
+  const words = small ? "" : fit(`tracking ${T.track.label}`, size, Math.max(textW("tracking\u2026", size), Math.min(cap, room - 10 * U - x - 6 * U)));
+  const w = small ? 6 * U + ic + x + 6 * U : textW(words, size) + 10 * U + x + 6 * U;
+  const el = h_flex().id("top-track").flex_none().h(h).w(w).pl((small ? 6 : 10) * U).pr(3 * U).gap(3 * U).rounded(h / 2).items_center()
     .bg(alpha(AMBER, 0.1)).border(1).border_color(alpha(AMBER, 0.55))
     .on_hover((on, cx) => act.hover({ id: "top-track", kind: "track" }, 1, on, cx))
-    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(size).font_weight(600).text_color(AMBER).child(words))
+    .child(small ? svg(ICON.terminal).flex_none().size(ic).text_color(AMBER)
+      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(size).font_weight(600).text_color(AMBER).child(words))
     .child(h_flex().id("top-track-x").flex_none().size(x).rounded(x / 2).items_center().justify_center().cursor_pointer().hover(st => st.bg(RAISED))
       .child(svg(ICON.close).size(pane ? 9 * U : 10 * U).text_color(AMBER))
       .on_hover((on, cx) => act.hover({ id: "top-track-x", kind: "track-x" }, 2, on, cx)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.untrack(cx)));

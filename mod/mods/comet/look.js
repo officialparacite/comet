@@ -132,6 +132,8 @@ export const ICON = {
   comet: "mods/comet/icons/comet.svg", down: "mods/comet/icons/chevron-down.svg", panel: "mods/comet/icons/panel-right.svg",
   // (A2c) follow's button.
   crosshair: "mods/comet/icons/crosshair.svg",
+  // (Merge 4) the tracking chip in a pane too narrow for its words: a terminal (what's tracked).
+  terminal: "mods/comet/icons/terminal.svg",
 };
 // What was done to a box, as a small icon beside its name (its color says who): read an eye, written a pencil,
 // new a plus (the most done: new over written over read).

@@ -4201,6 +4201,27 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(bgs.false?.size === 1 && bgs.true?.size === 1 && ![...bgs.true].some(b => bgs.false.has(b)), `the crosshair lit only while following (${JSON.stringify(Object.fromEntries(Object.entries(bgs).map(([k, v]) => [k, [...v]])))})`);
   S.call(w.root, "event", cx => m.canvas.setFollow(false, cx));
   await w.frame();
+  // (Merge 4) Tracking in a pane under about 330 px: the tracking chip goes to its icon (a terminal: what's tracked)
+  // and its ✕, so the bar never runs past its right edge; at 340 px it keeps its words. The chip's words on the hint
+  // line as the pointer is on it; its ✕ still stops tracking.
+  S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 });
+  const chipIcon = () => { const t = w.tree(), c = w.byId("top-track", t), x = w.byId("top-track-x", t);
+    return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(c) && !w.ancestors(n, t).includes(x)) ?? null; };
+  for (const [W, small] of [[340, false], [320, true], [300, true]]) {
+    await w.resize(W, 900);
+    const ids = w.ids(x => x.startsWith("top-")), say = `${W} px, tracking`, words = text(w.byId("top-track"));
+    assert(["top-chip", "top-track", "top-track-x", "top-alerts", "top-close"].every(x => ids.includes(x)), `${say}: the chips, the alerts and the ✕ stay (${ids})`);
+    assert(used() <= W + 1e-6, `${say}: nothing past the bar's right edge (${used()}: ${w.byId("comet-top").kidsResolved.filter(k => typeof k !== "string").map(k => `${S.idOf(k) ?? k.kind}=${Math.round(opv(k, "w") ?? opv(k, "min_w") ?? 0)}`)})`);
+    if (small) assert(opv(chipIcon(), "src") === "mods/comet/icons/terminal.svg" && words === "", `${say}: the tracking chip at its icon and ✕ (${JSON.stringify(words)})`);
+    else assert(!chipIcon() && words.startsWith("tracking"), `${say}: the tracking chip keeps its words (${JSON.stringify(words)})`);
+  }
+  await w.resize(300, 900);
+  await w.hover("top-track");
+  assert(text(w.byId("comet-hint")).startsWith("Tracking &1 kiro"), `the icon's words on the hint line (cut to the pane): ${text(w.byId("comet-hint"))}`);
+  await w.hover("top-track", false);
+  await w.click("top-track-x");
+  await w.frame(10);
+  assert(w.h.shared.get("comet.track") === null && !w.byId("top-track"), "its ✕ stops tracking");
   S.setShared("comet.track", null);
   await w.resize(260, 900);
   const ids = w.ids(x => x.startsWith("top-"));
@@ -7021,6 +7042,89 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     noErrors(w);
   } finally { rmSync(disk, { recursive: true, force: true }); }
   pass("(fix 2) presets.json's names: counted in characters when read, as typing counts them (24 emoji save, are said and listed); a newline or an escape code in one drawn as shown() draws it (its pill, its hint, its line, Deleted); a leading UTF-8 byte order mark skipped, and the file written after it");
+}
+
+// ---- (merge 4) the parts together: fix 2's filters that follow the mark (Filters.reset(), then restore()) with RX's
+// ---- matcher (rx.js): each space's kept pattern matched by its own matcher as the mark goes A -> B -> A; a refused
+// ---- one kept on one space sticks to no other; follow across a mark move with the reset ----
+{
+  const { rx: X } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id;
+  // rift keeps \Susers: any case in rx.js (the S is an escape's), so it finds cargo's command line (/Users/owner/...),
+  // where JS's RegExp with the old smart case was exact and found none; api keeps ^(nvim|claude)$. One picture for
+  // both spaces, so the same texts are asked of both patterns, each answer its own pattern's.
+  const A = "\\Susers", B = "^(nvim|claude)$", REFUSED = "(cargo)\\1";
+  let seq = FAM.seq;
+  const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+  const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+  // (cargo the busiest, then nvim: what follow takes in each space.)
+  const busy = () => series((_p, P) => { busier(P("cargo"), 40); busier(P("nvim"), 30); });
+  const want = p => { const re = X.compile(p, true); return FAM.procs.filter(pr => re.test(pr.name) || re.test((pr.argv ?? []).join(" "))).map(pr => pr.name).sort(); };
+  assert.deepEqual([want(A), want(B)], [["cargo"], ["claude", "nvim"]], "(each pattern's own answers, from a matcher of its own)");
+  assert(!new RegExp(A).test(FAM.procs.find(p => p.name === "cargo").argv.join(" ")), "(JS's RegExp, exact as the old smart case made it, finds none)");
+  const alerted = new Set((FAM.alerts ?? []).map(a => a.proc));
+  const w = await world({ spaces: [riftSpace(), API2()], pics: [busy()], whole: false,
+    shared: { [`comet.place.${RID}`]: { whole: true, find: A }, "comet.place.sp2": { whole: true, find: B } } });
+  await w.frame(600);
+  const m = w.monitor(), F = m.filters, V = w.mod.view, RED = w.mod.look.RED;
+  const nameOf = id => FAM.procs.find(p => p.id === id)?.name;
+  const move = async (space, at) => { S.setShared("comet.mark", { space, at }); await w.frame(); await w.frame(10); w.core.push(busy()); await w.frame(); await w.frame(600); assert.equal(m.space?.id, space, `(the copy on ${space})`); };
+  // Each space: its own text and good pattern, its matcher rx.js's for that text, the processes shown and counted its own.
+  const look = (p, where) => {
+    const pick = typeof m.sel === "string" && m.sel.startsWith("circle:") ? m.sel.slice(7) : null;
+    const names = [...(F.last?.procs ?? [])].filter(id => !alerted.has(id) && id !== pick).map(nameOf).sort();
+    assert.deepEqual([F.find, F.good, F.bad(), F.bar().matches, names], [p, p, false, want(p).length, want(p)], `${where}: its own pattern, matched by its own matcher (${JSON.stringify([F.find, F.good, F.bar().matches, names])})`);
+    const re = V.pattern(F.good).re;
+    assert(re && !(re instanceof RegExp) && re.source === p && re.ignoreCase === true, `${where}: rx.js's matcher for ${p}, any case`);
+    const drawn = m.L.circles.filter(c => !c.dim && !alerted.has(c.pr?.id) && c.pr?.id !== pick).map(c => c.pr.name).sort();
+    assert.deepEqual(drawn, want(p), `${where}: the comets drawn are its pattern's (${drawn})`);
+  };
+  look(A, "rift");
+  await move("sp2", 5);
+  look(B, "api");
+  await move(RID, 6);
+  look(A, "rift again");
+  await move("sp2", 7);
+  look(B, "api again");
+  // A refused pattern kept on one space (JS's RegExp takes (cargo)\1: an older copy may have kept it) sticks to no
+  // other, and the other's good one doesn't stay behind it: rift's bar red with its own text, no filter at all (the
+  // last good one isn't api's), the hint naming no pattern of api's; api's own again after it.
+  S.setShared(`comet.place.${RID}`, { whole: true, find: REFUSED });
+  await move(RID, 8);
+  assert.deepEqual([F.find, F.good, F.bad(), F.bar().matches], [REFUSED, "", true, null], `rift: its refused text kept, no filter (${JSON.stringify([F.find, F.good, F.bar().matches])})`);
+  assert(!F.last || FAM.procs.every(p => F.last.procs.has(p.id)), "rift: every comet (api's pattern left nothing behind)");
+  assert.equal(opv(w.byId("top-find"), "border_color"), RED, "rift's bar red");
+  await w.key("f", { key_char: "f" });
+  assert.equal(text(w.byId("hint-text")), `Not a pattern yet: ${REFUSED} \u00b7 comet's search has no backreferences \u00b7 the map keeps the last good one`, "the hint: rx.js's reason, no last good pattern of api's");
+  await move("sp2", 9);
+  look(B, "api after rift's refused one");
+  assert.notEqual(opv(w.byId("top-find"), "border_color"), RED, "api's bar not red");
+  assert(!F.typing, "the typing ended with the move");
+  assert.equal(w.h.shared.get("comet.place.sp2")?.find, B, "api's place: its own pattern, not rift's refused text");
+  assert.notEqual(w.h.shared.get(`comet.place.${RID}`)?.find, B, "rift's place: not api's pattern");
+  noErrors(w);
+  // Follow across the moves with the reset: each space's kept follow, the comet followed one its own filters show
+  // (rift's search shows cargo, api's nvim and claude: nvim the busier), and A2c's dead zone keeps working after.
+  const w2 = await world({ spaces: [riftSpace(), API2()], pics: [busy()], whole: false,
+    shared: { [`comet.place.${RID}`]: { whole: true, find: A }, "comet.place.sp2": { whole: true, find: B },
+      [`comet.view.${RID}.layout`]: { z: 1, follow: true }, "comet.view.sp2.layout": { z: 1, follow: true } } });
+  await w2.frame(600);
+  const m2 = w2.monitor(), c2 = m2.canvas, nm = id => m2.L?.circles.find(c => c.id === id)?.pr?.name;
+  const move2 = async (space, at) => { S.setShared("comet.mark", { space, at }); await w2.frame(); await w2.frame(10); w2.core.push(busy()); await w2.frame(); await w2.frame(600); assert.equal(m2.space?.id, space); };
+  assert(c2.followOn && nm(c2.aim) === "cargo", `rift: following cargo, the busiest its search shows (${nm(c2.aim)})`);
+  await move2("sp2", 5);
+  assert(c2.followOn && nm(c2.aim) === "nvim", `api: following nvim, the busiest its search shows, not rift's cargo (${nm(c2.aim)})`);
+  await move2(RID, 6);
+  assert(c2.followOn && nm(c2.aim) === "cargo", `rift again: following cargo (${nm(c2.aim)})`);
+  // (The view keeps up: cargo put at 90% across, the next picture brings it back to the middle.)
+  const W2 = () => c2.w - c2.inspCut(), cargo = () => m2.L.circles.find(c => c.pr?.name === "cargo");
+  S.call(w2.root, "event", cx => c2.set({ x: cargo().x - 0.9 * W2() / c2.v.z, y: cargo().y - 0.5 * c2.h / c2.v.z, z: c2.v.z }, cx));
+  const v0 = { ...c2.v };
+  w2.core.push(busy()); await w2.frame(); await w2.frame(600);
+  const sx = (cargo().x - c2.v.x) * c2.v.z;
+  assert(c2.followOn && (c2.v.x !== v0.x || c2.v.y !== v0.y) && Math.abs(sx - W2() / 2) < W2() / 4, `rift: the view brings cargo back into the middle (${sx.toFixed(0)} of ${W2()})`);
+  noErrors(w2);
+  pass("(merge 4) the parts together: as the mark goes rift -> api -> rift -> api, each space's kept pattern comes back and is matched by rx.js's matcher for its own text (any case for \\Susers, which JS's RegExp under the old smart case missed), the processes counted and drawn its own; a refused pattern kept on rift leaves it red with no filter at all (api's pattern not left behind it), the hint giving rx.js's reason, and sticks to neither place of api's; follow across the moves follows each space's busiest shown comet and keeps the view on it");
 }
 
 console.log(`\n${passed} sections passed`);
