@@ -483,11 +483,14 @@ export class Monitor {
     // ((Merge 6) What the top bar draws of the filters, before: a picture can change it (the match count; since RX3 a
     // pass going on or done, or a pattern refused), and the bar is drawn again then.)
     const bar = JSON.stringify(this.filters.bar());
-    try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: this.filters.visible(pic, base, T), before: this.L }); } catch (err) { this.pic = before; throw err; }
+    let vis = null;
+    try { hues.take(pic, base, T); vis = this.filters.visible(pic, base, T); L = this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
     this.L = L;
+    // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake.)
+    this.flowTake(base, vis);
     this.seq = Number(pic.seq) || 0;
     this.state = "ok";
     this.problem = null;
