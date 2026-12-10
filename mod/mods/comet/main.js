@@ -39,7 +39,7 @@ import { SettingsWindow, openSettings } from "./settings.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
-import { BG, FG, DIM, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num } from "./look.js";
+import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -68,6 +68,13 @@ export const KB_BACK = "comet.kb";
 // `comet-core always` again only when it changes.
 export const ALWAYS_AT = "comet.always.at";
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
+// (U2) A HEAP row dragged from RAM (RAM's mods/ram/comet.js TRACK_DRAG): its side column writes shared ram.track.drag
+// {at, space, terminal, label} once the press has moved, while the button is held, and clears it 60 ms after the
+// release (at once when a key stops the drag); one older than HEAP_DRAG_MS is one whose release nobody heard.
+export const HEAP_DRAG = "ram.track.drag", HEAP_DRAG_MS = 120000;
+export const heapDragOf = (v = shared(HEAP_DRAG)) => { const d = trackOf(v); return d && Date.now() - d.at < HEAP_DRAG_MS ? d : null; };
+// Whether a window event E (positions against the element it's on) is inside that element.
+const inside = e => { const l = e?.local_position, b = e?.bounds; return Boolean(l && b && [l.x, l.y, b.width, b.height].every(Number.isFinite) && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height); };
 
 class Part extends View {
   init(p) { this.key = p?.key; }
@@ -566,6 +573,31 @@ export class Monitor {
   showsSpace(id) { return this.nav.want() === id || this.nav.othersShow(id); }
   // (A2b) The terminal tracked here (shared comet.track, for this copy's space), or null.
   tracked() { const t = trackOf(); return t && this.space && t.space === this.space.id ? t : null; }
+  // (U2) A HEAP row dragged from RAM, the pointer moving (this pane's window observer: RAM's drag is its own pointer
+  // tracking, not a GPUI drag): over the pane (its map, its Inspector, its top bar) it shows it takes it, an amber
+  // outline round its map and the hint line's words; the button no longer held, the drag is over here. The keyboard
+  // stays where it is (RAM's side column holds it during the drag: Esc stops it there).
+  heapMove(e, cx) {
+    const over = e?.pressed_button === "left" && Boolean(heapDragOf()) && inside(e);
+    if (over === Boolean(this.heapOver)) return;
+    this.heapOver = over;
+    cx.notify();
+    this.hint.set_props({ key: this.pk });
+  }
+  // Its release (a window observer: before RAM's own timers, which clear the drag 60 ms on): over this pane, it tracks
+  // that terminal (shared comet.track {space, terminal, label, at}: comet's own track rules then, its chip and filter),
+  // this pane first pointed at the terminal's space when it shows another (as @ points it, nav.js point); anywhere
+  // else, nothing.
+  heapUp(e, cx) {
+    const d = heapDragOf(), over = inside(e), was = this.heapOver;
+    this.heapOver = false;
+    if (was) { cx.notify(); this.hint.set_props({ key: this.pk }); }
+    if (!d || !over) return;
+    const name = shown(String((spaces() ?? []).find(x => x.id === d.space)?.name ?? d.space));
+    if (d.space !== (this.space?.id ?? null)) this.nav.point(d.space, name, cx);
+    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });
+    this.say(`Tracking ${shown(d.label)} in comet: only its comets show (the chip's \u2715 stops it)`, cx);
+  }
   untrack(cx) {
     const t = this.tracked();
     if (!t) return;
@@ -1352,6 +1384,10 @@ export class Monitor {
   }
   drawHint(_cx) {
     const H = this.H, keys = barKeys(this.form), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane);
+    // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
+    const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
+    if (hd) { const other = hd.space !== (this.space?.id ?? null) ? shown(String((spaces() ?? []).find(x => x.id === hd.space)?.name ?? hd.space)) : null;
+      return line({ text: `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`, click: null }, keys); }
     if (this.note && Date.now() < this.note.until) return line({ text: this.note.text, click: null }, keys);
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);
@@ -1561,6 +1597,10 @@ export class Monitor {
     if (vis && this.wasVisible === false && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); });
     this.wasVisible = vis;
     const pane = this.form === "pane";
+    // (U2) A HEAP row dragged from RAM (shared ram.track.drag): a pane follows the window's moves while it lasts.
+    const heap = pane ? heapDragOf() : null;
+    this.heapSeen = heap;
+    if (!heap && this.heapOver) { this.heapOver = false; cx.timer.after(0, () => this.hint.set_props({ key: this.pk })); }
     // (A2b) The Inspector shown or hidden (shared comet.insp.<form>, maybe from another copy): the lines with it.
     const io = this.inspShown();
     if (io !== this.inspNow) { const was = this.inspNow; this.inspNow = io; if (was !== undefined) cx.timer.after(0, () => this.lines.set_props({ key: this.pk })); }
@@ -1584,6 +1624,8 @@ export class Monitor {
     // map the whole width under it.)
     const over = this.overMap();
     if (over) map = map.child(this.over).child(this.lines);
+    // ((U2) The drag over this pane: an amber outline round its map, over everything in it, taking no pointer.)
+    if (heap && this.heapOver) map = map.child(div().id("comet-drop").absolute().left(0).top(0).size_full().rounded(10 * U).border(2 * U).border_color(AMBER));
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
     // ((F3) The Inspector beside the map at a width changed elsewhere (another copy's write, a size): its part drawn again.)
     if (io && !over && this.sideW !== undefined && this.sideW !== this.inspW()) cx.timer.after(0, () => this.side.set_props({ key: this.pk }));
@@ -1593,6 +1635,7 @@ export class Monitor {
       .on_size_change((size, cx) => this.sized(size, cx));
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));
+    if (heap) root = root.on_window_mouse_move((e, cx) => this.heapMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.heapUp(e, cx));
     const body = pane && !wide
       ? div().id("comet-body").flex_1().min_h(0).w_full().flex().overflow_hidden().px(PANE_EDGE).py(PANE_EDGE).on_mouse_down("left", (_e, cx) => this.press(cx)).child(col)
       : h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().gap(GAP).px(pane ? PANE_EDGE : EDGE).py(pane ? PANE_EDGE : GAP).on_mouse_down("left", (_e, cx) => this.press(cx))

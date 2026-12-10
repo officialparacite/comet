@@ -10462,4 +10462,83 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(U2) the Inspector's bottom edge: a strip with a cursor that drags and its words; a drag's height the copy's (drawn at most once a frame, beside the map still, no layout and nothing written till the release), then one write {shown, w, h} and, shorter, the Inspector over the map's top right corner with the map the whole width under it, laid out once; its head and three rows at the least, full height at the most (h dropped, beside again), a double-click full height; {shown, w, h} read back; focus left of it, the map under it the map's; a narrow pane's shorter in its corner");
 }
 
+// ---- (U2) a HEAP row let go on a comet pane (the owner: "I can drag a process from the heap and put it on a open comet ui
+// ---- on a pane or the icon"): while RAM's side column drags a HEAP row (shared ram.track.drag {at, space, terminal,
+// ---- label}) a docked comet pane follows the window's moves; over it (the whole pane) an amber outline round its map and
+// ---- the hint line's words; a release over it writes comet.track (the pane pointed at the terminal's space first when
+// ---- it shows another); nothing on a release elsewhere, nothing once RAM cleared it, the keyboard never taken ----
+{
+  const w = await psWorld();
+  const pa = w.pane({ dock: "tA", space: "spA" });
+  await w.all(10); await w.all(10);
+  const A = pa.monitor, tr = () => S.tree(pa), root = () => tr().root, byIdA = id => tr().all.find(n => S.idOf(n) === id) ?? null;
+  const hintA = () => text(byIdA("hint-text")), box = { x: 0, y: 0, width: 700, height: 500 };
+  const ev = (x, y, more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: box, modifiers: {}, ...more });
+  const mv = async (x, y, held = true) => { w.fire(root(), "on_window_mouse_move", ev(x, y, held ? { pressed_button: "left" } : {})); await w.all(); };
+  const up = async (x, y) => { w.fire(root(), "on_window_mouse_up:left", ev(x, y, { button: "left", click_count: 1 })); await w.all(); };
+  const kb0 = w.h.keyboard;
+  assert(A.form === "pane" && A.space?.id === "spA" && !root().handlers.on_window_mouse_move, "no HEAP drag: the pane follows no window moves");
+  // RAM's side column drags a HEAP row of alpha's terminal tpA1.
+  S.setShared("ram.track.drag", { at: Date.now(), space: "spA", terminal: "tpA1", label: "&1 cargo test" });
+  await w.all();
+  assert(root().handlers.on_window_mouse_move && root().handlers["on_window_mouse_up:left"], "a HEAP drag: the pane follows the window's moves");
+  await mv(-50, 100);
+  assert(!byIdA("comet-drop") && !hintA().includes("Let go"), "the pointer outside the pane: nothing shown");
+  await mv(300, 200);
+  const drop = byIdA("comet-drop");
+  assert(drop && opv(drop, "border_color") === w.mod.look.AMBER && S.idOf(w.ancestors(drop, tr())[0]) === "comet-map" && !Object.keys(drop.handlers).length, "over it: an amber outline round its map, taking no pointer");
+  assert.equal(hintA(), "Let go to track &1 cargo test in comet", `the hint line's words (${hintA()})`);
+  await mv(300, 450);
+  assert(byIdA("comet-drop"), "anywhere in the pane: its Inspector, its top bar");
+  // Let go over it: tracked here (its own space: not pointed elsewhere).
+  w.h.sharedWrites = [];
+  await up(300, 200);
+  assert.deepEqual(w.h.shared.get("comet.track"), { space: "spA", terminal: "tpA1", label: "&1 cargo test", at: Date.now() }, "let go over it: comet.track written");
+  assert(!w.h.sharedWrites.some(x => x[0] === "comet.panes"), "its own space: no point");
+  assert(!byIdA("comet-drop") && !hintA().includes("Let go"), "the outline and words gone at the release");
+  // RAM clears its drag 60 ms on: the pane stops following; the pane tracks it.
+  await w.all(60);
+  S.setShared("ram.track.drag", null);
+  await w.all(); await w.all(10);
+  assert(!root().handlers.on_window_mouse_move && A.tracked()?.terminal === "tpA1" && byIdA("top-track"), "RAM's drag cleared: no observers; the pane tracks the terminal (its chip)");
+  // Another space's terminal: the pane pointed at that space first, then tracked.
+  S.setShared("comet.track", null);
+  S.setShared("ram.track.drag", { at: Date.now(), space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  await mv(300, 200);
+  assert.equal(hintA(), "Let go to track &2 kiro in comet (this pane then shows beta)", `another space's: said (${hintA()})`);
+  w.h.sharedWrites = [];
+  await up(300, 200);
+  const ws = w.h.sharedWrites.map(x => x[0]);
+  assert(ws.includes("comet.panes") && ws.indexOf("comet.panes") < ws.indexOf("comet.track"), `pointed first, then tracked (${ws})`);
+  await w.all(60);
+  S.setShared("ram.track.drag", null);
+  await w.all(10); await w.all(10);
+  assert.deepEqual([A.space?.id, w.h.shared.get("comet.panes").tA.point, A.tracked()?.terminal, w.h.shared.get("comet.mark")?.space], ["spB", "spB", "tpB1", "spC"], "the pane shows beta (pointed alone), tracking its terminal; the mark stays");
+  // A release elsewhere: nothing.
+  S.setShared("comet.track", null);
+  S.setShared("ram.track.drag", { at: Date.now(), space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  await mv(300, 200); await mv(-30, 200);
+  assert(!byIdA("comet-drop"), "left the pane: the outline gone");
+  await up(-30, 200);
+  assert.equal(w.h.shared.get("comet.track") ?? null, null, "let go elsewhere: nothing tracked");
+  // The button no longer held (a release nobody heard): over here.
+  await mv(300, 200); await mv(300, 210, false);
+  assert(!byIdA("comet-drop"), "a move without the button: the drag over here");
+  // After RAM cleared it: a release over the pane does nothing.
+  S.setShared("ram.track.drag", null);
+  await w.all();
+  S.call(pa, "event", cx => A.heapUp(ev(300, 200), cx));
+  await w.all();
+  assert.equal(w.h.shared.get("comet.track") ?? null, null, "RAM's drag cleared: a release does nothing");
+  // One older than 120 s: over.
+  S.setShared("ram.track.drag", { at: Date.now() - 121000, space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  assert(!root().handlers.on_window_mouse_move, "a drag older than 120 s: over");
+  assert(w.h.keyboard === kb0 && w.h.keyboard !== A.kb, "the pane never took the keyboard");
+  noErrors(w);
+  pass("(U2) a HEAP row let go on a comet pane: the pane follows the window's moves only while RAM's ram.track.drag lasts (120 s at most); over it (anywhere in the pane) an amber outline round its map and \"Let go to track <label> in comet\"; a release over it writes comet.track (another space's: the pane pointed there first, the mark kept), its chip shows; nothing on a release elsewhere, after a move without the button, or once RAM cleared the drag; the keyboard never taken");
+}
+
 console.log(`\n${passed} sections passed`);
