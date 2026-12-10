@@ -78,10 +78,10 @@
   ".child(div().text_size(12 * U * z).text_color(DIM).child(\"\"))"
  ],
  [
-  "a folded field's rows each a path",
+  "a folded field's rows each a path (replanted A2a)",
   "draw.js",
-  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z);\n    out.push(window.paint_path(p.build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));",
-  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, (f.pitch - DOT) * z]).move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z).build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));"
+  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);\n    out.push(window.paint_path(p.build(), FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));",
+  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, gap]).move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z).build(), FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));"
  ],
  [
   "lit cells not drawn",
@@ -294,10 +294,10 @@
   "    this.hovers = on ? [...rest, { it, depth, el }] : [];"
  ],
  [
-  "a hover redraws the map",
+  "a hover redraws the map (replanted A2a)",
   "main.js",
-  "    this.showHint(drop);\n  }",
-  "    this.showHint(drop);\n    this.map.set_props({ key: this.pk });\n  }"
+  "    this.showHint(drop);\n    // (A2a) The strip's box",
+  "    this.showHint(drop);\n    this.map.set_props({ key: this.pk });\n    // (A2a) The strip's box"
  ],
  [
   "a picture always redraws the top bar",
