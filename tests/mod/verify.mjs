@@ -8191,7 +8191,21 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     said.ticks = per.length;
     noErrors(w);
   }
-  // 2. Tracking stops while a pass goes on: the processes in other terminals the drawn pattern matched show at once
+  // 2. The kept matches come before the chips and the count: count 1 kept, a pass unfinished, } pressed: two comets drawn
+  // at once (and a chip: the kept set's other comet back as written-only goes).
+  {
+    const P = "cargo|nvim|--test", B = busy(false, 90);
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const { w, m, F } = await open({ find: P, count: 1 }, B);
+    // (The comets drawn the pattern matches: cat, with FAM's alert, shows always.)
+    const drawn = () => m.L.circles.filter(c => !c.dim && ["cargo", "nvim"].includes(c.pr?.name)).map(c => c.pr.name).sort();
+    assert.deepEqual([F.going?.find, F.count, drawn().length], [P, 1, 1], `(count 1, the pass unfinished: one comet drawn: ${drawn()})`);
+    await w.key("}", { key_char: "}" });
+    assert.deepEqual([F.going?.find, F.count, drawn()], [P, 2, ["cargo", "nvim"]], "} pressed mid-pass: two comets drawn at once");
+    said.kept = drawn().join(" and ");
+    noErrors(w);
+  }
+  // 3. Tracking stops while a pass goes on: the processes in other terminals the drawn pattern matched show at once
   // (the matches standing in are the search's own, before tracking), the count after tracking as before.
   {
     const P = "nvim|cargo|--test", NV = FAM.procs.find(p => p.name === "nvim").id, CG = FAM.procs.find(p => p.name === "cargo").id;
@@ -8207,20 +8221,6 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     track = null;
     const s1 = F.visible(B, B.at, null);
     assert.deepEqual([F.going?.find, s1.procs.has(CG), s1.procs.has(NV), s1.matches], [P, true, true, 2], "tracking stopped mid-pass: nvim, in another terminal, shows at once");
-  }
-  // 3. The kept matches come before the chips and the count: count 1 kept, a pass unfinished, } pressed: two comets drawn
-  // at once (and a chip: the kept set's other comet back as written-only goes).
-  {
-    const P = "cargo|nvim|--test", B = busy(false, 90);
-    assert(!V.pattern(P).slow, "(P fresh)");
-    const { w, m, F } = await open({ find: P, count: 1 }, B);
-    // (The comets drawn the pattern matches: cat, with FAM's alert, shows always.)
-    const drawn = () => m.L.circles.filter(c => !c.dim && ["cargo", "nvim"].includes(c.pr?.name)).map(c => c.pr.name).sort();
-    assert.deepEqual([F.going?.find, F.count, drawn().length], [P, 1, 1], `(count 1, the pass unfinished: one comet drawn: ${drawn()})`);
-    await w.key("}", { key_char: "}" });
-    assert.deepEqual([F.going?.find, F.count, drawn()], [P, 2, ["cargo", "nvim"]], "} pressed mid-pass: two comets drawn at once");
-    said.kept = drawn().join(" and ");
-    noErrors(w);
   }
   // 4. Relayouts reuse the pass going on: a pane opening on the busy picture (its size events lay it out again) spends
   // one budget, the pass still unfinished after it; then the ticks 50 ms apart.
@@ -8265,7 +8265,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     assert.deepEqual([narrow, wide], [`Too slow: ${SLOW} \u00b7 the map keeps the last good one (cargo)`, `Too slow: ${SLOW} \u00b7 ${V.pattern(SLOW).error} \u00b7 the map keeps the last good one (cargo)`], "600 px: no reason; 1600: the reason");
     assert(none.endsWith("\u00b7 the map shows every process") && none.includes(V.pattern(SLOW).error), "(wide, no good one)");
   }
-  pass(`(merge 7, review 6 of merge 6) an unfinished tick costs the pass alone: no visible set made past it and nothing laid out, the pass going on each tick (${said.ticks} ticks on a busy build of 250 rustc lines with 50 files each and 100 outside boxes, the done one making the set and laying it out once); tracking stopped mid-pass: another terminal's match shows at once; count 1 kept, } pressed mid-pass: ${said.kept} drawn at once; a pane's opening on a busy build: ${said.opening} visible sets, one pass; the ticks 50 ms apart; a refusal's words at 600 px without the reason`);
+  pass(`(merge 7, review 6 of merge 6) an unfinished tick costs the pass alone: no visible set made past it and nothing laid out, the pass going on each tick (${said.ticks} ticks on a busy build of 250 rustc lines with 50 files each and 100 outside boxes, the done one making the set and laying it out once); count 1 kept, } pressed mid-pass: ${said.kept} drawn at once; tracking stopped mid-pass: another terminal's match shows at once; a pane's opening on a busy build: ${said.opening} visible sets, one pass; the ticks 50 ms apart; a refusal's words at 600 px without the reason`);
 }
 
 console.log(`\n${passed} sections passed`);
