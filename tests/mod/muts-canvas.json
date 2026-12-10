@@ -338,7 +338,7 @@
  [
   "never kept",
   "canvas.js",
-  "    this.save();\n    if (this.zooming) {",
+  "    if (!this.lent) this.save();\n    if (this.zooming) {",
   "    if (this.zooming) {"
  ],
  [
@@ -380,13 +380,13 @@
  [
   "+ around the middle always",
   "canvas.js",
-  "at && at.x >= 0 && at.y >= 0 && at.x <= this.w && at.y <= this.h ? at : mid, cx);",
+  "at && at.x >= 0 && at.y >= 0 && at.x <= W && at.y <= this.h ? at : mid, cx);",
   "mid, cx);"
  ],
  [
   "+ around the pick out of view too",
   "canvas.js",
-  "at && at.x >= 0 && at.y >= 0 && at.x <= this.w && at.y <= this.h ? at : mid, cx);",
+  "at && at.x >= 0 && at.y >= 0 && at.x <= W && at.y <= this.h ? at : mid, cx);",
   "at ?? mid, cx);"
  ],
  [
@@ -398,13 +398,13 @@
  [
   "Fit to 100%",
   "canvas.js",
-  "    const moved = this.set(fitView(L, this.w, this.h), cx);",
-  "    const moved = this.set({ ...this.v, z: 1 }, cx);"
+  "    const moved = this.set(fitView(L, this.seen(), this.h), cx);\n    this.fitted",
+  "    const moved = this.set({ ...this.v, z: 1 }, cx);\n    this.fitted"
  ],
  [
   "the view never follows",
   "canvas.js",
-  "    return r && this.w > 0 ? this.set(followView(this.v, r, this.w, this.h), cx) : false;",
+  "    return r && this.w > 0 ? this.set(followView(this.v, r, this.seen(), this.h), cx) : false;",
   "    return false;"
  ],
  [
@@ -704,7 +704,7 @@
  [
   "no light",
   "canvas.js",
-  "    return lightEl(this.hot?.item ?? null, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();",
+  "    return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();",
   "    return div();"
  ],
  [

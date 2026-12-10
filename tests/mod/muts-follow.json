@@ -56,13 +56,13 @@
  [
   "F9 springs while zooming",
   "canvas.js",
-  "  glides() { return this.followOn && !this.zooming && !this.drag?.moving; }",
-  "  glides() { return this.followOn && !this.drag?.moving; }"
+  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }",
+  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.drag?.moving; }"
  ],
  [
   "F10 springs always",
   "canvas.js",
-  "  glides() { return this.followOn && !this.zooming && !this.drag?.moving; }",
+  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }",
   "  glides() { return !this.drag?.moving; }"
  ],
  [
@@ -80,8 +80,8 @@
  [
   "F13 no chase on a layout",
   "canvas.js",
-  "    return this.chase(cx) || moved;",
-  "    return moved;"
+  "    // (Follow: the comet followed brought back to the middle when it has left it.)\n    return this.chase(cx) || moved;",
+  "    // (Follow: the comet followed brought back to the middle when it has left it.)\n    return moved;"
  ],
  [
   "F14 the first move without springs at rest",

@@ -62,8 +62,8 @@
  [
   "M10 the pane's Inspector not over the canvas",
   "canvas.js",
-  "&& p.x >= this.w - (this.m.paneInspW?.() ?? 0); }",
-  "&& p.x > this.w; }"
+  "  inInsp(p) { const cut = this.inspCut(); return cut > 0 && p.x >= this.w - cut; }",
+  "  inInsp(p) { const cut = this.inspCut(); return cut > 0 && p.x > this.w; }"
  ],
  [
   "M11 the nesting control not over the canvas",
@@ -98,8 +98,8 @@
  [
   "M16 the Inspector over the map in the layout too",
   "canvas.js",
-  "inInsp(p) { return Boolean(this.m.paneInsp?.()) &&",
-  "inInsp(p) { return true &&"
+  "  inInsp(p) { const cut = this.inspCut(); return",
+  "  inInsp(p) { const cut = this.inspCut() || (this.m.paneInspW?.() ?? 0); return"
  ],
  [
   "M17 the owner's move keeps the view fitted",
@@ -116,14 +116,14 @@
  [
   "M19 a resize not fitted again",
   "canvas.js",
-  "      if (this.fresh || this.fitted) { this.v = fitView(L, w, h);",
-  "      if (this.fresh) { this.v = fitView(L, w, h);"
+  "      if (this.fresh || this.fitted) { this.v = fitView(L, W, h);",
+  "      if (this.fresh) { this.v = fitView(L, W, h);"
  ],
  [
   "M20 the owner's Fit not kept",
   "canvas.js",
-  "    const moved = this.set(fitView(L, this.w, this.h), cx);\n    this.fitted = { w: L.w, h: L.h };",
-  "    const moved = this.set(fitView(L, this.w, this.h), cx);"
+  "    const moved = this.set(fitView(L, this.seen(), this.h), cx);\n    this.fitted = { w: L.w, h: L.h };",
+  "    const moved = this.set(fitView(L, this.seen(), this.h), cx);"
  ],
  [
   "M21 a forgotten view written again",
@@ -404,14 +404,14 @@
  [
   "F8 an off-screen pane opens before it looks",
   "main.js",
-  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first",
+  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first",
   "      // (M2) The space's monitor opened first"
  ],
  [
   "F8b an off-screen pane opens before it looks (the old order)",
   "main.js",
-  "      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n",
-  "      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n"
+  "      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      // ((F3) Off screen about 25 s: comet-core stops recording the space, unless something else shows it: nav.offScreen.)\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n",
+  "      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      // ((F3) Off screen about 25 s: comet-core stops recording the space, unless something else shows it: nav.offScreen.)\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n"
  ],
  [
   "T1 the eye off lets ignored and git folds open",

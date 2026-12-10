@@ -194,8 +194,8 @@
  [
   "U33 (A) the names placed oldest first",
   "layout.js",
-  "keys[i] = Math.floor((1 - Math.max(0, Math.min(1, all[i].s ?? 0))) * 2147483648)",
-  "keys[i] = Math.floor(Math.max(0, Math.min(1, all[i].s ?? 0)) * 2147483648)"
+  "keys[i] = Math.floor((1 - Math.max(0, Math.min(1, Number.isFinite(s) ? s : 0))) * 2147483648)",
+  "keys[i] = Math.floor(Math.max(0, Math.min(1, Number.isFinite(s) ? s : 0)) * 2147483648)"
  ],
  [
   "U34 (A) a name runs on past the map's right edge",
@@ -290,8 +290,8 @@
  [
   "U50 (wide pane) its edge's drag starts from the over-the-map width",
   "main.js",
-  "w0: this.paneInsp() ? this.paneInspW() : this.inspW()",
-  "w0: this.form === \"pane\" ? this.paneInspW() : this.inspW()"
+  "const w0 = this.paneInsp() ? this.paneInspW() : this.inspW();",
+  "const w0 = this.form === \"pane\" ? this.paneInspW() : this.inspW();"
  ],
  [
   "U51 (lines gap) the release ending a drag draws no lines that weren't drawn before it",

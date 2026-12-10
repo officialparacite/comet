@@ -56,8 +56,8 @@
  [
   "L9 a wheel step holds no picture (busy() the drag alone)",
   "canvas.js",
-  "  busy() { return this.dragging() || Date.now() - this.stepAt < HOLD_MS; }",
-  "  busy() { return this.dragging(); }"
+  "  busy() { return this.dragging() || Boolean(this.m.edge) || Date.now() - this.stepAt < HOLD_MS; }",
+  "  busy() { return this.dragging() || Boolean(this.m.edge); }"
  ],
  [
   "L10 the held picture taken by the timer while the gesture goes on",

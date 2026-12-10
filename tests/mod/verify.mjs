@@ -9732,11 +9732,21 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(near(at.x, cv.w / 2, 0.5) && near(at.y, cv.h / 2, 0.5), `250 ms on it: ${A.id} brought to the middle of the map in view (${at.x}, ${at.y})`);
   const ring = w.byId("map-light"), pill = w.byId("map-name");
   assert(ring && near(opv(ring, "left"), A.x * cv.v.z, 1e-6) && pill && text(pill).includes(A.name ?? w.mod.look.baseName(ra.slice(10))), `outlined, with its name pill (${pill && text(pill)})`);
-  // Inside the middle already: a rest on its row moves nothing more.
   await w.hover(ra, false);
   assert(cv.v.x !== v0.x && near(mid(A).x, cv.w / 2, 0.5) && !w.byId("map-light"), "the pointer gone from it: the view stays where it is, the outline goes");
   await w.frame(1000);
   assert.deepEqual(w.h.sharedWrites.filter(x => x[0].startsWith("comet.view.")), [], "nothing of the view kept for it");
+  // Inside the middle zone already, though not at its middle: a rest on its row moves nothing more.
+  await run(cx => cv.set({ x: cv.v.x + 30 / cv.v.z, y: cv.v.y, z: cv.v.z }, cx));
+  const vIn = { ...cv.v };
+  await w.hover(ra);
+  await w.frame(300);
+  assert(cv.v.x === vIn.x && cv.v.y === vIn.y && w.byId("map-light"), "inside that part's middle zone: outlined, the view not moved");
+  // (A row gone from the Inspector, GPUI telling no exit for it: its hover ends there.)
+  await run(cx => m.select(null, cx));
+  assert(!m.place && !w.byId("map-light"), "the row gone from the Inspector: its hover ended, the outline gone");
+  await run(cx => m.select(`circle:${c.id}`, cx));
+  w.pointer.delete(ra);
   // A quick move down the list: nothing moves at any row.
   await away(B);
   const v1 = { ...cv.v };
@@ -9829,6 +9839,15 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     await S.advance(40000);
     assert.equal(closes(w), 0, "another pane on screen shows it: kept");
     noErrors(w);
+    // Another pane showing it, off screen too: closed all the same.
+    const p3 = { pane: "p52", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const w3 = await offWorld({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok3: { pane: "p52", space: RIFT, beside: "p1" } } }, [p3]);
+    await w3.frame();
+    w3.h.spaces = hidden();
+    w3.core.timeout();
+    await S.advance(40000);
+    assert(closes(w3) >= 1, "another pane showing it, off screen too: closed");
+    noErrors(w3);
     const w2 = await offWorld({ "comet.mark": { space: RIFT, at: 1 } });
     await w2.frame();
     w2.h.spaces = hidden();

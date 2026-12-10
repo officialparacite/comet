@@ -110,8 +110,8 @@
  [
   "L21 the pill kept after the pointer leaves",
   "canvas.js",
-  "    return lightEl(this.hot?.item ?? null, this.view(),",
-  "    this.last = this.hot?.item ?? this.last;\n    return lightEl(this.last ?? null, this.view(),"
+  "    const hot = this.hot?.item ?? this.m.placeHot?.() ?? null;",
+  "    this.last = this.hot?.item ?? this.m.placeHot?.() ?? this.last;\n    const hot = this.last ?? null;"
  ],
  [
   "L22 the pill's text off the name's place",

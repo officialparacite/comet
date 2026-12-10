@@ -1,0 +1,230 @@
+[
+ [
+  "comment only (must survive)",
+  "canvas.js",
+  "  // (F3) How wide the part of the map in view is:",
+  "  // (F3) How wide the piece of the map in view is:"
+ ],
+ [
+  "F1 Fit in the whole canvas, under a pane's Inspector too",
+  "canvas.js",
+  "    const moved = this.set(fitView(L, this.seen(), this.h), cx);\n    this.fitted",
+  "    const moved = this.set(fitView(L, this.w, this.h), cx);\n    this.fitted"
+ ],
+ [
+  "F2 + and - around the whole canvas's middle",
+  "canvas.js",
+  "mid = { x: W / 2, y: this.h / 2 }",
+  "mid = { x: this.w / 2, y: this.h / 2 }"
+ ],
+ [
+  "F3 a pick brought into the whole canvas (under the Inspector)",
+  "canvas.js",
+  "followView(this.v, r, this.seen(), this.h)",
+  "followView(this.v, r, this.w, this.h)"
+ ],
+ [
+  "F4 follow's middle zone and glide by the whole canvas",
+  "canvas.js",
+  "    const z = this.v.z, W = this.seen(), H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;",
+  "    const z = this.v.z, W = this.w, H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;"
+ ],
+ [
+  "F5 a comet-list row's click brings nothing into view",
+  "main.js",
+  "this.select(id, cx, { reveal: it.from === \"list\" });",
+  "this.select(id, cx);"
+ ],
+ [
+  "F6 the part in view ignores the Inspector",
+  "canvas.js",
+  "  seen() { return Math.max(1, this.w - this.inspCut()); }",
+  "  seen() { return Math.max(1, this.w); }"
+ ],
+ [
+  "F7 the edge's width written to shared state at every step",
+  "main.js",
+  "    d.w = w;\n    d.moved = true;\n    this.edgeDraw(cx);",
+  "    d.w = w;\n    d.moved = true;\n    setShared(`comet.insp.${this.form}`, { ...this.inspState(), w });\n    this.edgeDraw(cx);"
+ ],
+ [
+  "F8 the edge drawn at every step (no frame pacing)",
+  "main.js",
+  "    if (d.wait) { d.later = true; return; }",
+  "    if (false) { d.later = true; return; }"
+ ],
+ [
+  "F9 the map laid out at every step of the edge",
+  "main.js",
+  "    if (this.edge) { this.edge.size = size; this.canvas.sized(size, cx); return; }",
+  "    if (false) { this.edge.size = size; this.canvas.sized(size, cx); return; }"
+ ],
+ [
+  "F10 no layout at the edge's release",
+  "main.js",
+  "    if (d.size) this.mapSized(d.size, cx);\n",
+  ""
+ ],
+ [
+  "F11 nothing written at the edge's release",
+  "main.js",
+  "    if (d.moved) { const { w: _was, ...rest } = this.inspState(); setShared(",
+  "    if (false) { const { w: _was, ...rest } = this.inspState(); setShared("
+ ],
+ [
+  "F12 pictures not held while the edge is dragged",
+  "canvas.js",
+  "this.dragging() || Boolean(this.m.edge) || Date.now()",
+  "this.dragging() || Date.now()"
+ ],
+ [
+  "F13 a held picture not taken at the edge's release",
+  "main.js",
+  "    this.gestureOver(cx);\n    this.showHint(true);\n  }\n  setInspW(",
+  "    this.showHint(true);\n  }\n  setInspW("
+ ],
+ [
+  "F14 the Inspector beside the map not drawn at its new width",
+  "main.js",
+  "this.over?.set_props({ key: this.pk }); else this.side.set_props({ key: this.pk });",
+  "this.over?.set_props({ key: this.pk });"
+ ],
+ [
+  "F15 the canvas laid out for its shape during the edge drag",
+  "canvas.js",
+  "    if (this.m.edge) {\n      this.later = true;",
+  "    if (false) {\n      this.later = true;"
+ ],
+ [
+  "F16 a row's place brought at once (no dwell)",
+  "main.js",
+  "      cx?.timer?.after(PLACE_DWELL_MS, cx => {",
+  "      cx?.timer?.after(0, cx => {"
+ ],
+ [
+  "F17 a row's place never brought into view",
+  "main.js",
+  "        this.canvas.bringIn(it, cx);\n        this.canvas.redraw({ light: true }, cx);",
+  "        this.canvas.redraw({ light: true }, cx);"
+ ],
+ [
+  "F18 a row's place moved to the middle though inside the middle zone",
+  "canvas.js",
+  "    if (sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;\n    const moved = this.set(",
+  "    const moved = this.set("
+ ],
+ [
+  "F19 follow pulls the view back during a row's hover",
+  "canvas.js",
+  "    if (this.m.place) return false;\n    const c = this.aimAt",
+  "    const c = this.aimAt"
+ ],
+ [
+  "F20 a view a row's place brought kept as the space's",
+  "canvas.js",
+  "    if (moved) this.lent = true;\n",
+  ""
+ ],
+ [
+  "F21 a row's place not outlined",
+  "canvas.js",
+  "    const hot = this.hot?.item ?? this.m.placeHot?.() ?? null;",
+  "    const hot = this.hot?.item ?? null;"
+ ],
+ [
+  "F22 a comet-list row's current file has no hover",
+  "draw.js",
+  ".on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: \"place\", path: p.path, pid: p.id }, 3, on, cx))",
+  ""
+ ],
+ [
+  "F23 a row gone from the Inspector keeps its hover",
+  "main.js",
+  "      if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);\n",
+  ""
+ ],
+ [
+  "F24 no springs for a row's place (it jumps)",
+  "canvas.js",
+  "  glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }",
+  "  glides() { return this.followOn && !this.zooming && !this.drag?.moving; }"
+ ],
+ [
+  "F25 an off-screen pane never stops recording",
+  "nav.js",
+  "    if (always || this.othersShow(s.id, true, true)) return false;\n    this.offClosed = now;",
+  "    return false;\n    this.offClosed = now;"
+ ],
+ [
+  "F26 an off-screen pane stops at once",
+  "nav.js",
+  "now - this.offSince < OFF_CLOSE_MS",
+  "now - this.offSince < 0"
+ ],
+ [
+  "F27 stopped though watched all the time",
+  "nav.js",
+  "    if (always || this.othersShow(s.id, true, true)) return false;",
+  "    if (this.othersShow(s.id, true, true)) return false;"
+ ],
+ [
+  "F28 another pane off screen counts as a view on screen",
+  "nav.js",
+  "(shared(\"layout\") !== \"comet\" && hostWindow()?.visible !== false && Boolean(tab) && list.find(p => p.pane === pane)?.tab === tab)",
+  "true"
+ ],
+ [
+  "F29 the mark not counted as a view",
+  "nav.js",
+  "this.othersShow(s.id, true, true)) return false;\n    this.offClosed",
+  "this.othersShow(s.id, false, true)) return false;\n    this.offClosed"
+ ],
+ [
+  "F30 not opened again back on screen",
+  "nav.js",
+  "    this.offClosed = now;\n    this.opened = false;\n",
+  "    this.offClosed = now;\n"
+ ],
+ [
+  "F31 back on screen: no words of since when",
+  "main.js",
+  "        if (this.nav.backOnScreen()) {",
+  "        if (this.nav.backOnScreen() && false) {"
+ ],
+ [
+  "F32 ⤢ doesn't mark the pane's space",
+  "nav.js",
+  "    if (markOf() !== s.id) this.markSpace(s.id, s.name, cx, go); else go(cx);",
+  "    go(cx);"
+ ],
+ [
+  "F33 the track cleared on a mark move, as before",
+  "main.js",
+  "      if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });",
+  "      if (tr0 && tr0.space !== markOf()) cx.timer.after(0, () => { const t = trackOf(); if (t && t.space !== markOf()) setShared(TRACK, null); });"
+ ],
+ [
+  "F34 a track no view shows kept",
+  "main.js",
+  "  showsSpace(id) { return this.nav.want() === id || this.nav.othersShow(id); }",
+  "  showsSpace(id) { return true; }"
+ ],
+ [
+  "F35 a NaN brightness in the touch order's key",
+  "layout.js",
+  "Number.isFinite(s) ? s : 0",
+  "s ?? 0"
+ ],
+ [
+  "F36 a drag whose pane went off screen never ends",
+  "main.js",
+  "    if (this.canvas.busy() && this.offScreen() && (this.canvas.dragging() || this.edge)) {",
+  "    if (false) {"
+ ],
+ [
+  "F37 a search pass's ticks run (and count) during a gesture",
+  "filter.js",
+  "    if (m.canvas?.busy?.()) { this.goOn(cx); return; }\n",
+  ""
+ ]
+]
