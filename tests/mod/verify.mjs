@@ -2382,6 +2382,101 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   noErrors(w);
   pass(`the comets' tails keep each band's points flat and its built path for its zoom: a zoom's first draw builds every band's path (${want}), a draw again at it none (the same paths, the opacities set per draw: the lit family dims the rest by opacity alone), a new zoom builds them all again`);
 }
+
+// ---- (R15c) a new picture is a new layout with new bands: a comet whose band has the same points as the one drawn for
+// ---- it before, at the same zoom, takes its built path (draw.js tailsContent, TAILS), so a picture with one comet
+// ---- moved builds that comet's bands only; a comet that's gone is dropped (built again when it comes back) ----
+{
+  const B = big();
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const m = w.monitor(), D = w.mod.draw, PB = S.PathBuilder, fill0 = PB.fill, at = B.at + 1000;
+  const lay = pic => m.canvas.lay(pic, { width: m.mapW, now: pic.at, ...m.nav.opts(), tries: w.mod.comets.tries(null), visible: m.filters.visible(pic, pic.at) });
+  const tailed = L => L.circles.filter(c => c.tail && !c.dim), bandsOf = L => tailed(L).reduce((a, c) => a + c.tail.bands.length, 0);
+  const L0 = m.L, X = tailed(L0).find(c => c.running), Y = tailed(L0).find(c => c.running && c.id !== X.id);
+  // The picture a second later with X on a file 5 along from its own (its trail gains it, its oldest step dropped).
+  const plainFiles = B.files.filter(f => !f.folder).map(f => f.path), moved = pic => {
+    const P = structuredClone(pic), p = P.procs.find(q => q.id === X.id), f = plainFiles[(plainFiles.indexOf(p.at) + 5) % plainFiles.length];
+    p.trail = [...p.trail.slice(1), [f, at]];
+    p.at = f;
+    P.at = at;
+    P.seq++;
+    return P;
+  };
+  const B1 = moved(B), B2 = structuredClone(B1);
+  B2.procs = B2.procs.filter(q => q.id !== Y.id);
+  const L1 = lay(B1), x1 = L1.circles.find(c => c.id === X.id), same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  // (Every other comet's tail the same points as before: only X moved.)
+  assert(x1?.tail && !same(x1.tail.bands[0].poly, X.tail.bands[0].poly), "(X's tail moved)");
+  assert(tailed(L1).filter(c => c.id !== X.id).every(c => { const o = L0.circles.find(q => q.id === c.id); return o.tail.bands.length === c.tail.bands.length && c.tail.bands.every((b, i) => same(b.poly, o.tail.bands[i].poly)); }), "(the rest as before)");
+  let fills = 0;
+  PB.fill = () => { fills++; return fill0(); };
+  try {
+    const draw = (L, z) => {
+      fills = 0;
+      const kids = D.tailsContent(L, { view: w.mod.canvas.detail(z), focus: null, dots: false }).node.kids.filter(n => n.kind === "path" && opv(n, "path").kind === "fill");
+      return { fills, paths: kids.map(n => opv(n, "path")) };
+    };
+    const z1 = 0.37, z2 = 0.52;
+    assert(![z1, z2].includes(m.canvas.v.z), "(zooms the monitor hasn't drawn at)");
+    const d0 = draw(L0, z1);
+    assert.equal(d0.fills, bandsOf(L0), `the picture at a new zoom: every band built (${d0.fills})`);
+    const d1 = draw(L1, z1), nx = x1.tail.bands.length;
+    assert.equal(d1.fills, nx, `the next picture, one comet moved: only its ${nx} bands built (${d1.fills} of ${bandsOf(L1)})`);
+    // (The others' built paths are the ones drawn before; X's are new.)
+    const pathsOf = (L, d, id) => { let k = 0; const out = []; for (const c of tailed(L)) for (const _ of c.tail.bands) { if (c.id === id) out.push(d.paths[k]); k++; } return out; };
+    assert(tailed(L1).filter(c => c.id !== X.id).every(c => pathsOf(L1, d1, c.id).every((p, i) => p === pathsOf(L0, d0, c.id)[i])), "the comets that didn't move keep their built paths");
+    assert(pathsOf(L1, d1, X.id).every(p => !d0.paths.includes(p)), "the moved comet's are built again");
+    const p1 = pathsOf(L1, d1, X.id)[0].calls.find(k => k[0] === "add_polygon")[1][0];
+    assert(near(p1[0], x1.tail.bands[0].poly[0] * z1, 1e-9) && near(p1[1], x1.tail.bands[0].poly[1] * z1, 1e-9), `at its new points (${p1})`);
+    assert.equal(draw(L1, z1).fills, 0, "drawn again: none");
+    // A layout of the same picture again (a fold, a fade) at a new zoom: one zoom a band, so every band built.
+    const L1b = lay(B1);
+    assert.equal(draw(L1b, z2).fills, bandsOf(L1b), "the same picture laid out again at a new zoom: every band built");
+    // A comet gone (Y), then back with the same points: dropped meanwhile, so its bands are built again.
+    const L2 = lay(B2);
+    assert(!L2.circles.some(c => c.id === Y.id), "(Y gone)");
+    assert.equal(draw(L2, z2).fills, 0, "Y gone: the rest keep theirs");
+    const L3 = lay(B1), ny = L3.circles.find(c => c.id === Y.id).tail.bands.length;
+    assert.equal(draw(L3, z2).fills, ny, `Y back: only its ${ny} bands built again (dropped while it was gone)`);
+  } finally {
+    PB.fill = fill0;
+  }
+  noErrors(w);
+  pass("a new picture keeps the built paths of the comets that didn't move (their bands the same points at the same zoom): one comet moved builds its bands only, the rest take the paths drawn before; the same picture laid out again at a new zoom builds them all (one zoom a band); a comet gone is dropped, and built again when it comes back");
+}
+
+// ---- (R15c) the names' places as before R15c: draw.js labelsOf keeps each name's letters (as drawn, shown()) across
+// ---- pictures and zooms instead of measuring them with textW every time; every name's place on five pictures (big()
+// ---- with names of letters past U+FFFF and a control letter, about 1,000 files, long names, families, the scene's
+// ---- busiest) at 24 zooms is the one 7a4d529 placed (tests/mod/labels-r15c.json: a hash a picture and zoom, made
+// ---- with 7a4d529's draw.js; after a change meant to move names, COMET_LABELS_WRITE=1 writes it again) ----
+{
+  const { createHash } = await import("node:crypto");
+  const B = big(), A = big({ folders: 40, per: 24 }), plain = B.files.filter(f => !f.folder);
+  plain[3].path = plain[3].path.replace(/[^/]+$/, "\u{1F980}\u{1F980}\u{1F980}.rs");
+  plain[7].path = plain[7].path.replace(/[^/]+$/, "a\u0007b\u{1F980}.rs");
+  plain[11].path = plain[11].path.replace(/[^/]+$/, "\u{1D523}\u{1D526}\u{1D529}\u{1D522}_\u{1D52B}\u{1D51E}\u{1D52A}\u{1D522}.rs");
+  const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
+  const { layout } = w.mod.layout, D = w.mod.draw, pics = { big: B, f1000: A, long: picture("long-names"), fam: picture("families"), busiest: picture("scene-busiest") };
+  const zooms = [0.1, 0.12, 0.16, 0.2, 0.25, 0.3, 0.37, 0.45, 0.52, 0.6, 0.66, 0.7, 0.75, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3, 4];
+  const placesOf = (L, z) => { const V = w.mod.canvas.detail(z), lab = D.labelsOf(L, V); return JSON.stringify({ small: V.small, names: V.names, pills: [...lab.pills], frame: lab.frame, band: lab.band, titles: [...lab.titles], files: [...lab.names] }); };
+  const got = {}, file = join(REPO, "tests", "mod", "labels-r15c.json");
+  let placed = 0;
+  for (const [k, pic] of Object.entries(pics)) {
+    const L = layout(pic, { width: 1400, now: pic.at, nest: 3, strip: true, stripW: 1400 });
+    for (const z of zooms) { const t = placesOf(L, z), o = JSON.parse(t); placed += o.pills.length + o.titles.length + o.files.length; got[`${k}@${z}`] = createHash("sha256").update(t).digest("hex").slice(0, 16); }
+  }
+  // (Again in the other order, each picture laid out anew: the letters kept from the draws before give the same.)
+  for (const [k, pic] of Object.entries(pics).reverse()) {
+    const L = layout(pic, { width: 1400, now: pic.at, nest: 3, strip: true, stripW: 1400 });
+    for (const z of [...zooms].reverse()) assert.equal(createHash("sha256").update(placesOf(L, z)).digest("hex").slice(0, 16), got[`${k}@${z}`], `${k} at ${z}: the same places drawn again`);
+  }
+  if (process.env.COMET_LABELS_WRITE) writeFileSync(file, JSON.stringify(got, null, 1) + "\n");
+  const want = JSON.parse(readFileSync(file, "utf8")), off = Object.keys(want).filter(k => want[k] !== got[k]);
+  assert(Object.keys(want).length === zooms.length * 5 && off.length === 0, `the names' places as 7a4d529 placed them (${off.length} of ${Object.keys(want).length} pictures and zooms differ: ${off.slice(0, 6).join(", ")})`);
+  noErrors(w);
+  pass(`the names' places as before R15c (each name's letters kept across pictures and zooms): ${placed} names, titles and pills on five pictures at 24 zooms each, in the same places as 7a4d529 put them, and the same again in the other order`);
+}
 {
   // Circles glide between pictures (springs keyed by their ids), not while the view zooms: a zoom draws them without
   // springs (and only what's in view); half a second after the view settles the springs come back, the half view

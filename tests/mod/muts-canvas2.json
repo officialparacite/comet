@@ -38,13 +38,13 @@
  [
   "A6 a file's name past its box",
   "draw.js",
-  "    if (fits(text, s, room)) files.push(",
+  "    if (room >= Math.min(tw, FIT_CHARS * s * 0.6) - 1e-9) files.push(",
   "    files.push("
  ],
  [
   "A7 titles cover files' names",
   "draw.js",
-  "    if (S.put({ x, y, w: Math.min(room, textW(text, s)), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });",
+  "    if (S.put({ x, y, w: Math.min(room, tw), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });",
   "    out.titles.set(c.id, { s, x, y, room });"
  ],
  [

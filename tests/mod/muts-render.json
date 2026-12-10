@@ -8,8 +8,8 @@
  [
   "R1 the tails' paths built at every draw (the band cache removed, as before R15)",
   "draw.js",
-  "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) {\n        // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)\n        const xy = b.poly, n = xy.length >> 1, q = new Array(n);\n        for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n        m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };\n        BAND_PATHS.set(b, m);\n      }\n      kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));",
-  "      const xy = b.poly, n = xy.length >> 1, q = new Array(n);\n      for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n      const p = PathBuilder.fill().add_polygon(q, true).build();\n      kids.push(full(window.paint_path(p, c.color)).opacity(Math.min(1, b.o * f)));"
+  "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) {\n        const o = was?.[k], om = o && BAND_PATHS.get(o);\n        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;\n        else {\n          // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)\n          const xy = b.poly, n = xy.length >> 1, q = new Array(n);\n          for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n          m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };\n        }\n        BAND_PATHS.set(b, m);\n      }",
+  "      const xy = b.poly, n = xy.length >> 1, q = new Array(n);\n      for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n      const m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };"
  ],
  [
   "R2 a band's kept path drawn at any zoom (the zoom not compared)",
@@ -28,5 +28,53 @@
   "comets.js",
   "f = new Float64Array(2 * q.length);",
   "f = new Array(2 * q.length).fill(0);"
+ ],
+ [
+  "R5 (R15c) a new picture's bands never take the paths drawn before (the comets' kept tails not looked at)",
+  "draw.js",
+  "    const was = TAILS.get(c.id)?.bands, bands = c.tail.bands;",
+  "    const was = undefined, bands = c.tail.bands;"
+ ],
+ [
+  "R6 (R15c) a band takes the path drawn before at its place without its points compared (a moved comet drawn where it was)",
+  "draw.js",
+  "        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;",
+  "        if (om && om.z === z) m = om;"
+ ],
+ [
+  "R7 (R15c) a band takes the path drawn before at another zoom (the old band's zoom not compared)",
+  "draw.js",
+  "        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;",
+  "        if (om && samePoints(o.poly, b.poly)) m = om;"
+ ],
+ [
+  "R8 (R15c) a comet that's gone kept (the kept tails never dropped)",
+  "draw.js",
+  "  if (L !== TAILS_L) { TAILS_L = L; const ids = new Set(L.circles.map(c => c.id)); for (const id of TAILS.keys()) if (!ids.has(id)) TAILS.delete(id); }\n",
+  ""
+ ],
+ [
+  "R9 (R15c) the tail drawn not kept for the next picture",
+  "draw.js",
+  "    TAILS.set(c.id, c.tail);\n",
+  ""
+ ],
+ [
+  "R10 (R15c) the files' names measured narrower than textW (0.5 a letter)",
+  "draw.js",
+  "    const tw = letters(x.name) * s * 0.6;",
+  "    const tw = letters(x.name) * s * 0.5;"
+ ],
+ [
+  "R11 (R15c) the folders' titles measured at 100% size, not the zoom's",
+  "draw.js",
+  "    const tw = letters(c.name) * s * 0.6;",
+  "    const tw = letters(c.name) * NAME * 0.6;"
+ ],
+ [
+  "R12 (R15c) a name's letters counted in UTF-16 units (not as drawn: shown()'s letters)",
+  "draw.js",
+  "n = [...shown(name)].length;",
+  "n = String(name ?? \"\").length;"
  ]
 ]

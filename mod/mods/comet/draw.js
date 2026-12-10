@@ -94,6 +94,11 @@ export const headQ = (r, k) => Math.max(k, 8 / (2 * Math.min(r, HEAD_R[2])));
 const sizeAt = z => Math.max(NAME * z, READ);
 // Whether NAME fits in ROOM px at size S: whole, or FIT_CHARS letters of it.
 const fits = (name, s, room) => room >= Math.min(textW(name, s), FIT_CHARS * s * 0.6) - 1e-9;
+// (R15c) The letters of a folder's or file's name as drawn (shown()), kept by the name across pictures and zooms: a new
+// picture's names are mostly the one's before, and measuring them was most of placing them far out (textW spreads the
+// text into its letters). Their widths are textW's: the letters times the size times 0.6.
+const LETTERS = new Map();
+const letters = name => { let n = LETTERS.get(name); if (n === undefined) { if (LETTERS.size > 8192) LETTERS.clear(); n = [...shown(name)].length; LETTERS.set(name, n); } return n; };
 function spots() {
   const cells = new Map();
   const each = (r, fn) => {
@@ -139,10 +144,10 @@ export function labelsOf(L, V) {
     const folded = c.kind === "folded", chev = folded && V.names, badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? "+" : ""}` : null;
     const bw = badge ? textW(badge, 11 * U) + 14 * U : 0, icon = c.did && DID_ICON[c.did] && V.small;
     const x = (c.x + PAD + (chev ? 16 * U : 0)) * z, room = (c.w - 2 * PAD - (chev ? 16 * U : 0) - (bw ? bw + 8 * U : 0) - (icon ? ICON_S + 6 * U : 0)) * z;
-    const text = shown(c.name);
-    if (!fits(text, s, room)) continue;
+    const tw = letters(c.name) * s * 0.6;
+    if (!(room >= Math.min(tw, FIT_CHARS * s * 0.6) - 1e-9)) continue;
     const y = nameTop(c.y, 12 * U, TITLE, s, V);
-    if (S.put({ x, y, w: Math.min(room, textW(text, s)), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });
+    if (S.put({ x, y, w: Math.min(room, tw), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });
   }
   // Files: in their boxes (the name's top 14 px in, its line inside the box), the most recently touched first.
   const files = [];
@@ -150,8 +155,8 @@ export function labelsOf(L, V) {
     if (!inR(V, x.x, x.y, x.w, x.h)) continue;
     const icon = DID_ICON[x.did] && V.small, room = (x.w - 28 * U - (icon ? ICON_S + 6 * U : 0)) * z;
     if (room < 3 * s * 0.6 || (x.h - 14 * U) * z < s * 1.25) continue;
-    const text = shown(x.name);
-    if (fits(text, s, room)) files.push({ x, room, w: Math.min(room, textW(text, s)) });
+    const tw = letters(x.name) * s * 0.6;
+    if (room >= Math.min(tw, FIT_CHARS * s * 0.6) - 1e-9) files.push({ x, room, w: Math.min(room, tw) });
   }
   files.sort((a, b) => (b.x.s ?? 0) - (a.x.s ?? 0));
   for (const { x, room, w } of files) if (S.put({ x: (x.x + 14 * U) * z, y: (x.y + 14 * U) * z, w, h: s * 1.25 })) out.names.set(x.id, { s, room });
@@ -348,10 +353,18 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null) {
  * tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
  * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */
 const BAND_PATHS = new WeakMap();
+// (R15c) A new picture is a new layout, so its bands are new objects: a band with the same points as the one drawn at
+// its place in the comet's tail before (TAILS: each comet's last drawn tail, by its id), at the same zoom, takes that
+// one's built path; only a comet that moved builds its bands again. Kept for the comets of the layout drawn last: a
+// comet that's gone is dropped with its bands.
+const TAILS = new Map();
+let TAILS_L = null;
+const samePoints = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 export function tailsContent(L, ui) {
   // (The family switch off: nothing dims.)
   const V = ui.view ?? AT_100, z = V.z, kids = [], fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? null);
   const full = el => el.absolute().left(0).top(0).w(L.w * z).h(L.h * z);
+  if (L !== TAILS_L) { TAILS_L = L; const ids = new Set(L.circles.map(c => c.id)); for (const id of TAILS.keys()) if (!ids.has(id)) TAILS.delete(id); }
   for (const c of L.circles) {
     if (c.dim || !circleIn(c, V) && !(c.tail && c.tail.dense.some(p => inR(V, p.x - 20, p.y - 20, 40, 40)))) continue;
     const lit = !fam || fam.has(c.id), f = (lit ? 1 : DIM_TAIL) * (c.running ? 1 : 0.5);
@@ -365,17 +378,24 @@ export function tailsContent(L, ui) {
         .bg(c.color).opacity(Math.min(1, d.o * f)));
       continue;
     }
-    for (const b of c.tail.bands) {
+    const was = TAILS.get(c.id)?.bands, bands = c.tail.bands;
+    for (let k = 0; k < bands.length; k++) {
+      const b = bands[k];
       let m = BAND_PATHS.get(b);
       if (!m || m.z !== z) {
-        // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)
-        const xy = b.poly, n = xy.length >> 1, q = new Array(n);
-        for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];
-        m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };
+        const o = was?.[k], om = o && BAND_PATHS.get(o);
+        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;
+        else {
+          // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)
+          const xy = b.poly, n = xy.length >> 1, q = new Array(n);
+          for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];
+          m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };
+        }
         BAND_PATHS.set(b, m);
       }
       kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));
     }
+    TAILS.set(c.id, c.tail);
   }
   return div().id("map-tails").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
