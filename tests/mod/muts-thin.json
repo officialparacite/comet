@@ -110,8 +110,8 @@
  [
   "T18 the lit family not dimming a thin tail",
   "draw.js",
-  "        const o = Math.min(1, b.o * f);\n        kids.push(full(window.paint_path(m.p, c.color)).opacity(o));",
-  "        const o = Math.min(1, b.o);\n        kids.push(full(window.paint_path(m.p, c.color)).opacity(o));"
+  "        const bg = pathPaint(c.color, Math.min(1, b.o * f));",
+  "        const bg = pathPaint(c.color, Math.min(1, b.o));"
  ],
  [
   "T19 the launch arcs as wide as a trail",

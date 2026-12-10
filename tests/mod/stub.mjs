@@ -6,6 +6,8 @@
 //   that isn't a finite number or "N%"/"Npx"/"Nrem", a corner in %, a
 //   motion on a property that can't move, an opacity outside 0..1);
 // - an element used twice; an entity mounted twice in one description;
+// - (OP1) an opacity set on a paint_path element, or a motion of its opacity: Herdr paints a path with its
+//   Background's own factor alone, so it never shows (refused(): verify.mjs's next PASS line fails on it);
 // - in render: cx.notify(), cx.new(), cx.focus_handle(), a focus(), a
 //   set_props(), ScrollHandle.new() (Herdr: "not allowed during render");
 // - a cx used after its call ended ("cx is no longer valid");
@@ -86,6 +88,9 @@ function element(kind) {
       if (!h.methods.has(key)) throw new TypeError(`${kind}.${key}() isn't a builder method gpui-kit.d.ts declares (Herdr has no such name)`);
       return (...args) => {
         check(kind, key, args);
+        // ((OP1) An opacity on a path, or its motion: Herdr never paints it (REFUSED). Kept in the tree as given.)
+        if (kind === "path" && (key === "opacity" || PATH_MOTION.has(key) && args[0] === "opacity"))
+          REFUSED.push(`path.${key}(${args.map(a => typeof a === "function" ? "fn" : JSON.stringify(a)).join(", ")}): Herdr never paints an opacity set on a paint_path element (v0.1.21 path.rs paints its Background's own factor alone): paint it Background.solid(color).opacity(o)`);
         if (key === "child") adopt(t, args[0]);
         else if (key === "children") { if (args[0] == null || typeof args[0][Symbol.iterator] !== "function") throw new TypeError("children() takes a list"); for (const c of args[0]) adopt(t, c); }
         else if (key === "when") { if (args[0]) { const r = args[1](p); if (r?.node !== t) throw new TypeError("when()'s branch must return the element"); } }
@@ -156,22 +161,46 @@ class PathB {
   build() { H().pathCalls++; return Object.freeze({ __path: true, kind: this.kind, w: this.w, dash: this.dash ?? null, calls: this.calls }); }
 }
 export const PathBuilder = { fill: () => new PathB("fill"), stroke: w => { if (!fin(w) || w <= 0) throw new TypeError("stroke width"); return new PathB("stroke", w); } };
-// Backgrounds a path can be painted with (gpui-kit.d.ts Background): a color, or a two-stop linear gradient.
+// Backgrounds a path can be painted with (gpui-kit.d.ts Background): a color, or a two-stop linear gradient; each with
+// its own opacity factor `o` (Background.opacity(f): a new one, f finite and not negative, as Herdr's mod.rs
+// finiteNonNegative; 1 at first) and color space, as Herdr's own are (frozen, made anew by each call).
 const stopOk = s => (typeof s === "string" && HEX.test(s)) || (s?.__stop && HEX.test(s.color) && fin(s.pct) && s.pct >= 0 && s.pct <= 100);
+const paintOf = (fields, o = 1, space = "srgb") => Object.freeze({ __bg: true, ...fields, o, space,
+  opacity(f) {
+    if (!(fin(f) && f >= 0)) throw new TypeError(`Background.opacity(${JSON.stringify(f)}): background opacity must be a finite non-negative number (Herdr refuses it)`);
+    return paintOf(fields, f, space);
+  },
+  color_space(s) {
+    s = String(s).toLowerCase();
+    if (s !== "srgb" && s !== "oklab") throw new TypeError("background color_space must be srgb or oklab (Herdr refuses it)");
+    return paintOf(fields, o, s);
+  },
+});
 export const Background = {
-  solid(color) { if (!(typeof color === "string" && HEX.test(color))) throw new TypeError("Background.solid takes a #hex color"); return Object.freeze({ __bg: true, kind: "solid", color }); },
+  solid(color) { if (!(typeof color === "string" && HEX.test(color))) throw new TypeError("Background.solid takes a #hex color"); return paintOf({ kind: "solid", color }); },
   stop(color, pct) { if (!(typeof color === "string" && HEX.test(color)) || !fin(pct)) throw new TypeError("Background.stop(color, percentage)"); return Object.freeze({ __stop: true, color, pct }); },
   linear_gradient(angle, from, to) {
     if (!fin(angle) || !stopOk(from) || !stopOk(to)) throw new TypeError("Background.linear_gradient(angle, from, to): an angle in degrees and two colors or stops");
-    return Object.freeze({ __bg: true, kind: "linear", angle, from, to });
+    return paintOf({ kind: "linear", angle, from, to });
   },
 };
+// (OP1) What Herdr ignores on a path, refused: an opacity set on a paint_path element, or a motion of its opacity.
+// Herdr paints a path with its Background's own factor alone (v0.1.21 path.rs NativePath::paint), and the element's
+// style, where .opacity() and an opacity motion land (materialize.rs), only lays it out, so the path shows at full
+// brightness whatever it says. Kept for the run (a check may open another world before its PASS line): verify.mjs's
+// pass() fails on the first one. A path's brightness goes in its paint: Background.solid(color).opacity(o).
+const REFUSED = [];
+export const refused = () => REFUSED;
+const PATH_MOTION = new Set(["transition", "spring", "loop"]);
 globalThis.window = {
+  // A path element's op: ["path", PATH, its color (a gradient: its Background), its paint (a Background: a color given
+  // is a solid one at full, as Herdr's asBackground makes it)]. (harness.mjs opv(n, "opacity") of a path: its paint's.)
   paint_path(path, color) {
     if (!path?.__path) throw new TypeError("paint_path takes a built Path");
     if (!(typeof color === "string" && HEX.test(color)) && !color?.__bg) throw new TypeError("paint_path's background isn't a color or a Background");
+    const paint = typeof color === "string" ? paintOf({ kind: "solid", color }) : color;
     const e = element("path");
-    e.node.ops.push(["path", path, color]);
+    e.node.ops.push(["path", path, paint.kind === "solid" ? paint.color : paint, paint]);
     return e;
   },
 };
