@@ -11489,6 +11489,11 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.click("look-preset:Default");
   await w.frame(); await w.frame();
   assert(lit("Default") && m.L.tries.thin === true && m.trailStyle === "lines" && w.h.shared.get("comet.fade") === 0.25, "Default again");
+  // (The Trail fade is a preset's too: another one is custom.)
+  await w.click("look-less:trail-fade");
+  assert(!lit("Default") && opv(w.byId("look-preset-custom"), "font_weight") === 700, "Default but a 20% fade: custom");
+  await w.click("look-more:trail-fade");
+  assert(lit("Default"), "(25% again: Default)");
   // Closing: Esc; T opens and closes it; the button again; a click outside it.
   await w.key("escape");
   assert(!m.look && !w.byId("look-menu"), "Esc closes it");
@@ -11593,6 +11598,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     await shows(w, "trail fade (window)", () => W.click("settings-trail-fade-less"));
     await shows(w, "moving dots (window)", () => W.click("settings-row-grid-motion"));
     assert(w.monitor().filters.settings.grid_motion === true, "(moving dots on)");
+    // A preset picked in the window: its batch's answer taken at once too (Classic: the grid still again, its Try switches).
+    await shows(w, "a preset (window)", () => W.click("settings-preset-classic"));
+    assert(w.monitor().filters.settings.grid_motion === false && w.monitor().L.tries.arcs === false, "(Classic's look)");
     noErrors(w);
   }
   // Places: the touched view (packed lays out only the boxes shown), on a picture with boxes the touched view leaves out.
