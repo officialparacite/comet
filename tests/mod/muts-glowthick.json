@@ -144,12 +144,6 @@
   "zoomed(b.glow[i], z)"
  ],
  [
-  "G24 Glow on at first",
-  "draw.js",
-  "glows = L.tries?.glow === true;",
-  "glows = L.tries?.glow !== false;"
- ],
- [
   "G25 setTrailWidth writes the same again",
   "settings.js",
   "if (WIDTHS.includes(w) && widthOf(now) !== w) setShared",

@@ -12075,6 +12075,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const St = w.mod.settings, R = St.TRY_ROWS, glow = R.find(r => r[0] === "glow");
   assert(St.WIDTH_ROW.title === "Trail width" && St.WIDTH_ROW.options.map(o => o[2]).join() === "thin,thick,tapered" && /thin, one bright line/.test(St.WIDTH_ROW.about) && /thick, the same line thicker/.test(St.WIDTH_ROW.about) && /tapered, a solid tail/.test(St.WIDTH_ROW.about), "Trail width: its words and its three choices");
   assert(glow[1] === "Glow" && glow[2] === "A soft glow round each trail, as in the mockup." && !R.some(r => /Thin trails|hides it/.test(r[2])) && !R.some(r => r[0] === "thin" || r[0] === "thick"), "Glow's words; no row says Thin trails hides it");
+  // (A preset is the values only with its Trail width too: Default with another width is custom.)
+  const Pd = St.PRESETS.find(p => p.name === "Default");
+  assert(St.same(Pd, { ...Pd, try: { ...Pd.try } }) && !St.same(Pd, { ...Pd, try: { ...Pd.try, width: "thick" } }), "a preset with another Trail width isn't the same values");
   const writes = () => (w.h.sharedWrites ?? []).filter(x => x[0] === "comet.try").length;
   S.call(w.root, "event", () => St.setTrailWidth("tapered"));
   assert(w.h.shared.get("comet.try")?.width === "tapered" && St.trailWidth() === "tapered", "setTrailWidth sets it, trailWidth reads it");
