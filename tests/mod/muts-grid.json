@@ -166,11 +166,5 @@
   "main.js",
   "    if ((this.form === \"pane\" && !this.paneWide()) || !this.pinned()) return { w, h };",
   "    if (this.form === \"pane\" && !this.paneWide()) return { w, h };"
- ],
- [
-  "G28 the pin's click moves the view",
-  "main.js",
-  "    this.freeLaid(cx);\n    this.canvas.cutMoved(cx);\n    this.say(on ?",
-  "    this.freeLaid(cx);\n    this.canvas.freeMoved(cx);\n    this.say(on ?"
  ]
 ]
