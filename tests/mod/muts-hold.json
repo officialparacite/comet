@@ -1,0 +1,152 @@
+[
+ [
+  "comment only (must survive)",
+  "view.js",
+  "// (H2) The parent folder of PATH (\"\" none).",
+  "// (H2) The folder PATH is in (\"\" none)."
+ ],
+ [
+  "H1 nothing held: a named box dies under the pointer",
+  "view.js",
+  "      else if (names && before?.has(e.path) && !on.has(e.path) && names(e.path)) { drawn.add(e.path); held.add(e.path); }",
+  "      else if (false) { drawn.add(e.path); held.add(e.path); }"
+ ],
+ [
+  "H2 a box already gone comes back for the pointer",
+  "view.js",
+  "names && before?.has(e.path) && !on.has(e.path) && names(e.path)",
+  "names && !on.has(e.path) && names(e.path)"
+ ],
+ [
+  "H3 held boxes not said held",
+  "view.js",
+  "{ drawn.add(e.path); held.add(e.path); }",
+  "{ drawn.add(e.path); }"
+ ],
+ [
+  "H4 a comet's row names nothing",
+  "view.js",
+  "  for (const id of point.procs ?? []) {",
+  "  for (const id of []) {"
+ ],
+ [
+  "H5 a file row's place or a box names nothing",
+  "view.js",
+  "  const named = new Set((point.paths ?? []).filter(p => typeof p === \"string\" && p));",
+  "  const named = new Set();"
+ ],
+ [
+  "H6 a folder on the map names nothing in it",
+  "view.js",
+  "under.some(u => path === u || path.startsWith(`${u}/`))",
+  "under.some(u => path === u)"
+ ],
+ [
+  "H7 the whole space holds too",
+  "view.js",
+  "names = whole ? null : pointedAt(pic, o.point)",
+  "names = pointedAt(pic, o.point)"
+ ],
+ [
+  "H8 the last set not kept: nothing is ever held",
+  "view.js",
+  "  H.kept = whole ? null : drawn;",
+  "  H.kept = null;"
+ ],
+ [
+  "H9 a held box counted as still losing ticks",
+  "view.js",
+  "{ drawn.add(e.path); held.add(e.path); }",
+  "{ drawn.add(e.path); held.add(e.path); decaying = true; }"
+ ],
+ [
+  "H10 the pointer not handed to the visible set",
+  "filter.js",
+  "health: this.health, point: this.m.pointed?.() ?? null });",
+  "health: this.health, point: null });"
+ ],
+ [
+  "H11 letting go never seen",
+  "filter.js",
+  "    return !names || [...held].some(p => !names(p));",
+  "    return false;"
+ ],
+ [
+  "H12 a comet row not read as pointed at",
+  "main.js",
+  "      if (/^insp-(proc|child|who):/.test(el)) { if (it?.kind === \"circle\" && it.pid != null) procs.push(String(it.pid)); }",
+  "      if (/^insp-(proc|child|who):/.test(el)) { }"
+ ],
+ [
+  "H13 a picked comet's file row not read",
+  "main.js",
+  "      else if (el.startsWith(\"insp-file:\")) paths.push(el.slice(10));",
+  "      else if (el.startsWith(\"insp-file:\")) { }"
+ ],
+ [
+  "H14 a box on the map not read",
+  "main.js",
+  "      else if (/^(file|dir|out|else):/.test(el) && typeof it?.path === \"string\")",
+  "      else if (/^(dir|else):/.test(el) && typeof it?.path === \"string\")"
+ ],
+ [
+  "H15 no layout at the hover's end",
+  "main.js",
+  "      this.relayout();\n      this.refresh({ map: true, insp: true, hint: true }, cx);\n    });\n  }",
+  "    });\n  }"
+ ],
+ [
+  "H16 a layout at every hover's end",
+  "main.js",
+  "      if (this.closed || !this.pic || !this.filters.letGo(this.pointed())) return;",
+  "      if (this.closed || !this.pic) return;"
+ ],
+ [
+  "H17 no grace for a part just left: the move onto the box lets it go",
+  "main.js",
+  "    if (h) (this.lately ??= []).push({ h, until: Date.now() + LET_GO_MS });",
+  "    if (h) (this.lately ??= []);"
+ ],
+ [
+  "H18 the hover's end not told",
+  "main.js",
+  "    if (gone) this.unhold(gone, cx);",
+  "    if (gone) { }"
+ ],
+ [
+  "H19 a layout at every hover's start and end",
+  "main.js",
+  "    if (gone) this.unhold(gone, cx);",
+  "    if (gone) this.unhold(gone, cx);\n    if (this.pic) { this.relayout(); this.refresh({ map: true }, cx); }"
+ ],
+ [
+  "H20 the meter not 0: the box's held flag never set",
+  "layout.js",
+  "    if (heldUp.size || V.held?.size) it.held = ",
+  "    if (false) it.held = "
+ ],
+ [
+  "H21 a folded folder not held by its file",
+  "layout.js",
+  "((it.kind === \"card\" || it.kind === \"folded\") && heldUp.has(it.path))",
+  "(it.kind === \"card\" && heldUp.has(it.path))"
+ ],
+ [
+  "H22 the hint doesn't say it stays",
+  "words.js",
+  " left · stays while you point at it` : e.did",
+  " left` : e.did"
+ ],
+ [
+  "H23 a held box's meter shown full",
+  "layout.js",
+  "    it.bar = Math.min(1, h / M);",
+  "    it.bar = it.held ? 1 : Math.min(1, h / M);"
+ ],
+ [
+  "H24 the warm loop never lets go",
+  "main.js",
+  "      || Boolean(this.filters.last?.decaying) || this.filters.letGo(this.pointed());",
+  "      || Boolean(this.filters.last?.decaying);"
+ ]
+]

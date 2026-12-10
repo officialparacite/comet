@@ -15,7 +15,7 @@
   ["F13 a box's life never ends (H1: a dead box still drawn)", "view.js", "      if (ticks.has(e.path)) drawn.add(e.path);", "      drawn.add(e.path);"],
   ["F14 an unseen alert's file goes with its life", "view.js", "if (alertPaths.has(e.path)) { drawn.add(e.path); continue; }", ""],
   ["F15 no fade with age (H1: brightness not by its ticks)", "layout.js", "    if (it.did) it.s = REST + (1 - REST) * it.bar;", "    if (it.did) it.s = 1;"],
-  ["F16 the comet's own box not kept", "view.js", "if (typeof at === \"string\") drawn.add(at);", ""],
+  ["F16 the comet's own box not kept", "view.js", "  if (drawn) for (const at of on) drawn.add(at);", ""],
   ["F17 deleted not by the last toucher", "view.js", "id === null ? who.length > 0 || e.did : last?.[0] === id", "true"],
   ["F18 packed ignored", "layout.js", "  if (V?.packed) pic = packedPic(pic, V, ups);\n", ""],
   ["F19 fixed draws hidden boxes", "layout.js", "  const drawsBox = (kind, path) => !keep || ups.has(path) || (kind !== \"card\" && keep.has(path));", "  const drawsBox = (kind, path) => true;"],
