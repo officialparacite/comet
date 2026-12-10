@@ -9,7 +9,7 @@ import {
   BG, HEADER_BG, HEADER_LINE, FRAME_BG, FRAME_STROKE, BAND_BG, CARD_BG, CARD_STROKE, TILE_BG, TILE_STROKE, RAISED,
   FG, MUTED, DIM, AMBER, CYAN, RED, WHITE, SENS_BG, SENS_TEXT, CLEAR, touchColor, DID_ICON, U, TW, PAD, TITLE, FRAME_IN, FRAME_TITLE, BAND_TITLE, DOT,
   TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, mix, alpha, num,
-  LIFE_W, LIFE_NOTCH, LIFE_FIG, LIFE_ICON, see,
+  LIFE_W, LIFE_NOTCH, LIFE_FIG, LIFE_ICON, see, DEAD_FILL, DEAD_LINE, DEAD_TILE, DEAD_CARD, DEAD_CARD_LINE, DEAD_DOT, DEAD_NAME,
 } from "./look.js";
 import { shown, layoutWord } from "./words.js";
 import { touchOrder } from "./layout.js";
@@ -85,12 +85,14 @@ export const kept = () => ({ colors: RGB.size, letters: LETTERS.size, tails: TAI
 export function paint(L) {
   if (!L || L.painted) return L;
   for (const list of [L.boxes, L.oboxes]) for (const b of list) {
+    // ((GR1) A dead box gray (layout.js keepVisible `gray`): its fill, border and far-out tile in plain grays.)
+    if (b.gray) { b.fill = DEAD_FILL; b.line = DEAD_LINE; b.tile = DEAD_TILE; continue; }
     const c = touchColor(b);
     b.fill = b.sensitive ? SENS_BG : c ? mixed(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG;
     b.line = b.sensitive ? RED : c ? mixed(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE;
     b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ? mixed(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE;
   }
-  for (const f of L.fields) f.tint = mixed(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0));
+  for (const f of L.fields) f.tint = f.gray ? DEAD_FILL : mixed(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0));
   L.painted = true;
   return L;
 }
@@ -278,8 +280,9 @@ function bandEl(L, act, V = AT_100, lab = labelsOf(L, V)) {
 
 function cardEl(c, act, sel, V = AT_100) {
   const z = V.z;
-  let el = div().absolute().left(c.x * z).top(c.y * z).w(c.w * z).h(c.h * z).rounded(10 * U * z).bg(see(CARD_BG, V.see)).border(edgeW(V))
-    .border_color(sel ? WHITE : CARD_STROKE);
+  // ((GR1) A folder with nothing alive in it gray: layout.js keepVisible. (TR1) Its fill see-through at the nodes' share.)
+  let el = div().absolute().left(c.x * z).top(c.y * z).w(c.w * z).h(c.h * z).rounded(10 * U * z).bg(see(c.gray ? DEAD_CARD : CARD_BG, V.see)).border(edgeW(V))
+    .border_color(sel ? WHITE : c.gray ? DEAD_CARD_LINE : CARD_STROKE);
   if (act) el = el.hover(st => st.border_color(MUTED));
   return live(el, c, c.depth, act);
 }
@@ -287,13 +290,14 @@ function cardEl(c, act, sel, V = AT_100) {
 // (lightEl's pill shows the name under the pointer, or the picked one's, above them). The count as comet-core gives it: "100,000+" when it stopped counting, none when it didn't count.
 // Far out the name stays at 9 px while the folder's title strip holds it; the rest comes with closer zooms.
 function cardTop(c, V = AT_100, lab = null) {
-  const out = [], folded = c.kind === "folded", color = touchColor(c) ?? DIM, z = V.z;
+  // ((GR1) A gray folder's chevron, title and count in dim gray.)
+  const out = [], folded = c.kind === "folded", color = c.gray ? DEAD_NAME : touchColor(c) ?? DIM, z = V.z, title = c.gray ? DEAD_NAME : MUTED;
   const badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? "+" : ""}` : null, bw = badge ? textW(badge, 11 * U) + 14 * U : 0;
   const T = lab?.titles.get(c.id), chev = folded && V.names;
-  if (chev) out.push(svg(ICON.chevron).absolute().left((c.x + 14 * U) * z).top((c.y + 15 * U) * z).size(12 * U * z).text_color(MUTED));
+  if (chev) out.push(svg(ICON.chevron).absolute().left((c.x + 14 * U) * z).top((c.y + 15 * U) * z).size(12 * U * z).text_color(title));
   if (T) {
     const name = div().absolute().left(T.x).top(T.y).w(T.room).whitespace_nowrap().overflow_hidden()
-      .text_size(T.s).font_weight(700).text_color(MUTED).child(fit(shown(c.name), T.s, T.room));
+      .text_size(T.s).font_weight(700).text_color(title).child(fit(shown(c.name), T.s, T.room));
     out.push(c.gone ? name.line_through().opacity(0.6) : name);
   }
   // ((N1) Its meter: a layer of its own over the map's parts, metersContent.)
@@ -315,14 +319,15 @@ const GRID_DOT = 2.2, GRID_COLOR = "#1d3026", FIELD_REST = mix(GRID_COLOR, "#6f9
 export { FIELD_REST, FIELD_LIT };
 function fieldEls(f, V = AT_100) {
   const z = V.z;
+  // ((GR1) A gray one (nothing alive in it, layout.js keepVisible): its border, ground and resting dots gray, none lit.)
   const box = div().absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(8 * U * z).border(edgeW(V))
-    .border_color(alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));
+    .border_color(f.gray ? DEAD_LINE : alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));
   if (!V.dots) return [box.bg(see(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)), V.see))];
-  const out = [box.bg(see(TILE_BG, V.see))], d = GRID_DOT, gap = Math.max(d, f.pitch * z - d);
+  const out = [box.bg(see(f.gray ? DEAD_FILL : TILE_BG, V.see))], d = GRID_DOT, gap = Math.max(d, f.pitch * z - d);
   if (f.runs.length) {
     let p = PathBuilder.stroke(d).dash_array([d, gap]);
     for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);
-    out.push(window.paint_path(p.build(), FIELD_REST).absolute().left(0).top(0).w("100%").h("100%"));
+    out.push(window.paint_path(p.build(), f.gray ? DEAD_DOT : FIELD_REST).absolute().left(0).top(0).w("100%").h("100%"));
   }
   const ld = Math.max(d, Math.min(FIELD_LIT, DOT * z));
   for (const c of f.lit) out.push(div().absolute().left(c.x * z - ld / 2).top(c.y * z - ld / 2).size(ld).rounded(ld / 2).bg(f.color)
@@ -371,13 +376,14 @@ function boxTop(b, V = AT_100, lab = null) {
   if (N) {
     let t = div().absolute().left((b.x + 14 * U) * z).top((b.y + 14 * U) * z).w(N.room).whitespace_nowrap().overflow_hidden().text_size(N.s)
       .child(fit(shown(b.name), N.s, N.room));
-    t = b.sensitive ? t.font_weight(600).text_color(SENS_TEXT) : c ? t.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s) : t.text_color(DIM);
+    // ((GR1) A gray box's name in dim gray.)
+    t = b.sensitive ? t.font_weight(600).text_color(SENS_TEXT) : c ? t.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s) : t.text_color(b.gray ? DEAD_NAME : DIM);
     if (b.gone) t = t.line_through().opacity(0.6);
     out.push(t);
   }
   // ((N1) Its meter: metersContent.)
   if (b.count && V.small) {
-    const k = num(b.count), bw = textW(k, 11 * U) + 14 * U, col = c ?? DIM;
+    const k = num(b.count), bw = textW(k, 11 * U) + 14 * U, col = c ?? (b.gray ? DEAD_NAME : DIM);
     out.push(div().absolute().left((b.x + 14 * U) * z).top((b.y + b.h - 31 * U) * z).w(bw * z).h(19 * U * z).rounded(9.5 * U * z).bg(alpha(col, 0.12))
       .border(1).border_color(alpha(col, 0.35 + 0.4 * b.s)).flex().items_center().justify_center()
       .text_size(11 * U * z).font_weight(600).text_color(col).opacity(0.6 + 0.4 * b.s).child(k));
@@ -643,10 +649,11 @@ export function nameAt(it, V) {
     const c = touchColor(it);
     return { x: (it.x + 14 * U) * z, y: (it.y + 14 * U) * z, s: NAME * z, text: shown(it.name),
       bg: it.sensitive ? SENS_BG : it.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * it.s) : TILE_BG),
-      color: it.sensitive ? SENS_TEXT : c ? FG : MUTED, weight: it.sensitive ? 600 : 500 };
+      color: it.sensitive ? SENS_TEXT : c ? FG : it.gray ? DEAD_NAME : MUTED, weight: it.sensitive ? 600 : 500 };
   }
   const s = sizeAt(z), chev = it.kind === "folded" && V.names;
-  return { x: (it.x + PAD + (chev ? 16 * U : 0)) * z, y: nameTop(it.y, 12 * U, TITLE, s, V), s, text: shown(it.name), bg: CARD_BG, color: MUTED, weight: 700 };
+  // ((GR1) A gray folder's in its gray.)
+  return { x: (it.x + PAD + (chev ? 16 * U : 0)) * z, y: nameTop(it.y, 12 * U, TITLE, s, V), s, text: shown(it.name), bg: it.gray ? DEAD_CARD : CARD_BG, color: it.gray ? DEAD_NAME : MUTED, weight: 700 };
 }
 // Part IT's full name in a pill over the lines (not cut to its box), its text where the name's is, in its box's own
 // background, ringed in RING; kept inside EDGE (the canvas's left and right in the layer's px: moved in from its

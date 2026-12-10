@@ -158,8 +158,8 @@
  [
   "T26 the ticks not compared: a preset lit on other ticks",
   "settings.js",
-  "  && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]);",
-  "  ;"
+  "  && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]) && deadOf(p.dead) === deadOf(c.dead);",
+  "  && deadOf(p.dead) === deadOf(c.dead);"
  ],
  [
   "T27 comet.ticks off its steps taken as it is",

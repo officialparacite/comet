@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # (P1) A busy picture's whole layout (canvas.js lay, as the monitor's take() does) timed in Herdr's own engine, for
-# 50, 250, 300 and 500 comets on big()'s 300 boxes, and 300 and 500 crowding 15 boxes ("tight").
+# 50, 250, 300 and 500 comets on big()'s 300 boxes, and 300 and 500 crowding 15 boxes ("tight"). ((GR1) "f2000": 2,000
+# files in 80 folders; a case ending ":gray" or ":go" lays out with the visible set view.js makes for Dead boxes gray (the
+# whole space, its dead boxes gray) or go (the touched view), made before each layout as the monitor does.)
 #   tests/probes/comet-layout/run.sh [runs per case]    (default 3)
 # Each run is a fresh engine (herdr-app check in a copy under $TMPDIR). Prints one PROBE line per run (probe.js says
 # what's in it). CODE=<a repo copy> times that copy's mod (e.g. a `git archive` of an older commit) with this probe.
@@ -23,7 +25,8 @@ pics_for() { node --input-type=module -e '
   import { writeFileSync } from "node:fs";
   import { big } from "'"$repo"'/tests/mod/pictures.mjs";
   const [name, n] = process.argv[1].split(":"), k = Number(n);
-  const pic = name === "tight" ? big({ circles: k, folders: 1, per: 12, top: 3 }) : big({ circles: k });
+  // ((GR1) "f2000": 2,000 files in 80 folders, as in the canvas probe.)
+  const pic = name === "tight" ? big({ circles: k, folders: 1, per: 12, top: 3 }) : name === "f2000" ? big({ circles: k, folders: 80, per: 25 }) : big({ circles: k });
   writeFileSync("'"$work"'/pics.js", "export const TEXT = " + JSON.stringify(JSON.stringify(pic)) + ";\n");
 ' "$1"; }
 for c in ${COMET_PROBE_CASES:-big:50 big:250 big:300 big:500 tight:300 tight:500}; do

@@ -9,7 +9,7 @@ import { procColor, lastBy } from "./hues.js";
 import { lay, GUT, rests, agentShells, wrappers, tries } from "./comets.js";
 import {
   TW, TH, HG, VG, PAD, TITLE, BPAD, FRAME_IN, FRAME_TITLE, FRAME_BOTTOM, BAND_GAP, BAND_TITLE, BAND_BOTTOM,
-  OTW, OTH, PITCH, STEP, HEAD_GAP, U, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS, REST,
+  OTW, OTH, PITCH, STEP, HEAD_GAP, U, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS, REST, DEAD_LINE,
   STRIP_H, STRIP_BW, STRIP_BH, STRIP_TITLE, STRIP_PAD, STRIP_BW_PANE, STRIP_TITLE_PANE,
   bright, share, baseName, parentOf, mix, textW, touchColor,
 } from "./look.js";
@@ -242,6 +242,20 @@ export function keepVisible(L, V) {
     if (it.did) it.s = REST + (1 - REST) * it.bar;
     const f = it.kind === "folded" ? fields.get(it.path) : null;
     if (f && !it.unlit) f.s = it.s;
+  }
+  // (GR1, the owner: "if a file/folder is dead they turn gray") Dead boxes gray (V.gray: comet.dead "gray", the whole space
+  // laid out): a box with no ticks left, never touched, or not lit by the filters (search, chips, count, tracking), and a
+  // folder with no such box alive in it, gray: no color, no icon, no glow, no meter (`gray`, draw.js paints it); its ticks
+  // stay for the hint line. Sensitive files stay red (as alerts: an unseen alert's box always has its ticks).
+  if (V.gray) {
+    const alive = new Set();
+    for (const it of L.order) if (it.kind !== "card" && !it.unlit && it.did && it.ticks > 0) for (let q = parentOf(it.path); q && !alive.has(q); q = parentOf(q)) alive.add(q);
+    for (const it of L.order) {
+      if (it.sensitive || (it.kind === "card" ? alive.has(it.path) : !it.unlit && it.did && it.ticks > 0)) continue;
+      it.gray = true; it.did = null; it.s = 0; it.hot = false; it.by = null; it.bar = 0; it.goal = 0;
+      const f = it.kind === "folded" ? fields.get(it.path) : null;
+      if (f) { f.lit = []; f.color = DEAD_LINE; f.s = 0; f.gray = true; }
+    }
   }
 }
 

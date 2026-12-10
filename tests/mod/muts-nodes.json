@@ -20,14 +20,14 @@
  [
   "N3 a folder's border as before",
   "draw.js",
-  ".bg(see(CARD_BG, V.see)).border(edgeW(V))",
-  ".bg(see(CARD_BG, V.see)).border(1)"
+  ".bg(see(c.gray ? DEAD_CARD : CARD_BG, V.see)).border(edgeW(V))",
+  ".bg(see(c.gray ? DEAD_CARD : CARD_BG, V.see)).border(1)"
  ],
  [
   "N4 a folded field's border as before",
   "draw.js",
-  ".rounded(8 * U * z).border(edgeW(V))\n    .border_color(alpha(f.color",
-  ".rounded(8 * U * z).border(line(1.2 * U, V))\n    .border_color(alpha(f.color"
+  ".rounded(8 * U * z).border(edgeW(V))\n    .border_color(f.gray ? DEAD_LINE : alpha(f.color",
+  ".rounded(8 * U * z).border(line(1.2 * U, V))\n    .border_color(f.gray ? DEAD_LINE : alpha(f.color"
  ],
  [
   "N5 a touched box's border as before",

@@ -17,6 +17,7 @@ import { View } from "gpui-kit";
 import { Canvas } from "./canvas.js";
 import { lay, sidesFor, tries } from "./comets.js";
 import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W } from "./look.js";
+import { visibleSet, Health } from "./view.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
 import { TEXT } from "./pics.js";
 
@@ -52,12 +53,18 @@ function nextOf(pic) {
 }
 export default class Probe extends View {
   init(_p, _cx) {
-    const ms = [];
+    const ms = [], sets = [];
     let L = null, pic = null;
+    // ((GR1) ":gray" or ":go": the visible set of Dead boxes gray or go, made before each layout (its time in `set` and in
+    // the layout's), one Health a run as a monitor copy keeps one.)
+    const dead = /:gray/.test(CASE) ? "gray" : /:go/.test(CASE) ? "go" : null, H = new Health();
     for (let i = 0; i < N; i++) {
       pic = JSON.parse(TEXT);
       const o = { width: MAP_W, now: pic.at, root: "", nest: 3, stripW: MAP_W, strip: true, ...LOOK };
-      const [t, l] = time(() => cv.lay(pic, o));
+      const [t, l] = time(() => {
+        if (dead) { const [ts, v] = time(() => visibleSet(pic, { now: pic.at, whole: dead === "gray", health: H })); sets.push(ts); o.visible = v; }
+        return cv.lay(pic, o);
+      });
       ms.push(t);
       L = l;
     }
@@ -79,6 +86,7 @@ export default class Probe extends View {
     const moved = L.circles.filter(c => c.name && c.name.side !== sidesFor(c.dir, c.rest)[0]).length;
     this.out = { case: CASE, comets_shown: L.circles.length, map: [Math.round(L.w), Math.round(L.h)], names: L.circles.filter(c => c.name).length, moved,
       layout: { most: round(Math.max(...ms)), least: round(Math.min(...ms)), mean: round(ms.reduce((a, b) => a + b, 0) / ms.length) }, comets: comets === null ? null : round(comets),
+      ...(dead ? { set: { most: round(Math.max(...sets)), least: round(Math.min(...sets)) }, boxes: L.boxes.length + L.oboxes.length, gray: [...L.boxes, ...L.oboxes, ...L.cards].filter(b => b.gray).length } : {}),
       ...(next ? { next, kept } : {}) };
   }
   render(_cx) {

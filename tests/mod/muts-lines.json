@@ -68,8 +68,8 @@
  [
   "L14 a folder's pill in a box's background",
   "draw.js",
-  "bg: CARD_BG, color: MUTED, weight: 700 };",
-  "bg: TILE_BG, color: MUTED, weight: 700 };"
+  "bg: it.gray ? DEAD_CARD : CARD_BG, color: it.gray ? DEAD_NAME : MUTED, weight: 700 };",
+  "bg: it.gray ? TILE_BG : CARD_BG, color: it.gray ? DEAD_NAME : MUTED, weight: 700 };"
  ],
  [
   "L15 the pill's text under 12 px",

@@ -1,13 +1,13 @@
 // The monitor's filters (part B2 of the comets pass; contract.md Dec 10 ~03:45): the search bar's text, the kind
-// chips, the comet count and the whole space or the touched view, kept per space in comet.place.<id> (`find`,
-// `kinds`, `count`, `whole`: each only while it isn't the default), and the settings they use (box_life_s,
-// places, rank from `comet-core settings`; until the engine has them, view.js DEFAULTS). It hands layout.js the
-// visible set (view.js). Keys (keys.js): f the search bar (typing goes there; Esc leaves it keeping the filter,
-// Esc again clears it, as in Files), e the kind chips' menu (j k, Enter that kind alone, Space adds or removes it,
-// Esc), { } fewer or more comets, A the whole space or the touched view.
+// chips and the comet count, kept per space in comet.place.<id> (`find`, `kinds`, `count`: each only while it isn't the
+// default), (GR1) Dead boxes, go (the touched view) or gray (the whole space, its dead boxes gray), one for every space
+// (shared comet.dead, view.js DEAD), and the settings they use (box_life_s, places, rank from `comet-core settings`;
+// until the engine has them, view.js DEFAULTS). It hands layout.js the visible set (view.js). Keys (keys.js): f the
+// search bar (typing goes there; Esc leaves it keeping the filter, Esc again clears it, as in Files), e the kind chips'
+// menu (j k, Enter that kind alone, Space adds or removes it, Esc), { } fewer or more comets. (Dead boxes: no key.)
 // No element is built here: draw.js draws, main.js wires it.
 import { shared, setShared } from "herdr";
-import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS, Health, TICKS, TICK_STEPS, ticksOf, tickStep, tickWords, mostOf, pointedAt } from "./view.js";
+import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS, Health, TICKS, TICK_STEPS, ticksOf, tickStep, tickWords, mostOf, pointedAt, DEAD, deadOf } from "./view.js";
 import { TooSlow, Unfinished } from "./rx.js";
 import { placeKey } from "./nav.js";
 import { NAME } from "./draw.js";
@@ -38,6 +38,11 @@ export function middle(s, n) {
   return c.slice(0, a).join("") + "\u2026" + c.slice(c.length - (n - 1 - a)).join("");
 }
 
+// (GR1) What the hint line says as Dead boxes changes.
+export const DEAD_SAID = {
+  gray: "Dead boxes gray: the whole space in its places, a dead or untouched box gray",
+  go: "Dead boxes go: only the boxes with ticks left show, each goes when they run out",
+};
 // (H1) S seconds said short: 15 s, 1 min, 2.5 min.
 const seconds = S => S < 60 ? `${Math.round(S * 10) / 10} s` : `${Math.round(S / 6) / 10} min`;
 
@@ -49,7 +54,6 @@ export class Filters {
     this.good = "";
     this.kinds = null;
     this.count = null;
-    this.whole = false;
     this.typing = false;
     this.menu = null;
     this.settings = { ...DEFAULTS };
@@ -62,15 +66,14 @@ export class Filters {
     this.going = null;
     this.ticking = false;
   }
-  // (Fix 2) The mark moved (main.js follow()): the search, the kinds, the comet count, the whole view, the typing and
-  // the kinds' menu back to their defaults, before restore() brings the new space's own back (restore() only sets
-  // what its place keeps). The settings stay: they're comet-core's, the same in every space.
+  // (Fix 2) The mark moved (main.js follow()): the search, the kinds, the comet count, the typing and the kinds' menu
+  // back to their defaults, before restore() brings the new space's own back (restore() only sets what its place
+  // keeps). The settings stay: they're comet-core's, the same in every space; (GR1) so does Dead boxes (comet.dead).
   reset() {
     this.find = "";
     this.good = "";
     this.kinds = null;
     this.count = null;
-    this.whole = false;
     this.typing = false;
     this.menu = null;
     this.last = null;
@@ -88,13 +91,15 @@ export class Filters {
     if (typeof p.find === "string") { this.find = p.find; if (pattern(p.find).ok) this.good = p.find; }
     if (Array.isArray(p.kinds)) { const k = KINDS.filter(x => p.kinds.includes(x)); this.kinds = k.length && k.length < KINDS.length ? k : null; }
     if (Number.isInteger(p.count) && p.count >= 1) this.count = Math.min(p.count, MAX_COUNT);
-    if (p.whole === true) this.whole = true;
   }
   // What comet.place keeps of them: only what isn't the default.
   place() {
-    return { ...(this.whole ? { whole: true } : {}), ...(this.good && pattern(this.good).ok ? { find: this.good } : {}), ...(this.kinds ? { kinds: [...this.kinds] } : {}),
+    return { ...(this.good && pattern(this.good).ok ? { find: this.good } : {}), ...(this.kinds ? { kinds: [...this.kinds] } : {}),
       ...(this.count !== null ? { count: this.count } : {}) };
   }
+  // (GR1) Dead boxes now (shared comet.dead): "go" or "gray"; WHOLE: gray, the whole space laid out.
+  dead() { return deadOf(shared(DEAD)); }
+  get whole() { return this.dead() === "gray"; }
   bad() { return !pattern(this.find).ok; }
   // The settings the filters use, from a `settings` answer (what it doesn't carry: the defaults).
   took(answer) {
@@ -215,10 +220,18 @@ export class Filters {
     if (words) m.say(words, cx);
     if (!this.typing) m.nav.save();
   }
-  // ---- A: the whole space or the touched view.
-  toggleWhole(cx) {
-    this.whole = !this.whole;
-    this.changed(this.whole ? "The whole space: every file in its place" : "Touched files only: each box goes when nothing has touched it for a while", cx);
+  // ---- the whole-space button: (GR1) Dead boxes go or gray, every space's (comet.dead).
+  toggleWhole(cx) { this.setDead(this.whole ? "go" : "gray", cx); }
+  // (GR1) Dead boxes set to V (Settings › Map and the Look menu write comet.dead themselves; every copy lays its map out
+  // again as its render sees the change, main.js): written only on a change; this copy lays its map out now (the key its
+  // render watches taken as it is, so it doesn't do it twice), and says it.
+  setDead(v, cx) {
+    const to = deadOf(v);
+    if (to === this.dead()) return;
+    setShared(DEAD, to);
+    this.m.deadKey = JSON.stringify(shared(DEAD) ?? null);
+    this.changed(DEAD_SAID[to], cx);
+    this.m.lookPart?.set_props?.({ key: this.m.pk });
   }
   // ---- { }: fewer or more comets (1 up to MAX_COUNT, then all).
   // The comets drawn now (not the dim ones where they came from).
@@ -334,9 +347,10 @@ export class Filters {
         return { text: `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 \u2318-click adds or removes it \u00b7 ${k("kinds")} opens the kinds as a menu`,
           click: alone ? "show every kind" : `${what[it.what]} only`, key: k("kinds") };
       }
+      // ((GR1) Dead boxes, go or gray: every space's, as Settings › Map and the Look menu set it; no key.)
       case "whole": return this.whole
-        ? { text: `The whole space: every file in its place, dimmed as its ticks run out \u00b7 again: only the files with ticks left`, click: "touched files only", key: k("whole") }
-        : { text: `Touched files only: a box lives on ticks, fed by each touch, and dies when they run out (the slider sets the clock) \u00b7 the whole space shows every file`, click: "the whole space", key: k("whole") };
+        ? { text: `Dead boxes: gray \u00b7 the whole space in its places: a box with ticks left in its color, a dead or untouched one gray \u00b7 again: dead boxes go`, click: "dead boxes go" }
+        : { text: `Dead boxes: go \u00b7 a box lives on ticks, fed by each touch, and goes when they run out (the slider sets the clock) \u00b7 again: the whole space, dead boxes gray`, click: "dead boxes gray" };
       // (H1) The tick slider: its words here only (it has none).
       case "life": {
         const T = this.ticks(), v = it.part === "notch" ? it.what : T.tick_s, here = v === T.tick_s;

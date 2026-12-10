@@ -37,7 +37,7 @@ import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings, TRY_ROWS, TRY_KEYS, VIEW_ROWS, PRESETS, FADE_KEY, FADES, same, WIDTH_ROW, trailWidth, setTrailWidth } from "./settings.js";
-import { TICKS, ticksOf, DEFAULTS } from "./view.js";
+import { TICKS, ticksOf, DEFAULTS, DEAD, deadOf, DEAD_CHOICES } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
@@ -95,6 +95,8 @@ export const LOOK = [
   { id: "rest", kind: "switch", try: "rest", label: "Idle agents rest" },
   { id: "wrappers", kind: "switch", try: "wrappers", label: "Wrappers in the chain" },
   { id: "own", kind: "switch", try: "own", label: "Programs' own files as +N" },
+  // ((GR1) Dead boxes: go or gray, shared comet.dead, as the top bar's whole-space button sets it.)
+  { id: "dead", kind: "choice", label: "Dead boxes" },
   { id: "presets", kind: "presets", label: "Presets" },
 ];
 const TRY_WORDS = Object.fromEntries(TRY_ROWS.map(([k, title, about]) => [k, { title, about }]));
@@ -293,6 +295,8 @@ export class Monitor {
     // ((TR1) Nodes and Panels see-through (shared comet.see.nodes, comet.see.panels, Settings › Map): read here and in
     // render only (Herdr draws only the roots on a shared write), the parts drawn again with them, nothing laid out.)
     this.seeTake();
+    // ((GR1) Dead boxes, go or gray (shared comet.dead: the whole-space button, Settings › Map, the Look menu): a change lays the map out again.)
+    this.deadKey = JSON.stringify(shared(DEAD) ?? null);
     if (checking()) return;
     cx.spawn(async cx => this.commands(cx));
     // (Only a copy that watches a space here asks comet-core anything: asksCore is set as its loop first starts.)
@@ -835,7 +839,7 @@ export class Monitor {
       back: cx => this.back(cx), giveBack: cx => { this.note = null; this.nav.giveBack(cx); },
       watch: cx => this.mark(cx), settings: cx => this.settings(cx), alert: cx => this.alerts(cx), escape: cx => this.escape(cx),
       zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx), follow: cx => this.toggleFollow(cx),
-      search: cx => this.filters.focus(cx), kinds: cx => { this.closeLook(cx); this.filters.openMenu(cx); }, whole: cx => this.filters.toggleWhole(cx),
+      search: cx => this.filters.focus(cx), kinds: cx => { this.closeLook(cx); this.filters.openMenu(cx); },
       look: cx => this.toggleLook(cx),
       fewerComets: cx => this.filters.fewer(cx), moreComets: cx => this.filters.more(cx),
       slower: cx => this.filters.slower(cx), faster: cx => this.filters.faster(cx),
@@ -1490,7 +1494,7 @@ export class Monitor {
   // and the Trail width), the ticks.
   lookCurrent() {
     const t = objOf(shared(TRY));
-    return { settings: { ...DEFAULTS, ...(this.filters.settings ?? {}) }, try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) }, ticks: ticksOf(shared(TICKS)) };
+    return { settings: { ...DEFAULTS, ...(this.filters.settings ?? {}) }, try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) }, ticks: ticksOf(shared(TICKS)), dead: deadOf(shared(DEAD)) };
   }
   // The preset the values are now (null: custom).
   lookPresetNow() {
@@ -1509,6 +1513,7 @@ export class Monitor {
       if (x.id === "trail-fade") return { ...x, value: `${Math.round(f * 100)}%`, less: fi > 0, more: fi < FADES.length - 1 };
       // ((TR1) A see-through: its share now, as the settings window's row.)
       if (x.see) { const v = this.see[x.see], i = SEES.indexOf(v); return { ...x, value: `${Math.round(v * 100)}%`, less: i > 0, more: i < SEES.length - 1 }; }
+      if (x.id === "dead") return { ...x, options: DEAD_CHOICES.map(v => [v, v]), value: deadOf(shared(DEAD)) };
       return { ...x, options: PRESETS.map(p => ({ name: p.name, on: p === pnow })), custom: !pnow };
     });
   }
@@ -1526,7 +1531,8 @@ export class Monitor {
       const vs = it.options.map(o => o[0]), at = vs.indexOf(it.value);
       const v = vs.includes(how) ? how : how === "less" ? vs[Math.max(0, at - 1)] : how === "more" ? vs[Math.min(vs.length - 1, at + 1)] : vs[(at + 1) % vs.length];
       if (v !== it.value && it.width) { setTrailWidth(v); this.lookShown(cx); }
-      else if (v !== it.value) this.lookEngine([it.engine, v], it.label, cx);
+      // ((GR1) Dead boxes: the monitor's own, comet.dead, no comet-core command.)
+      else if (v !== it.value) { if (it.id === "dead") this.filters.setDead(v, cx); else this.lookEngine([it.engine, v], it.label, cx); }
     } else if (it.kind === "steps" && it.see) {
       // ((TR1) A see-through: one write, the parts drawn again in the click.)
       const si = SEES.indexOf(this.see[it.see]), to = how === "less" ? si - 1 : how === "more" ? si + 1 : how === "switch" ? (si + 1) % SEES.length : si;
@@ -1548,7 +1554,10 @@ export class Monitor {
     this.tryKey = JSON.stringify(shared(TRY) ?? null);
     this.ticksKey = JSON.stringify(shared(TICKS) ?? null);
     this.fadeKey = JSON.stringify(shared(FADE_KEY) ?? null);
-    if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    // ((GR1) A preset's Dead boxes too: the top bar's whole-space button with it, follow taking the first comet shown.)
+    const deadKey = JSON.stringify(shared(DEAD) ?? null), dead = deadKey !== this.deadKey;
+    this.deadKey = deadKey;
+    if (this.pic) { if (dead) this.canvas?.reaim?.(); this.relayout(); this.refresh(dead ? { top: true, map: true, insp: true, hint: true } : { map: true, insp: true, hint: true }, cx); }
     this.lookPart.set_props({ key: this.pk });
   }
   // (TR1) The see-throughs as shared now (comet.see.nodes, comet.see.panels; a bad value 0): whether they changed.
@@ -1606,6 +1615,8 @@ export class Monitor {
       if (sn !== this.see.nodes) setShared(SEE_NODES, sn);
       if (sp !== this.see.panels) setShared(SEE_PANELS, sp);
       if (seen) { this.seeTake(); this.seeShown(cx); }
+      // ((GR1) Its Dead boxes, written only on a change.)
+      if (deadOf(p.dead) !== deadOf(shared(DEAD))) setShared(DEAD, deadOf(p.dead));
       this.lookShown(cx);
     };
     if (!cmds.length || checking()) { local(cx); return; }
@@ -1630,6 +1641,8 @@ export class Monitor {
     if (it.try) return { text: `${TRY_WORDS[it.try].title}: ${TRY_WORDS[it.try].about}`, click: flip };
     if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
     if (it.kind === "choice" && it.width) { const vs = it.options.map(o => o[0]); return { text: `${WIDTH_ROW.title}: ${WIDTH_ROW.about}`, click: vs[(vs.indexOf(it.value) + 1) % vs.length] }; }
+    // ((GR1) Dead boxes: as the whole-space button says it.)
+    if (it.id === "dead") return { text: this.filters.hint({ kind: "whole" }).text, click: it.value === "gray" ? "dead boxes go" : "dead boxes gray" };
     if (it.kind === "choice") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: it.value === "lines" ? "dots" : "lines" };
     if (it.kind === "steps" && it.see === "nodes") return { text: `Nodes see-through ${it.value}: how much of the dot grid and the stars shows through the boxes' and folders' fills (0%: solid; their names, icons and meters stay solid)` };
     if (it.kind === "steps" && it.see) return { text: `Panels see-through ${it.value}: how much of the map shows through the Inspector, the bars, the corner controls and the menus (0%: solid; their words and icons stay solid)` };
@@ -1964,6 +1977,10 @@ export class Monitor {
     // ((TR1) See-through changed (the settings window, another copy): taken now, so what this render draws has it; the
     // parts drawn again right after it.)
     if (this.seeTake()) cx.timer.after(0, cx => this.seeShown(cx));
+    // ((GR1) Dead boxes changed elsewhere (another copy's whole-space button, Settings › Map, the Look menu): the map laid out again with the
+    // whole space or the touched view, the whole-space button and the hint line with it; follow takes the first comet shown.)
+    const deadKey = JSON.stringify(shared(DEAD) ?? null);
+    if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
     if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas.reaim(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }

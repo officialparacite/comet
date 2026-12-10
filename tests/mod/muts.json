@@ -80,8 +80,8 @@
  [
   "a folded field's rows each a path (replanted A2a)",
   "draw.js",
-  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);\n    out.push(window.paint_path(p.build(), FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));",
-  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, gap]).move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z).build(), FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));"
+  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);\n    out.push(window.paint_path(p.build(), f.gray ? DEAD_DOT : FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));",
+  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, gap]).move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z).build(), f.gray ? DEAD_DOT : FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));"
  ],
  [
   "lit cells not drawn",
