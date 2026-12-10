@@ -11,6 +11,7 @@ import {
   TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, mix, alpha, num,
 } from "./look.js";
 import { shown } from "./words.js";
+import { touchOrder } from "./layout.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN } from "./comets.js";
 
 export const NAME = 13 * U;
@@ -78,6 +79,8 @@ const nameTop = (y, at, strip, s, V) => s <= NAME * V.z + 1e-9 ? (y + at) * V.z 
 // (V.small) their icons, counts and badges. Worked out once a layout, zoom and region: the world and the circles
 // parts both read it, and neither depends on the pick (the picked comet's name always shows, over the rest).
 const FIT_CHARS = 8, LABEL_PAD = 3, LCELL = 96;
+// (U1) How many files' names run on past their boxes at the most (far out: the most recently touched).
+export const FAR_NAMES = 40;
 // A comet's name pill at zoom Z, in the layer's px ({x, y, w, h} and its scale ps): where comets.js placed it
 // beside its head, at the head's zoom, or far out at its own 100% size (its count chips' 10 px text at 9 at the least),
 // kept inside layout L's map as comets.js placed it.
@@ -114,10 +117,29 @@ function spots() {
       if (free) each(q, k => { (cells.get(k) ?? cells.set(k, []).get(k)).push(q); });
       return free;
     },
+    // (U1) R kept clear of the names placed after it, whatever it covers itself (a comet's head).
+    block(r) { each(r, k => { (cells.get(k) ?? cells.set(k, []).get(k)).push(r); }); },
+    // (U1) R as wide as it can be up to its width, but no narrower than LEAST, without covering what's placed: its
+    // width placed (with LABEL_PAD round it), or 0 where even LEAST would cover something.
+    widest(r, least) {
+      const x0 = r.x - LABEL_PAD, y0 = r.y - LABEL_PAD, x1 = r.x + r.w + LABEL_PAD, y1 = r.y + r.h + LABEL_PAD;
+      let w = r.w;
+      for (let cx = Math.floor(x0 / LCELL), ex = Math.floor(x1 / LCELL); cx <= ex; cx++) for (let cy = Math.floor(y0 / LCELL), ey = Math.floor(y1 / LCELL); cy <= ey; cy++) {
+        const list = cells.get(cx * 65536 + cy);
+        if (list) for (const o of list) if (x0 < o.x + o.w && o.x < x1 && y0 < o.y + o.h && o.y < y1) {
+          const ww = o.x - r.x - LABEL_PAD;
+          if (o.x <= r.x || ww < least - 1e-9) return 0;
+          if (ww < w) w = ww;
+        }
+      }
+      const p = { x: x0, y: y0, w: w + 2 * LABEL_PAD, h: r.h + 2 * LABEL_PAD };
+      each(p, k => { (cells.get(k) ?? cells.set(k, []).get(k)).push(p); });
+      return w;
+    },
   };
 }
 let LABELS = null;
-/** The names a draw of layout L at view V shows: {pills: Map(circle id -> pillAt), frame, band: {s} or null,
+/** The names a draw of layout L at view V shows: {pills: Map(circle id -> pillAt), frame, band: {s, x, y, w, h} or null,
  *  titles: Map(folder id -> {s, x, y, room}), names: Map(box id -> {s, room}); places in the layer's px. */
 export function labelsOf(L, V) {
   const z = V.z, r = V.region, key = r ? `${z}|${r.x0}|${r.y0}|${r.x1}|${r.y1}|${V.small}|${V.names}` : `${z}|all|${V.small}|${V.names}`;
@@ -127,16 +149,20 @@ export function labelsOf(L, V) {
   const rank = c => (c.dim ? 2 : c.running ? 0 : 1) * 1000 + (c.gen ?? 1);
   const comets = L.circles.filter(c => c.name && c.tag !== false && circleIn(c, V)).sort((a, b) => rank(a) - rank(b));
   for (const c of comets) { const p = pillAt(c, z, L); if (S.put(p)) out.pills.set(c.id, p); }
+  // (U1) The comets' heads as drawn (a core 8 px across at the least: headQ): no folder's or file's name covers one.
+  for (const c of L.circles) if (circleIn(c, V)) { const r = (c.r ?? 8 * U) * headQ(c.r ?? 8 * U, V.k); S.block({ x: c.x * z - r, y: c.y * z - r, w: 2 * r, h: 2 * r }); }
   // The project's folder (its path's width at the most: home() shortens it), then "outside".
   const f = L.frame;
   if (f && inR(V, f.x, f.y, f.w, FRAME_TITLE)) {
     const room = (f.w - 2 * FRAME_IN) * z, text = shown(f.title);
-    if (fits(text, s, room) && S.put({ x: (f.x + FRAME_IN) * z, y: nameTop(f.y, 14 * U, FRAME_TITLE, s, V), w: Math.min(room, textW(text, s)), h: s * 1.25 })) out.frame = { s };
+    const r = { x: (f.x + FRAME_IN) * z, y: nameTop(f.y, 14 * U, FRAME_TITLE, s, V), w: Math.min(room, textW(text, s)), h: s * 1.25 };
+    if (fits(text, s, room) && S.put(r)) out.frame = { s, ...r };
   }
   const b = L.band;
   if (b && inR(V, b.x, b.y, b.w, b.h)) {
     const w = textW("outside", s) + (V.small ? (26 * U + 10 * U) * z + textW(num(b.hidden), 12 * U * z) : 0);
-    if (w <= (b.w - 2 * FRAME_IN) * z && S.put({ x: (b.x + FRAME_IN) * z, y: b.y * z + nameTop(0, 10 * U, BAND_TITLE, s, V), w, h: s * 1.25 })) out.band = { s };
+    const r = { x: (b.x + FRAME_IN) * z, y: b.y * z + nameTop(0, 10 * U, BAND_TITLE, s, V), w, h: s * 1.25 };
+    if (w <= (b.w - 2 * FRAME_IN) * z && S.put(r)) out.band = { s, ...r };
   }
   // Folders: the shallower first, then the bigger.
   const cards = L.cards.filter(c => inR(V, c.x, c.y, c.w, c.h)).sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0) || b.w * b.h - a.w * a.h);
@@ -144,22 +170,29 @@ export function labelsOf(L, V) {
     const folded = c.kind === "folded", chev = folded && V.names, badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? "+" : ""}` : null;
     const bw = badge ? textW(badge, 11 * U) + 14 * U : 0, icon = c.did && DID_ICON[c.did] && V.small;
     const x = (c.x + PAD + (chev ? 16 * U : 0)) * z, room = (c.w - 2 * PAD - (chev ? 16 * U : 0) - (bw ? bw + 8 * U : 0) - (icon ? ICON_S + 6 * U : 0)) * z;
-    const tw = letters(c.name) * s * 0.6;
-    if (!(room >= Math.min(tw, FIT_CHARS * s * 0.6) - 1e-9)) continue;
-    const y = nameTop(c.y, 12 * U, TITLE, s, V);
-    if (S.put({ x, y, w: Math.min(room, tw), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });
+    const tw = letters(c.name) * s * 0.6, least = Math.min(tw, FIT_CHARS * s * 0.6), y = nameTop(c.y, 12 * U, TITLE, s, V);
+    // (U1) Where its strip is too short for it, it runs on past the folder's right edge.
+    const w = S.widest({ x, y, w: room >= least - 1e-9 ? Math.min(room, tw) : Math.min(tw, L.w * z - x), h: s * 1.25 }, least);
+    if (w > 0) out.titles.set(c.id, { s, x, y, room: w });
   }
-  // Files: in their boxes (the name's top 14 px in, its line inside the box), the most recently touched first.
-  const files = [];
-  for (const list of [L.boxes, L.oboxes]) for (const x of list) {
+  // Files: the most recently touched first, the name's top 14 px in; in its box where the box holds FIT_CHARS letters of it
+  // (or the whole) and its line, else (U1: the owner, "when I zoom out the names dissapear on files/folders") running on
+  // past the box into the map, FAR_NAMES of those at the most; in both cut with "…" where the whole would cover a name,
+  // a pill or a head, to FIT_CHARS letters at the least. ROOM: the width drawn. (In the layout's touch order, worked out
+  // once a picture: layout.js touchOrder.)
+  let far = 0;
+  for (const x of L.byTouch ?? (L.byTouch = touchOrder(L))) {
     if (!inR(V, x.x, x.y, x.w, x.h)) continue;
-    const icon = DID_ICON[x.did] && V.small, room = (x.w - 28 * U - (icon ? ICON_S + 6 * U : 0)) * z;
-    if (room < 3 * s * 0.6 || (x.h - 14 * U) * z < s * 1.25) continue;
-    const tw = letters(x.name) * s * 0.6;
-    if (room >= Math.min(tw, FIT_CHARS * s * 0.6) - 1e-9) files.push({ x, room, w: Math.min(room, tw) });
+    const icon = DID_ICON[x.did] && V.small, room = (x.w - 28 * U - (icon ? ICON_S + 6 * U : 0)) * z, low3 = room < 3 * s * 0.6 || (x.h - 14 * U) * z < s * 1.25;
+    if (low3 && far >= FAR_NAMES) continue;
+    const tw = letters(x.name) * s * 0.6, least = Math.min(tw, FIT_CHARS * s * 0.6), inside = !low3 && room >= least - 1e-9;
+    if (!inside && far >= FAR_NAMES) continue;
+    // (Never past the map's edge: the canvas clips it there.)
+    const nx = (x.x + 14 * U) * z, ny = (x.y + 14 * U) * z;
+    if (!inside && ny + s * 1.25 > L.h * z) continue;
+    const w = S.widest({ x: nx, y: ny, w: inside ? Math.min(room, tw) : Math.min(tw, L.w * z - nx), h: s * 1.25 }, least);
+    if (w > 0) { out.names.set(x.id, { s, room: w }); if (!inside) far++; }
   }
-  files.sort((a, b) => (b.x.s ?? 0) - (a.x.s ?? 0));
-  for (const { x, room, w } of files) if (S.put({ x: (x.x + 14 * U) * z, y: (x.y + 14 * U) * z, w, h: s * 1.25 })) out.names.set(x.id, { s, room });
   LABELS = { L, key, out };
   return out;
 }

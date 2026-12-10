@@ -2072,10 +2072,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const READ = w.mod.look.READ, rs = Math.max(NAME * z, READ), lab = w.mod.draw.labelsOf(L, cv.view());
     const spots = new Set([...L.boxes, ...L.oboxes].map(b => key3((b.x + 14 * U) * z, (b.y + 14 * U) * z)));
     const names = world_.filter(n => has(n, "text_size") && near(opv(n, "text_size"), rs, 1e-9) && spots.has(key3(opv(n, "left"), opv(n, "top"))));
-    // (A file's name where its box holds it, whole or 8 letters of it, at READ px at the least.)
-    const fitsIn = b => { const room = (b.w - 28 * U - (w.mod.look.DID_ICON[b.did] && 11 * U * z >= 9 ? 12 * U + 6 * U : 0)) * z;
-      return room >= Math.min(textOf12(w.mod.words.shown(b.name)) / 12 * rs, 8 * rs * 0.6) - 1e-9 && (b.h - 14 * U) * z >= rs * 1.25; };
-    is("file names", names.length > 0, [...L.boxes, ...L.oboxes].some(fitsIn));
+    // (A file's name whole or 8 letters of it, at READ px at the least; (U1) at every zoom: where its box doesn't hold
+    // it, it runs on past the box.)
+    assert(names.length > 0, `${z}: file names`);
     assert(names.length === lab.names.size && names.every(n => near(opv(n, "text_size"), rs, 1e-9)), `${z}: files' names at ${rs} px, as placed`);
     // (A name drawn whole, or 8 letters of it at the least with its …: never cut to a stub.)
     const whole8 = (n, full) => [...text(n)].length >= Math.min([...full].length, 8);
@@ -2090,9 +2089,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert(tags.length > 0 && tags.length === lab.pills.size, `${z}: comets' names at every zoom (${tags.length} of ${L.circles.length})`);
     const pillText = tags.flatMap(n => sub(n)).filter(n => has(n, "text_size") && !String(S.idOf(n) ?? "").includes(":"));
     assert(pillText.length && pillText.every(n => opv(n, "text_size") >= READ - 1e-9), `${z}: comets' names never under ${READ} px`);
-    // (No name covers another: the pills, the titles and the files' names as placed.)
-    const rects = [...lab.pills.values(), ...[...lab.titles.values()].map(t => ({ x: t.x, y: t.y, w: Math.min(t.room, 3 * t.s * 0.6), h: t.s * 1.25 })),
-      ...[...lab.names].map(([id, n]) => { const b = L.boxes.find(x => x.id === id) ?? L.oboxes.find(x => x.id === id); return { x: (b.x + 14 * U) * z, y: (b.y + 14 * U) * z, w: Math.min(n.room, 3 * n.s * 0.6), h: n.s * 1.25 }; })];
+    // (No name covers another: the pills, the titles and the files' names as placed, (U1) as wide as drawn.)
+    const rects = [...lab.pills.values(), ...[...lab.titles.values()].map(t => ({ x: t.x, y: t.y, w: t.room, h: t.s * 1.25 })),
+      ...[...lab.names].map(([id, n]) => { const b = L.boxes.find(x => x.id === id) ?? L.oboxes.find(x => x.id === id); return { x: (b.x + 14 * U) * z, y: (b.y + 14 * U) * z, w: n.room, h: n.s * 1.25 }; })];
     for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
       const a = rects[i], b = rects[j];
       assert(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), `${z}: two names overlap (${JSON.stringify([a, b])})`);
@@ -3087,7 +3086,10 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
       const placed = w.mod.draw.labelsOf(L, cv.view()).names;
       for (const b of [...L.boxes, ...L.oboxes].filter(b => drawn.has(b.id) && placed.has(b.id))) {
         const n = t.all.find(x => has(x, "text_size") && near(opv(x, "text_size"), Math.max(13 * U * Z, 12), 1e-9) && near(opv(x, "left"), (b.x + 14 * U) * Z) && near(opv(x, "top"), (b.y + 14 * U) * Z));
-        assert(n && [...text(n)].length * opv(n, "text_size") * 0.6 <= (b.w - 28 * U) * Z + 0.01, `${at}: ${b.path}'s name fits its box`);
+        // ((U1) A box that doesn't hold FIT_CHARS letters of its name or its line: the name runs on past it.)
+        const ts = opv(n ?? {}, "text_size") ?? 0, room = (b.w - 28 * U - (w.mod.look.DID_ICON[b.did] && cv.view().small ? 12 * U + 6 * U : 0)) * Z;
+        const holds = room >= Math.min([...w.mod.words.shown(b.name)].length, 8) * ts * 0.6 - 1e-9 && (b.h - 14 * U) * Z >= ts * 1.25;
+        assert(n && (!holds || [...text(n)].length * ts * 0.6 <= (b.w - 28 * U) * Z + 0.01), `${at}: ${b.path}'s name fits its box`);
       }
       // The control: its parts' widths, its gaps and its padding, inside the canvas with its margin.
       const ctl = w.byId("map-zoom", t);
@@ -8612,6 +8614,79 @@ const U1 = {};
   const np = check(pm, p, pm.pic.procs.find(q => q.id === row.id), "pane");
   noErrors(p);
   pass(`(U1) a row's hover names what its process touched: pills as the hover pill's (the box's full name, 12 px at the least), ${n1} at the fit, ${far} far out, ${nb} of 60 (30 at most), ${np} in a pane left of its Inspector; the most recently touched first, none covering another, inside the map's part on screen; leaving the row takes them away`);
+}
+
+// ---- (U1) names when zoomed out (the owner: "when I zoom out the names dissapear on files/folders"): a folder's title or a
+// ---- file's name the box doesn't hold runs on past it into the map, or is cut with "…" to 8 letters at the least; it
+// ---- gives way only where it would cover another name, a comet's pill or a head (pills first, then folders' titles,
+// ---- then files' names, the most recently touched first), 12 px on screen at the least ----
+{
+  const PAD = 3, pad = r => ({ x: r.x - PAD, y: r.y - PAD, w: r.w + 2 * PAD, h: r.h + 2 * PAD });
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const said = {};
+  for (const [name, pic] of [["families", FAM], ["big", big()]]) {
+    const w = await world({ pics: [pic], claim: true }), m = w.monitor(), cv = m.canvas, L = m.L, D = w.mod.draw, shownOf = w.mod.words.shown;
+    let spilled = 0, titlesOut = 0;
+    for (const z0 of [0.06, 0.1, 0.16, 0.25, 0.4, 0.6, 1]) {
+      await setView(w, { x: 0, y: 0, z: z0 });
+      // (The canvas keeps its least zoom.)
+      const V = cv.view(), z = V.z, lab = D.labelsOf(L, V), t = w.tree(), world_ = sub(w.byId("map-content", t));
+      const heads = L.circles.filter(c => w.byId(`core:${c.id}`, t)).map(c => { const r = (c.r ?? 8 * U) * D.headQ(c.r ?? 8 * U, V.k); return { x: c.x * z - r, y: c.y * z - r, w: 2 * r, h: 2 * r, head: c.id }; });
+      const boxes = new Map([...L.boxes, ...L.oboxes].map(b => [b.id, b]));
+      const fileR = (b, n) => ({ x: (b.x + 14 * U) * z, y: (b.y + 14 * U) * z, w: n.room, h: n.s * 1.25 });
+      const placed = [...[...lab.pills.values()].map(p => ({ ...p, pill: 1 })), ...[lab.frame, lab.band].filter(Boolean).map(r => ({ ...r, title: "frame" })), ...[...lab.titles].map(([id, T]) => ({ x: T.x, y: T.y, w: T.room, h: T.s * 1.25, title: id })),
+        ...[...lab.names].map(([id, n]) => ({ ...fileR(boxes.get(id), n), file: id }))];
+      // (No name covers another, a pill or a head: as wide as drawn; none past the map's edges.)
+      for (const p of placed) assert(p.x >= -1e-6 && p.y >= -1e-6 && p.x + p.w <= L.w * z + 1e-6 && p.y + p.h <= L.h * z + 1e-6, `${name} at ${z}: ${p.file ?? p.title ?? "a pill"} inside the map`);
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) assert(!overlap(placed[i], placed[j]), `${name} at ${z}: two names overlap (${JSON.stringify([placed[i], placed[j]])})`);
+        if (!placed[i].pill) for (const h of heads) assert(!overlap(placed[i], h), `${name} at ${z}: ${placed[i].file ?? placed[i].title}'s name covers ${h.head}'s head`);
+      }
+      // (Drawn as placed: whole, or 8 letters at the least with its …, 12 px at the least.)
+      for (const [id, n] of lab.names) {
+        const b = boxes.get(id), el = world_.find(x => has(x, "text_size") && near(opv(x, "left"), (b.x + 14 * U) * z, 1e-9) && near(opv(x, "top"), (b.y + 14 * U) * z, 1e-9));
+        const full = shownOf(b.name), tx = el ? text(el) : "";
+        assert(el && near(opv(el, "w"), n.room, 1e-9) && opv(el, "text_size") >= 12 - 1e-9, `${name} at ${z}: ${b.path}'s name drawn ${n.room} wide at 12 px at the least`);
+        assert(tx === full || (tx.endsWith("\u2026") && [...tx].length >= Math.min([...full].length, 8)), `${name} at ${z}: ${b.path}'s name whole or 8 letters (${tx})`);
+        const room = (b.w - 28 * U - (w.mod.look.DID_ICON[b.did] && V.small ? 12 * U + 6 * U : 0)) * z;
+        if (n.room > room + 1e-6) spilled++;
+        // (Where the box holds it, it stays in the box, as before.)
+        if (room >= [...full].length * n.s * 0.6 && (b.h - 14 * U) * z >= n.s * 1.25) assert(n.room <= room + 1e-6, `${name} at ${z}: ${b.path}'s name in its box`);
+      }
+      for (const [id, T] of lab.titles) {
+        const c = L.cards.find(x => x.id === id), el = world_.find(x => opv(x, "font_weight") === 700 && near(opv(x, "left"), T.x, 1e-9) && near(opv(x, "top"), T.y, 1e-9));
+        assert(el && near(opv(el, "w"), T.room, 1e-9) && opv(el, "text_size") >= 12 - 1e-9, `${name} at ${z}: ${c.path}'s title drawn ${T.room} wide`);
+        if (T.room > (c.w - 2 * w.mod.look.PAD) * z + 1e-6) titlesOut++;
+      }
+      // (A file left out would cover what was placed before it: a pill, a head, a title, or a file touched as recently or more;
+      // or it would run on past its box and FAR_NAMES did already.)
+      const before = x => placed.filter(p => !p.file || (boxes.get(p.file).s ?? 0) >= (x.s ?? 0));
+      const holds = (b, s) => { const room = (b.w - 28 * U - (w.mod.look.DID_ICON[b.did] && V.small ? 12 * U + 6 * U : 0)) * z;
+        return room >= Math.min([...shownOf(b.name)].length, 8) * s * 0.6 - 1e-9 && (b.h - 14 * U) * z >= s * 1.25; };
+      const runsOn = [...lab.names].filter(([id, n]) => !holds(boxes.get(id), n.s)).length;
+      // (40 at the most: far out, the most recently touched.)
+      assert(runsOn <= 40, `${name} at ${z}: 40 names running on past their boxes at the most (${runsOn})`);
+      for (const b of boxes.values()) {
+        if (lab.names.has(b.id) || runsOn >= 40 && !holds(b, Math.max(13 * U * z, 12))) continue;
+        const s = Math.max(13 * U * z, 12), full = shownOf(b.name), least = { x: (b.x + 14 * U) * z, y: (b.y + 14 * U) * z, w: Math.min([...full].length, 8) * s * 0.6, h: s * 1.25 };
+        const r = V.region;
+        if (r && !(b.x + b.w >= r.x0 && b.x <= r.x1 && b.y + b.h >= r.y0 && b.y <= r.y1)) continue;
+        // (Running on, never past the map's edges.)
+        if (!holds(b, s) && (least.y + least.h > L.h * z || least.x + least.w > L.w * z)) continue;
+        assert([...before(b), ...heads].some(p => overlap(pad(least), p.head ? p : pad(p))), `${name} at ${z}: ${b.path} left out though nothing was in its way`);
+      }
+      said[`${name}@${z}`] = lab.names.size;
+    }
+    assert(spilled > 0, `${name}: names running on past their boxes far out (${spilled})`);
+    if (name === "big") {
+      // (A folder's title its strip doesn't hold runs on past the folder: laid out 1,400 wide, far out.)
+      const L2 = w.mod.layout.layout(pic, { width: 1400, now: pic.at, nest: 3, strip: true, stripW: 1400 }), z = 0.06, lab = D.labelsOf(L2, w.mod.canvas.detail(z));
+      for (const [id, T] of lab.titles) { const c = L2.cards.find(x => x.id === id); if (T.room > (c.w - 2 * w.mod.look.PAD) * z + 1e-6) titlesOut++; }
+      assert(titlesOut > 0, `${name}: folders' titles running on past their folders far out (${titlesOut})`);
+    }
+    noErrors(w);
+  }
+  pass(`(U1) names when zoomed out: a name its box doesn't hold runs on past it or is cut to 8 letters at the least, giving way only to names, pills and heads placed before it (the most recently touched files first); files' names drawn: ${Object.entries(said).map(([k, v]) => `${v} ${k}`).join(", ")}`);
 }
 
 console.log(`\n${passed} sections passed`);

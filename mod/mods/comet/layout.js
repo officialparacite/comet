@@ -618,5 +618,18 @@ export function layout(pic, o = {}) {
     if (steps.length || ties.length) L.trails.push({ id: c.id, color: c.color, steps, older, ties, olderTies });
   }
   // ---- the comets: the folded tree, sizes by generation, tails, launch arcs, names beside heads (comets.js).
-  return lay(L, pic, o.visible ?? null);
+  lay(L, pic, o.visible ?? null);
+  L.byTouch = touchOrder(L);
+  return L;
+}
+// (U1) The map's boxes, the most recently touched first, as a sort by the touch's brightness keeps them (ties in the
+// layout's order): the order the map's names are placed in (draw.js labelsOf). Worked out once a picture, here and
+// not in the map's draw, by a native sort of keys: on f2000 the names' places took a millisecond more of a new
+// picture's render in Herdr's engine with a sort of 2,000 boxes in it.
+export function touchOrder(L) {
+  const all = [...L.boxes, ...L.oboxes], keys = new Float64Array(all.length), out = new Array(all.length);
+  for (let i = 0; i < all.length; i++) keys[i] = Math.floor((1 - Math.max(0, Math.min(1, all[i].s ?? 0))) * 2147483648) * 2097152 + i;
+  keys.sort();
+  for (let k = 0; k < keys.length; k++) out[k] = all[keys[k] % 2097152];
+  return out;
 }

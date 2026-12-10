@@ -62,14 +62,14 @@
  [
   "R10 (R15c) the files' names measured narrower than textW (0.5 a letter)",
   "draw.js",
-  "    const tw = letters(x.name) * s * 0.6;",
-  "    const tw = letters(x.name) * s * 0.5;"
+  "    const tw = letters(x.name) * s * 0.6, least = Math.min(tw, FIT_CHARS * s * 0.6), inside = !low3 && room >= least - 1e-9;",
+  "    const tw = letters(x.name) * s * 0.5, least = Math.min(tw, FIT_CHARS * s * 0.6), inside = !low3 && room >= least - 1e-9;"
  ],
  [
   "R11 (R15c) the folders' titles measured at 100% size, not the zoom's",
   "draw.js",
-  "    const tw = letters(c.name) * s * 0.6;",
-  "    const tw = letters(c.name) * NAME * 0.6;"
+  "    const tw = letters(c.name) * s * 0.6, least = Math.min(tw, FIT_CHARS * s * 0.6), y = nameTop(c.y, 12 * U, TITLE, s, V);",
+  "    const tw = letters(c.name) * NAME * 0.6, least = Math.min(tw, FIT_CHARS * s * 0.6), y = nameTop(c.y, 12 * U, TITLE, s, V);"
  ],
  [
   "R12 (R15c) a name's letters counted in UTF-16 units (not as drawn: shown()'s letters)",

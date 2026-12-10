@@ -154,5 +154,53 @@
   "main.js",
   "x1: pane ? cv.w - (this.paneInsp() ? Math.min(cv.w, this.paneInspW()) : 0) : ox + cv.w",
   "x1: pane ? cv.w : ox + cv.w"
+ ],
+ [
+  "U27 (A) a name its box doesn't hold never runs on past it",
+  "draw.js",
+  "    if (!inside && far >= FAR_NAMES) continue;",
+  "    if (!inside) continue;"
+ ],
+ [
+  "U28 (A) names cover comets' heads",
+  "draw.js",
+  "S.block({ x: c.x * z - r, y: c.y * z - r, w: 2 * r, h: 2 * r });",
+  ""
+ ],
+ [
+  "U29 (A) no cap on the names running on",
+  "draw.js",
+  "export const FAR_NAMES = 40;",
+  "export const FAR_NAMES = 4000;"
+ ],
+ [
+  "U30 (A) a name runs on past the map's bottom",
+  "draw.js",
+  "    if (!inside && ny + s * 1.25 > L.h * z) continue;",
+  ""
+ ],
+ [
+  "U31 (A) a folder's title never runs on past it",
+  "draw.js",
+  "Math.min(room, tw) : Math.min(tw, L.w * z - x), h: s * 1.25 }, least);",
+  "Math.min(room, tw) : 0, h: s * 1.25 }, least);"
+ ],
+ [
+  "U32 (A) a name whole or not at all (never cut to what's free)",
+  "draw.js",
+  "          if (ww < w) w = ww;",
+  "          if (ww < w) return 0;"
+ ],
+ [
+  "U33 (A) the names placed oldest first",
+  "layout.js",
+  "keys[i] = Math.floor((1 - Math.max(0, Math.min(1, all[i].s ?? 0))) * 2147483648)",
+  "keys[i] = Math.floor(Math.max(0, Math.min(1, all[i].s ?? 0)) * 2147483648)"
+ ],
+ [
+  "U34 (A) a name runs on past the map's right edge",
+  "draw.js",
+  "Math.min(tw, L.w * z - nx), h: s * 1.25 }, least);",
+  "tw, h: s * 1.25 }, least);"
  ]
 ]
