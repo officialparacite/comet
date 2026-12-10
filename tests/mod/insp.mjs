@@ -39,6 +39,8 @@ function treeOf(L, pic, o = {}) {
   L.rows = rows; L.row = row; L.rowOf = rowOf;
   L.prism = { x: TX - 80, y: TOP, w: 34, h: Math.max(30, y - TOP), inp: { x: TX - 80, y: TOP + (y - TOP) / 2 } };
   L.pillar = { x: TX + TW + 60, y: TOP, w: 34, h: Math.max(30, y - TOP), out: { x: TX + TW + 94, y: TOP + (y - TOP) / 2 } };
+  // (The map's bounds: the tree's, as FT's layout gives them for Fit.)
+  L.w = L.pillar.x + L.pillar.w + 20; L.h = y + 20;
   return L;
 }
 // A world in tree mode: every layout the canvas makes goes through treeOf (O: its options), the rows findable by id (FT's
@@ -341,6 +343,40 @@ const FM = (await loadMod()).files;
     noErrors(w);
   }
   pass(`(FI) both Inspectors' text at ${K} of before in both modes (rows' names, times and places, the head's title, a picked comet's command and cards, the files Inspector's rows), the rows a little shorter (${Dm.INSP_ROW / U} design px a row, a fixed step apart)`);
+}
+
+// ---- (FI) Fit in tree mode holds both Inspectors on the grid (and the view kept on the map counts them) ----------------
+{
+  const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), cv = m.canvas;
+  const G = m.gridAt();
+  assert(G && G.more?.length === 1, "on the grid: the process Inspector, the files Inspector with it");
+  const v = cv.fitIn(m.L);
+  await setView(w, v);
+  const P = m.panelAt(), F0 = m.filesAt(), inView = r => r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= cv.w + 0.5 && r.y + r.h <= cv.h + 0.5;
+  assert(inView(P) && inView(F0), `Fit holds both on screen (${JSON.stringify(P)}, ${JSON.stringify(F0)} in ${cv.w} x ${cv.h})`);
+  assert(!w.byId("files-chip") && !w.byId("insp-chip"), "no chips after Fit");
+  // The process Inspector pinned: the files Inspector alone on the grid; both pinned: none.
+  S.call(w.root, "event", cx => m.pinInsp(cx));
+  await w.frame();
+  const G2 = m.gridAt();
+  assert(m.pinned() && G2 && G2.more.length === 0 && near(G2.w, m.filesAt().w, 1e-6), "the process Inspector pinned: the files Inspector alone on the grid");
+  S.call(w.root, "event", cx => m.pinFiles(cx));
+  await w.frame();
+  assert.equal(m.gridAt(), null, "both pinned: nothing on the grid");
+  noErrors(w);
+  // Boxes mode: as before (no more).
+  const b = await world({ pics: [BUSY], pin: false });
+  assert.deepEqual(b.monitor().gridAt().more, [], "boxes mode: the process Inspector alone");
+  // A short tree in a narrower window: the map alone would fit at 100%, the files Inspector then past the right edge.
+  {
+    const keep = new Set([...BUSY.files, ...BUSY.outside].filter(e => !e.folder || e.folded).slice(0, 5).map(e => e.path));
+    const nw = await treeWorld({ pics: [BUSY], pin: false, size: [1200, 900] }, { dead: [...BUSY.files, ...BUSY.outside].map(e => e.path).filter(p => !keep.has(p)) }), nm = nw.monitor(), ncv = nm.canvas;
+    await setView(nw, ncv.fitIn(nm.L));
+    const nP = nm.panelAt(), nF = nm.filesAt(), nIn = r => r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= ncv.w + 0.5 && r.y + r.h <= ncv.h + 0.5;
+    assert(nIn(nP) && nIn(nF) && ncv.v.z < 1, `a short tree in a narrow window: Fit zooms out to hold both (${ncv.v.z.toFixed(3)}; ${JSON.stringify(nF)} in ${ncv.w} x ${ncv.h})`);
+    noErrors(nw);
+  }
+  pass("(FI) Fit in tree mode holds both Inspectors on screen (the files Inspector counted with the process Inspector, or alone while that one is pinned; none while both are); boxes mode as before");
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

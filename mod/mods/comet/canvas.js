@@ -141,9 +141,16 @@ export function fitView(L, w, h) {
 // zoom): the most zoom (100% at the most, the least zoom's floor at the least) at which the map and it fit the W x H canvas
 // with Fit's margin and the control's room, both in the middle of that room. (Its size counted no bigger than the room;
 // where no zoom from the least's floor holds both, as a tall one placed below the map's top: the map alone, fitView's.)
-export function fitWith(L, w, h, g, pw0, ph0) {
+// ((FI) MORE: other nodes on the grid held with it, each {g, w, h} as it (in tree mode the files Inspector).)
+export function fitWith(L, w, h, g, pw0, ph0, more = []) {
   const W = Math.max(1, w - 2 * FIT_IN), H = Math.max(1, h - 2 * FIT_IN - CTRL_H), pw = Math.min(pw0, W), ph = Math.min(ph0, H);
-  const box = z => ({ x0: Math.min(0, g.x), x1: Math.max(L.w, g.x + pw / z), y0: Math.min(0, g.y), y1: Math.max(L.h, g.y + ph / z) });
+  const ms = (more ?? []).map(b => ({ g: b.g, w: Math.min(b.w, W), h: Math.min(b.h, H) }));
+  // ((FI) G.rx: its right edge's place when it's held by that edge (tree mode's process Inspector at first): its left
+  // edge then moves with the zoom.)
+  const gx = z => Number.isFinite(g.rx) ? g.rx - pw / z : g.x;
+  const box = z => { const b = { x0: Math.min(0, gx(z)), x1: Math.max(L.w, gx(z) + pw / z), y0: Math.min(0, g.y), y1: Math.max(L.h, g.y + ph / z) };
+    for (const m of ms) { b.x0 = Math.min(b.x0, m.g.x); b.x1 = Math.max(b.x1, m.g.x + m.w / z); b.y0 = Math.min(b.y0, m.g.y); b.y1 = Math.max(b.y1, m.g.y + m.h / z); }
+    return b; };
   const fits = z => { const b = box(z); return (b.x1 - b.x0) * z <= W + 1e-6 && (b.y1 - b.y0) * z <= H + 1e-6; };
   let lo = Math.min(ZFLOOR, fitZ(L, w, h)), hi = 1;
   if (fits(hi)) lo = hi;
@@ -1013,11 +1020,14 @@ export class Canvas {
   // ((UX1) Beside one held for a comet row's rest too: main.js freeRect.)
   free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h); }
   seen() { return this.free().w; }
-  zLow(L, F = this.free()) { const G = L && this.m.gridAt?.(); return G ? Math.min(zMin(L, F.w, F.h), fitWith(L, F.w, F.h, G.g, G.w, G.h).z) : zMin(L, F.w, F.h); }
-  fitIn(L, F = this.free()) { const G = L && this.m.gridAt?.(); return fromFree(G ? fitWith(L, F.w, F.h, G.g, G.w, G.h) : fitView(L, F.w, F.h), F); }
+  zLow(L, F = this.free()) { const G = L && this.m.gridAt?.(); return G ? Math.min(zMin(L, F.w, F.h), fitWith(L, F.w, F.h, G.g, G.w, G.h, G.more).z) : zMin(L, F.w, F.h); }
+  fitIn(L, F = this.free()) { const G = L && this.m.gridAt?.(); return fromFree(G ? fitWith(L, F.w, F.h, G.g, G.w, G.h, G.more) : fitView(L, F.w, F.h), F); }
   keepIn(v, L, F = this.free()) {
     if (!L) return v;
-    const G = this.m.gridAt?.(), z = num(v.z, 1), B = G ? { x: G.g.x, y: G.g.y, w: G.w / z, h: G.h / z } : null;
+    const G = this.m.gridAt?.(), z = num(v.z, 1);
+    // ((FI) With the files Inspector on the grid too (G.more): the box round both.)
+    let B = G ? { x: G.g.x, y: G.g.y, w: G.w / z, h: G.h / z } : null;
+    for (const m of G?.more ?? []) { const x0 = Math.min(B.x, m.g.x), y0 = Math.min(B.y, m.g.y); B = { x: x0, y: y0, w: Math.max(B.x + B.w, m.g.x + m.w / z) - x0, h: Math.max(B.y + B.h, m.g.y + m.h / z) - y0 }; }
     return fromFree(clampView(intoFree(v, F), L, F.w, F.h, B), F);
   }
   // (IG1) The chip's click: the view glides (W1's glide; Slide the view off: jumps) just far enough that R, the

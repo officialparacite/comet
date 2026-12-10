@@ -298,5 +298,29 @@
   "files.js",
   "export const shortDigits = s => String(s ?? \"\").replace(/\\d{9,}/g, \"\\u2026\")",
   "export const shortDigits = s => String(s ?? \"\").replace(/\\d{99,}/g, \"\\u2026\")"
+ ],
+ [
+  "FI50 Fit ignores the files Inspector",
+  "canvas.js",
+  "  const ms = (more ?? []).map(b => ({ g: b.g, w: Math.min(b.w, W), h: Math.min(b.h, H) }));",
+  "  const ms = [];"
+ ],
+ [
+  "FI51 Fit takes the process Inspector's left edge as fixed",
+  "canvas.js",
+  "  const gx = z => Number.isFinite(g.rx) ? g.rx - pw / z : g.x;",
+  "  const gx = z => g.x;"
+ ],
+ [
+  "FI52 the files Inspector left out while the process Inspector is pinned",
+  "main.js",
+  "    if (this.pinned()) return fb ? { ...fb, more: [] } : null;",
+  "    if (this.pinned()) return null;"
+ ],
+ [
+  "FI53 the files Inspector not counted on the grid",
+  "main.js",
+  "    return { g, w: P.w, h: P.h, more: fb ? [fb] : [] };",
+  "    return { g, w: P.w, h: P.h, more: [] };"
  ]
 ]

@@ -92,8 +92,8 @@
  [
   "G15 Fit without its height",
   "canvas.js",
-  "y1: Math.max(L.h, g.y + ph / z) });",
-  "y1: L.h });"
+  "y1: Math.max(L.h, g.y + ph / z) };",
+  "y1: L.h };"
  ],
  [
   "G16 what's kept in view ignores it",

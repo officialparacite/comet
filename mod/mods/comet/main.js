@@ -1800,7 +1800,15 @@ export class Monitor {
     return { x: v.x + Math.max(0, (this.viewWH().w - r.w)) / v.z, y: v.y };
   }
   // (IG1) For the canvas (Fit, the least zoom, what's kept in view): on the grid, its place G and its size on screen.
-  gridAt() { if (this.pinned()) return null; const P = this.panelAt(); return { g: onGrid(P, this.canvas.v), w: P.w, h: P.h }; }
+  // ((FI) In tree mode the files Inspector on the grid too: more (or alone while the process Inspector is pinned).)
+  gridAt() {
+    const F = this.treeOn() && !this.filesPinned() ? this.filesAt() : null, fb = F ? { g: onGrid(F, this.canvas.v), w: F.w, h: F.h } : null;
+    if (this.pinned()) return fb ? { ...fb, more: [] } : null;
+    const P = this.panelAt(), g = onGrid(P, this.canvas.v), T = gridsOf(this.inspState())[this.gridKey()] ? null : this.treeBox();
+    // (At first in tree mode it's held by its right edge, GRID_GAP left of the tree: gridPlace.)
+    if (T) g.rx = T.x0 - GRID_GAP;
+    return { g, w: P.w, h: P.h, more: fb ? [fb] : [] };
+  }
   // (IG1) The free-part rule and the corner controls stepping aside: only from a pinned Inspector.
   pinRect() { return this.pinned() ? this.panelAt() : null; }
   // ((UX1) The free part beside it (canvas.js free): a pinned one's, or one held for a comet row's rest (heldAt); the corner
