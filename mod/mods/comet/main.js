@@ -229,6 +229,8 @@ export class Monitor {
     this.settingsAt = shared("comet.settings.at") ?? null;
     // The Try switches (shared comet.try): a change lays the map out again (render watches it).
     this.tryKey = JSON.stringify(shared("comet.try") ?? null);
+    // ((FD) The Trail fade (shared comet.fade, Settings › Map): a change lays the map out again too.)
+    this.fadeKey = JSON.stringify(shared("comet.fade") ?? null);
     if (checking()) return;
     cx.spawn(async cx => this.commands(cx));
     // (Only a copy that watches a space here asks comet-core anything: asksCore is set as its loop first starts.)
@@ -403,7 +405,7 @@ export class Monitor {
     // ((Merge 6) What the top bar draws of the filters, before: a picture can change it (the match count; since RX3 a
     // pass going on or done, or a pattern refused), and the bar is drawn again then.)
     const bar = JSON.stringify(this.filters.bar());
-    try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), tries: T, visible: this.filters.visible(pic, base, T) }); } catch (err) { this.pic = before; throw err; }
+    try { hues.take(pic, base, T); L = this.canvas.lay(pic, { width: this.mapW, now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: this.filters.visible(pic, base, T) }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
@@ -475,7 +477,7 @@ export class Monitor {
     const T = tries(shared("comet.try"));
     this.T = T;
     this.hues.take(this.pic, now, T);
-    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T, visible: V !== undefined ? V : this.filters.visible(this.pic, now, T) });
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: V !== undefined ? V : this.filters.visible(this.pic, now, T) });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -1427,6 +1429,8 @@ export class Monitor {
     // would be stranded).
     const tryKey = JSON.stringify(shared("comet.try") ?? null);
     if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
+    const fadeKey = JSON.stringify(shared("comet.fade") ?? null);
+    if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true }, cx); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
     if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }

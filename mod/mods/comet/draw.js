@@ -418,13 +418,16 @@ export function tailsContent(L, ui) {
     }
     if (!c.tail) continue;
     if (ui.dots) {
-      for (const d of dotsOf(c.tail.dense, c.tw)) kids.push(div().absolute().left((d.x - d.r) * z).top((d.y - d.r) * z).size(2 * d.r * z).rounded_full()
+      for (const d of dotsOf(c.tail.dense, c.tw, c.tail)) kids.push(div().absolute().left((d.x - d.r) * z).top((d.y - d.r) * z).size(2 * d.r * z).rounded_full()
         .bg(c.color).opacity(Math.min(1, d.o * f)));
       continue;
     }
     const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands, line = c.tail.line;
     // (T1) A thin tail: its pieces as strokes THIN_W px wide on screen at any zoom (the points at the zoom, the width
-    // not), each piece's built path kept per zoom and taken over from the tail drawn before as the bands' are.
+    // not), each piece's built path kept per zoom and taken over from the tail drawn before as the bands' are. (FD) One
+    // a stretch, each as bright as its place in the order (comets.js stretchO); a piece's round join at its older end
+    // (comets.js joinAt: a slice of a disc THIN_W wide on screen, filling the notch the square ends leave) built and
+    // kept with it, drawn in its brightness right after it.
     if (line) {
       const wl = before?.line;
       for (let k = 0; k < line.length; k++) {
@@ -432,11 +435,19 @@ export function tailsContent(L, ui) {
         let m = BAND_PATHS.get(b);
         if (!m || m.z !== z) {
           const o = wl?.[k], om = o && BAND_PATHS.get(o);
-          if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;
-          else { const xy = b.poly, n = xy.length >> 1, q = new Array(n); for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z]; m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build() }; }
+          if (om && om.z === z && samePoints(o.poly, b.poly) && (o.join === b.join || o.join && b.join && samePoints(o.join, b.join))) m = om;
+          else {
+            const xy = b.poly, n = xy.length >> 1, q = new Array(n), J = b.join;
+            for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];
+            let j = null;
+            if (J) { const x = J[0] * z, y = J[1] * z, r = THIN_W / 2, u = (J.length >> 1) - 1, g = new Array(u + 1); g[0] = [x, y]; for (let i = 1; i <= u; i++) g[i] = [x + r * J[2 * i], y + r * J[2 * i + 1]]; j = PathBuilder.fill().add_polygon(g, true).build(); }
+            m = { z, p: PathBuilder.stroke(THIN_W).add_polygon(q, false).build(), j };
+          }
           BAND_PATHS.set(b, m);
         }
-        kids.push(full(window.paint_path(m.p, c.color)).opacity(Math.min(1, b.o * f)));
+        const o = Math.min(1, b.o * f);
+        kids.push(full(window.paint_path(m.p, c.color)).opacity(o));
+        if (m.j) kids.push(full(window.paint_path(m.j, c.color)).opacity(o));
       }
       TAILS.set(c.id, c.tail);
       continue;

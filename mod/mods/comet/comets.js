@@ -3,8 +3,9 @@
 // touched. Worked out once a picture (layout.js), in layout px; draw.js only builds. Plain math: no Herdr calls.
 // - Size shows the generation: an agent or a terminal's shell is big, the commands it runs smaller, their
 //   helpers smaller still, down to a minimum (the mockup's HEAD_R and TAIL_W).
-// - (T1) A tail at first: one thin bright line along the curve below, the same width all along, fading toward its
-//   oldest end (thinOf; the Try switch "thin"). With it off, as before:
+// - (T1) A tail at first: one thin bright line along the curve below, the same width all along (thinOf; the Try
+//   switch "thin"), (FD) its brightness in the order of the comet's moves: the newest stretch (one move, from one file
+//   to the next) full, each older one Trail fade dimmer (stretchO). With it off, as before:
 // - A tail: solid and tapered along a centripetal Catmull-Rom curve through the trail's files in order, widest
 //   and brightest at the head, thinning and fading with distance from it (not by a jump's share: that made long
 //   jumps thick). Herdr fills one color a path, so a tail is a few bands, each one polygon (add_polygon: one
@@ -40,11 +41,12 @@ export const DIM_TAIL = 0.28, DIM_HEAD = 0.3, DIM_NAME = 0.35;
 
 const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 /** Centripetal Catmull-Rom (alpha 0.5: no loops or cusps where the path turns back) through POINTS ([{x, y}]),
- * N samples a jump: the samples, the first point first, the last one last. */
-export function catmull(points, n = 10, alpha = 0.5) {
+ * N samples a jump: the samples, the first point first, the last one last. (FD) AT, if given, gets each kept point's
+ * sample's index (a point within half a px of the one before it is dropped: the stretch to it has no length). */
+export function catmull(points, n = 10, alpha = 0.5, at = null) {
   const pts = points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.5);
-  if (pts.length < 2) return pts.map(p => ({ x: p.x, y: p.y }));
-  if (pts.length === 2) return Array.from({ length: n + 1 }, (_, k) => lerp(pts[0], pts[1], k / n));
+  if (pts.length < 2) { if (at && pts.length) at.push(0); return pts.map(p => ({ x: p.x, y: p.y })); }
+  if (pts.length === 2) { if (at) at.push(0, n); return Array.from({ length: n + 1 }, (_, k) => lerp(pts[0], pts[1], k / n)); }
   const P = [lerp(pts[0], pts[1], -1), ...pts, lerp(pts[pts.length - 2], pts[pts.length - 1], 2)], out = [];
   const nxt = (t, a, b) => t + Math.max(1e-3, Math.hypot(b.x - a.x, b.y - a.y)) ** alpha;
   for (let i = 1; i < P.length - 2; i++) {
@@ -52,6 +54,7 @@ export function catmull(points, n = 10, alpha = 0.5) {
     const t0 = 0, t1 = nxt(t0, p0, p1), t2 = nxt(t1, p1, p2), t3 = nxt(t2, p2, p3);
     // (Samples by the jump's length: a short one needs few; N at the most.)
     const m = Math.max(2, Math.min(n, Math.round(Math.hypot(p2.x - p1.x, p2.y - p1.y) / (14 * U))));
+    if (at) at.push(out.length);
     for (let k = 0; k < m; k++) {
       const t = t1 + (t2 - t1) * k / m;
       const a1 = lerp(p0, p1, (t - t0) / (t1 - t0)), a2 = lerp(p1, p2, (t - t1) / (t2 - t1)), a3 = lerp(p2, p3, (t - t2) / (t3 - t2));
@@ -59,6 +62,7 @@ export function catmull(points, n = 10, alpha = 0.5) {
       out.push(lerp(b1, b2, (t - t1) / (t2 - t1)));
     }
   }
+  if (at) at.push(out.length);
   out.push({ x: pts[pts.length - 1].x, y: pts[pts.length - 1].y });
   return out;
 }
@@ -85,28 +89,78 @@ export function thickAt(s, total, w) {
 export const opacityAt = s => O_OLD + (O_HEAD - O_OLD) * Math.exp(-s / O_FALL);
 // (T1) Thin trails (the Try switch "thin", on at first; the owner, Dec 10 2026: "thick line trails don't look good.
 // let's have the simple bright thin line"): a tail is one line along its curve, THIN_W px on screen at any zoom (a
-// launch arc is ARC_W, the Inspector's lines 1 px: both thinner and fainter), drawn as THIN_SEGS strokes of equal
-// length end to end (Herdr strokes one color a path, so the brightness steps down the pieces): THIN_HEAD at the
-// head, down to THIN_OLD at the oldest end, along its length, so its direction still reads.
-export const THIN_W = 2, THIN_SEGS = 8, THIN_HEAD = 1, THIN_OLD = 0.45;
-/** A thin tail's brightness at F of its length back from the head (0 the head, 1 its oldest end). */
-export const thinAt = f => THIN_HEAD + (THIN_OLD - THIN_HEAD) * Math.max(0, Math.min(1, f));
-/** (T1) A thin tail's pieces along DENSE (oldest first, the head last; BACK each sample's distance from the head,
- * TOTAL the length): THIN_SEGS of equal length, head first ([{poly, o, s0}]: poly the piece's points flat, oldest
- * first, x and y in turn, sharing its ends with its neighbours; o its brightness at its middle; s0 its distance from
- * the head). */
-function thinOf(dense, back, total) {
-  const line = [], n = dense.length, cut = total / THIN_SEGS;
-  // (From the head back: sample I, from the last; each piece ends where the next starts.)
-  let i = n - 1, at = { x: dense[i].x, y: dense[i].y };
-  for (let k = 0; k < THIN_SEGS; k++) {
-    const s1 = k + 1 === THIN_SEGS ? total : cut * (k + 1), q = [at];
-    while (i > 0 && back[i - 1] < s1 - 1e-9) { i--; const p = q[q.length - 1]; if (Math.abs(dense[i].x - p.x) + Math.abs(dense[i].y - p.y) > 1e-9) q.push({ x: dense[i].x, y: dense[i].y }); }
-    if (k + 1 === THIN_SEGS) { if (i > 0) q.push({ x: dense[0].x, y: dense[0].y }); }
-    else { const f = (s1 - back[i]) / ((back[i - 1] - back[i]) || 1); at = lerp(dense[i], dense[i - 1], Math.max(0, Math.min(1, f))); q.push(at); }
+// launch arc is ARC_W, the Inspector's lines 1 px: both thinner), drawn as strokes end to end (Herdr strokes one color
+// a path, so the brightness steps from one to the next).
+export const THIN_W = 2;
+// (FD) A trail's brightness in the order of its moves (the owner, Dec 10 2026: "brightness of comet lines should be in
+// order. The recent glows brighter in comparison. there should be visible decay difference. And obviously I can adjust
+// this in setttings"): a stretch is one move of the comet, from one of its files to the next. The newest, ending at its
+// head, is full brightness; each older one FADE dimmer than the one after it (shared comet.fade, Settings › Map's Trail
+// fade: 0 to FADE_MAX in FADE_STEP steps), never below FADE_FLOOR, so a long trail's oldest end still shows. One
+// brightness a stretch whatever its length (a long jump is one stretch), the step at the file where the comet was.
+export const FADE = 0.25, FADE_MAX = 0.5, FADE_STEP = 0.05, FADE_FLOOR = 0.1;
+/** Shared comet.fade's value V as the share: a number from 0 to FADE_MAX, at its nearest step, else (missing or bad)
+ * FADE. */
+export const fadeOf = v => typeof v === "number" && v >= 0 && v <= FADE_MAX + 1e-9 ? Math.round(v * Math.round(1 / FADE_STEP)) / Math.round(1 / FADE_STEP) : FADE;
+/** The brightness of a trail's stretch K back from its head (0 the newest) at fade F. */
+export const stretchO = (k, f = FADE) => Math.max(FADE_FLOOR, (1 - fadeOf(f)) ** k);
+// (FD) Where two of a thin trail's strokes meet at an angle, their square ends leave a notch on the outside of the
+// bend (the owner: "round the joins"): a round join fills it, a slice of a disc as wide as the line, in the newer
+// stretch's brightness, cut at the two ends so it covers neither stroke (no brighter spot where both are drawn). A
+// turn under JOIN_MIN (radians) leaves a gap too thin to show (0.07 px at 4°): no join. JOIN_STEP: one point a step.
+export const JOIN_MIN = 4 * Math.PI / 180, JOIN_STEP = Math.PI / 6;
+// The unit vector from sample I of DENSE to the nearest one beyond it the way D goes (+1 or -1) that isn't on it.
+function away(dense, i, d) {
+  for (let j = i + d; j >= 0 && j < dense.length; j += d) {
+    const dx = dense[j].x - dense[i].x, dy = dense[j].y - dense[i].y, l = Math.hypot(dx, dy);
+    if (l > 1e-9) return { x: dx / l, y: dy / l };
+  }
+  return null;
+}
+/** (FD) The round join at sample I of DENSE, where the stroke toward the head (I up) meets the older one (I down):
+ * null for a turn under JOIN_MIN, else a Float64Array: the join's point (layout px), then the unit vectors of its arc
+ * on the outside of the bend, one end's square edge to the other's (x and y in turn). */
+export function joinAt(dense, i) {
+  const n = away(dense, i, 1), o = away(dense, i, -1);
+  if (!n || !o) return null;
+  // (The turn: from the older stroke's way in to the newer one's way out.)
+  const turn = Math.acos(Math.max(-1, Math.min(1, -(o.x * n.x + o.y * n.y))));
+  if (!(turn >= JOIN_MIN)) return null;
+  // (The notch: where neither stroke reaches, behind both ends: an arc of the turn's angle round the way out of the
+  // bend, M, from the newer end's square edge A to the older one's; at a hairpin a half disc.)
+  const ml = Math.hypot(n.x + o.x, n.y + o.y), m = { x: -(n.x + o.x) / ml, y: -(n.y + o.y) / ml };
+  let a = { x: -n.y, y: n.x };
+  if (a.x * m.x + a.y * m.y < 0) a = { x: -a.x, y: -a.y };
+  const sweep = (a.x * m.y - a.y * m.x < 0 ? -1 : 1) * turn, k = Math.max(1, Math.ceil(turn / JOIN_STEP));
+  const out = new Float64Array(4 + 2 * k);
+  out[0] = dense[i].x; out[1] = dense[i].y;
+  for (let s = 0; s <= k; s++) { const t = sweep * s / k, c = Math.cos(t), si = Math.sin(t); out[2 + 2 * s] = a.x * c - a.y * si; out[3 + 2 * s] = a.x * si + a.y * c; }
+  return out;
+}
+/** (FD) A trail's stretches along DENSE (FILES: its files' sample indices, ascending; BACK each sample's distance from
+ * the head), newest first: [{a, b}], the older file's index and the newer one's; one of no length isn't one. */
+function stretchesOf(files, back) {
+  const out = [];
+  for (let i = files.length - 1; i > 0; i--) if (back[files[i - 1]] - back[files[i]] > 1e-9) out.push({ a: files[i - 1], b: files[i] });
+  return out;
+}
+/** (T1, FD) A thin tail's pieces along DENSE (oldest first, the head last; BACK each sample's distance from the head):
+ * one a stretch (STRETCHES, newest first), neighbours of the same brightness at FADE (the floor's, or every one at 0)
+ * sharing one; head first ([{poly, o, s0, k, join}]: poly the piece's points flat, oldest first, x and y in turn,
+ * sharing its ends with its neighbours; o its brightness; s0 its distance from the head; k its newest stretch's number;
+ * join the round join at its older end, where an older piece meets it (joinAt), or null). */
+function thinOf(dense, back, stretches, fade) {
+  const line = [];
+  for (let k = 0; k < stretches.length;) {
+    const o = stretchO(k, fade);
+    let e = k;
+    while (e + 1 < stretches.length && stretchO(e + 1, fade) === o) e++;
+    const a = stretches[e].a, b = stretches[k].b, q = [];
+    for (let i = a; i <= b; i++) { const p = q[q.length - 1]; if (!p || Math.abs(dense[i].x - p.x) + Math.abs(dense[i].y - p.y) > 1e-9) q.push(dense[i]); }
     const poly = new Float64Array(2 * q.length);
-    for (let a = 0, b = q.length - 1; b >= 0; a++, b--) { poly[2 * a] = q[b].x; poly[2 * a + 1] = q[b].y; }
-    line.push({ poly, o: thinAt((k + 0.5) / THIN_SEGS), s0: cut * k });
+    for (let i = 0; i < q.length; i++) { poly[2 * i] = q[i].x; poly[2 * i + 1] = q[i].y; }
+    line.push({ poly, o, s0: back[b], k, join: e + 1 < stretches.length ? joinAt(dense, a) : null });
+    k = e + 1;
   }
   return line;
 }
@@ -115,18 +169,22 @@ function thinOf(dense, back, total) {
  * ([{poly, o, s0}]: one filled polygon each, poly its points flat (a Float64Array, x and y in turn: one object a
  * band for the heap a garbage collection walks, not one a point), o its brightness, s0 its distance from the head),
  * and the curve itself (dense). A tail of one point has none. (T1) THIN: no bands, its `line` instead (thinOf:
- * thin strokes; THICK and GLOW do nothing then).
+ * thin strokes; THICK and GLOW do nothing then). (FD) Its stretches' ends as distances back from the head (`steps`,
+ * ascending: where each older stretch starts) and the FADE its line's brightness and the dots' take (stretchO).
  */
-export function tailOf(points, w, thick = false, glow = false, thin = false) {
+export function tailOf(points, w, thick = false, glow = false, thin = false, fade = FADE) {
   // (Smoothed where it's wide and bright: the last FAR_PX back from the head, as straight lines from the
   // files before it, thin and faint there; a long trail then costs little.)
   let j = points.length - 1;
   for (let d = 0; j > 0 && d < SMOOTH; j--) d += Math.hypot(points[j].x - points[j - 1].x, points[j].y - points[j - 1].y);
-  const j0 = Math.max(0, j - 1);
-  const dense = j0 > 0 ? [...points.slice(0, j0).map(p => ({ x: p.x, y: p.y })), ...catmull(points.slice(j0))] : catmull(points);
-  if (dense.length < 2) return { bands: [], dense, len: 0 };
+  const j0 = Math.max(0, j - 1), at = [];
+  const dense = j0 > 0 ? [...points.slice(0, j0).map(p => ({ x: p.x, y: p.y })), ...catmull(points.slice(j0), 10, 0.5, at)] : catmull(points, 10, 0.5, at);
+  if (dense.length < 2) return { bands: [], dense, len: 0, steps: new Float64Array(0), fade };
   const back = backDist(dense), n = dense.length, total = back[0];
-  if (thin) return { bands: [], line: thinOf(dense, back, total), dense, len: total, glow: null };
+  // (FD) Its files' samples (the far part's are its files themselves) and its stretches, newest first.
+  const stretches = stretchesOf(j0 > 0 ? [...Array.from({ length: j0 }, (_, i) => i), ...at.map(i => i + j0)] : at, back);
+  const steps = Float64Array.from(stretches.slice(0, -1), s => back[s.a]);
+  if (thin) return { bands: [], line: thinOf(dense, back, stretches, fade), dense, len: total, glow: null, steps, fade };
   // The samples with each band's edges put in exactly, so neighbouring bands share an edge (no seam, no overlap).
   const pts = [];
   let e = BANDS.length - 1;
@@ -173,22 +231,24 @@ export function tailOf(points, w, thick = false, glow = false, thin = false) {
       ring[2 * j] = mx + (rx - mx) * GLOW_W; ring[2 * j + 1] = my + (ry - my) * GLOW_W;
     }
   }
-  return { bands, dense, len: total, glow: ring };
+  return { bands, dense, len: total, glow: ring, steps, fade };
 }
 // (U1) The glow round a tail (mockup-comets.png's blurred copies 1.65, 2.4 and 3.4 times as wide at 0.18, 0.09 and 0.05):
 // one band GLOW_W times as wide at GLOW_O of its head's band's brightness, under its bands.
 export const GLOW_W = 2.4, GLOW_O = 0.16;
 /** The dots option: dots every DOT_GAP back from the head along DENSE, growing toward it (W the tail's width
- * at the head): [{x, y, r, o}], the head's first. */
-export function dotsOf(dense, w) {
+ * at the head): [{x, y, r, o}], the head's first. (FD) TAIL (tailOf's) given: each dot as bright as the stretch it's on
+ * (a dot on a file the newer one's); else fading with distance (opacityAt). */
+export function dotsOf(dense, w, tail = null) {
   if (dense.length < 2) return [];
-  const back = backDist(dense), out = [];
-  let j = dense.length - 1;
+  const back = backDist(dense), out = [], steps = tail?.steps;
+  let j = dense.length - 1, k = 0;
   for (let s = DOT_GAP; s <= back[0]; s += DOT_GAP) {
     while (j > 0 && back[j - 1] < s) j--;
     const a = dense[j - 1] ?? dense[0], b = dense[j], f = (s - back[j]) / ((back[j - 1] - back[j]) || 1);
     const p = lerp(b, a, Math.max(0, Math.min(1, f)));
-    out.push({ x: p.x, y: p.y, r: Math.max(DOT_OLD, widthAt(s, w) * DOT_HEAD_F), o: opacityAt(s) });
+    if (steps) while (k < steps.length && steps[k] < s - 1e-9) k++;
+    out.push({ x: p.x, y: p.y, r: Math.max(DOT_OLD, widthAt(s, w) * DOT_HEAD_F), o: steps ? stretchO(k, tail.fade) : opacityAt(s) });
   }
   return out;
 }
@@ -366,6 +426,8 @@ export { SIDES };
  */
 export function lay(L, pic, visible = null) {
   const list = L.circles, ids = new Set(list.map(c => c.id)), { up, gen } = folded(pic.procs, ids), T = L.tries ?? tries(null);
+  // ((FD) The Trail fade, shared comet.fade as the monitor read it for this layout: L.fade, layout.js's option.)
+  const fade = L.fade = fadeOf(L.fade);
   const by = new Map(list.map(c => [c.id, c]));
   for (const c of list) {
     c.up = up.get(c.id) ?? null;
@@ -378,7 +440,7 @@ export function lay(L, pic, visible = null) {
     const own = visible?.own?.get?.(c.id) ?? null;
     c.own = own && own.count > 0 ? own : null;
     const pts = c.pts ?? [];
-    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow, T.thin) : null;
+    c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow, T.thin, fade) : null;
     // The way it's heading: its tail's last stretch.
     const d = c.tail?.dense, a = d && d[Math.max(0, d.length - 4)], b = d && d[d.length - 1];
     c.dir = a && b && Math.hypot(b.x - a.x, b.y - a.y) > 0.5 ? [b.x - a.x, b.y - a.y] : null;

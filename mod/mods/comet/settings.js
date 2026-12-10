@@ -17,9 +17,13 @@ import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, C
 import { DEFAULTS } from "./view.js";
 import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
-import { tryOn, TRY_OFF } from "./comets.js";
+import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf } from "./comets.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
+// (FD) The Trail fade's shared key (comets.js fadeOf reads it: the share, 0 to FADE_MAX) and its steps, as words.
+export const FADE_KEY = "comet.fade";
+export const FADES = Array.from({ length: Math.round(FADE_MAX / FADE_STEP) + 1 }, (_, i) => i / Math.round(1 / FADE_STEP));
+const pct = f => `${Math.round(f * 100)}%`;
 export const TRAIL_MIN = 2, TRAIL_MAX = 50;
 const BORDER = FRAME_STROKE, INPUT = "#3f6b52";
 // What each kind of event is, in a line (DESIGN.md §6).
@@ -57,7 +61,7 @@ export const TRY_ROWS = [
   // (Part P) Drawn by part A2b: comet.try.lines, a missing key on.
   ["lines", "Lines from the Inspector", "A thin line in each comet's hue runs from its row in the Inspector's list to its head on the map (to the map's edge, pointing at it, when it's off screen)."],
   // (T1) comet.try.thin, a missing key on: on, Thick tails and Glow do nothing (their words say so).
-  ["thin", "Thin trails", "A tail is one thin bright line in its comet's hue, fading toward its oldest end (off: solid tapered bands, as Thick tails and Glow say)."],
+  ["thin", "Thin trails", "A tail is one thin bright line in its comet's hue, each older stretch dimmer by Trail fade (Map), so its newest moves stand out (off: solid tapered bands, as Thick tails and Glow say)."],
   // (U1) comet.try.thick, a missing key on.
   ["thick", "Thick tails", "With Thin trails off: a tail keeps its width for most of its length and thins only toward its end, a few px at the least (off: it thins from its head). Thin trails on hides it."],
   // (U1) comet.try.glow, off at first (comets.js TRY_OFF): a missing key off.
@@ -80,6 +84,8 @@ export const PRESETS = [
   preset("Calm", "boxes go after 30 s, no launch arcs, family dimming on, the grid still", { box_life_s: 30, grid_motion: false }, ["arcs"]),
   preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
 ];
+// ((FD) And the Trail fade, shared comet.fade: 25% in every shipped one.)
+for (const p of PRESETS) p.fade = FADE;
 export const PRESETS_DIR = "/.config/comet", PRESETS_FILE = `${PRESETS_DIR}/presets.json`;
 export const NAME_MAX = 24;
 // (Part P2) Esc while a preset's name is typed cancels the typing and keeps the window. Herdr binds escape to
@@ -93,6 +99,8 @@ export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.set
 // A saved preset in words: how it differs from Default.
 const differs = p => {
   const d = [];
+  // ((FD) The Trail fade against its 25%.)
+  if (fadeOf(p.fade) !== FADE) d.push(`trail fade ${pct(fadeOf(p.fade))}`);
   for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
   // ((U1) Against each switch's own start: the glow is off at first, so a preset with it on says so.)
   for (const [k, title] of TRY_ROWS) if (p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
@@ -107,6 +115,8 @@ const fromFile = e => {
   if (!name || [...name].length > NAME_MAX || reserved(name)) return null;
   const p = { name, saved: true, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.options.some(o => o[0] === s[v.field]) ? s[v.field] : DEFAULTS[v.field]])),
     try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])) };
+  // ((FD) Its Trail fade: one it doesn't hold, or a bad one, 25%.)
+  p.fade = fadeOf(e.fade);
   p.about = differs(p);
   return p;
 };
@@ -211,7 +221,9 @@ export class SettingsWindow {
   presetNow() {
     if (!this.answer) return undefined;
     const c = this.current(), all = this.presets(), last = all.find(p => p.name === this.picked);
-    return last && same(last, c) ? last : all.find(p => same(p, c)) ?? null;
+    // ((FD) The Trail fade too: another one than a preset's is "custom".)
+    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY));
+    return last && alike(last) ? last : all.find(alike) ?? null;
   }
   // Picking one: each view setting that differs, one comet-core settings command at a time as the rows run them
   // (comet.settings.at once at the end), then its Try switches (comet.try, written only if one changes). (Fix 2) The
@@ -226,7 +238,7 @@ export class SettingsWindow {
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
     // now; a problem comet-core gave stays, since nothing has asked it again.
-    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); return; }
+    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); this.putFade(p.fade); return; }
     this.problem = null;
     this.busy = true;
     cx.spawn(async cx => {
@@ -238,7 +250,7 @@ export class SettingsWindow {
         (a.ok ? set : refused).push(title(args));
       }
       if (batch.changed) setShared(SETTINGS_AT, Date.now());
-      if (!failed) tries();
+      if (!failed) { tries(); this.putFade(p.fade); }
       if (failed || refused.length) { this.problem = { code: "preset", ...partWords(p, failed, set, refused, left, changes, this.platform) }; cx.notify(); }
     });
   }
@@ -261,7 +273,7 @@ export class SettingsWindow {
     const c = this.current();
     this.busy = true;
     cx.spawn(async cx => {
-      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try }]);
+      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, fade: fadeOf(shared(FADE_KEY)) }]);
       this.busy = false; this.took(r);
       if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${shown(name)} in ~${PRESETS_FILE}.` }; }
       cx.notify();
@@ -339,8 +351,18 @@ export class SettingsWindow {
       return { id: v.id, title: v.title, about: v.about, cost: `${v.options.map(o => o[2]).join(", ")} \u00b7 ${v.options.find(o => o[0] === DEFAULTS[v.field])[2]} at first`,
         note, type: v.type, options: v.options, at, value: v.options[at][2], on: v.type === "switch" ? v.options[at][0] === true : undefined, can: true,
         set, act: cx => set((at + 1) % v.options.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < v.options.length - 1 && set(at + 1, cx) };
-    });
+    }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : [r]);
   }
+  // (FD) Trail fade (shared comet.fade, the monitor's own: no comet-core command), right after Trail style: a - +
+  // stepper as Trail length's, 0% to 50% in 5% steps; written only on a change (a shared write draws every mod again).
+  fadeRow() {
+    const f = fadeOf(shared(FADE_KEY)), at = FADES.indexOf(f), set = (i, _cx) => { if (i >= 0 && i < FADES.length && i !== at) this.putFade(FADES[i]); };
+    return { id: "trail-fade", title: "Trail fade", about: "How much dimmer each older stretch of a comet's trail is than the one after it, so its newest moves stand out (a stretch is one move, from one file to the next). With Thin trails off (Try), the solid tails fade by distance instead.",
+      cost: `${pct(0)} to ${pct(FADE_MAX)}, ${pct(FADE)} at first`, type: "list", options: FADES.map(v => [v, String(Math.round(v * 100)), pct(v)]), at, value: pct(f), can: true,
+      words: ["less", "more"], set, act: cx => set((at + 1) % FADES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
+  }
+  // (FD) Shared comet.fade set to F (a preset's, the row's), only if it changes what the map reads.
+  putFade(f) { const v = fadeOf(f); if (v !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, v); }
 
   close() {
     this.leaving = true;
@@ -396,9 +418,9 @@ export class SettingsWindow {
 
   rowEl(r, cursor, rows) {
     const control = r.type === "choice" ? this.choiceEl(r) : r.type === "list" ? h_flex().flex_none().gap(6 * U).items_center()
-        .child(this.stepper(`settings-${r.id}-less`, ICON.minus, r.at > 0, cx => r.less(cx), `${r.title}: ${r.value} \u00b7 Click: shorter`))
+        .child(this.stepper(`settings-${r.id}-less`, ICON.minus, r.at > 0, cx => r.less(cx), `${r.title}: ${r.value} \u00b7 Click: ${r.words?.[0] ?? "shorter"}`))
         .child(div().id(`settings-${r.id}-value`).w(54 * U).text_center().text_size(13 * U).font_weight(600).text_color(FG).child(r.value))
-        .child(this.stepper(`settings-${r.id}-more`, ICON.plus, r.at < r.options.length - 1, cx => r.more(cx), `${r.title}: ${r.value} \u00b7 Click: longer`))
+        .child(this.stepper(`settings-${r.id}-more`, ICON.plus, r.at < r.options.length - 1, cx => r.more(cx), `${r.title}: ${r.value} \u00b7 Click: ${r.words?.[1] ?? "longer"}`))
       : r.type === "switch"
       ? div().id(`settings-${r.id}`).size(18 * U).flex_none().flex().items_center().justify_center().rounded(4)
         .border(1).border_color(r.on ? AMBER : INPUT).when(r.on, e => e.bg(AMBER)).opacity(r.can ? 1 : 0.4)
