@@ -5466,6 +5466,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     ["a*b", "b", true], ["a+b", "b", false], ["a?b", "ab", true], ["a{2}", "xay", false], ["a{2}", "xaay", true], ["a{2,}", "aaaa", true], ["a{2,3}b", "aab", true], ["^a{2,3}$", "aaaa", false],
     ["a*?b", "aab", true], ["a+?b", "b", false], ["a??b", "b", true], ["a{2}?b", "aab", true], ["a{2,}?$", "aaa", true],
     ["a{", "a{", true], ["}x", "}x", true], ["]", "]", true], ["a{1,x}", "a{1,x}", true], ["(a*)*b", "aab", true], ["(|a)+$", "x", true],
+    ["^a{2,3}$", "aaa", true], ["^(ab)+c$", "ababc", true], ["[zb]", "b", true], ["^\\w$", "_", true], ["x\\s", "x\u00a0", true],
+    // (Any case as JS's i flag: a non-ASCII letter never as an ASCII one; final sigma as sigma, in a class too.)
+    ["s", "\u017f", false], ["k", "\u212a", false], ["\u03c3", "\u03c2", true], ["[\u03c2]", "\u03c3", true], ["\u00e9", "\u00c9", true],
   ]) {
     assert.equal(yes(p, t), want, `${JSON.stringify(p)} on ${JSON.stringify(t)}`);
     assert.equal(new RegExp(p, V.pattern(p).re.ignoreCase ? "i" : "").test(t), want, `(JS agrees: ${JSON.stringify(p)})`);
@@ -5489,6 +5492,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.equal(V.pattern("Test").re.test("cargo test"), false, "Test: exactly");
   assert.deepEqual([V.pattern("Ünit").re.ignoreCase, V.pattern("Ünit").re.test("cargo ünit"), V.pattern("ünit").re.test("cargo ÜNIT")], [false, false, true], "Ünit exactly; ünit any case");
   assert.deepEqual([V.pattern("[A-Z]x").re.ignoreCase, V.pattern("[a-z]x").re.test("Ax")], [false, true], "a capital in a class counts; [a-z] takes A any case");
+  assert.equal(V.pattern("\u{10400}x").re.ignoreCase, false, "a capital outside the BMP (a surrogate pair) counts");
   // The differential test: seeded random patterns of the supported pieces, each on seeded random texts, any case and
   // exactly: every answer JS's RegExp's.
   const SEED = 20261210;
@@ -5498,7 +5502,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const LITS = ["a", "a", "b", "c", "A", "B", "k", "s", "i", "0", "1", " ", "-", "_", ",", "\u00e9", "\u00c9", "\u03c3", "{", "}", "]"];
   const ESCS = ["\\.", "\\-", "\\\\", "\\/", "\\(", "\\)", "\\[", "\\]", "\\{", "\\}", "\\*", "\\+", "\\?", "\\|", "\\^", "\\$", "\\t", "\\n", "\\x41", "\\x61", "\\u00e9", "\\u00c9", "\\u03a3"];
   const SETS = ["\\d", "\\D", "\\w", "\\W", "\\s", "\\S", "."];
-  const ITEMS = ["a", "b", "A", "k", "S", "0", "_", " ", "\u00e9", "\u03c3", "\\d", "\\w", "\\s", "\\S", "\\W", "\\D", "\\]", "\\-", "\\\\", "\\b", ".", "a-c", "A-C", "0-9", "x-z", "\\x41-\\x43", "\u00e0-\u00ff", "^"];
+  const ITEMS = ["a", "b", "A", "k", "S", "0", "_", " ", "\u00e9", "\u03c3", "\\d", "\\w", "\\s", "\\S", "\\W", "\\D", "\\]", "\\-", "\\\\", "\\b", ".", "a-c", "A-C", "0-9", "x-z", "\\x41-\\x43", "\u00e0-\u00ff", "^", "\u03c2"];
   const QS = ["*", "+", "?", "{2}", "{0,2}", "{1,}", "{2,3}", "{0}", "{1}"];
   const TEXT = ["a", "a", "a", "b", "b", "c", "A", "B", "C", "k", "K", "\u212a", "s", "S", "\u017f", "i", "I", "\u0130", "\u0131", "0", "1", " ", " ", "\t", "\n", "-", "_", ".", ",",
     "\u00e9", "\u00c9", "\u03c3", "\u03c2", "\u03a3", "\u00df", "{", "}", "]", "/", "\\", "x"];

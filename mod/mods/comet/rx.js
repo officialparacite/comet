@@ -352,9 +352,8 @@ export function search(text) {
   if (had) { MEMO.delete(t); MEMO.set(t, had); return had; }
   let r;
   try {
-    if (t.length > MAX_LENGTH) no(`comet's search takes up to ${MAX_LENGTH} characters`);
-    const fold = !parse(t).capital;
-    r = { ok: true, re: compile(t, fold) };
+    // (Over MAX_LENGTH: compile() says so before anything is read.)
+    r = { ok: true, re: compile(t, t.length <= MAX_LENGTH && !parse(t).capital) };
   } catch (err) {
     // (Anything else is a fault here: refused too, so a kept pattern can't break every start.)
     r = { ok: false, re: null, error: err instanceof Refused ? err.message : "comet's search couldn't read that" };

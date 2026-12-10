@@ -1,6 +1,6 @@
 [
  ["comment only (must survive)", "view.js", "// The search bar's text as a pattern: {ok, re}", "// The search bar's text as a pattern: { ok, re }"],
- ["F1 smart case off (always any case)", "view.js", "new RegExp(t, /[A-Z]/.test(t) ? \"\" : \"i\")", "new RegExp(t, \"i\")"],
+ ["F1 smart case off (always any case)", "rx.js", "compile(t, t.length <= MAX_LENGTH && !parse(t).capital)", "compile(t, true)"],
  ["F2 search only names, not command lines", "view.js", "re.test(String(pr?.name ?? \"\")) || re.test(cmdline(pr))", "re.test(String(pr?.name ?? \"\"))"],
  ["F3 own files: leading dot kept", "view.js", "part.replace(/^\\.+/, \"\").toLowerCase()", "part.toLowerCase()"],
  ["F4 own files: the agent's name not used", "view.js", "[progName(pr?.name), progName(pr?.agent)]", "[progName(pr?.name)]"],
