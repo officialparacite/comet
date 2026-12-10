@@ -32,6 +32,19 @@ export class Filters {
     this.settings = { ...DEFAULTS };
     this.last = null;
   }
+  // (Fix 2) The mark moved (main.js follow()): the search, the kinds, the comet count, the whole view, the typing and
+  // the kinds' menu back to their defaults, before restore() brings the new space's own back (restore() only sets
+  // what its place keeps). The settings stay: they're comet-core's, the same in every space.
+  reset() {
+    this.find = "";
+    this.good = "";
+    this.kinds = null;
+    this.count = null;
+    this.whole = false;
+    this.typing = false;
+    this.menu = null;
+    this.last = null;
+  }
   restore() {
     const p = this.m.space ? shared(placeKey(this.m.space.id)) : null;
     if (!p || typeof p !== "object") return;

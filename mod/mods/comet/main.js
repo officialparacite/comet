@@ -281,8 +281,10 @@ export class Monitor {
     this.marked = null;
     this.hues = new Hues();
     this.nav.reset();
+    this.filters.reset();
     this.canvas.reset();
-    if (this.space && this.state !== "gone") this.nav.restore();
+    // (Fix 2) The filters first: nav.restore() records the place as kept, the filters' part with it.
+    if (this.space && this.state !== "gone") { this.filters.restore(); this.nav.restore(); }
     this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
     this.startLoop(cx);
   }
