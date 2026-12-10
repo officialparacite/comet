@@ -234,9 +234,30 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
   const count = (el, pred) => { let n = 0; const walk = x => { if (!x || typeof x !== "object") return; const node = x.node ?? x; if (pred(node)) n++; for (const k of node.kids ?? []) walk(k); }; walk(el); return n; };
   const isBead = n => n.kind === "div" && n.ops?.some(o => o[0] === "border_color" && o[1] === LK.BG) && n.ops.some(o => o[0] === "rounded_full");
   assert.equal(count(drawn({ view: { z: 1 }, now: t }), isBead), F.BEADS, "beads on the flowing join");
-  const ends = []; const walkP = x => { if (!x || typeof x !== "object") return; const n = x.node ?? x; if (n.kind === "path") { const c = op(n, "path")?.[1]?.calls.find(k => k[0] === "cubic_bezier_to"); if (c) ends.push(`${c[1]},${c[2]}`); } for (const k of n.kids ?? []) walkP(k); };
+  const ends = []; const walkP = x => { if (!x || typeof x !== "object") return; const n = x.node ?? x; if (n.kind === "path") for (const c of op(n, "path")?.[1]?.calls.filter(k => k[0] === "cubic_bezier_to") ?? []) ends.push(`${c[1]},${c[2]}`); for (const k of n.kids ?? []) walkP(k); };
   walkP(drawn({ view: { z: 2 }, now: t }));
-  assert.deepEqual([...new Set(ends)].sort(), [...new Set(f.cables.map(c => `${(c.join ?? c.head).x * 2},${(c.join ?? c.head).y * 2}`))].sort(), "each joined cable runs from its exit to its join");
+  const want = new Set(f.cables.flatMap(c => [`${c.head.x * 2},${c.head.y * 2}`, ...(c.join ? [`${c.join.x * 2},${c.join.y * 2}`] : [])]));
+  assert.deepEqual([...new Set(ends)].sort(), [...want].sort(), "each joined cable runs from its exit through its head to its join");
+  // (Its two halves through the landed head are exactly the one cubic: de Casteljau's split at its place.)
+  for (const c of f.cables.filter(x => x.join)) {
+    const { left, right, S } = F.splitAt(c.exit, c.join, c.u), at = (P, s) => { const v = 1 - s; return { x: v ** 3 * P[0].x + 3 * v * v * s * P[1].x + 3 * v * s * s * P[2].x + s ** 3 * P[3].x, y: v ** 3 * P[0].y + 3 * v * v * s * P[1].y + 3 * v * s * s * P[2].y + s ** 3 * P[3].y }; };
+    assert(Math.abs(S.x - c.head.x) < 1e-9 && Math.abs(S.y - c.head.y) < 1e-9, `${c.id}'s head landed on its split point`);
+    for (const s of [0.25, 0.5, 0.75]) { const p = at(left, s), q = F.cubicAt(c.exit, c.join, c.u * s), r = at(right, s), q2 = F.cubicAt(c.exit, c.join, c.u + (1 - c.u) * s);
+      assert(Math.hypot(p.x - q.x, p.y - q.y) < 1e-9 && Math.hypot(r.x - q2.x, r.y - q2.y) < 1e-9, "the halves are the cubic"); }
+  }
+  // (Mid-glide its head stays on its cable: the first half ends at it, the second starts there.)
+  const g3 = new Flow(), L3 = treeL(SPEC);
+  g3.take(L3, pic, NOW); g3.step(NOW + 48);
+  const c3 = g3.cables.find(x => x.join), hd = g3.heads.get(c3.id);
+  assert(!hd.landed, "(gliding)");
+  const e3 = []; const walk3 = x => { if (!x || typeof x !== "object") return; const n = x.node ?? x; if (n.kind === "path") { const p = op(n, "path")?.[1]; if (p?.calls.some(k => k[0] === "cubic_bezier_to") && paintOf(n).color === c3.color && p.w === C.THIN_W) e3.push(p.calls); } for (const k of n.kids ?? []) walk3(k); }; walk3(D.flowTails(L3, g3, { view: { z: 1 }, now: NOW + 48 }));
+  assert(e3.length === 1 && e3[0].filter(k => k[0] === "cubic_bezier_to").length === 2 && e3[0][1][1] === hd.x && e3[0][1][2] === hd.y, "a gliding joined head stays on its cable (one path through it)");
+  // (The next frame: through its new place; another zoom: at that zoom. Each cable's kept paths are by place and zoom.)
+  const at3 = (now, z) => { const out = []; const wk = x => { if (!x || typeof x !== "object") return; const n = x.node ?? x; if (n.kind === "path") { const p = op(n, "path")?.[1]; if (p?.calls.some(k => k[0] === "cubic_bezier_to") && paintOf(n).color === c3.color && p.w === C.THIN_W) out.push(p.calls); } for (const k of n.kids ?? []) wk(k); }; wk(D.flowTails(L3, g3, { view: { z }, now })); return out[0]; };
+  g3.step(NOW + 64);
+  const n3 = at3(NOW + 64, 1), z3 = at3(NOW + 64, 2);
+  assert(n3[1][1] === hd.x && n3[1][2] === hd.y, "the next frame's cable through the head's new place");
+  assert(z3[1][1] === hd.x * 2 && z3[1][2] === hd.y * 2, "at another zoom, that zoom's");
   const later = NOW - 200 + 3001;
   f.step(later);
   assert(!f.flows(f.joins[0], later) && !f.moving(later), "3 s after the last touch: nothing flows, still");

@@ -46,6 +46,14 @@ export function cubicAt(a, b, u) {
   const d = reach(a.x, b.x), c1x = a.x + d, c2x = b.x - d, v = 1 - u;
   return { x: v * v * v * a.x + 3 * v * v * u * c1x + 3 * v * u * u * c2x + u * u * u * b.x, y: v * v * v * a.y + 3 * v * v * u * a.y + 3 * v * u * u * b.y + u * u * u * b.y };
 }
+// The cubic from A to B (as cubicAt) split at U (de Casteljau): its two halves' points [start, control, control, end],
+// the split point S shared. A joined cable is drawn as these halves with S moved to its gliding head (S's controls moved
+// with it, so the cable stays smooth through the head and is exactly the one cubic once the head has landed).
+export function splitAt(a, b, u) {
+  const d = reach(a.x, b.x), P1 = { x: a.x + d, y: a.y }, P2 = { x: b.x - d, y: b.y }, l = (p, q) => ({ x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u });
+  const Q0 = l(a, P1), Q1 = l(P1, P2), Q2 = l(P2, b), R0 = l(Q0, Q1), R1 = l(Q1, Q2), S = l(R0, R1);
+  return { left: [a, Q0, R0, S], right: [S, R1, Q2, b], S };
+}
 // Process PR's last touch ({path, t, did}): the newest of its places since the picture before and its trail's last.
 export function lastTouch(pr) {
   let best = null;
@@ -128,7 +136,8 @@ export class Flow {
     // Each head's target: a lone one just before its input, a joined one along its cable to the join.
     const live = new Set();
     for (const c of cables) {
-      c.to = c.join ? cubicAt(c.exit, c.join, JOIN_U0 + JOIN_US * (c.nth + 0.5) / c.join.cables.length) : { x: c.inp.x - c.r - HEAD_GAP, y: c.inp.y };
+      c.u = c.join ? JOIN_U0 + JOIN_US * (c.nth + 0.5) / c.join.cables.length : 1;
+      c.to = c.join ? cubicAt(c.exit, c.join, c.u) : { x: c.inp.x - c.r - HEAD_GAP, y: c.inp.y };
       live.add(c.id);
       let h = this.heads.get(c.id);
       if (!h) { h = { x: c.exit.x + START_OUT, y: c.exit.y, ux: 0, uy: 0, to: c.to, at: now, landed: false }; this.heads.set(c.id, h); }

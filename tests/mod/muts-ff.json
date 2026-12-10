@@ -176,8 +176,8 @@
  [
   "FD1 a cable's brightness on the element",
   "flowdraw.js",
-  "kids.push(full(window.paint_path(cable(c.exit, end, z, lw), pathPaint(c.color, o)), L, z));",
-  "kids.push(full(window.paint_path(cable(c.exit, end, z, lw), pathPaint(c.color, 1)).opacity(o), L, z));"
+  "kids.push(full(window.paint_path(path(lw), pathPaint(c.color, o)), L, z));",
+  "kids.push(full(window.paint_path(path(lw), pathPaint(c.color, 1)).opacity(o), L, z));"
  ],
  [
   "FD2 an ended process's cable not dim",
@@ -198,10 +198,10 @@
   "const lw = 2, glows"
  ],
  [
-  "FD5 joined cables to their heads",
+  "FD5 a joined cable drawn to its head alone",
   "flowdraw.js",
-  "const end = c.join ?? c.head;",
-  "const end = c.head;"
+  "const pieces = c.join ? halves(c) : null",
+  "const pieces = null"
  ],
  [
   "FD6 beads while nothing flows",
@@ -286,5 +286,23 @@
   "flowdraw.js",
   "* fade(\"cable\", c.id) * fade(\"proc\", c.id));",
   "* fade(\"proc\", c.id));"
+ ],
+ [
+  "FD13 a gliding joined head off its cable",
+  "flowdraw.js",
+  "return [[left[0], left[1], mv(left[2]), { x: h.x, y: h.y }], [{ x: h.x, y: h.y }, mv(right[1]), right[2], right[3]]];",
+  "return [left, right];"
+ ],
+ [
+  "FD14 a cable's kept paths blind to its head's place",
+  "flowdraw.js",
+  "if (m && m.x === h.x && m.y === h.y && m.z === z) return m.p;",
+  "if (m && m.z === z) return m.p;"
+ ],
+ [
+  "FD15 a cable's kept paths blind to the zoom",
+  "flowdraw.js",
+  "if (m && m.x === h.x && m.y === h.y && m.z === z) return m.p;",
+  "if (m && m.x === h.x && m.y === h.y) return m.p;"
  ]
 ]

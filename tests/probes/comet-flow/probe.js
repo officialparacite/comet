@@ -8,7 +8,7 @@ import { flowTails, flowCircles } from "./flowdraw.js";
 import { HUES } from "./look.js";
 import { tries } from "./comets.js";
 
-const N = 5, NOW = 1796731741000, TX = 300, RX = 900, ROW_H = 30;
+const N = 3, NOW = 1796731741000, TX = 300, RX = 900, ROW_H = 30;
 const hue = n => HUES.find(([k]) => k === n)?.[1] ?? "#6f9a7e";
 function treeL(spec) {
   const rows = [], row = new Map();

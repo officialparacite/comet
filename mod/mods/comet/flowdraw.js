@@ -15,7 +15,7 @@ import { div, PathBuilder } from "gpui-kit";
 import { BG, FG, WHITE, HUES, U, alpha } from "./look.js";
 import { pathPaint, circlesContent } from "./draw.js";
 import { lineW, GLOW_O, HALO } from "./comets.js";
-import { SPECTRUM, RIPPLE_MS, SPARK_MS, LAND_MS, BEADS, BEAD_HZ, reach } from "./flow.js";
+import { SPECTRUM, RIPPLE_MS, SPARK_MS, LAND_MS, BEADS, BEAD_HZ, reach, splitAt } from "./flow.js";
 
 const SPECTRUM_COLORS = SPECTRUM.map(n => HUES.find(([k]) => k === n)?.[1]).filter(Boolean);
 // Design px: the pillars' border, highlight and spectrum; an exit's stub; a bead's, a port's, a ripple's and a spark's
@@ -30,15 +30,33 @@ const PATHS = new Map();
 export const PATHS_KEPT = 512;
 export const flowPathsKept = () => PATHS.size;
 const r2 = v => Math.round(v * 100) / 100;
+const cableNew = (a, b, z, w) => { const d = reach(a.x, b.x); return PathBuilder.stroke(w).move_to(a.x * z, a.y * z).cubic_bezier_to(b.x * z, b.y * z, (a.x + d) * z, a.y * z, (b.x - d) * z, b.y * z).build(); };
 function cable(a, b, z, w) {
   const key = `${r2(a.x)},${r2(a.y)},${r2(b.x)},${r2(b.y)},${z},${w}`;
   let p = PATHS.get(key);
   if (p) return p;
   if (PATHS.size >= PATHS_KEPT) PATHS.clear();
-  const d = reach(a.x, b.x);
-  p = PathBuilder.stroke(w).move_to(a.x * z, a.y * z).cubic_bezier_to(b.x * z, b.y * z, (a.x + d) * z, a.y * z, (b.x - d) * z, b.y * z).build();
+  p = cableNew(a, b, z, w);
   PATHS.set(key, p);
   return p;
+}
+// Two cubics in one path, A then B (each [start, control, control, end], world px; B starting where A ends), at zoom Z,
+// W wide: one element and one build for a joined cable (kept as cable's are).
+const cubicsNew = (A, B, z, w) => PathBuilder.stroke(w).move_to(A[0].x * z, A[0].y * z).cubic_bezier_to(A[3].x * z, A[3].y * z, A[1].x * z, A[1].y * z, A[2].x * z, A[2].y * z)
+  .cubic_bezier_to(B[3].x * z, B[3].y * z, B[1].x * z, B[1].y * z, B[2].x * z, B[2].y * z).build();
+function cubics(A, B, z, w) {
+  const key = `c${[...A, ...B.slice(1)].map(p => `${r2(p.x)},${r2(p.y)}`).join(",")},${z},${w}`;
+  let p = PATHS.get(key);
+  if (p) return p;
+  if (PATHS.size >= PATHS_KEPT) PATHS.clear();
+  p = cubicsNew(A, B, z, w);
+  PATHS.set(key, p);
+  return p;
+}
+// A joined cable C's two halves, its head H where its split point was (the split's controls moved with it).
+function halves(c) {
+  const { left, right, S } = splitAt(c.exit, c.join, c.u), h = c.head, dx = h.x - S.x, dy = h.y - S.y, mv = p => ({ x: p.x + dx, y: p.y + dy });
+  return [[left[0], left[1], mv(left[2]), { x: h.x, y: h.y }], [{ x: h.x, y: h.y }, mv(right[1]), right[2], right[3]]];
 }
 function straight(a, b, z, w) {
   const key = `l${r2(a.x)},${r2(a.y)},${r2(b.x)},${r2(b.y)},${z},${w}`;
@@ -76,9 +94,21 @@ export function flowTails(L, flow, ui) {
   const lw = lineW(L.tries), glows = L.tries?.glow === true;
   for (const c of flow.cables) {
     const o = Math.min(1, (c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade("cable", c.id) * fade("proc", c.id));
-    const end = c.join ?? c.head;
-    if (glows) for (const e of HALO) kids.push(full(window.paint_path(cable(c.exit, end, z, lw + e), pathPaint(c.color, Math.min(1, GLOW_O * o))), L, z));
-    kids.push(full(window.paint_path(cable(c.exit, end, z, lw), pathPaint(c.color, o)), L, z));
+    // (A lone cable ends at its head; a joined one runs to its join in two halves through its head (one path), so the
+    // head never leaves it while it glides.)
+    // (Each cable keeps its built paths by width while its head and the zoom stay (c.drawn): a still flow builds no key; a
+    // gliding head's paths are new each frame, built without the shared cache's keys.)
+    const h = c.head, memo = c.drawn ??= new Map();
+    const path = w => {
+      const m = memo.get(w);
+      if (m && m.x === h.x && m.y === h.y && m.z === z) return m.p;
+      const pieces = c.join ? halves(c) : null;
+      const p = !h.landed ? (pieces ? cubicsNew(pieces[0], pieces[1], z, w) : cableNew(c.exit, h, z, w)) : pieces ? cubics(pieces[0], pieces[1], z, w) : cable(c.exit, h, z, w);
+      memo.set(w, { x: h.x, y: h.y, z, p });
+      return p;
+    };
+    if (glows) for (const e of HALO) kids.push(full(window.paint_path(path(lw + e), pathPaint(c.color, Math.min(1, GLOW_O * o))), L, z));
+    kids.push(full(window.paint_path(path(lw), pathPaint(c.color, o)), L, z));
     // (Its exit: a short stub on the prism's right face.)
     kids.push(div().absolute().left((c.exit.x - EXIT_LEN * 0.75) * z).top((c.exit.y - EXIT_W / 2) * z).w(EXIT_LEN * z).h(Math.max(1, EXIT_W * z)).rounded_full()
       .bg(alpha(c.color, o)));
