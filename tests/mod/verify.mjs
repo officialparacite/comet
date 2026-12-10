@@ -3068,6 +3068,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(fs && fs.group && fs.touched === 2 && fs.did === "write", "src/fs/a.rs and b.rs: src/fs's box, 2 in it, written (the most done)");
   assert(text(w.byId("else:src/fs")).startsWith("src/fs/") && text(w.byId("else:src/fs")).endsWith("2"), text(w.byId("else:src/fs")));
   assert(S0.items.some(x => x.path === "src/main.rs" && !x.group) && S0.items.some(x => x.path === "target" && x.folder && !x.group), "a file alone, a folded folder alone");
+  // (Merge 2) The strip's boxes drawn as the map's are at 100% (draw.js AT_100, names and all), never as far out's
+  // plain tiles: a touched one ringed in its color.
+  assert(opv(w.byId("else:src/fs"), "border") != null && opv(w.byId("else:src/fs"), "border_color") != null, "the strip's src/fs drawn as a box (ringed), not a tile");
   assert(!S0.items.some(x => x.path.startsWith("src/net")) && !S0.items.some(x => x.path === "src/d.rs"), "nothing inside src/net, nothing untouched");
   // Its boxes stay inside it (one row; what doesn't fit is "+N more").
   for (const x of S0.items) assert(x.x >= 0 && x.y >= 0 && x.x + x.w <= S0.w && x.y + x.h <= S0.h, `${x.path} inside the strip`);
