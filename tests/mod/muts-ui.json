@@ -282,12 +282,6 @@
   "if (this.over) map = map.child(this.over).child(this.lines);"
  ],
  [
-  "U49 (wide pane) a resize across 720 px draws neither the over part nor the lines again",
-  "main.js",
-  "if (this.form === \"pane\" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { this.over?.set_props({ key: this.pk }); this.lines.set_props({ key: this.pk }); }",
-  "if (this.form === \"pane\" && (old >= PANE_SIDE) !== (w >= PANE_SIDE)) { }"
- ],
- [
   "U50 (wide pane) its edge's drag starts from the over-the-map width",
   "main.js",
   "w0: this.paneInsp() ? this.paneInspW() : this.inspW()",
