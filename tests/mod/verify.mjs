@@ -266,9 +266,10 @@ const CAT = picture("scene-cat-read");
   assert(kiroIdle && kiro.rest, "(kiro idle: resting)");
   assert.deepEqual([kiro.x, kiro.y], [w.mod.comets.GUT / 2, anchor(err).y], "kiro rests in the strip, level with err.rs, the file it touched last");
   assert(L.frame.x === w.mod.comets.GUT && L.band.x === w.mod.comets.GUT, "the frame and the band moved right by the strip's 96 px");
-  // A color per process (the owner, Dec 10: "each process should be it's own color"): every circle its own hue.
+  // A color per process (the owner, Dec 10: "each process should be it's own color"): every circle its own hue, while
+  // there are hues left ((FK) nine since white went: the scene's ten share one).
   const inside = L.circles.filter(c => !c.pr.outside), PAL = w.mod.look.PALETTE;
-  assert(inside.length >= 3 && new Set(inside.map(c => c.color)).size === inside.length, `each circle its own hue: ${inside.map(c => c.pr.name + " " + c.color)}`);
+  assert(inside.length >= 3 && new Set(inside.map(c => c.color)).size === Math.min(inside.length, PAL.length), `each circle its own hue while there are hues left: ${inside.map(c => c.pr.name + " " + c.color)}`);
   assert(inside.every(c => PAL.includes(c.color)) && !PAL.includes("#ff6b6b") && !PAL.includes("#7d8a83"), "hues from the palette, which has no red or gray");
   for (const c of inside) {
     const tag = w.byId(`tag:${c.id}`, t);
@@ -5181,9 +5182,10 @@ const CONTROL = /[\x00-\x1f\x7f]/;
 // ---- a color per process (the owner, Dec 10 2026: "each process should be it's own color"; hues.js) ----------
 {
   const mod = await (await import("./harness.mjs")).loadMod(), { Hues, procColor } = mod.hues, { PALETTE, HUES, LEAVE_OUT, GRAY, DIM } = mod.look;
-  // The palette: about ten hues, none red or gray, all different; a hue can be left out by name.
-  assert(PALETTE.length >= 9 && PALETTE.length <= 12 && new Set(PALETTE).size === PALETTE.length, `about ten hues: ${PALETTE}`);
-  assert(!PALETTE.includes("#ff6b6b") && !PALETTE.includes("#7d8a83") && LEAVE_OUT.length === 0 && HUES.length === PALETTE.length, "no red, no gray, none left out yet");
+  // The palette: nine hues ((FK, contract.md Dec 11 2026) white went: it's the beam's colour in tree mode, no process's
+  // in either mode), none red or gray, all different; a hue can be left out by name.
+  assert(PALETTE.length === 9 && new Set(PALETTE).size === PALETTE.length, `nine hues: ${PALETTE}`);
+  assert(!PALETTE.includes("#ff6b6b") && !PALETTE.includes("#7d8a83") && !PALETTE.includes(mod.look.WHITE) && LEAVE_OUT.length === 0 && HUES.length === PALETTE.length, "no red, no gray, no white, none left out yet");
   const lum = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   for (const c of PALETTE) assert((lum(c) + 0.05) / (lum("#0a100d") + 0.05) >= 7, `${c} reads clearly on the background (contrast ${((lum(c) + 0.05) / (lum("#0a100d") + 0.05)).toFixed(1)})`);
   const pr = (id, name, more = {}) => ({ id, name, at: "src/a.rs", running: true, ended: null, ...more });
@@ -5231,7 +5233,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.equal(h.of.get("p6"), 2, "none free: the one never freed (p3's) counts as freed longest ago");
   h.take(Q(["p3", "p4", "p5", "p6", "p7"]), 4);
   assert.equal(h.of.get("p7"), 0, "then, of the hues with one circle, the one freed longest ago (p1's)");
-  pass("a color per process (hues.js): about ten hues, none red or gray, each clear on the background; a new circle takes its name's old hue if free, else the first free; kept across pictures and through an exec; freed when the circle leaves the map; with more circles than hues the one freed longest ago; outsiders gray");
+  pass("a color per process (hues.js): nine hues, none red, gray or white, each clear on the background; a new circle takes its name's old hue if free, else the first free; kept across pictures and through an exec; freed when the circle leaves the map; with more circles than hues the one freed longest ago; outsiders gray");
 }
 {
   // On the map: each circle a hue, its fill, its name and its trail; kept across pictures and through an exec; an

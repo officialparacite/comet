@@ -20,11 +20,12 @@ export const DEAD_FILL = "#1d201f", DEAD_LINE = "#3a3f3d", DEAD_TILE = "#2c302e"
 export const touchColor = x => x?.did ? x.by ?? DIM : null;
 // A color per process (the owner, Dec 10 2026: "each process should be it's own color"): the hues circles take
 // (hues.js), in the order they're handed out, the most different first. Bright enough on BG, none red (alerts,
-// sensitive files) or gray (outsiders' rings). A hue named in LEAVE_OUT isn't handed out (none: boxes take
-// their processes' colors, so every hue but red and gray is free for processes).
+// sensitive files) or gray (outsiders' rings), and (FK, contract.md Dec 11 2026) none white: white is the beam's colour
+// in tree mode, so no process gets it in either mode. A hue named in LEAVE_OUT isn't handed out (none: boxes take
+// their processes' colors, so every hue but red, gray and white is free for processes).
 export const HUES = [
   ["violet", VIOLET], ["amber", AMBER], ["sky", "#6ec1ff"], ["pink", "#ff8fd1"], ["green", GREEN],
-  ["yellow", "#f5e27a"], ["cyan", CYAN], ["white", WHITE], ["periwinkle", "#8f9dff"], ["lime", "#c6f06a"],
+  ["yellow", "#f5e27a"], ["cyan", CYAN], ["periwinkle", "#8f9dff"], ["lime", "#c6f06a"],
 ];
 export const LEAVE_OUT = [];
 export const PALETTE = HUES.filter(([name]) => !LEAVE_OUT.includes(name)).map(([, color]) => color);
