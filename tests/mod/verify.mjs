@@ -11256,11 +11256,154 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   for (const b of wild) add(b);
   for (let i = 0; i < 1500; i++) { add({ x: rnd() * 5000, y: rnd() * 5000, w: 1 + rnd() * 220, h: 1 + rnd() * 60 }); if (i % 10 === 0) ask(); }
   assert(hit > 200 && got / asked < 40, `near(): every overlapping rect (${hit}) and few more: ${(got / asked).toFixed(1)} a question of ${rects.length}`);
-  for (const q of [[NaN, 0, 10, 10], [0, 0, Infinity, 10], [-1e9, 0, 10, 10], [0, 0, 5000, 5000]]) {
+  // (A region over GRID_MOST cells, one that leaves rects out too: every rect, not its cells walked one by one.)
+  for (const q of [[NaN, 0, 10, 10], [0, 0, Infinity, 10], [-1e9, 0, 10, 10], [0, 0, 5000, 5000], [0, 0, 2000, 2000]]) {
     const all = G.near(...q);
     assert(all.length === rects.length && all.every((b, i) => b === rects[i]), `near(${q}): every rect, in order`);
   }
   pass("(P1) a busy map's names laid out near-linearly (comets.js rectGrid: a name is weighed against the heads and names near its head, not all of them): every name on the scenes and on 50, 250 and 500 comets (spread, and crowding 15 boxes), at two widths and with the sizes off, where main 8f575b5's loop puts it, bit for bit, every launch arc's bow too, and every tail's curve; about 20 rects a name at most on a busy map; the grid gives every overlapping rect in the order added, once, a rect or region it can't hold as everything");
+}
+
+// ---- (P1) the glide's checks that were missing (W1's planted bugs W24, W29-W32 survived): follow's zone is weighed
+// ---- against where the view is going; a glide's target is kept on a new map; the Inspector's edge keeps where a glide
+// ---- goes; the mark moving ends a glide; a pinch stops one at once even while the frame's steps are kept ----
+{
+  let seq = FAM.seq + 5000;
+  const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+  const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+  const w = await world({ pics: [series((_p, P) => busier(P("cargo"), 40))] });
+  await w.frame(600);
+  const m = w.monitor(), cv = m.canvas, K = w.mod.canvas, ev = f => S.call(w.root, "event", f);
+  const push = async edit => { w.core.push(series((p, P) => { busier(P("cargo"), 40); edit?.(p, P); })); await w.frame(); };
+  const cargo = () => m.L.circles.find(c => c.pr?.name === "cargo"), W = () => cv.w - cv.inspCut();
+  const put = fx => ev(cx => { const c = cargo(); cv.set({ x: c.x - fx * W() / cv.v.z, y: c.y - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true); });
+  const timers = () => w.h.timers.filter(t => !t.cancelled && String(t.fn).includes("glideStep")).length;
+  const gliding = async () => { put(0.9); await push(); await w.frame(16); await w.frame(16); assert(cv.glide, "(gliding)"); };
+  const end = async () => { for (let i = 0; i < 80 && cv.glide; i++) await w.frame(16); };
+  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.frame(700);
+  assert(cv.followOn && cv.aim === cargo().id, "(following cargo)");
+  // (W24) Mid-glide cargo moves a little (8 px on screen): it's still in the middle of where the view is going, so the
+  // glide keeps its target (weighed against the view now, it's off the middle: a new target).
+  await gliding();
+  const to = { ...cv.goal() }, c = cargo(), x0 = c.x;
+  assert(cv.v.x !== to.x || cv.v.y !== to.y, "(still on its way)");
+  c.x = x0 + 8 / cv.v.z;
+  ev(cx => cv.chase(cx));
+  assert(cv.glide && cv.goal().x === to.x && cv.goal().y === to.y, `cargo a little off the middle of where the view goes: the glide keeps its target (${cv.goal().x - to.x})`);
+  c.x = x0;
+  await end();
+  assert(!cv.glide && cv.v.x === to.x && cv.v.y === to.y, "(and ends there)");
+  // (W32) A pinch while the glide's last step isn't drawn yet (the frame's steps kept, LAG's pace): the glide stops at
+  // once, not at the frame's end.
+  await gliding();
+  cv.drawWait = true;
+  w.fire(w.canvasNode(), "on_pinch", w.canvasEvent({ x: 300, y: 200 }, { delta: 0.2, touch_phase: "moved" }));
+  assert(!cv.glide && timers() === 0, "a pinch with a step not drawn yet: the glide stops at once, its timer cancelled");
+  await w.frame(16); await w.frame(600);
+  assert(!cv.glide && timers() === 0, "(and doesn't start again)");
+  // (W31) The mark moving (the next layout reads the new space's view): a glide going on ends with it, no timer left.
+  assert(cv.followOn, "(still following)");
+  await gliding();
+  cv.reset();
+  assert(!cv.glide && !cv.gliding && timers() === 0, "the mark moved: the old space's glide ends, its timer cancelled");
+  noErrors(w);
+}
+{
+  // A row's place glides (follow off): (W30) the Inspector's edge moving keeps where the glide goes; (W29) a new
+  // layout keeps its target on the map.
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
+  await w.frame();
+  const run = f => { S.call(w.root, "event", f); return w.frame(); };
+  let c = null, rows = [];
+  for (const k of m.L.circles.filter(x => !x.dim)) {
+    await run(cx => m.select(`circle:${k.id}`, cx));
+    rows = w.ids(x => x.startsWith("insp-file:")).filter(id => ["file", "folded", "dir"].includes(m.L.where(id.slice(10))?.kind));
+    if (rows.length >= 1) { c = k; break; }
+  }
+  assert(c, "(a comet with a file on the map)");
+  const A = m.L.where(rows[0].slice(10));
+  const away = async () => { const r = K.rectOf(A); await run(cx => cv.set({ x: r.x + r.w / 2 - 0.92 * cv.w / cv.v.z, y: r.y + r.h / 2 - 0.5 * cv.h / cv.v.z, z: cv.v.z }, cx, true)); await w.frame(700); };
+  const glide = async () => { await away(); await w.hover(rows[0]); await w.frame(280); assert(cv.glide && !cv.followOn, "(a row's place: gliding, follow off)"); };
+  await glide();
+  const to = { ...cv.goal() };
+  await w.frame(16);
+  assert(cv.glide && (cv.v.x !== to.x || cv.v.y !== to.y), "(still on its way)");
+  await run(cx => cv.cutMoved(cx));
+  assert(cv.glide && cv.goal().x === to.x && cv.goal().y === to.y, `the Inspector's edge moved mid-glide: the glide still goes to the row's place (${cv.goal().x - to.x}, ${cv.goal().y - to.y})`);
+  for (let i = 0; i < 80 && cv.glide; i++) await w.frame(16);
+  assert(!cv.glide && cv.v.x === to.x && cv.v.y === to.y, "and ends there");
+  await w.hover(rows[0], false);
+  await w.frame(400);
+  // (W29) A target past the map's edge (as a smaller map leaves one) at a layout: brought onto the map.
+  await glide();
+  const L = m.L, Wv = cv.seen(), far = { x: L.w + 5000, y: L.h + 5000, z: cv.v.z }, on = K.clampView(far, L, Wv, cv.h);
+  assert(on.x < far.x && on.y < far.y, "(past the map's edge)");
+  cv.glide.to = far;
+  await run(cx => { m.relayout(); m.refresh({ map: true }, cx); });
+  assert(m.L !== L && cv.glide, "(a new layout, the glide going on)");
+  const g = cv.goal(), want = K.clampView(far, m.L, cv.seen(), cv.h);
+  assert(g.x === want.x && g.y === want.y, `a new layout: the glide's target kept on the map (${g.x}, ${g.y} for ${want.x}, ${want.y})`);
+  for (let i = 0; i < 80 && cv.glide; i++) await w.frame(16);
+  const v = cv.v, ok = K.clampView(v, m.L, cv.seen(), cv.h);
+  assert(!cv.glide && v.x === ok.x && v.y === ok.y, "and the view ends on the map");
+  await w.hover(rows[0], false);
+  noErrors(w);
+  pass("(P1) the glide's checks that were missing: mid-glide, cargo a little off the middle of where the view goes keeps the glide's target (W24); a pinch with a step not drawn yet stops it at once (W32); the mark moving ends it, no timer left (W31); a row's place glide goes on to the row's place when the Inspector's edge moves (W30), and a target past the map's edge is brought onto the map at a new layout (W29)");
+}
+
+// ---- (P1) the hold's and the count's checks that were missing: (H2's H24) a held box no longer pointed at keeps the
+// ---- warm loop going when nothing else does (its row gone from the Inspector without an exit) and goes within a second;
+// ---- (H1's muts-filter H13) the comet count's figure drawn again at each change of N, where nothing else changes (the
+// ---- whole space: the same boxes, the same nesting) ----
+{
+  const LIVE = JSON.parse(JSON.stringify(CAT));
+  for (const q of LIVE.procs) { q.running = true; delete q.ended; }
+  const w = await world({ pics: [LIVE], shared: { "comet.ticks": { tick_s: 0.25 } }, claim: false, whole: false }), m = w.monitor();
+  await w.frame();
+  const tk = path => m.filters.last.ticks.get(path) ?? 0, boxAt = path => m.L.byPath.get(path), ats = () => new Set(m.pic.procs.map(q => q.at).filter(Boolean));
+  const spotted = id => { try { return Boolean(w.spot(id)); } catch { return false; } };
+  let row = null, X = null;
+  for (const r of m.D.procs.slice(0, m.D.max)) {
+    const pr = m.pic.procs.find(q => q.id === r.id);
+    if (!pr?.running) continue;
+    const xs = (pr?.files ?? []).map(f => f[0]).filter(p => boxAt(p)?.kind === "file" && !ats().has(p) && tk(p) > 0 && spotted(boxAt(p).id)).sort((a, b) => tk(a) - tk(b));
+    if (xs.length && (!X || tk(xs[0]) < tk(X))) { row = r; X = xs[0]; }
+  }
+  assert(row && X, "(a comet row naming a file box on the map)");
+  await w.moveTo([`insp-proc:${row.id}`]);
+  // Every other box dead and nothing touched for a while: only the held box can keep the warm loop going.
+  const most = Math.max(0, ...m.filters.last.ticks.values());
+  await w.frame(most * 250 + 1500);
+  await w.frame(32000);
+  assert(boxAt(X)?.held && m.filters.last.held.has(X) && !m.filters.last.decaying, `(${X} held at 0 ticks, nothing else losing ticks)`);
+  // The row gone from the Inspector without an exit (as refresh drops it): nothing points at the box now.
+  m.hovers = m.hovers.filter(h => !/^insp-/.test(String(h.el)));
+  m.lately = [];
+  assert(m.pointed() === null && m.warm(), "a held box no longer pointed at keeps the warm loop going");
+  await w.frame(1100);
+  assert(!boxAt(X) && !m.filters.last.held.size, `${X}: within a second it goes`);
+  noErrors(w);
+}
+{
+  const w = await world({ pics: [FAM] }), m = w.monitor(), F = m.filters;
+  await w.frame();
+  if (!F.whole) await w.click("top-whole");
+  assert(F.whole && w.byId("count-value"), `(the whole space ${F.whole}, the count shown ${Boolean(w.byId("count-value"))})`);
+  const n0 = m.L.circles.filter(c => !c.dim).length, nest0 = [m.nav.nestNow(), m.nav.nestMax()];
+  assert(n0 >= 4, `(${n0} comets)`);
+  // (While the search bar has the keyboard, as the owner types a pattern and clicks ‹ ›: N isn't saved meanwhile, so no
+  // shared value changes; the stub redraws every view that read one at any write.)
+  S.call(w.root, "event", cx => F.focus(cx));
+  await w.frame();
+  assert(F.typing, "(typing in the search bar)");
+  for (const [id, want] of [["count-fewer", n0 - 1], ["count-fewer", n0 - 2], ["count-fewer", n0 - 3], ["count-more", n0 - 2]]) {
+    await w.click(id);
+    assert.deepEqual([F.count, text(w.byId("count-value"))], [want, String(want)], `${id}: the figure drawn again (${want})`);
+  }
+  assert.deepEqual([m.nav.nestNow(), m.nav.nestMax()], nest0, "(the nesting the same all along)");
+  noErrors(w);
+  pass("(P1) the hold's and the count's checks that were missing: a held box whose row left the Inspector without an exit keeps the warm loop going though nothing else does, and goes within a second (H24); the comet count's figure drawn again at each ‹ and › in the whole space, where the boxes and the nesting stay the same, while the search bar has the keyboard (H13)");
 }
 
 console.log(`\n${passed} sections passed`);
