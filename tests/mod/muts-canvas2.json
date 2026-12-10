@@ -164,8 +164,8 @@
  [
   "F2 field dots the old 7 px squares",
   "draw.js",
-  "const out = [box.bg(TILE_BG)], d = GRID_DOT, gap",
-  "const out = [box.bg(TILE_BG)], d = DOT * z, gap"
+  "const out = [box.bg(see(TILE_BG, V.see))], d = GRID_DOT, gap",
+  "const out = [box.bg(see(TILE_BG, V.see))], d = DOT * z, gap"
  ],
  [
   "F3 resting dots in the field's color",

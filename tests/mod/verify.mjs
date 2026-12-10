@@ -12642,12 +12642,13 @@ const fp1Lines = (w, what) => {
   const sens = [...L.boxes, ...L.oboxes].find(b => b.sensitive);
   assert(sens && opv(w.byId(sens.id, T1), "bg") === see(Lk.SENS_BG, 0.4), "a sensitive file's dark red at 40%");
   assert(L.fields.length && D1.filter(d => d.id === null).length === L.fields.length, "every folded field's fill");
-  // Far out (plain tiles): each tile's color at 40%, as it was at 0%.
-  await setView(w, { x: 0, y: 0, z: 0.3 });
-  const tiles = [...L.boxes, ...L.oboxes].filter(b => w.byId(b.id));
+  // Far out (plain tiles, folded fields tinted boxes): each tile's and field's color at 40%, as it was at 0%.
+  await setView(w, { x: 0, y: 0, z: 0.25 });
+  const tiles = [...L.boxes, ...L.oboxes].filter(b => w.byId(b.id)), fieldEl = f => sub(w.byId("map-content")).find(n => has(n, "border") && near(opv(n, "left"), f.x * 0.25, 1e-6) && near(opv(n, "top"), f.y * 0.25, 1e-6));
   assert(tiles.length && tiles.every(b => opv(w.byId(b.id), "bg") === see(b.tile, 0.4)), "far out: every tile at 40%");
+  assert(L.fields.every(f => fieldEl(f) && opv(fieldEl(f), "bg") === see(f.tint, 0.4)), `far out: every folded field's tint at 40% (${L.fields.map(f => opv(fieldEl(f), "bg"))})`);
   S.setShared("comet.see.nodes", 0); await w.frame(); await w.frame(16);
-  assert(tiles.every(b => opv(w.byId(b.id), "bg") === b.tile), "far out at 0%: every tile as before");
+  assert(tiles.every(b => opv(w.byId(b.id), "bg") === b.tile) && L.fields.every(f => opv(fieldEl(f), "bg") === f.tint), "far out at 0%: every tile and field as before");
   S.setShared("comet.see.nodes", 0.4); await w.frame(); await w.frame(16);
   await setView(w, { x: 0, y: 0, z: 1 });
   assert.equal(opv(w.byId("comet-top", T1), "bg"), see(Lk.HEADER_BG, 0.3), "the top bar at 30%");
@@ -12756,11 +12757,17 @@ const fp1Lines = (w, what) => {
     await w.click("look-less:see-nodes");
     assert.deepEqual(w.h.sharedWrites.slice(n1), [["comet.see.nodes", 0.3]], "less: one write");
     assert.equal(opv(w.byId("frame"), "bg"), see(Lk.FRAME_BG, 0.3), "the frame at 30% in the click");
-    assert(w.byId("look-preset-custom") && text(w.byId("look-row:presets")).includes("custom"), "custom");
+    const lit = id => w.byId(id)?.ops.some(o => o[0] === "font_weight" && o[1] === 700);
+    assert(lit("look-preset-custom") && !lit("look-preset:Space") && !lit("look-preset:Default"), "custom");
     const n2 = w.h.sharedWrites.length;
     await w.click("look-preset:Default");
     assert.deepEqual(w.h.sharedWrites.slice(n2).filter(x => /^comet\.see\./.test(x[0])), [["comet.see.nodes", 0], ["comet.see.panels", 0]], "Default: solid, each once");
     assert(opv(w.byId("frame"), "bg") === Lk.FRAME_BG && opv(w.byId("look-menu"), "bg") === Lk.HEADER_BG, "solid again in the click");
+    const n4 = w.h.sharedWrites.length;
+    await w.click("look-preset:Default");
+    await w.click("look-row:see-nodes");
+    assert(!w.h.sharedWrites.slice(n4).some(x => /^comet\.see\./.test(x[0])), "Default again, or a click on the row: nothing written");
+    assert(!w.byId("look-less:see-nodes").handlers.on_click && w.byId("look-more:see-nodes").handlers.on_click, "at 0% the − can't be clicked, the + can");
     // Its words on the hint line.
     await w.hover("look-row:see-nodes");
     assert(text(w.byId("comet-hint")).includes("Nodes see-through 0%"), `the row's words (${text(w.byId("comet-hint"))})`);

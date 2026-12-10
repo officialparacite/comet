@@ -56,8 +56,8 @@
  [
   "a sensitive file not red",
   "draw.js",
-  "    let el = at().bg(SENS_BG).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);",
-  "    let el = at().bg(TILE_BG).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : TILE_STROKE);"
+  "    let el = at().bg(see(SENS_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);",
+  "    let el = at().bg(see(TILE_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : TILE_STROKE);"
  ],
  [
   "no glow on a sensitive file",
@@ -68,8 +68,8 @@
  [
   "the outside band not dashed",
   "draw.js",
-  ".bg(BAND_BG).border(line(1.2 * U, V))\n    .border_dashed().border_color(FRAME_STROKE);",
-  ".bg(BAND_BG).border(line(1.2 * U, V))\n    .border_color(FRAME_STROKE);"
+  ".bg(see(BAND_BG, V.see)).border(line(1.2 * U, V))\n    .border_dashed().border_color(FRAME_STROKE);",
+  ".bg(see(BAND_BG, V.see)).border(line(1.2 * U, V))\n    .border_color(FRAME_STROKE);"
  ],
  [
   "no hidden-reads count",
@@ -404,8 +404,8 @@
  [
   "a tooltip on a box",
   "draw.js",
-  "  let el = at().bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG))",
-  "  let el = at().tooltip(b.path).bg(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG))"
+  "  let el = at().bg(see(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG), V.see))",
+  "  let el = at().tooltip(b.path).bg(see(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG), V.see))"
  ],
  [
   "a shown hint not redrawn",

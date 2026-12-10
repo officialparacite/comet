@@ -56,25 +56,25 @@
  [
   "P2 Slide the view off makes the values custom",
   "settings.js",
-  "    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY));",
-  "    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY)) && slideOf(shared(SLIDE));"
+  "    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY)) && seesAlike(seesOf(p), seesNow());",
+  "    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY)) && seesAlike(seesOf(p), seesNow()) && slideOf(shared(SLIDE));"
  ],
  [
   "P3 a pick without commands turns it on",
   "settings.js",
-  "this.problem = null; tries(); this.putFade(p.fade); return; }",
-  "this.problem = null; tries(); this.putFade(p.fade); this.putSlide(true); return; }"
+  "this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }",
+  "this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); this.putSlide(true); return; }"
  ],
  [
   "P4 a pick with commands turns it on",
   "settings.js",
-  "      if (!failed) { tries(); this.putFade(p.fade); }",
-  "      if (!failed) { tries(); this.putFade(p.fade); this.putSlide(true); }"
+  "      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); }",
+  "      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); this.putSlide(true); }"
  ],
  [
   "P5 Save as preset keeps it again",
   "settings.js",
-  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)) }]);",
-  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), slide: slideOf(shared(SLIDE)) }]);"
+  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), see: seesNow() }]);",
+  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), see: seesNow(), slide: slideOf(shared(SLIDE)) }]);"
  ]
 ]

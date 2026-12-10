@@ -620,8 +620,8 @@
  [
   "D11 the strip's pick not outlined",
   "draw.js",
-  "    kids.push(boxEl(b, act, picked).flex()",
-  "    kids.push(boxEl(b, act, false).flex()"
+  "    kids.push(boxEl(b, act, picked, sv).flex()",
+  "    kids.push(boxEl(b, act, false, sv).flex()"
  ],
  [
   "D12 › live at the deepest",

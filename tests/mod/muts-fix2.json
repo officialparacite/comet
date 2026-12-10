@@ -68,14 +68,14 @@
  [
   "X11 a preset's Try switches written after a failure",
   "settings.js",
-  "      if (!failed) { tries(); this.putFade(p.fade); }",
-  "      { tries(); this.putFade(p.fade); }"
+  "      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); }",
+  "      { tries(); this.putFade(p.fade); this.putSees(p); }"
  ],
  [
   "X12 a preset's Try switches written before its commands",
   "settings.js",
-  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); return; }",
-  "    tries();\n    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; this.putFade(p.fade); return; }"
+  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }",
+  "    tries();\n    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; this.putFade(p.fade); this.putSees(p); return; }"
  ],
  [
   "X13 an old problem kept into a batch",
@@ -224,13 +224,13 @@
  [
   "X37 a Try-only pick keeps a preset's old words (review 3)",
   "settings.js",
-  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); return; }",
-  "    if (!cmds.length) { tries(); this.putFade(p.fade); return; }"
+  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }",
+  "    if (!cmds.length) { tries(); this.putFade(p.fade); this.putSees(p); return; }"
  ],
  [
   "X38 a Try-only pick clears comet-core's own problem too (merge 4)",
   "settings.js",
-  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); return; }",
-  "    if (!cmds.length) { this.problem = null; tries(); this.putFade(p.fade); return; }"
+  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }",
+  "    if (!cmds.length) { this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }"
  ]
 ]

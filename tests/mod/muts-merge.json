@@ -212,8 +212,8 @@
  [
   "M39 the strip's boxes without handlers",
   "draw.js",
-  "    kids.push(boxEl(b, act, picked).flex()",
-  "    kids.push(boxEl(b, null, picked).flex()"
+  "    kids.push(boxEl(b, act, picked, sv).flex()",
+  "    kids.push(boxEl(b, null, picked, sv).flex()"
  ],
  [
   "M40 the strip's boxes don't glow",

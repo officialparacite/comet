@@ -170,8 +170,8 @@
  [
   "a sensitive file in its toucher's color",
   "draw.js",
-  "let el = at().bg(SENS_BG).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);",
-  "let el = at().bg(SENS_BG).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : touchColor(b) ?? RED);"
+  "let el = at().bg(see(SENS_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);",
+  "let el = at().bg(see(SENS_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : touchColor(b) ?? RED);"
  ],
  [
   "the opener notes comet as where it came from",
