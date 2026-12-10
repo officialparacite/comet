@@ -8,6 +8,11 @@
 //! {"op":"open","space":ID}             the space's monitor open until
 //! {"op":"close","space":ID}            closed; both answer the open ones,
 //! {"op":"open"}                        as `open` alone does
+//! {"op":"track","space":"mac","terminal":T,"on":true}
+//!                                      Whole Mac tracks terminal T (or no
+//!                                      longer: false); without a terminal,
+//!                                      the tracked ones
+//!   -> {"comet":1,"kind":"track","space":"mac","terminals":[T...]}
 //! {"op":"status"}                      what serve is doing (doctor, settings)
 //! {"op":"execs","after":N,"wait":20}  the programs started in the
 //!                                      watched spaces' terminals numbered
@@ -67,6 +72,15 @@ pub enum Request {
     },
     Close {
         space: String,
+    },
+    /// Whole Mac's tracked terminals (track.rs): with a terminal, it's
+    /// tracked (`on`) or no longer; both answer the tracked ones after it.
+    Track {
+        space: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        terminal: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<bool>,
     },
     Status,
     /// The programs started in the watched spaces' terminals numbered after

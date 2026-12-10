@@ -521,6 +521,10 @@ pub struct Watched {
     pub space: usize,
     /// The folder as the watcher writes it.
     pub key: String,
+    /// Whole Mac (track.rs): its folder is `/`, every path inside it, and it
+    /// takes only its families' events (the tracked terminals'), no
+    /// outsider's; library reads are hidden inside it too.
+    pub whole: bool,
     pub listing: Listing,
     pub out: Vec<OutFile>,
     out_by_path: HashMap<String, usize>,
@@ -556,6 +560,7 @@ impl Watched {
         let mut w = Watched {
             space,
             key,
+            whole: false,
             listing,
             out: Vec::new(),
             out_by_path: HashMap::new(),
@@ -582,9 +587,21 @@ impl Watched {
         w
     }
 
-    /// The project-relative path of an absolute one inside the space's folder.
+    /// The project-relative path of an absolute one inside the space's folder
+    /// (Whole Mac's: every path but `/` itself, relative to `/`).
     pub fn inside<'p>(&self, path: &'p str) -> Option<&'p str> {
+        if self.whole {
+            return path.strip_prefix('/').filter(|r| !r.is_empty());
+        }
         path.strip_prefix(self.key.as_str())?.strip_prefix('/').filter(|r| !r.is_empty())
+    }
+
+    /// The absolute path of a project-relative one (a folder of `/`: no `//`).
+    fn abs(&self, rel: &str) -> String {
+        match self.key.as_str() {
+            "/" => format!("/{rel}"),
+            key => format!("{key}/{rel}"),
+        }
     }
 
     /// Marks the files under node `top` (or `top` itself) that are sensitive
@@ -599,7 +616,7 @@ impl Watched {
             if node.folder {
                 todo.extend(self.listing.sorted(n).iter().copied());
             } else if !node.sensitive {
-                let abs = format!("{}/{}", self.key, self.listing.path(n));
+                let abs = self.abs(&self.listing.path(n));
                 self.listing.nodes[n].sensitive = sensitive.has(&abs);
             }
         }
@@ -609,7 +626,7 @@ impl Watched {
     fn node(&mut self, rel: &str, folder: bool, made: bool, sensitive: &Places) -> Nid {
         let n = self.listing.ensure(rel, folder, made);
         if !folder && !self.listing.nodes[n].sensitive {
-            let abs = format!("{}/{}", self.key, rel);
+            let abs = self.abs(rel);
             self.listing.nodes[n].sensitive = sensitive.has(&abs);
         }
         n
@@ -1067,9 +1084,18 @@ impl Watched {
     /// project, as an outsider).
     #[allow(clippy::too_many_arguments)]
     pub fn touch(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, act: Act, at: i64) {
+        if self.whole && !family {
+            return; // Whole Mac: a process no tracked terminal started
+        }
         let rel = self.inside(path).map(str::to_string);
         if rel.is_none() && !family {
             return; // someone else's files outside the project
+        }
+        if self.whole && act == Act::Read && !ctx.sensitive.has(path) && ctx.library.has(path) {
+            // Whole Mac: every path is inside it, library reads hidden still (§3).
+            self.hidden_reads += 1;
+            self.dirty = true;
+            return;
         }
         if act == Act::Read && path == procs.list[p].exe {
             // A program reading its own executable is a library read (§3).
@@ -1377,7 +1403,7 @@ impl Watched {
             let up = |rel: &str| rel.rsplit_once('/').map_or("", |x| x.0).to_string();
             let l = &self.listing;
             if !l.nodes[l.deepest(&up(from))].loaded && l.nodes[l.deepest(&up(to))].loaded {
-                let abs = format!("{}/{}", self.key, to);
+                let abs = self.abs(to);
                 self.folder_moved_in(to, &abs, sensitive);
             }
             return;

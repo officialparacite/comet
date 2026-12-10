@@ -42,6 +42,7 @@ use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, Settled, SnapTerminal};
 use crate::listing::{Level, Limits, Listing, Progress, State};
 use crate::merge::{Gaps, Merger, WINDOW_NS};
 use crate::open::OpenSpaces;
+use crate::track::Tracked;
 use crate::paths::{self, Paths, PIPES};
 use crate::picture::Picture;
 use crate::pipes::{self, mono_ns, now_ns, Batch, Job};
@@ -335,6 +336,8 @@ struct Server {
     /// for Herdr's first read.
     opened: OpenSpaces,
     opening: Vec<Opening>,
+    /// The terminals Whole Mac tracks (track.rs), kept in track.json.
+    tracked: Tracked,
     /// Spaces whose folder is being listed.
     listing: HashMap<String, Running>,
     /// Folded folders the monitor unfolded being read (None), or that
@@ -475,6 +478,12 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     if let Some(why) = unusable {
         log_once(&mut logged, why);
     }
+    // The terminals Whole Mac tracked then, by settings.json's file rules.
+    let tracked = Tracked::load_owned(&paths.state, paths::current_uid()).unwrap_or_else(|_| {
+        log_once(&mut logged, crate::track::UNUSABLE);
+        Tracked::default()
+    });
+    engine.set_tracked(tracked.terminals.clone());
     let now = Instant::now();
     let folder_hold = timing.folder_hold;
     let mut s = Server {
@@ -517,6 +526,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         open: HashMap::new(),
         opened,
         opening: Vec::new(),
+        tracked,
         listing: HashMap::new(),
         unfolding: HashMap::new(),
         listing_logged: HashMap::new(),
@@ -1130,6 +1140,9 @@ impl Server {
             }
             Request::Open { space } => self.opening(Opening { close: false, space, hard: now + self.timing.listing, reply }),
             Request::Close { space } => self.opening(Opening { close: true, space: Some(space), hard: now + self.timing.listing, reply }),
+            Request::Track { space, terminal, on } => {
+                let _ = reply.send(self.track(&space, terminal.as_deref(), on).unwrap_or_else(|e| e.json()).to_string());
+            }
             Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && p.reading) {
                 None => {
                     let e = Error::new(Code::BadArgs, format!("no watcher's pipe is read for {kind}"));
@@ -1887,6 +1900,23 @@ impl Server {
     }
 
     /// Writes open.json (the spaces' names as Herdr has them now).
+    /// `track`: Whole Mac tracks terminal `t` (`on`) or no longer, kept in
+    /// track.json; answers the tracked ones after it. Only `mac` tracks.
+    fn track(&mut self, space: &str, t: Option<&str>, on: Option<bool>) -> std::result::Result<Value, Error> {
+        if space != crate::track::MAC {
+            return Err(Error::new(Code::BadArgs, "only Whole Mac tracks terminals: --space mac").help("a space of Herdr's records its own terminals"));
+        }
+        if let (Some(t), Some(on)) = (t, on) {
+            if self.tracked.set(t, on)? {
+                if self.tracked.save(&self.paths.state).is_err() {
+                    log_once(&mut self.logged, "track.json can't be written: what Whole Mac tracks now is forgotten if serve starts again");
+                }
+                self.engine.set_tracked(self.tracked.terminals.clone());
+            }
+        }
+        Ok(json!({"comet": 1, "kind": "track", "space": crate::track::MAC, "terminals": self.tracked.terminals}))
+    }
+
     fn save_open(&mut self) {
         for o in self.opened.spaces.iter_mut() {
             if let Some(s) = self.engine.herdr.spaces.iter().find(|s| s.id == o.id && !s.gone) {

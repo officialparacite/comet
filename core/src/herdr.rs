@@ -448,7 +448,29 @@ impl Herdr {
             })
             .collect();
         terminals.sort_by_key(|t| t.created_ms);
-        Herdr { spaces, terminals }
+        let mut h = Herdr { spaces, terminals };
+        h.add_mac();
+        h
+    }
+
+    /// Whole Mac (track.rs): the space `mac`, its folder `/`, on this
+    /// machine, with no terminals of its own; after Herdr's own spaces, so
+    /// their indices are Herdr's. Not when Herdr has a space of that id.
+    pub fn add_mac(&mut self) {
+        if self.spaces.iter().any(|s| s.id == crate::track::MAC) {
+            return;
+        }
+        self.spaces.push(Space {
+            id: crate::track::MAC.into(),
+            name: crate::track::MAC_NAME.into(),
+            folder: "/".into(),
+            key: "/".into(),
+            first: None,
+            cwd: None,
+            active: false,
+            local: true,
+            gone: false,
+        });
     }
 
     pub fn load(path: &Path, home: &str, platform: Platform) -> Result<Herdr> {

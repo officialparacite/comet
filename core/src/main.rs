@@ -6,6 +6,7 @@
 //!     comet-core open [--space ID]
 //!     comet-core close --space ID
 //!     comet-core always [ID on|off]
+//!     comet-core track --space mac [--terminal T on|off]
 //!     comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
 //!                          | box-life SECONDS|never | places fixed|packed
 //!                          | rank busiest|recent | grid-motion on|off]
@@ -58,6 +59,11 @@ Herdr space for comet's monitor to draw.
   comet-core always [ID on|off]
       The spaces watched all the time, or one switched on or off.
 
+  comet-core track --space mac [--terminal T on|off]
+      The terminals Whole Mac (the space mac, its folder /) tracks, or one
+      tracked or no longer (kept across restarts of serve). It records only
+      the programs started in them, with every path they touch anywhere.
+
   comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
                       | box-life SECONDS|never | places fixed|packed
                       | rank busiest|recent | grid-motion on|off]
@@ -97,6 +103,7 @@ Herdr space for comet's monitor to draw.
         --tmp DIR           its temp folder (/private/var/folders/00/owner/T)
         --uid N             the owner's uid (the terminals' shells' uid)
         --unfold PATH       a folded folder's own entries listed (any number)
+        --track T           a terminal Whole Mac (--space mac) tracks (any number)
         --pretty            pictures on several lines each
         --stats             how fast it went, on stderr
       TIME: +SECONDS after the first event (+7.5), a time
@@ -146,6 +153,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("seen") => seen_cmd(rest, json_errors),
         Some("open") => open_cmd(rest, json_errors, false),
         Some("close") => open_cmd(rest, json_errors, true),
+        Some("track") => track_cmd(rest, json_errors),
         Some("settings") => settings_cmd(rest),
         Some("execs") => execs_cmd(rest, json_errors),
         Some("doctor") => doctor_cmd(rest, json_errors),
@@ -278,6 +286,23 @@ fn open_cmd(args: &[String], json_errors: bool, close: bool) -> Result<()> {
     print_answer(&answer, json_errors)
 }
 
+/// `track --space mac [--terminal T on|off]`: serve answers the terminals
+/// Whole Mac tracks after the change.
+fn track_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = || Error::new(Code::BadArgs, "comet-core track --space mac [--terminal T on|off]");
+    let (opts, words) = options(args, &["--space", "--terminal"], &[])?;
+    let find = |name: &str| opts.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+    let (Some(space), terminal) = (find("--space"), find("--terminal")) else { return Err(usage()) };
+    let on = match (terminal.is_some(), words.as_slice()) {
+        (false, []) => None,
+        (true, [w]) if w == "on" || w == "off" => Some(w == "on"),
+        _ => return Err(usage()),
+    };
+    let paths = Paths::from_env();
+    let answer = proto::ask(&paths.sock(), &Request::Track { space, terminal, on }, Duration::from_secs(10))?;
+    print_answer(&answer, json_errors)
+}
+
 fn always_cmd(args: &[String]) -> Result<()> {
     let (opts, rest) = options(args, &["--file"], &[])?;
     let path = match opts.into_iter().find(|(k, _)| k == "--file") {
@@ -394,6 +419,7 @@ fn replay_cmd(args: &[String]) -> Result<()> {
             "--home" => o.home = Some(value()?),
             "--tmp" => o.tmp = Some(value()?),
             "--unfold" => o.unfold.push(value()?),
+            "--track" => o.track.push(value()?),
             "--uid" => {
                 let v = value()?;
                 o.uid = Some(v.parse().map_err(|_| Error::new(Code::BadArgs, format!("--uid wants a number, not {v}")))?);

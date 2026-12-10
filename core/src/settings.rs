@@ -215,6 +215,13 @@ fn read_file(path: &Path, owner: Option<u32>) -> Result<Option<String>> {
     }
 }
 
+/// A file of comet's state kept by settings.json's rules (track.rs's
+/// track.json): its text, None when there's none, refused as `read_file`
+/// refuses one with an owner.
+pub fn read_owned(path: &Path, owner: u32) -> Result<Option<String>> {
+    read_file(path, Some(owner))
+}
+
 /// A settings file comet can't use, said with the file and, unless it says
 /// already what a value can be, how to get past it.
 fn broken(e: Error, path: &Path) -> Error {
