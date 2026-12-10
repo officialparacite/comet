@@ -32,8 +32,8 @@
  [
   "P5 Classic keeps family dimming",
   "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\"]"
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"lines\"]"
  ],
  [
   "P6 no lines row in Try",
@@ -202,5 +202,107 @@
   "settings.js",
   "    else { this.saved = r.list; this.fileProblem = null; }",
   "    else { this.fileProblem = null; }"
+ ],
+ [
+  "P34 Classic keeps the Inspector's lines",
+  "settings.js",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\"]"
+ ],
+ [
+  "P35 Esc's binding never made",
+  "settings.js",
+  "try { cx.bind_keys?.(BINDINGS); }",
+  "try { cx.bind_keys?.([]); }"
+ ],
+ [
+  "P36 Esc bound in Herdr's Overlay context (not deeper)",
+  "settings.js",
+  "action: UNNAME, context: NAME_CONTEXT }];",
+  "action: UNNAME, context: \"Overlay\" }];"
+ ],
+ [
+  "P37 the name's context never declared",
+  "settings.js",
+  ".when(this.naming !== null, el => el.key_context(NAME_CONTEXT))",
+  ".when(false, el => el.key_context(NAME_CONTEXT))"
+ ],
+ [
+  "P38 the action not answered",
+  "settings.js",
+  ".on_action(UNNAME, (_e, cx) => this.unname(cx))",
+  ".on_action(\"comet_settings.other\", (_e, cx) => this.unname(cx))"
+ ],
+ [
+  "P39 Esc while naming closes the window too",
+  "settings.js",
+  "    this.naming = null; this.presetWords = null;\n    cx.notify();",
+  "    this.naming = null; this.presetWords = null;\n    this.close();\n    cx.notify();"
+ ],
+ [
+  "P40 Esc while naming keeps the field",
+  "settings.js",
+  "    this.naming = null; this.presetWords = null;\n    cx.notify();",
+  "    this.presetWords = null;\n    cx.notify();"
+ ],
+ [
+  "P41 the hint line says close while naming",
+  "settings.js",
+  "[\"backspace\", \"erase\"], [\"escape\", \"cancel\"]]",
+  "[\"backspace\", \"erase\"], [\"escape\", \"close\"]]"
+ ],
+ [
+  "P42 [ steps forward",
+  "settings.js",
+  "else if (ch === \"[\" || k === \"[\") this.step(-1, cx);",
+  "else if (ch === \"[\" || k === \"[\") this.step(1, cx);"
+ ],
+ [
+  "P43 ] does nothing",
+  "settings.js",
+  "    else if (ch === \"]\" || k === \"]\") this.step(1, cx);\n",
+  ""
+ ],
+ [
+  "P44 [ ] wrap round at the ends",
+  "settings.js",
+  "Math.max(0, Math.min(all.length - 1, at + d))",
+  "(at + d + all.length) % all.length"
+ ],
+ [
+  "P45 the saved ones not stepped to",
+  "settings.js",
+  "const all = this.presets(), now = this.presetNow();\n    const at",
+  "const all = PRESETS, now = this.presetNow();\n    const at"
+ ],
+ [
+  "P46 custom steps from the ends, not the one picked last",
+  "settings.js",
+  "all.findIndex(p => p.name === this.picked);",
+  "-1;"
+ ],
+ [
+  "P47 custom with none picked: ] the last",
+  "settings.js",
+  "(d > 0 ? 0 : all.length - 1)",
+  "(d > 0 ? all.length - 1 : 0)"
+ ],
+ [
+  "P48 a pill's hint doesn't name [ ]",
+  "settings.js",
+  " \\u00b7 [ ] the one before, after`, \"[ ]\"))",
+  "`, \"\"))"
+ ],
+ [
+  "P49 the hint line doesn't name [ ]",
+  "settings.js",
+  "[\"[ ]\", \"preset\"], ",
+  ""
+ ],
+ [
+  "P50 [ ] not typed into a name",
+  "settings.js",
+  "ch >= \" \" && ch !== \"\\u007f\") {",
+  "ch >= \" \" && ch !== \"\\u007f\" && ch !== \"[\" && ch !== \"]\") {"
  ]
 ]
