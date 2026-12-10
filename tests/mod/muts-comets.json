@@ -32,8 +32,8 @@
  [
   "tail stops short of the head",
   "comets.js",
-  "c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick, T.glow, T.thin, fade) : null;",
-  "c.tail = !c.dim && pts.length >= 3 ? tailOf(pts.slice(0, -1), c.tw, T.thick, T.glow, T.thin, fade) : null;"
+  "c.tail = !c.dim && pts.length >= 2 ? keptTail(was?.get(c.id), pts, c.tw, T, fade) ?? tailMade(pts, c.tw, T, fade) : null;",
+  "c.tail = !c.dim && pts.length >= 3 ? keptTail(was?.get(c.id), pts.slice(0, -1), c.tw, T, fade) ?? tailMade(pts.slice(0, -1), c.tw, T, fade) : null;"
  ],
  [
   "launch arc from the child's own tail",

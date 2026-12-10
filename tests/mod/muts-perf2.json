@@ -1,0 +1,182 @@
+[
+ [
+  "comment only (must survive)",
+  "comets.js",
+  "// built again. MADE: what each tail was made from, as tailOf was given it (the points' numbers copied).",
+  "// built again. MADE: what each tail was made from, as tailOf got it (the points' numbers copied)."
+ ],
+ [
+  "Q1 the points not compared",
+  "comets.js",
+  "  for (let i = 0; i < pts.length; i++) if (!sameNum(xy[2 * i], pts[i].x) || !sameNum(xy[2 * i + 1], pts[i].y)) return null;\n",
+  ""
+ ],
+ [
+  "Q2 a point's y not compared",
+  "comets.js",
+  "if (!sameNum(xy[2 * i], pts[i].x) || !sameNum(xy[2 * i + 1], pts[i].y)) return null;",
+  "if (!sameNum(xy[2 * i], pts[i].x)) return null;"
+ ],
+ [
+  "Q3 the width not compared",
+  "comets.js",
+  " || !sameNum(m.w, w) || ",
+  " || "
+ ],
+ [
+  "Q4 the fade not compared",
+  "comets.js",
+  " || !sameNum(m.fade, fade) || ",
+  " || "
+ ],
+ [
+  "Q5 the thin switch not compared",
+  "comets.js",
+  " || m.thin !== Boolean(T.thin) || ",
+  " || "
+ ],
+ [
+  "Q6 the thick switch not compared",
+  "comets.js",
+  "if (!m || m.thick !== Boolean(T.thick) || ",
+  "if (!m || "
+ ],
+ [
+  "Q7 the glow switch not compared",
+  "comets.js",
+  " || m.glow !== Boolean(T.glow) || ",
+  " || "
+ ],
+ [
+  "Q8 how many points not compared",
+  "comets.js",
+  " || m.xy.length !== 2 * pts.length) return null;",
+  ") return null;"
+ ],
+ [
+  "Q9 0 and -0 taken for the same",
+  "comets.js",
+  "const sameNum = (a, b) => a === b && (a !== 0 || 1 / a === 1 / b);",
+  "const sameNum = (a, b) => a === b;"
+ ],
+ [
+  "Q10 NaN taken for NaN's same",
+  "comets.js",
+  "const sameNum = (a, b) => a === b && (a !== 0 || 1 / a === 1 / b);",
+  "const sameNum = (a, b) => Object.is(a, b);"
+ ],
+ [
+  "Q11 the layout before's tails not looked at",
+  "comets.js",
+  "  if (was) for (const c of before.circles) if (c?.tail) was.set(c.id, c.tail);\n",
+  ""
+ ],
+ [
+  "Q12 the thin switch kept as the thick one",
+  "comets.js",
+  "MADE.set(t, { xy, w, thick: Boolean(T.thick), glow: Boolean(T.glow), thin: Boolean(T.thin), fade });",
+  "MADE.set(t, { xy, w, thick: Boolean(T.thick), glow: Boolean(T.glow), thin: Boolean(T.thick), fade });"
+ ],
+ [
+  "Q13 a point's y kept as its x",
+  "comets.js",
+  "xy[2 * i + 1] = pts[i].y; }",
+  "xy[2 * i + 1] = pts[i].x; }"
+ ],
+ [
+  "Q14 layout.js not giving lay the layout before",
+  "layout.js",
+  "  lay(L, pic, o.visible ?? null, o.before ?? null);",
+  "  lay(L, pic, o.visible ?? null);"
+ ],
+ [
+  "Q15 take() not giving the layout before",
+  "main.js",
+  "visible: this.filters.visible(pic, base, T), before: this.L });",
+  "visible: this.filters.visible(pic, base, T) });"
+ ],
+ [
+  "Q16 relayout() not giving the layout before",
+  "main.js",
+  "this.filters.visible(this.pic, now, T), before: this.L });",
+  "this.filters.visible(this.pic, now, T) });"
+ ],
+ [
+  "Q17 a tail handed on to the comet after it in the list",
+  "comets.js",
+  "  if (was) for (const c of before.circles) if (c?.tail) was.set(c.id, c.tail);",
+  "  if (was) for (let i = 0; i < before.circles.length; i++) { const c = before.circles[i], d = before.circles[i + 1]; if (c?.tail) was.set(d?.id ?? c.id, c.tail); }"
+ ],
+ [
+  "Q18 a reused tail's record of what made it dropped (handed on once only)",
+  "comets.js",
+  "  return o;\n}\n/** (P2) tailOf's tail",
+  "  MADE.delete(o);\n  return o;\n}\n/** (P2) tailOf's tail"
+ ],
+ [
+  "R1 a band's edge put in from the newer sample (the same line, other sums)",
+  "comets.js",
+  "PX[m] = a.x + (b.x - a.x) * f; PY[m] = a.y + (b.y - a.y) * f; PS[m] = x; m++;",
+  "PX[m] = b.x + (a.x - b.x) * (1 - f); PY[m] = a.y + (b.y - a.y) * f; PS[m] = x; m++;"
+ ],
+ [
+  "R2 no room kept for the bands' edges",
+  "comets.js",
+  "const cap = n + BANDS.length, PX",
+  "const cap = n, PX"
+ ],
+ [
+  "R3 a band's right side oldest first",
+  "comets.js",
+  "for (let i = hi, j = c; i >= lo; i--, j++) { f[2 * j] = RX[i]; f[2 * j + 1] = RY[i]; }",
+  "for (let i = lo, j = c; i <= hi; i++, j++) { f[2 * j] = RX[i]; f[2 * j + 1] = RY[i]; }"
+ ],
+ [
+  "R4 a normal from the sample itself, not the one after",
+  "comets.js",
+  "b = Math.min(m - 1, i + 1), dx = PX[b] - PX[a]",
+  "b = Math.min(m - 1, i), dx = PX[b] - PX[a]"
+ ],
+ [
+  "R5 a band's least width its widest (R5 before, not starting it again at a band's edge, is the same tail: widths only fall going back)",
+  "comets.js",
+  "    least = Math.min(least, 2 * hw);\n    if (k + 1 < BANDS.length && PS[i]",
+  "    least = Math.max(least === Infinity ? 0 : least, 2 * hw);\n    if (k + 1 < BANDS.length && PS[i]"
+ ],
+ [
+  "R6 a band's head end not moved at its edge",
+  "comets.js",
+  "{ done(i); k++; hi = i; least = 2 * hw; }",
+  "{ done(i); k++; least = 2 * hw; }"
+ ],
+ [
+  "R7 the glow ring's right side one place off",
+  "comets.js",
+  "my = (ly + ry) / 2, j = 2 * m - 1 - i;",
+  "my = (ly + ry) / 2, j = Math.max(m, 2 * m - 2 - i);"
+ ],
+ [
+  "R8 a thin piece's point on the one before kept",
+  "comets.js",
+  "if (c === 0 || Math.abs(d.x - px) + Math.abs(d.y - py) > 1e-9) {",
+  "if (c === 0 || Math.abs(d.x - px) + Math.abs(d.y - py) >= 0) {"
+ ],
+ [
+  "R9 a thin piece compared with its first point, not the one before",
+  "comets.js",
+  "{ px = d.x; py = d.y; poly[2 * c] = px; poly[2 * c + 1] = py; c++; }",
+  "{ if (c === 0) { px = d.x; py = d.y; } poly[2 * c] = d.x; poly[2 * c + 1] = d.y; c++; }"
+ ],
+ [
+  "R10 a thin piece's unused end kept (zeros)",
+  "comets.js",
+  "    if (c < b - a + 1) poly = poly.slice(0, 2 * c);\n",
+  ""
+ ],
+ [
+  "R11 the distances back as float32",
+  "comets.js",
+  "  const back = new Float64Array(d.length);",
+  "  const back = new Float32Array(d.length);"
+ ]
+]

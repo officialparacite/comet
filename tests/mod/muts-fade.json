@@ -16,7 +16,7 @@
  ["F14 the join never drawn", "draw.js", "        if (m.j) kids.push(full(window.paint_path(m.j, c.color)).opacity(o));\n", ""],
  ["F15 dots by distance still", "comets.js", "o: steps ? stretchO(k, tail.fade) : opacityAt(s) });", "o: opacityAt(s) });"],
  ["F16 the drawing doesn't hand the dots their tail", "draw.js", "for (const d of dotsOf(c.tail.dense, c.tw, c.tail)) kids.push(", "for (const d of dotsOf(c.tail.dense, c.tw)) kids.push("],
- ["F17 a new picture's layout without the fade", "main.js", "tries: T, fade: shared(\"comet.fade\"), visible: this.filters.visible(pic, base, T) });", "tries: T, visible: this.filters.visible(pic, base, T) });"],
+ ["F17 a new picture's layout without the fade", "main.js", "tries: T, fade: shared(\"comet.fade\"), visible: this.filters.visible(pic, base, T), before: this.L });", "tries: T, visible: this.filters.visible(pic, base, T), before: this.L });"],
  ["F18 laid out again without the fade", "main.js", "tries: T, fade: shared(\"comet.fade\"), visible: V !== undefined", "tries: T, visible: V !== undefined"],
  ["F19 a change of comet.fade not watched", "main.js", "    if (fadeKey !== this.fadeKey) {", "    if (false && fadeKey !== this.fadeKey) {"],
  ["F20 layout.js drops the fade", "layout.js", "  L.fade = o.fade;", "  L.fade = undefined;"],

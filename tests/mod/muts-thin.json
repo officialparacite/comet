@@ -20,8 +20,8 @@
  [
   "T3 the layout ignores the switch",
   "comets.js",
-  "tailOf(pts, c.tw, T.thick, T.glow, T.thin, fade)",
-  "tailOf(pts, c.tw, T.thick, T.glow, false, fade)"
+  "tailOf(pts, w, T.thick, T.glow, T.thin, fade)",
+  "tailOf(pts, w, T.thick, T.glow, false, fade)"
  ],
  [
   "T4 tailOf makes bands too when thin",
@@ -74,8 +74,8 @@
  [
   "T12 the pieces don't meet (no cut point)",
   "comets.js",
-  "    const a = stretches[e].a, b = stretches[k].b, q = [];",
-  "    const a = stretches[e].a + 1, b = stretches[k].b, q = [];"
+  "    const a = stretches[e].a, b = stretches[k].b;",
+  "    const a = stretches[e].a + 1, b = stretches[k].b;"
  ],
  [
   "T13 the line stops short of the oldest file",

@@ -11635,4 +11635,194 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   pass("(X1) Slide the view: the Map section's last row, a switch on at first, nothing written until it changes, then comet.slide once (no comet-core command); off, a follow move and an Inspector row's place jump there at once (no glide, no timer), on they slide, and turned off mid-glide the next step puts the view at its end; every shipped preset has it on (Default with it off is custom, picking one turns it on, one that doesn't change it writes nothing); a saved preset keeps it off and says so");
 }
 
+// ---- (P2) a comet's tail kept between pictures: comets.js lay hands on the layout before's tail of a comet made from the
+// ---- same points, width, Try switches and fade (keptTail), the same object, bit for bit what building it gives --------
+{
+  const C = await import(pathToFileURL(join(MOD, "comets.js")).href), { layout } = await import(pathToFileURL(join(MOD, "layout.js")).href);
+  // Bit for bit: the same kinds and keys, every number the same (Object.is: -0 and NaN too), typed arrays alike: the
+  // first place two differ, or null.
+  const diff = (a, b, at) => {
+    if (Object.is(a, b)) return null;
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return `${at}: ${String(a)} / ${String(b)}`;
+    if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return `${at}: a ${a.constructor?.name} / a ${b.constructor?.name}`;
+    if (ArrayBuffer.isView(a)) {
+      if (a.length !== b.length) return `${at}: ${a.length} / ${b.length} long`;
+      for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return `${at}[${i}]: ${a[i]} / ${b[i]}`;
+      return null;
+    }
+    const ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.join() !== kb.join()) return `${at}: keys ${ka} / ${kb}`;
+    for (const k of ka) { const d = diff(a[k], b[k], `${at}.${k}`); if (d) return d; }
+    return null;
+  };
+  const copy = pic => JSON.parse(JSON.stringify(pic));
+  const opts = (pic, T, fade, before = null) => ({ width: 1200, now: pic.at, root: "", nest: 3, stripW: 1200, strip: true, tries: T, fade, before });
+  // The picture a second later: a tenth of its running comets with a file (one at least, spread through the list) each
+  // on one more file (the layout probe's nextOf).
+  const nextOf = pic => {
+    const P = copy(pic), at = (P.at ?? 0) + 1000, files = (P.files ?? []).filter(f => !f.folder), run = (P.procs ?? []).filter(p => p.running && p.at && !p.outside && (p.trail ?? []).length);
+    const n = Math.min(run.length, Math.max(1, Math.round((P.procs ?? []).length / 10)));
+    for (let i = 0; i < n && files.length; i++) {
+      const p = run[Math.floor(i * run.length / n)], f = files[(Math.max(0, files.findIndex(x => x.path === p.at)) + 5 + 11 * i) % files.length];
+      p.trail = [...p.trail.slice(1), [f.path, at]];
+      p.at = f.path;
+    }
+    return { ...P, seq: (P.seq ?? 0) + 1, at };
+  };
+  // (What a tail is made from, as the check sees it: its comet's points and width.)
+  const samePts = (a, b) => Boolean(a && b) && a.length === b.length && a.every((p, i) => Object.is(p.x, b[i].x) && Object.is(p.y, b[i].y));
+  let kept = 0, built = 0, compared = 0, byWidth = 0, byPts = 0;
+  // L laid out with L0 as the layout before, F the same picture afresh: every comet's tail (its heading and name too)
+  // the same, bit for bit; a tail is L0's object exactly when SAME says so (its inputs the same), else a new one.
+  const check = (what, L, F, L0, same) => {
+    assert.equal(L.circles.length, F.circles.length, `${what}: as many comets`);
+    const by0 = new Map(L0.circles.map(c => [c.id, c]));
+    L.circles.forEach((c, i) => {
+      const f = F.circles[i];
+      assert.equal(c.id, f.id, `${what}: the comets in the same order`);
+      const d = diff(c.tail, f.tail, `${c.id}'s tail`) ?? diff(c.dir, f.dir, `${c.id}'s heading`) ?? diff(c.name, f.name, `${c.id}'s name`);
+      assert(!d, `${what}: the tail handed on and the one built differ: ${d}`);
+      compared++;
+      if (!c.tail) return;
+      const o = by0.get(c.id), k = Boolean(o?.tail) && c.tail === o.tail, want = Boolean(o?.tail) && same(c, o);
+      assert.equal(k, want, `${what}: ${c.id}'s tail ${k ? "handed on" : "built again"} (its points ${samePts(c.pts, o?.pts) ? "the same" : "not the same"}, its width ${o ? `${o.tw} then, ${c.tw} now` : "new"})`);
+      if (k) kept++; else { built++; if (o?.tail && !samePts(c.pts, o.pts)) byPts++; else if (o?.tail && !Object.is(c.tw, o.tw)) byWidth++; }
+      // (Never anything of another comet's.)
+      if (!k) for (const x of L0.circles) assert(x.tail !== c.tail, `${what}: ${c.id}'s tail is no other comet's`);
+    });
+  };
+  const sameIn = (c, o) => samePts(c.pts, o.pts) && Object.is(c.tw, o.tw), never = () => false;
+  const dir = join(REPO, "tests", "mod", "pictures");
+  const scenes = readdirSync(dir).filter(f => f.endsWith(".json")).sort().map(f => [f.replace(".json", ""), JSON.parse(readFileSync(join(dir, f), "utf8"))]);
+  const bigs = [300, 500].flatMap(n => [[`big(${n})`, big({ circles: n })], [`crowded(${n})`, big({ circles: n, folders: 1, per: 12, top: 3 })]]);
+  const T0 = C.tries(null);
+  const looks = [["thin", T0], ["bands", { ...T0, thin: false }], ["bands thin-edged with glow", { ...T0, thin: false, thick: false, glow: true }]];
+  for (const [name, pic] of [...scenes, ...bigs]) for (const [look, T] of name.includes("(") ? looks.slice(0, 2) : looks) {
+    const what = `${name} (${look})`, L0 = layout(copy(pic), opts(pic, T));
+    // The same picture again (a picture where nothing moved, or a relayout): every tail handed on.
+    const L1 = layout(copy(pic), opts(pic, T, undefined, L0));
+    check(`${what}, again`, L1, layout(copy(pic), opts(pic, T)), L0, sameIn);
+    const by0 = new Map(L0.circles.map(c => [c.id, c.tail]));
+    assert(L1.circles.every(c => !c.tail || c.tail === by0.get(c.id)), `${what}, again: every tail handed on`);
+    // The next picture, a tenth of the comets moved: theirs (and any whose points moved with them) built again.
+    const P2 = nextOf(pic);
+    check(`${what}, the next picture`, layout(copy(P2), opts(P2, T, undefined, L0)), layout(copy(P2), opts(P2, T)), L0, sameIn);
+    // Another Trail fade, the line or bands switched: every tail built again.
+    check(`${what}, the fade 10%`, layout(copy(pic), opts(pic, T, 0.1, L0)), layout(copy(pic), opts(pic, T, 0.1)), L0, never);
+    const T2 = { ...T, thin: !T.thin };
+    check(`${what}, thin ${T2.thin ? "on" : "off"}`, layout(copy(pic), opts(pic, T2, undefined, L0)), layout(copy(pic), opts(pic, T2)), L0, never);
+    // (Thick or glow switched alone: built again, with the bands (where they change it) and with the line alike.)
+    for (const k of ["thick", "glow"]) { const T3 = { ...T, [k]: !T[k] }; check(`${what}, ${k} ${T3[k] ? "on" : "off"}`, layout(copy(pic), opts(pic, T3, undefined, L0)), layout(copy(pic), opts(pic, T3)), L0, never); }
+    // Sizes off: the same points, another width for every comet but a command's (generation 1): those built again.
+    const T4 = { ...T, sizes: false };
+    check(`${what}, sizes off`, layout(copy(pic), opts(pic, T4, undefined, L0)), layout(copy(pic), opts(pic, T4)), L0, sameIn);
+  }
+  // The scenes one after another, each laid out with the one before it.
+  for (const [, T] of looks) {
+    let L0 = null;
+    for (const [name, pic] of scenes) {
+      const L = layout(copy(pic), opts(pic, T, undefined, L0));
+      if (L0) check(`${name} after the scene before`, L, layout(copy(pic), opts(pic, T)), L0, sameIn);
+      L0 = L;
+    }
+  }
+  // (A head at no plain place, NaN: its tail never handed on, as NaN is no number's same.)
+  {
+    const pic = big({ circles: 40 }), L0 = layout(copy(pic), opts(pic, T0)), L1 = layout(copy(pic), opts(pic, T0)), c0 = L0.circles.find(c => c.tail), c1 = L1.circles.find(c => c.id === c0.id);
+    c0.pts[1] = { x: NaN, y: c0.pts[1].y }; c1.pts[1] = { x: NaN, y: c1.pts[1].y };
+    C.lay(L0, pic); C.lay(L1, pic, null, L0);
+    assert(c1.tail && c1.tail !== c0.tail && !diff(c1.tail, C.tailOf(c1.pts, c1.tw, T0.thick, T0.glow, T0.thin, L1.fade), "NaN"), "a point at NaN: its tail built again, as tailOf makes it");
+    const z0 = { ...L0.circles[2].pts[0] };
+    for (const [L, x] of [[L0, 0], [L1, -0]]) { const c = L.circles.find(q => q.id === L0.circles[2].id); c.pts[0] = { x, y: z0.y }; }
+    C.lay(L0, pic); C.lay(L1, pic, null, L0);
+    const a = L0.circles.find(q => q.id === L0.circles[2].id), b = L1.circles.find(q => q.id === a.id);
+    assert(a.tail && b.tail && a.tail !== b.tail, "a point at 0 then -0: built again (tailOf keeps the sign)");
+    // (Its first points the same but one fewer, its newest: built again.)
+    const d = L1.circles.find(q => q.tail && q.pts.length >= 4 && q.id !== a.id && q.id !== c1.id);
+    C.lay(L1, pic, null, L0);
+    assert(d.tail === L0.circles.find(q => q.id === d.id).tail, "(laid out again: handed on)");
+    const L2 = layout(copy(pic), opts(pic, T0)), d2 = L2.circles.find(q => q.id === d.id);
+    d2.pts = d.pts.slice(0, -1).map(p => ({ ...p }));
+    C.lay(L2, pic, null, L1);
+    assert(d2.tail && d2.tail !== d.tail && !diff(d2.tail, C.tailOf(d2.pts, d2.tw, T0.thick, T0.glow, T0.thin, L2.fade), "fewer"), "a point fewer, the first ones the same: built again, as tailOf makes it");
+  }
+  assert(kept > 5000 && built > 5000 && byWidth > 300 && byPts > 300, `tails compared: ${compared} comets; ${kept} handed on, ${built} built again (${byPts} whose points moved, ${byWidth} only their width)`);
+  // In the monitor: take() and relayout() give the layout before (main.js): a picture where nothing moved hands on every
+  // tail, a fade changed builds them all again, a relayout with nothing changed hands them on.
+  {
+    const B = big({ circles: 60 }), w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] }), m = w.monitor(), L0 = m.L;
+    const tails = L => new Map(L.circles.filter(c => c.tail).map(c => [c.id, c.tail])), t0 = tails(L0);
+    assert(t0.size >= 40, `(${t0.size} tails)`);
+    w.core.push({ ...copy(B), seq: B.seq + 1, at: B.at + 1000 });
+    await w.frame();
+    const L1 = m.L, t1 = tails(L1);
+    assert(L1 !== L0 && L1.seq === B.seq + 1, "(the next picture laid out)");
+    assert(t1.size === t0.size && [...t1].every(([id, t]) => t0.get(id) === t), "the next picture, nothing moved: every tail the one before");
+    w.h.shared.set("comet.fade", 0.1);
+    m.relayout();
+    const t2 = tails(m.L);
+    assert(m.L.fade === 0.1 && [...t2].every(([id, t]) => t1.get(id) !== t), "the fade changed: every tail built again");
+    const L2 = m.L;
+    m.relayout();
+    assert(m.L !== L2 && [...tails(m.L)].every(([id, t]) => t2.get(id) === t), "laid out again, nothing changed: every tail handed on");
+    noErrors(w);
+  }
+  pass(`(P2) a comet's tail kept between pictures (comets.js keptTail): the layout before's tail of a comet whose points, width, Try switches and fade are the same is handed on, the same object, bit for bit what building it gives, on every scene and 300 and 500 comets spread and crowded, nothing moved, a tenth moved, the fade, thin, thick and glow switched, sizes off, the scenes one after another (${kept} handed on, ${built} built again); a NaN point or a 0 turned -0 builds it again; in the monitor a picture where nothing moved and a relayout hand on every tail, a fade change builds them all`);
+}
+
+// ---- (P2) every tail as 0d4fac8 built it: comets.js tailOf (and dotsOf) with less garbage (no object or array a sample
+// ---- where a flat Float64Array does) gives the same tails bit for bit (tests/mod/tails-p2.json: a hash a group of
+// ---- tails, made with 0d4fac8's comets.js; after a change meant to change tails, COMET_TAILS_WRITE=1 writes it again) --
+{
+  const { createHash } = await import("node:crypto");
+  const C = await import(pathToFileURL(join(MOD, "comets.js")).href), { layout } = await import(pathToFileURL(join(MOD, "layout.js")).href);
+  // (Every value exactly: a number as its 64 bits (-0 and NaN too), a typed array's each, keys in order.)
+  const bits = new Float64Array(1), word = new BigUint64Array(bits.buffer);
+  const ser = (v, out) => {
+    if (typeof v === "number") { bits[0] = v; out.push(word[0].toString(16)); }
+    else if (v === null || v === undefined || typeof v === "boolean") out.push(String(v));
+    else if (typeof v === "string") out.push(JSON.stringify(v));
+    else if (ArrayBuffer.isView(v)) { out.push(`${v.constructor.name}(`); for (let i = 0; i < v.length; i++) ser(v[i], out); out.push(")"); }
+    else if (Array.isArray(v)) { out.push("["); for (const x of v) ser(x, out); out.push("]"); }
+    else { out.push("{"); for (const k of Object.keys(v)) { out.push(k); ser(v[k], out); } out.push("}"); }
+  };
+  // The tails' points: every comet's on the scenes and on 300 comets spread and crowded, and made ones (seeded): 1 to 40
+  // points, some on the one before (no length), some within half a px of it, some back on the one before (a hairpin),
+  // some far (past the smoothed part), some at -0.
+  const groups = [];
+  const dir = join(REPO, "tests", "mod", "pictures");
+  for (const f of readdirSync(dir).filter(f => f.endsWith(".json")).sort()) { const pic = JSON.parse(readFileSync(join(dir, f), "utf8")), L = layout(pic, { width: 1200, now: pic.at, root: "", nest: 3, stripW: 1200, strip: true }); groups.push([f.replace(".json", ""), L.circles.filter(c => c.pts?.length).map(c => [c.pts, c.tw])]); }
+  for (const [name, pic] of [["big(300)", big({ circles: 300 })], ["crowded(300)", big({ circles: 300, folders: 1, per: 12, top: 3 })]]) { const L = layout(pic, { width: 1200, now: pic.at, root: "", nest: 3, stripW: 1200, strip: true }); groups.push([name, L.circles.filter(c => c.pts?.length).map(c => [c.pts, c.tw])]); }
+  let sd = 5;
+  const rn = () => (sd = (sd * 1103515245 + 12345) % 2147483648) / 2147483648, made = [];
+  for (let i = 0; i < 300; i++) {
+    const pts = [{ x: rn() * 3000, y: rn() * 2000 }], n = 1 + Math.floor(rn() * 40);
+    for (let k = 1; k < n; k++) {
+      const p = pts[k - 1], r = rn();
+      pts.push(r < 0.08 ? { x: p.x, y: p.y } : r < 0.14 ? { x: p.x + rn() * 0.3, y: p.y - rn() * 0.3 } : r < 0.22 && k >= 2 ? { ...pts[k - 2] } : r < 0.3 ? { x: rn() * 4000, y: rn() * 3000 } : r < 0.33 ? { x: -0, y: p.y } : { x: p.x + (rn() - 0.5) * 400, y: p.y + (rn() - 0.5) * 300 });
+    }
+    made.push([pts, 3 + rn() * 20]);
+  }
+  groups.push(["made", made]);
+  const looks = [["thin", [true, false, true, 0.25]], ["thin 0", [true, false, true, 0]], ["thin 50%", [true, false, true, 0.5]], ["thin 10%", [true, false, true, 0.1]],
+    ["thick", [true, false, false, 0.25]], ["plain", [false, false, false, 0.25]], ["thick glow", [true, true, false, 0.25]], ["plain glow", [false, true, false, 0.4]]];
+  const got = {}, file = join(REPO, "tests", "mod", "tails-p2.json");
+  let tails = 0, bandsN = 0, pieces = 0, joins = 0, rings = 0, dots = 0;
+  for (const [g, sets] of groups) for (const [look, [thick, glow, thin, fade]] of looks) {
+    const out = [];
+    for (const [pts, w] of sets) {
+      // (The dots: at two fades (they take the tail's stretches and fade), and fading with distance once.)
+      const tl = C.tailOf(pts, w, thick, glow, thin, fade), d1 = look === "thin" || look === "plain glow" ? C.dotsOf(tl.dense, w, tl) : [], d2 = look === "thin" ? C.dotsOf(tl.dense, w) : [];
+      ser(tl, out); ser(d1, out); ser(d2, out);
+      tails++; bandsN += tl.bands.length; pieces += tl.line?.length ?? 0; joins += (tl.line ?? []).filter(x => x.join).length; rings += tl.glow ? 1 : 0; dots += d1.length;
+    }
+    got[`${g}|${look}`] = createHash("sha256").update(out.join(",")).digest("hex").slice(0, 16);
+  }
+  if (process.env.COMET_TAILS_WRITE) writeFileSync(file, JSON.stringify(got, null, 1) + "\n");
+  const want = JSON.parse(readFileSync(file, "utf8")), off = Object.keys(want).filter(k => want[k] !== got[k]);
+  assert(Object.keys(want).length === groups.length * looks.length && off.length === 0, `the tails as 0d4fac8 built them (${off.length} of ${Object.keys(want).length} groups differ: ${off.slice(0, 6).join(", ")})`);
+  assert(tails > 7000 && bandsN > 20000 && pieces > 15000 && joins > 10000 && rings > 1500 && dots > 100000, `tails compared: ${tails} (${bandsN} bands, ${pieces} pieces, ${joins} joins, ${rings} glows, ${dots} dots)`);
+  pass(`(P2) every tail as 0d4fac8 built it, bit for bit (tailOf and dotsOf with less garbage: a band's points, its normals and its two sides flat, a thin piece's points straight into its Float64Array, the distances back from the head a Float64Array): ${tails} tails on the scenes, 300 comets spread and crowded and 300 made trails (points on the one before, within half a px, hairpins, far jumps, -0), thin at four fades, thick, plain and with a glow (${bandsN} bands, ${pieces} pieces, ${joins} joins, ${rings} glows, ${dots} dots)`);
+}
+
 console.log(`\n${passed} sections passed`);

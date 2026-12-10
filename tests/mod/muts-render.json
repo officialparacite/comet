@@ -20,14 +20,14 @@
  [
   "R3 a band's points kept as [x, y] pairs again (the flat arrays undone in the layout)",
   "comets.js",
-  "    for (let i = 0; i < q.length; i++) { f[2 * i] = q[i][0]; f[2 * i + 1] = q[i][1]; }\n    b.poly = f;",
-  "    b.poly = q;"
+  "    bands.push({ poly: f, o: opacityAt(",
+  "    bands.push({ poly: Array.from({ length: 2 * c }, (_, i) => [f[2 * i], f[2 * i + 1]]), o: opacityAt("
  ],
  [
   "R4 a band's points kept flat in a plain array (not a Float64Array)",
   "comets.js",
-  "f = new Float64Array(2 * q.length);",
-  "f = new Array(2 * q.length).fill(0);"
+  "    const f = new Float64Array(4 * c);",
+  "    const f = new Array(4 * c).fill(0);"
  ],
  [
   "R5 (R15c) a new picture's bands never take the paths drawn before (the comets' kept tails not looked at)",
