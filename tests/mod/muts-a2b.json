@@ -38,7 +38,7 @@
  ["M13 every pick counts as from the list", "main.js", "this.fromList = it.from === \"list\" ? id : null;", "this.fromList = id;"],
  ["M14 rows not capped by the height", "main.js", " D.max = listFits(this.inspH());", ""],
  ["M15 lines over the whole map in a pane (under its Inspector)", "main.js", "room = { x0: ox, y0: oy, x1: pane ? ix : ox + cv.w, y1: oy + cv.h };", "room = { x0: ox, y0: oy, x1: ox + cv.w, y1: oy + cv.h };"],
- ["T1 the track ignored", "view.js", " && (track === null || pr.terminal === track)", ""],
+ ["T1 the track ignored", "view.js", "let shownProcs = track === null ? searchedProcs : searchedProcs.filter(pr => pr.terminal === track);", "let shownProcs = searchedProcs;"],
  ["T2 tracking doesn't narrow", "view.js", "kinds !== null || track !== null;", "kinds !== null;"],
  ["T3 the filters don't pass the track", "filter.js", "track: this.m.tracked?.()?.terminal ?? null", "track: null"],
  ["T4 another space's track applies here", "main.js", "return t && this.space && t.space === this.space.id ? t : null;", "return t;"],

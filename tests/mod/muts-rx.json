@@ -63,7 +63,7 @@
  ["X61 an unfinished pass never goes on (no timer)", "filter.js", "    cx.timer.after(GO_ON_MS, cx => this.tick(cx));\n", ""],
  ["X62 a timer per refresh", "filter.js", "if (!this.going || this.ticking || this.m.closed) return;", "if (!this.going || this.m.closed) return;"],
  ["X63 the pass goes on off screen", "filter.js", "    if (m.offScreen()) return;\n", ""],
- ["X64 the map doesn't keep the set it had", "filter.js", "          this.last = d?.find && d.set?.found ? set(\"\", d.set.found) : set(\"\");\n", "          this.last = set(\"\");\n"],
+ ["X64 the map doesn't keep the set it had", "filter.js", "    this.last = d?.find && d.set?.found ? set(\"\", d.set.found) : set(\"\");\n", "    this.last = set(\"\");\n"],
  ["X65 a good pattern another copy refused kept here", "filter.js", "      if (this.good && !p.ok) { this.good = this.fallback(); continue; }\n", ""],
  ["X66 comet.place keeps a refused pattern", "filter.js", "...(this.good && pattern(this.good).ok ? { find: this.good } : {})", "...(this.good ? { find: this.good } : {})"],
  ["X67 the fallback's guard for no drawn set dropped (review 4's m1)", "filter.js", "return d && d.set === this.last", "return d.set === this.last"],
