@@ -108,28 +108,16 @@
   "const name = T.mark && cap >= 2 * size * 0.6 ? fit(T.mark.name, size, cap) : \"comet\", lit"
  ],
  [
-  "the menu's j doesn't skip the spaces' names",
-  "main.js",
-  "if (M.items[i].kind !== \"head\") break;",
-  "break;"
- ],
- [
   "Esc leaves the menu open",
   "main.js",
-  "    if (k === \"enter\") { this.menuPick(M.i, cx); return; }\n    this.closeMenu(cx);",
-  "    if (k === \"enter\") { this.menuPick(M.i, cx); return; }"
+  "    if (this.menu) { this.closeMenu(cx); cx.stop_propagation(); }",
+  "    if (this.menu) { cx.stop_propagation(); }"
  ],
  [
   "the menu at the left for the dock button",
   "draw.js",
   "box = O.right != null ? box.right(Math.max(8 * U, O.right)) : box.left(Math.max(8 * U, O.left ?? 8 * U));",
   "box = box.left(Math.max(8 * U, O.left ?? 8 * U));"
- ],
- [
-  "| docks at once (no menu)",
-  "keys.js",
-  "{ keys: [\"|\"], does: \"dockMenu\"",
-  "{ keys: [\"|\"], does: \"dock\""
  ],
  [
   "Dock where? without the tabs",

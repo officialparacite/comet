@@ -1,9 +1,9 @@
 [
  [
   "comment only (must survive)",
-  "keys.js",
-  "  // (The merge: at 1800 px the hint line holds 17 keys with esc last; i and | give way, as their buttons sit in the top",
-  "  // (The merge: at 1800 px the hint line holds seventeen keys with esc last; i and | give way, as their buttons sit in the top"
+  "main.js",
+  "// next calls in flight a copy lets be at once",
+  "// next calls in flight a copy lets be at the same time"
  ],
  [
   "X1 W writes no comet.always.at",
@@ -34,12 +34,6 @@
   "draw.js",
   "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap + least;",
   "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + least;"
- ],
- [
-  "X7 the hint line lists | again",
-  "keys.js",
-  "{ keys: [\"|\"], does: \"dockMenu\", bar: null,",
-  "{ keys: [\"|\"], does: \"dockMenu\", bar: [\"|\", \"dock\"],"
  ],
  [
   "X8 the filters' settings not taken from the one reader",

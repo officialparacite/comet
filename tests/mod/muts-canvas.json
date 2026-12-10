@@ -648,12 +648,6 @@
   ""
  ],
  [
-  "+'s words name -",
-  "canvas.js",
-  "click: \"zoom in\", key: k(\"zoomIn\") };",
-  "click: \"zoom in\", key: k(\"zoomOut\") };"
- ],
- [
   "the zoom's words say ⌥",
   "canvas.js",
   "mod = this.m.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
@@ -724,42 +718,6 @@
   "canvas.js",
   "    this.form = m.form ?? (props()?.space ? \"pane\" : \"layout\");",
   "    this.form = \"layout\";"
- ],
- [
-  "down isn't next",
-  "keys.js",
-  "{ keys: [\"j\", \"down\"], does: \"next\",",
-  "{ keys: [\"j\"], does: \"next\","
- ],
- [
-  "= doesn't zoom",
-  "keys.js",
-  "{ keys: [\"+\", \"=\"], does: \"zoomIn\",",
-  "{ keys: [\"+\"], does: \"zoomIn\","
- ],
- [
-  "0 doesn't fit",
-  "keys.js",
-  "{ keys: [\"0\"], does: \"fit\",",
-  "{ keys: [], does: \"fit\","
- ],
- [
-  "chords taken",
-  "keys.js",
-  "  if (m.control || m.platform || m.alt || m.function) return null;",
-  ""
- ],
- [
-  "a shifted key taken by its name",
-  "keys.js",
-  ": String(e?.keystroke ?? e?.key ?? \"\");",
-  ": String(e?.key ?? e?.keystroke ?? \"\");"
- ],
- [
-  "the hint line without the zoom",
-  "keys.js",
-  "does: \"zoomIn\", bar: [\"+ -\", \"zoom\"],",
-  "does: \"zoomIn\", bar: null,"
  ],
  [
   "map parts with handlers",
@@ -910,24 +868,6 @@
   "draw.js",
   "return div().id(id).absolute().left(it.x * z).top(it.y * z)",
   "return div().id(id).absolute().left(it.x).top(it.y * z)"
- ],
- [
-  "- zooms in (keys)",
-  "main.js",
-  "zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx),",
-  "zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(1, cx),"
- ],
- [
-  "0 zooms in",
-  "main.js",
-  "fit: cx => this.canvas.fit(cx),",
-  "fit: cx => this.canvas.zoomBy(1, cx),"
- ],
- [
-  "a key goes on to Herdr",
-  "main.js",
-  "    does(cx);\n    cx.stop_propagation();\n  }",
-  "    does(cx);\n  }"
  ],
  [
   "a new layout not placed",

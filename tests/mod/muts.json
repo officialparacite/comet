@@ -234,24 +234,6 @@
   "if (typeof b === \"string\" && b && b !== \"comet\") return b;"
  ],
  [
-  "j steps two boxes",
-  "main.js",
-  "next: cx => this.step(1, cx), prev:",
-  "next: cx => this.step(2, cx), prev:"
- ],
- [
-  "] includes ended circles",
-  "main.js",
-  "...(this.L?.strip?.circles ?? [])].filter(c => c.running)",
-  "...(this.L?.strip?.circles ?? [])]"
- ],
- [
-  "Esc doesn't clear",
-  "main.js",
-  "escape: cx => this.escape(cx),",
-  "escape: () => null,"
- ],
- [
   "Enter opens a sensitive file",
   "main.js",
   "    if (it.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }\n",
@@ -278,8 +260,8 @@
  [
   "a press drags the window",
   "main.js",
-  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.nav.chord = null;",
-  "    this.nav.chord = null;"
+  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.claim(cx);",
+  "    this.claim(cx);"
  ],
  [
   "never takes the keyboard",
@@ -312,12 +294,6 @@
   "if (n === 2 && isFile(found)) { this.edit(cx); return; }"
  ],
  [
-  "a step not brought into view",
-  "main.js",
-  "    this.select(order[j].id, cx, { reveal: true });",
-  "    this.select(order[j].id, cx, { reveal: false });"
- ],
- [
   "the newest alert: the oldest",
   "main.js",
   "const a = [...list].sort((x, y) => y.at - x.at)[0]",
@@ -346,12 +322,6 @@
   "main.js",
   "const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;",
   "const left = pane ? PANE_EDGE : mac ? 0 : 16 * U;"
- ],
- [
-  "the hint line drops the keys",
-  "keys.js",
-  "does: \"next\", bar: [\"j k\", \"box\"],",
-  "does: \"next\", bar: null,"
  ],
  [
   "settings: a kind not installed switches on",

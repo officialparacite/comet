@@ -2,9 +2,8 @@
 // chips and the comet count, kept per space in comet.place.<id> (`find`, `kinds`, `count`: each only while it isn't the
 // default), (GR1) Dead boxes, go (the touched view) or gray (the whole space, its dead boxes gray), one for every space
 // (shared comet.dead, view.js DEAD), and the settings they use (box_life_s, places, rank from `comet-core settings`;
-// until the engine has them, view.js DEFAULTS). It hands layout.js the visible set (view.js). Keys (keys.js): f the
-// search bar (typing goes there; Esc leaves it keeping the filter, Esc again clears it, as in Files), e the kind chips'
-// menu (j k, Enter that kind alone, Space adds or removes it, Esc), { } fewer or more comets. (Dead boxes: no key.)
+// until the engine has them, view.js DEFAULTS). It hands layout.js the visible set (view.js). (FK) No keys: a click on the
+// search bar types there (Esc or Enter leaves it keeping the filter); the kind chips' menu closes with Esc.
 // No element is built here: draw.js draws, main.js wires it.
 import { shared, setShared } from "herdr";
 import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS, Health, TICKS, TICK_STEPS, ticksOf, tickStep, tickWords, mostOf, pointedAt, DEAD, deadOf } from "./view.js";
@@ -266,13 +265,7 @@ export class Filters {
     if (typeof ch === "string" && ch.length === 1 && !/[\x00-\x1f\x7f]/.test(ch)) { this.setText(this.find + ch, cx); return true; }
     return true;
   }
-  // Esc outside the bar: the search cleared first (one thing at a time). True when it cleared one.
-  escape(cx) {
-    if (!this.find && !this.good) return false;
-    this.find = ""; this.good = "";
-    this.changed("The search bar cleared", cx);
-    return true;
-  }
+
   // ---- the kind chips: a click shows that kind alone, a second click all; ⌘-click adds or removes it.
   chip(kind, add, cx) {
     if (!KINDS.includes(kind)) return;
@@ -334,18 +327,18 @@ export class Filters {
     return `Searching names and command lines (no capital: any case)${this.find && n != null ? `: ${n} ${n === 1 ? "process matches" : "processes match"}` : ""} \u00b7 esc or \u23ce leaves the bar, the search kept`;
   }
   hint(it, space) {
-    const k = does => this.m.k(does), what = { read: "files read", write: "files written", new: "new files", gone: "deleted files" };
+    const what = { read: "files read", write: "files written", new: "new files", gone: "deleted files" };
     switch (it.kind) {
       // ((Merge 5) A kept search drawn as its magnifier in a pane: its text first, then how many match (a narrow pane's hint
       // line has room for little else).)
       case "find": return this.typing || this.bad() ? { text: this.typingWords() }
         // ((Merge 6) Its count waits while a pass goes on, as the bar's does: the map's set is still the one before.)
-        : it.kept ? { text: `Search: ${this.good}${this.going ? " \u00b7 still searching\u2026" : this.last?.matches != null ? ` \u00b7 ${this.last.matches} ${this.last.matches === 1 ? "process matches" : "processes match"}` : ""} \u00b7 a click opens it, esc clears it`, key: k("search") }
-        : { text: `Search ${space}'s processes: a pattern over each one's name and command line, no capital for any case${this.good ? ` \u00b7 now: ${this.good} (esc clears it)` : ""}`, click: "type in it", key: k("search") };
+        : it.kept ? { text: `Search: ${this.good}${this.going ? " \u00b7 still searching\u2026" : this.last?.matches != null ? ` \u00b7 ${this.last.matches} ${this.last.matches === 1 ? "process matches" : "processes match"}` : ""} \u00b7 a click opens it`}
+        : { text: `Search ${space}'s processes: a pattern over each one's name and command line, no capital for any case${this.good ? ` \u00b7 now: ${this.good}` : ""}`, click: "type in it" };
       case "kind": case "kindRow": {
         const alone = this.kinds?.length === 1 && this.kinds[0] === it.what;
-        return { text: `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 \u2318-click adds or removes it \u00b7 ${k("kinds")} opens the kinds as a menu`,
-          click: alone ? "show every kind" : `${what[it.what]} only`, key: k("kinds") };
+        return { text: `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 \u2318-click adds or removes it`,
+          click: alone ? "show every kind" : `${what[it.what]} only` };
       }
       // ((GR1) Dead boxes, go or gray: every space's, as Settings › Map and the Look menu set it; no key.)
       case "whole": return this.whole
@@ -355,28 +348,24 @@ export class Filters {
       case "life": {
         const T = this.ticks(), v = it.part === "notch" ? it.what : T.tick_s, here = v === T.tick_s;
         const what = v === null ? "stopped, no box dies" : `a tick every ${tickWords(v)}, a new box lives ${seconds(T.start * v)}`;
-        return { text: `How fast boxes die (${k("slower")} slower, ${k("faster")} faster) \u00b7 ${here ? "now" : "this step"}: ${what} \u00b7 ticks: ${T.start} new, +${T.feed} a touch, ${mostOf(T)} at most`,
-          click: it.part === "notch" && !here ? (v === null ? "stop the ticks" : `a tick every ${tickWords(v)}`) : null, key: k("slower") };
+        return { text: `How fast boxes die (the slider's notches) \u00b7 ${here ? "now" : "this step"}: ${what} \u00b7 ticks: ${T.start} new, +${T.feed} a touch, ${mostOf(T)} at most`,
+          click: it.part === "notch" && !here ? (v === null ? "stop the ticks" : `a tick every ${tickWords(v)}`) : null };
       }
       case "count": {
         const by = this.settings.rank === "recent" ? "the most recently active" : "the busiest over the last 10 s";
-        return { text: `How many comets show: ${this.count === null ? "all" : this.count}, ${by} (the settings window picks) \u00b7 the picked one and those with an alert always \u00b7 ${k("fewerComets")} fewer, ${k("moreComets")} more`,
-          click: it.part === "fewerComets" ? "fewer" : it.part === "moreComets" ? "more" : null, key: k("fewerComets") };
+        return { text: `How many comets show: ${this.count === null ? "all" : this.count}, ${by} (the settings window picks) \u00b7 the picked one and those with an alert always \u00b7 \u2039 fewer, \u203a more`,
+          click: it.part === "fewerComets" ? "fewer" : it.part === "moreComets" ? "more" : null };
       }
     }
     return null;
   }
-  // ---- e: the chips as a small menu (j k, Enter alone, Space add or remove, Esc).
+  // ---- The chips as a small menu (a click: that kind alone; Esc closes it). ((FK) No key opens it now.)
   // (One menu at a time: the mark's list or "Dock where?" closes as this one opens.)
   openMenu(cx) { this.m.closeMenu(cx); this.menu = { at: 0 }; this.m.refresh({ top: true, hint: true }, cx); }
   menuKey(e, cx) {
     if (!this.menu) return false;
-    const k = e?.key;
-    if (k === "escape") { this.menu = null; this.m.refresh({ top: true, hint: true }, cx); return true; }
-    if (k === "j" || k === "down") { this.menu.at = (this.menu.at + 1) % KINDS.length; this.m.refresh({ top: true, hint: true }, cx); return true; }
-    if (k === "k" || k === "up") { this.menu.at = (this.menu.at + KINDS.length - 1) % KINDS.length; this.m.refresh({ top: true, hint: true }, cx); return true; }
-    if (k === "enter") { const kind = KINDS[this.menu.at]; this.menu = null; this.chip(kind, false, cx); return true; }
-    if (k === "space") { this.chip(KINDS[this.menu.at], true, cx); return true; }
+    if (e?.key !== "escape") return false;
+    this.menu = null; this.m.refresh({ top: true, hint: true }, cx);
     return true;
   }
 }

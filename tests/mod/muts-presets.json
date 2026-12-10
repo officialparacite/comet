@@ -252,54 +252,6 @@
   "[\"backspace\", \"erase\"], [\"escape\", \"close\"]]"
  ],
  [
-  "P42 [ steps forward",
-  "settings.js",
-  "else if (ch === \"[\" || k === \"[\") this.step(-1, cx);",
-  "else if (ch === \"[\" || k === \"[\") this.step(1, cx);"
- ],
- [
-  "P43 ] does nothing",
-  "settings.js",
-  "    else if (ch === \"]\" || k === \"]\") this.step(1, cx);\n",
-  ""
- ],
- [
-  "P44 [ ] wrap round at the ends",
-  "settings.js",
-  "Math.max(0, Math.min(all.length - 1, at + d))",
-  "(at + d + all.length) % all.length"
- ],
- [
-  "P45 the saved ones not stepped to",
-  "settings.js",
-  "const all = this.presets(), now = this.presetNow();\n    const at",
-  "const all = PRESETS, now = this.presetNow();\n    const at"
- ],
- [
-  "P46 custom steps from the ends, not the one picked last",
-  "settings.js",
-  "all.findIndex(p => p.name === this.picked);",
-  "-1;"
- ],
- [
-  "P47 custom with none picked: ] the last",
-  "settings.js",
-  "(d > 0 ? 0 : all.length - 1)",
-  "(d > 0 ? all.length - 1 : 0)"
- ],
- [
-  "P48 a pill's hint doesn't name [ ]",
-  "settings.js",
-  " \\u00b7 [ ] the one before, after`, \"[ ]\"))",
-  "`, \"\"))"
- ],
- [
-  "P49 the hint line doesn't name [ ]",
-  "settings.js",
-  "[\"[ ]\", \"preset\"], ",
-  ""
- ],
- [
   "P50 [ ] not typed into a name",
   "settings.js",
   "ch >= \" \" && ch !== \"\\u007f\") {",

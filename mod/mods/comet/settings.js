@@ -5,10 +5,9 @@
 // or off (a kind whose watcher isn't installed says so and stays off); Map
 // holds the trail's length, 2 to 50. Every change is a comet-core command
 // (contract.md), whose answer is drawn as it comes. Opened by the monitor's
-// gear or `,`; Esc (Herdr's) or its ✕ closes it (while a preset's name is
-// typed, Esc cancels the typing). Keys: ↑↓ or j k move, ←→ or h l change
-// section, Enter or Space switch the row, - and + the trail's length, [ and ]
-// the presets.
+// gear; Esc (Herdr's) or its ✕ closes it (while a preset's name is typed, Esc
+// cancels the typing). (FK) No keys of its own: everything is a click; the
+// keyboard types a preset's name (Enter saves it, backspace erases).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
@@ -307,17 +306,6 @@ export class SettingsWindow {
       if (failed || refused.length) { this.problem = { code: "preset", ...partWords(p, failed, set, refused, left, changes, this.platform) }; cx.notify(); }
     });
   }
-  // (Part P2) [ and ]: the preset before or after the one the values are (else the one picked last; with neither, ]
-  // the first and [ the last), shipped ones first, then the saved ones; nothing past either end, as - + and the
-  // arrows stop there.
-  step(d, cx) {
-    if (this.busy || !this.answer) return;
-    const all = this.presets(), now = this.presetNow();
-    const at = now ? all.indexOf(now) : all.findIndex(p => p.name === this.picked);
-    const to = at < 0 ? (d > 0 ? 0 : all.length - 1) : Math.max(0, Math.min(all.length - 1, at + d));
-    if (now && to === at) return;
-    this.pick(all[to], cx);
-  }
   // Saving the values now under NAME (one of that name is replaced), or deleting a saved one.
   save(cx) {
     const name = (this.naming ?? "").trim();
@@ -486,6 +474,7 @@ export class SettingsWindow {
     if (o) closeOverlay(o);
   }
 
+  // (FK) The keyboard only types a preset's name (no other key of comet's: the owner, Dec 10 2026).
   key(e, cx) {
     // (Part P) Typing a preset's name: keys go to the name (Enter saves it, backspace erases; Esc, bound in
     // NAME_CONTEXT, cancels it: unname()).
@@ -499,21 +488,6 @@ export class SettingsWindow {
       cx.notify();
       return;
     }
-    const list = this.sections(), s = list[this.section], rows = s.rows, k = e.key, ch = e.key_char ?? "";
-    let done = true;
-    if (k === "down" || k === "j") this.row = Math.min(Math.max(0, rows.length - 1), this.row + 1);
-    else if (k === "up" || k === "k") this.row = Math.max(0, this.row - 1);
-    else if (k === "right" || k === "l") { this.section = Math.min(list.length - 1, this.section + 1); this.row = 0; }
-    else if (k === "left" || k === "h") { this.section = Math.max(0, this.section - 1); this.row = 0; }
-    else if (k === "enter" || k === "space") { const r = rows[this.row]; if ((r?.type === "switch" || r?.type === "choice") && r.can) r.act(cx); }
-    else if (ch === "-" || k === "-") { const r = rows[this.row]; if (r?.type === "steps" || r?.type === "list") r.less(cx); else done = false; }
-    else if (ch === "+" || ch === "=" || k === "=" || k === "+") { const r = rows[this.row]; if (r?.type === "steps" || r?.type === "list") r.more(cx); else done = false; }
-    else if (ch === "[" || k === "[") this.step(-1, cx);
-    else if (ch === "]" || k === "]") this.step(1, cx);
-    else done = false;
-    if (!done) return;
-    cx.stop_propagation();
-    cx.notify();
   }
 
   // (Part P2) Esc while naming: the typing ends, the window stays. (Should it come otherwise, the window closes, as
@@ -546,10 +520,10 @@ export class SettingsWindow {
         .child(div().id("settings-trail-value").w(34 * U).text_center().text_size(13 * U).font_weight(600).text_color(FG).child(String(r.value)))
         .child(this.stepper(`settings-trail-more`, ICON.plus, r.value < TRAIL_MAX, cx => r.more(cx), `Trail length: ${r.value} · Click: one more`));
     const state = r.type === "switch" ? (r.on ? "on" : "off") : String(r.value);
-    const verb = r.type === "choice" ? "Click a choice, or Enter for the next" : r.type === "switch" ? (!r.can ? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "- and + change it";
+    const verb = r.type === "choice" ? "Click a choice" : r.type === "switch" ? (!r.can ? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "its \u2212 and + change it";
     const el = h_flex().id(`settings-row-${r.id}`).relative().w_full().gap(14 * U).px(10 * U).py(9 * U).items_center().rounded(3)
       .border_b(1).border_color(BORDER).hover(st => st.bg(HOVER))
-      .on_hover(this.said(`settings-row-${r.id}`, `${r.title}: ${state} · ${verb}`, r.type === "switch" || r.type === "choice" ? "enter" : "- +"))
+      .on_hover(this.said(`settings-row-${r.id}`, `${r.title}: ${state} · ${verb}`, r.type === "switch" || r.type === "choice" ? "click" : "\u2212 +"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.row = rows.findIndex(x => x.id === r.id); if (r.type === "switch" && r.can) r.act(cx); cx.notify(); })
       .child(v_flex().flex_1().min_w(0).gap(3 * U)
@@ -566,7 +540,7 @@ export class SettingsWindow {
       const on = i === r.at, id = `settings-${r.id}-${o[1]}`;
       return div().id(id).h(24 * U).px(10 * U).flex().items_center().rounded(4).border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR)
         .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
-        .on_hover(this.said(id, `${r.title}: ${o[2]}${on ? " (set)" : " \u00b7 Click: set it"}`, "enter"))
+        .on_hover(this.said(id, `${r.title}: ${o[2]}${on ? " (set)" : " \u00b7 Click: set it"}`, "click"))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); r.set(i, cx); cx.notify(); })
         .child(o[2]);
@@ -579,7 +553,7 @@ export class SettingsWindow {
     const pill = (p, id, on, kids = []) => h_flex().id(id).h(24 * U).pl(10 * U).pr((kids.length ? 4 : 10) * U).gap(4 * U).flex_none().items_center().rounded(4)
       .border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR).opacity(ready || on ? 1 : 0.5)
       .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
-      .on_hover(this.said(id, `${shown(p.name)}: ${p.about}${on ? " (the values now)" : " \u00b7 Click: set every view setting and Try switch to it"} \u00b7 [ ] the one before, after`, "[ ]"))
+      .on_hover(this.said(id, `${shown(p.name)}: ${p.about}${on ? " (the values now)" : " \u00b7 Click: set every view setting and Try switch to it"}`, "click"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.pick(p, cx); cx.notify(); })
       .child(div().whitespace_nowrap().child(shown(p.name))).children(kids);
@@ -594,7 +568,7 @@ export class SettingsWindow {
     });
     if (now === null) pills.push(h_flex().id("settings-preset-custom").h(24 * U).px(10 * U).flex_none().items_center().rounded(4).border(1).border_color(CYAN)
       .text_size(11.5 * U).font_weight(600).text_color(CYAN)
-      .on_hover(this.said("settings-preset-custom", "custom: the settings below aren't any preset's (Save as preset keeps them) \u00b7 [ ] the presets", "[ ]"))
+      .on_hover(this.said("settings-preset-custom", "custom: the settings below aren't any preset's (Save as preset keeps them)", ""))
       .child("custom"));
     const button = (id, icon, words, text, can, act, key = "") => h_flex().id(id).h(24 * U).px(8 * U).gap(5 * U).flex_none().items_center().rounded(4).border(1).border_color(INPUT)
       .opacity(can ? 1 : 0.4).text_size(11.5 * U).text_color(FG).hover(st => st.bg(RAISED))
@@ -656,7 +630,7 @@ export class SettingsWindow {
       const on = k === this.section;
       return h_flex().id(`settings-section-${x.id}`).h(30 * U).flex_none().px(8 * U).gap(8 * U).items_center().rounded(3)
         .bg(on ? RAISED : CLEAR).hover(st => st.bg(RAISED))
-        .on_hover(this.said(`settings-section-${x.id}`, `${x.name}${on ? " (shown)" : " · Click: show its settings"}`, "left right"))
+        .on_hover(this.said(`settings-section-${x.id}`, `${x.name}${on ? " (shown)" : " · Click: show its settings"}`, "click"))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.section = k; this.row = 0; cx.notify(); })
         .child(svg(x.icon).size(15 * U).flex_none().text_color(on ? AMBER : DIM))
@@ -696,7 +670,7 @@ export class SettingsWindow {
       .on_click((_e, cx) => { cx.stop_propagation(); this.close(); })
       .child(svg(ICON.close).size(14 * U));
     const h = this.hover, keys = this.naming !== null ? [["type", "the preset's name"], ["enter", "save"], ["backspace", "erase"], ["escape", "cancel"]]
-      : [["up down", "move"], ["left right", "section"], ["enter", "switch"], ["- +", "trail"], ["[ ]", "preset"], ["escape", "close"]];
+      : [["click", "a row: switch or pick it"], ["\u2212 +", "a number"], ["escape", "close"]];
     const line = h_flex().id("settings-hint").h(24 * U).flex_none().gap(10 * U).items_center().overflow_hidden().border_t(1).border_color(BORDER).pt(2 * U)
       .children(h ? [div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(11 * U).text_color(MUTED).child(h.text),
         div().flex_none().text_size(11 * U).font_semibold().text_color(AMBER).child(h.key)]

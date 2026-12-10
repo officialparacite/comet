@@ -1039,9 +1039,8 @@ export function kindMenu(M, act) {
 // (LM1) The Look menu (the palette button in the top bar, or its key): comet's own menu under the button, over the map
 // (nothing dimmed, so each change shows at once behind it). A row an item: a switch (its pill lit while on), a choice
 // (its options, the one in use lit; a click on one picks it), steps (− the value +), the presets (each lit while the
-// values are its own; "custom" lit when they're none, not clickable). The row the keyboard is on lit. Taller than ROOM:
-// the rows that fit, around the keyboard's row, the wheel moving them. M: { at, pat (the presets' row: the one the
-// keyboard is on), from, items, top, right, room }.
+// values are its own; "custom" lit when they're none, not clickable). ((FK2) No row lit for the keyboard: comet has no
+// keys.) Taller than ROOM: the rows that fit, the wheel moving them. M: { from, items, top, right, room }.
 export const LOOK_ROW = 30 * U, LOOK_W = 344 * U;
 export function lookMenu(M, act) {
   const n = M.items.length, fitN = Math.max(1, Math.min(n, Math.floor((M.room - 34 * U) / (LOOK_ROW + 2 * U))));
@@ -1054,9 +1053,9 @@ export function lookMenu(M, act) {
     return click ? el.cursor_pointer().hover(st => st.border_color(MUTED)).on_click(click) : el;
   };
   const rows = M.items.slice(from, from + fitN).map((it, k) => {
-    const i = from + k, here = i === M.at, id = `look-row:${it.id}`;
+    const id = `look-row:${it.id}`;
     let row = h_flex().id(id).h(LOOK_ROW).flex_none().w_full().px(10 * U).gap(8 * U).items_center().rounded(6 * U).cursor_pointer()
-      .bg(here ? RAISED : CLEAR).hover(st => st.bg(RAISED))
+      .bg(CLEAR).hover(st => st.bg(RAISED))
       .on_hover((on, cx) => act.hover({ id, kind: "lookRow", item: it.id }, 3, on, cx))
       .on_click((_e, cx) => act.lookDo(it.id, "click", cx));
     const words = div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(13 * U).text_color(it.can === false ? MUTED : FG);
@@ -1080,8 +1079,7 @@ export function lookMenu(M, act) {
           .child(step("more", ICON.plus, it.more)));
     }
     // The presets: a row of their own, the label above the chips.
-    const chips = it.options.map((p, j) => chip(`look-preset:${p.name}`, p.name, p.on, (_e, cx) => act.lookDo(it.id, p.name, cx))
-      .when(here && j === M.pat, el => el.border_color(AMBER)));
+    const chips = it.options.map(p => chip(`look-preset:${p.name}`, p.name, p.on, (_e, cx) => act.lookDo(it.id, p.name, cx)));
     chips.push(chip("look-preset-custom", "custom", it.custom, null));
     return row.h(LOOK_ROW + 24 * U).flex_col().items_start().justify_center().gap(4 * U).py(4 * U)
       .child(words.flex_none().w_full().child(it.label)).child(h_flex().flex_none().gap(4 * U).children(chips));

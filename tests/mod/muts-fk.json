@@ -15,5 +15,17 @@
  ["FK15 Slide the view off still glides", "main.js", "    const k = this.canvas.slides() ? Math.min(1, (now - start) / PLACE_LET_MS) : 1, e", "    const k = Math.min(1, (now - start) / PLACE_LET_MS), e"],
  ["FK16 the glide never ends", "main.js", "    this.placeV = k >= 1 ? null :", "    this.placeV = k > 1 ? null :"],
  ["FK17 the pointer back mid-glide doesn't stop it", "main.js", "    if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;\n    const now", "    const now"],
- ["FK18 the glide eased from the view now (a jump to the end at once)", "main.js", "const now = Date.now(), v = this.canvas.v, a = from ?? { ...this.placeV }, start", "const now = Date.now(), v = this.canvas.v, a = from ?? { ...this.canvas.v }, start"]
+ ["FK18 the glide eased from the view now (a jump to the end at once)", "main.js", "const now = Date.now(), v = this.canvas.v, a = from ?? { ...this.placeV }, start", "const now = Date.now(), v = this.canvas.v, a = from ?? { ...this.canvas.v }, start"],
+ ["KB1 the search bar doesn't type", "main.js", "    if (this.filters.typeKey(e, cx)) { cx.stop_propagation(); return; }\n", ""],
+ ["KB2 a key typed in the search bar goes on to Herdr too", "main.js", "    if (this.filters.typeKey(e, cx)) { cx.stop_propagation(); return; }", "    if (this.filters.typeKey(e, cx)) return;"],
+ ["KB3 Esc leaves the kinds' menu open", "main.js", "    if (this.filters.menuKey(e, cx)) { cx.stop_propagation(); return; }\n", ""],
+ ["KB4 Esc leaves the Look menu open", "main.js", "    if (this.look) { this.closeLook(cx); cx.stop_propagation(); return; }", "    if (this.look) { cx.stop_propagation(); return; }"],
+ ["KB5 j closes the open menu as Esc does", "main.js", "    if (e?.key !== \"escape\") return;", "    if (e?.key !== \"escape\" && e?.key !== \"j\") return;"],
+ ["KB6 a ⌘ chord typed in the search bar", "main.js", "    if (m.control || m.platform || m.alt || m.function) return;", "    if (m.control || m.alt || m.function) return;"],
+ ["KB7 the hint line names a key", "main.js", "[\"drag\", \"the map: move it\"]", "[\"j k\", \"the map: move it\"]"],
+ ["KB8 the Look menu's first row lit for the keyboard", "draw.js", "      .bg(CLEAR).hover(st => st.bg(RAISED))", "      .bg(k === 0 ? RAISED : CLEAR).hover(st => st.bg(RAISED))"],
+ ["KB9 the mark list's marked row not lit", "draw.js", "row = row.cursor_pointer().bg(i === M.i ? RAISED : CLEAR)", "row = row.cursor_pointer().bg(CLEAR)"],
+ ["KB10 backspace doesn't erase a preset's name", "settings.js", "      else if (k === \"backspace\") this.naming = [...this.naming].slice(0, -1).join(\"\");\n", ""],
+ ["KB11 a chord typed into a preset's name", "settings.js", "chord = /(^|-)(cmd|ctrl|alt|fn)-/.test(e.keystroke ?? \"\");", "chord = false;"],
+ ["KB12 a preset's name doesn't type", "settings.js", "    if (this.naming !== null) {", "    if (false) {"]
 ]
