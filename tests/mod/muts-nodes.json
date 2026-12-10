@@ -20,8 +20,8 @@
  [
   "N3 a folder's border as before",
   "draw.js",
-  ".bg(CARD_BG).border(edgeW(V))",
-  ".bg(CARD_BG).border(1)"
+  ".bg(see(CARD_BG, V.see)).border(edgeW(V))",
+  ".bg(see(CARD_BG, V.see)).border(1)"
  ],
  [
   "N4 a folded field's border as before",

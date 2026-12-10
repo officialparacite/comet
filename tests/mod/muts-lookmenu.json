@@ -2,8 +2,8 @@
  ["comment only (must survive)", "main.js", "// (LM1) The Look menu's items, in order", "// (LM1) The Look menu's items, in this order"],
  ["L1 the button's click does nothing", "draw.js", ".on_click((_e, cx) => act.look(cx)), side, \"top-look\");", ".on_click((_e, _cx) => null), side, \"top-look\");"],
  ["L2 the button never lit", "draw.js", "btn(\"top-look\", side, true).bg(T.look ? RAISED : CLEAR)", "btn(\"top-look\", side, true).bg(CLEAR)"],
- ["L3 the menu at the window's right edge, not under its button", "main.js", "right: this.menuAt?.look ?? 8 * U }", "right: 8 * U }"],
- ["L4 a switch from the menu not laid out in the click", "main.js", "    if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }\n    this.lookPart.set_props({ key: this.pk });\n  }\n  // A comet-core setting changed", "    this.lookPart.set_props({ key: this.pk });\n  }\n  // A comet-core setting changed"],
+ ["L3 the menu at the window's right edge, not under its button", "main.js", "right: this.menuAt?.look ?? 8 * U, see: this.see.panels }", "right: 8 * U, see: this.see.panels }"],
+ ["L4 a switch from the menu not laid out in the click", "main.js", "    if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }\n    this.lookPart.set_props({ key: this.pk });\n  }\n  // (TR1) The see-throughs as shared now", "    this.lookPart.set_props({ key: this.pk });\n  }\n  // (TR1) The see-throughs as shared now"],
  ["L5 the menu closes after an item's click", "main.js", "    this.lookPart.set_props({ key: this.pk });\n    this.showHint(true);\n  }\n  // A Try switch, the ticks", "    this.closeLook(cx);\n    this.showHint(true);\n  }\n  // A Try switch, the ticks"],
  ["L6 j two rows on", "main.js", "L.at = (L.at + (k === \"j\" || k === \"down\" ? 1 : n - 1)) % n;", "L.at = (L.at + (k === \"j\" || k === \"down\" ? 2 : n - 1)) % n;"],
  ["L7 Esc doesn't close it", "main.js", "if (k === \"escape\" || k === this.k(\"look\")) { this.closeLook(cx); return true; }", "if (k === this.k(\"look\")) { this.closeLook(cx); return true; }"],
@@ -26,5 +26,5 @@
  ["L24 places and which comets win not laid out again", "main.js", "    if (relay) { this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }\n", ""],
  ["L25 the Look button kept before the gear goes", "draw.js", "\"top-gear\", \"top-look\", \"top-mark\"", "\"top-look\", \"top-gear\", \"top-mark\""],
  ["L26 T not its key", "keys.js", "{ keys: [\"T\"], does: \"look\"", "{ keys: [\"Y\"], does: \"look\""],
- ["L27 the presets compared without the fade", "main.js", "return PRESETS.find(p => same(p, c) && fadeOf(p.fade) === f) ?? null;", "return PRESETS.find(p => same(p, c)) ?? null;"]
+ ["L27 the presets compared without the fade", "main.js", "return PRESETS.find(p => same(p, c) && fadeOf(p.fade) === f && seeOf(p.see?.nodes) === this.see.nodes && seeOf(p.see?.panels) === this.see.panels) ?? null;", "return PRESETS.find(p => same(p, c) && seeOf(p.see?.nodes) === this.see.nodes && seeOf(p.see?.panels) === this.see.panels) ?? null;"]
 ]

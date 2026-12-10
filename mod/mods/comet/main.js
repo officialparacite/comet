@@ -42,7 +42,7 @@ import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
-import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num } from "./look.js";
+import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -75,8 +75,8 @@ export const ALWAYS_AT = "comet.always.at";
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 // (LM1) The Look menu's items, in order (the owner's "I'm good with the suggestions", Dec 10 ~19:05): (G1) the Trail
 // width and Glow, Trail style and Trail fade, Moving dots, the other Try switches, the presets. TRY: a Try switch's key
-// (shared comet.try); ENGINE: a comet-core setting (its command's name). (Room for one more: a menu taller than its room
-// shows the rows that fit and scrolls.)
+// (shared comet.try); ENGINE: a comet-core setting (its command's name); (TR1) SEE: a see-through (shared
+// comet.see.<see>, the monitor's own). (A menu taller than its room shows the rows that fit and scrolls.)
 export const LOOK = [
   // ((G1) Trail width, one choice: thin, thick or tapered (shared comet.try.width; settings.js trailWidth).)
   { id: "width", kind: "choice", width: true, label: "Trail width" },
@@ -84,6 +84,9 @@ export const LOOK = [
   { id: "trail-style", kind: "choice", engine: "trail-style", label: "Trail style" },
   { id: "trail-fade", kind: "steps", label: "Trail fade" },
   { id: "grid-motion", kind: "switch", engine: "grid-motion", label: "Moving dots" },
+  // ((TR1) The fills' see-through, shared comet.see.<see>: steps as the Trail fade's.)
+  { id: "see-nodes", kind: "steps", see: "nodes", label: "Nodes see-through" },
+  { id: "see-panels", kind: "steps", see: "panels", label: "Panels see-through" },
   { id: "arcs", kind: "switch", try: "arcs", label: "Launch arcs" },
   { id: "lines", kind: "switch", try: "lines", label: "Lines from the Inspector" },
   { id: "sizes", kind: "switch", try: "sizes", label: "Sizes by generation" },
@@ -286,6 +289,9 @@ export class Monitor {
     this.ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
     // ((FD) The Trail fade (shared comet.fade, Settings › Map): a change lays the map out again too.)
     this.fadeKey = JSON.stringify(shared("comet.fade") ?? null);
+    // ((TR1) Nodes and Panels see-through (shared comet.see.nodes, comet.see.panels, Settings › Map): read here and in
+    // render only (Herdr draws only the roots on a shared write), the parts drawn again with them, nothing laid out.)
+    this.seeTake();
     if (checking()) return;
     cx.spawn(async cx => this.commands(cx));
     // (Only a copy that watches a space here asks comet-core anything: asksCore is set as its loop first starts.)
@@ -1079,7 +1085,7 @@ export class Monitor {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);
     const at = this.menuAt ?? {}, pane = this.form === "pane", top = (pane ? PANE_TOP_H : TOP_H) + 4;
     const room = Math.max(MENU_ROW, (Number.isFinite(this.winH) ? this.winH : 800) - top - (pane ? PANE_HINT_H : HINT_H) - 8);
-    return menuEl(this.menu, this.act, { top, room, left: this.menu.kind === "mark" ? at.chip : null, right: this.menu.kind === "dock" ? at.dock : null, width: this.winW });
+    return menuEl(this.menu, this.act, { top, room, left: this.menu.kind === "mark" ? at.chip : null, right: this.menu.kind === "dock" ? at.dock : null, width: this.winW, see: this.see.panels });
   }
 
   // ---------------------------------------------------------------- the hint line
@@ -1268,7 +1274,7 @@ export class Monitor {
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), follow: Boolean(this.canvas?.followOn), look: Boolean(this.look), places: p => { this.menuAt = p; },
-      track: this.tracked() ? { label: shown(this.tracked().label) } : null,
+      track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
       filters: this.space && this.state !== "remote" ? this.filters.bar() : null, chipsAt: right => { this.chipsRight = right; } }, this.act);
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
@@ -1292,7 +1298,7 @@ export class Monitor {
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
   // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
   drawWorld(_cx) {
-    return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view() }) : div();
+    return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view(), see: this.see.nodes }) : div();
   }
   drawLight(cx) { this.canvas.drawn(cx); return this.canvas.lightEl(); }
   // (N1) The meters, at the world's view and region (drawn again with it).
@@ -1304,13 +1310,13 @@ export class Monitor {
     return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
   }
   drawInsp(_cx) {
-    return inspector(this.D, this.act, this.panelAt().w, { close: this.form === "pane" && !this.paneWide(), edge: true, dragging: Boolean(this.edge) });
+    return inspector(this.D, this.act, this.panelAt().w, { close: this.form === "pane" && !this.paneWide(), edge: true, dragging: Boolean(this.edge), see: this.see.panels });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
     const S = this.L?.strip;
     if (!S) return div().id("comet-strip-none").w_full().h(0);
-    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails });
+    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails, see: this.see.nodes });
   }
   drawTies(_cx) {
     const S = this.L?.strip;
@@ -1368,14 +1374,14 @@ export class Monitor {
     const plan = this.L ? this.canvas.corners().nest : null;
     if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
     return nestEl({ left: this.canvas.span().x0, n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all, count: this.canvas.countShows() ? { n: this.filters.count } : null,
-      life: this.canvas.lifeShows() ? { tick: this.filters.ticks().tick_s } : null }, this.act);
+      life: this.canvas.lifeShows() ? { tick: this.filters.ticks().tick_s } : null, see: this.see.panels }, this.act);
   }
   // (Part B2) The kind chips' menu, under the chips (where topBar says they end), while e has it open.
   drawKinds(_cx) {
     const M = this.filters.menu;
     if (!M) return div().id("kind-menu-none").absolute().right(0).top(0).size(0);
     const pane = this.form === "pane";
-    return kindMenu({ at: M.at, kinds: this.filters.kinds, top: (pane ? PANE_TOP_H : TOP_H) + 2 * U, right: this.chipsRight ?? 0 }, this.act);
+    return kindMenu({ at: M.at, kinds: this.filters.kinds, top: (pane ? PANE_TOP_H : TOP_H) + 2 * U, right: this.chipsRight ?? 0, see: this.see.panels }, this.act);
   }
   // ---------------------------------------------------------------- (LM1) the Look menu
 
@@ -1432,7 +1438,8 @@ export class Monitor {
   // The preset the values are now (null: custom).
   lookPresetNow() {
     const c = this.lookCurrent(), f = fadeOf(shared(FADE_KEY));
-    return PRESETS.find(p => same(p, c) && fadeOf(p.fade) === f) ?? null;
+    // ((TR1) And the see-throughs.)
+    return PRESETS.find(p => same(p, c) && fadeOf(p.fade) === f && seeOf(p.see?.nodes) === this.see.nodes && seeOf(p.see?.panels) === this.see.panels) ?? null;
   }
   // Each item with its value now.
   lookItems() {
@@ -1443,6 +1450,8 @@ export class Monitor {
       if (x.width) return { ...x, options: WIDTH_ROW.options.map(([v, word]) => [v, word]), value: trailWidth() };
       if (x.id === "trail-style") return { ...x, options: [["lines", "lines"], ["dots", "dots"]], value: s.trail_style === "dots" ? "dots" : "lines" };
       if (x.id === "trail-fade") return { ...x, value: `${Math.round(f * 100)}%`, less: fi > 0, more: fi < FADES.length - 1 };
+      // ((TR1) A see-through: its share now, as the settings window's row.)
+      if (x.see) { const v = this.see[x.see], i = SEES.indexOf(v); return { ...x, value: `${Math.round(v * 100)}%`, less: i > 0, more: i < SEES.length - 1 }; }
       return { ...x, options: PRESETS.map(p => ({ name: p.name, on: p === pnow })), custom: !pnow };
     });
   }
@@ -1461,6 +1470,10 @@ export class Monitor {
       const v = vs.includes(how) ? how : how === "less" ? vs[Math.max(0, at - 1)] : how === "more" ? vs[Math.min(vs.length - 1, at + 1)] : vs[(at + 1) % vs.length];
       if (v !== it.value && it.width) { setTrailWidth(v); this.lookShown(cx); }
       else if (v !== it.value) this.lookEngine([it.engine, v], it.label, cx);
+    } else if (it.kind === "steps" && it.see) {
+      // ((TR1) A see-through: one write, the parts drawn again in the click.)
+      const si = SEES.indexOf(this.see[it.see]), to = how === "less" ? si - 1 : how === "more" ? si + 1 : how === "switch" ? (si + 1) % SEES.length : si;
+      if (to >= 0 && to < SEES.length && to !== si) { setShared(it.see === "nodes" ? SEE_NODES : SEE_PANELS, SEES[to]); this.seeTake(); this.seeShown(cx); }
     } else if (it.kind === "steps") {
       const fi = FADES.indexOf(fadeOf(shared(FADE_KEY))), to = how === "less" ? fi - 1 : how === "more" ? fi + 1 : how === "switch" ? (fi + 1) % FADES.length : fi;
       if (to >= 0 && to < FADES.length && to !== fi) { setShared(FADE_KEY, FADES[to]); this.lookShown(cx); }
@@ -1480,6 +1493,23 @@ export class Monitor {
     this.fadeKey = JSON.stringify(shared(FADE_KEY) ?? null);
     if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
     this.lookPart.set_props({ key: this.pk });
+  }
+  // (TR1) The see-throughs as shared now (comet.see.nodes, comet.see.panels; a bad value 0): whether they changed.
+  seeTake() {
+    const key = JSON.stringify([shared(SEE_NODES) ?? null, shared(SEE_PANELS) ?? null]);
+    if (key === this.seeKey) return false;
+    this.seeKey = key;
+    this.see = { nodes: seeOf(shared(SEE_NODES)), panels: seeOf(shared(SEE_PANELS)) };
+    return true;
+  }
+  // (TR1) Every part with a fill drawn again with the see-throughs now (nothing laid out: only colours change): the world
+  // and the strip (the nodes), the canvas (its zoom control), the top bar, the Inspector, the corner controls, the menus
+  // and the hint line. (The root, with the Inspector's fold tab, is drawn again by Herdr on the shared write itself.)
+  seeShown(cx) {
+    if (this.closed) return;
+    const key = { key: this.pk };
+    if (this.L) this.canvas.redraw({ canvas: true, world: true }, cx);
+    for (const part of [this.strip, this.top, this.insp, this.nest, this.kinds, this.menuPart, this.lookPart, this.hint]) part?.set_props(key);
   }
   // A comet-core setting changed (`comet-core settings ARGS`): its answer drawn here as soon as it comes and shared
   // (comet.settings.at carries it) for every other copy; refused or failed: said on the hint line, nothing changed.
@@ -1514,6 +1544,11 @@ export class Monitor {
       const want = ticksOf(p.ticks), had = ticksOf(shared(TICKS));
       if (["start", "feed", "tick_s"].some(k => want[k] !== had[k])) setShared(TICKS, want);
       if (fadeOf(p.fade) !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, fadeOf(p.fade));
+      // ((TR1) Its see-throughs, each written only if it changes.)
+      const sn = seeOf(p.see?.nodes), sp = seeOf(p.see?.panels), seen = sn !== this.see.nodes || sp !== this.see.panels;
+      if (sn !== this.see.nodes) setShared(SEE_NODES, sn);
+      if (sp !== this.see.panels) setShared(SEE_PANELS, sp);
+      if (seen) { this.seeTake(); this.seeShown(cx); }
       this.lookShown(cx);
     };
     if (!cmds.length || checking()) { local(cx); return; }
@@ -1539,6 +1574,8 @@ export class Monitor {
     if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
     if (it.kind === "choice" && it.width) { const vs = it.options.map(o => o[0]); return { text: `${WIDTH_ROW.title}: ${WIDTH_ROW.about}`, click: vs[(vs.indexOf(it.value) + 1) % vs.length] }; }
     if (it.kind === "choice") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: it.value === "lines" ? "dots" : "lines" };
+    if (it.kind === "steps" && it.see === "nodes") return { text: `Nodes see-through ${it.value}: how much of the dot grid and the stars shows through the boxes' and folders' fills (0%: solid; their names, icons and meters stay solid)` };
+    if (it.kind === "steps" && it.see) return { text: `Panels see-through ${it.value}: how much of the map shows through the Inspector, the bars, the corner controls and the menus (0%: solid; their words and icons stay solid)` };
     if (it.kind === "steps") return { text: `Trail fade ${it.value}: how much dimmer each older stretch of a trail is than the one after it, so its newest moves stand out \u00b7 \u2190 less, \u2192 more` };
     const now = it.options.find(o => o.on)?.name;
     return { text: `Presets: each sets the whole look at once \u00b7 ${now ? `${now} now` : "custom now: your own mix (comet's settings can save it as a preset)"} \u00b7 \u2190 \u2192 pick, \u23ce applies` };
@@ -1552,7 +1589,7 @@ export class Monitor {
     this.lookFit = fitN;
     if (L.at < (L.from ?? 0)) L.from = L.at;
     else if (L.at >= (L.from ?? 0) + fitN) L.from = L.at - fitN + 1;
-    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? 8 * U }, this.act);
+    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? 8 * U, see: this.see.panels }, this.act);
   }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
   describe() {
@@ -1696,7 +1733,7 @@ export class Monitor {
   // (U1, FP1) Where the lines' layer is: over the map's area (the Inspector floats in it), the map at 0, 0 in it.
   linesAt() { return { over: true, ox: 0, oy: 0 }; }
   drawHint(_cx) {
-    const H = this.H, keys = barKeys(this.form), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane);
+    const H = this.H, keys = barKeys(this.form), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane, this.see.panels);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
     if (hd) { const other = hd.space !== (this.space?.id ?? null) ? shown(String((spaces() ?? []).find(x => x.id === hd.space)?.name ?? hd.space)) : null;
@@ -1854,6 +1891,9 @@ export class Monitor {
     if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
     const fadeKey = JSON.stringify(shared("comet.fade") ?? null);
     if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
+    // ((TR1) See-through changed (the settings window, another copy): taken now, so what this render draws has it; the
+    // parts drawn again right after it.)
+    if (this.seeTake()) cx.timer.after(0, cx => this.seeShown(cx));
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
     if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas.reaim(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }
@@ -1907,7 +1947,7 @@ export class Monitor {
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);
     // (U1, FP1) Folded away: a tab on the view's edge nearest where it was, its chevron pointing back, brings it out (i and
     // the top bar's button still do).
-    if (!io && this.state !== "none") { const P = this.panelAt(), v = this.viewWH(); map = map.child(foldTab("insp", nearestEdge(P, v.w, v.h), P, v.w, v.h, this.act, cx => this.act.showInsp(cx))); }
+    if (!io && this.state !== "none") { const P = this.panelAt(), v = this.viewWH(); map = map.child(foldTab("insp", nearestEdge(P, v.w, v.h), P, v.w, v.h, this.act, cx => this.act.showInsp(cx), this.see.panels)); }
     // (A2b) The lines from its list: over the map and (U1) over the Inspector, so they leave it at its rows' sides.
     if (io) map = map.child(this.over).child(this.lines);
     // ((U2) The drag over this pane: an amber outline round its map, over everything in it, taking no pointer.)

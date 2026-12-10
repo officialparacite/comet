@@ -6530,7 +6530,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
     assert.equal(w.h.files.slice(files0)[2][3], null, "no file yet: written as a new one (Herdr makes the folder)");
     const saved = JSON.parse(readFileSync(file, "utf8"));
     // ((H1) Calm's ticks too; its box_life_s is comet-core's as it was, 60. (FD) And the Trail fade, 25% as it comes.)
-    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25 }] }, "the values now, under its name ((S1) no Slide the view: presets leave it alone)");
+    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25, see: { nodes: 0, panels: 0 } }] }, "the values now, under its name ((S1) no Slide the view: presets leave it alone; (TR1) the see-throughs, solid as they come)");
     assert(!W.sid("settings-preset-name"), "the field closes");
     assert.deepEqual(lit(), ["settings-preset-mine-0"], "listed after the shipped ones, lit");
     assert(text(W.sid("settings-presets")).includes("Mine: places packed, launch arcs off, a tick every 0.5 s."), "its line: how it differs from Default");
@@ -12744,6 +12744,299 @@ const fp1Lines = (w, what) => {
     noErrors(w);
   } finally { rmSync(disk, { recursive: true, force: true }); }
   pass("(G1 at its merge) a preset's Trail width in the settings window: a saved one's read from presets.json (Wide: thick, written when picked, the map drawn thick), one no row offers read as thin (Odd: the same as Default); Default picked when only its width differs writes thin back");
+}
+
+// ---- (TR1) nodes and panels see-through (the owner, Dec 10 2026: "everything should have some kind of transparency
+// ---- setting right? If I want to feel like it's in space ... People can have opaque setting if they want tho"; "I
+// ---- meant transparency between the panels and nodes drawn on top of the grid"; "yes go ahead with the suggestions"):
+// ---- Settings › Map's Nodes see-through and Panels see-through (0% to 80% in 10% steps, 0% at first; shared
+// ---- comet.see.nodes and comet.see.panels, a bad value 0) let the fills of the frame, the band, the folders, the boxes,
+// ---- the folded fields and the strip's boxes, and of the Inspector, the top bar, the corner controls, the menus and the
+// ---- hint line show what's under them; nothing else drawn changes (text, icons, trails, heads, meters, borders); 0%
+// ---- draws exactly as today; the rows right after Moving dots and the Look menu's items, one write a change, shown
+// ---- within one frame, nothing laid out; Space 40% / 30%, the others solid, custom counts them, Save as preset keeps them ----
+{
+  const mk = async (shared = {}, opts = {}) => {
+    const w = await world({ pics: [FAM], claim: true, ...opts, shared: { "comet.ticks": { tick_s: null }, ...shared } });
+    await w.frame(); await w.frame(16);
+    return w;
+  };
+  const skip = (_k, v) => typeof v === "function" ? undefined : v && typeof v === "object" && "ops" in v && "kids" in v ? `[${S.idOf(v) ?? v.kind}]` : v;
+  const opsOf = n => { try { return JSON.stringify(n.ops, skip); } catch { return String(n.ops.length); } };
+  const sigOf = t => t.all.map(n => `${S.idOf(n) ?? ""}|${n.kind ?? ""}|${opsOf(n)}`).join("\n");
+  // The parts drawn differently in T1 than in T0 (the same parts in the same order): each may differ in its fill alone.
+  // (The Look menu's rows show the values: left out but for the menu's own box.)
+  const outside = t => { const menu = new Set(sub(w.byId("look-menu", t)).slice(1)); return t.all.filter(n => !menu.has(n)); };
+  const diff = (t0, t1, what) => {
+    const A = outside(t0), B = outside(t1);
+    assert.equal(B.length, A.length, `${what}: the same parts drawn (${A.length}, then ${B.length})`);
+    const out = [];
+    for (let i = 0; i < A.length; i++) {
+      const a = A[i], b = B[i];
+      if (`${S.idOf(a)}|${opsOf(a)}` === `${S.idOf(b)}|${opsOf(b)}`) continue;
+      assert.equal(S.idOf(b), S.idOf(a), `${what}: the same part at ${i}`);
+      assert.equal(b.ops.length, a.ops.length, `${what}: ${S.idOf(a) ?? a.kind}: the same ops`);
+      for (let k = 0; k < a.ops.length; k++) {
+        const s0 = JSON.stringify(a.ops[k], skip), s1 = JSON.stringify(b.ops[k], skip);
+        if (s0 !== s1) assert.equal(a.ops[k][0], "bg", `${what}: ${S.idOf(a) ?? a.kind}: only its fill changes (${s0} -> ${s1})`);
+      }
+      out.push({ id: S.idOf(a) ?? null, n: b, bg0: opv(a, "bg"), bg1: opv(b, "bg") });
+    }
+    return out;
+  };
+  const w = await mk(), m = w.monitor(), Lk = w.mod.look, L0 = m.L;
+  // What a fill at share S should be, worked out here (not by the mod's see()): its own alpha times 1 - S, as a byte.
+  const see = (c, s) => !(s > 0) ? c : c.slice(0, 7) + Math.round((c.length >= 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s) * 255).toString(16).padStart(2, "0");
+  // The share as read: 0 to 0.8 at its nearest step; anything else 0. A fill's own alpha times 1 - s; at 0 the color itself.
+  assert.deepEqual([Lk.SEE_NODES, Lk.SEE_PANELS, Lk.SEE_MAX, Lk.SEES], ["comet.see.nodes", "comet.see.panels", 0.8, [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]], "the keys and the steps");
+  for (const [v, want] of [[undefined, 0], [null, 0], ["0.4", 0], [-0.1, 0], [0.9, 0], [true, 0], [{}, 0], [0, 0], [0.4, 0.4], [0.34, 0.3], [0.8, 0.8]])
+    assert.equal(Lk.seeOf(v), want, `seeOf(${JSON.stringify(v)}) = ${want}`);
+  assert.deepEqual([Lk.see("#16241c", 0), Lk.see("#16241c", 0.4), Lk.see("#0c1510f0", 0.3), Lk.see("#00000000", 0.5)], ["#16241c", "#16241c99", "#0c1510a8", "#00000000"], "a fill's alpha times 1 - s");
+  // Each result kept by its share and color, a bounded number.
+  assert.deepEqual([Lk.see("#16241c", 0.1), Lk.see("#16241c", 0.4), Lk.see("#16241c", 0.8)], ["#16241ce6", "#16241c99", "#16241c33"], "the same color at other shares (kept apart)");
+  for (let i = 0; i < 5000; i++) Lk.see(`#${i.toString(16).padStart(6, "0")}`, 0.5);
+  assert(Lk.seenKept() <= Lk.SEEN_KEPT && Lk.seenKept() > 0, `kept results bounded (${Lk.seenKept()} of ${Lk.SEEN_KEPT})`);
+  assert.equal(Lk.see("#000001", 0.5), "#00000180", "(and right after letting go)");
+  // 0% exactly as today: no key, 0 and bad values draw the same tree.
+  await w.click("top-look");
+  const T0 = w.tree(), sig0 = sigOf(T0);
+  for (const [n, p] of [[0, 0], ["0.4", 2], [-1, {}], [null, null]]) {
+    S.setShared("comet.see.nodes", n); S.setShared("comet.see.panels", p); await w.frame(); await w.frame(16);
+    assert.equal(sigOf(w.tree()), sig0, `nodes ${JSON.stringify(n)}, panels ${JSON.stringify(p)}: drawn exactly as with none (solid)`);
+  }
+  // Another copy (or the settings window) writes 40% and 30%: within one frame every fill lets it through, nothing else
+  // drawn changes, nothing is laid out, the monitor writes nothing.
+  const writes0 = w.h.sharedWrites.length, props0 = w.h.setProps.length;
+  S.setShared("comet.see.nodes", 0.4); S.setShared("comet.see.panels", 0.3);
+  await w.frame(); await w.frame(16);
+  const T1 = w.tree(), D1 = diff(T0, T1, "40% / 30%");
+  // (Herdr draws only the roots again on a shared write; the stub draws every view that read any shared value, so a
+  // part left out would still look drawn here: each part with a fill is handed its props again, as Herdr needs.)
+  const handed = new Set(w.h.setProps.slice(props0));
+  for (const [what, e] of [["the map", m.map], ["the world", m.mapPart?.world], ["the top bar", m.top], ["the Inspector", m.insp], ["the nest box", m.nest], ["the hint line", m.hint],
+    ["the kinds menu", m.kinds], ["the mark's and dock's menus", m.menuPart], ["the Look menu", m.lookPart], ["the strip", m.strip]])
+    assert(e && handed.has(e.view), `${what} drawn again on the change`);
+  assert(m.L === L0, "nothing laid out: only colours change");
+  assert.deepEqual(w.h.sharedWrites.slice(writes0).map(x => x[0]), ["comet.see.nodes", "comet.see.panels"], "the monitor writes nothing itself");
+  const L = m.L, nodeIds = new Set(["frame", "band", ...L.cards.map(c => c.id), ...L.boxes.map(b => b.id), ...L.oboxes.map(b => b.id)]);
+  const panelIds = new Set(["comet-top", "comet-inspector", "comet-hint", "map-zoom", "comet-nest", "nest-eye", "comet-count", "comet-life", "look-menu"]);
+  const fieldAt = n => L.fields.some(f => near(opv(n, "left"), f.x * m.canvas.v.z, 1e-6) && near(opv(n, "top"), f.y * m.canvas.v.z, 1e-6) && has(n, "border"));
+  for (const d of D1) {
+    const s = nodeIds.has(d.id) || (d.id === null && fieldAt(d.n)) ? 0.4 : panelIds.has(d.id) ? 0.3 : null;
+    assert(s !== null, `only the nodes' and panels' fills change (${d.id ?? d.n.kind}: ${d.bg0} -> ${d.bg1})`);
+    assert.equal(d.bg1, see(d.bg0, s), `${d.id ?? "a folded field"}: its fill ${d.bg0} at ${s * 100}% see-through (${d.bg1})`);
+  }
+  // Every node and panel drawn is among them.
+  const changed = new Set(D1.map(d => d.id));
+  const drawn = id => w.byId(id, T1);
+  for (const id of [...nodeIds, ...panelIds]) if (drawn(id) && opv(drawn(id), "bg") && opv(drawn(id), "bg") !== "#00000000") assert(changed.has(id), `${id} drawn: its fill see-through (${opv(drawn(id), "bg")})`);
+  for (const id of ["frame", "comet-top", "comet-inspector", "comet-hint", "map-zoom", "comet-nest", "look-menu"]) assert(changed.has(id), `${id}: drawn and see-through`);
+  assert(L.cards.some(c => changed.has(c.id)) && L.boxes.some(b => changed.has(b.id)), "(folders and boxes seen)");
+  assert.equal(opv(w.byId("frame", T1), "bg"), see(Lk.FRAME_BG, 0.4), "the frame at 40%");
+  const sens = [...L.boxes, ...L.oboxes].find(b => b.sensitive);
+  assert(sens && opv(w.byId(sens.id, T1), "bg") === see(Lk.SENS_BG, 0.4), "a sensitive file's dark red at 40%");
+  assert(L.fields.length && D1.filter(d => d.id === null).length === L.fields.length, "every folded field's fill");
+  // Far out (plain tiles, folded fields tinted boxes): each tile's and field's color at 40%, as it was at 0%.
+  await setView(w, { x: 0, y: 0, z: 0.25 });
+  const tiles = [...L.boxes, ...L.oboxes].filter(b => w.byId(b.id)), fieldEl = f => sub(w.byId("map-content")).find(n => has(n, "border") && near(opv(n, "left"), f.x * 0.25, 1e-6) && near(opv(n, "top"), f.y * 0.25, 1e-6));
+  assert(tiles.length && tiles.every(b => opv(w.byId(b.id), "bg") === see(b.tile, 0.4)), "far out: every tile at 40%");
+  assert(L.fields.every(f => fieldEl(f) && opv(fieldEl(f), "bg") === see(f.tint, 0.4)), `far out: every folded field's tint at 40% (${L.fields.map(f => opv(fieldEl(f), "bg"))})`);
+  S.setShared("comet.see.nodes", 0); await w.frame(); await w.frame(16);
+  assert(tiles.every(b => opv(w.byId(b.id), "bg") === b.tile) && L.fields.every(f => opv(fieldEl(f), "bg") === f.tint), "far out at 0%: every tile and field as before");
+  S.setShared("comet.see.nodes", 0.4); await w.frame(); await w.frame(16);
+  await setView(w, { x: 0, y: 0, z: 1 });
+  assert.equal(opv(w.byId("comet-top", T1), "bg"), see(Lk.HEADER_BG, 0.3), "the top bar at 30%");
+  // What stays solid: text, icons, trails, heads and meters are the same parts with the same ops (diff()); named here.
+  const kinds = new Set(D1.map(d => d.n.kind));
+  assert(!kinds.has("path") && !kinds.has("svg") && !kinds.has("text"), `no path (trails, the grid, the stars), icon or text changed (${[...kinds]})`);
+  assert(!D1.some(d => /^(core:|meter:|map-meters|map-tails|map-circles|count:|own:|insp-lines)/.test(d.id ?? "")), "heads, meters, pills and lines untouched");
+  // The kinds menu, the mark's list, the fold tab and a pick's command box at 30%; back at 0% each as it was.
+  const fills = async () => {
+    const out = {};
+    await w.key("escape"); await w.key("e", { key_char: "e" }); out.kinds = opv(w.byId("kind-menu"), "bg");
+    await w.key("escape"); await w.key("@", { key_char: "@" }); out.mark = opv(w.byId("comet-menu-mark"), "bg");
+    await w.key("escape");
+    await w.click("insp-fold"); out.tab = opv(w.byId("insp-tab"), "bg"); await w.click("insp-tab");
+    const cargo = m.L.circles.find(c => c.pr.name === "cargo");
+    S.call(w.root, "event", cx => m.select(`circle:${cargo.id}`, cx)); await w.frame(); await w.frame(16);
+    out.command = opv(w.byId("insp-command"), "bg");
+    S.call(w.root, "event", cx => m.clear(cx)); await w.frame();
+    return out;
+  };
+  const F3 = await fills();
+  S.setShared("comet.see.nodes", 0); S.setShared("comet.see.panels", 0); await w.frame(); await w.frame(16);
+  const F0 = await fills();
+  assert.deepEqual(F0, { kinds: Lk.HEADER_BG, mark: Lk.HEADER_BG, tab: Lk.alpha(Lk.FRAME_BG, 0.92), command: Lk.TILE_BG }, "solid: the menus, the tab and the command box as before");
+  assert.deepEqual(F3, { kinds: see(Lk.HEADER_BG, 0.3), mark: see(Lk.HEADER_BG, 0.3), tab: see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.3), command: see(Lk.TILE_BG, 0.3) }, "at 30%: the kinds menu, the mark's list, the fold tab and the command box");
+  // The strip's boxes (drawn at their own size) at the nodes' share; their words, icons and meters as before.
+  {
+    const base = { x: 0, y: 0, w: 150 * U, h: 40 * U, s: 1, hot: false, kind: "file", name: "a.rs", bar: 0.5, goal: 0.4 };
+    const items = [{ ...base, id: "else:a", path: "a", did: "read", by: "#7aa2f7" }, { ...base, id: "else:b", path: "b", x: 200 * U, did: null, by: null, bar: 0 },
+      { ...base, id: "else:c", path: "c", x: 400 * U, did: "read", by: "#7aa2f7", sensitive: true }];
+    const act = { press() {}, clear() {}, hover() {}, pick() {} }, strip = s => w.mod.draw.stripEl({ items: items.map(x => ({ ...x })), circles: [], h: 76 * U, w: 900 * U, compact: false }, { act, sel: null, space: "s", see: s });
+    const kidsOf = el => el.node.kids.map(k => k.node ?? k), a = kidsOf(strip(0)), b = kidsOf(strip(0.4));
+    for (const id of ["else:a", "else:b", "else:c"]) {
+      const x = a.find(k => S.idOf(k) === id), y = b.find(k => S.idOf(k) === id);
+      assert(x && y && opv(y, "bg") === see(opv(x, "bg"), 0.4), `the strip's ${id}: its fill ${opv(x, "bg")} at 40% (${opv(y, "bg")})`);
+      assert.equal(JSON.stringify(y.ops.filter(o => o[0] !== "bg"), skip), JSON.stringify(x.ops.filter(o => o[0] !== "bg"), skip), `the strip's ${id}: nothing but its fill`);
+    }
+    assert.equal(opv(a.find(k => S.idOf(k) === "else:b"), "bg"), Lk.TILE_BG, "(solid at 0: an untouched one's as before)");
+  }
+  noErrors(w);
+  // The settings window: the two rows right after Moving dots; - + one write a change, none past either end; the map
+  // drawn again within one frame.
+  {
+    const W = await settingsWin(w);
+    W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === Lk.AMBER))).map(n => S.idOf(n));
+    await W.click("settings-section-map");
+    const rows = W.t.all.map(n => S.idOf(n) ?? "").filter(id => /^settings-row-/.test(id));
+    const i = rows.indexOf("settings-row-grid-motion");
+    assert.deepEqual(rows.slice(i, i + 3), ["settings-row-grid-motion", "settings-row-see-nodes", "settings-row-see-panels"], `right after Moving dots (${rows})`);
+    assert(text(W.sid("settings-row-see-nodes")).includes("Nodes see-through") && text(W.sid("settings-see-nodes-value")) === "0%" && text(W.sid("settings-row-see-nodes")).includes("0% to 80%, 0% (solid) at first"), "Nodes see-through: 0%, its range");
+    assert(text(W.sid("settings-row-see-panels")).includes("Panels see-through") && text(W.sid("settings-see-panels-value")) === "0%", "Panels see-through: 0%");
+    const seen = k => w.h.sharedWrites.filter(x => x[0] === k).map(x => x[1]);
+    let n0 = seen("comet.see.nodes").length;
+    await W.click("settings-see-nodes-less");
+    assert.equal(seen("comet.see.nodes").length, n0, "at 0% less writes nothing");
+    const before = sigOf(w.tree());
+    await W.click("settings-see-nodes-more");
+    assert.deepEqual(seen("comet.see.nodes").slice(n0), [0.1], "more: one write, 10%");
+    await w.frame(); await w.frame(16);
+    assert(sigOf(w.tree()) !== before && opv(w.byId("frame"), "bg") === see(Lk.FRAME_BG, 0.1), "the map drawn again within one frame, the frame at 10%");
+    assert.equal(text(W.sid("settings-see-nodes-value")), "10%");
+    for (let k = 0; k < 9; k++) await W.click("settings-see-nodes-more");
+    assert.deepEqual(seen("comet.see.nodes").slice(n0), [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8], "up to 80%, nothing past it");
+    // (And the window's own + key on the row at 80% (every list row has it today): nothing.)
+    await W.click("settings-row-see-nodes");
+    await W.type("+", "+");
+    assert.deepEqual(seen("comet.see.nodes").slice(n0), [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8], "+ at 80%: nothing written");
+    n0 = seen("comet.see.panels").length;
+    const top0 = opv(w.byId("comet-top"), "bg");
+    await W.click("settings-see-panels-more");
+    await w.frame(); await w.frame(16);
+    assert.deepEqual(seen("comet.see.panels").slice(n0), [0.1], "Panels see-through: one write");
+    assert(top0 === Lk.HEADER_BG && opv(w.byId("comet-top"), "bg") === see(Lk.HEADER_BG, 0.1) && opv(w.byId("comet-inspector"), "bg") === see(Lk.FRAME_BG, 0.1), "the top bar and the Inspector at 10% within one frame");
+    // Presets: Space 40% / 30%, the others solid; custom counts them; picking one writes each only when it changes.
+    assert.deepEqual(w.mod.settings.PRESETS.map(p => [p.name, p.see]), [["Default", { nodes: 0, panels: 0 }], ["Classic", { nodes: 0, panels: 0 }], ["Calm", { nodes: 0, panels: 0 }], ["Space", { nodes: 0.4, panels: 0.3 }]], "Space 40% / 30%, the others solid");
+    assert(w.mod.settings.PRESETS.find(p => p.name === "Space").about.includes("nodes 40% and panels 30% see-through"), "Space's words say so");
+    await W.click("settings-preset-default");
+    assert.deepEqual([w.h.shared.get("comet.see.nodes"), w.h.shared.get("comet.see.panels")], [0, 0], "Default: solid");
+    assert.deepEqual(W.lit(), ["settings-preset-default"], "Default lit");
+    let k0 = w.h.sharedWrites.length;
+    await W.click("settings-preset-space");
+    await w.frame(); await w.frame(16);
+    const sp = w.h.sharedWrites.slice(k0).filter(x => /^comet\.see\./.test(x[0]));
+    assert.deepEqual(sp, [["comet.see.nodes", 0.4], ["comet.see.panels", 0.3]], "Space: each written once");
+    assert.deepEqual(W.lit(), ["settings-preset-space"], "Space lit");
+    assert(opv(w.byId("frame"), "bg") === see(Lk.FRAME_BG, 0.4) && opv(w.byId("comet-hint"), "bg") === see(Lk.HEADER_BG, 0.3), "shown: the frame at 40%, the hint line at 30%");
+    k0 = w.h.sharedWrites.length;
+    await W.click("settings-preset-space");
+    assert(!w.h.sharedWrites.slice(k0).some(x => /^comet\.see\./.test(x[0])), "Space again: nothing written");
+    await W.click("settings-see-panels-less");
+    assert.deepEqual(W.lit(), ["settings-preset-custom"], "a see-through changed: custom");
+    await W.click("settings-see-panels-more");
+    assert.deepEqual(W.lit(), ["settings-preset-space"], "back at 30%: Space again");
+    await S.closeCopy(W.win);
+  }
+  // The Look menu: the two items right after Moving dots, − value +; a click one write, drawn in the click, the menu open.
+  {
+    const ids = w.mod.main.LOOK.map(x => x.id), i = ids.indexOf("grid-motion");
+    assert.deepEqual(ids.slice(i, i + 3), ["grid-motion", "see-nodes", "see-panels"], "the Look menu's items right after Moving dots");
+    await w.key("escape");
+    if (!w.byId("look-menu")) await w.click("top-look");
+    assert(w.byId("look-row:see-nodes") && w.byId("look-row:see-panels"), "both rows drawn");
+    assert.equal(text(w.byId("look-value:see-nodes")), "40%", "nodes 40% (Space)");
+    const n0 = w.h.sharedWrites.length;
+    await w.click("look-more:see-panels");
+    assert.deepEqual(w.h.sharedWrites.slice(n0), [["comet.see.panels", 0.4]], "more: one write");
+    assert(w.byId("look-menu") && opv(w.byId("look-menu"), "bg") === see(Lk.HEADER_BG, 0.4) && opv(w.byId("comet-top"), "bg") === see(Lk.HEADER_BG, 0.4), "drawn in the click: the menu (still open) and the top bar at 40%");
+    assert.equal(text(w.byId("look-value:see-panels")), "40%");
+    const n1 = w.h.sharedWrites.length;
+    await w.click("look-less:see-nodes");
+    assert.deepEqual(w.h.sharedWrites.slice(n1), [["comet.see.nodes", 0.3]], "less: one write");
+    assert.equal(opv(w.byId("frame"), "bg"), see(Lk.FRAME_BG, 0.3), "the frame at 30% in the click");
+    const lit = id => w.byId(id)?.ops.some(o => o[0] === "font_weight" && o[1] === 700);
+    assert(lit("look-preset-custom") && !lit("look-preset:Space") && !lit("look-preset:Default"), "custom");
+    const n2 = w.h.sharedWrites.length;
+    await w.click("look-preset:Default");
+    assert.deepEqual(w.h.sharedWrites.slice(n2).filter(x => /^comet\.see\./.test(x[0])), [["comet.see.nodes", 0], ["comet.see.panels", 0]], "Default: solid, each once");
+    assert(opv(w.byId("frame"), "bg") === Lk.FRAME_BG && opv(w.byId("look-menu"), "bg") === Lk.HEADER_BG, "solid again in the click");
+    const n4 = w.h.sharedWrites.length;
+    await w.click("look-preset:Default");
+    await w.click("look-row:see-nodes");
+    assert(!w.h.sharedWrites.slice(n4).some(x => /^comet\.see\./.test(x[0])), "Default again, or a click on the row: nothing written");
+    assert(!w.byId("look-less:see-nodes").handlers.on_click && w.byId("look-more:see-nodes").handlers.on_click, "at 0% the − can't be clicked, the + can");
+    // Its words on the hint line: (mouse only, the owner, Dec 10 2026: "remove all the keybinds for comet") no key named.
+    for (const [id, words] of [["see-nodes", "Nodes see-through 0%"], ["see-panels", "Panels see-through 0%"]]) {
+      await w.hover(`look-row:${id}`);
+      const said = text(w.byId("comet-hint"));
+      assert(said.includes(words) && !/\u2190|\u2192|\bkey\b/.test(said), `the row's words, no key named (${said})`);
+      await w.hover(`look-row:${id}`, false);
+    }
+    await w.click("look-more:see-panels");
+  }
+  // The fold tab from the Look menu's click: drawn again in it (the root's own part).
+  {
+    await w.key("escape");
+    await w.click("insp-fold");
+    await w.click("top-look");
+    const n5 = w.h.sharedWrites.length;
+    await w.click("look-more:see-panels");
+    assert.deepEqual(w.h.sharedWrites.slice(n5), [["comet.see.panels", 0.2]], "(one write)");
+    assert.equal(opv(w.byId("insp-tab"), "bg"), see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.2), "the fold tab at 20% in the click");
+    await w.key("escape");
+    await w.click("insp-tab");
+  }
+  noErrors(w);
+  // The strip "elsewhere" (a folder entered): its boxes at the nodes' share within one frame of a change; the strip's own
+  // band isn't over the grid (it's under the map): left as it is.
+  {
+    const w3 = await mk(), m3 = w3.monitor();
+    S.call(w3.root, "event", cx => m3.nav.go("src", null, cx));
+    await w3.frame(); await w3.frame(16);
+    const items = m3.L.strip?.items ?? [];
+    assert(items.length && w3.byId("strip"), "(inside src: the strip)");
+    const before = items.map(b => opv(w3.byId(b.id), "bg")), band0 = opv(w3.byId("strip"), "bg");
+    S.setShared("comet.see.nodes", 0.4); await w3.frame(); await w3.frame(16);
+    assert.deepEqual(items.map(b => opv(w3.byId(b.id), "bg")), before.map(c => see(c, 0.4)), "the strip's boxes at 40% within one frame");
+    assert.equal(opv(w3.byId("strip"), "bg"), band0, "the strip's own band as it was");
+    noErrors(w3);
+  }
+  // Save as preset keeps them: a preset of one's own with 20% / 10%, read back with them, its words saying so.
+  {
+    const w2 = await world({ pics: [FAM], claim: true, shared: { "comet.see.nodes": 0.2, "comet.see.panels": 0.1 } });
+    await w2.frame();
+    const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+    w2.h.disk = disk;
+    try {
+      const file = join(disk, ".config/comet/presets.json");
+      let W = await settingsWin(w2);
+      const lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === Lk.AMBER))).map(n => S.idOf(n));
+      W.lit = lit;
+      assert.deepEqual(W.lit(), ["settings-preset-custom"], "Default's values but the see-throughs: custom");
+      await W.click("settings-preset-save");
+      for (const ch of "Glass") await W.type(ch, ch);
+      await W.type("enter", "\n");
+      const saved = JSON.parse(readFileSync(file, "utf8")).presets[0];
+      assert.deepEqual([saved.name, saved.see], ["Glass", { nodes: 0.2, panels: 0.1 }], "saved with its see-throughs");
+      assert.deepEqual(W.lit(), ["settings-preset-mine-0"], "lit");
+      assert(text(W.sid("settings-presets")).includes("Glass: nodes see-through 20%, panels see-through 10%."), "its words say how it differs");
+      // Picked from Default: written back.
+      await W.click("settings-preset-default");
+      assert.deepEqual([w2.h.shared.get("comet.see.nodes"), w2.h.shared.get("comet.see.panels")], [0, 0]);
+      await W.click("settings-preset-mine-0");
+      assert.deepEqual([w2.h.shared.get("comet.see.nodes"), w2.h.shared.get("comet.see.panels")], [0.2, 0.1], "Glass picked: its see-throughs back");
+      // A file entry with a bad one: solid.
+      writeFileSync(file, JSON.stringify({ presets: [{ name: "Odd", see: { nodes: "lots", panels: 3 } }] }));
+      await S.closeCopy(W.win);
+      W = await settingsWin(w2, "ov2");
+      const odd = (await w2.mod.settings.readPresets()).list[0];
+      assert.deepEqual(odd.see, { nodes: 0, panels: 0 }, "a bad one read as solid");
+      await S.closeCopy(W.win);
+      noErrors(w2);
+    } finally { rmSync(disk, { recursive: true, force: true }); }
+  }
+  pass("(TR1) nodes and panels see-through: Settings › Map's two rows right after Moving dots and the Look menu's two items (0% to 80% in 10% steps, solid at first; shared comet.see.nodes and comet.see.panels, a bad value solid), one write a change, none past either end; within one frame, nothing laid out, the frame's, the band's, every folder's, box's and folded field's fill (the strip's boxes too) at the nodes' share and the Inspector's, the top bar's, the corner controls', the menus', the fold tab's, the command box's and the hint line's at the panels'; nothing else drawn changes (text, icons, trails, heads, meters, borders); 0% and bad values draw exactly as today; Space 40% / 30%, the others solid, custom counts them, Save as preset keeps them");
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

@@ -830,8 +830,8 @@
  [
   "a field's tint always plain",
   "draw.js",
-  "  if (!V.dots) return [box.bg(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)))];",
-  "  if (!V.dots) return [box.bg(TILE_BG)];"
+  "  if (!V.dots) return [box.bg(see(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)), V.see))];",
+  "  if (!V.dots) return [box.bg(see(TILE_BG, V.see))];"
  ],
  [
   "tiles never",
