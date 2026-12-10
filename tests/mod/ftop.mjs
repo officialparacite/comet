@@ -1,0 +1,96 @@
+// Part FTop (the flow redesign's top bar; contract.md "Started early"): the tabs, the Whole Mac tab and the kind
+// chips' counts. Run: node tests/mod/ftop.mjs (from the repo). Uses the strict stub (harness.mjs) and the fake engine
+// (fakecore.mjs, taught `track` and the space `mac` for this part). Made-up names only.
+import assert from "node:assert/strict";
+import { world, picture, text, opv, S } from "./harness.mjs";
+
+const pass = what => console.log(`PASS: ${what}`);
+const noErrors = w => assert.deepEqual(w.host?.errors ?? [], [], "no task errors");
+
+// ---- the rules (tabs.js), pure
+const T = await import("../../mod/mods/comet/tabs.js");
+{
+  const spaces = [{ id: "a", name: "alpha" }, { id: "b", name: "beta" }, { id: "c", name: "gamma" }];
+  const tabs = T.tabsOf({ open: { spaces: [{ id: "c", name: "gamma", unseen: 2 }, { id: "a", name: "alpha", unseen: 0 }] }, spaces, mark: null, panes: [], always: [], here: "a", unseen: 0 });
+  assert.deepEqual(tabs.map(t => t.id), ["a", "c", "mac"], "the spaces comet records in Herdr's order, then Whole Mac");
+  assert.equal(tabs.at(-1).name, "Whole Mac");
+  assert.equal(tabs.find(t => t.id === "c").unseen, 2, "a space's unseen alerts");
+  assert(tabs.find(t => t.id === "a").here && !tabs.find(t => t.id === "c").here, "the shown one");
+  assert(tabs.find(t => t.id === "a").close && !tabs.at(-1).close, "a recorded space has a ✕; Whole Mac none while not recorded");
+  // Marked, shown by a pane, watched all the time (no ✕ then): each gets a tab even before comet.open lists it.
+  const t2 = T.tabsOf({ open: { spaces: [{ id: "c", name: "gamma", always: true }, { id: "mac", name: "Whole Mac" }] }, spaces, mark: "b", panes: ["a"], always: [], here: null });
+  assert.deepEqual(t2.map(t => t.id), ["a", "b", "c", "mac"], "a pane's space, the marked one, an always-watched one, Whole Mac last");
+  assert(!t2.find(t => t.id === "c").close && t2.find(t => t.id === "c").always, "no ✕ for a space watched all the time");
+  assert(t2.at(-1).close, "Whole Mac's ✕ while comet-core records it");
+  // A space Herdr no longer lists comes after Herdr's, by its name; the shown one by its picture's name.
+  const t3 = T.tabsOf({ open: { spaces: [{ id: "z", name: "zeta" }, { id: "y", name: "eta" }] }, spaces, here: "b", hereName: "beta-renamed" });
+  assert.deepEqual(t3.map(t => t.name), ["beta-renamed", "eta", "zeta", "Whole Mac"]);
+  // Tabs only in the layout and in panes 720 px or wider.
+  assert(T.tabsShow("layout", 300) && T.tabsShow("pane", 720) && !T.tabsShow("pane", 719) && !T.tabsShow("pane", NaN));
+  // A click: the layout marks, a pane points, nothing for the shown one.
+  assert.equal(T.tabClick("layout", { here: false }), "mark");
+  assert.equal(T.tabClick("pane", { here: false }), "point");
+  assert.equal(T.tabClick("pane", { here: true }), null);
+  // Fitting: names cut first, then the others left out into "+N" (the shown one and Whole Mac kept).
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, name: `space-number-${i}`, here: i === 5, mac: false })).concat([{ id: "mac", name: "Whole Mac", mac: true }]);
+  const W = (t, cap) => 20 + Math.min(cap || 30, t.name.length * 8);
+  const wide = T.fitTabs(many, 10000, W, [200, 100, 0], 4, 30);
+  assert.equal(wide.more, 0); assert.equal(wide.tabs[0].cap, 200, "room: every name whole");
+  const cut = T.fitTabs(many, 9 * 120 + 8 * 4, W, [200, 100, 0], 4, 30);
+  assert.equal(cut.more, 0); assert.equal(cut.tabs[0].cap, 100, "less room: the names cut");
+  const few = T.fitTabs(many, 200, W, [200, 100, 0], 4, 30);
+  assert(few.more > 0 && few.tabs.some(t => t.id === "s5") && few.tabs.some(t => t.id === "mac"), "too little: +N, the shown one and Whole Mac kept");
+  assert(few.w <= 200 + 1e-9 && few.tabs.length + few.more === many.length);
+  const none = T.fitTabs([{ id: "a", name: "a", here: true }, { id: "mac", name: "Whole Mac", mac: true }], 10, W, [0], 4, 30);
+  assert.equal(none.more, 0); assert.equal(none.w, W(none.tabs[0], 0) + 4 + W(none.tabs[1], 0), "nothing left out: no +N's room");
+  // track's words.
+  assert.deepEqual(T.trackArgs("t9", true), ["track", "--space", "mac", "--terminal", "t9", "on"]);
+  assert.deepEqual(T.trackArgs("t9", false), ["track", "--space", "mac", "--terminal", "t9", "off"]);
+  assert.deepEqual(T.trackArgs(), ["track", "--space", "mac"]);
+  assert.deepEqual(T.trackList({ ok: true, answer: { kind: "track", space: "mac", terminals: ["t1", 4, "t2"] } }), ["t1", "t2"]);
+  assert.equal(T.trackList({ ok: true, answer: { kind: "open" } }), null);
+  assert.equal(T.trackList({ ok: false, code: "bad_args" }), null);
+  // The counts: rows on the map per kind, on or off; a box with several kinds in each; own files folded left out.
+  const pic = { files: [
+    { path: "src/a.rs", did: "write", who: [[1, "read", 2, 10], [2, "write", 1, 20]] },
+    { path: "src/b.rs", did: "read", who: [[1, "read", 1, 10]] },
+    { path: "src/c.rs", did: "new", who: [[2, "new", 1, 30]], gone: 40 },
+    { path: "src", folder: true },
+    { path: "old.rs", did: "read" },
+    { path: "dead.rs", did: "read", who: [[1, "read", 1, 5]] },
+  ], outside: [{ path: "~/.cargo/x", did: "read", who: [[2, "read", 1, 9]] }] };
+  const V = { ticks: new Map([["src/a.rs", 3], ["src/b.rs", 1], ["src/c.rs", 2], ["old.rs", 1], ["~/.cargo/x", 2], ["dead.rs", 0]]), folded: new Set(["~/.cargo/x"]) };
+  assert.deepEqual(T.kindCounts(pic, V), { read: 3, write: 1, new: 1, gone: 1 }, "alive boxes by kind; dead and folded own files left out");
+  assert.deepEqual(T.kindCounts(pic, null), { read: 5, write: 1, new: 1, gone: 1 }, "no visible set: every touched box");
+  assert.deepEqual(T.kindCounts(null, V), { read: 0, write: 0, new: 0, gone: 0 });
+  pass("(FTop) the rules: tabs for the spaces comet records (comet.open, the mark, the panes, always-watched) in Herdr's order then Whole Mac; unseen alerts; no ✕ for always-watched, Whole Mac's only while recorded; tabs in the layout and panes 720 px or wider; a click marks or points; names cut, then +N keeping the shown one and Whole Mac; track's words and answer; the kind counts");
+}
+
+// ---- the fake engine's track (Whole Mac's command, contract.md E7); the mod's drop on the Inspector waits for the
+// wiring (ftop-wip.patch)
+{
+  const w = await world({ pics: [picture("scene-cat-read")], whole: false });
+  await w.frame();
+  const a = await w.core.answer(["track", "--space", "mac", "--terminal", "t7", "on"]);
+  assert.deepEqual(JSON.parse(a.stdout).terminals, ["t7"]);
+  const b = await w.core.answer(["track", "--space", "mac"]);
+  assert.deepEqual(JSON.parse(b.stdout).terminals, ["t7"]);
+  const c = await w.core.answer(["track", "--space", "mac", "--terminal", "t7", "off"]);
+  assert.deepEqual(JSON.parse(c.stdout).terminals, []);
+  const d = await w.core.answer(["track", "--space", "sp1"]);
+  assert.equal(JSON.parse(d.stdout).code, "bad_args", "track is Whole Mac's only");
+  const e = await w.core.answer(["open", "--space", "mac"]);
+  assert(JSON.parse(e.stdout).spaces.some(x => x.id === "mac" && x.name === "Whole Mac"), "open takes mac as any space");
+  noErrors(w);
+  pass("(FTop) the fake engine's track: on, off, the list; refused for another space; open --space mac");
+}
+
+// ---- Settings › Watch: a kind that's off says "not recorded while off"
+{
+  const w = await world({ pics: [picture("scene-cat-read")], whole: false });
+  await w.frame();
+  assert.equal(w.mod.settings.NOT_RECORDED, "not recorded while off");
+  noErrors(w);
+  pass("(FTop) Settings › Watch: an off kind says \"not recorded while off\" where an on kind's count is");
+}
+console.log("ftop: every section passed");
