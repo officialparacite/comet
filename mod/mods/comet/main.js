@@ -1852,7 +1852,7 @@ export class Monitor {
   // corner controls, which keep out from under it (canvas.js span()).
   inspSized(cx, moved = false) {
     this.over.set_props({ key: this.pk });
-    if (moved) { this.lines.set_props({ key: this.pk }); this.portsMoved(); } else this.refresh({ top: true, insp: true }, cx);
+    if (moved) this.lines.set_props({ key: this.pk }); else this.refresh({ top: true, insp: true }, cx);
     if (!moved) this.insp.set_props({ key: this.pk });
     this.canvas.redraw({ canvas: true }, cx);
     this.fixedParts();

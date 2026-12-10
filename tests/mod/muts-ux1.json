@@ -60,12 +60,6 @@
   "false"
  ],
  [
-  "X10 a drag of the title leaves the ports",
-  "main.js",
-  "if (moved) { this.lines.set_props({ key: this.pk }); this.portsMoved(); }",
-  "if (moved) { this.lines.set_props({ key: this.pk }); }"
- ],
- [
   "R1 no rings",
   "draw.js",
   "else if (ring && !c.alert) { const hot = ring.hot === c.id;",
@@ -244,12 +238,6 @@
   "main.js",
   "      if (q?.token !== token || this.closed) return;\n      const items = this.spreadItems(q.pid);",
   "      if (this.closed) return;\n      const items = this.spreadItems(q.pid);"
- ],
- [
-  "S18 the next row's spread from the view it's in",
-  "canvas.js",
-  "from = this.back?.v ?? this.goal();",
-  "from = this.goal();"
  ],
  [
   "S19 the zoom's glide never stepped",

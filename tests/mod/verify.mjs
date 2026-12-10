@@ -12750,6 +12750,9 @@ const ux1Ports = (w, what) => {
   const lit = w.ids(x => x.startsWith("map-light:"));
   assert(items.every(it => lit.includes(`map-light:${it.id}`)), `each outlined (${lit.length} of ${items.length})`);
   assert(m.rowNamesDrawn?.placed.length >= 1, `and named (${m.rowNamesDrawn?.placed.length} pills)`);
+  // (Resting there past the view's settling: nothing of it kept.)
+  await w.frame(700);
+  assert.deepEqual(viewW(), [], "resting on the row out there: nothing of the view kept");
   // (Its current file under the pointer meanwhile (F3's place): the view stays, every place is in it.)
   const pf = w.byId(`insp-procfile:${ra.id}`) ? `insp-procfile:${ra.id}` : null, vs = { ...cv.v };
   if (pf) { await w.hover(pf); await w.frame(300); for (let i = 0; i < 40 && cv.glide; i++) await w.frame(16);
