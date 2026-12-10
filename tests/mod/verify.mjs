@@ -464,14 +464,14 @@ const famSpace = riftSpace();
   const fold = "rift is the space's folder: nothing above it here";
   await w.hover("out:~/.gitconfig");
   await w.click("out:~/.gitconfig");
-  await w.key("h");
+  await w.oldKey("h");
   assert.equal(text(w.byId("hint-text")), fold, "h at the space's folder says there's nothing above it, over the file's own words");
   await w.hover("out:~/.gitconfig", false);
   assert.equal(text(w.byId("hint-text")), fold, "the pointer gone to nothing: the message stays");
   await w.hover("file:src/a.rs");
   assert(text(w.byId("hint-text")).startsWith("src/a.rs"), "the pointer on another part: its words");
   await w.hover("file:src/a.rs", false);
-  await w.key("h");
+  await w.oldKey("h");
   assert.equal(text(w.byId("hint-text")), fold);
   await w.frame(6100);
   assert(hintText().includes("j k"), "6 s on: the keys again");
@@ -554,7 +554,7 @@ const famSpace = riftSpace();
     w.core.push({ ...JSON.parse(JSON.stringify(P2)), seq: P2.seq + 1 });
     await w.frame();
     assert(w.byId(`tag:${GIT}`) && hintText(w).startsWith("git (pid"), `the picked circle's tag still speaks: ${hintText(w)}`);
-    await w.key("escape");
+    await w.oldKey("escape");
     assert(!w.byId(`tag:${GIT}`), "(Esc: not picked, no tag)");
     // (After a key GPUI reads nothing as hovered at the next paint: the parts still drawn are told; the tag isn't.)
     await w.moveTo([]);
@@ -615,7 +615,7 @@ const famSpace = riftSpace();
   assert(!text(w.byId("comet-hint")).includes("double-click"), "no double-click opens it");
   await w.click("file:src/.env");
   w.h.ran.length = 0;
-  await w.key("enter");
+  await w.oldKey("enter");
   assert(!w.h.ran.some(x => x.name === "tab.new") && text(w.byId("hint-text")).includes("sensitive file: comet doesn't open it"), "Enter refuses it");
   await w.click("file:src/.env", 2);
   assert(!w.h.ran.some(x => x.name === "tab.new"), "and so does a double-click");
@@ -665,7 +665,7 @@ const famSpace = riftSpace();
   await w.click(`core:${claude.id}`);
   await w.moveTo([box.id]);
   look(CM.familyOf(L.circles, claude.id), "claude picked");
-  await w.key("escape");
+  await w.oldKey("escape");
   look(null, "the pick cleared");
   noErrors(w);
   pass("families: pointing at a comet (the canvas entered, then the move over its head) lights it, the comets it came from and the ones it started, the rest dims (tails to 0.28, heads 0.3, names 0.35, launch arcs 0.13); a move within the head draws nothing again, off it onto the box everything is lit again; a picked comet's family lit while the pointer is on no comet");
@@ -889,16 +889,16 @@ const famSpace = riftSpace();
   assert(m.kb.is_focused(), "and so does Herdr's focus command");
   // ctrl-b is Herdr's (bound globally): even if one came, the monitor wouldn't take it.
   for (const [k, mods] of [["ctrl-b", { control: true }], ["cmd-k", { platform: true }], ["alt-j", { alt: true }]]) {
-    const r = await w.key(k, { modifiers: mods });
+    const r = await w.oldKey(k, { modifiers: mods });
     assert(!r.stopped, `${k} goes on to Herdr`);
   }
   // j k: the next or previous box (and back round); each brought into view (the view follows it when it would leave it).
   const order = m.L.order.map(x => x.id);
-  let r = await w.key("j");
+  let r = await w.oldKey("j");
   assert(r.handled && r.stopped && m.sel === order[0], "j: the first box");
-  await w.key("j");
+  await w.oldKey("j");
   assert.equal(m.sel, order[1]);
-  await w.key("k"); await w.key("k");
+  await w.oldKey("k"); await w.oldKey("k");
   assert.equal(m.sel, order.at(-1), "k goes round to the last");
   const last = m.L.order.at(-1), cv = m.canvas, onScreen = b => (b.x - cv.v.x) * cv.v.z >= 0 && (b.y - cv.v.y) * cv.v.z >= 0
     && (b.x + b.w - cv.v.x) * cv.v.z <= cv.w && (b.y + b.h - cv.v.y) * cv.v.z <= cv.h;
@@ -916,17 +916,17 @@ const famSpace = riftSpace();
   await w.click("map-scroll");
   assert.equal(m.sel, null, "a click on the map's empty space clears it");
   await w.click("file:src/b.rs");
-  await w.key("escape");
+  await w.oldKey("escape");
   assert.equal(m.sel, null, "Esc clears it");
   // [ ]: running circles only, in the order they started.
   const running = m.L.circles.filter(c => c.running).sort((a, b) => a.pr.started - b.pr.started || (a.id < b.id ? -1 : 1));
-  await w.key("]");
+  await w.oldKey("]");
   assert.equal(m.sel, `circle:${running[0].id}`, "] the first running circle");
-  await w.key("]");
+  await w.oldKey("]");
   assert.equal(m.sel, `circle:${running[1].id}`);
-  await w.key("[");
+  await w.oldKey("[");
   assert.equal(m.sel, `circle:${running[0].id}`);
-  await w.key("[");
+  await w.oldKey("[");
   assert.equal(m.sel, `circle:${running.at(-1).id}`, "[ goes round");
   assert(!m.L.circles.filter(c => !c.running).some(c => `circle:${c.id}` === m.sel));
   const cat = FAM.procs.find(p => p.name === "cat");
@@ -936,16 +936,16 @@ const famSpace = riftSpace();
   await w.click(`tag:${cat.id}`).catch(() => null);
   // l on a picked folder goes into it, h back up (picking the folder it came out of); the rest in "folders and life".
   S.call(w.root, "event", cx => m.select("dir:src", cx));
-  await w.key("l");
+  await w.oldKey("l");
   assert(m.nav.folder === "src" && m.L.root === "src" && !m.L.cards.some(c => c.path === "src"), "l goes into src: the map shows it alone");
-  await w.key("h");
+  await w.oldKey("h");
   assert(m.nav.folder === "" && m.sel === "dir:src", "h back up, src picked");
   // (A double-click just after the folder changed does nothing: its second click would land on the new map.)
   await S.advance(900);
   // Enter: the file in $EDITOR, in a new tab of the space; a double-click does the same.
   w.h.ran.length = 0;
   await w.click("file:src/b.rs");
-  await w.key("enter");
+  await w.oldKey("enter");
   const tab = w.h.ran.find(x => x.name === "tab.new");
   assert(tab, "Enter opens a tab");
   assert.deepEqual([tab.args.space, tab.args.name, tab.args.folder], [RIFT, "b.rs", `${famSpace.folder}/src`]);
@@ -958,13 +958,13 @@ const famSpace = riftSpace();
   for (const [id, why] of [["out:~/.ssh/id_ed25519", "sensitive"], ["out:$TMPDIR/rustdoctest", "files: Enter opens one file"]]) {
     w.h.ran.length = 0;
     await w.click(id);
-    await w.key("enter");
+    await w.oldKey("enter");
     assert(!w.h.ran.some(x => x.name === "tab.new"), `${id}: no tab`);
     assert(text(w.byId("hint-text")).includes(why), `${id}: ${text(w.byId("hint-text"))}`);
   }
   await w.click("out:~/.gitconfig");
   w.h.ran.length = 0;
-  await w.key("enter");
+  await w.oldKey("enter");
   assert.equal(w.h.ran.find(x => x.name === "tab.new")?.args.argv.at(-1), "~/.gitconfig", "an outside file as comet writes it (the shell expands ~)");
   await w.advance?.(0);
   // The editor runs as git runs $EDITOR: its words, then the file as one argument; ~ and $TMPDIR expanded.
@@ -980,8 +980,8 @@ const famSpace = riftSpace();
   const own = spawnSync("sh", ["-c", EDIT, "sh", "/f"], { env: { PATH: process.env.PATH, EDITOR: "sh -c 'echo $$' x" }, encoding: "utf8" });
   assert.equal(own.stdout.trim(), String(own.pid), "the editor takes sh's place (exec), so quitting it ends the tab");
   // a and the alert count: the newest alert's file.
-  await w.key("escape");
-  await w.key("!", { key_char: "!" });
+  await w.oldKey("escape");
+  await w.oldKey("!", { key_char: "!" });
   assert.equal(m.sel, "out:~/.ssh/id_ed25519", "a: the newest alert's file");
   const two = JSON.parse(JSON.stringify(FAM));
   two.seq += 1;
@@ -989,15 +989,15 @@ const famSpace = riftSpace();
   two.alerts.push({ path: "$TMPDIR/rustdoctest", proc: FAM.procs.find(p => p.name === "cargo").id, at: FAM.at - 12000 });
   w.core.push(two);
   await w.frame();
-  await w.key("escape");
-  await w.key("!", { key_char: "!" });
+  await w.oldKey("escape");
+  await w.oldKey("!", { key_char: "!" });
   assert.equal(m.sel, "out:~/.gitconfig", "of several alerts, the newest");
-  await w.key("escape");
+  await w.oldKey("escape");
   await w.click("top-alerts");
   assert.equal(m.sel, "out:~/.gitconfig", "a click on the alert count does the same");
   // , and the gear: comet's settings.
   w.h.overlays.length = 0;
-  await w.key(",", { key_char: "," });
+  await w.oldKey(",", { key_char: "," });
   await w.click("top-gear");
   assert.equal(w.h.overlays.length, 2);
   for (const o of w.h.overlays) assert.deepEqual([o.mod, o.kind, o.props.role], ["comet", "dialog", "settings"]);
@@ -1035,7 +1035,7 @@ const famSpace = riftSpace();
   assert.equal(mark(), "on", "2 s on, the pictures say again");
   // A change comet-core refuses writes nothing.
   w.core.mode = "no_engine";
-  await w.key("W", { key: "w", key_char: "W", modifiers: { shift: true } });
+  await w.oldKey("W", { key: "w", key_char: "W", modifiers: { shift: true } });
   await w.frame();
   assert(w.core.calls.filter(c => c[0] === "always").length === 3 && writes() === 2, "a refused change writes no comet.always.at");
   w.core.mode = "ok";
@@ -1144,20 +1144,20 @@ const famSpace = riftSpace();
   assert.deepEqual(w.core.unfolds.at(-1), ["app", DEEPER], "every call names them (comet-core keeps nothing between calls)");
   // < : one level fewer: deeper is a field again, asked for no more.
   const n1 = nexts().length;
-  await w.key("<", { key_char: "<" });
+  await w.oldKey("<", { key_char: "<" });
   assert(m.nav.nestNow() === 2 && card(DEEPER).kind === "folded" && !m.nav.deep.size, "2 levels: deeper folded again");
   assert.deepEqual(nexts()[n1], nq(SP, null, "app"), "asked at once without it");
   assert.equal(text(w.byId("hint-text")), "2 levels of boxes");
   // l on a picked folder goes into it; Enter on a folder too; l on a file opens it, as Enter does (Files' l).
   S.call(w.root, "event", cx => m.select("dir:app/ui", cx));
-  await w.key("l");
+  await w.oldKey("l");
   assert.equal(m.nav.folder, "app/ui");
   S.call(w.root, "event", cx => m.select("dir:app/ui/forms", cx));
-  await w.key("enter");
+  await w.oldKey("enter");
   assert.equal(m.nav.folder, "app/ui/forms", "Enter on a folder goes into it");
   w.h.ran.length = 0;
   S.call(w.root, "event", cx => m.select("file:app/ui/forms/field.ts", cx));
-  await w.key("l");
+  await w.oldKey("l");
   assert.equal(w.h.ran.find(x => x.name === "tab.new")?.args.argv.at(-1), "/Users/owner/web/app/ui/forms/field.ts", "l on a file opens it in $EDITOR");
   assert.deepEqual(w.ids(x => x.startsWith("top-path:")), ["top-path:", "top-path:app", "top-path:app/ui", "top-path:app/ui/forms"]);
   // A part of the path goes there, the folder on the way back down picked; h up one; g s the space's folder.
@@ -1166,24 +1166,24 @@ const famSpace = riftSpace();
   await w.hover("top-path:app", false);
   await w.click("top-path:app");
   assert(m.nav.folder === "app" && m.sel === "dir:app/ui", `the path's app: there, app/ui picked (${m.nav.folder}, ${m.sel})`);
-  await w.key("h");
+  await w.oldKey("h");
   assert(m.nav.folder === "" && m.sel === "dir:app", "h: up one, app picked");
-  await w.key("h");
+  await w.oldKey("h");
   assert(m.nav.folder === "" && text(w.byId("hint-text")) === "web is the space's folder: nothing above it here", "h at the top says so");
   await w.click("dir:app");
   await w.click("dir:app/ui");
-  const r1 = await w.key("g", { key_char: "g" });
+  const r1 = await w.oldKey("g", { key_char: "g" });
   assert(r1.stopped && m.nav.chord === "g" && text(w.byId("hint-text")).startsWith("g, then s: back to web's folder"), "g waits for its second key, the hint line says which");
-  await w.key("s", { key_char: "s" });
+  await w.oldKey("s", { key_char: "s" });
   assert(m.nav.folder === "" && m.sel === "dir:app" && !m.nav.chord, "g s: the space's folder, the folder on the way picked");
-  await w.key("g", { key_char: "g" });
-  await w.key("x", { key_char: "x" });
+  await w.oldKey("g", { key_char: "g" });
+  await w.oldKey("x", { key_char: "x" });
   assert(!m.nav.chord && m.nav.folder === "" && text(w.byId("hint-text")).startsWith("g x isn't a key here: g s goes back"), "g, then another key: nothing (said)");
-  await w.key("g", { key_char: "g" });
-  await w.key("escape");
+  await w.oldKey("g", { key_char: "g" });
+  await w.oldKey("escape");
   assert(!m.nav.chord && m.sel === "dir:app", "g, then Esc: cancelled, the pick kept");
-  await w.key("g", { key_char: "g" });
-  await w.key("s", { key_char: "s" });
+  await w.oldKey("g", { key_char: "g" });
+  await w.oldKey("s", { key_char: "s" });
   assert.equal(text(w.byId("hint-text")), "Already at web's folder");
   // The root part's click: the space's folder (as g s).
   await w.click("dir:app");
@@ -1215,11 +1215,11 @@ const famSpace = riftSpace();
   await w.hover("more:files");
   assert.equal(text(w.byId("hint-text")), "413 more files in assets/ itself aren't drawn, to keep the map quick");
   await w.hover("more:files", false);
-  await w.key("g", { key_char: "g" });
-  await w.key("s", { key_char: "s" });
+  await w.oldKey("g", { key_char: "g" });
+  await w.oldKey("s", { key_char: "s" });
   assert(m.nav.folder === "" && m.sel === "dir:assets" && !nexts().at(-1).includes("--unfold"), "back at the top, assets picked, asked without it");
   // The nesting's limits: > up to the deepest file (4 here), < down to 1; the control's parts say the same.
-  for (const k of [">", ">"]) await w.key(k, { key_char: k });
+  for (const k of [">", ">"]) await w.oldKey(k, { key_char: k });
   assert.equal(m.nav.nestNow(), 4);
   assert.equal(text(w.byId("hint-text")), "4 levels of boxes: as deep as the folders in web go", "> at the deepest file says so");
   assert(m.nav.deep.has("app/ui/forms/deeper"), "4 levels: deeper asked for with its files (it's 4 folders down)");
@@ -1232,7 +1232,7 @@ const famSpace = riftSpace();
   await w.hover("nest-fewer", false);
   for (let i = 0; i < 3; i++) await w.click("nest-fewer");
   assert(m.nav.nestNow() === 1 && text(w.byId("nest-value")) === "1", "the control's ‹ three times: 1 level");
-  await w.key("<", { key_char: "<" });
+  await w.oldKey("<", { key_char: "<" });
   assert.equal(text(w.byId("hint-text")), "1 level of boxes: the fewest");
   assert(card("app").kind === "card" && card("app/ui").kind === "folded" && card("app/ui").nested, "1 level: app a box, app/ui a field of dots (folded by the nesting)");
   await w.hover("dir:app/ui");
@@ -1306,7 +1306,7 @@ const famSpace = riftSpace();
   // A folder the nesting folds (not comet-core: its files are in the picture) opens all the same.
   S.call(w.root, "event", cx => m.nav.go("app", null, cx));
   await w.frame();
-  for (let i = 0; i < 2; i++) await w.key("<", { key_char: "<" });
+  for (let i = 0; i < 2; i++) await w.oldKey("<", { key_char: "<" });
   assert(card0(m, "app/ui/forms")?.kind === "folded" && card0(m, "app/ui/forms").nested, "(1 level: app/ui/forms folded by the nesting)");
   await w.click("dir:app/ui/forms");
   assert(m.nav.folder === "app/ui/forms" && m.L.root === "app/ui/forms", `a folder the nesting folds: entered (${m.nav.folder})`);
@@ -1371,16 +1371,16 @@ pass("folders: a click, l or Enter goes into one (the map shows it alone, nested
   assert((await inspect("dir:older")).includes("deletedwhile watched"));
   // A click (or l) on a deleted folder picks it and says so: nothing asked of comet-core.
   const n = w.core.calls.length;
-  await w.key("escape");
+  await w.oldKey("escape");
   await w.click("dir:old");
   assert(m.sel === "dir:old" && text(w.byId("hint-text")) === "old/ was deleted" && m.nav.folder === "" && !m.nav.unfolds().includes("old"), text(w.byId("hint-text")));
   S.call(w.root, "event", cx => m.select("dir:older", cx));
-  await w.key("l");
+  await w.oldKey("l");
   assert(text(w.byId("hint-text")) === "older/ was deleted" && m.nav.folder === "" && !m.nav.unfolds().includes("older"));
   await w.frame();
   assert(!w.core.calls.slice(n).some(c => c.includes("--unfold")), "no --unfold for a deleted folder");
   // A folder the nesting folds (1 level: lib/inner) holding a folder comet-core didn't count: at least what it counted.
-  for (let i = 0; i < 3; i++) await w.key("<", { key_char: "<" });
+  for (let i = 0; i < 3; i++) await w.oldKey("<", { key_char: "<" });
   assert.equal(m.nav.nestNow(), 1);
   assert(card("lib/inner").kind === "folded" && card("lib/inner").nested, "lib/inner folded by the nesting");
   assert.equal(text(badge(card("lib/inner"))), "1+", "its badge: 1+");
@@ -1656,7 +1656,7 @@ const plainHint = w => { const s = text(w.byId("comet-hint")) + text(w.byId("map
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor();
   w.core.sleep.always = 34000;
-  await w.key("shift-w", { key: "w", key_char: "W", modifiers: { shift: true } });
+  await w.oldKey("shift-w", { key: "w", key_char: "W", modifiers: { shift: true } });
   assert.equal(m.always, true, "lit at once");
   await S.advance(1000);
   assert.equal(m.always, true, "and while comet-core is asked");
@@ -1753,7 +1753,7 @@ const plainHint = w => { const s = text(w.byId("comet-hint")) + text(w.byId("map
   await w.hover("top-mark");
   assert.equal(text(w.byId("hint-text")), "rift is on another machine: comet watches this machine's spaces only", "its mark says so");
   await w.hover("top-mark", false);
-  await w.key("shift-w", { key: "w", key_char: "W", modifiers: { shift: true } });
+  await w.oldKey("shift-w", { key: "w", key_char: "W", modifiers: { shift: true } });
   assert(!w.core.calls.some(c => c[0] === "always") && text(w.byId("hint-text")) === "comet watches this machine's spaces only", "W asks nothing");
   await S.closeCopy(w.root);
   assert.deepEqual(w.core.seen, [], "no seen for it");
@@ -1796,7 +1796,7 @@ pass("comet-core slow, not ready or elsewhere: next says its 20 s wait and Herdr
   // (A2b: the lines from the Inspector's comet list go with the map.)
   // ((N1) The boxes' meters a view of their own, drawn with the world.)
   const MAP = ["CirclesPart", "LightPart", "LinesPart", "MapPart", "MetersPart", "TailsPart", "WorldPart"];
-  await w.key("j");
+  await w.oldKey("j");
   assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "InspPart"].sort(), "a step redraws the map (its canvas, parts, light and circles) and the Inspector");
   w.core.push({ ...picture("scene-rustc-scan") });
   await w.frame();
@@ -1848,7 +1848,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(near(cv.v.z, 1, 1e-9), "one wheel step zooms twice at the most");
   await wheelAt(w, P, { x: 0, y: -3000 }, { platform: true });
   assert(near(cv.v.z, 0.5, 1e-9), "and out by half at the most");
-  await w.key("0");
+  await w.oldKey("0");
   const v0 = { ...cv.v };
   await wheelAt(w, P, { x: 0, y: -50 }, { control: true });
   assert(cv.v.z === v0.z && near(cv.v.y, v0.y + 50 / v0.z, 1e-9), "Ctrl and the wheel on the Mac: a move, not a zoom");
@@ -1862,43 +1862,43 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   for (let i = 0; i < 30; i++) await onCanvas(w, "on_pinch", Q, { delta: -0.5, touch_phase: "moved" });
   assert.equal(cv.v.z, 0.1, "10% at the least");
   // 0 fits; = and + (⇧= or a key of its own) zoom in by a quarter, - out, around the middle when nothing picked is in view.
-  await w.key("0");
+  await w.oldKey("0");
   assert(fitted() && cv.v.z === zFit, "0: the whole map again");
   const mid = cv.mid(), c0 = cvAt(cv, mid);
-  await w.key("=");
+  await w.oldKey("=");
   assert(near(cv.v.z, zFit * 1.25, 1e-9) && nearP(cvAt(cv, mid), c0), "= a quarter in, around the middle");
-  await w.key("shift-=", { key: "=", key_char: "+", modifiers: { shift: true } });
+  await w.oldKey("shift-=", { key: "=", key_char: "+", modifiers: { shift: true } });
   assert(near(cv.v.z, zFit * 1.25 * 1.25, 1e-9) && nearP(cvAt(cv, mid), c0), "+ (⇧=) another");
-  await w.key("+", { key: "+", key_char: "+" });
-  await w.key("-", { key: "-", key_char: "-" });
+  await w.oldKey("+", { key: "+", key_char: "+" });
+  await w.oldKey("-", { key: "-", key_char: "-" });
   assert(near(cv.v.z, zFit * 1.25 * 1.25, 1e-9), "+ (its own key) and - a quarter out");
   for (const [k, o] of [["shift--", { key: "-", key_char: "_", modifiers: { shift: true } }],
     ["cmd-=", { key: "=", modifiers: { platform: true } }], ["cmd--", { key: "-", modifiers: { platform: true } }], ["ctrl-0", { key: "0", modifiers: { control: true } }]]) {
-    const z = cv.v.z, r = await w.key(k, o);
+    const z = cv.v.z, r = await w.oldKey(k, o);
     assert(cv.v.z === z && !r.stopped, `${k}: not the monitor's (⇧- is _; ⌘= ⌘- are Herdr's text size)`);
   }
   // ((H1) ⇧0 types ), the tick slider's faster: no zoom.)
-  { const z = cv.v.z, r = await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }); assert(cv.v.z === z && r.stopped, "⇧0 is ): the ticks faster, not a zoom"); }
+  { const z = cv.v.z, r = await w.oldKey("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } }); assert(cv.v.z === z && r.stopped, "⇧0 is ): the ticks faster, not a zoom"); }
   // The picked part in view: the zoom keeps it where it is.
-  await w.key("0");
+  await w.oldKey("0");
   await w.click("file:src/c.rs");
   const cb = L.boxes.find(b => b.path === "src/c.rs"), cc = { x: (cb.x + cb.w / 2 - cv.v.x) * cv.v.z, y: (cb.y + cb.h / 2 - cv.v.y) * cv.v.z };
-  await w.key("=");
+  await w.oldKey("=");
   assert(nearP(cvAt(cv, cc), { x: cb.x + cb.w / 2, y: cb.y + cb.h / 2 }), "around the picked box when it's in view");
   // Out of view (the view moved away): around the middle again.
   await setView(w, { x: L.w - 100, y: 0, z: 2 });
   const m0 = cvAt(cv, mid);
-  await w.key("-", { key: "-", key_char: "-" });
+  await w.oldKey("-", { key: "-", key_char: "-" });
   assert(near(cv.v.z, 1.6, 1e-9) && nearP(cvAt(cv, mid), m0), "the picked box out of view: around the middle");
   // At the ends, said on the hint line.
   await setView(w, { x: 0, y: 0, z: 4 });
-  await w.key("=");
+  await w.oldKey("=");
   assert(cv.v.z === 4 && text(w.byId("hint-text")) === "The map is at 400%: it zooms in no further", text(w.byId("hint-text")));
   await setView(w, { x: 0, y: 0, z: 0.1 });
-  await w.key("-", { key: "-", key_char: "-" });
+  await w.oldKey("-", { key: "-", key_char: "-" });
   assert(cv.v.z === 0.1 && text(w.byId("hint-text")) === "The map is at 10%: it zooms out no further", text(w.byId("hint-text")));
   // The control (the map's bottom right corner): − 100% + Fit, each the keys' mouse way, its words on the hint line.
-  await w.key("0");
+  await w.oldKey("0");
   assert.deepEqual(w.byId("map-zoom").kidsResolved.map(k => S.idOf(k)), ["zoom-out", "zoom-level", "zoom-in", null, "zoom-fit"], "−, the zoom, +, a line, Fit");
   assert(opv(w.byId("map-zoom"), "right") > 0 && opv(w.byId("map-zoom"), "bottom") > 0 && w.ancestors(w.byId("map-zoom")).includes(w.canvasNode()), "in the canvas's bottom right corner");
   assert.equal(text(w.byId("zoom-level")), `${Math.round(zFit * 100)}%`, "the zoom in percent");
@@ -2066,13 +2066,13 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await setView(w, { x: 0, y: 0, z: 1 });
   const order = L.order, inView = it => { const r = it.kind === "circle" ? { x: it.x - 40 * U, y: it.y - 46 * U, w: 80 * U, h: 86 * U } : it; return (r.x - cv.v.x) * cv.v.z >= 0 && (r.y - cv.v.y) * cv.v.z >= 0
     && (r.x + r.w - cv.v.x) * cv.v.z <= cv.w && (r.y + r.h - cv.v.y) * cv.v.z <= cv.h; };
-  await w.key("j");
+  await w.oldKey("j");
   assert(inView(order[0]) && cv.v.x === 0 && cv.v.y === 0, "j to a box in view: the view stays");
-  await w.key("k");
+  await w.oldKey("k");
   const lastBox = m.find(m.sel);
   assert(m.sel === order.at(-1).id && inView(lastBox) && (cv.v.x !== 0 || cv.v.y !== 0), `k round to the last (out of view before): the view follows it (${JSON.stringify(cv.v)})`);
   await setView(w, { x: L.w, y: L.h, z: 2 });
-  await w.key("]");
+  await w.oldKey("]");
   assert(m.sel?.startsWith("circle:") && inView(m.find(m.sel)), `] to a circle out of view: the view follows it (${JSON.stringify(cv.v)})`);
   // A canvas of another shape (taller): the map laid out again for it.
   const before = m.L;
@@ -2716,11 +2716,11 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert.equal(actionOf(e, "layout"), want, `${e.keystroke} (${e.key_char ?? "no character"})`);
   // The keys do it: + and - a quarter in and out, 0 fits.
   const z0 = m.canvas.v.z;
-  await w.key("=", { key_char: "=" });
+  await w.oldKey("=", { key_char: "=" });
   assert(near(m.canvas.v.z, Math.min(4, z0 * 1.25), 1e-9), `= zooms in a quarter (${z0} to ${m.canvas.v.z})`);
-  await w.key("-", { key_char: "-" });
+  await w.oldKey("-", { key_char: "-" });
   assert(near(m.canvas.v.z, z0, 1e-9), "- zooms out a quarter");
-  await w.key("0", { key_char: "0" });
+  await w.oldKey("0", { key_char: "0" });
   assert(m.canvas.v.z <= 1 && m.L.w * m.canvas.v.z <= m.canvas.w + 0.5, "0 fits");
   noErrors(w);
   pass("every key in one table (keys.js): each action the monitor's, each with a mouse way, no key with two meanings in one form, the hint line's list from it; + = - 0 by the character typed (⇧= is +), never _ ) or chords, and they zoom and fit");
@@ -2730,7 +2730,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
 {
   const w = await world({ pics: [CAT] });
   await w.frame();
-  await w.key(",", { key_char: "," });
+  await w.oldKey(",", { key_char: "," });
   const spec = w.h.overlays.at(-1);
   // The window is another copy of the mod, with the props openOverlay gave it.
   const win = S.open(w.mod.main.default, spec.props);
@@ -2906,9 +2906,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await w.hover("dir:dir00", false);
   await w.click("dir:dir00");
   assert(m.L.root === "dir00" && m.L.boxes.length === 24 && m.L.boxes.every(b => b.path.startsWith("dir00/")), "a click: its 24 files, the folder alone");
-  await w.key("h");
+  await w.oldKey("h");
   m.sel = "dir:dir05";
-  await w.key("l");
+  await w.oldKey("l");
   assert.equal(m.L.root, "dir05", "l goes into one too");
   await S.advance(2500);
   assert(m.L.boxes.length === 24 && w.core.unfolds.at(-1).join() === "dir05", "(asked with --unfold dir05, which comet-core ignores: it lists dir05)");
@@ -3073,7 +3073,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(text(pill()) === f.name, "on a circle (no name's pill): the pick's again");
   await w.leaveCanvas();
   const at = m.L.order.findIndex(x => x.id === f.id), next = m.L.order[at + 1];
-  await w.key("j");
+  await w.oldKey("j");
   assert(m.sel === next.id && pill() && text(pill()) === next.name, `j: the pill moves with the pick (${m.sel}: ${text(pill())})`);
   // (Only while some of it is in view: never drawn at the canvas's edge for a box out of sight.)
   const cv = m.canvas, nb = m.L.order.find(x => x.id === m.sel), v0 = { ...cv.v };
@@ -3081,7 +3081,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert((cv.v.x > nb.x + nb.w || cv.v.y > nb.y + nb.h) ? !pill() : true, `the pick out of view: no pill (${JSON.stringify(cv.v)})`);
   assert(cv.v.x > nb.x + nb.w || cv.v.y > nb.y + nb.h, "(the view moved past the pick)");
   await setView(w, v0);
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(!m.sel && !pill(), "Esc clears the pick and its pill");
   S.call(w.root, "event", cx => m.select(`circle:${L.circles[0].id}`, cx));
   await w.frame();
@@ -3194,7 +3194,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     assert.deepEqual(m.canvas.corners(), { zoom: null, nest: null }, "70 px tall: neither");
     // Their keys stay: + zooms and < changes the nesting with neither drawn.
     const z0 = m.canvas.v.z;
-    await w.key("+", { key_char: "+" });
+    await w.oldKey("+", { key_char: "+" });
     assert(m.canvas.v.z > z0, "+ zooms with no control drawn");
     assert.deepEqual(corners(0, 0, null), { zoom: null, nest: null }, "no size yet: neither");
     noErrors(w);
@@ -3299,15 +3299,15 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const order = m.walk().map(x => x.id);
   assert(order.indexOf("else:src/main.rs") > order.indexOf("file:src/net/tcp.rs"), "the strip's boxes after the map's");
   S.call(w.root, "event", cx => m.select(m.L.order.at(-1).id, cx));
-  await w.key("j");
+  await w.oldKey("j");
   assert.equal(m.sel, S0.items[0].id, "j from the map's last box: the strip's first");
   w.h.ran.length = 0;
   S.call(w.root, "event", cx => m.select("else:src/main.rs", cx));
-  await w.key("enter");
+  await w.oldKey("enter");
   assert.equal(w.h.ran.find(x => x.name === "tab.new")?.args.argv.at(-1), `${famSpace.folder}/src/main.rs`, "Enter opens a file of the strip");
   const running = [...m.L.circles, ...S0.circles].filter(c => c.running).length;
   const seen = new Set();
-  for (let i = 0; i < running; i++) { await w.key("]"); seen.add(m.sel); }
+  for (let i = 0; i < running; i++) { await w.oldKey("]"); seen.add(m.sel); }
   assert(seen.has(`circle:${cargo.id}`), "] reaches the strip's circles");
   await w.click("else:src/fs");
   assert(m.nav.folder === "src/fs" && m.L.root === "src/fs", "a click on a folder of the strip goes into it");
@@ -3320,8 +3320,8 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await w.hover("smore");
   assert(text(w.byId("hint-text")).startsWith(`${S1.more.count} more touched elsewhere in rift aren't drawn here`), text(w.byId("hint-text")));
   await w.hover("smore", false);
-  await w.key("g", { key_char: "g" });
-  await w.key("s", { key_char: "s" });
+  await w.oldKey("g", { key_char: "g" });
+  await w.oldKey("s", { key_char: "s" });
   assert(!m.L.strip && w.byId("comet-strip-none"), "back at the top: no strip");
   noErrors(w);
   pass("the strip \"elsewhere in rift\": while a folder is shown, along the bottom of the map's area, what's touched in the rest of the project (a file alone, several in one folder as its box with how many, a folded folder alone; sensitive first, then the newest; one row, then +N more), circles on its boxes for processes whose last file is there; a click on its folder goes in, on a file picks it (Enter, a double-click open it), on a circle picks it; j k and [ ] walk into it");
@@ -3344,7 +3344,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // The ✕'s words; q closes: close --space ID, comet.open from its answer, the place forgotten but the
   // nesting, the view's keys removed, then back as ← RAM goes.
   S.call(w.root, "event", cx => m.nav.go("src", "file:src/a.rs", cx));
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   w.h.shared.set(`comet.view.${RIFT}.layout`, { zoom: 0.5, x: 1, y: 2 });
   w.h.shared.set(`comet.view.${RIFT}.pane`, { zoom: 1, x: 0, y: 0 });
   await w.hover("top-close");
@@ -3353,7 +3353,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await w.hover("top-close", false);
   assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "src", sel: "file:src/a.rs", nest: m.nav.nest }, "the place, as it changed");
   w.h.ran.length = 0;
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   assert.deepEqual(w.core.calls.filter(c => c[0] === "close"), [["close", "--space", RIFT]], "Q: close --space ID");
   assert.deepEqual(w.h.shared.get("comet.open").spaces, [], "comet.open from close's answer: no space open");
   assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: m.nav.nest }, "the place forgotten but the nesting (and the view)");
@@ -3401,7 +3401,7 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(m.state === "ok" && m.L && m.nav.noOpen, "drawn all the same");
   assert(w.core.refused.some(c => c[0] === "open") && !w.core.calls.slice(1).some(c => c[0] === "open"), "open asked once");
   w.h.ran.length = 0;
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
   assert(!w.core.calls.some(c => c[0] === "close") && w.h.shared.get("comet.mark") === null, "Q: the mark cleared, no close asked");
   noErrors(w);
@@ -3474,9 +3474,9 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   await w.hover("top-dock", false);
   w.h.ran.length = 0;
   // (B1) | opens "Dock where?"; its first item, beside the terminal you came from, is picked: Enter docks as before.
-  await w.key("|", { key_char: "|" });
+  await w.oldKey("|", { key_char: "|" });
   assert(w.monitor().menu?.kind === "dock" && w.monitor().menu.i === 0 && w.byId("comet-menu-dock"), "| opens Dock where?, its first item picked");
-  await w.key("enter");
+  await w.oldKey("enter");
   assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus"], "split, the keyboard back (queued)");
   assert(!w.h.shared.get("comet.panes")?.[w.h.ran[0].args.props.dock], "(Herdr hasn't made the pane yet: nothing recorded)");
   await S.advance(60);
@@ -3494,8 +3494,8 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   await w.frame();
   w.h.ran.length = 0;
   w.h.focused = { ...FOCUS };
-  await w.key("|", { key_char: "|" });
-  await w.key("enter");
+  await w.oldKey("|", { key_char: "|" });
+  await w.oldKey("enter");
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", made.pane], ["layout.switch", "ram"]], "already there: its pane gets the keyboard");
   await S.settle();
   S.draw(pane);
@@ -3505,7 +3505,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   w.h.focused = { ...FOCUS, pane: null, terminal: null };
   w.h.ran.length = 0;
   await w.click("top-dock");
-  await w.key("enter");
+  await w.oldKey("enter");
   assert(!w.h.ran.length && text(w.byId("hint-text")) === "No pane to put it beside: open a terminal tab first");
   await S.closeCopy(pane);
   noErrors(w);
@@ -3516,7 +3516,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   w.h.refuseSplit = true;
   w.h.ran.length = 0;
   await w.click("top-dock");
-  await w.key("enter");
+  await w.oldKey("enter");
   await w.frame(2100);
   assert(!w.h.ran.some(x => x.name === "layout.switch") && !w.h.shared.get("comet.panes"), "no switch, nothing recorded");
   assert(text(w.byId("hint-text")).startsWith("The monitor's pane didn't come"), text(w.byId("hint-text")));
@@ -3547,17 +3547,17 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   const insp = w.byId("comet-insp");
   assert(insp && has(insp, "absolute") && opv(insp, "w") <= m.mapW, "a click: the Inspector over the map, no wider than it");
   assert(text(w.byId("comet-inspector")).startsWith("b.rs") && !w.byId("insp-close"), "the pick in it, no \u2715");
-  await w.key("i", { key_char: "i" });
+  await w.oldKey("i", { key_char: "i" });
   assert(w.byId("comet-insp") && m.sel === "file:src/b.rs", "i: nothing");
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(w.byId("comet-insp") && m.sel === null, "Esc clears the pick, the Inspector stays");
   w.h.ran.length = 0;
-  await w.key("escape");
+  await w.oldKey("escape");
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane]), [["pane.focus", "p1"]], "then gives the keyboard back to the pane it's beside");
-  await w.key("j");
+  await w.oldKey("j");
   assert(m.sel && w.byId("comet-insp"), "j picks ((IG1) the Inspector there)");
-  await w.key("|", { key_char: "|" });
-  await w.key("enter");
+  await w.oldKey("|", { key_char: "|" });
+  await w.oldKey("enter");
   assert(text(w.byId("hint-text")).startsWith("This monitor is already beside your terminal"), "| then ⏎ in a pane: it's docked already");
   // ⤢: this monitor in its own layout (it shows the mark: comet.back the layout shown, then the switch).
   w.h.shared.set("layout", "ram");
@@ -3658,7 +3658,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
   const w = await world({ pics: [FAM], props: { space: RIFT }, panes, focused: { ...FOCUS, pane: "p50", terminal: null }, claim: false });
   w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame(10);
   await w.frame();
   assert(!w.h.paneClosed && w.monitor().state === "closed", "nothing closed (the focused pane is this one, but no bare pane.close)");
@@ -3666,7 +3666,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   assert(text(w.byId("comet-hint")).includes("wasn't put here by comet, so it can't close itself"), `no record: ${text(w.byId("comet-hint"))}`);
   // Esc with no pane it's beside (a press gave it the keyboard): says how to get back.
   w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(text(w.byId("hint-text")).startsWith("Click the terminal to type there"), text(w.byId("hint-text")));
   noErrors(w);
   pass("the pane form and docking: | and the dock button split the pane the owner was in (props {space, dock: a token}), record it in comet.panes, give the keyboard back to it and switch back (one pane per space a tab: that pane gets the keyboard instead); a pane shows its own space, a smaller top bar (⤢, no ← RAM, the path clear of Herdr's grip), takes the keyboard only when clicked, shows the Inspector over the map on a click (i shows or hides it, its ✕ and Esc hide it, Esc then clears the pick, then gives the keyboard back to the pane it's beside); off screen it asks nothing, back it asks at once; (B1) its space closed elsewhere while marked, it opens it again a moment later; (PS) a move of the mark leaves it on its own space; Q closes that pane alone, never a bare pane.close");
@@ -3684,17 +3684,17 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const m = w.monitor();
   S.call(w.root, "event", cx => m.nav.go("src", null, cx));
   await w.frame();
-  await w.key("@", { key_char: "@" });
+  await w.oldKey("@", { key_char: "@" });
   assert(m.menu?.kind === "mark" && m.menu.i === 0 && w.byId("comet-menu-mark") && w.byId("menu-0") && w.byId("menu-1"), "@: the spaces, the marked one picked");
   assert.deepEqual(m.menu.items.map(x => [x.label, x.marked]), [["rift", true], ["api", false]], "the marked one with comet's icon");
   const icons = w.tree().all.filter(n => n.kind === "svg" && n.ops.some(o => o[0] === "src" && o[1].endsWith("icons/comet.svg")));
   assert(icons.length >= 3, `comet's icon on the chip and the rows (lit on the marked one): ${icons.length}`);
   assert(text(w.byId("comet-hint")).includes("j k  move"), "the menu's keys on the hint line");
-  await w.key("j");
+  await w.oldKey("j");
   assert.equal(m.menu.i, 1, "j moves");
-  await w.key("k");
+  await w.oldKey("k");
   assert.equal(m.menu.i, 0, "k moves back");
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(m.menu === null && !w.byId("comet-menu-mark") && m.sel === null && m.nav.folder === "src", "Esc closes it, nothing else");
   await w.hover("top-chip");
   assert(text(w.byId("hint-text")).startsWith("rift is the marked space") && text(w.byId("comet-hint")).endsWith("click  mark another  @"), text(w.byId("comet-hint")));
@@ -3706,9 +3706,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.hover("menu-1");
   assert(text(w.byId("hint-text")).startsWith("Mark api: the comet layout shows it (each pane shows its own space), and comet stops watching"), text(w.byId("hint-text")));
   await w.hover("menu-1", false);
-  await w.key("j");
+  await w.oldKey("j");
   const e0 = w.h.events.length;
-  await w.key("enter");
+  await w.oldKey("enter");
   await w.frame(1);
   await w.frame(10);
   const ev = w.h.events.slice(e0).filter(e => /^exec (open|close)|^shared comet\.mark/.test(e));
@@ -3725,7 +3725,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.frame();
   assert.equal(text(w.byId("top-chip")), "api", "the chip names it");
   // A press elsewhere (the map) closes the list; a second click on the chip too.
-  await w.key("@", { key_char: "@" });
+  await w.oldKey("@", { key_char: "@" });
   await w.click("file:src/b.rs").catch(() => w.click("map-scroll"));
   assert.equal(m.menu, null, "a click on the map closes the list");
   await w.click("top-chip");
@@ -3733,9 +3733,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.click("top-chip");
   assert.equal(m.menu, null, "the chip again closes it");
   // Enter on the marked one: says so, changes nothing.
-  await w.key("@", { key_char: "@" });
+  await w.oldKey("@", { key_char: "@" });
   const n = w.core.calls.length;
-  await w.key("enter");
+  await w.oldKey("enter");
   assert(w.core.calls.length === n && text(w.byId("hint-text")) === "api is the marked space already", text(w.byId("hint-text")));
   noErrors(w);
 }
@@ -3744,9 +3744,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const w = await world({ spaces: [riftSpace(), API()], pics: [{ ...FAM, space: { ...FAM.space, always: true } }], claim: true, always: [RIFT] });
   const m = w.monitor();
   await w.frame();
-  await w.key("@", { key_char: "@" });
-  await w.key("j");
-  await w.key("enter");
+  await w.oldKey("@", { key_char: "@" });
+  await w.oldKey("j");
+  await w.oldKey("enter");
   await w.frame(10);
   assert(!w.core.calls.some(c => c[0] === "close") && w.core.calls.some(c => c.join(" ") === "open --space sp2"), "no close for a space watched all the time");
   assert.equal(m.space.id, "sp2");
@@ -3777,7 +3777,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const m = w.monitor();
   assert(w.byId("comet-insp") && !w.byId("top-insp"), "shown at first, no button for it");
   w.h.sharedWrites = [];
-  await w.key("i", { key_char: "i" });
+  await w.oldKey("i", { key_char: "i" });
   await w.frame();
   assert(w.byId("comet-insp") && !w.h.sharedWrites.some(x => x[0].startsWith("comet.insp")), "i: nothing (no key for it)");
   const w2 = await world({ pics: [FAM], claim: true, shared: { "comet.insp.layout": { shown: false } } });
@@ -3786,7 +3786,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", size: [710, 900], shared: { ...B1TOK(), "comet.insp.layout": { shown: false } } });
   assert(wp.byId("comet-insp") && !wp.byId("insp-close"), "a narrow pane's: there at first, no \u2715");
   wp.h.sharedWrites = [];
-  await wp.key("escape");
+  await wp.oldKey("escape");
   assert(wp.byId("comet-insp") && !wp.h.sharedWrites.some(x => x[0].startsWith("comet.insp")), "Esc: it stays");
   noErrors(wp);
 }
@@ -3805,13 +3805,13 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
     ["head", "api"], ["tab", "server"], ["new", "New tab"]], "its items");
   const box = w.byId("comet-menu-dock");
   assert(box && box.ops.some(o => o[0] === "right") && box.ops.some(o => o[0] === "top" && o[1] > 0), "under the dock button");
-  for (let i = 0; i < 4; i++) await w.key("j");
+  for (let i = 0; i < 4; i++) await w.oldKey("j");
   assert.equal(m.menu.i, 6, "j skips the spaces' names: api › server");
   await w.hover("menu-6");
   assert(text(w.byId("hint-text")).startsWith("Move the monitor to api › server, beside one of its terminals"), text(w.byId("hint-text")));
   await w.hover("menu-6", false);
   w.h.ran.length = 0;
-  await w.key("enter");
+  await w.oldKey("enter");
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.split", "p70"]], "split right of api's terminal");
   assert.deepEqual(w.h.ran[0].args.props, { dock: w.h.ran[0].args.props.dock, space: "sp2" }, "(PS) its props: the dock token and the space it goes to");
   await S.advance(60);
@@ -3830,7 +3830,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
     pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, slot: "p50", shared: B1TOK() });
   const m = w.monitor();
   w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await w.key("|", { key_char: "|" });
+  await w.oldKey("|", { key_char: "|" });
   assert(m.menu?.kind === "dock" && w.byId("comet-menu-dock"), "| in a pane: Dock where?");
   await w.click("top-dock");
   assert.equal(m.menu, null, "in a pane too, its button again closes it");
@@ -3838,10 +3838,10 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(m.menu?.kind === "dock", "and opens it");
   await w.click("comet-hint");
   assert.equal(m.menu, null, "a press elsewhere (the hint line) closes it");
-  await w.key("|", { key_char: "|" });
+  await w.oldKey("|", { key_char: "|" });
   m.menu.i = 3;
   w.h.ran.length = 0;
-  await w.key("enter");
+  await w.oldKey("enter");
   await S.advance(60);
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane]), [["pane.split", "p9"], ["pane.focus", "p9"], ["pane.close", "p50"]], "split in tab 2, its terminal focused, the old pane closed by its id");
   assert(w.h.panes.some(p => p.mod === "comet" && p.tab === "tb2") && !w.h.panes.some(p => p.pane === "p50") && w.h.focused.pane === "p9", "moved; the keyboard with the terminal beside it");
@@ -3850,10 +3850,10 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const w2 = await world({ spaces: [riftSpace(), API()], pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", shared: B1TOK() });
   const m2 = w2.monitor();
   w2.fire(w2.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await w2.key("|", { key_char: "|" });
+  await w2.oldKey("|", { key_char: "|" });
   m2.menu.i = m2.menu.items.findIndex(x => x.kind === "new" && x.space === "sp2");
   w2.h.ran.length = 0;
-  await w2.key("enter");
+  await w2.oldKey("enter");
   assert.deepEqual(w2.h.ran.map(x => x.name), ["tab.new"]);
   assert.deepEqual(w2.h.ran[0].args, { space: "sp2", mod: "comet", props: { dock: w2.h.ran[0].args.props.dock, space: "sp2" } }, "tab.new {space, mod, props: {dock, space}}");
   await S.advance(60);
@@ -3867,20 +3867,20 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
       { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }], focused: { ...FOCUS, pane: "p50", terminal: null } });
   const m3 = w3.monitor();
   w3.fire(w3.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await w3.key("|", { key_char: "|" });
+  await w3.oldKey("|", { key_char: "|" });
   m3.menu.i = m3.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7");
   w3.h.ran.length = 0;
-  await w3.key("enter");
+  await w3.oldKey("enter");
   await S.advance(60);
   await w3.frame();
   assert.deepEqual(w3.h.ran.map(x => [x.name, x.args.pane]), [["pane.split", "p70"], ["pane.focus", "p70"]], "made there, the keyboard there, the old pane not closed");
   assert(text(w3.byId("hint-text")).includes("this pane stays, as it's alone in its space's only tab and closing it would close the space"), text(w3.byId("hint-text")));
   // The tab it's in already: says so.
   w3.fire(w3.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await w3.key("|", { key_char: "|" });
+  await w3.oldKey("|", { key_char: "|" });
   m3.menu.i = m3.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb1");
   w3.h.ran.length = 0;
-  await w3.key("enter");
+  await w3.oldKey("enter");
   assert(!w3.h.ran.length && text(w3.byId("hint-text")) === "The monitor is in rift › 1 already", text(w3.byId("hint-text")));
   noErrors(w3);
   pass("(B1) the mark, Dock where? and the Inspector toggle: @ and the chip list the spaces (j k, Esc, the marked one with comet's icon), Enter closes the old space (not one watched all the time), opens the new, then writes comet.mark, and the copy moves there (its place back, the old one's written, its picture asked); comet.mark from another copy moves the layout's copy, cleared shows the plain grid and asks nothing; i and the top bar's button hide and show the Inspector (the map takes its room), kept per form, written only when it changes; | in both forms opens Dock where? under the dock button (beside the terminal you came from, each space with its tabs, New tab): a tab gets a comet pane right of its terminal, the layout goes back and the keyboard goes to that terminal; in a pane the old pane then closes by its id, a new tab is tab.new {space, mod, props: {dock}}, a lone pane stays and says why, the tab it's in says so");
@@ -3894,7 +3894,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const m = w.monitor();
   const ran = [];
   for (const [k, does] of Object.entries(m.does)) m.does[k] = cx => { ran.push(k); return does(cx); };
-  const press = async (keystroke, key_char, modifiers) => w.key(keystroke, { key_char, modifiers });
+  const press = async (keystroke, key_char, modifiers) => w.oldKey(keystroke, { key_char, modifiers });
   await press("shift-,", "<", { shift: true });
   await press("shift-.", ">", { shift: true });
   await press("shift-\\", "|", { shift: true });
@@ -3964,10 +3964,10 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert.deepEqual(w.core.unfolds.at(-1), ["Projects", "notes"], "1 level: the home's folders asked for with their files, not Desktop nor .git");
   assert(card("Projects").kind === "card" && card("notes").kind === "card" && card("Desktop").kind === "folded", "Desktop stays folded (macOS guards it)");
   assert(card("Projects/comet").kind === "folded", "the next level a field of dots");
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   await w.frame();
   assert(m.nav.nestNow() === 2 && w.core.unfolds.at(-1).includes("Projects/comet") && card("Projects/comet").kind === "card", "> opens a level more");
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   assert(m.nav.nestNow() === 2 && text(w.byId("hint-text")).startsWith("2 levels of boxes: as deep as the folders in ~ go"), "no more folders: > says so");
   await w.click("dir:Desktop");
   assert(m.nav.folder === "Desktop" && w.core.unfolds.at(-1)[0] === "Desktop", "entering Desktop opens it (macOS may ask the owner then)");
@@ -4030,7 +4030,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   }
   // Hidden (Esc), the controls are back at the map's right edge. ((IG1) It never hides: on the grid (its pin off), the
   // controls step aside no more.)
-  await w.key("escape");
+  await w.oldKey("escape");
   await w.click("insp-pin");
   assert(w.byId("comet-insp") && !m.pinned() && opv(w.byId("map-zoom"), "right") < 20 * U, "the Inspector on the grid: the zoom control at the right edge again");
   // The nesting control's spot, with a box moved under it: no map part, no drag from a press there.
@@ -4087,7 +4087,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(cv.v.z === kept.z && cv.v.y === kept.y, "moved by the owner: a bigger map leaves the view be");
   await w.resize(1900, 1250);
   assert(cv.v.z === kept.z, "and so does a resize");
-  await w.key("0", { key_char: "0" });
+  await w.oldKey("0", { key_char: "0" });
   fits("0");
   w.core.push(more(30));
   await w.frame();
@@ -4103,7 +4103,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.frame(600);
   assert.deepEqual(w.h.shared.get(key), { x: 40, y: 40, z: 0.8 }, "(the view kept)");
   await setView(w, { x: 60, y: 60, z: 0.9 });
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame(600);
   await S.closeCopy(w.root);
   assert.equal(w.h.shared.get(key), null, "Q: the view forgotten, the copy's end writes nothing over it");
@@ -4119,7 +4119,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await setView(wp, { x: 50, y: 50, z: 0.75 });
   // (B1: a pane no longer closes itself when comet.open leaves its space out; Q in it closes the monitor.)
   wp.fire(wp.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await wp.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await wp.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await wp.frame(1);
   await wp.frame(600);
   assert(wp.monitor().nav.done, "(Q in the pane: closed)");
@@ -4185,31 +4185,31 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(text(w.byId("hint-text")).endsWith("\u2190 CATALYST and q keep it") && text(w.byId("comet-hint")).endsWith("click  close it  Q"), text(w.byId("comet-hint")));
   await w.hover("top-close", false);
   w.h.ran.length = 0;
-  const r = await w.key("q", { key_char: "q" });
+  const r = await w.oldKey("q", { key_char: "q" });
   assert(r.stopped && w.h.ran.some(x => x.name === "layout.switch" && x.args.name === "ram"), "q: back to RAM");
   assert(!w.core.calls.some(c => c[0] === "close") && !m.nav.done, "q closes nothing");
   // o opens the pick as Enter does: a file in $EDITOR, a folder entered.
   S.call(w.root, "event", cx => m.select("file:src/a.rs", cx));
   w.h.ran.length = 0;
-  await w.key("o", { key_char: "o" });
+  await w.oldKey("o", { key_char: "o" });
   assert(w.h.ran.find(x => x.name === "tab.new")?.args.argv.at(-1).endsWith("/src/a.rs"), "o on a file: in $EDITOR");
   S.call(w.root, "event", cx => m.select("dir:src", cx));
-  await w.key("o", { key_char: "o" });
+  await w.oldKey("o", { key_char: "o" });
   assert.equal(m.nav.folder, "src", "o on a folder: entered");
   // ! the newest alert, , the settings, W the mark; the words of their parts name them.
-  await w.key("!", { key_char: "!" });
+  await w.oldKey("!", { key_char: "!" });
   assert.equal(m.sel, "out:~/.ssh/id_ed25519", "! picks the newest alert's file");
   w.h.overlays.length = 0;
-  await w.key(",", { key_char: "," });
+  await w.oldKey(",", { key_char: "," });
   assert.equal(w.h.overlays.at(-1)?.props?.role, "settings", ", opens comet's settings");
   // . the eye beside the nesting control (the fix pass: its own section has the rule): on, then off again.
-  const dot = await w.key(".", { key_char: "." });
+  const dot = await w.oldKey(".", { key_char: "." });
   assert(dot.stopped && m.nav.all === true && !w.h.ran.some(x => x.name === "layout.switch") && m.state === "ok", ". switches the eye on");
-  await w.key(".", { key_char: "." });
+  await w.oldKey(".", { key_char: "." });
   assert(m.nav.all === false, ". again: off");
   // Q closes it: comet-core close, the mark cleared; the layout stays (B1).
   w.h.ran.length = 0;
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   assert(w.core.calls.some(c => c[0] === "close") && !w.h.ran.some(x => x.name === "layout.switch") && w.h.shared.get("comet.mark") === null, "Q: closed, the mark cleared, the layout stays");
   noErrors(w);
 }
@@ -4224,11 +4224,11 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   S.call(w.root, "event", cx => m.select("file:src/a.rs", cx));
   await w.frame();
   w.h.ran.length = 0;
-  await w.key("q", { key_char: "q" });
+  await w.oldKey("q", { key_char: "q" });
   assert(w.h.ran.some(x => x.name === "pane.focus" && x.args.pane === "p1"), `q in a pane: the keyboard to the terminal beside it (${w.h.ran.map(x => x.name)})`);
   assert(m.sel === "file:src/a.rs" && !w.core.calls.some(c => c[0] === "close"), "the pick kept, nothing closed");
   assert(w.mod.keys.barKeys("pane").some(([k, what]) => k === "q" && what === "back"), "a pane's hint line lists q back (where there's room)");
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
   assert(w.h.paneClosed?.some(x => x.pane === "p50") && !w.core.calls.some(c => c[0] === "close"), "(PS) Q in a pane: that pane closed (the mark still shows its space)");
   noErrors(w);
@@ -4256,7 +4256,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // the copy closing it doesn't open it again.
   const w = await world({ pics: [FAM], claim: true });
   const before = w.core.calls.length;
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame(30000);
   assert(!w.core.calls.slice(before).some(c => c[0] === "open") && !w.core.open.has(RIFT), `closed, not opened again: ${w.core.calls.slice(before).map(c => c[0])}`);
   noErrors(w);
@@ -4272,7 +4272,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
       shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
     // (B1: Q in the pane closes the monitor; its space closed elsewhere opens it again while marked.)
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-    await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+    await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
     await w.frame(10);
     await w.frame();
     assert.equal(Boolean(w.h.paneClosed?.length), closes, `${tabs.length} tab(s): ${closes ? "closed" : "left"}`);
@@ -4304,14 +4304,14 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // The g chord: a press ends it, and the part under the pointer speaks over it.
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor();
-  await w.key("g", { key_char: "g" });
+  await w.oldKey("g", { key_char: "g" });
   await w.hover("file:src/b.rs");
   assert(text(w.byId("hint-text")).startsWith("src/b.rs"), "a hovered part's words over the chord's");
   await w.hover("file:src/b.rs", false);
   assert(text(w.byId("hint-text")).startsWith("g, then s:"), "the chord's words when nothing's hovered");
   await w.click("file:src/b.rs");
   assert(!m.nav.chord && m.sel === "file:src/b.rs", "a click ends it");
-  await w.key("j");
+  await w.oldKey("j");
   assert.notEqual(m.sel, "file:src/b.rs", "and the next j moves");
   noErrors(w);
 }
@@ -4481,7 +4481,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   S.call(w.root, "event", cx => m.select("out:~/.ssh/id_ed25519", cx));
   await w.frame();
   assert(w.byId("comet-insp"), "((IG1) it stays: it never hides)");
-  await w.key("!", { key_char: "!" });
+  await w.oldKey("!", { key_char: "!" });
   assert(w.byId("comet-insp"), "! on the part picked: the Inspector");
   const less = JSON.parse(JSON.stringify(FAM));
   less.seq += 1;
@@ -4492,8 +4492,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.frame();
   // (B1) The Inspector stays: the pick gone, it shows the space. ((IG1) i: nothing; the next j picks in it.)
   assert(!m.sel && w.byId("comet-insp"), "the pick gone: the Inspector shows the space");
-  await w.key("i", { key_char: "i" });
-  await w.key("j");
+  await w.oldKey("i", { key_char: "i" });
+  await w.oldKey("j");
   assert(m.sel && w.byId("comet-insp"), "i: nothing; the next j picks, the Inspector there");
   noErrors(w);
 }
@@ -4506,7 +4506,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   S.call(w.root, "event", cx => m.nav.go("zz", null, cx));
   await w.frame();
   assert.equal(m.nav.nestMax(), 1, "zz holds no folders: 1 level");
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   assert(text(w.byId("hint-text")).includes("as deep as the folders in zz/ go"), text(w.byId("hint-text")));
   noErrors(w);
 }
@@ -4530,12 +4530,12 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await w.resize(1800, 1100);
   await S.advance(200);
   w.h.ran.length = 0;
-  await w.key("|", { key_char: "|" });
-  await w.key("enter");
+  await w.oldKey("|", { key_char: "|" });
+  await w.oldKey("enter");
   assert(!w.h.ran.length && text(w.byId("hint-text")).startsWith("The monitor isn't open yet: | puts it beside"), text(w.byId("hint-text")));
   await w.frame(3500);
-  await w.key("|", { key_char: "|" });
-  await w.key("enter");
+  await w.oldKey("|", { key_char: "|" });
+  await w.oldKey("enter");
   assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus"], "open: | docks");
   await S.advance(60);
   noErrors(w);
@@ -4580,7 +4580,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(!asked.includes("app/ui/forms/big") && !asked.includes("app/ui/forms/gone"), `not the big one, nor the deleted one: ${asked}`);
   assert(!asked.includes("app/ui/forms/ok/next"), `nor one a level past the nesting: ${asked}`);
   assert(nextsOf(w).at(-1).includes("--after"), `then it waits for something new again: ${nextsOf(w).at(-1).join(" ")}`);
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   assert.equal(w.h.shared.get(`comet.place.${SP}`)?.nest, 4, "the nesting kept as it changes");
   S.call(w.root, "event", cx => m.nav.go("app/ui/forms", null, cx));
   // (Three calls in flight by now, two of them left aside: the new one waits for the loop's own, a 2 s wait.)
@@ -4588,7 +4588,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert.deepEqual(w.core.unfolds.at(-1).slice(0, 3), ["app", "app/ui", "app/ui/forms"], `every folder on the way: ${w.core.unfolds.at(-1)}`);
   S.call(w.root, "event", cx => m.nav.go("app/ui", null, cx));
   await w.frame();
-  await w.key("h");
+  await w.oldKey("h");
   assert(m.nav.folder === "app" && m.sel === "dir:app/ui", `h from app/ui: app, app/ui picked (${m.nav.folder}, ${m.sel})`);
   noErrors(w);
 }
@@ -4652,9 +4652,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   const m = w.monitor();
   S.call(w.root, "event", cx => m.nav.go("src", null, cx));
   await w.frame();
-  await w.key("j");
+  await w.oldKey("j");
   assert(m.sel && w.h.shared.get(`comet.place.${RIFT}`).sel === null, "(a pick alone waits for the copy's end)");
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
   await S.closeCopy(w.root);
   assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null }, "forgotten but the nesting (and the view), after the copy's end too");
@@ -4673,7 +4673,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(w.monitor().state === "ok" && !w.monitor().nav.opened, "(open failed; the pictures came all the same)");
   w.core.sleep.close = 9500;
   const n = w.core.calls.length;
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   for (let i = 0; i < 4; i++) { w.core.push({ ...FAM, seq: FAM.seq + 1 + i }); await S.advance(2000); await w.frame(); }
   assert(w.monitor().nav.closing && !w.core.calls.slice(n).some(c => c[0] === "open"), `nothing opened while closing: ${w.core.calls.slice(n).map(c => c[0])}`);
   noErrors(w);
@@ -4713,7 +4713,7 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   assert(m.kb.is_focused(), "comet.kb while it's the focused pane: the keyboard back");
   w.h.panes = w.h.panes.filter(p => p.pane !== "p1");
   w.h.ran.length = 0;
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(!w.h.ran.some(x => x.name === "pane.focus") && text(w.byId("hint-text")).startsWith("Click the terminal to type there"), text(w.byId("hint-text")));
   noErrors(w);
 }
@@ -4757,8 +4757,8 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   const w = await world({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
   w.h.commandLag = 180;
   w.h.ran.length = 0;
-  await w.key("|", { key_char: "|" });
-  await w.key("enter");
+  await w.oldKey("|", { key_char: "|" });
+  await w.oldKey("enter");
   await S.advance(400);
   await w.frame();
   assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus", "layout.switch"], "found, recorded, then the switch");
@@ -4771,8 +4771,8 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   // instead, since every pane shows the mark: the fix pass's check below.)
   const panes = [{ pane: "p40", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }, ...PANES()];
   const w = await world({ pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram" } });
-  await w.key("|", { key_char: "|" });
-  await w.key("enter");
+  await w.oldKey("|", { key_char: "|" });
+  await w.oldKey("enter");
   await S.advance(60);
   const token = w.h.ran.find(x => x.name === "pane.split").args.props.dock, made = w.h.splits.at(-1).pane;
   assert(made !== "p40" && w.h.shared.get("comet.panes")[token]?.pane === made, `the new pane recorded, not the older one: ${JSON.stringify(w.h.shared.get("comet.panes"))}`);
@@ -4848,7 +4848,7 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   await wheelAt(w, { x: 300, y: 300 }, { x: -40, y: -120 });
   assert(w.rendered.map(v => v.constructor.name).includes("TiesPart") && !w.rendered.map(v => v.constructor.name).includes("StripPart"), `a move redraws the strip's half alone: ${w.rendered.map(v => v.constructor.name)}`);
   check("moved");
-  await w.key("+", { key_char: "+" });
+  await w.oldKey("+", { key_char: "+" });
   check("zoomed");
   const sc2 = m.L.strip.circles.find(c => c.id === OUT);
   assert(sc2.x === sc.x && sc2.y === sc.y && Math.hypot(end(half())[0] - strip0[0], end(half())[1] - strip0[1]) <= 24 * U2, "the strip's end where it was (by its circle)");
@@ -4901,8 +4901,8 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   await w.frame();
   assert(!m.L.tied && !calls("strip-ties").length && !w.byId("map-ties"), `the ties gone with their processes (${calls("strip-ties").length} left on the strip)`);
   // Back at the space's folder: no strip, no ties.
-  await w.key("g", { key_char: "g" });
-  await w.key("s", { key_char: "s" });
+  await w.oldKey("g", { key_char: "g" });
+  await w.oldKey("s", { key_char: "s" });
   assert(!m.L.strip && !m.L.tied && !w.byId("map-ties") && w.byId("strip-ties-none") === null, "the space's folder: no ties");
   noErrors(w);
   pass("the strip's trails: a circle on the strip sits on its box, and its trail runs from the canvas's place at the zoom to the strip, the same curve over the canvas and over the strip, its map end following the view (moved and zoomed), its strip end staying, stopping short of its circle; a step back from the strip is a tie too; the newest 8 ties each a path, the older together; the round dots on the strip's boxes; under the circles");
@@ -4928,9 +4928,9 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   const D = deep(), SP = D.space.id;
   const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D] });
   const m = w.monitor();
-  while (m.nav.nestNow() < m.nav.nestMax()) await w.key(">", { key_char: ">" });
+  while (m.nav.nestNow() < m.nav.nestMax()) await w.oldKey(">", { key_char: ">" });
   assert(!w.byId("nest-more").handlers.on_click && w.byId("nest-fewer").handlers.on_click, `at the deepest (${m.nav.nestNow()}): › no click, ‹ one`);
-  while (m.nav.nestNow() > 1) await w.key("<", { key_char: "<" });
+  while (m.nav.nestNow() > 1) await w.oldKey("<", { key_char: "<" });
   assert(!w.byId("nest-fewer").handlers.on_click && w.byId("nest-more").handlers.on_click, "at 1: ‹ no click, › one");
   noErrors(w);
   pass("part M2's planted bugs: inside a folder the nesting counted from it, the small deep folds of a level opened together (not a big, a deleted or a too deep one), a level over the box budget left folded, a fold that turns out too big not asked for again; every folder on the way named; h up one level; the nesting kept as it changes; the place forgotten after q and the copy's end; comet.open's unseen counts; nothing opened while closing; the layout reopens a monitor closed elsewhere at most once in 10 s; a pane takes the keyboard neither as it starts nor on comet.kb while the terminal is focused; Esc with its terminal gone says so; a pane's Inspector goes with the folder shown; a closed pane's entry dropped as its copy ends; a pane's strip narrower; docking waits for a busy Herdr and records the new pane, not an older one; the folder budget folds the folder with the most folders first; after a change's call the loop waits with --after again; a sensitive file alone on the strip, a circle in a folded folder there, no trail across; a pane's path clear of Herdr's grip; the control's ends do nothing");
@@ -4983,7 +4983,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w.click(`file:${F}`);
   clean("the Inspector for the file");
   w.h.ran.length = 0;
-  await w.key("enter");
+  await w.oldKey("enter");
   const tab = w.h.ran.find(x => x.name === "tab.new")?.args;
   assert(tab, "Enter opened the file");
   assert.equal(tab.argv.at(-1), `${FAM.space.folder}/${F}`, "tab.new's argument list ends with the raw path, as one argument");
@@ -5007,7 +5007,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(cv.fitted && zs.some(z => Math.abs(z - cv.v.z) > 1e-6), `the canvas refitted the bigger maps (zoom ${zs.join(", ")} -> ${cv.v.z})`);
   assert.deepEqual(writes, [], "fitted: nothing written while the owner hasn't touched the view");
   assert.equal(w.h.shared.get(key) ?? null, null, "(nothing kept: it comes back as Fit)");
-  await w.key("+", { key_char: "+" });
+  await w.oldKey("+", { key_char: "+" });
   await w.frame(700);
   assert.equal(writes.length, 1, `a zoom settled: written once (${JSON.stringify(writes)})`);
   assert.deepEqual(writes[0][1], { x: Math.round(cv.v.x * 100) / 100, y: Math.round(cv.v.y * 100) / 100, z: Math.round(cv.v.z * 10000) / 10000 });
@@ -5017,7 +5017,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await grow(24);
   await grow(28);
   assert.equal(writes.length, 2, "bigger pictures after a zoom: the view stays, nothing written");
-  await w.key("0", { key_char: "0" });
+  await w.oldKey("0", { key_char: "0" });
   await w.frame(700);
   assert(cv.fitted && writes.length === 3 && writes[2][1] === null, `Fit: the kept view let go once, so Fit comes back (${JSON.stringify(writes.slice(2))})`);
   await grow(32);
@@ -5032,16 +5032,16 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const w = await world({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
   w.h.commandLag = 180;
   w.h.ran.length = 0;
-  await w.key("|", { key_char: "|" });
-  await w.key("enter");
+  await w.oldKey("|", { key_char: "|" });
+  await w.oldKey("enter");
   await S.advance(60);
   assert(w.monitor().nav.docking, "the dock waits for its pane");
-  await w.key("q");
+  await w.oldKey("q");
   assert(!w.h.ran.some(x => x.name === "layout.switch") && text(w.byId("hint-text")).startsWith("Putting the monitor beside your terminal: back in a moment"), `q waits: ${text(w.byId("hint-text"))}`);
   await w.click("top-back");
   assert(!w.h.ran.some(x => x.name === "layout.switch"), "← RAM waits too");
   const calls = w.core.calls.length;
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   assert(!w.core.calls.slice(calls).some(c => c[0] === "close") && text(w.byId("hint-text")).includes("Q closes it once its pane is there"), `Q waits: ${text(w.byId("hint-text"))}`);
   await S.advance(400);
   await w.frame();
@@ -5098,16 +5098,16 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w.hover("nest-eye");
   assert(text(w.byId("hint-text")).startsWith("Folders git ignores and .git: left out of the nesting, which goes up to 4 levels here") && text(w.byId("comet-hint")).endsWith("click  count them in  ."), `its hint names .: ${text(w.byId("comet-hint"))}`);
   await w.hover("nest-eye", false);
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   await w.frame();
   assert(m.nav.nestNow() === 4 && asked().includes("src/x/y/deep"), `off, 4 levels: the deep fold opens (${asked()})`);
   for (const p of ["src/x/y/out", "src/x/y/big", "build", ".git", "target"]) assert(!asked().includes(p), `off: ${p} stays shut (${asked()})`);
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   assert(m.nav.nestNow() === 4 && text(w.byId("hint-text")).startsWith("4 levels of boxes: as deep as the folders in rift go"), "off: > stops at space.depth");
   assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4 }], "the nesting written as it changed (no eye while off)");
   // On, with `.`: up to space.depth_all; the ignored and git folds open, not the big ones.
   writes.length = 0;
-  const r = await w.key(".", { key_char: "." });
+  const r = await w.oldKey(".", { key_char: "." });
   await w.frame();
   assert(r.stopped && m.nav.all === true && m.nav.nestMax() === 5, `on: up to space.depth_all (${m.nav.nestMax()})`);
   for (const p of ["src/x/y/deep", "src/x/y/out", "build", ".git"]) assert(asked().includes(p), `on: ${p} opens (${asked()})`);
@@ -5115,9 +5115,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(opv(icon(), "text_color") === w.mod.look.FG && opv(eye(), "border_color") !== w.mod.look.FRAME_STROKE, "lit while on");
   assert(text(w.byId("hint-text")).startsWith("Folders git ignores and .git now count in the nesting"), text(w.byId("hint-text")));
   assert.deepEqual(writes, [{ folder: "", sel: null, nest: 4, all: true }], "written once, with the nesting");
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   assert(m.nav.nestNow() === 5, "on: > goes to space.depth_all");
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   assert(m.nav.nestNow() === 5, "and no further");
   // Pictures that change nothing write nothing.
   writes.length = 0;
@@ -5135,7 +5135,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const look = w.mod.look, cv = m.canvas, nw = w.mod.draw.nestWidths(m.nav.nestNow())[cv.corners().nest];
   assert(cv.covered({ x: look.NEST_IN + nw + w.mod.draw.EYE_GAP + 6, y: cv.h - look.NEST_IN - 6 }), "the eye's spot is over the canvas");
   // Kept per space: a new copy starts with the eye on when the place says so.
-  await w.key(".", { key_char: "." });
+  await w.oldKey(".", { key_char: "." });
   const w2 = await world({ pics: [{ ...E, seq: 80 }], shared: { [key]: { folder: "", sel: null, nest: 4, all: true } } });
   assert(w2.monitor().nav.all === true, "a new copy: the eye as kept");
   noErrors(w2);
@@ -5160,16 +5160,16 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w.frame();
   await w.frame();
   assert.deepEqual(w.core.unfolds.at(-1), ["Projects", "notes"], "1 level: the home's folders, not Desktop nor .git");
-  await w.key(">", { key_char: ">" });
+  await w.oldKey(">", { key_char: ">" });
   await w.frame();
   assert(m.nav.nestNow() === 2 && w.core.unfolds.at(-1).includes("Projects/comet"), "> opens a level more, as before");
-  await w.key(".", { key_char: "." });
+  await w.oldKey(".", { key_char: "." });
   await w.frame();
   assert(w.core.unfolds.at(-1).includes(".git") && !w.core.unfolds.at(-1).includes("Desktop"), `the eye on: .git too, Desktop never (${w.core.unfolds.at(-1)})`);
   const old = await world({ pics: [{ ...FAM, files: [...FAM.files, { path: ".git", folder: true, folded: true, count: 8, cells: [] }, { path: "src/q", folder: true }, { path: "src/q/r", folder: true }, { path: "src/q/r/s", folder: true, folded: true, count: 4, cells: [] }].sort((a, b) => a.path < b.path ? -1 : 1) }] });
-  await old.key(">", { key_char: ">" });
+  await old.oldKey(">", { key_char: ">" });
   const om = old.monitor(), was = [om.nav.nestNow(), om.nav.nestMax()];
-  await old.key(".", { key_char: "." });
+  await old.oldKey(".", { key_char: "." });
   await old.frame();
   // (No depth_all: the eye changes neither the nesting nor its limit here, and is lit all the same.)
   const lit = old.byId("nest-eye").kidsResolved.find(k => typeof k !== "string");
@@ -5326,7 +5326,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const w = await world({ pics: [P], claim: false });
   await w.frame();
   await w.click("dir:src");
-  await w.key("l");
+  await w.oldKey("l");
   let t = await w.frame();
   const m = w.monitor(), S0 = m.L.strip;
   if (S0) {
@@ -5530,7 +5530,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const w = await world({ pics: [FAM] });
   await w.frame();
   const m = w.monitor();
-  await w.key("e", { key_char: "e" });
+  await w.oldKey("e", { key_char: "e" });
   assert(m.filters.menu && !m.menu, "e opens the kind chips' menu");
   await w.click("top-chip");
   await w.frame();
@@ -5578,66 +5578,66 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   // { }: from all, one fewer than are drawn; down to 1; } up to 20, then all.
   const drawn = m.L.circles.filter(c => !c.dim).length;
   assert(drawn >= 3, `the scene draws several comets (${drawn})`);
-  await w.key("{", { key_char: "{" });
+  await w.oldKey("{", { key_char: "{" });
   assert.equal(F.count, drawn - 1, "{ from all: one fewer than are drawn");
   assert.equal(place().count, drawn - 1, "kept as count");
   assert(F.last.procs.size <= drawn, `the count, and cat for its alert (${F.last.procs.size})`);
-  for (let i = 0; i < 25; i++) await w.key("{", { key_char: "{" });
+  for (let i = 0; i < 25; i++) await w.oldKey("{", { key_char: "{" });
   assert.equal(F.count, 1, "down to 1");
   assert.equal(say(), "1 comet: the fewest");
-  for (let i = 0; i < 19; i++) await w.key("}", { key_char: "}" });
+  for (let i = 0; i < 19; i++) await w.oldKey("}", { key_char: "}" });
   assert.equal(F.count, 20, "} up to 20");
-  await w.key("}", { key_char: "}" });
+  await w.oldKey("}", { key_char: "}" });
   assert.equal(F.count, null, "then all");
   assert(!("count" in place()), "all: count left out of the place");
-  await w.key("}", { key_char: "}" });
+  await w.oldKey("}", { key_char: "}" });
   assert.equal(say(), "Every comet shows: the most");
   // f: typing goes to the search bar (j too); Esc leaves it keeping the filter; Esc again clears it.
   const sel0 = m.sel;
-  await w.key("f", { key_char: "f" });
+  await w.oldKey("f", { key_char: "f" });
   assert.equal(F.typing, true, "f puts the cursor in the search bar");
-  for (const ch of "cargj") await w.key(ch, { key_char: ch });
-  await w.key("backspace");
-  await w.key("o", { key_char: "o" });
+  for (const ch of "cargj") await w.oldKey(ch, { key_char: ch });
+  await w.oldKey("backspace");
+  await w.oldKey("o", { key_char: "o" });
   assert.deepEqual([F.find, F.good, m.sel], ["cargo", "cargo", sel0], "typed into the bar (j, k and the rest don't move the pick)");
   assert(!("find" in place()), "not written at each key (each write redraws every mod)");
   const shownNames = () => [...F.last.procs].map(id => CAT.procs.find(p => p.id === id).name).sort();
   assert(shownNames().includes("cargo") && !shownNames().includes("nvim") && !shownNames().includes("git"), `cargo's comets: ${shownNames()}`);
   assert(shownNames().includes("cat"), "cat for its alert");
-  await w.key("(", { key_char: "(" });
+  await w.oldKey("(", { key_char: "(" });
   assert.deepEqual([F.find, F.good, F.bad()], ["cargo(", "cargo", true], "an invalid pattern keeps the last good filter");
   assert(shownNames().includes("cargo") && !shownNames().includes("nvim"), "(still cargo's)");
-  await w.key("backspace");
-  await w.key("escape");
+  await w.oldKey("backspace");
+  await w.oldKey("escape");
   assert.deepEqual([F.typing, F.find], [false, "cargo"], "Esc leaves the bar, the filter kept");
   assert.equal(place().find, "cargo", "kept in the place as the bar is left");
-  await w.key("escape");
+  await w.oldKey("escape");
   assert.deepEqual([F.find, F.good], ["", ""], "Esc again clears it");
   assert(!("find" in place()), "and the place forgets it");
   assert.equal(F.last === null || F.last.matches === null, true, "no search: no match count");
   // e: the kinds as a menu: j k, Enter alone (again: all), Space adds or removes, Esc.
-  await w.key("e", { key_char: "e" });
+  await w.oldKey("e", { key_char: "e" });
   assert.deepEqual(F.menu, { at: 0 }, "e opens the menu on read");
-  await w.key("j", { key_char: "j" });
-  await w.key("enter");
+  await w.oldKey("j", { key_char: "j" });
+  await w.oldKey("enter");
   assert.deepEqual([F.menu, F.kinds, place().kinds], [null, ["write"], ["write"]], "Enter: written alone, the menu closed, kept");
-  await w.key("e", { key_char: "e" });
-  await w.key("space", { key_char: " " });
+  await w.oldKey("e", { key_char: "e" });
+  await w.oldKey("space", { key_char: " " });
   assert.deepEqual(F.kinds, ["read", "write"], "Space adds read");
-  await w.key("k", { key_char: "k" });
-  await w.key("space", { key_char: " " });
+  await w.oldKey("k", { key_char: "k" });
+  await w.oldKey("space", { key_char: " " });
   assert.deepEqual(F.kinds, ["read", "write", "gone"], "k wraps to deleted; Space adds it");
-  await w.key("k", { key_char: "k" });
-  await w.key("space", { key_char: " " });
+  await w.oldKey("k", { key_char: "k" });
+  await w.oldKey("space", { key_char: " " });
   assert.equal(F.kinds, null, "all four: every kind (left out of the place)");
   assert(!("kinds" in place()));
-  await w.key("escape");
+  await w.oldKey("escape");
   assert.equal(F.menu, null, "Esc closes the menu");
-  await w.key("e", { key_char: "e" });
-  await w.key("enter");
+  await w.oldKey("e", { key_char: "e" });
+  await w.oldKey("enter");
   assert.deepEqual(F.kinds, ["read"], "read alone");
-  await w.key("e", { key_char: "e" });
-  await w.key("enter");
+  await w.oldKey("e", { key_char: "e" });
+  await w.oldKey("enter");
   assert.equal(F.kinds, null, "read alone again: all");
   noErrors(w);
 }
@@ -5812,7 +5812,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w2.frame();
   const F2 = w2.monitor().filters;
   assert.deepEqual([F2.find, F2.good, F2.bad(), F2.last?.matches ?? null], ["(cargo)\\1", "", true, null], "a refused one: kept as text, no filter");
-  await w2.key("f", { key_char: "f" });
+  await w2.oldKey("f", { key_char: "f" });
   assert.equal(text(w2.byId("hint-text")), "Not a pattern yet: (cargo)\\1 \u00b7 comet's search has no backreferences \u00b7 the map keeps the last good one", "the hint bar says why");
   noErrors(w); noErrors(w2);
   pass("the search bar's matcher for a pattern kept in comet.place: one that backtracks in JS's own on a 2,000-character command line, restored and matched at once; a refused one kept as text with no filter, the hint bar saying why");
@@ -5918,13 +5918,13 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const w = await world({ pics: [P], whole: false });
   await w.frame();
   const m = w.monitor(), F = m.filters, RED = w.mod.look.RED, place = () => w.h.shared.get(`comet.place.${RIFT}`) ?? {};
-  await w.key("f", { key_char: "f" });
-  for (const ch of GOOD) await w.key(ch, { key_char: ch });
+  await w.oldKey("f", { key_char: "f" });
+  for (const ch of GOOD) await w.oldKey(ch, { key_char: ch });
   for (let k = 0; k < 10 && F.going; k++) await w.frame(w.mod.filter.GO_ON_MS);
   const M0 = F.last.matches;
   assert.deepEqual([F.good, F.bad(), M0 > 0, F.last.procs.has("998@1")], [GOOD, false, true, true], `${GOOD}: good, ${M0} match`);
   const t0 = performance.now();
-  await w.key("$", { key_char: "$" });
+  await w.oldKey("$", { key_char: "$" });
   const took = performance.now() - t0;
   // (RX3) The cat scene's texts first, then the long line: unfinished, then refused a tick later by the long line alone.
   for (let k = 0; k < 10 && F.going; k++) await w.frame(w.mod.filter.GO_ON_MS);
@@ -5932,7 +5932,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.equal(opv(w.byId("top-find"), "border_color"), RED, "the bar red");
   assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW} \u00b7 ${X.TOO_SLOW} \u00b7 the map keeps the last good one (${GOOD})`, "the hint line says why");
   assert(took < 500, `(the keystroke in ${took.toFixed(0)} ms)`);
-  await w.key("escape");
+  await w.oldKey("escape");
   assert.equal(place().find, GOOD, "Esc keeps the last good one, not the refused one");
   w.core.push({ ...P, seq: (P.seq ?? 1) + 1 });
   await w.frame(); await w.frame(10);
@@ -5962,7 +5962,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w2.frame(); await w2.frame(10);
   const F2 = w2.monitor().filters;
   assert.deepEqual([F2.find, F2.good, F2.bad(), F2.last?.matches ?? null], [SLOW, "", true, null], "a kept one too slow: no search, kept as text");
-  await w2.key("f", { key_char: "f" });
+  await w2.oldKey("f", { key_char: "f" });
   assert.equal(text(w2.byId("hint-text")), `Too slow: ${SLOW} \u00b7 ${X.TOO_SLOW} \u00b7 the map shows every process`, "its hint");
   noErrors(w); noErrors(w2);
   pass(`the matcher's work bounded (RX2): over the cap (${X.MAX_STATES} states) refused at once; one set per class node; any case on big classes as JS's (the review's 56 and the odd members); the review's fuzz shapes, seeds 7 and 20261211 (${fuzzed} answers, as JS's); the usual patterns on the rustc scene (${JSON.stringify(usual)}); just under the cap on 4,000 characters (${JSON.stringify(hard)}); past the budget (${X.BUDGET}) refused as too slow, the last good one in use and kept, the refused one never, a kept one too slow at the start leaving no search`);
@@ -6034,13 +6034,13 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     const w = await world({ pics: [BUSY], whole: false });
     await w.frame();
     const m = w.monitor(), F = m.filters;
-    await w.key("f", { key_char: "f" });
+    await w.oldKey("f", { key_char: "f" });
     const tick = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
-    for (const ch of p.slice(0, -1)) await w.key(ch, { key_char: ch });
+    for (const ch of p.slice(0, -1)) await w.oldKey(ch, { key_char: ch });
     assert(tick() <= 1, `typed fast: one timer at most (${tick()})`);
     for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
     const prev = F.last;
-    await w.key(p.slice(-1), { key_char: p.slice(-1) });
+    await w.oldKey(p.slice(-1), { key_char: p.slice(-1) });
     // ((Merge 6, review 5) The set kept is made from this picture, with the processes the set before matched: the same
     // comets here, the picture being the same.)
     const ids = s => JSON.stringify([...(s?.procs ?? [])].sort());
@@ -6048,7 +6048,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${p}\u2026 \u00b7 esc or \u23ce leaves the bar, the search kept`, "the hint line says so");
     assert(!w.byId("top-find-count"), "no count yet");
     // (Out of the bar, the search kept: the hint line says it all the same.)
-    await w.key("escape");
+    await w.oldKey("escape");
     assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${p}\u2026`, "the hint line out of the bar");
     let n = 0, writes = 0;
     const set0 = w.h.shared.set.bind(w.h.shared);
@@ -6061,10 +6061,10 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     assert.equal(text(w.byId("top-find-count")), String(want), "the count then");
     ticks[p] = n;
     // Typing on while it goes on: the next pattern's pass takes over, and nothing is left once it's done.
-    await w.key("f", { key_char: "f" });
-    await w.key("backspace"); await w.key("backspace");
+    await w.oldKey("f", { key_char: "f" });
+    await w.oldKey("backspace"); await w.oldKey("backspace");
     assert(tick() <= 1, "one timer at most");
-    await w.key("escape"); await w.key("escape");
+    await w.oldKey("escape"); await w.oldKey("escape");
     for (let k = 0; k < 5; k++) await w.frame(FL.GO_ON_MS);
     assert.deepEqual([F.going, tick(), F.good], [null, 0, ""], "cleared: no timer left");
     noErrors(w);
@@ -6088,12 +6088,12 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     const w = await world({ pics: [BUSY], whole: false });
     await w.frame();
     const m = w.monitor(), F = m.filters, tick = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
-    await w.key("f", { key_char: "f" });
-    for (const ch of p.slice(0, -1)) await w.key(ch, { key_char: ch });
+    await w.oldKey("f", { key_char: "f" });
+    for (const ch of p.slice(0, -1)) await w.oldKey(ch, { key_char: ch });
     for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
     const off = m.offScreen;
     m.offScreen = () => true;
-    await w.key(p.slice(-1), { key_char: p.slice(-1) });
+    await w.oldKey(p.slice(-1), { key_char: p.slice(-1) });
     for (let k = 0; k < 4; k++) await w.frame(FL.GO_ON_MS);
     assert.deepEqual([F.going?.find, tick()], [p, 0], "off screen: unfinished, no timer");
     m.offScreen = off;
@@ -6177,9 +6177,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     const w = await world({ pics: [CAT], whole: false });
     await w.frame();
     const m = w.monitor(), F = m.filters, P2 = JSON.parse(JSON.stringify(CAT)), pr = JSON.parse(JSON.stringify(P2.procs[0]));
-    await w.key("f", { key_char: "f" });
-    for (const ch of A) await w.key(ch, { key_char: ch });
-    await w.key("escape");
+    await w.oldKey("f", { key_char: "f" });
+    for (const ch of A) await w.oldKey(ch, { key_char: ch });
+    await w.oldKey("escape");
     for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
     assert.deepEqual([F.good, F.going, V.pattern(A).slow ?? false], [A, null, false], "A in use");
     P2.procs.push({ ...pr, id: "996@1", pid: 996, name: "gen", argv: ["gen", RND], parent: null });
@@ -6204,31 +6204,31 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(!w.byId("top-find-count"), "no count without a search");
   await w.click("top-find");
   assert(F.typing, "a click on the search bar puts the cursor there");
-  for (const ch of "cargo") await w.key(ch, { key_char: ch });
+  for (const ch of "cargo") await w.oldKey(ch, { key_char: ch });
   assert.equal(text(w.byId("top-find-text")), "cargo\u258f", "what's typed, the cursor after it");
   assert.equal(text(w.byId("top-find-count")), String(F.last.matches), "how many processes match");
   assert(F.last.matches >= 2, `cargo matches several (${F.last.matches})`);
   assert(text(w.byId("hint-text")).startsWith("Searching names and command lines"), text(w.byId("hint-text")));
-  await w.key("[", { key_char: "[" });
+  await w.oldKey("[", { key_char: "[" });
   assert.equal(opv(find(), "border_color"), RED, "red while the pattern is invalid");
   assert(!w.byId("top-find-count"), "no count for an invalid pattern");
   assert(text(w.byId("hint-text")).startsWith("Not a pattern yet: cargo["), text(w.byId("hint-text")));
-  await w.key("backspace");
+  await w.oldKey("backspace");
   assert.notEqual(opv(find(), "border_color"), RED, "good again");
-  await w.key("escape");
-  await w.key("escape");
+  await w.oldKey("escape");
+  await w.oldKey("escape");
   // (Drawn by A1's look (the merge): where the shown comets came from, a dim head at DIM_HEAD without glow, tail or
   // launch arc; a comet's own files, a "+N" chip in its name pill.)
-  await w.key("f", { key_char: "f" });
-  for (const ch of "^rustc$") await w.key(ch, { key_char: ch });
-  await w.key("escape");
+  await w.oldKey("f", { key_char: "f" });
+  for (const ch of "^rustc$") await w.oldKey(ch, { key_char: ch });
+  await w.oldKey("escape");
   const CMd = w.mod.comets, td = w.tree(), coreOp = c => opv(w.byId(`core:${c.id}`, td), "opacity");
   const dimC = m.L.circles.find(c => c.dim && c.pr.name === "cargo"), ownC = m.L.circles.find(c => c.own);
   assert(dimC && near(coreOp(dimC), CMd.DIM_HEAD * (dimC.running ? 1 : 0.4), 1e-9) && !dimC.tail && !dimC.arc, `cargo, where rustc came from: a dim head without tail or arc (${m.L.circles.map(c => c.pr.name + (c.dim ? " dim" : "") + " " + coreOp(c))})`);
   assert(!td.all.some(n => has(n, "rounded_full") && w.ancestors(n, td).includes(w.byId(dimC.id, td)) && String(opv(n, "bg") ?? "").startsWith(dimC.color) && opv(n, "bg") !== dimC.color), "no glow on a dim head");
   assert(m.L.circles.filter(c => !c.dim).every(c => near(coreOp(c), c.running ? 1 : 0.4, 1e-9)), "the shown ones not dimmed so");
   assert(ownC && text(w.byId(`own:${ownC.id}`, td)) === `+${ownC.own.count}` && w.ancestors(w.byId(`own:${ownC.id}`, td), td).includes(w.byId(`tag:${ownC.id}`, td)), `${ownC?.pr.name}: its own files' count, +${ownC?.own.count}, in its name pill`);
-  await w.key("escape");
+  await w.oldKey("escape");
   // The kind chips: the boxes' icons; a click shows that kind alone, again all; ⌘-click adds or removes.
   const icons = ["read", "write", "new", "gone"].map(k => opv(svgOf(w.byId(`top-kind:${k}`)), "src"));
   assert.deepEqual(icons, ["mods/comet/icons/eye.svg", "mods/comet/icons/pencil.svg", "mods/comet/icons/plus.svg", "mods/comet/icons/close.svg"], "eye, pencil, plus, ✕");
@@ -6245,12 +6245,12 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(text(w.byId("hint-text")).startsWith("Only new files") && text(w.byId("comet-hint")).includes("click  new files only"), text(w.byId("comet-hint")));
   await w.hover("top-kind:new", false);
   // e's menu: under the chips (where the bar says they end), its row lit where j and k are.
-  await w.key("e", { key_char: "e" });
+  await w.oldKey("e", { key_char: "e" });
   t = w.tree();
   const menu = w.byId("kind-menu", t);
   assert(menu && has(menu, "absolute") && near(opv(menu, "right"), m.chipsRight) && opv(menu, "top") > 0, "the menu under the chips");
   assert.deepEqual(menu.kidsResolved.map(k => S.idOf(k)), ["kind-menu:read", "kind-menu:write", "kind-menu:new", "kind-menu:gone"]);
-  await w.key("j", { key_char: "j" });
+  await w.oldKey("j", { key_char: "j" });
   assert.equal(opv(w.byId("kind-menu:write"), "bg"), w.mod.look.RAISED, "j lights the next row");
   await w.click("kind-menu:new");
   assert.deepEqual([F.kinds, F.menu, w.byId("kind-menu")], [["new"], null, null], "a click on a row: that kind alone, the menu closed");
@@ -6292,7 +6292,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const w = await world({ pics: [CAT] });
   await w.frame();
   const open = async () => {
-    await w.key(",", { key_char: "," });
+    await w.oldKey(",", { key_char: "," });
     const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
     w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
     const W = { win, t: null };
@@ -6354,7 +6354,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   await w.frame();
   const m = w.monitor(), L0 = m.L;
   assert(L0.circles.some(c => c.own) && !L0.oboxes.some(b => b.path === "~/.cargo/registry"), "own on (no comet.try): cargo's ~/.cargo folded");
-  await w.key(",", { key_char: "," });
+  await w.oldKey(",", { key_char: "," });
   const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
   w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
   let t;
@@ -6397,7 +6397,7 @@ const CONTROL = /[\x00-\x1f\x7f]/;
 // ---- part P: presets (contract.md Dec 10 ~04:50) -------------------------------------------------------------
 // The settings window as another copy of the mod (as above), drawn again once its answers are in.
 async function settingsWin(w, overlay = "ov1") {
-  await w.key(",", { key_char: "," });
+  await w.oldKey(",", { key_char: "," });
   const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
   w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
   const W = { win, t: null };
@@ -6823,7 +6823,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   // A click picks the comet; Esc goes back to the list.
   await w.click(`insp-proc:${cargo.id}`);
   assert(m.sel === `circle:${cargo.id}` && text(w.byId("comet-inspector")).startsWith("cargo"), "a click picks it: its details");
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(m.sel === null && rows().length === onScreen.length, "Esc: back to the list");
   void lit;
   noErrors(w);
@@ -6836,13 +6836,13 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   assert(p.byId("comet-insp") && p.ids(x => x.startsWith("insp-proc:")).length > 0, "its button: the pane's Inspector over the map, the list in it");
   await p.click(`insp-proc:${cargo.id}`);
   assert(pm.sel === `circle:${cargo.id}` && p.byId("comet-insp"), "a row picked");
-  await p.key("escape");
+  await p.oldKey("escape");
   assert(pm.sel === null && p.byId("comet-insp") && p.byId(`insp-proc:${cargo.id}`), "Esc: back to the list, the Inspector stays");
   // ((IG1) Esc never hides it.)
-  await p.key("escape");
+  await p.oldKey("escape");
   assert(p.byId("comet-insp"), "Esc again: it stays");
   await p.click(`core:${cargo.id}`);
-  await p.key("escape");
+  await p.oldKey("escape");
   assert(p.byId("comet-insp") && pm.sel === null, "a pick on the map: Esc clears it, the Inspector stays");
   noErrors(p);
   pass("(A2b) the Inspector's comet list: nothing picked, a row for each comet on screen as a family tree (each under the nearest one it came from on screen: kiro, cargo, rustc indented; running first, then by start), each with its hue dot, its name and count, how long it has run, the kind's icon of its touch and its file; a row under the pointer lights its family on the map; a click picks it, Esc goes back to the list (in a pane too, the Inspector staying; a pick on the map: Esc hides it first, as before)");
@@ -6917,7 +6917,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   const cargo = FAM.procs.find(p => p.name === "cargo");
   await w.click(`insp-proc:${cargo.id}`);
   assert(!m.linesDrawn && !w.byId("insp-lines"), "a comet picked: its details, no lines");
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(m.linesDrawn && w.byId("insp-lines"), "back to the list: the lines again");
   S.setShared("comet.try", { lines: false });
   await w.frame(50); await w.frame(50);
@@ -6925,7 +6925,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   S.setShared("comet.try", {});
   await w.frame(50); await w.frame(50);
   assert(m.linesDrawn, "a missing key: on");
-  await w.key("i", { key_char: "i" });
+  await w.oldKey("i", { key_char: "i" });
   await w.frame();
   assert(m.linesDrawn && w.byId("insp-lines"), "((IG1) i: nothing, the lines stay: it never hides)");
   noErrors(w);
@@ -7091,7 +7091,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   const put = (id, fx, fy, z = cv.v.z) => { const c = cOf(id); return setView(w, { x: c.x - fx * W() / z, y: c.y - fy * cv.h / z, z }); };
   const springs = () => (w.byId("map-world")?.ops ?? []).filter(o => o[0] === "spring").map(o => [o[1], o[2]]);
   const lit = () => JSON.stringify(w.byId("top-follow")?.ops.find(o => o[0] === "bg"));
-  const F = () => w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  const F = () => w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   const CARGO = idOf("cargo"), RUSTC = idOf("rustc");
   assert(CARGO && RUSTC && cOf(CARGO).running && !cOf(CARGO).dim, "(the picture: cargo and rustc running comets)");
   assert.equal(V.ranked(m.L.circles.filter(c => c.running && !c.dim).map(c => c.pr), "busiest")[0].id, CARGO, "(cargo the busiest)");
@@ -7143,14 +7143,14 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   assert(cv.v.x !== v0.x || cv.v.y !== v0.y, `zoomed in (${zIn.toFixed(2)}): the travel leaves the middle, the view moves`);
   assert(mid(cOf(CARGO)) && cv.v.z === zIn, "and puts cargo back in the middle, at that zoom");
   await push();
-  await w.key("0");
+  await w.oldKey("0");
   await w.frame(600);
   // The picked comet wins; Esc: the busiest again.
   await put(RUSTC, 0.85, 0.15); await w.frame(600);
   // (Picked as a click picks it: rustc's head sits under cargo's in this picture.)
   S.call(w.root, "event", cx => m.select(`circle:${RUSTC}`, cx)); await w.frame(); await w.frame(700);
   assert(m.sel === `circle:${RUSTC}` && mid(cOf(RUSTC)), "a picked comet is the one followed");
-  await w.key("escape"); await w.key("escape");
+  await w.oldKey("escape"); await w.oldKey("escape");
   await put(CARGO, 0.9, 0.9); await w.frame(600);
   await push(); await w.frame(700);
   assert(!m.sel && mid(cOf(CARGO)), "no pick: the busiest again");
@@ -7172,7 +7172,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   await push();
   // Zooming keeps it: a pinch, ⌘ and the wheel, + - 0. No glide while it zooms, again once it settles.
   for (const zoom of [() => onCanvas(w, "on_pinch", { x: 300, y: 200 }, { delta: 0.2, touch_phase: "moved" }), () => wheelAt(w, { x: 300, y: 200 }, { x: 0, y: 80 }, { platform: true }),
-    () => w.key("="), () => w.key("-", { key: "-", key_char: "-" }), () => w.key("0")]) {
+    () => w.oldKey("="), () => w.oldKey("-", { key: "-", key_char: "-" }), () => w.oldKey("0")]) {
     await zoom();
     assert(cv.followOn, "a zoom keeps follow on");
   }
@@ -7209,7 +7209,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   await F();
   assert(!cv.followOn && text(w.byId("hint-text")).startsWith("Follow is off ("), "F again: off");
   // j k while following: a box's pick leaves the view to the follow (else the view would go to the box and back).
-  await F(); await w.key("escape"); await w.key("escape"); await w.frame(600);
+  await F(); await w.oldKey("escape"); await w.oldKey("escape"); await w.frame(600);
   assert(!m.sel && cv.aim, "(no pick: the busiest followed)");
   await put(cv.aim, 0.6, 0.4, 3); await w.frame(600); v0 = { ...cv.v };
   // ((FP1) What's in view: the free part beside the floating Inspector.)
@@ -7219,7 +7219,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   // (As j picks: select with reveal, main.js step.)
   S.call(w.root, "event", cx => m.select(far.id, cx, { reveal: true })); await w.frame();
   assert(m.sel === far.id && cv.v.x === v0.x && cv.v.y === v0.y, "j while following: the box is picked, the view stays on the comet");
-  await w.key("j");
+  await w.oldKey("j");
   assert(m.sel?.startsWith("file:") && cv.v.x === v0.x && cv.v.y === v0.y, "and j itself");
   noErrors(w);
   // Kept per space: a copy with follow kept starts following, its crosshair lit; a fitted view keeps {follow: true} alone.
@@ -7230,7 +7230,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
     const w3 = await world({ pics: [base], view: "fit" });
     await w3.frame(600);
     assert(!w3.monitor().canvas.followOn && w3.h.shared.get(VKEY) == null, "(fitted, off: nothing kept)");
-    await w3.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+    await w3.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
     await w3.frame(30);
     const kept = w3.h.shared.get(VKEY);
     assert(kept?.follow === true, `on: kept (${JSON.stringify(kept)})`);
@@ -7256,7 +7256,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   const put = (id, fx, fy, z = cv.v.z) => { const c = cOf(id); return setView(w, { x: c.x - fx * W() / z, y: c.y - fy * cv.h / z, z }); };
   const CARGO = idOf("cargo");
   const refollow = async () => { ev(cx => cv.setFollow(false, cx)); ev(cx => cv.setFollow(true, cx)); await w.frame(100); assert.equal(cv.aim, CARGO, "(following cargo, the busiest)"); };
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(100);
   assert(cv.followOn && cv.aim === CARGO, "(following cargo, the busiest)");
   // ((W1) The Inspector's lines while the view glides: comet moves the view itself, a step a frame, the layer and the
@@ -7288,7 +7288,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   ev(cx => { const c = cOf(CARGO); cv.set({ x: c.x - 0.9 * W(), y: c.y - 0.5 * cv.h, z: 1 }, cx, true); });
   await w.frame(600);
   const v2 = { ...cv.v };
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(100);
   const v3 = { ...cv.v }, line3 = lineOf();
   assert((v3.x !== v2.x || v3.y !== v2.y) && line3 && near(d(line3.e, head(v3)), edge, 0.5), `F: the first move draws the lines for it (${line3 && d(line3.e, head(v3)).toFixed(1)} px from cargo's head)`);
@@ -7376,19 +7376,19 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
   await setView(w, { ...cv.v, z: 2 }); await w.frame(600);
   const off = await run(12);
   assert.deepEqual(off.writes, [], `follow off, 12 pictures with cargo moving at 200%: no writes (${JSON.stringify(off.writes)})`);
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(600);
   assert.deepEqual(writes().at(-1), { z: 2, follow: true }, `F: follow kept with the zoom, not where the view is (${JSON.stringify(writes().at(-1))})`);
   const on = await run(12);
   assert(on.moves >= 6, `(following, the view moves with cargo: ${on.moves} of 12)`);
   assert.deepEqual(on.writes, [], `following, 12 pictures with cargo moving: no writes from the moves (${on.moves} moves, ${on.writes.length} writes: ${JSON.stringify(on.writes.slice(0, 2))})`);
   // The owner's zoom while following: its zoom kept once it settles; follow off: the whole view.
-  await w.key("="); await w.frame(600);
+  await w.oldKey("="); await w.frame(600);
   assert.deepEqual(writes().at(-1), { z: Math.round(cv.v.z * 10000) / 10000, follow: true }, `a zoom while following: the zoom kept (${JSON.stringify(writes().at(-1))})`);
   const n0 = writes().length;
   await run(4);
   assert.equal(writes().length, n0, "and the moves after it write nothing");
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(600);
   assert.deepEqual(writes().at(-1), { x: Math.round(cv.v.x * 100) / 100, y: Math.round(cv.v.y * 100) / 100, z: Math.round(cv.v.z * 10000) / 10000 }, `follow off: the whole view kept (${JSON.stringify(writes().at(-1))})`);
   noErrors(w);
@@ -7416,13 +7416,13 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   const state = () => ({ find: F.find, good: F.good, kinds: F.kinds, count: F.count, whole: F.whole, typing: F.typing, menu: F.menu });
   const shiftA = () => w.click("top-whole");
   // On rift: "cargo" searched, a comet fewer, then the kinds' menu opened.
-  await w.key("f", { key_char: "f" });
-  for (const ch of "cargo") await w.key(ch, { key_char: ch });
-  await w.key("escape");
-  await w.key("{", { key: "[", key_char: "{", modifiers: { shift: true } });
+  await w.oldKey("f", { key_char: "f" });
+  for (const ch of "cargo") await w.oldKey(ch, { key_char: ch });
+  await w.oldKey("escape");
+  await w.oldKey("{", { key: "[", key_char: "{", modifiers: { shift: true } });
   const riftF = F.place();
   assert(riftF.find === "cargo" && Number.isInteger(riftF.count) && !riftF.whole && !riftF.kinds, `rift's filters: ${JSON.stringify(riftF)}`);
-  await w.key("e", { key_char: "e" });
+  await w.oldKey("e", { key_char: "e" });
   assert(F.menu, "the kinds' menu open");
   // The mark moved to api (another copy, or RAM): api's own, nothing of rift's.
   S.setShared("comet.mark", { space: "sp2", at: 5 });
@@ -7441,8 +7441,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   const kept = w.h.shared.get("comet.place.sp2");
   assert(!("whole" in kept) && JSON.stringify(kept.kinds) === '["write"]' && !("find" in kept) && !("count" in kept) && w.h.shared.get("comet.dead") === "gray", `api's place after a change: ${JSON.stringify(kept)}`);
   // Typing in api's bar as the mark moves back: rift's own again, the typing ended.
-  await w.key("f", { key_char: "f" });
-  await w.key("x", { key_char: "x" });
+  await w.oldKey("f", { key_char: "f" });
+  await w.oldKey("x", { key_char: "x" });
   assert(F.typing && F.find === "x", "typing on api");
   S.setShared("comet.mark", { space: RIFT, at: 6 });
   await w.frame(); await w.frame(10);
@@ -7551,8 +7551,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   const m = w.monitor();
   assert(m.space?.id === "sp2" && m.nav.opened, "api marked, its monitor open");
   w.h.ran.length = 0;
-  await w.key("|", { key_char: "|" });
-  await w.key("enter");
+  await w.oldKey("|", { key_char: "|" });
+  await w.oldKey("enter");
   await S.advance(60);
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", "p50"], ["layout.switch", "ram"]], "the comet pane in that tab gets the keyboard: no pane.split");
   noErrors(w);
@@ -7572,7 +7572,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     if (refused) w.h.refuseRun = { "pane.close": "pane.close: refused" };
     w.h.ran.length = 0;
     const pw = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.panes").length;
-    await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+    await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
     await w.frame(10); await w.frame();
     if (!refused) {
       assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["p50"], "p50 closed; p60 left (closing it would close api)");
@@ -7588,7 +7588,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   const panes = [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
   const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" } };
   const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false, shared: { "comet.panes": rec } });
-  const Q = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }); await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } }); await w.frame(10); await w.frame(); };
+  const Q = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }); await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } }); await w.frame(10); await w.frame(); };
   await Q();
   const m = w.monitor();
   assert.equal(m.state, "lone", "it stays: its space's only pane");
@@ -7598,9 +7598,9 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await w.frame(); await w.frame(10); await w.frame(600);
   assert.equal(m.state, "lone", "(PS) another space marked: it stays as it said");
   w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await w.key("@", { key_char: "@" });
+  await w.oldKey("@", { key_char: "@" });
   m.menu.i = m.menu.items.findIndex(x => x.id === "sp2");
-  await w.key("enter");
+  await w.oldKey("enter");
   await w.frame(); await w.frame(10); await w.frame(600);
   assert(m.space?.id === "sp2" && m.state !== "lone" && m.state !== "closed" && !m.nav.done, `(PS) @ api: a monitor again (${m.state})`);
   await Q();
@@ -7616,7 +7616,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false, shared: { "comet.panes": rec } });
     if (refused) w.h.refuseRun = { "pane.close": "pane.close: refused" };
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-    await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+    await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
     await w.frame(10); await w.frame();
     assert.deepEqual(w.h.shared.get("comet.panes"), refused ? { tok1: { ...rec.tok1, closed: true } } : {}, refused ? "not closed: its record kept ((PS) closed)" : "closed: its record gone");
     assert.equal(Boolean((w.h.paneClosed ?? []).length), !refused);
@@ -7719,7 +7719,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert.deepEqual([F.find, F.good, F.bad(), F.bar().matches], [REFUSED, "", true, null], `rift: its refused text kept, no filter (${JSON.stringify([F.find, F.good, F.bar().matches])})`);
   assert(!F.last || FAM.procs.every(p => F.last.procs.has(p.id)), "rift: every comet (api's pattern left nothing behind)");
   assert.equal(opv(w.byId("top-find"), "border_color"), RED, "rift's bar red");
-  await w.key("f", { key_char: "f" });
+  await w.oldKey("f", { key_char: "f" });
   assert.equal(text(w.byId("hint-text")), `Not a pattern yet: ${REFUSED} \u00b7 comet's search has no backreferences \u00b7 the map keeps the last good one`, "the hint: rx.js's reason, no last good pattern of api's");
   await move("sp2", 9);
   look(B, "api after rift's refused one");
@@ -7842,8 +7842,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   };
   look(GOOD, "rift");
   // Too slow as it's typed: the bar red, the reason on the hint line, rift's last good one in use.
-  await w.key("f", { key_char: "f" });
-  await w.key("$", { key_char: "$" });
+  await w.oldKey("f", { key_char: "f" });
+  await w.oldKey("$", { key_char: "$" });
   // ((Merge 6) Its first pass unfinished, the map keeping GOOD's set; a tick later refused by the long line alone.)
   assert.deepEqual([F.going?.find, shown()], [SLOW1, want(GOOD)], "(rift: the first pass unfinished, GOOD's set kept meanwhile)");
   await ticked(w, F);
@@ -7855,9 +7855,9 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   look(B, "api");
   assert(!F.typing, "the typing ended with the move");
   assert.deepEqual([place(RID).find, place("sp2").find], [GOOD, B], "the places: rift's last good one (not the refused one), api's own");
-  await w.key("f", { key_char: "f" });
+  await w.oldKey("f", { key_char: "f" });
   assert(text(w.byId("hint-text")).startsWith("Searching names and command lines"), `api's hint: ${text(w.byId("hint-text"))}`);
-  await w.key("escape");
+  await w.oldKey("escape");
   // Back on rift: its own last good one, not red.
   await move(RID, 6);
   look(GOOD, "rift again");
@@ -7871,10 +7871,10 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   assert.deepEqual([F.find, F.good, F.bad(), V.pattern(SLOW2).slow, F.bar().matches, red()], [SLOW2, "", true, true, null, true], `rift after the move: too slow, no search (${JSON.stringify([F.find, F.good, F.bar().matches])})`);
   assert.deepEqual([shown(), drawn()], [ALL.filter(id => !alerted.has(id)), m.L.circles.filter(c => !c.dim && !alerted.has(c.pr?.id)).map(c => c.pr.id).sort()], "every comet, not api's pattern's");
   assert(drawn().includes("4700@1796731729000/kiro/bash/cargo"), "cargo drawn (api's pattern would hide it)");
-  await w.key("f", { key_char: "f" });
+  await w.oldKey("f", { key_char: "f" });
   assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW2} \u00b7 ${X.TOO_SLOW} \u00b7 the map shows every process`, "the hint: no search");
-  await w.key("escape");
-  await w.key("A", { key_char: "A" });
+  await w.oldKey("escape");
+  await w.oldKey("A", { key_char: "A" });
   assert.equal(place(RID).find, undefined, `a save keeps no refused text (${JSON.stringify(place(RID))})`);
   noErrors(w);
   // Follow and the comet count through a refusal: rift keeps one comet and follow; the refused pattern leaves both
@@ -7886,13 +7886,13 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   const drawn2 = () => m2.L.circles.filter(c => !c.dim && !alerted.has(c.pr?.id)).map(c => c.pr.id).sort();
   const CARGO = "4700@1796731729000/kiro/bash/cargo";
   assert.deepEqual([c2.followOn, nm(c2.aim), drawn2()], [true, CARGO, [CARGO]], `one comet, followed (${JSON.stringify([nm(c2.aim), drawn2()])})`);
-  await w2.key("f", { key_char: "f" });
-  await w2.key("$", { key_char: "$" });
+  await w2.oldKey("f", { key_char: "f" });
+  await w2.oldKey("$", { key_char: "$" });
   assert.deepEqual([F2.find, F2.good, F2.bad(), F2.count], [SLOW1, GOOD, true, 1], "refused, the last good one and the count kept");
   w2.core.push(series()); await w2.frame(); await w2.frame(600);
   assert.deepEqual([c2.followOn, nm(c2.aim), drawn2()], [true, CARGO, [CARGO]], `through the refusal: one comet, still followed (${JSON.stringify([nm(c2.aim), drawn2()])})`);
-  await w2.key("escape");
-  await w2.key("}", { key_char: "}" });
+  await w2.oldKey("escape");
+  await w2.oldKey("}", { key_char: "}" });
   w2.core.push(series()); await w2.frame(); await w2.frame(600);
   assert.deepEqual([F2.count, drawn2(), c2.followOn, nm(c2.aim), F2.bad()], [2, want(GOOD), true, CARGO, true], `} shows two, follow stays on cargo (${JSON.stringify([F2.count, drawn2(), nm(c2.aim)])})`);
   assert.deepEqual([w2.h.shared.get(`comet.place.${RID}`)?.find, w2.h.shared.get(`comet.place.${RID}`)?.count], [GOOD, 2], "kept: the last good one and the count");
@@ -7962,11 +7962,11 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     await w.resize(W, 900);
     assert(used() <= W + 1e-6 && text(w.byId("top-find-text")).endsWith(end), `${W} px, typing: nothing past the edge, the text's end (${used()}: ${JSON.stringify(text(w.byId("top-find-text")))})`);
   }
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(!F.typing && !w.byId("top-find-text") && text(w.byId("top-find-count")) === N, "Esc: the magnifier and count again, the search kept");
-  await w.key("f", { key_char: "f" });
+  await w.oldKey("f", { key_char: "f" });
   assert(F.typing && w.byId("top-find-text"), "f opens the field");
-  await w.key("escape");
+  await w.oldKey("escape");
   // Refused (rx.js has no backreferences) or too slow on these command lines: the magnifier red, no count; its words
   // on the hint line. ((Merge 7b) At 600 px the refused pattern is shortened in the middle so the words about the map
   // stay whole: with the last good one beside them, to its ellipsis.)
@@ -8142,7 +8142,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     assert.deepEqual([m.space?.id, F.good, F.going, timers(), m.pic], ["sp2", Q, null, 1, null], "moved: api's own pattern, rift's pass gone, the one timer still waiting");
     // (The old timer fires, then something is redrawn before api's first picture: no timer asked for by a pass that went.)
     await w.frame(FL.GO_ON_MS);
-    await w.key("i", { key_char: "i" });
+    await w.oldKey("i", { key_char: "i" });
     await w.frame(FL.GO_ON_MS);
     assert.deepEqual([F.going, timers()], [null, 0], "the old timer found nothing going: none left, none asked for");
     delete w.core.errors.next;
@@ -8294,7 +8294,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     assert(F.going?.find === P, `(still unfinished on the new picture: ${JSON.stringify(F.going)})`);
     assert.deepEqual([F.last.procs.has(CAT), F.last.boxes?.has(PATH) ?? null, m.L.circles.some(c => c.pr?.id === CAT), m.L.oboxes.some(b => b.path === PATH)], [true, true, true, true], "the alert's process and box in the set and drawn at once");
     assert.deepEqual([...F.last.procs].filter(id => id !== CAT).sort(), kept, "the kept set's comets, no new one before the pass is done");
-    await w.key("!", { key_char: "!" });
+    await w.oldKey("!", { key_char: "!" });
     assert.equal(m.sel, `out:${PATH}`, "! finds the alert's box");
     for (let k = 0; k < 20 && F.going; k++) await w.frame(FL.GO_ON_MS);
     assert(!F.going && F.last.procs.has(CAT) && F.last.procs.has("7179@1"), "done: the new lines too");
@@ -8422,7 +8422,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     // (The comets drawn the pattern matches: cat, with FAM's alert, shows always.)
     const drawn = () => m.L.circles.filter(c => !c.dim && ["cargo", "nvim"].includes(c.pr?.name)).map(c => c.pr.name).sort();
     assert.deepEqual([F.going?.find, F.count, drawn().length], [P, 1, 1], `(count 1, the pass unfinished: one comet drawn: ${drawn()})`);
-    await w.key("}", { key_char: "}" });
+    await w.oldKey("}", { key_char: "}" });
     assert.deepEqual([F.going?.find, F.count, drawn()], [P, 2, ["cargo", "nvim"]], "} pressed mid-pass: two comets drawn at once");
     said.kept = drawn().join(" and ");
     noErrors(w);
@@ -9321,7 +9321,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.all(2100); await w.all(10);
   assert(pd.monitor.space?.id === "spB" && pd.monitor.nav.opened, "(pD shows beta)");
   w.h.ran.length = 0;
-  await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+  await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.all(10); await w.all(10);
   assert.deepEqual(w.core.calls.slice(n0).filter(c => c[0] === "close"), [["close", "--space", "spC"], ["close", "--space", "spB"]], "Q: the marked space closed");
   assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["pB", "pB2"], "beta's panes closed by their ids; alpha's left, and delta's alone in its space");
@@ -9994,15 +9994,15 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   }
   assert.deepEqual([lit(), text(w.byId("life-value"))], [[4], "1s"], "a tick a second at first: its notch lit (slow on the left: stopped, 10, 5, 2, 1, 0.5, 0.25 s)");
   assert.equal(ticks(), undefined, "comet.ticks not written before any change");
-  await w.key("shift-9", { key: "9", key_char: "(", modifiers: { shift: true } });
+  await w.oldKey("shift-9", { key: "9", key_char: "(", modifiers: { shift: true } });
   assert.deepEqual([ticks(), lit(), text(w.byId("life-value"))], [{ tick_s: 2 }, [3], "2s"], "( slower: a tick every 2 s");
-  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
-  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
-  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
-  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  await w.oldKey("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  await w.oldKey("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  await w.oldKey("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  await w.oldKey("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
   assert.deepEqual([ticks().tick_s, lit(), text(w.byId("life-value"))], [0.25, [6], "\u00bcs"], ") faster, to 0.25 s");
   const n0 = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.ticks").length;
-  await w.key("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
+  await w.oldKey("shift-0", { key: "0", key_char: ")", modifiers: { shift: true } });
   assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.ticks").length, n0, "the fastest: nothing written");
   assert(text(w.byId("hint-text")).includes("the fastest"), "and said");
   await w.click("life-notch-0");
@@ -10292,7 +10292,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const step0 = cv.glideStep;
   assert(typeof step0 === "function", "the canvas steps a glide itself (glideStep)");
   cv.glideStep = function (cx) { calls++; return step0.call(this, cx); };
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(700);
   const CARGO = cargo().id;
   assert(cv.followOn && cv.aim === CARGO, "(following cargo)");
@@ -10377,7 +10377,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame(600);
   assert(calls === n1 && cv.v.x === vs.x && cv.v.y === vs.y, "and nothing more moves it");
   // Off screen: a glide jumps to its end, and no timer after.
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(700);
   put(0.9);
   await push();
@@ -10404,12 +10404,12 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame(600);
   await again();
   const vf = { ...cv.v };
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(16);
   assert(!cv.followOn && !cv.glide && cv.v.x === vf.x && cv.v.y === vf.y, "F, follow off: the glide stops where it is");
   await w.frame(600);
   assert(cv.v.x === vf.x && cv.v.y === vf.y, "(and stays)");
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(700);
   await again();
   m.closed = true;
@@ -10429,7 +10429,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...w.canvasEvent({ x: p0.x + 30, y: p0.y }) });
   w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} });
   await w.frame(600);
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(700);
   // A zoom while following doesn't glide: + zooms at once, a glide going on let go.
   put(0.9);
@@ -10437,7 +10437,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.frame(16); await w.frame(16);
   assert(cv.glide, "(gliding again)");
   const zb = cv.v.z;
-  await w.key("=");
+  await w.oldKey("=");
   assert(cv.followOn && cv.v.z > zb * 1.2 && !cv.glide && timers() === 0, `+ while following: zoomed at once (${zb} -> ${cv.v.z}), no glide`);
   await w.hover(`insp-proc:${CARGO}`, false);
   noErrors(w);
@@ -10956,7 +10956,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const timers = () => w.h.timers.filter(t => !t.cancelled && String(t.fn).includes("glideStep")).length;
   const gliding = async () => { put(0.9); await push(); await w.frame(16); await w.frame(16); assert(cv.glide, "(gliding)"); };
   const end = async () => { for (let i = 0; i < 80 && cv.glide; i++) await w.frame(16); };
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(700);
   assert(cv.followOn && cv.aim === cargo().id, "(following cargo)");
   // (W24) Mid-glide cargo moves a little (8 px on screen): it's still in the middle of where the view is going, so the
@@ -11218,7 +11218,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const put = fx => ev(cx => { const c = cargo(); cv.set({ x: c.x - (Fr().x + fx * Wd()) / cv.v.z, y: c.y - (Fr().y + 0.5 * Fr().h) / cv.v.z, z: cv.v.z }, cx, true); });
     const middle = () => { const c = cargo(), z = cv.v.z; return near((c.x - cv.v.x) * z, Fr().x + Wd() / 2, 0.5) && near((c.y - cv.v.y) * z, Fr().y + Fr().h / 2, 0.5); };
     const timers = () => w.h.timers.filter(t => !t.cancelled && String(t.fn).includes("glideStep")).length;
-    await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+    await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
     await w.frame(700);
     assert(cv.followOn && cv.aim === cargo().id, "(following cargo)");
     S.setShared("comet.slide", false);
@@ -11968,27 +11968,27 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // The keyboard: j k move (the row lit), ⏎ switches ((G1) a choice: its next, round to the first), ← → a choice's one
   // before and after and the fade's − +, Esc closes.
   assert.equal(m.look.at, 0, "(the keyboard on the first row: the one clicked)");
-  await w.key("j");
+  await w.oldKey("j");
   assert.equal(m.look.at, 1, "j: the next row");
   assert.equal(opv(w.byId("look-row:glow"), "bg"), w.mod.look.RAISED, "the keyboard's row lit");
   assert(m.H?.text?.startsWith("Glow: "), "its words on the hint line while the pointer is on nothing");
-  await w.key("k");
+  await w.oldKey("k");
   assert(m.H?.text === `Trail width: ${w.mod.settings.WIDTH_ROW.about}` && m.H?.click === "tapered", `k: the Trail width's words, a click its next (${m.H?.click})`);
-  await w.key("enter");
+  await w.oldKey("enter");
   assert(w.h.shared.get("comet.try")?.width === "tapered" && m.L.tries.width === "tapered", "⏎ the next width: tapered");
-  await w.key("space");
+  await w.oldKey("space");
   assert(w.h.shared.get("comet.try")?.width === "thin" && m.L.tries.width === "thin", "Space too, round to thin");
-  await w.key("right");
+  await w.oldKey("right");
   assert(m.L.tries.width === "thick" && chipOn("look-opt:width:thick"), "→ the one after: thick");
   const tw = () => (w.h.sharedWrites ?? []).filter(x => x[0] === "comet.try").length, tw0 = tw();
-  await w.key("left"); await w.key("left");
+  await w.oldKey("left"); await w.oldKey("left");
   assert(m.L.tries.width === "thin" && tw() === tw0 + 1, `← the one before: thin, and none before it (${tw() - tw0} written)`);
-  for (let i = 0; i < 3; i++) await w.key("down");
+  for (let i = 0; i < 3; i++) await w.oldKey("down");
   assert.equal(M.LOOK[m.look.at].id, "trail-fade", "(on Trail fade)");
   assert.equal(text(w.byId("look-value:trail-fade")), "25%", "25% at first");
-  await w.key("left");
+  await w.oldKey("left");
   assert(w.h.shared.get("comet.fade") === 0.2 && m.L.fade === 0.2 && text(w.byId("look-value:trail-fade")) === "20%", "← less: 20%, laid out at once");
-  await w.key("right"); await w.key("right");
+  await w.oldKey("right"); await w.oldKey("right");
   assert(w.h.shared.get("comet.fade") === 0.3 && m.L.fade === 0.3, "→ more: 30%");
   await w.click("look-less:trail-fade");
   assert(w.h.shared.get("comet.fade") === 0.25, "its − too");
@@ -12033,11 +12033,11 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.setShared("comet.try", { ...(w.h.shared.get("comet.try") ?? {}), arcs: true });
   await w.frame(); await w.frame(16);
   // Closing: Esc; T opens and closes it; the button again; a click outside it.
-  await w.key("escape");
+  await w.oldKey("escape");
   assert(!m.look && !w.byId("look-menu"), "Esc closes it");
-  await w.key("T", { key: "t", key_char: "T", modifiers: { shift: true } });
+  await w.oldKey("T", { key: "t", key_char: "T", modifiers: { shift: true } });
   assert(m.look, "T opens it");
-  await w.key("T", { key: "t", key_char: "T", modifiers: { shift: true } });
+  await w.oldKey("T", { key: "t", key_char: "T", modifiers: { shift: true } });
   assert(!m.look, "T again closes it");
   await w.click("top-look");
   await w.click("top-look");
@@ -12047,10 +12047,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(!m.look, "a press outside it closes it");
   // One menu at a time: @ closes it; it closes e's menu.
   await w.click("top-look");
-  await w.key("@", { key_char: "@" });
+  await w.oldKey("@", { key_char: "@" });
   assert(m.menu?.kind === "mark" && !m.look, "@'s list closes it");
-  await w.key("escape");
-  await w.key("e", { key_char: "e" });
+  await w.oldKey("escape");
+  await w.oldKey("e", { key_char: "e" });
   assert(m.filters.menu, "(e's menu)");
   await w.click("top-look");
   assert(m.look && !m.filters.menu && !w.byId("kind-menu"), "it closes e's menu");
@@ -12070,7 +12070,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await p.frame();
   const r1 = shownRows();
   assert(r1[0] !== r0[0] && r1[0] === r0[1], "the wheel: a row further");
-  for (let i = 0; i < M.LOOK.length && pm.look.at !== M.LOOK.length - 1; i++) await p.key("down");
+  for (let i = 0; i < M.LOOK.length && pm.look.at !== M.LOOK.length - 1; i++) await p.oldKey("down");
   assert(shownRows().includes("look-row:presets") && pm.look.at === M.LOOK.length - 1, "the keyboard's row kept among those shown (the presets, last)");
   // A narrowing pane's buttons: the gear gives way before the Look button (T stays).
   let lookAlone = 0;
@@ -12160,7 +12160,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // Which comets win: two comets shown, on a picture where the busiest two aren't the two most recent.
   {
     const P = picture("scene-busiest"), w = await mk({ spaces: [riftSpace({ id: P.space.id })], pics: [P] }), m = w.monitor();
-    for (let i = 0; i < 40 && m.filters.count !== 2; i++) await w.key("{", { key_char: "{" });
+    for (let i = 0; i < 40 && m.filters.count !== 2; i++) await w.oldKey("{", { key_char: "{" });
     assert.equal(m.filters.count, 2, "(two comets)");
     const W = await win(w, "map");
     await shows(w, "which comets win (window)", () => W.click("settings-rank-recent"));
@@ -12234,7 +12234,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const hint = () => text(w.byId("hint-text"));
   // (Follow turned off and on: the first now, no lead kept from before.)
   const refollow = async () => { ev(cx => cv.setFollow(false, cx)); ev(cx => cv.setFollow(true, cx)); await w.frame(100); };
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } }); await w.frame(700);
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } }); await w.frame(700);
   assert(cv.followOn, "(following)");
   follows("cargo", "busiest, every comet");
   // 1. The counts 5, 3, 1 and all, busiest: cargo, the count's first, each time (no picture needed); a picture on keeps it.
@@ -12564,11 +12564,11 @@ const fp1Lines = (w, what) => {
   S.setShared("comet.insp.layout", { pin: true, at: "tl", x: 0, y: 0, w: 300, h: Math.round(cv.h / 2) }); await w.frame(); await w.frame(600);
   let F = cv.free();
   assert(near(F.x, 300, 0.6) && near(F.w, cv.w - 300, 0.6) && near(F.y, 0, 1e-9) && near(F.h, cv.h, 1e-9), `the biggest free part: right of it (${JSON.stringify(F)})`);
-  await w.key("0");
+  await w.oldKey("0");
   const mx = (m.L.w / 2 - cv.v.x) * cv.v.z, my = (m.L.h / 2 - cv.v.y) * cv.v.z;
   assert(near(mx, F.x + F.w / 2, 0.5) && cv.v.z <= 1, `Fit: the map's middle across at the free part's (${mx} vs ${F.x + F.w / 2})`);
   // Follow: the followed comet put far left, at the edge: brought to the free part's middle.
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   await w.frame(800);
   const a = () => m.L.circles.find(c => c.id === cv.aim);
   assert(cv.followOn && a(), "(following)");
@@ -12578,12 +12578,12 @@ const fp1Lines = (w, what) => {
   await w.frame(800); await w.frame(800);
   const hx = (a().x - cv.v.x) * cv.v.z;
   assert(near(hx, F.x + F.w / 2, 0.5), `follow: the comet at the free part's middle (${hx} vs ${F.x + F.w / 2})`);
-  await w.key("F", { key: "f", key_char: "F", modifiers: { shift: true } });
+  await w.oldKey("F", { key: "f", key_char: "F", modifiers: { shift: true } });
   // A wide short one at the top: the free part below it; at the bottom: above it.
   S.setShared("comet.insp.layout", { pin: true, at: "tl", x: 0, y: 0, w: 1000, h: 300 }); await w.frame(); await w.frame(600);
   F = cv.free();
   assert(near(F.y, 300, 0.6) && near(F.h, cv.h - 300, 0.6) && near(F.w, cv.w, 1e-9), `a wide short one at the top: the free part below it (${JSON.stringify(F)})`);
-  await w.key("0");
+  await w.oldKey("0");
   const my2 = (m.L.h / 2 - cv.v.y) * cv.v.z;
   assert(my2 > F.y && (-cv.v.y) * cv.v.z >= F.y - 1e-6, `Fit below it: the map's top under the Inspector's bottom (${(-cv.v.y) * cv.v.z})`);
   // The corner controls: over their row at the bottom right, the zoom control left of it; at the bottom left, the nest box right of it.
@@ -12846,9 +12846,9 @@ const fp1Lines = (w, what) => {
   // The kinds menu, the mark's list, the fold tab and a pick's command box at 30%; back at 0% each as it was.
   const fills = async () => {
     const out = {};
-    await w.key("escape"); await w.key("e", { key_char: "e" }); out.kinds = opv(w.byId("kind-menu"), "bg");
-    await w.key("escape"); await w.key("@", { key_char: "@" }); out.mark = opv(w.byId("comet-menu-mark"), "bg");
-    await w.key("escape");
+    await w.oldKey("escape"); await w.oldKey("e", { key_char: "e" }); out.kinds = opv(w.byId("kind-menu"), "bg");
+    await w.oldKey("escape"); await w.oldKey("@", { key_char: "@" }); out.mark = opv(w.byId("comet-menu-mark"), "bg");
+    await w.oldKey("escape");
     // ((IG1) No fold tab: the pin's own fill while it's off, the same as the tab's was.)
     await w.click("insp-pin"); out.tab = opv(w.byId("insp-pin"), "bg"); await w.click("insp-pin");
     const cargo = m.L.circles.find(c => c.pr.name === "cargo");
@@ -12936,7 +12936,7 @@ const fp1Lines = (w, what) => {
   {
     const ids = w.mod.main.LOOK.map(x => x.id), i = ids.indexOf("grid-motion");
     assert.deepEqual(ids.slice(i, i + 3), ["grid-motion", "see-nodes", "see-panels"], "the Look menu's items right after Moving dots");
-    await w.key("escape");
+    await w.oldKey("escape");
     if (!w.byId("look-menu")) await w.click("top-look");
     assert(w.byId("look-row:see-nodes") && w.byId("look-row:see-panels"), "both rows drawn");
     assert.equal(text(w.byId("look-value:see-nodes")), "40%", "nodes 40% (Space)");
@@ -12971,14 +12971,14 @@ const fp1Lines = (w, what) => {
   }
   // The fold tab from the Look menu's click: drawn again in it (the root's own part). ((IG1) No fold: the pin, off.)
   {
-    await w.key("escape");
+    await w.oldKey("escape");
     await w.click("insp-pin");
     await w.click("top-look");
     const n5 = w.h.sharedWrites.length;
     await w.click("look-more:see-panels");
     assert.deepEqual(w.h.sharedWrites.slice(n5), [["comet.see.panels", 0.2]], "(one write)");
     assert.equal(opv(w.byId("insp-pin"), "bg"), see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.2), "the pin (off) at 20% in the click");
-    await w.key("escape");
+    await w.oldKey("escape");
     await w.click("insp-pin");
   }
   noErrors(w);
@@ -13399,7 +13399,7 @@ const ux1Ports = (w, what) => {
   }
   // A does nothing: no key switches it.
   n0 = writes();
-  await w.key("A", { key: "a", key_char: "A", modifiers: { shift: true } });
+  await w.oldKey("A", { key: "a", key_char: "A", modifiers: { shift: true } });
   assert(writes() === n0 && m.filters.whole, "A: nothing (no key)");
   // Settings › Map: a choice row right after Places; a click shows it within one frame in the monitor; one write a change.
   S.call(w.root, "event", cx => m.settings(cx));
@@ -13593,7 +13593,7 @@ const igWrites = w => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout")
   // Never hidden: no fold, no ✕, no top bar button; Esc and i leave it.
   assert(!w.byId("insp-fold") && !w.byId("insp-tab") && !w.byId("insp-close") && !w.byId("top-insp"), "no fold chevron, no tab, no \u2715, no top bar button");
   w.h.sharedWrites = [];
-  await w.key("escape"); await w.key("i", { key_char: "i" }); await w.key("escape");
+  await w.oldKey("escape"); await w.oldKey("i", { key_char: "i" }); await w.oldKey("escape");
   assert(w.byId("comet-insp") && w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp")).length === 0, "Esc and i: it stays, nothing written");
   assert(!w.mod.keys.KEYS.some(k => k.does === "inspector" || k.keys.includes("i")), "no key for it");
   noErrors(w);
