@@ -445,7 +445,9 @@ export class Canvas {
     if (what.world || what.comets) { if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); this.lit = this.focus(); }
     // (A2b) The lines from the Inspector's comet list follow the view, and the family lit, while they're drawn. (LAG: not
     // during a drag of the view: hidden then (main.js linesNow), drawn once as it starts (what.lines) and again at its end.)
-    if ((what.lines || (what.canvas && !what.grid || what.world || what.comets) && !this.dragging()) && this.m.linesDrawn) this.m.lines?.set_props(key);
+    // ((U1b) At a drag's end (what.ended) whether drawn before it or not: a picture with a new alert, taken during the
+    // drag, may have made some while they were hidden.)
+    if (what.ended || (what.lines || (what.canvas && !what.grid || what.world || what.comets) && !this.dragging()) && this.m.linesDrawn) this.m.lines?.set_props(key);
     if (what.world || what.light) part?.light?.set_props(key);
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
@@ -765,7 +767,7 @@ export class Canvas {
     if (this.ahead) this.flush(cx);
     const moved = this.drag.moving;
     this.drag = null;
-    this.redraw({ canvas: true }, cx);
+    this.redraw({ canvas: true, ended: moved }, cx);
     // (LAG: a picture that came during the drag is taken now: main.js gestureOver.)
     if (moved) { this.rehit(cx); this.settle(cx); this.m.gestureOver?.(cx); }
   }
@@ -779,7 +781,7 @@ export class Canvas {
       if (this.ahead) this.flush(cx);
       const was = this.drag.moving;
       this.drag = null;
-      this.redraw({ canvas: true }, cx);
+      this.redraw({ canvas: true, ended: was }, cx);
       if (was) this.m.gestureOver?.(cx);
     }
     if (this.moved) { this.moved = false; return; }

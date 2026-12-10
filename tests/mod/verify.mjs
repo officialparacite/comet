@@ -9280,4 +9280,47 @@ const U1 = {};
   noErrors(n);
   pass(`(U1) a wide docked pane shows the Inspector beside the map: ${Lk.PANE_SIDE} px or more lays it out beside it (the map narrower by it, its lines from the rows over the body, the corner controls the whole canvas's, no close button, Esc clearing the pick only), narrower hides it until a click and brings it over the map; the owner's fold and width kept in comet.insp.pane; a resize across ${Lk.PANE_SIDE} px moves it between the two`);
 }
+// ---- (U1b) a drag's end draws the Inspector's lines (LAG's gap): none were drawn before a drag, a picture with a new
+// ---- alert taken during it makes some (hidden while the drag goes on), and the drag's end draws them, whether it ends
+// ---- by the window's release or by the click Herdr sends for it ----
+{
+  const said = [];
+  for (const end of ["release", "click"]) {
+    // (No comets at first: the comet list has no rows, so there are no lines.)
+    const P0 = JSON.parse(JSON.stringify(FAM));
+    P0.procs = []; P0.alerts = []; P0.unseen = 0;
+    for (const f of [...P0.files, ...P0.outside]) delete f.who;
+    const w = await world({ pics: [P0], claim: false });
+    const m = w.monitor(), cv = m.canvas;
+    await w.frame();
+    const lineCount = () => { const l = w.byId("insp-lines", w.tree()); return l ? l.kidsResolved.filter(n => n.kind === "path").length : 0; };
+    assert(w.byId("comet-insp") && !m.linesDrawn && lineCount() === 0, `${end}: no lines before the drag (${JSON.stringify(m.linesDrawn)})`);
+    const mid = { x: Math.round(cv.w / 2), y: Math.round(cv.h / 2) };
+    const moveTo = p => { const ev = { ...w.canvasEvent(p), pressed_button: "left" }; w.fire(w.canvasNode(), "on_window_mouse_move", ev); w.fire(w.canvasNode(), "on_mouse_move", ev); };
+    w.bubble(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(mid) });
+    await w.frame();
+    moveTo({ x: mid.x - 30, y: mid.y - 10 });
+    await w.frame();
+    assert(cv.dragging(), `${end}: a drag going on`);
+    // A picture with comets and a new alert during the drag: taken at once (alerts always show), its lines hidden.
+    const seq0 = Number(m.pic.seq), A = JSON.parse(JSON.stringify(FAM)), pr = A.procs.find(p => p.name === "cargo") ?? A.procs[0];
+    A.seq = seq0 + 1;
+    A.alerts = [...(A.alerts ?? []), { path: "~/.ssh/config", proc: pr.id, at: (A.at ?? 0) + 100 }];
+    w.core.push(A);
+    await w.frame(1);
+    await w.frame();
+    assert(Number(m.pic.seq) === seq0 + 1 && cv.dragging() && m.D.procs?.length > 0, `${end}: the alert's picture taken during the drag (${m.pic.seq}, ${m.D.procs?.length} rows)`);
+    assert(lineCount() === 0 && w.byId("insp-lines-none", w.tree()), `${end}: its lines hidden while the drag goes on`);
+    // The drag ends: its lines drawn (no picture or fade needed).
+    const at = { ...w.canvasEvent({ x: mid.x - 30, y: mid.y - 10 }) };
+    if (end === "release") w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...at });
+    w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} });
+    await w.frame();
+    assert(!cv.dragging() && m.linesDrawn?.length > 0 && lineCount() === m.linesDrawn.length, `${end}: the drag's end draws its lines (${m.linesDrawn?.length} planned, ${lineCount()} drawn)`);
+    said.push(`${end} ${lineCount()}`);
+    noErrors(w);
+  }
+  pass(`(U1b) a drag's end draws the Inspector's lines that a picture with a new alert made during it, none drawn before (${said.join(", ")} lines)`);
+}
+
 console.log(`\n${passed} sections passed`);
