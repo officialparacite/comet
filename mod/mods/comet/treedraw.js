@@ -65,6 +65,8 @@ function guideEls(r, prevMid, V) {
  * picked part's id}. */
 export function treeContent(L, ui = {}) {
   const V = ui.view ?? AT_100, z = V.z, kids = [], sel = ui.sel ?? null;
+  // (Far out, a row under FAR_PX tall on screen: the rows as bands, one a FAR_PX strip of the screen.)
+  if (L.rows.length && L.rows[0].h * z < FAR_PX) return farEl(L, V);
   // (Each row's guide starts at the middle of the row above it in its folder, or at its folder's bottom.)
   const prev = new Map();
   for (const r of L.rows) {
@@ -76,6 +78,22 @@ export function treeContent(L, ui = {}) {
     if (!inR(V, r.x - 40 * U, top, r.w + 40 * U, r.y + r.h - top)) continue;
     kids.push(rowEl(r, above, V, r.id === sel));
   }
+  return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
+}
+// Far out (the probe: 2,103 rows fitted, each one element, took 15-19 ms to build in Herdr's engine; a row then is a
+// third of a pixel tall): each FAR_PX strip of the screen one band from the leftmost row in it to the tree's edge, in
+// the colour of the most telling row in it (a sensitive file's red, else a toucher's, else the cards' line).
+export const FAR_PX = 2;
+function farEl(L, V) {
+  const z = V.z, bands = new Map();
+  for (const r of L.rows) {
+    if (!inR(V, r.x, r.y, r.w, r.h)) continue;
+    const k = Math.floor(r.y * z / FAR_PX), rank = r.sens ? 3 : r.color ? 2 : 1, c = r.sens ? RED : r.color ?? (r.gray ? DEAD_CARD_LINE : CARD_STROKE), b = bands.get(k);
+    if (!b) bands.set(k, { x0: r.x, x1: r.x + r.w, c, rank });
+    else { b.x0 = Math.min(b.x0, r.x); if (rank > b.rank) { b.c = c; b.rank = rank; } }
+  }
+  const kids = [];
+  for (const [k, b] of bands) kids.push(div().absolute().left(b.x0 * z).top(k * FAR_PX).w(Math.max(1, (b.x1 - b.x0) * z)).h(FAR_PX).bg(b.c));
   return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // One row, its parts inside it, at its place (gliding there on its top spring while the view isn't zooming).
@@ -118,7 +136,7 @@ export function treeMetersContent(L, ui = {}) {
     if (!(r.meter > 0) || r.gray || !inR(V, r.x, r.y, r.w, r.h)) continue;
     const color = r.sens ? RED : r.color ?? MUTED, x = r.x + ROW_PAD, mw = r.w - 2 * ROW_PAD, hh = Math.max(METER_LEAST, METER_H * 0.7 * z);
     let el = div().id(`meter:${r.id}~${Math.round(mw * 10)}`).absolute().left(x * z).top((r.y + r.h - ROW_METER) * z - hh / 2).h(hh)
-      .w(Math.max(hh, mw * (r.goal || r.meter) * z)).rounded(hh / 2).bg(color).opacity(0.85);
+      .w(Math.max(hh, mw * (r.goal ?? r.meter) * z)).rounded(hh / 2).bg(color).opacity(0.85);
     if (V.springs) el = el.spring("width", METER_SPRING).spring("top", ROW_SPRING);
     kids.push(el);
   }

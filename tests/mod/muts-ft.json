@@ -32,8 +32,8 @@
  [
   "F5 names in reverse",
   "tree.js",
-  "byText(lower(a.name ?? baseName(a.rel)), lower(b.name ?? baseName(b.rel)))",
-  "byText(lower(b.name ?? baseName(b.rel)), lower(a.name ?? baseName(a.rel)))"
+  "byText(sk(a), sk(b))",
+  "byText(sk(b), sk(a))"
  ],
  [
   "F6 the nesting one deeper",
@@ -214,5 +214,173 @@
   "tree.js",
   "const spaceName = String(pic?.space?.name ?? \"\") || baseName(pic?.space?.folder ?? \"\") || \"space\";",
   "const spaceName = \"space\";"
+ ],
+ [
+  "F36 a row's state not kept (each folder's own paths only)",
+  "tree.js",
+  "    states.set(n, st);\n",
+  ""
+ ],
+ [
+  "F37 a folder's rows below not in its state",
+  "tree.js",
+  "      ticks = Math.max(ticks, t.ticks); next = Math.max(next, t.next);",
+  "      next = Math.max(next, t.next);"
+ ],
+ [
+  "F38 the tree drawn as boxes (relayout)",
+  "main.js",
+  "    if (mapOf(shared(MAP)) === \"tree\") {\n      const vis",
+  "    if (false) {\n      const vis"
+ ],
+ [
+  "F39 the chevrons' answers not read",
+  "main.js",
+  "visible: vis, open: this.treeOpen(), group:",
+  "visible: vis, open: {}, group:"
+ ],
+ [
+  "F40 the group switch not read",
+  "main.js",
+  "open: this.treeOpen(), group: groupOf(shared(\"comet.try\")) });",
+  "open: this.treeOpen(), group: true });"
+ ],
+ [
+  "F41 the world drawn as boxes in tree mode",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") return treeContent(this.L, { sel: this.sel, view: this.canvas.view() });\n",
+  ""
+ ],
+ [
+  "F42 no meters in tree mode",
+  "main.js",
+  "if (this.L?.mode === \"tree\") return treeMetersContent(this.L, { view: this.canvas.view() }); return",
+  "if (this.L?.mode === \"tree\") return div(); return"
+ ],
+ [
+  "F43 a folder row's click picks it",
+  "main.js",
+  "if (found.kind === \"dir\") { if (n < 2 && found.canOpen) this.toggleRow(found, cx); return; }",
+  "if (false) { return; }"
+ ],
+ [
+  "F44 an engine's fold opens on a click",
+  "main.js",
+  "if (n < 2 && found.canOpen) this.toggleRow(found, cx);",
+  "if (n < 2) this.toggleRow(found, cx);"
+ ],
+ [
+  "F45 the chevron's answer not kept",
+  "main.js",
+  "    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });\n",
+  ""
+ ],
+ [
+  "F46 a row's words not its own",
+  "main.js",
+  "    if (String(it?.id ?? \"\").startsWith(\"row:\")) return this.rowHint(it);\n",
+  ""
+ ],
+ [
+  "F47 the hint without its folder",
+  "main.js",
+  "    if (up) parts.push(`in ${shown(up.name)}`);\n",
+  ""
+ ],
+ [
+  "F48 rows not hit by the pointer",
+  "canvas.js",
+  "    if (L.mode === \"tree\") for (const r of L.rows) add(r.id, r, r.depth + 1, r);\n",
+  ""
+ ],
+ [
+  "F49 the boxes' light in tree mode",
+  "canvas.js",
+  "    if (this.m.L?.mode === \"tree\") return treeLightEl(",
+  "    if (false) return treeLightEl("
+ ],
+ [
+  "F50 the boxes' items in the tree's Look menu",
+  "main.js",
+  "export const lookList = map => map === \"tree\" ?",
+  "export const lookList = map => false ?"
+ ],
+ [
+  "F51 Map not in the boxes' Look menu",
+  "main.js",
+  "  { id: \"map\", kind: \"choice\", label: \"Map\" },\n",
+  ""
+ ],
+ [
+  "F52 Map's choice not written",
+  "main.js",
+  "    setShared(MAP, mapOf(v));\n",
+  ""
+ ],
+ [
+  "F53 another copy's Map not seen",
+  "main.js",
+  "    if (mapKey !== this.mapKey) {",
+  "    if (false) {"
+ ],
+ [
+  "F54 Settings › Map: the boxes' rows in tree mode",
+  "settings.js",
+  "rows.filter(r => ![\"trail\", \"trail-style\", \"trail-fade\", \"places\"].includes(r.id))",
+  "rows"
+ ],
+ [
+  "F55 Settings › Map: no Group row",
+  "settings.js",
+  "r.id === \"dead\" ? [r, this.groupRow()] : [r]",
+  "[r]"
+ ],
+ [
+  "F56 the Group row writes nothing",
+  "settings.js",
+  "act: _cx => setShared(TRY, { ...now, group: !on }) };",
+  "act: _cx => {} };"
+ ],
+ [
+  "F57 no rows drawn",
+  "treedraw.js",
+  "    kids.push(rowEl(r, above, V, r.id === sel));\n",
+  ""
+ ],
+ [
+  "F58 a meter always full",
+  "treedraw.js",
+  ".w(Math.max(hh, mw * (r.goal ?? r.meter) * z))",
+  ".w(Math.max(hh, mw * z))"
+ ],
+ [
+  "F60 rows jump to new places",
+  "treedraw.js",
+  "  if (V.springs) el = el.spring(\"top\", ROW_SPRING);\n",
+  ""
+ ],
+ [
+  "F61 a row's fill not its toucher's",
+  "treedraw.js",
+  "fill: mix(TILE_BG, r.color, FILL_MIX)",
+  "fill: CARD_BG"
+ ],
+ [
+  "F62 root names not bold",
+  "treedraw.js",
+  ".font_weight(r.bold ? 700 : 500)",
+  ".font_weight(500)"
+ ],
+ [
+  "F63 no +N badge",
+  "treedraw.js",
+  "    if (r.folded > 0 && V.small) {",
+  "    if (false) {"
+ ],
+ [
+  "F64 a sensitive file's frame not red",
+  "treedraw.js",
+  "  if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };\n",
+  ""
  ]
 ]

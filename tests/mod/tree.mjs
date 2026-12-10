@@ -263,6 +263,25 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   assert(ids.includes("row:src") && ids.includes("row:$TMPDIR") && !ids.includes("row:src/main.rs"), `rows drawn: ${ids.length} (the space's nesting, 1)`);
   assert(w.byId("tree-meters"), "the meters a layer of their own");
   assert(m.L.row.get("src").open === false && m.L.row.get("src").folded === 10, "src closed at the nesting, +10");
+  // The rows' look (treedraw.js): a frame and faint fill in its toucher's colour, the chevron on a folder that opens,
+  // its folder or file icon, its name, the kind icon, the +N badge, root names bold, a red frame on a sensitive file,
+  // its top on a native spring; the meters their own layer, each as wide as its goal.
+  const { op, opv } = await import("./harness.mjs"), LK = await import(join(mod, "look.js"));
+  const srcRow = m.L.row.get("src"), srcEl = w.byId("row:src"), kidsOf = n => n.kidsResolved ?? n.kids;
+  assert.equal(opv(srcEl, "bg"), LK.mix(LK.TILE_BG, srcRow.color, 0.1), "a faint fill in its toucher's colour");
+  assert.equal(opv(srcEl, "border_color"), LK.mix(LK.CARD_STROKE, srcRow.color, 0.75), "its frame in the toucher's colour");
+  assert(op(srcEl, "spring")?.[1] === "top", "its top on a native spring");
+  assert(text(srcEl).includes("src") && text(srcEl).includes("+10"), `its name and +N: ${text(srcEl)}`);
+  const gitEl = w.byId("row:.git");
+  assert(text(gitEl).includes("+9"), "the engine's fold: +9");
+  const sens = w.byId("row:$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519");
+  assert.equal(opv(sens, "border_color"), RED, "a sensitive file's red frame");
+  const rootEl = w.byId("row:$TMPDIR"), weights = el => kidsOf(el).map(k => opv(k, "font_weight")).filter(Boolean);
+  assert(weights(rootEl).includes(700) && !weights(srcEl).includes(700), "root names bold, others not");
+  const meterEl = w.ids(x => x.startsWith("meter:row:src~"))[0];
+  assert(meterEl, "src's meter drawn in the meters' layer");
+  const mw = srcRow.w - 2 * (await import(join(mod, "tree.js"))).ROW_PAD;
+  assert(Math.abs(opv(w.byId(meterEl), "w") - Math.max(opv(w.byId(meterEl), "h"), mw * srcRow.goal * m.canvas.v.z)) < 1e-6, "as wide as its goal");
   await rowClick("src");
   assert(m.L.row.get("src").open === true && m.L.row.has("src/main.rs") && w.byId("row:src/main.rs"), "a click on src's row opens it");
   assert.deepEqual(w.h.shared.get(`comet.tree.open.${pic.space.id}`), { src: true }, "kept per space");

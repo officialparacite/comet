@@ -66,6 +66,10 @@ export const patternOf = name => String(name ?? "").replace(/\d+/g, "#");
 export const groupName = pat => `${String(pat).replace(/(#[-_.]?)+.*$/, "").replace(/[-_.]+$/, "")}-\u2026`;
 // By UTF-16 code unit (Herdr's engine has no working localeCompare).
 const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+// A path's last name and its folder, for the picture's own paths (no trailing slash): cheaper than look.js's baseName
+// and parentOf (a regex each call), which were a fifth of a 2,000-row layout.
+const lastOf_ = p => p.slice(p.lastIndexOf("/") + 1);
+const upOf = p => { const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i); };
 const lower = s => String(s).toLowerCase();
 
 /**
@@ -108,7 +112,7 @@ export function treeLayout(pic, o = {}) {
   const placeFolded = e => splitRoot(e.path)[0] !== "" && Number.isFinite(e.count) && e.count > 0;
   const isDir = new Set(folders);
   for (const e of entries) if (e.folder || e.folded || placeFolded(e)) isDir.add(e.path);
-  for (const e of entries) for (let q = parentOf(e.path); q && q !== "~" && q !== "$TMPDIR"; q = parentOf(q)) isDir.add(q);
+  for (const e of entries) for (let q = upOf(e.path); q && q !== "~" && q !== "$TMPDIR" && !isDir.has(q); q = upOf(q)) isDir.add(q);
 
   // ---- each entry's row: the deepest folder shown on its way (the nesting, closed folders), itself when it shows.
   // A sensitive file always gets its own row, every folder on its way open for it.
@@ -129,10 +133,9 @@ export function treeLayout(pic, o = {}) {
     return typeof v === "boolean" ? v : depth < nest;
   };
   const rowsBy = new Map();
-  const node = (key, root, rel, kind) => {
+  const node = (key, root, rel, kind, depth = rel ? rel.split("/").length : 0) => {
     let n = rowsBy.get(key);
     if (!n) {
-      const depth = rel ? rel.split("/").length : 0;
       n = { key, root, rel, depth, kind, members: [], inside: 0, entry: null, group: 0, kids: [] };
       rowsBy.set(key, n);
     } else if (kind === "dir") n.kind = "dir";
@@ -141,11 +144,12 @@ export function treeLayout(pic, o = {}) {
   for (const e of entries) {
     const [root, rel] = splitRoot(e.path), parts = rel.split("/").filter(Boolean);
     // The folders on its way, from the root: it stops at the first closed one.
-    let at = node(root, root, "", "dir"), stop = null;
+    let at = node(root, root, "", "dir"), stop = null, sub = "";
     for (let i = 0; i < parts.length; i++) {
-      const sub = parts.slice(0, i + 1).join("/"), key = joinRoot(root, sub), last = i === parts.length - 1;
+      sub = i ? `${sub}/${parts[i]}` : parts[0];
+      const key = joinRoot(root, sub), last = i === parts.length - 1;
       if (!opened(at.key, at.depth)) { stop = at; break; }
-      at = node(key, root, sub, last && !isDir.has(e.path) ? "file" : "dir");
+      at = node(key, root, sub, last && !isDir.has(e.path) ? "file" : "dir", i + 1);
     }
     const n = stop ?? at;
     n.members.push(e.path);
@@ -201,12 +205,21 @@ export function treeLayout(pic, o = {}) {
   for (const e of pic?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
   const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w; return b; };
+  const states = new Map();
   function stateOf(n) {
     // (What it stands for: its own entry and what's folded into it; a folder row's meter is its healthiest path's,
-    // through every row below it.)
-    const all = membersIn(n);
-    let best = null, ticks = 0, next = 0, did = null, sens = false, isHeld = all.length > 0, isLit = !lit;
-    for (const p of all) {
+    // through every row below it: its own paths, then its rows' states, each worked out once.)
+    const got = states.get(n);
+    if (got) return got;
+    let best = null, ticks = 0, next = 0, did = null, sens = false, isHeld = n.members.length > 0 || n.kids.length > 0, isLit = !lit;
+    for (const k of n.kids) {
+      const t = stateOf(k);
+      if (t.best && (best === null || (lastOf(t.best) ?? 0) > (lastOf(best) ?? 0))) best = t.best;
+      ticks = Math.max(ticks, t.ticks); next = Math.max(next, t.next);
+      if (!t.allHeld) isHeld = false;
+      if (t.lit) isLit = true;
+    }
+    for (const p of n.members) {
       const e = byPath.get(p);
       if (!e) continue;
       const t = lastOf(e);
@@ -220,11 +233,15 @@ export function treeLayout(pic, o = {}) {
     for (const p of n.members) if (sensPaths.has(p)) sens = true;
     const w = whoLast(best), pr = w ? byId.get(w[0]) : null;
     did = best?.did ?? null;
-    return { best, ticks, next, did, sens, held: H ? isHeld && ticks === 0 : false, lit: isLit, by: pr ? pr.id : null, color: pr ? procColor(pr) : null, last: lastOf(best) };
+    const st = { best, ticks, next, did, sens, allHeld: isHeld, held: H ? isHeld && ticks === 0 : false, lit: isLit, by: pr ? pr.id : null, color: pr ? procColor(pr) : null, last: lastOf(best) };
+    states.set(n, st);
+    return st;
   }
 
   // ---- the order: each root (the space first), depth first, folders before files, by name.
-  const sortKids = n => n.kids.sort((a, b) => (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1) || byText(lower(a.name ?? baseName(a.rel)), lower(b.name ?? baseName(b.rel))) || byText(a.key, b.key));
+  // (Each row's sort key made once: in Herdr's engine a lower-cased name per comparison was most of a 2,000-row layout.)
+  const sk = n => n.sk ?? (n.sk = lower(n.name ?? lastOf_(n.rel)));
+  const sortKids = n => n.kids.sort((a, b) => (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1) || byText(sk(a), sk(b)) || byText(a.key, b.key));
   const order = [];
   const walk = n => { order.push(n); sortKids(n); for (const k of n.kids) walk(k); };
   const roots = ROOTS.map(r => rowsBy.get(r)).filter(n => n && (n.root === "" || n.kids.length || n.members.length));
@@ -233,7 +250,7 @@ export function treeLayout(pic, o = {}) {
   // ---- places: rows top to bottom (a gap before each root after the first), every row ending at the tree's right edge.
   const spaceName = String(pic?.space?.name ?? "") || baseName(pic?.space?.folder ?? "") || "space";
   const rootName = r => r === "" ? spaceName : r === "/" ? "/" : `${r}/`;
-  const shown = n => n.name ?? (n.rel ? shortDigits(baseName(n.rel)) : rootName(n.root));
+  const shown = n => n.shown ?? (n.shown = n.name ?? (n.rel ? shortDigits(lastOf_(n.rel)) : rootName(n.root)));
   let need = 0;
   for (const n of order) need = Math.max(need, n.depth * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(shown(n) + (n.group ? ` \u00d7${n.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W);
   const treeW = Math.min(TREE_MAX, Math.max(TREE_MIN, need));
@@ -251,7 +268,7 @@ export function treeLayout(pic, o = {}) {
     const r = {
       id: `row:${n.key}`, key: n.key, path: n.group ? null : n.rel ? n.key : n.root, root: n.root, depth: n.depth, kind: n.kind, name: shown(n),
       open: isOpen, canOpen: n.kind === "dir" && !n.group && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,
-      members: n.members.filter(p => byPath.has(p)), by: grayRow || !s.lit ? null : s.by, color: grayRow || !s.lit ? null : (s.sens ? RED : s.color),
+      members: n.members, by: grayRow || !s.lit ? null : s.by, color: grayRow || !s.lit ? null : (s.sens ? RED : s.color),
       did: grayRow || !s.lit ? null : s.did, gone: s.best?.gone ?? null, sens: s.sens, ticks, meter: grayRow ? 0 : meter, goal: grayRow || !H || s.ticks <= 0 ? 0 : Math.min(meter, s.next / M), dead, gray: grayRow,
       held: s.held, unlit: !s.lit, last: s.last, bold: n.depth === 0, engine: engineFolded.has(n.key),
       parent: n.depth === 0 ? null : n.parent ?? parentKey(n), x, y, w: RX - x, h: ROW_H,
