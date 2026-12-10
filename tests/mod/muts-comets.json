@@ -170,8 +170,8 @@
  [
   "launch arcs not dimmed",
   "draw.js",
-  ".opacity(lit ? ARC_LIT : ARC_DIM));",
-  ".opacity(ARC_LIT));"
+  "pathPaint(c.color, lit ? ARC_LIT : ARC_DIM)",
+  "pathPaint(c.color, ARC_LIT)"
  ],
  [
   "the dots option ignored",
