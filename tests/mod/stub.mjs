@@ -213,7 +213,14 @@ function makeCx(view, phase, lasting = false) {
       if (h.phase === "render") throw inRender("cx.new()");
       return mount(Class, props, view);
     },
-    bind_keys(list) { ok(); if (h.phase === "render") throw inRender("cx.bind_keys()"); return list.length; },
+    // (Part P2) Kept in h.bindings, as Herdr's keymap keeps them (app-wide; the whole list checked first).
+    bind_keys(list) {
+      ok(); if (h.phase === "render") throw inRender("cx.bind_keys()");
+      if (!Array.isArray(list) || list.some(b => typeof b?.keystroke !== "string" || !b.keystroke || typeof b.action !== "string" || !b.action || (b.context !== undefined && typeof b.context !== "string")))
+        throw new TypeError("cx.bind_keys(): each binding is {keystroke, action, context?} strings (Herdr refuses the whole list)");
+      (h.bindings ??= []).push(...list.map(b => ({ ...b })));
+      return list.length;
+    },
     read_from_clipboard: () => h.clipboard, write_to_clipboard: t => { h.clipboard = t; },
     open_url: u => { (h.urls ??= []).push(u); },
   };

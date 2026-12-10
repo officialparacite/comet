@@ -5505,7 +5505,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   let n0 = cmds().length, a0 = atWrites();
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"]], "Classic: trail dots (places already fixed)");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family"]), "Classic's Try switches");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"]), "Classic's Try switches (P2: lines off too)");
   assert.equal(atWrites(), a0 + 1, "comet.settings.at written once, after its commands");
   assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
   n0 = cmds().length; a0 = atWrites();
@@ -5677,6 +5677,115 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     noErrors(w);
   } finally { rmSync(disk, { recursive: true, force: true }); }
   pass("part P, Save as preset: a name typed in the row (keys go to it; Enter saves; a shipped name refused), the values now written with writeTextFile into ~/.config/comet/presets.json after the folder is checked (none yet: Herdr makes it), read back and lit, listed after the shipped ones; the file read again before each write (another window's entries kept, one of the same name replaced); read when a window opens; a saved one's ✕ deletes it on a second click; a file that doesn't parse, or a file where the folder should be, is left alone and said");
+}
+
+// ---- part P2: Classic without the Inspector's lines; Esc while naming cancels it; [ and ] step the presets ---------
+{
+  const w = await world({ pics: [CAT] });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  const file = join(disk, ".config/comet/presets.json");
+  mkdirSync(join(disk, ".config/comet"), { recursive: true });
+  writeFileSync(file, JSON.stringify({ presets: [{ name: "Mine", settings: { places: "packed" }, try: { sizes: false } }] }));
+  try {
+    await w.frame();
+    let W = await settingsWin(w);
+    const amber = w.mod.look.AMBER;
+    const lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+    const cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+    const hint = () => text(W.sid("settings-hint"));
+    // Esc as GPUI dispatches it (Herdr 0.1.21): a cx.bind_keys binding whose context the focused root declares sits
+    // deeper than Herdr's Overlay context (escape: overlay.close), so its action goes to the root's on_action;
+    // without one, Herdr closes the window (close() runs).
+    const contexts = () => W.t.root.ops.filter(o => o[0] === "key_context").map(o => o[1]);
+    const esc = async () => {
+      const b = (w.h.bindings ?? []).filter(x => x.keystroke === "escape" && contexts().includes(x.context)).at(-1);
+      if (!b) { await S.closeCopy(W.win); return "overlay.close"; }
+      w.h.stopped = false;
+      assert(w.fire(W.t.root, `on_action:${b.action}`, { action: b.action }), `the root answers ${b.action}`);
+      await W.draw(); await W.draw();
+      return b.action;
+    };
+    // 2. Classic: every look the first one had, so no lines from the Inspector either.
+    await W.click("settings-preset-classic");
+    assert.equal(w.h.shared.get("comet.try").lines, false, "Classic: lines from the Inspector off");
+    assert(text(W.sid("settings-presets")).includes("sizes or lines from the Inspector."), "Classic's line says so");
+    await W.click("settings-preset-default");
+    assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
+    // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
+    assert(!contexts().includes("CometPresetName"), "not naming: no context of its own (Esc is Herdr's overlay.close)");
+    assert(hint().includes("escape") && hint().includes("close"));
+    await W.click("settings-preset-save");
+    for (const ch of "Mi") await W.type(ch, ch);
+    assert(contexts().includes("CometPresetName"), "naming: the root declares the name's context");
+    assert(hint().includes("escape") && hint().includes("cancel") && !hint().includes("close"), "the hint line: escape cancel");
+    const before = readFileSync(file, "utf8"), writes = (w.h.files ?? []).filter(f => f[0] === "write").length, closed = w.h.closedOverlays.length;
+    assert.equal(await esc(), "comet_settings.unname", "Esc while naming: the window's own action, not overlay.close");
+    assert(!W.sid("settings-preset-name"), "the field closes");
+    assert(W.sid("settings-preset-save"), "Save as preset is back");
+    assert.equal(w.h.closedOverlays.length, closed, "the window stays open");
+    assert(!w.h.dead.has(W.win), "the window's copy runs on");
+    assert.equal(readFileSync(file, "utf8"), before, "nothing saved");
+    assert.equal((w.h.files ?? []).filter(f => f[0] === "write").length, writes, "nothing written");
+    assert(!contexts().includes("CometPresetName"), "the context goes with the field");
+    await W.type("j", "j");
+    assert.equal(W.win.window.row, 1, "keys are the window's again (j moves)");
+    // 5. [ and ]: shipped ones first, then the saved; nothing past either end; the row's hint names them.
+    assert.deepEqual(lit(), ["settings-preset-default"]);
+    let n0 = cmds().length;
+    await W.type("[", "[");
+    assert.equal(cmds().length, n0, "[ on the first: nothing");
+    assert.deepEqual(lit(), ["settings-preset-default"]);
+    const seen = [];
+    for (let i = 0; i < 5; i++) { await W.type("]", "]"); seen.push(lit()[0]); }
+    assert.deepEqual(seen, ["settings-preset-classic", "settings-preset-calm", "settings-preset-space", "settings-preset-mine-0", "settings-preset-mine-0"], "] steps on, the saved one after the shipped, then stops");
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["sizes"]), "Mine's Try switches set");
+    n0 = cmds().length;
+    await W.type("]", "]");
+    assert.equal(cmds().length, n0, "] on the last: nothing");
+    await W.type("[", "[");
+    assert.deepEqual(lit(), ["settings-preset-space"], "[ back one");
+    assert.equal(w.h.shared.get("comet.try").sizes, true);
+    // From custom: steps from the one picked last.
+    await W.click("settings-section-map");
+    await W.click("settings-rank-recent");
+    assert.deepEqual(lit(), ["settings-preset-custom"]);
+    n0 = cmds().length;
+    await W.type("[", "[");
+    assert.deepEqual(lit(), ["settings-preset-calm"], "custom after Space: [ to Calm");
+    assert(cmds().slice(n0).some(c => c[1] === "rank" && c[2] === "busiest"), "Calm's rank set back");
+    // While naming, [ and ] are the name's.
+    await W.click("settings-preset-save");
+    n0 = cmds().length;
+    await W.type("[", "["); await W.type("]", "]");
+    assert(text(W.sid("settings-preset-name")).startsWith("[]"), "typed into the name");
+    assert.equal(cmds().length, n0, "no preset stepped");
+    assert.equal(await esc(), "comet_settings.unname");
+    // The row's hint names them: a pill's, and the hint line's keys.
+    assert(hint().includes("[ ]") && hint().includes("preset"), "the hint line: [ ] preset");
+    w.fire(W.sid("settings-preset-space"), "on_hover", true); await W.draw();
+    assert(hint().includes("[ ]"), `a preset's hint names [ ]: ${hint()}`);
+    w.fire(W.sid("settings-preset-space"), "on_hover", false); await W.draw();
+    // None picked and custom (a new window): ] the first, [ the last.
+    await W.click("settings-section-map");
+    await W.click("settings-rank-recent");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov2");
+    assert.deepEqual(lit(), ["settings-preset-custom"], "a new window: rank recent is no preset's");
+    await W.type("]", "]");
+    assert.deepEqual(lit(), ["settings-preset-default"], "custom, none picked: ] the first");
+    await W.click("settings-section-map");
+    await W.click("settings-rank-recent");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov3");
+    assert.deepEqual(lit(), ["settings-preset-custom"]);
+    await W.type("[", "[");
+    assert.deepEqual(lit(), ["settings-preset-mine-0"], "custom, none picked: [ the last (the saved one)");
+    // After all that, Esc not naming: Herdr's overlay.close.
+    assert.equal(await esc(), "overlay.close", "Esc not naming: Herdr closes the window");
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("part P2: Classic turns lines from the Inspector off too; Esc while a preset's name is typed cancels the typing and keeps the window (a binding in the window's own key context, declared only while naming, deeper than Herdr's Overlay escape), Esc otherwise still closes it; [ and ] step through the presets, the shipped ones first, then the saved ones, stopping at the ends, from custom stepping from the one picked last (none: ] the first, [ the last), typed into a name while naming; the row's hint and the hint line name them");
 }
 
 console.log(`\n${passed} sections passed`);

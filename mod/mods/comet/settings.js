@@ -5,9 +5,10 @@
 // or off (a kind whose watcher isn't installed says so and stays off); Map
 // holds the trail's length, 2 to 50. Every change is a comet-core command
 // (contract.md), whose answer is drawn as it comes. Opened by the monitor's
-// gear or `,`; Esc (Herdr's) or its ✕ closes it. Keys: ↑↓ or j k move,
-// ←→ or h l change section, Enter or Space switch the row, - and + the
-// trail's length.
+// gear or `,`; Esc (Herdr's) or its ✕ closes it (while a preset's name is
+// typed, Esc cancels the typing). Keys: ↑↓ or j k move, ←→ or h l change
+// section, Enter or Space switch the row, - and + the trail's length, [ and ]
+// the presets.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
@@ -64,13 +65,19 @@ const preset = (name, about, settings = {}, off = []) => ({ name, about, setting
   try: Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k)])) });
 export const PRESETS = [
   preset("Default", "every setting as it comes, every Try switch on"),
-  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N or sizes",
-    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family"]),
+  // (Part P2) The first look had no lines from the Inspector either.
+  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes or lines from the Inspector",
+    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"]),
   preset("Calm", "boxes go after 30 s, no launch arcs, family dimming on, the grid still", { box_life_s: 30, grid_motion: false }, ["arcs"]),
   preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
 ];
 export const PRESETS_DIR = "/.config/comet", PRESETS_FILE = `${PRESETS_DIR}/presets.json`;
 export const NAME_MAX = 24;
+// (Part P2) Esc while a preset's name is typed cancels the typing and keeps the window. Herdr binds escape to
+// overlay.close in its "Overlay" context; this binding's context is declared by the window's focused root only
+// while a name is typed, a deeper context, so it wins there (as RAM's search window does; cx.bind_keys from init).
+export const NAME_CONTEXT = "CometPresetName", UNNAME = "comet_settings.unname";
+export const BINDINGS = [{ keystroke: "escape", action: UNNAME, context: NAME_CONTEXT }];
 const reserved = name => name.toLowerCase() === "custom" || PRESETS.some(p => p.name.toLowerCase() === name.toLowerCase());
 // The same values: every view setting and every Try switch.
 export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k]);
@@ -160,6 +167,7 @@ export class SettingsWindow {
     this.presetWords = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
+    try { cx.bind_keys?.(BINDINGS); } catch (_) { /* Esc then closes the window while naming, as Herdr's does */ }
     if (!checking()) cx.spawn(async cx => this.ask(["settings"], cx));
     if (!checking()) cx.spawn(async cx => { const r = await readPresets(); this.took(r); cx.notify(); });
   }
@@ -198,6 +206,17 @@ export class SettingsWindow {
       for (const args of cmds) { await this.ask(args, cx, batch); if (this.problem) break; }
       if (batch.changed) setShared(SETTINGS_AT, Date.now());
     });
+  }
+  // (Part P2) [ and ]: the preset before or after the one the values are (else the one picked last; with neither, ]
+  // the first and [ the last), shipped ones first, then the saved ones; nothing past either end, as - + and the
+  // arrows stop there.
+  step(d, cx) {
+    if (this.busy || !this.answer) return;
+    const all = this.presets(), now = this.presetNow();
+    const at = now ? all.indexOf(now) : all.findIndex(p => p.name === this.picked);
+    const to = at < 0 ? (d > 0 ? 0 : all.length - 1) : Math.max(0, Math.min(all.length - 1, at + d));
+    if (now && to === at) return;
+    this.pick(all[to], cx);
   }
   // Saving the values now under NAME (one of that name is replaced), or deleting a saved one.
   save(cx) {
@@ -294,8 +313,8 @@ export class SettingsWindow {
   }
 
   key(e, cx) {
-    // (Part P) Typing a preset's name: keys go to the name (Enter saves it, backspace erases; Esc is Herdr's, closing
-    // the window).
+    // (Part P) Typing a preset's name: keys go to the name (Enter saves it, backspace erases; Esc, bound in
+    // NAME_CONTEXT, cancels it: unname()).
     if (this.naming !== null) {
       const k = e.key, ch = e.key_char ?? "", chord = /(^|-)(cmd|ctrl|alt|fn)-/.test(e.keystroke ?? "");
       if (k === "enter") this.save(cx);
@@ -315,9 +334,19 @@ export class SettingsWindow {
     else if (k === "enter" || k === "space") { const r = rows[this.row]; if ((r?.type === "switch" || r?.type === "choice") && r.can) r.act(cx); }
     else if (ch === "-" || k === "-") { const r = rows[this.row]; if (r?.type === "steps" || r?.type === "list") r.less(cx); else done = false; }
     else if (ch === "+" || ch === "=" || k === "=" || k === "+") { const r = rows[this.row]; if (r?.type === "steps" || r?.type === "list") r.more(cx); else done = false; }
+    else if (ch === "[" || k === "[") this.step(-1, cx);
+    else if (ch === "]" || k === "]") this.step(1, cx);
     else done = false;
     if (!done) return;
     cx.stop_propagation();
+    cx.notify();
+  }
+
+  // (Part P2) Esc while naming: the typing ends, the window stays. (Should it come otherwise, the window closes, as
+  // Herdr's Esc would.)
+  unname(cx) {
+    if (this.naming === null) { this.close(); return; }
+    this.naming = null; this.presetWords = null;
     cx.notify();
   }
 
@@ -376,7 +405,7 @@ export class SettingsWindow {
     const pill = (p, id, on, kids = []) => h_flex().id(id).h(24 * U).pl(10 * U).pr((kids.length ? 4 : 10) * U).gap(4 * U).flex_none().items_center().rounded(4)
       .border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR).opacity(ready || on ? 1 : 0.5)
       .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
-      .on_hover(this.said(id, `${p.name}: ${p.about}${on ? " (the values now)" : " \u00b7 Click: set every view setting and Try switch to it"}`, ""))
+      .on_hover(this.said(id, `${p.name}: ${p.about}${on ? " (the values now)" : " \u00b7 Click: set every view setting and Try switch to it"} \u00b7 [ ] the one before, after`, "[ ]"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.pick(p, cx); cx.notify(); })
       .child(div().whitespace_nowrap().child(p.name)).children(kids);
@@ -391,11 +420,11 @@ export class SettingsWindow {
     });
     if (now === null) pills.push(h_flex().id("settings-preset-custom").h(24 * U).px(10 * U).flex_none().items_center().rounded(4).border(1).border_color(CYAN)
       .text_size(11.5 * U).font_weight(600).text_color(CYAN)
-      .on_hover(this.said("settings-preset-custom", "custom: the settings below aren't any preset's (Save as preset keeps them)", ""))
+      .on_hover(this.said("settings-preset-custom", "custom: the settings below aren't any preset's (Save as preset keeps them) \u00b7 [ ] the presets", "[ ]"))
       .child("custom"));
-    const button = (id, icon, words, text, can, act) => h_flex().id(id).h(24 * U).px(8 * U).gap(5 * U).flex_none().items_center().rounded(4).border(1).border_color(INPUT)
+    const button = (id, icon, words, text, can, act, key = "") => h_flex().id(id).h(24 * U).px(8 * U).gap(5 * U).flex_none().items_center().rounded(4).border(1).border_color(INPUT)
       .opacity(can ? 1 : 0.4).text_size(11.5 * U).text_color(FG).hover(st => st.bg(RAISED))
-      .on_hover(this.said(id, text, ""))
+      .on_hover(this.said(id, text, key))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); if (can) act(cx); cx.notify(); })
       .children([...(icon ? [svg(icon).size(11 * U).text_color(FG)] : []), div().whitespace_nowrap().child(words)]);
@@ -405,11 +434,11 @@ export class SettingsWindow {
       ? [button("settings-preset-save", ICON.plus, "Save as preset", this.fileProblem ? "presets.json is left as it is: nothing is saved into it" : "Save the settings as they are now as a preset of your own", canSave,
         _cx => { this.naming = ""; this.deleting = null; this.presetWords = null; })]
       : [h_flex().id("settings-preset-name").h(24 * U).w(170 * U).px(8 * U).flex_none().items_center().rounded(4).border(1).border_color(CYAN).overflow_hidden()
-          .on_hover(this.said("settings-preset-name", `Type the preset's name (up to ${NAME_MAX} characters) · Enter saves it`, "enter"))
+          .on_hover(this.said("settings-preset-name", `Type the preset's name (up to ${NAME_MAX} characters) · Enter saves it, Esc cancels`, "enter"))
           .child(div().whitespace_nowrap().text_size(11.5 * U).text_color(naming ? FG : DIM).child(naming || "name"))
           .child(div().w(1.5 * U).h(14 * U).flex_none().bg(CYAN)),
         button("settings-preset-name-save", null, "Save", naming.trim() ? `Save the settings as they are now as ${naming.trim()}` : "Type a name first", ready && Boolean(naming.trim()), cx => this.save(cx)),
-        button("settings-preset-name-cancel", ICON.close, "", "Don't save a preset", true, _cx => { this.naming = null; })];
+        button("settings-preset-name-cancel", ICON.close, "", "Don't save a preset", true, _cx => { this.naming = null; }, "escape")];
     const said = this.fileProblem ? { warn: true, text: this.fileProblem } : this.presetWords;
     return v_flex().id("settings-presets").w_full().pb(12 * U).mb(14 * U).gap(6 * U).border_b(1).border_color(BORDER)
       .child(h_flex().w_full().gap(10 * U).items_start()
@@ -478,8 +507,8 @@ export class SettingsWindow {
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.close(); })
       .child(svg(ICON.close).size(14 * U));
-    const h = this.hover, keys = this.naming !== null ? [["type", "the preset's name"], ["enter", "save"], ["backspace", "erase"], ["escape", "close"]]
-      : [["up down", "move"], ["left right", "section"], ["enter", "switch"], ["- +", "trail"], ["escape", "close"]];
+    const h = this.hover, keys = this.naming !== null ? [["type", "the preset's name"], ["enter", "save"], ["backspace", "erase"], ["escape", "cancel"]]
+      : [["up down", "move"], ["left right", "section"], ["enter", "switch"], ["- +", "trail"], ["[ ]", "preset"], ["escape", "close"]];
     const line = h_flex().id("settings-hint").h(24 * U).flex_none().gap(10 * U).items_center().overflow_hidden().border_t(1).border_color(BORDER).pt(2 * U)
       .children(h ? [div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(11 * U).text_color(MUTED).child(h.text),
         div().flex_none().text_size(11 * U).font_semibold().text_color(AMBER).child(h.key)]
@@ -487,7 +516,9 @@ export class SettingsWindow {
           .child(div().text_size(11 * U).font_semibold().text_color(AMBER).child(k))
           .child(div().text_size(11 * U).text_color(DIM).child(w))));
     return v_flex().id("comet-settings").size_full().bg(POPOVER)
+      .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+      .on_action(UNNAME, (_e, cx) => this.unname(cx))
       .child(h_flex().flex_1().min_h(0).items_start()
         .child(nav)
         .child(div().id("settings-body").relative().flex_1().min_w(0).h_full()
