@@ -8,8 +8,8 @@
  [
   "D1 the level on the path again, not a div around it (Herdr never paints it)",
   "canvas.js",
-  "    if (sp) out.push(div().id(`map-star-${g}`).absolute().left(sx).top(sy).w(W).h(H)\n      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition(\"opacity\", { duration: TWINKLE_FADE, easing: \"ease-in-out\" })\n      .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H)));",
-  "    if (sp) out.push(window.paint_path(sp, STAR_COLOR).id(`map-star-${g}`).absolute().left(sx).top(sy).w(W).h(H)\n      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition(\"opacity\", { duration: TWINKLE_FADE, easing: \"ease-in-out\" }));"
+  "    if (sp) out.push(div().id(`map-star-${g}`).absolute().left(sx).top(sy).w(W).h(H)\n      .loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })\n      .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H)));",
+  "    if (sp) out.push(window.paint_path(sp, STAR_COLOR).id(`map-star-${g}`).absolute().left(sx).top(sy).w(W).h(H)\n      .loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE }));"
  ],
  [
   "D2 stars in the still grid's color",
@@ -48,18 +48,6 @@
   "  for (let k = 0; k * p <= h / 2; k++) {"
  ],
  [
-  "D8 two layers dim at once (lit, dimmer, dimmer, out)",
-  "canvas.js",
-  "TWINKLE_O = [1, 0.45, 0, 0];",
-  "TWINKLE_O = [1, 0.45, 0.45, 0];"
- ],
- [
-  "D9 no fade (the levels jump)",
-  "canvas.js",
-  "TWINKLE_FADE = 500, TWINKLE_O",
-  "TWINKLE_FADE = 0, TWINKLE_O"
- ],
- [
   "D10 the stars under the still grid",
   "canvas.js",
   "    if (sp) out.push(div().id(`map-star-${g}`)",
@@ -76,12 +64,6 @@
   "canvas.js",
   "  [[7, 2], [14, 3], [4, 4], [12, 7], [4, 10], [2, 13], [13, 14], [3, 15]],",
   "  [[2, 0], [14, 3], [4, 4], [12, 7], [4, 10], [2, 13], [13, 14], [3, 15]],"
- ],
- [
-  "D13 every layer lit all the time",
-  "canvas.js",
-  "      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition(",
-  "      .opacity(1).transition("
  ],
  [
   "D14 the stars' paths built at every draw (not kept)",
@@ -136,48 +118,6 @@
   "settings.js",
   "  putSlide(s) { const v = slideOf(s); if (v !== slideOf(shared(SLIDE))) setShared(SLIDE, v); }",
   "  putSlide(s) { setShared(SLIDE, slideOf(s)); }"
- ],
- [
-  "V7 the shipped presets have it off",
-  "settings.js",
-  "p.fade = FADE; p.slide = true; }",
-  "p.fade = FADE; p.slide = false; }"
- ],
- [
-  "V8 another slide isn't custom",
-  "settings.js",
-  " && slideOf(p.slide) === slideOf(shared(SLIDE));",
-  ";"
- ],
- [
-  "V9 Save as preset drops it",
-  "settings.js",
-  ", slide: slideOf(shared(SLIDE)) }]);",
-  " }]);"
- ],
- [
-  "V10 a saved preset read as on",
-  "settings.js",
-  "  p.slide = slideOf(e.slide);\n",
-  "  p.slide = true;\n"
- ],
- [
-  "V11 a saved preset's line doesn't say it",
-  "settings.js",
-  "  if (!slideOf(p.slide)) d.push(\"slide the view off\");",
-  ""
- ],
- [
-  "V12 a pick without commands leaves it",
-  "settings.js",
-  "tries(); this.putFade(p.fade); this.putSlide(p.slide); return; }",
-  "tries(); this.putFade(p.fade); return; }"
- ],
- [
-  "V13 a pick with commands leaves it",
-  "settings.js",
-  "      if (!failed) { tries(); this.putFade(p.fade); this.putSlide(p.slide); }",
-  "      if (!failed) { tries(); this.putFade(p.fade); }"
  ],
  [
   "V14 the row's click does nothing",

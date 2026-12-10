@@ -1206,7 +1206,6 @@ export class Monitor {
   motion() { return this.filters?.settings?.grid_motion === true; }
   offScreen() { return hostWindow()?.visible === false || !this.nav.onScreen(); }
   drawMap(cx, part) {
-    this.canvas.twinkle(cx);
     this.canvas.drawn(cx);
     const L = this.L;
     let body = null;

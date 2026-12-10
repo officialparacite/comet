@@ -181,16 +181,30 @@ export function gridOf(v) {
   return { s, p: s * v.z };
 }
 // Moving dots (settings' grid_motion, off by default; the owner: "like it's in space"), a slow twinkle that costs
-// almost nothing: the still grid stays as it is, and over it stars twinkle, TWINKLE layers, each a scattered few of the
-// grid's dots (STARS) in STAR_COLOR, far brighter than the grid. Each layer is a div with an id whose opacity Herdr
-// eases natively (a transition of TWINKLE_FADE) to the next of its levels (TWINKLE_O: lit, dimmer, out, out) that a
-// timer sets every TWINKLE_MS, so every 2 s a new layer lights as the last one dims; no JavaScript between, and no
-// timer at all while the monitor isn't on screen (Canvas.twinkle). Herdr paints window frames only while a fade runs
-// (a quarter of the time), none between. TW: the timer's step (null: still dots, the one path).
+// no JavaScript at all: the still grid stays as it is, and over it stars twinkle, TWINKLE layers, each a scattered few
+// of the grid's dots (STARS) in STAR_COLOR, far brighter than the grid. Each layer is a div with an id whose opacity
+// Herdr swings natively with a loop (STAR_LOOPS: from one level to the other and back over its period, STAR_EASE), so
+// each star brightens and dims smoothly, again and again. The layers come in pairs of one period, one starting out and
+// one lit, so in each pair one dims as the other lights: the field always holds two layers' worth of light, never
+// blinking as a whole, and the two pairs' periods differ, so the pairs drift apart. No timer and no render between:
+// Herdr samples a loop from its own clock at every frame while the canvas is drawn (about 30 a second), and none
+// while it isn't (another layout, a hidden tab or window).
 // ((fix6) Herdr never paints a path's own opacity: its NativePath paints with its Background's own factor alone, and
 // GPUI's paint_path multiplies that by the opacity the path's ancestors set (a div's paint). So the level and its
-// fade are on a div around the path: the old quarters' levels, eased or not, never showed, every dot stayed #1d3026.)
-export const TWINKLE = 4, TWINKLE_MS = 2000, TWINKLE_FADE = 500, TWINKLE_O = [1, 0.45, 0, 0];
+// motion are on a div around the path: the old quarters' levels, eased or not, never showed, every dot stayed #1d3026.)
+// ((S1) The loop, not X1's 500 ms transition to a level a 2 s timer set: the shots never caught a star mid-fade (20
+// shots 0.1 s apart; Herdr's shot runs the frames a fade asks for before it captures), the transition's value was
+// always its end. A loop keeps no state of its own between frames (its value is its clock's), so nothing about the
+// element's identity or the renders between can make it jump.)
+export const TWINKLE = 4, STAR_EASE = "ease-in-out";
+// (S1) Each layer's loop: from, to (opacity) and its period in ms, half of it brightening and half dimming (Herdr's
+// loop is a triangle, eased each way: 1.2 s and 1.4 s each way). Layers 0 and 1, and 2 and 3, a pair each.
+export const STAR_LOOPS = [
+  { from: 0, to: 1, period: 2400 },
+  { from: 1, to: 0, period: 2400 },
+  { from: 0, to: 1, period: 2800 },
+  { from: 1, to: 0, period: 2800 },
+];
 // (fix6) The stars: in a STAR_TILE x STAR_TILE tile of the grid's dots, layer g's dots [column, row], one a row (a
 // 32nd of the dots a layer); the tile is anchored at a map dot whose index is a multiple of STAR_TILE, so a star keeps
 // to its dot as the view moves.
@@ -244,20 +258,20 @@ function starPath(p, w, h, g) {
   }
   return keepPath(key, rows ? b.build() : null);
 }
-export function gridEl(v, w, h, tw = null) {
+export function gridEl(v, w, h, moving = false) {
   const { s, p } = gridOf(v);
   const ix = Math.ceil(v.x / s), iy = Math.ceil(v.y / s);
   const x0 = (ix * s - v.x) * v.z, y0 = (iy * s - v.y) * v.z;
   const path = gridPath(p, w, h);
   const still = (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(x0).top(y0).w(w).h(h);
-  if (tw == null) return still;
+  if (!moving) return still;
   // ((fix6) The stars over the still grid: each layer's level on a div around its path, the one place Herdr paints it.)
   const T = STAR_TILE, step = T * p, mod = n => ((n % T) + T) % T;
   const sx = x0 - mod(ix) * p, sy = y0 - mod(iy) * p, W = w + step, H = h + step, out = [still];
   for (let g = 0; g < TWINKLE; g++) {
     const sp = starPath(p, w, h, g);
     if (sp) out.push(div().id(`map-star-${g}`).absolute().left(sx).top(sy).w(W).h(H)
-      .opacity(TWINKLE_O[(g + tw) % TWINKLE_O.length]).transition("opacity", { duration: TWINKLE_FADE, easing: "ease-in-out" })
+      .loop("opacity", { ...STAR_LOOPS[g], easing: STAR_EASE })
       .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H)));
   }
   return out;
@@ -318,9 +332,6 @@ export class Canvas {
     // folder's files coming in, a level of the nesting opening) is fitted again; null once he has.
     this.fitted = null;
     this.act = { hover: m.act.hover, press: m.act.press, button: (id, cx) => this.button(id, cx) };
-    // (Moving dots) the twinkle's step, and whether its timer waits.
-    this.tw = 0;
-    this.twinkling = false;
     // (Follow) whether the view follows a comet, the comet it follows (its circle's id, when not the picked one), and
     // another that's busier ({id, since}: switched to once it has led FOLLOW_LEAD_MS).
     this.followOn = false;
@@ -376,20 +387,6 @@ export class Canvas {
   busy() { return this.dragging() || Boolean(this.m.edge) || Date.now() - this.stepAt < HOLD_MS; }
   // (LAG) Whether a drag of the view goes on (the press has moved it): the Inspector's lines are hidden meanwhile.
   dragging() { return Boolean(this.drag?.moving); }
-  // The canvas drawn (MapPart's render) with moving dots on: the next step in TWINKLE_MS, one timer at a time, and only
-  // while the monitor is on screen (its window shown; a pane, its tab shown): off screen the timer ends without a draw,
-  // and the next draw back on screen starts it again.
-  twinkle(cx) {
-    if (this.twinkling || !cx?.timer || !this.m.motion?.() || this.m.closed || this.m.offScreen?.()) return;
-    this.twinkling = true;
-    cx.timer.after(TWINKLE_MS, cx => {
-      this.twinkling = false;
-      if (this.m.closed || !this.m.motion?.() || this.m.offScreen?.()) return;
-      this.tw = (this.tw + 1) % TWINKLE_O.length;
-      // (Only the grid's levels moved: the canvas alone, not the Inspector's lines.)
-      this.redraw({ canvas: true, grid: true }, cx);
-    });
-  }
   storeNow() { const id = this.m.space?.id; return id ? `comet.view.${id}.${this.form}` : null; }
 
   // ---------------------------------------------------------------- the layout
@@ -1012,7 +1009,7 @@ export class Canvas {
     if (this.drag) el = el.on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
     if (this.drag?.moving) el = el.cursor_grabbing();
     // (The darker edges under the dots: the dots show to every edge of the canvas, the owner's "entire screen".)
-    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); }
+    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, Boolean(this.m.motion?.())); el = Array.isArray(g) ? el.children(g) : el.child(g); }
     if (L && part?.world) {
       // ((W1) No spring: a glide moves the view itself, a step a frame, glideStep.)
       let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);

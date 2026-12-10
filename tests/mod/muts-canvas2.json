@@ -86,8 +86,8 @@
  [
   "G1 the edges over the dots",
   "canvas.js",
-  "    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); }",
-  "    if (w > 0 && h > 0) { const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); el = el.children(edgesEl(w, h)); }"
+  "    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, Boolean(this.m.motion?.())); el = Array.isArray(g) ? el.children(g) : el.child(g); }",
+  "    if (w > 0 && h > 0) { const g = gridEl(v, w, h, Boolean(this.m.motion?.())); el = Array.isArray(g) ? el.children(g) : el.child(g); el = el.children(edgesEl(w, h)); }"
  ],
  [
   "G2 rows of partial dots",
@@ -102,21 +102,9 @@
   "Math.max(1, Math.floor(w / p) - 1) * p"
  ],
  [
-  "M2 the twinkle on off screen",
+  "M4 the dots jump (no loop: lit all the time)",
   "canvas.js",
-  "      if (this.m.closed || !this.m.motion?.() || this.m.offScreen?.()) return;\n      this.tw",
-  "      if (this.m.closed || !this.m.motion?.()) return;\n      this.tw"
- ],
- [
-  "M3 a timer off screen",
-  "canvas.js",
-  "    if (this.twinkling || !cx?.timer || !this.m.motion?.() || this.m.closed || this.m.offScreen?.()) return;",
-  "    if (this.twinkling || !cx?.timer || !this.m.motion?.() || this.m.closed) return;"
- ],
- [
-  "M4 the dots jump (no fade)",
-  "canvas.js",
-  ".transition(\"opacity\", { duration: TWINKLE_FADE, easing: \"ease-in-out\" })",
+  ".loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })",
   ".opacity(1)"
  ],
  [
@@ -124,18 +112,6 @@
   "canvas.js",
   "const c = col.get(k % T);",
   "const c = col.get(k % (T / 2));"
- ],
- [
-  "M6 no step",
-  "canvas.js",
-  "      this.tw = (this.tw + 1) % TWINKLE_O.length;",
-  ""
- ],
- [
-  "M7 two timers at once",
-  "canvas.js",
-  "    if (this.twinkling || !cx?.timer ||",
-  "    if (!cx?.timer ||"
  ],
  [
   "M8 a settings change not drawn",

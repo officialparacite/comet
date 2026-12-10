@@ -1,0 +1,80 @@
+[
+ [
+  "comment only (must survive)",
+  "canvas.js",
+  "// (S1) Each layer's loop: from, to (opacity) and its period in ms,",
+  "// (S1) Each layer's loop: from, to (opacity) and its period, in ms,"
+ ],
+ [
+  "S1 a transition again (the fade that never ran)",
+  "canvas.js",
+  "      .loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })",
+  "      .opacity(STAR_LOOPS[g].from).transition(\"opacity\", { duration: 500, easing: \"ease-in-out\" })"
+ ],
+ [
+  "S2 linear, not ease-in-out",
+  "canvas.js",
+  "export const TWINKLE = 4, STAR_EASE = \"ease-in-out\";",
+  "export const TWINKLE = 4, STAR_EASE = \"linear\";"
+ ],
+ [
+  "S3 one period for all (the pairs in step)",
+  "canvas.js",
+  "  { from: 0, to: 1, period: 2800 },\n  { from: 1, to: 0, period: 2800 },",
+  "  { from: 0, to: 1, period: 2400 },\n  { from: 1, to: 0, period: 2400 },"
+ ],
+ [
+  "S4 a pair both starting out (they blink together)",
+  "canvas.js",
+  "  { from: 1, to: 0, period: 2400 },",
+  "  { from: 0, to: 1, period: 2400 },"
+ ],
+ [
+  "S5 too quick (a flicker)",
+  "canvas.js",
+  "  { from: 0, to: 1, period: 2400 },",
+  "  { from: 0, to: 1, period: 600 },"
+ ],
+ [
+  "S6 a layer only half lit",
+  "canvas.js",
+  "  { from: 0, to: 1, period: 2800 },",
+  "  { from: 0, to: 0.5, period: 2800 },"
+ ],
+ [
+  "S7 the loop on the path, not the div",
+  "canvas.js",
+  "      .loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })\n      .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H)));",
+  "\n      .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H).loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })));"
+ ],
+ [
+  "P1 the shipped presets hold Slide the view again",
+  "settings.js",
+  "for (const p of PRESETS) p.fade = FADE;",
+  "for (const p of PRESETS) { p.fade = FADE; p.slide = true; }"
+ ],
+ [
+  "P2 Slide the view off makes the values custom",
+  "settings.js",
+  "    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY));",
+  "    const alike = p => same(p, c) && fadeOf(p.fade) === fadeOf(shared(FADE_KEY)) && slideOf(shared(SLIDE));"
+ ],
+ [
+  "P3 a pick without commands turns it on",
+  "settings.js",
+  "this.problem = null; tries(); this.putFade(p.fade); return; }",
+  "this.problem = null; tries(); this.putFade(p.fade); this.putSlide(true); return; }"
+ ],
+ [
+  "P4 a pick with commands turns it on",
+  "settings.js",
+  "      if (!failed) { tries(); this.putFade(p.fade); }",
+  "      if (!failed) { tries(); this.putFade(p.fade); this.putSlide(true); }"
+ ],
+ [
+  "P5 Save as preset keeps it again",
+  "settings.js",
+  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)) }]);",
+  "ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), slide: slideOf(shared(SLIDE)) }]);"
+ ]
+]
