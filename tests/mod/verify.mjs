@@ -11261,7 +11261,9 @@ const fp1Lines = (w, what) => {
   S.setShared("comet.insp.layout", { shown: true, at: "br", x: 20, y: 30, w: 300, h: 300 }); await w.frame(); await w.frame();
   await w.resize(1500, 1000);
   P = m.panelAt();
-  assert(near(P.x + P.w, cv.w - 20, 0.6) && near(P.y + P.h, cv.h - 30, 0.6) && near(P.w, 300, 0.6), `the view resized: still 20, 30 from the bottom right (${JSON.stringify(P)} in ${cv.w} x ${cv.h})`);
+  const rz = w.byId("comet-insp");
+  assert(near(P.x + P.w, cv.w - 20, 0.6) && near(P.y + P.h, cv.h - 30, 0.6) && near(P.w, 300, 0.6) && near(opv(rz, "left"), P.x, 1e-6) && near(opv(rz, "top"), P.y, 1e-6),
+    `the view resized: still 20, 30 from the bottom right, drawn there (${JSON.stringify(P)} in ${cv.w} x ${cv.h}; drawn at ${opv(rz, "left")}, ${opv(rz, "top")})`);
   await w.resize(900, 700);
   P = m.panelAt();
   assert(near(P.x + P.w, cv.w - 20, 0.6) && near(P.y + P.h, cv.h - 30, 0.6) && inside(P), `smaller: still there, inside (${JSON.stringify(P)})`);
@@ -11273,6 +11275,13 @@ const fp1Lines = (w, what) => {
 {
   const w = await world({ pics: [FAM], view: "fit", claim: true }), m = w.monitor(), cv = m.canvas, L = m.L, Lk = w.mod.look;
   await w.frame(600);
+  // A fitted view, the Inspector dragged to the left edge: at the release fitted again in the free part right of it.
+  await fp1Grip(w, "move", -cv.w, 0, 3);
+  await w.frame(600);
+  {
+    const F0 = cv.free(), mx0 = (m.L.w / 2 - cv.v.x) * cv.v.z;
+    assert(near(F0.x, m.panelAt().w, 0.6) && near(mx0, F0.x + F0.w / 2, 0.5), `fitted, the Inspector let go at the left: fitted again right of it (${mx0} vs ${F0.x + F0.w / 2})`);
+  }
   // The owner's example: at the left edge, 300 px wide, half the height: the free part is right of it.
   S.setShared("comet.insp.layout", { shown: true, at: "tl", x: 0, y: 0, w: 300, h: Math.round(cv.h / 2) }); await w.frame(); await w.frame(600);
   let F = cv.free();
