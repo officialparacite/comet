@@ -56,6 +56,8 @@ export async function loadMod() {
     keys: await import(pathToFileURL(join(out, "keys.mjs")).href),
     // ((IG1) The floating panel's rectangles and the Inspector's chip.)
     panel: await import(pathToFileURL(join(out, "panel.mjs")).href),
+    // ((FS) Snapping: a panel dragged lands on the dots.)
+    snap: await import(pathToFileURL(join(out, "snap.mjs")).href),
     nav: await import(pathToFileURL(join(out, "nav.mjs")).href),
     canvas: await import(pathToFileURL(join(out, "canvas.mjs")).href),
     draw: await import(pathToFileURL(join(out, "draw.mjs")).href),

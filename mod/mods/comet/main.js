@@ -31,6 +31,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl } from "./panel.js";
+// (FS) A panel dragged or resized snaps to the dots the canvas shows.
+import { snapped } from "./snap.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 import { Hues } from "./hues.js";
@@ -43,6 +45,8 @@ import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
+// (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
+import { SEE_TINT, tintOf, setTint } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -87,6 +91,8 @@ export const LOOK = [
   // ((TR1) The fills' see-through, shared comet.see.<see>: steps as the Trail fade's.)
   { id: "see-nodes", kind: "steps", see: "nodes", label: "Nodes see-through" },
   { id: "see-panels", kind: "steps", see: "panels", label: "Panels see-through" },
+  // ((FS) Tint beside them: a switch, shared comet.see.tint, on at first.)
+  { id: "see-tint", kind: "switch", tint: true, label: "Tint" },
   { id: "arcs", kind: "switch", try: "arcs", label: "Launch arcs" },
   { id: "lines", kind: "switch", try: "lines", label: "Lines from the Inspector" },
   { id: "sizes", kind: "switch", try: "sizes", label: "Sizes by generation" },
@@ -99,6 +105,8 @@ export const LOOK = [
   { id: "dead", kind: "choice", label: "Dead boxes" },
   { id: "presets", kind: "presets", label: "Presets" },
 ];
+// (FS) Tint's words (the hint line's and Settings › Map's).
+export const TINT_WORDS = "a light milky wash over the see-through fills of the map's boxes and folders and of the panels (nothing at 0% see-through)";
 const TRY_WORDS = Object.fromEntries(TRY_ROWS.map(([k, title, about]) => [k, { title, about }]));
 const objOf = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 // (U2) A HEAP row dragged from RAM (RAM's mods/ram/comet.js TRACK_DRAG): its side column writes shared ram.track.drag
@@ -1513,6 +1521,7 @@ export class Monitor {
   lookItems() {
     const t = objOf(shared(TRY)), s = this.filters.settings ?? DEFAULTS, f = fadeOf(shared(FADE_KEY)), fi = FADES.indexOf(f), pnow = this.lookPresetNow();
     return LOOK.map(x => {
+      if (x.tint) return { ...x, on: this.see.tint !== false };
       if (x.try) return { ...x, on: tryOn(t, x.try) };
       if (x.id === "grid-motion") return { ...x, on: s.grid_motion === true };
       if (x.width) return { ...x, options: WIDTH_ROW.options.map(([v, word]) => [v, word]), value: trailWidth() };
@@ -1532,7 +1541,9 @@ export class Monitor {
     L.at = i;
     if (it.kind === "switch") {
       const on = how === "less" ? false : how === "more" ? true : !it.on;
-      if (on !== it.on && it.try) { setShared(TRY, { ...objOf(shared(TRY)), [it.try]: on }); this.lookShown(cx); }
+      // ((FS) Tint: one write, the fills drawn again in the click, as a see-through's.)
+      if (on !== it.on && it.tint) { setShared(SEE_TINT, on); this.seeTake(); this.seeShown(cx); }
+      else if (on !== it.on && it.try) { setShared(TRY, { ...objOf(shared(TRY)), [it.try]: on }); this.lookShown(cx); }
       else if (on !== it.on) this.lookEngine([it.engine, on ? "on" : "off"], it.label, cx);
     } else if (it.kind === "choice") {
       const vs = it.options.map(o => o[0]), at = vs.indexOf(it.value);
@@ -1569,10 +1580,12 @@ export class Monitor {
   }
   // (TR1) The see-throughs as shared now (comet.see.nodes, comet.see.panels; a bad value 0): whether they changed.
   seeTake() {
-    const key = JSON.stringify([shared(SEE_NODES) ?? null, shared(SEE_PANELS) ?? null]);
+    // ((FS) And Tint, shared comet.see.tint: the fills' colours (look.js see) take it.)
+    const key = JSON.stringify([shared(SEE_NODES) ?? null, shared(SEE_PANELS) ?? null, shared(SEE_TINT) ?? null]);
     if (key === this.seeKey) return false;
     this.seeKey = key;
-    this.see = { nodes: seeOf(shared(SEE_NODES)), panels: seeOf(shared(SEE_PANELS)) };
+    this.see = { nodes: seeOf(shared(SEE_NODES)), panels: seeOf(shared(SEE_PANELS)), tint: tintOf(shared(SEE_TINT)) };
+    setTint(this.see.tint);
     return true;
   }
   // (TR1) Every part with a fill drawn again with the see-throughs now (nothing laid out: only colours change): the world
@@ -1646,6 +1659,7 @@ export class Monitor {
     if (!it) return null;
     const flip = it.on ? "switch it off" : "switch it on";
     if (it.try) return { text: `${TRY_WORDS[it.try].title}: ${TRY_WORDS[it.try].about}`, click: flip };
+    if (it.tint) return { text: `Tint ${it.on ? "on" : "off"}: ${TINT_WORDS}`, click: flip };
     if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
     if (it.kind === "choice" && it.width) { const vs = it.options.map(o => o[0]); return { text: `${WIDTH_ROW.title}: ${WIDTH_ROW.about}`, click: vs[(vs.indexOf(it.value) + 1) % vs.length] }; }
     // ((GR1) Dead boxes: as the whole-space button says it.)
@@ -1929,6 +1943,8 @@ export class Monitor {
       const w = Math.round(n.w), h = Math.round(n.h);
       r = { x: Math.max(0, Math.min(Math.round(n.x), v.w - w)), y: Math.max(0, Math.min(Math.round(n.y), v.h - h)), w, h };
     }
+    // ((FS) On the dots: its corner moved, the edges it drags resized; on the grid anywhere, pinned inside the view.)
+    r = snapped(d.kind, r, this.canvas.v, { pinned: !d.grid, vw: v.w, vh: v.h, b: this.panelBounds(v) });
     if (r.x === d.r.x && r.y === d.r.y && r.w === d.r.w && r.h === d.r.h) return;
     d.r = r;
     d.moved = true;

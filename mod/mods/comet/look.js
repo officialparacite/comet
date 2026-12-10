@@ -126,10 +126,37 @@ export const see = (c, s) => {
   if (v !== undefined) return v;
   if (seenN >= SEEN_KEPT) { SEEN.clear(); seenN = 0; byS = undefined; }
   if (byS === undefined) SEEN.set(s, byS = new Map());
-  byS.set(c, v = alpha(c, (c.length >= 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s)));
+  const a = (c.length >= 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1) * (1 - s);
+  byS.set(c, v = TINT ? washed(c, a) : alpha(c, a));
   seenN++;
   return v;
 };
+// (FS) Tint (the owner's flow redesign, phase 2: a switch beside See-through in the Look menu and in Settings › Map,
+// shared comet.see.tint, on at first, the monitor's own): a light milky wash, TINT_COLOR at TINT_A, over every
+// see-through fill (the rows' and nodes', the panels'), in the same fill: its colour is the wash laid over the fill's
+// own (Porter-Duff over), so no element more is drawn; nothing at 0% see-through (see() gives C itself). One value for
+// every copy in the window: the monitor sets it from the shared value as it reads the see-throughs (main.js seeTake);
+// a change lets every kept result go.
+export const SEE_TINT = "comet.see.tint", TINT_A = 0.06, TINT_COLOR = "#ffffff";
+/** The shared Tint value V as read: on unless it's false. */
+export const tintOf = v => v !== false;
+let TINT = true;
+export const tinted = () => TINT;
+/** Tint set ON (tintOf): whether it changed. */
+export function setTint(on) {
+  const t = tintOf(on);
+  if (t === TINT) return false;
+  TINT = t;
+  SEEN.clear();
+  seenN = 0;
+  return true;
+}
+// Color C (#rrggbb...) at alpha A with the wash over it, as one color.
+function washed(c, a) {
+  const o = TINT_A + a * (1 - TINT_A), w = [1, 3, 5].map(i => parseInt(TINT_COLOR.slice(i, i + 2), 16));
+  const rgb = [1, 3, 5].map((i, k) => Math.round((w[k] * TINT_A + parseInt(c.slice(i, i + 2), 16) * a * (1 - TINT_A)) / o));
+  return "#" + rgb.map(x => x.toString(16).padStart(2, "0")).join("") + Math.round(o * 255).toString(16).padStart(2, "0");
+}
 // How bright a box is AGE ms after its last touch.
 export const bright = age => REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age) / FADE_MS);
 // The meter: log scale, the busiest one in its area full (the mockup's share()).
