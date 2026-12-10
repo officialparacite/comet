@@ -6262,6 +6262,21 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   await settle();
   assert(m.motion() && quarters() === 4 && m.canvas.twinkling, `Space: the monitor's dots move (grid_motion ${m.filters.settings.grid_motion}, ${quarters()} quarters)`);
   assert(lineCount() > 0, "Space: the lines still drawn (every Try switch on)");
+  // (A twinkle step draws the canvas alone: the Inspector's lines stay as drawn, A2a's "one canvas draw a step".)
+  {
+    const lp = () => [...w.h.renders].filter(([v]) => v.constructor.name === "LinesPart").reduce((a, [, n]) => a + n, 0);
+    const mp = () => [...w.h.renders].filter(([v]) => v.constructor.name === "MapPart").reduce((a, [, n]) => a + n, 0);
+    let steps = 0, l0 = lp(), m0 = mp(), tw = m.canvas.tw;
+    // (Steps counted alone: any other draw of the map, as a new picture makes, draws the lines too, so a step is
+    // counted only where the map drew once and nothing else asked for it.)
+    let alone = 0, linesWith = 0;
+    for (let t = 0; t < 8000; t += 100) {
+      const a = lp(), b = mp();
+      await w.frame(100);
+      if (m.canvas.tw !== tw) { steps++; tw = m.canvas.tw; if (mp() - b === 1) { alone++; if (lp() - a > 0) linesWith++; } }
+    }
+    assert(steps >= 3 && alone >= 1 && linesWith === 0, `a twinkle step draws the canvas, not the lines (${steps} steps, ${alone} alone, ${linesWith} with the lines; lines ${lp() - l0}, map ${mp() - m0})`);
+  }
   await W.click("settings-preset-classic");
   await settle();
   assert(w.h.shared.get("comet.try").lines === false && !m.motion() && quarters() === 0, "Classic: still dots, lines off");

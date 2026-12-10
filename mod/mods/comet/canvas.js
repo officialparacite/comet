@@ -247,7 +247,8 @@ export class Canvas {
       this.twinkling = false;
       if (this.m.closed || !this.m.motion?.() || this.m.offScreen?.()) return;
       this.tw = (this.tw + 1) % TWINKLE_O.length;
-      this.redraw({ canvas: true }, cx);
+      // (Only the grid's levels moved: the canvas alone, not the Inspector's lines.)
+      this.redraw({ canvas: true, grid: true }, cx);
     });
   }
   storeNow() { const id = this.m.space?.id; return id ? `comet.view.${id}.${this.form}` : null; }
@@ -342,7 +343,7 @@ export class Canvas {
     if (what.canvas && this.m.L?.tied) this.m.ties?.set_props(key);
     if (what.world || what.comets) { if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); this.lit = this.focus(); }
     // (A2b) The lines from the Inspector's comet list follow the view, and the family lit, while they're drawn.
-    if ((what.canvas || what.world || what.comets) && this.m.linesDrawn) this.m.lines?.set_props(key);
+    if ((what.canvas && !what.grid || what.world || what.comets) && this.m.linesDrawn) this.m.lines?.set_props(key);
     if (what.world || what.light) part?.light?.set_props(key);
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
