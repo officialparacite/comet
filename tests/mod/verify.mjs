@@ -6879,7 +6879,8 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   assert(!pm.linesDrawn, "a pane's Inspector hidden: no lines");
   await p.click("top-insp");
   const mapKids = p.byId("comet-map").kidsResolved.map(n => S.idOf(n));
-  assert(pm.linesDrawn && mapKids.indexOf("insp-lines") >= 0 && mapKids.indexOf("insp-lines") < mapKids.indexOf("comet-insp"), `over the map, under the Inspector (${mapKids})`);
+  // (U1) Over the Inspector too, as the layout's: they leave it at its rows' dots across its left padding.
+  assert(pm.linesDrawn && mapKids.indexOf("comet-insp") >= 0 && mapKids.indexOf("insp-lines") > mapKids.indexOf("comet-insp"), `over the map and its Inspector (${mapKids})`);
   const left = pm.canvas.w - pm.paneInspW();
   assert(pm.linesDrawn.every(l => l.s.x > left && (l.out ? l.e.x <= left : l.e.x < left)), "out from under the Inspector's left edge, to heads in what it leaves of the map");
   noErrors(p);
@@ -6891,7 +6892,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   assert(Dr.LIST_TOP + drawnRows * (Dr.LIST_ROW + Dr.LIST_GAP) + Dr.LIST_LABEL_H + 14 * U <= ih + 1e-6, "they fit the Inspector's height, with the \"+N more\"");
   assert(sm.linesDrawn.length <= drawnRows, "a line only for a row drawn");
   noErrors(sh);
-  pass("(A2b) the lines from the Inspector's comet list: from each row's hue dot (rows of fixed heights, as the lines count them) a thin curve in its comet's hue to its head, or, out of view, to the map's edge with a point toward it; they follow the view; only while the list shows (none for a pick, with the Inspector hidden or comet.try.lines false; a missing key on); in a pane over the map, under its Inspector");
+  pass("(A2b) the lines from the Inspector's comet list: from each row's hue dot (rows of fixed heights, as the lines count them) a thin curve in its comet's hue to its head, or, out of view, to the map's edge with a point toward it; they follow the view; only while the list shows (none for a pick, with the Inspector hidden or comet.try.lines false; a missing key on); in a pane over the map and its Inspector");
 }
 
 // ---- (A2b) tracking, the monitor's side (contract.md, Dec 10 ~05:45): shared comet.track {space, terminal, label, at}:
@@ -8302,6 +8303,64 @@ const U1 = {};
   assert(U1["123:45:06@300"].length < U1["0:21@300"].length, `a longer time: the file's name gives way (${U1["0:21@300"]} / ${U1["123:45:06@300"]})`);
   noErrors(w);
   pass(`(U1) the Inspector's rows: the time on one line as wide as its text ("0:21", "22:22:03", "123:45:06" at 498, 300 and 260 px wide, up to 2 deep), the file's name after it cut with "…" to what's left ("${U1["123:45:06@300"]}" beside "${U1["0:21@300"]}"), the name after it where the room is least, the rows' fixed height kept`);
+}
+
+// ---- (U1) the lines in both forms (the owner: "lines are not properly coming from the inspector when it's on pane"):
+// ---- a pane's drawn over its Inspector, out of the rows' dots across its left padding; a line to a head out of view
+// ---- ends on the map's edge nearest it among its top, bottom and left, never up the Inspector's edge ----
+{
+  const bez = (l, t) => ({ x: (1 - t) ** 2 * l.s.x + 2 * t * (1 - t) * l.c.x + t * t * l.e.x, y: (1 - t) ** 2 * l.s.y + 2 * t * (1 - t) * l.c.y + t * t * l.e.y });
+  const offChecks = async (w, m, form) => {
+    const cv = m.canvas, v0 = { ...cv.v }, pane = form === "pane", ox = pane ? 0 : w.mod.look.EDGE, oy = pane ? 0 : 16 * U, inset = 8 * U, said = { n: 0, edges: new Set() };
+    for (const [fx, fy] of [[-0.9, 1.2], [0, 1.2], [-0.9, 0], [-0.9, -1.2], [0.9, 0.3]]) {
+      cv.set({ x: v0.x + cv.w / v0.z * fx, y: v0.y + cv.h / v0.z * fy, z: v0.z }, null);
+      await w.frame();
+      const x0 = ox, y0 = oy, y1 = oy + cv.h, x1 = pane ? cv.w - m.paneInspW() : ox + cv.w, v = cv.v;
+      for (const l of (m.linesDrawn ?? []).filter(l => l.out)) {
+        said.n++;
+        const c = m.L.circles.find(x => x.id === l.id), h = { x: ox + (c.x - v.x) * v.z, y: oy + (c.y - v.y) * v.z };
+        const top = near(l.e.y, y0 + inset, 1e-6), bottom = near(l.e.y, y1 - inset, 1e-6), left = near(l.e.x, x0 + inset, 1e-6);
+        assert(top || bottom || left, `${form} (${fx}, ${fy}): ${l.id}'s end on the map's top, bottom or left (${l.e.x.toFixed(1)}, ${l.e.y.toFixed(1)}; the Inspector's side at ${x1.toFixed(1)})`);
+        // (The nearest of the three to the head.)
+        const ax = Math.max(0, x0 - h.x, h.x - x1), ay = Math.max(0, y0 - h.y, h.y - y1);
+        const d = { top: Math.hypot(ax, h.y - y0), bottom: Math.hypot(ax, h.y - y1), left: Math.hypot(h.x - x0, ay) }, best = Math.min(d.top, d.bottom, d.left);
+        // (A corner is on two edges: the nearer of them.)
+        const on = [top && "top", bottom && "bottom", left && "left"].filter(Boolean).reduce((a, b) => d[b] < d[a] ? b : a);
+        assert(d[on] <= best + 1e-6, `${form}: ${l.id} ends on the edge nearest its head (${on} ${d[on].toFixed(1)}, nearest ${best.toFixed(1)})`);
+        said.edges.add(on);
+        assert((h.x - l.e.x) * l.out.x + (h.y - l.e.y) * l.out.y > 0, `${form}: ${l.id}'s point toward its head`);
+        // (Never up the Inspector's edge: next to its side the line keeps near its row's height.)
+        for (let k = 0; k <= 60; k++) {
+          const q = bez(l, k / 60);
+          if (q.x <= x1 && q.x >= x1 - 16 * U) assert(Math.abs(q.y - l.s.y) <= 40 * U, `${form} (${fx}, ${fy}): ${l.id}'s line runs along the Inspector's edge (${(x1 - q.x).toFixed(1)} px from it, ${Math.abs(q.y - l.s.y).toFixed(1)} from its row)`);
+        }
+      }
+    }
+    cv.set(v0, null);
+    await w.frame();
+    return said;
+  };
+  const w = await world({ pics: [FAM], claim: false });
+  await w.frame();
+  const lay = await offChecks(w, w.monitor(), "layout");
+  assert(lay.n >= 6 && lay.edges.has("top") && lay.edges.has("bottom") && lay.edges.has("left"), `the layout: lines out of view checked (${lay.n}, ${[...lay.edges]})`);
+  noErrors(w);
+  // A pane, its Inspector over the map.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const pm = p.monitor(), Dr = p.mod.draw;
+  await p.click("top-insp");
+  const kids = p.byId("comet-map").kidsResolved.map(n => S.idOf(n)), left = pm.canvas.w - pm.paneInspW();
+  assert(kids.indexOf("insp-lines") > kids.indexOf("comet-insp") && kids.indexOf("comet-insp") >= 0, `a pane's lines drawn over its Inspector (${kids})`);
+  pm.D.procs.slice(0, pm.D.max).forEach((r, i) => {
+    const l = pm.linesDrawn.find(x => x.id === r.id);
+    if (l) assert(l.s.x > left && l.s.x < left + Dr.listDotX(r.depth) && near(l.s.y, Dr.listRowY(i), 1e-6) && l.c.x < l.s.x && near(l.c.y, l.s.y, 1e-9), `${r.name}: out of its row's dot, leftward across the Inspector's padding`);
+  });
+  const pn = await offChecks(p, pm, "pane");
+  assert(pn.n >= 6 && pn.edges.has("top"), `a pane: lines out of view checked (${pn.n}, ${[...pn.edges]})`);
+  noErrors(p);
+  pass(`(U1) the lines in both forms: a pane's drawn over its Inspector, out of each row's dot leftward across its left padding; a line to a head out of view ends on the map's top, bottom or left, the one nearest the head (${lay.n} in the layout, ${pn.n} in a pane, over five views), its point toward the head, and never runs along the Inspector's edge (within 20 px of its side, within 50 px of its row's height)`);
 }
 
 console.log(`\n${passed} sections passed`);

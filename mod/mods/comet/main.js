@@ -1095,7 +1095,7 @@ export class Monitor {
       const h = c.strip ? { x: ox + STRIP_BORDER + c.x, y: oy + cv.h + STRIP_MT + STRIP_BORDER + c.y } : { x: ox + (c.x - v.x) * z, y: oy + (c.y - v.y) * z };
       const inStrip = c.strip && !pane && S && h.x <= ox + S.w && h.y <= oy + cv.h + STRIP_MT + S.h;
       const seen = inStrip || (h.x >= room.x0 && h.x <= room.x1 && h.y >= room.y0 && h.y <= room.y1);
-      let e = seen ? h : { x: Math.max(room.x0 + inset, Math.min(room.x1 - inset, h.x)), y: Math.max(room.y0 + inset, Math.min(room.y1 - inset, h.y)) };
+      let e = seen ? h : offEdge(h, s, room, inset);
       const bend = { x: e.x + (s.x - e.x) * 0.55, y: s.y };
       if (seen) {
         // (It stops at the head's edge, as drawn: far out a head keeps its generation's size, draw.js headQ.)
@@ -1204,8 +1204,9 @@ export class Monitor {
     // The map's area: the map (part M1's canvas), the nesting's control in its corner, a pane's Inspector over
     // it; under it the strip "elsewhere" (fixed: it doesn't zoom or move).
     let map = div().id("comet-map").relative().flex_1().min_h(0).w_full().overflow_hidden().on_size_change((size, cx) => this.mapSized(size, cx)).child(this.map).child(this.nest);
-    // (A2b) A pane's lines from its Inspector's list: over the map, under the Inspector.
-    if (this.over) map = map.child(this.lines).child(this.over);
+    // (A2b) A pane's lines from its Inspector's list: over the map and (U1) over the Inspector, as the layout's are, so
+    // they leave it at its rows' dots across its left padding (under it they seemed to start at its left edge).
+    if (this.over) map = map.child(this.over).child(this.lines);
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
@@ -1223,6 +1224,19 @@ export class Monitor {
 }
 // What the top bar shows, to tell whether a picture changed it.
 const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed]);
+// (U1) Where a line from the Inspector's row (S, its start) to a head out of view (H) ends: on the map's edge nearest the
+// head among its top, its bottom and its left, INSET inside ROOM (the map's part on screen). Never on its right, the
+// Inspector's side: a line ending there ran up the Inspector's edge (the owner: "lines are not properly coming from the
+// inspector"). On the top or the bottom it ends left of the Inspector's side by its rise at least (where the map is that
+// wide), so it goes out into the map before it climbs, at 45 degrees or less; its point then shows the way to the head.
+export function offEdge(h, s, room, inset) {
+  const { x0, y0, x1, y1 } = room, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ox = Math.max(0, x0 - h.x, h.x - x1), oy = Math.max(0, y0 - h.y, h.y - y1);
+  const near = [["top", Math.hypot(ox, h.y - y0)], ["bottom", Math.hypot(ox, h.y - y1)], ["left", Math.hypot(h.x - x0, oy)]].reduce((a, b) => b[1] < a[1] ? b : a);
+  if (near[0] === "left") return { x: x0 + inset, y: cl(h.y, y0 + inset, y1 - inset) };
+  const y = near[0] === "top" ? y0 + inset : y1 - inset, most = Math.max(x0 + inset, x1 - Math.max(inset, Math.abs(s.y - y)));
+  return { x: cl(h.x, x0 + inset, most), y };
+}
 
 export default class Comet extends View {
   init(_p, cx) {
