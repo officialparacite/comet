@@ -12008,14 +12008,15 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // (Thin at first: the 2 px line.)
   const L0 = m.L, thin = {};
   assert(L0.tries.width === "thin" && L0.tries.glow === false && tailed(L0).length >= 3 && shown().length && lineOf(shown()).every(n => opv(n, "path").w === CM.THIN_W), "(thin at first: the line 2 px on screen)");
-  for (const z of [0.08, 0.5, 2.5]) thin[z] = draw(L0, z);
-  // Switched to thick while it shows: drawn again at once, every tail made again, no picture asked.
+  // Switched to thick while it shows: drawn again at once, every tail made again, no picture asked. (Nothing drawn here
+  // in between: the canvas's own draw is the one before, so a path drawn at its zoom can't be taken over at 2 px.)
   const switched = async (v, what) => { const L = m.L; S.setShared("comet.try", v); await w.frame(1); await w.frame(1); assert(m.pic === pic0 && m.L !== L && JSON.stringify(m.L.tries) === JSON.stringify(CM.tries(v)), `${what}: laid out again at once, the same picture`); };
   await switched({ width: "thick" }, "thick");
   const L1 = m.L;
   assert(tailed(L1).every(c => c.tail !== L0.circles.find(x => x.id === c.id)?.tail), "thick: every tail made again (its input changed)");
   const now = lineOf(shown());
   assert(now.length === pieces(L1) && now.every(n => opv(n, "path").w === CM.THICK_W), `thick, on screen at once: every piece ${CM.THICK_W} px (${[...new Set(now.map(n => opv(n, "path").w))]})`);
+  for (const z of [0.08, 0.5, 2.5]) thin[z] = draw(L0, z);
   for (const z of [0.08, 0.5, 2.5]) {
     const a = thin[z], b = draw(L1, z), la = lineOf(a), lb = lineOf(b), ja = a.filter(n => opv(n, "path").kind === "fill"), jb = b.filter(n => opv(n, "path").kind === "fill");
     assert(lb.length === la.length && lb.length === pieces(L1) && lb.every(n => opv(n, "path").w === CM.THICK_W) && la.every(n => opv(n, "path").w === CM.THIN_W), `${z}: the line ${CM.THICK_W} px, was ${CM.THIN_W}`);
