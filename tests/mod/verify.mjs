@@ -3774,7 +3774,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(!w2.byId("comet-insp"), "the next copy: hidden as it was left");
   noErrors(w2);
   // A pane's: hidden at first; a click shows it (written once, however many clicks), apart from the layout's.
-  const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", shared: { ...B1TOK(), "comet.insp.layout": { shown: false } } });
+  // ((U1) A pane under PANE_SIDE: its Inspector over the map.)
+  const wp = await world({ pics: [FAM], props: { dock: "tok1" }, panes: B1P50(), focused: FOCUS, claim: false, slot: "p50", size: [710, 900], shared: { ...B1TOK(), "comet.insp.layout": { shown: false } } });
   assert(!wp.byId("comet-insp"), "a pane's hidden at first");
   wp.h.sharedWrites = [];
   await wp.click("file:src/b.rs");
@@ -3975,8 +3976,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // the corner controls the canvas finds no map part, starts no drag, picks and clears nothing, and leaves the wheel
   // to the Inspector.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 900],
-    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } }, view: "fit" });
+  // ((U1) A pane under PANE_SIDE: its Inspector over the map, dragged to its least so the map keeps room.)
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [710, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } }, view: "fit" });
   const m = w.monitor(), cv = m.canvas;
   await w.click("file:src/a.rs");
   assert(m.sel === "file:src/a.rs" && w.byId("comet-insp"), "a click: picked, the Inspector over the map");
@@ -4456,8 +4458,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
 }
 {
   // a in a pane on the part already picked: the Inspector at once; a pick that goes away takes it with it.
+  // ((U1b) A pane under PANE_SIDE, whose Inspector is hidden until asked for.)
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+  const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [710, 900],
     shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
   const m = w.monitor();
   await w.press("file:src/b.rs");
@@ -6793,9 +6796,10 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   void lit;
   noErrors(w);
   // A pane: a comet picked from its Inspector's list, Esc goes back to the list (the Inspector stays); again, it hides.
+  // ((U1b) A pane under PANE_SIDE, whose Inspector comes over the map, at its least; the map fitted, so cargo's head is in it.)
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1100, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, view: "fit", shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
   const pm = p.monitor();
   await p.click("top-insp");
   assert(p.byId("comet-insp") && p.ids(x => x.startsWith("insp-proc:")).length > 0, "its button: the pane's Inspector over the map, the list in it");
@@ -6895,7 +6899,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   // A pane: the lines inside the map, under its Inspector (which comes over the map), out from its left edge.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
   const pm = p.monitor();
   assert(!pm.linesDrawn, "a pane's Inspector hidden: no lines");
   await p.click("top-insp");
@@ -8534,15 +8538,15 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
       }
       noErrors(w);
     }
-    // (A long last good one at 600 px is shortened too; from 900 px to ~1,170 the reason's long words leave no room even
-    // then: the words as before, the line cutting their end.)
+    // (A long last good one at 600 px is shortened too. (U1b) At 1000 px the reason's long words leave no room for the
+    // words about the map: it gives way, and they're whole; before, the line cut their end.)
     const m0 = { winW: 600, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F0 = new FL.Filters(m0), G = "cargo|rustc|nvim|kiro";
     F0.find = SLOW; F0.good = G;
     const at600 = F0.typingWords();
     m0.winW = 1000;
     const at1000 = F0.typingWords();
     assert.deepEqual([at600, [...at600].length <= FL.hintChars(600), at1000], ["Too slow: \u2026 \u00b7 the map keeps the last good one (ca\u2026ro)", true,
-      `Too slow: ${SLOW} \u00b7 ${X0} \u00b7 the map keeps the last good one (${G})`], "a long last good one at 600 px; 1000 px as before");
+      `Too slow: ${SLOW} \u00b7 the map keeps the last good one (${G})`], "a long last good one at 600 px; 1000 px without the reason, the words whole");
     said.words = n + 2;
   }
   // 3. The processes' files indexed by path once per set (review 6's finding 1c): the own-files fold reads each process's
@@ -8839,7 +8843,7 @@ const U1 = {};
   // A pane, its Inspector over the map.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.pane": { w: 260 } } });
   const pm = p.monitor(), Dr = p.mod.draw;
   await p.click("top-insp");
   const kids = p.byId("comet-map").kidsResolved.map(n => S.idOf(n)), left = pm.canvas.w - pm.paneInspW();
@@ -8938,7 +8942,7 @@ const U1 = {};
   // A pane: its Inspector over the map drags and folds too, its width its own (the layout's apart).
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false,
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false,
     shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.insp.layout": { shown: true, w: 700 } } });
   const pm = p.monitor();
   assert(p.byId("insp-tab") && !p.byId("comet-insp"), "a pane's hidden at first: its tab at the map's right edge");
@@ -8946,9 +8950,12 @@ const U1 = {};
   const pw0 = pm.paneInspW();
   assert(p.byId("comet-insp") && near(pw0, Math.min(L.INSP_W, pm.mapW), 1e-9), `shown, at its own default width (${pw0}), not the layout's 700`);
   await p.press("insp-edge");
-  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -80 }, pressed_button: "left", modifiers: {} });
+  // ((U1) A pane under PANE_SIDE, 710 px: 60% of it is under the default width, so 80 px narrower.)
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 80 }, pressed_button: "left", modifiers: {} });
   await p.frame();
-  assert(near(pm.paneInspW(), Math.round(pw0 + 80), 1e-9) && p.h.shared.get("comet.insp.pane")?.w === Math.round(pw0 + 80) && p.h.shared.get("comet.insp.layout").w === 700, "a pane's drag: its own width, the layout's kept");
+  assert(near(pm.paneInspW(), Math.round(pw0 - 80), 1e-9) && p.h.shared.get("comet.insp.pane")?.w === Math.round(pw0 - 80) && p.h.shared.get("comet.insp.layout").w === 700, "a pane's drag: its own width, the layout's kept");
+  // (The corner controls drawn again for it: the zoom control left of the Inspector at its new width.)
+  assert(near(opv(p.byId("map-zoom"), "right"), 12 * U + pm.paneInspW(), 1e-9), `the zoom control drawn left of it at its new width (right ${opv(p.byId("map-zoom"), "right")})`);
   assert.equal(opv(p.byId("comet-insp"), "w"), pm.paneInspW(), "drawn at it over the map");
   assert(near(pm.canvas.inspCut(), pm.paneInspW(), 1e-9), "the corner controls share what it leaves of the map");
   const left = pm.canvas.w - pm.paneInspW(), l1 = pm.linesDrawn?.[0], i1 = pm.D.procs.findIndex(r => r.id === l1?.id);
@@ -9092,7 +9099,7 @@ const U1 = {};
   // A pane: left of its Inspector.
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const p = await world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
-    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [1400, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [710, 900], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
   const pm = p.monitor();
   await p.click("top-insp");
   await p.hover(`insp-proc:${row.id}`);
@@ -9415,6 +9422,148 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.equal(pz.monitor.space?.id, "spA", "its record come: the space it sits in");
   noErrors(w);
   pass("(PS) a docked pane shows its own space: the layout the marked space, each pane the space it sits in, with that space's picture, place and filters; a pane whose space isn't on screen asks nothing, not even open, and catches up at once when shown; @ in a pane shows another space in it alone (its record's point; the mark and the other views stay) and @ with the space it sits in brings it back; | moves a pane to another space, which it then shows, unless @ pointed it elsewhere (its point goes with it); tracking applies to the views of the tracked terminal's space alone, a pane's move clears nothing, a mark moved elsewhere clears it; the layout's Q closes the marked space and only the panes showing it; a space no view shows any more (a pane pointed or moved away, or gone) closed in the engine, one a pane or the mark still shows kept open, also when the mark moves away from it");
+}
+
+// ---- (U1) a wide docked pane shows the Inspector beside the map (item 15): a pane PANE_SIDE (720 px) wide or more lays it
+// ---- out beside the map as the layout does, with its lines from the rows; a narrower one keeps it hidden until a click
+// ---- or i, then over the map's right side; the owner's choice (i, the chevron, the width dragged) kept per form ----
+{
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const paneWorld = (size, shared = {}) => world({ spaces: [{ ...riftSpace(), active: false }, riftSpace({ id: "sp2", name: "api", active: true, folder: "/Users/owner/api" })], pics: [FAM],
+    props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, ...shared } });
+  const p = await paneWorld([1240, 900]), pm = p.monitor(), Lk = p.mod.look, Dr = p.mod.draw;
+  await p.frame();
+  assert.equal(Lk.PANE_SIDE, 720, "the width that lays it beside: 720 px");
+  // Beside the map, as the layout's: in the pane's body after the map's column, the map narrower by it.
+  const body = p.byId("comet-body"), kids = body.kidsResolved.map(n => S.idOf(n));
+  assert(pm.paneWide() && pm.inspShown() && !pm.paneInsp() && kids.indexOf("comet-insp") > kids.indexOf("comet-mapcol") && kids.includes("comet-insp"), `1,240 px: shown beside the map at first (${kids})`);
+  assert(!sub(p.byId("comet-map")).some(n => S.idOf(n) === "comet-insp"), "not over the map");
+  assert(near(opv(p.byId("comet-insp"), "w"), pm.inspW(), 1e-9) && near(pm.canvas.w, 1240 - pm.inspW() - 2 * Lk.PANE_EDGE - Lk.GAP, 0.6), `the map narrower by it (${pm.canvas.w}, the Inspector ${pm.inspW()})`);
+  assert(!p.byId("insp-close") && p.byId("insp-edge") && p.byId("insp-fold"), "no close button (it's laid out, not over the map); its edge and chevron");
+  // Its lines from the rows, over the body as the layout's (the map at the pane's edge).
+  const l0 = pm.linesDrawn?.[0], i0 = pm.D.procs.findIndex(r => r.id === l0?.id);
+  assert(l0 && near(l0.s.x, Lk.PANE_EDGE + pm.canvas.w + Lk.GAP + Dr.listDotX(pm.D.procs[i0].depth) - 7 * U, 1e-6) && kids.includes("insp-lines"), "its lines leave the rows' dots, in the body");
+  // The corner controls have the whole canvas (nothing over it).
+  assert(near(pm.canvas.inspCut(), 0, 1e-9) && near(opv(p.byId("map-zoom"), "right"), 12 * U, 1e-9), "the corner controls at the canvas's own corner");
+  // Esc doesn't hide it (as the layout's); a click on a box picks it there.
+  await p.click("file:src/a.rs");
+  assert(pm.sel === "file:src/a.rs" && p.byId("comet-insp"), "a click shows the box in it");
+  await p.key("escape");
+  assert(p.byId("comet-insp") && !pm.sel, "Esc clears the pick, the Inspector stays");
+  // The owner's choice kept: dragged wider, folded, and the next copy as he left it.
+  await p.press("insp-edge");
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_move", { position: { x: -60 }, pressed_button: "left", modifiers: {} });
+  await p.frame();
+  const wd = pm.inspW();
+  assert(p.h.shared.get("comet.insp.pane")?.w === wd && near(wd, Math.round(Math.max(180 * U, Math.min(Lk.INSP_W, 1240 * 0.28, 1240 - Lk.MAP_MIN - 2 * Lk.PANE_EDGE - Lk.GAP)) + 60), 1e-9), `dragged 60 px wider, kept in comet.insp.pane (${wd})`);
+  p.fire(p.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 0 } });
+  await p.frame();
+  await p.click("insp-fold");
+  assert(!p.byId("comet-insp") && p.byId("insp-tab") && p.h.shared.get("comet.insp.pane")?.shown === false && !pm.linesDrawn, "the chevron folds it away, kept; no lines");
+  noErrors(p);
+  const q = await paneWorld([1240, 900], { "comet.insp.pane": { shown: false, w: wd } }), qm = q.monitor();
+  await q.frame();
+  assert(!q.byId("comet-insp") && q.byId("insp-tab"), "the next copy: folded, as he left it");
+  await q.click("insp-tab");
+  assert(q.byId("comet-insp") && near(qm.inspW(), wd, 1e-9), "brought back at the width he dragged");
+  noErrors(q);
+  // Narrower than 720: hidden until a click, then over the map's right side, as before.
+  const n = await paneWorld([700, 900]), nm = n.monitor();
+  await n.frame();
+  assert(!nm.paneWide() && !n.byId("comet-insp") && n.byId("insp-tab"), "700 px: hidden at first");
+  await n.click("file:src/a.rs");
+  assert(nm.paneInsp() && sub(n.byId("comet-map")).some(x => S.idOf(x) === "comet-insp") && n.byId("insp-close"), "a click: over the map's right side, with its close button");
+  // Wider (Herdr's new size): beside the map, then narrower again: over it.
+  await n.resize(1300, 900);
+  assert(nm.paneWide() && !nm.paneInsp() && n.byId("comet-body").kidsResolved.some(x => S.idOf(x) === "comet-insp") && !n.byId("insp-close"), "1,300 px: beside the map");
+  await n.resize(700, 900);
+  assert(nm.paneInsp() && sub(n.byId("comet-map")).some(x => S.idOf(x) === "comet-insp"), "700 px again: over the map");
+  noErrors(n);
+  pass(`(U1) a wide docked pane shows the Inspector beside the map: ${Lk.PANE_SIDE} px or more lays it out beside it (the map narrower by it, its lines from the rows over the body, the corner controls the whole canvas's, no close button, Esc clearing the pick only), narrower hides it until a click and brings it over the map; the owner's fold and width kept in comet.insp.pane; a resize across ${Lk.PANE_SIDE} px moves it between the two`);
+}
+// ---- (U1b) a drag's end draws the Inspector's lines (LAG's gap): none were drawn before a drag, a picture with a new
+// ---- alert taken during it makes some (hidden while the drag goes on), and the drag's end draws them, whether it ends
+// ---- by the window's release or by the click Herdr sends for it ----
+{
+  const said = [];
+  for (const end of ["release", "click"]) {
+    // (No comets at first: the comet list has no rows, so there are no lines.)
+    const P0 = JSON.parse(JSON.stringify(FAM));
+    P0.procs = []; P0.alerts = []; P0.unseen = 0;
+    for (const f of [...P0.files, ...P0.outside]) delete f.who;
+    const w = await world({ pics: [P0], claim: false });
+    const m = w.monitor(), cv = m.canvas;
+    await w.frame();
+    const lineCount = () => { const l = w.byId("insp-lines", w.tree()); return l ? l.kidsResolved.filter(n => n.kind === "path").length : 0; };
+    assert(w.byId("comet-insp") && !m.linesDrawn && lineCount() === 0, `${end}: no lines before the drag (${JSON.stringify(m.linesDrawn)})`);
+    const mid = { x: Math.round(cv.w / 2), y: Math.round(cv.h / 2) };
+    const moveTo = p => { const ev = { ...w.canvasEvent(p), pressed_button: "left" }; w.fire(w.canvasNode(), "on_window_mouse_move", ev); w.fire(w.canvasNode(), "on_mouse_move", ev); };
+    w.bubble(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(mid) });
+    await w.frame();
+    moveTo({ x: mid.x - 30, y: mid.y - 10 });
+    await w.frame();
+    assert(cv.dragging(), `${end}: a drag going on`);
+    // A picture with comets and a new alert during the drag: taken at once (alerts always show), its lines hidden.
+    const seq0 = Number(m.pic.seq), A = JSON.parse(JSON.stringify(FAM)), pr = A.procs.find(p => p.name === "cargo") ?? A.procs[0];
+    A.seq = seq0 + 1;
+    A.alerts = [...(A.alerts ?? []), { path: "~/.ssh/config", proc: pr.id, at: (A.at ?? 0) + 100 }];
+    w.core.push(A);
+    await w.frame(1);
+    await w.frame();
+    assert(Number(m.pic.seq) === seq0 + 1 && cv.dragging() && m.D.procs?.length > 0, `${end}: the alert's picture taken during the drag (${m.pic.seq}, ${m.D.procs?.length} rows)`);
+    assert(lineCount() === 0 && w.byId("insp-lines-none", w.tree()), `${end}: its lines hidden while the drag goes on`);
+    // The drag ends: its lines drawn (no picture or fade needed).
+    const at = { ...w.canvasEvent({ x: mid.x - 30, y: mid.y - 10 }) };
+    if (end === "release") w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...at });
+    w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} });
+    await w.frame();
+    assert(!cv.dragging() && m.linesDrawn?.length > 0 && lineCount() === m.linesDrawn.length, `${end}: the drag's end draws its lines (${m.linesDrawn?.length} planned, ${lineCount()} drawn)`);
+    said.push(`${end} ${lineCount()}`);
+    noErrors(w);
+  }
+  pass(`(U1b) a drag's end draws the Inspector's lines that a picture with a new alert made during it, none drawn before (${said.join(", ")} lines)`);
+}
+
+// ---- (U1b) a refusal's reason by fit (merge 7b's question 2, taken as suggested): the reason only when the words about
+// ---- the map stay whole with it, the pattern and the last good one down to their ellipses at the least, not by the
+// ---- 900 px line; from 900 to ~1,170 px its long words had left no room and the line cut the map's words ----
+{
+  const { view: V, filter: FL, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, SLOW = "(?:x{1,20}z){6}$", X0 = X.TOO_SLOW, n = s => [...s].length;
+  V.pattern(SLOW).re.refuse();
+  assert(V.pattern(SLOW).slow && V.pattern(SLOW).error === X0, "(a refused pattern: its reason TOO_SLOW)");
+  const mapWords = g => g === null ? "the map shows every process" : `the map keeps the last good one (${g})`;
+  const m = { winW: 900, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F = new FL.Filters(m);
+  const seen = {};
+  for (const good of ["", "cargo", "cargo|rustc|nvim|kiro"]) {
+    const least = n(`Too slow:  \u00b7 ${X0} \u00b7 ${mapWords(good ? "" : null)}`) + 1 + (good ? 1 : 0), w = [], wo = [];
+    for (let W = 880; W <= 1400; W++) {
+      m.winW = W; F.find = SLOW; F.good = good;
+      const t = F.typingWords(), room = FL.hintChars(W), G = good ? t.slice(t.lastIndexOf("(") + 1, -1) : null;
+      // (The line never cuts them: the words about the map whole, the last good one whole or shortened in its middle.)
+      assert(n(t) <= room && t.startsWith("Too slow: ") && t.endsWith(` \u00b7 ${mapWords(G)}`) && (!good || G === good || G.includes("\u2026")), `${W} px${good ? ` beside ${good}` : ""}: the words whole in ${room} characters (${t})`);
+      // (The reason exactly where it fits with them.)
+      assert.equal(t.includes(X0), least <= room, `${W} px${good ? ` beside ${good}` : ""}: the reason ${least <= room ? "fits" : "gives way"} (${least} of ${room})`);
+      (t.includes(X0) ? w : wo).push(W);
+    }
+    assert(wo.includes(900) && wo.includes(1000) && w.length > 0 && Math.min(...w) > Math.max(...wo), `${good || "no good one"}: without the reason from 900 px, with it from ${Math.min(...w)} px`);
+    seen[good || "none"] = Math.min(...w);
+  }
+  // In Herdr's hint line: a pane and the layout 1,000 px wide, the words drawn whole.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  for (const form of ["pane", "layout"]) {
+    const w = form === "pane"
+      ? await world({ pics: [JSON.parse(JSON.stringify(FAM))], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1000, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } })
+      : await world({ pics: [JSON.parse(JSON.stringify(FAM))], size: [1000, 900] });
+    await w.frame();
+    const wm = w.monitor(), WF = wm.filters;
+    S.call(w.root, "event", cx => { WF.focus(cx); WF.setText(SLOW, cx); });
+    await w.frame();
+    const typed = text(w.byId("hint-text"));
+    assert(WF.bad() && typed === `Too slow: ${SLOW} \u00b7 the map shows every process` && n(typed) <= FL.hintChars(wm.winW), `${form} at 1,000 px: the words whole, no reason (${typed})`);
+    noErrors(w);
+  }
+  pass(`(U1b) a refusal's reason by fit: without it from 900 px while it leaves no room for the words about the map, with it from ${Object.entries(seen).map(([k, v]) => `${v} px (${k})`).join(", ")}; the line never cuts them; a pane and the layout at 1,000 px draw them whole`);
 }
 
 console.log(`\n${passed} sections passed`);

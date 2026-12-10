@@ -626,7 +626,7 @@
  [
   "a fast click leaves the press",
   "canvas.js",
-  "    if (this.drag) {\n      if (this.ahead) this.flush(cx);\n      const was = this.drag.moving;\n      this.drag = null;\n      this.redraw({ canvas: true }, cx);\n      if (was) this.m.gestureOver?.(cx);\n    }\n    if (this.moved)",
+  "    if (this.drag) {\n      if (this.ahead) this.flush(cx);\n      const was = this.drag.moving;\n      this.drag = null;\n      this.redraw({ canvas: true, ended: was }, cx);\n      if (was) this.m.gestureOver?.(cx);\n    }\n    if (this.moved)",
   "    if (this.moved)"
  ],
  [
