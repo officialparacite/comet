@@ -312,14 +312,20 @@ export class Monitor {
       // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until
       // it's back, then the current picture at once: not even open (with the engine down, it would be asked every
       // 3 s for nobody).
-      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }
+      // ((F3) Off screen about 25 s: comet-core stops recording the space, unless something else shows it: nav.offScreen.)
+      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await this.nav.open(cx);
         if (stale() || this.nav.done) return;
         if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }
       }
-      if (this.nav.away) { this.nav.away = false; this.asap = true; }
+      if (this.nav.away) {
+        this.nav.away = false;
+        this.asap = true;
+        // ((F3) Stopped while off screen: recorded again from now, the hint line says since when.)
+        if (this.nav.backOnScreen()) { this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(Date.now())}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
+      }
       // While the window isn't on screen the space stays open, asked slowly.
       if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);
       const args = ["next", "--space", this.space.id];
@@ -543,6 +549,8 @@ export class Monitor {
     const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}/${this.canvas.countShows()}/${this.filters.count}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
+  // (F3) Whether a view shows space ID: this copy (what it should show), the mark, a pane comet.panes names.
+  showsSpace(id) { return this.nav.want() === id || this.nav.othersShow(id); }
   // (A2b) The terminal tracked here (shared comet.track, for this copy's space), or null.
   tracked() { const t = trackOf(); return t && this.space && t.space === this.space.id ? t : null; }
   untrack(cx) {
@@ -1277,6 +1285,7 @@ export class Monitor {
     if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);
     // (A picture on the map, comet-core slow or not ready with the next one: said calmly where the keys go.)
     if (this.lag) return line({ text: this.lag, click: null }, keys);
+    if (this.since && Date.now() < this.since.until) return line({ text: this.since.text, click: null }, keys);
     return line(null, keys);
   }
   inspW() {
@@ -1422,11 +1431,12 @@ export class Monitor {
     // (A2b, PS) The mark moved to another space, or cleared: what was tracked in another space goes (comet.track names
     // its space). Every copy watches the mark for it, a pane too (no comet layout may be open), though a pane's own
     // space doesn't follow the mark.
-    const mk = markOf() ?? null;
-    if (mk !== this.markSeen) {
-      this.markSeen = mk;
-      const tr = trackOf();
-      if (tr && tr.space !== mk) cx.timer.after(0, () => { const t = trackOf(); if (t && t.space !== (markOf() ?? null)) setShared(TRACK, null); });
+    // ((F3, the owner's "I'm okay with your suggestions") It stays while any view shows its space (the mark, a pane, this
+    // copy), even after the mark moved elsewhere.)
+    const tr0 = trackOf(), seenKey = tr0 ? JSON.stringify([markOf() ?? null, record()]) : null;
+    if (seenKey !== this.markSeen) {
+      this.markSeen = seenKey;
+      if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });
     }
     // (M2) A pane that just became Herdr's focused pane (pane.focus: docking where it is already) takes the keyboard.
     if (this.form === "pane") {
@@ -1476,6 +1486,9 @@ export class Monitor {
 export const ROW_NAMES = 30;
 // (F3) How long the pointer rests on an Inspector row naming a place before the map brings that place into view.
 export const PLACE_DWELL_MS = 250;
+// (F3) How long the hint line says since when a space is recorded again after a pane was off screen.
+export const SINCE_MS = 60000;
+const hhmm = t => { const d = new Date(t), p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
 // (U1) The Inspector's lines' widths: a row's, the hovered row's.
 export const LINE_W = 1, LINE_HOT_W = 1.6;
 // (U1) A pointer event's number, or D when Herdr didn't give one.

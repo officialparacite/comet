@@ -9305,8 +9305,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.deepEqual([A.space?.id, "point" in w.h.shared.get("comet.panes").tA], ["spA", false], "@ alpha, the space it sits in: back, the point dropped");
   assert(!w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spB") && w.core.open.has("spB") && w.core.open.has("spA"), "beta, still shown by pane B, kept open; alpha opened again");
   assert.deepEqual([A.nav.folder, A.filters.good], ["src", "cargo"], "alpha's place and filters back");
-  // Tracking alpha's terminal: every view of alpha, the others left alone; a pane's own move clears nothing; the mark
-  // moving to another space clears it, as before, and moves the layout alone.
+  // Tracking alpha's terminal: every view of alpha, the others left alone; a pane's own move clears nothing; (F3, the
+  // owner's "I'm okay with your suggestions") the mark moving to another space keeps it while a view shows alpha, and
+  // moves the layout alone.
   S.setShared("comet.track", { space: "spA", terminal: "tpA1", label: "&1 cargo test", at: 5 });
   await w.all(10);
   assert(A.tracked()?.terminal === "tpA1" && B.tracked() === null && L.tracked() === null, "tracking in alpha: pane A tracks, pane B and the layout are left alone");
@@ -9315,7 +9316,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(B.space?.id === "spA" && B.tracked()?.terminal === "tpA1" && w.h.shared.get("comet.track"), "pane B pointed at alpha: it tracks too, and its move cleared nothing");
   S.setShared("comet.mark", { space: "spB", at: 9 });
   await w.all(10); await w.all(10);
-  assert.equal(w.h.shared.get("comet.track"), null, "the mark moved to another space: what was tracked goes");
+  assert.equal(w.h.shared.get("comet.track")?.terminal, "tpA1", "the mark moved to another space: what was tracked stays, panes A and B still show alpha");
   assert.deepEqual([A.space?.id, B.space?.id, L.space?.id], ["spA", "spA", "spB"], "the panes keep their spaces; the layout follows the mark");
   // Herdr closes pane B: alpha still shown by pane A, kept; then pane A: alpha shown nowhere, closed in the engine.
   const n1 = w.core.calls.length;
@@ -9772,6 +9773,107 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.hover(pf.id, false);
   noErrors(w);
   pass(`(F3) a row's place on hover: 250 ms on an Inspector row naming a place brings it into the part of the map in view, gliding, outlined with its name pill; follow waits meanwhile and goes on by its rule after; a quick move down the list moves nothing; nothing shared written`);
+}
+
+// ---- (F3) the owner's three approved changes ("I'm okay with your suggestions"): a docked pane off screen about 25 s stops
+// ---- recording its space (close) unless it's watched all the time or another view on screen shows it, and back on screen
+// ---- opens it again, the hint line saying since when; ⤢ in a pane marks the pane's space first; a tracked terminal stays
+// ---- tracked while any view shows its space, even after the mark moves elsewhere ----
+{
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const offWorld = (shared = {}, more = [], always = []) => world({ pics: [always.length ? { ...FAM, space: { ...FAM.space, always: true } } : FAM], props: { space: RIFT, dock: "tok1" }, panes: [...panes, ...more], focused: FOCUS, claim: false, always,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": null, ...shared } });
+  const hidden = () => [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+  const closes = w => w.core.calls.filter(c => c.join(" ") === `close --space ${RIFT}`).length;
+  const opens = w => w.core.calls.filter(c => c.join(" ") === `open --space ${RIFT}`).length;
+  {
+    const w = await offWorld(), m = w.monitor();
+    await w.frame();
+    assert(m.nav.opened && opens(w) >= 1, "(the pane opened its space)");
+    const o0 = opens(w);
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(20000);
+    assert.equal(closes(w), 0, "off screen 20 s: still recorded");
+    await S.advance(8000);
+    await w.frame();
+    assert(closes(w) === 1 && !w.core.open.has(RIFT), `off screen about 25 s, nothing else showing it: comet-core stops recording it (${closes(w)} close)`);
+    await S.advance(30000);
+    assert(closes(w) === 1 && opens(w) === o0, "closed once, not opened while off screen");
+    w.h.spaces = [riftSpace()];
+    await S.advance(2100);
+    await w.frame();
+    assert(opens(w) === o0 + 1 && w.core.open.has(RIFT), "back on screen: opened again");
+    const hint = text(w.byId("hint-text"));
+    assert(/^Recording rift again since \d\d:\d\d: comet stopped while this pane was off screen$/.test(hint), `the hint line says since when (${hint})`);
+    noErrors(w);
+  }
+  {
+    // Watched all the time: kept.
+    const w = await offWorld({}, [], [RIFT]);
+    await w.frame();
+    assert(w.monitor().always === true || w.monitor().pic?.space?.always === true, "(watched all the time)");
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w), 0, "watched all the time (W): kept");
+    noErrors(w);
+  }
+  {
+    // Another pane on screen showing it: kept; the mark naming it: kept.
+    const p2 = { pane: "p51", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false };
+    const w = await offWorld({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p51", space: RIFT, beside: "p1" } } }, [p2]);
+    await w.frame();
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w), 0, "another pane on screen shows it: kept");
+    noErrors(w);
+    const w2 = await offWorld({ "comet.mark": { space: RIFT, at: 1 } });
+    await w2.frame();
+    w2.h.spaces = hidden();
+    w2.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w2), 0, "the mark names it (the layout, RAM's icon): kept");
+    noErrors(w2);
+  }
+  {
+    // ⤢ in a pane whose space isn't the marked one: marked first, then the layout.
+    const other = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api" });
+    const w = await world({ spaces: [riftSpace(), other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": { space: "sp2", at: 1 } } });
+    await w.frame();
+    w.h.shared.set("layout", "ram");
+    w.h.ran.length = 0;
+    await w.click("top-expand");
+    await w.frame(10);
+    assert.equal(w.h.shared.get("comet.mark")?.space, RIFT, "⤢: the pane's space marked first");
+    assert.deepEqual(w.h.ran.map(x => [x.name, x.args.name]), [["layout.switch", "comet"]], "then the layout (which shows the same space)");
+    noErrors(w);
+  }
+  {
+    // Tracking: kept while a pane shows its space after the mark moves; gone once no view shows it.
+    const other = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api" });
+    const w = await world({ spaces: [riftSpace(), other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": { space: RIFT, at: 1 } } });
+    await w.frame();
+    S.setShared("comet.track", { space: RIFT, terminal: "p1t", label: "&1 cargo test", at: 5 });
+    await w.frame(10);
+    S.setShared("comet.mark", { space: "sp2", at: 9 });
+    await w.frame(10);
+    await w.frame(10);
+    assert.equal(w.h.shared.get("comet.track")?.terminal, "p1t", "the mark moved elsewhere: kept, the pane still shows its space");
+    const w2 = await world({ spaces: [riftSpace(), other], pics: [FAM], claim: false, shared: { "comet.mark": { space: RIFT, at: 1 } } });
+    await w2.frame();
+    S.setShared("comet.track", { space: RIFT, terminal: "p1t", label: "&1 cargo test", at: 5 });
+    await w2.frame(10);
+    S.setShared("comet.mark", { space: "sp2", at: 9 });
+    await w2.frame(10);
+    await w2.frame(10);
+    assert.equal(w2.h.shared.get("comet.track"), null, "the mark moved elsewhere and no view shows its space: it goes");
+    noErrors(w2);
+  }
+  pass("(F3) the approved changes: a docked pane off screen about 25 s stops recording its space (close), kept while watched all the time, while another pane on screen or the mark shows it; back on screen opened again, the hint line saying since when; ⤢ in a pane marks its space first; a tracked terminal kept while a view shows its space after the mark moves, gone once none does");
 }
 
 console.log(`\n${passed} sections passed`);
