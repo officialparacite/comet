@@ -32,8 +32,8 @@
  [
   "tail stops short of the head",
   "comets.js",
-  "c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw) : null;",
-  "c.tail = !c.dim && pts.length >= 3 ? tailOf(pts.slice(0, -1), c.tw) : null;"
+  "c.tail = !c.dim && pts.length >= 2 ? tailOf(pts, c.tw, T.thick) : null;",
+  "c.tail = !c.dim && pts.length >= 3 ? tailOf(pts.slice(0, -1), c.tw, T.thick) : null;"
  ],
  [
   "launch arc from the child's own tail",
@@ -182,8 +182,8 @@
  [
   "tails as strokes",
   "draw.js",
-  "        m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };",
-  "        m = { z, p: PathBuilder.stroke(2).move_to(q[0][0], q[0][1]).line_to(q[1][0], q[1][1]).build() };"
+  "m = { z, thick, p: PathBuilder.fill().add_polygon(q, true).build() };",
+  "m = { z, thick, p: PathBuilder.stroke(2).move_to(q[0][0], q[0][1]).line_to(q[1][0], q[1][1]).build() };"
  ],
  [
   "tails over the heads",

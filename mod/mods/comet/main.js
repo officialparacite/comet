@@ -953,6 +953,8 @@ export class Monitor {
         if (found?.kind === "folded" && this.L?.auto?.has(found.path)) h.text = h.text.replace(", folded", ", folded to keep the map quick");
         if (found?.kind === "folded" && found.nested) h.text = h.text.replace(", folded", `, folded: deeper than ${this.nav.nestNow()} ${this.nav.nestNow() === 1 ? "level" : "levels"} (${this.k("more")} shows more)`);
         if (this.form === "pane" && h.click === "show in Inspector") h.key = this.k("inspector");
+        // (U1) A comet on one box only has no tail: it hasn't moved.
+        if (found?.kind === "circle" && !found.tail && !found.dim && found.pts?.length === 1) h.text += " · no tail: it touched one file only, so it hasn't moved";
         return h;
       }
     }
@@ -1038,7 +1040,7 @@ export class Monitor {
     if (!plan) return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
     const kids = [];
     for (const l of plan) {
-      const path = PathBuilder.stroke(1.3 * U).move_to(l.s.x, l.s.y).curve_to(l.e.x, l.e.y, l.c.x, l.c.y).build();
+      const path = PathBuilder.stroke(l.w).move_to(l.s.x, l.s.y).curve_to(l.e.x, l.e.y, l.c.x, l.c.y).build();
       kids.push(window.paint_path(path, l.color).absolute().left(0).top(0).w("100%").h("100%").opacity(l.o));
       if (l.out) {
         // The point toward a head out of view, at the map's edge.
@@ -1095,7 +1097,7 @@ export class Monitor {
     const ix = pane ? cv.w - iw : ox + cv.w + GAP, room = { x0: ox, y0: oy, x1: pane ? ix : ox + cv.w, y1: oy + cv.h };
     if (room.x1 - room.x0 < 40 * U || room.y1 - room.y0 < 40 * U) return null;
     const S = L.strip, onMap = new Map(L.circles.map(c => [c.id, c])), onStrip = new Map((S?.circles ?? []).map(c => [c.id, c]));
-    const fam = L.tries?.family === false ? null : familyOf(L.circles, cv.focus());
+    const fam = L.tries?.family === false ? null : familyOf(L.circles, cv.focus()), hot = this.listHot();
     const out = [], inset = 8 * U, max = Math.min(D.procs.length, D.max ?? D.procs.length);
     for (let i = 0; i < max; i++) {
       const p = D.procs[i], c = onMap.get(p.id) ?? onStrip.get(p.id);
@@ -1113,7 +1115,10 @@ export class Monitor {
         e = { x: e.x - ux / len * r, y: e.y - uy / len * r };
       }
       const dx = h.x - e.x, dy = h.y - e.y, dl = Math.hypot(dx, dy) || 1;
-      out.push({ id: p.id, color: p.dim ? DIM : c.color, o: p.dim ? 0.25 : !fam ? 0.55 : fam.has(p.id) ? 0.9 : 0.2, s, c: bend, e, out: seen ? null : { x: dx / dl, y: dy / dl } });
+      // (U1) Thinner and fainter than any tail (a tail is 3 px at the least), so a line doesn't read as one: 1 px, the
+      // hovered row's line brighter and 1.6 px.
+      const me = hot !== null && hot === String(p.id), o = p.dim ? 0.2 : me ? 0.9 : !fam ? 0.32 : fam.has(p.id) ? 0.45 : 0.14;
+      out.push({ id: p.id, color: p.dim ? DIM : c.color, o, w: me ? LINE_HOT_W : LINE_W, s, c: bend, e, out: seen ? null : { x: dx / dl, y: dy / dl } });
     }
     return out.length ? out : null;
   }
@@ -1276,6 +1281,8 @@ export class Monitor {
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart);
   }
 }
+// (U1) The Inspector's lines' widths: a row's, the hovered row's.
+export const LINE_W = 1, LINE_HOT_W = 1.6;
 // (U1) A pointer event's number, or D when Herdr didn't give one.
 const fin = (v, d = 0) => typeof v === "number" && Number.isFinite(v) ? v : d;
 // What the top bar shows, to tell whether a picture changed it.

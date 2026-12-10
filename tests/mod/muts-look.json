@@ -8,8 +8,8 @@
  [
   "launch arcs dashed (was: trail steps dashed again)",
   "draw.js",
-  "const a = c.arc, p = PathBuilder.stroke(Math.max(1, ARC_W * z)).move_to(",
-  "const a = c.arc, p = PathBuilder.stroke(Math.max(1, ARC_W * z)).dash_array([2, 8]).move_to("
+  "const a = c.arc, p = PathBuilder.stroke(ARC_W).move_to(",
+  "const a = c.arc, p = PathBuilder.stroke(ARC_W).dash_array([2, 8]).move_to("
  ],
  [
   "ties dashed again",
@@ -38,7 +38,7 @@
  [
   "launch arc thinner than 1 px far out (was: line thinner than 1.2 px)",
   "draw.js",
-  "PathBuilder.stroke(Math.max(1, ARC_W * z))",
+  "PathBuilder.stroke(ARC_W)",
   "PathBuilder.stroke(ARC_W * z)"
  ],
  [

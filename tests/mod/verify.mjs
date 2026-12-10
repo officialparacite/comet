@@ -2138,10 +2138,14 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
     const tl = sub(w.byId("map-tails", t)), bands = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "fill"), arcs = tl.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
     assert(bands.length && !world_.some(n => n.kind === "path" && opv(n, "path").calls.some(k => k[0] === "curve_to")), `${z}: the tails drawn, in their own layer`);
     for (const c of L.circles.filter(c => c.tail)) for (const b of c.tail.bands) {
-      const n = bands.find(n => n.ops.find(o => o[0] === "path")[2] === c.color && near(opv(n, "path").calls[0][1][1][0], b.poly[2] * z, 1e-6) && near(opv(n, "path").calls[0][1][1][1], b.poly[3] * z, 1e-6));
+      // ((U1) Thick tails 3 px wide at the least on screen: a pair of the ring's points, 1 and N-2, facing each other
+      // across the tail, may move apart about their middle, which stays where the layout put it.)
+      const k = (b.poly.length >> 1) - 2, mid = q => [(q[1][0] + q[q.length - 2][0]) / 2, (q[1][1] + q[q.length - 2][1]) / 2];
+      const n = bands.find(n => { const q = opv(n, "path").calls[0][1], m = mid(q); return n.ops.find(o => o[0] === "path")[2] === c.color && q.length === k + 2
+        && near(m[0], (b.poly[2] + b.poly[2 * k]) / 2 * z, 1e-6) && near(m[1], (b.poly[3] + b.poly[2 * k + 1]) / 2 * z, 1e-6); });
       if (whole) assert(n, `${z}: ${c.pr.name}'s tail at the zoom`);
     }
-    assert(arcs.length && arcs.every(n => opv(n, "path").dash === null && near(opv(n, "path").w, Math.max(1, w.mod.comets.ARC_W * z), 1e-9)), `${z}: launch arcs solid, 1 px wide at the least`);
+    assert(arcs.length && arcs.every(n => opv(n, "path").dash === null && near(opv(n, "path").w, 1, 1e-9)), `${z}: launch arcs solid, (U1) 1 px wide on screen at any zoom`);
     noErrors(w);
   }
   // A circle's tag: above it (below for every other circle on one box), the picked one's a little further off;
@@ -6320,9 +6324,9 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); };
   await draw();
   await click("settings-section-try");
-  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
+  const keys = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick"];
   for (const k of keys) assert(sid(`settings-row-try-${k}`) && sid(`settings-try-${k}`).kidsResolved.length === 1, `${k}: a switch, on at first`);
-  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), keys.map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector last");
+  assert.deepEqual(t.all.map(n => S.idOf(n)).filter(x => /^settings-row-try-/.test(x ?? "")), keys.map(k => `settings-row-try-${k}`), "in this order, lines from the Inspector, then (U1) thick tails last");
   assert(text(sid("settings-row-try-own")).includes("+N"), "each with a line saying what it changes");
   assert(text(sid("settings-row-try-lines")).startsWith("Lines from the Inspector") && text(sid("settings-row-try-lines")).includes("from its row in the Inspector's list to its head on the map"), "lines: its plain line");
   assert.equal(w.h.shared.get("comet.try"), undefined, "nothing written while none changed");
@@ -6360,7 +6364,8 @@ async function settingsWin(w, overlay = "ov1") {
   await W.draw(); await W.draw();
   return W;
 }
-const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines"];
+// ((U1) and thick tails: eight now.)
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "thick"];
 const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k)]));
 {
   const w = await world({ pics: [CAT] });
@@ -6383,7 +6388,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   let n0 = cmds().length, a0 = atWrites();
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"]], "Classic: trail dots (places already fixed)");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"]), "Classic's Try switches (P2: lines off too)");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thick"]), "Classic's Try switches (P2: lines off too; U1: thick tails too)");
   assert.equal(atWrites(), a0 + 1, "comet.settings.at written once, after its commands");
   assert.deepEqual(W.lit(), ["settings-preset-classic"], "Classic lit");
   n0 = cmds().length; a0 = atWrites();
@@ -6587,7 +6592,7 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
     // 2. Classic: every look the first one had, so no lines from the Inspector either.
     await W.click("settings-preset-classic");
     assert.equal(w.h.shared.get("comet.try").lines, false, "Classic: lines from the Inspector off");
-    assert(text(W.sid("settings-presets")).includes("sizes or lines from the Inspector."), "Classic's line says so");
+    assert(text(W.sid("settings-presets")).includes("sizes, lines from the Inspector or thick tails."), "Classic's line says so");
     await W.click("settings-preset-default");
     assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
     // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
@@ -7442,7 +7447,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await W.click("settings-preset-classic");
   assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"], ["settings", "places", "fixed"], ["settings", "rank", "busiest"], ["settings", "grid-motion", "off"]], "every command run, the refused first one too");
   assert.deepEqual([w.core.settings.places, w.core.settings.rank, w.core.settings.grid_motion], ["fixed", "busiest", false], "the rest set");
-  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"]), "Classic's Try switches set");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "thick"]), "Classic's Try switches set");
   assert.equal(writes("comet.settings.at"), a0 + 1);
   assert.equal(problem(), "Classic was applied only in partcomet-core here doesn't have trail style yet, so the monitor uses its default \u00b7 the rest is set");
   // An old problem, then a batch that goes through: no problem said, the Try switches set.
@@ -8471,6 +8476,79 @@ const U1 = {};
   assert(!p.byId("comet-insp") && p.byId("insp-tab") && p.h.shared.get("comet.insp.pane")?.shown === false, "a pane's chevron folds it away");
   noErrors(p);
   pass(`(U1) the Inspector resizes and folds: its left edge drags it in both forms (the width kept in comet.insp.<form>'s w as it goes, ${w0} px by default in the layout, 260 px at least, 60% of the monitor's width at most, the layout's map its ${L.MAP_MIN} px), the map and the lines following; a double-click on the edge gives the default width back; a chevron on its left edge folds it away and a tab at the map's right edge brings it back (i and the top bar's button too); words only on the hint line`);
+}
+
+// ---- (U1) thick tails (the owner: "only some comets have thick trails like the mockup-comets png others are still
+// ---- appearing like lines"): the Try switch "thick" (on at first) keeps a tail near its head's width for most of its
+// ---- length, tapering only toward its end, never thinner than 3 px on screen; the launch arcs and the Inspector's
+// ---- lines thinner and fainter than any tail, the hovered row's line brighter; a comet on one box says why it has none ----
+{
+  const C = await import(pathToFileURL(join(MOD, "comets.js")).href);
+  // The profile: 86% of the head's width or more over the first 65% of the length, then down to 30% at the end.
+  for (const total of [120, 600, 2400]) {
+    const w = 17 * U, at = f => C.thickAt(f * total, total, w);
+    for (const f of [0, 0.1, 0.25, 0.5, 0.65]) assert(at(f) >= 0.86 * w - 1e-9, `${total} px long: ${(at(f) / w).toFixed(2)} of the head's width at ${f} of it`);
+    assert(near(at(1), 0.3 * w, 1e-9) && near(at(0), w, 1e-9), "the head's width at the head, 30% of it at the end");
+    for (let k = 1; k <= 100; k++) assert(at(k / 100) <= at((k - 1) / 100) + 1e-12, "it never widens away from the head");
+    // (Today's taper, the switch off: a fifth of the head's width half way along a 600 px tail.)
+    if (total === 600) assert(C.widthAt(300 * U, w) < 0.25 * w, "today's taper thins from the head");
+  }
+  // Each pair of a band's ring (point I faces N-1-I): the tail's width there.
+  const widths = poly => { const n = poly.length >> 1, out = []; for (let i = 0, j = n - 1; i < j; i++, j--) out.push(Math.hypot(poly[2 * i] - poly[2 * j], poly[2 * i + 1] - poly[2 * j + 1])); return out; };
+  const w = await world({ pics: [FAM], claim: false }), m = w.monitor();
+  await w.frame();
+  const tails = m.L.circles.filter(c => c.tail && c.tail.len > 40);
+  assert(tails.length >= 3 && m.L.tries.thick === true, `thick tails on at first (${tails.length} tails)`);
+  for (const c of tails) {
+    // (The bands that end within the first 65% of it.)
+    const bs = c.tail.bands, held = bs.filter((b, k) => k + 1 < bs.length && bs[k + 1].s0 <= c.tail.len * 0.65), ws = held.flatMap(b => widths(b.poly));
+    if (ws.length) assert(Math.min(...ws) >= 0.86 * c.tw - 0.05, `${c.id}: near its head's width over most of it (${Math.min(...ws).toFixed(1)} of ${c.tw.toFixed(1)})`);
+  }
+  // On screen at any zoom: 3 px at the least (the switch off: as thin as today's taper makes it).
+  const Dr = w.mod.draw, drawn = (L, z) => Dr.tailsContent(L, { view: w.mod.canvas.detail(z), focus: null, dots: false }).node.kids.filter(n => n.kind === "path");
+  const ringW = n => { const q = opv(n, "path").calls.find(k => k[0] === "add_polygon")[1], f = q.flat(); return widths(f); };
+  const said = {};
+  for (const z of [0.08, 0.3, 1, 2.5]) {
+    const fills = drawn(m.L, z).filter(n => opv(n, "path").kind === "fill"), least = Math.min(...fills.flatMap(ringW));
+    assert(fills.length >= 10 && least >= C.THICK_MIN - 1e-6, `at ${z}: every tail ${C.THICK_MIN} px wide on screen at the least (${least.toFixed(2)})`);
+    said[z] = least;
+    // The launch arcs: 1 px on screen at any zoom, fainter than the tail's brightest band; the lines' layer apart.
+    const arcs = drawn(m.L, z).filter(n => opv(n, "path").kind === "stroke");
+    assert(arcs.length >= 2 && arcs.every(n => opv(n, "path").w === 1 && opv(n, "opacity") <= 0.3 + 1e-9), `at ${z}: the launch arcs 1 px, 0.3 bright at most`);
+    assert(Math.max(...fills.map(n => opv(n, "opacity"))) > 0.3 + 0.2, "a lit tail's brightest band brighter than any arc");
+  }
+  // The settings window's Try rows: "Thick tails".
+  assert(readFileSync(join(MOD, "settings.js"), "utf8").includes('["thick", "Thick tails", '), "a Try switch of its own in the settings window");
+  // The Inspector's lines: 1 px, the hovered row's line brighter and wider than every other.
+  const first = m.D.procs[0];
+  assert(m.linesDrawn?.length >= 2 && m.linesDrawn.every(l => l.w === 1 && l.o <= 0.45 + 1e-9), "the lines 1 px, fainter than a tail, none hovered");
+  await w.hover(`insp-proc:${first.id}`);
+  const hot = m.linesDrawn.find(l => l.id === first.id), rest = m.linesDrawn.filter(l => l.id !== first.id);
+  assert(hot && hot.w > 1 && rest.every(l => l.w === 1 && l.o < hot.o), `the hovered row's line brighter (${hot?.o} over ${Math.max(...rest.map(l => l.o))})`);
+  const kids = w.byId("insp-lines").kidsResolved.filter(n => n.kind === "path" && opv(n, "path").kind === "stroke");
+  assert(kids.some(n => opv(n, "path").w === hot.w) && kids.every(n => opv(n, "path").w <= 1.6 + 1e-9), "drawn so");
+  await w.hover(`insp-proc:${first.id}`, false);
+  // A comet on one box only: no tail, and the hint line says why.
+  const still = m.L.circles.find(c => !c.dim && !c.tail && c.pts?.length === 1);
+  assert(still, "(a comet on one box in the picture)");
+  const h = m.hintOf({ kind: "circle", pid: still.id });
+  assert(/no tail: it touched one file only, so it hasn't moved/.test(h.text), `said (${h.text})`);
+  const moved = m.L.circles.find(c => c.tail);
+  assert(!/no tail/.test(m.hintOf({ kind: "circle", pid: moved.id }).text), "not for a comet with a tail");
+  noErrors(w);
+  // The switch off (shared comet.try.thick false): today's taper, no floor.
+  const w2 = await world({ pics: [FAM], claim: false, shared: { "comet.try": { thick: false } } }), m2 = w2.monitor();
+  await w2.frame();
+  assert(m2.L.tries.thick === false, "the switch off");
+  for (const c of m2.L.circles.filter(c => c.tail && c.tail.len > 40)) {
+    const b = c.tail.bands[0], n = b.poly.length >> 1;
+    // (The head's end of the first band is today's width there.)
+    assert(near(widths(b.poly)[n / 2 - 1], C.widthAt(0, c.tw), 0.05) || near(widths(b.poly)[0], C.widthAt(b.s0, c.tw), 2), "today's widths");
+  }
+  const off = Math.min(...drawn(m2.L, 0.08).filter(n => opv(n, "path").kind === "fill").flatMap(ringW));
+  assert(off < C.THICK_MIN - 0.5, `off, far out: thinner than ${C.THICK_MIN} px somewhere (${off.toFixed(2)})`);
+  noErrors(w2);
+  pass(`(U1) thick tails (the Try switch "thick", on at first): near the head's width over the first 65% of a tail (86% at the least), 30% of it at the end, ${C.THICK_MIN} px on screen at the least at every zoom (${Object.entries(said).map(([z, v]) => `${v.toFixed(1)} at ${z}`).join(", ")}); off: today's taper; the launch arcs 1 px at 0.3 at most, the Inspector's lines 1 px, the hovered row's brighter and 1.6 px; a comet on one box says it has no tail since it hasn't moved`);
 }
 
 console.log(`\n${passed} sections passed`);

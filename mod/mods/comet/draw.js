@@ -11,7 +11,7 @@ import {
   TOP_H, HINT_H, ICON, COUNT_W, PANE_TOP_H, PANE_HINT_H, GRIP_W, STRIP_TITLE, STRIP_TITLE_PANE, STRIP_PAD, STRIP_MT, STRIP_BORDER, NEST_H, NEST_IN, NEST_PART, READ, textW, fit, mix, alpha, num,
 } from "./look.js";
 import { shown } from "./words.js";
-import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R } from "./comets.js";
+import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN } from "./comets.js";
 
 export const NAME = 13 * U;
 // The icon for what was done to a box (look.js DID_ICON), beside its name.
@@ -362,14 +362,15 @@ let TAILS_L = null;
 const samePoints = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 export function tailsContent(L, ui) {
   // (The family switch off: nothing dims.)
-  const V = ui.view ?? AT_100, z = V.z, kids = [], fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? null);
+  const V = ui.view ?? AT_100, z = V.z, kids = [], fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? null), thick = L.tries?.thick !== false;
   const full = el => el.absolute().left(0).top(0).w(L.w * z).h(L.h * z);
   if (L !== TAILS_L) { TAILS_L = L; const ids = new Set(L.circles.map(c => c.id)); for (const id of TAILS.keys()) if (!ids.has(id)) TAILS.delete(id); }
   for (const c of L.circles) {
     if (c.dim || !circleIn(c, V) && !(c.tail && c.tail.dense.some(p => inR(V, p.x - 20, p.y - 20, 40, 40)))) continue;
     const lit = !fam || fam.has(c.id), f = (lit ? 1 : DIM_TAIL) * (c.running ? 1 : 0.5);
     if (c.arc) {
-      const a = c.arc, p = PathBuilder.stroke(Math.max(1, ARC_W * z)).move_to(a.p.x * z, a.p.y * z).curve_to(a.q.x * z, a.q.y * z, a.c.x * z, a.c.y * z).build();
+      // (U1) 1 px on screen at any zoom, fainter than a tail: it doesn't read as one.
+      const a = c.arc, p = PathBuilder.stroke(ARC_W).move_to(a.p.x * z, a.p.y * z).curve_to(a.q.x * z, a.q.y * z, a.c.x * z, a.c.y * z).build();
       kids.push(full(window.paint_path(p, c.color)).opacity(lit ? ARC_LIT : ARC_DIM));
     }
     if (!c.tail) continue;
@@ -384,12 +385,21 @@ export function tailsContent(L, ui) {
       let m = BAND_PATHS.get(b);
       if (!m || m.z !== z) {
         const o = was?.[k], om = o && BAND_PATHS.get(o);
-        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;
+        if (om && om.z === z && om.thick === thick && samePoints(o.poly, b.poly)) m = om;
         else {
           // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)
           const xy = b.poly, n = xy.length >> 1, q = new Array(n);
-          for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];
-          m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };
+          if (!thick || b.wmin * z >= THICK_MIN) for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];
+          // (U1) Thick tails: never thinner than THICK_MIN px on screen. A band's ring runs up its left side and back
+          // down its right, so point I faces point N-1-I across the tail: a pair closer than that moves apart about
+          // its middle (paired in the same pass: a root only for a pair that moves).
+          else for (let i = 0, j = n - 1; i <= j; i++, j--) {
+            const ax = xy[2 * i] * z, ay = xy[2 * i + 1] * z, bx = xy[2 * j] * z, by = xy[2 * j + 1] * z, dx = ax - bx, dy = ay - by, d2 = dx * dx + dy * dy;
+            if (i === j || d2 >= MIN2 || d2 < 1e-18) { q[i] = [ax, ay]; q[j] = [bx, by]; continue; }
+            const mx = (ax + bx) / 2, my = (ay + by) / 2, f = THICK_MIN / 2 / Math.sqrt(d2);
+            q[i] = [mx + dx * f, my + dy * f]; q[j] = [mx - dx * f, my - dy * f];
+          }
+          m = { z, thick, p: PathBuilder.fill().add_polygon(q, true).build() };
         }
         BAND_PATHS.set(b, m);
       }
@@ -399,6 +409,7 @@ export function tailsContent(L, ui) {
   }
   return div().id("map-tails").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
+const MIN2 = THICK_MIN * THICK_MIN;
 // Whether circle C (with its glow and tag) is in the region view V builds.
 const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
 
