@@ -27,6 +27,8 @@ import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
 import { layout, bow } from "./layout.js";
 import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ, pathPaint } from "./draw.js";
+// ((FT) The tree map's hover light.)
+import { treeLightEl } from "./treedraw.js";
 import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, LIFE_ROOM, STRIP_MT, STRIP_BORDER, textW, see } from "./look.js";
 import { ranked, SLIDE, slideOf } from "./view.js";
 import { freeOf, under } from "./panel.js";
@@ -914,6 +916,8 @@ export class Canvas {
         }
     };
     if (L.band) add("band", { id: "band", kind: "band" }, 1, L.band, false);
+    // ((FT) The tree's rows, each its own part (the pointer's hit tests, its hint, a folder row's chevron).)
+    if (L.mode === "tree") for (const r of L.rows) add(r.id, r, r.depth + 1, r);
     for (const c of L.cards) add(c.id, c, c.depth, c);
     for (const b of L.boxes) add(b.id, b, b.depth, b);
     for (const b of L.oboxes) add(b.id, b, b.depth, b);
@@ -1282,6 +1286,8 @@ export class Canvas {
     // ((UX1) And a comet-list row's places, each outlined: main.js spreadHot.)
     const many = this.m.spreadHot?.() ?? null;
     this.named = Boolean(hot || pick || many?.length);
+    // ((FT) In tree mode a row's own light and pill: treedraw.js.)
+    if (this.m.L?.mode === "tree") return treeLightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();
     return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null, many) ?? div();
   }
 }

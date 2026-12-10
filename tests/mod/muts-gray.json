@@ -21,7 +21,7 @@
  ["G19 never the whole space", "filter.js", "get whole() { return this.dead() === \"gray\"; }", "get whole() { return false; }"],
  ["G20 another copy's change not drawn", "main.js", "    if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look)", "    if (false) { this.deadKey = deadKey; if (this.pic || this.look)"],
  ["G21 no Look item", "main.js", "  { id: \"dead\", kind: \"choice\", label: \"Dead boxes\" },\n", ""],
- ["G22 the Look chip asks comet-core", "main.js", "if (it.id === \"dead\") this.filters.setDead(v, cx); else this.lookEngine", "if (false) this.filters.setDead(v, cx); else this.lookEngine"],
+ ["G22 the Look chip asks comet-core", "main.js", "if (it.id === \"dead\") this.filters.setDead(v, cx); else if (it.id === \"map\") this.setMap(v, cx); else this.lookEngine", "if (false) this.filters.setDead(v, cx); else if (it.id === \"map\") this.setMap(v, cx); else this.lookEngine"],
  ["G23 a Look preset leaves Dead boxes", "main.js", "      if (deadOf(p.dead) !== deadOf(shared(DEAD))) setShared(DEAD, deadOf(p.dead));\n", ""],
  ["G24 the Look menu's presets ignore Dead boxes", "main.js", "ticks: ticksOf(shared(TICKS)), dead: deadOf(shared(DEAD)) };", "ticks: ticksOf(shared(TICKS)) };"],
  ["G25 no row in Settings › Map", "settings.js", ": r.id === \"places\" ? [r, this.deadRow()] : r.id === \"grid-motion\"", ": r.id === \"grid-motion\""],
