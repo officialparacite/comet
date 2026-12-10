@@ -10352,6 +10352,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(!cv.glide && cv.v.x === to.x && cv.v.y === to.y, `it ends exactly on its target (${JSON.stringify(cv.v)} for ${JSON.stringify(to)})`);
   const mid = frames.filter(f => f.t !== null);
   assert(mid.length >= 20 && mid.length <= 40 && frames.length <= mid.length + 1, `a step a frame: ${mid.length} steps, one in each 16 ms frame, the last on the target (${frames.length} frames)`);
+  // (Each frame's view a step on from the last one's: none skipped.)
+  assert(frames.every((f, i) => i === 0 ? d(f.v, s0) > 0 : d(f.v, frames[i - 1].v) > 0), `every frame drew a new step (${frames.filter((f, i) => i > 0 && d(f.v, frames[i - 1].v) === 0).length} frames without one)`);
   for (const f of mid) assert(near(f.v.x, at(s0.x, 0, to.x, f.t), 1e-6) && near(f.v.y, at(s0.y, 0, to.y, f.t), 1e-6), `${f.t} ms in: on the spring's curve (${f.v.x} for ${at(s0.x, 0, to.x, f.t)})`);
   for (const f of frames) assert(!f.spring && near(f.left, -f.v.x * z, 1e-6) && near(f.top, -f.v.y * z, 1e-6), `${f.t} ms in: the layer drawn at the view, no spring`);
   // The lines' ends on the heads at three steps well into the glide (the head's place on screen: the layer's as drawn).
