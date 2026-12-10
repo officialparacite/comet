@@ -140,6 +140,8 @@ export const ICON = {
   comet: "mods/comet/icons/comet.svg", down: "mods/comet/icons/chevron-down.svg", panel: "mods/comet/icons/panel-right.svg",
   // (A2c) follow's button.
   crosshair: "mods/comet/icons/crosshair.svg",
+  // (LM1) the Look menu's button: a palette (an eye on a box means "read").
+  palette: "mods/comet/icons/palette.svg",
   // (Merge 4) the tracking chip in a pane too narrow for its words: a terminal (what's tracked).
   terminal: "mods/comet/icons/terminal.svg",
   // (H1) the tick slider: how fast boxes' ticks run out.

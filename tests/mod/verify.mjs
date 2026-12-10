@@ -1050,15 +1050,15 @@ const famSpace = riftSpace();
     assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
     assert.equal(S.idOf(top.kidsResolved[1]), "top-chip");
     assert.equal(S.idOf(top.kidsResolved[2]), "top-path");
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"],
-      "the mark chip, the path (the space's folder), the search bar, the kind chips, the whole-space button, missed N, the alerts, the mark, the gear, follow's crosshair, the Inspector's button, the dock button, ← RAM, the ✕");
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"],
+      "the mark chip, the path (the space's folder), the search bar, the kind chips, the whole-space button, missed N, the alerts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ← RAM, the ✕");
     assert.equal(text(w.byId("top-alerts")), "1");
     assert.equal(text(w.byId("top-missed")), "missed 120");
     assert.equal(text(w.byId("top-back")), "CATALYST");
     noErrors(w);
   }
   const w = await world({ pics: [CAT] });
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-whole", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-back", "top-close"], "no missed events: no missed N");
   {
     // Linux: a margin where macOS has its window buttons, and the window's own buttons where the system draws none.
     const w = await world({ pics: [FAM], win: { platform: "linux", buttons: true } });
@@ -3538,7 +3538,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   const top = w.byId("comet-top");
   assert(near(opv(top, "h"), 27.2 * U) && opv(top.kidsResolved[0], "w") === 8 * U, "a smaller top bar, no room for the window's buttons");
   // (The merge's one order for a narrow bar: the filters give way first, here to the mark chip and the path.)
-  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-gear", "top-follow", "top-insp", "top-dock", "top-expand", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, e, A and the keys stay), the counts, the mark, the gear, follow's crosshair, the Inspector's button, the dock button, ⤢, ✕");
+  assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-alerts", "top-mark", "top-look", "top-gear", "top-follow", "top-insp", "top-dock", "top-expand", "top-close"], "the chip, the path, the search bar's magnifier alone (a narrow pane: the kind chips and the whole-space button go, e, A and the keys stay), the counts, the mark, (LM1) the Look button, the gear, follow's crosshair, the Inspector's button, the dock button, ⤢, ✕");
   assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
   w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
   assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
@@ -4376,7 +4376,7 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // a pane's buttons go missed's count, ⤢, the gear, the pin, the crosshair, the Inspector's, the dock's (the
   // crosshair after the pin, as follow built it); the search field, the kind chips and the whole-space button have
   // gone before any of them; the crosshair, while it shows, lit only while following.
-  const ORDER = ["top-missed", "top-expand", "top-gear", "top-mark", "top-follow", "top-insp", "top-dock"];
+  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-insp", "top-dock"];
   const bgOf = () => JSON.stringify(w.byId("top-follow")?.ops.find(o => o[0] === "bg")), bgs = {};
   for (const follow of [false, true]) for (const track of [false, true]) {
     if (m.canvas.followOn !== follow) { S.call(w.root, "event", cx => m.canvas.setFollow(follow, cx)); await w.frame(); }
@@ -4456,8 +4456,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   // part has the space's name as the picture has it.
   const D = deep();
   D.space.name = "web-renamed";
-  // (B1: 1,000 px, as the mark chip takes some of the path's room; A2c: 1,060 px, as follow's crosshair takes a button's.)
-  const w = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D], size: [1060, 900] });
+  // (B1: 1,000 px, as the mark chip takes some of the path's room; A2c: 1,060 px, as follow's crosshair takes a button's;
+  // (LM1) 1,120 px, as the Look button takes one more.)
+  const w = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D], size: [1120, 900] });
   const m = w.monitor();
   // (B1) The mark chip has the space's name as the picture has it; the path's first part is the space's folder.
   assert(text(w.byId("top-chip")).startsWith("web-renamed"), "the picture's name, on the chip");
@@ -6327,7 +6328,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert.deepEqual(w.core.calls.at(-1), ["settings", "trail-style", "dots"], "a click on dots: settings trail-style dots");
   assert.equal(w.core.settings.trail_style, "dots");
   const at1 = w.h.shared.get("comet.settings.at");
-  assert(Number.isFinite(at1) && at1 !== at0, "comet.settings.at written after the change");
+  // ((LM1) It carries comet-core's answer: {at, answer}.)
+  assert(Number.isFinite(at1?.at) && at1?.at !== at0?.at && at1?.answer?.trail_style === "dots", "comet.settings.at written after the change, with comet-core's answer");
   await W.click("settings-box-life-more");
   assert.deepEqual(w.core.calls.at(-1), ["settings", "box-life", "300"], "+: 5 min");
   for (let i = 0; i < 3; i++) await W.click("settings-box-life-more");
@@ -7936,7 +7938,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     return kids.reduce((a, k) => a + (opv(k, "w") ?? opv(k, "min_w") ?? 0), 0) + (opv(top, "gap") ?? 0) * (kids.length - 1); };
   const glass = () => { const t = w.tree(), f = w.byId("top-find", t); return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(f)) ?? null; };
   const lit = () => [opv(w.byId("top-find"), "bg"), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color")];
-  const ORDER = ["top-missed", "top-expand", "top-gear", "top-mark", "top-follow", "top-insp", "top-dock"];
+  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-insp", "top-dock"];
   const TRACK = { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 };
   for (const track of [false, true]) {
     S.setShared("comet.track", track ? TRACK : null);
@@ -7950,7 +7952,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
       const kept = ORDER.filter(x => ids.includes(x));
       assert.deepEqual(kept, ORDER.slice(ORDER.length - kept.length), `${say}: a pane's buttons go in the one order (${ids})`);
       if (kept.length < ORDER.length) assert(!ids.some(x => x === "top-whole" || x.startsWith("top-kind:")), `${say}: the other filters gave way first (${ids})`);
-      if (W === 600 && !track) assert(ORDER.slice(1).every(x => ids.includes(x)), `600 px: a pane's buttons all there (${ids})`);
+      // ((LM1) With the Look button, ⤢ gives way at 600 px too (^b M stays).)
+      if (W === 600 && !track) assert(ORDER.slice(2).every(x => ids.includes(x)), `600 px: a pane's buttons all there but missed's count and ⤢ (${ids})`);
       if (track && W >= 420) assert(text(w.byId("top-track")).startsWith("tracking"), `${say}: the tracking chip keeps its words`);
     }
   }
@@ -12167,6 +12170,264 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.equal(D.metersContent({ w: 900, h: 900, cards: [], boxes: [{ id: "file:h", kind: "file", x: 0, y: 0, w: 172, h: 95, bar: 0, goal: 0, did: "read", by: "#7aa2f7", held: true }], oboxes: [] }, {}).node.kids.length, 0, "a held box at 0: no meter");
   noErrors(w);
   pass("(N1) the meter's drop smooth: its width a native spring (no overshoot, 2 s response) to the ticks a second on (between one and two ticks under its whole ticks now), given at each warm layout (one a second, the same id, a tick's worth less each second); no extra layout and nothing shared written; a feed raises it and it glides up; while the view zooms no spring (it follows the zoom at once), settled the spring back; another size another id (it never glides past its box's edge); stopped, none to glide to; a held box at 0 none; the meters' own view drawn with the world");
+}
+
+// ---- (LM1) the Look menu (the owner, Dec 10 2026 ~19:05: "none of the ui changes actually look like they are doing
+// ---- anything"; "I'm good with the suggestions"): a palette button left of the gear opens comet's own menu under it,
+// ---- drawn by comet (no overlay, nothing dimmed): the trails' switches, Trail style, Trail fade, Moving dots, the Try
+// ---- switches, the presets; a click changes it at once and the menu stays; its keys (j k, ⏎ Space, ← →, Esc, T);
+// ---- hover words on the hint line; it closes on Esc, a click outside it, the button or T again; one menu at a time;
+// ---- in a short pane the rows that fit, the wheel moving them ----
+{
+  const w = await world({ pics: [FAM], claim: true }), m = w.monitor(), M = w.mod.main;
+  await w.frame();
+  const ids = () => w.ids(x => x.startsWith("look-row:"));
+  assert(w.byId("top-look") && !w.byId("look-menu"), "the palette button in the top bar, the menu closed");
+  const topIds = w.ids(x => x.startsWith("top-"));
+  assert.equal(topIds.indexOf("top-look") + 1, topIds.indexOf("top-gear"), "left of the gear");
+  await w.moveTo(["top-look"]);
+  assert.deepEqual([m.H?.text, m.H?.click], ["The look", "the menu"], "its words: The look · click: the menu");
+  await w.moveTo([]);
+  const overlays = w.h.overlays.length;
+  await w.click("top-look");
+  const menu = w.byId("look-menu");
+  assert(menu && m.look, "a click opens it");
+  assert.equal(w.h.overlays.length, overlays, "comet's own menu: no Herdr overlay (nothing dimmed)");
+  assert.deepEqual(ids(), M.LOOK.map(x => `look-row:${x.id}`), "every item, in order: thin trails, thick tails, glow, trail style, trail fade, moving dots, arcs, lines, sizes, family, rest, wrappers, +N, presets");
+  assert.equal(opv(menu, "right"), Math.max(8 * U, m.menuAt.look), `under the button: its right edge at the button's (${m.menuAt.look})`);
+  assert(opv(w.byId("top-look"), "bg") !== "transparent" && opv(w.byId("top-look"), "bg") === w.mod.look.RAISED, "the button lit while it's open");
+  assert(text(w.byId("look-row:thick")).includes("(with Thin trails off)") && text(w.byId("look-row:glow")).includes("(with Thin trails off)"), "thick tails and glow say they need thin trails off");
+  // A switch: a click changes it at once (the map laid out again in that click), the menu staying.
+  const L0 = m.L;
+  assert(m.L.tries.thin === true, "(thin trails on at first)");
+  w.bubble(w.byId("look-row:thin"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  w.bubble(w.byId("look-row:thin"), "on_click", { click_count: 1, modifiers: {} });
+  assert(w.h.shared.get("comet.try")?.thin === false && m.L !== L0 && m.L.tries.thin === false, "thin trails off: written, and the map laid out again in the click itself");
+  await w.frame();
+  assert(w.byId("look-menu") && m.look, "the menu stays open after a click on an item");
+  assert(opv(w.byId("look-pill:thin"), "bg") !== opv(w.byId("look-pill:thick"), "bg"), "its pill drawn off (thick tails' on)");
+  // Hover words.
+  await w.moveTo(["look-row:arcs"]);
+  assert(m.H?.text?.startsWith("Launch arcs: ") && m.H?.click === "switch it off", `a row's words on the hint line (${m.H?.text})`);
+  await w.moveTo([]);
+  // The keyboard: j k move (the row lit), ⏎ switches, ← → the fade's − +, Esc closes.
+  assert.equal(m.look.at, 0, "(the keyboard on the first row: the one clicked)");
+  await w.key("j");
+  assert.equal(m.look.at, 1, "j: the next row");
+  assert.equal(opv(w.byId("look-row:thick"), "bg"), w.mod.look.RAISED, "the keyboard's row lit");
+  assert(m.H?.text?.startsWith("Thick tails: "), "its words on the hint line while the pointer is on nothing");
+  await w.key("k");
+  await w.key("enter");
+  assert(w.h.shared.get("comet.try")?.thin === true && m.L.tries.thin === true, "⏎ switches it back on");
+  await w.key("space");
+  assert(m.L.tries.thin === false, "Space too");
+  await w.key("space");
+  for (let i = 0; i < 4; i++) await w.key("down");
+  assert.equal(M.LOOK[m.look.at].id, "trail-fade", "(on Trail fade)");
+  assert.equal(text(w.byId("look-value:trail-fade")), "25%", "25% at first");
+  await w.key("left");
+  assert(w.h.shared.get("comet.fade") === 0.2 && m.L.fade === 0.2 && text(w.byId("look-value:trail-fade")) === "20%", "← less: 20%, laid out at once");
+  await w.key("right"); await w.key("right");
+  assert(w.h.shared.get("comet.fade") === 0.3 && m.L.fade === 0.3, "→ more: 30%");
+  await w.click("look-less:trail-fade");
+  assert(w.h.shared.get("comet.fade") === 0.25, "its − too");
+  // Trail style (comet-core's): a click on dots asks comet-core, the tails drawn as dots as soon as it answers.
+  const calls = w.core.calls.length;
+  await w.click("look-opt:trail-style:dots");
+  await w.frame();
+  assert.deepEqual(w.core.calls.slice(calls), [["settings", "trail-style", "dots"]], "dots: settings trail-style dots, nothing else asked");
+  assert(m.trailStyle === "dots" && text(w.byId("look-row:trail-style")).includes("dots"), "drawn as dots once comet-core takes it");
+  const sat = w.h.shared.get("comet.settings.at");
+  assert(Number.isFinite(sat?.at) && sat?.answer?.trail_style === "dots", "comet.settings.at carries comet-core's answer for the other copies");
+  // Moving dots: on.
+  await w.click("look-row:grid-motion");
+  await w.frame();
+  assert(w.core.settings.grid_motion === true && m.filters.settings.grid_motion === true, "Moving dots on (comet-core's grid-motion on)");
+  // A preset: Classic, then Default again; custom while the values are none.
+  const lit = name => opv(w.byId(`look-preset:${name}`), "font_weight") === 700;
+  assert(!lit("Default") && opv(w.byId("look-preset-custom"), "font_weight") === 700, "custom lit: dots and moving dots are no preset's");
+  await w.click("look-preset:Classic");
+  await w.frame(); await w.frame();
+  assert(lit("Classic") && !lit("Default") && m.L.tries.thin === false && m.L.tries.arcs === false && m.trailStyle === "dots" && m.filters.settings.grid_motion === false, "Classic: lit, its look drawn");
+  await w.click("look-preset:Default");
+  await w.frame(); await w.frame();
+  assert(lit("Default") && m.L.tries.thin === true && m.trailStyle === "lines" && w.h.shared.get("comet.fade") === 0.25, "Default again");
+  // (The Trail fade is a preset's too: another one is custom.)
+  await w.click("look-less:trail-fade");
+  assert(!lit("Default") && opv(w.byId("look-preset-custom"), "font_weight") === 700, "Default but a 20% fade: custom");
+  await w.click("look-more:trail-fade");
+  assert(lit("Default"), "(25% again: Default)");
+  // (A switch written elsewhere, by another copy's menu or the settings window: the open menu shows it.)
+  const off = opv(w.byId("look-pill:glow"), "bg");
+  S.setShared("comet.try", { ...(w.h.shared.get("comet.try") ?? {}), arcs: false });
+  await w.frame(); await w.frame(16);
+  assert(m.look && opv(w.byId("look-pill:arcs"), "bg") === off && m.L.tries.arcs === false, "a switch written elsewhere: the open menu shows it off, the map without arcs");
+  S.setShared("comet.try", { ...(w.h.shared.get("comet.try") ?? {}), arcs: true });
+  await w.frame(); await w.frame(16);
+  // Closing: Esc; T opens and closes it; the button again; a click outside it.
+  await w.key("escape");
+  assert(!m.look && !w.byId("look-menu"), "Esc closes it");
+  await w.key("T", { key: "t", key_char: "T", modifiers: { shift: true } });
+  assert(m.look, "T opens it");
+  await w.key("T", { key: "t", key_char: "T", modifiers: { shift: true } });
+  assert(!m.look, "T again closes it");
+  await w.click("top-look");
+  await w.click("top-look");
+  assert(!m.look, "the button again closes it");
+  await w.click("top-look");
+  await w.press("comet-body");
+  assert(!m.look, "a press outside it closes it");
+  // One menu at a time: @ closes it; it closes e's menu.
+  await w.click("top-look");
+  await w.key("@", { key_char: "@" });
+  assert(m.menu?.kind === "mark" && !m.look, "@'s list closes it");
+  await w.key("escape");
+  await w.key("e", { key_char: "e" });
+  assert(m.filters.menu, "(e's menu)");
+  await w.click("top-look");
+  assert(m.look && !m.filters.menu && !w.byId("kind-menu"), "it closes e's menu");
+  noErrors(w);
+  // A short pane: the rows that fit, the keyboard's among them; the wheel moves them.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const p = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, size: [700, 420], claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  const pm = p.monitor();
+  await p.frame();
+  await p.click("top-look");
+  const shownRows = () => p.ids(x => x.startsWith("look-row:"));
+  const r0 = shownRows();
+  assert(pm.look && r0.length >= 2 && r0.length < M.LOOK.length, `a short pane: the rows that fit (${r0.length} of ${M.LOOK.length})`);
+  const used = M.LOOK.length * (w.mod.draw.LOOK_ROW + 2 * U) + 24 * U;
+  assert(r0.length * (w.mod.draw.LOOK_ROW + 2 * U) + 34 * U <= 420 / 1 - w.mod.look.PANE_TOP_H - w.mod.look.PANE_HINT_H, `they fit above the hint line (all would take ${used.toFixed(0)} px)`);
+  p.fire(p.byId("look-menu"), "on_scroll_wheel", { delta: { x: 0, y: -40 } });
+  await p.frame();
+  const r1 = shownRows();
+  assert(r1[0] !== r0[0] && r1[0] === r0[1], "the wheel: a row further");
+  for (let i = 0; i < M.LOOK.length && pm.look.at !== M.LOOK.length - 1; i++) await p.key("down");
+  assert(shownRows().includes("look-row:presets") && pm.look.at === M.LOOK.length - 1, "the keyboard's row kept among those shown (the presets, last)");
+  // A narrowing pane's buttons: the gear gives way before the Look button (T stays).
+  let lookAlone = 0;
+  for (let W = 360; W <= 760; W += 8) {
+    await p.resize(W, 420);
+    const ids = p.ids(x => x.startsWith("top-"));
+    assert(!(ids.includes("top-gear") && !ids.includes("top-look")), `${W} px: the gear goes first (${ids})`);
+    if (ids.includes("top-look") && !ids.includes("top-gear")) lookAlone++;
+  }
+  assert(lookAlone > 0, `(some widths keep the Look button without the gear: ${lookAlone})`);
+  noErrors(p);
+  pass("(LM1) the Look menu: the palette button left of the gear (its words: The look · the menu) opens comet's own menu under it, no overlay, the button lit; every item in order (thick tails and glow say they need thin trails off); a click on a switch writes it and lays the map out in that click, the menu staying; a row's words on the hint line, the keyboard's row's while the pointer is on nothing; j k, ⏎ and Space, ← → the fade's − +; trail style and moving dots through comet-core, drawn as it answers, its answer shared; presets lit, custom when none, Classic and Default applied; Esc, T, the button again and a press outside close it; @'s list and e's menu one at a time with it; a short pane's rows that fit, the wheel moving them, the keyboard's row kept in view");
+}
+
+// ---- (LM1) every setting shown at once (the owner: "as soon as I do something in settings, I should instantly see the
+// ---- change, even if the things are already drawn on screen. Like if I choose thick lines then all thin lines instantly
+// ---- become thick"): with the picture held back (no new one comes), each setting changed in comet's settings window
+// ---- or the Look menu changes what's drawn within one frame of the change (comet-core's settings as soon as it takes
+// ---- them: comet.settings.at carries its answer, so no copy asks it again); nothing changes by itself meanwhile ----
+{
+  // What's drawn under the top bar (the map's column, the Inspector, the lines), as text.
+  const sigOf = w => {
+    const out = [], skip = (_k, v) => typeof v === "function" ? undefined : v && typeof v === "object" && "ops" in v && "kids" in v ? `[${S.idOf(v) ?? v.kind}]` : v;
+    const go = n => { if (n == null) return; if (typeof n !== "object") { out.push(String(n)); return; }
+      let ops; try { ops = JSON.stringify(n.ops, skip); } catch { ops = String(n.ops.length); }
+      out.push(`${S.idOf(n) ?? ""}|${n.kind ?? ""}|${ops}`); for (const k of n.kidsResolved ?? []) go(k); };
+    go(w.byId("comet-body"));
+    return out.join("\n");
+  };
+  const mk = async (opts = {}) => {
+    const w = await world({ pics: [FAM], claim: true, ...opts, shared: { "comet.ticks": { tick_s: null }, ...(opts.shared ?? {}) } });
+    await w.frame(); await w.frame(16);
+    return w;
+  };
+  // comet's settings window over W (its copy drawn by hand, as Herdr would), at section SEC.
+  const win = async (w, sec) => {
+    S.call(w.root, "event", cx => w.monitor().settings(cx));
+    const spec = w.h.overlays.at(-1), copy = S.open(w.mod.main.default, spec.props);
+    w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: `ov-lm${w.h.overlays.length}` };
+    const W = { t: null };
+    W.draw = async () => { await S.settle(); S.draw(copy); W.t = S.tree(copy); return W.t; };
+    W.click = async id => { const n = W.t.all.find(x => S.idOf(x) === id); assert(n, `${id} drawn in the settings window`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
+    await W.draw(); await W.draw();
+    await W.click(`settings-section-${sec}`);
+    return W;
+  };
+  let checked = 0;
+  // CHANGE made (the window's click or the menu's): drawn again within one frame, the picture the same, comet-core not
+  // asked for its settings again; nothing changed by itself in the frame before.
+  const shows = async (w, what, change) => {
+    const m = w.monitor(), pic0 = m.pic;
+    await w.frame(16);
+    const before = sigOf(w);
+    await w.frame(16);
+    assert.equal(sigOf(w), before, `${what}: (nothing changes by itself)`);
+    const n0 = w.core.calls.length;
+    await change();
+    // (The stub draws the monitor's root at a frame's end: that draw is Herdr's redraw of every copy on the shared
+    // write, where the monitor sees the change; one frame on, it shows.)
+    await w.frame();
+    await w.frame(16);
+    assert(m.pic === pic0, `${what}: (the picture held back)`);
+    assert.notEqual(sigOf(w), before, `${what}: drawn again within one frame of the change`);
+    assert(!w.core.calls.slice(n0).some(c => c[0] === "settings" && c.length === 1), `${what}: comet-core not asked for its settings again (${JSON.stringify(w.core.calls.slice(n0))})`);
+    checked++;
+  };
+  // The Map section's engine settings and Trail fade, from the window.
+  {
+    const w = await mk(), W = await win(w, "map");
+    await shows(w, "trail style (window)", () => W.click("settings-trail-style-dots"));
+    assert(w.monitor().trailStyle === "dots", "(dots)");
+    await shows(w, "trail fade (window)", () => W.click("settings-trail-fade-less"));
+    await shows(w, "moving dots (window)", () => W.click("settings-row-grid-motion"));
+    assert(w.monitor().filters.settings.grid_motion === true, "(moving dots on)");
+    // A preset picked in the window: its batch's answer taken at once too (Classic: the grid still again, its Try switches).
+    await shows(w, "a preset (window)", () => W.click("settings-preset-classic"));
+    assert(w.monitor().filters.settings.grid_motion === false && w.monitor().L.tries.arcs === false, "(Classic's look)");
+    noErrors(w);
+  }
+  // Places: the touched view (packed lays out only the boxes shown), on a picture with boxes the touched view leaves out.
+  {
+    const D = deep(), w = await mk({ spaces: [riftSpace({ id: D.space.id })], pics: [D], whole: false }), W = await win(w, "map");
+    assert(!w.monitor().filters.whole, "(the touched view)");
+    await shows(w, "places (window)", () => W.click("settings-places-packed"));
+    noErrors(w);
+  }
+  // Which comets win: two comets shown, on a picture where the busiest two aren't the two most recent.
+  {
+    const P = picture("scene-busiest"), w = await mk({ spaces: [riftSpace({ id: P.space.id })], pics: [P] }), m = w.monitor();
+    for (let i = 0; i < 40 && m.filters.count !== 2; i++) await w.key("{", { key_char: "{" });
+    assert.equal(m.filters.count, 2, "(two comets)");
+    const W = await win(w, "map");
+    await shows(w, "which comets win (window)", () => W.click("settings-rank-recent"));
+    noErrors(w);
+  }
+  // The Ticks: the start, the feed, the tick.
+  {
+    const w = await mk(), W = await win(w, "ticks");
+    await shows(w, "ticks to start (window)", () => W.click("settings-ticks-start-more"));
+    await shows(w, "a tick every (window)", () => W.click("settings-ticks-tick-less"));
+    noErrors(w);
+  }
+  // Every Try switch from the window (thick tails and the glow with thin trails off; family dimming with a comet picked;
+  // idle agents rest once kiro has rested).
+  {
+    const w = await mk(), m = w.monitor(), W = await win(w, "try");
+    const kiro = m.L.circles.find(c => c.pr.name === "kiro");
+    // (The lines run from the Inspector's comet list: nothing picked.)
+    await shows(w, "lines (window)", () => W.click("settings-row-try-lines"));
+    S.call(w.root, "event", cx => m.select(`circle:${m.L.circles.find(c => c.pr.name === "cargo").id}`, cx));
+    await w.frame(3200);
+    assert(kiro && m.L.circles.find(c => c.pr.name === "kiro")?.rest, "(kiro resting)");
+    for (const k of ["thin", "thick", "glow", "arcs", "wrappers", "family", "rest", "sizes"]) await shows(w, `${k} (window)`, () => W.click(`settings-row-try-${k}`));
+    noErrors(w);
+  }
+  // The Look menu: a switch and Trail fade drawn in the click itself; comet-core's in the frame it answers.
+  {
+    const w = await mk(), m = w.monitor();
+    await w.click("top-look");
+    for (const id of ["thin", "thick", "glow", "trail-style", "grid-motion", "arcs", "lines", "sizes"]) await shows(w, `${id} (Look menu)`, () => w.click(`look-row:${id}`));
+    await shows(w, "trail fade (Look menu)", () => w.click("look-more:trail-fade"));
+    await shows(w, "a preset (Look menu)", () => w.click("look-preset:Classic"));
+    noErrors(w);
+  }
+  pass(`(LM1) every setting shown at once: with the picture held back, ${checked} changes (trail style, trail fade, moving dots, places, which comets win, the ticks, every Try switch, from the settings window; the Look menu's switches, fade and a preset) each drawn again within one frame, comet-core never asked for its settings again (comet.settings.at carries its answer); nothing changed by itself before`);
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

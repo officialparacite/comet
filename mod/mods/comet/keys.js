@@ -40,6 +40,9 @@ export const KEYS = [
   { keys: ["0"], does: "fit", bar: ["0", "fit"], form: "both", mouse: "the zoom control's Fit" },
   // (A2c) F follows a comet: the view keeps it in view (the crosshair in the top bar names its key on hover).
   { keys: ["F"], does: "follow", bar: null, form: "both", mouse: "the crosshair button in the top bar" },
+  // (LM1) T the Look menu (the palette button names it on hover): T is free in comet, Files and Rift (L is Files' forward
+  // and Rift's newer; t starts Files' t t / t s).
+  { keys: ["T"], does: "look", bar: null, form: "both", mouse: "the palette button in the top bar" },
   { keys: ["enter", "o"], does: "open", bar: ["\u23ce", "open"], form: "both", mouse: "a double-click on a file, a click on a folder" },
   // (B1, contract.md Dec 10 ~03:45) i shows or hides the Inspector in both forms; | opens "Dock where?" in both; @ the
   // mark's space list (as @ picks what a panel looks at in RAM's Files and Rift).

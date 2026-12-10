@@ -30,12 +30,14 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, inspTab, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS } from "./canvas.js";
 import { Hues } from "./hues.js";
-import { tries, familyOf } from "./comets.js";
+import { tries, familyOf, tryOn, fadeOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
-import { SettingsWindow, openSettings } from "./settings.js";
+import { SettingsWindow, openSettings, TRY_ROWS, TRY_KEYS, VIEW_ROWS, PRESETS, FADE_KEY, FADES, same } from "./settings.js";
+import { TICKS, ticksOf, DEFAULTS } from "./view.js";
+import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
@@ -68,6 +70,28 @@ export const KB_BACK = "comet.kb";
 // `comet-core always` again only when it changes.
 export const ALWAYS_AT = "comet.always.at";
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
+// (LM1) The Look menu's items, in order (the owner's "I'm good with the suggestions", Dec 10 ~19:05): the trails' Try
+// switches, Trail style and Trail fade, Moving dots, the other Try switches, the presets. TRY: a Try switch's key (shared
+// comet.try); ENGINE: a comet-core setting (its command's name). (Room for one more: a menu taller than its room shows
+// the rows that fit and scrolls.)
+export const LOOK = [
+  { id: "thin", kind: "switch", try: "thin", label: "Thin trails" },
+  { id: "thick", kind: "switch", try: "thick", label: "Thick tails (with Thin trails off)" },
+  { id: "glow", kind: "switch", try: "glow", label: "Glow (with Thin trails off)" },
+  { id: "trail-style", kind: "choice", engine: "trail-style", label: "Trail style" },
+  { id: "trail-fade", kind: "steps", label: "Trail fade" },
+  { id: "grid-motion", kind: "switch", engine: "grid-motion", label: "Moving dots" },
+  { id: "arcs", kind: "switch", try: "arcs", label: "Launch arcs" },
+  { id: "lines", kind: "switch", try: "lines", label: "Lines from the Inspector" },
+  { id: "sizes", kind: "switch", try: "sizes", label: "Sizes by generation" },
+  { id: "family", kind: "switch", try: "family", label: "Family dimming" },
+  { id: "rest", kind: "switch", try: "rest", label: "Idle agents rest" },
+  { id: "wrappers", kind: "switch", try: "wrappers", label: "Wrappers in the chain" },
+  { id: "own", kind: "switch", try: "own", label: "Programs' own files as +N" },
+  { id: "presets", kind: "presets", label: "Presets" },
+];
+const TRY_WORDS = Object.fromEntries(TRY_ROWS.map(([k, title, about]) => [k, { title, about }]));
+const objOf = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 // (U2) A HEAP row dragged from RAM (RAM's mods/ram/comet.js TRACK_DRAG): its side column writes shared ram.track.drag
 // {at, space, terminal, label} once the press has moved, while the button is held, and clears it 60 ms after the
 // release (at once when a key stops the drag); one older than HEAP_DRAG_MS is one whose release nobody heard.
@@ -93,6 +117,8 @@ class OverPart extends Part { static draw = "drawOver"; }
 class SidePart extends Part { static draw = "drawSide"; }
 // (Part B2) The kind chips' menu (e), above everything, under the chips.
 class KindsPart extends Part { static draw = "drawKinds"; }
+// (LM1) The Look menu (the palette button, T), above everything, under its button.
+class LookPart extends Part { static draw = "drawLook"; }
 // The strip's half of the trails' ties (canvas.js tieEls): it moves with the canvas's view.
 class TiesPart extends Part { static draw = "drawTies"; }
 // (A2b) The lines from the Inspector's comet list to the comets' heads: a layer of its own above the canvas.
@@ -212,6 +238,12 @@ export class Monitor {
       moreComets: cx => { cx.stop_propagation(); this.claim(cx); this.filters.more(cx); },
       // (H1) a notch of the tick slider: that step.
       lifeStep: (v, cx) => { cx.stop_propagation(); this.claim(cx); this.filters.setTick(v, cx); },
+      // (LM1) the Look button, a press on its menu (kept open), an item's part (HOW: "click", "less", "more", an option's
+      // value or a preset's name), the wheel over it.
+      look: cx => { cx.stop_propagation(); this.claim(cx); this.toggleLook(cx); },
+      lookPress: cx => { cx.stop_propagation(); this.nav.chord = null; this.claim(cx); },
+      lookDo: (id, how, cx) => { cx.stop_propagation(); this.claim(cx); this.lookDo(id, how, cx); },
+      lookWheel: (e, cx) => this.lookWheel(e, cx),
     };
     // The map's view: its zoom and where it's moved to, and the input that changes them (canvas.js).
     this.canvas = new Canvas(this);
@@ -229,6 +261,9 @@ export class Monitor {
     this.side = cx.new(SidePart, { key: this.pk });
     this.lines = cx.new(LinesPart, { key: this.pk });
     this.kinds = cx.new(KindsPart, { key: this.pk });
+    // (LM1) The Look menu ({at: the keyboard's row, pat: the preset the keyboard is on, from: the first row shown}, or null).
+    this.look = null;
+    this.lookPart = cx.new(LookPart, { key: this.pk });
     // The keyboard: Herdr gives it to the window after a layout switch, so
     // the monitor takes it once things settle (and on a press, a pointer move
     // while it hasn't got it, and when Herdr hands it over: "focus"). A pane
@@ -241,7 +276,8 @@ export class Monitor {
     // engine without the key: lines); read as the copy starts and again when shared comet.settings.at changes
     // (the settings window writes it after each change): render() watches it.
     this.trailStyle = "lines";
-    this.settingsAt = shared("comet.settings.at") ?? null;
+    // ((LM1) It carries comet-core's answer when a change wrote it: every copy takes the new values from it at once.)
+    this.settingsKey = JSON.stringify(shared(SETTINGS_AT) ?? null);
     // The Try switches (shared comet.try): a change lays the map out again (render watches it).
     this.tryKey = JSON.stringify(shared("comet.try") ?? null);
     // (H1) The ticks (shared comet.ticks): a change lays the map out again, as the Try switches do.
@@ -262,8 +298,17 @@ export class Monitor {
     if (!this.asksCore || this.closed) return;
     const a = await core(["settings"], 10000);
     if (this.closed || !a?.ok || a.answer?.kind !== "settings") return;
+    this.applySettings(a.answer, cx);
+  }
+  // (LM1) comet-core's settings ANSWER (read, or the answer to a change: from this copy's Look menu, or another copy's or
+  // the settings window's through shared comet.settings.at) drawn at once: the map laid out again when what the layout
+  // or the filters use changed, the tails drawn again for the trail's look, the grid for the moving dots; nothing when
+  // nothing changed.
+  applySettings(answer, cx) {
+    if (this.closed || answer?.kind !== "settings") return;
     const before = JSON.stringify(this.filters.settings);
-    this.filters.took(a.answer);
+    this.filters.took(answer);
+    this.lookPart?.set_props({ key: this.pk });
     const style = this.filters.settings.trail_style === "dots" ? "dots" : "lines";
     if (JSON.stringify(this.filters.settings) === before && style === this.trailStyle) return;
     const relay = this.pic && ["box_life_s", "places", "rank"].some(k => JSON.parse(before)[k] !== this.filters.settings[k]);
@@ -733,7 +778,7 @@ export class Monitor {
   // closes the open menu.
   press(cx, keep = false) {
     if (keep) { if (this.form === "pane") this.keepMenu = true; }
-    else if (this.menu) this.closeMenu(cx);
+    else { if (this.menu) this.closeMenu(cx); if (this.look) this.closeLook(cx); }
     // A press on the monitor's parts never drags the window (its block is window_drag). In a pane it goes on: Herdr
     // makes a clicked mod pane its focused pane from the pane's own wrapper (0.1.21 window.rs render_slot), so the
     // owner's pane keys (^b x and the like) then act on this pane, not the terminal beside it.
@@ -748,6 +793,9 @@ export class Monitor {
     // (Part B2) Typing in the search bar, or the kind chips' menu, takes the key first.
     if (this.filters.typeKey(e, cx) || this.filters.menuKey(e, cx)) { cx.stop_propagation(); return; }
     const k = typed(e);
+    // ((LM1) The Look menu open: its keys first (j k and the arrows, ⏎ or Space, ← →, Esc or its own key); any other key
+    // does what it does, the menu staying.)
+    if (this.look && this.lookKey(k, cx)) { cx.stop_propagation(); return; }
     // (B1) A menu open: its keys first (j k, ⏎, Esc; any other key closes it).
     if (this.menu) { this.menuKey(k, cx); cx.stop_propagation(); return; }
     // (A g waiting for its second key: g s.)
@@ -772,7 +820,8 @@ export class Monitor {
       back: cx => this.back(cx), giveBack: cx => { this.note = null; this.nav.giveBack(cx); },
       watch: cx => this.mark(cx), settings: cx => this.settings(cx), alert: cx => this.alerts(cx), escape: cx => this.escape(cx),
       zoomIn: cx => this.canvas.zoomBy(1, cx), zoomOut: cx => this.canvas.zoomBy(-1, cx), fit: cx => this.canvas.fit(cx), follow: cx => this.toggleFollow(cx),
-      search: cx => this.filters.focus(cx), kinds: cx => this.filters.openMenu(cx), whole: cx => this.filters.toggleWhole(cx),
+      search: cx => this.filters.focus(cx), kinds: cx => { this.closeLook(cx); this.filters.openMenu(cx); }, whole: cx => this.filters.toggleWhole(cx),
+      look: cx => this.toggleLook(cx),
       fewerComets: cx => this.filters.fewer(cx), moreComets: cx => this.filters.more(cx),
       slower: cx => this.filters.slower(cx), faster: cx => this.filters.faster(cx),
     };
@@ -947,8 +996,9 @@ export class Monitor {
   // "dock" (|, the dock button): "Dock where?" (nav.js dockItems()). Opened again: closed.
   openMenu(kind, cx) {
     if (this.menu?.kind === kind) { this.closeMenu(cx); return; }
-    // (One menu at a time: the kind chips' menu, e, closes as this one opens.)
+    // (One menu at a time: the kind chips' menu, e, closes as this one opens; (LM1) and the Look menu.)
     if (this.filters.menu) { this.filters.menu = null; this.refresh({ top: true }, cx); }
+    this.closeLook(cx);
     let items, i = 0;
     if (kind === "mark") {
       // ((PS) In a pane: the space it shows carries comet's icon, and the space it sits in is its own.)
@@ -1088,7 +1138,8 @@ export class Monitor {
   relight(cx) { if (this.L && this.canvas.focus() !== (this.canvas.lit ?? null)) this.canvas.redraw({ comets: true }, cx); }
   showHint(force) {
     const top = this.topHover();
-    const H = top ? this.hintOf(top.it) : null, key = JSON.stringify(H);
+    // ((LM1) The pointer on nothing while the Look menu is open: the words of the row the keyboard is on.)
+    const H = top ? this.hintOf(top.it) : this.look ? this.lookHint(LOOK[this.look.at]?.id) : null, key = JSON.stringify(H);
     if (!force && key === this.hintKey) return;
     this.hintKey = key;
     this.H = H;
@@ -1143,6 +1194,9 @@ export class Monitor {
           : { text: `Watched all the time: off · ${space} is watched only while this monitor is open`, click: "turn it on", key: this.k("watch") };
       }
       case "gear": return { text: "comet's settings: which events are watched, and the trail's length", click: "open", key: this.k("settings") };
+      // (LM1) The Look button and its menu's rows.
+      case "look": return { text: "The look", click: "the menu", key: this.k("look") };
+      case "lookRow": return this.lookHint(it.item);
       case "back": return { text: `Back to ${layoutWord(this.backTo())}`, click: "go back", key: this.k("back") };
       case "band": return { text: `Outside ${space}: files outside the project · ${num(pic?.hidden_reads ?? 0)} reads of the system's own files aren't drawn` };
       case "command": return { text: it.text };
@@ -1195,7 +1249,7 @@ export class Monitor {
     let drawn = [];
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
-      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), follow: Boolean(this.canvas?.followOn), places: p => { this.menuAt = p; },
+      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, insp: this.inspShown(), follow: Boolean(this.canvas?.followOn), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
       filters: this.space && this.state !== "remote" ? this.filters.bar() : null, chipsAt: right => { this.chipsRight = right; } }, this.act);
@@ -1308,6 +1362,178 @@ export class Monitor {
     if (!M) return div().id("kind-menu-none").absolute().right(0).top(0).size(0);
     const pane = this.form === "pane";
     return kindMenu({ at: M.at, kinds: this.filters.kinds, top: (pane ? PANE_TOP_H : TOP_H) + 2 * U, right: this.chipsRight ?? 0 }, this.act);
+  }
+  // ---------------------------------------------------------------- (LM1) the Look menu
+
+  // The palette button and its key: the menu under the button, or closed when it's open (one menu at a time: the mark's
+  // list, "Dock where?" and the kind chips' menu close as it opens).
+  toggleLook(cx) {
+    if (this.look) { this.closeLook(cx); return; }
+    if (this.menu) this.closeMenu(cx);
+    if (this.filters.menu) { this.filters.menu = null; this.kinds.set_props({ key: this.pk }); }
+    this.look = { at: 0, pat: 0, from: 0 };
+    this.lookPart.set_props({ key: this.pk });
+    this.top.set_props({ key: this.pk });
+    this.showHint(true);
+  }
+  closeLook(_cx) {
+    if (!this.look) return;
+    this.look = null;
+    this.hovers = this.hovers.filter(h => !String(h.el).startsWith("look-row:"));
+    this.lookPart.set_props({ key: this.pk });
+    this.top.set_props({ key: this.pk });
+    this.showHint(true);
+  }
+  // Its keys: j k and the arrows move, ⏎ or Space switches the row (a preset: applies the one the keyboard is on), ← →
+  // the row's − and + (the presets: the one before or after), Esc or its own key closes it; false: not its key.
+  lookKey(k, cx) {
+    const L = this.look, n = LOOK.length;
+    if (k === "escape" || k === this.k("look")) { this.closeLook(cx); return true; }
+    if (k === "j" || k === "down" || k === "k" || k === "up") {
+      L.at = (L.at + (k === "j" || k === "down" ? 1 : n - 1)) % n;
+      this.lookPart.set_props({ key: this.pk });
+      this.showHint(true);
+      return true;
+    }
+    const id = LOOK[L.at]?.id;
+    if (k === "enter" || k === "space") { this.lookDo(id, "switch", cx); return true; }
+    if (k === "left" || k === "right") { this.lookDo(id, k === "left" ? "less" : "more", cx); return true; }
+    return false;
+  }
+  lookWheel(e, cx) {
+    cx.stop_propagation();
+    const L = this.look, dy = Number(e?.delta?.y ?? 0), fit = Math.min(LOOK.length, this.lookFit ?? LOOK.length);
+    if (!L || !Number.isFinite(dy) || !dy) return;
+    // (The rows shown move a row a step, the keyboard's row with them when it would leave them.)
+    L.from = Math.max(0, Math.min(LOOK.length - fit, (L.from ?? 0) + (dy < 0 ? 1 : -1)));
+    L.at = Math.max(L.from, Math.min(L.from + fit - 1, L.at));
+    this.lookPart.set_props({ key: this.pk });
+  }
+  // The values the presets are compared with: comet-core's view settings as this copy has them, the Try switches, the ticks.
+  lookCurrent() {
+    const t = objOf(shared(TRY));
+    return { settings: { ...DEFAULTS, ...(this.filters.settings ?? {}) }, try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks: ticksOf(shared(TICKS)) };
+  }
+  // The preset the values are now (null: custom).
+  lookPresetNow() {
+    const c = this.lookCurrent(), f = fadeOf(shared(FADE_KEY));
+    return PRESETS.find(p => same(p, c) && fadeOf(p.fade) === f) ?? null;
+  }
+  // Each item with its value now.
+  lookItems() {
+    const t = objOf(shared(TRY)), s = this.filters.settings ?? DEFAULTS, f = fadeOf(shared(FADE_KEY)), fi = FADES.indexOf(f), pnow = this.lookPresetNow();
+    return LOOK.map(x => {
+      if (x.try) return { ...x, on: tryOn(t, x.try) };
+      if (x.id === "grid-motion") return { ...x, on: s.grid_motion === true };
+      if (x.id === "trail-style") return { ...x, options: [["lines", "lines"], ["dots", "dots"]], value: s.trail_style === "dots" ? "dots" : "lines" };
+      if (x.id === "trail-fade") return { ...x, value: `${Math.round(f * 100)}%`, less: fi > 0, more: fi < FADES.length - 1 };
+      return { ...x, options: PRESETS.map(p => ({ name: p.name, on: p === pnow })), custom: !pnow };
+    });
+  }
+  // Item ID changed as HOW says ("click" the row, "switch" ⏎ or Space, "less" ←/−, "more" →/+, an option's value, a
+  // preset's name): drawn at once (lookShown; comet-core's settings as soon as it takes them, lookEngine); the menu stays.
+  lookDo(id, how, cx) {
+    const L = this.look, items = this.lookItems(), i = items.findIndex(x => x.id === id), it = items[i];
+    if (!L || !it) return;
+    L.at = i;
+    if (it.kind === "switch") {
+      const on = how === "less" ? false : how === "more" ? true : !it.on;
+      if (on !== it.on && it.try) { setShared(TRY, { ...objOf(shared(TRY)), [it.try]: on }); this.lookShown(cx); }
+      else if (on !== it.on) this.lookEngine([it.engine, on ? "on" : "off"], it.label, cx);
+    } else if (it.kind === "choice") {
+      const vs = it.options.map(o => o[0]), at = vs.indexOf(it.value);
+      const v = vs.includes(how) ? how : how === "less" ? vs[Math.max(0, at - 1)] : how === "more" ? vs[Math.min(vs.length - 1, at + 1)] : vs[(at + 1) % vs.length];
+      if (v !== it.value) this.lookEngine([it.engine, v], it.label, cx);
+    } else if (it.kind === "steps") {
+      const fi = FADES.indexOf(fadeOf(shared(FADE_KEY))), to = how === "less" ? fi - 1 : how === "more" ? fi + 1 : how === "switch" ? (fi + 1) % FADES.length : fi;
+      if (to >= 0 && to < FADES.length && to !== fi) { setShared(FADE_KEY, FADES[to]); this.lookShown(cx); }
+    } else {
+      if (how === "less" || how === "more") L.pat = Math.max(0, Math.min(PRESETS.length - 1, (L.pat ?? 0) + (how === "less" ? -1 : 1)));
+      const p = PRESETS.find(x => x.name === how) ?? (how === "switch" ? PRESETS[L.pat ?? 0] : null);
+      if (p) { L.pat = PRESETS.indexOf(p); this.lookPreset(p, cx); }
+    }
+    this.lookPart.set_props({ key: this.pk });
+    this.showHint(true);
+  }
+  // A Try switch, the ticks or the Trail fade just written: this copy lays the map out again now (the keys its render
+  // watches taken as they are, so it doesn't do it twice); every other copy does on its next draw (render).
+  lookShown(cx) {
+    this.tryKey = JSON.stringify(shared(TRY) ?? null);
+    this.ticksKey = JSON.stringify(shared(TICKS) ?? null);
+    this.fadeKey = JSON.stringify(shared(FADE_KEY) ?? null);
+    if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    this.lookPart.set_props({ key: this.pk });
+  }
+  // A comet-core setting changed (`comet-core settings ARGS`): its answer drawn here as soon as it comes and shared
+  // (comet.settings.at carries it) for every other copy; refused or failed: said on the hint line, nothing changed.
+  lookEngine(args, title, cx) {
+    if (checking()) return;
+    cx.spawn(async cx => {
+      const a = await core(["settings", ...args]);
+      if (this.closed) return;
+      if (a.ok && a.answer?.kind === "settings") this.shareSettings(a.answer, cx);
+      else this.say(`${title} wasn't changed: ${this.lookWhy(a)}`, cx);
+      this.lookPart.set_props({ key: this.pk });
+    });
+  }
+  lookWhy(a) {
+    if (!a.ok && a.code === "bad_args") return "comet-core here doesn't have this setting yet";
+    return a.code === "timeout" ? `comet-core took longer than ${a.secs} s to answer and was stopped` : trouble(a.code ?? "garbled", a, this.platform).hint;
+  }
+  shareSettings(answer, cx) {
+    setShared(SETTINGS_AT, { at: Date.now(), answer });
+    this.settingsKey = JSON.stringify(shared(SETTINGS_AT) ?? null);
+    this.applySettings(answer, cx);
+  }
+  // Preset P: comet-core's settings that differ, one command at a time (each drawn as it's taken), then its Try switches,
+  // ticks and Trail fade (as the settings window does: only once every command went through; a setting comet-core here
+  // doesn't have is left to its default).
+  lookPreset(p, cx) {
+    const c = this.lookCurrent(), cmds = VIEW_ROWS.filter(v => p.settings[v.field] !== c.settings[v.field]).map(v => [v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
+    const local = cx => {
+      const t = objOf(shared(TRY));
+      if (TRY_KEYS.some(k => tryOn(t, k) !== p.try[k])) setShared(TRY, { ...t, ...p.try });
+      const want = ticksOf(p.ticks), had = ticksOf(shared(TICKS));
+      if (["start", "feed", "tick_s"].some(k => want[k] !== had[k])) setShared(TICKS, want);
+      if (fadeOf(p.fade) !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, fadeOf(p.fade));
+      this.lookShown(cx);
+    };
+    if (!cmds.length || checking()) { local(cx); return; }
+    cx.spawn(async cx => {
+      for (const args of cmds) {
+        const a = await core(["settings", ...args]);
+        if (this.closed) return;
+        if (a.ok && a.answer?.kind === "settings") { this.shareSettings(a.answer, cx); continue; }
+        if (!a.ok && a.code === "bad_args") continue;
+        this.say(`${shown(p.name)} was applied only in part: ${this.lookWhy(a)}`, cx);
+        this.lookPart.set_props({ key: this.pk });
+        return;
+      }
+      local(cx);
+    });
+  }
+  // A row's words on the hint line (the pointer on it, or the keyboard while the pointer is on nothing).
+  lookHint(id) {
+    const it = this.lookItems().find(x => x.id === id);
+    if (!it) return null;
+    const flip = it.on ? "switch it off" : "switch it on";
+    if (it.try) return { text: `${TRY_WORDS[it.try].title}: ${TRY_WORDS[it.try].about}`, click: flip };
+    if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
+    if (it.kind === "choice") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: it.value === "lines" ? "dots" : "lines" };
+    if (it.kind === "steps") return { text: `Trail fade ${it.value}: how much dimmer each older stretch of a trail is than the one after it, so its newest moves stand out \u00b7 \u2190 less, \u2192 more` };
+    const now = it.options.find(o => o.on)?.name;
+    return { text: `Presets: each sets the whole look at once \u00b7 ${now ? `${now} now` : "custom now: your own mix (comet's settings can save it as a preset)"} \u00b7 \u2190 \u2192 pick, \u23ce applies` };
+  }
+  drawLook(_cx) {
+    if (!this.look) return div().id("look-menu-none").absolute().right(0).top(0).size(0);
+    const pane = this.form === "pane", top = (pane ? PANE_TOP_H : TOP_H) + 4 * U;
+    const room = Math.max(4 * LOOK_ROW, (Number.isFinite(this.winH) ? this.winH : 800) - top - (pane ? PANE_HINT_H : HINT_H) - 8 * U);
+    // (The keyboard's row kept among those shown when the menu is taller than its room.)
+    const L = this.look, fitN = Math.max(1, Math.floor((room - 34 * U) / (LOOK_ROW + 2 * U)));
+    this.lookFit = fitN;
+    if (L.at < (L.from ?? 0)) L.from = L.at;
+    else if (L.at >= (L.from ?? 0) + fitN) L.from = L.at - fitN + 1;
+    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? 8 * U }, this.act);
   }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
   describe() {
@@ -1611,16 +1837,22 @@ export class Monitor {
     // comet's settings changed (shared comet.settings.at): read them again, from a timer (a task started in render
     // would be stranded).
     const tryKey = JSON.stringify(shared("comet.try") ?? null);
-    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
+    // ((LM1) And an open Look menu shows the values another copy or the settings window wrote.)
+    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
     const ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
-    if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }); }
+    if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
     const fadeKey = JSON.stringify(shared("comet.fade") ?? null);
-    if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true }, cx); }); }
+    if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
     if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }
-    const setAt = shared("comet.settings.at") ?? null;
-    if (setAt !== this.settingsAt) { this.settingsAt = setAt; if (!checking()) cx.timer.after(0, cx => cx.spawn(async cx => this.readSettings(cx))); }
+    // ((LM1) Carrying comet-core's answer to the change ({at, answer}): taken at once, nothing asked; a bare time: asked.)
+    const setRaw = shared(SETTINGS_AT) ?? null, setKey = JSON.stringify(setRaw);
+    if (setKey !== this.settingsKey) {
+      this.settingsKey = setKey;
+      const ans = objOf(setRaw).answer?.kind === "settings" ? setRaw.answer : null;
+      if (!checking()) cx.timer.after(0, cx => { if (ans) this.applySettings(ans, cx); else cx.spawn(async cx => this.readSettings(cx)); });
+    }
     // (B1, PS) The space this copy shows changed (the layout: the mark moved; a pane: @'s point, its record): the copy
     // follows it (after this render: it redraws every part).
     if ((this.nav.want() ?? null) !== (this.space?.id ?? null) && !this.following) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }
@@ -1679,7 +1911,7 @@ export class Monitor {
     if (io && !over && this.sideW !== undefined && this.sideW !== this.inspW()) cx.timer.after(0, () => this.side.set_props({ key: this.pk }));
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (this.nav.chord) { this.nav.chord = null; this.showHint(true); } if (this.menu && !this.keepMenu) this.closeMenu(cx); this.keepMenu = false; this.claim(cx); })
+      .on_mouse_down("left", (_e, cx) => { if (this.nav.chord) { this.nav.chord = null; this.showHint(true); } if (this.menu && !this.keepMenu) this.closeMenu(cx); if (this.look && !this.keepMenu) this.closeLook(cx); this.keepMenu = false; this.claim(cx); })
       .on_size_change((size, cx) => this.sized(size, cx));
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));
@@ -1689,7 +1921,7 @@ export class Monitor {
       : h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().gap(GAP).px(pane ? PANE_EDGE : EDGE).py(pane ? PANE_EDGE : GAP).on_mouse_down("left", (_e, cx) => this.press(cx))
         // (A2b) With the Inspector, the lines from its list to the comets, over the map and the gap to it.
         .child(col).when(io && !over, el => el.child(this.side).child(this.lines));
-    return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart);
+    return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart).child(this.lookPart);
   }
 }
 // (U2) The comet list's scroll at TOP px kept by the row at its top (its id) and how far into it.

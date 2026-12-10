@@ -50,13 +50,13 @@
  [
   "P8 comet.settings.at after each command",
   "settings.js",
-  "if (batch) batch.changed = true; else setShared(SETTINGS_AT, Date.now());",
-  "setShared(SETTINGS_AT, Date.now());"
+  "if (batch) batch.changed = true; else setShared(SETTINGS_AT, { at: Date.now(), answer: a.answer });",
+  "setShared(SETTINGS_AT, { at: Date.now(), answer: a.answer });"
  ],
  [
   "P9 no comet.settings.at after a preset",
   "settings.js",
-  "      if (batch.changed) setShared(SETTINGS_AT, Date.now());\n",
+  "      if (batch.changed) setShared(SETTINGS_AT, { at: Date.now(), answer: this.answer });\n",
   ""
  ],
  [

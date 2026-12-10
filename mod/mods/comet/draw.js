@@ -756,6 +756,10 @@ export function topBar(T, act) {
     .hover(st => st.border_color(MUTED))
     .child(svg(ICON.pin).size(icon).text_color(T.always ? CYAN : DIM))
     .on_hover((on, cx) => act.hover({ id: "top-mark", kind: "mark" }, 1, on, cx)).on_click((_e, cx) => act.mark(cx)), side, "top-mark");
+  // (LM1) The Look menu's button (a palette), left of the gear: lit while its menu is open.
+  add(btn("top-look", side, true).bg(T.look ? RAISED : CLEAR).border(1).border_color(T.look ? alpha(FG, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+    .child(svg(ICON.palette).size(icon).text_color(T.look ? FG : MUTED))
+    .on_hover((on, cx) => act.hover({ id: "top-look", kind: "look" }, 1, on, cx)).on_click((_e, cx) => act.look(cx)), side, "top-look");
   add(btn("top-gear", side).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED))
     .child(svg(ICON.gear).size(icon).text_color(MUTED))
     .on_hover((on, cx) => act.hover({ id: "top-gear", kind: "gear" }, 1, on, cx)).on_click((_e, cx) => act.settings(cx)), side, "top-gear");
@@ -803,7 +807,7 @@ export function topBar(T, act) {
   // (Merge 5) What of the filters always stays in a pane: the field while typing, a kept search's lit magnifier (they
   // never give way), counted as the chips are, before a pane's buttons go.
   const least = pane && T.filters ? (T.filters.typing ? findW(pane, true, W) + gap : T.filters.find ? keptFindW(T.filters) + gap : 0) : 0;
-  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-mark", "top-follow", "top-insp", "top-dock"]) {
+  if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-insp", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap + least;
     if (total <= W - T.left - 40 * U) break;
     const i = ids.indexOf(drop);
@@ -825,8 +829,9 @@ export function topBar(T, act) {
   if (track && T.left + markW + track.w + 4 * gap + 8 * U + rightW + least > W) { const s = trackChip(T, act, pane, 0, true); trackEl = s.el; chipW = markW + s.w + gap; }
   // (B1) The mark chip first, the path after it. (Where the menus open: the chip's left edge, and the dock button's
   // right edge from the window's right.)
-  const di = ids.indexOf("top-dock");
-  T.places?.({ chip: T.left + gap, dock: di < 0 ? null : widths.slice(di + 1).reduce((a, x) => a + x + gap, 0) + (pane ? 8 : 20) * U });
+  const di = ids.indexOf("top-dock"), li = ids.indexOf("top-look"), fromRight = i => widths.slice(i + 1).reduce((a, x) => a + x + gap, 0) + (pane ? 8 : 20) * U;
+  // ((LM1) And the Look button's right edge: its menu opens under it.)
+  T.places?.({ chip: T.left + gap, dock: di < 0 ? null : fromRight(di), look: li < 0 ? null : fromRight(li) });
   // (Part B2) The filters, right of the drag area: as wide as they're drawn (a pane under FILTER_NARROW: the magnifier
   // alone until it's opened), and where the kind chips end, from the bar's right edge (their menu goes under them).
   // (A bar too narrow for them and the path's first part uncut (pathEl caps a part at 45% of its room) or PATH_MIN:
@@ -994,6 +999,60 @@ export function kindMenu(M, act) {
   });
   return v_flex().id("kind-menu").absolute().top(M.top).right(Math.max(0, M.right)).w(170 * U).p(4 * U).gap(2 * U).rounded(8 * U)
     .bg(HEADER_BG).border(1).border_color(FRAME_STROKE).children(rows);
+}
+// (LM1) The Look menu (the palette button in the top bar, or its key): comet's own menu under the button, over the map
+// (nothing dimmed, so each change shows at once behind it). A row an item: a switch (its pill lit while on), a choice
+// (its options, the one in use lit; a click on one picks it), steps (− the value +), the presets (each lit while the
+// values are its own; "custom" lit when they're none, not clickable). The row the keyboard is on lit. Taller than ROOM:
+// the rows that fit, around the keyboard's row, the wheel moving them. M: { at, pat (the presets' row: the one the
+// keyboard is on), from, items, top, right, room }.
+export const LOOK_ROW = 30 * U, LOOK_W = 344 * U;
+export function lookMenu(M, act) {
+  const n = M.items.length, fitN = Math.max(1, Math.min(n, Math.floor((M.room - 34 * U) / (LOOK_ROW + 2 * U))));
+  const from = Math.max(0, Math.min(n - fitN, M.from ?? 0));
+  const chip = (id, word, on, click, w = null) => {
+    let el = h_flex().id(id).flex_none().h(20 * U).px(7 * U).rounded(5 * U).items_center().justify_center().border(1)
+      .border_color(on ? alpha(FG, 0.55) : FRAME_STROKE).bg(on ? alpha(FG, 0.14) : CLEAR)
+      .text_size(12 * U).font_weight(on ? 700 : 400).text_color(on ? FG : MUTED).whitespace_nowrap().child(word);
+    if (w) el = el.w(w);
+    return click ? el.cursor_pointer().hover(st => st.border_color(MUTED)).on_click(click) : el;
+  };
+  const rows = M.items.slice(from, from + fitN).map((it, k) => {
+    const i = from + k, here = i === M.at, id = `look-row:${it.id}`;
+    let row = h_flex().id(id).h(LOOK_ROW).flex_none().w_full().px(10 * U).gap(8 * U).items_center().rounded(6 * U).cursor_pointer()
+      .bg(here ? RAISED : CLEAR).hover(st => st.bg(RAISED))
+      .on_hover((on, cx) => act.hover({ id, kind: "lookRow", item: it.id }, 3, on, cx))
+      .on_click((_e, cx) => act.lookDo(it.id, "click", cx));
+    const words = div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(13 * U).text_color(it.can === false ? MUTED : FG);
+    if (it.kind === "switch") {
+      return row.child(words.child(fit(it.label, 13 * U, LOOK_W - 70 * U)))
+        .child(h_flex().id(`look-pill:${it.id}`).flex_none().w(28 * U).h(16 * U).rounded(8 * U).px(2 * U).items_center()
+          .justify_start().when(Boolean(it.on), el => el.justify_end()).bg(it.on ? alpha(CYAN, 0.75) : alpha(DIM, 0.4))
+          .child(div().size(12 * U).rounded_full().bg(it.on ? FG : MUTED)));
+    }
+    if (it.kind === "choice") {
+      const opts = it.options.map(([v, word]) => chip(`look-opt:${it.id}:${v}`, word, v === it.value, (_e, cx) => act.lookDo(it.id, v, cx)));
+      return row.child(words.child(fit(it.label, 13 * U, LOOK_W - 150 * U))).child(h_flex().flex_none().gap(4 * U).children(opts));
+    }
+    if (it.kind === "steps") {
+      const step = (dir, icon, can) => h_flex().id(`look-${dir}:${it.id}`).flex_none().size(20 * U).rounded(5 * U).items_center().justify_center()
+        .border(1).border_color(FRAME_STROKE).child(svg(icon).size(11 * U).text_color(can ? MUTED : alpha(DIM, 0.5)))
+        .when(can, el => el.cursor_pointer().hover(st => st.border_color(MUTED)).on_click((_e, cx) => act.lookDo(it.id, dir, cx)));
+      return row.child(words.child(fit(it.label, 13 * U, LOOK_W - 140 * U)))
+        .child(h_flex().flex_none().gap(6 * U).items_center().child(step("less", ICON.minus, it.less))
+          .child(div().id(`look-value:${it.id}`).w(38 * U).flex_none().flex().justify_center().text_size(12 * U).font_weight(700).text_color(FG).child(it.value))
+          .child(step("more", ICON.plus, it.more)));
+    }
+    // The presets: a row of their own, the label above the chips.
+    const chips = it.options.map((p, j) => chip(`look-preset:${p.name}`, p.name, p.on, (_e, cx) => act.lookDo(it.id, p.name, cx))
+      .when(here && j === M.pat, el => el.border_color(AMBER)));
+    chips.push(chip("look-preset-custom", "custom", it.custom, null));
+    return row.h(LOOK_ROW + 24 * U).flex_col().items_start().justify_center().gap(4 * U).py(4 * U)
+      .child(words.flex_none().w_full().child(it.label)).child(h_flex().flex_none().gap(4 * U).children(chips));
+  });
+  return v_flex().id("look-menu").absolute().top(M.top).right(Math.max(8 * U, M.right ?? 8 * U)).w(LOOK_W).p(4 * U).gap(2 * U).rounded(8 * U)
+    .bg(HEADER_BG).border(1).border_color(FRAME_STROKE)
+    .on_mouse_down("left", (_e, cx) => act.lookPress(cx)).on_scroll_wheel((e, cx) => act.lookWheel(e, cx)).children(rows);
 }
 // The comet count (part B2), beside the nesting control at the bottom left (canvas.js corners() places it): a comet
 // icon, ‹ N ›, "all" at the top. C: { n (null: all), max }.

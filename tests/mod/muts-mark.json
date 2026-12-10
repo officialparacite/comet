@@ -212,8 +212,8 @@
  [
   "a press on the map leaves the menu open",
   "main.js",
-  "    else if (this.menu) this.closeMenu(cx);",
-  "    else if (false) this.closeMenu(cx);"
+  "    else { if (this.menu) this.closeMenu(cx); if (this.look) this.closeLook(cx); }",
+  "    else { if (false) this.closeMenu(cx); if (this.look) this.closeLook(cx); }"
  ],
  [
   "the chip's second click can't close its list",

@@ -68,7 +68,7 @@
   ["H19 a click on the search bar does nothing", "draw.js", "    .on_click((_e, cx) => act.find(cx));", "    ;"],
   ["S1 dim heads not dimmed", "draw.js", "op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);", "op = (c.dim ? 1 : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);"],
   ["S2 no +N for own files (replanted A2a)", "draw.js", "    if (t.plus) parts.push(chip(`own:${c.id}`", "    if (false) parts.push(chip(`own:${c.id}`"],
-  ["S3 comet.settings.at not written", "settings.js", "      if (args.length > 1) { if (batch) batch.changed = true; else setShared(SETTINGS_AT, Date.now()); }\n", "      if (args.length > 1) { if (batch) batch.changed = true; }\n"],
+  ["S3 comet.settings.at not written", "settings.js", "      if (args.length > 1) { if (batch) batch.changed = true; else setShared(SETTINGS_AT, { at: Date.now(), answer: a.answer }); }\n", "      if (args.length > 1) { if (batch) batch.changed = true; }\n"],
   ["S4 comet.settings.at written for a refused one", "settings.js", "} else if (view && !a.ok && a.code === \"bad_args\") this.refused.add(view.id);", "} else if (view && !a.ok && a.code === \"bad_args\") { this.refused.add(view.id); setShared(SETTINGS_AT, Date.now()); }"],
   ["S5 a refused one as the window's problem", "settings.js", "    } else if (view && !a.ok && a.code === \"bad_args\") this.refused.add(view.id);\n", "    }\n"],
   ["S6 no 5 min", "settings.js", "[300, \"300\", \"5 min\"], ", ""],
