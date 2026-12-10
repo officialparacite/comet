@@ -86,14 +86,14 @@
  [
   "M14 the wheel under the Inspector moves the map",
   "canvas.js",
-  "    const at = this.local(e);\n    if (at && this.inInsp(at)) return;\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    const mods",
-  "    const at = this.local(e);\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    const mods"
+  "    const at = this.local(e);\n    if (at && this.inInsp(at)) return;\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    // ((W1) The owner's own scroll or zoom",
+  "    const at = this.local(e);\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    // ((W1) The owner's own scroll or zoom"
  ],
  [
   "M15 a pinch under the Inspector zooms",
   "canvas.js",
-  "    const at = this.local(e);\n    if (at && this.inInsp(at)) return;\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    const base = this.ahead ?? this.v, p = at",
-  "    const at = this.local(e);\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    const base = this.ahead ?? this.v, p = at"
+  "    const at = this.local(e);\n    if (at && this.inInsp(at)) return;\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    this.stopGlide();\n    const base = this.ahead ?? this.v, p = at",
+  "    const at = this.local(e);\n    cx.stop_propagation();\n    if (!this.m.L || !(this.w > 0)) return;\n    this.stopGlide();\n    const base = this.ahead ?? this.v, p = at"
  ],
  [
   "M16 the Inspector over the map in the layout too",
@@ -182,8 +182,8 @@
  [
   "M31 the canvas's ties over the circles",
   "canvas.js",
-  ".child(part.world);\n      // (Follow: the layer glides to the view's new place.)\n      if (this.glides()) layer = layer.spring(\"left\", FOLLOW_SPRING).spring(\"top\", FOLLOW_SPRING);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
-  ".child(part.world).child(part.light).child(part.circles);\n      // (Follow: the layer glides to the view's new place.)\n      if (this.glides()) layer = layer.spring(\"left\", FOLLOW_SPRING).spring(\"top\", FOLLOW_SPRING);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer);"
+  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
+  ".child(part.world).child(part.light).child(part.circles);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer);"
  ],
  [
   "M32 a mixed step as a map step",

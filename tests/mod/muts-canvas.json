@@ -350,8 +350,8 @@
  [
   "settled: no half view around",
   "canvas.js",
-  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;\n      // (Following: the layer's springs back, at rest, for the next move to glide.)\n      this.redraw({ world: true, canvas: this.followOn }, cx);",
-  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, 0) : null;\n      // (Following: the layer's springs back, at rest, for the next move to glide.)\n      this.redraw({ world: true, canvas: this.followOn }, cx);"
+  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;\n      this.redraw({ world: true }, cx);",
+  "      this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, 0) : null;\n      this.redraw({ world: true }, cx);"
  ],
  [
   "settled while dragging",

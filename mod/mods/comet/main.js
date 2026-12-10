@@ -970,13 +970,14 @@ export class Monitor {
   // (F3, the owner: "when I hover on the list from the inspector. It should focus on the file/folder and prioritize that
   // over the recent one") A row of the Inspector's lists that names a place (a picked comet's file, a comet-list row's
   // current file) under the pointer: PLACE_DWELL_MS later, still there, the place is brought into the part of the map in
-  // view (canvas.js bringIn: gliding, and only when it's outside that part's middle, as follow moves), outlined with its
+  // view (canvas.js bringIn: gliding, (W1) a step a frame, the lines and names drawn at each, and only when it's outside
+  // that part's middle, as follow moves), outlined with its
   // name pill (canvas.js lightEl). Meanwhile follow doesn't pull the view back (chase) and nothing is kept of the view
   // (settled); the pointer gone from the row, the view stays where it is and follow goes on by its own rule. A quick move
   // down the list moves nothing (each row's wait starts again) and writes nothing. PATH: the row's place (null: none),
   // undefined: the pointer left row EL.
   placeHover(path, el, cx) {
-    const was = this.canvas.glides(), p = this.place;
+    const p = this.place;
     if (path === undefined) {
       if (p?.el !== el) return;
       this.place = null;
@@ -996,8 +997,8 @@ export class Monitor {
         this.canvas.redraw({ light: true }, cx);
       });
     }
-    // (The map layer's springs, at rest, before a move that glides; gone again with the hover: canvas.js glides.)
-    if (this.canvas.glides() !== was) this.canvas.redraw({ canvas: true }, cx);
+    // ((W1) The pointer gone from the row while its place glides in, and not following: the glide stops where it is at
+    // its next step, canvas.js glideStep.)
   }
   // (F3) The place a row under the pointer brought into view, once it has (null: none).
   placeHot() { return this.place?.it ?? null; }

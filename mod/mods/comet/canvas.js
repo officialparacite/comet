@@ -54,13 +54,22 @@ export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;
 export const FRAME_MS = 16, HOLD_MS = 300;
 // Follow (F and the top bar's crosshair; the owner, Dec 10 2026 ~04:00, decided ~04:05): the view keeps one comet in
 // view, moving only when its head leaves the middle FOLLOW_ZONE of the canvas (in screen space: zoomed in it moves
-// often, zoomed out it stays calm), then gliding (FOLLOW_SPRING on the map layer's left and top, only while following
-// and not zooming) to put it back in the middle. It follows the picked comet, else the busiest by the rank setting,
-// switching only when that one ends or another has led for FOLLOW_LEAD_MS. The owner's drag (past DRAG_PX) or scroll
-// turns it off; zooming keeps it. Off by default, kept per space with the view (comet.view.<id>.<form>: follow true).
-// (A spring starts where its first frame puts it: turned on, the layer gets its springs at rest first, and the
-// first move comes FOLLOW_START_MS later.)
-export const FOLLOW_ZONE = 0.5, FOLLOW_LEAD_MS = 3000, FOLLOW_SPRING = { response: 350, damping: 1 }, FOLLOW_START_MS = 60;
+// often, zoomed out it stays calm), then gliding (only while following and not zooming) to put it back in the middle.
+// It follows the picked comet, else the busiest by the rank setting, switching only when that one ends or another has
+// led for FOLLOW_LEAD_MS. The owner's drag (past DRAG_PX) or scroll turns it off; zooming keeps it. Off by default,
+// kept per space with the view (comet.view.<id>.<form>: follow true).
+// (W1, the owner, Dec 10 2026: "when focus is on it disconnects and connect why?") The glide is comet's own: the view
+// moves a step a frame (the first FRAME_MS on, each next once the last is drawn and FRAME_MS after it, drawn();
+// GLIDE_WAIT when no draw comes), each step a move of the
+// view as a scroll's step is, so everything drawn at the view (the layer, the grid, the Inspector's lines, a row's
+// names, the light's pill, the strip's ties) is drawn there again at once. Before, Herdr's spring (FOLLOW_SPRING) slid
+// the map's layer natively while those were drawn at the end place: the wires came off the comets for a third of a
+// second. The steps follow that spring's curve (critically damped, its response: Herdr's GPUI spring, k = w^2,
+// c = 2w, w = 2 pi / response); a new target mid-glide keeps the place and the speed; it ends exactly on its target
+// once within GLIDE_END px of it on screen, moving less than that a frame.
+export const FOLLOW_ZONE = 0.5, FOLLOW_LEAD_MS = 3000, FOLLOW_SPRING = { response: 350, damping: 1 }, GLIDE_END = 0.5, GLIDE_WAIT = 2 * FRAME_MS;
+// (The spring's angular frequency, a ms.)
+const GLIDE_W = 2 * Math.PI / FOLLOW_SPRING.response;
 // ⌘ and the wheel: the zoom a px of scrolling makes (e^(px x WHEEL_ZOOM)); the room Fit keeps around the map;
 // the margin the view keeps round a picked part it follows; how much of the map stays in view however far
 // it's moved.
@@ -287,6 +296,10 @@ export class Canvas {
     this.pacing = false;
     this.soon = false;
     this.stepAt = -Infinity;
+    // (W1) The view's glide ({to: the view it goes to, u: its speed now (layout px a ms), at: when its last step was},
+    // the view itself its place then; null: none) and its next step's timer ({task, soon: the draw's 0 ms}).
+    this.glide = null;
+    this.gliding = null;
   }
   // (LAG) The frame's steps applied now when what the last one redrew has been drawn, else kept (the latest) until it is.
   pace(cx) {
@@ -299,6 +312,9 @@ export class Canvas {
   drawn(cx) {
     this.drawWait = false;
     if ((this.ahead || this.ptrAhead !== undefined) && !this.soon && cx?.timer) { this.soon = true; cx.timer.after(0, cx => { this.soon = false; this.flush(cx); }); }
+    // ((W1) A glide's last step drawn: its next a frame (FRAME_MS) after it, at once when the draw came that late; not
+    // GLIDE_WAIT on.)
+    if (this.glide && this.gliding && !this.gliding.soon && cx?.timer) { this.gliding.task?.cancel?.(); this.glideNext(cx, Math.max(0, FRAME_MS - (Date.now() - this.glide.at)), true); }
   }
   flush(cx) {
     const v = this.ahead, p = this.ptrAhead;
@@ -306,7 +322,7 @@ export class Canvas {
     this.ptrAhead = undefined;
     if (this.m.closed || (!v && p === undefined)) return;
     if (p !== undefined) this.ptr = p;
-    if (!(v && this.set(v, cx)) && p !== undefined) this.rehit(cx);
+    if (!(v && this.set(v, cx, true)) && p !== undefined) this.rehit(cx);
   }
   // (LAG) A wheel or pinch step to view V (from the view the frame's steps make: this.ahead), kept in range and on the map.
   step(v, cx) {
@@ -388,11 +404,13 @@ export class Canvas {
     const fits = this.fresh && this.w > 0 && this.h > 0, W = this.seen();
     if (fits) { this.v = fitView(L, W, this.h); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, W, this.h); }
     this.v = clampView({ ...this.v, z: clampZ(this.v.z, zMin(L, W, this.h)) }, L, W, this.h);
+    // ((W1) A glide going on: its target kept on the new map too, or let go with a new zoom.)
+    if (this.glide) { if (fits || this.v.z !== this.glide.to.z) this.stopGlide(); else this.glide.to = clampView(this.glide.to, L, W, this.h); }
     // (Once a layout, not on each pick: where its parts are, and their colors.)
     if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }
     const moved = this.v.x !== before.x || this.v.y !== before.y || this.v.z !== before.z;
-    // (A zoom of a map already drawn: no glide; the copy's first map has drawn no circle yet. A fit while following: no
-    // glide of the layer either.)
+    // (A zoom of a map already drawn: no glide; the copy's first map has drawn no circle yet. A fit while following: the
+    // comet's place then taken at once too (chase while zooming), not glided to from Fit.)
     if (moved && (this.v.z !== before.z || (fits && this.followOn)) && !first && cx?.timer) { this.zooming = true; this.settle(cx); }
     this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, this.zooming ? 0 : MARGIN) : null;
     this.rehit(cx);
@@ -468,12 +486,20 @@ export class Canvas {
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
   // the world when the view goes past what it built), a zoom the world too, its circles without springs.
-  // What's under the pointer may have changed. Whether the view changed.
-  set(v, cx) {
+  // What's under the pointer may have changed. Whether the view changed (or, gliding, will).
+  // ((W1) A move while moves glide (glides(): following, a row's place) at the same zoom glides there (glideTo), unless
+  // it's the owner's own step (GESTURE: a drag's, a wheel's, a pinch's, from flush); any other ends a glide where it is.)
+  set(v, cx, gesture = false) {
     const L = this.m.L;
     // (A step of the view made now wins over one kept for the frame's end.)
     this.ahead = null;
     const n = clampView({ x: num(v.x), y: num(v.y), z: clampZ(v.z, zMin(L, this.seen(), this.h)) }, L, this.seen(), this.h);
+    if (!gesture && n.z === this.v.z && this.glides() && cx?.timer && !this.m.closed && !this.m.offScreen?.()) return this.glideTo(n, cx);
+    this.stopGlide();
+    return this.jump(n, cx);
+  }
+  // The view put at N (kept on the map already) at once.
+  jump(n, cx) {
     const zoomed = n.z !== this.v.z, moved = zoomed || n.x !== this.v.x || n.y !== this.v.y;
     if (!moved) return false;
     this.lent = false;
@@ -489,6 +515,59 @@ export class Canvas {
     this.rehit(cx);
     this.settle(cx);
     return true;
+  }
+  // (W1) Where the view is going: a glide's target, else where it is.
+  goal() { return this.glide?.to ?? this.v; }
+  // (W1) The view glides to N (kept on the map, at its zoom): from where it is at rest, or a glide going on turns there
+  // with its place and speed kept (as Herdr's spring did). Its first step FRAME_MS on (or the next draw's).
+  glideTo(n, cx) {
+    const to = this.goal();
+    if (n.x === to.x && n.y === to.y) return false;
+    this.lent = false;
+    this.fitted = null;
+    this.glide = this.glide ? { ...this.glide, to: n } : { to: n, u: { x: 0, y: 0 }, at: Date.now() };
+    this.glideNext(cx, FRAME_MS);
+    return true;
+  }
+  // (W1) The glide's next step MS on (one timer at a time; SOON: the draw's 0 ms, drawn()).
+  glideNext(cx, ms, soon = false) {
+    if (this.gliding && !soon) return;
+    const box = { soon, task: null };
+    this.gliding = box;
+    box.task = cx.timer.after(ms, cx => { if (this.gliding === box) { this.gliding = null; this.glideStep(cx); } });
+  }
+  // (W1) The glide ended (a jump, the owner's own move, closing): where it is, its timer cancelled.
+  stopGlide() {
+    this.glide = null;
+    if (this.gliding) { this.gliding.task?.cancel?.(); this.gliding = null; }
+  }
+  // (W1) A step of the glide: the view where the spring's curve has it now (the last step's place and speed, the time
+  // since), drawn there as a scroll's step is (the world again only past what it built); on its target once within
+  // GLIDE_END px of it on screen and moving less than that a frame, and then no timer. Closed: nothing more. Off screen
+  // (a hidden window, a pane's tab not shown): at its end at once. Moves that no longer glide (follow off, the row's hover
+  // gone, a zoom, a drag), or another zoom under it: it stops where it is.
+  glideStep(cx) {
+    const g = this.glide;
+    if (!g) return;
+    if (this.m.closed) { this.stopGlide(); return; }
+    if (g.to.z !== this.v.z || !this.glides()) { this.stopGlide(); return; }
+    const lent = this.lent;
+    if (this.m.offScreen?.()) { this.stopGlide(); this.jump(g.to, cx); this.lent = lent; return; }
+    const now = Date.now(), t = Math.max(0, now - g.at), e = Math.exp(-GLIDE_W * t), z = this.v.z;
+    const axis = (p, to, u) => { const d = p - to, b = u + GLIDE_W * d; return { d: (d + b * t) * e, u: (u - GLIDE_W * b * t) * e }; };
+    const ax = axis(this.v.x, g.to.x, g.u.x), ay = axis(this.v.y, g.to.y, g.u.y);
+    if (Math.hypot(ax.d, ay.d) * z <= GLIDE_END && Math.hypot(ax.u, ay.u) * z * FRAME_MS <= GLIDE_END) {
+      this.stopGlide();
+      this.jump(g.to, cx);
+      this.lent = lent;
+      return;
+    }
+    g.u = { x: ax.u, y: ay.u };
+    g.at = now;
+    this.jump({ x: g.to.x + ax.d, y: g.to.y + ay.d, z }, cx);
+    this.lent = lent;
+    // (Its draw asks the next, drawn(): this only when none comes.)
+    this.glideNext(cx, GLIDE_WAIT);
   }
   // Half a second after the view last changed: the view kept, and after a zoom the circles' springs back and
   // the half view around built (one timer at a time).
@@ -509,8 +588,7 @@ export class Canvas {
     if (this.zooming) {
       this.zooming = false;
       this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, MARGIN) : null;
-      // (Following: the layer's springs back, at rest, for the next move to glide.)
-      this.redraw({ world: true, canvas: this.followOn }, cx);
+      this.redraw({ world: true }, cx);
     }
   }
   // The view kept in comet.view.<space id>.<form> once it settles. Not while it's fitted (the owner hasn't zoomed or
@@ -535,7 +613,7 @@ export class Canvas {
   // (B1) The mark moved (main.js follow()): the next layout reads the new space's kept view, or fits.
   reset() { this.store = null; this.saved = null; this.fitted = null; this.forgot = false; this.root = undefined; this.fresh = false; this.hot = null; this.index = null;
     // (Follow is the new space's own: read with its view at its first layout.)
-    this.followOn = false; this.aim = null; this.lead = null; this.keptZ = null; }
+    this.followOn = false; this.aim = null; this.lead = null; this.keptZ = null; this.stopGlide(); }
   zoomAt(z, p, cx) { return this.set(zoomAround(this.v, clampZ(z, zMin(this.m.L, this.seen(), this.h)), p.x, p.y), cx); }
   // + and - (and the control's): a quarter in or out, around the picked part when it's in view, else around the
   // middle of the canvas ((F3) of the part in view: seen()); at the end of the range, said on the hint line.
@@ -565,7 +643,8 @@ export class Canvas {
     return r && this.w > 0 ? this.set(followView(this.v, r, this.seen(), this.h), cx) : false;
   }
   // (Follow) F and the crosshair: on or off (WHY: "drag" or "scroll" when the owner's own move turned it off), kept with
-  // the view; turned on, the layer's springs come first and the first move FOLLOW_START_MS later.
+  // the view; turned on, the comet followed glides to the middle at once ((W1) no spring to set at rest first); turned
+  // off, a glide going on stops where it is (its next step: glides()).
   setFollow(on, cx, why = null) {
     on = Boolean(on);
     if (on === this.followOn) return false;
@@ -575,10 +654,10 @@ export class Canvas {
     this.save();
     this.redraw({ canvas: true }, cx);
     this.m.followSaid?.(on, why, cx);
-    if (on && cx?.timer) cx.timer.after(FOLLOW_START_MS, cx => { if (!this.m.closed) this.chase(cx); });
+    if (on) this.chase(cx);
     return true;
   }
-  // Whether the layer glides (while following, not while zooming or dragged).
+  // Whether a move of the view glides (while following, not while zooming or dragged): (W1) comet's own steps, glideTo.
   // ((F3) And while an Inspector row naming a place is under the pointer: main.js placeHover.)
   glides() { return (this.followOn || Boolean(this.m.place)) && !this.zooming && !this.drag?.moving; }
   // The comet followed in layout L at NOW (ms): the picked one while it's on the map, else the busiest of the running
@@ -609,7 +688,8 @@ export class Canvas {
     if (this.m.place) return false;
     const c = this.aimAt(L, Date.now());
     if (!c) return false;
-    const z = this.v.z, W = this.seen(), H = this.h, sx = (c.x - this.v.x) * z, sy = (c.y - this.v.y) * z;
+    // ((W1) Its head against where the view is going: a glide's target.)
+    const z = this.v.z, W = this.seen(), H = this.h, G = this.goal(), sx = (c.x - G.x) * z, sy = (c.y - G.y) * z;
     const lo = (1 - FOLLOW_ZONE) / 2, hi = (1 + FOLLOW_ZONE) / 2;
     if (sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;
     return this.set({ x: c.x - W / 2 / z, y: c.y - H / 2 / z, z }, cx);
@@ -619,7 +699,7 @@ export class Canvas {
   bringIn(it, cx) {
     const r = rectOf(it);
     if (!r || !this.m.L || !(this.w > 0) || !(this.h > 0)) return false;
-    const z = this.v.z, W = this.seen(), H = this.h, px = r.x + r.w / 2, py = r.y + r.h / 2, sx = (px - this.v.x) * z, sy = (py - this.v.y) * z;
+    const z = this.v.z, W = this.seen(), H = this.h, G = this.goal(), px = r.x + r.w / 2, py = r.y + r.h / 2, sx = (px - G.x) * z, sy = (py - G.y) * z;
     const lo = (1 - FOLLOW_ZONE) / 2, hi = (1 + FOLLOW_ZONE) / 2;
     if (sx >= W * lo && sx <= W * hi && sy >= H * lo && sy <= H * hi) return false;
     const moved = this.set({ x: px - W / 2 / z, y: py - H / 2 / z, z }, cx);
@@ -748,7 +828,8 @@ export class Canvas {
   cutMoved(cx) {
     const L = this.m.L;
     if (!L || !(this.w > 0 && this.h > 0)) return false;
-    const moved = this.set(this.v, cx);
+    // ((W1) Where a glide goes, kept on the map: its place now isn't a target.)
+    const moved = this.set(this.goal(), cx);
     return this.chase(cx) || moved;
   }
   controlW() { const z = this.corners().zoom; return z ? ZOOM_W[z] : 0; }
@@ -771,6 +852,8 @@ export class Canvas {
     if (at && this.inInsp(at)) return;
     cx.stop_propagation();
     if (!this.m.L || !(this.w > 0)) return;
+    // ((W1) The owner's own scroll or zoom: a glide going on stops where it is, the step goes from there.)
+    this.stopGlide();
     const mods = e?.modifiers ?? {}, d = e?.delta ?? {}, wz = this.m.zoom || 1;
     // ⌘ or ⌥ (this Mac sends ⌥ for the key labeled Command), Ctrl on Linux: zoom around the pointer.
     // (LAG: from the view this frame's steps make, applied at most once a frame: step.)
@@ -792,6 +875,7 @@ export class Canvas {
     if (at && this.inInsp(at)) return;
     cx.stop_propagation();
     if (!this.m.L || !(this.w > 0)) return;
+    this.stopGlide();
     const base = this.ahead ?? this.v, p = at ?? { x: this.seen() / 2, y: this.h / 2 };
     this.step(zoomAround(base, clampZ(base.z * (1 + num(e?.delta)), zMin(this.m.L, this.seen(), this.h)), p.x, p.y), cx);
   }
@@ -815,6 +899,8 @@ export class Canvas {
     if (!e?.pressed_button) { this.dragEnd(cx); return; }
     const wz = this.m.zoom || 1, dx = (num(e.position?.x, d.at.x) - d.at.x) / wz, dy = (num(e.position?.y, d.at.y) - d.at.y) / wz;
     if (!this.moved && Math.hypot(dx, dy) <= DRAG_PX) return;
+    // ((W1) A glide going on stops where it is as the drag starts: the drag moves the map from there.)
+    if (!this.moved && this.glide) { this.stopGlide(); d.v = { ...this.v }; }
     this.ahead = { x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z };
     // (The drag's first step at once; LAG: the rest at most once a frame, the latest: pace.)
     if (!this.moved) { this.moved = true; d.moving = true; this.setFollow(false, cx, "drag"); this.rehit(cx); this.redraw({ canvas: true, lines: true }, cx); this.flush(cx); return; }
@@ -884,9 +970,8 @@ export class Canvas {
     // (The darker edges under the dots: the dots show to every edge of the canvas, the owner's "entire screen".)
     if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, this.m.motion?.() ? this.tw : null); el = Array.isArray(g) ? el.children(g) : el.child(g); }
     if (L && part?.world) {
+      // ((W1) No spring: a glide moves the view itself, a step a frame, glideStep.)
       let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);
-      // (Follow: the layer glides to the view's new place.)
-      if (this.glides()) layer = layer.spring("left", FOLLOW_SPRING).spring("top", FOLLOW_SPRING);
       // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's
       // name and the circles.)
       if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id("map-ties").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls("canvas")));
