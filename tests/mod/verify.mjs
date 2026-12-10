@@ -10312,6 +10312,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const wheel = async dy => { w.fire(w.byId("insp-list"), "on_scroll_wheel", { delta: { x: 0, y: dy }, touch_phase: "moved", modifiers: {} }); return w.frame(20); };
   assert.equal(m.D.procs.length, 300, "300 comets listed");
   assert(!text(w.byId("insp-scroll")).includes("more"), "no \"+N more\"");
+  assert(!has(w.byId("insp-scroll"), "overflow_y_scroll") && has(w.byId("insp-list"), "overflow_hidden"), "the list scrolls by itself, the rest stays put");
   const most = Math.ceil(m.D.list.h / STEP) + 2 * Dr.LIST_SPARE + 1;
   assert(built().length <= most && built().length >= Math.floor(m.D.list.h / STEP), `about a screen of rows built (${built().length}, at most ${most})`);
   // Its words on the hint line.
@@ -10335,6 +10336,16 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const want = inView().filter(([p]) => m.L.circles.some(c => c.id === p.id)).map(([p]) => p.id);
   assert(W.top > 0 && m.linesDrawn && JSON.stringify(m.linesDrawn.map(l => l.id)) === JSON.stringify(want), `after a scroll the lines from the rows in view (${m.linesDrawn?.length} of ${want.length})`);
   for (const l of m.linesDrawn) { const i = m.D.procs.findIndex(p => p.id === l.id); assert(near(l.s.y, oy + Dr.listRowY(i) - W.top, 1e-9) && l.s.x > ix, `${l.id}: from its row's dot as it sits now`); }
+  for (const id of built()) { const i = m.D.procs.findIndex(p => p.id === id); assert(near(opv(w.byId(`insp-proc:${id}`), "top"), i * STEP - W.top, 1e-9), `row ${i} where the scroll puts it`); }
+  // A burst of wheel steps in one frame: drawn at most twice (at once, then once that frame ends).
+  let lists = 0;
+  const ip = m.insp, ipp = ip.set_props.bind(ip);
+  ip.set_props = (...a) => { lists++; return ipp(...a); };
+  for (let k = 0; k < 10; k++) w.fire(w.byId("insp-list"), "on_scroll_wheel", { delta: { x: 0, y: -10 }, touch_phase: "moved", modifiers: {} });
+  await w.frame(20);
+  ip.set_props = ipp;
+  assert(lists >= 1 && lists <= 2 && near(m.D.list.top, W.top + 100, 1e-9), `ten steps in a frame drawn ${lists} times, the scroll all of them`);
+  await wheel(100);
   // A row in view under the pointer: its words, its line the bright one; scrolled far away, its hover ends.
   const [hp] = inView()[2];
   await w.hover(`insp-proc:${hp.id}`);
@@ -10434,6 +10445,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // A double-click: full height.
   S.setShared("comet.insp.layout", { shown: true, h: 300 });
   await w.frame(); await w.frame(10);
+  assert(m.inspShort() && near(m.inspH(), 300, 1e-9), "a height written elsewhere: read at the window's next draw");
   await w.click("insp-bottom", 2);
   assert(!("h" in (w.h.shared.get("comet.insp.layout") ?? {})) && !m.inspShort(), "a double-click: full height");
   noErrors(w);
@@ -10480,7 +10492,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert(A.form === "pane" && A.space?.id === "spA" && !root().handlers.on_window_mouse_move, "no HEAP drag: the pane follows no window moves");
   // RAM's side column drags a HEAP row of alpha's terminal tpA1.
   S.setShared("ram.track.drag", { at: Date.now(), space: "spA", terminal: "tpA1", label: "&1 cargo test" });
-  await w.all();
+  await w.all(); await w.all(30);
   assert(root().handlers.on_window_mouse_move && root().handlers["on_window_mouse_up:left"], "a HEAP drag: the pane follows the window's moves");
   await mv(-50, 100);
   assert(!byIdA("comet-drop") && !hintA().includes("Let go"), "the pointer outside the pane: nothing shown");

@@ -44,8 +44,8 @@
  [
   "F7 the edge's width written to shared state at every step",
   "main.js",
-  "    d.w = w;\n    d.moved = true;\n    this.edgeDraw(cx);",
-  "    d.w = w;\n    d.moved = true;\n    setShared(`comet.insp.${this.form}`, { ...this.inspState(), w });\n    this.edgeDraw(cx);"
+  "      d.w = w;\n    }\n    d.moved = true;",
+  "      d.w = w;\n      setShared(`comet.insp.${this.form}`, { ...this.inspState(), w });\n    }\n    d.moved = true;"
  ],
  [
   "F8 the edge drawn at every step (no frame pacing)",
@@ -68,8 +68,8 @@
  [
   "F11 nothing written at the edge's release",
   "main.js",
-  "    if (d.moved) { const { w: _was, ...rest } = this.inspState(); setShared(",
-  "    if (false) { const { w: _was, ...rest } = this.inspState(); setShared("
+  "    else if (d.moved) { const { w: _was, ...rest } = this.inspState(); setShared(",
+  "    else if (false) { const { w: _was, ...rest } = this.inspState(); setShared("
  ],
  [
   "F12 pictures not held while the edge is dragged",
@@ -80,14 +80,14 @@
  [
   "F13 a held picture not taken at the edge's release",
   "main.js",
-  "    this.gestureOver(cx);\n    this.showHint(true);\n  }\n  setInspW(",
-  "    this.showHint(true);\n  }\n  setInspW("
+  "    this.gestureOver(cx);\n    this.showHint(true);\n  }\n  // (U2) The height kept",
+  "    this.showHint(true);\n  }\n  // (U2) The height kept"
  ],
  [
   "F14 the Inspector beside the map not drawn at its new width",
   "main.js",
-  "this.over?.set_props({ key: this.pk }); else this.side.set_props({ key: this.pk });",
-  "this.over?.set_props({ key: this.pk });"
+  "if (this.overMap()) this.over.set_props({ key: this.pk }); else this.side.set_props({ key: this.pk });",
+  "if (this.overMap()) this.over.set_props({ key: this.pk });"
  ],
  [
   "F15 the canvas's normal resize during the edge drag (the map's parts drawn again at every step, a layout when off shape)",

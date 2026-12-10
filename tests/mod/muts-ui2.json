@@ -1,0 +1,284 @@
+[
+ [
+  "comment only (must survive)",
+  "main.js",
+  "  // (U2) The comet list's scroll, the copy's own",
+  "  // (U2) The comet list's scroll, this copy's own"
+ ],
+ [
+  "V1 the wheel doesn't scroll the list",
+  "main.js",
+  "listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1))",
+  "listWindow(D.procs.length, D.list.h, D.list.top)"
+ ],
+ [
+  "V2 the wheel scrolls the list the wrong way",
+  "main.js",
+  "listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1))",
+  "listWindow(D.procs.length, D.list.h, D.list.top + dy / (this.zoom || 1))"
+ ],
+ [
+  "V3 no end to the scroll",
+  "draw.js",
+  "const t = Math.max(0, Math.min(listTopMost(n, bh), Number.isFinite(top) ? top : 0));",
+  "const t = Math.max(0, Number.isFinite(top) ? top : 0);"
+ ],
+ [
+  "V4 the rows built always from the top",
+  "draw.js",
+  "from: Math.max(0, Math.floor(t / LIST_STEP) - LIST_SPARE)",
+  "from: 0"
+ ],
+ [
+  "V5 the rows placed without the scroll",
+  "draw.js",
+  "cometRow(list[i], act, inner).absolute().left(0).top(i * LIST_STEP - W.top)",
+  "cometRow(list[i], act, inner).absolute().left(0).top(i * LIST_STEP)"
+ ],
+ [
+  "V6 the lines from every row built, in view or not",
+  "main.js",
+  "if (!c || !listSeen(i, W)) continue;",
+  "if (!c) continue;"
+ ],
+ [
+  "V7 the lines from where the rows were before the scroll",
+  "main.js",
+  "y: oy + listRowY(i) - W.top };",
+  "y: oy + listRowY(i) };"
+ ],
+ [
+  "V8 the scroll not kept by its top row",
+  "main.js",
+  "top = j >= 0 ? j * LIST_STEP + s.off : s.top; }",
+  "top = s.top; }"
+ ],
+ [
+  "V9 at the very top the list keeps its old top row",
+  "main.js",
+  "if (s && s.space === here && s.top > 0) {",
+  "if (s && s.space === here) {"
+ ],
+ [
+  "V10 another space keeps the scroll",
+  "main.js",
+  "if (s && s.space === here && s.top > 0) {",
+  "if (s && s.top > 0) {"
+ ],
+ [
+  "V11 a row scrolled away keeps its hover",
+  "main.js",
+  "    this.hovers = this.hovers.filter(h => !/^insp-(proc|procfile):/.test(h.el) || ids.has(h.el));\n    if (this.place",
+  "    if (this.place"
+ ],
+ [
+  "V12 the list not drawn again at the wheel",
+  "main.js",
+  "    this.listAt = listAnchor(D.procs, W.top, this.space?.id ?? null);\n    this.listDraw(cx);",
+  "    this.listAt = listAnchor(D.procs, W.top, this.space?.id ?? null);"
+ ],
+ [
+  "V13 the list drawn at every wheel step",
+  "main.js",
+  "    if (this.listWait) { this.listLater = true; return; }",
+  "    if (false) { this.listLater = true; return; }"
+ ],
+ [
+  "V14 the lines not drawn again at a scroll",
+  "main.js",
+  "    this.insp.set_props({ key: this.pk });\n    this.lines.set_props({ key: this.pk });\n    if (this.hovers.length !== n)",
+  "    this.insp.set_props({ key: this.pk });\n    if (this.hovers.length !== n)"
+ ],
+ [
+  "V15 the whole Inspector scrolls natively, the list's part too",
+  "draw.js",
+  "!D || D.kind === \"space\" ? scroll.overflow_hidden() : scroll.overflow_y_scroll()",
+  "scroll.overflow_y_scroll()"
+ ],
+ [
+  "V16 the list's words missing",
+  "main.js",
+  "      case \"insp-list\": return",
+  "      case \"insp-list-gone\": return"
+ ],
+ [
+  "V17 the list's part as tall as the whole Inspector",
+  "draw.js",
+  "Math.floor(h - LIST_TOP - 14 * U - INSP_BORDER)",
+  "Math.floor(h)"
+ ],
+ [
+  "B1 the bottom edge drags the wrong way",
+  "main.js",
+  "d.h0 + (fin(e.position?.y, d.y) - d.y) / (this.zoom || 1)",
+  "d.h0 - (fin(e.position?.y, d.y) - d.y) / (this.zoom || 1)"
+ ],
+ [
+  "B2 the height written at every step",
+  "main.js",
+  "      d.h = h;\n    } else {",
+  "      d.h = h;\n      setShared(`comet.insp.${this.form}`, { ...this.inspState(), h });\n    } else {"
+ ],
+ [
+  "B3 the height not written at the release",
+  "main.js",
+  "    if (d.moved && d.kind === \"h\") this.keepInspH(",
+  "    if (false && d.kind === \"h\") this.keepInspH("
+ ],
+ [
+  "B4 full height kept as a number",
+  "main.js",
+  "this.keepInspH(d.h >= this.inspHBounds().hi - 0.5 ? null : d.h, cx);",
+  "this.keepInspH(d.h, cx);"
+ ],
+ [
+  "B5 no least height",
+  "main.js",
+  "return { lo: Math.min(INSP_H_LEAST, hi), hi }; }",
+  "return { lo: Math.min(1, hi), hi }; }"
+ ],
+ [
+  "B6 taller than full height",
+  "main.js",
+  "h = Math.round(Math.max(b.lo, Math.min(b.hi, d.h0 + (fin(e.position?.y, d.y) - d.y) / (this.zoom || 1))));",
+  "h = Math.round(Math.max(b.lo, d.h0 + (fin(e.position?.y, d.y) - d.y) / (this.zoom || 1)));"
+ ],
+ [
+  "B7 shorter, still beside the map",
+  "main.js",
+  "overMap() { return (this.form === \"pane\" && !this.paneWide()) || this.inspShort(); }",
+  "overMap() { return (this.form === \"pane\" && !this.paneWide()); }"
+ ],
+ [
+  "B8 under the shorter Inspector the map still covered",
+  "canvas.js",
+  " && p.y <= (this.m.inspH?.() ?? Infinity); }",
+  "; }"
+ ],
+ [
+  "B9 a height written elsewhere not read",
+  "main.js",
+  "    if (kh !== this.keptH) { const was = this.keptH; this.keptH = kh;",
+  "    if (false) { const was = this.keptH; this.keptH = kh;"
+ ],
+ [
+  "B10 the drag's height not drawn beside the map",
+  "main.js",
+  "const el = div().id(\"comet-insp\").flex_none().w(this.sideW); return (this.inspHWant() === null ? el.h_full() : el.h(this.inspH())).child(this.insp); }",
+  "const el = div().id(\"comet-insp\").flex_none().w(this.sideW); return el.h_full().child(this.insp); }"
+ ],
+ [
+  "B11 over the map at full height though shorter",
+  "main.js",
+  "    return (this.inspHWant() === null ? el.h_full() : el.h(this.inspH())).child(this.insp);\n  }",
+  "    return el.h_full().child(this.insp);\n  }"
+ ],
+ [
+  "B12 the Inspector's height ignores the drag and the kept height",
+  "main.js",
+  "    const v = k === null ? b.hi : Math.max(b.lo, Math.min(b.hi, k));",
+  "    const v = b.hi;"
+ ],
+ [
+  "B13 the bottom edge's words missing",
+  "main.js",
+  "      case \"insp-bottom\": return",
+  "      case \"insp-bottom-gone\": return"
+ ],
+ [
+  "B14 the bottom edge's cursor a column's",
+  "draw.js",
+  "h(EDGE_GRIP).cursor_row_resize()",
+  "h(EDGE_GRIP).cursor_col_resize()"
+ ],
+ [
+  "B15 the bottom edge's press drags the width",
+  "draw.js",
+  "act.edgeDown(e, cx, \"h\")",
+  "act.edgeDown(e, cx)"
+ ],
+ [
+  "H1 no window observers during a HEAP drag",
+  "main.js",
+  "    if (heap) root = root.on_window_mouse_move(",
+  "    if (false) root = root.on_window_mouse_move("
+ ],
+ [
+  "H2 a release anywhere tracks",
+  "main.js",
+  "    if (!d || !over) return;\n    const name",
+  "    if (!d) return;\n    const name"
+ ],
+ [
+  "H3 a drag of any age counts",
+  "main.js",
+  "return d && Date.now() - d.at < HEAP_DRAG_MS ? d : null; };",
+  "return d; };"
+ ],
+ [
+  "H4 the pane not pointed at the terminal's space",
+  "main.js",
+  "    if (d.space !== (this.space?.id ?? null)) this.nav.point(d.space, name, cx);\n",
+  ""
+ ],
+ [
+  "H5 tracked before the pane is pointed",
+  "main.js",
+  "    if (d.space !== (this.space?.id ?? null)) this.nav.point(d.space, name, cx);\n    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
+  "    setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });\n    if (d.space !== (this.space?.id ?? null)) this.nav.point(d.space, name, cx);"
+ ],
+ [
+  "H6 no outline",
+  "main.js",
+  "    if (heap && this.heapOver) map = map.child(",
+  "    if (false) map = map.child("
+ ],
+ [
+  "H7 the outline wherever the pointer is",
+  "main.js",
+  "const over = e?.pressed_button === \"left\" && Boolean(heapDragOf()) && inside(e);",
+  "const over = e?.pressed_button === \"left\" && Boolean(heapDragOf());"
+ ],
+ [
+  "H8 a move without the button keeps the drag",
+  "main.js",
+  "const over = e?.pressed_button === \"left\" && Boolean(heapDragOf()) && inside(e);",
+  "const over = Boolean(heapDragOf()) && inside(e);"
+ ],
+ [
+  "H9 no words on the hint line",
+  "main.js",
+  "const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;",
+  "const hd = null;"
+ ],
+ [
+  "H10 another space's not said",
+  "main.js",
+  "in comet${other ? ` (this pane then shows ${other})` : \"\"}`",
+  "in comet`"
+ ],
+ [
+  "H11 the keyboard taken at the release",
+  "main.js",
+  "    const d = heapDragOf(), over = inside(e), was = this.heapOver;",
+  "    this.claim(cx);\n    const d = heapDragOf(), over = inside(e), was = this.heapOver;"
+ ],
+ [
+  "H12 the label not RAM's",
+  "main.js",
+  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
+  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.terminal, at: Date.now() });"
+ ],
+ [
+  "H13 the track's time the drag's",
+  "main.js",
+  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: Date.now() });",
+  "setShared(TRACK, { space: d.space, terminal: d.terminal, label: d.label, at: d.at });"
+ ],
+ [
+  "H14 the outline and words stay after the release",
+  "main.js",
+  "    this.heapOver = false;\n    if (was) {",
+  "    if (was) {"
+ ]
+]

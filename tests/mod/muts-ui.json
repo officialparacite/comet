@@ -14,8 +14,8 @@
  [
   "U2 a pane's lines under its Inspector",
   "main.js",
-  "if (this.over && !wide) map = map.child(this.over).child(this.lines);",
-  "if (this.over && !wide) map = map.child(this.lines).child(this.over);"
+  "if (over) map = map.child(this.over).child(this.lines);",
+  "if (over) map = map.child(this.lines).child(this.over);"
  ],
  [
   "U3 a line out of view may end beside the Inspector's side",
@@ -56,7 +56,7 @@
  [
   "U9 the edge's, chevron's and tab's hovers dropped at a refresh",
   "main.js",
-  "      for (const x of this.inspShown() ? [\"insp-edge\", \"insp-fold\"] : [\"insp-tab\"]) ids.add(x);\n",
+  "      for (const x of this.inspShown() ? [\"insp-edge\", \"insp-bottom\", \"insp-fold\"] : [\"insp-tab\"]) ids.add(x);\n",
   ""
  ],
  [
@@ -242,8 +242,8 @@
  [
   "U42 (wide pane) its Inspector over the map at any width",
   "main.js",
-  "paneInsp() { return this.form === \"pane\" && !this.paneWide() && this.inspShown(); }",
-  "paneInsp() { return this.form === \"pane\" && this.inspShown(); }"
+  "overMap() { return (this.form === \"pane\" && !this.paneWide()) || this.inspShort(); }",
+  "overMap() { return this.form === \"pane\" || this.inspShort(); }"
  ],
  [
   "U43 (wide pane) no pane is wide enough",
@@ -278,8 +278,8 @@
  [
   "U48 (wide pane) its Inspector put over the map too",
   "main.js",
-  "if (this.over && !wide) map = map.child(this.over).child(this.lines);",
-  "if (this.over) map = map.child(this.over).child(this.lines);"
+  "if (over) map = map.child(this.over).child(this.lines);",
+  "if (over || pane) map = map.child(this.over).child(this.lines);"
  ],
  [
   "U50 (wide pane) its edge's drag starts from the over-the-map width",

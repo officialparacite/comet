@@ -62,8 +62,8 @@
  [
   "M10 the pane's Inspector not over the canvas",
   "canvas.js",
-  "  inInsp(p) { const cut = this.inspCut(); return cut > 0 && p.x >= this.w - cut; }",
-  "  inInsp(p) { const cut = this.inspCut(); return cut > 0 && p.x > this.w; }"
+  "return cut > 0 && p.x >= this.w - cut && p.y <=",
+  "return cut > 0 && p.x > this.w && p.y <="
  ],
  [
   "M11 the nesting control not over the canvas",
