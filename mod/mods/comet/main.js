@@ -409,14 +409,15 @@ export class Monitor {
     if (this.pic) { this.pic = null; this.L = null; this.seq = null; }
     if (had !== this.state || hadWords !== said(a)) this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
   }
-  relayout() {
+  // ((Merge 6) V: a visible set made already (filter.js tick()), else visible() makes it.)
+  relayout(V) {
     if (!this.pic) { this.L = null; return; }
     const now = this.now();
     // (A circle that has left the map since the picture came frees its hue.)
     const T = tries(shared("comet.try"));
     this.T = T;
     this.hues.take(this.pic, now, T);
-    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T, visible: this.filters.visible(this.pic, now, T) });
+    this.L = this.canvas.lay(this.pic, { width: this.mapW, now, ...this.nav.opts(), tries: T, visible: V !== undefined ? V : this.filters.visible(this.pic, now, T) });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a

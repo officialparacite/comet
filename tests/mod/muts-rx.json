@@ -24,7 +24,7 @@
  ["X22 any case: a non-ASCII letter as an ASCII one", "rx.js", "v = u.length === 1 && u.charCodeAt(0) >= 128 ? u.charCodeAt(0) : c;", "v = u.length === 1 ? u.charCodeAt(0) : c;"],
  ["X23 any case: a class's exact folding off", "rx.js", "if (!yes && fold && s.lit.length) {", "if (false) {"],
  ["X24 each text matched again (no cache)", "rx.js", "const had = this.seen.get(t);", "const had = undefined;"],
- ["X25 the cache unbounded", "rx.js", "      while (this.chars + t.length > CACHE_CHARS) { const old = this.seen.keys().next().value; this.chars -= old.length; this.seen.delete(old); }\n", ""],
+ ["X25 the cache unbounded", "rx.js", "      while (this.seen.size && (this.chars + t.length > CACHE_CHARS || this.seen.size >= CACHE_ENTRIES)) { const old = this.seen.keys().next().value; this.chars -= old.length; this.seen.delete(old); }\n", ""],
  ["X26 a pattern compiled again each time", "rx.js", "if (had) { MEMO.delete(t); MEMO.set(t, had); return had; }", ""],
  ["X27 no length cap", "rx.js", "if (t.length > MAX_LENGTH) no(", "if (false) no("],
  ["X28 a count's top not capped", "rx.js", "if (min > MAX_REPEAT || (max !== Infinity && max > MAX_REPEAT)) no(", "if (min > MAX_REPEAT) no("],
@@ -63,7 +63,7 @@
  ["X61 an unfinished pass never goes on (no timer)", "filter.js", "    cx.timer.after(GO_ON_MS, cx => this.tick(cx));\n", ""],
  ["X62 a timer per refresh", "filter.js", "if (!this.going || this.ticking || this.m.closed) return;", "if (!this.going || this.m.closed) return;"],
  ["X63 the pass goes on off screen", "filter.js", "    if (m.offScreen()) return;\n", ""],
- ["X64 the map doesn't keep the set it had", "filter.js", "          if (!this.last || this.drawn?.set !== this.last) { this.last = set(\"\"); this.drawn = { set: this.last, find: \"\" }; }\n", "          this.last = set(\"\"); this.drawn = { set: this.last, find: \"\" };\n"],
+ ["X64 the map doesn't keep the set it had", "filter.js", "          this.last = d?.find && d.set?.found ? set(\"\", d.set.found) : set(\"\");\n", "          this.last = set(\"\");\n"],
  ["X65 a good pattern another copy refused kept here", "filter.js", "      if (this.good && !p.ok) { this.good = this.fallback(); continue; }\n", ""],
  ["X66 comet.place keeps a refused pattern", "filter.js", "...(this.good && pattern(this.good).ok ? { find: this.good } : {})", "...(this.good ? { find: this.good } : {})"],
  ["X67 the fallback's guard for no drawn set dropped (review 4's m1)", "filter.js", "return d && d.set === this.last", "return d.set === this.last"],
@@ -74,5 +74,6 @@
  ["X72 the far steps unbounded", "rx.js", "if (this.far.size >= FAR_STEPS) this.far.clear(); ", ""],
  ["X73 refresh() never asks the pass to go on", "main.js", "    this.filters.goOn(cx);\n", ""],
  ["X74 the hint line silent while the pass goes on", "main.js", "    if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);\n", ""],
- ["X75 the tick lays nothing out again", "filter.js", "    m.relayout();\n    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n  }\n", "  }\n"]
+ ["X75 the tick lays nothing out again", "filter.js", "    m.relayout(V);\n    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n  }\n", "  }\n"],
+ ["X76 a class's ranges scanned one by one again (review 5's R4)", "rx.js", "  let lo = 0, hi = rs.length - 1;\n  while (lo <= hi) {\n    const mid = (lo + hi) >> 1, r = rs[mid];\n    if (c < r[0]) hi = mid - 1;\n    else if (c > r[1]) lo = mid + 1;\n    else return true;\n  }\n  return false;", "  for (const r of rs) if (c >= r[0] && c <= r[1]) return true;\n  return false;"]
 ]

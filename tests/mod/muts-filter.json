@@ -11,7 +11,7 @@
  ["F9 alerts not always shown", "view.js", "for (const id of alertProcs) if (byId.has(id)) P.add(id);", ""],
  ["F10 busiest: running ones not first", "view.js", "return y.r - x.r || y.b - x.b", "return y.b - x.b"],
  ["F11 recent ranks as busiest", "view.js", "if (rank === \"recent\") return", "if (false) return"],
- ["F12 the count before the search bar", "view.js", "let shownProcs = procs.filter(pr => matches(re, pr) && (track === null || pr.terminal === track));", "let shownProcs = count !== null ? ranked(procs, o.rank === \"recent\" ? \"recent\" : \"busiest\").slice(0, count).filter(pr => matches(re, pr) && (track === null || pr.terminal === track)) : procs.filter(pr => matches(re, pr) && (track === null || pr.terminal === track));"],
+ ["F12 the count before the search bar", "view.js", "let shownProcs = procs.filter(pr => (ids ? ids.has(pr.id) : matches(re, pr)) && (track === null || pr.terminal === track));", "let shownProcs = count !== null ? ranked(procs, o.rank === \"recent\" ? \"recent\" : \"busiest\").slice(0, count).filter(pr => (ids ? ids.has(pr.id) : matches(re, pr)) && (track === null || pr.terminal === track)) : procs.filter(pr => (ids ? ids.has(pr.id) : matches(re, pr)) && (track === null || pr.terminal === track));"],
  ["F13 a box's life never ends", "view.js", "if (life !== null && age >= life * 1000) continue;", ""],
  ["F14 an unseen alert's file goes with its life", "view.js", "if (alertPaths.has(e.path)) { drawn.add(e.path); continue; }", ""],
  ["F15 no fade with age", "view.js", "fade.set(e.path, Math.max(0, 1 - age / (life * 1000)));", "fade.set(e.path, 1);"],

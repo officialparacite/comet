@@ -94,7 +94,7 @@ export class Filters {
   // here too.
   visible(pic, now, T) {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
-    const set = find => visibleSet(pic, { now, find, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
+    const set = (find, ids) => visibleSet(pic, { now, find, ids, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
       whole: this.whole, life: this.settings.box_life_s, places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null });
     for (;;) {
       const p = pattern(this.good);
@@ -110,7 +110,12 @@ export class Filters {
           const space = this.m.space?.id ?? null, g = this.going, passes = g && g.find === this.good && g.space === space ? g.passes + 1 : 1;
           if (passes > GO_ON_PASSES) { p.re.refuse(); this.good = this.fallback(); continue; }
           this.going = { find: this.good, space, passes };
-          if (!this.last || this.drawn?.set !== this.last) { this.last = set(""); this.drawn = { set: this.last, find: "" }; }
+          // ((Merge 6, review 5) The set the map keeps is made from this picture, the processes the drawn set's pattern
+          // matched standing in for the search (none drawn: no search), so a new alert, the pick, the touched view and
+          // its fades are this picture's; new processes wait for the pass.)
+          const d = this.drawn?.set === this.last ? this.drawn : null;
+          this.last = d?.find && d.set?.found ? set("", d.set.found) : set("");
+          this.drawn = { set: this.last, find: d?.find && d.set?.found ? d.find : "" };
           return this.last;
         }
         if (!(err instanceof TooSlow) || !this.good) throw err;
@@ -126,18 +131,24 @@ export class Filters {
   // (RX3) An unfinished pass: one timer at a time, a frame later (main.js refresh() asks after every refresh).
   goOn(cx) {
     if (!this.going || this.ticking || this.m.closed) return;
-    this.ticking = true;
     cx.timer.after(GO_ON_MS, cx => this.tick(cx));
+    // ((Merge 6, review 5) Once the timer is asked for: a call that throws leaves the next refresh asking again.)
+    this.ticking = true;
   }
-  // The pass goes on (no shared state written): not once the pattern changed or the mark moved, nor while the monitor
-  // is off screen (a picture or coming back goes on), nor once it's closed.
+  // The pass goes on (no shared state written): not while the monitor is off screen (a picture or coming back goes
+  // on), nor once it's closed.
+  // ((Merge 6, review 5) The pass alone: still unfinished, nothing is laid out or drawn again (the map's set is this
+  // picture's already) and it goes on a frame later; done or refused, the map is laid out with its set and every part
+  // drawn again. (RX3's "pattern or mark changed" guard dropped: visible() runs the pattern there is now, and a moved
+  // mark leaves nothing going, reset().)
   tick(cx) {
     this.ticking = false;
     const g = this.going, m = this.m;
     if (!g || m.closed || !m.pic) return;
-    if (g.find !== this.good || g.space !== (m.space?.id ?? null)) { this.going = null; return; }
     if (m.offScreen()) return;
-    m.relayout();
+    const V = this.visible(m.pic, m.now(), m.T);
+    if (this.going && this.going.find === g.find) { this.goOn(cx); return; }
+    m.relayout(V);
     m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
   }
   // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state

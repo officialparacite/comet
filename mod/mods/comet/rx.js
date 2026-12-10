@@ -35,6 +35,11 @@ export const MAX_STATES = 256;
 // The answers kept per matcher, counted in the texts' characters (about 1 MB: QuickJS keeps an ASCII text a byte a
 // character).
 export const CACHE_CHARS = 1000000;
+// ((Merge 6, review 5) And CACHE_ENTRIES answers at most: many short texts would make a Map of hundreds of thousands.)
+export const CACHE_ENTRIES = 20000;
+// ((Merge 6, review 5) The branches' needed letters are looked for natively, outside the budget: for EITHER_MAX
+// branches at most (more: the text is stepped through, and that's counted).)
+export const EITHER_MAX = 8;
 // The lazy DFA's cache per pattern: its states (each with a step for every ASCII character) and its steps on
 // other characters. Full: all dropped, the walk going on from where it is.
 export const DFA_STATES = 1024;
@@ -363,7 +368,7 @@ class Matcher {
     const v = this.run(t);
     // (RX3) Bounded by characters: the oldest dropped till this one fits (one longer than all of it isn't kept).
     if (t.length <= CACHE_CHARS) {
-      while (this.chars + t.length > CACHE_CHARS) { const old = this.seen.keys().next().value; this.chars -= old.length; this.seen.delete(old); }
+      while (this.seen.size && (this.chars + t.length > CACHE_CHARS || this.seen.size >= CACHE_ENTRIES)) { const old = this.seen.keys().next().value; this.chars -= old.length; this.seen.delete(old); }
       this.seen.set(t, v);
       this.chars += t.length;
     }
@@ -538,7 +543,7 @@ function needed(tree, fold) {
 function eitherOf(tree, fold) {
   let t = tree;
   while (t.t === "cat" && t.items.length === 1 && t.items[0].t !== "char") t = t.items[0];
-  if (t.t !== "alt") return null;
+  if (t.t !== "alt" || t.alts.length > EITHER_MAX) return null;
   const out = [];
   for (const a of t.alts) {
     const s = needed(a.t === "cat" ? a : { t: "cat", items: [a] }, fold);

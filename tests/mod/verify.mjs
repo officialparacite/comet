@@ -5852,7 +5852,10 @@ const CONTROL = /[\x00-\x1f\x7f]/;
     for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
     const prev = F.last;
     await w.key(p.slice(-1), { key_char: p.slice(-1) });
-    assert.deepEqual([F.going?.find, F.good, F.bar().matches, tick(), F.last === prev], [p, p, null, 1, true], `${p}: unfinished after the first pass, the map keeping the set it had, the count waiting, one timer`);
+    // ((Merge 6, review 5) The set kept is made from this picture, with the processes the set before matched: the same
+    // comets here, the picture being the same.)
+    const ids = s => JSON.stringify([...(s?.procs ?? [])].sort());
+    assert.deepEqual([F.going?.find, F.good, F.bar().matches, tick(), ids(F.last) === ids(prev)], [p, p, null, 1, true], `${p}: unfinished after the first pass, the map keeping the set it had, the count waiting, one timer`);
     assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${p}\u2026 \u00b7 esc or \u23ce leaves the bar, the search kept`, "the hint line says so");
     assert(!w.byId("top-find-count"), "no count yet");
     // (Out of the bar, the search kept: the hint line says it all the same.)
@@ -7992,6 +7995,136 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
     noErrors(w2);
   }
   pass(`(merge 6) RX3's unfinished first pass with the parts: a kept search in a pane at 600 px, its lit magnifier's count and its hint waiting ("still searching"), then the right count (${said.pane} ticks); the mark moved mid-pass: rift's pass gone with it, no timer asked for by it, api's own pattern going on and done with its own count (${said.moved} ticks), rift's place its own; follow on and aimed through it (${said.follow} ticks); too slow in a pane: lit and waiting, then red with no count (${said.slow} ticks); one timer at most, none once done, nothing shared written by the ticks; a new picture's count drawn, and a pass ending inside a picture's layout too`);
+}
+
+// ---- (merge 6, review 5 of RX3) an unfinished pass's ticks lay nothing out; the set kept is the current picture's (an
+// ---- alert arriving mid-pass drawn at once); the branches' letters for 8 branches at most; a class that can't merge
+// ---- is a few comparisons; a closed monitor's queued tick does nothing; goOn() asks first; the answers capped ----
+{
+  const { view: V, filter: FL, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const T0 = FAM.procs.find(p => p.name === "rustc");
+  let seq = 300;
+  // A busy build on FAM: N rustc lines of 1,950 characters from K on, ending in --edition=2021 --test.
+  const busy = (k0 = 0, n = 90, base = FAM) => {
+    const B = JSON.parse(JSON.stringify(base));
+    B.seq = ++seq;
+    for (let k = k0; k < k0 + n; k++) {
+      const tail = "--edition=2021 --test", fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+      const line = (`rustc --crate-name crate_${k}_x ` + fill).slice(0, 1950 - tail.length - 1) + " " + tail;
+      B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: [] });
+    }
+    return B;
+  };
+  // (A world on FAM with P kept, then the busy picture: the opening's size events lay out again, each a pass afresh.)
+  const open = async (P, pic) => {
+    const w = await world({ pics: [JSON.parse(JSON.stringify(FAM))], shared: { [`comet.place.${RIFT}`]: { find: P } } });
+    await w.frame();
+    w.core.push(pic); await w.frame(); await w.frame(10);
+    const m = w.monitor(), F = m.filters;
+    const timers = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
+    return { w, m, F, timers };
+  };
+  const said = {};
+  // 1. Ticks of an unfinished pass run the pass alone: no layout, nothing drawn again, until it's done (then one).
+  {
+    // (200 lines, 390,000 characters stepped through: three passes at the least.)
+    const P = ".{97}$", B = busy(0, 200);
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const { w, m, F, timers } = await open(P, B);
+    assert(F.going?.find === P && timers() === 1, `(the first pass unfinished: ${JSON.stringify(F.going)})`);
+    let lays = 0, refreshes = 0;
+    const lay0 = m.canvas.lay.bind(m.canvas), ref0 = m.refresh.bind(m);
+    m.canvas.lay = (...a) => { lays++; return lay0(...a); };
+    m.refresh = (...a) => { refreshes++; return ref0(...a); };
+    const per = [];
+    for (let k = 0; k < 40 && F.going; k++) { lays = refreshes = 0; await w.frame(FL.GO_ON_MS); per.push([lays, refreshes]); }
+    m.canvas.lay = lay0; m.refresh = ref0;
+    assert(per.length >= 2 && !F.going, `(done after ${per.length} ticks, one at least unfinished)`);
+    assert(per.slice(0, -1).every(([l, r]) => l === 0 && r === 0) && per.at(-1)[0] === 1 && per.at(-1)[1] >= 1, `unfinished ticks lay out and draw nothing, the last one lays out once: ${JSON.stringify(per)}`);
+    assert.deepEqual([timers(), F.last.matches], [0, B.procs.filter(pr => V.matches({ test: t => new RegExp(P, "i").test(t) }, pr)).length], "done: no timer, the right count");
+    said.ticks = per.length;
+    noErrors(w);
+  }
+  // 2. An alert arriving mid-pass: the set kept is made from the new picture (the kept set's comets standing in for
+  // the search), so the alert's process and box are drawn at once and ! finds it; new processes wait for the pass.
+  {
+    const P = "--test|benchmarks", CAT = "9999@1", PATH = "~/.ssh/id_ed25519";
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const first = busy();
+    const { w, m, F } = await open(P, first);
+    assert(F.going?.find === P, "(unfinished)");
+    const kept = [...F.last.procs].sort();
+    // (200 more new lines, so the pass is unfinished again, and a cat reading the key with its alert.)
+    const P2 = busy(90, 200, first), at = P2.at;
+    P2.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: CAT, pid: 9999, name: "cat", argv: ["cat", "/Users/owner/.ssh/id_ed25519"], parent: null, files: [[PATH, "read", at]], at: PATH });
+    P2.outside = [...(P2.outside ?? []), { path: PATH, did: "read", last: at, sensitive: true, who: [[CAT, "read", 1, at]] }];
+    P2.alerts = [...(P2.alerts ?? []), { path: PATH, proc: CAT, at, kind: "read" }];
+    P2.unseen = (P2.unseen ?? 0) + 1;
+    w.core.push(P2); await w.frame(); await w.frame(1);
+    assert(F.going?.find === P, `(still unfinished on the new picture: ${JSON.stringify(F.going)})`);
+    assert.deepEqual([F.last.procs.has(CAT), F.last.boxes?.has(PATH) ?? null, m.L.circles.some(c => c.pr?.id === CAT), m.L.oboxes.some(b => b.path === PATH)], [true, true, true, true], "the alert's process and box in the set and drawn at once");
+    assert.deepEqual([...F.last.procs].filter(id => id !== CAT).sort(), kept, "the kept set's comets, no new one before the pass is done");
+    await w.key("!", { key_char: "!" });
+    assert.equal(m.sel, `out:${PATH}`, "! finds the alert's box");
+    for (let k = 0; k < 20 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    assert(!F.going && F.last.procs.has(CAT) && F.last.procs.has("7179@1"), "done: the new lines too");
+    noErrors(w);
+  }
+  // 3. A closed monitor's queued tick does nothing (no pass, no layout).
+  {
+    const P = "--test|benchmarking";
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const { w, m, F, timers } = await open(P, busy());
+    assert(F.going && timers() === 1, "(unfinished, a tick queued)");
+    await S.call(w.root, "event", cx => m.close(cx), [], true);
+    let passes = 0;
+    const v0 = F.visible.bind(F);
+    F.visible = (...a) => { passes++; return v0(...a); };
+    await w.frame(FL.GO_ON_MS); await w.frame(FL.GO_ON_MS);
+    F.visible = v0;
+    assert.deepEqual([m.closed, passes, timers()], [true, 0, 0], "closed: the queued tick makes no pass and asks for no timer");
+  }
+  // 4. goOn() takes the timer's slot only once the timer is asked for: a call that throws leaves the next one asking.
+  {
+    const P = "--test|benchmarked";
+    const { w, m, F, timers } = await open(P, busy());
+    for (let k = 0; k < 20 && timers(); k++) await w.frame(FL.GO_ON_MS);
+    F.going = { find: F.good, space: m.space?.id ?? null, passes: 1 };
+    assert.throws(() => F.goOn({ timer: { after() { throw new Error("no timer"); } } }), /no timer/, "(the timer refused)");
+    assert.equal(F.ticking, false, "a refused timer leaves the slot free");
+    F.going = null;
+    noErrors(w);
+  }
+  // 5. The branches' needed letters, looked for outside the budget: for EITHER_MAX branches at most; more, the text is
+  // stepped through and counted.
+  {
+    const br = n => Array.from({ length: n }, (_, k) => `q${k}`).join("|");
+    assert.deepEqual([X.compile(br(X.EITHER_MAX), true).either?.length, X.compile(br(X.EITHER_MAX + 1), true).either], [X.EITHER_MAX, null], `${X.EITHER_MAX} branches looked for natively, ${X.EITHER_MAX + 1} not`);
+    const re = X.compile(br(40), true), t = "x".repeat(2000);
+    re.pass();
+    assert.deepEqual([re.test(t), re.work > 0], [false, true], `40 branches none of which a text holds: stepped and counted (${re.work})`);
+  }
+  // 6. A class that can't merge (every other printable ASCII character, any case: 47 ranges) is a few comparisons a
+  // test, not one per range (its ranges read through a counter).
+  {
+    const hex = c => "\\x" + c.toString(16).padStart(2, "0"), CLS = "[" + Array.from({ length: 47 }, (_, k) => hex(33 + 2 * k)).join("") + "]";
+    const re = X.compile(CLS, true), set = re.nfa.sets[0];
+    assert.equal(set.lit.length, 47, "(47 ranges, none merged)");
+    let reads = 0;
+    set.lit = new Proxy(set.lit, { get: (a, k) => { if (typeof k === "string" && /^\d+$/.test(k)) reads++; return Reflect.get(a, k); } });
+    re.pass();
+    assert.deepEqual([re.test("z"), re.test("q"), re.test("A")], ["z", "q", "A"].map(c => new RegExp(CLS, "i").test(c)), "(as JS's)");
+    assert(reads <= 60, `three letters tested: ${reads} ranges read (a scan of each would read hundreds)`);
+    said.reads = reads;
+  }
+  // 7. The answers kept: CACHE_ENTRIES at most beside CACHE_CHARS, the newest kept.
+  {
+    const re = X.compile("q{2}z", false), n = X.CACHE_ENTRIES + 5000;
+    re.pass();
+    for (let k = 0; k < n; k++) re.test(`t${k}`);
+    assert.deepEqual([re.seen.size <= X.CACHE_ENTRIES, re.seen.has(`t${n - 1}`), re.seen.has("t0")], [true, true, false], `${n} short texts: ${re.seen.size} answers kept (CACHE_ENTRIES ${X.CACHE_ENTRIES}), the newest`);
+  }
+  pass(`(merge 6, review 5 of RX3) an unfinished pass's ticks run the pass alone, laying out and drawing nothing until it's done (${said.ticks} ticks, the last laying out once); an alert arriving mid-pass drawn at once with its box (the set kept made from the new picture, the kept comets standing in for the search, no new one before the pass is done) and ! finds it; a closed monitor's queued tick makes no pass; goOn() takes the timer's slot only once it's asked for; the branches' letters looked for natively for ${X.EITHER_MAX} branches at most; a class that can't merge read ${said.reads} ranges for three tests; the answers capped at ${X.CACHE_ENTRIES}`);
 }
 
 console.log(`\n${passed} sections passed`);

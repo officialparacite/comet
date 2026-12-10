@@ -117,7 +117,9 @@ export function unseenAlerts(pic) {
 export function visibleSet(pic, o = {}) {
   const now = o.now ?? pic.at ?? 0, procs = (pic.procs ?? []).filter(p => p && typeof p.id === "string");
   const byId = new Map(procs.map(p => [p.id, p]));
-  const { re } = pattern(o.find);
+  // ((Merge 6, review 5) IDS, a Set of process ids, in place of the search: the ones a finished pass matched, standing
+  // in while the next pass goes on (filter.js visible()), the rest of the set this picture's.)
+  const ids = o.ids instanceof Set ? o.ids : null, { re } = ids ? { re: null } : pattern(o.find), searched = re !== null || ids !== null;
   const kinds = Array.isArray(o.kinds) && o.kinds.length && KINDS.some(k => !o.kinds.includes(k)) ? new Set(o.kinds.filter(k => KINDS.includes(k))) : null;
   const count = Number.isInteger(o.count) && o.count >= 1 ? o.count : null;
   const life = o.life === null ? null : Number.isFinite(o.life) && o.life > 0 ? o.life : DEFAULTS.box_life_s;
@@ -146,8 +148,8 @@ export function visibleSet(pic, o = {}) {
   }
 
   // The comets: the search bar, the chips, then the count; the picked one and those with an alert always.
-  let shownProcs = procs.filter(pr => matches(re, pr) && (track === null || pr.terminal === track));
-  const matched = re ? shownProcs.length : null;
+  let shownProcs = procs.filter(pr => (ids ? ids.has(pr.id) : matches(re, pr)) && (track === null || pr.terminal === track));
+  const matched = searched ? shownProcs.length : null, found = searched ? new Set(shownProcs.map(p => p.id)) : null;
   if (kinds) shownProcs = shownProcs.filter(pr => boxes.some(e => [...kindsAt(e, pr.id)].some(k => kinds.has(k))));
   if (count !== null) shownProcs = ranked(shownProcs, o.rank === "recent" ? "recent" : "busiest").slice(0, count);
   const P = new Set(shownProcs.map(p => p.id));
@@ -156,7 +158,7 @@ export function visibleSet(pic, o = {}) {
   // Where they came from: their ancestors, dim.
   const dim = new Set();
   for (const id of P) for (let up = byId.get(id)?.parent, k = 0; up && k < 64; up = byId.get(up)?.parent, k++) if (!P.has(up) && byId.has(up)) dim.add(up);
-  const narrowed = re !== null || count !== null || kinds !== null || track !== null;
+  const narrowed = searched || count !== null || kinds !== null || track !== null;
   if (!narrowed && whole && !folded.size) return null;
 
   // The boxes lit: touched by a shown comet with a kind shown (everything, when nothing narrows); alerted always.
@@ -167,7 +169,7 @@ export function visibleSet(pic, o = {}) {
       if (folded.has(e.path)) continue;
       const ok = k => !kinds || kinds.has(k);
       const who = Array.isArray(e.who) ? e.who : null;
-      const did = who ? [...P].some(id => [...kindsAt(e, id)].some(ok)) : (re === null && count === null && track === null && [...kindsAt(e, null)].some(ok));
+      const did = who ? [...P].some(id => [...kindsAt(e, id)].some(ok)) : (!searched && count === null && track === null && [...kindsAt(e, null)].some(ok));
       if (did || allAlertPaths.has(e.path)) lit.add(e.path);
     }
   }
@@ -191,5 +193,5 @@ export function visibleSet(pic, o = {}) {
   }
   // A drawn comet keeps the box it's on, its own file too (and a dim one where it came from).
   if (drawn) for (const id of [...P, ...dim]) { const at = byId.get(id)?.at; if (typeof at === "string") drawn.add(at); }
-  return { procs: P, dim, boxes: drawn, lit, fade, own, packed: !whole && o.places === "packed", matches: matched, folded };
+  return { procs: P, dim, boxes: drawn, lit, fade, own, packed: !whole && o.places === "packed", matches: matched, found, folded };
 }
