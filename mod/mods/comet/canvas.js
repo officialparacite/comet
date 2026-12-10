@@ -315,7 +315,9 @@ export class Canvas {
   }
   // (LAG) Whether a gesture goes on (main.js holds a new picture meanwhile): a drag of the view, or a wheel or pinch
   // step HOLD_MS ago or less.
-  busy() { return Boolean(this.drag?.moving) || Date.now() - this.stepAt < HOLD_MS; }
+  busy() { return this.dragging() || Date.now() - this.stepAt < HOLD_MS; }
+  // (LAG) Whether a drag of the view goes on (the press has moved it): the Inspector's lines are hidden meanwhile.
+  dragging() { return Boolean(this.drag?.moving); }
   // The canvas drawn (MapPart's render) with moving dots on: the next step in TWINKLE_MS, one timer at a time, and only
   // while the monitor is on screen (its window shown; a pane, its tab shown): off screen the timer ends without a draw,
   // and the next draw back on screen starts it again.
@@ -441,8 +443,9 @@ export class Canvas {
     // (The trails' ties to the strip "elsewhere": their strip half is drawn with the strip, main.js drawTies.)
     if (what.canvas && this.m.L?.tied) this.m.ties?.set_props(key);
     if (what.world || what.comets) { if (what.world) part?.world?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); this.lit = this.focus(); }
-    // (A2b) The lines from the Inspector's comet list follow the view, and the family lit, while they're drawn.
-    if ((what.canvas && !what.grid || what.world || what.comets) && this.m.linesDrawn) this.m.lines?.set_props(key);
+    // (A2b) The lines from the Inspector's comet list follow the view, and the family lit, while they're drawn. (LAG: not
+    // during a drag of the view: hidden then (main.js linesNow), drawn once as it starts (what.lines) and again at its end.)
+    if ((what.lines || (what.canvas && !what.grid || what.world || what.comets) && !this.dragging()) && this.m.linesDrawn) this.m.lines?.set_props(key);
     if (what.world || what.light) part?.light?.set_props(key);
   }
   // The view becomes V (its zoom kept in range, the view kept on the map): a move draws the canvas again (and
@@ -753,7 +756,7 @@ export class Canvas {
     if (!this.moved && Math.hypot(dx, dy) <= DRAG_PX) return;
     this.ahead = { x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z };
     // (The drag's first step at once; LAG: the rest at most once a frame, the latest: pace.)
-    if (!this.moved) { this.moved = true; d.moving = true; this.setFollow(false, cx, "drag"); this.rehit(cx); this.redraw({ canvas: true }, cx); this.flush(cx); return; }
+    if (!this.moved) { this.moved = true; d.moving = true; this.setFollow(false, cx, "drag"); this.rehit(cx); this.redraw({ canvas: true, lines: true }, cx); this.flush(cx); return; }
     this.pace(cx);
   }
   dragEnd(cx) {

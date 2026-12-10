@@ -44,7 +44,7 @@
  [
   "L7 a picture taken during a drag, a wheel or a pinch",
   "main.js",
-  "    if (this.pic && this.canvas.busy()) {",
+  "    if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {",
   "    if (false) {"
  ],
  [
@@ -56,8 +56,8 @@
  [
   "L9 a wheel step holds no picture (busy() the drag alone)",
   "canvas.js",
-  "  busy() { return Boolean(this.drag?.moving) || Date.now() - this.stepAt < HOLD_MS; }",
-  "  busy() { return Boolean(this.drag?.moving); }"
+  "  busy() { return this.dragging() || Date.now() - this.stepAt < HOLD_MS; }",
+  "  busy() { return this.dragging(); }"
  ],
  [
   "L10 the held picture taken by the timer while the gesture goes on",
@@ -94,5 +94,35 @@
   "canvas.js",
   "  over(e, cx) { this.ptrAhead = this.local(e); this.pace(cx); }",
   "  over(e, cx) { this.ptr = this.local(e); this.rehit(cx); }"
+ ],
+ [
+  "L17 a picture with a new alert waits during a gesture too",
+  "main.js",
+  "this.canvas.busy() && !newAlert(this.pic, pic)) {",
+  "this.canvas.busy()) {"
+ ],
+ [
+  "L18 every picture with an alert taken during a gesture (none told new)",
+  "main.js",
+  "  if (!list.length) return false;\n  const had",
+  "  return list.length > 0;\n  const had"
+ ],
+ [
+  "L19 the Inspector's lines drawn during a drag",
+  "main.js",
+  "    if (this.canvas.dragging()) return div().id(\"insp-lines-none\")",
+  "    if (false) return div().id(\"insp-lines-none\")"
+ ],
+ [
+  "L20 the lines drawn again at every step of a drag (to hide them)",
+  "canvas.js",
+  "|| what.comets) && !this.dragging()) && this.m.linesDrawn)",
+  "|| what.comets)) && this.m.linesDrawn)"
+ ],
+ [
+  "L21 the lines not hidden as a drag starts (drawn as before it until its end)",
+  "canvas.js",
+  "this.redraw({ canvas: true, lines: true }, cx); this.flush(cx); return; }",
+  "this.redraw({ canvas: true }, cx); this.flush(cx); return; }"
  ]
 ]

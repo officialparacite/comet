@@ -212,20 +212,20 @@
  [
   "the grid's gaps too wide",
   "canvas.js",
-  "PathBuilder.stroke(d).dash_array([d, p - d]), rows = 0;",
-  "PathBuilder.stroke(d).dash_array([d, p]), rows = 0;"
+  "PathBuilder.stroke(d).dash_array([d, step - d]), rows = 0;",
+  "PathBuilder.stroke(d).dash_array([d, step]), rows = 0;"
  ],
  [
   "the grid's dots off center (replanted A2a)",
   "canvas.js",
-  "const row = (path, x, y, step) => path.move_to(x - d / 2, y)",
-  "const row = (path, x, y, step) => path.move_to(x, y)"
+  "b = b.move_to(x0 - d / 2, y).line_to(",
+  "b = b.move_to(x0, y).line_to("
  ],
  [
   "the grid stops short",
   "canvas.js",
-  "for (let y = y0; y <= h + d / 2; y += p, rows++)",
-  "for (let y = y0; y <= h / 2; y += p, rows++)"
+  "y <= h + p + d / 2; y += step, rows++)",
+  "y <= h / 2; y += step, rows++)"
  ],
  [
   "the top edge's gradient upside down",
@@ -518,7 +518,7 @@
  [
   "leaving the canvas forgotten",
   "canvas.js",
-  "  hovered(on, cx) { if (!on) { this.ptr = null; this.rehit(cx); } }",
+  "  hovered(on, cx) { if (!on) { this.ptrAhead = undefined; this.ptr = null; this.rehit(cx); } }",
   "  hovered(on, cx) { }"
  ],
  [
@@ -542,14 +542,14 @@
  [
   "one wheel step zooms past twice",
   "canvas.js",
-  "      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM)));",
-  "      const f = Math.exp(num(d.y) * WHEEL_ZOOM);"
+  "const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM))), p = at",
+  "const f = Math.exp(num(d.y) * WHEEL_ZOOM), p = at"
  ],
  [
   "the wheel zooms the wrong way",
   "canvas.js",
-  "      const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM)));",
-  "      const f = Math.min(2, Math.max(0.5, Math.exp(-num(d.y) * WHEEL_ZOOM)));"
+  "const f = Math.min(2, Math.max(0.5, Math.exp(num(d.y) * WHEEL_ZOOM))), p = at",
+  "const f = Math.min(2, Math.max(0.5, Math.exp(-num(d.y) * WHEEL_ZOOM))), p = at"
  ],
  [
   "⇧ isn't sideways",
@@ -560,20 +560,20 @@
  [
   "the wheel moves the wrong way",
   "canvas.js",
-  "    this.set({ x: this.v.x - dx / wz / z, y: this.v.y - dy / wz / z, z }, cx);",
-  "    this.set({ x: this.v.x - dx / wz / z, y: this.v.y + dy / wz / z, z }, cx);"
+  "    this.step({ x: base.x - dx / wz / z, y: base.y - dy / wz / z, z }, cx);",
+  "    this.step({ x: base.x - dx / wz / z, y: base.y + dy / wz / z, z }, cx);"
  ],
  [
   "the wheel ignores Herdr's zoom",
   "canvas.js",
-  "    this.set({ x: this.v.x - dx / wz / z, y: this.v.y - dy / wz / z, z }, cx);",
-  "    this.set({ x: this.v.x - dx / z, y: this.v.y - dy / z, z }, cx);"
+  "    this.step({ x: base.x - dx / wz / z, y: base.y - dy / wz / z, z }, cx);",
+  "    this.step({ x: base.x - dx / z, y: base.y - dy / z, z }, cx);"
  ],
  [
   "a pinch zooms twice as much",
   "canvas.js",
-  "    this.zoomAt(this.v.z * (1 + num(e?.delta)), this.local(e)",
-  "    this.zoomAt(this.v.z * (1 + 2 * num(e?.delta)), this.local(e)"
+  "clampZ(base.z * (1 + num(e?.delta))",
+  "clampZ(base.z * (1 + 2 * num(e?.delta))"
  ],
  [
   "a press doesn't follow the window",
@@ -602,20 +602,20 @@
  [
   "a drag the wrong way",
   "canvas.js",
-  "    this.set({ x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z }, cx);",
-  "    this.set({ x: d.v.x + dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z }, cx);"
+  "    this.ahead = { x: d.v.x - dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z };",
+  "    this.ahead = { x: d.v.x + dx / d.v.z, y: d.v.y - dy / d.v.z, z: d.v.z };"
  ],
  [
   "a drag's end not kept",
   "canvas.js",
-  "    if (moved) { this.rehit(cx); this.settle(cx); }",
-  "    if (moved) { this.rehit(cx); }"
+  "    if (moved) { this.rehit(cx); this.settle(cx); this.m.gestureOver?.(cx); }",
+  "    if (moved) { this.rehit(cx); this.m.gestureOver?.(cx); }"
  ],
  [
   "a drag's end: the pointer's part not found",
   "canvas.js",
-  "    if (moved) { this.rehit(cx); this.settle(cx); }",
-  "    if (moved) { this.settle(cx); }"
+  "    if (moved) { this.rehit(cx); this.settle(cx); this.m.gestureOver?.(cx); }",
+  "    if (moved) { this.settle(cx); this.m.gestureOver?.(cx); }"
  ],
  [
   "a drag picks",
@@ -626,7 +626,7 @@
  [
   "a fast click leaves the press",
   "canvas.js",
-  "    if (this.drag) { this.drag = null; this.redraw({ canvas: true }, cx); }\n    if (this.moved)",
+  "    if (this.drag) {\n      if (this.ahead) this.flush(cx);\n      const was = this.drag.moving;\n      this.drag = null;\n      this.redraw({ canvas: true }, cx);\n      if (was) this.m.gestureOver?.(cx);\n    }\n    if (this.moved)",
   "    if (this.moved)"
  ],
  [

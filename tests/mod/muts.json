@@ -212,8 +212,8 @@
  [
   "an engine that started again is ignored",
   "main.js",
-  "  take(pic, cx) {\n    for (const k",
-  "  take(pic, cx) {\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    for (const k"
+  "  take(pic, cx) {\n    // (LAG) While a drag",
+  "  take(pic, cx) {\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    // (LAG) While a drag"
  ],
  [
   "no notice when the engine is down",

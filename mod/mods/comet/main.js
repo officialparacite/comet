@@ -86,7 +86,7 @@ class KindsPart extends Part { static draw = "drawKinds"; }
 // The strip's half of the trails' ties (canvas.js tieEls): it moves with the canvas's view.
 class TiesPart extends Part { static draw = "drawTies"; }
 // (A2b) The lines from the Inspector's comet list to the comets' heads: a layer of its own above the canvas.
-class LinesPart extends Part { static draw = "drawLines"; }
+class LinesPart extends Part { static draw = "linesNow"; }
 // The map's canvas (canvas.js: the dot grid, the zoom control, a layer moved to the view) and, in that
 // layer, the map's parts at the view's zoom (the world), the hover light and the circles above them: moving
 // the view draws the canvas alone, a hover the light alone.
@@ -365,8 +365,9 @@ export class Monitor {
   take(pic, cx) {
     // (LAG) While a drag, a wheel or a pinch of the map goes on, a new picture waits (the newest kept, asked after all
     // the same) and is taken when it ends (gestureOver): laying a picture out and its first draw (~50 ms on a
-    // 2,000-file map in Herdr's engine) never land between two steps of the view.
-    if (this.pic && this.canvas.busy()) {
+    // 2,000-file map in Herdr's engine) never land between two steps of the view. Except one that brings a new alert,
+    // taken at once (the owner, Dec 10 2026: alerts always show; he prefers real time).
+    if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {
       this.held = { pic, gen: this.gen };
       if (Number.isFinite(Number(pic.seq))) this.seq = Number(pic.seq);
       this.holdOn(cx);
@@ -409,6 +410,12 @@ export class Monitor {
     if (this.holding || !cx?.timer) return;
     this.holding = true;
     cx.timer.after(HOLD_MS, cx => { this.holding = false; this.gestureOver(cx); });
+  }
+  // (LAG) The Inspector's lines (LinesPart): hidden while a drag of the view goes on (the owner, Dec 10 2026: none built
+  // in a drag's frames), drawn again at its end (canvas.js redraw, dragEnd); else as drawLines draws them.
+  linesNow(cx) {
+    if (this.canvas.dragging()) return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
+    return this.drawLines(cx);
   }
   gestureOver(cx) {
     const h = this.held;
@@ -1255,6 +1262,14 @@ export class Monitor {
 }
 // What the top bar shows, to tell whether a picture changed it.
 const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed]);
+// (LAG) Whether picture P has an alert the shown picture S hasn't (by its file, process and time).
+const alertKey = a => `${a?.path}\u0000${a?.proc}\u0000${a?.at}`;
+function newAlert(S, P) {
+  const list = Array.isArray(P?.alerts) ? P.alerts : [];
+  if (!list.length) return false;
+  const had = new Set((Array.isArray(S?.alerts) ? S.alerts : []).map(alertKey));
+  return list.some(a => !had.has(alertKey(a)));
+}
 
 export default class Comet extends View {
   init(_p, cx) {

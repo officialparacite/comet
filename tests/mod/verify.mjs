@@ -8303,8 +8303,16 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   const release = p => { w.fire(w.canvasNode(), "on_window_mouse_up:left", { button: "left", click_count: 1, ...w.canvasEvent(p) }); w.fire(w.canvasNode(), "on_click", { click_count: 1, modifiers: {} }); };
   // (The canvas's own paths: the darker edges' and the grid's, its first kids.)
   const own = () => w.canvasNode().kidsResolved.filter(k => k.kind === "path").map(k => opv(k, "path"));
+  // (The Inspector's lines: their paths drawn, and every draw of them and the native path calls it makes.)
+  const host = globalThis.__cometHost, lineCount = () => { const l = w.byId("insp-lines", w.tree()); return l ? l.kidsResolved.filter(n => n.kind === "path").length : 0; };
+  let lineDraws = 0, linePaths = 0;
+  const drawLines0 = m.drawLines;
+  m.drawLines = function (cx) { lineDraws++; const a = host.pathCalls; try { return drawLines0.call(this, cx); } finally { linePaths += host.pathCalls - a; } };
+  assert(m.linesDrawn?.length && lineCount() > 0, `(the Inspector's lines drawn before the drag: ${lineCount()})`);
   w.bubble(w.canvasNode(), "on_mouse_down:left", { button: "left", click_count: 1, ...w.canvasEvent(mid) });
   await w.frame();
+  // (Counted from the drag's first step: the press drew the canvas, and the lines with it, before any move.)
+  lineDraws = 0; linePaths = 0;
   const v0 = { ...cv.v };
   sets = 0;
   moveTo({ x: mid.x - 10, y: mid.y });
@@ -8324,7 +8332,10 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   moveTo({ x: mid.x - 47, y: mid.y - 13 });
   await w.frame();
   const drawn = names();
-  assert(drawn.includes("MapPart") && drawn.every(n => ["MapPart", "LinesPart", "TiesPart"].includes(n)), `a step of the view draws the canvas alone: ${drawn}`);
+  assert(drawn.includes("MapPart") && drawn.every(n => ["MapPart", "TiesPart"].includes(n)), `a step of the view during a drag draws the canvas alone, not the Inspector's lines: ${drawn}`);
+  // (The owner, Dec 10 2026: the Inspector's lines hidden while he drags, back when he lets go.)
+  assert(!w.byId("insp-lines", w.tree()) && w.byId("insp-lines-none", w.tree()), "a drag going on: the Inspector's lines hidden");
+  assert(lineDraws === 0 && linePaths === 0, `a drag's frames build no line path (${lineDraws} draws of the lines, ${linePaths} path calls)`);
   const after = own();
   assert(after.length === before.length && after.every((p, i) => p === before[i]), "a step of the view builds no grid or edge path (the kept ones)");
   // 3. A picture during the drag waits; the newest is taken at its end.
@@ -8335,17 +8346,34 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   await w.frame(1000);
   assert(!names().includes("WorldPart"), `nor the fades' relayout (${names()})`);
   assert(Number(m.pic.seq) === seq0 && Number(m.held?.pic?.seq) === seq0 + 2, `pictures during a drag wait, the newest kept (${m.pic.seq}, held ${m.held?.pic?.seq})`);
+  // (The owner, Dec 10 2026: except one that brings a new alert, taken at once; alerts always show.)
+  const A = { ...B, alerts: [...B.alerts, { path: "~/.out/place_0", proc: B.procs[6].id, at: B.at + 2400 }] };
+  w.core.push({ ...A, seq: seq0 + 3, at: B.at + 2500 });
+  await w.frame(1);
+  assert(Number(m.pic.seq) === seq0 + 3 && !m.held && cv.dragging(), `a picture with a new alert during a drag taken at once (${m.pic.seq}, held ${m.held?.pic?.seq})`);
+  assert(!w.byId("insp-lines", w.tree()) && lineDraws === 0, `the drag goes on: the lines still hidden (${lineDraws} draws)`);
+  w.core.push({ ...A, seq: seq0 + 4, at: B.at + 2800 });
+  await w.frame(1);
+  assert(Number(m.pic.seq) === seq0 + 3 && Number(m.held?.pic?.seq) === seq0 + 4, `the next with no new alert waits (${m.pic.seq}, held ${m.held?.pic?.seq})`);
   release({ x: mid.x - 47, y: mid.y - 13 });
   await w.frame();
-  assert(Number(m.pic.seq) === seq0 + 2 && !m.held, `the drag's end: the newest taken (${m.pic.seq})`);
+  assert(Number(m.pic.seq) === seq0 + 4 && !m.held, `the drag's end: the newest taken (${m.pic.seq})`);
+  await w.frame();
+  assert(lineCount() > 0 && lineDraws > 0 && m.linesDrawn?.length, `the drag's end: the Inspector's lines back (${lineCount()} paths, ${lineDraws} draws)`);
+  m.drawLines = drawLines0;
   // 4. A wheel step: a picture just after it waits HOLD_MS (a wheel has no end event), then it's taken.
   await w.frame(C.HOLD_MS);
   await wheelAt(w, mid, { x: 0, y: -40 });
-  w.core.push({ ...B, seq: seq0 + 3, at: B.at + 3000 });
+  w.core.push({ ...A, seq: seq0 + 5, at: B.at + 3000 });
   await w.frame();
-  assert.equal(Number(m.pic.seq), seq0 + 2, "a picture just after a wheel step waits");
+  assert.equal(Number(m.pic.seq), seq0 + 4, "a picture just after a wheel step waits");
   await w.frame(C.HOLD_MS);
-  assert.equal(Number(m.pic.seq), seq0 + 3, `taken HOLD_MS (${C.HOLD_MS} ms) after the wheel's last step`);
+  assert.equal(Number(m.pic.seq), seq0 + 5, `taken HOLD_MS (${C.HOLD_MS} ms) after the wheel's last step`);
+  // (One with a new alert just after a wheel step: at once.)
+  await wheelAt(w, mid, { x: 0, y: 40 });
+  w.core.push({ ...A, seq: seq0 + 6, at: B.at + 3050, alerts: [...A.alerts, { path: "~/.out/place_1", proc: B.procs[7].id, at: B.at + 3040 }] });
+  await w.frame();
+  assert(cv.busy() && Number(m.pic.seq) === seq0 + 6, `a picture with a new alert just after a wheel step taken at once (${m.pic.seq})`);
   // 5. Pointer moves (no button): at most one applied a frame, the latest; one that lights a comet's family builds
   // no tail (the bands' kept paths, opacities set).
   await w.frame(C.HOLD_MS);
@@ -8393,7 +8421,7 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   for (let k = 0; k < N + 300; k++) Hu.take({ procs: [{ id: `p${k}`, pid: 10 + k, name: `prog${k}`, at: "a.rs", running: true }], files: [] }, 1000 + k);
   assert(Hu.byName.size <= N && Hu.byName.has(`prog${N + 299}`) && !Hu.byName.has("prog0"), `${N + 300} programs' names: ${Hu.byName.size} kept (NAMES_KEPT ${N}), the newest`);
   noErrors(w);
-  pass(`(LAG) the map's moves cost less: a drag's steps and the pointer's moves applied at most once a frame (the latest, once the canvas or the light is drawn); a step of the view draws the canvas alone and builds no grid or edge path; pictures during a drag wait and the newest is taken at its end, and one just after a wheel step ${C.HOLD_MS} ms later; a hover lighting a family builds no tail (opacities only); the grid's paths, paint's colors and the hues' names bounded`);
+  pass(`(LAG) the map's moves cost less: a drag's steps and the pointer's moves applied at most once a frame (the latest, once the canvas or the light is drawn); a step of the view draws the canvas alone and builds no grid or edge path; the Inspector's lines hidden during a drag (none built in its frames), back at its end; pictures during a drag wait and the newest is taken at its end, and one just after a wheel step ${C.HOLD_MS} ms later, but one bringing a new alert at once; a hover lighting a family builds no tail (opacities only); the grid's paths, paint's colors and the hues' names bounded`);
 }
 
 console.log(`\n${passed} sections passed`);
