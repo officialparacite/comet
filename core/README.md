@@ -175,7 +175,9 @@ open at once).
   default, or "recent", the most recently active: `settings rank busiest|recent`) and
   `grid_motion` (the dot grid drifts: false by default; `settings grid-motion on|off`). A value
   it can't be is refused, saying what it can be: settings.json's with `bad_settings`, a
-  command's with `bad_args` (nothing written).
+  command's with `bad_args` (nothing written). `why` is null when serve would take settings.json,
+  else why it won't (serve's rule and its sentence, status's `settings_why`, with no path), so the
+  monitor's settings window can warn.
 - **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
   `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print
   system/JOB`: every job loaded, each file and each loaded job held against comet's own job, the
@@ -214,7 +216,7 @@ $ comet-core close --space sp1
 $ comet-core settings kind close on
 {"comet":1,"kind":"settings","trail":8,"trail_style":"lines","box_life_s":60,"places":"fixed",
  "rank":"busiest","grid_motion":false,"kinds":[{"kind":"close","name":"exact changes","on":true,
- "installed":true,"rate":null,"cost":"about 14% of one core"},...]}
+ "installed":true,"rate":null,"cost":"about 14% of one core"},...],"why":null}
 $ comet-core settings box-life never
 {"comet":1,"kind":"settings","trail":8,"trail_style":"lines","box_life_s":null,...}
 $ comet-core settings box-life 5

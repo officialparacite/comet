@@ -304,10 +304,14 @@ fn settings_cmd(args: &[String]) -> Result<()> {
             json!({"kind": k, "name": kind_info(k).0, "on": s.on(k), "installed": paths.pipe(k).exists(), "rate": r, "cost": cost(k, r)})
         })
         .collect();
+    // Would serve take settings.json? Its own rule (Settings::load_owned):
+    // null when it would, else why not, the sentence status's settings_why
+    // says (no path in it), for the settings window's warning line.
+    let why = Settings::load_owned(&paths.settings(), platform, comet_core::paths::current_uid()).err().map(|e| e.message);
     println!(
         "{}",
         json!({"comet": 1, "kind": "settings", "trail": s.trail, "trail_style": s.trail_style.word(), "box_life_s": s.box_life_s,
-            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "kinds": kinds})
+            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "kinds": kinds, "why": why})
     );
     Ok(())
 }

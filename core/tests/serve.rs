@@ -501,6 +501,39 @@ fn the_settings_answer_carries_the_monitors_view() {
 }
 
 #[test]
+fn the_settings_answer_says_when_serve_wont_take_the_file() {
+    // `why`: null when serve would take settings.json, else serve's own
+    // sentence (load_owned's rule, as status's settings_why), no path in it.
+    let f = Fake::new("serve-settings-why");
+    chmod(&f.config, 0o700);
+    let why = |args: &[&str]| -> Value {
+        let s = f.run_ok(args).unwrap_or_else(|| panic!("{args:?} refused"));
+        assert_eq!(s["kind"], "settings", "{s}");
+        assert!(s.as_object().unwrap().contains_key("why"), "{s}");
+        s["why"].clone()
+    };
+    assert_eq!(why(&["settings"]), Value::Null, "no settings.json: serve takes the defaults");
+    assert_eq!(why(&["settings", "rank", "recent"]), Value::Null, "the file comet wrote");
+    let file = f.config.join("settings.json");
+    for (what, mode, folder, says) in [
+        ("others can change the file", 0o664, 0o700, "settings.json can be changed by other accounts (mode 664)"),
+        ("others can change its folder", 0o600, 0o775, "comet's settings folder can be changed by other accounts (mode 775)"),
+    ] {
+        chmod(&file, mode);
+        chmod(&f.config, folder);
+        let w = why(&["settings"]);
+        assert_eq!(w.as_str(), Some(says), "{what}: {w}");
+        assert!(!w.as_str().unwrap().contains('/'), "{what}: no path: {w}");
+    }
+    // A change rewrites the file as comet writes it (600); the folder is the owner's to fix.
+    chmod(&f.config, 0o700);
+    chmod(&file, 0o664);
+    assert_eq!(why(&["settings", "rank", "busiest"]), Value::Null, "rewritten 600");
+    chmod(&file, 0o644);
+    assert_eq!(why(&["settings"]), Value::Null, "others may read it");
+}
+
+#[test]
 fn serve_reloads_its_settings() {
     let mut f = Fake::new("serve-settings");
     f.start();
