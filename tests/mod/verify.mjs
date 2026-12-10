@@ -4562,14 +4562,16 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
   noErrors(w);
 }
 {
-  // Another space's monitor already a pane in that tab (listed first): the pane recorded is the new one.
+  // A comet pane comet.panes doesn't name already in that tab (listed first: one whose record went), so | makes a new
+  // one: the pane recorded is the new one. ((Fix 2) One it names, whatever space it was docked for, gets the keyboard
+  // instead, since every pane shows the mark: the fix pass's check below.)
   const panes = [{ pane: "p40", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }, ...PANES()];
-  const w = await world({ pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram", "comet.panes": { old: { pane: "p40", space: "sp2", beside: "p1" } } } });
+  const w = await world({ pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram" } });
   await w.key("|", { key_char: "|" });
   await w.key("enter");
   await S.advance(60);
   const token = w.h.ran.find(x => x.name === "pane.split").args.props.dock, made = w.h.splits.at(-1).pane;
-  assert(made !== "p40" && w.h.shared.get("comet.panes")[token]?.pane === made, `the new pane recorded, not api's: ${JSON.stringify(w.h.shared.get("comet.panes"))}`);
+  assert(made !== "p40" && w.h.shared.get("comet.panes")[token]?.pane === made, `the new pane recorded, not the older one: ${JSON.stringify(w.h.shared.get("comet.panes"))}`);
   noErrors(w);
 }
 {
@@ -6622,6 +6624,264 @@ const tryOf = (off = []) => Object.fromEntries(TRY7.map(k => [k, !off.includes(k
   assert(c2.followOn && c2.v.z === 2 && near(sx, W2 / 2, 1) && near(sy, c2.h / 2, 1), `{z: 2, follow: true} read back: following at 200%, cargo in the middle (z ${c2.v.z}, ${sx.toFixed(0)}, ${sy.toFixed(0)} in ${W2} x ${c2.h})`);
   noErrors(w2);
   pass("(merge 3) follow's kept view: following, 12 pictures with cargo moving at 200% write nothing (the view's place is the comet's); F keeps {z, follow: true}, the owner's zoom its zoom, follow off the whole view; {z, follow: true} reads back as following at that zoom");
+}
+
+// ---- (fix 2) the comets pass's monitor review (mon-review2-notes.md): the filters follow the mark (finding 1); a
+// ---- preset that fails partway (4); one comet pane a tab (5); a lone pane keeps its record (7); presets.json's names (8) ----
+const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api", tabs: [{ id: "tb9", index: 1, name: "1", active: true }] });
+{
+  // Finding 1: each space shows its own search, kinds, comet count and view as the mark moves, and nothing of one
+  // space's is kept in the other's place. rift keeps none (the touched view, everything); api keeps the whole space
+  // and written files only.
+  const apiPlace = { folder: "", sel: null, nest: null, whole: true, kinds: ["write"] };
+  const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], claim: true, whole: false, shared: { "comet.place.sp2": apiPlace } });
+  await w.frame(600);
+  const m = w.monitor(), F = m.filters, none = { find: "", good: "", kinds: null, count: null, whole: false, typing: false, menu: null };
+  const state = () => ({ find: F.find, good: F.good, kinds: F.kinds, count: F.count, whole: F.whole, typing: F.typing, menu: F.menu });
+  const shiftA = () => w.key("A", { key: "a", key_char: "A", modifiers: { shift: true } });
+  // On rift: "cargo" searched, a comet fewer, then the kinds' menu opened.
+  await w.key("f", { key_char: "f" });
+  for (const ch of "cargo") await w.key(ch, { key_char: ch });
+  await w.key("escape");
+  await w.key("{", { key: "[", key_char: "{", modifiers: { shift: true } });
+  const riftF = F.place();
+  assert(riftF.find === "cargo" && Number.isInteger(riftF.count) && !riftF.whole && !riftF.kinds, `rift's filters: ${JSON.stringify(riftF)}`);
+  await w.key("e", { key_char: "e" });
+  assert(F.menu, "the kinds' menu open");
+  // The mark moved to api (another copy, or RAM): api's own, nothing of rift's.
+  S.setShared("comet.mark", { space: "sp2", at: 5 });
+  await w.frame(); await w.frame(10);
+  assert.equal(m.space?.id, "sp2", "the copy follows the mark");
+  assert.deepEqual(state(), { ...none, kinds: ["write"], whole: true }, "api: the whole space and written files only (its place); no search, every comet, the menu closed");
+  assert(F.bar().find === "" && F.bar().matches === null, "the bar: no search, no count of rift's");
+  assert.deepEqual(w.h.shared.get("comet.place.sp2"), apiPlace, "api's place as it was");
+  const apiWrites = () => (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.place.sp2").length, aw = apiWrites();
+  m.nav.save();
+  assert.equal(apiWrites(), aw, "api's place recorded as kept, its filters with it: a save with nothing changed writes nothing");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null, ...riftF }, "rift's kept as it was left");
+  // A change on api (A twice) writes api's own: nothing of rift's.
+  await shiftA(); await shiftA();
+  const kept = w.h.shared.get("comet.place.sp2");
+  assert(kept.whole === true && JSON.stringify(kept.kinds) === '["write"]' && !("find" in kept) && !("count" in kept), `api's place after a change: ${JSON.stringify(kept)}`);
+  // Typing in api's bar as the mark moves back: rift's own again, the typing ended.
+  await w.key("f", { key_char: "f" });
+  await w.key("x", { key_char: "x" });
+  assert(F.typing && F.find === "x", "typing on api");
+  S.setShared("comet.mark", { space: RIFT, at: 6 });
+  await w.frame(); await w.frame(10);
+  assert.equal(m.space?.id, RIFT);
+  assert.deepEqual(state(), { ...none, find: "cargo", good: "cargo", count: riftF.count }, "rift: its search and comet count again, the touched view, every kind, not typing");
+  assert.deepEqual(F.place(), riftF);
+  assert.deepEqual(w.h.shared.get("comet.place.sp2"), { ...kept, find: "x" }, "api's place as left: its own search x, nothing of rift's");
+  // api keeping a search of its own: until api's first picture comes, the bar has no count (rift's isn't api's).
+  await w.frame(600);
+  assert(Number.isInteger(F.bar().matches), "rift's picture: its count");
+  w.core.sleep.next = 60000;
+  S.setShared("comet.place.sp2", { ...w.h.shared.get("comet.place.sp2"), find: "test" });
+  S.setShared("comet.mark", { space: "sp2", at: 7 });
+  await w.frame(); await w.frame(10);
+  assert(F.bar().find === "test" && F.bar().matches === null, `api's search, no count before its picture: ${JSON.stringify(F.bar())}`);
+  w.core.sleep.next = 0;
+  noErrors(w);
+  pass("(fix 2) the filters follow the mark: a moved mark brings the new space's own search, kinds, comet count and view (each back to its default where its place keeps none), the typing ended and the kinds' menu closed; nothing of one space's filters is shown in or kept into another's place");
+}
+{
+  // Finding 4: a preset's commands first, its Try switches only once every one has gone through; one that fails stops
+  // the batch and the window says which preset was applied only in part, and why; an old problem doesn't stop a batch.
+  const w = await world({ pics: [CAT] });
+  Object.assign(w.core.settings, { trail_style: "dots", box_life_s: 300, places: "packed", rank: "recent", grid_motion: true });
+  S.setShared("comet.try", { arcs: false });
+  await w.frame();
+  const W = await settingsWin(w);
+  const amber = w.mod.look.AMBER;
+  W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+  const cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+  const writes = k => (w.h.sharedWrites ?? []).filter(([x]) => x === k).length;
+  const problem = () => text(W.sid("settings-problem"));
+  // (The Nth settings command of the window's: SLOW past Herdr's 30 s, or REFUSED as an engine without it refuses it.)
+  const exec0 = w.core.exec;
+  let nth = 0, slow = 0, refuse = 0;
+  w.core.exec = (args, opts, rec) => {
+    if (args[0] === "settings" && args.length > 1) {
+      nth++;
+      if (nth === refuse) { w.core.calls.push(args); w.core.refused.push(args);
+        return new Promise(r => setImmediate(() => r({ code: 1, stdout: `${JSON.stringify({ comet: 1, kind: "error", code: "bad_args", message: `settings ${args[1]}: unknown`, help: "" })}\n`, stderr: "" }))); }
+      if (nth === slow) { w.core.sleep.settings = 31000; try { return exec0(args, opts, rec); } finally { w.core.sleep.settings = 0; } }
+    }
+    return exec0(args, opts, rec);
+  };
+  // Default from five settings of others': the third too slow. The first two set, none after it, comet.try as it was.
+  nth = 0; slow = 3;
+  let n0 = cmds().length, a0 = writes("comet.settings.at"), t0 = writes("comet.try");
+  await W.click("settings-preset-default");
+  await S.settle(); await S.advance(30100); await S.settle(); await W.draw(); await W.draw();
+  assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "lines"], ["settings", "box-life", "60"], ["settings", "places", "fixed"]], "the third too slow: nothing run after it");
+  assert.equal(writes("comet.try"), t0, "comet.try not written");
+  assert.deepEqual(w.h.shared.get("comet.try"), { arcs: false }, "the Try switches as they were");
+  assert.equal(writes("comet.settings.at"), a0 + 1, "comet.settings.at once: two settings did change");
+  assert.equal(problem(), "Default was applied only in partcomet-core took longer than 30 s to answer and was stopped \u00b7 set: trail style, how long an untouched box stays \u00b7 not set: places, which comets win, moving dots, the Try switches");
+  assert.deepEqual(W.lit(), ["settings-preset-custom"], "the values are no preset's: custom");
+  // An old problem (comet-core missing a moment), then Classic, whose first setting comet-core here refuses (an engine
+  // without it): the batch goes on (the old problem cleared first), the rest set, the Try switches too, and it's said.
+  w.core.mode = "missing";
+  await W.click("settings-section-map");
+  await W.click("settings-rank-busiest");
+  assert(problem().startsWith("comet-core isn't installed"), "an old problem");
+  w.core.mode = "ok";
+  nth = 0; slow = 0; refuse = 1;
+  n0 = cmds().length; a0 = writes("comet.settings.at");
+  await W.click("settings-preset-classic");
+  assert.deepEqual(cmds().slice(n0), [["settings", "trail-style", "dots"], ["settings", "places", "fixed"], ["settings", "rank", "busiest"], ["settings", "grid-motion", "off"]], "every command run, the refused first one too");
+  assert.deepEqual([w.core.settings.places, w.core.settings.rank, w.core.settings.grid_motion], ["fixed", "busiest", false], "the rest set");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"]), "Classic's Try switches set");
+  assert.equal(writes("comet.settings.at"), a0 + 1);
+  assert.equal(problem(), "Classic was applied only in partcomet-core here doesn't have trail style yet, so the monitor uses its default \u00b7 the rest is set");
+  // An old problem, then a batch that goes through: no problem said, the Try switches set.
+  w.core.mode = "missing";
+  await W.click("settings-rank-recent");
+  assert(problem().startsWith("comet-core isn't installed"), "an old problem again");
+  w.core.mode = "ok";
+  nth = 0; refuse = 0;
+  n0 = cmds().length;
+  await W.click("settings-preset-calm");
+  assert.deepEqual(cmds().slice(n0), [["settings", "box-life", "30"]], "Calm: its box life");
+  assert(!W.sid("settings-problem"), "nothing said over the window");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs"]), "Calm's Try switches");
+  assert.deepEqual(W.lit(), ["settings-preset-calm"]);
+  // The first command failing: nothing set, so it wasn't applied.
+  w.core.mode = "missing";
+  t0 = writes("comet.try");
+  await W.click("settings-preset-space");
+  assert(problem().startsWith("Space wasn't appliedcomet-core isn't installed") && problem().endsWith(" \u00b7 not set: how long an untouched box stays, moving dots, the Try switches"), problem());
+  assert.equal(writes("comet.try"), t0, "comet.try not written");
+  w.core.mode = "ok";
+  w.core.exec = exec0;
+  await S.closeCopy(W.win);
+  noErrors(w);
+  pass("(fix 2) a preset's Try switches are written only once all its comet-core settings commands have gone through; one that fails (too slow) stops the batch, the window saying in its problem place which preset was applied only in part (or not at all), why, and what was and wasn't set; a setting comet-core here doesn't have is said and the rest set; an old problem is cleared before a batch, so it doesn't stop one");
+}
+{
+  // Finding 5: one comet pane a tab, whatever space it was docked for. A pane docked beside p1 while rift was marked;
+  // the mark moved to api: | and Enter (beside the terminal you came from) give that pane the keyboard, no second one.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], panes, focused: FOCUS, claim: true,
+    shared: { "comet.back": "ram", "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  await w.frame(600);
+  S.setShared("comet.mark", { space: "sp2", at: 5 });
+  await w.frame(); await w.frame(10); await w.frame(600);
+  const m = w.monitor();
+  assert(m.space?.id === "sp2" && m.nav.opened, "api marked, its monitor open");
+  w.h.ran.length = 0;
+  await w.key("|", { key_char: "|" });
+  await w.key("enter");
+  await S.advance(60);
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", "p50"], ["layout.switch", "ram"]], "the comet pane in that tab gets the keyboard: no pane.split");
+  noErrors(w);
+  pass("(fix 2) one comet pane a tab: after the mark moves, | beside the terminal you came from gives the comet pane already in that tab the keyboard (whatever space its record names), as a move to a tab does, and splits no second one");
+}
+{
+  // Finding 7: Q keeps the records of the panes it leaves. From the layout: p50 (beside p1) closed, its record gone;
+  // p60, alone in api's only tab, stays, and keeps its record.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
+    { pane: "p60", terminal: null, mod: "comet", tab: "tb9", title: "comet", name: null, focused: false, zoomed: false }];
+  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p60", space: RIFT, beside: "p8" } };
+  for (const refused of [false, true]) {
+    const w = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] }), API2()],
+      pics: [FAM], panes, focused: FOCUS, claim: true, shared: { "comet.panes": rec } });
+    await w.frame(600);
+    // (Herdr refusing pane.close: that pane stays, and keeps its record too.)
+    if (refused) w.h.refuseRun = { "pane.close": "pane.close: refused" };
+    w.h.ran.length = 0;
+    const pw = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.panes").length;
+    await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+    await w.frame(10); await w.frame();
+    if (!refused) {
+      assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["p50"], "p50 closed; p60 left (closing it would close api)");
+      assert.deepEqual(w.h.shared.get("comet.panes"), { tok2: rec.tok2 }, "p60's record kept, p50's gone");
+      assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.panes").length, pw + 1, "comet.panes written once");
+    } else assert.deepEqual(w.h.shared.get("comet.panes"), rec, "p50 not closed: its record kept too");
+    noErrors(w);
+  }
+}
+{
+  // The lone pane's own Q: it stays, its record with it; marked again it's a monitor that knows its own pane, and a
+  // second Q says again that it stays (not that it can't close itself).
+  const panes = [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
+  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" } };
+  const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false, shared: { "comet.panes": rec } });
+  const Q = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }); await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } }); await w.frame(10); await w.frame(); };
+  await Q();
+  const m = w.monitor();
+  assert.equal(m.state, "lone", "it stays: its space's only pane");
+  assert.deepEqual(w.h.shared.get("comet.panes"), rec, "its record kept");
+  assert.equal(m.nav.myPane(), "p50", "it knows its own pane");
+  S.setShared("comet.mark", { space: "sp2", at: 9 });
+  await w.frame(); await w.frame(10); await w.frame(600);
+  assert(m.space?.id === "sp2" && m.state !== "lone" && m.state !== "closed" && !m.nav.done, `api marked: a monitor again (${m.state})`);
+  await Q();
+  assert.equal(m.state, "lone", "Q again: it stays as its space's only pane, saying so");
+  assert(!(w.h.paneClosed ?? []).length, "never closed");
+  noErrors(w);
+}
+{
+  // A pane beside a terminal: its own Q closes it, its record goes; Herdr refusing the close, the record stays.
+  for (const refused of [false, true]) {
+    const panes = [PANES()[0], { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
+    const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" } };
+    const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false, shared: { "comet.panes": rec } });
+    if (refused) w.h.refuseRun = { "pane.close": "pane.close: refused" };
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    await w.key("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
+    await w.frame(10); await w.frame();
+    assert.deepEqual(w.h.shared.get("comet.panes"), refused ? rec : {}, refused ? "not closed: its record kept" : "closed: its record gone");
+    assert.equal(Boolean((w.h.paneClosed ?? []).length), !refused);
+    noErrors(w);
+  }
+  pass("(fix 2) Q keeps comet.panes' records of the panes it leaves standing (alone in their space's only tab): such a pane still knows its own pane, and marked again its Q says it stays as its space's only pane; the panes it closes lose theirs");
+}
+{
+  // Finding 8: presets.json's names. A name's length counted in characters when the file is read, as typing counts it
+  // (24 emoji: saved, said and listed); a name with a newline or an escape code drawn as shown() draws it; a leading
+  // UTF-8 byte order mark skipped.
+  const w = await world({ pics: [CAT] });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  const file = join(disk, ".config/comet/presets.json"), shown = w.mod.words.shown;
+  try {
+    await w.frame();
+    let W = await settingsWin(w);
+    const emoji = "\u{1F600}".repeat(24);
+    await W.click("settings-preset-save");
+    for (const ch of [...emoji, "\u{1F600}"]) await W.type(ch, ch);
+    assert.equal(text(W.sid("settings-preset-name")), emoji, "24 characters at most: the 25th not taken");
+    await W.type("enter", "\n");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).presets[0].name, emoji, "saved");
+    assert(text(W.sid("settings-preset-said")).includes(`Saved ${emoji} in`), "said");
+    assert.equal(text(W.sid("settings-preset-mine-0")), emoji, "and listed (read back by its characters, not UTF-16 units)");
+    await S.closeCopy(W.win);
+    // Names with a newline and an escape code, in a file starting with a byte order mark.
+    const odd = "a\nb", esc = "c\u001b[31md";
+    writeFileSync(file, `\uFEFF${JSON.stringify({ presets: [{ name: odd, settings: { places: "packed" } }, { name: esc, try: { sizes: false } }, { name: emoji }] })}`);
+    W = await settingsWin(w, "ov2");
+    assert(!W.sid("settings-preset-said"), `the file read, its byte order mark skipped: ${text(W.sid("settings-preset-said"))}`);
+    assert.deepEqual([0, 1, 2].map(i => text(W.sid(`settings-preset-mine-${i}`))), ["a\u240ab", "c\u241b[31md", emoji], "listed, drawn as shown() draws them");
+    assert.equal(shown(odd), "a\u240ab");
+    const hovered = n => { w.fire(W.sid(n), "on_hover", true); return W.draw(); };
+    await hovered("settings-preset-mine-1");
+    assert(text(W.sid("settings-hint")).startsWith("c\u241b[31md: "), `its hint: ${text(W.sid("settings-hint"))}`);
+    await hovered("settings-preset-mine-0-delete");
+    assert(text(W.sid("settings-hint")).startsWith("Delete a\u240ab (a second click"), `its ✕'s hint: ${text(W.sid("settings-hint"))}`);
+    await W.click("settings-preset-mine-1");
+    assert(text(W.sid("settings-presets")).includes("c\u241b[31md: sizes by generation off."), "its line");
+    await W.click("settings-preset-mine-0-delete");
+    await W.click("settings-preset-mine-0-delete");
+    assert(text(W.sid("settings-preset-said")).includes("Deleted a\u240ab from"), text(W.sid("settings-preset-said")));
+    assert(!W.t.all.some(n => typeof n !== "string" && (n.kids ?? []).some(k => typeof k === "string" && /[\u0000-\u001f]/.test(k))), "no text drawn with a control character");
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).presets.map(p => p.name), [esc, emoji], "the write after a byte order mark: the rest kept");
+    await S.closeCopy(W.win);
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("(fix 2) presets.json's names: counted in characters when read, as typing counts them (24 emoji save, are said and listed); a newline or an escape code in one drawn as shown() draws it (its pill, its hint, its line, Deleted); a leading UTF-8 byte order mark skipped, and the file written after it");
 }
 
 console.log(`\n${passed} sections passed`);

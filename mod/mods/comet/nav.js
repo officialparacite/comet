@@ -473,14 +473,18 @@ export class Nav {
   // The mark cleared, when it still names space ID (another copy may have moved it meanwhile).
   unmark(id) { if (markOf() === id) setShared(MARK, null); }
   // Every pane comet.panes names that panes() still has, closed by its id (this copy's own last), and the record
-  // emptied. (B1) Every copy shows the mark, so every recorded pane is the monitor's. A pane not named there can't be
-  // closed by its id: it shows the plain grid (Herdr's own close takes it away).
+  // emptied but for the panes that stay. (B1) Every copy shows the mark, so every recorded pane is the monitor's. A pane
+  // not named there can't be closed by its id: it shows the plain grid (Herdr's own close takes it away). (Fix 2) A
+  // pane alone in its space's only tab stays (shut()), and keeps its record: it can still close itself once it isn't
+  // alone, and knows its own pane (on screen or not, the keyboard back after a popup); one Herdr refused to close too.
   closePanes(cx) {
     const all = new Set((panes() ?? []).map(p => p.pane)), rec = record(), mine = this.myPane();
-    const shut = Object.values(rec).filter(r => r && typeof r === "object" && all.has(r.pane) && r.pane !== mine).map(r => r.pane);
-    if (Object.keys(rec).length) setShared(PANES, {});
-    for (const p of shut) this.shut(p, cx);
-    if (this.form === "pane") this.closeMine(cx, mine);
+    const live = Object.entries(rec).filter(([, r]) => r && typeof r === "object" && all.has(r.pane));
+    const keep = Object.fromEntries(live.filter(([, r]) => this.lone(r.pane)));
+    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
+    const back = ([t, r]) => setShared(PANES, { ...record(), [t]: r }), own = live.find(([t, r]) => r.pane === mine && !(t in keep));
+    for (const e of live) if (e[1].pane !== mine && !(e[0] in keep) && !this.shut(e[1].pane, cx)) back(e);
+    if (this.form === "pane" && !this.closeMine(cx, mine) && own) back(own);
   }
   // pane.close {pane}, but not for a pane alone in its space's only tab: Herdr would close the space with it,
   // asking the owner first ("Close space?"). Such a pane stays, saying its monitor is closed. True when closed.
@@ -507,8 +511,9 @@ export class Nav {
       m.L = null;
       m.sel = null;
       m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
-      return;
+      return false;
     }
+    return true;
   }
   // A picture's space.open: false while the space's monitor isn't open (closed elsewhere: RAM's icon menu). The mark
   // still naming it REOPEN_WAIT later, the copy opens it again (the mark says what's watched); a move of the mark
@@ -598,7 +603,8 @@ export class Nav {
     const rec = record(), keep = {};
     for (const [t, r] of Object.entries(rec)) if (r && typeof r === "object" && now.has(r.pane)) keep[t] = r;
     if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);
-    const there = Object.values(keep).find(r => r.space === s.id && before.find(p => p.pane === r.pane)?.tab === tab);
+    // ((Fix 2) Any comet pane in that tab: every pane shows the mark, whatever space its record names, as moveTo() has it.)
+    const there = Object.values(keep).find(r => before.find(p => p.pane === r.pane)?.tab === tab);
     try {
       if (there) {
         run("pane.focus", { pane: there.pane });

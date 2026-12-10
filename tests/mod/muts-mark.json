@@ -26,8 +26,8 @@
  [
   "a move doesn't bring the new space's place back",
   "main.js",
-  "    this.canvas.reset();\n    if (this.space && this.state !== \"gone\") this.nav.restore();",
-  "    this.canvas.reset();"
+  "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(",
+  "{ this.filters.restore(); }\n    this.refresh("
  ],
  [
   "a move doesn't ask for the new picture",
@@ -74,8 +74,8 @@
  [
   "Q closes only the marked space's panes",
   "nav.js",
-  "all.has(r.pane) && r.pane !== mine).map(r => r.pane);",
-  "all.has(r.pane) && r.pane !== mine && r.space === markOf()).map(r => r.pane);"
+  "for (const e of live) if (e[1].pane !== mine && !(e[0] in keep) && !this.shut(e[1].pane, cx)) back(e);",
+  "for (const e of live) if (e[1].pane !== mine && !(e[0] in keep) && e[1].space === markOf() && !this.shut(e[1].pane, cx)) back(e);"
  ],
  [
   "a pane only checks that its space is open (open alone)",
@@ -198,7 +198,11 @@
   "    setShared("
  ],
  [
-  "hidden, the Inspector keeps its room", "main.js", ".when(io, el => el.child(div().id(\"comet-insp\")", ".when(true, el => el.child(div().id(\"comet-insp\")"],
+  "hidden, the Inspector keeps its room",
+  "main.js",
+  ".when(io, el => el.child(div().id(\"comet-insp\")",
+  ".when(true, el => el.child(div().id(\"comet-insp\")"
+ ],
  [
   "the Inspector's button never lit",
   "draw.js",

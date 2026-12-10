@@ -15,6 +15,7 @@ import { closeOverlay, openOverlay, props, shared, setShared, checking, home, re
 import { core, trouble, hostWords } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num } from "./look.js";
 import { DEFAULTS } from "./view.js";
+import { shown } from "./words.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
@@ -93,7 +94,8 @@ const differs = p => {
 const fromFile = e => {
   if (!e || typeof e !== "object" || typeof e.name !== "string") return null;
   const name = e.name.trim(), s = e.settings && typeof e.settings === "object" ? e.settings : {}, t = e.try && typeof e.try === "object" ? e.try : {};
-  if (!name || name.length > NAME_MAX || reserved(name)) return null;
+  // ((Fix 2) Its length in characters, as typing counts it: an emoji is one.)
+  if (!name || [...name].length > NAME_MAX || reserved(name)) return null;
   const p = { name, saved: true, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.options.some(o => o[0] === s[v.field]) ? s[v.field] : DEFAULTS[v.field]])),
     try: Object.fromEntries(TRY_KEYS.map(k => [k, t[k] !== false])) };
   p.about = differs(p);
@@ -105,7 +107,9 @@ export async function readPresets() {
   try { text = await readTextFile(home() + PRESETS_FILE); } catch (e) { return { problem: `~${PRESETS_FILE} can't be read (${hostWords(e)}), so it's left as it is.` }; }
   if (text === null) return { text: null, doc: { presets: [] }, list: [] };
   let doc;
-  try { doc = JSON.parse(text); } catch (_) { return { problem: `~${PRESETS_FILE} doesn't parse, so it's left as it is: mend it or move it away to save presets.` }; }
+  // ((Fix 2) A leading UTF-8 byte order mark, as some editors write, isn't JSON's: it's skipped. The text as read is
+  // what a write expects to find.)
+  try { doc = JSON.parse(text.replace(/^\uFEFF/, "")); } catch (_) { return { problem: `~${PRESETS_FILE} doesn't parse, so it's left as it is: mend it or move it away to save presets.` }; }
   if (!doc || typeof doc !== "object" || Array.isArray(doc) || !Array.isArray(doc.presets)) return { problem: `~${PRESETS_FILE} isn't a list of presets ({"presets": [...]}), so it's left as it is.` };
   const list = [];
   for (const p of doc.presets.map(fromFile)) if (p && !list.some(x => x.name.toLowerCase() === p.name.toLowerCase())) list.push(p);
@@ -134,6 +138,16 @@ export async function changePresets(edit) {
   }
 }
 const named = name => e => e && typeof e === "object" && typeof e.name === "string" && e.name.trim().toLowerCase() === name.toLowerCase();
+// (Fix 2) A preset that didn't go through, in words for the window's problem place: FAILED the command's answer that
+// failed (null: none did), SET and REFUSED the settings set and those comet-core here doesn't have, LEFT those not
+// run from the failed one on, TRIES whether its Try switches would change (written only when every command went through).
+const partWords = (p, failed, set, refused, left, tries, platform) => {
+  const name = shown(p.name), all = xs => xs.join(", ");
+  if (!failed) return { line: `${name} was applied only in part`, hint: `comet-core here doesn't have ${all(refused)} yet, so the monitor uses ${refused.length > 1 ? "their defaults" : "its default"} \u00b7 the rest is set` };
+  const why = failed.code === "timeout" ? `comet-core took longer than ${failed.secs} s to answer and was stopped` : trouble(failed.code, failed, platform).hint;
+  const not = [...refused, ...left, ...(tries ? ["the Try switches"] : [])];
+  return { line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`, hint: `${why}${set.length ? ` \u00b7 set: ${all(set)}` : ""} \u00b7 not set: ${all(not)}` };
+};
 
 export function openSettings() {
   const at = Date.now();
@@ -190,21 +204,31 @@ export class SettingsWindow {
     const c = this.current(), all = this.presets(), last = all.find(p => p.name === this.picked);
     return last && same(last, c) ? last : all.find(p => same(p, c)) ?? null;
   }
-  // Picking one: its Try switches (comet.try, written only if one changes), then each view setting that differs, one
-  // comet-core settings command at a time as the rows run them; comet.settings.at once at the end.
+  // Picking one: each view setting that differs, one comet-core settings command at a time as the rows run them
+  // (comet.settings.at once at the end), then its Try switches (comet.try, written only if one changes). (Fix 2) The
+  // Try switches only once every command has gone through (a setting comet-core here doesn't have yet is said and
+  // left to the default); a command that fails stops the batch, and the window says which preset was applied only in
+  // part, and why, where it says what went wrong. An old problem doesn't stop a batch: it's cleared first.
   pick(p, cx) {
     if (this.busy || !this.answer) return;
     this.picked = p.name; this.deleting = null; this.presetWords = null;
-    const t = shared(TRY), now = t && typeof t === "object" ? t : {};
-    if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY, { ...now, ...p.try });
-    const c = this.current(), cmds = [];
+    const tries = () => { const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };
+    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]);
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
-    if (!cmds.length) return;
+    if (!cmds.length) { tries(); return; }
+    this.problem = null;
     this.busy = true;
     cx.spawn(async cx => {
-      const batch = { changed: false };
-      for (const args of cmds) { await this.ask(args, cx, batch); if (this.problem) break; }
+      const batch = { changed: false }, set = [], refused = [], title = args => VIEW_ROWS.find(v => v.id === args[1]).title.toLowerCase();
+      let failed = null, left = [];
+      for (const [i, args] of cmds.entries()) {
+        const a = await this.ask(args, cx, batch);
+        if (this.problem) { failed = this.problem; left = cmds.slice(i).map(title); break; }
+        (a.ok ? set : refused).push(title(args));
+      }
       if (batch.changed) setShared(SETTINGS_AT, Date.now());
+      if (!failed) tries();
+      if (failed || refused.length) { this.problem = { code: "preset", ...partWords(p, failed, set, refused, left, changes, this.platform) }; cx.notify(); }
     });
   }
   // (Part P2) [ and ]: the preset before or after the one the values are (else the one picked last; with neither, ]
@@ -222,13 +246,13 @@ export class SettingsWindow {
   save(cx) {
     const name = (this.naming ?? "").trim();
     if (!name || this.busy || !this.answer) return;
-    if (reserved(name)) { this.presetWords = { warn: true, text: `${name} is a shipped preset's name: pick another one.` }; return; }
+    if (reserved(name)) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }
     const c = this.current();
     this.busy = true;
     cx.spawn(async cx => {
       const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try }]);
       this.busy = false; this.took(r);
-      if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${name} in ~${PRESETS_FILE}.` }; }
+      if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${shown(name)} in ~${PRESETS_FILE}.` }; }
       cx.notify();
     });
   }
@@ -239,7 +263,7 @@ export class SettingsWindow {
     cx.spawn(async cx => {
       const r = await changePresets(list => list.filter(e => !named(p.name)(e)));
       this.busy = false; this.took(r);
-      if (!r.problem) this.presetWords = { text: `Deleted ${p.name} from ~${PRESETS_FILE}.` };
+      if (!r.problem) this.presetWords = { text: `Deleted ${shown(p.name)} from ~${PRESETS_FILE}.` };
       cx.notify();
     });
   }
@@ -259,6 +283,7 @@ export class SettingsWindow {
     } else if (view && !a.ok && a.code === "bad_args") this.refused.add(view.id);
     else this.problem = a.ok ? { code: "garbled", message: `comet-core answered ${a.answer.kind}` } : a;
     cx.notify();
+    return a;
   }
   change(args, cx) {
     if (this.busy) return;
@@ -405,15 +430,15 @@ export class SettingsWindow {
     const pill = (p, id, on, kids = []) => h_flex().id(id).h(24 * U).pl(10 * U).pr((kids.length ? 4 : 10) * U).gap(4 * U).flex_none().items_center().rounded(4)
       .border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR).opacity(ready || on ? 1 : 0.5)
       .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
-      .on_hover(this.said(id, `${p.name}: ${p.about}${on ? " (the values now)" : " \u00b7 Click: set every view setting and Try switch to it"} \u00b7 [ ] the one before, after`, "[ ]"))
+      .on_hover(this.said(id, `${shown(p.name)}: ${p.about}${on ? " (the values now)" : " \u00b7 Click: set every view setting and Try switch to it"} \u00b7 [ ] the one before, after`, "[ ]"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.pick(p, cx); cx.notify(); })
-      .child(div().whitespace_nowrap().child(p.name)).children(kids);
+      .child(div().whitespace_nowrap().child(shown(p.name))).children(kids);
     const pills = PRESETS.map(p => pill(p, `settings-preset-${p.name.toLowerCase()}`, now === p));
     this.saved.forEach((p, i) => {
       const id = `settings-preset-mine-${i}`, on = now === p, asking = this.deleting === p.name, del = `${id}-delete`;
       pills.push(pill(p, id, on, [div().id(del).h(18 * U).px(4 * U).flex().items_center().rounded(3).hover(st => st.bg(on ? "#c79a3a" : HOVER))
-        .on_hover(this.said(del, asking ? `Click again: delete ${p.name} from ~${PRESETS_FILE}` : `Delete ${p.name} (a second click deletes it)`, ""))
+        .on_hover(this.said(del, asking ? `Click again: delete ${shown(p.name)} from ~${PRESETS_FILE}` : `Delete ${shown(p.name)} (a second click deletes it)`, ""))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.remove(p, cx); cx.notify(); })
         .children(asking ? [div().text_size(10.5 * U).font_weight(600).text_color(on ? "#0a100d" : AMBER).child("delete?")] : [svg(ICON.close).size(10 * U).text_color(on ? "#0a100d" : MUTED)])]));
@@ -445,7 +470,7 @@ export class SettingsWindow {
         .child(div().flex_none().pt(5 * U).text_size(12 * U).font_semibold().text_color(FG).child("Presets"))
         .child(h_flex().flex_1().min_w(0).flex_wrap().gap(4 * U).items_center().children(pills))
         .child(h_flex().flex_none().gap(4 * U).items_center().children(right)))
-      .child(div().text_size(10.5 * U).text_color(DIM).child(now ? `${now.name}: ${now.about}.` : now === null ? "custom: the settings below aren't any preset's." : "Asking comet-core\u2026"))
+      .child(div().text_size(10.5 * U).text_color(DIM).child(now ? `${shown(now.name)}: ${now.about}.` : now === null ? "custom: the settings below aren't any preset's." : "Asking comet-core\u2026"))
       .when(Boolean(said), e => e.child(div().id("settings-preset-said").text_size(10.5 * U).text_color(said.warn ? AMBER : MUTED).child(said.text)));
   }
   stepper(id, icon, can, act, text) {
@@ -484,7 +509,8 @@ export class SettingsWindow {
     // A command that failed: what went wrong, above the settings as comet-core last gave them.
     if (this.problem) {
       // (Slow: Herdr stopped comet-core; nothing asks again here, the rows are as it last gave them.)
-      const t = this.problem.code === "timeout"
+      // ((Fix 2) A preset that didn't go through: its own words, made as its batch ended.)
+      const t = this.problem.code === "preset" ? this.problem : this.problem.code === "timeout"
         ? { line: "comet-core is slow to answer", hint: `It took longer than ${this.problem.secs} s and was stopped: the settings below are as it last gave them` }
         : trouble(this.problem.code, this.problem, this.platform);
       body.push(v_flex().id("settings-problem").pt(14 * U).pb(this.answer ? 10 * U : 0).gap(4 * U)
