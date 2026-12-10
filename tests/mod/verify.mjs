@@ -9609,8 +9609,12 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     assert.deepEqual(ks(V.visibleSet(p1, { now: T0, ticks: T, health: H }), ["once", "ten", "forty"]), [60, 60, 180], `${tick} s: a new box 60 ticks; forty touches 60 + 39 x 20, 180 at most`);
     const t2 = T0 + 10000, lost = Math.floor(10000 / ms), p2 = P(t2, 2, [F1("once", 1, T0), F1("ten", 10, t2), F1("forty", 40, T0)]);
     assert.deepEqual(ks(V.visibleSet(p2, { now: t2, ticks: T, health: H }), ["once", "ten", "forty"]), [60 - lost, 180, 180 - lost], `${tick} s: 10 s on, ${lost} ticks taken; nine more touches feed ten up to 180`);
-    // The same picture again (as after the engine's wait) feeds nothing.
-    assert.deepEqual(ks(V.visibleSet(JSON.parse(JSON.stringify(p2)), { now: t2, ticks: T, health: H }), ["once", "ten", "forty"]), [60 - lost, 180, 180 - lost], `${tick} s: the same counts again feed nothing`);
+    // The same picture again (as after the engine's wait) feeds nothing; one more touch on it, 20.
+    const p3 = P(t2, 3, [F1("two", 1, T0)]), p4 = P(t2 + 1, 4, [F1("two", 2, t2)]), H2 = new V.Health();
+    V.visibleSet(p3, { now: t2, ticks: T, health: H2 });
+    assert.equal(V.visibleSet(p4, { now: t2 + 1, ticks: T, health: H2 }).ticks.get("two"), 60 - lost + 20, `${tick} s: a second touch feeds 20`);
+    assert.equal(V.visibleSet(JSON.parse(JSON.stringify(p4)), { now: t2 + 1, ticks: T, health: H2 }).ticks.get("two"), 60 - lost + 20, `${tick} s: the same counts again feed nothing`);
+    assert.deepEqual(ks(V.visibleSet(JSON.parse(JSON.stringify(p2)), { now: t2, ticks: T, health: H }), ["once", "ten", "forty"]), [60 - lost, 180, 180 - lost], `${tick} s: nor here`);
     const at = t => V.visibleSet(p2, { now: t, ticks: T, health: H });
     assert(at(T0 + 60 * ms - 1).boxes.has("once") && !at(T0 + 60 * ms).boxes.has("once"), `${tick} s: touched once, it dies after 60 ticks (${60 * tick} s)`);
     assert(at(t2 + 180 * ms - 1).boxes.has("ten") && !at(t2 + 180 * ms).boxes.has("ten") && !at(T0 + 180 * ms).boxes.has("forty"), `${tick} s: a full box dies after 180 ticks untouched`);
@@ -9651,6 +9655,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const W = V.visibleSet(p, { now: T0 + 70000, whole: true, health: H }), LW = Lm.layout(p, { width: 1400, now: T0 + 70000, nest: 1, visible: W });
     const dead = LW.boxes.find(b => b.path === "top.rs");
     assert(dead && dead.bar === 0 && near(dead.s, 0.15, 1e-9) && near(LW.cards.find(c => c.path === "src/a").bar, 110 / 180, 1e-9), "the whole space: a dead box kept at its dimmest, no meter; the rest dimmed by their ticks");
+    // (Dead while its age alone would still be bright: a tick every 0.25 s, 20 s on.)
+    const Q = V.visibleSet(p, { now: T0 + 20000, whole: true, ticks: { tick_s: 0.25 }, health: new V.Health() }), LQ = Lm.layout(p, { width: 1400, now: T0 + 20000, nest: 1, visible: Q });
+    assert(near(LQ.boxes.find(x => x.path === "top.rs").s, 0.15, 1e-9), "dead at 15 s, 20 s on: its dimmest, not its age's brightness");
     const TV = V.visibleSet(p, { now: T0 + 70000, health: H });
     assert(!TV.boxes.has("top.rs") && TV.boxes.has("src/a/y"), "the touched view: the dead box goes");
   }
