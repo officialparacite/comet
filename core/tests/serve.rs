@@ -611,6 +611,11 @@ fn serve_takes_only_the_owners_own_plain_settings_files() {
     chmod(&always, 0o600);
     wait_for("always.json taken", Duration::from_secs(5), || why(&f, "always_why").is_null());
     assert_eq!(f.status()["spaces"][0]["always"], true);
+    // Read again once others can change it: refused, the last list stays.
+    chmod(&always, 0o620);
+    std::fs::write(&always, "{\"spaces\": []}\n").unwrap();
+    wait_for("always.json refused again", Duration::from_secs(5), || why(&f, "always_why") == "always.json can be changed by other accounts (mode 620)");
+    assert_eq!(f.status()["spaces"][0]["always"], true, "the last list stays");
     assert!(f.stop().success());
 }
 

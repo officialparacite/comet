@@ -1160,15 +1160,15 @@ mod tests {
         assert_eq!(Settings::load_or_default(&path, Platform::Mac).unwrap_err().message, "settings.json isn't a plain file");
         std::fs::remove_dir(&path).unwrap();
         // 1 MiB is read; one byte more isn't.
-        let body = "{\"trail\": 9}";
-        std::fs::write(&path, format!("{body}{}", " ".repeat(MAX_FILE as usize - body.len()))).unwrap();
+        let (body, mib) = ("{\"trail\": 9}", 1 << 20);
+        std::fs::write(&path, format!("{body}{}", " ".repeat(mib - body.len()))).unwrap();
         assert_eq!(Settings::load_or_default(&path, Platform::Mac).unwrap().trail, 9);
-        std::fs::write(&path, format!("{body}{}", " ".repeat(MAX_FILE as usize + 1 - body.len()))).unwrap();
+        std::fs::write(&path, format!("{body}{}", " ".repeat(mib + 1 - body.len()))).unwrap();
         let e = Settings::load_or_default(&path, Platform::Mac).unwrap_err();
         assert_eq!((e.code, e.message.as_str()), (Code::BadSettings, "settings.json is over 1 MiB, more than comet's settings ever are"));
         assert_eq!(Settings::change(&path, Platform::Mac, &Change::Trail(12)).unwrap_err().message, e.message);
         std::fs::remove_file(&always).unwrap();
-        std::fs::write(&always, format!("{{\"spaces\": []}}{}", " ".repeat(MAX_FILE as usize))).unwrap();
+        std::fs::write(&always, format!("{{\"spaces\": []}}{}", " ".repeat(mib))).unwrap();
         assert!(Always::load(&always).unwrap_err().message.starts_with("always.json is over 1 MiB"));
         // A link to a plain file is read through (a dotfiles link).
         let kept = d.path().join("kept.json");
