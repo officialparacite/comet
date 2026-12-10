@@ -42,6 +42,9 @@ import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, TRACK, MARK, OPEN_TIMEOUT } from "./nav.js";
 import { entryOf, chordStart, barKeys, keyFor, typed } from "./keys.js";
+// ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
+import { Flow } from "./flow.js";
+import { flowTails, flowCircles, flowBeams } from "./flowdraw.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
@@ -507,6 +510,8 @@ export class Monitor {
   // in a drag's frames), drawn again at its end (canvas.js redraw, dragEnd); else as drawLines draws them.
   linesNow(cx) {
     if (this.canvas.dragging()) return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
+    // ((FF) In tree mode the flow's beams.)
+    if (this.L?.mode === "tree") return this.flowLinesNow(cx);
     return this.drawLines(cx);
   }
   gestureOver(cx) {
@@ -552,7 +557,10 @@ export class Monitor {
     const T = tries(shared("comet.try"));
     this.T = T;
     this.hues.take(this.pic, now, T);
-    this.L = this.canvas.lay(this.pic, { width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: V !== undefined ? V : this.filters.visible(this.pic, now, T), before: this.L });
+    const vis = V !== undefined ? V : this.filters.visible(this.pic, now, T);
+    this.L = this.canvas.lay(this.pic, { width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L });
+    // ((FF) In tree mode the flow's cables and heads: flowTake.)
+    this.flowTake(now, vis);
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -1366,10 +1374,65 @@ export class Monitor {
   // (N1) The meters, at the world's view and region (drawn again with it).
   drawMeters(_cx) { return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
   drawCircles(_cx) {
+    // ((FF) In tree mode the flow's heads and ports.)
+    if (this.L?.mode === "tree") return this.flowCirclesNow(_cx);
     return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() }) : div();
   }
   drawTails(_cx) {
+    // ((FF) In tree mode the flow's pillars, cables, joins, ripples and sparks.)
+    if (this.L?.mode === "tree") return this.flowTailsNow(_cx);
     return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
+  }
+  // (FF) The flow in tree mode (flow.js, flowdraw.js). FLOW_NOW: its clock (the monitor's), so a frame's step and its
+  // draw agree. A new layout: its cables and heads (L.circles), the new picture's ripples and sparks; boxes mode, none.
+  flowNow() { return this.now(); }
+  flowTake(now, vis) {
+    const L = this.L;
+    if (L?.mode !== "tree") { if (this.flow) this.flow.clear(); return; }
+    (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null });
+  }
+  // (FF) The Tails part: the flow at its step now; a frame later the next step while it moves (flowNext).
+  flowTailsNow(cx) {
+    const L = this.L, F = this.flow;
+    if (!L || !F) return div().id("flow-tails-none").absolute().left(0).top(0).size(0);
+    const el = flowTails(L, F, { view: this.canvas.view(), now: F.now });
+    this.flowNext(cx);
+    return el;
+  }
+  flowCirclesNow(_cx) {
+    const L = this.L, F = this.flow;
+    if (!L || !F) return div().id("flow-circles-none").absolute().left(0).top(0).size(0);
+    return flowCircles(L, F, { view: this.canvas.view(), sel: this.sel, focus: this.canvas.focus(), now: F.now });
+  }
+  // (FF) The Lines part: the beams, screen px in the lines' layer (linesAt; the view's place), from the Inspectors' slots
+  // (slotOf, the files Inspector's part: none yet, none drawn) to the prism's input and from the second pillar's output.
+  flowLinesNow(_cx) {
+    const L = this.L, F = this.flow, v = this.canvas.v;
+    const slot = k => typeof this.slotOf === "function" ? this.slotOf(k) ?? null : null;
+    const a = slot("procs"), b = slot("files");
+    if (!L || !F || !v || (!a && !b)) { this.linesDrawn = null; return div().id("insp-lines-none").absolute().left(0).top(0).size(0); }
+    const { ox, oy } = this.linesAt(), at = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: ox + (p.x - v.x) * v.z, y: oy + (p.y - v.y) * v.z } : null;
+    // ((A2b) Drawn: canvas.js redraws the lines' layer as the view moves.)
+    this.linesDrawn = [];
+    return div().id("insp-lines").absolute().left(0).top(0).size_full()
+      .children(flowBeams(a, at(L.prism?.inp), at(L.pillar?.out), b, { procs: F.flowing(), files: F.sparking(F.now) }));
+  }
+  // (FF) The flow's frames: one timer at most, FRAME_MS after a draw, while it moves (heads gliding, ripples, sparks, beads
+  // on a flowing join) and the monitor is open and on screen; none when still (as W1's glide). Each frame steps it and
+  // draws its parts alone (the tails, the circles, the beams while drawn).
+  flowNext(cx) {
+    const F = this.flow;
+    if (this.flowWait || !F || !cx?.timer || this.closed || this.offScreen() || !F.moving(F.now)) return;
+    this.flowWait = true;
+    cx.timer.after(FRAME_MS, cx => {
+      this.flowWait = false;
+      if (this.closed || this.L?.mode !== "tree" || this.flow !== F || this.offScreen()) return;
+      F.step(this.flowNow());
+      const part = this.mapPart, key = { key: this.pk };
+      part?.tails?.set_props(key);
+      part?.circles?.set_props(key);
+      if (this.linesDrawn && !this.canvas.dragging()) this.lines?.set_props(key);
+    });
   }
   drawInsp(_cx) {
     // ((UX1) Each row's port on the side its line leaves from: rowSides.)
