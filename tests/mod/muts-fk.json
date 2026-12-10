@@ -1,0 +1,14 @@
+[
+ ["comment only (must survive)", "main.js", "  // (FK) The pointer off the Inspector (at the next frame: a move from one of its parts to another keeps the hold): the", "  // (FK) The pointer off the Inspector (at the next frame: a move from one of its parts to another keeps its hold): the"],
+ ["FK1 white back among the hues", "look.js", "[\"cyan\", CYAN], [\"periwinkle\", \"#8f9dff\"]", "[\"cyan\", CYAN], [\"white\", WHITE], [\"periwinkle\", \"#8f9dff\"]"],
+ ["FK2 the hues left out of their order", "look.js", "[\"periwinkle\", \"#8f9dff\"], [\"lime\", \"#c6f06a\"],", "[\"lime\", \"#c6f06a\"], [\"periwinkle\", \"#8f9dff\"],"],
+ ["FK3 a hue fewer", "look.js", "[\"periwinkle\", \"#8f9dff\"], [\"lime\", \"#c6f06a\"],", "[\"periwinkle\", \"#8f9dff\"],"],
+ ["FK4 never held for a row's place", "main.js", "  placeHeld() { return this.pinned() ? null : this.placeV ?? null; }", "  placeHeld() { return null; }"],
+ ["FK6 held after the view stays put (the place in view already)", "main.js", "        if (!this.canvas.bringIn(it, cx)) this.placeV = before;", "        this.canvas.bringIn(it, cx);"],
+ ["FK7 held only from the second row on (the first bring not held)", "main.js", "        if (!this.pinned()) this.placeV ??= was;\n", "        const first = !this.placeV;\n"],
+ ["FK8 never let go off the Inspector", "main.js", "      if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;\n      this.placeV = null;", "      if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;"],
+ ["FK9 let go on a part of the Inspector that names no place", "main.js", "      if (this.place || this.hovers.some(h => String(h.el).startsWith(\"insp-\"))) return;", "      if (this.place) return;"],
+ ["FK10 let go at once, row to row too", "main.js", "    if (!on && String(el).startsWith(\"insp-\")) this.placeLet(cx);", "    if (!on && String(el).startsWith(\"insp-\")) { this.placeV = null; this.placeLet(cx); }"],
+ ["FK11 a written place keeps the hold", "main.js", "  writeInsp(v) { this.placeV = null; this.kept = v;", "  writeInsp(v) { this.kept = v;"],
+ ["FK13 the hold never read for the Inspector's place", "main.js", "? cv.back?.v ?? cv.v : this.placeHeld(); }", "? cv.back?.v ?? cv.v : null; }"]
+]
