@@ -9654,6 +9654,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const TV = V.visibleSet(p, { now: T0 + 70000, health: H });
     assert(!TV.boxes.has("top.rs") && TV.boxes.has("src/a/y"), "the touched view: the dead box goes");
   }
+  // comet.ticks off its steps: the defaults.
+  assert.deepEqual(V.ticksOf({ start: 7, feed: "x", tick_s: 3 }), { start: 60, feed: 20, tick_s: 1 }, "comet.ticks off its steps: the defaults");
+  assert.deepEqual(V.ticksOf({ start: 120, feed: 5, tick_s: null }), { start: 120, feed: 5, tick_s: null }, "on them: as they are");
   // Another space: the ticks start again from its picture; a space shown again too (the filters' own Health).
   {
     const H = new V.Health(), q = (sp, at, seq, n, last) => ({ ...P(at, seq, [F1("x", n, last)]), space: { id: sp, name: sp, folder: "/x" } });
@@ -9677,6 +9680,12 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const m = w.monitor(), F = m.filters, ticks = () => w.h.shared.get("comet.ticks");
   const notch = i => w.byId(`life-notch-${i}`), lit = () => [0, 1, 2, 3, 4, 5, 6].filter(i => notch(i)?.kidsResolved?.[0] && near(opv(notch(i).kidsResolved[0], "size") ?? 0, 8 * U, 1e-6));
   assert(w.byId("comet-life") && w.byId("comet-count"), "the slider beside the comet count");
+  // Only where the map's bottom has room for it beside the count (LIFE_ROOM more).
+  {
+    const C = w.mod.canvas, plan = { zoom: "wide", nest: "full" }, nw = w.mod.draw.nestWidths(3);
+    let least = 0; for (let x = 200; x < 3000 && !least; x++) if (C.countFits(x, plan, nw)) least = x;
+    assert(least && !C.lifeFits(least, plan, nw) && !C.lifeFits(least + w.mod.look.LIFE_ROOM - 1, plan, nw) && C.lifeFits(least + w.mod.look.LIFE_ROOM, plan, nw), `the slider needs its room beside the count (${least} px)`);
+  }
   assert.deepEqual([lit(), text(w.byId("life-value"))], [[4], "1s"], "a tick a second at first: its notch lit (slow on the left: stopped, 10, 5, 2, 1, 0.5, 0.25 s)");
   assert.equal(ticks(), undefined, "comet.ticks not written before any change");
   await w.key("shift-9", { key: "9", key_char: "(", modifiers: { shift: true } });
@@ -9697,8 +9706,12 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const h = text(w.byId("hint-text"));
   assert(h.includes("ticks: 60 new, +20 a touch, 180 at most") && h.includes("this step: a tick every 5 s, a new box lives 5 min") && h.includes("(( slower, ) faster)"), `its words on the hint line (${h})`);
   await w.hover("life-notch-2", false);
-  // The map follows the clock: 1 s again, the boxes' meters as their ticks.
+  // The lit notch again: nothing written. The map follows the clock: 1 s again, the boxes' meters as their ticks.
+  const n1 = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.ticks").length;
+  await w.click("life-notch-0");
+  assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.ticks").length, n1, "the step already set: nothing written");
   await w.click("life-notch-4");
+  assert.equal(ticks().tick_s, 1, "the fifth notch: a tick a second");
   const b = m.L.boxes.find(x => x.did && !x.sensitive);
   assert(near(b.bar, b.ticks / 180, 1e-9) && b.ticks < 180, "the meters as the ticks left");
   // The hint on a box: its ticks left.

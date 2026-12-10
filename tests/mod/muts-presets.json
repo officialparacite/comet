@@ -12,16 +12,16 @@
   "{ places: \"fixed\" }"
  ],
  [
-  "P2 Calm's boxes not 30 s",
+  "P2 Calm's ticks not twice as fast (H1; its boxes went after 30 s before)",
   "settings.js",
-  "{ box_life_s: 30, grid_motion: false }",
-  "{ grid_motion: false }"
+  "[\"arcs\"], { tick_s: 0.5 }),",
+  "[\"arcs\"]),"
  ],
  [
   "P3 Calm keeps the arcs",
   "settings.js",
-  "{ box_life_s: 30, grid_motion: false }, [\"arcs\"]),",
-  "{ box_life_s: 30, grid_motion: false }, []),"
+  "{ grid_motion: false }, [\"arcs\"], { tick_s: 0.5 }),",
+  "{ grid_motion: false }, [], { tick_s: 0.5 }),"
  ],
  [
   "P4 Space's dots still",
@@ -68,8 +68,8 @@
  [
   "P11 a preset leaves the Try switches",
   "settings.js",
-  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };",
-  " };"
+  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k])) setShared(TRY, { ...now, ...p.try });",
+  ""
  ],
  [
   "P12 never custom",
@@ -80,8 +80,8 @@
  [
   "P13 Try switches not compared",
   "settings.js",
-  " && TRY_KEYS.every(k => p.try[k] === c.try[k]);",
-  ";"
+  " && TRY_KEYS.every(k => p.try[k] === c.try[k])\n",
+  "\n"
  ],
  [
   "P14 view settings not compared",
@@ -182,8 +182,8 @@
  [
   "P30 a Try switch the file doesn't name off",
   "settings.js",
-  "try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])) };",
-  "try: Object.fromEntries(TRY_KEYS.map(k => [k, t[k] === true])) };"
+  "try: Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), ticks",
+  "try: Object.fromEntries(TRY_KEYS.map(k => [k, t[k] === true])), ticks"
  ],
  [
   "P31 saved ones matched before the shipped",

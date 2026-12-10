@@ -1046,8 +1046,8 @@
  [
   "F42 a deleted folder's hint without it",
   "words.js",
-  "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}${gone}`, click };",
-  "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}`, click };"
+  "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}${left}${gone}`, click };",
+  "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}${left}`, click };"
  ],
  [
   "F44 the picked circle's tag taken as not drawn (replanted A2a)",
