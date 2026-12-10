@@ -2295,6 +2295,11 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   // Built for the view and half a view around it: parts past that aren't drawn at all; a move within it draws the
   // canvas alone (its layer moves); past it the map's parts are built again for the new place.
   const B = big();
+  // (A2a) A comet far from the rest: its whole trail among the last folder's last files, so a tail outside the region is
+  // there to be culled (every other tail of this picture crosses the whole map).
+  const lastFiles = B.files.filter(f => f.path.startsWith("dir11/") && f.did).map(f => f.path).slice(-4);
+  B.procs.push({ ...B.procs[2], id: `4799@${B.at - 9000}`, pid: 4799, name: "zig", agent: null, at: lastFiles.at(-1),
+    trail: lastFiles.map((p, j) => [p, B.at - (lastFiles.length - j) * 900]), files: lastFiles.map((p, j) => [p, 1, B.at - j * 1000]) });
   const w = await world({ spaces: [riftSpace({ id: B.space.id })], pics: [B], size: [1800, 1100] });
   const m = w.monitor(), cv = m.canvas, L = m.L, name = v => v.constructor.name;
   const vw = cv.w / cv.v.z, vh = cv.h / cv.v.z, want = { x0: cv.v.x - vw / 2, y0: cv.v.y - vh / 2, x1: cv.v.x + 1.5 * vw, y1: cv.v.y + 1.5 * vh };
@@ -2321,9 +2326,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   await wheelAt(w, { x: 100, y: 100 }, { x: 0, y: -0.4 * cv.h });
   assert(["CirclesPart", "MapPart", "WorldPart"].every(n => w.rendered.map(name).includes(n)), `past it: the map's parts again (${w.rendered.map(name)})`);
   check("moved down");
-  // (Every tail of this picture crosses each of these regions since the rest strip moved the frame: the count
-  // above is the culling's check.)
-  void tailsOut;
+  // (The far comet's tail outside the region at the top left: culled, the count above being the culling's check.)
+  const far = L.circles.find(c => c.pr.name === "zig");
+  assert(far?.tail && tailsOut >= 1, `a comet far from the rest: its tail outside the region culled (${tailsOut} of 2 checks had one out)`);
   noErrors(w);
   pass("the canvas builds the view and half a view around it (nothing past it); a move within that draws the canvas alone, past it the map's parts are built again");
 }
@@ -3069,10 +3074,16 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   const ct = m.L.trails.find(t => t.id === cargo.id);
   assert(ct && !ct.steps.length && ct.ties.length && ct.ties.at(-1).q.strip && ct.ties.at(-1).last, "cargo's trail: ties on the strip, to its circle there");
   // Hover, click: a folder on the strip goes into it, a file is picked (the Inspector), a circle picked.
+  assert(!w.byId("strip-name"), "(no name pill on the strip with nothing under the pointer or picked there)");
   await w.hover("else:src/fs");
   assert(text(w.byId("hint-text")).startsWith("src/fs/ · 2 touched files in it · written"), text(w.byId("hint-text")));
+  // (A2a) The strip's boxes get the name pill too, as the canvas's: the full name in its box's background, ringed, inside the strip.
+  const sp = w.byId("strip-name"), sb = S0.items.find(x => x.path === "src/fs");
+  assert(sp && text(sp) === "src/fs/" && opv(sp, "border_color") === "#9fc7aa" && opv(sp, "left") >= 0 && opv(sp, "left") + opv(sp, "w") <= S0.w
+    && near(opv(sp, "top") + opv(sp, "h") / 2, sb.y + sb.h / 2, 1e-6), `the strip's box under the pointer: its name pill (${sp && [text(sp), opv(sp, "border_color")]})`);
   assert(text(w.byId("hint-text")).endsWith("elsewhere in rift") && text(w.byId("comet-hint")).endsWith("click  go into it  l"), text(w.byId("comet-hint")));
   await w.hover("else:src/fs", false);
+  assert(!w.byId("strip-name"), "gone when the pointer leaves");
   await w.hover("else:src/main.rs");
   assert(text(w.byId("hint-text")).startsWith("src/main.rs · read") && text(w.byId("comet-hint")).includes("double-click  open in $EDITOR"), text(w.byId("comet-hint")));
   await w.hover("else:src/main.rs", false);
@@ -3080,6 +3091,9 @@ const nearP = (a, b, d = 1e-6) => near(a.x, b.x, d) && near(a.y, b.y, d);
   assert(m.sel === "else:src/main.rs" && text(w.byId("comet-inspector")).startsWith("main.rs") && text(w.byId("comet-inspector")).includes("whereelsewhere in rift"),
     "a click on a file of the strip picks it: the Inspector");
   assert.equal(opv(w.byId("else:src/main.rs"), "border_color"), "#e8efe9", "outlined");
+  // (A2a) The picked box's name pill, ringed white, while the pointer is on no other box of the strip.
+  await w.hover("else:src/main.rs", false);
+  assert(text(w.byId("strip-name")) === "src/main.rs" && opv(w.byId("strip-name"), "border_color") === "#e8efe9", "the picked box of the strip: its name pill, ringed white");
   await w.hover(`score:${cargo.id}`);
   assert(text(w.byId("hint-text")).startsWith("cargo (pid 4710)"), text(w.byId("hint-text")));
   await w.hover(`score:${cargo.id}`, false);

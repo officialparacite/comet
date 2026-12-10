@@ -815,6 +815,9 @@ export class Monitor {
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
+    // (A2a) The strip's box under the pointer gets its name pill: the strip drawn again when that box changes.
+    const hot = top?.it?.kind === "else" && this.L?.strip?.items.some(b => b.id === top.it.id) ? top.it.id : null;
+    if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
   showHint(force) {
@@ -950,7 +953,7 @@ export class Monitor {
   drawStrip(_cx) {
     const S = this.L?.strip;
     if (!S) return div().id("comet-strip-none").w_full().h(0);
-    return stripEl(S, { act: this.act, sel: this.sel, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails });
+    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails });
   }
   drawTies(_cx) {
     const S = this.L?.strip;

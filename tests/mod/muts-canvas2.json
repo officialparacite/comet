@@ -148,5 +148,53 @@
   "canvas.js",
   ".id(`map-grid-${g}`)",
   ""
+ ],
+ [
+  "A14 tails not culled",
+  "draw.js",
+  "    if (c.dim || !circleIn(c, V) && !(c.tail && c.tail.dense.some(p => inR(V, p.x - 20, p.y - 20, 40, 40)))) continue;",
+  "    if (c.dim) continue;"
+ ],
+ [
+  "S1 no name pill on the strip's hover",
+  "main.js",
+  "    const hot = top?.it?.kind === \"else\" && this.L?.strip?.items.some(b => b.id === top.it.id) ? top.it.id : null;",
+  "    const hot = null;"
+ ],
+ [
+  "S2 the strip's pill past the strip",
+  "draw.js",
+  "    const x = Math.max(4, Math.min(pb.x + 10 * U - PILL_PAD, S.w - 4 - wd)), y =",
+  "    const x = pb.x + 10 * U - PILL_PAD + 2000, y ="
+ ],
+ [
+  "S3 the strip not drawn again on its hover",
+  "main.js",
+  "if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }",
+  "if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; }"
+ ],
+ [
+  "S4 the pick's pill ringed as a hover",
+  "draw.js",
+  ".border_color(ui.hot ? (pb.sensitive ? SENS_TEXT : MUTED) : WHITE).child(t));",
+  ".border_color(MUTED).child(t));"
+ ],
+ [
+  "F1 field dots square again",
+  "draw.js",
+  ".size(ld).rounded(ld / 2).bg(f.color)",
+  ".size(ld).bg(f.color)"
+ ],
+ [
+  "F2 field dots the old 7 px squares",
+  "draw.js",
+  "const out = [box.bg(TILE_BG)], d = GRID_DOT, gap",
+  "const out = [box.bg(TILE_BG)], d = DOT * z, gap"
+ ],
+ [
+  "F3 resting dots in the field's color",
+  "draw.js",
+  "    out.push(window.paint_path(p.build(), FIELD_REST).absolute()",
+  "    out.push(window.paint_path(p.build(), f.color).absolute()"
  ]
 ]

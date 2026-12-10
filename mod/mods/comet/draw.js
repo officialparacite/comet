@@ -930,6 +930,20 @@ export function stripEl(S, ui) {
   // The round dots the trails left on its boxes, and the trails' ties to the canvas (canvas.js tieEls: a nested view of
   // their own, ui.ties, which moves with the canvas's view).
   if (ui.ties) kids.push(ui.ties);
+  // The name pill, as the canvas's (lightEl): the box under the pointer (ui.hot), else the picked one, its full name
+  // over the lines in its own background, ringed (white for the pick), kept inside the strip (which clips).
+  const pb = S.items.find(b => b.id === ui.hot) ?? (ui.hot ? null : S.items.find(b => b.id === sel));
+  if (pb) {
+    const ts = 12 * U, h = ts * 1.25 + 6 * U, room = Math.max(4 * PILL_PAD, S.w - 8);
+    let text = shown(pb.folder ? `${pb.name}/` : pb.name), wd = textW(text, ts) + 2 * PILL_PAD;
+    if (wd > room) { text = fit(text, ts, room - 2 * PILL_PAD); wd = room; }
+    const x = Math.max(4, Math.min(pb.x + 10 * U - PILL_PAD, S.w - 4 - wd)), y = Math.max(0, Math.min(pb.y + pb.h / 2 - h / 2, S.h - h));
+    const c = touchColor(pb), bg = pb.sensitive ? SENS_BG : pb.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * pb.s) : TILE_BG);
+    let t = div().whitespace_nowrap().overflow_hidden().text_size(ts).font_weight(pb.sensitive ? 600 : 500).text_color(pb.sensitive ? SENS_TEXT : c ? FG : MUTED).child(text);
+    if (pb.gone) t = t.line_through();
+    kids.push(h_flex().id("strip-name").absolute().left(x).top(y).w(wd).h(h).px(PILL_PAD).items_center().rounded(h / 2).bg(bg).border(1)
+      .border_color(ui.hot ? (pb.sensitive ? SENS_TEXT : MUTED) : WHITE).child(t));
+  }
   // Its circles: small, glowing while they run, dim when ended, a ring round the picked one (no tags: the hint line names them).
   for (const c of S.circles) {
     const picked = sel === `circle:${c.id}`, me = { ...c, id: `circle:${c.id}`, kind: "circle" }, d = 14 * U;
