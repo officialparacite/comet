@@ -32,5 +32,9 @@
  ["X30 a backreference as an unknown escape", "rx.js", "if (/[1-9]/.test(e)) no(inClass ? \"comet's search has no octal escapes\" : \"comet's search has no backreferences\");", ""],
  ["X31 lookbehind as a group name", "rx.js", "s === \"<=\" || s === \"<!\"", "false"],
  ["X32 matched only from the start", "rx.js", "      add(now, start, at);", "      if (at === 0) add(now, start, at);"],
- ["X33 the hint bar without the reason", "filter.js", "${pattern(this.find).error} \\u00b7 ", ""]
+ ["X33 the hint bar without the reason", "filter.js", "${pattern(this.find).error} \\u00b7 ", ""],
+ ["X34 the needed letters looked for in the text's own case", "rx.js", "(fold ? t.toLowerCase() : t).includes(this.need)", "t.includes(this.need)"],
+ ["X35 the needed letters taken from one branch of a |", "rx.js", "for (const it of tree.t === \"cat\" ? tree.items : []) {", "for (const it of tree.t === \"cat\" ? tree.items : tree.t === \"alt\" && tree.alts[0].t === \"cat\" ? tree.alts[0].items : []) {"],
+ ["X36 a non-ASCII character among the needed letters", "rx.js", "if (it.t === \"char\" && it.c < 128) {", "if (it.t === \"char\") {"],
+ ["X37 the needed letters run across other items", "rx.js", "if (run.length > best.length) best = run; } else run = \"\";", "if (run.length > best.length) best = run; }"]
 ]

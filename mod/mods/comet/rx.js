@@ -267,10 +267,12 @@ function build(tree, fold) {
 // ---- the matcher: {source, ignoreCase, test(text)}, test answering whether the pattern matches anywhere in the
 // text, stepping the set of states over it once.
 class Matcher {
-  constructor(source, nfa, fold) {
+  constructor(source, nfa, fold, need) {
     this.source = source;
     this.ignoreCase = fold;
     this.nfa = nfa;
+    // ASCII letters the text must hold, in a row, for any match (lowercase when any case): looked for first, natively.
+    this.need = need;
     this.marks = new Int32Array(nfa.kind.length);
     this.gen = 0;
     this.seen = new Map();
@@ -286,6 +288,7 @@ class Matcher {
   }
   run(t) {
     const { start, kind, arg, out1, out2, sets } = this.nfa, fold = this.ignoreCase, n = t.length, marks = this.marks;
+    if (this.need && !(fold ? t.toLowerCase() : t).includes(this.need)) return false;
     if (this.gen > 0x3fffffff) { marks.fill(0); this.gen = 0; }
     let now = [], next = [], gen = ++this.gen, found = false;
     const stack = [];
@@ -339,7 +342,17 @@ function has(s, c, up, fold) {
 // The matcher for text T, any case or not as FOLD says (smart case left out; for the checks). Throws a refusal.
 export function compile(t, fold) {
   if (t.length > MAX_LENGTH) no(`comet's search takes up to ${MAX_LENGTH} characters`);
-  return new Matcher(t, build(parse(t).tree, fold), fold);
+  const { tree } = parse(t);
+  return new Matcher(t, build(tree, fold), fold, needed(tree, fold));
+}
+// The longest row of plain ASCII characters a match must hold: the pattern's own items one after another, with no
+// | above them (an ASCII one is only ever matched by ASCII ones, of either case when any case).
+function needed(tree, fold) {
+  let best = "", run = "";
+  for (const it of tree.t === "cat" ? tree.items : []) {
+    if (it.t === "char" && it.c < 128) { run += String.fromCharCode(it.c); if (run.length > best.length) best = run; } else run = "";
+  }
+  return fold ? best.toLowerCase() : best;
 }
 
 // The search bar's text as a matcher: {ok: true, re} (re null: no text), or {ok: false, error} with the words the

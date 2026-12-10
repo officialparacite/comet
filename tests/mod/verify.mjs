@@ -5540,13 +5540,17 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(checked >= 30000 && matched > checked * 0.1 && matched < checked * 0.9, `(the test means something: ${matched} of ${checked} answers yes)`);
   // In linear time: the patterns that make JS backtrack, each in a few ms (a short one first: JS's own takes seconds).
   const ms = (p, t) => { const re = V.pattern(p).re, t0 = performance.now(); const v = re.test(t); return [v, performance.now() - t0]; };
-  { const [v, took] = ms("(\\S+\\s*)+X", "a".repeat(26) + "!"); assert(!v && took < 50, `(\\S+\\s*)+X on 26 characters: ${took.toFixed(1)} ms`); }
-  const long = "a".repeat(2000) + "!", times = {};
-  for (const [p, t] of [["(\\S+\\s*)+X", long], ["(a+)+b", long], ["(a|a)*b", long], [".*a.*b.*c", "ab".repeat(1000)], ["\\S*\\S*\\S*X", long]]) {
+  // (Each text holds the letters the pattern needs, so the states are stepped over all of it, not skipped.)
+  { const [v, took] = ms("(\\S+\\s*)+X", "X" + "a".repeat(26) + "!"); assert(!v && took < 50, `(\\S+\\s*)+X on 26 characters: ${took.toFixed(1)} ms`); }
+  const a2000 = "a".repeat(2000), times = {};
+  for (const [p, t, want] of [["(\\S+\\s*)+X", "X" + a2000 + "!", false], ["(a+)+b", "b" + a2000 + "!", false], ["(a|a)*b", a2000 + "b", true],
+    [".*a.*b.*c", "ab".repeat(1000), false], ["\\S*\\S*\\S*X", a2000 + "X", true]]) {
     const [v, took] = ms(p, t);
     times[p] = Number(took.toFixed(2));
-    assert(!v && took < 100, `${p} on 2,000 characters: ${took.toFixed(1)} ms`);
+    assert(v === want && took < 100, `${p} on 2,000 characters: ${v}, ${took.toFixed(1)} ms`);
   }
+  // A text without the letters the pattern needs in a row isn't stepped through (the bar's plain words cost nothing).
+  { const re = V.pattern("ca.go\\sbuild").re; assert.deepEqual([re.need, re.run("x".repeat(5000)), re.run("CARGO BUILD")], ["build", false, true], "build needed; found any case"); }
   // Each text's answer kept while the pattern stays (a new picture only matches new processes), at most CACHE.
   {
     const re = V.pattern("ca.go\\s").re, run = re.run.bind(re);
