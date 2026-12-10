@@ -12,14 +12,15 @@
 //   "fit" (the canvas's Fit, what a space with no view kept opens at), "names" (the least zoom that draws names), or a
 //   number (1: 100%); built "view" (only what's in view, as while the view zooms) or "margin" (the view and half a
 //   view around, as after it settles: the default). The view is centred on the picked circle, kept on the map.
-//   Parts: "canvas" (the canvas alone, as a move of the view within what's built draws it), "world", "circles".
+//   Parts: "canvas" (the canvas alone, as a move of the view within what's built draws it), "world", "tails", "circles".
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { Canvas, regionOf, fitView, clampView, gridEl, edgesEl, MARGIN, MIN_TEXT } from "./canvas.js";
-import { mapContent, circlesContent, topBar, hintLine, inspector, stripEl, nestEl, NAME } from "./draw.js";
+import { mapContent, circlesContent, tailsContent, topBar, hintLine, inspector, stripEl, nestEl, NAME } from "./draw.js";
 import { inspectProc, hintFor } from "./words.js";
 import { U, TOP_H, HINT_H, GAP, EDGE, INSP_W, STRIP_H, STRIP_MT } from "./look.js";
 import { CASE, N, WIN_W, WIN_H } from "./case.js";
+import { visibleSet } from "./view.js";
 import { PICS } from "./pics.js";
 
 const time = fn => { const t0 = performance.now(); const v = fn(); return [performance.now() - t0, v]; };
@@ -29,7 +30,10 @@ const act = { hover() {}, press() {}, pick() {}, alerts() {}, mark() {}, setting
 // The monitor's parts at this window (main.js): the Inspector's width, the map's area, the canvas (the map's area
 // less the strip while a folder is shown).
 const INSP = Math.max(180 * U, Math.min(INSP_W, WIN_W * 0.28)), MAP_W = WIN_W - 2 * EDGE - GAP - INSP, AREA_H = WIN_H - TOP_H - HINT_H - 2 * GAP;
-const [picName, zoomName, built] = CASE === "grid" ? [null, null, null] : CASE.split(":");
+// (A fourth field "touched": the touched view's visible set (view.js, part B2), laid out with it; its own time, visible.)
+// (A2c) A case ending ":follow": the canvas follows (the layer carries its springs; one chase timed).
+const FOLLOW = CASE.endsWith(":follow"), CASE0 = FOLLOW ? CASE.slice(0, -7) : CASE;
+const [picName, zoomName, built, filt] = CASE0 === "grid" ? [null, null, null, null] : CASE0.split(":");
 const ROOT = picName === "inside" ? "src" : "";
 const MAP_H = ROOT ? AREA_H - STRIP_H - STRIP_MT : AREA_H;
 const TEXT = picName ? JSON.stringify(PICS[picName === "inside" ? "busiest" : picName]) : "";
@@ -46,10 +50,13 @@ cv.h = MAP_H;
 function build(pic, L, part = null) {
   const V = cv.view(), sel = mon.sel;
   const world = () => mapContent(L, { act: null, sel, home: p => p, view: V }), circles = () => circlesContent(L, { act: null, sel, view: V });
+  // (The comets' tails and launch arcs: their own part since the comets' look.)
+  const tails = () => tailsContent(L, { view: V, focus: null, dots: false });
+  if (part === "tails") return tails();
   if (part === "world") return world();
   if (part === "circles") return circles();
-  if (part === "canvas") return cv.el(L, { world: div(), light: div(), circles: div() }, null);
-  const map = cv.el(L, { world: world(), light: cv.lightEl(), circles: circles() }, null);
+  if (part === "canvas") return cv.el(L, { world: div(), tails: div(), light: div(), circles: div() }, null);
+  const map = cv.el(L, { world: world(), tails: tails(), light: cv.lightEl(), circles: circles() }, null);
   const plan = cv.corners();
   const nest = plan.nest ? nestEl({ n: nav.nestNow(), max: nav.nestMax(), figure: plan.nest === "full" }, act) : div();
   const ties = L.strip && L.tied ? div().id("strip-ties").absolute().left(0).top(0).w(L.strip.w).h(L.strip.h).children(cv.tieEls("strip")) : null;
@@ -57,7 +64,9 @@ function build(pic, L, part = null) {
   const busy = mon.find(sel)?.pr ?? null, now = pic.at;
   const D = busy ? inspectProc(busy, pic, L, now) : null;
   const parts = [{ path: "", label: pic.space.name }, ...(ROOT ? [{ path: ROOT, label: ROOT }] : [])];
-  const top = topBar({ left: 143, parts, unseen: pic.unseen, missed: pic.missed, always: false, backName: "ram", width: WIN_W, closable: true }, act);
+  // (The merged top bar: the mark chip, the filters with their field open, the Inspector's button.)
+  const top = topBar({ left: 143, parts, unseen: pic.unseen, missed: pic.missed, always: false, backName: "ram", width: WIN_W, closable: true,
+    mark: { name: "probe" }, insp: true, filters: { find: "", bad: false, typing: false, matches: null, kinds: null, whole: false } }, act);
   const first = L.order.find(x => x.kind === "out") ?? L.order[0];
   const hint = hintLine(hintFor(first, pic, now), [["j k", "box"]], WIN_W);
   const col = v_flex().w(MAP_W).child(div().relative().w(MAP_W).h(MAP_H).overflow_hidden().child(map).child(nest)).child(strip);
@@ -83,6 +92,8 @@ export default class Probe extends View {
       return;
     }
     const pic = JSON.parse(TEXT), o = { width: MAP_W, now: pic.at, root: ROOT, nest: 3, stripW: MAP_W, strip: true };
+    this.visible = null;
+    if (filt === "touched") { const vs = []; for (let i = 0; i < 3; i++) vs.push(time(() => { o.visible = visibleSet(pic, { now: pic.at, whole: false, life: 60, places: "fixed" }); })[0]); this.visible = vs; }
     this.parse = [];
     for (let i = 0; i < 3; i++) this.parse.push(time(() => JSON.parse(TEXT))[0]);
     this.lay = [];
@@ -103,9 +114,10 @@ export default class Probe extends View {
     cv.zooming = built === "view";
     cv.region = regionOf(cv.v, MAP_W, MAP_H, built === "view" ? 0 : MARGIN);
     this.index = time(() => cv.indexOf(L))[0];
+    if (FOLLOW) { cv.followOn = true; mon.filters = { settings: { rank: "busiest" } }; this.chase = time(() => cv.chase(null))[0]; }
     for (let i = 0; i < N; i++) this.builds.push(time(() => build(pic, L))[0]);
     this.parts = {};
-    for (const p of ["canvas", "world", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
+    for (const p of ["canvas", "world", "tails", "circles"]) this.parts[p] = round(Math.min(...Array.from({ length: N }, () => time(() => build(pic, L, p))[0])));
   }
   render(_cx) {
     if (!picName) {
@@ -115,7 +127,7 @@ export default class Probe extends View {
     const [ms] = time(() => build(this.pic, this.L));
     const L = this.L;
     throw new Error("PROBE " + JSON.stringify({ case: CASE, zoom: round(cv.v.z * 1000) / 1000, map: [Math.round(L.w), Math.round(L.h)], view: [Math.round(MAP_W), Math.round(MAP_H)],
-      files: this.pic.files.filter(f => !f.folder).length, built: counts(L), render: round(ms), parts_min: this.parts, init_builds: this.builds.map(round),
-      index: round(this.index), layout: this.lay.map(round), parse: this.parse.map(round) }));
+      files: this.pic.files.filter(f => !f.folder).length, built: counts(L), render: round(ms), parts_min: this.parts, init_builds: this.builds.map(round), ...(this.visible ? { visible: this.visible.map(round) } : {}),
+      index: round(this.index), layout: this.lay.map(round), parse: this.parse.map(round), ...(FOLLOW ? { follow: true, springs: cv.glides(), chase: round(this.chase) } : {}) }));
   }
 }

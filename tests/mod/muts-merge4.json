@@ -1,0 +1,11 @@
+[
+ ["comment only (must survive)", "draw.js", "// (Merge 4) Narrower still (a pane under about 330 px while tracking)", "// (Merge 4) Narrower still (a pane under about 330 px, while tracking)"],
+ ["Z1 the tracking chip never goes to its icon (merge 4)", "draw.js", "if (track && T.left + markW + track.w + 4 * gap + 8 * U + rightW + least > W)", "if (false && track && T.left + markW + track.w + 4 * gap + 8 * U + rightW + least > W)"],
+ ["Z2 the tracking chip at its icon at 340 px too, the path's least counted (merge 4)", "draw.js", "if (track && T.left + markW + track.w + 4 * gap + 8 * U + rightW + least > W)", "if (track && T.left + markW + track.w + 4 * gap + 40 * U + 8 * U + rightW + least > W)"],
+ ["Z3 the small tracking chip with comet's icon, not a terminal's (merge 4)", "draw.js", "svg(ICON.terminal).flex_none().size(ic)", "svg(ICON.comet).flex_none().size(ic)"],
+ ["Z4 the texts' answers shared between patterns (merge 4)", "rx.js", "this.seen = new Map();", "this.seen = (Matcher.seen ??= new Map());"],
+ ["Z5 a kept pattern taken as JS's RegExp takes it (merge 4)", "filter.js", "if (pattern(p.find).ok) this.good = p.find;", "try { new RegExp(p.find); this.good = p.find; } catch { /* refused */ }"],
+ ["Z6 reset keeps the last good pattern (merge 4)", "filter.js", "this.find = \"\";\n    this.good = \"\";\n    this.kinds = null;", "this.find = \"\";\n    this.kinds = null;"],
+ ["Z7 a new pattern handed the newest matcher kept (merge 4)", "rx.js", "const had = MEMO.get(t);", "const had = MEMO.get(t) ?? (MEMO.size ? [...MEMO.values()].at(-1) : undefined);"],
+ ["Z8 the open search field counted, so the chip loses its words before a pane's buttons go (merge 4)", "draw.js", "if (track && T.left + markW + track.w + 4 * gap + 8 * U + rightW + least > W)", "if (track && T.left + markW + track.w + 4 * gap + 8 * U + flW + rightW + least > W)"]
+]

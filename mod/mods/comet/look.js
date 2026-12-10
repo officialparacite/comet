@@ -65,12 +65,17 @@ export const NEST_IN = 10 * U, NEST_PART = 22 * U;
 // Room kept beside the nesting control for the eye (the owner's `.`, contract.md ~20:20: it counts git-ignored
 // folders and .git in the nesting): a gap (draw.js EYE_GAP), a part's width, its border.
 export const NEST_EYE = 4 * U + NEST_PART + 2;
+// (Part B2) The comet count beside the eye (draw.js countEl): its width, and the room kept for it with its gap.
+export const COUNT_W = 2 * 3 * U + 2 + 12 * U + 2 * NEST_PART + 30 * U + 3 * 2 * U, COUNT_ROOM = 4 * U + COUNT_W;
 // Herdr's grip for moving a pane (28 x 18 px at the pane's top centre, shown while the pointer is on its top
 // edge; it takes the press): the pane's top bar keeps that much of its middle free.
 export const GRIP_W = 40;
 
 // About how wide some text is: JetBrains Mono's glyphs are 0.6 em.
 export const textW = (s, size) => [...String(s ?? "")].length * size * 0.6;
+// The least size a name on the map is drawn at, on screen (Herdr's px, before the window's own zoom): the map zooms
+// like a map (the owner, Dec 10 2026 ~02:25), so a name far out keeps this size and fewer names show (draw.js labelsOf).
+export const READ = 12;
 // Text cut to fit W px at SIZE, with an ellipsis: the hint line has it whole.
 export function fit(s, size, w) {
   const chars = [...String(s ?? "")], room = Math.floor(w / (size * 0.6));
@@ -118,11 +123,17 @@ export const tilde = (p, home) => home && (p === home || String(p).startsWith(ho
 // The icons comet draws (24-unit SVGs, tinted with the text color).
 export const ICON = {
   alert: "mods/comet/icons/alert.svg", back: "mods/comet/icons/back.svg", gear: "mods/comet/icons/gear.svg",
-  eye: "mods/comet/icons/eye.svg", eyeOff: "mods/comet/icons/eye-off.svg", out: "mods/comet/icons/out.svg",
+  eye: "mods/comet/icons/eye.svg", ignored: "mods/comet/icons/folder-dotted.svg", eyeOff: "mods/comet/icons/eye-off.svg", out: "mods/comet/icons/out.svg",
   chevron: "mods/comet/icons/chevron.svg", check: "mods/comet/icons/check.svg", close: "mods/comet/icons/close.svg",
   minus: "mods/comet/icons/minus.svg", plus: "mods/comet/icons/plus.svg", pin: "mods/comet/icons/pin.svg",
   dock: "mods/comet/icons/dock.svg", left: "mods/comet/icons/chevron-left.svg", expand: "mods/comet/icons/expand.svg",
-  pencil: "mods/comet/icons/pencil.svg",
+  pencil: "mods/comet/icons/pencil.svg", search: "mods/comet/icons/search.svg",
+  // (B1) the mark chip and the comet count (comet's icon, RAM's too), the list's chevron, the Inspector toggle.
+  comet: "mods/comet/icons/comet.svg", down: "mods/comet/icons/chevron-down.svg", panel: "mods/comet/icons/panel-right.svg",
+  // (A2c) follow's button.
+  crosshair: "mods/comet/icons/crosshair.svg",
+  // (Merge 4) the tracking chip in a pane too narrow for its words: a terminal (what's tracked).
+  terminal: "mods/comet/icons/terminal.svg",
 };
 // What was done to a box, as a small icon beside its name (its color says who): read an eye, written a pencil,
 // new a plus (the most done: new over written over read).

@@ -78,10 +78,10 @@
   ".child(div().text_size(12 * U * z).text_color(DIM).child(\"\"))"
  ],
  [
-  "a folded field's rows each a path",
+  "a folded field's rows each a path (replanted A2a)",
   "draw.js",
-  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z);\n    out.push(window.paint_path(p.build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));",
-  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, (f.pitch - DOT) * z]).move_to(r.x * z - d / 2, r.y * z).line_to((r.x + (r.n - 1) * f.pitch) * z + d / 2, r.y * z).build(), f.color).absolute().left(0).top(0).w(\"100%\").h(\"100%\").opacity(0.12));"
+  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);\n    out.push(window.paint_path(p.build(), FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));",
+  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, gap]).move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z).build(), FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));"
  ],
  [
   "lit cells not drawn",
@@ -110,14 +110,14 @@
  [
   "an ended circle not dim",
   "draw.js",
-  ": k(0, 0, 22 * U).bg(color).opacity(run ? 1 : 0.4),",
-  ": k(0, 0, 22 * U).bg(color).opacity(1),"
+  "    : k(0, 0, 2 * r).bg(color).opacity(op), me",
+  "    : k(0, 0, 2 * r).bg(color).opacity(1), me"
  ],
  [
-  "no count bubble",
+  "no count in the name pill (was: no count bubble) (replanted A2a)",
   "draw.js",
-  "  if (c.count > 1 && V.bubble) kids.push(",
-  "  if (c.count > 99999 && V.bubble) kids.push("
+  "    if (t.chip) parts.push(",
+  "    if (c.count > 99999 && t.chip) parts.push("
  ],
  [
   "springs on left only",
@@ -200,8 +200,8 @@
  [
   "asks for another machine's space",
   "main.js",
-  "    if (this.state === \"starting\") cx.spawn(async cx => this.loop(cx));",
-  "    if (this.state === \"starting\" || this.state === \"remote\") cx.spawn(async cx => this.loop(cx));"
+  "    if (checking() || this.state !== \"starting\" || this.looping) return;",
+  "    if (checking() || (this.state !== \"starting\" && this.state !== \"remote\") || this.looping) return;"
  ],
  [
   "a hidden window asks at full speed",
@@ -294,15 +294,15 @@
   "    this.hovers = on ? [...rest, { it, depth, el }] : [];"
  ],
  [
-  "a hover redraws the map",
+  "a hover redraws the map (replanted A2a)",
   "main.js",
-  "    this.showHint(drop);\n  }",
-  "    this.showHint(drop);\n    this.map.set_props({ key: this.pk });\n  }"
+  "    this.showHint(drop);\n    // (A2a) The strip's box",
+  "    this.showHint(drop);\n    this.map.set_props({ key: this.pk });\n    // (A2a) The strip's box"
  ],
  [
   "a picture always redraws the top bar",
   "main.js",
-  "top: !before || topKey(before) !== topKey(pic),",
+  "top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== bar,",
   "top: true,"
  ],
  [
@@ -378,10 +378,10 @@
   ""
  ],
  [
-  "a long name not cut",
+  "a long name not cut (replanted A2a)",
   "draw.js",
-  "const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = fit(shown(b.name), NAME, room);",
-  "const room = b.w - 28 * U - (icon ? ICON_S + 6 * U : 0), name = shown(b.name);"
+  ".child(fit(shown(b.name), N.s, N.room));",
+  ".child(shown(b.name));"
  ],
  [
   "the frame narrower than what's in it",
@@ -398,8 +398,8 @@
  [
   "an outsider's trail drawn",
   "layout.js",
-  "    if (!pr.outside) trail(c, pr);",
-  "    trail(c, pr);"
+  "    if (!pr.outside && !c.rest && !c.dim) trail(c, pr);",
+  "    if (!c.rest && !c.dim) trail(c, pr);"
  ],
  [
   "a tooltip on a box",
@@ -446,7 +446,7 @@
  [
   "3 a part gone from the map keeps its words",
   "main.js",
-  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path):|band$|strip$|smore$|nest-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts)$)/.test(h.el) || here.has(h.el));\n",
+  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu):|band$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el) || here.has(h.el));\n",
   ""
  ],
  [
@@ -535,9 +535,9 @@
  ],
  [
   "8 a tag past the map's edge",
-  "layout.js",
-  "const left = Math.max(2, Math.min(L.w - c.tagW - 2, c.x - c.tagW / 2));",
-  "const left = c.x - c.tagW / 2;"
+  "comets.js",
+  "    if (bounds && (px < bounds.x0 || py < bounds.y0 || px + w > bounds.x1 || py + h > bounds.y1)) cost += 1e6;",
+  "    if (false) cost += 1e6;"
  ],
  [
   "9 an alert's project file not sensitive",
@@ -590,8 +590,8 @@
  [
   "11 a failed change's words stay",
   "settings.js",
-  "if (a.ok && a.answer.kind === \"settings\") { this.answer = a.answer; this.problem = null; }",
-  "if (a.ok && a.answer.kind === \"settings\") { this.answer = a.answer; }"
+  "      this.answer = a.answer; this.problem = null;\n",
+  "      this.answer = a.answer;\n"
  ],
  [
   "12 a folder's count without its folded folders",
@@ -780,12 +780,6 @@
   ".child(svg(T.always ? ICON.eye : ICON.eyeOff).size(icon)"
  ],
  [
-  "U21 the older steps each moved to",
-  "draw.js",
-  "      if (x0 !== ex || y0 !== ey) p = p.move_to(x0 * z, y0 * z);",
-  "      p = p.move_to(x0 * z, y0 * z);"
- ],
- [
   "U23 no folder budget",
   "look.js",
   "export const FOLDER_BUDGET = 200;",
@@ -968,8 +962,8 @@
  [
   "F27 the settings' slow answer said as the loop's",
   "settings.js",
-  "      const t = this.problem.code === \"timeout\"",
-  "      const t = this.problem.code === \"timeout!\""
+  "      const t = this.problem.code === \"preset\" ? this.problem : this.problem.code === \"timeout\"",
+  "      const t = this.problem.code === \"preset\" ? this.problem : this.problem.code === \"timeout!\""
  ],
  [
   "F28 more not written",
@@ -1056,16 +1050,16 @@
   "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}`, click };"
  ],
  [
-  "F44 the picked circle's tag taken as not drawn",
-  "main.js",
-  "const tagged = c => this.canvas.tags() && (c.tag !== false || this.sel === `circle:${c.id}`);",
-  "const tagged = c => this.canvas.tags() && c.tag !== false;"
+  "F44 the picked circle's tag taken as not drawn (replanted A2a)",
+  "canvas.js",
+  "(sel === `circle:${c.id}` || labelsOf(L, this.view()).pills.has(c.id))",
+  "(labelsOf(L, this.view()).pills.has(c.id))"
  ],
  [
   "F45 the alert count never dropped",
   "main.js",
-  "top-(missed|alerts)$)/.test(h.el)",
-  "top-missed$)/.test(h.el)"
+  "top-(missed|alerts|find|whole|track|track-x)$)/.test(h.el)",
+  "top-(missed|find|whole|track|track-x)$)/.test(h.el)"
  ],
  [
   "F46 the alert count dropped though drawn",

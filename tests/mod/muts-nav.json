@@ -12,18 +12,6 @@
   "this.form = \"layout\";"
  ],
  [
-  "N2 comet.show not set back to null",
-  "nav.js",
-  "      setShared(SHOW, null);\n",
-  ""
- ],
- [
-  "N3 comet.show ignored",
-  "nav.js",
-  "      if (s) return s;\n",
-  ""
- ],
- [
   "N4 the folder not restored",
   "nav.js",
   "if (typeof p.folder === \"string\") this.folder = ",
@@ -121,9 +109,9 @@
  ],
  [
   "N21 the path's name the space's, not the picture's",
-  "nav.js",
-  "shown(this.m.pic?.space?.name ?? s.name)",
-  "shown(s.name)"
+  "main.js",
+  "mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null",
+  "mark: this.space ? { name: shown(this.space.name) } : null"
  ],
  [
   "N22 a home space's depth taken as known",
@@ -230,20 +218,8 @@
  [
   "N40 the layout only checks (open alone)",
   "nav.js",
-  "pane ? [\"open\"] : [\"open\", \"--space\", m.space.id]",
-  "[\"open\"]"
- ],
- [
-  "N41 a pane opens its space",
-  "nav.js",
-  "pane ? [\"open\"] : [\"open\", \"--space\", m.space.id]",
-  "[\"open\", \"--space\", m.space.id]"
- ],
- [
-  "N42 a pane whose space isn't open stays",
-  "nav.js",
-  "      if (pane && !(a.answer.spaces ?? []).some(s => s?.id === m.space.id)) { this.closedElsewhere(cx); return { a, wait: 0 }; }\n",
-  ""
+  "const m = this.m, a = await core([\"open\", \"--space\", m.space.id], OPEN_TIMEOUT);",
+  "const m = this.m, a = await core([\"open\"], OPEN_TIMEOUT);"
  ],
  [
   "N43 open's answer not shared",
@@ -278,8 +254,8 @@
  [
   "N48 q leaves the panes open",
   "nav.js",
-  "      this.closePanes(s.id, cx);\n      if (this.form !== \"pane\") m.back(cx);",
-  "      if (this.form !== \"pane\") m.back(cx);"
+  "      this.unmark(s.id);\n      this.closePanes(cx);\n    });",
+  "      this.unmark(s.id);\n    });"
  ],
  [
   "N49 q keeps the place",
@@ -300,12 +276,6 @@
   "if (false) {"
  ],
  [
-  "N52 q stays in the layout",
-  "nav.js",
-  "      if (this.form !== \"pane\") m.back(cx);\n    });",
-  "    });"
- ],
- [
   "N53 a bare pane.close",
   "nav.js",
   "try { run(\"pane.close\", { pane }); return true; }",
@@ -318,33 +288,15 @@
   "    if (!info) return false;\n"
  ],
  [
-  "N55 other spaces' panes dropped from comet.panes",
-  "nav.js",
-  "      keep[t] = r;\n    }\n    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);\n    for (const p of shut)",
-  "    }\n    if (JSON.stringify(keep) !== JSON.stringify(rec)) setShared(PANES, keep);\n    for (const p of shut)"
- ],
- [
   "N56 a pane ignores space.open false",
   "nav.js",
-  "if (this.form === \"pane\") { this.closedElsewhere(cx); return; }",
-  "if (this.form === \"pane\") return;"
+  "      this.opened = false;\n      this.m.askNow();\n    });",
+  "    });"
  ],
  [
   "N57 the layout reopens on every picture",
   "nav.js",
   "    if (Date.now() - (this.reopened ?? -Infinity) < 10000) return;\n",
-  ""
- ],
- [
-  "N58 comet.open without the space ignored",
-  "nav.js",
-  "if (this.form !== \"pane\" || !this.opened || this.done || this.checking) return;",
-  "return;"
- ],
- [
-  "N59 comet.open without the space: closed without asking",
-  "nav.js",
-  "      if ((a.answer.spaces ?? []).some(s => s?.id === this.m.space?.id)) { this.openAt = Date.now(); this.share(a.answer); return; }\n",
   ""
  ],
  [
@@ -379,15 +331,9 @@
  ],
  [
   "N66 i never hides the Inspector",
-  "nav.js",
-  "this.insp = !this.insp;",
-  "this.insp = true;"
- ],
- [
-  "N67 ⤢ without comet.show",
-  "nav.js",
-  "      setShared(SHOW, { at: Date.now(), space: s.id });\n",
-  ""
+  "main.js",
+  "toggleInsp(cx) { this.setInsp(!this.inspShown(), cx);",
+  "toggleInsp(cx) { this.setInsp(true, cx);"
  ],
  [
   "N68 ⤢ without comet.back",
@@ -410,8 +356,8 @@
  [
   "N71 | before open has answered",
   "nav.js",
-  "if (!this.opened && !this.noOpen) {",
-  "if (false) {"
+  "    if (!this.opened && !this.noOpen) { m.say(`The monitor isn't open yet: ${keyFor(\"dockMenu\", this.form)} puts it beside",
+  "    if (false) { m.say(`The monitor isn't open yet: ${keyFor(\"dockMenu\", this.form)} puts it beside"
  ],
  [
   "N72 docking keeps the keyboard in the new pane",
@@ -422,20 +368,20 @@
  [
   "N73 a second pane for the space in a tab",
   "nav.js",
-  "const there = Object.values(keep).find(r => r.space === s.id && before.find(p => p.pane === r.pane)?.tab === tab);",
+  "const there = Object.values(keep).find(r => before.find(p => p.pane === r.pane)?.tab === tab);",
   "const there = null;"
  ],
  [
   "N74 the split without its token",
   "nav.js",
-  "props: { space: s.id, dock: token }",
-  "props: { space: s.id }"
+  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token } });",
+  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: {} });"
  ],
  [
   "N75 the split downward",
   "nav.js",
-  "direction: \"right\"",
-  "direction: \"down\""
+  "run(\"pane.split\", { direction: \"right\", pane: beside,",
+  "run(\"pane.split\", { direction: \"down\", pane: beside,"
  ],
  [
   "N76 the new pane looked for once",
@@ -460,12 +406,6 @@
   "nav.js",
   "entryOf(`${first} ${k}`, this.form)",
   "entryOf(k, this.form)"
- ],
- [
-  "K1 i in the layout too",
-  "keys.js",
-  "does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"pane\"",
-  "does: \"inspector\", bar: [\"i\", \"inspector\"], form: \"both\""
  ],
  [
   "K2 Q isn't close",
@@ -638,7 +578,7 @@
  [
   "D4 a pane's path over Herdr's grip",
   "draw.js",
-  "  if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap);\n",
+  "  if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);\n",
   ""
  ],
  [
@@ -650,8 +590,8 @@
  [
   "D6 no dock button",
   "draw.js",
-  "if (T.closable) add(btn(\"top-dock\", side)",
-  "if (false) add(btn(\"top-dock\", side)"
+  "if (T.closable) add(btn(\"top-dock\", side, true)",
+  "if (false) add(btn(\"top-dock\", side, true)"
  ],
  [
   "D7 ⤢ goes back",
@@ -764,19 +704,19 @@
  [
   "W11 a click in a pane: no Inspector",
   "main.js",
-  "    // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).\n    if (this.form === \"pane\") this.nav.insp = true;\n",
+  "    // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).\n    if (this.form === \"pane\") this.setInsp(true, cx);\n",
   "    // A click on a box or a circle shows it in the Inspector (a pane's comes over the map).\n"
  ],
  [
   "W26 a in a pane: no Inspector",
   "main.js",
-  "it = this.L?.where(a.path);\n    if (this.form === \"pane\") this.nav.insp = true;\n",
+  "it = this.L?.where(a.path);\n    if (this.form === \"pane\") this.setInsp(true, cx);\n",
   "it = this.L?.where(a.path);\n"
  ],
  [
   "W12 Esc clears the pick before the pane's Inspector",
   "main.js",
-  "    if (this.paneInsp()) { this.nav.insp = false; this.refresh({ insp: true, hint: true }, cx); return; }\n",
+  "    if (this.paneInsp()) { this.setInsp(false, cx); return; }\n",
   ""
  ],
  [
@@ -850,11 +790,5 @@
   "main.js",
   "{ close: this.form === \"pane\" }",
   "{ close: false }"
- ],
- [
-  "W25 the pick gone, the pane's Inspector stays",
-  "main.js",
-  "paneInsp() { return this.form === \"pane\" && this.nav.insp && Boolean(this.sel); }",
-  "paneInsp() { return this.form === \"pane\" && this.nav.insp; }"
  ]
 ]

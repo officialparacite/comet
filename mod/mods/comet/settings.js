@@ -5,14 +5,18 @@
 // or off (a kind whose watcher isn't installed says so and stays off); Map
 // holds the trail's length, 2 to 50. Every change is a comet-core command
 // (contract.md), whose answer is drawn as it comes. Opened by the monitor's
-// gear or `,`; Esc (Herdr's) or its ✕ closes it. Keys: ↑↓ or j k move,
-// ←→ or h l change section, Enter or Space switch the row, - and + the
-// trail's length.
+// gear or `,`; Esc (Herdr's) or its ✕ closes it (while a preset's name is
+// typed, Esc cancels the typing). Keys: ↑↓ or j k move, ←→ or h l change
+// section, Enter or Space switch the row, - and + the trail's length, [ and ]
+// the presets.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, openOverlay, props, shared, setShared, checking, window as hostWindow } from "herdr";
-import { core, trouble } from "./engine.js";
-import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num } from "./look.js";
+import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
+import { core, trouble, hostWords } from "./engine.js";
+import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha } from "./look.js";
+import { DEFAULTS } from "./view.js";
+import { shown } from "./words.js";
+import { SETTINGS_AT, TRY } from "./filter.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
 export const TRAIL_MIN = 2, TRAIL_MAX = 50;
@@ -23,6 +27,126 @@ const ABOUT = {
   write: "Every write call a program makes, not only its opening of the file.",
   readdir: "Programs listing what's in a folder.",
   stat: "Programs reading files' details (size, dates, kind): a great many events.",
+};
+
+// (Part B2, the comets pass) The map's view settings (contract.md): each row's comet-core command, its choices (the
+// value as the settings answer gives it, the word the command takes, the word shown).
+export const LIFE = [[10, "10", "10 s"], [30, "30", "30 s"], [60, "60", "1 min"], [300, "300", "5 min"], [900, "900", "15 min"], [3600, "3600", "1 h"], [null, "never", "never"]];
+export const VIEW_ROWS = [
+  { id: "trail-style", field: "trail_style", title: "Trail style", about: "How a comet's trail is drawn: solid lines, or dots along the way.", type: "choice",
+    options: [["lines", "lines", "lines"], ["dots", "dots", "dots"]] },
+  { id: "box-life", field: "box_life_s", title: "How long an untouched box stays", about: "In the touched view, a file's box goes once nothing has touched it for this long (files with an alert stay until it's seen).", type: "list",
+    options: LIFE },
+  { id: "places", field: "places", title: "Places", about: "In the touched view: fixed keeps every box where the whole space has it; packed lays out only the boxes shown.", type: "choice",
+    options: [["fixed", "fixed", "fixed"], ["packed", "packed", "packed"]] },
+  { id: "rank", field: "rank", title: "Which comets win", about: "When the comet count shows fewer than all: the busiest over the last 10 s, or the most recently active.", type: "choice",
+    options: [["busiest", "busiest", "busiest"], ["recent", "recent", "most recent"]] },
+  { id: "grid-motion", field: "grid_motion", title: "Moving dots", about: "The dot grid drifts slowly, like space.", type: "switch", options: [[true, "on", "on"], [false, "off", "off"]] },
+];
+
+// (Part B2) The Try switches (contract.md, Dec 10 ~04:40): look choices still open, each on at first, kept in shared
+// comet.try (not comet-core's settings), written only when one changes.
+export const TRY_ROWS = [
+  ["arcs", "Launch arcs", "A comet started by another flies out of it along an arc."],
+  ["wrappers", "Wrappers in the chain", "node, bun and sh that only run another program fold into its chain (off: each gets a comet)."],
+  ["family", "Family dimming", "Hovering or picking a comet dims everything outside its family."],
+  ["rest", "Idle agents rest", "An agent doing nothing rests in the strip left of the frame (off: it stays on its last file)."],
+  ["own", "Programs' own files as +N", "A program's own files (cargo's ~/.cargo, kiro's ~/.kiro) fold into a +N on its comet (off: they're boxes)."],
+  ["sizes", "Sizes by generation", "A comet's size says how far down its family it is (off: all one size)."],
+  // (Part P) Drawn by part A2b: comet.try.lines, a missing key on.
+  ["lines", "Lines from the Inspector", "A thin line in each comet's hue runs from its row in the Inspector's list to its head on the map (to the map's edge, pointing at it, when it's off screen)."],
+];
+export const TRY_KEYS = TRY_ROWS.map(r => r[0]);
+
+// (Part P, contract.md Dec 10 ~04:50) Presets: one sets every view setting (VIEW_ROWS, through comet-core settings as
+// their rows do) and every Try switch at once; any of them can still be changed, and the Presets row then says
+// "custom". The trail's length and the Watch kinds aren't part of one (what's watched costs CPU; a preset is a look).
+// Shipped first, then the owner's own, saved by name into ~/.config/comet/presets.json.
+const preset = (name, about, settings = {}, off = []) => ({ name, about, settings: { ...DEFAULTS, ...settings },
+  try: Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k)])) });
+export const PRESETS = [
+  preset("Default", "every setting as it comes, every Try switch on"),
+  // (Part P2) The first look had no lines from the Inspector either.
+  preset("Classic", "the first look: dotted trails, fixed places; no launch arcs, wrappers, family dimming, resting, +N, sizes or lines from the Inspector",
+    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines"]),
+  preset("Calm", "boxes go after 30 s, no launch arcs, family dimming on, the grid still", { box_life_s: 30, grid_motion: false }, ["arcs"]),
+  preset("Space", "moving dots; everything else as Default", { grid_motion: true }),
+];
+export const PRESETS_DIR = "/.config/comet", PRESETS_FILE = `${PRESETS_DIR}/presets.json`;
+export const NAME_MAX = 24;
+// (Part P2) Esc while a preset's name is typed cancels the typing and keeps the window. Herdr binds escape to
+// overlay.close in its "Overlay" context; this binding's context is declared by the window's focused root only
+// while a name is typed, a deeper context, so it wins there (as RAM's search window does; cx.bind_keys from init).
+export const NAME_CONTEXT = "CometPresetName", UNNAME = "comet_settings.unname";
+export const BINDINGS = [{ keystroke: "escape", action: UNNAME, context: NAME_CONTEXT }];
+const reserved = name => name.toLowerCase() === "custom" || PRESETS.some(p => p.name.toLowerCase() === name.toLowerCase());
+// The same values: every view setting and every Try switch.
+export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k]);
+// A saved preset in words: how it differs from Default.
+const differs = p => {
+  const d = [];
+  for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
+  for (const [k, title] of TRY_ROWS) if (!p.try[k]) d.push(`${title.toLowerCase()} off`);
+  return d.length ? d.join(", ") : "the same as Default";
+};
+// One entry of presets.json as a preset: a value it doesn't hold (or one no row offers) is the default; a Try switch
+// it doesn't name is on. Null: not a preset (no name, too long, or a shipped one's name).
+const fromFile = e => {
+  if (!e || typeof e !== "object" || typeof e.name !== "string") return null;
+  const name = e.name.trim(), s = e.settings && typeof e.settings === "object" ? e.settings : {}, t = e.try && typeof e.try === "object" ? e.try : {};
+  // ((Fix 2) Its length in characters, as typing counts it: an emoji is one.)
+  if (!name || [...name].length > NAME_MAX || reserved(name)) return null;
+  const p = { name, saved: true, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.options.some(o => o[0] === s[v.field]) ? s[v.field] : DEFAULTS[v.field]])),
+    try: Object.fromEntries(TRY_KEYS.map(k => [k, t[k] !== false])) };
+  p.about = differs(p);
+  return p;
+};
+// presets.json as it is now: {text (null: none yet), doc, list}, or {problem} for a file left as it is.
+export async function readPresets() {
+  let text;
+  try { text = await readTextFile(home() + PRESETS_FILE); } catch (e) { return { problem: `~${PRESETS_FILE} can't be read (${hostWords(e)}), so it's left as it is.` }; }
+  if (text === null) return { text: null, doc: { presets: [] }, list: [] };
+  let doc;
+  // ((Fix 2) A leading UTF-8 byte order mark, as some editors write, isn't JSON's: it's skipped. The text as read is
+  // what a write expects to find.)
+  try { doc = JSON.parse(text.replace(/^\uFEFF/, "")); } catch (_) { return { problem: `~${PRESETS_FILE} doesn't parse, so it's left as it is: mend it or move it away to save presets.` }; }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc) || !Array.isArray(doc.presets)) return { problem: `~${PRESETS_FILE} isn't a list of presets ({"presets": [...]}), so it's left as it is.` };
+  const list = [];
+  for (const p of doc.presets.map(fromFile)) if (p && !list.some(x => x.name.toLowerCase() === p.name.toLowerCase())) list.push(p);
+  return { text, doc, list };
+}
+// Changes presets.json: EDIT(the file's list) gives the new list. The folder is checked first: readTextFile on it is
+// refused as "Not a regular file" when it's a folder, and gives null when it isn't there (Herdr's writeTextFile
+// then makes it, as comet-core does for its own settings; v0.1.21 src/mod_files.rs); a file in its place is said.
+// A file changed meanwhile is read again (up to 3 tries, as Herdr's own settings window does). {list} or {problem}.
+export async function changePresets(edit) {
+  let dir;
+  try { dir = await readTextFile(home() + PRESETS_DIR); } catch (e) { dir = /Not a regular file/.test(hostWords(e)) ? false : { why: hostWords(e) }; }
+  if (typeof dir === "string") return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };
+  if (dir && dir.why) return { problem: `~${PRESETS_DIR} can't be used (${dir.why}): presets can't be saved there.` };
+  for (let i = 0; ; i++) {
+    const r = await readPresets();
+    if (r.problem) return r;
+    const doc = { ...r.doc, presets: edit(r.doc.presets) };
+    try {
+      await writeTextFile(home() + PRESETS_FILE, `${JSON.stringify(doc, null, 2)}\n`, r.text);
+      return readPresets();
+    } catch (e) {
+      if (i < 2 && /changed/.test(hostWords(e))) continue;
+      return { problem: `~${PRESETS_FILE} wasn't written (${hostWords(e)}).` };
+    }
+  }
+}
+const named = name => e => e && typeof e === "object" && typeof e.name === "string" && e.name.trim().toLowerCase() === name.toLowerCase();
+// (Fix 2) A preset that didn't go through, in words for the window's problem place: FAILED the command's answer that
+// failed (null: none did), SET and REFUSED the settings set and those comet-core here doesn't have, LEFT those not
+// run from the failed one on, TRIES whether its Try switches would change (written only when every command went through).
+const partWords = (p, failed, set, refused, left, tries, platform) => {
+  const name = shown(p.name), all = xs => xs.join(", ");
+  if (!failed) return { line: `${name} was applied only in part`, hint: `comet-core here doesn't have ${all(refused)} yet, so the monitor uses ${refused.length > 1 ? "their defaults" : "its default"} \u00b7 the rest is set` };
+  const why = failed.code === "timeout" ? `comet-core took longer than ${failed.secs} s to answer and was stopped` : trouble(failed.code, failed, platform).hint;
+  const not = [...refused, ...left, ...(tries ? ["the Try switches"] : [])];
+  return { line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`, hint: `${why}${set.length ? ` \u00b7 set: ${all(set)}` : ""} \u00b7 not set: ${all(not)}` };
 };
 
 export function openSettings() {
@@ -44,19 +168,124 @@ export class SettingsWindow {
     this.hover = null;
     this.leaving = false;
     this.platform = hostWindow()?.platform ?? "macos";
+    // (Part B2) The view settings comet-core refused (an engine before them): their rows say so.
+    this.refused = new Set();
+    // (Part P) The saved presets (presets.json, read as the window opens), what's wrong with that file (left as it
+    // is), the preset picked or saved last (lit while the values are still its own), the name being typed (null:
+    // not saving), the saved preset whose ✕ asks to be clicked again, and what the last save or delete did.
+    this.saved = [];
+    this.fileProblem = null;
+    this.picked = null;
+    this.naming = null;
+    this.deleting = null;
+    this.presetWords = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
+    try { cx.bind_keys?.(BINDINGS); } catch (_) { /* Esc then closes the window while naming, as Herdr's does */ }
     if (!checking()) cx.spawn(async cx => this.ask(["settings"], cx));
+    if (!checking()) cx.spawn(async cx => { const r = await readPresets(); this.took(r); cx.notify(); });
   }
 
-  // One comet-core settings command; its answer is what the window shows.
-  async ask(args, cx) {
+  // (Part P) presets.json as read or written: its list, or what's wrong with it (the list as it was).
+  took(r) {
+    if (r.problem) this.fileProblem = r.problem;
+    else { this.saved = r.list; this.fileProblem = null; }
+  }
+  presets() { return [...PRESETS, ...this.saved]; }
+  // The values now: the view settings as comet-core gave them (the default where it has none), the Try switches.
+  current() {
+    const a = this.answer, t = shared(TRY), now = t && typeof t === "object" ? t : {};
+    return { settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, a && v.field in a ? a[v.field] : DEFAULTS[v.field]])),
+      try: Object.fromEntries(TRY_KEYS.map(k => [k, now[k] !== false])) };
+  }
+  // The preset the values are (the one picked or saved last first); null: custom; undefined: comet-core not read yet.
+  presetNow() {
+    if (!this.answer) return undefined;
+    const c = this.current(), all = this.presets(), last = all.find(p => p.name === this.picked);
+    return last && same(last, c) ? last : all.find(p => same(p, c)) ?? null;
+  }
+  // Picking one: each view setting that differs, one comet-core settings command at a time as the rows run them
+  // (comet.settings.at once at the end), then its Try switches (comet.try, written only if one changes). (Fix 2) The
+  // Try switches only once every command has gone through (a setting comet-core here doesn't have yet is said and
+  // left to the default); a command that fails stops the batch, and the window says which preset was applied only in
+  // part, and why, where it says what went wrong. An old problem doesn't stop a batch: it's cleared first.
+  pick(p, cx) {
+    if (this.busy || !this.answer) return;
+    this.picked = p.name; this.deleting = null; this.presetWords = null;
+    const tries = () => { const t = shared(TRY), now = t && typeof t === "object" ? t : {}; if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };
+    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]);
+    for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
+    // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
+    // now; a problem comet-core gave stays, since nothing has asked it again.
+    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); return; }
+    this.problem = null;
+    this.busy = true;
+    cx.spawn(async cx => {
+      const batch = { changed: false }, set = [], refused = [], title = args => VIEW_ROWS.find(v => v.id === args[1]).title.toLowerCase();
+      let failed = null, left = [];
+      for (const [i, args] of cmds.entries()) {
+        const a = await this.ask(args, cx, batch);
+        if (this.problem) { failed = this.problem; left = cmds.slice(i).map(title); break; }
+        (a.ok ? set : refused).push(title(args));
+      }
+      if (batch.changed) setShared(SETTINGS_AT, Date.now());
+      if (!failed) tries();
+      if (failed || refused.length) { this.problem = { code: "preset", ...partWords(p, failed, set, refused, left, changes, this.platform) }; cx.notify(); }
+    });
+  }
+  // (Part P2) [ and ]: the preset before or after the one the values are (else the one picked last; with neither, ]
+  // the first and [ the last), shipped ones first, then the saved ones; nothing past either end, as - + and the
+  // arrows stop there.
+  step(d, cx) {
+    if (this.busy || !this.answer) return;
+    const all = this.presets(), now = this.presetNow();
+    const at = now ? all.indexOf(now) : all.findIndex(p => p.name === this.picked);
+    const to = at < 0 ? (d > 0 ? 0 : all.length - 1) : Math.max(0, Math.min(all.length - 1, at + d));
+    if (now && to === at) return;
+    this.pick(all[to], cx);
+  }
+  // Saving the values now under NAME (one of that name is replaced), or deleting a saved one.
+  save(cx) {
+    const name = (this.naming ?? "").trim();
+    if (!name || this.busy || !this.answer) return;
+    if (reserved(name)) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }
+    const c = this.current();
+    this.busy = true;
+    cx.spawn(async cx => {
+      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try }]);
+      this.busy = false; this.took(r);
+      if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${shown(name)} in ~${PRESETS_FILE}.` }; }
+      cx.notify();
+    });
+  }
+  remove(p, cx) {
+    if (this.busy) return;
+    if (this.deleting !== p.name) { this.deleting = p.name; return; }
+    this.deleting = null; this.busy = true;
+    cx.spawn(async cx => {
+      const r = await changePresets(list => list.filter(e => !named(p.name)(e)));
+      this.busy = false; this.took(r);
+      if (!r.problem) this.presetWords = { text: `Deleted ${shown(p.name)} from ~${PRESETS_FILE}.` };
+      cx.notify();
+    });
+  }
+
+  // One comet-core settings command; its answer is what the window shows. (A preset's commands share one BATCH:
+  // comet.settings.at is written once, after the last.)
+  async ask(args, cx, batch = null) {
     this.busy = true;
     const a = await core(args);
     this.busy = false;
-    if (a.ok && a.answer.kind === "settings") { this.answer = a.answer; this.problem = null; }
+    const view = VIEW_ROWS.find(r => r.id === args[1]);
+    if (a.ok && a.answer.kind === "settings") {
+      this.answer = a.answer; this.problem = null;
+      if (view) this.refused.delete(view.id);
+      // (A change: every copy of the monitor reads the settings again, shared comet.settings.at.)
+      if (args.length > 1) { if (batch) batch.changed = true; else setShared(SETTINGS_AT, Date.now()); }
+    } else if (view && !a.ok && a.code === "bad_args") this.refused.add(view.id);
     else this.problem = a.ok ? { code: "garbled", message: `comet-core answered ${a.answer.kind}` } : a;
     cx.notify();
+    return a;
   }
   change(args, cx) {
     if (this.busy) return;
@@ -82,8 +311,26 @@ export class SettingsWindow {
         rows: [{ id: "trail", title: "Trail length", about: "How many of its last files each circle's trail shows, however long ago: more shows a more detailed trail.",
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
-          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }] },
+          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a)] },
+      { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first.", local: true,
+        rows: TRY_ROWS.map(([key, title, about]) => {
+          const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = now[key] !== false;
+          return { id: `try-${key}`, title, about, type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, [key]: !on }) };
+        }) },
     ];
+  }
+  // (Part B2) The view settings' rows: each value as the answer gives it (an engine without it: the default, said).
+  viewRows(a) {
+    return VIEW_ROWS.map(v => {
+      const has = a && v.field in a, value = has ? a[v.field] : DEFAULTS[v.field];
+      let at = v.options.findIndex(o => o[0] === value);
+      if (at < 0) at = v.options.findIndex(o => o[0] === DEFAULTS[v.field]);
+      const set = (i, cx) => { const o = v.options[i]; if (o && i !== at) this.change([v.id, o[1]], cx); };
+      const note = this.refused.has(v.id) || (a && !has) ? "comet-core here doesn't have this setting yet: the monitor uses the default." : null;
+      return { id: v.id, title: v.title, about: v.about, cost: `${v.options.map(o => o[2]).join(", ")} \u00b7 ${v.options.find(o => o[0] === DEFAULTS[v.field])[2]} at first`,
+        note, type: v.type, options: v.options, at, value: v.options[at][2], on: v.type === "switch" ? v.options[at][0] === true : undefined, can: true,
+        set, act: cx => set((at + 1) % v.options.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < v.options.length - 1 && set(at + 1, cx) };
+    });
   }
 
   close() {
@@ -93,18 +340,40 @@ export class SettingsWindow {
   }
 
   key(e, cx) {
+    // (Part P) Typing a preset's name: keys go to the name (Enter saves it, backspace erases; Esc, bound in
+    // NAME_CONTEXT, cancels it: unname()).
+    if (this.naming !== null) {
+      const k = e.key, ch = e.key_char ?? "", chord = /(^|-)(cmd|ctrl|alt|fn)-/.test(e.keystroke ?? "");
+      if (k === "enter") this.save(cx);
+      else if (k === "backspace") this.naming = [...this.naming].slice(0, -1).join("");
+      else if (!chord && [...ch].length === 1 && ch >= " " && ch !== "\u007f") { if ([...this.naming].length < NAME_MAX) this.naming += ch; }
+      else return;
+      cx.stop_propagation();
+      cx.notify();
+      return;
+    }
     const list = this.sections(), s = list[this.section], rows = s.rows, k = e.key, ch = e.key_char ?? "";
     let done = true;
     if (k === "down" || k === "j") this.row = Math.min(Math.max(0, rows.length - 1), this.row + 1);
     else if (k === "up" || k === "k") this.row = Math.max(0, this.row - 1);
     else if (k === "right" || k === "l") { this.section = Math.min(list.length - 1, this.section + 1); this.row = 0; }
     else if (k === "left" || k === "h") { this.section = Math.max(0, this.section - 1); this.row = 0; }
-    else if (k === "enter" || k === "space") { const r = rows[this.row]; if (r?.type === "switch" && r.can) r.act(cx); }
-    else if (ch === "-" || k === "-") { const r = rows[this.row]; if (r?.type === "steps") r.less(cx); else done = false; }
-    else if (ch === "+" || ch === "=" || k === "=" || k === "+") { const r = rows[this.row]; if (r?.type === "steps") r.more(cx); else done = false; }
+    else if (k === "enter" || k === "space") { const r = rows[this.row]; if ((r?.type === "switch" || r?.type === "choice") && r.can) r.act(cx); }
+    else if (ch === "-" || k === "-") { const r = rows[this.row]; if (r?.type === "steps" || r?.type === "list") r.less(cx); else done = false; }
+    else if (ch === "+" || ch === "=" || k === "=" || k === "+") { const r = rows[this.row]; if (r?.type === "steps" || r?.type === "list") r.more(cx); else done = false; }
+    else if (ch === "[" || k === "[") this.step(-1, cx);
+    else if (ch === "]" || k === "]") this.step(1, cx);
     else done = false;
     if (!done) return;
     cx.stop_propagation();
+    cx.notify();
+  }
+
+  // (Part P2) Esc while naming: the typing ends, the window stays. (Should it come otherwise, the window closes, as
+  // Herdr's Esc would.)
+  unname(cx) {
+    if (this.naming === null) { this.close(); return; }
+    this.naming = null; this.presetWords = null;
     cx.notify();
   }
 
@@ -117,7 +386,11 @@ export class SettingsWindow {
   }
 
   rowEl(r, cursor, rows) {
-    const control = r.type === "switch"
+    const control = r.type === "choice" ? this.choiceEl(r) : r.type === "list" ? h_flex().flex_none().gap(6 * U).items_center()
+        .child(this.stepper(`settings-${r.id}-less`, ICON.minus, r.at > 0, cx => r.less(cx), `${r.title}: ${r.value} \u00b7 Click: shorter`))
+        .child(div().id(`settings-${r.id}-value`).w(54 * U).text_center().text_size(13 * U).font_weight(600).text_color(FG).child(r.value))
+        .child(this.stepper(`settings-${r.id}-more`, ICON.plus, r.at < r.options.length - 1, cx => r.more(cx), `${r.title}: ${r.value} \u00b7 Click: longer`))
+      : r.type === "switch"
       ? div().id(`settings-${r.id}`).size(18 * U).flex_none().flex().items_center().justify_center().rounded(4)
         .border(1).border_color(r.on ? AMBER : INPUT).when(r.on, e => e.bg(AMBER)).opacity(r.can ? 1 : 0.4)
         .children(r.on ? [svg(ICON.check).size(12 * U).text_color("#0a100d")] : [])
@@ -126,10 +399,10 @@ export class SettingsWindow {
         .child(div().id("settings-trail-value").w(34 * U).text_center().text_size(13 * U).font_weight(600).text_color(FG).child(String(r.value)))
         .child(this.stepper(`settings-trail-more`, ICON.plus, r.value < TRAIL_MAX, cx => r.more(cx), `Trail length: ${r.value} · Click: one more`));
     const state = r.type === "switch" ? (r.on ? "on" : "off") : String(r.value);
-    const verb = r.type === "switch" ? (!r.can ? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "- and + change it";
+    const verb = r.type === "choice" ? "Click a choice, or Enter for the next" : r.type === "switch" ? (!r.can ? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "- and + change it";
     const el = h_flex().id(`settings-row-${r.id}`).relative().w_full().gap(14 * U).px(10 * U).py(9 * U).items_center().rounded(3)
       .border_b(1).border_color(BORDER).hover(st => st.bg(HOVER))
-      .on_hover(this.said(`settings-row-${r.id}`, `${r.title}: ${state} · ${verb}`, r.type === "switch" ? "enter" : "- +"))
+      .on_hover(this.said(`settings-row-${r.id}`, `${r.title}: ${state} · ${verb}`, r.type === "switch" || r.type === "choice" ? "enter" : "- +"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.row = rows.findIndex(x => x.id === r.id); if (r.type === "switch" && r.can) r.act(cx); cx.notify(); })
       .child(v_flex().flex_1().min_w(0).gap(3 * U)
@@ -140,6 +413,68 @@ export class SettingsWindow {
       .child(control);
     return r.id === cursor ? el.child(div().absolute().top(0).left(0).right(0).bottom(0).rounded(3).border(1).border_color(CYAN)) : el;
   }
+  // (Part B2) A choice row's control: a pill per choice, the one set lit; a click sets it.
+  choiceEl(r) {
+    return h_flex().flex_none().gap(4 * U).items_center().children(r.options.map((o, i) => {
+      const on = i === r.at, id = `settings-${r.id}-${o[1]}`;
+      return div().id(id).h(24 * U).px(10 * U).flex().items_center().rounded(4).border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR)
+        .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
+        .on_hover(this.said(id, `${r.title}: ${o[2]}${on ? " (set)" : " \u00b7 Click: set it"}`, "enter"))
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => { cx.stop_propagation(); r.set(i, cx); cx.notify(); })
+        .child(o[2]);
+    }));
+  }
+  // (Part P) The Presets row, at the top of every section's page: a pill per preset (shipped, then saved ones with
+  // their ✕), the one the values are lit, else "custom"; "Save as preset", which turns the row into a name field.
+  presetsEl() {
+    const now = this.presetNow(), ready = Boolean(this.answer) && !this.busy;
+    const pill = (p, id, on, kids = []) => h_flex().id(id).h(24 * U).pl(10 * U).pr((kids.length ? 4 : 10) * U).gap(4 * U).flex_none().items_center().rounded(4)
+      .border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR).opacity(ready || on ? 1 : 0.5)
+      .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
+      .on_hover(this.said(id, `${shown(p.name)}: ${p.about}${on ? " (the values now)" : " \u00b7 Click: set every view setting and Try switch to it"} \u00b7 [ ] the one before, after`, "[ ]"))
+      .on_mouse_down("left", stop)
+      .on_click((_e, cx) => { cx.stop_propagation(); this.pick(p, cx); cx.notify(); })
+      .child(div().whitespace_nowrap().child(shown(p.name))).children(kids);
+    const pills = PRESETS.map(p => pill(p, `settings-preset-${p.name.toLowerCase()}`, now === p));
+    this.saved.forEach((p, i) => {
+      const id = `settings-preset-mine-${i}`, on = now === p, asking = this.deleting === p.name, del = `${id}-delete`;
+      pills.push(pill(p, id, on, [div().id(del).h(18 * U).px(4 * U).flex().items_center().rounded(3).hover(st => st.bg(on ? "#c79a3a" : HOVER))
+        .on_hover(this.said(del, asking ? `Click again: delete ${shown(p.name)} from ~${PRESETS_FILE}` : `Delete ${shown(p.name)} (a second click deletes it)`, ""))
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => { cx.stop_propagation(); this.remove(p, cx); cx.notify(); })
+        .children(asking ? [div().text_size(10.5 * U).font_weight(600).text_color(on ? "#0a100d" : AMBER).child("delete?")] : [svg(ICON.close).size(10 * U).text_color(on ? "#0a100d" : MUTED)])]));
+    });
+    if (now === null) pills.push(h_flex().id("settings-preset-custom").h(24 * U).px(10 * U).flex_none().items_center().rounded(4).border(1).border_color(CYAN)
+      .text_size(11.5 * U).font_weight(600).text_color(CYAN)
+      .on_hover(this.said("settings-preset-custom", "custom: the settings below aren't any preset's (Save as preset keeps them) \u00b7 [ ] the presets", "[ ]"))
+      .child("custom"));
+    const button = (id, icon, words, text, can, act, key = "") => h_flex().id(id).h(24 * U).px(8 * U).gap(5 * U).flex_none().items_center().rounded(4).border(1).border_color(INPUT)
+      .opacity(can ? 1 : 0.4).text_size(11.5 * U).text_color(FG).hover(st => st.bg(RAISED))
+      .on_hover(this.said(id, text, key))
+      .on_mouse_down("left", stop)
+      .on_click((_e, cx) => { cx.stop_propagation(); if (can) act(cx); cx.notify(); })
+      .children([...(icon ? [svg(icon).size(11 * U).text_color(FG)] : []), div().whitespace_nowrap().child(words)]);
+    const canSave = ready && !this.fileProblem;
+    const naming = this.naming;
+    const right = naming === null
+      ? [button("settings-preset-save", ICON.plus, "Save as preset", this.fileProblem ? "presets.json is left as it is: nothing is saved into it" : "Save the settings as they are now as a preset of your own", canSave,
+        _cx => { this.naming = ""; this.deleting = null; this.presetWords = null; })]
+      : [h_flex().id("settings-preset-name").h(24 * U).w(170 * U).px(8 * U).flex_none().items_center().rounded(4).border(1).border_color(CYAN).overflow_hidden()
+          .on_hover(this.said("settings-preset-name", `Type the preset's name (up to ${NAME_MAX} characters) · Enter saves it, Esc cancels`, "enter"))
+          .child(div().whitespace_nowrap().text_size(11.5 * U).text_color(naming ? FG : DIM).child(naming || "name"))
+          .child(div().w(1.5 * U).h(14 * U).flex_none().bg(CYAN)),
+        button("settings-preset-name-save", null, "Save", naming.trim() ? `Save the settings as they are now as ${naming.trim()}` : "Type a name first", ready && Boolean(naming.trim()), cx => this.save(cx)),
+        button("settings-preset-name-cancel", ICON.close, "", "Don't save a preset", true, _cx => { this.naming = null; }, "escape")];
+    const said = this.fileProblem ? { warn: true, text: this.fileProblem } : this.presetWords;
+    return v_flex().id("settings-presets").w_full().pb(12 * U).mb(14 * U).gap(6 * U).border_b(1).border_color(BORDER)
+      .child(h_flex().w_full().gap(10 * U).items_start()
+        .child(div().flex_none().pt(5 * U).text_size(12 * U).font_semibold().text_color(FG).child("Presets"))
+        .child(h_flex().flex_1().min_w(0).flex_wrap().gap(4 * U).items_center().children(pills))
+        .child(h_flex().flex_none().gap(4 * U).items_center().children(right)))
+      .child(div().text_size(10.5 * U).text_color(DIM).child(now ? `${shown(now.name)}: ${now.about}.` : now === null ? "custom: the settings below aren't any preset's." : "Asking comet-core\u2026"))
+      .when(Boolean(said), e => e.child(div().id("settings-preset-said").text_size(10.5 * U).text_color(said.warn ? AMBER : MUTED).child(said.text)));
+  }
   stepper(id, icon, can, act, text) {
     return div().id(id).size(24 * U).flex_none().flex().items_center().justify_center().rounded(4).border(1).border_color(INPUT)
       .opacity(can ? 1 : 0.35).hover(st => st.bg(RAISED))
@@ -149,6 +484,19 @@ export class SettingsWindow {
       .child(svg(icon).size(12 * U).text_color(FG));
   }
 
+  // (Merge 5) comet-core won't take settings.json (the settings answer's `why`: null when serve takes it, else why not,
+  // with no path in it; an older engine doesn't carry it): one warning line at the window's top, a lit warning icon,
+  // the sentence, and where to look for the fix (doctor's fix line holds the path, so the window shows none).
+  warningEl() {
+    const why = typeof this.answer?.why === "string" ? this.answer.why.trim() : "";
+    if (!why) return [];
+    const words = `${why} \u00b7 comet-core doctor says how to fix it`;
+    return [h_flex().id("settings-warning").flex_none().w_full().px(14 * U).py(7 * U).gap(8 * U).items_center()
+      .bg(alpha(AMBER, 0.1)).border_b(1).border_color(alpha(AMBER, 0.45))
+      .on_hover(this.said("settings-warning", `comet-core won't take settings.json: ${words}`, ""))
+      .child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))
+      .child(div().id("settings-warning-text").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).child(words))];
+  }
   render(cx) {
     const p = props() ?? {};
     if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }
@@ -176,17 +524,21 @@ export class SettingsWindow {
     // A command that failed: what went wrong, above the settings as comet-core last gave them.
     if (this.problem) {
       // (Slow: Herdr stopped comet-core; nothing asks again here, the rows are as it last gave them.)
-      const t = this.problem.code === "timeout"
+      // ((Fix 2) A preset that didn't go through: its own words, made as its batch ended.)
+      const t = this.problem.code === "preset" ? this.problem : this.problem.code === "timeout"
         ? { line: "comet-core is slow to answer", hint: `It took longer than ${this.problem.secs} s and was stopped: the settings below are as it last gave them` }
         : trouble(this.problem.code, this.problem, this.platform);
       body.push(v_flex().id("settings-problem").pt(14 * U).pb(this.answer ? 10 * U : 0).gap(4 * U)
         .child(div().text_size(12 * U).text_color(this.answer ? AMBER : FG).child(t.line))
         .child(div().text_size(11 * U).text_color(DIM).child(t.hint)));
     }
-    if (!this.answer) { if (!this.problem) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Asking comet-core\u2026")); }
+    // (Try's switches are the monitor's own: shown whatever comet-core says.)
+    if (s.local) for (const r of rows) body.push(this.rowEl(r, cursor, rows));
+    else if (!this.answer) { if (!this.problem) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Asking comet-core\u2026")); }
     else if (!rows.length) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Nothing to switch here."));
     else for (const r of rows) body.push(this.rowEl(r, cursor, rows));
     const page = v_flex().id("settings-page").w_full().max_w(700 * U).px(24 * U).pt(18 * U).pb(12 * U)
+      .child(this.presetsEl())
       .child(div().text_size(15 * U).font_semibold().text_color(FG).child(s.name))
       .child(div().pt(4 * U).pb(10 * U).text_size(11 * U).text_color(DIM).child(s.about))
       .children(body);
@@ -196,7 +548,8 @@ export class SettingsWindow {
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.close(); })
       .child(svg(ICON.close).size(14 * U));
-    const h = this.hover, keys = [["up down", "move"], ["left right", "section"], ["enter", "switch"], ["- +", "trail"], ["escape", "close"]];
+    const h = this.hover, keys = this.naming !== null ? [["type", "the preset's name"], ["enter", "save"], ["backspace", "erase"], ["escape", "cancel"]]
+      : [["up down", "move"], ["left right", "section"], ["enter", "switch"], ["- +", "trail"], ["[ ]", "preset"], ["escape", "close"]];
     const line = h_flex().id("settings-hint").h(24 * U).flex_none().gap(10 * U).items_center().overflow_hidden().border_t(1).border_color(BORDER).pt(2 * U)
       .children(h ? [div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(11 * U).text_color(MUTED).child(h.text),
         div().flex_none().text_size(11 * U).font_semibold().text_color(AMBER).child(h.key)]
@@ -204,7 +557,10 @@ export class SettingsWindow {
           .child(div().text_size(11 * U).font_semibold().text_color(AMBER).child(k))
           .child(div().text_size(11 * U).text_color(DIM).child(w))));
     return v_flex().id("comet-settings").size_full().bg(POPOVER)
+      .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+      .on_action(UNNAME, (_e, cx) => this.unname(cx))
+      .children(this.warningEl())
       .child(h_flex().flex_1().min_h(0).items_start()
         .child(nav)
         .child(div().id("settings-body").relative().flex_1().min_w(0).h_full()

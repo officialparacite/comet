@@ -25,6 +25,8 @@
 // Herdr's QuickJS has no Intl, so a number's toLocaleString gives its plain
 // digits ((2341).toLocaleString("en-US") is "2341" there): so it is here.
 // Everything lives on globalThis.__cometHost (made by newHost()).
+import { statSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
+import { dirname } from "node:path";
 const H = () => globalThis.__cometHost;
 // A host call's failure as Herdr words it: "`herdr.FN`: WORDS" (v0.1.21 crates/herdr-shell/src/engine/quickjs/host_modules.rs 148, 157, 358).
 export const hostError = (fn, words) => new Error(`\`herdr.${fn}\`: ${words}`);
@@ -211,7 +213,14 @@ function makeCx(view, phase, lasting = false) {
       if (h.phase === "render") throw inRender("cx.new()");
       return mount(Class, props, view);
     },
-    bind_keys(list) { ok(); if (h.phase === "render") throw inRender("cx.bind_keys()"); return list.length; },
+    // (Part P2) Kept in h.bindings, as Herdr's keymap keeps them (app-wide; the whole list checked first).
+    bind_keys(list) {
+      ok(); if (h.phase === "render") throw inRender("cx.bind_keys()");
+      if (!Array.isArray(list) || list.some(b => typeof b?.keystroke !== "string" || !b.keystroke || typeof b.action !== "string" || !b.action || (b.context !== undefined && typeof b.context !== "string")))
+        throw new TypeError("cx.bind_keys(): each binding is {keystroke, action, context?} strings (Herdr refuses the whole list)");
+      (h.bindings ??= []).push(...list.map(b => ({ ...b })));
+      return list.length;
+    },
     read_from_clipboard: () => h.clipboard, write_to_clipboard: t => { h.clipboard = t; },
     open_url: u => { (h.urls ??= []).push(u); },
   };
@@ -347,6 +356,8 @@ export const spaces = () => read("spaces", JSON.parse(JSON.stringify(H().spaces 
 export const shared = k => { const h = H(); if (h.rendering) (h.sharedReaders ??= new Set()).add(h.rendering);
   return read("shared", h.shared.has(k) ? JSON.parse(JSON.stringify(h.shared.get(k))) : null); };
 export const setShared = (k, v) => { const h = H(); if (h.phase === "render") (h.renderWrites ??= []).push(k);
+  // (B1) Every write, in order, with the host's events (a check can tell a write from a run or an exec before it).
+  (h.sharedWrites ??= []).push([k, JSON.parse(JSON.stringify(v ?? null))]); h.events.push(`shared ${k}`);
   const was = JSON.stringify(h.shared.get(k) ?? null); h.shared.set(k, v);
   if (JSON.stringify(v ?? null) !== was) for (const view of h.sharedReaders ?? []) if (!h.dead.has(view)) dirty(view);
   return null; };
@@ -416,6 +427,15 @@ function panesCommand(h, name, a) {
     (h.paneClosed ??= []).push({ pane: target, bare: a.pane == null });
     h.panes.splice(i, 1);
     if (h.focused?.pane === target) h.focused = { ...h.focused, pane: null, terminal: null };
+  } else if (name === "tab.new" && a.mod) {
+    // (B1) A mod tab: a new tab at the end of the space (Herdr's tab.new with mod and props), its one pane the mod's.
+    const sp = (h.spaces ?? []).find(x => x.id === (a.space ?? h.focused?.space));
+    if (!sp) throw hostError("run", `tab.new: no space ${JSON.stringify(a.space ?? null)}`);
+    const tab = `tb${++paneSerial}`;
+    (sp.tabs ??= []).push({ id: tab, index: sp.tabs.length + 1, name: a.name ?? String(sp.tabs.length + 1), active: false });
+    const p = { pane: `p${++paneSerial}`, terminal: null, mod: a.mod, tab, title: a.mod, name: null, focused: true, zoomed: false, props: a.props ?? null };
+    h.panes.push(p);
+    (h.newTabs ??= []).push({ space: sp.id, tab, pane: p.pane });
   } else if (name === "pane.focus" && a.pane != null) {
     const i = find(a.pane);
     if (i < 0) throw hostError("run", `pane.focus: no pane ${JSON.stringify(a.pane)}`);
@@ -435,6 +455,7 @@ export function exec(command, args = [], opts = {}) {
   const limit = Math.min(t ?? 30000, 600000);
   const rec = { command, args, opts, view: h.copy, limit, timedOut: false };
   h.execs.push(rec);
+  h.events.push(`exec ${args.join(" ")}`);
   if (!(h.core && command === `${h.home}/.local/bin/comet-core`)) {
     // (comet's checks run only comet-core: noErrors() fails on any other.)
     (h.foreign ??= []).push(rec);
@@ -449,8 +470,49 @@ export function exec(command, args = [], opts = {}) {
       .then(v => { if (!rec.timedOut) { timer.cancelled = true; resolve(v); } }, e => { if (!rec.timedOut) { timer.cancelled = true; reject(e); } });
   });
 }
-export const readTextFile = async () => null;
-export const writeTextFile = async () => { throw new Error("comet writes no files"); };
+// (Part P) Herdr's text files as v0.1.21 src/mod_files.rs has them, on a folder of the check's own that stands for
+// the home (host.disk, made by a check: never the real one). A path under home() is read and written there; any
+// other is refused (comet reads and writes ~/.config/comet/presets.json only). read: null for a missing path,
+// "Not a regular file" for a folder, at most 1 MiB of UTF-8. write: the file's text must still be `expected` (null:
+// none, and it's made new), the parent folders are made, the text replaces the old one whole (a temp file renamed).
+// (A check with no host.disk: an empty home, where nothing can be written.)
+const onDisk = (fn, path) => {
+  const h = H();
+  if (typeof path !== "string" || !path.startsWith(`${h.home}/`)) throw hostError(fn, `comet's checks have no file at ${path}`);
+  return h.disk ? `${h.disk}/${path.slice(h.home.length + 1)}` : null;
+};
+const readNow = (fn, p) => {
+  let st;
+  try { st = statSync(p); } catch (e) { if (e.code === "ENOENT") return null; throw hostError(fn, e.message); }
+  if (!st.isFile()) throw hostError(fn, "Not a regular file");
+  if (st.size > 1024 * 1024) throw hostError(fn, "Text file exceeds 1 MiB");
+  const b = readFileSync(p);
+  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b); } catch (_) { throw hostError(fn, "stream did not contain valid UTF-8"); }
+};
+export const readTextFile = async (path, _opts) => {
+  const h = H(), p = onDisk("readTextFile", path);
+  (h.files ??= []).push(["read", path]);
+  return p === null ? null : readNow("readTextFile", p);
+};
+export const writeTextFile = async (path, text, expected) => {
+  const h = H(), p = onDisk("writeTextFile", path);
+  if (typeof text !== "string" || (expected !== null && typeof expected !== "string")) throw hostError("writeTextFile", "text and expected are strings (expected null: a new file)");
+  (h.files ??= []).push(["write", path, text, expected]);
+  if (p === null) throw hostError("writeTextFile", "this check gave comet no home folder to write in");
+  if (Buffer.byteLength(text) > 1024 * 1024) throw hostError("writeTextFile", "Text file exceeds 1 MiB");
+  // (A check can change the file just before this write looks at it: another window's write in between.)
+  if (h.beforeWrite) { const f = h.beforeWrite; h.beforeWrite = null; f(p); }
+  if (readNow("writeTextFile", p) !== expected) throw hostError("writeTextFile", "The file changed outside Herdr. Reload before saving; your draft is still here.");
+  try { mkdirSync(dirname(p), { recursive: true }); } catch (e) { throw hostError("writeTextFile", e.message); }
+  if (expected === null) {
+    try { writeFileSync(p, text, { flag: "wx" }); } catch (e) { throw hostError("writeTextFile", e.message); }
+    return null;
+  }
+  const temp = `${dirname(p)}/.herdr-app-write-${h.clock}`;
+  writeFileSync(temp, text, { flag: "wx" });
+  renameSync(temp, p);
+  return null;
+};
 export const watchFolder = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
 export const ScrollHandle = {
   new() {

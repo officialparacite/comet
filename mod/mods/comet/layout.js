@@ -6,9 +6,10 @@
 // right of their last file and their trails. Plain math: no Herdr calls, so
 // node runs it as it is (the tests) and Herdr's engine times it (the probe).
 import { procColor, lastBy } from "./hues.js";
+import { lay, GUT, rests, agentShells, wrappers, tries } from "./comets.js";
 import {
   TW, TH, HG, VG, PAD, TITLE, BPAD, FRAME_IN, FRAME_TITLE, FRAME_BOTTOM, BAND_GAP, BAND_TITLE, BAND_BOTTOM,
-  OTW, OTH, PITCH, STEP, HEAD_GAP, U, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS,
+  OTW, OTH, PITCH, STEP, HEAD_GAP, U, DIM, RED, KEEP_MS, BOX_BUDGET, FOLDER_BUDGET, OUT_MAX, TRAIL_PATHS, REST,
   STRIP_H, STRIP_BW, STRIP_BH, STRIP_TITLE, STRIP_PAD, STRIP_BW_PANE, STRIP_TITLE_PANE,
   bright, share, baseName, parentOf, mix, textW, touchColor,
 } from "./look.js";
@@ -184,14 +185,60 @@ export function stripOf(pic, F, now, w, isSensitive = e => Boolean(e?.sensitive)
   return S;
 }
 
+// ---- the visible set (view.js; contract.md, the comets pass): what's drawn of the picture.
+// The folders on the way to each path of KEEP (the files of one folder share them: worked out once per folder,
+// not once per file, which made the touched view's layout of 2,000 files 9 ms slower than the whole space's).
+export function upsOf(keep) {
+  const ups = new Set(), seen = new Set();
+  for (const p of keep) {
+    const d = parentOf(p);
+    if (seen.has(d)) continue;
+    seen.add(d);
+    for (const q of prefixes(d)) ups.add(q);
+  }
+  return ups;
+}
+// Packed: the picture with only the boxes drawn (a folded folder kept while something drawn is in it, and the
+// folders on their way), so only they are laid out.
+export function packedPic(pic, V, ups = V?.boxes ? upsOf(V.boxes) : null) {
+  if (!V?.boxes) return pic;
+  const keep = V.boxes;
+  const files = (pic.files ?? []).filter(e => e && (e.folder && !e.folded ? ups.has(e.path) || keep.has(e.path) : keep.has(e.path) || (e.folded && ups.has(e.path))));
+  return { ...pic, files, outside: (pic.outside ?? []).filter(e => e && keep.has(e.path)) };
+}
+// Fixed (and packed, after it): everything has its place, but a box V doesn't draw is never made (layout's
+// drawsBox: a folder's box shows while it holds something drawn); here the boxes V doesn't light are drawn
+// plain, and a touched box's life left (fade) dims it.
+export function keepVisible(L, V) {
+  if (!V) return;
+  const plain = it => { it.did = null; it.s = 0; it.hot = false; it.by = null; it.unlit = true; };
+  const fields = new Map(L.fields.map(f => [f.path, f]));
+  for (const it of L.order) {
+    if (V.lit && it.kind !== "card" && !V.lit.has(it.path)) {
+      plain(it);
+      const f = fields.get(it.path);
+      if (f) { f.lit = []; f.color = DIM; f.s = 0; }
+    }
+    const left = V.fade?.get(it.path);
+    if (left !== undefined && it.did) it.s = Math.min(it.s, REST + (1 - REST) * left);
+  }
+}
+
 /**
  * The map's layout for picture PIC.
  * O: { width: the room for the map (design px), root: the folder shown ("" the space's folder; nav.js), nest:
  *      how many levels of folders below it are boxes (deeper ones are folded: fields of dots; no limit when
- *      left out), stripW: the width of the strip "elsewhere" (shown while ROOT isn't ""), now: ms }
+ *      left out), stripW: the width of the strip "elsewhere" (shown while ROOT isn't ""), now: ms,
+ *      visible: the visible set (view.js visibleSet; null or left out: everything) }
  * A ROOT that isn't a folder of the picture lays out the space's folder, with `missing` set.
  */
 export function layout(pic, o = {}) {
+  // (The visible set, view.js: packed, only its boxes are laid out; fixed, all are, and only its own drawn.)
+  const V = o.visible ?? null;
+  // (The boxes V draws, and the folders on their way: a box it doesn't draw keeps its place but isn't made.)
+  const keep = V?.boxes ?? null, ups = keep ? upsOf(keep) : null;
+  const drawsBox = (kind, path) => !keep || ups.has(path) || (kind !== "card" && keep.has(path));
+  if (V?.packed) pic = packedPic(pic, V, ups);
   // (The folders the layout folds: the box budget's and the folder budget's.)
   const now = o.now ?? pic.at ?? 0, folded = new Set(), byId = new Map((pic.procs ?? []).map(p => [p.id, p]));
   const nest = Number.isFinite(o.nest) && o.nest >= 1 ? o.nest : Infinity;
@@ -239,7 +286,8 @@ export function layout(pic, o = {}) {
   // outside boxes among themselves (DESIGN.md §3).
   const all = pic.files ?? [];
   // (A loop, not Math.max(...list): Herdr's engine refuses a call with over 65,535 arguments.)
-  const topOf = (list, keep) => { let t = 0; for (const f of list) if (keep(f)) t = Math.max(t, f.score ?? 0); return t; };
+  // (Only against the boxes drawn: the visible set's, view.js.)
+  const topOf = (list, keep) => { let t = 0; for (const f of list) if (keep(f) && (!V?.boxes || V.boxes.has(f.path))) t = Math.max(t, f.score ?? 0); return t; };
   const topFile = topOf(all, f => !f.folder), topDir = topOf(all, f => f.folder), topOut = topOf(pic.outside ?? [], () => true);
 
   const isFolded = n => Boolean(n.entry?.folded) || folded.has(n.path) || nested(n);
@@ -316,6 +364,7 @@ export function layout(pic, o = {}) {
   // (Each box the color of the process that touched it last: `by`, look.js touchColor.)
   const item = (o) => { o.by = lastBy(o.entry, byId); L.byPath.set(o.path, o); L.order.push(o); return o; };
   function placeFile(f, x, y, depth) {
+    if (!drawsBox("file", f.path)) return;
     const s = f.did ? bright(now - (f.last ?? 0)) : 0;
     const it = item({ kind: "file", id: `file:${f.path}`, path: f.path, name: baseName(f.path), x, y, w: TW, h: TH, entry: f,
       did: f.did ?? null, s, hot: Boolean(f.did) && now - (f.last ?? 0) < 1000, bar: share(f.score ?? 0, topFile), gone: f.gone ?? null,
@@ -362,6 +411,8 @@ export function layout(pic, o = {}) {
     if (depth === 0) {
       L.frame = { x, y, w: m.w, h: m.h, title: L.root ? `${pic.space?.folder ?? ""}/${L.root}` : pic.space?.folder ?? "" };
     } else {
+      // (A folder's box V doesn't draw: nothing under it is drawn either.)
+      if (!drawsBox(m.folded ? "folded" : "card", n.path)) return;
       const e = m.folded ? m.e : (n.entry ?? { path: n.path, folder: true });
       const did = e.did ?? null, s = did ? bright(now - (e.last ?? 0)) : 0;
       const it = item({ kind: m.folded ? "folded" : "card", id: `dir:${n.path}`, path: n.path, name: baseName(n.path), x, y, w: m.w, h: m.h,
@@ -380,17 +431,19 @@ export function layout(pic, o = {}) {
         y: y + m.filesAt + Math.floor(i / m.cols) * (TH + VG), w: TW, h: TH, what: L.root ? `files in ${L.root}/ itself` : "files in the project's own folder" });
     }
   }
-  const frame = measure(root, room, 0);
-  place({ ...frame, depth: 0 }, 0, 0);
+  const frame = measure(root, Math.max(CARD_MIN + 2 * FRAME_IN, room - GUT), 0);
+  // (Left of the frame and the band, the strip where idle agents and shells rest: comets.js GUT.)
+  place({ ...frame, depth: 0 }, GUT, 0);
 
   // ---- outside: a dashed band under the frame, its boxes in rows.
   const bw = frame.w, inner = bw - 2 * FRAME_IN, ow = Math.min(OTW, inner), ocols = fitCols(inner, ow);
   const every = pic.outside ?? [], outs = every.length > OUT_MAX ? every.slice(0, OUT_MAX - 1) : every;
   const orows = Math.ceil((outs.length + (outs.length < every.length ? 1 : 0)) / ocols);
   const by = frame.h + BAND_GAP, bh = orows ? BAND_TITLE + gridH(orows) + BAND_BOTTOM : BAND_TITLE + BAND_BOTTOM / 2;
-  L.band = { x: 0, y: by, w: bw, h: bh, hidden: pic.hidden_reads ?? 0 };
+  L.band = { x: GUT, y: by, w: bw, h: bh, hidden: pic.hidden_reads ?? 0 };
   outs.forEach((f, i) => {
-    const x = FRAME_IN + (i % ocols) * (ow + HG), y = by + BAND_TITLE + Math.floor(i / ocols) * (OTH + VG);
+    if (!drawsBox("out", f.path)) return;
+    const x = GUT + FRAME_IN + (i % ocols) * (ow + HG), y = by + BAND_TITLE + Math.floor(i / ocols) * (OTH + VG);
     const s = bright(now - (f.last ?? 0));
     const it = item({ kind: "out", id: `out:${f.path}`, path: f.path, name: f.path, x, y, w: ow, h: OTH, entry: f, did: f.did ?? "read", s,
       hot: now - (f.last ?? 0) < 1000, bar: share(f.score ?? 0, topOut), count: f.count ?? null, sensitive: isSensitive(f), gone: f.gone ?? null, depth: 2 });
@@ -398,11 +451,12 @@ export function layout(pic, o = {}) {
   });
   if (outs.length < every.length) {
     const i = outs.length;
-    L.more.push({ id: "more:outside", kind: "more", count: every.length - outs.length, x: FRAME_IN + (i % ocols) * (ow + HG),
+    L.more.push({ id: "more:outside", kind: "more", count: every.length - outs.length, x: GUT + FRAME_IN + (i % ocols) * (ow + HG),
       y: by + BAND_TITLE + Math.floor(i / ocols) * (OTH + VG), w: ow, h: OTH, what: "places outside" });
   }
-  L.w = bw;
+  L.w = GUT + bw;
   L.h = by + bh;
+  keepVisible(L, V);
 
   // ---- circles: at the bottom right of their last file, several on one box side by side.
   // (While a folder is shown, a circle whose last file is elsewhere in the project sits on the strip's box for
@@ -426,9 +480,23 @@ export function layout(pic, o = {}) {
   const alarmed = new Set((pic.alerts ?? []).map(a => a.proc));
   const onBox = new Map(), onElse = new Map();
   const onMap = pr => pr.running || (pr.ended != null && now - pr.ended < KEEP_MS);
+  // Idle agents and terminals' shells rest in the strip left of the frame, level with their last file (comets.js
+  // rests); an agent's own terminal shell gets no comet (the agent stands for it).
+  // (The Try switches, comets.js tries: rest off, idle agents stay on their files; wrappers off, they get comets.)
+  const T = o.tries ?? tries(null);
+  L.tries = T;
+  const resting = [], restOf = T.rest ? rests(pic, now) : new Map(), shells = agentShells(pic.procs), wrapOf = T.wrappers ? new Map() : wrappers(pic);
+  // (The visible set, view.js: the comets it shows and the dim heads where they came from; the rest aren't drawn.)
+  const drawsProc = pr => !V || V.procs.has(pr.id) || V.dim.has(pr.id);
   for (const pr of pic.procs ?? []) {
-    if (!onMap(pr)) continue;
-    const it = where(pr.at);
+    if (!onMap(pr) || shells.has(pr.id) || !drawsProc(pr)) continue;
+    const r = restOf.get(pr.id);
+    if (r?.idle) {
+      const it = where(r.path);
+      if (it && !onStrip(it) && it.kind !== "out") resting.push({ pr, it, y: anchor(it).y });
+      continue;
+    }
+    const it = where(pr.at ?? wrapOf.get(pr.id) ?? null);
     if (!it) continue;
     const boxes = onStrip(it) ? onElse : onBox, list = boxes.get(it) ?? [];
     list.push(pr);
@@ -463,21 +531,29 @@ export function layout(pic, o = {}) {
       spot.set(pr.id, { x, y, it, below: k % 2 === 1, tag: list.length < 3 || Boolean(pr.running) });
     });
   }
+  // (Resting ones one above another where two would meet.)
+  resting.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < resting.length; i++) resting[i].y = Math.max(resting[i].y, resting[i - 1].y + 40 * U);
+  for (const q of resting) spot.set(q.pr.id, { x: GUT / 2, y: q.y, it: q.it, below: false, tag: true, rest: true });
   // Ended ones first (under), then running ones, in the engine's order.
   const shown = (pic.procs ?? []).filter(pr => spot.has(pr.id));
   const order = [...shown.filter(pr => !pr.running), ...shown.filter(pr => pr.running)];
   for (const pr of order) {
     const p = spot.get(pr.id), color = procColor(pr);
     const c = { id: pr.id, pr, x: p.x, y: p.y, on: p.it, color, running: Boolean(pr.running), alert: alarmed.has(pr.id),
-      count: pr.count ?? 1, below: p.below, tag: p.tag };
+      count: pr.count ?? 1, below: p.below, tag: p.tag, rest: Boolean(p.rest) };
+    // (Where a shown comet came from: a dim head, no tail, set here before its trail. Its own files' count: comets.js
+    // lay, from the same visible set.)
+    if (V?.dim.has(pr.id)) c.dim = true;
     // Its name tag, centred on it but kept inside the map.
     c.tagW = Math.min(textW(pr.name, 12 * U) + 16 * U, 160 * U);
     const left = Math.max(2, Math.min(L.w - c.tagW - 2, c.x - c.tagW / 2));
     c.tagDx = left - (c.x - c.tagW / 2);
     L.circles.push(c);
-    if (!pr.outside) trail(c, pr);
+    // (A resting one has no tail: it's touching nothing. A dim one has none either: it only says where one came from.)
+    if (!pr.outside && !c.rest && !c.dim) trail(c, pr);
   }
-  for (const c of stripCircles) if (!c.pr.outside) trail(c, c.pr);
+  for (const c of stripCircles) if (!c.pr.outside && !V?.dim.has(c.id)) trail(c, c.pr);
   // A trail: its points on the map's boxes (layout px), and, while a folder is shown, on the strip's (the strip's
   // own px: STRIP). A step between two map points is drawn in the map (steps, older: solid lines, one path a step);
   // one with an end on the strip is a tie (ties, olderTies), drawn on screen for the view
@@ -493,6 +569,8 @@ export function layout(pic, o = {}) {
     if (!pts.length) return;
     const last = pts[pts.length - 1];
     if (last.it === c.on) { last.x = c.x; last.y = c.y; } else pts.push({ it: c.on, t: now, x: c.x, y: c.y, strip: Boolean(c.strip) });
+    // (The comet's tail goes through the map's points in order, its head last: comets.js.)
+    if (!c.strip) c.pts = pts.filter(q => !q.strip).map(q => ({ x: q.x, y: q.y }));
     const n = pts.length - 1, steps = [], ties = [];
     const dim = c.running ? 1 : 0.45;
     for (let i = 0; i < n; i++) {
@@ -539,5 +617,6 @@ export function layout(pic, o = {}) {
     if (ties.length) L.tied = true;
     if (steps.length || ties.length) L.trails.push({ id: c.id, color: c.color, steps, older, ties, olderTies });
   }
-  return L;
+  // ---- the comets: the folded tree, sizes by generation, tails, launch arcs, names beside heads (comets.js).
+  return lay(L, pic, o.visible ?? null);
 }

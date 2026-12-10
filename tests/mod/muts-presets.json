@@ -1,0 +1,308 @@
+[
+ [
+  "comment only (must survive)",
+  "settings.js",
+  "// Shipped first, then the owner's own, saved by name into ~/.config/comet/presets.json.",
+  "// Shipped first, then the owner's own, saved by their names into ~/.config/comet/presets.json."
+ ],
+ [
+  "P1 Classic's trail not dots",
+  "settings.js",
+  "{ trail_style: \"dots\", places: \"fixed\" }",
+  "{ places: \"fixed\" }"
+ ],
+ [
+  "P2 Calm's boxes not 30 s",
+  "settings.js",
+  "{ box_life_s: 30, grid_motion: false }",
+  "{ grid_motion: false }"
+ ],
+ [
+  "P3 Calm keeps the arcs",
+  "settings.js",
+  "{ box_life_s: 30, grid_motion: false }, [\"arcs\"]),",
+  "{ box_life_s: 30, grid_motion: false }, []),"
+ ],
+ [
+  "P4 Space's dots still",
+  "settings.js",
+  "{ grid_motion: true }),",
+  "{}),"
+ ],
+ [
+  "P5 Classic keeps family dimming",
+  "settings.js",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"lines\"]"
+ ],
+ [
+  "P6 no lines row in Try",
+  "settings.js",
+  "  [\"lines\", \"Lines from the Inspector\",",
+  "  [\"linez\", \"Lines from the Inspector\","
+ ],
+ [
+  "P7 a preset runs every view setting",
+  "settings.js",
+  "for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(",
+  "for (const v of VIEW_ROWS) cmds.push("
+ ],
+ [
+  "P8 comet.settings.at after each command",
+  "settings.js",
+  "if (batch) batch.changed = true; else setShared(SETTINGS_AT, Date.now());",
+  "setShared(SETTINGS_AT, Date.now());"
+ ],
+ [
+  "P9 no comet.settings.at after a preset",
+  "settings.js",
+  "      if (batch.changed) setShared(SETTINGS_AT, Date.now());\n",
+  ""
+ ],
+ [
+  "P10 comet.try written though none changed",
+  "settings.js",
+  "if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY,",
+  "setShared(TRY,"
+ ],
+ [
+  "P11 a preset leaves the Try switches",
+  "settings.js",
+  "if (TRY_KEYS.some(k => (now[k] !== false) !== p.try[k])) setShared(TRY, { ...now, ...p.try }); };",
+  " };"
+ ],
+ [
+  "P12 never custom",
+  "settings.js",
+  "all.find(p => same(p, c)) ?? null;",
+  "all.find(p => same(p, c)) ?? PRESETS[0];"
+ ],
+ [
+  "P13 Try switches not compared",
+  "settings.js",
+  " && TRY_KEYS.every(k => p.try[k] === c.try[k]);",
+  ";"
+ ],
+ [
+  "P14 view settings not compared",
+  "settings.js",
+  "export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && ",
+  "export const same = (p, c) => "
+ ],
+ [
+  "P15 the one picked or saved last not preferred",
+  "settings.js",
+  "return last && same(last, c) ? last : all.find",
+  "return all.find"
+ ],
+ [
+  "P16 the folder not checked",
+  "settings.js",
+  "try { dir = await readTextFile(home() + PRESETS_DIR); }",
+  "try { dir = null; }"
+ ],
+ [
+  "P17 a file where the folder is not said",
+  "settings.js",
+  "  if (typeof dir === \"string\") return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };\n",
+  ""
+ ],
+ [
+  "P18 a folder taken for a problem",
+  "settings.js",
+  "dir = /Not a regular file/.test(hostWords(e)) ? false : { why: hostWords(e) };",
+  "dir = { why: hostWords(e) };"
+ ],
+ [
+  "P19 written as a new file always",
+  "settings.js",
+  "`${JSON.stringify(doc, null, 2)}\\n`, r.text);",
+  "`${JSON.stringify(doc, null, 2)}\\n`, null);"
+ ],
+ [
+  "P20 one of the same name kept",
+  "settings.js",
+  "[...list.filter(e => !named(name)(e)), { name,",
+  "[...list, { name,"
+ ],
+ [
+  "P21 Save over a file left alone",
+  "settings.js",
+  "const canSave = ready && !this.fileProblem;",
+  "const canSave = ready;"
+ ],
+ [
+  "P22 a file that doesn't parse taken for none",
+  "settings.js",
+  "  try { doc = JSON.parse(text.replace(/^\\uFEFF/, \"\")); } catch (_) { return { problem: `~${PRESETS_FILE} doesn't parse, so it's left as it is: mend it or move it away to save presets.` }; }",
+  "  try { doc = JSON.parse(text.replace(/^\\uFEFF/, \"\")); } catch (_) { return { text: null, doc: { presets: [] }, list: [] }; }"
+ ],
+ [
+  "P23 deleted at the first click",
+  "settings.js",
+  "    if (this.deleting !== p.name) { this.deleting = p.name; return; }\n",
+  ""
+ ],
+ [
+  "P24 delete takes them all",
+  "settings.js",
+  "const r = await changePresets(list => list.filter(e => !named(p.name)(e)));",
+  "const r = await changePresets(_list => []);"
+ ],
+ [
+  "P25 keys not the name's while naming",
+  "settings.js",
+  "    if (this.naming !== null) {\n      const k = e.key",
+  "    if (false) {\n      const k = e.key"
+ ],
+ [
+  "P26 backspace doesn't erase",
+  "settings.js",
+  "      else if (k === \"backspace\") this.naming = [...this.naming].slice(0, -1).join(\"\");\n",
+  ""
+ ],
+ [
+  "P27 a shipped name saved",
+  "settings.js",
+  "    if (reserved(name)) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }\n",
+  ""
+ ],
+ [
+  "P28 the row on the Watch page only",
+  "settings.js",
+  "      .child(this.presetsEl())\n",
+  "      .when(s.id === \"watch\", e => e.child(this.presetsEl()))\n"
+ ],
+ [
+  "P29 presets.json not read as the window opens",
+  "settings.js",
+  "    if (!checking()) cx.spawn(async cx => { const r = await readPresets(); this.took(r); cx.notify(); });\n",
+  ""
+ ],
+ [
+  "P30 a Try switch the file doesn't name off",
+  "settings.js",
+  "try: Object.fromEntries(TRY_KEYS.map(k => [k, t[k] !== false])) };",
+  "try: Object.fromEntries(TRY_KEYS.map(k => [k, t[k] === true])) };"
+ ],
+ [
+  "P31 saved ones matched before the shipped",
+  "settings.js",
+  "presets() { return [...PRESETS, ...this.saved]; }",
+  "presets() { return [...this.saved, ...PRESETS]; }"
+ ],
+ [
+  "P32 a changed file not read again",
+  "settings.js",
+  "      if (i < 2 && /changed/.test(hostWords(e))) continue;\n",
+  ""
+ ],
+ [
+  "P33 the saved list not taken after a write",
+  "settings.js",
+  "    else { this.saved = r.list; this.fileProblem = null; }",
+  "    else { this.fileProblem = null; }"
+ ],
+ [
+  "P34 Classic keeps the Inspector's lines",
+  "settings.js",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\"]",
+  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\"]"
+ ],
+ [
+  "P35 Esc's binding never made",
+  "settings.js",
+  "try { cx.bind_keys?.(BINDINGS); }",
+  "try { cx.bind_keys?.([]); }"
+ ],
+ [
+  "P36 Esc bound in Herdr's Overlay context (not deeper)",
+  "settings.js",
+  "action: UNNAME, context: NAME_CONTEXT }];",
+  "action: UNNAME, context: \"Overlay\" }];"
+ ],
+ [
+  "P37 the name's context never declared",
+  "settings.js",
+  ".when(this.naming !== null, el => el.key_context(NAME_CONTEXT))",
+  ".when(false, el => el.key_context(NAME_CONTEXT))"
+ ],
+ [
+  "P38 the action not answered",
+  "settings.js",
+  ".on_action(UNNAME, (_e, cx) => this.unname(cx))",
+  ".on_action(\"comet_settings.other\", (_e, cx) => this.unname(cx))"
+ ],
+ [
+  "P39 Esc while naming closes the window too",
+  "settings.js",
+  "    this.naming = null; this.presetWords = null;\n    cx.notify();",
+  "    this.naming = null; this.presetWords = null;\n    this.close();\n    cx.notify();"
+ ],
+ [
+  "P40 Esc while naming keeps the field",
+  "settings.js",
+  "    this.naming = null; this.presetWords = null;\n    cx.notify();",
+  "    this.presetWords = null;\n    cx.notify();"
+ ],
+ [
+  "P41 the hint line says close while naming",
+  "settings.js",
+  "[\"backspace\", \"erase\"], [\"escape\", \"cancel\"]]",
+  "[\"backspace\", \"erase\"], [\"escape\", \"close\"]]"
+ ],
+ [
+  "P42 [ steps forward",
+  "settings.js",
+  "else if (ch === \"[\" || k === \"[\") this.step(-1, cx);",
+  "else if (ch === \"[\" || k === \"[\") this.step(1, cx);"
+ ],
+ [
+  "P43 ] does nothing",
+  "settings.js",
+  "    else if (ch === \"]\" || k === \"]\") this.step(1, cx);\n",
+  ""
+ ],
+ [
+  "P44 [ ] wrap round at the ends",
+  "settings.js",
+  "Math.max(0, Math.min(all.length - 1, at + d))",
+  "(at + d + all.length) % all.length"
+ ],
+ [
+  "P45 the saved ones not stepped to",
+  "settings.js",
+  "const all = this.presets(), now = this.presetNow();\n    const at",
+  "const all = PRESETS, now = this.presetNow();\n    const at"
+ ],
+ [
+  "P46 custom steps from the ends, not the one picked last",
+  "settings.js",
+  "all.findIndex(p => p.name === this.picked);",
+  "-1;"
+ ],
+ [
+  "P47 custom with none picked: ] the last",
+  "settings.js",
+  "(d > 0 ? 0 : all.length - 1)",
+  "(d > 0 ? all.length - 1 : 0)"
+ ],
+ [
+  "P48 a pill's hint doesn't name [ ]",
+  "settings.js",
+  " \\u00b7 [ ] the one before, after`, \"[ ]\"))",
+  "`, \"\"))"
+ ],
+ [
+  "P49 the hint line doesn't name [ ]",
+  "settings.js",
+  "[\"[ ]\", \"preset\"], ",
+  ""
+ ],
+ [
+  "P50 [ ] not typed into a name",
+  "settings.js",
+  "ch >= \" \" && ch !== \"\\u007f\") {",
+  "ch >= \" \" && ch !== \"\\u007f\" && ch !== \"[\" && ch !== \"]\") {"
+ ]
+]

@@ -138,12 +138,6 @@
   ""
  ],
  [
-  "M23 a pane closed elsewhere keeps its view",
-  "nav.js",
-  "    this.m.canvas?.forget();\n",
-  ""
- ],
- [
   "M24 the canvas sized before the layout",
   "main.js",
   "    if (Math.abs(w - this.mapW) >= 1) {\n      this.mapW = w;",
@@ -188,8 +182,8 @@
  [
   "M31 the canvas's ties over the circles",
   "canvas.js",
-  ".child(part.world);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.light).child(part.circles));",
-  ".child(part.world).child(part.light).child(part.circles);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer);"
+  ".child(part.world);\n      // (Follow: the layer glides to the view's new place.)\n      if (this.glides()) layer = layer.spring(\"left\", FOLLOW_SPRING).spring(\"top\", FOLLOW_SPRING);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
+  ".child(part.world).child(part.light).child(part.circles);\n      // (Follow: the layer glides to the view's new place.)\n      if (this.glides()) layer = layer.spring(\"left\", FOLLOW_SPRING).spring(\"top\", FOLLOW_SPRING);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer);"
  ],
  [
   "M32 a mixed step as a map step",
@@ -200,7 +194,7 @@
  [
   "M33 the strip's circles without trails",
   "layout.js",
-  "  for (const c of stripCircles) if (!c.pr.outside) trail(c, c.pr);\n",
+  "  for (const c of stripCircles) if (!c.pr.outside && !V?.dim.has(c.id)) trail(c, c.pr);\n",
   ""
  ],
  [
@@ -348,12 +342,6 @@
   "right = this.w - CTRL_IN;"
  ],
  [
-  "M60 the controls not moved as the Inspector shows or hides",
-  "main.js",
-  "        this.canvas.redraw({ canvas: true }, cx);\n        this.fixedParts();\n",
-  ""
- ],
- [
   "X1 shown() leaves control characters",
   "words.js",
   "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u001f\\u007f]/g, ch => ch === \"\\u007f\" ? \"\\u2421\" : String.fromCharCode(0x2400 + ch.charCodeAt(0)));",
@@ -366,10 +354,10 @@
   "child(fit(label, 12 * U, Math.max(10, room)))"
  ],
  [
-  "X3 a box's name raw",
+  "X3 a box's name raw (replanted A2a)",
   "draw.js",
-  "name = fit(shown(b.name), NAME, room)",
-  "name = fit(b.name, NAME, room)"
+  ".child(fit(shown(b.name), N.s, N.room));",
+  ".child(fit(b.name, N.s, N.room));"
  ],
  [
   "F1 the new tab's name raw",
@@ -378,16 +366,16 @@
   "name: baseName(path), argv:"
  ],
  [
-  "F2 a fitted view written",
+  "F2 a fitted view written (replanted merge 3)",
   "canvas.js",
-  "    if (this.fitted) { if (this.saved !== null) { this.saved = null; setShared(key, null); } return; }\n",
-  ""
+  "      : this.fitted ? null : { x: round(this.v.x, 100)",
+  "      : false ? null : { x: round(this.v.x, 100)"
  ],
  [
   "F3 Fit keeps the view kept before",
   "canvas.js",
-  "if (this.fitted) { if (this.saved !== null) { this.saved = null; setShared(key, null); } return; }",
-  "if (this.fitted) { return; }"
+  "    const s = v ? JSON.stringify(v) : null;\n    if (s === this.saved) return;",
+  "    if (this.fitted) return;\n    const s = v ? JSON.stringify(v) : null;\n    if (s === this.saved) return;"
  ],
  [
   "F4 the lone pane in the words of one comet didn't put there",
@@ -422,8 +410,8 @@
  [
   "F8b an off-screen pane opens before it looks (the old order)",
   "main.js",
-  "      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (this.closed || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n",
-  "      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (this.closed || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n"
+  "      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n",
+  "      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; await cx.sleep(2000); continue; }\n"
  ],
  [
   "T1 the eye off lets ignored and git folds open",
@@ -482,8 +470,8 @@
  [
   "T12 the eye not kept",
   "nav.js",
-  "nest: this.nest, ...(this.all ? { all: true } : {}) }; }",
-  "nest: this.nest }; }"
+  "nest: this.nest, ...(this.all ? { all: true } : {}), ...(this.m.filters?.place() ?? {}) }; }",
+  "nest: this.nest, ...(this.m.filters?.place() ?? {}) }; }"
  ],
  [
   "T13 the eye not restored",
@@ -524,7 +512,7 @@
  [
   "T19 the eye's spot the canvas's",
   "canvas.js",
-  "const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE;",
+  "const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);",
   "const nw = nestWidths(this.m.nav.nestNow())[n];"
  ],
  [
@@ -536,8 +524,8 @@
  [
   "T21 the eye not redrawn as it changes",
   "main.js",
-  "/${plan}/${this.nav.all}` : \"\";",
-  "/${plan}` : \"\";"
+  "/${plan}/${this.nav.all}/${this.canvas.countShows()}",
+  "/${plan}/${this.canvas.countShows()}"
  ],
  [
   "T22 the eye left out of its room",

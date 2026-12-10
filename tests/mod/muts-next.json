@@ -1,0 +1,88 @@
+[
+ [
+  "comment only (must survive)",
+  "keys.js",
+  "  // (The merge: at 1800 px the hint line holds 17 keys with esc last; i and | give way, as their buttons sit in the top",
+  "  // (The merge: at 1800 px the hint line holds seventeen keys with esc last; i and | give way, as their buttons sit in the top"
+ ],
+ [
+  "X1 W writes no comet.always.at",
+  "main.js",
+  "        setShared(ALWAYS_AT, Date.now());\n",
+  ""
+ ],
+ [
+  "X2 comet.always.at written though comet-core refused",
+  "main.js",
+  "      if (a.ok && a.answer.kind === \"always\") {\n        setShared(ALWAYS_AT, Date.now());\n",
+  "      setShared(ALWAYS_AT, Date.now());\n      if (a.ok && a.answer.kind === \"always\") {\n"
+ ],
+ [
+  "X3 the mark's list leaves the kinds' menu open",
+  "main.js",
+  "    if (this.filters.menu) { this.filters.menu = null; this.refresh({ top: true }, cx); }\n",
+  ""
+ ],
+ [
+  "X4 the kinds' menu leaves the mark's list open",
+  "filter.js",
+  "  openMenu(cx) { this.m.closeMenu(cx); this.menu = { at: 0 };",
+  "  openMenu(cx) { this.menu = { at: 0 };"
+ ],
+ [
+  "X5 the chip's room not kept as a pane's buttons give way",
+  "draw.js",
+  "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap + least;",
+  "    const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + least;"
+ ],
+ [
+  "X6 the hint line lists i again",
+  "keys.js",
+  "{ keys: [\"i\"], does: \"inspector\", bar: null,",
+  "{ keys: [\"i\"], does: \"inspector\", bar: [\"i\", \"inspector\"],"
+ ],
+ [
+  "X7 the hint line lists | again",
+  "keys.js",
+  "{ keys: [\"|\"], does: \"dockMenu\", bar: null,",
+  "{ keys: [\"|\"], does: \"dockMenu\", bar: [\"|\", \"dock\"],"
+ ],
+ [
+  "X8 the filters' settings not taken from the one reader",
+  "main.js",
+  "    this.filters.took(a.answer);\n",
+  ""
+ ],
+ [
+  "X9 a change of what the filters use not laid out again",
+  "main.js",
+  "    if (relay) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }\n",
+  ""
+ ],
+ [
+  "X10 the Try switches not handed to the visible set",
+  "main.js",
+  "tries: T, visible: this.filters.visible(pic, base, T) });",
+  "tries: T, visible: this.filters.visible(pic, base, null) });"
+ ],
+ [
+  "X11 dim not marked before the trail",
+  "layout.js",
+  "    if (V?.dim.has(pr.id)) c.dim = true;\n",
+  ""
+ ],
+ [
+  "X12 the settings read for a copy that asks nothing",
+  "main.js",
+  "    if (!this.asksCore || this.closed) return;\n    const a = await core([\"settings\"], 10000);",
+  "    if (this.closed) return;\n    const a = await core([\"settings\"], 10000);"
+ ],
+ [
+  "X13 the mark chip drawn after the path", "draw.js", "markEl, ...(track ? [trackEl] : []), pathEl(", "...(track ? [trackEl] : []), pathEl("],
+ [
+  "X14 the asksCore flag never set (a copy that follows a mark reads no settings)",
+  "main.js",
+  "    this.looping = true;\n    this.asksCore = true;\n",
+  "    this.looping = true;\n"
+ ]
+]
