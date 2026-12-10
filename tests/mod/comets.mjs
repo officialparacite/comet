@@ -22,9 +22,11 @@ for (let i = 1; i < t.bands.length; i++) assert(t.bands[i].o < t.bands[i - 1].o,
 const far = C.widthAt(800, 20), near = C.widthAt(0, 20);
 assert(near === 20 && far < 2 && far >= C.W_OLD, `thin far from the head: ${far}`);
 assert(t.dense[t.dense.length - 1].x === 900 && t.dense[t.dense.length - 1].y === 40, "the curve ends at the head");
-// Neighbouring bands share an edge: the last two points of one band's left side are the next one's first.
-const a = t.bands[0].poly, b = t.bands[1].poly, n0 = a.length / 2, n1 = b.length / 2;
-assert.deepEqual(a[0], b[n1 - 1], "bands meet exactly (no seam, no overlap)");
+// Neighbouring bands share an edge: the last two points of one band's left side are the next one's first. (A band's
+// points are kept flat, x and y in turn: one object a band, R15b.)
+const a = t.bands[0].poly, b = t.bands[1].poly, pt = (f, i) => [f[2 * i], f[2 * i + 1]], n1 = b.length / 4;
+assert(t.bands.every(x => x.poly instanceof Float64Array && x.poly.length >= 8 && x.poly.length % 4 === 0), "a band's points kept flat, both sides alike");
+assert.deepEqual(pt(a, 0), pt(b, n1 - 1), "bands meet exactly (no seam, no overlap)");
 pass("tails: centripetal Catmull-Rom through the files, banded brightness falling with distance from the head, width too, bands meeting exactly");
 
 // Catmull-Rom (centripetal): through every point, no loop where the path turns back.

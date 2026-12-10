@@ -11,6 +11,8 @@
 import { PALETTE, GRAY, DIM, KEEP_MS } from "./look.js";
 import { rests, agentShells, wrappers, tries } from "./comets.js";
 
+// (LAG) How many programs' names keep the hue their circle had last.
+export const NAMES_KEPT = 256;
 export class Hues {
   constructor(palette = PALETTE) {
     this.palette = palette;
@@ -52,7 +54,10 @@ export class Hues {
         // (The ones gone with this hue can't show it any more: it's this circle's now.)
         for (const [id, x] of this.last) if (x === h) this.last.delete(id);
       }
+      // (LAG: the newest NAMES_KEPT names, so a long session's one-off names (a build's scripts, test binaries) don't pile up.)
+      this.byName.delete(pr.name);
       this.byName.set(pr.name, h);
+      if (this.byName.size > NAMES_KEPT) this.byName.delete(this.byName.keys().next().value);
     }
     // Every process's color now: a circle's its hue; one gone the hue it had while no other circle has taken it
     // (its boxes keep its color as they fade), else none.

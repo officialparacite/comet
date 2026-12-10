@@ -43,13 +43,14 @@ node --input-type=module -e '
   }
   writeFileSync("'"$work"'/pics-all.json", JSON.stringify(pics));
 '
-# Each case's engine holds only its own picture, as the monitor does: with all of them in memory a collection could
+# Each case's engine holds only its own picture, as text (probe.js parses it; R15b: a module-level object of it was
+# 2,426 more objects for a collection to walk), as the monitor does: with all of them in memory a collection could
 # land in the timed build (the merge's "+2.5 ms" in n500:1 and n45:1 was that: with one picture each, A1's tree and
 # the merged one measured the same, 8.8-9.9 ms; A2a notes, Dec 10 2026).
 pics_for() { node --input-type=module -e '
   import { readFileSync, writeFileSync } from "node:fs";
   const all = JSON.parse(readFileSync("'"$work"'/pics-all.json", "utf8")), name = process.argv[1] === "inside" ? "busiest" : process.argv[1];
-  writeFileSync("'"$work"'/pics.js", "export const PICS = " + JSON.stringify(name in all ? { [name]: all[name] } : {}) + ";\n");
+  writeFileSync("'"$work"'/pics.js", "export const TEXT = " + JSON.stringify(name in all ? JSON.stringify(all[name]) : "") + ";\n");
 ' "$1"; }
 for c in ${COMET_PROBE_CASES:-grid busiest:fit busiest:names busiest:1 big:fit big:names big:1 f2000:fit f2000:names f2000:names:view f2000:1}; do
   printf 'export const CASE = "%s", N = 5, WIN_W = %s, WIN_H = %s;\n' "$c" "${win%x*}" "${win#*x}" > "$work/case.js"

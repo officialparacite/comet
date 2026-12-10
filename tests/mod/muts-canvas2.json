@@ -38,14 +38,14 @@
  [
   "A6 a file's name past its box",
   "draw.js",
-  "    if (fits(text, s, room)) files.push(",
-  "    files.push("
+  "w: inside ? Math.min(room, tw) : Math.min(tw, L.w * z - nx)",
+  "w: inside ? tw : Math.min(tw, L.w * z - nx)"
  ],
  [
   "A7 titles cover files' names",
   "draw.js",
-  "    if (S.put({ x, y, w: Math.min(room, textW(text, s)), h: s * 1.25 })) out.titles.set(c.id, { s, x, y, room });",
-  "    out.titles.set(c.id, { s, x, y, room });"
+  "    const w = S.widest({ x, y, w: room >= least - 1e-9 ? Math.min(room, tw) : Math.min(tw, L.w * z - x), h: s * 1.25 }, least);",
+  "    const w = spots().widest({ x, y, w: room >= least - 1e-9 ? Math.min(room, tw) : Math.min(tw, L.w * z - x), h: s * 1.25 }, least);"
  ],
  [
   "A8 no pill for comets far out",
@@ -92,14 +92,14 @@
  [
   "G2 rows of partial dots",
   "canvas.js",
-  "path.move_to(x - d / 2, y).line_to(x - d / 2 + Math.max(1, Math.ceil((w + d - x + d / 2) / step)) * step, y);",
-  "path.move_to(x - d / 2, y).line_to(w + d, y);"
+  "b.move_to(x0 - d / 2, y).line_to(x0 - d / 2 + Math.max(1, Math.ceil((w + p + d - x0 + d / 2) / step)) * step, y);",
+  "b.move_to(x0 - d / 2, y).line_to(w + d, y);"
  ],
  [
   "G3 the grid short of the right edge",
   "canvas.js",
-  "Math.max(1, Math.ceil((w + d - x + d / 2) / step)) * step",
-  "Math.max(1, Math.floor((w - x) / step) - 1) * step"
+  "Math.max(1, Math.ceil((w + p + d - x0 + d / 2) / step)) * step",
+  "Math.max(1, Math.floor((w - x0) / step) - 1) * step"
  ],
  [
   "M2 the twinkle on off screen",
@@ -122,8 +122,8 @@
  [
   "M5 the quarters on the same rows",
   "canvas.js",
-  "for (let y = y0 + (g >> 1) * p; y <= h + d / 2; y += 2 * p, rows++)",
-  "for (let y = y0; y <= h + d / 2; y += 2 * p, rows++)"
+  "for (let y = g < 0 ? 0 : (g >> 1) * p; y <= h + p + d / 2; y += step, rows++)",
+  "for (let y = 0; y <= h + p + d / 2; y += step, rows++)"
  ],
  [
   "M6 no step",

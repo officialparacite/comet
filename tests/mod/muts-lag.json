@@ -1,0 +1,128 @@
+[
+ [
+  "comment only (must survive)",
+  "canvas.js",
+  "  // (LAG: a move applied at most once a frame, the latest: pace.)",
+  "  // (LAG: a move applied at most once a frame, the newest: pace.)"
+ ],
+ [
+  "L1 every drag, wheel or pointer step applied at once (no pacing)",
+  "canvas.js",
+  "  pace(cx) {\n    if (!this.drawWait || !cx?.timer) { this.flush(cx); return; }",
+  "  pace(cx) {\n    if (true) { this.flush(cx); return; }"
+ ],
+ [
+  "L2 the canvas's draw never applies the step kept meanwhile (only FRAME_MS later)",
+  "canvas.js",
+  "    if ((this.ahead || this.ptrAhead !== undefined) && !this.soon && cx?.timer) {",
+  "    if (false && (this.ahead || this.ptrAhead !== undefined) && !this.soon && cx?.timer) {"
+ ],
+ [
+  "L3 the grid's paths built at every draw (not kept)",
+  "canvas.js",
+  "  let path = GRID_PATHS.get(key);\n  if (path !== undefined) return path;\n",
+  "  let path = GRID_PATHS.get(key);\n"
+ ],
+ [
+  "L4 the darker edges' paths built at every draw",
+  "canvas.js",
+  "let p = EDGES.paths.get(k); if (!p) {",
+  "let p = EDGES.paths.get(k); if (true) {"
+ ],
+ [
+  "L5 the grid's kept paths unbounded",
+  "canvas.js",
+  "  if (GRID_PATHS.size >= GRID_KEPT) GRID_PATHS.delete(GRID_PATHS.keys().next().value);\n",
+  ""
+ ],
+ [
+  "L6 the grid's element at the canvas's corner, not at its first dot",
+  "canvas.js",
+  "    return (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(x0).top(y0).w(w).h(h);",
+  "    return (path ? window.paint_path(path, GRID_COLOR) : div()).absolute().left(0).top(0).w(w).h(h);"
+ ],
+ [
+  "L7 a picture taken during a drag, a wheel or a pinch",
+  "main.js",
+  "    if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {",
+  "    if (false) {"
+ ],
+ [
+  "L8 the drag's end leaves the held picture to the timer",
+  "canvas.js",
+  "    if (moved) { this.rehit(cx); this.settle(cx); this.m.gestureOver?.(cx); }",
+  "    if (moved) { this.rehit(cx); this.settle(cx); }"
+ ],
+ [
+  "L9 a wheel step holds no picture (busy() the drag alone)",
+  "canvas.js",
+  "  busy() { return this.dragging() || Date.now() - this.stepAt < HOLD_MS; }",
+  "  busy() { return this.dragging(); }"
+ ],
+ [
+  "L10 the held picture taken by the timer while the gesture goes on",
+  "main.js",
+  "    if (this.canvas.busy()) { this.holdOn(cx); return; }\n    this.held = null;\n",
+  "    this.held = null;\n"
+ ],
+ [
+  "L11 the fades' relayout during a gesture",
+  "main.js",
+  "      if (this.canvas.busy()) { this.keepFading(cx); return; }\n",
+  ""
+ ],
+ [
+  "L12 paint's mixes rounded down (not as look.js mix())",
+  "draw.js",
+  "  return \"#\" + hex2(Math.round(p[0] + (q[0] - p[0]) * t))",
+  "  return \"#\" + hex2(Math.floor(p[0] + (q[0] - p[0]) * t))"
+ ],
+ [
+  "L13 paint's parsed colors unbounded",
+  "draw.js",
+  "if (RGB.size >= RGB_KEPT) RGB.clear(); ",
+  ""
+ ],
+ [
+  "L14 the hues' programs' names unbounded",
+  "hues.js",
+  "      if (this.byName.size > NAMES_KEPT) this.byName.delete(this.byName.keys().next().value);\n",
+  ""
+ ],
+ [
+  "L15 each pointer move applied at once",
+  "canvas.js",
+  "  over(e, cx) { this.ptrAhead = this.local(e); this.pace(cx); }",
+  "  over(e, cx) { this.ptr = this.local(e); this.rehit(cx); }"
+ ],
+ [
+  "L17 a picture with a new alert waits during a gesture too",
+  "main.js",
+  "this.canvas.busy() && !newAlert(this.pic, pic)) {",
+  "this.canvas.busy()) {"
+ ],
+ [
+  "L18 every picture with an alert taken during a gesture (none told new)",
+  "main.js",
+  "  if (!list.length) return false;\n  const had",
+  "  return list.length > 0;\n  const had"
+ ],
+ [
+  "L19 the Inspector's lines drawn during a drag",
+  "main.js",
+  "    if (this.canvas.dragging()) return div().id(\"insp-lines-none\")",
+  "    if (false) return div().id(\"insp-lines-none\")"
+ ],
+ [
+  "L20 the lines drawn again at every step of a drag (to hide them)",
+  "canvas.js",
+  "|| what.comets) && !this.dragging()) && this.m.linesDrawn)",
+  "|| what.comets)) && this.m.linesDrawn)"
+ ],
+ [
+  "L21 the lines not hidden as a drag starts (drawn as before it until its end)",
+  "canvas.js",
+  "this.redraw({ canvas: true, lines: true }, cx); this.flush(cx); return; }",
+  "this.redraw({ canvas: true }, cx); this.flush(cx); return; }"
+ ]
+]

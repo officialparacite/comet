@@ -1,0 +1,80 @@
+[
+ [
+  "comment only (must survive)",
+  "draw.js",
+  " * under the pointer or the picked one) bright, the rest dim. A dim head has neither. */",
+  " * under the pointer or the picked one) bright, the rest dimmed. A dim head has neither. */"
+ ],
+ [
+  "R1 the tails' paths built at every draw (the band cache removed, as before R15)",
+  "draw.js",
+  "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) {\n        const o = was?.[k], om = o && BAND_PATHS.get(o);\n        if (om && om.z === z && om.thick === thick && samePoints(o.poly, b.poly)) m = om;\n        else {\n          // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them.)\n          const xy = b.poly, n = xy.length >> 1, q = new Array(n);\n          if (!thick || b.wmin * z >= THICK_MIN) for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n          // (U1) Thick tails: never thinner than THICK_MIN px on screen. A band's ring runs up its left side and back\n          // down its right, so point I faces point N-1-I across the tail: a pair closer than that moves apart about\n          // its middle (paired in the same pass: a root only for a pair that moves).\n          else for (let i = 0, j = n - 1; i <= j; i++, j--) {\n            const ax = xy[2 * i] * z, ay = xy[2 * i + 1] * z, bx = xy[2 * j] * z, by = xy[2 * j + 1] * z, dx = ax - bx, dy = ay - by, d2 = dx * dx + dy * dy;\n            if (i === j || d2 >= MIN2 || d2 < 1e-18) { q[i] = [ax, ay]; q[j] = [bx, by]; continue; }\n            const mx = (ax + bx) / 2, my = (ay + by) / 2, f = THICK_MIN / 2 / Math.sqrt(d2);\n            q[i] = [mx + dx * f, my + dy * f]; q[j] = [mx - dx * f, my - dy * f];\n          }\n          m = { z, thick, p: PathBuilder.fill().add_polygon(q, true).build() };\n        }\n        BAND_PATHS.set(b, m);\n      }",
+  "      const xy = b.poly, n = xy.length >> 1, q = new Array(n);\n      for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z];\n      const m = { z, p: PathBuilder.fill().add_polygon(q, true).build() };"
+ ],
+ [
+  "R2 a band's kept path drawn at any zoom (the zoom not compared)",
+  "draw.js",
+  "      if (!m || m.z !== z) {\n",
+  "      if (!m) {\n"
+ ],
+ [
+  "R3 a band's points kept as [x, y] pairs again (the flat arrays undone in the layout)",
+  "comets.js",
+  "    for (let i = 0; i < q.length; i++) { f[2 * i] = q[i][0]; f[2 * i + 1] = q[i][1]; }\n    b.poly = f;",
+  "    b.poly = q;"
+ ],
+ [
+  "R4 a band's points kept flat in a plain array (not a Float64Array)",
+  "comets.js",
+  "f = new Float64Array(2 * q.length);",
+  "f = new Array(2 * q.length).fill(0);"
+ ],
+ [
+  "R5 (R15c) a new picture's bands never take the paths drawn before (the comets' kept tails not looked at)",
+  "draw.js",
+  "    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands;",
+  "    const before = TAILS.get(c.id), was = undefined, bands = c.tail.bands;"
+ ],
+ [
+  "R6 (R15c) a band takes the path drawn before at its place without its points compared (a moved comet drawn where it was)",
+  "draw.js",
+  "        if (om && om.z === z && om.thick === thick && samePoints(o.poly, b.poly)) m = om;",
+  "        if (om && om.z === z && om.thick === thick) m = om;"
+ ],
+ [
+  "R7 (R15c) a band takes the path drawn before at another zoom (the old band's zoom not compared)",
+  "draw.js",
+  "        if (om && om.z === z && om.thick === thick && samePoints(o.poly, b.poly)) m = om;",
+  "        if (om && om.thick === thick && samePoints(o.poly, b.poly)) m = om;"
+ ],
+ [
+  "R8 (R15c) a comet that's gone kept (the kept tails never dropped)",
+  "draw.js",
+  "  if (L !== TAILS_L) { TAILS_L = L; const ids = new Set(L.circles.map(c => c.id)); for (const id of TAILS.keys()) if (!ids.has(id)) TAILS.delete(id); }\n",
+  ""
+ ],
+ [
+  "R9 (R15c) the tail drawn not kept for the next picture",
+  "draw.js",
+  "    TAILS.set(c.id, c.tail);\n",
+  ""
+ ],
+ [
+  "R10 (R15c) the files' names measured narrower than textW (0.5 a letter)",
+  "draw.js",
+  "    const tw = letters(x.name) * s * 0.6, least = Math.min(tw, FIT_CHARS * s * 0.6), inside = !low3 && room >= least - 1e-9;",
+  "    const tw = letters(x.name) * s * 0.5, least = Math.min(tw, FIT_CHARS * s * 0.6), inside = !low3 && room >= least - 1e-9;"
+ ],
+ [
+  "R11 (R15c) the folders' titles measured at 100% size, not the zoom's",
+  "draw.js",
+  "    const tw = letters(c.name) * s * 0.6, least = Math.min(tw, FIT_CHARS * s * 0.6), y = nameTop(c.y, 12 * U, TITLE, s, V);",
+  "    const tw = letters(c.name) * NAME * 0.6, least = Math.min(tw, FIT_CHARS * s * 0.6), y = nameTop(c.y, 12 * U, TITLE, s, V);"
+ ],
+ [
+  "R12 (R15c) a name's letters counted in UTF-16 units (not as drawn: shown()'s letters)",
+  "draw.js",
+  "n = [...shown(name)].length;",
+  "n = String(name ?? \"\").length;"
+ ]
+]
