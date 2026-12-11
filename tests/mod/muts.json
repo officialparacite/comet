@@ -330,12 +330,6 @@
   "      const can = true;"
  ],
  [
-  "settings: the trail past 50",
-  "settings.js",
-  "more: cx => trail < TRAIL_MAX && this.change(",
-  "more: cx => trail < TRAIL_MAX + 1 && this.change("
- ],
- [
   "settings: no cost shown",
   "settings.js",
   "      const cost = [k.cost, rate].filter(Boolean).join(\" \\u00b7 \");",

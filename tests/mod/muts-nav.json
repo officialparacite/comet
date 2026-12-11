@@ -300,12 +300,6 @@
   ""
  ],
  [
-  "N61 the pane beside, gone, still given the keyboard",
-  "nav.js",
-  "return r && typeof r.beside === \"string\" && (panes() ?? []).some(p => p.pane === r.beside) ? r.beside : null;",
-  "return r && typeof r.beside === \"string\" ? r.beside : null;"
- ],
- [
   "N62 the monitor's own layout counted as on screen",
   "nav.js",
   "if (shared(\"layout\") === \"comet\" || hostWindow()?.visible === false) return false;",

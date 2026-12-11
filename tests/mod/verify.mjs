@@ -4376,6 +4376,15 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert(drawn.includes("top-path-more") && !drawn.includes("top-path:app"), `at 900 px the path folds app into …: ${drawn}`);
   assert(!m.hovers.some(h => h.el === "top-path:app") && !text(w.byId("hint-text")).startsWith("app/"), "the part folded into … lets go of its words");
   noErrors(w);
+  // ((MS) A pane narrower than TABS_MIN has no tabs: there the mark chip still carries the space's name, the picture's
+  // (FTop moved this check to the layout's tab, which left the chip's name unchecked).)
+  const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
+    { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w2 = await world({ spaces: [riftSpace({ id: D.space.id, name: "web", folder: "/Users/owner/web" })], pics: [D], props: { space: D.space.id, dock: "tok1" }, panes,
+    focused: { ...FOCUS, space: D.space.id }, claim: false, size: [600, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: D.space.id, beside: "p1" } } } });
+  await w2.frame(); await w2.frame();
+  assert(!w2.ids(x => x.startsWith("top-tab:")).length && text(w2.byId("top-chip")).startsWith("web-renamed"), `a 600 px pane: no tabs, the picture's name on the chip (${text(w2.byId("top-chip"))})`);
+  noErrors(w2);
 }
 {
   // A pane off screen: no fades ticking (its parts aren't redrawn while its tab isn't shown).
@@ -4831,12 +4840,13 @@ const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: 
 {
   // A pane's path keeps clear of the middle of its top bar (Herdr's grip for moving panes): at 800 px the path to
   // app/ui/forms/deeper (about 350 px) folds into … though the bar has about 400 px for it (B1: 800, not 700, as the
-  // mark chip and two buttons now take some of the bar).
+  // mark chip and two buttons now take some of the bar). ((MS) FTop: 1,000 px, as a pane 720 px or wider shows the tabs,
+  // which at 800 px left the path too little room to show whole with or without the grip's rule.)
   const D = deep(), SP = D.space.id, LONG = "app/ui/forms/deeper";
   const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
     { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const w = await world({ spaces: [riftSpace({ id: SP, name: "web", folder: "/Users/owner/web" })], pics: [D], props: { space: SP, dock: "tok1" }, panes,
-    focused: { ...FOCUS, space: SP }, claim: false, size: [800, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: SP, beside: "p1" } } } });
+    focused: { ...FOCUS, space: SP }, claim: false, size: [1000, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: SP, beside: "p1" } } } });
   const m = w.monitor();
   S.call(w.root, "event", cx => m.nav.go(LONG, null, cx));
   await w.frame();
@@ -11682,6 +11692,40 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   noErrors(w);
   pass("(N1) the nodes' borders: every file's, outside box's, folder's and folded folder's border 2.5 px at 100% (a sensitive one's 3), thinned with the zoom never under 1.5 px, growing with it zoomed in; far out plain tiles, the picked one outlined 1.5 px; the light's outline as wide as the box's; the strip's boxes too, their words where they were");
 }
+// ---- (MS) the meters the layout gives itself (not ticks left): each a share of its kind's busiest, on a log scale ----
+{
+  // The strip's boxes (layout.js stripOf, share): with src shown, target (900) full, Cargo.toml (2) log(3) / log(901)
+  // of its meter, drawn so.
+  const w = await world({ pics: [FAM], claim: true }), m = w.monitor();
+  S.call(w.root, "event", cx => m.nav.go("src", null, cx));
+  await w.frame(); await w.frame();
+  const items = m.L.strip?.items ?? [], top = Math.max(...items.map(x => x.entry?.score ?? 0));
+  assert(items.length >= 2 && items.some(x => (x.entry?.score ?? 0) > 0 && x.entry.score < top), `the strip holds boxes of other scores (${items.map(x => x.path)})`);
+  for (const x of items) {
+    const want = Math.log1p(x.entry?.score ?? 0) / Math.log1p(top), id = w.ids(y => y.startsWith(`strip-meter:${x.id}~`))[0];
+    assert(near(x.bar, want, 1e-9) && id && near(opv(w.byId(id), "w"), (x.w - 20 * U) * want, 1e-6), `the strip's ${x.path}: its meter ${x.bar} of the busiest's, log(1 + ${x.entry?.score}) / log(1 + ${top}) = ${want}`);
+  }
+  noErrors(w);
+  // An unlit sensitive box in the whole space (Dead boxes gray; a search for nvim leaves rustc's src/c.rs and git's
+  // ~/.gitconfig unlit, both made sensitive here): drawn plain but red, with a red meter, its share of the touches (the
+  // filters light none of them, so no ticks): a project file's against the busiest file (src/a.rs, 12), an outside
+  // one's against the busiest outside box drawn ($TMPDIR/rustdoctest, 86).
+  const P = JSON.parse(JSON.stringify(FAM));
+  P.files.find(e => e.path === "src/c.rs").sensitive = true;
+  P.outside.find(e => e.path === "~/.gitconfig").sensitive = true;
+  const w2 = await world({ pics: [P], claim: true }), m2 = w2.monitor();
+  S.call(w2.root, "event", cx => { m2.filters.find = "nvim"; m2.filters.good = "nvim"; m2.filters.changed(null, cx); });
+  await w2.frame(); await w2.frame();
+  const L2 = m2.L, score = p => [...P.files, ...P.outside].find(e => e.path === p)?.score ?? 0;
+  const topFile = Math.max(...L2.boxes.map(b => score(b.path))), topOut = Math.max(...L2.oboxes.map(b => score(b.path)));
+  assert(m2.filters.whole && topFile === 12 && topOut === 86 && Math.max(...L2.cards.map(c => score(c.path))) === 900, `(the busiest file 12, outside box 86 and folder 900: ${topFile}, ${topOut})`);
+  for (const [p, top] of [["src/c.rs", topFile], ["~/.gitconfig", topOut]]) {
+    const b = [...L2.boxes, ...L2.oboxes].find(x => x.path === p), want = Math.log1p(score(p)) / Math.log1p(top);
+    assert(b && b.unlit && b.sensitive && near(b.bar, want, 1e-9) && w2.ids(x => x.startsWith(`meter:${b.id}~`)).length === 1, `${p}: unlit, red, its meter log(1 + ${score(p)}) / log(1 + ${top}) = ${want} (${b?.bar})`);
+  }
+  noErrors(w2);
+  pass("(MS) the meters the layout gives itself: the strip's boxes, each its share of the strip's busiest on a log scale; an unlit sensitive box in the whole space keeps a red meter, its share of the busiest file's touches (outside: the busiest outside box's)");
+}
 {
   const w = await world({ pics: [FAM], claim: true });
   const m = w.monitor(), L = m.L, D = w.mod.draw, look = w.mod.look;
@@ -12835,6 +12879,10 @@ const fp1Lines = (w, what) => {
     if (!w.byId("look-menu")) await w.click("top-look");
     assert(w.byId("look-row:see-nodes") && w.byId("look-row:see-panels"), "both rows drawn");
     assert.equal(text(w.byId("look-value:see-nodes")), "40%", "nodes 40% (Space)");
+    // ((MS) Every value Space's, its see-throughs too: Space lit in the Look menu as in the window (CUR: lookCurrent hands
+    // sameIn the see-throughs as drawn).)
+    const litNow = id => w.byId(id)?.ops.some(o => o[0] === "font_weight" && o[1] === 700);
+    assert(litNow("look-preset:Space") && !litNow("look-preset-custom"), "the Look menu: Space lit at Space's values");
     const n0 = w.h.sharedWrites.length;
     await w.click("look-more:see-panels");
     assert.deepEqual(w.h.sharedWrites.slice(n0), [["comet.see.panels", 0.4]], "more: one write");
@@ -13352,6 +13400,10 @@ const ux1Ports = (w, what) => {
   S.setShared("comet.dead", "gray");
   await w.frame(); await W.draw();
   assert.deepEqual(W.lit(), ["settings-preset-custom"], "gray: custom (every preset is go)");
+  // ((MS) Tree mode's presets too (CUR's sameIn, which asks same() only for the boxes).)
+  S.setShared("comet.map", "tree"); await w.frame(); await w.frame(16); await W.draw();
+  assert.deepEqual(W.lit(), ["settings-preset-custom"], "gray in tree mode: custom too");
+  S.setShared("comet.map", "boxes"); await w.frame(); await w.frame(16); await W.draw();
   await w.click("top-look");
   assert(opv(w.byId("look-preset-custom"), "bg") === Lk.alpha(Lk.FG, 0.14) && opv(w.byId("look-preset:Default"), "bg") !== Lk.alpha(Lk.FG, 0.14), "the Look menu's presets: custom");
   n0 = writes();
@@ -13536,6 +13588,12 @@ const igWrites = w => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout")
   let chip = w.byId("insp-chip"), c = m.chipNow();
   assert(chip && c && c.ox === 1 && near(c.x, cv.w - Pn.CHIP_W - Pn.CHIP_IN, 1e-6) && near(opv(chip, "left") + P.x, c.x, 1e-6) && text(chip).includes("Inspector") && text(chip).includes("\u2192"), `the chip at the right edge pointing to it (${JSON.stringify(c)})`);
   assert(cv.covered({ x: c.x + 4, y: c.y + 4 }), "the canvas leaves the chip's presses to it");
+  // ((MS) TR1: Panels see-through shows through its fill as through the Inspector's (the fold tab's fill before IG1).)
+  const Lk = w.mod.look;
+  S.setShared("comet.see.panels", 0.3); await w.frame(); await w.frame(16);
+  assert.equal(opv(w.byId("insp-chip"), "bg"), Lk.see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.3), "the chip's fill at Panels see-through 30%");
+  S.setShared("comet.see.panels", 0); await w.frame(); await w.frame(16);
+  assert.equal(opv(w.byId("insp-chip"), "bg"), Lk.alpha(Lk.FRAME_BG, 0.92), "and solid at 0%");
   await w.hover("insp-chip");
   assert(text(w.byId("hint-text")).startsWith("The Inspector is off screen") && text(w.byId("comet-hint")).includes("bring it into view"), text(w.byId("comet-hint")));
   await w.hover("insp-chip", false);

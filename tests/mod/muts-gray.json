@@ -26,7 +26,7 @@
  ["G24 the Look menu's presets ignore Dead boxes", "main.js", "dead: deadOf(shared(DEAD)),\n      fade: fadeOf(shared(FADE_KEY)), see: { nodes: this.see.nodes", "\n      fade: fadeOf(shared(FADE_KEY)), see: { nodes: this.see.nodes"],
  ["G25 no row in Settings › Map", "settings.js", ": r.id === \"places\" ? [r, this.deadRow()] : r.id === \"grid-motion\"", ": r.id === \"grid-motion\""],
  ["G26 the row before Places", "settings.js", ": r.id === \"places\" ? [r, this.deadRow()] : r.id === \"grid-motion\"", ": r.id === \"places\" ? [this.deadRow(), r] : r.id === \"grid-motion\""],
- ["G27 presets don't compare it", "settings.js", " && deadOf(p.dead) === deadOf(c.dead);", ";"],
+ ["G27 presets don't compare it (sameIn's: tree mode's presets, same() not asked there)", "settings.js", "deadOf(p.dead) === deadOf(c.dead) && fadeOf(p.fade) === fadeOf(c.fade)", "fadeOf(p.fade) === fadeOf(c.fade)"],
  ["G28 picking a preset in the window leaves it", "settings.js", "      this.putDead(p.dead);\n      // ((CUR) Its Tint and Bursts", "      // ((CUR) Its Tint and Bursts"],
  ["G29 Save as preset forgets it", "settings.js", "see: seesNow(), dead: c.dead,\n        tint: c.tint,", "see: seesNow(),\n        tint: c.tint,"],
  ["G30 a saved preset's Dead boxes not read", "settings.js", "  p.dead = deadOf(e.dead);", "  p.dead = \"go\";"],

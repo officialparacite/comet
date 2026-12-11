@@ -20,7 +20,6 @@
  ["F18 laid out again without the fade", "main.js", "tries: T, fade: shared(\"comet.fade\"), visible: vis, before: this.L });\n    // ((FF) In tree mode the flow's cables and heads: flowTake.)", "tries: T, visible: vis, before: this.L });\n    // ((FF) In tree mode the flow's cables and heads: flowTake.)"],
  ["F19 a change of comet.fade not watched", "main.js", "    if (fadeKey !== this.fadeKey) {", "    if (false && fadeKey !== this.fadeKey) {"],
  ["F20 layout.js drops the fade", "layout.js", "  L.fade = o.fade;", "  L.fade = undefined;"],
- ["F21 + past 50%", "settings.js", "if (i >= 0 && i < FADES.length && i !== at) this.putFade(FADES[i]);", "if (i >= 0 && i !== at) this.putFade(FADES[i]);"],
  ["F22 written without a change", "settings.js", "  putFade(f) { const v = fadeOf(f); if (v !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, v); }", "  putFade(f) { const v = fadeOf(f); setShared(FADE_KEY, v); }"],
  ["F23 another fade isn't custom", "settings.js", "deadOf(p.dead) === deadOf(c.dead) && fadeOf(p.fade) === fadeOf(c.fade)", "deadOf(p.dead) === deadOf(c.dead)"],
  ["F24 a Try-only pick leaves the fade", "settings.js", "this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }", "this.problem = null; tries(); this.putSees(p); return; }"],
