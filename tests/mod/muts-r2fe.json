@@ -14,8 +14,8 @@
 [
 "R2FE2 (item 1) the list keeps the row under the pointer it let go",
 "main.js",
-"    if (hot && !(this.L?.row instanceof Map && this.L.row.has(hot.key))) this.list.hot = null;",
-"    if (hot && !(this.L?.row instanceof Map && this.L.row.has(hot.key))) this.list.hot = hot;"
+"    if (hot && !(this.L?.row instanceof Map && this.L.row.has(key))) this.list.hot = null;",
+"    if (hot && !(this.L?.row instanceof Map && this.L.row.has(key))) this.list.hot = hot;"
 ],
 [
 "R2FE3 (item 1) prune never lets the list's row go",

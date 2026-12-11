@@ -162,3 +162,32 @@ if (on()) {
   }
   pass("(M6, R2F-a with R2F-b) the traced guides lie on R2F-b's guides (screen.js guideIn: 8 px in at 16 px a level, half the indent below) at wide and medium widths");
 }
+
+// ---- 6. (the join of R2F-e and R2F-b) the list's row under the pointer let go when its row leaves the tree (R2F-e's
+// ---- rowLetGo) keeps a busy row's hover-list entry while its busy row stays (the entry's own path is no tree row) ------
+if (on()) {
+  const at = T0, deps = Array.from({ length: 60 }, (_, i) => `target/debug/deps/lib${String(i).padStart(3, "0")}.rlib`);
+  const cargo = proc("cg1", "cargo", deps.map((p, i) => [p, "write", at - 900 + i * 10]), { pid: 120 });
+  const picN = (seq, t) => picOf(t, [{ ...cargo, files: deps.map((p, i) => [p, 1, t - 900 + i * 10]) }], deps.map((p, i) => file(p, [["cg1", "write", 1, t - 900 + i * 10]])), { seq });
+  const w = await treeWorld({ pics: [picN(1, at)], size: [1800, 1400] }), m = w.monitor();
+  const busy = m.L.rows.find(r => r.busy && m.rowBox(r.key)), b = m.rowBox(busy.key);
+  await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 });
+  await w.frame(5);
+  const e = m.list.entryBox(2);
+  assert(e && m.list.busyOpen === busy.key, "(its list open, an entry in it)");
+  await w.pointAt({ x: e.x + 30, y: e.y + e.h / 2 });
+  assert(m.list.hot?.slot === 2 && m.list.hot.parent === busy.key && !m.L.row.has(m.list.hot.key), `(the pointer on entry 2: ${m.list.hot?.hk})`);
+  const hk = m.list.hot.hk;
+  // (A new picture of the same build: the tree laid out again, the hovers pruned.)
+  w.core.push(picN(2, at + 250));
+  for (let i = 0; i < 6 && m.pic?.seq !== 2; i++) await w.frame(260);
+  assert.equal(m.pic.seq, 2, "(the next picture taken)");
+  assert(m.list.hot?.hk === hk && m.list.hot.slot != null, `the entry still under the pointer after the picture (${m.list.hot?.hk ?? "let go"})`);
+  S.call(w.root, "event", cx => m.rowLetGo());
+  assert(m.list.hot?.hk === hk, "rowLetGo keeps it: its busy row is in the tree");
+  // (Its busy row gone from the tree: let go.)
+  S.call(w.root, "event", cx => { m.L.row.delete(busy.key); m.rowLetGo(); });
+  assert.equal(m.list.hot, null, "its busy row gone: let go");
+  noErrors(w);
+  pass("(M6, R2F-e with R2F-b) rowLetGo keeps a busy row's hover-list entry under the pointer through a new picture while its busy row stays in the tree, and lets it go with that row");
+}

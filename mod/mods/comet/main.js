@@ -928,8 +928,10 @@ export class Monitor {
     this.rowLetGo();
   }
   rowLetGo() {
-    const hot = this.list?.hot;
-    if (hot && !(this.L?.row instanceof Map && this.L.row.has(hot.key))) this.list.hot = null;
+    // ((M6, R2F-e with R2F-b) An entry of a busy row's hover list (list.js entryHot: its slot, its busy row's key as
+    // parent) goes with its busy row: its own path is no tree row, the busy row stays folded.)
+    const hot = this.list?.hot, key = hot ? (hot.slot != null ? hot.parent : hot.key) : null;
+    if (hot && !(this.L?.row instanceof Map && this.L.row.has(key))) this.list.hot = null;
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
