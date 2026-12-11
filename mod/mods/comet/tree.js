@@ -45,6 +45,8 @@ export const foldToOf = v => v === "top" ? 0 : [1, 2, 3].includes(v) ? v : FOLDT
 export const safetyOf = v => v !== false;
 // Busy folders: fold over BUSY_AT live rows, open again under BUSY_OPEN (no flicker at the threshold).
 export const BUSY_AT = 40, BUSY_OPEN = 30;
+// (T2b) A busy row's kinds in this order (the rest after, by name).
+const KIND_RANK = { read: 0, write: 1, new: 2, create: 3, gone: 4 };
 // How many rows the fold-back memory keeps at most (the oldest go first).
 export const KEPT_MAX = 4000;
 // How many places the kept node tree may hold before it's made afresh (a long session's old paths let go).
@@ -168,104 +170,272 @@ export function treeLayout(pic, o = {}) {
   const ownOut = V?.folded instanceof Set ? V.folded : new Set();
   const lit = V?.lit instanceof Set ? V.lit : null, held = V?.held instanceof Set ? V.held : new Set(), whole = Boolean(V?.gray);
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
+  // (Which of two entries lights a folder: the newer touch, the first path by name between two touched at once.)
+  const tOf = x => x.t ?? 0, beats = (x, b) => tOf(x) > tOf(b) || (tOf(x) === tOf(b) && x.e.path < b.e.path);
   const placeFolded = e => Number.isFinite(e.count) && e.count > 0 && (e.path.startsWith("~/") || e.path.startsWith("$TMPDIR/") || e.path.startsWith("/"));
-
-  // ---- the entries that show: alive (their last touch younger than the row life), H2's held ones, and with the whole
-  // space (V.gray) every file and folder of the first space; own files left out, a search's unlit ones too (but whole).
-  const items = [], F = PL.F;
-  const inFirst = a => F !== null && under(a, F);
-  const take = (e, mine) => {
-    if (!e || typeof e.path !== "string" || !e.path) return;
-    const sens = isSens(e);
-    const folder = Boolean(e.folder && !e.folded);
-    if (folder && !(whole && mine)) return;
-    if (!sens && ownOut.size > 0 && ownOut.has(e.path)) return;
-    const t = lastOf(e), left = t === null || folder ? 0 : Math.min(life, life - (now - t));
-    const live = left > 0, unlit = lit ? !lit.has(e.path) : false;
-    if (unlit && !whole) return;
-    const isHeld = !live && held.size > 0 && held.has(e.path);
-    if (!live && !isHeld && !(whole && mine)) return;
-    let a = ABS.get(e.path);
-    if (a === undefined) { a = PL.abs(e.path); ABS.set(e.path, a); }
-    if (!live && !isHeld && !inFirst(a)) return;
-    const dir = folder || Boolean(e.folded) || placeFolded(e);
-    items.push({ e, a, live, left: live ? left : 0, sens, dir, held: isHeld, unlit, w: dir && !folder ? Math.max(1, Number(e.count) || 0) : 1 });
-  };
-  for (const e of pic?.files ?? []) take(e, true);
-  for (const e of pic?.outside ?? []) take(e, false);
 
   // ---- the spaces: each joined while a live path is inside its folder, else standing alone (its own tree).
   const spaces = PL.spaces.map((s, i) => ({ ...s, key: PL.key(s.folder), first: i === 0, joined: s.folder === "/" }));
-  for (const it of items) if (it.live) for (const s of spaces) if (!s.joined && under(it.a, s.folder)) s.joined = true;
-  // (The folders never folded busy: /, each space's folder and its parents.)
-  const keepOpen = new Set(["/"]);
   const upA = a => { const i = a.lastIndexOf("/"); return i <= 0 ? "/" : a.slice(0, i); };
-  for (const s of spaces) for (let q = s.folder; q !== "/"; q = upA(q)) keepOpen.add(q);
-
+  // ((T2b) The speed: with no search, no held rows and not the whole space shown (V's lit, held and gray), every entry
+  // shown is alive, and the layout works from an index kept from layout to layout (L.ix): each live path's record and
+  // the node tree's counts, changed only where an entry changed (a touch, its life's end, its leaving the picture) by
+  // deltas up its folders; the folders' plans and busy folds kept while nothing below them changed (fresh). Else (and
+  // the first time of a space and places) the entries are taken whole, as below.)
+  const quick = !lit && held.size === 0 && !whole;
+  const IX = quick && samePlaces && B.ix?.life === life && B.ix.nodes === B.nodes && B.nodes.size < NODES_MAX ? B.ix : null;
   // ---- the node tree (absolute places): `/`'s, and each standing space's own (its folder its root). (Its nodes are kept
-  // from layout to layout of one space with the same places (L.nodes, by place, each knowing its folder up0): each
-  // layout stamps the ones it uses (gen), their kids and entries made again; the rest wait, unused.)
-  const nodes = samePlaces && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = (samePlaces ? B.gen ?? 0 : 0) + 1;
+  // from layout to layout of one space with the same places (L.nodes, by place, each knowing its folder up0): taken
+  // whole, each layout stamps the ones it uses (gen), their kids and entries made again; the rest wait, unused.)
+  const nodes = IX ? B.nodes : !quick && samePlaces && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = (samePlaces ? B.gen ?? 0 : 0) + 1;
   const mk = (a, up0) => {
-    const n = { a, name: a === "/" ? "/" : a.slice(a.lastIndexOf("/") + 1), up0, g: 0, kids: [], items: [], dir: false, live: false, left: 0, count: 0, sens: false, best: null, allHeld: true, lit: false, space: null, alone: false };
+    const n = { a, name: a === "/" ? "/" : a.slice(a.lastIndexOf("/") + 1), up0, d: up0 ? up0.d + 1 : 0, g: 0, kids: [], items: [], dir: false, live: false, newest: -Infinity, count: 0, sens: false,
+      sensLive: false, best: null, allHeld: false, lit: true, space: null, alone: false, num: 0, sensN: 0, dirN: 0, v: 0, ki: -1 };
     nodes.set(a, n);
     return n;
   };
   const known = a => nodes.get(a) ?? mk(a, a === "/" ? null : known(upA(a)));
-  const reset = n => { n.g = gen; n.kids = []; n.items = []; n.dir = false; n.space = null; n.alone = false; n.engine = false; n.end = n.plan = n.chain = n.liveIn = n.busyD = undefined; };
   const top = known("/");
-  reset(top);
-  top.dir = true;
-  // (The spaces standing alone: their folders roots of their own this layout.)
-  const roots = new Set([top]);
-  for (const s of spaces) {
-    if (s.folder === "/") { top.space = s; continue; }
-    const n = known(s.folder);
-    if (!s.joined) { reset(n); n.dir = true; n.space = s; n.alone = true; roots.add(n); }
-  }
-  // (N and the folders on its way stamped once a layout (top down), each put in its folder's kids once.)
-  const way = [];
-  const nodeAt = a => {
-    const n = known(a);
-    if (n.g === gen) return n;
-    way.length = 0;
-    for (let c = n; c && c.g !== gen; c = roots.has(c) ? null : c.up0) way.push(c);
-    for (let i = way.length - 1; i >= 0; i--) { const c = way[i]; reset(c); const p = c.up0; if (p && p.g === gen) { p.kids.push(c); p.dir = true; } }
-    return n;
-  };
-  for (const s of spaces) if (s.joined && s.folder !== "/") { const n = nodeAt(s.folder); n.space = s; n.dir = true; }
-  for (const it of items) { const n = nodeAt(it.a); n.items.push(it); if (it.dir) { n.dir = true; n.engine = !it.e.folder; } }
+  // (The index's paths that left the map since the layout before (rowOf lets them go).)
+  let ix = null, gone = null;
+  if (quick) {
+    ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [] };
+    const recs = ix.recs, w0 = ++ix.w;
+    gone = [];
+    let seen = 0;
+    // (A folder's kids: the nodes below it with live paths, each knowing its place there (ki).)
+    const link = c => { const p = c.up0; if (!p) return; c.ki = p.kids.length; p.kids.push(c); p.dir = true; };
+    const unlink = c => {
+      const p = c.up0;
+      if (!p) return;
+      const k = p.kids, last = k.pop();
+      if (last !== c) { k[c.ki] = last; last.ki = c.ki; }
+      c.ki = -1;
+      p.dir = p === top || k.length > 0 || p.dirN > 0 || p.space !== null;
+    };
+    // (Each change waits at its node (queue: its pending counts, newest touch, light and the newest touch that left), and
+    // the folders take them once a layout, deepest first (settle): each node once, however many paths changed below.)
+    const Q = [];
+    let maxD = 0;
+    const queue = n => {
+      if (n.pq === w0) return n;
+      n.pq = w0; n.pNum = 0; n.pCount = 0; n.pSens = 0; n.pNewest = -Infinity; n.pBest = null; n.pDropT = -Infinity;
+      (Q[n.d] ??= []).push(n);
+      if (n.d > maxD) maxD = n.d;
+      return n;
+    };
+    const lightsOf = x => Boolean(x.e.did || x.e.gone);
+    // Live record X onto the tree: its node's entries; its counts, touch and light wait there for its folders.
+    const add = x => {
+      const n = known(x.a);
+      x.n = n; x.ii = n.items.length; n.items.push(x); x.on = true;
+      if (x.dir) { n.dirN++; n.dir = true; n.engine = true; }
+      queue(n);
+      n.pNum++; n.pCount += x.w;
+      if (x.sens) n.pSens++;
+      if (x.t > n.pNewest) n.pNewest = x.t;
+      if (lightsOf(x) && (!n.pBest || beats(x, n.pBest))) n.pBest = x;
+    };
+    // And off again. (AGAIN: it goes back on at once, touched as late or later and lighting as before or now: its
+    // folders' newest touch and light it is again then.)
+    const drop = (x, again = false) => {
+      const n = x.n, its = n.items, last = its.pop();
+      if (last !== x) { its[x.ii] = last; last.ii = x.ii; }
+      x.on = false;
+      if (x.dir) { n.dirN--; n.engine = n.dirN > 0; n.dir = n === top || n.kids.length > 0 || n.dirN > 0 || n.space !== null; }
+      queue(n);
+      n.pNum--; n.pCount -= x.w;
+      if (x.sens) n.pSens--;
+      if (!again && x.t > n.pDropT) n.pDropT = x.t;
+    };
+    // (A touch again, alive still: its folders' newest touch and light move on, nothing else.)
+    const touch = (x, t) => {
+      x.t = t;
+      const n = queue(x.n);
+      if (t > n.pNewest) n.pNewest = t;
+      if (lightsOf(x) && (!n.pBest || beats(x, n.pBest))) n.pBest = x;
+    };
+    // (A node's newest touch and light from its own entries and its kids', when the one it had left.)
+    const redo = c => {
+      let newest = -Infinity, best = null;
+      for (const x of c.items) { if (x.t > newest) newest = x.t; if (lightsOf(x) && (!best || beats(x, best))) best = x; }
+      for (const k of c.kids) { if (k.newest > newest) newest = k.newest; if (k.best && (!best || beats(k.best, best))) best = k.best; }
+      c.newest = newest; c.best = best;
+    };
+    const settle = () => {
+      for (let d = maxD; d >= 0; d--) {
+        const list = Q[d];
+        if (!list) continue;
+        for (const c of list) {
+          c.v++;
+          const was = c.num;
+          c.num += c.pNum; c.count += c.pCount; c.sensN += c.pSens;
+          c.sens = c.sensLive = c.sensN > 0;
+          if (c.num <= 0) { c.live = false; c.newest = -Infinity; c.best = null; if (was > 0) unlink(c); }
+          else {
+            c.live = true;
+            if (was <= 0) link(c);
+            let again = false;
+            if (c.pDropT >= c.newest && c.pNewest < c.newest) again = true; else if (c.pNewest > c.newest) c.newest = c.pNewest;
+            if (c.best && !c.best.on) { if (c.pBest && beats(c.pBest, c.best)) c.best = c.pBest; else again = true; }
+            else if (c.pBest && (!c.best || beats(c.pBest, c.best))) c.best = c.pBest;
+            if (again) redo(c);
+          }
+          const p = c.up0;
+          if (!p) continue;
+          queue(p);
+          p.pNum += c.pNum; p.pCount += c.pCount; p.pSens += c.pSens;
+          if (c.newest > p.pNewest) p.pNewest = c.newest;
+          if (c.pDropT > p.pDropT) p.pDropT = c.pDropT;
+          if (c.best && (!p.pBest || beats(c.best, p.pBest))) p.pBest = c.best;
+        }
+      }
+    };
+    // Each entry of the picture against its record: alive (its last touch younger than the row life), not a folder's own
+    // entry, not a program's own file (but a sensitive one).
+    const see = e => {
+      if (!e || typeof e.path !== "string" || !e.path) return;
+      const p = e.path;
+      let x = recs.get(p);
+      if (x !== undefined && x.s === w0) return;
+      const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, sens = Boolean(e.sensitive) || (alerted.size > 0 && alerted.has(p));
+      const show = t !== null && !(e.folder && !e.folded) && life - (now - t) > 0 && (sens || ownOut.size === 0 || !ownOut.has(p));
+      if (!show) { if (x !== undefined) { drop(x); recs.delete(p); gone.push(p); } return; }
+      const dir = Boolean(e.folded) || (e.count !== undefined && placeFolded(e)), w = dir ? Math.max(1, Number(e.count) || 0) : 1;
+      if (x !== undefined) {
+        x.s = w0; seen++;
+        const was = x.e;
+        x.e = e;
+        if (w === x.w && sens === x.sens && dir === x.dir && Boolean(was.did || was.gone) === Boolean(e.did || e.gone) && t >= x.t) {
+          if (t > x.t || was.did !== e.did || was.gone !== e.gone) touch(x, t);
+          return;
+        }
+        drop(x, t >= x.t && (Boolean(e.did || e.gone) || !(was.did || was.gone)));
+        x.t = t; x.w = w; x.sens = sens; x.dir = dir;
+        add(x);
+        return;
+      }
+      let a = ABS.get(p);
+      if (a === undefined) { a = PL.abs(p); ABS.set(p, a); }
+      x = { e, a, t, w, sens, dir, live: true, held: false, unlit: false, n: null, ii: -1, s: w0 };
+      recs.set(p, x); seen++;
+      add(x);
+    };
+    for (const e of pic?.files ?? []) see(e);
+    for (const e of pic?.outside ?? []) see(e);
+    if (seen < recs.size) for (const [p, x] of recs) if (x.s !== w0) { drop(x); recs.delete(p); gone.push(p); }
+    settle();
+    // (The spaces: joined while a live path is below their folder; their marks made again.)
+    for (const s of spaces) if (!s.joined) s.joined = (nodes.get(s.folder)?.num ?? 0) > 0;
+    for (const n of ix.marks) { n.space = null; n.alone = false; n.dir = n === top || n.kids.length > 0 || n.dirN > 0; }
+    ix.marks = [];
+    top.dir = true;
+    for (const s of spaces) {
+      const n = s.folder === "/" ? top : known(s.folder);
+      n.space = s; n.dir = true;
+      if (!s.joined) n.alone = true;
+      ix.marks.push(n);
+    }
+  } else {
+    // ---- the entries that show: alive (their last touch younger than the row life), H2's held ones, and with the whole
+    // space (V.gray) every file and folder of the first space; own files left out, a search's unlit ones too (but whole).
+    const items = [], F = PL.F;
+    const inFirst = a => F !== null && under(a, F);
+    const take = (e, mine) => {
+      if (!e || typeof e.path !== "string" || !e.path) return;
+      const sens = isSens(e);
+      const folder = Boolean(e.folder && !e.folded);
+      if (folder && !(whole && mine)) return;
+      if (!sens && ownOut.size > 0 && ownOut.has(e.path)) return;
+      const t = lastOf(e), left = t === null || folder ? 0 : Math.min(life, life - (now - t));
+      const live = left > 0, unlit = lit ? !lit.has(e.path) : false;
+      if (unlit && !whole) return;
+      const isHeld = !live && held.size > 0 && held.has(e.path);
+      if (!live && !isHeld && !(whole && mine)) return;
+      let a = ABS.get(e.path);
+      if (a === undefined) { a = PL.abs(e.path); ABS.set(e.path, a); }
+      if (!live && !isHeld && !inFirst(a)) return;
+      const dir = folder || Boolean(e.folded) || placeFolded(e);
+      items.push({ e, a, t, live, sens, dir, held: isHeld, unlit, w: dir && !folder ? Math.max(1, Number(e.count) || 0) : 1 });
+    };
+    for (const e of pic?.files ?? []) take(e, true);
+    for (const e of pic?.outside ?? []) take(e, false);
+    for (const it of items) if (it.live) for (const s of spaces) if (!s.joined && under(it.a, s.folder)) s.joined = true;
+    const reset = n => { n.g = gen; n.kids = []; n.items = []; n.dir = false; n.space = null; n.alone = false; n.engine = false; n.end = n.plan = n.chain = n.liveIn = n.busyD = undefined; };
+    reset(top);
+    top.dir = true;
+    // (The spaces standing alone: their folders roots of their own this layout.)
+    const roots = new Set([top]);
+    for (const s of spaces) {
+      if (s.folder === "/") { top.space = s; continue; }
+      const n = known(s.folder);
+      if (!s.joined) { reset(n); n.dir = true; n.space = s; n.alone = true; roots.add(n); }
+    }
+    // (N and the folders on its way stamped once a layout (top down), each put in its folder's kids once.)
+    const way = [];
+    const nodeAt = a => {
+      const n = known(a);
+      if (n.g === gen) return n;
+      way.length = 0;
+      for (let c = n; c && c.g !== gen; c = roots.has(c) ? null : c.up0) way.push(c);
+      for (let i = way.length - 1; i >= 0; i--) { const c = way[i]; reset(c); const p = c.up0; if (p && p.g === gen) { p.kids.push(c); p.dir = true; } }
+      return n;
+    };
+    for (const s of spaces) if (s.joined && s.folder !== "/") { const n = nodeAt(s.folder); n.space = s; n.dir = true; }
+    for (const it of items) { const n = nodeAt(it.a); n.items.push(it); if (it.dir) { n.dir = true; n.engine = !it.e.folder; } }
 
-  // ---- each node's state, bottom up: alive, its life left (the longest below), its live files (an engine's folded
-  // folder weighs its count), a sensitive file below, its newest entry (its light), all held, lit.
-  const stat = n => {
-    let live = false, left = 0, count = 0, sens = false, sensLive = false, best = null, allHeld = n.items.length + n.kids.length > 0, isLit = !lit;
-    const newer = e => !best || (lastOf(e) ?? 0) > (lastOf(best) ?? 0);
-    for (const it of n.items) {
-      if (it.live) { live = true; count += it.w; if (it.left > left) left = it.left; }
-      if (it.sens) { sens = true; if (it.live) sensLive = true; }
-      if ((it.e.did || it.e.gone) && newer(it.e)) best = it.e;
-      if (!it.held) allHeld = false;
-      if (!it.unlit) isLit = true;
-    }
-    for (const k of n.kids) {
-      stat(k);
-      if (k.live) { live = true; count += k.count; if (k.left > left) left = k.left; }
-      if (k.sens) sens = true;
-      if (k.sensLive) sensLive = true;
-      if (k.best && newer(k.best)) best = k.best;
-      if (!k.allHeld) allHeld = false;
-      if (k.lit) isLit = true;
-    }
-    Object.assign(n, { live, left, count, sens, sensLive, best, allHeld, lit: isLit });
-  };
-  stat(top);
-  for (const n of roots) if (n !== top) stat(n);
+    // ---- each node's state, bottom up: alive, its newest live touch (its life left: leftOf), its live files (an
+    // engine's folded folder weighs its count), a sensitive file below, its newest entry (its light), all held, lit.
+    const stat = n => {
+      let live = false, newest = -Infinity, count = 0, sens = false, sensLive = false, best = null, allHeld = n.items.length + n.kids.length > 0, isLit = !lit;
+      const newer = x => !best || beats(x, best);
+      for (const it of n.items) {
+        if (it.live) { live = true; count += it.w; if (it.t > newest) newest = it.t; }
+        if (it.sens) { sens = true; if (it.live) sensLive = true; }
+        if ((it.e.did || it.e.gone) && newer(it)) best = it;
+        if (!it.held) allHeld = false;
+        if (!it.unlit) isLit = true;
+      }
+      for (const k of n.kids) {
+        stat(k);
+        if (k.live) { live = true; count += k.count; if (k.newest > newest) newest = k.newest; }
+        if (k.sens) sens = true;
+        if (k.sensLive) sensLive = true;
+        if (k.best && newer(k.best)) best = k.best;
+        if (!k.allHeld) allHeld = false;
+        if (k.lit) isLit = true;
+      }
+      Object.assign(n, { live, newest, count, sens, sensLive, best, allHeld, lit: isLit });
+    };
+    stat(top);
+    for (const n of roots) if (n !== top) stat(n);
+  }
+  // (The folders never folded busy: /, each space's folder and its parents.)
+  const keepOpen = new Set(["/"]);
+  for (const s of spaces) for (let q = s.folder; q !== "/"; q = upA(q)) keepOpen.add(q);
+  // (A node's life left: its newest live touch's; its busy row's paths and kinds, kept by the index while nothing below
+  // it changed (its version v).)
+  const leftOf = n => n.live ? Math.min(life, life - (now - n.newest)) : 0;
   const membersUnder = (n, out = []) => { for (const it of n.items) out.push(it.e.path); for (const k of n.kids) membersUnder(k, out); return out; };
   const kindsUnder = (n, out = {}) => {
     for (const it of n.items) if (it.live) { const k = it.e.gone ? "gone" : it.e.did ?? "read"; out[k] = (out[k] ?? 0) + it.w; }
     for (const k of n.kids) kindsUnder(k, out);
     return out;
+  };
+  const membersOf = n => !ix ? membersUnder(n) : n.mv === n.v && n.mm ? n.mm : (n.mv = n.v, n.mm = membersUnder(n));
+  // (A busy row's kinds in one order whatever the order of its paths: KIND_ORDER's, then by name.)
+  const kindsIn = n => { const k = kindsUnder(n), out = {}; for (const w of Object.keys(k).sort((a, b) => (KIND_RANK[a] ?? 9) - (KIND_RANK[b] ?? 9) || byText(a, b))) out[w] = k[w]; return out; };
+  const kindsOf = n => !ix ? kindsIn(n) : n.kv === n.v && n.kk ? { ...n.kk } : (n.kv = n.v, n.kk = kindsIn(n), { ...n.kk });
+  // (The inputs of the folders' plans: the folders opened or closed by hand, the busy ones opened in place, the safety
+  // limit's cap, groups, the spaces. A node's plan, chain, live rows and busy fold kept by the index while they and
+  // its version are the same: fresh.)
+  const sig = ix ? JSON.stringify([[...open], [...busyOpen], Number.isFinite(cap) ? cap : 0, group, spaces.map(s => s.folder), [...wasBusy]]) : null;
+  const fresh = n => {
+    if (n.cg === gen) return;
+    n.cg = gen;
+    if (ix && n.cv === n.v && n.cs === sig) return;
+    n.cv = n.v; n.cs = sig;
+    n.end = n.plan = n.chain = n.liveIn = n.busyD = undefined;
   };
 
   // ---- the rows, top to bottom (the reference's flatten3): each tree from its root, chains as one row, groups, gray
@@ -324,6 +494,7 @@ export function treeLayout(pic, o = {}) {
   const byHand = x => open.get(x.k ?? (x.k = PL.key(x.a)));
   const kOf = x => x.k ?? (x.k = PL.key(x.a));
   const endOf = n => {
+    fresh(n);
     if (n.end) return n.end;
     let cur = n;
     const chain = [];
@@ -332,6 +503,7 @@ export function treeLayout(pic, o = {}) {
     return (n.end = cur);
   };
   const planOf = cur => {
+    fresh(cur);
     if (cur.plan) return cur.plan;
     let kids = cur.kids;
     const groups = [];
@@ -359,7 +531,7 @@ export function treeLayout(pic, o = {}) {
     let more = null;
     if (kids.length + groups.length > cap && !busyOpen.has(kOf(cur))) {
       const keep = new Set(kids.filter(k => k.sens || k.space));
-      for (const k of kids.slice().sort((a, b) => (lastOf(b.best) ?? 0) - (lastOf(a.best) ?? 0))) { if (keep.size >= cap) break; keep.add(k); }
+      for (const k of kids.slice().sort((a, b) => (b.best?.t ?? 0) - (a.best?.t ?? 0) || byText(a.a, b.a))) { if (keep.size >= cap) break; keep.add(k); }
       const hid = kids.filter(k => !keep.has(k));
       if (hid.length) { more = hid; kids = kids.filter(k => keep.has(k)); }
     }
@@ -369,6 +541,7 @@ export function treeLayout(pic, o = {}) {
   // space's folder or its parents, a folder holding a sensitive file, one opened or closed by hand or opened in place.)
   const rowsOf = k => { const e = endOf(k); return (e.live ? 1 : 0) + (e.dir && !busyOf(e) && byHand(e) !== false ? liveIn(e) : 0); };
   const liveIn = cur => {
+    fresh(cur);
     if (cur.liveIn !== undefined) return cur.liveIn;
     const P = planOf(cur);
     let n = 0;
@@ -377,6 +550,7 @@ export function treeLayout(pic, o = {}) {
     return (cur.liveIn = n);
   };
   const busyOf = cur => {
+    fresh(cur);
     if (cur.busyD !== undefined) return cur.busyD;
     const k = kOf(cur);
     return (cur.busyD = cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined && !busyOpen.has(k) && liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT));
@@ -389,11 +563,11 @@ export function treeLayout(pic, o = {}) {
       gray: false, listed: false, busy: null, group: 0, folded: 0 };
     out.push(r);
     if (!cur.dir) return r;
-    if (hand === false) { r.closed = true; r.members = membersUnder(cur); r.folded = cur.count; return r; }
+    if (hand === false) { r.closed = true; r.members = membersOf(cur); r.folded = cur.count; return r; }
     const kt = cur === top ? "/" : sp ? key : tag, kl = cur === top || sp ? 1 : lvl + 1;
     if (busyOf(cur)) {
-      r.busy = { count: cur.count, kinds: kindsUnder(cur), meter: Math.max(0, Math.min(1, cur.left / life)) };
-      r.members = membersUnder(cur);
+      r.busy = { count: cur.count, kinds: kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) };
+      r.members = membersOf(cur);
       r.folded = cur.count;
       busyKeys.add(key);
       return r;
@@ -449,21 +623,22 @@ export function treeLayout(pic, o = {}) {
   const lightOf = r => {
     const ns = r.node ? [r.node] : r.gnodes ?? (r.kind === "more" ? [] : null);
     if (!ns) return { by: null, color: null, did: null, gone: null, sens: false, sensIn: false, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity };
-    let live = false, left = 0, best = null, allHeld = ns.length > 0, isLit = !lit;
+    let live = false, newest = -Infinity, best = null, allHeld = ns.length > 0, isLit = !lit;
     for (const n of ns) {
-      if (n.live) { live = true; if (n.left > left) left = n.left; }
-      if (n.best && (!best || (lastOf(n.best) ?? 0) > (lastOf(best) ?? 0))) best = n.best;
+      if (n.live) { live = true; if (n.newest > newest) newest = n.newest; }
+      if (n.best && (!best || beats(n.best, best))) best = n.best;
       if (!n.allHeld) allHeld = false;
       if (n.lit) isLit = true;
     }
-    const w = whoLastOf(best), pr = w ? byId.get(w[0]) : null, sens = r.kind === "file" && Boolean(r.node?.items.some(it => it.sens));
+    const left = live ? Math.min(life, life - (now - newest)) : 0, be = best?.e ?? null;
+    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = r.kind === "file" && Boolean(r.node?.items.some(it => it.sens));
     // ((T2, the lead's settling, Dec 11 ~21:25) The folders above a live sensitive file red too (sensIn), so a scrolled
     // list still leads to it; `sens` stays the sensitive path's own row.)
     const sensIn = !sens && r.kind !== "file" && ns.some(n => n.sensLive);
     const meter = live ? Math.min(1, left / life) : 0, always = r.pinned || r.space !== null;
     const off = !isLit && !sens;
-    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : best?.did ?? null, gone: best?.gone ?? null, sens,
-      ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(best),
+    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: be?.gone ?? null, sens,
+      ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(be),
       live, ends: live && !always ? now + left : Infinity };
   };
   // ---- the rows at their places (L2 places them on screen; these are the drawing's world places until then), every
@@ -480,7 +655,11 @@ export function treeLayout(pic, o = {}) {
   for (const r of list) need = Math.max(need, needOf(r));
   const treeW = Math.min(TREE_MAX, Math.max(TREE_MIN, need)), TX = PRISM_W + CABLE_ROOM, RX = TX + treeW;
   const oldRow = sameSpace && B.row instanceof Map ? B.row : null;
-  const rows = [], row = new Map(), rowOf = new Map(), byPath = new Map();
+  // ((T2b) rowOf patched with the index: the paths that left let go, the rows whose paths changed (their members array
+  // isn't the one before) set again.)
+  const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map);
+  const rows = [], row = new Map(), rowOf = patchOf ? B.rowOf : new Map(), byPath = new Map();
+  if (patchOf) for (const p of gone) rowOf.delete(p);
   let y = PILLAR_PAD, reused = 0;
   list.forEach((d, i) => {
     if (d.depth === 0 && i > 0) y += ROOT_GAP;
@@ -495,6 +674,7 @@ export function treeLayout(pic, o = {}) {
     };
     if (d.space !== null && !f.name) f.name = spaceName(spaces.find(s => (s.id ?? s.key) === d.space));
     let r = oldRow?.get(d.key);
+    const sameM = patchOf && r !== undefined && r.members === f.members;
     if (r && r.id === f.id) {
       if (r.w !== f.w || r.name !== f.name || r.folded !== f.folded || r.group !== f.group) r.cut = undefined;
       Object.assign(r, f); r.inp = f.inp; r.out = f.out;
@@ -502,7 +682,7 @@ export function treeLayout(pic, o = {}) {
     } else r = f;
     rows.push(r);
     row.set(r.key, r);
-    for (const p of r.members) rowOf.set(p, r.key);
+    if (!sameM) for (const p of r.members) rowOf.set(p, r.key);
     if (d.node) for (const it of d.node.items) byPath.set(it.e.path, r);
   });
   const kept = oldRow && reused === rows.length && B.rows.length === rows.length && rows.every((r, i) => B.rows[i] === r);
@@ -529,7 +709,7 @@ export function treeLayout(pic, o = {}) {
     root: row.get("/") ?? null, spaces: spaces.map(s => ({ id: s.id, name: s.name, key: s.key, folder: s.folder, joined: s.joined, row: row.get(s.key) ?? null })),
     w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rowsL,
     more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, missing: false,
-    where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL, nodes, gen, absOf: ABS,
+    where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL, nodes, gen, absOf: ABS, ix,
     // (H2's 🧹: the tree's gray rows forgotten; the next layout shows none.)
     clearKept: () => { mem.clear(); },
   };

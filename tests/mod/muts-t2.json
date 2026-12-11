@@ -116,8 +116,8 @@
  [
   "T2-19 cap keeps the oldest",
   "tree.js",
-  "kids.slice().sort((a, b) => (lastOf(b.best) ?? 0) - (lastOf(a.best) ?? 0))",
-  "kids.slice().sort((a, b) => (lastOf(a.best) ?? 0) - (lastOf(b.best) ?? 0))"
+  "kids.slice().sort((a, b) => (b.best?.t ?? 0) - (a.best?.t ?? 0) || byText(a.a, b.a))",
+  "kids.slice().sort((a, b) => (a.best?.t ?? 0) - (b.best?.t ?? 0) || byText(a.a, b.a))"
  ],
  [
   "T2-20 kept: a new rows array",
