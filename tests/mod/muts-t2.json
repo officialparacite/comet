@@ -74,8 +74,8 @@
  [
   "T2-12 newest words don't replace a subtree's old row",
   "tree.js",
-  "if (sib[i].key !== r.key && overlaps(sib[i].a, r.a)) { mem.delete(sib[i].key); sib.splice(i, 1); }",
-  "if (false) { mem.delete(sib[i].key); sib.splice(i, 1); }"
+  "      if (o.key === r.key || !overlaps(o.a, r.a)) continue;",
+  "      if (true) continue;"
  ],
  [
   "T2-13 busy at 30",
@@ -238,5 +238,101 @@
   "main.js",
   "if (f === \"/\" || r.real === f || r.real.startsWith(`${f}/`)) { id = s.id; best = f.length; }",
   "if (f === \"/\" || r.real === f || r.real.startsWith(`${f}/`)) { best = f.length; }"
+ ],
+ [
+  "T2-41 index: a touch again leaves its folders' newest touch",
+  "tree.js",
+  "      if (t > n.pNewest) n.pNewest = t;\n      if (lightsOf(x)",
+  "      if (false) n.pNewest = t;\n      if (lightsOf(x)"
+ ],
+ [
+  "T2-42 index: a folder whose newest touch left keeps it",
+  "tree.js",
+  "            if (again) redo(c);",
+  "            if (false) redo(c);"
+ ],
+ [
+  "T2-43 index: a path that leaves keeps its count",
+  "tree.js",
+  "      n.pNum--; n.pCount -= x.w;",
+  "      n.pNum--;"
+ ],
+ [
+  "T2-44 index: a kid unlinked leaves the last one's place stale",
+  "tree.js",
+  "      if (last !== c) { k[c.ki] = last; last.ki = c.ki; }",
+  "      if (last !== c) { k[c.ki] = last; }"
+ ],
+ [
+  "T2-45 index: plans kept though the inputs changed",
+  "tree.js",
+  "    if (ix && n.cv === n.v && n.cs === sig) return;",
+  "    if (ix && n.cv === n.v) return;"
+ ],
+ [
+  "T2-46 index: rowOf keeps the paths that left",
+  "tree.js",
+  "  if (patchOf) for (const p of gone) rowOf.delete(p);\n",
+  "\n"
+ ],
+ [
+  "T2-47 index: rowOf not set for rows whose paths changed",
+  "tree.js",
+  "const sameM = patchOf && r !== undefined && r.members === f.members;",
+  "const sameM = patchOf && r !== undefined;"
+ ],
+ [
+  "T2-48 index: a busy row's paths never made again",
+  "tree.js",
+  "n.mv === n.v && n.mm ? n.mm",
+  "n.mm ? n.mm"
+ ],
+ [
+  "T2-49 whole path: a gray folder's +N not counted",
+  "tree.js",
+  "if (v !== undefined) at.set(q, v + w);",
+  "if (v !== undefined) at.set(q, v);"
+ ],
+ [
+  "T2-50 index: a gray folder's +N 0",
+  "tree.js",
+  "for (const r of grays) r.folded = nodes.get(r.a)?.allN ?? 0;",
+  "for (const r of grays) r.folded = 0;"
+ ],
+ [
+  "T2-51 a gray file shows +N",
+  "tree.js",
+  "const grays = out.filter(r => r.gray && r.kind === \"dir\");",
+  "const grays = out.filter(r => r.gray);"
+ ],
+ [
+  "T2-52 a split's old branch not under the new chain row at once",
+  "tree.js",
+  "const split = R.kind === \"dir\" && R.parent !== null ?",
+  "const split = false ?"
+ ],
+ [
+  "T2-53 the memory drops a split's old branch",
+  "tree.js",
+  "if (r.kind === \"dir\" && under(o.a, r.a) && o.a !== r.a) { o.parent = r.key;",
+  "if (false) { o.parent = r.key;"
+ ],
+ [
+  "T2-54 gray folders after the live ones",
+  "tree.js",
+  "while (gi < gd.length && ahead(gd[gi], k)) stub(",
+  "while (gi < gd.length && false) stub("
+ ],
+ [
+  "T2-55 index: dead entries not counted for +N",
+  "tree.js",
+  "n.pAll += d * x.w; };",
+  "n.pAll += d * (x.on ? x.w : 0); };"
+ ],
+ [
+  "T2-56 index: a change deep down leaves its folders' plans",
+  "tree.js",
+  "          if (c.pLive) p.pLive = true;",
+  "          p.pLive = p.pLive;"
  ]
 ]

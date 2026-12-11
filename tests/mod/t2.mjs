@@ -165,7 +165,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   const s1 = lay(pic([], [touch("~/notes/a.md", AT - 100)]), { foldto: 1 });
   assert(s1.row.get("~/notes")?.parent === "/", "(the chain a row of / first)");
   const s2 = lay(pic([], [touch("~/todo.md", AT + 5000)], { at: AT + 5000 }), { before: s1, foldto: 1 });
-  assert(s2.row.get("~")?.parent === "/" && !s2.row.get("~/notes"), "(then ~ the row)");
+  // ((T2b) the lead's answer 2: a chain split keeps the old branch gray under the new chain row, as video 21 draws it.)
+  assert(s2.row.get("~")?.parent === "/" && s2.row.get("~/notes")?.gray && s2.row.get("~/notes").parent === "~" && s2.row.get("~/notes").name === "notes", `(then ~ the row, the old chain gray under it: ${named(s2)})`);
   const s3 = lay(pic([], [touch("~/todo.md", AT + 5000)], { at: AT + 16_000 }), { before: s2, foldto: 1 });
   assert.deepEqual(s3.rows.filter(r => r.parent === "/").map(r => r.key), ["~"], `the newest words kept, the older row of that subtree gone (${named(s3)})`);
   // (A listing kept for a folder no longer opened by hand: not shown.)
@@ -244,6 +245,87 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   const other = lay(pic(p1.files, [], { space: space({ id: "sp-x" }) }), { before: L3 });
   assert(other.how === "fresh" && other.row.get("src/a.rs") !== a, "another space: fresh");
   pass("surviving rows keep their objects and ids from the layout before (L.how kept: the same rows array; patched: rows came or went), another space fresh");
+}
+
+// ---- 7b. (T2b) gray rows' +N (checklist 28), a split chain's old branch gray under the new chain row (checklist 6) ----
+{
+  // (Video 21: rg reads ~/projects/testing's main.c and util.c; they die and fold back to `~/projects/testing/` gray +2;
+  // nvim writes ~/projects/notes.md: `~/projects/` live with `testing/` gray (+2) and notes.md under it.)
+  const rg = [touch("~/projects/testing/src/main.c", AT - 500), touch("~/projects/testing/lib/util.c", AT - 400)];
+  const L1 = lay(pic([], rg));
+  const L2 = lay(pic([], rg, { at: AT + 11_000 }), { before: L1 });
+  const g = L2.row.get("~/projects/testing");
+  assert(g?.gray && g.name === "~/projects/testing" && g.folded === 2 && g.meter === 0, `folded back: ~/projects/testing gray +2, no meter (${named(L2)}; +${g?.folded})`);
+  const L3 = lay(pic([], [...rg, touch("~/projects/notes.md", AT + 20_000, "write", "p2")], { at: AT + 20_000 }), { before: L2 });
+  const pr = L3.row.get("~/projects"), t = L3.row.get("~/projects/testing"), n = L3.row.get("~/projects/notes.md");
+  assert(pr && !pr.gray && pr.live && pr.parent === "/" && pr.name === "~/projects", `split: ~/projects live under / (${named(L3)})`);
+  assert(t?.gray && t.parent === "~/projects" && t.name === "testing" && t.folded === 2 && t.depth === pr.depth + 1, `the old branch stays gray under it: testing +2 (${named(L3)})`);
+  assert(n?.live && n.parent === "~/projects" && L3.rows.indexOf(t) < L3.rows.indexOf(n), `notes.md under it after testing (folders first) (${named(L3)})`);
+  const L3b = lay(pic([], [...rg, touch("~/projects/notes.md", AT + 20_000, "write", "p2")], { at: AT + 21_000 }), { before: L3 });
+  assert(L3b.row.get("~/projects/testing")?.gray && L3b.row.get("~/projects/testing").parent === "~/projects", `and stays there in the layouts after (${named(L3b)})`);
+  const L4 = lay(pic([], [...rg, touch("~/projects/notes.md", AT + 20_000, "write", "p2")], { at: AT + 31_000 }), { before: L3b });
+  const pg = L4.row.get("~/projects");
+  assert(pg?.gray && pg.folded === 3 && !L4.row.get("~/projects/testing"), `all dead: ~/projects gray +3, its insides folded in (${named(L4)}; +${pg?.folded})`);
+  // (Video 24: the space's .git/ +6 and target/debug/ +2 gray; a gray file shows none; the whole path counts the same.)
+  const git = ["index", "HEAD", "config", "refs/heads/main", "packed-refs", "info/exclude"].map((f, i) => touch(`.git/${f}`, AT - 900 + i));
+  const tgt = [touch("target/debug/herdr-x", AT - 300, "create", "p2"), touch("target/debug/herdr-x.d", AT - 290, "create", "p2")];
+  const own = touch("src/err.rs", AT + 10_000, "write", "p2");
+  const S1 = lay(pic([...git, ...tgt, touch("src/lib.rs", AT - 200), touch("Cargo.toml", AT - 250), own]));
+  for (const V of [null, { held: new Set(["\u0000none"]) }]) {
+    const S2 = lay(pic([...git, ...tgt, touch("src/lib.rs", AT - 200), touch("Cargo.toml", AT - 250), own], [], { at: AT + 11_000 }), { before: S1, visible: V });
+    const gr = k => S2.row.get(k);
+    assert(gr(".git")?.gray && gr(".git").folded === 6 && gr("target/debug")?.gray && gr("target/debug").folded === 2, `.git +6, target/debug +2 (${V ? "whole path" : "index"}: ${named(S2)}; ${gr(".git")?.folded} ${gr("target/debug")?.folded})`);
+    assert(gr("Cargo.toml")?.gray && gr("Cargo.toml").folded === 0 && gr("src")?.live && !gr("src/lib.rs"), `a gray file shows no +N; src's dead file folded away (level 2) (${named(S2)})`);
+    assert.deepEqual(S2.rows.filter(r => r.parent === "").map(r => r.key), [".git", "src", "target/debug", "Cargo.toml"], `gray rows among the live ones, folders first, by name (video 24 26 s) (${named(S2)})`);
+  }
+  pass("gray rows' +N: the touched files a gray folder folds (~/projects/testing +2, .git +6, target/debug +2; a gray file none; the index and the whole path alike); a chain split by a second thing inside it keeps its old branch gray under the new chain row (~/projects/ with testing/ +2 gray and notes.md), all dead ~/projects gray +3");
+}
+
+// ---- 7c. (T2b) the index (no search, held rows or whole space) lays out what the whole path does -----------------------
+{
+  // (Made-up pictures 0.7 s apart: touches again, deaths, paths leaving, sensitive files, an engine's fold, programs' own
+  // files, alerts, a busy folder, numbered temp folders, a second space joining and leaving; the whole path forced by a
+  // held set naming nothing. Same rows, lights, +N and rowOf, picture after picture, with several settings.)
+  let seed = 11;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const dirs = ["src", "src/a/b", "target/debug/deps", ".git/objects/ab", "~/.cargo/registry/src/c1", "$TMPDIR/rift-where-123456789-1", "$TMPDIR/rift-where-123456790-2",
+    "$TMPDIR/rift-where-123456791-3", "/etc", "~/Repos/other/src", "~/notes"];
+  const all = [];
+  for (const d of dirs) for (let i = 0; i < (d.endsWith("deps") ? 70 : 2 + Math.floor(rnd() * 12)); i++) all.push(`${d}/f${i}.${pick(["rs", "o", "d"])}`);
+  const st = new Map(), seqPics = [];
+  for (let k = 0; k < 24; k++) {
+    const at = AT + k * 700;
+    for (let j = 0; j < 1 + Math.floor(rnd() * (k % 6 === 1 ? 90 : 25)); j++) {
+      const p = k % 6 === 1 ? `target/debug/deps/f${j % 70}.rs` : pick(all), did = pick(["read", "write", "create"]), t = at - Math.floor(rnd() * 300);
+      const x = st.get(p) ?? { path: p };
+      Object.assign(x, { did, last: t, who: [[pick(["p1", "p2"]), did, 1, t]] });
+      if (rnd() < 0.04) x.sensitive = true;
+      if (rnd() < 0.02) x.gone = t;
+      st.set(p, x);
+    }
+    for (const p of [...st.keys()]) if (rnd() < 0.02) st.delete(p);
+    if (k % 5 === 2) st.set(".git", { path: ".git", folder: true, folded: true, did: "write", last: at - 100, count: 3 + (k % 4), who: [["p2", "write", 1, at - 100]] });
+    const es = [...st.values()].map(e => ({ ...e })), out = es.filter(e => /^(~|\$TMPDIR|\/)/.test(e.path)), files = es.filter(e => !/^(~|\$TMPDIR|\/)/.test(e.path));
+    const sp = space(), more = k % 3 === 0 ? { spaces: [sp, { id: "sp-other", name: "other", folder: `${HOME}/Repos/other` }] } : {};
+    seqPics.push({ p: pic(files, out, { at, seq: k + 1, alerts: k % 4 === 3 && files.length ? [{ path: files[0].path }] : [], more }), own: k % 4 === 1 ? files.filter((_, i) => i % 7 === 0).map(e => e.path) : null });
+  }
+  const sig = L => JSON.stringify([L.rows.map(r => [r.key, r.name, r.depth, r.kind, r.live, r.gray, r.busy && [r.busy.count, r.busy.kinds, Math.round(r.busy.meter * 1e3)], Math.round(r.meter * 1e3), r.color, r.did,
+    r.folded, [...r.members].sort(), r.sens, r.sensIn, r.ends, r.by, r.chain, r.space, r.open, r.more, r.group]), [...L.rowOf].sort((a, b) => byText(a[0], b[0])), L.spaces.map(x => [x.key, x.joined])]);
+  const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  for (const o of [{}, { cap: 5 }, { foldto: "top" }, { foldto: 3, group: false }, { busy: true }]) {
+    let bq = null, bw = null, n = 0;
+    for (const [k, { p, own }] of seqPics.entries()) for (const dt of [0, 4000, 9500]) {
+      const x = { ...o, now: p.at + dt, busyOpen: o.busy && k >= 8 && k < 16 ? ["target/debug/deps"] : [], open: o.busy && k >= 12 ? { "src": false, "~/notes": true } : {} };
+      const V = own ? { folded: new Set(own) } : null;
+      const q = lay(p, { ...x, before: bq, visible: V }), w = lay(p, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
+      assert(q.ix && !w.ix, "(the index, then the whole path)");
+      assert.equal(sig(q), sig(w), `picture ${k} +${dt} ms with ${JSON.stringify(o)}: the index lays out what the whole path does`);
+      bq = q; bw = w; n++;
+    }
+    assert(n === 72 && bq.how !== "fresh", "(72 layouts, patched)");
+  }
+  pass("the index (no search, held rows or whole space) lays out what the whole path does: rows, lights, +N, busy rows and rowOf, through touches again, deaths, paths leaving, sensitive files, folds, own files, alerts and a second space, with the cap, every fold setting, groups off, a busy folder opened in place and folders opened and closed by hand");
 }
 
 // ---- 8. the monitor: comet.rowlife read, a folder opened by hand asks ls, openBusy/closeBusy, the safety limit's steps -
