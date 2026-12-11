@@ -207,7 +207,9 @@ if (on(5)) {
   // ((M5) E8's pictures keep a folded folder's own entry (`.git`, folder: true) with its files' touches, git's among them:
   // lit with its files; E9 takes those touches off the entry.)
   const folderE = new Set([...m.pic.files, ...m.pic.outside].filter(e => e?.folder).map(e => e.path));
-  const lit = m.F.rows.filter(r => gfiles.has(r.path)), other = m.F.rows.filter(r => !gfiles.has(r.path) && !r.sens && !folderE.has(r.path));
+  // ((P3) Not the programs' own files the files Inspector lists now (files.js filesAll): the pointing links a live one
+  // from the picture's touches for any process (point.js touchesOf's own), so it'd light without the history's links.)
+  const lit = m.F.rows.filter(r => gfiles.has(r.path) && !r.own), other = m.F.rows.filter(r => !gfiles.has(r.path) && !r.sens && !folderE.has(r.path) && !r.own);
   assert(lit.length && lit.every(r => m.fadeAt("file", r.path) === 1) && other.every(r => m.fadeAt("file", r.path) === FADED), "its files lit in the files Inspector, the rest faded");
   assert(m.fadeAt("proc", GIT) === 1 && m.fadeAt("proc", CARGO) === FADED, "git lit, cargo faded");
   assert(opv(w.byId(`insp-hist:${NVIM}`), "opacity") === FADED && opv(w.byId(`insp-hist:${GIT}`), "opacity") === 1, "drawn so: nvim's history row faded, git's lit");

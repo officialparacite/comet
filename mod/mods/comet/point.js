@@ -56,15 +56,17 @@ export const samePoint = (a, b) => (a ?? null) === (b ?? null) || Boolean(a && b
  * at SINCE(path) or after: the reference counts a file's touches since it last came back on the map, hover.py's alive);
  * by process, the alive paths it touched so; the sensitive paths (and those an alert names); each row's place in L.rows.
  * SINCE: path -> ms (main.js: view.js Health.since); absent, or a `who` without its times, every toucher counts. */
-// ((P3) OWN: the programs' own files (the visible set's `folded`, null: none): no tree rows, but files Inspector rows
-// (files.js filesAll), so linked as the alive paths are.)
+// ((P3) OWN: the programs' own files (the visible set's `folded`, null: none): no tree rows, but files Inspector rows while
+// they live (files.js filesAll: their last touch within L's row life), so those are linked as the alive paths are.)
 export function touchesOf(L, pic, since = null, own = null) {
   const by = new Map(), of = new Map(), sens = new Set(), at = new Map(), rowOf = L?.rowOf instanceof Map ? L.rowOf : new Map();
+  const life = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L?.now) || 0;
+  const ownLive = e => { if (own === null || !own.has(e.path)) return false; const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null; return t !== null && life - (now - t) > 0; };
   for (const a of pic?.alerts ?? []) if (typeof a?.path === "string") sens.add(a.path);
   for (const list of [pic?.files, pic?.outside]) for (const e of list ?? []) {
     if (!e || typeof e.path !== "string") continue;
     if (e.sensitive) sens.add(e.path);
-    if (!(rowOf.has(e.path) || (own !== null && own.has(e.path))) || !Array.isArray(e.who)) continue;
+    if (!(rowOf.has(e.path) || ownLive(e)) || !Array.isArray(e.who)) continue;
     const ids = [], from = typeof since === "function" ? since(e.path) : -Infinity;
     // ((FP2) A process whose last touch here came before the path's life now: of an earlier life, not linked.)
     for (const w of e.who) if (Array.isArray(w) && typeof w[0] === "string" && !(Number.isFinite(w[3]) && w[3] < from)) {
@@ -89,7 +91,7 @@ export function linked(L, pic, P, T = touchesOf(L, pic), H = null) {
   if (H && P.kind === "proc") { const h = H.proc?.(P.ref); if (h) for (const f of h.files ?? []) paths.add(f.path); }
   if (H && P.kind === "file") { for (const id of H.touchers?.(P.ref) ?? []) procs.add(id); const h = H.file?.(P.ref); if (h) { paths.add(P.ref); for (const w of h.who ?? []) procs.add(w.id); } }
   const rowOf = L.rowOf instanceof Map ? L.rowOf : new Map(), row = L.row instanceof Map ? L.row : new Map(), list = L.rows ?? [];
-  const alive = p => rowOf.has(p) || Boolean(T.own?.has?.(p));
+  const alive = p => rowOf.has(p);
   if (P.kind === "proc") {
     const pre = `${P.ref}/`, mine = id => id === P.ref || id.startsWith(pre);
     procs.add(P.ref);

@@ -44,7 +44,8 @@ function build(at, o = {}) {
   const cargo = proc("c1", "cargo", [...mine, ["Cargo.toml", "read", at - 4500]], { pid: 200, started: at - 6000, args: ["test"] });
   const rustc = proc("r1", "rustc", [...src, ...made].slice(-50), { pid: 201, parent: "c1", started: at - 4100, count: 3 });
   const cat = proc("k1", "cat", [["~/.ssh/id_test", "read", at - 2000]], { pid: 202, running: false, ended: at - 1900, started: at - 2100 });
-  const files = [file("Cargo.toml", [["c1", "read", 1, at - 4500]]), ...[...src, ...made].map(([p, k, t]) => file(p, [["r1", k, 1, t]]))];
+  // (Counts of one to four digits, so the rows' kinds take rooms of many widths.)
+  const files = [file("Cargo.toml", [["c1", "read", 1, at - 4500]]), ...[...src, ...made].map(([p, k, t], i) => file(p, [["r1", k, [1, 12, 345, 6789][i % 4], t]]))];
   const outside = [...mine.map(([p, k, t]) => file(p, [["c1", k, 1, t]])), file("~/.ssh/id_test", [["k1", "read", 1, at - 2000]], { sensitive: true })];
   return picOf(at, [cargo, rustc, cat], [...files, ...(o.files ?? [])], { seq: o.seq ?? 1, outside: [...outside, ...(o.outside ?? [])], alerts: [{ path: "~/.ssh/id_test", proc: "k1", at: at - 2000 }], unseen: 1 });
 }
@@ -66,6 +67,7 @@ if (on()) {
   let G = m.geo;
   assert.equal(G.tier, "medium", "1,440 px: medium");
   near(G.files.overlay.w, 400) || assert.fail(`the files Inspector slides out 400 px wide (video 35: 1,216-1,615 px): ${G.files.overlay.w}`);
+  near(G.files.overlay.x + G.files.overlay.w + SC.SLIDE_GAP, G.files.strip.x) || assert.fail(`6 px clear of its strip, as video 35 (${G.files.overlay.x + G.files.overlay.w} vs ${G.files.strip.x})`);
   // (Folded: the slot on the strip's inner edge, drawn there.)
   const edge = which => { const s = m.geo[which].strip; return { x: which === "files" ? s.x : s.x + s.w, y: s.y + s.h / 2 }; };
   assert.deepEqual(m.slotOf("files"), edge("files"), "folded: the files slot at the strip's inner edge");
@@ -162,7 +164,7 @@ if (on()) {
     return { name, px: LK.textW(name, FL.FILES_NAME) + kinds + (r.sens ? FL.FILES_KIND + 7 * U : 0) + 12 * U };
   };
   let rows = 0, cut = 0;
-  for (const [size, slide] of [[[1600, 1000], false], [[1700, 1000], false], [[1800, 1000], false], [[1920, 1080], false], [[2000, 1100], false], [[1440, 900], true], [[1200, 900], true]]) {
+  for (const [size, slide] of [[[1600, 1000], false], [[1650, 1000], false], [[1700, 1000], false], [[1750, 1000], false], [[1800, 1000], false], [[1850, 1000], false], [[1920, 1080], false], [[2000, 1100], false], [[1440, 900], true], [[1200, 900], true]]) {
     const w = await treeWorld({ size }), m = w.monitor();
     if (slide) { await w.hover("list-strip:files", true); await w.frame(400); }
     const room = m.filesAt().w - 2 * FL.FILES_BORDER - 2 * FL.FILES_PX;
@@ -184,7 +186,7 @@ if (on()) {
   assert(!mf.F.rows.some(r => r.path === "target" || r.path === ".git"), `no row for an engine fold (${mf.F.rows.filter(r => !r.path.includes(".")).map(r => r.path)})`);
   assert(mf.F.rows.some(r => r.path === "docs"), "a folded folder listed itself (readdir) is a row");
   noErrors(wf);
-  pass(`(2b) the files Inspector's rows never clip: ${rows} rows at seven widths (columns and slid out), each name cut in the middle to the room its row has (${cut} cut), its kinds whole; an engine's folded folder is no row, one listed itself is`);
+  pass(`(2b) the files Inspector's rows never clip: ${rows} rows at ten widths (columns and slid out), each name cut in the middle to the room its row has (${cut} cut), its kinds whole; an engine's folded folder is no row, one listed itself is`);
 }
 
 // ---- 3. the files Inspector lists every live file, the programs' own included (round 2: "Nothing is exempt (a
@@ -285,7 +287,9 @@ if (on()) {
   // (And ten of its own outside the space, under ~/.cargo.)
   const mine = Array.from({ length: 10 }, (_, i) => file(`~/.cargo/registry/src/x${String.fromCharCode(97 + i)}.rs`, [["c1", "read", 1, at - 3000 + i]]));
   const old = file("target/old.d", [["c1", "read", 1, at - 30_000]]), cargo = proc("c1", "cargo", files.slice(-50).map(f => [f.path, f.did, f.last]), { pid: 500, started: at - 20_000 });
-  const wb = await treeWorld({ pics: [picOf(at, [cargo], [...files, old], { outside: mine })], history: 300 }), mb = wb.monitor();
+  // (And rustc, its child, with twenty files of its own: not cargo's.)
+  const rf = Array.from({ length: 20 }, (_, i) => file(`target/debug/deps/r-${String.fromCharCode(97 + i)}.o`, [["c1/r", "new", 1, at - 2000 + i]])), rustc = proc("c1/r", "rustc", rf.map(f => [f.path, f.did, f.last]), { pid: 501, parent: "c1", started: at - 3000 });
+  const wb = await treeWorld({ pics: [picOf(at, [cargo, rustc], [...files, old, ...rf], { outside: mine })], history: 300 }), mb = wb.monitor();
   await wb.hover("insp-proc:c1");
   await wb.frame(PT.POINT_DWELL_MS + 40); await wb.frame(40); await wb.frame(40);
   const M = mb.moment?.M, hint = text(wb.byId("hint-text"));

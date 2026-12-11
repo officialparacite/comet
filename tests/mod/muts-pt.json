@@ -92,7 +92,7 @@
  [
   "PT15 paths the map doesn't show linked",
   "point.js",
-  "    if (!(rowOf.has(e.path) || (own !== null && own.has(e.path))) || !Array.isArray(e.who)) continue;",
+  "    if (!(rowOf.has(e.path) || ownLive(e)) || !Array.isArray(e.who)) continue;",
   "    if (!Array.isArray(e.who)) continue;"
  ],
  [
