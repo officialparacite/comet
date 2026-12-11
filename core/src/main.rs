@@ -66,6 +66,13 @@ Herdr space for comet's monitor to draw.
       tracked or no longer (kept across restarts of serve). It records only
       the programs started in them, with every path they touch anywhere.
 
+  comet-core ls PATH [--space ID]
+      One level of the folder PATH (/..., ~/... or $TMPDIR/...): its names,
+      each a folder or not, the first 2,000 by name, how many more. Names
+      only (no file is read); a link listed, not followed. macOS's protected
+      folders are refused unless the space's folder is inside one, and so is
+      another account's folder. serve answers it.
+
   comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
                       | box-life SECONDS|never | places fixed|packed
                       | rank busiest|recent | grid-motion on|off]
@@ -158,6 +165,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("open") => open_cmd(rest, json_errors, false),
         Some("close") => open_cmd(rest, json_errors, true),
         Some("track") => track_cmd(rest, json_errors),
+        Some("ls") => ls_cmd(rest, json_errors),
         Some("settings") => settings_cmd(rest),
         Some("execs") => execs_cmd(rest, json_errors),
         Some("doctor") => doctor_cmd(rest, json_errors),
@@ -307,6 +315,16 @@ fn track_cmd(args: &[String], json_errors: bool) -> Result<()> {
     };
     let paths = Paths::from_env();
     let answer = proto::ask(&paths.sock(), &Request::Track { space, terminal, on }, Duration::from_secs(10))?;
+    print_answer(&answer, json_errors)
+}
+
+/// `ls PATH [--space ID]`: serve answers one level of the folder (ls.rs).
+fn ls_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let (opts, words) = options(args, &["--space"], &[])?;
+    let [path] = words.as_slice() else { return Err(Error::new(Code::BadArgs, "comet-core ls PATH [--space ID]")) };
+    let space = opts.into_iter().find(|(k, _)| k == "--space").map(|(_, v)| v);
+    let paths = Paths::from_env();
+    let answer = proto::ask(&paths.sock(), &Request::Ls { path: path.clone(), space }, Duration::from_secs(10))?;
     print_answer(&answer, json_errors)
 }
 

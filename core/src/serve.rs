@@ -346,6 +346,12 @@ struct Server {
     /// or a change couldn't be written; None once serve writes its own.
     tracked: Tracked,
     track_why: Option<String>,
+    /// Herdr's terminals at its last read, (address, created_ms), one whose
+    /// shell finished included: what `tracked` follows.
+    herdr_has: Vec<(String, i64)>,
+    /// `herdr_has` came with hc's snapshot (which says which terminals there
+    /// are): until then nothing is dropped or bound.
+    herdr_has_snapped: bool,
     /// Spaces whose folder is being listed.
     listing: HashMap<String, Running>,
     /// Folded folders the monitor unfolded being read (None), or that
@@ -549,6 +555,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         opening: Vec::new(),
         tracked,
         track_why,
+        herdr_has: Vec::new(),
+        herdr_has_snapped: false,
         listing: HashMap::new(),
         unfolding: HashMap::new(),
         listing_logged: HashMap::new(),
@@ -749,6 +757,12 @@ fn accept(listener: UnixListener, asks: Sender<Msg>, wake: SyncSender<Msg>, conn
             }
         }
     });
+}
+
+/// Herdr's terminals (`herdr_has`) as Whole Mac's tracking follows them:
+/// each one's address and creation time.
+fn as_pairs(has: &[(String, i64)]) -> Vec<(&str, i64)> {
+    has.iter().map(|(a, c)| (a.as_str(), *c)).collect()
 }
 
 fn answer(stream: UnixStream, asks: Sender<Msg>, wake: SyncSender<Msg>) {
@@ -1064,12 +1078,37 @@ impl Server {
         let mut fresh = Herdr::from_state(&state, &self.engine.home, self.engine.platform);
         self.real_folders(&mut fresh);
         self.settle_at = self.settled.hold(&mut fresh, &mut self.unknown, Instant::now());
+        // Every terminal Herdr has now, one whose shell finished included
+        // (a kept terminal starts a new one): not those it removed.
+        self.herdr_has = fresh.terminals.iter().map(|t| (t.address.clone(), t.created_ms)).collect();
+        self.herdr_has_snapped = self.live.snapped;
         let change = self.engine.apply_herdr(fresh);
         for &i in change.moved.iter().chain(change.removed.iter()) {
             let id = self.engine.herdr.spaces[i].id.clone();
             self.listing.remove(&id);
         }
         self.herdr_ready = true;
+        // Whole Mac's terminals follow Herdr's (track.rs `follow`), once its
+        // snapshot has said which there are: before this thread takes
+        // another event, so a terminal Herdr numbered again is never taken.
+        if self.herdr_has_snapped && self.tracked.follow(&as_pairs(&self.herdr_has)) {
+            self.tracked_changed();
+        }
+    }
+
+    /// track.json written after a change (one serve couldn't write is said
+    /// where a refused file is: the review of E6 and E7c, its issue 3; the
+    /// next start would track what the file last kept), and the engine
+    /// told.
+    fn tracked_changed(&mut self) {
+        match self.tracked.save(&self.paths.state) {
+            Ok(()) => self.track_why = None,
+            Err(_) => {
+                log_once(&mut self.logged, crate::track::UNWRITABLE);
+                self.track_why = Some(crate::track::UNWRITABLE.to_string());
+            }
+        }
+        self.engine.set_tracked(self.tracked.terminals.clone());
     }
 
     /// Each local space's folder as its lookup found it (folders.rs), and
@@ -1165,6 +1204,7 @@ impl Server {
             Request::Track { space, terminal, on } => {
                 let _ = reply.send(self.track(&space, terminal.as_deref(), on).unwrap_or_else(|e| e.json()).to_string());
             }
+            Request::Ls { path, space } => self.ls(path, space, reply),
             Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && p.reading) {
                 None => {
                     let e = Error::new(Code::BadArgs, format!("no watcher's pipe is read for {kind}"));
@@ -1177,6 +1217,27 @@ impl Server {
                 }
             },
         }
+    }
+
+    /// `ls PATH [--space ID]` (ls.rs), read on a thread of its own: a folder
+    /// may be slow to read, never the engine's thread. The space (its id
+    /// or name, as `next` takes it) lends its folder as its listing found
+    /// it, so a protected folder that folder is inside can be listed; a
+    /// space not watched, or not found yet, lends none.
+    fn ls(&mut self, path: String, space: Option<String>, reply: Sender<String>) {
+        let root = match space.as_deref().map(|id| self.space_of(id)) {
+            Some(Err(e)) => {
+                let _ = reply.send(e.json().to_string());
+                return;
+            }
+            Some(Ok(i)) => self.engine.watched.iter().find(|w| w.space == i).and_then(|w| w.listing.place.as_ref()).map(|p| p.root.clone()),
+            None => None,
+        };
+        let (home, tmp, me) = (self.engine.home.clone(), self.engine.tmp.clone(), crate::paths::current_uid());
+        let _ = std::thread::Builder::new().name("comet-ls".into()).spawn(move || {
+            let answer = crate::ls::answer(&path, &home, &tmp, root.as_deref(), me).unwrap_or_else(|e| e.json());
+            let _ = reply.send(answer.to_string());
+        });
     }
 
     /// A space by id (or name), as `next` and `seen` want it.
@@ -1961,17 +2022,13 @@ impl Server {
         }
         if let Some((t, on)) = change {
             if self.tracked.set(t, on)? {
-                // A change serve can't write is said where a refused file is
-                // (the review of E6 and E7c, its issue 3): the next start
-                // would track what the file last kept.
-                match self.tracked.save(&self.paths.state) {
-                    Ok(()) => self.track_why = None,
-                    Err(_) => {
-                        log_once(&mut self.logged, crate::track::UNWRITABLE);
-                        self.track_why = Some(crate::track::UNWRITABLE.to_string());
-                    }
+                // Bound at once to the terminal Herdr has under that address
+                // (as its last read with a snapshot has it); else at the next
+                // read, which drops it if Herdr hasn't got it.
+                if let Some(&(_, c)) = self.herdr_has.iter().find(|(a, _)| a == t).filter(|_| on && self.herdr_has_snapped) {
+                    self.tracked.created.insert(t.to_string(), c);
                 }
-                self.engine.set_tracked(self.tracked.terminals.clone());
+                self.tracked_changed();
             }
         }
         Ok(json!({"comet": 1, "kind": "track", "space": crate::track::MAC, "terminals": self.tracked.terminals, "why": self.track_why}))

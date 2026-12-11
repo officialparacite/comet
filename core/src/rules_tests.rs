@@ -183,15 +183,17 @@ fn trails_hold_the_last_n_files_and_fold_steps_in_one_box() {
     for (i, f) in ["src/a.rs", "src/b.rs", "README.md", "src/a.rs"].iter().enumerate() {
         s.open(10 + i as i64, &w, &format!("/w/p/{f}"), false);
     }
-    // Into an ignored folder, three files: one step, in the folder's box.
+    // Into an ignored folder, three files (E8): a step each, on the file
+    // itself; two touches of one file in a row are one step.
     s.at(20, w.clone(), What::Create { path: "/w/p/.git".into(), node: Node::Folder });
     for i in 0..3 {
         s.at(21 + i, w.clone(), What::Create { path: format!("/w/p/.git/f{i}"), node: Node::File });
     }
+    s.open(24, &w, "/w/p/.git/f2", false);
     let p = s.pic(30);
     let trail: Vec<(String, i64)> = serde_json::from_value(circle(&p, "walk")["trail"].clone()).unwrap();
-    assert_eq!(trail, [("README.md".to_string(), 12), ("src/a.rs".into(), 13), (".git".into(), 23)], "oldest first, the last 3");
-    assert_eq!(circle(&p, "walk")["at"], ".git");
+    assert_eq!(trail, [(".git/f0".to_string(), 21), (".git/f1".into(), 22), (".git/f2".into(), 24)], "oldest first, the last 3");
+    assert_eq!(circle(&p, "walk")["at"], ".git/f2");
     let git = file(&p, ".git");
     assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git["did"].as_str()), (Some(true), Some(3), Some("new")));
     assert_eq!(git["cells"].as_array().unwrap().len(), 3);
@@ -275,7 +277,7 @@ fn folders_and_devices_are_no_files() {
 }
 
 #[test]
-fn outside_files_group_by_folder() {
+fn outside_files_have_a_box_each() {
     let mut s = S::new();
     let cargo = family(&mut s, "cargo");
     s.open(10, &cargo, "/Users/o/.cargo/registry/index/a", false);
@@ -286,10 +288,12 @@ fn outside_files_group_by_folder() {
     s.open(14, &cargo, "/Users/o/.gitconfig", false);
     let p = s.pic(20);
     let out: Vec<(String, Option<u64>)> = p["outside"].as_array().unwrap().iter().map(|o| (o["path"].as_str().unwrap().to_string(), o["count"].as_u64())).collect();
-    assert_eq!(out, [("~/.cargo/registry".to_string(), Some(2)), ("$TMPDIR/rustdoctestX1/rust_out".into(), None), ("~/.gitconfig".into(), None)]);
-    // The circle's trail goes through the group's box.
+    // (E8) No group: each file its own box, its exact path.
+    let each = ["~/.cargo/registry/index/a", "~/.cargo/registry/src/b/lib.rs", "$TMPDIR/rustdoctestX1/rust_out", "~/.gitconfig"];
+    assert_eq!(out, each.iter().map(|p| (p.to_string(), None)).collect::<Vec<_>>());
+    // The circle's trail goes through each file.
     let trail: Vec<String> = circle(&p, "cargo")["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap().to_string()).collect();
-    assert_eq!(trail, ["~/.cargo/registry", "$TMPDIR/rustdoctestX1/rust_out", "~/.gitconfig"]);
+    assert_eq!(trail, each);
 }
 
 #[test]
@@ -979,7 +983,7 @@ fn fix_b5_exact_changes_draw_a_write_as_a_write_in_last30() {
 }
 
 #[test]
-fn fix_b8_a_big_outside_group_costs_one_pass() {
+fn fix_b8_twenty_thousand_outside_files_cost_one_pass() {
     let mut s = S::new();
     let cargo = family(&mut s, "cargo");
     let n = 20_000;
@@ -989,7 +993,9 @@ fn fix_b8_a_big_outside_group_costs_one_pass() {
     let t = std::time::Instant::now();
     let p = s.pic(10_000);
     let took = t.elapsed().as_secs_f64() * 1000.0;
-    assert_eq!(outside_box(&p, "~/.cargo/registry").unwrap()["count"], n);
+    // (E8) Each its own box: no group.
+    assert_eq!(p["outside"].as_array().unwrap().len(), n);
+    assert!(outside_box(&p, "~/.cargo/registry").is_none() && outside_box(&p, "~/.cargo/registry/src/c7/f7.rs").is_some());
     // Before: every file of the group gathered the whole group again (20,000
     // files: over half a second). Now one pass: a few milliseconds.
     assert!(took < 100.0, "a picture took {took:.0} ms");
@@ -1102,8 +1108,10 @@ fn contract_an_unfolded_folder_lists_its_files() {
     let folded = s.pic(20);
     let gen = file(&folded, "gen");
     assert_eq!((gen["folded"].as_bool(), gen["count"].as_u64()), (Some(true), Some(82)));
-    assert!(file_opt(&folded, "gen/f03.rs").is_none());
-    assert_eq!(circle(&folded, "cargo")["at"], "gen");
+    // (E8) Its touched files have entries of their own, its others counted.
+    assert_eq!((file(&folded, "gen/f03.rs")["did"].as_str(), file(&folded, "gen/deep/g07.rs")["did"].as_str()), (Some("read"), Some("read")));
+    assert!(file_opt(&folded, "gen/f04.rs").is_none());
+    assert_eq!(circle(&folded, "cargo")["at"], "gen/deep/g07.rs");
     // Unfolded by the monitor: gen's own files are listed, gen/deep stays folded.
     let open = s.pic_unfolded(20, &["gen"]);
     let gen = file(&open, "gen");
@@ -1113,8 +1121,9 @@ fn contract_an_unfolded_folder_lists_its_files() {
     let deep = file(&open, "gen/deep");
     assert_eq!((deep["folded"].as_bool(), deep["count"].as_u64(), deep["did"].as_str()), (Some(true), Some(41), Some("read")));
     let c = circle(&open, "cargo");
-    assert_eq!(c["at"], "gen/deep", "the circle is at the box its file is drawn in");
-    assert_eq!(c["files"], serde_json::json!([["gen", 2, 11]]));
+    assert_eq!(c["at"], "gen/deep/g07.rs", "the circle is at the file it touched, in a folded folder too (E8)");
+    assert_eq!(c["files"], serde_json::json!([["gen/deep/g07.rs", 1, 11], ["gen/f03.rs", 1, 10]]));
+    assert_eq!(file(&open, "gen/deep/g07.rs")["did"], "read");
     // Both unfolded: down to the file.
     let both = s.pic_unfolded(20, &["gen", "gen/deep/"]);
     assert_eq!(circle(&both, "cargo")["at"], "gen/deep/g07.rs");
@@ -1149,6 +1158,10 @@ fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
     let t = file(&shut, "target");
     assert_eq!((t["folded"].as_bool(), t["count"].as_u64(), t["did"].as_str()), (Some(true), Some(5), Some("write")), "{t}");
     assert!(file_opt(&shut, "target/debug").is_none() && file_opt(&shut, "target/.rustc_info.json").is_none());
+    // (E8) The file it wrote has an entry of its own, right after its fold.
+    let files: Vec<&str> = shut["files"].as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect();
+    let at = files.iter().position(|f| *f == "target").unwrap();
+    assert_eq!((files.get(at + 1), file(&shut, "target/debug/deps/b.rlib")["did"].as_str()), (Some(&"target/debug/deps/b.rlib"), Some("write")), "{files:?}");
     // Unfolded: target's own entries, its folders still folded.
     let one = s.pic_unfolded(20, &["target"]);
     let t = file(&one, "target");
@@ -1159,14 +1172,15 @@ fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
     let release = file(&one, "target/release");
     assert_eq!((release["folded"].as_bool(), release["count"].as_u64(), release.get("did")), (Some(true), Some(1), None), "{release}");
     assert!(file_opt(&one, "target/debug/app").is_none() && file_opt(&one, "target/debug/deps").is_none());
-    assert_eq!(circle(&one, "cargo")["at"], "target/debug");
+    assert_eq!(circle(&one, "cargo")["at"], "target/debug/deps/b.rlib");
     // target/debug too: its own entries, deps still folded.
     let two = s.pic_unfolded(20, &["target", "target/debug"]);
     assert!(file(&two, "target/debug/app").get("did").is_none());
     let deps = file(&two, "target/debug/deps");
     assert_eq!((deps["folded"].as_bool(), deps["count"].as_u64(), deps["did"].as_str()), (Some(true), Some(2), Some("write")), "{deps}");
-    assert!(file_opt(&two, "target/debug/deps/b.rlib").is_none());
-    assert_eq!(circle(&two, "cargo")["at"], "target/debug/deps");
+    assert_eq!(file(&two, "target/debug/deps/b.rlib")["did"], "write", "(E8) its own entry, deps folded");
+    assert!(file_opt(&two, "target/debug/deps/a.rlib").is_none());
+    assert_eq!(circle(&two, "cargo")["at"], "target/debug/deps/b.rlib");
     // target/debug alone: target stays one box.
     assert_eq!(s.pic_unfolded(20, &["target/debug"]), shut);
     // .git, folded as git's own, opens a level at a time too.
@@ -1199,7 +1213,8 @@ fn contract_unfold_ignores_what_isnt_a_folded_folder() {
     let gone = s.pic_unfolded(31, &["a/b/c/d"]);
     let d = file(&gone, "a/b/c/d");
     assert_eq!((d["folded"].as_bool(), d["gone"].as_i64(), d["count"].as_u64()), (Some(true), Some(30), Some(0)), "{d}");
-    assert!(file_opt(&gone, "a/b/c/d/x.rs").is_none());
+    // (E8) Each file deleted in it has its own entry, crossed out as long.
+    assert_eq!((file(&gone, "a/b/c/d/x.rs")["gone"].as_i64(), file(&gone, "a/b/c/d/y.rs")["gone"].as_i64()), (Some(30), Some(30)));
     assert_eq!(gone["files"], s.pic(31)["files"]);
     assert!(file_opt(&s.pic_unfolded(10_031, &["a/b/c/d"]), "a/b/c/d").is_none(), "gone after 10 s");
 }
@@ -1673,7 +1688,11 @@ fn fix2_files_touched_in_a_folded_folder_have_a_cap() {
     // (Never below the files seen there: 20,500, lib/x among them or not.)
     assert_eq!((lib["count"].as_u64(), lib["did"].as_str()), (Some(n as u64), Some("read")), "{lib}");
     assert_eq!(circle(&p, "cat")["read"].as_u64(), Some(n as u64), "every file it read counted");
-    assert_eq!(circle(&p, "cat")["at"], "lib");
+    // (E8) The files it touched last have entries of their own, IN_CAP of them.
+    let own = p["files"].as_array().unwrap().iter().filter(|f| f["path"].as_str().unwrap().starts_with("lib/")).count();
+    assert_eq!(own, crate::space::IN_CAP);
+    assert!(file_opt(&p, "lib/d0/f00000").is_none() && file(&p, &format!("lib/d{}/f{:05}", (n - 1) % 50, n - 1))["did"] == "read");
+    assert_eq!(circle(&p, "cat")["at"], format!("lib/d{}/f{:05}", (n - 1) % 50, n - 1));
 }
 
 // ---------------------------------------------------------------- the engine's third fix pass
@@ -2511,4 +2530,101 @@ fn a_save_through_a_backup_is_a_write_in_its_places() {
     let pl = places(c);
     assert!(!pl.is_empty(), "{c}");
     assert!(pl.iter().all(|(path, what, _)| path == "src/a.rs" && what == "write"), "{pl:?}");
+}
+
+// ---------------------------------------------------------------- E8 (round 2: the tree from /)
+
+#[test]
+fn a_pictures_space_says_where_home_and_the_temp_folder_are() {
+    // Round 2's tree from `/` draws `~/…` and `$TMPDIR/…` at their real
+    // places: every picture's space says which folders they stand for.
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/Users/o/notes.txt", false);
+    s.open(11, &cat, "/tmp/T/x.txt", false);
+    let p = s.pic(20);
+    assert_eq!((&p["space"]["home"], &p["space"]["tmp"]), (&Value::from("/Users/o"), &Value::from("/tmp/T")), "{}", p["space"]);
+    // Paths are spelled as before.
+    let out: Vec<&str> = p["outside"].as_array().unwrap().iter().map(|o| o["path"].as_str().unwrap()).collect();
+    assert_eq!(out, ["~/notes.txt", "$TMPDIR/x.txt"]);
+    // Folders given with a `/` at their end are said without it; `/` stays `/`.
+    for (home, tmp, want) in [("/Users/o/", "/tmp/T/", ("/Users/o", "/tmp/T")), ("/", "/tmp/T", ("/", "/tmp/T"))] {
+        let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: herdr(), platform: Platform::Mac, home: home.into(), tmp: tmp.into(), uid: Some(UID) });
+        e.watch(0, Listing::empty(), 0);
+        let p = serde_json::to_value(e.picture(0, 20 * NS_PER_MS, &[]).unwrap()).unwrap();
+        assert_eq!((p["space"]["home"].as_str(), p["space"]["tmp"].as_str()), (Some(want.0), Some(want.1)), "{home} {tmp}");
+    }
+}
+
+fn paths_of<'a>(p: &'a Value, key: &str) -> Vec<&'a str> {
+    p[key].as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn every_touched_file_has_its_exact_path_inside_a_folded_folder_too() {
+    // Round 2's tree unfolds a live path down to its exact file: a file
+    // touched inside a folder the engine folds (`.git`, a deep one) has an
+    // entry of its own, and trails, places and files name it, not the fold.
+    let mut s = listed(&[".git/HEAD", ".git/objects/ab/cd", ".git/objects/ef/01", "a/b/c/d/e.rs", "a/b/c/d/f.rs", "src/a.rs"]);
+    let cargo = family(&mut s, "cargo");
+    let first = s.pic_after(150, None);
+    s.open(200, &cargo, "/w/p/.git/objects/ab/cd", false);
+    s.open(201, &cargo, "/w/p/.git/HEAD", true);
+    s.open(202, &cargo, "/w/p/a/b/c/d/e.rs", false);
+    s.at(203, cargo.clone(), What::Create { path: "/w/p/.git/objects/ab/new".into(), node: Node::File });
+    s.open(204, &cargo, "/w/p/src/a.rs", false);
+    let p = s.pic_after(300, seq(&first));
+    let files = paths_of(&p, "files");
+    // The folded boxes stay (their counts are every file in them), each
+    // followed by its touched files.
+    let git = file(&p, ".git");
+    assert_eq!((git["folded"].as_bool(), git["count"].as_u64()), (Some(true), Some(4)), "{git}");
+    let at = |path: &str| files.iter().position(|f| *f == path).unwrap_or_else(|| panic!("no entry {path} in {files:?}"));
+    assert!(at(".git") < at(".git/HEAD") && at(".git/HEAD") < at(".git/objects/ab/cd") && at(".git/objects/ab/cd") < at(".git/objects/ab/new"), "{files:?}");
+    assert!(!files.contains(&".git/objects/ef/01"), "an untouched file of a folded folder stays counted: {files:?}");
+    assert_eq!(file(&p, ".git/objects/ab/cd")["did"], "read");
+    assert_eq!(file(&p, ".git/HEAD")["did"], "write");
+    assert_eq!(file(&p, ".git/objects/ab/new")["did"], "new");
+    let deep = files.iter().find(|f| f.starts_with('a') && file(&p, f)["folded"] == true).unwrap_or_else(|| panic!("a deep fold in {files:?}"));
+    assert!(at(deep) < at("a/b/c/d/e.rs") && !files.contains(&"a/b/c/d/f.rs"), "{files:?}");
+    assert_eq!(file(&p, "a/b/c/d/e.rs")["who"][0][1], "read");
+    let c = circle(&p, "cargo");
+    let pl: Vec<String> = places(c).into_iter().map(|x| x.0).collect();
+    assert_eq!(pl, [".git/objects/ab/cd", ".git/HEAD", "a/b/c/d/e.rs", ".git/objects/ab/new", "src/a.rs"], "{c}");
+    let trail: Vec<&str> = c["trail"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap()).collect();
+    assert_eq!(trail, [".git/objects/ab/cd", ".git/HEAD", "a/b/c/d/e.rs", ".git/objects/ab/new", "src/a.rs"]);
+    let mut own: Vec<&str> = c["files"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap()).collect();
+    own.sort_unstable();
+    assert_eq!(own, [".git/HEAD", ".git/objects/ab/cd", ".git/objects/ab/new", "a/b/c/d/e.rs", "src/a.rs"]);
+    assert_eq!(c["at"], "src/a.rs");
+    // A delete in a folded folder: crossed out as its own entry, its place `gone`.
+    s.at(400, cargo.clone(), What::Unlink { path: "/w/p/.git/objects/ab/cd".into(), node: Node::File });
+    let p2 = s.pic_after(500, seq(&p));
+    assert!(file(&p2, ".git/objects/ab/cd")["gone"].is_i64(), "{}", p2["files"]);
+    assert_eq!(places(circle(&p2, "cargo")), [(".git/objects/ab/cd".to_string(), "gone".to_string(), 400)]);
+}
+
+#[test]
+fn every_touched_file_outside_the_space_has_its_own_box() {
+    // No counted place stands for touched files outside the space either:
+    // two files of ~/.cargo/registry are two boxes, not one with a count.
+    let mut s = S::new();
+    let cargo = family(&mut s, "cargo");
+    let first = s.pic_after(150, None);
+    s.open(200, &cargo, "/Users/o/.cargo/registry/src/x/a.rs", false);
+    s.open(201, &cargo, "/Users/o/.cargo/registry/src/x/b.rs", false);
+    s.open(202, &cargo, "/tmp/T/rustdoctestX1/rust_out", true);
+    s.open(203, &cargo, "/tmp/T/rustdoctestX1/rust_out.d", true);
+    let p = s.pic_after(300, seq(&first));
+    assert_eq!(
+        paths_of(&p, "outside"),
+        ["~/.cargo/registry/src/x/a.rs", "~/.cargo/registry/src/x/b.rs", "$TMPDIR/rustdoctestX1/rust_out", "$TMPDIR/rustdoctestX1/rust_out.d"]
+    );
+    assert!(p["outside"].as_array().unwrap().iter().all(|o| o["count"].is_null() && o["did"].is_string()), "{}", p["outside"]);
+    let c = circle(&p, "cargo");
+    let pl: Vec<String> = places(c).into_iter().map(|x| x.0).collect();
+    assert_eq!(pl, ["~/.cargo/registry/src/x/a.rs", "~/.cargo/registry/src/x/b.rs", "$TMPDIR/rustdoctestX1/rust_out", "$TMPDIR/rustdoctestX1/rust_out.d"]);
+    let trail: Vec<&str> = c["trail"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap()).collect();
+    assert_eq!(trail, pl);
+    assert_eq!(c["files"].as_array().unwrap().len(), 4, "{}", c["files"]);
 }

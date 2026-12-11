@@ -13,8 +13,18 @@
 //! nothing, as open.json:
 //!
 //! ```text
-//! {"terminals": ["t3", "t7"]}
+//! {"terminals": ["t3", "t7"], "created": {"t3": 1796731734002, "t7": 1796731790115}}
 //! ```
+//!
+//! A terminal is its address and the time Herdr made it (`created_ms`):
+//! Herdr numbers terminals from a counter it keeps, and if that starts
+//! again (its state file removed, a new profile or Mac) an address names a
+//! new terminal. serve binds each tracked address to its terminal's
+//! creation time when it first sees it in Herdr, and stops tracking it
+//! (writing the file again) as soon as Herdr no longer has that terminal,
+//! or has the address again with another creation time (the review of E7,
+//! its issue 5): Whole Mac never tracks a terminal nobody asked for, and
+//! closed terminals don't fill the 64.
 //!
 //! Only serve writes it: whole, mode 600, through a temp file of its own
 //! renamed over the old one (settings.rs `write_whole`). It's read by
@@ -25,6 +35,7 @@
 //! format character: nothing the monitor would show otherwise than stored).
 use crate::err::{Code, Error, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The Whole Mac space's id and name.
@@ -41,6 +52,11 @@ pub const LONGEST: usize = 256;
 pub struct Tracked {
     /// Herdr's terminal addresses, in the order they were tracked.
     pub terminals: Vec<String>,
+    /// Each one's creation time as Herdr gives it (`created_ms`), once serve
+    /// has seen its terminal in Herdr (`follow`): that address with another
+    /// time is another terminal. Left out of the file while empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub created: BTreeMap<String, i64>,
 }
 
 /// Where serve keeps them: `state`'s track.json.
@@ -64,10 +80,31 @@ impl Tracked {
         let mut out = Tracked::default();
         for a in t.terminals {
             if good(&a).is_ok() && !out.has(&a) && out.terminals.len() < MOST {
+                if let Some(&c) = t.created.get(&a) {
+                    out.created.insert(a.clone(), c);
+                }
                 out.terminals.push(a);
             }
         }
         Ok(out)
+    }
+
+    /// Herdr's live terminals now, (address, created_ms): a tracked one
+    /// Herdr no longer has, or has again with another creation time (its
+    /// numbering started again: another terminal), stops being tracked; one
+    /// not bound yet (tracked before Herdr was read, or kept by an older
+    /// file) is bound to the time Herdr gives it. True when that changed
+    /// anything (serve writes the file again).
+    pub fn follow(&mut self, live: &[(&str, i64)]) -> bool {
+        let before = self.clone();
+        let created = &mut self.created;
+        self.terminals.retain(|t| match live.iter().find(|(a, _)| a == t) {
+            None => false,
+            Some(&(_, c)) => *created.entry(t.clone()).or_insert(c) == c,
+        });
+        let terminals = &self.terminals;
+        self.created.retain(|t, _| terminals.contains(t));
+        *self != before
     }
 
     /// Writes `state`'s track.json whole (mode 600, temp file renamed over).
@@ -88,6 +125,7 @@ impl Tracked {
         if !on {
             let before = self.terminals.len();
             self.terminals.retain(|x| x != t);
+            self.created.remove(t);
             return Ok(self.terminals.len() != before);
         }
         if self.has(t) {
@@ -193,5 +231,39 @@ mod tests {
         t.save(d.path()).unwrap();
         assert!(std::fs::symlink_metadata(&file).unwrap().file_type().is_file());
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "theirs");
+    }
+
+    #[test]
+    fn a_tracked_terminal_is_its_address_and_the_time_herdr_made_it() {
+        // The review of E7, its issue 5 (E8).
+        let d = crate::temp::TempDir::new("track-follow");
+        let me = crate::paths::current_uid();
+        let mut t = Tracked::default();
+        for a in ["t1", "t2", "t3"] {
+            t.set(a, true).unwrap();
+        }
+        // Bound as Herdr has them; one Herdr hasn't got is let go.
+        assert!(t.follow(&[("t1", 100), ("t2", 200), ("t9", 900)]));
+        assert_eq!((t.terminals.clone(), t.created.clone()), (vec!["t1".to_string(), "t2".into()], [("t1".to_string(), 100), ("t2".into(), 200)].into()));
+        assert!(!t.follow(&[("t2", 200), ("t1", 100)]), "the same terminals: nothing changes");
+        // Herdr numbered again: t1 is another terminal (made at 300): let go.
+        assert!(t.follow(&[("t1", 300), ("t2", 200)]));
+        assert_eq!((t.terminals.clone(), t.created.clone()), (vec!["t2".to_string()], [("t2".to_string(), 200)].into()));
+        // Kept in the file, read back; off forgets its time too.
+        t.set("t4", true).unwrap();
+        t.save(d.path()).unwrap();
+        let back = Tracked::load_owned(d.path(), me).unwrap();
+        assert_eq!(back, t);
+        let text: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path(d.path())).unwrap()).unwrap();
+        assert_eq!(text, serde_json::json!({"terminals": ["t2", "t4"], "created": {"t2": 200}}));
+        t.set("t2", false).unwrap();
+        assert!(t.created.is_empty());
+        // An older file, addresses alone, is read and bound at Herdr's next read.
+        std::fs::write(path(d.path()), "{\"terminals\": [\"t5\"]}").unwrap();
+        let mut old = Tracked::load_owned(d.path(), me).unwrap();
+        assert!(old.created.is_empty() && old.follow(&[("t5", 5)]) && old.created == [("t5".to_string(), 5)].into());
+        // A time for an address the file doesn't track is left out as it's read.
+        std::fs::write(path(d.path()), "{\"terminals\": [\"t5\"], \"created\": {\"t5\": 5, \"t6\": 6}}").unwrap();
+        assert_eq!(Tracked::load_owned(d.path(), me).unwrap().created, [("t5".to_string(), 5)].into());
     }
 }

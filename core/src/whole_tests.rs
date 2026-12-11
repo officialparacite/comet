@@ -126,14 +126,16 @@ fn whole_mac_follows_a_tracked_terminal_all_over_the_mac_and_nothing_else() {
     s.at(36, &zsh, What::Unlink { path: "/private/tmp/build/out.o".into(), node: Node::File });
     let mac = s.pic(1, 100);
     assert_eq!((mac["space"]["id"].as_str(), mac["space"]["name"].as_str(), mac["space"]["folder"].as_str()), (Some("mac"), Some("Whole Mac"), Some("/")));
-    // Deeper than three folders (the temp folder's file), a touch shows on
-    // the deepest folder shown, folded, as in any space.
+    // Deeper than three folders (the temp folder's file), the deepest folder
+    // shown is folded with the touch in it, and (E8) the file has its own
+    // entry, its exact path, as in any space.
     let mut want = vec![
         "Users/o/.npm/x.json",
         "Users/o/.ssh/id_ed25519",
         "opt/made/new.txt",
         "private/tmp/build/out.o",
         "private/var/folders/00",
+        "private/var/folders/00/o/T/scratch.c",
         "usr/local/share/y.txt",
         "w/p/src/a.rs",
     ];
@@ -481,4 +483,30 @@ fn a_herdr_space_named_mac_wins_and_whole_mac_is_not_added() {
     e.watch(0, Listing::empty(), 0);
     let w = e.watched(0).unwrap();
     assert!(!w.whole && w.inside("/w/x").is_some() && w.inside("/etc/x").is_none());
+}
+
+/// The review of E7, its issue 6 (E8): with readdir on, a tracked program's
+/// listing in the system's own folders (`ls /usr`) is hidden in Whole Mac and
+/// counted as a library read is; a listing elsewhere still reads its folder.
+#[test]
+fn whole_mac_hides_listings_in_the_systems_own_folders_as_library_reads() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    s.e.settings.kinds.push("readdir".into());
+    // The folders are there (as a listing of / and its folders has them).
+    let whole = s.e.watched.iter_mut().find(|w| w.whole).unwrap();
+    for f in ["usr/lib", "System", "Library", "Applications", "private/etc", "opt"] {
+        whole.listing.ensure(f, true, false);
+    }
+    let ls = s.child(1, 10, 11, "ls");
+    s.open(10, &ls, "/private/tmp/build/out.o", true);
+    let before = s.pic(1, 50)["hidden_reads"].as_u64().unwrap();
+    for p in ["/usr", "/System", "/Library", "/Applications", "/private/etc", "/usr/lib"] {
+        s.at(60, &ls, What::Readdir { path: p.into() });
+    }
+    s.at(61, &ls, What::Readdir { path: "/private/tmp/build".into() });
+    s.at(62, &ls, What::Readdir { path: "/opt".into() });
+    let mac = s.pic(1, 100);
+    let listed: Vec<String> = mac["files"].as_array().unwrap().iter().filter(|f| f["folder"] == true && f["did"] == "read").map(|f| f["path"].as_str().unwrap().to_string()).collect();
+    assert_eq!(listed, ["opt", "private/tmp/build"], "{}", mac["files"]);
+    assert_eq!(mac["hidden_reads"].as_u64().unwrap() - before, 6, "each hidden listing counted");
 }

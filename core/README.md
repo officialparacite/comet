@@ -52,6 +52,7 @@ comet-core open [--space ID]
 comet-core close --space ID
 comet-core always [ID on|off]
 comet-core track --space mac [--terminal T on|off]
+comet-core ls PATH [--space ID]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
                     | places fixed|packed | rank busiest|recent | grid-motion on|off
                     | start TICKS | feed TICKS | tick SECONDS|stopped]
@@ -112,7 +113,15 @@ open at once).
   `~/.Trash`, other users' homes, other volumes) are never read unless the space's folder is
   inside one. Inside a folded folder only the files touched while watched have boxes (20,000 at
   most, the least recently touched let go beyond them); files made and deleted there move its
-  count. serve's status gives each space's `listing`: `{"state":
+  count. A picture carries every touched file with its exact path: one inside a folded folder
+  (and a folder listed there with readdir on) is an entry of its own right after its folded
+  folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
+  each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its
+  folder with a count). The folded folder's entry is as before (its count counts every file in
+  it, touched or not; its dots and `who` its files' there now); its untouched files stay counted,
+  never listed. Trails, `places`, a circle's `at` and `files` name the exact files too. A busy
+  picture is big: the mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788
+  in `outside`) is 867 KB, about 4 ms to build and write in a release build. serve's status gives each space's `listing`: `{"state":
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
@@ -131,7 +140,12 @@ open at once).
   lets them go 30 s after the last call that named the folder. Any other PATH (not there, a
   file, a folder deleted or never folded) is no matter, never an error. While the space's
   folder is still being looked for or listed (or Herdr not read yet), it waits up to 5 s past its
-  wait, then answers `io`, saying which. The picture's `space.open` is true while the space is
+  wait, then answers `io`, saying which. The picture's `space.home` and `space.tmp` are the
+  owner's home and temp folders, absolute, as serve resolved them (their real paths, no `/` at
+  the end; a replay's `--home` and `--tmp`): what its paths' `~/…` and `$TMPDIR/…` stand for, so
+  the monitor can draw them at their real places (`/Users/o`, `/private/var/folders/xy/z/T`).
+  Paths are spelled as before: a space's own files from its folder (`src/main.rs`), others
+  `~/…`, `$TMPDIR/…` or whole (`/usr/lib/libz.dylib`). The picture's `space.open` is true while the space is
   open by `open` (until `close`), and `space.depth` says how many folders deep its deepest file is
   (`src/a/b/c.rs`: 3; 0 when every file is straight in the space's folder), counting the files the
   listing listed or was told of and those the counts of its folded folders passed, within the
@@ -178,7 +192,9 @@ open at once).
   terminal is tracked until it's turned off, with every path they touch anywhere, spelled from
   `/` without its slash (`Users/o/notes.txt`; an alert's `from` too). Its top level is listed one
   level, every folder folded, as for any space whose folder is `/`; library reads are hidden and
-  sensitive files alert as in any space. Every other process's events are left out whatever they
+  sensitive files alert as in any space, and with readdir on a listing in the library places
+  (the system's own folders: `/System`, `/usr` but `/usr/local`, `/Library`, `/Applications`,
+  `/private/etc`, ...) is hidden too, counted in `hidden_reads` as a library read is. Every other process's events are left out whatever they
   are (opens, writes, renames, links, deletes, folders made, listings). Work a tracked program
   hands to launchd (`open -a`, XPC helpers, `brew services`) isn't of its family, so Whole Mac
   doesn't see it. Once a terminal is turned off, what Whole Mac recorded of it stays, and each
@@ -198,8 +214,17 @@ open at once).
   (`t3`): 1 to 256 bytes, each a letter, a digit or `. _ : -`; 64 at most. Another space, a
   terminal without `on` or `off` (or the other way round), an address of another shape and a 65th
   are `bad_args`, nothing changed; once Herdr's spaces are read with one of Herdr's own as `mac`,
-  `no_space`, nothing written. Without serve: `no_engine`. serve keeps the list in `track.json` in
-  its state folder (`{"terminals":[T,...]}`), written by serve alone, whole, mode 600, through a
+  `no_space`, nothing written. Without serve: `no_engine`. A tracked terminal is its address and
+  the time Herdr made it (`created_ms`): serve binds the address to its terminal's time as soon as
+  Herdr's last read (with hc's snapshot) has it, at the `on` or at the next read, and at every
+  read of Herdr (before it takes another event) stops tracking one Herdr no longer has (closed,
+  or never there: one tracked before Herdr has it is dropped then) or has again with another time
+  (its numbering started again: another terminal), writing the file again; a terminal whose shell
+  finished but that Herdr keeps stays tracked. So a reset of Herdr's numbering never tracks a
+  new terminal, and closed terminals don't fill the 64. serve keeps the list in `track.json` in
+  its state folder (`{"terminals":[T,...],"created":{T:MS,...}}`, `created` left out while
+  empty; a file of addresses alone, as earlier serves wrote, is read and bound at Herdr's next
+  read), written by serve alone, whole, mode 600, through a
   temp file of its own renamed over the old one (a link there is replaced, never followed), and
   read once as it starts by settings.json's rules (a plain file of at most 1 MiB, the owner's, in
   a folder of the owner's, that no other account can change; a link to such a file is read
@@ -212,6 +237,24 @@ open at once).
   file's: serve's log says so once, and `track_why` and the answer's `why` say "track.json can't be
   written: if serve starts again, Whole Mac goes back to the terminals the file last kept" until a
   change is written.
+- **`ls PATH [--space ID]`** (the monitor's tree from `/`: opening a folder lists its real
+  files): one level of the folder PATH, given whole (`/usr/lib`) or as pictures spell paths
+  outside a space (`~`, `~/…`, `$TMPDIR`, `$TMPDIR/…`; anything else is `bad_args`), answered
+  by serve off its engine thread:
+  `{"comet":1,"kind":"ls","path":PATH,"entries":[{"name":N,"dir":B},...],"more":N,"why":null}`
+  (`path` as asked). Names only: the folder's own entries as `readdir` gives them, each a folder
+  or not (`dir`), never a file read, so a sensitive file is listed by its name like any other; a
+  link is listed as a link (`"dir": false`), never followed. At most 2,000 entries, the first by
+  name; `more` counts the rest (at most 1,000,000 names read, in at most 2 s: past either, `more`
+  counts those read). A link on the way to PATH is followed there, a name at a time. Refused,
+  with `"entries": []` and `why` a sentence (no path): macOS's protected folders and what's in
+  them (the listing's: `~/Desktop`, `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Movies`,
+  `~/Music`, `~/Library`, `~/.Trash`, other users' homes (the home folder's neighbours, `Shared`
+  aside), other volumes), each refused before anything inside it is looked at, unless the space
+  `--space` names (its folder as its listing found it) is inside one; a folder that belongs to
+  another account (root's, the system's, are listed); a PATH not there ("not there") or not a
+  folder ("not a folder"), one that can't be read. A space serve doesn't know is `no_space`;
+  one not watched yet lends no folder. Without serve: `no_engine`.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
   run): the folder's `.lock` locked while one is changed (a change waits 3 s at most for another,
   then says `io`), the file written as open.json is (a temp file of its own, mode 600, synced,
@@ -336,6 +379,7 @@ The socket's requests, one JSON line each way (`src/proto.rs`): `{"op":"next","s
 "after":SEQ,"run":RUN,"wait":20,"unfold":[...]}`, `{"op":"execs","after":N,"run":RUN,"wait":20}`,
 `{"op":"seen","space":ID}`, `{"op":"open","space":ID}`
 (`{"op":"open"}` alone lists), `{"op":"close","space":ID}`,
+`{"op":"ls","path":PATH,"space":ID}` (`space` may be left out),
 `{"op":"track","space":"mac","terminal":T,"on":true|false}` (`{"op":"track","space":"mac"}` alone
 lists), `{"op":"status"}` (what serve is doing: its pipes, rates, spaces, memory, connections,
 `settings_why`, `always_why`, `track_why`) and `{"op":"probe","kind":"events","wait":8}`
@@ -430,7 +474,8 @@ text (`null` for an empty file; a path ending in `/` is a folder).
   entries read when the monitor unfolds it); `src/space.rs` keeps a watched space's record and its
   rules; `src/picture.rs` builds the picture.
 - `src/engine.rs` takes the events one by one; `src/replay.rs` is the replay command;
-  `src/track.rs` keeps the terminals Whole Mac tracks (`track.json`).
+  `src/track.rs` keeps the terminals Whole Mac tracks (`track.json`); `src/ls.rs` lists one
+  level of a folder (`ls`).
 - `src/serve.rs` is serve: its loop, the want files, Herdr live, the socket's answers;
   `src/open.rs` keeps the monitors open (`open.json`);
   `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the

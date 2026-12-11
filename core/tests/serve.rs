@@ -1748,3 +1748,59 @@ fn merge_close_on_a_serve_without_the_pipe_lock_leaves_the_readers_want_file() {
     wait_for("the want file gone", Duration::from_secs(3), || !want.exists());
     assert!(f.stop().success());
 }
+
+#[test]
+fn serve_lists_a_folder_one_level_on_demand() {
+    // Round 2 (E8): opening a folder in the monitor's tree from `/` lists its
+    // real files: `comet-core ls PATH` and the socket's `ls`, names only.
+    let mut f = Fake::new("serve-ls");
+    std::fs::create_dir_all(f.proj.join("src/deep")).unwrap();
+    std::fs::write(f.proj.join(".env"), "KEY=1\n").unwrap();
+    let home = f.root.join("home");
+    std::fs::create_dir_all(home.join("Desktop/notes")).unwrap();
+    std::fs::create_dir_all(home.join("code")).unwrap();
+    f.start();
+    // The monitor calls next: its space is watched, its folder found.
+    let _ = f.next(&["--wait", "2"]);
+    let proj = f.proj.display().to_string();
+    let names = |a: &Value| -> Vec<(String, bool)> {
+        a["entries"].as_array().unwrap_or_else(|| panic!("{a}")).iter().map(|e| (e["name"].as_str().unwrap().to_string(), e["dir"].as_bool().unwrap())).collect()
+    };
+    // The fake's home and the space's folder are neighbours, as two users'
+    // homes are: the space lends its folder (`--space`), as the monitor does.
+    let (ok, a) = f.run(&["ls", &proj, "--space", "sp1"]);
+    assert!(ok, "{a}");
+    assert_eq!((a["comet"].as_u64(), a["kind"].as_str(), a["path"].as_str(), a["more"].as_u64(), a["why"].is_null()), (Some(1), Some("ls"), Some(proj.as_str()), Some(0), true), "{a}");
+    let want: Vec<(String, bool)> = [(".env", false), ("README.md", false), ("src", true)].iter().map(|(n, d)| (n.to_string(), *d)).collect();
+    assert_eq!(names(&a), want, "a sensitive file is listed by its name");
+    // As pictures spell paths outside a space: `~` is serve's home folder.
+    assert_eq!(names(&f.run_ok(&["ls", "~"]).unwrap()), [("Desktop".to_string(), true), ("code".to_string(), true)]);
+    // macOS's protected folders are refused (with why) unless the asking
+    // space's folder is inside one (sp1's isn't).
+    let d = f.run_ok(&["ls", "~/Desktop", "--space", "sp1"]).unwrap();
+    if cfg!(target_os = "macos") {
+        assert!(names(&d).is_empty() && d["why"].as_str().unwrap().starts_with("one of macOS's protected folders"), "{d}");
+    } else {
+        assert_eq!(names(&d), [("notes".to_string(), true)]);
+    }
+    let alone = f.run_ok(&["ls", &proj]).unwrap();
+    if cfg!(target_os = "macos") {
+        assert!(names(&alone).is_empty() && alone["why"].as_str().unwrap().contains("another user's home"), "{alone}");
+    } else {
+        assert_eq!(names(&alone), want);
+    }
+    // A relative path is bad_args, a space serve doesn't know no_space.
+    let (ok, e) = f.run(&["ls", "src"]);
+    assert!(!ok && e["code"] == "bad_args", "{e}");
+    let (ok, e) = f.run(&["ls", &proj, "--space", "nope"]);
+    assert!(!ok && e["code"] == "no_space", "{e}");
+    // The socket's request, as the mod sends it.
+    use std::io::{BufRead, Write};
+    let mut s = std::os::unix::net::UnixStream::connect(f.state.join("sock")).unwrap();
+    s.write_all(format!("{}\n", json!({"op": "ls", "path": proj, "space": "sp1"})).as_bytes()).unwrap();
+    let mut line = String::new();
+    std::io::BufReader::new(&s).read_line(&mut line).unwrap();
+    let v: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(names(&v), want, "{v}");
+    assert!(f.stop().success());
+}
