@@ -2126,16 +2126,15 @@ if (moving("#52", false)) {
   await S.advance(200);
   assert.equal(w.h.shared.get("comet.open")?.spaces?.[0]?.unseen, 2, "comet.open: rift, 2 unseen");
   const m = w.monitor();
-  S.call(w.root, "event", cx => m.nav.go("src", null, cx));
-  await w.frame();
+  // ((B2-Xb) No folder to enter any more (entering went with boxes mode): the pick alone makes the place differ.)
   // ((FK3) KB1: j went; a pick as a click on a box makes it.)
   S.call(w.root, "event", cx => m.select(m.L.order[0].id, cx));
   await w.frame();
-  assert(m.sel && w.h.shared.get(`comet.place.${RIFT}`).sel === null, "(a pick alone waits for the copy's end)");
+  assert(m.sel && (w.h.shared.get(`comet.place.${RIFT}`)?.sel ?? null) === null, "(a pick alone waits for the copy's end)");
   await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
   await S.closeCopy(w.root);
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null }, "forgotten but the nesting (and the view), after the copy's end too");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { sel: null }, "forgotten (and the view), after the copy's end too");
 }
 {
   // An open that failed (no_space, Herdr's list just behind: open again 10 s later), then q while close is slow:
@@ -3634,7 +3633,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   // Finding 1: each space shows its own search, kinds, comet count and view as the mark moves, and nothing of one
   // space's is kept in the other's place. rift keeps none (everything); api keeps written files only. ((GR1) Dead boxes is
   // every space's, comet.dead: gray here, in both, as the mark moves.)
-  const apiPlace = { folder: "", sel: null, nest: null, kinds: ["write"] };
+  // ((B2-Xb) A place as it's kept now: the pick and the filters (the folder and the nesting went with boxes mode).)
+  const apiPlace = { sel: null, kinds: ["write"] };
   const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], claim: true, whole: false, shared: { "comet.place.sp2": apiPlace, "comet.dead": "gray" } });
   await w.frame(600);
   const m = w.monitor(), F = m.filters, none = { find: "", good: "", kinds: null, count: null, whole: true, typing: false, menu: null };
@@ -3659,7 +3659,8 @@ const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/
   const apiWrites = () => (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.place.sp2").length, aw = apiWrites();
   m.nav.save();
   assert.equal(apiWrites(), aw, "api's place recorded as kept, its filters with it: a save with nothing changed writes nothing");
-  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null, ...riftF }, "rift's kept as it was left");
+  // ((B2-Xb) A place keeps the pick and the filters: the folder and the nesting went with boxes mode.)
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { sel: null, ...riftF }, "rift's kept as it was left");
   // A change on api (the whole-space button twice: (GR1) Dead boxes gray and back, every space's) leaves api's own place as
   // it was: nothing of rift's.
   await shiftA(); await shiftA();
@@ -4981,7 +4982,8 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   assert.deepEqual([L.form, L.space?.id, A.form, A.space?.id, B.form, B.space?.id], ["layout", "spC", "pane", "spA", "pane", "spB"], "the layout shows the marked space, each pane the space it sits in");
   assert(A.pic?.space?.id === "spA" && A.pic.files.some(f => f.path === "only-spA.txt") && w.core.open.has("spA"), "pane A: alpha opened, alpha's own picture");
   assert(nextsFor(w, "spC") > 0 && L.pic && !L.pic.files.some(f => f.path === "only-spA.txt"), "the layout: gamma's picture meanwhile");
-  assert.deepEqual([A.nav.folder, A.filters.good, B.nav.folder, B.filters.good], ["src", "cargo", "", "kiro"], "each its own space's place and filters");
+  // ((B2-Xb) An old place's folder isn't read: entering went with boxes mode, the space's folder is the one shown.)
+  assert.deepEqual([A.nav.folder, A.filters.good, B.nav.folder, B.filters.good], ["", "cargo", "", "kiro"], "each its own space's place and filters (no folder entered)");
   assert(B.pic === null && !w.core.calls.some(c => c.includes("spB")), "pane B, beta not on screen: nothing asked, not even open");
   for (const x of w.h.spaces) x.active = x.id === "spB";
   const nA = nextsFor(w, "spA");
@@ -5007,7 +5009,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.all(10); await w.all(600);
   assert.deepEqual([A.space?.id, "point" in w.h.shared.get("comet.panes").tA], ["spA", false], "@ alpha, the space it sits in: back, the point dropped");
   assert(!w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spB") && w.core.open.has("spB") && w.core.open.has("spA"), "beta, still shown by pane B, kept open; alpha opened again");
-  assert.deepEqual([A.nav.folder, A.filters.good], ["src", "cargo"], "alpha's place and filters back");
+  assert.deepEqual([A.nav.folder, A.filters.good], ["", "cargo"], "alpha's place and filters back");
   // Tracking alpha's terminal: every view of alpha, the others left alone; a pane's own move clears nothing; (F3, the
   // owner's "I'm okay with your suggestions") the mark moving to another space keeps it while a view shows alpha, and
   // moves the layout alone.

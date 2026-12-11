@@ -290,12 +290,10 @@ export class Monitor {
       hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pressKeep: cx => this.press(cx, true), pick: (it, cx, e) => this.pick(it, cx, e),
       alerts: cx => this.alerts(cx), mark: cx => this.mark(cx), settings: cx => this.settings(cx), back: cx => this.back(cx),
       win: (command, cx) => { cx.stop_propagation(); try { run(command); } catch (err) { this.say(hostWords(err), cx); } },
-      // (M2) the path's parts, the ✕, the dock button, ⤢, the nesting's ‹ ›, the pane's Inspector's ✕.
-      path: (p, cx) => { cx.stop_propagation(); this.claim(cx); this.nav.goPath(p, cx); },
+      // (M2) the ✕, the dock button, ⤢, the pane's Inspector's ✕. ((B2-Xb) The path's parts and the nesting's ‹ › went
+      // with entering and the nesting: the path is the space's folder alone.)
       close: cx => { cx.stop_propagation(); this.nav.close(cx); }, dock: cx => { cx.stop_propagation(); this.nav.dock(cx); },
       expand: cx => { cx.stop_propagation(); this.nav.toLayout(cx); },
-      fewer: cx => { cx.stop_propagation(); this.claim(cx); this.nav.fewer(cx); }, more: cx => { cx.stop_propagation(); this.claim(cx); this.nav.more(cx); },
-      eye: cx => { cx.stop_propagation(); this.claim(cx); this.nav.eye(cx); },
       // (U1) the Inspector's edge (drag, double-click). ((FP1) its frame: the title moves it, an edge or a corner resizes it:
       // panel.js frameGrips.) ((IG1) Its pin, Stay on top, and the chip that points to it while it's off screen.)
       pinInsp: cx => { cx.stop_propagation(); this.claim(cx); this.pinInsp(cx); },
@@ -915,7 +913,7 @@ export class Monitor {
   // while a folder is shown (and once as it goes), the nesting's control when its numbers or its eye change.
   fixedParts() {
     // (Part B2: the comet count beside them, while it fits, and its N.)
-    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.canvas.span().x0}/${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
+    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.canvas.span().x0}/${plan}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
   // (F3) Whether a view shows space ID: this copy (what it should show), the mark, a pane comet.panes names.
@@ -1616,16 +1614,12 @@ export class Monitor {
     this.claim(cx);
     if (!it || !this.L) return;
     const n = e?.click_count ?? 1;
-    // (A double-click whose first click changed the folder lands on the new map: nothing.)
-    if (n >= 2 && this.nav.justMoved()) return;
     const id = it.kind === "circle" ? `circle:${it.pid ?? it.pr?.id ?? String(it.id).replace(/^circle:/, "")}` : it.id;
     const found = this.find(id);
     if (!found) return;
     // ((FT) A tree row: a click on a folder's row opens or closes it (its chevron; the engine's folds and a folder
     // holding a sensitive file stay as they are); a file's row shows it in the Inspector, as a box does.)
     if (this.L.mode === "tree" && String(found.id).startsWith("row:")) { if (found.kind === "dir") { if (n < 2 && found.canOpen) this.toggleRow(found, cx); return; } }
-    // A click on a folder enters it; its second click does nothing more.
-    if (isFolder(found)) { if (n < 2) this.nav.into(found, cx); return; }
     // A click on a box or a circle shows it in the Inspector ((IG1) always there: it never hides).
     if (n === 2 && isFile(found)) { this.select(id, cx); this.edit(cx); return; }
     // ((F3) A row of the Inspector's lists: what it names brought into the part of the map in view.)
@@ -1988,7 +1982,6 @@ export class Monitor {
         : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time) · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
       case "dock": return { text: "Dock where? Beside the terminal you came from, or in another tab or space", click: "choose" };
       case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it" };
-      case "nest": return this.nestHint(it.part);
       // (B1) the mark chip, the Inspector's button, a menu's item.
       case "chip": return this.form === "pane" ? (this.space ? { text: `This pane shows ${space}`, click: "show another here" } : { text: "This pane shows no space", click: "pick one" })
         : this.space ? { text: `${space} is the marked space: the comet layout shows it (each pane shows its own space)`, click: "mark another" }
@@ -2049,12 +2042,8 @@ export class Monitor {
         // ((H2) A live comet row whose moment column is out (History on): what it touched in its last row life.)
         const M = this.moment?.open ? this.moment.M : null;
         if (M?.live && this.histOn() && it.kind === "circle" && String(it.pid) === M.id) h.text = procWords(M, now, this.histLife(), shown);
-        // A double-click opens a file (not a sensitive or a deleted one, nor a group of files); a click on a folder
-        // enters it (not a deleted one, nor one comet-core folds that it can't list).
+        // A double-click opens a file (not a sensitive or a deleted one, nor a group of files).
         if (isFile(found) && !(found.kind === "out" && found.count) && !found.sensitive && !found.gone) h.double = "open in $EDITOR";
-        if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) { h.click = "go into it"; }
-        if (found?.kind === "folded" && this.L?.auto?.has(found.path)) h.text = h.text.replace(", folded", ", folded to keep the map quick");
-        if (found?.kind === "folded" && found.nested) h.text = h.text.replace(", folded", `, folded: deeper than ${this.nav.nestNow()} ${this.nav.nestNow() === 1 ? "level" : "levels"} (the nesting control's \u203a shows more)`);
         // (U1) A comet on one box only has no tail: it hasn't moved.
         if (found?.kind === "circle" && !found.tail && !found.dim && found.pts?.length === 1) h.text += " · no tail: it touched one file only, so it hasn't moved";
         return h;
@@ -2062,27 +2051,6 @@ export class Monitor {
     }
   }
 
-  // The nesting control's words: ‹ one level fewer, the levels, › one more. ((CUR) On the tree map what each does there:
-  // the tree's depth below each root before deeper paths fold into their folder's +N; the eye, folders git ignores and
-  // .git as rows or one folded row each.)
-  nestHint(part) {
-    const n = this.nav.nestNow(), max = this.nav.nestMax(), lv = k => `${k} ${k === 1 ? "level" : "levels"}`;
-    const here = this.nav.folder ? `${shown(this.nav.folder)}/` : shown(this.space?.name ?? "");
-    if (this.L?.mode === "tree") {
-      if (part === "fewer") return n <= 1 ? { text: `Nesting: the tree ${lv(1)} deep, the fewest` } : { text: `Nesting: the tree ${lv(n)} deep below each root, deeper paths on their folder's +N \u00b7 one fewer: ${lv(n - 1)}`, click: "one fewer" };
-      if (part === "eye") return { text: `Folders git ignores and .git: ${this.nav.all ? "opened as rows, their files in the tree" : "one folded row each, with how many files are in it"} \u00b7 the nesting goes up to ${lv(max)} here`,
-        click: this.nav.all ? "fold them" : "open them" };
-      if (part === "more") return n >= max ? { text: `Nesting: the tree ${lv(n)} deep, as deep as ${here}'s files go` } : { text: `Nesting: the tree ${lv(n)} deep below each root \u00b7 one more: ${lv(n + 1)}`, click: "one more" };
-      return { text: `Nesting: the tree shows ${lv(n)} below each root (${here}, ~/, $TMPDIR/, /); what's deeper shows on the deepest folder shown, as its +N (at most ${lv(max)} here) \u00b7 \u2039 fewer, \u203a more` };
-    }
-    if (part === "fewer") return n <= 1 ? { text: `Nesting: ${lv(1)} of boxes, the fewest` } : { text: `Nesting: ${lv(n)} of boxes · one fewer: ${lv(n - 1)}`, click: "one fewer" };
-    if (part === "eye") {
-      const d = this.nav.all ? "counted in the nesting, which goes up to" : "left out of the nesting, which goes up to";
-      return { text: `Folders git ignores and .git: ${d} ${lv(max)} here`, click: this.nav.all ? "leave them out" : "count them in" };
-    }
-    if (part === "more") return n >= max ? { text: `Nesting: ${lv(n)} of boxes, as deep as the folders in ${here} go` } : { text: `Nesting: ${lv(n)} of boxes · one more: ${lv(n + 1)}`, click: "one more" };
-    return { text: `Nesting: folders ${lv(n)} below ${here} are boxes, deeper ones fields of dots (at most ${lv(max)} here) · \u2039 fewer, \u203a more` };
-  }
 
   // ---------------------------------------------------------------- the parts
 
@@ -2345,7 +2313,7 @@ export class Monitor {
   treeKey() {
     const sid = this.space?.id ?? null, ls = this.treeLs?.get(sid), busy = [...(this.busyOpen?.get(sid) ?? [])].sort();
     const listed = ls ? [...ls].filter(([, v]) => v && v.entries).map(([k]) => k).sort() : [];
-    return JSON.stringify([sid, this.nav.nestNow(), this.nav.folder ?? null, Boolean(this.nav.all), this.treeOpen(), groupOf(shared("comet.try")), shared(DEAD) ?? null, busy, listed]);
+    return JSON.stringify([sid, this.nav.folder ?? null, this.treeOpen(), groupOf(shared("comet.try")), shared(DEAD) ?? null, busy, listed]);
   }
   // ((PT) Layout REAL as the tree shows it: held still while the pointer is on it (point.js heldTree), else itself.)
   treeHeldOf(real) {

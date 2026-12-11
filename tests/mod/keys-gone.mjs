@@ -46,7 +46,7 @@ const OLD = ["j", "k", "down", "up", "l", "h", "left", "right", "g", "s", "[", "
   "F", "T", "enter", "o", "|", "@", "q", "Q", "W", ",", "!", "i", "A", "M", "x", "$", "space", "backspace", "escape"];
 const keyOf = k => { const up = /^[A-Z]$/.test(k); return [up ? `shift-${k.toLowerCase()}` : k, { key: up ? k.toLowerCase() : k, key_char: k.length === 1 ? k : k === "space" ? " " : undefined, modifiers: { shift: up } }]; };
 const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav.folder, menu: m.menu?.kind ?? null, look: Boolean(m.look), kinds: Boolean(m.filters.menu),
-  typing: m.filters.typing, find: m.filters.find, nest: m.nav.nestNow(), all: m.nav.all, follow: m.canvas.followOn, count: m.filters.count, closed: m.closed,
+  typing: m.filters.typing, find: m.filters.find, follow: m.canvas.followOn, count: m.filters.count, closed: m.closed,
   ran: w.h.ran.length, ov: w.h.overlays.length, writes: w.h.sharedWrites.length });
 {
   let n = 0;

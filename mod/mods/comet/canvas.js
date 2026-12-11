@@ -930,18 +930,19 @@ export class Canvas {
     const n = this.m.L && this.m.nav ? this.corners().nest : null;
     if (!n) return false;
     // (The eye beside it too: NEST_EYE.)
-    const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);
+    const nw = nestWidths(1)[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);
     const x0 = this.span().x0;
     return p.x >= x0 + NEST_IN && p.x <= x0 + NEST_IN + nw && p.y >= this.h - NEST_IN - NEST_H && p.y <= this.h - NEST_IN;
   }
   // ((FP1) The floating Inspector covers its own rect: around it the map is the map's.)
   // ((IG1) On the grid too, wherever it is in view, and the chip that points to it while it's off screen.)
   inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p) || Boolean(this.m.inFiles?.(p)); }
-  // The corner controls drawn now (corners()): the nesting's only under a map.
+  // The corner controls drawn now (corners()): the nesting's only under a map ((B2-Xb) the nesting went with boxes mode: its
+  // room as one level's, until the corners go with the free map).
   // (While a pane's Inspector shows over the map's right side, they share what it leaves: the zoom control moves to
   // its left, and both go where it leaves too little; Herdr would hand a click on the Inspector to a control under it.)
   corners() {
-    const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null;
+    const m = this.m, n = m.L && m.nav ? nestWidths(1) : null;
     const s = this.span();
     return corners(s.x1 - s.x0, this.h, n);
   }
@@ -1013,8 +1014,8 @@ export class Canvas {
     return this.chase(cx) || moved;
   }
   controlW() { const z = this.corners().zoom; return z ? ZOOM_W[z] : 0; }
-  countShows() { const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null, s = this.span(); return countFits(s.x1 - s.x0, this.corners(), n); }
-  lifeShows() { const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null, s = this.span(); return lifeFits(s.x1 - s.x0, this.corners(), n); }
+  countShows() { const m = this.m, n = m.L && m.nav ? nestWidths(1) : null, s = this.span(); return countFits(s.x1 - s.x0, this.corners(), n); }
+  lifeShows() { const m = this.m, n = m.L && m.nav ? nestWidths(1) : null, s = this.span(); return lifeFits(s.x1 - s.x0, this.corners(), n); }
 
   // ---------------------------------------------------------------- input
 

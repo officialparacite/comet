@@ -270,7 +270,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     if (focused && !stopped && !(m.control || m.platform || m.alt || m.function)) {
       const mon = w.monitor(), k = typedOf(ev), was = w.chord;
       w.chord = null;
-      const act = was ? (was === "g" && k === "s" ? OLD_KEYS.top : null) : k === "g" ? "chord" : oldKeyOf(k, mon.form);
+      // ((B2-Xb) g s, back to the space's folder, went with entering: the chord takes its second key and does nothing.)
+      const act = was ? null : k === "g" ? "chord" : oldKeyOf(k, mon.form);
       if (act === "chord") { w.chord = "g"; stopped = true; }
       else if (act) { S.call(w.root, "event", cx => act(mon, cx, mod)); stopped = true; }
       else if (was) stopped = true;
@@ -317,9 +318,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
 // thing at a time, the menus' own j k ⏎) aren't here: the checks of those were the key's own, re-aimed at the mouse
 // way or removed (fk2-notes.md). A key here does what it did in the form keys.js gave it ("both" unless said).
 export const OLD_KEYS = {
-  into: (m, cx) => m.nav.into(m.find(m.sel), cx), up: (m, cx) => m.nav.up(cx), top: (m, cx) => m.nav.top(cx),
-  open: (m, cx, mod) => { const it = m.find(m.sel); if (mod.nav.isFolder(it)) m.nav.into(it, cx); else m.edit(cx); },
-  fewer: (m, cx) => m.nav.fewer(cx), more: (m, cx) => m.nav.more(cx), eye: (m, cx) => m.nav.eye(cx),
+  // ((B2-Xb) into, up, top (g s), fewer, more and the eye went with entering and the nesting.)
+  open: (m, cx) => m.edit(cx),
   markList: (m, cx) => m.openMenu("mark", cx), dockMenu: (m, cx) => m.openMenu("dock", cx),
   back: (m, cx) => m.back(cx), close: (m, cx) => m.nav.close(cx),
   watch: (m, cx) => m.mark(cx), settings: (m, cx) => m.settings(cx), alert: (m, cx) => m.alerts(cx),
@@ -327,7 +327,7 @@ export const OLD_KEYS = {
   search: (m, cx) => m.filters.focus(cx), kinds: (m, cx) => { m.closeLook(cx); m.filters.openMenu(cx); }, look: (m, cx) => m.toggleLook(cx),
   fewerComets: (m, cx) => m.filters.fewer(cx), moreComets: (m, cx) => m.filters.more(cx), slower: (m, cx) => m.filters.slower(cx), faster: (m, cx) => m.filters.faster(cx),
 };
-const OLD_TABLE = [[["l", "right"], "into"], [["h", "left"], "up"], [["<"], "fewer"], [[">"], "more"], [["."], "eye"], [["f"], "search"], [["e"], "kinds"],
+const OLD_TABLE = [[["f"], "search"], [["e"], "kinds"],
   [["{"], "fewerComets"], [["}"], "moreComets"], [["("], "slower"], [[")"], "faster"], [["+", "="], "zoomIn"], [["-"], "zoomOut"], [["0"], "fit"], [["F"], "follow"],
   [["T"], "look"], [["enter", "o"], "open"], [["|"], "dockMenu"], [["@"], "markList"], [["q"], "back", "layout"], [["Q"], "close"],
   [["W"], "watch"], [[","], "settings"], [["!"], "alert"]];
