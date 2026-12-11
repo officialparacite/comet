@@ -149,6 +149,33 @@ pub struct Engine {
     /// order taken (by number), and the newest one's number (0: none yet).
     pub execs: VecDeque<ExecSeen>,
     pub exec_seq: u64,
+    /// The terminals Whole Mac tracks (track.rs, by address): it records
+    /// only their families.
+    pub tracked: Vec<String>,
+    /// serve's run (serve::run_id: its start in µs), which numbered the
+    /// execs, and how many records it started: each record numbers its own
+    /// pictures, under `run` plus its own count among them (1 for the
+    /// first). The answers carry them (`run`), so a caller's `--after` from
+    /// another run or record isn't taken as this one's. None: a replay's.
+    pub run: Option<u64>,
+    records: u64,
+}
+
+/// Does space `w` take process `p`'s event, and as one of its families?
+/// A Herdr space takes its own terminals' families (`fam`: `p`'s family's
+/// space) and outsiders (Some(false)); Whole Mac takes only the tracked
+/// terminals' families (`tracked`), nothing else (None).
+fn takes(w: &Watched, fam: Option<usize>, tracked: bool) -> Option<bool> {
+    match w.whole {
+        true => tracked.then_some(true),
+        false => Some(fam == Some(w.space)),
+    }
+}
+
+/// Is process `p` in the family of a terminal Whole Mac tracks?
+fn tracks(tracked: &[String], procs: &Procs, herdr: &Herdr, p: Pidx) -> bool {
+    !tracked.is_empty()
+        && procs.list[p].terminal.and_then(|t| herdr.terminals.get(t)).is_some_and(|t| tracked.contains(&t.address))
 }
 
 /// The rules' context for the watched spaces (fields borrowed one by one, so
@@ -200,7 +227,34 @@ impl Engine {
             ancestry: None,
             execs: VecDeque::new(),
             exec_seq: 0,
+            tracked: Vec::new(),
+            run: None,
+            records: 0,
         }
+    }
+
+    /// The terminals Whole Mac tracks now (serve's track.json, replay's
+    /// `--track`): their families' later events are its; what it recorded
+    /// stays (its record, until it closes), and so does what each process it
+    /// holds of a terminal no longer tracked showed then (its name, command
+    /// line, and its terminal's tab and agent), whatever it runs next. Tracked
+    /// again, each shows what it runs from its first event while tracked, its
+    /// end aside (Engine::take): one that ended meanwhile stays as it was.
+    pub fn set_tracked(&mut self, terminals: Vec<String>) {
+        if self.tracked == terminals {
+            return;
+        }
+        for w in self.watched.iter_mut().filter(|w| w.whole) {
+            for p in w.holds() {
+                if !tracks(&terminals, &self.procs, &self.herdr, p) {
+                    let term = self.procs.list[p].terminal.and_then(|t| self.herdr.terminals.get(t));
+                    let (tab, agent) = term.map(|t| (t.tab.clone(), t.agent.clone())).unwrap_or_default();
+                    w.keep_as_is(&self.procs, p, tab, agent);
+                }
+            }
+            w.changed();
+        }
+        self.tracked = terminals;
     }
 
     /// Keeps memory bounded while serve runs for days: each watched space
@@ -391,6 +445,13 @@ impl Engine {
         self.execs.retain(|e| watched.iter().any(|w| w.space == e.si));
     }
 
+    /// Is space `space` Whole Mac, as add_mac made it? (A space of Herdr's
+    /// with the id mac stays Herdr's own: add_mac left it as it is.)
+    pub fn is_whole(&self, space: usize) -> bool {
+        let s = &self.herdr.spaces[space];
+        s.id == crate::track::MAC && s.name == crate::track::MAC_NAME && s.key == "/"
+    }
+
     pub fn is_always(&self, space: usize) -> bool {
         self.always.has(&self.herdr.spaces[space].id)
     }
@@ -409,7 +470,11 @@ impl Engine {
         if self.watched(space).is_some() {
             return;
         }
-        let w = Watched::new(space, self.herdr.spaces[space].key.clone(), listing, at, self.missed, &self.sensitive);
+        let mut w = Watched::new(space, self.herdr.spaces[space].key.clone(), listing, at, self.missed, &self.sensitive);
+        w.whole = self.is_whole(space);
+        // Its pictures' numbering, another for every record this run starts.
+        self.records += 1;
+        w.run = self.run.map(|r| r.wrapping_add(self.records));
         self.watched.push(w);
     }
 
@@ -460,6 +525,11 @@ impl Engine {
             None => self.procs.get(pr),
         };
         self.procs.list[p].seen = self.procs.list[p].seen.max(e.time);
+        // Whole Mac: a process shown as it was kept acts while tracked again
+        // (anything but its end): what it runs shows from here.
+        if !matches!(e.what, What::Exit | What::Other(_)) {
+            self.acts_tracked(p);
+        }
         let mut made_child = None;
         let t = e.time;
         let exact = self.settings.on("close");
@@ -543,7 +613,7 @@ impl Engine {
                 }
             }
             What::Create { path, node } => match node {
-                Node::Folder => self.folder(path, true, t),
+                Node::Folder => self.folder(p, path, true, t),
                 Node::Other => {}
                 _ => self.file(p, path, Act::New, t),
             },
@@ -554,24 +624,27 @@ impl Engine {
                 self.rename(p, from, to, *existed, *node, t)
             }
             What::Unlink { path, node } => match node {
-                Node::Folder => self.folder(path, false, t),
+                Node::Folder => self.folder(p, path, false, t),
                 Node::Other => {}
                 _ => {
                     if exact {
                         self.pending_moved(p, path, None);
                     }
                     let fam = self.family_space(p);
+                    let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
                     let ctx = ctx!(self);
                     for w in &mut self.watched {
-                        w.delete(&ctx, &self.procs, p, fam == Some(w.space), path, t);
+                        let Some(family) = takes(w, fam, tracked) else { continue };
+                        w.delete(&ctx, &self.procs, p, family, path, t);
                     }
                 }
             },
             What::Link { from, to } => {
                 let fam = self.family_space(p);
+                let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
                 let ctx = ctx!(self);
                 for w in &mut self.watched {
-                    let family = fam == Some(w.space);
+                    let Some(family) = takes(w, fam, tracked) else { continue };
                     w.link(&ctx, &self.procs, p, family, from, to, t);
                 }
             }
@@ -624,6 +697,21 @@ impl Engine {
             || self.moved_order.front().is_some_and(|m| now - m.0 > EARLY_CLOSE_NS)
         {
             self.let_early_go(now);
+        }
+    }
+
+    /// Process `p` does something (an event other than its end): if Whole
+    /// Mac shows it as it was kept when its terminal stopped being tracked,
+    /// and that terminal is tracked again, it shows what it runs from here,
+    /// as a process first seen then shows its command line once it acts
+    /// (the review of E6 and E7c, its issue 1: never at once on tracking).
+    fn acts_tracked(&mut self, p: Pidx) {
+        if !self.watched.iter().any(|w| w.whole && w.kept.contains_key(&p)) || !tracks(&self.tracked, &self.procs, &self.herdr, p) {
+            return;
+        }
+        let trail = self.settings.trail;
+        for w in self.watched.iter_mut().filter(|w| w.whole) {
+            w.tracked_again(&self.procs, p, trail);
         }
     }
 
@@ -692,9 +780,11 @@ impl Engine {
     /// space where it has a circle, it moves to the one it belongs in now.
     fn moved(&mut self, p: Pidx) {
         let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let trail = self.settings.trail;
         for w in &mut self.watched {
-            w.moved(&self.procs, p, fam == Some(w.space), trail);
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            w.moved(&self.procs, p, family, trail);
         }
     }
 
@@ -729,6 +819,20 @@ impl Engine {
         }
     }
 
+    /// What a caller of `execs --after` has seen: its `after`, unless the
+    /// `run` it names (the `run` of the answer whose `seq` it gives) is
+    /// another serve's: then none of this run's (0; its numbers start at 1
+    /// again), so `skipped` counts every exec of this run not listed, those
+    /// over EXECS_NS old or dropped past EXECS included, as `picture_seen`
+    /// takes another record's (the review of E6 and E7c, its issue 4). No
+    /// `run`: its `after` is taken as this run's.
+    pub fn execs_seen(&self, after: Option<u64>, run: Option<u64>) -> Option<u64> {
+        match (after, run) {
+            (Some(_), Some(r)) if self.run != Some(r) => Some(0),
+            _ => after,
+        }
+    }
+
     /// The execs numbered after `after` (None, or a number newer than the
     /// newest: serve started again, its numbers from 1: every one kept), at
     /// `now` (ns): those of the last EXECS_NS, in their numbers' order, the
@@ -736,7 +840,8 @@ impl Engine {
     /// listed (older than EXECS_NS, dropped past EXECS, their space's record
     /// gone, or past the newest `most`; without `after`: the kept ones not
     /// listed), and the newest number (the next call's `after`). Each with
-    /// its end (ms) if it ended.
+    /// its end (ms) if it ended. (`execs_seen` first: an `after` of another
+    /// run is 0, none of this one's.)
     pub fn execs_after(&self, after: Option<u64>, now: i64, most: usize) -> (Vec<serde_json::Value>, u64, u64) {
         let ms = crate::time::ms;
         let newest = self.exec_seq;
@@ -761,9 +866,12 @@ impl Engine {
         (list, skipped, newest)
     }
 
+    /// Process `p` ran another program: its pictures show it (not Whole
+    /// Mac's, unless its terminal is tracked: they keep what it ran then).
     fn touched_family(&mut self, p: Pidx) {
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         for w in &mut self.watched {
-            if w.stands(p) {
+            if w.stands(p) && (tracked || !w.whole) {
                 w.changed();
             }
         }
@@ -771,9 +879,10 @@ impl Engine {
 
     fn file(&mut self, p: Pidx, path: &str, act: Act, t: i64) {
         let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let ctx = ctx!(self);
         for w in &mut self.watched {
-            let family = fam == Some(w.space);
+            let Some(family) = takes(w, fam, tracked) else { continue };
             if family || w.inside(path).is_some() {
                 w.touch(&ctx, &self.procs, p, family, path, act, t);
             }
@@ -784,17 +893,25 @@ impl Engine {
     /// box is read.
     fn listed(&mut self, p: Pidx, path: &str, t: i64) {
         let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let ctx = ctx!(self);
         for w in &mut self.watched {
-            let family = fam == Some(w.space);
+            let Some(family) = takes(w, fam, tracked) else { continue };
             if let Some(rel) = w.inside(path).map(str::to_string) {
                 w.folder_listed(&ctx, &self.procs, p, family, &rel, t);
             }
         }
     }
 
-    fn folder(&mut self, path: &str, made: bool, t: i64) {
+    /// A folder made or removed by process `p` (Whole Mac takes only its
+    /// families': nothing else of the Mac's, its shape included).
+    fn folder(&mut self, p: Pidx, path: &str, made: bool, t: i64) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         for w in &mut self.watched {
+            if takes(w, fam, tracked).is_none() {
+                continue;
+            }
             if let Some(rel) = w.inside(path).map(str::to_string) {
                 if made {
                     w.folder_made(&rel);
@@ -809,9 +926,10 @@ impl Engine {
         let folder = node == Node::Folder
             || self.watched.iter().any(|w| w.inside(from).and_then(|f| w.listing.find(f)).is_some_and(|n| w.listing.nodes[n].folder));
         let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let ctx = ctx!(self);
         for w in &mut self.watched {
-            let family = fam == Some(w.space);
+            let Some(family) = takes(w, fam, tracked) else { continue };
             if !folder {
                 w.rename_file(&ctx, &self.procs, p, family, from, to, existed, t);
                 continue;
@@ -848,6 +966,20 @@ impl Engine {
     /// a replay, `given` (the recording's clock, as the caller has it).
     fn hold_now(&self, given: i64) -> i64 {
         self.steady.map_or(given, |clock| clock())
+    }
+
+    /// What a caller of `next --after` has seen of space `space`'s record:
+    /// its `after`, unless the `run` it names (the `run` of the picture whose
+    /// `seq` it gives) is another record's (serve started again, or the
+    /// space's record did: a close, its folder moved): then none of this
+    /// record's pictures (0), so it's answered at once with every place since
+    /// the record began, as an `after` newer than the record's newest is
+    /// (picture::since). No `run`: its `after` is taken as this record's.
+    pub fn picture_seen(&self, space: usize, after: Option<u64>, run: Option<u64>) -> Option<u64> {
+        match (after, run) {
+            (Some(_), Some(r)) if self.watched(space).is_none_or(|w| w.run != Some(r)) => Some(0),
+            _ => after,
+        }
     }
 
     /// The picture of a watched space at `now`, the folded folders in

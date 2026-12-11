@@ -541,7 +541,18 @@ fn doctor_reports_each_open_spaces_listing() {
         assert!(s.contains(part), "{part:?} in {s}");
     }
     assert!(!s.contains("closed"), "a space neither open nor watched all the time: {s}");
+    assert!(say(&d, "engine").ends_with(", reading events; 4 spaces open"), "{}", say(&d, "engine"));
     assert_eq!(say(&d, "events"), "events came 4 ms after the want file");
+    // Whole Mac open beside p: a space of serve's, named on the engine's line.
+    std::fs::remove_file(m.sock()).unwrap();
+    let t = fake_serve(m.sock(), json!({"comet": 1, "kind": "status", "pid": 1, "up": 1.0, "kinds": [{"kind": "events", "pipe": true, "reading": true}],
+        "spaces": [space("s1", "p", true, false, json!({"state": "done", "nodes": 3, "counted": 0, "why": null})),
+                   space("mac", "Whole Mac", true, false, json!({"state": "done", "nodes": 20, "counted": 0, "why": null}))]}));
+    let d = doctor(&m, &["--quick"], &[]);
+    let _ = comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1));
+    t.join().unwrap();
+    assert_eq!(say(&d, "engine"), "comet-core serve is running (pid 1, up 0 min), reading events; 2 spaces open, Whole Mac among them");
+    assert_eq!(say(&d, "spaces' folders"), "listed: p, Whole Mac");
     // None open: fine. No serve: not checked, and said so.
     std::fs::remove_file(m.sock()).unwrap();
     let t = fake_serve(m.sock(), json!({"comet": 1, "kind": "status", "pid": 1, "up": 1.0, "kinds": [], "spaces": [space("s1", "p", false, false, Value::Null)]}));
@@ -652,6 +663,82 @@ fn doctor_refuses_settings_other_accounts_can_change() {
         fake::chmod(p, was);
     }
     assert_eq!(settings(&m)["ok"], true);
+    // track.json (Whole Mac's tracked terminals) by the same rules, in the
+    // state folder (the review of E7, its issue 4): fine as serve writes it;
+    // refused, the line says why and what to do, beside settings.json's.
+    let state = m.home.join(".local/state/comet");
+    std::fs::create_dir_all(&state).unwrap();
+    fake::chmod(&state, 0o700);
+    let track = state.join("track.json");
+    std::fs::write(&track, "{\"terminals\": [\"t1\"]}\n").unwrap();
+    fake::chmod(&track, 0o600);
+    assert_eq!(settings(&m)["ok"], true, "{}", settings(&m));
+    // No serve running: the file is what serve takes as it starts.
+    let refused = "track.json can be changed by other accounts (mode 620), so serve tracks none of its terminals in Whole Mac when it starts: chmod 600 ~/.local/state/comet/track.json";
+    fake::chmod(&track, 0o620);
+    let s = settings(&m);
+    assert_eq!((s["ok"].as_bool(), s["say"].as_str()), (Some(false), Some(refused)));
+    fake::chmod(&path, 0o664);
+    let s = settings(&m);
+    let both = format!("settings.json can be changed by other accounts (mode 664): chmod 600 ~/.config/comet/settings.json; {refused}");
+    assert_eq!((s["ok"].as_bool(), s["say"].as_str()), (Some(false), Some(both.as_str())));
+    fake::chmod(&path, 0o600);
+    fake::chmod(&track, 0o600);
+    std::fs::write(&track, "{not json").unwrap();
+    let s = settings(&m);
+    let say = s["say"].as_str().unwrap();
+    assert!(say.starts_with("track.json: ") && say.ends_with(", so serve tracks none of its terminals in Whole Mac when it starts: remove ~/.local/state/comet/track.json: serve writes it again at the next change"), "{s}");
+    std::fs::remove_file(&track).unwrap();
+    assert_eq!(settings(&m)["ok"], true, "no track.json: none tracked, nothing wrong");
+}
+
+/// doctor's track.json line beside a running serve (the review of E6 and
+/// E7c, its issue 5): serve reads track.json only as it starts, so what it
+/// tracks is said from its status (`track_why`), and the file as it is now
+/// is what its next start takes. A serve answering status with what it's
+/// given.
+#[test]
+fn doctor_says_what_a_running_serve_tracks_from_its_status_and_the_file_for_its_next_start() {
+    let m = Mac::new();
+    bare_run(&m);
+    let state = m.home.join(".local/state/comet");
+    std::fs::create_dir_all(&state).unwrap();
+    fake::chmod(&state, 0o700);
+    let track = state.join("track.json");
+    std::fs::write(&track, "{\"terminals\": [\"t1\"]}\n").unwrap();
+    fake::chmod(&track, 0o600);
+    let line = |m: &Mac, track_why: Value| -> (Option<bool>, String) {
+        let _ = std::fs::remove_file(m.sock());
+        let t = fake_serve(m.sock(), json!({"comet": 1, "kind": "status", "pid": 1, "up": 1.0, "kinds": [], "spaces": [], "track_why": track_why}));
+        let d = doctor(m, &["--quick"], &[]);
+        let _ = comet_core::proto::ask(&m.sock(), &comet_core::proto::Request::Status, Duration::from_secs(1));
+        t.join().unwrap();
+        let s = get(&d, "settings");
+        (s["ok"].as_bool(), s["say"].as_str().unwrap_or_default().to_string())
+    };
+    let said = |ok: bool, say: &str| (Some(ok), say.to_string());
+    let rule = "track.json can be changed by other accounts (mode 620)";
+    let fix = "chmod 600 ~/.local/state/comet/track.json";
+    // serve refused the file as it started; mended by hand since.
+    assert_eq!(
+        line(&m, json!(rule)),
+        said(false, &format!("serve tracks none of track.json's terminals in Whole Mac: as it started, {rule}; the file is fine now, so serve takes it when it starts again"))
+    );
+    // serve took it as it started; broken since.
+    fake::chmod(&track, 0o620);
+    assert_eq!(line(&m, Value::Null), said(false, &format!("serve tracks its terminals in Whole Mac now, but {rule}, so it tracks none of them when it starts again: {fix}")));
+    // Refused then and now, by the same rule or another.
+    assert_eq!(line(&m, json!(rule)), said(false, &format!("serve tracks none of track.json's terminals in Whole Mac, and won't when it starts again: {rule}: {fix}")));
+    assert_eq!(
+        line(&m, json!("track.json isn't a plain file")),
+        said(false, &format!("serve tracks none of track.json's terminals in Whole Mac: as it started, track.json isn't a plain file; now {rule}, so it won't when it starts again either: {fix}"))
+    );
+    // A change serve couldn't write.
+    fake::chmod(&track, 0o600);
+    let unwritable = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
+    assert_eq!(line(&m, json!(unwritable)), said(false, &format!("serve says {unwritable}")));
+    // Both fine.
+    assert_eq!(line(&m, Value::Null).0, Some(true));
 }
 
 /// doctor's pipes check follows the kinds serve takes: a settings.json

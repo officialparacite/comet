@@ -231,7 +231,8 @@ fn the_first_terminal_going_to_another_repo_starts_the_record_again() {
         uid: Some(501),
     });
     let first = engine.apply_herdr(load(d.path(), spaces.clone(), vec![rec("t1", Some(&real(&p2)), Some(&real(&p2)), 1)]));
-    assert_eq!((first.added.len(), engine.herdr.spaces[0].key.clone()), (1, real(&p2)));
+    // sp1 added, and Whole Mac (the space mac, after Herdr's own).
+    assert_eq!((first.added, engine.herdr.spaces[0].key.clone(), engine.herdr.spaces[1].id.as_str()), (vec![0, 1], real(&p2), "mac"));
     // Its shell goes to p3 (cd): its record says so.
     let change = engine.apply_herdr(load(d.path(), spaces, vec![rec("t1", Some(&real(&p2)), Some(&real(&p3)), 1)]));
     assert_eq!(change.moved, [0], "its record starts again");

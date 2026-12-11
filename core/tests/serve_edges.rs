@@ -687,7 +687,7 @@ fn a_pipe_or_a_link_where_a_want_file_goes_is_replaced_never_used() {
     let sock = f.state.join("sock");
     let s = sock.clone();
     let first = std::thread::spawn(move || {
-        comet_core::proto::ask(&s, &comet_core::proto::Request::Next { space: "sp1".into(), after: None, wait: 1.0, unfold: vec![] }, Duration::from_secs(8))
+        comet_core::proto::ask(&s, &comet_core::proto::Request::Next { space: "sp1".into(), after: None, run: None, wait: 1.0, unfold: vec![] }, Duration::from_secs(8))
     });
     wait_for("a plain want file", Duration::from_secs(3), || std::fs::symlink_metadata(&want).is_ok_and(|m| m.is_file()));
     let t = Instant::now();

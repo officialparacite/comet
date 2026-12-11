@@ -1,15 +1,16 @@
 //! comet-core: comet's engine, as a command.
 //!
 //!     comet-core serve
-//!     comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+//!     comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
 //!     comet-core seen --space ID
 //!     comet-core open [--space ID]
 //!     comet-core close --space ID
 //!     comet-core always [ID on|off]
+//!     comet-core track --space mac [--terminal T on|off]
 //!     comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
 //!                          | box-life SECONDS|never | places fixed|packed
 //!                          | rank busiest|recent | grid-motion on|off]
-//!     comet-core execs [--after N] [--wait SECONDS]
+//!     comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 //!     comet-core doctor [--quick]
 //!     comet-core replay EVENTS... --herdr HERDR.json [options]
 //!     comet-core version
@@ -38,11 +39,13 @@ Herdr space for comet's monitor to draw.
       The engine itself (its launch agent runs it at login): reads the
       watchers' pipes and Herdr, answers on ~/.local/state/comet/sock.
 
-  comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+  comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
       The space's picture, as soon as there's one newer than SEQ, or the
-      current one after the wait (20 s). --unfold: a folder comet folds,
-      its own entries listed this time (any number; a PATH that isn't such
-      a folder is no matter).
+      current one after the wait (20 s). RUN: the run of the picture SEQ
+      came with (a picture of another run or record: answered at once, as
+      if none was seen). --unfold: a folder comet folds, its own entries
+      listed this time (any number; a PATH that isn't such a folder is no
+      matter).
 
   comet-core seen --space ID
       The owner looked: the alert count starts again from now.
@@ -58,6 +61,11 @@ Herdr space for comet's monitor to draw.
   comet-core always [ID on|off]
       The spaces watched all the time, or one switched on or off.
 
+  comet-core track --space mac [--terminal T on|off]
+      The terminals Whole Mac (the space mac, its folder /) tracks, or one
+      tracked or no longer (kept across restarts of serve). It records only
+      the programs started in them, with every path they touch anywhere.
+
   comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
                       | box-life SECONDS|never | places fixed|packed
                       | rank busiest|recent | grid-motion on|off]
@@ -67,14 +75,16 @@ Herdr space for comet's monitor to draw.
       its last touch in the touched view (10 to 3600 s, or never; 60),
       boxes in their places in the whole space or packed (fixed), which
       comets the comet count keeps, the busiest over the last 10 s or the
-      most recent (busiest), the grid's dots drifting (off).
+      most recent (busiest), the grid's dots twinkling (off).
 
-  comet-core execs [--after N] [--wait SECONDS]
+  comet-core execs [--after N [--run RUN]] [--wait SECONDS]
       The programs started in the terminals of the spaces comet watches
-      now, numbered after N (each answer's seq is the newest number), as
-      comet's watcher saw their exec, while it already runs (it's never
-      started for this); with --wait, as soon as there's one (at most 60 s).
-      The values of NAME=value words are hidden (NAME=…).
+      now, numbered after N (each answer's seq is the newest number, its
+      run the serve that numbered them: give both back, so a restart of
+      serve is never taken for this run), as comet's watcher saw their
+      exec, while it already runs (it's never started for this); with
+      --wait, as soon as there's one (at most 60 s). The values of
+      NAME=value words are hidden (NAME=…).
 
   comet-core doctor [--quick]
       Checks every piece and says what's missing. --quick: no want file
@@ -97,6 +107,7 @@ Herdr space for comet's monitor to draw.
         --tmp DIR           its temp folder (/private/var/folders/00/owner/T)
         --uid N             the owner's uid (the terminals' shells' uid)
         --unfold PATH       a folded folder's own entries listed (any number)
+        --track T           a terminal Whole Mac (--space mac) tracks (any number)
         --pretty            pictures on several lines each
         --stats             how fast it went, on stderr
       TIME: +SECONDS after the first event (+7.5), a time
@@ -146,6 +157,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("seen") => seen_cmd(rest, json_errors),
         Some("open") => open_cmd(rest, json_errors, false),
         Some("close") => open_cmd(rest, json_errors, true),
+        Some("track") => track_cmd(rest, json_errors),
         Some("settings") => settings_cmd(rest),
         Some("execs") => execs_cmd(rest, json_errors),
         Some("doctor") => doctor_cmd(rest, json_errors),
@@ -202,15 +214,16 @@ fn print_answer(answer: &str, json_errors: bool) -> Result<()> {
 }
 
 fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let (opts, words) = options(args, &["--space", "--after", "--wait", "--unfold"], &[])?;
+    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold"], &[])?;
     if !words.is_empty() {
-        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ] [--wait SECONDS]"));
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS]"));
     }
-    let (mut space, mut after, mut wait, mut unfold) = (None, None, 20.0, Vec::new());
+    let (mut space, mut after, mut run, mut wait, mut unfold) = (None, None, None, 20.0, Vec::new());
     for (k, v) in opts {
         match k.as_str() {
             "--space" => space = Some(v),
             "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--after wants a picture's seq, not {v}")))?),
+            "--run" => run = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--run wants a picture's run, not {v}")))?),
             "--wait" => {
                 wait = v.parse::<f64>().ok().filter(|w| w.is_finite() && *w >= 0.0).ok_or_else(|| Error::new(Code::BadArgs, format!("--wait wants seconds, not {v}")))?;
                 wait = wait.min(proto::MAX_WAIT);
@@ -221,23 +234,25 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let space = space.ok_or_else(|| Error::new(Code::BadArgs, "next needs --space ID"))?;
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
-    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, wait, unfold }, limit)?;
+    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, run, wait, unfold }, limit)?;
     print_answer(&answer, json_errors)
 }
 
-/// `comet-core execs [--after N] [--wait SECONDS]`: the programs started in
-/// the watched spaces' terminals numbered after N, as comet's watcher saw
-/// them, while it runs (RAM's HEAP; serve never starts the watcher for it).
+/// `comet-core execs [--after N [--run RUN]] [--wait SECONDS]`: the programs
+/// started in the watched spaces' terminals numbered after N (of run RUN),
+/// as comet's watcher saw them, while it runs (RAM's HEAP; serve never
+/// starts the watcher for it).
 fn execs_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let usage = "comet-core execs [--after N] [--wait SECONDS]";
-    let (opts, words) = options(args, &["--after", "--wait"], &[])?;
+    let usage = "comet-core execs [--after N [--run RUN]] [--wait SECONDS]";
+    let (opts, words) = options(args, &["--after", "--run", "--wait"], &[])?;
     if !words.is_empty() {
         return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help(usage));
     }
-    let (mut after, mut wait) = (None, 0.0);
+    let (mut after, mut run, mut wait) = (None, None, 0.0);
     for (k, v) in opts {
         match k.as_str() {
             "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--after wants an exec's number (an answer's seq), not {v}")).help(usage))?),
+            "--run" => run = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--run wants an answer's run, not {v}")).help(usage))?),
             _ => {
                 wait = v.parse::<f64>().ok().filter(|w| w.is_finite() && *w >= 0.0).ok_or_else(|| Error::new(Code::BadArgs, format!("--wait wants seconds, not {v}")))?;
                 wait = wait.min(proto::MAX_WAIT);
@@ -246,7 +261,7 @@ fn execs_cmd(args: &[String], json_errors: bool) -> Result<()> {
     }
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
-    let answer = proto::ask(&paths.sock(), &Request::Execs { after, wait }, limit)?;
+    let answer = proto::ask(&paths.sock(), &Request::Execs { after, run, wait }, limit)?;
     print_answer(&answer, json_errors)
 }
 
@@ -275,6 +290,23 @@ fn open_cmd(args: &[String], json_errors: bool, close: bool) -> Result<()> {
     };
     let paths = Paths::from_env();
     let answer = proto::ask(&paths.sock(), &req, Duration::from_secs(15))?;
+    print_answer(&answer, json_errors)
+}
+
+/// `track --space mac [--terminal T on|off]`: serve answers the terminals
+/// Whole Mac tracks after the change.
+fn track_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    let usage = || Error::new(Code::BadArgs, "comet-core track --space mac [--terminal T on|off]");
+    let (opts, words) = options(args, &["--space", "--terminal"], &[])?;
+    let find = |name: &str| opts.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+    let (Some(space), terminal) = (find("--space"), find("--terminal")) else { return Err(usage()) };
+    let on = match (terminal.is_some(), words.as_slice()) {
+        (false, []) => None,
+        (true, [w]) if w == "on" || w == "off" => Some(w == "on"),
+        _ => return Err(usage()),
+    };
+    let paths = Paths::from_env();
+    let answer = proto::ask(&paths.sock(), &Request::Track { space, terminal, on }, Duration::from_secs(10))?;
     print_answer(&answer, json_errors)
 }
 
@@ -394,6 +426,7 @@ fn replay_cmd(args: &[String]) -> Result<()> {
             "--home" => o.home = Some(value()?),
             "--tmp" => o.tmp = Some(value()?),
             "--unfold" => o.unfold.push(value()?),
+            "--track" => o.track.push(value()?),
             "--uid" => {
                 let v = value()?;
                 o.uid = Some(v.parse().map_err(|_| Error::new(Code::BadArgs, format!("--uid wants a number, not {v}")))?);

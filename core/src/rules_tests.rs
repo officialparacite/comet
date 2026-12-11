@@ -2175,6 +2175,135 @@ fn execs_are_numbered_so_a_caller_loses_none() {
     assert_eq!((list.len(), skipped), (100, (crate::engine::EXECS - 100) as u64));
 }
 
+/// The review of E6 and E7c (its issue 4): an `--after` of another serve's
+/// run is none of this one's seen (0), as `next` takes another record's, so
+/// `skipped` counts every exec of this run not listed: those over 10 s old
+/// at the first call after a restart, and those dropped past the 256 kept.
+#[test]
+fn an_after_of_another_run_counts_every_exec_of_this_one_not_listed() {
+    let run_a: u64 = 1_796_784_258_810_123;
+    let run_b = run_a + 5_000_000;
+    let mut s = engine_of_run(run_b);
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    for (pid, ms, name) in [(11, 20, "cargo"), (12, 30, "rustc")] {
+        let p = proc(pid, 10, "/bin/zsh");
+        s.fork(ms, &shell, &p);
+        s.exec(ms, &p, &format!("/usr/bin/{name}"), &[name]);
+    }
+    // The caller comes back 11 s after run B's execs with run A's 1: both
+    // are over 10 s old, so neither is listed, and both are counted.
+    let late = 30 * NS_PER_MS + crate::engine::EXECS_NS + crate::time::NS_PER_S;
+    let (list, skipped, newest) = s.e.execs_after(s.e.execs_seen(Some(1), Some(run_a)), late, 100);
+    assert_eq!((list.len(), skipped, newest), (0, 2, 2));
+    // 300 more within a second: the newest 100 listed, every other one of
+    // B's counted, the ones dropped past the 256 kept too.
+    for i in 0..300 {
+        let p = proc(1_000 + i, 10, "/bin/zsh");
+        s.fork(20_000 + i as i64, &shell, &p);
+        s.exec(20_000 + i as i64, &p, "/bin/echo", &["echo"]);
+    }
+    let now = 20_400 * NS_PER_MS;
+    let (list, skipped, newest) = s.e.execs_after(s.e.execs_seen(Some(7), Some(run_a)), now, 100);
+    assert_eq!((list.len(), skipped, newest), (100, 202, 302));
+    assert_eq!(list[0]["seq"].as_u64(), Some(203));
+    // B's own newest, named as B's: nothing after it, nothing skipped.
+    let (list, skipped, _) = s.e.execs_after(s.e.execs_seen(Some(302), Some(run_b)), now, 100);
+    assert_eq!((list.len(), skipped), (0, 0));
+}
+
+/// An engine of serve's run `run` (Engine.run, which serve sets before it
+/// watches anything), watching p.
+fn engine_of_run(run: u64) -> S {
+    let always = Always { spaces: Vec::new() };
+    let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always, herdr: herdr(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+    e.run = Some(run);
+    let mut l = Listing::empty();
+    for f in ["src/a.rs", "src/b.rs", "README.md"] {
+        l.ensure(f, false, true);
+    }
+    e.watch(0, l, 0);
+    S::with(e)
+}
+
+#[test]
+fn an_after_of_another_run_or_record_is_none_of_this_ones() {
+    // E6, the restart gap (the review of E5b, its issue 1): an answer didn't say which serve numbered its seq, so a
+    // caller's --after from before a restart was taken as the new run's whenever it wasn't above the newest: it missed
+    // that run's first N execs, uncounted, and a picture's places since N. Each answer carries `run` now, and a caller
+    // names it beside --after: another run's (or record's) after is none of this one's.
+    let run_a: u64 = 1_796_784_258_810_123; // serve's start in µs: under 2^53, whole in JavaScript
+    let mut a = engine_of_run(run_a);
+    family(&mut a, "cat"); // run A's exec 1
+    let (_, _, newest) = a.e.execs_after(None, 10 * NS_PER_MS, 100);
+    assert_eq!(newest, 1);
+    // serve started again 5 s later: run B numbers from 1 again.
+    let run_b = run_a + 5_000_000;
+    let mut s = engine_of_run(run_b);
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    for (pid, ms, name) in [(11, 20, "cargo"), (12, 30, "rustc")] {
+        let p = proc(pid, 10, "/bin/zsh");
+        s.fork(ms, &shell, &p);
+        s.exec(ms, &p, &format!("/usr/bin/{name}"), &[name]);
+    }
+    let now = 40 * NS_PER_MS;
+    let execs = |s: &S, after: Option<u64>, run: Option<u64>| {
+        let (list, skipped, newest) = s.e.execs_after(s.e.execs_seen(after, run), now, 100);
+        (names_of(&list).into_iter().map(str::to_string).collect::<Vec<_>>(), skipped, newest)
+    };
+    // A caller holding run A's 1: as if it gave no --after, every one of B's.
+    assert_eq!(execs(&s, Some(newest), Some(run_a)), (vec!["cargo".to_string(), "rustc".into()], 0, 2));
+    // Naming no run, its 1 is taken as B's: cargo missed, uncounted (what --run saves a caller from).
+    assert_eq!(execs(&s, Some(newest), None), (vec!["rustc".to_string()], 0, 2));
+    // B's own numbers, named as B's: as before.
+    assert_eq!(execs(&s, Some(1), Some(run_b)), (vec!["rustc".to_string()], 0, 2));
+    assert_eq!(execs(&s, Some(2), Some(run_b)), (vec![], 0, 2));
+    assert_eq!(execs(&s, Some(9), Some(run_b)), (vec!["cargo".to_string(), "rustc".into()], 0, 2), "above the newest: none");
+    assert_eq!(execs(&s, None, Some(run_a)), (vec!["cargo".to_string(), "rustc".into()], 0, 2), "a run alone changes nothing");
+    // A replay's engine has no run: a caller naming one has seen none of it.
+    assert_eq!(S::new().e.execs_seen(Some(1), Some(run_b)), Some(0));
+
+    // Pictures: each record numbers its own, and says which (its `run`).
+    let cargo = proc(11, 10, "/usr/bin/cargo");
+    s.open(150, &cargo, "/w/p/src/a.rs", false);
+    let p1 = s.pic_after(160, None);
+    let record = p1["run"].as_u64().expect("a picture of serve's says its run");
+    assert!(record != run_a && record < 1 << 53, "{record}");
+    s.open(300, &cargo, "/w/p/src/b.rs", false);
+    let p2 = s.pic_after(310, seq(&p1));
+    s.open(450, &cargo, "/w/p/README.md", false);
+    let saw = |s: &S, after: Option<u64>, run: Option<u64>| s.e.picture_seen(0, after, run);
+    let paths = |p: &Value| places(circle(p, "cargo")).into_iter().map(|pl| pl.0).collect::<Vec<_>>();
+    // Picture 2 named as this record's: the places since.
+    let p = s.pic_after(460, saw(&s, seq(&p2), Some(record)));
+    assert_eq!(paths(&p), ["README.md"]);
+    assert_eq!(p["run"].as_u64(), Some(record), "the same record: the same run");
+    // The same number from another record (before a restart): none of this record's seen, every place it keeps.
+    assert_eq!(saw(&s, seq(&p2), Some(run_a + 1)), Some(0));
+    let p = s.pic_after(470, saw(&s, seq(&p2), Some(run_a + 1)));
+    assert_eq!(paths(&p), ["src/a.rs", "src/b.rs", "README.md"]);
+    // Naming no run, it's taken as this record's (as before E6).
+    assert_eq!(saw(&s, seq(&p2), None), seq(&p2));
+    assert_eq!(saw(&s, None, Some(run_a + 1)), None, "no --after: the picture before, as ever");
+    // The record starts again in the same run (closed, watched again): another run, and an after of the
+    // record before is none of the new one's, though its number is the new one's newest.
+    s.e.close(0);
+    let mut l = Listing::empty();
+    l.ensure("src/a.rs", false, true);
+    s.e.watch(0, l, 500 * NS_PER_MS);
+    s.open(600, &cargo, "/w/p/src/a.rs", true);
+    let q = s.pic_after(610, None);
+    let again = q["run"].as_u64().unwrap();
+    assert!(again != record, "a new record, a new run: {again}");
+    let n = q["seq"].as_u64();
+    assert_eq!(saw(&s, n, Some(record)), Some(0));
+    assert_eq!(paths(&s.pic_after(620, saw(&s, n, Some(record)))), ["src/a.rs"]);
+    assert_eq!(paths(&s.pic_after(630, saw(&s, n, None))), Vec::<String>::new(), "taken as the new record's, the write is missed");
+    // A replay's pictures carry no run.
+    assert!(S::new().pic(5).get("run").is_none());
+}
+
 /// Engine with a second space, `q` (sp2, /w/q, not watched), whose terminal
 /// t3's shell is pid 30.
 fn two_spaces() -> S {
@@ -2232,6 +2361,47 @@ fn execs_only_for_the_spaces_comet_records_now() {
 }
 
 #[test]
+fn a_herdr_change_that_drops_a_spaces_record_drops_its_execs() {
+    // The review of E5b (its issue 6): apply_herdr's forget_execs (a space Herdr no longer has, or whose folder
+    // moved, loses its record) had no test, so taking it out passed the suite.
+    let mut s = two_spaces();
+    let mut l = Listing::empty();
+    l.ensure("README.md", false, true);
+    s.e.watch(1, l, 0);
+    family(&mut s, "cat"); // p's t1: exec 1
+    let q_shell = proc(30, 1, "/bin/zsh");
+    s.at(4, q_shell.clone(), What::Other("lookup".into()));
+    let ls = proc(32, 30, "/bin/zsh");
+    s.fork(5, &q_shell, &ls);
+    s.exec(6, &ls, "/bin/ls", &["ls"]); // q's t3: exec 2
+    let now = 10 * NS_PER_MS;
+    let (list, skipped, newest) = s.e.execs_after(None, now, 100);
+    assert_eq!((names_of(&list), skipped, newest), (vec!["cat", "ls"], 0, 2));
+    // Herdr no longer has q (nor t3): its record goes, and its exec with it; p's stays.
+    let change = s.e.apply_herdr(herdr());
+    assert_eq!(change.removed, [1]);
+    assert!(s.e.watched(1).is_none());
+    let (list, skipped, newest) = s.e.execs_after(Some(0), now, 100);
+    assert_eq!((names_of(&list), skipped, newest), (vec!["cat"], 1, 2), "q's ls counted, not listed");
+    assert!(s.e.execs.iter().all(|e| e.space == "sp1"));
+    // p's folder moved: its record starts again (serve lists the new folder), its execs gone with the old one.
+    let mut h = herdr();
+    (h.spaces[0].folder, h.spaces[0].key) = ("/w/elsewhere".into(), "/w/elsewhere".into());
+    let change = s.e.apply_herdr(h);
+    assert_eq!(change.moved, [0]);
+    let (list, skipped, _) = s.e.execs_after(Some(0), now, 100);
+    assert_eq!((list.len(), skipped), (0, 2));
+    assert!(s.e.execs.is_empty());
+    // A change that drops no record keeps every exec: a terminal added.
+    let mut s = S::new();
+    family(&mut s, "cat");
+    let mut h = herdr();
+    h.terminals.push(Terminal { address: "t4".into(), shell: 40, foreground: None, space: Some(0), tab: None, agent: None, created_ms: 4, gone: false });
+    s.e.apply_herdr(h);
+    assert_eq!(names_of(&s.e.execs_after(None, now, 100).0), ["cat"]);
+}
+
+#[test]
 fn a_pictures_command_lines_hide_the_values_of_assignments() {
     // The owner, Dec 10 2026 (E5b's question 1): pictures hide NAME=value values as execs does, so a shell that stays
     // the parent of what it runs (bash -c 'API_KEY=... ./deploy') shows no secret on the map or in the Inspector.
@@ -2279,6 +2449,48 @@ fn execs_hide_the_values_of_assignments() {
     assert_eq!(hide(&kept), kept);
     // Not a script after a lone `-c` of another kind? Still read as one: the value ends at the blank.
     assert_eq!(hide(&["git", "-c", "X=1 y"]), ["git", "-c", "X=… y"]);
+}
+
+#[test]
+fn bash_assignments_and_nested_quotes_are_hidden_too() {
+    // E6 (the review of E5b, its issues 2 and 3): in a shell's script a bash array's value was shown whole (its `(`
+    // ended an empty value), `NAME+=v` and `NAME[0]=v` weren't matched, and a double-quoted `$( )` ended at its first
+    // inner quote, so what followed an inner blank showed: `AUTH=… more")"`.
+    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    let script = |text: &str| hide(&["bash", "-c", text])[2].clone();
+    // An array: through its `)`, the quotes and nesting in it; the command after stays.
+    assert_eq!(script("KEYS=(abc def) ./run"), "KEYS=… ./run");
+    assert_eq!(script("KEYS=(\"a b\" $(cat k) (x)) ./run --fast"), "KEYS=… ./run --fast");
+    // An append and an array's element (or both): hidden the way NAME=value is.
+    assert_eq!(script("TOKEN+=hunter2 make"), "TOKEN+=… make");
+    assert_eq!(script("ARR[0]=hunter2 ARR[$i]=x MAP[\"a b\"]+=y cmd"), "ARR[0]=… ARR[$i]=… MAP[\"a b\"]+=… cmd");
+    // Double quotes around $( ), ${ } and `…`: the quotes inside them are their own.
+    assert_eq!(script("AUTH=\"$(printf \"%s\" \"admin:hunter2 more\")\" curl -s x"), "AUTH=… curl -s x");
+    assert_eq!(script("TOKEN=\"$(cat \"my file\")\" ./run"), "TOKEN=… ./run");
+    assert_eq!(script("A=\"it's ${X:-\"a b\"} `echo \"c d\"`\" B=2 c"), "A=… B=… c");
+    assert_eq!(script("X=$((1+2)) ./run"), "X=… ./run");
+    // Any other word: to its end, as ever, in each form.
+    assert_eq!(hide(&["make", "CFLAGS+=-O2 -g", "ARR[1]=x y", "KEYS=(a b)"]), ["make", "CFLAGS+=…", "ARR[1]=…", "KEYS=…"]);
+    // What stays as it was: lower-case names, options, no value, brackets that aren't an element's.
+    let kept = ["make", "a+=b", "x[0]=1", "-DFOO+=1", "--opt+=2", "ARR[0]", "EMPTY+=", "ARR[0]=", "A[]", "[A]=1", "A+B", "A[x=1"];
+    assert_eq!(hide(&kept), kept);
+    assert_eq!(script("a+=b x[1]=2 echo ARR[0] done"), "a+=b x[1]=2 echo ARR[0] done");
+    // Backslashes as before: an escaped quote or blank is the value's.
+    assert_eq!(script("A=\"x\\\" y\" B=a\\ b c"), "A=… B=… c");
+    // Odd input, unclosed or unbalanced: no panic, each value where sh would stop.
+    for (text, shown) in [("A=(b c", "A=…"), ("A=\"$(b", "A=…"), ("A=x) y", "A=…) y"), ("A=$(b)) c", "A=…) c"), ("Ü=1 A=é\\ü b", "Ü=1 A=… b")] {
+        assert_eq!(script(text), shown, "{text}");
+    }
+    // Deep or long: no stack runs out (a megabyte of `$(`), and each byte is looked at a few times at most, never
+    // again for every bracket (200,000 `A[` with no `]`: a look to the end at each would be 4e10 looks).
+    let t = std::time::Instant::now();
+    for deep in ["A=".to_string() + &"$(".repeat(500_000), "A=(".to_string() + &"(\"$(".repeat(300_000), "A[".repeat(200_000), "A[B]".repeat(250_000) + "=1"] {
+        for script in [true, false] {
+            let out = crate::picture::hide_values(&deep, script);
+            assert!(out.len() <= deep.len() + 3, "{}", out.len());
+        }
+    }
+    assert!(t.elapsed() < std::time::Duration::from_secs(10), "{:?}", t.elapsed());
 }
 
 #[test]

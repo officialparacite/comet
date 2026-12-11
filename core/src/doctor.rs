@@ -852,6 +852,23 @@ fn agent_check(paths: &Paths, o: &Options) -> Check {
     check("launch agent", true, format!("comet.engine runs {} serve{pid}, as its file says", tilde(&copy, home)))
 }
 
+/// The spaces serve has open, for the engine's line ("2 spaces open, Whole
+/// Mac among them"). Whole Mac (track.rs) is a space of serve's, not of
+/// Herdr's (the Herdr line's count leaves it out), so it's named when it's
+/// one of them.
+fn open_said(s: &Value) -> String {
+    let open: Vec<&Value> = s["spaces"].as_array().into_iter().flatten().filter(|sp| sp["open"] == true).collect();
+    let mac = crate::track::MAC_NAME;
+    let whole = open.iter().any(|sp| sp["id"] == crate::track::MAC && sp["name"] == mac);
+    match (open.len(), whole) {
+        (0, _) => "no space open".to_string(),
+        (1, true) => format!("1 space open: {mac}"),
+        (1, false) => "1 space open".to_string(),
+        (n, true) => format!("{n} spaces open, {mac} among them"),
+        (n, false) => format!("{n} spaces open"),
+    }
+}
+
 /// Each open or always-on space's folder, listed by serve (the listing's
 /// state in serve's status answer; a serve that doesn't say: unknown).
 fn spaces_check(status: &Option<Value>) -> Check {
@@ -1024,6 +1041,7 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         }
         Ok(_) => check("state folder", true, format!("{} is yours, 700", paths.state.display())),
     };
+    let state_ok = state.ok;
     out.push(state);
     let status = proto::ask(&paths.sock(), &Request::Status, Duration::from_secs(3)).ok().and_then(|a| serde_json::from_str::<Value>(&a).ok());
     out.push(match &status {
@@ -1050,7 +1068,11 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                         run.join("user").display()
                     ),
                 ),
-                _ => check("engine", true, format!("{running}, reading {}", if reading.is_empty() { "no pipe".to_string() } else { reading.join(", ") })),
+                _ => check(
+                    "engine",
+                    true,
+                    format!("{running}, reading {}; {}", if reading.is_empty() { "no pipe".to_string() } else { reading.join(", ") }, open_said(s)),
+                ),
             }
         }
         None => check("engine", false, "comet-core serve isn't running: its launch agent starts it at login (watch/mac/install-engine.sh), or run `comet-core serve`"),
@@ -1109,8 +1131,20 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     // As serve takes them: plain files of the owner's own, in a folder of
     // the owner's own, that no one else can change.
     let me = paths::current_uid();
-    out.push(match (Settings::load_owned(&paths.settings(), platform, me), Always::load_owned(&paths.always(), me)) {
-        (Ok(s), Ok(a)) => check(
+    let said = |e: crate::err::Error| match e.help {
+        Some(h) => format!("{}: {h}", e.message),
+        None => e.message,
+    };
+    // track.json, by the same rules, in the state folder (its own check says
+    // what's wrong with the folder). serve reads it only as it starts, so
+    // while serve runs, what Whole Mac tracks is said from its status
+    // (track_why), and the file as it is now is what its next start takes
+    // (the review of E6 and E7c, its issue 5).
+    let serve_track = status.as_ref().map(|s| s["track_why"].as_str().map(str::to_string));
+    let file_track = state_ok.then(|| crate::track::Tracked::load_owned(&paths.state, me).err()).flatten();
+    let track = track_said(serve_track, file_track);
+    out.push(match (Settings::load_owned(&paths.settings(), platform, me), Always::load_owned(&paths.always(), me), track) {
+        (Ok(s), Ok(a), None) => check(
             "settings",
             true,
             format!(
@@ -1121,12 +1155,38 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                 view_said(&s, &Settings::defaults(platform))
             ),
         ),
-        (Err(e), _) | (_, Err(e)) => check("settings", false, match e.help {
-            Some(h) => format!("{}: {h}", e.message),
-            None => e.message,
-        }),
+        (Ok(_), Ok(_), Some(t)) => check("settings", false, t),
+        (Err(e), _, t) | (_, Err(e), t) => check("settings", false, [Some(said(e)), t].into_iter().flatten().collect::<Vec<_>>().join("; ")),
     });
     out
+}
+
+/// The settings line's words for track.json, None when there's nothing to
+/// say: `serve` is status's track_why when serve runs (Some(None): serve
+/// took the file, or wrote its own since), None when it doesn't; `file` is
+/// why track.json as it is now would be refused (by its next start).
+fn track_said(serve: Option<Option<String>>, file: Option<crate::err::Error>) -> Option<String> {
+    let fix = |e: &crate::err::Error| e.help.clone().unwrap_or_default();
+    Some(match (serve, file) {
+        (None | Some(None), None) => return None,
+        (None, Some(e)) => format!("{}, so serve tracks none of its terminals in Whole Mac when it starts: {}", e.message, fix(&e)),
+        (Some(None), Some(e)) => format!("serve tracks its terminals in Whole Mac now, but {}, so it tracks none of them when it starts again: {}", e.message, fix(&e)),
+        (Some(Some(why)), file) if why == crate::track::UNWRITABLE => match file {
+            None => format!("serve says {why}"),
+            Some(e) => format!("serve says {why}; and {}, so serve tracks none of its terminals in Whole Mac when it starts again: {}", e.message, fix(&e)),
+        },
+        (Some(Some(why)), None) => {
+            format!("serve tracks none of track.json's terminals in Whole Mac: as it started, {why}; the file is fine now, so serve takes it when it starts again")
+        }
+        (Some(Some(why)), Some(e)) if e.message == why => {
+            format!("serve tracks none of track.json's terminals in Whole Mac, and won't when it starts again: {why}: {}", fix(&e))
+        }
+        (Some(Some(why)), Some(e)) => format!(
+            "serve tracks none of track.json's terminals in Whole Mac: as it started, {why}; now {}, so it won't when it starts again either: {}",
+            e.message,
+            fix(&e)
+        ),
+    })
 }
 
 /// The monitor's view settings that differ from comet's defaults, for the
@@ -1152,7 +1212,7 @@ fn view_said(s: &Settings, d: &Settings) -> String {
         parts.push(format!("the {} comets first", if s.rank == crate::settings::Rank::Recent { "most recent" } else { "busiest" }));
     }
     if s.grid_motion != d.grid_motion {
-        parts.push(if s.grid_motion { "the grid's dots drifting" } else { "the grid still" }.to_string());
+        parts.push(if s.grid_motion { "the grid's dots twinkling" } else { "the grid still" }.to_string());
     }
     if s.ticks.start != d.ticks.start {
         parts.push(format!("boxes start with {} ticks", s.ticks.start));
@@ -1322,12 +1382,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_engine_line_counts_the_open_spaces_and_names_whole_mac_among_them() {
+        use serde_json::json;
+        let space = |id: &str, name: &str, open: bool| json!({"id": id, "name": name, "local": true, "open": open, "always": !open, "watched": true});
+        let said = |spaces: Vec<Value>| open_said(&json!({"spaces": spaces}));
+        assert_eq!(said(vec![]), "no space open");
+        assert_eq!(said(vec![space("s1", "p", false), space("mac", "Whole Mac", false)]), "no space open", "watched all the time isn't open");
+        assert_eq!(said(vec![space("s1", "p", true)]), "1 space open");
+        assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", true)]), "2 spaces open");
+        assert_eq!(said(vec![space("mac", "Whole Mac", true)]), "1 space open: Whole Mac");
+        assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", false), space("mac", "Whole Mac", true)]), "2 spaces open, Whole Mac among them");
+        // A space of Herdr's with the id mac (Herdr's then, not Whole Mac): not named.
+        assert_eq!(said(vec![space("s1", "p", true), space("mac", "work", true)]), "2 spaces open");
+        assert_eq!(open_said(&json!({})), "no space open", "a serve that doesn't say");
+    }
+
+    #[test]
     fn the_settings_line_says_the_monitors_view_only_where_it_isnt_comets_default() {
         use crate::settings::{Placing, Rank, TrailStyle};
         let d = Settings::defaults(Platform::Mac);
         assert_eq!(view_said(&d, &d), "", "comet's defaults: the line as it was");
         let all = Settings { trail_style: TrailStyle::Dots, box_life_s: None, places: Placing::Packed, rank: Rank::Recent, grid_motion: true, ..d.clone() };
-        assert_eq!(view_said(&all, &d), "; the monitor: trails as dots, boxes never go, boxes packed, the most recent comets first, the grid's dots drifting");
+        assert_eq!(view_said(&all, &d), "; the monitor: trails as dots, boxes never go, boxes packed, the most recent comets first, the grid's dots twinkling");
         for (life, says) in [(Some(300), "boxes go after 5 min"), (Some(3600), "boxes go after 1 h"), (Some(90), "boxes go after 90 s"), (Some(10), "boxes go after 10 s")] {
             assert_eq!(view_said(&Settings { box_life_s: life, ..d.clone() }, &d), format!("; the monitor: {says}"));
         }

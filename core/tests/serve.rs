@@ -645,6 +645,94 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
 }
 
 #[test]
+fn a_restart_between_two_asks_is_never_taken_for_the_same_run() {
+    // E6, the restart gap (the review of E5b): an answer didn't say which serve numbered its seq, so a caller's
+    // --after from before a restart was taken as the new run's: it missed that run's first N execs, uncounted, and
+    // a picture's places since N. Each answer with a seq now says its `run`, and a caller gives it back with --run.
+    let mut f = Fake::new("serve-run");
+    f.start();
+    f.run_ok(&["open", "--space", "sp1"]).unwrap();
+    let want = f.run.join("user/want");
+    wait_for("the want file", Duration::from_secs(5), || want.exists());
+    let shell_start = f.shell_start;
+    let execs_now = |f: &Fake, args: &[&str]| -> Value {
+        let mut all = vec!["execs"];
+        all.extend_from_slice(args);
+        f.run_ok(&all).unwrap_or_else(|| panic!("{all:?}: {}", f.log()))
+    };
+    let names = |e: &Value| -> Vec<String> { e["execs"].as_array().unwrap().iter().map(|x| x["name"].as_str().unwrap().to_string()).collect() };
+    // Run A numbers one exec.
+    let lines = f.program(SHELL, shell_start, 4400, "/bin/echo", &[]);
+    f.watcher("events.pipe", &lines);
+    wait_for("run A's exec", Duration::from_secs(10), || {
+        let e = execs_now(&f, &["--after", "0"]);
+        e["watching"] == true && e["seq"] == 1
+    });
+    let a = execs_now(&f, &["--after", "0"]);
+    let run_a = a["run"].as_u64().unwrap_or_else(|| panic!("no run: {a}"));
+    assert!(run_a < 1 << 53, "JavaScript's numbers hold it whole: {run_a}");
+    assert_eq!(execs_now(&f, &[])["run"].as_u64(), Some(run_a), "one run, one id");
+    let pa = f.next(&["--wait", "0"]);
+    let pic_a = pa["run"].as_u64().unwrap_or_else(|| panic!("no run: {pa}"));
+    // serve starts again (a new build installed): the space stays open, and run B numbers from 1 again.
+    assert!(f.stop().success());
+    f.start();
+    wait_for("the want file again", Duration::from_secs(5), || want.exists());
+    let mut lines = f.program(SHELL, shell_start, 4401, "/bin/cat", &[("src/a.rs", false)]);
+    lines.extend(f.program(SHELL, shell_start, 4402, "/usr/bin/wc", &[]));
+    f.watcher("events.pipe", &lines);
+    wait_for("run B's two execs", Duration::from_secs(10), || {
+        let e = execs_now(&f, &[]);
+        e["watching"] == true && e["seq"] == 2
+    });
+    let ra = run_a.to_string();
+    // The caller holding run A's 1: answered as if it gave no --after, both of run B's.
+    let b = execs_now(&f, &["--after", "1", "--run", &ra]);
+    let run_b = b["run"].as_u64().unwrap();
+    assert_ne!(run_b, run_a, "{b}");
+    assert_eq!((names(&b), b["skipped"].as_u64(), b["seq"].as_u64()), (vec!["cat".to_string(), "wc".into()], Some(0), Some(2)), "{b}");
+    // Naming no run, its 1 is taken as run B's: cat missed, uncounted (what --run saves a caller from).
+    let old = execs_now(&f, &["--after", "1"]);
+    assert_eq!((names(&old), old["skipped"].as_u64()), (vec!["wc".to_string()], Some(0)), "{old}");
+    // Run B's own numbers, as run B's: as ever; one above the newest is none.
+    let rb = run_b.to_string();
+    assert_eq!(names(&execs_now(&f, &["--after", "1", "--run", &rb])), ["wc"]);
+    let t = Instant::now();
+    assert_eq!(names(&execs_now(&f, &["--after", "2", "--run", &rb])), Vec::<String>::new());
+    assert!(t.elapsed() < Duration::from_secs(4), "no --wait: at once ({:?})", t.elapsed());
+    assert_eq!(names(&execs_now(&f, &["--after", "9", "--run", &rb])), ["cat", "wc"]);
+    // The picture: run B's record has a run of its own, and cat's read in it.
+    wait_for("cat's read in a picture", Duration::from_secs(10), || circle(&f.next(&["--wait", "0"]), "cat").is_some());
+    let pb = f.next(&["--wait", "0"]);
+    let (pic_b, sb) = (pb["run"].as_u64().unwrap(), pb["seq"].as_u64().unwrap().to_string());
+    assert_ne!(pic_b, pic_a, "{pb}");
+    let places = |p: &Value| -> Vec<String> {
+        circle(p, "cat").unwrap_or_else(|| panic!("no cat: {p}"))["places"].as_array().unwrap().iter().map(|pl| pl[0].as_str().unwrap().to_string()).collect()
+    };
+    // Its newest seq named as run A's record's: at once, though nothing changed, with every place of the record.
+    let t = Instant::now();
+    let other = f.next(&["--after", &sb, "--run", &pic_a.to_string(), "--wait", "8"]);
+    assert!(t.elapsed() < Duration::from_secs(4), "answered at once: {:?}", t.elapsed());
+    assert_eq!((other["run"].as_u64(), places(&other)), (Some(pic_b), vec!["src/a.rs".to_string()]), "{other}");
+    // As run B's record's, or naming no run: nothing since it.
+    assert_eq!(places(&f.next(&["--after", &sb, "--run", &pic_b.to_string(), "--wait", "0"])), Vec::<String>::new());
+    assert_eq!(places(&f.next(&["--after", &sb, "--wait", "0"])), Vec::<String>::new());
+    // The record starts again in the same run (closed and opened again): another run for its pictures.
+    f.run_ok(&["close", "--space", "sp1"]).unwrap();
+    f.run_ok(&["open", "--space", "sp1"]).unwrap();
+    let again = f.next(&["--wait", "3"]);
+    let pic_b2 = again["run"].as_u64().unwrap();
+    assert!(pic_b2 != pic_b && pic_b2 != pic_a, "{again}");
+    // Bad runs are refused, as bad numbers are.
+    for bad in [&["execs", "--after", "1", "--run", "soon"][..], &["execs", "--run", "-1"], &["next", "--space", "sp1", "--after", "1", "--run", "x"]] {
+        let (ok, e) = f.run(bad);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{bad:?}: {e}");
+    }
+    assert!(f.stop().success());
+    assert!(!f.log().contains(&f.root.display().to_string()), "no path in the log: {}", f.log());
+}
+
+#[test]
 fn the_settings_answer_says_when_serve_wont_take_the_file() {
     // `why`: null when serve would take settings.json, else serve's own
     // sentence (load_owned's rule, as status's settings_why), no path in it.

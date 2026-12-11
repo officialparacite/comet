@@ -132,7 +132,7 @@ fn folder_of(path: &Path) -> &Path {
 }
 
 /// A path as people write it: `~/...` under the home folder.
-fn shown(p: &Path) -> String {
+pub(crate) fn shown(p: &Path) -> String {
     let home = crate::paths::home();
     match p.strip_prefix(&home) {
         Ok(rest) if home != Path::new("/") => format!("~/{}", rest.display()),
@@ -213,6 +213,13 @@ fn read_file(path: &Path, owner: Option<u32>) -> Result<Option<String>> {
         Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Err(refused(path, format!("{name} isn't UTF-8 text"), format!("fix or remove {}", shown(path)))),
         Err(e) => Err(Error::new(Code::Io, format!("{name} can't be read: {e}")).at(path.display().to_string())),
     }
+}
+
+/// A file of comet's state kept by settings.json's rules (track.rs's
+/// track.json): its text, None when there's none, refused as `read_file`
+/// refuses one with an owner.
+pub fn read_owned(path: &Path, owner: u32) -> Result<Option<String>> {
+    read_file(path, Some(owner))
 }
 
 /// A settings file comet can't use, said with the file and, unless it says
@@ -362,7 +369,7 @@ pub struct Settings {
     pub places: Placing,
     /// Which comets the comet count keeps.
     pub rank: Rank,
-    /// The dot grid drifts, as in space.
+    /// The dot grid twinkles, as stars do (the monitor's Moving dots).
     pub grid_motion: bool,
     /// A box's ticks to live (box_life_s no longer decides it).
     pub ticks: Ticks,

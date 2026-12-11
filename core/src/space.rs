@@ -517,11 +517,32 @@ pub struct Ctx<'a> {
     pub trail: usize,
 }
 
+/// Whole Mac: a process it holds as it was when its terminal stopped being
+/// tracked: its name and command line, and its terminal's tab and agent as
+/// Herdr had them then.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Kept {
+    pub name: String,
+    pub argv: Vec<String>,
+    pub tab: Option<String>,
+    pub agent: Option<String>,
+}
+
 pub struct Watched {
     pub space: usize,
     /// The folder as the watcher writes it.
     pub key: String,
+    /// Whole Mac (track.rs): its folder is `/`, every path inside it, and it
+    /// takes only its families' events (the tracked terminals'), no
+    /// outsider's; library reads are hidden inside it too.
+    pub whole: bool,
     pub listing: Listing,
+    /// Whole Mac: what each process it holds showed when its terminal
+    /// stopped being tracked (Engine::set_tracked), which its pictures show
+    /// instead of what it runs since and what Herdr says of its terminal
+    /// since; let go at its first event while tracked again, its end aside
+    /// (the reviews of E7, its issue 1, and of E6 and E7c, its issues 1 and 2).
+    pub kept: HashMap<Pidx, Kept>,
     pub out: Vec<OutFile>,
     out_by_path: HashMap<String, usize>,
     /// Outside files let go, for new ones.
@@ -547,6 +568,9 @@ pub struct Watched {
     pub seen: i64,
     pub missed_at_open: u64,
     pub seq: u64,
+    /// The numbering `seq` is of (Engine::watch: serve's run, made another
+    /// for each record it starts; None: a replay's), which its pictures say.
+    pub run: Option<u64>,
     bumped: Option<i64>,
     dirty: bool,
 }
@@ -556,7 +580,9 @@ impl Watched {
         let mut w = Watched {
             space,
             key,
+            whole: false,
             listing,
+            kept: HashMap::new(),
             out: Vec::new(),
             out_by_path: HashMap::new(),
             free_out: Vec::new(),
@@ -575,6 +601,7 @@ impl Watched {
             seen: i64::MIN,
             missed_at_open: missed,
             seq: 0,
+            run: None,
             bumped: None,
             dirty: true,
         };
@@ -582,9 +609,21 @@ impl Watched {
         w
     }
 
-    /// The project-relative path of an absolute one inside the space's folder.
+    /// The project-relative path of an absolute one inside the space's folder
+    /// (Whole Mac's: every path but `/` itself, relative to `/`).
     pub fn inside<'p>(&self, path: &'p str) -> Option<&'p str> {
+        if self.whole {
+            return path.strip_prefix('/').filter(|r| !r.is_empty());
+        }
         path.strip_prefix(self.key.as_str())?.strip_prefix('/').filter(|r| !r.is_empty())
+    }
+
+    /// The absolute path of a project-relative one (a folder of `/`: no `//`).
+    fn abs(&self, rel: &str) -> String {
+        match self.key.as_str() {
+            "/" => format!("/{rel}"),
+            key => format!("{key}/{rel}"),
+        }
     }
 
     /// Marks the files under node `top` (or `top` itself) that are sensitive
@@ -599,7 +638,7 @@ impl Watched {
             if node.folder {
                 todo.extend(self.listing.sorted(n).iter().copied());
             } else if !node.sensitive {
-                let abs = format!("{}/{}", self.key, self.listing.path(n));
+                let abs = self.abs(&self.listing.path(n));
                 self.listing.nodes[n].sensitive = sensitive.has(&abs);
             }
         }
@@ -609,7 +648,7 @@ impl Watched {
     fn node(&mut self, rel: &str, folder: bool, made: bool, sensitive: &Places) -> Nid {
         let n = self.listing.ensure(rel, folder, made);
         if !folder && !self.listing.nodes[n].sensitive {
-            let abs = format!("{}/{}", self.key, rel);
+            let abs = self.abs(rel);
             self.listing.nodes[n].sensitive = sensitive.has(&abs);
         }
         n
@@ -657,6 +696,33 @@ impl Watched {
     /// Does process `p` stand for a circle here?
     pub fn stands(&self, p: Pidx) -> bool {
         self.pcircle.contains_key(&p)
+    }
+
+    /// The processes that stand for a circle here, in their slots' order.
+    pub fn holds(&self) -> Vec<Pidx> {
+        let mut held: Vec<Pidx> = self.pcircle.keys().copied().collect();
+        held.sort_unstable();
+        held
+    }
+
+    /// Whole Mac: process `p`, one it holds, is no longer tracked: its
+    /// pictures keep the name and command line it has now and its terminal's
+    /// `tab` and `agent` (or those it had when it was first no longer
+    /// tracked), whatever it runs next and whatever Herdr says next.
+    pub fn keep_as_is(&mut self, procs: &Procs, p: Pidx, tab: Option<String>, agent: Option<String>) {
+        let pr = &procs.list[p];
+        self.kept.entry(p).or_insert_with(|| Kept { name: pr.name.clone(), argv: pr.argv.clone(), tab, agent });
+    }
+
+    /// Whole Mac: process `p`, kept as it was, acts while tracked again (the
+    /// engine calls this at its first event then, its end aside): what it
+    /// runs now shows from here, in the circle its program gives it (it may
+    /// have run another meanwhile), as an exec while tracked would have
+    /// moved it. One that ended stays as it was kept.
+    pub fn tracked_again(&mut self, procs: &Procs, p: Pidx, trail_len: usize) {
+        if procs.list[p].ended.is_none() && self.kept.remove(&p).is_some() {
+            self.moved(procs, p, true, trail_len);
+        }
     }
 
     // ------------------------------------------------------------ circles
@@ -752,6 +818,12 @@ impl Watched {
     /// moves to the circle it belongs in, with what it did (its touches, its
     /// steps, its part of each file's record, the alerts it raised).
     pub fn moved(&mut self, procs: &Procs, p: Pidx, family: bool, trail_len: usize) {
+        if self.whole && !family {
+            return; // Whole Mac: a process no tracked terminal started (or no longer)
+        }
+        if self.kept.contains_key(&p) {
+            return; // Whole Mac: shown as it was kept until it acts while tracked (tracked_again)
+        }
         let Some(&old) = self.pcircle.get(&p) else { return };
         let new = self.place(procs, p, family);
         if new == old {
@@ -1053,6 +1125,16 @@ impl Watched {
         }
     }
 
+    /// Where a sensitive file moved or linked came from, as this space's
+    /// pictures spell paths: Whole Mac's from `/` (as every path of its),
+    /// another space's as an outside file (`~/…`, `$TMPDIR/…`).
+    fn spelled_from(&self, ctx: &Ctx, from: &str) -> String {
+        match self.whole {
+            true => self.inside(from).unwrap_or(from).to_string(),
+            false => display(from, ctx.home, ctx.tmp),
+        }
+    }
+
     fn alert(&mut self, spot: Spot, circle: usize, by: Pidx, at: i64, from: Option<String>) {
         let seen = self.seen;
         if !self.alerts.iter().any(|a| a.spot == spot && a.circle == circle && a.at > seen) {
@@ -1067,9 +1149,18 @@ impl Watched {
     /// project, as an outsider).
     #[allow(clippy::too_many_arguments)]
     pub fn touch(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, act: Act, at: i64) {
+        if self.whole && !family {
+            return; // Whole Mac: a process no tracked terminal started
+        }
         let rel = self.inside(path).map(str::to_string);
         if rel.is_none() && !family {
             return; // someone else's files outside the project
+        }
+        if self.whole && act == Act::Read && !ctx.sensitive.has(path) && ctx.library.has(path) {
+            // Whole Mac: every path is inside it, library reads hidden still (§3).
+            self.hidden_reads += 1;
+            self.dirty = true;
+            return;
         }
         if act == Act::Read && path == procs.list[p].exe {
             // A program reading its own executable is a library read (§3).
@@ -1253,6 +1344,9 @@ impl Watched {
     /// moving it is an alert (the owner's decision 10).
     #[allow(clippy::too_many_arguments)]
     pub fn rename_file(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, existed: bool, at: i64) {
+        if self.whole && !family {
+            return; // Whole Mac: a process no tracked terminal started
+        }
         if from == to || (self.inside(from).is_none() && self.inside(to).is_none() && !family) {
             return;
         }
@@ -1278,7 +1372,7 @@ impl Watched {
         if sensitive {
             self.make_sensitive(dst);
             let c = self.circle_of(procs, p, family);
-            self.alert(dst, c, p, at, Some(display(from, ctx.home, ctx.tmp)));
+            self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
         }
         self.touch(ctx, procs, p, family, to, if fresh { Act::NewName } else { Act::Write }, at);
     }
@@ -1287,6 +1381,9 @@ impl Watched {
     /// an alert) when `from` is (the owner's decision 10).
     #[allow(clippy::too_many_arguments)]
     pub fn link(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, at: i64) {
+        if self.whole && !family {
+            return; // Whole Mac: a process no tracked terminal started
+        }
         if self.inside(to).is_none() && !family {
             return;
         }
@@ -1295,7 +1392,7 @@ impl Watched {
             if let Some(dst) = self.spot_for(ctx, to, family, true, at) {
                 self.make_sensitive(dst);
                 let c = self.circle_of(procs, p, family);
-                self.alert(dst, c, p, at, Some(display(from, ctx.home, ctx.tmp)));
+                self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
             }
         }
         self.touch(ctx, procs, p, family, to, Act::New, at);
@@ -1309,6 +1406,9 @@ impl Watched {
     /// save through a backup (decision 8): the save was the file's touch,
     /// and the backup gets none of its own.
     pub fn delete(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, at: i64) {
+        if self.whole && !family {
+            return; // Whole Mac: a process no tracked terminal started
+        }
         if self.inside(path).is_none() && !family {
             return; // someone else's files outside the project
         }
@@ -1377,7 +1477,7 @@ impl Watched {
             let up = |rel: &str| rel.rsplit_once('/').map_or("", |x| x.0).to_string();
             let l = &self.listing;
             if !l.nodes[l.deepest(&up(from))].loaded && l.nodes[l.deepest(&up(to))].loaded {
-                let abs = format!("{}/{}", self.key, to);
+                let abs = self.abs(to);
                 self.folder_moved_in(to, &abs, sensitive);
             }
             return;
@@ -1402,6 +1502,9 @@ impl Watched {
     /// no trail step, no count of files read.
     #[allow(clippy::too_many_arguments)]
     pub fn folder_listed(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, rel: &str, at: i64) {
+        if self.whole && !family {
+            return; // Whole Mac: a process no tracked terminal started
+        }
         let Some(n) = self.listing.find(rel) else { return };
         if !self.listing.nodes[n].folder || self.listing.nodes[n].gone.is_some() {
             return;
@@ -1548,6 +1651,8 @@ impl Watched {
         self.forget_aways(now, None);
         self.trim_circles(procs, now);
         self.sweep_circles(procs, now);
+        let pcircle = &self.pcircle;
+        self.kept.retain(|p, _| pcircle.contains_key(p));
         self.purge_spots(now);
         if self.listing.opened.values().any(|&t| now - t > crate::listing::OPEN_NS) {
             let keep = self.pointed_at();

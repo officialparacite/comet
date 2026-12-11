@@ -42,6 +42,7 @@ use crate::herdr::{HcLine, HcLs, Herdr, Live, Ls, Settled, SnapTerminal};
 use crate::listing::{Level, Limits, Listing, Progress, State};
 use crate::merge::{Gaps, Merger, WINDOW_NS};
 use crate::open::OpenSpaces;
+use crate::track::Tracked;
 use crate::paths::{self, Paths, PIPES};
 use crate::picture::Picture;
 use crate::pipes::{self, mono_ns, now_ns, Batch, Job};
@@ -206,6 +207,8 @@ struct Want {
 struct Waiting {
     id: String,
     after: Option<u64>,
+    /// The `run` of the picture `after` is of (None: not said).
+    run: Option<u64>,
     /// When the current picture is answered, newer or not; and the latest
     /// answer while the space's folder is still being listed (or Herdr not
     /// read yet): `io`.
@@ -218,6 +221,8 @@ struct Waiting {
 /// An `execs` call waiting for an exec numbered after `after`.
 struct ExecWaiting {
     after: Option<u64>,
+    /// The `run` of the answer `after` is from (None: not said).
+    run: Option<u64>,
     deadline: Instant,
     reply: Sender<String>,
 }
@@ -335,6 +340,12 @@ struct Server {
     /// for Herdr's first read.
     opened: OpenSpaces,
     opening: Vec<Opening>,
+    /// The terminals Whole Mac tracks (track.rs), kept in track.json, and
+    /// why they aren't the file's (a sentence with no path, for the status
+    /// and track answers): the track.json serve started with wasn't taken,
+    /// or a change couldn't be written; None once serve writes its own.
+    tracked: Tracked,
+    track_why: Option<String>,
     /// Spaces whose folder is being listed.
     listing: HashMap<String, Running>,
     /// Folded folders the monitor unfolded being read (None), or that
@@ -392,6 +403,15 @@ fn trim_stderr(max: u64) {
     if f.metadata().is_ok_and(|m| m.is_file() && m.len() > max) && f.set_len(0).is_ok() {
         let _ = (&*f).seek(std::io::SeekFrom::Start(0));
     }
+}
+
+/// This serve's run: its start, in microseconds since 1970 (about 1.8e15,
+/// under 2^53, so JavaScript's numbers hold it whole). The answers that carry
+/// a `seq` say which run (and record) numbered it, `run`, so a caller's
+/// `--after` from before a restart isn't taken as this run's: another serve
+/// started at another microsecond (one serve a state folder, its lock held).
+pub fn run_id() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_micros() as u64)
 }
 
 /// Runs comet's engine until told to stop.
@@ -456,6 +476,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         }
     };
     let mut engine = Engine::new(Config { settings, always, herdr: Herdr::default(), platform, home, tmp, uid: Some(paths::current_uid()) });
+    engine.run = Some(run_id());
     engine.live = true;
     engine.steady = Some(mono_ns);
     engine.ancestry = Some(Box::new(process_tree()));
@@ -475,6 +496,15 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     if let Some(why) = unusable {
         log_once(&mut logged, why);
     }
+    // The terminals Whole Mac tracked then, by settings.json's file rules.
+    let (tracked, track_why) = match Tracked::load_owned(&paths.state, paths::current_uid()) {
+        Ok(t) => (t, None),
+        Err(e) => {
+            log_once(&mut logged, crate::track::UNUSABLE);
+            (Tracked::default(), Some(e.message))
+        }
+    };
+    engine.set_tracked(tracked.terminals.clone());
     let now = Instant::now();
     let folder_hold = timing.folder_hold;
     let mut s = Server {
@@ -517,6 +547,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         open: HashMap::new(),
         opened,
         opening: Vec::new(),
+        tracked,
+        track_why,
         listing: HashMap::new(),
         unfolding: HashMap::new(),
         listing_logged: HashMap::new(),
@@ -1105,10 +1137,10 @@ impl Server {
     fn ask(&mut self, req: Request, reply: Sender<String>) {
         let now = Instant::now();
         match req {
-            Request::Next { space, after, wait, unfold } => {
+            Request::Next { space, after, run, wait, unfold } => {
                 let wait = Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
                 let hard = now + wait + self.timing.listing;
-                self.waiting.push(Waiting { id: space, after, deadline: now + wait, hard, unfold, reply });
+                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, reply });
             }
             Request::Seen { space } => {
                 let answer = match self.space_of(&space) {
@@ -1123,13 +1155,16 @@ impl Server {
             Request::Status => {
                 let _ = reply.send(self.status().to_string());
             }
-            Request::Execs { after, wait } => {
+            Request::Execs { after, run, wait } => {
                 let deadline = now + Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
-                self.waiting_execs.push(ExecWaiting { after, deadline, reply });
+                self.waiting_execs.push(ExecWaiting { after, run, deadline, reply });
                 self.answer_execs(now);
             }
             Request::Open { space } => self.opening(Opening { close: false, space, hard: now + self.timing.listing, reply }),
             Request::Close { space } => self.opening(Opening { close: true, space: Some(space), hard: now + self.timing.listing, reply }),
+            Request::Track { space, terminal, on } => {
+                let _ = reply.send(self.track(&space, terminal.as_deref(), on).unwrap_or_else(|e| e.json()).to_string());
+            }
             Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && p.reading) {
                 None => {
                     let e = Error::new(Code::BadArgs, format!("no watcher's pipe is read for {kind}"));
@@ -1216,6 +1251,11 @@ impl Server {
             // Why settings.json or always.json isn't used (the last good one is): null when it is.
             "settings_why": self.settings_why,
             "always_why": self.always_why,
+            // Why the terminals Whole Mac tracks aren't track.json's: the file
+            // serve started with wasn't taken (Whole Mac tracked none of it),
+            // or a change couldn't be written (track::UNWRITABLE); null when
+            // they are (taken, or serve wrote its own since).
+            "track_why": self.track_why,
             "spaces": spaces,
             "held": {"procs": held.procs, "pending": held.pending, "early": held.early, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
                      "circles": held.spaces.circles, "members": held.spaces.members, "alerts": held.spaces.alerts},
@@ -1419,9 +1459,12 @@ impl Server {
                 }
                 continue;
             };
-            let newer = w.after.is_none_or(|a| watched.seq != a);
+            // An `after` of another record (serve started again, or the
+            // space's record did) is none of this one's: answered at once.
+            let after = self.engine.picture_seen(i, w.after, w.run);
+            let newer = after.is_none_or(|a| watched.seq != a);
             if newer || now >= w.deadline {
-                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, w.after) {
+                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, after) {
                     let _ = w.reply.send(picture_line(&p));
                 }
             } else {
@@ -1443,7 +1486,10 @@ impl Server {
         let wall = now_ns();
         let why = self.watcher_why(wall);
         for w in std::mem::take(&mut self.waiting_execs) {
-            let (mut list, mut skipped, newest) = self.engine.execs_after(w.after, wall, EXECS_LISTED);
+            // Another run's `after` (its numbers aren't this one's): none of
+            // this run's seen (0), so `skipped` counts every one not listed.
+            let after = self.engine.execs_seen(w.after, w.run);
+            let (mut list, mut skipped, newest) = self.engine.execs_after(after, wall, EXECS_LISTED);
             if why.is_some() {
                 skipped += list.len() as u64;
                 list.clear();
@@ -1452,7 +1498,7 @@ impl Server {
                 self.waiting_execs.push(w);
                 continue;
             }
-            let answer = json!({"comet": 1, "kind": "execs", "seq": newest, "at": crate::time::ms(wall), "watching": why.is_none(), "why": why,
+            let answer = json!({"comet": 1, "kind": "execs", "seq": newest, "run": self.engine.run, "at": crate::time::ms(wall), "watching": why.is_none(), "why": why,
                                 "execs": list, "skipped": skipped});
             let _ = w.reply.send(answer.to_string());
         }
@@ -1596,7 +1642,13 @@ impl Server {
     /// it's gone (comet.stop took it after a sleep of over a minute), the
     /// time it may have been gone counted as missed.
     fn wants(&mut self, now: Instant) {
-        let any = !self.engine.watched.is_empty() || !self.listing.is_empty();
+        // Whole Mac wants it only while it tracks a terminal: open with none,
+        // its pictures can't hold anything new (so open.json opening it again
+        // as serve starts costs nothing).
+        let tracking = !self.engine.tracked.is_empty();
+        let e = &self.engine;
+        let whole = |id: &str| e.herdr.spaces.iter().position(|s| s.id == id).is_some_and(|i| e.is_whole(i));
+        let any = e.watched.iter().any(|w| tracking || !w.whole) || self.listing.keys().any(|id| tracking || !whole(id));
         for i in 0..self.pipes.len() {
             let p = &self.pipes[i];
             let on = p.kind == "events" || self.engine.settings.on(p.kind);
@@ -1827,7 +1879,8 @@ impl Server {
         let mut left = Vec::new();
         for w in std::mem::take(&mut self.waiting) {
             if self.engine.herdr.space(&w.id) == Some(i) {
-                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, w.after) {
+                let after = self.engine.picture_seen(i, w.after, w.run);
+                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, after) {
                     let _ = w.reply.send(picture_line(&p));
                     continue;
                 }
@@ -1884,6 +1937,44 @@ impl Server {
             }
         }
         json!({"comet": 1, "kind": "open", "spaces": spaces})
+    }
+
+    /// `track`: Whole Mac tracks terminal `t` (`on`) or no longer, kept in
+    /// track.json; answers the tracked ones after it, and `why` serve's list
+    /// isn't track.json's (status's track_why: refused as serve started, or
+    /// a change it couldn't write; null when it is). Only `mac` tracks, a
+    /// change names both the terminal and on or off, and there's no Whole
+    /// Mac once Herdr's spaces are read with one of Herdr's own as `mac`.
+    fn track(&mut self, space: &str, t: Option<&str>, on: Option<bool>) -> std::result::Result<Value, Error> {
+        if space != crate::track::MAC {
+            return Err(Error::new(Code::BadArgs, "only Whole Mac tracks terminals: --space mac").help("a space of Herdr's records its own terminals"));
+        }
+        let change = match (t, on) {
+            (Some(t), Some(on)) => Some((t, on)),
+            (None, None) => None,
+            _ => return Err(Error::new(Code::BadArgs, "a change of what Whole Mac tracks names a terminal and on or off").help("comet-core track --space mac --terminal T on|off")),
+        };
+        let h = &self.engine.herdr;
+        if self.herdr_ready && !h.spaces.iter().position(|s| s.id == crate::track::MAC && !s.gone).is_some_and(|i| self.engine.is_whole(i)) {
+            return Err(Error::new(Code::NoSpace, "no Whole Mac here: one of Herdr's own spaces has the id mac")
+                .help("Whole Mac stands aside for it, and that space records its own terminals"));
+        }
+        if let Some((t, on)) = change {
+            if self.tracked.set(t, on)? {
+                // A change serve can't write is said where a refused file is
+                // (the review of E6 and E7c, its issue 3): the next start
+                // would track what the file last kept.
+                match self.tracked.save(&self.paths.state) {
+                    Ok(()) => self.track_why = None,
+                    Err(_) => {
+                        log_once(&mut self.logged, crate::track::UNWRITABLE);
+                        self.track_why = Some(crate::track::UNWRITABLE.to_string());
+                    }
+                }
+                self.engine.set_tracked(self.tracked.terminals.clone());
+            }
+        }
+        Ok(json!({"comet": 1, "kind": "track", "space": crate::track::MAC, "terminals": self.tracked.terminals, "why": self.track_why}))
     }
 
     /// Writes open.json (the spaces' names as Herdr has them now).

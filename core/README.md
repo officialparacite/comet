@@ -46,15 +46,16 @@ git diff ../tests/fixtures/answers
 
 ```sh
 comet-core serve
-comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
 comet-core seen --space ID
 comet-core open [--space ID]
 comet-core close --space ID
 comet-core always [ID on|off]
+comet-core track --space mac [--terminal T on|off]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
                     | places fixed|packed | rank busiest|recent | grid-motion on|off
                     | start TICKS | feed TICKS | tick SECONDS|stopped]
-comet-core execs [--after N] [--wait SECONDS]
+comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 comet-core doctor [--quick]
 ```
 
@@ -116,7 +117,13 @@ open at once).
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
 - **`next`** prints the space's picture (DESIGN.md §7) as soon as there's one newer than SEQ, or
-  the current one after the wait (20 s, at most 60). `at` is when it was made. `--unfold PATH`
+  the current one after the wait (20 s, at most 60). `at` is when it was made. Its `run` names
+  the numbering `seq` is of: the space's record, another when serve starts again and when the
+  record does (the space closed and opened again, or its folder moved). Give it back with `--run`
+  beside `--after`: a SEQ of another record (`--run` another's), or one newer than the record's
+  newest, is none of this record's pictures, so the picture comes at once and each circle's
+  `places` are every one since the record began. Without `--run`, SEQ is taken as this record's
+  (a restart between two calls can then pass for no change). `--unfold PATH`
   (any number, as the picture spells it): a folder the engine folds, its own entries listed in
   this picture and its own folders still folded by the usual rules, so `target` opens a level at
   a time. A folded folder's entries aren't kept until a call names it: serve reads it then, off
@@ -160,6 +167,51 @@ open at once).
   once its folder is found again); a space Herdr no longer has, or that isn't on this machine any
   more, is closed and leaves the list. As serve starts, they wait up to 5 s for Herdr's spaces,
   then answer `io`. Without serve: `no_engine`.
+- **Whole Mac** is the space `mac` (named "Whole Mac", its folder `/`, on this machine, with no
+  terminals of its own) that serve adds after Herdr's own spaces at every read of Herdr; when Herdr
+  has a space of its own with the id `mac`, that space stays Herdr's and there's no Whole Mac. It
+  opens, closes and is listed as any space (open.json keeps it open across restarts). A space is
+  found by its id before its name, so `--space mac` names Whole Mac (or Herdr's space with that
+  id), never a Herdr space only named `mac`: name that one by its id. Whole Mac records only what
+  the terminals `track` names run: every process forked below a tracked terminal's shell (the
+  terminal's family, as for any space; one older than serve placed through `ps`), from when the
+  terminal is tracked until it's turned off, with every path they touch anywhere, spelled from
+  `/` without its slash (`Users/o/notes.txt`; an alert's `from` too). Its top level is listed one
+  level, every folder folded, as for any space whose folder is `/`; library reads are hidden and
+  sensitive files alert as in any space. Every other process's events are left out whatever they
+  are (opens, writes, renames, links, deletes, folders made, listings). Work a tracked program
+  hands to launchd (`open -a`, XPC helpers, `brew services`) isn't of its family, so Whole Mac
+  doesn't see it. Once a terminal is turned off, what Whole Mac recorded of it stays, and each
+  process it holds of that terminal keeps the name and command line it had then, and its
+  terminal's tab and agent as Herdr had them then, whatever it runs next and whatever Herdr says
+  next (an `exec ssh host` typed in its shell shows nothing of ssh; claude started there after
+  Kiro shows nowhere in Whole Mac). Tracked again, nothing it ran meanwhile shows at once: each
+  shows what it runs from its first event while tracked, its end aside (one that ended meanwhile
+  stays as it was kept), as a process first seen then shows its command line once it acts. Whole
+  Mac wants the watcher only while it tracks a terminal: open with none tracked, it starts no
+  eslogger.
+- **`track --space mac [--terminal T on|off]`** lists the terminals Whole Mac tracks, or tracks T
+  (`on`) or no longer (`off`), and answers
+  `{"comet":1,"kind":"track","space":"mac","terminals":[T,...],"why":TEXT|null}`: the tracked ones
+  after the change, in the order they were tracked, and `why` status's `track_why` (null when
+  they're what track.json keeps). T is a terminal's address as `hc ls --json` names it
+  (`t3`): 1 to 256 bytes, each a letter, a digit or `. _ : -`; 64 at most. Another space, a
+  terminal without `on` or `off` (or the other way round), an address of another shape and a 65th
+  are `bad_args`, nothing changed; once Herdr's spaces are read with one of Herdr's own as `mac`,
+  `no_space`, nothing written. Without serve: `no_engine`. serve keeps the list in `track.json` in
+  its state folder (`{"terminals":[T,...]}`), written by serve alone, whole, mode 600, through a
+  temp file of its own renamed over the old one (a link there is replaced, never followed), and
+  read once as it starts by settings.json's rules (a plain file of at most 1 MiB, the owner's, in
+  a folder of the owner's, that no other account can change; a link to such a file is read
+  through); an entry that isn't an address, comes twice or comes past the 64th is left out as it's
+  read. A track.json serve won't take leaves Whole Mac tracking none: serve's log says so once
+  (with no path), status's `track_why` says why (null when it was taken, and once a change has
+  written serve's own list) and so does doctor's settings line, with what to do; the next change
+  writes serve's own list over it, none of the refused file's entries in it. A change serve can't
+  write (a full disk, the state folder made unwritable) is Whole Mac's all the same, not the
+  file's: serve's log says so once, and `track_why` and the answer's `why` say "track.json can't be
+  written: if serve starts again, Whole Mac goes back to the terminals the file last kept" until a
+  change is written.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
   run): the folder's `.lock` locked while one is changed (a change waits 3 s at most for another,
   then says `io`), the file written as open.json is (a temp file of its own, mode 600, synced,
@@ -179,7 +231,7 @@ open at once).
   ("fixed", the default: boxes at their place in the whole space, or "packed": `settings places
   fixed|packed`), `rank` (which comets the comet count keeps: "busiest" over the last 10 s, the
   default, or "recent", the most recently active: `settings rank busiest|recent`) and
-  `grid_motion` (the dot grid drifts: false by default; `settings grid-motion on|off`), and a
+  `grid_motion` (the dot grid twinkles: false by default; `settings grid-motion on|off`), and a
   box's ticks to live, `ticks` `{"start": 60, "feed": 20, "tick_s": 1}` as shared comet.ticks has
   them (a new box's ticks, each touch's, a tick's seconds or null for stopped; each one of the
   monitor's steps: start 10, 20, 30, 60, 120, 300 or 600, `settings start N`; feed 5, 10, 20, 30 or
@@ -189,30 +241,40 @@ open at once).
   command's with `bad_args` (nothing written). `why` is null when serve would take settings.json,
   else why it won't (serve's rule and its sentence, status's `settings_why`, with no path), so the
   monitor's settings window can warn.
-- **`execs [--after N] [--wait SECONDS]`** (RAM's HEAP): the programs started in the terminals of
+- **`execs [--after N [--run RUN]] [--wait SECONDS]`** (RAM's HEAP): the programs started in the terminals of
   the spaces comet records now (open, or watched all the time: the rule pictures follow; a
   terminal's family only, no other process's command; a space's execs go with its record), as
   comet's watcher saw their exec, while the watcher already runs (serve never starts it for this).
   Each exec is numbered as the engine takes it (1, 2, ...), and the answer's `seq` is the newest
-  number (0: none yet): `--after N` lists those numbered after N, in their numbers' order, of the
-  last 10 s, the newest 100 at most; `skipped` counts every one numbered after N that isn't listed
-  (older than 10 s, dropped past the 256 kept, its space's record gone, or past the newest 100).
-  Always ask `--after` the last answer's `seq`: then none is missed unknowingly, a late exec or two
-  in one millisecond included. Without `--after`, or with a number newer than the newest (serve
-  started again, its numbers from 1): every one kept, `skipped` those of them not listed. With
+  number (0: none yet), its `run` the serve that numbered them (serve's start, in µs: under 2^53,
+  so JavaScript reads it whole; a serve started again numbers from 1 under another run): `--after
+  N` lists those numbered after N, in their numbers' order, of the last 10 s, the newest 100 at
+  most; `skipped` counts every one numbered after N that isn't listed (older than 10 s, dropped
+  past the 256 kept, its space's record gone, or past the newest 100). Always ask `--after` the
+  last answer's `seq` and `--run` its `run`: then none is missed unknowingly, a late exec, two in
+  one millisecond and a restart of serve between two calls included. With a `--run` of another
+  serve, none of this serve's is taken as seen: every one kept is listed (the newest 100) and
+  `skipped` counts every other one it numbered (older than 10 s or dropped past the 256 included).
+  Without `--after`, or with a number newer than the newest: every one kept, `skipped` those of
+  them not listed. Without `--run`, N is taken as this run's (after a restart, the new
+  run's first N would be missed, uncounted). With
   `--wait`, it answers as soon as there's one to list or count (or at the wait's end, at most 60 s).
   Each is `{"seq": N, "at": MS, "pid", "ppid", "name", "argv" (cut as pictures cut one, the value
   of each NAME=value hidden), "argc", "terminal", "space", "ended": MS|null}`.
-  `{"comet":1,"kind":"execs","seq":NEWEST,"at":MS,"watching":true,"why":null,"execs":[...],
-  "skipped":N}`; while the watcher isn't running (no comet view or always-watched space wants it,
-  or its events stopped coming), at once `"watching": false`, `why` in words, no execs, and every
-  one after N in `skipped`. Without serve: `no_engine` (start again without `--after`).
-  Hidden values (in `execs` and in pictures' command lines alike): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…` (a NAME
+  `{"comet":1,"kind":"execs","seq":NEWEST,"run":RUN,"at":MS,"watching":true,"why":null,
+  "execs":[...],"skipped":N}`; while the watcher isn't running (no comet view or always-watched
+  space wants it, or its events stopped coming), at once `"watching": false`, `why` in words, no
+  execs, and every one after N in `skipped`. Without serve: `no_engine` (ask again as before: a
+  serve started since is another run, so N names none of its execs).
+  Hidden values (in `execs` and in pictures' command lines alike): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…`, and
+  bash's `NAME+=` (an append) and `NAME[KEY]=` (an array's element) `NAME+=…` and `NAME[KEY]=…` (a NAME
   starts the word or follows a character that isn't a letter, digit, `_` or `-`, so `--opt=value`,
   `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=… gh api /user`. In a shell's script
   (the word after `-c`, `-lc`, `-ec`) a value ends where sh ends it (an unquoted blank or
-  `; & | < > ( )`; quotes, backquotes, `$( )` and `${ }` whole), so the command stays: `bash -c
-  'API_KEY=… ./deploy'`; in any other word it runs to the word's end (`env 'PASSWORD=a b c' cmd`
+  `; & | < > ( )`; quotes, backquotes, `$( )`, `${ }` and an array's `( )` whole, the quotes inside
+  `$( )` and `${ }` nested as sh nests them, in double quotes too), so the command stays: `bash -c
+  'API_KEY=… ./deploy'`, `KEYS=(a b) ./run` as `KEYS=… ./run`, `AUTH="$(printf "%s" "a b")" curl`
+  as `AUTH=… curl`; in any other word it runs to the word's end (`env 'PASSWORD=a b c' cmd`
   reaches env as one word, its quotes gone).
 - **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
   `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print
@@ -233,13 +295,18 @@ open at once).
   `skipped`), each open or always-on
   space's folder as serve listed it (`listing` in its status; what to do when macOS refused it),
   Herdr answering, the installed copy and its link, the settings (the monitor's view only where it
-  isn't comet's default: "; the monitor: trails as dots, boxes never go"). Each check is `{"name", "ok",
+  isn't comet's default: "; the monitor: trails as dots, boxes never go"; and track.json, which
+  serve reads only as it starts: with serve running, what it tracks from status's `track_why`
+  (the file refused as it started, or a change it couldn't write), and the file as it is now, by
+  the rules serve takes it by, for serve's next start: refused, why, what to do, and that serve
+  then tracks none of its terminals in Whole Mac). The engine's line counts the open spaces ("2 spaces open, Whole Mac among them").
+  Each check is `{"name", "ok",
   "say"}`, and a check not made this time has `"skipped": true` (and `ok` false). One line a
   check in a terminal.
 
 ```sh
 $ comet-core next --space sp1 --after 1 --wait 2
-{"comet":1,"kind":"picture","seq":10,"at":1796784320832,"space":{"id":"sp1","name":"demo",...},
+{"comet":1,"kind":"picture","seq":10,"run":1796784258810124,"at":1796784320832,"space":{"id":"sp1",...},
  "files":[{"path":"Cargo.toml","did":"read","last":1796784320479,"score":4.99,"who":[...]},...],
  "procs":[...,{"id":"4242@1796784258810/cargo","name":"cargo","argv":["cargo","test"],"count":5,...}],...}
 $ comet-core seen --space sp1
@@ -266,9 +333,12 @@ skipped events: skipped (--quick): no want file made to see events come
 ```
 
 The socket's requests, one JSON line each way (`src/proto.rs`): `{"op":"next","space":ID,
-"after":SEQ,"wait":20,"unfold":[...]}`, `{"op":"seen","space":ID}`, `{"op":"open","space":ID}`
-(`{"op":"open"}` alone lists), `{"op":"close","space":ID}`, `{"op":"status"}` (what serve
-is doing: its pipes, rates, spaces, memory, connections) and `{"op":"probe","kind":"events","wait":8}`
+"after":SEQ,"run":RUN,"wait":20,"unfold":[...]}`, `{"op":"execs","after":N,"run":RUN,"wait":20}`,
+`{"op":"seen","space":ID}`, `{"op":"open","space":ID}`
+(`{"op":"open"}` alone lists), `{"op":"close","space":ID}`,
+`{"op":"track","space":"mac","terminal":T,"on":true|false}` (`{"op":"track","space":"mac"}` alone
+lists), `{"op":"status"}` (what serve is doing: its pipes, rates, spaces, memory, connections,
+`settings_why`, `always_why`, `track_why`) and `{"op":"probe","kind":"events","wait":8}`
 (doctor's). A request is one line of at most 64 KiB, sent within 5 s of connecting; an answer the
 client doesn't take within 5 s is dropped; serve keeps 32 connections at once and answers one more
 at once with `io`.
@@ -318,6 +388,7 @@ at each time asked for.
 | `--home DIR`, `--tmp DIR` | the recording's home and temp folders (`/Users/owner`, `/private/var/folders/00/owner/T`) |
 | `--uid N` | the owner's uid (the uid of the terminals' shells) |
 | `--unfold PATH` | a folded folder's own entries listed, as the monitor's `next --unfold` asks (any number) |
+| `--track T` | a terminal Whole Mac (`--space mac`) tracks through the whole recording, as `comet-core track` (any number; none otherwise) |
 | `--pretty` | pictures on several lines |
 | `--stats` | how fast it went, on stderr |
 
@@ -358,7 +429,8 @@ text (`null` for an empty file; a path ending in `/` is a folder).
 - `src/listing.rs` lists the project (following .gitignore, within its caps; a folded folder's
   entries read when the monitor unfolds it); `src/space.rs` keeps a watched space's record and its
   rules; `src/picture.rs` builds the picture.
-- `src/engine.rs` takes the events one by one; `src/replay.rs` is the replay command.
+- `src/engine.rs` takes the events one by one; `src/replay.rs` is the replay command;
+  `src/track.rs` keeps the terminals Whole Mac tracks (`track.json`).
 - `src/serve.rs` is serve: its loop, the want files, Herdr live, the socket's answers;
   `src/open.rs` keeps the monitors open (`open.json`);
   `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the
@@ -367,4 +439,6 @@ text (`null` for an empty file; a path ending in `/` is a folder).
   `src/sys.rs` catches TERM, INT and HUP, and opens want files and locks never through a link;
   `src/doctor.rs` is doctor.
 - `tests/recordings.rs` runs everything on the Mac's recordings; `src/rules_tests.rs` checks the
-  rules on small made-up streams; `tests/serve.rs` runs serve and the commands on a fake system.
+  rules on small made-up streams (`src/whole_tests.rs` Whole Mac's); `tests/serve.rs` runs serve and
+  the commands on a fake system (`tests/serve_track.rs` `track` and Whole Mac live;
+  `tests/whole_mac.rs` replays the scene as Whole Mac).

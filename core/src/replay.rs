@@ -81,6 +81,8 @@ pub struct Options {
     pub uid: Option<u32>,
     /// Folded folders whose own entries every picture lists (as `next --unfold`).
     pub unfold: Vec<String>,
+    /// The terminals Whole Mac tracks (`--track T`, as `comet-core track`).
+    pub track: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -261,6 +263,7 @@ pub fn run(o: &Options) -> Result<Run> {
     actions.sort_by_key(|a| (a.0, a.1));
 
     let mut engine = Engine::new(Config { settings, always, herdr, platform, home, tmp, uid: o.uid });
+    engine.set_tracked(o.track.clone());
     let always_on = engine.is_always(space);
     let mut listing = Some(listing);
     if always_on {
