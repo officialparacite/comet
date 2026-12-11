@@ -124,6 +124,10 @@ function changing(n, { numbered = false } = {}) {
     const dir = plain[(s * 7) % plain.length].path.replace(/\/[^/]*$/, "");
     p.files.push({ path: `${dir}/new_${s}.rs`, did: "write", last: t - 5, who: [[p.procs[s % p.procs.length].id, 1, 0, t - 5]] });
     if (s % 2 === 0) p.files = p.files.filter(e => e.path !== plain[(s * 11 + 3) % plain.length].path);
+    // (A long name widening the tree, gone again later; a folder the engine folds, new.)
+    if (s === 3) p.files.push({ path: "dir03/a_rather_long_file_name_that_widens_the_whole_tree_by_itself.rs", did: "read", last: t - 1, who: [[p.procs[3].id, 1, 0, t - 1]] });
+    if (s === 6) p.files = p.files.filter(e => !e.path.startsWith("dir03/a_rather_long"));
+    if (s === 4) p.files.push({ path: "dir02/cache", folder: true, folded: true, count: 40, did: "write", last: t - 2, who: [[p.procs[4].id, 1, 0, t - 2]] });
     p.files.sort((a, b) => a.path.toLowerCase() < b.path.toLowerCase() ? -1 : a.path.toLowerCase() > b.path.toLowerCase() ? 1 : 0);
     for (const e of [...p.files, ...p.outside]) if (Number.isFinite(e.count)) e.count += s;
     if (numbered) {
@@ -160,6 +164,29 @@ function changing(n, { numbered = false } = {}) {
   assert.equal(kind(() => {}, { open: { dir04: false } }), "fresh", "a folder closed: afresh");
   assert.equal(kind(() => {}, { nest: 1 }), "fresh", "the nesting changed: afresh");
   assert.equal(kind(p => p.files.push({ path: "dir04/late.rs", did: "read", last: at })), "patched", "a new file: patched");
+  assert.equal(kind(p => p.files.push({ path: "dir04/file_01.rs/inner", did: "read", last: at })), "fresh", "a path under a file's (that one a folder now): afresh");
+  assert.equal(kind(p => p.files.push({ path: "newdir", folder: true })), "fresh", "a folder new in the whole space: afresh");
+  assert.equal(kind(p => { p.outside.reverse(); p.files.reverse(); }), "fresh", "the entries in another order: afresh");
+  // (An engine's fold with a path below it gone: that path gets its own rows.)
+  const under = p => p.outside.push({ path: "~/.out/place_1/inner.txt", did: "read", last: at, who: [[p.procs[0].id, 1, 0, at]] });
+  { const p0 = copy(base); under(p0); const p1 = copy(p0); p1.outside = p1.outside.filter(e => e.path !== "~/.out/place_1");
+    const B0 = lay(copy(p0), at), Lw = lay(p1, at + 1000, { before: B0 });
+    assert.equal(how(B0, Lw), "fresh", "an engine's fold gone with a path below it: afresh");
+    same(Lw, lay(copy(p1), at + 1000), "an engine's fold gone"); }
+  assert.equal(kind(p => { p.outside.find(e => e.path === "~/.out/place_2").count = 5; }), "fresh", "a place counted now (folded by the engine): afresh");
+  // (After a patch that added paths, the entries in another order still afresh.)
+  { const p1 = copy(base); p1.files.push({ path: "dir04/late.rs", did: "read", last: at }); const B0 = lay(copy(base), at), L1 = lay(p1, at + 1000, { before: B0 });
+    assert.equal(how(B0, L1), "patched", "a new file patched");
+    const p2 = copy(p1); p2.outside.reverse(); p2.files.reverse();
+    const L2 = lay(p2, at + 2000, { before: L1 });
+    assert.equal(how(L1, L2), "fresh", "then the entries in another order: afresh");
+    same(L2, lay(copy(p2), at + 2000), "reordered after a patch"); }
+  // (A layout whose patch failed (a group forming), given again (as when the fresh layout after it threw): afresh.)
+  { const B0 = lay(copy(base), at), pf = copy(base); forms(pf);
+    assert.equal(how(B0, lay(pf, at + 1000, { before: B0 })), "fresh", "a group forming: afresh");
+    const p2 = copy(base); p2.files.push({ path: "dir04/late.rs", did: "read", last: at });
+    const L2 = lay(p2, at + 2000, { before: B0 });
+    same(L2, lay(copy(p2), at + 2000), "the layout before a failed patch given again"); }
   // (After a fresh layout the next change patches again.)
   const p1 = copy(base); sens(p1);
   const B = lay(copy(base), at), L1 = lay(p1, at + 1000, { before: B }), p2 = copy(p1);

@@ -71,6 +71,8 @@ const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const lastOf_ = p => p.slice(p.lastIndexOf("/") + 1);
 const upOf = p => { const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i); };
 const lower = s => String(s).toLowerCase();
+// ((TP) A path outside the space (under ~/, $TMPDIR/ or /): splitRoot's test without its slices.)
+const outside = p => p.startsWith("~/") || p.startsWith("$TMPDIR/") || p.startsWith("/");
 
 /**
  * The layout L in tree mode for picture PIC (contract.md "the layout L in tree mode").
@@ -111,7 +113,7 @@ export function treeLayout(pic, o = {}) {
   }
   // Which shown paths are folders: the engine's folders and places (folded, or counted), and any path another lies under.
   // (An outside place with a count is a folder the engine grouped: DESIGN.md §3's outside grouping, N files in it.)
-  const placeFolded = e => splitRoot(e.path)[0] !== "" && Number.isFinite(e.count) && e.count > 0;
+  const placeFolded = e => outside(e.path) && Number.isFinite(e.count) && e.count > 0;
   // ((TP) What decides the rows besides the entries: the nesting, the group switch, the whole space, the chevrons, the
   // space. The same as O.before's, the layout before is patched (L.next) instead of laid out afresh.)
   const params = `${nest}\u0001${group ? 1 : 0}\u0001${gray ? 1 : 0}\u0001${JSON.stringify([...open])}\u0001${pic?.space?.name ?? ""}\u0001${pic?.space?.folder ?? ""}`;
@@ -240,12 +242,12 @@ export function treeLayout(pic, o = {}) {
   for (const e of pic?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
   const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w; return b; };
-  let states = new Map();
+  // ((TP) Each picture's states kept on the nodes (st), this picture's while their sg is gen.)
+  let gen = 0;
   function stateOf(n) {
     // (What it stands for: its own entry and what's folded into it; a folder row's meter is its healthiest path's,
     // through every row below it: its own paths, then its rows' states, each worked out once.)
-    const got = states.get(n);
-    if (got) return got;
+    if (n.sg === gen) return n.st;
     let best = null, ticks = 0, next = 0, did = null, sens = false, isHeld = n.members.length > 0 || n.kids.length > 0, isLit = !lit;
     for (const k of n.kids) {
       const t = stateOf(k);
@@ -261,7 +263,7 @@ export function treeLayout(pic, o = {}) {
       if (e.did && (best === null || (t ?? 0) > (lastOf(best) ?? 0))) best = e;
       ticks = Math.max(ticks, H ? H.get(p) ?? 0 : 0);
       next = Math.max(next, N ? N.get(p) ?? H?.get(p) ?? 0 : H?.get(p) ?? 0);
-      if (!held.has(p)) isHeld = false;
+      if (!held.size || !held.has(p)) isHeld = false;
       if (lit?.has(p)) isLit = true;
     }
     // (Red only for the sensitive path itself: a folder holding one isn't.)
@@ -269,7 +271,7 @@ export function treeLayout(pic, o = {}) {
     const w = whoLast(best), pr = w ? byId.get(w[0]) : null;
     did = best?.did ?? null;
     const st = { best, ticks, next, did, sens, allHeld: isHeld, held: H ? isHeld && ticks === 0 : false, lit: isLit, by: pr ? pr.id : null, color: pr ? procColor(pr) : null, last: lastOf(best) };
-    states.set(n, st);
+    n.st = st; n.sg = gen;
     return st;
   }
 
@@ -369,7 +371,7 @@ export function treeLayout(pic, o = {}) {
     byPath = new Map();
     for (const e of x.entries) byPath.set(e.path, e);
     for (const e of pic2?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
-    states = new Map();
+    gen++;
     for (let i = 0; i < rows.length; i++) Object.assign(rows[i], lightOf(order[i]));
     return { ...L, circles: [], comets: undefined, seq: pic2?.seq, at: pic2?.at, now: x.now, tries: x.T, fade: x.fade };
   };
@@ -390,16 +392,18 @@ export function treeLayout(pic, o = {}) {
     let at = -1;
     for (let i = 0; i < E.length; i++) {
       const e = E[i], p = e.path;
-      if (idx.has(p)) return null;
       idx.set(p, i);
+      if (idx.size <= i) return null;
       const s = x.sigOf(e), was = sigs.get(p);
       if (was === undefined) { added.push([e, s]); continue; }
       const j = idxOf.get(p);
       if (j < at || (was ^ s) & 15) return null;
       at = j;
       if (was !== s) lives.push([p, s]);
-      const w = weightOf(e);
-      if (w !== weight.get(p)) wts.push([p, w]);
+      if (s & 10) {
+        const w = weightOf(e);
+        if (w !== weight.get(p)) wts.push([p, w]);
+      }
     }
     const removed = [];
     if (E.length - added.length !== sigs.size) for (const p of sigs.keys()) if (!idx.has(p)) removed.push(p);
@@ -478,7 +482,7 @@ export function treeLayout(pic, o = {}) {
     byPath = new Map();
     for (const e of E) byPath.set(e.path, e);
     for (const e of pic2?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
-    states = new Map();
+    gen++;
     spent = false;
     return lay(pic2, x);
   };
