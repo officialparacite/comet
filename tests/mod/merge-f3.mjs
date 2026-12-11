@@ -238,4 +238,36 @@ if (on()) {
   pass(`UX1's zoom-out with both Inspectors on the grid: a comet row's rest glides the view out (${steps} steps) to fit its lit rows, the files Inspector held where it was on screen as the process Inspector is, back exactly, then on the grid again`);
 }
 
+// ---- TP's patched rows under LF's life and PT's fades: a new file appearing above a row keeps that row's object, its div's
+// id and its life div's (their native transitions run on across the change); the row glides down to its new place -------
+if (on()) {
+  const w = await treeWorld(), m = w.monitor();
+  // (A row under $TMPDIR, below the space's own rows; a new file touched at the space's top level appears above it.)
+  const R = m.L.rows.find(r => r.root === "$TMPDIR" && r.depth >= 1 && !r.sens && Number.isFinite(r.y));
+  assert(R, "(a row under $TMPDIR)");
+  await setView(w, { x: R.x - 40, y: R.y - 200, z: 1 }); await w.frame(50);
+  assert(w.byId(R.id) && rowLife(w, R.key), "(drawn, with its life div)");
+  const o0 = m.L.row.get(R.key), y0 = R.y, key = R.key;
+  const was0 = m.lifeWas?.rows?.get(key);
+  assert(was0 && opv(w.byId(`row:${key}`), "opacity") != null, "(drawn with its life's target kept and the pointing level on its own div)");
+  const pic = lastPic(), p0 = pic.files.find(f => Array.isArray(f.who) && f.who.length && !f.folder);
+  pic.seq = m.seq + 1;
+  // (In the engine's order of paths: a patch keeps the entries' order, a change of it lays out afresh.)
+  const np = "0000-new.txt", at = pic.files.findIndex(f => f.path > np);
+  pic.files.splice(at < 0 ? pic.files.length : at, 0, { ...JSON.parse(JSON.stringify(p0)), path: np, last: pic.at - 5, did: "write" });
+  w.core.push(pic);
+  await w.frame(); await w.frame(20);
+  const r1 = m.L.row.get(key), nw = m.L.row.get(np);
+  assert(nw && nw.y < r1.y, `the new file's row above it (${nw?.y} < ${r1?.y})`);
+  assert(r1 === o0 && r1.y > y0, `the same row object, moved down (${y0} -> ${r1.y}): patched, not laid out afresh`);
+  const el = w.byId(`row:${key}`), life = rowLife(w, key);
+  assert(el && life && S.idOf(el) === `row:${key}` && S.idOf(life) === `life:${key}`, "its div and its life div drawn with the same ids");
+  const top = opv(el, "top"), v = m.canvas.v;
+  assert(near(top, (r1.y - v.y) * v.z, 1e-6) || near(top, r1.y * v.z, 1e-6), `at its new place (${top}; its top's spring glides it there)`);
+  assert(m.lifeWas.rows.has(key) && op(life, "transition")?.[2]?.duration !== undefined, "its life's target carried over: its opacity transition runs on (no first draw)");
+  assert(op(el, "transition")?.[1] === "opacity", `the pointing level's native fade on its own div kept (${JSON.stringify(op(el, "transition"))})`);
+  noErrors(w);
+  pass(`TP's patch under LF's life and PT's fades: a new file above ${key} keeps its row object, its div's id and its life div's, so their transitions run on; it moves ${Math.round(r1.y - y0)} px down`);
+}
+
 console.log(`\n${passed} sections passed`);
