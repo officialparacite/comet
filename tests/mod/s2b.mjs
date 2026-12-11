@@ -16,11 +16,12 @@ const MOD = process.env.COMET_MOD ?? join(here, "..", "..", "mod", "mods", "come
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-s2b."));
 process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
 const put = (dir, name, src) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"')); };
-for (const f of ["look", "history", "rx", "view", "treevis"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
+for (const f of ["look", "history", "rx", "view", "treevis", "tabs"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
 put(join(RUN, "ref"), "look.mjs", readFileSync(join(MOD, "look.js"), "utf8"));
 put(join(RUN, "ref"), "history.mjs", readFileSync(join(here, "ref", "history-r2b.js"), "utf8"));
 const NH = await import(pathToFileURL(join(RUN, "mod", "history.mjs")).href);
 const RH = await import(pathToFileURL(join(RUN, "ref", "history.mjs")).href);
+const TB = await import(pathToFileURL(join(RUN, "mod", "tabs.mjs")).href);
 const NT = await import(pathToFileURL(join(RUN, "mod", "treevis.mjs")).href), NV = await import(pathToFileURL(join(RUN, "mod", "view.mjs")).href);
 // (The visible set as the monitor takes it in tree mode: its change log follows each picture it feeds.)
 const FILTERS = now => ({ now, find: "", ids: undefined, kinds: null, count: null, rank: "busiest", pick: null, whole: false, ticks: undefined, places: "fixed", own: true, track: null, point: null });
@@ -81,12 +82,19 @@ function* series(seed, o = {}) {
     }
     // (Now and then an entry turns into a folder's, loses its touch, or leaves the picture; the cap of 4,000 aside.)
     for (const e of quiet ? [] : ent.values()) {
+      // (What the engine's mark does without a touch counted, and lines a little out of order: a row's kind or time, what
+      // was done, the deletion's time, a fold, its count, each alone, the last touch the same.)
+      if (o.marks && R() < 0.04 && e.who.length) { const w = pick(R, e.who); if (R() < 0.5) w[1] = pick(R, KINDS); else w[3] = Math.min(e.last ?? w[3], w[3] + 1); }
+      if (o.marks && R() < 0.02) e.did = pick(R, KINDS);
+      if (o.marks && R() < 0.02) e.who = [];
+      if (o.marks && R() < 0.02 && typeof e.gone === "number") e.gone -= R() < 0.5 ? 1 : 20000;
+      if (o.marks && R() < (e.folder ? 0.15 : 0.01)) { e.folded = !e.folded; e.count = (e.count ?? 0) + 1; }
       if (R() < 0.01) e.folder = !e.folder;
       if (R() < 0.005) { delete e.last; }
     }
     const shown = [...ent.values()].filter(() => quiet || R() > (o.drop ?? 0.03)).map(e => ({ ...e, who: e.who.map(w => [...w]) }));
     const files = shown.filter(e => !e.path.startsWith("~")), outside = shown.filter(e => e.path.startsWith("~"));
-    if (o.dups && R() < 0.2 && files.length) files.push({ ...files[0], last: (files[0].last ?? at) - 5 });
+    if (o.dups && R() < 0.2 && files.length) files.push({ ...files[0], last: (files[0].last ?? at) - (R() < 0.5 ? 5 : 60000) });
     const alerts = [...ent.values()].filter(e => e.sensitive && (quiet || R() < 0.7)).map(e => ({ path: e.path, proc: procs[0]?.id }));
     yield { at, seq: k, space: { id: o.space ?? "s1" }, files, outside, alerts, procs: procs.map(p => ({ ...p, files: p.files.map(f => [...f]) })) };
   }
@@ -139,7 +147,7 @@ function run(seed, o = {}) {
 if (section(1)) {
   for (let s = 1; s <= 40; s++) run(s);
   pass("1a: 40 made-up series (the tree's answer the row life's own, or held rows), every take as merge-r2b's History");
-  for (let s = 41; s <= 60; s++) run(s, { back: true, clears: true, settings: true, dups: true, vanish: 0.1 });
+  for (let s = 41; s <= 60; s++) run(s, { back: true, clears: true, settings: true, dups: true, vanish: 0.1, marks: s % 2 === 0 });
   pass("1b: 20 series with the clock going back, clears, the History setting changing, duplicate paths, processes vanishing");
   for (let s = 61; s <= 70; s++) run(s, { alive: "none", lag: 3000 });
   for (let s = 71; s <= 76; s++) run(s, { paths: 2600, burst: 900, pictures: 30, step: 2000, keep: 1800 });
@@ -156,6 +164,24 @@ if (section(1)) {
   pass(`1e: the cap of 2,000 files reached (${capped} takes) and the pictures quiet after it`);
   for (let s = 97; s <= 106; s++) run(s, { back: true, backP: 0.15, backBy: 4000, step: 500, pictures: 90, keep: 30 });
   pass("1f: the clock going back 4 s now and then");
+  {
+    // (1h) The visible set started again (another space's index, a Health anew) and fed as many pictures as the history
+    // took, the history not taking them: its next log's number is the one the history expects, from another index.
+    const A = new NH.History(), B = new RH.History(), pics = [...series(901, { pictures: 60 })];
+    let H1 = new NV.Health(), took = 0;
+    for (const [i, pic] of pics.entries()) {
+      if (i === 20) H1 = new NV.Health();
+      NT.treeVisible(pic, { ...FILTERS(pic.at), health: H1 });
+      if (i >= 20 && i < 40) continue;
+      if (i < 20) took++;
+      const tree = { alive: () => false, aliveKey: null, aliveLife: false }, opts = { ...optsFor(pic, {}, {}), log: NT.logOf(pic) };
+      assert.equal(A.take("s1", pic, pic.at, opts), B.take("s1", pic, pic.at, { ...opts, log: undefined }), `1h picture ${i}`);
+      sameHist(A, B, ["s1"], [], `1h picture ${i}`);
+    }
+    pass("1h: another index's log, numbered as the one the history expects, taken as no log");
+  }
+  for (let s = 107; s <= 116; s++) run(s, { marks: true, dups: true, pictures: 80 });
+  pass("1i: what was done, a row's kind or time, the deletion's time and a fold changing alone; a path twice, its second entry a minute older");
   assert.ok(logs.used > logs.n * 0.5, `1: most takes from the visible set's log (${logs.used} of ${logs.n})`);
   pass(`1: ${logs.used} takes of ${logs.n} pictures the visible set took worked from its log alone`);
   // (The engine's real pictures: E8's fixture, and the replay's when given; the tree's answer the row life's own.)
@@ -179,6 +205,115 @@ if (section(1)) {
     }
   }
   pass(`1g: the engine's real pictures (E8's fixture${real.length > 1 ? ", the replay's" : ""}), ${takes} takes, ${viaLog} from the visible set's log`);
+}
+
+// ---- 2. The chips count live files (checklist 108) --------------------------------------------------------------------
+// The videos' rule, as manim/real_view2.py works it from every touch (Life.at, chips): a path is live while its last
+// touch is under LIFE old; its kinds are those of this life's touches (a touch LIFE or more after the one before starts a
+// new life); each live path counts once in each kind.
+function videoCounts(touches, t, LIFE) {
+  const by = new Map(), c = { read: 0, write: 0, new: 0, gone: 0 };
+  for (const x of touches) { if (x[0] > t) continue; (by.get(x[2]) ?? by.set(x[2], []).get(x[2])).push(x); }
+  for (const evs of by.values()) {
+    evs.sort((a, b) => a[0] - b[0]);
+    let life = [], last = null;
+    for (const e of evs) { if (last !== null && e[0] - last[0] >= LIFE) life = []; life.push(e); last = e; }
+    if (last === null || !(LIFE - (t - last[0]) > 0)) continue;
+    for (const k of new Set(life.map(e => e[3]))) c[k]++;
+  }
+  return c;
+}
+// Touches [t, circle, path, kind] as the engine pictures them at T: each path's last touch, a `who` row per circle and
+// kind (its count and newest time), its deletion's time.
+function pictureOf(touches, t) {
+  const by = new Map();
+  for (const [s, pid, path, did] of [...touches].sort((a, b) => a[0] - b[0])) {
+    if (s > t) continue;
+    const e = by.get(path) ?? { path, who: [] };
+    e.last = Math.max(e.last ?? -Infinity, s);
+    if (did === "gone") e.gone = s;
+    else { e.did = did; const w = e.who.find(x => x[0] === pid && x[1] === did); if (w) { w[2]++; w[3] = Math.max(w[3], s); } else e.who.push([pid, did, 1, s]); }
+    by.set(path, e);
+  }
+  return { at: t, files: [...by.values()].map(e => ({ ...e, who: e.who.slice().sort((a, b) => b[3] - a[3]) })), outside: [], procs: [], alerts: [] };
+}
+if (section(2)) {
+  // (2a) Made-up touch logs: each path's touches in one burst (all within the row life) or bursts apart by more than it.
+  let checked = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const R = rng(seed * 13 + 5), touches = [], LIFE = 10000;
+    for (let i = 0; i < 80; i++) {
+      const path = `src/m${i % 9}/f${i}.rs`, bursts = 1 + Math.floor(R() * 3);
+      let t0 = Math.floor(R() * 20000);
+      for (let b = 0; b < bursts; b++) {
+        for (let k = 0, n = 1 + Math.floor(R() * 4); k < n; k++) touches.push([t0 + Math.floor(R() * 4000), `p${Math.floor(R() * 4)}`, path, pick(R, ["read", "read", "write", "new", "gone"])]);
+        t0 += 4000 + LIFE + Math.floor(R() * 8000);
+      }
+    }
+    for (const t of [3000, 9000, 15000, 26000, 40000]) {
+      assert.deepEqual(TB.liveKindCounts(pictureOf(touches, t), t, LIFE), videoCounts(touches, t, LIFE), `seed ${seed} t ${t}`);
+      checked++;
+    }
+  }
+  // (A life chained by touches each under the row life apart: the videos keep the first touch's kind; `who` keeps each
+  // process's newest touch of a kind only, so a kind whose newest touch is more than Row life before the last isn't
+  // counted (the one place the rule and the videos differ; asked in the report).)
+  const chain = [[0, "p1", "a.rs", "read"], [8000, "p2", "a.rs", "write"], [16000, "p2", "a.rs", "write"]];
+  assert.deepEqual(videoCounts(chain, 17000, 10000), { read: 1, write: 1, new: 0, gone: 0 });
+  assert.deepEqual(TB.liveKindCounts(pictureOf(chain, 17000), 17000, 10000), { read: 0, write: 1, new: 0, gone: 0 });
+  // (The videos' own touches, when given (manim/data/real2-touches.jsonl): 921 / 17 / 574 / 175 at t 3.0.)
+  const vp = process.env.COMET_S2B_VIDEO;
+  let video = "";
+  if (vp && existsSync(vp)) {
+    const vt = readFileSync(vp, "utf8").split("\n").filter(Boolean).map(l => { const [s, pid, path, did] = JSON.parse(l); return [s * 1000, pid, path, did]; });
+    assert.deepEqual(TB.liveKindCounts(pictureOf(vt, 3000), 3000, 10000), { read: 921, write: 17, new: 574, gone: 175 }, "the video at t 3.0");
+    assert.deepEqual(TB.liveKindCounts(pictureOf(vt, 10000), 10000, 10000), { read: 2882, write: 27, new: 1956, gone: 808 }, "the video at t 10.0");
+    video = "; the video's own touches: 921 / 17 / 574 / 175 at t 3.0, 2,882 / 27 / 1,956 / 808 at t 10.0";
+  }
+  pass(`2a: the chips' rule counts as the videos do (${checked} made-up moments; a life chained past Row life differs as named)${video}`);
+  // (2b) Kept from picture to picture by the visible set's log: as afresh at every picture, relayout, gap and clock.
+  let viaLog = 0, takes = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const R = rng(seed * 31 + 7), Hh = new NV.Health(), C = new TB.LiveCounts(), opt = seed > 30 ? { back: true, backP: 0.1, backBy: 3000, dups: true } : { marks: seed % 2 === 0 };
+    let life = 10000;
+    for (const pic of series(seed + 500, { pictures: 70, ...opt })) {
+      if (R() > 0.08) NT.treeVisible(pic, { ...FILTERS(pic.at), health: Hh });
+      // (Now and then a picture the visible set took and the counts didn't: a gap in the log's numbers.)
+      if (R() < 0.08) continue;
+      if (R() < 0.03) life = pick(R, [5000, 10000, 30000]);
+      for (const now of R() < 0.2 ? [pic.at, pic.at + 400, pic.at + 9000] : [pic.at]) {
+        const log = NT.logOf(pic), was = C.n;
+        assert.deepEqual(C.take(pic, now, life, log), TB.liveKindCounts(pic, now, life), `seed ${seed} picture ${pic.seq} at ${now}`);
+        if (log && C.n === log.n && was !== null && (log.n === was + 1 || log.n === was)) viaLog++;
+        takes++;
+      }
+    }
+  }
+  assert.ok(viaLog > takes * 0.5, `most from the log (${viaLog} of ${takes})`);
+  pass(`2b: the counts kept from picture to picture equal the counts afresh (${takes} takes, ${viaLog} from the visible set's log; gaps, the same picture later, Row life changing, the clock going back, a path twice)`);
+  // (2c) The monitor: its chips' counts are the rule's at the layout's clock and Row life (30 s here), in the top bar
+  // when wide (as C2's chips.js writes them) and in L2's files strip below; a picture later, from the log.
+  const H = await import("./harness.mjs"), LK = (await H.loadMod()).look;
+  const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+  const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
+  const w = await H.world({ pics: [lastPic()], map: "tree", whole: false, first: true, size: [2100, 1100], shared: { "comet.rowlife": 30 } }), m = w.monitor();
+  await w.frame(5);
+  const want = () => TB.liveKindCounts(m.pic, m.L.now, 30000);
+  assert.equal(m.L.rowlife, 30, "(Row life 30 s)");
+  assert.deepEqual(m.counts(), want(), "the monitor's counts: the live files by kind, Row life 30 s");
+  assert(m.counts().read > 100, `(a busy picture: ${JSON.stringify(m.counts())})`);
+  for (const k of ["read", "write", "new", "gone"]) assert.equal(H.text(w.byId(`top-kind:${k}`)), LK.num(m.counts()[k]), `${k}'s chip in the top bar`);
+  const p2 = lastPic(); p2.seq += 1; p2.at = m.now() + 2000;
+  w.core.push(p2);
+  for (let i = 0; i < 40 && m.pic?.seq !== p2.seq; i++) await w.frame(2);
+  assert.equal(m.pic.seq, p2.seq, "(the next picture taken)");
+  assert.deepEqual(m.counts(), want(), "the next picture's counts: the rule's at its clock");
+  const TV = await import(H.modFile("treevis"));
+  assert(m.liveCounts?.n !== null && m.liveCounts.n === TV.logOf(m.pic)?.n, "(from the visible set's log)");
+  await w.resize(1440, 900); await w.frame(5);
+  const { compactNum } = await import(H.modFile("chips"));
+  for (const k of ["read", "write", "new", "gone"]) assert(H.text(w.byId(`strip-kind:${k}`)).includes(compactNum(m.counts()[k])), `${k}'s chip in the files strip (${H.text(w.byId(`strip-kind:${k}`))})`);
+  pass("2c: the monitor's chips: the live files by kind at the layout's clock and Row life, in the top bar when wide and in the files strip below, from the visible set's log picture to picture");
 }
 
 console.log(`s2b: ${passed} passed`);

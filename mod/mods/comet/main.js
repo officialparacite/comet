@@ -25,7 +25,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, rowKindCounts } from "./tabs.js";
+import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
 import { macRows, macEnded, topRows } from "./mac.js";
@@ -1250,9 +1250,10 @@ export class Monitor {
   }
   // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
   counts() {
-    // ((M2) On the tree map its rows (tabs.js rowKindCounts), laid out again with each layout; boxes as FTop built it.)
+    // ((SPEED-2b, checklist 108) On the tree map the live files by kind (tabs.js LiveCounts: as of the layout's clock and
+    // Row life, kept from picture to picture by the visible set's log); boxes as FTop built it.)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? rowKindCounts(L, p) : kindCounts(p, V) };
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V) };
     return this.countsFor.n;
   }
   // ---------------------------------------------------------------- (C2, round 2) the kind chips coloured

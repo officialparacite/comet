@@ -56,8 +56,8 @@
  [
   "S2B-11 a gone path's record kept",
   "history.js",
-  "if (r.g !== gen && recs.get(r.p) === r) recs.delete(r.p);",
-  "if (r.g !== gen && recs.get(r.p) === r && false) recs.delete(r.p);"
+  "  if (seen < recs.size) for (const [p, r] of recs) if (r.g !== gen) { recs.delete(p); ix.alv.delete(r); }",
+  "  if (seen < recs.size) for (const [p, r] of recs) if (r.g !== gen && false) { recs.delete(p); ix.alv.delete(r); }"
  ],
  [
   "S2B-12 the files' prune bound kept low",
@@ -80,13 +80,169 @@
  [
   "S2B-15 an entry's record its older entry",
   "history.js",
-  "      r.e = e;\n      ord[ord.length] = r;",
-  "      if (r.last === undefined) r.e = e;\n      ord[ord.length] = r;"
+  "      r.e = e;\n      if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;",
+  "      if (r.last === undefined) r.e = e;\n      if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;"
  ],
  [
   "S2B-16 the step along the order takes the wrong record",
   "history.js",
   "      if (r !== undefined && r.p === p) j++;",
   "      if (r !== undefined) j++;"
+ ],
+ [
+  "S2B-17 the log's gone paths keep their records",
+  "history.js",
+  "    for (const p of log.gone) { const r = recs.get(p); if (r !== undefined) { recs.delete(p); ix.alv.delete(r); } }\n",
+  ""
+ ],
+ [
+  "S2B-18 the row lives run out not looked at from the log",
+  "history.js",
+  "  while (ix.hk.length && ix.hk[0] <= now) { const r = heapPop(ix); if (r.pend && r.moved <= now && recs.get(r.p) === r) want(r); }",
+  "  while (ix.hk.length && ix.hk[0] <= now) { const r = heapPop(ix); if (r.pend && r.moved < now - 1000 && recs.get(r.p) === r) want(r); }"
+ ],
+ [
+  "S2B-19 the log's entries out of the picture's order",
+  "history.js",
+  "  if (list.length > 1) list.sort((a, b) => a.t.k - b.t.k);",
+  "  if (list.length > 1) list.sort((a, b) => b.t.k - a.t.k);"
+ ],
+ [
+  "S2B-19b the entries on the tree not asked again from the log",
+  "history.js",
+  "  if (aliveRedo) for (const r of ix.alv) want(r);\n",
+  ""
+ ],
+ [
+  "S2B-19c the alerts come or gone not looked at from the log",
+  "history.js",
+  "  if (flips !== null) for (const p of flips) { const r = recs.get(p); if (r !== undefined) want(r); }\n",
+  ""
+ ],
+ [
+  "S2B-19d the plain folders missing from the processes' paths",
+  "history.js",
+  "if (F === null) { F = new Map(); for (const e of log.folders) F.set(e.path, e); } return F.get(p);",
+  "return undefined;"
+ ],
+ [
+  "S2B-19e a log of another index taken",
+  "history.js",
+  "  if (!was || !log || log.dup || was.lid !== log.ix || ",
+  "  if (!was || !log || log.dup || "
+ ],
+ [
+  "S2B-19f the log's processes' paths from the history's own records",
+  "history.js",
+  "    if (cand !== null) byPath = logIndex(o.log);",
+  "    if (cand !== null) byPath = recsIndex(S.ix.recs);"
+ ],
+ [
+  "S2B-20 a kind long before the last touch counted",
+  "tabs.js",
+  "if (b !== undefined && !(typeof at === \"number\" && at <= from)) m |= b;",
+  "if (b !== undefined) m |= b;"
+ ],
+ [
+  "S2B-21 a deletion long before the last touch counted",
+  "tabs.js",
+  "  if (e.gone && !(typeof e.gone === \"number\" && e.gone <= from)) m |= GONE_BIT;",
+  "  if (e.gone) m |= GONE_BIT;"
+ ],
+ [
+  "S2B-22 a folder's own entry counted",
+  "tabs.js",
+  "  if (last === null || (e.folder && !e.folded) || (e.folded && !e.did)) return 0;",
+  "  if (last === null || (e.folded && !e.did)) return 0;"
+ ],
+ [
+  "S2B-23 an entry with who rows takes its did too",
+  "tabs.js",
+  "  } else if (KIND_BIT[e.did] !== undefined) m |= KIND_BIT[e.did];",
+  "  }\n  if (KIND_BIT[e.did] !== undefined) m |= KIND_BIT[e.did];"
+ ],
+ [
+  "S2B-24 a file's row life ending never leaves its chips",
+  "tabs.js",
+  "      if (x.on && x.end <= now && this.by.get(x.p) === x) { addMask(this.c, x.m, -1); x.on = false; }",
+  "      if (x.on && x.end < now - 1e9 && this.by.get(x.p) === x) { addMask(this.c, x.m, -1); x.on = false; }"
+ ],
+ [
+  "S2B-25 a gone path keeps its chips",
+  "tabs.js",
+  "        for (const p of log.gone) this.set(p, 0, -Infinity, now);\n",
+  ""
+ ],
+ [
+  "S2B-26 a changed entry's old kinds not taken off",
+  "tabs.js",
+  "    if (x.on) { addMask(this.c, x.m, -1); x.on = false; }",
+  "    if (x.on) { x.on = false; }"
+ ],
+ [
+  "S2B-27 a gap in the log taken as none",
+  "tabs.js",
+  "(log.n === this.n + 1 || (log.n === this.n && pic === this.pic))",
+  "(log.n >= this.n || pic === this.pic)"
+ ],
+ [
+  "S2B-28 the clock going back not seen by the counts",
+  "tabs.js",
+  " && now >= this.now && (log.n",
+  " && (log.n"
+ ],
+ [
+  "S2B-29 Row life's change not seen by the counts",
+  "tabs.js",
+  " && this.life === life && now",
+  " && now"
+ ],
+ [
+  "S2B-31 a live file counted at its end",
+  "tabs.js",
+  "    if (last === null || !(now - last < life)) continue;",
+  "    if (last === null || !(now - last <= life)) continue;"
+ ],
+ [
+  "S2B-32 the log misses a who row's kind",
+  "treevis.js",
+  "if (ow !== null && !wr) { const v = ow[q]; if (v[1] !== w[1] || v[3] !== w[3]) wr = true; }",
+  "if (ow !== null && !wr) { const v = ow[q]; if (v[3] !== w[3]) wr = true; }"
+ ],
+ [
+  "S2B-33 the log misses what was done",
+  "treevis.js",
+  " || oe.did !== e.did || oe.gone !== e.gone",
+  " || oe.gone !== e.gone"
+ ],
+ [
+  "S2B-34 the log misses a deletion's time",
+  "treevis.js",
+  " || oe.did !== e.did || oe.gone !== e.gone",
+  " || oe.did !== e.did"
+ ],
+ [
+  "S2B-35 the log misses a fold",
+  "treevis.js",
+  "            || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)",
+  "            || oe.folder !== e.folder || oe.count !== e.count)"
+ ],
+ [
+  "S2B-36 the log's places not kept",
+  "treevis.js",
+  "      if (!again) { r.k = li * 1e9 + i; ord[ord.length] = r; }",
+  "      if (!again) { if (r.k === undefined) r.k = li * 1e9 + i; ord[ord.length] = r; }"
+ ],
+ [
+  "S2B-37 the log misses a path that came twice",
+  "treevis.js",
+  "{ log.changed.push(r); if (again) log.dup = true; }",
+  "{ log.changed.push(r); }"
+ ],
+ [
+  "S2B-38 the main loop's chips from the rows again",
+  "main.js",
+  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V)",
+  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, 10000, logOf(p)) : kindCounts(p, V)"
  ]
 ]

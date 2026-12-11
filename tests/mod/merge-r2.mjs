@@ -57,7 +57,11 @@ if (on()) {
   w.core.push(next);
   await w.frame(); await w.frame(); await w.frame(20);
   assert(drawn >= 1, `the strip asked to be drawn again with the bar (chipsDrawn: ${drawn})`);
-  assert(m.chipsWas.read > was, `the read count rose (${was} -> ${m.chipsWas.read})`);
+  // ((SPEED-2b) The chips count live files now (checklist 108): what ran out of its row life meanwhile leaves them, so the
+  // rise is the new reads' against the same picture at the same moment without them.)
+  const { liveKindCounts: live } = await import(modFile("tabs")), life = m.L.rowlife * 1000, paths = new Set(extra.map(x => x.path));
+  const withThem = live(m.pic, m.L.now, life).read, without = live({ ...m.pic, files: m.pic.files.filter(e => !paths.has(e.path)) }, m.L.now, life).read;
+  assert(m.chipsWas.read === withThem && withThem === without + 3, `the read count rose with the three new reads (${was} -> ${m.chipsWas.read}; ${without} without them)`);
   const inStrip = text(w.byId("strip-kind:read"));
   assert(inStrip.includes(mod.chips.compactNum(m.chipsWas.read)), `the strip drawn again with the new count (${inStrip} for ${m.chipsWas.read})`);
   // The bottom-left group: the hourglass stepper, then the 🧹, in L2's place for it.
@@ -178,7 +182,9 @@ const picB = (seq, at, running = false) => ({ comet: 1, kind: "picture", seq, at
   procs: [{ id: "9101@77", pid: 9101, name: "make", argv: ["make"], running, started: at - 900, ended: running ? null : at - 10, terminal: "t9", parent: null, files: [["src/err.rs", 1, at - 20]], places: [["src/err.rs", "write", at - 20]], trail: [] }],
   alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
 if (on()) {
-  const mk = async history => { mod.main.forgetHistories(); const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"], history }); await w.frame(5); return w; };
+  // ((SPEED-2b) 2,100 px: the chips count live files (four digits since checklist 108), and at 1,800 px the top bar's
+  // room (vr5 item 5: crowded) then puts the second space's tab into the tabs' "+N more"; the checks are the tab's own.)
+  const mk = async history => { mod.main.forgetHistories(); const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [2100, 1100], opened: [RIFT, "sp2"], history }); await w.frame(5); return w; };
   // History off: nothing takes the background tabs' pictures, so beta isn't asked for until it's added.
   const off = await mk("off");
   off.core.bySpace = { sp2: [picB(1, off.monitor().now())] };
@@ -220,7 +226,9 @@ if (on()) {
 // ---- rows and the rows outside every space, an added space's for its rows (E8 lists a folder in a protected one only
 // ---- for a space whose folder is inside it) ---------------------------------------------------------------------------
 if (on()) {
-  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"] });
+  // ((SPEED-2b) 2,100 px: the chips count live files (four digits since checklist 108), and at 1,800 px the top bar's
+  // room (vr5 item 5: crowded) then puts the second space's tab into the tabs' "+N more"; the checks are the tab's own.)
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [2100, 1100], opened: [RIFT, "sp2"] });
   await w.frame(5);
   const m = w.monitor();
   await settle(w);
@@ -350,7 +358,9 @@ if (on()) {
 // ---- 10. the lead's answer to C2's question across copies: a space added to another copy's view (shared comet.joined)
 // ---- stays recorded when the layout's mark moves off it --------------------------------------------------------------
 if (on()) {
-  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"],
+  // ((SPEED-2b) 2,100 px: the chips count live files (four digits since checklist 108), and at 1,800 px the top bar's
+  // room (vr5 item 5: crowded) then puts the second space's tab into the tabs' "+N more"; the checks are the tab's own.)
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [2100, 1100], opened: [RIFT, "sp2"],
     shared: { "comet.mark": { space: "sp2", at: 1 } } });
   await w.frame(5);
   const m = w.monitor();
