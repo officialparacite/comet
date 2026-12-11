@@ -1,7 +1,8 @@
 // Round 2's merge (part M5) timed end to end in Herdr's own engine (its QuickJS, run by `herdr-app check`): run.sh copies
 // the mod's files beside this one (as main.js) with a series of real pictures held as compact texts (scene.js) and runs
 // check once per case. init takes the pictures in order as the merged monitor does a picture: JSON.parse of its text,
-// then take: the visible set (view.js visibleSet with its Health), T2's tree from / with the layout before (tree.js
+// then take: the visible set (treevis.js treeVisible with its Health, as filter.js picks it in tree mode since R2F-d), T2's
+// tree from / with the layout before (tree.js
 // treeLayout: row life 10 s, fold to 1 level), L2's places for comet's size (list.js List: geo, placeRows) and F2's flow
 // on them (flow.js Flow.take: cables into /, ripples); then one render of L2's list (treedraw.js listRows and listMeters,
 // list.js el, overEl, ctlEl) per picture, timed in render (handlers are registered only there; Herdr refuses a render
@@ -13,7 +14,9 @@ import { treeLayout } from "./tree.js";
 import { listRows, listMeters } from "./treedraw.js";
 import { List } from "./list.js";
 import { Flow } from "./flow.js";
-import { visibleSet, Health } from "./view.js";
+import { Health } from "./view.js";
+// ((R2F-d) Tree mode's visible set is treevis.js's (filter.js picks it for the Map tree), kept from picture to picture.)
+import { treeVisible } from "./treevis.js";
 import { tries } from "./comets.js";
 import { CASE, W, H } from "./case.js";
 import { SCENE } from "./scene.js";
@@ -35,7 +38,7 @@ export default class Probe extends View {
       const now = pic.at;
       const part = {};
       const [take, L] = time(() => {
-        const [tv, V] = time(() => visibleSet(pic, { now, health: Hh, tries: T }));
+        const [tv, V] = time(() => treeVisible(pic, { now, health: Hh, tries: T }));
         const [tl, lay] = time(() => treeLayout(pic, { now, visible: V, tries: T, rowlife: 10, foldto: 1, before }));
         m.L = lay; m.pic = pic;
         const [tp] = time(() => list.places());

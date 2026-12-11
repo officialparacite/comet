@@ -176,8 +176,8 @@
  [
   "R2FD-29 the memo keyed by path alone",
   "treevis.js",
-  "  let v = m.get(key);\n  if (v === undefined) { v = ownedBy(path, names); m.set(key, v); }",
-  "  let v = m.get(\"\");\n  if (v === undefined) { v = ownedBy(path, names); m.set(\"\", v); }"
+  "  let v = m.by.get(key);\n  if (v === undefined) {",
+  "  let v = m.by.get(\"\");\n  if (v === undefined) {\n    key = \"\";"
  ],
  [
   "R2FD-30 drawn: an unlit box drawn",
@@ -304,5 +304,23 @@
   "main.js",
   "    (this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false }).last = Date.now();",
   "    this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false };"
+ ],
+ [
+  "R2FD-51 leading dots kept",
+  "treevis.js",
+  "    while (k < part.length && part.charCodeAt(k) === 46) k++;",
+  "    while (k < part.length && part.charCodeAt(k) === 46 && false) k++;"
+ ],
+ [
+  "R2FD-52 a part's case kept",
+  "treevis.js",
+  "    const p = (k ? part.slice(k) : part).toLowerCase();",
+  "    const p = k ? part.slice(k) : part;"
+ ],
+ [
+  "R2FD-53 a one-letter name owns",
+  "treevis.js",
+  "    const ns = names.filter(n => n.length >= 2);",
+  "    const ns = names.filter(n => n.length >= 1);"
  ]
 ]

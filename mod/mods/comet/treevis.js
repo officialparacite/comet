@@ -17,7 +17,7 @@
 //   as a Set made only when something reads more of it than whether it holds a path (Drawn).
 // The search, the chips' kinds, the count, tracking and the whole space are as visibleSet works them: they narrow
 // which processes show and which boxes are lit, over the boxes (only while one of them is on).
-import { Health, KINDS, ticksOf, mostOf, fed, ticksLeft, lifeFrom, pattern, matches, ranked, unseenAlerts, pointedAt, ownedBy, namesOf } from "./view.js";
+import { Health, KINDS, ticksOf, mostOf, fed, ticksLeft, lifeFrom, pattern, matches, ranked, unseenAlerts, pointedAt, namesOf } from "./view.js";
 
 // (view.js touchesOf) A box's touches by process: the most any of its `who` rows says; null: no `who`.
 function touchesOf(e) {
@@ -47,14 +47,29 @@ const whoOf = e => {
   for (let i = 0; i < e.who.length; i++) { const w = e.who[i]; k[2 * i] = Array.isArray(w) ? w[0] : NOT_ROW; k[2 * i + 1] = Array.isArray(w) ? w[2] : undefined; }
   return k;
 };
-// (OWN) ownedBy's answers, by path and a process's names (namesOf joined): pure, so one for every copy; let go whole
-// past OWN_MAX paths.
+// (OWN) ownedBy's answers by path and a process's names (namesOf joined), and each path's names as ownedBy reads them
+// (its parts, leading dots dropped, any case), made once a path: pure, so one for every copy; let go whole past OWN_MAX
+// paths. (view.js ownedBy's rule, step for step: a name of 2 or more letters a part starts with.)
 const OWN = new Map(), OWN_MAX = 20000;
+function partsOf(path) {
+  const out = [];
+  for (const part of String(path ?? "").split("/")) {
+    let k = 0;
+    while (k < part.length && part.charCodeAt(k) === 46) k++;
+    const p = (k ? part.slice(k) : part).toLowerCase();
+    if (p) out.push(p);
+  }
+  return out;
+}
 function ownedOnce(path, key, names) {
   let m = OWN.get(path);
-  if (m === undefined) { if (OWN.size >= OWN_MAX) OWN.clear(); m = new Map(); OWN.set(path, m); }
-  let v = m.get(key);
-  if (v === undefined) { v = ownedBy(path, names); m.set(key, v); }
+  if (m === undefined) { if (OWN.size >= OWN_MAX) OWN.clear(); m = { parts: partsOf(path), by: new Map() }; OWN.set(path, m); }
+  let v = m.by.get(key);
+  if (v === undefined) {
+    const ns = names.filter(n => n.length >= 2);
+    v = ns.length > 0 && m.parts.some(p => ns.some(n => p.startsWith(n)));
+    m.by.set(key, v);
+  }
   return v;
 }
 
