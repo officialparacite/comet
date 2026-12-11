@@ -604,6 +604,8 @@ export class Monitor {
     this.flowTake(base, vis);
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
+    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)
+    this.macRunOf(pic);
     this.state = "ok";
     this.problem = null;
     this.lag = null;
@@ -967,6 +969,17 @@ export class Monitor {
     const no = isMac(this.space?.id) ? noMac(a, "space") : null;
     if (no) this.macLost(no, cx);
     return Boolean(no);
+  }
+  // ((M4: FP's track list and why with E6's run) Picture PIC taken in Whole Mac with another run than the picture before it
+  // (serve started again, an engine rolled back to one before E6 or brought back, or Whole Mac's record begun again):
+  // comet-core asked again which terminals it records and why (track, at the Inspector's next draw), since a serve started
+  // again goes back to the terminals track.json last kept (E7d: a change it couldn't write is lost, and its why with it).
+  // The first picture's run is only kept (undefined: none taken in Whole Mac since another space's); null (no run: an
+  // engine before E6) counts as a run, so a rollback asks too.
+  macRunOf(pic) {
+    const r = isMac(this.space?.id) ? runOf(pic) : undefined;
+    if (r !== undefined && this.macRun !== undefined && r !== this.macRun) this.macAsked = false;
+    this.macRun = r;
   }
   // The cue's click (the owner installed the newer comet-core): comet-core asked again, once (track, then open and next).
   macRetry(cx) {

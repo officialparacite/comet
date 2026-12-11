@@ -147,8 +147,18 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     },
     // The 20 s wait ran out: every waiting next gets the current picture (made now: its `at` is AT, when given).
     timeout(at) { for (const w of core.waiting.splice(0)) if (!w.drop) w.answer(true, at); },
-    // ((M3, E6) serve started again: every waiting next ends (its socket closed: io), its pictures count again under RUN.)
-    restart(run) { core.run = run; core.pictures.length = 0; for (const w of core.waiting.splice(0)) if (!w.drop) w.fail?.(); },
+    // ((M3, E6) serve started again: every waiting next ends (its socket closed: io), its pictures count again under RUN.
+    // ((M4) And Whole Mac's record begins again, as E7's engine starts one (no procs, files or alerts, its pictures from
+    // seq 1); its terminals what track.json last kept (TRACKS when given: a change serve couldn't write never reached the
+    // file, E7d's "Whole Mac goes back to the terminals the file last kept"), every track answer's why the new serve's
+    // (WHY when given, else null: the file read fine; none still for an engine with none, E7c's).)
+    restart(run, o = {}) {
+      core.run = run; core.pictures.length = 0;
+      core.mac = { procs: new Map(), files: new Map(), alerts: [], pics: [], seq: 0, hidden: 0 };
+      if (Array.isArray(o.tracks)) core.tracks = [...o.tracks];
+      if ("why" in o) core.trackWhy = o.why; else if (core.trackWhy !== undefined) core.trackWhy = null;
+      for (const w of core.waiting.splice(0)) if (!w.drop) w.fail?.();
+    },
     newest() { return core.pictures[core.pictures.length - 1] ?? null; },
     exec(args, opts, rec) {
       core.calls.push(args);

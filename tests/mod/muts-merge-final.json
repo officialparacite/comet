@@ -1,0 +1,50 @@
+[
+ [
+  "MFN0 a comment only (must survive)",
+  "main.js",
+  "    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)\n",
+  "    // ((M4) Whole Mac: a picture of another run, its track list asked once more: macRunOf.)\n"
+ ],
+ [
+  "MFN1 a picture's run never compared in Whole Mac (macRunOf not called)",
+  "main.js",
+  "    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)\n    this.macRunOf(pic);",
+  "    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)"
+ ],
+ [
+  "MFN2 every Whole Mac picture asks track again",
+  "main.js",
+  "    if (r !== undefined && this.macRun !== undefined && r !== this.macRun) this.macAsked = false;",
+  "    if (r !== undefined && this.macRun !== undefined) this.macAsked = false;"
+ ],
+ [
+  "MFN3 the first picture's run asks track too",
+  "main.js",
+  "    if (r !== undefined && this.macRun !== undefined && r !== this.macRun) this.macAsked = false;",
+  "    if (r !== undefined && r !== this.macRun) this.macAsked = false;"
+ ],
+ [
+  "MFN4 a picture with no run (an engine before E6) taken as of the run before",
+  "main.js",
+  "    const r = isMac(this.space?.id) ? runOf(pic) : undefined;",
+  "    const r = isMac(this.space?.id) ? runOf(pic) ?? this.macRun : undefined;"
+ ],
+ [
+  "MFN5 another space's picture keeps the run (Whole Mac's next first picture compared with it)",
+  "main.js",
+  "    const r = isMac(this.space?.id) ? runOf(pic) : undefined;",
+  "    const r = isMac(this.space?.id) ? runOf(pic) : this.macRun;"
+ ],
+ [
+  "MFN6 a run change asks nothing (the list kept)",
+  "main.js",
+  "    if (r !== undefined && this.macRun !== undefined && r !== this.macRun) this.macAsked = false;",
+  "    if (r !== undefined && this.macRun !== undefined && r !== this.macRun) this.macAsked = true;"
+ ],
+ [
+  "MFN7 another space's picture compared too",
+  "main.js",
+  "    if (r !== undefined && this.macRun !== undefined && r !== this.macRun) this.macAsked = false;",
+  "    if (this.macRun !== undefined && r !== this.macRun) this.macAsked = false;"
+ ]
+]

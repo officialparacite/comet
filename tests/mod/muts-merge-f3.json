@@ -110,8 +110,8 @@
  [
   "MF3-22 the run not kept with the picture taken",
   "main.js",
-  "    this.run = runOf(pic);\n    this.state = \"ok\";",
-  "    this.state = \"ok\";"
+  "    this.run = runOf(pic);\n    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)",
+  "    // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)"
  ],
  [
   "MF3-23 another run's picture with the same seq taken for the same",
