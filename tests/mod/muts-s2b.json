@@ -348,22 +348,10 @@
   "    if (w !== undefined) { w.row = row; w.e = e; }\n    const x = w ?? { row, e, g: gen };"
  ],
  [
-  "S2B-60 a cold part takes the picture's last entries",
-  "treevis.js",
-  "files: f.slice(0, Math.floor(f.length * i / n)), outside: g.slice(0, Math.floor(g.length * i / n))",
-  "files: f.slice(f.length - Math.floor(f.length * i / n)), outside: g.slice(0, Math.floor(g.length * i / n))"
- ],
- [
   "S2B-61 a Health with boxes taken as cold",
   "treevis.js",
   " && H.boxes.size === 0;",
   ";"
- ],
- [
-  "S2B-62 the warmed rows' place not kept",
-  "files.js",
-  "  C.wr = ri; C.wm = mi;",
-  "  C.wr = 0; C.wm = 0;"
  ],
  [
   "S2B-63 the warmed rows out of order",

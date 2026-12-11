@@ -404,11 +404,17 @@ if (section(3)) {
       for (const p of [...pic.files, ...pic.outside].slice(0, 400)) assert.equal(V1.boxes.has(p.path), V2.boxes.has(p.path), `list ${i}, picture ${k}: drawn ${p.path}`);
       const L1 = TR.treeLayout(pic, { now: pic.at, rowlife: 10, width: 1200, before: b1, visible: V1, log: TV.logOf(pic) }), L2 = TR.treeLayout(pic2, { now: pic.at, rowlife: 10, width: 1200, before: b2, visible: V2, log: TV.logOf(pic2) });
       assert.equal(sig(L1), sig(L2), `list ${i}, picture ${k}: the tree as at once`);
-      if (k === 0) { let n = 0; while (!FR.filesWarm(L1, pic, C1, { log: TV.logOf(pic), max: 150 + 50 * parts }) && n < 999) n++; if (parts === 5) FR.filesWarm(L1, pic, C1, { log: TV.logOf(pic), max: 1 }); }
-      assert.deepEqual(FR.filesRows(L1, pic, { cache: C1, log: TV.logOf(pic) }), FR.filesRows(L2, pic2, { cache: C2, log: TV.logOf(pic2) }), `list ${i}, picture ${k}: the files rows as at once`);
+      let warm = null;
+      if (k === 0) { let n = 0; while (!FR.filesWarm(L1, pic, C1, { log: TV.logOf(pic), max: 150 + 50 * parts }) && n < 999) n++; if (parts === 5) FR.filesWarm(L1, pic, C1, { log: TV.logOf(pic), max: 1 }); warm = new Set(C1.out); }
+      const got = FR.filesRows(L1, pic, { cache: C1, log: TV.logOf(pic) });
+      assert.deepEqual(got, FR.filesRows(L2, pic2, { cache: C2, log: TV.logOf(pic2) }), `list ${i}, picture ${k}: the files rows as at once`);
+      // (Warmed whole, filesRows makes none again: every row is the one the warm made.)
+      if (warm) assert(got.length === warm.size && got.every(r => warm.has(r)), `list ${i}: the warmed rows kept, none made again (${got.filter(r => !warm.has(r)).length} made again)`);
       b1 = L1; b2 = L2; cold++;
     }
   }
+  // (A Health a boxes-mode visible set took first (view.js visibleSet: its boxes kept) is no cold start for the parts.)
+  { const Hb = new VW.Health(), p0 = JSON.parse(JSON.stringify(real[0][0])); VW.visibleSet(p0, { ...FILTERS(p0.at), health: Hb }); assert(Hb.boxes.size > 0 && !TV.coldOf(Hb, p0), "a Health with boxes: not cold"); }
   // (Warmed part way only: filesRows makes the rest.)
   {
     const pic = JSON.parse(JSON.stringify(real[0][real[0].length - 1])), H1 = new VW.Health(), C1 = new FR.FilesCache();
