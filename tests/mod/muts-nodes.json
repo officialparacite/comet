@@ -122,8 +122,8 @@
  [
   "N20 the meter overshoots",
   "draw.js",
-  "METER_SPRING = Object.freeze({ response: 2000, damping: 1 });",
-  "METER_SPRING = Object.freeze({ response: 2000, damping: 0.5 });"
+  "METER_SPRING = Object.freeze({ response: 2000, damping: 1, epsilon: PX_EPSILON });",
+  "METER_SPRING = Object.freeze({ response: 2000, damping: 0.5, epsilon: PX_EPSILON });"
  ],
  [
   "N21 another size, the same spring",

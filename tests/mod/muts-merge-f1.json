@@ -28,5 +28,9 @@
  ["MF26 the shape blind to the engine's counts", "tree.js", "\\u0001${Number.isFinite(e.count) ? e.count : \"\"}`);", "`);"],
  ["MF27 a kept layout's fields the picture before's", "tree.js", "seq: pic2?.seq, at: pic2?.at, now: x.now,", "seq: L.seq, at: L.at, now: L.now,"],
  ["MF28 kept rows' entries the picture before's", "tree.js", "    for (const e of x.entries) byPath.set(e.path, e);\n", ""],
- ["MF29 no layout before given (the tree laid out afresh at every picture)", "main.js", "treeLayout(pic, { before: this.L, width:", "treeLayout(pic, { before: null, width:"]
+ ["MF29 no layout before given (the tree laid out afresh at every picture)", "main.js", "treeLayout(pic, { before: this.L, width:", "treeLayout(pic, { before: null, width:"],
+ ["MF30 a row's top spring with Herdr's default epsilon", "treedraw.js", "ROW_SPRING = Object.freeze({ response: 360, damping: 1, epsilon: PX_EPSILON });", "ROW_SPRING = Object.freeze({ response: 360, damping: 1 });"],
+ ["MF31 a circle's springs with the default", "draw.js", "CIRCLE_SPRING = Object.freeze({ response: 200, damping: 1, epsilon: PX_EPSILON });", "CIRCLE_SPRING = Object.freeze({ response: 200, damping: 1 });"],
+ ["MF32 the meters' springs with the default", "draw.js", "METER_SPRING = Object.freeze({ response: 2000, damping: 1, epsilon: PX_EPSILON });", "METER_SPRING = Object.freeze({ response: 2000, damping: 1 });"],
+ ["MF33 a thousandth of a pixel", "draw.js", "export const PX_EPSILON = 0.5;", "export const PX_EPSILON = 0.001;"]
 ]

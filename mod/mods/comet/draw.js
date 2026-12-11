@@ -116,7 +116,13 @@ export function paint(L) {
 // No spring while the view zooms (V.springs: it follows the zoom at once and Herdr forgets the spring, so the next
 // starts at rest); the track's width in the ID, so a box or folder drawn another size starts at rest too (its meter
 // never glides past its edge).
-export const METER_H = 6, METER_LEAST = 3, METER_SPRING = Object.freeze({ response: 2000, damping: 1 });
+// ((M1, the lead from the PC's real-app motion probe) Every pixel spring settles at half a pixel: with Herdr's default
+// epsilon (0.001 px) a width, top or left spring kept drawing about twice as long as it visibly moved, frames with
+// nothing moving.)
+export const PX_EPSILON = 0.5;
+export const METER_H = 6, METER_LEAST = 3, METER_SPRING = Object.freeze({ response: 2000, damping: 1, epsilon: PX_EPSILON });
+// (A circle's glide to its new place: left and top.)
+export const CIRCLE_SPRING = Object.freeze({ response: 200, damping: 1, epsilon: PX_EPSILON });
 const meter = (id, x, mid, w, frac, color, V = AT_100) => {
   const z = V.z, h = Math.max(METER_LEAST, METER_H * z), el = div().id(`${id}~${Math.round(w * 10)}`).absolute().left(x * z).top(mid * z - h / 2).h(h)
     .w(Math.max(h, w * frac * z)).rounded(h / 2).bg(color).opacity(0.85);
@@ -455,7 +461,7 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null) 
     me, 10, act, `tag:${c.id}`));
   }
   let el = div().id(c.id).absolute().left(c.x * z - Rq).top(c.y * z - Rq).size(2 * Rq);
-  if (V.springs) el = el.spring("left", { response: 200, damping: 1 }).spring("top", { response: 200, damping: 1 });
+  if (V.springs) el = el.spring("left", CIRCLE_SPRING).spring("top", CIRCLE_SPRING);
   return el.children(kids);
 }
 /** The comets' tails and launch arcs at view UI.view (the canvas's layer between the map's parts and its light):

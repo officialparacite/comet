@@ -11,13 +11,14 @@ import {
   DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE,
 } from "./look.js";
 import { shown } from "./words.js";
-import { AT_100, METER_H, METER_LEAST, METER_SPRING } from "./draw.js";
+import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W } from "./tree.js";
 
 // The rows' own icons (24-unit SVGs, tinted with the text colour).
 export const TREE_ICON = { folder: "mods/comet/icons/folder.svg", file: "mods/comet/icons/file.svg" };
-// How a row moves to a new place: a native spring on its top (no overshoot), as quick as the reference's glide.
-export const ROW_SPRING = Object.freeze({ response: 360, damping: 1 });
+// How a row moves to a new place: a native spring on its top (no overshoot), as quick as the reference's glide, settling
+// at half a pixel ((M1) draw.js PX_EPSILON).
+export const ROW_SPRING = Object.freeze({ response: 360, damping: 1, epsilon: PX_EPSILON });
 // The guides: thin, straight, dim (no dots, never ports).
 export const GUIDE_W = 1.2, GUIDE_COLOR = DEAD_LINE;
 // A row's frame and fill: its toucher's colour at these strengths (a faint fill, a clear frame).

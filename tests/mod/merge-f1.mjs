@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, text, paintOf, loadMod } from "./harness.mjs";
+import { world, picture, S, op, opv, text, paintOf, loadMod } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -215,6 +215,34 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   const L3 = treeLayout(q, { now: q.at, nest: 3, visible: visibleSet(q, { now: q.at, whole: false }), tries: tries(null), before: L1 });
   assert(L3.rows !== L1.rows && L3.row.get(f.path).folded === was + 7, `its count changed: +${was} to +${L3.row.get(f.path).folded}, laid out afresh`);
   pass("the tree's cost: a picture with the same rows keeps them and their places, its lights exactly a fresh layout's (the scene's pictures and 1 s to 10 min on, whole or touched, grouped or not); a changed shape laid out afresh");
+}
+
+// ---- every pixel spring settles at half a pixel (the lead, from the PC's real-app motion probe: with Herdr's default
+// epsilon, 0.001 px, a width, top or left spring kept drawing about twice as long as it visibly moved) ----------------
+{
+  const PX = new Set(["left", "top", "right", "bottom", "width", "height", "w", "h"]);
+  const springsIn = w => w.tree().all.flatMap(n => (n.ops ?? []).filter(o => o[0] === "spring" && PX.has(o[1])).map(o => ({ id: String(S.idOf(n) ?? ""), prop: o[1], p: o[2] })));
+  // (One world at a time: the stub's host is the newest world's.)
+  const tw = await treeWorld();
+  await tw.frame(700);
+  const inTree = springsIn(tw), m = tw.monitor();
+  // (Phase 2 fades rows by their divs' opacity: each row keeps its id across renders, and so do the layers around it.)
+  const ids = w => w.ids(x => x.startsWith("row:") || x === "tree-rows" || x === "tree-meters").sort().join("|");
+  const before = ids(tw);
+  S.call(tw.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
+  await tw.frame();
+  assert(before.includes("row:") && ids(tw) === before, "the rows' ids and their layers' the same after a relayout");
+  noErrors(tw);
+  const bw = await world({ pics: [picture("scene-busiest")] });
+  await bw.frame(); await bw.frame(700);
+  const all = [...inTree, ...springsIn(bw)];
+  const seen = new Set(all.map(s => s.id.startsWith("row:") ? `row ${s.prop}` : s.id.startsWith("meter:row:") ? `tree meter ${s.prop}` : s.id.startsWith("meter:") ? `meter ${s.prop}` : `other ${s.prop}`));
+  for (const k of ["row top", "tree meter width", "tree meter top", "meter width", "other left", "other top"]) assert(seen.has(k), `drawn with springs: ${k} (${[...seen].join(", ")})`);
+  const off = all.filter(s => s.p?.epsilon !== 0.5);
+  assert.deepEqual(off.map(s => `${s.id} ${s.prop}`), [], "every pixel spring carries epsilon 0.5");
+  assert(mod.draw.PX_EPSILON === 0.5 && mod.draw.METER_SPRING.epsilon === 0.5 && mod.draw.CIRCLE_SPRING.epsilon === 0.5, "the springs' own constants");
+  noErrors(bw);
+  pass(`every pixel spring (${all.length} drawn: ${[...seen].join(", ")}) carries epsilon 0.5; the rows' ids stable across renders`);
 }
 
 console.log(`\n${passed} sections passed`);

@@ -122,8 +122,8 @@
  [
   "springs on left only",
   "draw.js",
-  ".spring(\"left\", { response: 200, damping: 1 }).spring(\"top\", { response: 200, damping: 1 })",
-  ".spring(\"left\", { response: 200, damping: 1 })"
+  ".spring(\"left\", CIRCLE_SPRING).spring(\"top\", CIRCLE_SPRING)",
+  ".spring(\"left\", CIRCLE_SPRING)"
  ],
  [
   "a circle keyed by its place, not its id",
