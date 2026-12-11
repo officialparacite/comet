@@ -800,7 +800,8 @@ export class Monitor {
     if (cx && this.safeWait(before, cx)) { this.safeSkip = true; return this.L; }
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
-    const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(),
+    // ((SPEED-2b) log: the visible set's change log of this picture, the index's entries follow it.)
+    const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(), log: logOf(pic),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined });
     // ((R2F-d) The layout's mark for step 1's 0.2 s (safeWait); the picture's whole work is timed by take() (tookAll).)

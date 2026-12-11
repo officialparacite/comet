@@ -316,4 +316,44 @@ if (section(2)) {
   pass("2c: the monitor's chips: the live files by kind at the layout's clock and Row life, in the top bar when wide and in the files strip below, from the visible set's log picture to picture");
 }
 
+// ---- 3. T2's tree from the visible set's log: what the whole path lays out -----------------------------------------
+if (section(3)) {
+  const H = await import("./harness.mjs");
+  await H.loadMod();
+  const TR = await import(H.modFile("tree")), TV = await import(H.modFile("treevis")), VW = await import(H.modFile("view"));
+  // (merge-r2b's tree.js (5aedcb1, frozen in tests/mod/ref/tree-r2b.js) beside the mod's copies: what it laid out.)
+  const refAt = fileURLToPath(H.modFile("tree")).replace(/tree\.mjs$/, "tree-ref.mjs");
+  writeFileSync(refAt, readFileSync(join(here, "ref", "tree-r2b.js"), "utf8").replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"'));
+  const RT = await import(pathToFileURL(refAt).href);
+  const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  // (T2's 7c signature: rows, lights, +N, busy rows, rowOf, the spaces.)
+  const sig = L => JSON.stringify([L.rows.map(r => [r.key, r.name, r.depth, r.kind, r.live, r.gray, r.busy && [r.busy.count, r.busy.kinds, Math.round(r.busy.meter * 1e3)], Math.round(r.meter * 1e3), r.color, r.did,
+    r.folded, [...r.members].sort(), r.sens, r.sensIn, r.ends, r.by, r.chain, r.space, r.open, r.more, r.group]), [...L.rowOf].sort((a, b) => byText(a[0], b[0])), L.spaces.map(x => [x.key, x.joined])]);
+  let n = 0, viaLog = 0;
+  const chain = (pics, o = {}) => {
+    const Hh = new VW.Health(), R = rng(o.seed ?? 3);
+    let bq = null, bw = null, br = null;
+    for (const pic of pics) {
+      const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
+      for (const now of R() < 0.25 ? [pic.at, pic.at + 600, pic.at + 9500] : [pic.at]) {
+        const x = { now, rowlife: o.rowlife ?? 10, foldto: o.foldto ?? 1, cap: o.cap, group: o.group, width: 1200 };
+        const q = TR.treeLayout(pic, { ...x, before: bq, visible: V, log: o.gaps && R() < 0.1 ? null : log }), w = TR.treeLayout(pic, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
+        assert(q.ix && !w.ix, "(the index, then the whole path)");
+        assert.equal(sig(q), sig(w), `${o.name} picture ${pic.seq} at +${now - pic.at} ms: the log's layout is the whole path's`);
+        const r = RT.treeLayout(pic, { ...x, before: br, visible: V });
+        assert.equal(sig(q), sig(r), `${o.name} picture ${pic.seq} at +${now - pic.at} ms: as merge-r2b's tree laid it out`);
+        if (q.ix.ln === log?.n && log) viaLog++;
+        bq = q; bw = w; br = r; n++;
+      }
+    }
+  };
+  for (let s = 1; s <= 12; s++) chain([...series(s + 700, { pictures: 40, marks: s % 2 === 0, paths: 120, burst: 30 })], { name: `seed ${s}`, seed: s, gaps: s > 8, cap: s === 5 ? 5 : undefined, foldto: s === 6 ? "top" : undefined });
+  const real = [JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"))];
+  const rp = process.env.COMET_S2B_REPLAY;
+  if (rp && existsSync(rp)) real.push(readFileSync(rp, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)));
+  for (const [i, list] of real.entries()) chain(list, { name: i ? "the replay" : "E8's fixture", seed: 9 + i });
+  assert(viaLog > n * 0.4, `(most from the log: ${viaLog} of ${n})`);
+  pass(`3: T2's tree laid out from the visible set's log lays out what the whole path does and merge-r2b's tree did (${n} layouts, ${viaLog} from the log; made-up series with marks, gaps, the cap, fold to the top; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
+}
+
 console.log(`s2b: ${passed} passed`);
