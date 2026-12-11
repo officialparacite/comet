@@ -3099,6 +3099,10 @@ fn e9b_a_folds_own_listing_ages_like_any_touch() {
     assert_eq!(own(&p), (None, None, false, false));
     assert_eq!((file(&p, ".git/HEAD")["did"].as_str(), file(&p, ".git/index")["did"].as_str()), (Some("read"), Some("read")));
     assert_eq!(circles_named(&p, "git").len(), 1);
+    // Nothing of git's names the box for that listing any more.
+    let g = circle(&p, "git");
+    let named: Vec<&str> = g["trail"].as_array().unwrap().iter().chain(g["files"].as_array().unwrap()).map(|x| x[0].as_str().unwrap()).collect();
+    assert!(!named.contains(&".git") && named.contains(&".git/index"), "{named:?}");
     // Past them too: nothing of git's is sent, so its circle isn't listed.
     let p = s.pic(T0 + 3 + window);
     assert_eq!(own(&p), (None, None, false, false));
