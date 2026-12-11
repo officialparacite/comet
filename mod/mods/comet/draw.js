@@ -1293,7 +1293,10 @@ function cometRow(p, act, inner, right = false, o = {}) {
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
   const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
-  const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
+  // ((FW) Whole Mac: O.stop names the recorded terminal's top row under the pointer: its ✕ at the row's right end, the
+  // file's room less its width.)
+  const stop = o.stop && o.stop.id === String(p.id) ? o.stop : null;
+  const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW - (stop ? MAC_X + 8 * U : 0));
   const port = dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`);
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
@@ -1310,7 +1313,34 @@ function cometRow(p, act, inner, right = false, o = {}) {
       .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, INSP_SMALL, fileW))
       : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, INSP_SMALL, fileW) : ""))
     .when(right && !o.tree, el => el.child(port))
+    .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))
     .when(typeof o.fade === "function" && o.fade("proc", String(p.id)) < 1, el => el.opacity(Math.max(0, o.fade("proc", String(p.id)))));
+}
+// (FW) Whole Mac: the small ✕ at a recorded terminal's top row's right end while the pointer is on the row; its click
+// stops recording that terminal (act.macStop: comet-core track --space mac --terminal T off); its words on the hint line.
+export const MAC_X = 16 * U;
+const macStopX = (pid, terminal, act) => h_flex().id(`insp-mac-x:${pid}`).flex_none().size(MAC_X).rounded(MAC_X / 2).items_center().justify_center().cursor_pointer()
+  .hover(st => st.bg(alpha(RED, 0.16))).child(svg(ICON.close).size(9 * U).text_color(MUTED))
+  .on_hover((on, cx) => act.hover({ id: `insp-mac-x:${pid}`, kind: "mac-x", terminal, pid: String(pid) }, 3, on, cx))
+  .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.macStop(terminal, cx));
+// (FW) Whole Mac in the full layout (RAM's HEAP isn't on screen there): under the empty process Inspector's drop outline,
+// the running commands (mac.js macRows: RAM's HEAP's agents and commands, "&N name", the space's name dim), those Whole Mac
+// records lit (a filled dot, the name bright); a click records it, or stops a lit one (act.macPick); the rows scroll by
+// themselves when they don't fit; words on the hint line.
+export function macList(rows, act, w) {
+  if (!Array.isArray(rows) || !rows.length) return [];
+  return [div().h(8 * U).flex_none(), label("running"), div().h(4 * U).flex_none(),
+    v_flex().id("insp-mac").flex_1().min_h(0).w_full().gap(LIST_GAP).overflow_y_scroll().children(rows.map(r => macRow(r, act, w)))];
+}
+function macRow(r, act, w) {
+  const id = `insp-mac:${r.terminal}`, ref = `&${r.tab}`, it = { id, kind: "mac-row", terminal: r.terminal, label: r.label, on: Boolean(r.on), space: r.space, tab: r.tab, what: r.kind };
+  const spaceW = Math.min(textW(r.space, INSP_SMALL), w * 0.35), nameW = Math.max(textW("x\u2026", INSP_NAME), w - 12 * U - 8 * U - textW(ref, INSP_SMALL) - spaceW - 4 * 8 * U);
+  const row = h_flex().id(id).flex_none().h(LIST_ROW).w_full().items_center().gap(8 * U).rounded(6 * U).px(6 * U).cursor_pointer().hover(st => st.bg(RAISED));
+  return row.on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.macPick(r, cx))
+    .child(div().id(`insp-mac-dot:${r.terminal}`).flex_none().size(8 * U).rounded(4 * U).when(Boolean(r.on), el => el.bg(CYAN)).when(!r.on, el => el.border(1.2 * U).border_color(DIM)))
+    .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(r.on ? CYAN : DIM).child(ref))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(r.on ? FG : MUTED).child(fit(r.name, INSP_NAME, nameW)))
+    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(DIM).child(fit(r.space, INSP_SMALL, spaceW)));
 }
 
 // The last 30 s: reads up, writes down, in the process's color C.
@@ -1382,6 +1412,8 @@ export function inspector(D, act, w, o = {}) {
     kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
     // ((FTop) Whole Mac: the drop outline while no comet shows, or while a HEAP row is dragged over it.)
     if (o.drop && (!list.length || o.drop.hot)) kids.push(dropZone(inner, o.drop.hot));
+    // ((FW) And in the full layout, under it while no comet shows, the running commands to record (macList).)
+    if (o.drop?.rows && !list.length) kids.push(...macList(o.drop.rows, act, inner));
     // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)
     // ((UX1) O.ports: the rows whose port is on the right, by comet id: main.js rowSides.)
     for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r", o).absolute().left(0).top(i * LIST_STEP - W.top));

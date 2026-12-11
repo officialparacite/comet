@@ -26,8 +26,8 @@
  [
   "G4 pinned at first",
   "main.js",
-  "  pinned() { return this.inspState().pin === true; }",
-  "  pinned() { return this.inspState().pin !== false; }"
+  "  pinned() { return this.inspState().pin === true || (this.inspState().pin !== false && this.treeFirst()); }",
+  "  pinned() { return this.inspState().pin !== false || (this.inspState().pin !== false && this.treeFirst()); }"
  ],
  [
   "G5 at first left of the frame",

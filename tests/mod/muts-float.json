@@ -109,9 +109,9 @@
  ],
  [
   "P19 the corner controls under it",
-  "canvas.js",
-  "    if (!r || r.y + r.h <= this.h - CTRL_ROW) return { x0: 0, x1: w };",
-  "    return { x0: 0, x1: w };"
+  "panel.js",
+  "    if (!r || r.y + r.h <= h - row || r.x + r.w <= x0 || r.x >= x1) continue;",
+  "    continue;"
  ],
  [
   "P20 the nest box not moved aside",

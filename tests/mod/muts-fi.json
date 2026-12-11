@@ -134,8 +134,8 @@
  [
   "FI22 pinned at first",
   "main.js",
-  "  filesPinned() { return this.filesState().pin === true; }",
-  "  filesPinned() { return this.filesState().pin !== false; }"
+  "  filesPinned() { return this.filesState().pin === true || (this.filesState().pin !== false && this.treeFirst()); }",
+  "  filesPinned() { return this.filesState().pin !== false || (this.filesState().pin !== false && this.treeFirst()); }"
  ],
  [
   "FI23 its chip not drawn",
@@ -158,8 +158,8 @@
  [
   "FI26 shown in boxes mode",
   "main.js",
-  "  treeOn() { return this.L?.mode === \"tree\"; }",
-  "  treeOn() { return Boolean(this.L); }"
+  "  treeOn() { return this.L?.mode === \"tree\" || (this.mapKey ?? mapOf(shared(MAP))) === \"tree\"; }",
+  "  treeOn() { return Boolean(this.L) || (this.mapKey ?? mapOf(shared(MAP))) === \"tree\"; }"
  ],
  [
   "FI27 the files slot on its right edge",

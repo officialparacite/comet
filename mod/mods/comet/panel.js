@@ -53,13 +53,41 @@ export function dragged(kind, start, dx, dy, vw, vh, b) {
 }
 // The biggest free part of a VW x VH view beside rect R (left of it, right of it, above or below it; a tie: in that
 // order), each the view's whole height or width; the whole view while R is null (the panel folded or hidden).
-export function freeOf(r, vw, vh) {
+// ((FW) MORE: other panels pinned over the view (the files Inspector): the part is cut again beside each one lying in it,
+// so with both Inspectors pinned at the view's sides it's the room between them.)
+export function freeOf(r, vw, vh, more = []) {
+  let f = freeBeside(r, vw, vh);
+  for (const m of Array.isArray(more) ? more : []) {
+    if (!m || Math.min(f.x + f.w, m.x + m.w) <= Math.max(f.x, m.x) || Math.min(f.y + f.h, m.y + m.h) <= Math.max(f.y, m.y)) continue;
+    const g = freeBeside({ x: m.x - f.x, y: m.y - f.y, w: m.w, h: m.h }, f.w, f.h);
+    f = { x: f.x + g.x, y: f.y + g.y, w: g.w, h: g.h };
+  }
+  return f;
+}
+function freeBeside(r, vw, vh) {
   if (!r) return { x: 0, y: 0, w: Math.max(1, vw), h: Math.max(1, vh) };
   const parts = [{ x: 0, y: 0, w: r.x, h: vh }, { x: r.x + r.w, y: 0, w: vw - r.x - r.w, h: vh }, { x: 0, y: 0, w: vw, h: r.y }, { x: 0, y: r.y + r.h, w: vw, h: vh - r.y - r.h }];
   let best = parts[0];
   for (const p of parts) if (Math.max(0, p.w) * Math.max(0, p.h) > Math.max(0, best.w) * Math.max(0, best.h) + 1e-6) best = p;
   return { x: best.x, y: best.y, w: Math.max(1, best.w), h: Math.max(1, best.h) };
 }
+// (FP1, (FW) both Inspectors) The part of a W-wide view's bottom row (ROW tall, H the view's height) the corner controls
+// share: all of it, or beside each panel in RECTS (nulls left out) that comes down over the row, the bigger part (a
+// tie: its left), so no control is ever under a pinned panel (Herdr would hand a click on it to what's on top).
+export function spanOf(rects, w, h, row) {
+  let x0 = 0, x1 = w;
+  for (const r of Array.isArray(rects) ? rects : []) {
+    if (!r || r.y + r.h <= h - row || r.x + r.w <= x0 || r.x >= x1) continue;
+    if (Math.max(0, r.x - x0) >= Math.max(0, x1 - r.x - r.w)) x1 = Math.max(x0, r.x); else x0 = Math.min(x1, r.x + r.w);
+  }
+  return { x0, x1 };
+}
+// (FW) The Inspectors' first places in tree mode, as the reference has them (manim/real_view.py: the process Inspector
+// 372 px of 1920 at the left, the files Inspector 536 px at the right, both from under the top bar to above the hint
+// bar): pinned, flush with the view's left and right edges, its whole height, FIRST_PROCS and FIRST_FILES of its width
+// (a VW-wide view's, within bounds B: their least and most widths).
+export const FIRST_PROCS = 0.19, FIRST_FILES = 0.28;
+export const firstW = (vw, frac, b) => Math.max(b.wlo, Math.min(b.whi, Math.round(vw * frac)));
 // The view's edge nearest rect R (a tie: right, left, top, bottom): where its fold tab goes.
 export function nearestEdge(r, vw, vh) {
   const d = [["r", vw - r.x - r.w], ["l", r.x], ["t", r.y], ["b", vh - r.y - r.h]];

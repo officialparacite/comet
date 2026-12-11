@@ -1,0 +1,386 @@
+[
+ [
+  "FW0 (comment only) mac.js's header",
+  "mac.js",
+  "// Whole Mac's own rules, pure: main.js reads Herdr once",
+  "// Whole Mac's own rules (pure): main.js reads Herdr once"
+ ],
+ [
+  "FW1 agents not listed",
+  "mac.js",
+  "if (t.status || t.parent || t.program?.agent) return \"agent\";",
+  "if (t.status || t.parent || t.program?.agent) return null;"
+ ],
+ [
+  "FW2 an idle shell listed",
+  "mac.js",
+  "  if (!p?.key || p.shell) return null;",
+  "  if (!p?.key) return null;"
+ ],
+ [
+  "FW3 a program waiting for you listed",
+  "mac.js",
+  "  if (WAITING.has(p.key) || WAITING.has(first)) return null;",
+  "  if (false) return null;"
+ ],
+ [
+  "FW4 a bare REPL listed",
+  "mac.js",
+  "  if (REPL.has(p.key) && argv.length <= 1) return null;",
+  "  if (REPL.has(p.key) && argv.length < 1) return null;"
+ ],
+ [
+  "FW5 a finished terminal listed",
+  "mac.js",
+  "!t.address || t.state === \"finished\") return null;",
+  "!t.address) return null;"
+ ],
+ [
+  "FW6 RAM's tool tab listed",
+  "mac.js",
+  "  if (TOOL_LABELS.some(k => t.labels?.[k])) return null;",
+  "  if (false) return null;"
+ ],
+ [
+  "FW7 another machine's terminals listed",
+  "mac.js",
+  "    if (!s || s.machine) continue;",
+  "    if (!s) continue;"
+ ],
+ [
+  "FW8 a recorded idle terminal left out",
+  "mac.js",
+  "        if (!kind && !on.has(id)) continue;",
+  "        if (!kind) continue;"
+ ],
+ [
+  "FW9 the label's tab off by one",
+  "mac.js",
+  "label: `&${i + 1} ${name}`",
+  "label: `&${i} ${name}`"
+ ],
+ [
+  "FW10 nothing lit",
+  "mac.js",
+  "on: on.has(id), kind });",
+  "on: false, kind });"
+ ],
+ [
+  "FW11 a terminal in two panes listed twice",
+  "mac.js",
+  "        seen.add(id);\n",
+  ""
+ ],
+ [
+  "FW12 a sub-agent without RAM's mark",
+  "mac.js",
+  "  return t?.parent ? `${n} \\u21b3` : n;",
+  "  return n;"
+ ],
+ [
+  "FW13 a recorded terminal's processes ended too",
+  "mac.js",
+  "typeof p.terminal !== \"string\" || on.has(p.terminal)) return p;",
+  "typeof p.terminal !== \"string\") return p;"
+ ],
+ [
+  "FW14 ended at the picture's time though stopped here",
+  "mac.js",
+  "const at = Number.isFinite(stops?.[p.terminal]) ? stops[p.terminal] : Number.isFinite(pic.at) ? pic.at : null;",
+  "const at = Number.isFinite(pic.at) ? pic.at : null;"
+ ],
+ [
+  "FW15 a stopped terminal's processes still running",
+  "mac.js",
+  "return { ...p, running: false, ended:",
+  "return { ...p, running: true, ended:"
+ ],
+ [
+  "FW16 the picture changed in place",
+  "mac.js",
+  "  return changed ? { ...pic, procs } : pic;",
+  "  if (changed) pic.procs = procs;\n  return changed ? { ...pic, procs } : pic;"
+ ],
+ [
+  "FW17 every row of a recorded terminal a top row",
+  "mac.js",
+  "!on.has(t) || done.has(t)) continue;",
+  "!on.has(t)) continue;"
+ ],
+ [
+  "FW18 a terminal not recorded gets a top row",
+  "mac.js",
+  "    if (typeof t !== \"string\" || !on.has(t) || done.has(t)) continue;",
+  "    if (typeof t !== \"string\" || done.has(t)) continue;"
+ ],
+ [
+  "FW19 the free part ignores the other pinned panels",
+  "panel.js",
+  "  for (const m of Array.isArray(more) ? more : []) {",
+  "  for (const m of []) {"
+ ],
+ [
+  "FW20 the other panel cut in the view's frame, not the part's",
+  "panel.js",
+  "    const g = freeBeside({ x: m.x - f.x, y: m.y - f.y, w: m.w, h: m.h }, f.w, f.h);",
+  "    const g = freeBeside(m, f.w, f.h);"
+ ],
+ [
+  "FW21 the corner controls on the smaller side",
+  "panel.js",
+  "if (Math.max(0, r.x - x0) >= Math.max(0, x1 - r.x - r.w)) x1",
+  "if (Math.max(0, r.x - x0) < Math.max(0, x1 - r.x - r.w)) x1"
+ ],
+ [
+  "FW22 the first widths without their bounds",
+  "panel.js",
+  "export const firstW = (vw, frac, b) => Math.max(b.wlo, Math.min(b.whi, Math.round(vw * frac)));",
+  "export const firstW = (vw, frac, b) => Math.round(vw * frac);"
+ ],
+ [
+  "FW23 the first widths swapped",
+  "panel.js",
+  "export const FIRST_PROCS = 0.19, FIRST_FILES = 0.28;",
+  "export const FIRST_PROCS = 0.28, FIRST_FILES = 0.19;"
+ ],
+ [
+  "FW24 Fit's free part without the files Inspector",
+  "canvas.js",
+  "  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h, this.m.freeMore?.()); }",
+  "  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h); }"
+ ],
+ [
+  "FW25 the corner controls under the files Inspector",
+  "canvas.js",
+  "  span() { return spanOf([this.m.pinRect?.() ?? null, ...(this.m.freeMore?.() ?? [])], this.w, this.h, CTRL_ROW); }",
+  "  span() { return spanOf([this.m.pinRect?.() ?? null], this.w, this.h, CTRL_ROW); }"
+ ],
+ [
+  "FW26 the process Inspector not pinned at first",
+  "main.js",
+  "  pinned() { return this.inspState().pin === true || (this.inspState().pin !== false && this.treeFirst()); }",
+  "  pinned() { return this.inspState().pin === true; }"
+ ],
+ [
+  "FW27 the files Inspector not pinned at first",
+  "main.js",
+  "  filesPinned() { return this.filesState().pin === true || (this.filesState().pin !== false && this.treeFirst()); }",
+  "  filesPinned() { return this.filesState().pin === true; }"
+ ],
+ [
+  "FW28 a kept grid choice ignored",
+  "main.js",
+  "  pinned() { return this.inspState().pin === true || (this.inspState().pin !== false && this.treeFirst()); }",
+  "  pinned() { return this.inspState().pin === true || this.treeFirst(); }"
+ ],
+ [
+  "FW29 the files' kept grid choice ignored",
+  "main.js",
+  "  filesPinned() { return this.filesState().pin === true || (this.filesState().pin !== false && this.treeFirst()); }",
+  "  filesPinned() { return this.filesState().pin === true || this.treeFirst(); }"
+ ],
+ [
+  "FW30 the first places in a narrow pane",
+  "main.js",
+  "=== \"tree\" && (this.form !== \"pane\" || this.paneWide()); }",
+  "=== \"tree\" && true; }"
+ ],
+ [
+  "FW31 the first places in boxes mode",
+  "main.js",
+  "  treeFirst() { return (this.mapKey ?? mapOf(shared(MAP))) === \"tree\" && ",
+  "  treeFirst() { return true && "
+ ],
+ [
+  "FW32 the process Inspector's first place at the right",
+  "main.js",
+  "return placeOf({ ...this.inspState(), at: \"tl\", x: 0, y: 0 }, v.w, v.h, { w: firstW(",
+  "return placeOf({ ...this.inspState(), at: \"tr\", x: 0, y: 0 }, v.w, v.h, { w: firstW("
+ ],
+ [
+  "FW33 its first place not the view's height",
+  "main.js",
+  "{ w: firstW(v.w, FIRST_PROCS, b), h: v.h }",
+  "{ w: firstW(v.w, FIRST_PROCS, b), h: v.h * 0.8 }"
+ ],
+ [
+  "FW34 a kept corner ignored",
+  "main.js",
+  "    if (this.pinned() && this.treeFirst() && !this.inspState().at) {",
+  "    if (this.pinned() && this.treeFirst()) {"
+ ],
+ [
+  "FW35 the files Inspector at the process Inspector's width",
+  "main.js",
+  "{ w: firstW(v.w, FIRST_FILES, b), h: v.h }",
+  "{ w: firstW(v.w, FIRST_PROCS, b), h: v.h }"
+ ],
+ [
+  "FW36 the files Inspector's first place at the left",
+  "main.js",
+  "placeOf({ ...this.filesState(), at: \"tr\", x: 0, y: 0 }",
+  "placeOf({ ...this.filesState(), at: \"tl\", x: 0, y: 0 }"
+ ],
+ [
+  "FW37 nothing more for the free part",
+  "main.js",
+  "  freeMore() { return this.treeOn() && this.filesPinned() ? [this.filesAt()] : []; }",
+  "  freeMore() { return []; }"
+ ],
+ [
+  "FW38 the files Inspector on the grid left out of the free part",
+  "main.js",
+  "  freeMore() { return this.treeOn() && this.filesPinned() ? [this.filesAt()] : []; }",
+  "  freeMore() { return this.treeOn() ? [this.filesAt()] : []; }"
+ ],
+ [
+  "FW39 treeOn by the layout alone",
+  "main.js",
+  "  treeOn() { return this.L?.mode === \"tree\" || (this.mapKey ?? mapOf(shared(MAP))) === \"tree\"; }",
+  "  treeOn() { return this.L?.mode === \"tree\"; }"
+ ],
+ [
+  "FW40 treeBox reads a layout that isn't a tree",
+  "main.js",
+  "    if (!this.treeOn() || L?.mode !== \"tree\") return null;",
+  "    if (!this.treeOn()) return null;"
+ ],
+ [
+  "FW41 the double-click's words still top right",
+  "main.js",
+  "this.say(this.treeFirst() ? \"The Inspector is back at the view's left edge, at its first size\" :",
+  "this.say(false ? \"The Inspector is back at the view's left edge, at its first size\" :"
+ ],
+ [
+  "FW42 the list in a docked pane",
+  "main.js",
+  "    if (!isMac(this.space?.id) || this.form === \"pane\" || (D && (D.kind !== \"space\" || D.procs.length))) return null;",
+  "    if (!isMac(this.space?.id) || (D && (D.kind !== \"space\" || D.procs.length))) return null;"
+ ],
+ [
+  "FW43 the list kept with comets",
+  "main.js",
+  "(D && (D.kind !== \"space\" || D.procs.length))) return null;",
+  "(D && D.kind !== \"space\")) return null;"
+ ],
+ [
+  "FW44 a lit row's click records it again",
+  "main.js",
+  "    if ((this.macTerms ?? []).includes(r.terminal)) this.macStop(r.terminal, r.label, cx);",
+  "    if (false) this.macStop(r.terminal, r.label, cx);"
+ ],
+ [
+  "FW45 a stop that records",
+  "main.js",
+  "      const a = await core(trackArgs(terminal, false), OPEN_TIMEOUT), list = trackList(a);",
+  "      const a = await core(trackArgs(terminal, true), OPEN_TIMEOUT), list = trackList(a);"
+ ],
+ [
+  "FW46 the stop's time not kept",
+  "main.js",
+  "        this.macStops = { ...(this.macStops ?? {}), [terminal]: this.now() };\n",
+  ""
+ ],
+ [
+  "FW47 a newer picture's processes not ended",
+  "main.js",
+  "    // ((FW) Whole Mac: a terminal it no longer records, its processes ended (macSeen; a picture held meanwhile when it's taken).)\n    this.macSeen(pic);\n",
+  ""
+ ],
+ [
+  "FW48 the stop not laid out again",
+  "main.js",
+  "    if (p.procs === before) return;\n    this.relayout();\n",
+  "    if (p.procs === before) return;\n"
+ ],
+ [
+  "FW49 the ✕ on any row",
+  "main.js",
+  "    const now = on ? (this.macTops().has(pid) ? pid : null)",
+  "    const now = on ? pid"
+ ],
+ [
+  "FW50 the ✕ never goes",
+  "main.js",
+  ": this.macHot === pid ? null : this.macHot ?? null;",
+  ": this.macHot ?? null;"
+ ],
+ [
+  "FW51 the rows' hovers dropped as the Inspector is drawn",
+  "main.js",
+  "      for (const x of this.macIds()) ids.add(x);\n",
+  ""
+ ],
+ [
+  "FW52 Whole Mac's root named as the space",
+  "main.js",
+  "    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: \"/\" } };\n",
+  ""
+ ],
+ [
+  "FW53 the ✕'s words",
+  "main.js",
+  "case \"mac-x\": return { text: `Stop recording this terminal in ${MAC_NAME}:",
+  "case \"mac-x\": return { text: `Stop this terminal:"
+ ],
+ [
+  "FW54 a row's click unnamed",
+  "main.js",
+  ": ${MAC_NAME} then records what it runs anywhere on this Mac`, click: \"record it\" };",
+  ": ${MAC_NAME} then records what it runs anywhere on this Mac`, click: null };"
+ ],
+ [
+  "FW55 the ✕ never shown",
+  "main.js",
+  "    if (el.startsWith(\"insp-proc:\") && isMac(this.space?.id)) this.macHotAt(String(it.pid ?? \"\"), on, cx);\n",
+  ""
+ ],
+ [
+  "FW56 no rows under the outline",
+  "main.js",
+  "    if (drop) drop.rows = this.macList();\n",
+  ""
+ ],
+ [
+  "FW57 the ✕ on every row",
+  "draw.js",
+  "  const stop = o.stop && o.stop.id === String(p.id) ? o.stop : null;",
+  "  const stop = o.stop ? o.stop : null;"
+ ],
+ [
+  "FW58 the ✕'s click does nothing",
+  "draw.js",
+  ".on_click((_e, cx) => act.macStop(terminal, cx));",
+  ".on_click((_e, _cx) => {});"
+ ],
+ [
+  "FW59 the ✕'s press goes on to the row",
+  "draw.js",
+  "  .on_mouse_down(\"left\", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.macStop(terminal, cx));",
+  "  .on_mouse_down(\"left\", (_e, cx) => { act.press(cx); }).on_click((_e, cx) => act.macStop(terminal, cx));"
+ ],
+ [
+  "FW60 a recorded row not lit",
+  "draw.js",
+  ".when(Boolean(r.on), el => el.bg(CYAN))",
+  ".when(false, el => el.bg(CYAN))"
+ ],
+ [
+  "FW61 a row's click does nothing",
+  "draw.js",
+  ".on_click((_e, cx) => act.macPick(r, cx))",
+  ".on_click((_e, _cx) => {})"
+ ],
+ [
+  "FW62 the list not drawn",
+  "draw.js",
+  "    if (o.drop?.rows && !list.length) kids.push(...macList(o.drop.rows, act, inner));\n",
+  ""
+ ],
+ [
+  "FW63 the ✕ not at the row's end",
+  "draw.js",
+  "    .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))\n",
+  ""
+ ]
+]
