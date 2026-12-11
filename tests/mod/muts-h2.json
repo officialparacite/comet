@@ -122,7 +122,7 @@
  [
   "H2-20 a seen alert kept as unseen",
   "history.js",
-  "    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; if (h.moved < S.loF) S.loF = h.moved; changed = true; }\n",
+  "    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }\n",
   ""
  ],
  [

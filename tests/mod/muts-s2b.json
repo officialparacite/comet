@@ -62,14 +62,8 @@
  [
   "S2B-12 the files' prune bound kept low",
   "history.js",
-  "else if (!h.alert && h.moved < lo) lo = h.moved; }\n        S.loF = lo;",
-  "else if (!h.alert && h.moved < lo) lo = h.moved; }\n        S.loF = lo + 1000;"
- ],
- [
-  "S2B-13 an alert seen leaves the files' prune bound",
-  "history.js",
-  "h.alert = false; if (h.moved < S.loF) S.loF = h.moved; changed = true;",
-  "h.alert = false; changed = true;"
+  "else if (h.moved < lo) lo = h.moved; }\n        S.loF = lo;",
+  "else if (h.moved < lo) lo = h.moved; }\n        S.loF = lo + 1000;"
  ],
  [
   "S2B-14 the processes' prune bound not lowered",

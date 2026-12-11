@@ -267,8 +267,8 @@ function logIndex(log) {
   let F = null;
   return { get: p => { const t = log.recs.get(p); if (t !== undefined) return t.e; if (F === null) { F = new Map(); for (const e of log.folders) F.set(e.path, e); } return F.get(p); } };
 }
-// (A history file set or gone: the lowest row-life end of those the time can let go (no unseen alert), for prune.)
-const fileSet = (S, p, h) => { S.files.set(p, h); if (!h.alert && h.moved < S.loF) S.loF = h.moved; };
+// (A history file set: the lowest row-life end of the space's files (an unseen alert's too: looked at, kept), for prune.)
+const fileSet = (S, p, h) => { S.files.set(p, h); if (h.moved < S.loF) S.loF = h.moved; };
 
 /** A comet view's history: by space id, its processes and files below the line. */
 export class History {
@@ -324,7 +324,7 @@ export class History {
       changed = true;
     }
     // (An alert seen since: kept by the time rule alone from now on.)
-    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; if (h.moved < S.loF) S.loF = h.moved; changed = true; }
+    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }
     if (this.prune(now, keep)) changed = true;
     if (changed) { S.by = null; this.rev++; }
     return changed;
@@ -342,7 +342,7 @@ export class History {
       }
       if (now - S.loF >= keep) {
         let lo = Infinity;
-        for (const [p, h] of S.files) { if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; } else if (!h.alert && h.moved < lo) lo = h.moved; }
+        for (const [p, h] of S.files) { if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; } else if (h.moved < lo) lo = h.moved; }
         S.loF = lo;
       }
       for (const [m, cap, t] of [[S.procs, HIST_PROCS, h => h.ended], [S.files, HIST_FILES, h => h.moved]]) if (m.size > cap) {
