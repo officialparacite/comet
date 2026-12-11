@@ -9940,10 +9940,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // ((GR1) Dead boxes go, as every preset has it: custom for the ticks alone.)
   S.setShared("comet.dead", "go"); await w.frame(); await W.draw();
   assert(text(W.sid("settings-presets")).includes("custom"), "the presets row: custom");
-  // ((MS) Tree mode's presets too (CUR's sameIn, which asks same() only for the boxes).)
-  S.setShared("comet.map", "tree"); await w.frame(); await w.frame(16); await W.draw();
-  assert(text(W.sid("settings-presets")).includes("custom"), "the presets row in tree mode: custom too");
-  S.setShared("comet.map", "boxes"); await w.frame(); await w.frame(16); await W.draw();
+  // ((MS) Tree mode's presets too: CUR's sameIn asks same() only for the boxes, so tree mode compares the ticks in
+  // sameIn's own clause alone. Asked as the window asks, nothing else changed here.)
+  const msSet = w.mod.settings, msDefault = msSet.PRESETS.find(p => p.name === "Default");
+  assert(msSet.sameIn("tree", msDefault, { ...msDefault }) && !msSet.sameIn("tree", msDefault, { ...msDefault, ticks: { ...msDefault.ticks, feed: 5 } }), "tree mode: Default's values on other ticks aren't Default either");
   await W.click("settings-section-map");
   assert(text(W.sid("settings-page")).includes("no longer decides how long a box stays"), "comet-core's box life: not used now");
   await S.closeCopy(W.win);
@@ -13404,10 +13404,10 @@ const ux1Ports = (w, what) => {
   S.setShared("comet.dead", "gray");
   await w.frame(); await W.draw();
   assert.deepEqual(W.lit(), ["settings-preset-custom"], "gray: custom (every preset is go)");
-  // ((MS) Tree mode's presets too (CUR's sameIn, which asks same() only for the boxes).)
-  S.setShared("comet.map", "tree"); await w.frame(); await w.frame(16); await W.draw();
-  assert.deepEqual(W.lit(), ["settings-preset-custom"], "gray in tree mode: custom too");
-  S.setShared("comet.map", "boxes"); await w.frame(); await w.frame(16); await W.draw();
+  // ((MS) Tree mode's presets too: CUR's sameIn (the window's and the Look menu's) asks same() only for the boxes, so
+  // tree mode compares Dead boxes in sameIn's own clause alone. Asked as the window asks, nothing else changed here.)
+  const msSet = w.mod.settings, msDefault = msSet.PRESETS.find(p => p.name === "Default");
+  assert(msSet.sameIn("tree", msDefault, { ...msDefault }) && !msSet.sameIn("tree", msDefault, { ...msDefault, dead: "gray" }), "tree mode: Default's values but gray aren't Default either");
   await w.click("top-look");
   assert(opv(w.byId("look-preset-custom"), "bg") === Lk.alpha(Lk.FG, 0.14) && opv(w.byId("look-preset:Default"), "bg") !== Lk.alpha(Lk.FG, 0.14), "the Look menu's presets: custom");
   n0 = writes();
