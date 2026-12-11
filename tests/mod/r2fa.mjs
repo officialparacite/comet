@@ -243,3 +243,42 @@ if (on()) {
   noErrors(o);
   pass("(R2F-a 4) several spaces in one view: the process Inspector's live half and history half each group their processes under a thin line with each space's name (the shown space first, then the added one; a group's head one row's room, its name small and dim with a thin line after it, no pointer of its own); the head counts both spaces' live processes; taken out, the groups go; with History off the one list grouped the same way");
 }
+
+// ---- 5. the moment column by the lead's rule (h2-report.md question 3), at 1,800, 1,200 and 700 px --------------------
+// From the files Inspector's (or its strip's) left edge, over the second pillar and, where the rows reach that far, over
+// their right ends; as wide as its rows need, at least 220 px, at most half the tree's width; it never moves the tree.
+if (on()) {
+  const W = await import(modFile("words"));
+  const seen = [];
+  for (const [width, height, tier] of [[1800, 1100, "wide"], [1200, 900, "medium"], [700, 900, "narrow"]]) {
+    const w = await treeWorld({ pics: [scene1(T0, { rg: { running: false, ended: T0 - 100 } })], size: [width, height] }), m = w.monitor(), G = m.geo;
+    assert.equal(G.tier, tier, `${width} px: ${tier}`);
+    const boxes = () => m.L.rows.map(r => [r.key, JSON.stringify(m.rowBox(r.key))]), before = boxes(), geoBefore = mod.screen ? null : JSON.stringify([G.tree, G.pillar, G.files]);
+    // (Narrow: the process strip slid out first, its history row then under the pointer.)
+    if (G.procs.strip) { await w.hover(`list-strip:procs`); await w.frame(20); }
+    await w.hover("insp-hist:rg1");
+    await dwell(w);
+    await w.frame(20);
+    const at = w.byId("comet-moment-at"), col = w.byId("comet-moment"), M = m.moment?.M;
+    assert(m.moment?.open && M?.id === "rg1" && at && col && w.ancestors(col).includes(at), `${width} px: rg's moment column out`);
+    const F = m.geo.files, edge = F.column ? F.box : F.open ? F.overlay : F.strip, x = opv(at, "left"), left = opv(col, "left"), cw = opv(col, "w");
+    assert(near(x, edge.x), `${width} px: it comes out at the files Inspector's ${F.column ? "" : "strip's "}left edge (${x} vs ${edge.x})`);
+    const gap = F.column || F.open ? HV.MOMENT_GAP : HV.MOMENT_GAP_STRIP;
+    assert(near(left + cw, -gap) && op(col, "spring")?.[1] === "left", `${width} px: its right edge just left of that edge (${gap} px), sliding on a left spring (${left} + ${cw})`);
+    // (In L2's own px, the videos': 220 of them, not 220 U.)
+    const fit = HV.momentFitW(M, m.now(), W.shown), want = Math.max(220, Math.min(fit, m.geo.tree.w / 2));
+    assert.equal(HV.MOMENT_LEAST_PX, 220, "the least: 220 px");
+    assert(near(cw, want) && cw >= 220 - 0.01 && cw <= m.geo.tree.w / 2 + 0.01, `${width} px: as wide as its rows need (${fit}), at least 220, at most half the tree (${m.geo.tree.w / 2}): ${cw}`);
+    const x0 = x + left, x1 = x + left + cw, pillar = m.geo.pillar, rowsEnd = m.geo.tree.x + m.geo.tree.w;
+    assert(x0 <= pillar.x + 0.01 && x1 >= pillar.x + pillar.w - 0.01, `${width} px: over the whole second pillar (${pillar.look}: ${x0}..${x1} over ${pillar.x}..${pillar.x + pillar.w})`);
+    assert(x0 < rowsEnd, `${width} px: over the rows' right ends where it reaches them (${x0} < ${rowsEnd})`);
+    assert.deepEqual(boxes(), before, `${width} px: the tree never moves (every row's box as before)`);
+    // (Behind the files Inspector: drawn before it in the layer over the map.)
+    const over = kidsOf(w.byId("comet-over")).map(n => S.idOf(n));
+    assert(over.indexOf("comet-moment-at") >= 0 && over.indexOf("comet-moment-at") < over.indexOf("comet-files"), `${width} px: drawn under the files Inspector (${over})`);
+    seen.push(`${width}: ${tier}, ${Math.round(cw)} px of ${Math.round(m.geo.tree.w)}`);
+    noErrors(w);
+    void geoBefore;
+  }
+  pass(`(R2F-a 5) the moment column at 1,800, 1,200 and 700 px (${seen.join("; ")}): out from the files Inspector's or its strip's left edge (drawn under it, sliding on a left spring; 4 px from a strip, so the second pillar's line is covered, not left as a sliver), over the whole second pillar and the rows' right ends, as wide as its rows need within 220 px (L2's px: it was 220 U, 275 px, over half the tree at 700 px) and half the tree's width; the tree's rows never move`);
+}

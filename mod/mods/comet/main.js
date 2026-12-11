@@ -89,7 +89,7 @@ import { LIST_GAP } from "./draw.js";
 // ((R2F-a, round 2's hovering and history) The guides from / traced in a pointed process's colour (trace.js), a process's
 // colour, the slide of an ended row across the line, the spaces' groups.)
 import { traceOf, traceEls, traceLayer, TRACE_MS } from "./trace.js";
-import { slideEl, slideLine, SLIDE_GO_MS, SLIDE_MS, LINE_H } from "./halves.js";
+import { slideEl, slideLine, SLIDE_GO_MS, SLIDE_MS, LINE_H, MOMENT_LEAST_PX, MOMENT_GAP, MOMENT_GAP_STRIP } from "./halves.js";
 import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
@@ -2905,11 +2905,13 @@ export class Monitor {
     const m = this.moment;
     if (!m || !this.treeOn()) return div().id("comet-moment-none").size(0);
     // ((M5, the lead's rule: h2-report question 3) On L2's screen: out from the files Inspector's left edge (list.js
-    // momentEdge), as wide as its rows need (momentFitW), at least MOMENT_LEAST, at most half the tree's width; over the
+    // momentEdge), as wide as its rows need (momentFitW), at least MOMENT_LEAST_PX, at most half the tree's width; over the
     // second pillar and, where the rows reach that far, their right ends; the tree never moves.)
     if (this.list?.on()) {
-      const E = this.list.momentEdge(), w = Math.max(MOMENT_LEAST, Math.min(momentFitW(m.M, this.now(), shown), E.most));
-      return momentEl(m.M, { top: MOMENT_TOP, left: m.open ? -w - 8 * U : 0, w, open: m.open }, m.W, this.act, this.now(), shown, { see: this.see?.panels });
+      const E = this.list.momentEdge(), w = Math.max(MOMENT_LEAST_PX, Math.min(momentFitW(m.M, this.now(), shown), E.most));
+      // ((R2F-a) From a strip, nearer its edge: over the second pillar's line.)
+      const F = this.geo.files, gap = F.column || F.open ? MOMENT_GAP : MOMENT_GAP_STRIP;
+      return momentEl(m.M, { top: MOMENT_TOP, left: m.open ? -w - gap : 0, w, open: m.open }, m.W, this.act, this.now(), shown, { see: this.see?.panels });
     }
     const f = this.filesAt(), v = this.canvas?.v ?? { x: 0, y: 0, z: 1 }, L = this.L;
     let right = -Infinity;

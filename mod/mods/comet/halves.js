@@ -21,6 +21,13 @@ export const LINE_H = 12 * U, LINE_IN = 8 * U, HALF_ROW = 24 * U, HALF_GAP = 2 *
 export const HIST_NAME = 0.5, HIST_TIME = 0.85;
 // The moment column: its width at most, its rows shown before it scrolls, its head; how it slides (a spring on its left).
 export const MOMENT_W = 360 * U, MOMENT_LEAST = 220 * U, MOMENT_ROWS = 16, MOMENT_HEAD = 34 * U, MOMENT_PAD = 10 * U;
+// ((R2F-a) On L2's screen (screen.js: the videos' own px, no U: 26 px rows, 44 px strips) the lead's "at least 220 px"
+// is 220 of them (MOMENT_LEAST, 220 U, was 275 there: over half the tree at 700 px).)
+export const MOMENT_LEAST_PX = 220;
+// ((R2F-a) Its gap to the files Inspector's left edge: 8 U from a column (glass pillars, video 25); from a strip, whose
+// second pillar is a 6 px line 6 px from it (screen.js), 4 px, so the column covers that line instead of leaving a sliver
+// of it between the two.)
+export const MOMENT_GAP = 8 * U, MOMENT_GAP_STRIP = 4;
 export const SLIDE = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
 export const MOMENT_FADE = Object.freeze({ duration: 180, easing: "ease-out" });
 
