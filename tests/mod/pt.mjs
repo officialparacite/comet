@@ -103,7 +103,14 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(m.L.rows.every(r => rowA(r.key) === 1), "at once: nothing faded yet (the pointer must rest)");
   await w.frame(POINT_DWELL_MS - 30);
   assert(m.L.rows.every(r => rowA(r.key) === 1) && !m.pointing?.P, "a rest counts from the last change: not lit yet");
+  const props0 = w.h.setProps.length;
   await w.frame(35);
+  // (The change draws again the parts that read the levels, and nothing else: no layout, no canvas, top bar, light.)
+  const handed = new Set(w.h.setProps.slice(props0)), part = m.mapPart;
+  for (const [what, e] of [["the rows", part.world], ["the meters", part.meters], ["the tails", part.tails], ["the heads", part.circles], ["the process Inspector", m.insp], ["the files Inspector", m.filesPart]])
+    assert(handed.has(e.view), `${what} drawn again at the change`);
+  for (const [what, e] of [["the canvas", m.map], ["the light", part.light], ["the top bar", m.top], ["the nest box", m.nest], ["the hint line", m.hint], ["the Look menu", m.lookPart], ["the strip", m.strip]])
+    assert(!handed.has(e.view), `${what} not drawn again for it`);
   const want = naive(m.L, m.pic, { kind: "proc", ref: RUSTC });
   for (const r of m.L.rows) assert(near(rowA(r.key), r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED), `row ${r.key}: ${rowA(r.key)}`);
   assert(want.rows.has("target") && rowA(".git") === FADED, "kiro, passed over on the way, lit nothing: rustc's rows lit, .git faded");
