@@ -4321,7 +4321,7 @@ function listAnchor(procs, top, space) {
   return { space, top, id: i >= 0 ? String(procs[i].id) : null, off: i >= 0 ? top - i * LIST_STEP : 0 };
 }
 // (U2) The least the Inspector's bottom edge leaves: its head, the list's label and three rows (draw.js LIST_TOP).
-export const INSP_H_LEAST = LIST_TOP + 3 * LIST_STEP - 2 * U + 14 * U + 1.5 * U;
+export const INSP_H_LEAST = LIST_TOP + 3 * LIST_STEP - LIST_GAP + 14 * U + 1.5 * U;
 // (U1) How many names a row under the pointer shows at most.
 export const ROW_NAMES = 30;
 // (F3) How long the pointer rests on an Inspector row naming a place before the map brings that place into view.

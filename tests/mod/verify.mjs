@@ -6768,7 +6768,8 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
     && near(opv(w.byId("insp-list-label"), "h"), Dr.LIST_LABEL_H, 1e-9), "the Inspector drawn as the lines count it");
   // (The sums, by hand: border 1.5, padding 14, the name 52, gaps 2, the label 20, rows 28 + 2, half a row.)
   // ((FI) Since the Inspectors' text went about 15% smaller: the name 44, the label 17, rows 24 + 2.)
-  for (const i of [0, 1, 5]) assert(near(Dr.listRowY(i), (1.5 + 14 + 44 + 2 + 17 + 2 + i * 26 + 12) * U, 1e-9), `row ${i}'s middle`);
+  // ((P3b) Rows at the videos' 28 px (26 + 2, in their own px) and the list's gaps 2 px.)
+  for (const i of [0, 1, 5]) assert(near(Dr.listRowY(i), (1.5 + 14 + 44 + 17) * U + 2 + 2 + i * 28 + 13, 1e-9), `row ${i}'s middle`);
   assert(near(Dr.listDotX(2), (1.5 + 20 + 6 + 2 * 14 + 6) * U, 1e-9), "a row's dot, two deep");
   const D = m.D, plan = m.linesDrawn;
   assert(plan && plan.length === strokes().length && plan.length === D.procs.filter(p => m.L.circles.some(c => c.id === p.id) || m.L.strip?.circles.some(c => c.id === p.id)).length, `a line for each row with its comet on screen (${plan?.length})`);

@@ -27,7 +27,9 @@ import { compact } from "./screen.js";
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
 export const FILES_NAME = 13 * U * INSP_K, FILES_SMALL = 12 * U * INSP_K, FILES_TITLE = 20 * U * INSP_K, FILES_KIND = 12 * U * INSP_K;
-export const FILES_ROW = 24 * U, FILES_GAP = 2 * U, FILES_STEP = FILES_ROW + FILES_GAP, FILES_SPARE = 3;
+// ((P3b) A row 28 px below the one before, the videos' pitch (real_view3 file_list `* 28`, a 26 px hover band), in
+// their own px as the history rows (halves.js HALF_ROW, HALF_GAP) and the comet list's (draw.js LIST_ROW, LIST_GAP).)
+export const FILES_ROW = 26, FILES_GAP = 2, FILES_STEP = FILES_ROW + FILES_GAP, FILES_SPARE = 3;
 export const FILES_HEAD = 44 * U, FILES_BORDER = 1.5 * U, FILES_PX = 16 * U, FILES_PY = 12 * U;
 export const FILES_TOP = FILES_BORDER + FILES_PY + FILES_HEAD + FILES_GAP;
 // ((P3) A px a row's room leaves for Herdr's rounding: a run of glyphs is as wide as its advances' sum rounded up to a

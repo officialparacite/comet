@@ -335,7 +335,8 @@ if (obsolete2b("insp.mjs 8: the process Inspector's place on the grid left of th
     const row = w.byId(w.ids(x => x.startsWith("insp-proc:"))[0]);
     const rs = sizesIn(row);
     assert(rs.length >= 2 && rs.every(t => near(t, before.name * K, 1e-9) || near(t, before.small * K, 1e-9)), `${label}: a comet row's name, time and place at ${K} of before (${rs.join(", ")})`);
-    assert(near(opv(row, "h"), Dm.INSP_ROW, 1e-9) && Dm.INSP_ROW < 28 * U && Dm.LIST_ROW === Dm.INSP_ROW, `${label}: a comet row a little shorter (${opv(row, "h")}), fixed`);
+    // ((P3b) The comet list's rows at the videos' 26 px hover band, 28 px apart (the lead's answer to P3's question 2).)
+    assert(near(opv(row, "h"), Dm.LIST_ROW, 1e-9) && Dm.LIST_ROW === 26 && Dm.LIST_STEP === 28, `${label}: a comet row a little shorter (${opv(row, "h")}), fixed`);
     const tops = w.ids(x => /^insp-proc:/.test(x)).slice(0, 4).map(id => opv(w.byId(id), "top"));
     for (let i = 1; i < tops.length; i++) assert(near(tops[i] - tops[i - 1], Dm.LIST_STEP, 1e-9), `${label}: rows a fixed step apart`);
     const head = sizesIn(w.byId("comet-inspector")).filter(t => t > before.small);
@@ -351,7 +352,8 @@ if (obsolete2b("insp.mjs 8: the process Inspector's place on the grid left of th
       const fs = sizesIn(w.byId("comet-files-inspector"));
       assert(fs.length && fs.every(t => t <= before.title * K + 1e-9) && fs.some(t => near(t, before.name * K, 1e-9)), `the files Inspector's text at ${K} of before (${[...new Set(fs)].join(", ")})`);
       const fr = w.byId(w.ids(x => x.startsWith("files-row:"))[0]);
-      assert(near(opv(fr, "h"), Dm.INSP_ROW, 1e-9) && FM.FILES_ROW === Dm.INSP_ROW, "its rows as tall as the comet rows, fixed");
+      // ((P3b) Both at the videos' 26 px hover band: draw.js LIST_ROW.)
+      assert(near(opv(fr, "h"), Dm.LIST_ROW, 1e-9) && FM.FILES_ROW === Dm.LIST_ROW, "its rows as tall as the comet rows, fixed");
     }
     noErrors(w);
   }

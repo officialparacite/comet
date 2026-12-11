@@ -15,7 +15,7 @@ import { DID_ICON } from "./look.js";
 import { POINT_FADE } from "./point.js";
 import { agoOf } from "./history.js";
 
-// The line's room (the line at its middle), its inset; a row's height and step (both Inspectors': 24 + 2 px); the rows
+// The line's room (the line at its middle), its inset; a row's height and step (both Inspectors': 26 + 2 px); the rows
 // built past each edge of a half's view; history rows' strength (names, then times).
 // ((P3) A row's pitch is the videos' 28 px (real_view3 proc_list and file_list: `* 28`, a 26 px hover band; real-wide at
 // 17.6 s fits 15 history rows where 32.5 px fit 12), in the videos' own px as L2's list (no U).)

@@ -7,7 +7,8 @@
 // row's current file whole when it fits, else cut in the middle; (5) history rows 28 px apart (the videos' pitch) and a
 // live process's hover words count every file it touched in its last row life, not the engine's 50; (P3b: the lead's
 // answers, Dec 12) (6) the line between live and history rides on the history rows in both Inspectors at every width,
-// the middle when both overflow, and a row crossing it starts where its live row was though the line moves. Made-up pictures
+// the middle when both overflow, and a row crossing it starts where its live row was though the line moves; (7) live
+// rows 28 px apart in both Inspectors (36 at 5.5 s), as the history rows. Made-up pictures
 // (names and paths made up) on the real mod in the strict stub; each section fails on the base (merge-r2b 5aedcb1) or on
 // a planted bug (tests/mod/muts-p3.json).
 //   node tests/mod/p3.mjs          (P3_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
@@ -378,6 +379,33 @@ if (on()) {
   assert(near(opv(g, "top"), from), `drawn first where its live row was on screen: ${opv(g, "top")} px from the line as it is now (${from}; ${top0 - DR.LIST_GAP - live0} from the line before it moved)`);
   noErrors(w);
   pass(`(6b) a process that ends slides across the line from where its live row was, the line riding up a row as it crosses (${live0} -> ${m.D.half.live} px)`);
+}
+
+// ---- 7. (P3b, the lead's answer to P3's question 2) live rows at the videos' pitch, 28 px, as history rows are, in both
+// Inspectors, columns and slid out (36 at 5.5 s: kiro, cargo and rustc rows 28 px apart; real_view3 proc_list and
+// file_list `* 28`, a 26 px hover band)
+if (on()) {
+  assert(DR.LIST_STEP === 28 && FL.FILES_STEP === 28 && HV.HALF_STEP === 28, `a row 28 px below the one before, live and history (the comet list ${DR.LIST_STEP}, files ${FL.FILES_STEP}, history ${HV.HALF_STEP})`);
+  const got = [];
+  for (const [size, tier] of [[[1920, 1080], "wide"], [[640, 900], "narrow"]]) {
+    const w = await crowdWorld(size, 6, 5), m = w.monitor();
+    assert.equal(m.geo.tier, tier, `${size.join("x")}: ${tier}`);
+    const pitch = (ids, what) => {
+      const rows = ids.map(id => w.byId(id)).filter(Boolean), tops = rows.map(n => opv(n, "top")).sort((a, b) => a - b);
+      assert(rows.length === ids.length && rows.length >= 6, `${tier}: ${what}: ${rows.length} rows drawn of ${ids.length}`);
+      for (let i = 1; i < tops.length; i++) assert(near(tops[i] - tops[i - 1], 28), `${tier}: ${what}: live rows 28 px apart (${tops[i] - tops[i - 1]})`);
+      assert(rows.every(n => near(opv(n, "h"), 26)), `${tier}: ${what}: each row's hover band 26 px (${rows.map(n => opv(n, "h"))})`);
+      got.push(`${tier} ${what} ${tops.slice(0, 3).map(t => Math.round(t)).join("/")}`);
+    };
+    if (tier === "narrow") { await w.hover("list-strip:procs", true); await w.frame(400); }
+    pitch(m.D.procs.map(p => `insp-proc:${p.id}`), "the process Inspector");
+    // (Its parts a gap of the list's apart, as the lines from its rows and its halves count them: draw.js LIST_TOP.)
+    assert(near(opv(w.byId("insp-scroll"), "gap"), DR.LIST_GAP, 1e-9), `${tier}: the process Inspector's parts ${DR.LIST_GAP} px apart, as its rows' lines count them (${opv(w.byId("insp-scroll"), "gap")})`);
+    if (tier === "narrow") { await w.hover("list-strip:procs", false); await w.hover("list-strip:files", true); await w.frame(400); }
+    pitch(m.F.rows.map(r => `files-row:${r.path}`), "the files Inspector");
+    noErrors(w);
+  }
+  pass(`(7) live rows 28 px apart in both Inspectors, columns and slid out, as history rows (${got.join("; ")})`);
 }
 
 console.log(`p3: ${passed} passed`);

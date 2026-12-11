@@ -1447,7 +1447,10 @@ function bars(l30, w, c) {
 const ROWS = { procs: 18, children: 6, files: 10, who: 12 };
 // (A2b) The comet list's rows (nothing picked): fixed heights, so the lines from the rows (main.js drawLines) know
 // where each row is: the Inspector's border, its top padding, the space's name, the "comets" label, then rows.
-export const LIST_LABEL_H = 17 * U, LIST_ROW = INSP_ROW, LIST_GAP = 2 * U, LIST_INDENT = 14 * U, INSP_BORDER = 1.5 * U;
+// ((P3b, the lead's answer to P3's question 2) A live row's pitch is the videos' 28 px (36 at 5.5 s: kiro, cargo and
+// rustc 28 px apart; real_view3 proc_list `* 28`, a 26 px hover band), in their own px as the history rows (halves.js
+// HALF_ROW, HALF_GAP) and the files Inspector's (files.js FILES_ROW, FILES_GAP).)
+export const LIST_LABEL_H = 17 * U, LIST_ROW = 26, LIST_GAP = 2, LIST_INDENT = 14 * U, INSP_BORDER = 1.5 * U;
 export const LIST_TOP = INSP_BORDER + 14 * U + INSP_HEAD + LIST_GAP + LIST_LABEL_H + LIST_GAP;
 // Row I's middle, from the Inspector's top; a row's hue dot's middle, from its left (DEPTH its indent).
 export const listRowY = i => LIST_TOP + i * (LIST_ROW + LIST_GAP) + LIST_ROW / 2;
@@ -1591,7 +1594,7 @@ export function inspector(D, act, w, o = {}) {
   let el = v_flex().id("comet-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(o.over ? CLEAR : see(FRAME_BG, o.see)).border(1.5 * U).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     // ((U2) The space's: its list scrolls by itself, the rest stays put; a pick's scrolls whole.)
-    .child(((scroll) => !D || D.kind === "space" ? scroll.overflow_hidden() : scroll.overflow_y_scroll())(v_flex().id("insp-scroll").size_full().px(20 * U).py(14 * U).gap(2 * U).children(kids)));
+    .child(((scroll) => !D || D.kind === "space" ? scroll.overflow_hidden() : scroll.overflow_y_scroll())(v_flex().id("insp-scroll").size_full().px(20 * U).py(14 * U).gap(LIST_GAP).children(kids)));
   // ((FP1) Its title moves it, every edge and corner resizes it (a double-click on any: back at its first place at its
   // default size; panel.js frameGrips), the window's moves followed while a drag goes on. ((IG1) No fold and no \u2715: it
   // never hides. Its pin in the title bar's right end, Stay on top: lit while on (it stays put on screen), else it's on

@@ -40,5 +40,11 @@
  ["P3-39 a half's rows' height a gap too tall", "halves.js", "return k > 0 ? k * HALF_STEP - HALF_GAP : 0;", "return k > 0 ? k * HALF_STEP : 0;"],
  ["P3-40 a slide starts from the line before it moved", "main.js", "(D.half?.live ?? was.half.live)", "was.half.live"],
  ["P3-41 the process Inspector's line fixed in the middle again", "main.js", "halfFit(listBoxH(this.inspH()) - 2 * LIST_GAP, D.procs.length, D.hist.length)", "halfFit(listBoxH(this.inspH()) - 2 * LIST_GAP, 1e6, 1e6)"],
- ["P3-42 the process Inspector's halves without its history rows", "main.js", "D.procs.length, D.hist.length)", "D.procs.length, 0)"]
+ ["P3-42 the process Inspector's halves without its history rows", "main.js", "D.procs.length, D.hist.length)", "D.procs.length, 0)"],
+ ["P3-43 the live rows at the old 32.5 px", "draw.js", "LIST_ROW = 26, LIST_GAP = 2,", "LIST_ROW = 24 * U, LIST_GAP = 2 * U,"],
+ ["P3-44 the comet list's rows placed a step apart of before", "draw.js", ".absolute().left(0).top(i * LIST_STEP - W.top));", ".absolute().left(0).top(i * (LIST_STEP + 4.5) - W.top));"],
+ ["P3-45 the files Inspector's rows placed a step apart of before", "files.js", ".absolute().left(0).top(i * FILES_STEP);", ".absolute().left(0).top(i * 32.5);"],
+ ["P3-46 a comet row's hover band as before", "draw.js", "return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent)", "return h_flex().id(id).h(INSP_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent)"],
+ ["P3-47 a file row's hover band as before", "files.js", "h(FILES_ROW).flex_none().w_full().rounded(6 * U)", "h(24 * U).flex_none().w_full().rounded(6 * U)"],
+ ["P3-48 the process Inspector's parts apart as before", "draw.js", "py(14 * U).gap(LIST_GAP).children(kids)", "py(14 * U).gap(2 * U).children(kids)"]
 ]
