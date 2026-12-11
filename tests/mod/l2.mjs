@@ -41,11 +41,13 @@ const near = (a, b, what, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${wh
   near(W.files.box.x + W.files.box.w, 1900, "the files column ends at the map's right edge");
   assert.equal(W.prism.look, "glass");
   assert.equal(W.pillar.look, "glass");
-  near(W.prism.w, 38, "the glass prism");
-  near(W.prism.x, W.procs.box.x + W.procs.box.w + 44, "the prism beside the process column");
-  near(W.pillar.x + W.pillar.w, W.files.box.x - 48, "the second pillar beside the files column");
-  near(W.tree.x, W.prism.x + W.prism.w + 100, "the tree's depth-0 edge, the cables' room past the prism");
-  near(W.tree.x + W.tree.w, W.pillar.x - 50, "every row's right edge, the sparks' room before the pillar");
+  // ((P2, item 5) The real-data videos' gaps beside a column (manim real_view4 Geo4: real-wide's rows at 510-1322 of
+  // 1,920): 16 | a 30 px prism | 66 | the rows | 20 | a 30 px pillar | 16; s32's 44 / 38 / 100 / 50 / 38 / 48 were wider.)
+  near(W.prism.w, 30, "the glass prism");
+  near(W.prism.x, W.procs.box.x + W.procs.box.w + 16, "the prism beside the process column");
+  near(W.pillar.x + W.pillar.w, W.files.box.x - 16, "the second pillar beside the files column");
+  near(W.tree.x, W.prism.x + W.prism.w + 66, "the tree's depth-0 edge, the cables' room past the prism");
+  near(W.tree.x + W.tree.w, W.pillar.x - 20, "every row's right edge, the sparks' room before the pillar");
   near(W.indent, 16, "16 px a level wide");
   near(W.rowH, 26, "a 26 px row at 100%");
   near(W.boxH, 22, "its box");

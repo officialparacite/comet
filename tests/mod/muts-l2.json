@@ -40,7 +40,7 @@
  ["L2-38 the process strip without its dots", "list.js", "      live.slice(0, Math.max(0, Math.floor((b.h - DOT_TOP) / DOT_STEP))).forEach(", "      [].forEach("],
  ["L2-39 the files strip's slide-out never opens", "screen.js", "stripSide(fstrip, box(W - STRIP_W - fover, y0, fover, hh), Boolean(open.files))", "stripSide(fstrip, box(W - STRIP_W - fover, y0, fover, hh), false)"],
  ["L2-40 the pillars glass when narrow", "screen.js", "const pl = procs.column ? \"glass\" : \"line\"", "const pl = \"glass\""],
- ["L2-41 the cables' room at a line as at glass", "screen.js", "CABLE_ROOM = { glass: 100, line: 62 }", "CABLE_ROOM = { glass: 100, line: 100 }"],
+ ["L2-41 the cables' room at a line as at glass", "screen.js", "CABLE_ROOM = { glass: 66, line: 62 }", "CABLE_ROOM = { glass: 66, line: 66 }"],
  ["L2-42 / drawn twice (in the rows too)", "treedraw.js", "    if (r.key === pin) continue;\n    if (B && (p.top + G.rowH < B.y0", "    if (B && (p.top + G.rowH < B.y0"],
  ["L2-43 the pill names the row, not its path", "treedraw.js", "  const p = shown(String(r.path ?? r.name ?? \"\"));", "  const p = shown(String(r.name ?? \"\"));"],
  ["L2-44 followTo does nothing", "main.js", "  followTo(key, cx) { return this.list.followTo(key, cx); }", "  followTo(key, cx) { return false; }"],

@@ -56,9 +56,12 @@ const GW = 2 * Math.PI / FLOW_SPRING.response;
 export const JOIN_IN = 40, JOIN_IN_NARROW = 26, EXIT_STEP = 18, EXIT_ROOM = 360, NARROW_STEP = 10, NARROW_ROOM = 200,
   NARROW_TOP = 44, EXIT_PAD = 16, NARROW_BEND = 22;
 // Heads (px along the cable from its join): the first's place, each next one's further back, never past HEAD_FAR of the
-// shortest cable; their size: headR(generation) x HEAD_K by tier, x the text size.
-export const HEAD_BACK = 12, HEAD_STEP = 30, HEAD_FAR = 0.6;
-export const HEAD_K = Object.freeze({ wide: 0.5, medium: 0.45, narrow: 0.35 });
+// shortest cable; their size: headR(generation) x HEAD_K by tier, x the text size. ((P2, item 5; real-wide at 4 s, 28 at
+// 17 s, 35 at 15 s) The heads sit together where the cables merge, just before the joined stretch to `/`'s input, each
+// next one HEAD_STEP back so they overlap a little as the videos' (not a column of rings down the cables), as small as the
+// videos' (a ring about 9 px across its middle at every width).)
+export const HEAD_BACK = 12, HEAD_STEP = 8, HEAD_FAR = 0.6;
+export const HEAD_K = Object.freeze({ wide: 0.35, medium: 0.35, narrow: 0.35 });
 // ms: a cable's growth from its exit; a ripple from `/` to its row (whatever the depth); a row's flash as the ripple
 // passes; a folded busy row's pulse; the trace's fade once there; a spark, its light where it lands; touches of one
 // picture replayed over REPLAY_MS at most.

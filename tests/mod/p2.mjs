@@ -24,7 +24,8 @@ const herdrSpace = (id, name, folder, o = {}) => ({ id, index: o.index ?? 1, nam
   tabs: [{ id: `tab-${id}`, index: 1, name: "1", active: true }] });
 const SP = herdrSpace("sp", "sp", SPF, { active: true });
 const proc = (id, name, files, o = {}) => ({ id, name, argv: [name, ...(o.args ?? [])], parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? T0 - 5000,
-  ended: o.ended ?? null, count: 1, at: files.at(-1)?.[0] ?? null, files: files.map(f => [f[0], 1, f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
+  ended: o.ended ?? null, count: 1, at: files.at(-1)?.[2] ?? null, files: files.map(f => [f[0], 1, f[2]]),
+  places: files.map(f => [f[0], f[1], f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
 const file = (path, who) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who });
 const picOf = (at, procs, files, o = {}) => ({ comet: 1, kind: "picture", seq: o.seq ?? 1, at, space: { id: o.id ?? "sp", name: o.name ?? "sp", folder: o.folder ?? SPF, home: HOME, tmp: TMP,
   always: false, open: true }, procs, files, outside: o.outside ?? [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
@@ -209,6 +210,40 @@ if (on()) {
   assert(near(opv(pill, "right"), 8 * m.geo.text, 0.01), `at the row's right end (no kind icon on a gray row): right ${opv(pill, "right")}`);
   noErrors(w);
   pass("(item 4) rows kept from the past: the videos' plain gray (#1d201f, #3a3f3d 1.3 px, gray name, a dimmer icon, the chevron kept in gray); after a folder's live rows and by name, folders and files mixed, as real-wide 16 and 26 s and 36 at 26 s; their +N in video 24's pill (raised, the frames' line, muted, +1,234) at the row's end");
+}
+
+// ---- 5. (item 5; real-wide at 4 s, 28 at 17 s; look/w-t3-whole.png) the tree's width at wide as the video's (its rows at
+// ---- 510-1322 of 1,920: 16 | prism 30 | 66 | rows | 20 | pillar 30 | 16 between the columns), and the comets' heads
+// ---- together where the cables merge before `/`'s input, small, not a column of big rings down the cables ----------
+if (on()) {
+  // (a) comet 1,920 wide, its map area inset 14 px a side as the video's: the rows from 510 to 1322 (812 px).
+  const G = SC.geoOf({ w: 1892, h: 980, win: 1920 }), x0 = 14;
+  assert.equal(G.tier, "wide", "(wide)");
+  assert(near(x0 + G.tree.x, 510, 0.6) && near(x0 + G.tree.x + G.tree.w, 1322, 0.6), `the rows at ${(x0 + G.tree.x).toFixed(1)}-${(x0 + G.tree.x + G.tree.w).toFixed(1)} (the video's 510-1322)`);
+  assert(near(G.prism.x - (G.procs.box.x + G.procs.box.w), 16) && near(G.prism.w, 30) && near(G.tree.x - (G.prism.x + G.prism.w), 66), "16 | a 30 px prism | 66 before the rows");
+  assert(near(G.pillar.x - (G.tree.x + G.tree.w), 20) && near(G.pillar.w, 30) && near(G.files.box.x - (G.pillar.x + G.pillar.w), 16), "20 | a 30 px pillar | 16 after them");
+  // (b) three comets at wide: their heads together just before the joined stretch, overlapping a little, small.
+  // (The stub's clock starts at 1796731733998 (stub.mjs): cables are drawn for processes touching within 3 s of it.)
+  const at = 1796731733998 + 400, base = scene1(at), cg = proc("cg3", "cargo", [["src/lib.rs", "read", at - 150]], { pid: 150 });
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: [{ ...base, procs: [...base.procs, cg], files: [...base.files, file("src/lib.rs", [["cg3", "read", 1, at - 150]])] }], map: "tree", whole: false, pin: false,
+    first: true, history: 300, size: [1920, 1080], shared: { "comet.safety": false } }), m = w.monitor();
+  await w.frame(5);
+  // (Grown and landed: a cable grows over GROW_MS, then its head glides to its place; the comets rest 3 s on.)
+  for (let k = 0; k < 120 && !(m.flow?.cables?.length === 3 && m.flow.cables.every(c => c.grown && c.head?.landed)); k++) await w.frame(16);
+  const F = m.flow, cs = F.cables.filter(c => c.head && c.J);
+  assert(cs.length === 3 && m.geo.tier === "wide", `(three cables at wide: ${cs.length}, ${m.geo.tier})`);
+  const rb = m.rowBox(m.L.root.key), FL = await import(modFile("flow")), CO = await import(modFile("comets"));
+  for (const [i, c] of cs.entries()) {
+    const d = Math.hypot(c.head.x - c.J.x, c.head.y - c.J.y);
+    assert(d <= FL.HEAD_BACK + 10 * i + 1.5, `${c.pr.name}'s head ${d.toFixed(1)} px from the join (at most ${FL.HEAD_BACK + 10 * i})`);
+    assert(Math.abs(c.head.y - (rb.y + rb.h / 2)) <= 40, `${c.pr.name}'s head by /'s input, not down the cables (${(c.head.y - rb.y).toFixed(1)} px below /'s top)`);
+    assert(c.r <= CO.headR(c.gen) * 0.35 * m.geo.text + 1e-6, `${c.pr.name}'s head small (${c.r.toFixed(2)} px, a root comet's ${(CO.headR(0) * 0.35).toFixed(2)})`);
+  }
+  const ys = cs.map(c => c.head.y), xs = cs.map(c => c.head.x);
+  assert(Math.max(...ys) - Math.min(...ys) <= 24 && Math.max(...xs) - Math.min(...xs) <= 24, `the heads together (spread ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} x ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} px)`);
+  noErrors(w);
+  pass("(item 5) at wide the rows span as the video's (510-1322 of 1,920: 16 | prism 30 | 66 | rows | 20 | pillar 30 | 16), and the comets' heads sit together just before the joined stretch to /'s input, small, overlapping a little (not a column of big rings down the cables)");
 }
 
 console.log(`\n${passed} sections passed`);

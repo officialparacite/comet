@@ -17,12 +17,13 @@ export const WIDE = 1600, MEDIUM = 900;
 export const tierOf = w => !(w < WIDE) ? "wide" : w >= MEDIUM ? "medium" : "narrow";
 // The Inspectors as columns (about 20% and 27% of comet's width, at least 260 and 320 px) or 44 px strips.
 export const PROCS_SHARE = 0.2, PROCS_LEAST = 260, FILES_SHARE = 0.27, FILES_LEAST = 320, STRIP_W = 44;
-// The pillars: glass beside a column (38 px), a 6 px coloured line at a strip's inner edge; the room between a
-// pillar and what it faces (s32 geo(): 44 / 6 from the process side, 48 / 6 from the files side).
-export const GLASS_W = 38, LINE_W = 6, PRISM_GAP = { glass: 44, line: 6 }, PILLAR_GAP = { glass: 48, line: 6 };
+// The pillars: glass beside a column (30 px), a 6 px coloured line at a strip's inner edge; the room between a
+// pillar and what it faces: ((P2, item 5) the real-data videos' beside a column (manim real_view4 Geo4 at wide, real_view3
+// at medium: 16 from either column; real-wide's rows at 510-1322 of 1,920), s32 geo()'s 6 beside a strip).
+export const GLASS_W = 30, LINE_W = 6, PRISM_GAP = { glass: 16, line: 6 }, PILLAR_GAP = { glass: 16, line: 6 };
 // The cables' room between the prism and the tree's depth-0 left edge, the sparks' between the rows' right edge and
-// the second pillar (s32 geo(): 100 / 62 and 50 / 26).
-export const CABLE_ROOM = { glass: 100, line: 62 }, SPARK_ROOM = { glass: 50, line: 26 };
+// the second pillar ((P2, item 5) Geo4's 66 / 20 beside a column; s32 geo()'s 62 / 26 beside a strip).
+export const CABLE_ROOM = { glass: 66, line: 62 }, SPARK_ROOM = { glass: 20, line: 26 };
 // The pillars run from a little below the map area's top to a little above its bottom.
 export const PILLAR_IN = 24;
 // A row at 100% text: a 26 px pitch, its box 22 px, its name 13 px (real_view3 PITCH, BOX_H; the videos 35 and 36);
