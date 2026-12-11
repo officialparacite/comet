@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, text, loadMod, MOD, HERE } from "./harness.mjs";
+import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT } from "./harness.mjs";
 
 const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
@@ -63,6 +63,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert.deepEqual(LF.nextLife(L, { ...u, now: 120 }), { at: 250, death: true }, "in its window: its end");
   assert.equal(LF.nextLife(L, { ...u, flicker: 0 }), null, "ticks stopped: no next moment");
   assert.deepEqual(LF.nextLife(L, { ...u, now: 120, holds: true }), null, "the tree held: nothing dies meanwhile");
+  const kept = { key: "src/a.rs", ticks: 0, goal: 0, meter: 0, sens: false, gray: false };
+  assert(LF.lifeOf(kept, { ...u, now: 240 }).dying === null && near(LF.lifeOf(kept, { ...u, now: 240 }).level, LF.LIFE_LOW), "a row at 0 ticks kept by another rule (a comet's own box) stays dim, no flicker");
+  assert.equal(LF.nextLife({ rows: [{ ...kept, parent: null, members: [] }] }, { ...u, now: 240 }), null, "nor a moment to wake for");
   pass("life.js: brightness by the meter (LIFE_LOW to full), the dying window min(1.5 s, 3 ticks), three uneven loops per row kept by its key, a folder's end the last of what's under it, the next moment to wake for");
 }
 
@@ -129,6 +132,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const dying = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
   assert(dying, "a row that will die");
   const key = dying.key, end = ends.get(key), below = m.L.rows.filter(r => r.y > dying.y && Number.isFinite(r.y)).map(r => ({ key: r.key, y: r.y }));
+  // (A path's end: the moment Health's own count of its ticks reaches 0.)
+  const H0 = m.filters.health, p0 = dying.members.find(p => H0.endsAt(p, FAST.tick_s) === end) ?? dying.members[0], e0 = H0.endsAt(p0, FAST.tick_s);
+  assert(H0.level(p0, e0 - 1, FAST.tick_s) >= 1 && H0.level(p0, e0, FAST.tick_s) === 0, `Health.endsAt: its last tick goes then (${H0.level(p0, e0 - 1, FAST.tick_s)} -> ${H0.level(p0, e0, FAST.tick_s)})`);
   // (A drawn comet keeps the box it's on whatever its ticks: its row never ends, so it never flickers.)
   const onRows = m.pic.procs.filter(pr => m.filters.last.procs.has(pr.id) && typeof pr.at === "string" && m.L.rowOf.has(pr.at)).map(pr => m.L.rowOf.get(pr.at));
   assert(onRows.length > 0 && onRows.every(k => ends.get(k) === Infinity), `rows a comet is on never end (${onRows.length})`);
@@ -238,11 +244,53 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert(up.length > 0 && up.every(p => op(w.byId(`files-row:${p}`), "spring")?.[1] === "top"), `the rows below moved up on their springs, no jump (${up.length})`);
   noErrors(w);
   // Gray: the whole space laid out; files never touched aren't rows.
-  const g = await treeWorld({ shared: { "comet.ticks": FAST, "comet.dead": "gray" } }), gm = g.monitor(), pic = gm.pic;
+  // (A file the space lists that nothing touched: a gray row in the tree, no row in the files Inspector.)
+  const gp = lastPic();
+  gp.files.push({ path: "src/never-touched.rs", folder: false });
+  const g = await world({ pics: [gp], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST, "comet.dead": "gray", [`comet.tree.open.${RIFT}`]: { src: true } } });
+  await g.frame();
+  const gm = g.monitor(), pic = gm.pic;
   const byPath = new Map([...pic.files, ...pic.outside].map(e => [e.path, e]));
-  assert(gm.F.rows.length > 0 && gm.F.rows.every(f => { const e = byPath.get(f.path); return e && (e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length)); }), "gray: only touched files listed");
+  assert(gm.L.rowOf.has("src/never-touched.rs") && gm.L.row.get(gm.L.rowOf.get("src/never-touched.rs")).gray, "the untouched file laid out gray in the tree");
+  assert(gm.F.rows.length > 0 && !gm.F.rows.some(f => f.path === "src/never-touched.rs") && gm.F.rows.every(f => { const e = byPath.get(f.path); return e && (e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length)); }), "gray: only touched files listed");
   noErrors(g);
   pass(`the files Inspector follows: ${rows.length} rows with life divs at their tree rows' brightness, flickering in step, a file whose tree row went leaving (the rows below gliding up on their springs); gray lists only touched files`);
+}
+
+// ---- the warm loop in tree mode (the lead's 10-minute CPU run on the PC): laid out again each second only while a row can
+// still change; once every timed row has gone, no more layouts though the last touch is well within the boxes' 30 s fade
+{
+  const w = await treeWorld(), m = w.monitor();
+  assert(m.warm(), "warm while rows live on their ticks");
+  // (Every path's ticks run out, a comet's own box's too: it stays, at 0 ticks, dim and still.)
+  const H = m.filters.health, last = Math.max(...m.L.rows.flatMap(r => r.members.map(p => H.endsAt(p, FAST.tick_s))).filter(Number.isFinite));
+  await w.frame(Math.round(last - m.now()) + 1200); await w.frame(1100);
+  const pic = m.pic, now = m.now(), recent = [...pic.files, ...pic.outside].some(f => f.last && now - f.last < LK.FADE_MS);
+  assert(recent, "a touch still within the boxes' 30 s fade");
+  assert(!m.filters.last.decaying, "no box losing ticks any more");
+  // (The folders over an unseen alert keep its ticks, still: they never end, so they never flicker.)
+  const still = m.L.rows.filter(r => LF.lives(r) && r.ticks > 0);
+  assert(still.every(r => m.lifeU.ends.get(r.key) === Infinity) && loopsIn(w.tree().root).length === 0, `rows over an alert never end, no flicker (${still.length})`);
+  assert.equal(m.warm(), false, "tree mode: not warm (nothing on the map can change)");
+  // Each rule alone keeps it warm: an ended process within its KEEP, a touch within its cable's rest, a box losing ticks
+  // on a drawn row; none of them, not warm.
+  const old = { procs: [], files: [{ path: "x", last: now - 60000 }], outside: [], alerts: [] };
+  assert.equal(m.lifeWarm(now, old), false, "nothing new: not warm");
+  assert.equal(m.lifeWarm(now, { ...old, procs: [{ id: "p", ended: now - 1000, running: false }] }), true, "an ended process within its KEEP: warm");
+  assert.equal(m.lifeWarm(now, { ...old, files: [{ path: "x", last: now - 1000 }] }), true, "a touch within its cable's rest: warm");
+  const V0 = m.filters.last, row0 = m.L.rows.find(r => LF.lives(r));
+  m.filters.last = { ...V0, decaying: true };
+  const t0 = row0.ticks;
+  row0.ticks = 3;
+  assert.equal(m.lifeWarm(now, old), true, "a drawn row losing ticks: warm");
+  row0.ticks = t0; m.filters.last = V0;
+  let lays = 0;
+  const rl = m.relayout.bind(m);
+  m.relayout = V => { lays++; return rl(V); };
+  await w.frame(1100); await w.frame(1100);
+  assert.equal(lays, 0, "no layout a second for the 30 s fade");
+  noErrors(w);
+  pass("the warm loop in tree mode: once every timed row has gone, no layout a second though the last touch is within the boxes' 30 s fade (laid out only while a row, a cable, an ended process or a held box can change)");
 }
 
 // ---- one timer at most, none when nothing dies: ticks stopped (no loops, no timer); boxes mode has none ---------------

@@ -38,7 +38,9 @@ import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, mapOf, MAP, MAP_CHOICES, groupOf } from "./tree.js";
 import { treeContent, treeMetersContent } from "./treedraw.js";
-import { endsOf, flickerMs, nextLife, LATER_MS, LIFE_PAST } from "./life.js";
+import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST } from "./life.js";
+import { REST_MS } from "./comets.js";
+import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -759,6 +761,7 @@ export class Monitor {
   // running process's clock in the Inspector or on the hint line ticks alone.
   warm() {
     const now = this.now(), pic = this.pic;
+    if (this.L?.mode === "tree") return this.lifeWarm(now, pic);
     return [...pic.files, ...pic.outside].some(f => f.last && now - f.last < FADE_MS + 1000)
       || pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)
       // (H1) while a box still loses ticks; (H2) while one held at 0 ticks isn't pointed at any more.
@@ -1487,8 +1490,9 @@ export class Monitor {
     // (Each row's end, once per layout: its paths' ends by the Health's clock, comet.ticks' speed.)
     if (this.lifeFnL !== L || this.lifeTick !== T.tick_s || this.lifeH !== H) {
       this.lifeFnL = L; this.lifeTick = T.tick_s; this.lifeH = H;
-      // (A drawn comet keeps the box it's on whatever its ticks (view.js visibleSet's ON): such a path never ends here.)
-      const tick = T.tick_s, V = this.filters.last, on = new Set();
+      // (A drawn comet keeps the box it's on whatever its ticks (view.js visibleSet's ON), an unseen alert's box keeps its
+      // ticks (Health.level's held clock): such a path never ends here, nor do the folders holding it.)
+      const tick = T.tick_s, V = this.filters.last, on = new Set(unseenAlerts(this.pic ?? {}).map(a => a?.path).filter(Boolean));
       if (V?.procs instanceof Set) for (const pr of this.pic?.procs ?? []) if ((V.procs.has(pr.id) || V.dim?.has?.(pr.id)) && typeof pr.at === "string") on.add(pr.at);
       this.lifeFn = H && typeof H.endsAt === "function" ? p => (on.has(p) ? Infinity : H.endsAt(p, tick)) : null;
     }
@@ -1502,6 +1506,17 @@ export class Monitor {
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
     if (layer === "files") this.lifeFilesHeld = held.files;
     return u;
+  }
+  // ((LF, the lead's 10-minute CPU run on the PC, Dec 11: after the last picture nothing changed on screen from +9 s to
+  // +32 s while the boxes' 30 s fade by age kept the warm loop laying out and drawing each second) In tree mode a row's
+  // brightness is its ticks' (life.js), not its age's: the map is laid out again each second only while something on it
+  // can change: a drawn row still living on its ticks (dimming, its meter gliding; dying), a cable within its process's
+  // rest (REST_MS: it goes at a layout), an ended process within its KEEP, a box held at 0 ticks let go (H2).)
+  lifeWarm(now, pic) {
+    if (pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)) return true;
+    if ([...pic.files, ...pic.outside].some(f => f.last && now - f.last < REST_MS + 1000)) return true;
+    if (this.filters.last?.decaying && (this.L?.rows ?? []).some(r => lives(r) && r.ticks > 0)) return true;
+    return this.filters.letGo(this.pointed());
   }
   // ((LF) Whether the pointer holds the tree's rows (on a row) and the files Inspector's (on its list): no flicker there
   // meanwhile, the rows stay, dimmed (contract: the dying flicker, "none while held"; the holds themselves are the
