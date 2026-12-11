@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { world, S, text, opv, loadMod, riftSpace, modFile } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, modFile, MOD } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -178,6 +178,15 @@ if (on("3")) {
     // The file count on top, under the file icon, above the chips.
     const top = text(strip).split(text(col))[0];
     assert.equal(top, C.stripNum(m.F.rows.length), `${what}: the strip's file count on top (${top})`);
+    // A click on a strip's chip shows that kind alone, the chip lit while it does (as the bar's); again: every kind.
+    if (what === "medium") {
+      const b0 = opv(chip("read"), "border_color");
+      await w.click("strip-kind:read");
+      assert.deepEqual(m.filters.kinds, ["read"], `the strip's chip: that kind alone (${m.filters.kinds})`);
+      assert.notEqual(opv(chip("read"), "border_color"), b0, "the chip lit while it's the kind shown");
+      await w.click("strip-kind:read");
+      assert(!m.filters.kinds && opv(chip("read"), "border_color") === b0, "again: every kind, the chip as before");
+    }
     noErrors(w);
   }
   assert.deepEqual([0, 999, 1285, 9999, 10000, 15400, 1200000].map(C.stripNum), ["0", "999", "1,285", "9,999", "10k", "15k", "1.2M"], "counts: whole with separators under 10,000, compact from there");
@@ -253,7 +262,7 @@ if (on("4")) {
   const TD = await import(modFile("treedraw")), HI = await import(modFile("history"));
   assert.equal(TD.pillName({ group: 1060, name: "git", kind: "dir" }).endsWith("\u00d71,060"), true, "a group's ×1,060");
   assert(HI.procWords({ name: "git", count: 1060, files: [], ended: 0 }, 1000, 10).startsWith("git \u00d71,060"), "a history row's ×1,060");
-  const treeSrc = readFileSync(join(here, "..", "..", "mod", "mods", "comet", "tree.js"), "utf8"), tdSrc = readFileSync(join(here, "..", "..", "mod", "mods", "comet", "treedraw.js"), "utf8");
+  const treeSrc = readFileSync(join(MOD, "tree.js"), "utf8"), tdSrc = readFileSync(join(MOD, "treedraw.js"), "utf8");
   assert(!/`\+\$\{PL2\.more\.length\} more`/.test(treeSrc) && !/`\+\$\{r\.folded\}`/.test(tdSrc), "(the +N more row and a gray row's +N written with num)");
   // Settings › Map in tree mode: no Slide the view (the free map's).
   const ws = e0;
