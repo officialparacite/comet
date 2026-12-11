@@ -32,20 +32,20 @@
  [
   "H2-5 the moment takes every file",
   "history.js",
-  "if (Number.isFinite(when) && Number.isFinite(life) && at > -Infinity && at < when - life) continue;",
+  "    if (at > -Infinity && at < from) continue;\n",
   ""
  ],
  [
   "H2-6 the moment oldest first",
   "history.js",
-  "out.sort((a, b) => (Number(b.sens) - Number(a.sens)) || ((b.at ?? -Infinity) - (a.at ?? -Infinity))",
-  "out.sort((a, b) => (Number(b.sens) - Number(a.sens)) || ((a.at ?? -Infinity) - (b.at ?? -Infinity))"
+  "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j; }",
+  "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + (SPAN - age)) * B + j; }"
  ],
  [
   "H2-7 no cap on a process's paths",
   "history.js",
-  "return out.length > HIST_PATHS ? {",
-  "return out.length > HIST_PATHS * 10 ? {"
+  "const keep = Math.min(n, HIST_PATHS), out = new Array(keep);",
+  "const keep = n, out = new Array(keep);"
  ],
  [
   "H2-8 who not sorted oldest first",
@@ -332,14 +332,26 @@
  [
   "H2-55 no relayout for a history moment",
   "main.js",
-  "if (M.hist && this.L?.rowOf instanceof Map && M.files.slice(0, UNFOLD_MOST).some(f => !this.L.rowOf.has(f.path)) && this.pic) { this.relayout(); this.refresh({ map: true }, cx); }",
+  "if (M?.hist && this.pic && this.L?.rowOf instanceof Map && M.files.slice(0, UNFOLD_MOST).some(f => !this.L.rowOf.has(f.path))) { this.relayout(); this.refresh({ map: true }, cx); }",
+  ""
+ ],
+ [
+  "H2-68 a live process's moment never out",
+  "main.js",
+  "if (ask === this.momentAsk && String(this.pointing?.P?.ref) === ref) this.momentShow(this.momentOf(ref), this.moment);",
+  ""
+ ],
+ [
+  "H2-69 a moment's order by the engine's list",
+  "history.js",
+  "    keys.sort();\n",
   ""
  ],
  [
   "H2-56 the moment column never closes",
   "main.js",
-  "      this.moment = { ...was, open: false, at: Date.now() };",
-  "      this.moment = { ...was, at: Date.now() };"
+  "    this.moment = { ...was, open: false, at: Date.now() };",
+  "    this.moment = { ...was, at: Date.now() };"
  ],
  [
   "H2-57 the moment column stays drawn",
@@ -361,15 +373,15 @@
  ],
  [
   "H2-60 ageing once a minute",
-  "main.js",
-  "ms = young < 59_500 ? 1000 - ((young + 500) % 1000) :",
-  "ms = young < 0 ? 1000 - ((young + 500) % 1000) :"
+  "history.js",
+  "  if (s < 59) return (s + 0.5) * 1000 - young + 1;\n",
+  ""
  ],
  [
   "H2-61 an ageing timer with nothing below",
   "main.js",
-  "    if (!ages.length) return;\n    const young",
-  "    const young"
+  "    if (!ages.length) return;\n    const ms = ageTickMs",
+  "    const ms = ageTickMs"
  ],
  [
   "H2-62 background tabs not kept",

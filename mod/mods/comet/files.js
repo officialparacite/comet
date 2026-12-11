@@ -144,8 +144,9 @@ export function fileHistRow(h, act, inner, now, fade) {
     .children(kindsEls(h.kinds, c, HIST_NAME, `files-hkind:${h.path}`))
     .when(h.sens, e => e.child(svg(ICON.alert).flex_none().size(KIND_S).text_color(alpha(RED, HIST_NAME))))
     .child(div().flex_none().whitespace_nowrap().text_size(FILES_SMALL).text_color(alpha(DIM, HIST_TIME)).child(when));
-  const a = typeof fade === "function" ? fade("file", h.path) : 1;
-  return el.opacity(Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1).transition("opacity", POINT_FADE);
+  const a = typeof fade === "function" ? fade("file", h.path) : 1, lv = Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1;
+  el = el.opacity(lv).transition("opacity", POINT_FADE);
+  return el;
 }
 // Its pin, Stay on top (ON: pinned), as the process Inspector's (draw.js pinEl), at the title's right end.
 const filesPin = (on, act, s) => h_flex().id("files-pin").absolute().right(PIN_IN).top(PIN_IN).size(PIN_S).rounded(6 * U).items_center().justify_center()

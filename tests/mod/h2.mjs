@@ -35,6 +35,11 @@ if (on(1)) {
     assert.equal(historyOf(v), s, `History ${JSON.stringify(v)} -> ${s} s`);
   for (const [v, s] of [[undefined, 10], [25, 25], ["10 s", 10], [0, 10], ["x", 10]]) assert.equal(rowLifeOf(v), s, `Row life ${JSON.stringify(v)} -> ${s} s`);
   for (const [ms, w] of [[0, "0 s ago"], [400, "0 s ago"], [42_000, "42 s ago"], [61_000, "1 min ago"], [125_000, "2 min ago"]]) assert.equal(agoOf(ms), w, `${ms} ms: ${w}`);
+  // (The ageing timer's next draw: just as the words would change, never before.)
+  for (const young of [0, 600, 1499, 42_400, 58_600, 59_400, 70_000, 119_400, 300_000]) {
+    const t = HM.ageTickMs(young);
+    assert(t > 0 && agoOf(young + t - 2) === agoOf(young) && agoOf(young + t) !== agoOf(young), `${young} ms old: next change in ${t} ms`);
+  }
   const rg = { name: "rg", count: 1, ended: T0, files: [{ path: "~/t/src/main.c", kinds: [{ k: "read", n: 1 }], at: T0 }, { path: "~/t/lib/util.c", kinds: [{ k: "read", n: 1 }], at: T0 }], more: 0 };
   assert.equal(procWords(rg, T0 + 42_000, 10), "rg read main.c and util.c 42 s ago", "a history process's words (video 25)");
   const big = { name: "cargo", count: 1, live: true, files: [{ path: "a/x.d", kinds: [{ k: "new", n: 1 }], at: 2 }, { path: "b/y", kinds: [{ k: "read", n: 1 }], at: 1 }], more: 868 };
@@ -280,6 +285,7 @@ if (on(8)) {
   assert(again.monitor().histView().procs(["sp-other"]).length === 1 && again.monitor().D.hist.length === n, "a new copy of the view finds its history");
   // The view's ✕: its history dropped.
   S.call(again.root, "event", cx => again.monitor().act.close(cx));
+  assert(!again.monitor().histView().procs(["sp-other"]).length, "at the click, before comet-core answers");
   await again.frame();
   assert(!again.monitor().histView().procs(["sp-other"]).length, "the view's \u2715 drops its history");
   // The mark cleared (Q, RAM's Close every comet): the layout's history goes.
@@ -307,6 +313,7 @@ if (on(9)) {
   H.take("sp", picOf(T0 + 250_000, procs, files), T0 + 250_000, { keep: 10, life: 10, alerts });
   assert.deepEqual(H.files(["sp"]).map(h => [h.path, h.alert]), [["~/.ssh/key", true]], "the unseen alert's file kept long past History's 10 s; a plain one gone");
   H.clear(["sp"], T0 + 250_000);
+  assert.deepEqual(H.files(["sp"]).map(h => h.path), ["~/.ssh/key"], "right after the clear, still there");
   H.take("sp", picOf(T0 + 251_000, procs, files), T0 + 251_000, { keep: 10, life: 10, alerts });
   assert.deepEqual(H.files(["sp"]).map(h => h.path), ["~/.ssh/key"], "the 🧹 keeps the unseen alert");
   H.take("sp", picOf(T0 + 252_000, procs, files), T0 + 252_000, { keep: 10, life: 10, alerts: new Set() });
@@ -344,18 +351,27 @@ if (on(9)) {
 
 // ---- 10. history keeps ageing: the rows' words change as time goes, one timer, none while nothing's below the lines ---
 if (on(10)) {
-  const w = await histWorld(), m = w.monitor(), g = m.pic.procs.find(p => p.id === GIT);
-  const words = () => text(w.byId(`insp-hist:${GIT}`));
-  const a = words();
-  await w.frame(1000);
+  // (The scene's last picture: nothing runs, so nothing else draws the Inspectors again each second.)
+  // (The scene's last picture 250 s on, its alert seen: nothing runs and no row lives, so nothing else draws the
+  // Inspectors again.)
+  const w = await histWorld({ pics: [sceneAt(3)], history: 600 }), m = w.monitor();
+  w.core.push({ ...sceneAt(3), seq: 120, at: m.pic.at + 250_000, unseen: 0 });
+  await w.frame(100);
+  for (let i = 0; i < 30 && m.warm(); i++) await w.frame(1000);
+  const g = m.D.hist[0];
+  assert(!m.pic.procs.some(p => p.running) && g && !m.warm(), "nothing running, nothing living; the newest history row");
+  const words = () => text(w.byId(`insp-hist:${g.id}`));
+  const a = words(), at = m.now();
+  for (let i = 0; i < 70 && words() === a; i++) await w.frame(1000);
   const b = words();
-  assert(a !== b && b.includes(HM.agoOf(m.now() - g.ended)), `a second later it reads one more second (${a} -> ${b})`);
+  assert(a !== b && b.includes(HM.agoOf(m.now() - g.ended)) && m.now() - at <= HM.ageTickMs(at - g.ended) + 1000, `as its minute turns it reads the next (${a} -> ${b})`);
   assert(w.h.timers.filter(t => !t.cancelled).length > 0 && m.histTicking, "the ageing timer runs while something's below the lines");
   await w.click("tree-clear");
-  await w.frame(2000);
+  // (The timer set before fires once more, finds nothing, and sets no other.)
+  await w.frame(62_000);
   assert(!m.histTicking, "nothing below the lines: no ageing timer");
   noErrors(w);
-  pass("(H2) history rows keep ageing (\"6 s ago\", \"7 s ago\"...: the Inspectors drawn again as the words change), one timer at a time, none once nothing's below the lines");
+  pass("(H2) history rows keep ageing (the Inspectors drawn again just as the words change: each second under a minute, then each minute), one timer at a time, none once nothing's below the lines");
 }
 
 // ---- 11. the details: indents above the line, the heads, the halves' room, dimmed names, one file in one half, gray
@@ -402,6 +418,49 @@ if (on(11)) {
   assert(inPic.every(p => !mu.L.rowOf.has(p)), "let go: the tree folds back");
   noErrors(wu);
   pass("(H2) above the line a running child of an ended parent sits under the running ones it came from; the process Inspector's head reads its live count; the files Inspector's halves fill its list's room; history names in their colour, dimmed; no file in both halves (one the tree still shows stays above); a gray row's file never above the line; pointed at, a history process's files come back on the tree (held: the temporary unfold) and its files below the line light, the tree folding back when the pointer lets go");
+}
+
+// ---- 12. more details: the lines stay put with an empty live half, a refresh keeps a history row pointed at, gray rows
+// with the whole space, history taken as rows die between pictures, a live comet row's words ----------------------
+if (on(12)) {
+  const w = await histWorld({ pics: [sceneAt(3)] }), m = w.monitor();
+  assert(!m.D.procs.length && w.byId("insp-live-empty") && opv(w.byId("insp-live-empty"), "h") === m.D.half.live, "nothing running: the live half's room kept, the line where it was");
+  // Rows dying between pictures (no new picture): their files below the line as they go.
+  const n0 = m.F.hist.length, seq0 = m.pic.seq, takes0 = w.core.calls.length;
+  for (let i = 0; i < 40 && m.F.hist.length <= n0; i++) await w.frame(10_000);
+  assert(m.pic.seq === seq0 && m.F.hist.length > n0, `rows died with no new picture: their files below the line (${n0} -> ${m.F.hist.length})`);
+  void takes0;
+  // (The files Inspector with no live files: drawn from files.js itself, as the monitor would.)
+  const findId = (n, id) => { if (!n || typeof n !== "object") return null; if (S.idOf(n) === id) return n; for (const k of n.kids ?? []) { const f = findId(k?.node ?? k, id); if (f) return f; } return null; };
+  const half = HV.halfSizes(400, true), act = { hover() {}, press() {}, filesPick() {}, filesWheel() {}, histWheel() {}, pinFiles() {} };
+  const el = mod.files.filesInspector({ rows: [], list: mod.files.filesWindow(0, half.live, 0), half, hist: m.F.hist, hlist: HV.halfWindow(m.F.hist.length, half.hist, 0, true) }, act, 380, { now: m.now() });
+  const sp = findId(el, "files-live-empty");
+  assert(sp && opv(sp, "h") === half.live && findId(el, "files-line") && findId(el, "files-hist"), "no live files: their half's room kept, the line where it was");
+  const h0 = m.F.hist.find(h => !h.sens) ?? m.F.hist[0], nameEl = kidsOf(w.byId(`files-hist:${h0.path}`))[0];
+  assert(op(nameEl, "text_color")?.[1] === mod.look.alpha(h0.sens ? mod.look.RED : h0.color ?? mod.look.DIM, HV.HIST_NAME), "a history file's path in its colour, dimmed");
+  // A refresh (a new picture) keeps a history row pointed at.
+  const wr = await histWorld(), mr = wr.monitor();
+  await wr.hover(`insp-hist:${GIT}`);
+  await wr.frame(mod.point.POINT_DWELL_MS + 20);
+  wr.core.push({ ...sceneAt(1), seq: 64, at: mr.pic.at + 500 });
+  await wr.frame(100);
+  await wr.frame();
+  assert(mr.pic.seq === 64 && mr.pointing?.P?.ref === GIT && mr.moment?.open, "a new picture: git's history row still pointed at, its moment out");
+  await wr.hover(`insp-hist:${GIT}`, false);
+  // A live comet row's words once its moment column is out.
+  await wr.hover(`insp-proc:${CARGO}`);
+  await wr.frame(mod.point.POINT_DWELL_MS + 20);
+  const hint = text(wr.byId("hint-text"));
+  assert(mr.moment?.M?.id === CARGO && mr.moment.M.live && hint.startsWith("cargo, live, "), `a live comet row: its moment out, the hint bar's words (${hint})`);
+  // The whole space (Dead boxes gray): a dead row's file below the line, never above it gray.
+  const wg = await histWorld({ whole: true }), mg = wg.monitor();
+  wg.core.push({ ...sceneAt(1), seq: 70, at: mg.pic.at + 250_000 });
+  await wg.frame(100);
+  await wg.frame();
+  const grayRows = mg.L.rows.filter(r => r.gray && (r.members ?? []).length);
+  assert(grayRows.length > 0 && mg.F.rows.every(r => !mg.L.row.get(r.key)?.gray) && mg.F.hist.length > 0, `gray rows on the tree (${grayRows.length}), their files below the line only`);
+  noErrors(wg);
+  pass("(H2) with nothing running the live half's room is kept (the line never moves), files' too; rows dying between pictures move their files below the line; history paths in their colour, dimmed; a new picture keeps a history row pointed at (its moment out); a live comet row's hint words once its moment is out; with the whole space laid out gray, a gray row's file only below the line");
 }
 
 console.log(`\n${passed} sections passed`);

@@ -30,6 +30,12 @@ function secsOf(v, fallback) {
 export const historyOf = v => secsOf(v && typeof v === "object" ? v.s ?? v.secs ?? v.value : v, HISTORY_DEFAULT);
 /** Row life in seconds (at least 1). */
 export const rowLifeOf = v => Math.max(1, secsOf(v && typeof v === "object" ? v.s ?? v.value : v, ROW_LIFE_DEFAULT) || ROW_LIFE_DEFAULT);
+/** How long until a history row YOUNG ms old reads otherwise (agoOf: its seconds under a minute, then its minutes). */
+export function ageTickMs(young) {
+  const s = Math.round(Math.max(0, young) / 1000);
+  if (s < 59) return (s + 0.5) * 1000 - young + 1;
+  return ((Math.floor(s / 60) + 1) * 60 - 0.5) * 1000 - young + 1;
+}
 /** How long ago, as a history row reads it: "0 s ago", "42 s ago", "1 min ago". */
 export const agoOf = ms => { const a = ago(ms); return a === "now" ? "0 s ago" : `${a} ago`; };
 
@@ -42,26 +48,61 @@ const kindsList = n => HIST_KINDS.filter(k => n[k] > 0).map(k => ({ k, n: n[k] }
 // Each file entry of PIC by path (made once a take, only when something moves).
 const indexOf = pic => { const m = new Map(); for (const l of [pic?.files, pic?.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); return m; };
 
+// One kind done once (most of a build's files), shared by every row that has it.
+const ONCE = Object.freeze({ read: Object.freeze([Object.freeze({ k: "read", n: 1 })]), write: Object.freeze([Object.freeze({ k: "write", n: 1 })]), new: Object.freeze([Object.freeze({ k: "new", n: 1 })]) });
 /** Process PR's files at moment WHEN (ms): those it touched in the LIFE ms before (its row life), each {path, kinds
- * [{k, n}], at, sens}, alerts first, then the newest first; at most HIST_PATHS ({files, more}). BYPATH: indexOf(pic). */
+ * [{k, n}], at, sens}, alerts first, then the newest first; at most HIST_PATHS ({files, more}). BYPATH: indexOf(pic).
+ * (A build's 3,600 files at a hover: one pass, no arrays per file, and the order by a native sort of numbers (each key
+ * the file's place in the order and its index): Herdr's engine calls a sort's comparator slowly.) */
 export function filesAt(pr, byPath, when, life) {
-  const out = [];
-  for (const f of Array.isArray(pr?.files) ? pr.files : []) {
-    const path = Array.isArray(f) ? f[0] : null;
+  const list = Array.isArray(pr?.files) ? pr.files : [], from = Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity;
+  // (First its order alone, from each file's own time in the process's list (the engine's: its last touch of it), alerts
+  // first: no objects yet; then the HIST_PATHS first in that order made whole.)
+  const pick = [], es = [], ats = [];
+  let top = -Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i], path = Array.isArray(f) ? f[0] : null;
     if (typeof path !== "string" || !path) continue;
-    const e = byPath.get(path), mine = (Array.isArray(e?.who) ? e.who : []).filter(w => Array.isArray(w) && w[0] === pr.id);
-    let at = Number.isFinite(f[2]) ? f[2] : -Infinity;
-    for (const w of mine) if (Number.isFinite(w[3]) && w[3] > at) at = w[3];
-    if (Number.isFinite(when) && Number.isFinite(life) && at > -Infinity && at < when - life) continue;
-    const n = { read: 0, write: 0, new: 0, gone: 0 };
-    for (const w of mine) if (w[1] in n) n[w[1]] += Math.max(1, Number(w[2]) || 0);
-    if (!mine.length) { const k = e?.did in n ? e.did : "read"; n[k] = Math.max(1, Number(f[1]) || 1); }
-    // (Deleted by it: gone, and its own last touch is the file's last.)
-    if (e?.gone && lastOf(e) !== null && at >= lastOf(e)) n.gone = 1;
-    out.push({ path, kinds: kindsList(n), at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) });
+    const at = Number.isFinite(f[2]) ? f[2] : -Infinity;
+    if (at > -Infinity && at < from) continue;
+    pick.push(i); es.push(byPath.get(path)); ats.push(at);
+    if (at > top) top = at;
   }
-  out.sort((a, b) => (Number(b.sens) - Number(a.sens)) || ((b.at ?? -Infinity) - (a.at ?? -Infinity)) || (a.path < b.path ? -1 : 1));
-  return out.length > HIST_PATHS ? { files: out.slice(0, HIST_PATHS), more: out.length - HIST_PATHS } : { files: out, more: 0 };
+  const n = pick.length, keys = new Float64Array(n), SPAN = 1e11, B = 16384, order = new Array(n);
+  if (n <= B) {
+    for (let j = 0; j < n; j++) { const age = ats[j] === -Infinity ? SPAN : Math.min(SPAN, Math.max(0, Math.round(top - ats[j]))); keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j; }
+    keys.sort();
+    for (let j = 0; j < n; j++) order[j] = keys[j] % B;
+  } else {
+    for (let j = 0; j < n; j++) order[j] = j;
+    order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);
+  }
+  const keep = Math.min(n, HIST_PATHS), out = new Array(keep);
+  for (let q = 0; q < keep; q++) {
+    const j = order[q], f = list[pick[j]], path = f[0], e = es[j], who = Array.isArray(e?.who) ? e.who : null;
+    let at = ats[j], r = 0, wr = 0, nw = 0, mine = false;
+    if (who) for (let k = 0; k < who.length; k++) {
+      const w = who[k];
+      if (!Array.isArray(w) || w[0] !== pr.id) continue;
+      mine = true;
+      const c = Math.max(1, Number(w[2]) || 0);
+      if (w[1] === "read") r += c; else if (w[1] === "write") wr += c; else if (w[1] === "new") nw += c;
+      if (Number.isFinite(w[3]) && w[3] > at) at = w[3];
+    }
+    if (!mine) { const c = Math.max(1, Number(f[1]) || 1); if (e?.did === "write") wr = c; else if (e?.did === "new") nw = c; else r = c; }
+    // (Deleted by it: gone, and its own last touch is the file's last. One kind done once: a shared list.)
+    const gone = Boolean(e?.gone && lastOf(e) !== null && at >= lastOf(e));
+    let kinds = !gone && r + wr + nw === 1 ? ONCE[r ? "read" : wr ? "write" : "new"] : null;
+    if (!kinds) {
+      kinds = [];
+      if (r) kinds.push({ k: "read", n: r });
+      if (wr) kinds.push({ k: "write", n: wr });
+      if (nw) kinds.push({ k: "new", n: nw });
+      if (gone) kinds.push({ k: "gone", n: 1 });
+    }
+    out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) };
+  }
+  return { files: out, more: n - keep };
 }
 // A process's words: its name and count, its command line (the hint bar's), when it started.
 const procBits = pr => ({ id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), started: Number.isFinite(pr.started) ? pr.started : null,

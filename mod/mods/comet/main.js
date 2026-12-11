@@ -70,7 +70,7 @@ import { SEE_TINT, tintOf, setTint } from "./look.js";
 import { BURSTS_KEY, BURSTS, burstsOf } from "./bursts.js";
 import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
-import { History, HISTORY, ROW_LIFE, historyOf, rowLifeOf, filesAt, agoOf, procWords, fileWords } from "./history.js";
+import { History, HISTORY, ROW_LIFE, historyOf, rowLifeOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 import { halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
@@ -2345,7 +2345,7 @@ export class Monitor {
     if (this.histTicking || !cx?.timer || this.closed) return;
     const now = this.now(), ages = [...this.histProcs().map(h => now - h.ended), ...this.histFiles().map(h => now - h.last)];
     if (!ages.length) return;
-    const young = Math.min(...ages), ms = young < 59_500 ? 1000 - ((young + 500) % 1000) : 60_000 - ((young + 30_000) % 60_000);
+    const ms = ageTickMs(Math.min(...ages));
     this.histTicking = true;
     cx.timer.after(Math.max(50, ms), cx => {
       this.histTicking = false;
@@ -2394,27 +2394,45 @@ export class Monitor {
     if (h) return { ...h, color: h.color ?? this.histColor(h.id), live: false, hist: true };
     const pr = (this.pic?.procs ?? []).find(p => p.id === ref);
     if (!pr || !this.treeOn()) return null;
-    const idx = new Map();
-    for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") idx.set(e.path, e);
-    const now = this.now(), { files, more } = filesAt(pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
+    // (The picture's files by path, made once a picture.)
+    if (this.histIdx?.pic !== this.pic) { const m = new Map(); for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); this.histIdx = { pic: this.pic, idx: m }; }
+    const idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
     return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files, more };
   }
   // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its
   // files; anything else slides it back (kept drawn while it slides, then gone). A history process whose files aren't on
   // the tree: laid out again with them named (pointed(): held), and again as it's let go (the old H2 hold's unhold).)
   momentNow(cx) {
-    const P = this.pointing?.P, M = P?.kind === "proc" ? this.momentOf(String(P.ref)) : null, was = this.moment;
-    if (M) {
-      const rows = momentRows(M), W = halfWindow(rows, Math.min(MOMENT_ROWS, Math.max(1, rows)) * HALF_STEP - HALF_GAP, was?.M?.id === M.id ? was.W.top : 0);
-      this.moment = { M, W, open: true, at: Date.now() };
-      // (A live process's words in the hint bar now that its moment is out.)
-      if (M.live && this.histOn()) this.showHint(false);
-      if (M.hist && this.L?.rowOf instanceof Map && M.files.slice(0, UNFOLD_MOST).some(f => !this.L.rowOf.has(f.path)) && this.pic) { this.relayout(); this.refresh({ map: true }, cx); }
-    } else if (was?.open) {
-      this.moment = { ...was, open: false, at: Date.now() };
-      cx?.timer?.after(MOMENT_GONE_MS, () => { if (this.moment && !this.moment.open && Date.now() - this.moment.at >= MOMENT_GONE_MS - 1) { this.moment = null; this.momentPart?.set_props({ key: this.pk }); } });
-    } else return;
+    const P = this.pointing?.P, was = this.moment, ask = this.momentAsk = (this.momentAsk ?? 0) + 1;
+    if (P?.kind === "proc") {
+      const ref = String(P.ref), h = this.histLinks().proc(ref);
+      // (A history process's moment is kept: out at once, its files unfolded on the tree a frame later; a live one's
+      // files worked out a frame later, the lights first: each frame's script within its budget with a build's 3,600
+      // files (tests/probes/comet-h2).)
+      if (h) { this.momentShow(this.momentOf(ref), was); cx?.timer?.after(FRAME_MS, cx => { if (ask === this.momentAsk) this.momentUnfold(cx); }); return; }
+      if (cx?.timer) { cx.timer.after(FRAME_MS, () => { if (ask === this.momentAsk && String(this.pointing?.P?.ref) === ref) this.momentShow(this.momentOf(ref), this.moment); }); return; }
+      this.momentShow(this.momentOf(ref), was);
+      return;
+    }
+    if (!was?.open) return;
+    this.moment = { ...was, open: false, at: Date.now() };
+    cx?.timer?.after(MOMENT_GONE_MS, () => { if (this.moment && !this.moment.open && Date.now() - this.moment.at >= MOMENT_GONE_MS - 1) { this.moment = null; this.momentPart?.set_props({ key: this.pk }); } });
     this.momentPart?.set_props({ key: this.pk });
+  }
+  // The moment column out with M (WAS: the one before: its scroll kept for the same process).
+  momentShow(M, was) {
+    if (!M) return;
+    const rows = momentRows(M), W = halfWindow(rows, Math.min(MOMENT_ROWS, Math.max(1, rows)) * HALF_STEP - HALF_GAP, was?.M?.id === M.id ? was.W.top : 0);
+    this.moment = { M, W, open: true, at: Date.now() };
+    this.momentPart?.set_props({ key: this.pk });
+    // (A live process's words in the hint bar now that its moment is out.)
+    if (M.live && this.histOn()) this.showHint(false);
+  }
+  // A history process's files not on the tree: laid out again with them named (pointed(): histUnfold), and again as
+  // it's let go (the old hold's unhold).
+  momentUnfold(cx) {
+    const M = this.moment?.open ? this.moment.M : null;
+    if (M?.hist && this.pic && this.L?.rowOf instanceof Map && M.files.slice(0, UNFOLD_MOST).some(f => !this.L.rowOf.has(f.path))) { this.relayout(); this.refresh({ map: true }, cx); }
   }
   momentWheel(e, cx) {
     cx.stop_propagation();
