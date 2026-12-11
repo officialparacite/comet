@@ -211,4 +211,68 @@ const rowsOf = spec => spec.map(([key, depth, kind = "dir", more = {}]) => ({ id
   assert.ok(!S.waits, "and lets follow go again");
   pass("the scroller: vertical only and clamped; follow scrolls the least amount to show a row two rows inside an edge, at most once every 0.8 s (a later one kept for when it may go), and waits while the owner scrolls until the ↓");
 }
+
+// ---- 7. the monitor in tree mode at three widths: monitor.geo, the Inspectors at its boxes, the strips and their
+// slide-outs, the list instead of the free map (no zoom control, no pinch), the wheel scrolling it with `/` pinned
+const { world, text, op, opv, has } = await import("./harness.mjs");
+const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8")), last = scene[scene.length - 1];
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+{
+  const pic = { ...last, comet: 1, kind: "picture" };
+  const w = await world({ pics: [pic], map: "tree", whole: true, size: [2000, 1100] });
+  const m = w.monitor();
+  await w.frame();
+  noErrors(w);
+  let G = m.geo;
+  assert.equal(G.tier, "wide", "2,000 px: wide");
+  assert.ok(w.byId("list-rows") && !w.byId("map-world"), "the list drawn, not the free map's layer");
+  assert.ok(!w.byId("zoom-fit") && !w.byId("zoom-in"), "no zoom control in tree mode");
+  assert.ok(!has(w.byId("map-scroll"), "on_pinch"), "no pinch zoom");
+  const insp = w.byId("comet-insp"), files = w.byId("comet-files");
+  near(opv(insp, "left"), G.procs.box.x, "the process Inspector at its column");
+  near(opv(insp, "w"), G.procs.box.w, "its column's width");
+  near(opv(files, "left"), G.files.box.x, "the files Inspector at its column");
+  near(opv(files, "w"), G.files.box.w, "27%");
+  assert.ok(!w.byId("list-strip:procs") && !w.byId("list-strip:files"), "wide: no strips");
+  const pin = m.list.pinned(), rb = m.rowBox(pin);
+  near(rb.y, G.tree.y + (G.rowH - G.boxH) / 2, "the root's box at the tree's top");
+  near(rb.x, G.tree.x, "at the tree's depth-0 edge");
+  assert.deepEqual(m.slotOf("procs"), { x: G.procs.box.x + G.procs.box.w, y: G.procs.box.y + G.procs.box.h / 2 }, "the process slot on its column's edge facing the tree");
+  // medium: the files strip, its slide-out on hover, kept by a click until a second click
+  await w.resize(1440, 900);
+  noErrors(w);
+  G = m.geo;
+  assert.equal(G.tier, "medium", "1,440 px: medium");
+  const strip = w.byId("list-strip:files");
+  assert.ok(strip, "the files strip drawn");
+  near(opv(strip, "left"), G.files.strip.x, "at its place");
+  near(opv(w.byId("comet-files"), "w"), 0, "folded: its Inspector has no width");
+  assert.ok((op(w.byId("comet-files"), "spring") ?? [])[1] === "left" || w.byId("comet-files").ops.some(o => o[0] === "spring" && o[1] === "width"), "its place on springs");
+  await w.hover("list-strip:files", true);
+  near(opv(w.byId("comet-files"), "w"), m.geo.files.overlay.w, "hovered: it slides out to its overlay's width");
+  near(opv(w.byId("comet-files"), "left"), m.geo.files.overlay.x, "over the tree, toward it");
+  assert.ok(w.byId("comet-files").ops.some(o => o[0] === "spring" && o[1] === "width" && o[2]?.epsilon === 0.5), "the width glides (epsilon 0.5)");
+  await w.hover("list-strip:files", false);
+  await w.frame(400);
+  near(opv(w.byId("comet-files"), "w"), 0, "left: it slides back");
+  await w.click("list-strip:files");
+  near(opv(w.byId("comet-files"), "w"), m.geo.files.overlay.w, "a click keeps it out");
+  await w.hover("list-strip:files", false);
+  await w.frame(400);
+  near(opv(w.byId("comet-files"), "w"), m.geo.files.overlay.w, "still out after leaving");
+  await w.click("list-strip:files");
+  await w.hover("list-strip:files", false);
+  await w.frame(400);
+  near(opv(w.byId("comet-files"), "w"), 0, "a second click lets it slide back");
+  // narrow: both strips, one dot per live process
+  await w.resize(800, 900);
+  noErrors(w);
+  G = m.geo;
+  assert.equal(G.tier, "narrow", "800 px: narrow");
+  assert.ok(w.byId("list-strip:procs") && w.byId("list-strip:files"), "two strips");
+  const live = (m.pic.procs ?? []).filter(p => p.running && !p.outside).length;
+  assert.equal(w.ids(x => x.startsWith("strip-dot:")).length, Math.min(live, Math.floor((G.procs.strip.h - 72) / 24)), "one dot per live process");
+  assert.ok(text(w.byId("list-strip:procs")).includes(String(live)), "and their count");
+  pass("the monitor in tree mode: wide draws both Inspectors at their columns (no strips), medium folds the files Inspector into its strip (hover slides it out on springs, leaving slides it back, a click keeps it out until a second click), narrow has two strips with a dot per live process; the list replaces the free map (no zoom control, no pinch), `/` at the tree's top");
+}
 console.log(`l2.mjs: ${passed} sections passed`);
