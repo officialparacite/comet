@@ -81,5 +81,9 @@
  ["B2Y-muts-spaces (section 25) S12 a gone pane's record counts as a view", "nav.js", "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));", "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && paneShows(r) === id && shownNow(r.pane));"],
  ["B2Y63 (13, #58) a pane off screen asks all the same", "main.js", "if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true;", "if (false) { this.nav.away = true;"],
  ["B2Y64 (16, #71) a kept pattern restored as text only, not as the good one", "filter.js", "if (typeof p.find === \"string\") { this.find = p.find; if (pattern(p.find).ok) this.good = p.find; }", "if (typeof p.find === \"string\") { this.find = p.find; }"],
- ["B2Y65 (17, #73) a long first pass's ticks 5 ms apart", "filter.js", "export const GO_ON_MS = 50;", "export const GO_ON_MS = 5;"]
+ ["B2Y65 (17, #73) a long first pass's ticks 5 ms apart", "filter.js", "export const GO_ON_MS = 50;", "export const GO_ON_MS = 5;"],
+ ["B2Y66 (30, #55) a newline drawn as it is", "words.js", "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u001f\\u007f]/g,", "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u0009\\u000b-\\u001f\\u007f]/g,"],
+ ["B2Y67 (30, #55) the editor's tab named with the raw name", "main.js", "name: shown(baseName(path)), argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]", "name: baseName(path), argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]"],
+ ["B2Y68 (31, #12) a process row gone with a picture keeps its hover", "main.js", "this.hovers = this.hovers.filter(h => !/^insp-(proc|procfile):/.test(h.el) || ids.has(h.el));", "this.hovers = this.hovers.filter(h => true || ids.has(h.el));"],
+ ["B2Y69 (32, #26) every picture redraws the top bar", "main.js", "else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) this.top.set_props({ key: this.pk });", "else if (what.map && this.top) this.top.set_props({ key: this.pk });"]
 ]

@@ -2780,3 +2780,131 @@ if (run124) {
   noErrors(w);
   pass("(verify #124, on the tree) (U2) a HEAP row let go on a comet pane: the pane follows the window's moves only while RAM's ram.track.drag lasts (120 s at most); over it (anywhere in the pane) an amber outline round its map and \"Let go to track <label> in comet\"; a release over it writes comet.track (another space's: the pane pointed there first, the mark kept), its chip shows; nothing on a release elsewhere, after a move without the button, or once RAM cleared the drag; the keyboard never taken");
 }
+
+// ---- 30. (verify #55) names from outside: file, folder, program and argument names holding an escape code, a newline,
+// ---- a tab, a bell, quotes and spaces draw no control character anywhere (the rows, their hints, the Inspectors, the
+// ---- top bar's path); a double-click gives tab.new the raw path as one argument and a tab name without them. (Round 2:
+// ---- a folder is opened in place, not entered: no path bar change, no strip.) ------------------------------------
+const drawnText = t => t.all.flatMap(n => (n.kidsResolved ?? n.kids ?? []).filter(k => typeof k === "string"));
+const CONTROL = /[\x00-\x1f\x7f]/;
+if (on()) {
+  const N = "a\x1b[31mred\n\"q\" 'x'\tb\x07 c", D = `${N}dir`, F = `${D}/${N}file.rs`, T = `${N}top.txt`, at = FAM.at;
+  const proc = { ...JSON.parse(JSON.stringify(FAM.procs[1])), id: "4800@1", pid: 4800, name: N, argv: [N, `--x=${N}`, "plain arg"], argc: 3,
+    parent: null, agent: null, running: true, ended: null, at: F, trail: [[`src/${N}.rs`, at - 300], [T, at - 200], [F, at - 100]], files: [[F, 2, at - 100]] };
+  const P = { seq: 60, at, space: { ...FAM.space }, files: [
+    { path: D, folder: true, score: 5 },
+    { path: F, did: "write", last: at - 100, score: 3, who: [[proc.id, "write", 2, at - 100]] },
+    { path: `${D}/plain.rs`, did: "read", last: at - 150, score: 1, who: [[proc.id, "read", 1, at - 150]] },
+    { path: "src", folder: true, score: 2 },
+    { path: `src/${N}.rs`, did: "read", last: at - 300, score: 1, who: [[proc.id, "read", 1, at - 300]] },
+    { path: T, did: "new", last: at - 200, score: 1, who: [[proc.id, "new", 1, at - 200]] },
+  ].sort((a, b) => a.path < b.path ? -1 : 1), outside: [{ path: `~/${N}out`, did: "read", last: at - 500, score: 1, who: [[proc.id, "read", 1, at - 500]] }], procs: [proc],
+    alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const w = await tw({ pics: [P], panes: PANES(), focused: FOCUS }), m = w.monitor();
+  const clean = where => { const bad = drawnText(w.tree()).filter(s => CONTROL.test(s)); assert.deepEqual(bad.map(s => JSON.stringify(s)), [], `${where}: no drawn text holds a control character`); };
+  for (const k of [F, `src/${N}.rs`, T]) assert(m.L.row.has(k), `(the row for ${JSON.stringify(k)})`);
+  clean("the tree, the Inspectors, the top bar");
+  assert(drawnText(w.tree()).some(s => s.includes("\u241b[31mred\u240a")), "the escape code and the newline drawn as control pictures");
+  await rowHover(w, `src/${N}.rs`);
+  clean("a row's hint");
+  await leaveList(w);
+  await w.click(`insp-proc:${proc.id}`);
+  assert(m.sel === `circle:${proc.id}`, "the program picked: the Inspector shows it");
+  // (Round 2b: a long command line is cut to fit the Inspector, the full one in the hint bar.)
+  assert(drawnText(w.tree()).some(s => s.startsWith("$ a\u241b[31mred\u240a")), "its command line in the Inspector, as control pictures");
+  clean("the Inspector for the program (its name, its command line)");
+  await w.hover(`insp-proc:${proc.id}`).catch(() => null);
+  clean("the program row's hint");
+  await rowClick(w, F);
+  clean("the Inspector for the file");
+  w.h.ran.length = 0;
+  await S.advance(900);
+  await rowClick(w, F, 2);
+  const tab = w.h.ran.find(x => x.name === "tab.new")?.args;
+  assert(tab, "a double-click opened the file");
+  assert.equal(tab.argv.at(-1), `${FAM.space.folder}/${F}`, "tab.new's argument list ends with the raw path, as one argument");
+  assert.deepEqual(tab.argv.slice(0, 3), ["exec", "sh", "-c"], "(the path is $1 of sh -c, never in the script)");
+  assert(!CONTROL.test(tab.name) && tab.name.includes("file.rs"), `the tab's name without control characters: ${JSON.stringify(tab.name)}`);
+  clean("the message after the double-click");
+  noErrors(w);
+  pass("(verify #55, on the tree) names from outside (an escape code, a newline, a tab, a bell, quotes and spaces in file, folder, program and argument names) draw no control character anywhere: the rows, their hints, the Inspectors; a double-click gives tab.new the raw path as one argument and a tab name without them");
+}
+
+// ---- 31. (verify #12) what's under the pointer, in GPUI's order: a part no longer drawn tells nothing, so the monitor
+// ---- drops it itself (a process row gone with a picture), and the pointer then finds the ⚠ chip; the chip under the
+// ---- pointer keeps its words while drawn; off it, the idle words. (Round 2: the ⚠ chip is the alert count, drawn at 0
+// ---- too, gray; a row under a still pointer as the picture changes: merge-final.mjs 7.) ---------------------------
+if (on()) {
+  const cat = FAM.procs.find(p => p.name === "cat");
+  {
+    const w = await tw({ pics: [FAM], claim: false }), m = w.monitor();
+    await w.moveTo([`insp-proc:${cat.id}`]);
+    assert(hintText(w).startsWith("cat (pid 5120)"), hintText(w));
+    const P = JSON.parse(JSON.stringify(FAM));
+    P.seq += 1;
+    P.procs = P.procs.filter(p => p.id !== cat.id);
+    P.alerts = P.alerts.map(a => ({ ...a, proc: P.procs[0].id }));
+    for (const f of [...P.files, ...P.outside]) f.who = (f.who ?? []).filter(x => x[0] !== cat.id);
+    w.core.push(P);
+    await w.frame();
+    assert(!w.byId(`insp-proc:${cat.id}`) && !m.hovers.some(h => h.el === `insp-proc:${cat.id}`) && !hintText(w).startsWith("cat (pid"), `the row gone from under the pointer: dropped, its words with it (${m.hovers.map(h => h.el)})`);
+    await w.moveTo(["top-kind:alert"]);
+    assert.equal(m.topHover()?.el, "top-kind:alert", `the ⚠ chip found by the pointer (${m.hovers.map(h => h.el)})`);
+    assert(hintText(w).startsWith("1 alert since you last looked"), hintText(w));
+    noErrors(w);
+  }
+  {
+    const w = await tw({ pics: [FAM], claim: false });
+    await w.moveTo(["top-kind:alert"]);
+    assert(hintText(w).startsWith("1 alert since you last looked"));
+    w.core.push({ ...JSON.parse(JSON.stringify(FAM)), seq: FAM.seq + 4 });
+    await w.frame();
+    assert(hintText(w).startsWith("1 alert since you last looked"), `the chip still under the pointer speaks: ${hintNow(w)}`);
+    w.core.push({ ...JSON.parse(JSON.stringify(FAM)), seq: FAM.seq + 5, unseen: 0, alerts: [] });
+    await w.frame();
+    assert(w.byId("top-kind:alert") && hintText(w).startsWith("0 alerts since you last looked"), `nothing unseen: the chip stays (gray at 0), its words say so (${hintText(w)})`);
+    await w.moveTo([]);
+    assert(hintNow(w).includes(IDLE), `off it: the idle words again (${hintNow(w)})`);
+    noErrors(w);
+  }
+  pass("(verify #12, on the tree) what's under the pointer, in GPUI's order: a process row gone with a picture is dropped by the monitor (GPUI tells nothing), its words with it, and the pointer then finds the ⚠ chip; the chip under the pointer keeps its words while drawn, 0 at nothing unseen; off it, the idle words");
+}
+
+// ---- 32. (verify #26) nested views: a hover elsewhere than the tree redraws the hint line alone; a pick the map's parts
+// ---- and the Inspectors; a picture those and the hint line, the top bar only when its counts change; never the whole
+// ---- monitor. (Round 2: a row's hover lights what's linked to it, so it redraws the tree's layers and the Inspectors
+// ---- too: pt.mjs.) The boxes map's render read nothing of Herdr's; the tree's reads shared values (a finding, below). -
+if (on()) {
+  const w = await tw({ pics: [CAT] });
+  await w.frame();
+  const m = w.monitor(), name = v => v.constructor.name;
+  await w.hover("top-gear");
+  assert.deepEqual(w.rendered.map(name), ["HintPart"], "a hover on the top bar: the hint line only");
+  await w.hover("top-gear", false);
+  const MAP = ["CirclesPart", "FilesPart", "LightPart", "LinesPart", "MapPart", "MetersPart", "OverPart", "TailsPart", "WorldPart"];
+  S.call(w.root, "event", cx => m.select("row:src/diff.rs", cx, { reveal: true }));
+  await w.frame();
+  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "InspPart"].sort(), `a pick redraws the map's parts and the Inspectors (${w.rendered.map(name).sort()})`);
+  const counted = JSON.stringify(m.counts());
+  w.core.push({ ...picture("scene-rustc-scan") });
+  await w.frame();
+  const recount = JSON.stringify(m.counts()) !== counted;
+  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart", ...(recount ? ["KindsPart", "TopPart"] : [])].sort(), `a picture redraws the map, the Inspectors and the hint line, the top bar only when its counts changed (${recount}: ${w.rendered.map(name).sort()})`);
+  const again = picture("scene-rustc-scan");
+  w.core.push({ ...again, seq: again.seq + 1 });
+  await w.frame();
+  assert(!w.rendered.map(name).includes("TopPart"), "the same counts again: not the top bar");
+  w.core.push({ ...picture("scene-busiest"), unseen: 3 });
+  await w.frame();
+  assert(w.rendered.map(name).includes("TopPart"), "the top bar when its counts change");
+  assert(!w.rendered.map(name).includes("Comet"), "never the whole monitor");
+  w.h.reads.length = 0;
+  m.relayout(); m.refresh({ map: true }, null);
+  await w.frame();
+  // ((B2-Y finding) The tree's list reads 42 shared values and the window in the map's render (L2's), each a watch that
+  // redraws the map when it changes; the boxes' render read none.)
+  if (known("the map's render reads nothing of Herdr's (the tree's reads shared values and the window there)"))
+    assert.deepEqual(w.h.reads.filter(r => r.phase === "render").map(r => r.name), [], "no Herdr reads in the map's render");
+  noErrors(w);
+  pass("(verify #26, on the tree) nested views: a hover on the top bar redraws the hint line alone, a pick the map's parts and the Inspectors, a picture those and the hint line (the top bar only when its counts change), never the whole monitor");
+}
