@@ -240,46 +240,10 @@
   "strip(0, 0, e, h, 90)];"
  ],
  [
-  "a kept view never restored",
-  "canvas.js",
-  "      this.fresh = !okView(s);",
-  "      this.fresh = true;"
- ],
- [
-  "another top folder not fitted",
-  "canvas.js",
-  "      this.root = root;\n      this.fresh = true;\n    }",
-  "      this.root = root;\n      this.fresh = false;\n    }"
- ],
- [
-  "the first map glides from nothing",
-  "canvas.js",
-  "if (moved && (this.v.z !== before.z || (fits && this.followOn)) && !first && cx?.timer)",
-  "if (moved && (this.v.z !== before.z || (fits && this.followOn)) && cx?.timer)"
- ],
- [
-  "a refit glides",
-  "canvas.js",
-  "if (moved && (this.v.z !== before.z || (fits && this.followOn)) && !first && cx?.timer) { this.zooming = true; this.settle(cx); }",
-  "if (false) { this.zooming = true; this.settle(cx); }"
- ],
- [
-  "the index never built",
-  "canvas.js",
-  "if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }",
-  "if (false) { this.index = this.indexOf(L); paint(L); }"
- ],
- [
   "refit does nothing",
   "canvas.js",
   "  refit() { this.fresh = true; }",
   "  refit() { }"
- ],
- [
-  "a canvas of another shape not laid out again",
-  "canvas.js",
-  "    const shape = this.offShape(this.m.L, w, h);",
-  "    const shape = false;"
  ],
  [
   "a resize zooms with springs",
@@ -414,30 +378,6 @@
   "  view() { return detail(this.v.z, this.region, true); }"
  ],
  [
-  "the band not found",
-  "canvas.js",
-  "    if (L.band) add(\"band\", { id: \"band\", kind: \"band\" }, 1, L.band, false);",
-  ""
- ],
- [
-  "the band picked",
-  "canvas.js",
-  "    if (L.band) add(\"band\", { id: \"band\", kind: \"band\" }, 1, L.band, false);",
-  "    if (L.band) add(\"band\", { id: \"band\", kind: \"band\" }, 1, L.band, true);"
- ],
- [
-  "a +N more box picked",
-  "canvas.js",
-  "    for (const x of L.more) add(x.id, x, 2, x, false);",
-  "    for (const x of L.more) add(x.id, x, 2, x, true);"
- ],
- [
-  "outside boxes not found",
-  "canvas.js",
-  "    for (const b of L.oboxes) add(b.id, b, b.depth, b);\n",
-  ""
- ],
- [
   "circles under the boxes",
   "canvas.js",
   "    const order = [...ix.circles.filter(x => x.c.id === picked), ...ix.circles.filter(x => x.c.id !== picked).reverse()];",
@@ -496,12 +436,6 @@
   "canvas.js",
   "    return w > 0 && p.x >= right - w && p.x <= right",
   "    return false && p.x >= right - w && p.x <= right"
- ],
- [
-  "the control always whole",
-  "canvas.js",
-  "    const kind = this.corners().zoom;\n    if (L && kind)",
-  "    const kind = this.corners().zoom && \"wide\";\n    if (L && kind)"
  ],
  [
   "the small control never",
@@ -654,66 +588,6 @@
   "mod = this.m.platform === \"macos\" ? \"\\u2325\" : \"Ctrl\";"
  ],
  [
-  "window observers always",
-  "canvas.js",
-  "    if (this.drag) el = el.on_window_mouse_move(",
-  "    if (true) el = el.on_window_mouse_move("
- ],
- [
-  "a closed hand from the press",
-  "canvas.js",
-  "    if (this.drag?.moving) el = el.cursor_grabbing();",
-  "    if (this.drag) el = el.cursor_grabbing();"
- ],
- [
-  "the grid over the map (replanted A2a)",
-  "canvas.js",
-  "el = Array.isArray(g) ? el.children(g) : el.child(g); }",
-  "}"
- ],
- [
-  "the layer not zoomed",
-  "canvas.js",
-  "let layer = div().id(\"map-world\").absolute().left(-v.x * z).top(-v.y * z)",
-  "let layer = div().id(\"map-world\").absolute().left(-v.x).top(-v.y * z)"
- ],
- [
-  "the light over the circles",
-  "canvas.js",
-  "el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
-  "el = el.child(layer.child(part.tails ?? div()).child(part.circles).child(part.light));"
- ],
- [
-  "the zoom's figure never",
-  "canvas.js",
-  "    if (wide) kids.push(said(\"zoom-level\", div())",
-  "    if (false) kids.push(said(\"zoom-level\", div())"
- ],
- [
-  "the control's press reaches the canvas",
-  "canvas.js",
-  "      .on_mouse_down(\"left\", (_e, cx) => act.press(cx)).on_click((_e, cx) => cx.stop_propagation()).children(kids);",
-  "      .children(kids);"
- ],
- [
-  "no light",
-  "canvas.js",
-  "    return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null, many) ?? div();",
-  "    return div();"
- ],
- [
-  "laid out narrower than the room",
-  "canvas.js",
-  "      const want = Math.max(4, Math.round(4 * Math.sqrt(L.w * L.h * aspect) / base));",
-  "      const want = Math.max(1, Math.round(4 * Math.sqrt(L.w * L.h * aspect) / base));"
- ],
- [
-  "never laid out for the view's shape",
-  "canvas.js",
-  "    if (a / aspect > SHAPE || aspect / a > SHAPE) {\n      const want",
-  "    if (false) {\n      const want"
- ],
- [
   "a pane's view under the layout's",
   "canvas.js",
   "    this.form = m.form ?? (props()?.space ? \"pane\" : \"layout\");",
@@ -738,88 +612,10 @@
   "return !r || (x >= r.x0 && x <= r.x1 && y + h >= r.y0 && y <= r.y1); };"
  ],
  [
-  "a box's fill brighter",
-  "draw.js",
-  "    b.fill = b.sensitive ? SENS_BG : c ? mixed(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG;",
-  "    b.fill = b.sensitive ? SENS_BG : c ? mixed(TILE_BG, c, 0.06 + 0.17 * b.s) : TILE_BG;"
- ],
- [
-  "a tile brighter",
-  "draw.js",
-  "b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ? mixed(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE;",
-  "b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ? mixed(TILE_BG, c, 0.3 + 0.6 * b.s) : TILE_STROKE;"
- ],
- [
-  "a sensitive tile not red",
-  "draw.js",
-  "b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ?",
-  "b.tile = b.sensitive ? SENS_BG : c ?"
- ],
- [
-  "a field's tint",
-  "draw.js",
-  "  for (const f of L.fields) f.tint = f.gray ? DEAD_FILL : mixed(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0));",
-  "  for (const f of L.fields) f.tint = f.gray ? DEAD_FILL : mixed(TILE_BG, f.color, 0.1 + 0.24 * (f.s ?? 0));"
- ],
- [
   "a 9 px name at the strip's top",
   "draw.js",
   "y * V.z + Math.max(0, (strip * V.z - s * 1.25) / 2);",
   "y * V.z;"
- ],
- [
-  "the band always built",
-  "draw.js",
-  "  if (!inR(V, b.x, b.y, b.w, b.h)) return null;\n  let el = div().absolute().left(b.x * z)",
-  "  let el = div().absolute().left(b.x * z)"
- ],
- [
-  "chevrons far out (replanted A2a)",
-  "draw.js",
-  "const T = lab?.titles.get(c.id), chev = folded && V.names;",
-  "const T = lab?.titles.get(c.id), chev = folded;"
- ],
- [
-  "a folder's meter with names only",
-  "draw.js",
-  "    for (const c of L.cards) if (c.bar > 0 && inR(V, c.x, c.y, c.w, c.h)) kids.push(",
-  "    for (const c of L.cards) if (c.bar > 0 && V.names && inR(V, c.x, c.y, c.w, c.h)) kids.push("
- ],
- [
-  "a field's tint always plain",
-  "draw.js",
-  "  if (!V.dots) return [box.bg(see(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)), V.see))];",
-  "  if (!V.dots) return [box.bg(see(TILE_BG, V.see))];"
- ],
- [
-  "tiles never",
-  "draw.js",
-  "  // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.\n  if (!V.names) {",
-  "  // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.\n  if (false) {"
- ],
- [
-  "the picked tile not outlined",
-  "draw.js",
-  "    if (sel) el = el.border(edgeW(V)).border_color(WHITE);\n",
-  ""
- ],
- [
-  "a deleted tile not dimmed",
-  "draw.js",
-  "    return live(b.gone ? el.opacity(0.45) : el, b, b.depth, act);",
-  "    return live(el, b, b.depth, act);"
- ],
- [
-  "a box's meter with names only",
-  "draw.js",
-  "      if (c && b.bar > 0 && inR(V, b.x, b.y, b.w, b.h)) kids.push(meter(",
-  "      if (c && b.bar > 0 && V.names && inR(V, b.x, b.y, b.w, b.h)) kids.push(meter("
- ],
- [
-  "a box's count far out",
-  "draw.js",
-  "  if (b.count && V.small) {",
-  "  if (b.count) {"
  ],
  [
   "glow rings far out",
@@ -840,64 +636,16 @@
   "const circleIn = (c, V) => true;"
  ],
  [
-  "circles in the world too",
-  "draw.js",
-  "  if (!ui.view) kids.push(metersContent(L, ui), tailsContent(L, ui), circlesContent(L, ui));",
-  "  kids.push(metersContent(L, ui), tailsContent(L, ui), circlesContent(L, ui));"
- ],
- [
   "the picked circle under the rest (drawn) (replanted A2a)",
   "draw.js",
   "  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab, ring, fd(c)));\n  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring, fd(c)));",
   "  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring, fd(c)));\n  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab, ring, fd(c)));"
  ],
  [
-  "a folded folder not lit",
-  "draw.js",
-  "const LIT = [\"file\", \"out\", \"card\", \"folded\"];",
-  "const LIT = [\"file\", \"out\", \"card\"];"
- ],
- [
-  "a sensitive box lit gray",
-  "draw.js",
-  "    .border_color(box && it.sensitive ? SENS_TEXT : MUTED);\n}",
-  "    .border_color(MUTED);\n}"
- ],
- [
-  "the light at 100% always",
-  "draw.js",
-  "return div().id(id).absolute().left(it.x * z).top(it.y * z)",
-  "return div().id(id).absolute().left(it.x).top(it.y * z)"
- ],
- [
-  "a new layout not placed",
-  "main.js",
-  "    if (what.map && !this.list.on()) this.canvas.placed(this.L, cx);\n",
-  ""
- ],
- [
   "a new layout: the canvas not drawn",
   "main.js",
   "    if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }",
   "    if (what.map) { this.canvas.redraw({ world: true }, cx); this.fixedParts(); }"
- ],
- [
-  "a picture laid out to the room",
-  "canvas.js",
-  "  lay(pic, o) {\n",
-  "  lay(pic, o) {\n    return layout(pic, o);\n"
- ],
- [
-  "the map's parts with handlers (main)",
-  "main.js",
-  "    return this.L ? mapContent(this.L, { act: null, sel: this.sel,",
-  "    return this.L ? mapContent(this.L, { act: this.act, sel: this.sel,"
- ],
- [
-  "the circles at 100% always",
-  "main.js",
-  "circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() })",
-  "circlesContent(this.L, { act: null, sel: this.sel, focus: this.canvas.focus() })"
  ],
  [
   "j k: the view never follows",

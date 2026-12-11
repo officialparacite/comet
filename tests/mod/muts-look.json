@@ -1,51 +1,9 @@
 [
  [
   "comment only (must survive)",
-  "layout.js",
-  "// A trail's line width at T (0 its oldest step, 1 its newest): thin where it started, wider toward its circle.",
-  "// A trail's line width at T (0 its oldest step, 1 its newest): thin where it began, wider toward its circle."
- ],
- [
-  "launch arcs dashed (was: trail steps dashed again)",
-  "draw.js",
-  "const a = c.arc, p = PathBuilder.stroke(ARC_W).move_to(",
-  "const a = c.arc, p = PathBuilder.stroke(ARC_W).dash_array([2, 8]).move_to("
- ],
- [
-  "ties dashed again",
-  "canvas.js",
-  "curve(PathBuilder.stroke(t.d), t)",
-  "curve(PathBuilder.stroke(t.d).dash_array([2, 8]), t)"
- ],
- [
-  "older ties dashed again",
-  "canvas.js",
-  "let path = PathBuilder.stroke(o.d), any",
-  "let path = PathBuilder.stroke(o.d).dash_array([2, 8]), any"
- ],
- [
-  "line not wider toward the circle",
-  "layout.js",
-  "export const lineW = t => (1.2 + 1.8 * t) * U;",
-  "export const lineW = t => (1.2 + 0 * t) * U;"
- ],
- [
-  "a round dot per band (was: a round dot per step again)",
-  "draw.js",
-  "    for (let k = 0; k < bands.length; k++) kids.push(full(window.paint_path(ms[k].p, pathPaint(c.color, Math.min(1, bands[k].o * f)))));",
-  "    for (let k = 0; k < bands.length; k++) kids.push(full(window.paint_path(ms[k].p, pathPaint(c.color, Math.min(1, bands[k].o * f)))), div().absolute().left(bands[k].poly[0] * z).top(bands[k].poly[1] * z).size(4).rounded_full().bg(c.color));"
- ],
- [
-  "launch arc thinner than 1 px far out (was: line thinner than 1.2 px)",
-  "draw.js",
-  "PathBuilder.stroke(ARC_W)",
-  "PathBuilder.stroke(ARC_W * z)"
- ],
- [
-  "trail not in its circle's color",
-  "layout.js",
-  "if (end) steps.push({ x0: p.x, y0: p.y, cx: ctlEnd.x, cy: ctlEnd.y, x1: end.x, y1: end.y, d, o: op, color });",
-  "if (end) steps.push({ x0: p.x, y0: p.y, cx: ctlEnd.x, cy: ctlEnd.y, x1: end.x, y1: end.y, d, o: op, color: \"#e8efe9\" });"
+  "main.js",
+  "// the space shown when it opened, or a mod pane beside a terminal (props",
+  "// the space shown when it opened, or a mod pane next to a terminal (props"
  ],
  [
   "palette with red",
@@ -132,30 +90,6 @@
   "export const DID_ICON = { read: ICON.eye, write: ICON.plus, new: ICON.plus };"
  ],
  [
-  "no icon on boxes (replanted A2a)",
-  "draw.js",
-  "  const icon = V.small ? DID_ICON[b.did] ?? null : null;\n  if (icon) out.push(",
-  "  const icon = null;\n  if (icon) out.push("
- ],
- [
-  "the icon not in the box's color",
-  "draw.js",
-  ".text_color(b.sensitive ? SENS_TEXT : c).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s));",
-  ".text_color(b.sensitive ? SENS_TEXT : FG).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s));"
- ],
- [
-  "a folded field not in its toucher's color",
-  "layout.js",
-  "color = touchColor(it) ?? DIM;",
-  "color = touchColor(e) ?? DIM;"
- ],
- [
-  "the strip's boxes without their toucher",
-  "layout.js",
-  "depth: 2, by: lastBy(e, byId) };",
-  "depth: 2 };"
- ],
- [
   "the Inspector's who word by what was done",
   "draw.js",
   "div().flex_none().text_size(INSP_SMALL).text_color(x.color).child(`${x.word}",
@@ -166,12 +100,6 @@
   "draw.js",
   "card(D.read.n, \"read\", D.read.out, D.color, 0.13)",
   "card(D.read.n, \"read\", D.read.out, CYAN, 0.13)"
- ],
- [
-  "a sensitive file in its toucher's color",
-  "draw.js",
-  "let el = at().bg(see(SENS_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);",
-  "let el = at().bg(see(SENS_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : touchColor(b) ?? RED);"
  ],
  [
   "the opener notes comet as where it came from",

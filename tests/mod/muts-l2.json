@@ -49,5 +49,5 @@
  ["L2-47 a count kept from boxes mode hides comets in tree mode", "filter.js", "    const count = this.m.treeOn?.() ? null : this.count;\n", "    const count = this.count;\n"],
  ["L2-48 / always fully alive", "list.js", "ui.fade ?? null, lifeOf(R, ui.life ?? null));", "ui.fade ?? null, { level: 1, ms: 0, dying: null });"],
  ["L2-49 the tree's ways without the scroll", "main.js", "[\"click\", \"a folder row: open or close it\"], [\"scroll or drag\", \"up and down\"], [\"hover\", \"a row: its full name\"]", "[\"click\", \"a folder row: open or close it\"], [\"hover\", \"a row: its full name\"]"],
- ["L2-50 the strip's way at wide too, the clicks first below wide", "main.js", "  ? (tier && tier !== \"wide\"\n", "  ? (tier && tier === \"wide\"\n"]
+ ["L2-50 the strip's way at wide too, the clicks first below wide", "main.js", "  ...(tier && tier !== \"wide\"\n", "  ...(tier && tier === \"wide\"\n"]
 ]

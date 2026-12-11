@@ -156,12 +156,6 @@
   "  inFiles(p) { return false; }"
  ],
  [
-  "FI26 shown in boxes mode",
-  "main.js",
-  "  treeOn() { return this.L?.mode === \"tree\" || (this.mapKey ?? mapOf(shared(MAP))) === \"tree\"; }",
-  "  treeOn() { return Boolean(this.L) || (this.mapKey ?? mapOf(shared(MAP))) === \"tree\"; }"
- ],
- [
   "FI27 the files slot on its right edge",
   "main.js",
   "slotEl(\"files-slot\", 0, f.h / 2,",

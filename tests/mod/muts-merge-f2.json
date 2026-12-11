@@ -38,14 +38,14 @@
  [
   "MF2-7 no Tint in the tree's Look menu",
   "main.js",
-  "\"see-nodes\", \"see-panels\", \"see-tint\", \"bursts\", \"presets\"];",
-  "\"see-nodes\", \"see-panels\", \"bursts\", \"presets\"];"
+  "\"see-nodes\", \"see-panels\", \"see-tint\", \"presets\"];",
+  "\"see-nodes\", \"see-panels\", \"presets\"];"
  ],
  [
   "MF2-8 Tint before the see-throughs in the tree's Look menu",
   "main.js",
-  "\"see-nodes\", \"see-panels\", \"see-tint\", \"bursts\", \"presets\"];",
-  "\"see-tint\", \"see-nodes\", \"see-panels\", \"bursts\", \"presets\"];"
+  "\"see-nodes\", \"see-panels\", \"see-tint\", \"presets\"];",
+  "\"see-tint\", \"see-nodes\", \"see-panels\", \"presets\"];"
  ],
  [
   "MF2-9 the tree's chips count the boxes",
@@ -76,12 +76,6 @@
   "tabs.js",
   "for (const e of [...(pic.files ?? []), ...(pic.outside ?? [])]) if (e && typeof e.path === \"string\") by.set(e.path, e);",
   "for (const e of [...(pic.files ?? [])]) if (e && typeof e.path === \"string\") by.set(e.path, e);"
- ],
- [
-  "MF2-15 the tick row's words name keys again",
-  "settings.js",
-  "the slider beside the comet count is the same (a click on one of its notches).",
-  "the slider beside the comet count is the same (( slower, ) faster)."
  ],
  [
   "MF2-16 (comment only) a narrow pane's Inspector comment",

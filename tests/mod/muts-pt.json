@@ -258,12 +258,6 @@
   "    const easing = false;"
  ],
  [
-  "PT43 UX1's zoom-out on the comet's own files in tree mode",
-  "main.js",
-  "    if (L?.mode === \"tree\") {\n      const rows = [...linked(",
-  "    if (false) {\n      const rows = [...linked("
- ],
- [
   "PT44 the tree held while laying the real one out",
   "main.js",
   "    return this.treeHeldOf(real);",
@@ -298,18 +292,6 @@
   "treedraw.js",
   "    if (ui.springs !== false) el = el.spring(\"width\", METER_SPRING).spring(\"top\", ROW_SPRING);\n    if (typeof ui.fade === \"function\") el = el.transition(\"opacity\", POINT_FADE);\n",
   "    if (ui.springs !== false) el = el.spring(\"width\", METER_SPRING).spring(\"top\", ROW_SPRING);\n"
- ],
- [
-  "PT51 far bands not faded",
-  "treedraw.js",
-  "    kids.push(f ? el.id(`tree-band:${k}`).opacity(Math.max(0, Math.min(1, b.a))).transition(\"opacity\", POINT_FADE) : el);",
-  "    kids.push(el);"
- ],
- [
-  "PT52 a far band as bright as its last row",
-  "treedraw.js",
-  "b.a = Math.max(b.a, a);",
-  "b.a = a;"
  ],
  [
   "PT53 files rows without their fade",

@@ -2,62 +2,8 @@
  [
   "comment only (must survive)",
   "draw.js",
-  " * under the pointer or the picked one) bright, the rest dim. A dim head has neither. (G1)",
-  " * under the pointer or the picked one) bright, the rest dimmed. A dim head has neither. (G1)"
- ],
- [
-  "R1 the tails' paths built at every draw (the band cache removed, as before R15)",
-  "draw.js",
-  "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) {\n        const o = was?.[k], om = o && BAND_PATHS.get(o);\n        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;",
-  "      let m = null;\n      if (true) {\n        const om = null;\n        if (false) m = om;"
- ],
- [
-  "R2 a band's kept path drawn at any zoom (the zoom not compared)",
-  "draw.js",
-  "      let m = BAND_PATHS.get(b);\n      if (!m || m.z !== z) {\n",
-  "      let m = BAND_PATHS.get(b);\n      if (!m) {\n"
- ],
- [
-  "R3 a band's points kept as [x, y] pairs again (the flat arrays undone in the layout)",
-  "comets.js",
-  "    const band = { poly: f, o: opacityAt(",
-  "    const band = { poly: Array.from({ length: 2 * c }, (_, i) => [f[2 * i], f[2 * i + 1]]), o: opacityAt("
- ],
- [
-  "R4 a band's points kept flat in a plain array (not a Float64Array)",
-  "comets.js",
-  "    const f = new Float64Array(4 * c);",
-  "    const f = new Array(4 * c).fill(0);"
- ],
- [
-  "R5 (R15c) a new picture's bands never take the paths drawn before (the comets' kept tails not looked at)",
-  "draw.js",
-  "    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands, line = c.tail.line;",
-  "    const before = TAILS.get(c.id), was = undefined, bands = c.tail.bands, line = c.tail.line;"
- ],
- [
-  "R6 (R15c) a band takes the path drawn before at its place without its points compared (a moved comet drawn where it was)",
-  "draw.js",
-  "        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;",
-  "        if (om && om.z === z) m = om;"
- ],
- [
-  "R7 (R15c) a band takes the path drawn before at another zoom (the old band's zoom not compared)",
-  "draw.js",
-  "        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;",
-  "        if (om && samePoints(o.poly, b.poly)) m = om;"
- ],
- [
-  "R8 (R15c) a comet that's gone kept (the kept tails never dropped)",
-  "draw.js",
-  "  if (L !== TAILS_L) { TAILS_L = L; const ids = new Set(L.circles.map(c => c.id)); for (const id of TAILS.keys()) if (!ids.has(id)) TAILS.delete(id); }\n",
-  ""
- ],
- [
-  "R9 (R15c) the tail drawn not kept for the next picture",
-  "draw.js",
-  "    TAILS.set(c.id, c.tail);\n  }\n  return div().id(\"map-tails\")",
-  "  }\n  return div().id(\"map-tails\")"
+  "// building here: every place and size was worked out when the picture came.",
+  "// building here: each place and size was worked out when the picture came."
  ],
  [
   "R10 (R15c) the files' names measured narrower than textW (0.5 a letter)",

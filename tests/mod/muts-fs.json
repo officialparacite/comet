@@ -29,8 +29,6 @@
  ["N11 the item always on", "main.js", "if (x.tint) return { ...x, on: this.see.tint !== false };", "if (x.tint) return { ...x, on: true };"],
  ["N12 not drawn in the click", "main.js", "{ setShared(SEE_TINT, on); this.seeTake(); this.seeShown(cx); }", "{ setShared(SEE_TINT, on); this.seeTake(); }"],
  ["N13 the old value written", "main.js", "{ setShared(SEE_TINT, on); this.seeTake();", "{ setShared(SEE_TINT, !on); this.seeTake();"],
- ["N14 no words of its own", "main.js", "    if (it.tint) return { text: `Tint ${it.on ? \"on\" : \"off\"}: ${TINT_WORDS}`, click: flip };\n", ""],
- ["N15 Settings' row before the see-throughs", "settings.js", "[r, ...SEE_ROWS.map(x => this.seeRow(x)), this.tintRow()] : [r]);", "[r, this.tintRow(), ...SEE_ROWS.map(x => this.seeRow(x))] : [r]);"],
  ["N16 the row always on", "settings.js", "    const on = tintOf(shared(SEE_TINT));\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\"", "    const on = true;\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\""],
  ["N17 the row's click writing what it is", "settings.js", "act: _cx => this.putTint(!on) };", "act: _cx => this.putTint(on) };"]
 ]

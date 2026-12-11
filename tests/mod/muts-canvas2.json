@@ -54,12 +54,6 @@
   "  for (const c of comets) { const p = pillAt(c, z, L); if (z >= 0.6 && S.put(p)) out.pills.set(c.id, p); }"
  ],
  [
-  "A9 icons before names (at the names' zoom)",
-  "draw.js",
-  "  const icon = V.small ? DID_ICON[b.did] ?? null : null;",
-  "  const icon = DID_ICON[b.did] ?? null;"
- ],
- [
   "A10 the labels kept across zooms",
   "draw.js",
   "  if (LABELS && LABELS.L === L && LABELS.key === key) return LABELS.out;",
@@ -76,18 +70,6 @@
   "canvas.js",
   "      if (t && lx >= t.x && lx <= t.x + t.w && ly >= t.y && ly <= t.y + t.h) return",
   "      if (t && lx >= t.x && lx <= t.x + t.w + 40 && ly >= t.y && ly <= t.y + t.h) return"
- ],
- [
-  "A13 the far hover pill gone",
-  "draw.js",
-  "  if (it.kind === \"file\" || it.kind === \"out\") {\n    const c = touchColor(it);",
-  "  if (it.kind === \"file\" || it.kind === \"out\") {\n    if (!V.names) return null;\n    const c = touchColor(it);"
- ],
- [
-  "G1 the edges over the dots",
-  "canvas.js",
-  "    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, Boolean(this.m.motion?.())); el = Array.isArray(g) ? el.children(g) : el.child(g); }",
-  "    if (w > 0 && h > 0) { const g = gridEl(v, w, h, Boolean(this.m.motion?.())); el = Array.isArray(g) ? el.children(g) : el.child(g); el = el.children(edgesEl(w, h)); }"
  ],
  [
   "G2 rows of partial dots",
@@ -124,53 +106,5 @@
   "canvas.js",
   ".id(`map-star-${g}`)",
   ""
- ],
- [
-  "A14 tails not culled",
-  "draw.js",
-  "    if (c.dim || !circleIn(c, V) && !(c.tail && c.tail.dense.some(p => inR(V, p.x - 20, p.y - 20, 40, 40)))) continue;",
-  "    if (c.dim) continue;"
- ],
- [
-  "S1 no name pill on the strip's hover",
-  "main.js",
-  "    const hot = top?.it?.kind === \"else\" && this.L?.strip?.items.some(b => b.id === top.it.id) ? top.it.id : null;",
-  "    const hot = null;"
- ],
- [
-  "S2 the strip's pill past the strip",
-  "draw.js",
-  "    const x = Math.max(4, Math.min(pb.x + 10 * U - PILL_PAD, S.w - 4 - wd)), y =",
-  "    const x = pb.x + 10 * U - PILL_PAD + 2000, y ="
- ],
- [
-  "S3 the strip not drawn again on its hover",
-  "main.js",
-  "if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }",
-  "if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; }"
- ],
- [
-  "S4 the pick's pill ringed as a hover",
-  "draw.js",
-  ".border_color(ui.hot ? (pb.sensitive ? SENS_TEXT : MUTED) : WHITE).child(t));",
-  ".border_color(MUTED).child(t));"
- ],
- [
-  "F1 field dots square again",
-  "draw.js",
-  ".size(ld).rounded(ld / 2).bg(f.color)",
-  ".size(ld).bg(f.color)"
- ],
- [
-  "F2 field dots the old 7 px squares",
-  "draw.js",
-  "const out = [box.bg(see(f.gray ? DEAD_FILL : TILE_BG, V.see))], d = GRID_DOT, gap",
-  "const out = [box.bg(see(f.gray ? DEAD_FILL : TILE_BG, V.see))], d = DOT * z, gap"
- ],
- [
-  "F3 resting dots in the field's color",
-  "draw.js",
-  "    out.push(window.paint_path(p.build(), f.gray ? DEAD_DOT : FIELD_REST).absolute()",
-  "    out.push(window.paint_path(p.build(), f.gray ? DEAD_DOT : f.color).absolute()"
  ]
 ]

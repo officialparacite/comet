@@ -68,14 +68,14 @@
  [
   "X11 a preset's Try switches written after a failure",
   "settings.js",
-  "      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); }",
-  "      { tries(); this.putFade(p.fade); this.putSees(p); }"
+  "      if (!failed) { tries(); this.putSees(p); }",
+  "      { tries(); this.putSees(p); }"
  ],
  [
   "X12 a preset's Try switches written before its commands",
   "settings.js",
-  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }",
-  "    tries();\n    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; this.putFade(p.fade); this.putSees(p); return; }"
+  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putSees(p); return; }",
+  "    tries();\n    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; this.putSees(p); return; }"
  ],
  [
   "X13 an old problem kept into a batch",
@@ -200,14 +200,14 @@
  [
   "X33 a pill's hint raw",
   "settings.js",
-  ".on_hover(this.said(id, `${shown(p.name)}: ${aboutOf(p, map)}",
-  ".on_hover(this.said(id, `${p.name}: ${aboutOf(p, map)}"
+  ".on_hover(this.said(id, `${shown(p.name)}: ${aboutOf(p)}",
+  ".on_hover(this.said(id, `${p.name}: ${aboutOf(p)}"
  ],
  [
   "X34 the preset's line raw",
   "settings.js",
-  ".child(now ? `${shown(now.name)}: ${aboutOf(now, map)}.` :",
-  ".child(now ? `${now.name}: ${aboutOf(now, map)}.` :"
+  ".child(now ? `${shown(now.name)}: ${aboutOf(now)}.` :",
+  ".child(now ? `${now.name}: ${aboutOf(now)}.` :"
  ],
  [
   "X35 Deleted raw",
@@ -224,13 +224,13 @@
  [
   "X37 a Try-only pick keeps a preset's old words (review 3)",
   "settings.js",
-  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }",
-  "    if (!cmds.length) { tries(); this.putFade(p.fade); this.putSees(p); return; }"
+  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putSees(p); return; }",
+  "    if (!cmds.length) { tries(); this.putSees(p); return; }"
  ],
  [
   "X38 a Try-only pick clears comet-core's own problem too (merge 4)",
   "settings.js",
-  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }",
-  "    if (!cmds.length) { this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }"
+  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putSees(p); return; }",
+  "    if (!cmds.length) { this.problem = null; tries(); this.putSees(p); return; }"
  ]
 ]

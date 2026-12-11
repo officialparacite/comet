@@ -2,8 +2,8 @@
  [
   "FXJ0 a comment (must survive; round 2: re-aimed, its first one's comment went with the travel)",
   "main.js",
-  "// ((FXJ) Travelling comets and bursts: travel.js keeps each comet's places in order, the flow draws them.)",
-  "// ((FXJ) Travelling comets and bursts: travel.js keeps each comet's places in their order, the flow draws them.)"
+  "// the space shown when it opened, or a mod pane beside a terminal (props",
+  "// the space shown when it opened, or a mod pane next to a terminal (props"
  ],
  [
   "FXJ31 the call at once waits",

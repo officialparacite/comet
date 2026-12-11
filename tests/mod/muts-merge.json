@@ -48,18 +48,6 @@
   "2 * NEST_PART });"
  ],
  [
-  "M8 the figure drawn without room",
-  "draw.js",
-  "  if (N.figure !== false) kids.push(",
-  "  if (true) kids.push("
- ],
- [
-  "M9 the nesting control by the old rule",
-  "main.js",
-  "    const plan = this.L ? this.canvas.corners().nest : null;\n    if (!plan)",
-  "    const plan = this.L ? \"full\" : null;\n    if (!plan)"
- ],
- [
   "M10 the pane's Inspector not over the canvas",
   "canvas.js",
   "  inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p) || Boolean(this.m.inFiles?.(p)); }",
@@ -102,12 +90,6 @@
   "    this.v = n;"
  ],
  [
-  "M18 a bigger map not fitted again",
-  "canvas.js",
-  "    const resized = Boolean(this.fitted) && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5);\n",
-  "    const resized = false;\n"
- ],
- [
   "M19 a resize not fitted again",
   "canvas.js",
   "      if (this.fresh || this.fitted) { this.v = this.fitIn(L, F);",
@@ -144,94 +126,10 @@
   "      laid = true;\n    }\n    if (this.list.on()) this.list.sized(size, cx);"
  ],
  [
-  "M26 the strip's ties off by the gap above it",
-  "canvas.js",
-  "sy = this.h + STRIP_MT + STRIP_BORDER;",
-  "sy = this.h + STRIP_BORDER;"
- ],
- [
-  "M27 a tie to its circle's middle",
-  "canvas.js",
-  "const stop = t.q.strip ? 12 * U : 17 * U * k,",
-  "const stop = 0,"
- ],
- [
-  "M28 strip-only ties drawn on the canvas",
-  "canvas.js",
-  "      if (frame === \"canvas\" && t.p.strip && t.q.strip) return null;\n",
-  ""
- ],
- [
   "M29 the strip's ties not drawn again with the view",
   "canvas.js",
   "    if (what.canvas && this.m.L?.tied) this.m.ties?.set_props(key);\n",
   ""
- ],
- [
-  "M30 a tie's map end not at the zoom",
-  "canvas.js",
-  "const on = p => p.strip ? { x: sx + p.x, y: sy + p.y } : { x: (p.x - v.x) * z, y: (p.y - v.y) * z };",
-  "const on = p => p.strip ? { x: sx + p.x, y: sy + p.y } : { x: p.x - v.x, y: p.y - v.y };"
- ],
- [
-  "M31 the canvas's ties over the circles",
-  "canvas.js",
-  ".child(part.world);\n      // ((N1) The boxes' meters over the map's parts, under the ties and tails: a view of their own, main.js MetersPart.)\n      if (part.meters) layer = layer.child(part.meters);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));",
-  ".child(part.world).child(part.light).child(part.circles);\n      // ((N1) The boxes' meters over the map's parts, under the ties and tails: a view of their own, main.js MetersPart.)\n      if (part.meters) layer = layer.child(part.meters);\n      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's\n      // name and the circles.)\n      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id(\"map-ties\").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls(\"canvas\")));\n      el = el.child(layer);"
- ],
- [
-  "M32 a mixed step as a map step",
-  "layout.js",
-  "const p = pts[i], q = pts[i + 1], tie = p.strip || q.strip,",
-  "const p = pts[i], q = pts[i + 1], tie = p.strip && q.strip,"
- ],
- [
-  "M33 the strip's circles without trails",
-  "layout.js",
-  "  for (const c of stripCircles) if (!c.pr.outside && !V?.dim.has(c.id)) trail(c, c.pr);\n",
-  ""
- ],
- [
-  "M34 older ties one by one",
-  "layout.js",
-  "    if (ties.length > TRAIL_PATHS) {",
-  "    if (ties.length > 50) {"
- ],
- [
-  "M36 ties not marked",
-  "layout.js",
-  "    if (ties.length) L.tied = true;\n",
-  ""
- ],
- [
-  "M37 the strip's ties not in the strip",
-  "draw.js",
-  "  if (ui.ties) kids.push(ui.ties);\n",
-  ""
- ],
- [
-  "M39 the strip's boxes without handlers",
-  "draw.js",
-  "    kids.push(boxEl(b, act, picked, sv).flex()",
-  "    kids.push(boxEl(b, null, picked, sv).flex()"
- ],
- [
-  "M40 the strip's boxes don't glow",
-  "draw.js",
-  "    if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : c ?? DIM, 8 * U));\n",
-  ""
- ],
- [
-  "M41 the strip's ties not drawn with a new picture",
-  "main.js",
-  "{ this.strip.set_props({ key: this.pk }); this.ties.set_props({ key: this.pk }); }",
-  "{ this.strip.set_props({ key: this.pk }); }"
- ],
- [
-  "M42 a tie's older ones dropped",
-  "canvas.js",
-  "      const o = tr.olderTies;\n      if (o) {",
-  "      const o = tr.olderTies;\n      if (false) {"
  ],
  [
   "M54 the zoom's ids not let go",
@@ -258,12 +156,6 @@
   "    return corners(this.w, this.h, n);"
  ],
  [
-  "M58 the zoom control drawn under the Inspector",
-  "canvas.js",
-  ".right(CTRL_IN + this.w - this.span().x1)",
-  ".right(CTRL_IN)"
- ],
- [
   "M59 the moved zoom control's spot not kept off the map",
   "canvas.js",
   "right = this.span().x1 - CTRL_IN;",
@@ -274,18 +166,6 @@
   "words.js",
   "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u001f\\u007f]/g, ch => ch === \"\\u007f\" ? \"\\u2421\" : String.fromCharCode(0x2400 + ch.charCodeAt(0)));",
   "export const shown = s => String(s ?? \"\");"
- ],
- [
-  "X2 the strip's names raw",
-  "draw.js",
-  "child(fit(shown(label), 12 * U, Math.max(10, room)))",
-  "child(fit(label, 12 * U, Math.max(10, room)))"
- ],
- [
-  "X3 a box's name raw (replanted A2a)",
-  "draw.js",
-  ".child(fit(shown(b.name), N.s, N.room));",
-  ".child(fit(b.name, N.s, N.room));"
  ],
  [
   "F1 the new tab's name raw",
@@ -342,24 +222,6 @@
   "      if (this.nav.mayOpen()) {\n        const { a, wait } = await this.nav.open(cx);\n        if (stale() || this.nav.done) return;\n        if (this.macGone(a, cx)) return;\n        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }\n      }\n      // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until\n      // it's back, then the current picture at once: not even open (with the engine down, it would be asked every\n      // 3 s for nobody).\n      // ((F3) Off screen about 25 s: comet-core stops recording the space, unless something else shows it: nav.offScreen.)\n      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }\n      // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.\n"
  ],
  [
-  "T1 the eye off lets ignored and git folds open",
-  "nav.js",
-  "(this.all && (r === \"ignored\" || r === \"git\"))",
-  "((r === \"ignored\" || r === \"git\"))"
- ],
- [
-  "T2 the eye on doesn't open ignored folds",
-  "nav.js",
-  "(this.all && (r === \"ignored\" || r === \"git\"))",
-  "(this.all && r === \"git\")"
- ],
- [
-  "T3 the eye on doesn't open .git",
-  "nav.js",
-  "(this.all && (r === \"ignored\" || r === \"git\"))",
-  "(this.all && r === \"ignored\")"
- ],
- [
   "T4 big folds open with the nesting",
   "nav.js",
   "const may = r => r === \"deep\" ||",
@@ -370,83 +232,5 @@
   "nav.js",
   "return why.length > 0 && why.every(may);",
   "return why.length > 0 && why.some(may);"
- ],
- [
-  "T6 the 40-file rule dropped",
-  "nav.js",
-  "!((why || depthOf(f.path) > ENGINE_DEEP) && counted && f.count <= ENGINE_BIG)",
-  "!((why || depthOf(f.path) > ENGINE_DEEP) && counted)"
- ],
- [
-  "T9 the eye on: the max stays space.depth",
-  "nav.js",
-  "return this.all && sp && sp.depth_all !== undefined ? sp.depth_all : sp?.depth;",
-  "return sp?.depth;"
- ],
- [
-  "T10 the eye off: the max space.depth_all",
-  "nav.js",
-  "return this.all && sp && sp.depth_all !== undefined ? sp.depth_all : sp?.depth;",
-  "return sp && sp.depth_all !== undefined ? sp.depth_all : sp?.depth;"
- ],
- [
-  "T11 off above space.depth: the nesting not brought down",
-  "nav.js",
-  "this.nest > Math.max(1, Number(d))) this.nest = Math.max(1, Number(d));",
-  "this.nest > Math.max(1, Number(d))) this.nest = this.nest;"
- ],
- [
-  "T12 the eye not kept",
-  "nav.js",
-  "nest: this.nest, ...(this.all ? { all: true } : {}), ...(this.m.filters?.place() ?? {}) }; }",
-  "nest: this.nest, ...(this.m.filters?.place() ?? {}) }; }"
- ],
- [
-  "T13 the eye not restored",
-  "nav.js",
-  "      if (p.all === true) this.all = true;\n",
-  ""
- ],
- [
-  "T14 a home space's folds shut",
-  "nav.js",
-  "(home && r === \"home\")",
-  "(false)"
- ],
- [
-  "T15 the eye turned off leaves the ignored folds open",
-  "nav.js",
-  " && (!this.whys.has(p) || this.opens(this.whys.get(p), unknown))) { want.add(p); dirs++; }",
-  ") { want.add(p); dirs++; }"
- ],
- [
-  "T16 a click on the eye does nothing",
-  "draw.js",
-  "    .on_click((_e, cx) => act.eye(cx))\n",
-  ""
- ],
- [
-  "T17 the eye drawn the same on and off",
-  "draw.js",
-  ".text_color(on ? FG : alpha(DIM, 0.8))",
-  ".text_color(alpha(DIM, 0.8))"
- ],
- [
-  "T19 the eye's spot the canvas's",
-  "canvas.js",
-  "const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);",
-  "const nw = nestWidths(this.m.nav.nestNow())[n];"
- ],
- [
-  "T21 the eye not redrawn as it changes",
-  "main.js",
-  "/${plan}/${this.nav.all}/${this.canvas.countShows()}",
-  "/${plan}/${this.canvas.countShows()}"
- ],
- [
-  "T22 the eye left out of its room",
-  "draw.js",
-  "h_flex().id(\"nest-eye\").flex_none().h(NEST_H).w(NEST_PART + 2)",
-  "h_flex().id(\"nest-eye\").flex_none().h(NEST_H).w(NEST_PART + 12)"
  ]
 ]

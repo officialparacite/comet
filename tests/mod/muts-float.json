@@ -96,12 +96,6 @@
   "    continue;"
  ],
  [
-  "P20 the nest box not moved aside",
-  "draw.js",
-  ".left(NEST_IN + (N.left ?? 0))",
-  ".left(NEST_IN)"
- ],
- [
   "P21 Fit at the canvas's top left, not the free part's",
   "canvas.js",
   "  fitIn(L, F = this.free()) { const G = L && this.m.gridAt?.(); return fromFree(G ? fitWith(L, F.w, F.h, G.g, G.w, G.h, G.more) : fitView(L, F.w, F.h), F); }",

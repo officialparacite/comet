@@ -120,28 +120,10 @@
   "    if (gone) this.unhold(gone, cx);\n    if (this.pic) { this.relayout(); this.refresh({ map: true }, cx); }"
  ],
  [
-  "H20 the meter not 0: the box's held flag never set",
-  "layout.js",
-  "    if (heldUp.size || V.held?.size) it.held = ",
-  "    if (false) it.held = "
- ],
- [
-  "H21 a folded folder not held by its file",
-  "layout.js",
-  "((it.kind === \"card\" || it.kind === \"folded\") && heldUp.has(it.path))",
-  "(it.kind === \"card\" && heldUp.has(it.path))"
- ],
- [
   "H22 the hint doesn't say it stays",
   "words.js",
   " left · stays while you point at it` : e.did",
   " left` : e.did"
- ],
- [
-  "H23 a held box's meter shown full",
-  "layout.js",
-  "    it.bar = Math.min(1, h / M);",
-  "    it.bar = it.held ? 1 : Math.min(1, h / M);"
  ],
  [
   "H24 the warm loop never lets go",

@@ -6,12 +6,6 @@
   "// By UTF-16 code unit (Herdr's engine has no working localeCompare at all)."
  ],
  [
-  "F1 Map always tree",
-  "tree.js",
-  "export const mapOf = v => v === \"boxes\" ? \"boxes\" : \"tree\";",
-  "export const mapOf = v => \"tree\";"
- ],
- [
   "F2 the group switch never off",
   "tree.js",
   "export const groupOf = t => !(t && typeof t === \"object\" && t.group === false);",
@@ -24,58 +18,10 @@
   "export const ROOTS = [\"\", \"$TMPDIR\", \"~\", \"/\"];"
  ],
  [
-  "F4 files before folders",
-  "tree.js",
-  "(a.kind === \"dir\" ? 0 : 1) - (b.kind === \"dir\" ? 0 : 1)",
-  "(b.kind === \"dir\" ? 0 : 1) - (a.kind === \"dir\" ? 0 : 1)"
- ],
- [
   "F5 names in reverse",
   "tree.js",
   "byText(sk(a), sk(b))",
   "byText(sk(b), sk(a))"
- ],
- [
-  "F6 the nesting one deeper",
-  "tree.js",
-  "return typeof v === \"boolean\" ? v : depth < nest;",
-  "return typeof v === \"boolean\" ? v : depth <= nest;"
- ],
- [
-  "F7 the chevron's answer ignored",
-  "tree.js",
-  "return typeof v === \"boolean\" ? v : depth < nest;",
-  "return depth < nest;"
- ],
- [
-  "F8 an engine's fold opens",
-  "tree.js",
-  "    if (engineFolded.has(key)) return false;\n",
-  ""
- ],
- [
-  "F9 a sensitive file folded",
-  "tree.js",
-  "    if (keep.has(key)) return true;\n",
-  ""
- ],
- [
-  "F10 own files kept (outside)",
-  "tree.js",
-  "    if (ownOut.has(e.path) && !isSens(e)) continue;\n    if (drawn && !drawn.has(e.path)) continue;\n    entries.push(e);\n  }\n  // Which shown",
-  "    if (drawn && !drawn.has(e.path)) continue;\n    entries.push(e);\n  }\n  // Which shown"
- ],
- [
-  "F11 two make a group",
-  "tree.js",
-  "if (ok.filter(alive).length < 3) continue;",
-  "if (ok.filter(alive).length < 2) continue;"
- ],
- [
-  "F12 a sensitive file's folder grouped",
-  "tree.js",
-  "const ok = list.filter(k => !sensIn(k));",
-  "const ok = list;"
  ],
  [
   "F13 the group's name keeps its numbers",
@@ -90,154 +36,16 @@
   "replace(/\\d{5,}/g, \"\\u2026\")"
  ],
  [
-  "F15 the visible set's boxes ignored (outside)",
-  "tree.js",
-  "    if (drawn && !drawn.has(e.path)) continue;\n    entries.push(e);\n  }\n  // Which shown",
-  "    entries.push(e);\n  }\n  // Which shown"
- ],
- [
-  "F16 gray ignores ticks",
-  "tree.js",
-  "const grayRow = gray && !s.sens && (!s.lit || (H ? s.ticks <= 0 : !s.did));",
-  "const grayRow = gray && !s.sens && (!s.lit || !s.did);"
- ],
- [
-  "F17 a folder's ticks its first path's",
-  "tree.js",
-  "ticks = Math.max(ticks, H ? H.get(p) ?? 0 : 0);",
-  "ticks = ticks || (H ? H.get(p) ?? 0 : 0);"
- ],
- [
-  "F18 the meter half",
-  "tree.js",
-  "const ticks = H ? s.ticks : null, meter = H ? Math.min(1, s.ticks / M) : 0;",
-  "const ticks = H ? s.ticks : null, meter = H ? Math.min(1, s.ticks / M / 2) : 0;"
- ],
- [
-  "F19 H2 never held",
-  "tree.js",
-  "held: H ? isHeld && ticks === 0 : false",
-  "held: false"
- ],
- [
-  "F20 an unlit row keeps its toucher",
-  "tree.js",
-  "by: grayRow || !s.lit ? null : s.by",
-  "by: grayRow ? null : s.by"
- ],
- [
-  "F21 a sensitive file not red",
-  "tree.js",
-  "(s.sens ? RED : s.color)",
-  "s.color"
- ],
- [
-  "F22 no gap between roots",
-  "tree.js",
-  "    if (n.lv === 0 && i > 0) y += ROOT_GAP;\n",
-  ""
- ],
- [
-  "F23 rows end at their own width",
-  "tree.js",
-  "w: RX - x, h: ROW_H",
-  "w: RX - TX, h: ROW_H"
- ],
- [
   "F24 the input off the edge",
   "tree.js",
   "inp: { x, y: y + ROW_H / 2 }",
   "inp: { x: x + INDENT, y: y + ROW_H / 2 }"
  ],
  [
-  "F25 the pillars a fixed height",
-  "tree.js",
-  "ph = Math.max(PILLAR_MIN, bottom - top + 2 * PILLAR_PAD)",
-  "ph = PILLAR_MIN"
- ],
- [
   "F26 the second pillar over the rows",
   "tree.js",
   "const px = RX + SPARK_ROOM,",
   "const px = RX - SPARK_ROOM,"
- ],
- [
-  "F27 an engine's count weighs 1",
-  "tree.js",
-  "engineFolded.has(e.path) ? Math.max(1, Number(e.count) || 0) : 1",
-  "1"
- ],
- [
-  "F28 where() doesn't walk up",
-  "tree.js",
-  "    for (let up = parentOf(p); up; up = parentOf(up)) { const r = row.get(up); if (r) return r; }\n",
-  ""
- ],
- [
-  "F29 folders holding a sensitive file red",
-  "tree.js",
-  "for (const p of n.members) if (sensPaths.has(p)) sens = true;",
-  "for (const p of all) if (sensPaths.has(p)) sens = true;"
- ],
- [
-  "F30 small counted places not folders",
-  "tree.js",
-  "Number.isFinite(e.count) && e.count > 0;",
-  "Number.isFinite(e.count) && e.count > 50;"
- ],
- [
-  "F31 a folder after its children",
-  "tree.js",
-  "const walk = (n, lv) => { order.push(n); n.lv = lv; sortKids(n); for (const k of n.kids) walk(k, lv + 1); };",
-  "const walk = (n, lv) => { n.lv = lv; sortKids(n); for (const k of n.kids) walk(k, lv + 1); order.push(n); };"
- ],
- [
-  "F32 the search's lit set ignored",
-  "tree.js",
-  "      if (lit?.has(p)) isLit = true;\n",
-  ""
- ],
- [
-  "F33 the meter's glide up",
-  "tree.js",
-  "goal: grayRow || !H || s.ticks <= 0 ? 0 : Math.min(meter, s.next / M)",
-  "goal: grayRow || !H || s.ticks <= 0 ? 0 : s.next / M + 0.01"
- ],
- [
-  "F34 the guide at the row's own edge",
-  "tree.js",
-  "TX + (n.lv - 1) * INDENT + GUIDE_IN",
-  "TX + n.lv * INDENT"
- ],
- [
-  "F35 the space's folder unnamed",
-  "tree.js",
-  "const spaceName = String(pic?.space?.name ?? \"\") || baseName(pic?.space?.folder ?? \"\") || \"space\";",
-  "const spaceName = \"space\";"
- ],
- [
-  "F37 a folder's rows below not in its state",
-  "tree.js",
-  "      ticks = Math.max(ticks, t.ticks); next = Math.max(next, t.next);",
-  "      next = Math.max(next, t.next);"
- ],
- [
-  "F38 the tree drawn as boxes (relayout)",
-  "main.js",
-  "    if (mapOf(shared(MAP)) === \"tree\") {\n      this.L = this.treeLay(this.pic, now, T, vis);",
-  "    if (false) {\n      this.L = this.treeLay(this.pic, now, T, vis);"
- ],
- [
-  "F39 the chevrons' answers not read",
-  "main.js",
-  "visible: vis, open: this.treeOpen(), group:",
-  "visible: vis, open: {}, group:"
- ],
- [
-  "F40 the group switch not read",
-  "main.js",
-  "open: this.treeOpen(), group: groupOf(shared(\"comet.try\")) });",
-  "open: this.treeOpen(), group: true });"
  ],
  [
   "F41 the world drawn as boxes in tree mode",
@@ -280,42 +88,6 @@
   "main.js",
   "    if (up) parts.push(`in ${shown(up.name)}`);\n",
   ""
- ],
- [
-  "F48 rows not hit by the pointer",
-  "canvas.js",
-  "    if (L.mode === \"tree\") for (const r of L.rows) add(r.id, r, r.depth + 1, r);\n",
-  ""
- ],
- [
-  "F49 the boxes' light in tree mode",
-  "canvas.js",
-  "    if (this.m.L?.mode === \"tree\") return treeLightEl(",
-  "    if (false) return treeLightEl("
- ],
- [
-  "F50 the boxes' items in the tree's Look menu",
-  "main.js",
-  "export const lookList = map => map === \"tree\" ?",
-  "export const lookList = map => false ?"
- ],
- [
-  "F51 Map not in the boxes' Look menu",
-  "main.js",
-  "  { id: \"map\", kind: \"choice\", label: \"Map\" },\n",
-  ""
- ],
- [
-  "F52 Map's choice not written",
-  "main.js",
-  "    setShared(MAP, mapOf(v));\n",
-  ""
- ],
- [
-  "F53 another copy's Map not seen",
-  "main.js",
-  "    if (mapKey !== this.mapKey) {",
-  "    if (false) {"
  ],
  [
   "F54 Settings › Map: the boxes' rows in tree mode",

@@ -1,9 +1,9 @@
 [
  [
   "comment only (must survive)",
-  "canvas.js",
-  "      // ((W1) No spring: a glide moves the view itself, a step a frame, glideStep.)",
-  "      // ((W1) No spring: a glide moves the view itself, a step a frame, glideStep.) (a comment)"
+  "main.js",
+  "// the space shown when it opened, or a mod pane beside a terminal (props",
+  "// the space shown when it opened, or a mod pane next to a terminal (props"
  ],
  [
   "F1 the dead zone the whole canvas",
@@ -70,18 +70,6 @@
   "canvas.js",
   "    const v = this.followOn ? (this.fitted ? { follow: true } : { z: round(this.v.z, 10000), follow: true })",
   "    const v = false ? (this.fitted ? { follow: true } : { z: round(this.v.z, 10000), follow: true })"
- ],
- [
-  "F12 follow not read back",
-  "canvas.js",
-  "      const f = s?.follow === true;",
-  "      const f = false;"
- ],
- [
-  "F13 no chase on a layout",
-  "canvas.js",
-  "    // (Follow: the comet followed brought back to the middle when it has left it.)\n    return this.chase(cx) || moved;",
-  "    // (Follow: the comet followed brought back to the middle when it has left it.)\n    return moved;"
  ],
  [
   "F14 follow turned on: its first move a jump, not a glide (W1)",

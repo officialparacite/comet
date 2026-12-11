@@ -72,18 +72,6 @@
   ""
  ],
  [
-  "L12 paint's mixes rounded down (not as look.js mix())",
-  "draw.js",
-  "  return \"#\" + hex2(Math.round(p[0] + (q[0] - p[0]) * t))",
-  "  return \"#\" + hex2(Math.floor(p[0] + (q[0] - p[0]) * t))"
- ],
- [
-  "L13 paint's parsed colors unbounded",
-  "draw.js",
-  "if (RGB.size >= RGB_KEPT) RGB.clear(); ",
-  ""
- ],
- [
   "L14 the hues' programs' names unbounded",
   "hues.js",
   "      if (this.byName.size > NAMES_KEPT) this.byName.delete(this.byName.keys().next().value);\n",

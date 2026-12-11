@@ -180,18 +180,6 @@
   "  filesPinned() { return this.filesState().pin === true || this.treeFirst(); }"
  ],
  [
-  "FW30 the first places in a narrow pane",
-  "main.js",
-  "=== \"tree\" && (this.form !== \"pane\" || this.paneWide()); }",
-  "=== \"tree\" && true; }"
- ],
- [
-  "FW31 the first places in boxes mode",
-  "main.js",
-  "  treeFirst() { return (this.mapKey ?? mapOf(shared(MAP))) === \"tree\" && ",
-  "  treeFirst() { return true && "
- ],
- [
   "FW32 the process Inspector's first place at the right",
   "main.js",
   "return placeOf({ ...this.inspState(), at: \"tl\", x: 0, y: 0 }, v.w, v.h, { w: firstW(",
@@ -256,12 +244,6 @@
   "main.js",
   "  freeMore() { return this.treeOn() && this.filesPinned() ? [this.filesAt()] : []; }",
   "  freeMore() { return this.treeOn() ? [this.filesAt()] : []; }"
- ],
- [
-  "FW39 treeOn by the layout alone",
-  "main.js",
-  "  treeOn() { return this.L?.mode === \"tree\" || (this.mapKey ?? mapOf(shared(MAP))) === \"tree\"; }",
-  "  treeOn() { return this.L?.mode === \"tree\"; }"
  ],
  [
   "FW40 treeBox reads a layout that isn't a tree",

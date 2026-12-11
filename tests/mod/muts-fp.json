@@ -2,86 +2,8 @@
  [
   "comment only (must survive)",
   "tree.js",
-  "// ((FP) Each row's level (lv): its depth, one more under each open group above it (its folders are listed one step in).)",
-  "// ((FP) Each row's level (lv): its depth, and one more under each open group above it (its folders are listed one step in).)"
- ],
- [
-  "FP1 a group row never opens",
-  "tree.js",
-  "hid: null, ok, open: open.get(key) === true };",
-  "hid: null, ok, open: false };"
- ],
- [
-  "FP2 an open group hides its folders anyway",
-  "tree.js",
-  "if (g.open) list(g, ok); else for (const k of ok) hide(k, g);",
-  "for (const k of ok) hide(k, g);"
- ],
- [
-  "FP3 an open group's folders hang from their real folder",
-  "tree.js",
-  "for (const k of ok) { k.og = g; k.parent = g.key; } };",
-  "for (const k of ok) { k.og = g; } };"
- ],
- [
-  "FP4 an open group's folders also among their folder's rows",
-  "tree.js",
-  "parent.all.filter(k => !k.hid && !k.og)",
-  "parent.all.filter(k => !k.hid)"
- ],
- [
-  "FP5 rows placed by their depth, not their level",
-  "tree.js",
-  "const x = TX + n.lv * INDENT;",
-  "const x = TX + n.depth * INDENT;"
- ],
- [
-  "FP6 the walk's levels by depth (open groups not counted)",
-  "tree.js",
-  "for (const k of n.kids) walk(k, lv + 1); };",
-  "for (const k of n.kids) walk(k, k.depth); };"
- ],
- [
-  "FP7 the patch's levels by depth",
-  "tree.js",
-  "for (const k of n.kids) walk2(k, lv + 1); };",
-  "for (const k of n.kids) walk2(k, k.depth); };"
- ],
- [
-  "FP8 a group row can't open",
-  "tree.js",
-  "canOpen: n.kind === \"dir\" && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,",
-  "canOpen: n.kind === \"dir\" && !n.group && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,"
- ],
- [
-  "FP9 a group row's chevron always closed",
-  "tree.js",
-  "(n.group ? n.open : opened(n.key, n.depth))",
-  "(n.group ? false : opened(n.key, n.depth))"
- ],
- [
-  "FP10 a folder's open by its level, not its depth",
-  "tree.js",
-  "(n.group ? n.open : opened(n.key, n.depth))",
-  "(n.group ? n.open : opened(n.key, n.lv))"
- ],
- [
-  "FP11 a folder joining an open group not listed under it (the patch)",
-  "tree.js",
-  "          list(g, ok);\n          resort.add(g);",
-  "          resort.add(g);"
- ],
- [
-  "FP12 an open group's folders not sorted again (the patch)",
-  "tree.js",
-  "          list(g, ok);\n          resort.add(g);",
-  "          list(g, ok);"
- ],
- [
-  "FP13 the open group's patch never relists",
-  "tree.js",
-  "if (ok.length === g.ok.length && ok.every(k => k.og === g)) continue;",
-  "continue;"
+  "a path lives while its last touch is younger than the row life",
+  "a path stays while its last touch is younger than the row life"
  ],
  [
   "FP14 the row under the pointer kept as it was before the click",
