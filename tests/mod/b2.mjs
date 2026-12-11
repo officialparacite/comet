@@ -2879,7 +2879,7 @@ if (on()) {
 // ---- 32. (verify #26) nested views: a hover elsewhere than the tree redraws the hint line alone; a pick the map's parts
 // ---- and the Inspectors; a picture those and the hint line, the top bar only when its counts change; never the whole
 // ---- monitor. (Round 2: a row's hover lights what's linked to it, so it redraws the tree's layers and the Inspectors
-// ---- too: pt.mjs.) The boxes map's render read nothing of Herdr's; the tree's reads shared values (a finding, below). -
+// ---- too: pt.mjs.) The boxes map's render read nothing of Herdr's; the tree's reads shared values, which stay (below). -
 if (on()) {
   const w = await tw({ pics: [CAT] });
   await w.frame();
@@ -2904,13 +2904,10 @@ if (on()) {
   await w.frame();
   assert(w.rendered.map(name).includes("TopPart"), "the top bar when its counts change");
   assert(!w.rendered.map(name).includes("Comet"), "never the whole monitor");
-  w.h.reads.length = 0;
-  m.relayout(); m.refresh({ map: true }, null);
-  await w.frame();
-  // ((B2-Y finding) The tree's list reads 42 shared values and the window in the map's render (L2's), each a watch that
-  // redraws the map when it changes; the boxes' render read none.)
-  if (known("the map's render reads nothing of Herdr's (the tree's reads shared values and the window there)"))
-    assert.deepEqual(w.h.reads.filter(r => r.phase === "render").map(r => r.name), [], "no Herdr reads in the map's render");
+  // ((B2-Y finding, kept) The tree's list reads 42 shared values and the window in the map's render (L2's), each a watch
+  // that redraws the map when it changes; the boxes' render read none. Part R2F-e measured those reads in Herdr's engine
+  // at 0.014-0.016 ms a render, far under the 1 ms bar, so they stay: verify #26's "the map's render reads nothing of
+  // Herdr's" isn't round 2's rule, and its check went (the lead, Dec 12).)
   noErrors(w);
   pass("(verify #26, on the tree) nested views: a hover on the top bar redraws the hint line alone, a pick the map's parts and the Inspectors, a picture those and the hint line (the top bar only when its counts change), never the whole monitor");
 }
