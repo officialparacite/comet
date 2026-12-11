@@ -10,7 +10,8 @@
 // - flowBeams (the Lines part, screen px): the white beams from the process Inspector's slot to the prism's input and
 //   from the second pillar's output to the files Inspector's slot, dim while nothing flows (none without a slot).
 // A path's brightness goes through its paint (draw.js pathPaint: Herdr ignores a path's opacity); built paths are kept.
-// UI.fade(kind, ref) (the pointing part's hook; 1 when absent): kinds "proc" and "cable" (a process id), "row" (a key).
+// UI.fade(kind, ref) (the pointing part's hook; 1 when absent): kinds "proc" and "cable" (a process id), "row" (a key);
+// (FP) what a process sends (its cable, trail, jump, bursts, ripples, sparks) takes its level once.
 // ((FXJ) Travelling comets and bursts, each a function of its own for one process (the pointing part may group a process's
 // elements): trailEls, a flying head's fading trail; jumpEls, a jump's short dashed line; burstEls, a burst's small comets
 // and their dotted trails. Each takes its process's level once, fade("cable", id) (the trail through its cable's: (M3)
@@ -133,11 +134,13 @@ export function flowTails(L, flow, ui) {
   // ((FXJ) The jumps' dashed lines and the bursts' small comets.)
   for (const j of flow.jumps ?? []) kids.push(...jumpEls(j, now, z, fade, L));
   for (const P of flow.plans ?? []) kids.push(...burstEls(P, now, z, fade, L));
-  // Ripples: down the guide from the folder row to the file row, its row flashing as it's hit.
+  // Ripples: down the guide from the folder row to the file row, its row flashing as it's hit. ((FP) At its process's
+  // level once, fade("proc", by), as cables, jumps and bursts: never by its row's too (between faded rows of a faded
+  // process their product showed it at 5%, not 22%).)
   for (const r of flow.ripples) {
     const age = now - r.start, row = rowOf(L, r.key);
     if (age < 0 || age >= RIPPLE_MS || !row) continue;
-    const u = age / RIPPLE_MS, o = fade("row", r.key) * fade("proc", r.by), par = r.from != null ? rowOf(L, r.from) : null;
+    const u = age / RIPPLE_MS, o = fade("proc", r.by), par = r.from != null ? rowOf(L, r.from) : null;
     if (par && Number.isFinite(row.guideX)) {
       const gx = row.guideX, y0 = par.y + par.h, yk = row.inp.y, L1 = Math.max(0, yk - y0), L2 = Math.max(0, row.inp.x - gx), d = u * (L1 + L2);
       const px = d <= L1 ? gx : gx + d - L1, py = d <= L1 ? y0 + d : yk;
@@ -151,12 +154,12 @@ export function flowTails(L, flow, ui) {
     kids.push(div().absolute().left((row.x - 3 * U) * z).top((row.y - 3 * U) * z).w((row.w + 6 * U) * z).h((row.h + 6 * U) * z).rounded(7 * U * z)
       .border(Math.max(1, 3 * U * z)).border_color(alpha(r.color, 0.5 * fl * o)));
   }
-  // Sparks: from the row's output to the second pillar, then lit where they land.
+  // Sparks: from the row's output to the second pillar, then lit where they land ((FP) at their process's level once).
   const P2 = L.pillar;
   if (P2) for (const s of flow.sparks) {
     const age = now - s.start, row = rowOf(L, s.key);
     if (age < 0 || !row?.out) continue;
-    const o = fade("row", s.key) * fade("proc", s.by), y = row.out.y;
+    const o = fade("proc", s.by), y = row.out.y;
     if (age < SPARK_MS) {
       const u = age / SPARK_MS, x0 = row.out.x, sx = x0 + (P2.x + 4 * U - x0) * u;
       if (sx > x0) kids.push(full(window.paint_path(PathBuilder.stroke(SPARK_W).move_to(x0 * z, y * z).line_to(sx * z, y * z).build(), pathPaint(s.color, 0.55 * (1 - u) * o)), L, z));

@@ -242,4 +242,48 @@ if (on()) {
   pass(`TP's patch with a group open: the scene's pictures and 1 s to 10 min on (${JSON.stringify(all)}) and a big space whose open group gains and loses a folder each picture (${JSON.stringify(big2)}): patched layouts equal fresh ones field by field, the surviving rows the same objects; an open or a close laid out afresh`);
 }
 
+// ---- 4. ripples and sparks at their process's level once (fade("proc", by)), as cables, jumps and bursts: a faded
+// ---- process's between faded rows at 22%, not 5% (M3b's question 3); a lit process's on a faded row at full ----------------
+if (on()) {
+  S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: [] });
+  const D = await imp("flowdraw"), FL = await imp("flow");
+  const TX = 300, RX = 900, H = 30, spec = [["", "dir"], ["f0", "dir", ""], ["f0/x", "file", "f0"], ["f1", "dir", ""], ["f1/y", "file", "f1"]];
+  const rows = [], row = new Map();
+  spec.forEach(([key, kind, parent = null], i) => {
+    const depth = parent == null ? 0 : row.get(parent).depth + 1, x = TX + depth * 25, y = 40 + i * 34;
+    const r = { id: `row:${key}`, key, path: key, root: "", depth, kind, name: key || "space", open: kind === "dir", folded: 0, group: 0, members: [key], by: null, did: null, sens: false,
+      ticks: 10, meter: 1, dead: false, parent, x, y, w: RX - x, h: H, inp: { x, y: y + H / 2 }, out: { x: RX, y: y + H / 2 }, guideX: parent == null ? null : TX + (depth - 1) * 25 + 8 };
+    rows.push(r); row.set(key, r);
+  });
+  const h = 40 + spec.length * 34 + 40, NOW = 1796731741000, hue = n => LK.HUES.find(([k]) => k === n)[1], amber = hue("amber"), pink = hue("pink");
+  const L = { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), prism: { x: 40, y: 20, w: 34, h: h - 40, inp: { x: 40, y: h / 2 } },
+    pillar: { x: RX + 80, y: 20, w: 34, h: h - 40, out: { x: RX + 114, y: h / 2 } }, circles: [], w: RX + 114, h, tries: tries(null) };
+  // (Halfway through a ripple down f0's guide to f0/x (cargo's, "a") and one to f1/y (git's, "g"); a spark of each.)
+  const at = NOW - FL.RIPPLE_MS / 2, sat = NOW - FL.SPARK_MS / 2;
+  const flow = { now: NOW, cables: [], joins: [], jumps: [], plans: [], flows: () => false,
+    ripples: [{ key: "f0/x", from: "f0", by: "a", color: amber, start: at }, { key: "f1/y", from: "f1", by: "g", color: pink, start: at }],
+    sparks: [{ key: "f0/x", by: "a", color: amber, start: sat }, { key: "f1/y", by: "g", color: pink, start: sat }] };
+  // (The pointing part's levels: cargo faded, git lit; every row faded.)
+  const fade = (k, r) => k === "proc" || k === "cable" ? (r === "a" ? PT.FADED : 1) : k === "row" ? PT.FADED : 1;
+  const draw = ui => D.flowTails(L, flow, { view: { z: 1 }, now: NOW, ...ui });
+  const lit = draw({}), faded = draw({ fade });
+  // (Each element of COLOR: a path's paint level, a div's bg alpha (its dots) or border alpha (the row's flash).)
+  const alphaOf = c => c ? parseInt(String(c).slice(7, 9) || "ff", 16) / 255 : null;
+  const levels = (el, color) => walk(el).flatMap(n => {
+    if (n.kind === "path") { const p = op(n, "path")?.[3]; return p?.color === color ? [["path", p.o]] : []; }
+    const bg = op(n, "bg")?.[1], bc = op(n, "border_color")?.[1], out = [];
+    // (Round: the ripple's and the spark's dots, not the pillars' spectrum strips.)
+    if (typeof bg === "string" && bg.startsWith(color.slice(0, 7)) && op(n, "rounded_full")) out.push(["dot", alphaOf(bg)]);
+    if (typeof bc === "string" && bc.startsWith(color.slice(0, 7))) out.push(["flash", alphaOf(bc)]);
+    return out;
+  });
+  for (const [who, color, k] of [["cargo (faded)", amber, PT.FADED], ["git (lit)", pink, 1]]) {
+    const a = levels(lit, color), b = levels(faded, color);
+    assert(a.length >= 5 && a.length === b.length, `${who}: its ripple's path, dot and flash and its spark's path and dots drawn (${a.length}, ${b.length})`);
+    a.forEach(([kind, o], i) => assert(b[i][0] === kind && Math.abs(b[i][1] - o * k) <= 0.011,
+      `${who}: its ${kind} at its process's level once (${o.toFixed(3)} -> ${b[i][1].toFixed(3)}; ${k} wanted, ${(k * PT.FADED).toFixed(3)} would be the product with its row's)`));
+  }
+  pass("ripples and sparks at their process's level once (fade(\"proc\", by)): a faded process's between faded rows at 22% of their light (not 5%, the product with the row's), a lit process's on a faded row at full, as cables, jumps and bursts");
+}
+
 console.log(`\n${passed} sections passed`);
