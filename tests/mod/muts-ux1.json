@@ -120,16 +120,10 @@
   ""
  ],
  [
-  "R11 Classic leaves rings on",
-  "settings.js",
-  "\"lines\", \"glow\", \"rings\"], {}, \"tapered\"),",
-  "\"lines\", \"glow\"], {}, \"tapered\"),"
- ],
- [
   "R12 rings not a Try key",
   "comets.js",
-  "\"lines\", \"glow\", \"rings\"];",
-  "\"lines\", \"glow\"];"
+  "\"own\", \"glow\", \"rings\"];",
+  "\"own\", \"glow\"];"
  ],
  [
   "R13 no Rings row in the settings window",
@@ -186,22 +180,10 @@
   "    const r = rectOf(it);"
  ],
  [
-  "S9 no outlines",
-  "draw.js",
-  "for (const p of many ?? []) if (p !== it && litPart(p))",
-  "for (const p of []) if (p !== it && litPart(p))"
- ],
- [
   "S10 the outlines stay after the row",
   "main.js",
   "      this.spread = null;\n      if (p.on) this.canvas.redraw({ light: true }, cx);\n      this.canvas.spreadBack(cx);",
   "      this.spread = null;\n      this.canvas.spreadBack(cx);"
- ],
- [
-  "S11 a picture stops the glide out",
-  "canvas.js",
-  "if (fits || (!this.glide.fly && this.v.z !== this.glide.to.z)) this.stopGlide();",
-  "if (fits || this.v.z !== this.glide.to.z) this.stopGlide();"
  ],
  [
   "S12 the owner's move goes back anyway",

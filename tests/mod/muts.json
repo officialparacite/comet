@@ -1,33 +1,9 @@
 [
  [
   "comment only (must survive)",
-  "layout.js",
-  "// Where everything goes on the map,",
-  "// (planted: a comment only) Where everything goes on the map,"
- ],
- [
-  "files out of name order",
-  "layout.js",
-  "    list.forEach((f, i) => placeFile(",
-  "    [...list].reverse().forEach((f, i) => placeFile("
- ],
- [
-  "a file box a size of its own",
-  "layout.js",
-  "x, y, w: TW, h: TH, entry: f,",
-  "x, y, w: TW + (f.did ? 2 : 0), h: TH, entry: f,"
- ],
- [
-  "the project's own files above its folders",
-  "layout.js",
-  "    const filesAt = y;",
-  "    const filesAt = top;"
- ],
- [
-  "meters against the busiest folder",
-  "layout.js",
-  "bar: share(f.score ?? 0, topFile), gone:",
-  "bar: share(f.score ?? 0, topDir), gone:"
+  "main.js",
+  "// the space shown when it opened, or a mod pane beside a terminal (props",
+  "// the space shown when it opened, or a mod pane next to a terminal (props"
  ],
  [
   "meters not on a log scale",
@@ -36,76 +12,10 @@
   "Math.min(1, score / top)"
  ],
  [
-  "outside boxes against the files",
-  "layout.js",
-  "bar: share(f.score ?? 0, topOut), count:",
-  "bar: share(f.score ?? 0, topFile), count:"
- ],
- [
   "brightness doesn't fade",
   "look.js",
   "REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age) / FADE_MS)",
   "1"
- ],
- [
-  "a deleted file's name not crossed out",
-  "draw.js",
-  "  if (b.gone) t = t.line_through().opacity(0.6);",
-  ""
- ],
- [
-  "a sensitive file not red",
-  "draw.js",
-  "    let el = at().bg(see(SENS_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);",
-  "    let el = at().bg(see(TILE_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : TILE_STROKE);"
- ],
- [
-  "no glow on a sensitive file",
-  "draw.js",
-  "    for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot) kids.push(...glow(b, RED, (b.kind === \"out\" ? 10 : 8) * U, V).slice(0, 1));\n",
-  ""
- ],
- [
-  "the outside band not dashed",
-  "draw.js",
-  ".bg(see(BAND_BG, V.see)).border(line(1.2 * U, V))\n    .border_dashed().border_color(FRAME_STROKE);",
-  ".bg(see(BAND_BG, V.see)).border(line(1.2 * U, V))\n    .border_color(FRAME_STROKE);"
- ],
- [
-  "no hidden-reads count",
-  "draw.js",
-  ".child(div().text_size(12 * U * z).text_color(DIM).child(num(b.hidden)))",
-  ".child(div().text_size(12 * U * z).text_color(DIM).child(\"\"))"
- ],
- [
-  "a folded field's rows each a path (replanted A2a)",
-  "draw.js",
-  "    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);\n    out.push(window.paint_path(p.build(), f.gray ? DEAD_DOT : FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));",
-  "    for (const r of f.runs) out.push(window.paint_path(PathBuilder.stroke(d).dash_array([d, gap]).move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z).build(), f.gray ? DEAD_DOT : FIELD_REST).absolute().left(0).top(0).w(\"100%\").h(\"100%\"));"
- ],
- [
-  "lit cells not drawn",
-  "layout.js",
-  "        if (v > 0) lit.push(",
-  "        if (v > 1) lit.push("
- ],
- [
-  "no count badge on a folded folder",
-  "draw.js",
-  "const badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? \"+\" : \"\"}` : null,",
-  "const badge = null,"
- ],
- [
-  "no › before a folded folder's name",
-  "draw.js",
-  "  if (chev) out.push(svg(ICON.chevron)",
-  "  if (false) out.push(svg(ICON.chevron)"
- ],
- [
-  "a circle not at its last file's corner",
-  "layout.js",
-  ": { x: it.x + it.w - 28 * U, y: it.y + it.h - 26 * U };",
-  ": { x: it.x + it.w - 20 * U, y: it.y + it.h - 26 * U };"
  ],
  [
   "an ended circle not dim",
@@ -276,12 +186,6 @@
   "    this.hovers = on ? [...rest, { it, depth, el }] : [];"
  ],
  [
-  "a hover redraws the map (replanted A2a)",
-  "main.js",
-  "    this.showHint(drop);\n    // (A2a) The strip's box",
-  "    this.showHint(drop);\n    this.map.set_props({ key: this.pk });\n    // (A2a) The strip's box"
- ],
- [
   "a picture always redraws the top bar",
   "main.js",
   "top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== bar,",
@@ -342,46 +246,10 @@
   ""
  ],
  [
-  "a long name not cut (replanted A2a)",
-  "draw.js",
-  ".child(fit(shown(b.name), N.s, N.room));",
-  ".child(shown(b.name));"
- ],
- [
-  "the frame narrower than what's in it",
-  "layout.js",
-  "    const w = depth === 0 ? maxW : Math.min(",
-  "    const w = depth === 0 ? maxW - 80 : Math.min("
- ],
- [
-  "three levels: a folded folder inside unfolded",
-  "layout.js",
-  "    if (depth > 0 && isFolded(n)) return measureFolded(n, maxW);",
-  "    if (depth > 1 && isFolded(n)) return measureFolded(n, maxW);"
- ],
- [
-  "an outsider's trail drawn",
-  "layout.js",
-  "    if (!pr.outside && !c.rest && !c.dim) trail(c, pr);",
-  "    if (!c.rest && !c.dim) trail(c, pr);"
- ],
- [
-  "a tooltip on a box",
-  "draw.js",
-  "  let el = at().bg(see(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG), V.see))",
-  "  let el = at().tooltip(b.path).bg(see(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG), V.see))"
- ],
- [
   "a shown hint not redrawn",
   "main.js",
   "    if (!force && key === this.hintKey) return;",
   "    if (key === this.hintKey) return;"
- ],
- [
-  "1 an ended circle never leaves",
-  "layout.js",
-  "const onMap = pr => pr.running || (pr.ended != null && now - pr.ended < KEEP_MS);",
-  "const onMap = pr => pr.running || pr.ended != null;"
  ],
  [
   "2 comet.kb not set when the settings close",
@@ -486,36 +354,6 @@
   "export const BOX_BUDGET = 2000, OUT_MAX = 60, TRAIL_PATHS = 80;"
  ],
  [
-  "7 every file of the project's own folder drawn",
-  "layout.js",
-  "const list = depth === 0 && n.files.length > BOX_BUDGET ? n.files.slice(0, BOX_BUDGET - 1) : n.files;",
-  "const list = n.files;"
- ],
- [
-  "7 the budget's fold said as plain folded",
-  "main.js",
-  "    if (found?.kind === \"folded\" && this.L?.auto?.has(found.path)) h.text = h.text.replace(\", folded\", \", folded to keep the map quick\");\n",
-  ""
- ],
- [
-  "8 a tag past the map's edge",
-  "comets.js",
-  "    if (bounds && (px < bounds.x0 || py < bounds.y0 || qx > bounds.x1 || qy > bounds.y1)) cost += 1e6;",
-  "    if (false) cost += 1e6;"
- ],
- [
-  "9 an alert's project file not sensitive",
-  "layout.js",
-  "const isSensitive = f => Boolean(f.sensitive) || alerted.has(f.path);",
-  "const isSensitive = f => Boolean(f.sensitive);"
- ],
- [
-  "9 a sensitive project file doesn't glow",
-  "draw.js",
-  "    for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot)",
-  "    for (const list of [oboxes]) for (const b of list) if (b.sensitive && !b.hot)"
- ],
- [
   "9 sensitive said from the engine's mark only",
   "words.js",
   "const alert = it.sensitive || e.sensitive ?",
@@ -556,18 +394,6 @@
   "settings.js",
   "      this.answer = a.answer; this.problem = null;\n",
   "      this.answer = a.answer;\n"
- ],
- [
-  "12 a folder's count without its folded folders",
-  "layout.js",
-  "  for (const d of n.dirs) k += d.entry?.folded ? (d.entry.count ?? 0) : countUnder(d);",
-  "  for (const d of n.dirs) k += d.entry?.folded ? 0 : countUnder(d);"
- ],
- [
-  "12 a folder's count its own files only",
-  "layout.js",
-  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : countUnder(n),",
-  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : n.files.length,"
  ],
  [
   "13 Linux: room for macOS's buttons",
@@ -732,12 +558,6 @@
   "    return \"ram\";"
  ],
  [
-  "U19 the engine's sensitive project file not red",
-  "layout.js",
-  "sensitive: isSensitive(f), depth });",
-  "sensitive: alerted.has(f.path), depth });"
- ],
- [
   "U20 the mark the crossed-out eye",
   "draw.js",
   ".child(svg(ICON.pin).size(icon)",
@@ -748,24 +568,6 @@
   "look.js",
   "export const FOLDER_BUDGET = 200;",
   "export const FOLDER_BUDGET = 6000;"
- ],
- [
-  "U26 the folder budget folds the smallest",
-  "layout.js",
-  "const k = under(d); if (k > most) { most = k; best = d; }",
-  "const k = under(d); if (k > 0 && (!best || k < most)) { most = k; best = d; }"
- ],
- [
-  "U27 the folder budget's fold stays open",
-  "layout.js",
-  "      auto.add(best.path);\n      folded.add(best.path);\n",
-  "      auto.add(best.path);\n"
- ],
- [
-  "U29 a click after the refusal doesn't pick",
-  "nav.js",
-  "    if (engine && this.noUnfold) {\n      m.select(it.id, cx);\n",
-  "    if (engine && this.noUnfold) {\n"
  ],
  [
   "F1 S1 back: Herdr's words read with the old /timed out|timeout/",
@@ -930,76 +732,16 @@
   "      const t = this.problem.code === \"preset\" ? this.problem : this.problem.code === \"timeout!\""
  ],
  [
-  "F28 more not written",
-  "draw.js",
-  "`${num(c.count)}${c.more ? \"+\" : \"\"}` : null, bw",
-  "`${num(c.count)}` : null, bw"
- ],
- [
-  "F29 a count not made drawn as 0",
-  "layout.js",
-  "count: m.folded ? (e.count === null ? null : e.count ?? 0) : countUnder(n)",
-  "count: m.folded ? (e.count ?? 0) : countUnder(n)"
- ],
- [
-  "F30 a null count's badge drawn",
-  "draw.js",
-  "const badge = folded && c.count != null && V.small ?",
-  "const badge = folded && V.small ?"
- ],
- [
-  "F31 a deleted folder not crossed out",
-  "draw.js",
-  "  out.push(c.gone ? name.line_through().opacity(0.6) : name);",
-  "  out.push(name);"
- ],
- [
-  "F32 a folder's gone not carried",
-  "layout.js",
-  "more: m.folded ? Boolean(e.more) : countMore(n), gone: e.gone ?? null,",
-  "more: m.folded ? Boolean(e.more) : countMore(n), gone: null,"
- ],
- [
-  "F34 a deleted folder opened on a click",
-  "nav.js",
-  "    if (it.gone) { m.select(it.id, cx); m.say(`${shown(it.path)}/ was deleted`, cx); return; }\n",
-  ""
- ],
- [
   "F35 deleted said with a time it hasn't",
   "words.js",
   "const deleted = (g, now) => typeof g === \"number\" ? `deleted ${said(now - g)}` : \"deleted\";",
   "const deleted = (g, now) => `deleted ${said(now - g)}`;"
  ],
  [
-  "F36 a folder not counted taken as counted",
-  "layout.js",
-  "? Boolean(d.entry.more) || d.entry.count === null : countMore(d));",
-  "? Boolean(d.entry.more) : countMore(d));"
- ],
- [
-  "F37 the bound not looked for deeper",
-  "layout.js",
-  "|| d.entry.count === null : countMore(d));",
-  "|| d.entry.count === null : false);"
- ],
- [
   "F38 the Inspector's not counted as 0",
   "words.js",
   "[it.count == null ? \"not counted\" : `${num(it.count)}${it.more ? \"+\" : \"\"}`]",
   "[num(it.count ?? 0)]"
- ],
- [
-  "F39 a folder you fold loses the bound",
-  "layout.js",
-  "count: countUnder(n), more: countMore(n), cells: v, mine: true",
-  "count: countUnder(n), more: false, cells: v, mine: true"
- ],
- [
-  "F40 a deleted folder you fold not crossed out",
-  "layout.js",
-  "mine: true, gone: n.entry?.gone ?? null };",
-  "mine: true, gone: null };"
  ],
  [
   "F41 a folder's hint without its bound",
@@ -1012,12 +754,6 @@
   "words.js",
   "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}${left}${gone}`, click };",
   "    return { text: `${path}/ · ${many}${e.did ? ` · ${when}` : \"\"}${times}${left}`, click };"
- ],
- [
-  "F44 the picked circle's tag taken as not drawn (replanted A2a)",
-  "canvas.js",
-  "(sel === `circle:${c.id}` || labelsOf(L, this.view()).pills.has(c.id))",
-  "(labelsOf(L, this.view()).pills.has(c.id))"
  ],
  [
   "F45 the alert count never dropped",
@@ -1042,24 +778,6 @@
   "nav.js",
   "(it?.kind === \"folded\" && Boolean(it.entry?.folded) && !it.entry?.mine)",
   "(it?.kind === \"folded\" && Boolean(it.entry?.folded))"
- ],
- [
-  "U28 an old comet-core's folds still offered to go into",
-  "main.js",
-  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold && byEngine(found))) {",
-  "if (isFolder(found) && !found.gone) {"
- ],
- [
-  "U30 l after the refusal goes in and asks",
-  "nav.js",
-  "    if (engine && this.noUnfold) {",
-  "    if (engine && false) {"
- ],
- [
-  "F33 a deleted folder offered to go into",
-  "main.js",
-  "if (isFolder(found) && !found.gone && !(this.nav.noUnfold",
-  "if (isFolder(found) && !(this.nav.noUnfold"
  ],
  [
   "U22 the box budget at 2,400",

@@ -78,36 +78,6 @@
   "  const H = new Health();"
  ],
  [
-  "T13 a dead box still drawn keeps its old brightness (since GR1: a comet resting on it; the whole space grays it)",
-  "layout.js",
-  "    if (it.did) it.s = REST + (1 - REST) * it.bar;",
-  "    if (it.did && it.bar > 0) it.s = REST + (1 - REST) * it.bar;"
- ],
- [
-  "T14 a folder not by its healthiest box",
-  "layout.js",
-  "up ? best.get(it.path) ?? 0 : 0);",
-  "0);"
- ],
- [
-  "T15 the meter against the start, not the most",
-  "layout.js",
-  "M = V.most > 0 ? V.most : 1,",
-  "M = V.most > 0 ? V.most / 3 : 1,"
- ],
- [
-  "T16 a folder's meter muted again",
-  "draw.js",
-  "c.bar, touchColor(c) ?? MUTED, V));",
-  "c.bar, MUTED, V));"
- ],
- [
-  "T17 the slider fast on the left",
-  "draw.js",
-  "  const order = [...TICK_STEPS].reverse(), at",
-  "  const order = [...TICK_STEPS], at"
- ],
- [
   "T18 ( and ) swapped",
   "filter.js",
   "  slower(cx) { this.moveTick(1, cx); }",
@@ -144,24 +114,6 @@
   " : false ? ` · ${plural(Math.ceil(it.ticks), \"tick\")} left` : \"\";"
  ],
  [
-  "T24 every Ticks row sets the start",
-  "settings.js",
-  "if (i >= 0 && i < steps.length) put(k, steps[i]);",
-  "if (i >= 0 && i < steps.length) put(\"start\", steps[i]);"
- ],
- [
-  "T25 a preset's ticks not set",
-  "settings.js",
-  "if (TICK_KEYS.some(k => want[k] !== had[k])) setShared(TICKS, want);",
-  ""
- ],
- [
-  "T26 the ticks not compared: a preset lit on other ticks (sameIn's: tree mode's presets, same() not asked there)",
-  "settings.js",
-  "  if (!(TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]) && deadOf(p.dead)",
-  "  if (!(deadOf(p.dead)"
- ],
- [
   "T27 comet.ticks off its steps taken as it is",
   "view.js",
   "tick_s: o.tick_s === null || TICK_STEPS.includes(o.tick_s) ? o.tick_s : TICK_DEFAULTS.tick_s };",
@@ -174,12 +126,6 @@
   "export const lifeFits = (w, plan, nest) => countFits(w, plan, nest);"
  ],
  [
-  "T29 a notch picks the first step",
-  "draw.js",
-  "      .on_click((_e, cx) => act.lifeStep(s, cx))",
-  "      .on_click((_e, cx) => act.lifeStep(order[0], cx))"
- ],
- [
   "T30 own files get no ticks (a comet on one: no meter)",
   "view.js",
   "  for (const e of boxes) {\n    const held = alertPaths.has(e.path), h = H.level(e.path, now, T.tick_s, held);",
@@ -190,11 +136,5 @@
   "view.js",
   "st.h = fed(left, n, T); st.at = t;",
   "st.h = Math.min(mostOf(T), left + T.feed * n); st.at = t;"
- ],
- [
-  "T32 the presets row's ticks words left out",
-  "settings.js",
-  "  if (t.tick_s !== TICK_DEFAULTS.tick_s) d.push(",
-  "  if (false) d.push("
  ]
 ]

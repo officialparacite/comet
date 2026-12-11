@@ -96,12 +96,6 @@
   ""
  ],
  [
-  "F21 a row's place not outlined",
-  "canvas.js",
-  "    const hot = this.hot?.item ?? this.m.placeHot?.() ?? null;",
-  "    const hot = this.hot?.item ?? null;"
- ],
- [
   "F22 a comet-list row's current file has no hover",
   "draw.js",
   ".on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: \"place\", path: p.path, pid: p.id }, 3, on, cx))",
@@ -178,12 +172,6 @@
   "main.js",
   "  showsSpace(id) { return this.nav.want() === id || this.nav.othersShow(id); }",
   "  showsSpace(id) { return true; }"
- ],
- [
-  "F35 a NaN brightness in the touch order's key",
-  "layout.js",
-  "Number.isFinite(s) ? s : 0",
-  "s ?? 0"
  ],
  [
   "F36 a drag whose pane went off screen never ends",

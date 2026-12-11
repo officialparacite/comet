@@ -125,7 +125,7 @@ if (on()) {
     for (const { e, t } of drawn) { const [a, z] = t.split("\u2026"); assert(t === e.name || (z !== undefined && e.name.startsWith(a) && e.name.endsWith(z)), `${e.name}: cut in the middle (${t})`); }
     noErrors(w2); }
   // The whole space shown (dead files are on the tree too): only the live ones are the list's entries.
-  { const LS = await import(modFile("list")), w3 = await world({ pics: [livePic()], map: "tree", whole: true, pin: false, first: true, size: [1800, 1400] }), m3 = w3.monitor();
+  { const LS = await import(modFile("list")), w3 = await world({ pics: [livePic()], shared: { "comet.dead": "gray" }, size: [1800, 1400] }), m3 = w3.monitor();
     await w3.frame(5);
     const life3 = lifeMs(m3), now3 = m3.L.now, by3 = new Map([...(m3.pic.files ?? []), ...(m3.pic.outside ?? [])].map(e => [e.path, e]));
     const alive = p => { const e = by3.get(p); return Number.isFinite(e?.last) && life3 - (now3 - e.last) > 0 && !(e.folder && !e.folded); };
@@ -281,7 +281,7 @@ if (on()) {
 // ---- Inspector out" below wide, "scroll ↕ the list" where there are no strips) ------------------------------------------
 if (on()) {
   const { has } = await import("./harness.mjs");
-  const w = await treeWorld({ size: [1440, 620], whole: true }), m = w.monitor();
+  const w = await treeWorld({ size: [1440, 620], shared: { "comet.dead": "gray" } }), m = w.monitor();
   m.flowFollow = () => {};
   await settle(w);
   m.list.scroll.s = 0; m.list.scroll.waits = false;

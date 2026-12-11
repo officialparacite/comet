@@ -12,14 +12,13 @@ import {
   LIFE_W, LIFE_NOTCH, LIFE_FIG, LIFE_ICON, see, DEAD_FILL, DEAD_LINE, DEAD_TILE, DEAD_CARD, DEAD_CARD_LINE, DEAD_DOT, DEAD_NAME,
 } from "./look.js";
 import { shown, layoutWord } from "./words.js";
-import { touchOrder } from "./layout.js";
 import { TICK_STEPS, tickShort } from "./view.js";
 import { frameGrips } from "./panel.js";
 import { fitTabs } from "./tabs.js";
 import { kindChip, kindChipW } from "./chips.js";
 import { VIOLET } from "./look.js";
 import { POINT_FADE } from "./point.js";
-import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
+import { familyOf, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, lineW } from "./comets.js";
 
 export const NAME = 13 * U;
 // (FI) The Inspectors' text (both, both modes): this much of its size before the flow redesign (the owner's "about 15%
@@ -53,11 +52,6 @@ export const AT_100 = Object.freeze({ z: 1, k: 1, region: null, springs: true, n
   meters: true, glows: true, dots: true });
 // A line the zoom thins, never under a pixel.
 const line = (w, V) => Math.max(1, w * V.z);
-// (N1, the owner, Dec 10 2026 ~19:05: "The nodes should have a thicker border") A file's or folder's box's border:
-// BOX_EDGE px at 100%, as the zoom thins it never under BOX_EDGE_LEAST, growing with the box zoomed in; a sensitive
-// box's SENS_EDGE times that (a little bolder, as before). GPUI draws a border inside its box, so nothing in it moves.
-export const BOX_EDGE = 2.5, BOX_EDGE_LEAST = 1.5, SENS_EDGE = 1.2;
-export const edgeW = (V, k = 1) => Math.max(BOX_EDGE_LEAST * k, BOX_EDGE * k * V.z);
 // Whether a part (layout px) is in the region view V builds.
 const inR = (V, x, y, w, h) => { const r = V.region; return !r || (x + w >= r.x0 && x <= r.x1 && y + h >= r.y0 && y <= r.y1); };
 // (OP1) A path's brightness is in its paint. Herdr paints a window.paint_path element with its Background's own factor
@@ -88,26 +82,8 @@ export function pathPaint(color, o) {
 // mix worked out from them exactly as look.js mix() does (the same rounding): a cache of the mixes themselves, keyed by
 // a box's own t (its brightness), took new keys with every picture and was cleared every picture on a big map.
 const RGB = new Map(), RGB_KEPT = 256, HEX2 = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
-const rgb = c => { let v = RGB.get(c); if (v === undefined) { if (RGB.size >= RGB_KEPT) RGB.clear(); v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); RGB.set(c, v); } return v; };
-const hex2 = v => v >= 0 && v <= 255 ? HEX2[v] : v.toString(16).padStart(2, "0");
-const mixed = (a, b, t) => { const p = rgb(a), q = rgb(b);
-  return "#" + hex2(Math.round(p[0] + (q[0] - p[0]) * t)) + hex2(Math.round(p[1] + (q[1] - p[1]) * t)) + hex2(Math.round(p[2] + (q[2] - p[2]) * t)); };
 // (LAG) The module's caches' sizes (the checks read them).
 export const kept = () => ({ colors: RGB.size, letters: LETTERS.size, tails: TAILS.size });
-export function paint(L) {
-  if (!L || L.painted) return L;
-  for (const list of [L.boxes, L.oboxes]) for (const b of list) {
-    // ((GR1) A dead box gray (layout.js keepVisible `gray`): its fill, border and far-out tile in plain grays.)
-    if (b.gray) { b.fill = DEAD_FILL; b.line = DEAD_LINE; b.tile = DEAD_TILE; continue; }
-    const c = touchColor(b);
-    b.fill = b.sensitive ? SENS_BG : c ? mixed(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG;
-    b.line = b.sensitive ? RED : c ? mixed(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE;
-    b.tile = b.sensitive ? mixed(SENS_BG, RED, 0.45) : c ? mixed(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE;
-  }
-  for (const f of L.fields) f.tint = f.gray ? DEAD_FILL : mixed(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0));
-  L.painted = true;
-  return L;
-}
 
 // A meter: (H1) the box's ticks left, full at the most a box holds (layout.js keepVisible), in the color of what touched
 // it last. (N1, the owner: "much thicker health meter", "I want it to look smooth") METER_H px tall at 100% (METER_LEAST
@@ -127,13 +103,6 @@ export const PX_EPSILON = 0.5;
 export const METER_H = 6, METER_LEAST = 3, METER_SPRING = Object.freeze({ response: 2000, damping: 1, epsilon: PX_EPSILON });
 // (A circle's glide to its new place: left and top.)
 export const CIRCLE_SPRING = Object.freeze({ response: 200, damping: 1, epsilon: PX_EPSILON });
-const meter = (id, x, mid, w, frac, color, V = AT_100) => {
-  const z = V.z, h = Math.max(METER_LEAST, METER_H * z), el = div().id(`${id}~${Math.round(w * 10)}`).absolute().left(x * z).top(mid * z - h / 2).h(h)
-    .w(Math.max(h, w * frac * z)).rounded(h / 2).bg(color).opacity(0.85);
-  return V.springs ? el.spring("width", METER_SPRING) : el;
-};
-// Where a meter's middle is (layout px): a folder's under its title, a box's near its bottom, a strip box's.
-export const CARD_METER = 34.5 * U, BOX_METER = 7.5 * U, STRIP_METER = 6 * U;
 // A name drawn at size S (Herdr's px) in a title strip from Y to Y + STRIP (layout px): where the map's
 // own size puts it, or, kept at 9 px far out, in the strip's middle.
 const nameTop = (y, at, strip, s, V) => s <= NAME * V.z + 1e-9 ? (y + at) * V.z : y * V.z + Math.max(0, (strip * V.z - s * 1.25) / 2);
@@ -270,63 +239,8 @@ export function labelsOf(L, V) {
 
 // ---------------------------------------------------------------- the map's layers
 
-function frameEl(L, V = AT_100) {
-  const f = L.frame, z = V.z;
-  return div().id("frame").absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(14 * U * z).bg(see(FRAME_BG, V.see)).border(line(1.5 * U, V))
-    .border_color(FRAME_STROKE);
-}
-// The project's folder over the frame, while its title strip holds it readable (null: not drawn).
-function frameTitle(L, home, V = AT_100, lab = labelsOf(L, V)) {
-  const f = L.frame, s = lab.frame?.s, z = V.z, room = (f.w - 2 * FRAME_IN) * z;
-  if (!s) return null;
-  return div().absolute().left((f.x + FRAME_IN) * z).top(nameTop(f.y, 14 * U, FRAME_TITLE, s, V)).w(room).whitespace_nowrap().overflow_hidden()
-    .text_size(s).font_weight(700).text_color(MUTED).child(fit(shown(home(f.title)), s, room));
-}
 
-function bandEl(L, act, V = AT_100, lab = labelsOf(L, V)) {
-  const b = L.band, z = V.z;
-  if (!inR(V, b.x, b.y, b.w, b.h)) return null;
-  let el = div().absolute().left(b.x * z).top(b.y * z).w(b.w * z).h(b.h * z).rounded(14 * U * z).bg(see(BAND_BG, V.see)).border(line(1.2 * U, V))
-    .border_dashed().border_color(FRAME_STROKE);
-  el = act ? el.id("band").on_hover((on, cx) => act.hover({ id: "band", kind: "band" }, 1, on, cx)) : el.id("band");
-  const s = lab.band?.s;
-  if (s) el = el.child(h_flex().absolute().left(FRAME_IN * z).top(nameTop(0, 10 * U, BAND_TITLE, s, V)).h(V.names ? 24 * U * z : s * 1.5).gap(10 * U * z).items_center()
-    .child(div().text_size(s).font_weight(700).text_color(DIM).child("outside"))
-    .when(V.small, r => r.child(svg(ICON.eyeOff).size(16 * U * z).text_color(DIM)).child(div().text_size(12 * U * z).text_color(DIM).child(num(b.hidden)))));
-  return el;
-}
 
-function cardEl(c, act, sel, V = AT_100) {
-  const z = V.z;
-  // ((GR1) A folder with nothing alive in it gray: layout.js keepVisible. (TR1) Its fill see-through at the nodes' share.)
-  let el = div().absolute().left(c.x * z).top(c.y * z).w(c.w * z).h(c.h * z).rounded(10 * U * z).bg(see(c.gray ? DEAD_CARD : CARD_BG, V.see)).border(edgeW(V))
-    .border_color(sel ? WHITE : c.gray ? DEAD_CARD_LINE : CARD_STROKE);
-  if (act) el = el.hover(st => st.border_color(MUTED));
-  return live(el, c, c.depth, act);
-}
-// A folder's name (crossed out once deleted), its often-bar and (folded) its count badge: under the trails
-// (lightEl's pill shows the name under the pointer, or the picked one's, above them). The count as comet-core gives it: "100,000+" when it stopped counting, none when it didn't count.
-// Far out the name stays at 9 px while the folder's title strip holds it; the rest comes with closer zooms.
-function cardTop(c, V = AT_100, lab = null) {
-  // ((GR1) A gray folder's chevron, title and count in dim gray.)
-  const out = [], folded = c.kind === "folded", color = c.gray ? DEAD_NAME : touchColor(c) ?? DIM, z = V.z, title = c.gray ? DEAD_NAME : MUTED;
-  const badge = folded && c.count != null && V.small ? `${num(c.count)}${c.more ? "+" : ""}` : null, bw = badge ? textW(badge, 11 * U) + 14 * U : 0;
-  const T = lab?.titles.get(c.id), chev = folded && V.names;
-  if (chev) out.push(svg(ICON.chevron).absolute().left((c.x + 14 * U) * z).top((c.y + 15 * U) * z).size(12 * U * z).text_color(title));
-  if (T) {
-    const name = div().absolute().left(T.x).top(T.y).w(T.room).whitespace_nowrap().overflow_hidden()
-      .text_size(T.s).font_weight(700).text_color(title).child(fit(shown(c.name), T.s, T.room));
-    out.push(c.gone ? name.line_through().opacity(0.6) : name);
-  }
-  // ((N1) Its meter: a layer of its own over the map's parts, metersContent.)
-  // What was done in it, a small icon before its badge (or at its top right), in its color (who did it).
-  if (c.did && DID_ICON[c.did] && V.small) out.push(svg(DID_ICON[c.did]).absolute().left((c.x + c.w - PAD - (bw ? bw + 6 * U : 0) - ICON_S) * z)
-    .top((c.y + 12 * U + (20 * U - ICON_S) / 2) * z).size(ICON_S * z).text_color(color).opacity(0.5 + 0.5 * (c.s ?? 0)));
-  if (badge) out.push(div().absolute().left((c.x + c.w - PAD - bw) * z).top((c.y + 12 * U) * z).w(bw * z).h(20 * U * z).rounded(10 * U * z)
-    .bg(alpha(color, 0.12)).border(1).border_color(alpha(color, 0.5)).flex().items_center().justify_center()
-    .text_size(11 * U * z).font_weight(600).text_color(color).child(badge));
-  return out;
-}
 
 // A folded folder's field: dots like the canvas's dot grid, never squares (the owner, Dec 10 2026 ~05:00: "instead we
 // can have dots in there like how grid looks"): the resting ones the grid's 2.2 px dots in a faint tint of its color
@@ -335,85 +249,9 @@ function cardTop(c, V = AT_100, lab = null) {
 // crowd (DOT under 2 px), the field is a box tinted by how recently its files were touched.
 const GRID_DOT = 2.2, GRID_COLOR = "#1d3026", FIELD_REST = mix(GRID_COLOR, "#6f9a7e", 0.35), FIELD_LIT = 4.4;
 export { FIELD_REST, FIELD_LIT };
-function fieldEls(f, V = AT_100) {
-  const z = V.z;
-  // ((GR1) A gray one (nothing alive in it, layout.js keepVisible): its border, ground and resting dots gray, none lit.)
-  const box = div().absolute().left(f.x * z).top(f.y * z).w(f.w * z).h(f.h * z).rounded(8 * U * z).border(edgeW(V))
-    .border_color(f.gray ? DEAD_LINE : alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));
-  if (!V.dots) return [box.bg(see(f.tint ?? mix(TILE_BG, f.color, 0.06 + 0.24 * (f.s ?? 0)), V.see))];
-  const out = [box.bg(see(f.gray ? DEAD_FILL : TILE_BG, V.see))], d = GRID_DOT, gap = Math.max(d, f.pitch * z - d);
-  if (f.runs.length) {
-    let p = PathBuilder.stroke(d).dash_array([d, gap]);
-    for (const r of f.runs) p = p.move_to(r.x * z - d / 2, r.y * z).line_to(r.x * z - d / 2 + r.n * (d + gap), r.y * z);
-    out.push(window.paint_path(p.build(), f.gray ? DEAD_DOT : FIELD_REST).absolute().left(0).top(0).w("100%").h("100%"));
-  }
-  const ld = Math.max(d, Math.min(FIELD_LIT, DOT * z));
-  for (const c of f.lit) out.push(div().absolute().left(c.x * z - ld / 2).top(c.y * z - ld / 2).size(ld).rounded(ld / 2).bg(f.color)
-    .opacity(Math.min(0.95, 0.15 + 0.8 * c.v)));
-  return out;
-}
 
-// A soft glow around a box touched in the last second: two fainter boxes around it.
-const glow = (b, color, r, V = AT_100) => {
-  const z = V.z;
-  return [
-    div().absolute().left((b.x - 5 * U) * z).top((b.y - 5 * U) * z).w((b.w + 10 * U) * z).h((b.h + 10 * U) * z).rounded((r + 5 * U) * z).bg(alpha(color, 0.08)),
-    div().absolute().left((b.x - 2 * U) * z).top((b.y - 2 * U) * z).w((b.w + 4 * U) * z).h((b.h + 4 * U) * z).rounded((r + 2 * U) * z).bg(alpha(color, 0.18)),
-  ];
-};
 
-function boxEl(b, act, sel, V = AT_100) {
-  const z = V.z, r = (b.kind === "out" ? 10 : 8) * U * z, at = () => div().absolute().left(b.x * z).top(b.y * z).w(b.w * z).h(b.h * z).rounded(r);
-  const c = touchColor(b);
-  // Far out (names too small to read): a plain tile of the box's color, as bright as the touch is recent.
-  if (!V.names) {
-    let el = at().bg(see(b.tile ?? (b.sensitive ? mix(SENS_BG, RED, 0.45) : c ? mix(TILE_BG, c, 0.22 + 0.6 * b.s) : TILE_STROKE), V.see));
-    if (sel) el = el.border(edgeW(V)).border_color(WHITE);
-    return live(b.gone ? el.opacity(0.45) : el, b, b.depth, act);
-  }
-  if (b.sensitive) {
-    let el = at().bg(see(SENS_BG, V.see)).border(edgeW(V, SENS_EDGE)).border_color(sel ? WHITE : RED);
-    if (act) el = el.hover(st => st.border_color(SENS_TEXT));
-    return live(el, b, b.depth, act);
-  }
-  // Touched: its color, as bright as the touch is recent (the mockup's fill 0.05 + 0.17 s, line 0.22 + 0.78 s).
-  let el = at().bg(see(b.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * b.s) : TILE_BG), V.see)).border(edgeW(V))
-    .border_color(sel ? WHITE : b.line ?? (c ? mix(TILE_BG, c, 0.22 + 0.78 * b.s) : TILE_STROKE));
-  if (act) el = el.hover(st => st.border_color(MUTED));
-  return live(el, b, b.depth, act);
-}
-// A box's name, meter, count and icon: under the trails (the lines go over them, and nothing hides a line: the
-// name under the pointer, or the picked one, comes above the lines in the light's pill, lightEl). Names where
-// they're readable; the meter once it's a pixel tall; the count where its figures are readable.
-function boxTop(b, V = AT_100, lab = null) {
-  const out = [], c = b.sensitive ? RED : touchColor(b), z = V.z, N = lab?.names.get(b.id);
-  // What was done, a small icon at the top right in the box's color (who did it), with the counts and badges.
-  const icon = V.small ? DID_ICON[b.did] ?? null : null;
-  if (icon) out.push(svg(icon).absolute().left((b.x + b.w - 14 * U - ICON_S) * z).top((b.y + 14 * U + (NAME * 1.25 - ICON_S) / 2) * z).size(ICON_S * z)
-      .text_color(b.sensitive ? SENS_TEXT : c).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s));
-  if (N) {
-    let t = div().absolute().left((b.x + 14 * U) * z).top((b.y + 14 * U) * z).w(N.room).whitespace_nowrap().overflow_hidden().text_size(N.s)
-      .child(fit(shown(b.name), N.s, N.room));
-    // ((GR1) A gray box's name in dim gray.)
-    t = b.sensitive ? t.font_weight(600).text_color(SENS_TEXT) : c ? t.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s) : t.text_color(b.gray ? DEAD_NAME : DIM);
-    if (b.gone) t = t.line_through().opacity(0.6);
-    out.push(t);
-  }
-  // ((N1) Its meter: metersContent.)
-  if (b.count && V.small) {
-    const k = num(b.count), bw = textW(k, 11 * U) + 14 * U, col = c ?? (b.gray ? DEAD_NAME : DIM);
-    out.push(div().absolute().left((b.x + 14 * U) * z).top((b.y + b.h - 31 * U) * z).w(bw * z).h(19 * U * z).rounded(9.5 * U * z).bg(alpha(col, 0.12))
-      .border(1).border_color(alpha(col, 0.35 + 0.4 * b.s)).flex().items_center().justify_center()
-      .text_size(11 * U * z).font_weight(600).text_color(col).opacity(0.6 + 0.4 * b.s).child(k));
-  }
-  return out;
-}
 
-// A comet's name pill (layout px) at zoom Z, as drawn (pillAt): where comets.js placed it, kept at its own size far out.
-export function tagRect(c, z = 1, L = null) {
-  const p = pillAt(c, z, L);
-  return { x: c.x + (p.x - c.x * z) / z, y: c.y + (p.y - c.y * z) / z, w: p.w / z, h: p.h / z };
-}
 // A circle: glows while it runs, dim when it has ended, its name on a tag above, a bubble with how many it
 // stands for. It moves by itself (springs, keyed by its id; none while the view zooms: V.springs); the few
 // round dots just behind it move with it. Its core keeps 8 px at the least (V.k), its glow, tag and bubble
@@ -470,179 +308,14 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null, 
   if (f < 1) el = el.opacity(Math.max(0, f));
   return el.children(kids);
 }
-/** The comets' tails and launch arcs at view UI.view (the canvas's layer between the map's parts and its light):
- * (T1) a thin line (comets.js thinOf) or tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
- * under the pointer or the picked one) bright, the rest dim. A dim head has neither. (G1) The line as wide as the
- * Trail width says (comets.js lineW), with Glow its soft halo under it; the bands with Glow their rings under them. */
-const BAND_PATHS = new WeakMap();
 // (R15c) A new picture is a new layout, so its bands are new objects: a band with the same points as the one drawn at
 // its place in the comet's tail before (TAILS: each comet's last drawn tail, by its id), at the same zoom, takes that
 // one's built path; only a comet that moved builds its bands again. Kept for the comets of the layout drawn last: a
 // comet that's gone is dropped with its bands.
 const TAILS = new Map();
-let TAILS_L = null;
-// (G1) A glow's paths are kept with the piece's or band's own (BAND_PATHS: `h`, `g`), built the first time Glow draws it.
-const samePoints = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
-export function tailsContent(L, ui) {
-  // (The family switch off: nothing dims.)
-  const V = ui.view ?? AT_100, z = V.z, kids = [], fam = L.tries?.family === false ? null : familyOf(L.circles, ui.focus ?? null);
-  // ((G1) The line's width on screen, the Trail width's (thin or thick); whether Glow draws.)
-  const lw = lineW(L.tries), glows = L.tries?.glow === true;
-  const full = el => el.absolute().left(0).top(0).w(L.w * z).h(L.h * z);
-  if (L !== TAILS_L) { TAILS_L = L; const ids = new Set(L.circles.map(c => c.id)); for (const id of TAILS.keys()) if (!ids.has(id)) TAILS.delete(id); }
-  for (const c of L.circles) {
-    if (c.dim || !circleIn(c, V) && !(c.tail && c.tail.dense.some(p => inR(V, p.x - 20, p.y - 20, 40, 40)))) continue;
-    const lit = !fam || fam.has(c.id), f = (lit ? 1 : DIM_TAIL) * (c.running ? 1 : 0.5);
-    if (c.arc) {
-      // (U1) 1 px on screen at any zoom, fainter than a tail: it doesn't read as one.
-      const a = c.arc, p = PathBuilder.stroke(ARC_W).move_to(a.p.x * z, a.p.y * z).curve_to(a.q.x * z, a.q.y * z, a.c.x * z, a.c.y * z).build();
-      kids.push(full(window.paint_path(p, pathPaint(c.color, lit ? ARC_LIT : ARC_DIM))));
-    }
-    if (!c.tail) continue;
-    if (ui.dots) {
-      for (const d of dotsOf(c.tail.dense, c.tw, c.tail)) kids.push(div().absolute().left((d.x - d.r) * z).top((d.y - d.r) * z).size(2 * d.r * z).rounded_full()
-        .bg(c.color).opacity(Math.min(1, d.o * f)));
-      continue;
-    }
-    const before = TAILS.get(c.id), was = before?.bands, bands = c.tail.bands, line = c.tail.line;
-    // (T1) A thin tail: its pieces as strokes LW px wide on screen at any zoom ((G1) THIN_W, or THICK_W with Trail width
-    // thick; the points at the zoom, the width not), each piece's built path kept per zoom and width and taken over from
-    // the tail drawn before as the bands' are. (FD) One a stretch, each as bright as its place in the order (comets.js
-    // stretchO); a piece's round join at its older end (comets.js joinAt: a slice of a disc LW wide on screen, filling the
-    // notch the square ends leave) built and kept with it, drawn in its brightness right after it. (G1) With Glow, first,
-    // under the whole line, each piece's halo: two strokes HALO px wider than it and their round joins, in GLOW_O of its
-    // brightness (kept with its paths, `h`, built the first time Glow draws it).
-    if (line) {
-      const wl = before?.line, ms = new Array(line.length);
-      for (let k = 0; k < line.length; k++) {
-        const b = line[k];
-        let m = BAND_PATHS.get(b);
-        if (!m || m.z !== z || m.w !== lw) {
-          const o = wl?.[k], om = o && BAND_PATHS.get(o);
-          if (om && om.z === z && om.w === lw && samePoints(o.poly, b.poly) && (o.join === b.join || o.join && b.join && samePoints(o.join, b.join))) m = om;
-          else { const q = zoomed(b.poly, z); m = { z, w: lw, p: PathBuilder.stroke(lw).add_polygon(q, false).build(), j: b.join ? joinPath(b.join, z, lw / 2) : null, h: null }; }
-          BAND_PATHS.set(b, m);
-        }
-        if (glows && !m.h) {
-          const q = zoomed(b.poly, z);
-          m.h = HALO.flatMap(e => b.join ? [PathBuilder.stroke(lw + e).add_polygon(q, false).build(), joinPath(b.join, z, (lw + e) / 2)] : [PathBuilder.stroke(lw + e).add_polygon(q, false).build()]);
-        }
-        ms[k] = m;
-      }
-      if (glows) for (let k = 0, n = 0; k < line.length; k++) {
-        const bg = pathPaint(c.color, Math.min(1, GLOW_O * line[k].o * f));
-        for (const p of ms[k].h) kids.push(full(window.paint_path(p, bg)).id(`glow:${c.id}:${n++}`));
-      }
-      for (let k = 0; k < line.length; k++) {
-        const m = ms[k], bg = pathPaint(c.color, Math.min(1, line[k].o * f));
-        kids.push(full(window.paint_path(m.p, bg)));
-        if (m.j) kids.push(full(window.paint_path(m.j, bg)));
-      }
-      TAILS.set(c.id, c.tail);
-      continue;
-    }
-    // (U1) Each band's built path kept per zoom. (G1) With Glow, first, under all its bands, each band's two rings
-    // (comets.js tailOf's band.glow) in GLOW_O of its brightness, kept with its path (`g`), floored as it is (GLOW_W and
-    // GLOW_W2 times THICK_MIN).
-    const ms = new Array(bands.length);
-    for (let k = 0; k < bands.length; k++) {
-      const b = bands[k];
-      let m = BAND_PATHS.get(b);
-      if (!m || m.z !== z) {
-        const o = was?.[k], om = o && BAND_PATHS.get(o);
-        if (om && om.z === z && samePoints(o.poly, b.poly)) m = om;
-        // (A zoom's first draw: the band's flat points (comets.js tailOf) paired at the zoom, as add_polygon takes them;
-        // (U1) never thinner than THICK_MIN px on screen: zoomed.)
-        else m = { z, p: PathBuilder.fill().add_polygon(zoomed(b.poly, z, THICK_MIN, b.wmin * z >= THICK_MIN), true).build(), g: null };
-        BAND_PATHS.set(b, m);
-      }
-      if (b.glow && !m.g) m.g = [GLOW_W, GLOW_W2].map((s, i) => PathBuilder.fill().add_polygon(zoomed(b.glow[i], z, THICK_MIN * s, b.wmin * z >= THICK_MIN), true).build());
-      ms[k] = m;
-    }
-    if (c.tail.glow) for (let k = 0, n = 0; k < bands.length; k++) {
-      if (!bands[k].glow) continue;
-      const bg = pathPaint(c.color, Math.min(1, GLOW_O * bands[k].o * f));
-      for (const p of ms[k].g) kids.push(full(window.paint_path(p, bg)).id(`glow:${c.id}:${n++}`));
-    }
-    for (let k = 0; k < bands.length; k++) kids.push(full(window.paint_path(ms[k].p, pathPaint(c.color, Math.min(1, bands[k].o * f)))));
-    TAILS.set(c.id, c.tail);
-  }
-  return div().id("map-tails").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
-}
-// The flat points XY ((x, y) in turn, layout px) paired at zoom Z, as add_polygon takes them. MIN given and not PLAIN:
-// a ring's (up its left side, back down its right: point I faces point N-1-I across the tail) pairs closer than MIN px
-// on screen moved apart about their middle to MIN (paired in the same pass: a root only for a pair that moves).
-function zoomed(xy, z, min = 0, plain = true) {
-  const n = xy.length >> 1, q = new Array(n);
-  if (plain) { for (let i = 0; i < n; i++) q[i] = [xy[2 * i] * z, xy[2 * i + 1] * z]; return q; }
-  const min2 = min * min;
-  for (let i = 0, j = n - 1; i <= j; i++, j--) {
-    const ax = xy[2 * i] * z, ay = xy[2 * i + 1] * z, bx = xy[2 * j] * z, by = xy[2 * j + 1] * z, dx = ax - bx, dy = ay - by, d2 = dx * dx + dy * dy;
-    if (i === j || d2 >= min2 || d2 < 1e-18) { q[i] = [ax, ay]; q[j] = [bx, by]; continue; }
-    const mx = (ax + bx) / 2, my = (ay + by) / 2, f = min / 2 / Math.sqrt(d2);
-    q[i] = [mx + dx * f, my + dy * f]; q[j] = [mx - dx * f, my - dy * f];
-  }
-  return q;
-}
-// (FD) A round join J (comets.js joinAt: its point, then its arc's unit vectors) at zoom Z, R px round on screen: a
-// filled slice of a disc.
-function joinPath(J, z, r) {
-  const x = J[0] * z, y = J[1] * z, u = (J.length >> 1) - 1, g = new Array(u + 1);
-  g[0] = [x, y];
-  for (let i = 1; i <= u; i++) g[i] = [x + r * J[2 * i], y + r * J[2 * i + 1]];
-  return PathBuilder.fill().add_polygon(g, true).build();
-}
 // Whether circle C (with its glow and tag) is in the region view V builds.
 const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
 
-/** The map's parts (the canvas's world) drawn at view UI.view (default AT_100: 100%, all of it), but the
- * circles: they're circlesContent's, above the canvas's hover light. UI: {act (null on the canvas: no
- * handlers), sel, home}. Only the parts in the view's region are built. */
-export function mapContent(L, ui) {
-  // ((TR1) Nodes see-through, ui.see: the view carries it to every fill drawn here.)
-  const { act = null, sel, home } = ui, V0 = ui.view ?? AT_100, V = ui.see > 0 ? { ...V0, see: ui.see } : V0, z = V.z;
-  paint(L);
-  const lab = labelsOf(L, V), kids = [frameEl(L, V), frameTitle(L, home, V, lab), bandEl(L, act, V, lab)].filter(Boolean);
-  const cards = L.cards.filter(c => inR(V, c.x, c.y, c.w, c.h)), boxes = L.boxes.filter(b => inR(V, b.x, b.y, b.w, b.h));
-  const oboxes = L.oboxes.filter(b => inR(V, b.x, b.y, b.w, b.h));
-  for (const c of cards) kids.push(cardEl(c, act, c.id === sel, V));
-  if (V.glows) {
-    for (const list of [boxes, oboxes]) for (const b of list) if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : touchColor(b) ?? DIM, (b.kind === "out" ? 10 : 8) * U, V));
-    // A sensitive file always glows red, inside the project or out.
-    for (const list of [boxes, oboxes]) for (const b of list) if (b.sensitive && !b.hot) kids.push(...glow(b, RED, (b.kind === "out" ? 10 : 8) * U, V).slice(0, 1));
-  }
-  for (const b of boxes) kids.push(boxEl(b, act, b.id === sel, V));
-  for (const b of oboxes) kids.push(boxEl(b, act, b.id === sel, V));
-  for (const f of L.fields) if (inR(V, f.x, f.y, f.w, f.h)) kids.push(...fieldEls(f, V));
-  // What the box budget left out: one box saying how many more.
-  for (const x of L.more) {
-    if (!inR(V, x.x, x.y, x.w, x.h)) continue;
-    let el = div().absolute().left(x.x * z).top(x.y * z).w(x.w * z).h(x.h * z).rounded(8 * U * z).border(1).border_dashed()
-      .border_color(TILE_STROKE).flex().items_center().justify_center().text_size(NAME * z).text_color(DIM).child(V.names ? `+${num(x.count)} more` : "");
-    kids.push(act ? el.id(x.id).on_hover((on, cx) => act.hover(x, 2, on, cx)) : el.id(x.id));
-  }
-  for (const c of cards) kids.push(...cardTop(c, V, lab));
-  for (const b of boxes) kids.push(...boxTop(b, V, lab));
-  for (const b of oboxes) kids.push(...boxTop(b, V, lab));
-  // (The comets' tails are their own part, over every name, meter, count and icon: tailsContent.)
-  // (Drawn at its own size, as the map was before the canvas: the circles too.)
-  if (!ui.view) kids.push(metersContent(L, ui), tailsContent(L, ui), circlesContent(L, ui));
-  return div().id("map-content").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
-}
-/** (N1) The map's meters at view UI.view, in its region (a layer of their own over the map's parts and under the tails:
- * main.js MetersPart, so a frame of their glide draws them alone, not the whole world): each folder's under its title,
- * each touched box's near its bottom, by their goals (layout.js keepVisible; without a visible set their bars). */
-export function metersContent(L, ui) {
-  const V = ui.view ?? AT_100, z = V.z, kids = [];
-  if (V.meters) {
-    for (const c of L.cards) if (c.bar > 0 && inR(V, c.x, c.y, c.w, c.h)) kids.push(meter(`meter:${c.id}`, c.x + PAD, c.y + CARD_METER, c.w - 2 * PAD, c.goal ?? c.bar, touchColor(c) ?? MUTED, V));
-    for (const list of [L.boxes, L.oboxes]) for (const b of list) {
-      const c = b.sensitive ? RED : touchColor(b);
-      if (c && b.bar > 0 && inR(V, b.x, b.y, b.w, b.h)) kids.push(meter(`meter:${b.id}`, b.x + 12 * U, b.y + b.h - BOX_METER, b.w - 24 * U, b.goal ?? b.bar, c, V));
-    }
-  }
-  return div().id("map-meters").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
-}
 /** The map's circles at view UI.view, the picked one last (on top): the canvas's layer above its hover light. */
 export function circlesContent(L, ui) {
   const { act = null } = ui, V = ui.view ?? AT_100, z = V.z, kids = [];
@@ -656,93 +329,9 @@ export function circlesContent(L, ui) {
   for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring, fd(c)));
   return div().id("map-circles").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
-// The parts the light outlines and names: boxes and folders.
-const LIT = ["file", "out", "card", "folded"];
-const litPart = it => Boolean(it) && Number.isFinite(it.w) && LIT.includes(it.kind) && !it.strip;
 // The pill's text: the name's own size, never under PILL_MIN (Herdr's px), so it reads at every zoom that draws
 // names; PILL_PAD each side of it.
 export const PILL_MIN = 12, PILL_PAD = 6 * U;
-/** Where part IT's name is drawn at view V (the layer's px: its left, its top, its size) and how (its full text,
- * its box's own background, its color and weight); null where V draws no name for it (far out: a file's names
- * from about 55%, a folder's while its title strip holds 9 px). */
-export function nameAt(it, V) {
-  const z = V.z;
-  if (it.kind === "file" || it.kind === "out") {
-    const c = touchColor(it);
-    return { x: (it.x + 14 * U) * z, y: (it.y + 14 * U) * z, s: NAME * z, text: shown(it.name),
-      bg: it.sensitive ? SENS_BG : it.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * it.s) : TILE_BG),
-      color: it.sensitive ? SENS_TEXT : c ? FG : it.gray ? DEAD_NAME : MUTED, weight: it.sensitive ? 600 : 500 };
-  }
-  const s = sizeAt(z), chev = it.kind === "folded" && V.names;
-  // ((GR1) A gray folder's in its gray.)
-  return { x: (it.x + PAD + (chev ? 16 * U : 0)) * z, y: nameTop(it.y, 12 * U, TITLE, s, V), s, text: shown(it.name), bg: it.gray ? DEAD_CARD : CARD_BG, color: it.gray ? DEAD_NAME : MUTED, weight: 700 };
-}
-// Part IT's full name in a pill over the lines (not cut to its box), its text where the name's is, in its box's own
-// background, ringed in RING; kept inside EDGE (the canvas's left and right in the layer's px: moved in from its
-// right edge, cut only where the canvas is narrower than the name). Null where V draws no name for it.
-function pillEl(it, V, ring, edge) {
-  const n = nameAt(it, V);
-  if (!n) return null;
-  const ts = Math.max(n.s, PILL_MIN), h = ts * 1.25 + 6 * U;
-  let text = n.text, wd = textW(text, ts) + 2 * PILL_PAD, x = n.x - PILL_PAD;
-  if (edge) {
-    const room = Math.max(4 * PILL_PAD, edge.x1 - edge.x0 - 8);
-    if (wd > room) { text = fit(n.text, ts, room - 2 * PILL_PAD); wd = room; }
-    x = Math.max(edge.x0 + 4, Math.min(x, edge.x1 - 4 - wd));
-  }
-  let t = div().whitespace_nowrap().overflow_hidden().text_size(ts).font_weight(n.weight).text_color(n.color).child(text);
-  if (it.gone) t = t.line_through();
-  return h_flex().id("map-name").absolute().left(x).top(n.y + n.s * 1.25 / 2 - h / 2).w(wd).h(h).px(PILL_PAD).items_center().rounded(h / 2)
-    .bg(n.bg).border(1).border_color(ring).child(t);
-}
-/** (U1) The names of the parts ITEMS (boxes and folders, the most recently touched first) in pills as the light's
- * (pillEl), for an Inspector row under the pointer (the owner: "the folder/file which was touched by the process will
- * show it's name like that"): at view V, shifted by O.dx, O.dy into the layer's px, inside O.room ({x0, y0, x1, y1}),
- * O.max at most; one that would cover another is tried a row lower, then higher, and else left out. {els, placed}:
- * the pills and their boxes ({id, x, y, w, h}). */
-export function rowPills(items, V, o) {
-  const { room, dx = 0, dy = 0, max = 30 } = o, placed = [], els = [], gap = 2;
-  const hits = r => placed.some(q => r.x < q.x + q.w + gap && q.x < r.x + r.w + gap && r.y < q.y + q.h + gap && q.y < r.y + r.h + gap);
-  for (const it of items) {
-    if (els.length >= max) break;
-    if (!litPart(it)) continue;
-    const n = nameAt(it, V);
-    if (!n) continue;
-    const ts = Math.max(n.s, PILL_MIN), h = ts * 1.25 + 6 * U, roomW = Math.max(4 * PILL_PAD, room.x1 - room.x0 - 8);
-    let text = n.text, wd = textW(text, ts) + 2 * PILL_PAD;
-    if (wd > roomW) { text = fit(n.text, ts, roomW - 2 * PILL_PAD); wd = roomW; }
-    const x = Math.max(room.x0 + 4, Math.min(n.x + dx - PILL_PAD, room.x1 - 4 - wd)), y0 = n.y + dy + n.s * 1.25 / 2 - h / 2;
-    const r = [0, 1, -1, 2, -2].map(k => ({ x, y: y0 + k * (h + gap), w: wd, h })).find(q => q.y >= room.y0 && q.y + q.h <= room.y1 && !hits(q));
-    if (!r) continue;
-    placed.push({ id: it.id, ...r });
-    let t = div().whitespace_nowrap().overflow_hidden().text_size(ts).font_weight(n.weight).text_color(n.color).child(text);
-    if (it.gone) t = t.line_through();
-    els.push(h_flex().id(`row-name:${it.id}`).absolute().left(r.x).top(r.y).w(wd).h(h).px(PILL_PAD).items_center().rounded(h / 2)
-      .bg(n.bg).border(1).border_color(it.sensitive ? SENS_TEXT : MUTED).child(t));
-  }
-  return { els, placed };
-}
-// Part IT outlined at view V, ID: the part under the pointer, (UX1) a comet row's places.
-function outlineEl(it, V, id) {
-  const z = V.z, box = it.kind === "file" || it.kind === "out";
-  // ((N1) Over the box's own border, as wide: a folder's, a file's (a sensitive one's bolder); far out a tile has none.)
-  const r = (it.kind === "out" ? 10 : box ? 8 : 10) * U * z, bw = box && !V.names ? 1 : box && it.sensitive ? edgeW(V, SENS_EDGE) : edgeW(V);
-  return div().id(id).absolute().left(it.x * z).top(it.y * z).w(it.w * z).h(it.h * z).rounded(r).border(bw)
-    .border_color(box && it.sensitive ? SENS_TEXT : MUTED);
-}
-/** The canvas's light at view V, in the layer's coordinates (null: nothing lit): part IT under the pointer outlined
- * (as the parts' own hover borders were; a circle, the band and "+N more" have none), and above the lines a pill
- * with a full name: IT's, or while the pointer is on no box or folder, the picked part's (PICK; hover wins on
- * another part). EDGE: the canvas's left and right in the layer's px (the pill kept inside them). */
-export function lightEl(it, V, pick = null, edge = null, many = null) {
-  const kids = [], hot = litPart(it);
-  // ((UX1) MANY: a comet-list row's places (main.js spreadHot), each outlined as the part under the pointer is.)
-  for (const p of many ?? []) if (p !== it && litPart(p)) kids.push(outlineEl(p, V, `map-light:${p.id}`));
-  if (hot) kids.push(outlineEl(it, V, "map-light"));
-  const pill = hot ? pillEl(it, V, it.sensitive ? SENS_TEXT : MUTED, edge) : litPart(pick) ? pillEl(pick, V, WHITE, edge) : null;
-  if (pill) kids.push(pill);
-  return kids.length ? div().id("map-lit").absolute().left(0).top(0).size_full().children(kids) : null;
-}
 
 // One line on the map when there's nothing to draw: the engine isn't running, and so on.
 export const notice = (text, sub) => v_flex().id("map-notice").size_full().items_center().justify_center().gap(8 * U)
@@ -1345,8 +934,7 @@ function cometRow(p, act, inner, right = false, o = {}) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
-  // ((FXJ) A "−N s" mark after the time takes its room too.)
-  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL) + (p.behind ? textW(p.behind, INSP_SMALL) + 2 * BEHIND_PAD + 2 + 8 * U : 0), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
+  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
   // ((FW) Whole Mac: O.stop names the recorded terminal's top row under the pointer: its ✕ at the row's right end, the
   // file's room less its width.)
   const stop = o.stop && o.stop.id === String(p.id) ? o.stop : null;
@@ -1361,8 +949,6 @@ function cometRow(p, act, inner, right = false, o = {}) {
       .text_color(p.dim ? DIM : o.tree && p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), INSP_NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))
-    // ((FXJ) Its travelling comet over 2 s behind real time: a small "−N s" mark after the time.)
-    .when(Boolean(p.behind), el => el.child(behindEl(p.behind, live ? p.color : DIM)))
     .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(live ? p.color : DIM) : div().flex_none().w(INSP_ICON))
     // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
     .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM)
@@ -1408,9 +994,6 @@ export function groupRow(g, idp, inner) {
     .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(fit(String(g.name ?? ""), INSP_SMALL, Math.max(40 * U, inner * 0.7))))
     .child(div().flex_1().h(0).border_b(1).border_color(FRAME_STROKE));
 }
-// (FXJ) A comet row's "−N s" (its travelling comet behind real time): a small pill in its colour C, its id the row's.
-export const BEHIND_PAD = 4 * U;
-const behindEl = (text, c) => div().flex_none().whitespace_nowrap().px(BEHIND_PAD).rounded(6 * U).border(1).border_color(alpha(c, 0.55)).text_size(INSP_SMALL).text_color(c).child(text);
 // The last 30 s: reads up, writes down, in the process's color C.
 function bars(l30, w, c) {
   const n = Math.max(l30.read.length, l30.written.length, 30), gap = 3 * U, bw = Math.max(2, (w - (n - 1) * gap) / n);
@@ -1590,76 +1173,6 @@ const pinEl = (on, act, s) => h_flex().id("insp-pin").absolute().right(PIN_IN).t
 
 // ---------------------------------------------------------------- the strip "elsewhere" and the nesting's control
 
-// The strip along the bottom of the map's area while a folder is shown (the redesign's part M2; layout.js
-// stripOf): "elsewhere in <space>", then the touched files and folders outside the folder shown, a box each
-// (a group with how many), circles on them, and "+N more". Fixed: it doesn't zoom or move with the map.
-export function stripEl(S, ui) {
-  const { act, sel, space } = ui, kids = [];
-  // ((TR1) Its boxes' fills let Nodes see-through through, ui.see.)
-  const sv = ui.see > 0 ? { ...AT_100, see: ui.see } : AT_100;
-  const tw = (S.compact ? STRIP_TITLE_PANE : STRIP_TITLE) - 10 * U;
-  kids.push(v_flex().absolute().left(STRIP_PAD).top(0).h(S.h).w(tw).justify_center().overflow_hidden()
-    .child(div().whitespace_nowrap().text_size(12 * U).font_weight(700).text_color(DIM).child(S.compact ? "elsewhere" : "elsewhere in"))
-    .when(!S.compact, el => el.child(div().whitespace_nowrap().overflow_hidden().text_size(12 * U).font_weight(700).text_color(MUTED).child(fit(space, 12 * U, tw)))));
-  // Its boxes drawn as the map's are at 100% (boxEl, glow, meter: their own handlers, as the strip doesn't move),
-  // their words in one row (the strip's boxes are short).
-  for (const b of S.items) {
-    const c = b.sensitive ? RED : touchColor(b), picked = b.id === sel;
-    if (b.hot && !b.gone) kids.push(...glow(b, b.sensitive ? RED : c ?? DIM, 8 * U));
-    else if (b.sensitive) kids.push(...glow(b, RED, 8 * U).slice(0, 1));
-    const label = b.folder ? `${b.name}/` : b.name, badge = b.group ? num(b.touched) : null, bw = badge ? textW(badge, 11 * U) + 12 * U : 0;
-    const icon = DID_ICON[b.did] ?? null, room = b.w - 20 * U - (bw ? bw + 6 * U : 0) - 22 * U - (icon ? ICON_S + 6 * U : 0);
-    let name = div().whitespace_nowrap().overflow_hidden().text_size(12 * U).child(fit(shown(label), 12 * U, Math.max(10, room)));
-    name = b.sensitive ? name.font_weight(600).text_color(SENS_TEXT) : name.font_weight(500).text_color(FG).opacity(0.5 + 0.5 * b.s);
-    if (b.gone) name = name.line_through().opacity(0.6);
-    // ((N1) Its words where they were with the thinner border: the padding gives back what the border took.)
-    const was = b.sensitive ? 1.8 * U : c ? 1.5 * U : 1, pad = 10 * U + was - (b.sensitive ? edgeW(AT_100, SENS_EDGE) : edgeW(AT_100));
-    kids.push(boxEl(b, act, picked, sv).flex().px(pad).gap(6 * U).items_center()
-      .child(name)
-      .when(Boolean(icon), el => el.child(svg(icon).flex_none().size(ICON_S).text_color(b.sensitive ? SENS_TEXT : c ?? DIM).opacity(b.sensitive ? 1 : 0.5 + 0.5 * b.s)))
-      .when(Boolean(badge), el => el.child(div().flex_none().h(17 * U).w(bw).rounded(8.5 * U).bg(alpha(c ?? DIM, 0.12)).border(1).border_color(alpha(c ?? DIM, 0.45))
-        .flex().items_center().justify_center().text_size(11 * U).font_weight(600).text_color(c ?? DIM).child(badge))));
-    if (c && b.bar > 0) kids.push(meter(`strip-meter:${b.id}`, b.x + 10 * U, b.y + b.h - STRIP_METER, b.w - 20 * U, b.goal ?? b.bar, c));
-  }
-  if (S.more) kids.push(div().id(S.more.id).absolute().left(S.more.x).top(S.more.y).w(S.more.w).h(S.more.h).rounded(8 * U).border(1).border_dashed()
-    .border_color(TILE_STROKE).flex().items_center().justify_center().text_size(12 * U).text_color(DIM).child(`+${num(S.more.count)} more`)
-    .on_hover((on, cx) => act.hover(S.more, 2, on, cx)));
-  // The round dots the trails left on its boxes, and the trails' ties to the canvas (canvas.js tieEls: a nested view of
-  // their own, ui.ties, which moves with the canvas's view).
-  if (ui.ties) kids.push(ui.ties);
-  // The name pill, as the canvas's (lightEl): the box under the pointer (ui.hot), else the picked one, its full name
-  // over the lines in its own background, ringed (white for the pick), kept inside the strip (which clips).
-  const pb = S.items.find(b => b.id === ui.hot) ?? (ui.hot ? null : S.items.find(b => b.id === sel));
-  if (pb) {
-    const ts = 12 * U, h = ts * 1.25 + 6 * U, room = Math.max(4 * PILL_PAD, S.w - 8);
-    let text = shown(pb.folder ? `${pb.name}/` : pb.name), wd = textW(text, ts) + 2 * PILL_PAD;
-    if (wd > room) { text = fit(text, ts, room - 2 * PILL_PAD); wd = room; }
-    const x = Math.max(4, Math.min(pb.x + 10 * U - PILL_PAD, S.w - 4 - wd)), y = Math.max(0, Math.min(pb.y + pb.h / 2 - h / 2, S.h - h));
-    const c = touchColor(pb), bg = pb.sensitive ? SENS_BG : pb.fill ?? (c ? mix(TILE_BG, c, 0.05 + 0.17 * pb.s) : TILE_BG);
-    let t = div().whitespace_nowrap().overflow_hidden().text_size(ts).font_weight(pb.sensitive ? 600 : 500).text_color(pb.sensitive ? SENS_TEXT : c ? FG : MUTED).child(text);
-    if (pb.gone) t = t.line_through();
-    kids.push(h_flex().id("strip-name").absolute().left(x).top(y).w(wd).h(h).px(PILL_PAD).items_center().rounded(h / 2).bg(bg).border(1)
-      .border_color(ui.hot ? (pb.sensitive ? SENS_TEXT : MUTED) : WHITE).child(t));
-  }
-  // Its circles: small, glowing while they run, dim when ended, a ring round the picked one (no tags: the hint line names them).
-  for (const c of S.circles) {
-    const picked = sel === `circle:${c.id}`, me = { ...c, id: `circle:${c.id}`, kind: "circle" }, d = 14 * U;
-    const parts = [];
-    if (c.running) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().bg(alpha(c.color, 0.16)));
-    if (c.alert) parts.push(div().absolute().left(3 * U).top(3 * U).size(20 * U).rounded_full().border(2 * U).border_color(RED));
-    parts.push(live(div().absolute().left(13 * U - d / 2).top(13 * U - d / 2).size(d).rounded_full().bg(c.color).opacity(c.running ? 1 : 0.4), me, 10, act, `score:${c.id}`));
-    if (picked) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().border((ui.rings ? RING_HOT : 2) * U).border_color(WHITE));
-    // ((UX1) Rings: the strip's heads too, in their hue (ui.rings: comet.try.rings).)
-    else if (ui.rings && !c.alert) parts.push(div().absolute().left(0).top(0).size(26 * U).rounded_full().border(RING_W * U).border_color(alpha(c.color, RING_O * (c.running ? 1 : 0.4))));
-    if (c.count > 1) parts.push(div().absolute().left(17 * U).top(-4 * U).size(14 * U).rounded_full().bg(c.color).flex().items_center().justify_center()
-      .text_size(8 * U).font_weight(700).text_color(BG).child(num(c.count)));
-    kids.push(div().id(`strip:${c.id}`).absolute().left(c.x - 13 * U).top(c.y - 13 * U).size(26 * U).children(parts));
-  }
-  return div().id("strip").relative().w_full().h(S.h).flex_none().mt(STRIP_MT).rounded(12 * U).bg(BAND_BG).border(STRIP_BORDER).border_dashed().border_color(FRAME_STROKE)
-    .overflow_hidden().on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.clear(cx))
-    .on_hover((on, cx) => act.hover({ id: "strip", kind: "strip" }, 1, on, cx))
-    .children(kids);
-}
 // The nesting's control in the map's bottom left corner: ‹ one level fewer, how many levels, › one more (< >); beside
 // it, in the room canvas.js corners() keeps (NEST_EYE), the eye (.): lit while the folders git ignores and .git count
 // in the nesting (N.all), dim while they're left out.
@@ -1668,53 +1181,3 @@ const NEST_PAD = 3 * U, NEST_GAP = 2 * U;
 const nestFigure = n => Math.max(NEST_PART, textW(String(n), 12 * U) + 8 * U);
 // Its width as drawn (its 1 px border on both sides too): whole, and without the figure.
 export const nestWidths = n => ({ full: 2 * NEST_PAD + 2 + 2 * NEST_PART + nestFigure(n) + 2 * NEST_GAP, arrows: 2 * NEST_PAD + 2 + 2 * NEST_PART + NEST_GAP });
-export function nestEl(N, act) {
-  const can = { fewer: N.n > 1, more: N.n < N.max };
-  const part = (id, kind, kid, on, w = NEST_PART) => {
-    let el = h_flex().id(id).flex_none().h(NEST_H - 6 * U).w(w).px(4 * U).rounded(5 * U).items_center().justify_center().child(kid)
-      .on_hover((h, cx) => act.hover({ id, kind: "nest", part: kind }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx));
-    if (on) el = el.cursor_pointer().hover(st => st.bg(RAISED)).on_click((_e, cx) => act[kind](cx));
-    return el;
-  };
-  const kids = [part("nest-fewer", "fewer", svg(ICON.left).size(12 * U).text_color(can.fewer ? MUTED : alpha(DIM, 0.5)), can.fewer)];
-  if (N.figure !== false) kids.push(part("nest-value", "value", div().text_size(12 * U).font_weight(700).text_color(FG).child(`${N.n}`), false, nestFigure(N.n)));
-  kids.push(part("nest-more", "more", svg(ICON.chevron).size(12 * U).text_color(can.more ? MUTED : alpha(DIM, 0.5)), can.more));
-  // ((TR1) Its fills, the eye's, the count's and the slider's let Panels see-through through, N.see.)
-  const control = h_flex().id("comet-nest").flex_none().h(NEST_H).px(NEST_PAD).gap(NEST_GAP).items_center().rounded(8 * U)
-    .bg(see(alpha(HEADER_BG, 0.94), N.see)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
-    .children(kids);
-  const on = Boolean(N.all);
-  const eye = h_flex().id("nest-eye").flex_none().h(NEST_H).w(NEST_PART + 2).items_center().justify_center().rounded(8 * U)
-    .bg(see(on ? mix(HEADER_BG, FG, 0.14) : alpha(HEADER_BG, 0.94), N.see)).border(1).border_color(on ? alpha(FG, 0.55) : FRAME_STROKE)
-    .cursor_pointer().hover(st => st.bg(RAISED))
-    .on_hover((h, cx) => act.hover({ id: "nest-eye", kind: "nest", part: "eye" }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
-    .on_click((_e, cx) => act.eye(cx))
-    .child(svg(ICON.ignored).size(12 * U).text_color(on ? FG : alpha(DIM, 0.8)));
-  // ((FP1) Right of the floating Inspector while it comes down over the corner: N.left, canvas.js span().)
-  return h_flex().id("comet-nest-box").absolute().left(NEST_IN + (N.left ?? 0)).bottom(NEST_IN).h(NEST_H).gap(EYE_GAP).items_center().child(control).child(eye)
-    .when(Boolean(N.count), el => el.child(countEl({ ...N.count, see: N.see }, act)))
-    .when(Boolean(N.count && N.life), el => el.child(lifeEl({ ...N.life, see: N.see }, act)));
-}
-// (H1) The tick slider, beside the comet count: how fast boxes' ticks run out, from slow on the left (stopped, a tick
-// every 10 s) to fast on the right (every 0.25 s), a notch a step (view.js TICK_STEPS), the one set lit, its figure
-// the tick. A click on a notch takes that step; ( slower, ) faster. Its words are the hint line's (filter.js hint
-// "life"). C: { tick (s, or null: stopped) }.
-export function lifeEl(C, act) {
-  const order = [...TICK_STEPS].reverse(), at = Math.max(0, order.indexOf(C.tick));
-  const notch = (s, i) => {
-    const id = `life-notch-${i}`, on = i === at, by = i < at;
-    return h_flex().id(id).flex_none().h(NEST_H - 6 * U).w(LIFE_NOTCH).items_center().justify_center().rounded(4 * U).cursor_pointer()
-      .hover(st => st.bg(RAISED))
-      .on_hover((h, cx) => act.hover({ id, kind: "life", part: "notch", what: s }, 3, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
-      .on_click((_e, cx) => act.lifeStep(s, cx))
-      .child(div().flex_none().size((on ? 8 : 4) * U).rounded((on ? 4 : 2) * U).bg(on ? FG : by ? MUTED : alpha(DIM, 0.6)));
-  };
-  return h_flex().id("comet-life").flex_none().h(NEST_H).w(LIFE_W).px(3 * U).items_center().rounded(8 * U)
-    .bg(see(alpha(HEADER_BG, 0.94), C.see)).border(1).border_color(FRAME_STROKE).on_mouse_down("left", (_e, cx) => act.press(cx))
-    .on_hover((h, cx) => act.hover({ id: "comet-life", kind: "life", part: "slider" }, 2, h, cx))
-    .child(h_flex().flex_none().w(LIFE_ICON).justify_center().child(svg(ICON.hourglass).size(12 * U).text_color(MUTED)))
-    .children(order.map(notch))
-    .child(div().id("life-value").flex_none().w(LIFE_FIG).text_size(12 * U).font_weight(700).text_color(FG).flex().justify_center().child(tickShort(C.tick)));
-}
-// The eye's gap from the nesting control (its own width, NEST_PART and its border: look.js NEST_EYE holds both).
-export const EYE_GAP = 4 * U;

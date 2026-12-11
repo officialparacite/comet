@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, paintOf, loadMod, obsolete2b, showRow } from "./harness.mjs";
+import { world, S, op, opv, paintOf, loadMod, showRow } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -138,7 +138,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const handed = new Set(w.h.setProps.slice(props0)), part = m.mapPart;
   for (const [what, e] of [["the rows", part.world], ["the meters", part.meters], ["the tails", part.tails], ["the heads", part.circles], ["the process Inspector", m.insp], ["the files Inspector", m.filesPart]])
     assert(handed.has(e.view), `${what} drawn again at the change`);
-  for (const [what, e] of [["the canvas", m.map], ["the light", part.light], ["the top bar", m.top], ["the nest box", m.nest], ["the hint line", m.hint], ["the Look menu", m.lookPart], ["the strip", m.strip]])
+  for (const [what, e] of [["the canvas", m.map], ["the light", part.light], ["the top bar", m.top], ["the nest box", m.nest], ["the hint line", m.hint], ["the Look menu", m.lookPart]])
     assert(!handed.has(e.view), `${what} not drawn again for it`);
   const want = naive(m.L, m.pic, { kind: "proc", ref: RUSTC });
   for (const r of m.L.rows.filter(r => w.byId(`row:${r.key}`))) assert(near(rowA(r.key), r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED), `row ${r.key}: ${rowA(r.key)}`);
@@ -284,28 +284,6 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   pass("a new picture while pointing: its touches light what they link (rustc's read of Cargo.toml lights its row)");
 }
 
-// ---- far out: the tree's bands take their rows' levels ----------------------------------------------------------------
-if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the free map zoomed out to 0.02: no zoom in tree mode)")) {
-  // (So far out its rows are under 2 px: drawn as bands. The view put there as it is, past the least zoom.)
-  const w = await treeWorld(), m = w.monitor();
-  S.call(w.root, "event", cx => m.canvas.jump({ x: -200, y: -10, z: 0.02 }, cx));
-  await w.frame();
-  const bands = () => w.ids(x => x.startsWith("tree-band:"));
-  assert(bands().length > 5 && bands().every(id => opv(w.byId(id), "opacity") === 1 && op(w.byId(id), "transition")?.[2]?.duration === POINT_MS), `far out: bands at 1 with their fade (${bands().length})`);
-  await w.hover(`insp-proc:${RUSTC}`);
-  await w.frame(POINT_DWELL_MS + 5);
-  const lv = bands().map(id => opv(w.byId(id), "opacity"));
-  assert(lv.includes(1) && lv.includes(FADED), `bands lit and faded (${[...new Set(lv)]})`);
-  // (Each band as bright as its brightest row.)
-  const z = m.canvas.v.z, most = new Map();
-  for (const r of m.L.rows) { const k = Math.floor(r.y * z / 2); most.set(k, Math.max(most.get(k) ?? 0, m.fadeAt("row", r.key))); }
-  for (const id of bands()) assert.equal(opv(w.byId(id), "opacity"), most.get(Number(id.slice(10))), `${id}: its brightest row's level`);
-  const mixed = [...most.keys()].filter(k => new Set(m.L.rows.filter(r => Math.floor(r.y * z / 2) === k).map(r => m.fadeAt("row", r.key))).size > 1);
-  assert(mixed.length > 0, "some band holds a lit row and a faded one");
-  noErrors(w);
-  pass("far out, the tree's bands take the brightest level of their rows, fading natively");
-}
-
 // ---- holds: the comet list and the files list keep their order, the tree its places, while the pointer is on them --------
 {
   // ((R2F-c) Round 2's rows: with E8's exact files and T2's row life, Cargo.toml, Cargo.lock, README.md and DESIGN.md
@@ -414,36 +392,6 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
   assert(mv && yAt(mv) > y1p.get(mv) && close(opv(w.byId(`row:${mv}`), "top"), yAt(mv)) && op(w.byId(`row:${mv}`), "spring")?.[1] === "top", `the rows below moved to their new places (gliding on their springs): ${mv}`);
   noErrors(w);
   pass("holds: the comet list and the files list keep their order (new rows wait), the tree its places (a new row waits, a gone row stays without its light, the hovered row stays under the pointer); leaving, each takes its new layout");
-}
-
-// ---- UX1's zoom-out to a comet's lit rows, in tree mode -------------------------------------------------------------
-if (obsolete2b("pt.mjs 8: UX1's zoom-out to a comet's lit rows (no zoom in tree mode; the list scrolls: monitor.followTo)")) {
-  const w = await treeWorld({ view: { x: 380, y: 0, z: 2 } }), m = w.monitor(), cv = m.canvas;
-  const v0 = { ...cv.v }, lit = [...naive(m.L, m.pic, { kind: "proc", ref: KIRO }).rows].map(k => m.L.row.get(k));
-  const inView = (v, r, F = cv.free()) => (r.x - v.x) * v.z >= F.x - 0.5 && (r.y - v.y) * v.z >= F.y - 0.5 && (r.x + r.w - v.x) * v.z <= F.x + F.w + 0.5 && (r.y + r.h - v.y) * v.z <= F.y + F.h + 0.5;
-  assert(lit.length > 2 && !lit.every(r => inView(v0, r)), "zoomed in: not every row kiro's family touched is on screen");
-  await w.hover(`insp-proc:${KIRO}`);
-  await w.frame(300);
-  for (let k = 0; k < 200 && cv.glide; k++) await w.frame(16);
-  assert(cv.v.z < v0.z, `the view zoomed out (${v0.z} -> ${cv.v.z.toFixed(3)})`);
-  assert(lit.every(r => inView(cv.v, r)), "every lit row on screen");
-  await w.hover(`insp-proc:${KIRO}`, false);
-  for (let k = 0; k < 200 && (cv.glide || cv.back); k++) await w.frame(16);
-  assert(near(cv.v.z, v0.z, 1e-6) && near(cv.v.x, v0.x, 1e-6) && near(cv.v.y, v0.y, 1e-6), "left: back to the view before");
-  noErrors(w);
-  pass("UX1 in tree mode: resting on a comet row zooms out to fit the rows its family touched when they're not all on screen, and back on leaving");
-}
-
-// ---- boxes mode: unchanged (no levels drawn, no holds) -----------------------------------------------------------------
-{
-  const w = await world(quiet({ pics: [lastPic()], map: "boxes", whole: false, pin: false }));
-  await w.frame();
-  const m = w.monitor(), id = w.ids(x => x.startsWith("insp-proc:"))[0];
-  await w.hover(id);
-  await w.frame(POINT_DWELL_MS + 5);
-  assert(opv(w.byId(id), "opacity") === undefined && !op(w.byId(id), "transition") && !m.holds?.procs && m.fadeAt("proc", id.slice(10)) === 1, "boxes mode: no level, no fade, no hold");
-  noErrors(w);
-  pass("boxes mode unchanged: comet rows drawn without a level, nothing held");
 }
 
 // ---- speed: the whole space (2,103 rows) linked and its rows' levels read, in node --------------------------------------

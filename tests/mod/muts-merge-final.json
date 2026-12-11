@@ -60,12 +60,6 @@
   "    // lit while the pointer travels).)"
  ],
  [
-  "MFN10 Fit's refit never glides (a size change jumps)",
-  "canvas.js",
-  "    const glideFit = resized && !this.fresh && this.fitGlides(L, cx);",
-  "    const glideFit = false;"
- ],
- [
   "MFN11 a Fit glide's free part ignoring the pinned panels (the whole view)",
   "canvas.js",
   "    const n = this.fitIn(L, this.free()), fit = { w: L.w, h: L.h };",

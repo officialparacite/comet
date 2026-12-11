@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT, showRow, obsolete } from "./harness.mjs";
+import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT, showRow } from "./harness.mjs";
 
 const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
@@ -195,35 +195,6 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   pass(`the dying bulb (go): ${key} flickers over its last ${F} ms (one deep loop eased in and out, a second from the middle, in step with its meter, its life div down to ${LF.DIE_FRAC} of its level over what's left), then goes at its end and the rows below close up on their springs; no loops outside a window; its timer due at the window's start`);
 }
 
-// ---- Dead boxes gray: the bulb, then the row turns gray (full, the gray look), its loops gone -------------------------
-// ((R2F-c) Obsolete in round 2: fold back ("Old rows fold to", contract.md) replaces Dead boxes go/gray; a dead row goes
-// unless fold back keeps its level gray (t2.mjs section 4).)
-if (obsolete("lf.mjs: Dead boxes gray, a dead row turning gray in its place (round 2's fold back replaces Dead boxes go/gray: t2.mjs's fold back)")) {
-  const w = await treeWorld({ shared: { "comet.ticks": FAST, "comet.dead": "gray" } }), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
-  const ends = m.lifeU.ends, r0 = m.L.rows.filter(r => r.ticks > 0 && !r.sens && !r.gray && !r.group && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
-  assert(r0, "a lit row that will die");
-  const key = r0.key, end = ends.get(key);
-  await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(70);
-  assert.equal(loopsIn(rowLife(w, key)).length, 1, "flickering in its window");
-  assert(near(opv(rowLife(w, key), "opacity"), LF.DIE_FRAC * LF.rowLevel(m.L.row.get(key))), "down to a third of its level, still lit");
-  await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
-  // (The whole space laid out: rows above it that came apart may have moved it out of the view; the view brought to it.)
-  const r1 = m.L.row.get(key);
-  const kept = Boolean(w.byId(`row:${key}`));
-  if (!kept) { S.call(w.root, "event", cx => m.canvas.set({ x: 0, y: Math.max(0, r1.y - 200), z: 1 }, cx, true)); await w.frame(); }
-  const life = rowLife(w, key);
-  assert(r1?.gray && life, `${key} gray, in its place`);
-  assert(opv(life, "opacity") === 1 && loopsIn(life).length === 0, "full in its gray look, no loops");
-  // (Drawn on from its flicker: up over GRAY_MS; drawn anew, its first value at once.)
-  assert.equal(op(life, "transition")[2].duration, kept ? LF.GRAY_MS : LF.RISE_MS, "coming up gray");
-  assert.equal(opv(life, "bg"), LK.DEAD_CARD, "the gray fill");
-  // (The files Inspector follows: its file there, gray.)
-  const f = m.F.rows.find(x => x.key === key);
-  if (f) assert.equal(opv(w.byId(`files-name:${f.path}`), "text_color"), LK.DEAD_NAME, "its files Inspector row gray too");
-  noErrors(w);
-  pass(`the dying bulb (gray): ${key} flickers down to ${LF.DIE_FRAC} of its level, then turns gray in its place at full (${kept ? `over ${LF.GRAY_MS} ms` : "drawn anew"}), no loops left`);
-}
-
 // ---- (R2F-c) round 2's gray rows (fold back keeps a tree's first levels): full in their gray look, no loops ------------
 {
   const w = await treeWorld(), m = w.monitor();
@@ -386,17 +357,13 @@ if (obsolete("lf.mjs: Dead boxes gray, a dead row turning gray in its place (rou
   pass("the warm loop in tree mode: once every timed row has gone, no layout a second though the last touch is within the boxes' 30 s fade (laid out only while a row or a held box can change; (R2F-c) not for an ended process or a cable's rest)");
 }
 
-// ---- one timer at most, none when nothing dies: ticks stopped (no loops, no timer); boxes mode has none ---------------
+// ---- one timer at most, none when nothing dies: ticks stopped (no loops, no timer) ------------------------------------
 {
   const w = await treeWorld({ shared: { "comet.ticks": { ...FAST, tick_s: null } } }), m = w.monitor();
   await w.frame(500);
   assert(m.lifeDue == null && loopsIn(w.tree().root).length === 0, "ticks stopped: no life timer, no loops");
   noErrors(w);
-  const b = await world({ pics: [lastPic()], map: "boxes", whole: false, pin: false, shared: { "comet.ticks": FAST } });
-  await b.frame(); await b.frame(1200);
-  assert(b.monitor().lifeDue == null && b.ids(x => x.startsWith("life:")).length === 0, "boxes mode: no life divs, no life timer");
-  noErrors(b);
-  pass("one timer at most, none when nothing dies: ticks stopped, no life timer or loops; boxes mode untouched");
+  pass("one timer at most, none when nothing dies: ticks stopped, no life timer or loops");
 }
 
 console.log(`\n${passed} sections passed`);

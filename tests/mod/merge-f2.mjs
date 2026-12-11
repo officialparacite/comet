@@ -8,8 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-import { world, picture, S, text, opv, loadMod, riftSpace, obsolete2b, obsolete } from "./harness.mjs";
+import { world, picture, S, text, opv, loadMod, riftSpace } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -18,26 +17,9 @@ const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])),
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
-const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 const mod = await loadMod(), LK = mod.look;
 const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
-const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canvas.set(v, cx, true)); return w.frame(); };
 const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
-
-// ---- FX's travel.js and bursts.js load with the mod (the harness, the mod's own look.js) and fx.mjs passes ----------
-{
-  assert.equal(typeof mod.travel?.Travel, "function", "travel.js loaded with the mod: Travel");
-  assert(typeof mod.bursts?.isBurst === "function" && typeof mod.bursts?.plan === "function", "bursts.js loaded with the mod: isBurst, plan");
-  const T = new mod.travel.Travel({ speed: "auto" }), t0 = 1796731741000;
-  T.take({ at: t0, procs: [{ id: "p1", name: "cargo", running: true, places: [["src/a.rs", "read", t0 - 400], ["src/b.rs", "write", t0 - 200]], skipped: 0 }], alerts: [], files: [], outside: [] }, t0);
-  const got = [];
-  for (let t = t0; t <= t0 + 3000; t += 16) got.push(...T.step(t));
-  assert.deepEqual(got.map(a => a.path), ["src/a.rs", "src/b.rs"], `the merged mod's travel reaches each place in order (${got.map(a => a.path)})`);
-  assert(mod.bursts.isBurst([1, 2, 3, 4, 5].map(i => [`d${i}/x`, "read", i]), 0) && !mod.bursts.isBurst([["a", "read", 1]], 0), "bursts: 5 places a burst, 1 not");
-  const r = spawnSync(process.execPath, [join(here, "fx.mjs")], { env: process.env, encoding: "utf8" });
-  assert.equal(r.status, 0, `fx.mjs passes on the merge: ${(r.stderr || r.stdout).slice(-300)}`);
-  pass("FX's travel.js and bursts.js load with the merged mod (its look.js) and work; fx.mjs passes (nothing wired yet: phase 2)");
-}
 
 // ---- nine hues: FK's HUES (no white) are FF's prism's spectrum, every one; the exits in that order; no process white --
 {
@@ -55,68 +37,6 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   pass(`nine hues: FK's HUES without white are FF's spectrum (pink to amber) one to one; the scene's ${C.length} cables in spectrum order, none white`);
 }
 
-// ---- snapping for the files Inspector: as the process Inspector (FS), on the grid and pinned ----------------------
-// The dots, worked out here (fs.mjs's way): GRID map px apart, doubled while closer than GRID_MIN on screen, halved while
-// GRID_MAX or farther; a dot at every multiple of the spacing on the map.
-const spacing = (K, z) => { let s = K.GRID; while (s * z < K.GRID_MIN) s *= 2; while (s * z >= K.GRID_MAX) s /= 2; return s; };
-const onDot = (K, x, o, z) => { const s = spacing(K, z), k = (o + x / z) / s; return Math.abs(k - Math.round(k)) * s * z <= 0.02; };
-const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
-  const g = w.byId(`files-grip:${kind}`);
-  assert(g, `files-grip:${kind} drawn`);
-  w.bubble(g, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
-  await w.frame();
-  for (let i = 1; i <= steps; i++) {
-    w.fire(w.byId("comet-files-inspector"), "on_window_mouse_move", { position: { x: 900 + dx * i / steps, y: 500 + dy * i / steps }, pressed_button: "left", modifiers: {} });
-    await w.frame(20);
-  }
-  if (!release) return;
-  w.fire(w.byId("comet-files-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 900 + dx, y: 500 + dy } });
-  await w.frame(20);
-};
-if (obsolete2b("merge-f2.mjs 3: snapping for the files Inspector, on the grid and pinned (nothing to arrange in tree mode)")) {
-  const w = await treeWorld(), m = w.monitor(), cv = m.canvas, K = mod.canvas, sp = m.gridKey();
-  assert(!m.filesPinned(), "(the files Inspector on the grid)");
-  for (const z of [1, 0.5, 2.2]) {
-    await setView(w, { x: cv.v.x, y: cv.v.y, z });
-    const v = { ...cv.v }, P0 = m.filesAt(), p = spacing(K, v.z) * v.z;
-    w.h.sharedWrites = [];
-    await fgrip(w, "move", -173, 47, 5, false);
-    const P = m.filesAt();
-    assert(onDot(K, P.x, v.x, v.z) && onDot(K, P.y, v.y, v.z), `z ${v.z}: dragged, its corner on a dot (${P.x}, ${P.y}; ${p} px apart)`);
-    assert(near(P.x, P0.x - 173, p / 2 + 0.6) && near(P.y, P0.y + 47, p / 2 + 0.6) && P.w === P0.w && P.h === P0.h, `z ${v.z}: the dot nearest the pointer's place`);
-    w.fire(w.byId("comet-files-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 727, y: 547 } });
-    await w.frame(20);
-    const wr = w.h.sharedWrites.filter(x => x[0].startsWith("comet.files")), s = spacing(K, v.z), g = wr.at(-1)?.[1]?.grid?.[sp];
-    assert(wr.length === 1 && g && Math.abs(g.x / s - Math.round(g.x / s)) * s <= 0.006 && Math.abs(g.y / s - Math.round(g.y / s)) * s <= 0.006, `z ${v.z}: one write, on the grid a multiple of the map's step (${JSON.stringify(g)})`);
-  }
-  // Resized: each dragged edge on a dot, the others staying.
-  await setView(w, { x: cv.v.x, y: cv.v.y, z: 1.37 });
-  for (const kind of ["r", "b", "br", "l", "t"]) {
-    const v = { ...cv.v }, P0 = m.filesAt();
-    await fgrip(w, kind, kind.includes("l") ? 41 : -37, kind.includes("t") ? 33 : -29);
-    const P = m.filesAt();
-    const okX = kind.includes("l") ? onDot(K, P.x, v.x, v.z) && near(P.x + P.w, P0.x + P0.w, 0.6) : kind.includes("r") ? onDot(K, P.x + P.w, v.x, v.z) && near(P.x, P0.x, 0.6) : near(P.x, P0.x, 0.6) && near(P.w, P0.w, 0.6);
-    const okY = kind.includes("t") ? onDot(K, P.y, v.y, v.z) && near(P.y + P.h, P0.y + P0.h, 0.6) : kind.includes("b") ? onDot(K, P.y + P.h, v.y, v.z) && near(P.y, P0.y, 0.6) : near(P.y, P0.y, 0.6) && near(P.h, P0.h, 0.6);
-    assert(okX && okY, `${kind}: the dragged edges on the dots, the rest staying (${JSON.stringify(P0)} -> ${JSON.stringify(P)})`);
-  }
-  // To its least size: the first dot within it (never under the least).
-  const B = m.filesBounds(m.viewWH()), v = { ...cv.v };
-  await fgrip(w, "r", -3000, 0);
-  const Pl = m.filesAt();
-  assert(Pl.w >= B.wlo - 1e-6 && Pl.w < B.wlo + spacing(K, v.z) * v.z + 0.6 && onDot(K, Pl.x + Pl.w, v.x, v.z), `to its least width, on the first dot within it (${Pl.w}, least ${B.wlo})`);
-  // Pinned: the dots under it now, inside the view.
-  await w.click("files-pin");
-  assert(m.filesPinned(), "(pinned)");
-  await setView(w, { x: cv.v.x + 3.3, y: cv.v.y - 7.7, z: cv.v.z });
-  const v2 = { ...cv.v }, vw = m.viewWH();
-  await fgrip(w, "move", -61, 29, 3, false);
-  const Q = m.filesAt();
-  assert(onDot(K, Q.x, v2.x, v2.z) && Q.x >= -1e-6 && Q.x + Q.w <= vw.w + 1e-6 && Q.y >= -1e-6 && Q.y + Q.h <= vw.h + 1e-6, `pinned: on the dots under it, inside the view (${JSON.stringify(Q)})`);
-  w.fire(w.byId("comet-files-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 839, y: 529 } });
-  await w.frame(20);
-  noErrors(w);
-  pass("snapping for the files Inspector as the process Inspector (FS's snapped in FI's filesMove): on the grid its title's drag lands its corner on the visible dots (at 100%, zoomed out, in) and is written once on the map's step; its edges resized onto the dots, the others staying; to its least width the first dot within it; pinned, the dots under it inside the view");
-}
 
 // ---- Tint over the see-through fills in tree mode: the tree's rows (Nodes see-through) and both Inspectors ----------
 {
@@ -167,36 +87,18 @@ if (obsolete2b("merge-f2.mjs 3: snapping for the files Inspector, on the grid an
   S.call(w.root, "event", cx => m.filters.chip("write", false, cx));
   await w.frame(20);
   assert.deepEqual(m.counts(), want(m.L, m.pic), "a kind picked: the counts stay the rows' (on or off)");
-  // Dead boxes gray, a minute on: the rows whose ticks ran out stay, gray, and aren't counted. ((M5) Obsolete in round 2:
-  // Dead boxes go/gray is replaced by Old rows fold to; its gray rows are folders with no touched files of their own.)
-  if (obsolete("merge-f2.mjs section 6: Dead boxes gray's gray rows standing for touched files, not counted (comet.dead, replaced by Old rows fold to)")) {
-  const wg = await world({ pics: [lastPic()], map: "tree", whole: true, pin: false, shared: { "comet.dead": "gray" } }), mg = wg.monitor();
-  await wg.frame(); await wg.frame(60000);
-  S.call(wg.root, "event", cx => { mg.relayout(); mg.refresh({ map: true }, cx); });
-  await wg.frame();
-  const grayed = mg.L.rows.filter(r => r.gray && r.members?.length);
-  assert(grayed.length > 0, `(gray rows standing for touched files: ${grayed.length})`);
-  assert.deepEqual(mg.counts(), want(mg.L, mg.pic), `gray: the rows still lit counted, the gray ones not (${JSON.stringify(mg.counts())})`);
-  assert.deepEqual(JSON.parse(text(wg.byId("top-kind:read")) ? JSON.stringify(Number(text(wg.byId("top-kind:read")))) : "null"), mg.counts().read, "its chip says so");
-  noErrors(wg);
-  }
-  // Boxes mode: as FTop built it, the boxes.
-  const wb = await world({ pics: [lastPic()], map: "boxes", whole: false }), mb = wb.monitor();
-  await wb.frame(20);
-  const nb = mb.counts(), boxed = [...mb.pic.files.filter(e => !e.folder || e.folded), ...mb.pic.outside].filter(e => mb.filters.last?.ticks?.get(e.path) > 0 && !mb.filters.last?.folded?.has(e.path));
-  assert.equal(nb.read, boxed.filter(e => kindsOf(e).has("read")).length, `boxes mode: the boxes per kind (${JSON.stringify(nb)})`);
-  noErrors(w); noErrors(wb);
-  pass(`FTop's kind chips in tree mode count the tree's rows per kind (${JSON.stringify(n)}: a row standing for several files once), on or off, each chip its number; boxes mode the boxes as before`);
+  noErrors(w);
+  pass(`FTop's kind chips in tree mode count the tree's rows per kind (${JSON.stringify(n)}: a row standing for several files once), on or off, each chip its number`);
 }
 
 // ---- the Look menu and Settings › Map in tree mode: the contract's order, Tint right after See-through, no boxes-only
-// ---- item; boxes mode keeps its own items --------------------------------------------------------------------------
+// ---- item ((B2-X) boxes mode's own items went with it) ----------------------------------------------------------------
 {
   const w = await treeWorld({ claim: true }), m = w.monitor();
   const ids = m.lookItems().map(x => x.id);
-  // ((CUR) Bursts before Presets.)
-  assert.deepEqual(ids, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"], `the Look menu in tree mode (${ids})`);
-  const BOXES_ONLY = ["trail-style", "trail-fade", "arcs", "lines", "sizes", "rings", "family", "rest", "wrappers", "own"];
+  // ((B2-X) No Map item: the tree is the only map. (B2-Xb) No Dead boxes or Bursts item (the presets hold neither).)
+  assert.deepEqual(ids, ["group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"], `the Look menu in tree mode (${ids})`);
+  const BOXES_ONLY = ["trail-style", "trail-fade", "arcs", "lines", "sizes", "rings", "family", "rest", "wrappers", "own", "dead", "bursts"];
   assert(!ids.some(x => BOXES_ONLY.includes(x)), `no boxes-only item in tree mode (${ids})`);
   // Settings › Map in tree mode.
   const rowsOf = async (W) => {
@@ -213,16 +115,10 @@ if (obsolete2b("merge-f2.mjs 3: snapping for the files Inspector, on the grid an
   const T = await rowsOf(w), j = T.ids.indexOf("see-panels");
   // ((C2, round 2: re-aimed) The round 2 rows first (Row life), no Map row any more.)
   assert(j > 0 && T.ids[j - 1] === "see-nodes" && T.ids[j + 1] === "see-tint" && T.ids[0] === "rowlife" && !T.ids.includes("map"), `Settings › Map in tree mode: the round 2 rows first, Tint right after the see-throughs (${T.ids})`);
-  // ((CUR) Trail fade is tree mode's too now: the travelling comet's trail.)
-  assert(!T.ids.some(x => ["trail", "trail-style", "places", "box-life"].includes(x)), "no boxes-only row in tree mode");
-  const wb = await world({ pics: [lastPic()], map: "boxes", claim: true }), mb = wb.monitor();
-  await wb.frame();
-  const bids = mb.lookItems().map(x => x.id), i = bids.indexOf("see-panels");
-  assert(bids[i + 1] === "see-tint" && bids.includes("trail-style"), `boxes mode: its own items, Tint after See-through too (${bids})`);
-  const Bx = await rowsOf(wb);
-  assert(Bx.ids.includes("trail") && Bx.ids.includes("trail-style") && Bx.ids[Bx.ids.indexOf("see-panels") + 1] === "see-tint", `boxes mode: its rows (${Bx.ids})`);
-  noErrors(w); noErrors(wb);
-  pass("the Look menu in tree mode in the contract's order with Tint right after See-through (Map, Dead boxes, Group, Cable width, Glow, Moving dots, Nodes and Panels see-through, Tint, Presets), no boxes-only item; Settings › Map: Map first, Tint right after the see-throughs, no boxes-only row; boxes mode keeps its items and rows");
+  // ((B2-Xb) Nor the travel's rows: Travel speed, Trail fade, Bursts.)
+  assert(!T.ids.some(x => ["trail", "trail-style", "places", "box-life", "travel", "trail-fade", "bursts", "dead"].includes(x)), "no boxes-only row in tree mode");
+  noErrors(w);
+  pass("the Look menu in tree mode in the contract's order with Tint right after See-through (Group, Cable width, Glow, Moving dots, Nodes and Panels see-through, Tint, Presets), no boxes-only item; Settings › Map: Map first, Tint right after the see-throughs, no boxes-only row; boxes mode keeps its items and rows");
 }
 
 // ---- no key words in tree mode: the rows', the files Inspector's, the Inspector's and Settings › Map's words name clicks
@@ -269,35 +165,6 @@ if (obsolete2b("merge-f2.mjs 3: snapping for the files Inspector, on the grid an
   assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "not asked again while it shows");
   noErrors(w);
   pass("Whole Mac on the tree map: both Inspectors empty (no comet, no file), the process Inspector's drop outline (none for another space), `comet-core track --space mac` asked once");
-}
-
-// ---- the F3 hold on the tree map (FK): a process Inspector row naming a place brings its tree row in, the grid
-// ---- Inspector held where it was on screen; the pointer off it, it glides back onto its grid place, never jumping ----
-if (obsolete2b("merge-f2.mjs 9: the F3 hold with the grid Inspector held on screen and gliding back to its grid place (no grid Inspector in tree mode)")) {
-  const w = await treeWorld({ claim: false, pin: false }), m = w.monitor(), cv = m.canvas, K = mod.canvas;
-  await w.frame(600);
-  assert(!m.pinned() && m.L.mode === "tree", "(the grid Inspector on the tree map)");
-  const rows = w.ids(x => x.startsWith("insp-procfile:")).map(id => ({ id, d: m.D.procs.find(p => `insp-procfile:${p.id}` === id) })).filter(x => x.d?.path && m.L.where(x.d.path));
-  assert(rows.length >= 1, `(a comet row naming a place on the tree: ${rows.length})`);
-  const it = m.L.where(rows[0].d.path), r = K.rectOf(it);
-  assert(it && String(it.id).startsWith("row:"), `its place is a tree row (${it?.id})`);
-  await setView(w, { x: m.L.w + 4000, y: m.L.h + 4000, z: 2.2 });
-  await w.frame(700);
-  const v0 = { ...cv.v }, P0 = { ...m.panelAt() };
-  assert(!K.shows(cv.v, r, cv.free()), "(the row out of view)");
-  await w.moveTo([rows[0].id]);
-  await w.frame(300);
-  assert(m.placeHeld() && m.heldAt(), "250 ms on the Inspector row: the view moves for its tree row, the Inspector held");
-  let held = true;
-  for (let i = 0; i < 90 && (i === 0 || cv.glide); i++) { await w.frame(16); const P = m.panelAt(); held = held && near(P.x, P0.x, 1e-6) && near(P.y, P0.y, 1e-6); }
-  assert(!(cv.v.x === v0.x && cv.v.y === v0.y) && held && K.shows(cv.v, r, cv.free()), "the view glided to the row, the Inspector where it was on screen all the way");
-  await w.moveTo([]);
-  const pts = [{ ...m.panelAt() }];
-  for (let i = 0; i < 60 && m.placeHeld(); i++) { await w.frame(16); pts.push({ ...m.panelAt() }); }
-  const P1 = pts.at(-1), D = Math.hypot(P1.x - P0.x, P1.y - P0.y), moves = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
-  assert(!m.placeHeld() && D > 20 && pts.length >= 8 && Math.max(...moves) <= 0.35 * D, `off the Inspector: it glides onto its grid place (${pts.length - 1} steps, the biggest ${Math.max(...moves).toFixed(1)} of ${D.toFixed(1)} px)`);
-  noErrors(w);
-  pass(`the F3 hold on the tree map: a comet row naming a place brings its tree row into view with the grid Inspector held on screen; off it, the Inspector glides back onto its grid place (${pts.length - 1} steps, never jumping)`);
 }
 
 // ---- FTop's top bar on the tree map with both Inspectors: tabs wide, the "…" menu narrow (FTop2's widths), both

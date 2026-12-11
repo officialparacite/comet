@@ -87,7 +87,7 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
 
 // ---- the top bar in tree mode, wide: five chips in their colours (gray at 0), the ⚠ chip counting the alerts not seen
 // ---- (no separate alerts button), a rise flashing its chip for half a second (lit at once, faded the next frame), a
-// ---- click on ⚠ showing the newest alert; boxes mode keeps its four chips ------------------------------------------
+// ---- click on ⚠ showing the newest alert --------------------------------------------------------------------------
 {
   const w = await treeWorld({ claim: true }), m = w.monitor();
   const chip = k => w.byId(`top-kind:${k}`), flash = k => w.byId(`flash:top-kind:${k}`);
@@ -118,10 +118,7 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   await w.click("top-kind:alert");
   assert(m.sel, `the ⚠ chip: the newest alert picked (${m.sel})`);
   noErrors(w);
-  const wb = await world({ pics: [lastPic()], map: "boxes", whole: false }); await wb.frame(3);
-  assert.deepEqual(wb.ids(x => /^top-kind:/.test(x)), ["top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone"], "boxes mode: its four chips as before");
-  assert(wb.byId("top-alerts"), "boxes mode: its alerts button as before");
-  pass("(C2) tree mode's top bar: five chips (read, written, new, deleted, alerts), each in its colour with its count, gray at 0; the ⚠ chip counts the alerts not seen (no separate button) and its click shows the newest; a rise lights its chip at once and fades it out over half a second the next frame, the others still; boxes mode as before");
+  pass("(C2) tree mode's top bar: five chips (read, written, new, deleted, alerts), each in its colour with its count, gray at 0; the ⚠ chip counts the alerts not seen (no separate button) and its click shows the newest; a rise lights its chip at once and fades it out over half a second the next frame, the others still");
 }
 
 // ---- below wide the chips leave the top bar for L2's files strip (stripChips: stacked); in a narrow bar they're the last
@@ -186,7 +183,7 @@ async function settingsWin(w, overlay = "ov1") {
 
 // ---- the settings window's round 2 rows (tree mode): Row life, Old rows fold to, History, Safety limit, Text size in
 // ---- each form, first; each either/or one choice row; the Map choice, Dead boxes and the ticks gone; each write only
-// ---- on a change; boxes mode keeps its own rows ------------------------------------------------------------------------
+// ---- on a change --------------------------------------------------------------------------------------------------------
 {
   const w = await treeWorld({ claim: true });
   const W = await settingsWin(w);
@@ -221,13 +218,7 @@ async function settingsWin(w, overlay = "ov1") {
   assert.equal(w.h.sharedWrites.length, k, "the one set again: no write");
   await S.closeCopy(W.win);
   noErrors(w);
-  const wb = await world({ pics: [lastPic()], map: "boxes", whole: false, claim: true }); await wb.frame();
-  const B = await settingsWin(wb);
-  await B.click("settings-section-map");
-  assert(B.rows().includes("dead") && !B.rows().includes("rowlife"), `boxes mode: its own rows (${B.rows()})`);
-  assert(B.ids(/^settings-section-/).includes("settings-section-ticks"), "boxes mode: its Ticks section");
-  await S.closeCopy(B.win);
-  pass("(C2) the settings window in tree mode: Row life (10 s), Old rows fold to (the top | 1 | 2 | 3, 1), History (5 min), Safety limit (on | off), Text size in comet's own layout and in panes (100%) first, each written once on a change; the Map choice, Dead boxes and the ticks gone from it; boxes mode keeps its rows");
+  pass("(C2) the settings window in tree mode: Row life (10 s), Old rows fold to (the top | 1 | 2 | 3, 1), History (5 min), Safety limit (on | off), Text size in comet's own layout and in panes (100%) first, each written once on a change; the Map choice, Dead boxes and the ticks gone from it");
 }
 
 // ---- the Row life stepper (L2 places it): its words, ‹ › stepping comet.rowlife (held at the ends), the hint line -------

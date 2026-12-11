@@ -1,12 +1,12 @@
 // The two Inspectors in tree mode (part FI of the flow redesign, Dec 11 2026): the files Inspector (files.js, main.js
 // filesAt and its kin), the process Inspector's slot and place, the Inspectors' smaller text. Tree mode's layout comes
-// from FT (tree.js); here it's made up over the boxes layout from the contract's shape of L (contract.md "the layout L
-// in tree mode"), so these checks stand alone.
+// from FT (tree.js); here it's made up over a copy of the tree's own layout from the contract's shape of L (contract.md
+// "the layout L in tree mode"), so these checks stand alone.
 //   TZ=UTC node tests/mod/insp.mjs
 //   COMET_MOD=<a mod folder> ...      another copy of the mod (tests/mod/mutate.py with COMET_SUITE=insp.mjs)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, picture, text, op, opv, S, loadMod, obsolete2b } from "./harness.mjs";
+import { world, picture, text, op, opv, S, loadMod } from "./harness.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -14,7 +14,7 @@ const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element"); };
 const plainHovers = t => t.all.filter(n => (n.ops.some(o => o[0] === "hover") || n.handlers.on_hover) && !S.idOf(n)).map(n => n.kind);
 
-// A made-up tree layout over boxes layout L for picture PIC (the contract's fields): one file row per path the picture's
+// A made-up tree layout over layout L for picture PIC (the contract's fields): one file row per path the picture's
 // boxes have (a folded folder by its own path), except O.dead's (not alive: neither a row's member nor in rowOf) and
 // O.own's (a program's own files: members of no row, not in rowOf); O.dup: a folder row whose members repeat two file
 // rows' paths (a path the map shows twice is listed once). Rows ROW_H apart from TOP, the prism left of them, the second
@@ -47,9 +47,11 @@ function treeOf(L, pic, o = {}) {
 }
 // A world in tree mode: every layout the canvas makes goes through treeOf (O: its options), the rows findable by id (FT's
 // find does that), the map laid out again so.
+// ((B2-X) Tree mode is the only map (round 2): the made-up rows go over a copy of the tree's own layout (main.js treeLay),
+// where they went over the boxes' (canvas.js lay, deleted with boxes mode).)
 async function treeWorld(opts = {}, tree = {}) {
-  const w = await world(opts), m = w.monitor(), cv = m.canvas, lay = cv.lay.bind(cv), find = m.find.bind(m);
-  cv.lay = (pic, o) => treeOf(lay(pic, o), pic, typeof tree === "function" ? tree() : tree);
+  const w = await world(opts), m = w.monitor(), lay = m.treeLay.bind(m), find = m.find.bind(m);
+  m.treeLay = (pic, ...more) => treeOf({ ...lay(pic, ...more) }, pic, typeof tree === "function" ? tree() : tree);
   m.find = id => find(id) ?? (String(id).startsWith("row:") ? m.L?.row?.get(String(id).slice(4)) ?? null : null);
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true, hint: true }, cx); });
   await w.frame();
@@ -141,110 +143,6 @@ const FM = (await loadMod()).files;
   pass("(FI) the files Inspector drawn: its rows in order from the top, each kind's icon and count in its last toucher's colour, the alert triangle on a sensitive file, the head's count, a row's words on the hint line");
 }
 
-// ---- (FI) not in boxes mode -------------------------------------------------------------------------------------------
-{
-  const w = await world({ pics: [BUSY], pin: false }), m = w.monitor();
-  assert(m.L && m.L.mode !== "tree", "boxes mode");
-  assert(!w.byId("comet-files") && !w.byId("files-slot") && !w.byId("insp-slot"), "no files Inspector and no slots in boxes mode");
-  assert.equal(m.slotOf("procs"), null, "no slot places in boxes mode");
-  assert.equal(m.slotOf("files"), null, "no slot places in boxes mode");
-  noErrors(w);
-  pass("(FI) boxes mode: no files Inspector, no slots, slotOf null");
-}
-// ---- (FI) tree mode beginning and ending with both Inspectors pinned (nothing on the grid redraws them with the view) ----
-{
-  const w = await treeWorld({ pics: [BUSY], shared: { "comet.files.layout": { pin: true } } }), m = w.monitor();
-  assert(m.pinned() && m.filesPinned(), "both pinned");
-  assert(w.byId("comet-files") && w.byId("files-slot") && w.byId("insp-slot"), "tree mode begun: the files Inspector and both slots drawn");
-  const P = m.filesAt(), v = m.viewWH();
-  assert(near(P.x + P.w, v.w, 1e-6) && near(P.y, 0, 1e-6), `pinned at first at the top right (${JSON.stringify(P)})`);
-  // Back to boxes mode: they go.
-  const cv = m.canvas, lay = Object.getPrototypeOf(cv).lay.bind(cv);
-  cv.lay = lay;
-  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true, hint: true }, cx); });
-  await w.frame();
-  assert(m.L.mode !== "tree" && !w.byId("comet-files") && !w.byId("files-slot") && !w.byId("insp-slot"), "tree mode ended: the files Inspector and the slots gone");
-  noErrors(w);
-  pass("(FI) tree mode beginning and ending with both Inspectors pinned: the files Inspector (at first at the top right) and both slots drawn, then gone");
-}
-
-// ---- (FI) the files Inspector on the grid: right of the tree, moving with the map at its on-screen size, kept per space --
-if (obsolete2b("insp.mjs 5: the files Inspector on the grid right of the tree, moving with the map, kept per space (round 2b: at monitor.geo's box, a column when wide, a strip below)")) {
-  const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), cv = m.canvas, GG = w.mod.main.GRID_GAP;
-  const v0 = { x: 0, y: 0, z: 1 };
-  await setView(w, v0);
-  const T = m.treeBox(), P = m.filesAt();
-  assert(T && near(P.x, T.x1 + GG, 1e-6) && near(P.y, T.y0, 1e-6), `at first GRID_GAP right of the tree, level with its top (${JSON.stringify(P)} for ${JSON.stringify(T)})`);
-  assert(T.x1 >= m.L.pillar.x + m.L.pillar.w && T.x0 <= m.L.prism.x, "the tree's box holds its pillars");
-  const D = filesDrawn(w);
-  assert(near(D.x, P.x, 1e-6) && near(D.y, P.y, 1e-6) && near(D.w, P.w, 1e-6) && near(D.h, P.h, 1e-6), "drawn where it is");
-  await setView(w, { x: 100, y: 50, z: 1 });
-  const P1 = m.filesAt();
-  assert(near(P1.x, P.x - 100, 1e-6) && near(P1.y, P.y - 50, 1e-6), "a pan moves it with the map");
-  assert(near(filesDrawn(w).x, P1.x, 1e-6), "drawn there again (the over part with the view)");
-  await setView(w, { x: 0, y: 0, z: 0.5 });
-  const P2 = m.filesAt();
-  assert(near(P2.w, P.w, 1e-6) && near(P2.h, P.h, 1e-6) && near(P2.x, (T.x1 + GG) * 0.5, 1e-6), "its size on screen the same at another zoom, its place the map's");
-  // A drag of its title: moved on the grid, written once at the release for this space (comet.files.layout).
-  await setView(w, v0);
-  const before = w.h.sharedWrites.length, grip = w.byId("files-grip:move");
-  assert(grip, "its title's grip");
-  w.bubble(grip, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 500, y: 300 }, modifiers: {} });
-  await w.frame();
-  const ins = w.byId("comet-files-inspector");
-  w.fire(ins, "on_window_mouse_move", { position: { x: 560, y: 340 }, pressed_button: "left" });
-  await w.frame(20);
-  assert.equal(w.h.sharedWrites.slice(before).filter(x => x[0].startsWith("comet.files")).length, 0, "nothing written while it's dragged");
-  // ((M2) Onto the dots, as the process Inspector (snap.js): the dot nearest the pointer's place.)
-  const Q = w.mod.snap.snapped("move", { x: P.x + 60, y: P.y + 40, w: P.w, h: P.h }, m.canvas.v);
-  assert(near(m.filesAt().x, Q.x, 1e-6) && near(m.filesAt().y, Q.y, 1e-6) && near(Q.x, P.x + 60, 18) && near(Q.y, P.y + 40, 18), "it follows the pointer onto the dots");
-  w.fire(w.byId("comet-files-inspector"), "on_window_mouse_up:left", { position: { x: 560, y: 340 } });
-  await w.frame(20);
-  const writes = w.h.sharedWrites.slice(before).filter(x => x[0].startsWith("comet.files"));
-  assert.equal(writes.length, 1, "written once at the release");
-  assert.equal(writes[0][0], "comet.files.layout", "kept for the layout's form");
-  const g = writes[0][1].grid?.[m.gridKey()];
-  assert(g && near(g.x, Q.x, 0.01) && near(g.y, Q.y, 0.01), `its place on the grid for this space (on the dots): ${JSON.stringify(g)}`);
-  assert(!m.filesPinned() && !w.h.shared.get("comet.insp.layout")?.grid?.[m.gridKey()], "still on the grid; the process Inspector's place untouched");
-  noErrors(w);
-  pass("(FI) the files Inspector on the grid: at first GRID_GAP right of the tree (its rows and pillars), level with its top; a pan moves it with the map, a zoom keeps its on-screen size; a drag of its title moves it, written once at the release as its place on the grid for this space (comet.files.layout), the process Inspector's untouched");
-}
-
-// ---- (FI) its pin, its chip, never hidden ----------------------------------------------------------------------------
-if (obsolete2b("insp.mjs 6: the files Inspector's pin and its off-screen chip (no pin or grid node in tree mode)")) {
-  const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor();
-  await setView(w, { x: 0, y: 0, z: 1 });
-  // Off screen: its chip at the view's edge, pointing to it; its click glides the view to it.
-  await setView(w, { x: -3000, y: 0, z: 1 });
-  const chip = w.byId("files-chip");
-  assert(chip, "off screen: its chip");
-  assert(w.byId("comet-files"), "never hidden: still drawn (off screen)");
-  const c = m.filesChipNow();
-  assert(c && c.ox === 1, `the chip on the right edge, pointing right (${JSON.stringify(c)})`);
-  await w.hover("files-chip");
-  assert(text(w.byId("hint-text")).includes("files Inspector is off screen"), "the chip's words on the hint line");
-  assert(m.canvas.inInsp({ x: c.x + 2, y: c.y + 2 }), "the canvas leaves the chip's presses to it");
-  await w.click("files-chip");
-  for (let i = 0; i < 90 && m.canvas.glide; i++) await w.frame(16);
-  assert(!w.byId("files-chip") && !m.filesChipNow(), "its click brings it into view");
-  // The pin: Stay on top, where it is on screen; written once; a pan leaves it put; its words.
-  const P = m.filesAt(), before = w.h.sharedWrites.length;
-  await w.hover("files-pin");
-  assert(text(w.byId("hint-text")).includes("Stay on top is off"), "the pin's words");
-  await w.click("files-pin");
-  const writes = w.h.sharedWrites.slice(before).filter(x => x[0].startsWith("comet.files"));
-  assert(writes.length === 1 && writes[0][1].pin === true && m.filesPinned(), "pinned, written once");
-  assert(near(m.filesAt().x, P.x, 1) && near(m.filesAt().y, P.y, 1), "where it was on screen");
-  const v = m.canvas.v;
-  await setView(w, { x: v.x + 200, y: v.y, z: v.z });
-  assert(near(m.filesAt().x, P.x, 1), "pinned: a pan leaves it put");
-  assert(!m.filesChipNow(), "pinned: no chip");
-  assert(!m.pinned(), "the process Inspector's own pin untouched");
-  await w.click("files-pin");
-  assert(!m.filesPinned(), "unpinned: on the grid again");
-  noErrors(w);
-  pass("(FI) the files Inspector's chip off screen (on the view's nearest edge, its words, the canvas leaves its presses, a click glides the view to it), never hidden; its pin, Stay on top, where it is on screen, written once, a pan leaves it put, off again back on the grid; the process Inspector's pin its own");
-}
 
 // ---- (FI) windowing: only the rows near the view are built; the wheel scrolls; a row's click picks its tree row --------
 {
@@ -274,64 +172,15 @@ if (obsolete2b("insp.mjs 6: the files Inspector's pin and its off-screen chip (n
   pass(`(FI) the files Inspector's list is windowed (${built.length} of ${R.length} rows built), the wheel scrolls it (other rows built, a fixed step apart), a row's click picks its tree row (sel)`);
 }
 
-// ---- (FI) the process Inspector in tree mode: left of the tree, its one output slot, no per-row ports or wires; slotOf -----
-if (obsolete2b("insp.mjs 8: the process Inspector's place on the grid left of the tree, at every zoom and pan (round 2b: at monitor.geo's box; its slots: l2.mjs 7)")) {
-  const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), GG = w.mod.main.GRID_GAP, PN = w.mod.panel;
-  await setView(w, { x: 0, y: 0, z: 1 });
-  const T = m.treeBox(), P = m.panelAt();
-  assert(near(P.x + P.w, T.x0 - GG, 1e-6) && near(P.y, T.y0, 1e-6), `at first its right edge GRID_GAP left of the tree, level with its top (${JSON.stringify(P)}, the tree ${JSON.stringify(T)})`);
-  await setView(w, { x: 0, y: 0, z: 0.5 });
-  const P2 = m.panelAt();
-  assert(near(P2.x + P2.w, (T.x0 - GG) * 0.5, 1e-6) && near(P2.w, P.w, 1e-6), "at another zoom too, its on-screen size kept (its right edge by the tree)");
-  await setView(w, { x: 0, y: 0, z: 1 });
-  // Its one output slot: at the middle of its right edge; the files Inspector's input at the middle of its left edge.
-  const so = m.slotOf("procs"), si = m.slotOf("files"), F0 = m.filesAt();
-  assert(so && near(so.x, P.x + P.w, 1e-6) && near(so.y, P.y + P.h / 2, 1e-6), `slotOf("procs"): the middle of its right edge (${JSON.stringify(so)})`);
-  assert(si && near(si.x, F0.x, 1e-6) && near(si.y, F0.y + F0.h / 2, 1e-6), `slotOf("files"): the middle of the files Inspector's left edge (${JSON.stringify(si)})`);
-  assert.equal(m.slotOf("other"), null, "no other slot");
-  const ins = w.byId("insp-slot"), outs = w.byId("files-slot");
-  assert(ins && outs, "both slots drawn");
-  const sw = opv(ins, "w"), sh = opv(ins, "h"), ic = w.byId("insp-slot-core");
-  assert(ic && opv(ic, "h") > 3 * opv(ic, "w") && opv(ic, "w") >= PN.SLOT_W && sw > opv(ic, "w"), `a wide (tall) white core in its glow: ${opv(ic, "w")} x ${opv(ic, "h")} in ${sw} x ${sh}`);
-  assert(near(opv(ins, "left") + sw / 2, P.w, 1e-6) && near(opv(ins, "top") + sh / 2, P.h / 2, 1e-6), "the process Inspector's slot centred on its right edge's middle");
-  assert(near(opv(outs, "left") + opv(outs, "w") / 2, 0, 1e-6) && near(opv(outs, "top") + opv(outs, "h") / 2, F0.h / 2, 1e-6), "the files Inspector's slot centred on its left edge's middle");
-  // After a pan the slots' places move with the Inspectors.
-  await setView(w, { x: 120, y: 0, z: 1 });
-  assert(near(m.slotOf("procs").x, so.x - 120, 1e-6) && near(m.slotOf("files").x, si.x - 120, 1e-6), "slotOf follows a pan");
-  // No per-row ports and no per-row wires in tree mode.
-  assert(m.D?.kind === "space" && w.ids(x => x.startsWith("insp-proc:")).length > 0, "the comet list's rows drawn");
-  assert.deepEqual(w.ids(x => x.startsWith("insp-port:")), [], "no per-row ports in tree mode");
-  assert.equal(m.linePlan(), null, "no per-row wires in tree mode");
-  // ((M1) The lines' layer holds the flow's two beams alone since the merge (FF's, from the slots): no row's wire.)
-  const ln = w.byId("insp-lines");
-  assert(!ln || ln.kidsResolved.every(n => /^flow-beam-(in|out)/.test(S.idOf(n) ?? "flow-beam-in")), "no lines drawn but the flow's beams");
-  // Lit while comets show (FF's flow says it when there), else dimmer.
-  const core = w.byId("insp-slot-core"), lit0 = m.slotLit("procs");
-  assert(m.L.circles.length > 0 && lit0 === 1, "lit while comets show");
-  // ((M1) Without the flow's word (a flow with no slotLit), the fallback: lit while comets show.)
-  const flow0 = m.flow;
-  m.flow = {};
-  assert(m.L.circles.length > 0 && m.slotLit("procs") === 1, "without the flow's word: lit while comets show");
-  m.flow = { slotLit: which => which === "files" };
-  assert(m.slotLit("procs") === PN.SLOT_DIM && m.slotLit("files") === 1, "FF's flow says when each is lit");
-  m.flow = flow0;
-  assert(core && opv(core, "bg") !== undefined, "the slot's core drawn");
-  noErrors(w);
-  // Boxes mode keeps its ports and wires.
-  const b = await world({ pics: [BUSY], pin: false }), bm = b.monitor();
-  assert(b.ids(x => x.startsWith("insp-port:")).length > 0 && bm.linePlan()?.length > 0, "boxes mode keeps each row's port and wire");
-  noErrors(b);
-  pass("(FI) the process Inspector in tree mode: at first left of the tree (its right edge GRID_GAP from it at every zoom), one wide glowing output slot on the middle of its right edge, the files Inspector's input slot on the middle of its left edge (slotOf gives both on screen, following a pan; null outside tree mode), lit while comets show or as FF's flow says; no per-row ports or wires (boxes mode keeps them)");
-}
-
-// ---- (FI) both Inspectors' text about 15% smaller, both modes; rows a little shorter, each row's height fixed -----------
+// ---- (FI) both Inspectors' text about 15% smaller; rows a little shorter, each row's height fixed -----------
 {
   const Dm = (await loadMod()).draw, U = (await loadMod()).look.U, K = Dm.INSP_K;
   assert(K > 0.8 && K < 0.9, `about 15% smaller: ${K}`);
   const sizesIn = n => { const out = []; const walk = x => { if (!x || typeof x === "string") return; const t = opv(x, "text_size"); if (t !== undefined) out.push(t); for (const k of x.kidsResolved ?? []) walk(k); }; walk(n); return out; };
   const before = { name: 13 * U, small: 12 * U, title: 20 * U, cmd: 14 * U };
-  for (const [tree, label] of [[false, "boxes"], [true, "tree"]]) {
-    const w = tree ? await treeWorld({ pics: [BUSY], pin: false }) : await world({ pics: [BUSY], pin: false }), m = w.monitor();
+  // ((B2-X) Tree mode only: boxes mode went in round 2.)
+  for (const [tree, label] of [[true, "tree"]]) {
+    const w = await treeWorld({ pics: [BUSY] }), m = w.monitor();
     const row = w.byId(w.ids(x => x.startsWith("insp-proc:"))[0]);
     const rs = sizesIn(row);
     assert(rs.length >= 2 && rs.every(t => near(t, before.name * K, 1e-9) || near(t, before.small * K, 1e-9)), `${label}: a comet row's name, time and place at ${K} of before (${rs.join(", ")})`);
@@ -355,41 +204,7 @@ if (obsolete2b("insp.mjs 8: the process Inspector's place on the grid left of th
     }
     noErrors(w);
   }
-  pass(`(FI) both Inspectors' text at ${K} of before in both modes (rows' names, times and places, the head's title, a picked comet's command and cards, the files Inspector's rows), the rows a little shorter (${Dm.INSP_ROW / U} design px a row, a fixed step apart)`);
-}
-
-// ---- (FI) Fit in tree mode holds both Inspectors on the grid (and the view kept on the map counts them) ----------------
-if (obsolete2b("insp.mjs 10: Fit in tree mode holds both Inspectors on the grid (no Fit in tree mode)")) {
-  const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), cv = m.canvas;
-  const G = m.gridAt();
-  assert(G && G.more?.length === 1, "on the grid: the process Inspector, the files Inspector with it");
-  const v = cv.fitIn(m.L);
-  await setView(w, v);
-  const P = m.panelAt(), F0 = m.filesAt(), inView = r => r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= cv.w + 0.5 && r.y + r.h <= cv.h + 0.5;
-  assert(inView(P) && inView(F0), `Fit holds both on screen (${JSON.stringify(P)}, ${JSON.stringify(F0)} in ${cv.w} x ${cv.h})`);
-  assert(!w.byId("files-chip") && !w.byId("insp-chip"), "no chips after Fit");
-  // The process Inspector pinned: the files Inspector alone on the grid; both pinned: none.
-  S.call(w.root, "event", cx => m.pinInsp(cx));
-  await w.frame();
-  const G2 = m.gridAt();
-  assert(m.pinned() && G2 && G2.more.length === 0 && near(G2.w, m.filesAt().w, 1e-6), "the process Inspector pinned: the files Inspector alone on the grid");
-  S.call(w.root, "event", cx => m.pinFiles(cx));
-  await w.frame();
-  assert.equal(m.gridAt(), null, "both pinned: nothing on the grid");
-  noErrors(w);
-  // Boxes mode: as before (no more).
-  const b = await world({ pics: [BUSY], pin: false });
-  assert.deepEqual(b.monitor().gridAt().more, [], "boxes mode: the process Inspector alone");
-  // A short tree in a narrower window: the map alone would fit at 100%, the files Inspector then past the right edge.
-  {
-    const keep = new Set([...BUSY.files, ...BUSY.outside].filter(e => !e.folder || e.folded).slice(0, 5).map(e => e.path));
-    const nw = await treeWorld({ pics: [BUSY], pin: false, size: [1200, 900] }, { dead: [...BUSY.files, ...BUSY.outside].map(e => e.path).filter(p => !keep.has(p)) }), nm = nw.monitor(), ncv = nm.canvas;
-    await setView(nw, ncv.fitIn(nm.L));
-    const nP = nm.panelAt(), nF = nm.filesAt(), nIn = r => r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= ncv.w + 0.5 && r.y + r.h <= ncv.h + 0.5;
-    assert(nIn(nP) && nIn(nF) && ncv.v.z < 1, `a short tree in a narrow window: Fit zooms out to hold both (${ncv.v.z.toFixed(3)}; ${JSON.stringify(nF)} in ${ncv.w} x ${ncv.h})`);
-    noErrors(nw);
-  }
-  pass("(FI) Fit in tree mode holds both Inspectors on screen (the files Inspector counted with the process Inspector, or alone while that one is pinned; none while both are); boxes mode as before");
+  pass(`(FI) both Inspectors' text at ${K} of before (rows' names, times and places, the head's title, a picked comet's command and cards, the files Inspector's rows), the rows a little shorter (${Dm.INSP_ROW / U} design px a row, a fixed step apart)`);
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

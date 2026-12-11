@@ -54,12 +54,6 @@
   "vis = this.filters.visible(pic, base, null);"
  ],
  [
-  "X11 dim not marked before the trail",
-  "layout.js",
-  "    if (V?.dim.has(pr.id)) c.dim = true;\n",
-  ""
- ],
- [
   "X12 the settings read for a copy that asks nothing",
   "main.js",
   "    if (!this.asksCore || this.closed) return;\n    const a = await core([\"settings\"], 10000);",

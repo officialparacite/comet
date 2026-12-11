@@ -36,36 +36,6 @@
   "const fin = (v, d = 0) => num(v ?? d);"
  ],
  [
-  "U13 thick tails never made (the switch ignored)",
-  "comets.js",
-  "tailOf(pts, w, true, Boolean(T.glow), width !== \"tapered\", fade)",
-  "tailOf(pts, w, false, Boolean(T.glow), width !== \"tapered\", fade)"
- ],
- [
-  "U14 no floor on screen",
-  "draw.js",
-  "zoomed(b.poly, z, THICK_MIN, b.wmin * z >= THICK_MIN)",
-  "zoomed(b.poly, z, THICK_MIN, true)"
- ],
- [
-  "U15 the floor skipped by the band's width in layout px",
-  "draw.js",
-  "zoomed(b.poly, z, THICK_MIN, b.wmin * z >= THICK_MIN)",
-  "zoomed(b.poly, z, THICK_MIN, b.wmin >= THICK_MIN)"
- ],
- [
-  "U16 a thick tail holds too little of its width",
-  "comets.js",
-  "THICK_MID = 0.86,",
-  "THICK_MID = 0.5,"
- ],
- [
-  "U17 launch arcs as bright as before",
-  "comets.js",
-  "ARC_LIT = 0.3,",
-  "ARC_LIT = 0.6,"
- ],
- [
   "U18 the hovered row's line not brighter",
   "main.js",
   "const me = hot !== null && hot === String(p.id),",
@@ -84,34 +54,10 @@
   "export const LINE_W = 1.3 * U,"
  ],
  [
-  "U21 a row's names never drawn",
-  "main.js",
-  "    if (names) kids.push(...names.els);\n",
-  ""
- ],
- [
-  "U22 a row's names cover each other",
-  "draw.js",
-  ".find(q => q.y >= room.y0 && q.y + q.h <= room.y1 && !hits(q));",
-  ".find(q => q.y >= room.y0 && q.y + q.h <= room.y1);"
- ],
- [
   "U23 no cap on a row's names",
   "main.js",
   "export const ROW_NAMES = 30;",
   "export const ROW_NAMES = 1000;"
- ],
- [
-  "U24 a row's names oldest first",
-  "main.js",
-  "[...pr.files].sort((a, b) => (b[2] ?? 0) - (a[2] ?? 0))",
-  "[...pr.files].sort((a, b) => (a[2] ?? 0) - (b[2] ?? 0))"
- ],
- [
-  "U25 a row's names past the pane's Inspector",
-  "main.js",
-  "const room = { x0: ox + F.x, y0: oy + F.y, x1: ox + F.x + F.w, y1: oy + F.y + F.h };",
-  "const room = { x0: ox, y0: oy, x1: ox + cv.w, y1: oy + cv.h };"
  ],
  [
   "U27 (A) a name its box doesn't hold never runs on past it",
@@ -150,52 +96,16 @@
   "          if (ww < w) return 0;"
  ],
  [
-  "U33 (A) the names placed oldest first",
-  "layout.js",
-  "keys[i] = Math.floor((1 - Math.max(0, Math.min(1, Number.isFinite(s) ? s : 0))) * 2147483648)",
-  "keys[i] = Math.floor(Math.max(0, Math.min(1, Number.isFinite(s) ? s : 0)) * 2147483648)"
- ],
- [
   "U34 (A) a name runs on past the map's right edge",
   "draw.js",
   "Math.min(tw, L.w * z - nx), h: s * 1.25 }, least);",
   "tw, h: s * 1.25 }, least);"
  ],
  [
-  "U35 (glow) no glow ring",
-  "comets.js",
-  "    if (glow) band.glow = [widened(f, GLOW_W), widened(f, GLOW_W2)];",
-  "    if (false) band.glow = [widened(f, GLOW_W), widened(f, GLOW_W2)];"
- ],
- [
-  "U36 (glow) as wide as the tail",
-  "comets.js",
-  "export const GLOW_W = 2.4, GLOW_W2 = 1.6, GLOW_O = 0.22, HALO = [10, 5];",
-  "export const GLOW_W = 1, GLOW_W2 = 1, GLOW_O = 0.22, HALO = [10, 5];"
- ],
- [
   "U37 (glow) on at first",
   "comets.js",
   "export const TRY_OFF = [\"glow\"];",
   "export const TRY_OFF = [];"
- ],
- [
-  "U38 (glow) a new picture's same tail builds its glow again",
-  "draw.js",
-  "if (b.glow && !m.g) m.g =",
-  "if (b.glow) m.g ="
- ],
- [
-  "U40 (glow) Classic leaves it on",
-  "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"glow\", \"rings\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"rings\"]"
- ],
- [
-  "U41 (glow) as bright as its band",
-  "comets.js",
-  "export const GLOW_W = 2.4, GLOW_W2 = 1.6, GLOW_O = 0.22, HALO = [10, 5];",
-  "export const GLOW_W = 2.4, GLOW_W2 = 1.6, GLOW_O = 1, HALO = [10, 5];"
  ],
  [
   "U43 (wide pane) no pane is wide enough",

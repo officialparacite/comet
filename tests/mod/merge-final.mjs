@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, text, op, opv, riftSpace, RIFT, loadMod, obsolete2b, showRow } from "./harness.mjs";
+import { world, S, text, op, opv, riftSpace, RIFT, loadMod, showRow } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -339,42 +339,6 @@ const rowClick = async (w, key) => {
   w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} });
   return w.frame();
 };
-if (on() && obsolete2b("merge-final.mjs 6: both Inspectors at their first places (pinned at the sides) with Fit between them as a group row opens and closes (no Fit or pinning in tree mode)")) {
-  const w = await treeWorld({ first: true, view: "fit", size: [2400, 1100] }), m = w.monitor(), cv = m.canvas;
-  for (let i = 0; i < 40 && (cv.glide || cv.fitWait || cv.zooming); i++) await w.frame(50);
-  const F = cv.free();
-  assert(cv.fitted && m.pinned() && m.filesPinned() && F.x > 0 && F.x + F.w < cv.w - 1, `(both Inspectors pinned at the sides, the view Fit between them: free ${Math.round(F.x)}-${Math.round(F.x + F.w)} of ${cv.w})`);
-  const g0 = groupRow(m.L), z0 = cv.v.z, h0 = m.L.h;
-  assert(g0 && !g0.open, "(the scene's group row, closed)");
-  const glide = async (label, grows) => {
-    const want = cv.fitIn(m.L, cv.free());
-    assert(grows ? m.L.h > h0 + 100 && want.z < z0 - 0.01 : near(m.L.h, h0, 1) && near(want.z, z0, 1e-3), `(${label}: the tree ${Math.round(h0)} -> ${Math.round(m.L.h)} px, Fit ${want.z.toFixed(3)})`);
-    const zA = cv.v.z;
-    assert(cv.fitWait && !cv.glide, `${label}: at the click no jump (${zA.toFixed(3)}), the refit waiting`);
-    await w.frame(CV.FIT_WAIT_MS + 5);
-    assert(cv.glide?.fly && cv.glide.fit, `${label}: then a glide to the new Fit`);
-    const zs = [cv.v.z];
-    let k = 0;
-    for (; k < 60 && cv.glide; k++) { await w.frame(16); zs.push(cv.v.z); assert(cv.fitted, `${label}: Fit kept at every step`); }
-    const mid = zs.filter(z => Math.min(zA, want.z) + 0.002 < z && z < Math.max(zA, want.z) - 0.002);
-    assert(mid.length >= 3, `${label}: eased, never a jump (${zs.map(z => z.toFixed(3)).join(" ")})`);
-    const end = cv.fitIn(m.L, cv.free()), v = cv.v, Fn = cv.free();
-    assert(near(v.z, end.z) && near(v.x, end.x) && near(v.y, end.y) && cv.fitted && near(cv.fitted.h, m.L.h), `${label}: on the new Fit at its end, still Fit`);
-    const left = (m.L.tree?.x ?? 0) - v.x, right = (m.L.tree ? m.L.tree.x + m.L.tree.w : m.L.w) - v.x;
-    assert(left * v.z >= Fn.x - 1 && right * v.z <= Fn.x + Fn.w + 1, `${label}: the tree between both panels (${Math.round(left * v.z)}-${Math.round(right * v.z)} in ${Math.round(Fn.x)}-${Math.round(Fn.x + Fn.w)})`);
-    return k;
-  };
-  await rowClick(w, g0.key);
-  assert(m.L.row.get(g0.key)?.open, "(the click opened it)");
-  const k1 = await glide("opened", true);
-  // (Closed again: back to the Fit it had.)
-  await rowClick(w, g0.key);
-  assert(!m.L.row.get(g0.key)?.open, "(the second click closed it)");
-  const k2 = await glide("closed", false);
-  await w.leaveCanvas();
-  noErrors(w);
-  pass(`(FP2 x FW x FP) both Inspectors at their first places, the view Fit between them: opening the group row keeps the zoom at the click, then ${CV.FIT_WAIT_MS} ms on the view glides to the new Fit (${k1 * 16} ms, eased, Fit kept) with the tree between both pinned panels; closing it glides back the same way (${k2 * 16} ms)`);
-}
 
 // ---- 7. (FP2's leave with the Inspectors' rows) the part pointed at gone from under the pointer with a new picture (a
 // ---- picked comet's child row whose process went, a files Inspector row whose file went): its light goes at once, as a

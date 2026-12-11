@@ -46,35 +46,5 @@
   "canvas.js",
   "      .loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })\n      .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H)));",
   "\n      .child(window.paint_path(sp, STAR_COLOR).absolute().left(0).top(0).w(W).h(H).loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })));"
- ],
- [
-  "P1 the shipped presets hold Slide the view again",
-  "settings.js",
-  "for (const p of PRESETS) { p.fade = FADE; p.dead = \"go\"; }",
-  "for (const p of PRESETS) { p.fade = FADE; p.dead = \"go\"; p.slide = true; }"
- ],
- [
-  "P2 Slide the view off makes the values custom",
-  "settings.js",
-  "const map = mapOf(shared(MAP)), alike = p => sameIn(map, p, c);",
-  "const map = mapOf(shared(MAP)), alike = p => sameIn(map, p, c) && slideOf(shared(SLIDE));"
- ],
- [
-  "P3 a pick without commands turns it on",
-  "settings.js",
-  "this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }",
-  "this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); this.putSlide(true); return; }"
- ],
- [
-  "P4 a pick with commands turns it on",
-  "settings.js",
-  "      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); }",
-  "      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); this.putSlide(true); }"
- ],
- [
-  "P5 Save as preset keeps it again",
-  "settings.js",
-  "\n        tint: c.tint, group: c.group, bursts: c.bursts }]);",
-  "\n        tint: c.tint, group: c.group, bursts: c.bursts, slide: slideOf(shared(SLIDE)) }]);"
  ]
 ]

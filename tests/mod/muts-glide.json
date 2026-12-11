@@ -120,12 +120,6 @@
   "this.glideNext(cx, 0, true); }"
  ],
  [
-  "W20 the layer glides by Herdr's spring again",
-  "canvas.js",
-  "      let layer = div().id(\"map-world\").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);\n",
-  "      let layer = div().id(\"map-world\").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);\n      if (this.glides()) layer = layer.spring(\"left\", FOLLOW_SPRING).spring(\"top\", FOLLOW_SPRING);\n"
- ],
- [
   "W21 a step doesn't draw the Inspector's lines (the canvas alone)",
   "canvas.js",
   "    this.jump({ x: g.to.x + ax.d, y: g.to.y + ay.d, z }, cx);\n    this.lent = lent;",
@@ -172,12 +166,6 @@
   "canvas.js",
   "    if (this.m.closed) { this.stopGlide(); return; }\n    // ((UX1) A comet row's spread",
   "    // ((UX1) A comet row's spread"
- ],
- [
-  "W29 a new picture's layout lets a glide's target off the map",
-  "canvas.js",
-  "else this.glide.to = this.keepIn(this.glide.to, L, F); }",
-  "}"
  ],
  [
   "W30 cutMoved retargets a glide to where it is now",

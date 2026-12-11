@@ -6,40 +6,10 @@
   "// Shipped first, then the owner's own, saved by their names into ~/.config/comet/presets.json."
  ],
  [
-  "P1 Classic's trail not dots",
-  "settings.js",
-  "{ trail_style: \"dots\", places: \"fixed\" }",
-  "{ places: \"fixed\" }"
- ],
- [
-  "P2 Calm's ticks not twice as fast (H1; its boxes went after 30 s before)",
-  "settings.js",
-  "[\"arcs\"], { tick_s: 0.5 }),",
-  "[\"arcs\"]),"
- ],
- [
-  "P3 Calm keeps the arcs",
-  "settings.js",
-  "{ grid_motion: false }, [\"arcs\"], { tick_s: 0.5 }),",
-  "{ grid_motion: false }, [], { tick_s: 0.5 }),"
- ],
- [
   "P4 Space's dots still",
   "settings.js",
   "{ grid_motion: true }),",
   "{}),"
- ],
- [
-  "P5 Classic keeps family dimming",
-  "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"glow\", \"rings\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"lines\", \"glow\", \"rings\"]"
- ],
- [
-  "P6 no lines row in Try",
-  "settings.js",
-  "  [\"lines\", \"Lines from the Inspector\",",
-  "  [\"linez\", \"Lines from the Inspector\","
  ],
  [
   "P7 a preset runs every view setting",
@@ -76,12 +46,6 @@
   "settings.js",
   "return last && alike(last) ? last : all.find(alike) ?? null;",
   "return last && alike(last) ? last : all.find(alike) ?? PRESETS[0];"
- ],
- [
-  "P13 Try switches not compared",
-  "settings.js",
-  " && TRY_KEYS.every(k => p.try[k] === c.try[k]) && widthOf(p.try) === widthOf(c.try)\n",
-  " && widthOf(p.try) === widthOf(c.try)\n"
  ],
  [
   "P14 view settings not compared",
@@ -182,14 +146,8 @@
  [
   "P30 a Try switch the file doesn't name off",
   "settings.js",
-  "try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) }, ticks",
-  "try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, t[k] === true])), width: widthOf(t) }, ticks"
- ],
- [
-  "P31 saved ones matched before the shipped",
-  "settings.js",
-  "export const presetsFor = (map, saved = []) => [...PRESETS.filter(p => mapOf(map) !== \"tree\" || TREE_PRESETS.includes(p.name)), ...saved];",
-  "export const presetsFor = (map, saved = []) => [...saved, ...PRESETS.filter(p => mapOf(map) !== \"tree\" || TREE_PRESETS.includes(p.name))];"
+  "try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) } };",
+  "try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, t[k] === true])), width: widthOf(t) } };"
  ],
  [
   "P32 a changed file not read again",
@@ -202,12 +160,6 @@
   "settings.js",
   "    else { this.saved = r.list; this.fileProblem = null; }",
   "    else { this.fileProblem = null; }"
- ],
- [
-  "P34 Classic keeps the Inspector's lines",
-  "settings.js",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"lines\", \"glow\", \"rings\"]",
-  "[\"wrappers\", \"sizes\", \"arcs\", \"rest\", \"own\", \"family\", \"glow\", \"rings\"]"
  ],
  [
   "P35 Esc's binding never made",

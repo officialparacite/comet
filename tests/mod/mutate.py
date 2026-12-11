@@ -7,8 +7,8 @@ checks run against the copy (COMET_MOD). A mutation the checks don't notice
     python3 tests/mod/mutate.py tests/mod/muts.json
     COMET_MUT_DIR=/tmp/comet-mut-2 python3 tests/mod/mutate.py part2.json   its own copy, so runs can go side by side
     COMET_SUITE=insp.mjs python3 tests/mod/mutate.py tests/mod/muts-fi.json   against another file of checks
-    (unset, muts-ft, muts-ff, muts-fi, muts-merge-f1, muts-fk, muts-fs, muts-fx, muts-ftop, muts-merge-f2, muts-tp and the
-    later parts' lists (muts-cur, muts-fw, muts-fp, muts-fp2 and muts-merge-final among them) run against their own: LIST_SUITES)
+    (unset, muts-ft, muts-ff, muts-fi, muts-merge-f1, muts-fk, muts-fs, muts-ftop, muts-merge-f2 and the later parts'
+    lists (muts-cur, muts-fw, muts-fp, muts-fp2, muts-merge-final and muts-b2 among them) run against their own: LIST_SUITES)
 
 muts.json is a list of [name, file, old, new]: in the copy of mod/mods/comet/FILE,
 OLD (which must occur exactly once) becomes NEW. A FILE starting "comet-open/" is the
@@ -34,16 +34,18 @@ COPY_OPEN = COPY + "-open"
 # for part FT's list, insp.mjs for part FI's). ((M1) Unset, the flow redesign's lists run against their own checks
 # (LIST_SUITES, by the list's file name), so a run that sets nothing, the Cloud Desktop's cloud-muts.sh included, still
 # runs them where they're caught.)
-LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.json": "insp.mjs", "muts-merge-f1.json": "merge-f1.mjs",
-               "muts-fk.json": "keys-gone.mjs", "muts-fs.json": "fs.mjs", "muts-fx.json": "fx.mjs",
+LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "f2.mjs", "muts-fi.json": "insp.mjs", "muts-merge-f1.json": "merge-f1.mjs",
+               "muts-fk.json": "keys-gone.mjs", "muts-fs.json": "fs.mjs",
                "muts-ftop.json": "ftop.mjs",
                "muts-merge-f2.json": "merge-f2.mjs",
-               "muts-tp.json": "tp.mjs", "muts-lf.json": "lf.mjs", "muts-pt.json": "pt.mjs", "muts-fxj.json": "fxj.mjs",
+               "muts-lf.json": "lf.mjs", "muts-pt.json": "pt.mjs", "muts-fxj.json": "fxj.mjs",
                "muts-merge-f3.json": "merge-f3.mjs",
                "muts-cur.json": "cur.mjs",
                "muts-r2fd.json": "r2fd.mjs",
                "muts-fw.json": "fw.mjs",
                "muts-c2.json": "c2.mjs",
+               # ((B2-X) The seams boxes mode's deletion left: tests/mod/b2x.mjs. muts-fx and muts-tp went with fx.mjs and tp.mjs.)
+               "muts-b2.json": "b2x.mjs",
                "muts-fp.json": "fp.mjs",
                "muts-fp2.json": "fp2.mjs",
                "muts-merge-final.json": "merge-final.mjs",

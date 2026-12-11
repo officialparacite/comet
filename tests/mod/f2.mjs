@@ -352,14 +352,18 @@ function reachOf(el, ox = 0, out = []) {
     return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), prism: { x: 40, y: 20, w: 34, h: h - 40, inp: { x: 40, y: h / 2 } },
       pillar: { x: RX + 80, y: 20, w: 34, h: h - 40, out: { x: RX + 114, y: h / 2 } }, circles: [], w: RX + 114, h, tries: C.tries(null) };
   };
+  // ((B2-X) The world's own copy closed before the one this section opens: in tree mode (the only map now) it would run a
+  // flow of its own beside it, where in boxes mode it ran none.)
   const fam = picture("families"), w = await world({ pics: [JSON.parse(JSON.stringify(fam))] });
+  await S.closeCopy(w.root);
   w.open();
   await w.frame();
   const m = w.monitor(), timers = () => w.h.timers.filter(t => !t.cancelled && /flowWait/.test(String(t.fn))).length;
-  assert(!w.byId("flow-tails") && w.byId("map-tails") && w.byId("map-circles") && !m.flow?.cables?.length && timers() === 0, "boxes mode: its own tails and circles, no flow, no flow timer");
   const spec = [["", "dir"], ["src", "dir", ""], ["src/a.rs", "file", "src"], ["src/b.rs", "file", "src"], ["src/c.rs", "file", "src"], ["src/d.rs", "file", "src"], ["target", "dir", ""], ["Cargo.toml", "file", ""]];
-  const lay0 = m.canvas.lay.bind(m.canvas);
-  m.canvas.lay = (pic, o) => { const Lb = lay0(pic, o), T = treeL(spec); return Object.assign(Lb, { mode: "tree", rows: T.rows, row: T.row, rowOf: T.rowOf, prism: T.prism, pillar: T.pillar, circles: [], w: Math.max(Lb.w, T.w), h: Math.max(Lb.h, T.h) }); };
+  // ((B2-X) Tree mode is the only map: the made-up rows over a copy of the tree's own layout (main.js treeLay), where they
+  // went over the boxes' (canvas.js lay, deleted with boxes mode).)
+  const lay0 = m.treeLay.bind(m);
+  m.treeLay = (pic, ...more) => { const Lb = { ...lay0(pic, ...more) }, T = treeL(spec); return Object.assign(Lb, { mode: "tree", root: null, rows: T.rows, row: T.row, rowOf: T.rowOf, prism: T.prism, pillar: T.pillar, circles: [], w: Math.max(Lb.w, T.w), h: Math.max(Lb.h, T.h) }); };
   const follows = [];
   m.followTo = (key, cx) => { follows.push([key, Boolean(cx?.timer)]); };
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true, hint: true }, cx); });
@@ -416,7 +420,7 @@ function reachOf(el, ox = 0, out = []) {
   assert(w.h.setProps.slice(shown0).some(v => v === m.mapPart.world.view || v?.view === m.mapPart.world.view), "a row that waited: the rows drawn again as it shows");
   if (w.h.errors.length) throw w.h.errors[0];
   assert.deepEqual(S.refused(), [], "nothing Herdr refuses");
-  pass("the monitor: boxes mode unchanged; in tree mode the flow's parts drawn from its geometry source, every cable into the root, one frame timer at most while it moves, none when still; follow hands the newest ripple's row to followTo once with the frame's cx; a row that waited drawn as it shows");
+  pass("the monitor: in tree mode the flow's parts drawn from its geometry source, every cable into the root, one frame timer at most while it moves, none when still; follow hands the newest ripple's row to followTo once with the frame's cx; a row that waited drawn as it shows");
 }
 
 // ---- T2's own rule for a path's row (L.where) comes first; without it, L.rowOf and the nearest folder with a row --------

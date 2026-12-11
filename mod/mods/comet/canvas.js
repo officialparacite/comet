@@ -25,10 +25,7 @@
 import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
-import { layout, bow } from "./layout.js";
-import { NAME, lightEl, paint, nestWidths, labelsOf, pillAt, headQ, pathPaint } from "./draw.js";
-// ((FT) The tree map's hover light.)
-import { treeLightEl } from "./treedraw.js";
+import { NAME, nestWidths, labelsOf, pillAt, headQ } from "./draw.js";
 import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, LIFE_ROOM, STRIP_MT, STRIP_BORDER, textW, see } from "./look.js";
 import { ranked, SLIDE, slideOf } from "./view.js";
 import { freeOf, under } from "./panel.js";
@@ -104,8 +101,6 @@ export const CORNERS = [["wide", "full"], ["small", "full"], ["small", "arrows"]
 export const CORNER_GAP = 8 * U;
 // (Each width with its 1 px border on both sides, as drawn.)
 export const ZOOM_W = { wide: CTRL_W + 2, small: CTRL_SMALL + 2, fit: CTRL_FIT + 2 };
-/** The corner controls a W x H canvas draws: {zoom: "wide" | "small" | "fit" | null, nest: "full" | "arrows" | null}.
- *  NEST: the nesting control's widths ({full, arrows}: draw.js nestWidths), or null where there's no map to nest. */
 // (Part B2) The comet count beside the eye, while the room PLAN (corners()) leaves holds it; else only its keys, { }.
 export function countFits(w, plan, nest) {
   if (!plan?.nest || !nest) return false;
@@ -444,80 +439,7 @@ export class Canvas {
   dragging() { return Boolean(this.drag?.moving); }
   storeNow() { const id = this.m.space?.id; return id ? `comet.view.${id}.${this.form}` : null; }
 
-  // ---------------------------------------------------------------- the layout
 
-  // Picture PIC laid out for the canvas (O: layout.js's options, O.width the room): about the shape of the
-  // view, so Fit fills it. Its width, in quarters of the room and at least the room, is kept between
-  // pictures (a new file doesn't reflow the map) while the map's shape stays within SHAPE of the view's.
-  lay(pic, o) {
-    // ((FP1) The shape of the room the monitor lays it out for: main.js layArea.)
-    const A = this.m.layArea?.() ?? { w: this.w, h: this.h }, base = Math.max(1, num(o?.width, 1200)), aspect = A.w > 0 && A.h > 0 ? A.w / A.h : 4 / 3;
-    let q = this.quarters, L = layout(pic, { ...o, width: base * q / 4 });
-    const a = L.w / Math.max(1, L.h);
-    if (a / aspect > SHAPE || aspect / a > SHAPE) {
-      const want = Math.max(4, Math.round(4 * Math.sqrt(L.w * L.h * aspect) / base));
-      if (want !== q) { q = want; L = layout(pic, { ...o, width: base * q / 4 }); }
-    }
-    this.quarters = q;
-    return L;
-  }
-  // Whether layout L is off the shape a W x H canvas wants (laid out again when the canvas changes shape).
-  offShape(L, w0 = this.w, h0 = this.h) {
-    const A = this.m.layArea?.(w0, h0) ?? { w: w0, h: h0 }, w = A.w, h = A.h;
-    if (!L || !(w > 0) || !(h > 0)) return false;
-    const a = L.w / Math.max(1, L.h), aspect = w / h, want = Math.max(4, Math.round(4 * Math.sqrt(L.w * L.h * aspect) / Math.max(1, w)));
-    return (a / aspect > SHAPE || aspect / a > SHAPE) && want !== this.quarters;
-  }
-
-  // A layout came (a picture, a fold, a fade): the space's own view the first time (as it was left, or Fit),
-  // Fit again when another folder is the map's top (its circles then don't glide from the old map), always
-  // kept on the map; where the parts are; and what's under the pointer now (the parts may have moved under a
-  // still pointer). Whether the view changed.
-  placed(L, cx) {
-    const before = { ...this.v };
-    if (!L) { this.index = null; this.rehit(cx); return false; }
-    const key = this.storeNow(), root = L.root ?? "", first = key !== this.store;
-    if (first) {
-      this.store = key;
-      const s = key ? shared(key) : null;
-      this.fresh = !okView(s);
-      if (!this.fresh) this.v = { x: s.x, y: s.y, z: s.z };
-      // (Follow, kept with the view: {z, follow: true} (where the view is was the comet's), {follow: true} alone while
-      // the view is Fit, or a whole view with it as kept before merge 3.)
-      const f = s?.follow === true;
-      this.keptZ = f && !okView(s) && Number.isFinite(s?.z) && s.z > 0 ? s.z : null;
-      this.saved = okView(s) ? JSON.stringify({ x: s.x, y: s.y, z: s.z, ...(f ? { follow: true } : {}) }) : this.keptZ ? JSON.stringify({ z: s.z, follow: true }) : f ? JSON.stringify({ follow: true }) : null;
-      if (f !== this.followOn) { this.followOn = f; this.aim = null; this.lead = null; this.resting = false; this.m.followShown?.(cx); }
-      this.root = root;
-    } else if (root !== this.root) {
-      this.root = root;
-      this.fresh = true;
-    }
-    // ((FP2) The tree's size changed while the view is Fit: it glides to the new Fit (fitSoon) instead of jumping, unless
-    // it can't glide (fitGlides) or Fit is due anyway (the first map, another top folder).)
-    const resized = Boolean(this.fitted) && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5);
-    const glideFit = resized && !this.fresh && this.fitGlides(L, cx);
-    if (resized && !glideFit) this.fresh = true;
-    const fits = this.fresh && this.w > 0 && this.h > 0, F = this.free();
-    if (fits) { this.v = this.fitIn(L, F); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, F); }
-    this.v = this.keepIn({ ...this.v, z: clampZ(this.v.z, this.zLow(L, F)) }, L, F);
-    // ((W1) A glide going on: its target kept on the new map too, or let go with a new zoom.)
-    if (this.glide) { if (fits || (!this.glide.fly && this.v.z !== this.glide.to.z)) this.stopGlide(); else this.glide.to = this.keepIn(this.glide.to, L, F); }
-    // ((FP2) A Fit glide going on turns to the new Fit at once (the view zooms already); else it starts FIT_WAIT_MS on.)
-    if (glideFit) { if (this.glide?.fit) { this.glide.to = this.fitIn(L, F); this.fitted = this.glide.fit = { w: L.w, h: L.h }; } else this.fitSoon(cx); }
-    // ((UX1) A comet row's spread going on keeps flying (its zoom isn't its target's yet); a fresh fit ends it.)
-    if (fits && this.back) { this.back = null; this.lent = false; }
-    // (Once a layout, not on each pick: where its parts are, and their colors.)
-    if (this.index?.L !== L) { this.index = this.indexOf(L); paint(L); }
-    const moved = this.v.x !== before.x || this.v.y !== before.y || this.v.z !== before.z;
-    // (A zoom of a map already drawn: no glide; the copy's first map has drawn no circle yet. A fit while following: the
-    // comet's place then taken at once too (chase while zooming), not glided to from Fit.)
-    if (moved && (this.v.z !== before.z || (fits && this.followOn)) && !first && cx?.timer) { this.zooming = true; this.settle(cx); }
-    this.region = this.w > 0 ? regionOf(this.v, this.w, this.h, this.zooming ? 0 : MARGIN) : null;
-    this.rehit(cx);
-    // (Follow: the comet followed brought back to the middle when it has left it.)
-    return this.chase(cx) || moved;
-  }
   // Fit at the next layout (a folder entered: its own map).
   refit() { this.fresh = true; }
   // ((FP2, the PC's real-app check of merge-f3: Fit went 93% -> 100% in one frame as the tree closed up) Whether Fit's
@@ -559,7 +481,6 @@ export class Canvas {
   sized(size, cx) {
     const wz = Number(hostSettings()?.zoom) || 1, w = num(size?.width) / wz, h = num(size?.height) / wz;
     if (!(w > 0 && h > 0) || (Math.abs(w - this.w) < 0.5 && Math.abs(h - this.h) < 0.5)) return;
-    const shape = this.offShape(this.m.L, w, h);
     this.w = w;
     this.h = h;
     // ((F3) The Inspector's edge dragged: the canvas alone, its view kept on the map and the world drawn again only past
@@ -575,8 +496,6 @@ export class Canvas {
       this.rehit(cx);
       return;
     }
-    // (A canvas of another shape: the map laid out for it.)
-    if (shape && this.m.pic) { this.m.relayout(); this.m.refresh({ map: true }, cx); return; }
     const L = this.m.L;
     if (L) {
       const z = this.v.z, F = this.free();
@@ -948,33 +867,11 @@ export class Canvas {
   view() { return detail(this.v.z, this.region, !this.zooming); }
   // Whether circle C's name pill is drawn at this view (the monitor forgets a tag under the pointer that isn't):
   // where the map's names leave it room (draw.js labelsOf), and the picked one's always.
-  tagged(c, sel) { const L = this.m.L; return Boolean(L && c?.name) && (sel === `circle:${c.id}` || labelsOf(L, this.view()).pills.has(c.id)); }
 
   // ---------------------------------------------------------------- what's under the pointer
 
   // Where the parts are (layout px), in the order they're drawn, by the cells they cover: the outside band,
   // folders (each above the one it's in), file boxes, outside boxes, "+N more" boxes.
-  indexOf(L) {
-    const parts = [], cells = new Map();
-    const add = (el, item, depth, r, click = true) => {
-      const i = parts.push({ el, item, depth, x: r.x, y: r.y, w: r.w, h: r.h, click }) - 1;
-      for (let cx = Math.max(0, Math.floor(r.x / CELL)); cx <= Math.floor((r.x + r.w) / CELL); cx++)
-        for (let cy = Math.max(0, Math.floor(r.y / CELL)); cy <= Math.floor((r.y + r.h) / CELL); cy++) {
-          const k = cellKey(cx, cy);
-          (cells.get(k) ?? cells.set(k, []).get(k)).push(i);
-        }
-    };
-    if (L.band) add("band", { id: "band", kind: "band" }, 1, L.band, false);
-    // ((FT) The tree's rows, each its own part (the pointer's hit tests, its hint, a folder row's chevron).)
-    if (L.mode === "tree") for (const r of L.rows) add(r.id, r, r.depth + 1, r);
-    for (const c of L.cards) add(c.id, c, c.depth, c);
-    for (const b of L.boxes) add(b.id, b, b.depth, b);
-    for (const b of L.oboxes) add(b.id, b, b.depth, b);
-    for (const x of L.more) add(x.id, x, 2, x, false);
-    // Circles, on top: the picked one above the rest, then the others, the last drawn first.
-    const circles = L.circles.map(c => ({ c, item: { ...c, id: `circle:${c.id}`, kind: "circle" } }));
-    return { L, parts, cells, circles };
-  }
   // The part at P (Herdr's px in the canvas), as its hover entry, or null: nothing, or the control's corner.
   hit(p) {
     const L = this.m.L, ix = this.index;
@@ -1033,18 +930,19 @@ export class Canvas {
     const n = this.m.L && this.m.nav ? this.corners().nest : null;
     if (!n) return false;
     // (The eye beside it too: NEST_EYE.)
-    const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);
+    const nw = nestWidths(1)[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);
     const x0 = this.span().x0;
     return p.x >= x0 + NEST_IN && p.x <= x0 + NEST_IN + nw && p.y >= this.h - NEST_IN - NEST_H && p.y <= this.h - NEST_IN;
   }
   // ((FP1) The floating Inspector covers its own rect: around it the map is the map's.)
   // ((IG1) On the grid too, wherever it is in view, and the chip that points to it while it's off screen.)
   inInsp(p) { return under(this.m.panelRect?.() ?? null, p) || under(this.m.chipRect?.() ?? null, p) || Boolean(this.m.inFiles?.(p)); }
-  // The corner controls drawn now (corners()): the nesting's only under a map.
+  // The corner controls drawn now (corners()): the nesting's only under a map ((B2-Xb) the nesting went with boxes mode: its
+  // room as one level's, until the corners go with the free map).
   // (While a pane's Inspector shows over the map's right side, they share what it leaves: the zoom control moves to
   // its left, and both go where it leaves too little; Herdr would hand a click on the Inspector to a control under it.)
   corners() {
-    const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null;
+    const m = this.m, n = m.L && m.nav ? nestWidths(1) : null;
     const s = this.span();
     return corners(s.x1 - s.x0, this.h, n);
   }
@@ -1092,7 +990,6 @@ export class Canvas {
     this.later = false;
     const L = this.m.L;
     if (!L || !(this.w > 0 && this.h > 0)) return false;
-    if (this.offShape(L, this.w, this.h) && this.m.pic) { this.m.relayout(); this.m.refresh({ map: true }, cx); return true; }
     if (this.fresh || this.fitted) { const moved = this.set(this.fitIn(L), cx); this.fresh = false; this.fitted = { w: L.w, h: L.h }; return this.chase(cx) || moved; }
     return this.chase(cx);
   }
@@ -1117,8 +1014,8 @@ export class Canvas {
     return this.chase(cx) || moved;
   }
   controlW() { const z = this.corners().zoom; return z ? ZOOM_W[z] : 0; }
-  countShows() { const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null, s = this.span(); return countFits(s.x1 - s.x0, this.corners(), n); }
-  lifeShows() { const m = this.m, n = m.L && m.nav ? nestWidths(m.nav.nestNow()) : null, s = this.span(); return lifeFits(s.x1 - s.x0, this.corners(), n); }
+  countShows() { const m = this.m, n = m.L && m.nav ? nestWidths(1) : null, s = this.span(); return countFits(s.x1 - s.x0, this.corners(), n); }
+  lifeShows() { const m = this.m, n = m.L && m.nav ? nestWidths(1) : null, s = this.span(); return lifeFits(s.x1 - s.x0, this.corners(), n); }
 
   // ---------------------------------------------------------------- input
 
@@ -1232,114 +1129,6 @@ export class Canvas {
     if (it.part === "zoom-out") return { text: `Zoom out · the map is at ${at}`, click: "zoom out" };
     if (it.part === "zoom-fit") return { text: "Fit: the whole map in view", click: "fit" };
     return { text: `The map is at ${at} · scrolling moves it (\u21e7 sideways), and so does dragging it · a pinch, or ${mod} and scrolling, zooms it` };
-  }
-
-  // ---------------------------------------------------------------- the canvas's parts
-
-  /** The canvas (MapPart): the grid and the darker edges, the layer with PART's world, light and circles at the
-   * view (or BODY: a notice when there's no map), the control. */
-  el(L, part, body) {
-    const v = this.v, z = v.z, w = this.w, h = this.h;
-    let el = div().id("map-scroll").size_full().relative().overflow_hidden()
-      .on_size_change((size, cx) => this.sized(size, cx))
-      .on_mouse_down("left", (e, cx) => this.down(e, cx))
-      .on_click((e, cx) => this.click(e, cx))
-      .on_mouse_move((e, cx) => this.over(e, cx))
-      .on_hover((on, cx) => this.hovered(on, cx))
-      .on_scroll_wheel((e, cx) => this.wheel(e, cx))
-      .on_pinch((e, cx) => this.pinch(e, cx));
-    if (this.drag) el = el.on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
-    if (this.drag?.moving) el = el.cursor_grabbing();
-    // (The darker edges under the dots: the dots show to every edge of the canvas, the owner's "entire screen".)
-    if (w > 0 && h > 0) { el = el.children(edgesEl(w, h)); const g = gridEl(v, w, h, Boolean(this.m.motion?.())); el = Array.isArray(g) ? el.children(g) : el.child(g); }
-    if (L && part?.world) {
-      // ((W1) No spring: a glide moves the view itself, a step a frame, glideStep.)
-      let layer = div().id("map-world").absolute().left(-v.x * z).top(-v.y * z).w(L.w * z).h(L.h * z).child(part.world);
-      // ((N1) The boxes' meters over the map's parts, under the ties and tails: a view of their own, main.js MetersPart.)
-      if (part.meters) layer = layer.child(part.meters);
-      // (The trails' ties to the strip: on the canvas's own spot in the layer, in the canvas's px, under the light's
-      // name and the circles.)
-      if (L.tied && L.strip && w > 0 && h > 0) layer = layer.child(div().id("map-ties").absolute().left(v.x * z).top(v.y * z).w(w).h(h).children(this.tieEls("canvas")));
-      el = el.child(layer.child(part.tails ?? div()).child(part.light).child(part.circles));
-    }
-    else if (body) el = el.child(body);
-    const kind = this.corners().zoom;
-    if (L && kind) el = el.child(this.controlEl(z, kind));
-    return el;
-  }
-  // The zoom control, KIND as corners() says: "wide" −, the zoom, +, Fit; "small" without the zoom's figure;
-  // "fit" Fit alone. Each part with its words on the hint line.
-  controlEl(z, kind) {
-    const act = this.act, said = (id, el) => el.id(id).on_hover((on, cx) => act.hover({ id, kind: "canvas", part: id }, 20, on, cx));
-    const btn = (id, bw, child) => said(id, div()).flex_none().h(26 * U).w(bw).rounded(7 * U).flex().items_center().justify_center()
-      .cursor_pointer().hover(st => st.bg(RAISED)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.button(id, cx))
-      .child(child);
-    const wide = kind === "wide", kids = [];
-    if (kind !== "fit") kids.push(btn("zoom-out", BTN, svg(ICON.minus).size(14 * U).text_color(FG)));
-    if (wide) kids.push(said("zoom-level", div()).flex_none().w(LEVEL_W).flex().justify_center().whitespace_nowrap().text_size(12 * U).text_color(MUTED)
-      .child(pct(z)));
-    if (kind !== "fit") kids.push(btn("zoom-in", BTN, svg(ICON.plus).size(14 * U).text_color(FG)));
-    if (wide) kids.push(div().flex_none().w(1).h(16 * U).bg(TILE_STROKE));
-    kids.push(btn("zoom-fit", FIT_W, div().text_size(12 * U).font_weight(600).text_color(FG).child("Fit")));
-    return h_flex().id("map-zoom").absolute().right(CTRL_IN + this.w - this.span().x1).bottom(CTRL_IN).h(CTRL_H).px(CTRL_PAD).gap(CTRL_GAP).items_center()
-      .rounded(10 * U).bg(see(HEADER_BG, this.m.see?.panels)).border(1).border_color(TILE_STROKE)
-      .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => cx.stop_propagation()).children(kids);
-  }
-  // The trails' ties (layout.js trail(): a step with an end on the strip "elsewhere"), on screen for the view now:
-  // the map's end where the canvas shows it (it moves and zooms with the map), the strip's where the strip is
-  // (STRIP_MT under the canvas, inside the strip's border), the bow worked out between the two, a last one stopping
-  // short of its circle. FRAME "canvas": in the canvas's px (the canvas clips them at its bottom edge); "strip": in
-  // the strip's own px (the strip clips them at its top). Solid lines at the strip's size, as on its boxes.
-  tieEls(frame) {
-    const L = this.m.L, S = L?.strip;
-    if (!L?.tied || !S || !(this.w > 0 && this.h > 0)) return [];
-    const v = this.v, z = v.z, k = Math.max(z, KMIN), sx = STRIP_BORDER, sy = this.h + STRIP_MT + STRIP_BORDER;
-    const dx = frame === "strip" ? -sx : 0, dy = frame === "strip" ? -sy : 0, W = this.w, H = frame === "strip" ? S.h : this.h;
-    const on = p => p.strip ? { x: sx + p.x, y: sy + p.y } : { x: (p.x - v.x) * z, y: (p.y - v.y) * z };
-    const curve = (path, t) => {
-      // (Both ends on the strip: nothing of it on the canvas.)
-      if (frame === "canvas" && t.p.strip && t.q.strip) return null;
-      const p = on(t.p), c = bow(p, on(t.q), t.b);
-      let q = on(t.q);
-      if (t.last) {
-        const stop = t.q.strip ? 12 * U : 17 * U * k, ux = q.x - c.x, uy = q.y - c.y, len = Math.hypot(ux, uy) || 1;
-        q = { x: q.x - ux / len * stop, y: q.y - uy / len * stop };
-      }
-      return path.move_to(p.x + dx, p.y + dy).curve_to(q.x + dx, q.y + dy, c.x + dx, c.y + dy);
-    };
-    const out = [];
-    for (const tr of L.trails) {
-      for (const t of tr.ties ?? []) {
-        const path = curve(PathBuilder.stroke(t.d), t);
-        if (path) out.push(window.paint_path(path.build(), pathPaint(t.color, t.o)).absolute().left(0).top(0).w(W).h(H));
-      }
-      const o = tr.olderTies;
-      if (o) {
-        let path = PathBuilder.stroke(o.d), any = false;
-        for (const t of o.ties) { const next = curve(path, { ...t, last: false }); if (next) { path = next; any = true; } }
-        if (any) out.push(window.paint_path(path.build(), pathPaint(o.color, o.o)).absolute().left(0).top(0).w(W).h(H));
-      }
-    }
-    return out;
-  }
-  // The light (LightPart), in the layer's coordinates: the part under the pointer outlined, and over the lines its
-  // full name in a pill, or the picked part's while the pointer is on no box or folder (the pick's only while some
-  // of it is in view; the pill kept inside the canvas, so a move of the view draws it again: set()).
-  lightEl() {
-    const L = this.m.L;
-    this.named = false;
-    if (!L) return div();
-    const z = this.v.z, sel = this.m.sel, r = this.w > 0 ? regionOf(this.v, this.w, this.h, 0) : null;
-    let pick = sel && !sel.startsWith("circle:") ? this.m.find(sel) : null;
-    if (pick && r && !(pick.x + pick.w >= r.x0 && pick.x <= r.x1 && pick.y + pick.h >= r.y0 && pick.y <= r.y1)) pick = null;
-    // ((F3) With nothing under the pointer on the map, the place an Inspector row brought into view: main.js placeHot.)
-    const hot = this.hot?.item ?? this.m.placeHot?.() ?? null;
-    // ((UX1) And a comet-list row's places, each outlined: main.js spreadHot.)
-    const many = this.m.spreadHot?.() ?? null;
-    this.named = Boolean(hot || pick || many?.length);
-    // ((FT) In tree mode a row's own light and pill: treedraw.js.)
-    if (this.m.L?.mode === "tree") return treeLightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null) ?? div();
-    return lightEl(hot, this.view(), pick, r ? { x0: r.x0 * z, x1: r.x1 * z } : null, many) ?? div();
   }
 }
 // A zoom as people read it: 75%.

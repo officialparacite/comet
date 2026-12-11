@@ -32,7 +32,9 @@
 import { shared, setShared, run, spaces, panes, focused, props, window as hostWindow } from "herdr";
 import { core, hostWords, trouble } from "./engine.js";
 import { shown } from "./words.js";
-import { prefixes, depthOf, under } from "./layout.js";
+// ((B2-X) A path helper kept from layout.js, deleted with boxes mode; (B2-Xb) depthOf and under went with the nesting.)
+// A path's folders from the top, itself last: "src/net" gives ["src", "src/net"] ("" none).
+export const prefixes = p => { const parts = String(p ?? "").split("/").filter(Boolean); return parts.map((_, i) => parts.slice(0, i + 1).join("/")); };
 import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js";
 import { MAC, MAC_SPACE } from "./tabs.js";
 
@@ -67,10 +69,6 @@ export const REOPEN_WAIT = 1500;
 export const placeKey = id => `comet.place.${id}`;
 // The view's own keys (part M1's: its zoom and where the canvas is), removed when the monitor closes.
 export const viewKeys = id => [`comet.view.${id}.layout`, `comet.view.${id}.pane`];
-// The nesting when the owner hasn't set one (at a home or / space, where comet-core can't know how deep the files
-// go, 1); comet-core folds folders deeper than ENGINE_DEEP below the space's folder, and those with more than
-// ENGINE_BIG files in them (DESIGN.md §13.2).
-export const NEST = 3, NEST_UNKNOWN = 1, ENGINE_DEEP = 3, ENGINE_BIG = 40;
 // Docking: Herdr's run() only queues the split, so the new pane shows in panes() a moment later: looked for every
 // DOCK_STEP ms, DOCK_TRIES times.
 export const DOCK_STEP = 50, DOCK_TRIES = 40;
@@ -80,8 +78,6 @@ export const OPEN_AGAIN = 10000;
 export const OPEN_TIMEOUT = 10000;
 // (F3) How long a docked pane stays off screen before comet-core stops recording its space for it (offScreen).
 export const OFF_CLOSE_MS = 25000;
-// A double-click right after the folder changed lands on the new map: it does nothing then.
-export const DOUBLE_MS = 800;
 // The codes a failed open can't go past (next would fail the same way): asked again after this long.
 const STOPS = { no_engine: 3000, missing: 10000, unrunnable: 10000, timeout: 3000, exec: 3000, garbled: 3000 };
 // macOS asks the owner before a program reads these, so comet-core never reads them unless the space's folder is
@@ -94,7 +90,6 @@ export const byEngine = it => (it?.kind === "folded" && Boolean(it.entry?.folded
 export const isFolder = it => it?.kind === "card" || it?.kind === "folded" || (it?.kind === "else" && it.folder);
 export const isFile = it => it?.kind === "file" || it?.kind === "out" || (it?.kind === "else" && !it.folder);
 // The folder on the way from F down to G (G under F): its child folder there.
-const childOn = (f, g) => prefixes(g)[depthOf(f)] ?? "";
 // Shared comet.panes as an object (each entry {pane, space, beside}).
 export const record = () => { const v = shared(PANES); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
 
@@ -104,18 +99,12 @@ export class Nav {
     this.form = "layout";
     this.token = null;
     this.folder = "";
-    this.nest = null;
-    // The eye: folders git ignores and .git counted in the nesting (and opened with it).
-    this.all = false;
-    // Folders comet-core folds that the nesting shows as boxes, asked for with their files (--unfold) ...
+    // (B2-Xb) The folders comet-core folds at Whole Mac's first level (a home or / space: wantDeep), asked for with their
+    // files (--unfold). The space's folder is the folder shown (entering went with boxes mode): FOLDER stays "".
     this.deep = new Set();
-    // ... and those that turned out to hold more than the map draws: not asked for again while here.
-    this.big = new Set();
-    // Each fold's reasons as the picture gave them while it was folded (once opened, it's listed without them): the
-    // eye turned off lets the ignored and git ones go again.
+    // Each fold's reasons as the picture gave them while it was folded (once opened, it's listed without them).
     this.whys = new Map();
     this.noUnfold = false;
-    this.navAt = -Infinity;
     // (B1) A mark being written (the @ list's Enter: close, open, then comet.mark).
     this.marking = false;
     this.opened = false;
@@ -195,10 +184,7 @@ export class Nav {
   // The mark moved: what this copy kept for the space before is let go (its place was written first).
   reset() {
     this.folder = "";
-    this.nest = null;
-    this.all = false;
     this.deep = new Set();
-    this.big = new Set();
     this.whys = new Map();
     this.opened = false;
     this.openAt = 0;
@@ -209,20 +195,18 @@ export class Nav {
     this.saved = null;
     this.letGone = null;
   }
-  // The place kept for the space (comet.place.<id>): the folder shown, the selection, the nesting.
+  // The place kept for the space (comet.place.<id>): the selection and the filters' own ((B2-Xb) an old place's folder,
+  // nesting and eye are boxes mode's: not read).
   restore() {
     const p = this.m.space ? shared(placeKey(this.m.space.id)) : null;
     if (p && typeof p === "object") {
-      if (typeof p.folder === "string") this.folder = p.folder.replace(/^\/+|\/+$/g, "");
-      if (Number.isInteger(p.nest) && p.nest >= 1) this.nest = p.nest;
       if (typeof p.sel === "string" && p.sel) this.m.sel = p.sel;
-      if (p.all === true) this.all = true;
     }
     this.saved = JSON.stringify(this.place());
   }
-  // The place as kept: the eye only while it's on (a place kept before the eye reads the same).
-  place(folder = this.folder, sel = this.m.sel ?? null) { return { folder, sel, nest: this.nest, ...(this.all ? { all: true } : {}), ...(this.m.filters?.place() ?? {}) }; }
-  // Written as the folder or the nesting changes (each write of shared state redraws every mod: the selection
+  // The place as kept.
+  place(sel = this.m.sel ?? null) { return { sel, ...(this.m.filters?.place() ?? {}) }; }
+  // Written as the filters change (each write of shared state redraws every mod: the selection
   // alone goes with them, and as the copy ends, not at each j or k), and as the copy ends.
   save() {
     const m = this.m;
@@ -234,86 +218,20 @@ export class Nav {
   }
 
   // What layout() needs of the place.
-  opts() { return { root: this.folder, nest: this.nestNow(), stripW: this.m.mapW, strip: this.m.stripRoom?.() ?? true, compact: this.form === "pane" }; }
-  // The folders to name with --unfold on a next call.
+  opts() { return { root: this.folder, stripW: this.m.mapW, strip: this.m.stripRoom?.() ?? true, compact: this.form === "pane" }; }
+  // The folders to name with --unfold on a next call ((B2-Xb) the space's folder is the one shown: only DEEP, wantDeep's).
   unfolds() {
     if (this.noUnfold) return [];
     const out = prefixes(this.folder);
     for (const p of [...this.deep].sort()) if (!out.includes(p)) out.push(p);
     return out;
   }
-  // A picture came (laid out as L): the folder shown gone, the folders to ask for now.
+  // A picture came (laid out as L): the folders to ask for now.
   took(L, cx) {
-    const m = this.m;
-    if (L.missing && this.folder) {
-      const gone = this.folder;
-      this.folder = "";
-      this.deep.clear();
-      m.sel = null;
-      m.relayout();
-      m.askNow();
-      m.say(`${shown(gone)}/ isn't there any more: back at ${shown(m.space?.name ?? "")}'s folder`, cx);
-      this.save();
-      return;
-    }
-    // Asked for, but more than the map draws (the box budget folds it, or a folder it's in): not asked for again
-    // while here.
-    for (const p of [...this.deep]) if (prefixes(p).some(q => L.auto?.has(q))) { this.deep.delete(p); this.big.add(p); m.askNow(); }
-    if (this.wantDeep()) m.askNow();
+    if (this.wantDeep()) this.m.askNow();
   }
 
-  // ---------------------------------------------------------------- entering, going up, the path
-
-  // l, a click or Enter on a folder: the map shows that folder alone. On a file, l opens it, as Enter does.
-  into(it, cx) {
-    const m = this.m;
-    if (!it) { m.say("Click a folder to go into it", cx); return; }
-    if (!isFolder(it)) { m.edit(cx); return; }
-    if (it.gone) { m.select(it.id, cx); m.say(`${shown(it.path)}/ was deleted`, cx); return; }
-    const engine = byEngine(it);
-    if (engine && this.noUnfold) {
-      m.select(it.id, cx);
-      m.say(`${shown(it.path)}/ is folded by comet-core, and this comet-core can't list its files (it doesn't know next --unfold)`, cx);
-      return;
-    }
-    this.go(it.path, null, cx);
-    if (engine) m.say(`Opening ${shown(it.path)}/: asking comet-core for its files`, cx);
-  }
-  // h: up one folder, the one you came out of picked.
-  up(cx) {
-    const m = this.m;
-    if (!this.folder) { m.say(`${shown(m.space?.name ?? "This")} is the space's folder: nothing above it here`, cx); return; }
-    this.go(parentOf(this.folder), `dir:${this.folder}`, cx);
-  }
-  // g s: back to the space's folder, the folder you came out of picked.
-  top(cx) {
-    const m = this.m;
-    if (!this.folder) { m.say(`Already at ${shown(m.space?.name ?? "the space")}'s folder`, cx); return; }
-    this.go("", `dir:${childOn("", this.folder)}`, cx);
-  }
-  // A part of the path: that folder, the one on the way back down picked.
-  goPath(path, cx) {
-    if (path === this.folder) { this.m.say(`${path ? `${shown(path)}/` : `${shown(this.m.space?.name ?? "")}'s folder`} is the folder shown`, cx); return; }
-    this.go(path, under(this.folder, path) ? `dir:${childOn(path, this.folder)}` : null, cx);
-  }
-  // The folder shown is now PATH ("": the space's folder), PICK picked in it.
-  go(path, pick, cx) {
-    const m = this.m, before = this.unfolds().join("\n");
-    this.folder = path;
-    this.navAt = Date.now();
-    this.big.clear();
-    m.sel = pick;
-    m.relayout();
-    this.wantDeep();
-    // (The current picture at once, with the folders to unfold as they are now.)
-    if (this.unfolds().join("\n") !== before) m.askNow();
-    // (The canvas shows the new map fitted, another folder being its top, and fits it again as its folder's files come
-    // in while the owner leaves the view be: canvas.js placed().)
-    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
-    this.save();
-  }
-  // A double-click right after the folder changed: its second click lands on the new map.
-  justMoved() { return Date.now() - this.navAt < DOUBLE_MS; }
+  // ---------------------------------------------------------------- the path
   // The path in the top bar, after the mark chip (which names the space): the space's folder by its own name, then
   // each folder down to the one shown.
   parts() {
@@ -332,120 +250,48 @@ export class Nav {
     return { text: `${shown(path)}/ · a folder above the one shown`, click: "go there" };
   }
 
-  // ---------------------------------------------------------------- the nesting
+  // ---------------------------------------------------------------- the first level's folds
 
   // Whether comet-core knows how deep the space's files go: not at a home or / space (space.depth null).
   depthKnown() { const d = this.m.pic?.space?.depth; return d === undefined || (d !== null && Number.isFinite(Number(d))); }
-  // As deep as the deepest file below the folder shown: the picture's space.depth is counted from the space's
-  // folder. Not known (null), or an older comet-core (none): as deep as the folders the picture names go, so
-  // each > opens a level while a level brings more folders.
-  // (Below the folder shown: as deep as the folders the picture lists there go, when it lists them all; one
-  // comet-core folds there may hold deeper ones, and then space.depth says.)
-  nestMax() {
-    const pic = this.m.pic, d = this.depth(), base = depthOf(this.folder);
-    let k = 1, unlisted = false;
-    for (const f of pic?.files ?? []) {
-      if (!f?.folder || !under(f.path, this.folder) || f.path === this.folder) continue;
-      k = Math.max(k, depthOf(f.path) - base);
-      if (f.folded && f.count !== 0) unlisted = true;
-    }
-    if (d != null && Number.isFinite(Number(d))) return Math.max(1, unlisted ? Number(d) - base : Math.min(Number(d) - base, k));
-    return k;
-  }
-  // The space's depth the nesting goes up to: space.depth, or with the eye on space.depth_all (an older comet-core
-  // without it: space.depth).
-  depth() { const sp = this.m.pic?.space; return this.all && sp && sp.depth_all !== undefined ? sp.depth_all : sp?.depth; }
-  // The nesting shown: the owner's (3 unless set; 1 where the depth isn't known), or the most the folder shown
-  // allows when that's less (so going back up shows the owner's again).
-  nestNow() { return Math.max(1, Math.min(this.nest ?? (this.depthKnown() ? NEST : NEST_UNKNOWN), this.nestMax())); }
-  // ((CUR) What a level is on the map shown: the tree's rows, or boxes.)
-  levels(n) { return `${n} ${n === 1 ? "level" : "levels"} of ${this.m.L?.mode === "tree" ? "rows" : "boxes"}`; }
-  fewer(cx) {
-    const n = this.nestNow();
-    if (n <= 1) { this.m.say(`${this.levels(1)}: the fewest`, cx); return; }
-    this.setNest(n - 1, cx);
-  }
-  more(cx) {
-    const n = this.nestNow(), max = this.nestMax(), here = this.folder ? `${shown(this.folder)}/` : shown(this.m.space?.name ?? "this space");
-    if (n >= max) { this.m.say(`${this.levels(n)}: as deep as the folders in ${here} go`, cx); return; }
-    this.setNest(n + 1, cx);
-  }
-  setNest(n, cx) {
-    const m = this.m, before = this.unfolds().join("\n");
-    this.nest = n;
-    m.relayout();
-    this.wantDeep();
-    if (this.unfolds().join("\n") !== before) m.askNow();
-    m.refresh({ map: true, insp: true, hint: true }, cx);
-    m.say(this.levels(n), cx);
-    this.save();
-  }
-  // The folders comet-core folds for being deep (more than ENGINE_DEEP levels below the space's folder) inside
-  // the folder shown, that the nesting shows as boxes: asked for with --unfold, so they're drawn open, a level at
-  // a time (each answer names the next level's). Only small ones (at most ENGINE_BIG files: a bigger one may be
-  // folded for its size as well, which stays, as do what git ignores and .git: DESIGN.md §2, §13.2; entering one
-  // opens it). Not a folder macOS guards (it would ask the owner), nor a deleted one. At a home or / space, where
-  // comet-core lists one level and counts nothing, every level opens so. A level opens whole or not at all: all
-  // its folders, when their files and those of the levels above fit the map's budget (BOX_BUDGET files,
-  // FOLDER_BUDGET folders); else it and the deeper ones stay fields of dots. True when the set changed.
+  // ((B2-Xb) The tree has no nesting: live paths unfold to their file. What's still asked for with --unfold is Whole
+  // Mac's first level (the E9 review's finding 6: nothing past it): at a home or / space, where comet-core lists one
+  // level and counts nothing (space.depth null), the folders it folds right below the space's folder, whose reasons
+  // are all `home` or `deep`, not one macOS guards (it would ask the owner) nor a deleted one, as one level, whole or not
+  // at all, within BOX_BUDGET files and FOLDER_BUDGET folders. Anywhere else nothing. True when the set changed.)
   wantDeep() {
-    const m = this.m, pic = m.pic, want = new Set();
-    if (pic && !this.noUnfold) {
-      const base = depthOf(this.folder), max = this.nestNow(), unknown = !this.depthKnown(), here = new Set(), levels = new Map();
+    const pic = this.m.pic, want = new Set();
+    if (pic && !this.noUnfold && !this.depthKnown()) {
+      const here = new Set(), level = [];
       for (const f of pic.files ?? []) {
-        if (!f?.folder || !under(f.path, this.folder) || f.path === this.folder) continue;
+        if (!f?.folder || !f.path || f.path.includes("/")) continue;
         here.add(f.path);
-        const rel = depthOf(f.path) - base;
-        if (!f.folded || this.big.has(f.path) || f.gone) continue;
+        if (!f.folded || f.gone) continue;
         const why = Array.isArray(f.why) ? f.why : null;
         if (why) this.whys.set(f.path, why);
-        if (why ? !this.opens(why, unknown) : /(^|\/)\.git(\/|$)/.test(f.path)) continue;
+        if (why ? !this.opens(why) : /(^|\/)\.git(\/|$)/.test(f.path)) continue;
         if (this.guarded(f.path)) continue;
         const counted = Number.isFinite(f.count) && !f.more;
-        // (Its reasons decide when it gives them; else, as comet-core folded before `why`, deeper than ENGINE_DEEP.)
-        if (unknown ? !(counted || f.count == null) : !((why || depthOf(f.path) > ENGINE_DEEP) && counted && f.count <= ENGINE_BIG)) continue;
-        (levels.get(rel) ?? levels.set(rel, []).get(rel)).push({ path: f.path, files: counted ? f.count : 0 });
+        if (!(counted || f.count == null)) continue;
+        level.push({ path: f.path, files: counted ? f.count : 0 });
       }
       // (Those asked for before that the picture lists open now stay asked for, or they'd fold again.)
       let files = 0, dirs = 0;
-      for (const p of this.deep) if (here.has(p) && depthOf(p) - base <= max && !this.big.has(p) && (!this.whys.has(p) || this.opens(this.whys.get(p), unknown))) { want.add(p); dirs++; }
+      for (const p of this.deep) if (here.has(p) && (!this.whys.has(p) || this.opens(this.whys.get(p)))) { want.add(p); dirs++; }
       if (want.size) for (const f of pic.files) if (f && !f.folder && prefixes(parentOf(f.path)).some(q => want.has(q))) files++;
-      for (let rel = 1; rel <= max; rel++) {
-        // (One with more files than the map draws can't open in place: it stays a field; the rest of its level opens
-        // whole or not at all.)
-        const level = (levels.get(rel) ?? []).filter(x => x.files <= BOX_BUDGET), add = level.reduce((a, x) => a + x.files, 0);
-        if (!level.length) continue;
-        if (files + add > BOX_BUDGET || dirs + level.length > FOLDER_BUDGET) break;
-        for (const x of level) want.add(x.path);
-        files += add;
-        dirs += level.length;
-      }
+      // (One with more files than the map draws can't open in place; the rest of the level opens whole or not at all.)
+      const fit = level.filter(x => x.files <= BOX_BUDGET), add = fit.reduce((a, x) => a + x.files, 0);
+      if (fit.length && files + add <= BOX_BUDGET && dirs + fit.length <= FOLDER_BUDGET) for (const x of fit) want.add(x.path);
     }
     const same = want.size === this.deep.size && [...want].every(p => this.deep.has(p));
     this.deep = want;
     return !same;
   }
-  // Whether a fold whose reasons are WHY opens with the nesting: each of them `deep`, or with the eye on `ignored` or
-  // `git`; at a home or / space (HOME) `home` too, the reason every fold there gives. Never `big`, `guarded`,
-  // `unreadable` nor `unlisted`.
-  opens(why, home) {
-    const may = r => r === "deep" || (home && r === "home") || (this.all && (r === "ignored" || r === "git"));
+  // Whether a fold whose reasons are WHY opens at a home or / space's first level: each of them `home` (the reason every
+  // fold there gives) or `deep`. Never `big`, `guarded`, `unreadable`, `unlisted`, `ignored` nor `git`.
+  opens(why) {
+    const may = r => r === "deep" || r === "home";
     return why.length > 0 && why.every(may);
-  }
-  // . and the eye: the folders git ignores and .git counted in the nesting or not, for this space (kept with its
-  // nesting). Off with the nesting deeper than space.depth: the nesting comes down to it.
-  eye(cx) {
-    const m = this.m, before = this.unfolds().join("\n");
-    this.all = !this.all;
-    const d = m.pic?.space?.depth;
-    if (!this.all && this.nest != null && d != null && Number.isFinite(Number(d)) && this.nest > Math.max(1, Number(d))) this.nest = Math.max(1, Number(d));
-    m.relayout();
-    this.wantDeep();
-    if (this.unfolds().join("\n") !== before) m.askNow();
-    m.refresh({ map: true, insp: true, hint: true }, cx);
-    const n = this.nestNow(), lv = this.levels(n);
-    m.say(this.all ? `Folders git ignores and .git now count in the nesting: ${lv}, up to ${this.nestMax()} here` : `Folders git ignores and .git left out of the nesting: ${lv}, up to ${this.nestMax()} here`, cx);
-    this.save();
   }
   // A folder macOS guards (part L's list): the home's Desktop, Documents and the like, other volumes, other
   // people's homes; only where the space's folder holds them.
@@ -510,7 +356,7 @@ export class Nav {
       }
       if (a.ok && a.answer?.kind === "open") this.share(a.answer);
       this.done = true;
-      setShared(placeKey(s.id), this.place("", null));
+      setShared(placeKey(s.id), this.place(null));
       // (The view kept for the space forgotten, the layout's and a pane's; the canvas writes it no more.)
       m.canvas?.forget();
       for (const k of viewKeys(s.id)) setShared(k, null);
@@ -539,7 +385,7 @@ export class Nav {
       if (last) this.letGone = s.id;
       this.done = true;
       if (last) {
-        setShared(placeKey(s.id), this.place("", null));
+        setShared(placeKey(s.id), this.place(null));
         m.canvas?.forget();
         for (const k of viewKeys(s.id)) setShared(k, null);
       }

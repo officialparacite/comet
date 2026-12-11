@@ -170,9 +170,7 @@ export function inspectSpace(pic, now, L = null) {
     const mine = (Array.isArray(e?.who) ? e.who : []).find(w => Array.isArray(w) && w[0] === pr.id);
     return { id: pr.id, depth, name: shown(pr.name), count: pr.count ?? 1, running: Boolean(pr.running), color: c.color ?? procColor(pr),
       dim: Boolean(c.dim), strip: Boolean(c.strip), time: clock((pr.running ? now : (pr.ended ?? now)) - (pr.started ?? now)),
-      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : null, path: pr.at ?? null,
-      // ((FXJ) Its travelling comet over 2 s behind: "−N s" (flow.js L.comets, travel.js markOf), else null.)
-      behind: typeof c.behind === "string" ? c.behind : null };
+      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : null, path: pr.at ?? null };
   };
   const walk = (u, depth) => { for (const c of order(kids.get(u) ?? [])) { if (seen.has(c.id)) continue; seen.add(c.id); rows.push(row(c, depth)); walk(c.id, depth + 1); } };
   walk(null, 0);

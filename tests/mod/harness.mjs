@@ -50,7 +50,6 @@ export async function loadMod() {
   }
   loaded = {
     main: await import(pathToFileURL(join(out, "main.mjs")).href),
-    layout: await import(pathToFileURL(join(out, "layout.mjs")).href),
     words: await import(pathToFileURL(join(out, "words.mjs")).href),
     look: await import(pathToFileURL(join(out, "look.mjs")).href),
     // ((IG1) The floating panel's rectangles and the Inspector's chip.)
@@ -74,9 +73,6 @@ export async function loadMod() {
     // ((M1) The tree and the flow (merge-f1.mjs: one shortDigits, the flow's slots).)
     tree: await import(pathToFileURL(join(out, "tree.mjs")).href),
     flow: await import(pathToFileURL(join(out, "flow.mjs")).href),
-    // ((M2) FX's travel and bursts, pure, not wired yet (phase 2): loaded with the mod's own look.js.)
-    travel: await import(pathToFileURL(join(out, "travel.mjs")).href),
-    bursts: await import(pathToFileURL(join(out, "bursts.mjs")).href),
     // ((H2) The view's history and the Inspectors' halves (h2.mjs).)
     history: await import(pathToFileURL(join(out, "history.mjs")).href),
     halves: await import(pathToFileURL(join(out, "halves.mjs")).href),
@@ -103,10 +99,11 @@ let current = null;
 // SLOT: the pane a pane copy is in: Herdr's wrapper around a mod pane makes it the focused pane on a press that
 // reaches it (0.1.21 window.rs render_slot, on_any_mouse_down: bubble, after the mod's own handlers).
 // OPENED: the spaces comet-core has open as the copy starts (a pane's, by default: whoever docked it opened it).
-// VIEW: the map's view the monitor finds kept for the space (shared comet.view.<id>.layout, or .pane for a pane,
-// as a monitor left it): 100% at the map's top left unless a check says otherwise; "fit": none kept (it fits).
+// ((B2) Tree is the only map (round 2: boxes mode deleted), and nothing is arranged (round 2b): no comet.map, comet.dead,
+// comet.insp / comet.files pins or comet.view kept. A check passing the old options (map, whole, pin, first, view) is
+// harmless: they're ignored.)
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
-  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true, pin = true, map = "boxes", first = false, history = "off" } = {}) {
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off" } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
@@ -122,26 +119,10 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // (B1) The mark: every copy shows the marked space. Unless a check says otherwise (shared "comet.mark", null for
   // none), the space a check names (a pane's props.space, else the space on screen) is the one marked.
   if (!Object.prototype.hasOwnProperty.call(shared, "comet.mark")) { const id = props.space ?? spaces.find(s => s.active)?.id; if (id) h.shared.set("comet.mark", { space: id, at: 1 }); }
-  // (The checks written before the comets pass look at the whole space: (GR1) Dead boxes gray (shared comet.dead, one for
-  // every space) says so, unless a check gives its own.)
-  if (whole && !h.shared.has("comet.dead")) h.shared.set("comet.dead", "gray");
-  // ((IG1) The checks written before the Inspector went on the grid look at FP1's floating Inspector: pinned (Stay on top),
-  // unless a check gives its own (pin: false: on the grid, as at first).)
-  // ((FT) The checks written before the tree map look at the boxes (shared comet.map: tree when absent), unless a check
-  // gives its own (map: "tree", or null to leave comet.map absent).)
-  if (map && !h.shared.has("comet.map")) h.shared.set("comet.map", map);
   // ((H2) The checks written before round 2's history look at the Inspectors' lists as they were (one list each, an ended
   // process listed until it leaves the map): History off (shared comet.history), unless a check gives its own (history:
   // a value, or null to leave comet.history absent: 5 min, the default).)
   if (history !== null && !h.shared.has("comet.history")) h.shared.set("comet.history", history);
-  if (pin && !first) for (const form of ["layout", "pane"]) if (!h.shared.has(`comet.insp.${form}`)) h.shared.set(`comet.insp.${form}`, { pin: true });
-  // ((FW) The checks written before the Inspectors' first places in tree mode (the Map choice tree: both pinned at the
-  // view's sides while no Stay on top choice is kept) look at them as they were on the tree map: on the grid unless pinned
-  // (pin), the files Inspector on the grid, each as a choice kept, unless a check gives its own or asks for the first
-  // places (first: true: nothing kept, the process Inspector's pin too).)
-  if (!first && map !== "boxes") for (const form of ["layout", "pane"]) for (const k of [`comet.insp.${form}`, `comet.files.${form}`]) if (!h.shared.has(k)) h.shared.set(k, { pin: false });
-  const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
-  if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);
   const w = { h, core, mod, root: null };
   current = w;
   w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };
@@ -289,7 +270,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     if (focused && !stopped && !(m.control || m.platform || m.alt || m.function)) {
       const mon = w.monitor(), k = typedOf(ev), was = w.chord;
       w.chord = null;
-      const act = was ? (was === "g" && k === "s" ? OLD_KEYS.top : null) : k === "g" ? "chord" : oldKeyOf(k, mon.form);
+      // ((B2-Xb) g s, back to the space's folder, went with entering: the chord takes its second key and does nothing.)
+      const act = was ? null : k === "g" ? "chord" : oldKeyOf(k, mon.form);
       if (act === "chord") { w.chord = "g"; stopped = true; }
       else if (act) { S.call(w.root, "event", cx => act(mon, cx, mod)); stopped = true; }
       else if (was) stopped = true;
@@ -336,9 +318,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
 // thing at a time, the menus' own j k ⏎) aren't here: the checks of those were the key's own, re-aimed at the mouse
 // way or removed (fk2-notes.md). A key here does what it did in the form keys.js gave it ("both" unless said).
 export const OLD_KEYS = {
-  into: (m, cx) => m.nav.into(m.find(m.sel), cx), up: (m, cx) => m.nav.up(cx), top: (m, cx) => m.nav.top(cx),
-  open: (m, cx, mod) => { const it = m.find(m.sel); if (mod.nav.isFolder(it)) m.nav.into(it, cx); else m.edit(cx); },
-  fewer: (m, cx) => m.nav.fewer(cx), more: (m, cx) => m.nav.more(cx), eye: (m, cx) => m.nav.eye(cx),
+  // ((B2-Xb) into, up, top (g s), fewer, more and the eye went with entering and the nesting.)
+  open: (m, cx) => m.edit(cx),
   markList: (m, cx) => m.openMenu("mark", cx), dockMenu: (m, cx) => m.openMenu("dock", cx),
   back: (m, cx) => m.back(cx), close: (m, cx) => m.nav.close(cx),
   watch: (m, cx) => m.mark(cx), settings: (m, cx) => m.settings(cx), alert: (m, cx) => m.alerts(cx),
@@ -346,7 +327,7 @@ export const OLD_KEYS = {
   search: (m, cx) => m.filters.focus(cx), kinds: (m, cx) => { m.closeLook(cx); m.filters.openMenu(cx); }, look: (m, cx) => m.toggleLook(cx),
   fewerComets: (m, cx) => m.filters.fewer(cx), moreComets: (m, cx) => m.filters.more(cx), slower: (m, cx) => m.filters.slower(cx), faster: (m, cx) => m.filters.faster(cx),
 };
-const OLD_TABLE = [[["l", "right"], "into"], [["h", "left"], "up"], [["<"], "fewer"], [[">"], "more"], [["."], "eye"], [["f"], "search"], [["e"], "kinds"],
+const OLD_TABLE = [[["f"], "search"], [["e"], "kinds"],
   [["{"], "fewerComets"], [["}"], "moreComets"], [["("], "slower"], [[")"], "faster"], [["+", "="], "zoomIn"], [["-"], "zoomOut"], [["0"], "fit"], [["F"], "follow"],
   [["T"], "look"], [["enter", "o"], "open"], [["|"], "dockMenu"], [["@"], "markList"], [["q"], "back", "layout"], [["Q"], "close"],
   [["W"], "watch"], [[","], "settings"], [["!"], "alert"]];
@@ -370,9 +351,6 @@ export const paintOf = n => n?.kind === "path" ? op(n, "path")?.[3] ?? null : nu
 export const has = (n, name) => Boolean(op(n, name));
 export { S };
 
-// ((L2) Round 2b removes the free map, the grid Inspector, snapping, Fit and pinning from tree mode: a check of them
-// in tree mode is not run, and says so with its name (never silently); part B2 deletes it with that code (l2-notes.md,
-// "obsolete in round 2b", lists each one and what checks the new rule).)
 // ((M5) A row of the merged monitor's list made reachable for a check that points at it or clicks it: F2's ripples' kept
 // rows shown (their waits run out: list.js hidden), the list scrolled to it (the least, as follow does) when it's out of
 // the list's view (E8's scenes are taller than it); its box (monitor.rowBox), or null when it isn't a row.)
@@ -389,9 +367,3 @@ export function showRow(m, k) {
   }
   return b;
 }
-// ((M5) The runner flag for the checks of rules round 2 and 2b replaced (tests/mod/OBSOLETE-round2.md lists each, with
-// its file:line and why): skipped with a line saying so, or run with COMET_OBSOLETE=run (to see what part B2 deletes, or
-// moves where it still holds). Every other check runs either way.)
-export const OBSOLETE_RUN = process.env.COMET_OBSOLETE === "run";
-export const obsolete = what => { if (OBSOLETE_RUN) return true; console.log(`SKIP (obsolete in round 2; B2 deletes it): ${what}`); return false; };
-export const obsolete2b = what => { if (OBSOLETE_RUN) return true; console.log(`SKIP (obsolete in round 2b; B2 deletes it): ${what}`); return false; };
