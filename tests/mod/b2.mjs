@@ -3588,3 +3588,140 @@ if (run96) {
   noErrors(w2);
   pass("(verify #96, on the tree) (merge 5) a kept search in a pane: its lit magnifier and count at 600, 420 and 340 px, with and without tracking (the field gave way, a pane's buttons in the one order, nothing past the bar's edge, the tracking chip's words kept at 420 and up); its text first on the hint line; a click or f opens the field (nothing past the edge while typing), Esc the magnifier again; a refused or too-slow pattern: the magnifier red, no count, its words on the hint line; the monitor's own layout keeps the field");
 }
+// ---- 42. (verify #92, on the tree: a preset's line in round 2's words) (moved from verify #92, L7533-7577) ----
+const run92 = on();
+if (run92) {
+  // Finding 8: presets.json's names. A name's length counted in characters when the file is read, as typing counts it
+  // (24 emoji: saved, said and listed); a name with a newline or an escape code drawn as shown() draws it; a leading
+  // UTF-8 byte order mark skipped.
+  const w = await tw({ pics: [CAT] });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  const file = join(disk, ".config/comet/presets.json"), shown = w.mod.words.shown;
+  try {
+    await w.frame();
+    let W = await settingsWin(w);
+    const emoji = "\u{1F600}".repeat(24);
+    await W.click("settings-preset-save");
+    for (const ch of [...emoji, "\u{1F600}"]) await W.type(ch, ch);
+    assert.equal(text(W.sid("settings-preset-name")), emoji, "24 characters at most: the 25th not taken");
+    await W.type("enter", "\n");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).presets[0].name, emoji, "saved");
+    assert(text(W.sid("settings-preset-said")).includes(`Saved ${emoji} in`), "said");
+    assert.equal(text(W.sid("settings-preset-mine-0")), emoji, "and listed (read back by its characters, not UTF-16 units)");
+    await S.closeCopy(W.win);
+    // Names with a newline and an escape code, in a file starting with a byte order mark.
+    const odd = "a\nb", esc = "c\u001b[31md";
+    writeFileSync(file, `\uFEFF${JSON.stringify({ presets: [{ name: odd, settings: { places: "packed" } }, { name: esc, see: { nodes: 0.2 } }, { name: emoji }] })}`);
+    W = await settingsWin(w, "ov2");
+    assert(!W.sid("settings-preset-said"), `the file read, its byte order mark skipped: ${text(W.sid("settings-preset-said"))}`);
+    assert.deepEqual([0, 1, 2].map(i => text(W.sid(`settings-preset-mine-${i}`))), ["a\u240ab", "c\u241b[31md", emoji], "listed, drawn as shown() draws them");
+    assert.equal(shown(odd), "a\u240ab");
+    const hovered = n => { w.fire(W.sid(n), "on_hover", true); return W.draw(); };
+    await hovered("settings-preset-mine-1");
+    assert(text(W.sid("settings-hint")).startsWith("c\u241b[31md: "), `its hint: ${text(W.sid("settings-hint"))}`);
+    await hovered("settings-preset-mine-0-delete");
+    assert(text(W.sid("settings-hint")).startsWith("Delete a\u240ab (a second click"), `its ✕'s hint: ${text(W.sid("settings-hint"))}`);
+    await W.click("settings-preset-mine-1");
+    assert(text(W.sid("settings-presets")).includes("c\u241b[31md: rows see-through 20%."), `its line (round 2's words: ${text(W.sid("settings-presets"))})`);
+    await W.click("settings-preset-mine-0-delete");
+    await W.click("settings-preset-mine-0-delete");
+    assert(text(W.sid("settings-preset-said")).includes("Deleted a\u240ab from"), text(W.sid("settings-preset-said")));
+    assert(!W.t.all.some(n => typeof n !== "string" && (n.kids ?? []).some(k => typeof k === "string" && /[\u0000-\u001f]/.test(k))), "no text drawn with a control character");
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).presets.map(p => p.name), [esc, emoji], "the write after a byte order mark: the rest kept");
+    await S.closeCopy(W.win);
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("(verify #92, on the tree) (fix 2) presets.json's names: counted in characters when read, as typing counts them (24 emoji save, are said and listed); a newline or an escape code in one drawn as shown() draws it (its pill, its hint, its line, Deleted); a leading UTF-8 byte order mark skipped, and the file written after it");
+}
+
+// ---- 43. (verify #93, on the tree: drawn = the process Inspector's rows; no follow) (moved from verify #93, L7577-7660) ----
+const run93 = on();
+// ---- (merge 4) the parts together: fix 2's filters that follow the mark (Filters.reset(), then restore()) with RX's
+// ---- matcher (rx.js): each space's kept pattern matched by its own matcher as the mark goes A -> B -> A; a refused
+// ---- one kept on one space sticks to no other; follow across a mark move with the reset ----
+if (run93) {
+  const { rx: X } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id;
+  // rift keeps \Susers: any case in rx.js (the S is an escape's), so it finds cargo's command line (/Users/owner/...),
+  // where JS's RegExp with the old smart case was exact and found none; api keeps ^(nvim|claude)$. One picture for
+  // both spaces, so the same texts are asked of both patterns, each answer its own pattern's.
+  const A = "\\Susers", B = "^(nvim|claude)$", REFUSED = "(cargo)\\1";
+  let seq = FAM.seq;
+  const series = (edit = () => {}) => { const p = JSON.parse(JSON.stringify(FAM)); p.seq = ++seq; edit(p, n => p.procs.find(x => x.name === n)); return p; };
+  const busier = (pr, n) => { pr.last30.read[pr.last30.read.length - 1] = n; };
+  // (cargo the busiest, then nvim: what follow takes in each space.)
+  const busy = () => series((_p, P) => { busier(P("cargo"), 40); busier(P("nvim"), 30); });
+  const want = p => { const re = X.compile(p, true); return FAM.procs.filter(pr => re.test(pr.name) || re.test((pr.argv ?? []).join(" "))).map(pr => pr.name).sort(); };
+  assert.deepEqual([want(A), want(B)], [["cargo"], ["claude", "nvim"]], "(each pattern's own answers, from a matcher of its own)");
+  assert(!new RegExp(A).test(FAM.procs.find(p => p.name === "cargo").argv.join(" ")), "(JS's RegExp, exact as the old smart case made it, finds none)");
+  const alerted = new Set((FAM.alerts ?? []).map(a => a.proc));
+  const w = await tw({ spaces: [riftSpace(), API2()], pics: [busy()], whole: false,
+    shared: { [`comet.place.${RID}`]: { whole: true, find: A }, "comet.place.sp2": { whole: true, find: B } } });
+  await w.frame(600);
+  const m = w.monitor(), F = m.filters, V = w.mod.view, RED = w.mod.look.RED;
+  const nameOf = id => FAM.procs.find(p => p.id === id)?.name;
+  const move = async (space, at) => { S.setShared("comet.mark", { space, at }); await w.frame(); await w.frame(10); w.core.push(busy()); await w.frame(); await w.frame(600); assert.equal(m.space?.id, space, `(the copy on ${space})`); };
+  // Each space: its own text and good pattern, its matcher rx.js's for that text, the processes shown and counted its own.
+  const look = (p, where) => {
+    const pick = typeof m.sel === "string" && m.sel.startsWith("circle:") ? m.sel.slice(7) : null;
+    const names = [...(F.last?.procs ?? [])].filter(id => !alerted.has(id) && id !== pick).map(nameOf).sort();
+    assert.deepEqual([F.find, F.good, F.bad(), F.bar().matches, names], [p, p, false, want(p).length, want(p)], `${where}: its own pattern, matched by its own matcher (${JSON.stringify([F.find, F.good, F.bar().matches, names])})`);
+    const re = V.pattern(F.good).re;
+    assert(re && !(re instanceof RegExp) && re.source === p && re.ignoreCase === true, `${where}: rx.js's matcher for ${p}, any case`);
+    // (Round 2: the comets drawn are the process Inspector's rows.)
+    const drawn = w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10)).filter(id => !alerted.has(id) && id !== pick).map(nameOf).sort();
+    assert.deepEqual(drawn, want(p), `${where}: the comets drawn are its pattern's (${drawn})`);
+  };
+  look(A, "rift");
+  await move("sp2", 5);
+  look(B, "api");
+  await move(RID, 6);
+  look(A, "rift again");
+  await move("sp2", 7);
+  look(B, "api again");
+  // A refused pattern kept on one space (JS's RegExp takes (cargo)\1: an older copy may have kept it) sticks to no
+  // other, and the other's good one doesn't stay behind it: rift's bar red with its own text, no filter at all (the
+  // last good one isn't api's), the hint naming no pattern of api's; api's own again after it.
+  S.setShared(`comet.place.${RID}`, { whole: true, find: REFUSED });
+  await move(RID, 8);
+  assert.deepEqual([F.find, F.good, F.bad(), F.bar().matches], [REFUSED, "", true, null], `rift: its refused text kept, no filter (${JSON.stringify([F.find, F.good, F.bar().matches])})`);
+  assert(!F.last || FAM.procs.every(p => F.last.procs.has(p.id)), "rift: every comet (api's pattern left nothing behind)");
+  assert.equal(opv(w.byId("top-find"), "border_color"), RED, "rift's bar red");
+  await w.click("top-find");
+  assert.equal(text(w.byId("hint-text")), `Not a pattern yet: ${REFUSED} \u00b7 comet's search has no backreferences \u00b7 the map keeps the last good one`, "the hint: rx.js's reason, no last good pattern of api's");
+  await move("sp2", 9);
+  look(B, "api after rift's refused one");
+  assert.notEqual(opv(w.byId("top-find"), "border_color"), RED, "api's bar not red");
+  assert(!F.typing, "the typing ended with the move");
+  assert.equal(w.h.shared.get("comet.place.sp2")?.find, B, "api's place: its own pattern, not rift's refused text");
+  assert.notEqual(w.h.shared.get(`comet.place.${RID}`)?.find, B, "rift's place: not api's pattern");
+  noErrors(w);
+  // ((Round 2) Its follow-across-the-moves block went: follow on the tree follows the ripples, not a comet.)
+  pass("(verify #93, on the tree) (merge 4) the parts together: as the mark goes rift -> api -> rift -> api, each space's kept pattern comes back and is matched by rx.js's matcher for its own text (any case for \\Susers, which JS's RegExp under the old smart case missed), the processes counted and drawn its own; a refused pattern kept on rift leaves it red with no filter at all (api's pattern not left behind it), the hint giving rx.js's reason, and sticks to neither place of api's; follow across the moves follows each space's busiest shown comet and keeps the view on it");
+}
+
+// ---- 44. (verify #89) a preset's own values are written only once all its comet-core settings commands have gone
+// ---- through; one that fails (too slow) stops it, the window saying in its problem place which preset wasn't applied,
+// ---- why and what wasn't set; the next that works clears it. (Round 2: Space and Default; the boxes' presets and their
+// ---- commands (trail style, box life, places) go with X: only Space's moving dots, the tree's own command, here.) ---
+if (on()) {
+  const w = await tw({ pics: [CAT], whole: false });
+  await w.frame();
+  const W = await settingsWin(w), problem = () => text(W.sid("settings-problem"));
+  const cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+  w.core.sleep.settings = 31000;
+  const n0 = cmds().length;
+  await W.click("settings-preset-space");
+  await S.settle(); await S.advance(30100); await S.settle(); await W.draw();
+  assert.deepEqual(cmds().slice(n0), [["settings", "grid-motion", "on"]], "Space's command asked");
+  assert(problem().startsWith("Space wasn't applied") && problem().includes("comet-core took longer than 30 s to answer and was stopped") && problem().endsWith("not set: moving dots"), problem());
+  assert(w.h.shared.get("comet.see.nodes") === undefined && w.h.shared.get("comet.see.panels") === undefined, "its see-throughs not written (the command didn't go through)");
+  w.core.sleep.settings = 0;
+  await W.click("settings-preset-space");
+  await S.settle(); await W.draw();
+  assert(!W.sid("settings-problem") && w.h.shared.get("comet.see.nodes") === 0.4 && w.h.shared.get("comet.see.panels") === 0.3, `the next that works: applied, the problem cleared (${problem()})`);
+  await S.closeCopy(W.win);
+  noErrors(w);
+  pass("(verify #89, on the tree) a preset's own values written only once its comet-core commands have gone through: Space's moving dots too slow, the window says Space wasn't applied, why and what wasn't set, its see-throughs not written; the next that works applies it and clears the problem");
+}

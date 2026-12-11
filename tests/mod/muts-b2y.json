@@ -102,5 +102,9 @@
  ["B2Y85 (39, #123) the wheel scrolls the list the other way", "main.js", "const W = listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1));", "const W = listWindow(D.procs.length, D.list.h, D.list.top + dy / (this.zoom || 1));"],
  ["B2Y86 (39, #123) the list scrolls a screen past its end", "draw.js", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP - bh);", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP);"],
  ["B2Y87 (40, #95) the place keeps the refused text", "filter.js", "return { ...(this.good && pattern(this.good).ok ? { find: this.good } : {})", "return { ...(this.find ? { find: this.find } : {})"],
- ["B2Y88 (41, #96) a kept search's magnifier without its count", "draw.js", "  if (badge0) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)", "  if (false) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)"]
+ ["B2Y88 (41, #96) a kept search's magnifier without its count", "draw.js", "  if (badge0) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)", "  if (false) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)"],
+ ["B2Y89 (42, #92) a saved name counted in UTF-16 units", "settings.js", "if (!name || [...name].length > NAME_MAX || reserved(name)) return null;", "if (!name || name.length > NAME_MAX || reserved(name)) return null;"],
+ ["B2Y90 (42, #92) a byte order mark not skipped", "settings.js", "try { doc = JSON.parse(text.replace(/^\\uFEFF/, \"\")); }", "try { doc = JSON.parse(text); }"],
+ ["B2Y91 (43, #93) the mark's move keeps the old space's pattern", "filter.js", "  reset() {\n    this.find = \"\";\n    this.good = \"\";", "  reset() {\n    this.find = \"\";"],
+ ["B2Y92 (44, #89) a preset not applied said as applied in part", "settings.js", "line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`", "line: `${name} was applied only in part`"]
 ]
