@@ -25,9 +25,10 @@
 //        {kind: "track", space: "mac", terminals: [T...]} after the change; `noTrack`: an engine before it.
 //        ((FP) Its refusals as E7c's engine words them: half a change (a terminal without on|off, or on|off without
 //        one) and a terminal that isn't an address (1 to 256 of letters, digits and . _ : -) bad_args, a 65th bad_args,
-//        `noMac`: no Whole Mac here (one of Herdr's own spaces has the id mac: no_space, nothing changed); `trackWhy`
-//        (E7d: null or a sentence, status's track_why) carried by every answer when set. `noTrack` refuses `open
-//        --space mac` too (no_space: it knows no space mac).)
+//        `noMac`: no Whole Mac here (one of Herdr's own spaces has the id mac: no_space, nothing changed); `trackWhy`:
+//        every answer's why as E7d's engine gives it (null, the default, or a sentence such as a save that failed,
+//        status's track_why; undefined: none, as E7c's engine). `noTrack` refuses `open --space mac` too (no_space: it
+//        knows no space mac).)
 //        The space `mac` ("Whole Mac") is one open and close take as any space Herdr has.
 //        ((FW) `next --space mac` answers Whole Mac's own pictures, as E7's engine makes them: folder /, every
 //        path relative to / (Users/owner/.npm/x), /'s top level listed with every folder folded (MAC_TOP, why
@@ -105,7 +106,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     // space.depth for a space (null: a home or / space), and a comet-core before open/close.
     open: new Map(), unseen: {}, names: { mac: "Whole Mac", ...names }, depth: {}, noOpen: false,
     // (FTop) The terminals Whole Mac records, in the order they came; an engine before track refuses it.
-    tracks: [], noTrack: false, noMac: false,
+    tracks: [], noTrack: false, noMac: false, trackWhy: null,
     // ((M3, E6) The run its pictures carry (null: none, an engine before E6); an engine that refuses --run.)
     run: null, noRun: false,
     // ((FW) Whole Mac's record: what the tracked terminals' processes did (procs by id, files by path, alerts), its

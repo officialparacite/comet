@@ -212,8 +212,8 @@
  [
   "FP35 running commands under the cue",
   "main.js",
-  "    if (drop && !drop.no) drop.rows = this.macList();",
-  "    if (drop) drop.rows = this.macList();"
+  "if (drop && !drop.no) { drop.rows = this.macList();",
+  "if (drop) { drop.rows = this.macList();"
  ],
  [
   "FP36 no cue: the drop outline",
@@ -268,5 +268,65 @@
   "main.js",
   "    if (d.wait) { d.later = true; return; }\n    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");",
   "    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");"
+ ],
+ [
+  "FP43 the run kept after --run is refused",
+  "main.js",
+  "args.includes(\"--run\")) { this.run = null; this.asap = true; continue; }",
+  "args.includes(\"--run\")) { this.asap = true; continue; }"
+ ],
+ [
+  "FP44 asked again without --run but not at once",
+  "main.js",
+  "args.includes(\"--run\")) { this.run = null; this.asap = true; continue; }",
+  "args.includes(\"--run\")) { this.run = null; continue; }"
+ ],
+ [
+  "FP45 --run's refusal shown as a failure",
+  "main.js",
+  "      if (!a.ok && a.code === \"bad_args\" && args.includes(\"--run\")) { this.run = null; this.asap = true; continue; }\n",
+  ""
+ ],
+ [
+  "FP46 the track answer's why not read",
+  "main.js",
+  "    const why = trackWhy(a);\n    if (why === (this.macWhy ?? null)) return;",
+  "    const why = null;\n    if (why === (this.macWhy ?? null)) return;"
+ ],
+ [
+  "FP47 the why's icon never drawn",
+  "draw.js",
+  "kids.push(o.drop?.why ? top.child(macWhyEl(act)) : top);",
+  "kids.push(top);"
+ ],
+ [
+  "FP48 the why not handed to the Inspector",
+  "main.js",
+  "drop.why = this.macWhy ?? null;",
+  "drop.why = null;"
+ ],
+ [
+  "FP49 a change's why not read",
+  "main.js",
+  "if (list) { this.macTerms = list; this.macWhyOf(a); this.say(",
+  "if (list) { this.macTerms = list; this.say("
+ ],
+ [
+  "FP50 the why's words not on the hint line",
+  "main.js",
+  "      case \"mac-why\": return this.macWhy ? {",
+  "      case \"mac-why\": return null && this.macWhy ? {"
+ ],
+ [
+  "FP51 the why's hover dropped as the Inspector is drawn again",
+  "main.js",
+  "    else if (isMac(this.space?.id) && this.macWhy) ids.push(\"insp-mac-why\");\n",
+  ""
+ ],
+ [
+  "FP52 the cue's hover dropped as the Inspector is drawn again",
+  "main.js",
+  "this.macNo) ids.push(\"insp-nomac\");",
+  "this.macNo) ids.push(\"insp-nomac-gone\");"
  ]
 ]

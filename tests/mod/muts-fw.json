@@ -362,8 +362,8 @@
  [
   "FW56 no rows under the outline",
   "main.js",
-  "    if (drop && !drop.no) drop.rows = this.macList();\n",
-  ""
+  "{ drop.rows = this.macList(); drop.why = this.macWhy ?? null; }",
+  "{ drop.why = this.macWhy ?? null; }"
  ],
  [
   "FW57 the ✕ on every row",

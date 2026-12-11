@@ -366,6 +366,10 @@ if (on()) {
   // (Its words: why, what to install, and its click.)
   await w.hover("insp-nomac");
   assert(/Whole Mac needs a newer comet-core/.test(hintNow(w)) && /ask comet-core again/i.test(hintNow(w)), `the cue's words name its click: ${hintNow(w)}`);
+  // (The Inspector drawn again meanwhile: its words stay while the pointer is on it.)
+  S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
+  await w.frame(5);
+  assert(/ask comet-core again/i.test(hintNow(w)), `still said after the Inspector is drawn again: ${hintNow(w)}`);
   await w.hover("insp-nomac", false);
   // (A HEAP row let go on the Inspector: nothing sent, the words again.)
   S.call(w.root, "event", cx => m.macTrack({ terminal: "t3", label: "&2 cargo" }, cx));
@@ -452,7 +456,7 @@ if (on()) {
     return W;
   };
   const WHY = "track.json can be changed by other accounts (mode 620)", WORDS = `${WHY} \u00b7 comet-core doctor says how to fix it`;
-  for (const [label, set, want] of [["an engine before Whole Mac", C => { C.noTrack = true; }, false], ["no why (E7c)", () => {}, false], ["why null", C => { C.trackWhy = null; }, false],
+  for (const [label, set, want] of [["an engine before Whole Mac", C => { C.noTrack = true; }, false], ["no why (E7c)", C => { C.trackWhy = undefined; }, false], ["why null", C => { C.trackWhy = null; }, false],
     ["why a sentence", C => { C.trackWhy = WHY; }, true], ["why with settings.json's", C => { C.trackWhy = WHY; C.why = "settings.json can be changed by other accounts"; }, true]]) {
     const w = await world({ pics: [lastPic()], map: "tree", whole: false });
     set(w.core);
@@ -534,6 +538,76 @@ if (on()) {
   m.inspSized = sized;
   noErrors(w);
   pass("(muts-float P15) the process Inspector dragged: two moves within one frame draw it once at once, the second once that frame ends, at its place");
+}
+
+// ---- 9. (the lead) the older comet-core installed again while comet is open (an engine from before E6 refuses --run):
+// ---- the run let go and asked again at once without it, the picture kept, no failure shown ---------------------------
+if (on()) {
+  const w = await world({ pics: [], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST } }), C = w.core, m = w.monitor();
+  await w.frame();
+  // (The new engine: its pictures carry run 7.)
+  C.run = 7;
+  C.push(lastPic());
+  await w.frame(5); await w.frame(5);
+  assert(m.pic && m.run === 7 && m.state === "ok", `(a picture of run 7 taken: ${m.run}, ${m.state})`);
+  const seq0 = m.seq, fail = m.fail.bind(m);
+  m.failed = [];
+  m.fail = (a, cx) => { m.failed.push(a?.code); return fail(a, cx); };
+  // (Rolled back: serve starts again as one from before E6 (its waiting calls cut), its first picture there at once.)
+  C.noRun = true;
+  C.restart(null);
+  const old = { ...lastPic(), seq: 1 };
+  delete old.run;
+  C.push(old);
+  const n0 = C.calls.length;
+  for (let i = 0; i < 6 && !(m.pic?.seq === 1); i++) await w.frame(500);
+  const nexts = C.calls.slice(n0).filter(c => c[0] === "next");
+  assert(nexts.length >= 2 && nexts[0].includes("--run") && !nexts[1].includes("--run") && C.refused.some(c => c[0] === "next" && c.includes("--run")), `--run refused once, then asked without it (${JSON.stringify(nexts)})`);
+  assert(nexts[1].includes("--after") && nexts[1][nexts[1].indexOf("--wait") + 1] === "0", `again at once (--wait 0), the picture's --after kept (${JSON.stringify(nexts[1])})`);
+  assert(m.state === "ok" && m.pic?.seq === 1 && m.run === null && !m.failed.includes("bad_args"), `the older engine's picture taken, no failure shown (${m.state}, ${m.failed})`);
+  assert(seq0 > 1, "(the picture before was a later seq)");
+  // (Then asked as before E6: no --run any more.)
+  C.push({ ...old, seq: 2 });
+  await w.frame(5); await w.frame(5);
+  assert(!C.calls.slice(n0).filter(c => c[0] === "next").slice(1).some(c => c.includes("--run")), "no --run after");
+  m.fail = fail;
+  noErrors(w);
+  pass("(the lead) the older comet-core installed again while comet is open: next's --run refused (bad_args), the run let go and asked again at once without it (--after kept, --wait 0), its picture taken, no failure shown; no --run after");
+}
+
+// ---- 10. (the lead) Whole Mac shows the track answer's why (E7d: null, or a sentence such as a save that failed): a lit
+// ---- warning icon in the process Inspector's head, the sentence on the hint line; each answer decides ------------------
+if (on()) {
+  const WHY = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
+  const w = await macWorld(C => { C.trackWhy = WHY; }), m = w.monitor();
+  await w.frame(1000);
+  assert(w.byId("insp-mac-why") && iconsIn(w, "insp-mac-why").includes(LK.ICON.alert), "the track list's why: a warning icon in the process Inspector");
+  const icon = walk(w.byId("insp-mac-why")).find(n => n.kind === "svg");
+  assert.equal(op(icon, "text_color")?.[1], LK.AMBER, "lit (amber)");
+  const headRow = w.ancestors(w.byId("insp-mac-why"))[0];
+  assert(walk(headRow).some(n => (n.kidsResolved ?? n.kids ?? []).includes?.("Whole Mac") || text(n) === "Whole Mac") || text(headRow).includes("Whole Mac"), "in the head, beside Whole Mac's title");
+  await w.hover("insp-mac-why");
+  assert(hintNow(w).includes(WHY) && /doctor says how to fix it/.test(hintNow(w)), `its words on the hint line: ${hintNow(w)}`);
+  // (The Inspector drawn again meanwhile (a picture, a list): its words stay while the pointer is on it.)
+  S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
+  await w.frame(5);
+  assert(hintNow(w).includes(WHY), "still said after the Inspector is drawn again");
+  await w.hover("insp-mac-why", false);
+  // (A change answered with why null: the icon goes; one with it again: back.)
+  w.core.trackWhy = null;
+  await w.click("insp-mac:t3");
+  await w.frame(5);
+  assert(!w.byId("insp-mac-why"), "a change answered with why null: no icon");
+  w.core.trackWhy = WHY;
+  await w.click("insp-mac:t3");
+  await w.frame(5);
+  assert(w.byId("insp-mac-why"), "the next with it: back");
+  // (No why at all (E7c's engine): none; another space: none.)
+  const w2 = await macWorld(C => { C.trackWhy = undefined; });
+  await w2.frame(1000);
+  assert(!w2.byId("insp-mac-why") && w2.byId("insp-drop"), "an engine whose answer has no why: no icon");
+  noErrors(w); noErrors(w2);
+  pass("(the lead) Whole Mac shows the track answer's why: a lit warning icon in the process Inspector's head beside its title, the sentence and that doctor says how to fix it on the hint line (kept while the Inspector is drawn again); a change answered with why null takes it away, one with it brings it back; none without a why");
 }
 
 console.log(`\n${passed} sections passed`);
