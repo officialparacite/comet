@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { world, S, text, loadMod, modFile } from "./harness.mjs";
+import { world, S, text, loadMod, modFile, builderMethods, COMMANDS } from "./harness.mjs";
 import { e9Picture, TOUCHED, HISTORY_MS } from "./fakecore.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -127,6 +127,68 @@ if (on()) {
   const j = J.joinPics({ ...pic([touch("a.rs", AT)]), files_left: 3, outside_left: 1 }, [{ id: "sp-b", name: "b", pic: { ...pic([], [], { space: space({ id: "sp-b", folder: `${HOME}/b` }) }), files_left: 2, outside_left: 5 } }]);
   assert(j.files_left === 5 && j.outside_left === 6, `joinPics sums files_left and outside_left (${j.files_left}, ${j.outside_left})`);
   pass("the picture's budget: fakecore sends as E9 does (sensitive and crossed-out always, the newest 4,000, none over 30 minutes old; files_left, outside_left); the files Inspector's count shows a gray \"+36k\" badge (the strip's below wide), its hint \"comet-core sends the newest 4,000 touched files; 36,103 older ones aren't shown\"; none when nothing was left out; several spaces summed");
+}
+
+// ---- 3. a cable that rests (REST_MS without a touch, its beads stopped) fades out over GONE_MS as an ended one's does,
+// ---- with no picture in between; its next touch draws it again; an ended process costs no extra layouts --------------
+if (on()) {
+  const F = mod.flow, D = await import(modFile("flowdraw")), C = await import(modFile("comets")), LK = mod.look;
+  S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: [] });
+  const amber = LK.HUES.find(([k]) => k === "amber")[1];
+  const kidsOf = n => n?.kidsResolved ?? n?.kids ?? [];
+  const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+  const op = (n, name) => n?.ops.find(o => o[0] === name) ?? null;
+  const cubics = el => walk(el).filter(n => n.kind === "path" && op(n, "path")?.[3]?.color === amber && op(n, "path")[1].calls.some(x => x[0] === "cubic_bezier_to"));
+  // (rg, running, read /etc/hosts 100 ms before the picture: its cable grows and flows; T2's layout, a geometry of L2's shape.)
+  const rg = t => ({ id: "a", name: "rg", pid: 21, running: true, hue: amber, parent: null, count: 1, trail: [["/etc/hosts", t]], places: [["/etc/hosts", "read", t]] });
+  const p0 = pic([], [touch("/etc/hosts", AT - 100, "read", "a")], { procs: [rg(AT - 100)] }), L = lay(p0);
+  const place = new Map(L.rows.map((r, i) => [r.key, { x: 420 + r.depth * 16, y: 80 + i * 26, w: 700 - r.depth * 16, h: 22 }]));
+  const G = { geo: { tier: "wide", prism: { x: 300, y: 100, w: 38, h: 860 }, pillar: { x: 1160, y: 100, w: 38, h: 860 }, tree: { x: 420, y: 80, w: 700, h: 900 }, rowH: 26, indent: 16, text: 1, scroll: 0 }, rowBox: k => place.get(k) ?? null };
+  const f = new F.Flow();
+  f.take(L, p0, AT, { G });
+  let t = AT;
+  const run = until => { while (t + 16 <= until) { t += 16; f.step(t); } };
+  run(AT - 100 + C.REST_MS - 20);
+  const c = f.byId.get("a");
+  assert(c?.grown && f.levelOf("a", t) === 1 && f.flows(t) && f.moving(t), "running, touched 2.9 s ago: its cable grown, at full, its beads flowing (frames)");
+  // (Its rest begins: the frame that sees it starts the fade; nothing taken meanwhile.)
+  run(AT - 100 + C.REST_MS + 20);
+  const seen = c.ends;
+  assert(Number.isFinite(seen) && seen > AT - 100 + C.REST_MS && seen <= AT - 100 + C.REST_MS + 16 && !f.flows(t) && f.moving(t), `rests: its fade starts at the frame that sees it (${seen - (AT - 100 + C.REST_MS)} ms after), no beads, frames for the fade`);
+  run(seen + F.GONE_MS / 2);
+  const half = f.levelOf("a", t), paint = cubics(D.flowTails(L, f, { G, now: t })).map(n => op(n, "path")[3].o);
+  assert(half > 0.3 && half < 0.7 && paint.length === 1 && paint[0] > 0.3 && paint[0] < 0.7, `half way: its cable half faded, drawn so (${half.toFixed(2)}, ${paint})`);
+  run(seen + F.GONE_MS + 16);
+  assert(!f.byId.has("a") && !f.cables.length && !cubics(D.flowTails(L, f, { G, now: t })).length && !L.circles.length && !f.moving(t), "faded by GONE_MS: its cable and head gone, no frame asked");
+  assert(!f.went.has("a"), "(a running process: not kept gone)");
+  // (The same picture taken again (a layout): no cable for a process at rest; its next touch draws it again, growing.)
+  f.take(L, p0, t, { G });
+  assert(!f.cables.length, "taken again at rest: no cable");
+  const t2 = t + 500, p1 = pic([], [touch("/etc/hosts", t2 - 50, "read", "a")], { at: t2, seq: 2, procs: [rg(t2 - 50)] }), L1 = lay(p1, { before: L });
+  f.take(L1, p1, t2, { G });
+  assert(f.byId.get("a") && !f.byId.get("a").grown && f.byId.get("a").ends == null, "its next touch: its cable drawn again, growing");
+  // (A touch while it fades: back at full.)
+  t = t2; run(t2 - 50 + C.REST_MS + 60);
+  const cc = f.byId.get("a");
+  assert(cc?.ends != null && f.levelOf("a", t) < 1, "(resting again: fading)");
+  const t3 = t + 16, p2 = pic([], [touch("/etc/hosts", t3 - 5, "read", "a")], { at: t3, seq: 3, procs: [rg(t3 - 5)] });
+  f.take(lay(p2, { before: L1 }), p2, t3, { G });
+  assert(f.byId.get("a") === cc && cc.ends == null && f.levelOf("a", t3) === 1, "a touch while it fades: the same cable back at full");
+  // (The monitor: an ended process lays nothing out again (lifeWarm: no 6 s of layouts for the old dim cable, none for a
+  // cable's rest); its rows dead, nothing else living.)
+  const ended = { id: "e1", name: "rg", pid: 31, running: false, ended: AT - 500, started: AT - 20_000, hue: amber, parent: null, count: 1, trail: [["/etc/motd", AT - 12_000]], places: [] };
+  const pe = pic([], [touch("/etc/motd", AT - 12_000, "read", "e1")], { procs: [ended] });
+  const w = await world({ pics: [pe], map: "tree", whole: false, pin: false, first: true });
+  await w.frame(5);
+  const m = w.monitor();
+  let lays = 0;
+  const rl = m.relayout.bind(m);
+  m.relayout = V => { lays++; return rl(V); };
+  assert.equal(m.warm(), false, "an ended process, its rows dead: not warm");
+  for (let i = 0; i < 7; i++) await w.frame(1000);
+  assert.equal(lays, 0, `no layout in the 7 s after its end (${lays})`);
+  noErrors(w);
+  pass("a cable that rests fades out over GONE_MS from the frame that sees its rest (half way half faded, drawn so; gone at GONE_MS, no frame after), with no picture in between; taken again at rest no cable; its next touch draws it again; a touch while it fades brings it back; an ended process costs no extra layouts (lifeWarm)");
 }
 
 console.log(`r2fc.mjs: ${passed} sections passed`);

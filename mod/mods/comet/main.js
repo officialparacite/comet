@@ -48,7 +48,6 @@ import { treeContent, treeMetersContent, listRows, listMeters } from "./treedraw
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
-import { REST_MS } from "./comets.js";
 import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
@@ -2463,11 +2462,10 @@ export class Monitor {
   // ((LF, the lead's 10-minute CPU run on the PC, Dec 11: after the last picture nothing changed on screen from +9 s to
   // +32 s while the boxes' 30 s fade by age kept the warm loop laying out and drawing each second) In tree mode a row's
   // brightness is its ticks' (life.js), not its age's: the map is laid out again each second only while something on it
-  // can change: a drawn row still living on its ticks (dimming, its meter gliding; dying), a cable within its process's
-  // rest (REST_MS: it goes at a layout), an ended process within its KEEP, a box held at 0 ticks let go (H2).)
-  lifeWarm(now, pic) {
-    if (pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)) return true;
-    if ([...pic.files, ...pic.outside].some(f => f.last && now - f.last < REST_MS + 1000)) return true;
+  // can change: a drawn row still living on its ticks (dimming, its meter gliding; dying), a box held at 0 ticks let go
+  // (H2). ((R2F-c) No more for an ended process within its KEEP (6 s, the old dim cable's) or a touch within its cable's
+  // rest: a cable that ends or rests fades out and goes by the flow's own frames (flow.js), so neither costs a layout.)
+  lifeWarm(_now, _pic) {
     if (this.filters.last?.decaying && (this.L?.rows ?? []).some(r => lives(r) && r.ticks > 0)) return true;
     return this.filters.letGo(this.pointed());
   }

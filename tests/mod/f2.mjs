@@ -56,7 +56,10 @@ const SPEC = [["/", "dir"], ["~/p/t/", "dir", "/", { chain: true }], ["~/p/t/src
   ["~/sp/", "dir", "/", { space: true }], ["~/sp/target/", "dir", "~/sp/", { busy: { count: 588, kinds: { write: 588 }, meter: 1 } }]];
 const NOW = 1796731741000;
 const proc = (id, name, color, places, more = {}) => ({ id, name, running: true, hue: color, parent: null, count: 1, trail: [], places: places.map(([p, did, ago]) => [p, did, NOW - ago]), ...more });
-const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 16 && f.moving(t); i++) { t += 16; f.step(t); } return t; };
+// ((R2F-c) Until what F2 settles is still (growth, glides, ripples, sparks, waits, an ended cable's fade, the beads): a
+// cable that rests now fades out by frames too (its process's rest, 3 s after its touch), which these checks don't wait for.)
+const busy = (f, t) => f.cables.some(c => c.exit && (!c.grown || !c.head?.landed)) || f.ripples.length > 0 || f.sparks.length > 0 || f.waiting.size > 0 || f.cables.some(c => c.ends != null && !c.running) || f.flows(t);
+const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 16 && busy(f, t); i++) { t += 16; f.step(t); } return t; };
 // The cubic's point nearest P (u in 1/400 steps): how far P is off it.
 const offCubic = (c, P) => { let best = Infinity; for (let i = 0; i <= 400; i++) { const q = F.cubicAt(c.exit, c.J, i / 400, c.bend); best = Math.min(best, Math.hypot(q.x - P.x, q.y - P.y)); } return best; };
 const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0, p = c.exit; for (let i = 1; i <= 2000; i++) { const t = (i / 2000) * u, q = F.cubicAt(c.exit, c.J, t, c.bend); s += Math.hypot(q.x - p.x, q.y - p.y); p = q; } return acc[F.ARC_N] - s; };
@@ -159,7 +162,9 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   assert(f.takeShown() && !f.takeShown(), "rows to show: told once");
   // (Follow: the newest ripple started by now.)
   assert(f.newest(NOW + 100) === rm && f.newest(NOW + 250) === rh, "follow: the newest ripple's row");
-  const end = settle(f, NOW + 250);
+  let end = settle(f, NOW + 250);
+  // ((R2F-c) Then the cables' fades at their rest (GONE_MS): nothing moves after them.)
+  for (let i = 0; i < 40 && f.moving(end); i++) { end += 16; f.step(end); }
   assert(!f.ripples.length && !f.sparks.length && !f.waiting.size && !f.moving(end), "all over: nothing moves");
   // (A ripple into a folded busy row: flagged to pulse.)
   const fb = new Flow(), Lb = t2L(SPEC);
@@ -430,13 +435,14 @@ function reachOf(el, ox = 0, out = []) {
   const L = t2L(SPEC), f = new Flow();
   const pic = { at: NOW, alerts: [], procs: [proc("a", "rg", hue("amber"), [["/etc/hosts", "read", 100]])] };
   f.take(L, pic, NOW, { G: geoOf(L) });
-  const t = settle(f, NOW), c = f.cables[0];
+  // ((R2F-c) Grown and landed, then the glides, all before its rest (3 s after its touch), when it would fade out.)
+  const t = settle(f, NOW, F.GROW_MS + 200), c = f.cables[0];
   f.geo(geoOf(L, "wide", { dy: 60 }), t); f.step(t + 48);
   const mid = { x: c.head.x, y: c.head.y, ux: c.head.ux, uy: c.head.uy };
   assert(!c.head.landed && (mid.ux || mid.uy), "mid-glide");
   f.geo(geoOf(L, "wide", { dy: -30 }), t + 48);
   assert(c.head.x === mid.x && c.head.y === mid.y && c.head.ux === mid.ux && c.head.uy === mid.uy && !c.head.landed, "a new place mid-glide: the head where it was, as fast");
-  settle(f, t + 48);
+  settle(f, t + 48, 1200);
   assert(c.head.landed && c.head.x === c.to.x && c.head.y === c.to.y, "then lands on the new place exactly");
   const n = f.ripples.length;
   f.take(L, pic, t + 2000, { G: geoOf(L, "wide", { dy: -30 }) });

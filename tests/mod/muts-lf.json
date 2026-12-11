@@ -240,18 +240,6 @@
   ""
  ],
  [
-  "LF41 warm blind to a cable's rest",
-  "main.js",
-  "    if ([...pic.files, ...pic.outside].some(f => f.last && now - f.last < REST_MS + 1000)) return true;\n",
-  ""
- ],
- [
-  "LF42 warm blind to an ended process's KEEP",
-  "main.js",
-  "    if (pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)) return true;\n    if ([...pic.files",
-  "    if ([...pic.files"
- ],
- [
   "LF43 an unseen alert's box ends",
   "main.js",
   "on = new Set(unseenAlerts(this.pic ?? {}).map(a => a?.path).filter(Boolean));",

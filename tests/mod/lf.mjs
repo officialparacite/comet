@@ -297,12 +297,13 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const overAlert = m.L.rows.filter(r => LF.lives(r) && r.ticks > 0 && alertPath.startsWith(r.key));
   assert(overAlert.length > 0 && overAlert.every(r => m.lifeU.ends.get(r.key) === Infinity), `the folders over an unseen alert never end (${overAlert.map(r => r.key)})`);
   assert.equal(m.warm(), false, "tree mode: not warm (nothing on the map can change)");
-  // Each rule alone keeps it warm: an ended process within its KEEP, a touch within its cable's rest, a box losing ticks
-  // on a drawn row; none of them, not warm.
+  // Each rule alone keeps it warm: a box losing ticks on a drawn row; none of them, not warm. ((R2F-c) Not an ended
+  // process within its KEEP nor a touch within its cable's rest any more: a cable that ends or rests fades out by the
+  // flow's own frames, so neither costs a layout.)
   const old = { procs: [], files: [{ path: "x", last: now - 60000 }], outside: [], alerts: [] };
   assert.equal(m.lifeWarm(now, old), false, "nothing new: not warm");
-  assert.equal(m.lifeWarm(now, { ...old, procs: [{ id: "p", ended: now - 1000, running: false }] }), true, "an ended process within its KEEP: warm");
-  assert.equal(m.lifeWarm(now, { ...old, files: [{ path: "x", last: now - 1000 }] }), true, "a touch within its cable's rest: warm");
+  assert.equal(m.lifeWarm(now, { ...old, procs: [{ id: "p", ended: now - 1000, running: false }] }), false, "an ended process within its KEEP: not warm (R2F-c)");
+  assert.equal(m.lifeWarm(now, { ...old, files: [{ path: "x", last: now - 1000 }] }), false, "a touch within its cable's rest: not warm (R2F-c)");
   const V0 = m.filters.last, row0 = m.L.rows.find(r => LF.lives(r));
   m.filters.last = { ...V0, decaying: true };
   const t0 = row0.ticks;
@@ -315,7 +316,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   await w.frame(1100); await w.frame(1100);
   assert.equal(lays, 0, "no layout a second for the 30 s fade");
   noErrors(w);
-  pass("the warm loop in tree mode: once every timed row has gone, no layout a second though the last touch is within the boxes' 30 s fade (laid out only while a row, a cable, an ended process or a held box can change)");
+  pass("the warm loop in tree mode: once every timed row has gone, no layout a second though the last touch is within the boxes' 30 s fade (laid out only while a row or a held box can change; (R2F-c) not for an ended process or a cable's rest)");
 }
 
 // ---- one timer at most, none when nothing dies: ticks stopped (no loops, no timer); boxes mode has none ---------------
