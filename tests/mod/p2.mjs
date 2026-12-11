@@ -246,4 +246,27 @@ if (on()) {
   pass("(item 5) at wide the rows span as the video's (510-1322 of 1,920: 16 | prism 30 | 66 | rows | 20 | pillar 30 | 16), and the comets' heads sit together just before the joined stretch to /'s input, small, overlapping a little (not a column of big rings down the cables)");
 }
 
+// ---- 6. (item 6; round 2: "rows kept from the past show gray"; R2F-e's question 5) in the whole-space view a touched row
+// ---- past its Row life draws gray as fold back's rows (no colour, no kind icon), an untouched one plain, a live one lit --
+if (on()) {
+  const at = 1796731733998 + 30_000, rg = proc("rg6", "rg", [["src/a.rs", "read", at - 200]], { pid: 160 }), nv = proc("nv6", "nvim", [["src/c.rs", "write", at - 20_000]], { pid: 161, running: false, ended: at - 19_000 });
+  const pic = picOf(at, [rg, nv], [file("src/a.rs", [["rg6", "read", 1, at - 200]]), file("src/c.rs", [["nv6", "write", 1, at - 20_000]]), { path: "src/b.rs", did: null, last: null, score: 0, who: [] }]);
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: [pic], map: "tree", whole: true, pin: false, first: true, history: 300, size: [1800, 1100], shared: { "comet.safety": false, "comet.rowlife": 15 } }), m = w.monitor();
+  await w.frame(5); await settle(w);
+  const row = k => m.L.rows.find(r => r.key.endsWith(k));
+  const a = row("src/a.rs"), b = row("src/b.rs"), c = row("src/c.rs");
+  assert(a && b && c, `(the whole space: a.rs, b.rs, c.rs rows: ${m.L.rows.map(r => r.key)})`);
+  assert(a.color && !a.gray, "a.rs touched now: lit");
+  assert(c.gray && !c.color && !c.did, `c.rs touched 20 s ago with a 15 s Row life: gray as fold back's rows (gray ${c.gray}, colour ${c.color}, did ${c.did})`);
+  assert(!b.gray && !b.color, "b.rs never touched: plain");
+  const cl = rowParts(w, c.key).life, bl = rowParts(w, b.key).life;
+  assert.equal(opv(cl, "bg"), LK.DEAD_FILL, "c.rs drawn in the plain gray");
+  assert(!icons(cl).some(s => Object.values(LK.DID_ICON).includes(s)), `no kind icon on c.rs (${icons(cl)})`);
+  assert.equal(opv(bl, "bg"), LK.CARD_BG, "b.rs drawn plain");
+  assert(!w.byId(`meter:${c.id}~list`), "no meter on c.rs");
+  noErrors(w);
+  pass("(item 6) in the whole-space view a touched row past its Row life draws gray as fold back's rows (no colour, no kind icon, no meter); an untouched row plain; a live one lit");
+}
+
 console.log(`\n${passed} sections passed`);

@@ -693,8 +693,13 @@ export function treeLayout(pic, o = {}) {
     // list still leads to it; `sens` stays the sensitive path's own row.)
     const sensIn = !sens && r.kind !== "file" && ns.some(n => n.sensLive);
     const meter = live ? Math.min(1, left / life) : 0, always = r.pinned || r.space !== null;
-    const off = !isLit && !sens;
-    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: be?.gone ?? null, sens,
+    // ((P2, item 6; round 2: "rows kept from the past show gray") In the whole-space view a touched row past its Row life
+    // (nothing of it alive or held) is gray as fold back's rows: no colour, no kind icon; an untouched one stays plain, a
+    // sensitive one red, `/` and a space's row as item 2 draws them.)
+    const past = whole && !live && !allHeld && !sens && !sensIn && !always && be != null && lastOf(be) !== null;
+    const off = (!isLit && !sens) || past;
+    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: past ? null : be?.gone ?? null, sens,
+      gray: Boolean(r.gray) || past,
       ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(be),
       live, ends: live && !always ? now + left : Infinity };
   };
