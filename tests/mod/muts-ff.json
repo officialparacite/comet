@@ -248,7 +248,7 @@
  [
   "MW2 frames when still",
   "main.js",
-  "this.offScreen() || !F.moving(F.now)) return;",
+  "this.offScreen() || !(F.moving(F.now) || this.pointEasing(this.flowNow()))) return;",
   "this.offScreen()) return;"
  ],
  [
@@ -284,8 +284,8 @@
  [
   "FD12 the pointing part's hook ignored on cables",
   "flowdraw.js",
-  "* fade(\"cable\", c.id) * fade(\"proc\", c.id));",
-  "* fade(\"proc\", c.id));"
+  "(c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade(\"cable\", c.id));",
+  "(c.running ? (c.join ? 0.9 : 1) : ENDED_O));"
  ],
  [
   "FD13 a gliding joined head off its cable",

@@ -102,11 +102,13 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   const cab = m.flow.cables.find(c => c.running) ?? m.flow.cables[0], pid = String(cab.id), file = m.F.rows.find(r => !r.sens).path;
   const fadedRow = m.L.rows.find(r => r.key === "src") ?? m.L.rows[1], other = m.L.rows[0];
   const alphaOf = id => opv(w.byId(id), "opacity");
-  assert(alphaOf(`row:${fadedRow.key}`) === undefined && alphaOf(`files-row:${file}`) === undefined && alphaOf(`insp-proc:${pid}`) === undefined, "no hook: full brightness");
+  // ((PT) Nothing pointed at: full brightness (the pointing part draws its level, 1, with its fade, so a change eases).)
+  const full = v => v === undefined || v === 1;
+  assert(full(alphaOf(`row:${fadedRow.key}`)) && full(alphaOf(`files-row:${file}`)) && full(alphaOf(`insp-proc:${pid}`)), "nothing pointed at: full brightness");
   m.fadeAt = (k, r) => (k === "row" && r === fadedRow.key) || (k === "cable" && r === cab.id) || (k === "proc" && r === pid) || (k === "file" && r === file) ? 0.22 : 1;
   S.call(w.root, "event", cx => { m.refresh({ map: true, insp: true }, cx); m.canvas.redraw({ world: true, comets: true }, cx); });
   await w.frame();
-  assert(near(alphaOf(`row:${fadedRow.key}`), 0.22) && alphaOf(`row:${other.key}`) === undefined, "a tree row: fadeAt(\"row\", key)");
+  assert(near(alphaOf(`row:${fadedRow.key}`), 0.22) && full(alphaOf(`row:${other.key}`)), "a tree row: fadeAt(\"row\", key)");
   const meter = w.ids(x => x.startsWith(`meter:row:${fadedRow.key}~`))[0];
   assert(meter && near(alphaOf(meter), 0.85 * 0.22), `its meter with it (${meter && alphaOf(meter)})`);
   assert(near(alphaOf(`files-row:${file}`), 0.22), "a files Inspector row: fadeAt(\"file\", path)");

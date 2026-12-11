@@ -93,7 +93,8 @@ export function flowTails(L, flow, ui) {
   kids.push(...pillarEls(L.prism, "left", z, "flow-prism"), ...pillarEls(L.pillar, "right", z, "flow-pillar"));
   const lw = lineW(L.tries), glows = L.tries?.glow === true;
   for (const c of flow.cables) {
-    const o = Math.min(1, (c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade("cable", c.id) * fade("proc", c.id));
+    // ((PT) Its process's level once: "cable" and "proc" are the same level (point.js), so their product dimmed it twice.)
+    const o = Math.min(1, (c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade("cable", c.id));
     // (A lone cable ends at its head; a joined one runs to its join in two halves through its head (one path), so the
     // head never leaves it while it glides.)
     // (Each cable keeps its built paths by width while its head and the zoom stay (c.drawn): a still flow builds no key; a
@@ -179,7 +180,8 @@ export function flowCircles(L, flow, ui) {
     if (age < 0 || age >= SPARK_MS || !row?.out) continue;
     kids.push(portEl(row.out.x, row.out.y, s.color, (1 - age / SPARK_MS) * fade("row", s.key), z));
   }
-  kids.push(circlesContent(headsOf(L), { act: ui.act ?? null, sel: ui.sel, view: { ...V, springs: false }, focus: ui.focus ?? null }));
+  // ((PT) The heads' levels: UI.fade's ("proc", its id).)
+  kids.push(circlesContent(headsOf(L), { act: ui.act ?? null, sel: ui.sel, view: { ...V, springs: false }, focus: ui.focus ?? null, fade: ui.fade ?? null }));
   return div().id("flow-circles").absolute().left(0).top(0).w(Math.max(1, (L.w ?? 0) * z)).h(Math.max(1, (L.h ?? 0) * z)).children(kids);
 }
 /** The Lines part's beams in tree mode (screen px, the lines' layer): from slot A (the process Inspector's) to the prism's

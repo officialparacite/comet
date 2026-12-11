@@ -17,6 +17,7 @@ import { KIND_ICON, PIN_S, PIN_IN, INSP_K } from "./draw.js";
 import { shortDigits } from "./tree.js";
 import { ROW_SPRING } from "./treedraw.js";
 import { lifeOf, lifeEl } from "./life.js";
+import { POINT_FADE } from "./point.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -120,8 +121,11 @@ function fileRow(r, act, inner, fade, life = null, row = null) {
   if (r.sens) parts.push(svg(ICON.alert).id(`files-alert:${r.path}`).flex_none().size(KIND_S).text_color(RED));
   const lv = row ? lifeOf(row, life, r.path) : { level: 1, ms: 0, dying: null };
   el = el.child(lifeEl(r.path, lv, null, null, b => b.flex().flex_row().items_center().gap(7 * U).px(6 * U).children(parts)));
-  const a = typeof fade === "function" ? fade("file", r.path) : 1;
-  return Number.isFinite(a) && a < 1 ? el.opacity(Math.max(0, a)) : el;
+  // ((PT) Given, always drawn with it and its native fade (point.js POINT_FADE): a change of it eases. (M3) The pointing
+  // level on the row's own div, LF's life level on its life div inside: the two multiply.)
+  if (typeof fade !== "function") return el;
+  const a = fade("file", r.path);
+  return el.opacity(Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1).transition("opacity", POINT_FADE);
 }
 // Its pin, Stay on top (ON: pinned), as the process Inspector's (draw.js pinEl), at the title's right end.
 const filesPin = (on, act, s) => h_flex().id("files-pin").absolute().right(PIN_IN).top(PIN_IN).size(PIN_S).rounded(6 * U).items_center().justify_center()

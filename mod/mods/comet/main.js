@@ -52,6 +52,8 @@ import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneS
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow } from "./flow.js";
 import { flowTails, flowCircles, flowBeams } from "./flowdraw.js";
+// ((PT) Pointing: what the pointer rests on lights what's linked to it; the lists and the tree hold still under it.)
+import { Pointing, pointedOf, samePoint, linked, listHold, holdList, treeHold, heldTree, POINT_DWELL_MS, TREE_GRACE_MS } from "./point.js";
 import { ago } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 // (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
@@ -612,7 +614,11 @@ export class Monitor {
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
   // next relayout.)
   treeLay(pic, now, T, vis) {
-    return treeLayout(pic, { before: this.L, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(), group: groupOf(shared("comet.try")) });
+    // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
+    // still: treeHeldOf.)
+    const real = treeLayout(pic, { before: this.L?.held ? this.treeReal ?? null : this.L, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(), group: groupOf(shared("comet.try")) });
+    this.treeReal = real;
+    return this.treeHeldOf(real);
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -653,6 +659,8 @@ export class Monitor {
     // shown, and finds what's under the pointer again.)
     if (what.map) this.canvas.placed(this.L, cx);
     if (what.map || what.top) this.prune();
+    // ((PT) What's pointed at, linked on the new layout.)
+    if (what.map) this.pointTake(cx);
     if (what.top) { this.top.set_props({ key: this.pk }); this.kinds?.set_props({ key: this.pk }); }
     // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again.)
     else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) this.top.set_props({ key: this.pk });
@@ -1260,7 +1268,10 @@ export class Monitor {
     // (A2a) The strip's box under the pointer gets its name pill: the strip drawn again when that box changes.
     const hot = top?.it?.kind === "else" && this.L?.strip?.items.some(b => b.id === top.it.id) ? top.it.id : null;
     if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }
-    // ((LF) The pointer holding the tree or the files Inspector, or letting go: their rows drawn again.)
+    // ((PT) Pointing: a part held at once, what's pointed at a rest later: pointHover.)
+    this.pointHover(it, el, on, cx);
+    // ((LF) The pointer holding the tree or the files Inspector, or letting go: their rows drawn again. (M3) After
+    // pointHover: the holds it reads are the pointing part's.)
     this.lifeHover(cx);
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
@@ -1340,7 +1351,12 @@ export class Monitor {
     const L = this.L, memo = this.spreadMemo;
     if (memo && memo.L === L && memo.pid === pid && memo.pic === this.pic) return memo.items;
     const pr = (this.pic?.procs ?? []).find(x => String(x.id) === pid), items = [], seen = new Set();
-    if (pr?.files?.length && L?.where) for (const [path] of [...pr.files].sort((f, g) => (g[2] ?? 0) - (f[2] ?? 0))) {
+    // ((PT) In tree mode the rows its pointing lights (it and the processes under it: point.js linked), the most recent
+    // first.)
+    if (L?.mode === "tree") {
+      const rows = [...linked(L, this.pic, { kind: "proc", ref: pid }).rows].map(k => L.row.get(k)).filter(r => r && Number.isFinite(r.w));
+      items.push(...rows.sort((a, b) => (b.last ?? 0) - (a.last ?? 0)).slice(0, SPREAD_MOST));
+    } else if (pr?.files?.length && L?.where) for (const [path] of [...pr.files].sort((f, g) => (g[2] ?? 0) - (f[2] ?? 0))) {
       const it = L.where(path);
       if (!it || seen.has(it.id) || it.kind === "frame" || it.kind === "else" || it.kind === "smore" || !Number.isFinite(it.w)) continue;
       seen.add(it.id);
@@ -1531,6 +1547,115 @@ export class Monitor {
   // ((M1) The pointing part's one alpha hook, monitor.fadeAt(kind, ref), 1 when absent: read by FT's rows ("row", key), FF's
   // cables, heads and sparks ("cable" | "proc", id; "row" for their rows) and FI's rows ("file", path; "proc", id).)
   fadeHook() { return typeof this.fadeAt === "function" ? (k, r) => this.fadeAt(k, r) : null; }
+  // ((PT) The pointing part's answers (point.js Pointing): fadeAt, the level part KIND REF fades to (the tree's rows, their
+  // meters and far bands, both Inspectors' rows: divs fading to it natively, point.js POINT_FADE); fadeNowAt, its level at
+  // NOW, eased (the flow's paths take no opacity: they're drawn again each frame of the ease, flowNext). 1 outside tree
+  // mode. flowFade: the flow's hook (a check's own fadeAt, when one is set, as it is).)
+  fadeAt(kind, ref) { return this.pointing && this.L?.mode === "tree" ? this.pointing.fadeAt(kind, ref) : 1; }
+  fadeNowAt(kind, ref, now) { return this.pointing && this.L?.mode === "tree" ? this.pointing.fadeNow(kind, ref, now) : 1; }
+  flowFade(now) { return this.fadeAt === Monitor.prototype.fadeAt ? (k, r) => this.fadeNowAt(k, r, now) : this.fadeHook(); }
+  pointEasing(now) { return Boolean(this.pointing?.easing(now)); }
+  // ((PT) A hover's entry or exit (hover()), in tree mode: the part under the pointer held at once (the comet list, the
+  // files list: their order kept, new rows waiting; a tree row: the tree's places kept), what it points at taken a rest
+  // later (POINT_DWELL_MS: a sweep down a list lights nothing on its way), a hold let go a rest after the pointer left it
+  // (holdsCheck).)
+  pointHover(it, el, on, cx) {
+    const H = this.holds ??= { procs: null, files: null, tree: null };
+    if (this.L?.mode === "tree" && on) {
+      if (el === "insp-list" && this.D?.kind === "space" && !H.procs) H.procs = listHold(this.D.procs, r => String(r.id));
+      else if (el === "files-list" && !H.files) H.files = listHold(this.F?.rows ?? [], r => r.path);
+      else if (el.startsWith("row:") && !H.tree && !this.L.held) H.tree = treeHold(this.L, this.treeKey());
+    } else if (!on && el.startsWith("row:")) this.treeLeft = Date.now();
+    if (this.L?.mode === "tree" || this.pointing?.P || H.procs || H.files || H.tree) this.pointSoon(cx);
+  }
+  // ((PT) What's pointed at taken POINT_DWELL_MS after the pointer's last change (one timer at a time).)
+  pointSoon(cx) {
+    this.pointDue = Date.now() + POINT_DWELL_MS;
+    if (this.pointWait || !cx?.timer) return;
+    this.pointWait = true;
+    cx.timer.after(POINT_DWELL_MS, cx => this.pointTick(cx));
+  }
+  pointTick(cx) {
+    this.pointWait = false;
+    if (this.closed) return;
+    const rest = (this.pointDue ?? 0) - Date.now();
+    if (rest > 1) { this.pointWait = true; cx.timer.after(rest, cx => this.pointTick(cx)); return; }
+    this.pointNow(cx);
+  }
+  // ((PT) The pointer at rest: the holds it left let go; the deepest part under it that names something (point.js
+  // pointedOf) lit with what's linked to it, the rest faded (or, nothing named, all back at 1); the parts that read the
+  // levels drawn again (pointShown), the flow stepped to now first so its ease starts here.)
+  pointNow(cx) {
+    this.holdsCheck(cx);
+    const pt = this.pointing ??= new Pointing(), P = this.L?.mode === "tree" ? pointedOf(this.hovers) : null;
+    if (samePoint(P, pt.P)) return;
+    const now = this.flowNow();
+    if (this.flow && this.L?.mode === "tree") this.flow.step(now);
+    if (pt.set(P, this.L, this.pic, now)) this.pointShown(cx);
+  }
+  // ((PT) The parts that read the levels: the tree's rows and meters, the flow's tails and heads, both Inspectors.)
+  pointShown(_cx) {
+    const part = this.mapPart, key = { key: this.pk };
+    part?.world?.set_props(key);
+    part?.meters?.set_props(key);
+    part?.tails?.set_props(key);
+    part?.circles?.set_props(key);
+    this.insp?.set_props(key);
+    if (this.filesPart && this.L?.mode === "tree") this.filesPart.set_props(key);
+  }
+  // ((PT) A new layout (refresh's map) while pointing: what's linked worked out on it (new touches light); a part named
+  // gone from under the pointer (prune): taken again a rest later.)
+  pointTake(cx) {
+    const pt = this.pointing;
+    if (!pt) return;
+    pt.take(this.L?.mode === "tree" ? this.L : null, this.pic);
+    const H = this.holds;
+    if (!samePoint(this.L?.mode === "tree" ? pointedOf(this.hovers) : null, pt.P) || (this.L?.mode !== "tree" && (H?.procs || H?.files || H?.tree))) this.pointSoon(cx);
+  }
+  // ((PT) The holds let go: a list once the pointer has left it (drawn again in its order now); the tree once no row has
+  // been under the pointer for TREE_GRACE_MS and it isn't over the tree's rows (the gap between two rows holds it), then
+  // laid out as it is now (the rows glide to their places) when a layout came meanwhile.)
+  holdsCheck(cx) {
+    const H = this.holds, tree = this.L?.mode === "tree";
+    if (!H) return;
+    const on = el => this.hovers.some(h => h.el === el);
+    if (H.procs && !(tree && on("insp-list"))) { H.procs = null; if (this.pic) this.refresh({ insp: true }, cx); }
+    if (H.files && !(tree && on("files-list"))) { H.files = null; this.filesShown(cx); }
+    if (!H.tree) return;
+    if (tree && this.hovers.some(h => h.el.startsWith("row:"))) return;
+    const left = TREE_GRACE_MS - (Date.now() - (this.treeLeft ?? 0));
+    if (tree && (left > 1 || this.inTreeBox())) { this.holdSoon(cx, left > 1 ? left : TREE_GRACE_MS); return; }
+    const used = H.tree.used;
+    H.tree = null;
+    if (used && this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+  }
+  holdSoon(cx, ms) {
+    if (this.holdWait || !cx?.timer) return;
+    this.holdWait = true;
+    cx.timer.after(ms, cx => { this.holdWait = false; if (!this.closed) this.holdsCheck(cx); });
+  }
+  // ((PT) Whether the pointer is over the tree's rows (between the first row's top and the last's bottom, the tree's left
+  // and right edges), in the canvas's own place for it.)
+  inTreeBox() {
+    const p = this.canvas?.ptr, L = this.L, v = this.canvas?.v, rows = L?.rows;
+    if (!p || !L?.tree || !rows?.length || !v) return false;
+    const X = v.x + p.x / v.z, Y = v.y + p.y / v.z, last = rows[rows.length - 1];
+    return X >= L.tree.x && X <= L.tree.right && Y >= rows[0].y && Y <= last.y + last.h;
+  }
+  // ((PT) What arranged the tree: a change of it (the owner's own: the nesting, a folder opened, the group switch, Dead
+  // boxes, the folder shown, another space) shows at once, the tree held from there.)
+  treeKey() { return JSON.stringify([this.space?.id ?? null, this.nav.nestNow(), this.nav.folder ?? null, Boolean(this.nav.all), this.treeOpen(), groupOf(shared("comet.try")), shared(DEAD) ?? null]); }
+  // ((PT) Layout REAL as the tree shows it: held still while the pointer is on it (point.js heldTree), else itself.)
+  treeHeldOf(real) {
+    const H = this.holds?.tree;
+    if (!H || real?.mode !== "tree") return real;
+    const key = this.treeKey();
+    if (H.key !== key) { this.holds.tree = treeHold(real, key); return real; }
+    return heldTree(H, real);
+  }
+  // ((PT) The comet list's rows and the files Inspector's as their hold shows them (point.js holdList).)
+  procsHeld(rows) { return holdList(rows, this.L?.mode === "tree" ? this.holds?.procs ?? null : null, r => String(r.id), ["depth"]); }
+  filesHeld(rows) { return holdList(rows, this.holds?.files ?? null, r => r.path); }
   // ((M1) Whether row KEY's light waits for its pulse: FF's ripple to it hasn't arrived yet (flow.arrives); the tree's
   // drawing shows it as before the touch until then. ROWS_WAIT: the keys drawn so, the world drawn again once they've arrived.)
   rowWaits() {
@@ -1630,14 +1755,15 @@ export class Monitor {
     const L = this.L, F = this.flow;
     if (!L || !F) return div().id("flow-tails-none").absolute().left(0).top(0).size(0);
     // ((FF) FADE_AT: the pointing part's alpha hook, fadeAt(kind, ref), when it's there; else everything at 1.)
-    const el = flowTails(L, F, { view: this.canvas.view(), now: F.now, fade: this.fadeHook() });
+    // ((PT) The pointing's eased levels at the flow's now: flowFade.)
+    const el = flowTails(L, F, { view: this.canvas.view(), now: F.now, fade: this.flowFade(F.now) });
     this.flowNext(cx);
     return el;
   }
   flowCirclesNow(_cx) {
     const L = this.L, F = this.flow;
     if (!L || !F) return div().id("flow-circles-none").absolute().left(0).top(0).size(0);
-    return flowCircles(L, F, { view: this.canvas.view(), sel: this.sel, focus: this.canvas.focus(), now: F.now, fade: this.fadeHook() });
+    return flowCircles(L, F, { view: this.canvas.view(), sel: this.sel, focus: this.canvas.focus(), now: F.now, fade: this.flowFade(F.now) });
   }
   // (FF) The Lines part: the beams, screen px in the lines' layer (linesAt; the view's place), from the Inspectors' slots
   // (slotOf, the files Inspector's part: none yet, none drawn) to the prism's input and from the second pillar's output.
@@ -1657,7 +1783,8 @@ export class Monitor {
   // draws its parts alone (the tails, the circles, the beams while drawn).
   flowNext(cx) {
     const F = this.flow;
-    if (this.flowWait || !F || !cx?.timer || this.closed || this.offScreen() || !F.moving(F.now)) return;
+    // ((PT) And while the pointing's levels ease (point.js fadeNow: the flow's paths drawn again each frame of it).)
+    if (this.flowWait || !F || !cx?.timer || this.closed || this.offScreen() || !(F.moving(F.now) || this.pointEasing(this.flowNow()))) return;
     this.flowWait = true;
     cx.timer.after(FRAME_MS, cx => {
       this.flowWait = false;
@@ -1686,7 +1813,7 @@ export class Monitor {
     // ((FTop) Whole Mac: its drop outline while no comet shows, amber while a HEAP row is over it.)
     const drop = isMac(this.space?.id) ? { hot: Boolean(this.heapInsp) } : null;
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.fadeHook(), drop });
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
@@ -1988,7 +2115,7 @@ export class Monitor {
     const pic = this.pic, now = this.now();
     if (!pic) return null;
     const it = this.find(this.sel);
-    if (!it) { const D = inspectSpace(pic, now, this.L); D.list = this.listWin(D); return D; }
+    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.procsHeld(D.procs); D.list = this.listWin(D); return D; }
     if (String(it.id).startsWith("row:")) return inspectBox(this.rowBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }
@@ -2278,7 +2405,7 @@ export class Monitor {
   }
   // Its rows and their window now (files.js filesRows; the scroll kept by the row at its top, as the comet list's).
   filesDescribe() {
-    const rows = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : [], here = this.space?.id ?? null;
+    const rows = this.filesHeld(this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : []), here = this.space?.id ?? null;
     const W = filesWindow(rows.length, filesBoxH(this.filesAt().h), filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);
     return { rows, list: W };

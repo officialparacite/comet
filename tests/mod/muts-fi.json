@@ -278,13 +278,13 @@
  [
   "FI46 the fade hook ignored on files rows",
   "files.js",
-  "return Number.isFinite(a) && a < 1 ? el.opacity(Math.max(0, a)) : el;",
+  "return el.opacity(Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1).transition(\"opacity\", POINT_FADE);",
   "return el;"
  ],
  [
   "FI47 the fade hook ignored on comet rows",
   "draw.js",
-  "    .when(typeof o.fade === \"function\" && o.fade(\"proc\", String(p.id)) < 1,",
+  "    .when(Boolean(o.tree) && typeof o.fade === \"function\",",
   "    .when(false,"
  ],
  [

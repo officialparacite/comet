@@ -16,6 +16,7 @@ import { touchOrder } from "./layout.js";
 import { TICK_STEPS, tickShort } from "./view.js";
 import { frameGrips } from "./panel.js";
 import { fitTabs } from "./tabs.js";
+import { POINT_FADE } from "./point.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
 
 export const NAME = 13 * U;
@@ -425,7 +426,7 @@ export const RING_W = 3, RING_HOT = 4, RING_LEAST = 1.5, RING_O = 0.6;
 // Its name in a pill beside it (comets.js placed it), with its count (a fold of one name: rustc 12) and its own
 // files' "+N". It glides by itself (springs keyed by its id; none while the view zooms).
 // ((UX1) RING: Rings on ({hot: the comet under the pointer or its row's, canvas.js focus}), null off.)
-function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null) {
+function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null, f = 1) {
   // (Its scale: the view's, a head kept 8 px across at the least.)
   const r = (c.r ?? 8 * U), z = V.z, q = headQ(r, V.k), Rq = R * V.k, color = c.color, run = c.running;
   const lit = !fam || fam.has(c.id), op = (c.dim ? DIM_HEAD : lit ? 1 : DIM_HEAD) * (run ? 1 : 0.4);
@@ -463,6 +464,8 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null) 
   }
   let el = div().id(c.id).absolute().left(c.x * z - Rq).top(c.y * z - Rq).size(2 * Rq);
   if (V.springs) el = el.spring("left", CIRCLE_SPRING).spring("top", CIRCLE_SPRING);
+  // ((PT) F: the pointing's level for it (the flow's heads; eased a frame at a time by the flow's timer).)
+  if (f < 1) el = el.opacity(Math.max(0, f));
   return el.children(kids);
 }
 /** The comets' tails and launch arcs at view UI.view (the canvas's layer between the map's parts and its light):
@@ -645,8 +648,10 @@ export function circlesContent(L, ui) {
   const lab = labelsOf(L, V);
   // ((UX1) Rings: comet.try.rings, a missing key on.)
   const ring = L.tries?.rings === false ? null : { hot: ui.focus ?? null };
-  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab, ring));
-  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring));
+  // ((PT) UI.fade (the flow's heads in tree mode): each head's level, the pointing's ("proc", its id).)
+  const fd = typeof ui.fade === "function" ? c => ui.fade("proc", c.id) : () => 1;
+  for (const c of L.circles) if (c.id !== picked && circleIn(c, V)) kids.push(circleEl(c, act, false, V, fam, lab, ring, fd(c)));
+  for (const c of L.circles) if (c.id === picked && circleIn(c, V)) kids.push(circleEl(c, act, true, V, fam, lab, ring, fd(c)));
   return div().id("map-circles").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // The parts the light outlines and names: boxes and folders.
@@ -1310,7 +1315,8 @@ function cometRow(p, act, inner, right = false, o = {}) {
       .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, INSP_SMALL, fileW))
       : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, INSP_SMALL, fileW) : ""))
     .when(right && !o.tree, el => el.child(port))
-    .when(typeof o.fade === "function" && o.fade("proc", String(p.id)) < 1, el => el.opacity(Math.max(0, o.fade("proc", String(p.id)))));
+    // ((PT) In tree mode, given, always drawn with it and its native fade (point.js POINT_FADE): a change of it eases.)
+    .when(Boolean(o.tree) && typeof o.fade === "function", el => el.opacity(Math.max(0, Math.min(1, o.fade("proc", String(p.id))))).transition("opacity", POINT_FADE));
 }
 
 // The last 30 s: reads up, writes down, in the process's color C.

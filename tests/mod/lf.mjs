@@ -78,7 +78,8 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   for (const r of lit) {
     const row = w.byId(r.id), life = rowLife(w, r.key);
     assert(life && kidsOf(row).includes(life.node ?? life) || kidsOf(row).some(k => S.idOf(k) === `life:${r.key}`), `${r.key}: its life div inside its row's own div`);
-    assert.equal(opv(row, "opacity"), undefined, `${r.key}: the row's own div keeps no level of its own (the pointing part's)`);
+    // ((M3) The row's own div carries the pointing part's level (PT: always drawn with it, 1 while nothing's pointed at).)
+    assert(opv(row, "opacity") === 1 && op(row, "transition")?.[2]?.duration !== LF.LIFE_MS, `${r.key}: the row's own div keeps no life level of its own (the pointing part's: 1 while nothing's pointed)`);
     assert(opv(life, "bg") && opv(life, "border_color") && !opv(row, "bg") && !opv(row, "border_color"), `${r.key}: its fill and frame in the life div, not on the row's own`);
     assert(text(life).length > 0, `${r.key}: its name in the life div`);
     if (r.parent != null) assert(kidsOf(row).length >= 3 && S.idOf(kidsOf(row).at(-1)) === `life:${r.key}`, `${r.key}: its guides hang from its own div, outside its life div`);
