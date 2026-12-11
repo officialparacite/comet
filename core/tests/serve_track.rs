@@ -779,3 +779,30 @@ fn tracking_follows_herdrs_terminals_and_never_takes_one_numbered_again() {
     assert_eq!(saved(), json!({"terminals": ["t2", "t1"], "created": {"t1": made, "t2": made}}));
     assert!(f.stop().success());
 }
+
+#[test]
+fn tracking_lets_nothing_go_before_herdrs_snapshot_says_which_terminals_there_are() {
+    // (E8) serve may read herdr-app ls before hc's snapshot comes: until the
+    // snapshot says which terminals Herdr has, none tracked is let go (an
+    // empty list then isn't Herdr closing them all).
+    let mut f = Fake::new("track-late-snapshot");
+    let file = f.state.join("track.json");
+    std::fs::create_dir_all(&f.state).unwrap();
+    chmod(&f.state, 0o700);
+    std::fs::write(&file, "{\"terminals\": [\"t1\"]}\n").unwrap();
+    chmod(&file, 0o600);
+    let hc = f.root.join("bin/hc");
+    let script = std::fs::read_to_string(&hc).unwrap();
+    assert_eq!(script.matches("\"events --json\") cat").count(), 1);
+    std::fs::write(&hc, script.replace("\"events --json\") cat", "\"events --json\") sleep 2; cat")).unwrap();
+    f.start();
+    f.herdr_read();
+    assert_eq!(f.status()["herdr"]["terminals"], 0, "the snapshot is on its way");
+    assert_eq!(f.tracked(&[]), ["t1"]);
+    f.herdr_snapped(2);
+    wait_for("t1 bound", Duration::from_secs(5), || {
+        serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap()["created"]["t1"].is_i64()
+    });
+    assert_eq!(f.tracked(&[]), ["t1"]);
+    assert!(f.stop().success());
+}
