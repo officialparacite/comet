@@ -2400,7 +2400,13 @@ export class Monitor {
   }
   // ((PT) What arranged the tree: a change of it (the owner's own: the nesting, a folder opened, the group switch, Dead
   // boxes, the folder shown, another space) shows at once, the tree held from there.)
-  treeKey() { return JSON.stringify([this.space?.id ?? null, this.nav.nestNow(), this.nav.folder ?? null, Boolean(this.nav.all), this.treeOpen(), groupOf(shared("comet.try")), shared(DEAD) ?? null]); }
+  // ((M5) And T2's busy folders opened in place (openBusy) and the folders opened by hand whose listing came (treeList):
+  // asked for while the pointer is on the tree, they show at once, as a folder opened by hand does (its key changes).)
+  treeKey() {
+    const sid = this.space?.id ?? null, ls = this.treeLs?.get(sid), busy = [...(this.busyOpen?.get(sid) ?? [])].sort();
+    const listed = ls ? [...ls].filter(([, v]) => v && v.entries).map(([k]) => k).sort() : [];
+    return JSON.stringify([sid, this.nav.nestNow(), this.nav.folder ?? null, Boolean(this.nav.all), this.treeOpen(), groupOf(shared("comet.try")), shared(DEAD) ?? null, busy, listed]);
+  }
   // ((PT) Layout REAL as the tree shows it: held still while the pointer is on it (point.js heldTree), else itself.)
   treeHeldOf(real) {
     const H = this.holds?.tree;

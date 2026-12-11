@@ -156,4 +156,197 @@ if (on()) {
   pass("H2's moment column on L2's screen: held at the files Inspector's left edge under it (its column when wide, its strip below), sliding out toward the tree, its width within the lead's bounds");
 }
 
+// ---- 5. H2's history with C2's several spaces: the background tabs polled for it only while History is on; the shown
+// ---- space's history from its own picture (never an added space's processes); the spaces shown (spacesShown) are the
+// ---- 🧹's; the shown picture given to onPicture once (C2's joinPic) ------------------------------------------------
+const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+const picB = (seq, at, running = false) => ({ comet: 1, kind: "picture", seq, at, space: { id: "sp2", name: "beta", folder: BETA.folder, home: "/Users/owner", tmp: "/private/var/folders/00/owner/T", always: false, open: true },
+  files: [{ path: "src/err.rs", did: "write", last: at - 20, score: 1, who: [["9101@77", "write", 1, at - 20]] }], outside: [],
+  procs: [{ id: "9101@77", pid: 9101, name: "make", argv: ["make"], running, started: at - 900, ended: running ? null : at - 10, terminal: "t9", parent: null, files: [["src/err.rs", 1, at - 20]], places: [["src/err.rs", "write", at - 20]], trail: [] }],
+  alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+if (on()) {
+  const mk = async history => { mod.main.forgetHistories(); const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"], history }); await w.frame(5); return w; };
+  // History off: nothing takes the background tabs' pictures, so beta isn't asked for until it's added.
+  const off = await mk("off");
+  off.core.bySpace = { sp2: [picB(1, off.monitor().now())] };
+  await off.frame(60); await off.frame(60);
+  assert(!off.core.calls.some(c => c[0] === "next" && c.includes("sp2")) && !off.monitor().bg?.has("sp2"), "History off: beta's tab not polled (nothing takes its pictures)");
+  noErrors(off);
+  // History on: every tab polled for its history, beta's pictures in beta's own history only. (The fake engine answers
+  // beta's own pictures once they're given: History turned on after.)
+  const w = await mk("off"), m = w.monitor();
+  w.core.bySpace = { sp2: [picB(1, m.now())] };
+  w.h.shared.set("comet.history", 300);
+  await call(w, cx => m.refresh({ top: true }, cx));
+  for (let i = 0; i < 6 && !m.histView().procs(["sp2"]).length; i++) await w.frame(60);
+  assert(m.bg?.has("sp2") && m.histView().procs(["sp2"]).some(h => h.id === "9101@77"), "History on: beta polled, its ended make in beta's history");
+  // Beta added: the view's picture merged, the shown space's history from its own picture alone.
+  await w.click("top-tab-join:sp2");
+  w.core.pushTo("sp2", picB(2, m.now()));
+  for (let i = 0; i < 8 && m.pic?.space?.joined?.[0]?.seq !== 2; i++) await w.frame(60);
+  assert(m.pic.spaces?.length === 2 && m.pic.procs.some(p => p.id === "9101@77"), "(beta's processes in the view)");
+  const next = lastPic(); next.seq = m.pic.seq + 1; next.at = m.now() + 1000;
+  w.core.push(next);
+  for (let i = 0; i < 8 && m.rawPic?.seq !== next.seq; i++) await w.frame(60);
+  assert(!m.histView().procs([RIFT]).some(h => h.id === "9101@77"), "the shown space's history never holds an added space's process (it takes its own picture)");
+  assert.deepEqual(m.spacesShown, [RIFT, "sp2"], "the spaces this view shows (C2's joinPic sets spacesShown for H2)");
+  await call(w, cx => m.refresh({ insp: true }, cx));
+  const listed = new Set(m.D.hist?.map(h => h.id) ?? []);
+  assert(listed.has("9101@77") && (m.D.hist ?? []).filter(h => h.id === "9101@77").length === 1, "beta's make listed once in the view's history");
+  await w.click("tree-clear");
+  await w.frame();
+  assert(!m.histView().procs([RIFT, "sp2"]).length, "the 🧹 clears both spaces the view shows");
+  noErrors(w);
+  pass("H2's history with C2's several spaces: background tabs polled only while History is on; the shown space's history from its own picture, an added space's processes in its own once; spacesShown set for H2; the 🧹 clears both spaces shown");
+}
+
+// ---- 6. every comet-core ls (a folder opened by hand) carries --space with the row's own space: the shown one's for its
+// ---- rows and the rows outside every space, an added space's for its rows (E8 lists a folder in a protected one only
+// ---- for a space whose folder is inside it) ---------------------------------------------------------------------------
+if (on()) {
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"] });
+  await w.frame(5);
+  const m = w.monitor();
+  await settle(w);
+  const dirs = m.L.rows.filter(r => r.kind === "dir" && typeof r.real === "string" && !r.pinned && !r.busy).slice(0, 6);
+  assert(dirs.length >= 2, `(folder rows to open: ${dirs.length})`);
+  // (A live folder is open: its first click shuts it, the second opens it by hand, which lists it.)
+  for (const r of dirs) {
+    if (m.L.row.get(r.key)?.open) await call(w, cx => m.toggleRow(m.L.row.get(r.key), cx));
+    const now = m.L.row.get(r.key);
+    if (now && !now.open) await call(w, cx => m.toggleRow(now, cx));
+  }
+  await w.frame(20);
+  const ls = w.core.calls.filter(c => c[0] === "ls");
+  assert(ls.length >= dirs.length && ls.every(c => c[2] === "--space" && typeof c[3] === "string"), `every ls with --space (${JSON.stringify(ls.slice(0, 3))})`);
+  const rift = riftSpace().folder;
+  for (const c of ls) {
+    const inRift = c[1] === rift || c[1].startsWith(`${rift}/`), inBeta = c[1] === BETA.folder || c[1].startsWith(`${BETA.folder}/`);
+    assert.equal(c[3], inBeta ? "sp2" : RIFT, `${c[1]}: with ${inBeta ? "beta's" : inRift ? "rift's own" : "the shown space's"} id`);
+  }
+  noErrors(w);
+  pass("every comet-core ls of a folder opened by hand carries --space with the row's own space (the shown one's, or an added space's for its rows)");
+}
+
+// ---- 7. a picked comet's files in the process Inspector coloured by its rows' colours (T2's rows carry the process id
+// ---- as `by` and the colour as `color`; words.js inspectProc takes the colour: FXJ44, a process id never a colour) ------
+if (on()) {
+  const w = await treeWorld({ pics: [livePic()] }), m = w.monitor();
+  await settle(w);
+  const pr = m.pic.procs.find(p => p.running && (p.files?.length ?? 0) > 2 && m.L.circles.some(c => c.id === p.id)) ?? m.pic.procs.find(p => (p.files?.length ?? 0) > 2);
+  assert(pr, "(a comet with files)");
+  await w.click(`insp-proc:${pr.id}`);
+  await w.frame(5);
+  const D = m.D;
+  assert(D?.kind === "proc" && D.id === pr.id && D.files.length > 0, `(its Inspector: ${D?.kind})`);
+  const hex = c => typeof c === "string" && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c);
+  assert(D.files.every(f => hex(f.color)), `every file's colour a colour, never a process id (${D.files.slice(0, 3).map(f => f.color)})`);
+  const lit = D.files.filter(f => { const r = m.L.where?.(f.path); return r && String(r.id).startsWith("row:") && r.color && !r.sens; });
+  assert(lit.length > 0 && lit.every(f => f.color === m.L.where(f.path).color), "each file in its tree row's colour (the process that touched it last)");
+  noErrors(w);
+  pass("a picked comet's files coloured by their tree rows' colours (T2's rows: by is the process id, color its hue): never a process id as a colour (FXJ44)");
+}
+
+// ---- 8. T2's model drawn by L2's list: a row element by key for each placed row, `/` pinned (L.root), folder names with
+// ---- their "/", a gray folder's +N; a busy row's hover list (its newest rows in a pocket) and its click through T2's
+// ---- openBusy / closeBusy -----------------------------------------------------------------------------------------------
+const clickAt = async (w, p) => {
+  const c = w.byId("map-scroll"), ev = { button: "left", click_count: 1, modifiers: {}, local_position: { ...p }, position: { x: 100 + p.x, y: 100 + p.y } };
+  w.fire(c, "on_mouse_down:left", ev); w.fire(c, "on_click", { click_count: 1, modifiers: {} });
+  return w.frame();
+};
+if (on()) {
+  const w = await treeWorld({ pics: [livePic()], size: [1800, 1400] }), m = w.monitor();
+  await settle(w);
+  const L = m.L, P = m.list.places(), root = L.root;
+  assert(root?.pinned && m.list.pinned() === root.key && w.ancestors(w.byId(`row:${root.key}`)).includes(w.byId("list-root")), "T2's root (L.root) is L2's pinned `/`");
+  const placed = L.rows.filter(r => P.at.has(r.key) && m.rowBox(r.key) && r.key !== root.key);
+  assert(placed.length > 10 && placed.every(r => w.byId(`row:${r.key}`)), `each placed row drawn by its key (${placed.length})`);
+  const dir = placed.find(r => r.kind === "dir" && !r.busy && !r.chain && r.depth > 0 && w.byId(`row:${r.key}`));
+  assert(dir && text(w.byId(`row:${dir.key}`)).includes("/"), `a folder's name with its "/" (${dir && text(w.byId(`row:${dir.key}`))})`);
+  // A busy folder (more than 40 live rows inside): one row with its count; the pointer on it opens its newest rows in a
+  // pocket (T2's openBusy), off it they close (closeBusy); a click keeps it open until a second click.
+  const busy = placed.find(r => r.busy && m.rowBox(r.key));
+  assert(busy && busy.busy.count > 40, `(a busy row: ${busy?.key} ${busy?.busy?.count})`);
+  const b = m.rowBox(busy.key), sid = m.space.id;
+  await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 });
+  await w.frame(5);
+  const set = () => m.busyOpen?.get(sid) ?? new Set();
+  assert(set().has(busy.key) && m.list.busyOpen === busy.key, "the pointer on it: T2's openBusy (its rows in the layout)");
+  await w.pointAt({ x: b.x + 44, y: b.y + b.h / 2 });
+  assert(set().has(busy.key), "the pointer moving on its row (laid out open now): still open, no flicker");
+  const P2 = m.list.places(), inPocket = L === m.L ? [] : m.L.rows.filter(r => P2.at.get(r.key)?.pocket === busy.key);
+  const pocket = m.L.rows.filter(r => P2.at.get(r.key)?.pocket === busy.key), shownN = pocket.filter(r => m.rowBox(r.key)).length;
+  assert(pocket.length > 12 && shownN > 0 && shownN <= 12, `its rows in L2's pocket, at most 12 shown (${pocket.length}, ${shownN} shown)${inPocket.length ? "" : ""}`);
+  await w.leaveCanvas();
+  await w.pointAt({ x: m.geo.tree.x + 5, y: m.geo.tree.y + m.geo.tree.h - 5 });
+  await w.frame(5);
+  assert(!set().has(busy.key) && m.list.busyOpen !== busy.key, "off it: closeBusy, folded again");
+  const b2 = m.rowBox(busy.key);
+  await clickAt(w, { x: b2.x + 30, y: b2.y + b2.h / 2 });
+  await w.pointAt({ x: m.geo.tree.x + 5, y: m.geo.tree.y + m.geo.tree.h - 5 });
+  await w.frame(5);
+  assert(set().has(busy.key) && m.list.busyKept, "a click keeps it open, the pointer gone");
+  const b3 = m.rowBox(busy.key);
+  await clickAt(w, { x: b3.x + 30, y: b3.y + b3.h / 2 });
+  assert(!set().has(busy.key), "a second click closes it");
+  noErrors(w);
+  pass("T2's model drawn by L2's list: L.root pinned, a row element by key, folders with their \"/\"; a busy row's newest rows in a pocket on hover (T2's openBusy, closeBusy off it), a click keeps it until a second");
+}
+
+// ---- 9. a gray folder's +N (T2's r.folded: the touched files it folds) drawn by L2's list; H2's hover unfolds through
+// ---- T2's tree (the history process's files named in the visible set's held rows, laid out on the whole path) -----------
+if (on()) {
+  mod.main.forgetHistories();
+  const w = await world({ pics: [picAt(1)], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200], first: true });
+  await w.frame(5);
+  const m = w.monitor();
+  const later = { ...picAt(1), seq: 70, at: m.pic.at + 60_000 };
+  w.core.push(later);
+  await w.frame(100); await w.frame(); await settle(w);
+  const gray = m.L.rows.filter(r => r.gray && r.folded > 0 && m.rowBox(r.key) && w.byId(`row:${r.key}`));
+  assert(gray.length > 0 && gray.every(r => text(w.byId(`row:${r.key}`)).includes(`+${r.folded}`)), `a gray folder's +N drawn (${gray.map(r => `${r.key} +${r.folded}`).slice(0, 3)})`);
+  // H2: a history process under the pointer: its files' rows on T2's tree while it's there, folded back as it leaves.
+  // (git: its files are the space's own .git files, never a program's own files, which are no rows.)
+  const h = m.D.hist?.find(x => x.id === GIT);
+  assert(h && (m.histView().proc(h.id, [m.space.id])?.files?.length ?? 0) > 0, "(git's history row, with files)");
+  const files = m.histView().proc(h.id, [m.space.id]).files.map(f => f.path ?? f[0]).filter(p => typeof p === "string");
+  const rowsFor = () => files.filter(p => m.L.rowOf.has(p) && m.L.row.get(m.L.rowOf.get(p))?.kind === "file").length;
+  const n0 = rowsFor();
+  await w.hover(`insp-hist:${h.id}`);
+  await w.frame(mod.point.POINT_DWELL_MS + 20); await w.frame(20);
+  const n1 = rowsFor();
+  assert(n1 > n0, `hovered: its files unfold on T2's tree (${n0} -> ${n1} of ${files.length} file rows)`);
+  await w.hover(`insp-hist:${h.id}`, false);
+  await w.frame(mod.point.POINT_DWELL_MS + 400); await w.frame(20);
+  assert(rowsFor() <= n0, `left: folded back (${rowsFor()})`);
+  noErrors(w);
+  pass("a gray folder's +N drawn by L2's list; H2's hover unfolds a history process's files on T2's tree (the held set laid out) and folds them back as it leaves");
+}
+
+// ---- 10. the lead's answer to C2's question across copies: a space added to another copy's view (shared comet.joined)
+// ---- stays recorded when the layout's mark moves off it --------------------------------------------------------------
+if (on()) {
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"],
+    shared: { "comet.mark": { space: "sp2", at: 1 } } });
+  await w.frame(5);
+  const m = w.monitor();
+  w.h.shared.set("comet.joined", { "pane:tok9": ["sp2"] });
+  assert(m.addedAnywhere("sp2") && !m.addedAnywhere(RIFT), "a space another copy added counts (comet.joined)");
+  const closes0 = w.core.calls.filter(c => c[0] === "close" && c.includes("sp2")).length;
+  await call(w, cx => m.nav.markSpace(RIFT, "rift", cx));
+  for (let i = 0; i < 6 && w.h.shared.get("comet.mark")?.space !== RIFT; i++) await w.frame(60);
+  assert.equal(w.h.shared.get("comet.mark")?.space, RIFT, "(the mark moved to rift)");
+  assert.equal(w.core.calls.filter(c => c[0] === "close" && c.includes("sp2")).length, closes0, "beta not closed: it's added to a view");
+  // Nobody's: the mark moving off it closes it, as before.
+  w.h.shared.set("comet.joined", {});
+  await call(w, cx => m.nav.markSpace("sp2", "beta", cx));
+  for (let i = 0; i < 6 && w.h.shared.get("comet.mark")?.space !== "sp2"; i++) await w.frame(60);
+  await call(w, cx => m.nav.markSpace(RIFT, "rift", cx));
+  for (let i = 0; i < 6 && w.h.shared.get("comet.mark")?.space !== RIFT; i++) await w.frame(60);
+  assert(w.core.calls.filter(c => c[0] === "close" && c.includes("sp2")).length > closes0, "added nowhere: closed as the mark leaves it (FTop's rule)");
+  noErrors(w);
+  pass("the lead's answer to C2: a space added to any copy's view (shared comet.joined) stays recorded when the layout's mark moves off it; added nowhere, it's closed as before");
+}
+
 console.log(`merge-r2.mjs: ${passed} sections passed`);

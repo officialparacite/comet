@@ -423,6 +423,9 @@ export function treeLayout(pic, o = {}) {
   // (The folders never folded busy: /, each space's folder and its parents.)
   const keepOpen = new Set(["/"]);
   for (const s of spaces) for (let q = s.folder; q !== "/"; q = upA(q)) keepOpen.add(q);
+  // ((M5) A busy folder opened in place (O.busyOpen) keeps the folders on its way open: else its rows, counted up its way,
+  // fold one of them and it's gone inside that fold (L2's hover list showed nothing).)
+  for (const k of busyOpen) { const a = typeof k === "string" ? PL.abs(k) : null; if (typeof a === "string") for (let q = upA(a); q && q !== "/"; q = upA(q)) keepOpen.add(q); }
   // (A node's life left: its newest live touch's; its busy row's paths and kinds, kept by the index while nothing below
   // it changed (its version v).)
   const leftOf = n => n.live ? Math.min(life, life - (now - n.newest)) : 0;

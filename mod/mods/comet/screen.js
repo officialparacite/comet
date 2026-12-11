@@ -149,7 +149,8 @@ export function placeRows(rows, G, open = null) {
     at.set(r.key, { x, y: y + pad, w, h: bh, top: y, depth: d, pocket: null });
     y += pitch;
     n++;
-    if (open != null && r.key === open && r.busy) pocket = { key: r.key, depth: d, y, n: 0 };
+    // ((M5) T2's openBusy lays the busy folder out open (no longer busy): its rows after it still go in its pocket.)
+    if (open != null && r.key === open) pocket = { key: r.key, depth: d, y, n: 0 };
   }
   if (pocket) { y = pocket.y + Math.min(pocket.n, POCKET_ROWS) * pitch; }
   const pockets = new Map();

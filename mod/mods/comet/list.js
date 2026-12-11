@@ -191,7 +191,8 @@ export class List {
     const key = rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS), r = key == null ? null : this.m.L?.row?.get(key);
     if (!r) { this.m.clear?.(cx); return; }
     // (A folded busy row: a click opens its list in place until a second click: T2's openBusy / closeBusy.)
-    if (r.busy) { this.busyClick(r, cx); return; }
+    // ((M5) T2 lays an opened busy folder out open (no longer busy): its row is still the busy row L2 opened.)
+    if (r.busy || r.key === this.busyOpen) { this.busyClick(r, cx); return; }
     this.m.pick?.(r, cx, e);
   }
   // The "↓" (while follow waits): follow back.
@@ -236,7 +237,7 @@ export class List {
   // (and off its list), it closes unless a click keeps it.
   busyHover(r, cx) {
     const P = this.P, inPocket = r && P?.at.get(r.key)?.pocket != null;
-    const host = r?.busy ? r.key : inPocket ? P.at.get(r.key).pocket : null;
+    const host = r?.busy || (r && r.key === this.busyOpen) ? r.key : inPocket ? P.at.get(r.key).pocket : null;
     if (host === this.busyOpen || this.busyKept) return;
     if (this.busyOpen != null) this.m.closeBusy?.(this.busyOpen);
     this.busyOpen = host;
