@@ -201,13 +201,14 @@ fn e10_a_picture_is_built_once_for_its_seq() {
     assert_eq!((later["seq"].as_u64(), later["after"].as_u64()), (Some(one.seq + 1), Some(one.seq)));
     let set = later["files"]["set"].as_array().unwrap();
     assert!(set.iter().any(|e| e["path"] == "src/b.rs" && e["did"] == "read"), "{set:?}");
-    let places = |p: &serde_json::Map<String, Value>| -> Vec<String> {
+    let places = |p: &serde_json::Map<String, Value>| -> (Vec<String>, u64) {
         let cat = p["procs"].as_array().unwrap().iter().find(|c| c["name"] == "cat").unwrap();
-        cat["places"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap().to_string()).collect()
+        (cat["places"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap().to_string()).collect(), cat["skipped"].as_u64().unwrap())
     };
-    assert_eq!(places(&later), ["src/b.rs"]);
-    assert_eq!(places(&parse(&s.changes(270, Some(one.seq - 1)))), ["src/a.rs", "src/b.rs"]);
-    assert_eq!(places(&parse(&s.changes(280, Some(one.seq)))), ["src/b.rs"]);
+    // (a.rs's place came in one's picture: none skipped for its caller.)
+    assert_eq!(places(&later), (vec!["src/b.rs".to_string()], 0));
+    assert_eq!(places(&parse(&s.changes(270, Some(one.seq - 1)))), (vec!["src/a.rs".to_string(), "src/b.rs".to_string()], 0));
+    assert_eq!(places(&parse(&s.changes(280, Some(one.seq)))), (vec!["src/b.rs".to_string()], 0));
 }
 
 // ---------------------------------------------------------------- E10, item 2
