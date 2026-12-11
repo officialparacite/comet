@@ -1,0 +1,214 @@
+// Part L2 (Dec 11 2026, round 2b): comet's layout on any screen. The layout from comet's own size (screen.js geoOf:
+// wide, medium, narrow; strips and their slide-outs; the pillars glass or lines), the tree as a file list (placeRows:
+// 26 px rows at 100% text, indents by tier, `/` pinned, a gap above a standalone space row; a folded busy row's
+// pocket), the scroller (vertical only; follow's least scroll at most once every 0.8 s, waiting while the owner
+// scrolls), names cut in the middle or at their end, and the monitor's tree mode drawn on it (monitor.geo,
+// monitor.rowBox, monitor.followTo, the strips, the text size control, the free map's gestures off).
+//   node tests/mod/l2.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-l2.json)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { MOD } from "./harness.mjs";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+// (The mod's files over the stub, as harness.mjs's loadMod loads the mod.)
+const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-l2."));
+process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
+const STUB = pathToFileURL(join(here, "stub.mjs")).href;
+for (const f of readdirSync(MOD).filter(f => f.endsWith(".js")))
+  writeFileSync(join(RUN, f.replace(/\.js$/, ".mjs")), readFileSync(join(MOD, f), "utf8").replaceAll('"gpui-kit"', JSON.stringify(STUB))
+    .replaceAll('"gpui-base"', JSON.stringify(STUB)).replaceAll('"herdr"', JSON.stringify(STUB)).replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"'));
+const load = name => import(pathToFileURL(join(RUN, `${name}.mjs`)).href);
+const SC = await load("screen");
+let passed = 0;
+const pass = what => { passed++; console.log(`PASS: ${what}`); };
+const near = (a, b, what, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} is not ${b}`);
+
+// ---- 1. the tiers and the boxes from comet's own size (the contract's numbers; s32_sizes.py geo())
+{
+  assert.equal(SC.tierOf(1600), "wide");
+  assert.equal(SC.tierOf(1599), "medium");
+  assert.equal(SC.tierOf(900), "medium");
+  assert.equal(SC.tierOf(899), "narrow");
+  // wide: three columns, the process Inspector 20% (at least 260), the files Inspector 27% (at least 320), glass pillars
+  const W = SC.geoOf({ w: 1900, h: 900, win: 2000 });
+  assert.equal(W.tier, "wide");
+  assert.ok(W.procs.column && W.files.column, "wide: both Inspectors are columns");
+  near(W.procs.box.w, 400, "the process column: 20% of 2,000");
+  near(W.files.box.w, 540, "the files column: 27% of 2,000");
+  near(W.files.box.x + W.files.box.w, 1900, "the files column ends at the map's right edge");
+  assert.equal(W.prism.look, "glass");
+  assert.equal(W.pillar.look, "glass");
+  near(W.prism.w, 38, "the glass prism");
+  near(W.prism.x, W.procs.box.x + W.procs.box.w + 44, "the prism beside the process column");
+  near(W.pillar.x + W.pillar.w, W.files.box.x - 48, "the second pillar beside the files column");
+  near(W.tree.x, W.prism.x + W.prism.w + 100, "the tree's depth-0 edge, the cables' room past the prism");
+  near(W.tree.x + W.tree.w, W.pillar.x - 50, "every row's right edge, the sparks' room before the pillar");
+  near(W.indent, 16, "16 px a level wide");
+  near(W.rowH, 26, "a 26 px row at 100%");
+  near(W.boxH, 22, "its box");
+  near(W.name, 13, "13 px names at 100%");
+  // the least widths at wide
+  const W2 = SC.geoOf({ w: 1560, h: 900, win: 1600 });
+  near(W2.procs.box.w, 320, "20% of 1,600");
+  near(W2.files.box.w, 432, "27% of 1,600");
+  // medium: the process column stays, the files Inspector a 44 px strip, the second pillar a thin line by it
+  const M = SC.geoOf({ w: 1400, h: 800, win: 1440 });
+  assert.equal(M.tier, "medium");
+  assert.ok(M.procs.column, "medium: the process column stays");
+  near(M.procs.box.w, 288, "20% of 1,440");
+  assert.ok(!M.files.column && M.files.strip, "medium: the files Inspector is a strip");
+  near(M.files.strip.w, 44, "a 44 px strip");
+  near(M.files.strip.x + 44, 1400, "the strip at the right edge");
+  assert.equal(M.files.box, null, "folded: its Inspector isn't drawn");
+  assert.equal(M.prism.look, "glass");
+  assert.equal(M.pillar.look, "line");
+  near(M.pillar.w, 6, "the thin second pillar");
+  near(M.pillar.x + 6, M.files.strip.x - 6, "by the strip's inner edge");
+  near(M.indent, 10, "10 px a level medium");
+  near(SC.geoOf({ w: 1000, h: 800, win: 1000 }).procs.box.w, 260, "at least 260");
+  // narrow: both strips, both pillars 6 px lines at the strips' inner edges
+  const N = SC.geoOf({ w: 620, h: 700, win: 640 });
+  assert.equal(N.tier, "narrow");
+  assert.ok(N.procs.strip && N.files.strip, "narrow: two strips");
+  near(N.procs.strip.x, 0, "the process strip at the left edge");
+  near(N.procs.strip.w, 44, "44 px");
+  assert.equal(N.prism.look, "line");
+  assert.equal(N.pillar.look, "line");
+  near(N.prism.x, 44 + 6, "the prism a line at the process strip's inner edge");
+  near(N.pillar.x + 6, N.files.strip.x - 6, "the pillar a line at the files strip's inner edge");
+  near(N.indent, 6, "6 px a level narrow");
+  assert.ok(N.tree.w > 300, "the tree takes the width");
+  pass("the tiers from comet's width: wide (1,600 px or more) three columns at 20% / 27% (260 / 320 at least) with glass pillars, medium the process column and a 44 px files strip with a thin second pillar, narrow two strips with 6 px lines; indents 16 / 10 / 6; rows 26 px, boxes 22, names 13 at 100%");
+}
+
+// ---- 2. a strip's slide-out and the text size
+{
+  const N = SC.geoOf({ w: 620, h: 700, win: 640, open: { procs: true } });
+  assert.ok(N.procs.open && N.procs.box, "slid out: the process Inspector has a box");
+  near(N.procs.box.x, N.procs.strip.x + N.procs.strip.w, "it slides out from the strip's inner edge, over the tree");
+  near(N.procs.box.w, 260, "as wide as its column would be");
+  assert.ok(!N.files.open && N.files.box === null, "the other stays folded");
+  const F = SC.geoOf({ w: 620, h: 700, win: 640, open: { files: true } });
+  near(F.files.box.x + F.files.box.w, F.files.strip.x, "the files Inspector slides out leftward from its strip");
+  near(F.files.box.w, 320, "320 px");
+  assert.equal(SC.geoKey(SC.geoOf({ w: 620, h: 700, win: 640 })) === SC.geoKey(N), false, "a slide-out is a change of the geo");
+  const T = SC.geoOf({ w: 1400, h: 800, win: 1440, text: 1.6 });
+  near(T.rowH, 26 * 1.6, "rows grow with the text");
+  near(T.name, 13 * 1.6, "names too");
+  near(T.indent, 16, "and indents (10 x 1.6)");
+  assert.equal(SC.textOf(2), 1.6);
+  assert.equal(SC.textOf(0.5), 0.8);
+  assert.equal(SC.textOf("x"), 1);
+  assert.equal(SC.textStep(1, 1), 1.1);
+  assert.equal(SC.textStep(1.6, 1), 1.6);
+  assert.equal(SC.textStep(0.8, -1), 0.8);
+  assert.equal(SC.textLabel(1.2), "120%");
+  pass("a strip's Inspector slides out over the tree from the strip's inner edge at its column's width; the text size 80% to 160% in 10% steps grows rows, names and indents");
+}
+
+// ---- 3. names cut in the middle (start and end with the extension), chain rows keeping their end
+{
+  const long = "unicode_normalization_round_trip.rs";
+  const c = SC.cutMiddle(long, 13, 26 * 13 * 0.6);
+  assert.equal([...c].length, 26, "as many letters as fit");
+  assert.ok(c.startsWith("unicode_") && c.endsWith("_trip.rs") && c.includes("\u2026"), `cut in the middle: ${c}`);
+  assert.equal(SC.cutMiddle("main.rs", 13, 400), "main.rs", "a name that fits stays whole");
+  const tight = SC.cutMiddle("rift-many-37885-0b6f2c1d9e8a7b6c5d4e.txt", 13, 12 * 13 * 0.6);
+  assert.ok(tight.endsWith(".txt"), `the extension kept: ${tight}`);
+  assert.equal(SC.cutEnd("Desktop/Projects/demo-app/mods/ui/", 13, 22 * 13 * 0.6), "\u2026/demo-app/mods/ui/", "a chain keeps its end, from a slash");
+  assert.equal(SC.cutEnd("~/work/sample/", 13, 400), "~/work/sample/");
+  assert.ok(SC.keepsEnd({ kind: "dir", name: "Desktop/Projects/demo-app/" }), "a folder holding a slash is a chain");
+  assert.ok(SC.keepsEnd({ kind: "dir", name: "src", chain: true }), "T2's chain");
+  assert.ok(!SC.keepsEnd({ kind: "file", name: "a/b.rs" }), "a file never");
+  assert.ok(!SC.keepsEnd({ kind: "dir", name: "src/" }), "one folder isn't a chain");
+  pass("a name too long for its row is cut in the middle keeping its start and its end with the extension; a chain row keeps its end (…/demo-app/mods/ui/)");
+}
+
+// ---- 4. the list's places: a pitch a row, indents, `/` pinned, a gap above a standalone space row, a busy pocket
+const rowsOf = spec => spec.map(([key, depth, kind = "dir", more = {}]) => ({ id: `row:${key}`, key, depth, kind, name: key, ...more }));
+{
+  const G = SC.geoOf({ w: 1400, h: 800, win: 1440 });
+  const rows = rowsOf([["/", 0, "dir", { pinned: true }], ["~", 1], ["~/a", 2, "file"], ["", 0, "dir", { space: true }], ["src", 1], ["src/m.rs", 2, "file"]]);
+  const P = SC.placeRows(rows, G);
+  near(P.at.get("/").top, 0, "the root's slot first");
+  near(P.at.get("~").top, 26, "a pitch down");
+  near(P.at.get("~/a").top, 52, "and another");
+  near(P.at.get("").top, 78 + 14, "the standalone space row after a gap");
+  near(P.at.get("src/m.rs").top, 78 + 14 + 52, "its rows under it");
+  near(P.height, 78 + 14 + 78, "the list's height");
+  near(P.at.get("~/a").x, G.tree.x + 2 * 10, "two levels in at medium");
+  near(P.at.get("~/a").x + P.at.get("~/a").w, G.tree.x + G.tree.w, "every row ends at the tree's right edge");
+  near(P.at.get("~").y - P.at.get("~").top, 2, "the box centred in its slot");
+  // a folded busy row's list: its rows in a pocket of 12 under it, the rows below moved down by the pocket
+  const many = [["/", 0, "dir", { pinned: true }], ["t", 1, "dir", { busy: { count: 30, kinds: { new: 30 }, meter: 1 } }]];
+  for (let i = 0; i < 30; i++) many.push([`t/f${i}`, 2, "file"]);
+  many.push(["z", 1]);
+  const R = rowsOf(many);
+  const shut = SC.placeRows(R.filter(r => !r.key.startsWith("t/")), G);
+  near(shut.at.get("z").top, 52, "shut: the next row right under it");
+  const P2 = SC.placeRows(R, G, "t");
+  near(P2.at.get("t/f0").top, 52, "its list under it");
+  assert.equal(P2.at.get("t/f0").pocket, "t");
+  near(P2.at.get("t/f29").top, 52 + 29 * 26, "its rows in its pocket's own px");
+  near(P2.at.get("z").top, 52 + 12 * 26, "the rows below wait under a pocket 12 rows tall");
+  assert.equal(P2.pockets.get("t"), 30);
+  pass("the list: one row a 26 px pitch, its box centred, indented per level, ending at the tree's right edge; a gap above a standalone space row; a folded busy row's list in a pocket 12 rows tall under it, the rows below moved down");
+}
+
+// ---- 5. the screen: `/` pinned, rows scrolled under it, out of view null; the row under the pointer
+{
+  const G = SC.geoOf({ w: 1400, h: 400, win: 1440 });
+  const spec = [["/", 0, "dir", { pinned: true }]];
+  for (let i = 0; i < 40; i++) spec.push([`r${i}`, 1, "file"]);
+  const P = SC.placeRows(rowsOf(spec), G);
+  const at0 = { ...G, scroll: 0 };
+  near(SC.rowScreen("r0", at0, P, "/").y, G.tree.y + 26 + 2, "unscrolled: the first row under the root");
+  const at = { ...G, scroll: 260 };
+  near(SC.rowScreen("/", at, P, "/").y, G.tree.y + 2, "scrolled: the root stays pinned at the top");
+  assert.equal(SC.rowScreen("r0", at, P, "/"), null, "a row scrolled under the pinned root is out of view");
+  near(SC.rowScreen("r10", at, P, "/").y, G.tree.y + 26 * 11 + 2 - 260, "a row in view, scrolled");
+  assert.equal(SC.rowScreen("r39", at0, P, "/"), null, "below the viewport: out of view");
+  assert.equal(SC.rowScreen("nope", at0, P, "/"), null);
+  const b = SC.rowScreen("r12", at, P, "/");
+  assert.equal(SC.rowAt({ x: b.x + 5, y: b.y + 5 }, at, P, "/"), "r12", "the row under the pointer");
+  assert.equal(SC.rowAt({ x: G.tree.x + 40, y: G.tree.y + 8 }, at, P, "/"), "/", "the pinned root over what scrolled under it");
+  assert.equal(SC.rowAt({ x: G.tree.x - 30, y: b.y + 5 }, at, P, "/"), null, "left of the tree: nothing");
+  pass("on screen: `/` pinned at the tree's top while the list scrolls under it; rows scrolled out (under the root, below the viewport) have no box; the row under the pointer, the pinned root first");
+}
+
+// ---- 6. the scroller: vertical only, clamped; follow's least scroll at most once every 0.8 s; waiting while the owner scrolls
+{
+  const S = new SC.Scroll(), viewH = 300, rh = 26;
+  S.fit(2000, viewH);
+  near(S.max, 2000 - 300 + 8, "the most it scrolls");
+  assert.equal(S.follow({ top: 100 }, viewH, rh, 0, "a"), false, "a row in view: no scroll");
+  assert.equal(S.follow({ top: 1000 }, viewH, rh, 1000, "b"), true, "a row below: scrolled");
+  near(S.s, 1000 + 26 - (300 - 52), "the least scroll: the row two rows above the bottom edge");
+  assert.equal(S.follow({ top: 1500 }, viewH, rh, 1500, "c"), false, "again within 0.8 s: kept for later");
+  assert.equal(S.due(1500), null, "not yet");
+  assert.equal(S.due(1800), "c", "0.8 s after the last follow: it may go");
+  assert.equal(S.follow({ top: 1500 }, viewH, rh, 1800, "c"), true);
+  near(S.s, 1500 + 26 - 248, "scrolled to it");
+  assert.equal(S.follow({ top: 0 }, viewH, rh, 2700, "d"), true, "a row above: scrolled up");
+  near(S.s, 0, "to the top (clamped)");
+  // the owner's own scroll: follow waits until the "↓"
+  assert.equal(S.by(-120, 3000), true, "a wheel down scrolls");
+  near(S.s, 120, "by its delta");
+  assert.ok(S.waits, "follow waits");
+  assert.equal(S.follow({ top: 1700 }, viewH, rh, 5000, "e"), false, "while it waits, follow doesn't scroll");
+  near(S.s, 120, "kept where the owner put it");
+  assert.equal(S.due(9000), null, "nothing due while it waits");
+  S.resume();
+  assert.ok(!S.waits, "the ↓: follow back");
+  assert.equal(S.follow({ top: 1700 }, viewH, rh, 9000, "e"), true, "and at once");
+  S.by(100000, 9100);
+  near(S.s, 0, "a wheel past the top stops at the top");
+  S.fit(200, viewH);
+  near(S.max, 0, "a list that fits doesn't scroll");
+  assert.ok(!S.waits, "and lets follow go again");
+  pass("the scroller: vertical only and clamped; follow scrolls the least amount to show a row two rows inside an edge, at most once every 0.8 s (a later one kept for when it may go), and waits while the owner scrolls until the ↓");
+}
+console.log(`l2.mjs: ${passed} sections passed`);
