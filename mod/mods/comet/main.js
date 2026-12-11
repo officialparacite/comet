@@ -378,7 +378,7 @@ export class Monitor {
     this.canvas = new Canvas(this);
     // ((L2) Tree mode's screen: the list, its scroll, the strips (list.js).)
     this.list = new List(this);
-    // ((R2F-e) Its follow on the crosshair: r2feInit.)
+    // ((R2F-e) Its follow on the crosshair, the ⚠ chip's alert row held: r2feInit.)
     this.r2feInit();
     this.top = cx.new(TopPart, { key: this.pk });
     this.map = cx.new(MapPart, { key: this.pk });
@@ -1661,9 +1661,11 @@ export class Monitor {
   // turns it to wait or back on, lit while it follows. The list's scroll, the "↓" and its fit (a list that fits follows
   // again) keep the crosshair's light in step: the top bar drawn again when it turns (followLight).)
   r2feInit() {
-    const Li = this.list, sc = Li.scrolled.bind(Li), rd = Li.redraw.bind(Li);
+    const Li = this.list, sc = Li.scrolled.bind(Li), rd = Li.redraw.bind(Li), lay = this.treeLay;
     Li.scrolled = cx => { sc(cx); this.followLight(); };
     Li.redraw = cx => { rd(cx); this.followLight(); };
+    // (The ⚠ chip's alert row held while it's picked: alertUnfold.)
+    this.treeLay = (pic, now, T, vis, cx = null) => lay.call(this, pic, now, T, this.alertUnfold(vis, pic), cx);
   }
   followOn() { return this.list?.on() ? !this.list.scroll.waits : Boolean(this.canvas?.followOn); }
   followLight() {
@@ -1838,12 +1840,55 @@ export class Monitor {
   alerts(cx) {
     const list = this.pic?.alerts ?? [];
     if (!list.length) { this.say("No alerts", cx); return; }
-    // ((R2F-e) The ⚠ chip at 0 on the tree: nothing to show.)
-    if (this.L?.mode === "tree" && !((this.pic?.unseen ?? 0) > 0)) { this.say("No alerts since you last looked", cx); return; }
+    // ((R2F-e) The tree: the alert's own row (treeAlert).)
+    if (this.L?.mode === "tree") { this.treeAlert(cx); return; }
     const a = [...list].sort((x, y) => y.at - x.at)[0], it = this.L?.where(a.path);
     const id = it && it.kind !== "frame" && it.kind !== "smore" ? it.id : `circle:${a.proc}`;
     if (this.sel === id) this.refresh({ insp: true }, cx);
     else this.select(id, cx, { reveal: true });
+  }
+  // ((R2F-e) The ⚠ chip on the tree: the newest alert's own row picked and brought into view. A row its life has ended
+  // (or never had) is unfolded to, as pointing at a file does (held in the visible set while it stays picked: alertUnfold),
+  // never its folder's or `/`; at 0 the chip has nothing to show.)
+  treeAlert(cx) {
+    if (!((this.pic?.unseen ?? 0) > 0)) { this.say("No alerts since you last looked", cx); return; }
+    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);
+    this.alertHeld = { path: a.path, sel: null };
+    let key = rowOf();
+    if (key === undefined) { this.relayout(); key = rowOf(); }
+    if (key === undefined) this.alertHeld = null;
+    const id = key !== undefined ? `row:${key}` : `circle:${a.proc}`;
+    if (this.alertHeld) this.alertHeld.sel = id;
+    if (this.sel === id) this.refresh({ map: true, insp: true }, cx);
+    else this.select(id, cx);
+    if (key !== undefined) this.treeReveal(key, cx);
+  }
+  // (The visible set VIS with the alert's path held while its row stays picked; let go once the pick moves.)
+  alertUnfold(vis, pic) {
+    const A = this.alertHeld;
+    if (!A) return vis;
+    if (A.sel !== null && this.sel !== A.sel) { this.alertHeld = null; return vis; }
+    if (!vis || typeof vis !== "object") return vis;
+    if (![pic?.files, pic?.outside].some(l => (l ?? []).some(e => e?.path === A.path))) return vis;
+    // (The whole space's set has no boxes (every own file shows): the hold alone, as T2 reads it.)
+    if (!(vis.held instanceof Set)) vis.held = new Set();
+    vis.held.add(A.path);
+    if (vis.boxes instanceof Set) vis.boxes.add(A.path);
+    return vis;
+  }
+  // (Row KEY brought into the list's view at once, the least scroll, whatever follow does (its wait and its pending
+  // row kept).)
+  treeReveal(key, cx) {
+    const Li = this.list;
+    if (!Li?.on()) return;
+    const P = Li.places(), p = P.at.get(key);
+    if (!p) return;
+    const host = p.pocket != null ? P.at.get(p.pocket) ?? p : p, G = Li.geo(), S = Li.scroll, was = { waits: S.waits, pending: S.pending, at: S.followAt };
+    S.waits = false; S.followAt = -Infinity;
+    const moved = S.follow(host, G.tree.h, G.rowH, Date.now(), key);
+    S.waits = was.waits; S.pending = was.pending;
+    if (!moved) S.followAt = was.at;
+    if (moved) Li.scrolled(cx);
   }
 
   // ---------------------------------------------------------------- (B1) the menus
