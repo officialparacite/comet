@@ -283,6 +283,26 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   S.call(w.root, "event", cx => m.toggleRow(m.L.row.get("target/debug/deps"), cx));
   await w.frame(); await w.frame(20);
   assert(String(m.note?.text ?? "").includes("isn't listed"), `the refusal's words on the hint line (${m.note?.text})`);
+  // ((T2b, E8) ls goes with the row's own space (--space): comet-core lists a folder in a protected one (Documents, ...)
+  // only for a space whose folder is inside it: the shown space's rows with its id, an added space's with its own.)
+  const DOCS = `${core.home}/Documents`, MINE = `${DOCS}/work/rift`, ADDED = `${DOCS}/other`;
+  core.spaces.add("sp-added"); core.folders[RIFT] = MINE; core.folders["sp-added"] = ADDED;
+  core.dirs[`${MINE}/src`] = [{ name: "lib.rs", dir: false }, { name: "util.rs", dir: false }];
+  core.dirs[ADDED] = [{ name: "notes", dir: true }, { name: "todo.md", dir: false }];
+  const shownSp = { id: RIFT, name: "rift", folder: MINE }, addedSp = { id: "sp-added", name: "other", folder: ADDED };
+  core.push({ ...P([touch("src/lib.rs", at() - 100)]), space: shownSp, spaces: [shownSp, addedSp] });
+  await w.frame(); await w.frame(20);
+  S.call(w.root, "event", cx => { m.toggleRow(m.L.row.get("src"), cx); m.toggleRow(m.L.row.get("src"), cx); });
+  await w.frame(); await w.frame(20);
+  assert.deepEqual([core.lsCalls.at(-1), core.lsSpaces.at(-1)], [`${MINE}/src`, RIFT], "a folder of the shown space in Documents: ls with its id");
+  assert(m.L.row.get("src/util.rs")?.listed, `listed, not refused (${named(m.L)}; ${m.note?.text})`);
+  const other = m.L.rows.find(r => r.space === "sp-added");
+  S.call(w.root, "event", cx => m.toggleRow(other, cx));
+  await w.frame(); await w.frame(20);
+  assert.deepEqual([core.lsCalls.at(-1), core.lsSpaces.at(-1)], [ADDED, "sp-added"], "an added space's folder: ls with that space's id");
+  assert(m.L.rows.some(r => r.listed && r.name === "todo.md"), `its listing shown (${named(m.L)})`);
+  core.push(P([...many(45), touch("src/lib.rs", at() - 100)]));
+  await w.frame(); await w.frame(20);
   // (The safety limit: work over 30 ms three pictures running -> step 1 (the hint line says), a picture within 0.2 s waits.)
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); });
   assert.equal(m.safe.step, 1, "step 1 after three heavy pictures");
@@ -304,7 +324,7 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   S.call(w.root, "event", cx => m.safeTook(90, cx));
   assert(m.safe.step === 0 && m.safeWords() === null && String(m.note?.text).startsWith("Safety limit off"), "comet.safety off: no step, the hint line says it's off");
   if (w.h.errors.length) throw w.h.errors[0];
-  pass("the monitor: comet.rowlife read, openBusy/closeBusy, a folder opened by hand asks comet-core ls once (its real place) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, back once the work fits, off with comet.safety false");
+  pass("the monitor: comet.rowlife read, openBusy/closeBusy, a folder opened by hand asks comet-core ls once (its real place, with its own space: a space in a protected folder lists, an added space's rows go with its id) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, back once the work fits, off with comet.safety false");
 }
 
 console.log(`t2.mjs: ${passed} sections passed`);

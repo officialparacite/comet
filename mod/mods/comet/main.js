@@ -777,13 +777,25 @@ export class Monitor {
     if (got.has(r.key)) return;
     got.set(r.key, { entries: null, why: null });
     cx?.spawn?.(async cx => {
-      const a = await core(["ls", r.real], OPEN_TIMEOUT);
+      const sp = this.lsSpace(r), a = await core(sp ? ["ls", r.real, "--space", sp] : ["ls", r.real], OPEN_TIMEOUT);
       if (this.closed || m.get(sid) !== got || !got.has(r.key)) return;
       const ans = a.ok && a.answer.kind === "ls" ? a.answer : null;
       got.set(r.key, { entries: Array.isArray(ans?.entries) ? ans.entries : [], why: ans ? ans.why ?? null : a.message ?? null, more: Number(ans?.more) || 0 });
       if (ans?.why) this.say(`${shown(r.name)} ${ans.why}`, cx);
       if (this.pic && (this.space?.id ?? null) === sid) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
     });
+  }
+  // ((T2b, E8) The space an ls of row R goes with (--space): the space whose folder holds R's place (the deepest: an
+  // added space's for its rows), else the shown one's (Whole Mac's "mac"). comet-core lists a folder in one of macOS's
+  // protected ones (Desktop, Documents, Downloads, ...) only for a space whose folder is inside it.)
+  lsSpace(r) {
+    let id = this.space?.id ?? null, best = -1;
+    for (const s of this.L?.spaces ?? []) {
+      const f = s?.folder;
+      if (typeof f !== "string" || typeof s.id !== "string" || f.length <= best) continue;
+      if (f === "/" || r.real === f || r.real.startsWith(`${f}/`)) { id = s.id; best = f.length; }
+    }
+    return id;
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a

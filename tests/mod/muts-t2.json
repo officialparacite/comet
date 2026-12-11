@@ -164,8 +164,8 @@
  [
   "T2-28 ls with the row's key, not its real place",
   "main.js",
-  "const a = await core([\"ls\", r.real], OPEN_TIMEOUT);",
-  "const a = await core([\"ls\", r.key], OPEN_TIMEOUT);"
+  "const sp = this.lsSpace(r), a = await core(sp ? [\"ls\", r.real, \"--space\", sp] : [\"ls\", r.real], OPEN_TIMEOUT);",
+  "const sp = this.lsSpace(r), a = await core(sp ? [\"ls\", r.key, \"--space\", sp] : [\"ls\", r.key], OPEN_TIMEOUT);"
  ],
  [
   "T2-29 the ls refusal unsaid",
@@ -226,5 +226,17 @@
   "main.js",
   "if (step > 0 || was > 0) this.say(SAFE_WORDS[step], cx);",
   "if (step > 0) this.say(SAFE_WORDS[step], cx);"
+ ],
+ [
+  "T2-39 ls without its space (E8: a protected folder refused)",
+  "main.js",
+  "const sp = this.lsSpace(r), a = await core(sp ? [\"ls\", r.real, \"--space\", sp] : [\"ls\", r.real], OPEN_TIMEOUT);",
+  "const sp = this.lsSpace(r), a = await core([\"ls\", r.real], OPEN_TIMEOUT);"
+ ],
+ [
+  "T2-40 ls with the shown space for an added space's rows",
+  "main.js",
+  "if (f === \"/\" || r.real === f || r.real.startsWith(`${f}/`)) { id = s.id; best = f.length; }",
+  "if (f === \"/\" || r.real === f || r.real.startsWith(`${f}/`)) { best = f.length; }"
  ]
 ]
