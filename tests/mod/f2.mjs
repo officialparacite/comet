@@ -600,3 +600,39 @@ function reachOf(el, ox = 0, out = []) {
   }
   pass("a process that ends: its cable and head fade out over GONE_MS (from full, its head keeping its lit look) and go, not drawn 1 s after, never back while it's listed ended; the other cable at full, the port its colour then; its last touch's ripple and spark run on; alone: no beads, frames only for the fade; one that ran between two pictures grows to the root at full, then fades; a fade past its rest finishes");
 }
+
+// ---- (F2c) the monitor's poll and frames, round 2 (FXJ's checks whose sections went with the travel: muts-fxj FXJ30 and
+// ---- FXJ43): the call at once names the picture it has (--after, no wait), so the touches since come with it (comet-core
+// ---- picture.rs since) and each gets its ripple; a frame whose step finds nothing changed draws nothing ---------------
+{
+  const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+  const w = await world({ pics: [{ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" }], map: "tree", whole: false, pin: false });
+  await w.frame();
+  const m = w.monitor(), nexts = () => w.core.calls.filter(c => c[0] === "next"), arg = (c, k) => c.includes(k) ? c[c.indexOf(k) + 1] : null;
+  const timers = () => w.h.timers.filter(t => !t.cancelled && /flowWait/.test(String(t.fn))).length;
+  assert(m.L?.mode === "tree" && m.seq != null && m.flow, "tree mode, a picture taken, the flow");
+  // (A change of the folders to unfold, or the pane back on screen: the current picture at once.)
+  const n0 = nexts().length, seq = m.seq;
+  S.call(w.root, "event", () => m.askNow());
+  await w.frame(); await w.frame(10);
+  const asked = nexts().slice(n0);
+  assert(asked.length >= 1 && arg(asked[0], "--after") === String(seq) && arg(asked[0], "--wait") === "0", `the call at once names the picture it has (--after ${seq}), no wait: ${asked[0]?.join(" ")}`);
+  // (Still, no frame timer; then a frame armed while the flow moved, whose step finds that nothing changed: it draws
+  // neither the tails nor the circles, and asks for no other frame.)
+  for (let k = 0; k < 400 && (timers() || m.flow.moving(m.flow.now)); k++) await w.frame(16);
+  assert(timers() === 0 && !m.flow.moving(m.flow.now), "still: no frame timer");
+  const F0 = m.flow, part = m.mapPart;
+  let once = true;
+  F0.moving = function (...a) { if (once) { once = false; return true; } return Object.getPrototypeOf(this).moving.apply(this, a); };
+  S.call(w.root, "event", cx => m.flowNext(cx));
+  assert.equal(timers(), 1, "armed while it moved: one frame timer");
+  const p0 = w.h.setProps.length, t0 = F0.now;
+  await w.frame(20);
+  delete F0.moving;
+  const drawn = w.h.setProps.slice(p0).filter(v => v === part.tails?.view || v === part.circles?.view).length;
+  assert(part.tails && part.circles && F0.now > t0, `the frame stepped the flow (${F0.now - t0} ms on)`);
+  assert(drawn === 0 && timers() === 0, `nothing changed: the frame drew neither tails nor circles (${drawn}), no timer after (${timers()})`);
+  if (w.h.errors.length) throw w.h.errors[0];
+  assert.deepEqual(S.refused(), [], "nothing Herdr refuses");
+  pass("the monitor's poll and frames: the call at once names the picture it has (--after, --wait 0); a frame armed while the flow moved whose step finds nothing changed draws nothing and asks for no other");
+}

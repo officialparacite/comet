@@ -334,5 +334,17 @@
   "flow.js",
   "for (const id of out) { this.went.add(id); this.byId.delete(id);",
   "for (const id of out) { this.byId.delete(id);"
+ ],
+ [
+  "F2-56 (FXJ30, moved from muts-fxj.json: its check went with the travel) the call at once without --after",
+  "main.js",
+  "      if (this.seq !== null) args.push(\"--after\", String(this.seq));",
+  "      if (this.seq !== null && !this.asap) args.push(\"--after\", String(this.seq));"
+ ],
+ [
+  "F2-57 (FXJ43, moved from muts-fxj.json: its check went with the travel) a frame draws even when nothing changed",
+  "main.js",
+  "      const drawn = was || easing || F.takeChanged() || F.moving(F.now);",
+  "      const drawn = true;"
  ]
 ]

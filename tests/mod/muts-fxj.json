@@ -6,12 +6,6 @@
   "// ((FXJ) Travelling comets and bursts: travel.js keeps each comet's places in their order, the flow draws them.)"
  ],
  [
-  "FXJ30 the call at once without --after",
-  "main.js",
-  "      if (this.seq !== null) args.push(\"--after\", String(this.seq));",
-  "      if (this.seq !== null && !this.asap) args.push(\"--after\", String(this.seq));"
- ],
- [
   "FXJ31 the call at once waits",
   "main.js",
   "String(this.asap && this.seq !== null ? 0 : Date.now()",
@@ -34,12 +28,6 @@
   "main.js",
   "    return env(pic) === env(a);\n",
   "    return true;\n"
- ],
- [
-  "FXJ43 a frame draws even when nothing changed",
-  "main.js",
-  "      const drawn = was || easing || F.takeChanged() || F.moving(F.now);",
-  "      const drawn = true;"
  ],
  [
   "FXJ44 a picked comet's files coloured by process ids",
