@@ -323,6 +323,12 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   m.flowFollow = () => {};
   m.list.scroll.s = 0; m.list.scroll.followAt = -Infinity; m.list.scroll.waits = false;
   await w.frame();
+  // ((M5) And F2's ripples run out first: the rows they keep back until they pass (list.js hidden) all shown, still.)
+  for (let k = 0; k < 300 && m.flow?.moving?.(m.flow.now); k++) await w.frame(16);
+  m.list.scroll.s = 0; m.list.scroll.followAt = -Infinity; m.list.scroll.waits = false;
+  { const { S } = await import("./harness.mjs"); S.call(w.root, "event", cx => m.list.scrolled(cx)); }
+  await w.frame();
+  assert.ok(!m.list.hidden().set.size, "(the rows the ripples kept back all shown)");
   noErrors(w);
   const G = m.geo, P = m.list.places();
   assert.ok(P.height > G.tree.h + 100, `a list taller than its viewport (${Math.round(P.height)} px in ${Math.round(G.tree.h)})`);

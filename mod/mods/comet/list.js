@@ -20,6 +20,8 @@ import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
+// ((M5) Where a row's guide hangs (FT's GUIDE_IN, in from its left edge, at the text size): F2's ripples run on it.)
+import { GUIDE_IN } from "./tree.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
@@ -36,6 +38,8 @@ export const BUILT_VIEWS = 1;
 // The process strip: one dot per live process, this far apart, under its count (s32 proc_strip_at).
 export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
 
+// ((M5) No rows left out (list.js hidden()).)
+const NO_HIDDEN = Object.freeze({ set: new Set(), sig: "" });
 export class List {
   constructor(m) {
     this.m = m;
@@ -73,17 +77,35 @@ export class List {
   /** The rows' places for the layout now (placeRows), worked out once a layout, geo and open pocket; the scroll kept in
    * the list's height. */
   places() {
-    const L = this.m.L, G = this.geo(), k = `${geoKey(G)}|${this.busyOpen}`;
+    const L = this.m.L, G = this.geo(), H = this.hidden(), k = `${geoKey(G)}|${this.busyOpen}|${H.sig}`;
     if (this.pL !== L || this.pk !== k || !this.P) {
       this.pL = L; this.pk = k;
-      this.P = placeRows(L?.mode === "tree" ? L.rows : [], G, this.busyOpen);
+      const rows = L?.mode === "tree" ? L.rows : [];
+      this.P = placeRows(H.set.size ? rows.filter(r => !H.set.has(r.key)) : rows, G, this.busyOpen);
       this.scroll.fit(this.P.height, G.tree.h, G.text);
       G.scroll = this.scroll.s;
     }
     return this.P;
   }
-  /** monitor.rowBox(key): the row's box on screen (the map area's px), `/` always (pinned), null when scrolled out. */
-  rowBox(key) { const P = this.places(); return rowScreen(key, this.geo(), P, this.pinned(), this.pocketS); }
+  /** ((M5, F2's join) The rows F2's flow says aren't shown yet at its now (flow.waits: new rows on a ripple's way until it
+   * reaches their parents): left out of the places until then. Never `/`, a space's row or a sensitive one. Worked out
+   * once a flow step: {set, sig}. */
+  hidden() {
+    const F = this.m.flow, L = this.m.L;
+    if (!F?.waiting?.size || L?.mode !== "tree") return NO_HIDDEN;
+    if (this.hid && this.hidAt === F.now && this.hidL === L && this.hidN === F.waiting.size) return this.hid;
+    const set = new Set(), pin = this.pinned();
+    for (const [k, t] of F.waiting) { if (!(t > F.now) || k === pin) continue; const r = L.row?.get?.(k); if (r && !r.space && !r.sens && !r.pinned) set.add(k); }
+    this.hidAt = F.now; this.hidL = L; this.hidN = F.waiting.size;
+    return this.hid = set.size ? { set, sig: [...set].sort().join("\n") } : NO_HIDDEN;
+  }
+  /** monitor.rowBox(key): the row's box on screen (the map area's px), `/` always (pinned), null when scrolled out (or not
+   * shown yet: hidden). ((M5, F2's join) Its `guide`: the x its children's guide line hangs at, as treedraw draws it.) */
+  rowBox(key) {
+    const P = this.places(), G = this.geo(), b = rowScreen(key, G, P, this.pinned(), this.pocketS);
+    if (b) b.guide = b.x + GUIDE_IN * G.text / U;
+    return b;
+  }
   /** The row under point P (the map area's px): its key, else null; hit(P): as the free map's canvas.hit, {el: "row:<key>"}. */
   rowAt(p) { return p ? rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS) : null; }
   hit(p) { const k = this.rowAt(p); return k == null ? null : { el: `row:${k}` }; }
