@@ -3342,14 +3342,14 @@ export class Monitor {
     this.lookFit = fitN;
     return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * U, see: this.see.panels }, this.act);
   }
-  // ((R2F-e) History off, tree mode: an ended process stays in the process Inspector only while it keeps its hue (hues.js
-  // frees it KEEP_MS after it ended), so a colour never names two processes at once and none turns gray while listed;
-  // one with no hue (an outsider) the same KEEP_MS. Each row left indented under the ones kept it came from.)
+  // ((R2F-e) History off, tree mode: an ended process stays in the process Inspector only while it keeps its hue: KEEP_MS
+  // after it ended, as hues.js frees it then (the same clock), so a colour never names two processes at once and none
+  // turns gray while listed; one with no hue (an outsider) the same KEEP_MS. Each row left indented under the ones kept
+  // it came from.)
   endedGo(rows) {
     if (this.L?.mode !== "tree" || this.histOn() || !Array.isArray(rows)) return rows;
-    const now = this.now(), by = new Map((this.pic?.procs ?? []).map(p => [p?.id, p])), H = this.hues;
-    const keep = p => { if (p.running) return true; const pr = by.get(p.id);
-      return Boolean(pr) && Number.isFinite(pr.ended) && now - pr.ended < KEEP_MS && (H.of.has(p.id) || !H.last.has(p.id)); };
+    const now = this.now(), by = new Map((this.pic?.procs ?? []).map(p => [p?.id, p]));
+    const keep = p => { if (p.running) return true; const pr = by.get(p.id); return Boolean(pr) && Number.isFinite(pr.ended) && now - pr.ended < KEEP_MS; };
     const stack = [], out = [];
     for (const p of rows) {
       while (stack.length && stack[stack.length - 1].d >= p.depth) stack.pop();

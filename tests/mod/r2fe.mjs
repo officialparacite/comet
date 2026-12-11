@@ -156,9 +156,13 @@ if (on()) {
 // ---- 4. The whole-space button on the tree says what it does there (T2's whole space: every file and folder comet-core
 // ---- lists in the space's folder is a row, touched or not), not the boxes' Dead boxes, ticks and slider. ------------
 if (on()) {
-  const w = await tw({ pics: [FAM], claim: false, whole: false }), m = w.monitor(), RL = m.L.rowlife;
+  // (Row life 15 s, not the default, so the words are seen to read it; an outside file touched 40 s ago.)
+  const P = copy(FAM), rd = P.outside.find(e => e.path === "$TMPDIR/rustdoctest");
+  rd.last = P.at - 40000; rd.who = (rd.who ?? []).map(x => [x[0], x[1], x[2], P.at - 40000]);
+  const w = await tw({ pics: [P], claim: false, whole: false, shared: { "comet.rowlife": 15 } }), m = w.monitor(), RL = m.L.rowlife;
   await w.frame();
-  const own = FAM.files.map(f => f.path);
+  assert.equal(RL, 15, "(Row life 15 s)");
+  const own = P.files.map(f => f.path);
   assert(!m.L.rowOf.has("src/d.rs"), "touched only: the untouched src/d.rs has no row");
   await hoverPart(w, "top-whole");
   const off = hintNow(w);
