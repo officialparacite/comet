@@ -937,7 +937,9 @@ export class Monitor {
   // In take(): the shown space's picture PIC (raw) kept as rawPic and given to onPicture (H2's history: once a picture),
   // then merged with the added spaces' newest pictures (join.js joinPics): what's laid out and drawn.
   joinPic(pic) {
-    if (pic !== this.rawPic) { this.rawPic = pic; if (this.space) this.onPicture?.(this.space.id, pic); }
+    // (Once a picture: the same one answered again, as after a wait that ran out, isn't given again.)
+    const got = `${this.space?.id}/${pic?.seq}/${runOf(pic)}`;
+    if (pic !== this.rawPic) { this.rawPic = pic; if (this.space && got !== this.rawGot) { this.rawGot = got; this.onPicture?.(this.space.id, pic); } }
     const ids = this.joinedNow();
     if (!ids.length || isMac(this.space?.id)) return pic;
     const added = ids.map(id => { const s = this.nav.spaceOf(id); return { id, name: s?.name ?? id, folder: s?.folder ?? null, pic: this.bg?.get(id)?.pic ?? null }; });
@@ -1057,13 +1059,14 @@ export class Monitor {
       if (flash[k]) continue;
       if (at - lit[k] < FLASH_MS) flash[k] = "fading"; else delete lit[k];
     }
-    if (rose) cx?.timer?.after(CHIP_FRAME_MS, () => { if (!this.closed) this.top?.set_props({ key: this.pk }); });
+    if (rose) cx?.timer?.after(CHIP_FRAME_MS, () => { if (!this.closed) { this.top?.set_props({ key: this.pk }); this.chipsDrawn?.(); } });
     this.chipFlash = flash;
     const tier = this.geo?.tier;
     return { counts: n, flash, round2: this.treeOn(), chips: !tier || tier === "wide" };
   }
   // ((C2) For L2: the chips stacked in the files strip, as the bar has them (drawn there below wide).)
-  stripChips(o = {}) { return chipsStack(this.chipsWas ?? chipCounts(this.counts(), this.pic?.unseen ?? 0), this.chipLit ?? {}, Date.now(), null, { act: this.act, ...o }); }
+  // (Drawn with the bar's flashes, chipFlash; L2 may define chipsDrawn() to draw its strip again with the bar.)
+  stripChips(o = {}) { return chipsStack(this.chipsWas ?? chipCounts(this.counts(), this.pic?.unseen ?? 0), this.chipFlash ?? {}, { act: this.act, ...o }); }
   // Whether pointer event E (the root's window observer: E.local_position in the root's px) is over the process Inspector.
   // ((C2, the owner's bug: no hint over Whole Mac's process Inspector) E.local_position is in Herdr's px, which the window's
   // zoom scales (canvas.js local()): taken back to comet's own px first; the Inspector's box is where it's drawn (dropBox).)

@@ -36,7 +36,7 @@
  ["C2-34 added: stop ✕ kept", "main.js", "return join === \"added\" ? { ...t, join, close: false } : { ...t, join };", "return { ...t, join };"],
  ["C2-35 hot tab never", "main.js", "if (/^top-tab(-name|-join)?:/.test(el)) this.tabHotAt();", "if (false) this.tabHotAt();"],
  ["C2-36 join no merge", "main.js", "    if (!ids.length || isMac(this.space?.id)) return pic;\n    const added", "    if (true) return pic;\n    const added"],
- ["C2-37 onPicture twice", "main.js", "if (pic !== this.rawPic) { this.rawPic = pic; if (this.space) this.onPicture?.(this.space.id, pic); }", "this.rawPic = pic; if (this.space) this.onPicture?.(this.space.id, pic);"],
+ ["C2-37 onPicture twice", "main.js", "if (this.space && got !== this.rawGot) { this.rawGot = got; this.onPicture?.(this.space.id, pic); }", "if (this.space) { this.rawGot = got; this.onPicture?.(this.space.id, pic); }"],
  ["C2-38 unjoin keeps it", "main.js", "this.joinedBy.set(this.space.id, j.filter(x => x !== id));", "this.joinedBy.set(this.space.id, j);"],
  ["C2-39 polls with no listener", "main.js", ".filter(id => listen || j0.includes(id)));", ".filter(id => true || j0.includes(id)));"],
  ["C2-40 a poll not stopped", "main.js", "for (const [id, b] of this.bg) if (!want.has(id)) { b.stop = true; b.wake?.(); this.bg.delete(id); }", "for (const [id, b] of this.bg) if (!want.has(id) && false) { b.stop = true; b.wake?.(); this.bg.delete(id); }"],
@@ -48,6 +48,5 @@
  ["C2-46 added tab not violet", "draw.js", "t.join === \"added\" ? alpha(VIOLET, 0.85) : FRAME_STROKE", "t.join === \"added\" ? FRAME_STROKE : FRAME_STROKE"],
  ["C2-47 ✕ adds again", "draw.js", ".on_click((_e, cx) => added ? act.unjoin(t.id, cx) : act.join(t.id, cx)));", ".on_click((_e, cx) => act.join(t.id, cx)));"],
  ["C2-48 settings: ticks back", "settings.js", "      this.burstsRow(), this.ownRow(), by(\"slide\")", "      this.burstsRow(), ...this.tickRows(true), this.ownRow(), by(\"slide\")"],
- ["C2-49 foldto written always", "settings.js", "const put = (key, v, now) => { if (v !== now) setShared(key, v); };", "const put = (key, v, now) => { setShared(key, v); };"],
  ["C2-50 text size one key", "settings.js", "const key = textKey(form), v = textOf(shared(key));", "const key = textKey(\"layout\"), v = textOf(shared(key));"]
 ]

@@ -44,6 +44,7 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   assert.deepEqual([C.stepOf(C.ROWLIFE_STEPS, 10, 1), C.stepOf(C.ROWLIFE_STEPS, 10, -1), C.stepOf(C.ROWLIFE_STEPS, 3, -1), C.stepOf(C.ROWLIFE_STEPS, 300, 1), C.stepOf(C.ROWLIFE_STEPS, 12, 1)],
     [15, 5, 3, 300, 15], "the stepper's steps, held at the ends; between steps, the next one on that side");
   assert.deepEqual([C.textKey("pane"), C.textKey("layout")], ["comet.text.pane", "comet.text.layout"], "text size per form");
+  assert.deepEqual([0, 999, 1000, 1500, 1999, 9999, 15400, 999999, 1200000].map(C.compactNum), ["0", "999", "1k", "1.5k", "1.9k", "9.9k", "15k", "999k", "1.2M"], "compact counts for the strip (never rounded up)");
   // The spelling of a place in the shown space's picture.
   const H = "/Users/o", TMP = "/private/var/folders/xy/T";
   assert.deepEqual([J.spell("/w/a/src/x.rs", "/w/a", H, TMP), J.spell("/w/a", "/w/a", H, TMP), J.spell("/Users/o/b/y.c", "/w/a", H, TMP), J.spell("/Users/o", "/w/a", H, TMP),
@@ -104,9 +105,9 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   const p2 = lastPic(); p2.seq = m.pic.seq + 1; p2.at = m.now();
   p2.files.push({ path: "c2-added.txt", did: "read", last: p2.at, score: 1, who: [[p2.procs.find(p => p.running)?.id ?? p2.procs[0].id, "read", 1, p2.at]] });
   w.core.push(p2);
-  for (let i = 0; i < 8 && m.pic?.seq !== p2.seq; i++) await w.frame(60);
+  for (let i = 0; i < 40 && m.pic?.seq !== p2.seq; i++) await w.frame(2);
   assert(m.pic.seq === p2.seq && m.chipsWas.read === n.read + 1, `one more read counted (${m.chipsWas.read})`);
-  assert(m.chipFlash.read === "lit" || m.chipLit?.read, "the read chip lit by the rise");
+  assert(m.chipFlash.read === "lit" && opv(flash("read"), "opacity") === 1, `the read chip lit at once by the rise (${opv(flash("read"), "opacity")})`);
   await w.frame(40);
   const tr = op => op?.[2] ?? null, fo = w.byId("flash:top-kind:read").ops.find(o => o[0] === "transition");
   assert(opv(flash("read"), "opacity") === 0 && fo && (tr(fo)?.duration ?? fo[2]?.duration) === C.FLASH_MS, `a frame on: fading out over half a second (${JSON.stringify(fo)})`);
@@ -140,7 +141,11 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   const ids = t.all.map(x => S.idOf(x)).filter(x => /^strip-kind:[a-z]+$/.test(x ?? ""));
   assert.deepEqual(ids, ["strip-kind:read", "strip-kind:write", "strip-kind:new", "strip-kind:gone", "strip-kind:alert"], `the strip's chips (${ids})`);
   const r = t.all.find(x => S.idOf(x) === "strip-kind:read");
-  assert(opv(r, "w") === C.STACK_W && opv(r, "h") === C.STACK_H && opv(r, "border_color").startsWith(C.KIND_COLOR.read), "34 x 24, sky");
+  assert(opv(r, "w") === 34 * LK.U && opv(r, "h") === 24 * LK.U && opv(r, "border_color").startsWith(C.KIND_COLOR.read), "34 x 24, sky");
+  m.chipsWas = { ...m.chipsWas, read: 1534 };
+  const big = [], walk2 = x => { if (!x || typeof x === "string") return; big.push(x); for (const k of x.kids ?? []) walk2(k); };
+  walk2(m.stripChips());
+  assert(text(big.find(x => S.idOf(x) === "strip-kind:read")).includes("1.5k"), "a big count compact in the strip (1.5k)");
   noErrors(w);
   // A pane at 760 px (its tabs shown): the whole-space button and the magnifier give way before the chips.
   const p = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, props: { space: RIFT, dock: "tok1" }, size: [760, 700], claim: false,
@@ -222,7 +227,9 @@ async function settingsWin(w, overlay = "ov1") {
   const el = m.rowLifeEl(), all = [], walk = x => { if (!x || typeof x === "string") return; all.push(x); for (const k of x.kids ?? []) walk(k); };
   walk(el);
   const val = all.find(x => S.idOf(x) === "rowlife-value");
-  assert(val && text(val) === "Row life 10 s", `its words (${text(val)})`);
+  assert(val && text(val) === "10 s", `its value (${text(val)})`);
+  const icon = all.find(x => S.idOf(x) === "rowlife-icon");
+  assert(icon && JSON.stringify(icon.ops).includes(LK.ICON.hourglass), "an hourglass before it (its words on the hint line)");
   const less = all.find(x => S.idOf(x) === "rowlife-less"), more = all.find(x => S.idOf(x) === "rowlife-more");
   assert(less?.handlers.on_click && more?.handlers.on_click, "‹ and › clickable");
   await call(w, cx => more.handlers.on_click.fn({ click_count: 1, modifiers: {} }, cx));
@@ -235,7 +242,7 @@ async function settingsWin(w, overlay = "ov1") {
   w.h.shared.set("comet.rowlife", 3);
   assert(m.rowLifeHint("less").text.includes("the shortest") && !m.rowLifeHint("less").click && m.rowLifeHint("more").click === "longer", "its words: the shortest, longer");
   noErrors(w);
-  pass("(C2) the Row life stepper: \"Row life 10 s\" with ‹ ›, each a step of comet.rowlife (3 s to 5 min), held at the ends with no write, its words on the hint line");
+  pass("(C2) the Row life control: an hourglass and ‹ 10 s ›, each a step of comet.rowlife (3 s to 5 min), held at the ends with no write, its words on the hint line");
 }
 
 // ---- several spaces in one view: a tab's + (shown while the pointer is on the tab) adds that space's processes, its
@@ -292,6 +299,25 @@ async function settingsWin(w, overlay = "ov1") {
   w.core.pushTo("sp2", picB(3));
   for (let i = 0; i < 6 && !got.includes("sp2:3"); i++) await w.frame(60);
   assert.equal(got.filter(x => x === "sp2:3").length, 1, "each picture once");
+  // The same picture answered again (the 20 s wait ran out): not given again.
+  w.core.timeout();
+  await w.frame(60); await w.frame(60);
+  assert.equal(got.filter(x => x === "sp2:3").length, 1, "the same picture answered again (a wait ran out): not given again");
+  // beta added while onPicture listens: its newer picture merged in, the shown space's picture not given again for it.
+  await w.click("top-tab-join:sp2");
+  w.core.pushTo("sp2", picB(4));
+  for (let i = 0; i < 6 && m.pic?.space?.joined?.[0]?.seq !== 4; i++) await w.frame(60);
+  assert.equal(m.pic.space.joined[0].seq, 4, "beta's picture merged in");
+  assert.equal(got.filter(x => x === `${RIFT}:${shownNext.seq}`).length, 1, `the shown space's picture still given once, merged again or not (${got})`);
+  // Another tab shown: its own view's set (nothing added there); back on rift, beta's added only while comet still records
+  // it (a tab gone leaves the view: the layout's mark moving closes the space it leaves, FTop's rule).
+  await w.click("top-tab-name:sp2");
+  for (let i = 0; i < 6 && m.space?.id !== "sp2"; i++) await w.frame(60);
+  assert(m.space?.id === "sp2" && m.joinedNow().length === 0 && !w.byId("top-tab-join:sp2"), `beta shown: nothing added there (${m.space?.id}, ${m.joinedNow()})`);
+  await call(w, cx => m.nav.markSpace(RIFT, "rift", cx));
+  for (let i = 0; i < 6 && m.space?.id !== RIFT; i++) await w.frame(60);
+  const still = m.tabsNow().some(t => t.id === "sp2");
+  assert(m.space?.id === RIFT && (still ? m.joinedNow()[0] === "sp2" : m.joinedNow().length === 0), `back on rift: beta added while it's a tab, out once it isn't (${still}, ${m.joinedNow()})`);
   noErrors(w);
   pass("(C2) several spaces in one view: a tab's + (its room kept, shown with the pointer on the tab) adds that space: its picture asked in the background and merged into the view's (both folders, each process with its space, its files at their real places), the tab violet with a ✕ (its stop ✕ hidden), a newer picture merged in, the ✕ takes it out (its processes gone, its poll ended); with onPicture listening every tab's space is polled, each picture given once, the shown one's too");
 }

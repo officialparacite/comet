@@ -38,6 +38,11 @@ export const chipLook = (k, n) => n > 0 ? { color: KIND_COLOR[k], border: alpha(
   : { color: alpha(GRAY, 0.75), border: FRAME_STROKE, fill: alpha(RAISED, 0.5), bold: false };
 // A top-bar chip's width with count N (pane: a pane's smaller bar).
 export const kindChipW = (n, pane) => (pane ? 6 : 9) * U + (pane ? 12 : 15) * U + 4 * U + textW(num(n), pane ? 11 * U : 12 * U) + (pane ? 6 : 9) * U;
+// (The lead, Dec 11: big counts in a 44 px strip read compact.) N as "1.5k", "15k", "1.2M" from a thousand on.
+export const compactNum = n => { const v = Math.round(Number(n) || 0), a = Math.abs(v);
+  if (a < 1000) return String(v);
+  const [d, u] = a < 1e6 ? [1e3, "k"] : [1e6, "M"], x = v / d;
+  return `${Math.abs(x) < 10 ? (Math.floor(x * 10) / 10).toString() : Math.floor(x).toString()}${u}`; };
 // A chip: KIND with count N, H tall, W wide; FLASH: lit (the rise's first draw: full, at once) or fading (the next draw:
 // down to nothing over FLASH_MS), or null; its flash layer is a div of its own with a stable id (an opacity transition
 // glides there), over the chip, taking no pointer. O: { id, pane, picked, on, act } (act.chip, act.hover, act.press).
@@ -47,7 +52,7 @@ export function kindChip(k, n, w, h, flash, o = {}) {
   let el = h_flex().id(id).relative().flex_none().h(h).w(w).rounded(h / 2).items_center().justify_center().gap(4 * U)
     .bg(o.picked ? alpha(c, 0.16) : L.fill).border(1).border_color(o.picked ? alpha(c, 0.9) : L.border)
     .child(svg(CHIP_ICON[k]).flex_none().size(icon).text_color(dim ? alpha(L.color, 0.5) : L.color))
-    .child(div().flex_none().text_size(pane ? 11 * U : 12 * U).font_weight(L.bold ? 700 : 500).whitespace_nowrap().text_color(dim ? alpha(L.color, 0.5) : L.color).child(num(n)))
+    .child(div().flex_none().text_size(pane ? 11 * U : 12 * U).font_weight(L.bold ? 700 : 500).whitespace_nowrap().text_color(dim ? alpha(L.color, 0.5) : L.color).child(o.compact ? compactNum(n) : num(n)))
     .child(div().id(`flash:${id}`).absolute().left(0).top(0).size_full().rounded(h / 2).bg(alpha(c, FLASH_FILL)).border(2 * U).border_color(c)
       .opacity(flash === "lit" ? 1 : 0).transition("opacity", { duration: flash === "fading" ? FLASH_MS : 0, easing: "ease-out" }));
   if (o.act) el = el.cursor_pointer().hover(st => st.border_color(MUTED))
@@ -56,14 +61,13 @@ export function kindChip(k, n, w, h, flash, o = {}) {
     .on_click((e, cx) => k === "alert" ? o.act.alerts(cx) : o.act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx));
   return el;
 }
-// The flash state a chip draws: "lit" in the draw its rise came with, "fading" after it (until FLASH_MS), else null.
-export const flashState = (flashes, k, at, drawnLit) => !Number.isFinite(flashes?.[k]) || at - flashes[k] >= FLASH_MS ? null : drawnLit?.has(k) ? "fading" : "lit";
 // (For L2) The chips stacked in the files strip (any-screen video 32: 34 x 24 each, 32 px apart, the count beside its
-// icon), COUNTS the chips' counts (chipCounts), FLASHES and DRAWN as kindChip's; O as kindChip's (its ids `strip-kind:K`).
+// icon, big counts compact), COUNTS the chips' counts (chipCounts), FLASH what the bar draws (kind -> "lit" | "fading");
+// O as kindChip's (its ids `strip-kind:K`).
 export const STACK_W = 34 * U, STACK_H = 24 * U, STACK_STEP = 32 * U;
-export function chipsStack(counts, flashes = {}, at = Date.now(), drawnLit = null, o = {}) {
+export function chipsStack(counts, flash = {}, o = {}) {
   return v_flex().id("strip-kinds").flex_none().w(STACK_W).gap(STACK_STEP - STACK_H).items_center()
-    .children(CHIP_KINDS.map(k => kindChip(k, counts?.[k] ?? 0, STACK_W, STACK_H, flashState(flashes, k, at, drawnLit), { ...o, id: `strip-kind:${k}`, pane: true })));
+    .children(CHIP_KINDS.map(k => kindChip(k, counts?.[k] ?? 0, STACK_W, STACK_H, flash?.[k] ?? null, { ...o, id: `strip-kind:${k}`, pane: true, compact: true })));
 }
 
 // ---------------------------------------------------------------- the round 2 settings (contract round 2, pass-round2)
@@ -98,12 +102,12 @@ export function stepOf(steps, v, d) {
 }
 
 // ---------------------------------------------------------------- the Row life stepper (the tree viewport's bottom left)
-// "‹ Row life 10 s ›" (video 27's controls(): 210 x 36 at 1920 px, chevrons at its ends): a click on ‹ or › steps
-// shared comet.rowlife (ROWLIFE_STEPS, held at the ends); its words on the hint line. L2 places it (with H2's 🧹 beside
-// it); O: { act (act.rowLife(d, cx), act.hover, act.press), see (Panels see-through), pane }.
-export const LIFE_STEP_W = 168 * U, LIFE_STEP_H = 29 * U;
+// (The lead, Dec 11: an hourglass icon with its value, its words in the hint bar; video 23's) an hourglass, then
+// "‹ 10 s ›": a click on ‹ or › steps shared comet.rowlife (ROWLIFE_STEPS, held at the ends). L2 places it (with H2's
+// 🧹 beside it); O: { act (act.rowLife(d, cx), act.hover, act.press), see (Panels see-through), pane }.
+export const LIFE_STEP_W = 128 * U, LIFE_STEP_H = 29 * U;
 export function rowLifeStepper(v, o = {}) {
-  const s = rowLifeOf(v), i = ROWLIFE_STEPS.indexOf(s), act = o.act, h = o.pane ? 24 * U : LIFE_STEP_H, w = o.pane ? 140 * U : LIFE_STEP_W;
+  const s = rowLifeOf(v), i = ROWLIFE_STEPS.indexOf(s), act = o.act, h = o.pane ? 24 * U : LIFE_STEP_H, w = o.pane ? 112 * U : LIFE_STEP_W;
   const end = (id, d, can) => {
     let b = h_flex().id(id).flex_none().w(h).h_full().items_center().justify_center().rounded(6 * U)
       .child(svg(d < 0 ? ICON.left : ICON.chevron).size(10 * U).text_color(can ? MUTED : alpha(DIM, 0.4)));
@@ -112,9 +116,10 @@ export function rowLifeStepper(v, o = {}) {
       .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.rowLife(d, cx));
     return b;
   };
-  let el = h_flex().id("rowlife").flex_none().w(w).h(h).rounded(8 * U).items_center().bg(see(CARD_BG, o.see ?? 0)).border(1).border_color(FRAME_STROKE)
+  let el = h_flex().id("rowlife").flex_none().w(w).h(h).rounded(8 * U).items_center().pl(8 * U).bg(see(CARD_BG, o.see ?? 0)).border(1).border_color(FRAME_STROKE)
+    .child(svg(ICON.hourglass).id("rowlife-icon").flex_none().size((o.pane ? 12 : 14) * U).text_color(MUTED))
     .child(end("rowlife-less", -1, i > 0))
-    .child(div().id("rowlife-value").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size((o.pane ? 11 : 12) * U).text_color(MUTED).flex().justify_center().child(`Row life ${lifeWords(s)}`))
+    .child(div().id("rowlife-value").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size((o.pane ? 11 : 12) * U).text_color(MUTED).flex().justify_center().child(lifeWords(s)))
     .child(end("rowlife-more", 1, i < ROWLIFE_STEPS.length - 1));
   if (act) el = el.on_hover((on, cx) => act.hover({ id: "rowlife", kind: "rowlife", part: "value" }, 1, on, cx));
   return el;
