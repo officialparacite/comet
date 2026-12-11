@@ -52,6 +52,8 @@ const emptySpot = m => { const G = m.geo, T = G.tree;
   for (let y = T.y + T.h - 8; y > T.y; y -= 6) { const p = { x: T.x + T.w / 2, y }; if (!m.list.rowAt(p) && !m.list.covered(p)) return p; }
   throw new Error("no empty spot on the list"); };
 const hintNow = w => text(w.byId("comet-hint"));
+// Every part with a hover light or a hover handler has an id (Herdr redraws a hover at once only there): verify.mjs's.
+function plainHovers(t) { return t.all.filter(n => (n.ops.some(o => o[0] === "hover") || n.handlers.on_hover) && !S.idOf(n)).map(n => n.kind); }
 // A check of kept behaviour that fails on merge-r2 for a bug the move found and this part doesn't fix (b2y-notes.md
 // "Found"): said, never silently skipped; B2_KNOWN=run runs it.
 const known = what => { if (process.env.B2_KNOWN === "run") return true; console.log(`KNOWN (a B2-Y finding, not fixed here): ${what}`); return false; };
@@ -3223,4 +3225,182 @@ if (on()) {
   assert(m.sel === null && rows().length === D.procs.length, "a click on the list's empty space: back to the list");
   noErrors(w);
   pass("(verify #81, on the tree) the process Inspector's list as a family tree: each process under the nearest one it came from (kiro, cargo, rustc indented), running first, then by start; a row's name in its hue and its count, time (an ended one's run) and file; a click picks it, the list's empty space goes back to the list");
+}
+
+// ---- 38. (verify #83, on the tree: the comets shown are the visible set's, not circles) (moved from verify #83, L6863-6941) ----
+const run83 = on();
+// ---- (A2b) tracking, the monitor's side (contract.md, Dec 10 ~05:45): shared comet.track {space, terminal, label, at}:
+// ---- only that terminal's family (where they came from dim), a top-bar chip with a ✕ that keeps the mark; a mark moved
+// ---- to another space, or cleared, clears it ----
+if (run83) {
+  const api = riftSpace({ id: "sp2", name: "api", folder: "/Users/owner/api" });
+  const w = await tw({ spaces: [{ ...riftSpace(), active: true }, { ...api, active: false }], pics: [FAM], claim: false });
+  await w.frame();
+  const m = w.monitor(), byId = new Map(FAM.procs.map(p => [p.id, p]));
+  // (Round 2: the comets shown are the visible set's: the process Inspector lists them, the flow draws their cables.)
+  const lit = () => [...(m.filters.last?.procs ?? [])].sort(), every = lit();
+  const alerted = new Set((FAM.alerts ?? []).map(a => a.proc));
+  assert(!w.byId("top-track"), "nothing tracked: no chip");
+  S.setShared("comet.track", { space: RIFT, terminal: "t2", label: "&2 nvim", at: 5 });
+  await w.frame(); await w.frame(10);
+  const t2 = lit();
+  assert(t2.length >= 1 && t2.every(id => byId.get(id).terminal === "t2" || alerted.has(id)) && t2.some(id => byId.get(id).name === "nvim"), `only t2's comets (and an alert's): ${t2.map(id => byId.get(id).name)}`);
+  assert(every.some(id => !t2.includes(id) && byId.get(id).name === "claude"), "claude's, in another terminal, gone");
+  const V = m.filters.last;
+  assert(V && [...V.procs].every(id => byId.get(id).terminal === "t2" || alerted.has(id)), "the visible set: that terminal's processes");
+  assert(V.lit instanceof Set, "tracking narrows what's lit");
+  // Its boxes lit: only what they (and an alert's process) touched.
+  for (const path of V.lit) {
+    const e = [...FAM.files, ...FAM.outside].find(f => f.path === path);
+    assert((e?.who ?? []).some(x => V.procs.has(x[0])) || (FAM.alerts ?? []).some(a => a.path === path), `${path}: touched by a tracked comet`);
+  }
+  // The chip: "tracking &2 nvim" right of the mark chip, with its ✕.
+  const ids = w.ids(x => x.startsWith("top-"));
+  assert.deepEqual(ids.slice(0, 3), ["top-chip", "top-track", "top-track-x"], `the chip beside the mark's (${ids.slice(0, 4)})`);
+  assert(text(w.byId("top-track")).startsWith("tracking &2 nvim"), text(w.byId("top-track")));
+  await w.hover("top-track");
+  assert(text(w.byId("hint-text")).startsWith("Tracking &2 nvim: comet shows only what runs in that terminal"), text(w.byId("hint-text")));
+  await w.hover("top-track", false);
+  await w.hover("top-track-x");
+  assert(text(w.byId("comet-hint")).includes("Stop tracking &2 nvim") && text(w.byId("comet-hint")).includes("stop"), text(w.byId("comet-hint")));
+  await w.hover("top-track-x", false);
+  // A pane's narrow bar keeps it (as the mark chip): its room comes first.
+  // The ✕: comet.track cleared, the mark kept, every comet back.
+  await w.click("top-track-x");
+  await w.frame(10);
+  assert.equal(w.h.shared.get("comet.track"), null, "the ✕ clears comet.track");
+  assert.equal(w.h.shared.get("comet.mark")?.space, RIFT, "the mark stays");
+  assert.deepEqual(lit(), every, "every comet back");
+  assert(!w.byId("top-track") && text(w.byId("hint-text")).startsWith("Stopped tracking &2 nvim"), "the chip gone, and said");
+  // Another space's terminal: not this copy's (no chip, every comet).
+  S.setShared("comet.track", { space: "sp2", terminal: "t2", label: "&2 api", at: 6 });
+  await w.frame(); await w.frame(10);
+  assert(!w.byId("top-track") && lit().length === every.length, "a track for another space: nothing here");
+  // The mark moved to another space: comet.track cleared (unless it names that space); cleared: cleared too.
+  S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro", at: 7 });
+  await w.frame(); await w.frame(10);
+  assert(w.byId("top-track"), "tracked again");
+  S.setShared("comet.mark", { space: "sp2", at: 8 });
+  await w.frame(); await w.frame(10);
+  assert.equal(w.h.shared.get("comet.track"), null, "the mark moved to api: what was tracked in rift goes");
+  S.setShared("comet.track", { space: "sp2", terminal: "t9", label: "&9 make", at: 9 });
+  S.setShared("comet.mark", { space: RIFT, at: 10 });
+  await w.frame(); await w.frame(10);
+  assert.equal(w.h.shared.get("comet.track"), null, "and back");
+  S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro", at: 11 });
+  await w.frame();
+  S.setShared("comet.mark", null);
+  await w.frame(); await w.frame(10);
+  assert.equal(w.h.shared.get("comet.track"), null, "the mark cleared: cleared");
+  noErrors(w);
+  // view.js: the ones they came from in other terminals, dim; a track and a search together; the shape RAM writes.
+  const VS = w.mod.view.visibleSet, nvim = FAM.procs.find(p => p.name === "nvim"), kiro = FAM.procs.find(p => p.name === "kiro" && p.parent);
+  const moved = { ...FAM, procs: FAM.procs.map(p => p.id === nvim.id ? { ...p, parent: kiro.id } : p), alerts: [], unseen: 0 };
+  const T = VS(moved, { whole: true, track: "t2" });
+  assert(T.procs.has(nvim.id) && T.dim.has(kiro.id) && !T.procs.has(kiro.id), "a tracked comet started from another terminal: where it came from dim");
+  const both = VS(moved, { whole: true, track: "t1", find: "rustc" });
+  assert([...both.procs].every(id => byId.get(id).name === "rustc"), "a search within it");
+  const none = VS(moved, { whole: true });
+  assert(!none || (moved.procs.every(p => none.procs.has(p.id)) && none.lit === null), "nothing tracked: every process, nothing unlit");
+  const NV = w.mod.nav;
+  assert.deepEqual([NV.trackOf({ space: "s0", terminal: "t2", label: "&2 Claude", at: 5 }), NV.trackOf({ space: "s0", terminal: "" }), NV.trackOf({ space: "s0", terminal: "t2" }), NV.trackOf(null), NV.trackOf({ terminal: "t2" })],
+    [{ space: "s0", terminal: "t2", label: "&2 Claude", at: 5 }, null, { space: "s0", terminal: "t2", label: "t2", at: 0 }, null, null], "comet.track read as RAM writes it (round 18's trackOf)");
+  pass("(verify #83, on the tree) (A2b) tracking (comet.track): only that terminal's comets (an alert's too), its boxes lit only where they touched; where they came from in another terminal dim; a chip 'tracking &2 nvim' beside the mark chip with its words, its ✕ clears comet.track and keeps the mark, said; a track for another space does nothing here; the mark moved to another space, or cleared, clears it; read as RAM writes it");
+}
+
+// ---- 39. (verify #123, on the tree; its lines from the rows to the heads went with round 2b) (moved from verify #123, L10359-10457) ----
+const run123 = on();
+// ---- (U2) every comet in a list that scrolls (the owner, Dec 10 2026: "The comets panel is not showing all processes in
+// ---- a scrollable windows instead says 10+ more. why?"): the space's comet list holds every comet in a part that scrolls
+// ---- by itself (the wheel or the trackpad over it), only the rows near the view built; the lines from the rows in view;
+// ---- the scroll kept while the list changes (the top row stays put), back at the top for another space ----
+if (run123) {
+  const B = big({ circles: 300 }), ONE = riftSpace({ id: B.space.id, name: "space", folder: B.space.folder }), TWO = riftSpace({ id: "spO", name: "other", active: false, folder: "/Users/owner/other" });
+  const w = await tw({ spaces: [ONE, TWO], pics: [B], claim: false });
+  // (Each space's own picture: the answer to next --space X names X.)
+  const answer = w.core.answer.bind(w.core);
+  w.core.answer = (args, o, r) => {
+    const v0 = answer(args, o, r);
+    if (args[0] !== "next") return v0;
+    const id = args[2], sp = w.h.spaces.find(x => x.id === id);
+    return Promise.resolve(v0).then(v => {
+      if (!v?.stdout) return v;
+      const j = JSON.parse(v.stdout);
+      if (j.kind !== "picture") return v;
+      j.space = { ...j.space, id, name: sp?.name ?? id, folder: sp?.folder ?? "" };
+      return { ...v, stdout: JSON.stringify(j) + "\n" };
+    });
+  };
+  await w.frame();
+  // ((FP1) The lines' layer over the map: its top at 0.)
+  const m = w.monitor(), Dr = w.mod.draw, STEP = Dr.LIST_STEP, oy = 0;
+  const built = () => w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10));
+  const inView = () => m.D.procs.map((p, i) => [p, i]).filter(([, i]) => Dr.listSeen(i, m.D.list));
+  const wheel = async dy => { w.fire(w.byId("insp-list"), "on_scroll_wheel", { delta: { x: 0, y: dy }, touch_phase: "moved", modifiers: {} }); return w.frame(20); };
+  assert.equal(m.D.procs.length, 300, "300 comets listed");
+  assert(!text(w.byId("insp-scroll")).includes("more"), "no \"+N more\"");
+  assert(!has(w.byId("insp-scroll"), "overflow_y_scroll") && has(w.byId("insp-list"), "overflow_hidden"), "the list scrolls by itself, the rest stays put");
+  const most = Math.ceil(m.D.list.h / STEP) + 2 * Dr.LIST_SPARE + 1;
+  assert(built().length <= most && built().length >= Math.floor(m.D.list.h / STEP), `about a screen of rows built (${built().length}, at most ${most})`);
+  // Its words on the hint line.
+  await w.hover("insp-list");
+  assert(text(w.byId("hint-text")).includes("Comets: every comet in this space (300) \u00b7 Scroll: more"), `the list's words (${text(w.byId("hint-text"))})`);
+  await w.hover("insp-list", false);
+  // The wheel down over it: the list scrolls (Herdr's px), the map stays.
+  const met = new Set(built());
+  await wheel(-300);
+  assert(near(m.D.list.top, 300, 1e-9), `the wheel down: 300 px down the list (${m.D.list.top})`);
+  // Every comet reachable by scrolling: each one built at some scroll, the last in view at the end.
+  for (const id of built()) met.add(id);
+  for (let k = 0; k < 60 && m.D.list.top < Dr.listTopMost(300, m.D.list.h); k++) { await wheel(-400); for (const id of built()) met.add(id); assert(built().length <= most, `never more than a screen built (${built().length})`); }
+  assert(met.size === 300 && inView().some(([, i]) => i === 299), `every comet reached by scrolling (${met.size}), the last in view at the end`);
+  await wheel(-400);
+  assert(near(m.D.list.top, Dr.listTopMost(300, m.D.list.h), 1e-9), "no further than the end");
+  // ((Round 2b) The lines from the rows to the heads went with the free map.)
+  await wheel(4000 * 3);
+  await wheel(-1234);
+  const W = m.D.list;
+  for (const id of built()) { const i = m.D.procs.findIndex(p => p.id === id); assert(near(opv(w.byId(`insp-proc:${id}`), "top"), i * STEP - W.top, 1e-9), `row ${i} where the scroll puts it`); }
+  // A burst of wheel steps in one frame: drawn at most twice (at once, then once that frame ends).
+  let lists = 0;
+  const ip = m.insp, ipp = ip.set_props.bind(ip);
+  ip.set_props = (...a) => { lists++; return ipp(...a); };
+  for (let k = 0; k < 10; k++) w.fire(w.byId("insp-list"), "on_scroll_wheel", { delta: { x: 0, y: -10 }, touch_phase: "moved", modifiers: {} });
+  await w.frame(20);
+  ip.set_props = ipp;
+  assert(lists >= 1 && lists <= 2 && near(m.D.list.top, W.top + 100, 1e-9), `ten steps in a frame drawn ${lists} times, the scroll all of them`);
+  await wheel(100);
+  // A row in view under the pointer: its words, its line the bright one; scrolled far away, its hover ends.
+  const [hp] = inView()[2];
+  await w.hover(`insp-proc:${hp.id}`);
+  assert(m.listHot() === String(hp.id), "a row in view: its comet lit");
+  await wheel(-2000);
+  assert(!built().includes(hp.id) && m.listHot() === null, "scrolled away: the row's hover ends with it");
+  // A comet coming in above: the rows in view stay where they are (the top row kept).
+  await wheel(2000);
+  const top0 = m.D.list.top, ids0 = inView().map(([p]) => p.id), first = B.procs[1];
+  const B2 = JSON.parse(JSON.stringify(B));
+  B2.seq += 1; B2.at += 1000;
+  B2.procs.unshift({ ...JSON.parse(JSON.stringify(first)), id: `9999@${B.at - 30000}`, pid: 9999, started: B.at - 30000, running: true, ended: null });
+  w.core.push(B2);
+  await w.frame(); await w.frame(20);
+  assert.equal(m.D.procs.length, 301, "the new comet listed");
+  assert(m.D.procs[0].id === `9999@${B.at - 30000}` && near(m.D.list.top, top0 + STEP, 1e-9) && JSON.stringify(inView().map(([p]) => p.id)) === JSON.stringify(ids0), `a comet coming in above: the rows in view kept (${top0} -> ${m.D.list.top})`);
+  // At the very top the list stays at the top: the new one shows.
+  await wheel(100000);
+  const B3 = JSON.parse(JSON.stringify(B2));
+  B3.seq += 1; B3.at += 1000;
+  B3.procs.unshift({ ...JSON.parse(JSON.stringify(first)), id: `9998@${B.at - 40000}`, pid: 9998, started: B.at - 40000, running: true, ended: null });
+  w.core.push(B3);
+  await w.frame(); await w.frame(20);
+  assert(m.D.list.top === 0 && built()[0] === `9998@${B.at - 40000}`, "at the top: the new comet shows at the top");
+  // Another space: its list from the top.
+  await wheel(-900);
+  assert(m.D.list.top > 0, "scrolled");
+  S.setShared("comet.mark", { space: TWO.id, at: 7 });
+  for (let k = 0; k < 4; k++) await w.frame(20);
+  assert(m.space.id === TWO.id && m.D?.kind === "space" && m.D.list.top === 0, `another space: its list from the top (${m.space?.id}, ${m.D?.list?.top})`);
+  noErrors(w);
+  assert.deepEqual(plainHovers(w.tree()), [], "every hovered part has an id");
+  pass("(verify #123, on the tree) (U2) every comet in a list that scrolls: 300 comets all listed (no \"+N more\"), the wheel over the list scrolls it, only about a screen of rows built at any scroll, every comet reached, no further than the end; a row's hover in view, ended when it's scrolled away; a comet coming in above keeps the rows in view (at the top the new one shows); another space starts at the top; its words on the hint line");
 }

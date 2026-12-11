@@ -96,5 +96,9 @@
  ["B2Y79 (35, #78) a file where the folder should be written over", "settings.js", "  if (typeof dir === \"string\") return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };", "  if (false) return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };"],
  ["B2Y80 (36, #146) a width no row offers taken as it is", "comets.js", "export const widthOf = t => t && typeof t === \"object\" && WIDTHS.includes(t.width) ? t.width : WIDTH;", "export const widthOf = t => t && typeof t === \"object\" && t.width ? t.width : WIDTH;"],
  ["B2Y81 (37, #81) the list's ended processes first", "words.js", ".sort((a, b) => Number(b.running) - Number(a.running) || a.started - b.started)", ".sort((a, b) => Number(a.running) - Number(b.running) || a.started - b.started)"],
- ["B2Y82 (37, #81) the list not indented", "draw.js", "const indent = p.depth * LIST_INDENT", "const indent = 0 * LIST_INDENT"]
+ ["B2Y82 (37, #81) the list not indented", "draw.js", "const indent = p.depth * LIST_INDENT", "const indent = 0 * LIST_INDENT"],
+ ["B2Y83 (38, #83) tracking shows every terminal's comets", "view.js", "let shownProcs = track === null ? searchedProcs : searchedProcs.filter(pr => pr.terminal === track);", "let shownProcs = searchedProcs;"],
+ ["B2Y84 (38, #83) the mark moved away keeps what was tracked", "main.js", "if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });", "if (false) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });"],
+ ["B2Y85 (39, #123) the wheel scrolls the list the other way", "main.js", "const W = listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1));", "const W = listWindow(D.procs.length, D.list.h, D.list.top + dy / (this.zoom || 1));"],
+ ["B2Y86 (39, #123) the list scrolls a screen past its end", "draw.js", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP - bh);", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP);"]
 ]
