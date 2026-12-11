@@ -278,6 +278,33 @@ esac
         wait_for("Herdr read", Duration::from_secs(5), || self.status()["herdr"]["ready"] == true);
     }
 
+    /// (E8) Herdr has terminals `t{i}` for each i in `more` too (in sp1, made
+    /// when t1 and t2 were, their shells pids nobody has), as with many tabs.
+    fn herdr_terminals(&self, more: std::ops::RangeInclusive<usize>) {
+        let path = self.root.join("herdr/snapshot.json");
+        let mut v: Value = serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+        let first = v["terminals"][0].clone();
+        for i in more {
+            let mut t = first.clone();
+            t["address"] = json!(format!("t{i}"));
+            t["pid"] = json!(60_000 + i);
+            v["terminals"].as_array_mut().unwrap().push(t);
+        }
+        std::fs::write(&path, format!("{v}\n")).unwrap();
+    }
+
+    /// (E8) Waits until serve has Herdr's snapshot: `n` terminals there.
+    fn herdr_snapped(&self, n: usize) {
+        wait_for("Herdr's terminals", Duration::from_secs(5), || self.status()["herdr"]["terminals"] == n);
+    }
+
+    /// (E8) Herdr's event about a terminal, as `hc events --json` sends it.
+    fn herdr_event(&self, kind: &str, terminal: &str, seq: u64, data: Value) {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(self.root.join("herdr/events.jsonl")).unwrap();
+        writeln!(f, "{}", json!({"jsonrpc": "2.0", "method": "event", "params": {"type": kind, "terminal": terminal, "seq": seq, "data": data}})).unwrap();
+    }
+
     /// serve's log says why track.json wasn't taken exactly `n` times, and
     /// never a path.
     fn said_unusable(&self, n: usize) {
@@ -313,7 +340,11 @@ fn track_answers_and_keeps_its_terminals_in_a_private_file_across_a_restart() {
         assert_eq!((ok, e["code"].as_str()), (false, Some("no_engine")), "{extra:?}: {e}");
     }
     assert!(!file.exists());
+    // (E8) Herdr has the terminals tracked below: t1, t2 and t3 to t65.
+    f.herdr_terminals(3..=65);
     f.start();
+    f.herdr_read();
+    f.herdr_snapped(65);
     // None tracked at first; a list writes nothing.
     assert!(f.tracked(&[]).is_empty());
     assert!(!file.exists(), "no change, no file");
@@ -328,7 +359,10 @@ fn track_answers_and_keeps_its_terminals_in_a_private_file_across_a_restart() {
     // Kept in track.json: a plain file, 600, in serve's state folder, 700,
     // and no temp file left beside it.
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!(saved, json!({"terminals": ["t2", "t1"]}));
+    assert_eq!(saved["terminals"], json!(["t2", "t1"]), "{saved}");
+    // (E8) Each with the time Herdr made its terminal.
+    let created: Vec<&String> = saved["created"].as_object().unwrap_or_else(|| panic!("{saved}")).keys().collect();
+    assert!(created == ["t1", "t2"] && saved["created"]["t1"].is_i64(), "{saved}");
     assert!(std::fs::symlink_metadata(&file).unwrap().file_type().is_file());
     assert_eq!((mode(&file), mode(&f.state)), (0o600, 0o700));
     let names: Vec<String> = std::fs::read_dir(&f.state).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.contains("track")).collect();
@@ -456,7 +490,8 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
         assert_eq!(f.tracked(&["--terminal", "t2", "on"]), ["t2"], "{what}");
         assert!(std::fs::symlink_metadata(&file).unwrap().file_type().is_file(), "{what}");
         assert_eq!(mode(&file), 0o600, "{what}");
-        assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap(), json!({"terminals": ["t2"]}), "{what}");
+        // (E8: with t2's creation time once Herdr's snapshot is read.)
+        assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap()["terminals"], json!(["t2"]), "{what}");
         assert!(f.status()["track_why"].is_null(), "{what}: {}", f.status());
         f.said_unusable(1);
         assert!(f.stop().success());
@@ -680,4 +715,58 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     assert!(!want.exists());
     assert!(f.stop().success());
     assert!(!f.log().contains(&f.root.display().to_string()), "no path in the log: {}", f.log());
+}
+
+#[test]
+fn tracking_follows_herdrs_terminals_and_never_takes_one_numbered_again() {
+    // The review of E7, its issue 5 (E8): a terminal is its address and the
+    // time Herdr made it. Herdr giving the address to another terminal (its
+    // numbering started again) or closing it ends its tracking, and
+    // track.json follows, so a restart can't bring it back.
+    let mut f = Fake::new("track-follows");
+    let file = f.state.join("track.json");
+    let saved = || -> Value { serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap() };
+    f.start();
+    f.herdr_read();
+    f.herdr_snapped(2);
+    assert_eq!(f.tracked(&["--terminal", "t1", "on"]), ["t1"]);
+    assert_eq!(f.tracked(&["--terminal", "t2", "on"]), ["t1", "t2"]);
+    let made = saved()["created"]["t1"].as_i64().unwrap_or_else(|| panic!("{}", saved()));
+    assert_eq!(saved()["created"]["t2"].as_i64(), Some(made));
+    // A terminal Herdr hasn't got is listed until Herdr is read again.
+    assert_eq!(f.tracked(&["--terminal", "t7", "on"]), ["t1", "t2", "t7"]);
+    assert!(saved()["created"].get("t7").is_none(), "{}", saved());
+    // Herdr numbers again: t1 goes, a new terminal is t1 (made later). Both
+    // it and t7 are let go.
+    f.herdr_event("removed", "t1", 1, json!({}));
+    f.herdr_event("created", "t1", 2, json!({"address": "t1", "pid": 4999, "labels": {"herdr.space": "sp1", "herdr.tab": "tb1"}, "created_ms": made + 5_000, "state": "live"}));
+    wait_for("t1 and t7 let go", Duration::from_secs(5), || f.tracked(&[]) == ["t2"]);
+    assert_eq!(saved(), json!({"terminals": ["t2"], "created": {"t2": made}}));
+    // Tracked again, the new t1 is its own terminal.
+    assert_eq!(f.tracked(&["--terminal", "t1", "on"]), ["t2", "t1"]);
+    assert_eq!(saved()["created"]["t1"].as_i64(), Some(made + 5_000));
+    // t2 closed in Herdr: no longer tracked.
+    f.herdr_event("removed", "t2", 3, json!({}));
+    wait_for("t2 let go", Duration::from_secs(5), || f.tracked(&[]) == ["t1"]);
+    assert_eq!(saved(), json!({"terminals": ["t1"], "created": {"t1": made + 5_000}}));
+    // A restart reads what the file keeps; the address with another time
+    // in Herdr (it numbered again while serve was away) isn't taken.
+    assert!(f.stop().success());
+    // (Herdr's own state is its snapshot again: t1 and t2 as they were made.)
+    std::fs::write(f.root.join("herdr/events.jsonl"), "").unwrap();
+    std::fs::write(&file, json!({"terminals": ["t1", "t2"], "created": {"t1": made + 1, "t2": made}}).to_string()).unwrap();
+    f.start();
+    f.herdr_read();
+    f.herdr_snapped(2);
+    wait_for("the file followed", Duration::from_secs(5), || f.tracked(&[]) == ["t2"]);
+    assert_eq!(saved(), json!({"terminals": ["t2"], "created": {"t2": made}}));
+    // An older file, addresses alone: each bound to its terminal as Herdr has it.
+    assert!(f.stop().success());
+    std::fs::write(&file, json!({"terminals": ["t2", "t1"]}).to_string()).unwrap();
+    f.start();
+    f.herdr_read();
+    f.herdr_snapped(2);
+    wait_for("bound", Duration::from_secs(5), || saved()["created"]["t1"].is_i64());
+    assert_eq!(saved(), json!({"terminals": ["t2", "t1"], "created": {"t1": made, "t2": made}}));
+    assert!(f.stop().success());
 }

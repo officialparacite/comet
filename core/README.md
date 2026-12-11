@@ -212,8 +212,17 @@ open at once).
   (`t3`): 1 to 256 bytes, each a letter, a digit or `. _ : -`; 64 at most. Another space, a
   terminal without `on` or `off` (or the other way round), an address of another shape and a 65th
   are `bad_args`, nothing changed; once Herdr's spaces are read with one of Herdr's own as `mac`,
-  `no_space`, nothing written. Without serve: `no_engine`. serve keeps the list in `track.json` in
-  its state folder (`{"terminals":[T,...]}`), written by serve alone, whole, mode 600, through a
+  `no_space`, nothing written. Without serve: `no_engine`. A tracked terminal is its address and
+  the time Herdr made it (`created_ms`): serve binds the address to its terminal's time as soon as
+  Herdr's last read (with hc's snapshot) has it, at the `on` or at the next read, and at every
+  read of Herdr (before it takes another event) stops tracking one Herdr no longer has (closed,
+  or never there: one tracked before Herdr has it is dropped then) or has again with another time
+  (its numbering started again: another terminal), writing the file again; a terminal whose shell
+  finished but that Herdr keeps stays tracked. So a reset of Herdr's numbering never tracks a
+  new terminal, and closed terminals don't fill the 64. serve keeps the list in `track.json` in
+  its state folder (`{"terminals":[T,...],"created":{T:MS,...}}`, `created` left out while
+  empty; a file of addresses alone, as earlier serves wrote, is read and bound at Herdr's next
+  read), written by serve alone, whole, mode 600, through a
   temp file of its own renamed over the old one (a link there is replaced, never followed), and
   read once as it starts by settings.json's rules (a plain file of at most 1 MiB, the owner's, in
   a folder of the owner's, that no other account can change; a link to such a file is read
