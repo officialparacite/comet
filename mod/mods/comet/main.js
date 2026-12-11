@@ -3345,7 +3345,8 @@ export class Monitor {
   // ((R2F-e) History off, tree mode: an ended process stays in the process Inspector only while it keeps its hue: KEEP_MS
   // after it ended, as hues.js frees it then (the same clock), so a colour never names two processes at once and none
   // turns gray while listed; one with no hue (an outsider) the same KEEP_MS. Each row left indented under the ones kept
-  // it came from.)
+  // it came from. Before the list's hold (procsHeld): while the pointer holds the list nothing moves, a newcomer waits
+  // (so no hue shows twice), and the ended ones leave once it lets go.)
   endedGo(rows) {
     if (this.L?.mode !== "tree" || this.histOn() || !Array.isArray(rows)) return rows;
     const now = this.now(), by = new Map((this.pic?.procs ?? []).map(p => [p?.id, p]));
@@ -3365,7 +3366,7 @@ export class Monitor {
     if (!pic) return null;
     const it = this.find(this.sel);
     // ((H2) With History on: running ones above the line, history below it: histDescribe.)
-    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.endedGo(this.procsHeld(D.procs)); this.histDescribe(D); D.list = this.listWin(D); return D; }
+    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.procsHeld(this.endedGo(D.procs)); this.histDescribe(D); D.list = this.listWin(D); return D; }
     if (String(it.id).startsWith("row:")) return inspectBox(this.rowAsBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }

@@ -301,7 +301,11 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
 
 // ---- holds: the comet list and the files list keep their order, the tree its places, while the pointer is on them --------
 {
-  const w = await treeWorld(), m = w.monitor();
+  // ((R2F-e) History off (round 2; R2F-e item 2): an ended process is listed only until its hue is freed, KEEP_MS after it
+  // ended: nvim (ended 12.6 s before the scene's last picture) ends 1 s before it here, so it's listed when the hold starts.)
+  const P0 = lastPic();
+  P0.procs.find(p => p.id === "37300@1796731734001/nvim").ended = P0.at - 1000;
+  const w = await treeWorld({ pics: [P0] }), m = w.monitor();
   const ids = () => m.D.procs.map(p => String(p.id)), paths = () => m.F.rows.map(r => r.path);
   // (The next picture: the one taken last, a second on, changed by F.)
   const next = f => { const p = JSON.parse(JSON.stringify(m.pic)); p.seq = (m.pic.seq ?? 0) + 1; p.at = m.pic.at + 1000; f(p); w.core.push(p); };

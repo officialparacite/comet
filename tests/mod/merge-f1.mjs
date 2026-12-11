@@ -61,7 +61,9 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   await w.frame();
   assert(m.L !== L0 && m.L.rows === rows0 && m.L.circles.length === m.flow.cables.length && m.flow.L === m.L, "a relayout with the same rows keeps them (the layout before given), the flow's heads on the new L");
   // ((CUR) Less the wrappers, always folded in tree mode: words.js wrapperOf.)
-  const listed = m.L.comets.filter(c => !w.mod.words.wrapperOf(c.pr));
+  // ((R2F-e) History off (round 2; R2F-e item 2): an ended process is listed only until its hue is freed, KEEP_MS after it
+  // ended.)
+  const listed = m.L.comets.filter(c => !w.mod.words.wrapperOf(c.pr) && (c.pr.running || m.now() - c.pr.ended < w.mod.look.KEEP_MS));
   assert(listed.length > m.L.circles.length && listed.length < m.L.comets.length && m.D.procs.length === listed.length, `the process Inspector lists every shown process but the wrappers, cable or not (${m.D.procs.length} rows, ${m.L.circles.length} heads)`);
   noErrors(w);
   pass(`FF's flowTake after the tree's layout in take() and relayout(): ${seen[0].cables} cables and heads; the process Inspector lists all ${m.D.procs.length} shown processes`);

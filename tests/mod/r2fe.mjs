@@ -107,7 +107,22 @@ if (on()) {
   await w3.frame();
   assert(m3.histOn() && !procIds(w3).includes(cat.id) && m3.D.hist.some(h => h.id === cat.id), "History on: cat below the line");
   noErrors(w3);
-  pass("(item 2) History off: an ended process leaves the process Inspector as its hue is freed 5 s after it ended (cat, then git), so the new process taking that hue alone shows it and none turns gray while listed; a running child of an ended parent stays, indented under the ones kept; History on unchanged");
+  // While the pointer holds the list (H2: the list doesn't move under it), cat stays where it is past its 5 s; it leaves
+  // once the pointer lets the list go.
+  const w4 = await tw({ pics: [FAM], claim: false }), m4 = w4.monitor(), kiro = by("kiro");
+  await w4.frame();
+  const held = procIds(w4);
+  await w4.hover("insp-list");
+  await w4.hover(`insp-proc:${kiro.id}`);
+  await w4.frame(2100);
+  assert(!m4.hues.of.has(cat.id) && procIds(w4).includes(cat.id), "held: cat stays in its place past its hue");
+  assert.deepEqual(procIds(w4), held, "held: the list as it was");
+  await w4.hover(`insp-proc:${kiro.id}`, false);
+  await w4.hover("insp-list", false);
+  await w4.frame(1000);
+  assert(!procIds(w4).includes(cat.id), `let go: cat leaves (${procIds(w4).map(x => x.split("/").at(-1))})`);
+  noErrors(w4);
+  pass("(item 2) History off: an ended process leaves the process Inspector as its hue is freed 5 s after it ended (cat, then git), so the new process taking that hue alone shows it and none turns gray while listed; a running child of an ended parent stays, indented under the ones kept; while the pointer holds the list it stays in place and leaves at the let go; History on unchanged");
 }
 
 // ---- 3. The crosshair (top-follow) on the tree is round 2's follow: the list scrolls to keep the newest ripple's row in

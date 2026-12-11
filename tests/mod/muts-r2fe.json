@@ -26,7 +26,7 @@
 [
 "R2FE4 (item 2) ended processes kept with History off (endedGo not used)",
 "main.js",
-"D.procs = this.endedGo(this.procsHeld(D.procs));",
+"D.procs = this.procsHeld(this.endedGo(D.procs));",
 "D.procs = this.procsHeld(D.procs);"
 ],
 [
@@ -172,5 +172,11 @@
 "words.js",
 "const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;",
 "const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? { did: \"read\" } : null;"
+],
+[
+"R2FE29 (item 2) ended processes dropped under the pointer's hold",
+"main.js",
+"D.procs = this.procsHeld(this.endedGo(D.procs));",
+"D.procs = this.endedGo(this.procsHeld(D.procs));"
 ]
 ]

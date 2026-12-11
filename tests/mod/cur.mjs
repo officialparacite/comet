@@ -216,7 +216,12 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
 // ---- always on in tree mode: wrappers folded (the process Inspector lists no shell that only runs others), sizes by
 // ---- generation, the comet count; gone: the strip; whatever comet.try says ----------------------------------------
 {
-  const w = await treeWorld({ claim: true }), m = w.monitor();
+  // ((R2F-e) History off (round 2; R2F-e item 2): an ended process is listed only until its hue is freed, KEEP_MS after it
+  // ended. The scene's git and nvim (ended 13.8 s and 12.6 s before its last picture) end 1 s before it here, so the family
+  // is listed as this check reads it.)
+  const P = lastPic();
+  for (const pr of P.procs) if (/\/kiro\/bash\/git$|\/nvim$/.test(pr.id)) pr.ended = P.at - 1000;
+  const w = await treeWorld({ claim: true, pics: [P] }), m = w.monitor();
   const rows = () => (m.describe()?.procs ?? []).map(r => [r.name, r.depth]);
   const R = rows();
   assert(R.length >= 6 && !R.some(([n]) => n === "bash"), `no bash rows in the process Inspector (${JSON.stringify(R)})`);
@@ -380,7 +385,10 @@ if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: 
   assert.deepEqual(mod.main.mouseWays("pane", "tree").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");
   // The whole-space button's words name rows on the tree, boxes on the boxes.
   await w.hover("top-whole");
-  assert(text(w.byId("hint-text")).includes("a row lives on ticks"), text(w.byId("hint-text")));
+  // ((R2F-e item 4, re-aimed) Round 2 has no ticks: on the tree the words say what the button does there (touched rows, each
+  // for its Row life; again, every file and folder of the space, touched or not), never ticks, the slider or Dead boxes.)
+  const tw0 = text(w.byId("hint-text"));
+  assert(/a row shows for .* \(Row life\)/.test(tw0) && tw0.includes("every file and folder") && !/tick|slider|Dead boxes/.test(tw0), tw0);
   noErrors(w);
   const wb = await boxesWorld({ claim: true });
   await wb.moveTo([]);
