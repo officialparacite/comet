@@ -47,6 +47,8 @@ export const safetyOf = v => v !== false;
 export const BUSY_AT = 40, BUSY_OPEN = 30;
 // How many rows the fold-back memory keeps at most (the oldest go first).
 export const KEPT_MAX = 4000;
+// How many places the kept node tree may hold before it's made afresh (a long session's old paths let go).
+export const NODES_MAX = 60000;
 
 // ---- sizes (world design px)
 export const ROW_H = 30 * U, ROW_GAP = 6 * U, INDENT = 26 * U, ROOT_GAP = 16 * U;
@@ -83,6 +85,9 @@ export const shortDigits = name => String(name ?? "").replace(/\d{9,}/g, "\u2026
 export const patternOf = name => String(name ?? "").replace(/\d+/g, "#");
 // The group row's name: the name up to its first digit run, then "-…" (rift-many-37885-… rift-many-…).
 export const groupName = pat => `${String(pat).replace(/(#[-_.]?)+.*$/, "").replace(/[-_.]+$/, "")}-\u2026`;
+// ((T2) patternOf for a folder's name, kept (names come again picture after picture; at most PAT_MAX kept).)
+const PATS = new Map(), PAT_MAX = 20000;
+const patOf = name => { let v = PATS.get(name); if (v === undefined) { if (PATS.size >= PAT_MAX) PATS.clear(); v = patternOf(name); PATS.set(name, v); } return v; };
 // By UTF-16 code unit (Herdr's engine has no working localeCompare).
 const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const lower = s => String(s).toLowerCase();
@@ -154,13 +159,16 @@ export function treeLayout(pic, o = {}) {
   // {key, parent, name, kind, tree, lvl, a}; kept from layout to layout of one space, cleared by L.clearKept.)
   const mem = sameSpace && B.kept instanceof Map ? B.kept : new Map();
   const wasBusy = sameSpace && B.busyKeys instanceof Set ? B.busyKeys : new Set();
+  // (The same places as the layout before: its node tree and its paths' places kept (L.nodes, L.absOf).)
+  const samePlaces = sameSpace && B.places?.home === PL.home && B.places?.tmp === PL.tmp && B.places?.F === PL.F && B.nodes instanceof Map;
+  const ABS = samePlaces && B.absOf instanceof Map && B.absOf.size < NODES_MAX ? B.absOf : new Map();
   const procs = (pic?.procs ?? []).filter(p => p && typeof p.id === "string"), byId = new Map(procs.map(p => [p.id, p]));
   const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(Boolean));
-  const isSens = e => Boolean(e?.sensitive) || alerted.has(e?.path);
+  const isSens = e => Boolean(e?.sensitive) || (alerted.size > 0 && alerted.has(e?.path));
   const ownOut = V?.folded instanceof Set ? V.folded : new Set();
   const lit = V?.lit instanceof Set ? V.lit : null, held = V?.held instanceof Set ? V.held : new Set(), whole = Boolean(V?.gray);
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
-  const placeFolded = e => (e.path.startsWith("~/") || e.path.startsWith("$TMPDIR/") || e.path.startsWith("/")) && Number.isFinite(e.count) && e.count > 0;
+  const placeFolded = e => Number.isFinite(e.count) && e.count > 0 && (e.path.startsWith("~/") || e.path.startsWith("$TMPDIR/") || e.path.startsWith("/"));
 
   // ---- the entries that show: alive (their last touch younger than the row life), H2's held ones, and with the whole
   // space (V.gray) every file and folder of the first space; own files left out, a search's unlit ones too (but whole).
@@ -168,17 +176,20 @@ export function treeLayout(pic, o = {}) {
   const inFirst = a => F !== null && under(a, F);
   const take = (e, mine) => {
     if (!e || typeof e.path !== "string" || !e.path) return;
-    const sens = isSens(e), a = PL.abs(e.path);
+    const sens = isSens(e);
     const folder = Boolean(e.folder && !e.folded);
     if (folder && !(whole && mine)) return;
-    if (!sens && ownOut.has(e.path)) return;
+    if (!sens && ownOut.size > 0 && ownOut.has(e.path)) return;
     const t = lastOf(e), left = t === null || folder ? 0 : Math.min(life, life - (now - t));
     const live = left > 0, unlit = lit ? !lit.has(e.path) : false;
     if (unlit && !whole) return;
-    const isHeld = !live && held.has(e.path);
-    if (!live && !isHeld && !(whole && mine && inFirst(a))) return;
+    const isHeld = !live && held.size > 0 && held.has(e.path);
+    if (!live && !isHeld && !(whole && mine)) return;
+    let a = ABS.get(e.path);
+    if (a === undefined) { a = PL.abs(e.path); ABS.set(e.path, a); }
+    if (!live && !isHeld && !inFirst(a)) return;
     const dir = folder || Boolean(e.folded) || placeFolded(e);
-    items.push({ e, a, k: PL.key(a), live, left: live ? left : 0, sens, dir, held: isHeld, unlit, w: dir && !folder ? Math.max(1, Number(e.count) || 0) : 1 });
+    items.push({ e, a, live, left: live ? left : 0, sens, dir, held: isHeld, unlit, w: dir && !folder ? Math.max(1, Number(e.count) || 0) : 1 });
   };
   for (const e of pic?.files ?? []) take(e, true);
   for (const e of pic?.outside ?? []) take(e, false);
@@ -191,29 +202,38 @@ export function treeLayout(pic, o = {}) {
   const upA = a => { const i = a.lastIndexOf("/"); return i <= 0 ? "/" : a.slice(0, i); };
   for (const s of spaces) for (let q = s.folder; q !== "/"; q = upA(q)) keepOpen.add(q);
 
-  // ---- the node tree (absolute places): `/`'s, and each standing space's own (its folder its root).
-  const nodes = new Map();
-  const mk = (a, name, up) => {
-    const n = { a, name, kids: [], up, items: [], dir: false, live: false, left: 0, count: 0, sens: false, best: null, kinds: null, allHeld: true, lit: false, space: null };
+  // ---- the node tree (absolute places): `/`'s, and each standing space's own (its folder its root). (Its nodes are kept
+  // from layout to layout of one space with the same places (L.nodes, by place, each knowing its folder up0): each
+  // layout stamps the ones it uses (gen), their kids and entries made again; the rest wait, unused.)
+  const nodes = samePlaces && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = (samePlaces ? B.gen ?? 0 : 0) + 1;
+  const mk = (a, up0) => {
+    const n = { a, name: a === "/" ? "/" : a.slice(a.lastIndexOf("/") + 1), up0, g: 0, kids: [], items: [], dir: false, live: false, left: 0, count: 0, sens: false, best: null, allHeld: true, lit: false, space: null, alone: false };
     nodes.set(a, n);
-    if (up) { up.kids.push(n); up.dir = true; }
     return n;
   };
-  const top = mk("/", "/", null);
+  const known = a => nodes.get(a) ?? mk(a, a === "/" ? null : known(upA(a)));
+  const reset = n => { n.g = gen; n.kids = []; n.items = []; n.dir = false; n.space = null; n.alone = false; n.engine = false; n.end = n.plan = n.chain = n.liveIn = n.busyD = undefined; };
+  const top = known("/");
+  reset(top);
   top.dir = true;
+  // (The spaces standing alone: their folders roots of their own this layout.)
+  const roots = new Set([top]);
   for (const s of spaces) {
     if (s.folder === "/") { top.space = s; continue; }
-    if (!s.joined) { const n = mk(s.folder, s.folder.slice(s.folder.lastIndexOf("/") + 1), null); n.dir = true; n.space = s; n.alone = true; }
+    const n = known(s.folder);
+    if (!s.joined) { reset(n); n.dir = true; n.space = s; n.alone = true; roots.add(n); }
   }
+  // (N and the folders on its way stamped once a layout (top down), each put in its folder's kids once.)
+  const way = [];
   const nodeAt = a => {
-    let n = nodes.get(a);
-    if (n) return n;
-    const i = a.lastIndexOf("/");
-    n = mk(a, a.slice(i + 1), nodeAt(upA(a)));
-    for (const s of spaces) if (s.folder === a) { n.space = s; n.dir = true; }
+    const n = known(a);
+    if (n.g === gen) return n;
+    way.length = 0;
+    for (let c = n; c && c.g !== gen; c = roots.has(c) ? null : c.up0) way.push(c);
+    for (let i = way.length - 1; i >= 0; i--) { const c = way[i]; reset(c); const p = c.up0; if (p && p.g === gen) { p.kids.push(c); p.dir = true; } }
     return n;
   };
-  for (const s of spaces) if (s.joined && s.folder !== "/") nodeAt(s.folder);
+  for (const s of spaces) if (s.joined && s.folder !== "/") { const n = nodeAt(s.folder); n.space = s; n.dir = true; }
   for (const it of items) { const n = nodeAt(it.a); n.items.push(it); if (it.dir) { n.dir = true; n.engine = !it.e.folder; } }
 
   // ---- each node's state, bottom up: alive, its life left (the longest below), its live files (an engine's folded
@@ -239,10 +259,10 @@ export function treeLayout(pic, o = {}) {
     Object.assign(n, { live, left, count, sens, best, allHeld, lit: isLit });
   };
   stat(top);
-  for (const n of nodes.values()) if (n.alone) stat(n);
+  for (const n of roots) if (n !== top) stat(n);
   const membersUnder = (n, out = []) => { for (const it of n.items) out.push(it.e.path); for (const k of n.kids) membersUnder(k, out); return out; };
   const kindsUnder = (n, out = {}) => {
-    for (const it of n.items) if (it.live) { const k = it.e.gone ? "gone" : String(it.e.did ?? "read"); out[k] = (out[k] ?? 0) + it.w; }
+    for (const it of n.items) if (it.live) { const k = it.e.gone ? "gone" : it.e.did ?? "read"; out[k] = (out[k] ?? 0) + it.w; }
     for (const k of n.kids) kindsUnder(k, out);
     return out;
   };
@@ -296,88 +316,114 @@ export function treeLayout(pic, o = {}) {
     for (const x of list) { seen.add(x.a); stub(x, R, R.depth + 1, tag, lvl); }
   }
 
-  // Live node N's row under row P (null: a tree's root) at DEPTH, in tree TAG at level LVL, then its rows below.
-  function emit(n, P, depth, tag, lvl) {
+  // (Each node's plan, worked out once a layout and only where needed: its chain's end (a run of folders that each hold
+  // one folder, never past a space's folder; not through one opened or closed by hand), its kids as rows (folders not
+  // grouped, numbered folders' groups (3 or more alive, none sensitive), files; the safety limit's step 2 keeping the
+  // newest CAP), how many live rows its open contents take (its busy folders folded first) and whether it folds busy.)
+  const byHand = x => open.get(x.k ?? (x.k = PL.key(x.a)));
+  const kOf = x => x.k ?? (x.k = PL.key(x.a));
+  const endOf = n => {
+    if (n.end) return n.end;
     let cur = n;
     const chain = [];
-    const byHand = x => open.get(PL.key(x.a));
-    if (n !== top && !n.space) {
-      while (cur.dir && !cur.space && !cur.items.length && cur.kids.length === 1 && cur.kids[0].dir && byHand(cur) === undefined) { chain.push(PL.key(cur.a)); cur = cur.kids[0]; }
-    }
-    const key = PL.key(cur.a), hand = byHand(cur), sp = cur.space;
-    if (chain.length) chain.push(key);
-    const name = cur === top ? "/" : !cur.dir ? shortDigits(cur.name) : labelOf(P, cur.a);
-    const r = desc({ key, a: cur.a, depth, parent: P?.key ?? null, name, kind: cur.dir ? "dir" : "file", node: cur, chain: chain.length ? chain : null,
-      space: sp ? sp.id ?? sp.key : null, pinned: cur === top, manual: hand === true, tag, lvl, members: cur.items.map(it => it.e.path) });
-    out.push(r);
-    if (!cur.dir) return r;
-    if (hand === false) { r.closed = true; r.members = membersUnder(cur); r.folded = cur.count; return r; }
-    const kt = cur === top ? "/" : sp ? key : tag, kl = cur === top || sp ? 1 : lvl + 1, start = out.length;
-    // (The live kids, numbered folders grouped (3 or more alive, none sensitive); a group's row holds everything in them.)
-    let kids = cur.kids.slice().sort(order);
+    if (n !== top && !n.space) while (cur.dir && !cur.space && !cur.items.length && cur.kids.length === 1 && cur.kids[0].dir && byHand(cur) === undefined) { chain.push(kOf(cur)); cur = cur.kids[0]; }
+    if (chain.length) { chain.push(kOf(cur)); n.chain = chain; }
+    return (n.end = cur);
+  };
+  const planOf = cur => {
+    if (cur.plan) return cur.plan;
+    let kids = cur.kids;
     const groups = [];
-    if (group) {
-      const sets = new Map();
+    if (group && kids.length >= 3) {
+      let sets = null;
       for (const k of kids) {
         if (!k.dir || k.space) continue;
-        const pat = patternOf(k.name);
-        if (pat !== k.name) (sets.get(pat) ?? sets.set(pat, []).get(pat)).push(k);
+        const pat = patOf(k.name);
+        if (pat === k.name) continue;
+        sets ??= new Map();
+        (sets.get(pat) ?? sets.set(pat, []).get(pat)).push(k);
       }
-      for (const [pat, list] of sets) {
+      if (sets) for (const [pat, list] of sets) {
+        if (list.length < 3) continue;
         const ok = list.filter(k => !k.sens);
-        if (ok.filter(k => k.live).length < 3) continue;
-        const gk = `${key === "" ? "" : key === "/" ? "/" : `${key}/`}\u2063${pat}`;
-        groups.push({ gk, pat, ok, name: groupName(pat), dir: true, a: `${cur.a === "/" ? "" : cur.a}/${pat}` });
+        let alive = 0;
+        for (const k of ok) if (k.live) alive++;
+        if (alive < 3) continue;
+        const ck = kOf(cur), gk = `${ck === "" ? "" : ck === "/" ? "/" : `${ck}/`}\u2063${pat}`;
+        groups.push({ gk, pat, ok, name: groupName(pat), opened: open.get(gk) === true });
         const drop = new Set(ok);
         kids = kids.filter(k => !drop.has(k));
       }
     }
-    // (The safety limit's step 2: a folder's newest CAP rows, the sensitive ones and a space's, the rest one "+N more".)
     let more = null;
-    if (kids.length + groups.length > cap && !busyOpen.has(key)) {
+    if (kids.length + groups.length > cap && !busyOpen.has(kOf(cur))) {
       const keep = new Set(kids.filter(k => k.sens || k.space));
       for (const k of kids.slice().sort((a, b) => (lastOf(b.best) ?? 0) - (lastOf(a.best) ?? 0))) { if (keep.size >= cap) break; keep.add(k); }
       const hid = kids.filter(k => !keep.has(k));
       if (hid.length) { more = hid; kids = kids.filter(k => keep.has(k)); }
     }
-    const all = [...kids.filter(k => k.dir), ...groups, ...kids.filter(k => !k.dir)];
-    for (const k of all) {
-      if (k.gk) {
-        const g = k, opened = open.get(g.gk) === true, m = [];
-        for (const f of g.ok) membersUnder(f, m);
-        const gr = desc({ key: g.gk, a: cur.a, depth: depth + 1, parent: key, name: g.name, kind: "dir", group: g.ok.length, members: opened ? [] : m, tag: kt, lvl: kl, gnodes: g.ok, open2: opened });
-        out.push(gr);
-        if (opened) for (const f of g.ok) emit(f, gr, depth + 2, kt, kl + 1);
-        else gr.folded = g.ok.reduce((s, f) => s + f.count, 0);
-        continue;
-      }
-      emit(k, r, depth + 1, kt, kl);
+    return (cur.plan = { kids, groups, more });
+  };
+  // (Live rows of CUR's open contents; whether CUR folds busy: more than BUSY_AT (BUSY_OPEN once folded), never /, a
+  // space's folder or its parents, a folder holding a sensitive file, one opened or closed by hand or opened in place.)
+  const rowsOf = k => { const e = endOf(k); return (e.live ? 1 : 0) + (e.dir && !busyOf(e) && byHand(e) !== false ? liveIn(e) : 0); };
+  const liveIn = cur => {
+    if (cur.liveIn !== undefined) return cur.liveIn;
+    const P = planOf(cur);
+    let n = 0;
+    for (const k of P.kids) n += rowsOf(k);
+    for (const g of P.groups) { if (g.ok.some(f => f.live)) n++; if (g.opened) for (const f of g.ok) n += rowsOf(f); }
+    return (cur.liveIn = n);
+  };
+  const busyOf = cur => {
+    if (cur.busyD !== undefined) return cur.busyD;
+    const k = kOf(cur);
+    return (cur.busyD = cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined && !busyOpen.has(k) && liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT));
+  };
+  // Live node N's row under row P (null: a tree's root) at DEPTH, in tree TAG at level LVL, then its rows below.
+  function emit(n, P, depth, tag, lvl) {
+    const cur = endOf(n), key = kOf(cur), hand = byHand(cur), sp = cur.space;
+    const r = { key, a: cur.a, depth, parent: P?.key ?? null, name: null, up: P, kind: cur.dir ? "dir" : "file", node: cur, chain: n.chain ?? null,
+      space: sp ? sp.id ?? sp.key : null, pinned: cur === top, manual: hand === true, tag, lvl, members: cur.items.map(it => it.e.path),
+      gray: false, listed: false, busy: null, group: 0, folded: 0 };
+    out.push(r);
+    if (!cur.dir) return r;
+    if (hand === false) { r.closed = true; r.members = membersUnder(cur); r.folded = cur.count; return r; }
+    const kt = cur === top ? "/" : sp ? key : tag, kl = cur === top || sp ? 1 : lvl + 1;
+    if (busyOf(cur)) {
+      r.busy = { count: cur.count, kinds: kindsUnder(cur), meter: Math.max(0, Math.min(1, cur.left / life)) };
+      r.members = membersUnder(cur);
+      r.folded = cur.count;
+      busyKeys.add(key);
+      return r;
     }
-    if (more) {
+    const PL2 = planOf(cur), kids = PL2.kids.slice().sort(order), groups = PL2.groups.slice().sort((a, b) => byText(lower(a.name), lower(b.name)));
+    for (const k of kids) if (k.dir) emit(k, r, depth + 1, kt, kl);
+    for (const g of groups) {
       const m = [];
-      for (const k of more) membersUnder(k, m);
-      out.push(desc({ key: key === "/" ? "/\u2064more" : key === "" ? "\u2064more" : `${key}/\u2064more`, a: `${cur.a}/\u2064more`, depth: depth + 1, parent: key, name: `+${more.length} more`, kind: "more", members: m, more: more.length, tag: kt, lvl: kl }));
+      if (!g.opened) for (const f of g.ok) membersUnder(f, m);
+      const gr = { key: g.gk, a: cur.a, depth: depth + 1, parent: key, name: g.name, up: r, kind: "dir", node: null, chain: null, space: null, pinned: false, manual: false,
+        tag: kt, lvl: kl, members: m, gray: false, listed: false, busy: null, group: g.ok.length, folded: 0, gnodes: g.ok, open2: g.opened };
+      out.push(gr);
+      if (g.opened) for (const f of g.ok.slice().sort(order)) emit(f, gr, depth + 2, kt, kl + 1);
+      else gr.folded = g.ok.reduce((s, f) => s + f.count, 0);
+    }
+    for (const k of kids) if (!k.dir) emit(k, r, depth + 1, kt, kl);
+    if (PL2.more) {
+      const m = [];
+      for (const k of PL2.more) membersUnder(k, m);
+      out.push({ key: key === "/" ? "/\u2064more" : key === "" ? "\u2064more" : `${key}/\u2064more`, a: `${cur.a}/\u2064more`, depth: depth + 1, parent: key, name: `+${PL2.more.length} more`, up: r,
+        kind: "more", node: null, chain: null, space: null, pinned: false, manual: false, tag: kt, lvl: kl, members: m, gray: false, listed: false, busy: null, group: 0, folded: 0, more: PL2.more.length, gnodes: PL2.more });
     }
     // (Remembered rows not shown (gray), and opened by hand, its listing.)
-    under2(r, kids.map(k => k.a).concat(groups.flatMap(g => g.ok.map(f => f.a))), kt, kl, hand === true);
-    // (Busy: more than BUSY_AT live rows below (BUSY_OPEN once folded), its folders folded first; never /, a space's folder
-    // or its parents, a folder holding a sensitive file, one opened by hand or in place.)
-    if (!keepOpen.has(cur.a) && !cur.sens && hand !== true && !busyOpen.has(key)) {
-      let liveRows = 0;
-      for (let i = start; i < out.length; i++) if (!out[i].gray && !out[i].listed) liveRows++;
-      if (liveRows > (wasBusy.has(key) ? BUSY_OPEN - 1 : BUSY_AT)) {
-        out.length = start;
-        r.busy = { count: cur.count, kinds: kindsUnder(cur), meter: Math.max(0, Math.min(1, cur.left / life)) };
-        r.members = membersUnder(cur);
-        r.folded = cur.count;
-        busyKeys.add(key);
-      }
-    }
+    under2(r, PL2.kids.map(k => k.a).concat(PL2.groups.flatMap(g => g.ok.map(f => f.a))), kt, kl, hand === true);
     return r;
   }
   // ---- the trees: `/`'s first (pinned), then each space standing alone.
   const root = emit(top, null, 0, "/", 0);
   for (const s of alone) { const n = nodes.get(s.folder); if (n) emit(n, null, 0, s.key, 0); }
+  // (A live row's words, worked out for the rows shown only: a chain's from below its parent row.)
+  for (const r of out) if (r.name === null) r.name = r.node === top ? "/" : !r.node.dir ? shortDigits(r.node.name) : labelOf(r.up ?? null, r.a);
 
   // ---- the memory: every live row shown in a tree's first 3 levels or under a folder opened by hand, the newest
   // words of a subtree winning (a row its folder showed before that overlaps it goes).
@@ -421,7 +467,11 @@ export function treeLayout(pic, o = {}) {
   const spaceName = s => s?.name || s?.folder?.slice(s.folder.lastIndexOf("/") + 1) || "space";
   const needOf = r => r.lvl0 * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(r.name + (r.group ? ` \u00d7${r.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W;
   const seenKey = new Set(), list = [];
-  for (const r of out) { if (seenKey.has(r.key)) continue; seenKey.add(r.key); r.lvl0 = r.depth; list.push(r); }
+  for (const r of out) {
+    if (seenKey.has(r.key)) continue;
+    seenKey.add(r.key); r.lvl0 = r.depth;
+    list.push(r);
+  }
   let need = 0;
   for (const r of list) need = Math.max(need, needOf(r));
   const treeW = Math.min(TREE_MAX, Math.max(TREE_MIN, need)), TX = PRISM_W + CABLE_ROOM, RX = TX + treeW;
@@ -475,7 +525,7 @@ export function treeLayout(pic, o = {}) {
     root: row.get("/") ?? null, spaces: spaces.map(s => ({ id: s.id, name: s.name, key: s.key, folder: s.folder, joined: s.joined, row: row.get(s.key) ?? null })),
     w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rowsL,
     more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, missing: false,
-    where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL,
+    where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL, nodes, gen, absOf: ABS,
     // (H2's 🧹: the tree's gray rows forgotten; the next layout shows none.)
     clearKept: () => { mem.clear(); },
   };

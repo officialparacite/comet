@@ -1,0 +1,212 @@
+[
+ [
+  "comment only (must survive)",
+  "tree.js",
+  "// How many rows the fold-back memory keeps at most (the oldest go first).",
+  "// How many rows the fold-back memory keeps at most (oldest first)."
+ ],
+ [
+  "T2-1 a space joined by a dead path too",
+  "tree.js",
+  "if (it.live) for (const s of spaces) if (!s.joined && under(it.a, s.folder)) s.joined = true;",
+  "for (const s of spaces) if (!s.joined && under(it.a, s.folder)) s.joined = true;"
+ ],
+ [
+  "T2-2 home not at its real place",
+  "tree.js",
+  "if (s === \"~\" || s.startsWith(\"~/\")) return s.length > 1 ? `${home}${s.slice(1)}` : home;",
+  "if (s === \"~\" || s.startsWith(\"~/\")) return s.length > 1 ? `/~${s.slice(1)}` : \"/~\";"
+ ],
+ [
+  "T2-3 $TMPDIR not shown as such",
+  "tree.js",
+  "for (const [w, d] of marks) if (d !== \"/\" && under(a, d)) return a === d ? w : `${w}/${rest(a, d)}`;",
+  "for (const [w, d] of marks) if (d !== \"/\" && w === \"~\" && under(a, d)) return a === d ? w : `${w}/${rest(a, d)}`;"
+ ],
+ [
+  "T2-4 no chains",
+  "tree.js",
+  "cur.kids.length === 1 && cur.kids[0].dir && byHand(cur) === undefined) {",
+  "cur.kids.length === 1 && cur.kids[0].dir && byHand(cur) === undefined && false) {"
+ ],
+ [
+  "T2-5 a chain through a space's folder",
+  "tree.js",
+  "if (n !== top && !n.space) while (cur.dir && !cur.space && !cur.items.length",
+  "if (n !== top && !n.space) while (cur.dir && !cur.items.length"
+ ],
+ [
+  "T2-6 row life ignored (60 s)",
+  "tree.js",
+  "const life = rowLifeOf(o.rowlife) * 1000,",
+  "const life = 60000,"
+ ],
+ [
+  "T2-7 the meter the life used",
+  "tree.js",
+  "const meter = live ? Math.min(1, left / life) : 0,",
+  "const meter = live ? Math.min(1, 1 - left / life) : 0,"
+ ],
+ [
+  "T2-8 a space's row dies",
+  "tree.js",
+  "ends: live && !always ? now + left : Infinity };",
+  "ends: live ? now + left : Infinity };"
+ ],
+ [
+  "T2-9 endsOf ignores the row's own end",
+  "life.js",
+  "if (r.ends !== undefined) { if (r.ends > e) e = r.ends; } else for",
+  "if (false) { if (r.ends > e) e = r.ends; } else for"
+ ],
+ [
+  "T2-10 fold back keeps every level",
+  "tree.js",
+  "(manual || m.lvl <= foldto) && !(tag",
+  "(manual || m.lvl <= 3) && !(tag"
+ ],
+ [
+  "T2-11 the space listed under its parent",
+  "tree.js",
+  ".filter(x => !firsts.has(x.a) && !alone.some(s => s.folder === x.a))",
+  ".filter(x => !firsts.has(x.a))"
+ ],
+ [
+  "T2-12 newest words don't replace a subtree's old row",
+  "tree.js",
+  "if (sib[i].key !== r.key && overlaps(sib[i].a, r.a)) { mem.delete(sib[i].key); sib.splice(i, 1); }",
+  "if (false) { mem.delete(sib[i].key); sib.splice(i, 1); }"
+ ],
+ [
+  "T2-13 busy at 30",
+  "tree.js",
+  "liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT)",
+  "liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_OPEN - 1)"
+ ],
+ [
+  "T2-14 no hysteresis",
+  "tree.js",
+  "liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT)",
+  "liveIn(cur) > BUSY_AT"
+ ],
+ [
+  "T2-15 a sensitive folder folds",
+  "tree.js",
+  "!keepOpen.has(cur.a) && !cur.sens && byHand(cur)",
+  "!keepOpen.has(cur.a) && byHand(cur)"
+ ],
+ [
+  "T2-16 openBusy ignored",
+  "tree.js",
+  "byHand(cur) === undefined && !busyOpen.has(k) && liveIn",
+  "byHand(cur) === undefined && liveIn"
+ ],
+ [
+  "T2-17 the space's folder folds",
+  "tree.js",
+  "  for (const s of spaces) for (let q = s.folder; q !== \"/\"; q = upA(q)) keepOpen.add(q);\n",
+  "\n"
+ ],
+ [
+  "T2-18 busy count of rows, not files",
+  "tree.js",
+  "r.busy = { count: cur.count,",
+  "r.busy = { count: liveIn(cur),"
+ ],
+ [
+  "T2-19 cap keeps the oldest",
+  "tree.js",
+  "kids.slice().sort((a, b) => (lastOf(b.best) ?? 0) - (lastOf(a.best) ?? 0))",
+  "kids.slice().sort((a, b) => (lastOf(a.best) ?? 0) - (lastOf(b.best) ?? 0))"
+ ],
+ [
+  "T2-20 kept: a new rows array",
+  "tree.js",
+  "const rowsL = kept ? B.rows : rows;",
+  "const rowsL = rows;"
+ ],
+ [
+  "T2-21 rows never kept by key",
+  "tree.js",
+  "if (r && r.id === f.id) {",
+  "if (r && r.id === f.id && false) {"
+ ],
+ [
+  "T2-22 safety: one heavy picture steps in",
+  "main.js",
+  "const over = S.runs.length >= SAFE_RUNS && S.runs.every(x => x > SAFE_BUDGET_MS)",
+  "const over = S.runs.some(x => x > SAFE_BUDGET_MS)"
+ ],
+ [
+  "T2-23 safety step 1 never waits",
+  "main.js",
+  "    if (left <= 0) return false;\n    if (!S.due && cx?.timer) {",
+  "    if (left <= 1e9) return false;\n    if (!S.due && cx?.timer) {"
+ ],
+ [
+  "T2-24 safety: no layout at the mark",
+  "main.js",
+  "S.due = false; if (this.closed || !this.pic || this.L?.mode !== \"tree\") return; this.relayout();",
+  "S.due = false; if (this.closed || !this.pic || this.L?.mode !== \"tree\") return;"
+ ],
+ [
+  "T2-25 safety step 2 never caps",
+  "main.js",
+  "cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined",
+  "cap: undefined"
+ ],
+ [
+  "T2-26 safety off still steps",
+  "main.js",
+  "if (!safetyOf(shared(SAFETY))) { if (S.step) this.safeStep(0, cx); S.runs = []; return; }",
+  "if (false) { if (S.step) this.safeStep(0, cx); S.runs = []; return; }"
+ ],
+ [
+  "T2-27 ls asked again each open",
+  "main.js",
+  "    if (got.has(r.key)) return;\n    got.set(r.key, { entries: null, why: null });",
+  "    got.set(r.key, { entries: null, why: null });"
+ ],
+ [
+  "T2-28 ls with the row's key, not its real place",
+  "main.js",
+  "const a = await core([\"ls\", r.real], OPEN_TIMEOUT);",
+  "const a = await core([\"ls\", r.key], OPEN_TIMEOUT);"
+ ],
+ [
+  "T2-29 the ls refusal unsaid",
+  "main.js",
+  "      if (ans?.why) this.say(`${shown(r.name)} ${ans.why}`, cx);\n",
+  ""
+ ],
+ [
+  "T2-30 rowlife not read",
+  "main.js",
+  "rowlife: rowLifeOf(shared(ROWLIFE)),",
+  "rowlife: undefined,"
+ ],
+ [
+  "T2-31 closeBusy ignored",
+  "main.js",
+  "if (on) set.add(key); else set.delete(key);",
+  "if (on) set.add(key);"
+ ],
+ [
+  "T2-32 listed rows under a folder not opened by hand",
+  "tree.js",
+  "    if (!manual) return;\n    const ls = listed.get(R.key)?.entries;",
+  "    const ls = listed.get(R.key)?.entries;"
+ ],
+ [
+  "T2-33 clearKept forgets nothing",
+  "tree.js",
+  "clearKept: () => { mem.clear(); },",
+  "clearKept: () => {},"
+ ],
+ [
+  "T2-34 group needs 2 alive",
+  "tree.js",
+  "        if (alive < 3) continue;",
+  "        if (alive < 2) continue;"
+ ]
+]
