@@ -560,10 +560,10 @@ export class Monitor {
       }
       // While the window isn't on screen the space stays open, asked slowly.
       if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);
-      // ((S2A) The pace: while pictures keep coming (the last answer came within the pace of its ask), the next ask waits
-      // until PACE_MS after the one before (PACE_SAFE_MS at the safety limit's step 1); after a quiet spell it goes at once,
-      // so a lone touch shows with no wait. Nothing is lost: --after brings the places since, the flow replays them in their
-      // own rhythm. A wake (another space, the folders to unfold) asks at once.)
+      // ((S2A) The pace: after a picture the next ask waits until PACE_MS after its answer (PACE_SAFE_MS at the safety
+      // limit's step 1), so while pictures keep coming they're taken at most once a pace; after a quiet spell the ask is out
+      // already, so a lone touch shows with no wait. Nothing is lost: --after brings the places since, the flow replays
+      // them in their own rhythm. A wake (another space, the folders to unfold) asks at once.)
       const pace = this.paceLeft();
       if (pace > 0) {
         let woke = false;
@@ -587,8 +587,8 @@ export class Monitor {
       for (const p of unfolds) args.push("--unfold", p);
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
-      const call = core(args, NEXT_TIMEOUT), askAt = Date.now();
-      this.askAt = askAt;
+      const call = core(args, NEXT_TIMEOUT);
+      this.askAt = Date.now();
       this.asks++;
       // (comet-core's settings, read once the copy first asks comet-core for a picture, and again as they change:
       // render watches comet.settings.at; never for a space comet doesn't watch from here.)
@@ -608,9 +608,10 @@ export class Monitor {
         this.say("This comet-core can't open the folders it folds (it doesn't know next --unfold): they stay folded", cx);
         continue;
       }
-      // ((S2A) Pictures keep coming while one answers within the pace of its ask (and costs PACE_WORK_MS or more: set once
-      // it's taken); any other answer is a quiet spell.)
-      const quick = Date.now() - askAt <= this.paceMs();
+      // ((S2A) The pace runs from a picture's answer: the next ask waits until PACE_MS after it (when it cost PACE_WORK_MS
+      // or more: set once it's taken), so pictures are taken at most once a pace while they keep coming, and the ask is out
+      // again when a quiet spell ends; any other answer asks at once.)
+      const answered = Date.now();
       this.paceOn = false;
       if (a.ok && a.answer.kind === "picture") {
         try {
@@ -621,7 +622,8 @@ export class Monitor {
           // ((S2A) Its work in stages, each on its own turn (takeStaged): the loop asks again once it's drawn.)
           await this.takeStaged(a.answer, cx);
           if (stale()) return;
-          this.paceOn = quick && (this.workWas ?? 0) >= PACE_WORK_MS;
+          this.paceFrom = answered;
+          this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;
           continue;
         } catch (err) {
           // A picture comet can't draw: the one it has stays, and the loop asks after the bad one.
@@ -989,10 +991,10 @@ export class Monitor {
     S.step = step; S.since = Date.now(); S.runs = []; S.fits = Date.now();
     if (step > 0 || was > 0) this.say(SAFE_WORDS[step], cx);
   }
-  // ((S2A) The loop's pace (ms): PACE_MS, PACE_SAFE_MS at the safety limit's step 1; the wait left before the next ask
-  // while pictures keep coming (paceOn: the last one answered within the pace of its ask), else none.)
+  // ((S2A) The loop's pace (ms): PACE_MS, PACE_SAFE_MS at the safety limit's step 1; the wait left before the next ask,
+  // PACE after the last picture's answer (paceFrom; paceOn: it cost PACE_WORK_MS or more), else none.)
   paceMs() { return this.safe?.step >= 1 && safetyOf(shared(SAFETY)) ? PACE_SAFE_MS : PACE_MS; }
-  paceLeft() { return this.paceOn && Number.isFinite(this.askAt) ? Math.max(0, this.askAt + this.paceMs() - Date.now()) : 0; }
+  paceLeft() { return this.paceOn && Number.isFinite(this.paceFrom) ? Math.max(0, this.paceFrom + this.paceMs() - Date.now()) : 0; }
   // ((S2A, B2-Y's finding) A gesture going on: the free map's (a drag, the Inspector's edge, a wheel or pinch step within
   // HOLD_MS: canvas.js busy) or a scroll of the list (a wheel over it within SCROLL_SETTLE_MS: the list's own scroll, a
   // busy row's hover list). The heavy passes wait for its end (a picture's stages, the search's pass, a timer's relayout):

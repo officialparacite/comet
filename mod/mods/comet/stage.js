@@ -11,8 +11,9 @@
 export const STAGES = ["visible", "tree", "history", "files", "counts"];
 // The pause between two stages (ms): a later main-thread task on macOS and on Linux.
 export const STAGE_GAP_MS = 1;
-// The loop's pace: while pictures keep coming (an answer within PACE_MS of its ask), the next ask waits until PACE_MS
-// after the one before; after a quiet spell it goes at once. PACE_SAFE_MS: the safety limit's step 1.
+// The loop's pace: after a picture the next ask waits until PACE_MS after its answer, so pictures that keep coming are
+// taken at most once a PACE_MS; after a quiet spell the ask is out already (a lone touch shows at once). PACE_SAFE_MS: the
+// safety limit's step 1.
 export const PACE_MS = 250, PACE_SAFE_MS = 500;
 // Light work fits one turn: a picture is taken in stages when the one before took STAGE_WORK_MS or more of wall time (its
 // turns together) or its answer's reading STAGE_READ_MS or more, and the loop's pace holds while pictures that cost
