@@ -913,7 +913,7 @@ export class Monitor {
       const a = await core(trackArgs(), OPEN_TIMEOUT), list = trackList(a);
       if (this.closed || !isMac(this.space?.id)) return;
       // ((FP) An engine without Whole Mac (track unknown to it), or one standing aside for Herdr's own space mac: said.)
-      const no = list ? null : noMac(a, "track", true);
+      const no = list ? null : noMac(a, "track");
       if (no) { this.macLost(no, cx); return; }
       this.macTerms = list ?? [];
       this.insp?.set_props({ key: this.pk });

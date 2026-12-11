@@ -111,6 +111,10 @@ if (on()) {
     assert(k.open === false && k.folded > 0, `nest 1: ${k.key} closed as the nesting says, +${k.folded}`);
     assert.equal(k.folded, oneOff.row.get(k.key)?.folded, `nest 1: ${k.key}'s +N as an ordinary folder's`);
   }
+  // (Each one opens by the nesting as its folder does with the group off: by its own depth, not the row's place under the group.)
+  const two = replay({ nest: 2, open: { [g0.key]: true } }), twoOff = replay({ nest: 2, group: false });
+  for (const k of two.rows.filter(r => r.parent === g.key)) assert.deepEqual([k.open, k.folded], [twoOff.row.get(k.key)?.open, twoOff.row.get(k.key)?.folded], `nest 2: ${k.key} open and +N as an ordinary folder's`);
+  assert(two.rows.some(r => r.parent === g.key && r.open), "(nest 2: some of its folders open)");
   const k1 = one.rows.find(r => r.parent === g.key && r.canOpen), opened1 = replay({ nest: 1, open: { [g0.key]: true, [k1.key]: true } });
   assert(opened1.row.get(k1.key).open && opened1.rows.some(r => r.parent === k1.key), `nest 1: ${k1.key}'s chevron opens it below the nesting`);
   // (Whole space (gray) too.)
@@ -215,6 +219,8 @@ if (on()) {
     const t = AT + 1000 * s;
     p.outside.push({ path: `$TMPDIR/run-${2000 + s}/out.txt`, did: "new", last: t - 3, who: [[p.procs[2].id, 1, 0, t - 3]] });
     if (s > 2) p.outside = p.outside.filter(e => e.path !== `$TMPDIR/run-${2000 + s - 2}/out.txt`);
+    // (One joining that sorts before the others: listed under the group in its place.)
+    if (s === 4) p.outside.push({ path: "$TMPDIR/run-0100/out.txt", did: "new", last: t - 3, who: [[p.procs[2].id, 1, 0, t - 3]] });
     // (A file new in a folder of the open group, and one elsewhere.)
     p.outside.push({ path: `$TMPDIR/run-${1000 + (s % 5)}/log-${s}.txt`, did: "write", last: t - 2, who: [[p.procs[3].id, 1, 0, t - 2]] });
     p.files.push({ path: `dir0${s % 4}/n${s}.rs`, did: "write", last: t - 1, who: [[p.procs[s % p.procs.length].id, 1, 0, t - 1]] });
@@ -230,7 +236,7 @@ if (on()) {
   // (Its folders listed under the open group at each step: the new one in, the old one out.)
   { const Hc = new Health(), [pl, now] = steps2[steps2.length - 1], L = treeLayout(copy(pl), { now, nest: Infinity, group: true, tries: tries(null), open: { [G]: true }, visible: visibleSet(copy(pl), { now, health: Hc }) });
     const under = L.rows.filter(r => r.parent === G).map(r => r.key);
-    assert(under.includes("$TMPDIR/run-2008") && !under.includes("$TMPDIR/run-2005") && under.includes("$TMPDIR/run-1003"), `the open group's folders at the end: ${under.join(", ")}`);
+    assert(under.includes("$TMPDIR/run-2008") && !under.includes("$TMPDIR/run-2005") && under.includes("$TMPDIR/run-1003") && under[0] === "$TMPDIR/run-0100", `the open group's folders at the end, by name: ${under.join(", ")}`);
     assert.equal(L.row.get(G).group, under.length, "its count as its folders"); }
   // (An open or a close: afresh.)
   const lay = (pic, now, o = {}) => treeLayout(copy(pic), { now, nest: Infinity, group: true, tries: tries(null), visible: visibleSet(copy(pic), { now, health: new Health() }), ...o });
@@ -303,12 +309,16 @@ const TERMS = [
   { address: "t5", state: "running", status: null, parent: null, labels: {}, program: prog("program", "npm"), foreground: { pid: 105, argv: ["npm", "install"] } },
 ];
 // (Whole Mac shown in the full layout, the fake engine set up by SET first: an engine before Whole Mac, one standing aside.)
+// (Each failure the monitor showed, by its code, in m.failed.)
 const macWorld = async (set = () => {}, o = {}) => {
   const w = await world({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true, ...o });
   w.h.panes = copy(PANES);
   w.h.terminals = copy(TERMS);
   set(w.core);
   await w.frame();
+  const m = w.monitor(), fail = m.fail.bind(m);
+  m.failed = [];
+  m.fail = (a, cx) => { m.failed.push(a?.code); return fail(a, cx); };
   await w.click("top-tab-name:mac");
   await w.frame(5);
   return w;
@@ -323,9 +333,9 @@ if (on()) {
   assert.deepEqual([T.trackArgs("t9", true), T.trackArgs("t9", false)], [["track", "--space", "mac", "--terminal", "t9", "on"], ["track", "--space", "mac", "--terminal", "t9", "off"]]);
   for (const bad of [[undefined, true], [null, false], ["", true], ["t9"], ["t9", "on"], ["t9", undefined]]) assert.equal(T.trackArgs(...bad), null, `half a change (${JSON.stringify(bad)}): nothing to send`);
   assert.deepEqual([T.noMac({ ok: false, code: "bad_args", message: "no such command: track" }, "track")?.old, T.noMac({ ok: false, code: "bad_args", message: "not a terminal's address" }, "track"),
-    T.noMac({ ok: false, code: "bad_args", message: "x" }, "track", true)?.old, T.noMac({ ok: false, code: "no_space", message: "no Whole Mac here" }, "track")?.old,
-    T.noMac({ ok: false, code: "no_space" }, "space")?.old, T.noMac({ ok: false, code: "no_engine" }, "track", true), T.noMac({ ok: true, answer: {} }, "track", true)], [true, null, true, false, true, null, null],
-    "noMac: track unknown or its list refused, open or next knowing no space mac: an engine before Whole Mac; track's no_space: one standing aside; a refused change or no engine: neither");
+    T.noMac({ ok: false, code: "no_space", message: "no Whole Mac here" }, "track")?.old, T.noMac({ ok: false, code: "no_space" }, "space")?.old,
+    T.noMac({ ok: false, code: "bad_args", message: "no such command: track" }, "space"), T.noMac({ ok: false, code: "no_engine" }, "track"), T.noMac({ ok: true, answer: {} }, "track")], [true, null, false, true, null, null, null],
+    "noMac: track unknown, open or next knowing no space mac: an engine before Whole Mac; track's no_space: one standing aside; a refused change, no engine or an answer: neither");
   assert.deepEqual([T.trackWhy({ ok: true, answer: { kind: "track", why: " track.json can be changed by other accounts " } }), T.trackWhy({ ok: true, answer: { kind: "track", why: null } }), T.trackWhy({ ok: true, answer: { kind: "track" } }), T.trackWhy({ ok: false, code: "bad_args" })],
     ["track.json can be changed by other accounts", null, null, null], "trackWhy: the track answer's why, else null");
 
@@ -343,6 +353,7 @@ if (on()) {
   for (let i = 0; i < 12; i++) await w.frame(5000);
   assert.equal(macCalls(w).length, asked, `a minute on, nothing more asked (${JSON.stringify(macCalls(w).slice(asked))})`);
   assert.equal(m.state, "nomac", "still said");
+  assert(!m.failed.includes("no_space"), `never "comet-core doesn't know this space" on the way (${m.failed})`);
   // (The hint line, the tab's note gone: why and what to install.)
   assert(/Whole Mac needs a newer comet-core/.test(hintNow(w)) && /install-engine\.sh/.test(hintNow(w)), `the hint line says so and what to install: ${hintNow(w)}`);
   // (Its words: why, what to install, and its click.)
@@ -359,7 +370,7 @@ if (on()) {
   await w.frame(5); await w.frame(5);
   assert.equal(m.state, "ok", `asked again: Whole Mac's picture (${m.state})`);
   assert(m.pic?.space?.id === "mac" && w.byId("insp-drop") && !w.byId("insp-nomac") && w.ids(x => /^insp-mac:/.test(x)).length > 0, "the cue gone, the drop outline and the running commands back");
-  assert(macCalls(w).slice(asked).some(c => c[0] === "track") && macCalls(w).slice(asked).some(c => c[0] === "next"), "track and next asked again");
+  assert(["track", "open", "next"].every(k => macCalls(w).slice(asked).some(c => c[0] === k)), `track, open and next asked again (${JSON.stringify(macCalls(w).slice(asked))})`);
   // (A change names both: a running command's click, then a second click.)
   await w.click("insp-mac:t3");
   await w.frame(5);
@@ -384,6 +395,10 @@ if (on()) {
   await w2.frame(1000);
   assert.equal(m2.state, "nomac", "standing aside: said");
   assert(w2.byId("insp-nomac") && iconsIn(w2, "insp-nomac").includes(LK.ICON.ban) && !iconsIn(w2, "insp-nomac").includes(LK.ICON.upgrade) && !w2.byId("insp-drop"), "its cue: a circle struck through, no outline");
+  // (A picture its waiting next would bring now (the space mac it serves): let go with the call, never shown.)
+  w2.core.macPicture();
+  await w2.frame(5); await w2.frame(5);
+  assert(m2.state === "nomac" && !m2.pic, `a picture coming after: not shown (${m2.state})`);
   const asked2 = macCalls(w2).length;
   for (let i = 0; i < 6; i++) await w2.frame(5000);
   assert.equal(macCalls(w2).length, asked2, "nothing more asked");
@@ -396,7 +411,22 @@ if (on()) {
   await w2.frame(5); await w2.frame(1000);
   assert(m2.state === "nomac" && macCalls(w2).length > asked2 && w2.byId("insp-nomac"), `Whole Mac shown again: asked again, said again (${m2.state}, ${macCalls(w2).length - asked2} asks)`);
   noErrors(w2);
-  pass("Whole Mac with an engine from before it (track unknown, open and next --space mac no_space): its empty process Inspector shows an arrow up in the outline's place (no outline, no commands to record), the hint line and the map say it needs the newer comet-core and what to install, nothing more is asked a minute on, a drop sends nothing; the cue's click (the newer engine installed) asks again and Whole Mac works; standing aside for Herdr's own space mac: a struck circle and the engine's words; a change always names the terminal and on|off (nothing sent without both), a refused one in the engine's words");
+
+  // (An engine from before Whole Mac with a Herdr space it finds by the name mac: open and next answer that space's
+  // pictures; track alone tells: the cue, its picture dropped.)
+  const w3 = await macWorld(C => { C.noTrack = true; C.spaces.add("mac"); }), m3 = w3.monitor();
+  await w3.frame(1000);
+  assert(m3.state === "nomac" && !m3.pic && w3.byId("insp-nomac") && iconsIn(w3, "insp-nomac").includes(LK.ICON.upgrade), `track's answer tells: the cue, no other space's picture (${m3.state})`);
+  const asked3 = macCalls(w3).length;
+  for (let i = 0; i < 6; i++) await w3.frame(5000);
+  assert.equal(macCalls(w3).length, asked3, "nothing more asked");
+  noErrors(w3);
+  // (One from before open too: open refused (bad_args), next no_space: said at once, never "doesn't know this space".)
+  const w4 = await macWorld(C => { C.noTrack = true; C.noOpen = true; }), m4 = w4.monitor();
+  await w4.frame(1000);
+  assert(m4.state === "nomac" && !m4.failed.includes("no_space") && w4.byId("insp-nomac"), `an engine before open: next's no_space said as no Whole Mac (${m4.failed})`);
+  noErrors(w4);
+  pass("Whole Mac with an engine from before it (track unknown, open and next --space mac no_space): its empty process Inspector shows an arrow up in the outline's place (no outline, no commands to record), the hint line and the map say it needs the newer comet-core and what to install, nothing more is asked a minute on, a drop sends nothing; the cue's click (the newer engine installed) asks again and Whole Mac works; standing aside for Herdr's own space mac: a struck circle and the engine's words, a picture coming after not shown; an old engine finding a space named mac, or one from before open: told by track or next, never as a space it doesn't know; a change always names the terminal and on|off (nothing sent without both), a refused one in the engine's words");
 }
 
 // ---- 6. the settings window shows status's track_why (the track answer's why, E7d) as it shows settings.json's ----------
@@ -430,6 +460,70 @@ if (on()) {
     noErrors(w);
   }
   pass("the settings window shows status's track_why (the track answer's why) as one warning line at its top, a lit warning icon, the sentence and that comet-core doctor says how to fix it, under settings.json's when both; none when the answer has no why, why null, or the engine has no Whole Mac");
+}
+
+// ---- 7. (M3b's MF3-18) a hold during which no layout came (a gesture over the tree meanwhile: canvas.busy puts every
+// ---- layout off): a row past its end, still in the layout, gets its leftover bulb when the hold lets go -----------------
+const loopsIn = n => walk(n).flatMap(x => (x.ops ?? []).filter(o => o[0] === "loop").map(o => o[2]));
+const rowLife = (w, key) => kidsOf(w.byId(`row:${key}`)).find(x => S.idOf(x) === `life:${key}`) ?? null;
+const dyingRows = (w, m) => { const ends = m.lifeU.ends; return m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key)); };
+const lastingRow = (w, m, not) => m.L.rows.find(r => r.key !== not && w.byId(r.id) && !Number.isFinite(m.lifeU.ends.get(r.key)) && r.kind === "dir");
+if (on()) {
+  const LF = await imp("life");
+  const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s), r0 = dyingRows(w, m)[0], end = m.lifeU.ends.get(r0?.key), hold = lastingRow(w, m, r0?.key);
+  assert(r0 && hold, "(a row that will die, and a folder row that never ends)");
+  // (Held from before its flicker window: nothing is planned for it then while the tree is held (life.js nextLife).)
+  await w.frame(Math.max(0, Math.round(end - F - m.now()) - 100));
+  await w.pointAt(spot(m, hold.key));
+  assert(m.holds?.tree && !m.L.held, "(held, its layout the tree's own)");
+  // (A pan with the wheel over the tree meanwhile: no layout while it lasts, the warm loop's and a death's put off.)
+  let lays = 0;
+  const relayout = m.relayout.bind(m), busy = m.canvas.busy.bind(m.canvas);
+  m.relayout = (...a) => { lays++; return relayout(...a); };
+  m.canvas.busy = () => true;
+  while (m.now() < end + 150) await w.frame(50);
+  await w.leaveCanvas();
+  for (let k = 0; k < 40 && m.holds?.tree && !m.holds.tree.leftover; k++) await w.frame(16);
+  assert.equal(lays, 0, "no layout came during the hold");
+  assert(!m.L.held && m.L.row.has(r0.key) && m.now() > end, `${r0.key}: past its end, still in the layout`);
+  assert(m.holds?.tree?.leftover?.keys?.has(r0.key), `let go: ${r0.key}'s leftover bulb (it ran out while held, no layout since)`);
+  assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, `${r0.key}: its bulb's three loops`);
+  // (The gesture over: the hold lets go after the bulb, the row goes with the next layout.)
+  m.canvas.busy = busy;
+  for (let k = 0; k < 60 && m.holds?.tree; k++) await w.frame(50);
+  for (let k = 0; k < 40 && m.L.row.has(r0.key); k++) await w.frame(100);
+  assert(!m.holds?.tree && !m.L.row.has(r0.key), `then the hold lets go and ${r0.key} goes`);
+  m.relayout = relayout;
+  noErrors(w);
+  pass("(MF3-18) a hold during which no layout came (a gesture over the tree puts them off): a row that ran out meanwhile, still in the layout past its end, gets its leftover bulb (three loops) when the hold lets go, then goes");
+}
+
+// ---- 8. (muts-float P15) the Inspector dragged: two moves within one frame draw it once, the second at the frame's end --
+if (on()) {
+  const w = await treeWorld(), m = w.monitor();
+  S.call(w.root, "event", cx => m.canvas.set({ x: 0, y: 0, z: 1 }, cx, true));
+  await w.frame();
+  const P0 = m.panelAt();
+  let drawn = 0;
+  const sized = m.inspSized.bind(m);
+  m.inspSized = (...a) => { drawn++; return sized(...a); };
+  S.call(w.root, "event", cx => m.frameDown({ position: { x: P0.x + 40, y: P0.y + 10 }, click_count: 1 }, cx, "move"));
+  const d0 = drawn;
+  // (Two moves far enough apart to land on other dots, no frame between them.)
+  S.call(w.root, "event", cx => {
+    m.frameMove({ position: { x: P0.x + 40 + 90, y: P0.y + 10 + 60 }, pressed_button: "left" }, cx);
+    m.frameMove({ position: { x: P0.x + 40 + 200, y: P0.y + 10 + 130 }, pressed_button: "left" }, cx);
+  });
+  const r2 = { ...m.edge.r };
+  assert.equal(drawn - d0, 1, `two moves within a frame: drawn once (${drawn - d0})`);
+  await w.frame(40);
+  assert.equal(drawn - d0, 2, `the second drawn as that frame ends (${drawn - d0})`);
+  assert.deepEqual([m.edge?.r.x, m.edge?.r.y], [r2.x, r2.y], "at the second move's place");
+  S.call(w.root, "event", cx => m.frameUp(cx));
+  await w.frame();
+  m.inspSized = sized;
+  noErrors(w);
+  pass("(muts-float P15) the process Inspector dragged: two moves within one frame draw it once at once, the second once that frame ends, at its place");
 }
 
 console.log(`\n${passed} sections passed`);

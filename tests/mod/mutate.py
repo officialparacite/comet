@@ -8,7 +8,7 @@ checks run against the copy (COMET_MOD). A mutation the checks don't notice
     COMET_MUT_DIR=/tmp/comet-mut-2 python3 tests/mod/mutate.py part2.json   its own copy, so runs can go side by side
     COMET_SUITE=insp.mjs python3 tests/mod/mutate.py tests/mod/muts-fi.json   against another file of checks
     (unset, muts-ft, muts-ff, muts-fi, muts-merge-f1, muts-fk, muts-fs, muts-fx, muts-ftop, muts-merge-f2, muts-tp and the
-    later parts' lists (muts-cur and muts-fw among them) run against their own: LIST_SUITES)
+    later parts' lists (muts-cur, muts-fw and muts-fp among them) run against their own: LIST_SUITES)
 
 muts.json is a list of [name, file, old, new]: in the copy of mod/mods/comet/FILE,
 OLD (which must occur exactly once) becomes NEW. A FILE starting "comet-open/" is the
@@ -41,7 +41,8 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.
                "muts-tp.json": "tp.mjs", "muts-lf.json": "lf.mjs", "muts-pt.json": "pt.mjs", "muts-fxj.json": "fxj.mjs",
                "muts-merge-f3.json": "merge-f3.mjs",
                "muts-cur.json": "cur.mjs",
-               "muts-fw.json": "fw.mjs"}
+               "muts-fw.json": "fw.mjs",
+               "muts-fp.json": "fp.mjs"}
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

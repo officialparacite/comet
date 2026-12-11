@@ -81,14 +81,14 @@ export function trackList(a) {
 // ((FP) Why Whole Mac records none of the terminals serve kept (a refused track.json, a save that failed): the track
 // answer's `why` (status's track_why; an engine before it carries none), else null.)
 export const trackWhy = a => a?.ok && a.answer?.kind === "track" && typeof a.answer.why === "string" && a.answer.why.trim() ? a.answer.why.trim() : null;
-// ((FP) Whether answer A says this comet-core has no Whole Mac, and why: {old: true} an engine from before Whole Mac
-// (`track` unknown to it: bad_args "no such command"; the list asked (LIST) answered bad_args at all; `open` or `next
-// --space mac` answered no_space: it knows no space mac), {old: false} one that has it standing aside (track's no_space:
-// one of Herdr's own spaces has the id mac), each with the engine's words; null: it has Whole Mac, or A doesn't say.)
-export function noMac(a, call, list = false) {
+// ((FP) Whether answer A (of CALL: "track", or "space" for Whole Mac's open and next) says this comet-core has no Whole
+// Mac, and why: {old: true} an engine from before Whole Mac (`track` unknown to it: bad_args "no such command"; open or
+// next --space mac no_space: it knows no space mac), {old: false} one that has it standing aside (track's no_space: one
+// of Herdr's own spaces has the id mac), each with the engine's words; null: it has Whole Mac, or A doesn't say.)
+export function noMac(a, call) {
   if (!a || a.ok) return null;
   const words = { message: String(a.message ?? ""), help: String(a.help ?? "") };
-  if (call === "track" && a.code === "bad_args" && (list || /^no such command/.test(words.message))) return { old: true, ...words };
+  if (call === "track" && a.code === "bad_args" && /^no such command/.test(words.message)) return { old: true, ...words };
   if (call === "track" && a.code === "no_space") return { old: false, ...words };
   if (call === "space" && a.code === "no_space") return { old: true, ...words };
   return null;

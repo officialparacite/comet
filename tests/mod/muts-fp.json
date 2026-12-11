@@ -1,0 +1,272 @@
+[
+ [
+  "comment only (must survive)",
+  "tree.js",
+  "// ((FP) Each row's level (lv): its depth, one more under each open group above it (its folders are listed one step in).)",
+  "// ((FP) Each row's level (lv): its depth, and one more under each open group above it (its folders are listed one step in).)"
+ ],
+ [
+  "FP1 a group row never opens",
+  "tree.js",
+  "hid: null, ok, open: open.get(key) === true };",
+  "hid: null, ok, open: false };"
+ ],
+ [
+  "FP2 an open group hides its folders anyway",
+  "tree.js",
+  "if (g.open) list(g, ok); else for (const k of ok) hide(k, g);",
+  "for (const k of ok) hide(k, g);"
+ ],
+ [
+  "FP3 an open group's folders hang from their real folder",
+  "tree.js",
+  "for (const k of ok) { k.og = g; k.parent = g.key; } };",
+  "for (const k of ok) { k.og = g; } };"
+ ],
+ [
+  "FP4 an open group's folders also among their folder's rows",
+  "tree.js",
+  "parent.all.filter(k => !k.hid && !k.og)",
+  "parent.all.filter(k => !k.hid)"
+ ],
+ [
+  "FP5 rows placed by their depth, not their level",
+  "tree.js",
+  "const x = TX + n.lv * INDENT;",
+  "const x = TX + n.depth * INDENT;"
+ ],
+ [
+  "FP6 the walk's levels by depth (open groups not counted)",
+  "tree.js",
+  "for (const k of n.kids) walk(k, lv + 1); };",
+  "for (const k of n.kids) walk(k, k.depth); };"
+ ],
+ [
+  "FP7 the patch's levels by depth",
+  "tree.js",
+  "for (const k of n.kids) walk2(k, lv + 1); };",
+  "for (const k of n.kids) walk2(k, k.depth); };"
+ ],
+ [
+  "FP8 a group row can't open",
+  "tree.js",
+  "canOpen: n.kind === \"dir\" && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,",
+  "canOpen: n.kind === \"dir\" && !n.group && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,"
+ ],
+ [
+  "FP9 a group row's chevron always closed",
+  "tree.js",
+  "(n.group ? n.open : opened(n.key, n.depth))",
+  "(n.group ? false : opened(n.key, n.depth))"
+ ],
+ [
+  "FP10 a folder's open by its level, not its depth",
+  "tree.js",
+  "(n.group ? n.open : opened(n.key, n.depth))",
+  "(n.group ? n.open : opened(n.key, n.lv))"
+ ],
+ [
+  "FP11 a folder joining an open group not listed under it (the patch)",
+  "tree.js",
+  "          list(g, ok);\n          resort.add(g);",
+  "          resort.add(g);"
+ ],
+ [
+  "FP12 an open group's folders not sorted again (the patch)",
+  "tree.js",
+  "          list(g, ok);\n          resort.add(g);",
+  "          list(g, ok);"
+ ],
+ [
+  "FP13 the open group's patch never relists",
+  "tree.js",
+  "if (ok.length === g.ok.length && ok.every(k => k.og === g)) continue;",
+  "continue;"
+ ],
+ [
+  "FP14 the row under the pointer kept as it was before the click",
+  "main.js",
+  "    this.relayout();\n    this.rowsHovered();\n",
+  "    this.relayout();\n"
+ ],
+ [
+  "FP15 rowsHovered re-points nothing",
+  "main.js",
+  "R.has(h.it?.key) ? { ...h, it: R.get(h.it.key) } : h",
+  "false ? { ...h, it: R.get(h.it.key) } : h"
+ ],
+ [
+  "FP16 a ripple by the product again",
+  "flowdraw.js",
+  "o = fade(\"proc\", r.by), par =",
+  "o = fade(\"row\", r.key) * fade(\"proc\", r.by), par ="
+ ],
+ [
+  "FP17 a spark by the product again",
+  "flowdraw.js",
+  "const o = fade(\"proc\", s.by), y = row.out.y;",
+  "const o = fade(\"row\", s.key) * fade(\"proc\", s.by), y = row.out.y;"
+ ],
+ [
+  "FP18 a ripple by its row's level",
+  "flowdraw.js",
+  "o = fade(\"proc\", r.by), par =",
+  "o = fade(\"row\", r.key), par ="
+ ],
+ [
+  "FP19 a spark by its row's level",
+  "flowdraw.js",
+  "const o = fade(\"proc\", s.by), y = row.out.y;",
+  "const o = fade(\"row\", s.key), y = row.out.y;"
+ ],
+ [
+  "FP20 a change with no terminal asks the list (the old trackArgs)",
+  "tabs.js",
+  "export const trackArgs = (...a) => !a.length ? [\"track\", \"--space\", MAC]",
+  "export const trackArgs = (...a) => !a[0] ? [\"track\", \"--space\", MAC]"
+ ],
+ [
+  "FP21 a change sent without on|off",
+  "tabs.js",
+  "|| Number.isFinite(a[0])) && typeof a[1] === \"boolean\" ?",
+  "|| Number.isFinite(a[0])) ?"
+ ],
+ [
+  "FP22 track unknown not read as an old engine",
+  "tabs.js",
+  "  if (call === \"track\" && a.code === \"bad_args\" && /^no such command/.test(words.message)) return { old: true, ...words };\n",
+  ""
+ ],
+ [
+  "FP23 standing aside read as an old engine",
+  "tabs.js",
+  "if (call === \"track\" && a.code === \"no_space\") return { old: false, ...words };",
+  "if (call === \"track\" && a.code === \"no_space\") return { old: true, ...words };"
+ ],
+ [
+  "FP24 open or next knowing no space mac not read",
+  "tabs.js",
+  "  if (call === \"space\" && a.code === \"no_space\") return { old: true, ...words };\n",
+  ""
+ ],
+ [
+  "FP25 macLost leaves the loop's call waiting",
+  "main.js",
+  "    this.macNo = no;\n    this.macTerms = [];\n    this.wake?.();\n",
+  "    this.macNo = no;\n    this.macTerms = [];\n"
+ ],
+ [
+  "FP26 the loop asks on without Whole Mac",
+  "main.js",
+  "      if (isMac(this.space?.id) && this.macNo) return;\n",
+  ""
+ ],
+ [
+  "FP27 the loop's open not read",
+  "main.js",
+  "        if (stale() || this.nav.done) return;\n        if (this.macGone(a, cx)) return;\n",
+  "        if (stale() || this.nav.done) return;\n"
+ ],
+ [
+  "FP28 the loop's next not read",
+  "main.js",
+  "said, asked no more.)\n      if (this.macGone(a, cx)) return;\n",
+  "said, asked no more.)\n"
+ ],
+ [
+  "FP29 the cue's click doesn't ask track again",
+  "main.js",
+  "    this.macNo = null;\n    this.macAsked = false;\n    this.nav.openAgain = 0;\n",
+  "    this.macNo = null;\n    this.nav.openAgain = 0;\n"
+ ],
+ [
+  "FP30 the cue's click doesn't open again at once",
+  "main.js",
+  "    this.macAsked = false;\n    this.nav.openAgain = 0;\n",
+  "    this.macAsked = false;\n"
+ ],
+ [
+  "FP31 the cue's click doesn't start the loop",
+  "main.js",
+  "    this.problem = null;\n    this.startLoop(cx);\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n  }\n  // ---------------------------------------------------------------- (FW) Whole Mac finished",
+  "    this.problem = null;\n    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n  }\n  // ---------------------------------------------------------------- (FW) Whole Mac finished"
+ ],
+ [
+  "FP32 a drop sent with no Whole Mac",
+  "main.js",
+  "to name, nothing sent.)\n    if (this.macNo) { this.say(trouble(\"nomac\", this.macNo, this.platform).hint, cx); return; }\n",
+  "to name, nothing sent.)\n"
+ ],
+ [
+  "FP33 a change sent with no terminal",
+  "main.js",
+  "    if (!args) { this.say(`${MAC_NAME} couldn't record ${shown(d?.label ?? \"it\")}: comet doesn't know which terminal it is`, cx); return; }\n",
+  ""
+ ],
+ [
+  "FP34 a refused change read as no Whole Mac",
+  "main.js",
+  "      const no = noMac(a, \"track\");\n      if (no) { this.macLost(no, cx); return; }\n",
+  "      if (!a.ok) { this.macLost({ old: true }, cx); return; }\n"
+ ],
+ [
+  "FP35 running commands under the cue",
+  "main.js",
+  "    if (drop && !drop.no) drop.rows = this.macList();",
+  "    if (drop) drop.rows = this.macList();"
+ ],
+ [
+  "FP36 no cue: the drop outline",
+  "draw.js",
+  "    if (o.drop?.no) kids.push(macNoZone(inner, o.drop.no, act));\n    else if",
+  "    if (false) kids.push(macNoZone(inner, o.drop.no, act));\n    else if"
+ ],
+ [
+  "FP37 one cue for both",
+  "draw.js",
+  ".child(svg(no?.old === false ? ICON.ban : ICON.upgrade)",
+  ".child(svg(ICON.upgrade)"
+ ],
+ [
+  "FP38 the cue's click does nothing",
+  "draw.js",
+  ".on_click((_e, cx) => act.macRetry(cx))",
+  ".on_click((_e, _cx) => {})"
+ ],
+ [
+  "FP39 the hint's install steps gone",
+  "engine.js",
+  "        ? \"in comet's folder: (cd core && cargo build --release), then watch/mac/install-engine.sh\"",
+  "        ? \"in comet's folder: (cd core && cargo build --release)\""
+ ],
+ [
+  "FP40 standing aside told as an old engine",
+  "engine.js",
+  "    if (a.old === false) return {",
+  "    if (false) return {"
+ ],
+ [
+  "FP41 the track answer's why not read",
+  "settings.js",
+  "this.trackWhy = trackWhy(a);",
+  "this.trackWhy = null;"
+ ],
+ [
+  "FP42 the track warning not drawn",
+  "settings.js",
+  ".children([...this.warningEl(), ...this.trackWarningEl()])",
+  ".children([...this.warningEl()])"
+ ],
+ [
+  "FP-MF3-18 a row still in the layout now never a leftover",
+  "main.js",
+  "      if (!L.held || !q || q.gray || !(q.ticks > 0)) out.add(r.key);",
+  "      if (!q || q.gray) out.add(r.key);"
+ ],
+ [
+  "FP-P15 drawn at every step, not once a frame",
+  "main.js",
+  "    if (d.wait) { d.later = true; return; }\n    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");",
+  "    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");"
+ ]
+]
