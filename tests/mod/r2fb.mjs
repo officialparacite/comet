@@ -93,6 +93,18 @@ if (on()) {
   const pill = w.byId("map-name");
   assert(pill && text(pill).includes(E[3].path.split("/").slice(-2).join("/")), `the entry's pill names its whole path (${text(pill)})`);
   assert((m.H?.text ?? "").includes(E[3].path), `the hint bar has its whole path (${m.H?.text})`);
+  assert(opv(pill, "top") + opv(pill, "h") <= b3.y + 0.5 && opv(pill, "top") >= b3.y - 40, `the pill just above the entry (${opv(pill, "top")} for ${b3.y})`);
+  // A click in the list: nothing picked, nothing let go (a pick made before stays), the list stays open.
+  const sel = m.L.rows.find(r => r.kind === "file" && !r.busy && m.rowBox(r.key) && r.key !== key);
+  { const sb = m.rowBox(sel.key), c = w.byId("map-scroll"), click = async p => { const ev = { button: "left", click_count: 1, modifiers: {}, local_position: { ...p }, position: { x: 100 + p.x, y: 100 + p.y } }; w.fire(c, "on_mouse_down:left", ev); w.fire(c, "on_click", { click_count: 1, modifiers: {} }); await w.frame(); };
+    m.list.busyKept = true;
+    await click({ x: sb.x + 30, y: sb.y + sb.h / 2 });
+    const picked = m.sel;
+    assert(picked, `(a file row picked: ${sel.key})`);
+    const b4 = m.list.entryBox(4);
+    await click({ x: b4.x + 30, y: b4.y + b4.h / 2 });
+    assert(m.sel === picked && m.list.busyOpen === key, `a click in the list picks and clears nothing (${m.sel} vs ${picked}), the list stays open`);
+    m.list.busyKept = false; }
   noErrors(w);
   pass(`a busy row's hover list: its ${E.length} live files, newest first, flat (paths inside the folder, middle-cut), in a box under the row, the 12 newest in its window; the row stays folded with its count (${count}); an entry's pill and the hint bar name its whole path`);
 }
@@ -122,6 +134,10 @@ if (on()) {
   const bar1 = w.byId("list-pocket-bar");
   assert(opv(bar1, "top") > barTop0 && bar1.ops.some(o => o[0] === "spring" && o[1] === "top"), `the bar moved down with it, gliding (${barTop0} -> ${opv(bar1, "top")})`);
   near(opv(bar1, "top"), SC.POCKET_BAR_IN * G.text + (3 * G.rowH / SC.pocketMost(n, G)) * (room - barH), "where the window is among the entries");
+  { const b5s = m.list.entryBox(5);
+    await w.pointAt({ x: b5s.x + 40, y: b5s.y + b5s.h / 2 });
+    assert((m.H?.text ?? "").includes(E[5].path) && !(m.H?.text ?? "").includes(E[2].path), `scrolled, the entry under the pointer is the one drawn there (${E[5].path}: ${m.H?.text})`);
+    await w.pointAt({ ...at }); }
   await wheel(-100000);
   near(m.list.pocketS, SC.pocketMost(n, G), "to its oldest entry at the most");
   near(opv(w.byId("list-pocket-bar"), "top") + barH, m.list.places().pocket.h - SC.POCKET_BAR_IN * G.text, "the bar at the bottom");
@@ -129,6 +145,13 @@ if (on()) {
   near(m.list.scroll.s, s0, "the tree still where it was");
   await wheel(100000);
   near(m.list.pocketS, 0, "back up: the newest again");
+  // Scrolled, left and hovered again: it opens at its newest.
+  await wheel(-2 * G.rowH);
+  await w.leaveCanvas(); await w.frame(5);
+  assert(m.list.busyOpen !== key, "(left: closed)");
+  { const hb = m.rowBox(key); await w.pointAt({ x: hb.x + 30, y: hb.y + hb.h / 2 }); }
+  assert(m.list.busyOpen === key && m.list.pocketS === 0, `opened again at its newest (${m.list.pocketS})`);
+  assert(SC.pocketBar({ x: 0, y: 0, w: 300, h: 320 }, 12, G, 0) === null && SC.pocketBar({ x: 0, y: 0, w: 300, h: 320 }, 13, G, 0), "no bar while every entry shows (12 or fewer)");
   // Off the list, over the tree: the wheel scrolls the tree, not the list.
   const T = m.geo.tree, off = { x: T.x + 20, y: T.y + T.h - 20 };
   assert(SC.pocketAt(off, m.geo, m.list.places(), 0) === null, "(a point on the tree off the list)");
@@ -143,8 +166,17 @@ if (on()) {
 // ---- (pillars, cables, heads, beams) stepped a frame at a time on the same spring while it moves, none once it lands ----
 if (on()) {
   const w = await treeWorld({ size: [2400, 1100] }), m = w.monitor();
+  assert(!m.list.gliding() && !m.list.glideWait, "opened at its size at once: nothing glides from the window's estimate");
   // (The comets' cables grown, not yet ended: about 0.5 s on.)
   await w.frame(600);
+  { const LS = await import(modFile("list"));
+    assert.equal(SC.GLIDE_SPRING.response, LS.SLIDE_SPRING.response, "the glide's spring is the strips' slide-out spring (a column folds into its strip on one spring)");
+    assert.equal(SC.GLIDE_SPRING.response, 250, "250 ms, as L2's slide-out");
+    // A new target on the way keeps the place and the speed (Herdr's springs do).
+    const g = new SC.Glide(250); g.to({ x: 0 }, 0); g.to({ x: 100 }, 0);
+    const x50 = g.value("x", 50), u50 = g.speed("x", 50);
+    g.to({ x: 300 }, 50);
+    assert(Math.abs(g.value("x", 50) - x50) < 1e-9 && Math.abs(g.speed("x", 50) - u50) < 1e-6, `retargeted: same place and speed (${x50}, ${u50})`); }
   const SPR = SC.GLIDE_SPRING, spring = (n, prop) => Boolean(n) && n.ops.some(o => o[0] === "spring" && o[1] === prop && o[2]?.epsilon === 0.5 && o[2]?.response === SPR.response);
   const G0 = m.geo, pin = m.list.pinned();
   assert.equal(G0.tier, "wide", "(2,400 px: wide)");

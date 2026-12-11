@@ -338,7 +338,7 @@
  [
   "F57 no rows drawn",
   "treedraw.js",
-  "    kids.push(listRowEl(row, above === null || p.pocket != null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));\n",
+  "    kids.push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));\n",
   ""
  ],
  [

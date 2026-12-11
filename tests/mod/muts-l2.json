@@ -12,9 +12,9 @@
  ["L2-10 the extension not kept whole", "screen.js", "    if (a >= b || b <= ext + 2) a--;", "    if (a >= b) a--;"],
  ["L2-11 a chain row's end without its slash", "screen.js", "+ parts.slice(i).join(\"/\") + (slash ? \"/\" : \"\");", "+ parts.slice(i).join(\"/\");"],
  ["L2-12 a chain row cut in the middle", "screen.js", "=> r?.kind === \"dir\" && (Boolean(r.chain) ||", "=> r?.kind === \"dir\" && (false ||"],
- ["L2-13 no gap above a standalone space row", "screen.js", "    if (!pocket && n > 0 && d === 0 && !r.pinned) y += G.gap;\n", ""],
- ["L2-14 a busy row's pocket as tall as its rows", "screen.js", "if (pocket && d <= pocket.depth) { y = pocket.y + Math.min(pocket.n, POCKET_ROWS) * pitch;", "if (pocket && d <= pocket.depth) { y = pocket.y + pocket.n * pitch;"],
- ["L2-15 the pocket 10 rows tall", "screen.js", "export const POCKET_ROWS = 12;", "export const POCKET_ROWS = 10;"],
+ ["L2-13 no gap above a standalone space row", "screen.js", "    if (n > 0 && d === 0 && !r.pinned) y += G.gap;\n", ""],
+ ["L2-14 a busy row's pocket as tall as its rows", "screen.js", "n > 0 ? Math.min(n, POCKET_ROWS) * G.rowH", "n > 0 ? n * G.rowH"],
+ ["L2-15 the pocket 10 rows tall", "screen.js", "export const POCKET_ROWS = 12,", "export const POCKET_ROWS = 10,"],
  ["L2-16 the wheel scrolls the other way", "screen.js", "this.s = Math.min(Math.max(0, this.s - (Number(dy) || 0)), this.max);", "this.s = Math.min(Math.max(0, this.s + (Number(dy) || 0)), this.max);"],
  ["L2-17 follow every 0.4 s", "screen.js", "FOLLOW_EVERY_MS = 800,", "FOLLOW_EVERY_MS = 400,"],
  ["L2-18 follow doesn't wait for the owner's scroll", "screen.js", "    if (this.waits) { this.pending = key; return false; }\n", ""],
@@ -48,6 +48,6 @@
  ["L2-46 the names not cut", "treedraw.js", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : text;"],
  ["L2-47 a count kept from boxes mode hides comets in tree mode", "filter.js", "    const count = this.m.treeOn?.() ? null : this.count;\n", "    const count = this.count;\n"],
  ["L2-48 / always fully alive", "list.js", "ui.fade ?? null, lifeOf(R, ui.life ?? null));", "ui.fade ?? null, { level: 1, ms: 0, dying: null });"],
- ["L2-49 the tree's ways without the scroll", "main.js", "[\"click\", \"a folder row: open or close it\"], [\"scroll or drag\", \"up and down\"], [\"hover\", \"a row: its full name\"]", "[\"click\", \"a folder row: open or close it\"], [\"hover\", \"a row: its full name\"]"],
+ ["L2-49 the tree's ways without the scroll", "main.js", ": [[\"scroll \\u2195\", \"the list\"], [\"click\", \"a file row or a comet: the Inspector\"]", ": [[\"click\", \"a file row or a comet: the Inspector\"]"],
  ["L2-50 the strip's way at wide too, the clicks first below wide", "main.js", "  ? (tier && tier !== \"wide\"\n", "  ? (tier && tier === \"wide\"\n"]
 ]

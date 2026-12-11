@@ -296,8 +296,8 @@
  [
   "PT50 meters without their fade",
   "treedraw.js",
-  "    if (ui.springs !== false) el = el.spring(\"width\", METER_SPRING).spring(\"top\", ROW_SPRING);\n    if (typeof ui.fade === \"function\") el = el.transition(\"opacity\", POINT_FADE);\n",
-  "    if (ui.springs !== false) el = el.spring(\"width\", METER_SPRING).spring(\"top\", ROW_SPRING);\n"
+  "    if (ui.springs !== false) el = glided(el.spring(\"width\", METER_SPRING).spring(\"top\", ROW_SPRING), Boolean(G.glides), \"left\");\n    if (typeof ui.fade === \"function\") el = el.transition(\"opacity\", POINT_FADE);\n",
+  "    if (ui.springs !== false) el = glided(el.spring(\"width\", METER_SPRING).spring(\"top\", ROW_SPRING), Boolean(G.glides), \"left\");\n"
  ],
  [
   "PT51 far bands not faded",
