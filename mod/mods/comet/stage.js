@@ -9,6 +9,9 @@
 
 // The stages in order (main.js stageRun); the commit after them (stageCommit: the flow's cables and ripples, the swap).
 export const STAGES = ["visible", "tree", "history", "files", "counts"];
+// A staged picture's first layout (no layout of its space to work from) with this many entries or more takes two turns:
+// half its entries, then the whole from them (main.js treeHalf).
+export const COLD_SPLIT = 1000;
 // The pause between two stages (ms): a later main-thread task on macOS and on Linux.
 export const STAGE_GAP_MS = 1;
 // The loop's pace: after a picture the next ask waits until PACE_MS after its answer, so pictures that keep coming are

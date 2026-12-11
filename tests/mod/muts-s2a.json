@@ -1,0 +1,200 @@
+[
+ [
+  "comment only (must survive)",
+  "stage.js",
+  "// The pause between two stages (ms): a later main-thread task on macOS and on Linux.",
+  "// The pause between two stages (ms): a later task on the main thread, macOS and Linux."
+ ],
+ [
+  "S2A-1 the drawn fields not put back after a stage",
+  "stage.js",
+  "for (const k of ST_KEYS) { if (has(St.v, k) || m[k] !== put[k]) St.v[k] = m[k]; m[k] = keep[k]; }",
+  "for (const k of ST_KEYS) { if (has(St.v, k) || m[k] !== put[k]) St.v[k] = m[k]; }"
+ ],
+ [
+  "S2A-2 the filters' fields not put back",
+  "stage.js",
+  "if (F) for (const k of ST_FILTER_KEYS) { if (has(St.f, k) || F[k] !== fput[k]) St.f[k] = F[k]; F[k] = fkeep[k]; }",
+  "if (F) for (const k of ST_FILTER_KEYS) { if (has(St.f, k) || F[k] !== fput[k]) St.f[k] = F[k]; }"
+ ],
+ [
+  "S2A-3 the layout before's rows shared, not copied",
+  "stage.js",
+  "for (let i = 0; i < rows.length; i++) { const c = { ...B.rows[i] }; rows[i] = c; row.set(c.key, c); }",
+  "for (let i = 0; i < rows.length; i++) { const c = B.rows[i]; rows[i] = c; row.set(c.key, c); }"
+ ],
+ [
+  "S2A-4 rowOf shared with the drawn layout",
+  "stage.js",
+  "row, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
+  "row, rowOf: B.rowOf };"
+ ],
+ [
+  "S2A-5 the share counts turns past its window",
+  "stage.js",
+  "    if (end <= lo) continue;\n",
+  "    if (end <= lo - 1e12) continue;\n"
+ ],
+ [
+  "S2A-6 no pace",
+  "main.js",
+  "  paceLeft() { return this.paceOn && Number.isFinite(this.paceFrom)",
+  "  paceLeft() { return false && this.paceOn && Number.isFinite(this.paceFrom)"
+ ],
+ [
+  "S2A-7 the pace from the ask, not the answer",
+  "main.js",
+  "          this.paceFrom = answered;",
+  "          this.paceFrom = this.askAt;"
+ ],
+ [
+  "S2A-8 light pictures paced too",
+  "main.js",
+  "          this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;",
+  "          this.paceOn = true;"
+ ],
+ [
+  "S2A-9 a wake doesn't ask at once",
+  "main.js",
+  "        if (woke) this.paceOn = false;\n",
+  "\n"
+ ],
+ [
+  "S2A-10 never staged",
+  "main.js",
+  "if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS) { this.take(pic, cx); return; }",
+  "if (true) { this.take(pic, cx); return; }"
+ ],
+ [
+  "S2A-11 no turn between two stages",
+  "main.js",
+  "      await cx.sleep(STAGE_GAP_MS);\n      if (this.closed || this.gen !== St.gen) { St.dead = true; return; }",
+  "      await null;\n      if (this.closed || this.gen !== St.gen) { St.dead = true; return; }"
+ ],
+ [
+  "S2A-12 the answer's turn runs the first stage",
+  "main.js",
+  "          await this.stageGap(St, cx);\n          if (St.dead) break;",
+  "          if (i) await this.stageGap(St, cx);\n          if (St.dead) break;"
+ ],
+ [
+  "S2A-13 a queued picture never taken",
+  "main.js",
+  "for (let job = { pic, read: null }; job; job = this.queued, this.queued = null) {",
+  "for (let job = { pic, read: null }; job; job = null, this.queued = null) {"
+ ],
+ [
+  "S2A-14 a relayout between two stages not noticed",
+  "main.js",
+  "    if (this.stage) this.stage.again = true;\n",
+  "\n"
+ ],
+ [
+  "S2A-15 the commit puts nothing in",
+  "main.js",
+  "    const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;\n    stageSet(this, St);",
+  "    const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;"
+ ],
+ [
+  "S2A-16 the staged tree patches the drawn rows",
+  "main.js",
+  "        this.layCopy = Boolean(St.copy);",
+  "        this.layCopy = false;"
+ ],
+ [
+  "S2A-17 the cold tree never split",
+  "main.js",
+  "if (St.copy && !St.half && this.splitsCold(St)) {",
+  "if (false && St.copy && !St.half && this.splitsCold(St)) {"
+ ],
+ [
+  "S2A-18 the cold half's fold-back memory kept",
+  "main.js",
+  "    L1.clearKept?.();\n",
+  "\n"
+ ],
+ [
+  "S2A-19 the split cold layout said patched",
+  "main.js",
+  "        if (St.half && this.L?.mode === \"tree\") this.L.how = \"fresh\";",
+  "        if (false) this.L.how = \"fresh\";"
+ ],
+ [
+  "S2A-20 one heavy stage steps in",
+  "main.js",
+  "const slow = S.runs.length >= SAFE_RUNS && S.runs.every(x => x > SAFE_STAGE_MS);",
+  "const slow = S.runs.some(x => x > SAFE_STAGE_MS);"
+ ],
+ [
+  "S2A-21 the share never steps in",
+  "main.js",
+  "const busy = share > SAFE_SHARE && (S.step === 0 || now - S.since >= SAFE_WINDOW_MS);",
+  "const busy = share > 1 && (S.step === 0 || now - S.since >= SAFE_WINDOW_MS);"
+ ],
+ [
+  "S2A-22 the share judged at once at step 1",
+  "main.js",
+  "const busy = share > SAFE_SHARE && (S.step === 0 || now - S.since >= SAFE_WINDOW_MS);",
+  "const busy = share > SAFE_SHARE;"
+ ],
+ [
+  "S2A-23 back at once",
+  "main.js",
+  "else if (fits && S.step > 0 && now - S.fits >= SAFE_HOLD_MS && now - S.since >= SAFE_HOLD_MS) this.safeStep(S.step - 1, cx);",
+  "else if (fits && S.step > 0) this.safeStep(S.step - 1, cx);"
+ ],
+ [
+  "S2A-24 no timer while a step is on",
+  "main.js",
+  "    if (S.step > 0) this.safeSoon(cx);\n",
+  "\n"
+ ],
+ [
+  "S2A-25 step 1 keeps the 250 ms pace",
+  "main.js",
+  "  paceMs() { return this.safe?.step >= 1 && safetyOf(shared(SAFETY)) ? PACE_SAFE_MS : PACE_MS; }",
+  "  paceMs() { return PACE_MS; }"
+ ],
+ [
+  "S2A-26 a scroll of the list no gesture",
+  "main.js",
+  "    const list = last > -Infinity ? SCROLL_SETTLE_MS - (Date.now() - last) : 0;",
+  "    const list = 0;"
+ ],
+ [
+  "S2A-27 the stages don't wait for a gesture",
+  "main.js",
+  "      const left = this.gestureLeft();\n      if (left <= 0) return;",
+  "      const left = this.gestureLeft();\n      if (true) return;"
+ ],
+ [
+  "S2A-28 a held picture waits HOLD_MS whatever the gesture",
+  "main.js",
+  "cx.timer.after(Math.max(FRAME_MS, Math.min(HOLD_MS, this.gestureLeft() || HOLD_MS)), cx =>",
+  "cx.timer.after(HOLD_MS, cx =>"
+ ],
+ [
+  "S2A-29 a search pass doesn't wait for a scroll",
+  "filter.js",
+  "    if (m.gesture?.() ?? m.canvas?.busy?.()) { this.goOn(cx); return; }",
+  "    if (m.canvas?.busy?.()) { this.goOn(cx); return; }"
+ ],
+ [
+  "S2A-30 the picture held during a scroll taken at once",
+  "main.js",
+  "    if (this.pic && this.gesture() && !newAlert(this.pic, pic)) {",
+  "    if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {"
+ ],
+ [
+  "S2A-31 the hues put in before the layout",
+  "main.js",
+  "        St.hues = hues;\n      } else if (name === \"tree\") {",
+  "        St.hues = hues;\n        this.hues = hues;\n      } else if (name === \"tree\") {"
+ ],
+ [
+  "S2A-32 the files rows made in the drawn cache",
+  "main.js",
+  "        this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());",
+  "        this.filesCache ??= new FilesCache();"
+ ]
+]

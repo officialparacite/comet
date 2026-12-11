@@ -96,7 +96,7 @@ import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf } from "./stage.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -681,6 +681,8 @@ export class Monitor {
           if (St.dead) break;
           if (St.again) { this.stageAgain(St); i = -1; continue; }
           if (i === STAGES.length) this.stageCommit(St, cx); else this.stageRun(St, STAGES[i], cx);
+          // (A stage that goes on in the next turn: the cold tree's second half, stageRun.)
+          if (St.repeat) { St.repeat = false; i--; }
         }
       }
     } finally { this.staging = false; this.stage = null; }
@@ -698,7 +700,7 @@ export class Monitor {
   }
   // (A relayout came between two stages: this picture's stages begin again from the visible set, from what's drawn now.)
   stageAgain(St) {
-    St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.restarts = (St.restarts ?? 0) + 1;
+    St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.half = null; St.restarts = (St.restarts ?? 0) + 1;
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -764,10 +766,18 @@ export class Monitor {
         St.hues = hues;
       } else if (name === "tree") {
         const T = this.T;
-        // ((S2A) A staged picture's tree from a copy of the drawn layout's rows (treeLay: stage.js beforeOf).)
+        // ((S2A) The first layout of a big picture (no layout of its space before it: cold, ~30 ms in Herdr's engine) over
+        // two turns: half its entries first (a layout no one draws: treeHalf), then the whole from it (T2's index takes the
+        // rest as changes).)
+        if (St.copy && !St.half && this.splitsCold(St)) { St.half = this.treeHalf(St, T); St.repeat = true; return; }
+        // ((S2A) A staged picture's tree from a copy of the drawn layout's rows (treeLay: stage.js beforeOf), or from its
+        // first half.)
         this.layCopy = Boolean(St.copy);
+        this.layHalf = St.half ?? null;
         try { this.L = mapOf(shared(MAP)) === "tree" ? this.treeLay(pic, base, T, St.vis, cx)
-          : this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: St.vis, before: this.L }); } finally { this.layCopy = false; }
+          : this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: St.vis, before: this.L }); } finally { this.layCopy = false; this.layHalf = null; }
+        // (Laid out from its first half, it's still the space's first layout.)
+        if (St.half && this.L?.mode === "tree") this.L.how = "fresh";
         this.hues = St.hues;
         this.base = base;
         this.got = St.got;
@@ -932,14 +942,38 @@ export class Monitor {
     // ((S2A) The safety limit's step 1 paces the loop's asks now (paceMs); no picture waits for a mark here. A staged
     // picture's layout before is given as a copy (layCopy, stage.js beforeOf): tree.js patches its rows in place, and the
     // drawn one stays whole until the commit; laid out and drawn in one turn, its own rows are patched as before.)
-    const B0 = this.L?.held ? this.treeReal ?? null : this.L, before = this.layCopy ? beforeOf(B0) : B0, sid = this.space?.id ?? null;
+    const B0 = this.L?.held ? this.treeReal ?? null : this.L, before = this.layHalf ?? (this.layCopy ? beforeOf(B0) : B0);
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
-    const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(),
-      group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
-      cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined });
+    const real = treeLayout(pic, { before, ...this.treeOpts(now, T, vis) });
     this.treeReal = real;
     return this.treeHeldOf(real);
+  }
+  // ((S2A) treeLayout's options as treeLay gives them (and treeHalf).)
+  treeOpts(now, T, vis) {
+    const sid = this.space?.id ?? null;
+    return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(),
+      group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
+      cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined };
+  }
+  // ((S2A) Whether staged picture St's tree is a cold one worth two turns: tree mode, no layout of its space to work from,
+  // COLD_SPLIT entries or more.)
+  splitsCold(St) {
+    if (mapOf(shared(MAP)) !== "tree") return false;
+    const B = this.L?.held ? this.treeReal : this.L, sid = St.pic?.space?.id ?? null;
+    if (B?.mode === "tree" && B.spaceId === sid) return false;
+    return (St.pic?.files?.length ?? 0) + (St.pic?.outside?.length ?? 0) >= COLD_SPLIT;
+  }
+  // ((S2A) St's picture's first half laid out (its files and outside entries' first halves; nobody draws it), as the
+  // layout before its whole: its fold-back memory and busy folders let go, so the whole is laid out as from none.)
+  treeHalf(St, T) {
+    let pic = St.pic;
+    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: "/" } };
+    const half = l => Array.isArray(l) ? l.slice(0, Math.ceil(l.length / 2)) : l;
+    const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before: null, ...this.treeOpts(St.base, T, St.vis) });
+    L1.clearKept?.();
+    L1.busyKeys = new Set();
+    return L1;
   }
   // ((T2, S2A) The safety limit (shared comet.safety, on unless false). Its clock: each picture's longest stage (safeTook,
   // from tookStages: the answer's reading is one) and the share of the last SAFE_WINDOW_MS spent in pictures' and layouts'

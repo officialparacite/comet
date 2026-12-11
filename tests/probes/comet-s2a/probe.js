@@ -33,7 +33,7 @@ export default class Probe extends View {
       // (As takeStaged: its tree from a copy of the drawn layout's rows.)
       if (St) St.copy = true;
       if (St) {
-        for (const name of STAGES) { const t = clock(); m.stageRun(St, name, cx); T.push([name, clock() - t]); }
+        for (const name of STAGES) for (;;) { const t = clock(); m.stageRun(St, name, cx); T.push([St.repeat ? `${name}(half)` : name, clock() - t]); if (!St.repeat) break; St.repeat = false; }
         const t = clock();
         m.stageCommit(St, cx);
         T.push(["commit", clock() - t]);
