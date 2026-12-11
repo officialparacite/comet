@@ -56,7 +56,7 @@ import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow } from "./flow.js";
-import { flowTails, flowCircles, flowBeams } from "./flowdraw.js";
+import { flowTails, flowCircles, flowBeams, prismIn, pillarOut } from "./flowdraw.js";
 // ((PT) Pointing: what the pointer rests on lights what's linked to it; the lists and the tree hold still under it.)
 import { Pointing, pointedOf, samePoint, linked, listHold, holdList, treeHold, heldTree, POINT_DWELL_MS, TREE_GRACE_MS } from "./point.js";
 // ((FXJ) Travelling comets and bursts: travel.js keeps each comet's places in order, the flow draws them.)
@@ -2004,9 +2004,10 @@ export class Monitor {
   // drawing shows it as before the touch until then. ROWS_WAIT: the keys drawn so, the world drawn again once they've arrived.)
   // ((FXJ) Travelling comets: a row also waits while a comet is on its way there (flow.js waits: its queued places' rows,
   // Infinity), and lights once it has got there and its ripple has arrived; drawn or not before (outside the region).)
+  // ((F2) Round 2: each ripple's row until it arrives, and each row not shown yet (flow.js lightWaits).)
   rowWaits() {
     const F = this.flow;
-    const wait = F?.waits ? F.waits(F.now) : null;
+    const wait = F?.lightWaits ? F.lightWaits(F.now) : null;
     this.rowsWait = wait?.size ? wait : null;
     return wait?.size ? key => wait.has(key) : null;
   }
@@ -2100,30 +2101,43 @@ export class Monitor {
     const L = this.L;
     // ((FXJ) Boxes mode: no travel either.)
     if (L?.mode !== "tree") { if (this.flow) this.flow.clear(); this.travel = null; return; }
-    (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, travel: this.travelOf() });
+    // ((F2) Round 2: the rows' places from the geometry source (flowG), no travel.)
+    (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, G: this.flowG() });
+  }
+  // (F2) The flow's geometry source ({geo, rowBox(key)}: the px of the layer the flow's parts are drawn in): L2's
+  // monitor.geo and monitor.rowBox (round 2b) once they're there; until then a stand-in of the same shape from FT's layout
+  // (its world places at the view's zoom: the canvas's layer is placed at the view, so these are the layer's px; one tier,
+  // wide, glass pillars). Null outside tree mode.
+  flowG() {
+    if (this.geo && typeof this.rowBox === "function") return { geo: this.geo, rowBox: k => this.rowBox(k) };
+    const L = this.L, z = this.canvas?.view?.()?.z ?? 1;
+    if (!L || L.mode !== "tree") return null;
+    const box = b => b && Number.isFinite(b.x) && Number.isFinite(b.y) ? { x: b.x * z, y: b.y * z, w: (b.w ?? 0) * z, h: (b.h ?? 0) * z } : null;
+    const row = L.row instanceof Map ? L.row : null;
+    // (FT's guide: its rows' GUIDE_IN, 15 design px, in from a folder's left edge.)
+    const rowBox = k => { const r = row?.get(k), b = box(r); if (b) b.guide = b.x + 18.75 * z; return b; };
+    return { geo: { tier: "wide", prism: box(L.prism), pillar: box(L.pillar), tree: { x: (L.tree?.x ?? 0) * z, y: 0, w: (L.tree?.w ?? 0) * z, h: (L.h ?? 0) * z },
+      rowH: 30 * 1.25 * z, indent: 26 * 1.25 * z, text: 1, scroll: 0 }, rowBox, w: (L.w ?? 0) * z, h: (L.h ?? 0) * z, stand: true };
   }
   // (FXJ) The comets' travel (tree mode): made with Settings › Map's Travel speed and the Look menu's Bursts (shared
   // comet.travel, comet.bursts; Auto and fan when absent).
   // Made afresh (the tree laid out after boxes), it takes the picture shown first.
-  travelOf() {
-    if (!this.travel) { this.travel = new Travel({ speed: speedOf(shared(SPEED_KEY)), bursts: burstsOf(shared(BURSTS_KEY)) }); if (this.pic) this.travel.take(this.pic, this.now()); }
-    return this.travel;
-  }
+  // ((F2) Round 2: no travel (every comet's head stays at the root): none made.)
+  travelOf() { return null; }
   // (FXJ) Picture PIC into the travel, at the time take() gives it (its `at`, never before the monitor's clock): in tree
   // mode only (Map: tree, or a travel there: the tree laid out), a picture taken twice adding nothing.
-  travelTake(pic) {
-    if (!pic || !Array.isArray(pic.procs) || (mapOf(shared(MAP)) !== "tree" && !this.travel)) return;
-    const at = Number(pic.at);
-    this.travelOf().take(pic, Math.max(Number.isFinite(at) ? at : Date.now(), this.pic ? this.now() : -Infinity));
-  }
-  // (FF) The Tails part: the flow at its step now; a frame later the next step while it moves (flowNext).
+  // ((F2) Round 2: nothing to take (no travel).)
+  travelTake(_pic) { }
+
+  // (FF) The Tails part: the flow at its step now; a frame later the next step while it moves (flowNext). ((F2) Round 2: placed
+  // by the geometry source (flowG), the cables placed again first when what they hang on moved.)
   flowTailsNow(cx) {
     const L = this.L, F = this.flow;
     if (!L || !F) return div().id("flow-tails-none").absolute().left(0).top(0).size(0);
-    // ((FF) FADE_AT: the pointing part's alpha hook, fadeAt(kind, ref), when it's there; else everything at 1.)
-    // ((PT) The pointing's eased levels at the flow's now: flowFade.) ((FXJ) TRAIL_FADE: Settings › Map's Trail fade (shared
-    // comet.fade), for a travelling head's trail.)
-    const el = flowTails(L, F, { view: this.canvas.view(), now: F.now, fade: this.flowFade(F.now), trailFade: fadeOf(shared("comet.fade")) });
+    const G = this.flowG();
+    F.geo(G, F.now);
+    // ((PT) The pointing's eased levels at the flow's now: flowFade.)
+    const el = flowTails(L, F, { G, now: F.now, fade: this.flowFade(F.now) });
     // ((FXJ) Drawn as it is: what the steps changed is on screen now.)
     F.changed = false;
     this.flowNext(cx);
@@ -2132,62 +2146,72 @@ export class Monitor {
   flowCirclesNow(_cx) {
     const L = this.L, F = this.flow;
     if (!L || !F) return div().id("flow-circles-none").absolute().left(0).top(0).size(0);
-    return flowCircles(L, F, { view: this.canvas.view(), sel: this.sel, focus: this.canvas.focus(), now: F.now, fade: this.flowFade(F.now) });
+    return flowCircles(L, F, { G: this.flowG(), sel: this.sel, focus: this.canvas.focus(), now: F.now, fade: this.flowFade(F.now) });
   }
-  // (FF) The Lines part: the beams, screen px in the lines' layer (linesAt; the view's place), from the Inspectors' slots
-  // (slotOf, the files Inspector's part: none yet, none drawn) to the prism's input and from the second pillar's output.
+  // (FF) The Lines part: the beams, screen px in the lines' layer (linesAt), from the Inspectors' slots (slotOf) to the
+  // prism's input and from the second pillar's output. ((F2) Both from the geometry source: the stand-in's px are the
+  // canvas layer's (placed at the view), L2's the lines layer's own.)
   flowLinesNow(_cx) {
-    const L = this.L, F = this.flow, v = this.canvas.v;
+    const L = this.L, F = this.flow, v = this.canvas.v, G = this.flowG();
     const slot = k => typeof this.slotOf === "function" ? this.slotOf(k) ?? null : null;
     const a = slot("procs"), b = slot("files");
-    if (!L || !F || !v || (!a && !b)) { this.linesDrawn = null; return div().id("insp-lines-none").absolute().left(0).top(0).size(0); }
-    const { ox, oy } = this.linesAt(), at = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: ox + (p.x - v.x) * v.z, y: oy + (p.y - v.y) * v.z } : null;
+    if (!L || !F || !G || !v || (!a && !b)) { this.linesDrawn = null; return div().id("insp-lines-none").absolute().left(0).top(0).size(0); }
+    const { ox, oy } = this.linesAt(), dx = G.stand ? v.x * v.z : 0, dy = G.stand ? v.y * v.z : 0;
+    const at = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: ox + p.x - dx, y: oy + p.y - dy } : null;
     // ((A2b) Drawn: canvas.js redraws the lines' layer as the view moves.)
     this.linesDrawn = [];
     return div().id("insp-lines").absolute().left(0).top(0).size_full()
-      .children(flowBeams(a, at(L.prism?.inp), at(L.pillar?.out), b, { procs: F.flowing(), files: F.sparking(F.now) }));
+      .children(flowBeams(a, at(prismIn(G)), at(pillarOut(G)), b, { procs: F.flowing(), files: F.sparking(F.now) }));
   }
-  // (FF) The flow's frames: one timer at most, FRAME_MS after a draw, while it moves (heads gliding, ripples, sparks, beads
-  // on a flowing join) and the monitor is open and on screen; none when still (as W1's glide). Each frame steps it and
-  // draws its parts alone (the tails, the circles, the beams while drawn). ((FXJ) While nothing moves but a comet will set
-  // off or get somewhere (a comet resting till its turn, a hidden one's arrival: flow.due), that one timer at that moment;
-  // none when nothing will. A frame that changed nothing drawn draws nothing.)
+  // (FF) The flow's frames: one timer at most, FRAME_MS after a draw, while it moves (cables growing, heads gliding, ripples,
+  // sparks, rows waiting to show, beads on the joined stretch) and the monitor is open and on screen; none when still (as
+  // W1's glide). Each frame steps it and draws its parts alone (the tails, the circles, the beams while drawn); a frame that
+  // changed nothing drawn draws nothing. ((F2) Round 2: no travel; the rows that waited drawn as they show (flowRowsShow);
+  // follow handed the newest ripple's row (flowFollow).)
   flowNext(cx) {
     const F = this.flow;
     if (this.flowWait || !F || !cx?.timer || this.closed || this.offScreen()) return;
-    // ((PT) And while the pointing's levels ease (point.js fadeNow: the flow's paths drawn again each frame of it). (M3) A
-    // frame asked for while they ease draws, the one after their end too (its levels then the targets).)
+    // ((PT) And while the pointing's levels ease (point.js fadeNow: the flow's paths drawn again each frame of it).)
     const easing = this.pointEasing(this.flowNow());
-    let ms = FRAME_MS;
-    if (!F.moving(F.now) && !easing) { const d = F.due(F.now); if (d == null) return; ms = Math.max(FRAME_MS, Math.ceil(d - this.flowNow())); }
+    if (!F.moving(F.now) && !easing) return;
     this.flowWait = true;
-    cx.timer.after(ms, cx => {
+    cx.timer.after(FRAME_MS, cx => {
       this.flowWait = false;
       if (this.closed || this.L?.mode !== "tree" || this.flow !== F || this.offScreen()) return;
-      const was = F.moving(F.now);
-      F.step(this.flowNow());
+      const was = F.moving(F.now), now = this.flowNow();
+      F.geo(this.flowG(), now);
+      F.step(now);
       const part = this.mapPart, key = { key: this.pk };
       const drawn = was || easing || F.takeChanged() || F.moving(F.now);
       if (drawn) { part?.tails?.set_props(key); part?.circles?.set_props(key); }
-      // ((M1) A row whose light waited for its pulse: the world and the meters drawn again once it has arrived. (FXJ) Any row
-      // that waited and waits no more (its comet got there, its ripple arrived), drawn before or not.)
+      // ((M1) A row whose light waited for its pulse, (F2) or that waited to show: the rows drawn again once it's there.)
+      let rows = F.takeShown();
       const W = this.rowsWait;
-      if (W) { const now = F.waits(F.now); for (const k of W.keys()) if (!now.has(k)) { part?.world?.set_props(key); part?.meters?.set_props(key); break; } }
+      if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }
+      if (rows) this.flowRowsShow(cx);
       // ((M1) The Inspectors' slots, lit as the flow says (slotLit): drawn again when that changed with the step.)
       const lit = `${this.slotLit("procs")}/${this.slotLit("files")}`;
       if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props(key); }
       if (this.linesDrawn && !this.canvas.dragging()) this.lines?.set_props(key);
-      // ((FXJ) Follow: the comet followed kept in the middle as its head flies, frame by frame (not only as a picture comes).)
-      if (was && this.canvas.followOn && !this.canvas.busy()) this.canvas.chase(cx);
-      // ((FXJ) A jump: the hint line says how many places its comet skipped.)
-      const J = F.takeJumps();
-      if (J.length) { const j = J[J.length - 1]; this.say(`${shown(j.name)} ${jumpWords(j.skipped)}`, cx); }
-      // ((FXJ) A comet over 2 s behind: its "−N s" in its Inspector row, drawn again as that changes.)
-      const marks = (this.L?.comets ?? []).map(c => c.behind ?? "").join("|");
-      if (marks !== this.marksKey) { const had = this.marksKey; this.marksKey = marks; if (had !== undefined) this.refresh({ insp: true }, cx); }
-      // (Nothing drawn: the next frame, or the timer for what's due, from here.)
+      this.flowFollow();
+      // (Nothing drawn: the next frame from here.)
       if (!drawn) this.flowNext(cx);
     });
+  }
+  // (F2) The rows that waited (flow.waits: not shown until their ripple reached their parents; or their light, lightWaits)
+  // drawn now: the tree's rows and meters again (L2's rows read flow.waits as they're drawn).
+  flowRowsShow(_cx) {
+    const part = this.mapPart, key = { key: this.pk };
+    part?.world?.set_props(key);
+    part?.meters?.set_props(key);
+  }
+  // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key) (it scrolls the least, at most once every
+  // 0.8 s, and waits while the owner scrolls).
+  flowFollow() {
+    const r = this.flow?.newest(this.flow.now) ?? null;
+    if (!r || r === this.followRipple) return;
+    this.followRipple = r;
+    if (typeof this.followTo === "function") this.followTo(r.key);
   }
   drawInsp(cx) {
     // ((FTop2) Whole Mac shown: comet-core is asked once which terminals it records there (track --space mac), before

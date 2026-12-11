@@ -1,273 +1,230 @@
-// The flow's drawing in tree mode (part FF; flow.js keeps what flows, the reference look: manim/real_view.py pillar,
-// beam, head, port, the cables' layer). Three layers, each main.js's part:
-// - flowTails (the Tails part, over the tree's rows): the prism and the second pillar (see-through glass, a highlight
-//   on one edge, a thin spectrum on the other), the exits, the cables (cubics leaving and entering horizontally, solid:
-//   only Cable width, thin or thick (the Trail width's two; tapered reads thin), and Glow apply, the owner's bar of Dec 11),
-//   the joins and their beads, the ripples down the guides, the rows' flashes
-//   and the sparks into the second pillar;
-// - flowCircles (the Circles part): the heads (draw.js circleEl, today's heads, rings always on, stepped by comet, no springs)
-//   and the ports while in use (a filled ring: an input while a cable is plugged in, an output while a spark leaves);
+// The flow's drawing in tree mode, round 2 (part F2; flow.js keeps what flows; the look: manim/s32_sizes.py draw_flow,
+// real_view3.py draw_cables and draw_ripples, s21_root.py's ripple). Everything in the geometry source's px (L2's
+// monitor.geo and rowBox, or main.js's stand-in: UI.G), so it's drawn at every width as the layout puts it:
+// - flowTails (the Tails part, over the tree's rows): the prism and the second pillar (see-through glass with a highlight
+//   on one edge and a thin spectrum on the other; a thin spectrum line when the layout makes them thin), the exits, the
+//   cables (growing from their exits, then solid cubics through their heads: Cable width and Glow apply), the joined
+//   stretch into `/`'s input with its beads, the ripples (a trace from `/` down the guides with its front, each row it
+//   reaches flashing, a folded busy row pulsing) and the sparks into the second pillar;
+// - flowCircles (the Circles part): `/`'s input port while a cable reaches it, the rows' output ports while a spark
+//   leaves, and the heads (draw.js circleEl, stepped by comet: no springs);
 // - flowBeams (the Lines part, screen px): the white beams from the process Inspector's slot to the prism's input and
-//   from the second pillar's output to the files Inspector's slot, dim while nothing flows (none without a slot).
+//   from the second pillar's output to the files Inspector's slot, dim while nothing flows.
 // A path's brightness goes through its paint (draw.js pathPaint: Herdr ignores a path's opacity); built paths are kept.
-// UI.fade(kind, ref) (the pointing part's hook; 1 when absent): kinds "proc" and "cable" (a process id), "row" (a key);
-// (FP) what a process sends (its cable, trail, jump, bursts, ripples, sparks) takes its level once.
-// ((FXJ) Travelling comets and bursts, each a function of its own for one process (the pointing part may group a process's
-// elements): trailEls, a flying head's fading trail; jumpEls, a jump's short dashed line; burstEls, a burst's small comets
-// and their dotted trails. Each takes its process's level once, fade("cable", id) (the trail through its cable's: (M3)
-// PT's "cable" and "proc" are one level, never multiplied).)
+// UI.fade(kind, ref) (the pointing part's hook; 1 when absent): "cable" and "proc" (a process id) are one level, taken
+// once by everything a process sends (its cable, its ripples, its sparks); "row" (a key) the rows' ports.
+// (Round 2 removed FXJ's trails, jumps and bursts' small comets with the travel between folders.)
 import { div, PathBuilder } from "gpui-kit";
-import { BG, FG, WHITE, HUES, U, alpha } from "./look.js";
-import { pathPaint, circlesContent } from "./draw.js";
-import { lineW, GLOW_O, HALO, stretchO, FADE } from "./comets.js";
-import { SPECTRUM, RIPPLE_MS, SPARK_MS, LAND_MS, BEADS, BEAD_HZ, reach, splitAt, TRAIL_MS, TRAIL_STEP, LINGER_MS, JUMP_MS } from "./flow.js";
-import { smallAt, SMALL_R } from "./bursts.js";
+import { BG, WHITE, HUES, alpha } from "./look.js";
+import { pathPaint, circlesContent, AT_100 } from "./draw.js";
+import { lineW, GLOW_O, HALO } from "./comets.js";
+import { SPECTRUM, RIPPLE_MS, FLASH_MS, PULSE_MS, TRACE_MS, SPARK_MS, LAND_MS, BEADS, BEADS_MOST, BEAD_HZ, reach, splitAt, inpOf, outOf, guideOf, rootOf } from "./flow.js";
 
 const SPECTRUM_COLORS = SPECTRUM.map(n => HUES.find(([k]) => k === n)?.[1]).filter(Boolean);
-// Design px: the pillars' border, highlight and spectrum; an exit's stub; a bead's, a port's, a ripple's and a spark's
-// sizes; the joined stretch's line. Brightness: an ended process's cable, the joined stretch, a dim beam's.
-export const GLASS_LINE = 1.5, GLASS_HI = 2, GLASS_SPEC = 2.5, EXIT_LEN = 8, EXIT_W = 3.4, BEAD_R = 4.4 * U, PORT_R = 5.6 * U, RIPPLE_W = 1.8,
-  RIPPLE_DOT = 3.6 * U, SPARK_W = 1.6, SPARK_DOT = 3.2 * U, JOINED_W = 2;
-export const ENDED_O = 0.55, JOINED_O = 0.5, BEAM_DIM = 0.3, BEAM_W = 3, BEAM_HALO = [13, 7, 2.5], BEAM_HALO_O = [0.05, 0.1, 0.22];
+// px: the pillars' border, highlight and spectrum; a pillar thinner than GLASS_LEAST is a line; an exit's stub; a bead's,
+// a port's, the ripple's trace and front, a spark's sizes; the joined stretch's line. Brightness: an ended process's
+// cable, the joined stretch, a ripple's trace, a dim beam's.
+export const GLASS_LINE = 1.5, GLASS_HI = 2, GLASS_SPEC = 2.5, GLASS_LEAST = 12, EXIT_LEN = 8, EXIT_W = 3.4, BEAD_R = 2.6, PORT_R = 5.5,
+  RIPPLE_W = 2, RIPPLE_DOT = 3.2, RIPPLE_HALO = 6.5, SPARK_W = 1.6, SPARK_DOT = 3.2, JOINED_W = 2, FLASH_W = 2.4;
+export const ENDED_O = 0.55, JOINED_O = 0.55, TRACE_O = 0.55, FLASH_O = 0.6, BEAM_DIM = 0.3, BEAM_W = 3, BEAM_HALO = [13, 7, 2.5], BEAM_HALO_O = [0.05, 0.1, 0.22];
 const fadeOf = ui => typeof ui?.fade === "function" ? ui.fade : () => 1;
-const full = (el, L, z) => el.absolute().left(0).top(0).w(Math.max(1, (L.w ?? 0) * z)).h(Math.max(1, (L.h ?? 0) * z));
-// Built cable paths, by their ends, zoom, width and style (bounded; a still flow builds none).
+// The layer's size: the geometry source's (G.w, G.h), else what its boxes reach.
+export function sizeOf(G, L) {
+  if (Number.isFinite(G?.w) && Number.isFinite(G?.h)) return { w: Math.max(1, G.w), h: Math.max(1, G.h) };
+  let w = L?.w ?? 1, h = L?.h ?? 1;
+  for (const b of [G?.geo?.prism, G?.geo?.pillar, G?.geo?.tree, G?.geo?.files?.box ?? G?.geo?.files]) if (b && Number.isFinite(b.x)) { w = Math.max(w, b.x + (b.w ?? 0) + 8); h = Math.max(h, b.y + (b.h ?? 0) + 8); }
+  return { w: Math.max(1, w), h: Math.max(1, h) };
+}
+const fullOf = S => el => el.absolute().left(0).top(0).w(S.w).h(S.h);
+// Built paths by their points, width and kind (bounded; a still flow builds none).
 const PATHS = new Map();
 export const PATHS_KEPT = 512;
 export const flowPathsKept = () => PATHS.size;
 const r2 = v => Math.round(v * 100) / 100;
-const cableNew = (a, b, z, w) => { const d = reach(a.x, b.x); return PathBuilder.stroke(w).move_to(a.x * z, a.y * z).cubic_bezier_to(b.x * z, b.y * z, (a.x + d) * z, a.y * z, (b.x - d) * z, b.y * z).build(); };
-function cable(a, b, z, w) {
-  const key = `${r2(a.x)},${r2(a.y)},${r2(b.x)},${r2(b.y)},${z},${w}`;
-  let p = PATHS.get(key);
-  if (p) return p;
-  if (PATHS.size >= PATHS_KEPT) PATHS.clear();
-  p = cableNew(a, b, z, w);
-  PATHS.set(key, p);
-  return p;
-}
-// Two cubics in one path, A then B (each [start, control, control, end], world px; B starting where A ends), at zoom Z,
-// W wide: one element and one build for a joined cable (kept as cable's are).
-const cubicsNew = (A, B, z, w) => PathBuilder.stroke(w).move_to(A[0].x * z, A[0].y * z).cubic_bezier_to(A[3].x * z, A[3].y * z, A[1].x * z, A[1].y * z, A[2].x * z, A[2].y * z)
-  .cubic_bezier_to(B[3].x * z, B[3].y * z, B[1].x * z, B[1].y * z, B[2].x * z, B[2].y * z).build();
-function cubics(A, B, z, w) {
-  const key = `c${[...A, ...B.slice(1)].map(p => `${r2(p.x)},${r2(p.y)}`).join(",")},${z},${w}`;
-  let p = PATHS.get(key);
-  if (p) return p;
-  if (PATHS.size >= PATHS_KEPT) PATHS.clear();
-  p = cubicsNew(A, B, z, w);
-  PATHS.set(key, p);
-  return p;
-}
-// A joined cable C's two halves, its head H where its split point was (the split's controls moved with it).
+const kept = (key, make) => { let p = PATHS.get(key); if (p) return p; if (PATHS.size >= PATHS_KEPT) PATHS.clear(); p = make(); PATHS.set(key, p); return p; };
+// A cubic [start, control, control, end] (px), W wide: one path; two of them (B starting where A ends): one path.
+const cubicNew = (A, w) => PathBuilder.stroke(w).move_to(A[0].x, A[0].y).cubic_bezier_to(A[3].x, A[3].y, A[1].x, A[1].y, A[2].x, A[2].y).build();
+const cubicsNew = (A, B, w) => PathBuilder.stroke(w).move_to(A[0].x, A[0].y).cubic_bezier_to(A[3].x, A[3].y, A[1].x, A[1].y, A[2].x, A[2].y)
+  .cubic_bezier_to(B[3].x, B[3].y, B[1].x, B[1].y, B[2].x, B[2].y).build();
+const whole = (c) => { const d = reach(c.exit.x, c.J.x, c.bend); return [c.exit, { x: c.exit.x + d, y: c.exit.y }, { x: c.J.x - d, y: c.J.y }, c.J]; };
+// A grown cable C's two halves through its head (its split point moved to it, the split's controls with it).
 function halves(c) {
-  const { left, right, S } = splitAt(c.exit, c.join, c.u), h = c.head, dx = h.x - S.x, dy = h.y - S.y, mv = p => ({ x: p.x + dx, y: p.y + dy });
+  const { left, right, S } = splitAt(c.exit, c.J, c.u, c.bend), h = c.head, dx = h.x - S.x, dy = h.y - S.y, mv = p => ({ x: p.x + dx, y: p.y + dy });
   return [[left[0], left[1], mv(left[2]), { x: h.x, y: h.y }], [{ x: h.x, y: h.y }, mv(right[1]), right[2], right[3]]];
 }
-function straight(a, b, z, w) {
-  const key = `l${r2(a.x)},${r2(a.y)},${r2(b.x)},${r2(b.y)},${z},${w}`;
-  let p = PATHS.get(key);
-  if (p) return p;
-  if (PATHS.size >= PATHS_KEPT) PATHS.clear();
-  p = PathBuilder.stroke(w).move_to(a.x * z, a.y * z).line_to(b.x * z, b.y * z).build();
-  PATHS.set(key, p);
+// Cable C's path W wide as it is now: growing, its left part to its tip; grown and its head there, the whole cubic (kept);
+// its head gliding, the halves through it (new each frame, as FF's). Kept on the cable while its head and growth stay.
+function cablePath(c, w) {
+  const h = c.head, memo = c.drawn ??= new Map(), m = memo.get(w);
+  if (m && m.x === h.x && m.y === h.y && m.g === c.g) return m.p;
+  let p;
+  if (!c.grown) p = cubicNew(splitAt(c.exit, c.J, Math.max(0.001, c.g), c.bend).left, w);
+  else if (h.landed) { const A = whole(c); p = kept(`c${A.map(q => `${r2(q.x)},${r2(q.y)}`).join(",")},${w}`, () => cubicNew(A, w)); }
+  else { const [A, B] = halves(c); p = cubicsNew(A, B, w); }
+  memo.set(w, { x: h.x, y: h.y, g: c.g, p });
   return p;
 }
-const dotEl = (x, y, r, color, z) => div().absolute().left((x - r) * z).top((y - r) * z).size(Math.max(1, 2 * r * z)).rounded_full().bg(color);
-// A pillar (world design px R {x, y, w, h}) at zoom Z: glass, its highlight on the HI side ("left" | "right"), its thin
-// spectrum on the other.
-export function pillarEls(R, hi, z, id) {
+const straight = (a, b, w) => kept(`l${r2(a.x)},${r2(a.y)},${r2(b.x)},${r2(b.y)},${w}`, () => PathBuilder.stroke(w).move_to(a.x, a.y).line_to(b.x, b.y).build());
+const dotEl = (x, y, r, color) => div().absolute().left(x - r).top(y - r).size(Math.max(1, 2 * r)).rounded_full().bg(color);
+const boxEl = (b, grow, color, w, rad = 7) => div().absolute().left(b.x - grow).top(b.y - grow).w(b.w + 2 * grow).h(b.h + 2 * grow).rounded(rad).border(Math.max(1, w)).border_color(color);
+// A pillar R ({x, y, w, h}, px): glass, its highlight on the HI side ("left" | "right"), its thin spectrum on the other;
+// thinner than GLASS_LEAST (the layout's thin pillars), the spectrum alone as a line R.w wide.
+export function pillarEls(R, hi, id) {
   if (!R || !(R.w > 0) || !(R.h > 0)) return [];
-  const els = [div().id(id).absolute().left(R.x * z).top(R.y * z).w(R.w * z).h(R.h * z).rounded(R.w / 2 * z).bg(alpha(WHITE, 0.05))
-    .border(Math.max(1, GLASS_LINE * z)).border_color(alpha(WHITE, 0.42))];
-  const inset = Math.min(7 * U, R.w / 3), hx = hi === "left" ? R.x + inset : R.x + R.w - inset, sx = hi === "left" ? R.x + R.w - inset * 0.85 : R.x + inset * 0.85;
-  const top = R.y + Math.min(18 * U, R.h / 4), h = Math.max(0, R.h - 2 * Math.min(18 * U, R.h / 4));
-  els.push(div().absolute().left((hx - GLASS_HI / 2) * z).top(top * z).w(Math.max(1, GLASS_HI * z)).h(h * z).rounded_full().bg(alpha(WHITE, 0.35)));
   const n = SPECTRUM_COLORS.length;
-  for (let i = 0; i < n; i++) els.push(div().absolute().left((sx - GLASS_SPEC / 2) * z).top((top + h * i / n) * z).w(Math.max(1, GLASS_SPEC * z)).h(Math.max(1, h / n * z))
-    .bg(alpha(SPECTRUM_COLORS[i], 0.55)));
+  if (R.w < GLASS_LEAST) {
+    const els = [div().id(id).absolute().left(R.x).top(R.y).w(R.w).h(R.h).rounded(R.w / 2).bg(alpha(WHITE, 0.06))];
+    for (let i = 0; i < n; i++) els.push(div().absolute().left(R.x).top(R.y + R.h * i / n).w(R.w).h(Math.max(1, R.h / n)).bg(alpha(SPECTRUM_COLORS[i], 0.7)));
+    return els;
+  }
+  const els = [div().id(id).absolute().left(R.x).top(R.y).w(R.w).h(R.h).rounded(R.w / 2).bg(alpha(WHITE, 0.05)).border(GLASS_LINE).border_color(alpha(WHITE, 0.42))];
+  const inset = Math.min(9, R.w / 3), hx = hi === "left" ? R.x + inset : R.x + R.w - inset, sx = hi === "left" ? R.x + R.w - inset * 0.85 : R.x + inset * 0.85;
+  const top = R.y + Math.min(22, R.h / 4), h = Math.max(0, R.h - 2 * Math.min(22, R.h / 4));
+  els.push(div().absolute().left(hx - GLASS_HI / 2).top(top).w(GLASS_HI).h(h).rounded_full().bg(alpha(WHITE, 0.35)));
+  for (let i = 0; i < n; i++) els.push(div().absolute().left(sx - GLASS_SPEC / 2).top(top + h * i / n).w(GLASS_SPEC).h(Math.max(1, h / n)).bg(alpha(SPECTRUM_COLORS[i], 0.55)));
   return els;
 }
-// The row of key K in L (its place now).
-const rowOf = (L, k) => k == null ? null : L.row instanceof Map ? L.row.get(k) ?? null : null;
+/** Ripple R's way as geometry source G places its rows now (real_view3.py chain_points): from `/`'s input, each level down
+ * its parent's guide to the child's middle, then right to the child's input. A row on it scrolled out above a shown one
+ * sits just under `/` (pinned there); the way ends at the last row placed (one waiting to show, or out below, isn't).
+ * {pts, ends (each level's last point, by level), boxes (by chain place), last (the deepest level placed)}, or null. */
+export function wayOf(r, G) {
+  const boxes = r.chain.map(k => G.rowBox(k)), root = boxes[0];
+  if (!root) return null;
+  let last = 0;
+  for (let i = boxes.length - 1; i > 0; i--) if (boxes[i]) { last = i; break; }
+  const top = root.y + root.h, pts = [inpOf(root)], ends = [0];
+  let prev = root;
+  for (let i = 1; i <= last; i++) {
+    const b = boxes[i] ?? { x: prev.x + (G.geo?.indent ?? 16), y: top, w: 0, h: 0 };
+    const gx = guideOf(prev, G.geo), cyP = prev.y + prev.h / 2, cyC = b.y + b.h / 2;
+    pts.push({ x: gx, y: cyP }, { x: gx, y: cyC }, { x: b.x, y: cyC });
+    ends.push(pts.length - 1);
+    prev = b;
+  }
+  return { pts, ends, boxes, last };
+}
+/** Where ripple R's front is AGE ms after its start on way W (the same time a level: RIPPLE_MS / its levels): {x, y, i
+ * (the points passed)}; past its way's end, at that end. */
+export function frontOf(r, W, age) {
+  const lv = Math.min(r.n, Math.max(1, Math.ceil(Math.max(1e-9, age) / (RIPPLE_MS / r.n))));
+  if (age >= RIPPLE_MS || lv > W.last) { const i = W.ends[Math.min(W.last, r.n)]; return { ...W.pts[i], i }; }
+  const f = Math.max(0, Math.min(1, age / (RIPPLE_MS / r.n) - (lv - 1))), a = W.ends[lv - 1], b = W.ends[lv];
+  let len = 0;
+  for (let i = a; i < b; i++) len += Math.hypot(W.pts[i + 1].x - W.pts[i].x, W.pts[i + 1].y - W.pts[i].y);
+  let d = f * len;
+  for (let i = a; i < b; i++) {
+    const p = W.pts[i], q = W.pts[i + 1], s = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d <= s || i === b - 1) { const u = s > 0 ? Math.min(1, d / s) : 1; return { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u, i }; }
+    d -= s;
+  }
+  return { ...W.pts[b], i: b };
+}
+const tracePath = (pts, n, front) => { let b = PathBuilder.stroke(RIPPLE_W).move_to(pts[0].x, pts[0].y); for (let i = 1; i <= n; i++) b = b.line_to(pts[i].x, pts[i].y); if (front) b = b.line_to(front.x, front.y); return b.build(); };
 
-/** The Tails part in tree mode: the pillars, exits, cables, joins (beads while flowing), ripples, flashes and sparks of
- * FLOW (flow.js) on layout L at view UI.view ({z}), at UI.now. UI: {view, now, fade}. (No family dimming in tree mode:
- * pointing replaces it, through UI.fade.) */
+/** The Tails part in tree mode: the pillars, exits, cables, the joined stretch (beads while flowing), ripples, flashes,
+ * pulses and sparks of FLOW (flow.js) on layout L, placed by UI.G (the geometry source), at UI.now. UI: {G, now, fade}. */
 export function flowTails(L, flow, ui) {
-  const V = ui.view ?? { z: 1 }, z = V.z, now = ui.now ?? flow.now, fade = fadeOf(ui), kids = [];
-  kids.push(...pillarEls(L.prism, "left", z, "flow-prism"), ...pillarEls(L.pillar, "right", z, "flow-pillar"));
-  const lw = lineW(L.tries), glows = L.tries?.glow === true;
+  const G = ui.G ?? flow.G, geo = G?.geo ?? {}, now = ui.now ?? flow.now, fade = fadeOf(ui), kids = [], S = sizeOf(G, L), full = fullOf(S);
+  kids.push(...pillarEls(geo.prism, "left", "flow-prism"), ...pillarEls(geo.pillar, "right", "flow-pillar"));
+  const lw = lineW(L.tries), glows = L.tries?.glow === true, text = Number.isFinite(geo.text) ? geo.text : 1;
+  let top = 0;
   for (const c of flow.cables) {
-    // ((PT) Its process's level once: "cable" and "proc" are the same level (point.js), so their product dimmed it twice.)
-    const o = Math.min(1, (c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade("cable", c.id));
-    // (A lone cable ends at its head; a joined one runs to its join in two halves through its head (one path), so the
-    // head never leaves it while it glides.)
-    // (Each cable keeps its built paths by width while its head and the zoom stay (c.drawn): a still flow builds no key; a
-    // gliding head's paths are new each frame, built without the shared cache's keys.)
-    const h = c.head, memo = c.drawn ??= new Map();
-    const path = w => {
-      const m = memo.get(w);
-      if (m && m.x === h.x && m.y === h.y && m.z === z) return m.p;
-      const pieces = c.join ? halves(c) : null;
-      const p = !h.landed ? (pieces ? cubicsNew(pieces[0], pieces[1], z, w) : cableNew(c.exit, h, z, w)) : pieces ? cubics(pieces[0], pieces[1], z, w) : cable(c.exit, h, z, w);
-      memo.set(w, { x: h.x, y: h.y, z, p });
-      return p;
-    };
-    // ((FXJ) Under it, its head's trail while it travels.)
-    kids.push(...trailEls(c, now, z, lw, o, ui.trailFade ?? FADE, L));
-    if (glows) for (const e of HALO) kids.push(full(window.paint_path(path(lw + e), pathPaint(c.color, Math.min(1, GLOW_O * o))), L, z));
-    kids.push(full(window.paint_path(path(lw), pathPaint(c.color, o)), L, z));
-    // (Its exit: a short stub on the prism's right face.)
-    kids.push(div().absolute().left((c.exit.x - EXIT_LEN * 0.75) * z).top((c.exit.y - EXIT_W / 2) * z).w(EXIT_LEN * z).h(Math.max(1, EXIT_W * z)).rounded_full()
-      .bg(alpha(c.color, o)));
+    if (!c.exit || !c.head) continue;
+    // ((PT) Its process's level once: "cable" and "proc" are the same level.)
+    const o = Math.min(1, (c.running ? 1 : ENDED_O) * fade("cable", c.id));
+    top = Math.max(top, o);
+    if (glows) for (const e of HALO) kids.push(full(window.paint_path(cablePath(c, lw + e), pathPaint(c.color, Math.min(1, GLOW_O * o)))));
+    kids.push(full(window.paint_path(cablePath(c, lw), pathPaint(c.color, o))));
+    kids.push(div().absolute().left(c.exit.x - EXIT_LEN * 0.75).top(c.exit.y - EXIT_W / 2).w(EXIT_LEN).h(EXIT_W).rounded_full().bg(alpha(c.color, o)));
   }
-  for (const j of flow.joins) {
-    const o = Math.min(1, Math.max(...j.ids.map(id => fade("cable", id))));
-    kids.push(full(window.paint_path(straight(j, j.inp, z, JOINED_W), pathPaint(FG, JOINED_O * o)), L, z));
-    if (!flow.flows(j, now)) continue;
-    for (let b = 0; b < BEADS; b++) {
-      const u = ((now / 1000) * BEAD_HZ + b / BEADS) % 1, x = j.x + (j.inp.x - j.x) * u, col = j.colors[b % j.colors.length];
-      kids.push(dotEl(x, j.y, BEAD_R, alpha(col, o), z).border(Math.max(1, 1.4 * z)).border_color(BG));
-    }
-  }
-  // ((FXJ) The jumps' dashed lines and the bursts' small comets.)
-  for (const j of flow.jumps ?? []) kids.push(...jumpEls(j, now, z, fade, L));
-  for (const P of flow.plans ?? []) kids.push(...burstEls(P, now, z, fade, L));
-  // Ripples: down the guide from the folder row to the file row, its row flashing as it's hit. ((FP) At its process's
-  // level once, fade("proc", by), as cables, jumps and bursts: never by its row's too (between faded rows of a faded
-  // process their product showed it at 5%, not 22%).)
-  for (const r of flow.ripples) {
-    const age = now - r.start, row = rowOf(L, r.key);
-    if (age < 0 || age >= RIPPLE_MS || !row) continue;
-    const u = age / RIPPLE_MS, o = fade("proc", r.by), par = r.from != null ? rowOf(L, r.from) : null;
-    if (par && Number.isFinite(row.guideX)) {
-      const gx = row.guideX, y0 = par.y + par.h, yk = row.inp.y, L1 = Math.max(0, yk - y0), L2 = Math.max(0, row.inp.x - gx), d = u * (L1 + L2);
-      const px = d <= L1 ? gx : gx + d - L1, py = d <= L1 ? y0 + d : yk;
-      let p = PathBuilder.stroke(RIPPLE_W).move_to(gx * z, y0 * z);
-      if (d > L1) p = p.line_to(gx * z, yk * z);
-      p = p.line_to(px * z, py * z).build();
-      kids.push(full(window.paint_path(p, pathPaint(r.color, 0.6 * o)), L, z));
-      kids.push(dotEl(px, py, RIPPLE_DOT, alpha(r.color, o), z));
-    }
-    const fl = 1 - u;
-    kids.push(div().absolute().left((row.x - 3 * U) * z).top((row.y - 3 * U) * z).w((row.w + 6 * U) * z).h((row.h + 6 * U) * z).rounded(7 * U * z)
-      .border(Math.max(1, 3 * U * z)).border_color(alpha(r.color, 0.5 * fl * o)));
-  }
-  // Sparks: from the row's output to the second pillar, then lit where they land ((FP) at their process's level once).
-  const P2 = L.pillar;
-  if (P2) for (const s of flow.sparks) {
-    const age = now - s.start, row = rowOf(L, s.key);
-    if (age < 0 || !row?.out) continue;
-    const o = fade("proc", s.by), y = row.out.y;
-    if (age < SPARK_MS) {
-      const u = age / SPARK_MS, x0 = row.out.x, sx = x0 + (P2.x + 4 * U - x0) * u;
-      if (sx > x0) kids.push(full(window.paint_path(PathBuilder.stroke(SPARK_W).move_to(x0 * z, y * z).line_to(sx * z, y * z).build(), pathPaint(s.color, 0.55 * (1 - u) * o)), L, z));
-      kids.push(dotEl(sx, y, 8 * U, alpha(s.color, 0.16 * o), z), dotEl(sx, y, SPARK_DOT, alpha(s.color, o), z));
-    } else if (age < SPARK_MS + LAND_MS) kids.push(dotEl(P2.x + 6 * U, y, 3 * U, alpha(s.color, Math.max(0, 1 - (age - SPARK_MS) / LAND_MS) * o), z));
-  }
-  return div().id("flow-tails").absolute().left(0).top(0).w(Math.max(1, (L.w ?? 0) * z)).h(Math.max(1, (L.h ?? 0) * z)).children(kids);
-}
-// (FXJ) A brightness in steps of 1/50 (the paints are kept by it: draw.js pathPaint).
-const q50 = a => Math.round(Math.max(0, Math.min(1, a)) * 50) / 50;
-// ((FXJ) A travelling head's trail: flow.js keeps its places a frame apart while it flies (head.trail, TRAIL_MS of them).
-// Its stretches, each TRAIL_STEP of it by when the head was there (the next one's first place joining them), as thin lines
-// in its comet's colour, LW wide: the newest TRAIL_O bright, each older one dimmer by the Trail fade (shared comet.fade, F:
-// comets.js stretchO) and every one fading out with its age; O: the cable's brightness (its pointing fade with it). A
-// stretch's path is kept on its head while its places and the zoom stay (only the newest grows while it flies).)
-export const TRAIL_O = 0.85;
-export function trailEls(c, now, z, lw, o, F, L) {
-  const h = c.head, pts = h?.trail;
-  if (!pts || pts.length < 2) { if (h?.tp) h.tp = null; return []; }
-  const els = [], keep = h.tp ??= new Map(), top = Math.floor(now / TRAIL_STEP), used = new Set();
-  for (let i = 0; i < pts.length;) {
-    const slot = Math.floor(pts[i].t / TRAIL_STEP);
-    let j = i;
-    while (j + 1 < pts.length && Math.floor(pts[j + 1].t / TRAIL_STEP) === slot) j++;
-    const end = Math.min(j + 1, pts.length - 1);
-    if (end > i) {
-      const n = end - i + 1;
-      let m = keep.get(slot);
-      if (!m || m.n !== n || m.z !== z || m.w !== lw || m.x0 !== pts[i].x || m.y0 !== pts[i].y) {
-        let b = PathBuilder.stroke(lw).move_to(pts[i].x * z, pts[i].y * z);
-        for (let k = i + 1; k <= end; k++) b = b.line_to(pts[k].x * z, pts[k].y * z);
-        m = { n, z, w: lw, x0: pts[i].x, y0: pts[i].y, p: b.build() };
-        keep.set(slot, m);
+  // The joined stretch into `/`'s input once a cable reaches the join; its beads, each flowing cable's colour in turn.
+  const J = flow.join;
+  if (J && flow.cables.some(c => flow.plugged(c))) {
+    kids.push(full(window.paint_path(straight(J, J.inp, JOINED_W), pathPaint(WHITE, JOINED_O * top))));
+    if (flow.flows(now)) {
+      const cols = flow.cables.filter(c => c.running && c.grown).map(c => c.color), n = Math.min(BEADS_MOST, BEADS * cols.length);
+      for (let b = 0; b < n; b++) {
+        const u = ((now / 1000) * BEAD_HZ + b / n) % 1;
+        kids.push(dotEl(J.x + (J.inp.x - J.x) * u, J.y, BEAD_R * text, alpha(cols[b % cols.length], top)));
       }
-      used.add(slot);
-      const a = q50(o * TRAIL_O * stretchO(top - slot, F) * (1 - (now - pts[end].t) / TRAIL_MS));
-      if (a > 0) els.push(full(window.paint_path(m.p, pathPaint(c.color, a)), L, z));
     }
-    i = j + 1;
   }
-  for (const k of [...keep.keys()]) if (!used.has(k)) keep.delete(k);
-  return els;
-}
-// ((FXJ) A jump (past 50 queued, the comet put at its newest place at once: flow.js jumps): a short dashed line from where
-// its head was to where it is now, in its colour, fading over JUMP_MS. Built once a jump (kept with the cables' paths).)
-export const JUMP_W = 1.6, JUMP_DASH = Object.freeze([5, 4]);
-export function jumpEls(j, now, z, fade, L) {
-  const age = now - j.at;
-  if (age < 0 || age >= JUMP_MS) return [];
-  const key = `j${r2(j.from.x)},${r2(j.from.y)},${r2(j.to.x)},${r2(j.to.y)},${z}`;
-  let p = PATHS.get(key);
-  if (!p) {
-    if (PATHS.size >= PATHS_KEPT) PATHS.clear();
-    p = PathBuilder.stroke(JUMP_W).dash_array(JUMP_DASH).move_to(j.from.x * z, j.from.y * z).line_to(j.to.x * z, j.to.y * z).build();
-    PATHS.set(key, p);
+  // Ripples: from `/` down the guides to their rows, each row reached flashing, a folded busy row pulsing at the end.
+  if (G?.rowBox) for (const r of flow.ripples) {
+    const age = now - r.start;
+    if (age < 0) continue;
+    const W = wayOf(r, G);
+    if (!W || W.pts.length < 2) continue;
+    const o = fade("proc", r.by), going = age < RIPPLE_MS;
+    if (going) {
+      const f = frontOf(r, W, age);
+      kids.push(full(window.paint_path(tracePath(W.pts, f.i, f), pathPaint(r.color, TRACE_O * o))));
+      kids.push(dotEl(f.x, f.y, RIPPLE_HALO * text, alpha(r.color, 0.18 * o)), dotEl(f.x, f.y, RIPPLE_DOT * text, alpha(r.color, o)));
+    } else if (age < RIPPLE_MS + TRACE_MS) {
+      const n = W.ends[W.last], key = `r${W.pts.slice(0, n + 1).map(q => `${r2(q.x)},${r2(q.y)}`).join(",")}`;
+      kids.push(full(window.paint_path(kept(key, () => tracePath(W.pts, n, null)), pathPaint(r.color, q50(TRACE_O * o * (1 - (age - RIPPLE_MS) / TRACE_MS))))));
+    }
+    for (let i = 1; i <= W.last; i++) {
+      const b = W.boxes[i], gq = age - RIPPLE_MS * i / r.n;
+      if (b && gq >= 0 && gq < FLASH_MS) kids.push(boxEl(b, 2, alpha(r.color, q50(FLASH_O * (1 - gq / FLASH_MS) * o)), FLASH_W));
+    }
+    const B = W.boxes[r.n], pq = age - RIPPLE_MS;
+    if (r.busy && B && pq >= 0 && pq < PULSE_MS) {
+      const p = 1 - pq / PULSE_MS;
+      kids.push(boxEl(B, 3.5, alpha(r.color, q50(0.08 * p * o)), 7, 9), boxEl(B, 2, alpha(r.color, q50(0.16 * p * o)), 4, 8), boxEl(B, 0, alpha(r.color, q50(0.9 * p * o)), 1.8 + 1.4 * p, 5));
+    }
   }
-  // ((M3) Its process's level once (PT: "cable" and "proc" are one level; their product dimmed it twice).)
-  const a = q50((1 - age / JUMP_MS) * fade("cable", j.id));
-  return a > 0 ? [full(window.paint_path(p, pathPaint(j.color, a)), L, z)] : [];
-}
-// ((FXJ) A burst's small comets (bursts.js plan, smallAt: fan, from the process's exit to every touched folder at once; split,
-// hopping on from the first folder's input): each a small head with a faint halo and its dotted trail behind it (round
-// dots, DOTS_MAX at most a comet: thinned evenly past that, the ones by the head kept), in the process's colour; once
-// landed its dots stay LINGER_MS, fading (s05).)
-export const SMALL_DOT = 1.7 * U, SMALL_HALO = 2.3, DOTS_MAX = 40, DOT_O = 0.8;
-export function burstEls(P, now, z, fade, L) {
-  // ((M3) Its process's level once, as its cable's.)
-  const els = [], o = fade("cable", P.by);
-  void L;
-  for (const s of P.smalls) {
-    const live = now >= s.start && now < s.end;
-    if (!live && !(now >= s.end && now < s.end + LINGER_MS)) continue;
-    const p = smallAt(s, live ? now : s.end - 0.5);
-    if (!p) continue;
-    const a = live ? o : o * (1 - (now - s.end) / LINGER_MS), step = Math.max(1, Math.ceil(p.dots.length / DOTS_MAX)), dot = alpha(P.color, q50(DOT_O * a));
-    for (let i = p.dots.length - 1; i >= 0; i -= step) els.push(dotEl(p.dots[i].x, p.dots[i].y, SMALL_DOT, dot, z));
-    if (live) els.push(dotEl(p.x, p.y, SMALL_R * SMALL_HALO, alpha(P.color, q50(0.16 * a)), z), dotEl(p.x, p.y, SMALL_R, alpha(P.color, q50(a)), z));
+  // Sparks: from the row's output to the second pillar, then lit where they land.
+  const P2 = geo.pillar;
+  if (P2 && G?.rowBox) for (const s of flow.sparks) {
+    const age = now - s.start;
+    if (age < 0) continue;
+    const b = G.rowBox(s.key);
+    if (!b) continue;
+    const o = fade("proc", s.by), a = outOf(b), x1 = P2.x + Math.min(4, P2.w / 2);
+    if (age < SPARK_MS) {
+      const u = age / SPARK_MS, sx = a.x + (x1 - a.x) * u;
+      if (sx > a.x) kids.push(full(window.paint_path(PathBuilder.stroke(SPARK_W).move_to(a.x, a.y).line_to(sx, a.y).build(), pathPaint(s.color, q50(0.55 * (1 - u) * o)))));
+      kids.push(dotEl(sx, a.y, 8 * text, alpha(s.color, 0.16 * o)), dotEl(sx, a.y, SPARK_DOT * text, alpha(s.color, o)));
+    } else if (age < SPARK_MS + LAND_MS) kids.push(dotEl(P2.x + Math.min(6, P2.w / 2 + 2), a.y, 3 * text, alpha(s.color, q50(Math.max(0, 1 - (age - SPARK_MS) / LAND_MS) * o))));
   }
-  return els;
+  return div().id("flow-tails").absolute().left(0).top(0).w(S.w).h(S.h).children(kids);
 }
-// A port (Matrix's filled ring) at world X, Y in COLOR, O bright, at zoom Z.
-const portEl = (x, y, color, o, z) => dotEl(x, y, PORT_R, alpha(color, o), z).flex().items_center().justify_center()
-  .child(div().size(Math.max(1, PORT_R * 0.84 * z)).rounded_full().bg(BG));
+// A brightness in steps of 1/50 (the paints are kept by it: draw.js pathPaint).
+const q50 = a => Math.round(Math.max(0, Math.min(1, a)) * 50) / 50;
+// A port (Matrix's filled ring) at X, Y in COLOR, O bright, R px.
+const portEl = (x, y, color, o, r = PORT_R) => dotEl(x, y, r, alpha(color, o)).flex().items_center().justify_center()
+  .child(div().size(Math.max(1, r * 0.84)).rounded_full().bg(BG));
 // The heads' layout for draw.js circlesContent: L's circles alone (no names on the tree's heads: words go in the hint bar),
-// rings always on and no family dimming (the owner's bar: no switches for them in tree mode; pointing fades instead).
+// rings always on and no family dimming (the owner's bar), at the geometry source's size.
 const HEADS = new WeakMap();
-function headsOf(L) {
+function headsOf(L, S) {
   let H = HEADS.get(L);
-  if (!H) { H = { circles: L.circles ?? [], tries: { ...(L.tries ?? {}), rings: true, family: false, sizes: true }, w: L.w ?? 0, h: L.h ?? 0, cards: [], boxes: [], oboxes: [], byTouch: [], frame: null, band: null }; HEADS.set(L, H); }
+  if (!H) { H = { circles: [], tries: { ...(L.tries ?? {}), rings: true, family: false, sizes: true }, w: 1, h: 1, cards: [], boxes: [], oboxes: [], byTouch: [], frame: null, band: null }; HEADS.set(L, H); }
   H.circles = L.circles ?? [];
+  H.w = S.w; H.h = S.h;
   return H;
 }
-/** The Circles part in tree mode: FLOW's heads (draw.js circleEl, at their stepped places: no springs) and its ports in
- * use on layout L. UI: {view, sel, focus, act, now, fade}. */
+// The heads' view: the geometry source's px as they are (no zoom of their own, no springs: comet steps them), glowing.
+const HEADS_VIEW = Object.freeze({ ...AT_100, z: 1, k: 1, region: null, springs: false, glows: true });
+/** The Circles part in tree mode: `/`'s input port while a cable reaches it (the cable's colour, white for several), the
+ * rows' output ports while a spark leaves, FLOW's heads on layout L. UI: {G, sel, focus, act, now, fade}. */
 export function flowCircles(L, flow, ui) {
-  const V = ui.view ?? { z: 1 }, z = V.z, now = ui.now ?? flow.now, fade = fadeOf(ui), kids = [];
-  for (const c of flow.cables) {
-    if (!flow.plugged(c)) continue;
-    kids.push(portEl(c.inp.x, c.inp.y, c.join ? c.join.colors[0] : c.color, Math.min(1, (c.running ? 1 : ENDED_O) * fade("cable", c.id)), z));
-  }
-  for (const s of flow.sparks) {
-    const age = now - s.start, row = rowOf(L, s.key);
-    if (age < 0 || age >= SPARK_MS || !row?.out) continue;
-    kids.push(portEl(row.out.x, row.out.y, s.color, (1 - age / SPARK_MS) * fade("row", s.key), z));
+  const G = ui.G ?? flow.G, now = ui.now ?? flow.now, fade = fadeOf(ui), kids = [], S = sizeOf(G, L);
+  const on = flow.cables.filter(c => flow.plugged(c)), J = flow.join;
+  if (J && on.length) kids.push(portEl(J.inp.x, J.inp.y, on.length === 1 ? on[0].color : WHITE, Math.min(1, Math.max(...on.map(c => (c.running ? 1 : ENDED_O) * fade("cable", c.id))))).id("flow-root-port"));
+  if (G?.rowBox) for (const s of flow.sparks) {
+    const age = now - s.start;
+    if (age < 0 || age >= SPARK_MS) continue;
+    const b = G.rowBox(s.key);
+    if (!b) continue;
+    const a = outOf(b);
+    kids.push(portEl(a.x, a.y, s.color, (1 - age / SPARK_MS) * fade("row", s.key), 4.5));
   }
   // ((PT) The heads' levels: UI.fade's ("proc", its id).)
-  kids.push(circlesContent(headsOf(L), { act: ui.act ?? null, sel: ui.sel, view: { ...V, springs: false }, focus: ui.focus ?? null, fade: ui.fade ?? null }));
-  return div().id("flow-circles").absolute().left(0).top(0).w(Math.max(1, (L.w ?? 0) * z)).h(Math.max(1, (L.h ?? 0) * z)).children(kids);
+  kids.push(circlesContent(headsOf(L, S), { act: ui.act ?? null, sel: ui.sel, view: HEADS_VIEW, focus: ui.focus ?? null, fade: ui.fade ?? null }));
+  return div().id("flow-circles").absolute().left(0).top(0).w(S.w).h(S.h).children(kids);
 }
 /** The Lines part's beams in tree mode (screen px, the lines' layer): from slot A (the process Inspector's) to the prism's
  * input PIN, and from the second pillar's output POUT to slot B (the files Inspector's); each lit while LIT says
@@ -277,15 +234,7 @@ export function flowBeams(a, pin, pout, b, lit) {
   const beam = (s, e, on, id) => {
     if (!s || !e || ![s.x, s.y, e.x, e.y].every(Number.isFinite)) return;
     const o = on ? 1 : BEAM_DIM, d = reach(s.x, e.x);
-    const path = w => {
-      const key = `b${r2(s.x)},${r2(s.y)},${r2(e.x)},${r2(e.y)},${w}`;
-      let p = PATHS.get(key);
-      if (p) return p;
-      if (PATHS.size >= PATHS_KEPT) PATHS.clear();
-      p = PathBuilder.stroke(w).move_to(s.x, s.y).cubic_bezier_to(e.x, e.y, s.x + d, s.y, e.x - d, e.y).build();
-      PATHS.set(key, p);
-      return p;
-    };
+    const path = w => kept(`b${r2(s.x)},${r2(s.y)},${r2(e.x)},${r2(e.y)},${w}`, () => PathBuilder.stroke(w).move_to(s.x, s.y).cubic_bezier_to(e.x, e.y, s.x + d, s.y, e.x - d, e.y).build());
     BEAM_HALO.forEach((w, i) => kids.push(window.paint_path(path(BEAM_W + w), pathPaint(WHITE, BEAM_HALO_O[i] * o)).absolute().left(0).top(0).w("100%").h("100%")));
     kids.push(window.paint_path(path(BEAM_W), pathPaint(WHITE, o)).id(id).absolute().left(0).top(0).w("100%").h("100%"));
   };
@@ -293,3 +242,7 @@ export function flowBeams(a, pin, pout, b, lit) {
   beam(pout, b, lit?.files, "flow-beam-out");
   return kids;
 }
+// The prism's input (where the beam arrives) and the second pillar's output, px, from geometry source G.
+export const prismIn = G => { const P = G?.geo?.prism; return P ? { x: P.x, y: P.y + P.h / 2 } : null; };
+export const pillarOut = G => { const P = G?.geo?.pillar; return P ? { x: P.x + P.w, y: P.y + P.h / 2 } : null; };
+export { rootOf };
