@@ -184,7 +184,8 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
 // ---- Whole Mac with a terminal recorded: the tree's "/" root, both Inspectors, the list gone with the comets; a stop ----
 {
   const w = await macWorld(), m = w.monitor();
-  const root = () => m.L?.rows?.find(r => r.depth === 0 && r.root === "");
+  // ((T2) Round 2's tree from /: Whole Mac's space is / itself, the tree's pinned root.)
+  const root = () => m.L?.rows?.find(r => r.depth === 0 && r.pinned);
   assert(m.L?.mode === "tree" && root(), "Whole Mac's tree laid out from its first picture");
   assert.equal(root().name, "/", `its root row reads "/" (${root()?.name})`);
   assert(w.byId("comet-files"), "the files Inspector drawn");
