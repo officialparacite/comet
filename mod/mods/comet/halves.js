@@ -1,0 +1,137 @@
+// (H2, round 2: contract.md "Dec 11 2026, round 2" History and Hovering, round 2b's Inspector halves and Pointing; the
+// spec's videos 24-26, 31, 35) Each Inspector split by a plain thin line fixed in its middle, as CATALYST's side column
+// (RAM's halves.js): live entries grow down from the top half, history grows up from the bottom of the other (the oldest
+// at the bottom, the newest on top, right under the line once it's full), each half scrolling on its own, windowed (only
+// the rows near the view are built); history rows dimmed, reading "42 s ago"; the history's count small at the line's
+// right end. The moment column: a process entry under the pointer lists exactly that process's files at that moment
+// (kinds, counts, when), sliding out from behind the files Inspector's left edge. The 🧹: one click clears both
+// Inspectors' history and the tree's gray rows. Cues here, words on the hint line (main.js). Pure builders.
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { U, FG, MUTED, DIM, RED, FRAME_BG, FRAME_STROKE, CARD_BG, RAISED, alpha, mix, see, num, fit, textW } from "./look.js";
+import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON } from "./draw.js";
+import { POINT_FADE } from "./point.js";
+import { agoOf } from "./history.js";
+
+// The line's room (the line at its middle), its inset; a row's height and step (both Inspectors': 24 + 2 px); the rows
+// built past each edge of a half's view; history rows' strength (names, then times).
+export const LINE_H = 12 * U, LINE_IN = 8 * U, HALF_ROW = 24 * U, HALF_GAP = 2 * U, HALF_STEP = HALF_ROW + HALF_GAP, HALF_SPARE = 3;
+export const HIST_NAME = 0.5, HIST_TIME = 0.85;
+// The moment column: its width at most, its rows shown before it scrolls, its head; how it slides (a spring on its left).
+export const MOMENT_W = 360 * U, MOMENT_LEAST = 220 * U, MOMENT_ROWS = 16, MOMENT_HEAD = 34 * U, MOMENT_PAD = 10 * U;
+export const SLIDE = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
+export const MOMENT_FADE = Object.freeze({ duration: 180, easing: "ease-out" });
+
+/** A list of BOX px split in halves (ON: history on): {live, hist} heights, the line between (LINE_H); off: live only. */
+export function halfSizes(box, on) {
+  const b = Math.max(0, Math.floor(Number(box) || 0));
+  if (!on) return { live: b, hist: 0, line: 0 };
+  const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 2));
+  return { live, hist: Math.max(HALF_ROW, b - LINE_H - live), line: LINE_H };
+}
+/** A half's window for N rows H px tall scrolled TOP px (BOTTOM: its rows sit at its bottom while they don't fill it):
+ * {h, top, pad (px above the first row), from, to} (rows built [from, to)). */
+export function halfWindow(n, h, top, bottom = false) {
+  const total = n > 0 ? n * HALF_STEP - HALF_GAP : 0, most = Math.max(0, total - h), t = Math.max(0, Math.min(most, Number.isFinite(top) ? top : 0));
+  return { h, top: t, pad: bottom ? Math.max(0, h - total) : 0, from: Math.max(0, Math.floor(t / HALF_STEP) - HALF_SPARE), to: Math.min(n, Math.ceil((t + h) / HALF_STEP) + HALF_SPARE) };
+}
+/** The scroll kept by the row at a half's top (KEY(row)) and how far into it, so rows coming in above don't move what's in
+ * view; at the very top it stays at the top (the newest show). halfTopOf: that scroll on ROWS now. */
+export function halfAnchor(rows, top, scope, key) {
+  const i = Math.min(rows.length - 1, Math.floor(top / HALF_STEP));
+  return { scope, top, k: i >= 0 ? key(rows[i]) : null, off: i >= 0 ? top - i * HALF_STEP : 0 };
+}
+export function halfTopOf(rows, a, scope, key) {
+  if (!a || a.scope !== scope || !(a.top > 0)) return 0;
+  const j = a.k === null ? -1 : rows.findIndex(r => key(r) === a.k);
+  return j >= 0 ? j * HALF_STEP + a.off : a.top;
+}
+/** The line between the halves (ID), W px wide, the history's count N at its right end (none at 0). */
+export const halfLine = (id, n) => h_flex().id(id).h(LINE_H).flex_none().w_full().items_center().gap(6 * U).px(LINE_IN)
+  .child(div().flex_1().h(0).border_b(1).border_color(FRAME_STROKE))
+  .when(n > 0, el => el.child(div().flex_none().text_size(INSP_SMALL * 0.9).text_color(alpha(DIM, 0.8)).child(num(n))));
+/** A half (ID) of window W holding ITEMS (built rows, each [index, element]), its wheel WHEEL(e, cx), its hover HOVER. */
+export function halfList(id, W, items, wheel, hover) {
+  const kids = items.map(([i, el]) => el.absolute().left(0).top(W.pad + i * HALF_STEP).spring("top", SLIDE));
+  let el = div().id(id).relative().flex_none().w_full().h(W.h).overflow_hidden();
+  if (hover) el = el.on_hover(hover);
+  if (wheel) el = el.on_scroll_wheel(wheel);
+  return el.child(div().id(`${id}-items`).absolute().left(0).top(-W.top).w_full().h(Math.max(W.h, W.pad + items.length * HALF_STEP)).children(kids));
+}
+// A level for the pointing part's hook FADE (KIND, REF), 1 without one.
+const levelOf = (fade, kind, ref) => { if (typeof fade !== "function") return 1; const a = fade(kind, ref); return Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1; };
+/** A history process row: its name and count in its colour, dimmed, and how long ago it ended; INNER: the row's room;
+ * NOW (ms); O.fade: the pointing part's hook ("proc", its id). Its words on the hint line (main.js). */
+export function histProcRow(h, act, inner, now, o = {}) {
+  const id = `insp-hist:${h.id}`, it = { id, kind: "hist-proc", pid: h.id }, when = agoOf(now - h.ended), c = h.color ?? MUTED;
+  const timeW = textW(when, INSP_SMALL), nameW = Math.max(textW("x\u2026", INSP_NAME), inner - timeW - 24 * U);
+  return h_flex().id(id).h(HALF_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
+    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(alpha(c, HIST_NAME))
+      .child(fit(h.name + (h.count > 1 ? ` \u00d7${num(h.count)}` : ""), INSP_NAME, nameW)))
+    .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(alpha(DIM, HIST_TIME)).child(when))
+    .opacity(levelOf(o.fade, "proc", String(h.id))).transition("opacity", POINT_FADE);
+}
+/** Kinds KS ([{k, n}]) as icons with counts in colour C at strength A, right to left as the files Inspector's. */
+export const kindsEls = (ks, c, a, idp) => ks.map(x => h_flex().id(`${idp}:${x.k}`).flex_none().items_center().gap(3 * U)
+  .child(svg(KIND_ICON[x.k]).flex_none().size(INSP_ICON).text_color(alpha(c, a))).child(div().text_size(INSP_SMALL).text_color(alpha(c, a)).child(num(x.n))));
+const kindsWidth = ks => ks.reduce((s, x) => s + INSP_ICON + 3 * U + textW(num(x.n), INSP_SMALL) + 7 * U, 0);
+// Text cut in its middle to fit W px at SIZE (a path keeps its start and its file's name), as files.js midFit.
+const cutMid = (s, size, w) => {
+  const chars = [...String(s ?? "")], room = Math.floor(w / (size * 0.6));
+  if (chars.length <= room) return chars.join("");
+  if (room <= 1) return "\u2026";
+  const keep = room - 1, head = Math.floor(keep / 2), tail = keep - head;
+  return chars.slice(0, head).join("") + "\u2026" + (tail > 0 ? chars.slice(chars.length - tail).join("") : "");
+};
+const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+/** The moment column's height for M (its files and the +N row), at most MOMENT_ROWS rows before it scrolls. */
+export const momentRows = M => (M?.files?.length ?? 0) + (M?.more > 0 ? 1 : 0);
+export const momentH = M => MOMENT_HEAD + 2 * MOMENT_PAD + Math.max(1, Math.min(MOMENT_ROWS, momentRows(M))) * HALF_STEP - HALF_GAP;
+/** The moment column for M {id, name, count, color, live, started, ended, files [{path, kinds, at, sens}], more}, at
+ * PLACE {left, top, w, open, out} (left: where it is now; OUT: its left when slid out; closed it waits behind the files
+ * Inspector at 0), its list's window W (halfWindow over momentRows), NOW; SHOWN: how a path is written. Its parts'
+ * words on the hint line; its wheel scrolls it (act.momentWheel). */
+export function momentEl(M, place, W, act, now, shown = s => String(s ?? ""), o = {}) {
+  const c = M?.color ?? MUTED, w = place.w, inner = w - 2 * MOMENT_PAD - 12 * U, rows = [];
+  const right = !M ? "" : M.live ? clock(now - (M.started ?? now)) : agoOf(now - (M.ended ?? now));
+  const files = M?.files ?? [];
+  for (let i = W.from; i < W.to; i++) {
+    if (i >= files.length) { rows.push([i, div().id("moment-more").h(HALF_ROW).flex_none().w_full().px(6 * U).flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(`+${num(M.more)}`)]); continue; }
+    const f = files[i], fc = f.sens ? RED : c, when = f.at != null ? agoOf(now - f.at) : "", whenW = textW(when, INSP_SMALL);
+    const nameW = Math.max(textW("x\u2026", INSP_NAME), inner - kindsWidth(f.kinds) - whenW - 16 * U), id = `moment-row:${f.path}`;
+    rows.push([i, h_flex().id(id).h(HALF_ROW).flex_none().w_full().items_center().gap(7 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
+      .on_hover((on, cx) => act.hover({ id, kind: "moment-row", path: f.path, pid: M.id }, 4, on, cx, id))
+      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(f.sens ? mix(FG, RED, 0.3) : fc).child(cutMid(shown(f.path), INSP_NAME, nameW)))
+      .children(kindsEls(f.kinds, fc, 1, `moment-kind:${f.path}`))
+      .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(when))]);
+  }
+  const head = h_flex().id("moment-head").h(MOMENT_HEAD).flex_none().w_full().items_center().gap(8 * U).px(6 * U)
+    .on_hover((on, cx) => act.hover({ id: "moment-head", kind: "moment-head", pid: M?.id ?? null }, 4, on, cx, "moment-head"))
+    .child(div().flex_none().size(9 * U).rounded(4.5 * U).bg(c))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME * 1.08).font_weight(600).text_color(c)
+      .child(fit(M ? M.name + (M.count > 1 ? ` \u00d7${num(M.count)}` : "") : "", INSP_NAME * 1.08, inner - textW(right, INSP_SMALL) - 24 * U)))
+    .child(div().flex_none().text_size(INSP_SMALL).text_color(DIM).child(right));
+  const list = halfList("moment-list", W, rows, (e, cx) => act.momentWheel(e, cx), null);
+  return v_flex().id("comet-moment").absolute().top(place.top).left(place.left).w(w).h(momentH(M)).spring("left", SLIDE)
+    .rounded(10 * U).bg(see(alpha(CARD_BG, 0.97), o.see)).border(1.2 * U).border_color(alpha(c, 0.75)).px(MOMENT_PAD).py(MOMENT_PAD).overflow_hidden()
+    .on_mouse_down("left", (_e, cx) => act.press(cx))
+    .child(head).child(list)
+    .opacity(place.open ? 1 : 0).transition("opacity", MOMENT_FADE);
+}
+/** Where the moment column goes for a files Inspector at X (its left edge, px of the layer it's drawn in) with ROOM px
+ * free left of it before the tree's rows (it may cover the second pillar, never a row): {w, out} (out: its left). */
+export function momentPlace(x, room) {
+  const w = Math.max(MOMENT_LEAST, Math.min(MOMENT_W, Number.isFinite(room) ? room - 8 * U : MOMENT_W));
+  return { w, out: x - w - 8 * U };
+}
+
+// The 🧹 (a broom): ICON_CLEAR; its button for the tree viewport's bottom-left group (L2 places it). ANY: something to
+// clear (else dim). Its words on the hint line (main.js: kind "clear-history").
+export const ICON_CLEAR = "mods/comet/icons/broom.svg", CLEAR_S = 28 * U;
+export const clearEl = (act, any) => h_flex().id("tree-clear").flex_none().size(CLEAR_S).rounded(CLEAR_S / 2).items_center().justify_center().cursor_pointer()
+  .bg(alpha(FRAME_BG, 0.92)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED).bg(RAISED))
+  .on_hover((on, cx) => act.hover({ id: "tree-clear", kind: "clear-history", any: Boolean(any) }, 3, on, cx, "tree-clear"))
+  .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.clearHistory(cx))
+  .child(svg(ICON_CLEAR).size(15 * U).text_color(any ? MUTED : DIM));

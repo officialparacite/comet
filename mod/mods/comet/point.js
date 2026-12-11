@@ -36,6 +36,11 @@ export function pointOf(el, it) {
   if (id.startsWith("insp-file:")) return { kind: "file", ref: id.slice(10) };
   if (id.startsWith("row:")) return it?.key != null ? { kind: "row", ref: String(it.key) } : null;
   if (id.startsWith("core:") && it?.kind === "circle") return { kind: "proc", ref: id.slice(5) };
+  // ((H2) The history halves: a history process ("proc", its id), a history file ("file", its path); the moment
+  // column's rows name their file.)
+  if (id.startsWith("insp-hist:")) return it?.pid != null ? { kind: "proc", ref: String(it.pid), hist: true } : null;
+  if (id.startsWith("files-hist:")) return { kind: "file", ref: id.slice(11), hist: true };
+  if (id.startsWith("moment-row:") && typeof it?.path === "string") return { kind: "file", ref: it.path };
   return null;
 }
 // The deepest hover that names something (HOVERS: main.js's {it, depth, el}), as pointOf says; null: none.
@@ -73,9 +78,14 @@ export function touchesOf(L, pic, since = null) {
 
 /** Everything linked to P ({kind, ref}) on layout L of picture PIC (T: touchesOf(L, PIC)): {procs (ids), paths (the
  * alive paths lit, for the files Inspector), rows (tree row keys lit), ups (their parent folders not lit)}. */
-export function linked(L, pic, P, T = touchesOf(L, pic)) {
+export function linked(L, pic, P, T = touchesOf(L, pic), H = null) {
   const procs = new Set(), paths = new Set(), rows = new Set(), ups = new Set();
   if (!P || !L) return { procs, paths, rows, ups };
+  // ((H2) H: the history's links (main.js histLinks): a history process lights its files at its moment (on the tree once
+  // the tree has unfolded them; in the files Inspector live or below the line); a file lights the history processes
+  // whose moment holds it too, and a history file every process that touched it.)
+  if (H && P.kind === "proc") { const h = H.proc?.(P.ref); if (h) for (const f of h.files ?? []) paths.add(f.path); }
+  if (H && P.kind === "file") { for (const id of H.touchers?.(P.ref) ?? []) procs.add(id); const h = H.file?.(P.ref); if (h) { paths.add(P.ref); for (const w of h.who ?? []) procs.add(w.id); } }
   const rowOf = L.rowOf instanceof Map ? L.rowOf : new Map(), row = L.row instanceof Map ? L.row : new Map(), list = L.rows ?? [];
   const alive = p => rowOf.has(p);
   if (P.kind === "proc") {
@@ -118,6 +128,8 @@ export class Pointing {
     // ((FP2) Since when each path lives on the map now (path -> ms; main.js gives Health.since): its touchers before then
     // aren't linked. Null: every toucher.)
     this.since = null;
+    // ((H2) The history's links (linked's H), null: none.)
+    this.hist = null;
   }
   // The touches of layout L of picture PIC (kept for that layout).
   touches(L, pic) { if (!this.T || this.T.L !== L || this.T.pic !== pic) this.T = touchesOf(L, pic, this.since); return this.T; }
@@ -125,7 +137,7 @@ export class Pointing {
   set(P, L, pic, now) {
     const was = this.lit;
     this.P = P ?? null;
-    this.lit = this.P && L && L.mode === "tree" ? linked(L, pic, this.P, this.touches(L, pic)) : null;
+    this.lit = this.P && L && L.mode === "tree" ? linked(L, pic, this.P, this.touches(L, pic), this.hist) : null;
     if (!this.lit) this.T = null;
     this.L = L ?? null;
     if (Number.isFinite(now)) this.changed = now;
@@ -134,7 +146,7 @@ export class Pointing {
   /** A new layout L (or picture PIC) while pointing: what's linked worked out again on it (new touches light). */
   take(L, pic) {
     if (!this.P) { this.L = L ?? null; return; }
-    this.lit = L && L.mode === "tree" ? linked(L, pic, this.P, this.touches(L, pic)) : null;
+    this.lit = L && L.mode === "tree" ? linked(L, pic, this.P, this.touches(L, pic), this.hist) : null;
     this.L = L ?? null;
   }
   on() { return Boolean(this.lit); }

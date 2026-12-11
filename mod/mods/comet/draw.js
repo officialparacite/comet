@@ -1465,6 +1465,12 @@ export function inspector(D, act, w, o = {}) {
     for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r", o).absolute().left(0).top(i * LIST_STEP - W.top));
     if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
+    // ((H2) Tree mode with History on (O.halves {live, line, hist}: main.js drawInsp): the live half above (W.h is its
+    // height; its room kept while it's empty, so the line never moves), the line, the history half (halves.js).)
+    if (o.halves && !(o.drop && (!list.length || o.drop.hot))) {
+      if (!list.length) kids.push(div().id("insp-live-empty").h(o.halves.live).flex_none());
+      kids.push(o.halves.line, o.halves.hist);
+    }
   } else if (D.kind === "proc") {
     kids.push(head(D.color, D.running, D.title + (D.count > 1 ? ` \u00d7${num(D.count)}` : ""), D.time));
     kids.push(div().id("insp-command").h(INSP_CMD_H).flex_none().w_full().px(14 * U).flex().items_center().rounded(8 * U).bg(see(TILE_BG, o.see)).border(1).border_color(TILE_STROKE)

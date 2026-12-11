@@ -101,7 +101,7 @@ let current = null;
 // VIEW: the map's view the monitor finds kept for the space (shared comet.view.<id>.layout, or .pane for a pane,
 // as a monitor left it): 100% at the map's top left unless a check says otherwise; "fit": none kept (it fits).
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
-  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true, pin = true, map = "boxes", first = false } = {}) {
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true, pin = true, map = "boxes", first = false, history = "off" } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
@@ -125,6 +125,10 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // ((FT) The checks written before the tree map look at the boxes (shared comet.map: tree when absent), unless a check
   // gives its own (map: "tree", or null to leave comet.map absent).)
   if (map && !h.shared.has("comet.map")) h.shared.set("comet.map", map);
+  // ((H2) The checks written before round 2's history look at the Inspectors' lists as they were (one list each, an ended
+  // process listed until it leaves the map): History off (shared comet.history), unless a check gives its own (history:
+  // a value, or null to leave comet.history absent: 5 min, the default).)
+  if (history !== null && !h.shared.has("comet.history")) h.shared.set("comet.history", history);
   if (pin && !first) for (const form of ["layout", "pane"]) if (!h.shared.has(`comet.insp.${form}`)) h.shared.set(`comet.insp.${form}`, { pin: true });
   // ((FW) The checks written before the Inspectors' first places in tree mode (the Map choice tree: both pinned at the
   // view's sides while no Stay on top choice is kept) look at them as they were on the tree map: on the grid unless pinned
