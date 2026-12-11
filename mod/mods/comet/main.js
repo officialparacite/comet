@@ -94,6 +94,8 @@ import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
 import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
+// ((P4) The safety words' width on the hint line.)
+import { textW } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -112,9 +114,11 @@ export const mouseWays = (form, tier = null) => [
   // their Inspectors out (the ways that fit the line come first: spec-checklist 59).)
   // ((R2F-b) As the video's hint reads (real_view3.py): "scroll ↕ the list · hover a strip to slide its Inspector out" below
   // wide, "scroll ↕ the list" where there are no strips; the wheel and the trackpad only, no drag (the lead's answer).)
+  // ((P4) The videos' own words first at each width (real-wide: "scroll ↕ the list · hover a row: its full name here";
+  // 35/36 below wide: "scroll ↕ the list · hover a strip to slide its Inspector out"), comet's other ways after them.)
   ...(tier && tier !== "wide"
-    ? [["scroll \u2195", "the list"], ["hover", "a strip to slide its Inspector out"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]]
-    : [["scroll \u2195", "the list"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]]),
+    ? [["scroll \u2195", "the list"], ["hover", "a strip to slide its Inspector out"], ["hover", "a row: its full name here"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["double-click", "a file: $EDITOR"]]
+    : [["scroll \u2195", "the list"], ["hover", "a row: its full name here"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["double-click", "a file: $EDITOR"]]),
   ...(form === "pane" ? [["click", "the terminal: back to it"]] : [])];
 export const NOTE_MS = 6000;
 // (FW1) The hint line's words while follow rests: no running comet shows on the map.
@@ -1068,7 +1072,8 @@ export class Monitor {
     const S = this.safeOf();
     const was = S.step;
     S.step = step; S.since = Date.now(); S.runs = []; S.fits = Date.now();
-    if (step > 0 || was > 0) this.say(SAFE_WORDS[step], cx);
+    // ((P4) Said on the hint line's left as a soft note: the words of a part under the pointer (a row's full name) win.)
+    if (step > 0 || was > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }
   }
   // ((S2A) The loop's pace (ms): PACE_MS, PACE_SAFE_MS at the safety limit's step 1; the wait left before the next ask,
   // PACE after the last picture's answer (paceFrom; paceOn: it cost PACE_WORK_MS or more), else none.)
@@ -4146,14 +4151,17 @@ export class Monitor {
   // (U1, FP1) Where the lines' layer is: over the map's area (the Inspector floats in it), the map at 0, 0 in it.
   linesAt() { return { over: true, ox: 0, oy: 0 }; }
   drawHint(_cx) {
-    const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane, this.see.panels);
+    // ((P4) While a step of the safety limit is on its words sit at the line's right end (hintNow): the line's own words
+    // fit in the room left of them.)
+    const sw = this.safeWords(), room = this.winW - (sw ? textW(sw, 13 * U) + 40 * U : 0);
+    const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, room, pane, this.see.panels);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
     if (hd && isMac(this.space?.id)) return line({ text: this.heapInsp ? `Let go to record ${shown(hd.label)} in ${MAC_NAME}: comet-core then records what it runs anywhere on this Mac` : `Drop it on the process Inspector to record ${shown(hd.label)} in ${MAC_NAME}`, click: null }, keys);
     if (hd) { const other = hd.space !== (this.space?.id ?? null) ? shown(String((spaces() ?? []).find(x => x.id === hd.space)?.name ?? hd.space)) : null;
       return line({ text: `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`, click: null }, keys); }
-    if (this.note && Date.now() < this.note.until) return line({ text: this.note.text, click: null }, keys);
+    if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return line({ text: this.note.text, click: null }, keys);
     // (Part B2) Typing in the search bar: what it does, and how to leave it.
     if (this.filters.typing) return line({ text: this.filters.typingWords(), click: null }, keys);
     if (H) {

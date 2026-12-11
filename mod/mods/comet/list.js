@@ -23,6 +23,8 @@ import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
 import { leftOf, stripCount } from "./files.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
+// ((P4) Rows coming in and leaving, never drawn over each other: rowmove.js.)
+import { RowMove } from "./rowmove.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 export const SCROLL_SPRING = Object.freeze({ response: 300, damping: 1, epsilon: 0.5 });
@@ -94,6 +96,8 @@ export class List {
     this.busyOpen = null; this.busyKept = false; this.pocketS = 0;
     this.pressAt = null;
     this.built = null;
+    // ((P4) The rows' motion between layouts: rowmove.js, stepped with each new set of places.)
+    this.rowMove = new RowMove();
   }
   // Tree mode (the monitor's: its layout, or the Map choice before a picture): this screen; boxes mode: the canvas.
   on() { return Boolean(this.m.treeOn?.()); }
@@ -132,11 +136,23 @@ export class List {
     const L = this.m.L, G = this.geo(), H = this.hidden(), E = this.pocketList(), k = `${geoKey(G)}|${this.busyOpen}|${E.length}|${H.sig}`;
     if (this.pL !== L || this.pk !== k || !this.P) {
       this.pL = L; this.pk = k;
-      const rows = L?.mode === "tree" ? L.rows : [];
-      this.P = placeRows(H.set.size ? rows.filter(r => !H.set.has(r.key)) : rows, G, E.length ? { key: this.busyOpen, n: E.length } : null);
+      const rows = L?.mode === "tree" ? L.rows : [], placed = H.set.size ? rows.filter(r => !H.set.has(r.key)) : rows;
+      this.P = placeRows(placed, G, E.length ? { key: this.busyOpen, n: E.length } : null);
       this.scroll.fit(this.P.height, G.tree.h, G.text);
       G.scroll = this.scroll.s;
       this.pocketS = Math.min(Math.max(0, this.pocketS), pocketMost(E.length, G));
+      this.P.move = this.rowMove;
+      this.placed = placed; this.moved = false;
+    }
+    // ((P4) A row that came in or left since the places before: rowmove.js, read by treedraw's listRows and listMeters
+    // through P.move; stepped once a set of places, and only once the flow has taken this layout (places made inside the
+    // flow's own take, before its waits are set, would show its waiting rows as come and gone); nothing moves for
+    // another space or a first layout.)
+    if (!this.moved && (L?.mode !== "tree" || !this.m.flow || this.m.flow.took === L)) {
+      this.moved = true;
+      const sid = L?.mode === "tree" ? L.spaceId ?? null : undefined, same = sid !== undefined && this.moveSpace === sid;
+      this.moveSpace = sid;
+      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same);
     }
     return this.P;
   }
@@ -423,6 +439,21 @@ export class List {
     const D = this.drawGeo(now), p = this.places().at.get(key), d = p?.depth ?? 0, x = D.tree.x + d * D.indent;
     return { ...b, x, w: Math.max(0, D.tree.x + D.tree.w - x), guide: x + guideIn(D) };
   }
+  // ((P4) One timer at most: the rows and their meters drawn again when rowmove.js says (a new row given its fade a
+  // render after it was first drawn, a leaving row dropped at its end); none when nothing comes or goes.)
+  moveNext(cx) {
+    if (this.moveWait || !cx?.timer || this.m.closed) return;
+    const ms = this.rowMove.next(Date.now());
+    if (ms == null) return;
+    this.moveWait = true;
+    cx.timer.after(ms, cx => {
+      this.moveWait = false;
+      if (this.m.closed) return;
+      const key = { key: this.m.pk }, part = this.m.mapPart;
+      part?.world?.set_props(key); part?.meters?.set_props(key);
+      this.moveNext(cx);
+    });
+  }
   glideNext(cx) {
     if (this.glideWait || !cx?.timer || this.m.closed || !this.gliding()) return;
     this.glideWait = true;
@@ -450,6 +481,8 @@ export class List {
     const G = this.geo(), P = this.places(), s = this.scroll.s, W = G.w, H = G.h, pin = this.pinned();
     // ((R2F-b) A size seen first here (the window's, before the map area's own): its glide's frames from this render.)
     if (cx) this.glideNext(cx);
+    // ((P4) And the rows' motion's next render (a new row's fade given, a leaving row's end).)
+    if (cx) this.moveNext(cx);
     this.waitDrawn = this.scroll.waits;
     let el = div().id("map-scroll").size_full().relative().overflow_hidden()
       .on_size_change((size, cx) => this.sized(size, cx))

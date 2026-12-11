@@ -132,7 +132,9 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
   // it and its native fade (point.js POINT_FADE), 1 while nothing's pointed at: a change of it eases (Herdr fades only a
   // div that had its opacity and fade in the draw before).) ((M3) On the row's own div; LF's life level on its life div
   // inside it: the two multiply.)
-  if (typeof fade === "function") el = el.opacity(Math.max(0, Math.min(1, fade("row", r.key)))).transition("opacity", POINT_FADE);
+  // ((P4) A row coming in or leaving (rowmove.js, R.move {o, tr}): its share of that level, and its own fade.)
+  const mo = r.move ?? null;
+  if (typeof fade === "function" || mo) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === "function" ? fade("row", r.key) : 1) * (mo ? mo.o : 1)))).transition("opacity", mo?.tr ?? POINT_FADE);
   if (V.springs) el = el.spring("top", ROW_SPRING);
   // ((R2F-b) The list's rows (V.glide): their left edge and width glide on a resize (indents shrink, the tree narrows), the
   // parts at the right end placed from it and the frame filling the row, so all of it rides the springs.)
@@ -241,6 +243,15 @@ export function busyKinds(b) {
 export function listRows(L, G, P, ui = {}) {
   const z = G.text / U, V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, glide: ui.springs !== false && Boolean(G.glides), region: null, see: ui.see ?? 0 };
   const kids = [], sel = ui.sel ?? null, lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
+  // ((P4) rowmove.js: the rows leaving (folding into their folder, fading out) and those coming in (unfolding out of
+  // theirs, fading in), both drawn behind every other row, so no row is ever drawn over another.)
+  const mv = P.move ?? null, now = Date.now(), back = [];
+  if (mv) for (const x of mv.leaving(now)) {
+    const q = x.place;
+    if (B && (q.y + G.rowH < B.y0 || q.y > B.y1)) continue;
+    const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
+    back.push(listRowEl(at, null, V, false, ui.fade, lifeOf(x.row, lu)));
+  }
   const prev = new Map();
   for (const r of L?.rows ?? []) {
     const p = P.at.get(r.key);
@@ -258,10 +269,11 @@ export function listRows(L, G, P, ui = {}) {
     const at = { ...r, ...listGeo(r, p, pp, G, z), kinds: ui.kinds?.(r) ?? null, ...busy };
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
-    const row = wait ? asBefore(at, ui.was) : at;
-    kids.push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));
+    const row = wait ? asBefore(at, ui.was) : at, mo = mv ? mv.rowOf(r.key, p.y, now) : null;
+    if (mo) { row.move = mo; row.y = mo.y / z; }
+    (mo && (mo.o < 1 || mo.tr) ? back : kids).push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));
   }
-  return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);
+  return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(back.length ? [...back, ...kids] : kids);
 }
 // A row's place in rowEl's terms (layout px at zoom Z: the list's px / Z), its guide's x, its name's cut.
 function listGeo(r, p, pp, G, z) {
@@ -303,8 +315,13 @@ function busyEl(r, V) {
  * in its colour, its width gliding natively, riding its row's top spring; in its own life div (LF). */
 export function listMeters(L, G, P, ui = {}) {
   const z = G.text / U, kids = [], lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
-  for (const r of L?.rows ?? []) {
-    const p = P.at.get(r.key);
+  // ((P4) rowmove.js: a coming row's meter comes in with it; a leaving row's folds and fades with it.)
+  const mv = P.move ?? null, now = Date.now(), gone = mv ? mv.leaving(now) : [], rows = L?.rows ?? [], nG = gone.length;
+  for (let i = 0; i < nG + rows.length; i++) {
+    const lv = i < nG ? gone[i] : null, r = lv ? lv.row : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
+    let p = p0 ?? P.at.get(r.key);
+    const mo = m0 ?? (mv && p ? mv.rowOf(r.key, p.y, now) : null);
+    if (mo && !p0) p = { ...p, y: mo.y };
     if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;
     if (B && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;
     const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
@@ -312,12 +329,21 @@ export function listMeters(L, G, P, ui = {}) {
     if (!(goal > 0)) continue;
     const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, hh = Math.max(METER_LEAST, 2.6 * G.text);
-    const a = typeof ui.fade === "function" ? ui.fade("row", r.key) : 1;
-    // ((R2F-b) One id whatever its width: on a resize it glides with its row (left and width on springs).)
-    let el = div().id(`meter:${r.id}~list`).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
-      .w(Math.max(hh, mw * Math.min(1, goal))).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
-    if (ui.springs !== false) el = glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
-    if (typeof ui.fade === "function") el = el.transition("opacity", POINT_FADE);
+    const a = (typeof ui.fade === "function" ? ui.fade("row", r.key) : 1) * (mo ? mo.o : 1);
+    // ((P4, checklist 22) A lit row's meter runs down to its row's end natively, never in steps between pictures: drawn
+    // first at the life it has left now, then (a render on: rowmove.js meterDue) given its end's width on a linear transition
+    // lasting until then. Its id carries that end, so a touch that renews it draws a new meter at once (the rise, a
+    // flash); one id whatever its width ((R2F-b): a resize glides its left with its row).)
+    const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
+    const id = runs ? `meter:${r.id}~list~${Math.round(end)}` : `meter:${r.id}~list`, rk = `run:${r.id}`, run = runs ? ui.was?.get(rk) : null;
+    const down = Boolean(run && run.id === id);
+    if (runs && !down) ui.was?.set(rk, { id, dur: null });
+    if (down && run.dur == null) run.dur = Math.max(1, Math.round(end - lu.now));
+    let el = div().id(id).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
+      .w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
+    if (ui.springs !== false) el = runs ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
+    if (typeof ui.fade === "function" || mo) el = el.transition("opacity", mo?.tr ?? POINT_FADE);
+    if (runs) el = el.transition("width", { duration: down ? run.dur : 1, easing: "linear" });
     kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));
   }
   return div().id("tree-meters").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);

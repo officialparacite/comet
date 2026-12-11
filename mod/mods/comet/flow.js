@@ -234,6 +234,8 @@ export class Flow {
       }
     }
     this.now = now;
+    // ((P4) The layout whose waits are all set: list.js steps its rows' motion only on places made after this.)
+    this.took = L;
   }
   // Row ROW's ripple by process PR (DID: what it did) from START: its way from the root (chainOf), the rows on it not shown
   // yet (FRESH, or waiting already) waiting until it reaches their parents; one a row (the newest); none past the caps

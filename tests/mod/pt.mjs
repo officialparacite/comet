@@ -388,6 +388,8 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(!m.holds.tree && !m.L.held && m.L === m.treeReal && ["NEWS.md", "ZETA.md", "OMEGA.md"].every(k => m.L.row.has(k)) && (!m.L.row.has("DESIGN.md") || m.L.row.get("DESIGN.md").gray), "let go: the tree as it is now (DESIGN.md at most gray: fold back)");
   // ((R2F-c) In round 2's tree $TMPDIR is above the space's rows (the space sits in it): a row below the new ones moves,
   // on the file list (L2's places: T2's own y isn't where round 2b draws a row).)
+  // ((P4) With rows coming in the layout moves a render on (rowmove.js: LATER_MS), every row at once.)
+  await w.frame(70);
   const iN = m.L.rows.findIndex(r => r.key === "NEWS.md"), mv = m.L.rows.slice(iN + 1).find(r => y1.has(r.key) && w.byId(`row:${r.key}`))?.key;
   assert(mv && yAt(mv) > y1p.get(mv) && close(opv(w.byId(`row:${mv}`), "top"), yAt(mv)) && op(w.byId(`row:${mv}`), "spring")?.[1] === "top", `the rows below moved to their new places (gliding on their springs): ${mv}`);
   noErrors(w);

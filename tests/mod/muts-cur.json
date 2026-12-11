@@ -17,7 +17,7 @@
  ["C39 wrappers listed on the tree", "words.js", "!(L?.mode === \"tree\" && wrapperOf(c.pr))", "!(L?.mode === \"boxes\" && wrapperOf(c.pr))"],
  ["C40 an agent counted a wrapper", "words.js", " && !(pr.agent && plain(pr.name) === plain(pr.agent));", ";"],
  ["C41 a file of its own ignored", "words.js", " && !(Array.isArray(pr.files) && pr.files.length > 0)", ""],
- ["C46 a folder row's way says in", "main.js", "[\"click\", \"a folder row: open or close it\"], [\"hover\", \"a row: its full name\"], [\"double-click\", \"a file: $EDITOR\"]])", "[\"click\", \"a folder: in\"], [\"hover\", \"a row: its full name\"], [\"double-click\", \"a file: $EDITOR\"]])"],
+ ["C46 a folder row's way says in", "main.js", "[\"click\", \"a folder row: open or close it\"], [\"double-click\", \"a file: $EDITOR\"]])", "[\"click\", \"a folder: in\"], [\"double-click\", \"a file: $EDITOR\"]])"],
  ["C47 no ✕", "draw.js", "    if (clear) find = find.child(findClear(act, hover(\"top-find-clear\", \"findClear\")));\n", ""],
  ["C48 a ✕ with no search", "draw.js", "const clear = Boolean(F.find) && !(cut && fw < 80 * U)", "const clear = !(cut && fw < 80 * U)"],
  ["C49 the ✕ clears nothing", "filter.js", "clear(cx) { if (this.find) this.setText(\"\", cx); }", "clear(cx) { }"],

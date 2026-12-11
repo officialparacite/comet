@@ -4738,7 +4738,8 @@ if (on()) {
 
 // ---- 58. (tree.mjs 11's kept parts, on round 2's tree) a row's look: a faint fill and a frame in its toucher's colour,
 // ---- its top on a native spring, a folder's name with its slash (a file's without), a sensitive file's red frame, the
-// ---- root names bold, a meter as wide as its goal; a click on a folder row closes and opens it, kept per space.
+// ---- root names bold, a meter as wide as its goal ((M7) or running down to its row's end: P4); a click on a folder row
+// ---- closes and opens it, kept per space.
 // ---- (moved from tree.mjs section 11, L255-352: its nesting, the engine's fold and the Map choice are round 1's) ----
 if (on()) {
   const w = await tw({ pics: [FAM], claim: true, size: [2000, 1200] }), m = w.monitor(), LK = w.mod.look, TR = w.mod.tree;
@@ -4757,7 +4758,17 @@ if (on()) {
   const meterId = w.ids(x => x.startsWith("meter:row:src~"))[0];
   assert(meterId, "src's meter drawn in the meters' layer");
   const mw = m.list.places().at.get("src").w - 2 * TR.ROW_PAD * m.geo.text / LK.U;
-  assert(Math.abs(opv(w.byId(meterId), "w") - Math.max(opv(w.byId(meterId), "h"), mw * src.goal)) < 1e-6, `as wide as its goal (${opv(w.byId(meterId), "w")})`);
+  // ((M7) P4 item 5: a lit row's meter whose end is ahead (its id carries the end) runs down natively: drawn at the life
+  // it has left, then (a render on) at its least width on a linear width transition lasting until its row's end
+  // (p4.mjs 5); a meter that doesn't run is as wide as its goal, as before.)
+  const mEl = w.byId(meterId), mH = opv(mEl, "h"), mW = opv(mEl, "w");
+  if (meterId.split("~").length > 2) {
+    // (Its duration given at the render that started it, a few frames ago: the time left then.)
+    const tr = (mEl.ops ?? []).find(x => x[0] === "transition" && x[1] === "width")?.[2], left = Number(meterId.split("~").at(-1)) - m.now();
+    const up = Math.abs(mW - Math.max(mH, mw * Math.min(1, src.meter))) < 1e-6;
+    const down = Math.abs(mW - mH) < 1e-6 && tr?.easing === "linear" && Math.abs(tr.duration - left) <= 500;
+    assert(up || down, `a running meter: at its life left, or on its way down to its row's end (${mW}, ${JSON.stringify(tr)}, ${Math.round(left)} ms left)`);
+  } else assert(Math.abs(mW - Math.max(mH, mw * src.goal)) < 1e-6, `as wide as its goal (${mW})`);
   // A click on a folder row closes it, again opens it; kept per space.
   assert(m.L.row.get("src").open !== false && m.L.row.has("src/a.rs"), "(src open)");
   await rowClick(w, "src");

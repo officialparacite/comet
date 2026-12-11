@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT, showRow } from "./harness.mjs";
+import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT, showRow, modFile } from "./harness.mjs";
 
 const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
@@ -19,6 +19,8 @@ const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 const mod = await loadMod(), LK = mod.look;
+// ((P4) rowmove.js: a row's fold back after it leaves.)
+const RM = await import(modFile("rowmove"));
 // (life.js with the stub for gpui-kit, as the harness loads the mod's files.)
 assert(existsSync(join(MOD, "life.js")), "the rows' life: life.js");
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-lf."));
@@ -187,7 +189,11 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   if (meter && w.byId(meter)) assert.equal(loopsIn(w.byId(meter)).length, LF.LOOPS, "its meter's too");
   // Its end: gone, the rows below closer up (gliding on their top springs), its loops gone with it.
   await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
-  assert(!m.L.row.has(key) && !w.byId(dying.id) && !rowLife(w, key), `${key} gone at its end`);
+  // ((P4) Out of the layout at its end; drawn on only while it folds back under the row above it (rowmove.js: at 0,
+  // fading out over LEAVE_MS), then gone.)
+  assert(!m.L.row.has(key) && (!w.byId(dying.id) || opv(w.byId(dying.id), "opacity") === 0), `${key} out of the layout at its end, folding away`);
+  await w.frame(RM.LEAVE_MS + 20);
+  assert(!w.byId(dying.id) && !rowLife(w, key), `${key} gone at its end`);
   const moved = below.filter(b => m.L.row.get(b.key) && yAt(b.key) < b.y - 1);
   assert(moved.length > 0 && moved.every(b => op(w.byId(`row:${b.key}`), "spring")?.[1] === "top"), `the rows below closed up on their springs (${moved.length})`);
   for (const r of m.L.rows) if (!(Number.isFinite(m.lifeU.ends.get(r.key)) && m.lifeU.ends.get(r.key) - m.now() <= F)) assert.equal(loopsIn(rowLife(w, r.key)).length, 0, `${r.key}: no loops left outside its window`);

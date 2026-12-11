@@ -224,7 +224,8 @@ if (on()) {
   const deep = m.L.rows.find(r => r.depth >= 2 && r.key !== pin && m.rowBox(r.key) && w.byId(r.id) && r.meter > 0 && r.did);
   assert(deep, "(a lit row two levels down on screen)");
   assert(spring(w.byId(deep.id), "left") && spring(w.byId(deep.id), "width"), "a row's left edge and width on springs");
-  const life = w.byId(`life:${deep.key}`), meter = w.ids(x => x === `meter:${deep.id}~list`)[0];
+  // ((P4) A meter running down carries its row's end in its id (a touch draws a new one), never its width.)
+  const life = w.byId(`life:${deep.key}`), meter = w.ids(x => x === `meter:${deep.id}~list` || x === `meter:${deep.id}~list~${Math.round(deep.ends)}`)[0];
   assert(life && op(life, "size_full") && !op(life, "w"), "its frame fills the row (it rides the row's width)");
   assert(meter && spring(w.byId(meter), "left"), "its meter's left edge on the spring too, one id whatever its width");
   const kind = (w.byId(`life:${deep.key}`).kidsResolved ?? w.byId(`life:${deep.key}`).kids ?? []).find(k => k && op(k, "right") && op(k, "size"));

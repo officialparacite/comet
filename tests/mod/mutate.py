@@ -73,6 +73,8 @@ LIST_SUITES["muts-r2fe.json"] = "r2fe.mjs"
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)
 LIST_SUITES["muts-s2b.json"] = "s2b.mjs"
+# ((P4) Rows over each other, the tree collapsing, late ends, the hint bar, meters gliding: tests/mod/p4.mjs.)
+LIST_SUITES["muts-p4.json"] = "p4.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

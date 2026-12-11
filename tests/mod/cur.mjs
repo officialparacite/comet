@@ -310,8 +310,9 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   const w = await treeWorld({ claim: true });
   await w.moveTo([]);
   const ways = mod.main.mouseWays("layout"), said = hintNow(w);
-  // ((R2F-b) re-aimed: the video's "scroll ↕ the list" first (r2fb.mjs 3), then the tree's two clicks.)
-  assert.deepEqual(ways.slice(0, 3), [["scroll \u2195", "the list"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"]], "the tree's first ways");
+  // ((R2F-b) re-aimed: the video's "scroll ↕ the list" first (r2fb.mjs 3), then the tree's two clicks.) ((P4) re-aimed: the
+  // real-wide video's two ways first ("scroll ↕ the list · hover a row: its full name here", p4.mjs 4), then the two clicks.)
+  assert.deepEqual(ways.slice(0, 4), [["scroll \u2195", "the list"], ["hover", "a row: its full name here"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"]], "the tree's first ways");
   for (const [how, what] of ways.slice(0, 4)) assert(said.includes(how + what), `the hint line lists ${how} ${what}: ${said}`);
   assert(!said.includes("a box") && !said.includes("a folder: in"), `no boxes' words on the tree: ${said}`);
   assert.deepEqual(mod.main.mouseWays("pane").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");

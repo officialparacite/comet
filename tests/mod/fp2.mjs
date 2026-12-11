@@ -48,7 +48,8 @@ if (on(2)) {
   assert(m.pointing?.P?.ref === f.path && m.L.rows.filter(r => w.byId(`row:${r.key}`)).some(r => rowA(r.key) === PT.FADED), "resting on a files row: the rest faded");
   await w.hover(`files-row:${f.path}`, false);
   // ((M5) The rows L2's list draws (E8's scene is taller than its view).)
-  assert(!m.pointing.P && m.L.rows.filter(r => w.byId(`row:${r.key}`)).every(r => rowA(r.key) === 1), "left: every row's level back to 1 at once (its native fade starts now, not a rest later)");
+  // ((P4) But a row coming in as the tree folds back (rowmove.js: at 0 until it starts out from under the row above it).)
+  assert(!m.pointing.P && m.L.rows.filter(r => w.byId(`row:${r.key}`) && !m.list.rowMove.enter.has(r.key)).every(r => rowA(r.key) === 1), "left: every row's level back to 1 at once (its native fade starts now, not a rest later)");
   assert(m.D.procs.every(p => !w.byId(`insp-proc:${p.id}`) || opv(w.byId(`insp-proc:${p.id}`), "opacity") === 1), "the comet rows too");
   assert.equal(m.fadeNowAt("cable", String(m.pic.procs[0].id), m.flowNow()), m.fadeNowAt("cable", String(m.pic.procs[0].id), m.flowNow()), "(the flow's level read)");
   // (Onto another row without resting: nothing lit on the way; resting there, it lights.)
@@ -57,7 +58,7 @@ if (on(2)) {
   await w.hover(`files-row:${g.path}`);
   await w.hover(`files-row:${f.path}`, false);
   // ((R2F-c) As the check above: the rows L2's list draws (E8's scene is taller than its view; one not drawn has no level).)
-  assert(!m.pointing.P && m.L.rows.filter(r => w.byId(`row:${r.key}`)).every(r => rowA(r.key) === 1), "from one row onto the next: the first's light gone at once");
+  assert(!m.pointing.P && m.L.rows.filter(r => w.byId(`row:${r.key}`) && !m.list.rowMove.enter.has(r.key)).every(r => rowA(r.key) === 1), "from one row onto the next: the first's light gone at once");
   await w.frame(PT.POINT_DWELL_MS - 30);
   assert(!m.pointing.P, "the next not lit before its rest");
   await w.frame(40);
