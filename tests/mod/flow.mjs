@@ -351,7 +351,11 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
   for (const p of next.procs) if (p.trail?.length) p.trail = p.trail.map(([q]) => [q, next.at - 50]);
   w.core.push(next);
   await w.frame(); await w.frame(10);
-  assert(m.flow.ripples.some(r => r.key === "src/c.rs") && timers() === 1, "a new picture's touch: a ripple and a frame timer");
+  // ((FXJ) With travelling comets joined, the ripple starts when rustc's comet gets there (Auto: its first flight, travel.js
+  // FLY_MS), one frame timer meanwhile.)
+  let rippled = false, most2 = 0;
+  for (let k = 0; k < 60 && !rippled; k++) { most2 = Math.max(most2, timers()); rippled = m.flow.ripples.some(r => r.key === "src/c.rs"); if (!rippled) await w.frame(16); }
+  assert(rippled && most2 === 1 && timers() === 1, `a new picture's touch: its comet's flight, then its ripple, one frame timer (${rippled}, ${most2})`);
   // (Closed: its timer does nothing more.)
   // (Beams: none without slots ((M1) FI's slotOf is there since the merge: none from it here); with them, drawn.)
   m.slotOf = () => null;

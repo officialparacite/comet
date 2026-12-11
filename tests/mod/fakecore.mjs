@@ -143,6 +143,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         };
         const now = newer();
         if (now) return later(answer(now));
+        // ((FXJ) No wait (--wait 0, the monitor asking for the current picture at once): serve answers at its next pass,
+        // the current picture made now.)
+        if (o.wait !== undefined && Number(o.wait) === 0 && core.newest()) return later(answer(core.newest(), host.clock));
         return new Promise(resolve => {
           const w = { view: rec?.view, space: o.space, drop: false, done: false, answer: (late, at) => {
             if (w.done) return;

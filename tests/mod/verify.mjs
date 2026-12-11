@@ -31,6 +31,9 @@ const healthOf = (e, now, tick = 1) => {
 const nx = (space, after, ...unfold) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "20", ...unfold.flatMap(p => ["--unfold", p])];
 // ... and one made just after a change of what to ask for (a folder entered, the nesting): its wait is 2 s.
 const nq = (space, after, ...unfold) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "2", ...unfold.flatMap(p => ["--unfold", p])];
+// ((FXJ) The call for the current picture at once (a change of the folders to unfold, back on screen): it names the
+// picture the monitor has (--after, so the places since come with it) and waits 0 s.)
+const na = (space, after, ...unfold) => ["next", "--space", space, "--after", String(after), "--wait", "0", ...unfold.flatMap(p => ["--unfold", p])];
 // 2,341: digits in threes (the stub, as Herdr's QuickJS, has no Intl).
 const commas = n => { const s = String(n); let out = ""; for (let i = 0; i < s.length; i++) out += (i && (s.length - i) % 3 === 0 ? "," : "") + s[i]; return out; };
 const U = 1.25;
@@ -1127,7 +1130,7 @@ const famSpace = riftSpace();
   await w.click("dir:app");
   assert(m.nav.folder === "app" && m.L.root === "app" && !card("app") && card("app/ui") && card("app/ui/forms"), "app alone, nested from there");
   assert(m.L.frame.title === "/Users/owner/web/app", m.L.frame.title);
-  assert.deepEqual(nexts()[n0], nq(SP, null, "app", DEEPER), "asked at once with --unfold app and the folder the nesting opens (a short wait for a while)");
+  assert.deepEqual(nexts()[n0], na(SP, m.seq, "app", DEEPER), "asked at once with --unfold app and the folder the nesting opens (naming the picture it has, no wait)");
   assert(card(DEEPER).kind === "card" && m.L.boxes.filter(b => b.path.startsWith(DEEPER + "/")).length === 7, "deeper drawn as a box, its 7 files in it");
   assert(!m.L.boxes.some(b => b.path === "package.json") && !card("assets"), "nothing outside app on the map");
   assert.deepEqual(w.ids(x => x.startsWith("top-path:")), ["top-path:", "top-path:app"], "the path: the space's name, then app");
@@ -1145,7 +1148,7 @@ const famSpace = riftSpace();
   const n1 = nexts().length;
   await w.key("<", { key_char: "<" });
   assert(m.nav.nestNow() === 2 && card(DEEPER).kind === "folded" && !m.nav.deep.size, "2 levels: deeper folded again");
-  assert.deepEqual(nexts()[n1], nq(SP, null, "app"), "asked at once without it");
+  assert.deepEqual(nexts()[n1], na(SP, m.seq, "app"), "asked at once without it");
   assert.equal(text(w.byId("hint-text")), "2 levels of boxes");
   // l on a picked folder goes into it; Enter on a folder too; l on a file opens it, as Enter does (Files' l).
   S.call(w.root, "event", cx => m.select("dir:app/ui", cx));
@@ -1202,7 +1205,7 @@ const famSpace = riftSpace();
   assert(card("assets").kind === "folded" && !m.nav.deep.has("assets"), "2,412 files: a field of dots, not opened by the nesting");
   const n0 = nexts().length;
   await w.click("dir:assets");
-  assert.deepEqual(nexts()[n0], nq(SP, null, "assets"), "asked for at once with --unfold assets");
+  assert.deepEqual(nexts()[n0], na(SP, m.seq, "assets"), "asked for at once with --unfold assets");
   assert(text(w.byId("hint-text")).startsWith("Opening assets/: asking comet-core for its files"), text(w.byId("hint-text")));
   assert.equal(m.L.boxes.length, 1999, "its first 1,999 files");
   // (The view fitted to them as they came, far out, where the box's words are too small to draw; at 100% they are.)
@@ -3588,7 +3591,7 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
   assert.equal(nextsOf(w).length, n, "the monitor's own layout shown: nothing either");
   w.h.shared.set("layout", "ram");
   await S.advance(2000);
-  assert.deepEqual(nextsOf(w)[n], nx(RIFT, null), "back on screen: the current picture at once (no --after)");
+  assert.deepEqual(nextsOf(w)[n], na(RIFT, w.monitor().seq), "back on screen: the current picture at once (naming the picture it has, no wait)");
   noErrors(w);
 }
 {
@@ -4422,7 +4425,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   await S.advance(2500);
   await w.frame();
   const since = nextsOf(w).slice(n0);
-  assert(since.length >= 2 && since.every(c => c[c.indexOf("--wait") + 1] === "2"), `every call since the first change waits 2 s: ${since.map(c => c[c.indexOf("--wait") + 1])}`);
+  // ((FXJ) The calls at once wait 0 s, the others 2 s.)
+  assert(since.length >= 2 && since.every(c => c[c.indexOf("--wait") + 1] === "2" || c[c.indexOf("--wait") + 1] === "0") && since.some(c => c[c.indexOf("--wait") + 1] === "2"), `every call since the first change waits 2 s, or 0 s asking at once: ${since.map(c => c[c.indexOf("--wait") + 1])}`);
   // The call made before the first change keeps its 20 s wait; the rest have let go but the loop's own.
   assert(m.asks <= 2, `the short waits let go (${m.asks} in flight)`);
   await S.advance(12000);

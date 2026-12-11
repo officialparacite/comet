@@ -100,8 +100,12 @@ export function inspectProc(pr, pic, L, now) {
     .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: procColor(p) }));
   const files = (pr.files ?? []).map(([path, count, last]) => {
     const it = L?.where?.(path) ?? null, did = it?.did ?? it?.entry?.did ?? null;
+    // ((FXJ) In tree mode L.where gives a tree row: its toucher by process id (`by`), its colour as `color`, sensitive as
+    // `sens`; a box gives its toucher's colour as `by`. Before, a comet picked in tree mode coloured its files with a
+    // process id, which Herdr refuses.)
+    const row = String(it?.id ?? "").startsWith("row:");
     return { path, name: shown(path) + (it?.kind === "folded" && !String(path).endsWith("/") ? "/" : ""), count, last, ago: ago(now - last),
-      color: it?.sensitive ? RED : touchColor(it) ?? DIM, out: it?.kind === "out" || /^[~$/]/.test(String(path)), it };
+      color: (row ? it.sens : it?.sensitive) ? RED : (row ? it.color ?? null : touchColor(it)) ?? DIM, out: it?.kind === "out" || /^[~$/]/.test(String(path)), it };
   });
   return {
     kind: "proc", id: pr.id, title: shown(pr.name), color, running: Boolean(pr.running), count: pr.count ?? 1,
@@ -157,7 +161,9 @@ export function inspectSpace(pic, now, L = null) {
     const mine = (Array.isArray(e?.who) ? e.who : []).find(w => Array.isArray(w) && w[0] === pr.id);
     return { id: pr.id, depth, name: shown(pr.name), count: pr.count ?? 1, running: Boolean(pr.running), color: c.color ?? procColor(pr),
       dim: Boolean(c.dim), strip: Boolean(c.strip), time: clock((pr.running ? now : (pr.ended ?? now)) - (pr.started ?? now)),
-      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : null, path: pr.at ?? null };
+      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : null, path: pr.at ?? null,
+      // ((FXJ) Its travelling comet over 2 s behind: "−N s" (flow.js L.comets, travel.js markOf), else null.)
+      behind: typeof c.behind === "string" ? c.behind : null };
   };
   const walk = (u, depth) => { for (const c of order(kids.get(u) ?? [])) { if (seen.has(c.id)) continue; seen.add(c.id); rows.push(row(c, depth)); walk(c.id, depth + 1); } };
   walk(null, 0);

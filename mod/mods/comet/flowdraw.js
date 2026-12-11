@@ -11,11 +11,15 @@
 //   from the second pillar's output to the files Inspector's slot, dim while nothing flows (none without a slot).
 // A path's brightness goes through its paint (draw.js pathPaint: Herdr ignores a path's opacity); built paths are kept.
 // UI.fade(kind, ref) (the pointing part's hook; 1 when absent): kinds "proc" and "cable" (a process id), "row" (a key).
+// ((FXJ) Travelling comets and bursts, each a function of its own for one process (the pointing part may group a process's
+// elements): trailEls, a flying head's fading trail; jumpEls, a jump's short dashed line; burstEls, a burst's small comets
+// and their dotted trails. Each takes fade("cable", id) and fade("proc", id).)
 import { div, PathBuilder } from "gpui-kit";
 import { BG, FG, WHITE, HUES, U, alpha } from "./look.js";
 import { pathPaint, circlesContent } from "./draw.js";
-import { lineW, GLOW_O, HALO } from "./comets.js";
-import { SPECTRUM, RIPPLE_MS, SPARK_MS, LAND_MS, BEADS, BEAD_HZ, reach, splitAt } from "./flow.js";
+import { lineW, GLOW_O, HALO, stretchO, FADE } from "./comets.js";
+import { SPECTRUM, RIPPLE_MS, SPARK_MS, LAND_MS, BEADS, BEAD_HZ, reach, splitAt, TRAIL_MS, TRAIL_STEP, LINGER_MS, JUMP_MS } from "./flow.js";
+import { smallAt, SMALL_R } from "./bursts.js";
 
 const SPECTRUM_COLORS = SPECTRUM.map(n => HUES.find(([k]) => k === n)?.[1]).filter(Boolean);
 // Design px: the pillars' border, highlight and spectrum; an exit's stub; a bead's, a port's, a ripple's and a spark's
@@ -107,6 +111,8 @@ export function flowTails(L, flow, ui) {
       memo.set(w, { x: h.x, y: h.y, z, p });
       return p;
     };
+    // ((FXJ) Under it, its head's trail while it travels.)
+    kids.push(...trailEls(c, now, z, lw, o, ui.trailFade ?? FADE, L));
     if (glows) for (const e of HALO) kids.push(full(window.paint_path(path(lw + e), pathPaint(c.color, Math.min(1, GLOW_O * o))), L, z));
     kids.push(full(window.paint_path(path(lw), pathPaint(c.color, o)), L, z));
     // (Its exit: a short stub on the prism's right face.)
@@ -122,6 +128,9 @@ export function flowTails(L, flow, ui) {
       kids.push(dotEl(x, j.y, BEAD_R, alpha(col, o), z).border(Math.max(1, 1.4 * z)).border_color(BG));
     }
   }
+  // ((FXJ) The jumps' dashed lines and the bursts' small comets.)
+  for (const j of flow.jumps ?? []) kids.push(...jumpEls(j, now, z, fade, L));
+  for (const P of flow.plans ?? []) kids.push(...burstEls(P, now, z, fade, L));
   // Ripples: down the guide from the folder row to the file row, its row flashing as it's hit.
   for (const r of flow.ripples) {
     const age = now - r.start, row = rowOf(L, r.key);
@@ -153,6 +162,76 @@ export function flowTails(L, flow, ui) {
     } else if (age < SPARK_MS + LAND_MS) kids.push(dotEl(P2.x + 6 * U, y, 3 * U, alpha(s.color, Math.max(0, 1 - (age - SPARK_MS) / LAND_MS) * o), z));
   }
   return div().id("flow-tails").absolute().left(0).top(0).w(Math.max(1, (L.w ?? 0) * z)).h(Math.max(1, (L.h ?? 0) * z)).children(kids);
+}
+// (FXJ) A brightness in steps of 1/50 (the paints are kept by it: draw.js pathPaint).
+const q50 = a => Math.round(Math.max(0, Math.min(1, a)) * 50) / 50;
+// ((FXJ) A travelling head's trail: flow.js keeps its places a frame apart while it flies (head.trail, TRAIL_MS of them).
+// Its stretches, each TRAIL_STEP of it by when the head was there (the next one's first place joining them), as thin lines
+// in its comet's colour, LW wide: the newest TRAIL_O bright, each older one dimmer by the Trail fade (shared comet.fade, F:
+// comets.js stretchO) and every one fading out with its age; O: the cable's brightness (its pointing fade with it). A
+// stretch's path is kept on its head while its places and the zoom stay (only the newest grows while it flies).)
+export const TRAIL_O = 0.85;
+export function trailEls(c, now, z, lw, o, F, L) {
+  const h = c.head, pts = h?.trail;
+  if (!pts || pts.length < 2) { if (h?.tp) h.tp = null; return []; }
+  const els = [], keep = h.tp ??= new Map(), top = Math.floor(now / TRAIL_STEP), used = new Set();
+  for (let i = 0; i < pts.length;) {
+    const slot = Math.floor(pts[i].t / TRAIL_STEP);
+    let j = i;
+    while (j + 1 < pts.length && Math.floor(pts[j + 1].t / TRAIL_STEP) === slot) j++;
+    const end = Math.min(j + 1, pts.length - 1);
+    if (end > i) {
+      const n = end - i + 1;
+      let m = keep.get(slot);
+      if (!m || m.n !== n || m.z !== z || m.w !== lw || m.x0 !== pts[i].x || m.y0 !== pts[i].y) {
+        let b = PathBuilder.stroke(lw).move_to(pts[i].x * z, pts[i].y * z);
+        for (let k = i + 1; k <= end; k++) b = b.line_to(pts[k].x * z, pts[k].y * z);
+        m = { n, z, w: lw, x0: pts[i].x, y0: pts[i].y, p: b.build() };
+        keep.set(slot, m);
+      }
+      used.add(slot);
+      const a = q50(o * TRAIL_O * stretchO(top - slot, F) * (1 - (now - pts[end].t) / TRAIL_MS));
+      if (a > 0) els.push(full(window.paint_path(m.p, pathPaint(c.color, a)), L, z));
+    }
+    i = j + 1;
+  }
+  for (const k of [...keep.keys()]) if (!used.has(k)) keep.delete(k);
+  return els;
+}
+// ((FXJ) A jump (past 50 queued, the comet put at its newest place at once: flow.js jumps): a short dashed line from where
+// its head was to where it is now, in its colour, fading over JUMP_MS. Built once a jump (kept with the cables' paths).)
+export const JUMP_W = 1.6, JUMP_DASH = Object.freeze([5, 4]);
+export function jumpEls(j, now, z, fade, L) {
+  const age = now - j.at;
+  if (age < 0 || age >= JUMP_MS) return [];
+  const key = `j${r2(j.from.x)},${r2(j.from.y)},${r2(j.to.x)},${r2(j.to.y)},${z}`;
+  let p = PATHS.get(key);
+  if (!p) {
+    if (PATHS.size >= PATHS_KEPT) PATHS.clear();
+    p = PathBuilder.stroke(JUMP_W).dash_array(JUMP_DASH).move_to(j.from.x * z, j.from.y * z).line_to(j.to.x * z, j.to.y * z).build();
+    PATHS.set(key, p);
+  }
+  const a = q50((1 - age / JUMP_MS) * fade("cable", j.id) * fade("proc", j.id));
+  return a > 0 ? [full(window.paint_path(p, pathPaint(j.color, a)), L, z)] : [];
+}
+// ((FXJ) A burst's small comets (bursts.js plan, smallAt: fan, from the process's exit to every touched folder at once; split,
+// hopping on from the first folder's input): each a small head with a faint halo and its dotted trail behind it (round
+// dots, DOTS_MAX at most a comet: thinned evenly past that, the ones by the head kept), in the process's colour; once
+// landed its dots stay LINGER_MS, fading (s05).)
+export const SMALL_DOT = 1.7 * U, SMALL_HALO = 2.3, DOTS_MAX = 40, DOT_O = 0.8;
+export function burstEls(P, now, z, fade, L) {
+  const els = [], o = fade("cable", P.by) * fade("proc", P.by);
+  void L;
+  for (const s of P.smalls) {
+    const live = now >= s.start && now < s.end;
+    if (!live && !(now >= s.end && now < s.end + LINGER_MS)) continue;
+    const p = smallAt(s, live ? now : s.end - 0.5);
+    if (!p) continue;
+    const a = live ? o : o * (1 - (now - s.end) / LINGER_MS), step = Math.max(1, Math.ceil(p.dots.length / DOTS_MAX)), dot = alpha(P.color, q50(DOT_O * a));
+    for (let i = p.dots.length - 1; i >= 0; i -= step) els.push(dotEl(p.dots[i].x, p.dots[i].y, SMALL_DOT, dot, z));
+    if (live) els.push(dotEl(p.x, p.y, SMALL_R * SMALL_HALO, alpha(P.color, q50(0.16 * a)), z), dotEl(p.x, p.y, SMALL_R, alpha(P.color, q50(a)), z));
+  }
+  return els;
 }
 // A port (Matrix's filled ring) at world X, Y in COLOR, O bright, at zoom Z.
 const portEl = (x, y, color, o, z) => dotEl(x, y, PORT_R, alpha(color, o), z).flex().items_center().justify_center()
