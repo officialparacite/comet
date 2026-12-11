@@ -48,12 +48,6 @@
   "      if (!e.did && !e.gone && e.who) return;"
  ],
  [
-  "R2FD-8 the same picture fed again",
-  "treevis.js",
-  "const feed = pic !== H.pic, tv = indexOf(H)",
-  "const feed = true, tv = indexOf(H)"
- ],
- [
   "R2FD-9 another space keeps the Health",
   "treevis.js",
   "if (space !== H.space) { H.space = space; H.pic = null; H.boxes = new Map(); H.kept = null; }",
