@@ -144,12 +144,6 @@
   "if (typeof b === \"string\" && b && b !== \"comet\") return b;"
  ],
  [
-  "Enter opens a sensitive file",
-  "main.js",
-  "    if (it.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }\n",
-  ""
- ],
- [
   "Enter's tab not exec'd",
   "main.js",
   "argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]",

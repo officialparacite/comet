@@ -242,8 +242,8 @@
  [
   "R2FD-43 tree mode on view.js's set",
   "filter.js",
-  "    const vs = mapOf(shared(MAP)) === \"tree\" ? treeVisible : visibleSet;",
-  "    const vs = visibleSet;"
+  "    const set = (find, ids) => treeVisible(pic, {",
+  "    const set = (find, ids) => visibleSet(pic, {"
  ],
  [
   "R2FD-44 the reading untimed",

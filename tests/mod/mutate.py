@@ -63,7 +63,9 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "f2.mjs", "muts-fi.js
                # ((R2F-b) Round 2's finish, the list: tests/mod/r2fb.mjs.)
                "muts-r2fb.json": "r2fb.mjs",
                # ((M6) The finish parts' merge and joins: tests/mod/merge-r2b.mjs.)
-               "muts-merge-r2b.json": "merge-r2b.mjs"}
+               "muts-merge-r2b.json": "merge-r2b.mjs",
+               # ((B2-Y) verify.mjs's checks of kept behaviour moved onto the tree: tests/mod/b2.mjs.)
+               "muts-b2y.json": "b2.mjs"}
 LIST_SUITES["muts-ff.json"] = "f2.mjs"
 # ((R2F-e) The tree-mode bugs B2-Y's moved checks found: tests/mod/r2fe.mjs.)
 LIST_SUITES["muts-r2fe.json"] = "r2fe.mjs"

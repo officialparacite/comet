@@ -1642,6 +1642,9 @@ export class Monitor {
     const Li = this.list, sc = Li.scrolled.bind(Li), rd = Li.redraw.bind(Li), lay = this.treeLay;
     Li.scrolled = cx => { sc(cx); this.followLight(); };
     Li.redraw = cx => { rd(cx); this.followLight(); };
+    // ((M6b) A new size or text size placing the rows again (list.js changed: a list that now fits follows again) too.)
+    const ch = Li.changed.bind(Li);
+    Li.changed = cx => { ch(cx); this.followLight(); };
     // (The ⚠ chip's alert row held while it's picked: alertUnfold.)
     this.treeLay = (pic, now, T, vis, cx = null) => lay.call(this, pic, now, T, this.alertUnfold(vis, pic), cx);
   }
@@ -1751,8 +1754,10 @@ export class Monitor {
     if (!it || !isFile(it)) { this.say("A double-click on a file opens it", cx); return; }
     if (it.kind === "out" && it.count) { this.say(`${shown(it.path)} is ${num(it.count)} files: a double-click opens one file`, cx); return; }
     if (it.gone) { this.say(`${shown(it.path)} was deleted`, cx); return; }
-    if (it.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
-    const path = it.kind === "out" ? it.path : `${this.pic.space.folder}/${it.path}`;
+    // ((B2-Y) A tree row: sensitive by its `sens` (T2's rows), opened at its real place (`real`: its `path` is the tree's
+    // spelling, ~/…, $TMPDIR/… or /…).)
+    if (it.sensitive || it.sens) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
+    const path = typeof it.real === "string" && it.real ? it.real : it.kind === "out" ? it.path : `${this.pic.space.folder}/${it.path}`;
     const at = path.startsWith("/") ? { folder: parentOf(path) } : {};
     try {
       run("tab.new", { space: this.space.id, name: shown(baseName(path)), argv: ["exec", "sh", "-c", EDIT, "sh", path], ...at });
@@ -3335,7 +3340,10 @@ export class Monitor {
   // inspectBox): its picture entry, its colour as a box's (a box's by is its toucher's colour, a row's the process id), a
   // folder as a card, an engine's fold as folded, a file outside the space as an outside box.)
   rowAsBox(r) {
-    const pic = this.pic, e = r.path == null ? null : pic.files.find(x => x.path === r.path) ?? pic.outside.find(x => x.path === r.path) ?? null;
+    // ((B2-Y) The row's entry by its key first, the engine's path (the space's own files are space-relative there; the
+    // row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path.)
+    const pic = this.pic, at = p => p == null ? null : pic.files.find(x => x.path === p) ?? pic.outside.find(x => x.path === p) ?? null;
+    const e = at(r.key) ?? at(r.path);
     return { ...r, kind: r.kind === "dir" ? (r.engine ? "folded" : "card") : r.root === "" ? "file" : "out", by: r.color, sensitive: r.sens, entry: e ?? {}, count: e?.count ?? r.folded };
   }
   // (U2) The comet list's scroll, the copy's own (listAt {space, top, id, off}: px down the list, the row at its top and
