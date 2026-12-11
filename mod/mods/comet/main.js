@@ -96,7 +96,7 @@ import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -472,7 +472,7 @@ export class Monitor {
     if (JSON.stringify(this.filters.settings) === before && style === this.trailStyle) return;
     const relay = this.pic && ["box_life_s", "places", "rank"].some(k => JSON.parse(before)[k] !== this.filters.settings[k]);
     // ((FW1) The rank, the box life and the places decide which comets show: follow takes the first of them at once.)
-    if (relay) { this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    if (relay) { this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); this.relaySoon(cx); }
     if (style !== this.trailStyle) { this.trailStyle = style; this.canvas.redraw({ comets: true }, cx); }
     if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);
   }
@@ -667,32 +667,57 @@ export class Monitor {
     // (Light work fits one turn (the picture before took under STAGE_WORK_MS, this answer's reading under STAGE_READ_MS,
     // wall time): taken at once, as before.)
     if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS) { this.take(pic, cx); return; }
+    await this.stagedJobs({ pic, read: null }, cx);
+  }
+  // ((S2C) The staged jobs, one at a time (staging): pictures (JOB {pic, read, wall}: picStaged) and relayouts of the drawn
+  // picture (JOB {relay: true}: relayStaged, wanted by relaySoon). After each, a relayout still wanted, then the newest
+  // picture queued: a picture coming meanwhile waits for the commit.)
+  async stagedJobs(job, cx) {
     this.staging = true;
     try {
-      for (let job = { pic, read: null }; job; job = this.queued, this.queued = null) {
-        if (job.read !== null) { this.parseMs = job.read; this.parseWall = job.wall ?? 0; }
-        const St = this.stageBegin(job.pic, cx);
-        if (!St) continue;
-        // (Its tree laid out from a copy of the drawn layout's rows: stageRun.)
-        St.copy = true;
-        this.stage = St;
-        for (let i = 0; i <= STAGES.length; i++) {
-          await this.stageGap(St, cx);
-          if (St.dead) break;
-          if (St.again) { this.stageAgain(St); i = -1; continue; }
-          if (i === STAGES.length) this.stageCommit(St, cx); else this.stageRun(St, STAGES[i], cx);
-          // (A stage that goes on in the next turn: the cold tree's second half, stageRun.)
-          if (St.repeat) { St.repeat = false; i--; }
-        }
+      while (job && !this.closed) {
+        if (job.relay) await this.relayStaged(cx); else await this.picStaged(job, cx);
+        if (this.relayWant && !this.pic) this.relayWant = null;
+        if (this.relayWant) job = { relay: true };
+        else { job = this.queued; this.queued = null; }
       }
-    } finally { this.staging = false; this.stage = null; }
+    } finally {
+      this.staging = false; this.stage = null;
+      // (A relayout a picture took in that couldn't be drawn (it threw, or the copy moved meanwhile): asked again a turn on.)
+      if (this.relayWant && !this.closed) cx?.timer?.after?.(0, cx => { const R = this.relayWant; if (R && !this.staging && !this.closed) { this.relayWant = null; this.relaySoon(cx, R.what); } });
+    }
+  }
+  // (Picture JOB's stages, each on its own turn. A relayout wanted meanwhile (relaySoon) is taken in: the picture's stages
+  // begin again (its layout shows the change: it's laid out with the settings as they are now) and its commit draws again
+  // what the relayout would; until then the relayout stays wanted (relayWant.by), so it's made after all when the picture
+  // goes (another space, the copy closed, a picture that can't be drawn).)
+  async picStaged(job, cx) {
+    if (job.read !== null) { this.parseMs = job.read; this.parseWall = job.wall ?? 0; }
+    const St = this.stageBegin(job.pic, cx);
+    if (!St) return;
+    // (Its tree laid out from a copy of the drawn layout's rows: stageRun.)
+    St.copy = true;
+    this.stage = St;
+    for (let i = 0; i <= STAGES.length; i++) {
+      await this.stageGap(St, cx);
+      if (St.dead) { if (this.relayWant?.by === St) this.relayWant.by = null; return; }
+      const R = this.relayWant;
+      if (R && R.by !== St) { R.by = St; St.again = true; }
+      if (St.again) { this.stageAgain(St); i = -1; continue; }
+      if (i === STAGES.length) {
+        if (this.relayWant?.by === St) { St.what = whatOf(St.what, this.relayWant.what); this.relayWant = null; }
+        this.stageCommit(St, cx);
+      } else this.stageRun(St, STAGES[i], cx);
+      // (A stage that goes on in the next turn: the cold tree's second half, stageRun.)
+      if (St.repeat) { St.repeat = false; i--; }
+    }
   }
   // (Between two stages: a later turn; while a gesture goes on, until it settles; let go when the copy closed or moved to
-  // another space, or its picture was dropped.)
+  // another space, or its picture was dropped ((S2C) a relayout's: no longer the one drawn).)
   async stageGap(St, cx) {
     for (;;) {
       await cx.sleep(STAGE_GAP_MS);
-      if (this.closed || this.gen !== St.gen) { St.dead = true; return; }
+      if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic)) { St.dead = true; return; }
       const left = this.gestureLeft();
       if (left <= 0) return;
       await cx.sleep(left);
@@ -701,6 +726,59 @@ export class Monitor {
   // (A relayout came between two stages: this picture's stages begin again from the visible set, from what's drawn now.)
   stageAgain(St) {
     St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.half = null; St.restarts = (St.restarts ?? 0) + 1;
+  }
+  // ((S2C) A relayout from a timer or a setting (the fade's, the life's, a hold's end, a setting changed), with WHAT the
+  // parts it draws again (refresh): in stages on separate turns as a picture's (relayStaged) when the latest layout's work
+  // was heavy (layWas, wall time: STAGE_WORK_MS or more), gated as pictures are; light work (a stub's, a small space's), no
+  // picture or no task to run them in: at once as before (relayout() and WHAT's refresh, in this turn). While a staged job
+  // goes on it's wanted (relayWant): a picture being taken takes it in (picStaged), a relayout being made begins again
+  // with it (relayStaged); else it's a job of its own.)
+  relaySoon(cx, what = RELAY_WHAT) {
+    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(); this.refresh(what, cx); return; }
+    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };
+    if (this.staging) return;
+    this.staging = true;
+    cx.spawn(async cx => this.stagedJobs({ relay: true }, cx));
+  }
+  // ((S2C) The drawn picture laid out again in stages, each on its own turn (the job relaySoon wants): the visible set, the
+  // tree from a copy of the drawn rows, the history, the files Inspector's rows, the chips' counts (stageRun, as a
+  // picture's), all as of the time it was begun, then its commit (relayCommit: the swap the next render draws, the flow,
+  // the refresh it's wanted with). Another wanted meanwhile: begun again as of then, its refresh added; one made at once
+  // meanwhile (relayout(): a click, a key) drew what this one would: its refresh alone; the picture no longer the one
+  // drawn, or the copy closed or moved: let go.)
+  async relayStaged(cx) {
+    const R = this.relayWant;
+    this.relayWant = null;
+    if (!R || !this.pic) return;
+    const St = this.relayBegin(R.what);
+    this.stage = St;
+    for (let i = 0; i <= STAGES.length; i++) {
+      await this.stageGap(St, cx);
+      if (St.dead) return;
+      if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }
+      if (St.again) { this.refresh(St.what, cx); return; }
+      if (i === STAGES.length) this.relayCommit(St, cx); else this.stageRun(St, STAGES[i], cx);
+      if (St.repeat) { St.repeat = false; i--; }
+    }
+  }
+  // ((S2C) A staged relayout's record: the drawn picture as of now (every stage lays it out at that time, as relayout()
+  // does in one turn), the refresh it's wanted with; its tree from a copy of the drawn rows (beforeOf).)
+  relayBegin(what = RELAY_WHAT) {
+    const St = stageOf(this.pic, { relay: true, what: { ...what }, gen: this.gen, base: this.now(), before: this.pic, vis: null, hues: null, bar: null, copy: true });
+    St.v.pic = this.pic;
+    return St;
+  }
+  // ((S2C) A staged relayout's commit: its fields put in the monitor's for good (stageSet), the flow's cables and heads as
+  // relayout() makes them (flowTake), the refresh it was wanted with (the files Inspector's rows and the chips' counts made
+  // already); its work to the gate (layWas), its turn to the share.)
+  relayCommit(St, cx) {
+    const t0 = clockMs(), w0 = Date.now();
+    stageSet(this, St);
+    this.flowTake(St.base, St.vis);
+    this.refresh(St.what, cx);
+    St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
+    this.safeTurn(Date.now() - w0);
+    this.layWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
   }
   // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
   // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
@@ -779,8 +857,8 @@ export class Monitor {
         // (Laid out from its first half, it's still the space's first layout.)
         if (St.half && this.L?.mode === "tree") this.L.how = "fresh";
         this.hues = St.hues;
-        this.base = base;
-        this.got = St.got;
+        // ((S2C) A relayout keeps the picture's clock: it's laid out as of its begin, the picture's time unchanged.)
+        if (!St.relay) { this.base = base; this.got = St.got; }
       } else if (name === "history") {
         // ((H2) What ended or ran out moves below the Inspectors' lines.)
         this.histTake(pic, base);
@@ -816,11 +894,14 @@ export class Monitor {
     this.nav.checkOpen(pic, cx);
     this.nav.took(this.L, cx);
     const before = St.before;
-    this.refresh({ top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== St.bar, map: true, insp: true, hint: true }, cx);
+    // ((S2C) And what a relayout it took in draws again (picStaged: the top bar for one).)
+    this.refresh({ top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true, insp: true, hint: true }, cx);
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
-    // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced.)
+    // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced; (S2C) its layout's (the
+    // answer's reading and the begin left out), whether the next relayout is.)
     this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
+    this.layWas = St.times.reduce((a, t) => a + (t[0] === "parse" || t[0] === "begin" ? 0 : t[2] || 0), 0);
     this.tookStages(St, cx);
   }
   // ((S2A) A picture's stages to the safety limit's clock (tree mode): its longest stage (the answer's reading among them)
@@ -931,6 +1012,8 @@ export class Monitor {
     // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)
     this.histTake(this.pic, now);
     this.safeTurn(Date.now() - w0);
+    // ((S2C) Its work, whether the next relayout from a timer or a setting is made in stages: relaySoon.)
+    this.layWas = Date.now() - w0;
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
@@ -1060,7 +1143,7 @@ export class Monitor {
     if (k === this.treeKeys) return;
     const was = this.treeKeys;
     this.treeKeys = k;
-    if (was !== undefined && this.pic) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } });
+    if (was !== undefined && this.pic) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); });
   }
   // ((T2) A folder opened by hand lists its entries on disk: comet-core ls with its real place, once until it's closed;
   // the answer (entries, why) kept per space and key for the layout (O.listed); its why on the hint line.)
@@ -1420,8 +1503,8 @@ export class Monitor {
     const now = stepLifeOf(shared(ROWLIFE_KEY)), next = stepOf(ROWLIFE_STEPS, now, d < 0 ? -1 : 1);
     if (next === now) { this.say(`Row life: ${lifeWords(now)}, the ${d < 0 ? "shortest" : "longest"}`, cx); return; }
     setShared(ROWLIFE_KEY, next);
-    this.relayout();
-    this.refresh({ map: true, insp: true, hint: true }, cx);
+    // ((S2C) A setting's relayout: in stages when heavy, relaySoon.)
+    this.relaySoon(cx);
   }
   rowLifeHint(part) {
     const now = stepLifeOf(shared(ROWLIFE_KEY)), i = ROWLIFE_STEPS.indexOf(now);
@@ -1780,8 +1863,8 @@ export class Monitor {
       if (this.closed || !this.pic || !this.filters.letGo(this.pointed())) return;
       // ((S2A) A scroll of the list is a gesture too: gesture().)
       if (this.gesture() || this.staging || hostWindow()?.visible === false || !this.nav.onScreen()) { this.keepFading(cx); return; }
-      this.relayout();
-      this.refresh({ map: true, insp: true, hint: true }, cx);
+      // ((S2C) In stages when heavy: relaySoon.)
+      this.relaySoon(cx);
     });
   }
   ticking() {
@@ -1798,7 +1881,8 @@ export class Monitor {
       if (hostWindow()?.visible === false || !this.nav.onScreen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a second later.)
       if (this.gesture() || this.staging) { this.keepFading(cx); return; }
-      if (this.warm()) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+      // ((S2C) In stages when heavy: relaySoon.)
+      if (this.warm()) this.relaySoon(cx);
       else { this.refresh({ insp: true, hint: true }, cx); }
     });
   }
@@ -2690,7 +2774,8 @@ export class Monitor {
     } else if (tree && H.tree.leftover.until - this.now() > 1) { this.holdSoon(cx, H.tree.leftover.until - this.now()); return; }
     const used = H.tree.used;
     H.tree = null;
-    if (used && this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    // ((S2C) In stages when heavy: relaySoon.)
+    if (used && this.pic) this.relaySoon(cx);
     // ((M3) One hold: the rows' life reads it (lifeHolds), so its end draws them again (their loops back on).)
     else this.lifeHover(cx);
   }
@@ -2828,6 +2913,10 @@ export class Monitor {
   // timer due sooner than one already waiting replaces it (the older does nothing when it fires).)
   lifeNext(cx, u = this.lifeU) {
     if (!cx?.timer || this.closed || !this.pic || this.L?.mode !== "tree" || this.offScreen() || !u) return;
+    // ((S2C) Not while a staged job goes on (a picture's, a relayout's): a render between two of its stages draws the layout
+    // before, whose rows' ends it is laying out now, so a death found there is that job's own (it would lay the map out
+    // again for nothing); its commit's render looks again, from the new layout.)
+    if (this.staging) return;
     const ev = nextLife(this.L, u);
     // (A death's layout a little after the end, so the row's last tick has gone by then.)
     if (ev) this.lifeTimer(cx, ev.at - u.now + (ev.death ? LIFE_PAST : 0), ev.death);
@@ -2844,7 +2933,8 @@ export class Monitor {
       if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offScreen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
       if (this.gesture() || this.staging) { this.lifeTimer(cx, 250, death); return; }
-      if (death) { this.lifeAfter = this.now(); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+      // ((S2C) In stages when heavy: relaySoon.)
+      if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }
       else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }
     });
   }
@@ -3582,7 +3672,8 @@ export class Monitor {
     // ((GR1) A preset's Dead boxes too: the top bar's whole-space button with it, follow taking the first comet shown.)
     const deadKey = JSON.stringify(shared(DEAD) ?? null), dead = deadKey !== this.deadKey;
     this.deadKey = deadKey;
-    if (this.pic) { if (dead) this.canvas?.reaim?.(); this.relayout(); this.refresh(dead ? { top: true, map: true, insp: true, hint: true } : { map: true, insp: true, hint: true }, cx); }
+    // ((S2C) In stages when heavy: relaySoon.)
+    if (this.pic) { if (dead) this.canvas?.reaim?.(); this.relaySoon(cx, dead ? { top: true, map: true, insp: true, hint: true } : RELAY_WHAT); }
     this.lookPart.set_props({ key: this.pk });
   }
   // (TR1) The see-throughs as shared now (comet.see.nodes, comet.see.panels; a bad value 0): whether they changed.
@@ -4402,15 +4493,15 @@ export class Monitor {
     if (mapKey !== this.mapKey) { const was = this.mapKey; this.mapKey = mapKey; if (was !== undefined && (this.pic || this.look)) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); } this.lookPart?.set_props({ key: this.pk }); }); }
     const tryKey = JSON.stringify(shared("comet.try") ?? null);
     // ((LM1) And an open Look menu shows the values another copy or the settings window wrote.)
-    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
+    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); this.lookPart.set_props({ key: this.pk }); }); }
     const ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
-    if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
+    if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); this.lookPart.set_props({ key: this.pk }); }); }
     // ((FXJ) Travel speed or Bursts changed (Settings › Map, the Look menu, another copy): the travel goes on with them from
     // where it is (travel.js set), its frames started again.)
     const travelKey = JSON.stringify([shared(SPEED_KEY) ?? null, shared(BURSTS_KEY) ?? null]);
     if (travelKey !== this.travelKey) { this.travelKey = travelKey; if (this.travel) cx.timer.after(0, cx => { this.travel?.set({ speed: speedOf(shared(SPEED_KEY)), bursts: burstsOf(shared(BURSTS_KEY)) }, this.now()); this.flowNext(cx); }); }
     const fadeKey = JSON.stringify(shared("comet.fade") ?? null);
-    if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
+    if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx, { map: true }); this.lookPart.set_props({ key: this.pk }); }); }
     this.treeKeysSeen(cx);
     // ((TR1) See-through changed (the settings window, another copy): taken now, so what this render draws has it; the
     // parts drawn again right after it.)
@@ -4418,10 +4509,10 @@ export class Monitor {
     // ((GR1) Dead boxes changed elsewhere (another copy's whole-space button, Settings › Map, the Look menu): the map laid out again with the
     // whole space or the touched view, the whole-space button and the hint line with it; follow takes the first comet shown.)
     const deadKey = JSON.stringify(shared(DEAD) ?? null);
-    if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
+    if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); } this.lookPart.set_props({ key: this.pk }); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.
     const trackKey = JSON.stringify(this.tracked());
-    if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas.reaim(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }
+    if (trackKey !== this.trackKey) { const was = this.trackKey; this.trackKey = trackKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas.reaim(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }
     // ((LM1) Carrying comet-core's answer to the change ({at, answer}): taken at once, nothing asked; a bare time: asked.)
     const setRaw = shared(SETTINGS_AT) ?? null, setKey = JSON.stringify(setRaw);
     if (setKey !== this.settingsKey) {
@@ -4453,7 +4544,7 @@ export class Monitor {
     }
     // Back on screen (the window was hidden or covered): draw the fades as they are now.
     const vis = hostWindow()?.visible !== false;
-    if (vis && this.wasVisible === false && this.pic) cx.timer.after(0, cx => { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); });
+    if (vis && this.wasVisible === false && this.pic) cx.timer.after(0, cx => this.relaySoon(cx));
     this.wasVisible = vis;
     const pane = this.form === "pane";
     // (U2) A HEAP row dragged from RAM (shared ram.track.drag): a pane follows the window's moves while it lasts.

@@ -96,3 +96,13 @@ export function shareOf(turns, now, windowMs = SAFE_WINDOW_MS) {
   }
   return Math.min(1, busy / windowMs);
 }
+
+// ((S2C) A relayout in stages, main.js relaySoon/relayStaged.) What a timer's or a setting's relayout draws again at its
+// commit (main.js refresh()'s parts) unless it says otherwise.
+export const RELAY_WHAT = Object.freeze({ map: true, insp: true, hint: true });
+/** Two relayouts' refreshes as one: every part either draws. */
+export function whatOf(a, b) {
+  const o = { ...(a ?? {}) };
+  for (const [k, v] of Object.entries(b ?? {})) if (v) o[k] = true;
+  return o;
+}

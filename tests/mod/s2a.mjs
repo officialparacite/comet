@@ -6,6 +6,10 @@
 // relayout between two stages (a setting) applied to the drawn picture and the stages begun again, the cold picture too;
 // 3. the safety limit's clock: the longest stage, the share of the last 2 s, step 1's pace 0.5 s, step 2, back after 2 s;
 // 4. a scroll of the list as a gesture: a picture, the stages and a search pass wait until it settles.
+// (S2C) 5. a relayout from a timer or a setting in stages when the latest layout was heavy (each stage a turn, none over
+// 12 ms, a render between two drawing the layout before whole), at once when light; the same answers as the unstaged
+// relayout over made-up builds and the engine's scene (COMET_S2A_REPLAY the replay's); one staged job at a time (a picture
+// waits for a relayout's commit, a relayout wanted mid-picture is taken in, one wanted mid-relayout begins it again).
 // The stub's clock doesn't move while JS runs, so a picture's work is made heavy by moving it inside the stages (heavy()).
 //   node tests/mod/s2a.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-s2a.json)
 process.env.TZ = "UTC";
@@ -13,6 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { world, S, RIFT, riftSpace, text, opv, HERE } from "./harness.mjs";
+const STAGE_WORK = 12;
 
 let passed = 0;
 // (COMET_S2A_ONLY=1,3: those sections alone, as when each is run on the base to see it fail there.)
@@ -36,10 +41,13 @@ function heavy(w, ms = LIVE) {
   const run = m.stageRun, commit = m.stageCommit;
   m.stageRun = function (St, name, cx) { cur = name; try { return run.call(this, St, name, cx); } finally { cur = null; } };
   m.stageCommit = function (St, cx) { cur = "commit"; try { return commit.call(this, St, cx); } finally { cur = null; } };
+  // ((S2C) A relayout's stages cost what a picture's do: its commit too.)
+  const rcommit = m.relayCommit;
+  if (rcommit) m.relayCommit = function (St, cx) { cur = "commit"; try { return rcommit.call(this, St, cx); } finally { cur = null; } };
   const bump = (o, k, stage) => { const f = o[k]; was[k] = [o, f]; o[k] = function (...a) { if (cur === stage) H.clock += now[stage] ?? 0; return f.apply(this, a); }; };
   bump(m.filters, "visible", "visible"); bump(m, "treeLay", "tree"); bump(m, "histTake", "history"); bump(m, "filesDescribe", "files");
   bump(m, "counts", "counts"); bump(m, "flowTake", "commit");
-  return { set(v) { now = { ...v }; }, undo() { m.stageRun = run; m.stageCommit = commit; for (const [k, [o, f]] of Object.entries(was)) o[k] = f; } };
+  return { set(v) { now = { ...v }; }, undo() { m.stageRun = run; m.stageCommit = commit; if (rcommit) m.relayCommit = rcommit; for (const [k, [o, f]] of Object.entries(was)) o[k] = f; } };
 }
 // The next calls the copy made, with when (the stub's clock) and what they named.
 function asks(w) {
@@ -380,9 +388,15 @@ if (on(6)) {
   const K = takes(w), k0 = K.length;
   core.push(busyPic(++seq, at())); await w.frame(); await w.frame(600);
   assert(K.length > k0 && m.safe.step === 1, `the share judged at step 1 once a whole window has passed there, not at the next picture (${K.length - k0} taken, step ${m.safe.step})`);
-  // (Then nothing comes: the turns before leave the window, and the clock's timer steps back after 2 s, then off.)
+  // (Then nothing comes: the pictures' turns leave the window, and the clock's timer steps back after 2 s, then off.
+  // ((S2C, re-aimed from "the share 0") The fade's relayout each second (its rows still decaying) goes on meanwhile, in
+  // stages costing what a picture's do here: what's left in the window is theirs alone, under 60% of the limit.)
+  const RC = m.relayCommit, rel = [];
+  if (RC) m.relayCommit = function (St, cx) { const t0 = wall(); const r = RC.call(this, St, cx); rel.push({ from: t0 - St.times.reduce((a, t) => a + (t[2] || 0), 0) - 10, to: wall() }); return r; };
   await w.frame(2100); await w.frame(2100); await w.frame(2100);
-  assert(m.safe.step === 0 && m.safeShare() === 0, `a quiet spell after a busy one: the share 0, the safety limit off (step ${m.safe.step}, share ${m.safeShare().toFixed(2)})`);
+  if (RC) m.relayCommit = RC;
+  const left = m.safe.turns.filter(t => !rel.some(r => t.at >= r.from && t.at <= r.to));
+  assert(m.safe.step === 0 && m.safeShare() < 0.3 && left.length === 0, `a quiet spell after a busy one: no picture's turn left in the share (${left.length}; the fade's relayouts' ${m.safeShare().toFixed(2)}), the safety limit off (step ${m.safe.step})`);
   work.undo();
   if (w.h.errors.length) throw w.h.errors[0];
   pass("the safety limit's clock: more than half of the last 2 s spent on pictures (150 ms of stages each 250 ms) steps in even when no stage is over 30 ms, judged at step 1 only once a whole window has passed there");
@@ -434,5 +448,213 @@ if (on(7)) {
   assert(names.length === 5 && m.pic.seq === seq && names[2].at - w0 >= 150, `the stages go on once it settled (${names[2].at - w0} ms after the wheel step)`);
   if (w.h.errors.length) throw w.h.errors[0];
   pass("a scroll of the list is a gesture: a picture coming meanwhile waits until 150 ms after its last wheel step, a search pass's tick waits and goes on after, a picture's stages wait when a scroll begins between two of them");
+}
+
+// ---- (S2C) 5. a relayout from a timer or a setting in stages -----------------------------------------------------------
+// Each staged stage the copy runs: its name, whether it's a relayout's, the wall time it held (the stage record's).
+function stages(m) {
+  const out = [], run = m.stageRun, rc = m.relayCommit, sc = m.stageCommit;
+  m.stageRun = function (St, name, cx) { const r = run.call(this, St, name, cx); out.push({ name, relay: Boolean(St.relay), at: wall(), ms: St.times.at(-1)[2] }); return r; };
+  if (rc) m.relayCommit = function (St, cx) { const r = rc.call(this, St, cx); out.push({ name: "commit", relay: true, at: wall(), ms: St.times.at(-1)[2], what: St.what }); return r; };
+  m.stageCommit = function (St, cx) { const r = sc.call(this, St, cx); out.push({ name: "commit", relay: false, at: wall(), ms: St.times.at(-1)[2], what: St.what ?? null, seq: St.pic.seq }); return r; };
+  out.undo = () => { m.stageRun = run; m.relayCommit = rc; m.stageCommit = sc; };
+  return out;
+}
+const NAMES = ["visible", "tree", "history", "files", "counts", "commit"];
+if (on(8)) {
+  const w = await tree(), m = w.monitor(), core = w.core, at = wall;
+  const work = heavy(w);
+  core.push(busyPic(1, at()));
+  await w.frame(); for (let i = 0; i < 40 && m.pic?.seq !== 1; i++) await w.frame(1);
+  await w.frame(300);
+  assert(m.pic?.seq === 1 && (m.layWas ?? m.workWas) >= STAGE_WORK, `(the first picture taken: its layout ${m.layWas ?? m.workWas} ms of wall time)`);
+  // (A setting changed (Row life, as the settings window writes it): the next render sees it, a timer lays the map out.)
+  const before = drawn(w), data0 = drawnData(m), T = stages(m), renders = [], datas = [];
+  S.setShared("comet.rowlife", 30);
+  await w.frame(); await S.advance(0); await S.settle();
+  assert(m.stage?.relay && m.L.rowlife !== 30 && T.length === 0, `a heavy relayout isn't made in the turn it's asked for (${T.map(t => t.name)})`);
+  for (let i = 0; i < 40 && !T.some(t => t.name === "commit"); i++) {
+    const k = T.length;
+    await S.advance(1); await S.settle();
+    assert(T.length - k <= 1, `one stage a turn (${T.slice(k).map(t => t.name)})`);
+    if (!T.some(t => t.name === "commit")) { renders.push(drawn(w)); datas.push(drawnData(m)); }
+  }
+  assert.deepEqual(T.map(t => t.name), NAMES, `each of its stages on a turn of its own, in order (${T.map(t => t.name)})`);
+  assert(T.every(t => t.relay) && T.every((t, i) => !i || t.at > T[i - 1].at), "a later turn each, all the relayout's");
+  assert(renders.length >= 5 && renders.every(r => r === before) && datas.every(d => d === data0), `a render between two draws the layout before, whole (${renders.filter(r => r !== before).length} of ${renders.length} differ)`);
+  const most = Math.max(...T.map(t => t.ms)), sum = T.reduce((a, t) => a + t.ms, 0);
+  assert(most <= 12 && sum >= 40, `no turn over 12 ms (the longest ${most} ms of the relayout's ${sum})`);
+  assert(m.L.rowlife === 30 && m.pic.seq === 1 && !m.staging, `the commit: drawn with the 30 s row life (${m.L.rowlife})`);
+  T.undo();
+  // (A timer's: the fade's each second while rows decay, a row's life running out (the life timer's death): in stages too.)
+  const T2 = stages(m);
+  for (let i = 0; i < 80 && !T2.some(t => t.name === "commit"); i++) await w.frame(500);
+  assert(T2.some(t => t.name === "commit" && t.relay) && T2.filter(t => t.relay).map(t => t.name).slice(0, 6).join() === NAMES.join() && Math.max(...T2.map(t => t.ms)) <= 12, `a timer's relayout in stages too (${T2.map(t => t.name)})`);
+  T2.undo();
+  // (Light work (the latest layout under 12 ms, here after one more made light): a relayout at once, in the turn it's asked
+  // for, as before.)
+  work.set({ visible: 0, tree: 0, history: 0, files: 0, counts: 0, commit: 0 });
+  S.call(w.root, "event", cx => m.relaySoon(cx));
+  for (let i = 0; i < 40 && m.staging; i++) { await S.advance(1); await S.settle(); }
+  assert(m.layWas < STAGE_WORK && !m.staging, `(the latest layout light: ${m.layWas} ms)`);
+  const T3 = stages(m);
+  S.setShared("comet.rowlife", 60);
+  await w.frame(); await S.advance(0); await S.settle();
+  assert(m.L.rowlife === 60 && T3.length === 0 && !m.staging, `a light relayout at once, in its own turn (row life ${m.L.rowlife}, ${T3.length} stages)`);
+  T3.undo();
+  work.undo();
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass("a heavy relayout (a setting's, a timer's) is made in stages, each on a later turn of its own (the visible set, the tree, the history, the files Inspector's rows, the chips' counts, the commit), none over 12 ms, a render between two drawing the layout before whole, the change drawn at the commit; a light one at once, as before");
+}
+
+// ---- (S2C) 5b. a staged relayout's result is the unstaged one's ------------------------------------------------------
+// SERIES(w, look) run twice: B as before (every relayout at once: the stub's work is light), A with every relayout from a
+// timer or a setting staged (the latest layout made heavy: layWas), each stage on a turn of its own with a render between
+// two and no time between them; pictures taken alike. After each step, every field renders read, compared.
+async function bothRelay(series, o = {}) {
+  const out = { B: [], A: [], staged: 0, soon: 0, light: 0 };
+  for (const mode of ["B", "A"]) {
+    const w = await tree(o), m = w.monitor();
+    m.histDrop();
+    if (typeof m.relaySoon !== "function") throw new Error("no relaySoon: relayouts aren't staged in this mod");
+    const soon = m.relaySoon, rl = m.relayout, rc = m.relayCommit;
+    let inSoon = 0;
+    m.relaySoon = function (...a) { inSoon++; if (mode === "A") out.soon++; try { return soon.apply(this, a); } finally { inSoon--; } };
+    m.relayout = function (...a) { if (mode === "A" && inSoon) out.light++; const r = rl.apply(this, a); if (mode === "A") this.layWas = 100; return r; };
+    m.relayCommit = function (...a) { const r = rc.apply(this, a); if (mode === "A") { out.staged++; this.layWas = 100; } else out.stagedB = (out.stagedB ?? 0) + 1; return r; };
+    if (mode === "A") {
+      m.layWas = 100;
+      const commit = m.stageCommit;
+      m.stageCommit = function (St, cx) { const r = commit.call(this, St, cx); this.layWas = 100; return r; };
+      m.stageGap = async function (St) { await null; if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic)) St.dead = true; else w.draw(); };
+    }
+    await series(w, async () => { await w.frame(); await w.frame(5); out[mode].push(own(fields(m))); });
+    if (w.h.errors.length) throw w.h.errors[0];
+  }
+  assert(out.staged > 0 && out.light === 0 && !out.stagedB, `the staged run staged every relayout from a timer or a setting (${out.staged} staged, ${out.light} at once, of ${out.soon} asked for)`);
+  return out;
+}
+if (on(9)) {
+  // (Made-up: a busy build; a timer's relayout as the clock moves (the fade's, rows' life running out), each setting a
+  // relayout follows (Row life, Old rows fold to, a Try switch, the ticks, the Trail fade, Dead boxes, the safety limit's
+  // step 2), files new and deleted, a process ending, an alert, a search on.)
+  const relays = (more = {}) => async (w, look) => {
+    const core = w.core, at = wall, m = w.monitor();
+    const P = (seq, x = {}) => ({ ...busyPic(seq, at()), ...x });
+    const relay = () => S.call(w.root, "event", cx => m.relaySoon(cx));
+    core.push(P(1)); await look();
+    relay(); await look();
+    await w.frame(1500); relay(); await look();
+    S.setShared("comet.rowlife", 30); await look();
+    await w.frame(300); core.push(P(2, { files: [...busyPic(2, at()).files, touch("src/new.rs", at(), "new"), touch("src/gone.rs", at() - 3, "gone", "p1", { gone: at() - 3 })] })); await look();
+    await w.frame(2500); await look();
+    S.setShared("comet.foldto", 3); await look();
+    S.setShared("comet.try", { own: false }); await look();
+    if (more.search) { S.call(w.root, "event", cx => m.filters.findSet?.("cargo", cx)); await look(); }
+    S.setShared("comet.ticks", { start: 60, feed: 20, tick_s: 2 }); await look();
+    S.setShared("comet.fade", 0.4); await look();
+    await w.frame(300); core.push(P(3, { procs: running({ p1: [["src/main.rs", "read", at() - 1]] }).map(p => p.id === "p2" ? { ...p, running: false, ended: at() - 2 } : p) })); await look();
+    S.setShared("comet.dead", "go"); await look();
+    if (more.cap) { S.call(w.root, "event", cx => { for (let i = 0; i < 6; i++) m.safeTook(45, cx); }); relay(); await look(); }
+    await w.frame(300); core.push(P(4, { alerts: [{ path: ".env", proc: "p1", at: at() - 1, kind: "read" }], unseen: 1, files: [...busyPic(4, at()).files, touch(".env", at() - 1, "read", "p1", { sensitive: true })] })); await look();
+    S.setShared("comet.rowlife", 10); await look();
+    await w.frame(12000); await look();
+    relay(); await look();
+    S.setShared("comet.dead", "gray"); await look();
+    await w.frame(300); core.push(P(5, { files: busyPic(5, at()).files.slice(0, 20) })); await look();
+    await w.frame(4000); relay(); await look();
+  };
+  same(await bothRelay(relays()), "relayouts over a made-up build");
+  same(await bothRelay(relays({ search: true, cap: true })), "relayouts over a made-up build with a search on, at the safety limit's step 2");
+  same(await bothRelay(relays(), { history: 0 }), "relayouts over a made-up build with History off");
+  // (The engine's scene (E8's fixture) and the replay's (COMET_S2A_REPLAY): after each picture a timer's relayout, the
+  // clock moved on, another, a setting changed and back.)
+  const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+  const real = list => async (w, look) => {
+    const m = w.monitor(), relay = () => S.call(w.root, "event", cx => m.relaySoon(cx));
+    let t = list[0].at, k = 0;
+    for (const p of list) {
+      await w.frame(Math.max(0, p.at - t)); t = p.at;
+      w.core.push({ ...JSON.parse(JSON.stringify(p)), comet: 1, kind: "picture" }); await look();
+      relay(); await look();
+      await w.frame(400); t += 405; relay(); await look();
+      S.setShared("comet.rowlife", ++k % 2 ? 30 : 10); await look();
+    }
+  };
+  const sp = scene[0].space, sceneSpace = { ...riftSpace(), id: sp.id, name: sp.name, folder: sp.folder };
+  same(await bothRelay(real(scene), { spaces: [sceneSpace] }), "relayouts over the engine's scene (E8's fixture)");
+  let n = scene.length;
+  if (process.env.COMET_S2A_REPLAY) {
+    const rp = readFileSync(process.env.COMET_S2A_REPLAY, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).slice(-Number(process.env.COMET_S2A_LAST ?? 12));
+    same(await bothRelay(real(rp), { spaces: [{ ...sceneSpace, id: rp[0].space.id, name: rp[0].space.name, folder: rp[0].space.folder }] }), "relayouts over the replay");
+    n += rp.length;
+  }
+  pass(`a staged relayout's result is the unstaged one's (every field renders read) over made-up builds (timers' relayouts as the clock moves, each setting a relayout follows, a search on, step 2, History off) and the engine's scene (${n} real pictures, relayouts after each)`);
+}
+
+// ---- (S2C) 5c. a staged relayout among the other jobs: one job at a time -----------------------------------------------
+if (on(10)) {
+  const w = await tree(), m = w.monitor(), core = w.core, at = wall;
+  const work = heavy(w);
+  const step = async (n = 1) => { for (let i = 0; i < n; i++) { await S.advance(1); await S.settle(); } };
+  const until = async f => { for (let i = 0; i < 80 && !f(); i++) await step(); };
+  const setting = async (k, v) => { S.setShared(k, v); await w.frame(); await S.advance(0); await S.settle(); };
+  core.push(busyPic(1, at()));
+  await w.frame(); await until(() => m.pic?.seq === 1); await w.frame(300);
+  assert(m.pic?.seq === 1 && (m.layWas ?? m.workWas) >= STAGE_WORK && m.workWas >= STAGE_WORK, "(the first picture taken, heavy)");
+  // (A picture coming while a relayout is made in stages waits for its commit: the relayout drawn first, on the picture it
+  // was made for, then the picture's own stages.)
+  const T = stages(m), at30 = [];
+  const rc = m.relayCommit;
+  if (rc) m.relayCommit = function (St, cx) { const r = rc.call(this, St, cx); at30.push([this.pic.seq, this.L.rowlife]); return r; };
+  await setting("comet.rowlife", 30);
+  await step(2);
+  assert(m.stage?.relay && T.map(t => t.name).join() === "visible,tree", `(the relayout between two stages: ${T.map(t => t.name)})`);
+  const p2 = busyPic(2, at(), [touch("src/two.rs", at(), "new")]);
+  S.call(w.root, "event", cx => m.takeSoon(p2, cx));
+  assert(m.queued?.pic === p2 && m.pic.seq === 1 && m.L.rowlife !== 30, "a picture coming meanwhile waits (queued), the drawn one as it was");
+  await until(() => m.pic === p2 && !m.staging);
+  m.relayCommit = rc;
+  const order = T.map(t => `${t.relay ? "R" : "P"}:${t.name}`).join();
+  assert(order === [...NAMES.map(n => `R:${n}`), ...NAMES.map(n => `P:${n}`)].join(), `the relayout's stages and commit, then the picture's (${order})`);
+  assert(at30.length === 1 && at30[0].join() === "1,30" && m.L.rowlife === 30 && m.L.rowOf.has("src/two.rs"), `the relayout drawn on picture 1 (${at30}), then picture 2 with its change`);
+  T.undo();
+  // (A relayout wanted while a picture is taken in stages (a setting changed: Dead boxes) is taken in: the picture's stages
+  // begin again, laid out with the change, its commit drawing the top bar too; no relayout of the picture before.)
+  await w.frame(300);
+  const T2 = stages(m);
+  S.call(w.root, "event", cx => m.takeSoon(busyPic(3, at(), [touch("src/three.rs", at(), "new")]), cx));
+  await step(3);
+  assert(m.stage && !m.stage.relay && m.stage.pic.seq === 3 && T2.length >= 1, `(picture 3 between its stages: ${T2.map(t => t.name)})`);
+  await setting("comet.dead", "go");
+  await until(() => m.pic?.seq === 3 && !m.staging);
+  const n3 = T2.map(t => t.name), c3 = T2.find(t => t.name === "commit");
+  assert(!T2.some(t => t.relay) && n3.filter(n => n === "visible").length === 2 && n3.at(-1) === "commit", `taken in: picture 3's stages begun again, no relayout of its own (${n3.join()})`);
+  assert(c3.seq === 3 && c3.what?.top === true && m.filters.dead() === "go" && !m.relayWant, `its commit draws what the relayout would (top bar too: ${JSON.stringify(c3.what)})`);
+  T2.undo();
+  // (Another relayout wanted while one is made: begun again as of then, one commit drawing what both would.)
+  await w.frame(300);
+  const T3 = stages(m);
+  await setting("comet.rowlife", 60);
+  await step(2);
+  await setting("comet.dead", "gray");
+  await until(() => !m.staging);
+  const n4 = T3.map(t => t.name), c4 = T3.filter(t => t.name === "commit");
+  assert(T3.every(t => t.relay) && n4.join() === ["visible", "tree", ...NAMES].join() && c4.length === 1 && c4[0].what.top === true && m.L.rowlife === 60, `begun again, one commit with both refreshes (${n4.join()}; ${JSON.stringify(c4[0]?.what)})`);
+  T3.undo();
+  // (A relayout made at once meanwhile (a click's: relayout()) drew what the staged one would: that one ends with its refresh.)
+  await w.frame(300);
+  const T4 = stages(m), refreshes = [], rf = m.refresh;
+  S.call(w.root, "event", cx => m.relaySoon(cx, { top: true, map: true }));
+  await step(2);
+  S.call(w.root, "event", () => m.relayout());
+  m.refresh = function (what, cx) { refreshes.push(what); return rf.call(this, what, cx); };
+  await until(() => !m.staging);
+  m.refresh = rf;
+  assert(T4.map(t => t.name).join() === "visible,tree" && refreshes.some(r => r.top && r.map) && !m.staging, `a relayout at once meanwhile: the staged one's own stages end, its refresh drawn (${T4.map(t => t.name)}; ${JSON.stringify(refreshes)})`);
+  T4.undo();
+  work.undo();
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass("one staged job at a time: a picture coming during a staged relayout waits for its commit (the relayout drawn on the picture it was made for, then the picture's stages); a relayout wanted during a staged picture is taken in (its stages begun again, its commit drawing the top bar too, no relayout of its own); one wanted during another begins it again (one commit, both refreshes); one made at once meanwhile ends the staged one with its refresh");
 }
 console.log(`s2a.mjs: ${passed} passed`);
