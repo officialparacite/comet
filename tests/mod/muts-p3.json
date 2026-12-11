@@ -33,6 +33,6 @@
  ["P3-32 a gap short", "draw.js", "const gaps = 3 + (o.port ? 1 : 0) + (o.stop ? 1 : 0)", "const gaps = 2 + (o.port ? 1 : 0) + (o.stop ? 1 : 0)"],
  ["P3-33 history rows 32.5 px apart", "halves.js", "HALF_ROW = 26, HALF_GAP = 2,", "HALF_ROW = 24 * U, HALF_GAP = 2 * U,"],
  ["P3-34 a live moment from the engine's 50", "main.js", "filesAt(mine ? { ...pr, files: mine } : pr,", "filesAt(pr,"],
- ["P3-35 whoFiles reads the space's files only", "halves.js", "    for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {\n      if (!e || typeof e.path !== \"string\" || !Array.isArray(e.who) || (e.folder && !e.folded) || (e.folded && !e.did)) continue;", "    for (const l of [pic.files]) for (const e of l ?? []) {\n      if (!e || typeof e.path !== \"string\" || !Array.isArray(e.who) || (e.folder && !e.folded) || (e.folded && !e.did)) continue;"],
- ["P3-36 whoFiles: every process's files for one", "halves.js", "  const m = by.get(id);\n  return m ? [...m.values()] : [];", "  const m = new Map([...by.values()].flatMap(x => [...x]));\n  return m ? [...m.values()] : [];"]
+ ["P3-35 whoFiles reads the space's files only", "halves.js", "  for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {\n    const who = e?.who;", "  for (const l of [pic.files]) for (const e of l ?? []) {\n    const who = e?.who;"],
+ ["P3-36 whoFiles: every process's files for one", "halves.js", "      if (w[0] !== id) continue;\n", ""]
 ]

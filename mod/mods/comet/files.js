@@ -185,17 +185,8 @@ export function filesRows(L, pic, o = {}) {
 // checklist 42: picture 14 of the reel had 620 live files, 244 listed, cargo's own ~/.cargo reads missing). The tree folds a
 // program's own files into its comet's +N (tree.js, the `own` Try switch: the visible set's `folded`), so they're no tree
 // rows and filesRows (the tree's rows) leaves them out; filesAll adds them. Its rows as filesRows makes them, but no tree
-// row (`key` null) and `own` true. (A fill, not a change to filesRows' building: its answer is taken as it is.)
-const ENTRY_IX = new WeakMap();
-// (Picture PIC's entries by path, made once a picture, as filesRows reads them: `files`, then `outside` over it.)
-function entryIx(pic) {
-  let m = ENTRY_IX.get(pic);
-  if (m) return m;
-  m = new Map();
-  for (const l of [pic.files ?? [], pic.outside ?? []]) for (const e of l) if (e && typeof e.path === "string") m.set(e.path, e);
-  ENTRY_IX.set(pic, m);
-  return m;
-}
+// row (`key` null) and `own` true. (A fill, not a change to filesRows' building: its answer is taken as it is.) A
+// program's own file is an outside entry (view.js ownFiles), so only `outside` is read (no index of the picture).
 /** ((P3) One per copy: filesAll's rows kept per path while their entry says the same, its last answer.) */
 export class FilesOwn { constructor() { this.base = null; this.own = null; this.lit = null; this.pic = null; this.L = null; this.out = null; this.made = new Map(); } }
 /** ((P3) ROWS (filesRows' answer for layout L and picture PIC) with the live touched entries of the programs' own files
@@ -208,14 +199,14 @@ export function filesAll(L, pic, rows, V, o = {}) {
   if (!own || !own.size || L?.mode !== "tree" || !pic || !Array.isArray(rows)) return rows;
   const C = o.cache instanceof FilesOwn ? o.cache : null, lit = V.lit instanceof Set ? V.lit : null, group = o.group === false ? false : true;
   if (C && C.base === rows && C.own === own && C.lit === lit && C.pic === pic && C.L === L) return C.out;
-  const ix = entryIx(pic), alive = L.rowOf instanceof Map ? L.rowOf : null, life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L.now) || 0;
+  const alive = L.rowOf instanceof Map ? L.rowOf : null, life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L.now) || 0;
   const byId = o.byId ?? new Map((pic.procs ?? []).map(p => [p.id, p])), alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
-  const PL = L.places?.abs && L.places?.show ? L.places : null, was = C?.made ?? null, made = new Map(), add = [];
-  for (const p of own) {
-    if ((alive && alive.has(p)) || (lit && !lit.has(p))) continue;
-    const e = ix.get(p);
+  const PL = L.places?.abs && L.places?.show ? L.places : null, was = C?.made ?? null, made = new Map(), add = [], list = Array.isArray(pic.outside) ? pic.outside : [];
+  for (let q = 0; q < list.length; q++) {
+    const e = list[q], p = e?.path;
+    if (typeof p !== "string" || !own.has(p) || made.has(p) || (alive && alive.has(p)) || (lit && !lit.has(p))) continue;
     // (As filesRows: a touched file, not a folder's own entry, not an engine's fold unless it was listed itself.)
-    if (!e || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+    if ((e.folder && !e.folded) || (e.folded && !e.did)) continue;
     if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;
     const t = lastOf(e);
     if (t === null || !(life - (now - t) > 0)) continue;

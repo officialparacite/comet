@@ -116,31 +116,33 @@ export const momentRows = M => (M?.files?.length ?? 0) + (M?.more > 0 ? 1 : 0);
 // every touched entry's `who` names who touched it, how often and when last. whoFiles: process ID's files in picture PIC
 // as a process's own `files` list is ([path, count, its last touch], each kind's counts summed), from every entry's `who`
 // (not a folder's own entry, not an engine's fold unless it was listed itself); null when the picture's entries carry no
-// `who` (an engine before E8: the process's own list stands). Worked out once a picture, for every process.
+// `who` (an engine before E8: the process's own list stands). Worked out once a picture and process (one pass for it).
 const WHO_FILES = new WeakMap();
 export function whoFiles(pic, id) {
   if (!pic || typeof pic !== "object") return null;
   let by = WHO_FILES.get(pic);
-  if (by === undefined) {
-    let any = false;
-    by = new Map();
-    for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
-      if (!e || typeof e.path !== "string" || !Array.isArray(e.who) || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
-      for (const w of e.who) {
-        if (!Array.isArray(w) || typeof w[0] !== "string") continue;
-        any = true;
-        let m = by.get(w[0]);
-        if (!m) by.set(w[0], m = new Map());
-        const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(e.path);
-        if (f) { f[1] += n; if (t > f[2]) f[2] = t; } else m.set(e.path, [e.path, n, t]);
-      }
-    }
-    if (!any) by = null;
-    WHO_FILES.set(pic, by);
-  }
   if (by === null) return null;
-  const m = by.get(id);
-  return m ? [...m.values()] : [];
+  if (by === undefined) WHO_FILES.set(pic, by = new Map());
+  let out = by.get(id);
+  if (out !== undefined) return out;
+  // (One pass for this process alone: its rows of every entry's `who`, a list per file.)
+  let any = false;
+  const m = new Map();
+  for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
+    const who = e?.who;
+    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+    for (let k = 0; k < who.length; k++) {
+      const w = who[k];
+      if (!Array.isArray(w)) continue;
+      any = true;
+      if (w[0] !== id) continue;
+      const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(e.path);
+      if (f) { f[1] += n; if (t > f[2]) f[2] = t; } else m.set(e.path, [e.path, n, t]);
+    }
+  }
+  if (!any) { WHO_FILES.set(pic, null); return null; }
+  by.set(id, out = [...m.values()]);
+  return out;
 }
 export const momentH = M => MOMENT_HEAD + 2 * MOMENT_PAD + Math.max(1, Math.min(MOMENT_ROWS, momentRows(M))) * HALF_STEP - HALF_GAP;
 /** The moment column for M {id, name, count, color, live, started, ended, files [{path, kinds, at, sens}], more}, at
