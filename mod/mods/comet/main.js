@@ -99,7 +99,7 @@ export const SAME_SLACK_MS = 1000;
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
 // newest rows a folder, how long a step holds before stepping back, the share of the budget that fits; its hint words.)
 export const SAFE_BUDGET_MS = 30, SAFE_RUNS = 3, SAFE_EVERY_MS = 200, SAFE_NEWEST = 5, SAFE_HOLD_MS = 2000, SAFE_BACK = 0.6;
-export const SAFE_WORDS = ["", "Safety limit: the tree updates every 0.2 s while comet's work is heavy", "Safety limit: each folder shows its newest rows (+N more) while comet's work is heavy"];
+export const SAFE_WORDS = ["Safety limit off: the tree updates with every picture again", "Safety limit on: updating every 0.2 s", "Safety limit: each folder's newest rows (+N more opens the rest)"];
 // (A clock for timing comet's own work: Herdr's engine has performance.now, else Date.now.)
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // Shared comet.kb ({at: ms}): a popup over the monitor closed (comet's settings window, the prefix
@@ -737,10 +737,12 @@ export class Monitor {
   }
   safeStep(step, cx) {
     const S = this.safe;
+    const was = S.step;
     S.step = step; S.since = Date.now(); S.runs = [];
-    if (step > 0) this.say(SAFE_WORDS[step], cx);
-    else if (this.note && SAFE_WORDS.includes(this.note.text)) { this.note = null; this.showHint(true); }
+    if (step > 0 || was > 0) this.say(SAFE_WORDS[step], cx);
   }
+  // ((T2) The safety limit's words while a step is on (null: off), for the hint bar's right side (its drawer's to show).)
+  safeWords() { return this.safe?.step > 0 && safetyOf(shared(SAFETY)) ? SAFE_WORDS[this.safe.step] : null; }
   // (Step 1: true when this picture waits (a layout at the mark asked for, once).)
   safeWait(before, cx) {
     const S = this.safe;

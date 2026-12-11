@@ -239,11 +239,11 @@ export function treeLayout(pic, o = {}) {
   // ---- each node's state, bottom up: alive, its life left (the longest below), its live files (an engine's folded
   // folder weighs its count), a sensitive file below, its newest entry (its light), all held, lit.
   const stat = n => {
-    let live = false, left = 0, count = 0, sens = false, best = null, allHeld = n.items.length + n.kids.length > 0, isLit = !lit;
+    let live = false, left = 0, count = 0, sens = false, sensLive = false, best = null, allHeld = n.items.length + n.kids.length > 0, isLit = !lit;
     const newer = e => !best || (lastOf(e) ?? 0) > (lastOf(best) ?? 0);
     for (const it of n.items) {
       if (it.live) { live = true; count += it.w; if (it.left > left) left = it.left; }
-      if (it.sens) sens = true;
+      if (it.sens) { sens = true; if (it.live) sensLive = true; }
       if ((it.e.did || it.e.gone) && newer(it.e)) best = it.e;
       if (!it.held) allHeld = false;
       if (!it.unlit) isLit = true;
@@ -252,11 +252,12 @@ export function treeLayout(pic, o = {}) {
       stat(k);
       if (k.live) { live = true; count += k.count; if (k.left > left) left = k.left; }
       if (k.sens) sens = true;
+      if (k.sensLive) sensLive = true;
       if (k.best && newer(k.best)) best = k.best;
       if (!k.allHeld) allHeld = false;
       if (k.lit) isLit = true;
     }
-    Object.assign(n, { live, left, count, sens, best, allHeld, lit: isLit });
+    Object.assign(n, { live, left, count, sens, sensLive, best, allHeld, lit: isLit });
   };
   stat(top);
   for (const n of roots) if (n !== top) stat(n);
@@ -447,7 +448,7 @@ export function treeLayout(pic, o = {}) {
   // ---- each row's light: who touched it last, what was done, its life left (the meter), when it dies.
   const lightOf = r => {
     const ns = r.node ? [r.node] : r.gnodes ?? (r.kind === "more" ? [] : null);
-    if (!ns) return { by: null, color: null, did: null, gone: null, sens: false, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity };
+    if (!ns) return { by: null, color: null, did: null, gone: null, sens: false, sensIn: false, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity };
     let live = false, left = 0, best = null, allHeld = ns.length > 0, isLit = !lit;
     for (const n of ns) {
       if (n.live) { live = true; if (n.left > left) left = n.left; }
@@ -456,9 +457,12 @@ export function treeLayout(pic, o = {}) {
       if (n.lit) isLit = true;
     }
     const w = whoLastOf(best), pr = w ? byId.get(w[0]) : null, sens = r.kind === "file" && Boolean(r.node?.items.some(it => it.sens));
+    // ((T2, the lead's settling, Dec 11 ~21:25) The folders above a live sensitive file red too (sensIn), so a scrolled
+    // list still leads to it; `sens` stays the sensitive path's own row.)
+    const sensIn = !sens && r.kind !== "file" && ns.some(n => n.sensLive);
     const meter = live ? Math.min(1, left / life) : 0, always = r.pinned || r.space !== null;
     const off = !isLit && !sens;
-    return { by: off ? null : pr?.id ?? null, color: off ? null : sens ? RED : pr ? procColor(pr) : null, did: off ? null : best?.did ?? null, gone: best?.gone ?? null, sens,
+    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : best?.did ?? null, gone: best?.gone ?? null, sens,
       ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(best),
       live, ends: live && !always ? now + left : Infinity };
   };

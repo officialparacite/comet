@@ -161,10 +161,12 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   const up = lay(pic(), { open: { "/": true, "/Users": true, "~": true, "~/Repos": true }, listed: { "/": { entries: [{ name: "Users", dir: true }] }, "/Users": { entries: [{ name: "owner", dir: true }] },
     "~": { entries: [{ name: "Repos", dir: true }] }, "~/Repos": { entries: [{ name: "proj", dir: true }, { name: "other", dir: true }] } } });
   assert(up.row.get("~/Repos/other")?.listed && up.rows.filter(r => r.key === "").length === 1 && up.row.get("").depth === 0, `the space's folder not listed under its parent (${named(up)})`);
-  // (The newest words of a subtree win: ~/projects/testing alone first (one chain row of /), then ~ split; dead: ~ alone.)
-  const s1 = lay(pic([], outside), { foldto: 1 });
-  assert(s1.row.get("~/projects/testing")?.parent === "/", "(the chain a row of / first)");
-  const s2 = lay(pic(files, outside), { before: s1, foldto: 1 }), s3 = lay(pic(files, outside, { at: AT + 10_000 }), { before: s2, foldto: 1 });
+  // (The newest words of a subtree win: ~/notes first (one chain row of /), then only ~/todo.md (~ itself the row); dead: ~.)
+  const s1 = lay(pic([], [touch("~/notes/a.md", AT - 100)]), { foldto: 1 });
+  assert(s1.row.get("~/notes")?.parent === "/", "(the chain a row of / first)");
+  const s2 = lay(pic([], [touch("~/todo.md", AT + 5000)], { at: AT + 5000 }), { before: s1, foldto: 1 });
+  assert(s2.row.get("~")?.parent === "/" && !s2.row.get("~/notes"), "(then ~ the row)");
+  const s3 = lay(pic([], [touch("~/todo.md", AT + 5000)], { at: AT + 16_000 }), { before: s2, foldto: 1 });
   assert.deepEqual(s3.rows.filter(r => r.parent === "/").map(r => r.key), ["~"], `the newest words kept, the older row of that subtree gone (${named(s3)})`);
   // (A listing kept for a folder no longer opened by hand: not shown.)
   assert(!run(1, { listed: ls }).rows.some(r => r.listed), "no listed rows under a folder not opened by hand");
@@ -196,6 +198,10 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   // (Never folded: a folder holding a sensitive file, a space's folder and its parents, /, one opened by hand or in place.)
   const sens = lay(pic([...many(45), touch("target/debug/deps/key.pem", AT - 10, "read", "p1", { sensitive: true })]));
   assert(!sens.row.get("target/debug/deps")?.busy && sens.row.get("target/debug/deps/key.pem"), "a sensitive file inside: open");
+  const red = sens.row.get("target/debug/deps"), own = sens.row.get("target/debug/deps/key.pem");
+  assert(red.sensIn && red.color === sens.row.get("target/debug/deps").color && !red.sens && own.sens && own.color === red.color && sens.row.get("").sensIn, "the folders above it red too (sensIn), the file its own sens");
+  const deadKey = lay(pic([touch("keys/old.pem", AT - 60_000, "read", "p1", { sensitive: true }), touch("keys/new.txt", AT - 100)]), { visible: { gray: true } });
+  assert(deadKey.row.get("keys/old.pem") && !deadKey.row.get("keys").sensIn && deadKey.row.get("keys").color !== deadKey.row.get("keys/old.pem").color, "a dead sensitive file (the whole space shown) leaves its folder its toucher's colour");
   const flat = lay(pic(many(45, AT - 100, "")));
   assert(!flat.row.get("")?.busy && flat.rows.length > 45, "the space's folder never folds");
   assert(!lay(pic(many(45)), { busyOpen: new Set(["target/debug/deps"]) }).row.get("target/debug/deps")?.busy, "openBusy: opened in place");
@@ -280,7 +286,7 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   // (The safety limit: work over 30 ms three pictures running -> step 1 (the hint line says), a picture within 0.2 s waits.)
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); });
   assert.equal(m.safe.step, 1, "step 1 after three heavy pictures");
-  assert(String(m.note?.text).startsWith("Safety limit: the tree updates every 0.2 s"), `its words (${m.note?.text})`);
+  assert(m.note?.text === "Safety limit on: updating every 0.2 s" && m.safeWords() === m.note.text, `its words (${m.note?.text})`);
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true }, cx); });
   core.push(P([...many(45), touch("src/lib.rs", at() - 100), touch("src/new.rs", at())]));
   await w.frame();
@@ -289,14 +295,14 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(m.L.row.get("src/new.rs"), "at the mark: laid out with it (nothing lost)");
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); m.relayout(); m.refresh({ map: true }, cx); });
   assert.equal(m.safe.step, 2, "still heavy: step 2");
-  assert(String(m.note?.text).startsWith("Safety limit: each folder shows its newest rows"), "its words");
+  assert(String(m.note?.text).startsWith("Safety limit: each folder's newest rows"), "its words");
   assert(m.L.rows.some(r => r.kind === "more"), `each folder's newest rows and +N more (${named(m.L)})`);
   await w.frame(2100);
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(2, cx); });
   assert.equal(m.safe.step, 1, "the work fits for 2 s: a step back");
   S.setShared("comet.safety", false);
   S.call(w.root, "event", cx => m.safeTook(90, cx));
-  assert(m.safe.step === 0 && !String(m.note?.text ?? "").startsWith("Safety limit"), "comet.safety off: no step, its words gone");
+  assert(m.safe.step === 0 && m.safeWords() === null && String(m.note?.text).startsWith("Safety limit off"), "comet.safety off: no step, the hint line says it's off");
   if (w.h.errors.length) throw w.h.errors[0];
   pass("the monitor: comet.rowlife read, openBusy/closeBusy, a folder opened by hand asks comet-core ls once (its real place) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, back once the work fits, off with comet.safety false");
 }

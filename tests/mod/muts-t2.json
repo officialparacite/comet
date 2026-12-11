@@ -202,5 +202,29 @@
   "tree.js",
   "        if (alive < 3) continue;",
   "        if (alive < 2) continue;"
+ ],
+ [
+  "T2-35 the folders above a sensitive file not red",
+  "tree.js",
+  "color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null,",
+  "color: off ? null : sens ? RED : pr ? procColor(pr) : null,"
+ ],
+ [
+  "T2-36 a dead sensitive file keeps its folders red",
+  "tree.js",
+  "      if (it.sens) { sens = true; if (it.live) sensLive = true; }",
+  "      if (it.sens) { sens = true; sensLive = true; }"
+ ],
+ [
+  "T2-37 the safety words kept after it's off",
+  "main.js",
+  "safeWords() { return this.safe?.step > 0 && safetyOf(shared(SAFETY)) ? SAFE_WORDS[this.safe.step] : null; }",
+  "safeWords() { return this.safe?.step >= 0 ? SAFE_WORDS[this.safe.step] : null; }"
+ ],
+ [
+  "T2-38 stepping off unsaid",
+  "main.js",
+  "if (step > 0 || was > 0) this.say(SAFE_WORDS[step], cx);",
+  "if (step > 0) this.say(SAFE_WORDS[step], cx);"
  ]
 ]
