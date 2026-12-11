@@ -2725,13 +2725,13 @@ fn e9_a_picture_sends_the_newest_four_thousand_touched_entries() {
 }
 
 #[test]
-fn e9_a_touch_older_than_thirty_minutes_isnt_sent() {
-    // The monitor's longest History is 30 min: an older touch is of no use
-    // to it. A file of a folder shown open stays listed, its touch left
-    // out; a touched file in a folded folder and an outside file aren't
-    // sent; sensitive ones always are. None counts in files_left or
-    // outside_left (E9b: they count what the cap cut, the review of E9,
-    // its finding 1).
+fn e9_a_touch_older_than_the_window_isnt_sent() {
+    // (E9b) The window is the monitor's longest Row life and History, 35
+    // min from the touch: an older touch is of no use to it. A file of a
+    // folder shown open stays listed, its touch left out; a touched file
+    // in a folded folder and an outside file aren't sent; sensitive ones
+    // always are. None counts in files_left or outside_left (E9b: they
+    // count what the cap cut, the review of E9, its finding 1).
     let mut s = listed(&[".git/HEAD", ".git/config", "src/a.rs", "src/b.rs"]);
     let cat = family(&mut s, "cat");
     s.e.settings.kinds.push("readdir".into());
@@ -2743,29 +2743,29 @@ fn e9_a_touch_older_than_thirty_minutes_isnt_sent() {
     let p = s.pic(16 * 60_000);
     assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
     assert_eq!((touched_paths(&p, "files"), paths_of(&p, "outside")), (vec![".git/HEAD", "src", "src/a.rs"], vec!["~/.ssh/config", "~/notes.txt"]));
-    // 30 min after notes.txt was read (and a bit more after the others).
-    let half = 30 * 60_000;
-    let p = s.pic(12 + half);
+    // 35 min after notes.txt was read (and a bit more after the others).
+    let window = 35 * 60_000;
+    let p = s.pic(12 + window);
     assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)), "{}", p["files"]);
     let a = file(&p, "src/a.rs");
     assert_eq!((a.get("did"), a.get("last"), a.get("who"), a.get("score")), (None, None, None, None), "still listed, its touch left out: {a}");
     let src = file(&p, "src");
     assert_eq!((src["folder"].as_bool(), src.get("did"), src.get("last"), src.get("who")), (Some(true), None, None, None), "a folder listed (readdir) as well: {src}");
     assert!(file_opt(&p, ".git/HEAD").is_none() && file(&p, ".git")["folded"] == true);
-    assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config", "~/notes.txt"], "30 min old: still sent");
+    assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config", "~/notes.txt"], "35 min old: still sent");
     let c = circle(&p, "cat");
     let trail: Vec<&str> = c["trail"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap()).collect();
     assert_eq!(trail, ["~/notes.txt", "~/.ssh/config"], "the trail names what's sent");
     let mut own: Vec<&str> = c["files"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap()).collect();
     own.sort_unstable();
     assert_eq!(own, ["~/.ssh/config", "~/notes.txt"]);
-    let p = s.pic(13 + half);
+    let p = s.pic(13 + window);
     assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
     assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config"], "sensitive: always sent");
     assert_eq!(p["alerts"][0]["path"], "~/.ssh/config");
     // Touched again: sent again.
-    s.open(14 + half, &cat, "/w/p/.git/HEAD", false);
-    let p = s.pic(15 + half);
+    s.open(14 + window, &cat, "/w/p/.git/HEAD", false);
+    let p = s.pic(15 + window);
     assert_eq!((p["files_left"].as_u64(), file(&p, ".git/HEAD")["did"].as_str()), (Some(0), Some("read")));
 }
 
@@ -2854,9 +2854,10 @@ fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
     assert_eq!(git["who"].as_array().unwrap().len(), 1);
     assert_eq!((&git["who"][0][1], &git["who"][0][2], &git["who"][0][3]), (&Value::from("read"), &Value::from(1), &Value::from(30)), "its own listing once");
     assert_eq!(file(&p, ".git/objects/ab/cd")["did"], "write", "its files still their own");
-    // Past 30 minutes its files' touches aren't sent; its own entry, not a
-    // touched entry, is sent with its own listing and counted in nothing.
-    let p = s.pic(31 * 60_000);
+    // Past the window (E9b: 35 minutes) its files' touches aren't sent; its
+    // own entry, not a touched entry, is sent with its own listing and
+    // counted in nothing.
+    let p = s.pic(36 * 60_000);
     assert_eq!((p["files_left"].as_u64(), file(&p, ".git")["did"].as_str()), (Some(0), Some("read")), "{}", p["files"]);
     assert!(file_opt(&p, ".git/HEAD").is_none() && file_opt(&p, ".git/objects/ab/cd").is_none());
 }
@@ -3030,5 +3031,33 @@ fn e9b_a_burst_from_one_program_keeps_every_other_circles_newest_file() {
         let p: Value = serde_json::from_str(&line_of(&s, ms)).unwrap();
         check(&p, at);
         assert_eq!(circle(&p, "npm")["at"], npm_file(n - 1), "{at}");
+    }
+}
+
+#[test]
+fn e9b_the_window_is_the_longest_row_life_and_history_from_the_touch() {
+    // The review of E9, its finding 7: a picture kept 30 minutes of touches
+    // (the longest History), but a row lives its Row life (up to 5 min)
+    // after its last touch before History takes it, so with Row life 5 min
+    // and History 30 min a file touched 32 minutes ago still belongs in
+    // History, and a monitor opened then (or a second view) never got it,
+    // nor its ended program. Now 35 minutes from the touch: exactly 35
+    // still sent, past it left out (and not counted).
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(T0, &cat, "/w/p/src/a.rs", false);
+    s.open(T0 + 1, &cat, "/Users/o/notes.txt", false);
+    s.exit(T0 + 2, &cat);
+    let min = 60_000;
+    let window = crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS;
+    assert_eq!(window, 35 * min);
+    for (at, a_sent, notes_sent) in [(T0 + 32 * min, true, true), (T0 + window, true, true), (T0 + 1 + window, false, true), (T0 + 2 + window, false, false)] {
+        let p = s.pic(at);
+        let when = format!("{} ms after", at - T0);
+        assert_eq!(file(&p, "src/a.rs")["did"].as_str().is_some(), a_sent, "{when}");
+        assert_eq!(outside_box(&p, "~/notes.txt").is_some(), notes_sent, "{when}");
+        // The ended program is listed while anything of it is sent.
+        assert_eq!(circles_named(&p, "cat").len(), (a_sent || notes_sent) as usize, "{when}");
+        assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)), "{when}");
     }
 }

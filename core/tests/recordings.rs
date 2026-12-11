@@ -824,9 +824,24 @@ fn e9b_the_scene_half_an_hour_on_counts_nothing_left_out() {
         SCENE_END,
         "--at",
         "2026-12-08T12:40:08.707Z",
+        "--at",
+        "2026-12-08T12:45:08.707Z",
     ]);
-    for (pic, at) in p.iter().zip(["the end", "31 minutes on"]) {
+    for (pic, at) in p.iter().zip(["the end", "31 minutes on", "36 minutes on"]) {
         assert_eq!((pic["files_left"].as_u64(), pic["outside_left"].as_u64()), (Some(0), Some(0)), "{at}");
+    }
+    // (E9b, the review's finding 7) 31 minutes on, inside the window (the
+    // longest Row life and History, 35 minutes from the touch), every
+    // touch still sent but the crossed-out ones (gone 10 s after their
+    // delete); 36 minutes on, none but the sensitive and alerted ones.
+    let touched = |pic: &Value, key: &str| -> Vec<String> {
+        pic[key].as_array().unwrap().iter().filter(|e| e.get("folded").is_none() && e.get("did").is_some() && e.get("gone").is_none()).map(|e| e["path"].as_str().unwrap().to_string()).collect()
+    };
+    for key in ["files", "outside"] {
+        assert!(!touched(&p[0], key).is_empty(), "{key}");
+        assert_eq!(touched(&p[1], key), touched(&p[0], key), "{key} 31 minutes on");
+        let late: Vec<String> = touched(&p[2], key);
+        assert!(late.iter().all(|f| p[2][key].as_array().unwrap().iter().any(|e| e["path"] == f.as_str() && e["sensitive"] == true)), "{key} 36 minutes on: {late:?}");
     }
 }
 

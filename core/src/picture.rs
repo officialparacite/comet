@@ -32,12 +32,15 @@ pub const ARG_CHARS: usize = 256;
 /// own entry isn't one. Those this cap leaves out are counted
 /// (`files_left`, `outside_left`).
 pub const TOUCHED: usize = 4_000;
-/// A touch older than this (the monitor's longest History, 30 min) isn't
-/// sent, and isn't counted in `files_left` or `outside_left` either (the
-/// review of E9, its finding 1: those counts say what the cap cut, which a
-/// touch no History shows any more isn't); sensitive and alerted ones are
-/// sent whatever their age.
-pub const HISTORY_NS: i64 = 30 * 60 * NS_PER_S;
+/// The window, for both the monitor's Row life and its History: the
+/// longest Row life (5 min) plus the longest History (30 min), counted from
+/// the touch, since a row lives its Row life after its last touch and
+/// History then keeps it (the review of E9, its finding 7: 30 min alone
+/// lost what History still holds when the Row life is long). A touch older
+/// than this isn't sent, and isn't counted in `files_left` or
+/// `outside_left` either (its finding 1: those counts say what the cap
+/// cut). Sensitive and alerted ones are sent whatever their age.
+pub const ROW_LIFE_AND_HISTORY_NS: i64 = (5 + 30) * 60 * NS_PER_S;
 
 pub fn short_args(argv: &[String]) -> Vec<String> {
     argv.iter()
@@ -201,10 +204,10 @@ pub struct Picture {
     pub space: SpaceInfo,
     pub files: Vec<Entry>,
     /// Touched entries of the space the cap left out (TOUCHED; a touch
-    /// past HISTORY_NS is left out too, uncounted): a touched file in a
-    /// folded folder isn't sent, a crossed-out one isn't either, and a
-    /// file or folder of a folder shown open is sent as an untouched one.
-    /// 0 when none.
+    /// past ROW_LIFE_AND_HISTORY_NS is left out too, uncounted): a touched
+    /// file in a folded folder isn't sent, a crossed-out one isn't either,
+    /// and a file or folder of a folder shown open is sent as an untouched
+    /// one. 0 when none.
     pub files_left: usize,
     pub outside: Vec<Entry>,
     /// Outside files the cap left out (TOUCHED), not sent. 0 when none.
@@ -413,7 +416,7 @@ struct Build<'a> {
     touched: Vec<Spot>,
     /// The touched entries this picture doesn't send (`budget`): those the
     /// cap cut, counted (how many of the space's and of the outside files),
-    /// and those past HISTORY_NS, not counted.
+    /// and those past ROW_LIFE_AND_HISTORY_NS, not counted.
     left: HashSet<Spot>,
     files_left: usize,
     outside_left: usize,
@@ -517,8 +520,8 @@ impl Build<'_> {
     /// The touched entries this picture sends, TOUCHED at most (`files`
     /// and `outside` together): sensitive ones, those an alert names and
     /// each circle's newest always, then crossed-out ones, the newest
-    /// deletes first, then the others touched in the last HISTORY_NS, the
-    /// newest first. The rest go in `left`: those the cap cut counted per
+    /// deletes first, then the others touched in the last
+    /// ROW_LIFE_AND_HISTORY_NS, the newest first. The rest go in `left`: those the cap cut counted per
     /// list, the older ones not counted.
     fn budget(&mut self) {
         let w = self.w;
@@ -546,7 +549,7 @@ impl Build<'_> {
         for &(spot, _, _, state) in &all {
             for x in state.map_or(&[][..], |t| &t.who[..]) {
                 let k = rank(x.last, spot);
-                if now - x.last <= HISTORY_NS && newest.get(&x.circle).is_none_or(|b| k < b.0) {
+                if now - x.last <= ROW_LIFE_AND_HISTORY_NS && newest.get(&x.circle).is_none_or(|b| k < b.0) {
                     newest.insert(x.circle, (k, spot));
                 }
             }
@@ -559,11 +562,11 @@ impl Build<'_> {
                 always += 1;
             } else if let Some(g) = deleted {
                 gone.push((rank(g, spot), spot));
-            } else if let Some(t) = state.map(|t| t.last).filter(|&t| now - t <= HISTORY_NS) {
+            } else if let Some(t) = state.map(|t| t.last).filter(|&t| now - t <= ROW_LIFE_AND_HISTORY_NS) {
                 rest.push((rank(t, spot), spot));
             } else {
-                // Past HISTORY_NS: no History shows it, so it's left out
-                // without being counted as cut.
+                // Past ROW_LIFE_AND_HISTORY_NS: no History shows it, so
+                // it's left out without being counted as cut.
                 left.insert(spot);
             }
         }
