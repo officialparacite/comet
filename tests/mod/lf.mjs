@@ -271,6 +271,15 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   // (The folders over an unseen alert keep its ticks, still: they never end, so they never flicker.)
   const still = m.L.rows.filter(r => LF.lives(r) && r.ticks > 0);
   assert(still.every(r => m.lifeU.ends.get(r.key) === Infinity) && loopsIn(w.tree().root).length === 0, `rows over an alert never end, no flicker (${still.length})`);
+  // (Its own rule, not a comet's place: with no comet on it, the alert's box and its folders still never end.)
+  const alertPath = m.pic.alerts.find(a => a?.path)?.path, gone = { ...JSON.parse(JSON.stringify(m.pic)), seq: m.pic.seq + 1 };
+  for (const pr of gone.procs) pr.at = null;
+  w.core.push(gone);
+  for (let i = 0; i < 6 && m.pic?.seq !== gone.seq; i++) await w.frame(100);
+  await w.frame();
+  assert(m.pic.seq === gone.seq && !m.pic.procs.some(pr => pr.at === alertPath), "no comet on the alert's box");
+  const overAlert = m.L.rows.filter(r => LF.lives(r) && r.ticks > 0 && alertPath.startsWith(r.key));
+  assert(overAlert.length > 0 && overAlert.every(r => m.lifeU.ends.get(r.key) === Infinity), `the folders over an unseen alert never end (${overAlert.map(r => r.key)})`);
   assert.equal(m.warm(), false, "tree mode: not warm (nothing on the map can change)");
   // Each rule alone keeps it warm: an ended process within its KEEP, a touch within its cable's rest, a box losing ticks
   // on a drawn row; none of them, not warm.
