@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { world, S, RIFT, riftSpace, text, HERE } from "./harness.mjs";
 
 let passed = 0;
+// (COMET_S2A_ONLY=1,3: those sections alone, as when each is run on the base to see it fail there.)
+const on = n => !process.env.COMET_S2A_ONLY || process.env.COMET_S2A_ONLY.split(",").includes(String(n));
 const pass = what => { passed++; console.log(`PASS: ${what}`); };
 const DIR = riftSpace().folder;
 const touch = (path, t, did = "read", by = "p1", x = {}) => ({ path, did, last: t, who: [[by, did, 1, t]], ...x });
@@ -56,7 +58,7 @@ function takes(w) {
 const tree = async (o = {}) => { const w = await world({ pics: [], map: "tree", whole: false, pin: false, history: 300, ...o }); extra = 0; Date.now = () => w.h.clock + extra; return w; };
 
 // ---- 1. the loop's pace ----------------------------------------------------------------------------------------------
-{
+if (on(1)) {
   const w = await tree(), m = w.monitor(), core = w.core, at = wall;
   const work = heavy(w), A = asks(w), K = takes(w);
   let seq = 0;
@@ -112,7 +114,7 @@ const busyPic = (seq, t, extra = []) => ({ seq, at: t, space: { id: RIFT, name: 
   procs: running({ p1: [["src/main.rs", "write", t - 5]], p2: [[`target/debug/deps/lib${seq}.rlib`, "write", t - 2]] }),
   files: [touch("src/main.rs", t - 5, "write"), touch("src/lib.rs", t - 900), ...Array.from({ length: 45 }, (_, i) => touch(`target/debug/deps/lib${String(i).padStart(3, "0")}.rlib`, t - 50 - i, "write", "p2")), ...extra],
   outside: [touch("~/.cargo/registry/index/x.json", t - 30, "read", "p2")] });
-{
+if (on(2)) {
   const w = await tree(), m = w.monitor(), core = w.core, at = wall;
   // (Staged as a heavy picture is (the picture before took 100 ms), each stage in no time here: one a turn.)
   const work = { undo() {} }, K = takes(w), seen = [];
@@ -196,7 +198,7 @@ function same(out, what) {
     assert.fail(`${what}, picture ${i + 1}: staged and unstaged differ in ${bad} (${bad.slice(0, 1).map(k => `${JSON.stringify(a[k]).slice(0, 160)} vs ${JSON.stringify(b[k]).slice(0, 160)}`)})`);
   }
 }
-{
+if (on(3)) {
   // (Made-up: a busy build, files touched again, new, deleted, a process ending, an alert on a sensitive file, rows running
   // out of life, the same picture again, a search on, step 2 of the safety limit, History off.)
   const made = (more = {}) => async (w, look) => {
@@ -231,7 +233,7 @@ function same(out, what) {
 }
 
 // ---- 2d. a newer picture waits for the commit; a relayout between two stages ---------------------------------------
-{
+if (on(4)) {
   const w = await tree(), m = w.monitor(), core = w.core, at = wall;
   const K = takes(w), names = [], commit = m.stageCommit, run = m.stageRun;
   m.stageCommit = function (St, cx) { const r = commit.call(this, St, cx); this.workWas = 100; return r; };
@@ -267,5 +269,108 @@ function same(out, what) {
   assert(m.pic.seq === 4 && m.L.rowlife === 30 && four.filter(n => n === "4:visible").length === 2 && four.at(-1) === "4:counts", `picture 4 begun again after it, drawn with a 30 s row life (${four})`);
   if (w.h.errors.length) throw w.h.errors[0];
   pass("a newer picture waits for the commit (queued: the picture before drawn meanwhile, then picture 2, then the newest's own stages); a relayout between two stages (a setting) is applied to the drawn picture at once and the staged picture's stages begin again, drawn with the change");
+}
+
+// ---- 3. the safety limit's clock: the longest stage, the share of the last 2 s, step 1's pace, step 2, back ----------
+const srcMany = (t, n = 12) => Array.from({ length: n }, (_, i) => touch(`src/m${String(i).padStart(2, "0")}.rs`, t - 10 - i, "write"));
+if (on(5)) {
+  const w = await tree(), m = w.monitor(), core = w.core, at = wall;
+  const work = heavy(w), A = asks(w), K = takes(w);
+  let seq = 0;
+  const next = (x = []) => core.push(busyPic(++seq, at(), [...srcMany(at()), ...x]));
+  const words = () => w.byId("hint-safety") ? text(w.byId("hint-safety")) : null;
+  // (A stage over 30 ms (the tree's 35), three pictures running: step 1.)
+  work.set({ ...LIVE, tree: 35 });
+  for (let i = 0; i < 3; i++) { next(); await w.frame(); await w.frame(600); }
+  assert.equal(m.safe?.step, 1, `the longest stage over 30 ms three pictures running: step 1 (${m.safe?.step})`);
+  await w.frame();
+  assert(words() === "Safety limit on: updating every 0.5 s" && m.note?.text === words(), `its words on the hint bar's right side (${words()})`);
+  // (Step 1: pictures 0.1 s apart asked for at most every 0.5 s.)
+  work.set({ ...LIVE, tree: 20 });
+  const A0 = A.length;
+  for (let i = 0; i < 20; i++) { next(); await w.frame(100); }
+  const gaps = A.slice(A0).map((a, i, l) => i ? a.at - l[i - 1].at : null).filter(g => g !== null);
+  assert(gaps.length >= 3 && gaps.every(g => g >= 499), `step 1 paces the asks at 0.5 s (${gaps})`);
+  // (Still over at step 1: step 2, each folder's newest rows and +N more.)
+  work.set({ ...LIVE, tree: 35 });
+  for (let i = 0; i < 3; i++) { next(); await w.frame(); await w.frame(600); }
+  assert.equal(m.safe?.step, 2, `still over at step 1: step 2 (${m.safe?.step})`);
+  next(); await w.frame(); await w.frame(600);
+  assert(m.L.rows.some(r => r.kind === "more"), "step 2: each folder's newest rows and +N more");
+  // (Under 60% of both for 2 s: a step back, then off; light pictures meanwhile.)
+  // (The last three pictures' longest stages under 18 ms and the share under 30%, held 2 s.)
+  work.set({ visible: 1, tree: 2, history: 1, files: 1, counts: 1, commit: 1 });
+  const light = at(), back = [];
+  for (let i = 0; i < 40 && m.safe?.step > 0; i++) { const s0 = m.safe.step; next(); await w.frame(); await w.frame(400); if (m.safe.step < s0) back.push(at()); }
+  await w.frame();
+  assert(back.length === 2 && back[0] - light >= 2000 && back[1] - back[0] >= 2000, `under 60% of both for 2 s: a step back, then another 2 s on (${back.map(t => t - light)} ms after the light pictures began)`);
+  assert(m.safe?.step === 0 && words() === null && String(m.note?.text).startsWith("Safety limit off"), `and off (${m.safe?.step}, ${m.note?.text})`);
+  work.undo();
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass("the safety limit's clock: the longest stage over 30 ms three pictures running steps in (step 1: its words on the hint bar's right side, the asks paced at 0.5 s), still over at step 1 step 2 (+N more), under 60% for 2 s a step back each");
+}
+if (on(6)) {
+  // (Every stage under 30 ms (25 each: 150 ms a picture, one a 250 ms pace) but the pictures take over half the time: the
+  // share of the last 2 s steps in.)
+  const w = await tree(), m = w.monitor(), core = w.core, at = wall;
+  const work = heavy(w);
+  let seq = 0;
+  work.set({ visible: 25, tree: 25, history: 25, files: 25, counts: 25, commit: 25 });
+  for (let i = 0; i < 16 && !(m.safe?.step >= 1); i++) { core.push(busyPic(++seq, at())); await w.frame(100); }
+  assert(m.safe?.step === 1 && m.safe.runs.every(x => x < 30) && m.safeShare() > 0.5, `the share of the last 2 s over 50%, every stage under 30 ms: step 1 (step ${m.safe?.step}, share ${m.safeShare?.().toFixed(2)})`);
+  // (Its share judged again only once a whole window has passed at step 1: no step 2 at the next picture.)
+  core.push(busyPic(++seq, at())); await w.frame(); await w.frame(100);
+  assert.equal(m.safe.step, 1, "the share judged at step 1 once a whole window has passed there, not at once");
+  work.undo();
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass("the safety limit's clock: more than half of the last 2 s spent on pictures (150 ms of stages each 250 ms) steps in even when no stage is over 30 ms, judged at step 1 only once a whole window has passed there");
+}
+
+// ---- 4. a scroll of the list is a gesture: a picture, the stages and a search pass wait until it settles ------------
+if (on(7)) {
+  const w = await tree(), m = w.monitor(), core = w.core, at = wall;
+  const K = takes(w), commit = m.stageCommit, names = [], run = m.stageRun;
+  let seq = 0;
+  const wheel = () => S.call(w.root, "event", cx => m.list.wheel({ delta: { y: -3 }, modifiers: {} }, cx));
+  core.push(busyPic(++seq, at(), srcMany(at(), 40)));
+  await w.frame(); await w.frame(30); await w.frame(300);
+  assert(m.pic?.seq === 1 && m.list.on(), "(the first picture taken, the tree's list on)");
+  // (A picture while the owner scrolls: held, taken once the scroll settles (150 ms after its last wheel step).)
+  wheel();
+  core.push(busyPic(++seq, at(), srcMany(at(), 40)));
+  await w.frame(); await w.frame(60);
+  assert(m.pic.seq === 1 && m.held?.pic.seq === 2, `a picture during the scroll waits (drawn: ${m.pic.seq}, held: ${m.held?.pic.seq})`);
+  wheel();
+  const last = at();
+  await w.frame(120);
+  assert(m.pic.seq === 1, "another wheel step within 150 ms: still waiting");
+  await w.frame(100); await w.frame(250);
+  assert(m.pic.seq === 2 && K.at(-1).at - last >= 150, `taken once the scroll settled (${K.at(-1).at - last} ms after the last wheel step)`);
+  // (A search pass going on waits during a scroll too, then goes on.)
+  const rl = m.relayout, calls = [];
+  m.relayout = function (V) { calls.push(at()); return rl.call(this, V); };
+  m.filters.going = { find: m.filters.good ?? "", space: m.space.id, passes: 1 };
+  wheel();
+  S.call(w.root, "event", cx => m.filters.tick(cx));
+  assert(calls.length === 0 && m.filters.going, "a search pass's tick during a scroll lays nothing out (it goes on later)");
+  await w.frame(400);
+  assert(calls.length >= 1 && calls[0] - at() > -400, `then it goes on once the scroll has settled (${calls.length})`);
+  m.relayout = rl;
+  // (A picture's stages wait when a scroll starts between two of them.)
+  m.workWas = 100;
+  m.stageCommit = function (St, cx) { const r = commit.call(this, St, cx); this.workWas = 100; return r; };
+  m.stageRun = function (St, name, cx) { names.push({ name, at: at() }); return run.call(this, St, name, cx); };
+  await w.frame(300);
+  core.push(busyPic(++seq, at(), srcMany(at(), 40)));
+  await w.frame(); await S.advance(1); await S.advance(1); await S.settle();
+  assert(names.length === 2 && m.stage?.pic.seq === seq, `(two stages run: ${names.map(n => n.name)})`);
+  wheel();
+  const w0 = at();
+  await w.frame(100);
+  assert(names.length === 2 && m.pic.seq === seq - 1, "a scroll begun between two stages: the next one waits");
+  await w.frame(200);
+  assert(names.length === 5 && m.pic.seq === seq && names[2].at - w0 >= 150, `the stages go on once it settled (${names[2].at - w0} ms after the wheel step)`);
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass("a scroll of the list is a gesture: a picture coming meanwhile waits until 150 ms after its last wheel step, a search pass's tick waits and goes on after, a picture's stages wait when a scroll begins between two of them");
 }
 console.log(`s2a.mjs: ${passed} passed`);
