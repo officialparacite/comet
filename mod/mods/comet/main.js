@@ -1838,6 +1838,8 @@ export class Monitor {
   alerts(cx) {
     const list = this.pic?.alerts ?? [];
     if (!list.length) { this.say("No alerts", cx); return; }
+    // ((R2F-e) The ⚠ chip at 0 on the tree: nothing to show.)
+    if (this.L?.mode === "tree" && !((this.pic?.unseen ?? 0) > 0)) { this.say("No alerts since you last looked", cx); return; }
     const a = [...list].sort((x, y) => y.at - x.at)[0], it = this.L?.where(a.path);
     const id = it && it.kind !== "frame" && it.kind !== "smore" ? it.id : `circle:${a.proc}`;
     if (this.sel === id) this.refresh({ insp: true }, cx);
@@ -2130,6 +2132,8 @@ export class Monitor {
       case "alerts": {
         const byId = procsById(pic), list = [...(pic?.alerts ?? [])].sort((a, b) => b.at - a.at);
         const n = pic?.unseen ?? 0, a = list[0];
+        // ((R2F-e) The ⚠ chip at 0 (tree mode's top bar shows it at 0, gray): nothing to show, said so.)
+        if (!(n > 0)) return { text: "No alerts since you last looked \u00b7 the \u26a0 counts each sensitive file touched (a key, a .env) until you've seen it" };
         const what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "";
         return { text: `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}`, click: "show the newest" };
       }

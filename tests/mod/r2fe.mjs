@@ -180,3 +180,29 @@ if (on()) {
   noErrors(w);
   pass("(item 4) the whole-space button on the tree: its words say what it does there (every file and folder in the space's folder a row, touched or not; again, touched rows only for their Row life), each click said so, never Dead boxes, ticks or the slider; what it shows checked against the words");
 }
+
+// ---- 5. The ⚠ chip at 0 (the tree's top bar shows it gray at 0): its words say there are no alerts, and a click shows
+// ---- nothing, not "show the newest". Above 0 as before. ------------------------------------------------------------
+if (on()) {
+  for (const [what, edit] of [["no alert at all", P => { P.alerts = []; P.unseen = 0; }], ["an alert seen already", P => { P.unseen = 0; }]]) {
+    const P = copy(FAM); edit(P);
+    const w = await tw({ pics: [P], claim: false }), m = w.monitor();
+    await w.frame();
+    assert.equal(text(w.byId("top-kind:alert")).trim(), "0", `${what}: the chip reads 0`);
+    await hoverPart(w, "top-kind:alert");
+    const h = hintNow(w);
+    assert(h.startsWith("No alerts since you last looked") && !/show the newest|click/.test(h), `${what}: no alerts said, no click offered (${h})`);
+    await hoverPart(w, "top-kind:alert", false);
+    await w.click("top-kind:alert");
+    assert(m.sel === null && hintNow(w).startsWith("No alerts"), `${what}: a click picks nothing (${m.sel}: ${hintNow(w)})`);
+    noErrors(w);
+  }
+  const w = await tw({ pics: [FAM], claim: false });
+  await w.frame();
+  await hoverPart(w, "top-kind:alert");
+  assert(hintNow(w).startsWith("1 alert since you last looked: cat") && hintNow(w).includes("show the newest"), `above 0 as before (${hintNow(w)})`);
+  noErrors(w);
+  pass("(item 5) the ⚠ chip at 0 says there are no alerts since you last looked and offers no click (none at all, or one seen already), a click picks nothing; above 0 its words as before");
+}
+
+console.log(`r2fe.mjs: ${passed} sections passed`);
