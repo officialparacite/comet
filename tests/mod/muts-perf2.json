@@ -92,8 +92,8 @@
  [
   "Q15 take() not giving the layout before",
   "main.js",
-  "visible: vis, before: this.L }); } catch (err)",
-  "visible: vis }); } catch (err)"
+  "visible: St.vis, before: this.L }); } finally {",
+  "visible: St.vis }); } finally {"
  ],
  [
   "Q16 relayout() not giving the layout before",

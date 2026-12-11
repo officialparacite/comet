@@ -284,7 +284,7 @@
  [
   "a picture always redraws the top bar",
   "main.js",
-  "top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== bar,",
+  "top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== St.bar,",
   "top: true,"
  ],
  [
@@ -638,8 +638,8 @@
  [
   "16 a bad picture replaces the good one",
   "main.js",
-  "catch (err) { this.pic = before; throw err; }",
-  "catch (err) { throw err; }"
+  "    St.v.pic = pic;\n",
+  "    St.v.pic = pic;\n    this.pic = pic;\n"
  ],
  [
   "16 a bad picture not said",

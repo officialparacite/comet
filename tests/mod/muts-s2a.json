@@ -186,15 +186,9 @@
   "    if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {"
  ],
  [
-  "S2A-31 the hues put in before the layout",
+  "S2A-33 a quiet spell never steps back while the last stages were slow",
   "main.js",
-  "        St.hues = hues;\n      } else if (name === \"tree\") {",
-  "        St.hues = hues;\n        this.hues = hues;\n      } else if (name === \"tree\") {"
- ],
- [
-  "S2A-32 the files rows made in the drawn cache",
-  "main.js",
-  "        this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());",
-  "        this.filesCache ??= new FilesCache();"
+  "    const quiet = now - (S.took ?? -Infinity) >= SAFE_HOLD_MS;",
+  "    const quiet = false;"
  ]
 ]

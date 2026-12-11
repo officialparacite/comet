@@ -125,7 +125,8 @@ const drawn = w => { w.draw(); return w.tree().all.map(n => [S.idOf(n), n]).filt
   .map(([id, n]) => /^insp-/.test(id) ? id : `${id}=${text(n)}@${opv(n, "top") ?? ""}`).join("\n"); };
 // What renders read of the drawn picture, as data: the layout's rows (their own fields) and rowOf, the flow, the chips.
 const drawnData = m => JSON.stringify([m.pic?.seq, (m.L?.rows ?? []).map(r => Object.entries(r).filter(([k, v]) => typeof v !== "function" && k !== "cut")),
-  [...(m.L?.rowOf ?? [])], (m.flow?.cables ?? []).map(c => [c.id, c.color]), (m.flow?.ripples ?? []).map(r => [r.key, r.start]), m.counts(), m.filters.last?.procs ? [...m.filters.last.procs] : null]);
+  [...(m.L?.rowOf ?? [])], (m.flow?.cables ?? []).map(c => [c.id, c.color]), (m.flow?.ripples ?? []).map(r => [r.key, r.start]), m.counts(), m.filters.last ? Object.fromEntries(VIS0.map(k => [k, m.filters.last[k] instanceof Set ? [...m.filters.last[k]].sort() : m.filters.last[k] ?? null])) : null]);
+const VIS0 = ["procs", "dim", "lit", "found", "folded", "held", "gray", "matches", "most", "decaying"];
 const busyPic = (seq, t, extra = []) => ({ seq, at: t, space: { id: RIFT, name: "rift", folder: DIR }, alerts: [],
   procs: running({ p1: [["src/main.rs", "write", t - 5]], p2: [[`target/debug/deps/lib${seq}.rlib`, "write", t - 2]] }),
   files: [touch("src/main.rs", t - 5, "write"), touch("src/lib.rs", t - 900), ...Array.from({ length: 45 }, (_, i) => touch(`target/debug/deps/lib${String(i).padStart(3, "0")}.rlib`, t - 50 - i, "write", "p2")), ...extra],
@@ -142,7 +143,9 @@ if (on(2)) {
   await w.frame(); await w.frame(120); await w.frame(300);
   assert(m.pic?.seq === 1, "(the first picture taken; the pace's wait over, the next ask out)");
   const before = drawn(w), data0 = drawnData(m), n0 = seen.length, K0 = K.length;
-  core.push(busyPic(2, at(), [touch("src/new.rs", at(), "new")]));
+  const p2 = busyPic(2, at(), [touch("src/new.rs", at(), "new", "p3")]);
+  p2.procs = [...p2.procs, { id: "p3", name: "rustc", pid: 13, running: true, started: 1, places: [["src/new.rs", "new", at()]] }];
+  core.push(p2);
   await w.frame();
   assert(m.stage && seen.length === n0 && m.pic.seq === 1, "the answer read, no stage yet in its turn");
   const order = [], renders = [], datas = [];
@@ -252,6 +255,17 @@ if (on(3)) {
   const bigOut = await both(big);
   same(bigOut, "a big first picture, then live ones");
   assert.equal(bigOut.halves, 1, `its cold layout made over two turns, once (${bigOut.halves})`);
+  // (A folder whose entries the two halves share (busy only as a whole), old rows folding back to 3 levels: the first
+  // half's rows leave no fold-back memory behind.)
+  const across = async (w, look) => {
+    const at = wall, t = at(), fill = n => Array.from({ length: n }, (_, i) => touch(`target/f${String(i).padStart(4, "0")}.o`, t - 900 - i, "write", "p2"));
+    const docs = Array.from({ length: 70 }, (_, i) => touch(`docs/d${String(i).padStart(2, "0")}.md`, t - 50 - i, "read", "p1"));
+    w.core.push({ ...busyPic(1, t), files: [...fill(600), ...docs, ...fill(1300).slice(600)] }); await look();
+    await w.frame(300); w.core.push({ ...busyPic(2, at()), files: [...fill(600), ...docs, ...fill(1300).slice(600), touch("src/new.rs", at(), "new")] }); await look();
+  };
+  const acrossOut = await both(across, { shared: { "comet.foldto": 3 } });
+  same(acrossOut, "a big first picture with a folder across its halves, old rows folding back to 3 levels");
+  assert.equal(acrossOut.halves, 1, "(its cold layout over two turns)");
   // (The engine's scene: E8's fixture, its pictures 3-5 s apart; and the replay's when COMET_S2A_REPLAY names its lines.)
   const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
   const real = list => async (w, look) => { let t = list[0].at; for (const p of list) { await w.frame(Math.max(0, p.at - t)); t = p.at; w.core.push({ ...JSON.parse(JSON.stringify(p)), comet: 1, kind: "picture" }); await look(); } };
@@ -359,8 +373,12 @@ if (on(6)) {
   for (let i = 0; i < 16 && !(m.safe?.step >= 1); i++) { core.push(busyPic(++seq, at())); await w.frame(100); }
   assert(m.safe?.step === 1 && m.safe.runs.every(x => x < 30) && m.safeShare() > 0.5, `the share of the last 2 s over 50%, every stage under 30 ms: step 1 (step ${m.safe?.step}, share ${m.safeShare?.().toFixed(2)})`);
   // (Its share judged again only once a whole window has passed at step 1: no step 2 at the next picture.)
-  core.push(busyPic(++seq, at())); await w.frame(); await w.frame(100);
-  assert.equal(m.safe.step, 1, "the share judged at step 1 once a whole window has passed there, not at once");
+  const K = takes(w), k0 = K.length;
+  core.push(busyPic(++seq, at())); await w.frame(); await w.frame(600);
+  assert(K.length > k0 && m.safe.step === 1, `the share judged at step 1 once a whole window has passed there, not at the next picture (${K.length - k0} taken, step ${m.safe.step})`);
+  // (Then nothing comes: the turns before leave the window, and the clock's timer steps back after 2 s, then off.)
+  await w.frame(2100); await w.frame(2100); await w.frame(2100);
+  assert(m.safe.step === 0 && m.safeShare() === 0, `a quiet spell after a busy one: the share 0, the safety limit off (step ${m.safe.step}, share ${m.safeShare().toFixed(2)})`);
   work.undo();
   if (w.h.errors.length) throw w.h.errors[0];
   pass("the safety limit's clock: more than half of the last 2 s spent on pictures (150 ms of stages each 250 ms) steps in even when no stage is over 30 ms, judged at step 1 only once a whole window has passed there");
@@ -378,14 +396,14 @@ if (on(7)) {
   // (A picture while the owner scrolls: held, taken once the scroll settles (150 ms after its last wheel step).)
   wheel();
   core.push(busyPic(++seq, at(), srcMany(at(), 40)));
-  await w.frame(); await w.frame(60);
+  await w.frame(); await w.frame(20);
   assert(m.pic.seq === 1 && m.held?.pic.seq === 2, `a picture during the scroll waits (drawn: ${m.pic.seq}, held: ${m.held?.pic.seq})`);
   wheel();
   const last = at();
   await w.frame(120);
   assert(m.pic.seq === 1, "another wheel step within 150 ms: still waiting");
-  await w.frame(100); await w.frame(250);
-  assert(m.pic.seq === 2 && K.at(-1).at - last >= 150 && K.at(-1).at - last <= 250, `taken once the scroll settled (${K.at(-1).at - last} ms after the last wheel step)`);
+  for (let i = 0; i < 40 && m.pic.seq !== 2; i++) await w.frame(10);
+  assert(m.pic.seq === 2 && K.at(-1).at - last >= 150 && K.at(-1).at - last <= 200, `taken once the scroll settled (${K.at(-1).at - last} ms after the last wheel step)`);
   // (A search pass going on waits during a scroll too, then goes on.)
   const rl = m.relayout, calls = [];
   m.relayout = function (V) { calls.push(at()); return rl.call(this, V); };

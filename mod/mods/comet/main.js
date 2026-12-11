@@ -995,13 +995,16 @@ export class Monitor {
     if (!safetyOf(shared(SAFETY))) { if (S.step) this.safeStep(0, cx); S.runs = []; S.fits = null; return; }
     S.runs.push(ms);
     if (S.runs.length > SAFE_RUNS) S.runs.shift();
+    S.took = Date.now();
     this.safeLook(cx);
   }
   safeLook(cx) {
     const S = this.safeOf(), now = Date.now(), share = this.safeShare(now);
     const slow = S.runs.length >= SAFE_RUNS && S.runs.every(x => x > SAFE_STAGE_MS);
     const busy = share > SAFE_SHARE && (S.step === 0 || now - S.since >= SAFE_WINDOW_MS);
-    const fits = S.runs.every(x => x < SAFE_STAGE_MS * SAFE_BACK) && share < SAFE_SHARE * SAFE_BACK;
+    // (No picture for SAFE_HOLD_MS: the last ones' stages no longer say how the work goes, the share does.)
+    const quiet = now - (S.took ?? -Infinity) >= SAFE_HOLD_MS;
+    const fits = (quiet || S.runs.every(x => x < SAFE_STAGE_MS * SAFE_BACK)) && share < SAFE_SHARE * SAFE_BACK;
     if (!fits) S.fits = null; else S.fits ??= now;
     if ((slow || busy) && S.step < 2) this.safeStep(S.step + 1, cx);
     else if (fits && S.step > 0 && now - S.fits >= SAFE_HOLD_MS && now - S.since >= SAFE_HOLD_MS) this.safeStep(S.step - 1, cx);
