@@ -44,6 +44,18 @@ export const DEAD_SAID = {
 };
 // (H1) S seconds said short: 15 s, 1 min, 2.5 min.
 const seconds = S => S < 60 ? `${Math.round(S * 10) / 10} s` : `${Math.round(S / 6) / 10} min`;
+// ((R2F-e) The whole-space button on the tree, as T2 lays it out (tree.js: V.gray, comet.dead "gray"): every file and
+// folder comet-core lists in the space's folder is a row, touched or not; off, a row shows only for its Row life after
+// its last touch (shared comet.rowlife: L.rowlife). LIFE: Row life's seconds.)
+export const WHOLE_TREE_SAID = {
+  gray: "Whole space: every file and folder in the space's folder is in the tree, touched or not",
+  go: life => `Touched only: a row shows for ${seconds(life)} (Row life) after its last touch`,
+};
+export function wholeTreeWords(whole, space, life) {
+  return whole
+    ? { text: `Whole space: every file and folder in ${space}'s folder is in the tree, touched or not \u00b7 again: only touched rows, each for ${seconds(life)} (Row life) after its last touch`, click: "touched only" }
+    : { text: `Touched only: a row shows for ${seconds(life)} (Row life) after its last touch \u00b7 again: every file and folder in ${space}'s folder, touched or not`, click: "whole space" };
+}
 
 export class Filters {
   constructor(m) {
@@ -232,9 +244,13 @@ export class Filters {
     if (to === this.dead()) return;
     setShared(DEAD, to);
     this.m.deadKey = JSON.stringify(shared(DEAD) ?? null);
-    this.changed(DEAD_SAID[to], cx);
+    this.changed(this.m.L?.mode === "tree" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx);
     this.m.lookPart?.set_props?.({ key: this.m.pk });
   }
+  // ((R2F-e) The tree's words for the whole-space button: its hint (WHOLE_TREE_SAID, wholeTreeWords) and a click's.)
+  treeLife() { const s = Number(this.m.L?.rowlife); return Number.isFinite(s) && s > 0 ? s : 10; }
+  wholeTreeSaid(to) { return to === "gray" ? WHOLE_TREE_SAID.gray : WHOLE_TREE_SAID.go(this.treeLife()); }
+  wholeTreeHint(space) { return wholeTreeWords(this.whole, space, this.treeLife()); }
   // ---- { }: fewer or more comets (1 up to MAX_COUNT, then all).
   // The comets drawn now (not the dim ones where they came from).
   shownCount() { return (this.m.L?.circles ?? []).filter(c => !c.dim).length; }
@@ -349,9 +365,7 @@ export class Filters {
       }
       // ((GR1) Dead boxes, go or gray: every space's, as Settings › Map and the Look menu set it; no key.)
       // ((CUR) On the tree map, rows.)
-      case "whole": if (this.m.L?.mode === "tree") return this.whole
-        ? { text: `Dead boxes: gray \u00b7 the whole space laid out: a row with ticks left in its color, a dead or untouched one gray \u00b7 again: dead rows go`, click: "dead boxes go" }
-        : { text: `Dead boxes: go \u00b7 a row lives on ticks, fed by each touch, and goes when they run out (the slider sets the clock), the rows under it closing up \u00b7 again: the whole space, dead rows gray`, click: "dead boxes gray" };
+      case "whole": if (this.m.L?.mode === "tree") return this.wholeTreeHint(space);
         return this.whole
         ? { text: `Dead boxes: gray \u00b7 the whole space in its places: a box with ticks left in its color, a dead or untouched one gray \u00b7 again: dead boxes go`, click: "dead boxes go" }
         : { text: `Dead boxes: go \u00b7 a box lives on ticks, fed by each touch, and goes when they run out (the slider sets the clock) \u00b7 again: the whole space, dead boxes gray`, click: "dead boxes gray" };

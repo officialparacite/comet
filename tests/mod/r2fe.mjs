@@ -153,3 +153,30 @@ if (on()) {
   pass("(item 3) the crosshair on the tree is round 2's follow: lit while the list follows the newest ripple, a click makes it wait (the list stays for a ripple out of view, the ↓ shows) and again follows (to the row it waited with), a hand scroll darkens it and the ↓ lights it; round 2's words on the hint line, not the free map's");
 }
 
+// ---- 4. The whole-space button on the tree says what it does there (T2's whole space: every file and folder comet-core
+// ---- lists in the space's folder is a row, touched or not), not the boxes' Dead boxes, ticks and slider. ------------
+if (on()) {
+  const w = await tw({ pics: [FAM], claim: false, whole: false }), m = w.monitor(), RL = m.L.rowlife;
+  await w.frame();
+  const own = FAM.files.map(f => f.path);
+  assert(!m.L.rowOf.has("src/d.rs"), "touched only: the untouched src/d.rs has no row");
+  await hoverPart(w, "top-whole");
+  const off = hintNow(w);
+  assert(!/Dead|tick|slider|box/i.test(off), `no boxes' words (${off})`);
+  assert(off.includes(`${RL} s (Row life) after its last touch`) && off.includes("every file and folder in rift's folder") && off.includes("whole space"), off);
+  await hoverPart(w, "top-whole", false);
+  await w.click("top-whole");
+  assert.equal(w.h.shared.get("comet.dead"), "gray", "(its shared value, as before)");
+  assert(own.every(p => m.L.rowOf.has(p)), `every file and folder of the space a row (${own.filter(p => !m.L.rowOf.has(p))})`);
+  assert(!m.L.rowOf.has("$TMPDIR/rustdoctest"), "an outside file past its life: none (only the space's folder)");
+  assert(hintNow(w).startsWith("Whole space: every file and folder in the space's folder is in the tree"), `a click's words (${hintNow(w)})`);
+  await S.advance(3000);
+  await hoverPart(w, "top-whole");
+  const wh = hintNow(w);
+  assert(!/Dead|tick|slider|box/i.test(wh) && wh.includes("touched or not") && wh.includes("touched only"), wh);
+  await hoverPart(w, "top-whole", false);
+  await w.click("top-whole");
+  assert(!m.L.rowOf.has("src/d.rs") && hintNow(w).startsWith("Touched only:"), `back: touched only (${hintNow(w)})`);
+  noErrors(w);
+  pass("(item 4) the whole-space button on the tree: its words say what it does there (every file and folder in the space's folder a row, touched or not; again, touched rows only for their Row life), each click said so, never Dead boxes, ticks or the slider; what it shows checked against the words");
+}
