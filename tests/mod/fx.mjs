@@ -3,7 +3,6 @@
 // modules: no Herdr, no stub needed (they import look.js only).
 //   node tests/mod/fx.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-fx.json)
 import assert from "node:assert/strict";
-import { obsolete } from "./harness.mjs";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -348,35 +347,4 @@ const EXIT = { x: 120, y: 180 };
   assert.deepEqual([f0.x, f0.y, f1.x, f1.y], [500, 100, 520, 400], "a flight from one row's input to the other's");
   assert(fm.x < 500 - 40, `bulging left of the rows (${fm.x})`);
   pass("trips: outsiders none, gone processes dropped; a speed change goes on from where it is; flights from input to input bulge left");
-}
-
-// ---- the fixtures' answers (mac-scene: kiro, cargo, rustc ×N, git's temp repos in $TMPDIR, a sensitive read) ----
-if (obsolete("fx.mjs: the fixtures' answers through FX's Travel (the travel is gone in round 2: F2's comets hit the root, no flights between folders; travel.js stays as a file for settings.js until B2; E8's exact places changed the scene's counts)")) {
-  const answers = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
-  const tr = new Travel();
-  const told = [];
-  let bursts = 0, places = 0;
-  for (const a of answers) {
-    for (const p of a.procs) if (!p.outside && (p.places?.length ?? 0)) { places += p.places.length; if (B.isBurst(p.places, p.skipped)) bursts++; }
-    tr.take(a, a.at);
-    for (const q of tr.trips.values()) assert(q.queue.length <= T.QUEUE_MAX, "never over 50 queued");
-    const before = [...tr.trips.values()].map(q => q.queue.length).join();
-    tr.take(a, a.at);
-    assert.equal([...tr.trips.values()].map(q => q.queue.length).join(), before, "a picture taken twice adds nothing");
-    told.push(...run(tr, a.at, a.at + 400, 16));
-  }
-  const alert = told.find(x => x.how === "alert");
-  assert(alert && alert.path.endsWith("/.ssh/id_ed25519") && alert.id.endsWith("/cat"), "the cat's read of the key told at once");
-  assert.equal(alert.at, answers[1].at, "as its picture is taken");
-  const rustc = told.filter(x => x.burst && x.id.endsWith("/cargo/rustc"));
-  assert(rustc.length >= 1 && rustc[0].burst.skipped === 529, `rustc's 21 places and 529 skipped: one burst (${rustc.map(x => x.burst.skipped)})`);
-  assert(told.some(x => x.burst && x.burst.places.some(p => p.path.startsWith("$TMPDIR/rift-pins-"))), "git's temp repos: a burst");
-  const cargo = told.filter(x => x.id.endsWith("/bash/cargo") && !x.burst);
-  assert(cargo.length >= 3 && cargo.every(x => x.path === "target" && x.how === "fly"), `cargo's places travel (${cargo.length})`);
-  const end = answers[answers.length - 1].at + 10000;
-  run(tr, answers[answers.length - 1].at + 400, end, 50);
-  assert([...tr.trips.values()].every(q => q.queue.length === 0), "every place reached in the end");
-  assert([...tr.trips.keys()].every(id => tr.behind(id, end) === 0 && tr.mark(id, end) === null));
-  assert(!tr.moving(end) && tr.due(end) === null, "nothing moves: no timer");
-  pass(`fixtures: mac-scene's ${places} places (${bursts} bursts) queued once, the alert at once, rustc and git bursts, cargo travels, all reached`);
 }

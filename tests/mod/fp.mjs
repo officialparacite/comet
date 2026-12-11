@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS, obsolete2b, obsolete, showRow } from "./harness.mjs";
+import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS, showRow } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -62,68 +62,6 @@ const rowClick = async (w, key) => {
 // (A row as a fresh layout's: every field but its cut name.)
 const plain = r => { const { cut: _c, ...o } = r; return o; };
 
-// ---- 1. group rows that open (tree.js): a group row opens to its folders, laid under it as ordinary folder rows ------
-if (on() && obsolete("fp.mjs: section 1, group rows that open under round 1's nesting (nest 1 closes the rift-many folders); B2 moves what still holds: a group row opens to its folders by a click (checklist 14)")) {
-  const shut = replay(), g0 = groupRow(shut);
-  assert(g0 && g0.group === 18 && g0.kind === "dir" && g0.path === null, `(the scene's group row: ${GROUP} \u00d7${g0?.group})`);
-  assert(g0.canOpen === true && g0.open === false && g0.folded === 20, `a group row can open, closed at first, its +N what's inside (${g0.canOpen}, ${g0.open}, +${g0.folded})`);
-  const off = replay({ group: false }), mine = off.rows.filter(r => r.parent === "$TMPDIR" && r.name.startsWith("rift-many-"));
-  assert.equal(mine.length, 18, "(group off: its 18 folders)");
-  const L = replay({ open: { [g0.key]: true } }), g = L.row.get(g0.key), i = L.rows.indexOf(g);
-  assert(g && g.open === true && g.canOpen === true && g.group === 18 && g.folded === 0 && g.members.length === 0,
-    `open: its count kept, no +N, no paths of its own (open ${g?.open}, \u00d7${g?.group}, +${g?.folded}, ${g?.members.length} paths)`);
-  // (Its folders right under it, one step in, each an ordinary folder row: as the group-off layout's row of that folder,
-  // one step deeper, hanging from the group row.)
-  const kids = L.rows.filter(r => r.parent === g.key);
-  assert.deepEqual(kids.map(r => r.key).sort(), mine.map(r => r.key).sort(), "its folders listed under it, every one");
-  for (const k of kids) {
-    const o = off.row.get(k.key);
-    assert(k.kind === "dir" && k.group === 0 && k.depth === g.depth + 1 && k.x === g.x + TR.INDENT && k.guideX === g.x + TR.GUIDE_IN,
-      `${k.key}: a folder row one step in under the group (depth ${k.depth}, x ${k.x} vs ${g.x})`);
-    for (const f of ["path", "name", "open", "canOpen", "folded", "engine", "members"]) assert.deepEqual(k[f], o[f], `${k.key}: its ${f} as an ordinary folder row's`);
-    for (const r of off.rows.filter(r => r.parent === k.key)) {
-      const q = L.row.get(r.key);
-      assert(q && q.parent === k.key && q.depth === r.depth + 1 && q.x === r.x + TR.INDENT, `${r.key}: inside ${k.name}, one step deeper too`);
-    }
-  }
-  // (The run right after the group row deeper than it is what's inside it: its folders and their rows (pointing reads it).)
-  let j = i + 1;
-  while (j < L.rows.length && L.rows[j].depth > g.depth) j++;
-  const inside = L.rows.slice(i + 1, j);
-  assert(inside.length >= kids.length && inside.every(r => r.parent === g.key || L.row.get(r.parent)?.parent === g.key), `the rows after it deeper than it: its own (${inside.length})`);
-  assert.deepEqual(inside.map(r => r.key).sort(), off.rows.filter(r => r.key.startsWith("$TMPDIR/rift-many-")).map(r => r.key).sort(), "and every row of its folders");
-  // (Every path it stood for lights its own row now (as with the group off), none the group's.)
-  for (const p of g0.members) { assert.notEqual(L.rowOf.get(p), g.key, `${p}: not on the group row`); assert.equal(L.rowOf.get(p), off.rowOf.get(p), `${p}: on its own row`); }
-  // (The rows above it and its siblings as they were.)
-  for (const r of shut.rows) if (r.key !== g.key && !r.key.startsWith("$TMPDIR/rift-many-")) assert(L.row.get(r.key), `${r.key} still a row`);
-  // (A point on the open group lights its folders and what's in them.)
-  const T = PT.touchesOf(L, scene[scene.length - 1]), lit = PT.linked(L, scene[scene.length - 1], { kind: "row", ref: g.key }, T);
-  for (const r of inside) assert(lit.rows.has(r.key), `pointing at the open group lights ${r.key}`);
-  // (Closed again (false), as at first.)
-  const again = replay({ open: { [g0.key]: false } });
-  assert.deepEqual(again.rows.map(plain), shut.rows.map(plain), "closed: one row again, as at first");
-  // (Each folder in it opens and closes as folders do: its chevron, the nesting.)
-  const k0 = kids.find(k => k.open && k.canOpen), shutL = replay({ open: { [g0.key]: true, [k0.key]: false } }), shutK = shutL.row.get(k0.key);
-  const offK = replay({ group: false, open: { [k0.key]: false } }).row.get(k0.key);
-  assert(shutK.open === false && shutK.folded > 0 && shutK.folded === offK.folded && shutK.canOpen, `${k0.key} closed by its own chevron: +${shutK.folded} (as an ordinary folder's +${offK.folded})`);
-  assert(!shutL.rows.some(r => r.parent === k0.key), `${k0.key} closed: nothing under it`);
-  const one = replay({ nest: 1, open: { [g0.key]: true } }), oneOff = replay({ nest: 1, group: false, open: { $TMPDIR: true } });
-  for (const k of one.rows.filter(r => r.parent === g.key)) {
-    assert(k.open === false && k.folded > 0, `nest 1: ${k.key} closed as the nesting says, +${k.folded}`);
-    assert.equal(k.folded, oneOff.row.get(k.key)?.folded, `nest 1: ${k.key}'s +N as an ordinary folder's`);
-  }
-  // (Each one opens by the nesting as its folder does with the group off: by its own depth, not the row's place under the group.)
-  const two = replay({ nest: 2, open: { [g0.key]: true } }), twoOff = replay({ nest: 2, group: false });
-  for (const k of two.rows.filter(r => r.parent === g.key)) assert.deepEqual([k.open, k.folded], [twoOff.row.get(k.key)?.open, twoOff.row.get(k.key)?.folded], `nest 2: ${k.key} open and +N as an ordinary folder's`);
-  assert(two.rows.some(r => r.parent === g.key && r.open), "(nest 2: some of its folders open)");
-  const k1 = one.rows.find(r => r.parent === g.key && r.canOpen), opened1 = replay({ nest: 1, open: { [g0.key]: true, [k1.key]: true } });
-  assert(opened1.row.get(k1.key).open && opened1.rows.some(r => r.parent === k1.key), `nest 1: ${k1.key}'s chevron opens it below the nesting`);
-  // (Whole space (gray) too.)
-  const grayShut = replay({ whole: true }), gg = groupRow(grayShut);
-  if (gg) { const grayOpen = replay({ whole: true, open: { [gg.key]: true } }); assert(grayOpen.row.get(gg.key).open && grayOpen.rows.filter(r => r.parent === gg.key).length === gg.group, "the whole space: open too"); }
-  pass(`group rows that open (tree.js): ${GROUP} \u00d718 can open, closed at first (+20); open, its 18 folders under it one step in as ordinary folder rows (each as the group-off layout's: name, chevron, +N, paths), its count kept with no +N, every path on its own row, pointing at it lights them; closed again as at first; each folder opening and closing as folders do (its chevron, the nesting)`);
-}
-
 // ---- 2. the monitor: a click on a group row opens it (its folders drawn under it, its chevron down, its words), kept
 // ---- with the space's open folders; a second click closes it; the hold the pointer keeps lets it change -----------------
 const kidsOf = n => n?.kidsResolved ?? n?.kids ?? [];
@@ -162,93 +100,6 @@ if (on()) {
   assert(!kids.some(r => w.byId(r.id)), "and not drawn");
   noErrors(w);
   pass(`the monitor: a click on ${GROUP} opens it (written under its key in comet.tree.open.<space>), its folders laid out and drawn under it, its chevron down, its words "close it"; a folder in it opens by its own click; a second click closes the group, its folders gone`);
-}
-
-// ---- 3. TP's patch with a group open: the next pictures patched, equal to a fresh layout field by field (tp.mjs's rule);
-// ---- folders joining and leaving an open group; an open or close laid out afresh -----------------------------------------
-if (obsolete("fp.mjs: section 7, folders joining and leaving an open group under TP's patch (L's fields equal a fresh layout's: TP's patch, replaced by T2's index)")) {
-const strip = L => L.rows.map(plain);
-const fields = L => { const { next: _n, relight: _r, where: _w, circles: _c, comets: _m, rows: _rs, order, row, rowOf, byPath, ...f } = L;
-  return { ...f, order: order === L.rows, row: [...row].map(([k, r]) => [k, r.id]).sort(), rowOf: [...rowOf].sort(), byPath: [...byPath].map(([k, r]) => [k, r.id]).sort() }; };
-const walkEl = n => { n = n?.node ?? n; if (!n || typeof n !== "object") return n; return [n.kind, n.ops, kidsOf(n).map(walkEl)]; };
-const drawnOf = L => JSON.stringify(walkEl(TD.treeContent(L, { view: AT_100 })));
-function same(Lw, Lc, what) {
-  assert.deepEqual(strip(Lw), strip(Lc), `${what}: the rows field by field`);
-  assert.deepEqual(Lw.rows.map(TD.rowName), Lc.rows.map(TD.rowName), `${what}: the cut names`);
-  assert.deepEqual(fields(Lw), fields(Lc), `${what}: L's fields`);
-  for (const r of Lc.rows) for (const p of [...r.members, r.path, `${r.path}/x`]) assert.equal(Lw.where(p)?.key, Lc.where(p)?.key, `${what}: where(${p})`);
-  assert.equal(drawnOf(Lw), drawnOf(Lc), `${what}: the rows and guides as drawn`);
-}
-const how = (prev, L) => !prev ? "fresh" : L.rows === prev.rows ? "kept" : L.rows.some(r => prev.row.get(r.key) === r) ? "patched" : "fresh";
-// (STEPS [pic, now, more] through one warm chain and cold layouts, compared; the surviving rows the same objects.)
-function chain(steps, o, what) {
-  const Hw = new Health(), Hc = new Health(), seen = { kept: 0, patched: 0, fresh: 0 };
-  let warm = null;
-  for (const [p, now, more = {}] of steps) {
-    const oo = V => ({ now, nest: 3, group: true, tries: tries(null), ...o, ...more, visible: V });
-    const pw = copy(p), pc = copy(p), prev = warm, prevRows = prev ? new Map(prev.rows.map(r => [r.key, r])) : null;
-    const Lw = treeLayout(pw, { ...oo(visibleSet(pw, { now, whole: o.whole, health: Hw })), before: warm });
-    const Lc = treeLayout(pc, oo(visibleSet(pc, { now, whole: o.whole, health: Hc })));
-    const h = how(prev ? { rows: prev.rows, row: prevRows } : null, Lw);
-    seen[h]++;
-    same(Lw, Lc, `${what} at ${now} (${h})`);
-    if (prev && h !== "fresh") for (const r of Lw.rows) { const was = prevRows.get(r.key); if (was) assert.equal(r, was, `${what}: ${r.key} the same object`); }
-    Lw.rows.forEach(TD.rowName);
-    warm = Lw;
-  }
-  return seen;
-}
-if (on()) {
-  // (A host for the rows' drawing, as when this section runs alone.)
-  S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: [] });
-  // (The scene with its rift-many group open, then 1 s to 10 min on: the group's folders' ticks running out.)
-  const end = scene[scene.length - 1], steps = [...scene.map(p => [p, p.at]), ...[1000, 2500, 10000, 30000, 120000, 600000].map(d => [end, end.at + d])];
-  const gk = groupRow(replay()).key, all = { kept: 0, patched: 0, fresh: 0 };
-  for (const whole of [false, true]) {
-    const seen = chain(steps, { whole, open: { [gk]: true, src: true } }, `the scene, ${GROUP} open, whole ${whole}`);
-    for (const k in all) all[k] += seen[k];
-  }
-  assert(all.patched >= 4, `some pictures patched with the group open (${JSON.stringify(all)})`);
-  // (A big space with numbered folders in $TMPDIR, their group open: a folder joining it each picture, an older one
-  // leaving, new files in its folders and elsewhere: every picture patched.)
-  const AT = 1796731748707, G = "$TMPDIR\u2063run-#";
-  const base = big({ at: AT, folders: 12, per: 6, top: 4 });
-  for (let i = 0; i < 5; i++) base.outside.push({ path: `$TMPDIR/run-${1000 + i}/out.txt`, did: "write", last: AT - 200 * i, who: [[base.procs[1].id, 1, 0, AT - 200 * i]] });
-  const steps2 = [[base, AT]];
-  let p = copy(base);
-  for (let s = 1; s <= 8; s++) {
-    p = copy(p);
-    const t = AT + 1000 * s;
-    p.outside.push({ path: `$TMPDIR/run-${2000 + s}/out.txt`, did: "new", last: t - 3, who: [[p.procs[2].id, 1, 0, t - 3]] });
-    if (s > 2) p.outside = p.outside.filter(e => e.path !== `$TMPDIR/run-${2000 + s - 2}/out.txt`);
-    // (One joining that sorts before the others: listed under the group in its place.)
-    if (s === 4) p.outside.push({ path: "$TMPDIR/run-0100/out.txt", did: "new", last: t - 3, who: [[p.procs[2].id, 1, 0, t - 3]] });
-    // (A file new in a folder of the open group, and one elsewhere.)
-    p.outside.push({ path: `$TMPDIR/run-${1000 + (s % 5)}/log-${s}.txt`, did: "write", last: t - 2, who: [[p.procs[3].id, 1, 0, t - 2]] });
-    p.files.push({ path: `dir0${s % 4}/n${s}.rs`, did: "write", last: t - 1, who: [[p.procs[s % p.procs.length].id, 1, 0, t - 1]] });
-    p.at = t; p.seq += 1;
-    steps2.push([p, t]);
-  }
-  const big2 = { kept: 0, patched: 0, fresh: 0 };
-  for (const whole of [false, true]) for (const nest of [Infinity, 2, 1]) {
-    const seen = chain(steps2, { whole, nest, open: { [G]: true } }, `a big space, run-\u2026 open, whole ${whole}, nest ${nest}`);
-    assert(seen.patched >= 7, `whole ${whole}, nest ${nest}: the changes patched with the group open (${JSON.stringify(seen)})`);
-    for (const k in big2) big2[k] += seen[k];
-  }
-  // (Its folders listed under the open group at each step: the new one in, the old one out.)
-  { const Hc = new Health(), [pl, now] = steps2[steps2.length - 1], L = treeLayout(copy(pl), { now, nest: Infinity, group: true, tries: tries(null), open: { [G]: true }, visible: visibleSet(copy(pl), { now, health: Hc }) });
-    const under = L.rows.filter(r => r.parent === G).map(r => r.key);
-    assert(under.includes("$TMPDIR/run-2008") && !under.includes("$TMPDIR/run-2005") && under.includes("$TMPDIR/run-1003") && under[0] === "$TMPDIR/run-0100", `the open group's folders at the end, by name: ${under.join(", ")}`);
-    assert.equal(L.row.get(G).group, under.length, "its count as its folders"); }
-  // (An open or a close: afresh.)
-  const lay = (pic, now, o = {}) => treeLayout(copy(pic), { now, nest: Infinity, group: true, tries: tries(null), visible: visibleSet(copy(pic), { now, health: new Health() }), ...o });
-  const B = lay(base, AT), Lo = lay(base, AT + 1000, { before: B, open: { [G]: true } });
-  assert.equal(how({ rows: B.rows, row: new Map(B.rows.map(r => [r.key, r])) }, Lo), "fresh", "the group opened: afresh");
-  same(Lo, lay(base, AT + 1000, { open: { [G]: true } }), "opened");
-  const Lc = lay(base, AT + 2000, { before: Lo, open: { [G]: false } });
-  same(Lc, lay(base, AT + 2000, { open: { [G]: false } }), "closed");
-  pass(`TP's patch with a group open: the scene's pictures and 1 s to 10 min on (${JSON.stringify(all)}) and a big space whose open group gains and loses a folder each picture (${JSON.stringify(big2)}): patched layouts equal fresh ones field by field, the surviving rows the same objects; an open or a close laid out afresh`);
-}
 }
 
 // ---- 4. ripples and sparks at their process's level once (fade("proc", by)), as cables, jumps and bursts: a faded
@@ -518,34 +369,6 @@ if (on()) {
   m.relayout = relayout;
   noErrors(w);
   pass("(MF3-18) a hold during which no layout came (a gesture over the tree puts them off): a row that ran out meanwhile, still in the layout past its end, gets its leftover bulb (its first loop) when the hold lets go, then goes");
-}
-
-// ---- 8. (muts-float P15) the Inspector dragged: two moves within one frame draw it once, the second at the frame's end --
-if (on() && obsolete2b("fp.mjs 8: the Inspector dragged, two moves within a frame drawn once (no drag in tree mode)")) {
-  const w = await treeWorld(), m = w.monitor();
-  S.call(w.root, "event", cx => m.canvas.set({ x: 0, y: 0, z: 1 }, cx, true));
-  await w.frame();
-  const P0 = m.panelAt();
-  let drawn = 0;
-  const sized = m.inspSized.bind(m);
-  m.inspSized = (...a) => { drawn++; return sized(...a); };
-  S.call(w.root, "event", cx => m.frameDown({ position: { x: P0.x + 40, y: P0.y + 10 }, click_count: 1 }, cx, "move"));
-  const d0 = drawn;
-  // (Two moves far enough apart to land on other dots, no frame between them.)
-  S.call(w.root, "event", cx => {
-    m.frameMove({ position: { x: P0.x + 40 + 90, y: P0.y + 10 + 60 }, pressed_button: "left" }, cx);
-    m.frameMove({ position: { x: P0.x + 40 + 200, y: P0.y + 10 + 130 }, pressed_button: "left" }, cx);
-  });
-  const r2 = { ...m.edge.r };
-  assert.equal(drawn - d0, 1, `two moves within a frame: drawn once (${drawn - d0})`);
-  await w.frame(40);
-  assert.equal(drawn - d0, 2, `the second drawn as that frame ends (${drawn - d0})`);
-  assert.deepEqual([m.edge?.r.x, m.edge?.r.y], [r2.x, r2.y], "at the second move's place");
-  S.call(w.root, "event", cx => m.frameUp(cx));
-  await w.frame();
-  m.inspSized = sized;
-  noErrors(w);
-  pass("(muts-float P15) the process Inspector dragged: two moves within one frame draw it once at once, the second once that frame ends, at its place");
 }
 
 // ---- 9. (the lead) the older comet-core installed again while comet is open (an engine from before E6 refuses --run):

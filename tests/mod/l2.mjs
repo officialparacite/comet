@@ -408,18 +408,15 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   pass("the list scrolls up and down only (the wheel; its layer and the dot grid glide on springs), `/` stays pinned over a shade, the owner's scroll makes follow wait with a ↓ that brings it back; followTo scrolls the least amount at most once every 0.8 s; the text size control Aa − 100% + (80% to 160%, comet.text.<form>) grows the rows; a hovered row's full name in a pill above it and on the hint line");
 }
 // ---- 9. no comet count in tree mode (the lead, Dec 11: the videos' bottom left holds the Row life control and the 🧹
-// ---- only): a count kept from boxes mode hides no comet there and stays boxes mode's
+// ---- only): a count kept (from boxes mode, which round 2 deleted) hides no comet there
 {
   const pic = { ...last, comet: 1, kind: "picture" }, key = `comet.place.${pic.space.id}`;
   const shownIn = async (map, shared = {}) => { const w = await world({ pics: [pic], map, whole: true, size: [2000, 1100], shared }); await w.frame(); await w.frame(); noErrors(w); return w; };
   const all = await shownIn("tree"), n = all.monitor().filters.last?.procs?.size ?? 0;
   const w = await shownIn("tree", { [key]: { count: 1 } }), m = w.monitor();
   assert.ok(n > 1 && m.filters.count === 1, `(a count of 1 kept; ${n} comets shown without it)`);
-  assert.equal(m.filters.last?.procs?.size, n, "tree mode: every comet shows, the count kept for boxes");
+  assert.equal(m.filters.last?.procs?.size, n, "tree mode: every comet shows, the count kept");
   assert.ok(!w.byId("count-value") && !w.byId("count-fewer") && !w.byId("count-more"), "no comet count drawn in tree mode");
-  const b = await shownIn("boxes", { [key]: { count: 1 } });
-  const nb = b.monitor().filters.last?.procs?.size ?? 0;
-  assert.ok(nb >= 1 && nb < n, `boxes mode: its count as kept (${nb} of ${n}: the one it keeps and those it came from)`);
-  pass(`no comet count in tree mode: a count kept from boxes mode (1) hides none of the ${n} comets there, nothing of it drawn; boxes mode shows ${nb}`);
+  pass(`no comet count in tree mode: a count kept (1) hides none of the ${n} comets there, nothing of it drawn`);
 }
 console.log(`l2.mjs: ${passed} sections passed`);

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, loadMod, text, obsolete } from "./harness.mjs";
+import { world, S, op, opv, loadMod, text } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -463,17 +463,6 @@ if (on(12)) {
   await wr.frame(mod.point.POINT_DWELL_MS + 20);
   const hint = text(wr.byId("hint-text"));
   assert(mr.moment?.M?.id === CARGO && mr.moment.M.live && hint.startsWith("cargo, live, "), `a live comet row: its moment out, the hint bar's words (${hint})`);
-  // The whole space (Dead boxes gray): a dead row's file below the line, never above it gray. ((M5) Obsolete in round 2:
-  // Dead boxes go/gray is replaced by fold back (T2), whose gray rows are folders with no files of their own.)
-  if (obsolete("h2.mjs section 12: Dead boxes gray's rows with their files (comet.dead, replaced by Old rows fold to)")) {
-  const wg = await histWorld({ whole: true }), mg = wg.monitor();
-  wg.core.push({ ...sceneAt(1), seq: 70, at: mg.pic.at + 250_000 });
-  await wg.frame(100);
-  await wg.frame();
-  const grayRows = mg.L.rows.filter(r => r.gray && (r.members ?? []).length);
-  assert(grayRows.length > 0 && mg.F.rows.every(r => !mg.L.row.get(r.key)?.gray) && mg.F.hist.length > 0, `gray rows on the tree (${grayRows.length}), their files below the line only`);
-  noErrors(wg);
-  }
   pass("(H2) with nothing running the live half's room is kept (the line never moves), files' too; rows dying between pictures move their files below the line; history paths in their colour, dimmed; a new picture keeps a history row pointed at (its moment out); a live comet row's hint words once its moment is out; with the whole space laid out gray, a gray row's file only below the line");
 }
 

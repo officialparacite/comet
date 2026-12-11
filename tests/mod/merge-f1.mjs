@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, picture, S, op, opv, text, paintOf, loadMod, obsolete2b, showRow, obsolete } from "./harness.mjs";
+import { world, picture, S, op, opv, text, paintOf, loadMod, showRow } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -65,18 +65,6 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   assert(listed.length > m.L.circles.length && listed.length < m.L.comets.length && m.D.procs.length === listed.length, `the process Inspector lists every shown process but the wrappers, cable or not (${m.D.procs.length} rows, ${m.L.circles.length} heads)`);
   noErrors(w);
   pass(`FF's flowTake after the tree's layout in take() and relayout(): ${seen[0].cables} cables and heads; the process Inspector lists all ${m.D.procs.length} shown processes`);
-}
-
-// ---- FT's L.w and L.h (Fit's bounds) hold both pillars and every row; Fit shows them --------------------------------
-if (obsolete2b("merge-f1.mjs 2: Fit's bounds hold both pillars and every row (no Fit in tree mode; the pillars at monitor.geo's places: l2.mjs 1, 7)")) {
-  const w = await treeWorld(), m = w.monitor(), L = m.L;
-  for (const b of [L.prism, L.pillar, ...L.rows]) assert(b.x >= 0 && b.y >= 0 && b.x + b.w <= L.w + 1e-6 && b.y + b.h <= L.h + 1e-6, `${b.id ?? "a pillar"} inside L's bounds`);
-  const cv = m.canvas;
-  await setView(w, cv.fitIn(L));
-  const v = cv.v, sx = x => (x - v.x) * v.z, sy = y => (y - v.y) * v.z;
-  assert(sx(L.prism.x) >= -1e-6 && sx(L.pillar.x + L.pillar.w) <= cv.w + 1e-6 && sy(L.prism.y) >= -1e-6 && sy(L.pillar.y + L.pillar.h) <= cv.h + 1e-6, "Fit: both pillars on screen");
-  noErrors(w);
-  pass("FT's L.w and L.h, Fit's bounds, hold the prism, the second pillar and every row; Fit shows both pillars");
 }
 
 // ---- a files Inspector row's click lands on its tree row (find knows row:<key>); one shortDigits ---------------------
@@ -186,62 +174,8 @@ if (obsolete2b("merge-f1.mjs 2: Fit's bounds hold both pillars and every row (no
   await w.pointAt({ x: (c0.x - v0.x) * v0.z, y: (c0.y - v0.y) * v0.z });
   assert(!w.byId("map-name") && w.ids(x => x.startsWith("tag:")).length === 0, "a head under the pointer: no name pill, no tags");
   await w.leaveCanvas();
-  if (obsolete2b("merge-f1.mjs 8, its last part: a dragged process Inspector kept by its edge facing the tree at every zoom, Fit holding it (nothing is dragged and nothing zooms in tree mode)")) {
-    // (A dragged process Inspector kept by its right edge, the one facing the tree, at every zoom; the files Inspector by
-    // its left, its x.)
-    await setView(w, { x: 0, y: 0, z: 1 });
-    const P0 = m.panelAt();
-    S.call(w.root, "event", cx => m.frameDown({ position: { x: P0.x + 40, y: P0.y + 10 }, click_count: 1 }, cx, "move"));
-    S.call(w.root, "event", cx => m.frameMove({ position: { x: P0.x + 40 - 60, y: P0.y + 10 + 30 }, pressed_button: "left" }, cx));
-    S.call(w.root, "event", cx => m.frameUp(cx));
-    await w.frame();
-    const right = (P, v) => v.x + (P.x + P.w) / v.z;
-    const r1 = right(m.panelAt(), m.canvas.v);
-    await setView(w, { x: 0, y: 0, z: 0.5 });
-    assert(near(right(m.panelAt(), m.canvas.v), r1, 0.02), `its right edge stays at ${r1.toFixed(2)} on the map at another zoom (${right(m.panelAt(), m.canvas.v).toFixed(2)})`);
-    const g = m.gridAt();
-    assert(near(g.g.rx, r1, 0.02), "Fit holds it by that edge (gridAt's rx)");
-  }
   noErrors(w);
-  pass("the defaults: a folder row's click anywhere on it opens or closes it, a file row's click picks it; process names in their colour; heads without name pills; a dragged Inspector kept by its edge facing the tree");
-}
-
-// ---- the tree's cost: a picture whose rows are the same keeps the rows and their places (tree.js shape, relight), its
-// lights exactly a fresh layout's; a changed shape lays out afresh --------------------------------------------------
-if (obsolete("merge-f1.mjs: section 6, the tree's cost by TP's patch: kept rows' lights as a fresh layout's (TP's patch replaced by T2's index: t2.mjs 7c; MF22-MF28 went with it)")) {
-  const { treeLayout } = mod.tree, { visibleSet, Health } = mod.view, { tries } = mod.comets;
-  const strip = L => L.rows.map(({ cut: _c, ...r }) => r);
-  for (const [whole, group] of [[false, true], [true, true], [true, false], [false, false]]) {
-    const Hw = new Health(), Hc = new Health();
-    let warm = null, kept = 0, fresh = 0, groups0 = null;
-    // (Then later, as the ticks run out: in the whole space a numbered group comes apart once fewer than 3 are alive.)
-    const end = scene[scene.length - 1], steps = [...scene.map(p => [p, p.at]), ...[1000, 2500, 30000, 120000, 600000].map(d => [end, end.at + d])];
-    for (const [p, now] of steps) {
-      const pw = JSON.parse(JSON.stringify(p)), pc = JSON.parse(JSON.stringify(p));
-      const o = V => ({ now, nest: 3, visible: V, group, tries: tries(null), open: { src: true } });
-      const Lw = treeLayout(pw, { ...o(visibleSet(pw, { now, whole, health: Hw })), before: warm });
-      const Lc = treeLayout(pc, o(visibleSet(pc, { now, whole, health: Hc })));
-      if (warm && Lw.rows === warm.rows) kept++; else fresh++;
-      groups0 = Math.max(groups0 ?? 0, Lw.rows.filter(r => r.group).length);
-      assert.deepEqual(strip(Lw), strip(Lc), `whole ${whole}, group ${group}, at ${now}: the kept rows' lights as a fresh layout's`);
-      assert(Lw.prism.y === Lc.prism.y && Lw.w === Lc.w && Lw.h === Lc.h && Lw.seq === pw.seq && Lw.now === now && Lw.circles.length === 0, "its pillars, bounds and own fields this picture's");
-      warm = Lw;
-    }
-    assert(kept >= 1 && fresh >= 1, `rows kept at some pictures (${kept}), laid out afresh at others (${fresh})`);
-    if (whole && group) assert(warm.rows.filter(r => r.group).length < groups0, `the whole space's groups come apart as their folders die (${groups0} to ${warm.rows.filter(r => r.group).length})`);
-  }
-  // (A changed shape: a chevron's answer lays out afresh.)
-  const p = lastPic(), V = visibleSet(p, { now: p.at, whole: false }), L1 = treeLayout(p, { now: p.at, nest: 3, visible: V, tries: tries(null) });
-  const L2 = treeLayout(p, { now: p.at, nest: 3, visible: V, tries: tries(null), open: { src: false }, before: L1 });
-  assert(L2.rows !== L1.rows && !L2.row.has("src/main.rs") && L1.row.has("src/main.rs"), "a folder closed: laid out afresh");
-  // (An engine's fold counted anew: its +N laid out afresh.)
-  const q = lastPic(), f = [...q.files, ...q.outside].find(e => e.folded && Number.isFinite(e.count) && L1.row.get(e.path)?.engine);
-  assert(f, "an engine's fold with a count");
-  const was = L1.row.get(f.path).folded;
-  f.count += 7;
-  const L3 = treeLayout(q, { now: q.at, nest: 3, visible: visibleSet(q, { now: q.at, whole: false }), tries: tries(null), before: L1 });
-  assert(L3.rows !== L1.rows && L3.row.get(f.path).folded === was + 7, `its count changed: +${was} to +${L3.row.get(f.path).folded}, laid out afresh`);
-  pass("the tree's cost: a picture with the same rows keeps them and their places, its lights exactly a fresh layout's (the scene's pictures and 1 s to 10 min on, whole or touched, grouped or not); a changed shape laid out afresh");
+  pass("the defaults: a folder row's click anywhere on it opens or closes it, a file row's click picks it; process names in their colour; heads without name pills");
 }
 
 // ---- every pixel spring settles at half a pixel (the lead, from the PC's real-app motion probe: with Herdr's default
@@ -262,15 +196,13 @@ if (obsolete("merge-f1.mjs: section 6, the tree's cost by TP's patch: kept rows'
   await tw.frame();
   assert(before.includes("row:") && ids(tw) === before, "the rows' ids and their layers' the same after a relayout");
   noErrors(tw);
-  const bw = await world({ pics: [picture("scene-busiest")] });
-  await bw.frame(); await bw.frame(700);
-  const all = [...inTree, ...springsIn(bw)];
+  // ((B2-X) The boxes' meters and circles went with boxes mode: the tree's springs alone.)
+  const all = [...inTree];
   const seen = new Set(all.map(s => s.id.startsWith("row:") ? `row ${s.prop}` : s.id.startsWith("meter:row:") ? `tree meter ${s.prop}` : s.id.startsWith("meter:") ? `meter ${s.prop}` : `other ${s.prop}`));
-  for (const k of ["row top", "tree meter width", "tree meter top", "meter width", "other left", "other top"]) assert(seen.has(k), `drawn with springs: ${k} (${[...seen].join(", ")})`);
+  for (const k of ["row top", "tree meter width", "tree meter top"]) assert(seen.has(k), `drawn with springs: ${k} (${[...seen].join(", ")})`);
   const off = all.filter(s => s.p?.epsilon !== 0.5);
   assert.deepEqual(off.map(s => `${s.id} ${s.prop}`), [], "every pixel spring carries epsilon 0.5");
   assert(mod.draw.PX_EPSILON === 0.5 && mod.draw.METER_SPRING.epsilon === 0.5 && mod.draw.CIRCLE_SPRING.epsilon === 0.5, "the springs' own constants");
-  noErrors(bw);
   pass(`every pixel spring (${all.length} drawn: ${[...seen].join(", ")}) carries epsilon 0.5; the rows' ids stable across renders`);
 }
 

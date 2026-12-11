@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, text, opv, loadMod, riftSpace, MOD, obsolete2b } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, MOD } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -22,7 +22,6 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const mod = await loadMod(), LK = mod.look, RIFT = riftSpace().id;
 const src = f => readFileSync(join(MOD, f), "utf8");
 const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
-const boxesWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "boxes", whole: false, pin: false, ...o }); await w.frame(); return w; };
 const hintNow = w => text(w.byId("comet-hint"));
 // Everything drawn under N (itself too).
 const under = n => { const out = []; const walk = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) walk(k); }; walk(n); return out; };
@@ -89,7 +88,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert(w.h.shared.get("comet.see.nodes") === 0.4 && w.h.shared.get("comet.see.panels") === 0.3 && w.h.shared.get("comet.see.tint") !== false, "Space: rows 40%, panels 30%, Tint on");
   assert(w.core.calls.some(c => c.join(" ") === "settings grid-motion on"), "Space: moving dots (comet-core's setting)");
   assert(lit("look-preset:Space"), "Space lit");
-  assert.deepEqual([w.h.shared.get("comet.map"), w.h.shared.get("comet.travel"), w.h.shared.get("comet.slide")], ["tree", 4, false], "Map, Travel speed and Slide the view as they were");
+  assert.deepEqual([w.h.shared.get("comet.map"), w.h.shared.get("comet.travel"), w.h.shared.get("comet.slide")], [undefined, 4, false], "Map (never written), Travel speed and Slide the view as they were");
   await w.click("look-row:see-tint");
   assert(w.h.shared.get("comet.see.tint") === false && lit("look-preset-custom"), "presets carry Tint: off, custom");
   await w.click("look-preset:Space");
@@ -97,24 +96,13 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   await w.click("look-preset:Default");
   await w.frame(); await w.frame(16);
   assert(w.h.shared.get("comet.see.nodes") === 0 && w.h.shared.get("comet.see.panels") === 0 && w.h.shared.get("comet.see.tint") !== false && lit("look-preset:Default"), "Default: solid, Tint on, lit");
-  assert.deepEqual([w.h.shared.get("comet.map"), w.h.shared.get("comet.travel"), w.h.shared.get("comet.slide")], ["tree", 4, false], "Default: Map, Travel speed and Slide the view as they were");
+  assert.deepEqual([w.h.shared.get("comet.map"), w.h.shared.get("comet.travel"), w.h.shared.get("comet.slide")], [undefined, 4, false], "Default: Map (never written), Travel speed and Slide the view as they were");
   // (A preset's name the tree doesn't offer, sent as a click would: nothing.)
   k = writes();
   S.call(w.root, "event", cx => m.lookDo("presets", "Classic", cx));
   await w.frame();
   assert.deepEqual(w.h.sharedWrites.slice(k).filter(x => /^comet\.(try|see|ticks|fade|dead|bursts)/.test(x[0])), [], "Classic isn't a tree-mode preset");
   noErrors(w);
-  // Boxes mode: its own menu (LM1's, with Map), Trail width thin | thick | tapered, every shipped preset, no Bursts.
-  const wb = await boxesWorld({ claim: true });
-  await wb.click("top-look");
-  const bids = wb.ids(x => x.startsWith("look-row:")).map(x => x.slice(9));
-  assert.deepEqual(bids, mod.main.LOOK.map(x => x.id), `boxes mode: its own items (${bids})`);
-  assert(text(wb.byId("look-row:width")).startsWith("Trail width") && !bids.includes("bursts") && bids.includes("trail-style") && bids.includes("arcs"), "boxes: Trail width, Trail style, the Try switches; no Bursts");
-  assert.deepEqual(wb.ids(x => x.startsWith("look-opt:width:")).map(x => x.split(":")[2]), ["thin", "thick", "tapered"], "boxes: tapered too");
-  assert.deepEqual(wb.ids(x => x.startsWith("look-preset:")), ["look-preset:Default", "look-preset:Classic", "look-preset:Calm", "look-preset:Space"], "boxes: every shipped preset");
-  await wb.click("look-preset:Classic");
-  assert.equal(wb.h.shared.get("comet.map"), "boxes", "a preset never changes Map");
-  noErrors(wb);
   pass("the Look menu in tree mode: Map, Dead boxes, Group numbered folders, Cable width (thin | thick, tapered read thin), Glow, Moving dots, Rows and Panels see-through, Tint, Bursts (fan | split, comet.bursts), Presets (Default, Space); each click one write shown at once; presets carry Tint and leave Map, Travel speed and Slide the view alone; boxes mode keeps its own menu and all four presets");
 }
 
@@ -161,15 +149,6 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert(!W.sid("settings-ticks-start-more") && !W.sid("settings-row-dead"), "no ticks or Dead boxes rows in tree mode");
   await S.closeCopy(W.win);
   noErrors(w);
-  // Boxes mode: Watch, Map, Ticks and Try, Map's own rows.
-  const wb = await boxesWorld({ claim: true });
-  const B = await settingsWin(wb);
-  assert.deepEqual(B.ids(/^settings-section-/), ["settings-section-watch", "settings-section-map", "settings-section-ticks", "settings-section-try"], "boxes: its four sections");
-  await B.click("settings-section-map");
-  const br = B.rows();
-  assert(["trail", "trail-style", "trail-fade", "box-life", "places"].every(x => br.includes(x)) && !["bursts", "travel", "own", "width", "glow"].some(x => br.includes(x)), `boxes: its own rows (${br})`);
-  await S.closeCopy(B.win);
-  noErrors(wb);
   pass(`Settings › Map in tree mode: Watch and Map only; ${TREE_MAP.length} rows in the owner's order (the Look menu's, then the ticks, Programs' own files fold | show, Slide the view, Which comets win, Travel speed Auto first, Trail fade for the travelling comet); every either/or one choice row; each click one write, shown at once; boxes mode keeps its four sections`);
 }
 
@@ -188,7 +167,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert(w.h.shared.get("comet.see.nodes") === 0.4 && w.h.shared.get("comet.see.panels") === 0.3 && w.h.shared.get("comet.see.tint") !== false, "Space: rows 40%, panels 30%, Tint on");
   assert(w.core.calls.some(c => c.join(" ") === "settings grid-motion on") && W.lit().join() === "settings-preset-space", "moving dots; Space lit");
   assert(text(W.sid("settings-presets")).includes("Space: moving dots, rows 40% and panels 30% see-through, Tint on"), text(W.sid("settings-presets")));
-  assert.deepEqual([w.h.shared.get("comet.map"), w.h.shared.get("comet.travel"), w.h.shared.get("comet.slide")], ["tree", 8, false], "Map, Travel speed and Slide the view as they were");
+  assert.deepEqual([w.h.shared.get("comet.map"), w.h.shared.get("comet.travel"), w.h.shared.get("comet.slide")], [undefined, 8, false], "Map (never written), Travel speed and Slide the view as they were");
   await W.click("settings-row-see-tint");
   assert.deepEqual([w.h.shared.get("comet.see.tint"), W.lit()], [false, ["settings-preset-custom"]], "Tint off: custom (presets carry Tint)");
   await W.click("settings-preset-space");
@@ -203,12 +182,11 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   await W.click("settings-preset-default");
   const t = w.h.shared.get("comet.try") ?? {};
   assert(w.h.shared.get("comet.bursts") === "fan" && t.group !== false && t.arcs !== false && w.h.shared.get("comet.see.nodes") === 0, "Default: fan, grouped, every Try switch as it comes, solid");
-  assert.deepEqual([W.lit(), w.h.shared.get("comet.map"), w.h.shared.get("comet.travel"), w.h.shared.get("comet.slide")], [["settings-preset-default"], "tree", 8, false], "Default lit; Map, Travel speed and Slide the view as they were");
+  assert.deepEqual([W.lit(), w.h.shared.get("comet.map"), w.h.shared.get("comet.travel"), w.h.shared.get("comet.slide")], [["settings-preset-default"], undefined, 8, false], "Default lit; Map, Travel speed and Slide the view as they were");
   await S.closeCopy(W.win);
   const P = mod.settings.PRESETS;
   assert(P.every(p => p.tint === true && p.group === true && p.bursts === "fan" && !["map", "travel", "slide"].some(x => x in p)), "every shipped preset: Tint on, grouped, fan; none holds Map, Travel speed or Slide the view");
   assert.deepEqual(mod.settings.presetsFor("tree").map(p => p.name), ["Default", "Space"], "tree: Default and Space");
-  assert.deepEqual(mod.settings.presetsFor("boxes").map(p => p.name), ["Default", "Classic", "Calm", "Space"], "boxes: all four");
   noErrors(w);
   pass("the presets in tree mode: Default and Space only (their tree words), Space rows 40% / panels 30% / Tint on / moving dots; each carries Tint, Group numbered folders and Bursts; none changes Map, Travel speed or Slide the view; custom only for what tree mode shows");
 }
@@ -232,64 +210,9 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert(m.L.circles.length >= 2 && radii.size >= 2, `heads sized by generation with sizes off (${[...radii]})`);
   // ((L2) Round 2's bottom-left controls are the Row life control and the 🧹 (contract round 2, videos 35-36): the comet
   // count isn't drawn in tree mode (the lead, Dec 11: as the videos show; its code stays for B2 or the owner).)
-  if (obsolete2b("cur.mjs: the comet count drawn on the tree (round 2's bottom-left holds the Row life control and the 🧹)")) assert(w.byId("count-value") && m.canvas.countShows(), "the comet count drawn on the tree");
   assert(!m.L.strip && !w.byId("strip"), "no strip (elsewhere, resting) on the tree");
   noErrors(w);
-  // Boxes mode as before: its Inspector lists the comets drawn (wrappers have none while folded; its switch decides there).
-  const wb = await boxesWorld({ claim: true }), mb = wb.monitor(), drawn = new Set([...mb.L.circles, ...(mb.L.strip?.circles ?? [])].map(c => c.id));
-  const listed = (mb.describe()?.procs ?? []).map(r => r.id);
-  assert(listed.length > 0 && listed.every(id => drawn.has(id)), `boxes: the Inspector lists the comets drawn, as before (${listed.length})`);
-  noErrors(wb);
   pass("always on in tree mode: the process Inspector lists no wrapper (the scene's three bash processes gone, kiro and nvim at the top, cargo and git under kiro), whatever comet.try says; heads sized by generation; the comet count; no strip; boxes mode keeps its wrappers switch");
-}
-
-// ---- the nesting control and the eye in tree mode: the tree's depth before deeper paths fold into their folder's +N;
-// ---- folders git ignores (and .git) one folded row, or opened as rows; their words say so --------------------------
-if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: no nesting control, live paths unfold to their file, .git and target/ files rows like any other; the bottom controls are the Row life control, the 🧹 and the text size)")) {
-  const at = 1796731749000;
-  const pic = { seq: 70, at, space: { id: RIFT, name: "rift", folder: riftSpace().folder, always: false, agents: [], depth_all: 5 }, files: [
-    { path: ".git", folder: true, folded: true, why: ["git"], count: 2, did: "read", last: at - 50 },
-    { path: "src", folder: true }, { path: "src/main.rs", did: "read", last: at - 100 },
-    { path: "src/x", folder: true }, { path: "src/x/y", folder: true }, { path: "src/x/y/lib.rs", did: "write", last: at - 80 },
-  ], outside: [], procs: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
-  const w = await world({ pics: [pic], map: "tree", whole: true, pin: false, claim: true }), m = w.monitor();
-  w.core.depth[RIFT] = 4;
-  w.core.inside[".git"] = [{ path: ".git/HEAD", did: "read", last: at - 50 }, { path: ".git/config", did: "read", last: at - 60 }];
-  w.core.push({ ...pic, seq: 71 });
-  await w.frame(); await w.frame();
-  const keys = () => m.L.rows.map(r => r.key), row = k => m.L.row.get(k);
-  assert(m.L.mode === "tree" && m.nav.nestNow() === 3 && m.nav.nestMax() === 4, `(the tree, 3 levels of 4: ${m.nav.nestNow()} of ${m.nav.nestMax()})`);
-  assert(keys().includes("src/x/y") && !keys().includes("src/x/y/lib.rs") && row("src/x/y").folded === 1 && !row("src/x/y").open, `3 levels: src/x/y closed with lib.rs in its +1 (${keys()})`);
-  await w.hover("nest-value");
-  assert(text(w.byId("hint-text")).startsWith("Nesting: the tree shows 3 levels below each root") && text(w.byId("hint-text")).includes("+N"), text(w.byId("hint-text")));
-  await w.hover("nest-value", false);
-  await w.click("nest-fewer");
-  assert(m.nav.nestNow() === 2 && keys().includes("src/x") && !keys().includes("src/x/y") && row("src/x").folded === 1, `one fewer: 2 levels, src/x's +1 (${keys()})`);
-  assert(text(w.byId("hint-text")).startsWith("2 levels of rows"), `said: ${text(w.byId("hint-text"))}`);
-  await w.click("nest-more"); await w.click("nest-more");
-  assert(m.nav.nestNow() === 4 && keys().includes("src/x/y/lib.rs") && row("src/x/y").open, `4 levels: lib.rs a row (${keys()})`);
-  await w.hover("nest-more");
-  assert(text(w.byId("hint-text")).startsWith("Nesting: the tree 4 levels deep, as deep as"), text(w.byId("hint-text")));
-  await w.hover("nest-more", false);
-  // The eye: .git one folded row with its count; on, opened as rows (comet-core asked to list it), off again folded.
-  assert(row(".git")?.engine && row(".git").folded === 2 && !keys().includes(".git/HEAD"), "off: .git one folded row, +2");
-  await w.hover("nest-eye");
-  assert(text(w.byId("hint-text")).startsWith("Folders git ignores and .git: one folded row each") && hintNow(w).endsWith("click  open them"), hintNow(w));
-  await w.hover("nest-eye", false);
-  await w.click("nest-eye");
-  assert(m.nav.all && (w.core.unfolds.at(-1) ?? []).includes(".git"), `on: comet-core asked to list .git (${w.core.unfolds.at(-1)})`);
-  w.core.push({ ...pic, seq: 72 });
-  await w.frame(); await w.frame();
-  assert(keys().includes(".git/HEAD") && keys().includes(".git/config") && !row(".git").engine, `on: .git's files are rows (${keys()})`);
-  await w.hover("nest-eye");
-  assert(text(w.byId("hint-text")).startsWith("Folders git ignores and .git: opened as rows") && hintNow(w).endsWith("click  fold them"), hintNow(w));
-  await w.hover("nest-eye", false);
-  await w.click("nest-eye");
-  w.core.push({ ...pic, seq: 73 });
-  await w.frame(); await w.frame();
-  assert(!m.nav.all && row(".git")?.engine && !keys().includes(".git/HEAD"), "off again: .git folded");
-  noErrors(w);
-  pass("the nesting control in tree mode: the tree's depth below each root (3 at first, 2 and 4 by ‹ ›, up to the deepest file), deeper paths on their folder's +N, its words naming rows; the eye: .git one folded row with its count, on opened as rows (comet-core asked to list it), off folded again, its words saying so");
 }
 
 // ---- group rows that open (main.js's half): an openable group row's click writes it open in the space's open folders
@@ -369,7 +292,7 @@ if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: 
 }
 
 // ---- the hint bar's mouse ways on the tree map (the lead, from compare/merge-f2/side-06.png): a file row or a comet,
-// ---- a folder row opened or closed; boxes mode keeps its words -----------------------------------------------------
+// ---- the hint bar's ways on the tree; a folder row opened or closed -------------------------------------------------
 {
   const w = await treeWorld({ claim: true });
   await w.moveTo([]);
@@ -378,17 +301,11 @@ if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: 
   for (const [how, what] of ways.slice(0, 4)) assert(said.includes(how + what), `the hint line lists ${how} ${what}: ${said}`);
   assert(!said.includes("a box") && !said.includes("a folder: in"), `no boxes' words on the tree: ${said}`);
   assert.deepEqual(mod.main.mouseWays("pane", "tree").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");
-  // The whole-space button's words name rows on the tree, boxes on the boxes.
+  // The whole-space button's words name rows on the tree.
   await w.hover("top-whole");
   assert(text(w.byId("hint-text")).includes("a row lives on ticks"), text(w.byId("hint-text")));
   noErrors(w);
-  const wb = await boxesWorld({ claim: true });
-  await wb.moveTo([]);
-  assert(hintNow(wb).includes("clicka box or a comet: the Inspector") && hintNow(wb).includes("clicka folder: in"), `boxes keep theirs: ${hintNow(wb)}`);
-  await wb.hover("top-whole");
-  assert(text(wb.byId("hint-text")).includes("a box lives on ticks"), text(wb.byId("hint-text")));
-  noErrors(wb);
-  pass("the hint bar on the tree map names the tree's ways (a file row or a comet: the Inspector; a folder row: open or close it; double-click a file; drag the map; zoom), boxes mode keeps its own; the whole-space button's words name rows there");
+  pass("the hint bar on the tree map names the tree's ways (a file row or a comet: the Inspector; a folder row: open or close it; double-click a file; drag the map; zoom); the whole-space button's words name rows there");
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
