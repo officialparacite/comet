@@ -97,6 +97,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(o && o.space === "sp-other" && L2.spaces.find(s => s.id === "sp-other").joined, `the second space joined by its live file (${named(L2)})`);
   assert(L2.row.get("")?.depth === 0 && !L2.spaces[0].joined, "the first standing alone");
   assert.equal(L2.row.get("~/Repos/other/app.py").parent, "~/Repos/other", "its file under it");
+  const whole = lay(pic([touch("src/old.rs", AT - 60_000)]), { visible: { gray: true } });
+  assert(!whole.spaces[0].joined && whole.row.get("src/old.rs")?.parent === "src" && whole.row.get("").depth === 0, "a dead path (the whole space shown) joins nothing");
   pass("two trees at rest (/ and the space's row, both always); a live path inside joins the space's row at its real place (the same row, never twice), alone again when it dies; ~ split puts it inside; several spaces each their row");
 }
 
@@ -159,6 +161,13 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   const up = lay(pic(), { open: { "/": true, "/Users": true, "~": true, "~/Repos": true }, listed: { "/": { entries: [{ name: "Users", dir: true }] }, "/Users": { entries: [{ name: "owner", dir: true }] },
     "~": { entries: [{ name: "Repos", dir: true }] }, "~/Repos": { entries: [{ name: "proj", dir: true }, { name: "other", dir: true }] } } });
   assert(up.row.get("~/Repos/other")?.listed && up.rows.filter(r => r.key === "").length === 1 && up.row.get("").depth === 0, `the space's folder not listed under its parent (${named(up)})`);
+  // (The newest words of a subtree win: ~/projects/testing alone first (one chain row of /), then ~ split; dead: ~ alone.)
+  const s1 = lay(pic([], outside), { foldto: 1 });
+  assert(s1.row.get("~/projects/testing")?.parent === "/", "(the chain a row of / first)");
+  const s2 = lay(pic(files, outside), { before: s1, foldto: 1 }), s3 = lay(pic(files, outside, { at: AT + 10_000 }), { before: s2, foldto: 1 });
+  assert.deepEqual(s3.rows.filter(r => r.parent === "/").map(r => r.key), ["~"], `the newest words kept, the older row of that subtree gone (${named(s3)})`);
+  // (A listing kept for a folder no longer opened by hand: not shown.)
+  assert(!run(1, { listed: ls }).rows.some(r => r.listed), "no listed rows under a folder not opened by hand");
   // (The 🧹: the gray rows forgotten.)
   one.clearKept();
   assert.deepEqual(keys(lay(pic(files, outside, { at: AT + 12_000 }), { before: one, foldto: 1 })), ["/", ""], "clearKept: no gray rows after");
@@ -175,6 +184,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(deps.busy.meter > 0.98 && deps.members.length === 45 && !L.row.get("target/debug/deps/lib000.rlib"), "its meter (the life left), every file its member, none a row");
   assert(L.row.get("target/debug")?.busy === null && L.row.get("target/debug/build.log"), "deepest first: target/debug stays open around it");
   assert.equal(L.rowOf.get("target/debug/deps/lib007.rlib"), "target/debug/deps", "rowOf: a busy row's files");
+  const sub = lay(pic(Array.from({ length: 45 }, (_, i) => touch(`out/${"abcdefghi"[i % 9]}x/f${i}.o`, AT - 100 - i, "write", "p2"))));
+  assert.equal(sub.row.get("out")?.busy?.count, 45, "its count the live files (45), not its rows (54)");
   // (Reopens only under 30: 35 live stays folded, 29 opens.)
   // (The layout before is used up by the next: its rows are the next one's.)
   const L35 = lay(pic(many(35)), { before: L });
@@ -190,6 +201,9 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(!lay(pic(many(45)), { busyOpen: new Set(["target/debug/deps"]) }).row.get("target/debug/deps")?.busy, "openBusy: opened in place");
   assert(!lay(pic(many(45)), { open: { "target/debug/deps": true } }).row.get("target/debug/deps")?.busy, "opened by hand: open");
   assert(L.busyKeys.has("target/debug/deps"), "L.busyKeys: the folders folded busy");
+  const jobs = (alive) => pic([0, 1, 2].map(i => touch(`jobs/job-${i}1/a.txt`, i < alive ? AT - 100 : AT - 60_000)));
+  assert(lay(jobs(3)).rows.some(r => r.group === 3 && r.name === "job-\u2026"), "numbered folders, 3 alive: one group row");
+  assert(!lay(jobs(2), { visible: { gray: true } }).rows.some(r => r.group > 0), "2 alive of 3 shown: no group");
   pass("busy folders: over 40 live rows fold into one row {count, kinds, meter} (every file its member), deepest first, reopening under 30; never a folder holding a sensitive file, the space's folder, one opened by hand or in place (openBusy)");
 }
 

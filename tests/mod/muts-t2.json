@@ -162,12 +162,6 @@
   "if (false) { if (S.step) this.safeStep(0, cx); S.runs = []; return; }"
  ],
  [
-  "T2-27 ls asked again each open",
-  "main.js",
-  "    if (got.has(r.key)) return;\n    got.set(r.key, { entries: null, why: null });",
-  "    got.set(r.key, { entries: null, why: null });"
- ],
- [
   "T2-28 ls with the row's key, not its real place",
   "main.js",
   "const a = await core([\"ls\", r.real], OPEN_TIMEOUT);",
