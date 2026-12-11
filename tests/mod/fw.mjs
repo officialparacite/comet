@@ -101,7 +101,7 @@ const TERMS = [
 
 // ---- the fake engine's Whole Mac pictures (E7's: folder /, paths relative to /, only tracked terminals' programs) --------
 {
-  const w = await quietWorld({ pics: [lastPic()], whole: false }), C = w.core;
+  const w = await quietWorld({ pics: [lastPic()] }), C = w.core;
   const first = JSON.parse((await C.answer(["next", "--space", "mac"])).stdout);
   assert.equal(first.kind, "picture", `next --space mac answers a picture (${first.kind}: ${first.message ?? ""})`);
   assert.deepEqual([first.space.id, first.space.name, first.space.folder], ["mac", "Whole Mac", "/"]);
@@ -127,7 +127,7 @@ const TERMS = [
 
 // ---- Whole Mac's running commands under the empty process Inspector in the full layout ----------------------------------
 const macWorld = async (o = {}) => {
-  const w = await quietWorld({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true, ...o });
+  const w = await quietWorld({ spaces: SPACES, pics: [lastPic()], size: [2400, 1100], ...o });
   w.h.panes = JSON.parse(JSON.stringify(PANES));
   w.h.terminals = JSON.parse(JSON.stringify(TERMS));
   await w.frame();
@@ -169,8 +169,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert(macIds(w).includes("t2"), "a command started meanwhile: listed");
   noErrors(w);
   // A docked pane (RAM's HEAP is beside it): the outline, no list.
-  const p = await quietWorld({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, props: { space: RIFT, dock: "tok1" }, panes: PANES, size: [900, 700], claim: false, first: true,
-    shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p3" } } } });
+  const p = await quietWorld({ spaces: SPACES, pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, panes: PANES, size: [900, 700], claim: false, shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p3" } } } });
   p.h.terminals = JSON.parse(JSON.stringify(TERMS));
   await p.frame(5);
   await p.click("top-tab-name:mac");
@@ -178,7 +177,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert(p.monitor().space?.id === "mac" && p.byId("insp-drop") && macIds(p).length === 0, `a docked pane: the drop outline, no list (${p.monitor().space?.id}, ${macIds(p)})`);
   noErrors(p);
   // Another space in the layout: no list.
-  const r = await quietWorld({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true });
+  const r = await quietWorld({ spaces: SPACES, pics: [lastPic()], size: [2400, 1100] });
   r.h.panes = JSON.parse(JSON.stringify(PANES)); r.h.terminals = JSON.parse(JSON.stringify(TERMS));
   await call(r, cx => r.monitor().refresh({ insp: true }, cx));
   assert.deepEqual(macIds(r), [], "another space: no list");
@@ -264,7 +263,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
 
 // ---- the files Inspector before the first picture in tree mode; Whole Mac's empty Inspectors at first --------------------
 {
-  const w = await quietWorld({ pics: [], map: "tree", whole: false, first: true });
+  const w = await quietWorld({ pics: [] });
   await w.frame(5);
   const m = w.monitor();
   assert(!m.pic && !m.L, "(no picture yet)");

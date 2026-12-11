@@ -28,7 +28,7 @@ const LF = await import(pathToFileURL(join(RUN, "life.mjs")).href);
 // The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
 const FAST = { start: 10, feed: 5, tick_s: 0.25 };
 const treeWorld = async (o = {}) => {
-  const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } });
+  const w = await world({ pics: [lastPic()], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } });
   await w.frame();
   return w;
 };
@@ -273,7 +273,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
     const key = { path: "~/.ssh/id_test", did: "read", last: at - 3000, score: 1, sensitive: true, who: [[rg.id, "read", 1, at - 3000]] };
     const pb = { ...p0, files: made, outside: [key], alerts: [{ path: key.path, proc: rg.id, at: at - 3000 }], unseen: 1,
       procs: [{ ...cargo, trail: [["src/m7.rs", at - 400]], places: [] }, { ...rg, trail: [[key.path, at - 3000]], places: [] }] };
-    const w2 = await world({ pics: [pb], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST } });
+    const w2 = await world({ pics: [pb], shared: { "comet.ticks": FAST } });
     await w2.frame();
     const m2 = w2.monitor(), ends = m2.lifeU.ends, F2 = m2.F.rows;
     assert(F2[0]?.path === key.path && F2.length === 9 && F2.every(x => w2.byId(`files-row:${x.path}`)), `the alert first, then the eight newest first (${F2.map(x => x.path)})`);
@@ -295,7 +295,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   // replacing Dead boxes gray's whole space): an untouched file there is a row in the tree, none in the files Inspector.)
   const gp = lastPic();
   gp.files.push({ path: "src/never-touched.rs", folder: false });
-  const g = await world({ pics: [gp], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST } });
+  const g = await world({ pics: [gp], shared: { "comet.ticks": FAST } });
   g.core.dirs[`${gp.space.folder}/src`] = [{ name: "never-touched.rs", dir: false }, { name: "main.rs", dir: false }];
   await g.frame();
   const gm = g.monitor(), pic = gm.pic;

@@ -42,7 +42,7 @@ const { FADED, UP, POINT_MS, POINT_DWELL_MS, TREE_GRACE_MS } = PT;
 // its 0.2 s mark ("held, the tree's own layout kept from the one before it": the Cloud Desktop's run of muts-pt at the
 // merge failed on its comment-only entry; 1 of 12 runs side by side here). t2.mjs and r2fd.mjs check the limit itself.)
 const quiet = o => ({ ...o, shared: { "comet.safety": false, ...(o.shared ?? {}) } });
-const treeWorld = async (o = {}) => { const w = await world(quiet({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o })); await w.frame(); return w; };
+const treeWorld = async (o = {}) => { const w = await world(quiet({ pics: [lastPic()], ...o })); await w.frame(); return w; };
 const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
 const still = async w => { const F = w.monitor().flow; for (let k = 0; k < 400 && (F.moving(F.now) || w.monitor().flowWait); k++) await w.frame(16); };
 const CARGO = "37301@1796731734002/kiro/bash/cargo", KIRO = "37301@1796731734002/kiro", RUSTC = `${CARGO}/rustc`;

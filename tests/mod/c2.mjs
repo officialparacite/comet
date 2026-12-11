@@ -21,7 +21,7 @@ const C = await import(modFile("chips")).catch(() => null);
 const J = await import(modFile("join")).catch(() => null);
 const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
 const hintNow = w => text(w.byId("comet-hint"));
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, ...o }); await w.frame(5); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o }); await w.frame(5); return w; };
 
 // ---- chips.js and join.js, pure: the colours, counts with the alerts, the flash, the settings' values; the merge -------
 {
@@ -149,8 +149,7 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   assert(text(big.find(x => S.idOf(x) === "strip-kind:read")).includes("1.5k"), "a big count compact in the strip (1.5k)");
   noErrors(w);
   // ((M5) On L2's real geo a 760 px pane is narrow: its chips in its files strip, neither in the bar nor in its "…".)
-  const paneAt = async W => { const p = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, props: { space: RIFT, dock: "tok1" }, size: [W, 700], claim: false,
-    panes: [{ pane: "p9", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }], shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p1" } } } }); await p.frame(5); return p; };
+  const paneAt = async W => { const p = await world({ pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, size: [W, 700], claim: false, panes: [{ pane: "p9", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }], shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p1" } } } }); await p.frame(5); return p; };
   const p7 = await paneAt(760);
   assert(p7.monitor().geo.tier === "narrow" && !p7.ids(x => /^top-kind:/.test(x)).length && !(p7.monitor().overGone ?? []).includes("kinds") && p7.byId("strip-kinds"),
     `a 760 px pane: narrow, its chips in its files strip, not in the bar nor its "…" (${p7.monitor().overGone})`);
@@ -185,7 +184,8 @@ async function settingsWin(w, overlay = "ov1") {
 // ---- each form, first; each either/or one choice row; the Map choice, Dead boxes and the ticks gone; each write only
 // ---- on a change --------------------------------------------------------------------------------------------------------
 {
-  const w = await treeWorld({ claim: true });
+  // ((M6b) The safety limit as at first (the harness turns it off unless a check gives its own): its row's click is a change.)
+  const w = await treeWorld({ claim: true, shared: { "comet.safety": null } });
   const W = await settingsWin(w);
   await W.click("settings-section-map");
   const rows = W.rows();
@@ -208,6 +208,7 @@ async function settingsWin(w, overlay = "ov1") {
   await W.click("settings-history-less");
   assert.equal(w.h.shared.get("comet.history"), 120, "History one step shorter: 2 min");
   const safe = W.pills("safety").find(x => x !== W.pills("safety")[0]);
+  assert.notEqual(w.h.shared.get("comet.safety"), false, "(the safety limit on before its click)");
   await W.click(`settings-safety-${safe}`);
   assert.equal(w.h.shared.get("comet.safety"), false, "Safety limit off");
   await W.click("settings-text-pane-more");
@@ -250,7 +251,7 @@ async function settingsWin(w, overlay = "ov1") {
 // ---- takes it out; every tab's space is polled while onPicture (H2's history) takes them, each picture once ---------
 {
   const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
-  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"] });
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [1800, 1100], opened: [RIFT, "sp2"] });
   await w.frame(5);
   const m = w.monitor(), base = lastPic();
   const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true },
@@ -337,9 +338,7 @@ async function settingsWin(w, overlay = "ov1") {
 // ---- (drawn over everything, whatever the Inspector shows) and the words; off it, neither; let go on it: recorded ------
 {
   const Z = 0.9, size = [900, 700];
-  const p = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] })], pics: [lastPic()], map: "tree", whole: false, zoom: Z,
-    props: { space: RIFT, dock: "tok1" }, panes: [{ pane: "p3", terminal: "t3", tab: "tb2", title: "cargo", name: null, focused: false, zoomed: false }, { pane: "p9", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }],
-    size, claim: false, first: true, shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p3" } } } });
+  const p = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] })], pics: [lastPic()], zoom: Z, props: { space: RIFT, dock: "tok1" }, panes: [{ pane: "p3", terminal: "t3", tab: "tb2", title: "cargo", name: null, focused: false, zoomed: false }, { pane: "p9", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }], size, claim: false, shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p3" } } } });
   await p.frame(5);
   await p.click("top-tab-name:mac");
   await p.frame(5);

@@ -303,7 +303,8 @@ const VARIANTS = {
   const { world, S, modFile } = await import("./harness.mjs");
   const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
   const picAt = i => ({ ...JSON.parse(JSON.stringify(scene[i])), comet: 1, kind: "picture" });
-  const w = await world({ pics: [picAt(0)], map: "tree", whole: false, pin: false, first: true, history: 300, size: [1800, 1100] });
+  // ((M6b) The safety limit on: the harness turns it off unless a check gives its own.)
+  const w = await world({ pics: [picAt(0)], history: 300, size: [1800, 1100], shared: { "comet.safety": true } });
   await w.frame(5);
   const m = w.monitor(), took = [];
   assert(m.L?.mode === "tree" && m.pic, "(the first picture laid out as a tree)");

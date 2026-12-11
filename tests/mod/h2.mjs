@@ -154,7 +154,7 @@ const sceneAt = i => ({ ...JSON.parse(JSON.stringify(scene[i])), comet: 1, kind:
 const RIFT_ID = "sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4", GIT = "37301@1796731734002/kiro/bash/git", CARGO = "37301@1796731734002/kiro/bash/cargo", NVIM = "37300@1796731734001/nvim";
 const histWorld = async (o = {}) => {
   main.forgetHistories();
-  const w = await world({ pics: [sceneAt(1)], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200], ...o });
+  const w = await world({ pics: [sceneAt(1)], history: 300, size: [2200, 1200], ...o });
   await w.frame();
   return w;
 };
@@ -287,7 +287,7 @@ if (on(8)) {
   assert.deepEqual(m.histView().procs(["sp-other"]).map(h => h.id), ["make"], "the other tab's space keeps its own history");
   assert(!m.D.hist.some(h => h.id === "make"), "only the shown one draws");
   // A copy of the same view (a layout switch ends a copy; the next one finds the view's history).
-  const again = await world({ pics: [sceneAt(1)], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200] });
+  const again = await world({ pics: [sceneAt(1)], history: 300, size: [2200, 1200] });
   await again.frame();
   assert(again.monitor().histView().procs(["sp-other"]).length === 1 && again.monitor().D.hist.length === n, "a new copy of the view finds its history");
   // The view's ✕: its history dropped.
@@ -301,7 +301,7 @@ if (on(8)) {
   w3.h.shared.set("comet.mark", null);
   assert(!m3.histView().procs([RIFT_ID]).length, "the mark cleared: the layout's history dropped");
   // History off: one list each, as before.
-  const off = await world({ pics: [sceneAt(1)], map: "tree", whole: false, pin: false, history: "off", size: [2200, 1200] });
+  const off = await world({ pics: [sceneAt(1)], history: "off", size: [2200, 1200] });
   await off.frame();
   const o = off.monitor();
   assert(!off.byId("insp-line") && !off.byId("files-line") && !off.byId("tree-clear") === false && o.D.procs.some(p => !p.running), "History off: no lines, the comet list as before (ended ones listed while on the map)");
@@ -405,7 +405,7 @@ if (on(11)) {
   const above = new Set(m.F.rows.map(r => r.path));
   assert(m.F.hist.every(h => !above.has(h.path)) && m.F.rows.length > 0, "no file both above and below the line");
   // Dead boxes gray: a gray row's file isn't above the line.
-  const wg = await histWorld({ whole: true });
+  const wg = await histWorld({ shared: { "comet.dead": "gray" } });
   await wg.frame();
   const mg = wg.monitor();
   assert(mg.F.rows.every(r => !mg.L.row.get(r.key)?.gray), "a gray row's file is never above the line");

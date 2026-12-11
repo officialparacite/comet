@@ -36,7 +36,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const near = (a, b, what, eps = 0.5) => assert(Math.abs(a - b) <= eps, `${what}: ${a} is not ${b}`);
 const mod = await loadMod();
 const SC = await import(modFile("screen")), TD = await import(modFile("tree"));
-const treeWorld = async (o = {}) => { const w = await world({ pics: [livePic()], map: "tree", whole: false, pin: false, first: true, ...o }); await w.frame(5); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [livePic()], ...o }); await w.frame(5); return w; };
 const settle = async (w, most = 400) => { const m = w.monitor(); for (let k = 0; k < most && m.flow?.moving?.(m.flow.now); k++) await w.frame(16); };
 // (A folded busy row on screen, the pointer resting on it.)
 const busyOpen = async (w) => {

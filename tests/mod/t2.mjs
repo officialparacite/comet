@@ -345,7 +345,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
 {
   const { RIFT, riftSpace } = await import("./harness.mjs");
   const DIR = riftSpace().folder;
-  const w = await world({ pics: [], map: "tree", whole: false, pin: false, shared: { "comet.rowlife": 30 } });
+  // ((M6b) The safety limit on: the harness turns it off unless a check gives its own.)
+  const w = await world({ pics: [], shared: { "comet.rowlife": 30, "comet.safety": true } });
   const m = w.monitor(), core = w.core;
   const at = () => w.h.clock;
   let seq = 0;

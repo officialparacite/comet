@@ -19,7 +19,7 @@ const pass = s => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r
 // ---- the monitor: the poll's answer that is the picture shown again ----------------------------------------------
 const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const scenePic = i => ({ ...JSON.parse(JSON.stringify(scene[i])), comet: 1, kind: "picture" });
-const treeWorld = async (o = {}) => { const w = await world({ pics: [scenePic(scene.length - 1)], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [scenePic(scene.length - 1)], ...o }); await w.frame(); return w; };
 const nexts = w => w.core.calls.filter(c => c[0] === "next");
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const flowTimers = w => w.h.timers.filter(t => !t.cancelled && /flowWait/.test(String(t.fn))).length;

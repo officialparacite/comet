@@ -102,8 +102,7 @@ let current = null;
 // ((B2) Tree is the only map (round 2: boxes mode deleted), and nothing is arranged (round 2b): no comet.map, comet.dead,
 // comet.insp / comet.files pins or comet.view kept. A check passing the old options (map, whole, pin, first, view) is
 // harmless: they're ignored.)
-export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
-  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off" } = {}) {
+export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off" } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
@@ -123,6 +122,11 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // process listed until it leaves the map): History off (shared comet.history), unless a check gives its own (history:
   // a value, or null to leave comet.history absent: 5 min, the default).)
   if (history !== null && !h.shared.has("comet.history")) h.shared.set("comet.history", history);
+  // ((M6b) The safety limit (shared comet.safety, on unless false) off, unless a check gives its own (comet.safety in
+  // SHARED: true, or null for on as at first): since R2F-d its clock counts a picture's reading and take() as a whole, so
+  // on a loaded computer it stepped in mid-check and held a picture or put its words on the hint line. t2.mjs, r2fd.mjs
+  // and c2.mjs check the limit itself and turn it on.)
+  if (!Object.prototype.hasOwnProperty.call(shared, "comet.safety")) h.shared.set("comet.safety", false);
   const w = { h, core, mod, root: null };
   current = w;
   w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };

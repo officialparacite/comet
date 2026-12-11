@@ -34,7 +34,7 @@ const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
 const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
 const mod = await loadMod();
 mod.chips = await import(modFile("chips")); mod.screen = await import(modFile("screen")); mod.list = await import(modFile("list"));
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, first: true, ...o }); await w.frame(5); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o }); await w.frame(5); return w; };
 // (The flow run out: its ripples and the rows they keep back done, frame by frame.)
 const settle = async (w, most = 400) => { const m = w.monitor(); for (let k = 0; k < most && m.flow?.moving?.(m.flow.now); k++) await w.frame(16); };
 
@@ -141,7 +141,7 @@ const GIT = "37301@1796731734002/kiro/bash/git";
 if (on()) {
   for (const [W, tier] of [[2200, "wide"], [1440, "medium"]]) {
     mod.main.forgetHistories();
-    const w = await world({ pics: [picAt(1)], map: "tree", whole: false, pin: false, history: 300, size: [W, 1100], first: true });
+    const w = await world({ pics: [picAt(1)], history: 300, size: [W, 1100] });
     await w.frame(5);
     const m = w.monitor();
     assert.equal(m.geo.tier, tier, `(${W} px: ${tier})`);
@@ -178,7 +178,7 @@ const picB = (seq, at, running = false) => ({ comet: 1, kind: "picture", seq, at
   procs: [{ id: "9101@77", pid: 9101, name: "make", argv: ["make"], running, started: at - 900, ended: running ? null : at - 10, terminal: "t9", parent: null, files: [["src/err.rs", 1, at - 20]], places: [["src/err.rs", "write", at - 20]], trail: [] }],
   alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
 if (on()) {
-  const mk = async history => { mod.main.forgetHistories(); const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"], history }); await w.frame(5); return w; };
+  const mk = async history => { mod.main.forgetHistories(); const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [1800, 1100], opened: [RIFT, "sp2"], history }); await w.frame(5); return w; };
   // History off: nothing takes the background tabs' pictures, so beta isn't asked for until it's added.
   const off = await mk("off");
   off.core.bySpace = { sp2: [picB(1, off.monitor().now())] };
@@ -220,7 +220,7 @@ if (on()) {
 // ---- rows and the rows outside every space, an added space's for its rows (E8 lists a folder in a protected one only
 // ---- for a space whose folder is inside it) ---------------------------------------------------------------------------
 if (on()) {
-  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"] });
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [1800, 1100], opened: [RIFT, "sp2"] });
   await w.frame(5);
   const m = w.monitor();
   await settle(w);
@@ -321,7 +321,7 @@ if (on()) {
 // ---- T2's tree (the history process's files named in the visible set's held rows, laid out on the whole path) -----------
 if (on()) {
   mod.main.forgetHistories();
-  const w = await world({ pics: [picAt(1)], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200], first: true });
+  const w = await world({ pics: [picAt(1)], history: 300, size: [2200, 1200] });
   await w.frame(5);
   const m = w.monitor();
   const later = { ...picAt(1), seq: 70, at: m.pic.at + 60_000 };
@@ -350,8 +350,7 @@ if (on()) {
 // ---- 10. the lead's answer to C2's question across copies: a space added to another copy's view (shared comet.joined)
 // ---- stays recorded when the layout's mark moves off it --------------------------------------------------------------
 if (on()) {
-  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"],
-    shared: { "comet.mark": { space: "sp2", at: 1 } } });
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [1800, 1100], opened: [RIFT, "sp2"], shared: { "comet.mark": { space: "sp2", at: 1 } } });
   await w.frame(5);
   const m = w.monitor();
   w.h.shared.set("comet.joined", { "pane:tok9": ["sp2"] });
@@ -376,7 +375,7 @@ if (on()) {
 // ---- nothing throws; every live touched file has its own row or sits in a busy fold counting it; ~/… and $TMPDIR/…
 // ---- entries at their real places under / (space.home, space.tmp); the space's row joins while a live path reaches it --
 if (on()) {
-  const w = await world({ pics: [picAt(0)], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100], history: 300 });
+  const w = await world({ pics: [picAt(0)], size: [1800, 1100], history: 300 });
   await w.frame(5);
   const m = w.monitor(), life = (m.L?.rowlife ?? 10) * 1000;
   const lastOf = e => { let t = Number.isFinite(e.last) ? e.last : null; for (const x of e.who ?? []) if (Number.isFinite(x?.[3]) && !(t >= x[3])) t = x[3]; return t; };
@@ -427,7 +426,7 @@ if (on()) {
   const p1 = picAt(1), by1 = p1.procs.find(p => p.running) ?? p1.procs[0];
   p1.files.push({ path: "M5.md", did: "write", last: p1.at - 5, score: 1, who: [[by1.id, "write", 1, p1.at - 5]] });
   by1.files = [...(by1.files ?? []), ["M5.md", 1, p1.at - 5]];
-  const w = await world({ pics: [p1], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200], first: true });
+  const w = await world({ pics: [p1], history: 300, size: [2200, 1200] });
   await w.frame(5);
   const m = w.monitor(), PL = m.L.places, view = p => PL.show(PL.abs(p)), placed = v => /^(~\/|\$TMPDIR\/|\/)/.test(v) || v === "~" || v === "$TMPDIR";
   const own = m.F.rows.filter(r => !/^(~|\$TMPDIR|\/)/.test(r.path));

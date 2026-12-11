@@ -40,7 +40,7 @@ const scene1 = (at = T0, o = {}) => {
 const settle = async (w, most = 200) => { const m = w.monitor(); for (let k = 0; k < most && m.flow?.moving?.(m.flow.now); k++) await w.frame(16); };
 const treeWorld = async (o = {}) => {
   main.forgetHistories();
-  const w = await world({ spaces: o.spaces ?? [SP], pics: o.pics ?? [scene1()], map: "tree", whole: false, pin: false, first: true, history: o.history ?? 300, size: o.size ?? [1800, 1100], ...o.more });
+  const w = await world({ spaces: o.spaces ?? [SP], pics: o.pics ?? [scene1()], history: o.history ?? 300, size: o.size ?? [1800, 1100], ...o.more });
   await w.frame(5);
   await settle(w);
   return w;
@@ -201,7 +201,7 @@ const twoSpaces = (at = T0) => {
 // History on every tab's space is polled from the start.)
 const twoWorld = async (sp, beta, o = {}) => {
   if (!o.keep) main.forgetHistories();
-  const w = await world({ spaces: [SP, BETA], pics: [sp], map: "tree", whole: false, pin: false, first: true, history: o.history ?? 300, size: o.size ?? [1800, 1100], opened: ["sp", "sp2"], start: false });
+  const w = await world({ spaces: [SP, BETA], pics: [sp], history: o.history ?? 300, size: o.size ?? [1800, 1100], opened: ["sp", "sp2"], start: false });
   w.core.bySpace = { sp2: [beta] };
   w.open();
   await w.frame();

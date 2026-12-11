@@ -48,7 +48,7 @@ const scene1 = (at = T0, o = {}) => {
 const settle = async (w, most = 300) => { const m = w.monitor(); for (let k = 0; k < most && m.flow?.moving?.(m.flow.now); k++) await w.frame(16); };
 const treeWorld = async (o = {}) => {
   main.forgetHistories?.();
-  const w = await world({ spaces: o.spaces ?? [SP], pics: o.pics ?? [scene1()], map: "tree", whole: false, pin: false, first: true, history: o.history ?? 300, size: o.size ?? [1800, 1100], ...o.more });
+  const w = await world({ spaces: o.spaces ?? [SP], pics: o.pics ?? [scene1()], history: o.history ?? 300, size: o.size ?? [1800, 1100], ...o.more });
   await w.frame(5);
   await settle(w);
   return w;
@@ -279,7 +279,7 @@ if (on()) {
 if (on()) {
   const rp = replayed(), list = rp ? rp.slice(-12) : answerSets().find(([n]) => n === "mac-scene.json")[1];
   const pic = P => ({ ...JSON.parse(JSON.stringify(P)), comet: 1, kind: "picture" });
-  const w = await world({ pics: [pic(list[0])], map: "tree", whole: false, pin: false, first: true, history: 300, size: [1440, 900] });
+  const w = await world({ pics: [pic(list[0])], history: 300, size: [1440, 900] });
   await w.frame(5);
   const m = w.monitor();
   let taken = 0;

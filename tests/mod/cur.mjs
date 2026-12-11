@@ -21,7 +21,7 @@ const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const mod = await loadMod(), LK = mod.look, RIFT = riftSpace().id;
 const src = f => readFileSync(join(MOD, f), "utf8");
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o }); await w.frame(); return w; };
 const hintNow = w => text(w.byId("comet-hint"));
 // Everything drawn under N (itself too).
 const under = n => { const out = []; const walk = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) walk(k); }; walk(n); return out; };

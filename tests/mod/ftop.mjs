@@ -8,9 +8,6 @@ import { world, picture, riftSpace, text, opv, op, S, MOD } from "./harness.mjs"
 
 const pass = what => console.log(`PASS: ${what}`);
 const noErrors = w => assert.deepEqual(w.host?.errors ?? [], [], "no task errors");
-// ((B2-X) A check of behaviour that stays, written on the boxes, that fails in tree mode only because it reads the boxes'
-// world: skipped with a line saying so; B2-Y covers or moves it (b2-split.md), and the merge after (M6) deletes it here.)
-const moving = what => { console.log(`SKIP (boxes mode's check; B2-Y moves it to b2.mjs, M6 deletes it here): ${what}`); return false; };
 
 // ---- the rules (tabs.js), pure
 // ((FTop2) From the mod checked (harness.mjs MOD: COMET_MOD, the planted-bug runner's copy), not always the repo's.)
@@ -73,70 +70,6 @@ const T = await import(pathToFileURL(join(MOD, "tabs.js")).href);
   pass("(FTop) the rules: tabs for the spaces comet records (comet.open, the mark, the panes, always-watched) in Herdr's order then Whole Mac; unseen alerts; no ✕ for always-watched, Whole Mac's only while recorded; tabs in the layout and panes 720 px or wider; a click marks or points; names cut, then +N keeping the shown one and Whole Mac; track's words and answer; the kind counts");
 }
 
-// ---- the layout: the tabs in the top bar, a click marks, a ✕ stops recording
-if (moving("ftop: the layout's tabs in the top bar, a click marks, a ✕ stops recording (the kind chips' counts on the boxes)")) {
-  // Two spaces comet-core records: the shown one and beta (made-up), each a tab, in Herdr's order.
-  const beta = riftSpace({ id: "sp2", index: 2, name: "beta", folder: "/Users/owner/beta", active: false });
-  const w = await world({ spaces: [riftSpace(), beta], pics: [picture("scene-cat-read")], whole: false, size: [2400, 1100], opened: [riftSpace().id, "sp2"] });
-  await w.frame();
-  const m = w.monitor(), here = m.space.id;
-  const top = w.byId("comet-top");
-  assert.deepEqual(w.ids(x => /^top-tab:/.test(x)), [`top-tab:${here}`, "top-tab:sp2", "top-tab:mac"], "the shown space, beta, then Whole Mac");
-  // beta's ✕: comet-core stops recording it, its tab goes.
-  await w.click("top-tab-x:sp2");
-  await w.frame(5);
-  assert(w.core.calls.some(c => c[0] === "close" && c[2] === "sp2"), "the ✕: comet-core close --space sp2");
-  assert(!w.byId("top-tab:sp2"), "its tab gone once comet-core no longer records it");
-  assert.equal(m.space.id, here, "the shown space stays");
-  assert.equal(S.idOf(top.kidsResolved[1]), "top-chip", "the spaces' chip first");
-  assert.equal(S.idOf(top.kidsResolved[2]), "top-tabs", "the tabs after it");
-  assert(w.byId(`top-tab:${here}`) && w.byId("top-tab:mac"), "the shown space's tab and Whole Mac's");
-  assert.equal(text(w.byId("top-tab:mac")), "Whole Mac");
-  assert.notEqual(opv(w.byId(`top-tab:${here}`), "bg"), opv(w.byId("top-tab:mac"), "bg"), "the shown tab lit");
-  assert.equal(text(w.byId("top-chip")), "", "the chip without a name in the layout (the tab names it)");
-  // The chips' counts: rows on the map per kind (a number in each chip), dim at 0.
-  const counts = m.counts();
-  for (const k of ["read", "write", "new", "gone"]) assert.equal(text(w.byId(`top-kind:${k}`)), String(counts[k]), `${k}: its count`);
-  assert(counts.read > 0, "the picture's reads counted");
-  // A kind at 0 (a picture with no deleted boxes): its chip dimmer than one with a count.
-  const none = JSON.parse(JSON.stringify(picture("scene-cat-read")));
-  none.seq += 1;
-  for (const e of [...none.files, ...none.outside]) { delete e.gone; if (Array.isArray(e.who)) e.who = e.who.filter(x => x[1] !== "gone"); }
-  w.core.push(none);
-  await w.frame(); await w.frame();
-  assert.equal(m.counts().gone, 0, "no deleted boxes: gone at 0");
-  assert.equal(text(w.byId("top-kind:gone")), "0", "its chip says 0");
-  assert.notEqual(opv(w.byId("top-kind:read"), "border_color"), opv(w.byId("top-kind:gone"), "border_color"), "a chip at 0 dimmer (its border)");
-  const kidColor = id => { const t = w.tree(), n = w.byId(id, t); return opv(t.all.find(x => x.kind !== "svg" && x !== n && w.ancestors(x, t).includes(n) && op(x, "text_color")), "text_color"); };
-  assert.notEqual(kidColor("top-kind:read"), kidColor("top-kind:gone"), "and its number");
-  // A kind picked: the counts stay (on or off).
-  await w.click("top-kind:write");
-  await w.frame();
-  assert.equal(text(w.byId("top-kind:read")), String(counts.read), "read's count with only written shown");
-  await w.click("top-kind:write");
-  await w.frame();
-  // A click on Whole Mac's tab: the layout marks `mac` and opens it in the engine; the view says Whole Mac.
-  await w.click("top-tab-name:mac");
-  await w.frame(5);
-  assert.equal(w.h.shared.get("comet.mark")?.space, "mac", "Whole Mac marked");
-  assert(w.core.calls.some(c => c[0] === "open" && c[2] === "mac"), "comet-core open --space mac");
-  assert.equal(m.space.id, "mac");
-  assert(!m.space.missing, "Whole Mac isn't a lost space");
-  // (FTop2) Opening it asks comet-core which terminals it records there, once, before anything is dropped.
-  await w.frame(5);
-  const asks = w.core.calls.filter(c => c.join(" ") === "track --space mac");
-  assert.equal(asks.length, 1, `track --space mac asked once (${asks.length})`);
-  assert.deepEqual(m.macTerms, [], "none recorded yet");
-  await w.frame(50);
-  assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "not asked again while it shows");
-  // Its tab lit now, and a ✕ on it (comet-core records it).
-  assert.notEqual(opv(w.byId("top-tab:mac"), "bg"), opv(w.byId(`top-tab:${here}`), "bg"), "Whole Mac's tab lit");
-  // (The mark moved: the space left is closed in comet-core, as the mark's move does, and its tab goes.)
-  assert(w.core.calls.some(c => c[0] === "close" && c[2] === here) && !w.byId(`top-tab:${here}`), "the space left: closed, no tab");
-  noErrors(w);
-  pass("(FTop) the layout: the chip, then the tabs (the shown space lit, Whole Mac last); the kind chips with counts, the same with a kind picked, dim at 0; Whole Mac's tab marks `mac` and opens it (not a lost space); a tab's ✕ closes its space in comet-core");
-}
-
 // ---- a pane: tabs at 720 px or wider; under it, the @ chip with its name
 const RIFT = riftSpace().id;
 const PANES = () => [
@@ -144,8 +77,7 @@ const PANES = () => [
   { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
 ];
 const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: null, agent: null, cwd: "/" };
-const paneWorld = W => world({ pics: [picture("scene-cat-read")], whole: false, props: { space: RIFT, dock: "tok1" }, panes: PANES(), focused: FOCUS, claim: false,
-  size: [W, 700], shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+const paneWorld = W => world({ pics: [picture("scene-cat-read")], props: { space: RIFT, dock: "tok1" }, panes: PANES(), focused: FOCUS, claim: false, size: [W, 700], shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
 {
   for (const [W, tabs] of [[900, true], [720, true], [640, false]]) {
     const w = await paneWorld(W);
@@ -160,83 +92,9 @@ const paneWorld = W => world({ pics: [picture("scene-cat-read")], whole: false, 
   pass("(FTop) a pane: tabs at 720 px or wider; narrower, the @ chip with its name as before");
 }
 
-// ---- (FTop2) the "…" menu: what doesn't fit in the bar, reachable without keys
-if (moving("ftop: the … menu (what gives way in a narrow bar: on the boxes' bar)")) {
-  const rows = w => w.ids(x => /^menu-\d+$/.test(x)).map(id => text(w.byId(id)));
-  // A pane at 400 px: the "…" right before the ✕; its menu lists the buttons and the filters' parts that gave way.
-  const w = await paneWorld(400);
-  await w.frame();
-  const m = w.monitor();
-  const ids = w.ids(x => x.startsWith("top-"));
-  assert(w.byId("top-overflow"), `the "…" button: ${ids}`);
-  const top = w.byId("comet-top"), kids = top.kidsResolved.map(k => S.idOf(k));
-  assert.equal(kids.indexOf("top-overflow"), kids.length - 2, `the "…" at the right end, before the ✕: ${kids}`);
-  for (const id of ["top-gear", "top-look", "top-mark", "top-kind:read", "top-whole"]) assert(!w.byId(id), `${id} gave way`);
-  assert(m.overGone.includes("top-gear") && m.overGone.includes("kinds") && m.overGone.includes("whole"), `in the menu: ${m.overGone}`);
-  await w.hover("top-overflow");
-  assert(text(w.byId("hint-text")).startsWith("What doesn"), text(w.byId("hint-text")));
-  assert.equal(m.hintOf({ kind: "overflow" }).text, `What doesn't fit in this bar: ${m.overItems().map(x => x.label).join(", ")}`, "its words name what's in it");
-  await w.hover("top-overflow", false);
-  await w.click("top-overflow");
-  assert.equal(m.menu?.kind, "overflow", "its click opens the menu");
-  assert(w.byId("comet-menu-overflow"), "drawn under it");
-  const labels = rows(w);
-  for (const l of ["Settings", "Look", "Watch always", "Kinds", "Whole space"]) assert(labels.includes(l), `${l} in the menu: ${labels}`);
-  assert.equal(labels.length, m.overGone.length, "one row per part that gave way");
-  // A row says what its part says in the bar.
-  const gi = labels.indexOf("Settings");
-  await w.hover(`menu-${gi}`);
-  assert(text(w.byId("hint-text")).startsWith("comet's") && m.menuHint(gi).text === m.hintOf({ kind: "gear" }).text, text(w.byId("hint-text")));
-  await w.hover(`menu-${gi}`, false);
-  // Settings from it: the settings window opens, the menu closes.
-  const before = w.h.overlays.length;
-  await w.click(`menu-${gi}`);
-  assert.equal(m.menu, null, "a row's click closes the menu");
-  assert.equal(w.h.overlays.length, before + 1, "and does what its part does: the settings window");
-  // Kinds from it: the kinds' menu, under the "…"; a row there shows that kind alone.
-  await w.click("top-overflow");
-  await w.click(`menu-${rows(w).indexOf("Kinds")}`);
-  assert(m.filters.menu, "the kinds' menu opens from the …");
-  assert(w.byId("kind-menu:write"), "its rows drawn");
-  assert.equal(m.chipsRight, m.menuAt.more, "under the … button");
-  await w.click("kind-menu:write");
-  await w.frame();
-  assert.deepEqual(m.filters.kinds, ["write"], "a kind's row: that kind alone");
-  // The "…" row for Kinds is lit while a kind is picked.
-  await w.click("top-overflow");
-  assert(m.menu.items.find(x => x.id === "kinds").lit, "Kinds lit while a kind is picked");
-  noErrors(w);
-  // At 330 px the dock button gave way too: Dock where? from the "…", under it.
-  const w3 = await paneWorld(330);
-  await w3.frame();
-  const m3 = w3.monitor();
-  assert(m3.overGone.includes("top-dock") && m3.overGone.includes("top-follow"), `330 px: ${m3.overGone}`);
-  await w3.click("top-overflow");
-  await w3.click(`menu-${rows(w3).indexOf("Dock where?")}`);
-  assert.equal(m3.menu?.kind, "dock", "Dock where? opens from the …");
-  assert.equal(m3.menuAt.dock, null, "(its own button gone)");
-  assert(w3.byId("comet-menu-dock") && opv(w3.byId("comet-menu-dock"), "right") === Math.max(10, m3.menuAt.more), "drawn under the …");
-  noErrors(w3);
-  // Wide enough for everything: no "…".
-  const w2 = await world({ pics: [picture("scene-cat-read")], whole: false, size: [2400, 1100] });
-  await w2.frame();
-  assert(!w2.byId("top-overflow") && !w2.monitor().overGone.length, "a wide layout: no …");
-  // The layout at 1,100 px: the filters' parts give way into it, before ← back.
-  await w2.resize(1100, 900);
-  const k2 = w2.byId("comet-top").kidsResolved.map(k => S.idOf(k));
-  assert(w2.byId("top-overflow") && k2.indexOf("top-overflow") === k2.indexOf("top-back") - 1, `the layout's … before ← back: ${k2}`);
-  assert(w2.monitor().overGone.includes("kinds"), `the chips in it: ${w2.monitor().overGone}`);
-  // Widened again: the "…" goes, its words let go.
-  await w2.hover("top-overflow");
-  await w2.resize(2400, 1100);
-  assert(!w2.byId("top-overflow"), "wide again: no …");
-  noErrors(w2);
-  pass("(FTop2) the \u2026 menu: a narrow bar's parts that gave way (a pane's buttons, the kind chips, the whole-space button) in a menu at its right end, before the \u2715 or \u2190 back; each row's words as its part's, its click what the part's does (the settings window; the kinds' menu under the \u2026, a kind alone from it); none when everything fits");
-}
-
 // ---- Whole Mac: the drop outline while empty; the fake engine's track
 {
-  const w = await world({ pics: [picture("scene-cat-read")], whole: false, size: [2400, 1100] });
+  const w = await world({ pics: [picture("scene-cat-read")], size: [2400, 1100] });
   await w.frame();
   const m = w.monitor();
   await w.click("top-tab-name:mac");
@@ -265,7 +123,7 @@ if (moving("ftop: the … menu (what gives way in a narrow bar: on the boxes' ba
 
 // ---- the fake engine's track (Whole Mac's command, contract.md E7)
 {
-  const w = await world({ pics: [picture("scene-cat-read")], whole: false });
+  const w = await world({ pics: [picture("scene-cat-read")] });
   await w.frame();
   const a = await w.core.answer(["track", "--space", "mac", "--terminal", "t7", "on"]);
   assert.deepEqual(JSON.parse(a.stdout).terminals, ["t7"]);
@@ -283,7 +141,7 @@ if (moving("ftop: the … menu (what gives way in a narrow bar: on the boxes' ba
 
 // ---- Settings › Watch: a kind that's off says "not recorded while off"
 {
-  const w = await world({ pics: [picture("scene-cat-read")], whole: false });
+  const w = await world({ pics: [picture("scene-cat-read")] });
   await w.frame();
   assert.equal(w.mod.settings.NOT_RECORDED, "not recorded while off");
   noErrors(w);

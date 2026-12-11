@@ -230,7 +230,7 @@ const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "m
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 {
   const pic = { ...last, comet: 1, kind: "picture" };
-  const w = await world({ pics: [pic], map: "tree", whole: true, size: [2000, 1100] });
+  const w = await world({ pics: [pic], size: [2000, 1100], shared: { "comet.dead": "gray" } });
   const m = w.monitor();
   await w.frame();
   noErrors(w);
@@ -304,7 +304,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.equal(w.ids(x => x.startsWith("strip-dot:")).length, Math.min(live, Math.floor((G.procs.strip.h - 72) / 24)), "one dot per live process");
   assert.ok(text(w.byId("list-strip:procs")).includes(SC.compact(live)), "and their count");
   { const pic2 = JSON.parse(JSON.stringify(pic)); pic2.procs.slice(0, 4).forEach(p => { p.running = true; });
-    const w2 = await world({ pics: [pic2], map: "tree", whole: true, size: [800, 900] }); await w2.frame(); noErrors(w2);
+    const w2 = await world({ pics: [pic2], size: [800, 900], shared: { "comet.dead": "gray" } }); await w2.frame(); noErrors(w2);
     const live2 = pic2.procs.filter(p => p.running && !p.outside).sort((a, b) => (Number(b.started) || 0) - (Number(a.started) || 0));
     assert.ok(live2.length >= 2, "(live processes)");
     assert.deepEqual(w2.ids(x => x.startsWith("strip-dot:")), live2.map(p => `strip-dot:${p.id}`), "one dot per live process, newest at the top");
@@ -318,7 +318,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 // least scroll; the text size control; the hover pill with the full name and the hint bar's words
 {
   const pic = { ...last, comet: 1, kind: "picture" };
-  const w = await world({ pics: [pic], map: "tree", whole: true, size: [1440, 520] });
+  const w = await world({ pics: [pic], size: [1440, 520], shared: { "comet.dead": "gray" } });
   const m = w.monitor();
   // ((M5) F2's follow (flowFollow: the newest ripple's row to followTo) left out here: the checks scroll by hand and call
   // followTo themselves; the scroll back at the top.)
@@ -413,7 +413,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 // ---- only): a count kept (from boxes mode, which round 2 deleted) hides no comet there
 {
   const pic = { ...last, comet: 1, kind: "picture" }, key = `comet.place.${pic.space.id}`;
-  const shownIn = async (map, shared = {}) => { const w = await world({ pics: [pic], map, whole: true, size: [2000, 1100], shared }); await w.frame(); await w.frame(); noErrors(w); return w; };
+  const shownIn = async (map, shared = {}) => { const w = await world({ pics: [pic], size: [2000, 1100], shared: { "comet.dead": "gray", ...shared } }); await w.frame(); await w.frame(); noErrors(w); return w; };
   const all = await shownIn("tree"), n = all.monitor().filters.last?.procs?.size ?? 0;
   const w = await shownIn("tree", { [key]: { count: 1 } }), m = w.monitor();
   assert.ok(n > 1 && m.filters.count === 1, `(a count of 1 kept; ${n} comets shown without it)`);

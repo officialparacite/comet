@@ -57,9 +57,6 @@ const emptySpot = m => { const G = m.geo, T = G.tree;
 const hintNow = w => text(w.byId("comet-hint"));
 // Every part with a hover light or a hover handler has an id (Herdr redraws a hover at once only there): verify.mjs's.
 function plainHovers(t) { return t.all.filter(n => (n.ops.some(o => o[0] === "hover") || n.handlers.on_hover) && !S.idOf(n)).map(n => n.kind); }
-// A check of kept behaviour that fails on merge-r2 for a bug the move found and this part doesn't fix (b2y-notes.md
-// "Found"): said, never silently skipped; B2_KNOWN=run runs it.
-const known = what => { if (process.env.B2_KNOWN === "run") return true; console.log(`KNOWN (a B2-Y finding, not fixed here): ${what}`); return false; };
 const hintText = w => text(w.byId("hint-text"));
 
 // ---- 1. (verify #19, #28's b part) the keyboard's claim, presses kept from the window's drag, a pick by a row and the
@@ -292,10 +289,9 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
   w.core.push(newerOf(CAT));
   await w.frame();
   assert(w.byId("map-notice") && !w.byId("row:src/err.rs"), "the map's notice again, no rows");
-  // ((B2-Y finding) The boxes' band took its words with it here; a tree row's hover outlives its row: main.js prune()
-  // keeps only the boxes' parts' hovers in check (its pattern has no `row:`), so the row's words hide "start it".)
-  if (known("a row gone from under the pointer with the map (the engine stopped): its words go too, the engine's show"))
-    assert(hintNow(w).includes("start it with comet-core serve") && !hintNow(w).includes("err.rs"), `the row went away under the pointer: its words too (${hintNow(w)})`);
+  // ((B2-Y finding, fixed by R2F-e; M6b: an ordinary check now) The row gone from under the pointer with the map takes
+  // its words with it; the engine's "start it" shows.)
+  assert(hintNow(w).includes("start it with comet-core serve") && !hintNow(w).includes("err.rs"), `the row went away under the pointer: its words too (${hintNow(w)})`);
   noErrors(w);
   // A picture comet can't draw: the one it has stays (and says so), asked after the bad one 3 s later, the next good one drawn.
   const w1 = await tw({ pics: [CAT] }), m1 = w1.monitor();
@@ -1382,10 +1378,9 @@ if (on()) {
     assert(!m.hues.of.has(cat.id) && m.hues.of.has(git.id), "its hue freed as it goes, with no new picture (git's kept)");
     await w.frame(2100);
     assert(!m.hues.of.has(git.id), "then git's");
-    // ((B2-Y finding) With History off, the ended cat stays in the process Inspector's live list (40 s on still), its hue
-    // freed: verify #17 had it leave the list as it left the map.)
-    if (known("History off: an ended process leaves the process Inspector's list as its hue is freed (5 s after it ended)"))
-      assert(!w.byId(`insp-proc:${cat.id}`) && !w.byId(`insp-proc:${git.id}`), "gone from the Inspector's list");
+    // ((B2-Y finding, fixed by R2F-e; M6b: an ordinary check now) With History off, an ended process leaves the process
+    // Inspector's list as its hue is freed (5 s after it ended), as verify #17 had it leave the list as it left the map.)
+    assert(!w.byId(`insp-proc:${cat.id}`) && !w.byId(`insp-proc:${git.id}`), "gone from the Inspector's list");
     noErrors(w);
   }
   pass("(verify #18, #17, on the tree) the Inspector's texts: nothing picked the space's processes; a process row picked: its name and running time, command, pid, parent chain, tab, start, read and written with outside counts, the last 30 s as bars in its hue, its children (a child row shows the child, its words going with it) and its files with counts and how long ago; a file row picked (outside, and the space's own by its key): who touched it, how often, when, its alert, where; a sensitive file in the project red, said so, never opened by a double-click; an ended process's hue freed 5 s after it ended");
@@ -1471,7 +1466,7 @@ if (on()) {
 }
 
 // ---- the sections below moved from verify.mjs as they are (they already held on the tree: /tmp/b2y/tree-status.txt),
-// their old keys turned into the clicks (or the typing) that do the same; their helpers (verify.mjs settingsWin, TRY7) ----
+// their old keys turned into the clicks (or the typing) that do the same; their helper (verify.mjs settingsWin) ----
 const U = 1.25;
 // Comet's settings window over world W, opened from its gear: its parts by id, a click on one (the monitor drawn after).
 async function settingsWin(w, overlay = "ov1") {
@@ -1483,12 +1478,9 @@ async function settingsWin(w, overlay = "ov1") {
   W.sid = id => W.t.all.find(n => S.idOf(n) === id);
   W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
   W.type = async (keystroke, key_char) => { w.fire(W.t.root, "on_key_down", { key: keystroke, keystroke, key_char, modifiers: {} }); await W.draw(); await W.draw(); };
-  W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (n.ops.some(o => o[0] === "bg" && o[1] === "#e0b050") || S.idOf(n) === "settings-preset-custom")).map(n => S.idOf(n));
   await W.draw(); await W.draw();
   return W;
 }
-const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "glow", "rings"];
-const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k => [k, !off.includes(k) && k !== "glow"])), width });
 
 
 // ---- (moved from verify #21, L1085-1105) ----

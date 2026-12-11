@@ -69,7 +69,7 @@ if (on()) {
   assert(!rowsOf(pic([gone, ...files])).some(r => r.path === "gen/out"), "a fold deleted (gone, no listing of its own): no row of its own, its files have theirs");
   assert(!rowsOf(pic([gone, ...files]), { visible: WHOLE }).some(r => r.path === "gen/out"), "(the whole path too)");
   // (fakecore: a picture pushed with E8's summed fold reaches the monitor as E9 sends it; core.listed keeps a fold's own.)
-  const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, first: true });
+  const w = await world({ pics: [lastPic()] });
   await w.frame(5);
   const m = w.monitor(), t2 = m.pic.files.find(e => e.path === "target");
   assert(t2 && !("did" in t2) && !("last" in t2) && m.pic.files_left === 0 && m.pic.outside_left === 0, "fakecore: E9's fold and files_left / outside_left (0)");
@@ -107,7 +107,7 @@ if (on()) {
   const fl = e9Picture(pic([{ ...nm, did: "read", last: at - 36 * 60_000, who: [["p1", "read", 1, at - 36 * 60_000]] }], [], { procs: [] })).files[0];
   assert(fl && !("did" in fl) && !("last" in fl) && fl.count === 40000, "a fold's own listing past the window: dropped, its count kept");
   // (The monitor: the files Inspector's count with "+36k" beside it, wide; its words in the hint bar.)
-  const w = await world({ pics: [big], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100] });
+  const w = await world({ pics: [big], size: [1800, 1100] });
   await w.frame(5);
   const m = w.monitor();
   assert(m.pic.files_left === 36003 && m.pic.outside_left === 100, `fakecore applies E9's budget (${m.pic.files_left}, ${m.pic.outside_left})`);
@@ -125,12 +125,12 @@ if (on()) {
   await w.hover("files-left", false);
   noErrors(w);
   // (With History on (the Inspector's halves): the badge all the same.)
-  const wh = await world({ pics: [big], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100], history: 300 });
+  const wh = await world({ pics: [big], size: [1800, 1100], history: 300 });
   await wh.frame(5);
   assert(wh.monitor().F?.half?.line && text(wh.byId("files-left")) === "+36k", "with History on: the badge too");
   noErrors(wh);
   // (Below wide the files Inspector is a strip: its count with the badge under it, the same words.)
-  const w2 = await world({ pics: [big], map: "tree", whole: false, pin: false, first: true, size: [1440, 900] });
+  const w2 = await world({ pics: [big], size: [1440, 900] });
   await w2.frame(5);
   const m2 = w2.monitor(), sb = w2.byId("list-left");
   assert(m2.geo.tier !== "wide" && sb && text(sb) === "+36k" && w2.ancestors(sb).includes(w2.byId("list-strip:files")), `the strip's count with "+36k" under it (${m2.geo.tier}: ${sb && text(sb)})`);
@@ -139,7 +139,7 @@ if (on()) {
   await w2.hover("list-left", false);
   noErrors(w2);
   // (Nothing left out: no badge, as with an engine before E9.)
-  const w3 = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100] });
+  const w3 = await world({ pics: [lastPic()], size: [1800, 1100] });
   await w3.frame(5);
   assert(w3.monitor().pic.files_left === 0 && !w3.byId("files-left") && !w3.byId("list-left"), "nothing left out: no badge");
   noErrors(w3);
@@ -218,7 +218,7 @@ if (on()) {
   // cable's rest); its rows dead, nothing else living.)
   const ended = { id: "e1", name: "rg", pid: 31, running: false, ended: AT - 500, started: AT - 20_000, hue: amber, parent: null, count: 1, trail: [["/etc/motd", AT - 12_000]], places: [] };
   const pe = pic([], [touch("/etc/motd", AT - 12_000, "read", "e1")], { procs: [ended] });
-  const w = await world({ pics: [pe], map: "tree", whole: false, pin: false, first: true });
+  const w = await world({ pics: [pe] });
   await w.frame(5);
   const m = w.monitor();
   let lays = 0;

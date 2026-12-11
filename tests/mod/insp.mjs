@@ -97,7 +97,7 @@ const FM = (await loadMod()).files;
 
 // ---- (FI) the files Inspector drawn: its rows in order, its kinds, the alert triangle, its head, its words ---------------
 {
-  const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), R = m.F.rows;
+  const w = await treeWorld({ pics: [BUSY] }), m = w.monitor(), R = m.F.rows;
   assert(w.byId("comet-files-inspector"), "the files Inspector is drawn in tree mode");
   const shownRows = rowIds(w);
   assert(shownRows.length >= 3 && shownRows.length <= R.length, `rows built: ${shownRows.length}`);
@@ -149,7 +149,7 @@ const FM = (await loadMod()).files;
   const many = { ...BUSY, files: [...BUSY.files], outside: [...BUSY.outside] };
   const t0 = Math.max(...BUSY.files.map(f => f.last ?? 0));
   for (let i = 0; i < 300; i++) many.outside.push({ path: `$TMPDIR/made/f${String(i).padStart(3, "0")}.txt`, did: "write", last: t0 - 5000 - i * 10, score: 1, who: [[BUSY.procs[1].id, "write", 1, t0 - 5000 - i * 10]] });
-  const w = await treeWorld({ pics: [many], pin: false }), m = w.monitor();
+  const w = await treeWorld({ pics: [many] }), m = w.monitor();
   const R = m.F.rows, built = rowIds(w), L0 = m.F.list;
   assert(R.length >= 300, `rows: ${R.length}`);
   assert(built.length < 60 && built.length === L0.to - L0.from, `only the rows near the view are built (${built.length} of ${R.length})`);

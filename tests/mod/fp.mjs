@@ -35,7 +35,7 @@ const mod = await loadMod(), TR = await imp("tree"), TD = await imp("treedraw"),
 const { treeLayout } = TR, { AT_100 } = await imp("draw"), LK = mod.look;
 // The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
 const FAST = { start: 10, feed: 5, tick_s: 0.25 };
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
 
 // ---- the tree's own helpers: a replay of the scene, a row's spot on the canvas, a click on it as GPUI sends one --------
 // (Every picture of the scene in turn through one Health, as the monitor keeps one per space.)
@@ -169,7 +169,7 @@ const TERMS = [
 // (Whole Mac shown in the full layout, the fake engine set up by SET first: an engine before Whole Mac, one standing aside.)
 // (Each failure the monitor showed, by its code, in m.failed.)
 const macWorld = async (set = () => {}, o = {}) => {
-  const w = await world({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true, ...o });
+  const w = await world({ spaces: SPACES, pics: [lastPic()], size: [2400, 1100], ...o });
   w.h.panes = copy(PANES);
   w.h.terminals = copy(TERMS);
   set(w.core);
@@ -316,7 +316,7 @@ if (on()) {
   const WHY = "track.json can be changed by other accounts (mode 620)", WORDS = `${WHY} \u00b7 comet-core doctor says how to fix it`;
   for (const [label, set, want] of [["an engine before Whole Mac", C => { C.noTrack = true; }, false], ["no why (E7c)", C => { C.trackWhy = undefined; }, false], ["why null", C => { C.trackWhy = null; }, false],
     ["why a sentence", C => { C.trackWhy = WHY; }, true], ["why with settings.json's", C => { C.trackWhy = WHY; C.why = "settings.json can be changed by other accounts"; }, true]]) {
-    const w = await world({ pics: [lastPic()], map: "tree", whole: false });
+    const w = await world({ pics: [lastPic()] });
     set(w.core);
     await w.frame();
     const W = await settingsWin(w);
@@ -374,7 +374,7 @@ if (on()) {
 // ---- 9. (the lead) the older comet-core installed again while comet is open (an engine from before E6 refuses --run):
 // ---- the run let go and asked again at once without it, the picture kept, no failure shown ---------------------------
 if (on()) {
-  const w = await world({ pics: [], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST } }), C = w.core, m = w.monitor();
+  const w = await world({ pics: [], shared: { "comet.ticks": FAST } }), C = w.core, m = w.monitor();
   await w.frame();
   // (The new engine: its pictures carry run 7.)
   C.run = 7;

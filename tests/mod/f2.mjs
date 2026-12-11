@@ -617,7 +617,7 @@ function reachOf(el, ox = 0, out = []) {
 // ---- picture.rs since) and each gets its ripple; a frame whose step finds nothing changed draws nothing ---------------
 {
   const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
-  const w = await world({ pics: [{ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" }], map: "tree", whole: false, pin: false });
+  const w = await world({ pics: [{ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" }] });
   await w.frame();
   const m = w.monitor(), nexts = () => w.core.calls.filter(c => c[0] === "next"), arg = (c, k) => c.includes(k) ? c[c.indexOf(k) + 1] : null;
   const timers = () => w.h.timers.filter(t => !t.cancelled && /flowWait/.test(String(t.fn))).length;

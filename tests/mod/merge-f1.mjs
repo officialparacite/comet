@@ -32,7 +32,7 @@ const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 const mod = await loadMod(), LK = mod.look, PN = mod.panel;
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o }); await w.frame(); return w; };
 // ((F2c) The world of livePic, its beads stilled.)
 const liveWorld = async () => { const w = await treeWorld({ pics: [livePic()] }); w.monitor().flow.flows = () => false; return w; };
 const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canvas.set(v, cx, true)); return w.frame(); };

@@ -15,7 +15,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepE
   assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core");
   assert.deepEqual(w.h.tooltips ?? [], [], "no tooltips anywhere: the hint line says it"); };
 const FAM = picture("families"), CAT = picture("scene-cat-read");
-const tw = (o = {}) => world({ map: "tree", ...o });
+const tw = (o = {}) => world({ ...o });
 const newerOf = p => ({ ...p, seq: p.seq + 1000 });
 const copy = p => JSON.parse(JSON.stringify(p));
 // ---- the tree's list as GPUI sends its pointer (list.js: one element, map-scroll; the row under the pointer is its own
@@ -174,7 +174,7 @@ if (on()) {
   // (Row life 15 s, not the default, so the words are seen to read it; an outside file touched 40 s ago.)
   const P = copy(FAM), rd = P.outside.find(e => e.path === "$TMPDIR/rustdoctest");
   rd.last = P.at - 40000; rd.who = (rd.who ?? []).map(x => [x[0], x[1], x[2], P.at - 40000]);
-  const w = await tw({ pics: [P], claim: false, whole: false, shared: { "comet.rowlife": 15 } }), m = w.monitor(), RL = m.L.rowlife;
+  const w = await tw({ pics: [P], claim: false, shared: { "comet.rowlife": 15 } }), m = w.monitor(), RL = m.L.rowlife;
   await w.frame();
   assert.equal(RL, 15, "(Row life 15 s)");
   const own = P.files.map(f => f.path);
@@ -230,7 +230,7 @@ if (on()) {
   const dead = P => { const a = P.alerts[0], e = P.outside.find(x => x.path === a.path); a.at = P.at - 30000; e.last = P.at - 30000;
     e.who = (e.who ?? []).map(x => [x[0], x[1], x[2], P.at - 30000]); return a.path; };
   const P = copy(FAM), path = dead(P);
-  const w = await tw({ pics: [P], claim: false, whole: false }), m = w.monitor();
+  const w = await tw({ pics: [P], claim: false }), m = w.monitor();
   await w.frame();
   assert(!m.L.rowOf.has(path), `the alert's row has gone (${path})`);
   await w.click("top-kind:alert");

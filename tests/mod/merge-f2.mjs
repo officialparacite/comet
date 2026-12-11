@@ -18,7 +18,7 @@ let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const mod = await loadMod(), LK = mod.look;
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o }); await w.frame(); return w; };
 const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
 
 // ---- nine hues: FK's HUES (no white) are FF's prism's spectrum, every one; the exits in that order; no process white --
@@ -145,7 +145,7 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
 
 // ---- Whole Mac on the tree map: both Inspectors empty, the process Inspector's drop outline, its first track ask ----
 {
-  const w = await world({ pics: [picture("scene-cat-read")], map: "tree", whole: false, size: [2400, 1100] }), m = w.monitor();
+  const w = await world({ pics: [picture("scene-cat-read")], size: [2400, 1100] }), m = w.monitor();
   await w.frame();
   assert(w.byId("comet-files"), "(the files Inspector drawn on the tree map)");
   assert(!w.byId("insp-drop"), "another space shown: no drop outline");
@@ -176,9 +176,7 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: null, agent: null, cwd: "/" };
   const seen = [];
   for (const [form, W] of [["layout", 2400], ["layout", 1260], ["pane", 900], ["pane", 720], ["pane", 640], ["pane", 460], ["pane", 380]]) {
-    const pane = form === "pane", w = await world({ pics: [lastPic()], map: "tree", whole: false, size: [W, pane ? 700 : 1100], claim: false,
-      shared: { "comet.files.layout": { pin: true }, "comet.files.pane": { pin: true }, ...(pane ? { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } : {}) },
-      ...(pane ? { props: { space: RIFT, dock: "tok1" }, panes: PANES, focused: FOCUS } : {}) });
+    const pane = form === "pane", w = await world({ pics: [lastPic()], size: [W, pane ? 700 : 1100], claim: false, shared: { "comet.files.layout": { pin: true }, "comet.files.pane": { pin: true }, ...(pane ? { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } : {}) }, ...(pane ? { props: { space: RIFT, dock: "tok1" }, panes: PANES, focused: FOCUS } : {}) });
     await w.frame(); await w.frame(20);
     const m = w.monitor(), v = m.viewWH(), F = m.filesAt(), tabs = w.ids(x => /^top-tab:/.test(x)).length, more = Boolean(w.byId("top-overflow"));
     assert.equal(m.form, form, `(${form} ${W})`);

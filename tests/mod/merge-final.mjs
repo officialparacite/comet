@@ -39,7 +39,7 @@ const TERMS = [
 ];
 // (Each failure the monitor showed, by its code, in m.failed.)
 const macWorld = async (set = () => {}, o = {}) => {
-  const w = await world({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true, ...o });
+  const w = await world({ spaces: SPACES, pics: [lastPic()], size: [2400, 1100], ...o });
   w.h.panes = copy(PANES);
   w.h.terminals = copy(TERMS);
   set(w.core);
@@ -55,7 +55,7 @@ const hintNow = w => text(w.byId("comet-hint")) ?? "";
 const mod = await loadMod(), TR = mod.tree, PT = mod.point, V = mod.view, CV = mod.canvas, { tries } = mod.comets;
 // The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
 const FAST = { start: 10, feed: 5, tick_s: 0.25 };
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 // (A row's spot on the canvas, the pointer brought there.)
 // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)

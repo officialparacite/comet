@@ -26,7 +26,7 @@ const LF = await import(pathToFileURL(join(RUN, "life.mjs")).href);
 // The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
 const FAST = { start: 10, feed: 5, tick_s: 0.25 };
 const treeWorld = async (o = {}) => {
-  const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } });
+  const w = await world({ pics: [lastPic()], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } });
   await w.frame();
   return w;
 };
