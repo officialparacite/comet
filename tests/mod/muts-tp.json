@@ -33,5 +33,12 @@
  ["TP31 a gone path's bits kept", "tree.js", "      nodeOf.delete(p); sigs.delete(p); weight.delete(p); engineFolded.delete(p);\n", "      nodeOf.delete(p); weight.delete(p); engineFolded.delete(p);\n"],
  ["TP32 the indexes the picture before's", "tree.js", "    idxOf = idx;\n", ""],
  ["TP34 a group's rows not listed again", "tree.js", "      if (had) { rowsIn(P); resort.add(P); }\n", "      if (had) resort.add(P);\n"],
- ["TP35 new folders not sorted into their folder", "tree.js", "    for (const n of made) resort.add(n.up);\n", ""]
+ ["TP35 new folders not sorted into their folder", "tree.js", "    for (const n of made) resort.add(n.up);\n", ""],
+ ["TP38 a gone row left in L.row", "tree.js", "        row.delete(r.key);\n", ""],
+ ["TP39 a gone row's path left in L.byPath", "tree.js", "        if (r.path !== null && byRow.get(r.path) === r) byRow.delete(r.path);\n", ""],
+ ["TP40 a row back not listed again", "tree.js", "        if (n.unlisted) { n.unlisted = false; row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); }\n", ""],
+ ["TP41 new paths not in L.rowOf", "tree.js", "      for (const [e] of diff.added) { const n = nodeOf.get(e.path); rowOf.set(e.path, (n.hid ?? n).key); }\n", ""],
+ ["TP42 gone paths left in L.rowOf", "tree.js", "      for (const p of diff.removed) rowOf.delete(p);\n", ""],
+ ["TP43 a new path in a group known by its folder", "tree.js", "rowOf.set(e.path, (n.hid ?? n).key)", "rowOf.set(e.path, n.key)"],
+ ["TP44 new rows not in L's maps", "tree.js", "        if (diff) { row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); }\n", ""]
 ]

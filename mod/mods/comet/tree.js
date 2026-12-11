@@ -301,15 +301,18 @@ export function treeLayout(pic, o = {}) {
       did: grayRow || !s.lit ? null : s.did, gone: s.best?.gone ?? null, sens: s.sens, ticks, meter: grayRow ? 0 : meter, goal: grayRow || !H || s.ticks <= 0 ? 0 : Math.min(meter, s.next / M), dead, gray: grayRow,
       held: s.held, unlit: !s.lit, last: s.last };
   };
-  let rows, row, rowOf, L;
+  let rows, row, rowOf, byRow, L, laid = 0;
   // ---- the rows at their places (TP: a node's row made once, kept by the patch: its place, width, count and light
-  // set again), the pillars and L.
-  const lay = (pic2, xo) => {
+  // set again; the patch's DIFF {added, removed}: the maps by key and path changed where rows and paths came or went,
+  // not made again), the pillars and L.
+  const lay = (pic2, xo, diff = null) => {
     let need = 0;
     for (const n of order) need = Math.max(need, needOf(n));
     const treeW = Math.min(TREE_MAX, Math.max(TREE_MIN, need));
     const TX = PRISM_W + CABLE_ROOM, RX = TX + treeW;
-    rows = []; row = new Map(); rowOf = new Map();
+    const was = rows, stamp = ++laid;
+    rows = [];
+    if (!diff) { row = new Map(); rowOf = new Map(); byRow = new Map(); }
     let y = PILLAR_PAD;
     order.forEach((n, i) => {
       if (n.depth === 0 && i > 0) y += ROOT_GAP;
@@ -320,6 +323,7 @@ export function treeLayout(pic, o = {}) {
         if (r.w !== RX - x || r.folded !== n.inside || r.group !== n.group) { r.w = RX - x; r.out.x = RX; r.folded = n.inside; r.group = n.group; r.cut = undefined; }
         r.y = y; r.inp.y = y + ROW_H / 2; r.out.y = y + ROW_H / 2; r.members = n.members;
         Object.assign(r, lightOf(n));
+        if (n.unlisted) { n.unlisted = false; row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); }
       } else {
         const isOpen = n.kind === "dir" ? !n.group && opened(n.key, n.depth) : undefined;
         const folded = n.inside;
@@ -330,12 +334,26 @@ export function treeLayout(pic, o = {}) {
           parent: n.depth === 0 ? null : n.parent ?? parentKey(n), x, y, w: RX - x, h: ROW_H,
           inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: n.depth === 0 ? null : TX + (n.depth - 1) * INDENT + GUIDE_IN,
         };
+        if (diff) { row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); }
       }
+      n.laid = stamp;
       rows.push(r);
-      row.set(r.key, r);
-      for (const p of r.members) rowOf.set(p, r.key);
+      if (!diff) { row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); for (const p of r.members) rowOf.set(p, r.key); }
       y += ROW_H + ROW_GAP;
     });
+    if (diff) {
+      // (Rows gone (their folders dropped, a root with nothing left), paths gone and new: a new path's row is its node's,
+      // or its group's.)
+      for (const r of was) {
+        const n = rowsBy.get(r.key);
+        if (n?.laid === stamp) continue;
+        row.delete(r.key);
+        if (r.path !== null && byRow.get(r.path) === r) byRow.delete(r.path);
+        if (n) n.unlisted = true;
+      }
+      for (const p of diff.removed) rowOf.delete(p);
+      for (const [e] of diff.added) { const n = nodeOf.get(e.path); rowOf.set(e.path, (n.hid ?? n).key); }
+    }
     const top = rows.length ? rows[0].y : PILLAR_PAD, bottom = rows.length ? rows[rows.length - 1].y + ROW_H : PILLAR_PAD + ROW_H;
     // ---- the pillars, spanning the rows (at least PILLAR_MIN tall, round the rows' middle).
     const mid = (top + bottom) / 2, ph = Math.max(PILLAR_MIN, bottom - top + 2 * PILLAR_PAD);
@@ -348,7 +366,7 @@ export function treeLayout(pic, o = {}) {
     // empty, no frame, band or strip; `order` the rows, for the pointer's hit tests and prune).
     L = {
       mode: "tree", rows, row, rowOf, prism, pillar, tree: { x: TX, w: treeW, right: RX },
-      w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rows, byPath: new Map(rows.filter(r => r.path !== null).map(r => [r.path, r])),
+      w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rows, byPath: byRow,
       more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic2?.seq, at: pic2?.at, root: "", missing: false, nest,
       where, tries: xo.T, fade: xo.fade, now: xo.now, group, next, relight,
     };
@@ -484,7 +502,7 @@ export function treeLayout(pic, o = {}) {
     for (const e of pic2?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
     gen++;
     spent = false;
-    return lay(pic2, x);
+    return lay(pic2, x, { added, removed });
   };
   return lay(pic, { T, fade: o.fade, now });
 }

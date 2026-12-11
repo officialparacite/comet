@@ -192,6 +192,18 @@ function changing(n, { numbered = false } = {}) {
     const L2 = lay(p2, at + 2000, { before: L1, ...o1 });
     assert(how(B0, L1) === "patched" && how(L1, L2) === "fresh", `a path added, then moved: patched, then afresh (${how(B0, L1)}, ${how(L1, L2)})`);
     same(L2, lay(copy(p2), at + 2000, o1), "a path added, then moved"); }
+  // (The root / emptied (its row gone), then something under it again: the same row back in L's maps.)
+  { const p0 = copy(base); p0.outside.push({ path: "/etc/hosts", did: "read", last: at, who: [[p0.procs[0].id, 1, 0, at]] });
+    const p1 = copy(p0); p1.outside = p1.outside.filter(e => e.path !== "/etc/hosts");
+    const p2 = copy(p0); p2.outside.find(e => e.path === "/etc/hosts").last = at + 1500;
+    // (The layout before is used up: its maps are the next one's, so what it had is read first.)
+    const B0 = lay(copy(p0), at), root0 = B0.row.get("/"), rows0 = { rows: B0.rows, row: new Map(B0.row) };
+    const L1 = lay(p1, at + 1000, { before: B0 }), gone = !L1.row.has("/"), h1 = how(rows0, L1);
+    same(L1, lay(copy(p1), at + 1000), "the root / gone");
+    const rows1 = { rows: L1.rows, row: new Map(L1.row) }, L2 = lay(p2, at + 2000, { before: L1 });
+    assert(root0 && gone && h1 === "patched" && how(rows1, L2) === "patched", `the root / gone, then back, patched (${h1}, ${how(rows1, L2)})`);
+    same(L2, lay(copy(p2), at + 2000), "the root / back");
+    assert.equal(L2.row.get("/"), root0, "its row the same object"); }
   // (A layout whose patch failed (a group forming), given again (as when the fresh layout after it threw): afresh.)
   { const B0 = lay(copy(base), at), pf = copy(base); forms(pf);
     assert.equal(how(B0, lay(pf, at + 1000, { before: B0 })), "fresh", "a group forming: afresh");
