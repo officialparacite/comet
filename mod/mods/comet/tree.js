@@ -30,10 +30,7 @@ import { tries } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW } from "./look.js";
 
-// ---- the Map choice (Settings › Map and the Look menu): shared comet.map, "tree" (absent or anything else) | "boxes".
-export const MAP = "comet.map";
-export const MAP_CHOICES = ["tree", "boxes"];
-export const mapOf = v => v === "boxes" ? "boxes" : "tree";
+// ((B2-X) The Map choice went with boxes mode (round 2): the tree is the only map.)
 // The `group` switch in shared comet.try: on when absent.
 export const groupOf = t => !(t && typeof t === "object" && t.group === false);
 // ---- (T2) the round 2 settings the tree reads (shared; C2's settings window writes them).

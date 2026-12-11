@@ -18,7 +18,7 @@ import { SEE_TINT, tintOf } from "./look.js";
 import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf, DEAD, deadOf, DEAD_CHOICES } from "./view.js";
 import { shown } from "./words.js";
 // ((FT) The tree map: Map's shared key and the group switch.)
-import { MAP, MAP_CHOICES, mapOf, groupOf } from "./tree.js";
+import { groupOf } from "./tree.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf, WIDTHS, WIDTH, widthOf } from "./comets.js";
 // ((CUR) Tree mode's own rows: Bursts (bursts.js, shared comet.bursts) and Travel speed (travel.js, shared comet.travel),
@@ -133,10 +133,10 @@ for (const p of PRESETS) { p.tint = true; p.group = true; p.bursts = "fan"; }
 export const TREE_PRESETS = ["Default", "Space"];
 const TREE_ABOUT = { Default: "every setting as it comes", Space: "moving dots, rows 40% and panels 30% see-through, Tint on; everything else as Default" };
 for (const p of PRESETS) if (TREE_ABOUT[p.name]) p.treeAbout = TREE_ABOUT[p.name];
-/** The shipped presets MAP shows (tree: Default and Space; boxes: all four), then SAVED (the owner's own, in both). */
-export const presetsFor = (map, saved = []) => [...PRESETS.filter(p => mapOf(map) !== "tree" || TREE_PRESETS.includes(p.name)), ...saved];
-/** Preset P's words in MAP. */
-export const aboutOf = (p, map) => mapOf(map) === "tree" ? p.treeAbout ?? p.about : p.about;
+/** The shipped presets the tree shows (Default and Space), then SAVED (the owner's own). */
+export const presetsFor = (saved = []) => [...PRESETS.filter(p => TREE_PRESETS.includes(p.name)), ...saved];
+/** Preset P's words. */
+export const aboutOf = p => p.treeAbout ?? p.about;
 /** Preset P's see-throughs ({nodes, panels}, each a share: a missing or bad one 0). */
 export const seesOf = p => ({ nodes: seeOf(p?.see?.nodes), panels: seeOf(p?.see?.panels) });
 const seesNow = () => ({ nodes: seeOf(shared(SEE_NODES)), panels: seeOf(shared(SEE_PANELS)) });
@@ -159,16 +159,15 @@ export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.set
 // ticks, Programs' own files, Which comets win, Trail fade); in boxes mode every view setting and Try switch, the ticks, Dead
 // boxes, Trail fade, the see-throughs and Tint. C: { settings, try, ticks, dead, fade, see, tint, group, bursts }.)
 const cableOf = t => widthOf(t) === "thick" ? "thick" : "thin";
-export function sameIn(map, p, c) {
+export function sameIn(p, c) {
   if (!(TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]) && deadOf(p.dead) === deadOf(c.dead) && fadeOf(p.fade) === fadeOf(c.fade)
     && seesAlike(seesOf(p), seesOf(c)) && tintOf(p.tint) === tintOf(c.tint))) return false;
-  if (mapOf(map) !== "tree") return same(p, c);
   return p.settings.rank === c.settings.rank && p.settings.grid_motion === c.settings.grid_motion && tryOn(p.try, "glow") === tryOn(c.try, "glow")
     && tryOn(p.try, "own") === tryOn(c.try, "own") && cableOf(p.try) === cableOf(c.try) && (p.group !== false) === (c.group !== false) && burstsOf(p.bursts) === burstsOf(c.bursts);
 }
 // A saved preset in words: how it differs from Default ((CUR) in MAP: tree mode's words name what tree mode shows).
-const differs = (p, map = "boxes") => {
-  const d = [], tree = mapOf(map) === "tree";
+const differs = p => {
+  const d = [], tree = true;
   // ((FD) The Trail fade against its 25%.)
   if (fadeOf(p.fade) !== FADE) d.push(`trail fade ${pct(fadeOf(p.fade))}`);
   // ((TR1) The see-throughs against solid.)
@@ -213,7 +212,6 @@ const fromFile = e => {
   p.group = e.group !== false;
   p.bursts = burstsOf(e.bursts);
   p.about = differs(p);
-  p.treeAbout = differs(p, "tree");
   return p;
 };
 // presets.json as it is now: {text (null: none yet), doc, list}, or {problem} for a file left as it is.
@@ -310,7 +308,7 @@ export class SettingsWindow {
     if (r.problem) this.fileProblem = r.problem;
     else { this.saved = r.list; this.fileProblem = null; }
   }
-  presets() { return presetsFor(mapOf(shared(MAP)), this.saved); }
+  presets() { return presetsFor(this.saved); }
   // The values now: the view settings as comet-core gave them (the default where it has none), the Try switches.
   current() {
     const a = this.answer, t = shared(TRY), now = t && typeof t === "object" ? t : {};
@@ -326,7 +324,7 @@ export class SettingsWindow {
     // ((FD) The Trail fade too: another one than a preset's is "custom".)
     // ((S1) Not Slide the view: no preset holds it.)
     // ((TR1) And the see-throughs. (CUR) And Tint; in tree mode only what tree mode shows (sameIn).)
-    const map = mapOf(shared(MAP)), alike = p => sameIn(map, p, c);
+    const alike = p => sameIn(p, c);
     return last && alike(last) ? last : all.find(alike) ?? null;
   }
   // Picking one: each view setting that differs, one comet-core settings command at a time as the rows run them
@@ -446,7 +444,7 @@ export class SettingsWindow {
       { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first but Glow; Trail width is thin at first.", local: true,
         rows: this.tryRows() },
     // ((CUR, the owner's bar) Tree mode: Watch and Map, every setting on Map's page (the ticks there too); no Try.)
-    ].filter(s => mapOf(shared(MAP)) !== "tree" || s.id === "watch" || s.id === "map");
+    ].filter(s => s.id === "watch" || s.id === "map");
   }
   // The Try rows: a switch each (comet.try.<key>), (G1) and the Trail width's choice (comet.try.width) before Glow.
   tryRows() {
@@ -496,7 +494,6 @@ export class SettingsWindow {
   // comet.map), Group numbered folders right after Dead boxes (comet.try.group, on when absent); the boxes' own rows
   // (Trail length, Trail style, Trail fade, Places) hidden there. In boxes mode the rows as before, Map before Slide the view.)
   mapRows(rows) {
-    if (mapOf(shared(MAP)) !== "tree") return rows.flatMap(r => r.id === "slide" ? [this.mapRow(), r] : [r]);
     return this.treeRows(rows);
   }
   // ((CUR, the owner's bar, contract.md Dec 11 2026 later) Settings › Map in tree mode, curated: the Look menu's items in
@@ -577,12 +574,6 @@ export class SettingsWindow {
     const v = speedOf(shared(SPEED_KEY));
     return this.ownChoice("travel", "Travel speed", "How fast a comet travels from place to place. Auto: at the places' own timing, faster while it's over a second behind, never over 2 s behind. A number: that many places a second, however fast they happened. Presets leave it as it is.",
       SPEEDS.map(x => [x, String(x), x === "auto" ? "Auto" : String(x)]), SPEEDS.indexOf(v), "Auto", x => { if (speedOf(x) !== speedOf(shared(SPEED_KEY))) setShared(SPEED_KEY, speedOf(x)); });
-  }
-  mapRow() {
-    const v = mapOf(shared(MAP)), at = MAP_CHOICES.indexOf(v), set = (i, _cx) => { if (i >= 0 && i < MAP_CHOICES.length && i !== at) setShared(MAP, MAP_CHOICES[i]); };
-    return { id: "map", title: "Map", about: "Tree: one row per folder or file, like a file tree, with the flow beside it (the prism, each comet's cable to the folder it touches). Boxes: the folders as boxes of files, as before. The Look menu switches it too.",
-      cost: "tree, boxes \u00b7 tree at first", note: null, type: "choice", options: MAP_CHOICES.map(x => [x, x, x]), at, value: v, can: true,
-      set, act: cx => set((at + 1) % MAP_CHOICES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
   }
   groupRow() {
     const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = groupOf(now);
@@ -732,15 +723,15 @@ export class SettingsWindow {
   // (Part P) The Presets row, at the top of every section's page: a pill per preset (shipped, then saved ones with
   // their ✕), the one the values are lit, else "custom"; "Save as preset", which turns the row into a name field.
   presetsEl() {
-    const now = this.presetNow(), ready = Boolean(this.answer) && !this.busy, map = mapOf(shared(MAP));
+    const now = this.presetNow(), ready = Boolean(this.answer) && !this.busy, map = "tree";
     const pill = (p, id, on, kids = []) => h_flex().id(id).h(24 * U).pl(10 * U).pr((kids.length ? 4 : 10) * U).gap(4 * U).flex_none().items_center().rounded(4)
       .border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR).opacity(ready || on ? 1 : 0.5)
       .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
-      .on_hover(this.said(id, `${shown(p.name)}: ${aboutOf(p, map)}${on ? " (the values now)" : map === "tree" ? " \u00b7 Click: set the look to it" : " \u00b7 Click: set every view setting and Try switch to it"}`, "click"))
+      .on_hover(this.said(id, `${shown(p.name)}: ${aboutOf(p)}${on ? " (the values now)" : map === "tree" ? " \u00b7 Click: set the look to it" : " \u00b7 Click: set every view setting and Try switch to it"}`, "click"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.pick(p, cx); cx.notify(); })
       .child(div().whitespace_nowrap().child(shown(p.name))).children(kids);
-    const pills = presetsFor(map).map(p => pill(p, `settings-preset-${p.name.toLowerCase()}`, now === p));
+    const pills = presetsFor().map(p => pill(p, `settings-preset-${p.name.toLowerCase()}`, now === p));
     this.saved.forEach((p, i) => {
       const id = `settings-preset-mine-${i}`, on = now === p, asking = this.deleting === p.name, del = `${id}-delete`;
       pills.push(pill(p, id, on, [div().id(del).h(18 * U).px(4 * U).flex().items_center().rounded(3).hover(st => st.bg(on ? "#c79a3a" : HOVER))
@@ -776,7 +767,7 @@ export class SettingsWindow {
         .child(div().flex_none().pt(5 * U).text_size(12 * U).font_semibold().text_color(FG).child("Presets"))
         .child(h_flex().flex_1().min_w(0).flex_wrap().gap(4 * U).items_center().children(pills))
         .child(h_flex().flex_none().gap(4 * U).items_center().children(right)))
-      .child(div().text_size(10.5 * U).text_color(DIM).child(now ? `${shown(now.name)}: ${aboutOf(now, map)}.` : now === null ? "custom: the settings below aren't any preset's." : "Asking comet-core\u2026"))
+      .child(div().text_size(10.5 * U).text_color(DIM).child(now ? `${shown(now.name)}: ${aboutOf(now)}.` : now === null ? "custom: the settings below aren't any preset's." : "Asking comet-core\u2026"))
       .when(Boolean(said), e => e.child(div().id("settings-preset-said").text_size(10.5 * U).text_color(said.warn ? AMBER : MUTED).child(said.text)));
   }
   stepper(id, icon, can, act, text) {

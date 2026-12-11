@@ -41,7 +41,7 @@ import { snapped } from "./snap.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
-import { treeLayout, mapOf, MAP, MAP_CHOICES, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf } from "./tree.js";
+import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf } from "./tree.js";
 import { treeContent, treeMetersContent, listRows, listMeters } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List } from "./list.js";
@@ -97,16 +97,14 @@ let copies = 0;
 // expanded first. Its tab ends when the editor does (exec).
 export const EDIT = 'p=$1; case $p in "~"/*) p=$HOME/${p#"~/"};; "\\$TMPDIR"/*) t=${TMPDIR:-/tmp}; p=${t%/}/${p#"\\$TMPDIR/"};; esac; '
   + 'eval "exec ${VISUAL:-${EDITOR:-vi}} \\"\\$p\\""';
-// (FK) What the hint line lists while the pointer is on nothing: the mouse ways ([what, what it does]), in FORM. ((CUR) On
-// the tree map (MAP "tree") the tree's: a file row or a comet picked, a folder row opened or closed.)
-export const mouseWays = (form, map = "boxes", tier = null) => [...(map === "tree"
+// (FK) What the hint line lists while the pointer is on nothing: the mouse ways ([what, what it does]), in FORM: ((CUR)
+// the tree's: a file row or a comet picked, a folder row opened or closed. ((B2-X) The boxes' went with boxes mode.)
+export const mouseWays = (form, tier = null) => [
   // ((L2) Round 2b: the tree is a list scrolled up and down, nothing dragged or zoomed; below wide TIER's strips slide
   // their Inspectors out (the ways that fit the line come first: spec-checklist 59).)
-  ? (tier && tier !== "wide"
+  ...(tier && tier !== "wide"
     ? [["scroll or drag", "up and down"], ["hover", "a strip: its Inspector out"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]]
-    : [["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["scroll or drag", "up and down"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]])
-  : [["click", "a box or a comet: the Inspector"], ["click", "a folder: in"], ["double-click", "a file: $EDITOR"],
-    ["drag", "the map: move it"], [form === "pane" ? "\u2318 scroll" : "\u2318 scroll or pinch", "zoom"]]),
+    : [["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["scroll or drag", "up and down"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]]),
   ...(form === "pane" ? [["click", "the terminal: back to it"]] : [])];
 export const NOTE_MS = 6000;
 // (FW1) The hint line's words while follow rests: no running comet shows on the map.
@@ -160,8 +158,6 @@ export const LOOK = [
   { id: "rest", kind: "switch", try: "rest", label: "Idle agents rest" },
   { id: "wrappers", kind: "switch", try: "wrappers", label: "Wrappers in the chain" },
   { id: "own", kind: "switch", try: "own", label: "Programs' own files as +N" },
-  // ((FT) Map: tree or boxes, shared comet.map; in the boxes' menu before Dead boxes, to go back to the tree.)
-  { id: "map", kind: "choice", label: "Map" },
   // ((GR1) Dead boxes: go or gray, shared comet.dead, as the top bar's whole-space button sets it.)
   { id: "dead", kind: "choice", label: "Dead boxes" },
   { id: "presets", kind: "presets", label: "Presets" },
@@ -176,10 +172,10 @@ export const GROUP_ITEM = { id: "group", kind: "switch", try: "group", label: "G
 // Bursts (fan | split, shared comet.bursts: bursts.js; the flow draws them) right before Presets, which offers Default
 // and Space there.)
 export const BURSTS_ITEM = { id: "bursts", kind: "choice", bursts: true, label: "Bursts" };
-export const TREE_LOOK = ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"];
+export const TREE_LOOK = ["dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"];
 const TREE_ITEMS = { group: GROUP_ITEM, bursts: BURSTS_ITEM, width: { id: "width", kind: "choice", width: true, cable: true, label: "Cable width" },
   "see-nodes": { id: "see-nodes", kind: "steps", see: "nodes", label: "Rows see-through" } };
-export const lookList = map => map === "tree" ? TREE_LOOK.map(id => TREE_ITEMS[id] ?? LOOK.find(x => x.id === id)).filter(Boolean) : LOOK;
+export const lookList = () => TREE_LOOK.map(id => TREE_ITEMS[id] ?? LOOK.find(x => x.id === id)).filter(Boolean);
 // (FS) Tint's words (the hint line's and Settings › Map's).
 export const TINT_WORDS = "a light milky wash over the see-through fills of the map's boxes and folders and of the panels (nothing at 0% see-through)";
 const TRY_WORDS = Object.fromEntries(TRY_ROWS.map(([k, title, about]) => [k, { title, about }]));
@@ -645,7 +641,7 @@ export class Monitor {
     // pass going on or done, or a pattern refused), and the bar is drawn again then.)
     const bar = JSON.stringify(this.filters.bar());
     let vis = null;
-    try { hues.take(pic, base, T); vis = this.filters.visible(pic, base, T); L = mapOf(shared(MAP)) === "tree" ? this.treeLay(pic, base, T, vis, cx) : this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L }); } catch (err) { this.pic = before; throw err; }
+    try { hues.take(pic, base, T); vis = this.filters.visible(pic, base, T); L = this.treeLay(pic, base, T, vis, cx); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
@@ -740,11 +736,9 @@ export class Monitor {
     this.T = T;
     this.hues.take(this.pic, now, T);
     const vis = V !== undefined ? V : this.filters.visible(this.pic, now, T);
-    // ((FT) Map: tree, shared comet.map (tree when absent): tree.js lays it out with layout()'s options, the folders'
-    // chevrons and the group switch (treeLay); then the flow (FF) adds its cables and heads. Boxes: as before.)
-    if (mapOf(shared(MAP)) === "tree") {
-      this.L = this.treeLay(this.pic, now, T, vis);
-    } else this.L = this.canvas.lay(this.pic, { width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L });
+    // ((FT) The tree: tree.js lays it out with layout()'s options, the folders' chevrons and the group switch (treeLay); then
+    // the flow (FF) adds its cables and heads. ((B2-X) The tree is the only map.)
+    this.L = this.treeLay(this.pic, now, T, vis);
     // ((FF) In tree mode the flow's cables and heads: flowTake.)
     this.flowTake(now, vis);
     // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)
@@ -1472,7 +1466,7 @@ export class Monitor {
   // Inspectors start pinned at the view's sides, the whole height, FIRST_PROCS and FIRST_FILES of its width (panelIn,
   // filesIn), the tree fitted between them (canvas.js free); a place kept wins; a docked pane narrower than PANE_SIDE keeps
   // the grid's rules, as boxes mode does.)
-  treeFirst() { return (this.mapKey ?? mapOf(shared(MAP))) === "tree" && (this.form !== "pane" || this.paneWide()); }
+  treeFirst() { return this.form !== "pane" || this.paneWide(); }
   // ((FW) Fit, the least zoom, follow's zone and what's kept in view (canvas.js free), and the corner controls (span), keep
   // out from under the files Inspector too while it's pinned.)
   freeMore() { return this.treeOn() && this.filesPinned() ? [this.filesAt()] : []; }
@@ -1695,14 +1689,6 @@ export class Monitor {
   rowsHovered() {
     const R = this.L?.row;
     if (R instanceof Map) this.hovers = this.hovers.map(h => String(h.el).startsWith("row:") && R.has(h.it?.key) ? { ...h, it: R.get(h.it.key) } : h);
-  }
-  // ((FT) Map: tree or boxes (shared comet.map), the Look menu's and Settings › Map's; every copy lays out again (its render
-  // watches comet.map).)
-  setMap(v, cx) {
-    if (mapOf(v) === mapOf(shared(MAP))) return;
-    setShared(MAP, mapOf(v));
-    this.mapKey = mapOf(v);
-    if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }
   }
   // ((FT) A tree row's words: its full name, its folder, who touched it last and what it did, its +N.)
   rowHint(r) {
@@ -3038,10 +3024,10 @@ export class Monitor {
   }
   lookWheel(e, cx) {
     cx.stop_propagation();
-    const L = this.look, dy = Number(e?.delta?.y ?? 0), fit = Math.min(lookList(mapOf(shared(MAP))).length, this.lookFit ?? lookList(mapOf(shared(MAP))).length);
+    const L = this.look, dy = Number(e?.delta?.y ?? 0), fit = Math.min(lookList().length, this.lookFit ?? lookList().length);
     if (!L || !Number.isFinite(dy) || !dy) return;
     // (The rows shown move a row a step.)
-    L.from = Math.max(0, Math.min(lookList(mapOf(shared(MAP))).length - fit, (L.from ?? 0) + (dy < 0 ? 1 : -1)));
+    L.from = Math.max(0, Math.min(lookList().length - fit, (L.from ?? 0) + (dy < 0 ? 1 : -1)));
     this.lookPart.set_props({ key: this.pk });
   }
   // The values the presets are compared with: comet-core's view settings as this copy has them, the Try switches ((G1)
@@ -3055,16 +3041,14 @@ export class Monitor {
   // The preset the values are now (null: custom). ((TR1) The see-throughs too. (CUR) And Tint; the map's own presets, by
   // what that map shows: settings.js sameIn.)
   lookPresetNow() {
-    const c = this.lookCurrent(), map = mapOf(shared(MAP));
-    return presetsFor(map).find(p => sameIn(map, p, c)) ?? null;
+    const c = this.lookCurrent();
+    return presetsFor().find(p => sameIn(p, c)) ?? null;
   }
   // Each item with its value now.
   lookItems() {
     const t = objOf(shared(TRY)), s = this.filters.settings ?? DEFAULTS, f = fadeOf(shared(FADE_KEY)), fi = FADES.indexOf(f), pnow = this.lookPresetNow();
-    const map = mapOf(shared(MAP));
-    return lookList(map).map(x => {
+    return lookList().map(x => {
       if (x.tint) return { ...x, on: this.see.tint !== false };
-      if (x.id === "map") return { ...x, options: MAP_CHOICES.map(v => [v, v]), value: map };
       // ((CUR) Cable width: thin or thick (tapered draws thin there); Bursts: fan or split.)
       if (x.cable) return { ...x, options: [["thin", "thin"], ["thick", "thick"]], value: widthOf(t) === "thick" ? "thick" : "thin" };
       if (x.bursts) return { ...x, options: BURSTS.map(v => [v, v]), value: burstsOf(shared(BURSTS_KEY)) };
@@ -3076,7 +3060,7 @@ export class Monitor {
       // ((TR1) A see-through: its share now, as the settings window's row.)
       if (x.see) { const v = this.see[x.see], i = SEES.indexOf(v); return { ...x, value: `${Math.round(v * 100)}%`, less: i > 0, more: i < SEES.length - 1 }; }
       if (x.id === "dead") return { ...x, options: DEAD_CHOICES.map(v => [v, v]), value: deadOf(shared(DEAD)) };
-      return { ...x, options: presetsFor(map).map(p => ({ name: p.name, on: p === pnow })), custom: !pnow };
+      return { ...x, options: presetsFor().map(p => ({ name: p.name, on: p === pnow })), custom: !pnow };
     });
   }
   // Item ID changed as HOW says, every one a click ("click" the row, "less" its −, "more" its +, an option's value, a
@@ -3098,7 +3082,7 @@ export class Monitor {
       // ((CUR) Bursts: comet.bursts, the flow's to read (nothing laid out for it here).)
       else if (v !== it.value && it.bursts) setShared(BURSTS_KEY, v);
       // ((GR1) Dead boxes: the monitor's own, comet.dead, no comet-core command.)
-      else if (v !== it.value) { if (it.id === "dead") this.filters.setDead(v, cx); else if (it.id === "map") this.setMap(v, cx); else this.lookEngine([it.engine, v], it.label, cx); }
+      else if (v !== it.value) { if (it.id === "dead") this.filters.setDead(v, cx); else this.lookEngine([it.engine, v], it.label, cx); }
     } else if (it.kind === "steps" && it.see) {
       // ((TR1) A see-through: one write, the parts drawn again in the click.)
       const si = SEES.indexOf(this.see[it.see]), to = how === "less" ? si - 1 : how === "more" ? si + 1 : si;
@@ -3107,7 +3091,7 @@ export class Monitor {
       const fi = FADES.indexOf(fadeOf(shared(FADE_KEY))), to = how === "less" ? fi - 1 : how === "more" ? fi + 1 : fi;
       if (to >= 0 && to < FADES.length && to !== fi) { setShared(FADE_KEY, FADES[to]); this.lookShown(cx); }
     } else {
-      const p = presetsFor(mapOf(shared(MAP))).find(x => x.name === how);
+      const p = presetsFor().find(x => x.name === how);
       if (p) this.lookPreset(p, cx);
     }
     this.lookPart.set_props({ key: this.pk });
@@ -3210,7 +3194,7 @@ export class Monitor {
   lookHint(id) {
     const it = this.lookItems().find(x => x.id === id);
     if (!it) return null;
-    const flip = it.on ? "switch it off" : "switch it on", tree = mapOf(shared(MAP)) === "tree";
+    const flip = it.on ? "switch it off" : "switch it on", tree = true;
     // ((CUR) Tree mode's own items, and its words where they differ from the boxes'.)
     if (it.cable) return { text: "Cable width: how each process's cable from the prism to its folder is drawn: thin, one bright line; thick, the same line thicker", click: it.value === "thick" ? "thin" : "thick" };
     if (it.bursts) return { text: "Bursts, when a process touches 5 or more places in one picture: fan, small comets fly from its exit to every folder it touched at once; split, its comet flies to the first folder, then small comets from there to the others", click: it.value === "split" ? "fan" : "split" };
@@ -3219,7 +3203,6 @@ export class Monitor {
     if (tree && it.kind === "steps" && it.see === "nodes") return { text: `Rows see-through ${it.value}: how much of the dot grid and the stars shows through the rows' fills (0%: solid; their names, icons and meters stay solid)` };
     if (tree && it.kind === "steps" && it.see) return { text: `Panels see-through ${it.value}: how much of the map shows through both Inspectors, the bars, the corner controls and the menus (0%: solid; their words and icons stay solid)` };
     if (it.id === "group") return { text: "Group numbered folders: sibling folders whose names differ only in their numbers (3 or more) share one row, prefix-\u2026 \u00d7N", click: flip };
-    if (it.id === "map") return { text: "Map: tree, one row per folder or file with the flow beside it; boxes, the folders as boxes of files", click: it.value === "tree" ? "boxes" : "tree" };
     if (it.try) return { text: `${TRY_WORDS[it.try].title}: ${TRY_WORDS[it.try].about}`, click: flip };
     if (it.tint) return { text: `Tint ${it.on ? "on" : "off"}: ${TINT_WORDS}`, click: flip };
     if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
@@ -3416,10 +3399,10 @@ export class Monitor {
   // ---------------------------------------------------------------- (FI) the files Inspector and the two slots
   // (FI) Tree mode (the flow redesign: L from FT's tree.js treeLayout, L.mode "tree"): the files Inspector and the two
   // Inspectors' slots show only then; boxes mode is as before.
-  // ((FW) And with the Map choice tree (shared comet.map, as the monitor's render last read it: this.mapKey) before there's
-  // a tree laid out: before the first picture (Whole Mac's, a space loading) the files Inspector shows, empty, as the
-  // process Inspector does.)
-  treeOn() { return this.L?.mode === "tree" || (this.mapKey ?? mapOf(shared(MAP))) === "tree"; }
+  // ((FW) And before there's a tree laid out: before the first picture (Whole Mac's, a space loading) the files Inspector
+  // shows, empty, as the process Inspector does. ((B2-X) The tree is the only map: always; kept as the name the tree's
+  // code calls.)
+  treeOn() { return true; }
   // The files Inspector's place kept for this form (shared comet.files.<form>, as the Inspector's comet.insp.<form>: pin,
   // at, x, y, w, h, grid {space: {x, y}}), read once a window's render (render reads it again when another copy wrote it).
   filesState() { if (this.fkept === undefined) this.fkept = filesRead(this.form); return this.fkept; }
@@ -3741,7 +3724,7 @@ export class Monitor {
   // (U1, FP1) Where the lines' layer is: over the map's area (the Inspector floats in it), the map at 0, 0 in it.
   linesAt() { return { over: true, ox: 0, oy: 0 }; }
   drawHint(_cx) {
-    const H = this.H, keys = mouseWays(this.form, mapOf(shared(MAP)), this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane, this.see.panels);
+    const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane, this.see.panels);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
@@ -3914,9 +3897,6 @@ export class Monitor {
     if (kb > this.kbAt) { this.kbAt = kb; if (this.nav.mayTakeKeys()) cx.timer.after(0, cx => this.claim(cx)); }
     // comet's settings changed (shared comet.settings.at): read them again, from a timer (a task started in render
     // would be stranded).
-    // ((FT) Map, tree or boxes: another copy's or the settings window's change lays this one out again.)
-    const mapKey = mapOf(shared(MAP));
-    if (mapKey !== this.mapKey) { const was = this.mapKey; this.mapKey = mapKey; if (was !== undefined && (this.pic || this.look)) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); } this.lookPart?.set_props({ key: this.pk }); }); }
     const tryKey = JSON.stringify(shared("comet.try") ?? null);
     // ((LM1) And an open Look menu shows the values another copy or the settings window wrote.)
     if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }

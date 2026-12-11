@@ -42,7 +42,8 @@ async function settingsWin(w, overlay = "ov1") {
   await W.draw(); await W.draw();
   return W;
 }
-const TREE_LOOK = ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"];
+// ((B2-X) No Map item: the tree is the only map.)
+const TREE_LOOK = ["dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"];
 // ((C2, round 2: re-aimed) The round 2 rows first; the Map choice, Dead boxes and the ticks gone from the window.)
 const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "own", "slide", "rank", "travel", "trail-fade"];
 
@@ -54,10 +55,10 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   const ids = w.ids(x => x.startsWith("look-row:")).map(x => x.slice(9));
   assert.deepEqual(ids, TREE_LOOK, `the Look menu in tree mode, in the owner's order (${ids})`);
   const label = id => text(w.byId(`look-row:${id}`));
-  for (const [id, words] of [["map", "Map"], ["dead", "Dead boxes"], ["group", "Group numbered folders"], ["width", "Cable width"], ["glow", "Glow"], ["grid-motion", "Moving dots"],
+  for (const [id, words] of [["dead", "Dead boxes"], ["group", "Group numbered folders"], ["width", "Cable width"], ["glow", "Glow"], ["grid-motion", "Moving dots"],
     ["see-nodes", "Rows see-through"], ["see-panels", "Panels see-through"], ["see-tint", "Tint"], ["bursts", "Bursts"], ["presets", "Presets"]]) assert(label(id).startsWith(words), `${id}: ${label(id)}`);
   const chips = id => w.ids(x => x.startsWith(`look-opt:${id}:`)).map(x => x.split(":")[2]);
-  assert.deepEqual([chips("map"), chips("dead"), chips("width"), chips("bursts")], [["tree", "boxes"], ["go", "gray"], ["thin", "thick"], ["fan", "split"]], "each either/or one choice: Map, Dead boxes, Cable width (no tapered), Bursts");
+  assert.deepEqual([chips("dead"), chips("width"), chips("bursts")], [["go", "gray"], ["thin", "thick"], ["fan", "split"]], "each either/or one choice: Dead boxes, Cable width (no tapered), Bursts");
   assert.deepEqual(w.ids(x => x.startsWith("look-preset:")), ["look-preset:Default", "look-preset:Space"], "the presets in tree mode: Default and Space");
   const lit = id => opv(w.byId(id), "font_weight") === 700;
   assert(lit("look-opt:width:thin") && lit("look-opt:bursts:fan") && lit("look-preset:Default") && !lit("look-preset-custom"), "as they come: thin, fan, Default");
@@ -103,7 +104,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   await w.frame();
   assert.deepEqual(w.h.sharedWrites.slice(k).filter(x => /^comet\.(try|see|ticks|fade|dead|bursts)/.test(x[0])), [], "Classic isn't a tree-mode preset");
   noErrors(w);
-  pass("the Look menu in tree mode: Map, Dead boxes, Group numbered folders, Cable width (thin | thick, tapered read thin), Glow, Moving dots, Rows and Panels see-through, Tint, Bursts (fan | split, comet.bursts), Presets (Default, Space); each click one write shown at once; presets carry Tint and leave Map, Travel speed and Slide the view alone; boxes mode keeps its own menu and all four presets");
+  pass("the Look menu in tree mode: Dead boxes, Group numbered folders, Cable width (thin | thick, tapered read thin), Glow, Moving dots, Rows and Panels see-through, Tint, Bursts (fan | split, comet.bursts), Presets (Default, Space); each click one write shown at once; presets carry Tint and leave Map, Travel speed and Slide the view alone; boxes mode keeps its own menu and all four presets");
 }
 
 // ---- Settings › Map in tree mode: Watch and Map only, the curated rows in order, every either/or one choice row, each
@@ -186,7 +187,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   await S.closeCopy(W.win);
   const P = mod.settings.PRESETS;
   assert(P.every(p => p.tint === true && p.group === true && p.bursts === "fan" && !["map", "travel", "slide"].some(x => x in p)), "every shipped preset: Tint on, grouped, fan; none holds Map, Travel speed or Slide the view");
-  assert.deepEqual(mod.settings.presetsFor("tree").map(p => p.name), ["Default", "Space"], "tree: Default and Space");
+  assert.deepEqual(mod.settings.presetsFor().map(p => p.name), ["Default", "Space"], "tree: Default and Space");
   noErrors(w);
   pass("the presets in tree mode: Default and Space only (their tree words), Space rows 40% / panels 30% / Tint on / moving dots; each carries Tint, Group numbered folders and Bursts; none changes Map, Travel speed or Slide the view; custom only for what tree mode shows");
 }
@@ -296,11 +297,11 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
 {
   const w = await treeWorld({ claim: true });
   await w.moveTo([]);
-  const ways = mod.main.mouseWays("layout", "tree"), said = hintNow(w);
+  const ways = mod.main.mouseWays("layout"), said = hintNow(w);
   assert.deepEqual(ways.slice(0, 2), [["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"]], "the tree's first two ways");
   for (const [how, what] of ways.slice(0, 4)) assert(said.includes(how + what), `the hint line lists ${how} ${what}: ${said}`);
   assert(!said.includes("a box") && !said.includes("a folder: in"), `no boxes' words on the tree: ${said}`);
-  assert.deepEqual(mod.main.mouseWays("pane", "tree").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");
+  assert.deepEqual(mod.main.mouseWays("pane").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");
   // The whole-space button's words name rows on the tree.
   await w.hover("top-whole");
   assert(text(w.byId("hint-text")).includes("a row lives on ticks"), text(w.byId("hint-text")));

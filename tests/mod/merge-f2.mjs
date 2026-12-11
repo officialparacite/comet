@@ -113,7 +113,8 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   const w = await treeWorld({ claim: true }), m = w.monitor();
   const ids = m.lookItems().map(x => x.id);
   // ((CUR) Bursts before Presets.)
-  assert.deepEqual(ids, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"], `the Look menu in tree mode (${ids})`);
+  // ((B2-X) No Map item: the tree is the only map.)
+  assert.deepEqual(ids, ["dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"], `the Look menu in tree mode (${ids})`);
   const BOXES_ONLY = ["trail-style", "trail-fade", "arcs", "lines", "sizes", "rings", "family", "rest", "wrappers", "own"];
   assert(!ids.some(x => BOXES_ONLY.includes(x)), `no boxes-only item in tree mode (${ids})`);
   // Settings › Map in tree mode.
@@ -134,7 +135,7 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   // ((CUR) Trail fade is tree mode's too now: the travelling comet's trail.)
   assert(!T.ids.some(x => ["trail", "trail-style", "places", "box-life"].includes(x)), "no boxes-only row in tree mode");
   noErrors(w);
-  pass("the Look menu in tree mode in the contract's order with Tint right after See-through (Map, Dead boxes, Group, Cable width, Glow, Moving dots, Nodes and Panels see-through, Tint, Presets), no boxes-only item; Settings › Map: Map first, Tint right after the see-throughs, no boxes-only row; boxes mode keeps its items and rows");
+  pass("the Look menu in tree mode in the contract's order with Tint right after See-through (Dead boxes, Group, Cable width, Glow, Moving dots, Nodes and Panels see-through, Tint, Presets), no boxes-only item; Settings › Map: Map first, Tint right after the see-throughs, no boxes-only row; boxes mode keeps its items and rows");
 }
 
 // ---- no key words in tree mode: the rows', the files Inspector's, the Inspector's and Settings › Map's words name clicks
