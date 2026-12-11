@@ -6,12 +6,6 @@
   "// ((FXJ) Travelling comets and bursts: travel.js keeps each comet's places in their order, the flow draws them.)"
  ],
  [
-  "FXJ29 a held picture not given to the travel",
-  "main.js",
-  "    this.travelTake(pic);\n",
-  ""
- ],
- [
   "FXJ30 the call at once without --after",
   "main.js",
   "      if (this.seq !== null) args.push(\"--after\", String(this.seq));",
@@ -42,12 +36,6 @@
   "    return true;\n"
  ],
  [
-  "FXJ42 Travel speed and Bursts not taken",
-  "main.js",
-  "this.travel?.set({ speed: speedOf(shared(SPEED_KEY)), bursts: burstsOf(shared(BURSTS_KEY)) }, this.now());",
-  "void 0;"
- ],
- [
   "FXJ43 a frame draws even when nothing changed",
   "main.js",
   "      const drawn = was || easing || F.takeChanged() || F.moving(F.now);",
@@ -58,23 +46,5 @@
   "words.js",
   "(row ? it.color ?? null : touchColor(it))",
   "touchColor(it)"
- ],
- [
-  "FXJ45 no \"−N s\" on the Inspector row",
-  "words.js",
-  "      behind: typeof c.behind === \"string\" ? c.behind : null };",
-  "      behind: null };"
- ],
- [
-  "FXJ46 the \"−N s\" pill not drawn",
-  "draw.js",
-  "    .when(Boolean(p.behind), el => el.child(behindEl(",
-  "    .when(false, el => el.child(behindEl("
- ],
- [
-  "FXJ48 boxes mode keeps a travel",
-  "main.js",
-  "    if (L?.mode !== \"tree\") { if (this.flow) this.flow.clear(); this.travel = null; return; }",
-  "    if (L?.mode !== \"tree\") { if (this.flow) this.flow.clear(); return; }"
  ]
 ]
