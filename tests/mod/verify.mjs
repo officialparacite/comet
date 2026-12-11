@@ -9940,6 +9940,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // ((GR1) Dead boxes go, as every preset has it: custom for the ticks alone.)
   S.setShared("comet.dead", "go"); await w.frame(); await W.draw();
   assert(text(W.sid("settings-presets")).includes("custom"), "the presets row: custom");
+  // ((MS) Tree mode's presets too (CUR's sameIn, which asks same() only for the boxes).)
+  S.setShared("comet.map", "tree"); await w.frame(); await w.frame(16); await W.draw();
+  assert(text(W.sid("settings-presets")).includes("custom"), "the presets row in tree mode: custom too");
+  S.setShared("comet.map", "boxes"); await w.frame(); await w.frame(16); await W.draw();
   await W.click("settings-section-map");
   assert(text(W.sid("settings-page")).includes("no longer decides how long a box stays"), "comet-core's box life: not used now");
   await S.closeCopy(W.win);
