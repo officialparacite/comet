@@ -499,7 +499,7 @@ export class List {
   rootEl(R, G, P, shaded, ui = {}) {
     const b = this.rowBox(R.key);
     if (!b) return div().id("list-root-none").size(0);
-    const z = G.text / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: this.m.see?.nodes ?? 0 };
+    const z = G.text / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: this.m.see?.nodes ?? 0, list: true };
     const at = { ...R, x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
     const row = listRowEl(at, null, V, R.id != null && R.id === this.m.sel, ui.fade ?? null, lifeOf(R, ui.life ?? null));
     let el = glided(div().id("list-root").absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "width");

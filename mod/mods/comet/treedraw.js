@@ -42,6 +42,24 @@ export function rowColors(r) {
   if (!r.color) return { frame: CARD_STROKE, fill: CARD_BG, name: MUTED, icon: DIM };
   return { frame: mix(CARD_STROKE, r.color, FRAME_MIX), fill: mix(TILE_BG, r.color, FILL_MIX), name: FG, icon: r.color };
 }
+// ((P2, item 1) The list's rows as the 2b videos draw them (manim real_view3 draw_row; real-wide at 4 s, 24 at 17 s): a
+// lit row's fill the cards' with a touch of its process's hue (#1e2329 for violet), its border the hue, its name light
+// (FG, never dimmed by its life: only its frame, fill, icons and meter dim and flicker), its meter along the box's bottom
+// under the letters, clear of them. Border widths in px at 100% text.)
+export const LIST_FILL_MIX = 0.08, LIST_FOLD_MIX = 0.12, LIST_FRAME_A = 0.9, LIST_FRAME_W = 1.6, LIST_PLAIN_W = 1.2;
+/** A list row's colours (its frame, fill, name, icons, border width): sensitive red, gray (kept by fold back) the dead
+ * grays, untouched the cards' own with a light name, lit as above. */
+export function listColors(r) {
+  if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED, w: LIST_FRAME_W };
+  if (r.gray) return { frame: DEAD_CARD_LINE, fill: DEAD_CARD, name: DEAD_NAME, icon: DEAD_NAME, w: LIST_PLAIN_W };
+  if (!r.color) return { frame: CARD_STROKE, fill: CARD_BG, name: FG, icon: MUTED, w: LIST_PLAIN_W };
+  return { frame: alpha(r.color, LIST_FRAME_A), fill: mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX), name: FG, icon: r.color, w: LIST_FRAME_W };
+}
+// ((P2, item 1) The meter: LIST_METER_H px tall at 100% text, its bottom LIST_METER_IN px above the box's bottom edge
+// (inside its border): 17.8-20.4 px in a 22 px box, the video's (its text 7-16, the meter 18-20.6).)
+export const LIST_METER_H = 2.6, LIST_METER_IN = 1.6, LIST_METER_LEAST = 2;
+/** The list meter's height and its top in its row's box (px) at text size T, the box H px tall. */
+export const listMeterAt = (h, t) => { const hh = Math.max(LIST_METER_LEAST, LIST_METER_H * t); return { hh, top: h - LIST_METER_IN * t - hh }; };
 // The kind icon at a row's right end: the alert triangle on a sensitive file, a cross for deleted, else what was done.
 export const kindIcon = r => r.sens ? ICONS.alert : r.gone ? ICONS.close : r.did ? DID_ICON[r.did] ?? null : null;
 // A folder's name written as the reference renders show it, with its slash (rift/, target/, rift-many-…/ ×18).
@@ -126,7 +144,7 @@ function farEl(L, V, fade = null) {
 // its life div (life.js lifeEl: `life:<key>`, its brightness by its ticks, the dying bulb's loops), so the two levels
 // multiply. LIFE: lifeOf's {level, ms, dying}.
 function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying: null }) {
-  const z = V.z, c = rowColors(r), h = r.h * z, w = r.w * z;
+  const z = V.z, c = V.list ? listColors(r) : rowColors(r), h = r.h * z, w = r.w * z;
   let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h);
   // ((M1) The pointing part's hook: the row's brightness (a div's opacity; 1 when absent).) ((PT) Given, always drawn with
   // it and its native fade (point.js POINT_FADE), 1 while nothing's pointed at: a change of it eases (Herdr fades only a
@@ -137,7 +155,7 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
   // ((R2F-b) The list's rows (V.glide): their left edge and width glide on a resize (indents shrink, the tree narrows), the
   // parts at the right end placed from it and the frame filling the row, so all of it rides the springs.)
   if (V.glide) el = el.spring("left", GLIDE_SPRING).spring("width", GLIDE_SPRING);
-  const guides = above !== null && V.small ? guideEls(r, above, V) : [], parts = [];
+  const guides = above !== null && V.small ? guideEls(r, above, V) : [], parts = [], words = [];
   if (V.names) {
     const s = ICON * z, mid = h / 2;
     // ((CUR) A group row's too once tree.js lets it open (its canOpen): its folders listed under it.)
@@ -146,10 +164,12 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     parts.push(svg(r.kind === "dir" ? TREE_ICON.folder : TREE_ICON.file).absolute().left((ROW_PAD + CHEV_W) * z).top(mid - s / 2).size(s).text_color(c.icon));
     const name = rowName(r);
     if (name !== null) {
-      let t = div().absolute().left(NAME_X * z).top(mid - NAME_SIZE * z * 0.65).whitespace_nowrap().text_size(NAME_SIZE * z)
-        .font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);
+      // ((P2, item 1) In the list the name's line is the box's height, so its letters sit in the box's middle (baseline
+      // 15.7 px in 22, the video's), clear of the meter under them; outside the life div: light whatever its life.)
+      let t = V.list ? div().absolute().left(NAME_X * z).top(0).h(h).line_height(`${h}px`) : div().absolute().left(NAME_X * z).top(mid - NAME_SIZE * z * 0.65);
+      t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);
       if (r.gone) t = t.line_through();
-      parts.push(t);
+      (V.list ? words : parts).push(t);
     }
     // ((R2F-b, video 25 at 23 s) Several kinds done to a file (the list's rows, R.kinds: [{k, color}], its own kind
     // first): each kind's icon in the colour of the process that did it last, its own at the right end, the rest to its left.)
@@ -164,8 +184,9 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
         .text_size(11 * U * z).text_color(r.gray ? DEAD_NAME : MUTED).child(label));
     }
   }
-  const look = box => { const b = box.rounded(6 * U * z).bg(see(c.fill, V.see)).border(line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V)).border_color(picked ? FG : c.frame); return parts.length ? b.children(parts) : b; };
-  return el.children([...guides, V.glide ? lifeEl(r.key, life, null, null, look) : lifeEl(r.key, life, w, h, look)]);
+  const bw = V.list ? Math.max(1, (picked ? 1.8 : c.w) * z * U) : line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V);
+  const look = box => { const b = box.rounded(6 * U * z).bg(see(c.fill, V.see)).border(bw).border_color(picked ? FG : c.frame); return parts.length ? b.children(parts) : b; };
+  return el.children([...guides, V.glide ? lifeEl(r.key, life, null, null, look) : lifeEl(r.key, life, w, h, look), ...words]);
 }
 
 /** The rows' meters (their own content over the rows: main.js MetersPart) at view UI.view: each touched row's along
@@ -239,7 +260,7 @@ export function busyKinds(b) {
 /** The rows of L at places P (geo G) in the list's own px: those whose slot is within BUILT ({y0, y1}) of the scroll, the
  * pinned root left out (list.js draws it fixed). UI as treeContent's (sel, fade, waits, was, see, life). */
 export function listRows(L, G, P, ui = {}) {
-  const z = G.text / U, V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, glide: ui.springs !== false && Boolean(G.glides), region: null, see: ui.see ?? 0 };
+  const z = G.text / U, V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, glide: ui.springs !== false && Boolean(G.glides), region: null, see: ui.see ?? 0, list: true };
   const kids = [], sel = ui.sel ?? null, lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
   const prev = new Map();
   for (const r of L?.rows ?? []) {
@@ -311,10 +332,11 @@ export function listMeters(L, G, P, ui = {}) {
     if (!wait) ui.was?.set(r.id, { goal, color: r.color });
     if (!(goal > 0)) continue;
     const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
-    const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, hh = Math.max(METER_LEAST, 2.6 * G.text);
+    // ((P2, item 1) Along the box's bottom, under the letters and clear of them: listMeterAt.)
+    const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, { hh, top: mt } = listMeterAt(p.h, G.text);
     const a = typeof ui.fade === "function" ? ui.fade("row", r.key) : 1;
     // ((R2F-b) One id whatever its width: on a resize it glides with its row (left and width on springs).)
-    let el = div().id(`meter:${r.id}~list`).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
+    let el = div().id(`meter:${r.id}~list`).absolute().left(x).top(y + mt).h(hh)
       .w(Math.max(hh, mw * Math.min(1, goal))).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
     if (ui.springs !== false) el = glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
     if (typeof ui.fade === "function") el = el.transition("opacity", POINT_FADE);
@@ -356,7 +378,7 @@ export const pillName = r => {
 // K: the pocket's place (screen.js placeRows' P.pocket: {x, top, w, h, n}, the list's px); COLOR the busy row's colour.
 const FULL_LIFE = Object.freeze({ level: 1, ms: 0, dying: null });
 export function pocketEl(entries, K, G, s = 0, color = null, ui = {}) {
-  const t = G.text, z = t / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: ui.see ?? 0 };
+  const t = G.text, z = t / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: ui.see ?? 0, list: true };
   const pad = (G.rowH - G.boxH) / 2, rx = POCKET_ROW_IN * t, rw = Math.max(0, K.w - (POCKET_ROW_IN + POCKET_BAR_ROOM) * t), n = entries.length;
   const room = rw / z - NAME_X - ROW_PAD - KIND_W, fits = room >= textW("abc", NAME_SIZE);
   // (The rows around the window, a window's worth above and below it: the spring may glide through them.)
@@ -367,8 +389,8 @@ export function pocketEl(entries, K, G, s = 0, color = null, ui = {}) {
     const at = { ...e, x: rx / z, y: y / z, w: rw / z, h: G.boxH / z, cut: fits ? cutMiddle(e.name, NAME_SIZE, room) : null, canOpen: false, bold: false, folded: 0 };
     rows.push(rowEl(at, null, V, false, null, FULL_LIFE));
     if (e.goal > 0) {
-      const hh = Math.max(METER_LEAST, 2.6 * t), mw = Math.max(0, rw - 2 * ROW_PAD * z);
-      rows.push(div().id(`pocket-meter:${e.key}`).absolute().left(rx + ROW_PAD * z).top(y + G.boxH - 3.5 * t - hh / 2).h(hh).w(Math.max(hh, mw * Math.min(1, e.goal)))
+      const { hh, top: mt } = listMeterAt(G.boxH, t), mw = Math.max(0, rw - 2 * ROW_PAD * z);
+      rows.push(div().id(`pocket-meter:${e.key}`).absolute().left(rx + ROW_PAD * z).top(y + mt).h(hh).w(Math.max(hh, mw * Math.min(1, e.goal)))
         .rounded(hh / 2).opacity(0.85).bg(e.sens ? RED : e.color ?? MUTED));
     }
   }

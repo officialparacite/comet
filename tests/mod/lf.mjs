@@ -86,7 +86,10 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
     // ((M3) The row's own div carries the pointing part's level (PT: always drawn with it, 1 while nothing's pointed at).)
     assert(opv(row, "opacity") === 1 && op(row, "transition")?.[2]?.duration !== LF.LIFE_MS, `${r.key}: the row's own div keeps no life level of its own (the pointing part's: 1 while nothing's pointed)`);
     assert(opv(life, "bg") && opv(life, "border_color") && !opv(row, "bg") && !opv(row, "border_color"), `${r.key}: its fill and frame in the life div, not on the row's own`);
-    assert(text(life).length > 0, `${r.key}: its name in the life div`);
+    // ((P2, item 1; the 2b videos' draw_row) The name stays light whatever the row's life: on the row's own div after its
+    // life div (which dims and flickers the frame, fill, icons), not inside it.)
+    const after = kidsOf(row).slice(kidsOf(row).findIndex(k => S.idOf(k) === `life:${r.key}`) + 1).map(k => text(k)).join("");
+    assert(after.length > 0 && !text(life).includes(after), `${r.key}: its name outside its life div, after it on the row's own div (${after} | ${text(life)})`);
     if (r.parent != null) assert(kidsOf(row).length >= 3 && kidsOf(row).findIndex(k => S.idOf(k) === `life:${r.key}`) >= 2 /* (M5) after its two guides; a busy row's count after it */, `${r.key}: its guides hang from its own div, outside its life div`);
     const { o, t } = lifeOfEl(life);
     assert(near(o, LF.levelOf(r.goal)), `${r.key}: its brightness by its meter's goal (${o} vs ${LF.levelOf(r.goal)})`);

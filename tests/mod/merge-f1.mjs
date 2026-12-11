@@ -149,7 +149,8 @@ if (obsolete2b("merge-f1.mjs 2: Fit's bounds hold both pillars and every row (no
   const W0 = F.lightWaits(F.now), row0 = m.L.rows.find(r => W0.has(r.key) && r.color && !r.sens && w.byId(r.id));
   const rip = row0 ? { row: row0, r: { key: row0.key } } : null;
   assert(rip, "a lit row waiting for its pulse");
-  const frameOf = () => opv(w.byId(`life:${rip.row.key}`), "border_color"), lit = LK.mix(LK.CARD_STROKE, rip.row.color, 0.75);
+  // ((P2, item 1) The list's lit frame: the hue at 0.9 (treedraw.js listColors; the 2b videos' draw_row).)
+  const frameOf = () => opv(w.byId(`life:${rip.row.key}`), "border_color"), lit = LK.alpha(rip.row.color, 0.9);
   assert.notEqual(frameOf(), lit, "before its pulse arrives: drawn as before the touch (unlit here)");
   for (let k = 0; k < 1000 && F.lightWaits(F.now).has(rip.r.key); k++) await w.frame(16);
   await w.frame();

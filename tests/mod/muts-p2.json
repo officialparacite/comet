@@ -1,0 +1,12 @@
+[
+ ["comment only (must survive)", "treedraw.js", "// ((P2, item 1) The meter: LIST_METER_H px tall at 100% text,", "// ((P2, item 1) The meter, LIST_METER_H px tall at 100% text,"],
+ ["P2-1 a lit row's fill the tile's with 10% hue again", "treedraw.js", "fill: mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX)", "fill: mix(TILE_BG, r.color, 0.1)"],
+ ["P2-2 its border mixed into the cards' line", "treedraw.js", "return { frame: alpha(r.color, LIST_FRAME_A), fill:", "return { frame: mix(CARD_STROKE, r.color, 0.75), fill:"],
+ ["P2-3 the name back inside the life div (dimmed by its life)", "treedraw.js", "(V.list ? words : parts).push(t);", "parts.push(t);"],
+ ["P2-4 the name in the hue", "treedraw.js", "name: FG, icon: r.color, w: LIST_FRAME_W };", "name: r.color, icon: r.color, w: LIST_FRAME_W };"],
+ ["P2-5 the name placed as before (low in the box, over the meter)", "treedraw.js", "let t = V.list ? div().absolute().left(NAME_X * z).top(0).h(h).line_height(`${h}px`) :", "let t = V.list ? div().absolute().left(NAME_X * z).top(mid - NAME_SIZE * z * 0.65) :"],
+ ["P2-6 the meter up under the letters", "treedraw.js", "LIST_METER_H = 2.6, LIST_METER_IN = 1.6,", "LIST_METER_H = 2.6, LIST_METER_IN = 3.5,"],
+ ["P2-7 the border thin", "treedraw.js", "LIST_FRAME_A = 0.9, LIST_FRAME_W = 1.6,", "LIST_FRAME_A = 0.9, LIST_FRAME_W = 1.2,"],
+ ["P2-8 the list's rows drawn in the canvas's look", "treedraw.js", "region: null, see: ui.see ?? 0, list: true };", "region: null, see: ui.see ?? 0 };"],
+ ["P2-9 the meter as tall as before", "treedraw.js", "const hh = Math.max(LIST_METER_LEAST, LIST_METER_H * t);", "const hh = Math.max(3, LIST_METER_H * t);"]
+]

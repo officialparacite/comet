@@ -1,0 +1,86 @@
+// Polish part P2 (round 2): the tree's rows as the 2b videos draw them (manim real_view3.py draw_row, real_view4.py
+// Geo4; real-wide.mp4, any-screen 32-36, round2 21-31), each item checked on the real mod in the strict stub. Each
+// section fails on 5aedcb1 (M6's checkpoint) or on a planted bug (tests/mod/muts-p2.json). Made-up names only.
+//   node tests/mod/p2.mjs        (P2_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, S, op, opv, text, loadMod, modFile } from "./harness.mjs";
+
+const ONLY = process.env.P2_ONLY ? Number(process.env.P2_ONLY) : null;
+let section = 0, passed = 0;
+const on = () => { ++section; return ONLY === null || ONLY === section; };
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+const icons = el => walk(el).map(x => (x.ops ?? []).find(o => o[0] === "src")?.[1]).filter(Boolean);
+const near = (a, b, d = 0.01) => Math.abs(a - b) <= d;
+const mod = await loadMod(), main = mod.main, LK = mod.look;
+const TD = await import(modFile("treedraw")), SC = await import(modFile("screen"));
+
+// ---- made-up places and pictures (merge-r2b.mjs's shapes): a space "sp" at ~/w/sp, its processes and files ---------
+const T0 = 1_800_000_000_000, HOME = "/Users/o", TMP = "/private/var/folders/xy/T", SPF = `${HOME}/w/sp`;
+const herdrSpace = (id, name, folder, o = {}) => ({ id, index: o.index ?? 1, name, named: true, folder, machine: null, branch: null, active: o.active ?? false, status: null,
+  tabs: [{ id: `tab-${id}`, index: 1, name: "1", active: true }] });
+const SP = herdrSpace("sp", "sp", SPF, { active: true });
+const proc = (id, name, files, o = {}) => ({ id, name, argv: [name, ...(o.args ?? [])], parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? T0 - 5000,
+  ended: o.ended ?? null, count: 1, at: files.at(-1)?.[0] ?? null, files: files.map(f => [f[0], 1, f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
+const file = (path, who) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who });
+const picOf = (at, procs, files, o = {}) => ({ comet: 1, kind: "picture", seq: o.seq ?? 1, at, space: { id: o.id ?? "sp", name: o.name ?? "sp", folder: o.folder ?? SPF, home: HOME, tmp: TMP,
+  always: false, open: true }, procs, files, outside: o.outside ?? [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+// rg reads lib/util.c and src/main.c; nvim writes mid/notes.md.
+const scene1 = (at = T0, o = {}) => {
+  const rg = proc("rg1", "rg", [["lib/util.c", "read", at - 300], ["src/main.c", "read", at - 200]]), nv = proc("nv1", "nvim", [["mid/notes.md", "write", at - 250]], { pid: 101 });
+  return picOf(at, [rg, nv], [file("lib/util.c", [["rg1", "read", 1, at - 300]]), file("mid/notes.md", [["nv1", "write", 1, at - 250]]), file("src/main.c", [["rg1", "read", 1, at - 200]])], o);
+};
+const settle = async (w, most = 300) => { const m = w.monitor(); for (let k = 0; k < most && m.flow?.moving?.(m.flow.now); k++) await w.frame(16); };
+const treeWorld = async (o = {}) => {
+  main.forgetHistories?.();
+  const w = await world({ spaces: o.spaces ?? [SP], pics: o.pics ?? [scene1()], map: "tree", whole: false, pin: false, first: true, history: o.history ?? 300, size: o.size ?? [1800, 1100],
+    ...o.more, shared: { "comet.safety": false, ...(o.more?.shared ?? {}) } });
+  await w.frame(5);
+  await settle(w);
+  return w;
+};
+// A row's own div, its life div (the child `life:<key>`), the parts after it.
+const rowParts = (w, key) => {
+  const row = w.byId(`row:${key}`), kids = kidsOf(row), li = kids.findIndex(k => S.idOf(k) === `life:${key}`);
+  return { row, life: li >= 0 ? kids[li] : null, after: li >= 0 ? kids.slice(li + 1) : [] };
+};
+// The text element holding a row's name (a div whose own child is the words).
+const nameEl = (n, words) => walk(n).find(x => (x.kids ?? []).some(k => typeof k === "string" && k === words)) ?? null;
+// JetBrains Mono's ascent and descent (em): the letters' baseline in a line box LH px tall at SIZE px, GPUI's way (the
+// glyphs centred in the line: (lh - ascent - descent) / 2 + ascent).
+const ASC = 1.02, DESC = 0.3;
+const baselineIn = (lh, size) => (lh - (ASC + DESC) * size) / 2 + ASC * size;
+
+// ---- 1. (item 1; real-wide at 4 s, 24 at 17 s) a lit row: a dark fill with a touch of its hue, a border in the hue, a
+// ---- light name that its life doesn't dim, the meter along the box's bottom 2 px or more under the letters ------------
+if (on()) {
+  for (const text100 of [1, 1.6]) {
+    const w = await treeWorld({ more: { shared: { "comet.text.layout": text100 } } }), m = w.monitor(), G = m.geo, P = m.list.places();
+    const r = m.L.rows.find(x => x.key.endsWith("src/main.c"));
+    assert(r && r.color && w.byId(r.id), `(rg's src/main.c lit and drawn at ${text100}: ${r?.key})`);
+    assert(near(G.text, text100), `(the text size ${G.text})`);
+    const { life, after } = rowParts(w, r.key);
+    assert.equal(opv(life, "bg"), LK.mix(LK.CARD_BG, r.color, 0.08), "a dark fill: the cards' with 8% of its process's hue (the video's #1e2329 for violet)");
+    assert.equal(opv(life, "border_color"), LK.alpha(r.color, 0.9), "its border the hue (at 0.9)");
+    assert(near(opv(life, "border"), 1.6 * G.text, 0.02), `the border 1.6 px at 100% (${opv(life, "border")})`);
+    const words = after.map(k => text(k)).join(""), nm = nameEl(after.length ? { kids: after } : null, "main.c");
+    assert(words.includes("main.c") && !text(life).includes("main.c") && nm, `the name outside the life div (light whatever its life): ${words}`);
+    assert.equal(opv(nm, "text_color"), LK.FG, "the name light (FG), not the hue");
+    const p = P.at.get(r.key), lh = parseFloat(opv(nm, "line_height"));
+    assert(near(lh, p.h, 0.01) && near(opv(nm, "top") ?? 0, 0) && near(opv(nm, "h"), p.h, 0.01), `its line the box's height, so its letters sit in the box's middle (${opv(nm, "line_height")}, box ${p.h})`);
+    const base = baselineIn(lh, opv(nm, "text_size"));
+    assert(near(base, 15.68 * G.text, 0.05 * G.text), `the letters' baseline ${base.toFixed(2)} px in the box (the video's 15.7 at 100%)`);
+    const me = w.byId(`meter:${r.id}~list`);
+    assert(me, "its meter drawn");
+    const mt = opv(me, "top") - p.y, mh = opv(me, "h");
+    assert(near(mh, 2.6 * G.text, 0.01) && near(mt + mh, p.h - 1.6 * G.text, 0.01), `the meter 2.6 px tall, its bottom 1.6 px above the box's bottom edge, inside the border (${mt.toFixed(2)}-${(mt + mh).toFixed(2)} of ${p.h})`);
+    assert(mt - base >= 2 * G.text - 1e-6, `the meter ${(mt - base).toFixed(2)} px under the baseline: clear of the letters (the video: 3 px under its last lit row)`);
+    noErrors(w);
+  }
+  pass("(item 1) a lit row as the videos draw it: a dark fill (the cards' + 8% hue), the border in its hue, its name light (FG, outside the life div), its line the box's height (baseline 15.7 px in 22), the meter 2.6 px along the box's bottom, 2 px or more under the letters; at 100% and 160%");
+}
+
+console.log(`\n${passed} sections passed`);
