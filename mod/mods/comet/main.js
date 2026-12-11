@@ -2220,7 +2220,7 @@ export class Monitor {
   listWorld(cx) {
     const P = this.list.places();
     return listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
-      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned() });
+      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r) });
   }
   listMetersNow(cx) {
     const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);

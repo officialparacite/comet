@@ -314,4 +314,54 @@ if (on()) {
   pass(`no drag-to-scroll: a press and drag on the list moves nothing (no window handler, the scroll and follow kept); the wheel still scrolls; the hint reads as the video's ("scroll ↕ the list · hover a strip to slide its Inspector out" below wide, "scroll ↕ the list" at wide)`);
 }
 
+// ---- 4. (the lead, from R2F-a's report) a file row shows every kind done to it in its process's colour (video 25 at
+// ---- 23 s: util.c with kiro's violet pencil and rg's amber eye); the guides' L into each row about 8 px (video 25) ------
+if (on()) {
+  const LK = await import(modFile("look")), HU = await import(modFile("hues"));
+  const w = await treeWorld({ size: [1800, 1400] }), m = w.monitor();
+  await settle(w);
+  // The guides: a folder's line runs down 8 px in from its left edge at 16 px a level, half the indent below that.
+  const kid = m.L.rows.find(r => r.depth >= 2 && m.rowBox(r.key) && m.rowBox(r.parent) && w.byId(r.id));
+  assert(kid, "(a row two levels down, its folder on screen)");
+  near(m.rowBox(kid.parent).guide - m.rowBox(kid.parent).x, 8, "the folder's guide 8 px in from its left edge (16 px a level)");
+  const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+  const L = kidsOf(w.byId(kid.id)).find(n => opv(n, "h") !== undefined && opv(n, "h") < 2 && opv(n, "w") > 2);
+  assert(L, "(the guide's piece into the row)");
+  near(opv(L, "w"), m.rowBox(kid.key).x - m.rowBox(kid.parent).guide, "the L into the row from the folder's line (rowBox.guide: where it's drawn)");
+  near(opv(L, "w"), 8, "about 8 px, as the video's");
+  near(SC.guideIn(SC.geoOf({ w: 1400, h: 800, win: 1440 })), 5, "medium (10 px a level): 5 px in");
+  near(SC.guideIn(SC.geoOf({ w: 620, h: 700, win: 640 })), 3, "narrow (6 px a level): 3 px in");
+  // Two kinds on one file: its own (the last toucher's) at the right end, the other to its left, each its process's colour.
+  const row = m.L.rows.find(r => r.kind === "file" && !r.sens && !r.gone && r.did === "read" && m.rowBox(r.key) && w.byId(r.id));
+  assert(row, "(a read file row on screen)");
+  const e = [...(m.pic.files ?? []), ...(m.pic.outside ?? [])].find(x => x.path === row.members[0]);
+  const reader = m.pic.procs.find(p => p.id === row.by) ?? m.pic.procs[0], writer = m.pic.procs.find(p => p.id !== reader.id && HU.procColor(p) !== HU.procColor(reader));
+  assert(e && reader && writer, "(its entry and two processes of two colours)");
+  const t = Number(e.last) || m.L.now;
+  e.who = [[writer.id, "write", 1, t - 400], [writer.id, "read", 1, t - 300], [reader.id, "read", 1, t]];
+  m.list.kindsPic = null;
+  S.call(w.root, "event", () => m.mapPart.world.set_props({ key: m.pk }));
+  await w.frame();
+  const icons = w.tree().all.filter(n => n.kind === "svg" && w.ancestors(n).includes(w.byId(row.id)) && op(n, "right")).sort((a, b) => opv(a, "right") - opv(b, "right"));
+  assert.deepEqual(icons.map(n => opv(n, "src")), [LK.DID_ICON.read, LK.DID_ICON.write], `its own kind (read) at the right end, the write to its left (${icons.map(n => opv(n, "src"))})`);
+  assert.deepEqual(icons.map(n => opv(n, "text_color")), [HU.procColor(reader), HU.procColor(writer)], "each in the colour of the process that did it");
+  // Its own kind the write (written last): the pencil at the right end, the eye to its left.
+  { const did = row.did; row.did = "write"; e.who = [[reader.id, "read", 1, t - 400], [writer.id, "write", 1, t]];
+    m.list.kindsPic = null;
+    S.call(w.root, "event", () => m.mapPart.world.set_props({ key: m.pk }));
+    await w.frame();
+    const two = w.tree().all.filter(n => n.kind === "svg" && w.ancestors(n).includes(w.byId(row.id)) && op(n, "right")).sort((a, b) => opv(a, "right") - opv(b, "right"));
+    assert.deepEqual(two.map(n => opv(n, "src")), [LK.DID_ICON.write, LK.DID_ICON.read], `written last: the pencil at the right end (${two.map(n => opv(n, "src"))})`);
+    row.did = did; }
+  // One kind: the row's own icon as before (its last toucher's colour).
+  e.who = [[reader.id, "read", 1, t]];
+  m.list.kindsPic = null;
+  S.call(w.root, "event", () => m.mapPart.world.set_props({ key: m.pk }));
+  await w.frame();
+  const one = w.tree().all.filter(n => n.kind === "svg" && w.ancestors(n).includes(w.byId(row.id)) && op(n, "right"));
+  assert(one.length === 1 && opv(one[0], "src") === LK.DID_ICON.read, `one kind: one icon (${one.length})`);
+  noErrors(w);
+  pass("a file row shows each kind done to it in the colour of the process that did it, its own kind at the right end; a folder's guide runs 8 px in from its edge at 16 px a level (5 medium, 3 narrow), rowBox.guide where it's drawn");
+}
+
 console.log(`r2fb.mjs: ${passed} sections passed`);

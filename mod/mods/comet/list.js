@@ -14,15 +14,13 @@
 import { div, svg } from "gpui-kit";
 import { shared, setShared, settings as hostSettings } from "herdr";
 import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
-  pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
+  pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, guideIn, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
 import { gridEl, edgesEl } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
-// ((M5) Where a row's guide hangs (FT's GUIDE_IN, in from its left edge, at the text size): F2's ripples run on it.)
-import { GUIDE_IN } from "./tree.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
@@ -154,6 +152,32 @@ export class List {
     this.pocketMemo = { L, key, pic, list };
     return list;
   }
+  /** ((R2F-b, the lead from R2F-a's report; video 25 at 23 s) The kinds done to file row R, each in the colour of the
+   * process that did it last (its entry's `who` rows): [{k, color}] with R's own kind (its last toucher's) first, then
+   * the rest in the files Inspector's order; null with one kind or none (the row's own icon then). Kept a picture. */
+  kindsOf(r) {
+    if (r?.kind !== "file" || r.sens || r.gone || !r.did) return null;
+    const pic = this.m.pic, ix = picIndex(pic);
+    if (!ix) return null;
+    if (this.kindsPic !== pic) { this.kindsPic = pic; this.kindsMemo = new Map(); }
+    const path = Array.isArray(r.members) ? r.members[0] : null, memo = this.kindsMemo;
+    if (path == null) return null;
+    if (memo.has(path)) return memo.get(path);
+    const e = ix.by.get(path), by = {};
+    for (const w of Array.isArray(e?.who) ? e.who : []) {
+      if (!Array.isArray(w) || !(w[1] === "read" || w[1] === "write" || w[1] === "new")) continue;
+      const t = Number(w[3]) || 0;
+      if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: String(w[0]), t };
+    }
+    const ks = Object.keys(by);
+    let out = null;
+    if (ks.length > 1) {
+      const order = ["read", "write", "new"], own = by[r.did] ? r.did : null;
+      out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k]).map(k => { const pr = ix.procs.get(by[k].id); return { k, color: pr ? procColor(pr) : null }; });
+    }
+    memo.set(path, out);
+    return out;
+  }
   /** ((R2F-b) Entry I's box on screen (the map area's px), or null outside the pocket's window.) */
   entryBox(i) {
     const P = this.places(), G = this.geo(), B = pocketScreen(G, P);
@@ -181,7 +205,7 @@ export class List {
    * shown yet: hidden). ((M5, F2's join) Its `guide`: the x its children's guide line hangs at, as treedraw draws it.) */
   rowBox(key) {
     const P = this.places(), G = this.geo(), b = rowScreen(key, G, P, this.pinned());
-    if (b) b.guide = b.x + GUIDE_IN * G.text / U;
+    if (b) b.guide = b.x + guideIn(G);
     return b;
   }
   /** The row under point P (the map area's px): its key, else null; hit(P): as the free map's canvas.hit, {el: "row:<key>"}. */
@@ -396,7 +420,7 @@ export class List {
     const b = this.rowBox(key);
     if (!b || !this.gl || !this.gliding(now)) return b;
     const D = this.drawGeo(now), p = this.places().at.get(key), d = p?.depth ?? 0, x = D.tree.x + d * D.indent;
-    return { ...b, x, w: Math.max(0, D.tree.x + D.tree.w - x), guide: x + GUIDE_IN * D.text / U };
+    return { ...b, x, w: Math.max(0, D.tree.x + D.tree.w - x), guide: x + guideIn(D) };
   }
   glideNext(cx) {
     if (this.glideWait || !cx?.timer || this.m.closed || !this.gliding()) return;
@@ -530,7 +554,8 @@ export class List {
     return div().id("comet-over").absolute().left(0).top(0).size_full().children(kids);
   }
   /** ((M5) Where H2's moment column comes out: the files Inspector's left edge (its column, or its panel slid out, else its
-   * strip) and its top and height; the room it may take: at least MOMENT_LEAST, at most half the tree's width (the lead,
+   * strip) and its top and height; the room it may take: at least halves.js's MOMENT_LEAST_PX (220 px in the list's own px),
+   * at most half the tree's width (the lead,
    * h2-report question 3: over the second pillar and the rows' right ends, never moving the tree). */
   momentEdge(G = this.geo()) {
     const S = G.files, b = S.column ? S.box : S.open ? S.overlay : S.strip;

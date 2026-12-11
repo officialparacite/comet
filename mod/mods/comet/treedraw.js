@@ -14,7 +14,7 @@ import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
 // ((L2) The list's names cut in the middle or at their end.) ((R2F-b) A busy row's hover list: its places.)
-import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar, GLIDE_SPRING, glided } from "./screen.js";
+import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar, GLIDE_SPRING, glided, guideIn } from "./screen.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
 
@@ -57,6 +57,8 @@ export function rowName(r) {
   if (r.cut !== null && r.cut !== text && [...r.cut].length < LEAST) r.cut = null;
   return r.cut;
 }
+// ((R2F-b) Kind icons side by side at a row's right end, this far apart (layout px).)
+export const KIND_STEP = 18 * U;
 // Where a row's name starts in it (layout px from its left).
 export const NAME_X = ROW_PAD + CHEV_W + ICON + ICON_GAP;
 
@@ -73,7 +75,7 @@ function guideEls(r, prevMid, V) {
 // ((M1) A row whose light waits for its pulse (UI.waits(key): FF's ripple to it hasn't arrived, flow.arrives): drawn as
 // it was last drawn (UI.was: key -> {color, did, gone}), plain when it wasn't; its colour and kind icon come with the
 // pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits.
-const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null }; };
+const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: null }; };
 /** The tree's rows (the canvas's world in tree mode) at view UI.view (default AT_100: everything). UI: {sel: the
  * picked part's id, fade: the pointing part's hook (kind "row", the row's key) or null, waits: key -> whether its pulse
  * hasn't arrived, was: the rows' last drawn lights, life: (LF) the rows' life for this render (life.js lifeOf's U; each
@@ -149,7 +151,11 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
       if (r.gone) t = t.line_through();
       parts.push(t);
     }
-    const k = kindIcon(r);
+    // ((R2F-b, video 25 at 23 s) Several kinds done to a file (the list's rows, R.kinds: [{k, color}], its own kind
+    // first): each kind's icon in the colour of the process that did it last, its own at the right end, the rest to its left.)
+    const many = V.glide && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;
+    if (many) r.kinds.forEach((x, i) => { const ic = DID_ICON[x.k]; if (ic) parts.push(svg(ic).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U + i * KIND_STEP) * z).top(mid - 7 * U * z).size(14 * U * z).text_color(x.color ?? c.icon)); });
+    const k = many ? null : kindIcon(r);
     if (k) parts.push((V.glide ? svg(k).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U) * z) : svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z)).top(mid - 7 * U * z).size(14 * U * z).text_color(c.icon));
     if (r.folded > 0 && V.small) {
       const label = `+${r.folded}`, bw = textW(label, 11 * U) + 10 * U;
@@ -245,7 +251,7 @@ export function listRows(L, G, P, ui = {}) {
     if (r.key === pin) continue;
     if (B && (p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;
     // ((R2F-b) A busy row's hover list holds no rows of the tree: its entries are drawn by pocketEl.)
-    const at = { ...r, ...listGeo(r, p, pp, G, z) };
+    const at = { ...r, ...listGeo(r, p, pp, G, z), kinds: ui.kinds?.(r) ?? null };
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
     const row = wait ? asBefore(at, ui.was) : at;
@@ -259,7 +265,7 @@ function listGeo(r, p, pp, G, z) {
   const room = p.w / z - NAME_X - ROW_PAD - KIND_W - (r.busy ? BUSY_ROOM * U : r.folded > 0 ? BADGE_W : 0);
   const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
   const cut = room < textW("abc", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);
-  return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + GUIDE_IN * z) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 };
+  return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + guideIn(G)) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 };
 }
 /** One row of the list (rowEl's look; a busy row's count, kinds and meter added at its right end). */
 export function listRowEl(r, above, V, picked, fade, life) {

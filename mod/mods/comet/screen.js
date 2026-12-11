@@ -99,6 +99,10 @@ export const GLIDE_SPRING = Object.freeze({ response: 250, damping: 1, epsilon: 
 // EL with its PROPS on the glide's spring when ON (the geometry comet's own size gives: geo.glides). Until comet knows its
 // own size nothing glides: the first layout at the real size is drawn at once, not from a default size.
 export const glided = (el, on, ...props) => on ? props.reduce((e, p) => e.spring(p, GLIDE_SPRING), el) : el;
+// ((R2F-b, the lead from R2F-a's report) Where a folder's guide line runs down, in from its row's left edge: so the L into
+// each child row is about 8 px at 16 px a level (video 25: half the indent), half the indent below that.
+export const GUIDE_L = 8;
+export const guideIn = G => Math.min(GUIDE_L * G.text, G.indent / 2);
 // A painted frame's interval while the geometry glides, and how close is landed (px, as the springs' epsilon).
 export const GLIDE_FRAME_MS = 16, GLIDE_EPS = 0.5;
 /** An Inspector's slot (the point on its edge facing the tree): a column's, its panel slid out, else its strip's. */
