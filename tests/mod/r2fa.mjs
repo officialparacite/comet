@@ -137,8 +137,11 @@ if (on()) {
   const L0 = w.byId("insp-slide-live:rg1"), H0 = w.byId("insp-slide-hist:rg1");
   assert(opv(L0, "opacity") === 1 && opv(H0, "opacity") === 0 && op(L0, "transition")?.[1] === "opacity" && op(H0, "transition")?.[1] === "opacity", "its live words shown, its history words not yet, both fading natively");
   assert(text(L0).includes("rg") && text(H0).includes("0 s ago"), `its two looks: the live row's words, then "0 s ago" (${text(L0)} / ${text(H0)})`);
-  // A frame or so later: on its way to the top of the history stack, the words crossing over.
-  await w.frame(HV.SLIDE_GO_MS + 5);
+  // (Herdr's motion rule: drawn at its start first, its target given a while later, never in the next frame or two.)
+  await w.frame(30);
+  assert(near(opv(w.byId("insp-slide:rg1"), "top"), from) && opv(w.byId("insp-slide-live:rg1"), "opacity") === 1, "30 ms on: still at its start");
+  // A moment later: on its way to the top of the history stack, the words crossing over.
+  await w.frame(HV.SLIDE_GO_MS);
   const g1 = w.byId("insp-slide:rg1"), H = m.D.hlist, j = m.D.hist.findIndex(h => h.id === "rg1");
   const to = HV.LINE_H + LIST_GAP() + H.pad + j * HV.HALF_STEP - H.top;
   assert(j === 0 && g1 && near(opv(g1, "top"), to), `given its target: the history stack's top (${opv(g1, "top")} vs ${to}, the newest: ${j})`);

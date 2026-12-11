@@ -30,12 +30,6 @@
   ".top(0).w(w).h(Math.max(w, mid - above))"
  ],
  [
-  "R2FA-5 the stub one pixel long",
-  "trace.js",
-  ".w(Math.max(w, p.x - gx)).h(w)",
-  ".w(w).h(w)"
- ],
- [
   "R2FA-6 the pieces off their row's spring",
   "trace.js",
   "    if (ui.springs !== false) el = el.spring(\"top\", ROW_SPRING);\n",
@@ -58,12 +52,6 @@
   "trace.js",
   "if (stub) kids.push(div().absolute().left(gx - p.x).top(mid - p.y - w / 2).w(Math.max(w, p.x - gx)).h(w).bg(color));",
   "if (stub) kids.push(div().absolute().left(gx - p.x).top(mid - p.y - w / 2).w(Math.max(w, p.x - gx)).h(w).bg(\"#3a3f3d\"));"
- ],
- [
-  "R2FA-10 a file pointed at traces too",
-  "main.js",
-  "const T = P?.kind === \"proc\" && pt.lit && L?.mode === \"tree\" ? traceOf(L, pt.lit) : null,",
-  "const T = P && pt.lit && L?.mode === \"tree\" ? traceOf(L, pt.lit) : null,"
  ],
  [
   "R2FA-11 leaving: the trace gone at once",

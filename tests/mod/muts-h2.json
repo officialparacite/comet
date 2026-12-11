@@ -320,7 +320,7 @@
  [
   "H2-53 a cleared mark keeps the layout's history",
   "main.js",
-  "if (this.form !== \"pane\" && !markOf() && HISTORIES.has(\"layout\")) HISTORIES.delete(\"layout\");",
+  "if (this.form !== \"pane\" && !markOf() && HISTORIES.has(\"layout\")) { const had = joinsIn(HISTORIES.get(\"layout\")); HISTORIES.delete(\"layout\"); if (had) this.joinShare(true); }",
   ""
  ],
  [
@@ -362,8 +362,8 @@
  [
   "H2-58 the moment column slides nowhere",
   "main.js",
-  "left: m.open ? -w - 8 * U : 0, w, open: m.open }",
-  "left: -w - 8 * U, w, open: m.open }"
+  "left: m.open ? -w - gap : 0, w, open: m.open }",
+  "left: -w - gap, w, open: m.open }"
  ],
  [
   "H2-59 no ageing",
@@ -422,8 +422,8 @@
  [
   "H2-70 the history half doesn't hold",
   "main.js",
-  "    D.hist = this.histHeld(\"procs\", this.histProcs());",
-  "    D.hist = this.histProcs();"
+  "    D.hist = this.spaceGroups(this.histHeld(\"procs\", this.histProcs()), h => h.space);",
+  "    D.hist = this.spaceGroups(this.histProcs(), h => h.space);"
  ],
  [
   "H2-71 a held history half never let go",

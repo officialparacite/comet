@@ -50,7 +50,7 @@
  [
   "FI8 the kinds' icons not in the toucher's colour",
   "files.js",
-  ".child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(color))",
+  ".child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(kc))",
   ".child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(MUTED))"
  ],
  [
