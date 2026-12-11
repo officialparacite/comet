@@ -125,37 +125,72 @@ export const cutName = (r, text, size, room) => keepsEnd(r) ? cutEnd(text, size,
 export const nameFits = (text, size, room) => chars(text).length * size * 0.6 <= room + 1e-9;
 
 // ---- the list's places
-// A folded busy row's hover list: its newest rows inside the tree, this many rows tall, scrolling on its own.
-export const POCKET_ROWS = 12;
-/** Every row's place in the list (G: geo; ROWS: T2's L.rows, top to bottom; OPEN: the busy row whose list is open,
- * its rows (the rows after it, deeper than it) in a pocket POCKET_ROWS tall under it): key -> {x, y, w, h, top, depth,
- * pocket} with y the box's top in the list's own px (0: the root's slot top; the root stays pinned), x and w in the map
- * area's px (every row ends at the tree's right edge), top the slot's top; and the list's whole height. */
+// ((R2F-b) A folded busy row's hover list, as the video draws it (33 at 34-37 s; manim/s33_rows.py list_geom and
+// draw_list): the folder's newest files, newest first, flat (each a path inside the folder, middle-cut), in a pocket
+// inside the tree under the busy row (which keeps its count, kinds and meter), at most POCKET_ROWS rows tall, scrolling
+// on its own (the wheel over it; the tree behind stays put) with a thin bar at its right. Its box: POCKET_IN in from the
+// busy row's left edge to the tree's right edge, POCKET_PAD taller than its rows; its rows POCKET_ROW_IN in from the
+// box's left, POCKET_BAR_ROOM short of its right (the bar's room); the bar POCKET_BAR_W wide, at least POCKET_BAR_LEAST
+// tall, 6 px inside the box's top and bottom (all px at 100% text).)
+// (Its scroll and bar glide natively on this spring, as the list's own scroll: list.js SCROLL_SPRING.)
+export const POCKET_SPRING = Object.freeze({ response: 300, damping: 1, epsilon: 0.5 });
+export const POCKET_ROWS = 12, POCKET_IN = 14, POCKET_PAD = 8, POCKET_ROW_IN = 6, POCKET_BAR_ROOM = 20, POCKET_BAR_W = 4, POCKET_BAR_LEAST = 14, POCKET_BAR_IN = 6;
+/** The pocket's height for N entries (G: geo): its rows (POCKET_ROWS at most) and its padding; 0 with none. */
+export const pocketTall = (n, G) => n > 0 ? Math.min(n, POCKET_ROWS) * G.rowH + POCKET_PAD * G.text : 0;
+/** How far the pocket's N entries scroll (px): the rows past its window. */
+export const pocketMost = (n, G) => Math.max(0, (Math.max(0, n) - POCKET_ROWS) * G.rowH);
+/** Every row's place in the list (G: geo; ROWS: T2's L.rows, top to bottom; OPEN: {key, n}, the busy row whose list is
+ * open and its entries' count: a pocket under it, pocketTall): key -> {x, y, w, h, top, depth} with y the box's top in
+ * the list's own px (0: the root's slot top; the root stays pinned), x and w in the map area's px (every row ends at the
+ * tree's right edge), top the slot's top; the list's whole height; the pocket {key, top, h, n, x, w} (the list's px), or
+ * null. */
 export function placeRows(rows, G, open = null) {
   const at = new Map(), list = Array.isArray(rows) ? rows : [], pitch = G.rowH, bh = G.boxH, pad = (pitch - bh) / 2;
-  let y = 0, pocket = null, n = 0;
-  for (let i = 0; i < list.length; i++) {
-    const r = list[i];
+  const want = open && open.key != null && open.n > 0 ? open : null;
+  let y = 0, n = 0, pocket = null;
+  for (const r of list) {
     if (!r || r.key == null) continue;
     const d = Math.max(0, Number(r.depth) || 0);
-    if (pocket && d <= pocket.depth) { y = pocket.y + Math.min(pocket.n, POCKET_ROWS) * pitch; pocket = null; }
-    if (!pocket && n > 0 && d === 0 && !r.pinned) y += G.gap;
+    if (n > 0 && d === 0 && !r.pinned) y += G.gap;
     const x = G.tree.x + d * G.indent, w = Math.max(0, G.tree.x + G.tree.w - x);
-    if (pocket) {
-      const k = pocket.n++;
-      at.set(r.key, { x, y: pocket.y + k * pitch + pad, w, h: bh, top: pocket.y + k * pitch, depth: d, pocket: pocket.key, slot: k });
-      continue;
-    }
-    at.set(r.key, { x, y: y + pad, w, h: bh, top: y, depth: d, pocket: null });
+    at.set(r.key, { x, y: y + pad, w, h: bh, top: y, depth: d });
     y += pitch;
     n++;
-    // ((M5) T2's openBusy lays the busy folder out open (no longer busy): its rows after it still go in its pocket.)
-    if (open != null && r.key === open) pocket = { key: r.key, depth: d, y, n: 0 };
+    if (want && r.key === want.key && !pocket) {
+      const px = x + POCKET_IN * G.text, h = pocketTall(want.n, G);
+      pocket = { key: r.key, top: y, h, n: want.n, x: px, w: Math.max(0, G.tree.x + G.tree.w - px) };
+      y += h;
+    }
   }
-  if (pocket) { y = pocket.y + Math.min(pocket.n, POCKET_ROWS) * pitch; }
-  const pockets = new Map();
-  for (const p of at.values()) if (p.pocket != null) pockets.set(p.pocket, (pockets.get(p.pocket) ?? 0) + 1);
-  return { at, height: y, pockets };
+  return { at, height: y, pocket };
+}
+/** The open pocket's box on screen (G: geo with its scroll; P: placeRows' answer), the map area's px, clipped by nothing
+ * (the list's viewport clips it), or null. */
+export function pocketScreen(G, P) {
+  const k = P?.pocket;
+  if (!k) return null;
+  return { x: k.x, y: G.tree.y + k.top - (G.scroll ?? 0), w: k.w, h: k.h };
+}
+/** Entry I's box inside the pocket (B: pocketScreen's box; S: the pocket's own scroll, px), the map area's px. */
+export function pocketRowBox(i, B, G, s = 0) {
+  const pad = (G.rowH - G.boxH) / 2, x = B.x + POCKET_ROW_IN * G.text;
+  return { x, y: B.y + POCKET_PAD * G.text / 2 + i * G.rowH - s + pad, w: Math.max(0, B.w - (POCKET_ROW_IN + POCKET_BAR_ROOM) * G.text), h: G.boxH };
+}
+/** The entry under point Q in the pocket (its index), -1 on the pocket but between rows, null off it. */
+export function pocketAt(q, G, P, s = 0) {
+  const B = pocketScreen(G, P);
+  if (!q || !B) return null;
+  const T = G.tree, lo = Math.max(B.y, T.y + G.rowH), hi = Math.min(B.y + B.h, T.y + T.h);
+  if (q.x < B.x || q.x > B.x + B.w || q.y < lo || q.y > hi) return null;
+  const i = Math.floor((q.y - B.y - POCKET_PAD * G.text / 2 + s) / G.rowH);
+  return i >= 0 && i < P.pocket.n ? i : -1;
+}
+/** The pocket's bar (B: its box; N entries; S: its scroll): {x, y, w, h} in B's px, or null when every entry shows. */
+export function pocketBar(B, n, G, s = 0) {
+  if (!B || !(n > POCKET_ROWS)) return null;
+  const top = B.y + POCKET_BAR_IN * G.text, room = Math.max(1, B.h - 2 * POCKET_BAR_IN * G.text), th = Math.min(room, Math.max(POCKET_BAR_LEAST * G.text, room * POCKET_ROWS / n));
+  const most = pocketMost(n, G), at = most > 0 ? Math.min(1, Math.max(0, s / most)) : 0;
+  return { x: B.x + B.w - (POCKET_BAR_IN + POCKET_BAR_W) * G.text, y: top + at * (room - th), w: POCKET_BAR_W * G.text, h: th };
 }
 
 // ---- the scroller: vertical only; follow scrolls the least amount, at most once a FOLLOW_EVERY_MS, and waits while
@@ -206,26 +241,21 @@ export class Scroll {
 }
 
 // ---- the screen: where each row is now (map area px), what's under the pointer
-/** A row's box on screen (G: geo with its scroll; P: placeRows' answer; POCKET_S: the open pocket's own scroll):
- * {x, y, w, h} in the map area's px, `/` (PINNED) always at the tree's top, null for a row out of the list's view (under
- * the pinned root, below the viewport, or out of its pocket's window) or not placed. */
-export function rowScreen(key, G, P, pinned = null, pocketS = 0) {
+/** A row's box on screen (G: geo with its scroll; P: placeRows' answer): {x, y, w, h} in the map area's px, `/` (PINNED)
+ * always at the tree's top, null for a row out of the list's view (under the pinned root, below the viewport) or not
+ * placed. ((R2F-b) The open pocket's entries are no rows of T2's: pocketRowBox.) */
+export function rowScreen(key, G, P, pinned = null) {
   const p = P?.at?.get(key);
   if (!p) return null;
   const T = G.tree, pad = (G.rowH - G.boxH) / 2;
   if (key === pinned) return { x: p.x, y: T.y + pad, w: p.w, h: p.h };
-  let y = T.y + p.y - (G.scroll ?? 0);
-  if (p.pocket != null) {
-    const host = P.at.get(p.pocket), top = host ? T.y + host.top + G.rowH - (G.scroll ?? 0) : 0, n = Math.min(P.pockets.get(p.pocket) ?? 0, POCKET_ROWS);
-    y -= pocketS;
-    if (!host || y + p.h <= top || y >= top + n * G.rowH) return null;
-  }
+  const y = T.y + p.y - (G.scroll ?? 0);
   const lo = T.y + (pinned != null ? G.rowH : 0), hi = T.y + T.h;
   if (y + p.h <= lo || y >= hi) return null;
   return { x: p.x, y, w: p.w, h: p.h };
 }
 /** The row under point Q (map area px), the pinned root first: its key, else null. */
-export function rowAt(q, G, P, pinned = null, pocketS = 0) {
+export function rowAt(q, G, P, pinned = null) {
   if (!q || !P) return null;
   const T = G.tree;
   if (q.x < T.x - 1 || q.x > T.x + T.w + 1 || q.y < T.y || q.y > T.y + T.h) return null;
@@ -236,7 +266,7 @@ export function rowAt(q, G, P, pinned = null, pocketS = 0) {
   }
   for (const [key, p] of P.at) {
     if (key === pinned) continue;
-    const b = rowScreen(key, G, P, pinned, pocketS);
+    const b = rowScreen(key, G, P, pinned);
     if (b && q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) return key;
   }
   return null;

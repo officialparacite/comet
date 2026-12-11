@@ -8,13 +8,13 @@
 import { div, svg } from "gpui-kit";
 import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
-  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha,
+  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER,
 } from "./look.js";
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
-// ((L2) The list's names cut in the middle or at their end.)
-import { cutName } from "./screen.js";
+// ((L2) The list's names cut in the middle or at their end.) ((R2F-b) A busy row's hover list: its places.)
+import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar } from "./screen.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
 
@@ -241,25 +241,23 @@ export function listRows(L, G, P, ui = {}) {
     if (pp) prev.set(r.parent, p.y + p.h / 2);
     if (r.key === pin) continue;
     if (B && (p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;
-    // (A row in a busy row's pocket: its list's own scroll, and shown only inside the pocket's window.)
-    if (p.pocket != null && !inPocket(p, P, G, ui.pocketS ?? 0)) continue;
-    const at = { ...r, ...listGeo(r, p, pp, G, z, ui.pocketS ?? 0) };
+    // ((R2F-b) A busy row's hover list holds no rows of the tree: its entries are drawn by pocketEl.)
+    const at = { ...r, ...listGeo(r, p, pp, G, z) };
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
     const row = wait ? asBefore(at, ui.was) : at;
-    kids.push(listRowEl(row, above === null || p.pocket != null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));
+    kids.push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));
   }
   return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);
 }
 // A row's place in rowEl's terms (layout px at zoom Z: the list's px / Z), its guide's x, its name's cut.
-function listGeo(r, p, pp, G, z, pocketS) {
-  const y = p.pocket != null ? p.y - pocketS : p.y;
+function listGeo(r, p, pp, G, z) {
+  const y = p.y;
   const room = p.w / z - NAME_X - ROW_PAD - KIND_W - (r.busy ? BUSY_ROOM * U : r.folded > 0 ? BADGE_W : 0);
   const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
   const cut = room < textW("abc", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);
   return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + GUIDE_IN * z) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 };
 }
-const inPocket = (p, P, G, s) => { const top = p.top - s, host = P.at.get(p.pocket); return host && top >= host.top + G.rowH - 0.5 && top < host.top + G.rowH + 12 * G.rowH - 0.5; };
 /** One row of the list (rowEl's look; a busy row's count, kinds and meter added at its right end). */
 export function listRowEl(r, above, V, picked, fade, life) {
   const el = rowEl(r, above, V, picked, fade, life);
@@ -292,11 +290,10 @@ export function listMeters(L, G, P, ui = {}) {
     const p = P.at.get(r.key);
     if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;
     if (B && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;
-    if (p.pocket != null && !inPocket(p, P, G, ui.pocketS ?? 0)) continue;
     const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
     if (!wait) ui.was?.set(r.id, { goal, color: r.color });
     if (!(goal > 0)) continue;
-    const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.pocket != null ? p.y - (ui.pocketS ?? 0) : p.y;
+    const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, hh = Math.max(METER_LEAST, 2.6 * G.text);
     const a = typeof ui.fade === "function" ? ui.fade("row", r.key) : 1;
     let el = div().id(`meter:${r.id}~${Math.round(mw * 10)}`).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
@@ -331,3 +328,35 @@ export const pillName = r => {
   const p = shown(String(r.path ?? r.name ?? ""));
   return r.kind === "dir" && !p.endsWith("/") ? `${p}/` : p;
 };
+
+// ---------------------------------------------------------------- (R2F-b) a folded busy row's hover list
+// The video's (33 at 34-37 s; manim/s33_rows.py draw_list): a box inside the tree under the busy row (POPOVER at 97%, its
+// frame the busy row's colour at half, rounded), its entries the folder's newest files (list.js busyEntries: newest
+// first, each a path inside the folder) drawn as the tree's file rows (rowEl: icon, the name cut in the middle, the kind
+// icon at the right end, all in its process's colour) with their life left as a meter along the bottom; in a window
+// POCKET_ROWS rows tall that scrolls on a native spring (S: its scroll, px), the bar at its right gliding with it.
+// K: the pocket's place (screen.js placeRows' P.pocket: {x, top, w, h, n}, the list's px); COLOR the busy row's colour.
+const FULL_LIFE = Object.freeze({ level: 1, ms: 0, dying: null });
+export function pocketEl(entries, K, G, s = 0, color = null, ui = {}) {
+  const t = G.text, z = t / U, V = { z, names: true, small: true, springs: false, see: ui.see ?? 0 };
+  const pad = (G.rowH - G.boxH) / 2, rx = POCKET_ROW_IN * t, rw = Math.max(0, K.w - (POCKET_ROW_IN + POCKET_BAR_ROOM) * t), n = entries.length;
+  const room = rw / z - NAME_X - ROW_PAD - KIND_W, fits = room >= textW("abc", NAME_SIZE);
+  // (The rows around the window, a window's worth above and below it: the spring may glide through them.)
+  const first = Math.max(0, Math.floor(s / G.rowH) - POCKET_ROWS), last = Math.min(n, Math.ceil(s / G.rowH) + 2 * POCKET_ROWS);
+  const rows = [];
+  for (let i = first; i < last; i++) {
+    const e = entries[i], y = POCKET_PAD * t / 2 + i * G.rowH + pad;
+    const at = { ...e, x: rx / z, y: y / z, w: rw / z, h: G.boxH / z, cut: fits ? cutMiddle(e.name, NAME_SIZE, room) : null, canOpen: false, bold: false, folded: 0 };
+    rows.push(rowEl(at, null, V, false, null, FULL_LIFE));
+    if (e.goal > 0) {
+      const hh = Math.max(METER_LEAST, 2.6 * t), mw = Math.max(0, rw - 2 * ROW_PAD * z);
+      rows.push(div().id(`pocket-meter:${e.key}`).absolute().left(rx + ROW_PAD * z).top(y + G.boxH - 3.5 * t - hh / 2).h(hh).w(Math.max(hh, mw * Math.min(1, e.goal)))
+        .rounded(hh / 2).opacity(0.85).bg(e.sens ? RED : e.color ?? MUTED));
+    }
+  }
+  const inner = div().id("list-pocket-rows").absolute().left(0).top(-s).spring("top", POCKET_SPRING).w(K.w).h(n * G.rowH + POCKET_PAD * t).children(rows);
+  const kids = [inner], B = pocketBar({ x: 0, y: 0, w: K.w, h: K.h }, n, G, s);
+  if (B) kids.push(div().id("list-pocket-bar").absolute().left(B.x).top(B.y).spring("top", POCKET_SPRING).w(B.w).h(B.h).rounded(B.w / 2).bg(alpha(MUTED, 0.75)));
+  return div().id("list-pocket").absolute().left(K.x).top(K.top).w(K.w).h(K.h).rounded(6 * t).bg(alpha(POPOVER, 0.97))
+    .border(1.3).border_color(alpha(color ?? MUTED, 0.5)).overflow_hidden().children(kids);
+}

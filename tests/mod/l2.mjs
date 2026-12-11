@@ -150,19 +150,20 @@ const rowsOf = spec => spec.map(([key, depth, kind = "dir", more = {}]) => ({ id
   near(P.at.get("~/a").x, G.tree.x + 2 * 10, "two levels in at medium");
   near(P.at.get("~/a").x + P.at.get("~/a").w, G.tree.x + G.tree.w, "every row ends at the tree's right edge");
   near(P.at.get("~").y - P.at.get("~").top, 2, "the box centred in its slot");
-  // a folded busy row's list: its rows in a pocket of 12 under it, the rows below moved down by the pocket
-  const many = [["/", 0, "dir", { pinned: true }], ["t", 1, "dir", { busy: { count: 30, kinds: { new: 30 }, meter: 1 } }]];
-  for (let i = 0; i < 30; i++) many.push([`t/f${i}`, 2, "file"]);
-  many.push(["z", 1]);
+  // a folded busy row's list: a pocket of 12 rows (and its padding) under it, the rows below moved down by the pocket
+  // ((R2F-b) re-aimed: the busy row stays folded and its list's entries are the folder's newest files, not rows of the
+  // tree (r2fb.mjs 0); placeRows reserves the pocket for {key, n} entries.)
+  const many = [["/", 0, "dir", { pinned: true }], ["t", 1, "dir", { busy: { count: 30, kinds: { new: 30 }, meter: 1 } }], ["z", 1]];
   const R = rowsOf(many);
-  const shut = SC.placeRows(R.filter(r => !r.key.startsWith("t/")), G);
+  const shut = SC.placeRows(R, G);
   near(shut.at.get("z").top, 52, "shut: the next row right under it");
-  const P2 = SC.placeRows(R, G, "t");
-  near(P2.at.get("t/f0").top, 52, "its list under it");
-  assert.equal(P2.at.get("t/f0").pocket, "t");
-  near(P2.at.get("t/f29").top, 52 + 29 * 26, "its rows in its pocket's own px");
-  near(P2.at.get("z").top, 52 + 12 * 26, "the rows below wait under a pocket 12 rows tall");
-  assert.equal(P2.pockets.get("t"), 30);
+  assert.equal(shut.pocket, null, "shut: no pocket");
+  const P2 = SC.placeRows(R, G, { key: "t", n: 30 });
+  near(P2.pocket.top, 52, "its list under it");
+  assert.equal(P2.pocket.key, "t");
+  near(P2.pocket.h, 12 * 26 + 8, "a pocket 12 rows tall (and its padding) for 30 entries");
+  near(P2.at.get("z").top, 52 + 12 * 26 + 8, "the rows below wait under the pocket");
+  near(SC.placeRows(R, G, { key: "t", n: 5 }).at.get("z").top, 52 + 5 * 26 + 8, "5 entries: a pocket 5 rows tall");
   pass("the list: one row a 26 px pitch, its box centred, indented per level, ending at the tree's right edge; a gap above a standalone space row; a folded busy row's list in a pocket 12 rows tall under it, the rows below moved down");
 }
 

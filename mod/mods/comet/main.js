@@ -2218,12 +2218,12 @@ export class Monitor {
   listWorld(cx) {
     const P = this.list.places();
     return listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
-      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), pocketS: this.list.pocketS });
+      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned() });
   }
   listMetersNow(cx) {
     const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
     const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
-      built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), pocketS: this.list.pocketS });
+      built: this.list.built ?? this.list.window(), pinned: this.list.pinned() });
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
     return this.list.metersEl(meters, { fade, life });
   }

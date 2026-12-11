@@ -283,32 +283,35 @@ if (on()) {
   const b = m.rowBox(busy.key), sid = m.space.id;
   await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 });
   await w.frame(5);
+  // ((R2F-b) re-aimed to the lead's answer (m5-report.md question 2): the list opens in L2's pocket with the busy row
+  // still folded, its count kept, T2 not asked to lay it out open (its openBusy set stays empty); r2fb.mjs 0 checks the
+  // entries themselves.)
   const set = () => m.busyOpen?.get(sid) ?? new Set();
-  assert(set().has(busy.key) && m.list.busyOpen === busy.key, "the pointer on it: T2's openBusy (its rows in the layout)");
+  const open = () => m.list.busyOpen === busy.key && m.L.row.get(busy.key)?.busy?.count === busy.busy.count && !set().has(busy.key);
+  assert(open(), "the pointer on it: its list open, the row still folded with its count (T2 not asked to open it)");
   await w.pointAt({ x: b.x + 44, y: b.y + b.h / 2 });
-  assert(set().has(busy.key), "the pointer moving on its row (laid out open now): still open, no flicker");
-  { const P3 = m.list.places(), inner = m.L.rows.find(r => P3.at.get(r.key)?.pocket === busy.key && m.rowBox(r.key)), ib = inner && m.rowBox(inner.key), hb = m.rowBox(busy.key);
-    assert(inner, "(a row in its pocket)");
+  assert(open(), "the pointer moving on its row: still open, no flicker");
+  { const ib = m.list.entryBox(2), hb = m.rowBox(busy.key);
+    assert(ib, "(an entry in its pocket)");
     await w.pointAt({ x: ib.x + 30, y: ib.y + ib.h / 2 });
     await w.pointAt({ x: hb.x + 30, y: hb.y + hb.h / 2 });
-    assert(set().has(busy.key) && m.list.busyOpen === busy.key, "into its list and back onto its row: still open"); }
-  const P2 = m.list.places(), inPocket = L === m.L ? [] : m.L.rows.filter(r => P2.at.get(r.key)?.pocket === busy.key);
-  const pocket = m.L.rows.filter(r => P2.at.get(r.key)?.pocket === busy.key), shownN = pocket.filter(r => m.rowBox(r.key)).length;
-  assert(pocket.length > 12 && shownN > 0 && shownN <= 12, `its rows in L2's pocket, at most 12 shown (${pocket.length}, ${shownN} shown)${inPocket.length ? "" : ""}`);
+    assert(open(), "into its list and back onto its row: still open"); }
+  const P2 = m.list.places(), n = m.list.pocketList().length, shownN = Array.from({ length: n }, (_, i) => m.list.entryBox(i)).filter(Boolean).length;
+  assert(P2.pocket?.key === busy.key && n > 12 && shownN > 0 && shownN <= 12, `its entries in L2's pocket, at most 12 shown (${n}, ${shownN} shown)`);
   await w.leaveCanvas();
   await w.pointAt({ x: m.geo.tree.x + 5, y: m.geo.tree.y + m.geo.tree.h - 5 });
   await w.frame(5);
-  assert(!set().has(busy.key) && m.list.busyOpen !== busy.key, "off it: closeBusy, folded again");
+  assert(m.list.busyOpen !== busy.key && !m.list.places().pocket, "off it: its list closed");
   const b2 = m.rowBox(busy.key);
   await clickAt(w, { x: b2.x + 30, y: b2.y + b2.h / 2 });
   await w.pointAt({ x: m.geo.tree.x + 5, y: m.geo.tree.y + m.geo.tree.h - 5 });
   await w.frame(5);
-  assert(set().has(busy.key) && m.list.busyKept, "a click keeps it open, the pointer gone");
+  assert(open() && m.list.busyKept, "a click keeps it open, the pointer gone");
   const b3 = m.rowBox(busy.key);
   await clickAt(w, { x: b3.x + 30, y: b3.y + b3.h / 2 });
-  assert(!set().has(busy.key), "a second click closes it");
+  assert(m.list.busyOpen !== busy.key && !set().has(busy.key), "a second click closes it");
   noErrors(w);
-  pass("T2's model drawn by L2's list: L.root pinned, a row element by key, folders with their \"/\"; a busy row's newest rows in a pocket on hover (T2's openBusy, closeBusy off it), a click keeps it until a second");
+  pass("T2's model drawn by L2's list: L.root pinned, a row element by key, folders with their \"/\"; a busy row's newest files in a pocket on hover (the row still folded with its count), a click keeps it until a second");
 }
 
 // ---- 9. a gray folder's +N (T2's r.folded: the touched files it folds) drawn by L2's list; H2's hover unfolds through

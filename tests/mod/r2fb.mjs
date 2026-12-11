@@ -1,0 +1,100 @@
+// Finish part R2F-b (Dec 11-12 2026, round 2b): the list's items the parts didn't build, each checked on the real mod in
+// the strict stub (E8's real pictures of a cargo build: tests/fixtures/answers/mac-scene.json), each failing on merge-r2
+// (efa21cc) before it or on a planted bug (tests/mod/muts-r2fb.json):
+// 0. a busy row's hover list is the video's flat list (33 at 34 s; checklist 38): the folder's newest files, newest first,
+//    each a path inside the folder (middle-cut), the busy row still folded with its count while it's open;
+// 1. the list scrolls on its own (checklist 38-39; 33 at 37 s): the wheel over it goes back through older entries, the
+//    tree behind stays put, a thin bar at its right shows where;
+// 2. a resize glides (checklist 68, 132; 32 at 41-49 s): columns, strips, pillars, rows, indents and cables together;
+// 3. no drag-to-scroll (the lead's answer in l2-report.md): the wheel and trackpad only; the hint as the video's.
+//   node tests/mod/r2fb.mjs          (R2FB_ONLY=N: one section)
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { world, S, op, opv, text, loadMod, modFile } from "./harness.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+const picAt = i => ({ ...JSON.parse(JSON.stringify(scene[i])), comet: 1, kind: "picture" });
+const lastPic = () => picAt(scene.length - 1);
+// (As merge-r2.mjs's livePic: the last picture, its processes running, their last 3 s ten times nearer its moment.)
+const livePic = () => {
+  const p = lastPic(), near10 = t => t >= p.at - 3000 ? p.at - (p.at - t) / 10 : t;
+  for (const pr of p.procs) {
+    Object.assign(pr, { running: true, ended: null });
+    pr.places = (pr.places ?? []).map(q => [q[0], q[1], near10(q[2])]);
+    pr.trail = (pr.trail ?? []).map(q => [q[0], near10(q[1]), ...q.slice(2)]);
+  }
+  return p;
+};
+const ONLY = process.env.R2FB_ONLY ? Number(process.env.R2FB_ONLY) : null;
+let section = -1, passed = 0;
+const on = () => { ++section; return ONLY === null || ONLY === section; };
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const near = (a, b, what, eps = 0.5) => assert(Math.abs(a - b) <= eps, `${what}: ${a} is not ${b}`);
+const mod = await loadMod();
+const SC = await import(modFile("screen")), TD = await import(modFile("tree"));
+const treeWorld = async (o = {}) => { const w = await world({ pics: [livePic()], map: "tree", whole: false, pin: false, first: true, ...o }); await w.frame(5); return w; };
+const settle = async (w, most = 400) => { const m = w.monitor(); for (let k = 0; k < most && m.flow?.moving?.(m.flow.now); k++) await w.frame(16); };
+// (A folded busy row on screen, the pointer resting on it.)
+const busyOpen = async (w) => {
+  const m = w.monitor();
+  await settle(w);
+  const busy = m.L.rows.find(r => r.busy && m.rowBox(r.key));
+  assert(busy && busy.busy.count > 40, `(a busy row on screen: ${busy?.key} ${busy?.busy?.count})`);
+  const b = m.rowBox(busy.key), key = busy.key, count = busy.busy.count, members = busy.members.slice(), real = busy.real;
+  await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 });
+  await w.frame(5);
+  return { busy, key, count, members, real };
+};
+const lifeMs = m => (Number(m.L.rowlife) || 10) * 1000;
+
+// ---- 0. a busy row's hover list: the folder's newest files, newest first, flat, each a path inside the folder (middle-cut);
+// ---- the busy row stays folded with its count while it's open ------------------------------------------------------------
+if (on()) {
+  const w = await treeWorld({ size: [1800, 1400] }), m = w.monitor();
+  const { key, count, members, real } = await busyOpen(w), row = () => m.L.row.get(key);
+  assert.equal(m.list.busyOpen, key, "the pointer on it: its list open");
+  assert(row()?.busy && row().busy.count === count, `the busy row still folded with its count while open (${JSON.stringify(row()?.busy ?? null)})`);
+  assert(!m.L.rows.some(r => r.parent === key), "no rows of the tree under it: the folder isn't laid out open");
+  const busyText = text(w.byId(`busy:${key}`));
+  assert(busyText.replace(/,/g, "").includes(String(count)), `its count still drawn on its row (${busyText})`);
+  // The entries: every live file folded in it, the newest first, each a path inside the folder.
+  const E = m.list.pocketList(), pic = m.pic, life = lifeMs(m), now = m.L.now, base = real;
+  const byPath = new Map([...(pic.files ?? []), ...(pic.outside ?? [])].map(e => [e.path, e]));
+  const live = members.filter((p, i, a) => a.indexOf(p) === i).filter(p => { const e = byPath.get(p), t = e?.last; return Number.isFinite(t) && life - (now - t) > 0 && !(e.folder && !e.folded); });
+  assert(E.length > 12 && E.length === live.length, `one entry per live file folded in it (${E.length} of ${live.length})`);
+  for (let i = 1; i < E.length; i++) assert(E[i - 1].t >= E[i].t, `newest first (${E[i - 1].name} ${E[i - 1].t} before ${E[i].name} ${E[i].t})`);
+  assert(E.every(e => e.real === `${base}/${e.name.replace(/\/$/, "")}` && !e.name.startsWith("/")), `each a path inside the folder (${E[0].name})`);
+  assert(E.some(e => e.name.includes("/")), `flat: entries from deeper folders written as paths inside it (${E.slice(0, 3).map(e => e.name).join(", ")})`);
+  assert(E.every(e => e.path === m.L.places.show(e.real)), "its full path as the tree writes it (for the pill and the hint bar)");
+  // Drawn: a box under the busy row, its first 12 entries in order, the newest at the top, names cut in the middle.
+  const box = w.byId("list-pocket"), P = m.list.places(), hb = m.rowBox(key);
+  assert(box && P.pocket?.key === key, "the list drawn (list-pocket) at its place");
+  near(opv(box, "top"), P.pocket.top, "under the busy row");
+  near(P.pocket.top, P.at.get(key).top + m.geo.rowH, "its slot right under the row");
+  assert(opv(box, "left") > hb.x && opv(box, "left") + opv(box, "w") <= m.geo.tree.x + m.geo.tree.w + 0.5, "in from the row's left edge, ending at the tree's right edge");
+  const shown = E.map((e, i) => ({ e, i, b: m.list.entryBox(i), el: w.byId(e.id) })).filter(x => x.b);
+  assert(shown.length === 12 && shown.every((x, k) => x.i === k), `its window: the 12 newest (${shown.map(x => x.i)})`);
+  assert(shown.every(x => x.el && w.ancestors(x.el).includes(box)), "each drawn inside the list's box");
+  for (let k = 1; k < shown.length; k++) assert(opv(shown[k].el, "top") > opv(shown[k - 1].el, "top"), "the newest at the top, older below");
+  const NS = TD.NAME_SIZE;
+  for (const { e, el } of shown) {
+    const t = text(el), [a, z] = t.split("\u2026");
+    assert(t === e.name || (z !== undefined && e.name.startsWith(a) && e.name.endsWith(z) && /\.[a-z0-9]+$/i.test(e.name) === /\.[a-z0-9]+$/i.test(z)), `${e.name}: whole, or cut in the middle keeping its start and its end (${t})`);
+  }
+  assert(shown.some(x => text(x.el).includes("\u2026")) || shown.every(x => SC.nameFits(x.e.name, NS, 9999)), "(long paths cut)");
+  // Its pill and its words: an entry under the pointer names its whole path; the hint bar too.
+  const b3 = m.list.entryBox(3);
+  await w.pointAt({ x: b3.x + 40, y: b3.y + b3.h / 2 });
+  assert.equal(m.list.busyOpen, key, "the pointer in its list: still open");
+  const pill = w.byId("map-name");
+  assert(pill && text(pill).includes(E[3].path.split("/").slice(-2).join("/")), `the entry's pill names its whole path (${text(pill)})`);
+  assert((m.H?.text ?? "").includes(E[3].path), `the hint bar has its whole path (${m.H?.text})`);
+  noErrors(w);
+  pass(`a busy row's hover list: its ${E.length} live files, newest first, flat (paths inside the folder, middle-cut), in a box under the row, the 12 newest in its window; the row stays folded with its count (${count}); an entry's pill and the hint bar name its whole path`);
+}
+
+console.log(`r2fb.mjs: ${passed} sections passed`);

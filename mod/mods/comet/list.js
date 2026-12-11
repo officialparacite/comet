@@ -13,11 +13,12 @@
 // Nothing draws when still: the only motion is Herdr's own springs (scroll, slide) and the flow's frames.
 import { div, svg } from "gpui-kit";
 import { shared, setShared, settings as hostSettings } from "herdr";
-import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact } from "./screen.js";
+import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
+  pocketAt, pocketScreen, pocketRowBox, pocketMost } from "./screen.js";
 import { gridEl, edgesEl, DRAG_PX } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
-import { listRowEl, listLightEl, KIND_COLOR } from "./treedraw.js";
+import { listRowEl, listLightEl, KIND_COLOR, pocketEl } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
 // ((M5) Where a row's guide hangs (FT's GUIDE_IN, in from its left edge, at the text size): F2's ripples run on it.)
@@ -40,6 +41,48 @@ export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
 
 // ((M5) No rows left out (list.js hidden()).)
 const NO_HIDDEN = Object.freeze({ set: new Set(), sig: "" });
+// ((R2F-b) A busy row's hover list (the video's: 33 at 34 s; checklist 38): the folder's newest files, newest first, flat,
+// each a path inside the folder; the busy row stays folded (its count, kinds and meter) while the list is open. ROW: T2's
+// busy row (its members: every path folded in it; real: its folder's absolute place); L: its layout (places, now,
+// rowlife); PIC: the picture laid out. Each entry: {key, id, path (as the tree writes it), name (inside the folder),
+// kind, by, color, did, gone, t, meter, goal}; only live files (touched within the row life), the newest first.)
+const NO_ENTRIES = Object.freeze([]);
+const ENTRIES = new WeakMap();
+// (A picture's entries by path, and its processes by id, made once a picture.)
+function picIndex(pic) {
+  if (!pic || typeof pic !== "object") return null;
+  let ix = ENTRIES.get(pic);
+  if (ix) return ix;
+  const by = new Map(), procs = new Map();
+  for (const e of pic.files ?? []) if (e && typeof e.path === "string") by.set(e.path, e);
+  for (const e of pic.outside ?? []) if (e && typeof e.path === "string" && !by.has(e.path)) by.set(e.path, e);
+  for (const p of pic.procs ?? []) if (p && typeof p.id === "string") procs.set(p.id, p);
+  ix = { by, procs };
+  ENTRIES.set(pic, ix);
+  return ix;
+}
+const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
+const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w; return b; };
+export function busyEntries(row, L, pic) {
+  const PL = L?.places, base = typeof row?.real === "string" ? row.real : null, ix = picIndex(pic);
+  if (!row?.busy || !PL || !base || base === "/" || !ix || !Array.isArray(row.members) || !row.members.length) return NO_ENTRIES;
+  const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L.now) || 0, out = [], seen = new Set();
+  for (const path of row.members) {
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const e = ix.by.get(path), t = lastOf(e);
+    if (t === null || !(life - (now - t) > 0) || (e.folder && !e.folded)) continue;
+    const a = PL.abs(path);
+    if (typeof a !== "string" || !a.startsWith(`${base}/`)) continue;
+    const dir = Boolean(e.folded) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
+    out.push({ key: `pocket:${path}`, id: `pocket:${path}`, path: PL.show(a), real: a, name: a.slice(base.length + 1) + (dir ? "/" : ""), kind: dir ? "dir" : "file",
+      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: e.did ?? null, gone: e.gone ?? null, sens: Boolean(e.sensitive), t,
+      meter: Math.min(1, left / life), goal: Math.max(0, (left - 1000) / life) });
+  }
+  // (The newest first; two touched at once by path, code unit order: Herdr's engine has no working localeCompare.)
+  out.sort((x, y) => y.t - x.t || (x.real < y.real ? -1 : x.real > y.real ? 1 : 0));
+  return out;
+}
 export class List {
   constructor(m) {
     this.m = m;
@@ -77,15 +120,38 @@ export class List {
   /** The rows' places for the layout now (placeRows), worked out once a layout, geo and open pocket; the scroll kept in
    * the list's height. */
   places() {
-    const L = this.m.L, G = this.geo(), H = this.hidden(), k = `${geoKey(G)}|${this.busyOpen}|${H.sig}`;
+    const L = this.m.L, G = this.geo(), H = this.hidden(), E = this.pocketList(), k = `${geoKey(G)}|${this.busyOpen}|${E.length}|${H.sig}`;
     if (this.pL !== L || this.pk !== k || !this.P) {
       this.pL = L; this.pk = k;
       const rows = L?.mode === "tree" ? L.rows : [];
-      this.P = placeRows(H.set.size ? rows.filter(r => !H.set.has(r.key)) : rows, G, this.busyOpen);
+      this.P = placeRows(H.set.size ? rows.filter(r => !H.set.has(r.key)) : rows, G, E.length ? { key: this.busyOpen, n: E.length } : null);
       this.scroll.fit(this.P.height, G.tree.h, G.text);
       G.scroll = this.scroll.s;
+      this.pocketS = Math.min(Math.max(0, this.pocketS), pocketMost(E.length, G));
     }
     return this.P;
+  }
+  /** ((R2F-b) The open busy row's hover list: busyEntries for the layout and picture now, worked out once each (none
+   * when no busy row is open, or the row open is no longer a busy fold: its list closes then).) */
+  pocketList() {
+    const L = this.m.L, key = this.busyOpen, pic = this.m.pic;
+    if (key == null || L?.mode !== "tree") return NO_ENTRIES;
+    const c = this.pocketMemo;
+    if (c && c.L === L && c.key === key && c.pic === pic) return c.list;
+    const r = L.row?.get?.(key) ?? null, list = r?.busy ? busyEntries(r, L, pic) : NO_ENTRIES;
+    // (No longer a busy fold (it opened in place under BUSY_OPEN, or went): its list let go.)
+    if (!r?.busy) { this.busyOpen = null; this.busyKept = false; this.pocketS = 0; }
+    this.pocketMemo = { L, key, pic, list };
+    return list;
+  }
+  /** ((R2F-b) Entry I's box on screen (the map area's px), or null outside the pocket's window.) */
+  entryBox(i) {
+    const P = this.places(), G = this.geo(), B = pocketScreen(G, P);
+    if (!B || !(i >= 0)) return null;
+    const b = pocketRowBox(i, B, G, this.pocketS), T = G.tree, lo = Math.max(B.y, T.y + G.rowH), hi = Math.min(B.y + B.h, T.y + T.h);
+    // (Shown: its middle inside the pocket's window, under the pinned root, inside the list's viewport.)
+    const mid = b.y + b.h / 2;
+    return mid < lo || mid > hi ? null : b;
   }
   /** ((M5, F2's join) The rows F2's flow says aren't shown yet at its now (flow.waits: new rows on a ripple's way until it
    * reaches their parents): left out of the places until then. Never `/`, a space's row or a sensitive one. Worked out
@@ -104,12 +170,12 @@ export class List {
   /** monitor.rowBox(key): the row's box on screen (the map area's px), `/` always (pinned), null when scrolled out (or not
    * shown yet: hidden). ((M5, F2's join) Its `guide`: the x its children's guide line hangs at, as treedraw draws it.) */
   rowBox(key) {
-    const P = this.places(), G = this.geo(), b = rowScreen(key, G, P, this.pinned(), this.pocketS);
+    const P = this.places(), G = this.geo(), b = rowScreen(key, G, P, this.pinned());
     if (b) b.guide = b.x + GUIDE_IN * G.text / U;
     return b;
   }
   /** The row under point P (the map area's px): its key, else null; hit(P): as the free map's canvas.hit, {el: "row:<key>"}. */
-  rowAt(p) { return p ? rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS) : null; }
+  rowAt(p) { return p ? rowAt(p, this.geo(), this.places(), this.pinned()) : null; }
   hit(p) { const k = this.rowAt(p); return k == null ? null : { el: `row:${k}` }; }
   /** monitor.followTo(key): the least scroll that shows the row (a row in a busy row's pocket: that row), at most once
    * every 0.8 s (a later call kept and tried then: one timer), none while the owner's scroll waits. */
@@ -190,11 +256,12 @@ export class List {
     if (!p) return;
     cx.stop_propagation();
     if (this.downAt(p, cx)) return;
-    const key = rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS), r = key == null ? null : this.m.L?.row?.get(key);
+    // ((R2F-b) A click in a busy row's hover list: nothing (no pick, no clear); the list stays as it is.)
+    if (pocketAt(p, this.geo(), this.places(), this.pocketS) !== null) return;
+    const key = rowAt(p, this.geo(), this.places(), this.pinned()), r = key == null ? null : this.m.L?.row?.get(key);
     if (!r) { this.m.clear?.(cx); return; }
-    // (A folded busy row: a click opens its list in place until a second click: T2's openBusy / closeBusy.)
-    // ((M5) T2 lays an opened busy folder out open (no longer busy): its row is still the busy row L2 opened.)
-    if (r.busy || r.key === this.busyOpen) { this.busyClick(r, cx); return; }
+    // (A folded busy row: a click opens its list in place until a second click.)
+    if (r.busy) { this.busyClick(r, cx); return; }
     this.m.pick?.(r, cx, e);
   }
   // The "↓" (while follow waits): follow back.
@@ -225,35 +292,51 @@ export class List {
   }
   left(cx) { this.ptr = null; this.rehit(cx); }
   // The row under the pointer: its hover told to the monitor (its words on the hint line, pointing), its light and pill.
+  // ((R2F-b) An entry of a busy row's hover list: told as its busy row (the tree holds still, the folder's processes
+  // light), with the entry's own words on the hint line and its own pill; moving from entry to entry tells only the new
+  // one.)
   rehit(cx) {
-    const p = this.ptr, key = p && !this.moved && !this.covered(p) ? rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS) : null;
-    const r = key == null ? null : this.m.L?.row?.get(key) ?? null, was = this.hot;
-    if ((r?.key ?? null) === (was?.key ?? null)) { this.hot = r; return; }
-    this.hot = r;
-    if (was) this.m.hover?.(was, 1, false, cx, was.id ?? `row:${was.key}`);
-    if (r) this.m.hover?.(r, 1, true, cx, r.id ?? `row:${r.key}`);
-    this.busyHover(r, cx);
+    const p = this.ptr, ok = Boolean(p) && !this.moved && !this.covered(p), G = this.geo(), P = this.places();
+    const pi = ok ? pocketAt(p, G, P, this.pocketS) : null, key = ok && pi === null ? rowAt(p, G, P, this.pinned()) : null;
+    const r = key == null ? null : this.m.L?.row?.get(key) ?? null, E = pi != null && pi >= 0 ? this.pocketList()[pi] ?? null : null;
+    const hot = r ?? (E ? this.entryHot(E, pi) : null), was = this.hot, hk = hot ? hot.hk ?? hot.key : null;
+    if (hk === (was ? was.hk ?? was.key : null)) { this.hot = hot; return; }
+    this.hot = hot;
+    const el = it => it.id ?? `row:${it.key}`;
+    if (was && (!hot || el(was) !== el(hot))) this.m.hover?.(was, 1, false, cx, el(was));
+    if (hot) this.m.hover?.(hot, 1, true, cx, el(hot));
+    this.busyHover(r, pi !== null, cx);
     this.m.mapPart?.light?.set_props({ key: this.m.pk });
   }
-  // A folded busy row under the pointer opens its list (T2's openBusy: its newest rows, in a pocket 12 rows tall); off it
-  // (and off its list), it closes unless a click keeps it.
-  busyHover(r, cx) {
-    const P = this.P, inPocket = r && P?.at.get(r.key)?.pocket != null;
-    const host = r?.busy || (r && r.key === this.busyOpen) ? r.key : inPocket ? P.at.get(r.key).pocket : null;
+  // ((R2F-b) Entry E (slot I) of the open busy row's list as the pointer names it: its busy row's id (the monitor points at
+  // the folder), its own path, process and kind for the hint line and the pill.)
+  entryHot(E, i) {
+    const host = this.m.L?.row?.get(this.busyOpen) ?? null;
+    return { ...E, hk: E.key, slot: i, id: host?.id ?? `row:${this.busyOpen}`, parent: this.busyOpen, kind: E.kind === "dir" ? "dir" : "pocket", canOpen: false, gray: false, folded: 0, group: 0 };
+  }
+  // A folded busy row under the pointer opens its list (its newest files, in a pocket 12 rows tall under it); off it (and
+  // off its list: IN_POCKET), it closes unless a click keeps it. ((R2F-b) The busy row stays folded, its count kept: the
+  // tree isn't laid out again, only the list's places.)
+  busyHover(r, inPocket, cx) {
+    const host = r?.busy ? r.key : inPocket ? this.busyOpen : null;
     if (host === this.busyOpen || this.busyKept) return;
-    if (this.busyOpen != null) this.m.closeBusy?.(this.busyOpen);
     this.busyOpen = host;
     this.pocketS = 0;
-    if (host != null) this.m.openBusy?.(host);
-    this.m.relayout?.();
-    this.m.refresh?.({ map: true }, cx);
+    this.pocketMoved(cx);
   }
   busyClick(r, cx) {
-    if (this.busyOpen === r.key && this.busyKept) { this.busyKept = false; this.m.closeBusy?.(r.key); this.busyOpen = null; }
-    else { if (this.busyOpen != null && this.busyOpen !== r.key) this.m.closeBusy?.(this.busyOpen); this.busyOpen = r.key; this.busyKept = true; this.m.openBusy?.(r.key); }
+    if (this.busyOpen === r.key && this.busyKept) { this.busyKept = false; this.busyOpen = null; }
+    else { this.busyOpen = r.key; this.busyKept = true; }
     this.pocketS = 0;
-    this.m.relayout?.();
-    this.m.refresh?.({ map: true }, cx);
+    this.pocketMoved(cx);
+  }
+  // ((R2F-b) The pocket opened or closed: the rows placed again (those below it glide down or back up on their springs) and
+  // the list's parts drawn again with it.)
+  pocketMoved(_cx) {
+    this.P = null;
+    const key = { key: this.m.pk }, part = this.m.mapPart;
+    this.m.map?.set_props(key);
+    part?.world?.set_props(key); part?.meters?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
   }
 
   // ---------------------------------------------------------------- the strips: hover slides an Inspector out, a click keeps it
@@ -331,7 +414,10 @@ export class List {
    * glides (this view is drawn again at every scroll: its few elements). */
   metersEl(meters, ui = {}) {
     const G = this.geo(), s = this.scroll.s, T = G.tree, P = this.places(), pin = this.pinned(), R = pin == null ? null : this.m.L?.row?.get(pin);
-    const layer = div().id("list-meters").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(Math.max(P.height, T.h) + T.h).child(meters ?? div());
+    // ((R2F-b) A busy row's hover list in the same layer, over the rows: pocketEl.)
+    const pocket = P.pocket ? pocketEl(this.pocketList(), P.pocket, G, this.pocketS, this.m.L?.row?.get(P.pocket.key)?.color ?? null, { see: this.m.see?.nodes ?? 0 }) : null;
+    const layer = div().id("list-meters").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(Math.max(P.height, T.h) + T.h).child(meters ?? div())
+      .when(Boolean(pocket), el => el.child(pocket));
     const kids = [div().id("list-meters-view").absolute().left(0).top(T.y).w(G.w).h(T.h).overflow_hidden().child(layer)];
     if (R) kids.push(this.rootEl(R, G, P, s > 1, ui));
     return div().id("list-over-rows").absolute().left(0).top(0).w(G.w).h(G.h).children(kids);
@@ -379,7 +465,7 @@ export class List {
 
   /** The hover light and pill (LightPart). */
   lightEl() {
-    const r = this.hot, b = r ? this.rowBox(r.key) : null;
+    const r = this.hot, b = !r ? null : r.slot != null ? this.entryBox(r.slot) : this.rowBox(r.key);
     return listLightEl(r, b, this.geo()) ?? div().id("map-lit-none").absolute().left(0).top(0).size(0);
   }
   /** Over the map (OverPart: main.js drawOver in tree mode): each Inspector at its box (a column; slid out of its strip:
