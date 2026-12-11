@@ -14,7 +14,9 @@
 //   process's Inspector row, as in the boxes map.
 // - Group numbered folders (o.group, the `group` Try switch, on when absent): sibling folders whose names are the
 //   same once digit runs are replaced, 3 or more alive, share one row "prefix-…" ×N, its +N what's inside them.
-//   Digit runs of 9 or more in a shown name read "…".
+//   ((FP) A click opens a group row as a folder's (o.open by the group's key; closed when absent): its folders listed
+//   under it, one step in, as ordinary folder rows (each opening as folders do), its count kept, no +N; a second click
+//   closes it.) Digit runs of 9 or more in a shown name read "…".
 // - Dead boxes (V): go, a row shows while something it stands for has ticks (the rows below close the gap); gray,
 //   the whole space laid out, dead or untouched rows gray. Ticks and the meter are the visible set's (the boxes'
 //   Health); H2's held rows stay at 0 ticks.
@@ -77,7 +79,8 @@ const outside = p => p.startsWith("~/") || p.startsWith("$TMPDIR/") || p.startsW
 /**
  * The layout L in tree mode for picture PIC (contract.md "the layout L in tree mode").
  * O: layout()'s options (width, now, nest, visible, tries, fade, root: unused, the tree shows the whole space) and
- *    open: key -> true | false (a folder's chevron: open or closed; absent: open above the nesting), group: whether
+ *    open: key -> true | false (a folder's chevron: open or closed; absent: open above the nesting; (FP) a group row's
+ *    by its key: closed when absent), group: whether
  *    numbered folders are grouped (absent: on), before: the layout before ((M1) its rows and places kept when the rows
  *    are the same: only their lights are worked out again; (TP) its rows patched when some come or go: see L.next).
  *    The layout before is used up: its rows (the same objects) are the new layout's.
@@ -214,8 +217,11 @@ export function treeLayout(pic, o = {}) {
     return out;
   };
   const hide = (x, g) => { x.hid = g; for (const k of below(x)) hide(k, g); };
+  // ((FP) An open group (its row clicked open: O.open by its key, closed when absent) hides nothing: its folders are its
+  // rows (og: the open group a folder is listed under, its row's parent), one step in, each opening as folders do.)
+  const list = (g, ok) => { g.kids = ok.slice(); for (const k of ok) { k.og = g; k.parent = g.key; } };
   // (A folder's rows: the folders not grouped, then its groups.)
-  const rowsIn = parent => { parent.kids = parent.all.filter(k => !k.hid); for (const g of parent.groups.values()) parent.kids.push(g); };
+  const rowsIn = parent => { parent.kids = parent.all.filter(k => !k.hid && !k.og); for (const g of parent.groups.values()) parent.kids.push(g); };
   if (group) {
     for (const parent of [...rowsBy.values()]) {
       if (parent.hid) continue;
@@ -226,8 +232,8 @@ export function treeLayout(pic, o = {}) {
       for (const [pat, ok] of groups) {
         const key = `${joinRoot(parent.root, parent.rel ? `${parent.rel}/` : "")}\u2063${pat}`;
         const g = { key, root: parent.root, rel: parent.rel ? `${parent.rel}/${pat}` : pat, depth: parent.depth + 1, kind: "dir", members: [], inside: 0, entry: null,
-          group: ok.length, kids: [], name: groupName(pat), parent: parent.key, up: parent, hid: null, ok };
-        for (const k of ok) hide(k, g);
+          group: ok.length, kids: [], name: groupName(pat), parent: parent.key, up: parent, hid: null, ok, open: open.get(key) === true };
+        if (g.open) list(g, ok); else for (const k of ok) hide(k, g);
         parent.groups.set(pat, g);
         rowsBy.set(key, g);
       }
@@ -279,17 +285,18 @@ export function treeLayout(pic, o = {}) {
   // (Each row's sort key made once: in Herdr's engine a lower-cased name per comparison was most of a 2,000-row layout.)
   const sk = n => n.sk ?? (n.sk = lower(n.name ?? lastOf_(n.rel)));
   const sortKids = n => n.kids.sort((a, b) => (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1) || byText(sk(a), sk(b)) || byText(a.key, b.key));
+  // ((FP) Each row's level (lv): its depth, one more under each open group above it (its folders are listed one step in).)
   let order = [];
-  const walk = n => { order.push(n); sortKids(n); for (const k of n.kids) walk(k); };
+  const walk = (n, lv) => { order.push(n); n.lv = lv; sortKids(n); for (const k of n.kids) walk(k, lv + 1); };
   const roots = () => ROOTS.map(r => rowsBy.get(r)).filter(n => n && (n.root === "" || n.kids.length || n.members.length));
-  for (const r of roots()) walk(r);
+  for (const r of roots()) walk(r, 0);
 
   // ---- places: rows top to bottom (a gap before each root after the first), every row ending at the tree's right edge.
   const spaceName = String(pic?.space?.name ?? "") || baseName(pic?.space?.folder ?? "") || "space";
   const rootName = r => r === "" ? spaceName : r === "/" ? "/" : `${r}/`;
   const shown = n => n.shown ?? (n.shown = n.name ?? (n.rel ? shortDigits(lastOf_(n.rel)) : rootName(n.root)));
   // ((TP) What a row needs of the tree's width, worked out once a row (a group's again when its count changes).)
-  const needOf = n => n.need ?? (n.need = n.depth * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(shown(n) + (n.group ? ` \u00d7${n.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W);
+  const needOf = n => n.need ?? (n.need = n.lv * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(shown(n) + (n.group ? ` \u00d7${n.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W);
   // ((M1) A row's light: what changes with the ticks and the touches alone, worked out again for each picture (relight)
   // while its place is kept.)
   const lightOf = n => {
@@ -315,8 +322,8 @@ export function treeLayout(pic, o = {}) {
     if (!diff) { row = new Map(); rowOf = new Map(); byRow = new Map(); }
     let y = PILLAR_PAD;
     order.forEach((n, i) => {
-      if (n.depth === 0 && i > 0) y += ROOT_GAP;
-      const x = TX + n.depth * INDENT;
+      if (n.lv === 0 && i > 0) y += ROOT_GAP;
+      const x = TX + n.lv * INDENT;
       let r = n.row;
       if (r) {
         // (A kept row: the same object at its new place; its cut name drawn again when its width, +N or count changed.)
@@ -325,14 +332,15 @@ export function treeLayout(pic, o = {}) {
         Object.assign(r, lightOf(n));
         if (n.unlisted) { n.unlisted = false; row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); }
       } else {
-        const isOpen = n.kind === "dir" ? !n.group && opened(n.key, n.depth) : undefined;
+        // ((FP) A group row opens and closes as a folder's does: its own open, by its key.)
+        const isOpen = n.kind === "dir" ? (n.group ? n.open : opened(n.key, n.depth)) : undefined;
         const folded = n.inside;
         r = n.row = {
-          id: `row:${n.key}`, key: n.key, path: n.group ? null : n.rel ? n.key : n.root, root: n.root, depth: n.depth, kind: n.kind, name: shown(n),
-          open: isOpen, canOpen: n.kind === "dir" && !n.group && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,
-          members: n.members, ...lightOf(n), bold: n.depth === 0, engine: engineFolded.has(n.key),
-          parent: n.depth === 0 ? null : n.parent ?? parentKey(n), x, y, w: RX - x, h: ROW_H,
-          inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: n.depth === 0 ? null : TX + (n.depth - 1) * INDENT + GUIDE_IN,
+          id: `row:${n.key}`, key: n.key, path: n.group ? null : n.rel ? n.key : n.root, root: n.root, depth: n.lv, kind: n.kind, name: shown(n),
+          open: isOpen, canOpen: n.kind === "dir" && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,
+          members: n.members, ...lightOf(n), bold: n.lv === 0, engine: engineFolded.has(n.key),
+          parent: n.lv === 0 ? null : n.parent ?? parentKey(n), x, y, w: RX - x, h: ROW_H,
+          inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: n.lv === 0 ? null : TX + (n.lv - 1) * INDENT + GUIDE_IN,
         };
         if (diff) { row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); }
       }
@@ -486,8 +494,15 @@ export function treeLayout(pic, o = {}) {
       for (const [pat, ok] of now2) {
         const g = had.get(pat);
         if (!g) return null;
-        if (ok.length === g.ok.length && ok.every(k => k.hid === g)) continue;
-        for (const k of ok) if (k.hid !== g) { hide(k, g); for (const q of membersIn(k)) { byIdx(g.members, q); g.inside += weight.get(q) ?? 1; } }
+        // ((FP) An open group's folders are its rows: listed under it again (new ones in, gone ones out), sorted.)
+        if (g.open) {
+          if (ok.length === g.ok.length && ok.every(k => k.og === g)) continue;
+          list(g, ok);
+          resort.add(g);
+        } else {
+          if (ok.length === g.ok.length && ok.every(k => k.hid === g)) continue;
+          for (const k of ok) if (k.hid !== g) { hide(k, g); for (const q of membersIn(k)) { byIdx(g.members, q); g.inside += weight.get(q) ?? 1; } }
+        }
         g.ok = ok; g.group = ok.length; g.need = undefined;
         resort.add(P);
       }
@@ -495,8 +510,8 @@ export function treeLayout(pic, o = {}) {
     }
     for (const P of resort) if (rowsBy.has(P.key) && !P.hid) sortKids(P);
     order = [];
-    const walk2 = n => { order.push(n); for (const k of n.kids) walk2(k); };
-    for (const r of roots()) walk2(r);
+    const walk2 = (n, lv) => { order.push(n); n.lv = lv; for (const k of n.kids) walk2(k, lv + 1); };
+    for (const r of roots()) walk2(r, 0);
     byPath = new Map();
     for (const e of E) byPath.set(e.path, e);
     for (const e of pic2?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);

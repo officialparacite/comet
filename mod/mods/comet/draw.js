@@ -1425,6 +1425,23 @@ export function dropZone(w, hot) {
     .border(hot ? 2 * U : 1.5 * U).border_dashed().border_color(hot ? AMBER : DIM).bg(hot ? alpha(AMBER, 0.07) : CLEAR)
     .child(svg(ICON.plus).size(26 * U).text_color(hot ? AMBER : DIM));
 }
+// ((FP) Whole Mac with a comet-core that has none (NO: main.js macNo, noMac's {old}): in the outline's place, a frame with
+// an arrow up (a newer comet-core is needed) or a circle struck through (one standing aside for Herdr's own space mac),
+// amber; nothing to drop on, no commands to record; its words on the hint line, its click asks comet-core again.)
+export function macNoZone(w, no, act) {
+  const c = no?.old === false ? MUTED : AMBER, it = { id: "insp-nomac", kind: "mac-no", old: no?.old !== false };
+  return h_flex().id("insp-nomac").flex_none().w(w).h(DROP_H).mt(6 * U).rounded(10 * U).items_center().justify_center().cursor_pointer()
+    .border(1.5 * U).border_color(alpha(c, 0.7)).bg(alpha(c, 0.07)).hover(st => st.bg(alpha(c, 0.13)))
+    .on_hover((on, cx) => act.hover(it, 2, on, cx, it.id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.macRetry(cx))
+    .child(svg(no?.old === false ? ICON.ban : ICON.upgrade).size(26 * U).text_color(c));
+}
+// ((FP, the lead) Whole Mac can't keep the terminals it records (the track answer's why): a lit warning icon at the right
+// of the process Inspector's head, as the settings window's warning line has one; its words on the hint line.)
+export function macWhyEl(act) {
+  const it = { id: "insp-mac-why", kind: "mac-why" };
+  return h_flex().id("insp-mac-why").flex_none().size(20 * U).rounded(4 * U).items_center().justify_center().hover(st => st.bg(alpha(AMBER, 0.14)))
+    .on_hover((on, cx) => act.hover(it, 3, on, cx, it.id)).child(svg(ICON.alert).size(14 * U).text_color(AMBER));
+}
 export function inspector(D, act, w, o = {}) {
   const inner = w - 40 * U, kids = [];
   const head = (color, running, title, right) => h_flex().h(INSP_HEAD).flex_none().items_center().gap(10 * U)
@@ -1432,11 +1449,15 @@ export function inspector(D, act, w, o = {}) {
     .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_TITLE).font_weight(700).text_color(FG).child(fit(title, INSP_TITLE, inner - 120 * U)))
     .when(Boolean(right), el => el.child(div().flex_none().text_size(INSP_RIGHT).font_weight(600).text_color(color).child(right)));
   if (!D || D.kind === "space") {
-    kids.push(head(MUTED, false, D?.title ?? "", null));
+    // ((FP) Whole Mac: the track answer's why, a warning icon in the head.)
+    const top = head(MUTED, false, D?.title ?? "", null);
+    kids.push(o.drop?.why ? top.child(macWhyEl(act)) : top);
     const list = D?.procs ?? [], W = listWin(D), rows = [];
     kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
-    // ((FTop) Whole Mac: the drop outline while no comet shows, or while a HEAP row is dragged over it.)
-    if (o.drop && (!list.length || o.drop.hot)) kids.push(dropZone(inner, o.drop.hot));
+    // ((FTop) Whole Mac: the drop outline while no comet shows, or while a HEAP row is dragged over it; (FP) with a
+    // comet-core that has no Whole Mac, its cue instead.)
+    if (o.drop?.no) kids.push(macNoZone(inner, o.drop.no, act));
+    else if (o.drop && (!list.length || o.drop.hot)) kids.push(dropZone(inner, o.drop.hot));
     // ((FW) And in the full layout, under it while no comet shows, the running commands to record (macList).)
     if (o.drop?.rows && !list.length) kids.push(...macList(o.drop.rows, act, inner));
     // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)

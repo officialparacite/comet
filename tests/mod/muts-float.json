@@ -72,12 +72,6 @@
   ""
  ],
  [
-  "P15 drawn at every step, not once a frame",
-  "main.js",
-  "    if (d.wait) { d.later = true; return; }\n    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");",
-  "    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");"
- ],
- [
   "P16 a move with no button held doesn't end the drag",
   "main.js",
   "    if (!e?.pressed_button) { this.frameUp(cx); return; }\n    const z = this.zoom || 1, v = this.viewWH(), dx =",

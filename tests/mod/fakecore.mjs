@@ -23,6 +23,12 @@
 //   seen --space ID                                  the owner looked
 //   track --space mac [--terminal T on|off]          (FTop, contract.md E7) the terminals Whole Mac records:
 //        {kind: "track", space: "mac", terminals: [T...]} after the change; `noTrack`: an engine before it.
+//        ((FP) Its refusals as E7c's engine words them: half a change (a terminal without on|off, or on|off without
+//        one) and a terminal that isn't an address (1 to 256 of letters, digits and . _ : -) bad_args, a 65th bad_args,
+//        `noMac`: no Whole Mac here (one of Herdr's own spaces has the id mac: no_space, nothing changed); `trackWhy`:
+//        every answer's why as E7d's engine gives it (null, the default, or a sentence such as a save that failed,
+//        status's track_why; undefined: none, as E7c's engine). `noTrack` refuses `open --space mac` too (no_space: it
+//        knows no space mac).)
 //        The space `mac` ("Whole Mac") is one open and close take as any space Herdr has.
 //        ((FW) `next --space mac` answers Whole Mac's own pictures, as E7's engine makes them: folder /, every
 //        path relative to / (Users/owner/.npm/x), /'s top level listed with every folder folded (MAC_TOP, why
@@ -100,7 +106,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     // space.depth for a space (null: a home or / space), and a comet-core before open/close.
     open: new Map(), unseen: {}, names: { mac: "Whole Mac", ...names }, depth: {}, noOpen: false,
     // (FTop) The terminals Whole Mac records, in the order they came; an engine before track refuses it.
-    tracks: [], noTrack: false,
+    tracks: [], noTrack: false, noMac: false, trackWhy: null,
     // ((M3, E6) The run its pictures carry (null: none, an engine before E6); an engine that refuses --run.)
     run: null, noRun: false,
     // ((FW) Whole Mac's record: what the tracked terminals' processes did (procs by id, files by path, alerts), its
@@ -230,7 +236,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         if (!(cmd === "open" && rest.length === 0)) { o = opts(["--space"], rest); if (!o || !o.space) return refuse(`${cmd} needs --space ID`); }
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
         if (o) {
-          if (!core.spaces.has(o.space) && o.space !== "mac") return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
+          if (!core.spaces.has(o.space) && (o.space !== "mac" || core.noTrack)) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
           if (cmd === "open") { if (!core.open.has(o.space)) core.open.set(o.space, host.clock); }
           else {
             core.open.delete(o.space);
@@ -242,11 +248,20 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       }
       if (cmd === "track") {
         if (core.noTrack) return refuse("no such command: track");
-        if (rest[0] !== "--space" || rest[1] !== "mac") return refuse("track --space mac [--terminal T on|off]");
-        if (rest.length !== 2 && !(rest.length === 5 && rest[2] === "--terminal" && rest[3] && ["on", "off"].includes(rest[4]))) return refuse("track --space mac [--terminal T on|off]");
+        const usage = "comet-core track --space mac [--terminal T on|off]", bad = (why, help) => { core.refused.push(args); return later(err("bad_args", why, help)); };
+        if (rest[0] !== "--space" || !rest[1]) return bad(usage, "");
+        // ((FP) Half a change, as the engine's command line refuses it (its usage); a terminal on the socket the same.)
+        if (rest.length !== 2 && !(rest.length === 5 && rest[2] === "--terminal" && rest[3] && ["on", "off"].includes(rest[4]))) return bad(usage, "");
+        if (rest[1] !== "mac") return bad("only Whole Mac tracks terminals: --space mac", "a space of Herdr's records its own terminals");
+        if (rest.length === 5 && !/^[A-Za-z0-9._:-]{1,256}$/.test(rest[3])) return bad("not a terminal's address", "a terminal as `hc ls --json` names it (its address: letters, digits and . _ : -)");
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
-        if (rest.length === 5) { const t = rest[3]; core.tracks = core.tracks.filter(x => x !== t); if (rest[4] === "on") core.tracks.push(t); }
-        return later(ok({ kind: "track", space: "mac", terminals: [...core.tracks] }));
+        if (core.noMac) return later(err("no_space", "no Whole Mac here: one of Herdr's own spaces has the id mac", "Whole Mac stands aside for it, and that space records its own terminals"));
+        if (rest.length === 5) {
+          const t = rest[3];
+          if (rest[4] === "on" && !core.tracks.includes(t) && core.tracks.length >= 64) return bad("Whole Mac tracks 64 terminals at most", "stop tracking one first: comet-core track --space mac --terminal T off");
+          core.tracks = core.tracks.filter(x => x !== t); if (rest[4] === "on") core.tracks.push(t);
+        }
+        return later(ok({ kind: "track", space: "mac", terminals: [...core.tracks], ...(core.trackWhy !== undefined ? { why: core.trackWhy } : {}) }));
       }
       if (cmd === "seen") {
         const o = opts(["--space"], rest);

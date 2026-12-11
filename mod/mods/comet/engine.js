@@ -79,5 +79,16 @@ export function trouble(code, a = {}, platform = "macos") {
   if (code === "starting") return { line: "Asking comet-core\u2026", sub: "", hint: "Asking comet-core for the space's picture" };
   if (code === "undrawable") return { line: "comet couldn't draw comet-core's picture", sub: a.message ?? "",
     hint: `comet couldn't draw comet-core's picture (${a.message ?? ""}) · it draws the next one that comes` };
+  // ((FP) Whole Mac shown with a comet-core that has none (main.js macLost: A is noMac's {old, message, help}): an engine
+  // from before Whole Mac (the one installed may predate it: the newer one is installed by hand), or one standing aside
+  // for one of Herdr's own spaces with the id mac. Asked nothing more until the process Inspector's cue is clicked.)
+  if (code === "nomac") {
+    if (a.old === false) return { line: "No Whole Mac here", sub: "One of Herdr's own spaces has the id mac: Whole Mac stands aside for it.",
+      hint: `comet-core has no Whole Mac here: ${said(a.message) || "one of Herdr's own spaces has the id mac"}${a.help ? ` · ${said(a.help)}` : ""} · the struck circle in the process Inspector asks again` };
+    return { line: "Whole Mac needs a newer comet-core", sub: "The comet-core running doesn't have Whole Mac yet.",
+      hint: `Whole Mac needs a newer comet-core: the one running doesn't have it yet · install the new one (${platform === "macos"
+        ? "in comet's folder: (cd core && cargo build --release), then watch/mac/install-engine.sh"
+        : `in comet's folder: cargo build --release in core/, then link core/target/release/comet-core to ${at}`}), then click the arrow in the process Inspector` };
+  }
   return { line: "comet-core couldn't answer", sub: said(a.message) || code, hint: `comet-core: ${said(a.message) || code}${a.help ? ` · ${said(a.help)}` : ""}` };
 }

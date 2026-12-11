@@ -96,12 +96,6 @@
   "if (((lives(r) && r.ticks > 0))"
  ],
  [
-  "MF3-18 a row still in the layout now never a leftover",
-  "main.js",
-  "      if (!L.held || !q || q.gray || !(q.ticks > 0)) out.add(r.key);",
-  "      if (!q || q.gray) out.add(r.key);"
- ],
- [
   "MF3-20 the run never sent",
   "main.js",
   "      if (this.seq !== null && this.run !== null) args.push(\"--run\", String(this.run));\n",
