@@ -3047,3 +3047,131 @@ if (on()) {
   }
   pass("(verify #20, on the tree) the top bar: room for macOS's window buttons (100 points at any zoom), the chip, the tabs, the path, the search field, the kind chips with the ⚠ one, the whole-space button, missed N when the watcher dropped events, the mark, the Look button, the gear, follow, the dock button, ← CATALYST and the ✕; on Linux a margin, and the window's own buttons where the system draws none");
 }
+
+// ---- 35. (verify #78) Save as preset: a name typed in the row (keys go to it; Enter saves; a shipped name refused),
+// ---- the values now written into ~/.config/comet/presets.json after the folder is checked, read back and lit, listed
+// ---- after the shipped ones; the file read again before each write (another window's entries kept, one of the same
+// ---- name replaced, one written meanwhile too); read when a window opens; a saved one's ✕ deletes it on a second
+// ---- click; a file that doesn't parse, or a file where the folder should be, is left alone and said. (Round 2: the
+// ---- tree's presets Default and Space; the tree's own values checked: see-through, Tint, Group, Bursts, moving dots,
+// ---- rank. The boxes' keys a preset still writes (trail style, box life, places, ticks, fade, Dead boxes) go with X.)
+if (on()) {
+  const w = await tw({ pics: [CAT] });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  const file = join(disk, ".config/comet/presets.json"), home = w.h.home;
+  try {
+    await w.frame();
+    let W = await settingsWin(w);
+    const amber = w.mod.look.AMBER;
+    const lit = () => W.t.all.filter(n => /^settings-preset-/.test(S.idOf(n) ?? "") && !/-(delete|save|name.*)$/.test(S.idOf(n)) && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n));
+    assert.deepEqual((w.h.files ?? []).filter(f => f[0] === "read").map(f => f[1]), [`${home}/.config/comet/presets.json`], "presets.json read as the window opens");
+    await W.click("settings-preset-space");
+    await W.click("settings-section-map");
+    await W.click("settings-bursts-split");
+    assert.deepEqual(lit(), ["settings-preset-custom"], "Space, then Bursts split: custom");
+    await W.click("settings-preset-save");
+    assert(W.sid("settings-preset-name"), "Save as preset: a field for its name");
+    for (const ch of "Mine") await W.type(ch, ch);
+    await W.type("x", "x"); await W.type("backspace", undefined);
+    assert(text(W.sid("settings-preset-name")).startsWith("Mine"), "typed, one erased");
+    const n0 = w.core.calls.length;
+    await W.type("j", "j");
+    assert.equal(w.core.calls.length, n0, "j while naming is the name's");
+    await W.type("backspace", undefined);
+    const files0 = w.h.files.length;
+    await W.type("enter", "\n");
+    const io = w.h.files.slice(files0).map(f => f.slice(0, 2));
+    assert.deepEqual(io, [["read", `${home}/.config/comet`], ["read", `${home}/.config/comet/presets.json`], ["write", `${home}/.config/comet/presets.json`], ["read", `${home}/.config/comet/presets.json`]],
+      "the folder checked first, the file read, written with writeTextFile, read back");
+    assert.equal(w.h.files.slice(files0)[2][3], null, "no file yet: written as a new one (Herdr makes the folder)");
+    const saved = JSON.parse(readFileSync(file, "utf8")), mine = saved.presets[0];
+    assert.deepEqual([saved.presets.length, mine.name, mine.see, mine.tint, mine.group, mine.bursts, mine.settings?.grid_motion, mine.settings?.rank],
+      [1, "Mine", { nodes: 0.4, panels: 0.3 }, true, true, "split", true, "busiest"], `the values now, under its name (${JSON.stringify(mine)})`);
+    assert(!("slide" in mine) && !("travel" in mine), "Slide the view and Travel speed aren't a preset's");
+    assert(!W.sid("settings-preset-name"), "the field closes");
+    assert.deepEqual(lit(), ["settings-preset-mine-0"], "listed after the shipped ones, lit");
+    assert(text(W.sid("settings-presets")).includes("Mine: rows see-through 40%, panels see-through 30%, moving dots on, bursts split."), "its line: how it differs from Default");
+    assert(text(W.sid("settings-preset-said")).includes("Saved Mine in ~/.config/comet/presets.json."));
+    await W.click("settings-preset-default");
+    assert.equal(w.h.shared.get("comet.bursts"), "fan", "(Default: fan)");
+    await W.click("settings-preset-mine-0");
+    assert(w.h.shared.get("comet.bursts") === "split" && w.h.shared.get("comet.see.nodes") === 0.4, "a saved one sets its values");
+    await W.click("settings-preset-save");
+    for (const ch of "space") await W.type(ch, ch);
+    await W.type("enter", "\n");
+    assert(text(W.sid("settings-preset-said")).includes("space is a shipped preset's name"), `a shipped name refused (${text(W.sid("settings-preset-said"))})`);
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).presets.length, 1, "nothing written");
+    await W.click("settings-preset-name-cancel");
+    writeFileSync(file, JSON.stringify({ presets: [...saved.presets, { name: "Other", see: { nodes: 0.2 }, note: "kept" }] }));
+    await W.click("settings-preset-save");
+    for (const ch of "Mine") await W.type(ch, ch);
+    w.h.beforeWrite = p => { const d = JSON.parse(readFileSync(p, "utf8")); d.presets.push({ name: "Third" }); writeFileSync(p, JSON.stringify(d)); };
+    await W.type("enter", "\n");
+    const after = JSON.parse(readFileSync(file, "utf8")).presets;
+    assert.deepEqual(after.map(p => p.name), ["Other", "Third", "Mine"], "one of the same name replaced, another window's kept, one written meanwhile too");
+    writeFileSync(file, JSON.stringify({ presets: after.filter(p => p.name !== "Third") }, null, 2));
+    assert.equal(after[0].note, "kept", "an entry left as it was written");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov2");
+    assert.deepEqual([text(W.sid("settings-preset-mine-0")), text(W.sid("settings-preset-mine-1"))], ["Other", "Mine"], "read when the window opens");
+    const before = readFileSync(file, "utf8");
+    await W.click("settings-preset-mine-0-delete");
+    assert.equal(readFileSync(file, "utf8"), before, "one click: nothing deleted");
+    assert(text(W.sid("settings-preset-mine-0-delete")).includes("delete?"), "it asks");
+    await W.click("settings-preset-mine-0-delete");
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).presets.map(p => p.name), ["Mine"], "the second deletes it");
+    writeFileSync(file, "{\"presets\": [oops");
+    await S.closeCopy(W.win);
+    W = await settingsWin(w, "ov4");
+    assert(text(W.sid("settings-preset-said")).includes("~/.config/comet/presets.json doesn't parse, so it's left as it is"), "said");
+    const writes = w.h.files.filter(f => f[0] === "write").length;
+    await W.click("settings-preset-save");
+    assert(!W.sid("settings-preset-name") && readFileSync(file, "utf8") === "{\"presets\": [oops" && w.h.files.filter(f => f[0] === "write").length === writes, "Save as preset does nothing, the file as it was");
+    await S.closeCopy(W.win);
+    rmSync(join(disk, ".config"), { recursive: true, force: true });
+    W = await settingsWin(w, "ov5");
+    await W.click("settings-preset-save");
+    for (const ch of "Mine") await W.type(ch, ch);
+    mkdirSync(join(disk, ".config"));
+    writeFileSync(join(disk, ".config/comet"), "a file\n");
+    const writes2 = w.h.files.filter(f => f[0] === "write").length;
+    await W.type("enter", "\n");
+    assert(text(W.sid("settings-preset-said")).includes("~/.config/comet is a file, not a folder: presets can't be saved there."), text(W.sid("settings-preset-said")));
+    assert.equal(w.h.files.filter(f => f[0] === "write").length, writes2, "no write tried");
+    await S.closeCopy(W.win);
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("(verify #78, on the tree) Save as preset: a name typed in the row (keys go to it, Enter saves, a shipped name refused), the tree's values now written into ~/.config/comet/presets.json after the folder is checked, read back and lit, listed after Default and Space, its line; the file read again before each write (another window's entries kept, one of the same name replaced, one written meanwhile too); read when a window opens; a saved one's ✕ deletes it on a second click; a file that doesn't parse, or a file where the folder should be, left alone and said");
+}
+
+// ---- 36. (verify #146) a preset's width in the settings window: a saved one's read from presets.json (one no row offers
+// ---- read as thin), written when it's picked; Default picked when only its width differs writes it. (Round 2: the
+// ---- tree's Cable width, thin | thick, the Trail width's comet.try.width.) -------------------------------------------
+if (on()) {
+  // (whole: false: the harness's older default writes comet.dead gray, not Default's: X's harness drops it.)
+  const w = await tw({ pics: [FAM], claim: true, whole: false });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  mkdirSync(join(disk, ".config/comet"), { recursive: true });
+  writeFileSync(join(disk, ".config/comet/presets.json"), JSON.stringify({ presets: [{ name: "Wide", try: { width: "thick" } }, { name: "Odd", try: { width: "wide" } }] }));
+  try {
+    await w.frame();
+    const W = await settingsWin(w), amber = w.mod.look.AMBER;
+    const lit = () => W.t.all.filter(n => /^settings-preset-(default|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (S.idOf(n) === "settings-preset-custom" || n.ops.some(o => o[0] === "bg" && o[1] === amber))).map(n => S.idOf(n)).join();
+    const width = () => w.h.shared.get("comet.try")?.width;
+    assert.equal(lit(), "settings-preset-default", "(Default's values at first)");
+    await W.click("settings-preset-mine-0");
+    await w.frame(); await w.frame(16);
+    const line = text(W.sid("settings-presets"));
+    assert(width() === "thick" && lit() === "settings-preset-mine-0" && /Wide: [a-z]+ width thick\./.test(line), `a saved preset's width read from presets.json: Wide thick, written when picked (${width()}, ${lit()}, ${line})`);
+    await W.click("settings-preset-default");
+    await w.frame(); await w.frame(16);
+    assert(width() === "thin" && lit() === "settings-preset-default", `Default picked, only its width other: thin written (${width()}, ${lit()})`);
+    await W.click("settings-preset-mine-1");
+    assert(width() === "thin" && lit() === "settings-preset-mine-1" && text(W.sid("settings-presets")).includes("Odd: the same as Default."), `a width not offered read as thin (${lit()})`);
+    await S.closeCopy(W.win);
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("(verify #146, on the tree) a preset's width in the settings window: a saved one's read from presets.json (Wide: thick, written when picked), one no row offers read as thin (Odd: the same as Default); Default picked when only its width differs writes thin");
+}
