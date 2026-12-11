@@ -8,7 +8,7 @@ use crate::listing::{Nid, ROOT};
 use crate::procs::{Pidx, Procs};
 use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS};
 use crate::time::{ms, NS_PER_S};
-use crate::touch::{round2, Did, Touched, Who, WHO};
+use crate::touch::{round2, Did, Touched, Who};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
@@ -23,6 +23,25 @@ pub const PROC_FILES: usize = 50;
 /// there were.
 pub const ARGS: usize = 16;
 pub const ARG_CHARS: usize = 256;
+/// A picture's touched entries, `files` and `outside` together, at most
+/// (the review of E8, its finding 1: a picture was the whole record, and
+/// 40,000 files made in a node_modules made again while watched passed
+/// Herdr's 8 MiB): sensitive ones, those an alert names and each circle's
+/// newest (E9b) always, then the crossed-out ones, the newest deletes
+/// first, then the others by their last touch, the newest first (`rank`),
+/// this many in all. A folded folder's own entry isn't one. Those this cap
+/// leaves out are counted (`files_left`, `outside_left`).
+pub const TOUCHED: usize = 4_000;
+/// The window, for both the monitor's Row life and its History: the
+/// longest Row life (5 min) plus the longest History (30 min), counted from
+/// the touch, since a row lives its Row life after its last touch and
+/// History then keeps it (the review of E9, its finding 7: 30 min alone
+/// lost what History still holds when the Row life is long). A touch older
+/// than this isn't sent, and isn't counted in `files_left` or
+/// `outside_left` either (its finding 1: those counts say what the cap
+/// cut); a folded folder's own listing ages by it too (its finding 10).
+/// Sensitive and alerted ones are sent whatever their age.
+pub const ROW_LIFE_AND_HISTORY_NS: i64 = (5 + 30) * 60 * NS_PER_S;
 
 pub fn short_args(argv: &[String]) -> Vec<String> {
     argv.iter()
@@ -185,7 +204,15 @@ pub struct Picture {
     pub at: i64,
     pub space: SpaceInfo,
     pub files: Vec<Entry>,
+    /// Touched entries of the space the cap left out (TOUCHED; a touch
+    /// past ROW_LIFE_AND_HISTORY_NS is left out too, uncounted): a touched
+    /// file in a folded folder isn't sent, a crossed-out one isn't either,
+    /// and a file or folder of a folder shown open is sent as an untouched
+    /// one. 0 when none.
+    pub files_left: usize,
     pub outside: Vec<Entry>,
+    /// Outside files the cap left out (TOUCHED), not sent. 0 when none.
+    pub outside_left: usize,
     pub procs: Vec<ProcEntry>,
     pub alerts: Vec<AlertEntry>,
     pub unseen: usize,
@@ -357,6 +384,20 @@ fn showing(gone: Option<i64>, now: i64) -> bool {
     gone.is_none_or(|g| now - g <= GONE_NS)
 }
 
+/// The order a picture sends touched entries in, the first first
+/// (`budget`): the newest touch (or delete) first; at one time, the
+/// space's before outside files, then the engine's order: the lower index
+/// first, the order the engine first recorded them in (the review of E9,
+/// its finding 11: it was outside first, the higher index first).
+type Rank = (std::cmp::Reverse<i64>, u8, usize);
+
+fn rank(t: i64, spot: Spot) -> Rank {
+    match spot {
+        Spot::In(n) => (std::cmp::Reverse(t), 0, n),
+        Spot::Out(o) => (std::cmp::Reverse(t), 1, o),
+    }
+}
+
 struct Build<'a> {
     w: &'a Watched,
     inp: &'a Inputs<'a>,
@@ -374,6 +415,20 @@ struct Build<'a> {
     in_box: HashMap<Nid, Vec<Nid>>,
     /// Each folder's score: its files' that still show (`group`).
     folder_score: HashMap<Nid, f64>,
+    /// The space's touched entries drawn, folded boxes' own aside (`group`).
+    touched: Vec<Spot>,
+    /// The touched entries this picture doesn't send (`budget`): those the
+    /// cap cut, counted (how many of the space's and of the outside files),
+    /// and those past ROW_LIFE_AND_HISTORY_NS, not counted.
+    left: HashSet<Spot>,
+    files_left: usize,
+    outside_left: usize,
+}
+
+/// Whether outside file `f` has a box at `now`: while it has a history (a
+/// sensitive one always), crossed out GONE_NS once deleted.
+fn out_shown(f: &crate::space::OutFile, now: i64) -> bool {
+    !f.free && showing(f.gone, now) && (f.state.is_some() || f.sensitive)
 }
 
 impl Build<'_> {
@@ -405,14 +460,27 @@ impl Build<'_> {
         let l = &w.listing;
         let mut stated: Vec<Nid> = l.stated.iter().copied().collect();
         stated.sort_unstable();
+        // Each folder's outermost folded folder (itself among them), once.
+        let mut tops: HashMap<Nid, Option<Nid>> = HashMap::new();
         for f in stated {
             let node = &l.nodes[f];
             if node.free || node.state.is_none() {
                 continue;
             }
-            let b = l.shown_by(f, |k| self.folded(k));
+            // The box it shows in (Listing::shown_by): a file isn't folded.
+            let top = match (node.folder, node.parent) {
+                (true, _) => self.top_fold(f, &mut tops),
+                (false, Some(p)) => self.top_fold(p, &mut tops),
+                (false, None) => None,
+            };
+            let b = top.unwrap_or(f);
             if b != f && showing(node.gone, self.now) {
                 self.in_box.entry(b).or_default().push(f);
+            }
+            // A touched entry of its own (`budget`): not the space's folder
+            // (it has none) nor a folded box's own entry.
+            if f != ROOT && !(b == f && self.folded(f)) && showing(node.gone, self.now) {
+                self.touched.push(Spot::In(f));
             }
             if node.folder {
                 continue;
@@ -429,6 +497,105 @@ impl Build<'_> {
         }
     }
 
+    /// The outermost folder drawn folded from the space's folder down to
+    /// folder `n`, `n` among them (none: `n` shows itself), each folder's
+    /// answer kept in `tops` for the others under it.
+    fn top_fold(&self, n: Nid, tops: &mut HashMap<Nid, Option<Nid>>) -> Option<Nid> {
+        let l = &self.w.listing;
+        let (mut chain, mut at, mut top) = (Vec::new(), Some(n), None);
+        while let Some(x) = at {
+            if let Some(&t) = tops.get(&x) {
+                top = t;
+                break;
+            }
+            chain.push(x);
+            at = l.nodes[x].parent;
+        }
+        for &x in chain.iter().rev() {
+            if top.is_none() && self.folded(x) {
+                top = Some(x);
+            }
+            tops.insert(x, top);
+        }
+        top
+    }
+
+    /// The touched entries this picture sends, TOUCHED at most (`files`
+    /// and `outside` together): sensitive ones, those an alert names and
+    /// each circle's newest always, then crossed-out ones, the newest
+    /// deletes first, then the others touched in the last
+    /// ROW_LIFE_AND_HISTORY_NS, the newest first. The rest go in `left`: those the cap cut counted per
+    /// list, the older ones not counted.
+    fn budget(&mut self) {
+        let w = self.w;
+        let l = &w.listing;
+        let now = self.now;
+        let alerted: HashSet<Spot> = w.alerts.iter().map(|a| a.spot).collect();
+        // Every touched entry the picture has: its spot, sent whatever the
+        // cap (sensitive or alerted), its delete, its touch.
+        let mut all: Vec<(Spot, bool, Option<i64>, Option<&Touched>)> = Vec::with_capacity(self.touched.len());
+        for &spot in &self.touched {
+            let Spot::In(n) = spot else { continue };
+            let node = &l.nodes[n];
+            all.push((spot, node.sensitive || alerted.contains(&spot), node.gone, node.state.as_deref()));
+        }
+        for (o, f) in w.out.iter().enumerate().filter(|(_, f)| out_shown(f, now)) {
+            let spot = Spot::Out(o);
+            all.push((spot, f.sensitive || alerted.contains(&spot), f.gone, f.state.as_ref()));
+        }
+        // Each circle's newest touched entry, by its own last touch there
+        // (`who`), while that touch is in the window: sent whatever the
+        // cap, so a burst from one program never takes another's current
+        // file, its row, its `at` or its history (the review of E9, its
+        // finding 2). A circle with no touch in the window keeps nothing.
+        // (By index, not hashed: a picture of 40,000 touched files looks
+        // at each one's `who`.)
+        let mut newest: Vec<Option<(Rank, usize)>> = vec![None; w.circles.len()];
+        for (i, &(spot, _, _, state)) in all.iter().enumerate() {
+            for x in state.map_or(&[][..], |t| &t.who[..]) {
+                let k = rank(x.last, spot);
+                let best = &mut newest[x.circle];
+                if now - x.last <= ROW_LIFE_AND_HISTORY_NS && best.is_none_or(|b| k < b.0) {
+                    *best = Some((k, i));
+                }
+            }
+        }
+        let mut firm = vec![false; all.len()];
+        for (_, i) in newest.into_iter().flatten() {
+            firm[i] = true;
+        }
+        let mut gone: Vec<(Rank, Spot)> = Vec::new();
+        let mut rest: Vec<(Rank, Spot)> = Vec::new();
+        let (mut always, mut left) = (0usize, HashSet::new());
+        for (i, (spot, sure, deleted, state)) in all.into_iter().enumerate() {
+            if sure || firm[i] {
+                always += 1;
+            } else if let Some(g) = deleted {
+                gone.push((rank(g, spot), spot));
+            } else if let Some(t) = state.map(|t| t.last).filter(|&t| now - t <= ROW_LIFE_AND_HISTORY_NS) {
+                rest.push((rank(t, spot), spot));
+            } else {
+                // Past ROW_LIFE_AND_HISTORY_NS: no History shows it, so
+                // it's left out without being counted as cut.
+                left.insert(spot);
+            }
+        }
+        // What the cap cuts: the only ones counted.
+        let mut room = TOUCHED.saturating_sub(always);
+        gone.sort_unstable_by_key(|x| x.0);
+        let mut cut: Vec<Spot> = gone.iter().skip(room).map(|x| x.1).collect();
+        room = room.saturating_sub(gone.len());
+        if rest.len() > room {
+            // The first `room` in rank order, the rest after them.
+            rest.select_nth_unstable_by_key(room, |x| x.0);
+            cut.extend(rest[room..].iter().map(|x| x.1));
+        }
+        self.files_left = cut.iter().filter(|s| matches!(s, Spot::In(_))).count();
+        self.outside_left = cut.len() - self.files_left;
+        left.extend(cut);
+        self.left = left;
+    }
+
     /// The project's boxes, each folder before what's in it.
     fn files(&mut self, n: Nid, out: &mut Vec<Entry>) {
         let w = self.w;
@@ -439,15 +606,23 @@ impl Build<'_> {
                 continue;
             }
             let path = l.path(k);
+            // Its touch left out (`budget`): listed as an untouched file,
+            // or not at all once deleted.
+            let left = self.left.contains(&Spot::In(k));
             if !node.folder {
+                if left && node.gone.is_some() {
+                    continue;
+                }
                 let mut e = Entry { path: path.clone(), gone: node.gone.map(ms), sensitive: node.sensitive, ..Default::default() };
-                if let Some(t) = node.state.as_deref() {
+                if let (Some(t), false) = (node.state.as_deref(), left) {
                     e.did = Some(t.did);
                     e.last = Some(ms(t.last));
                     e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
                     e.who = self.who(&t.who);
                 }
-                self.paths.insert(Spot::In(k), path);
+                if !left {
+                    self.paths.insert(Spot::In(k), path);
+                }
                 out.push(e);
                 continue;
             }
@@ -460,18 +635,29 @@ impl Build<'_> {
                 }
                 continue;
             }
+            // Crossed out and left out (`budget`): not sent, as a file
+            // isn't, nor what it held (crossed out with it), but the touched
+            // entries under it this picture keeps, at their exact paths (the
+            // review of E9, its finding 11: it was sent, and counted left).
+            if left && node.gone.is_some() {
+                self.kept_under(k, out);
+                continue;
+            }
             let at = out.len();
             let mut e = Entry { path: path.clone(), folder: true, gone: node.gone.map(ms), why: l.why(k), ..Default::default() };
-            // A folder listed (readdir switched on) is read itself.
+            // A folder listed (readdir switched on) is read itself (that
+            // touch left out: a folder as any other).
             let mut own = 0.0;
-            if let Some(t) = node.state.as_deref() {
+            if let (Some(t), false) = (node.state.as_deref(), left) {
                 e.did = Some(t.did);
                 e.last = Some(ms(t.last));
                 e.who = self.who(&t.who);
                 own = t.score_now(self.now, self.inp.half_life_ns);
             }
             out.push(e);
-            self.paths.insert(Spot::In(k), path);
+            if !left {
+                self.paths.insert(Spot::In(k), path);
+            }
             self.files(k, out);
             let score = self.folder_score.get(&k).copied().unwrap_or(0.0) + own;
             if score > 0.0 {
@@ -480,16 +666,49 @@ impl Build<'_> {
         }
     }
 
+    /// What a crossed-out folder left out (`files`) still sends: the
+    /// touched entries under it this picture keeps (sensitive, alerted, a
+    /// circle's newest, or ranked in), each an entry of its own at its
+    /// exact path, as inside a folded folder; nothing else of it.
+    fn kept_under(&mut self, n: Nid, out: &mut Vec<Entry>) {
+        let w = self.w;
+        let l = &w.listing;
+        for &k in l.sorted(n) {
+            let node = &l.nodes[k];
+            if !showing(node.gone, self.now) {
+                continue;
+            }
+            if self.folded(k) {
+                let mut kept: Vec<Nid> = self.in_box.remove(&k).unwrap_or_default().into_iter().filter(|&f| !self.left.contains(&Spot::In(f))).collect();
+                kept.sort_by_cached_key(|&f| l.path(f).replace('/', "\0"));
+                for f in kept {
+                    let e = self.touched_entry(f);
+                    out.push(e);
+                }
+                continue;
+            }
+            if node.state.is_some() && !self.left.contains(&Spot::In(k)) {
+                let e = self.touched_entry(k);
+                out.push(e);
+            }
+            if node.folder {
+                self.kept_under(k, out);
+            }
+        }
+    }
+
     /// A folded folder: its count (every file in it, the touched ones
     /// among them; a lower bound when the engine stopped counting, null when
-    /// it didn't count), the most done to its files there now, and its field
-    /// of dots, a dot for every few files in name order, lit where one was
-    /// touched (each touched file's place found by counts, not by walking the
-    /// folder; in a folder whose names aren't listed, by a spread of its
-    /// name). With it, the touched files and listed folders drawn in it, in
-    /// path order (a folder's own right after it): each gets an entry of
-    /// its own after this one's (`touched_entry`), so no touched file is
-    /// only counted.
+    /// it didn't count), its own touch only (the folder listed, readdir:
+    /// none of its files'; in the window, as any touch), and its field of
+    /// dots, a dot for every few files
+    /// in name order, lit where one was touched (each touched file's place
+    /// found by counts, not by walking the folder; in a folder whose names
+    /// aren't listed, by a spread of its name). With it, the touched files
+    /// and listed folders drawn in it that this picture sends, in path
+    /// order (a folder's own right after it): each gets an entry of its own
+    /// after this one's (`touched_entry`), so no touched file is only
+    /// counted, nor counted twice.
     fn folded_entry(&mut self, n: Nid, path: String) -> (Entry, Vec<Nid>) {
         let w = self.w;
         let l = &w.listing;
@@ -498,37 +717,34 @@ impl Build<'_> {
             Some(c) => CELLS.min(c),
             None => UNCOUNTED_CELLS,
         };
-        let mut touched = self.in_box.remove(&n).unwrap_or_default();
+        let touched = self.in_box.remove(&n).unwrap_or_default();
+        // The box's own dots, as before: lit where its files there now were
+        // touched (every one, those this picture leaves out too).
+        let mut sums = crate::listing::CellSums::default();
+        let placed: Vec<(Option<usize>, Nid)> = touched
+            .iter()
+            .copied()
+            .filter(|&f| !l.nodes[f].folder && l.nodes[f].gone.is_none())
+            .map(|f| (l.cell_in(f, n, cells, &mut sums), f))
+            .collect();
+        // Those this picture sends (`budget`), in path order.
+        let mut touched: Vec<Nid> = touched.into_iter().filter(|&f| !self.left.contains(&Spot::In(f))).collect();
         touched.sort_by_cached_key(|&f| l.path(f).replace('/', "\0"));
-        // The box's own dots and sums, as before: its files there now.
-        let mut placed: Vec<(Option<usize>, Nid)> =
-            touched.iter().copied().filter(|&f| !l.nodes[f].folder && l.nodes[f].gone.is_none()).map(|f| (l.cell(f, n, cells), f)).collect();
-        placed.sort_unstable();
         let mut e = Entry { path: path.clone(), folder: true, folded: true, why: l.why(n), count: Some(count), more, gone: l.nodes[n].gone.map(ms), ..Default::default() };
-        let (mut score, mut did, mut last) = (0.0, None::<Did>, None::<i64>);
-        let mut who: HashMap<usize, Who> = HashMap::new();
-        // Its files, and the folder itself if it was listed (readdir).
-        for f in placed.iter().map(|x| x.1).chain(std::iter::once(n)) {
-            if let Some(t) = l.nodes[f].state.as_deref() {
-                score += t.score_now(self.now, self.inp.half_life_ns);
-                did = Some(did.map_or(t.did, |d| d.max(t.did)));
-                last = Some(last.map_or(t.last, |x| x.max(t.last)));
-                for x in &t.who {
-                    let w = who.entry(x.circle).or_insert(Who { circle: x.circle, did: x.did, count: 0, last: x.last });
-                    w.did = w.did.max(x.did);
-                    w.count += x.count;
-                    w.last = w.last.max(x.last);
-                }
-            }
-        }
-        if let Some(d) = did {
-            e.did = Some(d);
-            e.last = last.map(ms);
-            e.score = Some(round2(score));
-            let mut who: Vec<Who> = who.into_values().collect();
-            who.sort_by(|a, b| b.last.cmp(&a.last).then(a.circle.cmp(&b.circle)));
-            who.truncate(WHO);
-            e.who = self.who(&who);
+        // Its own touch only: the folder itself listed (readdir). Its files'
+        // touches are entries of their own (`touched_entry`), never summed
+        // here too (the review of E8, its finding 2). That listing ages like
+        // any touch: past ROW_LIFE_AND_HISTORY_NS it isn't sent (its count,
+        // `more`, `why` and dots are), so it names no circle (the review of
+        // E9, its finding 10: `git status` listing .git at 09:00 kept git's
+        // circle in every picture all day). A listing makes no trail step,
+        // place or box of a circle's, so nothing else names it.
+        let own = l.nodes[n].state.as_deref().filter(|t| self.now - t.last <= ROW_LIFE_AND_HISTORY_NS);
+        if let Some(t) = own {
+            e.did = Some(t.did);
+            e.last = Some(ms(t.last));
+            e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
+            e.who = self.who(&t.who);
         }
         let mut v = vec![0.0f64; cells];
         for &(c, f) in &placed {
@@ -567,9 +783,10 @@ impl Build<'_> {
         let w = self.w;
         let (home, tmp) = (self.inp.home, self.inp.tmp);
         let mut boxes: Vec<(bool, usize, Entry)> = Vec::new();
-        // An outside box shows while it has a history (a sensitive one always).
+        // An outside box shows while it has a history (a sensitive one
+        // always), unless this picture leaves it out (`budget`).
         for (o, f) in w.out.iter().enumerate() {
-            if !showing(f.gone, self.now) || (f.state.is_none() && !f.sensitive) {
+            if !out_shown(f, self.now) || self.left.contains(&Spot::Out(o)) {
                 continue;
             }
             let path = display(&f.path, home, tmp);
@@ -609,8 +826,22 @@ pub fn unfolded(l: &crate::listing::Listing, unfold: &[String]) -> HashSet<Nid> 
 /// nothing is kept about them.
 pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Picture {
     let open = unfolded(&w.listing, unfold);
-    let mut b = Build { w, inp, now, named: HashSet::new(), paths: HashMap::new(), open, in_box: HashMap::new(), folder_score: HashMap::new() };
+    let mut b = Build {
+        w,
+        inp,
+        now,
+        named: HashSet::new(),
+        paths: HashMap::new(),
+        open,
+        in_box: HashMap::new(),
+        folder_score: HashMap::new(),
+        touched: Vec::new(),
+        left: HashSet::new(),
+        files_left: 0,
+        outside_left: 0,
+    };
     b.group();
+    b.budget();
     let mut files = Vec::new();
     b.files(ROOT, &mut files);
     let outside = b.outside();
@@ -647,7 +878,9 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
             depth_all: depths.map(|d| d.1),
         },
         files,
+        files_left: b.files_left,
         outside,
+        outside_left: b.outside_left,
         procs,
         alerts,
         unseen,

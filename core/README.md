@@ -111,17 +111,35 @@ open at once).
   folder lists one level, every folder in it folded and not counted; macOS's protected folders
   (`~/Desktop`, `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Movies`, `~/Music`, `~/Library`,
   `~/.Trash`, other users' homes, other volumes) are never read unless the space's folder is
-  inside one. Inside a folded folder only the files touched while watched have boxes (20,000 at
-  most, the least recently touched let go beyond them); files made and deleted there move its
-  count. A picture carries every touched file with its exact path: one inside a folded folder
+  inside one. Inside a folded folder only the files touched while watched have boxes (in a folder
+  the listing folded, 20,000 at most, the least recently touched let go beyond them; a folder made
+  while watched keeps every file made in it until it's deleted); files made and deleted there move
+  its count. A picture carries touched files with their exact paths: one inside a folded folder
   (and a folder listed there with readdir on) is an entry of its own right after its folded
   folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
   each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its
-  folder with a count). The folded folder's entry is as before (its count counts every file in
-  it, touched or not; its dots and `who` its files' there now); its untouched files stay counted,
-  never listed. Trails, `places`, a circle's `at` and `files` name the exact files too. A busy
-  picture is big: the mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788
-  in `outside`) is 867 KB, about 4 ms to build and write in a release build. serve's status gives each space's `listing`: `{"state":
+  folder with a count). The folded folder's entry carries its count (every file in it, touched
+  or not), `more`, `why` and its dots (lit where its files there now were touched), and a touch
+  (`did`, `last`, `score`, `who`) only of its own: the folder itself listed (readdir on), while
+  that listing is in the window below; its files' touches are their own entries, never summed
+  into it too; its untouched files stay counted, never listed. A picture sends a touch only
+  inside the window: the monitor's longest Row life (5 minutes) plus its longest History (30
+  minutes), from the touch; an older touch is left out and not counted (a sensitive file and one
+  an alert names are sent whatever their age). Of those it sends at most 4,000 touched entries,
+  `files` and `outside` together (a folded folder's own entry isn't one): sensitive ones, those
+  an alert names and each circle's newest (the one its own last touch is the newest of, `who`)
+  whatever the cap, then the crossed-out ones, the newest deletes first, then the others, the
+  newest first; at one time the space's before outside ones, then in the engine's order (the
+  order it first recorded them in). `files_left` and `outside_left`, beside the lists, count the
+  touched entries the cap left out (0 when none, however old the record): one left out isn't in
+  the picture, but a file or folder of a folder shown open (not crossed out) is sent as an
+  untouched one (no `did`, `last` or `who`; a file no `score`, a folder only its files'); a
+  crossed-out one isn't sent, file or folder (a folder's crossed-out contents go with it; what
+  under it the picture still sends comes at its exact path, as inside a folded folder). Trails,
+  `places`, a circle's `at` and `files` name the exact files the picture sends with their touch.
+  The mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788 in `outside`,
+  every one sent) is 867 KB, about 4 ms to build and write in a release build; 40,000 files made
+  in a node_modules made while watched, 701 KB (4,000 sent), about 20 ms. serve's status gives each space's `listing`: `{"state":
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
@@ -250,11 +268,22 @@ open at once).
   with `"entries": []` and `why` a sentence (no path): macOS's protected folders and what's in
   them (the listing's: `~/Desktop`, `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Movies`,
   `~/Music`, `~/Library`, `~/.Trash`, other users' homes (the home folder's neighbours, `Shared`
-  aside), other volumes), each refused before anything inside it is looked at, unless the space
-  `--space` names (its folder as its listing found it) is inside one; a folder that belongs to
-  another account (root's, the system's, are listed); a PATH not there ("not there") or not a
-  folder ("not a folder"), one that can't be read. A space serve doesn't know is `no_space`;
-  one not watched yet lends no folder. Without serve: `no_engine`.
+  aside), other volumes), each refused before anything inside it is looked at, unless the folder
+  of a space serve watches (as its listing found it) is inside one: every watched space lends its
+  folder, whichever space asks (`--space` is still taken). They're known by what they
+  are, not by how PATH spells them: each name on the way is held, by its device and inode
+  (lstat, a look in its folder, never inside it), against the protected folders' own (lstat of
+  the folders themselves, once an `ls`), so `~/DESKTOP`, a way spelled in capitals and
+  `/System/Volumes/Data/Users/<owner>/Documents` are `~/Desktop` and `~/Documents`, and
+  `/System/Volumes/Data/Volumes/<disk>` is `/Volumes/<disk>` (a name in `/Volumes` is refused
+  before it's looked at); a folder on a device other than the home folder's, `/`'s and `/dev`'s
+  (another volume such as `/System/Volumes/VM`, an autofs, network or FUSE mount such as
+  `/home`'s, which may hang) is another volume too, unless a space's folder is on it. On Linux
+  nothing is protected (no device is refused either): the owner rule below and the kernel's
+  permissions are all there is. Refused too: a folder that belongs to another account (root's,
+  the system's, are listed), a PATH not there ("not there") or not a folder ("not a folder"),
+  and one that can't be read. A `--space` serve doesn't know is `no_space`;
+  a space not watched yet lends no folder. Without serve: `no_engine`.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
   run): the folder's `.lock` locked while one is changed (a change waits 3 s at most for another,
   then says `io`), the file written as open.json is (a temp file of its own, mode 600, synced,

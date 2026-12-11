@@ -730,9 +730,13 @@ fn story(p: &[Value]) {
         let trail: Vec<&str> = cargo["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
         assert_eq!(trail.last(), cargo["at"].as_str().as_ref());
         assert!(trail.len() == 8 && trail.iter().all(|s| s.starts_with("target/debug/") && file_entry(pic, s)["did"].is_string()), "{trail:?}");
-        // target folded (git ignores it), all of it new.
+        // target folded (git ignores it), all of it new: (E9) no touch of
+        // its own (the folder wasn't listed), its files' their own entries,
+        // the most done among them new.
         let target = file(pic, "target");
-        assert_eq!((&target["folded"], target["did"].as_str()), (&Value::Bool(true), Some("new")));
+        assert_eq!((&target["folded"], target.get("did")), (&Value::Bool(true), None));
+        let under: Vec<&Value> = pic["files"].as_array().unwrap().iter().filter(|f| f["path"].as_str().unwrap().starts_with("target/")).collect();
+        assert!(!under.is_empty() && under.iter().any(|f| f["did"] == "new"), "{} under target/", under.len());
     }
     // 12:08:56.300: the owner's nvim (white: no agent) just saved main.rs
     // and quit. Quitting, it deleted its swap file: a delete is a touch (the
@@ -798,6 +802,47 @@ fn fix_b2_a_picture_shows_what_happened_just_before_it() {
     assert_eq!(p[0]["alerts"].as_array().unwrap().len(), 0);
     assert_eq!(p[1]["alerts"].as_array().unwrap().len(), 1);
     assert_eq!(p[1]["at"], 1_796_731_740_925i64);
+}
+
+// ---------------------------------------------------------------- E9b (the review of E9)
+
+#[test]
+fn e9b_the_scene_half_an_hour_on_counts_nothing_left_out() {
+    // The review of E9, its finding 1, its example: the scene's cargo build
+    // 31 minutes after its end, nothing new. None of its touches is cut by
+    // the cap, so none is counted (E9 counted those past 30 minutes too:
+    // files_left 1,459 and outside_left 1,594, a "+3k" badge in the mod).
+    let p = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.settings.json",
+        "--at",
+        SCENE_END,
+        "--at",
+        "2026-12-08T12:40:08.707Z",
+        "--at",
+        "2026-12-08T12:45:08.707Z",
+    ]);
+    for (pic, at) in p.iter().zip(["the end", "31 minutes on", "36 minutes on"]) {
+        assert_eq!((pic["files_left"].as_u64(), pic["outside_left"].as_u64()), (Some(0), Some(0)), "{at}");
+    }
+    // (E9b, the review's finding 7) 31 minutes on, inside the window (the
+    // longest Row life and History, 35 minutes from the touch), every
+    // touch still sent but the crossed-out ones (gone 10 s after their
+    // delete); 36 minutes on, none but the sensitive and alerted ones.
+    let touched = |pic: &Value, key: &str| -> Vec<String> {
+        pic[key].as_array().unwrap().iter().filter(|e| e.get("folded").is_none() && e.get("did").is_some() && e.get("gone").is_none()).map(|e| e["path"].as_str().unwrap().to_string()).collect()
+    };
+    for key in ["files", "outside"] {
+        assert!(!touched(&p[0], key).is_empty(), "{key}");
+        assert_eq!(touched(&p[1], key), touched(&p[0], key), "{key} 31 minutes on");
+        let late: Vec<String> = touched(&p[2], key);
+        assert!(late.iter().all(|f| p[2][key].as_array().unwrap().iter().any(|e| e["path"] == f.as_str() && e["sensitive"] == true)), "{key} 36 minutes on: {late:?}");
+    }
 }
 
 /// Made-up raw lines for the cleaner, with the temp folder and the login in

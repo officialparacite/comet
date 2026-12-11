@@ -1047,7 +1047,11 @@ fn serve_speed_with_fakes() {
     let seq = p["seq"].as_u64().unwrap().to_string();
     let q = f.next(&["--after", &seq, "--wait", "3"]);
     let gen = find(&q, "files", "src/gen").unwrap();
-    assert_eq!((gen["folded"].as_bool(), gen["count"].as_u64(), gen["did"].as_str()), (Some(true), Some(500), Some("read")), "{gen}");
+    // (E9) The fold has no touch of its own (it wasn't listed itself): each
+    // file rg read is its own entry, read.
+    assert_eq!((gen["folded"].as_bool(), gen["count"].as_u64(), gen.get("did")), (Some(true), Some(500), None), "{gen}");
+    let read = q["files"].as_array().unwrap().iter().filter(|e| e["path"].as_str().unwrap().starts_with("src/gen/") && e["did"] == "read").count();
+    assert_eq!(read, 500);
     // One event, then the picture that holds it: how long between.
     let mut times = Vec::new();
     let mut seq = q["seq"].as_u64().unwrap();
@@ -1783,11 +1787,16 @@ fn serve_lists_a_folder_one_level_on_demand() {
     } else {
         assert_eq!(names(&d), [("notes".to_string(), true)]);
     }
-    let alone = f.run_ok(&["ls", &proj]).unwrap();
+    // (E9) Without `--space` too: every space serve watches lends its
+    // folder (sp1's is watched). A neighbour of the home folder that no
+    // watched space's folder is in stays another user's home.
+    assert_eq!(names(&f.run_ok(&["ls", &proj]).unwrap()), want);
+    std::fs::create_dir_all(f.root.join("bob/notes")).unwrap();
+    let bob = f.run_ok(&["ls", &f.root.join("bob").display().to_string(), "--space", "sp1"]).unwrap();
     if cfg!(target_os = "macos") {
-        assert!(names(&alone).is_empty() && alone["why"].as_str().unwrap().contains("another user's home"), "{alone}");
+        assert!(names(&bob).is_empty() && bob["why"].as_str().unwrap().contains("another user's home"), "{bob}");
     } else {
-        assert_eq!(names(&alone), want);
+        assert_eq!(names(&bob), [("notes".to_string(), true)]);
     }
     // A relative path is bad_args, a space serve doesn't know no_space.
     let (ok, e) = f.run(&["ls", "src"]);
@@ -1802,5 +1811,51 @@ fn serve_lists_a_folder_one_level_on_demand() {
     std::io::BufReader::new(&s).read_line(&mut line).unwrap();
     let v: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(names(&v), want, "{v}");
+    assert!(f.stop().success());
+}
+
+#[test]
+fn serve_lists_a_protected_folder_that_holds_any_watched_spaces_folder() {
+    // The review of E8, its finding 4: only the space `--space` named lent
+    // its folder, so a view of two spaces asked `ls ~/Desktop` with the one
+    // whose folder isn't inside and was refused, though the other's is.
+    // Now every space serve watches lends its folder; `--space` is still
+    // taken (an unknown one is no_space).
+    let mut f = Fake::new("serve-ls-two");
+    let home = f.root.join("home");
+    let notes = home.join("Desktop/notes");
+    for d in [notes.join("src"), home.join("Documents/old")] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    std::fs::write(notes.join("src/a.md"), "x\n").unwrap();
+    std::fs::write(f.herdr.join("ls.json"), json!({"spaces": [
+        {"id": "sp1", "name": "p", "folder": f.proj.display().to_string(), "machine": null, "active": true,
+         "tabs": [{"id": "tb1", "name": "1", "active": true, "terminals": [{"terminal": "t1"}]}]},
+        {"id": "sp3", "name": "notes", "folder": notes.display().to_string(), "machine": null, "active": false, "tabs": []}], "recent": []}).to_string()).unwrap();
+    f.start();
+    let _ = f.next(&["--wait", "2"]);
+    let names = |a: &Value| -> Vec<String> { a["entries"].as_array().unwrap_or_else(|| panic!("{a}")).iter().map(|e| e["name"].as_str().unwrap().to_string()).collect() };
+    let refused = |a: &Value| names(a).is_empty() && a["why"].as_str().is_some_and(|w| w.starts_with("one of macOS's protected folders"));
+    // sp3 not watched yet: ~/Desktop refused (on a Mac) with sp1, as before.
+    let d = f.run_ok(&["ls", "~/Desktop", "--space", "sp1"]).unwrap();
+    assert!(if cfg!(target_os = "macos") { refused(&d) } else { names(&d) == ["notes"] }, "{d}");
+    // sp3 watched (its monitor open): its folder is lent whoever asks.
+    f.run_ok(&["open", "--space", "sp3"]).unwrap();
+    wait_for("sp3's listing", Duration::from_secs(10), || listing_of(&f, "sp3")["state"] == "done");
+    for args in [&["ls", "~/Desktop", "--space", "sp1"][..], &["ls", "~/Desktop"], &["ls", "~/Desktop", "--space", "sp3"]] {
+        let a = f.run_ok(args).unwrap();
+        assert_eq!((names(&a), a["why"].is_null()), (vec!["notes".to_string()], true), "{args:?}: {a}");
+    }
+    assert_eq!(names(&f.run_ok(&["ls", "~/Desktop/notes/src", "--space", "sp1"]).unwrap()), ["a.md"]);
+    // Another protected folder stays refused, and an unknown space is no_space.
+    let docs = f.run_ok(&["ls", "~/Documents", "--space", "sp1"]).unwrap();
+    assert!(if cfg!(target_os = "macos") { refused(&docs) } else { names(&docs) == ["old"] }, "{docs}");
+    let (ok, e) = f.run(&["ls", "~/Desktop", "--space", "nope"]);
+    assert!(!ok && e["code"] == "no_space", "{e}");
+    // Closed, sp3 lends nothing: refused again.
+    f.run_ok(&["close", "--space", "sp3"]).unwrap();
+    wait_for("sp3 not watched", Duration::from_secs(10), || listing_of(&f, "sp3").is_null());
+    let d = f.run_ok(&["ls", "~/Desktop", "--space", "sp1"]).unwrap();
+    assert!(if cfg!(target_os = "macos") { refused(&d) } else { names(&d) == ["notes"] }, "{d}");
     assert!(f.stop().success());
 }

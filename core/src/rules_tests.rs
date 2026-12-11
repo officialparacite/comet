@@ -195,7 +195,9 @@ fn trails_hold_the_last_n_files_and_fold_steps_in_one_box() {
     assert_eq!(trail, [(".git/f0".to_string(), 21), (".git/f1".into(), 22), (".git/f2".into(), 24)], "oldest first, the last 3");
     assert_eq!(circle(&p, "walk")["at"], ".git/f2");
     let git = file(&p, ".git");
-    assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git["did"].as_str()), (Some(true), Some(3), Some("new")));
+    // (E9) The fold's own entry has no touch (it wasn't listed itself); its files' are their own.
+    assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git.get("did")), (Some(true), Some(3), None));
+    assert_eq!((file(&p, ".git/f0")["did"].as_str(), file(&p, ".git/f2")["did"].as_str()), (Some("new"), Some("new")));
     assert_eq!(git["cells"].as_array().unwrap().len(), 3);
 }
 
@@ -993,9 +995,11 @@ fn fix_b8_twenty_thousand_outside_files_cost_one_pass() {
     let t = std::time::Instant::now();
     let p = s.pic(10_000);
     let took = t.elapsed().as_secs_f64() * 1000.0;
-    // (E8) Each its own box: no group.
-    assert_eq!(p["outside"].as_array().unwrap().len(), n);
-    assert!(outside_box(&p, "~/.cargo/registry").is_none() && outside_box(&p, "~/.cargo/registry/src/c7/f7.rs").is_some());
+    // (E8) Each its own box: no group. (E9) The newest 4,000 sent, the
+    // rest counted.
+    assert_eq!((p["outside"].as_array().unwrap().len(), p["outside_left"].as_u64()), (crate::picture::TOUCHED, Some((n - crate::picture::TOUCHED) as u64)));
+    assert!(outside_box(&p, "~/.cargo/registry").is_none() && outside_box(&p, "~/.cargo/registry/src/c49/f19999.rs").is_some());
+    assert!(outside_box(&p, "~/.cargo/registry/src/c7/f7.rs").is_none(), "one of the oldest: counted");
     // Before: every file of the group gathered the whole group again (20,000
     // files: over half a second). Now one pass: a few milliseconds.
     assert!(took < 100.0, "a picture took {took:.0} ms");
@@ -1119,7 +1123,8 @@ fn contract_an_unfolded_folder_lists_its_files() {
     assert_eq!(file(&open, "gen/f03.rs")["did"], "read");
     assert!(file(&open, "gen/f40.rs").get("did").is_none());
     let deep = file(&open, "gen/deep");
-    assert_eq!((deep["folded"].as_bool(), deep["count"].as_u64(), deep["did"].as_str()), (Some(true), Some(41), Some("read")));
+    // (E9) No touch of its own: g07.rs has its own entry.
+    assert_eq!((deep["folded"].as_bool(), deep["count"].as_u64(), deep.get("did")), (Some(true), Some(41), None));
     let c = circle(&open, "cargo");
     assert_eq!(c["at"], "gen/deep/g07.rs", "the circle is at the file it touched, in a folded folder too (E8)");
     assert_eq!(c["files"], serde_json::json!([["gen/deep/g07.rs", 1, 11], ["gen/f03.rs", 1, 10]]));
@@ -1156,7 +1161,8 @@ fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
     s.open(10, &cargo, "/w/p/target/debug/deps/b.rlib", true);
     let shut = s.pic(20);
     let t = file(&shut, "target");
-    assert_eq!((t["folded"].as_bool(), t["count"].as_u64(), t["did"].as_str()), (Some(true), Some(5), Some("write")), "{t}");
+    // (E9) The folds have no touch of their own: b.rlib has its own entry.
+    assert_eq!((t["folded"].as_bool(), t["count"].as_u64(), t.get("did")), (Some(true), Some(5), None), "{t}");
     assert!(file_opt(&shut, "target/debug").is_none() && file_opt(&shut, "target/.rustc_info.json").is_none());
     // (E8) The file it wrote has an entry of its own, right after its fold.
     let files: Vec<&str> = shut["files"].as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect();
@@ -1168,7 +1174,8 @@ fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
     assert_eq!((t["folder"].as_bool(), t.get("folded"), t.get("count")), (Some(true), None, None), "{t}");
     assert!(file(&one, "target/.rustc_info.json").get("did").is_none());
     let debug = file(&one, "target/debug");
-    assert_eq!((debug["folded"].as_bool(), debug["count"].as_u64(), debug["did"].as_str()), (Some(true), Some(3), Some("write")), "{debug}");
+    assert_eq!((debug["folded"].as_bool(), debug["count"].as_u64(), debug.get("did")), (Some(true), Some(3), None), "{debug}");
+    assert_eq!(file(&one, "target/debug/deps/b.rlib")["did"], "write");
     let release = file(&one, "target/release");
     assert_eq!((release["folded"].as_bool(), release["count"].as_u64(), release.get("did")), (Some(true), Some(1), None), "{release}");
     assert!(file_opt(&one, "target/debug/app").is_none() && file_opt(&one, "target/debug/deps").is_none());
@@ -1177,7 +1184,7 @@ fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
     let two = s.pic_unfolded(20, &["target", "target/debug"]);
     assert!(file(&two, "target/debug/app").get("did").is_none());
     let deps = file(&two, "target/debug/deps");
-    assert_eq!((deps["folded"].as_bool(), deps["count"].as_u64(), deps["did"].as_str()), (Some(true), Some(2), Some("write")), "{deps}");
+    assert_eq!((deps["folded"].as_bool(), deps["count"].as_u64(), deps.get("did")), (Some(true), Some(2), None), "{deps}");
     assert_eq!(file(&two, "target/debug/deps/b.rlib")["did"], "write", "(E8) its own entry, deps folded");
     assert!(file_opt(&two, "target/debug/deps/a.rlib").is_none());
     assert_eq!(circle(&two, "cargo")["at"], "target/debug/deps/b.rlib");
@@ -1458,7 +1465,9 @@ fn bounded_a_big_folded_folder_costs_a_picture_little() {
     let p = s.pic(100);
     let took = t.elapsed().as_secs_f64() * 1000.0;
     let g = file(&p, ".git");
-    assert_eq!((g["count"].as_u64(), g["did"].as_str()), (Some(100_000), Some("read")));
+    // (E9) The fold has no touch of its own; the file read has its own entry.
+    assert_eq!((g["count"].as_u64(), g.get("did")), (Some(100_000), None));
+    assert_eq!(file(&p, &format!(".git/objects/01/{:038}", 257))["did"], "read");
     // The touched file's dot: objects/01 is the second of 256 folders of
     // ~390 files each, and the file the second in it.
     let cells = g["cells"].as_array().unwrap();
@@ -1638,7 +1647,8 @@ fn fix2_a_folded_folders_count_is_a_lower_bound_or_null() {
     let cells = late["cells"].as_array().unwrap();
     assert_eq!(cells.len(), crate::picture::UNCOUNTED_CELLS);
     assert_eq!(cells.iter().filter(|c| c.as_f64().unwrap() > 0.0).count(), 1, "{late}");
-    assert_eq!(late["did"], "read");
+    // (E9) No touch of its own: the file read has its own entry.
+    assert_eq!((late.get("did"), file(&p, "late/f03")["did"].as_str()), (None, Some("read")));
     // A listed folder: no count, no more.
     assert!(file(&p, "src").get("count").is_none() && file(&p, "src").get("more").is_none());
 }
@@ -1686,11 +1696,13 @@ fn fix2_files_touched_in_a_folded_folder_have_a_cap() {
     let p = s.pic(300_000);
     let lib = file(&p, "lib");
     // (Never below the files seen there: 20,500, lib/x among them or not.)
-    assert_eq!((lib["count"].as_u64(), lib["did"].as_str()), (Some(n as u64), Some("read")), "{lib}");
+    // (E9) No touch of its own: its files' are theirs.
+    assert_eq!((lib["count"].as_u64(), lib.get("did")), (Some(n as u64), None), "{lib}");
     assert_eq!(circle(&p, "cat")["read"].as_u64(), Some(n as u64), "every file it read counted");
-    // (E8) The files it touched last have entries of their own, IN_CAP of them.
+    // (E8) The files it touched last have entries of their own, IN_CAP of
+    // them in the record; (E9) a picture sends the newest 4,000 of them.
     let own = p["files"].as_array().unwrap().iter().filter(|f| f["path"].as_str().unwrap().starts_with("lib/")).count();
-    assert_eq!(own, crate::space::IN_CAP);
+    assert_eq!((own, p["files_left"].as_u64()), (crate::picture::TOUCHED, Some((crate::space::IN_CAP - crate::picture::TOUCHED) as u64)));
     assert!(file_opt(&p, "lib/d0/f00000").is_none() && file(&p, &format!("lib/d{}/f{:05}", (n - 1) % 50, n - 1))["did"] == "read");
     assert_eq!(circle(&p, "cat")["at"], format!("lib/d{}/f{:05}", (n - 1) % 50, n - 1));
 }
@@ -2627,4 +2639,534 @@ fn every_touched_file_outside_the_space_has_its_own_box() {
     let trail: Vec<&str> = c["trail"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap()).collect();
     assert_eq!(trail, pl);
     assert_eq!(c["files"].as_array().unwrap().len(), 4, "{}", c["files"]);
+}
+// ---------------------------------------------------------------- the engine's E9 pass (the review of E8)
+
+/// A picture as serve writes it (`next`'s line), and its touched entries'
+/// paths: those with a touch (`did`) or crossed out.
+fn line_of(s: &S, ms: i64) -> String {
+    crate::serve::picture_line(&s.e.picture(0, ms * NS_PER_MS, &[]).unwrap())
+}
+
+fn touched_paths<'a>(p: &'a Value, key: &str) -> Vec<&'a str> {
+    p[key].as_array().unwrap().iter().filter(|f| f.get("folded").is_none() && (f.get("did").is_some() || f.get("gone").is_some())).map(|f| f["path"].as_str().unwrap()).collect()
+}
+
+/// The review's `rm -rf node_modules && npm install`, at the Mac's own
+/// times (ms since 1970), in a space whose node_modules git ignores.
+const T0: i64 = 1_796_784_000_000;
+
+fn npm_file(i: usize) -> String {
+    format!("node_modules/.pnpm/pkg-{:03}@1.0.0/node_modules/pkg-{:03}/lib/file-{i:05}.js", i / 100, i / 100)
+}
+
+#[test]
+fn e9_a_picture_sends_the_newest_four_thousand_touched_entries() {
+    // The review of E8, its finding 1: a picture re-sent every file touched
+    // since the record began, and node_modules made again while watched
+    // (a loaded folder) has no cap: 40,000 files made there were 40,000
+    // entries in every picture, past Herdr's 8 MiB. Now sensitive, alerted
+    // and crossed-out entries always, then the newest by last touch, 4,000
+    // in all (files and outside together), the rest counted.
+    let (_d, mut s) = walked(&[".gitignore", "src/a.rs", "node_modules/old/x.js", "node_modules/old/y.js"], "/node_modules/\n");
+    let npm = family(&mut s, "npm");
+    for f in ["x.js", "y.js"] {
+        s.at(T0 + 100, npm.clone(), What::Unlink { path: format!("/w/p/node_modules/old/{f}"), node: Node::File });
+    }
+    s.at(T0 + 101, npm.clone(), What::Unlink { path: "/w/p/node_modules/old".into(), node: Node::Folder });
+    s.at(T0 + 102, npm.clone(), What::Unlink { path: "/w/p/node_modules".into(), node: Node::Folder });
+    s.open(T0 + 150, &npm, "/Users/o/.ssh/known_hosts", false);
+    s.at(T0 + 200, npm.clone(), What::Create { path: "/w/p/node_modules".into(), node: Node::Folder });
+    s.at(T0 + 201, npm.clone(), What::Create { path: "/w/p/node_modules/pkg-cfg/.env".into(), node: Node::File });
+    for i in 0..100 {
+        s.open(T0 + 300 + i, &npm, &format!("/Users/o/.npm/_cacache/index-v5/{i:02}/{i:064x}"), false);
+    }
+    let before: Value = serde_json::from_str(&line_of(&s, T0 + 500)).unwrap();
+    let n = 40_000;
+    for i in 0..n {
+        s.at(T0 + 1_000 + i as i64 / 5, npm.clone(), What::Create { path: format!("/w/p/{}", npm_file(i)), node: Node::File });
+    }
+    let line = line_of(&s, T0 + 9_500);
+    assert!(line.len() < 1_100_000, "a picture of {} bytes", line.len());
+    let p: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(36_004), Some(100)), "the touched entries left out");
+    // Kept: the sensitive and alerted ones and npm's newest file, the
+    // crossed-out ones, then the newest of the files made, 3,996 of them;
+    // (E9b) at one time the lower index first (the order made).
+    let kept = touched_paths(&p, "files");
+    assert_eq!(kept.len(), 3_999, "x.js, y.js, .env and 3,996 made");
+    for f in ["node_modules/old/x.js", "node_modules/old/y.js"] {
+        assert_eq!(file(&p, f)["gone"], T0 + 100, "crossed out: {f}");
+    }
+    assert_eq!(file(&p, "node_modules/pkg-cfg/.env")["sensitive"], true);
+    assert_eq!(paths_of(&p, "outside"), ["~/.ssh/known_hosts"], "the sensitive one; the old reads counted");
+    assert!(file_opt(&p, &npm_file(n - 3_995)).is_some() && file_opt(&p, &npm_file(n - 3_996)).is_none(), "the moments after the cut's sent whole");
+    assert!(file_opt(&p, &npm_file(n - 4_000)).is_some() && file_opt(&p, &npm_file(n - 3_999)).is_none() && file_opt(&p, &npm_file(n - 4_001)).is_none(), "of the cut's moment, the first made");
+    assert_eq!(file(&p, &npm_file(n - 1))["did"], "new");
+    for a in p["alerts"].as_array().unwrap() {
+        let at = a["path"].as_str().unwrap();
+        assert!(file_opt(&p, at).is_some() || outside_box(&p, at).is_some(), "an alert's file is sent: {at}");
+    }
+    assert_eq!(p["alerts"].as_array().unwrap().len(), 2);
+    // The fold's own entry doesn't count against it: there, its count every file in it.
+    let nm = file(&p, "node_modules");
+    assert_eq!((nm["folded"].as_bool(), nm["count"].as_u64()), (Some(true), Some(n as u64 + 1)), "{nm}");
+    // What the circle names is sent.
+    let c = circle(&p, "npm");
+    assert_eq!(c["at"], npm_file(n - 1));
+    for step in c["trail"].as_array().unwrap() {
+        assert!(file_opt(&p, step[0].as_str().unwrap()).is_some(), "a trail step on a box not sent: {step}");
+    }
+    for f in c["files"].as_array().unwrap() {
+        let at = f[0].as_str().unwrap();
+        assert!(file_opt(&p, at).is_some() || outside_box(&p, at).is_some(), "a file not sent: {at}");
+    }
+    // Under the cap nothing is left out: the picture before the install.
+    assert_eq!((before["files_left"].as_u64(), before["outside_left"].as_u64()), (Some(0), Some(0)), "{}", before["outside"]);
+    assert_eq!(touched_paths(&before, "outside").len(), 101);
+}
+
+#[test]
+fn e9_a_touch_older_than_the_window_isnt_sent() {
+    // (E9b) The window is the monitor's longest Row life and History, 35
+    // min from the touch: an older touch is of no use to it. A file of a
+    // folder shown open stays listed, its touch left out; a touched file
+    // in a folded folder and an outside file aren't sent; sensitive ones
+    // always are. None counts in files_left or outside_left (E9b: they
+    // count what the cap cut, the review of E9, its finding 1).
+    let mut s = listed(&[".git/HEAD", ".git/config", "src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.e.settings.kinds.push("readdir".into());
+    s.at(9, cat.clone(), What::Readdir { path: "/w/p/src".into() });
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    s.open(11, &cat, "/w/p/.git/HEAD", false);
+    s.open(12, &cat, "/Users/o/notes.txt", false);
+    s.open(13, &cat, "/Users/o/.ssh/config", false);
+    let p = s.pic(16 * 60_000);
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
+    assert_eq!((touched_paths(&p, "files"), paths_of(&p, "outside")), (vec![".git/HEAD", "src", "src/a.rs"], vec!["~/.ssh/config", "~/notes.txt"]));
+    // 35 min after notes.txt was read (and a bit more after the others).
+    let window = 35 * 60_000;
+    let p = s.pic(12 + window);
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)), "{}", p["files"]);
+    let a = file(&p, "src/a.rs");
+    assert_eq!((a.get("did"), a.get("last"), a.get("who"), a.get("score")), (None, None, None, None), "still listed, its touch left out: {a}");
+    let src = file(&p, "src");
+    assert_eq!((src["folder"].as_bool(), src.get("did"), src.get("last"), src.get("who")), (Some(true), None, None, None), "a folder listed (readdir) as well: {src}");
+    assert!(file_opt(&p, ".git/HEAD").is_none() && file(&p, ".git")["folded"] == true);
+    assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config", "~/notes.txt"], "35 min old: still sent");
+    let c = circle(&p, "cat");
+    let trail: Vec<&str> = c["trail"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap()).collect();
+    assert_eq!(trail, ["~/notes.txt", "~/.ssh/config"], "the trail names what's sent");
+    let mut own: Vec<&str> = c["files"].as_array().unwrap().iter().map(|x| x[0].as_str().unwrap()).collect();
+    own.sort_unstable();
+    assert_eq!(own, ["~/.ssh/config", "~/notes.txt"]);
+    let p = s.pic(13 + window);
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
+    assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config"], "sensitive: always sent");
+    assert_eq!(p["alerts"][0]["path"], "~/.ssh/config");
+    // Touched again: sent again.
+    s.open(14 + window, &cat, "/w/p/.git/HEAD", false);
+    let p = s.pic(15 + window);
+    assert_eq!((p["files_left"].as_u64(), file(&p, ".git/HEAD")["did"].as_str()), (Some(0), Some("read")));
+}
+
+#[test]
+fn e9_a_mass_delete_is_held_to_the_budget_too() {
+    // `rm -rf` of 5,000 touched files: 5,000 crossed-out entries at once
+    // for their 10 s. Crossed-out entries come before every other touch,
+    // the newest deletes first, but within the 4,000 (sensitive and
+    // alerted ones aside), so a mass delete can't pass Herdr's 8 MiB. One
+    // left out isn't sent at all, in a folded folder or one shown open.
+    for keep in [41, 0] {
+        // 41 left: gen/ stays folded (more than 40 files); none: shown open.
+        let mut s = listed(&["src/a.rs"]);
+        let rm = family(&mut s, "rm");
+        s.open(T0, &rm, "/Users/o/.ssh/config", false);
+        for i in 0..5_000 + keep {
+            s.at(T0 + 10 + i as i64 / 10, rm.clone(), What::Create { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File });
+        }
+        for i in 0..5_000 {
+            s.at(T0 + 1_000 + i / 10, rm.clone(), What::Unlink { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File });
+        }
+        let p: Value = serde_json::from_str(&line_of(&s, T0 + 2_000)).unwrap();
+        assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(1_001 + keep as u64), Some(0)), "{keep} kept");
+        assert_eq!(file(&p, "gen").get("folded").is_some(), keep > 0);
+        let sent = touched_paths(&p, "files");
+        assert_eq!(sent.len(), 3_999);
+        assert!(sent.iter().all(|f| file(&p, f)["gone"].is_i64()), "the deletes first");
+        // (E9b) The newest deletes kept, at one time the lower index first.
+        assert!(file_opt(&p, "gen/f1008.js").is_some() && file_opt(&p, "gen/f1009.js").is_none() && file_opt(&p, "gen/f0999.js").is_none(), "the newest deletes kept");
+        assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config"]);
+    }
+}
+
+#[test]
+#[ignore]
+fn e9_cost_of_a_picture() {
+    // serve's cost per picture (building it and its line, on serve's
+    // engine thread) at 3,500 and 40,000 touched files made in a folder
+    // made while watched, best of 5:
+    // cargo test --release --lib -- --ignored e9_cost_of_a_picture --nocapture
+    for n in [3_500, 40_000] {
+        let (_d, mut s) = walked(&[".gitignore", "src/a.rs"], "/node_modules/\n");
+        let npm = family(&mut s, "npm");
+        s.at(T0, npm.clone(), What::Create { path: "/w/p/node_modules".into(), node: Node::Folder });
+        for i in 0..n {
+            s.at(T0 + 1_000 + i as i64 / 5, npm.clone(), What::Create { path: format!("/w/p/{}", npm_file(i)), node: Node::File });
+        }
+        let now = (T0 + 9_500) * NS_PER_MS;
+        s.e.tick(now);
+        let (mut best, mut bytes, mut built) = (f64::MAX, 0, f64::MAX);
+        for _ in 0..5 {
+            let t = std::time::Instant::now();
+            let p = s.e.picture(0, now, &[]).unwrap();
+            let b = t.elapsed().as_secs_f64() * 1000.0;
+            let line = crate::serve::picture_line(&p);
+            best = best.min(t.elapsed().as_secs_f64() * 1000.0);
+            built = built.min(b);
+            bytes = line.len();
+        }
+        eprintln!("{n} touched files: {bytes} bytes, {best:.2} ms a picture ({built:.2} ms to build it)");
+    }
+}
+
+#[test]
+fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
+    // The review of E8, its finding 2: a folded folder's entry summed its
+    // touched files' did, last, score and who, which come as entries of
+    // their own since E8, so the mod counted them twice (the scene's
+    // target read 3,103 for 1,675 files). Now it carries its count, more,
+    // why and dots, and only its own listing (readdir) as a touch.
+    let mut s = listed(&[".git/HEAD", ".git/objects/ab/cd", "src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/.git/HEAD", false);
+    s.open(11, &cat, "/w/p/.git/objects/ab/cd", true);
+    let p = s.pic(20);
+    let git = file(&p, ".git");
+    assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), &git["why"]), (Some(true), Some(2), &serde_json::json!(["git"])), "{git}");
+    assert_eq!((git.get("did"), git.get("last"), git.get("score"), git.get("who")), (None, None, None, None), "a fold not listed itself has no touch: {git}");
+    assert!(git["cells"].as_array().unwrap().iter().any(|c| c.as_f64().unwrap() > 0.0), "its dots lit where its files were touched");
+    assert_eq!((file(&p, ".git/HEAD")["did"].as_str(), file(&p, ".git/objects/ab/cd")["did"].as_str()), (Some("read"), Some("write")));
+    // Listed itself (readdir on): its own listing, nothing of its files'.
+    s.e.settings.kinds.push("readdir".into());
+    s.at(30, cat.clone(), What::Readdir { path: "/w/p/.git".into() });
+    let p = s.pic(40);
+    let git = file(&p, ".git");
+    assert_eq!((git["did"].as_str(), git["last"].as_i64()), (Some("read"), Some(30)), "{git}");
+    assert_eq!(git["who"].as_array().unwrap().len(), 1);
+    assert_eq!((&git["who"][0][1], &git["who"][0][2], &git["who"][0][3]), (&Value::from("read"), &Value::from(1), &Value::from(30)), "its own listing once");
+    assert_eq!(file(&p, ".git/objects/ab/cd")["did"], "write", "its files still their own");
+    // Past the window (E9b: 35 minutes) its files' touches aren't sent, nor
+    // its own listing (E9b: it ages as any touch, the review of E9, its
+    // finding 10); its own entry, not a touched entry, is sent with its
+    // count and counted in nothing.
+    let p = s.pic(36 * 60_000);
+    assert_eq!((p["files_left"].as_u64(), file(&p, ".git")["did"].as_str(), file(&p, ".git")["count"].as_u64()), (Some(0), None, Some(2)), "{}", p["files"]);
+    assert!(file_opt(&p, ".git/HEAD").is_none() && file_opt(&p, ".git/objects/ab/cd").is_none());
+}
+
+#[test]
+fn e9_a_touched_sensitive_file_inside_a_fold_is_its_own_sensitive_entry() {
+    // The review of E8, its finding 10: a sensitive file touched inside a
+    // folded folder (deeper than three, or `.git`) carries `sensitive` on
+    // its own entry and its alert names its exact path; the fold itself
+    // has neither. Past the budget and past 30 minutes it's still sent.
+    let mut s = listed(&[".git/HEAD", "deps/a/b/c/d/.env", "src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/deps/a/b/c/d/.env", false);
+    s.at(11, cat.clone(), What::Create { path: "/w/p/.git/.env.local".into(), node: Node::File });
+    let p = s.pic(20);
+    for (f, did) in [("deps/a/b/c/d/.env", "read"), (".git/.env.local", "new")] {
+        let e = file(&p, f);
+        assert_eq!((e["sensitive"].as_bool(), e["did"].as_str()), (Some(true), Some(did)), "{e}");
+    }
+    let fold = file(&p, "deps/a/b/c");
+    assert_eq!((fold["folded"].as_bool(), fold.get("sensitive"), fold.get("did"), &fold["why"]), (Some(true), None, None, &serde_json::json!(["deep"])), "{fold}");
+    assert_eq!(file(&p, ".git").get("sensitive"), None);
+    let alerts: Vec<&str> = p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(alerts, ["deps/a/b/c/d/.env", ".git/.env.local"]);
+    // 5,000 newer touches in .git, 40 minutes later: both still sent.
+    for i in 0..5_000 {
+        s.at(2_400_000 + i / 10, cat.clone(), What::Create { path: format!("/w/p/.git/objects/{:02x}/{i:05}", i % 256), node: Node::File });
+    }
+    let p = s.pic(2_401_000);
+    assert_eq!(p["files_left"].as_u64(), Some(1_002), "5,000 made, 3,998 sent beside the two sensitive ones");
+    for f in ["deps/a/b/c/d/.env", ".git/.env.local"] {
+        assert_eq!(file(&p, f)["sensitive"], true, "{f}");
+    }
+}
+
+#[test]
+fn e9_a_folder_made_while_watched_holds_its_files_exact_and_the_picture_small() {
+    // The review of E8, its finding 10 (IN_CAP and a folder made while
+    // watched): out/ made while watched is a loaded folder that folds once
+    // past 40 files, so IN_CAP never lets its files go from the record
+    // (the review's later item: such folders turned into stubs past a
+    // size). Each touched file there is its own entry, exact, and a
+    // picture sends the newest 4,000 of the 25,000, its bytes bounded.
+    let mut s = listed(&["src/a.rs"]);
+    let gen = family(&mut s, "gen");
+    s.at(T0, gen.clone(), What::Create { path: "/w/p/out".into(), node: Node::Folder });
+    let n = 25_000;
+    for i in 0..n {
+        s.at(T0 + 1 + i as i64 / 10, gen.clone(), What::Create { path: format!("/w/p/out/obj-{i:05}.o"), node: Node::File });
+    }
+    let line = line_of(&s, T0 + 3_000);
+    assert!(line.len() < 1_100_000, "a picture of {} bytes", line.len());
+    let p: Value = serde_json::from_str(&line).unwrap();
+    let out = file(&p, "out");
+    assert_eq!((out["folded"].as_bool(), out["count"].as_u64(), &out["why"], out.get("did")), (Some(true), Some(n as u64), &serde_json::json!(["big"]), None), "{out}");
+    let under: Vec<&str> = paths_of(&p, "files").into_iter().filter(|f| f.starts_with("out/")).collect();
+    assert_eq!((under.len(), p["files_left"].as_u64()), (crate::picture::TOUCHED, Some((n - crate::picture::TOUCHED) as u64)));
+    assert_eq!((under.first().copied(), under.last().copied()), (Some("out/obj-21000.o"), Some("out/obj-24999.o")), "the newest, in path order");
+    assert!(under.iter().all(|f| file(&p, f)["did"] == "new"));
+    assert!(s.e.held().spaces.nodes > n, "the record keeps them all (IN_CAP: folders the listing folded)");
+}
+
+#[test]
+fn e9_a_sensitive_file_is_sent_even_once_its_alert_is_gone() {
+    // A space keeps its newest 200 alerts (ALERTS_CAP): a sensitive file
+    // whose alert was let go is still sent always, past 30 minutes too.
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    for i in 0..=crate::space::ALERTS_CAP {
+        s.open(10 + i as i64, &cat, &format!("/Users/o/.ssh/k{i:03}"), false);
+    }
+    upkeep(&mut s, 1_000);
+    let p = s.pic(1_000);
+    assert_eq!(p["alerts"].as_array().unwrap().len(), crate::space::ALERTS_CAP);
+    assert!(p["alerts"].as_array().unwrap().iter().all(|a| a["path"] != "~/.ssh/k000"), "k000's alert let go");
+    let p = s.pic(40 * 60_000);
+    assert_eq!((outside_box(&p, "~/.ssh/k000").map(|o| o["sensitive"].clone()), p["outside_left"].as_u64()), (Some(Value::Bool(true)), Some(0)));
+}
+// ---------------------------------------------------------------- E9b (the review of E9)
+
+#[test]
+fn e9b_files_left_and_outside_left_count_only_what_the_cap_cut() {
+    // The review of E9, its finding 1: the two counts also held every
+    // touch past 30 minutes, which no History shows any more, so the mod's
+    // badge ("comet-core sends the newest N touched files; M older ones
+    // aren't shown") stayed on from half an hour after a space's first
+    // touches though nothing was cut. Now a touch past the window is left
+    // out without being counted: the counts are exactly what the cap cut.
+    let mut s = listed(&["src/a.rs"]);
+    let gen = family(&mut s, "gen");
+    // 1,000 files made and 300 outside files read 40 minutes before.
+    for i in 0..1_000 {
+        s.at(T0 + i / 10, gen.clone(), What::Create { path: format!("/w/p/old/f{i:04}.o"), node: Node::File });
+    }
+    for i in 0..300 {
+        s.open(T0 + 200 + i, &gen, &format!("/Users/o/data/old/{i:03}"), false);
+    }
+    // Now 500 outside files read, then 5,000 files made.
+    let now = T0 + 40 * 60_000;
+    for i in 0..500 {
+        s.open(now + i, &gen, &format!("/Users/o/data/new/{i:03}"), false);
+    }
+    for i in 0..5_000 {
+        s.at(now + 1_000 + i / 10, gen.clone(), What::Create { path: format!("/w/p/new/f{i:04}.o"), node: Node::File });
+    }
+    let p: Value = serde_json::from_str(&line_of(&s, now + 2_000)).unwrap();
+    // 5,500 touched in the window, 4,000 sent: the 500 reads and the 1,000
+    // oldest files made are cut and counted; the 1,300 older ones aren't.
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(1_000), Some(500)));
+    let sent = touched_paths(&p, "files");
+    assert_eq!(sent.len(), crate::picture::TOUCHED);
+    assert!(sent.iter().all(|f| f.starts_with("new/")), "nothing of the old ones");
+    assert!(file_opt(&p, "new/f1000.o").is_some() && file_opt(&p, "new/f0999.o").is_none(), "the newest kept");
+    assert!(touched_paths(&p, "outside").is_empty());
+    // An hour later with nothing new: no touch is in the window, none is
+    // cut, so none is counted.
+    let p: Value = serde_json::from_str(&line_of(&s, now + 60 * 60_000)).unwrap();
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
+    assert!(touched_paths(&p, "files").is_empty() && touched_paths(&p, "outside").is_empty());
+}
+
+#[test]
+fn e9b_a_burst_from_one_program_keeps_every_other_circles_newest_file() {
+    // The review of E9, its finding 2, its example: an agent writes
+    // src/main.rs, then `npm install` makes 40,000 files from 2 s to 10 s
+    // later. The budget ranked each file by its last touch alone, so from
+    // npm's 4,000th file main.rs was listed untouched (its row ending
+    // early), the agent's trail skipped it (its `at` gone) and History
+    // never took it. Now each circle's newest touched entry is sent
+    // whatever the cap, inside the space and outside, as sensitive and
+    // alerted ones are: only the newest, the others ranked as any.
+    let (_d, mut s) = walked(&[".gitignore", "src/main.rs", "src/lib.rs"], "/node_modules/\n");
+    let agent = family(&mut s, "agent");
+    let (shell, c) = (proc(10, 1, "/bin/zsh"), proc(12, 10, "/bin/zsh"));
+    s.fork(4, &shell, &c);
+    s.exec(5, &c, "/usr/bin/cat", &["cat"]);
+    let cat = proc(12, 10, "/usr/bin/cat");
+    let npm = owners(&mut s, "npm");
+    s.open(T0, &agent, "/w/p/src/lib.rs", false);
+    s.open(T0 + 10, &agent, "/w/p/src/main.rs", true);
+    s.open(T0 + 1_000, &cat, "/Users/o/notes.txt", false);
+    s.at(T0 + 2_000, npm.clone(), What::Create { path: "/w/p/node_modules".into(), node: Node::Folder });
+    let n = 40_000;
+    let make = |s: &mut S, from: usize, to: usize| {
+        for i in from..to {
+            s.at(T0 + 2_000 + i as i64 / 5, npm.clone(), What::Create { path: format!("/w/p/{}", npm_file(i)), node: Node::File });
+        }
+    };
+    let check = |p: &Value, at: &str| {
+        let main = file(p, "src/main.rs");
+        assert_eq!((main["did"].as_str(), main["who"].as_array().map(Vec::len)), (Some("write"), Some(1)), "{at}: {main}");
+        let a = circle(p, "agent");
+        assert_eq!(a["at"], "src/main.rs", "{at}");
+        assert_eq!(a["trail"].as_array().unwrap().last().unwrap()[0], "src/main.rs", "{at}");
+        assert!(a["files"].as_array().unwrap().iter().any(|f| f[0] == "src/main.rs"), "{at}");
+        assert_eq!(outside_box(p, "~/notes.txt").map(|o| o["did"].clone()), Some(Value::from("read")), "{at}");
+        assert_eq!(circle(p, "cat")["at"], "~/notes.txt", "{at}");
+        // Only the newest: lib.rs, read before main.rs, is ranked as any.
+        assert_eq!(file(p, "src/lib.rs").get("did"), None, "{at}");
+    };
+    // 2 s into the install, 10,005 files made: 4,000 sent, of them main.rs,
+    // notes.txt and npm's newest whatever the cap, 3,997 more of npm's.
+    make(&mut s, 0, 10_005);
+    let p: Value = serde_json::from_str(&line_of(&s, T0 + 4_000)).unwrap();
+    check(&p, "2 s in");
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(6_008), Some(0)));
+    assert_eq!(touched_paths(&p, "files").len() + touched_paths(&p, "outside").len(), crate::picture::TOUCHED);
+    // The install's end and 50 s after it (past the row life: History's).
+    make(&mut s, 10_005, n);
+    for (ms, at) in [(T0 + 10_000, "the end"), (T0 + 60_000, "50 s on")] {
+        let p: Value = serde_json::from_str(&line_of(&s, ms)).unwrap();
+        check(&p, at);
+        assert_eq!(circle(&p, "npm")["at"], npm_file(n - 1), "{at}");
+    }
+}
+
+#[test]
+fn e9b_the_window_is_the_longest_row_life_and_history_from_the_touch() {
+    // The review of E9, its finding 7: a picture kept 30 minutes of touches
+    // (the longest History), but a row lives its Row life (up to 5 min)
+    // after its last touch before History takes it, so with Row life 5 min
+    // and History 30 min a file touched 32 minutes ago still belongs in
+    // History, and a monitor opened then (or a second view) never got it,
+    // nor its ended program. Now 35 minutes from the touch: exactly 35
+    // still sent, past it left out (and not counted).
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(T0, &cat, "/w/p/src/a.rs", false);
+    s.open(T0 + 1, &cat, "/Users/o/notes.txt", false);
+    s.exit(T0 + 2, &cat);
+    let min = 60_000;
+    let window = crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS;
+    assert_eq!(window, 35 * min);
+    for (at, a_sent, notes_sent) in [(T0 + 32 * min, true, true), (T0 + window, true, true), (T0 + 1 + window, false, true), (T0 + 2 + window, false, false)] {
+        let p = s.pic(at);
+        let when = format!("{} ms after", at - T0);
+        assert_eq!(file(&p, "src/a.rs")["did"].as_str().is_some(), a_sent, "{when}");
+        assert_eq!(outside_box(&p, "~/notes.txt").is_some(), notes_sent, "{when}");
+        // The ended program is listed while anything of it is sent.
+        assert_eq!(circles_named(&p, "cat").len(), (a_sent || notes_sent) as usize, "{when}");
+        assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)), "{when}");
+    }
+}
+
+#[test]
+fn e9b_a_folds_own_listing_ages_like_any_touch() {
+    // The review of E9, its finding 10: a folded folder's own entry kept
+    // its own listing (readdir) whatever its age: `git status` listing
+    // .git at 09:00 still sent .git with did, last and who at 17:00, so
+    // git's circle stayed in procs (and the mod counted .git in a gray +N)
+    // while every file git read there had been left out for hours. Now past
+    // the window its own did, last, score and who go as any touch's do (its
+    // count, more, why and dots stay), and its circle leaves procs once
+    // nothing else of it is sent.
+    let mut s = listed(&[".git/HEAD", ".git/index", "src/a.rs"]);
+    s.e.settings.kinds.push("readdir".into());
+    let git = family(&mut s, "git");
+    s.at(T0, git.clone(), What::Readdir { path: "/w/p/.git".into() });
+    s.open(T0 + 1, &git, "/w/p/.git/HEAD", false);
+    s.open(T0 + 2, &git, "/w/p/.git/index", false);
+    s.exit(T0 + 3, &git);
+    let window = crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS;
+    let own = |p: &Value| {
+        let f = file(p, ".git");
+        assert_eq!((f["folded"].as_bool(), f["count"].as_u64(), &f["why"], f["cells"].as_array().map(Vec::len)), (Some(true), Some(2), &serde_json::json!(["git"]), Some(2)), "kept: {f}");
+        (f["did"].as_str().map(str::to_string), f["last"].as_i64(), f.get("score").is_some(), f.get("who").is_some())
+    };
+    // Exactly the window after the listing: its own listing, git listed.
+    let p = s.pic(T0 + window);
+    assert_eq!(own(&p), (Some("read".to_string()), Some(T0), true, true));
+    assert_eq!(circles_named(&p, "git").len(), 1);
+    // 1 ms past it: the listing goes; git's reads there (1 and 2 ms
+    // younger) are still sent, and name git.
+    let p = s.pic(T0 + 1 + window);
+    assert_eq!(own(&p), (None, None, false, false));
+    assert_eq!((file(&p, ".git/HEAD")["did"].as_str(), file(&p, ".git/index")["did"].as_str()), (Some("read"), Some("read")));
+    assert_eq!(circles_named(&p, "git").len(), 1);
+    // Nothing of git's names the box for that listing any more.
+    let g = circle(&p, "git");
+    let named: Vec<&str> = g["trail"].as_array().unwrap().iter().chain(g["files"].as_array().unwrap()).map(|x| x[0].as_str().unwrap()).collect();
+    assert!(!named.contains(&".git") && named.contains(&".git/index"), "{named:?}");
+    // Past them too: nothing of git's is sent, so its circle isn't listed.
+    let p = s.pic(T0 + 3 + window);
+    assert_eq!(own(&p), (None, None, false, false));
+    assert!(file_opt(&p, ".git/HEAD").is_none() && file_opt(&p, ".git/index").is_none());
+    assert!(circles_named(&p, "git").is_empty(), "{}", p["procs"]);
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
+}
+
+#[test]
+fn e9b_at_one_time_the_spaces_entries_go_first_then_the_engines_order() {
+    // The review of E9, its finding 11: at one time the budget put outside
+    // entries before the space's, the higher index first, where E9's notes
+    // (and R2F-c's fake engine) say the space's first, then the engine's
+    // order. Now so: 3,000 files of the space made and 2,000 outside files
+    // read at one moment, the cap takes the space's 3,000 and the first
+    // 1,000 outside files read.
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    for i in 0..2_000 {
+        s.open(T0, &cat, &format!("/Users/o/data/{i:04}"), false);
+    }
+    for i in 0..3_000 {
+        s.at(T0, cat.clone(), What::Create { path: format!("/w/p/gen/f{i:04}"), node: Node::File });
+    }
+    let p: Value = serde_json::from_str(&line_of(&s, T0 + 1_000)).unwrap();
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(1_000)));
+    assert_eq!(touched_paths(&p, "files").len(), 3_000);
+    let out = paths_of(&p, "outside");
+    assert_eq!((out.len(), out.first().copied(), out.last().copied()), (1_000, Some("~/data/0000"), Some("~/data/0999")));
+}
+
+#[test]
+fn e9b_a_crossed_out_folder_the_cap_leaves_out_isnt_sent() {
+    // The review of E9, its finding 11: a crossed-out folder of a folder
+    // shown open that the cap left out was still sent (crossed out, its
+    // touch dropped) and counted as left out too. Now it isn't sent, as a
+    // crossed-out file isn't, nor what it held; what under it the picture
+    // keeps whatever the cap (its sensitive .env, an alert's) comes at its
+    // exact path.
+    let mut s = listed(&["src/a.rs", "src/old/f0.rs", "src/old/f1.rs", "src/old/.env"]);
+    s.e.settings.kinds.push("readdir".into());
+    let rm = family(&mut s, "rm");
+    for i in 0..5_000 {
+        s.at(T0 - 50_000 + i / 10, rm.clone(), What::Create { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File });
+    }
+    s.at(T0, rm.clone(), What::Readdir { path: "/w/p/src/old".into() });
+    for (k, f) in ["f0.rs", ".env", "f1.rs"].iter().enumerate() {
+        s.at(T0 + 1 + k as i64, rm.clone(), What::Unlink { path: format!("/w/p/src/old/{f}"), node: Node::File });
+    }
+    s.at(T0 + 4, rm.clone(), What::Unlink { path: "/w/p/src/old".into(), node: Node::Folder });
+    // 5,000 newer deletes: src/old and its files are past the cap.
+    for i in 0..5_000 {
+        s.at(T0 + 1_000 + i / 10, rm.clone(), What::Unlink { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File });
+    }
+    let p: Value = serde_json::from_str(&line_of(&s, T0 + 2_000)).unwrap();
+    assert!(file_opt(&p, "src/old").is_none(), "{}", p["files"]);
+    assert!(file_opt(&p, "src/old/f0.rs").is_none() && file_opt(&p, "src/old/f1.rs").is_none());
+    let env = file(&p, "src/old/.env");
+    assert_eq!((env["sensitive"].as_bool(), env["gone"].as_i64(), env["did"].as_str()), (Some(true), Some(T0 + 2), Some("write")), "{env}");
+    assert!(file(&p, "src").get("gone").is_none() && file_opt(&p, "src/a.rs").is_some());
+    // Counted once each: src/old, f0, f1 and 1,001 deletes of gen's (4,000
+    // sent: .env, rm's newest and 3,998 more deletes).
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(1_004), Some(0)));
+    assert_eq!(touched_paths(&p, "files").len(), crate::picture::TOUCHED);
+    let c = circle(&p, "rm");
+    assert!(c["trail"].as_array().unwrap().iter().chain(c["files"].as_array().unwrap()).all(|x| !x[0].as_str().unwrap().starts_with("src/old") || x[0] == "src/old/.env"), "{c}");
 }
