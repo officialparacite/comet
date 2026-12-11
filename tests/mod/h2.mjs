@@ -463,4 +463,24 @@ if (on(12)) {
   pass("(H2) with nothing running the live half's room is kept (the line never moves), files' too; rows dying between pictures move their files below the line; history paths in their colour, dimmed; a new picture keeps a history row pointed at (its moment out); a live comet row's hint words once its moment is out; with the whole space laid out gray, a gray row's file only below the line");
 }
 
+// ---- 13. the history halves hold still under the pointer (new entries wait), and take their order once it leaves ------
+if (on(13)) {
+  const w = await histWorld(), m = w.monitor();
+  const before = m.D.hist.map(h => h.id), fbefore = m.F.hist.map(h => h.path);
+  await w.moveTo(["insp-hist", `insp-hist:${GIT}`]);
+  await w.frame(mod.point.POINT_DWELL_MS + 20);
+  w.core.push({ ...sceneAt(2), comet: 1, kind: "picture" });
+  await w.frame(100);
+  await w.frame();
+  const now = HM.History.prototype.procs.call(m.histView(), [m.space.id]).map(h => h.id);
+  assert(m.pic.seq === sceneAt(2).seq && now.length > before.length, `a newer picture: more ended below the line (${before.length} -> ${now.length})`);
+  assert.deepEqual(m.D.hist.map(h => h.id), before, "under the pointer the history half keeps its rows and order: new ones wait");
+  await w.moveTo([]);
+  await w.frame(50);
+  assert.deepEqual(m.D.hist.map(h => h.id), now, "let go: it takes its order now");
+  void fbefore;
+  noErrors(w);
+  pass("(H2) while the pointer is on a history half its rows hold still (new entries wait, none moves under the pointer), and it takes its order now once the pointer leaves");
+}
+
 console.log(`\n${passed} sections passed`);

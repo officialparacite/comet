@@ -418,5 +418,17 @@
   "main.js",
   "if (M?.live && this.histOn() && it.kind === \"circle\" && String(it.pid) === M.id) h.text = procWords(M, now, this.histLife(), shown);",
   ""
+ ],
+ [
+  "H2-70 the history half doesn't hold",
+  "main.js",
+  "    D.hist = this.histHeld(\"procs\", this.histProcs());",
+  "    D.hist = this.histProcs();"
+ ],
+ [
+  "H2-71 a held history half never let go",
+  "main.js",
+  "    H[which] = null;\n    if (this.pic) this.refresh({ insp: true }, cx);",
+  "    if (this.pic) this.refresh({ insp: true }, cx);"
  ]
 ]

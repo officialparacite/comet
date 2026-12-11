@@ -1566,6 +1566,8 @@ export class Monitor {
     if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }
     // ((PT) Pointing: a part held at once, what's pointed at a rest later: pointHover.)
     this.pointHover(it, el, on, cx);
+    // ((H2) A history half under the pointer holds still (its order kept, new entries waiting), let go as it leaves.)
+    if (el === "insp-hist" || el === "files-hist") this.histHold(el, on, cx);
     // ((LF) The pointer holding the tree or the files Inspector, or letting go: their rows drawn again. (M3) After
     // pointHover: the holds it reads are the pointing part's.)
     this.lifeHover(cx);
@@ -2275,6 +2277,16 @@ export class Monitor {
     if (space == null || !pic || space === this.space?.id) return;
     this.histView().take(space, pic, Number.isFinite(Number(pic.at)) ? Number(pic.at) : this.now(), this.histOpts(pic, null));
   }
+  // (The holds of the history halves: while the pointer is on one, its rows keep their order (point.js listHold): new
+  // ones wait, one gone keeps its last words; let go, the half takes its order now.)
+  histHold(el, on, cx) {
+    const H = this.histHolds ??= { procs: null, files: null }, which = el === "insp-hist" ? "procs" : "files";
+    if (on && this.histOn()) { if (!H[which]) H[which] = listHold(which === "procs" ? this.D?.hist ?? [] : this.F?.hist ?? [], which === "procs" ? h => h.id : h => h.path); return; }
+    if (on || !H[which]) return;
+    H[which] = null;
+    if (this.pic) this.refresh({ insp: true }, cx);
+  }
+  histHeld(which, rows) { const H = this.histHolds?.[which]; return H ? holdList(rows, H, which === "procs" ? h => h.id : h => h.path) : rows; }
   // The history rows of the spaces shown, newest first.
   histProcs() { return this.histOn() ? this.histView().procs(this.histSpaces()) : []; }
   histFiles() { return this.histOn() ? this.histView().files(this.histSpaces()) : []; }
@@ -2293,7 +2305,7 @@ export class Monitor {
     // (Its head: the live count, as the files Inspector's.)
     D.title = num(live.length);
     D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
-    D.hist = this.histProcs();
+    D.hist = this.histHeld("procs", this.histProcs());
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
     this.histScroll.procs = halfAnchor(D.hist, D.hlist.top, this.space?.id ?? null, h => h.id);
     return D;
@@ -3114,7 +3126,7 @@ export class Monitor {
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);
     if (!half) return { rows, list: W, half: null };
-    const hist = this.histFiles(), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    const hist = this.histHeld("files", this.histFiles()), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist };
   }
