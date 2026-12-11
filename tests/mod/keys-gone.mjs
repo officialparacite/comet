@@ -269,7 +269,9 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   await w.frame(600);
   // The hint line with the pointer on nothing: the mouse ways, no key.
   const idle = text(w.byId("comet-hint"));
-  assert(/click/.test(idle) && /drag/.test(idle) && /double-click/.test(idle), `the mouse ways: ${idle}`);
+  // ((R2F-b) re-aimed: the tree map scrolls with the wheel and the trackpad only, no drag (the lead's answer in
+  // l2-report.md): its ways name the scroll instead; the boxes map still names its drag.)
+  assert(/click/.test(idle) && (MODE === "tree" ? /scroll \u2195/.test(idle) && !/drag/.test(idle) : /drag/.test(idle)) && /double-click/.test(idle), `the mouse ways: ${idle}`);
   for (const k of ["j k", "l h", "[ ]", "+ -", "esc", "\u23ce", "q back", "Q close", "W watch", "@ mark", "f search"]) assert(!idle.includes(k), `no key on it (${k}): ${idle}`);
   // Each button's words: the click, never a key after it.
   const right = () => w.tree().all.filter(n => n !== w.byId("hint-text") && w.ancestors(n).includes(w.byId("comet-hint"))).map(text).find(x => x.startsWith("click")) ?? "";

@@ -15,7 +15,7 @@ import { div, svg } from "gpui-kit";
 import { shared, setShared, settings as hostSettings } from "herdr";
 import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
   pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
-import { gridEl, edgesEl, DRAG_PX } from "./canvas.js";
+import { gridEl, edgesEl } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl } from "./treedraw.js";
@@ -32,7 +32,7 @@ export const SLIDE_SPRING = Object.freeze({ response: 250, damping: 1, epsilon: 
 export const OVERLAY_SEE = 0.16, OVERLAY_WASH = "#ffffff0f";
 // How long the pointer may be off a strip and its Inspector before it slides back (a move from one to the other).
 export const SLIDE_LET_MS = 160;
-// A wheel's line (a mouse wheel's notch, in px) and the drag that scrolls (as the canvas's).
+// A wheel's line (a mouse wheel's notch, in px).
 export const WHEEL_PX = 1;
 // The rows built around the view: this many views above and below it (rebuilt when the scroll leaves them).
 export const BUILT_VIEWS = 1;
@@ -93,7 +93,7 @@ export class List {
     this.hovering = { procs: false, files: false };
     this.hot = null;
     this.busyOpen = null; this.busyKept = false; this.pocketS = 0;
-    this.drag = null; this.pressAt = null; this.moved = false;
+    this.pressAt = null;
     this.built = null;
   }
   // Tree mode (the monitor's: its layout, or the Map choice before a picture): this screen; boxes mode: the canvas.
@@ -224,7 +224,7 @@ export class List {
     return this.built;
   }
 
-  // ---------------------------------------------------------------- the pointer (no keys: wheel, drag, hover, click)
+  // ---------------------------------------------------------------- the pointer (no keys: wheel, hover, click)
   local(e) { const wz = Number(hostSettings()?.zoom) || 1, p = e?.local_position; return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x / wz, y: p.y / wz } : null; }
   // The wheel scrolls the list up and down only (a sideways wheel does nothing); the owner's own scroll: follow waits.
   // (Over a slid-out Inspector the wheel is its own.)
@@ -249,31 +249,15 @@ export class List {
     this.rehit(cx);
     return true;
   }
-  // A press: a drag of the list once it moves DRAG_PX (up and down only); else a click.
+  // A press: where a click lands. ((R2F-b) No drag-to-scroll (the lead's answer in l2-report.md: one gesture, one
+  // meaning across the owner's panels; a drag on a row drags it out in RAM's Files and Rift): the list scrolls with the
+  // wheel and the trackpad only.)
   down(e, cx) {
     this.m.press?.(cx);
-    this.moved = false;
     const at = this.local(e);
     this.pressAt = at && !this.covered(at) ? at : null;
-    this.drag = this.pressAt ? { y: Number(e?.position?.y) || 0, s: this.scroll.s } : null;
-    if (this.drag) this.redraw(cx);
   }
-  dragMove(e, cx) {
-    const d = this.drag;
-    if (!d) return;
-    if (!e?.pressed_button) { this.dragEnd(cx); return; }
-    const wz = Number(hostSettings()?.zoom) || 1, dy = ((Number(e?.position?.y) || 0) - d.y) / wz;
-    if (!this.moved && Math.abs(dy) <= DRAG_PX) return;
-    this.moved = true;
-    this.places();
-    const was = this.scroll.s;
-    this.scroll.s = d.s;
-    if (this.scroll.by(dy, Date.now()) || this.scroll.s !== was) this.scrolled(cx);
-  }
-  dragEnd(cx) { if (!this.drag) return; this.drag = null; this.redraw(cx); }
   click(e, cx) {
-    if (this.drag) { this.drag = null; this.redraw(cx); }
-    if (this.moved) { this.moved = false; return; }
     const p = this.pressAt;
     if (!p) return;
     cx.stop_propagation();
@@ -318,7 +302,7 @@ export class List {
   // light), with the entry's own words on the hint line and its own pill; moving from entry to entry tells only the new
   // one.)
   rehit(cx) {
-    const p = this.ptr, ok = Boolean(p) && !this.moved && !this.covered(p), G = this.geo(), P = this.places();
+    const p = this.ptr, ok = Boolean(p) && !this.covered(p), G = this.geo(), P = this.places();
     const pi = ok ? pocketAt(p, G, P, this.pocketS) : null, key = ok && pi === null ? rowAt(p, G, P, this.pinned()) : null;
     const r = key == null ? null : this.m.L?.row?.get(key) ?? null, E = pi != null && pi >= 0 ? this.pocketList()[pi] ?? null : null;
     const hot = r ?? (E ? this.entryHot(E, pi) : null), was = this.hot, hk = hot ? hot.hk ?? hot.key : null;
@@ -449,7 +433,6 @@ export class List {
       .on_mouse_move((e, cx) => this.move(e, cx))
       .on_hover((on, cx) => { if (!on) this.left(cx); })
       .on_scroll_wheel((e, cx) => this.wheel(e, cx));
-    if (this.drag) el = el.on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
     if (W > 0 && H > 0) el = el.children(edgesEl(W, H)).child(this.gridLayer(G, s));
     if (L?.mode === "tree" && part?.world) {
       const layer = div().id("list-rows").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(W).h(Math.max(P.height, G.tree.h) + G.tree.h)

@@ -102,9 +102,11 @@ export const EDIT = 'p=$1; case $p in "~"/*) p=$HOME/${p#"~/"};; "\\$TMPDIR"/*) 
 export const mouseWays = (form, map = "boxes", tier = null) => [...(map === "tree"
   // ((L2) Round 2b: the tree is a list scrolled up and down, nothing dragged or zoomed; below wide TIER's strips slide
   // their Inspectors out (the ways that fit the line come first: spec-checklist 59).)
+  // ((R2F-b) As the video's hint reads (real_view3.py): "scroll ↕ the list · hover a strip to slide its Inspector out" below
+  // wide, "scroll ↕ the list" where there are no strips; the wheel and the trackpad only, no drag (the lead's answer).)
   ? (tier && tier !== "wide"
-    ? [["scroll or drag", "up and down"], ["hover", "a strip: its Inspector out"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]]
-    : [["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["scroll or drag", "up and down"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]])
+    ? [["scroll \u2195", "the list"], ["hover", "a strip to slide its Inspector out"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]]
+    : [["scroll \u2195", "the list"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]])
   : [["click", "a box or a comet: the Inspector"], ["click", "a folder: in"], ["double-click", "a file: $EDITOR"],
     ["drag", "the map: move it"], [form === "pane" ? "\u2318 scroll" : "\u2318 scroll or pinch", "zoom"]]),
   ...(form === "pane" ? [["click", "the terminal: back to it"]] : [])];

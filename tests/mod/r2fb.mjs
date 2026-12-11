@@ -205,4 +205,40 @@ if (on()) {
   pass(`a resize glides: columns, strips, rows (left edge, width, their frame and right-end parts), \`/\`, the meters and the bottom controls on native springs set before any resize; the painted pillars, beams' ends, \`/\`'s input and the cables stepped on the same spring frame by frame (${series.map(x => Math.round(x)).join(", ")} toward ${Math.round(G1.pillar.x)}), heads riding their tips, no frames once landed`);
 }
 
+// ---- 3. no drag-to-scroll (the lead's answer in l2-report.md): the list scrolls with the wheel and the trackpad only; a
+// ---- press and drag on it moves nothing; the hint as the video's ("scroll ↕ the list · hover a strip to slide its
+// ---- Inspector out" below wide, "scroll ↕ the list" where there are no strips) ------------------------------------------
+if (on()) {
+  const { has } = await import("./harness.mjs");
+  const w = await treeWorld({ size: [1440, 620], whole: true }), m = w.monitor();
+  m.flowFollow = () => {};
+  await settle(w);
+  m.list.scroll.s = 0; m.list.scroll.waits = false;
+  await w.frame();
+  const G = m.geo, P = m.list.places(), c = w.byId("map-scroll");
+  assert(P.height > G.tree.h + 100, `(a list taller than its viewport: ${Math.round(P.height)} in ${Math.round(G.tree.h)})`);
+  const at = { x: G.tree.x + 60, y: G.tree.y + 120 }, ev = (p, more = {}) => ({ position: { x: 100 + p.x, y: 100 + p.y }, local_position: { ...p }, modifiers: {}, ...more });
+  w.fire(c, "on_mouse_down:left", ev(at, { button: "left", click_count: 1 }));
+  await w.frame();
+  assert(!has(w.byId("map-scroll"), "on_window_mouse_move"), "a press on the list follows no drag (no window move handler)");
+  for (const dy of [-40, -120, -260]) { const q = { x: at.x, y: at.y + dy }; for (const n of w.tree().all) if (n.handlers.on_window_mouse_move) w.fire(n, "on_window_mouse_move", ev(q, { pressed_button: "left" })); await w.frame(16); }
+  near(m.list.scroll.s, 0, "a press and drag up the list doesn't scroll it");
+  assert(!m.list.scroll.waits, "nor makes follow wait");
+  for (const n of w.tree().all) if (n.handlers["on_window_mouse_up:left"]) w.fire(n, "on_window_mouse_up:left", ev({ x: at.x, y: at.y - 260 }, { button: "left" }));
+  await w.frame();
+  near(m.list.scroll.s, 0, "still where it was once let go");
+  w.fire(c, "on_scroll_wheel", ev(at, { delta: { x: 0, y: -90 } }));
+  await w.frame();
+  near(m.list.scroll.s, 90, "the wheel (a trackpad's swipe alike) still scrolls it");
+  // The hint line with the pointer on nothing: the video's words first.
+  m.hovers = []; m.showHint(true); await w.frame();
+  const idle = () => text(w.byId("comet-hint"));
+  assert(idle().startsWith("scroll \u2195the listhovera strip to slide its Inspector out") && !/drag/.test(idle()), `below wide: "scroll ↕ the list · hover a strip to slide its Inspector out" (${idle()})`);
+  await w.resize(2000, 900); m.hovers = []; m.showHint(true); await w.frame();
+  assert.equal(m.geo.tier, "wide", "(2,000 px: wide)");
+  assert(idle().startsWith("scroll \u2195the list") && !idle().includes("a strip") && !/drag/.test(idle()), `wide, no strips: "scroll ↕ the list" (${idle()})`);
+  noErrors(w);
+  pass(`no drag-to-scroll: a press and drag on the list moves nothing (no window handler, the scroll and follow kept); the wheel still scrolls; the hint reads as the video's ("scroll ↕ the list · hover a strip to slide its Inspector out" below wide, "scroll ↕ the list" at wide)`);
+}
+
 console.log(`r2fb.mjs: ${passed} sections passed`);

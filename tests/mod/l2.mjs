@@ -239,7 +239,8 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.ok(w.byId("list-rows") && !w.byId("map-world"), "the list drawn, not the free map's layer");
   // (The hint line's ways with the pointer on nothing: the list's gestures, no drag or zoom of the free map.)
   const idle = () => text(w.byId("comet-hint"));
-  assert.ok(idle().includes("scroll or dragup and down") && idle().includes("hovera row: its full name") && !idle().includes("move it") && !idle().includes("zoom") && !idle().includes("a strip"), `wide: the list's ways on the hint line (${idle()})`);
+  // ((R2F-b) re-aimed: the video's words, no drag (r2fb.mjs 3).)
+  assert.ok(idle().startsWith("scroll \u2195the list") && idle().includes("hovera row: its full name") && !idle().includes("drag") && !idle().includes("move it") && !idle().includes("zoom") && !idle().includes("a strip"), `wide: the list's ways on the hint line (${idle()})`);
   assert.ok(!w.byId("zoom-fit") && !w.byId("zoom-in"), "no zoom control in tree mode");
   assert.ok(!has(w.byId("map-scroll"), "on_pinch"), "no pinch zoom");
   const insp = w.byId("comet-insp"), files = w.byId("comet-files");
@@ -257,7 +258,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   noErrors(w);
   G = m.geo;
   assert.equal(G.tier, "medium", "1,440 px: medium");
-  assert.ok(idle().includes("scroll or dragup and down") && idle().includes("hovera strip: its Inspector out") && !idle().includes("move it"), `medium: the list's scroll and the strip's way first (${idle()})`);
+  assert.ok(idle().startsWith("scroll \u2195the listhovera strip to slide its Inspector out") && !idle().includes("drag") && !idle().includes("move it"), `medium: the list's scroll and the strip's way first (${idle()})`);
   const strip = w.byId("list-strip:files");
   assert.ok(strip, "the files strip drawn");
   assert.ok(m.F?.rows?.length > 0 && text(strip).includes(SC.compact(m.F.rows.length)), `its count compact (${text(strip)})`);
