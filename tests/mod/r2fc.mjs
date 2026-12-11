@@ -75,4 +75,58 @@ if (on()) {
   pass("an engine's folded folder weighs 1: the scene's gray target +1675 (not 3,103), a busy fold of 45 files 45 (46 listed itself), the index and the whole path alike; the files Inspector lists an engine fold only when the folder itself was listed (readdir), never a deleted one; fakecore sends folds as E9 does");
 }
 
+// ---- 2. the picture's budget (E9's files_left, outside_left): fakecore sends as E9 does; a small gray +N badge beside the
+// ---- files Inspector's count (the strip's below wide), its words in the hint bar; none when nothing was left out -------
+if (on()) {
+  // (40,000 files made in node_modules (folded: made while watched), 20 to 10 s before the picture; 100 outside, older; an
+  // own file touched 31 minutes ago; a sensitive one 40 minutes ago; one crossed out.)
+  const at = AT, nm = { path: "node_modules", folder: true, folded: true, why: ["ignored"], count: 40000, cells: [1, 1] };
+  const made = Array.from({ length: 40000 }, (_, i) => touch(`node_modules/p${Math.floor(i / 100)}/f${i % 100}.js`, at - 20_000 + Math.floor(i / 4), "new", "p2"));
+  const files = [{ path: "src", folder: true }, touch("src/a.rs", at - 31 * 60_000), { ...touch("src/gone.rs", at - 3000, "write"), gone: at - 2000 },
+    { ...touch(".env", at - 40 * 60_000), sensitive: true }, nm, ...made];
+  const outside = Array.from({ length: 100 }, (_, i) => touch(`~/.npm/_cacache/c${i}`, at - 25_000 + i, "write", "p2"));
+  const big = pic(files, outside, { procs: [{ ...procs[0], trail: [["src/a.rs", at - 31 * 60_000], [".env", at - 40 * 60_000]] }, { ...procs[1], trail: [["~/.npm/_cacache/c0", at - 25_000], ["node_modules/p399/f99.js", at - 10_001]] }] });
+  const e9 = e9Picture(JSON.parse(JSON.stringify(big)));
+  const sentNm = e9.files.filter(e => under(e.path, "node_modules")).length, a = e9.files.find(e => e.path === "src/a.rs");
+  assert.equal(e9.files_left, 36003, `files_left: 36,002 of node_modules and src/a.rs (31 minutes old) (${e9.files_left})`);
+  assert.equal(e9.outside_left, 100, "outside_left: the 100 older outside files");
+  assert(sentNm === TOUCHED - 2 && e9.outside.length === 0, `the newest ${TOUCHED - 2} of node_modules sent, no outside file (${sentNm}, ${e9.outside.length})`);
+  assert(e9.files.find(e => e.path === ".env")?.did && e9.files.find(e => e.path === "src/gone.rs")?.gone, "the sensitive one sent whatever its age, the crossed-out one too");
+  assert(a && !("did" in a) && !("last" in a) && !("who" in a), "a file of an open folder left out: listed untouched (no did, last, who)");
+  assert(!e9.files.some(e => e.path === "node_modules/p0/f0.js"), "a file inside a fold left out: no entry");
+  assert.deepEqual(e9.procs[0].trail.map(s => s[0]), [".env"], "trails name only what's sent with its touch");
+  assert(e9.files.find(e => e.path === "node_modules")?.count === 40000, `(the fold's own entry stays, its count all: ${HISTORY_MS / 60000} min, ${TOUCHED})`);
+  // (The monitor: the files Inspector's count with "+36k" beside it, wide; its words in the hint bar.)
+  const w = await world({ pics: [big], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100] });
+  await w.frame(5);
+  const m = w.monitor();
+  assert(m.pic.files_left === 36003 && m.pic.outside_left === 100, `fakecore applies E9's budget (${m.pic.files_left}, ${m.pic.outside_left})`);
+  const badge = w.byId("files-left");
+  assert(badge && text(badge) === "+36k" && w.ancestors(badge).includes(w.byId("files-head")), `the head's badge "+36k" beside its count (${badge && text(badge)})`);
+  await w.hover("files-left");
+  const words = "comet-core sends the newest 4,000 touched files; 36,103 older ones aren't shown";
+  assert.equal(text(w.byId("hint-text")), words, "its words in the hint bar, the numbers as they are");
+  await w.hover("files-left", false);
+  noErrors(w);
+  // (Below wide the files Inspector is a strip: its count with the badge under it, the same words.)
+  const w2 = await world({ pics: [big], map: "tree", whole: false, pin: false, first: true, size: [1440, 900] });
+  await w2.frame(5);
+  const m2 = w2.monitor(), sb = w2.byId("list-left");
+  assert(m2.geo.tier !== "wide" && sb && text(sb) === "+36k" && w2.ancestors(sb).includes(w2.byId("list-strip:files")), `the strip's count with "+36k" under it (${m2.geo.tier}: ${sb && text(sb)})`);
+  await w2.hover("list-left");
+  assert.equal(text(w2.byId("hint-text")), words, "the strip's badge: the same words");
+  await w2.hover("list-left", false);
+  noErrors(w2);
+  // (Nothing left out: no badge, as with an engine before E9.)
+  const w3 = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100] });
+  await w3.frame(5);
+  assert(w3.monitor().pic.files_left === 0 && !w3.byId("files-left") && !w3.byId("list-left"), "nothing left out: no badge");
+  noErrors(w3);
+  // (Several spaces in one view: the numbers summed, as unseen and missed are: join.js.)
+  const J = await import(modFile("join"));
+  const j = J.joinPics({ ...pic([touch("a.rs", AT)]), files_left: 3, outside_left: 1 }, [{ id: "sp-b", name: "b", pic: { ...pic([], [], { space: space({ id: "sp-b", folder: `${HOME}/b` }) }), files_left: 2, outside_left: 5 } }]);
+  assert(j.files_left === 5 && j.outside_left === 6, `joinPics sums files_left and outside_left (${j.files_left}, ${j.outside_left})`);
+  pass("the picture's budget: fakecore sends as E9 does (sensitive and crossed-out always, the newest 4,000, none over 30 minutes old; files_left, outside_left); the files Inspector's count shows a gray \"+36k\" badge (the strip's below wide), its hint \"comet-core sends the newest 4,000 touched files; 36,103 older ones aren't shown\"; none when nothing was left out; several spaces summed");
+}
+
 console.log(`r2fc.mjs: ${passed} sections passed`);

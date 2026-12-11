@@ -22,6 +22,7 @@ import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
 // ((M5) Where a row's guide hangs (FT's GUIDE_IN, in from its left edge, at the text size): F2's ripples run on it.)
 import { GUIDE_IN } from "./tree.js";
+import { leftOf, stripCount } from "./files.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
@@ -437,7 +438,8 @@ export class List {
     } else {
       const n = this.m.F?.rows?.length ?? 0;
       kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7).top(8).size(14).text_color(MUTED));
-      kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(n)));
+      // ((R2F-c) With comet-core's budget's badge under it when touched files were left out: files.js stripCount.)
+      kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 29, (it, on, cx) => this.m.hover?.(it, 3, on, cx, it.id)));
       kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
       const chips = typeof this.m.stripChips === "function" ? this.m.stripChips({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
       if (chips) kids.push(div().absolute().left(4).top(62).w(b.w - 8).child(chips));

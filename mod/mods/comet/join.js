@@ -73,6 +73,8 @@ export function joinPics(shown, added = []) {
   for (const p of shown.procs ?? []) { if (!p || seen.has(String(p.id))) continue; seen.add(String(p.id)); procs.push({ ...p, space: id0 }); }
   const alerts = [...(shown.alerts ?? [])], alertSeen = new Set(alerts.map(a => `${a?.path}\u0000${a?.proc}\u0000${a?.at}`));
   let unseen = Number(shown.unseen) || 0, missed = Number(shown.missed) || 0, hidden = Number(shown.hidden_reads) || 0;
+  // ((R2F-c, E9) The touched entries each picture left out (its budget), summed as the counts above.)
+  let filesLeft = Number(shown.files_left) || 0, outsideLeft = Number(shown.outside_left) || 0;
   const joined = [];
   for (const a of added) {
     const pic = a?.pic ?? null, sp = pic?.space ?? {}, folder = sp.folder ?? a?.folder ?? null;
@@ -100,8 +102,9 @@ export function joinPics(shown, added = []) {
       alertSeen.add(k); alerts.push({ ...x, path });
     }
     unseen += Number(pic.unseen) || 0; missed += Number(pic.missed) || 0; hidden += Number(pic.hidden_reads) || 0;
+    filesLeft += Number(pic.files_left) || 0; outsideLeft += Number(pic.outside_left) || 0;
   }
-  return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden };
+  return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden, files_left: filesLeft, outside_left: outsideLeft };
 }
 // What a tab's + / ✕ shows: "add" (its + on hover), "added" (its ✕), or null (none: the tab shown, Whole Mac, or the
 // view shows Whole Mac). JOINED: the ids added to this view.

@@ -22,6 +22,7 @@ import { POINT_FADE } from "./point.js";
 // ((H2) The halves: live files above a fixed line, history below it (halves.js).)
 import { halfLine, halfList, kindsEls, HIST_NAME, HIST_TIME } from "./halves.js";
 import { agoOf } from "./history.js";
+import { compact } from "./screen.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -38,6 +39,33 @@ export const FILES_KINDS = ["read", "write", "new", "gone"];
 // ((M1) FT's tree.js shortDigits, one for both: digit runs of 9 or more read "…", short numbers stay; with Group numbered
 // folders on.)
 export { shortDigits };
+// ((R2F-c, E9) The picture's budget: comet-core sends at most 4,000 touched entries a picture, `files` and `outside`
+// together (sensitive and alerted ones always, then crossed-out ones, then the newest up to 30 minutes old), and counts
+// those it left out (files_left, outside_left). {n: how many were left out, sent: the touched entries sent}, or null
+// when none was (an engine before E9 sends neither number).
+export function leftOf(pic) {
+  const n = Math.round((Number(pic?.files_left) || 0) + (Number(pic?.outside_left) || 0));
+  if (!(n > 0)) return null;
+  let sent = 0;
+  for (const list of [pic.files, pic.outside]) if (Array.isArray(list)) for (const e of list) if (e && !e.folded && (e.did != null || e.gone != null)) sent++;
+  return { n, sent };
+}
+// Its badge beside a count: "+36k" (screen.js compact), small and gray; ID its part's id, HOVER(on, cx) its words to the
+// hint bar (main.js filesHint "files-left").
+export function leftEl(id, left, size, hover, pad = 6 * U) {
+  const h = Math.round(size + pad);
+  return div().id(id).flex_none().h(h).px(5 * U).rounded(h / 2).bg(alpha(MUTED, 0.12)).border(1).border_color(alpha(MUTED, 0.3))
+    .flex().items_center().whitespace_nowrap().text_size(size).text_color(DIM).child(`+${compact(left.n)}`)
+    .on_hover((on, cx) => hover(on, cx));
+}
+// The files strip's count (L2's list.js stripEl, 44 px wide, the count at TOP) with the budget's badge under it when
+// LEFT (leftOf): the count a little higher then, the badge above the strip's line.
+export function stripCount(n, left, w, top, hover) {
+  const count = div().absolute().left(0).w(w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(n));
+  if (!left) return [count.top(top)];
+  const it = { id: "list-left", kind: "files-left", n: left.n, sent: left.sent };
+  return [count.top(top - 7), div().absolute().left(0).top(top + 9).w(w).flex().justify_center().child(leftEl("list-left", left, 9, (on, cx) => hover(it, on, cx), 4))];
+}
 // Text cut in its middle to fit W px at SIZE (a path keeps its start and its file's name): "src/a/…/main.rs".
 export function midFit(s, size, w) {
   const chars = [...String(s ?? "")], room = Math.floor(w / (size * 0.6));
@@ -110,7 +138,7 @@ export function filesTopOf(rows, a, space) {
 export function filesIds(F) {
   const rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0);
   const hist = F?.hist ?? [], H = F?.hlist ?? null;
-  return ["files-head", "files-pin", "files-chip", ...(rows.length ? ["files-list"] : []), ...rows.slice(W.from, W.to).map(r => `files-row:${r.path}`),
+  return ["files-head", "files-pin", "files-chip", ...(F?.left ? ["files-left"] : []), ...(rows.length ? ["files-list"] : []), ...rows.slice(W.from, W.to).map(r => `files-row:${r.path}`),
     // ((H2) The history half's parts.)
     ...(F?.half?.line ? ["files-line", "files-hist"] : []), ...(H ? hist.slice(H.from, H.to).map(h => `files-hist:${h.path}`) : [])];
 }
@@ -170,7 +198,9 @@ export function filesInspector(F, act, w, o = {}) {
   kids.push(h_flex().id("files-head").h(FILES_HEAD).flex_none().items_center().gap(8 * U).pr(PIN_S + 4 * U)
     .on_hover((on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx))
     .child(svg(ICON.file).flex_none().size(16 * U).text_color(MUTED))
-    .child(div().flex_none().text_size(FILES_TITLE).font_weight(700).text_color(rows.length ? FG : DIM).child(num(rows.length))));
+    .child(div().flex_none().text_size(FILES_TITLE).font_weight(700).text_color(rows.length ? FG : DIM).child(num(rows.length)))
+    // ((R2F-c) The touched files comet-core left out of the picture (its budget): a small gray badge, its words in the hint bar.)
+    .when(Boolean(F?.left), e => e.child(leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)))));
   // ((LF) Each row at its place in the list, gliding there on its top spring when rows come or go above it (the rows
   // below a row that went close up, no jump); the scroll moves the list's items at once.)
   const items = [], rowOf = typeof o.row === "function" ? o.row : () => null;
