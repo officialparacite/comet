@@ -296,8 +296,8 @@
  [
   "H2-49 the files halves overflow",
   "main.js",
-  "half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;",
-  "half = on ? halfSizes(box, true) : null;"
+  ": halfSizes(box - 2 * FILES_GAP, true);",
+  ": halfSizes(box, true);"
  ],
  [
   "H2-50 gray rows above the line",

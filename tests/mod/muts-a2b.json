@@ -15,7 +15,7 @@
  ["I6 an ended one's run time counts on", "words.js", "time: clock((pr.running ? now : (pr.ended ?? now)) - (pr.started ?? now)),", "time: clock(now - (pr.started ?? now)),"],
  ["I7 the kind: the file's, not its own touch", "words.js", "did: pr.at ? mine?.[1] ?? e?.did ?? null : null,", "did: pr.at ? e?.did ?? null : null,"],
  ["I8 no file", "words.js", "file: pr.at ? shown(baseName(pr.at)) : null,", "file: null,"],
- ["D1 no indent", "draw.js", ".pl(6 * U + indent)", ".pl(6 * U)"],
+ ["D1 no indent", "draw.js", ".pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))\n    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down(\"left\", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))", ".pl(6 * U).pr(6 * U).hover(st => st.bg(RAISED))\n    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down(\"left\", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))"],
  ["D2 the dot not in its hue", "draw.js", "const port = dotOf(p.dim ? DIM : p.color, live, 6 * U)", "const port = dotOf(DIM, live, 6 * U)"],
  ["D3 no kind icon", "draw.js", ".child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did])", ".child(false ? svg(DID_ICON[p.did])"],
  ["D4 rows not as tall as counted", "draw.js", "return h_flex().id(id).h(LIST_ROW)", "return h_flex().id(id).h(30 * U)"],

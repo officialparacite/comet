@@ -62,7 +62,7 @@ const absOf = (w, n, stop) => { let x = opv(n, "left") ?? 0, y = opv(n, "top") ?
 
 // ---- 1. a slid-out Inspector: the tree through it, its slot at the strip's inner edge, the whole panel used, the widths
 if (on()) {
-  const w = await treeWorld({ size: [1440, 900], history: 300 }), m = w.monitor();
+  const p0 = build(T0), w = await treeWorld({ pics: [p0], size: [1440, 900], history: 300 }), m = w.monitor();
   let G = m.geo;
   assert.equal(G.tier, "medium", "1,440 px: medium");
   near(G.files.overlay.w, 400) || assert.fail(`the files Inspector slides out 400 px wide (video 35: 1,216-1,615 px): ${G.files.overlay.w}`);
@@ -87,6 +87,12 @@ if (on()) {
   const F = m.F, box = FL.filesBoxH(m.filesAt().h);
   assert(F.half?.line && F.hist.length === 0, `History on, nothing below the line yet (${F.hist?.length})`);
   assert(F.list.h >= box - 2 * FL.FILES_GAP - HV.LINE_H - 1, `the live list takes the whole panel (${F.list.h} of ${box}: only its top half before)`);
+  // (Once files pass their row life, the history at most four rows at the bottom, the line riding on them.)
+  w.core.push({ ...p0, seq: 2, at: T0 + 12_000, files: [...p0.files, file("src/late.rs", [["r1", "write", 1, T0 + 11_900]])] });
+  await w.frame(120); await w.frame(400);
+  const F2 = m.F, rows4 = HV.RIDE_ROWS * HV.HALF_STEP - HV.HALF_GAP;
+  assert(F2.hist.length > HV.RIDE_ROWS && near(F2.half.hist, rows4) && near(F2.list.h, box - 2 * FL.FILES_GAP - HV.LINE_H - rows4, 1),
+    `history (${F2.hist.length} files) in four rows at the bottom (${F2.half.hist} px), the live list above them (${F2.list.h} px)`);
   noErrors(w);
   // (Narrow, a 640 px pane's width: the process Inspector slides out 330 px wide, its card clear, its slot on the strip.)
   const n = await treeWorld({ size: [640, 900], history: 300 }), mn = n.monitor();
@@ -207,12 +213,15 @@ if (on()) {
   assert(scrolled, "an own file's row drawn in the list's window");
   await w.hover(`files-row:${scrolled.path}`);
   await w.frame(PT.POINT_DWELL_MS + 40);
-  assert(m.pointing?.P?.kind === "file" && m.fadeAt("proc", "c1") === 1 && m.fadeAt("proc", "r1") < 1, `resting on it lights cargo, the rest faded (${JSON.stringify(m.pointing?.P)}, ${m.fadeAt("proc", "c1")}, ${m.fadeAt("proc", "r1")})`);
+  assert(m.pointing?.P?.kind === "file" && m.fadeAt("proc", "c1") === 1 && m.fadeAt("proc", "r1") < 1 && m.fadeAt("file", scrolled.path) === 1,
+    `resting on it lights cargo and itself, the rest faded (${JSON.stringify(m.pointing?.P)}, ${m.fadeAt("proc", "c1")}, ${m.fadeAt("proc", "r1")}, ${m.fadeAt("file", scrolled.path)})`);
+  await w.hover(`files-row:${scrolled.path}`, false);
+  await w.frame(PT.POINT_DWELL_MS + 40);
   noErrors(w);
-  // (Its life: an own file past its row life leaves the list with the next picture.)
-  w.core.push({ ...build(T0 + 12_000, { own: 40, n: 15, seq: 2 }), outside: pic.outside.filter(e => !e.path.startsWith("~/.cargo/")) });
+  // (Its life: an own file past its row life leaves the list, though the picture still has it.)
+  w.core.push({ ...build(T0 + 12_000, { own: 40, n: 15, seq: 2 }), outside: pic.outside });
   await w.frame(120); await w.frame(400);
-  assert(!m.F.rows.some(r => r.path.startsWith("~/.cargo/")), "gone once their touches leave the picture");
+  assert(!m.F.rows.some(r => r.path.startsWith("~/.cargo/")), `past their row life they leave the list (${m.F.rows.filter(r => r.path.startsWith("~/.cargo/")).length} left)`);
   noErrors(w);
   pass(`(3) the files Inspector lists every live file: ${live.length} with cargo's own ${own.length} under ~/.cargo (the tree folds them into its comet), alerts first, the newest first, from ~/, in their process's colour; the head counts them all; resting on one lights its process`);
 }
@@ -273,13 +282,15 @@ if (on()) {
   noErrors(w);
   // (The hover words: cargo touched 860 files in its last 10 s; the picture's process lists its newest 50.)
   const files = Array.from({ length: 860 }, (_, i) => file(`target/debug/deps/o-${String.fromCharCode(97 + (i % 26), 97 + (Math.floor(i / 26) % 26))}${Math.floor(i / 676)}.rmeta`, [["c1", i % 3 ? "new" : "read", 1, at - 4000 + i * 4]]));
+  // (And ten of its own outside the space, under ~/.cargo.)
+  const mine = Array.from({ length: 10 }, (_, i) => file(`~/.cargo/registry/src/x${String.fromCharCode(97 + i)}.rs`, [["c1", "read", 1, at - 3000 + i]]));
   const old = file("target/old.d", [["c1", "read", 1, at - 30_000]]), cargo = proc("c1", "cargo", files.slice(-50).map(f => [f.path, f.did, f.last]), { pid: 500, started: at - 20_000 });
-  const wb = await treeWorld({ pics: [picOf(at, [cargo], [...files, old])], history: 300 }), mb = wb.monitor();
+  const wb = await treeWorld({ pics: [picOf(at, [cargo], [...files, old], { outside: mine })], history: 300 }), mb = wb.monitor();
   await wb.hover("insp-proc:c1");
   await wb.frame(PT.POINT_DWELL_MS + 40); await wb.frame(40); await wb.frame(40);
   const M = mb.moment?.M, hint = text(wb.byId("hint-text"));
-  assert(M && M.live && M.files.length + (M.more ?? 0) === 860, `the moment column holds every file cargo touched in its last 10 s (${M && M.files.length + (M.more ?? 0)}, not the engine's 50)`);
-  assert(hint.includes("cargo, live, touched 860 files in its last 10 s"), `the hint bar counts them (${hint})`);
+  assert(M && M.live && M.files.length + (M.more ?? 0) === 870, `the moment column holds every file cargo touched in its last 10 s (${M && M.files.length + (M.more ?? 0)} of 870, not the engine's 50)`);
+  assert(hint.includes("cargo, live, touched 870 files in its last 10 s"), `the hint bar counts them (${hint})`);
   noErrors(wb);
   pass(`(5) history rows 28 px apart (${seen} in view of ${H.h} px where ${at325} fit at 32.5 px); a live process's hover words count every file it touched in its last row life: "${hint.slice(0, 60)}"`);
 }

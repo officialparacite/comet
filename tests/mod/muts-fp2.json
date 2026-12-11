@@ -38,8 +38,8 @@
  [
   "FP2-6 the pointing's touches without since",
   "point.js",
-  "this.T = touchesOf(L, pic, this.since);",
-  "this.T = touchesOf(L, pic);"
+  "this.T = touchesOf(L, pic, this.since, own);",
+  "this.T = touchesOf(L, pic, null, own);"
  ],
  [
   "FP2-7 the monitor gives no since",
