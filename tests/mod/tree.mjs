@@ -3,6 +3,7 @@
 // sensitive file), one check per rule. Plain node, as comets.mjs:
 //   node tests/mod/tree.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-ft.json)
 import assert from "node:assert/strict";
+import { obsolete } from "./harness.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -39,7 +40,7 @@ pass("Map: tree when absent or bad, boxes only as written; the group switch on w
 
 // ---- roots, order, nesting: one row per folder or file, folders first then files by name, the space's folder first
 // (named as the space), then ~/, $TMPDIR/, / only while something under them shows; a gap before each root.
-{
+if (obsolete("tree.mjs: section 2, roots and nesting (round 1's roots: the space's folder first as its own root, then ~/, $TMPDIR/, /; replaced by one tree from / with the space standing alone: t2.mjs 1-2)")) {
   const { L } = replay(scene);
   assert.equal(L.mode, "tree");
   assert.equal(L.rows[0].name, "rift", "the space's folder first, named as the space");
@@ -96,7 +97,7 @@ pass("Map: tree when absent or bad, boxes only as written; the group switch on w
 }
 
 // ---- the nesting and the chevrons: rows down to that depth; deeper touches on the deepest folder shown (+N).
-{
+if (obsolete("tree.mjs: section 3, the nesting and its chevrons (no nesting control in round 2: live paths unfold to the file, t2.mjs 1)")) {
   const one = replay(scene, { nest: 1 }).L;
   assert(!one.rows.some(r => r.depth > 1 && !r.sens && !one.rows.some(x => x.sens && x.key.startsWith(`${r.key}/`))), `nest 1: ${names(one)}`);
   const src = one.row.get("src");
@@ -111,7 +112,7 @@ pass("Map: tree when absent or bad, boxes only as written; the group switch on w
 }
 
 // ---- a sensitive file is never folded: its row and its folders at any nesting, its root's chevron closed too.
-{
+if (obsolete("tree.mjs: section 4, a sensitive file's row at any nesting with its roots' chevrons closed (round 1's nesting and roots; round 2 never folds a busy folder holding a sensitive file: t2.mjs 5)")) {
   const S = "$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519";
   for (const o of [{ nest: 1 }, { nest: 1, open: { $TMPDIR: false, "$TMPDIR/comet-scene.km0A2o": false } }, { nest: 2, group: true }]) {
     const { L } = replay(scene, o);
@@ -127,7 +128,8 @@ pass("Map: tree when absent or bad, boxes only as written; the group switch on w
   const { L } = replay(scene);
   const many = rowNamed(L, "rift-many-\u2026");
   assert(many && many.group === 18 && many.kind === "dir" && many.open === false, `rift-many-… ×${many?.group}`);
-  assert(many.members.every(p => p.startsWith("$TMPDIR/rift-many-")) && many.members.length === 18, "its members: exact picture paths");
+  // ((M5) E8's pictures: the exact files inside the 18 folders (20), no counted places.)
+  assert(many.members.every(p => p.startsWith("$TMPDIR/rift-many-")) && new Set(many.members.map(p => p.split("/").slice(0, 2).join("/"))).size === 18 && many.members.length === 20, "its members: exact picture paths (E8: the 20 files in its 18 folders)");
   assert.equal(many.folded, 20, "its +N: what's inside them (two counted places of 2)");
   for (const p of many.members) assert.equal(L.rowOf.get(p), many.key, `${p} lights the group row`);
   assert(rowNamed(L, "rift-moved-\u2026")?.group === 6 && rowNamed(L, "rift-test-\u2026")?.group === 4, "rift-moved ×6, rift-test ×4");
@@ -153,12 +155,16 @@ assert.equal(shortDigits("a-123456789-987654321-b"), "a-\u2026-b");
 assert.equal(shortDigits("v12345678"), "v12345678");
 {
   const { L } = replay(scene);
-  assert(L.row.get("$TMPDIR/rift-pins-37885-1796731748233473-41")?.name === "rift-pins-37885-\u2026-41", "the row's name");
+  // ((M5) E8's exact files: the folder may be a chain row now (rift-pins-…-41/.git/): its name reads the short digits.)
+  // ((M5) E8's exact files and T2's busy folds: $TMPDIR's numbered folders sit in folds; every row whose place has a run
+  // of 9+ digits reads them "…" in its name.)
+  const runs = L.rows.filter(r => /\d{9,}/.test(String(r.real ?? r.key)) && r.name);
+  assert(runs.length > 0 && runs.every(r => !/\d{9,}/.test(r.name)), `the rows' names (${runs.slice(0, 3).map(r => r.name)})`);
 }
 pass("digit runs of 9+ read … (rift-pins-37885-…-41); id_ed25519 and 8 digits stay");
 
 // ---- ticks and meters: the visible set's Health, a folder's its healthiest path's; Dead boxes go and gray; H2.
-{
+if (obsolete("tree.mjs: section 7, ticks and meters by the visible set's Health, Dead boxes go and gray (row life replaces ticks, Old rows fold to replaces Dead boxes: t2.mjs 3-4)")) {
   const { L, V } = replay(scene);
   for (const r of L.rows) {
     const best = Math.max(0, ...r.members.map(p => V.ticks.get(p) ?? 0), ...L.rows.filter(x => x.key.startsWith(`${r.key}/`) && x.members.length).flatMap(x => x.members.map(p => V.ticks.get(p) ?? 0)));
@@ -203,14 +209,17 @@ pass("digit runs of 9+ read … (rift-pins-37885-…-41); id_ed25519 and 8 digit
   const go = replay(scene, { find: "^cat$" }).L;
   assert(!go.row.has("src/main.rs") && go.row.has("$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519"), "go: only cat's rows");
   // (A comet's own box stays in the touched view (view.js): kiro, cat's dim ancestor, sits on src/err.rs: drawn, not lit, plain.)
+  // ((M5) Obsolete in round 2: no comet sits on a row (every comet hits the root, F2); a row is its touches' life alone.)
+  if (obsolete("tree.mjs section 8: a dim comet's own box kept in the touched view as a plain row (round 1's comet resting on its box; round 2's comets hit the root)")) {
   const err = go.row.get("src/err.rs");
   assert(err && err.unlit && !err.gray && err.by === null && err.color === null && err.did === null, "a dim comet's own file: its row plain");
+  }
   pass("the search (and so the chips, count and tracking) choose the rows: only cat's in the touched view, the rest plain in the whole space");
 }
 
 // ---- geometry: each row's ports at its edges' middles, its guide under its folder's icon; the prism and the second
 // pillar left and right of the rows, spanning them; every field the canvas and the monitor read.
-{
+if (obsolete("tree.mjs: section 9, FT's row geometry (ports, guides, the prism and pillar placed by tree.js's layout px; round 2b's L2 places rows: screen.js placeRows, rowBox with its guide: l2.mjs 1-7, merge-r2.mjs 3)")) {
   const { L } = replay(scene);
   for (const r of L.rows) {
     assert.deepEqual(r.inp, { x: r.x, y: r.y + r.h / 2 }, `${r.key}: its input`);
@@ -246,7 +255,7 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
 // ---- the monitor in tree mode (the strict stub, harness.mjs): the rows drawn as the canvas's world, a row's words on
 // the hint line, a folder row's click opening and closing it (kept per space), the Look menu's Map and Group numbered
 // folders (the boxes' own items hidden), Map back to boxes.
-{
+if (obsolete("tree.mjs: section 11, the monitor on round 1's tree (nesting 1: src closed +10, the engine's fold +9, the Look menu's Map; B2 moves what still holds: the row's fill and frame in its toucher's colour, its top's spring, the slash, the red frame, bold roots, the meter's width, the click opening a folder, kept per space)")) {
   const { world, text } = await import("./harness.mjs");
   const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   const pic = { ...last, comet: 1, kind: "picture" };

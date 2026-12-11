@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { world, picture, S, text, opv, loadMod, riftSpace, obsolete2b } from "./harness.mjs";
+import { world, picture, S, text, opv, loadMod, riftSpace, obsolete2b, obsolete } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -167,7 +167,9 @@ if (obsolete2b("merge-f2.mjs 3: snapping for the files Inspector, on the grid an
   S.call(w.root, "event", cx => m.filters.chip("write", false, cx));
   await w.frame(20);
   assert.deepEqual(m.counts(), want(m.L, m.pic), "a kind picked: the counts stay the rows' (on or off)");
-  // Dead boxes gray, a minute on: the rows whose ticks ran out stay, gray, and aren't counted.
+  // Dead boxes gray, a minute on: the rows whose ticks ran out stay, gray, and aren't counted. ((M5) Obsolete in round 2:
+  // Dead boxes go/gray is replaced by Old rows fold to; its gray rows are folders with no touched files of their own.)
+  if (obsolete("merge-f2.mjs section 6: Dead boxes gray's gray rows standing for touched files, not counted (comet.dead, replaced by Old rows fold to)")) {
   const wg = await world({ pics: [lastPic()], map: "tree", whole: true, pin: false, shared: { "comet.dead": "gray" } }), mg = wg.monitor();
   await wg.frame(); await wg.frame(60000);
   S.call(wg.root, "event", cx => { mg.relayout(); mg.refresh({ map: true }, cx); });
@@ -177,6 +179,7 @@ if (obsolete2b("merge-f2.mjs 3: snapping for the files Inspector, on the grid an
   assert.deepEqual(mg.counts(), want(mg.L, mg.pic), `gray: the rows still lit counted, the gray ones not (${JSON.stringify(mg.counts())})`);
   assert.deepEqual(JSON.parse(text(wg.byId("top-kind:read")) ? JSON.stringify(Number(text(wg.byId("top-kind:read")))) : "null"), mg.counts().read, "its chip says so");
   noErrors(wg);
+  }
   // Boxes mode: as FTop built it, the boxes.
   const wb = await world({ pics: [lastPic()], map: "boxes", whole: false }), mb = wb.monitor();
   await wb.frame(20);

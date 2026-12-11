@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, loadMod, MOD, HERE, obsolete2b } from "./harness.mjs";
+import { world, S, op, opv, loadMod, MOD, HERE, obsolete2b, obsolete } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -39,7 +39,7 @@ const entries = pic => [...pic.files, ...pic.outside];
 const only = process.env.FP2_ONLY, on = n => !only || only.split(",").includes(String(n));
 
 // ---- 1. a row's processes are its files' life's: Health.since, point.js touchesOf, the monitor's pointing ---------------
-if (on(1)) {
+if (on(1) && obsolete("fp2.mjs: section 1, a row's processes by its files' life under the ticks (Health.since and the ticks' end; row life replaces them: t2.mjs 3)")) {
   // (Pure: one file touched by a, its life run out, then touched by b: b alone is of its life now; a picture seen once
   // (a box first seen) counts every toucher, as its ticks do.)
   const H = new V.Health(), T = V.ticksOf(FAST), f = "src/x.rs";

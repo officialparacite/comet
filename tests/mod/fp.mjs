@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS, obsolete2b } from "./harness.mjs";
+import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS, obsolete2b, obsolete } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -63,7 +63,7 @@ const rowClick = async (w, key) => {
 const plain = r => { const { cut: _c, ...o } = r; return o; };
 
 // ---- 1. group rows that open (tree.js): a group row opens to its folders, laid under it as ordinary folder rows ------
-if (on()) {
+if (on() && obsolete("fp.mjs: section 1, group rows that open under round 1's nesting (nest 1 closes the rift-many folders); B2 moves what still holds: a group row opens to its folders by a click (checklist 14)")) {
   const shut = replay(), g0 = groupRow(shut);
   assert(g0 && g0.group === 18 && g0.kind === "dir" && g0.path === null, `(the scene's group row: ${GROUP} \u00d7${g0?.group})`);
   assert(g0.canOpen === true && g0.open === false && g0.folded === 20, `a group row can open, closed at first, its +N what's inside (${g0.canOpen}, ${g0.open}, +${g0.folded})`);

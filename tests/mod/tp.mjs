@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, text, MOD } from "./harness.mjs";
+import { world, S, text, MOD, obsolete } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -30,7 +30,7 @@ const pass = what => { passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 
 // ---- the "~" root's name: drawn ("~/"), as "/" and any short name that fits; only a cut name under 3 letters hides ----
-{
+if (obsolete("tp.mjs: section 1, the \"~\" root's drawn name (TP's ~ root row; round 2's tree from / has no ~ root: ~/ is a chain row under /, t2.mjs 1, l2.mjs)")) {
   const pic = { ...copy(scene[scene.length - 1]), comet: 1, kind: "picture" };
   // (A file under ~ and one under / that no program owns (own files fold into their process's Inspector row).)
   const kiro = (pic.procs.find(p => p.name === "kiro") ?? pic.procs[0]).id;
@@ -99,7 +99,7 @@ function run(steps, o, what) {
 }
 
 // ---- the scene: its pictures and 1 s, 2.5 s, 10 s, 30 s, 2 min and 10 min on; whole and touched, grouped or not --------
-{
+if (obsolete("tp.mjs: section 3, TP's patched layouts equal fresh ones field by field on the scene (TP's patch, L.next, replaced by T2's index: its own fields, ix, nodes, the fold-back memory, differ by design; t2.mjs 7c checks the index's layout against the whole path, picture by picture)")) {
   const end = scene[scene.length - 1], steps = [...scene.map(p => [p, p.at]), ...[1000, 2500, 10000, 30000, 120000, 600000].map(d => [end, end.at + d])];
   const all = { kept: 0, patched: 0, fresh: 0 };
   for (const whole of [false, true]) for (const group of [true, false]) {
@@ -112,6 +112,7 @@ function run(steps, o, what) {
 
 // ---- made-up changes on a big space: new files under open folders, files gone, counts, a numbered folder coming and
 // going (a group's count), rows whose ticks run out ---------------------------------------------------------------------
+if (obsolete("tp.mjs: section 4, TP's patch on made-up changes (as section 3; its nesting case is gone with the nesting)")) {
 const AT = 1796731748707;
 function changing(n, { numbered = false } = {}) {
   const base = big({ at: AT, folders: 12, per: 6, top: 4 }), steps = [];
@@ -153,10 +154,11 @@ function changing(n, { numbered = false } = {}) {
   }
   pass(`a big space whose rows change every picture (new files, files gone, counts, a numbered folder coming and going): every change patched, equal to a fresh layout field by field (${JSON.stringify(all)})`);
 }
+}
 
 // ---- what stays a fresh layout: a sensitive file coming, a group forming, a folder opened, the nesting; and after one,
 // the next change patched again ------------------------------------------------------------------------------------------
-{
+if (obsolete("tp.mjs: section 5, what stays a fresh layout under TP's patch (as section 3)")) {
   const [[base, at]] = changing(0, { numbered: true }), V = (p, now) => visibleSet(p, { now, whole: true, health: new Health() });
   const lay = (p, now, o = {}) => treeLayout(p, { now, nest: Infinity, group: true, tries: tries(null), visible: V(p, now), ...o });
   const sens = p => p.files.push({ path: "dir03/.env", sensitive: true, did: "read", last: at });

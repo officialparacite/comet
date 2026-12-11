@@ -96,6 +96,8 @@ export class List {
     if (this.hid && this.hidAt === F.now && this.hidL === L && this.hidN === F.waiting.size) return this.hid;
     const set = new Set(), pin = this.pinned();
     for (const [k, t] of F.waiting) { if (!(t > F.now) || k === pin) continue; const r = L.row?.get?.(k); if (r && !r.space && !r.sens && !r.pinned) set.add(k); }
+    // (Nor a folder on the way to a row that shows: a row is never shown without its folders.)
+    if (set.size) { const up = new Set(); for (const r of L.rows ?? []) if (!set.has(r.key)) for (let p = r.parent; p != null && !up.has(p); p = L.row?.get?.(p)?.parent ?? null) { up.add(p); set.delete(p); } }
     this.hidAt = F.now; this.hidL = L; this.hidN = F.waiting.size;
     return this.hid = set.size ? { set, sig: [...set].sort().join("\n") } : NO_HIDDEN;
   }

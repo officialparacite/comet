@@ -85,7 +85,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
     assert(opv(row, "opacity") === 1 && op(row, "transition")?.[2]?.duration !== LF.LIFE_MS, `${r.key}: the row's own div keeps no life level of its own (the pointing part's: 1 while nothing's pointed)`);
     assert(opv(life, "bg") && opv(life, "border_color") && !opv(row, "bg") && !opv(row, "border_color"), `${r.key}: its fill and frame in the life div, not on the row's own`);
     assert(text(life).length > 0, `${r.key}: its name in the life div`);
-    if (r.parent != null) assert(kidsOf(row).length >= 3 && S.idOf(kidsOf(row).at(-1)) === `life:${r.key}`, `${r.key}: its guides hang from its own div, outside its life div`);
+    if (r.parent != null) assert(kidsOf(row).length >= 3 && kidsOf(row).findIndex(k => S.idOf(k) === `life:${r.key}`) >= 2 /* (M5) after its two guides; a busy row's count after it */, `${r.key}: its guides hang from its own div, outside its life div`);
     const { o, t } = lifeOfEl(life);
     assert(near(o, LF.levelOf(r.goal)), `${r.key}: its brightness by its meter's goal (${o} vs ${LF.levelOf(r.goal)})`);
     assert(t && t[1] === "opacity" && t[2].easing === "linear", `${r.key}: a native opacity transition`);

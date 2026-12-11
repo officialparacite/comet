@@ -3,6 +3,7 @@
 // modules: no Herdr, no stub needed (they import look.js only).
 //   node tests/mod/fx.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-fx.json)
 import assert from "node:assert/strict";
+import { obsolete } from "./harness.mjs";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -350,7 +351,7 @@ const EXIT = { x: 120, y: 180 };
 }
 
 // ---- the fixtures' answers (mac-scene: kiro, cargo, rustc ×N, git's temp repos in $TMPDIR, a sensitive read) ----
-{
+if (obsolete("fx.mjs: the fixtures' answers through FX's Travel (the travel is gone in round 2: F2's comets hit the root, no flights between folders; travel.js stays as a file for settings.js until B2; E8's exact places changed the scene's counts)")) {
   const answers = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
   const tr = new Travel();
   const told = [];

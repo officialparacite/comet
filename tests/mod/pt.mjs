@@ -84,9 +84,13 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   // at UP; src/ lights its insides and rustc; a files row lights its row and its processes.
   const c = PT.linked(L, pic, { kind: "proc", ref: CARGO });
   assert(c.procs.has(`${CARGO}/rustc`) && c.procs.has(`${CARGO}/rustc/clang/ld`) && !c.procs.has(KIRO) && !c.procs.has(`${KIRO}/bash/git`), "cargo: it and what it started, not kiro nor git");
-  assert(["target", "Cargo.lock", "Cargo.toml"].every(k => c.rows.has(k)) && c.ups.has("") && !c.rows.has(".git"), `cargo's rows: target, Cargo.lock, Cargo.toml lit, the space's root at UP (${[...c.rows]})`);
+  // ((M5) E8's exact files and T2's row life: Cargo.lock and Cargo.toml (touched seconds before the scene's end) have no
+  // rows of their own any more; cargo's live target/ and its files do.)
+  assert(["target", "target/.rustc_info.json"].every(k => c.rows.has(k)) && c.ups.has("") && !c.rows.has(".git"), `cargo's rows: target and its files lit, the space's root at UP (${[...c.rows]})`);
   const s = PT.linked(L, pic, { kind: "row", ref: "src" });
-  assert(s.rows.has("src") && s.ups.has("") && s.paths.size === L.row.get("src").members.length && s.procs.has(`${CARGO}/rustc`), "src/: its insides and the processes that touched them");
+  // ((M5) T2's folder rows hold their own entries only (members); its insides are the rows under it.)
+  const inside = new Set(L.rows.filter(r => r.key.startsWith("src/")).flatMap(r => r.members ?? []));
+  assert(s.rows.has("src") && s.ups.has("") && s.paths.size === inside.size && inside.size > 0 && s.procs.has(`${CARGO}/rustc`), "src/: its insides and the processes that touched them");
   const pt = new PT.Pointing();
   pt.set({ kind: "row", ref: "src" }, L, pic, 0);
   const alarm = L.rows.find(r => r.sens);
@@ -112,14 +116,16 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   beadsStill(m);
   await still(w);
   const rowA = k => opv(w.byId(`row:${k}`), "opacity"), trans = id => op(w.byId(id), "transition");
-  assert(m.L.rows.every(r => rowA(r.key) === 1 && trans(r.id)?.[1] === "opacity" && trans(r.id)?.[2]?.duration === POINT_MS), "every row drawn at 1 with its fade ready (a change of it eases)");
+  // ((M5) L2's list builds the rows near its view (E8's scene is taller than it): every row drawn.)
+  const drawnRows = m.L.rows.filter(r => w.byId(`row:${r.key}`));
+  assert(drawnRows.length > 10 && drawnRows.every(r => rowA(r.key) === 1 && trans(r.id)?.[1] === "opacity" && trans(r.id)?.[2]?.duration === POINT_MS), `every row drawn at 1 with its fade ready (a change of it eases): ${drawnRows.length}`);
   await w.hover(`insp-proc:${KIRO}`);
   await w.frame(50);
   await w.hover(`insp-proc:${KIRO}`, false);
   await w.hover(`insp-proc:${RUSTC}`);
-  assert(m.L.rows.every(r => rowA(r.key) === 1), "at once: nothing faded yet (the pointer must rest)");
+  assert(m.L.rows.filter(r => w.byId(`row:${r.key}`)).every(r => rowA(r.key) === 1), "at once: nothing faded yet (the pointer must rest)");
   await w.frame(POINT_DWELL_MS - 30);
-  assert(m.L.rows.every(r => rowA(r.key) === 1) && !m.pointing?.P, "a rest counts from the last change: not lit yet");
+  assert(m.L.rows.filter(r => w.byId(`row:${r.key}`)).every(r => rowA(r.key) === 1) && !m.pointing?.P, "a rest counts from the last change: not lit yet");
   const props0 = w.h.setProps.length;
   await w.frame(35);
   // (The change draws again the parts that read the levels, and nothing else: no layout, no canvas, top bar, light.)
@@ -129,8 +135,9 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   for (const [what, e] of [["the canvas", m.map], ["the light", part.light], ["the top bar", m.top], ["the nest box", m.nest], ["the hint line", m.hint], ["the Look menu", m.lookPart], ["the strip", m.strip]])
     assert(!handed.has(e.view), `${what} not drawn again for it`);
   const want = naive(m.L, m.pic, { kind: "proc", ref: RUSTC });
-  for (const r of m.L.rows) assert(near(rowA(r.key), r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED), `row ${r.key}: ${rowA(r.key)}`);
-  assert(want.rows.has("target") && rowA(".git") === FADED, "kiro, passed over on the way, lit nothing: rustc's rows lit, .git faded");
+  for (const r of m.L.rows.filter(r => w.byId(`row:${r.key}`))) assert(near(rowA(r.key), r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED), `row ${r.key}: ${rowA(r.key)}`);
+  // ((M5) E8's scene: .git's row (a busy fold or out of the list's view) checked when drawn.)
+  assert(want.rows.has("target") && (!w.byId("row:.git") || rowA(".git") === FADED), "kiro, passed over on the way, lit nothing: rustc's rows lit, .git faded");
   for (const r of m.L.rows.filter(r => r.meter > 0)) { const id = w.ids(x => x.startsWith(`meter:row:${r.key}~`))[0]; if (id) assert(near(opv(w.byId(id), "opacity"), 0.85 * (r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED)) && trans(id)?.[2]?.duration === POINT_MS, `meter of ${r.key} with its row`); }
   // (The lists are windowed: the rows drawn.)
   const drawnF = m.F.rows.filter(f => w.byId(`files-row:${f.path}`)), drawnP = m.D.procs.filter(p => w.byId(`insp-proc:${p.id}`));
@@ -156,7 +163,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   // Leaving: everything eases back.
   await w.hover(`insp-proc:${RUSTC}`, false);
   await w.frame(POINT_DWELL_MS + 5);
-  assert(m.L.rows.every(r => rowA(r.key) === 1) && drawnP.every(p => opv(w.byId(`insp-proc:${p.id}`), "opacity") === 1), "left: rows and comet rows back at 1 (natively eased)");
+  assert(m.L.rows.filter(r => w.byId(`row:${r.key}`)).every(r => rowA(r.key) === 1) && drawnP.every(p => opv(w.byId(`insp-proc:${p.id}`), "opacity") === 1), "left: rows and comet rows back at 1 (natively eased)");
   const back = [];
   for (let k = 0; k < 30; k++) { await w.frame(16); back.push(Math.max(...paintO(other)) / base(other)); }
   // ((F2, round 2: re-aimed) A cable lives REST_MS after its process's last touch (FXJ's travel kept it REST_MS after
@@ -214,11 +221,15 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
 {
   const w = await treeWorld(), m = w.monitor();
   // (A row the list draws, touched by some processes and not others.)
+  // ((M5) F2's ripples run out first: the rows they keep back (list.js hidden) shown.)
+  await still(w);
   const f = m.F.rows.find(r => !r.sens && w.byId(`files-row:${r.path}`) && naive(m.L, m.pic, { kind: "file", ref: r.path }).procs.size > 0);
+  // ((M5) E8's scene is taller than L2's list's view: the list scrolled to its tree row first (followTo, as follow does).)
+  { const { S } = await import("./harness.mjs"), k = m.L.rowOf.get(f.path); m.list.scroll.resume(); S.call(w.root, "event", cx => m.followTo(k, cx)); await w.frame(); }
   await w.hover(`files-row:${f.path}`);
   await w.frame(POINT_DWELL_MS + 5);
   const want = naive(m.L, m.pic, { kind: "file", ref: f.path }), key = m.L.rowOf.get(f.path);
-  for (const r of m.L.rows) assert(near(opv(w.byId(r.id), "opacity"), r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED), `row ${r.key}`);
+  for (const r of m.L.rows.filter(r => w.byId(r.id))) assert(near(opv(w.byId(r.id), "opacity"), r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED), `row ${r.key}`);
   assert(opv(w.byId(`row:${key}`), "opacity") === 1 && m.L.rows.some(r => opv(w.byId(r.id), "opacity") === FADED), `its tree row (${key}) lit, others faded`);
   const drawnP = m.D.procs.filter(p => w.byId(`insp-proc:${p.id}`));
   for (const p of drawnP) assert(near(opv(w.byId(`insp-proc:${p.id}`), "opacity"), want.procs.has(String(p.id)) ? 1 : FADED), `comet row ${p.id}`);
@@ -227,8 +238,11 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   // A tree row, on the canvas.
   // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
   const spot = key => { const b = m.rowBox(key); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+  // ((M5) src's row in the list's view again (the files row above scrolled the list away from it).)
+  { const { S } = await import("./harness.mjs"); m.list.scroll.resume(); m.list.scroll.s = 0; S.call(w.root, "event", cx => m.list.scrolled(cx)); await w.frame(); }
   await w.pointAt(spot("src"));
-  await w.frame(POINT_DWELL_MS + 5);
+  // ((M5) Its rest counted once the list scrolled back under the pointer (the hold's grace): TREE_GRACE_MS more.)
+  await w.frame(POINT_DWELL_MS + TREE_GRACE_MS);
   const s = naive(m.L, m.pic, { kind: "row", ref: "src" });
   assert(opv(w.byId("row:src"), "opacity") === 1 && opv(w.byId("row:"), "opacity") === UP && opv(w.byId("row:target"), "opacity") === FADED, "src/ lit, the root at UP, target faded");
   for (const r of m.F.rows.filter(r => w.byId(`files-row:${r.path}`))) assert(near(opv(w.byId(`files-row:${r.path}`), "opacity"), r.sens || s.paths.has(r.path) ? 1 : FADED), `files row ${r.path}`);
@@ -236,7 +250,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   for (const p of m.D.procs.filter(p => w.byId(`insp-proc:${p.id}`))) assert(near(opv(w.byId(`insp-proc:${p.id}`), "opacity"), s.procs.has(String(p.id)) ? 1 : FADED), `comet row ${p.id}`);
   await w.leaveCanvas();
   await w.frame(Math.max(POINT_DWELL_MS, TREE_GRACE_MS) + 5);
-  assert(m.L.rows.every(r => opv(w.byId(r.id), "opacity") === 1), "left: back at 1");
+  assert(m.L.rows.filter(r => w.byId(r.id)).every(r => opv(w.byId(r.id), "opacity") === 1), "left: back at 1 (every row drawn)");
   noErrors(w);
   pass("a files Inspector row lights its tree row and the processes that touched it; a tree row everything inside it and the processes that touched it; the rest fades, alerts never");
 }
@@ -244,16 +258,21 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
 // ---- a new picture while pointing: what's linked worked out on it --------------------------------------------------------
 {
   const w = await treeWorld(), m = w.monitor();
+  await still(w);
+  // ((M5) E8's scene: Cargo.toml's row is gone by its time (T2's row life); one of the space's files with a drawn row that
+  // rustc didn't touch instead.)
+  const R0 = naive(m.L, m.pic, { kind: "proc", ref: RUSTC }), F0 = m.L.rows.find(r => r.kind === "file" && w.byId(r.id) && !R0.rows.has(r.key) && !r.sens && m.pic.files.some(x => x.path === r.key && x.who?.length));
+  assert(F0, "(a drawn file row rustc didn't touch)");
   await w.hover(`insp-proc:${RUSTC}`);
   await w.frame(POINT_DWELL_MS + 5);
-  assert.equal(opv(w.byId("row:Cargo.toml"), "opacity"), FADED, "Cargo.toml faded: rustc didn't touch it");
+  assert.equal(opv(w.byId(F0.id), "opacity"), FADED, `${F0.key} faded: rustc didn't touch it`);
   const p = JSON.parse(JSON.stringify(m.pic));
   p.seq += 1; p.at += 1000;
-  const e = p.files.find(x => x.path === "Cargo.toml");
+  const e = p.files.find(x => x.path === F0.key);
   e.who.push([RUSTC, "read", 1, p.at - 1]); e.last = p.at - 1;
   w.core.push(p);
   await w.frame(); await w.frame(20);
-  assert(m.pic.seq === p.seq && opv(w.byId("row:Cargo.toml"), "opacity") === 1, "rustc reads it in the next picture: lit");
+  assert(m.pic.seq === p.seq && opv(w.byId(F0.id), "opacity") === 1, `rustc reads ${F0.key} in the next picture: lit`);
   noErrors(w);
   pass("a new picture while pointing: its touches light what they link (rustc's read of Cargo.toml lights its row)");
 }
