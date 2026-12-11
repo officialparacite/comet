@@ -11,7 +11,7 @@ import { visibleSet, Health } from "./view.js";
 import { tries } from "./comets.js";
 import { inspector, listWindow, listBoxH, LIST_GAP } from "./draw.js";
 import { inspectSpace } from "./words.js";
-import { filesRows, filesInspector, filesWindow, filesBoxH, FILES_GAP } from "./files.js";
+import { filesRows, filesInspector, filesWindow, filesBoxH, FILES_GAP, kindColors } from "./files.js";
 import { HUES } from "./look.js";
 import { Pointing } from "./point.js";
 import { History, filesAt } from "./history.js";
@@ -73,9 +73,12 @@ export default class Probe extends View {
     D2.list = listWindow(D2.procs.length, 400, 0);
     const slide = { id: "x", p: { name: "rg", count: 1, time: "0:05", did: "read", file: "src/a.rs", color: rg.hue, depth: 0 }, h: { name: "rg", count: 1, ended: now - 100, color: rg.hue } };
     this.s2 = { L2, G, P2, pt2, pic2, world2, trace2, rg };
+    // ((R2F-a) The files Inspector's rows for the build's 3,600 files, and what each kind's colour adds to them.)
+    const byId = new Map(pic.procs.map(p => [p.id, p]));
     this.nums2 = { rows2: L2.rows.length, traced: traceEls(L2, G, P2, traceOf(L2, pt2.lit), rg.hue, { built, pinned: pin }).length,
       world_list: round(least(world2)), trace_only: round(least(trace2)), world_traced: round(least(() => world2().child(trace2()))),
-      slide_el: round(least(() => slideEl(slide, -200, 320, now, true))), insp_groups: round(least(() => inspector(D2, act, 360, { edge: true, tree: true, fade: fade2 }))) };
+      slide_el: round(least(() => slideEl(slide, -200, 320, now, true))), insp_groups: round(least(() => inspector(D2, act, 360, { edge: true, tree: true, fade: fade2 }))),
+      files_rows: round(least(() => filesRows(L, pic, { group: false }))), kind_colors: round(least(() => { for (const e of pic.files) kindColors(e, byId); })) };
     const M = moment(), MW = halfWindow(momentRows(M), MOMENT_ROWS * HALF_STEP - HALF_GAP, 0);
     this.nums = { rows: L.rows.length, live_files: fr.length, hist_procs: D.hist.length, hist_files: fhist.length, moment_files: M.files.length, moment_more: M.more,
       take: round(take), take_again: round(again), linked_cold: round(cold), moment_files_ms: round(least(moment)), moment_el: round(least(() => momentEl(M, { top: 0, left: -300, w: 300, open: true }, MW, act, now))),

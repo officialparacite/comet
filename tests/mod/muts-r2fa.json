@@ -152,7 +152,7 @@
  [
   "R2FA-27 the rows given no kind colours",
   "files.js",
-  "kinds: kindsOf(e), kc: kindColors(e, byId),",
+  "kinds: kindsOf(e), kc: Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null,",
   "kinds: kindsOf(e), kc: null,"
  ],
  [

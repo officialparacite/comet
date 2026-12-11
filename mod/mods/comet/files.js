@@ -59,7 +59,8 @@ export function kindsOf(e) {
 // ((R2F-a, round 2: checklist 88 and 100; videos 24 at 17.5 s, 25 at 21-24 s) The colour of each kind done to entry E:
 // the colour of the process that did that kind last (its `who` rows by kind, the newest; BY_ID: the picture's processes
 // by id), as a history row's kinds have them (history.js fileEntry): {read, write, new} (a kind missing: none known, the
-// row's own colour then). Null when E has no `who`.
+// row's own colour then). Null when E has no `who`. (filesRows asks only for a file with several who rows: with one, its
+// kind's colour is the row's own, its last toucher's; a build's 3,600 files cost 4 ms more in Herdr's engine otherwise.)
 export function kindColors(e, byId) {
   const by = {};
   for (const w of Array.isArray(e?.who) ? e.who : []) {
@@ -92,7 +93,7 @@ export function filesRows(L, pic, o = {}) {
     // ((M5, the lead's ruling: checklist 58) Written from where the tree places it: ~/…, $TMPDIR/… or /…, the shown space's
     // own files too (T2's places: L.places.show of its absolute place); `view` for the hint bar.)
     const sens = Boolean(e.sensitive), view = L.places?.abs && L.places?.show ? L.places.show(L.places.abs(p)) : p, name = shown(view);
-    out.push({ path: p, view, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e), kc: kindColors(e, byId),
+    out.push({ path: p, view, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e), kc: Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null,
       color: sens ? RED : lastBy(e, byId) ?? DIM });
   }
   out.sort((a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
