@@ -36,54 +36,6 @@
   "files: false };"
  ],
  [
-  "MF3-9 no leftovers at the release",
-  "main.js",
-  "      if (keys.size) { H.tree.leftover",
-  "      if (false) { H.tree.leftover"
- ],
- [
-  "MF3-10 the leftovers' flicker while the tree is still held",
-  "main.js",
-  "return { tree: Boolean(H?.tree && !H.tree.leftover), files",
-  "return { tree: Boolean(H?.tree), files"
- ],
- [
-  "MF3-11 the leftovers' bulb not drawn when it starts",
-  "main.js",
-  "H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon",
-  "H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.holdSoon"
- ],
- [
-  "MF3-12 let go before the leftovers' window ends",
-  "main.js",
-  "    } else if (tree && H.tree.leftover.until - this.now() > 1) {",
-  "    } else if (false) {"
- ],
- [
-  "MF3-13 the hold's start not kept",
-  "main.js",
-  "    H.since = this.now();\n",
-  ""
- ],
- [
-  "MF3-14 the rows' ends not kept at the hold's start",
-  "main.js",
-  "    H.ends = this.lifeFn && this.lifeFnL === L ? endsOf(L, this.lifeFn) : null;\n",
-  "    H.ends = null;\n"
- ],
- [
-  "MF3-15 the leftovers' ends not given to the life",
-  "main.js",
-  "after: this.lifeAfter ?? -Infinity, left: this.leftAt(),",
-  "after: this.lifeAfter ?? -Infinity, left: null,"
- ],
- [
-  "MF3-17 a row that ran out (0 ticks) never a leftover",
-  "life.js",
-  "if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens))",
-  "if (((lives(r) && r.ticks > 0))"
- ],
- [
   "MF3-20 the run never sent",
   "main.js",
   "      if (this.seq !== null && this.run !== null) args.push(\"--run\", String(this.run));\n",

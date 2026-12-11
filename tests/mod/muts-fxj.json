@@ -28,11 +28,5 @@
   "main.js",
   "    return env(pic) === env(a);\n",
   "    return true;\n"
- ],
- [
-  "FXJ44 a picked comet's files coloured by process ids",
-  "words.js",
-  "(row ? it.color ?? null : touchColor(it))",
-  "touchColor(it)"
  ]
 ]

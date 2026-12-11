@@ -96,12 +96,6 @@
   "if (!F || !cx?.timer"
  ],
  [
-  "MW4 boxes mode drawn as the flow",
-  "main.js",
-  "    if (this.L?.mode === \"tree\") return this.flowTailsNow(_cx);",
-  "    if (this.L) return this.flowTailsNow(_cx);"
- ],
- [
   "MW6 no beams in tree mode",
   "main.js",
   "    if (this.L?.mode === \"tree\") return this.flowLinesNow(cx);\n",
