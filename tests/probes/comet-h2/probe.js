@@ -11,13 +11,18 @@ import { visibleSet, Health } from "./view.js";
 import { tries } from "./comets.js";
 import { inspector, listWindow, listBoxH, LIST_GAP } from "./draw.js";
 import { inspectSpace } from "./words.js";
-import { filesRows, filesInspector, filesWindow, filesBoxH, FILES_GAP } from "./files.js";
+import { filesRows, filesInspector, filesWindow, filesBoxH, FILES_GAP, kindColors } from "./files.js";
 import { HUES } from "./look.js";
 import { Pointing } from "./point.js";
 import { History, filesAt } from "./history.js";
 import { halfSizes, halfWindow, halfLine, halfList, histProcRow, momentEl, momentRows, HALF_STEP, HALF_GAP, MOMENT_ROWS } from "./halves.js";
 import { N } from "./case.js";
-import { TEXT } from "./pics.js";
+import { TEXT, TEXT2 } from "./pics.js";
+// ((R2F-a) The list's world with the trace, the slide's row, the Inspector grouped by space.)
+import { geoOf, placeRows } from "./screen.js";
+import { listRows } from "./treedraw.js";
+import { traceOf, traceEls, traceLayer } from "./trace.js";
+import { slideEl } from "./halves.js";
 
 const time = fn => { const t0 = performance.now(); const v = fn(); return [performance.now() - t0, v]; };
 const least = fn => { let b = Infinity; for (let i = 0; i < N; i++) b = Math.min(b, time(fn)[0]); return b; };
@@ -53,6 +58,27 @@ export default class Probe extends View {
     const P = { kind: "proc", ref: cargo.id };
     const [cold] = time(() => pt.set(P, L, pic, now));
     this.s = { L, pic, now, pt, FR, D, fade, halves, VW, moment };
+    // ((R2F-a) About 100 rows (4 folders of 6 folders of 3 files), rg pointed at: its 48 files lit, the guides traced; the list's
+    // world at 1,400 x 900 (wide) built whole, without and with the trace; a sliding row; the Inspector grouped by space.)
+    const pic2 = JSON.parse(TEXT2), H2 = new Health();
+    pic2.procs.forEach((p, i) => { p.hue = HUES[i % 9][1]; });
+    const V2 = visibleSet(pic2, { now, whole: false, health: H2 }), L2 = treeLayout(pic2, { now, nest: Infinity, visible: V2, tries: tries(null), group: false });
+    const G = geoOf({ w: 1400, h: 900, win: 1800, text: 1 }), P2 = placeRows(L2.rows, G), built = { y0: 0, y1: 1e6 }, pin = L2.rows[0]?.key ?? null;
+    const pt2 = new Pointing(), fade2 = (k, r) => pt2.fadeAt(k, r), rg = pic2.procs[0];
+    pt2.set({ kind: "proc", ref: rg.id }, L2, pic2, now);
+    const world2 = () => listRows(L2, G, P2, { built, pinned: pin, fade: fade2 });
+    const trace2 = () => traceLayer(traceEls(L2, G, P2, traceOf(L2, pt2.lit), rg.hue, { built, pinned: pin }), true, G.w, P2.height);
+    const D2 = inspectSpace(pic2, now, L2);
+    D2.procs = [{ group: true, id: "group:sp", space: "sp", name: "sp" }, ...D2.procs.filter(p => p.id === rg.id), { group: true, id: "group:sp2", space: "sp2", name: "beta" }, ...D2.procs.filter(p => p.id !== rg.id)];
+    D2.list = listWindow(D2.procs.length, 400, 0);
+    const slide = { id: "x", p: { name: "rg", count: 1, time: "0:05", did: "read", file: "src/a.rs", color: rg.hue, depth: 0 }, h: { name: "rg", count: 1, ended: now - 100, color: rg.hue } };
+    this.s2 = { L2, G, P2, pt2, pic2, world2, trace2, rg };
+    // ((R2F-a) The files Inspector's rows for the build's 3,600 files, and what each kind's colour adds to them.)
+    const byId = new Map(pic.procs.map(p => [p.id, p]));
+    this.nums2 = { rows2: L2.rows.length, traced: traceEls(L2, G, P2, traceOf(L2, pt2.lit), rg.hue, { built, pinned: pin }).length,
+      world_list: round(least(world2)), trace_only: round(least(trace2)), world_traced: round(least(() => world2().child(trace2()))),
+      slide_el: round(least(() => slideEl(slide, -200, 320, now, true))), insp_groups: round(least(() => inspector(D2, act, 360, { edge: true, tree: true, fade: fade2 }))),
+      files_rows: round(least(() => filesRows(L, pic, { group: false }))), kind_colors: round(least(() => { for (const e of pic.files) kindColors(e, byId); })) };
     const M = moment(), MW = halfWindow(momentRows(M), MOMENT_ROWS * HALF_STEP - HALF_GAP, 0);
     this.nums = { rows: L.rows.length, live_files: fr.length, hist_procs: D.hist.length, hist_files: fhist.length, moment_files: M.files.length, moment_more: M.more,
       take: round(take), take_again: round(again), linked_cold: round(cold), moment_files_ms: round(least(moment)), moment_el: round(least(() => momentEl(M, { top: 0, left: -300, w: 300, open: true }, MW, act, now))),
@@ -76,6 +102,8 @@ export default class Probe extends View {
         inspector(D, act, 360, { edge: true, tree: true, fade, halves: halves() })]);
     });
     const [live2] = time(() => { const M = moment(), MW = halfWindow(momentRows(M), MOMENT_ROWS * HALF_STEP - HALF_GAP, 0); return momentEl(M, { top: 0, left: -300, w: 300, open: true }, MW, act, now); });
-    throw new Error("PROBE " + JSON.stringify({ case: "h2", change_hist: round(ms), change_live_lights: round(live1), change_live_moment: round(live2), ...this.nums }));
+    // ((R2F-a) Onto rg in the 100-row tree: linked anew, the list's world drawn with its trace.)
+    const S2 = this.s2, [tr] = time(() => { S2.pt2.set(null, S2.L2, S2.pic2, now); S2.pt2.set({ kind: "proc", ref: S2.rg.id }, S2.L2, S2.pic2, now); return S2.world2().child(S2.trace2()); });
+    throw new Error("PROBE " + JSON.stringify({ case: "h2", change_hist: round(ms), change_live_lights: round(live1), change_live_moment: round(live2), change_trace: round(tr), ...this.nums, ...this.nums2 }));
   }
 }

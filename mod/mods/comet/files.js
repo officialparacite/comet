@@ -13,7 +13,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { U, FG, MUTED, DIM, RED, CYAN, FRAME_BG, FRAME_STROKE, RAISED, ICON, DEAD_NAME, alpha, see, num, textW } from "./look.js";
 import { frameGrips } from "./panel.js";
 import { shown } from "./words.js";
-import { lastBy } from "./hues.js";
+import { lastBy, procColor } from "./hues.js";
 import { KIND_ICON, PIN_S, PIN_IN, INSP_K } from "./draw.js";
 import { shortDigits } from "./tree.js";
 import { ROW_SPRING } from "./treedraw.js";
@@ -85,6 +85,22 @@ export function kindsOf(e) {
   if (e?.gone) n.gone = 1;
   return FILES_KINDS.filter(k => n[k] > 0).map(k => ({ k, n: n[k] }));
 }
+// ((R2F-a, round 2: checklist 88 and 100; videos 24 at 17.5 s, 25 at 21-24 s) The colour of each kind done to entry E:
+// the colour of the process that did that kind last (its `who` rows by kind, the newest; BY_ID: the picture's processes
+// by id), as a history row's kinds have them (history.js fileEntry): {read, write, new} (a kind missing: none known, the
+// row's own colour then). Null when E has no `who`. (filesRows asks only for a file with several who rows: with one, its
+// kind's colour is the row's own, its last toucher's; a build's 3,600 files cost 4 ms more in Herdr's engine otherwise.)
+export function kindColors(e, byId) {
+  const by = {};
+  for (const w of Array.isArray(e?.who) ? e.who : []) {
+    if (!Array.isArray(w) || !(w[1] === "read" || w[1] === "write" || w[1] === "new")) continue;
+    const t = Number(w[3]) || 0;
+    if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: w[0], t };
+  }
+  let out = null;
+  for (const k in by) { const pr = byId.get(by[k].id); if (pr) (out ??= {})[k] = procColor(pr); }
+  return out;
+}
 // The rows for tree layout L and picture PIC (O.group: Group numbered folders, on unless false; O.byId: the picture's
 // processes by id): every alive touched path the map shows once (L.rows' members that L.rowOf knows), each {path, key
 // (its tree row), name (as shown), sens, alert, last, kinds, color}; alerts (a sensitive file, or one an alert names)
@@ -109,7 +125,7 @@ export function filesRows(L, pic, o = {}) {
     // ((M5, the lead's ruling: checklist 58) Written from where the tree places it: ~/…, $TMPDIR/… or /…, the shown space's
     // own files too (T2's places: L.places.show of its absolute place); `view` for the hint bar.)
     const sens = Boolean(e.sensitive), view = L.places?.abs && L.places?.show ? L.places.show(L.places.abs(p)) : p, name = shown(view);
-    out.push({ path: p, view, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e),
+    out.push({ path: p, view, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e), kc: Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null,
       color: sens ? RED : lastBy(e, byId) ?? DIM });
   }
   out.sort((a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -156,8 +172,11 @@ function fileRow(r, act, inner, fade, life = null, row = null) {
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.filesPick(r.path, cx, e));
   const parts = [div().id(`files-name:${r.path}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).font_weight(r.sens ? 600 : 400).text_color(color)
     .child(midFit(r.name, FILES_NAME, nameW))];
-  for (const x of r.kinds) parts.push(h_flex().id(`files-kind:${r.path}:${x.k}`).flex_none().items_center().gap(3 * U)
-    .child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(color)).child(div().text_size(FILES_KIND).text_color(color).child(num(x.n))));
+  // ((R2F-a) Each kind in the colour of the process that did it (kindColors), the row's own without one; a sensitive
+  // row's all red, a gray one's all gray.)
+  for (const x of r.kinds) { const kc = r.sens || row?.gray ? color : r.kc?.[x.k] ?? color;
+    parts.push(h_flex().id(`files-kind:${r.path}:${x.k}`).flex_none().items_center().gap(3 * U)
+      .child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(kc)).child(div().text_size(FILES_KIND).text_color(kc).child(num(x.n)))); }
   if (r.sens) parts.push(svg(ICON.alert).id(`files-alert:${r.path}`).flex_none().size(KIND_S).text_color(RED));
   const lv = row ? lifeOf(row, life, r.path) : { level: 1, ms: 0, dying: null };
   el = el.child(lifeEl(r.path, lv, null, null, b => b.flex().flex_row().items_center().gap(7 * U).px(6 * U).children(parts)));

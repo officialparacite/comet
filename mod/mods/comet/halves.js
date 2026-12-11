@@ -9,7 +9,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { U, FG, MUTED, DIM, RED, FRAME_BG, FRAME_STROKE, CARD_BG, RAISED, ICON, alpha, mix, see, num, fit, textW } from "./look.js";
-import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON } from "./draw.js";
+import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON, LIST_INDENT } from "./draw.js";
+// ((R2F-a) The slide's live look: a kind's icon.)
+import { DID_ICON } from "./look.js";
 import { POINT_FADE } from "./point.js";
 import { agoOf } from "./history.js";
 
@@ -19,6 +21,13 @@ export const LINE_H = 12 * U, LINE_IN = 8 * U, HALF_ROW = 24 * U, HALF_GAP = 2 *
 export const HIST_NAME = 0.5, HIST_TIME = 0.85;
 // The moment column: its width at most, its rows shown before it scrolls, its head; how it slides (a spring on its left).
 export const MOMENT_W = 360 * U, MOMENT_LEAST = 220 * U, MOMENT_ROWS = 16, MOMENT_HEAD = 34 * U, MOMENT_PAD = 10 * U;
+// ((R2F-a) On L2's screen (screen.js: the videos' own px, no U: 26 px rows, 44 px strips) the lead's "at least 220 px"
+// is 220 of them (MOMENT_LEAST, 220 U, was 275 there: over half the tree at 700 px).)
+export const MOMENT_LEAST_PX = 220;
+// ((R2F-a) Its gap to the files Inspector's left edge: 8 U from a column (glass pillars, video 25); from a strip, whose
+// second pillar is a 6 px line 6 px from it (screen.js), 4 px, so the column covers that line instead of leaving a sliver
+// of it between the two.)
+export const MOMENT_GAP = 8 * U, MOMENT_GAP_STRIP = 4;
 export const SLIDE = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
 export const MOMENT_FADE = Object.freeze({ duration: 180, easing: "ease-out" });
 
@@ -149,3 +158,39 @@ export const clearEl = (act, any) => h_flex().id("tree-clear").flex_none().size(
   .on_hover((on, cx) => act.hover({ id: "tree-clear", kind: "clear-history", any: Boolean(any) }, 3, on, cx, "tree-clear"))
   .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.clearHistory(cx))
   .child(svg(ICON_CLEAR).size(15 * U).text_color(any ? MUTED : DIM));
+
+// ---- (R2F-a) An ended process's row slides across the line into history (checklist 79 and 132; video 21 from 16.4 s):
+// as it ends its live row glides from where it was, down across the line, onto the top of the history stack, its live
+// words (run time, current file) fading out as "0 s ago" fades in; the history row itself is built once it lands
+// (main.js slides). Drawn in the line's part (halfLine's OVER), so neither half clips it on its way. SLIDE_GO_MS: drawn
+// at its start first, given its target this much later (Herdr's motion rule); SLIDE_MS: its glide, then it's gone.
+export const SLIDE_GO_MS = 60, SLIDE_MS = 450;
+export const SLIDE_SPRING = Object.freeze({ response: 360, damping: 1, epsilon: 0.5 });
+export const SLIDE_FADE = Object.freeze({ duration: 300, easing: "ease-out" });
+/** The sliding row for S {id, p (its live row: name, count, time, did, file, color, depth), h (its history entry)} at
+ * TOP (px from the line's top: its live row's place, then its history row's), INNER: the rows' room, NOW (ms); GO: on its
+ * way (the history words shown). Its two looks as the live row (draw.js cometRow) and the history row (histProcRow)
+ * draw them, so it starts and lands where they are. */
+export function slideEl(s, top, inner, now, go) {
+  const p = s.p ?? {}, h = s.h ?? {}, c = h.color ?? p.color ?? MUTED, id = String(s.id);
+  const name = n => String(n.name ?? "") + ((n.count ?? 1) > 1 ? ` \u00d7${num(n.count)}` : "");
+  // (Its live look: cometRow's room for the name, the time, the kind icon and the file.)
+  const indent = (Number(p.depth) || 0) * LIST_INDENT, time = String(p.time ?? ""), fixed = indent + 12 * U + textW(time, INSP_SMALL) + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
+  const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
+  const live = h_flex().id(`insp-slide-live:${id}`).absolute().left(0).top(0).w_full().h(HALF_ROW).items_center().gap(8 * U).pl(6 * U + indent).pr(6 * U)
+    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.color ?? c).child(fit(name(p), INSP_NAME, nameW)))
+    .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(p.color ?? c).child(time))
+    .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(p.color ?? c) : div().flex_none().w(INSP_ICON))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(MUTED).child(p.file ? fit(p.file, INSP_SMALL, fileW) : ""))
+    .opacity(go ? 0 : 1).transition("opacity", SLIDE_FADE);
+  // (Its history look: histProcRow's.)
+  const when = agoOf(now - (Number.isFinite(h.ended) ? h.ended : now)), hw = Math.max(textW("x\u2026", INSP_NAME), inner - textW(when, INSP_SMALL) - 24 * U);
+  const hist = h_flex().id(`insp-slide-hist:${id}`).absolute().left(0).top(0).w_full().h(HALF_ROW).items_center().gap(8 * U).px(6 * U)
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(alpha(c, HIST_NAME)).child(fit(name(h.name != null ? h : p), INSP_NAME, hw)))
+    .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(alpha(DIM, HIST_TIME)).child(when))
+    .opacity(go ? 1 : 0).transition("opacity", SLIDE_FADE);
+  return div().id(`insp-slide:${id}`).absolute().left(0).top(top).w_full().h(HALF_ROW).spring("top", SLIDE_SPRING).child(live).child(hist);
+}
+/** The line between the halves (halfLine, as ID-bar) in a part of its own (ID) holding OVER (the rows sliding across
+ * it), unclipped: the part has no padding, so a sliding row's left is the halves' rows' left. */
+export const slideLine = (id, n, over) => div().id(id).h(LINE_H).flex_none().w_full().child(halfLine(`${id}-bar`, n)).children(over ?? []);

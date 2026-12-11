@@ -158,8 +158,12 @@ if (on()) {
     const kids = kidsOf(w.byId("comet-over")).map(k => S.idOf(k));
     assert(kids.indexOf("comet-moment-at") >= 0 && kids.indexOf("comet-moment-at") < kids.indexOf("comet-files"), `${tier}: under the files Inspector (drawn before it: ${kids})`);
     const cw = opv(col, "w");
-    assert(cw >= mod.halves.MOMENT_LEAST - 0.5 && cw <= Math.max(mod.halves.MOMENT_LEAST, m.geo.tree.w / 2) + 0.5 && Math.abs(opv(col, "left") + cw + 8 * mod.look.U) < 0.5,
-      `${tier}: slid out toward the tree, ${Math.round(cw)} px wide (at least ${mod.halves.MOMENT_LEAST}, at most half the tree's ${Math.round(m.geo.tree.w)})`);
+    // ((R2F-a) The lead's 220 px in L2's own px (halves.js MOMENT_LEAST_PX; MOMENT_LEAST is 220 U, 275 of them).)
+    const least = mod.halves.MOMENT_LEAST_PX;
+    // ((R2F-a) From a strip its gap is MOMENT_GAP_STRIP, over the second pillar's line.)
+    const gap = S2.column || S2.open ? mod.halves.MOMENT_GAP : mod.halves.MOMENT_GAP_STRIP;
+    assert(cw >= least - 0.5 && cw <= Math.max(least, m.geo.tree.w / 2) + 0.5 && Math.abs(opv(col, "left") + cw + gap) < 0.5,
+      `${tier}: slid out toward the tree, ${Math.round(cw)} px wide (at least ${least}, at most half the tree's ${Math.round(m.geo.tree.w)})`);
     noErrors(w);
   }
   pass("H2's moment column on L2's screen: held at the files Inspector's left edge under it (its column when wide, its strip below), sliding out toward the tree, its width within the lead's bounds");
