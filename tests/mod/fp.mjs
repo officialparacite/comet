@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, text, op, loadMod, MOD, HERE, RIFT, builderMethods, COMMANDS } from "./harness.mjs";
+import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -284,6 +284,152 @@ if (on()) {
       `${who}: its ${kind} at its process's level once (${o.toFixed(3)} -> ${b[i][1].toFixed(3)}; ${k} wanted, ${(k * PT.FADED).toFixed(3)} would be the product with its row's)`));
   }
   pass("ripples and sparks at their process's level once (fade(\"proc\", by)): a faded process's between faded rows at 22% of their light (not 5%, the product with the row's), a lit process's on a faded row at full, as cables, jumps and bursts");
+}
+
+// ---- 5. Whole Mac with the engine installed today (from before Whole Mac) and with E7c's refusals: the view says plainly
+// ---- it needs the newer comet-core (the cue in the empty process Inspector, the words on the hint line), asks nothing
+// ---- more, asks again on the cue's click; a change always names the terminal and on|off; track_why in the settings window
+const SPACES = [
+  riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] }),
+  { id: "sp2", index: 2, name: "notes", named: true, folder: "/Users/owner/notes", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] },
+];
+const pane = (id, terminal, tab, title = "zsh") => ({ pane: id, terminal, tab, title, name: null, focused: false, zoomed: false });
+const PANES = [pane("p1", "t1", "tb1", "kiro"), pane("p2", "t2", "tb1"), pane("p3", "t3", "tb2", "cargo"), pane("p5", "t5", "tc1", "npm")];
+const prog = (key, name, o = {}) => ({ key, name, icon: null, tint: false, tile: null, color: null, shell: false, agent: false, ...o });
+const TERMS = [
+  { address: "t1", state: "running", status: "working", parent: null, labels: {}, program: prog("kiro", "Kiro", { agent: true }), foreground: { pid: 101, argv: ["kiro"] } },
+  { address: "t2", state: "running", status: null, parent: null, labels: {}, program: prog("shell", "zsh", { shell: true }), foreground: { pid: 102, argv: ["-zsh"] } },
+  { address: "t3", state: "running", status: null, parent: null, labels: {}, program: prog("program", "cargo"), foreground: { pid: 103, argv: ["cargo", "test"] } },
+  { address: "t5", state: "running", status: null, parent: null, labels: {}, program: prog("program", "npm"), foreground: { pid: 105, argv: ["npm", "install"] } },
+];
+// (Whole Mac shown in the full layout, the fake engine set up by SET first: an engine before Whole Mac, one standing aside.)
+const macWorld = async (set = () => {}, o = {}) => {
+  const w = await world({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true, ...o });
+  w.h.panes = copy(PANES);
+  w.h.terminals = copy(TERMS);
+  set(w.core);
+  await w.frame();
+  await w.click("top-tab-name:mac");
+  await w.frame(5);
+  return w;
+};
+const macCalls = w => w.core.calls.filter(c => c.includes("mac"));
+const hintNow = w => text(w.byId("comet-hint")) ?? "";
+const iconsIn = (w, id) => walk(w.byId(id)).map(x => (x.ops ?? []).find(o => o[0] === "src")?.[1]).filter(Boolean);
+if (on()) {
+  const T = await imp("tabs");
+  // (tabs.js: a change names both, or nothing is sent; only a call with nothing asks the list.)
+  assert.deepEqual(T.trackArgs(), ["track", "--space", "mac"]);
+  assert.deepEqual([T.trackArgs("t9", true), T.trackArgs("t9", false)], [["track", "--space", "mac", "--terminal", "t9", "on"], ["track", "--space", "mac", "--terminal", "t9", "off"]]);
+  for (const bad of [[undefined, true], [null, false], ["", true], ["t9"], ["t9", "on"], ["t9", undefined]]) assert.equal(T.trackArgs(...bad), null, `half a change (${JSON.stringify(bad)}): nothing to send`);
+  assert.deepEqual([T.noMac({ ok: false, code: "bad_args", message: "no such command: track" }, "track")?.old, T.noMac({ ok: false, code: "bad_args", message: "not a terminal's address" }, "track"),
+    T.noMac({ ok: false, code: "bad_args", message: "x" }, "track", true)?.old, T.noMac({ ok: false, code: "no_space", message: "no Whole Mac here" }, "track")?.old,
+    T.noMac({ ok: false, code: "no_space" }, "space")?.old, T.noMac({ ok: false, code: "no_engine" }, "track", true), T.noMac({ ok: true, answer: {} }, "track", true)], [true, null, true, false, true, null, null],
+    "noMac: track unknown or its list refused, open or next knowing no space mac: an engine before Whole Mac; track's no_space: one standing aside; a refused change or no engine: neither");
+  assert.deepEqual([T.trackWhy({ ok: true, answer: { kind: "track", why: " track.json can be changed by other accounts " } }), T.trackWhy({ ok: true, answer: { kind: "track", why: null } }), T.trackWhy({ ok: true, answer: { kind: "track" } }), T.trackWhy({ ok: false, code: "bad_args" })],
+    ["track.json can be changed by other accounts", null, null, null], "trackWhy: the track answer's why, else null");
+
+  // (The engine installed today, from before Whole Mac: track unknown, open and next --space mac no_space.)
+  const w = await macWorld(C => { C.noTrack = true; }), m = w.monitor();
+  assert.equal(m.space?.id, "mac", "(Whole Mac shown)");
+  assert.equal(m.state, "nomac", `the view knows this comet-core has no Whole Mac (${m.state})`);
+  assert(w.byId("insp-nomac") && iconsIn(w, "insp-nomac").includes(LK.ICON.upgrade), "the cue in the empty process Inspector: an arrow up (a newer comet-core)");
+  assert(!w.byId("insp-drop") && !w.ids(x => /^insp-mac:/.test(x)).length, "no drop outline, no running commands to record");
+  assert(text(w.byId("map-scroll") ?? w.tree().root).includes("Whole Mac needs a newer comet-core"), "the map's notice says it");
+  // (No loop of asks: its first asks answered (the mark's open, the loop's, track's list), a minute on nothing more.)
+  await w.frame(1000);
+  const asked = macCalls(w).length;
+  assert(asked >= 2 && asked <= 4 && macCalls(w).some(c => c[0] === "track") && !macCalls(w).some(c => c[0] === "next"), `(asked once each: ${JSON.stringify(macCalls(w))})`);
+  for (let i = 0; i < 12; i++) await w.frame(5000);
+  assert.equal(macCalls(w).length, asked, `a minute on, nothing more asked (${JSON.stringify(macCalls(w).slice(asked))})`);
+  assert.equal(m.state, "nomac", "still said");
+  // (The hint line, the tab's note gone: why and what to install.)
+  assert(/Whole Mac needs a newer comet-core/.test(hintNow(w)) && /install-engine\.sh/.test(hintNow(w)), `the hint line says so and what to install: ${hintNow(w)}`);
+  // (Its words: why, what to install, and its click.)
+  await w.hover("insp-nomac");
+  assert(/Whole Mac needs a newer comet-core/.test(hintNow(w)) && /ask comet-core again/i.test(hintNow(w)), `the cue's words name its click: ${hintNow(w)}`);
+  await w.hover("insp-nomac", false);
+  // (A HEAP row let go on the Inspector: nothing sent, the words again.)
+  S.call(w.root, "event", cx => m.macTrack({ terminal: "t3", label: "&2 cargo" }, cx));
+  await w.frame();
+  assert(!w.core.calls.some(c => c[0] === "track" && c.length > 3) && /newer comet-core/.test(hintNow(w)), "a drop records nothing, says why");
+  // (The owner installs the newer engine and clicks the cue: asked again, once; Whole Mac as built.)
+  w.core.noTrack = false;
+  await w.click("insp-nomac");
+  await w.frame(5); await w.frame(5);
+  assert.equal(m.state, "ok", `asked again: Whole Mac's picture (${m.state})`);
+  assert(m.pic?.space?.id === "mac" && w.byId("insp-drop") && !w.byId("insp-nomac") && w.ids(x => /^insp-mac:/.test(x)).length > 0, "the cue gone, the drop outline and the running commands back");
+  assert(macCalls(w).slice(asked).some(c => c[0] === "track") && macCalls(w).slice(asked).some(c => c[0] === "next"), "track and next asked again");
+  // (A change names both: a running command's click, then a second click.)
+  await w.click("insp-mac:t3");
+  await w.frame(5);
+  await w.click("insp-mac:t3");
+  await w.frame(5);
+  const changes = w.core.calls.filter(c => c[0] === "track" && c.length > 3);
+  assert.deepEqual(changes, [["track", "--space", "mac", "--terminal", "t3", "on"], ["track", "--space", "mac", "--terminal", "t3", "off"]], `each change names the terminal and on|off: ${JSON.stringify(changes)}`);
+  // (Nothing to name: nothing sent.)
+  S.call(w.root, "event", cx => { m.macTrack({ label: "&9 ghost" }, cx); m.macStop(undefined, "&9 ghost", cx); });
+  await w.frame(5);
+  assert.equal(w.core.calls.filter(c => c[0] === "track" && c.length > 3).length, 2, "a terminal comet can't name: no change sent");
+  assert(/couldn't stop recording/.test(hintNow(w)) || /couldn't record/.test(hintNow(w)), `said instead: ${hintNow(w)}`);
+  // (A change the engine refuses (an address of another shape): its words, Whole Mac still there.)
+  S.call(w.root, "event", cx => m.macTrack({ terminal: "t 3", label: "&2 odd" }, cx));
+  await w.frame(5);
+  assert(/not a terminal's address/.test(hintNow(w)) && m.state === "ok" && !m.macNo, `a refused change says the engine's words; the view stays (${hintNow(w)})`);
+  assert(w.core.calls.filter(c => c[0] === "track").every(c => c.length === 3 || (c.length === 6 && c[3] === "--terminal" && ["on", "off"].includes(c[5]))), "no half change ever sent");
+  noErrors(w);
+
+  // (An engine with Whole Mac standing aside for Herdr's own space mac: track's no_space.)
+  const w2 = await macWorld(C => { C.noMac = true; }), m2 = w2.monitor();
+  await w2.frame(1000);
+  assert.equal(m2.state, "nomac", "standing aside: said");
+  assert(w2.byId("insp-nomac") && iconsIn(w2, "insp-nomac").includes(LK.ICON.ban) && !iconsIn(w2, "insp-nomac").includes(LK.ICON.upgrade) && !w2.byId("insp-drop"), "its cue: a circle struck through, no outline");
+  const asked2 = macCalls(w2).length;
+  for (let i = 0; i < 6; i++) await w2.frame(5000);
+  assert.equal(macCalls(w2).length, asked2, "nothing more asked");
+  assert(/one of Herdr's own spaces has the id mac/.test(hintNow(w2)) && !/newer comet-core/.test(hintNow(w2)), `the engine's words, not an install: ${hintNow(w2)}`);
+  // (Another space marked, then Whole Mac's tab again: asked again once, said again.)
+  S.setShared("comet.mark", { space: RIFT, at: w2.h.clock });
+  await w2.frame(5); await w2.frame(5);
+  assert(!w2.byId("insp-nomac") && m2.state !== "nomac", "another space: no cue");
+  await w2.click("top-tab-name:mac");
+  await w2.frame(5); await w2.frame(1000);
+  assert(m2.state === "nomac" && macCalls(w2).length > asked2 && w2.byId("insp-nomac"), `Whole Mac shown again: asked again, said again (${m2.state}, ${macCalls(w2).length - asked2} asks)`);
+  noErrors(w2);
+  pass("Whole Mac with an engine from before it (track unknown, open and next --space mac no_space): its empty process Inspector shows an arrow up in the outline's place (no outline, no commands to record), the hint line and the map say it needs the newer comet-core and what to install, nothing more is asked a minute on, a drop sends nothing; the cue's click (the newer engine installed) asks again and Whole Mac works; standing aside for Herdr's own space mac: a struck circle and the engine's words; a change always names the terminal and on|off (nothing sent without both), a refused one in the engine's words");
+}
+
+// ---- 6. the settings window shows status's track_why (the track answer's why, E7d) as it shows settings.json's ----------
+if (on()) {
+  const settingsWin = async w => {
+    await w.click("top-gear");
+    const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
+    w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+    const W = { win, t: null };
+    W.draw = async () => { await S.settle(); S.draw(win); W.t = S.tree(win); return W.t; };
+    W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+    await W.draw(); await W.draw();
+    return W;
+  };
+  const WHY = "track.json can be changed by other accounts (mode 620)", WORDS = `${WHY} \u00b7 comet-core doctor says how to fix it`;
+  for (const [label, set, want] of [["an engine before Whole Mac", C => { C.noTrack = true; }, false], ["no why (E7c)", () => {}, false], ["why null", C => { C.trackWhy = null; }, false],
+    ["why a sentence", C => { C.trackWhy = WHY; }, true], ["why with settings.json's", C => { C.trackWhy = WHY; C.why = "settings.json can be changed by other accounts"; }, true]]) {
+    const w = await world({ pics: [lastPic()], map: "tree", whole: false });
+    set(w.core);
+    await w.frame();
+    const W = await settingsWin(w);
+    assert(w.core.calls.some(c => c[0] === "track" && c.length === 3), `${label}: the window asked track's list`);
+    if (want) {
+      assert.equal(text(W.sid("settings-track-warning-text")), WORDS, `${label}: its warning line's words`);
+      const el = W.sid("settings-track-warning"), icon = W.t.all.find(n => n.kind === "svg" && w.ancestors(n, W.t).includes(el));
+      assert(icon && op(icon, "src")?.[1] === LK.ICON.alert, `${label}: a lit warning icon`);
+      const tops = W.sid("comet-settings").kidsResolved.filter(k => typeof k !== "string").map(k => S.idOf(k));
+      assert.deepEqual(tops.slice(0, w.core.why ? 2 : 1), w.core.why ? ["settings-warning", "settings-track-warning"] : ["settings-track-warning"], `${label}: at the window's top (${tops.slice(0, 3)})`);
+    } else assert(!W.sid("settings-track-warning"), `${label}: no line`);
+    await S.closeCopy(W.win);
+    noErrors(w);
+  }
+  pass("the settings window shows status's track_why (the track answer's why) as one warning line at its top, a lit warning icon, the sentence and that comet-core doctor says how to fix it, under settings.json's when both; none when the answer has no why, why null, or the engine has no Whole Mac");
 }
 
 console.log(`\n${passed} sections passed`);

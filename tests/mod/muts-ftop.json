@@ -38,8 +38,8 @@
  [
   "T6 track's on and off swapped",
   "tabs.js",
-  "on ? \"on\" : \"off\"",
-  "on ? \"off\" : \"on\""
+  "a[1] ? \"on\" : \"off\"",
+  "a[1] ? \"off\" : \"on\""
  ],
  [
   "T7 another space's track answer taken",
@@ -98,7 +98,7 @@
  [
   "D5 no drop outline",
   "draw.js",
-  "    if (o.drop && (!list.length || o.drop.hot)) kids.push(dropZone(inner, o.drop.hot));\n",
+  "    else if (o.drop && (!list.length || o.drop.hot)) kids.push(dropZone(inner, o.drop.hot));\n",
   ""
  ],
  [
@@ -182,13 +182,13 @@
  [
   "M8 the drop tracks off",
   "main.js",
-  "const a = await core(trackArgs(d.terminal, true), OPEN_TIMEOUT)",
-  "const a = await core(trackArgs(d.terminal, false), OPEN_TIMEOUT)"
+  "const args = trackArgs(d?.terminal, true);",
+  "const args = trackArgs(d?.terminal, false);"
  ],
  [
   "M9 Whole Mac without its drop outline",
   "main.js",
-  "const drop = isMac(this.space?.id) ? { hot: Boolean(this.heapInsp) } : null;",
+  "const drop = isMac(this.space?.id) ? { hot: Boolean(this.heapInsp) && !this.macNo, no: this.macNo ?? null } : null;",
   "const drop = null;"
  ],
  [

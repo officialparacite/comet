@@ -25,7 +25,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, kindCounts, rowKindCounts } from "./tabs.js";
+import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, noMac, kindCounts, rowKindCounts } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
 import { macRows, macEnded, topRows } from "./mac.js";
@@ -306,6 +306,8 @@ export class Monitor {
       // terminal's top row's ✕ stops recording it.)
       macPick: (r, cx) => { cx.stop_propagation(); this.claim(cx); this.macPick(r, cx); },
       macStop: (terminal, cx) => { cx.stop_propagation(); this.claim(cx); this.macStop(terminal, null, cx); },
+      // ((FP) The cue of a comet-core without Whole Mac: asked again.)
+      macRetry: cx => { cx.stop_propagation(); this.claim(cx); this.macRetry(cx); },
       // (A2c) follow's crosshair.
       follow: cx => { cx.stop_propagation(); this.claim(cx); this.toggleFollow(cx); },
       // (Part B2) the search bar, the kind chips (and their menu's rows: a click shows that kind alone and closes it,
@@ -430,6 +432,8 @@ export class Monitor {
     this.gen++;
     this.looping = false;
     this.wake?.();
+    // ((FP) Whole Mac shown again asks again whether this comet-core has it.)
+    this.macNo = null;
     const s = this.nav.spaceOf(id);
     this.space = s ? { id: s.id, name: s.name, machine: s.machine ?? null, folder: s.folder, missing: Boolean(s.missing) } : null;
     this.state = !s ? "none" : s.missing ? "gone" : s.machine ? "remote" : "starting";
@@ -465,6 +469,8 @@ export class Monitor {
     const stale = () => this.closed || this.gen !== gen;
     for (;;) {
       if (stale() || this.nav.done) return;
+      // ((FP) Whole Mac shown with a comet-core that has none (macLost): asked nothing more.)
+      if (isMac(this.space?.id) && this.macNo) return;
       // A pane off screen (another tab shown, the monitor's own layout, the window hidden) asks nothing until
       // it's back, then the current picture at once: not even open (with the engine down, it would be asked every
       // 3 s for nobody).
@@ -474,6 +480,7 @@ export class Monitor {
       if (this.nav.mayOpen()) {
         const { a, wait } = await this.nav.open(cx);
         if (stale() || this.nav.done) return;
+        if (this.macGone(a, cx)) return;
         if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }
       }
       if (this.nav.away) {
@@ -532,6 +539,8 @@ export class Monitor {
       }
       // The engine says the space is on another machine (its watcher can't see it): asked no more.
       if (!a.ok && a.code === "other_machine") { this.fail({ ...a, code: "remote" }, cx); return; }
+      // ((FP) Whole Mac's next answered no_space: this comet-core has none (an engine from before it): said, asked no more.)
+      if (this.macGone(a, cx)) return;
       this.fail(a.ok ? { code: "garbled", message: `comet-core answered ${a.answer.kind}` } : a, cx);
       // (Not ready yet, the space's folder still being listed: comet-core answers that after its wait, so soon again.)
       await cx.sleep(a.code === "missing" ? 10000 : a.code === "io" ? 1000 : 3000);
@@ -903,6 +912,9 @@ export class Monitor {
     cx.spawn(async cx => {
       const a = await core(trackArgs(), OPEN_TIMEOUT), list = trackList(a);
       if (this.closed || !isMac(this.space?.id)) return;
+      // ((FP) An engine without Whole Mac (track unknown to it), or one standing aside for Herdr's own space mac: said.)
+      const no = list ? null : noMac(a, "track", true);
+      if (no) { this.macLost(no, cx); return; }
       this.macTerms = list ?? [];
       this.insp?.set_props({ key: this.pk });
       // ((FW) A terminal it no longer records: its processes ended in the picture shown.)
@@ -912,12 +924,50 @@ export class Monitor {
   // A HEAP row dropped on Whole Mac's process Inspector: comet-core records that terminal's process trees anywhere on the
   // Mac (track --space mac --terminal T on); its answer lists the terminals it records.
   macTrack(d, cx) {
+    // ((FP) No Whole Mac in this comet-core: nothing sent, its words again. A change names both the terminal and on: none
+    // to name, nothing sent.)
+    if (this.macNo) { this.say(trouble("nomac", this.macNo, this.platform).hint, cx); return; }
+    const args = trackArgs(d?.terminal, true);
+    if (!args) { this.say(`${MAC_NAME} couldn't record ${shown(d?.label ?? "it")}: comet doesn't know which terminal it is`, cx); return; }
     cx.spawn(async cx => {
-      const a = await core(trackArgs(d.terminal, true), OPEN_TIMEOUT), list = trackList(a);
+      const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
-      if (list) { this.macTerms = list; this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); }
-      else this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : a.code === "bad_args" ? "this comet-core has no Whole Mac yet" : hostWords(a.message ?? a.code)}`, cx);
+      if (list) { this.macTerms = list; this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); return; }
+      const no = noMac(a, "track");
+      if (no) { this.macLost(no, cx); return; }
+      this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx);
     });
+  }
+  // ((FP) This comet-core has no Whole Mac (NO: noMac's, an engine from before it or one standing aside for Herdr's own
+  // space mac): Whole Mac's view says so (the cue in its empty process Inspector, the map's notice and the hint line: the
+  // state "nomac") and asks it nothing more, its loop ended (a call waiting let go), the drop outline and the running
+  // commands gone, until Whole Mac is shown again or the cue's click asks again (macRetry).)
+  macLost(no, cx) {
+    if (!isMac(this.space?.id)) return;
+    this.macNo = no;
+    this.macTerms = [];
+    this.wake?.();
+    this.fail({ code: "nomac", ...no }, cx);
+  }
+  // Whether answer A of Whole Mac's open or next says this comet-core has none (then macLost).
+  macGone(a, cx) {
+    const no = isMac(this.space?.id) ? noMac(a, "space") : null;
+    if (no) this.macLost(no, cx);
+    return Boolean(no);
+  }
+  // The cue's click (the owner installed the newer comet-core): comet-core asked again, once (track, then open and next).
+  macRetry(cx) {
+    if (!isMac(this.space?.id) || !this.macNo) return;
+    this.macNo = null;
+    this.macAsked = false;
+    this.nav.openAgain = 0;
+    this.gen++;
+    this.looping = false;
+    this.wake?.();
+    this.state = "starting";
+    this.problem = null;
+    this.startLoop(cx);
+    this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
   }
   // ---------------------------------------------------------------- (FW) Whole Mac finished
   // The running commands under Whole Mac's empty process Inspector in the full layout (RAM's HEAP isn't on screen there: a
@@ -940,8 +990,11 @@ export class Monitor {
   // name it (else its row's).
   macStop(terminal, label, cx) {
     const name = label ?? this.macName(terminal);
+    if (this.macNo) { this.say(trouble("nomac", this.macNo, this.platform).hint, cx); return; }
+    const args = trackArgs(terminal, false);
+    if (!args) { this.say(`${MAC_NAME} couldn't stop recording ${shown(name)}: comet doesn't know which terminal it is`, cx); return; }
     cx.spawn(async cx => {
-      const a = await core(trackArgs(terminal, false), OPEN_TIMEOUT), list = trackList(a);
+      const a = await core(args, OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
       if (list) {
         this.macTerms = list;
@@ -950,7 +1003,11 @@ export class Monitor {
         this.say(`${MAC_NAME} stopped recording ${shown(name)}: what it recorded stays, its programs dimmed as ended`, cx);
         this.macApply(cx);
         this.refresh({ insp: true, hint: true }, cx);
-      } else this.say(`${MAC_NAME} couldn't stop recording ${shown(name)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : hostWords(a.message ?? a.code)}`, cx);
+        return;
+      }
+      const no = noMac(a, "track");
+      if (no) this.macLost(no, cx);
+      else this.say(`${MAC_NAME} couldn't stop recording ${shown(name)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : macWords(a)}`, cx);
     });
   }
   // How to name terminal T on the hint line: its HEAP row's words ("&N name") when Herdr still has it, else its top row's
@@ -1584,6 +1641,8 @@ export class Monitor {
       case "mac-row": return it.on ? { text: `${MAC_NAME} records ${shown(it.label)}${it.space ? ` in ${shown(it.space)}` : ""}: what it runs shows as it touches files anywhere on this Mac`, click: "stop recording it" }
         : { text: `${shown(it.label)}${it.space ? ` in ${shown(it.space)}` : ""}${it.what === "agent" ? " (an agent)" : ""}: ${MAC_NAME} then records what it runs anywhere on this Mac`, click: "record it" };
       case "mac-x": return { text: `Stop recording this terminal in ${MAC_NAME}: what it recorded stays, its programs dimmed as ended`, click: "stop recording it" };
+      // ((FP) The cue where the drop outline was while this comet-core has no Whole Mac: why, what to install; a click asks again.)
+      case "mac-no": return this.macNo ? { text: trouble("nomac", this.macNo, this.platform).hint, click: "ask comet-core again" } : null;
       case "insp-list": return { text: `Comets: every comet in this space (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · a click on a part of the path goes there` } : this.nav.partHint(it.path);
       case "close": return this.form === "pane"
@@ -2076,15 +2135,16 @@ export class Monitor {
     // ((FTop2) Whole Mac shown: comet-core is asked once which terminals it records there (track --space mac), before
     // anything is dropped; another space shown: that list let go.)
     if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }
-    else if (!isMac(this.space?.id) && this.macAsked) { this.macAsked = false; this.macTerms = null; }
+    else if (!isMac(this.space?.id) && this.macAsked) { this.macAsked = false; this.macTerms = null; this.macNo = null; }
     // ((UX1) Each row's port on the side its line leaves from: rowSides.)
     const ports = this.rowSides();
     this.portsDrawn = portsKey(ports);
     // ((FTop) Whole Mac: its drop outline while no comet shows, amber while a HEAP row is over it.)
-    const drop = isMac(this.space?.id) ? { hot: Boolean(this.heapInsp) } : null;
+    // ((FP) No Whole Mac in this comet-core (macLost): its cue in the outline's place, nothing offered to record.)
+    const drop = isMac(this.space?.id) ? { hot: Boolean(this.heapInsp) && !this.macNo, no: this.macNo ?? null } : null;
     // ((FW) In the full layout, the running commands under it while it's empty (macList); a recorded terminal's top row
     // under the pointer, its ✕ (macStopNow).)
-    if (drop) drop.rows = this.macList();
+    if (drop && !drop.no) drop.rows = this.macList();
     const stop = this.macStopNow();
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
     return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop });
@@ -2886,6 +2946,7 @@ export class Monitor {
     const H = this.H, keys = mouseWays(this.form, mapOf(shared(MAP))), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane, this.see.panels);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
+    if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
     if (hd && isMac(this.space?.id)) return line({ text: this.heapInsp ? `Let go to record ${shown(hd.label)} in ${MAC_NAME}: comet-core then records what it runs anywhere on this Mac` : `Drop it on the process Inspector to record ${shown(hd.label)} in ${MAC_NAME}`, click: null }, keys);
     if (hd) { const other = hd.space !== (this.space?.id ?? null) ? shown(String((spaces() ?? []).find(x => x.id === hd.space)?.name ?? hd.space)) : null;
       return line({ text: `Let go to track ${shown(hd.label)} in comet${other ? ` (this pane then shows ${other})` : ""}`, click: null }, keys); }
@@ -3206,6 +3267,8 @@ export function offEdge(h, s, room, inset, not = "right", side = "l", panel = nu
 // (FI) The files Inspector's kept place (shared comet.files.<form>), as keptRead; how long a touch lights its slot; the kinds said.
 // ((M3, E6's run id) A picture's run (a number: serve's start in µs, under 2^53), or null (an engine before E6, a replay).)
 function runOf(p) { return p?.run == null || !Number.isFinite(Number(p.run)) ? null : Number(p.run); }
+// ((FP) A refused track change in the engine's words (an address of another shape, the most it tracks), with its help.)
+const macWords = a => shown(`${hostWords(a.message || a.code)}${a.help ? ` \u00b7 ${hostWords(a.help)}` : ""}`);
 function filesRead(form) { const v = shared(`comet.files.${form}`); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 export const FILES_LIT_MS = 1000;
 const KIND_SAID = { read: "read", write: "written", new: "made", gone: "deleted" };

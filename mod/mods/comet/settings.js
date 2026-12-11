@@ -24,6 +24,7 @@ import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf, WIDTHS, WIDTH, width
 // ((CUR) Tree mode's own rows: Bursts (bursts.js, shared comet.bursts) and Travel speed (travel.js, shared comet.travel),
 // read by the flow; Settings › Map holds their rows.)
 import { BURSTS_KEY, BURSTS, burstsOf } from "./bursts.js";
+import { trackArgs, trackWhy } from "./tabs.js";
 import { SPEED_KEY, SPEEDS, speedOf, speedWord } from "./travel.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
@@ -295,6 +296,10 @@ export class SettingsWindow {
     this.handle = cx.focus_handle();
     this.handle.focus();
     try { cx.bind_keys?.(BINDINGS); } catch (_) { /* Esc then closes the window while naming, as Herdr's does */ }
+    // ((FP) Whether Whole Mac records the terminals serve kept: the track answer's why (status's track_why), read once as
+    // the window opens, before the settings (an engine before Whole Mac refuses track: no line).)
+    this.trackWhy = null;
+    if (!checking()) cx.spawn(async cx => { const a = await core(trackArgs()); this.trackWhy = trackWhy(a); if (this.trackWhy) cx.notify(); });
     if (!checking()) cx.spawn(async cx => this.ask(["settings"], cx));
     if (!checking()) cx.spawn(async cx => { const r = await readPresets(); this.took(r); cx.notify(); });
   }
@@ -765,6 +770,17 @@ export class SettingsWindow {
       .child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))
       .child(div().id("settings-warning-text").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).child(words))];
   }
+  // ((FP) Whole Mac can't keep its list of recorded terminals (status's track_why, the track answer's why: a refused
+  // track.json, or one serve couldn't write): a warning line as settings.json's, under it when both show.)
+  trackWarningEl() {
+    if (!this.trackWhy) return [];
+    const words = `${shown(this.trackWhy)} \u00b7 comet-core doctor says how to fix it`;
+    return [h_flex().id("settings-track-warning").flex_none().w_full().px(14 * U).py(7 * U).gap(8 * U).items_center()
+      .bg(alpha(AMBER, 0.1)).border_b(1).border_color(alpha(AMBER, 0.45))
+      .on_hover(this.said("settings-track-warning", `Whole Mac's recorded terminals: ${words}`, ""))
+      .child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))
+      .child(div().id("settings-track-warning-text").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).child(words))];
+  }
   render(cx) {
     const p = props() ?? {};
     if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }
@@ -826,7 +842,7 @@ export class SettingsWindow {
       .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_action(UNNAME, (_e, cx) => this.unname(cx))
-      .children(this.warningEl())
+      .children([...this.warningEl(), ...this.trackWarningEl()])
       .child(h_flex().flex_1().min_h(0).items_start()
         .child(nav)
         .child(div().id("settings-body").relative().flex_1().min_w(0).h_full()

@@ -128,13 +128,13 @@
  [
   "W21 the warning icon not lit (merge 5)",
   "settings.js",
-  ".child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))",
-  ".child(svg(ICON.alert).flex_none().size(14 * U).text_color(DIM))"
+  "      .on_hover(this.said(\"settings-warning\", `comet-core won't take settings.json: ${words}`, \"\"))\n      .child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))",
+  "      .on_hover(this.said(\"settings-warning\", `comet-core won't take settings.json: ${words}`, \"\"))\n      .child(svg(ICON.alert).flex_none().size(14 * U).text_color(DIM))"
  ],
  [
   "W22 the warning line drawn last, not at the window's top (merge 5)",
   "settings.js",
-  "      .children(this.warningEl())\n      .child(h_flex().flex_1().min_h(0).items_start()\n        .child(nav)\n        .child(div().id(\"settings-body\").relative().flex_1().min_w(0).h_full()\n          .child(div().id(\"settings-scroll\").size_full().overflow_y_scroll().child(page))\n          .child(close)))\n      .child(div().flex_none().px(12 * U).pb(6 * U).child(line));",
-  "      .child(h_flex().flex_1().min_h(0).items_start()\n        .child(nav)\n        .child(div().id(\"settings-body\").relative().flex_1().min_w(0).h_full()\n          .child(div().id(\"settings-scroll\").size_full().overflow_y_scroll().child(page))\n          .child(close)))\n      .child(div().flex_none().px(12 * U).pb(6 * U).child(line))\n      .children(this.warningEl());"
+  "      .children([...this.warningEl(), ...this.trackWarningEl()])\n      .child(h_flex().flex_1().min_h(0).items_start()\n        .child(nav)\n        .child(div().id(\"settings-body\").relative().flex_1().min_w(0).h_full()\n          .child(div().id(\"settings-scroll\").size_full().overflow_y_scroll().child(page))\n          .child(close)))\n      .child(div().flex_none().px(12 * U).pb(6 * U).child(line));",
+  "      .child(h_flex().flex_1().min_h(0).items_start()\n        .child(nav)\n        .child(div().id(\"settings-body\").relative().flex_1().min_w(0).h_full()\n          .child(div().id(\"settings-scroll\").size_full().overflow_y_scroll().child(page))\n          .child(close)))\n      .child(div().flex_none().px(12 * U).pb(6 * U).child(line))\n      .children([...this.warningEl(), ...this.trackWarningEl()]);"
  ]
 ]

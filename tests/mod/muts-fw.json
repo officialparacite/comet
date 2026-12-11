@@ -296,8 +296,8 @@
  [
   "FW45 a stop that records",
   "main.js",
-  "      const a = await core(trackArgs(terminal, false), OPEN_TIMEOUT), list = trackList(a);",
-  "      const a = await core(trackArgs(terminal, true), OPEN_TIMEOUT), list = trackList(a);"
+  "    const args = trackArgs(terminal, false);",
+  "    const args = trackArgs(terminal, true);"
  ],
  [
   "FW46 the stop's time not kept",
@@ -362,7 +362,7 @@
  [
   "FW56 no rows under the outline",
   "main.js",
-  "    if (drop) drop.rows = this.macList();\n",
+  "    if (drop && !drop.no) drop.rows = this.macList();\n",
   ""
  ],
  [

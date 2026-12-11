@@ -209,6 +209,9 @@ export const ICON = {
   hourglass: "mods/comet/icons/hourglass.svg",
   // (FI) the files Inspector's head: a file.
   file: "mods/comet/icons/file.svg",
+  // ((FP) Whole Mac's process Inspector while the comet-core running has no Whole Mac: an arrow up (a newer comet-core
+  // is needed) or, one standing aside for Herdr's own space mac, a circle struck through.)
+  upgrade: "mods/comet/icons/upgrade.svg", ban: "mods/comet/icons/ban.svg",
 };
 // What was done to a box, as a small icon beside its name (its color says who): read an eye, written a pencil,
 // new a plus (the most done: new over written over read).

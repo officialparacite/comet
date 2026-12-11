@@ -68,11 +68,30 @@ export function fitTabs(tabs, room, W, caps, gap, moreW) {
 export const tabClick = (form, tab) => !tab || tab.here ? null : form === "pane" ? "point" : "mark";
 
 // comet-core's track command for Whole Mac (contract.md E7): terminal T's process trees recorded (ON) or not; with no T,
-// the list as it is. Its answer {kind: "track", space: "mac", terminals: [T...]}: the list, or null.
-export const trackArgs = (terminal = null, on = true) => terminal ? ["track", "--space", MAC, "--terminal", String(terminal), on ? "on" : "off"] : ["track", "--space", MAC];
+// the list as it is. Its answer {kind: "track", space: "mac", terminals: [T...]}: the list, or null. ((FP) A change always
+// names both the terminal and on|off (an engine refuses half of one: bad_args): called with anything, a change, or null
+// when there's no terminal or no on|off to send (nothing goes, the caller says why); only a call with nothing asks the
+// list.)
+export const trackArgs = (...a) => !a.length ? ["track", "--space", MAC]
+  : ((typeof a[0] === "string" && a[0]) || Number.isFinite(a[0])) && typeof a[1] === "boolean" ? ["track", "--space", MAC, "--terminal", String(a[0]), a[1] ? "on" : "off"] : null;
 export function trackList(a) {
   if (!a?.ok || a.answer?.kind !== "track" || a.answer.space !== MAC || !Array.isArray(a.answer.terminals)) return null;
   return a.answer.terminals.filter(t => typeof t === "string" && t);
+}
+// ((FP) Why Whole Mac records none of the terminals serve kept (a refused track.json, a save that failed): the track
+// answer's `why` (status's track_why; an engine before it carries none), else null.)
+export const trackWhy = a => a?.ok && a.answer?.kind === "track" && typeof a.answer.why === "string" && a.answer.why.trim() ? a.answer.why.trim() : null;
+// ((FP) Whether answer A says this comet-core has no Whole Mac, and why: {old: true} an engine from before Whole Mac
+// (`track` unknown to it: bad_args "no such command"; the list asked (LIST) answered bad_args at all; `open` or `next
+// --space mac` answered no_space: it knows no space mac), {old: false} one that has it standing aside (track's no_space:
+// one of Herdr's own spaces has the id mac), each with the engine's words; null: it has Whole Mac, or A doesn't say.)
+export function noMac(a, call, list = false) {
+  if (!a || a.ok) return null;
+  const words = { message: String(a.message ?? ""), help: String(a.help ?? "") };
+  if (call === "track" && a.code === "bad_args" && (list || /^no such command/.test(words.message))) return { old: true, ...words };
+  if (call === "track" && a.code === "no_space") return { old: false, ...words };
+  if (call === "space" && a.code === "no_space") return { old: true, ...words };
+  return null;
 }
 
 // ---------------------------------------------------------------- the kind chips' counts
