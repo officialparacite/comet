@@ -30,7 +30,17 @@ node --input-type=module -e '
     for (let i = 0; i < 200; i++) { const p = `target/old/k${k}/o${i}.o`, t = end - i * 10; mine.push([p, 1, t]); if (k < 10) files.push({ path: p, did: "write", last: t, who: [[id, "write", 1, t]] }); }
     procs.push({ id, name: "rustc", running: false, started: end - 5000, ended: end, at: mine[0][0], parent: cargo, count: 1, files: mine });
   }
-  writeFileSync("'"$work"'/pics.js", "export const TEXT = " + JSON.stringify(JSON.stringify({ seq: 9, at, space: { id: "sp", name: "sp", folder: "/w/sp" }, procs, files, outside: [], alerts: [] })) + ";\n");
+  // ((R2F-a) A tree of 4 folders of 6 folders of 3 files each (24 rows a top folder, under the 40 that fold a busy one),
+  // rg read two in each, nvim wrote the third: about 100 rows; for the trace, the list world and the grouped Inspector.)
+  const t2 = [], f2 = [], rg2 = [], nv2 = [];
+  for (let a = 0; a < 4; a++) for (let d = 0; d < 6; d++) for (let f = 0; f < 3; f++) {
+    const p = `src${a}/m${d}/f${f}.rs`, t = at - 200 - (a * 6 + d) * 30 - f, by = f < 2 ? "t2/rg" : "t2/nv";
+    f2.push({ path: p, did: f < 2 ? "read" : "write", last: t, who: [[by, f < 2 ? "read" : "write", 1, t]] }); (f < 2 ? rg2 : nv2).push([p, 1, t]);
+  }
+  t2.push({ id: "t2/rg", name: "rg", running: true, started: at - 9000, at: rg2[0][0], parent: null, count: 1, files: rg2, space: "sp" });
+  t2.push({ id: "t2/nv", name: "nvim", running: true, started: at - 9000, at: nv2[0][0], parent: null, count: 1, files: nv2, space: "sp2" });
+  writeFileSync("'"$work"'/pics.js", "export const TEXT = " + JSON.stringify(JSON.stringify({ seq: 9, at, space: { id: "sp", name: "sp", folder: "/w/sp" }, procs, files, outside: [], alerts: [] })) + ";\n"
+    + "export const TEXT2 = " + JSON.stringify(JSON.stringify({ seq: 3, at, space: { id: "sp", name: "sp", folder: "/w/sp", home: "/h", tmp: "/t" }, procs: t2, files: f2, outside: [], alerts: [] })) + ";\n");
 '
 printf 'export const N = 5;\n' > "$work/case.js"
 for ((i = 1; i <= runs; i++)); do

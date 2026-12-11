@@ -229,6 +229,13 @@ if (on()) {
   const hist = rowsIn(w, "insp-hist-items", ["insp-hgroup:", "insp-hist:"]);
   assert.deepEqual(hist, ["insp-hgroup:sp", "insp-hist:git1", "insp-hgroup:sp2", "insp-hist:mk2"], `the history half grouped too (${hist})`);
   assert.equal(text(w.byId("insp-line")).trim().slice(-1), "2", "the history's count: its processes, not its groups");
+  // Beta's kiro ends: beta has no live process left, so no group in the live half; kiro joins beta's history group.
+  w.core.pushTo("sp2", { ...beta, seq: 3, at: T0 + 500, procs: beta.procs.map(p => p.id === "ki2" ? { ...p, running: false, ended: T0 + 400 } : p) });
+  for (let i = 0; i < 10 && !m.histView().procs(["sp2"]).some(h => h.id === "ki2"); i++) await w.frame(60);
+  await w.frame(HV.SLIDE_MS + 100);
+  const live2 = rowsIn(w, "insp-list", ["insp-group:", "insp-proc:"]), hist2 = rowsIn(w, "insp-hist-items", ["insp-hgroup:", "insp-hist:"]);
+  assert.deepEqual(live2, ["insp-group:sp", "insp-proc:rg1"], `a space with no live process: no group in the live half (${live2})`);
+  assert.deepEqual(hist2, ["insp-hgroup:sp", "insp-hist:git1", "insp-hgroup:sp2", "insp-hist:ki2", "insp-hist:mk2"], `kiro under beta's name in the history half, the newest first (${hist2})`);
   // Taken out: no groups.
   await w.click("top-tab-join:sp2");
   await w.frame(20);
@@ -297,6 +304,8 @@ if (on()) {
   await S.closeCopy(w.root);
   assert.deepEqual(joined(), { layout: ["sp2"] }, "away: still recorded (the view keeps it, so the engine keeps its space)");
   const again = async () => { w.open(); await w.frame(); await w.resize(1800, 1100); await S.advance(200); await w.frame(5); await settle(w); return w.monitor(); };
+  // (Meanwhile the record of it gone, as another copy's ending could leave it: the next copy shares it again.)
+  w.h.shared.set("comet.joined", {});
   const m2 = await again();
   assert(m2 !== m, "a new copy of the view");
   assert.deepEqual(m2.joinedNow(), ["sp2"], "it comes back with beta added");
@@ -305,7 +314,7 @@ if (on()) {
   assert(w.byId("insp-group:sp2") && w.byId("insp-proc:ki2"), "grouped under beta's name again");
   assert(opv(w.byId("top-tab:sp2"), "border_color")?.startsWith?.(mod.look.VIOLET), "its tab outlined as added, its slot the ✕");
   assert(m2.histView().procs(["sp"]).length > 0, "(its history came back too, as before)");
-  assert.deepEqual(joined(), { layout: ["sp2"] }, "recorded as before");
+  assert.deepEqual(joined(), { layout: ["sp2"] }, "recorded again as the copy starts");
   // The view's ✕: its added spaces dropped with its history.
   S.call(w.root, "event", cx => m2.act.close(cx));
   await w.frame(5);

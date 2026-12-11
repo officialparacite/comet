@@ -1,0 +1,296 @@
+[
+ [
+  "comment only (must survive)",
+  "trace.js",
+  "// fades in and out with the pointing part's own fade.",
+  "// fades in and out with the pointing part's fade."
+ ],
+ [
+  "R2FA-1 the folders on a path not traced (ups left out)",
+  "trace.js",
+  "  for (const k of lit.ups ?? []) if (row.has(k)) on.add(k);\n",
+  ""
+ ],
+ [
+  "R2FA-2 no folder's line traced down (last child never kept)",
+  "trace.js",
+  "  rows.forEach((r, i) => { if (on.has(r.key) && r.parent != null) last.set(r.parent, i); });",
+  "  rows.forEach((r, i) => { if (on.has(r.key) && r.parent != null && false) last.set(r.parent, i); });"
+ ],
+ [
+  "R2FA-3 a row on the path without the line down to it",
+  "trace.js",
+  "const down = (T.last.get(r.parent) ?? -1) >= i,",
+  "const down = (T.last.get(r.parent) ?? -1) > i,"
+ ],
+ [
+  "R2FA-4 the line down from the row's own top",
+  "trace.js",
+  ".top(above - p.y).w(w).h(Math.max(w, mid - above))",
+  ".top(0).w(w).h(Math.max(w, mid - above))"
+ ],
+ [
+  "R2FA-5 the stub one pixel long",
+  "trace.js",
+  ".w(Math.max(w, p.x - gx)).h(w)",
+  ".w(w).h(w)"
+ ],
+ [
+  "R2FA-6 the pieces off their row's spring",
+  "trace.js",
+  "    if (ui.springs !== false) el = el.spring(\"top\", ROW_SPRING);\n",
+  ""
+ ],
+ [
+  "R2FA-7 the layer at full strength at rest",
+  "trace.js",
+  ".opacity(on ? 1 : 0).transition(\"opacity\", POINT_FADE)",
+  ".opacity(1).transition(\"opacity\", POINT_FADE)"
+ ],
+ [
+  "R2FA-8 the layer without its fade",
+  "trace.js",
+  ".opacity(on ? 1 : 0).transition(\"opacity\", POINT_FADE)",
+  ".opacity(on ? 1 : 0)"
+ ],
+ [
+  "R2FA-9 the stub in the guides' gray",
+  "trace.js",
+  "if (stub) kids.push(div().absolute().left(gx - p.x).top(mid - p.y - w / 2).w(Math.max(w, p.x - gx)).h(w).bg(color));",
+  "if (stub) kids.push(div().absolute().left(gx - p.x).top(mid - p.y - w / 2).w(Math.max(w, p.x - gx)).h(w).bg(\"#3a3f3d\"));"
+ ],
+ [
+  "R2FA-10 a file pointed at traces too",
+  "main.js",
+  "const T = P?.kind === \"proc\" && pt.lit && L?.mode === \"tree\" ? traceOf(L, pt.lit) : null,",
+  "const T = P && pt.lit && L?.mode === \"tree\" ? traceOf(L, pt.lit) : null,"
+ ],
+ [
+  "R2FA-11 leaving: the trace gone at once",
+  "main.js",
+  "    if (on) this.traceWas = { lit: pt.lit, color, until: null };\n",
+  ""
+ ],
+ [
+  "R2FA-12 leaving: the trace kept for good",
+  "main.js",
+  "if (Date.now() >= this.traceWas.until) this.traceWas = null;",
+  "if (Date.now() < 0) this.traceWas = null;"
+ ],
+ [
+  "R2FA-13 a process in the picture traced gray",
+  "main.js",
+  "    if (pr) return procColor(pr);\n    const h = this.histLinks().proc(id);",
+  "    if (pr) return MUTED;\n    const h = this.histLinks().proc(id);"
+ ],
+ [
+  "R2FA-14 the trace not drawn with the world",
+  "main.js",
+  "this.listWorld = cx => world.call(this, cx).child(this.traceNow());",
+  "this.listWorld = cx => world.call(this, cx);"
+ ],
+ [
+  "R2FA-15 the sliding row off its spring",
+  "halves.js",
+  "  return div().id(`insp-slide:${id}`).absolute().left(0).top(top).w_full().h(HALF_ROW).spring(\"top\", SLIDE_SPRING).child(live).child(hist);",
+  "  return div().id(`insp-slide:${id}`).absolute().left(0).top(top).w_full().h(HALF_ROW).child(live).child(hist);"
+ ],
+ [
+  "R2FA-16 its live words never fade out",
+  "halves.js",
+  "    .opacity(go ? 0 : 1).transition(\"opacity\", SLIDE_FADE);",
+  "    .opacity(1).transition(\"opacity\", SLIDE_FADE);"
+ ],
+ [
+  "R2FA-17 its \"0 s ago\" never fades in",
+  "halves.js",
+  "    .opacity(go ? 1 : 0).transition(\"opacity\", SLIDE_FADE);",
+  "    .opacity(0).transition(\"opacity\", SLIDE_FADE);"
+ ],
+ [
+  "R2FA-18 the line drawn without the sliding rows",
+  "halves.js",
+  ".child(halfLine(`${id}-bar`, n)).children(over ?? []);",
+  ".child(halfLine(`${id}-bar`, n)).children([]);"
+ ],
+ [
+  "R2FA-19 drawn first from the line, not its live row",
+  "main.js",
+  "from: y - LIST_GAP - was.half.live, drawn: false",
+  "from: y, drawn: false"
+ ],
+ [
+  "R2FA-20 its target without the stack's room above",
+  "main.js",
+  "to = j < 0 ? null : top + H.pad + j * HALF_STEP - H.top;",
+  "to = j < 0 ? null : top + j * HALF_STEP - H.top;"
+ ],
+ [
+  "R2FA-21 its history row built while it slides",
+  "main.js",
+  "      else if (!sliding?.has(String(h.id))) rows.push([i, histProcRow(",
+  "      else rows.push([i, histProcRow("
+ ],
+ [
+  "R2FA-22 the slides' timer never armed",
+  "main.js",
+  "    if (S.size) this.slideSoon(cx);\n",
+  ""
+ ],
+ [
+  "R2FA-23 the slide set off as it's first drawn",
+  "halves.js",
+  "export const SLIDE_GO_MS = 60, SLIDE_MS = 450;",
+  "export const SLIDE_GO_MS = 0, SLIDE_MS = 450;"
+ ],
+ [
+  "R2FA-24 every kind in the row's colour",
+  "files.js",
+  "const kc = r.sens || row?.gray ? color : r.kc?.[x.k] ?? color;",
+  "const kc = color;"
+ ],
+ [
+  "R2FA-25 a kind's colour from its first toucher",
+  "files.js",
+  "    if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: w[0], t };",
+  "    if (!by[w[1]]) by[w[1]] = { id: w[0], t };"
+ ],
+ [
+  "R2FA-26 a sensitive row's kinds in their processes' colours",
+  "files.js",
+  "const kc = r.sens || row?.gray ? color : r.kc?.[x.k] ?? color;",
+  "const kc = row?.gray ? color : r.kc?.[x.k] ?? color;"
+ ],
+ [
+  "R2FA-27 the rows given no kind colours",
+  "files.js",
+  "kinds: kindsOf(e), kc: kindColors(e, byId),",
+  "kinds: kindsOf(e), kc: null,"
+ ],
+ [
+  "R2FA-28 an unknown process's kind dim instead of the row's",
+  "files.js",
+  "for (const k in by) { const pr = byId.get(by[k].id); if (pr) (out ??= {})[k] = procColor(pr); }",
+  "for (const k in by) { const pr = byId.get(by[k].id); (out ??= {})[k] = procColor(pr); }"
+ ],
+ [
+  "R2FA-29 two spaces not grouped",
+  "main.js",
+  "if (!Array.isArray(S) || S.length < 2 || !(this.spacesShown?.length > 1))",
+  "if (!Array.isArray(S) || S.length < 3 || !(this.spacesShown?.length > 1))"
+ ],
+ [
+  "R2FA-30 a space with no rows still has its group",
+  "main.js",
+  "const l = by.get(s.id); if (l.length) out.push(",
+  "const l = by.get(s.id); if (true) out.push("
+ ],
+ [
+  "R2FA-31 the added space's group first",
+  "main.js",
+  "    for (const s of S) { const l = by.get(s.id);",
+  "    for (const s of [...S].reverse()) { const l = by.get(s.id);"
+ ],
+ [
+  "R2FA-32 the head counts the groups' heads",
+  "main.js",
+  "    D.title = num(live.length);\n    D.procs = this.spaceGroups(live, this.procSpace());",
+  "    D.title = num(this.spaceGroups(live, this.procSpace()).length);\n    D.procs = this.spaceGroups(live, this.procSpace());"
+ ],
+ [
+  "R2FA-33 the history's count counts its groups",
+  "main.js",
+  "const n = D.hist.reduce((a, h) => a + (h.group ? 0 : 1), 0);",
+  "const n = D.hist.length;"
+ ],
+ [
+  "R2FA-34 a live group's head drawn as a process row",
+  "draw.js",
+  "rows.push((list[i].group ? groupRow(",
+  "rows.push((false ? groupRow("
+ ],
+ [
+  "R2FA-35 a history group's head drawn as a history row",
+  "main.js",
+  "      if (h.group) rows.push([i, groupRow(h, \"insp-hgroup\", inner)]);",
+  "      if (false) rows.push([i, groupRow(h, \"insp-hgroup\", inner)]);"
+ ],
+ [
+  "R2FA-36 a group's head without its line",
+  "draw.js",
+  "    .child(div().flex_1().h(0).border_b(1).border_color(FRAME_STROKE));\n}",
+  "    .child(div().flex_1().h(0).border_b(0).border_color(FRAME_STROKE));\n}"
+ ],
+ [
+  "R2FA-37 a group's name bright",
+  "draw.js",
+  ".text_size(INSP_SMALL).text_color(DIM).child(fit(String(g.name ?? \"\"), INSP_SMALL,",
+  ".text_size(INSP_SMALL).text_color(FG).child(fit(String(g.name ?? \"\"), INSP_SMALL,"
+ ],
+ [
+  "R2FA-38 History off: the one list not grouped",
+  "main.js",
+  "if (D) { D.half = null; if (D.kind === \"space\") D.procs = this.spaceGroups(D.procs, this.procSpace()); } return D; }",
+  "if (D) { D.half = null; } return D; }"
+ ],
+ [
+  "R2FA-39 the added spaces the copy's own (lost with it)",
+  "main.js",
+  "  get joinedBy() { return this.histView().joins ??= new Map(); }",
+  "  get joinedBy() { return this.ownJoins ??= new Map(); }"
+ ],
+ [
+  "R2FA-40 the record dropped as every copy ends",
+  "main.js",
+  "    if (gone || !joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(true);",
+  "    this.joinShare(true);"
+ ],
+ [
+  "R2FA-41 the view's kept spaces not shared again at start",
+  "main.js",
+  "    this.joinsBack();\n  }",
+  "  }"
+ ],
+ [
+  "R2FA-42 the view's ✕ leaves them recorded",
+  "main.js",
+  "HISTORIES.delete(this.histKey()); this.moment = null; if (had) this.joinShare(true); }",
+  "HISTORIES.delete(this.histKey()); this.moment = null; }"
+ ],
+ [
+  "R2FA-43 the mark cleared leaves them recorded",
+  "main.js",
+  "HISTORIES.delete(\"layout\"); if (had) this.joinShare(true); }",
+  "HISTORIES.delete(\"layout\"); }"
+ ],
+ [
+  "R2FA-44 a view never keeps any",
+  "main.js",
+  "const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);",
+  "const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => false);"
+ ],
+ [
+  "R2FA-45 the least back to 220 U (275 px)",
+  "halves.js",
+  "export const MOMENT_LEAST_PX = 220;",
+  "export const MOMENT_LEAST_PX = 220 * U;"
+ ],
+ [
+  "R2FA-46 from a strip as far off as from a column",
+  "main.js",
+  "gap = F.column || F.open ? MOMENT_GAP : MOMENT_GAP_STRIP;",
+  "gap = MOMENT_GAP;"
+ ],
+ [
+  "R2FA-47 a strip's gap leaving the pillar's line",
+  "halves.js",
+  "export const MOMENT_GAP = 8 * U, MOMENT_GAP_STRIP = 4;",
+  "export const MOMENT_GAP = 8 * U, MOMENT_GAP_STRIP = 10;"
+ ],
+ [
+  "R2FA-48 wider than half the tree",
+  "main.js",
+  "w = Math.max(MOMENT_LEAST_PX, Math.min(momentFitW(m.M, this.now(), shown), E.most));",
+  "w = Math.max(MOMENT_LEAST_PX, momentFitW(m.M, this.now(), shown));"
+ ]
+]
