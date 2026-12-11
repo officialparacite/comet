@@ -103,10 +103,11 @@ let current = null;
 // SLOT: the pane a pane copy is in: Herdr's wrapper around a mod pane makes it the focused pane on a press that
 // reaches it (0.1.21 window.rs render_slot, on_any_mouse_down: bubble, after the mod's own handlers).
 // OPENED: the spaces comet-core has open as the copy starts (a pane's, by default: whoever docked it opened it).
-// VIEW: the map's view the monitor finds kept for the space (shared comet.view.<id>.layout, or .pane for a pane,
-// as a monitor left it): 100% at the map's top left unless a check says otherwise; "fit": none kept (it fits).
+// ((B2) Tree is the only map (round 2: boxes mode deleted), and nothing is arranged (round 2b): no comet.map, comet.dead,
+// comet.insp / comet.files pins or comet.view kept. A check passing the old options (map, whole, pin, first, view) is
+// harmless: they're ignored.)
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {},
-  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], view = { x: 0, y: 0, z: 1 }, whole = true, pin = true, map = "boxes", first = false, history = "off" } = {}) {
+  props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off" } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
@@ -122,26 +123,10 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // (B1) The mark: every copy shows the marked space. Unless a check says otherwise (shared "comet.mark", null for
   // none), the space a check names (a pane's props.space, else the space on screen) is the one marked.
   if (!Object.prototype.hasOwnProperty.call(shared, "comet.mark")) { const id = props.space ?? spaces.find(s => s.active)?.id; if (id) h.shared.set("comet.mark", { space: id, at: 1 }); }
-  // (The checks written before the comets pass look at the whole space: (GR1) Dead boxes gray (shared comet.dead, one for
-  // every space) says so, unless a check gives its own.)
-  if (whole && !h.shared.has("comet.dead")) h.shared.set("comet.dead", "gray");
-  // ((IG1) The checks written before the Inspector went on the grid look at FP1's floating Inspector: pinned (Stay on top),
-  // unless a check gives its own (pin: false: on the grid, as at first).)
-  // ((FT) The checks written before the tree map look at the boxes (shared comet.map: tree when absent), unless a check
-  // gives its own (map: "tree", or null to leave comet.map absent).)
-  if (map && !h.shared.has("comet.map")) h.shared.set("comet.map", map);
   // ((H2) The checks written before round 2's history look at the Inspectors' lists as they were (one list each, an ended
   // process listed until it leaves the map): History off (shared comet.history), unless a check gives its own (history:
   // a value, or null to leave comet.history absent: 5 min, the default).)
   if (history !== null && !h.shared.has("comet.history")) h.shared.set("comet.history", history);
-  if (pin && !first) for (const form of ["layout", "pane"]) if (!h.shared.has(`comet.insp.${form}`)) h.shared.set(`comet.insp.${form}`, { pin: true });
-  // ((FW) The checks written before the Inspectors' first places in tree mode (the Map choice tree: both pinned at the
-  // view's sides while no Stay on top choice is kept) look at them as they were on the tree map: on the grid unless pinned
-  // (pin), the files Inspector on the grid, each as a choice kept, unless a check gives its own or asks for the first
-  // places (first: true: nothing kept, the process Inspector's pin too).)
-  if (!first && map !== "boxes") for (const form of ["layout", "pane"]) for (const k of [`comet.insp.${form}`, `comet.files.${form}`]) if (!h.shared.has(k)) h.shared.set(k, { pin: false });
-  const viewKey = props.space ? `comet.view.${props.space}.pane` : (id => id && `comet.view.${id}.layout`)(spaces.find(s => s.active)?.id);
-  if (view !== "fit" && viewKey && !h.shared.has(viewKey)) h.shared.set(viewKey, view);
   const w = { h, core, mod, root: null };
   current = w;
   w.open = () => { w.root = S.open(mod.main.default, props); return w.root; };
