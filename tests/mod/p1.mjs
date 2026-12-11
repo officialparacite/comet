@@ -296,4 +296,50 @@ if (on("b1")) {
   pass("(P1b item 1) the safety limit's amber words at the hint line's own size in tree mode (13 px, 16 px in from the right, as its words are from the left), the layout's and a pane's");
 }
 
+// ---- (P1b) 2. the Look menu and the kinds menu at the videos' px in tree mode, as the "…" menu: 4 px under the bar, 28 px
+// ---- rows, 13 px words (12 px chips and values), the Look under the "…" and the kinds' under the chips; boxes mode's as before
+if (on("b2")) {
+  const w = await treeWorld(1920), m = w.monitor(), U = LK.U;
+  const inside = (ww, id, f) => { const el = ww.byId(id), t = ww.tree(); return t.all.filter(n => n === el || ww.ancestors(n, t).includes(el)).map(f).filter(x => x !== undefined); };
+  const sizes = (ww, id) => [...new Set(inside(ww, id, n => opv(n, "text_size")))].sort((a, b) => a - b);
+  await openMore(w);
+  const more = w.byId("comet-menu-overflow"), moreRight = opv(more, "right");
+  assert.deepEqual([opv(more, "top"), opv(w.byId("menu-0"), "h"), sizes(w, "comet-menu-overflow")], [56, 28, [12, 13]], "(the \"…\" menu, the reference: 4 px under the bar, 28 px rows, 13 px words, 12 px states)");
+  await w.click((await rowOf(w, "top-look")).id); await w.frame(5);
+  const lm = w.byId("look-menu");
+  assert(m.look && lm, "the Look menu open from the \"…\"");
+  assert.deepEqual([opv(lm, "top"), opv(lm, "right"), opv(lm, "w"), opv(lm, "rounded")], [56, moreRight, 344, 8], "the Look menu: 4 px under the bar, under the \"…\" (its right edge), 344 px wide, 8 px round");
+  const rows = w.ids(x => x.startsWith("look-row:"));
+  assert(rows.length === m.lookItems().length && rows.length > 10, `every row drawn (${rows.length} of ${m.lookItems().length})`);
+  const lastOf = (n, name) => n?.ops.filter(x => x[0] === name).at(-1)?.[1];
+  for (const id of rows) assert.equal(lastOf(w.byId(id), "h"), id === "look-row:presets" ? 28 + 24 : 28, `${id}: ${id === "look-row:presets" ? "52" : "28"} px (its last height, as GPUI takes it)`);
+  assert.deepEqual(sizes(w, "look-menu"), [12, 13], `its words 13 px, the chips and values 12 (${sizes(w, "look-menu")})`);
+  for (const id of w.ids(x => /^look-(opt|preset)/.test(x))) assert.deepEqual([opv(w.byId(id), "h"), opv(w.byId(id), "text_size")], [20, 12], `${id}: a 20 px chip, 12 px`);
+  for (const id of w.ids(x => x.startsWith("look-pill:"))) assert.deepEqual([opv(w.byId(id), "w"), opv(w.byId(id), "h")], [28, 16], `${id}: 28 x 16`);
+  for (const id of w.ids(x => /^look-(less|more):/.test(x))) assert.equal(opv(w.byId(id), "size"), 20, `${id}: 20 px`);
+  await w.click("top-overflow"); if (m.look) await w.click("top-overflow");
+  // The kinds' menu (from the "…" when the chips gave way): under the chips, the "…"'s px.
+  S.call(w.root, "event", cx => m.filters.openMenu(cx)); await w.frame(5);
+  const km = w.byId("kind-menu");
+  assert(m.filters.menu && km, "the kinds' menu open");
+  assert.deepEqual([opv(km, "top"), opv(km, "right"), opv(km, "w")], [56, m.chipsRight, 170], "the kinds' menu: 4 px under the bar, under the chips, 170 px wide");
+  for (const k of ["read", "write", "new", "gone"]) {
+    const r = w.byId(`kind-menu:${k}`), icon = r.kids.find(x => x && typeof x === "object" && (x.kind === "svg" || opv(x, "src")));
+    assert.deepEqual([opv(r, "h"), opv(r, "px"), opv(r, "gap"), opv(icon, "size")], [28, 10, 8, 13], `${k}: a 28 px row, 10 px in, 8 apart, its icon 13 px`);
+  }
+  assert.deepEqual(sizes(w, "kind-menu"), [13], "its words 13 px");
+  noErrors(w);
+  // Boxes mode keeps its own menus (1.25x).
+  const b = await world({ pics: [lastPic()], claim: true }), bm = b.monitor();
+  await b.frame(5);
+  assert.notEqual(bm.L?.mode, "tree", "(boxes mode)");
+  S.call(b.root, "event", cx => bm.toggleLook(cx)); await b.frame(5);
+  const bl = b.byId("look-menu");
+  assert(bl && opv(bl, "w") === 344 * U && opv(b.byId(b.ids(x => x.startsWith("look-row:"))[0]), "h") === 30 * U && sizes(b, "look-menu").includes(13 * U), "boxes mode: its Look menu as before (344 x 1.25 wide, 30 x 1.25 rows, 13 x 1.25 words)");
+  S.call(b.root, "event", cx => { bm.toggleLook(cx); bm.filters.openMenu(cx); }); await b.frame(5);
+  assert(b.byId("kind-menu") && opv(b.byId("kind-menu:read"), "h") === 28 * U && sizes(b, "kind-menu").includes(13 * U), "and its kinds' menu (28 x 1.25 rows, 13 x 1.25 words)");
+  noErrors(b);
+  pass("(P1b item 2) tree mode's Look menu and kinds' menu at the videos' px as the \"…\" menu: 4 px under the bar, 28 px rows with 13 px words (the Look's chips and values 12 px, 20 px chips and steps, 28 x 16 switches, the presets' row 52), the Look under the \"…\" and 344 px wide, the kinds' under the chips with 13 px icons; boxes mode's menus as before");
+}
+
 console.log(`p1: ${passed} sections passed`);

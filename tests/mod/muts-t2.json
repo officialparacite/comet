@@ -332,8 +332,8 @@
  [
   "T2-58 the safety words not amber",
   "main.js",
-  ".text_size(13 * U).whitespace_nowrap().text_color(AMBER).child(words));",
-  ".text_size(13 * U).whitespace_nowrap().text_color(DIM).child(words));"
+  ".text_size(tree ? HINT_TEXT : 13 * U).whitespace_nowrap().text_color(AMBER).child(words));",
+  ".text_size(tree ? HINT_TEXT : 13 * U).whitespace_nowrap().text_color(DIM).child(words));"
  ],
  [
   "T2-59 a comet.rowlife change waits for a picture",

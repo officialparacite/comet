@@ -61,6 +61,7 @@ import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneS
 import { Flow } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
 import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf } from "./topbar.js";
+import { lookSizes, lookFit } from "./draw.js";
 import { chipsColumn } from "./chips.js";
 import { TREE_HEAD } from "./chrome.js";
 import { INSP_HEAD, LIST_LABEL_H } from "./draw.js";
@@ -3308,8 +3309,9 @@ export class Monitor {
   drawKinds(_cx) {
     const M = this.filters.menu;
     if (!M) return div().id("kind-menu-none").absolute().right(0).top(0).size(0);
-    const pane = this.form === "pane";
-    return kindMenu({ kinds: this.filters.kinds, top: this.barH() + 2 * U, right: this.chipsRight ?? 0, see: this.see.panels }, this.act);
+    // ((P1b) Tree mode: at the videos' px, 4 px under the bar as the "…" menu (draw.js kindMenu's TREE).)
+    const tree = this.treeOn();
+    return kindMenu({ kinds: this.filters.kinds, top: this.barH() + (tree ? 4 : 2 * U), right: this.chipsRight ?? 0, see: this.see.panels, tree }, this.act);
   }
   // ---------------------------------------------------------------- (LM1) the Look menu
 
@@ -3531,12 +3533,13 @@ export class Monitor {
   }
   drawLook(_cx) {
     if (!this.look) return div().id("look-menu-none").absolute().right(0).top(0).size(0);
-    const top = this.barH() + 4 * U;
-    const room = Math.max(4 * LOOK_ROW, (Number.isFinite(this.winH) ? this.winH : 800) - top - this.hintH() - 8 * U);
+    // ((P1b) Tree mode: under the "…" at the videos' px, as its menu (draw.js lookSizes: 28 px rows, 13 px words).)
+    const tree = this.treeOn(), { u, row } = lookSizes(tree), top = this.barH() + 4 * u;
+    const room = Math.max(4 * row, (Number.isFinite(this.winH) ? this.winH : 800) - top - this.hintH() - 8 * u);
     // (The rows that fit when the menu is taller than its room: the wheel moves them, lookWheel.)
-    const L = this.look, fitN = Math.max(1, Math.floor((room - 34 * U) / (LOOK_ROW + 2 * U)));
+    const L = this.look, fitN = lookFit(room, tree);
     this.lookFit = fitN;
-    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * U, see: this.see.panels }, this.act);
+    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * u, see: this.see.panels, tree }, this.act);
   }
   // ((R2F-e) History off, tree mode: an ended process stays in the process Inspector only while it keeps its hue: KEEP_MS
   // after it ended, as hues.js frees it then (the same clock), so a colour never names two processes at once and none

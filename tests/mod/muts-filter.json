@@ -49,7 +49,7 @@
   ["H5 a picked chip not lit", "draw.js", ".bg(picked ? alpha(FG, 0.12) : CLEAR)", ".bg(CLEAR)"],
   ["H6 deleted's chip with the eye", "draw.js", "gone: ICON.close };", "gone: ICON.eye };"],
   ["H7 a menu row's click keeps the menu", "main.js", "if (!add) this.filters.menu = null; ", ""],
-  ["H8 the menu at the window's edge", "main.js", "right: this.chipsRight ?? 0, see: this.see.panels }", "right: 0, see: this.see.panels }"],
+  ["H8 the menu at the window's edge", "main.js", "right: this.chipsRight ?? 0, see: this.see.panels, tree }", "right: 0, see: this.see.panels, tree }"],
   ["H9 the whole-space button not lit", "draw.js", ".bg(F.whole ? alpha(FG, 0.12) : CLEAR)", ".bg(CLEAR)"],
   ["H10 all shown as a number", "draw.js", ".child(all ? \"all\" : `${C.n}`)", ".child(`${C.n}`)"],
   ["H11 the count's ‹ does more", "draw.js", "part(\"count-fewer\", \"fewerComets\",", "part(\"count-fewer\", \"moreComets\","],

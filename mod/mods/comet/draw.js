@@ -17,7 +17,7 @@ import { TICK_STEPS, tickShort } from "./view.js";
 import { frameGrips } from "./panel.js";
 import { fitTabs } from "./tabs.js";
 import { kindChip, kindChipW } from "./chips.js";
-import { treeTopBar, HINT_TEXT, HINT_BAR_H, HINT_BAR_H_PANE } from "./topbar.js";
+import { treeTopBar, HINT_TEXT, HINT_BAR_H, HINT_BAR_H_PANE, MENU_ROW_H, MENU_TEXT, MENU_STATE } from "./topbar.js";
 import { procsHead, runningOf } from "./chrome.js";
 const NAME_U = 13 * U;
 import { VIOLET } from "./look.js";
@@ -1205,18 +1205,21 @@ function roundChips(F, act, pane, h) {
 // pointer ((CUR) no first row lit: there's no keyboard). M: { kinds (null: all), top, right: where the chips end, from the
 // window's right edge }.
 export const KIND_MENU_WORDS = { read: "read", write: "written", new: "new", gone: "deleted" };
+// ((P1b) M.tree: at the videos' px as the "…" menu (topbar.js moreMenuEl): its 28 px rows, 13 px icons and words, 10 px
+// in and 8 apart, every other size the one written here (no 1.25x).)
 export function kindMenu(M, act) {
+  const u = M.tree ? 1 : U;
   const rows = FILTER_KINDS.map(k => {
     const on = !M.kinds || M.kinds.includes(k), id = `kind-menu:${k}`;
-    return h_flex().id(id).h(28 * U).px(10 * U).gap(10 * U).items_center().rounded(6 * U).cursor_pointer()
+    return h_flex().id(id).h(M.tree ? MENU_ROW_H : 28 * U).px(10 * u).gap(M.tree ? 8 : 10 * U).items_center().rounded(6 * u).cursor_pointer()
       .bg(CLEAR).hover(st => st.bg(RAISED))
-      .child(svg(KIND_ICON[k]).flex_none().size(14 * U).text_color(on ? FG : DIM))
-      .child(div().flex_1().text_size(13 * U).text_color(on ? FG : MUTED).child(KIND_MENU_WORDS[k]))
-      .child(on ? svg(ICON.check).flex_none().size(12 * U).text_color(MUTED) : div().flex_none().size(12 * U))
+      .child(svg(KIND_ICON[k]).flex_none().size(M.tree ? 13 : 14 * U).text_color(on ? FG : DIM))
+      .child(div().flex_1().text_size(M.tree ? MENU_TEXT : 13 * U).text_color(on ? FG : MUTED).child(KIND_MENU_WORDS[k]))
+      .child(on ? svg(ICON.check).flex_none().size(12 * u).text_color(MUTED) : div().flex_none().size(12 * u))
       .on_hover((h, cx) => act.hover({ id, kind: "kindRow", what: k }, 1, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
       .on_click((e, cx) => act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx));
   });
-  return v_flex().id("kind-menu").absolute().top(M.top).right(Math.max(0, M.right)).w(170 * U).p(4 * U).gap(2 * U).rounded(8 * U)
+  return v_flex().id("kind-menu").absolute().top(M.top).right(Math.max(0, M.right)).w(170 * u).p(4 * u).gap(2 * u).rounded(8 * u)
     .bg(see(HEADER_BG, M.see)).border(1).border_color(FRAME_STROKE).children(rows);
 }
 // (LM1) The Look menu (the palette button in the top bar, or its key): comet's own menu under the button, over the map
@@ -1224,50 +1227,55 @@ export function kindMenu(M, act) {
 // (its options, the one in use lit; a click on one picks it), steps (− the value +), the presets (each lit while the
 // values are its own; "custom" lit when they're none, not clickable). ((FK2) No row lit for the keyboard: comet has no
 // keys.) Taller than ROOM: the rows that fit, the wheel moving them. M: { from, items, top, right, room }.
+// ((P1b) M.tree: at the videos' px as the "…" menu (topbar.js moreMenuEl): its rows 28 px with 13 px words, the chips and
+// values 12 px, every other size the one written here (no 1.25x). lookSizes and lookFit give main.js's drawLook the same.)
 export const LOOK_ROW = 30 * U, LOOK_W = 344 * U;
+export const lookSizes = tree => tree ? { u: 1, row: MENU_ROW_H, w: 344, text: MENU_TEXT, small: MENU_STATE } : { u: U, row: LOOK_ROW, w: LOOK_W, text: 13 * U, small: 12 * U };
+export const lookFit = (room, tree) => { const { u, row } = lookSizes(tree); return Math.max(1, Math.floor((room - 34 * u) / (row + 2 * u))); };
 export function lookMenu(M, act) {
-  const n = M.items.length, fitN = Math.max(1, Math.min(n, Math.floor((M.room - 34 * U) / (LOOK_ROW + 2 * U))));
+  const { u, row: ROW, w: W, text: TXT, small: SMALL } = lookSizes(Boolean(M.tree));
+  const n = M.items.length, fitN = Math.max(1, Math.min(n, lookFit(M.room, Boolean(M.tree))));
   const from = Math.max(0, Math.min(n - fitN, M.from ?? 0));
   const chip = (id, word, on, click, w = null) => {
-    let el = h_flex().id(id).flex_none().h(20 * U).px(7 * U).rounded(5 * U).items_center().justify_center().border(1)
+    let el = h_flex().id(id).flex_none().h(20 * u).px(7 * u).rounded(5 * u).items_center().justify_center().border(1)
       .border_color(on ? alpha(FG, 0.55) : FRAME_STROKE).bg(on ? alpha(FG, 0.14) : CLEAR)
-      .text_size(12 * U).font_weight(on ? 700 : 400).text_color(on ? FG : MUTED).whitespace_nowrap().child(word);
+      .text_size(SMALL).font_weight(on ? 700 : 400).text_color(on ? FG : MUTED).whitespace_nowrap().child(word);
     if (w) el = el.w(w);
     return click ? el.cursor_pointer().hover(st => st.border_color(MUTED)).on_click(click) : el;
   };
   const rows = M.items.slice(from, from + fitN).map((it, k) => {
     const id = `look-row:${it.id}`;
-    let row = h_flex().id(id).h(LOOK_ROW).flex_none().w_full().px(10 * U).gap(8 * U).items_center().rounded(6 * U).cursor_pointer()
+    let row = h_flex().id(id).h(ROW).flex_none().w_full().px(10 * u).gap(8 * u).items_center().rounded(6 * u).cursor_pointer()
       .bg(CLEAR).hover(st => st.bg(RAISED))
       .on_hover((on, cx) => act.hover({ id, kind: "lookRow", item: it.id }, 3, on, cx))
       .on_click((_e, cx) => act.lookDo(it.id, "click", cx));
-    const words = div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(13 * U).text_color(it.can === false ? MUTED : FG);
+    const words = div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(TXT).text_color(it.can === false ? MUTED : FG);
     if (it.kind === "switch") {
-      return row.child(words.child(fit(it.label, 13 * U, LOOK_W - 70 * U)))
-        .child(h_flex().id(`look-pill:${it.id}`).flex_none().w(28 * U).h(16 * U).rounded(8 * U).px(2 * U).items_center()
+      return row.child(words.child(fit(it.label, TXT, W - 70 * u)))
+        .child(h_flex().id(`look-pill:${it.id}`).flex_none().w(28 * u).h(16 * u).rounded(8 * u).px(2 * u).items_center()
           .justify_start().when(Boolean(it.on), el => el.justify_end()).bg(it.on ? alpha(CYAN, 0.75) : alpha(DIM, 0.4))
-          .child(div().size(12 * U).rounded_full().bg(it.on ? FG : MUTED)));
+          .child(div().size(12 * u).rounded_full().bg(it.on ? FG : MUTED)));
     }
     if (it.kind === "choice") {
       const opts = it.options.map(([v, word]) => chip(`look-opt:${it.id}:${v}`, word, v === it.value, (_e, cx) => act.lookDo(it.id, v, cx)));
-      return row.child(words.child(fit(it.label, 13 * U, LOOK_W - 150 * U))).child(h_flex().flex_none().gap(4 * U).children(opts));
+      return row.child(words.child(fit(it.label, TXT, W - 150 * u))).child(h_flex().flex_none().gap(4 * u).children(opts));
     }
     if (it.kind === "steps") {
-      const step = (dir, icon, can) => h_flex().id(`look-${dir}:${it.id}`).flex_none().size(20 * U).rounded(5 * U).items_center().justify_center()
-        .border(1).border_color(FRAME_STROKE).child(svg(icon).size(11 * U).text_color(can ? MUTED : alpha(DIM, 0.5)))
+      const step = (dir, icon, can) => h_flex().id(`look-${dir}:${it.id}`).flex_none().size(20 * u).rounded(5 * u).items_center().justify_center()
+        .border(1).border_color(FRAME_STROKE).child(svg(icon).size(11 * u).text_color(can ? MUTED : alpha(DIM, 0.5)))
         .when(can, el => el.cursor_pointer().hover(st => st.border_color(MUTED)).on_click((_e, cx) => act.lookDo(it.id, dir, cx)));
-      return row.child(words.child(fit(it.label, 13 * U, LOOK_W - 140 * U)))
-        .child(h_flex().flex_none().gap(6 * U).items_center().child(step("less", ICON.minus, it.less))
-          .child(div().id(`look-value:${it.id}`).w(38 * U).flex_none().flex().justify_center().text_size(12 * U).font_weight(700).text_color(FG).child(it.value))
+      return row.child(words.child(fit(it.label, TXT, W - 140 * u)))
+        .child(h_flex().flex_none().gap(6 * u).items_center().child(step("less", ICON.minus, it.less))
+          .child(div().id(`look-value:${it.id}`).w(38 * u).flex_none().flex().justify_center().text_size(SMALL).font_weight(700).text_color(FG).child(it.value))
           .child(step("more", ICON.plus, it.more)));
     }
     // The presets: a row of their own, the label above the chips.
     const chips = it.options.map(p => chip(`look-preset:${p.name}`, p.name, p.on, (_e, cx) => act.lookDo(it.id, p.name, cx)));
     chips.push(chip("look-preset-custom", "custom", it.custom, null));
-    return row.h(LOOK_ROW + 24 * U).flex_col().items_start().justify_center().gap(4 * U).py(4 * U)
-      .child(words.flex_none().w_full().child(it.label)).child(h_flex().flex_none().gap(4 * U).children(chips));
+    return row.h(ROW + 24 * u).flex_col().items_start().justify_center().gap(4 * u).py(4 * u)
+      .child(words.flex_none().w_full().child(it.label)).child(h_flex().flex_none().gap(4 * u).children(chips));
   });
-  return v_flex().id("look-menu").absolute().top(M.top).right(Math.max(8 * U, M.right ?? 8 * U)).w(LOOK_W).p(4 * U).gap(2 * U).rounded(8 * U)
+  return v_flex().id("look-menu").absolute().top(M.top).right(Math.max(8 * u, M.right ?? 8 * u)).w(W).p(4 * u).gap(2 * u).rounded(8 * u)
     .bg(see(HEADER_BG, M.see)).border(1).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.lookPress(cx)).on_scroll_wheel((e, cx) => act.lookWheel(e, cx)).children(rows);
 }
