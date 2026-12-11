@@ -255,6 +255,8 @@ export class Filters {
     // (An invalid pattern turns the bar red and keeps the last good filter.)
     if (ok) this.changed(null, cx); else this.m.refresh({ top: true, hint: true }, cx);
   }
+  // ((CUR) The search field's ✕: the search emptied, every process shown again (typing goes on if it was).)
+  clear(cx) { if (this.find) this.setText("", cx); }
   // A key while typing: true when the bar took it.
   typeKey(e, cx) {
     if (!this.typing) return false;
@@ -335,20 +337,27 @@ export class Filters {
         // ((Merge 6) Its count waits while a pass goes on, as the bar's does: the map's set is still the one before.)
         : it.kept ? { text: `Search: ${this.good}${this.going ? " \u00b7 still searching\u2026" : this.last?.matches != null ? ` \u00b7 ${this.last.matches} ${this.last.matches === 1 ? "process matches" : "processes match"}` : ""} \u00b7 a click opens it`}
         : { text: `Search ${space}'s processes: a pattern over each one's name and command line, no capital for any case${this.good ? ` \u00b7 now: ${this.good}` : ""}`, click: "type in it" };
+      // ((CUR) The search field's ✕.)
+      case "findClear": return { text: `Clear the search${this.good ? ` (${this.good})` : ""}: every process shows again`, click: "clear it" };
       case "kind": case "kindRow": {
         const alone = this.kinds?.length === 1 && this.kinds[0] === it.what;
         return { text: `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 \u2318-click adds or removes it`,
           click: alone ? "show every kind" : `${what[it.what]} only` };
       }
       // ((GR1) Dead boxes, go or gray: every space's, as Settings › Map and the Look menu set it; no key.)
-      case "whole": return this.whole
+      // ((CUR) On the tree map, rows.)
+      case "whole": if (this.m.L?.mode === "tree") return this.whole
+        ? { text: `Dead boxes: gray \u00b7 the whole space laid out: a row with ticks left in its color, a dead or untouched one gray \u00b7 again: dead rows go`, click: "dead boxes go" }
+        : { text: `Dead boxes: go \u00b7 a row lives on ticks, fed by each touch, and goes when they run out (the slider sets the clock), the rows under it closing up \u00b7 again: the whole space, dead rows gray`, click: "dead boxes gray" };
+        return this.whole
         ? { text: `Dead boxes: gray \u00b7 the whole space in its places: a box with ticks left in its color, a dead or untouched one gray \u00b7 again: dead boxes go`, click: "dead boxes go" }
         : { text: `Dead boxes: go \u00b7 a box lives on ticks, fed by each touch, and goes when they run out (the slider sets the clock) \u00b7 again: the whole space, dead boxes gray`, click: "dead boxes gray" };
       // (H1) The tick slider: its words here only (it has none).
       case "life": {
-        const T = this.ticks(), v = it.part === "notch" ? it.what : T.tick_s, here = v === T.tick_s;
-        const what = v === null ? "stopped, no box dies" : `a tick every ${tickWords(v)}, a new box lives ${seconds(T.start * v)}`;
-        return { text: `How fast boxes die (the slider's notches) \u00b7 ${here ? "now" : "this step"}: ${what} \u00b7 ticks: ${T.start} new, +${T.feed} a touch, ${mostOf(T)} at most`,
+        // ((CUR) On the tree map, rows.)
+        const T = this.ticks(), v = it.part === "notch" ? it.what : T.tick_s, here = v === T.tick_s, box = this.m.L?.mode === "tree" ? "row" : "box", boxes = box === "row" ? "rows" : "boxes";
+        const what = v === null ? `stopped, no ${box} dies` : `a tick every ${tickWords(v)}, a new ${box} lives ${seconds(T.start * v)}`;
+        return { text: `How fast ${boxes} die (the slider's notches) \u00b7 ${here ? "now" : "this step"}: ${what} \u00b7 ticks: ${T.start} new, +${T.feed} a touch, ${mostOf(T)} at most`,
           click: it.part === "notch" && !here ? (v === null ? "stop the ticks" : `a tick every ${tickWords(v)}`) : null };
       }
       case "count": {
@@ -361,7 +370,7 @@ export class Filters {
   }
   // ---- The chips as a small menu (a click: that kind alone; Esc closes it). ((FK) No key opens it now.)
   // (One menu at a time: the mark's list or "Dock where?" closes as this one opens.)
-  openMenu(cx) { this.m.closeMenu(cx); this.menu = { at: 0 }; this.m.refresh({ top: true, hint: true }, cx); }
+  openMenu(cx) { this.m.closeMenu(cx); this.menu = {}; this.m.refresh({ top: true, hint: true }, cx); }
   menuKey(e, cx) {
     if (!this.menu) return false;
     if (e?.key !== "escape") return false;

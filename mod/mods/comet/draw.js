@@ -1095,6 +1095,14 @@ const fitEnd = (t, size, w) => { const chars = [...String(t ?? "")], room = Math
   return chars.length <= room ? chars.join("") : room <= 1 ? "\u2026" : "\u2026" + chars.slice(chars.length - (room - 1)).join(""); };
 export const keptBadge = F => F.find && !F.bad && F.matches != null ? num(F.matches) : null;
 export const keptFindW = F => { const b = keptBadge(F); return b ? 5 * U + 13 * U + 4 * U + textW(b, 11 * U) + 10 * U + 5 * U : 24 * U; };
+// ((CUR) The search field's ✕: a small square at its end while it holds a search; a click clears it (act.findClear),
+// the press and the click its own, not the field's.)
+export const FIND_X = 16 * U;
+const findClear = (act, hover) => div().id("top-find-clear").flex_none().size(FIND_X).rounded(4 * U).flex().items_center().justify_center()
+  .cursor_pointer().hover(st => st.bg(RAISED)).on_hover(hover)
+  .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); })
+  .on_click((_e, cx) => act.findClear(cx))
+  .child(svg(ICON.close).size(10 * U).text_color(MUTED));
 // [element, width, id] each.
 export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinity) {
   const bh = pane ? 22 * U : 30 * U, side = pane ? 24 * U : 34 * U, icon = pane ? 13 * U : 16 * U, r = (pane ? 6 : 8) * U;
@@ -1119,11 +1127,15 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
     .flex().items_center().text_size(11 * U).font_weight(700).text_color(AMBER).child(badge0));
   if (open) {
     const badge = F.find && !F.bad && F.matches != null && !cut ? num(F.matches) : null, bw = badge ? textW(badge, 11 * U) + 18 * U : 0;
+    // ((CUR) A search in the field: a small ✕ at its end clears it (no second Esc any more: comet has no keys); a field cut
+    // under 80 px gives its room to the text, as it does its magnifier's.)
+    const clear = Boolean(F.find) && !(cut && fw < 80 * U), xw = clear ? FIND_X + 4 * U : 0;
     const words = (F.find || (F.typing ? "" : "search")) + (F.typing ? "\u258f" : "");
     find = find.child(div().id("top-find-text").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(13 * U)
-      .text_color(F.bad ? RED : F.find ? FG : DIM).child((F.typing ? fitEnd : fit)(words, 13 * U, Math.max(10, fw - (cut && fw < 80 * U ? 21 * U : 40 * U) - bw))));
+      .text_color(F.bad ? RED : F.find ? FG : DIM).child((F.typing ? fitEnd : fit)(words, 13 * U, Math.max(10, fw - (cut && fw < 80 * U ? 21 * U : 40 * U) - bw - xw))));
     if (badge) find = find.child(div().id("top-find-count").flex_none().h(18 * U).px(6 * U).rounded(9 * U).bg(alpha(AMBER, 0.14))
       .flex().items_center().text_size(11 * U).font_weight(700).text_color(AMBER).child(badge));
+    if (clear) find = find.child(findClear(act, hover("top-find-clear", "findClear")));
   }
   out.push([find, fw, "top-find"]);
   for (const k of FILTER_KINDS) {
@@ -1144,14 +1156,15 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
     .on_hover(hover("top-whole", "whole")).on_mouse_down("left", press).on_click((_e, cx) => act.whole(cx)), side, "top-whole"]);
   return out;
 }
-// The kind chips' menu (e), under the chips: a row a kind (its icon, its word, a tick while it shows), the row j and
-// k are on lit. M: { at, kinds (null: all), top, right: where the chips end, from the window's right edge }.
+// The kind chips' menu, under the chips: a row a kind (its icon, its word, a tick while it shows), lit only under the
+// pointer ((CUR) no first row lit: there's no keyboard). M: { kinds (null: all), top, right: where the chips end, from the
+// window's right edge }.
 export const KIND_MENU_WORDS = { read: "read", write: "written", new: "new", gone: "deleted" };
 export function kindMenu(M, act) {
-  const rows = FILTER_KINDS.map((k, i) => {
-    const on = !M.kinds || M.kinds.includes(k), here = i === M.at, id = `kind-menu:${k}`;
+  const rows = FILTER_KINDS.map(k => {
+    const on = !M.kinds || M.kinds.includes(k), id = `kind-menu:${k}`;
     return h_flex().id(id).h(28 * U).px(10 * U).gap(10 * U).items_center().rounded(6 * U).cursor_pointer()
-      .bg(here ? RAISED : CLEAR).hover(st => st.bg(RAISED))
+      .bg(CLEAR).hover(st => st.bg(RAISED))
       .child(svg(KIND_ICON[k]).flex_none().size(14 * U).text_color(on ? FG : DIM))
       .child(div().flex_1().text_size(13 * U).text_color(on ? FG : MUTED).child(KIND_MENU_WORDS[k]))
       .child(on ? svg(ICON.check).flex_none().size(12 * U).text_color(MUTED) : div().flex_none().size(12 * U))

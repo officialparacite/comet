@@ -120,7 +120,8 @@ function rowEl(r, above, V, picked, fade = null) {
   if (above !== null && V.small) parts.push(...guideEls(r, above, V));
   if (V.names) {
     const s = ICON * z, mid = h / 2;
-    if (r.kind === "dir" && r.canOpen !== false && !r.group && !r.engine)
+    // ((CUR) A group row's too once tree.js lets it open (its canOpen): its folders listed under it.)
+    if (r.kind === "dir" && r.canOpen !== false && !r.engine)
       parts.push(svg(r.open ? ICONS.down : ICONS.chevron).absolute().left(ROW_PAD * z).top(mid - 6 * U * z).size(12 * U * z).text_color(c.icon === RED ? RED : MUTED));
     parts.push(svg(r.kind === "dir" ? TREE_ICON.folder : TREE_ICON.file).absolute().left((ROW_PAD + CHEV_W) * z).top(mid - s / 2).size(s).text_color(c.icon));
     const name = rowName(r);

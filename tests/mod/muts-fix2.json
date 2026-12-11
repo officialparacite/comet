@@ -200,14 +200,14 @@
  [
   "X33 a pill's hint raw",
   "settings.js",
-  ".on_hover(this.said(id, `${shown(p.name)}: ${p.about}",
-  ".on_hover(this.said(id, `${p.name}: ${p.about}"
+  ".on_hover(this.said(id, `${shown(p.name)}: ${aboutOf(p, map)}",
+  ".on_hover(this.said(id, `${p.name}: ${aboutOf(p, map)}"
  ],
  [
   "X34 the preset's line raw",
   "settings.js",
-  ".child(now ? `${shown(now.name)}: ${now.about}.` :",
-  ".child(now ? `${now.name}: ${now.about}.` :"
+  ".child(now ? `${shown(now.name)}: ${aboutOf(now, map)}.` :",
+  ".child(now ? `${now.name}: ${aboutOf(now, map)}.` :"
  ],
  [
   "X35 Deleted raw",

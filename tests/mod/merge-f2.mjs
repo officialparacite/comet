@@ -189,7 +189,8 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
 {
   const w = await treeWorld({ claim: true }), m = w.monitor();
   const ids = m.lookItems().map(x => x.id);
-  assert.deepEqual(ids, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"], `the Look menu in tree mode (${ids})`);
+  // ((CUR) Bursts before Presets.)
+  assert.deepEqual(ids, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"], `the Look menu in tree mode (${ids})`);
   const BOXES_ONLY = ["trail-style", "trail-fade", "arcs", "lines", "sizes", "rings", "family", "rest", "wrappers", "own"];
   assert(!ids.some(x => BOXES_ONLY.includes(x)), `no boxes-only item in tree mode (${ids})`);
   // Settings › Map in tree mode.
@@ -206,7 +207,8 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
   };
   const T = await rowsOf(w), j = T.ids.indexOf("see-panels");
   assert(j > 0 && T.ids[j - 1] === "see-nodes" && T.ids[j + 1] === "see-tint" && T.ids[0] === "map", `Settings › Map in tree mode: Map first, Tint right after the see-throughs (${T.ids})`);
-  assert(!T.ids.some(x => ["trail", "trail-style", "trail-fade", "places"].includes(x)), "no boxes-only row in tree mode");
+  // ((CUR) Trail fade is tree mode's too now: the travelling comet's trail.)
+  assert(!T.ids.some(x => ["trail", "trail-style", "places", "box-life"].includes(x)), "no boxes-only row in tree mode");
   const wb = await world({ pics: [lastPic()], map: "boxes", claim: true }), mb = wb.monitor();
   await wb.frame();
   const bids = mb.lookItems().map(x => x.id), i = bids.indexOf("see-panels");

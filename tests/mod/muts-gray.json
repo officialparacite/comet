@@ -23,15 +23,15 @@
  ["G21 no Look item", "main.js", "  { id: \"dead\", kind: \"choice\", label: \"Dead boxes\" },\n", ""],
  ["G22 the Look chip asks comet-core", "main.js", "if (it.id === \"dead\") this.filters.setDead(v, cx); else if (it.id === \"map\") this.setMap(v, cx); else this.lookEngine", "if (false) this.filters.setDead(v, cx); else if (it.id === \"map\") this.setMap(v, cx); else this.lookEngine"],
  ["G23 a Look preset leaves Dead boxes", "main.js", "      if (deadOf(p.dead) !== deadOf(shared(DEAD))) setShared(DEAD, deadOf(p.dead));\n", ""],
- ["G24 the Look menu's presets ignore Dead boxes", "main.js", "ticks: ticksOf(shared(TICKS)), dead: deadOf(shared(DEAD)) };", "ticks: ticksOf(shared(TICKS)) };"],
+ ["G24 the Look menu's presets ignore Dead boxes", "main.js", "dead: deadOf(shared(DEAD)),\n      fade: fadeOf(shared(FADE_KEY)), see: { nodes: this.see.nodes", "\n      fade: fadeOf(shared(FADE_KEY)), see: { nodes: this.see.nodes"],
  ["G25 no row in Settings › Map", "settings.js", ": r.id === \"places\" ? [r, this.deadRow()] : r.id === \"grid-motion\"", ": r.id === \"grid-motion\""],
  ["G26 the row before Places", "settings.js", ": r.id === \"places\" ? [r, this.deadRow()] : r.id === \"grid-motion\"", ": r.id === \"places\" ? [this.deadRow(), r] : r.id === \"grid-motion\""],
  ["G27 presets don't compare it", "settings.js", " && deadOf(p.dead) === deadOf(c.dead);", ";"],
- ["G28 picking a preset in the window leaves it", "settings.js", "      this.putDead(p.dead);\n    };", "    };"],
- ["G29 Save as preset forgets it", "settings.js", "fade: fadeOf(shared(FADE_KEY)), see: seesNow(), dead: c.dead }]);", "fade: fadeOf(shared(FADE_KEY)), see: seesNow() }]);"],
+ ["G28 picking a preset in the window leaves it", "settings.js", "      this.putDead(p.dead);\n      // ((CUR) Its Tint and Bursts", "      // ((CUR) Its Tint and Bursts"],
+ ["G29 Save as preset forgets it", "settings.js", "see: seesNow(), dead: c.dead,\n        tint: c.tint,", "see: seesNow(),\n        tint: c.tint,"],
  ["G30 a saved preset's Dead boxes not read", "settings.js", "  p.dead = deadOf(e.dead);", "  p.dead = \"go\";"],
  ["G31 a saved one's line doesn't say it", "settings.js", "  if (deadOf(p.dead) !== \"go\") d.push(\"dead boxes gray\");\n", ""],
  ["G32 the shipped presets gray", "settings.js", "p.fade = FADE; p.dead = \"go\"; }", "p.fade = FADE; p.dead = \"gray\"; }"],
- ["G33 the window's values without it", "settings.js", "ticks: ticksOf(shared(TICKS)), dead: deadOf(shared(DEAD)) };", "ticks: ticksOf(shared(TICKS)) };"],
- ["G34 the button's words name A again", "filter.js", "click: \"dead boxes go\" }", "click: \"dead boxes go\", key: \"A\" }"]
+ ["G33 the window's values without it", "settings.js", "dead: deadOf(shared(DEAD)),\n      // ((CUR) And the Trail fade, the see-throughs, Tint, Group numbered folders and Bursts, as presets hold them.)\n      fade: fadeOf(shared(FADE_KEY)), see: seesNow()", "\n      // ((CUR) And the Trail fade, the see-throughs, Tint, Group numbered folders and Bursts, as presets hold them.)\n      fade: fadeOf(shared(FADE_KEY)), see: seesNow()"],
+ ["G34 the button's words name A again", "filter.js", "again: dead boxes go`, click: \"dead boxes go\" }", "again: dead boxes go`, click: \"dead boxes go\", key: \"A\" }"]
 ]

@@ -3665,8 +3665,9 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   assert.deepEqual(m.menu.items.map(x => [x.label, x.marked]), [["rift", true], ["api", false]], "the marked one with comet's icon");
   const icons = w.tree().all.filter(n => n.kind === "svg" && n.ops.some(o => o[0] === "src" && o[1].endsWith("icons/comet.svg")));
   assert(icons.length >= 3, `comet's icon on the chip and the rows (lit on the marked one): ${icons.length}`);
-  // ((FK3) KB1: the menu's j k ⏎ went with comet's keys; the hint line names a row's click, and Esc closing it.)
-  assert(text(w.byId("comet-hint")).includes("click  a row  \u00b7  esc  close"), `the menu's ways on the hint line: ${text(w.byId("comet-hint"))}`);
+  // ((FK3) KB1: the menu's j k ⏎ went with comet's keys; the hint line names a row's click, and (CUR) a click outside
+  // closing it (Esc still does, unnamed).)
+  assert(text(w.byId("comet-hint")).includes("click  a row  \u00b7  a click outside closes it"), `the menu's ways on the hint line: ${text(w.byId("comet-hint"))}`);
   await w.oldKey("escape");
   assert(m.menu === null && !w.byId("comet-menu-mark") && m.sel === null && m.nav.folder === "src", "Esc closes it, nothing else");
   await w.hover("top-chip");
@@ -4142,8 +4143,8 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   noErrors(w);
 }
 {
-  // q in a pane gives the keyboard back to the terminal it's beside (as Esc with nothing left to clear), whatever
-  // is picked, closing nothing; Q closes the monitor from a pane too.
+  // Q closes the monitor from a pane too. ((CUR) q's give-back in a pane (the keyboard to the terminal beside it) went
+  // with its code, nav.js giveBack: KB1's leftover.)
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
   const w = await world({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [700, 900],
     shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
@@ -4152,15 +4153,12 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
   S.call(w.root, "event", cx => m.select("file:src/a.rs", cx));
   await w.frame();
   w.h.ran.length = 0;
-  await w.oldKey("q", { key_char: "q" });
-  assert(w.h.ran.some(x => x.name === "pane.focus" && x.args.pane === "p1"), `q in a pane: the keyboard to the terminal beside it (${w.h.ran.map(x => x.name)})`);
-  assert(m.sel === "file:src/a.rs" && !w.core.calls.some(c => c[0] === "close"), "the pick kept, nothing closed");
   // ((FK3) KB1: the hint line lists no key; keys.js's barKeys went.)
   await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.frame();
   assert(w.h.paneClosed?.some(x => x.pane === "p50") && !w.core.calls.some(c => c[0] === "close"), "(PS) Q in a pane: that pane closed (the mark still shows its space)");
   noErrors(w);
-  pass("the owner's keys (contract ~20:20): q goes back without closing (the layout's to RAM, a pane's keyboard to its terminal), Q closes in both forms, o opens the pick as Enter does, ! the newest alert, , the settings, W the mark; the hint words name them");
+  pass("the owner's keys (contract ~20:20): q goes back without closing (the layout's to RAM), Q closes in both forms, o opens the pick as Enter does, ! the newest alert, , the settings, W the mark; the hint words name them");
 }
 
 // ---- part M2's review: what Herdr does that the first checks didn't model ----------------------------------
@@ -5540,7 +5538,8 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   // e: the kinds as a menu. ((FK3) KB1: its j k, ⏎ and Space went; a click on a row shows that kind alone (again:
   // all), a ⌘-click adds or removes it, as the chips, and closes it; Esc closes it too.)
   await w.oldKey("e", { key_char: "e" });
-  assert.deepEqual(F.menu, { at: 0 }, "e opens the menu on read");
+  // ((CUR) No row of it lit for a keyboard: the menu holds nothing but that it's open.)
+  assert.deepEqual(F.menu, {}, "e opens the menu");
   const row = async (k, modifiers = {}) => { if (!F.menu) await w.oldKey("e", { key_char: "e" }); await w.click(`kind-menu:${k}`, 1, modifiers); };
   await row("write");
   assert.deepEqual([F.menu, F.kinds, place().kinds], [null, ["write"], ["write"]], "a click: written alone, the menu closed, kept");
@@ -6442,7 +6441,7 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
     assert.equal(w.h.files.slice(files0)[2][3], null, "no file yet: written as a new one (Herdr makes the folder)");
     const saved = JSON.parse(readFileSync(file, "utf8"));
     // ((H1) Calm's ticks too; its box_life_s is comet-core's as it was, 60. (FD) And the Trail fade, 25% as it comes.)
-    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25, see: { nodes: 0, panels: 0 }, dead: "go" }] }, "the values now, under its name ((S1) no Slide the view: presets leave it alone; (TR1) the see-throughs, solid as they come; (GR1) Dead boxes as Calm has it, go)");
+    assert.deepEqual(saved, { presets: [{ name: "Mine", settings: { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: false }, try: tryOf(["arcs"]), ticks: { start: 60, feed: 20, tick_s: 0.5 }, fade: 0.25, see: { nodes: 0, panels: 0 }, dead: "go", tint: true, group: true, bursts: "fan" }] }, "the values now, under its name ((S1) no Slide the view: presets leave it alone; (TR1) the see-throughs, solid as they come; (GR1) Dead boxes as Calm has it, go; (CUR) Tint, Group numbered folders and Bursts as they come)");
     assert(!W.sid("settings-preset-name"), "the field closes");
     assert.deepEqual(lit(), ["settings-preset-mine-0"], "listed after the shipped ones, lit");
     assert(text(W.sid("settings-presets")).includes("Mine: places packed, launch arcs off, a tick every 0.5 s."), "its line: how it differs from Default");
@@ -6568,7 +6567,8 @@ const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k 
     assert.equal(w.h.shared.get("comet.try").lines, true, "Default: on again");
     // 4. Esc while a name is typed: the typing ends, the window stays, nothing written; then Esc is Herdr's again.
     assert(!contexts().includes("CometPresetName"), "not naming: no context of its own (Esc is Herdr's overlay.close)");
-    assert(hint().includes("escape") && hint().includes("close"));
+    // ((CUR) The idle hint line names its ✕'s click, not Esc: comet has no keys.)
+    assert(hint().includes("click \u2715") && hint().includes("close") && !hint().includes("escape"));
     await W.click("settings-preset-save");
     for (const ch of "Mi") await W.type(ch, ch);
     assert(contexts().includes("CometPresetName"), "naming: the root declares the name's context");
@@ -12812,7 +12812,8 @@ const fp1Lines = (w, what) => {
     const sp = w.h.sharedWrites.slice(k0).filter(x => /^comet\.see\./.test(x[0]));
     assert.deepEqual(sp, [["comet.see.nodes", 0.4], ["comet.see.panels", 0.3]], "Space: each written once");
     assert.deepEqual(W.lit(), ["settings-preset-space"], "Space lit");
-    assert(opv(w.byId("frame"), "bg") === see(Lk.FRAME_BG, 0.4) && opv(w.byId("comet-hint"), "bg") === see(Lk.HEADER_BG, 0.3), "shown: the frame at 40%, the hint line at 30%");
+    // ((CUR) Presets carry Tint, on in Default and Space: picked, the fills are washed too, as the mod's own see() draws them.)
+    assert(w.h.shared.get("comet.see.tint") !== false && opv(w.byId("frame"), "bg") === w.mod.look.see(Lk.FRAME_BG, 0.4) && opv(w.byId("comet-hint"), "bg") === w.mod.look.see(Lk.HEADER_BG, 0.3), "shown: the frame at 40%, the hint line at 30%");
     k0 = w.h.sharedWrites.length;
     await W.click("settings-preset-space");
     assert(!w.h.sharedWrites.slice(k0).some(x => /^comet\.see\./.test(x[0])), "Space again: nothing written");
@@ -12833,12 +12834,13 @@ const fp1Lines = (w, what) => {
     const n0 = w.h.sharedWrites.length;
     await w.click("look-more:see-panels");
     assert.deepEqual(w.h.sharedWrites.slice(n0), [["comet.see.panels", 0.4]], "more: one write");
-    assert(w.byId("look-menu") && opv(w.byId("look-menu"), "bg") === see(Lk.HEADER_BG, 0.4) && opv(w.byId("comet-top"), "bg") === see(Lk.HEADER_BG, 0.4), "drawn in the click: the menu (still open) and the top bar at 40%");
+    // ((CUR) Tint on since the presets above (they carry it): the fills washed, as the mod's own see() draws them.)
+    assert(w.byId("look-menu") && opv(w.byId("look-menu"), "bg") === w.mod.look.see(Lk.HEADER_BG, 0.4) && opv(w.byId("comet-top"), "bg") === w.mod.look.see(Lk.HEADER_BG, 0.4), "drawn in the click: the menu (still open) and the top bar at 40%");
     assert.equal(text(w.byId("look-value:see-panels")), "40%");
     const n1 = w.h.sharedWrites.length;
     await w.click("look-less:see-nodes");
     assert.deepEqual(w.h.sharedWrites.slice(n1), [["comet.see.nodes", 0.3]], "less: one write");
-    assert.equal(opv(w.byId("frame"), "bg"), see(Lk.FRAME_BG, 0.3), "the frame at 30% in the click");
+    assert.equal(opv(w.byId("frame"), "bg"), w.mod.look.see(Lk.FRAME_BG, 0.3), "the frame at 30% in the click");
     const lit = id => w.byId(id)?.ops.some(o => o[0] === "font_weight" && o[1] === 700);
     assert(lit("look-preset-custom") && !lit("look-preset:Space") && !lit("look-preset:Default"), "custom");
     const n2 = w.h.sharedWrites.length;
@@ -12867,7 +12869,7 @@ const fp1Lines = (w, what) => {
     const n5 = w.h.sharedWrites.length;
     await w.click("look-more:see-panels");
     assert.deepEqual(w.h.sharedWrites.slice(n5), [["comet.see.panels", 0.2]], "(one write)");
-    assert.equal(opv(w.byId("insp-pin"), "bg"), see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.2), "the pin (off) at 20% in the click");
+    assert.equal(opv(w.byId("insp-pin"), "bg"), w.mod.look.see(Lk.alpha(Lk.FRAME_BG, 0.92), 0.2), "the pin (off) at 20% in the click");
     await w.oldKey("escape");
     await w.click("insp-pin");
   }
@@ -12905,7 +12907,8 @@ const fp1Lines = (w, what) => {
       const saved = JSON.parse(readFileSync(file, "utf8")).presets[0];
       assert.deepEqual([saved.name, saved.see], ["Glass", { nodes: 0.2, panels: 0.1 }], "saved with its see-throughs");
       assert.deepEqual(W.lit(), ["settings-preset-mine-0"], "lit");
-      assert(text(W.sid("settings-presets")).includes("Glass: nodes see-through 20%, panels see-through 10%."), "its words say how it differs");
+      // ((CUR) This world's Tint is off: a saved preset carries Tint, so its words name it too.)
+      assert(text(W.sid("settings-presets")).includes("Glass: nodes see-through 20%, panels see-through 10%, tint off."), "its words say how it differs");
       // Picked from Default: written back.
       await W.click("settings-preset-default");
       assert.deepEqual([w2.h.shared.get("comet.see.nodes"), w2.h.shared.get("comet.see.panels")], [0, 0]);

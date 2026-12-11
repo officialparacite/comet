@@ -358,14 +358,16 @@ export class Nav {
   // The nesting shown: the owner's (3 unless set; 1 where the depth isn't known), or the most the folder shown
   // allows when that's less (so going back up shows the owner's again).
   nestNow() { return Math.max(1, Math.min(this.nest ?? (this.depthKnown() ? NEST : NEST_UNKNOWN), this.nestMax())); }
+  // ((CUR) What a level is on the map shown: the tree's rows, or boxes.)
+  levels(n) { return `${n} ${n === 1 ? "level" : "levels"} of ${this.m.L?.mode === "tree" ? "rows" : "boxes"}`; }
   fewer(cx) {
     const n = this.nestNow();
-    if (n <= 1) { this.m.say("1 level of boxes: the fewest", cx); return; }
+    if (n <= 1) { this.m.say(`${this.levels(1)}: the fewest`, cx); return; }
     this.setNest(n - 1, cx);
   }
   more(cx) {
     const n = this.nestNow(), max = this.nestMax(), here = this.folder ? `${shown(this.folder)}/` : shown(this.m.space?.name ?? "this space");
-    if (n >= max) { this.m.say(`${n} ${n === 1 ? "level" : "levels"} of boxes: as deep as the folders in ${here} go`, cx); return; }
+    if (n >= max) { this.m.say(`${this.levels(n)}: as deep as the folders in ${here} go`, cx); return; }
     this.setNest(n + 1, cx);
   }
   setNest(n, cx) {
@@ -375,7 +377,7 @@ export class Nav {
     this.wantDeep();
     if (this.unfolds().join("\n") !== before) m.askNow();
     m.refresh({ map: true, insp: true, hint: true }, cx);
-    m.say(`${n} ${n === 1 ? "level" : "levels"} of boxes`, cx);
+    m.say(this.levels(n), cx);
     this.save();
   }
   // The folders comet-core folds for being deep (more than ENGINE_DEEP levels below the space's folder) inside
@@ -441,7 +443,7 @@ export class Nav {
     this.wantDeep();
     if (this.unfolds().join("\n") !== before) m.askNow();
     m.refresh({ map: true, insp: true, hint: true }, cx);
-    const n = this.nestNow(), lv = `${n} ${n === 1 ? "level" : "levels"} of boxes`;
+    const n = this.nestNow(), lv = this.levels(n);
     m.say(this.all ? `Folders git ignores and .git now count in the nesting: ${lv}, up to ${this.nestMax()} here` : `Folders git ignores and .git left out of the nesting: ${lv}, up to ${this.nestMax()} here`, cx);
     this.save();
   }
@@ -671,12 +673,6 @@ export class Nav {
     if (shared("layout") === "comet" || hostWindow()?.visible === false) return false;
     const p = this.myPane(), info = p ? (panes() ?? []).find(x => x.pane === p) : null, tab = shownTab();
     return !info || !tab || info.tab === tab;
-  }
-  // Esc with nothing left to clear, in a pane: the keyboard back to the pane it was docked beside.
-  giveBack(cx) {
-    const b = this.beside();
-    if (!b) { this.m.say("Click the terminal to type there (the pane this monitor was put beside is gone)", cx); return; }
-    try { run("pane.focus", { pane: b }); } catch (err) { this.m.say(`Couldn't give the keyboard back: ${hostWords(err)}`, cx); }
   }
   // Whether a popup closing over this copy (shared comet.kb) gives it the keyboard: the layout's always; a pane's
   // only while it's the focused pane (the owner was in it).

@@ -38,14 +38,14 @@
  [
   "MF2-7 no Tint in the tree's Look menu",
   "main.js",
-  "\"see-nodes\", \"see-panels\", \"see-tint\", \"presets\"];",
-  "\"see-nodes\", \"see-panels\", \"presets\"];"
+  "\"see-nodes\", \"see-panels\", \"see-tint\", \"bursts\", \"presets\"];",
+  "\"see-nodes\", \"see-panels\", \"bursts\", \"presets\"];"
  ],
  [
   "MF2-8 Tint before the see-throughs in the tree's Look menu",
   "main.js",
-  "\"see-nodes\", \"see-panels\", \"see-tint\", \"presets\"];",
-  "\"see-tint\", \"see-nodes\", \"see-panels\", \"presets\"];"
+  "\"see-nodes\", \"see-panels\", \"see-tint\", \"bursts\", \"presets\"];",
+  "\"see-tint\", \"see-nodes\", \"see-panels\", \"bursts\", \"presets\"];"
  ],
  [
   "MF2-9 the tree's chips count the boxes",
