@@ -119,8 +119,8 @@ open at once).
   folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
   each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its
   folder with a count). The folded folder's entry carries its count (every file in it, touched
-  or not), `more`, `why` and its dots (lit where its files there now were touched), and a touch
-  (`did`, `last`, `score`, `who`) only of its own: the folder itself listed (readdir on), while
+  or not), `more`, `why`, and a touch (`did`, `last`, `who`) only of its own: the folder itself
+  listed (readdir on), while
   that listing is in the window below; its files' touches are their own entries, never summed
   into it too; its untouched files stay counted, never listed. A picture sends a touch only
   inside the window: the monitor's longest Row life (5 minutes) plus its longest History (30
@@ -133,7 +133,7 @@ open at once).
   order it first recorded them in). `files_left` and `outside_left`, beside the lists, count the
   touched entries the cap left out (0 when none, however old the record): one left out isn't in
   the picture, but a file or folder of a folder shown open (not crossed out) is sent as an
-  untouched one (no `did`, `last` or `who`; a file no `score`, a folder only its files'); a
+  untouched one (no `did`, `last` or `who`); a
   crossed-out one isn't sent, file or folder (a folder's crossed-out contents go with it; what
   under it the picture still sends comes at its exact path, as inside a folded folder). Trails,
   `places`, a circle's `at` and `files` name the exact files the picture sends with their touch.
@@ -399,7 +399,7 @@ open at once).
 ```sh
 $ comet-core next --space sp1 --after 1 --wait 2
 {"comet":1,"kind":"picture","seq":10,"run":1796784258810124,"at":1796784320832,"space":{"id":"sp1",...},
- "files":[{"path":"Cargo.toml","did":"read","last":1796784320479,"score":4.99,"who":[...]},...],
+ "files":[{"path":"Cargo.toml","did":"read","last":1796784320479,"who":[...]},...],
  "procs":[...,{"id":"4242@1796784258810/cargo","name":"cargo","argv":["cargo","test"],"count":5,...}],...}
 $ comet-core seen --space sp1
 {"comet":1,"kind":"seen","space":"sp1"}

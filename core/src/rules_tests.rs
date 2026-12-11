@@ -198,7 +198,7 @@ fn trails_hold_the_last_n_files_and_fold_steps_in_one_box() {
     // (E9) The fold's own entry has no touch (it wasn't listed itself); its files' are their own.
     assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git.get("did")), (Some(true), Some(3), None));
     assert_eq!((file(&p, ".git/f0")["did"].as_str(), file(&p, ".git/f2")["did"].as_str()), (Some("new"), Some("new")));
-    assert_eq!(git["cells"].as_array().unwrap().len(), 3);
+    assert_eq!(git.get("cells"), None, "(E10) no dots: nothing reads them");
 }
 
 #[test]
@@ -525,8 +525,10 @@ fn scores_halve_every_half_life() {
     }
     s.open(20, &cat, "/w/p/src/b.rs", false);
     let p = s.pic(10_017);
-    assert_eq!(file(&p, "src/a.rs")["score"].as_f64(), Some(4.0));
-    assert_eq!(file(&p, "src")["score"].as_f64(), Some(4.5), "a folder's score is its files'");
+    // (E10) The record's score halves every half life (touch.rs tests it),
+    // but no picture sends it any more: the mod reads none.
+    assert_eq!((file(&p, "src/a.rs").get("score"), file(&p, "src").get("score")), (None, None));
+    assert_eq!(file(&p, "src/a.rs")["did"], "read");
 }
 
 #[test]
@@ -790,7 +792,7 @@ fn fix_d7_one_program_one_file_one_second_is_one_touch() {
     s.open(1_602, &cat, "/w/p/src/a.rs", false);
     let p = s.pic(2_000);
     let new = file(&p, "src/new.rs");
-    assert_eq!((new["did"].as_str(), new["who"][0][2].as_u64(), new["score"].as_f64()), (Some("new"), Some(1), Some(1.0)));
+    assert_eq!((new["did"].as_str(), new["who"][0][2].as_u64(), new.get("score")), (Some("new"), Some(1), None));
     let a = file(&p, "src/a.rs");
     let counts: Vec<u64> = a["who"].as_array().unwrap().iter().map(|w| w[2].as_u64().unwrap()).collect();
     assert_eq!(counts.iter().sum::<u64>(), 3, "{}", a["who"]);
@@ -893,7 +895,7 @@ fn fix_d7_a_save_through_a_temp_file_is_one_touch() {
     let a = file(&p, "src/a.rs");
     let c = circle(&p, "ed");
     assert_eq!(a["who"], serde_json::json!([[c["id"], "write", 1, 1_300]]));
-    assert_eq!(a["score"].as_f64(), Some(1.0));
+    assert_eq!(a.get("score"), None, "(E10) no score: nothing reads it");
     assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (0, 1), "one touch, a write: {}", c["last30"]);
     assert_eq!(c["files"], serde_json::json!([["src/a.rs", 1, 1_300]]), "the temp file's touch went with its history");
     assert_eq!((c["read"].as_u64(), c["written"].as_u64()), (Some(1), Some(1)));
@@ -1234,7 +1236,7 @@ fn contract_a_pictures_at_is_when_it_was_made() {
     let (a, b) = (s.pic(1_000), s.pic(21_000));
     assert_eq!((a["at"].as_i64(), b["at"].as_i64()), (Some(1_000), Some(21_000)));
     assert_eq!(a["seq"], b["seq"], "nothing changed between them");
-    assert!(b["files"].as_array().unwrap().iter().any(|f| f["path"] == "src/a.rs" && f["score"].as_f64().is_some()));
+    assert!(b["files"].as_array().unwrap().iter().any(|f| f["path"] == "src/a.rs" && f["did"].as_str().is_some() && f.get("score").is_none()));
 }
 
 #[test]
@@ -1468,11 +1470,9 @@ fn bounded_a_big_folded_folder_costs_a_picture_little() {
     // (E9) The fold has no touch of its own; the file read has its own entry.
     assert_eq!((g["count"].as_u64(), g.get("did")), (Some(100_000), None));
     assert_eq!(file(&p, &format!(".git/objects/01/{:038}", 257))["did"], "read");
-    // The touched file's dot: objects/01 is the second of 256 folders of
-    // ~390 files each, and the file the second in it.
-    let cells = g["cells"].as_array().unwrap();
-    let lit: Vec<usize> = cells.iter().enumerate().filter(|(_, c)| c.as_f64().unwrap() > 0.0).map(|(i, _)| i).collect();
-    assert_eq!(lit, [(391 + 1) * 300 / 100_000]);
+    // (E10) No field of dots (it placed the touched file's dot by counts:
+    // listing.rs cell_in, tested on its own); the tree reads none.
+    assert_eq!(g.get("cells"), None);
     assert!(took < 10.0, "a picture took {took:.1} ms");
 }
 
@@ -1640,13 +1640,10 @@ fn fix2_a_folded_folders_count_is_a_lower_bound_or_null() {
     let p = s.pic(20);
     let big = file(&p, "big");
     assert_eq!((big["folded"].as_bool(), big["count"].as_u64(), big["more"].as_bool()), (Some(true), Some(20), Some(true)), "{big}");
-    assert_eq!(big["cells"].as_array().unwrap().len(), 20);
+    // (E10) No field of dots: it went with boxes mode, the tree reads none.
+    assert_eq!(big.get("cells"), None, "{big}");
     let late = file(&p, "late");
-    assert!(late["count"].is_null() && late.get("more").is_none(), "{late}");
-    // Not counted: a small field all the same, the touched file lit in it.
-    let cells = late["cells"].as_array().unwrap();
-    assert_eq!(cells.len(), crate::picture::UNCOUNTED_CELLS);
-    assert_eq!(cells.iter().filter(|c| c.as_f64().unwrap() > 0.0).count(), 1, "{late}");
+    assert!(late["count"].is_null() && late.get("more").is_none() && late.get("cells").is_none(), "{late}");
     // (E9) No touch of its own: the file read has its own entry.
     assert_eq!((late.get("did"), file(&p, "late/f03")["did"].as_str()), (None, Some("read")));
     // A listed folder: no count, no more.
@@ -1783,7 +1780,7 @@ fn answer_a_delete_is_a_touch_counted_as_a_write() {
     assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (0, 1));
     assert_eq!(c["files"], serde_json::json!([["src/b.rs", 1, 10]]));
     let b = file(&p, "src/b.rs");
-    assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b["score"].as_f64()), (Some("write"), Some(10), Some(1.0)), "{b}");
+    assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b.get("score")), (Some("write"), Some(10), None), "{b}");
     assert_eq!(b["who"], serde_json::json!([[c["id"], "write", 1, 10]]));
     // Crossed out 10 s, then the box goes, and the step with it.
     assert_eq!(file(&s.pic(10_010), "src/b.rs")["gone"], 10);
@@ -2846,7 +2843,7 @@ fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
     let git = file(&p, ".git");
     assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), &git["why"]), (Some(true), Some(2), &serde_json::json!(["git"])), "{git}");
     assert_eq!((git.get("did"), git.get("last"), git.get("score"), git.get("who")), (None, None, None, None), "a fold not listed itself has no touch: {git}");
-    assert!(git["cells"].as_array().unwrap().iter().any(|c| c.as_f64().unwrap() > 0.0), "its dots lit where its files were touched");
+    assert_eq!(git.get("cells"), None, "(E10) no dots: nothing reads them");
     assert_eq!((file(&p, ".git/HEAD")["did"].as_str(), file(&p, ".git/objects/ab/cd")["did"].as_str()), (Some("read"), Some("write")));
     // Listed itself (readdir on): its own listing, nothing of its files'.
     s.e.settings.kinds.push("readdir".into());
@@ -3086,8 +3083,8 @@ fn e9b_a_folds_own_listing_ages_like_any_touch() {
     let window = crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS;
     let own = |p: &Value| {
         let f = file(p, ".git");
-        assert_eq!((f["folded"].as_bool(), f["count"].as_u64(), &f["why"], f["cells"].as_array().map(Vec::len)), (Some(true), Some(2), &serde_json::json!(["git"]), Some(2)), "kept: {f}");
-        (f["did"].as_str().map(str::to_string), f["last"].as_i64(), f.get("score").is_some(), f.get("who").is_some())
+        assert_eq!((f["folded"].as_bool(), f["count"].as_u64(), &f["why"], f.get("cells")), (Some(true), Some(2), &serde_json::json!(["git"]), None), "kept: {f}");
+        (f["did"].as_str().map(str::to_string), f["last"].as_i64(), f.get("last").is_some(), f.get("who").is_some())
     };
     // Exactly the window after the listing: its own listing, git listed.
     let p = s.pic(T0 + window);

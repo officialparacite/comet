@@ -1167,10 +1167,10 @@ fn serve_lists_an_unfolded_folder_off_its_thread() {
     let x = find(&q, "files", "out/x").unwrap();
     assert_eq!((x["folded"].as_bool(), x["count"].as_u64()), (Some(true), Some(3)), "{x}");
     assert_eq!(find(&q, "files", "out/y").unwrap()["count"], 0);
-    // Not unfolded: one box again, the same count and dots.
+    // Not unfolded: one box again, the same count (no dots since E10).
     let r = f.next(&["--wait", "0"]);
     let again = find(&r, "files", "out").unwrap();
-    assert_eq!((again["count"].as_u64(), &again["cells"]), (Some(4), &out["cells"]));
+    assert_eq!((again["count"].as_u64(), again.get("cells"), out.get("cells")), (Some(4), None, None));
     assert!(find(&r, "files", "out/top.txt").is_none());
     assert_eq!(listing_of(&f, "sp1")["state"], "done");
     assert!(f.stop().success());

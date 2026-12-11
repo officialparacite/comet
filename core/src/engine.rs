@@ -1002,7 +1002,6 @@ impl Engine {
             procs: &self.procs,
             home: &self.home,
             tmp: &self.tmp,
-            half_life_ns: self.settings.half_life_s * NS_PER_S as f64,
             trail: self.settings.trail,
             always: self.is_always(space),
             open: self.opened.contains(&self.herdr.spaces[space].id),

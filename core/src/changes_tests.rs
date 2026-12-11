@@ -209,3 +209,32 @@ fn e10_a_picture_is_built_once_for_its_seq() {
     assert_eq!(places(&parse(&s.changes(270, Some(one.seq - 1)))), ["src/a.rs", "src/b.rs"]);
     assert_eq!(places(&parse(&s.changes(280, Some(one.seq)))), ["src/b.rs"]);
 }
+
+// ---------------------------------------------------------------- E10, item 2
+
+#[test]
+fn e10_entries_carry_no_score_and_folds_no_dots_so_a_read_changes_one_entry() {
+    // Nothing in the mod reads `score` or a folded folder's `cells` (the
+    // tree is the only map): neither is sent, in a picture or a changes
+    // answer, so time passing changes no entry and a read changes one.
+    let files = [".gitignore", "src/a.rs", "src/b.rs", "target/x/a.o", "target/x/b.o"];
+    let (_d, mut s) = crate::rules_tests::walked(&files, "/target/\n");
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    s.open(12, &cat, "/w/p/target/x/a.o", false);
+    let plain = crate::serve::picture_line(&s.e.picture(0, 100 * NS_PER_MS, &[]).unwrap());
+    let one = s.changes(100, None);
+    for line in [&plain, &one] {
+        assert!(!line.contains(r#""score":"#) && !line.contains(r#""cells":"#), "{line}");
+        assert!(line.contains(r#""folded":true"#), "a fold is there: {line}");
+    }
+    let h = whole(&one);
+    // Ten seconds on, b.rs read: only its entry comes.
+    s.open(10_000, &cat, "/w/p/src/b.rs", false);
+    let c = s.changes(10_100, Some(h.seq));
+    let m = parse(&c);
+    let set: Vec<&str> = m["files"]["set"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
+    assert_eq!((set, m["files"]["gone"].as_array().unwrap().len(), m["outside"]["set"].as_array().unwrap().len()), (vec!["src/b.rs"], 0, 0), "{c}");
+    assert_eq!(apply(&h, &c), s.whole_for(10_100, Some(h.seq)));
+    assert!(!c.contains(r#""score":"#) && !c.contains(r#""cells":"#));
+}
