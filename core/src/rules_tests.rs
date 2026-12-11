@@ -2374,6 +2374,48 @@ fn execs_hide_the_values_of_assignments() {
 }
 
 #[test]
+fn bash_assignments_and_nested_quotes_are_hidden_too() {
+    // E6 (the review of E5b, its issues 2 and 3): in a shell's script a bash array's value was shown whole (its `(`
+    // ended an empty value), `NAME+=v` and `NAME[0]=v` weren't matched, and a double-quoted `$( )` ended at its first
+    // inner quote, so what followed an inner blank showed: `AUTH=… more")"`.
+    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    let script = |text: &str| hide(&["bash", "-c", text])[2].clone();
+    // An array: through its `)`, the quotes and nesting in it; the command after stays.
+    assert_eq!(script("KEYS=(abc def) ./run"), "KEYS=… ./run");
+    assert_eq!(script("KEYS=(\"a b\" $(cat k) (x)) ./run --fast"), "KEYS=… ./run --fast");
+    // An append and an array's element (or both): hidden the way NAME=value is.
+    assert_eq!(script("TOKEN+=hunter2 make"), "TOKEN+=… make");
+    assert_eq!(script("ARR[0]=hunter2 ARR[$i]=x MAP[\"a b\"]+=y cmd"), "ARR[0]=… ARR[$i]=… MAP[\"a b\"]+=… cmd");
+    // Double quotes around $( ), ${ } and `…`: the quotes inside them are their own.
+    assert_eq!(script("AUTH=\"$(printf \"%s\" \"admin:hunter2 more\")\" curl -s x"), "AUTH=… curl -s x");
+    assert_eq!(script("TOKEN=\"$(cat \"my file\")\" ./run"), "TOKEN=… ./run");
+    assert_eq!(script("A=\"it's ${X:-\"a b\"} `echo \"c d\"`\" B=2 c"), "A=… B=… c");
+    assert_eq!(script("X=$((1+2)) ./run"), "X=… ./run");
+    // Any other word: to its end, as ever, in each form.
+    assert_eq!(hide(&["make", "CFLAGS+=-O2 -g", "ARR[1]=x y", "KEYS=(a b)"]), ["make", "CFLAGS+=…", "ARR[1]=…", "KEYS=…"]);
+    // What stays as it was: lower-case names, options, no value, brackets that aren't an element's.
+    let kept = ["make", "a+=b", "x[0]=1", "-DFOO+=1", "--opt+=2", "ARR[0]", "EMPTY+=", "ARR[0]=", "A[]", "[A]=1", "A+B", "A[x=1"];
+    assert_eq!(hide(&kept), kept);
+    assert_eq!(script("a+=b x[1]=2 echo ARR[0] done"), "a+=b x[1]=2 echo ARR[0] done");
+    // Backslashes as before: an escaped quote or blank is the value's.
+    assert_eq!(script("A=\"x\\\" y\" B=a\\ b c"), "A=… B=… c");
+    // Odd input, unclosed or unbalanced: no panic, each value where sh would stop.
+    for (text, shown) in [("A=(b c", "A=…"), ("A=\"$(b", "A=…"), ("A=x) y", "A=…) y"), ("A=$(b)) c", "A=…) c"), ("Ü=1 A=é\\ü b", "Ü=1 A=… b")] {
+        assert_eq!(script(text), shown, "{text}");
+    }
+    // Deep or long: no stack runs out (a megabyte of `$(`), and each byte is looked at a few times at most, never
+    // again for every bracket (200,000 `A[` with no `]`: a look to the end at each would be 4e10 looks).
+    let t = std::time::Instant::now();
+    for deep in ["A=".to_string() + &"$(".repeat(500_000), "A=(".to_string() + &"(\"$(".repeat(300_000), "A[".repeat(200_000), "A[B]".repeat(250_000) + "=1"] {
+        for script in [true, false] {
+            let out = crate::picture::hide_values(&deep, script);
+            assert!(out.len() <= deep.len() + 3, "{}", out.len());
+        }
+    }
+    assert!(t.elapsed() < std::time::Duration::from_secs(10), "{:?}", t.elapsed());
+}
+
+#[test]
 fn a_save_through_a_backup_is_a_write_in_its_places() {
     // The review of E5: come_back moved the backup's `new` place onto the
     // saved file, so the picture's place said `new` while the box said `write`.

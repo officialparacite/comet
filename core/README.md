@@ -218,12 +218,15 @@ open at once).
   space wants it, or its events stopped coming), at once `"watching": false`, `why` in words, no
   execs, and every one after N in `skipped`. Without serve: `no_engine` (ask again as before: a
   serve started since is another run, so N names none of its execs).
-  Hidden values (in `execs` and in pictures' command lines alike): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…` (a NAME
+  Hidden values (in `execs` and in pictures' command lines alike): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…`, and
+  bash's `NAME+=` (an append) and `NAME[KEY]=` (an array's element) `NAME+=…` and `NAME[KEY]=…` (a NAME
   starts the word or follows a character that isn't a letter, digit, `_` or `-`, so `--opt=value`,
   `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=… gh api /user`. In a shell's script
   (the word after `-c`, `-lc`, `-ec`) a value ends where sh ends it (an unquoted blank or
-  `; & | < > ( )`; quotes, backquotes, `$( )` and `${ }` whole), so the command stays: `bash -c
-  'API_KEY=… ./deploy'`; in any other word it runs to the word's end (`env 'PASSWORD=a b c' cmd`
+  `; & | < > ( )`; quotes, backquotes, `$( )`, `${ }` and an array's `( )` whole, the quotes inside
+  `$( )` and `${ }` nested as sh nests them, in double quotes too), so the command stays: `bash -c
+  'API_KEY=… ./deploy'`, `KEYS=(a b) ./run` as `KEYS=… ./run`, `AUTH="$(printf "%s" "a b")" curl`
+  as `AUTH=… curl`; in any other word it runs to the word's end (`env 'PASSWORD=a b c' cmd`
   reaches env as one word, its quotes gone).
 - **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
   `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print

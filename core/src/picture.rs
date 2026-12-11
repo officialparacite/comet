@@ -54,13 +54,14 @@ fn is_script_flag(w: &str) -> bool {
     w.len() >= 2 && w.starts_with('-') && w.ends_with('c') && w[1..].bytes().all(|b| b.is_ascii_alphabetic())
 }
 
-/// `word` with each assignment's value hidden as `NAME=…`. A NAME starts the
-/// word or follows a character that isn't a letter, a digit, `_` or `-`
-/// (`--opt=value`, `-DDEBUG=1`, `fooBAR=1` and lower-case names stay). In a
-/// shell's `script`, a value ends as sh reads it, at an unquoted blank or one
-/// of ; & | < > ( ) (quotes, `…`, $( ) and ${ } taken whole: the command
-/// after it stays); in any other word it runs to the word's end, since the
-/// shell that made the word took its quotes (`env 'PASSWORD=a b c' cmd`).
+/// `word` with each assignment's value hidden: `NAME=v` as `NAME=…`, and
+/// bash's `NAME+=v` (an append) and `NAME[KEY]=v` (an array's element) as
+/// `NAME+=…` and `NAME[KEY]=…`. A NAME starts the word or follows a
+/// character that isn't a letter, a digit, `_` or `-` (`--opt=value`,
+/// `-DDEBUG=1`, `fooBAR=1` and lower-case names stay). In a shell's `script`,
+/// a value ends where sh ends it (value_end), so the command after it stays;
+/// in any other word it runs to the word's end, since the shell that made the
+/// word took its quotes (`env 'PASSWORD=a b c' cmd`).
 pub fn hide_values(word: &str, script: bool) -> String {
     let b = word.as_bytes();
     let mut out = String::with_capacity(word.len());
@@ -75,8 +76,24 @@ pub fn hide_values(word: &str, script: bool) -> String {
         while j < b.len() && (b[j].is_ascii_uppercase() || b[j].is_ascii_digit() || b[j] == b'_') {
             j += 1;
         }
-        if j >= b.len() || b[j] != b'=' {
-            i = j;
+        let name = j;
+        // An array's element, `NAME[KEY]=` (a KEY with no `[`, `]` or `=`,
+        // so no byte is looked at twice however the brackets come).
+        if b.get(j) == Some(&b'[') {
+            match b[j + 1..].iter().position(|&c| matches!(c, b'[' | b']' | b'=')) {
+                Some(k) if b[j + 1 + k] == b']' => j += k + 2,
+                _ => {
+                    i = name;
+                    continue;
+                }
+            }
+        }
+        // An append, `NAME+=`.
+        if b.get(j) == Some(&b'+') {
+            j += 1;
+        }
+        if b.get(j) != Some(&b'=') {
+            i = name;
             continue;
         }
         let from = j + 1;
@@ -92,34 +109,63 @@ pub fn hide_values(word: &str, script: bool) -> String {
     out
 }
 
-/// Where a shell word's value starting at `i` ends (a byte index of `b`, at
-/// an ASCII byte or the end, so always a character boundary).
+/// Where a value in a shell's script, starting at `i`, ends as sh reads it:
+/// at an unquoted blank or one of ; & | < > ( ), quotes, `…`, $( ), ${ } and
+/// a bash array's ( ) (a value starting with one: `KEYS=(abc def)`) taken
+/// whole, and quotes inside $( ) and ${ } nested as sh nests them, in double
+/// quotes too (`AUTH="$(printf "%s" "a b")"`). A byte index of `b` at an
+/// ASCII byte or the end, so always a character boundary. What's open is a
+/// stack, not a recursion: no nesting however deep can run out of stack.
 fn value_end(b: &[u8], mut i: usize) -> usize {
-    let mut depth = 0usize;
+    #[derive(Clone, Copy, PartialEq)]
+    enum Open {
+        /// $( ), $(( )), a ( ) inside one, an array's ( ): a ) closes it.
+        Paren,
+        /// ${ }: a } closes it.
+        Brace,
+        /// " ": a " closes it; inside, $( ), ${ } and `…` open.
+        Quote,
+    }
+    let mut open: Vec<Open> = Vec::new();
     let close = |from: usize, q: u8| b[from.min(b.len())..].iter().position(|&c| c == q).map_or(b.len(), |k| from + k + 1);
+    if b.get(i) == Some(&b'(') {
+        open.push(Open::Paren);
+        i += 1;
+    }
     while i < b.len() {
-        match b[i] {
-            b'\\' => i += 2,
-            b'\'' => i = close(i + 1, b'\''),
-            b'`' => i = close(i + 1, b'`'),
-            b'"' => {
-                i += 1;
-                while i < b.len() && b[i] != b'"' {
-                    i += if b[i] == b'\\' { 2 } else { 1 };
-                }
+        let sub = b.get(i + 1).copied();
+        match (open.last().copied(), b[i]) {
+            (_, b'\\') => i += 2,
+            (Some(Open::Quote), b'"') => {
+                open.pop();
                 i += 1;
             }
-            b'$' if b.get(i + 1).is_some_and(|&c| c == b'(' || c == b'{') => {
-                depth += 1;
+            (_, b'$') if sub == Some(b'(') => {
+                open.push(Open::Paren);
                 i += 2;
             }
-            b')' | b'}' if depth > 0 => {
-                depth -= 1;
+            (_, b'$') if sub == Some(b'{') => {
+                open.push(Open::Brace);
+                i += 2;
+            }
+            (_, b'`') => i = close(i + 1, b'`'),
+            (Some(Open::Quote), _) => i += 1,
+            (_, b'\'') => i = close(i + 1, b'\''),
+            (_, b'"') => {
+                open.push(Open::Quote);
                 i += 1;
             }
-            _ if depth > 0 => i += 1,
-            b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'<' | b'>' | b'(' | b')' => break,
-            _ => i += 1,
+            (Some(Open::Paren), b'(') => {
+                open.push(Open::Paren);
+                i += 1;
+            }
+            (Some(Open::Paren), b')') | (Some(Open::Brace), b'}') => {
+                open.pop();
+                i += 1;
+            }
+            (Some(_), _) => i += 1,
+            (None, b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'<' | b'>' | b'(' | b')') => break,
+            (None, _) => i += 1,
         }
     }
     i.min(b.len())
