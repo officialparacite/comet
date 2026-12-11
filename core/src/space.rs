@@ -1441,6 +1441,18 @@ impl Watched {
         if self.whole && !family {
             return; // Whole Mac: a process no tracked terminal started
         }
+        if self.whole {
+            // Whole Mac: a listing in the system's own folders (the library
+            // places: /System, /usr, /Library, ...) is hidden and counted as a
+            // library read is (§3; the review of E7, its issue 6), as other
+            // spaces leave listings outside their folder out.
+            let abs = self.abs(rel);
+            if ctx.library.has(&abs) && !ctx.sensitive.has(&abs) {
+                self.hidden_reads += 1;
+                self.dirty = true;
+                return;
+            }
+        }
         let Some(n) = self.listing.find(rel) else { return };
         if !self.listing.nodes[n].folder || self.listing.nodes[n].gone.is_some() {
             return;

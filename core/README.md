@@ -192,7 +192,9 @@ open at once).
   terminal is tracked until it's turned off, with every path they touch anywhere, spelled from
   `/` without its slash (`Users/o/notes.txt`; an alert's `from` too). Its top level is listed one
   level, every folder folded, as for any space whose folder is `/`; library reads are hidden and
-  sensitive files alert as in any space. Every other process's events are left out whatever they
+  sensitive files alert as in any space, and with readdir on a listing in the library places
+  (the system's own folders: `/System`, `/usr` but `/usr/local`, `/Library`, `/Applications`,
+  `/private/etc`, ...) is hidden too, counted in `hidden_reads` as a library read is. Every other process's events are left out whatever they
   are (opens, writes, renames, links, deletes, folders made, listings). Work a tracked program
   hands to launchd (`open -a`, XPC helpers, `brew services`) isn't of its family, so Whole Mac
   doesn't see it. Once a terminal is turned off, what Whole Mac recorded of it stays, and each
