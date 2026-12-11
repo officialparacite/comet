@@ -5,13 +5,18 @@
 // place of everything on screen (a geometry source G: L2's monitor.geo and monitor.rowBox(key), or main.js's stand-in
 // with the same shape), steps it a frame at a time while it moves (step, moving), and flowdraw.js draws what it keeps.
 // - Comets hit the root: a cable per shown process that touched something in the last REST_MS (comets.js, the owner's
-//   3 s; an ended one dim until KEEP_MS after its end), from its exit on the prism's right face to the join JOIN_IN px
+//   3 s; one that ended: see below), from its exit on the prism's right face to the join JOIN_IN px
 //   before the root `/`'s input (G.rowBox(L.root.key): `/` is pinned at the tree's top, so every cable lands on it). The
 //   joined stretch from the join to the input carries beads of each flowing cable's colour; the port at the input is the
 //   cable's colour, white when several. Each cable grows from its exit (GROW_MS), its comet's head at its tip until the
 //   head reaches its place: HEAD_BACK px back from the join, each next cable's HEAD_STEP further back (closer when many),
 //   so the heads sit at the cables' tips without covering each other. A head whose place moves (a resize, cables coming
 //   or going) glides there on W1's spring (canvas.js glideStep's curve), the cable drawn through it.
+// - A process that ends: its cable and head fade out over GONE_MS and go (video 21 at 15.8-16.4 s, spec-checklist 79; no
+//   dim cable after its end), from when the flow first sees the end, or from when the cable reaches the join if it's still
+//   growing then (a process that ran between two pictures, as a quick `rg`: its comet hits the root first, then goes). Its
+//   ripples and sparks run on (its rows keep their life: checklist 31); a cable that went doesn't come back while the
+//   picture lists its process (went). FF's gate stays: no cable for one that ended over KEEP_MS ago.
 // - The exits in spectrum order top to bottom by hue (SPECTRUM), then the picture's order: centred on the prism's middle
 //   (where the beam arrives), EXIT_STEP apart (EXIT_ROOM in all at most); with thin pillars (narrow) from the tree's top,
 //   NARROW_STEP apart, so the cables are short there.
@@ -57,6 +62,8 @@ export const HEAD_K = Object.freeze({ wide: 0.5, medium: 0.45, narrow: 0.35 });
 // picture replayed over REPLAY_MS at most.
 export const GROW_MS = 600, RIPPLE_MS = 400, FLASH_MS = 220, PULSE_MS = 350, TRACE_MS = 300, SPARK_MS = 320, LAND_MS = 130,
   REPLAY_MS = 1000;
+// ms: an ended process's cable and head fading out, smooth (the lead's "about 0.3 s"; video 21's FadeOut at 15.8-16.4 s).
+export const GONE_MS = 300;
 // Ripples at once: of one process, in all.
 export const RIPPLES_PER = 5, RIPPLES_MAX = 16;
 // Beads on the joined stretch: per flowing cable, at most, how many times a second each runs it.
@@ -153,6 +160,8 @@ export class Flow {
     this.cables = [];
     this.byId = new Map();
     this.circleOf = new Map();
+    // (The processes whose cables went after they ended: none again while the picture lists them, unless they run again.)
+    this.went = new Set();
     this.join = null;
     // The ripples ({key, chain (row keys, the root first), n (levels), by, color, did, start, busy}) and their sparks
     // ({key, by, color, start}).
@@ -191,7 +200,7 @@ export class Flow {
     const ids = new Set(procs.map(p => p.id)), { up, gen } = folded(pic.procs, ids);
     const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => f?.sensitive).map(f => f.path)].filter(p => typeof p === "string"));
     const alarmed = new Set((pic.alerts ?? []).map(a => a?.proc).filter(x => typeof x === "string"));
-    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens };
+    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)) };
     // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set();
     for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);
@@ -247,16 +256,24 @@ export class Flow {
     return true;
   }
   // Which cables there are (at a take): each shown process that touched something within REST_MS (running, or ended under
-  // KEEP_MS ago), top to bottom by hue, then the picture's order; kept by id. Their places: place.
+  // KEEP_MS ago, its cable not gone yet), top to bottom by hue, then the picture's order; kept by id. ((F2c) An ended
+  // one's fade starts (ends) now, or when it reaches the join if it's still growing; one fading finishes it, whatever its
+  // rest; step drops it after (went).) Their places: place.
   wire(now) {
     const C = this.ctx, live = new Set(), cables = [];
+    for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);
     for (const pr of C.procs) {
+      if (pr.running) this.went.delete(pr.id);
       const last = lastTouch(pr);
-      if (!last || now - last.t > REST_MS) continue;
-      if (!pr.running && !(pr.ended != null && now - pr.ended < KEEP_MS)) continue;
       let c = this.byId.get(pr.id);
-      if (!c) { c = { id: pr.id, born: now, g: 0, grown: false }; this.byId.set(c.id, c); }
-      Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last.t, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
+      if (pr.running || c?.ends == null) {
+        if (!last || now - last.t > REST_MS) continue;
+        if (!pr.running && !(pr.ended != null && now - pr.ended < KEEP_MS)) continue;
+        if (this.went.has(pr.id)) continue;
+      }
+      if (!c) { c = { id: pr.id, born: now, g: 0, grown: false, ends: null }; this.byId.set(c.id, c); }
+      Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
+      c.ends = pr.running ? null : c.ends ?? Math.max(now, c.born + GROW_MS);
       live.add(c.id);
       cables.push(c);
     }
@@ -305,10 +322,11 @@ export class Flow {
     });
     this.join = { x: J.x, y: J.y, inp, ids: this.cables.map(c => c.id), colors: this.cables.map(c => c.color) };
     const alarmed = this.ctx?.alarmed ?? new Set();
+    // ((F2c) A head whose process ended keeps its lit look while it fades (the video's FadeOut): its level, levelOf.)
     L.circles = this.cables.map(c => {
       let k = this.circleOf.get(c.id);
       if (!k) { k = { id: c.id }; this.circleOf.set(c.id, k); }
-      return Object.assign(k, { pr: c.pr, x: c.head.x, y: c.head.y, r: c.r, gen: c.gen, color: c.color, hue: c.color, running: c.running,
+      return Object.assign(k, { pr: c.pr, x: c.head.x, y: c.head.y, r: c.r, gen: c.gen, color: c.color, hue: c.color, running: c.running || c.ends != null,
         alert: alarmed.has(c.id), count: c.pr.count ?? 1, up: c.up, dim: false, own: null, tail: null, arc: null, name: null, tag: false, rest: false,
         head: true, on: root });
     });
@@ -317,8 +335,14 @@ export class Flow {
   }
   /** The flow at NOW: each growing cable's head at its tip (until its place), each grown one's a step along the spring to
    * its place (landing on it exactly), the waits run out (shown: rows to draw now), what's over dropped, L.circles'
-   * places with their heads'. */
+   * places with their heads'. ((F2c) An ended process's cable whose fade has run: gone, the rest placed again.) */
   step(now) {
+    if (this.cables.some(c => this.over(c, now))) {
+      const out = new Set(this.cables.filter(c => this.over(c, now)).map(c => c.id));
+      for (const id of out) { this.went.add(id); this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id); }
+      this.cables = this.cables.filter(c => !out.has(c.id));
+      if (this.L) this.place(now);
+    }
     for (const c of this.cables) {
       const h = c.head;
       if (!h || !c.exit) continue;
@@ -377,12 +401,18 @@ export class Flow {
   // Whether the joined stretch's beads move at NOW: a running cable touching within REST_MS.
   flows(now = this.now) { return this.cables.some(c => c.running && c.grown && now - c.at <= REST_MS); }
   /** Whether a frame is needed at NOW: a cable growing, a head gliding, a ripple or a spark to come or going on, a row
-   * waiting to show, beads on the joined stretch. */
+   * waiting to show, beads on the joined stretch, ((F2c) a cable whose process ended, to fade out and go). */
   moving(now = this.now) {
     for (const c of this.cables) if (c.exit && (!c.grown || !c.head?.landed)) return true;
     if (this.ripples.length || this.sparks.length || this.waiting.size) return true;
+    if (this.cables.some(c => c.ends != null)) return true;
     return this.flows(now);
   }
+  /** (F2c) Cable C's level at NOW: 1, or once its process ended and its fade began (c.ends), down to 0 over GONE_MS. */
+  level(c, now = this.now) { return c?.ends == null || now <= c.ends ? 1 : Math.max(0, 1 - smooth((now - c.ends) / GONE_MS)); }
+  // ((F2c) Process ID's cable and head's level at NOW (1 with no cable); whether cable C's fade has run at NOW.)
+  levelOf(id, now = this.now) { const c = this.byId.get(id); return c ? this.level(c, now) : 1; }
+  over(c, now = this.now) { return c?.ends != null && now >= c.ends + GONE_MS; }
   // Whether anything flows into the prism (its beam lit), whether sparks reach the second pillar (its beam lit).
   flowing() { return this.cables.length > 0; }
   // ((M1) How FI's slots are lit (main.js slotLit): the process Inspector's while a cable flows, the files Inspector's while

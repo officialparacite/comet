@@ -332,14 +332,14 @@
  [
   "PT56 heads not given the levels",
   "flowdraw.js",
-  "focus: ui.focus ?? null, fade: ui.fade ?? null }));",
+  "focus: ui.focus ?? null, fade: level }));",
   "focus: ui.focus ?? null, fade: null }));"
  ],
  [
   "PT57 a cable dimmed twice",
   "flowdraw.js",
-  "const o = Math.min(1, (c.running ? 1 : ENDED_O) * fade(\"cable\", c.id));",
-  "const o = Math.min(1, (c.running ? 1 : ENDED_O) * fade(\"cable\", c.id) * fade(\"proc\", c.id));"
+  "const o = Math.min(1, q50(flow.level(c, now)) * fade(\"cable\", c.id));",
+  "const o = Math.min(1, q50(flow.level(c, now)) * fade(\"cable\", c.id) * fade(\"proc\", c.id));"
  ],
  [
   "PT58 a change drawn through the canvas's redraw (its light too)",

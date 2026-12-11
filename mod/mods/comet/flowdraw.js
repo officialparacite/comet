@@ -22,11 +22,11 @@ import { SPECTRUM, RIPPLE_MS, FLASH_MS, PULSE_MS, TRACE_MS, SPARK_MS, LAND_MS, B
 
 const SPECTRUM_COLORS = SPECTRUM.map(n => HUES.find(([k]) => k === n)?.[1]).filter(Boolean);
 // px: the pillars' border, highlight and spectrum; a pillar thinner than GLASS_LEAST is a line; an exit's stub; a bead's,
-// a port's, the ripple's trace and front, a spark's sizes; the joined stretch's line. Brightness: an ended process's
-// cable, the joined stretch, a ripple's trace, a dim beam's.
+// a port's, the ripple's trace and front, a spark's sizes; the joined stretch's line. Brightness: the joined stretch, a
+// ripple's trace, a dim beam's. ((F2c) An ended process's cable has no dim level: it fades out and goes, flow.js level.)
 export const GLASS_LINE = 1.5, GLASS_HI = 2, GLASS_SPEC = 2.5, GLASS_LEAST = 12, EXIT_LEN = 8, EXIT_W = 3.4, BEAD_R = 2.6, PORT_R = 5.5,
   RIPPLE_W = 2, RIPPLE_DOT = 3.2, RIPPLE_HALO = 6.5, SPARK_W = 1.6, SPARK_DOT = 3.2, JOINED_W = 2, FLASH_W = 2.4;
-export const ENDED_O = 0.55, JOINED_O = 0.55, TRACE_O = 0.55, FLASH_O = 0.6, BEAM_DIM = 0.3, BEAM_W = 3, BEAM_HALO = [13, 7, 2.5], BEAM_HALO_O = [0.05, 0.1, 0.22];
+export const JOINED_O = 0.55, TRACE_O = 0.55, FLASH_O = 0.6, BEAM_DIM = 0.3, BEAM_W = 3, BEAM_HALO = [13, 7, 2.5], BEAM_HALO_O = [0.05, 0.1, 0.22];
 const fadeOf = ui => typeof ui?.fade === "function" ? ui.fade : () => 1;
 // The layer's size: the geometry source's (G.w, G.h), else what its boxes reach.
 export function sizeOf(G, L) {
@@ -131,8 +131,8 @@ export function flowTails(L, flow, ui) {
   let top = 0;
   for (const c of flow.cables) {
     if (!c.exit || !c.head) continue;
-    // ((PT) Its process's level once: "cable" and "proc" are the same level.)
-    const o = Math.min(1, (c.running ? 1 : ENDED_O) * fade("cable", c.id));
+    // ((PT) Its process's level once: "cable" and "proc" are the same level; (F2c) times its fade once its process ended.)
+    const o = Math.min(1, q50(flow.level(c, now)) * fade("cable", c.id));
     top = Math.max(top, o);
     if (glows) for (const e of HALO) kids.push(full(window.paint_path(cablePath(c, lw + e), pathPaint(c.color, Math.min(1, GLOW_O * o)))));
     kids.push(full(window.paint_path(cablePath(c, lw), pathPaint(c.color, o))));
@@ -214,7 +214,7 @@ const HEADS_VIEW = Object.freeze({ ...AT_100, z: 1, k: 1, region: null, springs:
 export function flowCircles(L, flow, ui) {
   const G = ui.G ?? flow.G, now = ui.now ?? flow.now, fade = fadeOf(ui), kids = [], S = sizeOf(G, L);
   const on = flow.cables.filter(c => flow.plugged(c)), J = flow.join;
-  if (J && on.length) kids.push(portEl(J.inp.x, J.inp.y, on.length === 1 ? on[0].color : WHITE, Math.min(1, Math.max(...on.map(c => (c.running ? 1 : ENDED_O) * fade("cable", c.id))))).id("flow-root-port"));
+  if (J && on.length) kids.push(portEl(J.inp.x, J.inp.y, on.length === 1 ? on[0].color : WHITE, Math.min(1, Math.max(...on.map(c => flow.level(c, now) * fade("cable", c.id))))).id("flow-root-port"));
   if (G?.rowBox) for (const s of flow.sparks) {
     const age = now - s.start;
     if (age < 0 || age >= SPARK_MS) continue;
@@ -223,8 +223,9 @@ export function flowCircles(L, flow, ui) {
     const a = outOf(b);
     kids.push(portEl(a.x, a.y, s.color, (1 - age / SPARK_MS) * fade("row", s.key), 4.5));
   }
-  // ((PT) The heads' levels: UI.fade's ("proc", its id).)
-  kids.push(circlesContent(headsOf(L, S), { act: ui.act ?? null, sel: ui.sel, view: HEADS_VIEW, focus: ui.focus ?? null, fade: ui.fade ?? null }));
+  // ((PT) The heads' levels: UI.fade's ("proc", its id); (F2c) times its cable's fade once its process ended.)
+  const level = (k, r) => (typeof ui.fade === "function" ? ui.fade(k, r) : 1) * flow.levelOf(r, now);
+  kids.push(circlesContent(headsOf(L, S), { act: ui.act ?? null, sel: ui.sel, view: HEADS_VIEW, focus: ui.focus ?? null, fade: level }));
   return div().id("flow-circles").absolute().left(0).top(0).w(S.w).h(S.h).children(kids);
 }
 /** The Lines part's beams in tree mode (screen px, the lines' layer): from slot A (the process Inspector's) to the prism's
