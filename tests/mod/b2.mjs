@@ -3725,3 +3725,52 @@ if (on()) {
   noErrors(w);
   pass("(verify #89, on the tree) a preset's own values written only once its comet-core commands have gone through: Space's moving dots too slow, the window says Space wasn't applied, why and what wasn't set, its see-throughs not written; the next that works applies it and clears the problem");
 }
+
+// ---- 45. (verify #31, and the stars of #84/#129/#131) Moving dots (settings' grid_motion, off by default): on, four
+// ---- layers of stars behind the tree, each an id'd div whose opacity Herdr swings natively with a loop (ease-in-out, no
+// ---- transition or spring; no timer, the map not drawn again for them while idle); off again, none. Space picked in
+// ---- the settings window turns them on (its moving dots), Default off. (Round 2: the dot grid stays behind the tree,
+// ---- L2's list-grid; its still dots are l2.mjs's.) ---------------------------------------------------------------
+if (on()) {
+  const w = await tw({ pics: [FAM], claim: true, whole: false });
+  const stars = () => w.ids(x => /^map-star-\d$/.test(x)).map(id => w.byId(id));
+  const mp = () => [...w.h.renders].filter(([v]) => v.constructor.name === "MapPart").reduce((a, [, n]) => a + n, 0);
+  const drawsOver = async ms => { const b = mp(); for (let t = 0; t < ms; t += 250) await w.frame(250); return mp() - b; };
+  assert.equal(stars().length, 0, "off by default: no stars");
+  const idleOff = await drawsOver(4000);
+  w.core.settings.grid_motion = true;
+  S.setShared("comet.settings.at", Date.now());
+  await w.frame(50); await w.frame(50);
+  const q = stars();
+  assert.equal(q.length, 4, "on: four layers of stars");
+  for (const [g, n] of q.entries()) {
+    assert(n.kind === "div" && S.idOf(n) === `map-star-${g}`, `layer ${g}: an id'd div`);
+    assert(n.kidsResolved.some(k => k.kind === "path"), `layer ${g}: its stars a path in it`);
+    const lp = n.ops.find(o => o[0] === "loop");
+    assert(lp && lp[1] === "opacity" && lp[2].period >= 2000 && lp[2].easing === "ease-in-out", `layer ${g}: its opacity swung natively by a loop (${JSON.stringify(lp)})`);
+    assert(!n.ops.some(o => o[0] === "transition" || o[0] === "spring"), `layer ${g}: no transition or spring`);
+  }
+  // (#131) Two pairs of one period, 1.2 s and 1.4 s each way, one of each pair dimming as the other lights; (#129) each a
+  // path of dots 2.2 px a tile (16 dots of 26 px) apart in its rows.
+  const loops = q.map(n => n.ops.find(o => o[0] === "loop")[2]);
+  assert.deepEqual(loops.map(l => [l.period, l.from, l.to]), [[2400, 0, 1], [2400, 1, 0], [2800, 0, 1], [2800, 1, 0]], `two pairs, 1.2 s and 1.4 s each way, out and lit in turn (${JSON.stringify(loops)})`);
+  for (const n of q) { const path = opv(n.kidsResolved.find(k => k.kind === "path"), "path");
+    assert(path.kind === "stroke" && near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], 16 * 26, 1e-6), `a star a tile apart in its rows (${JSON.stringify(path.dash)})`); }
+  const idleOn = await drawsOver(4000);
+  assert(idleOn === idleOff, `on: nothing drawn for the stars while idle (${idleOn} map draws in 4 s, ${idleOff} without)`);
+  w.core.settings.grid_motion = false;
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(50); await w.frame(50);
+  assert.equal(stars().length, 0, "off again: none");
+  // Space in the settings window: its moving dots on (comet-core's setting, the stars drawn); Default: off.
+  const W = await settingsWin(w);
+  await W.click("settings-preset-space");
+  await w.frame(50); await w.frame(50);
+  assert(w.core.calls.some(c => c.join(" ") === "settings grid-motion on") && stars().length === 4, "Space: moving dots, the stars drawn");
+  await W.click("settings-preset-default");
+  await w.frame(50); await w.frame(50);
+  assert(w.core.calls.some(c => c.join(" ") === "settings grid-motion off") && stars().length === 0, "Default: still dots");
+  await S.closeCopy(W.win);
+  noErrors(w);
+  pass("(verify #31 with #84's, #129's and #131's stars, on the tree) Moving dots: off by default, no stars; on, four layers of stars behind the tree, each an id'd div whose opacity Herdr swings natively with a loop, no transition or spring, nothing drawn for them while idle; off again, none; Space turns them on, Default off");
+}

@@ -106,5 +106,7 @@
  ["B2Y89 (42, #92) a saved name counted in UTF-16 units", "settings.js", "if (!name || [...name].length > NAME_MAX || reserved(name)) return null;", "if (!name || name.length > NAME_MAX || reserved(name)) return null;"],
  ["B2Y90 (42, #92) a byte order mark not skipped", "settings.js", "try { doc = JSON.parse(text.replace(/^\\uFEFF/, \"\")); }", "try { doc = JSON.parse(text); }"],
  ["B2Y91 (43, #93) the mark's move keeps the old space's pattern", "filter.js", "  reset() {\n    this.find = \"\";\n    this.good = \"\";", "  reset() {\n    this.find = \"\";"],
- ["B2Y92 (44, #89) a preset not applied said as applied in part", "settings.js", "line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`", "line: `${name} was applied only in part`"]
+ ["B2Y92 (44, #89) a preset not applied said as applied in part", "settings.js", "line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`", "line: `${name} was applied only in part`"],
+ ["B2Y93 (45, #131) a pair of star layers lit together", "canvas.js", "  { from: 0, to: 1, period: 2400 },\n  { from: 1, to: 0, period: 2400 },", "  { from: 0, to: 1, period: 2400 },\n  { from: 0, to: 1, period: 2400 },"],
+ ["B2Y94 (45, #129) the stars 8 dots apart", "canvas.js", "export const STAR_COLOR = \"#9fe8c4\", STAR_TILE = 16, STARS = [", "export const STAR_COLOR = \"#9fe8c4\", STAR_TILE = 8, STARS = ["]
 ]
