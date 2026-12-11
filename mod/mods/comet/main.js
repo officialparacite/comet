@@ -1117,7 +1117,8 @@ export class Monitor {
   paceLeft() { return this.paceOn && Number.isFinite(this.paceFrom) ? Math.max(0, this.paceFrom + this.paceMs() - Date.now()) : 0; }
   // ((S2A, B2-Y's finding) A gesture going on: the free map's (a drag, the Inspector's edge, a wheel or pinch step within
   // HOLD_MS: canvas.js busy) or a scroll of the list (a wheel over it within SCROLL_SETTLE_MS: the list's own scroll, a
-  // busy row's hover list). The heavy passes wait for its end (a picture's stages, the search's pass, a timer's relayout):
+  // busy row's hover list; (S2C) or over the files Inspector: its list, its history half, wheelAt). The heavy passes wait
+  // for its end (a picture's stages, the search's pass, a timer's relayout):
   // gestureLeft, the ms until it may have ended (0: none).)
   gestureLeft() {
     const by = this.list?.scroll?.byHand, w = this.wheelAt, last = Math.max(Number.isFinite(by) ? by : -Infinity, Number.isFinite(w) ? w : -Infinity);
@@ -3200,6 +3201,8 @@ export class Monitor {
     cx.stop_propagation();
     const dy = fin(e?.delta?.y), D = which === "procs" ? this.D : this.F, rows = D?.hist ?? [], W = D?.hlist;
     if (!dy || !W || !rows.length) return;
+    // ((S2C) The files Inspector's history half's wheel is that Inspector's too: a gesture until it settles (filesWheel).)
+    if (which === "files") this.wheelAt = Date.now();
     const N = halfWindow(rows.length, W.h, W.top - dy / (this.zoom || 1), true);
     if (N.top === W.top) return;
     D.hlist = N;
@@ -4162,6 +4165,9 @@ export class Monitor {
     cx.stop_propagation();
     const F = this.F, dy = fin(e?.delta?.y);
     if (!F?.rows?.length || !dy) return;
+    // ((S2C) A wheel over the files Inspector's list is a gesture until it settles, as the tree list's (gestureLeft): a
+    // picture's stages and the relayouts wait for it.)
+    this.wheelAt = Date.now();
     const W = filesWindow(F.rows.length, F.list.h, F.list.top - dy / (this.zoom || 1));
     if (W.top === F.list.top) return;
     F.list = W;
