@@ -3,7 +3,11 @@
 //! the connection closes.
 //!
 //! ```text
-//! {"op":"next","space":ID,"after":SEQ,"wait":20,"unfold":["target"]}
+//! {"op":"next","space":ID,"after":SEQ,"run":RUN,"wait":20,"unfold":["target"]}
+//!                                      the space's picture newer than SEQ;
+//!                                      RUN: the `run` of the picture SEQ
+//!                                      came with (another record's: none
+//!                                      of this one's seen, answered at once)
 //! {"op":"seen","space":ID}
 //! {"op":"open","space":ID}             the space's monitor open until
 //! {"op":"close","space":ID}            closed; both answer the open ones,
@@ -14,15 +18,19 @@
 //!                                      the tracked ones
 //!   -> {"comet":1,"kind":"track","space":"mac","terminals":[T...]}
 //! {"op":"status"}                      what serve is doing (doctor, settings)
-//! {"op":"execs","after":N,"wait":20}  the programs started in the
+//! {"op":"execs","after":N,"run":RUN,"wait":20}
+//!                                      the programs started in the
 //!                                      watched spaces' terminals numbered
 //!                                      after N (RAM's HEAP), at once or as
 //!                                      soon as there's one; never starts
 //!                                      the watcher. `after` (none: every one
-//!                                      kept) and `wait` (0) can be left out
-//!   -> {"comet":1,"kind":"execs","seq":NEWEST,"at":MS,"watching":BOOL,
-//!       "why":TEXT|null,"execs":[{"seq","at","pid","ppid","name","argv",
-//!       "argc","terminal","space","ended"}],"skipped":N}
+//!                                      kept), `run` (the answer's own, that
+//!                                      N is of: another serve's numbers
+//!                                      aren't this one's, so N is none) and
+//!                                      `wait` (0) can be left out
+//!   -> {"comet":1,"kind":"execs","seq":NEWEST,"run":RUN,"at":MS,
+//!       "watching":BOOL,"why":TEXT|null,"execs":[{"seq","at","pid","ppid",
+//!       "name","argv","argc","terminal","space","ended"}],"skipped":N}
 //! {"op":"probe","kind":"events","wait":8}
 //!                                      wants a watcher a few seconds, says
 //!                                      whether events came (doctor)
@@ -56,6 +64,10 @@ pub enum Request {
         space: String,
         #[serde(default)]
         after: Option<u64>,
+        /// The numbering `after` is of: the `run` of the picture the caller
+        /// has (another record's: none of this one's seen).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<u64>,
         #[serde(default = "twenty")]
         wait: f64,
         #[serde(default)]
@@ -84,12 +96,15 @@ pub enum Request {
     },
     Status,
     /// The programs started in the watched spaces' terminals numbered after
-    /// `after` (each exec's `seq`; the answer's `seq` is the newest), as
-    /// comet's watcher saw their exec, while it runs (RAM's HEAP): at once,
-    /// or with `wait` (seconds) as soon as there's one.
+    /// `after` (each exec's `seq`; the answer's `seq` is the newest, of its
+    /// `run`), as comet's watcher saw their exec, while it runs (RAM's
+    /// HEAP): at once, or with `wait` (seconds) as soon as there's one.
     Execs {
         #[serde(default)]
         after: Option<u64>,
+        /// The `run` of the answer `after` is from (another serve's: none).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<u64>,
         #[serde(default)]
         wait: f64,
     },
@@ -169,11 +184,15 @@ mod tests {
     #[test]
     fn requests_read_back() {
         let r: Request = serde_json::from_str(r#"{"op":"next","space":"sp1"}"#).unwrap();
-        assert_eq!(r, Request::Next { space: "sp1".into(), after: None, wait: 20.0, unfold: Vec::new() });
-        let r = Request::Next { space: "sp1".into(), after: Some(4), wait: 2.5, unfold: vec!["target".into()] };
+        assert_eq!(r, Request::Next { space: "sp1".into(), after: None, run: None, wait: 20.0, unfold: Vec::new() });
+        let r = Request::Next { space: "sp1".into(), after: Some(4), run: None, wait: 2.5, unfold: vec!["target".into()] };
         assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"next","space":"sp1","after":4,"wait":2.5,"unfold":["target"]}"#);
         let back: Request = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
+        // The run `after` is of, when the caller names it (serve's start in µs: JavaScript's numbers hold it whole).
+        let r = Request::Next { space: "sp1".into(), after: Some(4), run: Some(1_796_784_258_810_123), wait: 2.5, unfold: Vec::new() };
+        assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"next","space":"sp1","after":4,"run":1796784258810123,"wait":2.5,"unfold":[]}"#);
+        assert_eq!(serde_json::from_str::<Request>(&serde_json::to_string(&r).unwrap()).unwrap(), r);
         assert!(serde_json::from_str::<Request>(r#"{"op":"reboot"}"#).is_err());
         // open with a space or alone, close with one.
         assert_eq!(serde_json::to_string(&Request::Open { space: None }).unwrap(), r#"{"op":"open"}"#);
@@ -182,9 +201,12 @@ mod tests {
         assert_eq!(serde_json::from_str::<Request>(r#"{"op":"open"}"#).unwrap(), Request::Open { space: None });
         assert!(serde_json::from_str::<Request>(r#"{"op":"close"}"#).is_err(), "close needs its space");
         // execs: `after` and `wait` can be left out.
-        assert_eq!(serde_json::from_str::<Request>(r#"{"op":"execs"}"#).unwrap(), Request::Execs { after: None, wait: 0.0 });
-        let r = Request::Execs { after: Some(7), wait: 20.0 };
+        assert_eq!(serde_json::from_str::<Request>(r#"{"op":"execs"}"#).unwrap(), Request::Execs { after: None, run: None, wait: 0.0 });
+        let r = Request::Execs { after: Some(7), run: None, wait: 20.0 };
         assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"execs","after":7,"wait":20.0}"#);
+        let r = Request::Execs { after: Some(7), run: Some(5), wait: 20.0 };
+        assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"execs","after":7,"run":5,"wait":20.0}"#);
+        assert_eq!(serde_json::from_str::<Request>(r#"{"op":"execs","after":7,"run":5}"#).unwrap(), Request::Execs { after: Some(7), run: Some(5), wait: 0.0 });
     }
 
     #[test]

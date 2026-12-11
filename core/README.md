@@ -46,7 +46,7 @@ git diff ../tests/fixtures/answers
 
 ```sh
 comet-core serve
-comet-core next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
 comet-core seen --space ID
 comet-core open [--space ID]
 comet-core close --space ID
@@ -54,7 +54,7 @@ comet-core always [ID on|off]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
                     | places fixed|packed | rank busiest|recent | grid-motion on|off
                     | start TICKS | feed TICKS | tick SECONDS|stopped]
-comet-core execs [--after N] [--wait SECONDS]
+comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 comet-core doctor [--quick]
 ```
 
@@ -116,7 +116,13 @@ open at once).
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
 - **`next`** prints the space's picture (DESIGN.md §7) as soon as there's one newer than SEQ, or
-  the current one after the wait (20 s, at most 60). `at` is when it was made. `--unfold PATH`
+  the current one after the wait (20 s, at most 60). `at` is when it was made. Its `run` names
+  the numbering `seq` is of: the space's record, another when serve starts again and when the
+  record does (the space closed and opened again, or its folder moved). Give it back with `--run`
+  beside `--after`: a SEQ of another record (`--run` another's), or one newer than the record's
+  newest, is none of this record's pictures, so the picture comes at once and each circle's
+  `places` are every one since the record began. Without `--run`, SEQ is taken as this record's
+  (a restart between two calls can then pass for no change). `--unfold PATH`
   (any number, as the picture spells it): a folder the engine folds, its own entries listed in
   this picture and its own folders still folded by the usual rules, so `target` opens a level at
   a time. A folded folder's entries aren't kept until a call names it: serve reads it then, off
@@ -189,24 +195,29 @@ open at once).
   command's with `bad_args` (nothing written). `why` is null when serve would take settings.json,
   else why it won't (serve's rule and its sentence, status's `settings_why`, with no path), so the
   monitor's settings window can warn.
-- **`execs [--after N] [--wait SECONDS]`** (RAM's HEAP): the programs started in the terminals of
+- **`execs [--after N [--run RUN]] [--wait SECONDS]`** (RAM's HEAP): the programs started in the terminals of
   the spaces comet records now (open, or watched all the time: the rule pictures follow; a
   terminal's family only, no other process's command; a space's execs go with its record), as
   comet's watcher saw their exec, while the watcher already runs (serve never starts it for this).
   Each exec is numbered as the engine takes it (1, 2, ...), and the answer's `seq` is the newest
-  number (0: none yet): `--after N` lists those numbered after N, in their numbers' order, of the
-  last 10 s, the newest 100 at most; `skipped` counts every one numbered after N that isn't listed
-  (older than 10 s, dropped past the 256 kept, its space's record gone, or past the newest 100).
-  Always ask `--after` the last answer's `seq`: then none is missed unknowingly, a late exec or two
-  in one millisecond included. Without `--after`, or with a number newer than the newest (serve
-  started again, its numbers from 1): every one kept, `skipped` those of them not listed. With
+  number (0: none yet), its `run` the serve that numbered them (serve's start, in µs: under 2^53,
+  so JavaScript reads it whole; a serve started again numbers from 1 under another run): `--after
+  N` lists those numbered after N, in their numbers' order, of the last 10 s, the newest 100 at
+  most; `skipped` counts every one numbered after N that isn't listed (older than 10 s, dropped
+  past the 256 kept, its space's record gone, or past the newest 100). Always ask `--after` the
+  last answer's `seq` and `--run` its `run`: then none is missed unknowingly, a late exec, two in
+  one millisecond and a restart of serve between two calls included. Without `--after`, with a
+  `--run` of another serve, or with a number newer than the newest: every one kept, `skipped`
+  those of them not listed. Without `--run`, N is taken as this run's (after a restart, the new
+  run's first N would be missed, uncounted). With
   `--wait`, it answers as soon as there's one to list or count (or at the wait's end, at most 60 s).
   Each is `{"seq": N, "at": MS, "pid", "ppid", "name", "argv" (cut as pictures cut one, the value
   of each NAME=value hidden), "argc", "terminal", "space", "ended": MS|null}`.
-  `{"comet":1,"kind":"execs","seq":NEWEST,"at":MS,"watching":true,"why":null,"execs":[...],
-  "skipped":N}`; while the watcher isn't running (no comet view or always-watched space wants it,
-  or its events stopped coming), at once `"watching": false`, `why` in words, no execs, and every
-  one after N in `skipped`. Without serve: `no_engine` (start again without `--after`).
+  `{"comet":1,"kind":"execs","seq":NEWEST,"run":RUN,"at":MS,"watching":true,"why":null,
+  "execs":[...],"skipped":N}`; while the watcher isn't running (no comet view or always-watched
+  space wants it, or its events stopped coming), at once `"watching": false`, `why` in words, no
+  execs, and every one after N in `skipped`. Without serve: `no_engine` (ask again as before: a
+  serve started since is another run, so N names none of its execs).
   Hidden values (in `execs` and in pictures' command lines alike): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…` (a NAME
   starts the word or follows a character that isn't a letter, digit, `_` or `-`, so `--opt=value`,
   `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=… gh api /user`. In a shell's script
@@ -239,7 +250,7 @@ open at once).
 
 ```sh
 $ comet-core next --space sp1 --after 1 --wait 2
-{"comet":1,"kind":"picture","seq":10,"at":1796784320832,"space":{"id":"sp1","name":"demo",...},
+{"comet":1,"kind":"picture","seq":10,"run":1796784258810124,"at":1796784320832,"space":{"id":"sp1",...},
  "files":[{"path":"Cargo.toml","did":"read","last":1796784320479,"score":4.99,"who":[...]},...],
  "procs":[...,{"id":"4242@1796784258810/cargo","name":"cargo","argv":["cargo","test"],"count":5,...}],...}
 $ comet-core seen --space sp1
@@ -266,7 +277,8 @@ skipped events: skipped (--quick): no want file made to see events come
 ```
 
 The socket's requests, one JSON line each way (`src/proto.rs`): `{"op":"next","space":ID,
-"after":SEQ,"wait":20,"unfold":[...]}`, `{"op":"seen","space":ID}`, `{"op":"open","space":ID}`
+"after":SEQ,"run":RUN,"wait":20,"unfold":[...]}`, `{"op":"execs","after":N,"run":RUN,"wait":20}`,
+`{"op":"seen","space":ID}`, `{"op":"open","space":ID}`
 (`{"op":"open"}` alone lists), `{"op":"close","space":ID}`, `{"op":"status"}` (what serve
 is doing: its pipes, rates, spaces, memory, connections) and `{"op":"probe","kind":"events","wait":8}`
 (doctor's). A request is one line of at most 64 KiB, sent within 5 s of connecting; an answer the

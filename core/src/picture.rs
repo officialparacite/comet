@@ -132,6 +132,10 @@ const FADE_NS: i64 = 30 * NS_PER_S;
 #[derive(Debug, Serialize)]
 pub struct Picture {
     pub seq: u64,
+    /// The numbering `seq` is of: the space's record's (serve's; a replay
+    /// has none). A caller gives it back with `next --run` beside `--after`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run: Option<u64>,
     pub at: i64,
     pub space: SpaceInfo,
     pub files: Vec<Entry>,
@@ -573,6 +577,7 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
     let depths = w.listing.depths();
     Picture {
         seq: w.seq,
+        run: w.run,
         at: ms(now),
         space: SpaceInfo {
             id: sp.id.clone(),

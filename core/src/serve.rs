@@ -207,6 +207,8 @@ struct Want {
 struct Waiting {
     id: String,
     after: Option<u64>,
+    /// The `run` of the picture `after` is of (None: not said).
+    run: Option<u64>,
     /// When the current picture is answered, newer or not; and the latest
     /// answer while the space's folder is still being listed (or Herdr not
     /// read yet): `io`.
@@ -219,6 +221,8 @@ struct Waiting {
 /// An `execs` call waiting for an exec numbered after `after`.
 struct ExecWaiting {
     after: Option<u64>,
+    /// The `run` of the answer `after` is from (None: not said).
+    run: Option<u64>,
     deadline: Instant,
     reply: Sender<String>,
 }
@@ -397,6 +401,15 @@ fn trim_stderr(max: u64) {
     }
 }
 
+/// This serve's run: its start, in microseconds since 1970 (about 1.8e15,
+/// under 2^53, so JavaScript's numbers hold it whole). The answers that carry
+/// a `seq` say which run (and record) numbered it, `run`, so a caller's
+/// `--after` from before a restart isn't taken as this run's: another serve
+/// started at another microsecond (one serve a state folder, its lock held).
+pub fn run_id() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_micros() as u64)
+}
+
 /// Runs comet's engine until told to stop.
 pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     trim_stderr(1 << 20);
@@ -459,6 +472,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         }
     };
     let mut engine = Engine::new(Config { settings, always, herdr: Herdr::default(), platform, home, tmp, uid: Some(paths::current_uid()) });
+    engine.run = Some(run_id());
     engine.live = true;
     engine.steady = Some(mono_ns);
     engine.ancestry = Some(Box::new(process_tree()));
@@ -1115,10 +1129,10 @@ impl Server {
     fn ask(&mut self, req: Request, reply: Sender<String>) {
         let now = Instant::now();
         match req {
-            Request::Next { space, after, wait, unfold } => {
+            Request::Next { space, after, run, wait, unfold } => {
                 let wait = Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
                 let hard = now + wait + self.timing.listing;
-                self.waiting.push(Waiting { id: space, after, deadline: now + wait, hard, unfold, reply });
+                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, reply });
             }
             Request::Seen { space } => {
                 let answer = match self.space_of(&space) {
@@ -1133,9 +1147,9 @@ impl Server {
             Request::Status => {
                 let _ = reply.send(self.status().to_string());
             }
-            Request::Execs { after, wait } => {
+            Request::Execs { after, run, wait } => {
                 let deadline = now + Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
-                self.waiting_execs.push(ExecWaiting { after, deadline, reply });
+                self.waiting_execs.push(ExecWaiting { after, run, deadline, reply });
                 self.answer_execs(now);
             }
             Request::Open { space } => self.opening(Opening { close: false, space, hard: now + self.timing.listing, reply }),
@@ -1432,9 +1446,12 @@ impl Server {
                 }
                 continue;
             };
-            let newer = w.after.is_none_or(|a| watched.seq != a);
+            // An `after` of another record (serve started again, or the
+            // space's record did) is none of this one's: answered at once.
+            let after = self.engine.picture_seen(i, w.after, w.run);
+            let newer = after.is_none_or(|a| watched.seq != a);
             if newer || now >= w.deadline {
-                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, w.after) {
+                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, after) {
                     let _ = w.reply.send(picture_line(&p));
                 }
             } else {
@@ -1456,7 +1473,9 @@ impl Server {
         let wall = now_ns();
         let why = self.watcher_why(wall);
         for w in std::mem::take(&mut self.waiting_execs) {
-            let (mut list, mut skipped, newest) = self.engine.execs_after(w.after, wall, EXECS_LISTED);
+            // Another run's `after` (its numbers aren't this one's): none.
+            let after = self.engine.execs_seen(w.after, w.run);
+            let (mut list, mut skipped, newest) = self.engine.execs_after(after, wall, EXECS_LISTED);
             if why.is_some() {
                 skipped += list.len() as u64;
                 list.clear();
@@ -1465,7 +1484,7 @@ impl Server {
                 self.waiting_execs.push(w);
                 continue;
             }
-            let answer = json!({"comet": 1, "kind": "execs", "seq": newest, "at": crate::time::ms(wall), "watching": why.is_none(), "why": why,
+            let answer = json!({"comet": 1, "kind": "execs", "seq": newest, "run": self.engine.run, "at": crate::time::ms(wall), "watching": why.is_none(), "why": why,
                                 "execs": list, "skipped": skipped});
             let _ = w.reply.send(answer.to_string());
         }
@@ -1840,7 +1859,8 @@ impl Server {
         let mut left = Vec::new();
         for w in std::mem::take(&mut self.waiting) {
             if self.engine.herdr.space(&w.id) == Some(i) {
-                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, w.after) {
+                let after = self.engine.picture_seen(i, w.after, w.run);
+                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, after) {
                     let _ = w.reply.send(picture_line(&p));
                     continue;
                 }

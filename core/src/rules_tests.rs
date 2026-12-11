@@ -2175,6 +2175,98 @@ fn execs_are_numbered_so_a_caller_loses_none() {
     assert_eq!((list.len(), skipped), (100, (crate::engine::EXECS - 100) as u64));
 }
 
+/// An engine of serve's run `run` (Engine.run, which serve sets before it
+/// watches anything), watching p.
+fn engine_of_run(run: u64) -> S {
+    let always = Always { spaces: Vec::new() };
+    let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always, herdr: herdr(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+    e.run = Some(run);
+    let mut l = Listing::empty();
+    for f in ["src/a.rs", "src/b.rs", "README.md"] {
+        l.ensure(f, false, true);
+    }
+    e.watch(0, l, 0);
+    S::with(e)
+}
+
+#[test]
+fn an_after_of_another_run_or_record_is_none_of_this_ones() {
+    // E6, the restart gap (the review of E5b, its issue 1): an answer didn't say which serve numbered its seq, so a
+    // caller's --after from before a restart was taken as the new run's whenever it wasn't above the newest: it missed
+    // that run's first N execs, uncounted, and a picture's places since N. Each answer carries `run` now, and a caller
+    // names it beside --after: another run's (or record's) after is none of this one's.
+    let run_a: u64 = 1_796_784_258_810_123; // serve's start in µs: under 2^53, whole in JavaScript
+    let mut a = engine_of_run(run_a);
+    family(&mut a, "cat"); // run A's exec 1
+    let (_, _, newest) = a.e.execs_after(None, 10 * NS_PER_MS, 100);
+    assert_eq!(newest, 1);
+    // serve started again 5 s later: run B numbers from 1 again.
+    let run_b = run_a + 5_000_000;
+    let mut s = engine_of_run(run_b);
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    for (pid, ms, name) in [(11, 20, "cargo"), (12, 30, "rustc")] {
+        let p = proc(pid, 10, "/bin/zsh");
+        s.fork(ms, &shell, &p);
+        s.exec(ms, &p, &format!("/usr/bin/{name}"), &[name]);
+    }
+    let now = 40 * NS_PER_MS;
+    let execs = |s: &S, after: Option<u64>, run: Option<u64>| {
+        let (list, skipped, newest) = s.e.execs_after(s.e.execs_seen(after, run), now, 100);
+        (names_of(&list).into_iter().map(str::to_string).collect::<Vec<_>>(), skipped, newest)
+    };
+    // A caller holding run A's 1: as if it gave no --after, every one of B's.
+    assert_eq!(execs(&s, Some(newest), Some(run_a)), (vec!["cargo".to_string(), "rustc".into()], 0, 2));
+    // Naming no run, its 1 is taken as B's: cargo missed, uncounted (what --run saves a caller from).
+    assert_eq!(execs(&s, Some(newest), None), (vec!["rustc".to_string()], 0, 2));
+    // B's own numbers, named as B's: as before.
+    assert_eq!(execs(&s, Some(1), Some(run_b)), (vec!["rustc".to_string()], 0, 2));
+    assert_eq!(execs(&s, Some(2), Some(run_b)), (vec![], 0, 2));
+    assert_eq!(execs(&s, Some(9), Some(run_b)), (vec!["cargo".to_string(), "rustc".into()], 0, 2), "above the newest: none");
+    assert_eq!(execs(&s, None, Some(run_a)), (vec!["cargo".to_string(), "rustc".into()], 0, 2), "a run alone changes nothing");
+    // A replay's engine has no run: a caller naming one has seen none of it.
+    assert_eq!(S::new().e.execs_seen(Some(1), Some(run_b)), None);
+
+    // Pictures: each record numbers its own, and says which (its `run`).
+    let cargo = proc(11, 10, "/usr/bin/cargo");
+    s.open(150, &cargo, "/w/p/src/a.rs", false);
+    let p1 = s.pic_after(160, None);
+    let record = p1["run"].as_u64().expect("a picture of serve's says its run");
+    assert!(record != run_a && record < 1 << 53, "{record}");
+    s.open(300, &cargo, "/w/p/src/b.rs", false);
+    let p2 = s.pic_after(310, seq(&p1));
+    s.open(450, &cargo, "/w/p/README.md", false);
+    let saw = |s: &S, after: Option<u64>, run: Option<u64>| s.e.picture_seen(0, after, run);
+    let paths = |p: &Value| places(circle(p, "cargo")).into_iter().map(|pl| pl.0).collect::<Vec<_>>();
+    // Picture 2 named as this record's: the places since.
+    let p = s.pic_after(460, saw(&s, seq(&p2), Some(record)));
+    assert_eq!(paths(&p), ["README.md"]);
+    assert_eq!(p["run"].as_u64(), Some(record), "the same record: the same run");
+    // The same number from another record (before a restart): none of this record's seen, every place it keeps.
+    assert_eq!(saw(&s, seq(&p2), Some(run_a + 1)), Some(0));
+    let p = s.pic_after(470, saw(&s, seq(&p2), Some(run_a + 1)));
+    assert_eq!(paths(&p), ["src/a.rs", "src/b.rs", "README.md"]);
+    // Naming no run, it's taken as this record's (as before E6).
+    assert_eq!(saw(&s, seq(&p2), None), seq(&p2));
+    assert_eq!(saw(&s, None, Some(run_a + 1)), None, "no --after: the picture before, as ever");
+    // The record starts again in the same run (closed, watched again): another run, and an after of the
+    // record before is none of the new one's, though its number is the new one's newest.
+    s.e.close(0);
+    let mut l = Listing::empty();
+    l.ensure("src/a.rs", false, true);
+    s.e.watch(0, l, 500 * NS_PER_MS);
+    s.open(600, &cargo, "/w/p/src/a.rs", true);
+    let q = s.pic_after(610, None);
+    let again = q["run"].as_u64().unwrap();
+    assert!(again != record, "a new record, a new run: {again}");
+    let n = q["seq"].as_u64();
+    assert_eq!(saw(&s, n, Some(record)), Some(0));
+    assert_eq!(paths(&s.pic_after(620, saw(&s, n, Some(record)))), ["src/a.rs"]);
+    assert_eq!(paths(&s.pic_after(630, saw(&s, n, None))), Vec::<String>::new(), "taken as the new record's, the write is missed");
+    // A replay's pictures carry no run.
+    assert!(S::new().pic(5).get("run").is_none());
+}
+
 /// Engine with a second space, `q` (sp2, /w/q, not watched), whose terminal
 /// t3's shell is pid 30.
 fn two_spaces() -> S {

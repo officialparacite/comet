@@ -152,6 +152,13 @@ pub struct Engine {
     /// The terminals Whole Mac tracks (track.rs, by address): it records
     /// only their families.
     pub tracked: Vec<String>,
+    /// serve's run (serve::run_id: its start in µs), which numbered the
+    /// execs, and the records it started: each record's pictures are
+    /// numbered by the record, as `run` plus how many came before it. The
+    /// answers carry them (`run`), so a caller's `--after` from another run
+    /// or record isn't taken as this one's. None: a replay's.
+    pub run: Option<u64>,
+    records: u64,
 }
 
 /// Does space `w` take process `p`'s event, and as one of its families?
@@ -221,6 +228,8 @@ impl Engine {
             execs: VecDeque::new(),
             exec_seq: 0,
             tracked: Vec::new(),
+            run: None,
+            records: 0,
         }
     }
 
@@ -450,6 +459,9 @@ impl Engine {
         // stays Herdr's own: add_mac left it as it is).
         let s = &self.herdr.spaces[space];
         w.whole = s.id == crate::track::MAC && s.name == crate::track::MAC_NAME && s.key == "/";
+        // Its pictures' numbering, another for every record this run starts.
+        self.records += 1;
+        w.run = self.run.map(|r| r.wrapping_add(self.records));
         self.watched.push(w);
     }
 
@@ -774,6 +786,15 @@ impl Engine {
         }
     }
 
+    /// What a caller of `execs --after` has seen: its `after`, unless the
+    /// `run` it names (the `run` of the answer whose `seq` it gives) is
+    /// another serve's: then none, as without `after` (that run's numbers
+    /// aren't this one's, which start at 1 again). No `run`: its `after` is
+    /// taken as this run's.
+    pub fn execs_seen(&self, after: Option<u64>, run: Option<u64>) -> Option<u64> {
+        after.filter(|_| run.is_none_or(|r| self.run == Some(r)))
+    }
+
     /// The execs numbered after `after` (None, or a number newer than the
     /// newest: serve started again, its numbers from 1: every one kept), at
     /// `now` (ns): those of the last EXECS_NS, in their numbers' order, the
@@ -781,7 +802,8 @@ impl Engine {
     /// listed (older than EXECS_NS, dropped past EXECS, their space's record
     /// gone, or past the newest `most`; without `after`: the kept ones not
     /// listed), and the newest number (the next call's `after`). Each with
-    /// its end (ms) if it ended.
+    /// its end (ms) if it ended. (`execs_seen` first: an `after` of another
+    /// run is none.)
     pub fn execs_after(&self, after: Option<u64>, now: i64, most: usize) -> (Vec<serde_json::Value>, u64, u64) {
         let ms = crate::time::ms;
         let newest = self.exec_seq;
@@ -903,6 +925,20 @@ impl Engine {
     /// a replay, `given` (the recording's clock, as the caller has it).
     fn hold_now(&self, given: i64) -> i64 {
         self.steady.map_or(given, |clock| clock())
+    }
+
+    /// What a caller of `next --after` has seen of space `space`'s record:
+    /// its `after`, unless the `run` it names (the `run` of the picture whose
+    /// `seq` it gives) is another record's (serve started again, or the
+    /// space's record did: a close, its folder moved): then none of this
+    /// record's pictures (0), so it's answered at once with every place since
+    /// the record began, as an `after` newer than the record's newest is
+    /// (picture::since). No `run`: its `after` is taken as this record's.
+    pub fn picture_seen(&self, space: usize, after: Option<u64>, run: Option<u64>) -> Option<u64> {
+        match (after, run) {
+            (Some(_), Some(r)) if self.watched(space).is_none_or(|w| w.run != Some(r)) => Some(0),
+            _ => after,
+        }
     }
 
     /// The picture of a watched space at `now`, the folded folders in

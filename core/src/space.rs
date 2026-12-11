@@ -551,6 +551,9 @@ pub struct Watched {
     pub seen: i64,
     pub missed_at_open: u64,
     pub seq: u64,
+    /// The numbering `seq` is of (Engine::watch: serve's run, made another
+    /// for each record it starts; None: a replay's), which its pictures say.
+    pub run: Option<u64>,
     bumped: Option<i64>,
     dirty: bool,
 }
@@ -580,6 +583,7 @@ impl Watched {
             seen: i64::MIN,
             missed_at_open: missed,
             seq: 0,
+            run: None,
             bumped: None,
             dirty: true,
         };
