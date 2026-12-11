@@ -346,10 +346,17 @@ if (on()) {
   assert(w.byId("insp-nomac") && iconsIn(w, "insp-nomac").includes(LK.ICON.upgrade), "the cue in the empty process Inspector: an arrow up (a newer comet-core)");
   assert(!w.byId("insp-drop") && !w.ids(x => /^insp-mac:/.test(x)).length, "no drop outline, no running commands to record");
   assert(text(w.byId("map-scroll") ?? w.tree().root).includes("Whole Mac needs a newer comet-core"), "the map's notice says it");
-  // (No loop of asks: its first asks answered (the mark's open, the loop's, track's list), a minute on nothing more.)
+  // (A click on the cue at once, the engine still the old one: asked again once (track, and open at once though its
+  // last no_space was a moment ago), said again.)
   await w.frame(1000);
+  const before = macCalls(w).length;
+  await w.click("insp-nomac");
+  await w.frame(5); await w.frame(1000);
+  const again = macCalls(w).slice(before);
+  assert(m.state === "nomac" && again.some(c => c[0] === "track") && again.some(c => c[0] === "open") && w.byId("insp-nomac"), `the cue's click, nothing installed: asked again, open too, said again (${JSON.stringify(again)})`);
+  // (No loop of asks: its asks answered (the mark's open, the loop's, track's list), a minute on nothing more.)
   const asked = macCalls(w).length;
-  assert(asked >= 2 && asked <= 4 && macCalls(w).some(c => c[0] === "track") && !macCalls(w).some(c => c[0] === "next"), `(asked once each: ${JSON.stringify(macCalls(w))})`);
+  assert(asked >= 4 && asked <= 6 && macCalls(w).some(c => c[0] === "track") && !macCalls(w).some(c => c[0] === "next"), `(asked once each, twice with the click: ${JSON.stringify(macCalls(w))})`);
   for (let i = 0; i < 12; i++) await w.frame(5000);
   assert.equal(macCalls(w).length, asked, `a minute on, nothing more asked (${JSON.stringify(macCalls(w).slice(asked))})`);
   assert.equal(m.state, "nomac", "still said");
@@ -378,11 +385,14 @@ if (on()) {
   await w.frame(5);
   const changes = w.core.calls.filter(c => c[0] === "track" && c.length > 3);
   assert.deepEqual(changes, [["track", "--space", "mac", "--terminal", "t3", "on"], ["track", "--space", "mac", "--terminal", "t3", "off"]], `each change names the terminal and on|off: ${JSON.stringify(changes)}`);
-  // (Nothing to name: nothing sent.)
-  S.call(w.root, "event", cx => { m.macTrack({ label: "&9 ghost" }, cx); m.macStop(undefined, "&9 ghost", cx); });
+  // (Nothing to name: nothing sent, said.)
+  S.call(w.root, "event", cx => m.macTrack({ label: "&9 ghost" }, cx));
   await w.frame(5);
+  assert(/couldn't record &9 ghost: comet doesn't know which terminal it is/.test(hintNow(w)), `a drop with no terminal: said (${hintNow(w)})`);
+  S.call(w.root, "event", cx => m.macStop(undefined, "&9 ghost", cx));
+  await w.frame(5);
+  assert(/couldn't stop recording &9 ghost: comet doesn't know which terminal it is/.test(hintNow(w)), `a stop with no terminal: said (${hintNow(w)})`);
   assert.equal(w.core.calls.filter(c => c[0] === "track" && c.length > 3).length, 2, "a terminal comet can't name: no change sent");
-  assert(/couldn't stop recording/.test(hintNow(w)) || /couldn't record/.test(hintNow(w)), `said instead: ${hintNow(w)}`);
   // (A change the engine refuses (an address of another shape): its words, Whole Mac still there.)
   S.call(w.root, "event", cx => m.macTrack({ terminal: "t 3", label: "&2 odd" }, cx));
   await w.frame(5);

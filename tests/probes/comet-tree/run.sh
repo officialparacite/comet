@@ -30,7 +30,7 @@ pics_for() { node --input-type=module -e '
   const all = JSON.parse(readFileSync("'"$work"'/pics-all.json", "utf8"));
   writeFileSync("'"$work"'/pics.js", "export const TEXT = " + JSON.stringify(JSON.stringify(all[process.argv[1]])) + ";\n");
 ' "$1"; }
-for c in ${COMET_PROBE_CASES:-f2000:fit:gray f2000:names:gray f2000:1:gray f2000:fit:go f2000:fit:gray:group busiest:fit:go busiest:1:go}; do
+for c in ${COMET_PROBE_CASES:-f2000:fit:gray f2000:names:gray f2000:1:gray f2000:fit:go f2000:fit:gray:group f2000:fit:gray:group:open busiest:fit:go busiest:1:go}; do
   printf 'export const CASE = "%s", N = 5, WIN_W = %s, WIN_H = %s;\n' "$c" "${win%x*}" "${win#*x}" > "$work/case.js"
   pics_for "${c%%:*}"
   for ((i = 1; i <= runs; i++)); do

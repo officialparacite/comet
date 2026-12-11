@@ -5,7 +5,8 @@
 //   CASE (case.js): "<picture>:<zoom>:<view>": picture "f2000" (about 2,000 files in 80 folders) or "busiest"; zoom "fit"
 //   (the canvas's Fit), "names" (the least zoom that draws names) or a number (1: 100%); view "gray" (the whole space:
 //   every file a row) or "go" (the touched view); a fourth part "group": numbered folders grouped (f2000's 80 folders
-//   are dir00 to dir79: one row), else each folder its own rows.
+//   are dir00 to dir79: one row), else each folder its own rows; ((FP) a fifth "open": that group row opened (its 80
+//   folders laid out under it, the changes patched with it open).)
 import { View, div } from "gpui-kit";
 import { fitView, regionOf, detail, MARGIN, MIN_TEXT } from "./canvas.js";
 import { treeLayout } from "./tree.js";
@@ -34,7 +35,9 @@ function change(p, s, t) {
 }
 const time = fn => { const t0 = performance.now(); const v = fn(); return [performance.now() - t0, v]; };
 const round = v => Math.round(v * 100) / 100;
-const [picName, zoomName, how, grouping] = CASE.split(":");
+const [picName, zoomName, how, grouping, opening] = CASE.split(":");
+// ((FP) The group row of dir00 to dir79 opened (tree.js: a group's key is its folder's, U+2063, its pattern).)
+const OPEN = opening === "open" ? { "\u2063dir#": true } : undefined;
 const MAP_W = WIN_W * 0.7, MAP_H = WIN_H * 0.8;
 export default class Probe extends View {
   init(_p, _cx) {
@@ -42,11 +45,11 @@ export default class Probe extends View {
     const now = pic.at;
     const H = new Health();
     const [vis, V] = time(() => visibleSet(pic, { now, whole: how === "gray", health: H }));
-    const [lay, L] = time(() => treeLayout(pic, { now, nest: Infinity, visible: V, tries: tries(null), group: grouping === "group" }));
+    const [lay, L] = time(() => treeLayout(pic, { now, nest: Infinity, visible: V, tries: tries(null), group: grouping === "group", open: OPEN }));
     // ((M1) The next picture a second on, the same rows (its own objects, the ticks moved): the layout before given, its
     // rows and places kept and only their lights worked out again (tree.js relight); "kept" says it was.)
     const pic2 = JSON.parse(TEXT), V2 = visibleSet(pic2, { now: now + 1000, whole: how === "gray", health: H });
-    const [relay, L2] = time(() => treeLayout(pic2, { now: now + 1000, nest: Infinity, visible: V2, tries: tries(null), group: grouping === "group", before: L }));
+    const [relay, L2] = time(() => treeLayout(pic2, { now: now + 1000, nest: Infinity, visible: V2, tries: tries(null), group: grouping === "group", open: OPEN, before: L }));
     // ((TP) Then pictures whose rows change, a second apart (each with the one before given): new files under open
     // folders, files gone, an engine's folded count changing (and, as the seconds pass, rows whose ticks run out): kept,
     // patched (its rows the same objects, some inserted and removed) or fresh, and the ms each took.)
@@ -56,7 +59,7 @@ export default class Probe extends View {
       const p = JSON.parse(TEXT), t = now + 1000 * (s + 1);
       change(p, s, t);
       const Vs = visibleSet(p, { now: t, whole: how === "gray", health: H });
-      const [ms, Ls] = time(() => treeLayout(p, { now: t, nest: Infinity, visible: Vs, tries: tries(null), group: grouping === "group", before: prev }));
+      const [ms, Ls] = time(() => treeLayout(p, { now: t, nest: Infinity, visible: Vs, tries: tries(null), group: grouping === "group", open: OPEN, before: prev }));
       changed.push(`${round(ms)} ${Ls.rows === prev.rows ? "kept" : Ls.rows.some(r => prev.row.get(r.key) === r) ? "patched" : "fresh"}`);
       prev = Ls;
     }
