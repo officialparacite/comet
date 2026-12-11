@@ -1,0 +1,94 @@
+// (S2A) A picture's work in stages, each on its own turn of Herdr's event loop, so a frame can be drawn between them
+// (s2a-notes.md: an `await` of a settled promise doesn't yield, QuickJS's jobs are drained in one batch; cx.sleep(ms)
+// resumes in a later main-thread task; on Linux GPUI drains its main-thread queue until it's empty, items added
+// meanwhile too, so a 0 ms sleep's continuation runs in the same batch: STAGE_GAP_MS is 1).
+//
+// What renders draw stays the picture before, whole, until the commit: each stage runs with the staged values put in
+// the monitor's fields (stageIn), and the drawn ones put back as it ends, its changes kept in the stage's record. The
+// tree's layout patches the layout before's rows in place (tree.js): it's given a copy of them (beforeOf).
+
+// The stages in order (main.js stageRun); the commit after them (stageCommit: the flow's cables and ripples, the swap).
+export const STAGES = ["visible", "tree", "history", "files", "counts"];
+// The pause between two stages (ms): a later main-thread task on macOS and on Linux.
+export const STAGE_GAP_MS = 1;
+// The loop's pace: while pictures keep coming (an answer within PACE_MS of its ask), the next ask waits until PACE_MS
+// after the one before; after a quiet spell it goes at once. PACE_SAFE_MS: the safety limit's step 1.
+export const PACE_MS = 250, PACE_SAFE_MS = 500;
+// Light work fits one turn: a picture is taken in stages when the one before took STAGE_WORK_MS or more of wall time (its
+// turns together) or its answer's reading STAGE_READ_MS or more, and the loop's pace holds while pictures that cost
+// PACE_WORK_MS or more keep coming (a picture with less, a stub's, is taken at once and asked after at once, as before).
+export const STAGE_WORK_MS = 12, STAGE_READ_MS = 2, PACE_WORK_MS = 2;
+// A scroll of the list is a gesture until this long after its last wheel step: the heavy passes wait.
+export const SCROLL_SETTLE_MS = 150;
+// The safety limit's clock: the longest stage over SAFE_STAGE_MS three pictures running, or more than SAFE_SHARE of
+// the last SAFE_WINDOW_MS spent on pictures, steps it in; under SAFE_BACK of both for SAFE_HOLD_MS steps it back.
+export const SAFE_STAGE_MS = 30, SAFE_SHARE = 0.5, SAFE_WINDOW_MS = 2000;
+
+// The monitor's fields a stage may change that renders read (main.js): the staged values live in St.v until the
+// commit. (filesCache and countsFor: the files Inspector's rows and the chips' counts made for the staged layout.)
+export const ST_KEYS = ["pic", "L", "hues", "T", "base", "got", "treeReal", "countsFor", "filesCache"];
+// The filters' fields the visible set changes (filter.js visible): its set, its picture, the drawn search, a pass.
+export const ST_FILTER_KEYS = ["last", "lastPic", "drawn", "going", "good"];
+// Fields a stage moves that the commit works out again from the drawn ones (the files Inspector's scroll anchors:
+// filesDescribe moves them; a wheel between the stages is kept): put back after the stage, never kept.
+export const ST_LOCAL = ["filesScroll"];
+
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+/** A new stage record for picture PIC: v (the monitor's staged fields), f (the filters'), the stages' times. */
+export function stageOf(pic, o = {}) {
+  return { pic, v: {}, f: {}, times: [], at: 0, again: false, dead: false, ...o };
+}
+
+/** Runs FN with stage ST's values in monitor M's fields (and its filters'), then puts the drawn ones back, keeping in ST
+ * what FN changed (a field it didn't touch stays the drawn one's: a relayout between two stages isn't undone). (A render
+ * can't run in the middle of FN: the swap is never seen.) */
+export function stageIn(m, St, fn) {
+  const keep = {}, put = {}, fkeep = {}, fput = {}, local = {}, F = m.filters;
+  for (const k of ST_KEYS) { keep[k] = m[k]; if (has(St.v, k)) m[k] = St.v[k]; put[k] = m[k]; }
+  for (const k of ST_LOCAL) local[k] = m[k];
+  if (F) for (const k of ST_FILTER_KEYS) { fkeep[k] = F[k]; if (has(St.f, k)) F[k] = St.f[k]; fput[k] = F[k]; }
+  // (The history halves' scroll anchors: filesDescribe moves them; the drawn ones come back.)
+  const hs = m.histScroll && typeof m.histScroll === "object" ? { ...m.histScroll } : null;
+  try { return fn(); } finally {
+    for (const k of ST_KEYS) { if (has(St.v, k) || m[k] !== put[k]) St.v[k] = m[k]; m[k] = keep[k]; }
+    for (const k of ST_LOCAL) m[k] = local[k];
+    if (F) for (const k of ST_FILTER_KEYS) { if (has(St.f, k) || F[k] !== fput[k]) St.f[k] = F[k]; F[k] = fkeep[k]; }
+    if (hs) { for (const k of Object.keys(m.histScroll)) if (!has(hs, k)) delete m.histScroll[k]; Object.assign(m.histScroll, hs); }
+  }
+}
+
+/** Stage ST's values put in monitor M's fields for good (the commit). */
+export function stageSet(m, St) {
+  for (const k of ST_KEYS) if (has(St.v, k)) m[k] = St.v[k];
+  if (m.filters) for (const k of ST_FILTER_KEYS) if (has(St.f, k)) m.filters[k] = St.f[k];
+}
+
+/** The layout before B as tree.js treeLayout may patch it: its rows copied (row and rows the same copies), rowOf copied
+ * (patched in place too), the rest shared (the index, the node tree, the fold-back memory: no render reads them). */
+export function beforeOf(B) {
+  if (!B || B.mode !== "tree" || !Array.isArray(B.rows)) return B;
+  const row = new Map(), rows = new Array(B.rows.length);
+  for (let i = 0; i < rows.length; i++) { const c = { ...B.rows[i] }; rows[i] = c; row.set(c.key, c); }
+  // (A row the map indexes that isn't in its list (none today: tree.js sets both from one list): copied too.)
+  if (B.row instanceof Map && B.row.size !== row.size) for (const [k, r] of B.row) if (!row.has(k)) row.set(k, { ...r });
+  return { ...B, rows, order: B.order === B.rows ? rows : B.order, row, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };
+}
+
+/** A copy of a files.js FilesCache (its own fields; the rows map shared, which filesRows replaces, never changes). */
+export function cacheCopy(C) {
+  if (!C || typeof C !== "object") return C;
+  return Object.assign(Object.create(Object.getPrototypeOf(C)), C);
+}
+
+/** The safety clock's share: the part of the last WINDOW ms (before NOW) spent in the turns listed ({at, ms}: at, when
+ * each ended). */
+export function shareOf(turns, now, windowMs = SAFE_WINDOW_MS) {
+  let busy = 0;
+  for (const t of turns) {
+    const end = t.at, start = t.at - t.ms, lo = now - windowMs;
+    if (end <= lo) continue;
+    busy += end - Math.max(start, lo);
+  }
+  return Math.min(1, busy / windowMs);
+}

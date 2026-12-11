@@ -95,6 +95,8 @@ import { slideEl, slideLine, SLIDE_GO_MS, SLIDE_MS, LINE_H, MOMENT_LEAST_PX, MOM
 import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
+// ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
+import { STAGES, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf } from "./stage.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -136,7 +138,8 @@ export const SAME_SLACK_MS = 1000;
 // while it's added (the lead's answer to C2: moving the layout's mark doesn't close it).)
 export const JOINED = "comet.joined";
 export const SAFE_BUDGET_MS = 30, SAFE_RUNS = 3, SAFE_EVERY_MS = 200, SAFE_NEWEST = 5, SAFE_HOLD_MS = 2000, SAFE_BACK = 0.6;
-export const SAFE_WORDS = ["Safety limit off: the tree updates with every picture again", "Safety limit on: updating every 0.2 s", "Safety limit: each folder's newest rows (+N more opens the rest)"];
+// ((S2A) Step 1 paces the loop's asks at 0.5 s (stage.js PACE_SAFE_MS) instead of holding the tree for 0.2 s.)
+export const SAFE_WORDS = ["Safety limit off: the tree updates with every picture again", "Safety limit on: updating every 0.5 s", "Safety limit: each folder's newest rows (+N more opens the rest)"];
 // (A clock for timing comet's own work: Herdr's engine has performance.now, else Date.now.)
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // Shared comet.kb ({at: ms}): a popup over the monitor closed (comet's settings window, the prefix
@@ -390,6 +393,8 @@ export class Monitor {
     this.canvas = new Canvas(this);
     // ((L2) Tree mode's screen: the list, its scroll, the strips (list.js).)
     this.list = new List(this);
+    // ((S2A) Every wheel over the list (its rows, a busy row's hover list) is a gesture until it settles: gestureLeft.)
+    { const Li = this.list, wheel = Li.wheel.bind(Li); Li.wheel = (e, cx) => { this.wheelAt = Date.now(); return wheel(e, cx); }; }
     // ((R2F-e) Its follow on the crosshair, the ⚠ chip's alert row held: r2feInit.)
     this.r2feInit();
     this.top = cx.new(TopPart, { key: this.pk });
@@ -555,6 +560,19 @@ export class Monitor {
       }
       // While the window isn't on screen the space stays open, asked slowly.
       if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);
+      // ((S2A) The pace: while pictures keep coming (the last answer came within the pace of its ask), the next ask waits
+      // until PACE_MS after the one before (PACE_SAFE_MS at the safety limit's step 1); after a quiet spell it goes at once,
+      // so a lone touch shows with no wait. Nothing is lost: --after brings the places since, the flow replays them in their
+      // own rhythm. A wake (another space, the folders to unfold) asks at once.)
+      const pace = this.paceLeft();
+      if (pace > 0) {
+        let woke = false;
+        await Promise.race([cx.sleep(pace), new Promise(r => { this.wake = () => { woke = true; r(); }; })]);
+        if (stale()) return;
+        this.wake = null;
+        if (woke) this.paceOn = false;
+        continue;
+      }
       const args = ["next", "--space", this.space.id];
       // ((FXJ) Every call names the picture the copy has (--after), the one asking for the current picture at once too,
       // with no wait: the places since that picture come with it (comet-core picture.rs since: without --after, only
@@ -569,7 +587,8 @@ export class Monitor {
       for (const p of unfolds) args.push("--unfold", p);
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
-      const call = core(args, NEXT_TIMEOUT);
+      const call = core(args, NEXT_TIMEOUT), askAt = Date.now();
+      this.askAt = askAt;
       this.asks++;
       // (comet-core's settings, read once the copy first asks comet-core for a picture, and again as they change:
       // render watches comet.settings.at; never for a space comet doesn't watch from here.)
@@ -589,12 +608,20 @@ export class Monitor {
         this.say("This comet-core can't open the folders it folds (it doesn't know next --unfold): they stay folded", cx);
         continue;
       }
+      // ((S2A) Pictures keep coming while one answers within the pace of its ask (and costs PACE_WORK_MS or more: set once
+      // it's taken); any other answer is a quiet spell.)
+      const quick = Date.now() - askAt <= this.paceMs();
+      this.paceOn = false;
       if (a.ok && a.answer.kind === "picture") {
         try {
           this.askedFor.set(a.answer, JSON.stringify(unfolds));
           // ((R2F-d) Reading the answer counts on the safety limit's clock with the picture's own work: take() adds it.)
           this.parseMs = Number.isFinite(a.ms) ? a.ms : 0;
-          this.take(a.answer, cx);
+          this.parseWall = Number.isFinite(a.wall) ? a.wall : 0;
+          // ((S2A) Its work in stages, each on its own turn (takeStaged): the loop asks again once it's drawn.)
+          await this.takeStaged(a.answer, cx);
+          if (stale()) return;
+          this.paceOn = quick && (this.workWas ?? 0) >= PACE_WORK_MS;
           continue;
         } catch (err) {
           // A picture comet can't draw: the one it has stays, and the loop asks after the bad one.
@@ -618,13 +645,65 @@ export class Monitor {
   // The engine's picture: always the newest it has (an engine started again
   // counts from 1: its pictures are taken all the same, and asked after).
   // Laid out before anything changes, so one that can't be drawn changes nothing.
+  // ((S2A) Its work is in stages (stage.js STAGES: the visible set, the tree, the history, the files Inspector's rows, the
+  // chips' counts), then the commit (the flow's cables and ripples, the swap the next render draws). take() runs them in
+  // one go; the loop's takeStaged runs each on its own turn of Herdr's event loop. Either way each stage works on the
+  // staged picture's own fields (stageIn) and nothing renders read changes before the commit.)
   take(pic, cx) {
-    // ((R2F-d) The safety limit's clock: this picture's whole work, its answer's reading (parseMs, the loop's) and
-    // everything take() does with it (the visible set, the tree, the flow, the history, the Inspectors' rows), counted
-    // once it's laid out (tookAll), so a slower computer steps down on what it really spends.)
-    const t0 = clockMs(), read = this.parseMs ?? 0;
+    const St = this.stageBegin(pic, cx);
+    if (!St) return;
+    for (const name of STAGES) this.stageRun(St, name, cx);
+    this.stageCommit(St, cx);
+  }
+  // ((S2A) PIC taken in stages, each on its own turn (STAGE_GAP_MS apart, so Herdr can draw a frame between them); a
+  // render between two draws the picture before, whole. A newer picture (rejoin, a held one let go) waits for the commit
+  // (queued: the newest). While a gesture goes on (the map's, the list's scroll) the stages wait for its end; a relayout
+  // between two (a setting, a timer, a pass) is applied to the drawn picture as before and this one's stages begin again
+  // (their layout was made from what it changed); another space or the copy closed: let go.)
+  async takeStaged(pic, cx) {
+    if (this.staging) { this.queued = { pic, read: this.parseMs ?? 0, wall: this.parseWall ?? 0 }; this.parseMs = 0; this.parseWall = 0; return; }
+    // (Light work fits one turn (the picture before took under STAGE_WORK_MS, this answer's reading under STAGE_READ_MS,
+    // wall time): taken at once, as before.)
+    if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS) { this.take(pic, cx); return; }
+    this.staging = true;
+    try {
+      for (let job = { pic, read: null }; job; job = this.queued, this.queued = null) {
+        if (job.read !== null) { this.parseMs = job.read; this.parseWall = job.wall ?? 0; }
+        const St = this.stageBegin(job.pic, cx);
+        if (!St) continue;
+        // (Its tree laid out from a copy of the drawn layout's rows: stageRun.)
+        St.copy = true;
+        this.stage = St;
+        for (let i = 0; i <= STAGES.length; i++) {
+          await this.stageGap(St, cx);
+          if (St.dead) break;
+          if (St.again) { this.stageAgain(St); i = -1; continue; }
+          if (i === STAGES.length) this.stageCommit(St, cx); else this.stageRun(St, STAGES[i], cx);
+        }
+      }
+    } finally { this.staging = false; this.stage = null; }
+  }
+  // (Between two stages: a later turn; while a gesture goes on, until it settles; let go when the copy closed or moved to
+  // another space, or its picture was dropped.)
+  async stageGap(St, cx) {
+    for (;;) {
+      await cx.sleep(STAGE_GAP_MS);
+      if (this.closed || this.gen !== St.gen) { St.dead = true; return; }
+      const left = this.gestureLeft();
+      if (left <= 0) return;
+      await cx.sleep(left);
+    }
+  }
+  // (A relayout came between two stages: this picture's stages begin again from the visible set, from what's drawn now.)
+  stageAgain(St) {
+    St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.restarts = (St.restarts ?? 0) + 1;
+  }
+  // The checks before any stage (one turn, with the answer's reading): the same picture answered again (nothing to do), a
+  // gesture going on (the picture held, taken at its end: gestureOver). Null: nothing to take now. Else the stage record.
+  stageBegin(pic, cx) {
+    const t0 = clockMs(), w0 = Date.now(), read = this.parseMs ?? 0, rwall = this.parseWall ?? 0;
     this.parseMs = 0;
-    this.safeSkip = false;
+    this.parseWall = 0;
     // ((C2, round 2) Several spaces in one view: the added spaces' newest pictures merged in (joinPic).)
     pic = this.joinPic(pic);
     // ((FXJ, from the lead's CPU run) The picture shown, answered again (a 20 s wait ran out with nothing new: the same seq,
@@ -635,20 +714,20 @@ export class Monitor {
     if (this.samePic(pic) && !(Number.isFinite(at0) && at0 > this.now() + SAME_SLACK_MS)) {
       if (Number.isFinite(at0) && at0 > this.now()) { this.base = at0; this.got = Date.now(); }
       if (this.lag) { this.lag = null; this.showHint(true); }
-      return;
+      return null;
     }
     // ((FXJ) Travelling comets take every picture as it comes, one held during a gesture too (its places queued now; the
     // loop's next call names it with --after, so the places after it come with the next): none lost.)
     this.travelTake(pic);
-    // (LAG) While a drag, a wheel or a pinch of the map goes on, a new picture waits (the newest kept, asked after all
-    // the same) and is taken when it ends (gestureOver): laying a picture out and its first draw (~50 ms on a
-    // 2,000-file map in Herdr's engine) never land between two steps of the view. Except one that brings a new alert,
-    // taken at once (the owner, Dec 10 2026: alerts always show; he prefers real time).
-    if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {
-      this.held = { pic, gen: this.gen, read };
+    // (LAG) While a drag, a wheel or a pinch of the map goes on ((S2A) or a scroll of the list: gesture()), a new picture
+    // waits (the newest kept, asked after all the same) and is taken when it ends (gestureOver): laying a picture out and
+    // its first draw (~50 ms on a 2,000-file map in Herdr's engine) never land between two steps of the view. Except one
+    // that brings a new alert, taken at once (the owner, Dec 10 2026: alerts always show; he prefers real time).
+    if (this.pic && this.gesture() && !newAlert(this.pic, pic)) {
+      this.held = { pic, gen: this.gen, read, wall: rwall };
       if (Number.isFinite(Number(pic.seq))) { this.seq = Number(pic.seq); this.run = runOf(pic); }
       this.holdOn(cx);
-      return;
+      return null;
     }
     this.held = null;
     for (const k of ["files", "outside", "procs", "alerts"]) if (!Array.isArray(pic[k])) pic[k] = [];
@@ -656,28 +735,61 @@ export class Monitor {
     this.macSeen(pic);
     const at = Number(pic.at), got = Date.now();
     const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);
-    const before = this.pic;
-    this.pic = pic;
-    let L;
-    // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
-    const hues = this.hues.copy();
-    // (The Try switches, comet.try: one reader, comets.js tries, for the drawing and the visible set alike.)
-    const T = tries(shared("comet.try"));
-    this.T = T;
-    // ((Merge 6) What the top bar draws of the filters, before: a picture can change it (the match count; since RX3 a
-    // pass going on or done, or a pattern refused), and the bar is drawn again then.)
-    const bar = JSON.stringify(this.filters.bar());
-    let vis = null;
-    try { hues.take(pic, base, T); vis = this.filters.visible(pic, base, T); L = mapOf(shared(MAP)) === "tree" ? this.treeLay(pic, base, T, vis, cx) : this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L }); } catch (err) { this.pic = before; throw err; }
-    this.hues = hues;
-    this.base = base;
-    this.got = got;
-    this.L = L;
+    const St = stageOf(pic, { gen: this.gen, read, base, got, before: this.pic, vis: null, hues: null, bar: null });
+    St.v.pic = pic;
+    // ((R2F-d) The answer's reading counts as the first stage on the safety limit's clock (its own turn, the loop's).)
+    // (Each [name, ms (performance.now: the probes'), wall ms (Date.now: the clock's)].)
+    St.times.push(["parse", read, rwall], ["begin", clockMs() - t0, Date.now() - w0]);
+    this.safeTurn(rwall + Date.now() - w0);
+    return St;
+  }
+  // Stage NAME of St's picture (stage.js STAGES), with its fields in the monitor's (stageIn), timed.
+  stageRun(St, name, cx) {
+    const t0 = clockMs(), w0 = Date.now();
+    stageIn(this, St, () => {
+      const pic = St.pic, base = St.base;
+      if (name === "visible") {
+        // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
+        const hues = this.hues.copy();
+        // (The Try switches, comet.try: one reader, comets.js tries, for the drawing and the visible set alike.)
+        const T = tries(shared("comet.try"));
+        this.T = T;
+        // ((Merge 6) What the top bar draws of the filters, before: a picture can change it (the match count; since RX3 a
+        // pass going on or done, or a pattern refused), and the bar is drawn again then.)
+        St.bar = JSON.stringify(this.filters.bar());
+        hues.take(pic, base, T);
+        St.vis = this.filters.visible(pic, base, T);
+        St.hues = hues;
+      } else if (name === "tree") {
+        const T = this.T;
+        // ((S2A) A staged picture's tree from a copy of the drawn layout's rows (treeLay: stage.js beforeOf).)
+        this.layCopy = Boolean(St.copy);
+        try { this.L = mapOf(shared(MAP)) === "tree" ? this.treeLay(pic, base, T, St.vis, cx)
+          : this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: St.vis, before: this.L }); } finally { this.layCopy = false; }
+        this.hues = St.hues;
+        this.base = base;
+        this.got = St.got;
+      } else if (name === "history") {
+        // ((H2) What ended or ran out moves below the Inspectors' lines.)
+        this.histTake(pic, base);
+      } else if (name === "files") {
+        // ((FI, R2F-d) The files Inspector's rows for the staged layout, kept in a copy of the cache the drawn ones are in:
+        // the commit's refresh finds them made.)
+        this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());
+        if (this.filesPart && this.treeOn()) this.filesDescribe();
+      } else if (name === "counts") this.counts();
+    });
+    St.times.push([name, clockMs() - t0, Date.now() - w0]);
+    this.safeTurn(Date.now() - w0);
+  }
+  // The commit: St's fields put in the monitor's for good (stageSet), the flow's cables and ripples, the rest of take()
+  // as before; the refresh the next render draws (the files Inspector's rows and the chips' counts already made).
+  stageCommit(St, cx) {
+    const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
+    stageSet(this, St);
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
-    this.flowTake(base, vis);
-    // ((H2) What ended or ran out moves below the Inspectors' lines.)
-    this.histTake(pic, base);
+    this.flowTake(base, St.vis);
     this.histTickSoon(cx);
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
@@ -690,15 +802,23 @@ export class Monitor {
     if (pic.space && typeof pic.space.always === "boolean" && !(this.marked && Date.now() - this.marked < 2000)) this.always = pic.space.always;
     // (M2) The space's monitor closed elsewhere (space.open false); the folder shown gone; the folders to unfold.
     this.nav.checkOpen(pic, cx);
-    this.nav.took(L, cx);
-    this.refresh({ top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== bar, map: true, insp: true, hint: true }, cx);
-    this.tookAll(read + clockMs() - t0, cx);
+    this.nav.took(this.L, cx);
+    const before = St.before;
+    this.refresh({ top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== St.bar, map: true, insp: true, hint: true }, cx);
+    St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
+    this.safeTurn(Date.now() - w0);
+    // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced.)
+    this.workWas = St.times.reduce((a, t) => a + (t[2] || 0), 0);
+    this.tookStages(St, cx);
   }
-  // ((R2F-d) A picture's whole work (ms) to the safety limit (safeTook): in tree mode, and only when the tree was laid out
-  // with it (a picture safeWait held back for its 0.2 s mark is laid out at the mark, and counted as nothing then).)
-  tookAll(ms, cx) {
-    if (this.L?.mode !== "tree" || this.safeSkip) return;
-    this.safeTook(ms, cx);
+  // ((S2A) A picture's stages to the safety limit's clock (tree mode): its longest stage (the answer's reading among them)
+  // to safeTook, each stage's own turn to the share (safeTurn: stageRun, stageCommit). Times are wall time (Date.now): a
+  // turn's span on Herdr's main thread.)
+  tookStages(St, cx) {
+    if (this.L?.mode !== "tree") return;
+    let most = 0;
+    for (const t of St.times) if (t[2] > most) most = t[2];
+    this.safeTook(most, cx);
   }
   // (FXJ) Whether PIC is the picture shown again (see take): its seq, the folders it was asked for, its space, unseen count,
   // alerts, missed time and hidden reads the same.
@@ -716,7 +836,8 @@ export class Monitor {
   holdOn(cx) {
     if (this.holding || !cx?.timer) return;
     this.holding = true;
-    cx.timer.after(HOLD_MS, cx => { this.holding = false; this.gestureOver(cx); });
+    // ((S2A) A scroll of the list: when it settles (SCROLL_SETTLE_MS after its last wheel step); the map's: HOLD_MS.)
+    cx.timer.after(Math.max(FRAME_MS, Math.min(HOLD_MS, this.gestureLeft() || HOLD_MS)), cx => { this.holding = false; this.gestureOver(cx); });
   }
   // (LAG) The Inspector's lines (LinesPart): hidden while a drag of the view goes on (the owner, Dec 10 2026: none built
   // in a drag's frames), drawn again at its end (canvas.js redraw, dragEnd); else as drawLines draws them.
@@ -732,19 +853,30 @@ export class Monitor {
     if (h.gen !== this.gen) { this.held = null; return; }
     // ((F3, review 7) A drag of the map or of the Inspector's edge whose copy went off screen before its release (a key
     // hid its tab while the button was held): no release will come, so it ends here; its end takes the picture.)
-    if (this.canvas.busy() && this.offScreen() && (this.canvas.dragging() || this.edge)) {
+    if (this.gesture() && this.offScreen() && (this.canvas.dragging() || this.edge)) {
       if (this.edge) this.frameUp(cx);
       if (this.canvas.drag) this.canvas.dragEnd(cx);
       if (this.held !== h) return;
     }
-    if (this.canvas.busy()) { this.holdOn(cx); return; }
+    if (this.gesture()) { this.holdOn(cx); return; }
     this.held = null;
-    this.parseMs = h.read ?? 0;
-    try { this.take(h.pic, cx); } catch (err) {
+    // ((S2A) Taken in stages too (takeSoon).)
+    this.takeSoon(h.pic, cx, h.read ?? 0, h.wall ?? 0, err => {
       const why = shown(`${err?.message ?? err}`);
       this.fail({ code: "undrawable", message: why }, cx);
       if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
-    }
+    });
+  }
+  // ((S2A) Picture PIC taken outside the loop (a held one let go, the spaces joined again): in stages when it's heavy, as
+  // the loop's (takeStaged), queued while another is being taken (the newest waits for the commit); OOPS(err) when it
+  // can't be drawn.)
+  takeSoon(pic, cx, read = 0, wall = 0, oops = null) {
+    if (this.staging) { this.queued = { pic, read, wall }; return; }
+    this.parseMs = read;
+    this.parseWall = wall;
+    const run = async cx => { try { await this.takeStaged(pic, cx); } catch (err) { if (oops) oops(err); else throw err; } };
+    if (cx?.spawn) cx.spawn(run);
+    else { try { this.take(pic, cx); } catch (err) { if (oops) oops(err); else throw err; } }
   }
   fail(a, cx) {
     // (What the map and the hint line say: the code, and the engine's words, which can change under one code.)
@@ -764,10 +896,13 @@ export class Monitor {
   }
   // ((Merge 6) V: a visible set made already (filter.js tick()), else visible() makes it.)
   relayout(V) {
+    // ((S2A) A picture taken in stages meanwhile: this relayout is the drawn picture's, as before, and the staged one's
+    // stages begin again from what it changed (takeStaged).)
+    if (this.stage) this.stage.again = true;
     if (!this.pic) { this.L = null; return; }
-    // ((R2F-d) The layout's whole work on the safety limit's clock too (a timer's, a setting's, a pass's), as a picture's.)
-    const t0 = clockMs();
-    this.safeSkip = false;
+    // ((R2F-d) The layout's whole work on the safety limit's clock too (a timer's, a setting's, a pass's): (S2A) its turn
+    // in the share of the last 2 s (safeTurn).)
+    const w0 = Date.now();
     const now = this.now();
     // (A circle that has left the map since the picture came frees its hue.)
     const T = tries(shared("comet.try"));
@@ -783,7 +918,7 @@ export class Monitor {
     this.flowTake(now, vis);
     // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)
     this.histTake(this.pic, now);
-    this.tookAll(clockMs() - t0, null);
+    this.safeTurn(Date.now() - w0);
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
@@ -792,40 +927,82 @@ export class Monitor {
     // ((FW) Whole Mac's root row reads "/" (tree.js names the space's root row by the space's name): its picture handed to
     // the tree as the space named "/", nothing else of it changed.)
     if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: "/" } };
-    // ((T2) The safety limit, step 1: a new picture (CX: take's) within SAFE_EVERY_MS of the last layout waits, the newest
-    // kept (this.pic), laid out at the mark; the layout before shows meanwhile (nothing lost: the next takes it all).)
-    const before = this.L?.held ? this.treeReal ?? null : this.L, sid = this.space?.id ?? null;
-    if (cx && this.safeWait(before, cx)) { this.safeSkip = true; return this.L; }
+    // ((S2A) The safety limit's step 1 paces the loop's asks now (paceMs); no picture waits for a mark here. A staged
+    // picture's layout before is given as a copy (layCopy, stage.js beforeOf): tree.js patches its rows in place, and the
+    // drawn one stays whole until the commit; laid out and drawn in one turn, its own rows are patched as before.)
+    const B0 = this.L?.held ? this.treeReal ?? null : this.L, before = this.layCopy ? beforeOf(B0) : B0, sid = this.space?.id ?? null;
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
     const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined });
-    // ((R2F-d) The layout's mark for step 1's 0.2 s (safeWait); the picture's whole work is timed by take() (tookAll).)
-    (this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false }).last = Date.now();
     this.treeReal = real;
     return this.treeHeldOf(real);
   }
-  // ((T2) The safety limit (shared comet.safety, on unless false): comet times each picture's tree work; over SAFE_BUDGET_MS
-  // (the last SAFE_RUNS together) it steps in: 1, the tree updates at most every SAFE_EVERY_MS (pictures coalesced); 2, each
-  // folder shows its newest SAFE_NEWEST rows and "+N more". It steps back after SAFE_HOLD_MS once the work fits (under
-  // SAFE_BACK of the budget); the hint line says which step is on.)
+  // ((T2, S2A) The safety limit (shared comet.safety, on unless false). Its clock: each picture's longest stage (safeTook,
+  // from tookStages: the answer's reading is one) and the share of the last SAFE_WINDOW_MS spent in pictures' and layouts'
+  // turns (safeTurn: wall time). Over SAFE_STAGE_MS three pictures running (SAFE_RUNS), or over SAFE_SHARE of the time, it
+  // steps in: 1, the loop asks at most every PACE_SAFE_MS (paceMs); 2 (still over at step 1; the share judged once a whole
+  // window has passed at that step): each folder shows its newest SAFE_NEWEST rows and "+N more". It steps back one once
+  // both are under SAFE_BACK of their limits for SAFE_HOLD_MS (a step's start counts as fitting; while a step is on one
+  // timer looks again, so a quiet spell steps back too); the hint line says which step is on.)
+  safeOf() { return this.safe ??= { step: 0, runs: [], since: 0, turns: [], fits: null, due: false }; }
+  safeTurn(ms) {
+    if (!(ms > 0)) return;
+    const S = this.safeOf(), now = Date.now(), T = S.turns ??= [];
+    T.push({ at: now, ms });
+    while (T.length && T[0].at <= now - SAFE_WINDOW_MS) T.shift();
+  }
+  safeShare(now = Date.now()) { return shareOf(this.safeOf().turns ?? [], now, SAFE_WINDOW_MS); }
   safeTook(ms, cx) {
-    const S = this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false };
-    S.last = Date.now();
-    if (!safetyOf(shared(SAFETY))) { if (S.step) this.safeStep(0, cx); S.runs = []; return; }
+    const S = this.safeOf();
+    if (!safetyOf(shared(SAFETY))) { if (S.step) this.safeStep(0, cx); S.runs = []; S.fits = null; return; }
     S.runs.push(ms);
     if (S.runs.length > SAFE_RUNS) S.runs.shift();
-    const over = S.runs.length >= SAFE_RUNS && S.runs.every(x => x > SAFE_BUDGET_MS), fits = S.runs.every(x => x < SAFE_BUDGET_MS * SAFE_BACK);
-    if (over && S.step < 2) this.safeStep(S.step + 1, cx);
-    else if (fits && S.step > 0 && Date.now() - S.since >= SAFE_HOLD_MS) this.safeStep(S.step - 1, cx);
+    this.safeLook(cx);
+  }
+  safeLook(cx) {
+    const S = this.safeOf(), now = Date.now(), share = this.safeShare(now);
+    const slow = S.runs.length >= SAFE_RUNS && S.runs.every(x => x > SAFE_STAGE_MS);
+    const busy = share > SAFE_SHARE && (S.step === 0 || now - S.since >= SAFE_WINDOW_MS);
+    const fits = S.runs.every(x => x < SAFE_STAGE_MS * SAFE_BACK) && share < SAFE_SHARE * SAFE_BACK;
+    if (!fits) S.fits = null; else S.fits ??= now;
+    if ((slow || busy) && S.step < 2) this.safeStep(S.step + 1, cx);
+    else if (fits && S.step > 0 && now - S.fits >= SAFE_HOLD_MS && now - S.since >= SAFE_HOLD_MS) this.safeStep(S.step - 1, cx);
+    if (S.step > 0) this.safeSoon(cx);
+  }
+  // (While a step is on: one timer looks again SAFE_HOLD_MS on; none once it's off.)
+  safeSoon(cx) {
+    const S = this.safeOf();
+    if (S.due || !cx?.timer || this.closed) return;
+    S.due = true;
+    cx.timer.after(SAFE_HOLD_MS, cx => {
+      S.due = false;
+      if (this.closed || !S.step) return;
+      if (!safetyOf(shared(SAFETY))) { this.safeStep(0, cx); return; }
+      this.safeLook(cx);
+    });
   }
   safeStep(step, cx) {
-    const S = this.safe;
+    const S = this.safeOf();
     const was = S.step;
-    S.step = step; S.since = Date.now(); S.runs = [];
+    S.step = step; S.since = Date.now(); S.runs = []; S.fits = Date.now();
     if (step > 0 || was > 0) this.say(SAFE_WORDS[step], cx);
   }
+  // ((S2A) The loop's pace (ms): PACE_MS, PACE_SAFE_MS at the safety limit's step 1; the wait left before the next ask
+  // while pictures keep coming (paceOn: the last one answered within the pace of its ask), else none.)
+  paceMs() { return this.safe?.step >= 1 && safetyOf(shared(SAFETY)) ? PACE_SAFE_MS : PACE_MS; }
+  paceLeft() { return this.paceOn && Number.isFinite(this.askAt) ? Math.max(0, this.askAt + this.paceMs() - Date.now()) : 0; }
+  // ((S2A, B2-Y's finding) A gesture going on: the free map's (a drag, the Inspector's edge, a wheel or pinch step within
+  // HOLD_MS: canvas.js busy) or a scroll of the list (a wheel over it within SCROLL_SETTLE_MS: the list's own scroll, a
+  // busy row's hover list). The heavy passes wait for its end (a picture's stages, the search's pass, a timer's relayout):
+  // gestureLeft, the ms until it may have ended (0: none).)
+  gestureLeft() {
+    const by = this.list?.scroll?.byHand, w = this.wheelAt, last = Math.max(Number.isFinite(by) ? by : -Infinity, Number.isFinite(w) ? w : -Infinity);
+    const list = last > -Infinity ? SCROLL_SETTLE_MS - (Date.now() - last) : 0;
+    return Math.max(list, this.canvas?.busy?.() ? HOLD_MS : 0, 0);
+  }
+  gesture() { return this.gestureLeft() > 0; }
   // ((T2) The safety limit's words while a step is on (null: off), for the hint bar's right side (its drawer's to show).)
   safeWords() { return this.safe?.step > 0 && safetyOf(shared(SAFETY)) ? SAFE_WORDS[this.safe.step] : null; }
   // ((T2b) The hint bar: drawHint's line, and while a step of the safety limit is on its words at the right side in
@@ -836,18 +1013,6 @@ export class Monitor {
     const pane = this.form === "pane";
     return el.child(div().id("hint-safety").absolute().right(0).top(0).h_full().flex().items_center().pl(16 * U).pr((pane ? 10 : 24) * U)
       .bg(lookSee(HEADER_BG, this.see.panels)).text_size(13 * U).whitespace_nowrap().text_color(AMBER).child(words));
-  }
-  // (Step 1: true when this picture waits (a layout at the mark asked for, once).)
-  safeWait(before, cx) {
-    const S = this.safe;
-    if (!S || S.step < 1 || !before || this.L?.mode !== "tree" || !safetyOf(shared(SAFETY))) return false;
-    const left = SAFE_EVERY_MS - (Date.now() - S.last);
-    if (left <= 0) return false;
-    if (!S.due && cx?.timer) {
-      S.due = true;
-      cx.timer.after(Math.ceil(left), cx => { S.due = false; if (this.closed || !this.pic || this.L?.mode !== "tree") return; this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); });
-    }
-    return true;
   }
   // ((T2b) The tree's own settings (shared comet.rowlife, comet.foldto, comet.safety; C2's settings window writes them): a
   // change lays the map out again at once (render watches them), not at the next picture or tick.)
@@ -1158,7 +1323,7 @@ export class Monitor {
   rejoin(cx) {
     const raw = this.rawPic;
     if (!raw || this.closed || this.state !== "ok" || raw.space?.id !== this.space?.id) return;
-    try { this.take(raw, cx); } catch (err) { this.say(`comet couldn't draw the spaces together (${shown(`${err?.message ?? err}`)})`, cx); }
+    this.takeSoon(raw, cx, 0, 0, err => this.say(`comet couldn't draw the spaces together (${shown(`${err?.message ?? err}`)})`, cx));
   }
   // What the background polls follow: the tabs, the space shown, the spaces added.
   pollKey() { return JSON.stringify([this.space?.id ?? null, this.joinedNow(), this.histListens(), tabsShow(this.form, this.winW) || this.joinedNow().length ? this.tabsNow().map(t => t.id) : []]); }
@@ -1574,7 +1739,8 @@ export class Monitor {
     cx.timer.after(LET_GO_MS, cx => {
       this.unholding = false;
       if (this.closed || !this.pic || !this.filters.letGo(this.pointed())) return;
-      if (this.canvas.busy() || hostWindow()?.visible === false || !this.nav.onScreen()) { this.keepFading(cx); return; }
+      // ((S2A) A scroll of the list is a gesture too: gesture().)
+      if (this.gesture() || this.staging || hostWindow()?.visible === false || !this.nav.onScreen()) { this.keepFading(cx); return; }
       this.relayout();
       this.refresh({ map: true, insp: true, hint: true }, cx);
     });
@@ -1591,8 +1757,8 @@ export class Monitor {
       this.fading = false;
       if (this.closed || !this.pic) return;
       if (hostWindow()?.visible === false || !this.nav.onScreen()) return;
-      // (LAG: not during a drag, a wheel or a pinch of the map: a second later.)
-      if (this.canvas.busy()) { this.keepFading(cx); return; }
+      // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a second later.)
+      if (this.gesture() || this.staging) { this.keepFading(cx); return; }
       if (this.warm()) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
       else { this.refresh({ insp: true, hint: true }, cx); }
     });
@@ -2637,8 +2803,8 @@ export class Monitor {
       if (gen !== this.lifeGen) return;
       this.lifeDue = null;
       if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offScreen()) return;
-      // (LAG: not during a drag, a wheel or a pinch of the map: a little later.)
-      if (this.canvas.busy()) { this.lifeTimer(cx, 250, death); return; }
+      // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
+      if (this.gesture() || this.staging) { this.lifeTimer(cx, 250, death); return; }
       if (death) { this.lifeAfter = this.now(); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
       else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }
     });
