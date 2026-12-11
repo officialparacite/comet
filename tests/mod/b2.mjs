@@ -3774,3 +3774,56 @@ if (on()) {
   noErrors(w);
   pass("(verify #31 with #84's, #129's and #131's stars, on the tree) Moving dots: off by default, no stars; on, four layers of stars behind the tree, each an id'd div whose opacity Herdr swings natively with a loop, no transition or spring, nothing drawn for them while idle; off again, none; Space turns them on, Default off");
 }
+
+// ---- 46. (verify #11's b parts: X's b2-split) the hint line: the top bar's parts in words with their click (the ⚠ chip,
+// ---- missed N, the mark, the gear, ← CATALYST); a message (what a click just did) over the words of the part under the
+// ---- pointer stays when the pointer leaves for nothing, until it moves onto another part or 6 s pass; a picture
+// ---- without the picked file: the pick goes, the Inspector shows the space. (Round 2: the ⚠ chip is the alert count.)
+if (on()) {
+  const w = await tw({ pics: [FAM], claim: false }), m = w.monitor();
+  await w.frame();
+  const top = async (id, want, right) => { await w.hover(id); const s = hintText(w); assert(want.test(s), `${id}: ${s}`); if (right) assert(hintNow(w).endsWith(right), `${id}: ${hintNow(w)}`); await w.hover(id, false); };
+  await top("top-kind:alert", /^1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "click  show the newest");
+  await top("top-missed", /^missed 120: the watcher dropped that many events because comet-core fell behind/);
+  await top("top-mark", /^Watched all the time: off · rift is watched only while this monitor is open$/, "click  turn it on");
+  await top("top-gear", /^comet's settings/, "click  open");
+  await top("top-back", /^Back to CATALYST$/, "click  go back");
+  // A message over a row's words: stays with the pointer gone to nothing, a row's words once on another row, 6 s on: idle.
+  await rowHover(w, "~/.ssh/id_ed25519");
+  await rowClick(w, "~/.ssh/id_ed25519", 2);
+  const said = hintText(w);
+  assert(said.includes("is a sensitive file: comet doesn't open it"), `the double-click's message over the row's words (${said})`);
+  await leaveList(w);
+  assert.equal(hintText(w), said, "the pointer gone to nothing: the message stays");
+  await rowHover(w, "src/a.rs");
+  assert(hintText(w).includes("src/a.rs") && hintText(w) !== said, `the pointer on another row: its words (${hintText(w)})`);
+  await leaveList(w);
+  await S.advance(900);
+  await rowClick(w, "~/.ssh/id_ed25519", 2);
+  await leaveList(w);
+  assert.equal(hintText(w), said);
+  await w.frame(6100);
+  assert(hintNow(w).includes(IDLE), `6 s on: the idle words again (${hintNow(w)})`);
+  noErrors(w);
+  // A picture without the picked file: the pick goes, the Inspector shows the space.
+  const w2 = await tw({ pics: [FAM], claim: false }), m2 = w2.monitor();
+  await w2.frame();
+  {
+  const w = w2, m = m2;
+  await rowClick(w, "src/d.rs");
+  assert.equal(m.sel, "row:src/d.rs");
+  // (The pointer off the tree, and a moment on: a row under it is held, PT's rule.)
+  await leaveList(w);
+  await w.frame(2000);
+  const less = JSON.parse(JSON.stringify(FAM));
+  less.seq = m.seq + 1;
+  less.files = less.files.filter(f => f.path !== "src/d.rs");
+  for (const pr of less.procs) pr.files = (pr.files ?? []).filter(f => f[0] !== "src/d.rs");
+  w.core.push(less);
+  await w.frame(); await w.frame();
+  assert(!m.L.row.has("src/d.rs") && m.sel === null, `the pick gone with its row (${m.sel})`);
+  assert(text(w.byId("comet-inspector")).startsWith("rift"), "the Inspector shows the space");
+  noErrors(w);
+  }
+  pass("(verify #11's b parts, on the tree) the hint line: the ⚠ chip, missed N, the mark, the gear and ← CATALYST in words with their click; a message over a row's words stays with the pointer gone to nothing, until it's on another row or 6 s pass; a picture without the picked file: the pick goes, the Inspector shows the space");
+}
