@@ -9867,6 +9867,12 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
     const Q = V.visibleSet(p, { now: T0 + 20000, whole: true, ticks: { tick_s: 0.25 }, health: new V.Health() }), LQ = Lm.layout(p, { width: 1400, now: T0 + 20000, nest: 1, visible: Q });
     const q = LQ.boxes.find(x => x.path === "top.rs");
     assert(q?.gray === true && q.s === 0 && q.did === null, "dead at 15 s, 20 s on: (GR1) gray, not its age's brightness");
+    // ((MS) Where a box at 0 ticks is still drawn alive (the touched view: a comet resting on it keeps it drawn), it's as dim
+    // as REST, not its age's brightness (GR1 grays the whole space's dead boxes, which took this check's first case).)
+    const msOn = { ...p, procs: [{ id: "a", name: "cat", parent: null, terminal: "t1", at: "top.rs", started: T0 - 1000, ended: null, cmd: "cat top.rs" }] };
+    const msV = V.visibleSet(msOn, { now: T0 + 20000, ticks: { tick_s: 0.25 }, health: new V.Health() }), msL = Lm.layout(msOn, { width: 1400, now: T0 + 20000, nest: 1, visible: msV });
+    const msBox = msL.boxes.find(x => x.path === "top.rs");
+    assert(msV.boxes.has("top.rs") && msBox && msBox.ticks === 0 && msBox.bar === 0 && !msBox.gray && near(msBox.s, 0.15, 1e-9), `a comet on a dead box keeps it drawn, as dim as REST, not its age's brightness (${msBox?.s})`);
     const TV = V.visibleSet(p, { now: T0 + 70000, health: H });
     assert(!TV.boxes.has("top.rs") && TV.boxes.has("src/a/y"), "the touched view: the dead box goes");
   }
