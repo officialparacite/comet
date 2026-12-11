@@ -349,7 +349,7 @@ function reachOf(el, ox = 0, out = []) {
   w.open();
   await w.frame();
   const m = w.monitor(), timers = () => w.h.timers.filter(t => !t.cancelled && /flowWait/.test(String(t.fn))).length;
-  assert(!w.byId("flow-tails") && !m.flow?.cables?.length && timers() === 0, "boxes mode: no flow, no flow timer");
+  assert(!w.byId("flow-tails") && w.byId("map-tails") && w.byId("map-circles") && !m.flow?.cables?.length && timers() === 0, "boxes mode: its own tails and circles, no flow, no flow timer");
   const spec = [["", "dir"], ["src", "dir", ""], ["src/a.rs", "file", "src"], ["src/b.rs", "file", "src"], ["src/c.rs", "file", "src"], ["src/d.rs", "file", "src"], ["target", "dir", ""], ["Cargo.toml", "file", ""]];
   const lay0 = m.canvas.lay.bind(m.canvas);
   m.canvas.lay = (pic, o) => { const Lb = lay0(pic, o), T = treeL(spec); return Object.assign(Lb, { mode: "tree", rows: T.rows, row: T.row, rowOf: T.rowOf, prism: T.prism, pillar: T.pillar, circles: [], w: Math.max(Lb.w, T.w), h: Math.max(Lb.h, T.h) }); };
@@ -390,6 +390,16 @@ function reachOf(el, ox = 0, out = []) {
   const told = follows.length;
   for (let k = 0; k < 10; k++) await w.frame(16);
   assert(timers() === 0 && follows.length === told, `still again; follow told nothing more (${timers()}, ${JSON.stringify(follows)}, ${m.flow.ripples.map(r => r.key)})`);
+  // (Beams: none without the Inspectors' slots; with them, both drawn.)
+  m.slotOf = () => null;
+  S.call(w.root, "event", cx => m.refresh({ map: true }, cx));
+  await w.frame();
+  assert(!w.byId("flow-beam-in"), "no slot: no beam");
+  m.slotOf = k => k === "procs" ? { x: 20, y: 300 } : { x: 1700, y: 300 };
+  S.call(w.root, "event", cx => m.refresh({ map: true }, cx));
+  await w.frame();
+  assert(w.byId("flow-beam-in") && w.byId("flow-beam-out"), "with the Inspectors' slots: both beams");
+  for (let k = 0; k < 400 && timers(); k++) await w.frame(16);
   // (Rows that waited to show: drawn again as they show.)
   const shown0 = w.h.setProps.length;
   m.flow.waiting.set("src/d.rs", m.flow.now + 20);
@@ -446,4 +456,42 @@ function reachOf(el, ox = 0, out = []) {
   assert(fb.cables.length >= 5 && fb.ripples.length >= 5, `the busiest second: ${fb.cables.length} cables, ${fb.ripples.length} ripples`);
   assert(times[times.length - 1] < 15, `a frame's drawing under 15 ms in node (median ${times[20].toFixed(2)}, most ${times[times.length - 1].toFixed(2)} ms)`);
   pass(`glides and pictures again: a new place mid-glide keeps the head's place and speed, then it lands; the same picture again adds no ripple; the mac-scene's busiest second (${fb.cables.length} cables, ${fb.ripples.length} ripples) drawn in ${times[20].toFixed(2)} ms a frame (most ${times[times.length - 1].toFixed(2)}) in node`);
+}
+
+// ---- FF's rules that round 2 keeps (muts-ff.json's live entries run here): ended and hidden processes, a short prism,
+// ---- sparks lit from their start, beams lit or dim, heads ringed always, a gliding head on its cable ----------------
+{
+  const L = t2L(SPEC), G = geoOf(L), f = new Flow();
+  const procs = [proc("a", "rg", hue("amber"), [["/etc/hosts", "read", 100]]), proc("e", "old", hue("green"), [["/etc/motd", "read", 200]], { running: false, ended: NOW - 6000 }),
+    proc("h", "hidden", hue("pink"), [["/etc/motd", "read", 150]])];
+  f.take(L, { at: NOW, alerts: [], procs }, NOW, { G, visible: { procs: new Set(["a", "e"]), dim: new Set() } });
+  assert.deepEqual(f.cables.map(c => c.id), ["a"], "no cable for one ended over 5 s ago (whatever its picture says of its touches) or for a hidden one");
+  // (A short prism: 30 exits stay inside its ends.)
+  const Gs = geoOf(L); Gs.geo.prism = { x: 300, y: 400, w: 38, h: 120 };
+  const fs = new Flow(), many = Array.from({ length: 30 }, (_, i) => proc(`m${i}`, `m${i}`, hue("sky"), [["/etc/hosts", "read", 100 + i]]));
+  fs.take(L, { at: NOW, alerts: [], procs: many }, NOW, { G: Gs });
+  assert(fs.cables.every(c => c.exit.y >= 400 + F.EXIT_PAD - 1e-6 && c.exit.y <= 520 - F.EXIT_PAD + 1e-6), "a short prism: every exit inside its ends");
+  // (Sparks light the files Inspector's slot from their start, not before.)
+  const L0 = t2L(SPEC.slice(0, 1)), fk = new Flow();
+  fk.take(L0, { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: geoOf(L0) });
+  fk.take(L, { at: NOW, alerts: [], procs: [procs[0]] }, NOW, { G });
+  assert(!fk.sparking(NOW + F.RIPPLE_MS - 5) && fk.sparking(NOW + F.RIPPLE_MS + 5) && !fk.slotLit("files"), "sparks lit from their start (the ripple's arrival), not before");
+  // (Beams: lit while LIT says, dim otherwise.)
+  const beamO = lit => D.flowBeams({ x: 10, y: 300 }, { x: 300, y: 500 }, { x: 1200, y: 500 }, { x: 1500, y: 300 }, lit).filter(n => op(n?.node ?? n, "id")?.[1] === "flow-beam-in").map(n => paintOf(n?.node ?? n).o);
+  assert(near(beamO({ procs: true })[0], 1, 1e-9) && near(beamO({ procs: false })[0], D.BEAM_DIM, 1e-9), "the beam lit while something flows, dim otherwise");
+  // (Heads ringed always, the old rings switch off notwithstanding.)
+  const Lr = { ...t2L(SPEC), tries: { ...C.tries(null), rings: false } }, fr = new Flow();
+  fr.take(Lr, { at: NOW, alerts: [], procs: [procs[0]] }, NOW, { G: geoOf(Lr) });
+  settle(fr, NOW);
+  const rings = walk(D.flowCircles(Lr, fr, { G: geoOf(Lr), now: NOW + 1000 })).filter(n => op(n, "border") && op(n, "border_color")?.[1]?.startsWith(hue("amber").slice(0, 7)));
+  assert(rings.length >= 1, "a head's ring drawn with the old rings switch off");
+  // (A gliding head on its cable: the path's two halves meet at the head.)
+  const fg = new Flow(), Lg = t2L(SPEC);
+  fg.take(Lg, { at: NOW, alerts: [], procs: [procs[0]] }, NOW, { G: geoOf(Lg) });
+  const tg = settle(fg, NOW);
+  fg.geo(geoOf(Lg, "wide", { dy: 50 }), tg); fg.step(tg + 64);
+  const c = fg.cables[0], path = walk(D.flowTails(Lg, fg, { G: geoOf(Lg, "wide", { dy: 50 }), now: tg + 64 })).find(n => n.kind === "path" && paintOf(n).color === hue("amber") && op(n, "path")[1].calls.filter(x => x[0] === "cubic_bezier_to").length === 2);
+  const mid = path && op(path, "path")[1].calls.find(x => x[0] === "cubic_bezier_to");
+  assert(!c.head.landed && mid && near(mid[1], c.head.x, 1e-6) && near(mid[2], c.head.y, 1e-6), "gliding: the cable drawn as two halves meeting at its head");
+  pass("FF's rules round 2 keeps: no cable for an ended or hidden process, a short prism's exits inside its ends, sparks lit from their start, beams lit or dim, heads ringed always, a gliding head on its cable's two halves");
 }
