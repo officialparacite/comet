@@ -208,6 +208,7 @@ const twoWorld = async (sp, beta, o = {}) => {
   await settle(w);
   return w;
 };
+const joinsKept = m => [...(m.histView().joins?.values() ?? [])].some(l => l.length);
 const rowsIn = (w, list, pre) => kidsOf(w.byId(list)).map(n => [S.idOf(n), opv(n, "top")]).filter(([id]) => id?.startsWith?.(pre[0]) || id?.startsWith?.(pre[1])).sort((a, b) => a[1] - b[1]).map(([id]) => id);
 if (on()) {
   const { sp, beta } = twoSpaces();
@@ -281,4 +282,47 @@ if (on()) {
     void geoBefore;
   }
   pass(`(R2F-a 5) the moment column at 1,800, 1,200 and 700 px (${seen.join("; ")}): out from the files Inspector's or its strip's left edge (drawn under it, sliding on a left spring; 4 px from a strip, so the second pillar's line is covered, not left as a sliver), over the whole second pillar and the rows' right ends, as wide as its rows need within 220 px (L2's px: it was 220 U, 275 px, over half the tree at 700 px) and half the tree's width; the tree's rows never move`);
+}
+
+// ---- 6. added spaces survive leaving comet's layout: kept per view as its history is, back when the view comes back ---
+if (on()) {
+  const { sp, beta } = twoSpaces();
+  const w = await twoWorld(sp, beta), m = w.monitor(), joined = () => w.h.shared.get("comet.joined");
+  await w.hover("top-tab:sp2");
+  await w.click("top-tab-join:sp2");
+  for (let i = 0; i < 10 && !(m.pic?.procs ?? []).some(p => p.id === "ki2"); i++) await w.frame(60);
+  assert.deepEqual(m.joinedNow(), ["sp2"], "beta added");
+  assert.deepEqual(joined(), { layout: ["sp2"] }, "recorded as the layout's (comet.joined)");
+  // Leaving comet's layout ends the copy (Herdr starts a fresh one when it comes back, module scope kept).
+  await S.closeCopy(w.root);
+  assert.deepEqual(joined(), { layout: ["sp2"] }, "away: still recorded (the view keeps it, so the engine keeps its space)");
+  const again = async () => { w.open(); await w.frame(); await w.resize(1800, 1100); await S.advance(200); await w.frame(5); await settle(w); return w.monitor(); };
+  const m2 = await again();
+  assert(m2 !== m, "a new copy of the view");
+  assert.deepEqual(m2.joinedNow(), ["sp2"], "it comes back with beta added");
+  for (let i = 0; i < 10 && !(m2.pic?.procs ?? []).some(p => p.id === "ki2"); i++) await w.frame(60);
+  assert(m2.pic?.spaces?.length === 2 && m2.pic.procs.some(p => p.id === "ki2"), "beta polled and merged again: kiro in the view");
+  assert(w.byId("insp-group:sp2") && w.byId("insp-proc:ki2"), "grouped under beta's name again");
+  assert(opv(w.byId("top-tab:sp2"), "border_color")?.startsWith?.(mod.look.VIOLET), "its tab outlined as added, its slot the ✕");
+  assert(m2.histView().procs(["sp"]).length > 0, "(its history came back too, as before)");
+  assert.deepEqual(joined(), { layout: ["sp2"] }, "recorded as before");
+  // The view's ✕: its added spaces dropped with its history.
+  S.call(w.root, "event", cx => m2.act.close(cx));
+  await w.frame(5);
+  assert(!joined()?.layout, `the view's ✕: beta no longer recorded for it (${JSON.stringify(joined())})`);
+  await S.closeCopy(w.root);
+  // (The layout's ✕ clears the mark too: sp marked again, as the owner would.)
+  w.h.shared.set("comet.mark", { space: "sp", at: 2 });
+  const m3 = await again();
+  assert.deepEqual(m3.joinedNow(), [], "the next copy starts with nothing added");
+  // Added again, then the mark cleared (Close every comet): the layout's added spaces go with its history.
+  await w.hover("top-tab:sp2");
+  await w.click("top-tab-join:sp2");
+  await w.frame(60);
+  assert.deepEqual(m3.joinedNow(), ["sp2"], "added again");
+  w.h.shared.set("comet.mark", null);
+  m3.histView();
+  assert(!joined()?.layout && !joinsKept(m3), "the mark cleared: the layout's added spaces dropped, not recorded");
+  noErrors(w);
+  pass("(R2F-a 6) a view's added spaces are kept on its history: leaving comet's layout ends its copy but not them (still recorded meanwhile, comet.joined), the next copy comes back with them (polled, merged and grouped again, the tab outlined), its history too; the view's ✕ or the mark cleared drops them with its history");
 }

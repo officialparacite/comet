@@ -242,6 +242,8 @@ class MomentPart extends Part { static draw = "drawMoment"; }
 const HISTORIES = new Map();
 // (TEST-ONLY: a check's world starts with no view's history, as a new Herdr does.)
 export const forgetHistories = () => HISTORIES.clear();
+// ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
+const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);
 export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
 class MapPart extends Part {
   static draw = "drawMap";
@@ -1051,6 +1053,9 @@ export class Monitor {
   }
   // ---------------------------------------------------------------- (C2, round 2) several spaces in one view
   // The spaces added to this view (each shown space its own list, in memory: a view's ✕ or Close every comet drops it).
+  // ((R2F-a, the lead's answer to M5's question 3) Kept per view as its history is: on the view's History (HISTORIES, by
+  // view), so a copy ended by a layout switch finds them again and the view comes back with them; dropped with it.)
+  get joinedBy() { return this.histView().joins ??= new Map(); }
   joinedNow() { return this.joinedBy?.get(this.space?.id ?? null) ?? []; }
   // The tabs with what their + / ✕ slot shows (join.js joinMark); an added one's stop-recording ✕ hidden meanwhile.
   tabsJoin() {
@@ -1581,8 +1586,9 @@ export class Monitor {
   async close(_cx) {
     this.closed = true;
     PARTS.delete(this.pk);
-    // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).)
-    if (this.joinedBy?.size) this.joinShare(true);
+    // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).) ((R2F-a) Unless the
+    // view keeps them: joinsClose.)
+    this.joinsClose();
     // (M2) The place written once more (and a pane gone, its entry in comet.panes dropped), and the view as it
     // was left (the space's zoom and place), for the next time it opens.
     const myPane = this.nav.myPane(), gone = this.form === "pane" && Boolean(myPane) && !(panes() ?? []).some(p => p.pane === myPane);
@@ -2663,16 +2669,28 @@ export class Monitor {
     // (A pane's history whose pane is gone from comet.panes: that pane closed, its history with it.)
     const panes = record() ?? {};
     for (const k of [...HISTORIES.keys()]) if (k.startsWith("pane:") && !Object.prototype.hasOwnProperty.call(panes, k.slice(5)) && k !== this.histKey()) HISTORIES.delete(k);
+    // ((R2F-a) The view's added spaces, kept on its history, shared again (a copy after a layout switch).)
+    this.joinsBack();
   }
   histKey() { return this.form === "pane" ? `pane:${this.nav?.token ?? this.pk}` : "layout"; }
   histView() {
-    if (this.form !== "pane" && !markOf() && HISTORIES.has("layout")) HISTORIES.delete("layout");
+    // ((R2F-a) Its added spaces go with it: no longer recorded for the layout.)
+    if (this.form !== "pane" && !markOf() && HISTORIES.has("layout")) { const had = joinsIn(HISTORIES.get("layout")); HISTORIES.delete("layout"); if (had) this.joinShare(true); }
     const k = this.histKey();
     let H = HISTORIES.get(k);
     if (!H) HISTORIES.set(k, H = new History());
     return H;
   }
-  histDrop() { HISTORIES.delete(this.histKey()); this.moment = null; }
+  histDrop() { const had = joinsIn(HISTORIES.get(this.histKey())); HISTORIES.delete(this.histKey()); this.moment = null; if (had) this.joinShare(true); }
+  // ((R2F-a) As the copy ends: the view's added spaces stay with it while the view lives on (a layout switch: they come
+  // back with it, still recorded: comet.joined keeps this view's entry); a pane Herdr closed, or a view with none kept
+  // (dropped by its ✕ or the mark cleared): this copy's entry goes. And as a copy starts, the view's kept ones shared again
+  // (joinsBack: comet.joined, the background polls of the spaces added).)
+  joinsClose() {
+    const myPane = this.form === "pane" ? this.nav.myPane() : null, gone = Boolean(myPane) && !(panes() ?? []).some(p => p.pane === myPane);
+    if (gone || !joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(true);
+  }
+  joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
   histSecs() { return historyOf(shared(HISTORY)); }
   histOn() { return this.treeOn() && this.histSecs() > 0; }
   histLife() { return rowLifeOf(shared(ROWLIFE)); }
