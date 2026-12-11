@@ -150,6 +150,18 @@ function candTo(tv, r, cand) {
 
 /** The visible set for picture PIC in tree mode: view.js visibleSet's options and answers (but `ticks`, `next`, `own`:
  * null), kept from picture to picture on O.health (a Health of its own when absent: nothing kept). */
+// ((SPEED-2b, for SPEED-2a's stages) A space's first picture (no index on its Health yet, coldOf) costs 34-39 ms in
+// Herdr's engine with 3,500 entries: over several turns, each feeds treeVisible the picture's first entries (coldParts:
+// pictures of the first 1/N, 2/N, ... of each list, the same entry objects), and the last the picture itself, whose pass
+// finds the parts' records unchanged and makes only the rest; the answers and the Health are those of the picture alone.)
+// (coldOf: no index on Health H for PIC's space yet and no boxes kept on it: the parts' way gives the same Health.)
+export const coldOf = (H, pic) => !(H instanceof Health) || H.space !== (pic?.space?.id ?? null) ? true : (!H.tv || H.tv.pic !== H.pic || H.tv.boxes !== H.boxes) && H.boxes.size === 0;
+export function coldParts(pic, n) {
+  const out = [], f = pic.files ?? [], g = pic.outside ?? [];
+  for (let i = 1; i < n; i++) out.push({ ...pic, files: f.slice(0, Math.floor(f.length * i / n)), outside: g.slice(0, Math.floor(g.length * i / n)) });
+  out.push(pic);
+  return out;
+}
 export function treeVisible(pic, o = {}) {
   const now = o.now ?? pic.at ?? 0, procs = (pic.procs ?? []).filter(p => p && typeof p.id === "string");
   const byId = new Map(procs.map(p => [p.id, p]));

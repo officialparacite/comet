@@ -380,6 +380,36 @@ if (section(3)) {
   for (const [i, list] of real.entries()) filesChain(list.map(p => JSON.parse(JSON.stringify(p))), { name: i ? "the replay" : "E8's fixture", seed: 20 + i });
   assert(fq > fn * 0.4, `(most from the log: ${fq} of ${fn})`);
   pass(`4: the files Inspector's rows from the visible set's log are those made afresh (${fn} layouts, ${fq} from the log; hues changing, gaps, both groupings; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
+  // ---- 5. (for SPEED-2a's stages) a space's first picture over several turns: the visible set in parts, the files rows
+  // warmed in parts; the same answers as at once, and after them the pictures that follow -------------------------
+  const visSig = V => JSON.stringify(["procs", "dim", "lit", "found", "folded", "held"].map(k => V[k] ? [...V[k]].sort() : V[k]).concat([V.decaying, V.matches, V.gray]));
+  let cold = 0;
+  for (const [i, list] of [...real, [...series(990, { pictures: 30, paths: 400, burst: 200, marks: true })]].entries()) for (const parts of [2, 3, 5]) {
+    const H1 = new VW.Health(), H2 = new VW.Health(), C1 = new FR.FilesCache(), C2 = new FR.FilesCache(), pics = list.slice(0, 8).map(p => JSON.parse(JSON.stringify(p)));
+    let b1 = null, b2 = null;
+    for (const [k, pic] of pics.entries()) {
+      const pic2 = JSON.parse(JSON.stringify(pic));
+      assert.equal(TV.coldOf(H1, pic), k === 0, `(cold at the first picture only: ${k})`);
+      let V1;
+      if (k === 0) for (const part of TV.coldParts(pic, parts)) V1 = TV.treeVisible(part, { ...FILTERS(pic.at), health: H1 }); else V1 = TV.treeVisible(pic, { ...FILTERS(pic.at), health: H1 });
+      const V2 = TV.treeVisible(pic2, { ...FILTERS(pic.at), health: H2 });
+      assert.equal(visSig(V1), visSig(V2), `list ${i} in ${parts} parts, picture ${k}: the visible set as at once`);
+      for (const p of [...pic.files, ...pic.outside].slice(0, 400)) assert.equal(V1.boxes.has(p.path), V2.boxes.has(p.path), `list ${i}, picture ${k}: drawn ${p.path}`);
+      const L1 = TR.treeLayout(pic, { now: pic.at, rowlife: 10, width: 1200, before: b1, visible: V1, log: TV.logOf(pic) }), L2 = TR.treeLayout(pic2, { now: pic.at, rowlife: 10, width: 1200, before: b2, visible: V2, log: TV.logOf(pic2) });
+      assert.equal(sig(L1), sig(L2), `list ${i}, picture ${k}: the tree as at once`);
+      if (k === 0) { let n = 0; while (!FR.filesWarm(L1, pic, C1, { log: TV.logOf(pic), max: 150 + 50 * parts }) && n < 999) n++; if (parts === 5) FR.filesWarm(L1, pic, C1, { log: TV.logOf(pic), max: 1 }); }
+      assert.deepEqual(FR.filesRows(L1, pic, { cache: C1, log: TV.logOf(pic) }), FR.filesRows(L2, pic2, { cache: C2, log: TV.logOf(pic2) }), `list ${i}, picture ${k}: the files rows as at once`);
+      b1 = L1; b2 = L2; cold++;
+    }
+  }
+  // (Warmed part way only: filesRows makes the rest.)
+  {
+    const pic = JSON.parse(JSON.stringify(real[0][real[0].length - 1])), H1 = new VW.Health(), C1 = new FR.FilesCache();
+    const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: H1 }), L = TR.treeLayout(pic, { now: pic.at, rowlife: 10, width: 1200, visible: V, log: TV.logOf(pic) });
+    assert.equal(FR.filesWarm(L, pic, C1, { log: TV.logOf(pic), max: 100 }), false, "(not done after 100 rows)");
+    assert.deepEqual(FR.filesRows(L, pic, { cache: C1, log: TV.logOf(pic) }), FR.filesRows(L, pic, {}), "warmed part way: the rest made");
+  }
+  pass(`5: a space's first picture over several turns (the visible set in 2, 3 or 5 parts, the files rows warmed in parts): the visible set, the tree and the files rows as at once, then the pictures after (${cold} pictures)`);
 }
 
 console.log(`s2b: ${passed} passed`);

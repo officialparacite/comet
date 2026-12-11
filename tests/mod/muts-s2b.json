@@ -338,7 +338,43 @@
  [
   "S2B-55 the files rows' new ones out of order",
   "files.js",
-  "  made.sort((a, b) => filesOrder(a.row, b.row));",
-  "  made.reverse();"
+  "  made.sort((a, b) => filesOrder(a.row, b.row));\n  const all = new Array(kept.length + made.length);",
+  "  made.reverse();\n  const all = new Array(kept.length + made.length);"
+ ],
+ [
+  "S2B-60 a cold part takes the picture's last entries",
+  "treevis.js",
+  "files: f.slice(0, Math.floor(f.length * i / n)), outside: g.slice(0, Math.floor(g.length * i / n))",
+  "files: f.slice(f.length - Math.floor(f.length * i / n)), outside: g.slice(0, Math.floor(g.length * i / n))"
+ ],
+ [
+  "S2B-61 a Health with boxes taken as cold",
+  "treevis.js",
+  " && H.boxes.size === 0;",
+  ";"
+ ],
+ [
+  "S2B-62 the warmed rows' place not kept",
+  "files.js",
+  "  C.wr = ri; C.wm = mi;",
+  "  C.wr = 0; C.wm = 0;"
+ ],
+ [
+  "S2B-63 the warmed rows out of order",
+  "files.js",
+  "  made.sort((a, b) => filesOrder(a.row, b.row));\n  const was = C.recs",
+  "  const was = C.recs"
+ ],
+ [
+  "S2B-64 a warmed row under its first row's key",
+  "files.js",
+  "const x = { row: { path: p, view, key: r.key,",
+  "const x = { row: { path: p, view, key: L.rows[0].key,"
+ ],
+ [
+  "S2B-65 the warm forgets the log it was made for",
+  "files.js",
+  "Object.assign(C, { L: null, pic: null, rows: new Map(), out: [], recs: [], lix: log.ix, ln: log.n,",
+  "Object.assign(C, { L: null, pic: null, rows: new Map(), out: [], recs: [], lix: log.ix, ln: log.n - 1,"
  ]
 ]

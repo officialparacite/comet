@@ -242,6 +242,42 @@ function quickRows(L, pic, C, group, o) {
   Object.assign(C, { L, pic, group, out: sorted, pk, ln: log.n, gen, recs: all, hm });
   return sorted;
 }
+// ((SPEED-2b, for SPEED-2a's stages) A space's first rows (no layout before: every row made, 37-61 ms in Herdr's engine
+// with 3,500 files) over several turns: each filesWarm call makes the rows of the next MAX members of layout L (T2's index's,
+// with the visible set's log of PIC), in the order filesRows puts them; filesRows then, from the log, keeps them and makes
+// what's left. True when every member has its row. (Not an index's layout, or no log: nothing to warm, filesRows makes all.)
+export function filesWarm(L, pic, C, o = {}) {
+  const log = o.log ?? null, group = o.group === false ? false : true, max = o.max ?? 600;
+  if (L?.mode !== "tree" || !L.ix || !Array.isArray(L.rows) || !log || log.dup || !(C instanceof FilesCache) || C.L === L) return true;
+  const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
+  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0 });
+  const T = log.recs, rows = C.rows, made = [], alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string")), byId = new Map((pic.procs ?? []).map(x => [x.id, x]));
+  let ri = C.wr, mi = C.wm;
+  for (; ri < L.rows.length && made.length < max; ri++, mi = 0) {
+    const r = L.rows[ri], ms = r?.members ?? [];
+    for (; mi < ms.length && made.length < max; mi++) {
+      const p = ms[mi], t = T.get(p);
+      if (t === undefined || rows.has(p)) continue;
+      const e = t.e;
+      if (noRow(e, p, alerts)) continue;
+      const { sens, alert, color, kc } = looksOf(e, p, alerts, byId), view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
+      const x = { row: { path: p, view, key: r.key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color }, e, g: 0 };
+      rows.set(p, x);
+      made.push(x);
+    }
+    if (mi < ms.length) break;
+  }
+  C.wr = ri; C.wm = mi;
+  // (Merged into the rows made so far, in filesRows' order.)
+  made.sort((a, b) => filesOrder(a.row, b.row));
+  const was = C.recs, all = new Array(was.length + made.length);
+  let i = 0, j = 0, k = 0;
+  while (i < was.length && j < made.length) all[k++] = filesOrder(was[i].row, made[j].row) <= 0 ? was[i++] : made[j++];
+  while (i < was.length) all[k++] = was[i++];
+  while (j < made.length) all[k++] = made[j++];
+  C.recs = all; C.out = all.map(x => x.row);
+  return ri >= L.rows.length;
+}
 // The list's part's height in a panel H tall (a row at the least); its window {h, top, from, to} at scroll TOP (as the
 // comet list's, draw.js listWindow): the rows built [from, to), FILES_SPARE beyond the view on each side.
 export const filesBoxH = h => Number.isFinite(h) ? Math.max(FILES_ROW, Math.floor(h - FILES_TOP - FILES_PY - FILES_BORDER)) : 12 * FILES_STEP - FILES_GAP;
