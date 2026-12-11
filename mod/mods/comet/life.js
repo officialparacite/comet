@@ -109,7 +109,9 @@ export function endsOf(L, endsAt) {
   for (let i = L.rows.length - 1; i >= 0; i--) {
     const r = L.rows[i];
     let e = below.get(r.key) ?? -Infinity;
-    for (const p of r.members ?? []) { const t = endsAt(p); if (t > e) e = t; }
+    // ((T2) A tree row's own end, its row life (tree.js: Infinity for gray, listed, the root and a space's row), else its
+    // members' ends.)
+    if (r.ends !== undefined) { if (r.ends > e) e = r.ends; } else for (const p of r.members ?? []) { const t = endsAt(p); if (t > e) e = t; }
     if (!(e > -Infinity)) e = Infinity;
     map.set(r.key, e);
     if (r.parent != null && e > (below.get(r.parent) ?? -Infinity)) below.set(r.parent, e);

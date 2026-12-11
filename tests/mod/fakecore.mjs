@@ -40,6 +40,11 @@
 //   settings | settings trail N | settings kind KIND on|off
 //        | settings trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent
 //        | grid-motion on|off   (the comets pass: the answer carries all five; `noView`: an engine before them)
+//   ls PATH                                          ((T2) E8's one level of a folder: {kind: "ls", path, entries: [{name,
+//        dir}], more, why}: `dirs[PATH]` (a test's; none: an empty folder), at most 2,000 entries (`more` the rest), `lsWhy[PATH]`
+//        a refusal's words (a protected folder: no entries); `noLs`: an engine before E8 (it refuses ls as any unknown command).
+//        Every ls asked is in `lsCalls`. ((T2) Each picture's space carries `home` and `tmp` (E8: absolute folders) unless
+//        the picture has them or a test sets `home`/`tmp` to null: an engine before E8.)
 //   doctor | version
 // MODE: "ok"; "no_engine" (serve isn't running: next and seen fail with
 // no_engine, the rest work: they edit files); "missing" (no comet-core:
@@ -109,6 +114,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     tracks: [], noTrack: false, noMac: false, trackWhy: null,
     // ((M3, E6) The run its pictures carry (null: none, an engine before E6); an engine that refuses --run.)
     run: null, noRun: false,
+    // ((T2) E8: where the home and temp folders are (made-up, the fixtures' spelling), the folders `ls` lists, refusals.)
+    home: "/Users/owner", tmp: "/private/var/folders/00/owner/T", dirs: {}, lsWhy: {}, noLs: false, lsCalls: [],
     // ((FW) Whole Mac's record: what the tracked terminals' processes did (procs by id, files by path, alerts), its
     // pictures (newest last) and their seq.)
     mac: { procs: new Map(), files: new Map(), alerts: [], pics: [], seq: 0, hidden: 0 },
@@ -215,6 +222,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           const pic = unfolded(JSON.parse(JSON.stringify(p)), o.unfold);
           // (An older comet-core, before open: no space.open or space.depth.)
           if (!core.noOpen && pic.space) pic.space = { ...pic.space, open: core.open.has(o.space), depth: o.space in core.depth ? core.depth[o.space] : depthIn(p) };
+          // ((T2) E8's real places of ~ and $TMPDIR, unless the picture says or the engine is older (null).)
+          if (pic.space && core.home && !("home" in pic.space)) pic.space.home = core.home;
+          if (pic.space && core.tmp && !("tmp" in pic.space)) pic.space.tmp = core.tmp;
           return ok({ kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) });
         };
         const now = newer();
@@ -321,6 +331,14 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           return answer();
         }
         return refuse("settings [trail N | kind KIND on|off]");
+      }
+      if (cmd === "ls") {
+        if (core.noLs) return refuse("no such command: ls");
+        if (rest.length !== 1 || !String(rest[0]).startsWith("/")) return refuse("ls PATH: a folder's absolute path");
+        const P = rest[0];
+        core.lsCalls.push(P);
+        const why = core.lsWhy[P] ?? null, all = why ? [] : (core.dirs[P] ?? []).map(x => ({ name: x.name, dir: Boolean(x.dir) }));
+        return later(ok({ kind: "ls", path: P, entries: all.slice(0, 2000), more: Math.max(0, all.length - 2000), why }));
       }
       if (cmd === "doctor" && rest.length === 0) return later(ok({ kind: "doctor", checks: [] }));
       if (cmd === "version" && rest.length === 0) return later(ok({ kind: "version", version: "0.1.0" }));

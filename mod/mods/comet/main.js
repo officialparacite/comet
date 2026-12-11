@@ -41,7 +41,7 @@ import { snapped } from "./snap.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
-import { treeLayout, mapOf, MAP, MAP_CHOICES, groupOf } from "./tree.js";
+import { treeLayout, mapOf, MAP, MAP_CHOICES, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf } from "./tree.js";
 import { treeContent, treeMetersContent } from "./treedraw.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { REST_MS } from "./comets.js";
@@ -96,6 +96,12 @@ export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
 export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
 export const SAME_SLACK_MS = 1000;
+// ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
+// newest rows a folder, how long a step holds before stepping back, the share of the budget that fits; its hint words.)
+export const SAFE_BUDGET_MS = 30, SAFE_RUNS = 3, SAFE_EVERY_MS = 200, SAFE_NEWEST = 5, SAFE_HOLD_MS = 2000, SAFE_BACK = 0.6;
+export const SAFE_WORDS = ["", "Safety limit: the tree updates every 0.2 s while comet's work is heavy", "Safety limit: each folder shows its newest rows (+N more) while comet's work is heavy"];
+// (A clock for timing comet's own work: Herdr's engine has performance.now, else Date.now.)
+const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // Shared comet.kb ({at: ms}): a popup over the monitor closed (comet's settings window, the prefix
 // mod's ^b bar), so Herdr gave the keyboard to the window: the monitor takes it back on a newer `at`.
 export const KB_BACK = "comet.kb";
@@ -594,7 +600,7 @@ export class Monitor {
     // pass going on or done, or a pattern refused), and the bar is drawn again then.)
     const bar = JSON.stringify(this.filters.bar());
     let vis = null;
-    try { hues.take(pic, base, T); vis = this.filters.visible(pic, base, T); L = mapOf(shared(MAP)) === "tree" ? this.treeLay(pic, base, T, vis) : this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L }); } catch (err) { this.pic = before; throw err; }
+    try { hues.take(pic, base, T); vis = this.filters.visible(pic, base, T); L = mapOf(shared(MAP)) === "tree" ? this.treeLay(pic, base, T, vis, cx) : this.canvas.lay(pic, { width: this.layWidth(), now: base, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L }); } catch (err) { this.pic = before; throw err; }
     this.hues = hues;
     this.base = base;
     this.got = got;
@@ -697,15 +703,85 @@ export class Monitor {
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
   // next relayout.)
-  treeLay(pic, now, T, vis) {
+  treeLay(pic, now, T, vis, cx = null) {
     // ((FW) Whole Mac's root row reads "/" (tree.js names the space's root row by the space's name): its picture handed to
     // the tree as the space named "/", nothing else of it changed.)
     if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: "/" } };
+    // ((T2) The safety limit, step 1: a new picture (CX: take's) within SAFE_EVERY_MS of the last layout waits, the newest
+    // kept (this.pic), laid out at the mark; the layout before shows meanwhile (nothing lost: the next takes it all).)
+    const before = this.L?.held ? this.treeReal ?? null : this.L, sid = this.space?.id ?? null;
+    if (cx && this.safeWait(before, cx)) return this.L;
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
-    const real = treeLayout(pic, { before: this.L?.held ? this.treeReal ?? null : this.L, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(), group: groupOf(shared("comet.try")) });
+    const t0 = clockMs();
+    const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(),
+      group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
+      busyOpen: this.busyOpen?.get(sid) ?? null, cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined });
+    this.safeTook(clockMs() - t0, cx);
     this.treeReal = real;
     return this.treeHeldOf(real);
+  }
+  // ((T2) The safety limit (shared comet.safety, on unless false): comet times each picture's tree work; over SAFE_BUDGET_MS
+  // (the last SAFE_RUNS together) it steps in: 1, the tree updates at most every SAFE_EVERY_MS (pictures coalesced); 2, each
+  // folder shows its newest SAFE_NEWEST rows and "+N more". It steps back after SAFE_HOLD_MS once the work fits (under
+  // SAFE_BACK of the budget); the hint line says which step is on.)
+  safeTook(ms, cx) {
+    const S = this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false };
+    S.last = Date.now();
+    if (!safetyOf(shared(SAFETY))) { if (S.step) this.safeStep(0, cx); S.runs = []; return; }
+    S.runs.push(ms);
+    if (S.runs.length > SAFE_RUNS) S.runs.shift();
+    const over = S.runs.length >= SAFE_RUNS && S.runs.every(x => x > SAFE_BUDGET_MS), fits = S.runs.every(x => x < SAFE_BUDGET_MS * SAFE_BACK);
+    if (over && S.step < 2) this.safeStep(S.step + 1, cx);
+    else if (fits && S.step > 0 && Date.now() - S.since >= SAFE_HOLD_MS) this.safeStep(S.step - 1, cx);
+  }
+  safeStep(step, cx) {
+    const S = this.safe;
+    S.step = step; S.since = Date.now(); S.runs = [];
+    if (step > 0) this.say(SAFE_WORDS[step], cx);
+    else if (this.note && SAFE_WORDS.includes(this.note.text)) { this.note = null; this.showHint(true); }
+  }
+  // (Step 1: true when this picture waits (a layout at the mark asked for, once).)
+  safeWait(before, cx) {
+    const S = this.safe;
+    if (!S || S.step < 1 || !before || this.L?.mode !== "tree" || !safetyOf(shared(SAFETY))) return false;
+    const left = SAFE_EVERY_MS - (Date.now() - S.last);
+    if (left <= 0) return false;
+    if (!S.due && cx?.timer) {
+      S.due = true;
+      cx.timer.after(Math.ceil(left), cx => { S.due = false; if (this.closed || !this.pic || this.L?.mode !== "tree") return; this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); });
+    }
+    return true;
+  }
+  // ((T2) A busy folder opened in place (L2's click on its row or its hover list) and closed again, per space.)
+  openBusy(key, cx) { this.busyIn(key, true, cx); }
+  closeBusy(key, cx) { this.busyIn(key, false, cx); }
+  busyIn(key, on, cx) {
+    const sid = this.space?.id ?? null, m = this.busyOpen ??= new Map(), set = m.get(sid) ?? new Set();
+    if (on === set.has(key)) return;
+    if (on) set.add(key); else set.delete(key);
+    m.set(sid, set);
+    if (!this.pic) return;
+    this.relayout();
+    this.refresh({ map: true, insp: true, hint: true }, cx);
+  }
+  // ((T2) A folder opened by hand lists its entries on disk: comet-core ls with its real place, once until it's closed;
+  // the answer (entries, why) kept per space and key for the layout (O.listed); its why on the hint line.)
+  treeList(r, cx) {
+    const sid = this.space?.id ?? null, m = this.treeLs ??= new Map(), got = m.get(sid) ?? new Map();
+    m.set(sid, got);
+    if (!r || r.kind !== "dir" || typeof r.real !== "string") return;
+    if (r.open) { got.delete(r.key); return; }
+    if (got.has(r.key)) return;
+    got.set(r.key, { entries: null, why: null });
+    cx?.spawn?.(async cx => {
+      const a = await core(["ls", r.real], OPEN_TIMEOUT);
+      if (this.closed || m.get(sid) !== got || !got.has(r.key)) return;
+      const ans = a.ok && a.answer.kind === "ls" ? a.answer : null;
+      got.set(r.key, { entries: Array.isArray(ans?.entries) ? ans.entries : [], why: ans ? ans.why ?? null : a.message ?? null, more: Number(ans?.more) || 0 });
+      if (ans?.why) this.say(`${shown(r.name)} ${ans.why}`, cx);
+      if (this.pic && (this.space?.id ?? null) === sid) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    });
   }
   // Before the map is drawn again (a new layout, a new pick): a pick that went away is dropped, and so is
   // a part under the pointer that isn't drawn any more (GPUI sends no exit for an element that's gone): a
@@ -1329,6 +1405,7 @@ export class Monitor {
   toggleRow(r, cx) {
     if (!this.space) return;
     setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });
+    this.treeList(r, cx);
     this.relayout();
     this.rowsHovered();
     this.refresh({ map: true, insp: true, hint: true }, cx);

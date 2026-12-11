@@ -264,7 +264,7 @@ export function treeLayout(pic, o = {}) {
     if (!P) w = s;
     else if (P.a === "/") w = s.startsWith("/") ? s.slice(1) : s;
     else { const ps = PL.show(P.a); w = s.startsWith(`${ps}/`) ? s.slice(ps.length + 1) : s; }
-    return w === "/" ? "/" : `${w.split("/").map(shortDigits).join("/")}/`;
+    return w === "/" ? "/" : w.split("/").map(shortDigits).join("/");
   };
   const desc = (o2) => ({ gray: false, listed: false, manual: false, busy: null, chain: null, space: null, pinned: false, group: 0, members: [], node: null, folded: 0, ...o2 });
   // A row for remembered or listed folder X (no live node): gray or listed, its kids the memory's (to its level, or
@@ -290,7 +290,7 @@ export function treeLayout(pic, o = {}) {
     const firsts = new Set(), base = R.a === "/" ? "" : R.a;
     for (const a of seen) if (under(a, R.a) && a !== R.a) { const q = rest(a, R.a), i = q.indexOf("/"); firsts.add(`${base}/${i < 0 ? q : q.slice(0, i)}`); }
     const list = ls.filter(x => x && typeof x.name === "string" && x.name && !x.name.includes("/"))
-      .map(x => { const a = R.a === "/" ? `/${x.name}` : `${R.a}/${x.name}`; return { key: PL.key(a), a, name: x.dir ? `${shortDigits(x.name)}/` : shortDigits(x.name), kind: x.dir ? "dir" : "file", listed: true, dir: Boolean(x.dir) }; })
+      .map(x => { const a = R.a === "/" ? `/${x.name}` : `${R.a}/${x.name}`; return { key: PL.key(a), a, name: shortDigits(x.name), kind: x.dir ? "dir" : "file", listed: true, dir: Boolean(x.dir) }; })
       .filter(x => !firsts.has(x.a) && !alone.some(s => s.folder === x.a))
       .sort(order);
     for (const x of list) { seen.add(x.a); stub(x, R, R.depth + 1, tag, lvl); }
@@ -327,7 +327,7 @@ export function treeLayout(pic, o = {}) {
         const ok = list.filter(k => !k.sens);
         if (ok.filter(k => k.live).length < 3) continue;
         const gk = `${key === "" ? "" : key === "/" ? "/" : `${key}/`}\u2063${pat}`;
-        groups.push({ gk, pat, ok, name: `${groupName(pat)}/`, dir: true, a: `${cur.a === "/" ? "" : cur.a}/${pat}` });
+        groups.push({ gk, pat, ok, name: groupName(pat), dir: true, a: `${cur.a === "/" ? "" : cur.a}/${pat}` });
         const drop = new Set(ok);
         kids = kids.filter(k => !drop.has(k));
       }
@@ -439,7 +439,7 @@ export function treeLayout(pic, o = {}) {
       ...lightOf(d), bold: d.depth === 0, engine: Boolean(d.node?.engine), parent: d.parent, x, y, w, h: ROW_H,
       inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN,
     };
-    if (d.space !== null && !f.name) f.name = `${spaceName(spaces.find(s => (s.id ?? s.key) === d.space))}/`;
+    if (d.space !== null && !f.name) f.name = spaceName(spaces.find(s => (s.id ?? s.key) === d.space));
     let r = oldRow?.get(d.key);
     if (r && r.id === f.id) {
       if (r.w !== f.w || r.name !== f.name || r.folded !== f.folded || r.group !== f.group) r.cut = undefined;
@@ -453,6 +453,8 @@ export function treeLayout(pic, o = {}) {
   });
   const kept = oldRow && reused === rows.length && B.rows.length === rows.length && rows.every((r, i) => B.rows[i] === r);
   const how = !oldRow || !reused ? "fresh" : kept ? "kept" : "patched";
+  // (Kept: the layout before's rows, the same array (TP's kept layout).)
+  const rowsL = kept ? B.rows : rows;
   const top0 = rows.length ? rows[0].y : PILLAR_PAD, bottom = rows.length ? rows[rows.length - 1].y + ROW_H : PILLAR_PAD + ROW_H;
   // ---- the pillars, spanning the rows (at least PILLAR_MIN tall, round the rows' middle).
   const mid = (top0 + bottom) / 2, ph = Math.max(PILLAR_MIN, bottom - top0 + 2 * PILLAR_PAD);
@@ -469,9 +471,9 @@ export function treeLayout(pic, o = {}) {
     for (let a = PL.abs(p); ; a = upA(a)) { const r = row.get(PL.key(a)); if (r) return r; if (a === "/") return null; }
   };
   const L = {
-    mode: "tree", rows, row, rowOf, byPath, prism, pillar, tree: { x: TX, w: treeW, right: RX },
+    mode: "tree", rows: rowsL, row, rowOf, byPath, prism, pillar, tree: { x: TX, w: treeW, right: RX },
     root: row.get("/") ?? null, spaces: spaces.map(s => ({ id: s.id, name: s.name, key: s.key, folder: s.folder, joined: s.joined, row: row.get(s.key) ?? null })),
-    w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rows,
+    w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rowsL,
     more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, missing: false,
     where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL,
     // (H2's 🧹: the tree's gray rows forgotten; the next layout shows none.)
