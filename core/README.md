@@ -127,9 +127,9 @@ open at once).
   crossed-out ones, the newest deletes first, then the others touched in the last 30 minutes (the
   monitor's longest History), the newest first. `files_left` and `outside_left`, beside the
   lists, count the touched entries left out (0 when none): one left out isn't in the picture,
-  but a file or folder of a folder shown open is sent as an untouched one (no `did`, `last`,
-  `score` or `who`). Trails, `places`, a circle's `at` and `files` name the exact files the
-  picture sends. The mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788
+  but a file or folder of a folder shown open (not crossed out) is sent as an untouched one (no
+  `did`, `last` or `who`; a file no `score`, a folder only its files'). Trails, `places`, a
+  circle's `at` and `files` name the exact files the picture sends. The mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788
   in `outside`, every one sent) is 867 KB, about 4 ms to build and write in a release build; 40,000
   files made in a node_modules made while watched, 701 KB (4,000 sent), about 20 ms. serve's status gives each space's `listing`: `{"state":
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
