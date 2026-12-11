@@ -4449,3 +4449,72 @@ if (on()) {
   noErrors(w2);
   pass("(fs #7 and #8's Tint clicks, on the tree) the Look menu's Tint: one write (off, then on), both Inspectors and the menu drawn again by the next frame with no time passing (the boxes' frame was drawn in the click itself), the menu open; Settings › Map's Tint row: one write each way, the monitor drawn again within one frame");
 }
+
+// ---- 53. (verify #140, on the tree: the tree's settings, cur.mjs 1-2 check their rows and writes) every setting shown at
+// ---- once: with the picture held back, each tree setting changed in comet's settings window or the Look menu changes
+// ---- what's drawn under the top bar within one frame (comet-core's as soon as it takes them, never asked for its
+// ---- settings again). (Round 2: the tree moves by itself, its heads' springs, cables and beads, so what's compared leaves
+// ---- out the places of what's drawn over the tree (absolute left and top), the paths' points and the rows' life fades'
+// ---- transitions, the tree left to settle first; the monitor sees another copy's write a millisecond on (a timer), so a change is drawn by a frame 1 ms on.
+// ---- The Look menu itself is left out of what's compared.) (moved from verify #140, L12033-12150) ----
+if (on()) {
+  const sigOf = w => {
+    const out = [], skip = (_k, v) => typeof v === "function" ? undefined : v && typeof v === "object" && "ops" in v && "kids" in v ? `[${S.idOf(v) ?? v.kind}]` : v;
+    const go = n => { if (n == null) return; if (typeof n !== "object") { out.push(String(n)); return; }
+      if (S.idOf(n) === "look-menu") return;
+      const abs = n.ops.some(o => o[0] === "absolute"), life = /^life:/.test(S.idOf(n) ?? "");
+      const still = n.ops.filter(o => !(abs && (o[0] === "left" || o[0] === "top")) && !(life && o[0] === "transition")).map(o => o[0] === "path" && o[1] && typeof o[1] === "object" ? ["path", { ...o[1], calls: undefined }] : o);
+      let ops; try { ops = JSON.stringify(still, skip); } catch { ops = String(still.length); }
+      out.push(`${S.idOf(n) ?? ""}|${n.kind ?? ""}|${ops}`); for (const k of n.kidsResolved ?? []) go(k); };
+    go(w.byId("comet-body"));
+    return out.join("\n");
+  };
+  const mk = async () => { const w = await tw({ pics: [FAM], claim: true }); await w.frame(); await w.frame(16); await w.frame(3000); return w; };
+  const win = async (w, sec) => {
+    S.call(w.root, "event", cx => w.monitor().settings(cx));
+    const spec = w.h.overlays.at(-1), copy = S.open(w.mod.main.default, spec.props);
+    w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: `ov-b2y${w.h.overlays.length}` };
+    const W = { t: null };
+    W.draw = async () => { await S.settle(); S.draw(copy); W.t = S.tree(copy); return W.t; };
+    W.click = async id => { const n = W.t.all.find(x => S.idOf(x) === id); assert(n, `${id} drawn in the settings window`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
+    W.close = () => S.closeCopy(copy);
+    await W.draw(); await W.draw();
+    await W.click(`settings-section-${sec}`);
+    return W;
+  };
+  let checked = 0;
+  const shows = async (w, what, change) => {
+    const m = w.monitor(), pic0 = m.pic, before = sigOf(w);
+    await w.frame(); await w.frame(1);
+    assert.equal(sigOf(w), before, `${what}: (nothing changes by itself)`);
+    const n0 = w.core.calls.length;
+    await change();
+    // (The stub draws the monitor's root at a frame's end: that draw is Herdr's redraw of every copy on the shared write,
+    // where the monitor sees the change; a frame 1 ms on, it shows.)
+    await w.frame(); await w.frame(1);
+    assert(m.pic === pic0, `${what}: (the picture held back)`);
+    assert.notEqual(sigOf(w), before, `${what}: drawn again within one frame of the change`);
+    assert(!w.core.calls.slice(n0).some(c => c[0] === "settings" && c.length === 1), `${what}: comet-core not asked for its settings again (${JSON.stringify(w.core.calls.slice(n0))})`);
+    checked++;
+  };
+  {
+    const w = await mk(), W = await win(w, "map");
+    for (const [what, id] of [["cable width thick", "settings-width-thick"], ["glow", "settings-row-glow"], ["moving dots", "settings-row-grid-motion"],
+      ["rows see-through", "settings-see-nodes-more"], ["panels see-through", "settings-see-panels-more"], ["tint", "settings-row-see-tint"],
+      ["the layout's text size", "settings-text-layout-more"]]) await shows(w, `${what} (window)`, () => W.click(id));
+    assert(w.monitor().filters.settings.grid_motion === true && w.mod.look.tinted() === false, "(moving dots on, Tint off)");
+    await shows(w, "a preset (window)", () => W.click("settings-preset-space"));
+    await W.close();
+    noErrors(w);
+  }
+  {
+    const w = await mk(), m = w.monitor();
+    await w.click("top-look");
+    for (const [what, id] of [["cable width thick", "look-opt:width:thick"], ["glow", "look-row:glow"], ["moving dots", "look-row:grid-motion"],
+      ["rows see-through", "look-more:see-nodes"], ["panels see-through", "look-more:see-panels"], ["tint", "look-row:see-tint"]]) await shows(w, `${what} (Look menu)`, () => w.click(id));
+    await shows(w, "a preset (Look menu)", () => w.click("look-preset:Default"));
+    assert(m.look, "(the menu open)");
+    noErrors(w);
+  }
+  pass(`(verify #140, on the tree) every setting shown at once: with the picture held back, ${checked} changes (cable width, glow, moving dots, rows' and panels' see-through, Tint, the layout's text size and a preset from the settings window; the same and a preset from the Look menu) each drawn under the top bar within one frame, nothing changing by itself with no time passing, comet-core never asked for its settings again`);
+}
