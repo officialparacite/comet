@@ -1,6 +1,5 @@
 [
  ["comment only (must survive)", "list.js", "// A wheel's line (a mouse wheel's notch, in px).", "// A wheel's line (one notch of a mouse wheel, in px)."],
- ["R0-1 T2 asked to lay the folder out open again (it loses its count)", "list.js", "    if (host === this.busyOpen || this.busyKept) return;\n    this.busyOpen = host;", "    if (host === this.busyOpen || this.busyKept) return;\n    if (host != null) this.m.openBusy?.(host);\n    this.busyOpen = host;"],
  ["R0-2 oldest first", "list.js", "out.sort((x, y) => y.t - x.t ||", "out.sort((x, y) => x.t - y.t ||"],
  ["R0-3 dead files listed too", "list.js", "if (t === null || !(life - (now - t) > 0) || (e.folder && !e.folded)) continue;", "if (t === null || (e.folder && !e.folded)) continue;"],
  ["R0-4 names as whole paths, not inside the folder", "list.js", "name: a.slice(base.length + 1) + (dir ? \"/\" : \"\")", "name: PL.show(a) + (dir ? \"/\" : \"\")"],

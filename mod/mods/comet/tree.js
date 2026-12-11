@@ -16,7 +16,8 @@
 //   (false), their dead rows gray, the engine's `ls` of them (O.listed) as `listed` rows.
 // - (T2) Busy folders: a folder whose open contents would take more than BUSY_AT live rows folds into one row with
 //   `busy {count, kinds, meter}`, deepest first, reopening below BUSY_OPEN; never `/`, a space's folder or its parents, a
-//   folder holding a sensitive file, one opened by hand or by openBusy (O.busyOpen).
+//   folder holding a sensitive file, one opened by hand. (M6: R2F-b's hover list shows a busy folder's rows; nothing
+//   opens one in place.)
 // - Programs' own files (view.js ownFiles, the `own` Try switch: V.folded) are no rows: they're the +N on their
 //   process's Inspector row. A sensitive file is never folded.
 // - Group numbered folders (o.group, the `group` Try switch, on when absent): sibling folders whose names are the same
@@ -143,8 +144,8 @@ export function placesOf(pic) {
  * The layout L in tree mode for picture PIC (contract.md "Between the parts", T2's line).
  * O: layout()'s options (width, now, visible, tries, fade; nest is no more: live paths unfold to their file) and
  *    rowlife (s), foldto ("top" | 1 | 2 | 3), open (key -> true: opened by hand, false: closed by hand; a group's by its
- *    key), listed (key -> the engine's `ls` answer for a folder opened by hand: {entries: [{name, dir}]}), busyOpen (keys
- *    of busy folders opened in place: openBusy), group (numbered folders grouped; absent: on), cap (the safety limit's
+ *    key), listed (key -> the engine's `ls` answer for a folder opened by hand: {entries: [{name, dir}]}), group
+ *    (numbered folders grouped; absent: on), cap (the safety limit's
  *    step 2: each folder's newest CAP rows, the rest one "+N more" row), before (the layout before: its rows kept by key,
  *    its fold-back memory and busy folders carried on).
  */
@@ -153,7 +154,6 @@ export function treeLayout(pic, o = {}) {
   const life = rowLifeOf(o.rowlife) * 1000, foldto = foldToOf(o.foldto), group = o.group !== false;
   const mapIn = v => v instanceof Map ? v : new Map(Object.entries(v && typeof v === "object" ? v : {}));
   const open = mapIn(o.open), listed = mapIn(o.listed);
-  const busyOpen = o.busyOpen instanceof Set ? o.busyOpen : new Set(Array.isArray(o.busyOpen) ? o.busyOpen : []);
   const cap = Number.isFinite(o.cap) && o.cap >= 1 ? Math.floor(o.cap) : Infinity;
   const PL = placesOf(pic), B = o.before?.mode === "tree" ? o.before : null;
   const spaceId = pic?.space?.id ?? null, sameSpace = B && B.spaceId === spaceId;
@@ -427,9 +427,6 @@ export function treeLayout(pic, o = {}) {
   // (The folders never folded busy: /, each space's folder and its parents.)
   const keepOpen = new Set(["/"]);
   for (const s of spaces) for (let q = s.folder; q !== "/"; q = upA(q)) keepOpen.add(q);
-  // ((M5) A busy folder opened in place (O.busyOpen) keeps the folders on its way open: else its rows, counted up its way,
-  // fold one of them and it's gone inside that fold (L2's hover list showed nothing).)
-  for (const k of busyOpen) { const a = typeof k === "string" ? PL.abs(k) : null; if (typeof a === "string") for (let q = upA(a); q && q !== "/"; q = upA(q)) keepOpen.add(q); }
   // (A node's life left: its newest live touch's; its busy row's paths and kinds, kept by the index while nothing below
   // it changed (its version v).)
   const leftOf = n => n.live ? Math.min(life, life - (now - n.newest)) : 0;
@@ -443,10 +440,10 @@ export function treeLayout(pic, o = {}) {
   // (A busy row's kinds in one order whatever the order of its paths: KIND_ORDER's, then by name.)
   const kindsIn = n => { const k = kindsUnder(n), out = {}; for (const w of Object.keys(k).sort((a, b) => (KIND_RANK[a] ?? 9) - (KIND_RANK[b] ?? 9) || byText(a, b))) out[w] = k[w]; return out; };
   const kindsOf = n => !ix ? kindsIn(n) : n.kv === n.v && n.kk ? { ...n.kk } : (n.kv = n.v, n.kk = kindsIn(n), { ...n.kk });
-  // (The inputs of the folders' plans: the folders opened or closed by hand, the busy ones opened in place, the safety
-  // limit's cap, groups, the spaces. A node's plan, chain, live rows and busy fold kept by the index while they and
+  // (The inputs of the folders' plans: the folders opened or closed by hand, the safety limit's cap, groups, the
+  // spaces. A node's plan, chain, live rows and busy fold kept by the index while they and
   // its version are the same: fresh.)
-  const sig = ix ? JSON.stringify([[...open], [...busyOpen], Number.isFinite(cap) ? cap : 0, group, spaces.map(s => s.folder), [...wasBusy]]) : null;
+  const sig = ix ? JSON.stringify([[...open], Number.isFinite(cap) ? cap : 0, group, spaces.map(s => s.folder), [...wasBusy]]) : null;
   const fresh = n => {
     if (n.cg === gen) return;
     n.cg = gen;
@@ -555,7 +552,7 @@ export function treeLayout(pic, o = {}) {
       }
     }
     let more = null;
-    if (kids.length + groups.length > cap && !busyOpen.has(kOf(cur))) {
+    if (kids.length + groups.length > cap) {
       const keep = new Set(kids.filter(k => k.sens || k.space));
       for (const k of kids.slice().sort((a, b) => (b.best?.t ?? 0) - (a.best?.t ?? 0) || byText(a.a, b.a))) { if (keep.size >= cap) break; keep.add(k); }
       const hid = kids.filter(k => !keep.has(k));
@@ -579,7 +576,7 @@ export function treeLayout(pic, o = {}) {
     fresh(cur);
     if (cur.busyD !== undefined) return cur.busyD;
     const k = kOf(cur);
-    return (cur.busyD = cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined && !busyOpen.has(k) && liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT));
+    return (cur.busyD = cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined && liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT));
   };
   // Live node N's row under row P (null: a tree's root) at DEPTH, in tree TAG at level LVL, then its rows below.
   function emit(n, P, depth, tag, lvl) {

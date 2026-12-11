@@ -152,8 +152,8 @@
  [
   "R2FA-27 the rows given no kind colours",
   "files.js",
-  "kinds: kindsOf(e), kc: Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null,",
-  "kinds: kindsOf(e), kc: null,"
+  "const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;",
+  "const kc = null;"
  ],
  [
   "R2FA-28 an unknown process's kind dim instead of the row's",

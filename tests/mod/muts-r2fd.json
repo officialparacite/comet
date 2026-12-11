@@ -314,20 +314,20 @@
  [
   "R2FD-56 files: a row kept with its tree row moved",
   "files.js",
-  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
-  "if (w !== undefined && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;"
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;"
  ],
  [
   "R2FD-57 files: a row kept with another colour",
   "files.js",
-  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
-  "if (w !== undefined && w.row.key === key && w.row.alert === alert && sameEntry(w.e, e)) row = w.row;"
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;"
  ],
  [
   "R2FD-58 files: a row kept with an alert come",
   "files.js",
-  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
-  "if (w !== undefined && w.row.key === key && w.row.color === color && sameEntry(w.e, e)) row = w.row;"
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.key === key && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;"
  ],
  [
   "R2FD-59 files: a count change kept",

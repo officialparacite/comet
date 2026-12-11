@@ -96,12 +96,6 @@
   "!keepOpen.has(cur.a) && byHand(cur)"
  ],
  [
-  "T2-16 openBusy ignored",
-  "tree.js",
-  "byHand(cur) === undefined && !busyOpen.has(k) && liveIn",
-  "byHand(cur) === undefined && liveIn"
- ],
- [
   "T2-17 the space's folder folds",
   "tree.js",
   "  for (const s of spaces) for (let q = s.folder; q !== \"/\"; q = upA(q)) keepOpen.add(q);\n",
@@ -178,12 +172,6 @@
   "main.js",
   "rowlife: rowLifeOf(shared(ROWLIFE)),",
   "rowlife: undefined,"
- ],
- [
-  "T2-31 closeBusy ignored",
-  "main.js",
-  "if (on) set.add(key); else set.delete(key);",
-  "if (on) set.add(key);"
  ],
  [
   "T2-32 listed rows under a folder not opened by hand",

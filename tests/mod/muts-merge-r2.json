@@ -18,8 +18,6 @@
  ["MR16 no pocket for T2's opened busy folder", "screen.js", "    if (want && r.key === want.key && !pocket) {", "    if (want && r.key === want.key && !pocket && !r.busy) {"],
  ["MR17 the opened busy row closes under the pointer", "list.js", "    const host = r?.busy ? r.key : inPocket ? this.busyOpen : null;", "    const host = r?.busy ? r.key : null;"],
  ["MR18 a click on the opened busy row picks it", "list.js", "    if (r.busy) { this.busyClick(r, cx); return; }", "    if (r.busy && r.key !== this.busyOpen) { this.busyClick(r, cx); return; }"],
- ["MR19 an opened busy folder's parents fold", "tree.js", "  for (const k of busyOpen) { const a = typeof k === \"string\" ? PL.abs(k) : null; if (typeof a === \"string\") for (let q = upA(a); q && q !== \"/\"; q = upA(q)) keepOpen.add(q); }", "  void busyOpen;"],
- ["MR20 the tree's hold kept through openBusy", "main.js", "shared(DEAD) ?? null, busy, listed]);", "shared(DEAD) ?? null, listed]);"],
  ["MR21 the files Inspector writes the picture's own spelling", "files.js", "      const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);", "      const view = p, name = shown(view);"],
  ["MR22 a picked comet's files in the picture's own spelling", "words.js", "    const view = L?.places?.abs && L?.places?.show ? L.places.show(L.places.abs(path)) : path;", "    const view = path;"],
  ["MR23 the moment column's rows in the picture's own spelling", "main.js", "files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };", "files, more };"],

@@ -10,7 +10,8 @@
 // fades in and out with the pointing part's own fade. Pure builders; main.js says what's pointed at and its colour.
 import { div } from "gpui-kit";
 import { U } from "./look.js";
-import { GUIDE_IN } from "./tree.js";
+// ((M6) Where a folder's guide line runs: R2F-b's guideIn, as treedraw.js listGeo draws the guides.)
+import { guideIn } from "./screen.js";
 import { GUIDE_W, ROW_SPRING } from "./treedraw.js";
 import { POINT_FADE, POINT_MS } from "./point.js";
 
@@ -46,7 +47,7 @@ export function traceEls(L, G, P, T, color, ui = {}) {
     const down = (T.last.get(r.parent) ?? -1) >= i, stub = T.on.has(r.key);
     if (!down && !stub) return;
     if (B && (p.top + G.rowH < B.y0 || above > B.y1)) return;
-    const gx = pp.x + GUIDE_IN * z, mid = p.y + p.h / 2, kids = [];
+    const gx = pp.x + guideIn(G), mid = p.y + p.h / 2, kids = [];
     if (down) kids.push(div().absolute().left(gx - p.x - w / 2).top(above - p.y).w(w).h(Math.max(w, mid - above)).bg(color));
     if (stub) kids.push(div().absolute().left(gx - p.x).top(mid - p.y - w / 2).w(Math.max(w, p.x - gx)).h(w).bg(color));
     let el = div().id(`trace:${r.id ?? r.key}`).absolute().left(p.x).top(p.y).w(p.w).h(p.h);

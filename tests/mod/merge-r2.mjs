@@ -264,8 +264,8 @@ if (on()) {
 }
 
 // ---- 8. T2's model drawn by L2's list: a row element by key for each placed row, `/` pinned (L.root), folder names with
-// ---- their "/", a gray folder's +N; a busy row's hover list (its newest rows in a pocket) and its click through T2's
-// ---- openBusy / closeBusy -----------------------------------------------------------------------------------------------
+// ---- their "/", a gray folder's +N; a busy row's hover list (its newest rows in a pocket) and its click (M6: T2's
+// ---- in-place opening, openBusy / closeBusy, is gone) ---------------------------------------------------------------------
 const clickAt = async (w, p) => {
   const c = w.byId("map-scroll"), ev = { button: "left", click_count: 1, modifiers: {}, local_position: { ...p }, position: { x: 100 + p.x, y: 100 + p.y } };
   w.fire(c, "on_mouse_down:left", ev); w.fire(c, "on_click", { click_count: 1, modifiers: {} });
@@ -281,17 +281,15 @@ if (on()) {
   const dir = placed.find(r => r.kind === "dir" && !r.busy && !r.chain && r.depth > 0 && w.byId(`row:${r.key}`));
   assert(dir && text(w.byId(`row:${dir.key}`)).includes("/"), `a folder's name with its "/" (${dir && text(w.byId(`row:${dir.key}`))})`);
   // A busy folder (more than 40 live rows inside): one row with its count; the pointer on it opens its newest rows in a
-  // pocket (T2's openBusy), off it they close (closeBusy); a click keeps it open until a second click.
+  // pocket, off it they close; a click keeps it open until a second click.
   const busy = placed.find(r => r.busy && m.rowBox(r.key));
   assert(busy && busy.busy.count > 40, `(a busy row: ${busy?.key} ${busy?.busy?.count})`);
-  const b = m.rowBox(busy.key), sid = m.space.id;
+  const b = m.rowBox(busy.key);
   await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 });
   await w.frame(5);
   // ((R2F-b) re-aimed to the lead's answer (m5-report.md question 2): the list opens in L2's pocket with the busy row
-  // still folded, its count kept, T2 not asked to lay it out open (its openBusy set stays empty); r2fb.mjs 0 checks the
-  // entries themselves.)
-  const set = () => m.busyOpen?.get(sid) ?? new Set();
-  const open = () => m.list.busyOpen === busy.key && m.L.row.get(busy.key)?.busy?.count === busy.busy.count && !set().has(busy.key);
+  // still folded, its count kept; r2fb.mjs 0 checks the entries themselves. (M6) T2's in-place opening is gone.)
+  const open = () => m.list.busyOpen === busy.key && m.L.row.get(busy.key)?.busy?.count === busy.busy.count;
   assert(open(), "the pointer on it: its list open, the row still folded with its count (T2 not asked to open it)");
   await w.pointAt({ x: b.x + 44, y: b.y + b.h / 2 });
   assert(open(), "the pointer moving on its row: still open, no flicker");
@@ -314,7 +312,7 @@ if (on()) {
   assert(open() && m.list.busyKept, "a click keeps it open, the pointer gone");
   const b3 = m.rowBox(busy.key);
   await clickAt(w, { x: b3.x + 30, y: b3.y + b3.h / 2 });
-  assert(m.list.busyOpen !== busy.key && !set().has(busy.key), "a second click closes it");
+  assert(m.list.busyOpen !== busy.key, "a second click closes it");
   noErrors(w);
   pass("T2's model drawn by L2's list: L.root pinned, a row element by key, folders with their \"/\"; a busy row's newest files in a pocket on hover (the row still folded with its count), a click keeps it until a second");
 }

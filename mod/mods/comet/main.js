@@ -797,7 +797,7 @@ export class Monitor {
     // still: treeHeldOf.)
     const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
-      busyOpen: this.busyOpen?.get(sid) ?? null, cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined });
+      cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined });
     // ((R2F-d) The layout's mark for step 1's 0.2 s (safeWait); the picture's whole work is timed by take() (tookAll).)
     (this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false }).last = Date.now();
     this.treeReal = real;
@@ -854,18 +854,6 @@ export class Monitor {
     const was = this.treeKeys;
     this.treeKeys = k;
     if (was !== undefined && this.pic) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } });
-  }
-  // ((T2) A busy folder opened in place (L2's click on its row or its hover list) and closed again, per space.)
-  openBusy(key, cx) { this.busyIn(key, true, cx); }
-  closeBusy(key, cx) { this.busyIn(key, false, cx); }
-  busyIn(key, on, cx) {
-    const sid = this.space?.id ?? null, m = this.busyOpen ??= new Map(), set = m.get(sid) ?? new Set();
-    if (on === set.has(key)) return;
-    if (on) set.add(key); else set.delete(key);
-    m.set(sid, set);
-    if (!this.pic) return;
-    this.relayout();
-    this.refresh({ map: true, insp: true, hint: true }, cx);
   }
   // ((T2) A folder opened by hand lists its entries on disk: comet-core ls with its real place, once until it's closed;
   // the answer (entries, why) kept per space and key for the layout (O.listed); its why on the hint line.)
@@ -1109,6 +1097,8 @@ export class Monitor {
     return Boolean(v && typeof v === "object" && Object.entries(v).some(([view, l]) => view !== k && Array.isArray(l) && l.includes(id)));
   }
   joinSpace(id, cx) {
+    // ((M6, the lead from R2F-a's question 6) A copy with no space shown adds nothing: its tabs' + did read this.space.id.)
+    if (!this.space) return;
     const t = this.tabsNow().find(x => x.id === id);
     if (!t || joinMark(t, this.joinedNow(), isMac(this.space?.id)) !== "add") return;
     (this.joinedBy ??= new Map()).set(this.space.id, [...this.joinedNow(), id]);
@@ -2436,12 +2426,13 @@ export class Monitor {
   }
   // ((PT) What arranged the tree: a change of it (the owner's own: the nesting, a folder opened, the group switch, Dead
   // boxes, the folder shown, another space) shows at once, the tree held from there.)
-  // ((M5) And T2's busy folders opened in place (openBusy) and the folders opened by hand whose listing came (treeList):
-  // asked for while the pointer is on the tree, they show at once, as a folder opened by hand does (its key changes).)
+  // ((M5) And the folders opened by hand whose listing came (treeList): asked for while the pointer is on the tree,
+  // they show at once, as a folder opened by hand does (its key changes). (M6: a busy folder never opens in place now:
+  // R2F-b's hover list shows its rows, so T2's in-place opening is gone.))
   treeKey() {
-    const sid = this.space?.id ?? null, ls = this.treeLs?.get(sid), busy = [...(this.busyOpen?.get(sid) ?? [])].sort();
+    const sid = this.space?.id ?? null, ls = this.treeLs?.get(sid);
     const listed = ls ? [...ls].filter(([, v]) => v && v.entries).map(([k]) => k).sort() : [];
-    return JSON.stringify([sid, this.nav.nestNow(), this.nav.folder ?? null, Boolean(this.nav.all), this.treeOpen(), groupOf(shared("comet.try")), shared(DEAD) ?? null, busy, listed]);
+    return JSON.stringify([sid, this.nav.nestNow(), this.nav.folder ?? null, Boolean(this.nav.all), this.treeOpen(), groupOf(shared("comet.try")), shared(DEAD) ?? null, listed]);
   }
   // ((PT) Layout REAL as the tree shows it: held still while the pointer is on it (point.js heldTree), else itself.)
   treeHeldOf(real) {

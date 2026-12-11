@@ -1,0 +1,16 @@
+[
+ ["comment only (must survive)", "trace.js", "// ((M6) Where a folder's guide line runs: R2F-b's guideIn, as treedraw.js listGeo draws the guides.)", "// ((M6) Where a folder's guide line runs, R2F-b's guideIn, as treedraw.js listGeo draws the guides.)"],
+ ["MRB1 a tab's + in a copy with no space reads this.space.id", "main.js", "    if (!this.space) return;\n    const t = this.tabsNow().find(x => x.id === id);", "    const t = this.tabsNow().find(x => x.id === id);"],
+ ["MRB2 history's 'N more' by toLocaleString (1234 in Herdr)", "history.js", "${num(n - 2)} more`", "${(n - 2).toLocaleString(\"en-US\")} more`"],
+ ["MRB3 history's 'N files' by toLocaleString (1236 in Herdr)", "history.js", "`${num(n)} files`", "`${n.toLocaleString(\"en-US\")} files`"],
+ ["MRB4 a busy row's chevron never down while its list is open", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null;", "const busy = r.busy ? { canOpen: true, open: false } : null;"],
+ ["MRB5 a busy row draws no chevron", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null;", "const busy = r.busy ? { open: P.pocket?.key === r.key } : null;"],
+ ["MRB6 a busy row's chevron down whatever its list", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null;", "const busy = r.busy ? { canOpen: true, open: true } : null;"],
+ ["MRB7 FilesCache blind to R2F-a's kind colours", "files.js", " && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;", " && sameEntry(w.e, e)) row = w.row;"],
+ ["MRB8 sameKc blind to the read colour", "files.js", "a.read === b.read && a.write === b.write && a.new === b.new", "a.write === b.write && a.new === b.new"],
+ ["MRB9 sameKc blind to the write colour", "files.js", "a.read === b.read && a.write === b.write && a.new === b.new", "a.read === b.read && a.new === b.new"],
+ ["MRB10 sameKc blind to the new colour", "files.js", "a.read === b.read && a.write === b.write && a.new === b.new", "a.read === b.read && a.write === b.write"],
+ ["MRB11 the trace at the old 15 design px", "trace.js", "    const gx = pp.x + guideIn(G), mid = p.y + p.h / 2, kids = [];", "    const gx = pp.x + 12 * G.text, mid = p.y + p.h / 2, kids = [];"],
+ ["MRB12 the trace 8 px in at every width", "trace.js", "    const gx = pp.x + guideIn(G), mid = p.y + p.h / 2, kids = [];", "    const gx = pp.x + 8 * G.text, mid = p.y + p.h / 2, kids = [];"],
+ ["MRB13 FilesCache's kept rows keep a stale kind colour object", "files.js", "      row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };", "      row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc: w?.row.kc ?? kc, color };"]
+]

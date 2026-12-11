@@ -251,7 +251,11 @@ export function listRows(L, G, P, ui = {}) {
     if (r.key === pin) continue;
     if (B && (p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;
     // ((R2F-b) A busy row's hover list holds no rows of the tree: its entries are drawn by pocketEl.)
-    const at = { ...r, ...listGeo(r, p, pp, G, z), kinds: ui.kinds?.(r) ?? null };
+    // ((M6, R2F-b's answer 4; video 33 at 33-34.5 s) A busy row draws its chevron as the video does: right while its hover
+    // list is closed, down while it's open (its pocket placed under it); the row stays folded, with its count, kinds and
+    // meter, and its click stays the list's (list.js busyClick).)
+    const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null;
+    const at = { ...r, ...listGeo(r, p, pp, G, z), kinds: ui.kinds?.(r) ?? null, ...busy };
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
     const row = wait ? asBefore(at, ui.was) : at;

@@ -2,7 +2,7 @@
 // One tree from `/` with ~/ and $TMPDIR/ at their real places (the picture's space.home, space.tmp), single-folder chains
 // as one row, no nesting limit; two trees at rest and a space's row joining while a live path reaches it; several spaces;
 // row life (comet.rowlife: the meter the life left, rows gone at their end); fold back (comet.foldto) with folders opened
-// by hand listing the engine's ls; busy folders (over 40 live rows, reopening under 30, openBusy/closeBusy); the safety
+// by hand listing the engine's ls; busy folders (over 40 live rows, reopening under 30; none opens in place); the safety
 // limit's steps; surviving rows kept (L.how). Made-up names only.
 //   node tests/mod/t2.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-t2.json)
 process.env.TZ = "UTC";
@@ -205,13 +205,14 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(deadKey.row.get("keys/old.pem") && !deadKey.row.get("keys").sensIn && deadKey.row.get("keys").color !== deadKey.row.get("keys/old.pem").color, "a dead sensitive file (the whole space shown) leaves its folder its toucher's colour");
   const flat = lay(pic(many(45, AT - 100, "")));
   assert(!flat.row.get("")?.busy && flat.rows.length > 45, "the space's folder never folds");
-  assert(!lay(pic(many(45)), { busyOpen: new Set(["target/debug/deps"]) }).row.get("target/debug/deps")?.busy, "openBusy: opened in place");
+  // ((M6) T2's in-place opening is gone (R2F-b's hover list shows a busy folder's rows): an old busyOpen option opens nothing.)
+  assert(lay(pic(many(45)), { busyOpen: new Set(["target/debug/deps"]) }).row.get("target/debug/deps")?.busy, "no busy folder opens in place (busyOpen is no option now)");
   assert(!lay(pic(many(45)), { open: { "target/debug/deps": true } }).row.get("target/debug/deps")?.busy, "opened by hand: open");
   assert(L.busyKeys.has("target/debug/deps"), "L.busyKeys: the folders folded busy");
   const jobs = (alive) => pic([0, 1, 2].map(i => touch(`jobs/job-${i}1/a.txt`, i < alive ? AT - 100 : AT - 60_000)));
   assert(lay(jobs(3)).rows.some(r => r.group === 3 && r.name === "job-\u2026"), "numbered folders, 3 alive: one group row");
   assert(!lay(jobs(2), { visible: { gray: true } }).rows.some(r => r.group > 0), "2 alive of 3 shown: no group");
-  pass("busy folders: over 40 live rows fold into one row {count, kinds, meter} (every file its member), deepest first, reopening under 30; never a folder holding a sensitive file, the space's folder, one opened by hand or in place (openBusy)");
+  pass("busy folders: over 40 live rows fold into one row {count, kinds, meter} (every file its member), deepest first, reopening under 30; never a folder holding a sensitive file, the space's folder, one opened by hand; none opens in place");
 }
 
 // ---- 6. the safety limit's step 2 (O.cap): each folder's newest rows, the rest one "+N more" row -------------------
@@ -225,9 +226,9 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert.deepEqual(more.members.slice().sort(), ["src/f0.rs", "src/f1.rs", "src/f2.rs", "src/f3.rs"], "its members the files left out");
   assert.equal(L.rows[L.rows.length - 1], more, "after the folder's rows");
   assert.equal(L.rowOf.get("src/f0.rs"), "src/\u2064more", "rowOf: a file left out -> the +N more row");
-  assert(!lay(pic(files), { cap: 5, busyOpen: new Set(["src"]) }).row.get("src/\u2064more"), "a folder opened in place shows every row");
+  assert(lay(pic(files), { cap: 5, busyOpen: new Set(["src"]) }).row.get("src/\u2064more"), "(M6) no folder is opened in place: the cap holds for every folder");
   assert(!lay(pic(files)).row.get("src/\u2064more"), "no cap: every row");
-  pass("the safety limit's step 2: each folder shows its newest CAP rows (and any sensitive one), the rest one \"+N more\" row holding them (rowOf); a folder opened in place all of them");
+  pass("the safety limit's step 2: each folder shows its newest CAP rows (and any sensitive one), the rest one \"+N more\" row holding them (rowOf), in every folder");
 }
 
 // ---- 7. surviving rows kept from the layout before (L.how: fresh, kept, patched) -------------------------------------
@@ -328,7 +329,7 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   for (const o of [{}, { cap: 5 }, { foldto: "top" }, { foldto: 3, group: false }, { busy: true }]) {
     let bq = null, bw = null, n = 0;
     for (const [k, { p, own }] of seqPics.entries()) for (const dt of [0, 4000, 9500]) {
-      const x = { ...o, now: p.at + dt, busyOpen: o.busy && k >= 8 && k < 16 ? ["target/debug/deps"] : [], open: o.busy && k >= 12 ? { "src": false, "~/notes": true } : {} };
+      const x = { ...o, now: p.at + dt, open: o.busy && k >= 12 ? { "src": false, "~/notes": true } : {} };
       const V = own ? { folded: new Set(own) } : null;
       const q = lay(p, { ...x, before: bq, visible: V }), w = lay(p, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
       assert(q.ix && !w.ix, "(the index, then the whole path)");
@@ -340,7 +341,7 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   pass("the index (no search, held rows or whole space) lays out what the whole path does: rows, lights, +N, busy rows and rowOf, through touches again, deaths, paths leaving, sensitive files, folds, own files, alerts and a second space, with the cap, every fold setting, groups off, a busy folder opened in place and folders opened and closed by hand");
 }
 
-// ---- 8. the monitor: comet.rowlife read, a folder opened by hand asks ls, openBusy/closeBusy, the safety limit's steps -
+// ---- 8. the monitor: comet.rowlife read, a folder opened by hand asks ls, no in-place opening, the safety limit's steps
 {
   const { RIFT, riftSpace } = await import("./harness.mjs");
   const DIR = riftSpace().folder;
@@ -369,13 +370,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   await w.frame(); await w.frame(20);
   assert(m.L.foldto === 1 && m.L.rowlife === 30, "(back)");
   assert(L.row.get("target/debug/deps")?.busy, "deps folded busy");
-  // (openBusy / closeBusy: in place and back.)
-  S.call(w.root, "event", cx => m.openBusy("target/debug/deps", cx));
-  await w.frame();
-  assert(!m.L.row.get("target/debug/deps").busy && m.L.row.get("target/debug/deps/lib000.rlib"), "openBusy: its rows shown");
-  S.call(w.root, "event", cx => m.closeBusy("target/debug/deps", cx));
-  await w.frame();
-  assert(m.L.row.get("target/debug/deps").busy, "closeBusy: folded again");
+  // ((M6) No in-place opening any more: R2F-b's hover list shows a busy folder's rows, the row stays folded.)
+  assert(m.openBusy === undefined && m.closeBusy === undefined && m.busyIn === undefined, "no openBusy/closeBusy on the monitor");
   // (A folder opened by hand: comet-core ls with its real place, its entries listed.)
   core.dirs[`${DIR}/src`] = [{ name: "lib.rs", dir: false }, { name: "main.rs", dir: false }, { name: "bin", dir: true }];
   const src = m.L.row.get("src");
@@ -437,7 +433,7 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   await w.frame();
   assert(!sw(), "and nothing on the hint bar's right side");
   if (w.h.errors.length) throw w.h.errors[0];
-  pass("the monitor: comet.rowlife read, openBusy/closeBusy, a folder opened by hand asks comet-core ls once (its real place, with its own space: a space in a protected folder lists, an added space's rows go with its id) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, the hint bar's right side shows the step's words in amber while it's on, back once the work fits, off with comet.safety false");
+  pass("the monitor: comet.rowlife read, no in-place opening of a busy folder, a folder opened by hand asks comet-core ls once (its real place, with its own space: a space in a protected folder lists, an added space's rows go with its id) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, the hint bar's right side shows the step's words in amber while it's on, back once the work fits, off with comet.safety false");
 }
 
 console.log(`t2.mjs: ${passed} sections passed`);

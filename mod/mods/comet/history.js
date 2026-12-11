@@ -6,7 +6,7 @@
 // take), a clear (the 🧹) forgets what moved before it, and caps keep a long build from filling memory. A history
 // process keeps its files at that moment (those it touched in its last row life before it ended: the moment column
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
-import { ago } from "./look.js";
+import { ago, num } from "./look.js";
 
 export const HISTORY = "comet.history", ROW_LIFE = "comet.rowlife";
 // The History setting's steps (seconds; 0 is off) and its default; Row life's default (T2's setting, seconds).
@@ -256,9 +256,9 @@ export function procWords(h, now, life, shown = s => s) {
   const name = shown(h.name) + (h.count > 1 ? ` \u00d7${h.count}` : ""), n = h.files.length + (h.more ?? 0);
   if (!n) return h.live ? `${name}, live: no files in its last ${life} s` : `${name}: no files at its end, ${agoOf(now - h.ended)}`;
   const names = h.files.map(f => shown(base(f.path)));
-  const list = n === 1 ? names[0] : n === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}, ${names[1]} and ${(n - 2).toLocaleString("en-US")} more`;
+  const list = n === 1 ? names[0] : n === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}, ${names[1]} and ${num(n - 2)} more`;
   const verb = verbOf(h.files.flatMap(f => f.kinds));
-  if (h.live) return `${name}, live, ${verb} ${n === 1 ? list : `${n.toLocaleString("en-US")} files`} in its last ${life} s${n > 1 ? ` (newest ${names[0]})` : ""}`;
+  if (h.live) return `${name}, live, ${verb} ${n === 1 ? list : `${num(n)} files`} in its last ${life} s${n > 1 ? ` (newest ${names[0]})` : ""}`;
   return `${name} ${verb} ${list} ${agoOf(now - h.ended)}`;
 }
 /** A file's words from who touched it (WHO [{name, k, at}], oldest first): "kiro wrote util.c 1 min ago; rg read it 42 s

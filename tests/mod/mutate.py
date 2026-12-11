@@ -59,7 +59,9 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.
                # ((R2F-a) Round 2's finish, hovering and history: tests/mod/r2fa.mjs.)
                "muts-r2fa.json": "r2fa.mjs",
                # ((R2F-b) Round 2's finish, the list: tests/mod/r2fb.mjs.)
-               "muts-r2fb.json": "r2fb.mjs"}
+               "muts-r2fb.json": "r2fb.mjs",
+               # ((M6) The finish parts' merge and joins: tests/mod/merge-r2b.mjs.)
+               "muts-merge-r2b.json": "merge-r2b.mjs"}
 LIST_SUITES["muts-ff.json"] = "f2.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
