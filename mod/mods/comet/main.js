@@ -378,6 +378,8 @@ export class Monitor {
     this.canvas = new Canvas(this);
     // ((L2) Tree mode's screen: the list, its scroll, the strips (list.js).)
     this.list = new List(this);
+    // ((R2F-e) Its follow on the crosshair: r2feInit.)
+    this.r2feInit();
     this.top = cx.new(TopPart, { key: this.pk });
     this.map = cx.new(MapPart, { key: this.pk });
     this.insp = cx.new(InspPart, { key: this.pk });
@@ -1209,7 +1211,7 @@ export class Monitor {
       "top-gear": { label: "Settings", icon: ICON.gear, hint: { kind: "gear" }, run: cx => a.settings(cx) },
       "top-look": { label: "Look", icon: ICON.palette, hint: { kind: "look" }, run: cx => a.look(cx) },
       "top-mark": { label: "Watch always", icon: ICON.pin, lit: Boolean(on), hint: { kind: "mark" }, run: cx => a.mark(cx) },
-      "top-follow": { label: "Follow", icon: ICON.crosshair, lit: Boolean(this.canvas?.followOn), hint: { kind: "follow" }, run: cx => a.follow(cx) },
+      "top-follow": { label: "Follow", icon: ICON.crosshair, lit: this.followOn(), hint: { kind: "follow" }, run: cx => a.follow(cx) },
       "top-dock": { label: "Dock where?", icon: ICON.dock, hint: { kind: "dock" }, run: cx => a.dockMenu(cx) },
       kinds: { label: "Kinds", icon: ICON.eye, lit: Boolean(F.kinds), hint: { kind: "kinds-all" }, run: cx => F.openMenu(cx) },
       whole: { label: "Whole space", icon: ICON.expand, lit: Boolean(F.bar().whole), hint: { kind: "whole" }, run: cx => a.whole(cx) },
@@ -1650,7 +1652,47 @@ export class Monitor {
   }
   // (A2c) F and the crosshair: follow on or off, said on the hint line.
   toggleFollow(cx) {
+    // ((R2F-e) The tree: round 2's follow, the list's (treeFollow).)
+    if (this.list?.on()) { this.treeFollow(cx); return; }
     this.canvas.setFollow(!this.canvas.followOn, cx);
+  }
+  // ((R2F-e) Round 2's follow on the tree (list.js followTo: the list scrolls the least to keep the newest ripple's row in
+  // view, at most once every 0.8 s; it waits while you scroll, the "↓" at the tree's bottom brings it back): the crosshair
+  // turns it to wait or back on, lit while it follows. The list's scroll, the "↓" and its fit (a list that fits follows
+  // again) keep the crosshair's light in step: the top bar drawn again when it turns (followLight).)
+  r2feInit() {
+    const Li = this.list, sc = Li.scrolled.bind(Li), rd = Li.redraw.bind(Li);
+    Li.scrolled = cx => { sc(cx); this.followLight(); };
+    Li.redraw = cx => { rd(cx); this.followLight(); };
+  }
+  followOn() { return this.list?.on() ? !this.list.scroll.waits : Boolean(this.canvas?.followOn); }
+  followLight() {
+    if (!this.list?.on()) return;
+    if (this.L?.mode === "tree") this.list.places();
+    const on = !this.list.scroll.waits;
+    if (on === this.followLit) return;
+    this.followLit = on;
+    this.top?.set_props({ key: this.pk });
+  }
+  treeFollow(cx) {
+    const Li = this.list, S = Li.scroll;
+    if (S.waits) {
+      S.resume();
+      const k = S.pending;
+      if (k != null) Li.followTo(k, cx); else Li.redraw(cx);
+      this.say("Follow: the list scrolls to keep the newest ripple in view (scrolling it yourself makes it wait)", cx);
+    } else {
+      S.waits = true;
+      Li.redraw(cx);
+      this.say("Follow waits: the list stays where it is (the crosshair or the \u2193 at its bottom follows again)", cx);
+    }
+    this.followLight();
+  }
+  // (Its words on the hint line.)
+  treeFollowHint() {
+    return !this.list.scroll.waits
+      ? { text: "Follow is on: the list scrolls to keep the newest ripple in view \u00b7 scrolling it yourself makes it wait", click: "stop following" }
+      : { text: "Follow waits: the list stays where it is \u00b7 on, it scrolls to keep the newest ripple in view", click: "follow" };
   }
   // (A2c) Follow turned on or off (WHY: "drag" or "scroll" when the owner's own move did it): the crosshair, and words.
   followSaid(on, why, cx) {
@@ -2063,7 +2105,7 @@ export class Monitor {
         : { text: "No space is marked: the comet layout shows the space you mark", click: "mark one" };
       // (A2c) Follow's crosshair.
       // ((FW1) Resting: none shown to follow, said so.)
-      case "follow": return this.canvas.followOn ? { text: this.canvas.resting ? `Follow is on, waiting: no running comet shows on the map, it goes on when one does · a drag or a scroll stops it`
+      case "follow": return this.list?.on() ? this.treeFollowHint() : this.canvas.followOn ? { text: this.canvas.resting ? `Follow is on, waiting: no running comet shows on the map, it goes on when one does · a drag or a scroll stops it`
         : `Follow is on: the view keeps the picked comet, else the ${this.followFirst()} shown, in view, moving when it leaves the middle · a drag or a scroll stops it`, click: "stop following" }
         : { text: `Follow: the view keeps the picked comet, else the ${this.followFirst()} shown, in view, moving only when it leaves the middle`, click: "follow" };
       case "menu": return this.menuHint(it.i);
@@ -2163,7 +2205,7 @@ export class Monitor {
     let drawn = [];
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
-      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: Boolean(this.canvas?.followOn), look: Boolean(this.look), places: p => { this.menuAt = p; },
+      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: this.followOn(), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
       filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), ...this.chipsBar(cx) } : null, chipsAt: right => { this.chipsRight = right; },

@@ -109,3 +109,47 @@ if (on()) {
   noErrors(w3);
   pass("(item 2) History off: an ended process leaves the process Inspector as its hue is freed 5 s after it ended (cat, then git), so the new process taking that hue alone shows it and none turns gray while listed; a running child of an ended parent stays, indented under the ones kept; History on unchanged");
 }
+
+// ---- 3. The crosshair (top-follow) on the tree is round 2's follow: the list scrolls to keep the newest ripple's row in
+// ---- view (monitor.followTo, checklist 82); a click makes it wait (the list stays, the "↓" shows) or follows again (to
+// ---- the row it waited with); a hand scroll makes it wait and the crosshair goes dark; round 2's words on the hint line.
+if (on()) {
+  const B = big({ top: 60 }), w = await tw({ pics: [B], claim: false, size: [1400, 700] }), m = w.monitor(), Li = m.list;
+  await w.frame();
+  assert(Li.scroll.max > 0, `the list scrolls (${Li.scroll.max})`);
+  const bg = () => opv(w.byId("top-follow"), "bg"), lit = bg(), freeWas = Boolean(m.canvas.followOn);
+  assert(!Li.scroll.waits, "follow is on at first");
+  await hoverPart(w, "top-follow");
+  const h1 = hintNow(w);
+  assert(h1.includes("newest ripple") && h1.includes("stop following") && !/picked comet|busiest|middle|drag/.test(h1), `round 2's words (${h1})`);
+  await hoverPart(w, "top-follow", false);
+  await w.click("top-follow");
+  assert(Li.scroll.waits && Boolean(m.canvas.followOn) === freeWas, "a click makes the list's follow wait (the free map's left as it was)");
+  assert.notEqual(bg(), lit, "the crosshair dark");
+  assert(hintNow(w).includes("Follow waits"), `said (${hintNow(w)})`);
+  assert(Li.downBox(), "the ↓ at the tree's bottom shows");
+  // A ripple far down the list: no scroll while follow waits; the crosshair again: the list goes to it.
+  const far = [...Li.places().at.keys()].filter(k => !m.rowBox(k)).at(-1), s0 = Li.scroll.s;
+  assert(far, "a row below the view");
+  S.call(w.root, "event", cx => m.followTo(far, cx));
+  await w.frame();
+  assert.equal(Li.scroll.s, s0, "waiting: the list stays");
+  await hoverPart(w, "top-follow");
+  assert(hintNow(w).includes("Follow waits") && hintNow(w).includes("follow"), `its words while it waits (${hintNow(w)})`);
+  await hoverPart(w, "top-follow", false);
+  await w.click("top-follow");
+  assert(!Li.scroll.waits && bg() === lit, "a click: follow on, the crosshair lit");
+  assert(Li.scroll.s > s0 && m.rowBox(far), `the list went to the row it waited with (${s0} -> ${Li.scroll.s})`);
+  // The owner's own scroll: follow waits and the crosshair goes dark at once; the ↓ brings both back.
+  await S.advance(900);
+  const T = m.geo.tree, p = { x: T.x + T.w / 2, y: T.y + T.h / 2 };
+  w.fire(listEl(w), "on_scroll_wheel", { delta: { y: 120 }, ...evAt(w, p) });
+  await w.frame();
+  assert(Li.scroll.waits && bg() !== lit, "a hand scroll: follow waits, the crosshair dark");
+  const d = Li.downBox();
+  await clickAt(w, { x: d.x + d.w / 2, y: d.y + d.h / 2 });
+  assert(!Li.scroll.waits && bg() === lit, "the ↓: follow again, the crosshair lit");
+  noErrors(w);
+  pass("(item 3) the crosshair on the tree is round 2's follow: lit while the list follows the newest ripple, a click makes it wait (the list stays for a ripple out of view, the ↓ shows) and again follows (to the row it waited with), a hand scroll darkens it and the ↓ lights it; round 2's words on the hint line, not the free map's");
+}
+
