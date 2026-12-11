@@ -303,8 +303,8 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   m.relayout();
   await w.click("top-look");
   const look = w.ids(x => x.startsWith("look-row:"));
-  // ((M2) FS's Tint right after the see-throughs.)
-  assert.deepEqual(look, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"].map(x => `look-row:${x}`), `the Look menu in tree mode: ${look}`);
+  // ((M2) FS's Tint right after the see-throughs. (CUR) Bursts before Presets.)
+  assert.deepEqual(look, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"].map(x => `look-row:${x}`), `the Look menu in tree mode: ${look}`);
   assert(text(w.byId("look-row:group")).includes("Group numbered folders"), "Group numbered folders");
   await w.click("look-opt:map:boxes");
   assert.equal(w.h.shared.get("comet.map"), "boxes", "Map: boxes written");
@@ -322,14 +322,16 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   assert(boxesLook.includes("look-row:map") && !boxesLook.includes("look-row:group") && boxesLook.includes("look-row:trail-style"), `the boxes' Look menu with Map: ${boxesLook}`);
   // Settings › Map: in tree mode Map first, Group numbered folders after Dead boxes, the boxes' own rows hidden; in boxes
   // mode the rows as before with Map before Slide the view.
-  const SW = w.mod.settings.SettingsWindow.prototype, me = { mapRow: SW.mapRow, groupRow: SW.groupRow };
+  // ((CUR) The tree's list is the curated one (cur.mjs checks it whole): its rows made by the window's own methods.)
+  const SW = w.mod.settings.SettingsWindow.prototype, me = Object.create(SW);
   const rows = ["trail", "trail-style", "trail-fade", "box-life", "places", "dead", "rank", "grid-motion", "see-nodes", "see-panels", "slide"].map(id => ({ id }));
   assert.deepEqual(SW.mapRows.call(me, rows).map(r => r.id), ["trail", "trail-style", "trail-fade", "box-life", "places", "dead", "rank", "grid-motion", "see-nodes", "see-panels", "map", "slide"], "boxes: Map before Slide the view");
   w.h.shared.set("comet.map", "tree");
   const treeRows = SW.mapRows.call(me, rows);
-  assert.deepEqual(treeRows.map(r => r.id), ["map", "box-life", "dead", "group", "rank", "grid-motion", "see-nodes", "see-panels", "slide"], "tree: Map first, Group after Dead boxes");
-  assert(treeRows[0].value === "tree" && treeRows[3].on === true, "Map tree, Group on when absent");
-  treeRows[3].act(null);
+  assert.deepEqual(treeRows.map(r => r.id).slice(0, 3), ["map", "dead", "group"], "tree: Map first, Group after Dead boxes");
+  assert(!treeRows.some(r => ["trail", "trail-style", "places", "box-life"].includes(r.id)), "tree: no boxes-only row");
+  assert(treeRows[0].value === "tree" && treeRows[2].on === true, "Map tree, Group on when absent");
+  treeRows[2].act(null);
   assert.equal(w.h.shared.get("comet.try").group, false, "the Group row writes comet.try.group");
   treeRows[0].set(1, null);
   assert.equal(w.h.shared.get("comet.map"), "boxes", "the Map row writes comet.map");

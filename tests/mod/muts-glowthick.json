@@ -170,8 +170,8 @@
  [
   "G29 a preset's width alone not written",
   "settings.js",
-  " || widthOf(now) !== widthOf(p.try)) setShared(TRY",
-  ") setShared(TRY"
+  " || widthOf(now) !== widthOf(p.try) || groupOf(now) !== group) setShared(TRY",
+  " || groupOf(now) !== group) setShared(TRY"
  ],
  [
   "G30 Trail width after Glow",

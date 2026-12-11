@@ -320,14 +320,14 @@
  [
   "F54 Settings › Map: the boxes' rows in tree mode",
   "settings.js",
-  "rows.filter(r => ![\"trail\", \"trail-style\", \"trail-fade\", \"places\"].includes(r.id))",
-  "rows"
+  "    return this.treeRows(rows);",
+  "    return rows;"
  ],
  [
   "F55 Settings › Map: no Group row",
   "settings.js",
-  "r.id === \"dead\" ? [r, this.groupRow()] : [r]",
-  "[r]"
+  "this.deadRow(true), this.groupRow(), this.cableRow()",
+  "this.deadRow(true), this.cableRow()"
  ],
  [
   "F56 the Group row writes nothing",

@@ -164,8 +164,8 @@
  [
   "N30 the nesting not kept",
   "nav.js",
-  "    m.say(`${n} ${n === 1 ? \"level\" : \"levels\"} of boxes`, cx);\n    this.save();",
-  "    m.say(`${n} ${n === 1 ? \"level\" : \"levels\"} of boxes`, cx);"
+  "    m.say(this.levels(n), cx);\n    this.save();",
+  "    m.say(this.levels(n), cx);"
  ],
  [
   "N31 the nesting opens .git",
@@ -316,12 +316,6 @@
   "nav.js",
   "return !info || !tab || info.tab === tab;",
   "return true;"
- ],
- [
-  "N64 Esc gives the keyboard to the comet pane",
-  "nav.js",
-  "try { run(\"pane.focus\", { pane: b }); }",
-  "try { run(\"pane.focus\", { pane: this.myPane() }); }"
  ],
  [
   "N65 a pane not focused takes the keyboard on comet.kb",

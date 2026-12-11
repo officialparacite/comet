@@ -62,13 +62,13 @@
  [
   "P10 comet.try written though none changed",
   "settings.js",
-  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k]) || widthOf(now) !== widthOf(p.try)) setShared(TRY,",
+  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k]) || widthOf(now) !== widthOf(p.try) || groupOf(now) !== group) setShared(TRY,",
   "setShared(TRY,"
  ],
  [
   "P11 a preset leaves the Try switches",
   "settings.js",
-  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k]) || widthOf(now) !== widthOf(p.try)) setShared(TRY, { ...now, ...p.try, width: widthOf(p.try) });",
+  "if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k]) || widthOf(now) !== widthOf(p.try) || groupOf(now) !== group) setShared(TRY, { ...now, ...p.try, width: widthOf(p.try), ...(groupOf(now) !== group ? { group } : {}) });",
   ""
  ],
  [
@@ -188,8 +188,8 @@
  [
   "P31 saved ones matched before the shipped",
   "settings.js",
-  "presets() { return [...PRESETS, ...this.saved]; }",
-  "presets() { return [...this.saved, ...PRESETS]; }"
+  "export const presetsFor = (map, saved = []) => [...PRESETS.filter(p => mapOf(map) !== \"tree\" || TREE_PRESETS.includes(p.name)), ...saved];",
+  "export const presetsFor = (map, saved = []) => [...saved, ...PRESETS.filter(p => mapOf(map) !== \"tree\" || TREE_PRESETS.includes(p.name))];"
  ],
  [
   "P32 a changed file not read again",

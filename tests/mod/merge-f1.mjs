@@ -45,7 +45,9 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
   await w.frame();
   assert(m.L !== L0 && m.L.rows === rows0 && m.L.circles.length === m.flow.cables.length && m.flow.L === m.L, "a relayout with the same rows keeps them (the layout before given), the flow's heads on the new L");
-  assert(m.L.comets.length > m.L.circles.length && m.D.procs.length === m.L.comets.length, `the process Inspector lists every shown process, cable or not (${m.D.procs.length} rows, ${m.L.circles.length} heads)`);
+  // ((CUR) Less the wrappers, always folded in tree mode: words.js wrapperOf.)
+  const listed = m.L.comets.filter(c => !w.mod.words.wrapperOf(c.pr));
+  assert(listed.length > m.L.circles.length && listed.length < m.L.comets.length && m.D.procs.length === listed.length, `the process Inspector lists every shown process but the wrappers, cable or not (${m.D.procs.length} rows, ${m.L.circles.length} heads)`);
   noErrors(w);
   pass(`FF's flowTake after the tree's layout in take() and relayout(): ${seen[0].cables} cables and heads; the process Inspector lists all ${m.D.procs.length} shown processes`);
 }

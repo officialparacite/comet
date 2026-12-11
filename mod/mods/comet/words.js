@@ -4,6 +4,7 @@
 // in, plain data out: no Herdr calls.
 import { DIM, RED, ago, clock, num, timeOfDay, baseName, touchColor } from "./look.js";
 import { procColor } from "./hues.js";
+import { plain } from "./comets.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
 // A layout's name on screen: the ram layout is CATALYST, as its own strip says (the owner, Dec 10 2026: "The
@@ -146,10 +147,16 @@ export function inspectBox(it, pic, now) {
 // (L's circles), as a family tree: each under the nearest one it came from that's on screen (Kiro, then what it ran,
 // indented); at each level the running ones first, then in the order they started. A row: its hue, its name and
 // count, how long it has run, and what it's doing now: the kind of its touch of its last file (`at`) and that file.
+// ((CUR, the owner's bar: "wrappers folded", always on in tree mode) A process that only runs others: it touched no file
+// itself (no place, no file of its own) and isn't an agent (a terminal's or an agent's own shell, the sh round each
+// command, node or bun running a tool). In tree mode the process Inspector leaves it out, its children hanging from its
+// nearest shown ancestor (as the reference, manim/real_view.py procs(), shows no bash rows).
+export const wrapperOf = pr => Boolean(pr) && !pr.at && !(Array.isArray(pr.files) && pr.files.length > 0) && !(pr.agent && plain(pr.name) === plain(pr.agent));
 export function inspectSpace(pic, now, L = null) {
   const space = pic?.space ?? {}, byId = procsById(pic);
   // ((M1) In tree mode every shown process (flow.js L.comets), not only those with a cable's head now.)
-  const circles = [...(L?.comets ?? L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr);
+  // ((CUR) Less the wrappers in tree mode: wrapperOf.)
+  const circles = [...(L?.comets ?? L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr && !(L?.mode === "tree" && wrapperOf(c.pr)));
   const on = new Map(circles.map(c => [c.id, c]));
   const upOf = id => { for (let u = byId.get(id)?.parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
   const kids = new Map();

@@ -26,8 +26,8 @@
  [
   "X4 the kinds' menu leaves the mark's list open",
   "filter.js",
-  "  openMenu(cx) { this.m.closeMenu(cx); this.menu = { at: 0 };",
-  "  openMenu(cx) { this.menu = { at: 0 };"
+  "  openMenu(cx) { this.m.closeMenu(cx); this.menu = {};",
+  "  openMenu(cx) { this.menu = {};"
  ],
  [
   "X5 the chip's room not kept as a pane's buttons give way",
