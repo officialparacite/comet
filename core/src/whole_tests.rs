@@ -294,6 +294,38 @@ fn a_held_process_that_ended_while_off_stays_as_it_was_kept_when_tracked_again()
     assert!(key["who"].to_string().contains(cc_id.as_str().unwrap()), "{key}");
 }
 
+/// The review of E6 and E7c (its issue 2): a held comet keeps its
+/// terminal's tab and agent as they were when the terminal stopped being
+/// tracked. t1 off, Herdr then reports another agent (claude) and tab
+/// there: t1's comets in Whole Mac don't change, while t3's, tracked, show
+/// what Herdr reports now.
+#[test]
+fn a_held_comets_tab_and_agent_stay_as_they_were_when_its_terminal_stopped_being_tracked() {
+    let mut s = S { e: engine(&["t1", "t3"]), seq: 0 };
+    let cc = s.child(1, 10, 11, "cc");
+    let ls = s.child(2, 30, 31, "ls");
+    s.open(10, &cc, "/private/tmp/a.o", true);
+    s.open(11, &ls, "/private/tmp/b.txt", false);
+    let look = |p: &Value, pid: i64| {
+        let c = p["procs"].as_array().unwrap().iter().find(|c| c["pid"] == pid).unwrap_or_else(|| panic!("{pid}: {}", p["procs"]));
+        (c["tab"].as_str().map(str::to_string), c["agent"].as_str().map(str::to_string))
+    };
+    let was = |tab: &str, agent: Option<&str>| (Some(tab.to_string()), agent.map(str::to_string));
+    let before = s.pic(1, 100);
+    assert_eq!((look(&before, 11), look(&before, 31)), (was("1", Some("kiro")), was("1", None)));
+    s.e.set_tracked(vec!["t3".into()]);
+    let mut fresh = herdr();
+    fresh.terminals[0].agent = Some("claude".into());
+    fresh.terminals[0].tab = Some("2".into());
+    fresh.terminals[2].agent = Some("codex".into());
+    s.e.apply_herdr(fresh);
+    let mac = s.pic(1, 200);
+    assert_eq!(look(&mac, 11), was("1", Some("kiro")), "cc: as when t1 stopped being tracked");
+    assert_eq!(look(&mac, 10), was("1", Some("kiro")), "t1's shell too");
+    assert_eq!(look(&mac, 31), was("1", Some("codex")), "t3's ls, tracked: as Herdr says now");
+    assert!(!mac["procs"].to_string().contains("claude"), "{}", mac["procs"]);
+}
+
 /// The review of E7 (its issue 2): an untracked program renaming a tracked
 /// program's file, hard linking a sensitive file, listing a folder (readdir
 /// on) and renaming a folder leaves Whole Mac as the tracked terminal left

@@ -236,8 +236,8 @@ impl Engine {
     /// The terminals Whole Mac tracks now (serve's track.json, replay's
     /// `--track`): their families' later events are its; what it recorded
     /// stays (its record, until it closes), and so does what each process it
-    /// holds of a terminal no longer tracked showed then (its name and
-    /// command line), whatever it runs next. Tracked
+    /// holds of a terminal no longer tracked showed then (its name, command
+    /// line, and its terminal's tab and agent), whatever it runs next. Tracked
     /// again, each shows what it runs from its first event while tracked, its
     /// end aside (Engine::take): one that ended meanwhile stays as it was.
     pub fn set_tracked(&mut self, terminals: Vec<String>) {
@@ -247,7 +247,9 @@ impl Engine {
         for w in self.watched.iter_mut().filter(|w| w.whole) {
             for p in w.holds() {
                 if !tracks(&terminals, &self.procs, &self.herdr, p) {
-                    w.keep_as_is(&self.procs, p);
+                    let term = self.procs.list[p].terminal.and_then(|t| self.herdr.terminals.get(t));
+                    let (tab, agent) = term.map(|t| (t.tab.clone(), t.agent.clone())).unwrap_or_default();
+                    w.keep_as_is(&self.procs, p, tab, agent);
                 }
             }
             w.changed();

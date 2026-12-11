@@ -676,8 +676,10 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         let Some(rep) = group.iter().copied().max_by_key(|&p| (ps.list[p].start, p)) else { continue };
         let running = shown.iter().any(|&p| ps.list[p].ended.is_none());
         let r = &ps.list[rep];
-        // Whole Mac: a process no longer tracked as it was then.
-        let (rname, rargv) = w.shown_as(ps, rep);
+        // Whole Mac: a process no longer tracked, as it was then (its name,
+        // command line, and its terminal's tab and agent).
+        let kept = w.kept.get(&rep);
+        let (rname, rargv) = kept.map_or((r.name.as_str(), r.argv.as_slice()), |k| (k.name.as_str(), k.argv.as_slice()));
         let name = if circle.top { rname.to_string() } else { circle.name.clone() };
         // A record also counts the processes let go (the circle's aggregates).
         let record = shown.is_empty();
@@ -690,7 +692,8 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         let (term, tab, agent) = match r.terminal.filter(|_| !circle.outsider) {
             Some(t) => {
                 let t = &inp.herdr.terminals[t];
-                (Some(t.address.clone()), t.tab.clone(), t.agent.clone())
+                let (tab, agent) = kept.map_or((&t.tab, &t.agent), |k| (&k.tab, &k.agent));
+                (Some(t.address.clone()), tab.clone(), agent.clone())
             }
             None => (None, None, None),
         };

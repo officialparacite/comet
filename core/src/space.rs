@@ -517,6 +517,17 @@ pub struct Ctx<'a> {
     pub trail: usize,
 }
 
+/// Whole Mac: a process it holds as it was when its terminal stopped being
+/// tracked: its name and command line, and its terminal's tab and agent as
+/// Herdr had them then.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Kept {
+    pub name: String,
+    pub argv: Vec<String>,
+    pub tab: Option<String>,
+    pub agent: Option<String>,
+}
+
 pub struct Watched {
     pub space: usize,
     /// The folder as the watcher writes it.
@@ -526,12 +537,12 @@ pub struct Watched {
     /// outsider's; library reads are hidden inside it too.
     pub whole: bool,
     pub listing: Listing,
-    /// Whole Mac: the name and command line each process it holds had when
-    /// its terminal stopped being tracked (Engine::set_tracked), which its
-    /// pictures show instead of what it runs since; let go at its first
-    /// event while tracked again, its end aside (the reviews of E7, its
-    /// issue 1, and of E6 and E7c, its issue 1).
-    pub kept: HashMap<Pidx, (String, Vec<String>)>,
+    /// Whole Mac: what each process it holds showed when its terminal
+    /// stopped being tracked (Engine::set_tracked), which its pictures show
+    /// instead of what it runs since and what Herdr says of its terminal
+    /// since; let go at its first event while tracked again, its end aside
+    /// (the reviews of E7, its issue 1, and of E6 and E7c, its issues 1 and 2).
+    pub kept: HashMap<Pidx, Kept>,
     pub out: Vec<OutFile>,
     out_by_path: HashMap<String, usize>,
     /// Outside files let go, for new ones.
@@ -695,11 +706,12 @@ impl Watched {
     }
 
     /// Whole Mac: process `p`, one it holds, is no longer tracked: its
-    /// pictures keep the name and command line it has now (or had when it
-    /// was first no longer tracked), whatever it runs next.
-    pub fn keep_as_is(&mut self, procs: &Procs, p: Pidx) {
+    /// pictures keep the name and command line it has now and its terminal's
+    /// `tab` and `agent` (or those it had when it was first no longer
+    /// tracked), whatever it runs next and whatever Herdr says next.
+    pub fn keep_as_is(&mut self, procs: &Procs, p: Pidx, tab: Option<String>, agent: Option<String>) {
         let pr = &procs.list[p];
-        self.kept.entry(p).or_insert_with(|| (pr.name.clone(), pr.argv.clone()));
+        self.kept.entry(p).or_insert_with(|| Kept { name: pr.name.clone(), argv: pr.argv.clone(), tab, agent });
     }
 
     /// Whole Mac: process `p`, kept as it was, acts while tracked again (the
@@ -710,15 +722,6 @@ impl Watched {
     pub fn tracked_again(&mut self, procs: &Procs, p: Pidx, trail_len: usize) {
         if procs.list[p].ended.is_none() && self.kept.remove(&p).is_some() {
             self.moved(procs, p, true, trail_len);
-        }
-    }
-
-    /// The name and command line pictures show for process `p`: those kept
-    /// when it was no longer tracked (Whole Mac), else what it runs.
-    pub fn shown_as<'a>(&'a self, procs: &'a Procs, p: Pidx) -> (&'a str, &'a [String]) {
-        match self.kept.get(&p) {
-            Some((name, argv)) => (name, argv),
-            None => (&procs.list[p].name, &procs.list[p].argv),
         }
     }
 

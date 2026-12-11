@@ -182,8 +182,10 @@ open at once).
   are (opens, writes, renames, links, deletes, folders made, listings). Work a tracked program
   hands to launchd (`open -a`, XPC helpers, `brew services`) isn't of its family, so Whole Mac
   doesn't see it. Once a terminal is turned off, what Whole Mac recorded of it stays, and each
-  process it holds of that terminal keeps the name and command line it had then, whatever it
-  runs next (an `exec ssh host` typed in its shell shows nothing of ssh). Tracked again, nothing it ran meanwhile shows at once: each
+  process it holds of that terminal keeps the name and command line it had then, and its
+  terminal's tab and agent as Herdr had them then, whatever it runs next and whatever Herdr says
+  next (an `exec ssh host` typed in its shell shows nothing of ssh; claude started there after
+  Kiro shows nowhere in Whole Mac). Tracked again, nothing it ran meanwhile shows at once: each
   shows what it runs from its first event while tracked, its end aside (one that ended meanwhile
   stays as it was kept), as a process first seen then shows its command line once it acts. Whole
   Mac wants the watcher only while it tracks a terminal: open with none tracked, it starts no
