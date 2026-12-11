@@ -169,6 +169,11 @@ function heapPush(ix, k, r) {
   while (i > 0) { const up = (i - 1) >> 1; if (K[up] <= k) break; K[i] = K[up]; V[i] = V[up]; i = up; }
   K[i] = k; V[i] = r;
 }
+function heapDown(ix, i) {
+  const K = ix.hk, V = ix.hv, n = K.length, k = K[i], v = V[i];
+  for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; }
+  K[i] = k; V[i] = v;
+}
 function heapPop(ix) {
   const K = ix.hk, V = ix.hv, r = V[0], k = K.pop(), v = V.pop(), n = K.length;
   if (n > 0) {
@@ -184,7 +189,7 @@ function heapPop(ix) {
 function ixPass(S, pic, now, life, keep, o) {
   const was = S.ix, { full, flips, aliveRedo, next } = ixHead(S, now, life, keep, o), log = o.log ?? null;
   const ix = Object.assign(next, { recs: was?.recs ?? new Map(), order: [[], []], gen: (was?.gen ?? 0) + 1, hk: was?.hk ?? [], hv: was?.hv ?? [], alv: was?.alv ?? new Set(),
-    lid: log?.ix ?? null, ln: log?.n ?? null });
+    lid: log?.ix ?? null, ln: log?.n ?? null, bulk: full });
   const recs = ix.recs, gen = ix.gen, cand = [], lists = [pic.files ?? [], pic.outside ?? []], T = log?.recs ?? null;
   let seen = 0;
   for (let li = 0; li < 2; li++) {
@@ -315,13 +320,20 @@ export class History {
       const r = cand[c], e = cand[c + 1], p = r.p, last = lastIn(e);
       const moved = last + life, was = S.files.get(p), alert = Boolean(o.alerts?.has?.(p));
       r.moved = moved; r.pend = moved > now;
-      if (r.pend) heapPush(ix, moved, r);
+      if (r.pend && !ix.bulk) heapPush(ix, moved, r);
       const alv = !r.pend && Boolean(o.alive?.(p));
       if (alv !== r.alv) { r.alv = alv; if (alv) ix.alv.add(r); else ix.alv.delete(r); }
       if (moved > now || alv) { if (was) { S.files.delete(p); changed = true; } continue; }
       if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && was.last === last && was.alert === alert)) continue;
       fileSet(S, p, Object.assign(fileEntry(e, last, moved, o.color, id => S.names.get(id) ?? null), { alert }));
       changed = true;
+    }
+    // ((SPEED-2b) A look at every entry makes the heap of row-life ends once, at its end (Floyd's).)
+    if (ix.bulk) {
+      const K = [], V = [];
+      for (const r of ix.recs.values()) if (r.ok && r.pend) { K.push(r.moved); V.push(r); }
+      ix.hk = K; ix.hv = V; ix.bulk = false;
+      for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);
     }
     // (An alert seen since: kept by the time rule alone from now on.)
     if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }

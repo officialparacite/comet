@@ -272,7 +272,7 @@
  [
   "S2B-45 a touch again without its new end",
   "tree.js",
-  "      x.t = t;\n      heapPush(ix, t + life, x);",
+  "      x.t = t;\n      if (!bulk) heapPush(ix, t + life, x);",
   "      x.t = t;"
  ],
  [
@@ -388,5 +388,17 @@
   "tabs.js",
   "    if (end > now) { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }",
   "    { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }"
+ ],
+ [
+  "S2B-67 the tree's heap after a full pass left empty",
+  "tree.js",
+  "      for (const x of recs.values()) if (x.on) { K.push(x.t + life); Vh.push(x); }",
+  "      for (const x of recs.values()) if (x.on && false) { K.push(x.t + life); Vh.push(x); }"
+ ],
+ [
+  "S2B-68 History's heap after a full look left out of order",
+  "history.js",
+  "      for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);\n    }\n    // (An alert seen since",
+  "    }\n    // (An alert seen since"
  ]
 ]

@@ -203,6 +203,7 @@ export function treeLayout(pic, o = {}) {
   if (quick) {
     ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null };
     const recs = ix.recs, w0 = ++ix.w;
+    let bulk = false;
     gone = [];
     let seen = 0;
     // (A folder's kids: the nodes below it with live paths, each knowing its place there (ki).)
@@ -231,8 +232,9 @@ export function treeLayout(pic, o = {}) {
     const add = x => {
       const n = known(x.a);
       x.n = n; x.ii = n.items.length; n.items.push(x); x.on = true;
-      // ((SPEED-2b) Its row life's end in the heap: looked at again then (the log's layouts look at nothing else unchanged).)
-      heapPush(ix, x.t + life, x);
+      // ((SPEED-2b) Its row life's end in the heap: looked at again then (the log's layouts look at nothing else unchanged);
+      // a pass over every entry makes the heap once at its end instead (bulk).)
+      if (!bulk) heapPush(ix, x.t + life, x);
       if (x.dir) { n.dirN++; n.dir = true; n.engine = true; }
       queue(n).pLive = true;
       n.pNum++; n.pCount += x.w;
@@ -255,7 +257,7 @@ export function treeLayout(pic, o = {}) {
     // (A touch again, alive still: its folders' newest touch and light move on, nothing else.)
     const touch = (x, t) => {
       x.t = t;
-      heapPush(ix, t + life, x);
+      if (!bulk) heapPush(ix, t + life, x);
       const n = queue(x.n);
       n.pLive = true;
       if (t > n.pNewest) n.pNewest = t;
@@ -345,6 +347,7 @@ export function treeLayout(pic, o = {}) {
     // whose row life ran out since (the heap); the rest are as they were. Else every entry, as before.)
     const log = o.log ?? null, A0 = ix.alerted, own0 = ix.own;
     const viaLog = IX !== null && log !== null && !log.dup && ix.lid === log.ix && (log.n === ix.ln + 1 || log.n === ix.ln) && now >= ix.now && A0 !== null && own0 !== null;
+    bulk = !viaLog;
     if (viaLog) {
       const again = p => { const t = log.recs.get(p); if (t !== undefined) see(t.e); else { const x = recs.get(p); if (x !== undefined) see(x.e); } };
       if (log.n !== ix.ln) {
@@ -359,7 +362,11 @@ export function treeLayout(pic, o = {}) {
       for (const e of pic?.files ?? []) see(e);
       for (const e of pic?.outside ?? []) see(e);
       if (seen < recs.size) for (const [p, x] of recs) if (x.s !== w0) { off(x, p); tally(x, -1); recs.delete(p); }
-      while (ix.hk.length && ix.hk[0] <= now) heapPop(ix);
+      // (The heap made once from every live record (Floyd's: each from the middle down), none of them due.)
+      const K = [], Vh = [];
+      for (const x of recs.values()) if (x.on) { K.push(x.t + life); Vh.push(x); }
+      ix.hk = K; ix.hv = Vh;
+      for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);
     }
     Object.assign(ix, { lid: log?.ix ?? null, ln: log?.n ?? null, now, own: ownOut, alerted });
     settle();
@@ -817,6 +824,12 @@ function heapPop(o) {
     K[i] = k; V[i] = v;
   }
   return r;
+}
+// (Element I sifted down to its place.)
+function heapDown(o, i) {
+  const K = o.hk, V = o.hv, n = K.length, k = K[i], v = V[i];
+  for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; }
+  K[i] = k; V[i] = v;
 }
 // Who touched entry E last: its `who` entry [id, kind, count, at] with the latest at.
 function whoLastOf(e) {

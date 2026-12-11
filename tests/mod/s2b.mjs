@@ -347,7 +347,7 @@ if (section(3)) {
       }
     }
   };
-  for (let s = 1; s <= 12; s++) chain([...series(s + 700, { pictures: 40, marks: s % 2 === 0, paths: 120, burst: 30 })], { name: `seed ${s}`, seed: s, gaps: s > 8, cap: s === 5 ? 5 : undefined, foldto: s === 6 ? "top" : undefined });
+  for (let s = 1; s <= 12; s++) chain([...series(s + 700, { pictures: s <= 4 ? 100 : 40, marks: s % 2 === 0, paths: 120, burst: 30 })], { name: `seed ${s}`, seed: s, gaps: s > 8, cap: s === 5 ? 5 : undefined, foldto: s === 6 ? "top" : undefined });
   const real = [JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"))];
   const rp = process.env.COMET_S2B_REPLAY;
   if (rp && existsSync(rp)) real.push(readFileSync(rp, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)));
