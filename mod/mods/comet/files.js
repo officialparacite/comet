@@ -133,6 +133,24 @@ function sameEntry(a, b) {
 const huesOf = pic => { const m = new Map(); for (const p of pic.procs ?? []) if (p && typeof p.id === "string") m.set(p.id, procColor(p)); return m; };
 const huesKept = (was, now) => { if (was === null || was === undefined) return false; for (const [id, c] of was) if (now.get(id) !== c) return false; return true; };
 const alertsKey = pic => (pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string").join("\u0000");
+// ((SPEED-2b) What filesRows and its quick way (quickRows) both ask of entry E at path P (ALERTS: the paths alerts
+// name, BY_ID: the picture's processes): whether it's no row, and its looks (sensitive, alert, colour, kinds' colours).)
+function noRow(e, p, alerts) {
+  // ((LF) Dead boxes gray lays the whole space out: a file never touched is no row here (the touched ones stay, gray
+  // once their tree row is).)
+  if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) return true;
+  // ((R2F-c, E9) An engine's folded folder is no touched row of its own unless the folder itself was listed (readdir:
+  // its own `did`, E9 sends none else): its touched files are rows of their own (the review of E8, finding 2).)
+  if (e.folded && !e.did) return true;
+  return false;
+}
+function looksOf(e, p, alerts, byId) {
+  const sens = Boolean(e.sensitive), alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;
+  // ((M6) R2F-a's kinds in their processes' colours (only for a file with several who rows) are part of the reuse
+  // condition: they follow who's circles and times, which sameEntry doesn't compare, and the processes' hues.)
+  const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;
+  return { sens, alert, color, kc };
+}
 export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
   const C = o.cache instanceof FilesCache ? o.cache : null, group = o.group === false ? false : true;
@@ -150,16 +168,8 @@ export function filesRows(L, pic, o = {}) {
     seen.add(p);
     const e = byPath.get(p);
     if (!e) continue;
-    // ((LF) Dead boxes gray lays the whole space out: a file never touched is no row here (the touched ones stay, gray
-    // once their tree row is).)
-    if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;
-    // ((R2F-c, E9) An engine's folded folder is no touched row of its own unless the folder itself was listed (readdir:
-    // its own `did`, E9 sends none else): its touched files are rows of their own (the review of E8, finding 2).)
-    if (e.folded && !e.did) continue;
-    const key = alive?.get(p) ?? r.key, sens = Boolean(e.sensitive), alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;
-    // ((M6) R2F-a's kinds in their processes' colours (only for a file with several who rows) are part of the reuse
-    // condition: they follow who's circles and times, which sameEntry doesn't compare, and the processes' hues.)
-    const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;
+    if (noRow(e, p, alerts)) continue;
+    const key = alive?.get(p) ?? r.key, { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
     const w = was?.get(p);
     let row;
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;
@@ -210,11 +220,9 @@ function quickRows(L, pic, C, group, o) {
     if (w !== undefined && w.row.key === r.key && !(fresh && t.lc === log.n) && (!came || known(w))) { w.g = gen; continue; }
     const e = t.e;
     alerts ??= new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string"));
-    if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;
-    if (e.folded && !e.did) continue;
+    if (noRow(e, p, alerts)) continue;
     byId ??= new Map((pic.procs ?? []).map(x => [x.id, x]));
-    const key = r.key, sens = Boolean(e.sensitive), alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;
-    const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;
+    const key = r.key, { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) { w.e = e; w.g = gen; continue; }
     const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
     const row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };

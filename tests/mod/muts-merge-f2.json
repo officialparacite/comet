@@ -50,7 +50,7 @@
  [
   "MF2-9 the tree's chips count the boxes",
   "main.js",
-  "n: L ? rowKindCounts(L, p) : kindCounts(p, V) };",
+  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V) };",
   "n: kindCounts(p, V) };"
  ],
  [
