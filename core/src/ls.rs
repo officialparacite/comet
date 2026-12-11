@@ -493,4 +493,35 @@ mod tests {
             assert!(ls_as(&home, &on, &Path::new("/Volumes").join(v)).is_ok() && ls_as(&home, &on, &data.join("Volumes").join(v)).is_ok());
         }
     }
+
+    #[test]
+    fn e9_dots_in_a_path_are_taken_as_the_kernel_takes_them() {
+        // The review of E8, its finding 10: `..` in an `ls` path and a
+        // relative link climbing out. `..` steps back from the folder the
+        // way has reached (after a link, from where the link led, not from
+        // the link's folder), and every name after it is held against the
+        // protected folders as any other.
+        let t = crate::temp::TempDir::new("ls-dots");
+        let home = std::fs::canonicalize(t.path()).unwrap().join("o");
+        for d in ["code/app/src", "Desktop/secret", "elsewhere/inner"] {
+            std::fs::create_dir_all(home.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink("../Desktop", home.join("code/up")).unwrap();
+        std::os::unix::fs::symlink("../elsewhere/inner", home.join("code/in")).unwrap();
+        std::os::unix::fs::symlink(home.join("elsewhere/inner"), home.join("code/abs")).unwrap();
+        let ls = |p: PathBuf| ls_as(&home, &[], &p);
+        assert_eq!(names(&ls(home.join("code/app/../app")).unwrap().0), [("src", true)]);
+        assert_eq!(names(&ls(home.join("code/app/src/../..")).unwrap().0), [("abs", false), ("app", true), ("in", false), ("up", false)]);
+        for p in ["code/../Desktop", "code/app/../../Desktop/secret", "code/up", "code/up/secret", "code/in/../../Desktop", "elsewhere/../code/up/."] {
+            assert_eq!(ls(home.join(p)), Err(PROTECTED), "{p}");
+        }
+        // After a link, `..` is its target's folder's (elsewhere), as the
+        // kernel takes it, not the link's (code).
+        for p in ["code/in/..", "code/abs/.."] {
+            assert_eq!(names(&ls(home.join(p)).unwrap().0), [("inner", true)], "{p}");
+        }
+        assert!(ls(home.join("code/in")).unwrap().0.is_empty());
+        // Above `/` is `/`.
+        assert_eq!(ls(PathBuf::from("/../..")).map(|x| x.0), ls(PathBuf::from("/")).map(|x| x.0));
+    }
 }

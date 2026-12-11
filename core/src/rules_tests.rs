@@ -2850,3 +2850,61 @@ fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
     assert_eq!((&git["who"][0][1], &git["who"][0][2], &git["who"][0][3]), (&Value::from("read"), &Value::from(1), &Value::from(30)), "its own listing once");
     assert_eq!(file(&p, ".git/objects/ab/cd")["did"], "write", "its files still their own");
 }
+
+#[test]
+fn e9_a_touched_sensitive_file_inside_a_fold_is_its_own_sensitive_entry() {
+    // The review of E8, its finding 10: a sensitive file touched inside a
+    // folded folder (deeper than three, or `.git`) carries `sensitive` on
+    // its own entry and its alert names its exact path; the fold itself
+    // has neither. Past the budget and past 30 minutes it's still sent.
+    let mut s = listed(&[".git/HEAD", "deps/a/b/c/d/.env", "src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/deps/a/b/c/d/.env", false);
+    s.at(11, cat.clone(), What::Create { path: "/w/p/.git/.env.local".into(), node: Node::File });
+    let p = s.pic(20);
+    for (f, did) in [("deps/a/b/c/d/.env", "read"), (".git/.env.local", "new")] {
+        let e = file(&p, f);
+        assert_eq!((e["sensitive"].as_bool(), e["did"].as_str()), (Some(true), Some(did)), "{e}");
+    }
+    let fold = file(&p, "deps/a/b/c");
+    assert_eq!((fold["folded"].as_bool(), fold.get("sensitive"), fold.get("did"), &fold["why"]), (Some(true), None, None, &serde_json::json!(["deep"])), "{fold}");
+    assert_eq!(file(&p, ".git").get("sensitive"), None);
+    let alerts: Vec<&str> = p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(alerts, ["deps/a/b/c/d/.env", ".git/.env.local"]);
+    // 5,000 newer touches in .git, 40 minutes later: both still sent.
+    for i in 0..5_000 {
+        s.at(2_400_000 + i / 10, cat.clone(), What::Create { path: format!("/w/p/.git/objects/{:02x}/{i:05}", i % 256), node: Node::File });
+    }
+    let p = s.pic(2_401_000);
+    assert_eq!(p["files_left"].as_u64(), Some(1_002), "5,000 made, 3,998 sent beside the two sensitive ones");
+    for f in ["deps/a/b/c/d/.env", ".git/.env.local"] {
+        assert_eq!(file(&p, f)["sensitive"], true, "{f}");
+    }
+}
+
+#[test]
+fn e9_a_folder_made_while_watched_holds_its_files_exact_and_the_picture_small() {
+    // The review of E8, its finding 10 (IN_CAP and a folder made while
+    // watched): out/ made while watched is a loaded folder that folds once
+    // past 40 files, so IN_CAP never lets its files go from the record
+    // (the review's later item: such folders turned into stubs past a
+    // size). Each touched file there is its own entry, exact, and a
+    // picture sends the newest 4,000 of the 25,000, its bytes bounded.
+    let mut s = listed(&["src/a.rs"]);
+    let gen = family(&mut s, "gen");
+    s.at(T0, gen.clone(), What::Create { path: "/w/p/out".into(), node: Node::Folder });
+    let n = 25_000;
+    for i in 0..n {
+        s.at(T0 + 1 + i as i64 / 10, gen.clone(), What::Create { path: format!("/w/p/out/obj-{i:05}.o"), node: Node::File });
+    }
+    let line = line_of(&s, T0 + 3_000);
+    assert!(line.len() < 1_100_000, "a picture of {} bytes", line.len());
+    let p: Value = serde_json::from_str(&line).unwrap();
+    let out = file(&p, "out");
+    assert_eq!((out["folded"].as_bool(), out["count"].as_u64(), &out["why"], out.get("did")), (Some(true), Some(n as u64), &serde_json::json!(["big"]), None), "{out}");
+    let under: Vec<&str> = paths_of(&p, "files").into_iter().filter(|f| f.starts_with("out/")).collect();
+    assert_eq!((under.len(), p["files_left"].as_u64()), (crate::picture::TOUCHED, Some((n - crate::picture::TOUCHED) as u64)));
+    assert_eq!((under.first().copied(), under.last().copied()), (Some("out/obj-21000.o"), Some("out/obj-24999.o")), "the newest, in path order");
+    assert!(under.iter().all(|f| file(&p, f)["did"] == "new"));
+    assert!(s.e.held().spaces.nodes > n, "the record keeps them all (IN_CAP: folders the listing folded)");
+}
