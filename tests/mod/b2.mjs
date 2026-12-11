@@ -8,7 +8,11 @@
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { world, picture, text, opv, S, RIFT, riftSpace, showRow } from "./harness.mjs";
+import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { world, picture, text, opv, has, S, RIFT, riftSpace, showRow, MOD, REPO } from "./harness.mjs";
+import { big, deep } from "./pictures.mjs";
 
 const ONLY = process.env.B2_ONLY ? Number(process.env.B2_ONLY) : null;
 let section = 0, passed = 0;
@@ -969,7 +973,7 @@ if (on()) {
     await w.hover("menu-6", false);
     w.h.ran.length = 0;
     await w.click("menu-6");
-    assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.split", "p70"]], "split right of api's terminal");
+    assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name, x.args.direction]), [["pane.split", "p70", "right"]], "split right of api's terminal");
     assert.deepEqual(w.h.ran[0].args.props, { dock: w.h.ran[0].args.props.dock, space: "sp2" }, "its props: the dock token and the space it goes to");
     await S.advance(60);
     const made = w.h.splits.at(-1);
@@ -1379,4 +1383,1400 @@ if (on()) {
     noErrors(w);
   }
   pass("(verify #18, #17, on the tree) the Inspector's texts: nothing picked the space's processes; a process row picked: its name and running time, command, pid, parent chain, tab, start, read and written with outside counts, the last 30 s as bars in its hue, its children (a child row shows the child, its words going with it) and its files with counts and how long ago; a file row picked (outside, and the space's own by its key): who touched it, how often, when, its alert, where; a sensitive file in the project red, said so, never opened by a double-click; an ended process's hue freed 5 s after it ended");
+}
+
+// ---- 10. (verify #39) comet's settings window from the gear: it reads comet-core settings; sections Watch and Map;
+// ---- each kind with its name and cost, switched by a click (settings kind KIND on|off), one whose watcher isn't
+// ---- installed says so and can't be switched on; a newer window closes this one; closed, comet.kb {at} and the
+// ---- monitor takes the keyboard back (a newer at only); a kind's rate in threes; a change that fails says why above
+// ---- the rows, a slow one says slow, the next that works clears it. (The boxes' trail length row isn't the tree's:
+// ---- the tree draws no trails, Settings › Map has no Trail row: cur.mjs TREE_MAP.) --------------------------------
+if (on()) {
+  const w = await tw({ pics: [CAT] });
+  await w.frame();
+  await w.click("top-gear");
+  const spec = w.h.overlays.at(-1);
+  const win = S.open(w.mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+  const sdraw = async () => { await S.settle(); S.draw(win); return S.tree(win); };
+  let t = await sdraw();
+  const sid = id => t.all.find(n => S.idOf(n) === id);
+  assert.deepEqual(w.core.calls.at(-1), ["settings"], "it reads comet-core settings");
+  assert(text(sid("settings-sections")).includes("Watch") && text(sid("settings-sections")).includes("Map"), "sections Watch and Map");
+  assert(text(sid("settings-row-kind-close")).startsWith("Exact changes"), "each kind with its name");
+  assert(text(sid("settings-row-kind-close")).includes("about 14% of one core"), "and its cost in plain words");
+  assert(text(sid("settings-row-kind-write")).includes("isn't installed"), "a kind whose watcher isn't installed says so");
+  const click = async id => { w.bubble(sid(id), "on_click", { click_count: 1, modifiers: {} }, t); t = await sdraw(); };
+  await click("settings-row-kind-close");
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "kind", "close", "on"], "a click switches it: settings kind close on");
+  assert(sid("settings-kind-close").kidsResolved.length === 1, "ticked once comet-core said so");
+  const n = w.core.calls.length;
+  await click("settings-row-kind-write");
+  assert.equal(w.core.calls.length, n, "a kind that isn't installed can't be switched on");
+  await click("settings-row-kind-close");
+  assert.deepEqual(w.core.calls.at(-1), ["settings", "kind", "close", "off"], "a click switches the row back");
+  S.setShared("comet.settings.top", Date.now() + 5);
+  t = await sdraw();
+  assert(w.h.closedOverlays.includes("ov1"), "a newer window: this older one closes itself");
+  const m = w.monitor();
+  await w.frame(); await S.advance(1);
+  w.h.keyboard = null;
+  await w.frame(); await S.advance(1);
+  assert(!m.kb.is_focused(), "(nothing has closed since)");
+  await S.closeCopy(win);
+  await w.frame(); await S.advance(1);
+  assert(m.kb.is_focused(), "the monitor has the keyboard again once comet's settings close");
+  const kbv = w.h.shared.get("comet.kb");
+  assert(kbv && Object.keys(kbv).join() === "at" && near(kbv.at, w.h.clock, 2), `shared comet.kb is {at: ms}: ${JSON.stringify(kbv)}`);
+  w.h.keyboard = null;
+  await S.advance(5);
+  S.setShared("comet.kb", { at: Date.now() });
+  await w.frame(); await S.advance(1);
+  assert(m.kb.is_focused(), "a newer at (the prefix mod's bar closed over the monitor): the keyboard back");
+  w.h.keyboard = null;
+  S.setShared("comet.kb", { at: Date.now() - 60000 });
+  await w.frame(); await S.advance(1);
+  assert(!m.kb.is_focused(), "an older at: left as it is");
+  Object.assign(w.core.settings.kinds[0], { on: true, rate: 12345.6 });
+  const third = S.open(w.mod.main.default, { role: "settings", at: Date.now() + 10 });
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { role: "settings", at: Date.now() + 10, overlay: "ov12" };
+  S.setShared("comet.settings.top", Date.now() + 10);
+  await S.settle(); S.draw(third);
+  let tt = S.tree(third);
+  const tid = x => tt.all.find(n => S.idOf(n) === x);
+  assert(text(tid("settings-row-kind-close")).includes("about 14% of one core · 12,346 events a second"), text(tid("settings-row-kind-close")));
+  w.core.mode = "missing";
+  w.bubble(tid("settings-row-kind-close"), "on_click", { click_count: 1, modifiers: {} }, tt);
+  await S.settle(); S.draw(third); tt = S.tree(third);
+  assert(text(tid("settings-problem")).startsWith("comet-core isn't installed"), "the problem");
+  assert(text(tid("settings-row-kind-close")).includes("12,346 events a second"), "and under it the rows, as they were");
+  w.core.mode = "ok";
+  w.core.sleep.settings = 31000;
+  w.bubble(tid("settings-row-kind-close"), "on_click", { click_count: 1, modifiers: {} }, tt);
+  await S.settle(); await S.advance(30100); await S.settle(); S.draw(third); tt = S.tree(third);
+  assert.equal(text(tid("settings-problem")), "comet-core is slow to answerIt took longer than 30 s and was stopped: the settings below are as it last gave them");
+  w.core.sleep.settings = 0;
+  w.bubble(tid("settings-row-kind-close"), "on_click", { click_count: 1, modifiers: {} }, tt);
+  await S.settle(); S.draw(third); tt = S.tree(third);
+  assert(!tid("settings-problem") && tid("settings-kind-close").kidsResolved.length === 0, "the next change that works clears it");
+  await S.closeCopy(third);
+  noErrors(w);
+  pass("(verify #39, on the tree) comet's settings window from the gear: comet-core settings read; sections Watch and Map; each kind with its name and cost, switched by a click, one not installed said so and never switched; a newer window closes it; closed, comet.kb {at} and the keyboard back (a newer at only); a kind's rate in threes; a failed change says why above the rows, a slow one says slow, the next that works clears it");
+}
+
+// ---- the sections below moved from verify.mjs as they are (they already held on the tree: /tmp/b2y/tree-status.txt),
+// their old keys turned into the clicks (or the typing) that do the same; their helpers (verify.mjs settingsWin, TRY7) ----
+const U = 1.25;
+// Comet's settings window over world W, opened from its gear: its parts by id, a click on one (the monitor drawn after).
+async function settingsWin(w, overlay = "ov1") {
+  await w.click("top-gear");
+  const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
+  const W = { win, t: null };
+  W.draw = async () => { await S.settle(); S.draw(win); W.t = S.tree(win); return W.t; };
+  W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+  W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); };
+  W.type = async (keystroke, key_char) => { w.fire(W.t.root, "on_key_down", { key: keystroke, keystroke, key_char, modifiers: {} }); await W.draw(); await W.draw(); };
+  W.lit = () => W.t.all.filter(n => /^settings-preset-(default|classic|calm|space|mine-\d+|custom)$/.test(S.idOf(n) ?? "") && (n.ops.some(o => o[0] === "bg" && o[1] === "#e0b050") || S.idOf(n) === "settings-preset-custom")).map(n => S.idOf(n));
+  await W.draw(); await W.draw();
+  return W;
+}
+const TRY7 = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "glow", "rings"];
+const tryOf = (off = [], width = "thin") => ({ ...Object.fromEntries(TRY7.map(k => [k, !off.includes(k) && k !== "glow"])), width });
+
+
+// ---- (moved from verify #21, L1085-1105) ----
+const run21 = on();
+// ---- ← RAM --------------------------------------------------------------------
+if (run21) {
+  for (const [back, names, want] of [[null, undefined, "ram"], ["traveler", ["main", "ram", "comet", "traveler"], "traveler"], ["gone", undefined, "ram"],
+    ["comet", undefined, "ram"], [null, ["main", "comet"], "main"], ["gone", ["main", "comet", "traveler"], "main"], ["comet", ["comet", "traveler"], "main"]]) {
+    const w = await tw({ pics: [FAM], layouts: names, shared: back ? { "comet.back": back } : {} });
+    w.h.ran.length = 0;
+    await w.click("top-back");
+    assert.deepEqual(w.h.ran.filter(x => x.name === "layout.switch").map(x => x.args), [{ name: want }], `comet.back ${back}: back to ${want}`);
+    assert.equal(text(w.byId("top-back")), want === "ram" ? "CATALYST" : want, "the button names where it goes (the ram layout as CATALYST, as its strip says)");
+    await w.hover("top-back");
+    assert.equal(text(w.byId("hint-text")), `Back to ${want === "ram" ? "CATALYST" : want}`);
+    await w.hover("top-back", false);
+    w.h.ran.length = 0;
+    await w.command("back");
+    assert.deepEqual(w.h.ran.filter(x => x.name === "layout.switch").map(x => x.args), [{ name: want }], "the mod's own back command does the same");
+    noErrors(w);
+  }
+  pass("(verify #21, on the tree) ← CATALYST: layout.switch to shared comet.back, or, when it's unset, gone or comet itself, to ram when there's a ram layout, else to main (the button and the hint line name it, the ram layout as CATALYST)");
+}
+
+// ---- (moved from verify #57, L4959-4984) ----
+const run57 = on();
+if (run57) {
+  // A dock waits for its pane (the review's finding 6): q, ← RAM and Q wait while it does (each says so), so the
+  // copy doesn't end before the pane is recorded; Herdr busy 180 ms: recorded, then one switch.
+  const w = await tw({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
+  w.h.commandLag = 180;
+  w.h.ran.length = 0;
+  await w.click("top-dock");
+  await w.click(menuRow(w));
+  await S.advance(60);
+  assert(w.monitor().nav.docking, "the dock waits for its pane");
+  await w.click("top-back");
+  assert(!w.h.ran.some(x => x.name === "layout.switch") && text(w.byId("hint-text")).startsWith("Putting the monitor beside your terminal: back in a moment"), `q waits: ${text(w.byId("hint-text"))}`);
+  await w.click("top-back");
+  assert(!w.h.ran.some(x => x.name === "layout.switch"), "← RAM waits too");
+  const calls = w.core.calls.length;
+  await w.click("top-close");
+  assert(!w.core.calls.slice(calls).some(c => c[0] === "close") && text(w.byId("hint-text")).includes("its \u2715 closes it once its pane is there"), `Q waits: ${text(w.byId("hint-text"))}`);
+  await S.advance(400);
+  await w.frame();
+  const token = w.h.ran.find(x => x.name === "pane.split").args.props.dock;
+  assert.equal(w.h.shared.get("comet.panes")?.[token]?.pane, w.h.splits.at(-1).pane, "the pane recorded");
+  assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus", "layout.switch"], "then one switch back, the dock's own");
+  noErrors(w);
+  pass("(verify #57, on the tree) a dock waits for its pane: q, ← RAM and Q wait while it does (each says so), the pane is recorded, then the dock's one switch back");
+}
+
+// ---- (moved from verify #58, L4984-5001) ----
+const run58 = on();
+if (run58) {
+  // Off screen with the engine down (the review's finding 8): a pane asks nothing, open neither (it checks it's on
+  // screen first); on screen again, it asks.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const off = { ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] };
+  const w = await tw({ spaces: [off], pics: [FAM], mode: "no_engine", props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  await S.advance(30000);
+  await w.frame();
+  assert.deepEqual(w.core.calls.map(c => c[0]), [], `off screen, the engine down: nothing asked in 30 s (${w.core.calls.map(c => c[0])})`);
+  w.h.spaces = [riftSpace()];
+  await S.advance(2500);
+  await w.frame();
+  assert(w.core.calls.some(c => c[0] === "open"), `on screen: it asks (${w.core.calls.map(c => c[0])})`);
+  noErrors(w);
+  pass("(verify #58, on the tree) off screen with the engine down a pane asks nothing, open neither; on screen again it asks");
+}
+
+// ---- (moved from verify #67, L5449-5470) ----
+const run67 = on();
+// ---- the merge: one settings reader (the drawing's trail style and the filters' settings), only for a copy that asks
+// comet-core: none without a mark, once as a copy that follows a mark first asks for a picture, again on a newer
+// comet.settings.at
+if (run67) {
+  const w = await tw({ pics: [FAM], shared: { "comet.mark": null } });
+  await w.frame();
+  const reads = () => w.core.calls.filter(c => c[0] === "settings").length;
+  assert.equal(reads(), 0, "no mark: no settings read");
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(); await w.frame(10);
+  assert.equal(reads(), 0, "no mark: none on a newer comet.settings.at either");
+  S.setShared("comet.mark", { space: RIFT, at: 2 });
+  await w.frame(); await w.frame(10); await w.frame(10);
+  assert(w.monitor().space?.id === RIFT && reads() === 1, `marked: read once as it first asks for a picture (${reads()})`);
+  S.setShared("comet.settings.at", Date.now() + 2);
+  await w.frame(); await w.frame(10);
+  assert.equal(reads(), 2, "and again on a newer comet.settings.at, once (one reader)");
+  noErrors(w);
+  pass("(verify #67, on the tree) the merge: one settings reader, only for a copy that asks comet-core (none with no mark, once as a copy that follows a mark first asks for a picture, once again on each newer comet.settings.at)");
+}
+
+// ---- (moved from verify #68, L5470-5486) ----
+const run68 = on();
+// ---- the merge: one menu at a time (B1's mark list and Dock where?, B2's kind chips' menu)
+if (run68) {
+  const w = await tw({ pics: [FAM] });
+  await w.frame();
+  const m = w.monitor();
+  await call(w, cx => { w.monitor().closeLook(cx); w.monitor().filters.openMenu(cx); });
+  assert(m.filters.menu && !m.menu, "e opens the kind chips' menu");
+  await w.click("top-chip");
+  await w.frame();
+  assert(m.menu?.kind === "mark" && !m.filters.menu, "the mark chip's list opens and the kind menu closes");
+  m.filters.openMenu(w.cx ?? null);
+  await w.frame();
+  assert(m.filters.menu && !m.menu, "the kind menu opens and the mark's list closes");
+  noErrors(w);
+  pass("(verify #68, on the tree) the merge: one menu at a time (the mark's list or Dock where?, and the kind chips' menu, close each other)");
+}
+
+// ---- (moved from verify #71, L5741-5763) ----
+const run71 = on();
+if (run71) {
+  // A pattern kept in comet.place comes back through the same matcher: one that backtracks for ages in JS's own takes
+  // no time on a long command line; a refused one is kept as text, no filter, the hint bar saying why.
+  const P = JSON.parse(JSON.stringify(CAT));
+  const pr = JSON.parse(JSON.stringify(P.procs.find(p => p.name === "cat") ?? P.procs[0]));
+  P.procs.push({ ...pr, id: "999@1", pid: 999, name: "rustc", argv: ["rustc", "a".repeat(2000) + "!"], parent: null });
+  const t0 = performance.now();
+  const w = await tw({ pics: [P], shared: { [`comet.place.${RIFT}`]: { whole: true, find: "(\\S+\\s*)+X" } } });
+  await w.frame(); await w.frame(10);
+  const F = w.monitor().filters;
+  assert.deepEqual([F.find, F.good, F.bad(), F.last?.matches, F.last?.procs.has("999@1")], ["(\\S+\\s*)+X", "(\\S+\\s*)+X", false, 1, false],
+    "restored and matched: ld's command line (it has an X), not the long one");
+  assert(performance.now() - t0 < 5000, `(in ${(performance.now() - t0).toFixed(0)} ms)`);
+  const w2 = await tw({ pics: [CAT], shared: { [`comet.place.${RIFT}`]: { whole: true, find: "(cargo)\\1" } } });
+  await w2.frame();
+  const F2 = w2.monitor().filters;
+  assert.deepEqual([F2.find, F2.good, F2.bad(), F2.last?.matches ?? null], ["(cargo)\\1", "", true, null], "a refused one: kept as text, no filter");
+  await w2.click("top-find");
+  assert.equal(text(w2.byId("hint-text")), "Not a pattern yet: (cargo)\\1 \u00b7 comet's search has no backreferences \u00b7 the map keeps the last good one", "the hint bar says why");
+  noErrors(w); noErrors(w2);
+  pass("(verify #71, on the tree) the search bar's matcher for a pattern kept in comet.place: one that backtracks in JS's own on a 2,000-character command line, restored and matched at once; a refused one kept as text with no filter, the hint bar saying why");
+}
+
+// ---- (moved from verify #73, L5913-6138) ----
+const run73 = on();
+if (run73) {
+  // (RX3) The matcher's last round: a class costs what it's charged (its ranges merged as it's parsed and
+  // binary-searched); needed letters per top-level branch; the first pass of a new pattern goes on over several ticks
+  // instead of being refused (only a text past the budget alone refuses it); the budget's hooks; a refusal holding in
+  // every copy; the far steps, the fallback itself too slow, the answers bounded by characters.
+  const { view: V, rx: X, filter: FL } = await (await import("./harness.mjs")).loadMod();
+  const SC = picture("scene-rustc-scan"), texts = SC.procs.flatMap(pr => [String(pr.name ?? ""), V.cmdline(pr)]);
+  const JS = (p, ts, fold) => ts.filter(t => new RegExp(p, fold ? "i" : "").test(t)).length;
+  // Seeded random letters and signs: (?:[a-?]{0,20}[^a-?]){6}$ takes many budgets on 40,000 of them alone, even with
+  // the DFA's steps kept from an unfinished pass before.
+  const rand = (n, seed) => { let sd = seed; return Array.from({ length: n }, () => { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; const r = (sd >>> 16) % 30; return r < 24 ? String.fromCharCode(97 + r) : "-/._0 "[r - 24]; }).join(""); };
+  const RND = rand(40000, 11);
+  // Passes over TS, each a fresh budget, until one finishes: [matches, passes, each pass's work]; "too slow" refused.
+  const passes = (re, ts) => {
+    const works = [];
+    for (let k = 1; k <= 70; k++) {
+      re.pass();
+      try { const n = ts.filter(t => re.test(t)).length; works.push(re.work); return [n, k, works]; } catch (err) {
+        works.push(re.work);
+        if (err instanceof X.TooSlow) return ["too slow", k, works];
+        if (!(err instanceof X.Unfinished)) throw err;
+      }
+    }
+    return ["never done", 70, works];
+  };
+  // 1. Classes: `[!!!…]` one range, `[\S\S…]` eleven, the members apart from \d \w \s and the rest; and the review's
+  // big class costs per unit about what `.` does (before: 4.7 us a unit in Herdr's engine against 0.39).
+  const BIG = "[^" + "!".repeat(183) + "]{100}$";
+  assert.deepEqual(X.compile(BIG, true).nfa.sets[0].lit, [[33, 33]], "183 times ! is one range");
+  { const s = X.compile("[" + "\\S".repeat(85) + "]", false).nfa.sets[0]; assert.deepEqual([s.lit.length, s.esc.length], [0, 11], "85 times \\S is \\S's eleven"); }
+  { const s = X.compile("[a-cb-ex\\dz-z0y]", true).nfa.sets[0]; assert.deepEqual([s.lit, s.esc], [[[48, 48], [97, 101], [120, 122]], [[48, 57]]], "touching ones merged, \\d apart"); }
+  {
+    // (Each member a range of its own: 190 of them.)
+    const many = "[" + Array.from({ length: 190 }, (_, k) => String.fromCharCode(0x100 + 2 * k)).join("") + "]";
+    const re = X.compile(many, true);
+    assert.equal(re.nfa.sets[0].lit.length, 190, "190 ranges");
+    const t = "x".repeat(50) + String.fromCharCode(0x100 + 2 * 189) + String.fromCharCode(0x101), all = [];
+    for (let c = 0xf0; c < 0x300; c++) all.push(String.fromCharCode(c));
+    assert.deepEqual([re.test(t), all.filter(c => re.test(c)).join("")], [true, all.filter(c => new RegExp(many, "i").test(c)).join("")], "as JS's on every member and between");
+  }
+  // (Fresh matchers, no answers kept; timed back to back, three tries under load.)
+  const time = (p, ts) => { const re = X.compile(p, true), t0 = performance.now(); const r = passes(re, ts), ms = performance.now() - t0; return { r, ms, units: r[2].reduce((a, b) => a + b, 0) }; };
+  let big, dot;
+  for (let k = 0; k < 3; k++) { big = time(BIG, texts); dot = time(".{100}$", texts); if (big.ms / big.units < 2.5 * dot.ms / dot.units) break; }
+  assert.deepEqual(big.r[0], JS(BIG, texts, true), `the review's big class on the rustc scene: ${big.r[0]} after ${big.r[1]} passes, as JS's`);
+  assert(big.ms / big.units < 2.5 * dot.ms / dot.units, `a unit of the big class about one of .: ${(1000 * big.ms / big.units).toFixed(3)} us against ${(1000 * dot.ms / dot.units).toFixed(3)}`);
+  // 2. Needed letters per branch: a text without test or bench isn't stepped at all.
+  assert.deepEqual([X.compile("test|bench", true).either, X.compile("(?:test|Bench)", true).either, X.compile("test|b.", true).either, X.compile("test|.*", true).either, X.compile("(test|bench)+", true).either],
+    [["test", "bench"], ["test", "bench"], ["test", "b"], null, null], "each branch's letters, none when a branch needs none");
+  { const re = V.pattern("test|bench").re; re.pass(); assert.deepEqual([re.test("x".repeat(5000)), re.work, re.test("a BENCH"), re.test("x".repeat(3000) + "tes" + "t")], [false, 0, true, true], "a text without them: no work"); }
+  // A busy build: 90 rustc lines of 1,950 characters, --edition and --test at their ends (175,500 characters): the
+  // usual patterns go on over a few ticks and end with the right set, never refused.
+  const T0 = SC.procs.find(p => p.name === "rustc") ?? SC.procs[0], BUSY = JSON.parse(JSON.stringify(SC));
+  for (let k = 0; k < 90; k++) {
+    const head = ["rustc", "--crate-name", `crate_${k}_x`], tail = ["--edition=2021", "--test"];
+    const fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+    const line = (head.join(" ") + " " + fill).slice(0, 1950 - tail.join(" ").length - 1) + " " + tail.join(" ");
+    BUSY.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: [] });
+  }
+  const btexts = BUSY.procs.flatMap(pr => [String(pr.name ?? ""), V.cmdline(pr)]);
+  assert(btexts.reduce((a, t) => a + t.length, 0) > X.BUDGET, "(more characters than the budget)");
+  const ticks = {};
+  for (const p of ["test|bench", "rustc.*--edition"]) {
+    assert(!V.pattern(p).slow, `(${p} not refused before)`);
+    const w = await tw({ pics: [BUSY], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters;
+    await w.click("top-find");
+    const tick = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
+    for (const ch of p.slice(0, -1)) await w.key(ch, { key_char: ch });
+    assert(tick() <= 1, `typed fast: one timer at most (${tick()})`);
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    const prev = F.last;
+    await w.key(p.slice(-1), { key_char: p.slice(-1) });
+    // ((Merge 6, review 5) The set kept is made from this picture, with the processes the set before matched: the same
+    // comets here, the picture being the same.)
+    const ids = s => JSON.stringify([...(s?.procs ?? [])].sort());
+    assert.deepEqual([F.going?.find, F.good, F.bar().matches, tick(), ids(F.last) === ids(prev)], [p, p, null, 1, true], `${p}: unfinished after the first pass, the map keeping the set it had, the count waiting, one timer`);
+    assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${p}\u2026 \u00b7 esc or \u23ce leaves the bar, the search kept`, "the hint line says so");
+    assert(!w.byId("top-find-count"), "no count yet");
+    // (Out of the bar, the search kept: the hint line says it all the same.)
+    await w.key("escape");
+    assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${p}\u2026`, "the hint line out of the bar");
+    let n = 0, writes = 0;
+    const set0 = w.h.shared.set.bind(w.h.shared);
+    w.h.shared.set = (k, v) => { writes++; return set0(k, v); };
+    while (F.going && n < 10) { await w.frame(FL.GO_ON_MS); n++; }
+    w.h.shared.set = set0;
+    const want = BUSY.procs.filter(pr => V.matches({ test: t => new RegExp(p, "i").test(t) }, pr)).length;
+    assert.deepEqual([F.going, F.good, F.last.matches, V.pattern(p).slow ?? false, tick(), writes], [null, p, want, false, 0, 0], `${p}: done after ${n} more ticks with the right set (${want}), never refused, no timer left, nothing shared written`);
+    assert(n >= 1 && n <= 4, `(a few ticks: ${n})`);
+    assert.equal(text(w.byId("top-find-count")), String(want), "the count then");
+    ticks[p] = n;
+    // Typing on while it goes on: the next pattern's pass takes over, and nothing is left once it's done.
+    await w.click("top-find");
+    await w.key("backspace"); await w.key("backspace");
+    assert(tick() <= 1, "one timer at most");
+    // ((FK3) KB1: Esc leaves the bar; Esc again, which cleared it, went: the bar emptied instead.)
+    await w.key("escape"); S.call(w.root, "event", cx => F.setText("", cx)); await w.frame();
+    for (let k = 0; k < 5; k++) await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.going, tick(), F.good], [null, 0, ""], "cleared: no timer left");
+    noErrors(w);
+  }
+  // A pass that never finishes (its answers never all kept): refused after GO_ON_PASSES passes.
+  {
+    const p = "test|bench|x{3}y", w = await tw({ pics: [CAT], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, re = V.pattern(p).re, pass0 = re.pass.bind(re);
+    re.pass = () => { re.seen.clear(); re.chars = 0; pass0(); };
+    F.find = F.good = p;
+    let k = 0;
+    // ((Merge 7) Each a tick's: another visible() on the same picture while it goes on reuses its pass.)
+    for (; k < FL.GO_ON_PASSES + 5 && (k === 0 || F.going); k++) F.visible(BUSY, m.now(), m.T, k > 0);
+    assert.deepEqual([F.good, V.pattern(p).slow, F.going, k], ["", true, null, FL.GO_ON_PASSES + 1], `never done: refused after ${FL.GO_ON_PASSES} passes`);
+    noErrors(w);
+  }
+  // Off screen, the pass waits (no timer), and goes on as the monitor comes back.
+  {
+    const p = "bench|test";
+    const w = await tw({ pics: [BUSY], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, tick = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
+    await w.click("top-find");
+    for (const ch of p.slice(0, -1)) await w.key(ch, { key_char: ch });
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    const off = m.offScreen;
+    m.offScreen = () => true;
+    await w.key(p.slice(-1), { key_char: p.slice(-1) });
+    for (let k = 0; k < 4; k++) await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.going?.find, tick()], [p, 0], "off screen: unfinished, no timer");
+    m.offScreen = off;
+    // (Back on screen: the next picture goes on.)
+    w.core.push({ ...BUSY, seq: (BUSY.seq ?? 1) + 1 });
+    await w.frame(); await w.frame(10);
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.going, F.last.matches, tick()], [null, BUSY.procs.filter(pr => V.matches({ test: t => /bench|test/i.test(t) }, pr)).length, 0], "back on screen: done");
+    noErrors(w);
+  }
+  // 3. The budget's hooks. Every picture's pass starts afresh: 45 pictures, each a new 4,000-character line (about
+  // 4,000 units each, 180,000 in all), every one shown at once.
+  {
+    const w = await tw({ pics: [CAT], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, p = "[#]\\d{3}$", Q = JSON.parse(JSON.stringify(CAT)), pr0 = Q.procs[0];
+    F.find = F.good = p;
+    for (let k = 0; k < 45; k++) {
+      Q.procs.push({ ...JSON.parse(JSON.stringify(pr0)), id: `8${k}@1`, pid: 8000 + k, name: "job", argv: ["job", "a".repeat(3990) + k, `#${100 + k}`], parent: null });
+      const s = F.visible(Q, m.now(), m.T);
+      assert(!F.going && s.procs.has(`8${k}@1`) && s.matches === k + 1, `picture ${k + 1}: its new line shown at once (${s.matches}, work ${V.pattern(p).re.work})`);
+    }
+  }
+  // The stop comes at once, inside a text: a line whose work alone is ten budgets stops within one step past it.
+  {
+    const re = X.compile("(?:[a-t]{0,20}[^a-t]){6}$", true), t = rand(40000, 5);
+    re.pass();
+    let v;
+    try { v = re.test(t); } catch (err) { v = err instanceof X.TooSlow ? "too slow" : err; }
+    const STEP = (3 * X.MAX_STATES + 1) * X.VISIT + 1;
+    assert(v === "too slow" && re.work <= X.BUDGET + STEP, `a ${t.length}-character line: ${v}, stopped at ${re.work} (budget ${X.BUDGET}, one step ${STEP})`);
+  }
+  // A kept pattern restore() takes, refused by its first pass, no set drawn yet: no search, the bar red, no fault.
+  {
+    const START = "(?:[a-x]{0,20}[^a-x]){6}$";
+    assert(!V.pattern(START).slow, "(no check refused it before)");
+    const P1 = JSON.parse(JSON.stringify(CAT)), pr = JSON.parse(JSON.stringify(P1.procs[0]));
+    // (The long line first: its own work refuses the pattern in the first pass.)
+    // (Its name the long text: a process's name is matched before its command line, and costs work.)
+    P1.procs.unshift({ ...pr, id: "997@1", pid: 997, name: RND, argv: ["x"], parent: null });
+    const w = await tw({ pics: [P1], whole: false, shared: { [`comet.place.${RIFT}`]: { find: START } } });
+    await w.frame(); await w.frame(10);
+    const F = w.monitor().filters;
+    assert.deepEqual([F.find, F.good, F.bad(), V.pattern(START).slow, F.last?.matches ?? null, F.going], [START, "", true, true, null, null], "a kept one refused by its first pass: no search, kept as text");
+    noErrors(w);
+  }
+  // 4. A refusal holds in every copy: a good pattern another copy refused since is refused here too, and never saved.
+  {
+    const TWO = "(?:[a-s]{0,20}[^a-s]){6}$";
+    assert(!V.pattern(TWO).slow, "(no check refused it before)");
+    const w = await tw({ pics: [CAT], whole: false, shared: { [`comet.place.${RIFT}`]: { find: TWO } } });
+    await w.frame(); await w.frame(10);
+    const m = w.monitor(), F = m.filters;
+    assert.deepEqual([F.good, F.last.matches != null], [TWO, true], "kept and in use");
+    // (Another copy's pass, the same module: the long line refuses it.)
+    { const re = V.pattern(TWO).re; re.pass(); assert.throws(() => re.test(RND), X.TooSlow, "the other copy refuses it"); }
+    m.nav.save();
+    assert.equal((w.h.shared.get(`comet.place.${RIFT}`) ?? {}).find, undefined, "comet.place no longer keeps it");
+    w.core.push({ ...CAT, seq: (CAT.seq ?? 1) + 1 });
+    await w.frame(); await w.frame(10);
+    assert.deepEqual([F.good, F.last.matches ?? null], ["", null], "this copy: refused too, no search");
+    noErrors(w);
+  }
+  // 5. The bounds. The far steps (other than ASCII) bounded: FAR_STEPS, then dropped, the answers as JS's.
+  {
+    // (Four passes of 5,000 different characters each: a pass alone can't make FAR_STEPS steps within its budget.)
+    const re = X.compile("[\\u4e00-\\u9fff]x", false), sizes = [];
+    for (let k = 0; k < 4; k++) {
+      let s = "";
+      for (let c = 0x4e00 + 5000 * k; c < 0x4e00 + 5000 * (k + 1); c++) s += String.fromCharCode(c);
+      re.pass();
+      assert.deepEqual([re.test(s + "x"), re.test(s + "y")], [true, false], "as JS's");
+      sizes.push(re.far.size);
+    }
+    assert(Math.max(...sizes) <= X.FAR_STEPS && sizes[3] < sizes[2], `20,000 other characters: far steps kept ${sizes} (FAR_STEPS ${X.FAR_STEPS}), dropped when full`);
+  }
+  // The fallback itself too slow: the pattern before it refused as well on the new picture, then no search.
+  {
+    const A = "(?:[a-w]{0,20}[^a-w]){6}$", B = "(?:[a-u]{0,20}[^a-u]){6}$";
+    assert(!V.pattern(A).slow && !V.pattern(B).slow, "(no check refused them before)");
+    const w = await tw({ pics: [CAT], whole: false });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, P2 = JSON.parse(JSON.stringify(CAT)), pr = JSON.parse(JSON.stringify(P2.procs[0]));
+    await w.click("top-find");
+    for (const ch of A) await w.key(ch, { key_char: ch });
+    await w.key("escape");
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.good, F.going, V.pattern(A).slow ?? false], [A, null, false], "A in use");
+    P2.procs.push({ ...pr, id: "996@1", pid: 996, name: "gen", argv: ["gen", RND], parent: null });
+    F.find = F.good = B;
+    // ((Merge 7) Each after the first a tick's: another visible() on the same picture while it goes on reuses its pass.)
+    for (let k = 0; k < 6 && (k === 0 || F.going); k++) F.visible(P2, m.now(), m.T, k > 0);
+    assert.deepEqual([F.good, V.pattern(B).slow, V.pattern(A).slow, F.last.matches ?? null, F.going], ["", true, true, null, null], "B refused, then A too on this picture: no search");
+    noErrors(w);
+  }
+  pass(`(verify #73, on the tree) the matcher's last round (RX3): a class's ranges merged and binary-searched (the review's big class ${(1000 * big.ms / big.units).toFixed(3)} us a unit in node against . ${(1000 * dot.ms / dot.units).toFixed(3)}); needed letters per branch; a busy build's first pass over a few ticks, never refused (${JSON.stringify(ticks)}), one timer, none left, nothing shared written; each picture's pass afresh (45 pictures); the stop inside a text; a kept one refused at the start; a refusal in every copy; the far steps bounded; the fallback itself too slow`);
+}
+
+// ---- (moved from verify #88, L7310-7371) ----
+const run88 = on();
+// ---- (fix 2) the comets pass's monitor review (mon-review2-notes.md): the filters follow the mark (finding 1); a
+// ---- preset that fails partway (4); one comet pane a tab (5); a lone pane keeps its record (7); presets.json's names (8) ----
+const API2 = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api", tabs: [{ id: "tb9", index: 1, name: "1", active: true }] });
+if (run88) {
+  // Finding 1: each space shows its own search, kinds, comet count and view as the mark moves, and nothing of one
+  // space's is kept in the other's place. rift keeps none (everything); api keeps written files only. ((GR1) Dead boxes is
+  // every space's, comet.dead: gray here, in both, as the mark moves.)
+  const apiPlace = { folder: "", sel: null, nest: null, kinds: ["write"] };
+  const w = await tw({ spaces: [riftSpace(), API2()], pics: [FAM], claim: true, whole: false, shared: { "comet.place.sp2": apiPlace, "comet.dead": "gray" } });
+  await w.frame(600);
+  const m = w.monitor(), F = m.filters, none = { find: "", good: "", kinds: null, count: null, whole: true, typing: false, menu: null };
+  const state = () => ({ find: F.find, good: F.good, kinds: F.kinds, count: F.count, whole: F.whole, typing: F.typing, menu: F.menu });
+  const shiftA = () => w.click("top-whole");
+  // On rift: "cargo" searched, a comet fewer, then the kinds' menu opened.
+  await w.click("top-find");
+  for (const ch of "cargo") await w.key(ch, { key_char: ch });
+  await w.key("escape");
+  await call(w, cx => w.monitor().filters.fewer(cx));
+  const riftF = F.place();
+  assert(riftF.find === "cargo" && Number.isInteger(riftF.count) && !riftF.whole && !riftF.kinds, `rift's filters: ${JSON.stringify(riftF)}`);
+  await call(w, cx => { w.monitor().closeLook(cx); w.monitor().filters.openMenu(cx); });
+  assert(F.menu, "the kinds' menu open");
+  // The mark moved to api (another copy, or RAM): api's own, nothing of rift's.
+  S.setShared("comet.mark", { space: "sp2", at: 5 });
+  await w.frame(); await w.frame(10);
+  assert.equal(m.space?.id, "sp2", "the copy follows the mark");
+  assert.deepEqual(state(), { ...none, kinds: ["write"] }, "api: written files only (its place), dead boxes gray as everywhere; no search, every comet, the menu closed");
+  assert(F.bar().find === "" && F.bar().matches === null, "the bar: no search, no count of rift's");
+  assert.deepEqual(w.h.shared.get("comet.place.sp2"), apiPlace, "api's place as it was");
+  const apiWrites = () => (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.place.sp2").length, aw = apiWrites();
+  m.nav.save();
+  assert.equal(apiWrites(), aw, "api's place recorded as kept, its filters with it: a save with nothing changed writes nothing");
+  assert.deepEqual(w.h.shared.get(`comet.place.${RIFT}`), { folder: "", sel: null, nest: null, ...riftF }, "rift's kept as it was left");
+  // A change on api (the whole-space button twice: (GR1) Dead boxes gray and back, every space's) leaves api's own place as
+  // it was: nothing of rift's.
+  await shiftA(); await shiftA();
+  const kept = w.h.shared.get("comet.place.sp2");
+  assert(!("whole" in kept) && JSON.stringify(kept.kinds) === '["write"]' && !("find" in kept) && !("count" in kept) && w.h.shared.get("comet.dead") === "gray", `api's place after a change: ${JSON.stringify(kept)}`);
+  // Typing in api's bar as the mark moves back: rift's own again, the typing ended.
+  await w.click("top-find");
+  await w.key("x", { key_char: "x" });
+  assert(F.typing && F.find === "x", "typing on api");
+  S.setShared("comet.mark", { space: RIFT, at: 6 });
+  await w.frame(); await w.frame(10);
+  assert.equal(m.space?.id, RIFT);
+  assert.deepEqual(state(), { ...none, find: "cargo", good: "cargo", count: riftF.count }, "rift: its search and comet count again, dead boxes gray still, every kind, not typing");
+  assert.deepEqual(F.place(), riftF);
+  assert.deepEqual(w.h.shared.get("comet.place.sp2"), { ...kept, find: "x" }, "api's place as left: its own search x, nothing of rift's");
+  // api keeping a search of its own: until api's first picture comes, the bar has no count (rift's isn't api's).
+  await w.frame(600);
+  assert(Number.isInteger(F.bar().matches), "rift's picture: its count");
+  w.core.sleep.next = 60000;
+  S.setShared("comet.place.sp2", { ...w.h.shared.get("comet.place.sp2"), find: "test" });
+  S.setShared("comet.mark", { space: "sp2", at: 7 });
+  await w.frame(); await w.frame(10);
+  assert(F.bar().find === "test" && F.bar().matches === null, `api's search, no count before its picture: ${JSON.stringify(F.bar())}`);
+  w.core.sleep.next = 0;
+  noErrors(w);
+  pass("(verify #88, on the tree) (fix 2) the filters follow the mark: a moved mark brings the new space's own search, kinds, comet count and view (each back to its default where its place keeps none), the typing ended and the kinds' menu closed; nothing of one space's filters is shown in or kept into another's place");
+}
+
+// ---- (moved from verify #90, L7448-7467) ----
+const run90 = on();
+if (run90) {
+  // Finding 5: one comet pane a tab, whatever space it was docked for. A pane docked beside p1 while rift was marked;
+  // the mark moved to api: | and Enter (beside the terminal you came from) give that pane the keyboard, no second one.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await tw({ spaces: [riftSpace(), API2()], pics: [FAM], panes, focused: FOCUS, claim: true,
+    shared: { "comet.back": "ram", "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+  await w.frame(600);
+  S.setShared("comet.mark", { space: "sp2", at: 5 });
+  await w.frame(); await w.frame(10); await w.frame(600);
+  const m = w.monitor();
+  assert(m.space?.id === "sp2" && m.nav.opened, "api marked, its monitor open");
+  w.h.ran.length = 0;
+  await w.click("top-dock");
+  await w.click(menuRow(w));
+  await S.advance(60);
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", "p50"], ["layout.switch", "ram"]], "the comet pane in that tab gets the keyboard: no pane.split");
+  noErrors(w);
+  pass("(verify #90, on the tree) (fix 2) one comet pane a tab: after the mark moves, | beside the terminal you came from gives the comet pane already in that tab the keyboard (whatever space its record names), as a move to a tab does, and splits no second one");
+}
+
+// ---- (moved from verify #91, L7467-7533) ----
+const run91 = on();
+if (run91) {
+  // Finding 7: Q keeps the records of the panes it leaves. From the layout: p50 (beside p1) closed, its record gone;
+  // p60, alone in api's only tab, stays, and keeps its record.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
+    { pane: "p60", terminal: null, mod: "comet", tab: "tb9", title: "comet", name: null, focused: false, zoomed: false }];
+  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p60", space: RIFT, beside: "p8" } };
+  for (const refused of [false, true]) {
+    const w = await tw({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] }), API2()],
+      pics: [FAM], panes, focused: FOCUS, claim: true, shared: { "comet.panes": rec } });
+    await w.frame(600);
+    // (Herdr refusing pane.close: that pane stays, and keeps its record too.)
+    if (refused) w.h.refuseRun = { "pane.close": "pane.close: refused" };
+    w.h.ran.length = 0;
+    const pw = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.panes").length;
+    await w.click("top-close");
+    await w.frame(10); await w.frame();
+    if (!refused) {
+      assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["p50"], "p50 closed; p60 left (closing it would close api)");
+      assert.deepEqual(w.h.shared.get("comet.panes"), { tok2: rec.tok2 }, "p60's record kept, p50's gone");
+      assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.panes").length, pw + 1, "comet.panes written once");
+    } else assert.deepEqual(w.h.shared.get("comet.panes"), { tok1: { ...rec.tok1, closed: true }, tok2: rec.tok2 }, "p50 not closed: its record kept too, (PS) closed (it shows rift no more)");
+    noErrors(w);
+  }
+}
+if (run91) {
+  // The lone pane's own Q: it stays, its record with it ((PS) closed); (PS) @ pointing it at a space, it's a monitor
+  // that knows its own pane again, and a second Q says again that it stays (not that it can't close itself).
+  const panes = [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
+  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" } };
+  const w = await tw({ spaces: [riftSpace(), API2()], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false, shared: { "comet.panes": rec } });
+  const Q = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }); await w.click("top-close"); await w.frame(10); await w.frame(); };
+  await Q();
+  const m = w.monitor();
+  assert.equal(m.state, "lone", "it stays: its space's only pane");
+  assert.deepEqual(w.h.shared.get("comet.panes"), { tok1: { ...rec.tok1, closed: true } }, "its record kept, (PS) closed");
+  assert.equal(m.nav.myPane(), "p50", "it knows its own pane");
+  S.setShared("comet.mark", { space: "sp2", at: 9 });
+  await w.frame(); await w.frame(10); await w.frame(600);
+  assert.equal(m.state, "lone", "(PS) another space marked: it stays as it said");
+  w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  await w.click("top-chip");
+  m.menu.i = m.menu.items.findIndex(x => x.id === "sp2");
+  await w.click(menuRow(w));
+  await w.frame(); await w.frame(10); await w.frame(600);
+  assert(m.space?.id === "sp2" && m.state !== "lone" && m.state !== "closed" && !m.nav.done, `(PS) @ api: a monitor again (${m.state})`);
+  await Q();
+  assert.equal(m.state, "lone", "Q again: it stays as its space's only pane, saying so");
+  assert(!(w.h.paneClosed ?? []).length, "never closed");
+  noErrors(w);
+}
+if (run91) {
+  // A pane beside a terminal: its own Q closes it, its record goes; Herdr refusing the close, the record stays.
+  for (const refused of [false, true]) {
+    const panes = [PANES()[0], { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
+    const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" } };
+    const w = await tw({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false, shared: { "comet.panes": rec } });
+    if (refused) w.h.refuseRun = { "pane.close": "pane.close: refused" };
+    w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    await w.click("top-close");
+    await w.frame(10); await w.frame();
+    assert.deepEqual(w.h.shared.get("comet.panes"), refused ? { tok1: { ...rec.tok1, closed: true } } : {}, refused ? "not closed: its record kept ((PS) closed)" : "closed: its record gone");
+    assert.equal(Boolean((w.h.paneClosed ?? []).length), !refused);
+    noErrors(w);
+  }
+  pass("(verify #91, on the tree) (fix 2) Q keeps comet.panes' records of the panes it leaves standing (alone in their space's only tab): such a pane still knows its own pane, and (PS) pointed at a space again its Q says it stays as its space's only pane; the panes it closes lose theirs");
+}
+
+// ---- (moved from verify #94, L7660-7709) ----
+const run94 = on();
+// ---- (merge 4, review 3's finding 6) a preset that differs only in Try switches: no comet-core command, so a
+// ---- preset's words from before ("applied only in part") go; a problem comet-core gave stays (nothing asked it again) ----
+if (run94) {
+  const w = await tw({ pics: [CAT] });
+  Object.assign(w.core.settings, { trail_style: "dots", box_life_s: 300, places: "packed", rank: "recent", grid_motion: true });
+  S.setShared("comet.try", { arcs: false });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  // (Two presets of one's own with the values Default leaves when its third command is too slow, and other Try switches.)
+  const vals = { trail_style: "lines", box_life_s: 60, places: "packed", rank: "recent", grid_motion: true };
+  mkdirSync(join(disk, ".config/comet"), { recursive: true });
+  writeFileSync(join(disk, ".config/comet/presets.json"), JSON.stringify({ presets: [{ name: "sizes off", settings: vals, try: { arcs: false, sizes: false } }, { name: "rest off", settings: vals, try: { arcs: false, rest: false } }] }));
+  try {
+    await w.frame();
+    const W = await settingsWin(w);
+    const problem = () => text(W.sid("settings-problem")), cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+    const exec0 = w.core.exec;
+    let nth = 0;
+    w.core.exec = (args, opts, rec) => {
+      if (args[0] === "settings" && args.length > 1 && ++nth === 3) { w.core.sleep.settings = 31000; try { return exec0(args, opts, rec); } finally { w.core.sleep.settings = 0; } }
+      return exec0(args, opts, rec);
+    };
+    await W.click("settings-preset-default");
+    await S.settle(); await S.advance(30100); await S.settle(); await W.draw(); await W.draw();
+    w.core.exec = exec0;
+    assert(problem().startsWith("Default was applied only in part"), problem());
+    // Try switches alone: comet.try written, no command run, the words about Default gone.
+    const n0 = cmds().length;
+    await W.click("settings-preset-mine-0");
+    await W.draw();
+    assert.equal(cmds().length, n0, "(no comet-core command: only Try switches differ)");
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs", "sizes"]), "its Try switches set");
+    assert(!W.sid("settings-problem"), `the words about Default gone: ${problem()}`);
+    // A problem comet-core gave (missing a moment) stays through a Try-only pick: nothing asked comet-core again.
+    w.core.mode = "missing";
+    await W.click("settings-section-map");
+    await W.click("settings-rank-busiest");
+    assert(problem().startsWith("comet-core isn't installed"), problem());
+    await W.click("settings-preset-mine-1");
+    await W.draw();
+    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs", "rest"]), "the other's Try switches set");
+    assert(problem().startsWith("comet-core isn't installed"), `comet-core's own problem kept: ${problem()}`);
+    w.core.mode = "ok";
+    await S.closeCopy(W.win);
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("(verify #94, on the tree) (merge 4, review 3) a preset that differs only in Try switches runs no comet-core command and clears a preset's words from before (Default applied only in part), its Try switches set; a problem comet-core itself gave stays, since nothing asked it again");
+}
+
+// ---- (moved from verify #97, L7905-7943) ----
+const run97 = on();
+// ---- (merge 5) the settings window warns when comet-core won't take settings.json (the owner's answer to the engine
+// ---- part's question, taken as suggested): `comet-core settings` answers why (null when serve takes it, else a
+// ---- sentence with no path); an older engine doesn't carry it ----
+if (run97) {
+  const w = await tw({ pics: [CAT] });
+  await w.frame();
+  const { AMBER } = w.mod.look, WHY = "settings.json can be changed by other accounts", WORDS = `${WHY} \u00b7 comet-core doctor says how to fix it`;
+  const icon = W => { const el = W.sid("settings-warning"); return W.t.all.find(n => n.kind === "svg" && w.ancestors(n, W.t).includes(el)) ?? null; };
+  for (const [label, why] of [["an older engine (no why)", undefined], ["why null (serve takes settings.json)", null], ["why a sentence", WHY]]) {
+    w.core.why = why;
+    const W = await settingsWin(w);
+    assert.equal(w.core.calls.filter(c => c[0] === "settings").length > 0, true, "(the window asked comet-core settings)");
+    if (why) {
+      assert.equal(text(W.sid("settings-warning-text")), WORDS, `${label}: the warning line's words`);
+      assert.deepEqual([opv(icon(W), "src"), opv(icon(W), "text_color")], ["mods/comet/icons/alert.svg", AMBER], `${label}: a lit warning icon`);
+      // (Ids compared, not the elements: an assertion's message over two element trees takes minutes to make.)
+      assert.equal(S.idOf(W.sid("comet-settings").kidsResolved.filter(k => typeof k !== "string")[0]), "settings-warning", `${label}: at the window's top`);
+      assert(W.sid("settings-presets") && W.sid("settings-sections"), `${label}: the window as before under it`);
+    } else assert(!W.sid("settings-warning") && !W.t.all.some(n => (text(n) ?? "").includes("doctor says")), `${label}: no warning line`);
+    await S.closeCopy(W.win);
+  }
+  // A later answer without it (the file mended, a change asked): the line goes; with it again, back.
+  w.core.why = WHY;
+  const W = await settingsWin(w);
+  assert(W.sid("settings-warning"), "(the line)");
+  w.core.why = null;
+  await W.click("settings-section-map");
+  await W.click("settings-rank-recent");
+  assert(!W.sid("settings-warning") && w.core.settings.rank === "recent", "the next answer says serve takes it: the line goes");
+  w.core.why = WHY;
+  await W.click("settings-rank-busiest");
+  assert.equal(text(W.sid("settings-warning-text")), WORDS, "and back with the next answer that has it");
+  await S.closeCopy(W.win);
+  delete w.core.why;
+  noErrors(w);
+  pass("(verify #97, on the tree) (merge 5) the settings window's warning line: an answer with why (comet-core won't take settings.json) shows one line at the window's top, a lit warning icon, the sentence and then that comet-core doctor says how to fix it (no path of the window's own); why null or no why (an older engine): nothing; the next answer decides (a change answered without it: the line goes; with it: back)");
+}
+
+// ---- (moved from verify #102, L8402-8587) ----
+const run102 = on();
+// ---- (merge 7b) a search that never ends refused after about 2 s; a long refused pattern shortened in the middle so
+// ---- the words about the map stay whole (600 and 1600 px, in a pane and in the layout) ----
+if (run102) {
+  const { view: V, filter: FL, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, T0 = FAM.procs.find(p => p.name === "rustc");
+  let seq = 700;
+  // A busy build on FAM, as merge 7's block: 90 rustc lines of 1,950 characters ending in --edition=2021 --test.
+  const busy = (n = 90) => {
+    const B = JSON.parse(JSON.stringify(FAM));
+    B.seq = ++seq;
+    for (let k = 0; k < n; k++) {
+      const tail = "--edition=2021 --test", fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+      const line = (`rustc --crate-name crate_${k}_x ` + fill).slice(0, 1950 - tail.length - 1) + " " + tail;
+      B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: [] });
+    }
+    return B;
+  };
+  const said = {};
+  // 1. A search that never ends (its answers dropped at each pass): refused after GO_ON_PASSES passes, the first in the
+  // picture's layout and a tick GO_ON_MS apart for each after it, about 2 s in Herdr's engine where such a pass costs
+  // ~20 ms of its own (64 passes took ~4.5 s once the ticks were 50 ms apart).
+  {
+    const P = "test|bench|x{4}y", re = V.pattern(P).re, pass0 = re.pass.bind(re);
+    re.pass = () => { re.seen.clear(); re.chars = 0; pass0(); };
+    try {
+      const w = await tw({ pics: [JSON.parse(JSON.stringify(FAM))], shared: { [`comet.place.${RIFT}`]: { find: P } } });
+      await w.frame();
+      const m = w.monitor(), F = m.filters;
+      assert.deepEqual([F.good, F.going], [P, null], "(done on FAM)");
+      w.core.push(busy()); await w.frame(); await w.frame(10);
+      assert.deepEqual([F.going?.find, F.going?.passes], [P, 1], "(the busy build's first pass unfinished)");
+      const t0 = w.h.clock;
+      let n = 0;
+      while (F.going && n < 100) { await w.frame(FL.GO_ON_MS); n++; }
+      const ms = n * (FL.GO_ON_MS + 20);
+      assert.deepEqual([F.going, F.good, V.pattern(P).slow, n], [null, "", true, FL.GO_ON_PASSES], `refused after ${n} ticks`);
+      assert(ms >= 1500 && ms <= 2500, `about 2 s in Herdr's engine: ${n} ticks ${FL.GO_ON_MS} ms apart, a pass ~20 ms each (${ms} ms; the stub's clock ${w.h.clock - t0} ms)`);
+      said.refused = `${n} ticks, ~${(ms / 1000).toFixed(1)} s`;
+      noErrors(w);
+    } finally { re.pass = pass0; }
+  }
+  // 2. A refused pattern's words on the hint line, whole: the pattern shortened in the middle when the line has no room
+  // for it beside what the map shows (with the last good one beside them at 600 px, to its ellipsis); at 1600 px the
+  // reason too, a pattern that fits whole, a long one shortened. The same in a pane and in the monitor's own layout,
+  // typing and with the pointer on the search (out of the bar).
+  {
+    const SLOW = "(?:[a-y]{0,20}[^a-w]){6}$", LONG = `^(?:${Array.from({ length: 22 }, (_, k) => `crate${k}`).join("|")}) --test$`;
+    assert(V.pattern(SLOW).ok && V.pattern(LONG).ok && !V.pattern(SLOW).slow && [...LONG].length > 150, `(both fresh and good, LONG ${[...LONG].length} characters)`);
+    V.pattern(SLOW).re.refuse(); V.pattern(LONG).re.refuse();
+    const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    const open = async (form, W, place) => {
+      const w = form === "pane"
+        ? await tw({ spaces: [riftSpace(), API2()], pics: [JSON.parse(JSON.stringify(FAM))], props: { space: RID, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [W, 900],
+          shared: { "comet.panes": { tok1: { pane: "p50", space: RID, beside: "p1" } }, [`comet.place.${RID}`]: place } })
+        : await tw({ pics: [JSON.parse(JSON.stringify(FAM))], size: [W, 900], shared: { [`comet.place.${RIFT}`]: place } });
+      await w.frame();
+      return w;
+    };
+    const X0 = X.TOO_SLOW;
+    const want = {
+      "600,": "Too slow: (?:[a-\u2026]){6}$ \u00b7 the map shows every process",
+      "600,cargo": "Too slow: \u2026 \u00b7 the map keeps the last good one (cargo)",
+      "1600,": `Too slow: ${SLOW} \u00b7 ${X0} \u00b7 the map shows every process`,
+      "1600,cargo": `Too slow: ${SLOW} \u00b7 ${X0} \u00b7 the map keeps the last good one (cargo)`,
+    };
+    let n = 0;
+    for (const form of ["pane", "layout"]) for (const W of [600, 1600]) for (const good of ["", "cargo"]) {
+      const w = await open(form, W, good ? { find: good } : {}), m = w.monitor(), F = m.filters, room = FL.hintChars(m.winW);
+      assert.deepEqual([m.form, m.winW, F.good], [form, W, good], `(${form} at ${W} px, ${good || "no search"} kept)`);
+      for (const t of [SLOW, ...(W === 1600 ? [LONG] : [])]) {
+        S.call(w.root, "event", cx => { F.focus(cx); F.setText(t, cx); });
+        await w.frame();
+        const typed = text(w.byId("hint-text"));
+        S.call(w.root, "event", cx => F.typeKey({ key: "escape" }, cx));
+        await w.frame();
+        await w.hover("top-find");
+        const over = text(w.byId("hint-text"));
+        await w.hover("top-find", false);
+        const exact = t === SLOW ? want[`${W},${good}`] : null;
+        assert(F.bad() && typed === F.typingWords() && over === typed && [...typed].length <= room && !typed.endsWith("\u2026"), `${form} at ${W} px, ${t === SLOW ? "SLOW" : "LONG"}${good ? " beside cargo" : ""}: the words whole, typing and with the pointer on the search (${room} characters: ${JSON.stringify(typed)}; over: ${JSON.stringify(over)})`);
+        if (exact) assert.equal(typed, exact, `${form} at ${W} px${good ? " beside cargo" : ""}`);
+        else {
+          const part = typed.startsWith("Too slow: ") ? typed.slice(10, typed.indexOf(` \u00b7 ${X0} \u00b7 `)) : "", [head, tail, more] = part.split("\u2026");
+          assert(more === undefined && [...part].length < [...LONG].length && head.length >= 10 && tail.length >= 10 && LONG.startsWith(head) && LONG.endsWith(tail)
+            && typed.endsWith(` \u00b7 ${X0} \u00b7 ${good ? "the map keeps the last good one (cargo)" : "the map shows every process"}`), `LONG at 1600 px: shortened in the middle, the reason and what the map shows whole (${typed})`);
+        }
+        n++;
+        // (Cleared for the next pattern: Esc out of the bar clears the search.)
+        S.call(w.root, "event", cx => { F.find = good; F.good = good; F.changed(null, cx); });
+        await w.frame();
+      }
+      noErrors(w);
+    }
+    // (A long last good one at 600 px is shortened too. (U1b) At 1000 px the reason's long words leave no room for the
+    // words about the map: it gives way, and they're whole; before, the line cut their end.)
+    const m0 = { winW: 600, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F0 = new FL.Filters(m0), G = "cargo|rustc|nvim|kiro";
+    F0.find = SLOW; F0.good = G;
+    const at600 = F0.typingWords();
+    m0.winW = 1000;
+    const at1000 = F0.typingWords();
+    assert.deepEqual([at600, [...at600].length <= FL.hintChars(600), at1000], ["Too slow: \u2026 \u00b7 the map keeps the last good one (ca\u2026ro)", true,
+      `Too slow: ${SLOW} \u00b7 the map keeps the last good one (${G})`], "a long last good one at 600 px; 1000 px without the reason, the words whole");
+    said.words = n + 2;
+  }
+  // 3. The processes' files indexed by path once per set (review 6's finding 1c): the own-files fold reads each process's
+  // files once, not once an outside place (the busy build with 50 files a rustc and 100 outside boxes, the files read
+  // through a counter); and every visible set the same as with the scan it replaced (view.js with ownFiles the scan
+  // again, a copy in a folder of its own), comets, dim ones, boxes drawn and lit, fades, the own counts and their paths
+  // in order, the folded, the matches and the alerts' comets and boxes, on every saved picture, the made ones, the busy
+  // builds, and pictures with an alerted, a sensitive and a shared own file, under each filter.
+  {
+    const files90 = (n = 90) => {
+      const B = busy(n), at = B.at ?? 0;
+      B.procs.forEach((pr, i) => { if (i >= B.procs.length - n) pr.files = Array.from({ length: 50 }, (_, j) => [`target/debug/deps/lib${i}_${j}.rlib`, "read", at - j]); });
+      for (let j = 0; j < 100; j++) B.outside.push({ path: `/opt/sdk/lib/part${j}.a`, did: "read", last: at - j, who: [[`${7000 + (j % n)}@1`, "read", 1, at - j]] });
+      return B;
+    };
+    const B = files90();
+    let reads = 0;
+    for (const pr of B.procs) { const f = pr.files; Object.defineProperty(pr, "files", { get() { reads++; return f; }, enumerable: true, configurable: true }); }
+    const s0 = V.visibleSet(B, { now: B.at, own: true });
+    const outs = B.outside.length;
+    assert(reads <= B.procs.length && s0.folded instanceof Set, `the fold reads each process's files once a set: ${reads} reads for ${B.procs.length} processes and ${outs} outside places (the scan: ${B.procs.length * outs})`);
+    said.reads = `${reads} reads for ${B.procs.length} processes and ${outs} outside places`;
+    // (The scan, as view.js had it before merge 7b.)
+    const SCAN = `function ownFiles(pic, procs, byId, on, allAlertPaths) {
+  const own = new Map(), folded = new Set();
+  for (const e of on ? pic.outside ?? [] : []) {
+    if (!e || typeof e.path !== "string" || e.sensitive || allAlertPaths.has(e.path)) continue;
+    const ids = new Set((Array.isArray(e.who) ? e.who : []).map(w => Array.isArray(w) ? w[0] : null).filter(id => byId.has(id)));
+    for (const pr of procs) if ((pr.files ?? []).some(f => Array.isArray(f) && f[0] === e.path)) ids.add(pr.id);
+    let mine = false;
+    for (const id of ids) {
+      if (!ownedBy(e.path, namesOf(byId.get(id)))) continue;
+      mine = true;
+      const x = own.get(id) ?? own.set(id, { count: 0, paths: [] }).get(id);
+      x.count++;
+      x.paths.push(e.path);
+    }
+    if (mine) folded.add(e.path);
+  }
+  return { own, folded };
+}
+`;
+    const src = readFileSync(join(MOD, "view.js"), "utf8"), a = src.indexOf("function ownFiles("), b = a < 0 ? -1 : src.indexOf("\n}\n", a);
+    assert(a > 0 && b > a, "(view.js's ownFiles found)");
+    const dir = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-scan."));
+    let S2;
+    try {
+      writeFileSync(join(dir, "view.js"), src.slice(0, a) + SCAN + src.slice(b + 3));
+      writeFileSync(join(dir, "rx.js"), readFileSync(join(MOD, "rx.js"), "utf8"));
+      S2 = await import(pathToFileURL(join(dir, "view.js")).href);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    const canon = v => v === null ? null : JSON.stringify({ procs: [...v.procs].sort(), dim: [...v.dim].sort(), boxes: v.boxes ? [...v.boxes] : null, lit: v.lit ? [...v.lit] : null,
+      ticks: [...v.ticks], own: [...v.own], folded: [...v.folded], packed: v.packed, matches: v.matches, found: v.found ? [...v.found] : null });
+    // Pictures with an alerted own file, a sensitive one, and one file two programs share (each folds its own).
+    const own3 = () => {
+      const P = JSON.parse(JSON.stringify(FAM)), at = P.at ?? 0, [a1, a2] = P.procs;
+      a1.name = "kiro-cli"; a2.name = "node";
+      a1.files = [...(a1.files ?? []), ["~/.kiro/logs/a.log", "write", at], ["~/.kiro/secret", "read", at], ["~/.node/x.json", "read", at]];
+      a2.files = [...(a2.files ?? []), ["~/.node/x.json", "read", at], ["~/.kiro/logs/a.log", "read", at]];
+      P.outside = [...(P.outside ?? []), { path: "~/.kiro/logs/a.log", did: "write", last: at, who: [[a1.id, "write", 1, at]] }, { path: "~/.kiro/secret", did: "read", last: at, sensitive: true },
+        { path: "~/.node/x.json", did: "read", last: at }, { path: "~/.kiro/alerted", did: "read", last: at, who: [[a1.id, "read", 1, at]] }];
+      P.alerts = [...(P.alerts ?? []), { proc: a2.id, path: "~/.kiro/alerted", at, kind: "secret" }];
+      P.unseen = 1;
+      return P;
+    };
+    const names = readdirSync(join(REPO, "tests/mod/pictures")).filter(f => f.endsWith(".json")).map(f => f.slice(0, -5));
+    const pics = [...names.map(n => [n, picture(n)]), ["big", big()], ["deep", deep()], ["busy", busy()], ["busy+files", files90()], ["busy+files 250", files90(250)], ["own files", own3()]];
+    const opts = [{}, { find: "rustc" }, { find: "cargo|nvim|kiro" }, { kinds: ["write"] }, { count: 1 }, { whole: true }, { own: false }, { places: "packed" }, { find: "rustc", count: 2, whole: true },
+      { track: "p1t" }, { ticks: { tick_s: null } }, { rank: "recent", count: 3 }];
+    let n = 0, folds = 0, alerts = 0;
+    for (const [name, P] of pics) for (const o of opts) {
+      const O = { now: P.at ?? 0, ...o }, x = V.visibleSet(P, O), y = S2.visibleSet(P, O);
+      assert.equal(canon(x), canon(y), `${name} ${JSON.stringify(o)}: the same visible set as with the scan`);
+      n++; folds += x?.folded?.size ?? 0;
+      for (const al of V.unseenAlerts(P)) { if (x && al.proc && P.procs.some(pr => pr.id === al.proc)) assert(x.procs.has(al.proc) && y.procs.has(al.proc), `${name}: the alert's comet in both`); if (x?.boxes && al.path) assert(x.boxes.has(al.path) && y.boxes.has(al.path), `${name} ${JSON.stringify(o)}: the alert's box in both`); alerts++; }
+    }
+    const O3 = V.visibleSet(own3(), { now: FAM.at ?? 0 });
+    assert(O3.folded.has("~/.kiro/logs/a.log") && O3.folded.has("~/.node/x.json") && !O3.folded.has("~/.kiro/secret") && !O3.folded.has("~/.kiro/alerted") && O3.boxes.has("~/.kiro/alerted"), `(own files: the log and the shared file folded, the sensitive and the alerted ones boxes: ${JSON.stringify([...O3.folded])})`);
+    said.same = `${n} sets on ${pics.length} pictures (${folds} folded files, ${alerts} alerts)`;
+  }
+  pass(`(verify #102, on the tree) (merge 7b) a search that never ends refused after GO_ON_PASSES (${FL.GO_ON_PASSES}) passes: ${said.refused} in Herdr's engine; a refused pattern's words whole on the hint line, a long pattern shortened in the middle so what the map shows stays (${said.words} cases: 600 and 1600 px, in a pane and in the layout, with and without a last good one, typing and with the pointer on the search); the processes' files indexed by path once a set (${said.reads}), every visible set as with the scan (${said.same})`);
+}
+
+// ---- (moved from verify #104, L8729-8758) ----
+const run104 = on();
+// ---- (U1) the Inspector's rows (the owner: "if some process has a large time in inpector like 22:19:20 the last 20 is
+// ---- coming below instead of pushing the folder name to the right"): a row's time on one line, as wide as its text;
+// ---- the file's name after it gives way with "…"; the rows keep their fixed height (the lines count on it) ----
+const U1 = {};
+if (run104) {
+  const w = await tw({ pics: [FAM], claim: false });
+  await w.frame();
+  const Dr = w.mod.draw, act = w.monitor().act, L = w.mod.look, twd = (t, s) => [...t].length * s * 0.6;
+  const find = (n, id) => { if (!n || typeof n === "string") return null; if (S.idOf(n) === id) return n; for (const k of n.kids) { const f = find(k, id); if (f) return f; } return null; };
+  const file = "Library/Application Support/kiro-cli/data.sqlite3";
+  for (const iw of [398 * U, 300, 260]) for (const time of ["0:21", "22:22:03", "123:45:06"]) for (const depth of iw < 300 ? [0] : iw < 400 ? [0, 1] : [0, 2]) {
+    const D = { kind: "space", title: "x", max: 5, procs: [{ id: "p1", name: "kiro-cli", depth, count: 1, running: true, dim: false, color: "#b48cff", time, did: "written", file }] };
+    const row = find(Dr.inspector(D, act, iw).node, "insp-proc:p1"), [dot, name, t, icon, f] = row.kids;
+    assert.equal(text(t), time, "the time drawn whole");
+    assert(has(t, "whitespace_nowrap") && has(t, "flex_none") && !has(t, "w") && !has(t, "max_w"), `${time} at ${iw}: one line, as wide as its text (no fixed width to wrap in)`);
+    const ft = text(f), inner = iw - 40 * U;
+    assert(ft === file || ft.endsWith("\u2026"), `${time}: the file's name whole or cut with "…" (${ft})`);
+    // (The row's parts as wide as drawn: its padding and indent, the dot, the name, the time, the icon, the gaps, the file: they fit.)
+    // ((FI) At the Inspectors' sizes: their text and icons INSP_K of before.)
+    const used = 12 * U + depth * Dr.LIST_INDENT + 12 * U + twd(text(name), Dr.INSP_NAME) + twd(time, Dr.INSP_SMALL) + Dr.INSP_ICON + 4 * 8 * U + twd(ft, Dr.INSP_SMALL);
+    assert(used <= inner + 1e-6, `${time} at ${iw}, ${depth} deep: the row's parts fit its ${inner.toFixed(1)} px (${used.toFixed(1)})`);
+    assert(near(opv(row, "h"), Dr.LIST_ROW, 1e-9) && has(row, "flex_none"), "the row keeps its fixed height");
+    U1[`${time}@${iw}`] = ft;
+  }
+  assert(U1["123:45:06@300"].length < U1["0:21@300"].length, `a longer time: the file's name gives way (${U1["0:21@300"]} / ${U1["123:45:06@300"]})`);
+  noErrors(w);
+  pass(`(verify #104, on the tree) (U1) the Inspector's rows: the time on one line as wide as its text ("0:21", "22:22:03", "123:45:06" at 498, 300 and 260 px wide, up to 2 deep), the file's name after it cut with "…" to what's left ("${U1["123:45:06@300"]}" beside "${U1["0:21@300"]}"), the name after it where the room is least, the rows' fixed height kept`);
+}
+
+// ---- (moved from verify #110, L9079-9274) ----
+const run110 = on();
+// ---- (PS) a docked pane shows its own space (contract.md, Dec 10 ~16:15): the layout the marked space, a pane the
+// ---- space it sits in unless @ pointed it elsewhere; | moves; off screen nothing asked; Q per form; tracking per
+// ---- view; a space no view shows closed in the engine ----
+const PSA = () => riftSpace({ id: "spA", name: "alpha", folder: "/Users/owner/alpha", tabs: [{ id: "tbA", index: 1, name: "1", active: true }] });
+const PSB = () => riftSpace({ id: "spB", name: "beta", active: false, folder: "/Users/owner/beta", tabs: [{ id: "tbB", index: 1, name: "1", active: true }] });
+const PSC = () => riftSpace({ id: "spC", name: "gamma", active: false, folder: "/Users/owner/gamma", tabs: [{ id: "tbC", index: 1, name: "1", active: true }] });
+const psPane = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", name: null, focused: false, zoomed: false });
+const psTerm = (pane, tab) => ({ pane, terminal: `t${pane}`, tab, title: "zsh", name: null, focused: true, zoomed: false });
+async function psWorld({ mark = "spC", rec, panes, places = {} } = {}) {
+  const w = await tw({ spaces: [PSA(), PSB(), PSC()], pics: [FAM], opened: [],
+    panes: panes ?? [psTerm("pA1", "tbA"), psPane("pA", "tbA"), psTerm("pB1", "tbB"), psPane("pB", "tbB"), psTerm("pC1", "tbC")],
+    focused: { space: "spA", tab: "tbA", pane: "pA1", terminal: "tpA1", shown: null, agent: null, cwd: "/" },
+    shared: { "comet.mark": mark ? { space: mark, at: 1 } : null, "comet.panes": rec ?? { tA: { pane: "pA", space: "spA", beside: "pA1" }, tB: { pane: "pB", space: "spB", beside: "pB1" } },
+      ...Object.fromEntries(Object.entries(places).map(([id, pl]) => [`comet.place.${id}`, pl])) } });
+  // (Each space's own picture: the answer to next --space X names X and has a file only X has.)
+  const answer = w.core.answer.bind(w.core);
+  w.core.answer = (args, o, r) => {
+    const v0 = answer(args, o, r);
+    if (args[0] !== "next") return v0;
+    const id = args[2], sp = w.h.spaces.find(x => x.id === id);
+    return Promise.resolve(v0).then(v => {
+      if (!v?.stdout) return v;
+      const j = JSON.parse(v.stdout);
+      if (j.kind !== "picture") return v;
+      j.space = { ...j.space, id, name: sp?.name ?? id, folder: sp?.folder ?? "" };
+      j.files = [...j.files, { ...j.files.find(f => !f.folder), path: `only-${id}.txt` }];
+      return { ...v, stdout: JSON.stringify(j) + "\n" };
+    });
+  };
+  const copies = [];
+  w.pane = pr => { const v = S.open(w.mod.main.default, pr); copies.push(v); return v; };
+  w.all = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); S.draw(w.root); for (const v of copies) if (!w.h.dead.has(v)) S.draw(v); await S.settle(); };
+  return w;
+}
+const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] === id).length;
+if (run110) {
+  // Two panes in two spaces and the layout: each its own space's picture, place and filters; the layout the marked
+  // space meanwhile. A pane whose space isn't on screen asks nothing, not even open; shown again it asks at once.
+  const w = await psWorld({ places: { spA: { whole: true, folder: "src", find: "cargo" }, spB: { whole: true, find: "kiro" } } });
+  const pa = w.pane({ dock: "tA", space: "spA" }), pb = w.pane({ dock: "tB", space: "spB" });
+  await w.all(10); await w.all(10);
+  const L = w.monitor(), A = pa.monitor, B = pb.monitor;
+  assert.deepEqual([L.form, L.space?.id, A.form, A.space?.id, B.form, B.space?.id], ["layout", "spC", "pane", "spA", "pane", "spB"], "the layout shows the marked space, each pane the space it sits in");
+  assert(A.pic?.space?.id === "spA" && A.pic.files.some(f => f.path === "only-spA.txt") && w.core.open.has("spA"), "pane A: alpha opened, alpha's own picture");
+  assert(nextsFor(w, "spC") > 0 && L.pic && !L.pic.files.some(f => f.path === "only-spA.txt"), "the layout: gamma's picture meanwhile");
+  assert.deepEqual([A.nav.folder, A.filters.good, B.nav.folder, B.filters.good], ["src", "cargo", "", "kiro"], "each its own space's place and filters");
+  assert(B.pic === null && !w.core.calls.some(c => c.includes("spB")), "pane B, beta not on screen: nothing asked, not even open");
+  for (const x of w.h.spaces) x.active = x.id === "spB";
+  const nA = nextsFor(w, "spA");
+  await w.all(2100); await w.all(10);
+  assert(B.pic?.space?.id === "spB" && B.pic.files.some(f => f.path === "only-spB.txt") && w.core.open.has("spB"), "beta shown: its pane opens it and catches up at once");
+  w.core.push({ ...FAM, seq: FAM.seq + 1 });
+  await w.all(25000); await w.all(10);
+  assert.equal(nextsFor(w, "spA"), nA, "pane A off screen: nothing more asked for alpha");
+  for (const x of w.h.spaces) x.active = x.id === "spA";
+  await w.all(2100); await w.all(10);
+  assert(nextsFor(w, "spA") > nA, "alpha shown again: pane A asks at once");
+  // @ in pane A: beta in this pane alone (its record's point); alpha, shown nowhere now, closed in the engine.
+  const n0 = w.core.calls.length;
+  S.call(pa, "event", cx => A.openMenu("mark", cx));
+  assert.deepEqual(A.menu.items.map(x => [x.label, x.marked, Boolean(x.own)]), [["alpha", true, true], ["beta", false, false], ["gamma", false, false]], "@ in a pane: the space it shows carries comet's icon; the one it sits in is its own");
+  S.call(pa, "event", cx => A.menuPick(1, cx));
+  await w.all(10); await w.all(10);
+  assert.deepEqual([A.space?.id, w.h.shared.get("comet.panes").tA.point, w.h.shared.get("comet.mark")?.space, L.space?.id, B.space?.id], ["spB", "spB", "spC", "spC", "spB"], "@ beta: this pane alone shows beta; the mark and the other views stay");
+  assert(w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spA") && !w.core.open.has("spA"), "alpha, shown nowhere now: closed in the engine");
+  assert.deepEqual([A.nav.folder, A.filters.good], ["", "kiro"], "beta's own place and filters in it");
+  S.call(pa, "event", cx => A.openMenu("mark", cx));
+  S.call(pa, "event", cx => A.menuPick(0, cx));
+  await w.all(10); await w.all(600);
+  assert.deepEqual([A.space?.id, "point" in w.h.shared.get("comet.panes").tA], ["spA", false], "@ alpha, the space it sits in: back, the point dropped");
+  assert(!w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spB") && w.core.open.has("spB") && w.core.open.has("spA"), "beta, still shown by pane B, kept open; alpha opened again");
+  assert.deepEqual([A.nav.folder, A.filters.good], ["src", "cargo"], "alpha's place and filters back");
+  // Tracking alpha's terminal: every view of alpha, the others left alone; a pane's own move clears nothing; (F3, the
+  // owner's "I'm okay with your suggestions") the mark moving to another space keeps it while a view shows alpha, and
+  // moves the layout alone.
+  S.setShared("comet.track", { space: "spA", terminal: "tpA1", label: "&1 cargo test", at: 5 });
+  await w.all(10);
+  assert(A.tracked()?.terminal === "tpA1" && B.tracked() === null && L.tracked() === null, "tracking in alpha: pane A tracks, pane B and the layout are left alone");
+  S.call(pb, "event", cx => B.nav.point("spA", "alpha", cx));
+  await w.all(10); await w.all(10);
+  assert(B.space?.id === "spA" && B.tracked()?.terminal === "tpA1" && w.h.shared.get("comet.track"), "pane B pointed at alpha: it tracks too, and its move cleared nothing");
+  S.setShared("comet.mark", { space: "spB", at: 9 });
+  await w.all(10); await w.all(10);
+  assert.equal(w.h.shared.get("comet.track")?.terminal, "tpA1", "the mark moved to another space: what was tracked stays, panes A and B still show alpha");
+  assert.deepEqual([A.space?.id, B.space?.id, L.space?.id], ["spA", "spA", "spB"], "the panes keep their spaces; the layout follows the mark");
+  // Herdr closes pane B: alpha still shown by pane A, kept; then pane A: alpha shown nowhere, closed in the engine.
+  const n1 = w.core.calls.length;
+  w.h.panes = w.h.panes.filter(x => x.pane !== "pB");
+  await S.closeCopy(pb);
+  assert(!w.core.calls.slice(n1).some(c => c[0] === "close"), "pane B gone: alpha still shown by pane A, kept");
+  w.h.panes = w.h.panes.filter(x => x.pane !== "pA");
+  await S.closeCopy(pa);
+  assert(w.core.calls.slice(n1).some(c => c.join(" ") === "close --space spA") && !w.core.open.has("spA"), "pane A gone too: alpha shown nowhere, closed in the engine");
+  noErrors(w);
+}
+if (run110) {
+  // | moves pane A to gamma's tab: the new pane sits in gamma and shows it; the old pane closes by its id, and alpha,
+  // shown nowhere now, closes in the engine. Pointed at beta (@), then moved to alpha's tab, it keeps showing beta.
+  const w = await psWorld({ mark: "spB" });
+  const pa = w.pane({ dock: "tA", space: "spA" });
+  await w.all(10); await w.all(10);
+  const A = pa.monitor;
+  assert(A.space?.id === "spA" && A.nav.opened, "(pane A shows alpha, open)");
+  const n0 = w.core.calls.length;
+  S.call(pa, "event", cx => A.nav.moveTo({ kind: "tab", tab: "tbC", space: "spC", spaceName: "gamma", label: "1" }, cx));
+  await w.all(60); await w.all(10);
+  const made = w.h.splits.at(-1), split = w.h.ran.find(x => x.name === "pane.split"), tok = split.args.props.dock;
+  assert.deepEqual([made.tab, split.args.props.space, w.h.shared.get("comet.panes")[tok]], ["tbC", "spC", { pane: made.pane, space: "spC", beside: "pC1" }], "split in gamma's tab, its props and record naming gamma");
+  const pc = w.pane({ dock: tok, space: "spC" });
+  await w.all(10); await w.all(10);
+  assert.equal(pc.monitor.space?.id, "spC", "the moved pane shows gamma, where it sits");
+  assert(w.h.paneClosed?.some(x => x.pane === "pA") && w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spA") && !w.core.open.has("spA"), "the old pane closed by its id; alpha, shown nowhere now, closed in the engine");
+  // (The owner is in gamma now, where the moved pane is.)
+  for (const x of w.h.spaces) x.active = x.id === "spC";
+  S.call(pc, "event", cx => pc.monitor.nav.point("spB", "beta", cx));
+  await w.all(10); await w.all(2100);
+  assert(pc.monitor.space?.id === "spB" && pc.monitor.nav.opened, "(@ beta)");
+  const n1 = w.core.calls.length;
+  S.call(pc, "event", cx => pc.monitor.nav.moveTo({ kind: "tab", tab: "tbA", space: "spA", spaceName: "alpha", label: "1" }, cx));
+  await w.all(60); await w.all(10);
+  const split2 = w.h.ran.filter(x => x.name === "pane.split").at(-1), made2 = w.h.splits.at(-1);
+  assert.deepEqual(w.h.shared.get("comet.panes")[split2.args.props.dock], { pane: made2.pane, space: "spA", beside: "pA1", point: "spB" }, "its point goes with it");
+  const pd = w.pane({ dock: split2.args.props.dock, space: "spA" });
+  await w.all(10);
+  assert.equal(pd.monitor.space?.id, "spB", "moved to alpha's tab, it shows beta still");
+  assert(!w.core.calls.slice(n1).some(c => c[0] === "close"), "beta, marked, never closed by the move");
+  noErrors(w);
+}
+if (run110) {
+  // Q in the layout: the marked space closed, the mark cleared, only the panes showing it closed by their ids; alpha's
+  // pane stays and still shows alpha. Before that, the layout's @ moving the mark away from beta while beta's panes
+  // show it: beta stays open.
+  // (tX: the record of a pane Herdr no longer has, once in gamma: it shows nothing. pD: alone in delta's only tab,
+  // pointed at beta.)
+  const panes = [psTerm("pA1", "tbA"), psPane("pA", "tbA"), psTerm("pB1", "tbB"), psPane("pB", "tbB"), psPane("pB2", "tbB"), psTerm("pC1", "tbC"), psPane("pD", "tbD")];
+  const rec = { tA: { pane: "pA", space: "spA", beside: "pA1" }, tB: { pane: "pB", space: "spB", beside: "pB1" }, tB2: { pane: "pB2", space: "spB", beside: "pB1" },
+    tX: { pane: "p999", space: "spC", beside: "pC1" }, tD: { pane: "pD", space: "spD", beside: null, point: "spB" } };
+  const w = await psWorld({ mark: "spB", panes, rec });
+  w.h.spaces.push(riftSpace({ id: "spD", name: "delta", active: false, folder: "/Users/owner/delta", tabs: [{ id: "tbD", index: 1, name: "1", active: true }] }));
+  w.core.spaces.add("spD");
+  const pa = w.pane({ dock: "tA", space: "spA" }), pd = w.pane({ dock: "tD", space: "spD" });
+  await w.all(10); await w.all(600);
+  const n0 = w.core.calls.length;
+  S.call(w.root, "event", cx => w.monitor().nav.markSpace("spC", "gamma", cx));
+  await w.all(10); await w.all(10);
+  assert(!w.core.calls.slice(n0).some(c => c[0] === "close") && w.core.calls.slice(n0).some(c => c.join(" ") === "open --space spC") && w.h.shared.get("comet.mark")?.space === "spC", "the mark moved away from beta, which panes show: beta kept open, gamma opened, then marked");
+  S.call(w.root, "event", cx => w.monitor().nav.markSpace("spB", "beta", cx));
+  await w.all(10); await w.all(600);
+  assert(w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spC") && w.monitor().space?.id === "spB", "(back to beta: gamma, shown nowhere, closed)");
+  // (The owner is in delta, where pD shows beta.)
+  for (const x of w.h.spaces) x.active = x.id === "spD";
+  await w.all(2100); await w.all(10);
+  assert(pd.monitor.space?.id === "spB" && pd.monitor.nav.opened, "(pD shows beta)");
+  w.h.ran.length = 0;
+  await w.click("top-close");
+  await w.all(10); await w.all(10);
+  assert.deepEqual(w.core.calls.slice(n0).filter(c => c[0] === "close"), [["close", "--space", "spC"], ["close", "--space", "spB"]], "Q: the marked space closed");
+  assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["pB", "pB2"], "beta's panes closed by their ids; alpha's left, and delta's alone in its space");
+  assert.deepEqual([w.h.shared.get("comet.panes"), w.h.shared.get("comet.mark")], [{ tA: rec.tA, tD: { ...rec.tD, closed: true } }, null], "alpha's pane's record kept, delta's lone one kept closed; the mark cleared");
+  assert.equal(pa.monitor.space?.id, "spA", "alpha's pane still shows alpha");
+  w.core.push({ ...FAM, seq: FAM.seq + 5 });
+  await w.all(10); await w.all(2100); await w.all(10);
+  assert(pd.monitor.space === null && pd.monitor.state === "none" && !w.core.open.has("spB"), `the lone pane left standing shows nothing, and beta isn't opened again (${pd.monitor.state})`);
+  noErrors(w);
+}
+if (run110) {
+  // The layout's | beside the terminal you came from, in gamma while beta is marked: the pane sits in gamma, its props
+  // and record name gamma, and it shows gamma.
+  const w = await psWorld({ mark: "spB", rec: {} });
+  w.h.focused = { space: "spC", tab: "tbC", pane: "pC1", terminal: "tpC1", shown: null, agent: null, cwd: "/" };
+  await w.all(600);
+  w.h.ran.length = 0;
+  S.call(w.root, "event", cx => w.monitor().nav.dock(cx));
+  await w.all(60); await w.all(10);
+  const split = w.h.ran.find(x => x.name === "pane.split"), made = w.h.splits.at(-1);
+  assert.deepEqual([split?.args.pane, split?.args.props.space, w.h.shared.get("comet.panes")[split?.args.props.dock]], ["pC1", "spC", { pane: made.pane, space: "spC", beside: "pC1" }], "docked beside gamma's terminal: props and record name gamma");
+  const pc = w.pane({ dock: split.args.props.dock, space: "spC" });
+  await w.all(10);
+  assert.deepEqual([pc.monitor.space?.id, w.monitor().space?.id], ["spC", "spB"], "the pane shows gamma; the layout beta, the mark");
+  noErrors(w);
+}
+if (run110) {
+  // A pane an older comet docked (its props the token alone) with no record yet: the marked space, as before; its record
+  // come, the space it sits in.
+  const w = await psWorld({ mark: "spC", rec: {} });
+  const pz = w.pane({ dock: "tZ" });
+  await w.all(10);
+  assert.equal(pz.monitor.space?.id, "spC", "no record, no space in its props: the mark's");
+  S.setShared("comet.panes", { tZ: { pane: "pA", space: "spC", beside: "pA1" } });
+  await w.all(10); await w.all(10);
+  assert.equal(pz.monitor.space?.id, "spA", "its record come: the space it sits in");
+  noErrors(w);
+  pass("(verify #110, on the tree) (PS) a docked pane shows its own space: the layout the marked space, each pane the space it sits in, with that space's picture, place and filters; a pane whose space isn't on screen asks nothing, not even open, and catches up at once when shown; @ in a pane shows another space in it alone (its record's point; the mark and the other views stay) and @ with the space it sits in brings it back; | moves a pane to another space, which it then shows, unless @ pointed it elsewhere (its point goes with it); tracking applies to the views of the tracked terminal's space alone, a pane's move clears nothing, a mark moved elsewhere clears it; the layout's Q closes the marked space and only the panes showing it; a space no view shows any more (a pane pointed or moved away, or gone) closed in the engine, one a pane or the mark still shows kept open, also when the mark moves away from it");
+}
+
+// ---- (moved from verify #112, L9317-9359) ----
+const run112 = on();
+// ---- (U1b) a refusal's reason by fit (merge 7b's question 2, taken as suggested): the reason only when the words about
+// ---- the map stay whole with it, the pattern and the last good one down to their ellipses at the least, not by the
+// ---- 900 px line; from 900 to ~1,170 px its long words had left no room and the line cut the map's words ----
+if (run112) {
+  const { view: V, filter: FL, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, SLOW = "(?:x{1,20}z){6}$", X0 = X.TOO_SLOW, n = s => [...s].length;
+  V.pattern(SLOW).re.refuse();
+  assert(V.pattern(SLOW).slow && V.pattern(SLOW).error === X0, "(a refused pattern: its reason TOO_SLOW)");
+  const mapWords = g => g === null ? "the map shows every process" : `the map keeps the last good one (${g})`;
+  const m = { winW: 900, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F = new FL.Filters(m);
+  const seen = {};
+  for (const good of ["", "cargo", "cargo|rustc|nvim|kiro"]) {
+    const least = n(`Too slow:  \u00b7 ${X0} \u00b7 ${mapWords(good ? "" : null)}`) + 1 + (good ? 1 : 0), w = [], wo = [];
+    for (let W = 880; W <= 1400; W++) {
+      m.winW = W; F.find = SLOW; F.good = good;
+      const t = F.typingWords(), room = FL.hintChars(W), G = good ? t.slice(t.lastIndexOf("(") + 1, -1) : null;
+      // (The line never cuts them: the words about the map whole, the last good one whole or shortened in its middle.)
+      assert(n(t) <= room && t.startsWith("Too slow: ") && t.endsWith(` \u00b7 ${mapWords(G)}`) && (!good || G === good || G.includes("\u2026")), `${W} px${good ? ` beside ${good}` : ""}: the words whole in ${room} characters (${t})`);
+      // (The reason exactly where it fits with them.)
+      assert.equal(t.includes(X0), least <= room, `${W} px${good ? ` beside ${good}` : ""}: the reason ${least <= room ? "fits" : "gives way"} (${least} of ${room})`);
+      (t.includes(X0) ? w : wo).push(W);
+    }
+    assert(wo.includes(900) && wo.includes(1000) && w.length > 0 && Math.min(...w) > Math.max(...wo), `${good || "no good one"}: without the reason from 900 px, with it from ${Math.min(...w)} px`);
+    seen[good || "none"] = Math.min(...w);
+  }
+  // In Herdr's hint line: a pane and the layout 1,000 px wide, the words drawn whole.
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  for (const form of ["pane", "layout"]) {
+    const w = form === "pane"
+      ? await tw({ pics: [JSON.parse(JSON.stringify(FAM))], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1000, 900], shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } })
+      : await tw({ pics: [JSON.parse(JSON.stringify(FAM))], size: [1000, 900] });
+    await w.frame();
+    const wm = w.monitor(), WF = wm.filters;
+    S.call(w.root, "event", cx => { WF.focus(cx); WF.setText(SLOW, cx); });
+    await w.frame();
+    const typed = text(w.byId("hint-text"));
+    assert(WF.bad() && typed === `Too slow: ${SLOW} \u00b7 the map shows every process` && n(typed) <= FL.hintChars(wm.winW), `${form} at 1,000 px: the words whole, no reason (${typed})`);
+    noErrors(w);
+  }
+  pass(`(verify #112, on the tree) (U1b) a refusal's reason by fit: without it from 900 px while it leaves no room for the words about the map, with it from ${Object.entries(seen).map(([k, v]) => `${v} px (${k})`).join(", ")}; the line never cuts them; a pane and the layout at 1,000 px draw them whole`);
+}
+
+// ---- (moved from verify #116, L9625-9735) ----
+const run116 = on();
+// ---- (F3) the owner's three approved changes ("I'm okay with your suggestions"): a docked pane off screen about 25 s stops
+// ---- recording its space (close) unless it's watched all the time or another view on screen shows it, and back on screen
+// ---- opens it again, the hint line saying since when; ⤢ in a pane marks the pane's space first; a tracked terminal stays
+// ---- tracked while any view shows its space, even after the mark moves elsewhere ----
+if (run116) {
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const offWorld = (shared = {}, more = [], always = []) => world({ pics: [always.length ? { ...FAM, space: { ...FAM.space, always: true } } : FAM], props: { space: RIFT, dock: "tok1" }, panes: [...panes, ...more], focused: FOCUS, claim: false, always,
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": null, ...shared } });
+  const hidden = () => [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
+  const closes = w => w.core.calls.filter(c => c.join(" ") === `close --space ${RIFT}`).length;
+  const opens = w => w.core.calls.filter(c => c.join(" ") === `open --space ${RIFT}`).length;
+  {
+    const w = await offWorld(), m = w.monitor();
+    await w.frame();
+    assert(m.nav.opened && opens(w) >= 1, "(the pane opened its space)");
+    const o0 = opens(w);
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(20000);
+    assert.equal(closes(w), 0, "off screen 20 s: still recorded");
+    await S.advance(8000);
+    await w.frame();
+    assert(closes(w) === 1 && !w.core.open.has(RIFT), `off screen about 25 s, nothing else showing it: comet-core stops recording it (${closes(w)} close)`);
+    await S.advance(30000);
+    assert(closes(w) === 1 && opens(w) === o0, "closed once, not opened while off screen");
+    w.h.spaces = [riftSpace()];
+    await S.advance(2100);
+    await w.frame();
+    assert(opens(w) === o0 + 1 && w.core.open.has(RIFT), "back on screen: opened again");
+    const hint = text(w.byId("hint-text"));
+    assert(/^Recording rift again since \d\d:\d\d: comet stopped while this pane was off screen$/.test(hint), `the hint line says since when (${hint})`);
+    noErrors(w);
+  }
+  {
+    // Watched all the time: kept.
+    const w = await offWorld({}, [], [RIFT]);
+    await w.frame();
+    assert(w.monitor().always === true || w.monitor().pic?.space?.always === true, "(watched all the time)");
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w), 0, "watched all the time (W): kept");
+    noErrors(w);
+  }
+  {
+    // Another pane on screen showing it: kept; the mark naming it: kept.
+    const p2 = { pane: "p51", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false };
+    const w = await offWorld({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p51", space: RIFT, beside: "p1" } } }, [p2]);
+    await w.frame();
+    w.h.spaces = hidden();
+    w.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w), 0, "another pane on screen shows it: kept");
+    noErrors(w);
+    // Another pane showing it, off screen too: closed all the same.
+    const p3 = { pane: "p52", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false };
+    const w3 = await offWorld({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok3: { pane: "p52", space: RIFT, beside: "p1" } } }, [p3]);
+    await w3.frame();
+    w3.h.spaces = hidden();
+    w3.core.timeout();
+    await S.advance(40000);
+    assert(closes(w3) >= 1, "another pane showing it, off screen too: closed");
+    noErrors(w3);
+    const w2 = await offWorld({ "comet.mark": { space: RIFT, at: 1 } });
+    await w2.frame();
+    w2.h.spaces = hidden();
+    w2.core.timeout();
+    await S.advance(40000);
+    assert.equal(closes(w2), 0, "the mark names it (the layout, RAM's icon): kept");
+    noErrors(w2);
+  }
+  {
+    // ⤢ in a pane whose space isn't the marked one: marked first, then the layout.
+    const other = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api" });
+    const w = await tw({ spaces: [riftSpace(), other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": { space: "sp2", at: 1 } } });
+    await w.frame();
+    w.h.shared.set("layout", "ram");
+    w.h.ran.length = 0;
+    await w.click("top-expand");
+    await w.frame(10);
+    assert.equal(w.h.shared.get("comet.mark")?.space, RIFT, "⤢: the pane's space marked first");
+    assert.deepEqual(w.h.ran.map(x => [x.name, x.args.name]), [["layout.switch", "comet"]], "then the layout (which shows the same space)");
+    noErrors(w);
+  }
+  {
+    // Tracking: kept while a pane shows its space after the mark moves; gone once no view shows it.
+    const other = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api" });
+    const w = await tw({ spaces: [riftSpace(), other], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false,
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, "comet.mark": { space: RIFT, at: 1 } } });
+    await w.frame();
+    S.setShared("comet.track", { space: RIFT, terminal: "p1t", label: "&1 cargo test", at: 5 });
+    await w.frame(10);
+    S.setShared("comet.mark", { space: "sp2", at: 9 });
+    await w.frame(10);
+    await w.frame(10);
+    assert.equal(w.h.shared.get("comet.track")?.terminal, "p1t", "the mark moved elsewhere: kept, the pane still shows its space");
+    const w2 = await tw({ spaces: [riftSpace(), other], pics: [FAM], claim: false, shared: { "comet.mark": { space: RIFT, at: 1 } } });
+    await w2.frame();
+    S.setShared("comet.track", { space: RIFT, terminal: "p1t", label: "&1 cargo test", at: 5 });
+    await w2.frame(10);
+    S.setShared("comet.mark", { space: "sp2", at: 9 });
+    await w2.frame(10);
+    await w2.frame(10);
+    assert.equal(w2.h.shared.get("comet.track"), null, "the mark moved elsewhere and no view shows its space: it goes");
+    noErrors(w2);
+  }
+  pass("(verify #116, on the tree) (F3) the approved changes: a docked pane off screen about 25 s stops recording its space (close), kept while watched all the time, while another pane on screen or the mark shows it; back on screen opened again, the hint line saying since when; ⤢ in a pane marks its space first; a tracked terminal kept while a view shows its space after the mark moves, gone once none does");
+}
+
+// ---- (moved from verify #118, L9780-9801) ----
+const run118 = on();
+// ---- (CATALYST) the ram layout named CATALYST on screen (the owner, Dec 10 2026: "also inside comet it says RAM when I
+// ---- want to go back. The project is called CATALYST right. So it should say that instead"): the back button and its
+// ---- hint (re-aimed above), the close button's hint, the keys' mouse words, a closed pane's hints; another layout as
+// ---- Herdr names it.
+if (run118) {
+  const { words: Wd } = await (await import("./harness.mjs")).loadMod();
+  assert(Wd.layoutWord("ram") === "CATALYST" && Wd.layoutWord("traveler") === "traveler" && Wd.layoutWord("main") === "main", "layoutWord: ram is CATALYST, the others as named");
+  // ((FK3) KB1: keys.js's mouse words went with its table; the back button says CATALYST, above.)
+  const eng = readFileSync(join(MOD, "engine.js"), "utf8");
+  assert((eng.match(/\(its \u2715 or CATALYST's comet icon\)/g) ?? []).length === 2 && !/\bRAM\b/.test(eng.replace(/\/\/.*$/gm, "")), "a closed pane's hints name CATALYST's comet icon, and no word on screen says RAM");
+  const w = await tw({ pics: [FAM], claim: true });
+  await w.hover("top-close");
+  assert(text(w.byId("hint-text")).includes("\u2190 CATALYST keeps it"), text(w.byId("hint-text")));
+  await w.hover("top-close", false);
+  noErrors(w);
+  const w2 = await tw({ pics: [FAM], layouts: ["main", "ram", "comet", "traveler"], shared: { "comet.back": "traveler" } });
+  assert.equal(text(w2.byId("top-back")), "traveler", "another layout as Herdr names it");
+  noErrors(w2);
+  pass("(verify #118, on the tree) (CATALYST) the ram layout named CATALYST on screen: the back button and its hint, the close button's hint, a closed pane's hints; another layout as Herdr names it");
+}
+
+// ---- (moved from verify #124, L10457-10547) ----
+const run124 = on();
+// ---- (U2) a HEAP row let go on a comet pane (the owner: "I can drag a process from the heap and put it on a open comet ui
+// ---- on a pane or the icon"): while RAM's side column drags a HEAP row (shared ram.track.drag {at, space, terminal,
+// ---- label}) a docked comet pane follows the window's moves; over it (the whole pane) an amber outline round its map and
+// ---- the hint line's words; a release over it writes comet.track (the pane pointed at the terminal's space first when
+// ---- it shows another); nothing on a release elsewhere, nothing once RAM cleared it, the keyboard never taken ----
+if (run124) {
+  const w = await psWorld();
+  const pa = w.pane({ dock: "tA", space: "spA" });
+  await w.all(10); await w.all(10);
+  const A = pa.monitor, tr = () => S.tree(pa), root = () => tr().root, byIdA = id => tr().all.find(n => S.idOf(n) === id) ?? null;
+  const hintA = () => text(byIdA("hint-text")), box = { x: 0, y: 0, width: 700, height: 500 };
+  const ev = (x, y, more = {}) => ({ position: { x, y }, local_position: { x, y }, bounds: box, modifiers: {}, ...more });
+  const mv = async (x, y, held = true) => { w.fire(root(), "on_window_mouse_move", ev(x, y, held ? { pressed_button: "left" } : {})); await w.all(); };
+  const up = async (x, y) => { w.fire(root(), "on_window_mouse_up:left", ev(x, y, { button: "left", click_count: 1 })); await w.all(); };
+  const kb0 = w.h.keyboard;
+  assert(A.form === "pane" && A.space?.id === "spA" && !root().handlers.on_window_mouse_move, "no HEAP drag: the pane follows no window moves");
+  // RAM's side column drags a HEAP row of alpha's terminal tpA1.
+  S.setShared("ram.track.drag", { at: Date.now(), space: "spA", terminal: "tpA1", label: "&1 cargo test" });
+  await w.all(); await w.all(30);
+  assert(root().handlers.on_window_mouse_move && root().handlers["on_window_mouse_up:left"], "a HEAP drag: the pane follows the window's moves");
+  await mv(-50, 100);
+  assert(!byIdA("comet-drop") && !hintA().includes("Let go"), "the pointer outside the pane: nothing shown");
+  await mv(300, 200);
+  const drop = byIdA("comet-drop");
+  assert(drop && opv(drop, "border_color") === w.mod.look.AMBER && S.idOf(w.ancestors(drop, tr())[0]) === "comet-map" && !Object.keys(drop.handlers).length, "over it: an amber outline round its map, taking no pointer");
+  assert.equal(hintA(), "Let go to track &1 cargo test in comet", `the hint line's words (${hintA()})`);
+  await mv(300, 450);
+  assert(byIdA("comet-drop"), "anywhere in the pane: its Inspector, its top bar");
+  // Let go over it: tracked here (its own space: not pointed elsewhere).
+  w.h.sharedWrites = [];
+  await up(300, 200);
+  assert.deepEqual(w.h.shared.get("comet.track"), { space: "spA", terminal: "tpA1", label: "&1 cargo test", at: Date.now() }, "let go over it: comet.track written");
+  assert(!w.h.sharedWrites.some(x => x[0] === "comet.panes"), "its own space: no point");
+  assert(!byIdA("comet-drop") && !hintA().includes("Let go"), "the outline and words gone at the release");
+  // RAM clears its drag 60 ms on: the pane stops following; the pane tracks it.
+  await w.all(60);
+  S.setShared("ram.track.drag", null);
+  await w.all(); await w.all(10);
+  assert(!root().handlers.on_window_mouse_move && A.tracked()?.terminal === "tpA1" && byIdA("top-track"), "RAM's drag cleared: no observers; the pane tracks the terminal (its chip)");
+  // Another space's terminal: the pane pointed at that space first, then tracked.
+  S.setShared("comet.track", null);
+  S.setShared("ram.track.drag", { at: Date.now(), space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  await mv(300, 200);
+  assert.equal(hintA(), "Let go to track &2 kiro in comet (this pane then shows beta)", `another space's: said (${hintA()})`);
+  w.h.sharedWrites = [];
+  await up(300, 200);
+  const ws = w.h.sharedWrites.map(x => x[0]);
+  assert(ws.includes("comet.panes") && ws.indexOf("comet.panes") < ws.indexOf("comet.track"), `pointed first, then tracked (${ws})`);
+  await w.all(60);
+  S.setShared("ram.track.drag", null);
+  await w.all(10); await w.all(10);
+  assert.deepEqual([A.space?.id, w.h.shared.get("comet.panes").tA.point, A.tracked()?.terminal, w.h.shared.get("comet.mark")?.space], ["spB", "spB", "tpB1", "spC"], "the pane shows beta (pointed alone), tracking its terminal; the mark stays");
+  // A release elsewhere: nothing.
+  S.setShared("comet.track", null);
+  S.setShared("ram.track.drag", { at: Date.now(), space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  await mv(300, 200); await mv(-30, 200);
+  assert(!byIdA("comet-drop"), "left the pane: the outline gone");
+  await up(-30, 200);
+  assert.equal(w.h.shared.get("comet.track") ?? null, null, "let go elsewhere: nothing tracked");
+  // The button no longer held (a release nobody heard): over here.
+  await mv(300, 200); await mv(300, 210, false);
+  assert(!byIdA("comet-drop"), "a move without the button: the drag over here");
+  // After RAM cleared it: a release over the pane does nothing.
+  S.setShared("ram.track.drag", null);
+  await w.all();
+  S.call(pa, "event", cx => A.heapUp(ev(300, 200), cx));
+  await w.all();
+  assert.equal(w.h.shared.get("comet.track") ?? null, null, "RAM's drag cleared: a release does nothing");
+  // One older than 120 s: over.
+  S.setShared("ram.track.drag", { at: Date.now() - 121000, space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  assert(!root().handlers.on_window_mouse_move, "a drag older than 120 s: over");
+  assert(w.h.keyboard === kb0 && w.h.keyboard !== A.kb, "the pane never took the keyboard");
+  // A pane that doesn't know its own pane (no record): it can't point elsewhere, so it says so and tracks nothing.
+  const pz = w.pane({ dock: "tZ", space: "spA" });
+  await w.all(10); await w.all(10);
+  const Z = pz.monitor, rootZ = () => S.tree(pz).root;
+  S.setShared("ram.track.drag", { at: Date.now(), space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  w.fire(rootZ(), "on_window_mouse_move", ev(300, 200, { pressed_button: "left" }));
+  await w.all();
+  w.fire(rootZ(), "on_window_mouse_up:left", ev(300, 200, { button: "left", click_count: 1 }));
+  await w.all();
+  assert(Z.space?.id === "spA" && (w.h.shared.get("comet.track") ?? null) === null && text(S.tree(pz).all.find(n => S.idOf(n) === "hint-text")).includes("doesn't know its own pane"), "no record: nothing tracked, and said");
+  noErrors(w);
+  pass("(verify #124, on the tree) (U2) a HEAP row let go on a comet pane: the pane follows the window's moves only while RAM's ram.track.drag lasts (120 s at most); over it (anywhere in the pane) an amber outline round its map and \"Let go to track <label> in comet\"; a release over it writes comet.track (another space's: the pane pointed there first, the mark kept), its chip shows; nothing on a release elsewhere, after a move without the button, or once RAM cleared the drag; the keyboard never taken");
 }
