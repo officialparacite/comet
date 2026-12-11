@@ -182,8 +182,8 @@
  [
   "S30 moving the mark closes a space a pane shows",
   "nav.js",
-  " || this.othersShow(old, false)));",
-  "));"
+  " || this.othersShow(old, false) || m.addedAnywhere?.(old)));",
+  " || m.addedAnywhere?.(old)));"
  ],
  [
   "S31 a pane's move clears the track",

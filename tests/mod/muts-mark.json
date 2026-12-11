@@ -38,8 +38,8 @@
  [
   "marking closes a space watched all the time",
   "nav.js",
-  "const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false)));",
-  "const keepOld = Boolean(old && this.othersShow(old, false));"
+  "const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false) || m.addedAnywhere?.(old)));",
+  "const keepOld = Boolean(old && (this.othersShow(old, false) || m.addedAnywhere?.(old)));"
  ],
  [
   "marking writes the mark before close and open",

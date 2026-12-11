@@ -50,7 +50,9 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.
                "muts-l2.json": "l2.mjs",
                # ((F2, round 2) FF's flow list's live entries now run against round 2's flow checks (flow.mjs's are obsolete).)
                "muts-f2.json": "f2.mjs",
-               "muts-h2.json": "h2.mjs"}
+               "muts-h2.json": "h2.mjs",
+               # ((M5) The merge's joins: tests/mod/merge-r2.mjs.)
+               "muts-merge-r2.json": "merge-r2.mjs"}
 LIST_SUITES["muts-ff.json"] = "f2.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220

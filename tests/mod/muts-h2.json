@@ -230,8 +230,8 @@
  [
   "H2-38 a history file not dimmed",
   "files.js",
-  ".text_color(alpha(c, HIST_NAME)).child(midFit(shortDigits(shown(h.path))",
-  ".text_color(c).child(midFit(shortDigits(shown(h.path))"
+  ".text_color(alpha(c, HIST_NAME)).child(midFit(shortDigits(shown(h.view ?? h.path))",
+  ".text_color(c).child(midFit(shortDigits(shown(h.view ?? h.path))"
  ],
  [
   "H2-39 the files line moves while empty",

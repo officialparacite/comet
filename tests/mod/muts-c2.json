@@ -49,5 +49,5 @@
  ["C2-47 ✕ adds again", "draw.js", ".on_click((_e, cx) => added ? act.unjoin(t.id, cx) : act.join(t.id, cx)));", ".on_click((_e, cx) => act.join(t.id, cx)));"],
  ["C2-48 settings: ticks back", "settings.js", "      this.burstsRow(), this.ownRow(), by(\"slide\")", "      this.burstsRow(), ...this.tickRows(true), this.ownRow(), by(\"slide\")"],
  ["C2-50 text size one key", "settings.js", "const key = textKey(form), v = textOf(shared(key));", "const key = textKey(\"layout\"), v = textOf(shared(key));"],
- ["C2-51 a merged picture merged again", "main.js", "    pic = this.rawOf?.get(pic) ?? pic;\n", ""]
+ ["C2-51 a merged picture merged again", "main.js", "    // (A merged picture taken again, as one held during a gesture is: merged afresh from the shown space's own picture.)\n    pic = this.rawOf?.get(pic) ?? pic;\n", "    // (A merged picture taken again, as one held during a gesture is: merged afresh from the shown space's own picture.)\n"]
 ]
