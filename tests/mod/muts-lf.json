@@ -44,8 +44,8 @@
  [
   "LF7 the loops all one period",
   "life.js",
-  "out.push(LOOP_MIN + Math.round(i * step + ((h & 0xffff) / 0xffff) * step));",
-  "out.push(LOOP_MIN + 50);"
+  "    out.push(p);\n",
+  "    out.push(LOOP_MIN + 50);\n"
  ],
  [
   "LF8 every row's loops alike",
@@ -74,8 +74,8 @@
  [
   "LF12 flicker while held",
   "life.js",
-  "else if (lives(r) && r.ticks > 0 && !heldIn(r, u) && u?.flicker > 0 && Number.isFinite(u?.now)) {",
-  "else if (lives(r) && r.ticks > 0 && u?.flicker > 0 && Number.isFinite(u?.now)) {"
+  "if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens)) && !heldIn(r, u) && u?.flicker > 0 && Number.isFinite(u?.now)) {",
+  "if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens)) && u?.flicker > 0 && Number.isFinite(u?.now)) {"
  ],
  [
   "LF13 every timed row flickers",
@@ -120,9 +120,9 @@
   "for (let i = life.dying.loops.length - 1; i >= 1; i--) el = at(div())"
  ],
  [
-  "LF20 loops not narrow",
+  "LF20 loops not to their own lows (to 0)",
   "life.js",
-  "{ from: 1, to: LOOP_LOW, period: life.dying.loops[i], easing: \"linear\" }",
+  "{ from: 1, to: life.dying.lows?.[i] ?? LOOP_LOW, period: life.dying.loops[i], easing: \"linear\" }",
   "{ from: 1, to: 0, period: life.dying.loops[i], easing: \"linear\" }"
  ],
  [
@@ -170,8 +170,8 @@
  [
   "LF28 the tree never held",
   "main.js",
-  "if (el.startsWith(\"row:\")) tree = true;",
-  "if (el.startsWith(\"no-row:\")) tree = true;"
+  "return { tree: Boolean(H?.tree && !H.tree.leftover), files",
+  "return { tree: false, files"
  ],
  [
   "LF29 a hold redraws nothing",
@@ -218,8 +218,8 @@
  [
   "LF36 a row at 0 ticks kept dies again",
   "life.js",
-  "  else if (lives(r) && r.ticks > 0 && !heldIn(r, u)",
-  "  else if (lives(r) && !heldIn(r, u)"
+  "if (((lives(r) && r.ticks > 0) || (Number",
+  "if (((lives(r)) || (Number"
  ],
  [
   "LF37 the files Inspector blind to the tree's hold",

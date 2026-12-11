@@ -13,7 +13,8 @@
 // UI.fade(kind, ref) (the pointing part's hook; 1 when absent): kinds "proc" and "cable" (a process id), "row" (a key).
 // ((FXJ) Travelling comets and bursts, each a function of its own for one process (the pointing part may group a process's
 // elements): trailEls, a flying head's fading trail; jumpEls, a jump's short dashed line; burstEls, a burst's small comets
-// and their dotted trails. Each takes fade("cable", id) and fade("proc", id).)
+// and their dotted trails. Each takes its process's level once, fade("cable", id) (the trail through its cable's: (M3)
+// PT's "cable" and "proc" are one level, never multiplied).)
 import { div, PathBuilder } from "gpui-kit";
 import { BG, FG, WHITE, HUES, U, alpha } from "./look.js";
 import { pathPaint, circlesContent } from "./draw.js";
@@ -212,7 +213,8 @@ export function jumpEls(j, now, z, fade, L) {
     p = PathBuilder.stroke(JUMP_W).dash_array(JUMP_DASH).move_to(j.from.x * z, j.from.y * z).line_to(j.to.x * z, j.to.y * z).build();
     PATHS.set(key, p);
   }
-  const a = q50((1 - age / JUMP_MS) * fade("cable", j.id) * fade("proc", j.id));
+  // ((M3) Its process's level once (PT: "cable" and "proc" are one level; their product dimmed it twice).)
+  const a = q50((1 - age / JUMP_MS) * fade("cable", j.id));
   return a > 0 ? [full(window.paint_path(p, pathPaint(j.color, a)), L, z)] : [];
 }
 // ((FXJ) A burst's small comets (bursts.js plan, smallAt: fan, from the process's exit to every touched folder at once; split,
@@ -221,7 +223,8 @@ export function jumpEls(j, now, z, fade, L) {
 // landed its dots stay LINGER_MS, fading (s05).)
 export const SMALL_DOT = 1.7 * U, SMALL_HALO = 2.3, DOTS_MAX = 40, DOT_O = 0.8;
 export function burstEls(P, now, z, fade, L) {
-  const els = [], o = fade("cable", P.by) * fade("proc", P.by);
+  // ((M3) Its process's level once, as its cable's.)
+  const els = [], o = fade("cable", P.by);
   void L;
   for (const s of P.smalls) {
     const live = now >= s.start && now < s.end;

@@ -1,0 +1,116 @@
+[
+ [
+  "MF3-1 the jump's line by the product again",
+  "flowdraw.js",
+  "const a = q50((1 - age / JUMP_MS) * fade(\"cable\", j.id));",
+  "const a = q50((1 - age / JUMP_MS) * fade(\"cable\", j.id) * fade(\"proc\", j.id));"
+ ],
+ [
+  "MF3-2 the small comets by the product again",
+  "flowdraw.js",
+  "const els = [], o = fade(\"cable\", P.by);",
+  "const els = [], o = fade(\"cable\", P.by) * fade(\"proc\", P.by);"
+ ],
+ [
+  "MF3-3 the bulb's loops narrow again (a shimmer)",
+  "life.js",
+  "export const LOOP_LOW = 0.4, LOOP_HIGH = 0.47,",
+  "export const LOOP_LOW = 0.6, LOOP_HIGH = 0.6,"
+ ],
+ [
+  "MF3-4 periods near small multiples of each other",
+  "life.js",
+  "const related = (p, out) => out.some(",
+  "const related = (p, out) => false && out.some("
+ ],
+ [
+  "MF3-5 the periods in one narrow band",
+  "life.js",
+  "LOOP_MIN = 110, LOOP_SPAN = 220, LOOPS = 3;",
+  "LOOP_MIN = 110, LOOP_SPAN = 60, LOOPS = 3;"
+ ],
+ [
+  "MF3-6 every loop down to LOOP_LOW, not its own low",
+  "life.js",
+  "to: life.dying.lows?.[i] ?? LOOP_LOW",
+  "to: LOOP_LOW"
+ ],
+ [
+  "MF3-7 the rows' life a second hold of its own (the pointer on a row)",
+  "main.js",
+  "return { tree: Boolean(H?.tree && !H.tree.leftover), files",
+  "return { tree: this.hovers.some(h => String(h.el ?? \"\").startsWith(\"row:\")), files"
+ ],
+ [
+  "MF3-8 the files list's hold not the life's",
+  "main.js",
+  "files: Boolean(H?.files) };",
+  "files: false };"
+ ],
+ [
+  "MF3-9 no leftovers at the release",
+  "main.js",
+  "      if (keys.size) { H.tree.leftover",
+  "      if (false) { H.tree.leftover"
+ ],
+ [
+  "MF3-10 the leftovers' flicker while the tree is still held",
+  "main.js",
+  "return { tree: Boolean(H?.tree && !H.tree.leftover), files",
+  "return { tree: Boolean(H?.tree), files"
+ ],
+ [
+  "MF3-11 the leftovers' bulb not drawn when it starts",
+  "main.js",
+  "H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon",
+  "H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.holdSoon"
+ ],
+ [
+  "MF3-12 let go before the leftovers' window ends",
+  "main.js",
+  "    } else if (tree && H.tree.leftover.until - this.now() > 1) {",
+  "    } else if (false) {"
+ ],
+ [
+  "MF3-13 the hold's start not kept",
+  "main.js",
+  "    H.since = this.now();\n",
+  ""
+ ],
+ [
+  "MF3-14 the rows' ends not kept at the hold's start",
+  "main.js",
+  "    H.ends = this.lifeFn && this.lifeFnL === L ? endsOf(L, this.lifeFn) : null;\n",
+  "    H.ends = null;\n"
+ ],
+ [
+  "MF3-15 the leftovers' ends not given to the life",
+  "main.js",
+  "after: this.lifeAfter ?? -Infinity, left: this.leftAt(),",
+  "after: this.lifeAfter ?? -Infinity, left: null,"
+ ],
+ [
+  "MF3-16 a leftover's bulb the usual window, not LEFTOVER_MS",
+  "life.js",
+  "F = Number.isFinite(over) ? LEFTOVER_MS : u.flicker;",
+  "F = u.flicker;"
+ ],
+ [
+  "MF3-17 a row that ran out (0 ticks) never a leftover",
+  "life.js",
+  "if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens))",
+  "if (((lives(r) && r.ticks > 0))"
+ ],
+ [
+  "MF3-18 a row still in the layout now never a leftover",
+  "main.js",
+  "      if (!L.held || !q || q.gray || !(q.ticks > 0)) out.add(r.key);",
+  "      if (!q || q.gray) out.add(r.key);"
+ ],
+ [
+  "MF3-19 (comment only) the leftovers' comment",
+  "main.js",
+  "  // ((M3) The leftovers' end (lifeOf's U.left): key -> when its bulb ends, while the hold's leftovers flicker.)",
+  "  // ((M3) The leftovers' end: key -> when its bulb ends.)"
+ ]
+]

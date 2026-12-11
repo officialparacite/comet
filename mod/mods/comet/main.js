@@ -38,7 +38,7 @@ import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, mapOf, MAP, MAP_CHOICES, groupOf } from "./tree.js";
 import { treeContent, treeMetersContent } from "./treedraw.js";
-import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST } from "./life.js";
+import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { REST_MS } from "./comets.js";
 import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
@@ -1601,7 +1601,9 @@ export class Monitor {
     if (this.L?.mode === "tree" && on) {
       if (el === "insp-list" && this.D?.kind === "space" && !H.procs) H.procs = listHold(this.D.procs, r => String(r.id));
       else if (el === "files-list" && !H.files) H.files = listHold(this.F?.rows ?? [], r => r.path);
-      else if (el.startsWith("row:") && !H.tree && !this.L.held) H.tree = treeHold(this.L, this.treeKey());
+      else if (el.startsWith("row:") && !H.tree && !this.L.held) H.tree = this.treeHoldNow(this.L);
+      // ((M3) Back on a row while the hold's leftovers flicker: held again, the flicker off at once.)
+      else if (el.startsWith("row:") && H.tree?.leftover) H.tree.leftover = null;
     } else if (!on && el.startsWith("row:")) this.treeLeft = Date.now();
     if (this.L?.mode === "tree" || this.pointing?.P || H.procs || H.files || H.tree) this.pointSoon(cx);
   }
@@ -1659,12 +1661,43 @@ export class Monitor {
     if (H.procs && !(tree && on("insp-list"))) { H.procs = null; if (this.pic) this.refresh({ insp: true }, cx); }
     if (H.files && !(tree && on("files-list"))) { H.files = null; this.filesShown(cx); }
     if (!H.tree) return;
-    if (tree && this.hovers.some(h => h.el.startsWith("row:"))) return;
+    if (tree && this.hovers.some(h => h.el.startsWith("row:"))) { if (H.tree.leftover) { H.tree.leftover = null; this.lifeHover(cx); } return; }
     const left = TREE_GRACE_MS - (Date.now() - (this.treeLeft ?? 0));
-    if (tree && (left > 1 || this.inTreeBox())) { this.holdSoon(cx, left > 1 ? left : TREE_GRACE_MS); return; }
+    if (tree && (left > 1 || this.inTreeBox())) { if (H.tree.leftover) { H.tree.leftover = null; this.lifeHover(cx); } this.holdSoon(cx, left > 1 ? left : TREE_GRACE_MS); return; }
+    // ((M3, LF's leftovers) Rows that ran out while the pointer held the tree (they stayed, dimmed): their bulb for
+    // LEFTOVER_MS first, the tree still held (nothing moves meanwhile), then let go: they go or turn gray as the rest
+    // eases to the new layout.)
+    if (tree && !H.tree.leftover) {
+      const keys = this.leftoversOf(H.tree);
+      if (keys.size) { H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon(cx, LEFTOVER_MS); return; }
+    } else if (tree && H.tree.leftover.until - this.now() > 1) { this.holdSoon(cx, H.tree.leftover.until - this.now()); return; }
     const used = H.tree.used;
     H.tree = null;
     if (used && this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    // ((M3) One hold: the rows' life reads it (lifeHolds), so its end draws them again (their loops back on).)
+    else this.lifeHover(cx);
+  }
+  // ((M3) The tree held from layout L (point.js treeHold) with when it began and every row's end then (life.js endsOf):
+  // what ran out while it held is told by them at its release (leftoversOf).)
+  treeHoldNow(L) {
+    const H = treeHold(L, this.treeKey());
+    H.since = this.now();
+    H.ends = this.lifeFn && this.lifeFnL === L ? endsOf(L, this.lifeFn) : null;
+    return H;
+  }
+  // ((M3) The rows of hold H that ran out while it held: shown now (the tree's layout as held) and ended between its start
+  // and now by their ends then, gone from the layout now or gray there (or no layout came since: still in it, past
+  // their end). Sensitive rows never.)
+  leftoversOf(H) {
+    const out = new Set(), ends = H?.ends, now = this.now(), L = this.L, real = this.treeReal;
+    if (!(ends instanceof Map) || !Number.isFinite(H.since) || L?.mode !== "tree") return out;
+    for (const r of L.rows ?? []) {
+      const e = ends.get(r.key);
+      if (!(e > H.since && e <= now) || r.sens) continue;
+      const q = L.held ? real?.row?.get(r.key) : r;
+      if (!L.held || !q || q.gray || !(q.ticks > 0)) out.add(r.key);
+    }
+    return out;
   }
   holdSoon(cx, ms) {
     if (this.holdWait || !cx?.timer) return;
@@ -1687,7 +1720,7 @@ export class Monitor {
     const H = this.holds?.tree;
     if (!H || real?.mode !== "tree") return real;
     const key = this.treeKey();
-    if (H.key !== key) { this.holds.tree = treeHold(real, key); return real; }
+    if (H.key !== key) { this.holds.tree = this.treeHoldNow(real); return real; }
     return heldTree(H, real);
   }
   // ((PT) The comet list's rows and the files Inspector's as their hold shows them (point.js holdList).)
@@ -1724,7 +1757,7 @@ export class Monitor {
     const held = this.lifeHolds();
     let soon = false;
     const u = { now: this.now(), ends: this.lifeFn ? endsOf(L, this.lifeFn) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)),
-      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity,
+      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(),
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } } };
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
     if (layer === "files") this.lifeFilesHeld = held.files;
@@ -1743,11 +1776,16 @@ export class Monitor {
   }
   // ((LF) Whether the pointer holds the tree's rows (on a row) and the files Inspector's (on its list): no flicker there
   // meanwhile, the rows stay, dimmed (contract: the dying flicker, "none while held"; the holds themselves are the
-  // pointing part's).)
+  // pointing part's). (M3) One hold: the pointing part's own (PT's holds.tree and holds.files: from the pointer on a row
+  // or the list until it lets go), the tree's not while its leftovers flicker (leftAt).)
   lifeHolds() {
-    let tree = false, files = false;
-    for (const h of this.hovers) { const el = String(h.el ?? ""); if (el.startsWith("row:")) tree = true; else if (el.startsWith("files-")) files = true; }
-    return { tree, files };
+    const H = this.L?.mode === "tree" ? this.holds : null;
+    return { tree: Boolean(H?.tree && !H.tree.leftover), files: Boolean(H?.files) };
+  }
+  // ((M3) The leftovers' end (lifeOf's U.left): key -> when its bulb ends, while the hold's leftovers flicker.)
+  leftAt() {
+    const o = this.L?.mode === "tree" ? this.holds?.tree?.leftover : null;
+    return o ? key => (o.keys.has(key) ? o.until : undefined) : null;
   }
   // ((LF) A hold begun or ended: the rows drawn again (their loops off or on), the files Inspector's too.)
   lifeHover(cx) {
@@ -2369,9 +2407,13 @@ export class Monitor {
   filesAt() { return this.fedge?.r ?? this.filesIn(this.viewWH()); }
   filesIn(v) {
     if (this.filesPinned()) return placeOf(this.filesState(), v.w, v.h, this.filesDef(v), this.filesBounds(v));
-    const r = placeOf({ ...this.filesState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.filesDef(v), this.filesBounds(v)), cv = this.canvas.v;
+    const r = placeOf({ ...this.filesState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.filesDef(v), this.filesBounds(v)), cv = this.filesHeldAt() ?? this.canvas.v;
     return onScreen(this.filesPlace(r, cv), r.w, r.h, cv);
   }
+  // ((M3) UX1's zoom-out (a comet row's rest showing its places: spreadHover; canvas.js back, gliding home after) holds the
+  // files Inspector on the grid where it was on screen too, as the process Inspector's (heldAt): the view it's held
+  // against (null: not held, or pinned). Nothing of it written.)
+  filesHeldAt() { const cv = this.canvas; return !this.filesPinned() && cv && (this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : null; }
   // Its place on the grid (the map's px): kept for this space, else GRID_GAP right of the tree (its rows and pillars),
   // level with the tree's top; before any tree, the view's top right (R: its size, V the view).
   filesPlace(r, v = this.canvas.v) {

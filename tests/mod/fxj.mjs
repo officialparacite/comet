@@ -307,7 +307,7 @@ if (on()) {
 }
 
 // ---- the pointing hook on every new element: fade("cable", id) and fade("proc", id) dim the trail, the jump's line and
-// the small comets alike ---------------------------------------------------------------------------------------------
+// the small comets alike ((M3) by one level: PT's "cable" and "proc" are one level, so their product dimmed them twice) --
 if (on()) {
   const spec = [["", "dir"], ["f0", "dir", ""], ["f0/x", "file", "f0"], ["f1", "dir", ""], ["f1/x", "file", "f1"], ["f2", "dir", ""], ["f2/x", "file", "f2"], ["f2/y", "file", "f2"], ["f2/z", "file", "f2"]];
   const L = treeL(spec), tr = new Travel(), f = new Flow();
@@ -325,13 +325,15 @@ if (on()) {
   const fade = (k, r) => (k === "cable" || k === "proc") && r === "a" ? 0.22 : (k === "cable" || k === "proc") && r === "g" ? 0.5 : 1;
   const lit = tails(L, f, mid), faded = tails(L, f, mid, { fade });
   const tA = trailsIn(lit, hue("amber")).map(n => paintOf(n).o), tF = trailsIn(faded, hue("amber")).map(n => paintOf(n).o);
-  assert(tA.length > 0 && tA.length === tF.length && tF.every((o, i) => o < tA[i] * 0.22 * 0.22 + 0.03), `the trail with its cable's fade ("cable" and "proc") (${tA} -> ${tF})`);
+  // ((M3) Each at its process's level once: about 0.22 of its lit brightness (in steps of 1/50), never 0.22 x 0.22.)
+  const once = (o, l) => Math.abs(o - l * 0.22) <= 0.021;
+  assert(tA.length > 0 && tA.length === tF.length && tF.every((o, i) => once(o, tA[i])), `the trail with its cable's fade, once (${tA} -> ${tF})`);
   const jd = el => paths(el).filter(n => op(n, "path")[1].dash).map(n => paintOf(n).o)[0];
-  assert(jd(faded) < jd(lit) * 0.22 * 0.22 + 0.03, "the jump's line too");
+  assert(once(jd(faded), jd(lit)), `the jump's line too (${jd(lit)} -> ${jd(faded)})`);
   const pinkDots = el => walk(el).filter(n => n.kind === "div" && op(n, "rounded_full") && op(n, "bg")?.[1]?.startsWith?.(hue("pink").slice(0, 7))).map(n => parseInt(op(n, "bg")[1].slice(7, 9), 16));
   const dL = pinkDots(lit), dF = pinkDots(faded);
-  assert(dL.length > 0 && dL.length === dF.length && dF.every((a, i) => a <= Math.ceil(dL[i] * 0.25) + 6), "the small comets and their dots too");
-  pass("the pointing hook on the new elements: fade(\"cable\", id) and fade(\"proc\", id) dim a comet's trail, its jump's line and its small comets");
+  assert(dL.length > 0 && dL.length === dF.length && dF.every((a, i) => Math.abs(a - dL[i] * 0.5) <= 6), `the small comets and their dots too, at their process's level once (${dL.slice(0, 4)} -> ${dF.slice(0, 4)})`);
+  pass("the pointing hook on the new elements: a comet's trail, its jump's line and its small comets at its process's level once (fade(\"cable\", id): one level with \"proc\")");
 }
 
 // ---- the monitor: every picture into the travel (held ones during a gesture too), the poll's --after (the call for the
@@ -477,14 +479,16 @@ if (on()) {
   const color = C.tries && m.L.row.get(R.key).color, litOf = col => LK.mix(LK.CARD_STROKE, col, 0.75);
   assert(color && m.flow.waits(m.flow.now).has(R.key) && m.flow.waits(m.flow.now).has(R2.key), "both wait for the comet, lit by the picture");
   await at({ x: R.x - 40, y: R.y - 60, z: 4 });
-  const fr = () => opv(w.byId(m.L.row.get(R.key).id), "border_color");
+  // ((M3) A row's frame is in its life div (LF), `life:<key>`, inside the row's own div.)
+  const lifeIn = key => { const n = w.byId(`row:${key}`); return (n?.kidsResolved ?? n?.kids ?? []).find(x => S.idOf(x) === `life:${key}`) ?? null; };
+  const fr = () => opv(lifeIn(R.key), "border_color");
   assert(w.byId(R.id) && fr() !== litOf(color), `brought into view while it waits: drawn as before (plain): ${fr()}`);
   for (let k = 0; k < 400 && m.flow.waits(m.flow.now).has(R.key); k++) await w.frame(16);
   await w.frame();
   assert.equal(fr(), litOf(color), "lit when its pulse arrives (the world drawn again in the flow's frame)");
   for (let k = 0; k < 400 && m.flow.waits(m.flow.now).has(R2.key); k++) await w.frame(16);
   await at({ x: R2.x - 40, y: R2.y - 60, z: 4 });
-  assert.equal(opv(w.byId(m.L.row.get(R2.key).id), "border_color"), litOf(m.L.row.get(R2.key).color), "one still outside when its pulse arrived: lit when the view gets there");
+  assert.equal(opv(lifeIn(R2.key), "border_color"), litOf(m.L.row.get(R2.key).color), "one still outside when its pulse arrived: lit when the view gets there");
   noErrors(w);
   pass("a row's light waiting for its comet, never drawn before (outside the region): drawn as before when the view comes to it, lit when its pulse arrives; one outside then lit once in view");
 }

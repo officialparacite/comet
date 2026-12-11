@@ -50,9 +50,11 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert.equal(LF.flickerMs(null), 0, "ticks stopped: nothing dies");
   const a = LF.loopsOf("src/a.rs"), b = LF.loopsOf("src/b.rs");
   assert(a.length === 3 && a.every(p => Number.isInteger(p) && p >= 100) && new Set(a).size === 3, `three uneven periods of 100 ms or more: ${a}`);
+  // ((M3) The reference's flick(), "a bulb going to die": each loop deep (its own low, LOOP_LOW to LOOP_HIGH), not narrow.)
+  const lows = LF.lowsOf("src/a.rs");
   assert.deepEqual(LF.loopsOf("src/a.rs"), a, "the same for one key every time (its row, its meter, its files rows in step)");
   assert.notDeepEqual(a, b, "another row's its own");
-  assert(LF.LOOP_LOW >= 0.5 && LF.LOOP_LOW < 1, "each loop narrow");
+  assert(lows.length === 3 && lows.every(l => l >= LF.LOOP_LOW && l <= LF.LOOP_HIGH) && LF.LOOP_LOW >= 0.25 && LF.LOOP_HIGH <= 0.5, `each loop deep: ${lows}`);
   const rows = [{ key: "", parent: null, members: [] }, { key: "src", parent: "", members: ["src/x"] }, { key: "src/a.rs", parent: "src", members: ["src/a.rs"] },
     { key: "src/b.rs", parent: "src", members: ["src/b.rs"] }, { key: "doc", parent: "", members: ["doc/z"] }];
   const ends = { "src/x": 100, "src/a.rs": 250, "src/b.rs": 400, "doc/z": Infinity };
@@ -146,7 +148,8 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   await w.frame(40); await w.frame(70);
   const life = rowLife(w, key), loops = loopsIn(life), t = op(life, "transition")[2];
   assert.equal(loops.length, 3, `in its window: three nested loops (${loops.length})`);
-  assert(loops.every(l => l.from === 1 && l.to === LF.LOOP_LOW && l.period >= 100) && new Set(loops.map(l => l.period)).size === 3, `uneven and narrow: ${JSON.stringify(loops)}`);
+  assert(loops.every(l => l.from === 1 && l.period >= 100) && new Set(loops.map(l => l.period)).size === 3, `uneven: ${JSON.stringify(loops)}`);
+  assert.deepEqual(loops.map(l => l.to), LF.lowsOf(key), "each loop down to its own low (deep: (M3) the reference's flick())");
   assert.deepEqual(loops.map(l => l.period), LF.loopsOf(key), "its own periods");
   assert(opv(life, "opacity") === LF.DIE_END.go && t.duration <= F && t.duration > 0 && near(t.duration, end - m.now(), 40), `its life div going down to ${LF.DIE_END.go} over what's left (${t.duration} ms)`);
   assert(!(op(life, "bg")) && walk(life).some(x => opv(x, "bg") && opv(x, "border_color")), "its frame and fill inside the loops");
@@ -212,9 +215,12 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert.equal(loopsIn(w.tree().root).length, 0, "held: no flicker anywhere in the tree, at once");
   assert(m.L.row.has(r0.key) && opv(rowLife(w, r0.key), "opacity") > 0, `${r0.key} stays, dimmed`);
   await w.leaveCanvas();
+  // ((M3) One hold, the pointing part's (PT's holds.tree): it lets go a grace after the pointer left the rows.)
+  assert(m.lifeHolds().tree && m.holds.tree, "just off the rows: still held (the pointing part's grace)");
+  for (let k = 0; k < 40 && m.lifeHolds().tree; k++) await w.frame(16);
   assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, "let go: it flickers again at once");
   noErrors(w);
-  pass("none while held: the pointer on a tree row stops every row's flicker at once (the rows stay, dimmed); let go, a row still in its window flickers again at once");
+  pass("none while held: the pointer on a tree row stops every row's flicker at once (the rows stay, dimmed); let go (the pointing part's hold), a row still in its window flickers again at once");
 }
 
 // ---- the files Inspector follows: its rows dim with their tree rows (life:<path>), flicker in step, leave with go (the

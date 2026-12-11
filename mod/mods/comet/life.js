@@ -8,8 +8,9 @@
 //   its colour), so the pointing part's level on the row's own div multiplies with it. A touch brightens it at once (a
 //   rise has no glide: the flash), a sensitive row (red), a gray one and one without ticks stay full.
 // - The dying bulb: over a row's last FLICKER (min(1.5 s, 3 ticks)) its brightness transitions down to DIE_END (Dead
-//   boxes go: 0; gray: a little, the gray look takes over) while three nested opacity loops of uneven periods (from its
-//   key, >= 100 ms, each narrow) flicker it; then it goes (the layout leaves it out: the rows below close up on their
+//   boxes go: 0; gray: a little, the gray look takes over) while three nested opacity loops of uneven, unrelated periods
+//   (from its key, 110-330 ms, each deep: (M3) the reference's flick(), their product dipping near 0.1) flicker it; then
+//   it goes (the layout leaves it out: the rows below close up on their
 //   springs) or turns gray. Loops only while a row dies, never left in the tree; none while held (the pointer holds the
 //   tree's rows: they stay, dimmed) or for a sensitive row.
 // - A row's end (ENDS): when its last member's ticks run out (view.js Health.endsAt), a folder row's the last of
@@ -24,8 +25,14 @@ export const LIFE_MS = 1000, RISE_MS = 0, GRAY_MS = 300;
 export const FLICKER_MAX = 1500, FLICKER_TICKS = 3;
 // Where the dying brightness ends: Dead boxes go (the row then leaves), gray (the gray row then shows).
 export const DIE_END = Object.freeze({ go: 0, gray: 0.25 });
-// The loops: their low point (each narrow: 1 to LOOP_LOW and back), the periods' least and their spread (ms).
-export const LOOP_LOW = 0.6, LOOP_MIN = 110, LOOP_SPAN = 170, LOOPS = 3;
+// The loops ((M3) the reference's flick(), "a bulb going to die": deep and uneven, not a shimmer): LOOPS of them, each
+// from 1 down to its own low (LOOP_LOW to LOOP_HIGH, by the key) and back, their product dipping near 0.1 at uneven
+// moments; their periods unrelated (one in each of LOOPS bands of LOOP_MIN to LOOP_MIN + LOOP_SPAN ms, by the key, none
+// near a small multiple of another: RATIOS, within RATIO_NEAR), so the dips never fall into a beat.
+export const LOOP_LOW = 0.4, LOOP_HIGH = 0.47, LOOP_MIN = 110, LOOP_SPAN = 220, LOOPS = 3;
+export const RATIOS = Object.freeze([1, 1.5, 2, 2.5, 3]), RATIO_NEAR = 0.04;
+// ((M3) A row that ran out while the pointer held the tree (it stayed, dimmed): its bulb this long once the hold lets go.)
+export const LEFTOVER_MS = 600;
 // A dying row's div drawn for the first time gets the rest of its way a render later (Herdr takes a new element's first
 // value at once, so a target given then would jump).
 export const LATER_MS = 60;
@@ -52,14 +59,29 @@ function hashOf(s) {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h >>> 0;
 }
-/** Row KEY's loops: LOOPS periods (ms, each >= LOOP_MIN, uneven: one in each third of the spread), the same every time
- * for one key. */
+// Whether period P is near a small multiple (RATIOS) of one in OUT.
+const related = (p, out) => out.some(q => RATIOS.some(k => Math.abs(Math.max(p, q) / Math.min(p, q) - k) <= RATIO_NEAR * k));
+/** Row KEY's loops: LOOPS periods (ms, LOOP_MIN to LOOP_MIN + LOOP_SPAN, one in each band of it, uneven and unrelated:
+ * one near a small multiple of an earlier one moved on by 7 ms steps within its band), the same every time for one key. */
 export function loopsOf(key) {
   let h = hashOf(String(key ?? ""));
   const out = [], step = LOOP_SPAN / LOOPS;
   for (let i = 0; i < LOOPS; i++) {
-    out.push(LOOP_MIN + Math.round(i * step + ((h & 0xffff) / 0xffff) * step));
+    const lo = LOOP_MIN + Math.ceil(i * step), hi = LOOP_MIN + Math.floor((i + 1) * step), first = lo + Math.round(((h & 0xffff) / 0xffff) * (hi - lo));
+    let p = first;
+    for (let k = 1; related(p, out) && k <= 2 * Math.ceil(step / 7); k++) p = lo + ((first - lo + 7 * k) % (hi - lo + 1));
+    out.push(p);
     h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+  }
+  return out;
+}
+/** Row KEY's loops' lows (LOOP_LOW to LOOP_HIGH each, by the key: their product near 0.1), one per loopsOf period. */
+export function lowsOf(key) {
+  let h = Math.imul(hashOf(String(key ?? "")) ^ 0x5bd1e995, 0x01000193) >>> 0;
+  const out = [];
+  for (let i = 0; i < LOOPS; i++) {
+    out.push(Math.round((LOOP_LOW + ((h & 0xffff) / 0xffff) * (LOOP_HIGH - LOOP_LOW)) * 1000) / 1000);
+    h = Math.imul(h ^ (h >>> 13), 0x2c1b3c6d) >>> 0;
   }
   return out;
 }
@@ -97,16 +119,20 @@ const heldIn = (r, u) => Boolean(r?.held) || (typeof u?.holds === "function" ? B
 export function lifeOf(r, u = null, id = r?.key) {
   const prev = u?.was?.get(id)?.target, level = rowLevel(r);
   let target = level, dying = null;
-  if (prev !== undefined && u?.waits?.(r.key)) target = prev;
+  // ((M3) A row that ran out while the pointer held the tree: U.left(key), its bulb's end once the hold let go.)
+  const over = typeof u?.left === "function" ? u.left(r.key) : undefined;
   // (Only a row still living on its ticks dies: one at 0 kept by another rule (a comet's own box, a held one) stays dim.)
-  else if (lives(r) && r.ticks > 0 && !heldIn(r, u) && u?.flicker > 0 && Number.isFinite(u?.now)) {
-    const end = u.ends?.get(r.key), F = u.flicker;
+  // ((M3) A row whose light waits for its comet (FXJ's travel, up to ~2 s behind) or its pulse dies on its ticks all the
+  // same, drawn as before: the reference's rows live by their touches' own time; it'd go at once, no bulb, else.)
+  if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens)) && !heldIn(r, u) && u?.flicker > 0 && Number.isFinite(u?.now)) {
+    const end = Number.isFinite(over) ? over : u.ends?.get(r.key), F = Number.isFinite(over) ? LEFTOVER_MS : u.flicker;
     if (Number.isFinite(end) && end - u.now <= F) {
       const left = Math.max(0, end - u.now), low = DIE_END[u.dead === "gray" ? "gray" : "go"];
-      dying = { left, loops: loopsOf(r.key) };
+      dying = { left, loops: loopsOf(r.key), lows: lowsOf(r.key) };
       if (prev === undefined) { target = low + (level - low) * clamp01(left / F); u.later?.(); } else target = low;
     }
   }
+  if (!dying && prev !== undefined && u?.waits?.(r.key)) target = prev;
   const ms = dying ? Math.max(1, Math.round(dying.left)) : prev === undefined || target >= prev ? (r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;
   u?.put?.set(id, { target });
   return { level: target, ms, dying };
@@ -120,7 +146,7 @@ export function lifeEl(key, life, w, h, inner) {
   const fade = el => el.opacity(clamp01(life.level)).transition("opacity", { duration: life.ms, easing: "linear" });
   if (!life.dying) return inner(fade(at(div().id(`life:${key}`))));
   let el = inner(at(div()));
-  for (let i = life.dying.loops.length - 1; i >= 0; i--) el = at(div()).loop("opacity", { from: 1, to: LOOP_LOW, period: life.dying.loops[i], easing: "linear" }).child(el);
+  for (let i = life.dying.loops.length - 1; i >= 0; i--) el = at(div()).loop("opacity", { from: 1, to: life.dying.lows?.[i] ?? LOOP_LOW, period: life.dying.loops[i], easing: "linear" }).child(el);
   return fade(at(div().id(`life:${key}`))).child(el);
 }
 

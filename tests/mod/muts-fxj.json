@@ -158,7 +158,7 @@
  [
   "FXJ26 small comets without the pointing fade",
   "flowdraw.js",
-  "const els = [], o = fade(\"cable\", P.by) * fade(\"proc\", P.by);",
+  "const els = [], o = fade(\"cable\", P.by);",
   "const els = [], o = 1;"
  ],
  [

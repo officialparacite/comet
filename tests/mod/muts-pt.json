@@ -164,7 +164,7 @@
  [
   "PT27 the tree never held",
   "main.js",
-  "      else if (el.startsWith(\"row:\") && !H.tree && !this.L.held) H.tree = treeHold(this.L, this.treeKey());\n",
+  "      else if (el.startsWith(\"row:\") && !H.tree && !this.L.held) H.tree = this.treeHoldNow(this.L);\n",
   ""
  ],
  [
@@ -272,7 +272,7 @@
  [
   "PT45 an owner's re-arrangement held as it was",
   "main.js",
-  "    if (H.key !== key) { this.holds.tree = treeHold(real, key); return real; }\n",
+  "    if (H.key !== key) { this.holds.tree = this.treeHoldNow(real); return real; }\n",
   ""
  ],
  [

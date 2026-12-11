@@ -120,7 +120,8 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
 
 // ---- Tint over the see-through fills in tree mode: the tree's rows (Nodes see-through) and both Inspectors ----------
 {
-  const rowBg = (w, id) => opOf(w.byId(id), "bg");
+  // ((M3) The row's life div: the child of its own div (a files Inspector row's life div can carry the same id).)
+  const rowBg = (w, id) => { const n = w.byId(`row:${id.slice(5)}`); return opOf((n?.kidsResolved ?? n?.kids ?? []).find(x => S.idOf(x) === id) ?? null, "bg"); };
   const w0 = await treeWorld({ shared: { "comet.see.nodes": 0 } }), m0 = w0.monitor();
   // ((M3) LF moved a row's frame and fill into its life div, `life:<key>`, inside the row's own div.)
   const rk = m0.L.rows.find(r => r.kind === "file" && r.by && w0.byId(r.id))?.key, rid = rk == null ? null : `life:${rk}`;
