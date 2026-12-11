@@ -49,9 +49,10 @@ export function reachAt(L, s, t, from) {
 export const jumpWords = n => `skipped ${num(n)} ${n === 1 ? "place" : "places"} to catch up`;
 // The Inspector row's mark for a comet BEHIND ms behind (null when it isn't over MARK_MS).
 export const markOf = behind => behind > MARK_MS ? `\u2212${Math.round(behind / 1000)} s` : null;
-// The head's place along a flight from row input A to row input B (leaving and arriving from the left, s02).
-export function flightAt(a, b, u) {
-  const v = 1 - u, r = FLIGHT_REACH, c1 = { x: a.x - r, y: a.y }, c2 = { x: b.x - r, y: b.y };
+// The head's place along a flight from row input A to row input B (leaving and arriving from the left, s02), bulging R
+// left of them ((FXJ) flow.js gives a short hop a smaller bulge: reachOf).
+export function flightAt(a, b, u, r = FLIGHT_REACH) {
+  const v = 1 - u, c1 = { x: a.x - r, y: a.y }, c2 = { x: b.x - r, y: b.y };
   return { x: v * v * v * a.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u * u * u * b.x, y: v * v * v * a.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u * u * u * b.y };
 }
 // How many places entry E stands for (a burst its places and skipped; a place itself and the engine's skipped before it).

@@ -608,8 +608,8 @@
  [
   "W2 never the short wait",
   "main.js",
-  "String(Date.now() < this.quickUntil ? QUICK_WAIT : WAIT)",
-  "String(WAIT)"
+  "Date.now() < this.quickUntil ? QUICK_WAIT : WAIT)",
+  "WAIT)"
  ],
  [
   "W3 the short wait forever",

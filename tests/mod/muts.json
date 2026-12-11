@@ -176,7 +176,7 @@
  [
   "next asked without --after",
   "main.js",
-  "      if (this.seq !== null && !this.asap) args.push(\"--after\", String(this.seq));\n",
+  "      if (this.seq !== null) args.push(\"--after\", String(this.seq));\n",
   ""
  ],
  [
@@ -212,8 +212,8 @@
  [
   "an engine that started again is ignored",
   "main.js",
-  "  take(pic, cx) {\n    // (LAG) While a drag",
-  "  take(pic, cx) {\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    // (LAG) While a drag"
+  "  take(pic, cx) {\n    // ((FXJ, from the lead's CPU run)",
+  "  take(pic, cx) {\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    // ((FXJ, from the lead's CPU run)"
  ],
  [
   "no notice when the engine is down",
@@ -684,10 +684,10 @@
   "const a = await call;"
  ],
  [
-  "U3 asked at once with --after",
+  "U3 asked at once without --after (FXJ: a call at once names its picture too)",
   "main.js",
-  "if (this.seq !== null && !this.asap) args.push(",
-  "if (this.seq !== null) args.push("
+  "if (this.seq !== null) args.push(",
+  "if (this.seq !== null && !this.asap) args.push("
  ],
  [
   "U4 a woken call taken as an answer",
@@ -800,7 +800,7 @@
  [
   "F5 next without its wait",
   "main.js",
-  "      args.push(\"--wait\", String(Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));\n",
+  "      args.push(\"--wait\", String(this.asap && this.seq !== null ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));\n",
   ""
  ],
  [

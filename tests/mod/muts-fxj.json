@@ -1,0 +1,296 @@
+[
+ [
+  "FXJ0 a comment (must survive)",
+  "flow.js",
+  "// (FXJ) Comet E's arrival (travel.step's:",
+  "// (FXJ) Comet E's arrival (travel.step's own:"
+ ],
+ [
+  "FXJ1 the travel never used",
+  "flow.js",
+  "    const T = o.travel ?? null;",
+  "    const T = null;"
+ ],
+ [
+  "FXJ2 a first flight from where the head was made, not along its cable",
+  "flow.js",
+  "from: had ? { x: h.x, y: h.y } : null };",
+  "from: { x: h.x, y: h.y } };"
+ ],
+ [
+  "FXJ3 flights not eased",
+  "flow.js",
+  "u = ease((now - h.fly.d) / span);",
+  "u = Math.max(0, Math.min(1, (now - h.fly.d) / span));"
+ ],
+ [
+  "FXJ4 flights straight across the tree",
+  "flow.js",
+  "flightAt(h.fly.from, c.to, u, reachOf(h.fly.from, c.to))",
+  "flightAt(h.fly.from, c.to, u, 0)"
+ ],
+ [
+  "FXJ5 every flight bulges s02's whole reach",
+  "flow.js",
+  "export const reachOf = (a, b) => Math.min(FLIGHT_REACH, Math.max(REACH_LEAST, REACH_K * Math.hypot(b.x - a.x, b.y - a.y)));",
+  "export const reachOf = (a, b) => FLIGHT_REACH;"
+ ],
+ [
+  "FXJ6 a ripple from the step, not from when the comet got there",
+  "flow.js",
+  "    if (row) this.ripple(row, e.id, color, e.did, e.at);",
+  "    if (row) this.ripple(row, e.id, color, e.did, e.at + 16);"
+ ],
+ [
+  "FXJ7 places passed ripple",
+  "flow.js",
+  "    if (!pr || e.how === \"alert\" || e.how === \"pass\") return;",
+  "    if (!pr || e.how === \"alert\") return;"
+ ],
+ [
+  "FXJ8 a jump leaves the head where it was",
+  "flow.js",
+  "        h.x = c.to.x; h.y = c.to.y; h.ux = 0; h.uy = 0; h.to = c.to; h.fly = null; h.landed = true; h.trail = [];",
+  "        h.ux = 0; h.uy = 0; h.to = c.to; h.fly = null; h.trail = [];"
+ ],
+ [
+  "FXJ9 a jump not told",
+  "flow.js",
+  "      this.jumped.push({ id: e.id, name: pr.name ?? \"\", skipped: e.skipped });",
+  ""
+ ],
+ [
+  "FXJ10 a fan's head flies before its burst",
+  "flow.js",
+  "      const fanWait = w.how === \"fly\" && Boolean(e0?.burst) && T.bursts === \"fan\";",
+  "      const fanWait = false;"
+ ],
+ [
+  "FXJ11 a burst's folders ripple as it starts",
+  "flow.js",
+  "did.get(path) ?? null, l.at)",
+  "did.get(path) ?? null, P.at)"
+ ],
+ [
+  "FXJ12 a fan without its exit",
+  "flow.js",
+  "exit: c?.exit ?? null,",
+  "exit: null,"
+ ],
+ [
+  "FXJ13 nothing waits for a comet on its way",
+  "flow.js",
+  "      for (const k of this.queued.keys) out.set(k, Infinity);",
+  ""
+ ],
+ [
+  "FXJ14 an alert's row waits too",
+  "flow.js",
+  "          if (e.early) continue;\n",
+  ""
+ ],
+ [
+  "FXJ15 a flying comet joins before it gets there",
+  "flow.js",
+  "for (const c of cables) { if (c.fly) continue; const l = byKey.get(c.key);",
+  "for (const c of cables) { const l = byKey.get(c.key);"
+ ],
+ [
+  "FXJ16 a flight to the row it's on",
+  "flow.js",
+  "      const again = Boolean(there && cur && cur.key === there.key && !(cur.fly && cur.fly.d === w.d && cur.fly.a === w.a));",
+  "      const again = false;"
+ ],
+ [
+  "FXJ17 cables' lives worked out every frame",
+  "flow.js",
+  "      this.wire(now, false);",
+  "      this.wire(now);"
+ ],
+ [
+  "FXJ18 no trail",
+  "flow.js",
+  ">= TRAIL_MOVE) h.trail.push({ x: h.x, y: h.y, t: now });",
+  ">= TRAIL_MOVE) void 0;"
+ ],
+ [
+  "FXJ19 a trail that never fades away",
+  "flow.js",
+  "if (h.trail?.length && now - h.trail[0].t > TRAIL_MS)",
+  "if (h.trail?.length && now - h.trail[0].t > 100 * TRAIL_MS)"
+ ],
+ [
+  "FXJ20 no frames for a fading trail",
+  "flow.js",
+  "for (const h of this.heads.values()) if (!h.landed || h.trail?.length) return true;",
+  "for (const h of this.heads.values()) if (!h.landed) return true;"
+ ],
+ [
+  "FXJ21 the travel's next moment not told",
+  "flow.js",
+  "  due(now = this.now) { return this.travel ? this.travel.due(now) : null; }",
+  "  due(now = this.now) { return null; }"
+ ],
+ [
+  "FXJ22 a trail all one brightness",
+  "flowdraw.js",
+  "const a = q50(o * TRAIL_O * stretchO(top - slot, F) * (1 - (now - pts[end].t) / TRAIL_MS));",
+  "const a = q50(o * TRAIL_O);"
+ ],
+ [
+  "FXJ23 a trail without its cable's fade",
+  "flowdraw.js",
+  "const a = q50(o * TRAIL_O * stretchO(",
+  "const a = q50(TRAIL_O * stretchO("
+ ],
+ [
+  "FXJ24 a jump's line solid",
+  "flowdraw.js",
+  "PathBuilder.stroke(JUMP_W).dash_array(JUMP_DASH)",
+  "PathBuilder.stroke(JUMP_W)"
+ ],
+ [
+  "FXJ25 a jump's line that doesn't fade",
+  "flowdraw.js",
+  "const a = q50((1 - age / JUMP_MS) * fade(\"cable\", j.id)",
+  "const a = q50(1 * fade(\"cable\", j.id)"
+ ],
+ [
+  "FXJ26 small comets without the pointing fade",
+  "flowdraw.js",
+  "const els = [], o = fade(\"cable\", P.by) * fade(\"proc\", P.by);",
+  "const els = [], o = 1;"
+ ],
+ [
+  "FXJ27 dotted trails go as they land",
+  "flowdraw.js",
+  "if (!live && !(now >= s.end && now < s.end + LINGER_MS)) continue;",
+  "if (!live) continue;"
+ ],
+ [
+  "FXJ28 small comets without heads",
+  "flowdraw.js",
+  "    if (live) els.push(dotEl(p.x, p.y, SMALL_R * SMALL_HALO,",
+  "    if (false) els.push(dotEl(p.x, p.y, SMALL_R * SMALL_HALO,"
+ ],
+ [
+  "FXJ29 a held picture not given to the travel",
+  "main.js",
+  "    this.travelTake(pic);\n",
+  ""
+ ],
+ [
+  "FXJ30 the call at once without --after",
+  "main.js",
+  "      if (this.seq !== null) args.push(\"--after\", String(this.seq));",
+  "      if (this.seq !== null && !this.asap) args.push(\"--after\", String(this.seq));"
+ ],
+ [
+  "FXJ31 the call at once waits",
+  "main.js",
+  "String(this.asap && this.seq !== null ? 0 : Date.now()",
+  "String(false ? 0 : Date.now()"
+ ],
+ [
+  "FXJ32 no timer for what's due",
+  "main.js",
+  "if (!F.moving(F.now) && !easing) { const d = F.due(F.now); if (d == null) return; ms =",
+  "if (!F.moving(F.now) && !easing) { return; ms ="
+ ],
+ [
+  "FXJ33 follow only as a picture comes",
+  "main.js",
+  "      if (was && this.canvas.followOn && !this.canvas.busy()) this.canvas.chase(cx);\n",
+  ""
+ ],
+ [
+  "FXJ34 a jump not said on the hint line",
+  "main.js",
+  "      if (J.length) { const j = J[J.length - 1]; this.say(",
+  "      if (false) { const j = J[J.length - 1]; this.say("
+ ],
+ [
+  "FXJ35 the marks not drawn again",
+  "main.js",
+  "if (had !== undefined) this.refresh({ insp: true }, cx); }",
+  "if (had !== undefined) void 0; }"
+ ],
+ [
+  "FXJ36 rows wait for ripples alone",
+  "main.js",
+  "    const wait = F?.waits ? F.waits(F.now) : null;",
+  "    const wait = null;"
+ ],
+ [
+  "FXJ37 the world not drawn again once a row waits no more",
+  "main.js",
+  "for (const k of W.keys()) if (!now.has(k)) { part?.world?.set_props(key); part?.meters?.set_props(key); break; }",
+  "void now;"
+ ],
+ [
+  "FXJ38 the picture shown laid out again",
+  "main.js",
+  "    if (this.samePic(pic) && !(",
+  "    if (false && !("
+ ],
+ [
+  "FXJ39 other folders asked for taken as the same picture",
+  "main.js",
+  "    if ((this.askedFor.get(pic) ?? null) !== (this.askedFor.get(a) ?? null)) return false;\n",
+  ""
+ ],
+ [
+  "FXJ40 a changed space taken as the same picture",
+  "main.js",
+  "    return env(pic) === env(a);\n",
+  "    return true;\n"
+ ],
+ [
+  "FXJ41 a late travel misses the picture shown",
+  "main.js",
+  " if (this.pic) this.travel.take(this.pic, this.now()); }",
+  " }"
+ ],
+ [
+  "FXJ42 Travel speed and Bursts not taken",
+  "main.js",
+  "this.travel?.set({ speed: speedOf(shared(SPEED_KEY)), bursts: burstsOf(shared(BURSTS_KEY)) }, this.now());",
+  "void 0;"
+ ],
+ [
+  "FXJ43 a frame draws even when nothing changed",
+  "main.js",
+  "      const drawn = was || easing || F.takeChanged() || F.moving(F.now);",
+  "      const drawn = true;"
+ ],
+ [
+  "FXJ44 a picked comet's files coloured by process ids",
+  "words.js",
+  "(row ? it.color ?? null : touchColor(it))",
+  "touchColor(it)"
+ ],
+ [
+  "FXJ45 no \"−N s\" on the Inspector row",
+  "words.js",
+  "      behind: typeof c.behind === \"string\" ? c.behind : null };",
+  "      behind: null };"
+ ],
+ [
+  "FXJ46 the \"−N s\" pill not drawn",
+  "draw.js",
+  "    .when(Boolean(p.behind), el => el.child(behindEl(",
+  "    .when(false, el => el.child(behindEl("
+ ],
+ [
+  "FXJ47 the marks not kept up between pictures",
+  "flow.js",
+  "    if (T && L?.comets) for (const c of L.comets) c.behind = T.mark(c.id, now);",
+  ""
+ ],
+ [
+  "FXJ48 boxes mode keeps a travel",
+  "main.js",
+  "    if (L?.mode !== \"tree\") { if (this.flow) this.flow.clear(); this.travel = null; return; }",
+  "    if (L?.mode !== \"tree\") { if (this.flow) this.flow.clear(); return; }"
+ ]
+]

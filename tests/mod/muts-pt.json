@@ -254,8 +254,8 @@
  [
   "PT42 no frames for the flow's ease",
   "main.js",
-  "!(F.moving(F.now) || this.pointEasing(this.flowNow()))) return;",
-  "!F.moving(F.now)) return;"
+  "    const easing = this.pointEasing(this.flowNow());",
+  "    const easing = false;"
  ],
  [
   "PT43 UX1's zoom-out on the comet's own files in tree mode",

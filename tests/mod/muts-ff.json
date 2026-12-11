@@ -32,8 +32,8 @@
  [
   "FF5 no spectrum order",
   "flow.js",
-  "cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || order.get(a.id) - order.get(b.id));",
-  "cables.sort((a, b) => order.get(a.id) - order.get(b.id));"
+  "const byOrder = (a, b) => spectrumOf(a.color) - spectrumOf(b.color) || order.get(a.id) - order.get(b.id);",
+  "const byOrder = (a, b) => order.get(a.id) - order.get(b.id);"
  ],
  [
   "FF6 one hue's ties backwards",
@@ -152,14 +152,14 @@
  [
   "FF25 no frames for ripples",
   "flow.js",
-  "if (this.ripples.length || this.sparks.length) return true;",
-  ""
+  "if (this.ripples.length || this.sparks.length || this.plans.length || this.jumps.length) return true;",
+  "if (this.plans.length || this.jumps.length) return true;"
  ],
  [
   "FF26 no frames for gliding heads",
   "flow.js",
-  "for (const h of this.heads.values()) if (!h.landed) return true;",
-  ""
+  "for (const h of this.heads.values()) if (!h.landed || h.trail?.length) return true;",
+  "for (const h of this.heads.values()) if (h.trail?.length) return true;"
  ],
  [
   "FF27 sparks lit before their start",
@@ -248,8 +248,8 @@
  [
   "MW2 frames when still",
   "main.js",
-  "this.offScreen() || !(F.moving(F.now) || this.pointEasing(this.flowNow()))) return;",
-  "this.offScreen()) return;"
+  "if (!F.moving(F.now) && !easing) { const d = F.due(F.now); if (d == null) return; ms =",
+  "if (false) { const d = F.due(F.now); if (d == null) return; ms ="
  ],
  [
   "MW3 a timer a draw",

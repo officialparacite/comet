@@ -123,14 +123,16 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
 // ---- FT's row light waits for its pulse: lit when FF's flow.arrives(key) says the ripple got there -------------------
 {
   const w = await treeWorld(), m = w.monitor(), F = m.flow;
-  const rip = F.ripples.map(r => ({ r, row: m.L.row.get(r.key) })).find(x => x.row && x.row.color && !x.row.sens && F.arrives(x.r.key) > F.now && w.byId(x.row.id));
-  assert(rip, "a ripple on its way to a lit row");
+  // ((FXJ) With travelling comets joined, a touched row waits till its comet gets there and its ripple arrives (flow.waits:
+  // the queued places' rows, the ripples on their way), not only for a ripple replayed from the picture.)
+  const W0 = F.waits(F.now), row0 = m.L.rows.find(r => W0.has(r.key) && r.color && !r.sens && w.byId(r.id));
+  const rip = row0 ? { row: row0, r: { key: row0.key } } : null;
+  assert(rip, "a lit row waiting for its pulse");
   const frameOf = () => opv(w.byId(`life:${rip.row.key}`), "border_color"), lit = LK.mix(LK.CARD_STROKE, rip.row.color, 0.75);
   assert.notEqual(frameOf(), lit, "before its pulse arrives: drawn as before the touch (unlit here)");
-  const at = F.arrives(rip.r.key);
-  for (let k = 0; k < 200 && F.now < at; k++) await w.frame(16);
+  for (let k = 0; k < 1000 && F.waits(F.now).has(rip.r.key); k++) await w.frame(16);
   await w.frame();
-  assert(F.now >= at, "the pulse arrived");
+  assert(!F.waits(F.now).has(rip.r.key), "the pulse arrived");
   assert.equal(frameOf(), lit, "then lit in its toucher's colour, the world drawn again in the flow's frame");
   noErrors(w);
   pass("FT's row light waits for its pulse: unlit until FF's flow.arrives(key), then lit (the world drawn again within the flow's frames)");

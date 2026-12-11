@@ -1297,7 +1297,8 @@ function cometRow(p, act, inner, right = false, o = {}) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
-  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
+  // ((FXJ) A "−N s" mark after the time takes its room too.)
+  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL) + (p.behind ? textW(p.behind, INSP_SMALL) + 2 * BEHIND_PAD + 2 + 8 * U : 0), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
   const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
   const port = dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`);
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
@@ -1309,6 +1310,8 @@ function cometRow(p, act, inner, right = false, o = {}) {
       .text_color(p.dim ? DIM : o.tree && p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), INSP_NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))
+    // ((FXJ) Its travelling comet over 2 s behind real time: a small "−N s" mark after the time.)
+    .when(Boolean(p.behind), el => el.child(behindEl(p.behind, live ? p.color : DIM)))
     .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(live ? p.color : DIM) : div().flex_none().w(INSP_ICON))
     // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
     .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM)
@@ -1319,6 +1322,9 @@ function cometRow(p, act, inner, right = false, o = {}) {
     .when(Boolean(o.tree) && typeof o.fade === "function", el => el.opacity(Math.max(0, Math.min(1, o.fade("proc", String(p.id))))).transition("opacity", POINT_FADE));
 }
 
+// (FXJ) A comet row's "−N s" (its travelling comet behind real time): a small pill in its colour C, its id the row's.
+export const BEHIND_PAD = 4 * U;
+const behindEl = (text, c) => div().flex_none().whitespace_nowrap().px(BEHIND_PAD).rounded(6 * U).border(1).border_color(alpha(c, 0.55)).text_size(INSP_SMALL).text_color(c).child(text);
 // The last 30 s: reads up, writes down, in the process's color C.
 function bars(l30, w, c) {
   const n = Math.max(l30.read.length, l30.written.length, 30), gap = 3 * U, bw = Math.max(2, (w - (n - 1) * gap) / n);
