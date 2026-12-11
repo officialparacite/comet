@@ -125,12 +125,17 @@ struct Guard {
     volume_names: HashSet<OsString>,
 }
 
+/// Where macOS mounts other volumes.
+const VOLUMES: &str = "/Volumes";
+
 impl Guard {
-    fn new(place: &Place, roots: &[PathBuf]) -> Guard {
+    /// `volumes`: the folder other volumes are mounted in (VOLUMES; a
+    /// test's own, so that no test looks at anything in the real one).
+    fn new(place: &Place, roots: &[PathBuf], volumes: &Path) -> Guard {
         if !place.protect {
             return Guard::default();
         }
-        let mut g = Guard { on: true, volumes: id_of(Path::new("/Volumes")), ..Guard::default() };
+        let mut g = Guard { on: true, volumes: id_of(volumes), ..Guard::default() };
         if let Some(h) = &place.home {
             g.home = id_of(h);
             g.folders = crate::listing::PROTECTED.iter().filter_map(|n| id_of(&h.join(n))).collect();
@@ -249,7 +254,12 @@ fn real_path(path: &Path, place: &Place, guard: &Guard, roots: &[PathBuf]) -> Re
 /// One level of `path`: its first LS_MAX entries by name and how many more,
 /// or why not. `roots`: the folders of the spaces that lend theirs.
 pub fn list(path: &Path, place: &Place, roots: &[PathBuf], me: u32) -> Result<(Vec<Entry>, usize), &'static str> {
-    let guard = Guard::new(place, roots);
+    list_with(path, place, roots, me, Path::new(VOLUMES))
+}
+
+/// `list`, other volumes mounted in folder `volumes`.
+fn list_with(path: &Path, place: &Place, roots: &[PathBuf], me: u32, volumes: &Path) -> Result<(Vec<Entry>, usize), &'static str> {
+    let guard = Guard::new(place, roots, volumes);
     let real = real_path(path, place, &guard, roots)?;
     let meta = std::fs::metadata(&real).map_err(said)?;
     if !meta.is_dir() {
@@ -447,11 +457,11 @@ mod tests {
         // E8, its finding 3), refused as their usual spellings are:
         // ~/Library through the data volume and in capitals (Library alone
         // of the protected folders: its names need no permission, so even
-        // a broken rule makes macOS ask nothing), /Volumes's entries through
-        // the data volume (Macintosh HD, a link to /, among them), the
-        // system's other volumes and the autofs mount behind /home (other
-        // devices). /, /dev, /System, /Volumes and the data volume's Users
-        // are listed; so is a volume in /Volumes that a space is on.
+        // a broken rule makes macOS ask nothing), the system's other volumes
+        // and the autofs mount behind /home (other devices). /, /dev,
+        // /System, /Volumes in both spellings and the data volume's Users
+        // are listed; so is a folder on one of the system's own volumes
+        // that a space is on. (E9b: nothing in /Volumes is looked at.)
         let home = std::fs::canonicalize(std::env::var("HOME").unwrap()).unwrap();
         let data = Path::new("/System/Volumes/Data");
         let lib = data.join(home.strip_prefix("/").unwrap()).join("Library");
@@ -463,39 +473,128 @@ mod tests {
         }
         let dev = |p: &Path| std::fs::symlink_metadata(p).unwrap().dev();
         let mine = [dev(Path::new("/")), dev(&home), dev(Path::new("/dev"))];
-        let mut volumes = Vec::new();
-        for e in std::fs::read_dir("/Volumes").unwrap().flatten() {
-            for p in [Path::new("/Volumes").join(e.file_name()), data.join("Volumes").join(e.file_name())] {
-                assert_eq!(ls_as(&home, &[], &p), Err(PROTECTED), "{}", p.display());
-            }
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                volumes.push(e.file_name());
-            }
-        }
-        let mut others = 0;
+        // Nothing in /Volumes is looked at (the review of E9, its finding
+        // 3: a USB stick there makes macOS ask, a network share that
+        // stopped answering hangs): its names' rules are the test of a
+        // made-up /Volumes. Here only that the data volume's way to it is
+        // the same folder, as that test's other way is.
+        assert_eq!(id_of(Path::new("/Volumes")), id_of(&data.join("Volumes")), "one folder, two ways");
+        let mut others = Vec::new();
         for e in std::fs::read_dir("/System/Volumes").unwrap().flatten() {
             let p = e.path();
             if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir() && !mine.contains(&m.dev())) {
                 assert_eq!(ls_as(&home, &[], &p), Err(PROTECTED), "{}", p.display());
-                others += 1;
+                others.push(p);
             }
         }
-        assert!(others > 0, "the system's other volumes (VM, Preboot, ...)");
+        assert!(!others.is_empty(), "the system's other volumes (VM, Preboot, ...)");
         if std::fs::symlink_metadata("/System/Volumes/Data/home").is_ok_and(|m| !mine.contains(&m.dev())) {
             assert_eq!(ls_as(&home, &[], Path::new("/home")), Err(PROTECTED), "/home, a link to an autofs mount");
         }
-        for p in ["/", "/dev", "/System", "/Volumes", "/System/Volumes/Data/Users"] {
+        for p in ["/", "/dev", "/System", "/Volumes", "/System/Volumes/Data/Volumes", "/System/Volumes/Data/Users"] {
             assert!(ls_as(&home, &[], Path::new(p)).is_ok(), "{p}");
         }
-        // A space on a volume in /Volumes lends it, in both spellings, and
-        // the folders on it (its device); no name of it is ever printed.
-        if let Some(v) = volumes.first() {
-            let on = [std::fs::canonicalize(Path::new("/Volumes").join(v)).unwrap()];
-            assert!(ls_as(&home, &on, &Path::new("/Volumes").join(v)).is_ok() && ls_as(&home, &on, &data.join("Volumes").join(v)).is_ok(), "a space's volume");
-            let sub = std::fs::read_dir(&on[0]).into_iter().flatten().flatten().find(|e| e.file_type().is_ok_and(|t| t.is_dir()));
-            if let Some(sub) = sub {
-                assert!(ls_as(&home, &on, &sub.path()).is_ok(), "a folder on a space's volume");
+        // A space on another volume lends that volume's device: a folder on
+        // it lists. Only the system's own volumes (in /System/Volumes),
+        // one whose statfs says local, not removable and on `/`'s disk
+        // (Preboot, Update, ...), with a folder there that opens; skipped
+        // if none (no name of it is ever printed).
+        let lent = others.iter().filter(|v| internal_volume(v)).find_map(|v| {
+            let sub = std::fs::read_dir(v).ok()?.flatten().find(|e| e.file_type().is_ok_and(|t| t.is_dir()) && std::fs::read_dir(e.path()).is_ok())?;
+            Some((v.clone(), sub.path()))
+        });
+        match lent {
+            Some((v, sub)) => {
+                let on = [v.clone()];
+                assert!(ls_as(&home, &on, &v).is_ok(), "a space's volume");
+                assert!(ls_as(&home, &on, &sub).is_ok(), "a folder on a space's volume (its device lent)");
+                assert_eq!(ls_as(&home, &[], &sub), Err(PROTECTED), "not lent without the space");
             }
+            None => eprintln!("no internal system volume with a folder that opens: a space's device lending not checked"),
+        }
+    }
+
+    /// Is `v`, one of the system's own volumes, a volume whose statfs
+    /// says local and not removable, on the disk `/` is on? (No wait: the
+    /// system's own volumes are on the Mac's own disk.)
+    #[cfg(target_os = "macos")]
+    fn internal_volume(v: &Path) -> bool {
+        use std::os::unix::ffi::OsStrExt;
+        // macOS's struct statfs (64-bit inodes).
+        #[repr(C)]
+        struct StatFs {
+            bsize: u32,
+            iosize: i32,
+            blocks: [u64; 5],
+            fsid: [i32; 2],
+            owner: u32,
+            kind: u32,
+            flags: u32,
+            fssubtype: u32,
+            fstypename: [u8; 16],
+            mntonname: [u8; 1024],
+            mntfromname: [u8; 1024],
+            rest: [u32; 8],
+        }
+        extern "C" {
+            #[cfg_attr(target_arch = "x86_64", link_name = "statfs$INODE64")]
+            fn statfs(path: *const std::ffi::c_char, buf: *mut StatFs) -> i32;
+        }
+        const MNT_LOCAL: u32 = 0x1000;
+        const MNT_REMOVABLE: u32 = 0x200;
+        let stat = |p: &Path| -> Option<(u32, String, String)> {
+            let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
+            // SAFETY: a zeroed struct statfs is valid, and statfs only
+            // writes into it.
+            let mut s: StatFs = unsafe { std::mem::zeroed() };
+            if unsafe { statfs(c.as_ptr(), &mut s) } != 0 {
+                return None;
+            }
+            let text = |b: &[u8]| std::ffi::CStr::from_bytes_until_nul(b).ok().and_then(|c| c.to_str().ok()).map(str::to_string);
+            Some((s.flags, text(&s.mntonname)?, text(&s.mntfromname)?))
+        };
+        // "/dev/disk3s6" is on disk3.
+        let disk = |from: &str| from.strip_prefix("/dev/disk").map(|d| d.chars().take_while(char::is_ascii_digit).collect::<String>()).filter(|n| !n.is_empty());
+        let (Some((flags, on, from)), Some((_, _, root))) = (stat(v), stat(Path::new("/"))) else { return false };
+        flags & MNT_LOCAL != 0 && flags & MNT_REMOVABLE == 0 && Path::new(&on) == v && disk(&from).is_some() && disk(&from) == disk(&root)
+    }
+
+    #[test]
+    fn e9b_a_name_in_volumes_is_refused_before_any_look_unless_a_space_is_on_it() {
+        // The review of E9, its finding 3: the Mac-only test listed the
+        // first real volume in /Volumes, so a USB stick there could make
+        // macOS ask for access and a network share that stopped answering
+        // could hang `cargo test`. The guard's /Volumes is a temp folder
+        // here (no test looks at anything in the real one): a name in it
+        // is refused before any look, however the folder is reached (a look
+        // would follow HD, a link, and list it, or find GONE not there),
+        // unless an asking space's folder is on it: then it's listed, and
+        // the folders on it.
+        let t = crate::temp::TempDir::new("ls-volumes");
+        let top = std::fs::canonicalize(t.path()).unwrap();
+        let (home, vols) = (top.join("users/o"), top.join("Volumes"));
+        for d in ["users/o/code", "Volumes/STICK/inner", "Volumes/STICK/proj", "Volumes/DISK/x"] {
+            std::fs::create_dir_all(top.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink(&top, vols.join("HD")).unwrap();
+        std::os::unix::fs::symlink("/nonexistent-comet-volume", vols.join("GONE")).unwrap();
+        // Another way to the same folder, as the data volume's
+        // /System/Volumes/Data/Volumes is to /Volumes.
+        std::os::unix::fs::symlink(&vols, top.join("data")).unwrap();
+        let ls = |roots: &[PathBuf], p: &Path| list_with(p, &place(&home), roots, me(), &vols);
+        assert_eq!(names(&ls(&[], &vols).unwrap().0), [("DISK", true), ("GONE", false), ("HD", false), ("STICK", true)], "the folder itself");
+        for way in [vols.clone(), top.join("data")] {
+            for name in ["STICK", "STICK/inner", "DISK", "HD", "GONE"] {
+                assert_eq!(ls(&[], &way.join(name)), Err(PROTECTED), "{name} by {}", way.display());
+            }
+        }
+        // A space on STICK lends it and the folders on it, both ways; DISK
+        // stays refused.
+        let on = [vols.join("STICK/proj")];
+        for way in [vols.clone(), top.join("data")] {
+            assert_eq!(names(&ls(&on, &way.join("STICK")).unwrap().0), [("inner", true), ("proj", true)], "{}", way.display());
+            assert_eq!(ls(&on, &way.join("STICK/inner")).map(|x| x.0.len()), Ok(0));
+            assert_eq!(ls(&on, &way.join("DISK")), Err(PROTECTED));
         }
     }
 
