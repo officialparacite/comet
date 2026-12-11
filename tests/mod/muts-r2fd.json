@@ -1,0 +1,368 @@
+[
+ [
+  "comment only (must survive)",
+  "treevis.js",
+  "// (The search first, as visibleSet's: a pass cut short throws here, before anything is changed.)",
+  "// (The search first, as visibleSet's: a pass cut short throws before anything changes.)"
+ ],
+ [
+  "R2FD-1 a changed entry never fed",
+  "treevis.js",
+  "if (feed && (again || !same || last !== r.last || act !== r.act)) { healthOf(r, e, last); moved = true; }",
+  "if (feed && (again || last !== r.last || act !== r.act)) { healthOf(r, e, last); moved = true; }"
+ ],
+ [
+  "R2FD-2 a touch's count not compared",
+  "treevis.js",
+  "if (w == null || kw[z] !== w[0] || kw[z + 1] !== w[2]) { same = false; break; }",
+  "if (w == null || kw[z] !== w[0]) { same = false; break; }"
+ ],
+ [
+  "R2FD-3 the who kept stale",
+  "treevis.js",
+  "          if (!same) r.who = whoOf(e);",
+  "          if (!same && false) r.who = whoOf(e);"
+ ],
+ [
+  "R2FD-4 a new box's ticks start at 1",
+  "treevis.js",
+  "st = { h: fed(0, Math.max(1, n), T), at: last ?? now,",
+  "st = { h: fed(0, 1, T), at: last ?? now,"
+ ],
+ [
+  "R2FD-5 a feed without its new life's start",
+  "treevis.js",
+  "      if (left <= 0 && tick > 0) st.from = st.at + st.h * tick * 1000;",
+  "      if (left < 0 && tick > 0) st.from = st.at + st.h * tick * 1000;"
+ ],
+ [
+  "R2FD-6 the last touch not kept",
+  "treevis.js",
+  "    if (last !== null) st.last = Math.max(st.last ?? last, last);",
+  "    if (last !== null && st.last === null) st.last = last;"
+ ],
+ [
+  "R2FD-7 an entry without did or gone made a box",
+  "treevis.js",
+  "      if (!e.did && !e.gone) return;",
+  "      if (!e.did && !e.gone && e.who) return;"
+ ],
+ [
+  "R2FD-9 another space keeps the Health",
+  "treevis.js",
+  "if (space !== H.space) { H.space = space; H.pic = null; H.boxes = new Map(); H.kept = null; }",
+  "if (space !== H.space) { H.space = space; H.pic = null; H.kept = null; }"
+ ],
+ [
+  "R2FD-10 the clock's speed change not taken",
+  "treevis.js",
+  "  H.retick(now, tick);\n  const feed",
+  "  const feed"
+ ],
+ [
+  "R2FD-11 a gone path's box kept",
+  "treevis.js",
+  "    if (feed) H.boxes.delete(r.p);",
+  "    if (feed && false) H.boxes.delete(r.p);"
+ ],
+ [
+  "R2FD-12 an index left behind trusted",
+  "treevis.js",
+  "if (tv && tv.boxes === H.boxes && tv.space === H.space && tv.pic === H.pic) return tv;",
+  "if (tv && tv.boxes === H.boxes && tv.space === H.space) return tv;"
+ ],
+ [
+  "R2FD-13 an alert's clock not held",
+  "treevis.js",
+  "      if (st !== undefined && now > st.at) st.at = now;",
+  "      if (st !== undefined && now > st.at && false) st.at = now;"
+ ],
+ [
+  "R2FD-14 decaying with an alert's box",
+  "treevis.js",
+  "if (!alert && (moved || r.ag === gen - 1) && r.end > top) top = r.end;",
+  "if ((moved || r.ag === gen - 1) && r.end > top) top = r.end;"
+ ],
+ [
+  "R2FD-15 a gone path's end kept as the latest",
+  "treevis.js",
+  "    if (r.end >= top) bad = true;",
+  "    if (r.end > top) bad = true;"
+ ],
+ [
+  "R2FD-16 decaying with the ticks stopped",
+  "treevis.js",
+  "  const decaying = tick !== null && top > now;",
+  "  const decaying = top > now;"
+ ],
+ [
+  "R2FD-17 the end a tick short",
+  "treevis.js",
+  ": tick === null ? Infinity : st.at + st.h * tick * 1000;",
+  ": tick === null ? Infinity : st.at + (st.h - 1) * tick * 1000;"
+ ],
+ [
+  "R2FD-19 own files: a process gone not redone",
+  "treevis.js",
+  "  for (const id of tv.ids.keys()) if (!nm.has(id)) for (const r of tv.by.get(id) ?? []) r.od = true;\n",
+  "\n"
+ ],
+ [
+  "R2FD-20 own files: a rename not redone",
+  "treevis.js",
+  "  for (const [id, n] of nm) if (tv.ids.get(id) !== n.key) for (const r of tv.by.get(id) ?? []) r.od = true;\n",
+  "\n"
+ ],
+ [
+  "R2FD-21 own files: a listing change not redone",
+  "treevis.js",
+  "  for (const [p, l] of hasNow) if (!sameList(tv.has.get(p), l)) redo(recs.get(p));",
+  "  for (const [p, l] of hasNow) if (!tv.has.has(p)) redo(recs.get(p));"
+ ],
+ [
+  "R2FD-22 own files: an alert's change not redone",
+  "treevis.js",
+  "  for (const p of tv.alerts) if (!allAlertPaths.has(p)) redo(recs.get(p));\n",
+  "\n"
+ ],
+ [
+  "R2FD-23 own files: the switch's change not redone",
+  "treevis.js",
+  "  if (tv.own !== own) { for (const r of recs.values()) r.od = true; tv.own = own; }",
+  "  if (tv.own !== own) tv.own = own;"
+ ],
+ [
+  "R2FD-24 own files: a sensitive file folded",
+  "treevis.js",
+  "    if (own && !r.sens && !allAlertPaths.has(p)) for (const id of cand)",
+  "    if (own && !allAlertPaths.has(p)) for (const id of cand)"
+ ],
+ [
+  "R2FD-25 own files: the listing processes left out",
+  "treevis.js",
+  "    if (hl) for (const id of hl) if (!cand.includes(id)) cand.push(id);",
+  "    if (hl && false) for (const id of hl) if (!cand.includes(id)) cand.push(id);"
+ ],
+ [
+  "R2FD-26 own files: a sensitivity change not redone",
+  "treevis.js",
+  "if (out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;",
+  "if (out && (again || !same || out !== r.out)) r.od = true;"
+ ],
+ [
+  "R2FD-27 own files: kept set changed in place",
+  "treevis.js",
+  "  if (flipped || tv.out === null) tv.out = new Set(tv.folded);\n  const folded = tv.out;",
+  "  const folded = tv.folded;"
+ ],
+ [
+  "R2FD-28 a gone own file kept folded",
+  "treevis.js",
+  "    if (r.mine) { tv.folded.delete(r.p); flipped = true; }",
+  "    if (r.mine) flipped = true;"
+ ],
+ [
+  "R2FD-29 the memo keyed by path alone",
+  "treevis.js",
+  "  let v = m.by.get(key);\n  if (v === undefined) {",
+  "  let v = m.by.get(\"\");\n  if (v === undefined) {\n    key = \"\";"
+ ],
+ [
+  "R2FD-30 drawn: an unlit box drawn",
+  "treevis.js",
+  "  holds(r) { return !r.mine && (this.alerts.has(r.p) || (r.act && (this.lit === null || this.lit.has(r.p)) && r.end > this.now)); }",
+  "  holds(r) { return !r.mine && (this.alerts.has(r.p) || (r.act && r.end > this.now)); }"
+ ],
+ [
+  "R2FD-31 drawn: an own file drawn",
+  "treevis.js",
+  "  holds(r) { return !r.mine && (this.alerts.has(r.p)",
+  "  holds(r) { return (this.alerts.has(r.p)"
+ ],
+ [
+  "R2FD-32 drawn: a dead box drawn",
+  "treevis.js",
+  "(this.lit === null || this.lit.has(r.p)) && r.end > this.now)); }",
+  "(this.lit === null || this.lit.has(r.p)) && r.end > -Infinity)); }"
+ ],
+ [
+  "R2FD-33 drawn: the comets' boxes left out",
+  "treevis.js",
+  "    if (this.on.has(p) || this.held.has(p)) return true;",
+  "    if (this.held.has(p)) return true;"
+ ],
+ [
+  "R2FD-34 drawn: made without the held boxes",
+  "treevis.js",
+  "    for (const p of this.held) super.add(p);\n",
+  "\n"
+ ],
+ [
+  "R2FD-35 the pointer's hold asked after the record changed",
+  "treevis.js",
+  "if (was && !alert && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);",
+  "if (names !== null && before?.has(p) && !alert && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);"
+ ],
+ [
+  "R2FD-36 held: a comet's box held",
+  "treevis.js",
+  "if (was && !alert && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);",
+  "if (was && !alert && r.act && isLit && !(r.end > now) && names(p)) held.add(p);"
+ ],
+ [
+  "R2FD-37 the whole space without the comets' boxes",
+  "treevis.js",
+  "  if (whole && drawn) for (const at of on) drawn.add(at);\n",
+  "\n"
+ ],
+ [
+  "R2FD-38 lit: an alert unlit",
+  "treevis.js",
+  "      isLit = did || allAlertPaths.has(p);",
+  "      isLit = did;"
+ ],
+ [
+  "R2FD-40 the step along the order trusted blindly",
+  "treevis.js",
+  "let r = j < prev.length && prev[j].p === p ? prev[j++] : undefined;",
+  "let r = j < prev.length ? prev[j++] : undefined;"
+ ],
+ [
+  "R2FD-41 a fresh index keeps old boxes",
+  "treevis.js",
+  "  if (fresh && feed) for (const p of [...H.boxes.keys()]) if (!recs.has(p)) H.boxes.delete(p);\n",
+  "\n"
+ ],
+ [
+  "R2FD-42 an old drawn set answers",
+  "treevis.js",
+  "    if (this.tv.gen !== this.gen && !(this.tv.gen === this.gen + 1 && this.tv.passing)) throw new Error(\"the drawn set of an older visible set (treevis.js Drawn)\");\n",
+  "\n"
+ ],
+ [
+  "R2FD-43 tree mode on view.js's set",
+  "filter.js",
+  "    const vs = mapOf(shared(MAP)) === \"tree\" ? treeVisible : visibleSet;",
+  "    const vs = visibleSet;"
+ ],
+ [
+  "R2FD-44 the reading untimed",
+  "engine.js",
+  "  return { ok: true, answer: a, ms };",
+  "  return { ok: true, answer: a };"
+ ],
+ [
+  "R2FD-45 the reading left off the clock",
+  "main.js",
+  "    this.tookAll(read + clockMs() - t0, cx);",
+  "    this.tookAll(clockMs() - t0, cx);"
+ ],
+ [
+  "R2FD-46 the reading counted twice",
+  "main.js",
+  "    const t0 = clockMs(), read = this.parseMs ?? 0;\n    this.parseMs = 0;",
+  "    const t0 = clockMs(), read = this.parseMs ?? 0;"
+ ],
+ [
+  "R2FD-47 a held-back picture counted",
+  "main.js",
+  "    if (this.L?.mode !== \"tree\" || this.safeSkip) return;",
+  "    if (this.L?.mode !== \"tree\") return;"
+ ],
+ [
+  "R2FD-48 a relayout uncounted",
+  "main.js",
+  "    this.histTake(this.pic, now);\n    this.tookAll(clockMs() - t0, null);",
+  "    this.histTake(this.pic, now);"
+ ],
+ [
+  "R2FD-49 the held-back flag not set",
+  "main.js",
+  "if (cx && this.safeWait(before, cx)) { this.safeSkip = true; return this.L; }",
+  "if (cx && this.safeWait(before, cx)) return this.L;"
+ ],
+ [
+  "R2FD-51 leading dots kept",
+  "treevis.js",
+  "    while (k < part.length && part.charCodeAt(k) === 46) k++;",
+  "    while (k < part.length && part.charCodeAt(k) === 46 && false) k++;"
+ ],
+ [
+  "R2FD-52 a part's case kept",
+  "treevis.js",
+  "    const p = (k ? part.slice(k) : part).toLowerCase();",
+  "    const p = k ? part.slice(k) : part;"
+ ],
+ [
+  "R2FD-53 a one-letter name owns",
+  "treevis.js",
+  "    const ns = names.filter(n => n.length >= 2);",
+  "    const ns = names.filter(n => n.length >= 1);"
+ ],
+ [
+  "R2FD-54 an earlier alert's end not read again",
+  "treevis.js",
+  "        if (r.ag === gen - 1) moved = true;\n",
+  "\n"
+ ],
+ [
+  "R2FD-55 files: the same layout made again",
+  "files.js",
+  "  if (C && C.L === L && C.pic === pic && C.group === group && !o.byId) return C.out;",
+  "  if (C && C.L === L && C.group === group && !o.byId) return C.out;"
+ ],
+ [
+  "R2FD-56 files: a row kept with its tree row moved",
+  "files.js",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;"
+ ],
+ [
+  "R2FD-57 files: a row kept with another colour",
+  "files.js",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && sameEntry(w.e, e)) row = w.row;"
+ ],
+ [
+  "R2FD-58 files: a row kept with an alert come",
+  "files.js",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.key === key && w.row.color === color && sameEntry(w.e, e)) row = w.row;"
+ ],
+ [
+  "R2FD-59 files: a count change kept",
+  "files.js",
+  "    if (!Array.isArray(v) || !Array.isArray(w) || v[1] !== w[1] || v[2] !== w[2]) return false;",
+  "    if (!Array.isArray(v) || !Array.isArray(w) || v[1] !== w[1]) return false;"
+ ],
+ [
+  "R2FD-60 files: a newer touch kept",
+  "files.js",
+  "  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive)) return false;",
+  "  if (a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive)) return false;"
+ ],
+ [
+  "R2FD-61 files: other places kept",
+  "files.js",
+  "const was = C && C.rows && C.pk === pk && C.group === group ? C.rows : null",
+  "const was = C && C.rows && C.group === group ? C.rows : null"
+ ],
+ [
+  "R2FD-62 files: the merge prefers the new row",
+  "files.js",
+  "sorted[k++] = filesOrder(kept[i], made[j]) <= 0 ? kept[i++] : made[j++];",
+  "sorted[k++] = filesOrder(kept[i], made[j]) < 0 ? made[j++] : kept[i++];"
+ ],
+ [
+  "R2FD-63 files: the new rows unsorted",
+  "files.js",
+  "    made.sort(filesOrder);\n",
+  "\n"
+ ],
+ [
+  "R2FD-64 files: a gone row kept in the order",
+  "files.js",
+  "    const kept = C.out.filter(x => rows.get(x.path)?.row === x);",
+  "    const kept = C.out.filter(x => rows.has(x.path));"
+ ]
+]

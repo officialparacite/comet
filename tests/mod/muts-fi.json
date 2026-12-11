@@ -38,8 +38,8 @@
  [
   "FI6 a sensitive file in its toucher's colour",
   "files.js",
-  "color: sens ? RED : lastBy(e, byId) ?? DIM",
-  "color: lastBy(e, byId) ?? DIM"
+  "alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;",
+  "alert = sens || alerts.has(p), color = lastBy(e, byId) ?? DIM;"
  ],
  [
   "FI7 no alert triangle",

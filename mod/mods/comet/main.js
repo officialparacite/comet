@@ -35,7 +35,7 @@ import { FIRST_PROCS, FIRST_FILES, firstW } from "./panel.js";
 import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
 // (FI) The files Inspector.
-import { filesRows, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
+import { filesRows, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // ((R2F-c) The picture's budget: the touched files comet-core left out.)
 import { leftOf } from "./files.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
@@ -589,6 +589,8 @@ export class Monitor {
       if (a.ok && a.answer.kind === "picture") {
         try {
           this.askedFor.set(a.answer, JSON.stringify(unfolds));
+          // ((R2F-d) Reading the answer counts on the safety limit's clock with the picture's own work: take() adds it.)
+          this.parseMs = Number.isFinite(a.ms) ? a.ms : 0;
           this.take(a.answer, cx);
           continue;
         } catch (err) {
@@ -614,6 +616,12 @@ export class Monitor {
   // counts from 1: its pictures are taken all the same, and asked after).
   // Laid out before anything changes, so one that can't be drawn changes nothing.
   take(pic, cx) {
+    // ((R2F-d) The safety limit's clock: this picture's whole work, its answer's reading (parseMs, the loop's) and
+    // everything take() does with it (the visible set, the tree, the flow, the history, the Inspectors' rows), counted
+    // once it's laid out (tookAll), so a slower computer steps down on what it really spends.)
+    const t0 = clockMs(), read = this.parseMs ?? 0;
+    this.parseMs = 0;
+    this.safeSkip = false;
     // ((C2, round 2) Several spaces in one view: the added spaces' newest pictures merged in (joinPic).)
     pic = this.joinPic(pic);
     // ((FXJ, from the lead's CPU run) The picture shown, answered again (a 20 s wait ran out with nothing new: the same seq,
@@ -634,7 +642,7 @@ export class Monitor {
     // 2,000-file map in Herdr's engine) never land between two steps of the view. Except one that brings a new alert,
     // taken at once (the owner, Dec 10 2026: alerts always show; he prefers real time).
     if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {
-      this.held = { pic, gen: this.gen };
+      this.held = { pic, gen: this.gen, read };
       if (Number.isFinite(Number(pic.seq))) { this.seq = Number(pic.seq); this.run = runOf(pic); }
       this.holdOn(cx);
       return;
@@ -681,6 +689,13 @@ export class Monitor {
     this.nav.checkOpen(pic, cx);
     this.nav.took(L, cx);
     this.refresh({ top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== bar, map: true, insp: true, hint: true }, cx);
+    this.tookAll(read + clockMs() - t0, cx);
+  }
+  // ((R2F-d) A picture's whole work (ms) to the safety limit (safeTook): in tree mode, and only when the tree was laid out
+  // with it (a picture safeWait held back for its 0.2 s mark is laid out at the mark, and counted as nothing then).)
+  tookAll(ms, cx) {
+    if (this.L?.mode !== "tree" || this.safeSkip) return;
+    this.safeTook(ms, cx);
   }
   // (FXJ) Whether PIC is the picture shown again (see take): its seq, the folders it was asked for, its space, unseen count,
   // alerts, missed time and hidden reads the same.
@@ -721,6 +736,7 @@ export class Monitor {
     }
     if (this.canvas.busy()) { this.holdOn(cx); return; }
     this.held = null;
+    this.parseMs = h.read ?? 0;
     try { this.take(h.pic, cx); } catch (err) {
       const why = shown(`${err?.message ?? err}`);
       this.fail({ code: "undrawable", message: why }, cx);
@@ -746,6 +762,9 @@ export class Monitor {
   // ((Merge 6) V: a visible set made already (filter.js tick()), else visible() makes it.)
   relayout(V) {
     if (!this.pic) { this.L = null; return; }
+    // ((R2F-d) The layout's whole work on the safety limit's clock too (a timer's, a setting's, a pass's), as a picture's.)
+    const t0 = clockMs();
+    this.safeSkip = false;
     const now = this.now();
     // (A circle that has left the map since the picture came frees its hue.)
     const T = tries(shared("comet.try"));
@@ -761,6 +780,7 @@ export class Monitor {
     this.flowTake(now, vis);
     // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)
     this.histTake(this.pic, now);
+    this.tookAll(clockMs() - t0, null);
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
@@ -772,14 +792,14 @@ export class Monitor {
     // ((T2) The safety limit, step 1: a new picture (CX: take's) within SAFE_EVERY_MS of the last layout waits, the newest
     // kept (this.pic), laid out at the mark; the layout before shows meanwhile (nothing lost: the next takes it all).)
     const before = this.L?.held ? this.treeReal ?? null : this.L, sid = this.space?.id ?? null;
-    if (cx && this.safeWait(before, cx)) return this.L;
+    if (cx && this.safeWait(before, cx)) { this.safeSkip = true; return this.L; }
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
-    const t0 = clockMs();
     const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       busyOpen: this.busyOpen?.get(sid) ?? null, cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined });
-    this.safeTook(clockMs() - t0, cx);
+    // ((R2F-d) The layout's mark for step 1's 0.2 s (safeWait); the picture's whole work is timed by take() (tookAll).)
+    (this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false }).last = Date.now();
     this.treeReal = real;
     return this.treeHeldOf(real);
   }
@@ -3698,7 +3718,8 @@ export class Monitor {
   filesDescribe() {
     const on = this.histOn(), here = this.space?.id ?? null;
     // ((H2) With History on, a file whose tree row is gray (its life ran out) is below the line, not above it.)
-    const all = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
+    // ((R2F-d) Its rows kept from layout to layout (files.js FilesCache, this copy's): a refresh of the same one costs nothing.)
+    const all = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache() }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     const box = filesBoxH(this.filesAt().h), half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));

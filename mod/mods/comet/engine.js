@@ -6,6 +6,8 @@ import { exec, home } from "herdr";
 import { shown as said } from "./words.js";
 
 export const coreBin = () => `${home()}/.local/bin/comet-core`;
+// (A clock for timing: Herdr's engine has performance.now, else Date.now.)
+const clock = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
 
 // Herdr's words for a host call that failed, without the call's name Herdr puts first
 // ("`herdr.exec`: ", v0.1.21 crates/herdr-shell/src/engine/quickjs/host_modules.rs): what a person reads.
@@ -26,14 +28,17 @@ export async function core(args, timeout = 30000) {
     if (cant) return { ok: false, code: /\(os error 2\)/.test(cant[1]) ? "missing" : "unrunnable", message: cant[1] };
     return { ok: false, code: "exec", message: why };
   }
+  // ((R2F-d) How long reading the answer took (ms: its lines split, its JSON parsed), for the safety limit's clock.)
+  const t0 = clock();
   let a = null;
   for (const line of String(r.stdout ?? "").split("\n")) {
     if (!line.startsWith("{")) continue;
     try { const v = JSON.parse(line); if (v && v.comet === 1) { a = v; break; } } catch (_) { /* the next line */ }
   }
+  const ms = clock() - t0;
   if (!a) return { ok: false, code: "garbled", message: (String(r.stderr ?? "").trim().split("\n").pop() || `comet-core exited ${r.code}`) };
   if (a.kind === "error" || r.code !== 0) return { ok: false, code: String(a.code ?? "error"), message: String(a.message ?? ""), help: String(a.help ?? "") };
-  return { ok: true, answer: a };
+  return { ok: true, answer: a, ms };
 }
 
 // What the map and the hint line say when there's no picture, by code.
