@@ -295,4 +295,25 @@ if (on()) {
   noErrors(w);
   pass("(P4, item 5) a lit row's meter runs down to its row's end on a linear width transition, no steps between pictures (modelled every 40 ms for 2 s); a touch draws a new one; the dying bulb's loops still on it at its end");
 }
+// ---- 6. (item 3, guard) a picture that ends a process, taken while the safety limit holds the tree for its 0.2 s mark:
+// ---- the process leaves the live list and its cable starts fading with that picture, not at the tree's next layout.
+// ---- (The rig's 0.6 s late end was take()'s own ~550 ms on the Cloud Desktop: nothing of a picture draws before take()
+// ---- returns. This holds on 5aedcb1 as well; p4-notes.md, item 3.) ------------------------------------------------------
+if (on()) {
+  const w = await treeWorld({ shared: { "comet.safety": true } }), m = w.monitor();
+  assert((m.D?.procs ?? []).some(p => p.id === "c1"), "cargo live at first");
+  m.safeTook = () => {};
+  m.safe = { step: 1, runs: [], since: Date.now(), last: Date.now(), due: false };
+  const at = m.now(), ended = sceneA(at);
+  ended.seq = 7; ended.procs[0].running = false; ended.procs[0].ended = at - 20;
+  const L0 = m.L;
+  w.core.push(ended);
+  for (let i = 0; i < 10 && m.pic?.seq !== 7; i++) await w.frame(2);
+  assert(m.pic?.seq === 7 && m.L === L0 && m.safeSkip, "(the picture taken, the tree held for the mark)");
+  assert(!(m.D?.procs ?? []).some(p => p.id === "c1" && p.running !== false), `cargo out of the live list with that picture (${(m.D?.procs ?? []).map(p => p.name)})`);
+  const c = (m.flow?.cables ?? []).find(x => x.id === "c1" || x.proc === "c1");
+  assert(!c || Number.isFinite(c.ends), `its cable fading from that picture (${c ? c.ends : "gone"})`);
+  noErrors(w);
+  pass("(P4, item 3, guard) a picture that ends a process, taken while the safety limit holds the tree: the process leaves the live list and its cable starts fading with that picture");
+}
 console.log(`p4: ${passed} passed`);
