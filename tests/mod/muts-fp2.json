@@ -160,5 +160,35 @@
   "view.js",
   "if (left <= 0 && T.tick_s > 0) st.from",
   "if (left < 0 && T.tick_s > 0) st.from"
+ ],
+ [
+  "FP2-27 a first-seen box always one life",
+  "view.js",
+  "last, from: lifeFrom(e, T) });",
+  "last });"
+ ],
+ [
+  "FP2-28 a gap cut even when a later toucher could bridge it",
+  "view.js",
+  "    if (once && first - by[i][3] > most) return first;",
+  "    if (first - by[i][3] > most) return first;"
+ ],
+ [
+  "FP2-29 any gap cuts the life",
+  "view.js",
+  "    if (once && first - by[i][3] > most) return first;",
+  "    if (once && first - by[i][3] > 0) return first;"
+ ],
+ [
+  "FP2-30 the life from the touch before the gap",
+  "view.js",
+  "    if (once && first - by[i][3] > most) return first;",
+  "    if (once && first - by[i][3] > most) return by[i][3];"
+ ],
+ [
+  "FP2-31 stopped ticks cut lives too",
+  "view.js",
+  "  if (!(T?.tick_s > 0) || who.length < 2 || who.length !== e.who.length) return -Infinity;\n  const most = mostOf(T) * T.tick_s * 1000",
+  "  if (who.length < 2 || who.length !== e.who.length) return -Infinity;\n  const most = mostOf(T) * (T.tick_s ?? 0) * 1000"
  ]
 ]

@@ -63,6 +63,16 @@ if (on(1)) {
   assert.equal(H.since(f), end, "fed within its life: the same life");
   assert.deepEqual(PT.touchesOf(L, p3, p => H.since(p)).by.get(f).sort(), ["a", "b"], "a touching it again in this life: both");
   assert.deepEqual(PT.touchesOf(L, p2).by.get(f).sort(), ["a", "b"], "no SINCE (or no times): every toucher, as before");
+  // (A box first seen: its `who` proves an earlier life when every process after a gap longer than a box can live
+  // touched it once; one that touched it more than once could bridge the gap, so then every toucher counts.)
+  const most = V.mostOf(T) * FAST.tick_s * 1000, one = { who: [["a", "read", 1, 1000], ["b", "read", 1, 1000 + most + 500]] };
+  assert.equal(V.lifeFrom(one, T), 1000 + most + 500, "first seen, a gap no touch bridges: its life from the touch after it");
+  assert.equal(V.lifeFrom({ who: [["a", "read", 1, 1000], ["b", "read", 2, 1000 + most + 500]] }, T), -Infinity, "the later toucher touched twice: it may have bridged the gap, every toucher counts");
+  assert.equal(V.lifeFrom({ who: [["a", "read", 1, 1000], ["b", "read", 1, 1000 + most - 10]] }, T), -Infinity, "no gap longer than a box lives: one life");
+  assert.equal(V.lifeFrom(one, V.ticksOf({ ...FAST, tick_s: null })), -Infinity, "ticks stopped: nothing dies, one life");
+  const H1 = new V.Health(), q = { space: { id: "s" }, at: 1000 + most + 600, files: [{ path: f, did: "read", last: 1000 + most + 500, who: one.who }], outside: [], procs: [] };
+  H1.take(q, [q.files[0]], q.at, T);
+  assert.deepEqual(PT.touchesOf(L, q, p => H1.since(p)).by.get(f), ["b"], "so a box first seen links its life's touchers alone");
   // (The monitor: a file of the scene touched by one process, its life run out, then touched by another.)
   const w = await treeWorld(), m = w.monitor(), p0 = lastPic();
   const own = p => { const r = m.L.row.get(m.L.rowOf.get(p)); return r?.kind === "file" && r.members.length === 1; };
@@ -98,8 +108,20 @@ if (on(1)) {
   await w.frame(PT.POINT_DWELL_MS + 10);
   assert(m.pointing?.P?.kind === "row" && m.pointing.lit.procs.has(B) && !m.pointing.lit.procs.has(A), `its tree row lights B alone too (${m.pointing?.P?.ref}: ${[...(m.pointing?.lit?.procs ?? [])]})`);
   await w.leaveCanvas();
+  // (The reference's own example, the scene's last picture alone, the owner's ticks: src/ was read by git, kiro and nvim
+  // 13-14 s before rustc compiled it 4 s ago, longer apart than a box lives: resting on src/ lights rustc alone.)
+  {
+    const w2 = await treeWorld(), m2 = w2.monitor(), L2 = m2.L, pt2 = m2.pointingNew();
+    pt2.set({ kind: "row", ref: "src" }, L2, m2.pic, 0);
+    const names = new Set([...pt2.lit.procs].map(id => m2.pic.procs.find(p => p.id === id)?.name ?? id.split("/").pop()));
+    assert(pt2.lit.procs.size > 0 && [...names].every(n => n === "rustc"), `src/ lights rustc alone (${[...names]}), as the reference`);
+    const all = new PT.Pointing();
+    all.set({ kind: "row", ref: "src" }, L2, m2.pic, 0);
+    assert([...all.lit.procs].some(id => /\/(git|nvim)$/.test(id) || id.endsWith("kiro")), "(without the lives: git, kiro and nvim too, as merge-f3 lit them)");
+    noErrors(w2);
+  }
   noErrors(w);
-  pass(`a row's processes are its files' life's (the reference's): ${e.path} touched by one process, its life run out, back with another's touch: its files row and its tree row light that one alone; Health.since (the moment its last life ran out), point.js touchesOf by it`);
+  pass(`a row's processes are its files' life's (the reference's): src/ lights rustc alone on the scene's picture; ${e.path} touched by one process, its life run out, back with another's touch: its files row and its tree row light that one alone; Health.since (the moment its last life ran out), point.js touchesOf by it`);
 }
 
 // ---- 2. leaving eases back at once: the light goes when the pointer leaves (the rest is for arriving only) --------------
