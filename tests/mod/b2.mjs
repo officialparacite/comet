@@ -2912,3 +2912,138 @@ if (on()) {
   noErrors(w);
   pass("(verify #26, on the tree) nested views: a hover on the top bar redraws the hint line alone, a pick the map's parts and the Inspectors, a picture those and the hint line (the top bar only when its counts change), never the whole monitor");
 }
+
+// ---- 33. (verify #69) the filters (filter.js): the settings read after the first next and on a newer
+// ---- comet.settings.at, the defaults from an older engine; the search field's typing (a pick unmoved), an invalid
+// ---- pattern keeping the last good one, Esc leaving it kept, written as the field is left, emptied: cleared; the kinds'
+// ---- menu (a click alone, ⌘-click adds or removes, all four: every kind, Esc closes); restored from comet.place (an
+// ---- invalid or refused pattern kept as text only). (Round 2: the whole-space button's Dead boxes (comet.dead) and the
+// ---- comet count, not drawn on the tree, aren't checked here: b2y-notes.md.) ---------------------------------------
+if (on()) {
+  {
+    const w = await tw({ pics: [CAT] });
+    await w.frame();
+    const m = w.monitor(), F = m.filters, place = () => w.h.shared.get(`comet.place.${RIFT}`) ?? {};
+    const FIELDS = ["find", "kinds", "count"], kept = () => FIELDS.filter(k => k in place());
+    assert.deepEqual(kept(), [], "none of them kept while they're the defaults");
+    const settingsCalls = () => w.core.calls.filter(c => c[0] === "settings").length;
+    assert.equal(settingsCalls(), 1, "the settings read once as the copy starts");
+    assert(w.core.calls.findIndex(c => c[0] === "settings") > w.core.calls.findIndex(c => c[0] === "next"), "after it asked for a picture");
+    w.core.settings.rank = "recent";
+    await w.frame();
+    assert.equal(settingsCalls(), 1, "not again while comet.settings.at is the same");
+    S.setShared("comet.settings.at", Date.now() + 1);
+    await w.frame(); await w.frame(10);
+    assert(settingsCalls() === 2 && F.settings.rank === "recent", "again on a newer comet.settings.at, the filters use the new settings");
+    const sel0 = m.sel;
+    await w.click("top-find");
+    assert.equal(F.typing, true, "a click on the search field puts the cursor there");
+    for (const ch of "cargj") await w.key(ch, { key_char: ch });
+    await w.key("backspace");
+    await w.key("o", { key_char: "o" });
+    assert.deepEqual([F.find, F.good, m.sel], ["cargo", "cargo", sel0], "typed into the field (j and the rest don't move the pick)");
+    assert(!("find" in place()), "not written at each key (each write redraws every mod)");
+    const shownNames = () => [...F.last.procs].map(id => CAT.procs.find(p => p.id === id).name).sort();
+    assert(shownNames().includes("cargo") && !shownNames().includes("nvim") && !shownNames().includes("git"), `cargo's comets: ${shownNames()}`);
+    assert(shownNames().includes("cat"), "cat for its alert");
+    await w.key("(", { key_char: "(" });
+    assert.deepEqual([F.find, F.good, F.bad()], ["cargo(", "cargo", true], "an invalid pattern keeps the last good filter");
+    await w.key("backspace");
+    await w.key("escape");
+    assert.deepEqual([F.typing, F.find], [false, "cargo"], "Esc leaves the field, the filter kept");
+    assert.equal(place().find, "cargo", "kept in the place as the field is left");
+    await w.click("top-find");
+    for (let i = 0; i < 5; i++) await w.key("backspace");
+    await w.key("escape");
+    assert.deepEqual([F.typing, F.find, F.good], [false, "", ""], "emptied in the field: cleared");
+    assert(!("find" in place()), "and the place forgets it");
+    // The kinds as a menu: a click on a row shows that kind alone (again: all), a ⌘-click adds or removes it.
+    const openKinds = () => call(w, cx => { m.closeLook(cx); F.openMenu(cx); });
+    await openKinds();
+    assert.deepEqual(F.menu, {}, "the kinds' menu open");
+    const row = async (k, modifiers = {}) => { if (!F.menu) await openKinds(); await w.click(`kind-menu:${k}`, 1, modifiers); };
+    await row("write");
+    assert.deepEqual([F.menu, F.kinds, place().kinds], [null, ["write"], ["write"]], "a click: written alone, the menu closed, kept");
+    await row("read", { platform: true });
+    assert.deepEqual(F.kinds, ["read", "write"], "a \u2318-click adds read");
+    await row("gone", { platform: true });
+    await row("new", { platform: true });
+    assert.equal(F.kinds, null, "all four: every kind (left out of the place)");
+    assert(!("kinds" in place()));
+    await openKinds();
+    await w.key("escape");
+    assert.equal(F.menu, null, "Esc closes the menu");
+    await row("read");
+    await row("read");
+    assert.equal(F.kinds, null, "read alone, again: all");
+    noErrors(w);
+  }
+  {
+    // Restored from comet.place (a count over 20 is 20, unknown kinds dropped); an invalid or refused pattern kept as
+    // text, no filter, never taken by restore().
+    const w = await tw({ pics: [CAT], shared: { [`comet.place.${RIFT}`]: { find: "git", kinds: ["read", "bogus"], count: 99 } } });
+    await w.frame();
+    const F = w.monitor().filters;
+    assert.deepEqual([F.find, F.good, F.kinds, F.count], ["git", "git", ["read"], 20], "restored");
+    const w2 = await tw({ pics: [CAT], shared: { [`comet.place.${RIFT}`]: { find: "(" } } });
+    await w2.frame();
+    assert.deepEqual([w2.monitor().filters.find, w2.monitor().filters.good, w2.monitor().filters.bad()], ["(", "", true], "an invalid find: kept as text, no filter");
+    const w2c = await tw({ pics: [CAT], start: false, shared: { [`comet.place.${RIFT}`]: { find: "(cargo)\\1" } } });
+    w2c.open();
+    assert.deepEqual([w2c.monitor().filters.find, w2c.monitor().filters.good], ["(cargo)\\1", ""], "restore() never takes a pattern rx.js refuses");
+    const w3 = await tw({ pics: [CAT] });
+    w3.core.noView = true;
+    w3.core.settings.rank = "recent";
+    S.setShared("comet.settings.at", Date.now() + 5);
+    await w3.frame(); await w3.frame(10);
+    assert.deepEqual(w3.monitor().filters.settings, w3.mod.view.DEFAULTS, "an older engine: the defaults");
+    noErrors(w3);
+  }
+  pass("(verify #69, on the tree) the filters: the settings read after the first next and again on a newer comet.settings.at, the defaults from an older engine; the search field's typing (the pick unmoved), an invalid pattern keeping the last good one, Esc keeping it, written as the field is left, emptied: cleared; the kinds' menu (a click alone, ⌘-click adds or removes, all four: every kind, Esc closes); restored from comet.place, an invalid or refused pattern kept as text only");
+}
+
+// ---- 34. (verify #20) the top bar: room for macOS's window buttons (100 points at any zoom), the chip, the tabs, the
+// ---- path, the search field, the kind chips with the ⚠ one last (round 2: the alert count is the ⚠ chip), the
+// ---- whole-space button, missed N when the watcher dropped events, the mark, the Look button, the gear, follow, the
+// ---- dock button, ← CATALYST and the ✕; on Linux a margin, and the window's own buttons where the system draws none. -
+if (on()) {
+  for (const z of [1, 0.7]) {
+    const w = await tw({ pics: [FAM], zoom: z, size: [2000, 1100] });
+    const top = w.byId("comet-top"), first = top.kidsResolved[0];
+    assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
+    assert.deepEqual(top.kidsResolved.slice(1, 4).map(k => S.idOf(k)), ["top-chip", "top-tabs", "top-path"], "the chip, the tabs, the path");
+    const tabIds = w.ids(x => x.startsWith("top-tab"));
+    assert(tabIds[0] === "top-tabs" && tabIds.includes(`top-tab:${RIFT}`) && tabIds.at(-2) === "top-tab:mac" && tabIds.at(-1) === "top-tab-name:mac", `the tabs: ${tabIds}`);
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", ...tabIds, "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-kind:alert",
+      "top-whole", "top-missed", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-back", "top-close"], "the parts in order");
+    assert.equal(text(w.byId("top-kind:alert")), "1", "the ⚠ chip's count");
+    assert.equal(text(w.byId("top-missed")), "missed 120");
+    assert.equal(text(w.byId("top-back")), "CATALYST");
+    noErrors(w);
+  }
+  const w = await tw({ pics: [CAT], size: [2000, 1100] });
+  assert(!w.byId("top-missed"), "no missed events: no missed N");
+  {
+    const w1 = await tw({ pics: [FAM], win: { platform: "linux", buttons: true } });
+    const top = w1.byId("comet-top");
+    assert.equal(opv(top.kidsResolved[0], "w"), 16 * U, "a 16 px margin");
+    assert.deepEqual(w1.ids(x => x.startsWith("top-win-")), ["top-win-min", "top-win-max", "top-win-close"], "minimize, maximize and close");
+    assert.equal(S.idOf(top.kidsResolved.at(-1)), "top-win-close", "at the right end");
+    for (const [id, command, words] of [["top-win-min", "window.minimize", "Minimize the window"], ["top-win-max", "window.maximize", "Maximize the window, or back"],
+      ["top-win-close", "window.close", "Close the window"]]) {
+      await w1.hover(id);
+      assert.equal(hintText(w1), words);
+      await w1.hover(id, false);
+      assert(!w1.bubble(w1.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }).includes(w1.tree().root), `a press on ${id} doesn't drag the window`);
+      w1.h.ran.length = 0;
+      await w1.click(id);
+      assert.deepEqual(w1.h.ran.map(x => x.name), [command], `${id} runs ${command}`);
+    }
+    noErrors(w1);
+    const w2 = await tw({ pics: [FAM], win: { platform: "linux", buttons: false } });
+    assert.deepEqual(w2.ids(x => x.startsWith("top-win-")), [], "where the system draws them: none of its own");
+    assert.equal(opv(w2.byId("comet-top").kidsResolved[0], "w"), 16 * U);
+    noErrors(w2);
+  }
+  pass("(verify #20, on the tree) the top bar: room for macOS's window buttons (100 points at any zoom), the chip, the tabs, the path, the search field, the kind chips with the ⚠ one, the whole-space button, missed N when the watcher dropped events, the mark, the Look button, the gear, follow, the dock button, ← CATALYST and the ✕; on Linux a margin, and the window's own buttons where the system draws none");
+}
