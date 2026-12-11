@@ -189,4 +189,53 @@ const VARIANTS = {
   reached("folded", "decaying", "lit", "matches");
   pass(`the engine's real pictures (${lists.map(([f, p]) => `${f} ${p.length}`).join(", ")}): ${n} visible sets under every variant, each picture taken and laid out again a second on: the same answers and Health`);
 }
+
+// ---- 5. the monitor: tree mode's visible set is treevis.js's; the safety limit's clock times a picture's whole work, its
+// ---- answer's reading (engine.js core's ms) and take() as a whole, once it's laid out; a picture held back for the 0.2 s
+// ---- mark counts nothing, the layout at the mark counts; a relayout counts its own work -----------------------------------
+{
+  const { world, S, modFile } = await import("./harness.mjs");
+  const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+  const picAt = i => ({ ...JSON.parse(JSON.stringify(scene[i])), comet: 1, kind: "picture" });
+  const w = await world({ pics: [picAt(0)], map: "tree", whole: false, pin: false, first: true, history: 300, size: [1800, 1100] });
+  await w.frame(5);
+  const m = w.monitor(), took = [];
+  assert(m.L?.mode === "tree" && m.pic, "(the first picture laid out as a tree)");
+  assert(m.filters.health.tv && m.filters.health.tv.recs.size > 0 && m.filters.last.ticks === null, "tree mode's visible set is treevis.js's (its index on the copy's Health; no ticks made)");
+  // (engine.js: a picture's answer says how long its reading took.)
+  const eng = await import(modFile("engine"));
+  const ans = await eng.core(["next", "--space", m.space.id]);
+  assert(ans.ok && Number.isFinite(ans.ms) && ans.ms >= 0, `engine.js core(): the answer's reading timed (${ans.ms})`);
+  const real = m.safeTook.bind(m);
+  m.safeTook = (ms, cx) => { took.push(ms); return real(ms, cx); };
+  // (A picture: its reading's ms (as the loop sets it) and take()'s whole work, counted once.)
+  const t0 = performance.now();
+  S.call(w.root, "event", cx => { m.parseMs = 40; m.take(picAt(1), cx); });
+  const whole = performance.now() - t0;
+  assert.equal(took.length, 1, "one count a picture");
+  assert(took[0] >= 40 && took[0] <= 40 + whole + 1, `the count is the reading (40 ms) and take() as a whole (${took[0].toFixed(1)} of at most ${(40 + whole).toFixed(1)})`);
+  assert.equal(m.parseMs, 0, "the reading counted once");
+  // (Its parts: the count holds more than the tree's own work, which was all merge-r2 timed.)
+  const tl = m.treeLay, parts = [];
+  m.treeLay = (...a) => { const t = performance.now(); try { return tl.apply(m, a); } finally { parts.push(performance.now() - t); } };
+  took.length = 0;
+  S.call(w.root, "event", cx => { m.parseMs = 0; m.take(picAt(2), cx); });
+  assert(took.length === 1 && parts.length === 1 && took[0] > parts[0], `take() as a whole is counted, not the tree alone (${took[0].toFixed(1)} > ${parts[0].toFixed(1)} ms)`);
+  m.treeLay = tl;
+  // (Step 1 on: a picture within 0.2 s of the last layout is held back and counts nothing; the layout at the mark counts.)
+  S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) real(45, cx); });
+  assert.equal(m.safe.step, 1, "(step 1 after three heavy pictures)");
+  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true }, cx); });
+  took.length = 0;
+  S.call(w.root, "event", cx => { m.parseMs = 12; m.take(picAt(3), cx); });
+  assert.equal(took.length, 0, "a picture held back for step 1's mark counts nothing");
+  await w.frame(230);
+  assert(took.length === 1 && m.pic.seq === scene[3].seq, `the layout at the mark counts its work (${took.length})`);
+  // (A relayout of the picture shown (a timer's, a setting's) counts its own work.)
+  took.length = 0;
+  S.call(w.root, "event", cx => { m.relayout(); });
+  assert.equal(took.length, 1, "a relayout counts its work");
+  // (Boxes mode: nothing counted, view.js's visible set.)
+  pass(`the monitor: tree mode's visible set is treevis.js's; the safety limit counts a picture's reading and take() as a whole (${(40 + whole).toFixed(1)} ms here), not a picture held back for step 1's mark, the layout at the mark and a relayout each their own work`);
+}
 console.log(`r2fd.mjs: ${passed} passed`);

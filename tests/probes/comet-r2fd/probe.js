@@ -68,6 +68,8 @@ export default class Probe extends View {
       for (const k of Object.keys(T)) delete T[k];
       safe.length = 0;
       const [parse, pic] = time(() => JSON.parse(text));
+      // (As the monitor's loop: the answer's reading counted with its picture, engine.js core()'s ms.)
+      m.parseMs = parse;
       const [take] = time(() => m.take(pic, cx));
       rows.push(`${Math.round(text.length / 1024)} KB: parse ${round(parse)} | take ${round(take)} (${Object.entries(T).filter(([, v]) => v >= 0.05).map(([k, v]) => `${k} ${round(v)}`).join(", ")}) | safety clock ${safe.map(round).join("+") || "-"} | rows ${m.L?.rows?.length ?? "-"} | step ${m.safe?.step ?? 0}`);
     }
