@@ -909,7 +909,7 @@ export class Monitor {
   }
   rowLetGo() {
     const hot = this.list?.hot;
-    if (hot && !this.hovers.some(h => h.el === (hot.id ?? `row:${hot.key}`))) this.list.hot = null;
+    if (hot && !(this.L?.row instanceof Map && this.L.row.has(hot.key))) this.list.hot = null;
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
