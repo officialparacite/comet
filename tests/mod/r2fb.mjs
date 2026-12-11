@@ -111,6 +111,23 @@ if (on()) {
     assert(m.sel === picked && m.list.busyOpen === key, `a click in the list picks and clears nothing (${m.sel} vs ${picked}), the list stays open`);
     m.list.busyKept = false; }
   noErrors(w);
+  // Narrower (the tree's rows shorter): long paths drawn cut in the middle, each keeping its start and its end.
+  { const w2 = await treeWorld({ size: [1000, 1400] }), m2 = w2.monitor();
+    const { key: k2 } = await busyOpen(w2), E2 = m2.list.pocketList();
+    const drawn = E2.map((e, i) => m2.list.entryBox(i) ? { e, t: text(w2.byId(e.id)) } : null).filter(Boolean);
+    assert(m2.list.busyOpen === k2 && drawn.some(x => x.t.includes("\u2026")), `at 1,000 px long paths are cut (${drawn.slice(0, 3).map(x => x.t).join(", ")})`);
+    for (const { e, t } of drawn) { const [a, z] = t.split("\u2026"); assert(t === e.name || (z !== undefined && e.name.startsWith(a) && e.name.endsWith(z)), `${e.name}: cut in the middle (${t})`); }
+    noErrors(w2); }
+  // The whole space shown (dead files are on the tree too): only the live ones are the list's entries.
+  { const LS = await import(modFile("list")), w3 = await world({ pics: [livePic()], map: "tree", whole: true, pin: false, first: true, size: [1800, 1400] }), m3 = w3.monitor();
+    await w3.frame(5);
+    const life3 = lifeMs(m3), now3 = m3.L.now, by3 = new Map([...(m3.pic.files ?? []), ...(m3.pic.outside ?? [])].map(e => [e.path, e]));
+    const alive = p => { const e = by3.get(p); return Number.isFinite(e?.last) && life3 - (now3 - e.last) > 0 && !(e.folder && !e.folded); };
+    const R = m3.L.rows.find(r => r.busy && r.members.some(p => !alive(p)));
+    assert(R, "(a busy row in the whole space with dead files folded in it)");
+    const E3 = LS.busyEntries(R, m3.L, m3.pic), want = new Set(R.members.filter(alive));
+    assert(E3.length === want.size && E3.length < new Set(R.members).size && E3.every(e => want.has(e.key.slice("pocket:".length))), `only its live files (${E3.length} of ${new Set(R.members).size} folded in it, ${want.size} live)`);
+    noErrors(w3); }
   pass(`a busy row's hover list: its ${E.length} live files, newest first, flat (paths inside the folder, middle-cut), in a box under the row, the 12 newest in its window; the row stays folded with its count (${count}); an entry's pill and the hint bar name its whole path`);
 }
 

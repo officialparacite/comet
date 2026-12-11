@@ -294,6 +294,7 @@ if (on()) {
   { const ib = m.list.entryBox(2), hb = m.rowBox(busy.key);
     assert(ib, "(an entry in its pocket)");
     await w.pointAt({ x: ib.x + 30, y: ib.y + ib.h / 2 });
+    assert(open(), "into its list: still open");
     await w.pointAt({ x: hb.x + 30, y: hb.y + hb.h / 2 });
     assert(open(), "into its list and back onto its row: still open"); }
   const P2 = m.list.places(), n = m.list.pocketList().length, shownN = Array.from({ length: n }, (_, i) => m.list.entryBox(i)).filter(Boolean).length;
