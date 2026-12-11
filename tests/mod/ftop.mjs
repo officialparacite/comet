@@ -119,6 +119,13 @@ const T = await import(pathToFileURL(join(MOD, "tabs.js")).href);
   assert(w.core.calls.some(c => c[0] === "open" && c[2] === "mac"), "comet-core open --space mac");
   assert.equal(m.space.id, "mac");
   assert(!m.space.missing, "Whole Mac isn't a lost space");
+  // (FTop2) Opening it asks comet-core which terminals it records there, once, before anything is dropped.
+  await w.frame(5);
+  const asks = w.core.calls.filter(c => c.join(" ") === "track --space mac");
+  assert.equal(asks.length, 1, `track --space mac asked once (${asks.length})`);
+  assert.deepEqual(m.macTerms, [], "none recorded yet");
+  await w.frame(50);
+  assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "not asked again while it shows");
   // Its tab lit now, and a ✕ on it (comet-core records it).
   assert.notEqual(opv(w.byId("top-tab:mac"), "bg"), opv(w.byId(`top-tab:${here}`), "bg"), "Whole Mac's tab lit");
   // (The mark moved: the space left is closed in comet-core, as the mark's move does, and its tab goes.)

@@ -757,6 +757,16 @@ export class Monitor {
     const x = l.x - (pane ? PANE_EDGE : EDGE), y = l.y - (pane ? PANE_TOP_H + PANE_EDGE : TOP_H + GAP);
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
   }
+  // (FTop2) The terminals comet-core records in Whole Mac (track --space mac, no change): this.macTerms, [] while it can't
+  // say (an engine without Whole Mac).
+  macAsk(cx) {
+    cx.spawn(async cx => {
+      const a = await core(trackArgs(), OPEN_TIMEOUT), list = trackList(a);
+      if (this.closed || !isMac(this.space?.id)) return;
+      this.macTerms = list ?? [];
+      this.insp?.set_props({ key: this.pk });
+    });
+  }
   // A HEAP row dropped on Whole Mac's process Inspector: comet-core records that terminal's process trees anywhere on the
   // Mac (track --space mac --terminal T on); its answer lists the terminals it records.
   macTrack(d, cx) {
@@ -1487,7 +1497,11 @@ export class Monitor {
   drawTails(_cx) {
     return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
   }
-  drawInsp(_cx) {
+  drawInsp(cx) {
+    // ((FTop2) Whole Mac shown: comet-core is asked once which terminals it records there (track --space mac), before
+    // anything is dropped; another space shown: that list let go.)
+    if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }
+    else if (!isMac(this.space?.id) && this.macAsked) { this.macAsked = false; this.macTerms = null; }
     // ((UX1) Each row's port on the side its line leaves from: rowSides.)
     const ports = this.rowSides();
     this.portsDrawn = portsKey(ports);

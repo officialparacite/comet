@@ -214,5 +214,17 @@
   "nav.js",
   "    if (id === MAC) return { ...MAC_SPACE };\n",
   ""
+ ],
+ [
+  "M12 Whole Mac never asks which terminals comet-core records",
+  "main.js",
+  "if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }",
+  "if (false) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }"
+ ],
+ [
+  "M13 Whole Mac asks at every draw",
+  "main.js",
+  "if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true;",
+  "if (isMac(this.space?.id)) { this.macAsked = true;"
  ]
 ]
