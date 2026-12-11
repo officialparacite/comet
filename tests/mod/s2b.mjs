@@ -54,7 +54,7 @@ const KINDS = ["read", "write", "new"];
 // A made-up series: NP paths (some in `outside`, some folders), processes over time, a picture every STEP ms.
 function* series(seed, o = {}) {
   const R = rng(seed), NP = o.paths ?? 60, step = o.step ?? 250, n = o.pictures ?? 60;
-  const paths = Array.from({ length: NP }, (_, i) => (i % 5 === 4 ? `~/.cache/x${i}/f${i}.o` : `src/d${i % 7}/f${i}.rs`));
+  const paths = Array.from({ length: NP }, (_, i) => (i % 10 === 9 ? `~/.cargo/registry/c${i % 3}/f${i}.rs` : i % 5 === 4 ? `~/.cache/x${i}/f${i}.o` : `src/d${i % 7}/f${i}.rs`));
   const ent = new Map(), procs = [];
   let at = 1_000_000, pid = 0;
   for (let k = 0; k < n; k++) {
@@ -96,6 +96,7 @@ function* series(seed, o = {}) {
     const files = shown.filter(e => !e.path.startsWith("~")), outside = shown.filter(e => e.path.startsWith("~"));
     if (o.dups && R() < 0.2 && files.length) files.push({ ...files[0], last: (files[0].last ?? at) - (R() < 0.5 ? 5 : 60000) });
     const alerts = [...ent.values()].filter(e => e.sensitive && (quiet || R() < 0.7)).map(e => ({ path: e.path, proc: procs[0]?.id }));
+    if (o.marks && !quiet && R() < 0.3 && ent.size) alerts.push({ path: pick(R, [...ent.keys()]), proc: procs[0]?.id });
     yield { at, seq: k, space: { id: o.space ?? "s1" }, files, outside, alerts, procs: procs.map(p => ({ ...p, files: p.files.map(f => [...f]) })) };
   }
 }
@@ -335,6 +336,8 @@ if (section(3)) {
     let bq = null, bw = null, br = null;
     for (const pic of pics) {
       const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
+      // (A picture the visible set took and the tree didn't (the safety limit's step 1 held it): a gap in the log.)
+      if (o.gaps && R() < 0.08) continue;
       for (const now of R() < 0.25 ? [pic.at, pic.at + 600, pic.at + 9500] : [pic.at]) {
         const x = { now, rowlife: o.rowlife ?? 10, foldto: o.foldto ?? 1, cap: o.cap, group: o.group, width: 1200 };
         const q = TR.treeLayout(pic, { ...x, before: bq, visible: V, log: o.gaps && R() < 0.1 ? null : log }), w = TR.treeLayout(pic, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
