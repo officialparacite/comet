@@ -560,7 +560,8 @@ export class Nav {
     cx.spawn(async cx => {
       try {
         // ((PS) Nor while a pane shows it: each pane shows its own space.)
-        const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false)));
+        // ((M5, the lead's answer to C2) Nor while it's added to a view: an added space stays recorded (main.js addedAnywhere).)
+        const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false) || m.addedAnywhere?.(old)));
         if (old && !keepOld && !this.noOpen) { const a = await core(["close", "--space", old], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
         if (!this.noOpen) { const a = await core(["open", "--space", id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); }
         if (m.closed) return;

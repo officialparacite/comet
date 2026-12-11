@@ -318,6 +318,10 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   const pic = { ...last, comet: 1, kind: "picture" };
   const w = await world({ pics: [pic], map: "tree", whole: true, size: [1440, 520] });
   const m = w.monitor();
+  // ((M5) F2's follow (flowFollow: the newest ripple's row to followTo) left out here: the checks scroll by hand and call
+  // followTo themselves; the scroll back at the top.)
+  m.flowFollow = () => {};
+  m.list.scroll.s = 0; m.list.scroll.followAt = -Infinity; m.list.scroll.waits = false;
   await w.frame();
   noErrors(w);
   const G = m.geo, P = m.list.places();

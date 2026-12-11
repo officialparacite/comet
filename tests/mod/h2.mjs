@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, loadMod, text } from "./harness.mjs";
+import { world, S, op, opv, loadMod, text, obsolete } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -204,7 +204,10 @@ if (on(5)) {
   for (const f of m.moment.M.files) assert(w.byId(`moment-row:${f.path}`) || m.moment.W.to <= m.moment.M.files.indexOf(f), `${f.path} listed`);
   const named = m.pointed()?.paths ?? [];
   assert([...gfiles].every(p => named.includes(p)), "its files named for the tree (held while the pointer's there: the temporary unfold)");
-  const lit = m.F.rows.filter(r => gfiles.has(r.path)), other = m.F.rows.filter(r => !gfiles.has(r.path) && !r.sens);
+  // ((M5) E8's pictures keep a folded folder's own entry (`.git`, folder: true) with its files' touches, git's among them:
+  // lit with its files; E9 takes those touches off the entry.)
+  const folderE = new Set([...m.pic.files, ...m.pic.outside].filter(e => e?.folder).map(e => e.path));
+  const lit = m.F.rows.filter(r => gfiles.has(r.path)), other = m.F.rows.filter(r => !gfiles.has(r.path) && !r.sens && !folderE.has(r.path));
   assert(lit.length && lit.every(r => m.fadeAt("file", r.path) === 1) && other.every(r => m.fadeAt("file", r.path) === FADED), "its files lit in the files Inspector, the rest faded");
   assert(m.fadeAt("proc", GIT) === 1 && m.fadeAt("proc", CARGO) === FADED, "git lit, cargo faded");
   assert(opv(w.byId(`insp-hist:${NVIM}`), "opacity") === FADED && opv(w.byId(`insp-hist:${GIT}`), "opacity") === 1, "drawn so: nvim's history row faded, git's lit");
@@ -259,13 +262,17 @@ if (on(7)) {
   m.clearGray = () => { grays++; };
   await w.click("tree-clear");
   await w.frame();
-  assert(!m.D.hist.length && !m.F.hist.length && !w.ids(x => x.startsWith("insp-hist:") || x.startsWith("files-hist:")).length, "both history halves empty");
+  // ((M5) E8's exact outside files: the unseen alert's file (the cat's read of the key) is a files history row, kept through
+  // the 🧹 until seen (the lead's settling); everything else gone.)
+  const unseen = m.F.hist.filter(h => h.alert);
+  assert(!m.D.hist.length && m.F.hist.length === unseen.length && unseen.every(h => /\/\.ssh\/id_ed25519$/.test(h.path)) && !w.ids(x => x.startsWith("insp-hist:") || (x.startsWith("files-hist:") && !unseen.some(h => x === `files-hist:${h.path}`))).length,
+    `both history halves empty but the unseen alert (${m.F.hist.map(h => h.path)})`);
   assert.equal(grays, 1, "the tree's gray rows cleared (T2's clearGray)");
   assert(w.byId("insp-line") && w.byId("files-line"), "the lines stay");
   w.core.push({ ...sceneAt(1), seq: 71, at: m.pic.at + 1000 });
   await w.frame(100);
   await w.frame();
-  assert(!m.D.hist.length && !m.F.hist.length, "the same processes and files again: nothing comes back");
+  assert(!m.D.hist.length && m.F.hist.every(h => h.alert), "the same processes and files again: nothing comes back (the unseen alert stays)");
   noErrors(w);
   pass("(H2) the 🧹 in the tree's bottom-left group: its words in the hint bar; one click empties both Inspectors' history halves and clears the tree's gray rows (T2's clearGray), the lines staying; what was there never comes back");
 }
@@ -329,7 +336,10 @@ if (on(9)) {
   await w2.hover(`insp-hist:${CAT}`, false);
   // Each kind in its process's colour: $TMPDIR/rift-undo, made by the test binary and read by its git, both ended (the
   // scene's last picture: each had its hue as it ended).
-  const RP = `${CARGO}/rift-da8eb0929db5d4cf`, RG = `${RP}/git`, UNDO = "$TMPDIR/rift-undo";
+  // ((M5) E8's exact files: one of the patch files in $TMPDIR/rift-undo (the old pictures' one place there), made by the
+  // test binary and read by its git.)
+  const RP = `${CARGO}/rift-da8eb0929db5d4cf`, RG = `${RP}/git`, by = (e, id, k) => (e.who ?? []).some(x => x[0] === id && x[1] === k);
+  const UNDO = [...scene[3].files, ...scene[3].outside].find(e => e.path.startsWith("$TMPDIR/rift-undo/") && by(e, RP, "new") && by(e, RG, "read"))?.path ?? "$TMPDIR/rift-undo";
   const w4 = await histWorld({ pics: [sceneAt(3)] }), m4 = w4.monitor();
   w4.core.push({ ...sceneAt(3), seq: 130, at: m4.pic.at + 250_000 });
   await w4.frame(100);
@@ -387,8 +397,9 @@ if (on(11)) {
   assert(F.half.live + F.half.line + F.half.hist + 2 * mod.files.FILES_GAP === fb && opv(w.byId("files-list"), "h") === F.half.live, "the files Inspector's halves fill its list's room");
   const nameEl = kidsOf(w.byId(`insp-hist:${GIT}`))[0], g = m.D.hist.find(h => h.id === GIT);
   assert(op(nameEl, "text_color")?.[1] === mod.look.alpha(g.color ?? mod.look.MUTED, HV.HIST_NAME), "a history row's name in its colour, dimmed");
-  // 12 s later: files whose life ran out but the tree still shows them stay above the line, none in both halves.
-  w.core.push({ ...sceneAt(1), seq: 66, at: m.pic.at + 12_000 });
+  // 12 s later: files whose life ran out but the tree still shows them stay above the line, none in both halves. ((M5) 8 s
+  // later on T2's row life (10 s) and E8's exact files: some lives ran out, some files still live above the line.)
+  w.core.push({ ...sceneAt(1), seq: 66, at: m.pic.at + 8_000 });
   await w.frame(100);
   await w.frame();
   const above = new Set(m.F.rows.map(r => r.path));
@@ -452,7 +463,9 @@ if (on(12)) {
   await wr.frame(mod.point.POINT_DWELL_MS + 20);
   const hint = text(wr.byId("hint-text"));
   assert(mr.moment?.M?.id === CARGO && mr.moment.M.live && hint.startsWith("cargo, live, "), `a live comet row: its moment out, the hint bar's words (${hint})`);
-  // The whole space (Dead boxes gray): a dead row's file below the line, never above it gray.
+  // The whole space (Dead boxes gray): a dead row's file below the line, never above it gray. ((M5) Obsolete in round 2:
+  // Dead boxes go/gray is replaced by fold back (T2), whose gray rows are folders with no files of their own.)
+  if (obsolete("h2.mjs section 12: Dead boxes gray's rows with their files (comet.dead, replaced by Old rows fold to)")) {
   const wg = await histWorld({ whole: true }), mg = wg.monitor();
   wg.core.push({ ...sceneAt(1), seq: 70, at: mg.pic.at + 250_000 });
   await wg.frame(100);
@@ -460,6 +473,7 @@ if (on(12)) {
   const grayRows = mg.L.rows.filter(r => r.gray && (r.members ?? []).length);
   assert(grayRows.length > 0 && mg.F.rows.every(r => !mg.L.row.get(r.key)?.gray) && mg.F.hist.length > 0, `gray rows on the tree (${grayRows.length}), their files below the line only`);
   noErrors(wg);
+  }
   pass("(H2) with nothing running the live half's room is kept (the line never moves), files' too; rows dying between pictures move their files below the line; history paths in their colour, dimmed; a new picture keeps a history row pointed at (its moment out); a live comet row's hint words once its moment is out; with the whole space laid out gray, a gray row's file only below the line");
 }
 

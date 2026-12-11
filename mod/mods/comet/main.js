@@ -82,7 +82,7 @@ import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
-import { halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS } from "./halves.js";
+import { halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
 
@@ -120,6 +120,9 @@ export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
 export const SAME_SLACK_MS = 1000;
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
 // newest rows a folder, how long a step holds before stepping back, the share of the budget that fits; its hint words.)
+// ((M5) Shared comet.joined: each copy's spaces added to its views ({view: [ids]}), so none of them stops being recorded
+// while it's added (the lead's answer to C2: moving the layout's mark doesn't close it).)
+export const JOINED = "comet.joined";
 export const SAFE_BUDGET_MS = 30, SAFE_RUNS = 3, SAFE_EVERY_MS = 200, SAFE_NEWEST = 5, SAFE_HOLD_MS = 2000, SAFE_BACK = 0.6;
 export const SAFE_WORDS = ["Safety limit off: the tree updates with every picture again", "Safety limit on: updating every 0.2 s", "Safety limit: each folder's newest rows (+N more opens the rest)"];
 // (A clock for timing comet's own work: Herdr's engine has performance.now, else Date.now.)
@@ -1035,10 +1038,27 @@ export class Monitor {
     this.tabHot = id;
     this.top?.set_props({ key: this.pk });
   }
+  // ((M5) Every space added to this copy's views (each shown space's set), shared so the other copies know (comet.joined
+  // {view: [ids]}: the layout's, each pane's by its dock token); this copy's entry dropped as it ends.)
+  joinShare(gone = false) {
+    const k = this.histKey(), all = gone ? [] : [...new Set([...(this.joinedBy?.values() ?? [])].flat())], was = shared(JOINED), cur = was && typeof was === "object" && !Array.isArray(was) ? was : {};
+    if (JSON.stringify(cur[k] ?? []) === JSON.stringify(all)) return;
+    const next = { ...cur };
+    if (all.length) next[k] = all; else delete next[k];
+    setShared(JOINED, next);
+  }
+  // ((M5) Whether space ID is added to a view: one of this copy's sets, or another copy's (comet.joined).)
+  addedAnywhere(id) {
+    if (!id) return false;
+    if ([...(this.joinedBy?.values() ?? [])].some(l => l.includes(id))) return true;
+    const v = shared(JOINED), k = this.histKey();
+    return Boolean(v && typeof v === "object" && Object.entries(v).some(([view, l]) => view !== k && Array.isArray(l) && l.includes(id)));
+  }
   joinSpace(id, cx) {
     const t = this.tabsNow().find(x => x.id === id);
     if (!t || joinMark(t, this.joinedNow(), isMac(this.space?.id)) !== "add") return;
     (this.joinedBy ??= new Map()).set(this.space.id, [...this.joinedNow(), id]);
+    this.joinShare();
     this.say(`${shown(t.name)} joins this view: its processes show here too, under its name, on the same tree from /`, cx);
     this.bgSync(cx);
     this.rejoin(cx);
@@ -1048,6 +1068,7 @@ export class Monitor {
     const j = this.joinedNow();
     if (!j.includes(id)) return;
     this.joinedBy.set(this.space.id, j.filter(x => x !== id));
+    this.joinShare();
     const t = this.tabsNow().find(x => x.id === id);
     this.say(`${shown(t?.name ?? id)} left this view: its processes, cables and rows are gone from here`, cx);
     this.rejoin(cx);
@@ -1067,6 +1088,8 @@ export class Monitor {
     const got = `${this.space?.id}/${pic?.seq}/${runOf(pic)}`;
     if (pic !== this.rawPic) { this.rawPic = pic; if (this.space && got !== this.rawGot) { this.rawGot = got; this.onPicture?.(this.space.id, pic); } }
     const ids = this.joinedNow();
+    // ((M5) The spaces this view shows, for H2's history (histSpaces) and its 🧹: the shown one and those added.)
+    this.spacesShown = ids.length && !isMac(this.space?.id) && this.space ? [this.space.id, ...ids] : null;
     if (!ids.length || isMac(this.space?.id)) return pic;
     const added = ids.map(id => { const s = this.nav.spaceOf(id); return { id, name: s?.name ?? id, folder: s?.folder ?? null, pic: this.bg?.get(id)?.pic ?? null }; });
     const m = joinPics(pic, added);
@@ -1081,21 +1104,24 @@ export class Monitor {
     try { this.take(raw, cx); } catch (err) { this.say(`comet couldn't draw the spaces together (${shown(`${err?.message ?? err}`)})`, cx); }
   }
   // What the background polls follow: the tabs, the space shown, the spaces added.
-  pollKey() { return JSON.stringify([this.space?.id ?? null, this.joinedNow(), typeof this.onPicture === "function", tabsShow(this.form, this.winW) || this.joinedNow().length ? this.tabsNow().map(t => t.id) : []]); }
+  pollKey() { return JSON.stringify([this.space?.id ?? null, this.joinedNow(), this.histListens(), tabsShow(this.form, this.winW) || this.joinedNow().length ? this.tabsNow().map(t => t.id) : []]); }
+  // ((M5) H2's history takes the background tabs' pictures (onPicture) only while History is on: else nothing does, and
+  // only the spaces added to the view are polled (a busy picture is about 870 KB since E8: none asked for nothing).)
+  histListens() { return typeof this.onPicture === "function" && this.histOn(); }
   // Every tab's space but the one shown is asked for its pictures in the background, quietly (one waiting next call
   // each, as the view's own loop asks for the shown one): each picture to onPicture(space, pic) (H2's history), an added
   // space's into the view (rejoin). A tab gone: its poll ends, and it leaves the view if it was added.
   bgSync(cx) {
     if (this.closed || checking()) return;
     const tabs = tabsShow(this.form, this.winW) || this.joinedNow().length ? this.tabsNow() : [], here = this.space?.id ?? null;
-    // (Only while something takes them: H2's history (onPicture) every tab's, else the spaces added to this view alone.)
-    const listen = typeof this.onPicture === "function", j0 = this.joinedNow();
+    // (Only while something takes them: H2's history (onPicture, History on) every tab's, else the spaces added to this view.)
+    const listen = this.histListens(), j0 = this.joinedNow();
     const want = new Set(pollIds(tabs.map(t => ({ ...t, remote: Boolean(this.nav.spaceOf(t.id)?.machine) })), here, j0).filter(id => listen || j0.includes(id)));
     this.bg ??= new Map();
     for (const [id, b] of this.bg) if (!want.has(id)) { b.stop = true; b.wake?.(); this.bg.delete(id); }
     for (const id of want) if (!this.bg.has(id)) { const b = { id, pic: null, seq: null, run: null, stop: false, wake: null }; this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
     const j = this.joinedNow(), keep = j.filter(id => tabs.some(t => t.id === id));
-    if (keep.length !== j.length) { this.joinedBy.set(here, keep); this.rejoin(cx); }
+    if (keep.length !== j.length) { this.joinedBy.set(here, keep); this.joinShare(); this.rejoin(cx); }
   }
   async bgLoop(b, cx) {
     for (;;) {
@@ -1188,6 +1214,8 @@ export class Monitor {
     if (rose) cx?.timer?.after(CHIP_FRAME_MS, () => { if (!this.closed) { this.top?.set_props({ key: this.pk }); this.chipsDrawn?.(); } });
     this.chipFlash = flash;
     const tier = this.geo?.tier;
+    // ((M5) Below wide the chips are L2's strip's: drawn again a frame on with these counts and flashes.)
+    if (tier && tier !== "wide" && (rose || !was || Object.keys(n).some(k => n[k] !== was[k]))) cx?.timer?.after(0, () => this.chipsDrawn?.());
     return { counts: n, flash, round2: this.treeOn(), chips: !tier || tier === "wide" };
   }
   // ((C2) For L2: the chips stacked in the files strip, as the bar has them (drawn there below wide).)
@@ -1527,6 +1555,8 @@ export class Monitor {
   async close(_cx) {
     this.closed = true;
     PARTS.delete(this.pk);
+    // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).)
+    if (this.joinedBy?.size) this.joinShare(true);
     // (M2) The place written once more (and a pane gone, its entry in comet.panes dropped), and the view as it
     // was left (the space's zoom and place), for the next time it opens.
     const myPane = this.nav.myPane(), gone = this.form === "pane" && Boolean(myPane) && !(panes() ?? []).some(p => p.pane === myPane);
@@ -2157,6 +2187,14 @@ export class Monitor {
   followTo(key, cx) { return this.list.followTo(key, cx); }
   // The bottom-left group's elements (the Row life stepper, the 🧹): the other parts' (rowLifeEl, clearEl) when there.
   ctlLeft() { return [this.rowLifeEl?.(), this.clearEl?.()].filter(Boolean); }
+  // ((M5) H2's 🧹 for L2's bottom-left group, beside C2's Row life stepper (halves.js clearEl: dim with nothing to clear).)
+  clearEl() { return this.treeOn() ? clearEl(this.act, this.histAny()) : null; }
+  // ((M5) C2's chips in L2's files strip (stripChips) drawn again with the bar's counts and flashes: the Inspectors'
+  // layer, which holds the strips, while the files Inspector is a strip.)
+  chipsDrawn() { if (this.list?.on() && !this.closed && this.geo?.files?.strip) this.over?.set_props({ key: this.pk }); }
+  // ((M5) T2's gray rows forgotten (tree.js L.clearKept: the fold-back memory carried from layout to layout) for H2's 🧹;
+  // the next layout shows none. The real layout's and a held one's memory alike.)
+  clearGray(_cx) { for (const L of new Set([this.treeReal, this.L])) L?.clearKept?.(); }
   // The world in tree mode: the rows at the list's places, those around the view (list.js window()).
   listWorld(cx) {
     const P = this.list.places();
@@ -2612,6 +2650,8 @@ export class Monitor {
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
+    // ((M5) The shown space's own picture (C2's rawOf: a merged picture's raw one), never the added spaces' entries.)
+    pic = this.rawOf?.get(pic) ?? pic;
     const id = pic?.space?.id ?? this.space?.id;
     if (id == null || !this.treeOn()) return;
     const L = this.L, alive = L?.mode === "tree" && L.rowOf instanceof Map ? p => L.rowOf.has(p) && !L.row?.get?.(L.rowOf.get(p))?.gray : null;
@@ -2805,6 +2845,13 @@ export class Monitor {
   drawMoment(_cx) {
     const m = this.moment;
     if (!m || !this.treeOn()) return div().id("comet-moment-none").size(0);
+    // ((M5, the lead's rule: h2-report question 3) On L2's screen: out from the files Inspector's left edge (list.js
+    // momentEdge), as wide as its rows need (momentFitW), at least MOMENT_LEAST, at most half the tree's width; over the
+    // second pillar and, where the rows reach that far, their right ends; the tree never moves.)
+    if (this.list?.on()) {
+      const E = this.list.momentEdge(), w = Math.max(MOMENT_LEAST, Math.min(momentFitW(m.M, this.now(), shown), E.most));
+      return momentEl(m.M, { top: MOMENT_TOP, left: m.open ? -w - 8 * U : 0, w, open: m.open }, m.W, this.act, this.now(), shown, { see: this.see?.panels });
+    }
     const f = this.filesAt(), v = this.canvas?.v ?? { x: 0, y: 0, z: 1 }, L = this.L;
     let right = -Infinity;
     for (const r of L?.rows ?? []) if (Number.isFinite(r.x) && Number.isFinite(r.w)) right = Math.max(right, (r.x + r.w - v.x) * (v.z || 1));
@@ -2901,7 +2948,7 @@ export class Monitor {
   // screen, the chip at the view's edge nearest it, pointing to it.)
   drawOver(_cx) {
     // ((L2) Tree mode: each Inspector at monitor.geo's box, the strips (list.js).)
-    if (this.list.on()) return this.list.overEl(this.insp, this.filesPart, w => this.slotLit(w));
+    if (this.list.on()) return this.list.overEl(this.insp, this.filesPart, w => this.slotLit(w), this.momentPart);
     const r = this.panelRect(), c = this.chipNow();
     let el = div().id("comet-insp").absolute().left(r.x).top(r.y).w(r.w).h(r.h).child(this.insp);
     if (c) el = el.child(chipEl(c, r.x, r.y, this.act, this.see.panels));
@@ -2922,8 +2969,8 @@ export class Monitor {
     if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
     const el = nestEl({ left: this.canvas.span().x0, n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all, count: this.canvas.countShows() ? { n: this.filters.count } : null,
       life: this.canvas.lifeShows() ? { tick: this.filters.ticks().tick_s } : null, see: this.see.panels }, this.act);
-    // ((H2) The 🧹 beside the row life control in tree mode (L2 places the group; until then at the control's end).)
-    return this.treeOn() ? el.child(div().w(6 * U).flex_none()).child(clearEl(this.act, this.histAny())) : el;
+    // ((H2, M5) The 🧹 is in L2's bottom-left group (ctlLeft: clearEl), tree mode's; the free map's control has none.)
+    return el;
   }
   // (Part B2) The kind chips' menu, under the chips (where topBar says they end), while e has it open.
   drawKinds(_cx) {

@@ -123,6 +123,17 @@ export function momentEl(M, place, W, act, now, shown = s => String(s ?? ""), o 
     .child(head).child(list)
     .opacity(place.open ? 1 : 0).transition("opacity", MOMENT_FADE);
 }
+/** ((M5) The width the moment column's rows need for M at NOW (SHOWN: how a path is written): its widest row (path, kinds,
+ * when, the alert) or its head, with the column's padding; main.js keeps it within the lead's bounds. */
+export function momentFitW(M, now, shown = s => String(s ?? "")) {
+  const files = M?.files ?? [], right = !M ? "" : M.live ? clock(now - (M.started ?? now)) : agoOf(now - (M.ended ?? now));
+  let inner = textW(M ? M.name + (M.count > 1 ? ` \u00d7${num(M.count)}` : "") : "", INSP_NAME * 1.08) + textW(right, INSP_SMALL) + 24 * U + 17 * U;
+  for (const f of files.slice(0, 200)) {
+    const when = f.at != null ? agoOf(now - f.at) : "";
+    inner = Math.max(inner, textW(shown(f.path), INSP_NAME) + kindsWidth(f.kinds ?? []) + textW(when, INSP_SMALL) + 16 * U + 14 * U + (f.sens ? INSP_ICON + 7 * U : 0));
+  }
+  return Math.ceil(inner + 2 * MOMENT_PAD + 12 * U);
+}
 /** Where the moment column goes for a files Inspector at X (its left edge, px of the layer it's drawn in) with ROOM px
  * free left of it before the tree's rows (it may cover the second pillar, never a row): {w, out} (out: its left). */
 export function momentPlace(x, room) {

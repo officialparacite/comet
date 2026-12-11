@@ -359,7 +359,8 @@ function reachOf(el, ox = 0, out = []) {
   await w.frame();
   const G = m.flowG(), root = G.rowBox("");
   assert(m.flow.cables.length >= 2 && m.flow.cables.every(c => c.J.x === root.x - F.JOIN_IN && c.J.y === root.y + root.h / 2), `every cable into the root's input (${m.flow.cables.length})`);
-  assert(w.byId("flow-tails") && w.byId("flow-circles") && w.byId("flow-prism") && G.stand, "tree mode: the flow's parts drawn, from the stand-in geometry until L2's");
+  // ((M5) L2's geometry is there: the flow's parts drawn from monitor.geo and monitor.rowBox, the stand-in unused.)
+  assert(w.byId("flow-tails") && w.byId("flow-circles") && w.byId("flow-prism") && !G.stand && G.geo?.tier && JSON.stringify(G.rowBox("")) === JSON.stringify(m.rowBox("")), "tree mode: the flow's parts drawn from L2's geometry (monitor.geo, monitor.rowBox)");
   assert.deepEqual(m.L.circles.map(c => c.id).sort(), m.flow.cables.map(c => c.id).sort(), "the heads are the layout's circles");
   assert.equal(timers(), 1, "growing: one frame timer");
   S.call(w.root, "event", cx => m.canvas.redraw({ comets: true }, cx));

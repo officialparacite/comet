@@ -373,4 +373,9 @@ export { S };
 // ((L2) Round 2b removes the free map, the grid Inspector, snapping, Fit and pinning from tree mode: a check of them
 // in tree mode is not run, and says so with its name (never silently); part B2 deletes it with that code (l2-notes.md,
 // "obsolete in round 2b", lists each one and what checks the new rule).)
-export const obsolete2b = what => { console.log(`SKIP (obsolete in round 2b; B2 deletes it): ${what}`); return false; };
+// ((M5) The runner flag for the checks of rules round 2 and 2b replaced (tests/mod/OBSOLETE-round2.md lists each, with
+// its file:line and why): skipped with a line saying so, or run with COMET_OBSOLETE=run (to see what part B2 deletes, or
+// moves where it still holds). Every other check runs either way.)
+export const OBSOLETE_RUN = process.env.COMET_OBSOLETE === "run";
+export const obsolete = what => { if (OBSOLETE_RUN) return true; console.log(`SKIP (obsolete in round 2; B2 deletes it): ${what}`); return false; };
+export const obsolete2b = what => { if (OBSOLETE_RUN) return true; console.log(`SKIP (obsolete in round 2b; B2 deletes it): ${what}`); return false; };

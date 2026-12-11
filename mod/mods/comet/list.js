@@ -360,12 +360,21 @@ export class List {
   /** Over the map (OverPart: main.js drawOver in tree mode): each Inspector at its box (a column; slid out of its strip:
    * its left and width gliding, 84% opaque with Tint's wash), its slot, and the strips. INSP and FILES: the Inspectors'
    * views; LIT(which): a slot's brightness. */
-  overEl(insp, files, lit = () => 1) {
+  overEl(insp, files, lit = () => 1, moment = null) {
     const G = this.geo(), kids = [];
     kids.push(this.sideEl("procs", "comet-insp", insp, G, lit));
+    // ((M5) H2's moment column at the files Inspector's left edge, under it: it slides out from behind it (momentEdge).)
+    if (moment) { const e = this.momentEdge(G); kids.push(div().id("comet-moment-at").absolute().left(e.x).top(e.y).w(0).h(e.h).child(moment)); }
     kids.push(this.sideEl("files", "comet-files", files, G, lit));
     for (const which of ["procs", "files"]) if (G[which].strip) kids.push(this.stripEl(which, G));
     return div().id("comet-over").absolute().left(0).top(0).size_full().children(kids);
+  }
+  /** ((M5) Where H2's moment column comes out: the files Inspector's left edge (its column, or its panel slid out, else its
+   * strip) and its top and height; the room it may take: at least MOMENT_LEAST, at most half the tree's width (the lead,
+   * h2-report question 3: over the second pillar and the rows' right ends, never moving the tree). */
+  momentEdge(G = this.geo()) {
+    const S = G.files, b = S.column ? S.box : S.open ? S.overlay : S.strip;
+    return { x: b.x, y: b.y, h: b.h, most: Math.max(0, G.tree.w / 2) };
   }
   sideEl(which, id, view, G, lit) {
     const S = G[which], slot = which === "procs" ? "insp-slot" : "files-slot";
@@ -385,7 +394,7 @@ export class List {
     return el;
   }
   // A strip: the process strip's head icon, its count and one dot per live process in its colour, newest at the top; the
-  // files strip's file icon, its count and the kind chips (monitor.kindChipsEl, the top bar's part's element, stacked;
+  // files strip's file icon, its count and the kind chips (monitor.stripChips: C2's chips, the top bar's, stacked;
   // a plain stand-in until it's there). Hover slides its Inspector out, a click keeps it out until a second click.
   stripEl(which, G) {
     const b = G[which].strip, open = G[which].open, kept = this.kept[which], cxm = b.w / 2;
@@ -405,7 +414,7 @@ export class List {
       kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7).top(8).size(14).text_color(MUTED));
       kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(n)));
       kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
-      const chips = typeof this.m.kindChipsEl === "function" ? this.m.kindChipsEl({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
+      const chips = typeof this.m.stripChips === "function" ? this.m.stripChips({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
       if (chips) kids.push(div().absolute().left(4).top(62).w(b.w - 8).child(chips));
     }
     return div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(10 * U).bg(HEADER_BG).border(1.5)

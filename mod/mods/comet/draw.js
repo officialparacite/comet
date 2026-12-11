@@ -950,7 +950,9 @@ function topBarOnce(T, act, more) {
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === (r2 ? "top-kind:alert" : "top-kind:gone")), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
   // ((FTop2) What gave way: a pane's buttons, the filters' parts; with the chips gone, their menu opens under the "…".)
   const fid = new Set(fl.map(x => x[2]));
-  const gone = [...OVER_IDS.filter(id => had.has(id) && !ids.includes(id)), ...(T.filters ? [["kinds", "top-kind:read"], ["whole", "top-whole"], ["find", "top-find"]].filter(([, id]) => !fid.has(id)).map(([k]) => k) : [])];
+  // ((M5) Below wide the chips are L2's files strip's (round 2, F.chips false): not drawn here, nor gone into the "…".)
+  const strip = Boolean(T.filters?.round2 && T.filters.chips === false);
+  const gone = [...OVER_IDS.filter(id => had.has(id) && !ids.includes(id)), ...(T.filters ? [["kinds", "top-kind:read"], ["whole", "top-whole"], ["find", "top-find"]].filter(([k, id]) => !fid.has(id) && !(strip && k === "kinds")).map(([k]) => k) : [])];
   if (T.filters && T.chipsAt && oi >= 0 && !fid.has("top-kind:read")) T.chipsAt(fromRight(oi));
   // ((FTop2) The "…" button's room where nothing else is left to give way (a pane's buttons gone, a kept search's
   // magnifier staying): the mark chip's name is cut, down to its icon, so the bar never runs past its right edge.)

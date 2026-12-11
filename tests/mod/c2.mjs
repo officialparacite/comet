@@ -128,13 +128,17 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
 // ---- thing to move into "…" (after the whole-space button, the magnifier and a pane's buttons) ----------------------
 {
   const w = await treeWorld({ claim: true }), m = w.monitor();
-  m.geo = { tier: "medium" };
+  // ((M5) L2's real geo, worked out from comet's own size (monitor.geo is its getter): medium at 1440 px, wide at 1920.)
+  await w.resize(1440, 900); await w.frame(5);
+  assert.equal(m.geo.tier, "medium", "(1440 px: medium)");
   await call(w, cx => m.refresh({ top: true }, cx));
   assert(!w.ids(x => /^top-kind:/.test(x)).length, "medium (L2's geo): no chips in the top bar");
-  m.geo = { tier: "wide" };
+  const sk = w.byId("strip-kinds");
+  assert(sk && w.ancestors(sk).includes(w.byId("list-strip:files")), "medium: C2's chips stacked in L2's files strip (stripChips)");
+  await w.resize(1920, 900); await w.frame(5);
+  assert.equal(m.geo.tier, "wide", "(1920 px: wide)");
   await call(w, cx => m.refresh({ top: true }, cx));
-  assert(w.ids(x => /^top-kind:/.test(x)).length === 5, "wide: back in the bar");
-  m.geo = undefined;
+  assert(w.ids(x => /^top-kind:/.test(x)).length === 5 && !w.byId("strip-kinds"), "wide: back in the bar, no strip");
   // The stacked element for the strip: five chips, 34 x 24, in the order and colours of the bar's.
   const el = m.stripChips(), t = { all: [] }, walk = x => { if (!x || typeof x === "string") return; t.all.push(x); for (const k of x.kids ?? []) walk(k); };
   walk(el);
@@ -147,10 +151,15 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   walk2(m.stripChips());
   assert(text(big.find(x => S.idOf(x) === "strip-kind:read")).includes("1.5k"), "a big count compact in the strip (1.5k)");
   noErrors(w);
-  // A pane at 760 px (its tabs shown): the whole-space button and the magnifier give way before the chips.
-  const p = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, props: { space: RIFT, dock: "tok1" }, size: [760, 700], claim: false,
-    panes: [{ pane: "p9", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }], shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p1" } } } });
-  await p.frame(5);
+  // ((M5) On L2's real geo a 760 px pane is narrow: its chips in its files strip, neither in the bar nor in its "…".)
+  const paneAt = async W => { const p = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, props: { space: RIFT, dock: "tok1" }, size: [W, 700], claim: false,
+    panes: [{ pane: "p9", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }], shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p1" } } } }); await p.frame(5); return p; };
+  const p7 = await paneAt(760);
+  assert(p7.monitor().geo.tier === "narrow" && !p7.ids(x => /^top-kind:/.test(x)).length && !(p7.monitor().overGone ?? []).includes("kinds") && p7.byId("strip-kinds"),
+    `a 760 px pane: narrow, its chips in its files strip, not in the bar nor its "…" (${p7.monitor().overGone})`);
+  noErrors(p7);
+  // A wide pane (its tabs shown): the whole-space button and the magnifier give way before the chips.
+  const p = await paneAt(1600);
   const kinds = p.ids(x => /^top-kind:/.test(x)), gone = p.monitor().overGone ?? [];
   assert(kinds.length === 5 || gone.includes("kinds"), `a pane: the chips drawn or in "…" (${kinds}, ${gone})`);
   if (gone.includes("kinds")) assert(gone.includes("whole") && gone.includes("find"), `the chips go last: the whole-space button and the magnifier first (${gone})`);
@@ -272,7 +281,9 @@ async function settingsWin(w, overlay = "ov1") {
   assert.deepEqual(m.pic.spaces.map(s => s.id), [RIFT, "sp2"], `both spaces in the view (${JSON.stringify(m.pic.spaces)})`);
   const kiro = m.pic.procs.find(p => p.id === "9101@77");
   assert(kiro?.space === "sp2" && m.pic.procs.filter(p => p.id !== "9101@77").every(p => p.space === RIFT), "each process with its space (H2 groups by it)");
-  assert(m.pic.outside.some(e => e.path === "/Users/owner/work/beta/src/err.rs" && e.space === "sp2"), `beta's file at its real place (${m.pic.outside.map(e => e.path).slice(-2)})`);
+  // ((M5) T2's fake engine gives the picture its home (E8's space.home): beta's folder under it reads ~/… as the tree spells it.)
+  const home = m.pic.space?.home, realErr = home && BETA.folder.startsWith(`${home}/`) ? `~${BETA.folder.slice(home.length)}/src/err.rs` : `${BETA.folder}/src/err.rs`;
+  assert(m.pic.outside.some(e => e.path === realErr && e.space === "sp2"), `beta's file at its real place, ${realErr} (${m.pic.outside.map(e => e.path).slice(-2)})`);
   assert(opv(w.byId("top-tab:sp2"), "border_color").startsWith(LK.VIOLET) && slotIcon() && color(slotIcon()) === LK.MUTED, "added: the tab outlined violet, its slot a ✕");
   assert(!w.byId("top-tab-x:sp2"), "its stop-recording ✕ hidden while it's in the view");
   // A merged picture taken again (one held during a gesture is): merged afresh from the shown space's own, nothing twice.
@@ -289,9 +300,11 @@ async function settingsWin(w, overlay = "ov1") {
   assert(!m.pic.spaces && !m.pic.procs.some(p => p.id === "9101@77"), "its processes gone from the view");
   await w.frame(60);
   assert(!m.bg?.has("sp2"), "its poll ended (nothing takes its pictures)");
-  // H2's history listens: every tab's space polled, each picture given once, the shown one's too.
-  const got = [];
-  m.onPicture = (s, p) => got.push(`${s}:${p.seq}`);
+  // H2's history listens: every tab's space polled, each picture given once, the shown one's too. ((M5) H2's onPicture is
+  // there now and listens while History is on (histListens): History on, its own onPicture wrapped to count the calls.)
+  const got = [], histTakes = m.onPicture.bind(m);
+  m.onPicture = (s, p) => { got.push(`${s}:${p.seq}`); histTakes(s, p); };
+  w.h.shared.set("comet.history", 300);
   await call(w, cx => m.refresh({ top: true }, cx));
   for (let i = 0; i < 6 && !got.includes("sp2:2"); i++) await w.frame(60);
   assert(got.includes("sp2:2") && m.bg.has("sp2") && m.bg.has("mac"), `beta's pictures given to onPicture, Whole Mac's tab polled too (${got})`);
@@ -312,15 +325,18 @@ async function settingsWin(w, overlay = "ov1") {
   for (let i = 0; i < 6 && m.pic?.space?.joined?.[0]?.seq !== 4; i++) await w.frame(60);
   assert.equal(m.pic.space.joined[0].seq, 4, "beta's picture merged in");
   assert.equal(got.filter(x => x === `${RIFT}:${shownNext.seq}`).length, 1, `the shown space's picture still given once, merged again or not (${got})`);
-  // Another tab shown: its own view's set (nothing added there); back on rift, beta's added only while comet still records
-  // it (a tab gone leaves the view: the layout's mark moving closes the space it leaves, FTop's rule).
+  // Another tab shown: its own view's set (nothing added there); back on rift, beta still added: ((M5) the lead's answer to
+  // C2's question) an added space stays recorded while it's added to a view, so moving the layout's mark off it doesn't
+  // close it (nav.js markSpace's keepOld: main.js addedAnywhere, comet.joined for the other copies).
+  const closes0 = w.core.calls.filter(c => c[0] === "close" && c.includes("sp2")).length;
+  assert.deepEqual(w.h.shared.get("comet.joined"), { layout: ["sp2"] }, "the view's added spaces shared (comet.joined)");
   await w.click("top-tab-name:sp2");
   for (let i = 0; i < 6 && m.space?.id !== "sp2"; i++) await w.frame(60);
   assert(m.space?.id === "sp2" && m.joinedNow().length === 0 && !w.byId("top-tab-join:sp2"), `beta shown: nothing added there (${m.space?.id}, ${m.joinedNow()})`);
   await call(w, cx => m.nav.markSpace(RIFT, "rift", cx));
   for (let i = 0; i < 6 && m.space?.id !== RIFT; i++) await w.frame(60);
-  const still = m.tabsNow().some(t => t.id === "sp2");
-  assert(m.space?.id === RIFT && (still ? m.joinedNow()[0] === "sp2" : m.joinedNow().length === 0), `back on rift: beta added while it's a tab, out once it isn't (${still}, ${m.joinedNow()})`);
+  const still = m.tabsNow().some(t => t.id === "sp2"), closes = w.core.calls.filter(c => c[0] === "close" && c.includes("sp2")).length;
+  assert(m.space?.id === RIFT && still && m.joinedNow()[0] === "sp2" && closes === closes0, `back on rift: beta still recorded (no close for it: ${closes - closes0}) and still added (${still}, ${m.joinedNow()})`);
   noErrors(w);
   pass("(C2) several spaces in one view: a tab's + (its room kept, shown with the pointer on the tab) adds that space: its picture asked in the background and merged into the view's (both folders, each process with its space, its files at their real places), the tab violet with a ✕ (its stop ✕ hidden), a newer picture merged in, the ✕ takes it out (its processes gone, its poll ended); with onPicture listening every tab's space is polled, each picture given once, the shown one's too");
 }
