@@ -1541,7 +1541,8 @@ export class Monitor {
     const pt = this.pointing;
     if (!pt) return;
     pt.take(this.L?.mode === "tree" ? this.L : null, this.pic);
-    if (!samePoint(this.L?.mode === "tree" ? pointedOf(this.hovers) : null, pt.P) || (this.holds && this.L?.mode !== "tree")) this.pointSoon(cx);
+    const H = this.holds;
+    if (!samePoint(this.L?.mode === "tree" ? pointedOf(this.hovers) : null, pt.P) || (this.L?.mode !== "tree" && (H?.procs || H?.files || H?.tree))) this.pointSoon(cx);
   }
   // ((PT) The holds let go: a list once the pointer has left it (drawn again in its order now); the tree once no row has
   // been under the pointer for TREE_GRACE_MS and it isn't over the tree's rows (the gap between two rows holds it), then

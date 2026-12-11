@@ -216,7 +216,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
 {
   // (So far out its rows are under 2 px: drawn as bands. The view put there as it is, past the least zoom.)
   const w = await treeWorld(), m = w.monitor();
-  S.call(w.root, "event", cx => m.canvas.jump({ x: -200, y: -10, z: 0.04 }, cx));
+  S.call(w.root, "event", cx => m.canvas.jump({ x: -200, y: -10, z: 0.02 }, cx));
   await w.frame();
   const bands = () => w.ids(x => x.startsWith("tree-band:"));
   assert(bands().length > 5 && bands().every(id => opv(w.byId(id), "opacity") === 1 && op(w.byId(id), "transition")?.[2]?.duration === POINT_MS), `far out: bands at 1 with their fade (${bands().length})`);
@@ -228,6 +228,8 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const z = m.canvas.v.z, most = new Map();
   for (const r of m.L.rows) { const k = Math.floor(r.y * z / 2); most.set(k, Math.max(most.get(k) ?? 0, m.fadeAt("row", r.key))); }
   for (const id of bands()) assert.equal(opv(w.byId(id), "opacity"), most.get(Number(id.slice(10))), `${id}: its brightest row's level`);
+  const mixed = [...most.keys()].filter(k => new Set(m.L.rows.filter(r => Math.floor(r.y * z / 2) === k).map(r => m.fadeAt("row", r.key))).size > 1);
+  assert(mixed.length > 0, "some band holds a lit row and a faded one");
   noErrors(w);
   pass("far out, the tree's bands take the brightest level of their rows, fading natively");
 }
@@ -306,6 +308,8 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   await w.frame(TREE_GRACE_MS + POINT_DWELL_MS + 10);
   await w.frame(TREE_GRACE_MS + 10);
   assert(m.holds.tree && m.L.held, "resting in the gap between two rows: still held");
+  // (Then off the map straight from a row: held TREE_GRACE_MS more, then let go.)
+  await w.pointAt(spot("Cargo.lock"));
   await w.leaveCanvas();
   await w.frame(POINT_DWELL_MS + 5);
   assert(m.holds.tree && m.L.held, "held a moment after leaving (the grace)");
