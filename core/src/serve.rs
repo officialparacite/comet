@@ -1165,6 +1165,7 @@ impl Server {
             Request::Track { space, terminal, on } => {
                 let _ = reply.send(self.track(&space, terminal.as_deref(), on).unwrap_or_else(|e| e.json()).to_string());
             }
+            Request::Ls { path, space } => self.ls(path, space, reply),
             Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && p.reading) {
                 None => {
                     let e = Error::new(Code::BadArgs, format!("no watcher's pipe is read for {kind}"));
@@ -1177,6 +1178,27 @@ impl Server {
                 }
             },
         }
+    }
+
+    /// `ls PATH [--space ID]` (ls.rs), read on a thread of its own: a folder
+    /// may be slow to read, never the engine's thread. The space (its id
+    /// or name, as `next` takes it) lends its folder as its listing found
+    /// it, so a protected folder that folder is inside can be listed; a
+    /// space not watched, or not found yet, lends none.
+    fn ls(&mut self, path: String, space: Option<String>, reply: Sender<String>) {
+        let root = match space.as_deref().map(|id| self.space_of(id)) {
+            Some(Err(e)) => {
+                let _ = reply.send(e.json().to_string());
+                return;
+            }
+            Some(Ok(i)) => self.engine.watched.iter().find(|w| w.space == i).and_then(|w| w.listing.place.as_ref()).map(|p| p.root.clone()),
+            None => None,
+        };
+        let (home, tmp, me) = (self.engine.home.clone(), self.engine.tmp.clone(), crate::paths::current_uid());
+        let _ = std::thread::Builder::new().name("comet-ls".into()).spawn(move || {
+            let answer = crate::ls::answer(&path, &home, &tmp, root.as_deref(), me).unwrap_or_else(|e| e.json());
+            let _ = reply.send(answer.to_string());
+        });
     }
 
     /// A space by id (or name), as `next` and `seen` want it.

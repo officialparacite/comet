@@ -52,6 +52,7 @@ comet-core open [--space ID]
 comet-core close --space ID
 comet-core always [ID on|off]
 comet-core track --space mac [--terminal T on|off]
+comet-core ls PATH [--space ID]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
                     | places fixed|packed | rank busiest|recent | grid-motion on|off
                     | start TICKS | feed TICKS | tick SECONDS|stopped]
@@ -225,6 +226,24 @@ open at once).
   file's: serve's log says so once, and `track_why` and the answer's `why` say "track.json can't be
   written: if serve starts again, Whole Mac goes back to the terminals the file last kept" until a
   change is written.
+- **`ls PATH [--space ID]`** (the monitor's tree from `/`: opening a folder lists its real
+  files): one level of the folder PATH, given whole (`/usr/lib`) or as pictures spell paths
+  outside a space (`~`, `~/…`, `$TMPDIR`, `$TMPDIR/…`; anything else is `bad_args`), answered
+  by serve off its engine thread:
+  `{"comet":1,"kind":"ls","path":PATH,"entries":[{"name":N,"dir":B},...],"more":N,"why":null}`
+  (`path` as asked). Names only: the folder's own entries as `readdir` gives them, each a folder
+  or not (`dir`), never a file read, so a sensitive file is listed by its name like any other; a
+  link is listed as a link (`"dir": false`), never followed. At most 2,000 entries, the first by
+  name; `more` counts the rest (at most 1,000,000 names read, in at most 2 s: past either, `more`
+  counts those read). A link on the way to PATH is followed there, a name at a time. Refused,
+  with `"entries": []` and `why` a sentence (no path): macOS's protected folders and what's in
+  them (the listing's: `~/Desktop`, `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Movies`,
+  `~/Music`, `~/Library`, `~/.Trash`, other users' homes (the home folder's neighbours, `Shared`
+  aside), other volumes), each refused before anything inside it is looked at, unless the space
+  `--space` names (its folder as its listing found it) is inside one; a folder that belongs to
+  another account (root's, the system's, are listed); a PATH not there ("not there") or not a
+  folder ("not a folder"), one that can't be read. A space serve doesn't know is `no_space`;
+  one not watched yet lends no folder. Without serve: `no_engine`.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
   run): the folder's `.lock` locked while one is changed (a change waits 3 s at most for another,
   then says `io`), the file written as open.json is (a temp file of its own, mode 600, synced,
@@ -349,6 +368,7 @@ The socket's requests, one JSON line each way (`src/proto.rs`): `{"op":"next","s
 "after":SEQ,"run":RUN,"wait":20,"unfold":[...]}`, `{"op":"execs","after":N,"run":RUN,"wait":20}`,
 `{"op":"seen","space":ID}`, `{"op":"open","space":ID}`
 (`{"op":"open"}` alone lists), `{"op":"close","space":ID}`,
+`{"op":"ls","path":PATH,"space":ID}` (`space` may be left out),
 `{"op":"track","space":"mac","terminal":T,"on":true|false}` (`{"op":"track","space":"mac"}` alone
 lists), `{"op":"status"}` (what serve is doing: its pipes, rates, spaces, memory, connections,
 `settings_why`, `always_why`, `track_why`) and `{"op":"probe","kind":"events","wait":8}`
@@ -443,7 +463,8 @@ text (`null` for an empty file; a path ending in `/` is a folder).
   entries read when the monitor unfolds it); `src/space.rs` keeps a watched space's record and its
   rules; `src/picture.rs` builds the picture.
 - `src/engine.rs` takes the events one by one; `src/replay.rs` is the replay command;
-  `src/track.rs` keeps the terminals Whole Mac tracks (`track.json`).
+  `src/track.rs` keeps the terminals Whole Mac tracks (`track.json`); `src/ls.rs` lists one
+  level of a folder (`ls`).
 - `src/serve.rs` is serve: its loop, the want files, Herdr live, the socket's answers;
   `src/open.rs` keeps the monitors open (`open.json`);
   `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the

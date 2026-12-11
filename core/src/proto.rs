@@ -115,6 +115,14 @@ pub enum Request {
         #[serde(default = "eight")]
         wait: f64,
     },
+    /// One level of a folder, names only (ls.rs): `path` whole (`/…`) or as
+    /// pictures spell it (`~/…`, `$TMPDIR/…`); `space`, the asking monitor's,
+    /// lets a protected folder its folder is inside be listed.
+    Ls {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<String>,
+    },
 }
 
 fn twenty() -> f64 {
