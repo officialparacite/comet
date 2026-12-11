@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { world, picture, text, opv, has, S, RIFT, riftSpace, showRow, MOD, REPO, paintOf } from "./harness.mjs";
+import { world, picture, text, op, opv, has, S, RIFT, riftSpace, showRow, MOD, REPO, paintOf } from "./harness.mjs";
 import { big, deep } from "./pictures.mjs";
 
 const ONLY = process.env.B2_ONLY ? Number(process.env.B2_ONLY) : null;
@@ -4793,4 +4793,54 @@ if (on()) {
   assert(g().open === false && !m.L.rows.some(r => r.parent === key) && w.h.shared.get(K)?.[key] === false, "a second click: closed, nothing under it");
   noErrors(w);
   pass("(fp.mjs 1's kept part, on round 2's tree) a group row opens to its folders by a click on it: its 18 folders laid under it as folder rows one step in, its +N gone, kept in the space's open folders under its key; a second click closes it");
+}
+
+// ---- 60. (merge-f3.mjs 5's kept part, with round 2's Row life instead of the ticks) LF's leftovers: a row whose life ran
+// ---- out while the pointer held the tree stays in place, dimmed, unflickering; once the hold lets go it flickers about
+// ---- LEFTOVER_MS (its bulb, the tree still held), then the hold lets go, the row no longer alive (round 2 keeps it as an
+// ---- untouched row till fold back folds it; round 1's went at once). (moved from merge-f3.mjs section 5, L149-176) ----
+if (on()) {
+  const scene = JSON.parse(readFileSync(new URL("../fixtures/answers/mac-scene.json", import.meta.url), "utf8"));
+  const pic = { ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" };
+  // (life.js under the strict stub, as merge-f3.mjs loads it: the harness's copy doesn't hold it.)
+  const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-b2y."));
+  process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
+  const STUB = new URL("./stub.mjs", import.meta.url).href;
+  for (const f of readdirSync(MOD).filter(f => f.endsWith(".js"))) {
+    const src = readFileSync(join(MOD, f), "utf8").replaceAll('"gpui-kit"', JSON.stringify(STUB)).replaceAll('"gpui-base"', JSON.stringify(STUB)).replaceAll('"herdr"', JSON.stringify(STUB));
+    writeFileSync(join(RUN, f.replace(/\.js$/, ".mjs")), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"'));
+  }
+  const LF = await import(pathToFileURL(join(RUN, "life.mjs")).href);
+  const w = await tw({ pics: [pic], claim: true }), m = w.monitor();
+  await w.frame(); await w.frame(16);
+  const kidsOf = n => n?.kidsResolved ?? n?.kids ?? [];
+  const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+  const loopsIn = n => walk(n).flatMap(x => (x.ops ?? []).filter(o => o[0] === "loop").map(o => o[2]));
+  const rowLife = key => kidsOf(w.byId(`row:${key}`)).find(x => S.idOf(x) === `life:${key}`) ?? null;
+  const ends = m.lifeU.ends;
+  const r0 = m.L.rows.filter(r => !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id) && r.kind === "file").sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
+  const hold = m.L.rows.find(r => r.key !== r0?.key && w.byId(r.id) && !Number.isFinite(ends.get(r.key)) && r.kind === "dir");
+  assert(r0 && hold, `(a file row whose life runs out, ${r0?.key}, and a lasting folder row, ${hold?.key})`);
+  const end = ends.get(r0.key);
+  assert(LF.LEFTOVER_MS >= 400 && LF.LEFTOVER_MS <= 800, `its bulb about 0.6 s (${LF.LEFTOVER_MS} ms)`);
+  await rowHover(w, hold.key);
+  assert(m.holds.tree, "the pointer on a row holds the tree");
+  while (m.now() < end + 200) await w.frame(50);
+  assert(w.byId(`row:${r0.key}`) && m.L.row.has(r0.key) && loopsIn(w.tree().root).length === 0, `${r0.key} ran out while held: in place, no flicker`);
+  await leaveList(w);
+  for (let k = 0; k < 200 && m.lifeHolds().tree && !m.holds.tree?.leftover; k++) await w.frame(16);
+  const life = rowLife(r0.key), t = op(life, "transition")?.[2];
+  assert(m.holds.tree?.leftover?.keys?.has(r0.key) && m.L.held, "let go: its leftover bulb first, the tree still held (nothing moves meanwhile)");
+  assert.equal(loopsIn(life).length, 1, `${r0.key}: its bulb (its first loop)`);
+  assert(near(opv(life, "opacity"), LF.DIE_FRAC * LF.rowLevel(m.L.row.get(r0.key)), 1e-6) && near(t?.duration ?? 0, LF.LEFTOVER_MS, 40), `its life div going down to ${LF.DIE_FRAC} of its level over about ${LF.LEFTOVER_MS} ms (${t?.duration})`);
+  await w.frame(Math.round(LF.LEFTOVER_MS / 2));
+  S.call(w.root, "event", cx => m.holdsCheck(cx));
+  assert(m.holds.tree?.leftover && m.L.row.has(r0.key) && loopsIn(rowLife(r0.key)).length >= 1, "half way: still held, still flickering");
+  await w.frame(Math.round(LF.LEFTOVER_MS / 2) + 40); await w.frame(50);
+  // (Round 2: the row then stays an untouched one, no longer alive, till fold back folds it; round 1's went.)
+  const r1 = m.L.row.get(r0.key);
+  assert(!m.holds.tree && !m.L.held && loopsIn(rowLife(r0.key)).length === 0 && (!r1 || r1.live === false), `then the flicker ends, the hold let go, the row no longer alive (${JSON.stringify(r1 && { live: r1.live, gray: r1.gray })})`);
+  assert(m.L.rows.every(r => [0, 1, LF.LOOPS].includes(loopsIn(rowLife(r.key)).length)), "no loops left half");
+  noErrors(w);
+  pass(`(merge-f3.mjs 5's kept part, with Row life) LF's leftovers: a row whose life ran out while the pointer held the tree stays in place, dimmed, unflickering; once the hold lets go it flickers about ${LF.LEFTOVER_MS} ms (its bulb, the tree still held), then the hold lets go, the row no longer alive (an untouched row till fold back)`);
 }
