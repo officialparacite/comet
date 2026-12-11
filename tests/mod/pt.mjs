@@ -37,7 +37,12 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 const mod = await loadMod(), PT = mod.point;
 const { FADED, UP, POINT_MS, POINT_DWELL_MS, TREE_GRACE_MS } = PT;
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
+// ((M6) The pointing and holding checks run with the safety limit off (shared comet.safety false): since R2F-d its clock
+// counts a picture's reading and take() as a whole, so on a busy computer it stepped in mid-section and held a picture for
+// its 0.2 s mark ("held, the tree's own layout kept from the one before it": the Cloud Desktop's run of muts-pt at the
+// merge failed on its comment-only entry; 1 of 12 runs side by side here). t2.mjs and r2fd.mjs check the limit itself.)
+const quiet = o => ({ ...o, shared: { "comet.safety": false, ...(o.shared ?? {}) } });
+const treeWorld = async (o = {}) => { const w = await world(quiet({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o })); await w.frame(); return w; };
 const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
 const still = async w => { const F = w.monitor().flow; for (let k = 0; k < 400 && (F.moving(F.now) || w.monitor().flowWait); k++) await w.frame(16); };
 const CARGO = "37301@1796731734002/kiro/bash/cargo", KIRO = "37301@1796731734002/kiro", RUSTC = `${CARGO}/rustc`;
@@ -431,7 +436,7 @@ if (obsolete2b("pt.mjs 8: UX1's zoom-out to a comet's lit rows (no zoom in tree 
 
 // ---- boxes mode: unchanged (no levels drawn, no holds) -----------------------------------------------------------------
 {
-  const w = await world({ pics: [lastPic()], map: "boxes", whole: false, pin: false });
+  const w = await world(quiet({ pics: [lastPic()], map: "boxes", whole: false, pin: false }));
   await w.frame();
   const m = w.monitor(), id = w.ids(x => x.startsWith("insp-proc:"))[0];
   await w.hover(id);
