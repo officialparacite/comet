@@ -71,13 +71,16 @@ const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const lastOf_ = p => p.slice(p.lastIndexOf("/") + 1);
 const upOf = p => { const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i); };
 const lower = s => String(s).toLowerCase();
+// ((TP) A path outside the space (under ~/, $TMPDIR/ or /): splitRoot's test without its slices.)
+const outside = p => p.startsWith("~/") || p.startsWith("$TMPDIR/") || p.startsWith("/");
 
 /**
  * The layout L in tree mode for picture PIC (contract.md "the layout L in tree mode").
  * O: layout()'s options (width, now, nest, visible, tries, fade, root: unused, the tree shows the whole space) and
  *    open: key -> true | false (a folder's chevron: open or closed; absent: open above the nesting), group: whether
- *    numbered folders are grouped (absent: on), before: the layout before ((M1) its rows and places kept when the rows'
- *    shape is the same: only their lights are worked out again).
+ *    numbered folders are grouped (absent: on), before: the layout before ((M1) its rows and places kept when the rows
+ *    are the same: only their lights are worked out again; (TP) its rows patched when some come or go: see L.next).
+ *    The layout before is used up: its rows (the same objects) are the new layout's.
  */
 export function treeLayout(pic, o = {}) {
   const V = o.visible ?? null, now = o.now ?? pic?.at ?? 0, T = o.tries ?? tries(null);
@@ -110,17 +113,18 @@ export function treeLayout(pic, o = {}) {
   }
   // Which shown paths are folders: the engine's folders and places (folded, or counted), and any path another lies under.
   // (An outside place with a count is a folder the engine grouped: DESIGN.md §3's outside grouping, N files in it.)
-  const placeFolded = e => splitRoot(e.path)[0] !== "" && Number.isFinite(e.count) && e.count > 0;
-  // ((M1) The rows' shape: everything that decides which rows there are and where (the entries shown, as folders,
-  // folded and counted, the sensitive ones, which are alive while numbered folders are grouped, the whole space's
-  // folders, the nesting, the chevrons, the group switch, the space). The same as O.before's: its rows and places are
-  // kept and only their lights (who, what, ticks, meters, dead, gray, held) worked out again for this picture (FT's
-  // probe: a 2,000-file layout took 57-62 ms in Herdr's engine each picture, the rows the same at almost every one).)
-  const parts = [`${nest}\u0001${group ? 1 : 0}\u0001${gray ? 1 : 0}\u0001${JSON.stringify([...open])}\u0001${pic?.space?.name ?? ""}\u0001${pic?.space?.folder ?? ""}`];
-  for (const e of entries) parts.push(`${e.path}\u0001${e.folder ? 1 : 0}${e.folded ? 1 : 0}${isSens(e) ? 1 : 0}${group && H ? ((H.get(e.path) ?? 0) > 0 ? 1 : 0) : ""}\u0001${Number.isFinite(e.count) ? e.count : ""}`);
-  if (gray) for (const f of folders) parts.push(`\u0003${f}`);
-  const shape = parts.join("\u0002"), B = o.before;
-  if (B && B.mode === "tree" && B.shape === shape && typeof B.relight === "function") return B.relight(pic, { entries, H, N, M, held, lit, byId, now, T, fade: o.fade });
+  const placeFolded = e => outside(e.path) && Number.isFinite(e.count) && e.count > 0;
+  // ((TP) What decides the rows besides the entries: the nesting, the group switch, the whole space, the chevrons, the
+  // space. The same as O.before's, the layout before is patched (L.next) instead of laid out afresh.)
+  const params = `${nest}\u0001${group ? 1 : 0}\u0001${gray ? 1 : 0}\u0001${JSON.stringify([...open])}\u0001${pic?.space?.name ?? ""}\u0001${pic?.space?.folder ?? ""}`;
+  // ((TP) An entry's own bits: a folder 1, folded 2, sensitive 4, a counted place 8; alive 16 while numbered folders are
+  // grouped (3 alive make a group).)
+  const sigOf = e => (e.folder ? 1 : 0) | (e.folded ? 2 : 0) | (isSens(e) ? 4 : 0) | (placeFolded(e) ? 8 : 0) | (group && H && (H.get(e.path) ?? 0) > 0 ? 16 : 0);
+  const B = o.before;
+  if (B && B.mode === "tree" && typeof B.next === "function") {
+    const L = B.next(pic, { entries, folders, params, sigOf, H, N, M, held, lit, byId, now, T, fade: o.fade });
+    if (L) return L;
+  }
   const isDir = new Set(folders);
   for (const e of entries) if (e.folder || e.folded || placeFolded(e)) isDir.add(e.path);
   for (const e of entries) for (let q = upOf(e.path); q && q !== "~" && q !== "$TMPDIR" && !isDir.has(q); q = upOf(q)) isDir.add(q);
@@ -136,78 +140,100 @@ export function treeLayout(pic, o = {}) {
   // (A folder is open: its chevron's answer, else above the nesting; the engine's folded ones never.)
   const engineFolded = new Set(entries.filter(e => (e.folded || placeFolded(e)) && !isSens(e)).map(e => e.path));
   // (What a path weighs in a +N: the files the engine counted in a folder it folded, else 1.)
-  const weight = new Map(entries.map(e => [e.path, engineFolded.has(e.path) ? Math.max(1, Number(e.count) || 0) : 1]));
+  const weightOf = e => engineFolded.has(e.path) ? Math.max(1, Number(e.count) || 0) : 1;
+  const weight = new Map(entries.map(e => [e.path, weightOf(e)]));
   const opened = (key, depth) => {
     if (engineFolded.has(key)) return false;
     if (keep.has(key)) return true;
     const v = open.get(key);
     return typeof v === "boolean" ? v : depth < nest;
   };
+  // ((TP) Each node knows its folder (up) and is put in its folder's list as it's made (all: every folder below it,
+  // when some are grouped; kids: its rows'); inside a group's folders (hid: that group) it is hidden with them.)
   const rowsBy = new Map();
-  const node = (key, root, rel, kind, depth = rel ? rel.split("/").length : 0) => {
+  let made = null;
+  const node = (key, root, rel, kind, depth = rel ? rel.split("/").length : 0, up = null) => {
     let n = rowsBy.get(key);
     if (!n) {
-      n = { key, root, rel, depth, kind, members: [], inside: 0, entry: null, group: 0, kids: [] };
+      n = { key, root, rel, depth, kind, members: [], inside: 0, entry: null, group: 0, kids: [], up, hid: up?.hid ?? null };
       rowsBy.set(key, n);
+      if (up) { (up.all ?? up.kids).push(n); made?.push(n); }
     } else if (kind === "dir") n.kind = "dir";
     return n;
   };
-  for (const e of entries) {
+  // (An entry's place: the folders on its way, from the root; it stops at the first closed one. PUT adds its path to
+  // its row's members, in the entries' order.)
+  const nodeOf = new Map();
+  const lodge = (e, put, kindOf) => {
     const [root, rel] = splitRoot(e.path), parts = rel.split("/").filter(Boolean);
-    // The folders on its way, from the root: it stops at the first closed one.
     let at = node(root, root, "", "dir"), stop = null, sub = "";
     for (let i = 0; i < parts.length; i++) {
       sub = i ? `${sub}/${parts[i]}` : parts[0];
       const key = joinRoot(root, sub), last = i === parts.length - 1;
       if (!opened(at.key, at.depth)) { stop = at; break; }
-      at = node(key, root, sub, last && !isDir.has(e.path) ? "file" : "dir", i + 1);
+      at = node(key, root, sub, last ? kindOf(e) : "dir", i + 1, at);
     }
     const n = stop ?? at;
-    n.members.push(e.path);
+    put(n.members, e.path);
+    nodeOf.set(e.path, n);
     if (n.key === e.path) { n.entry = e; if (engineFolded.has(e.path)) n.inside += weight.get(e.path); } else n.inside += weight.get(e.path);
-  }
+    return n;
+  };
+  for (const e of entries) lodge(e, (a, p) => a.push(p), x => isDir.has(x.path) ? "dir" : "file");
   if (gray) for (const f of folders) {
-    // (The whole space: its folders as rows too, down to what's open.)
+    // (The whole space: its folders as rows too, down to what's open; (TP) gk: kept while no entry is under it.)
     const parts = f.split("/");
     let at = node("", "", "", "dir");
-    for (let i = 0; i < parts.length && opened(at.key, at.depth); i++) at = node(parts.slice(0, i + 1).join("/"), "", parts.slice(0, i + 1).join("/"), "dir");
+    at.gk = true;
+    for (let i = 0; i < parts.length && opened(at.key, at.depth); i++) { at = node(parts.slice(0, i + 1).join("/"), "", parts.slice(0, i + 1).join("/"), "dir", undefined, at); at.gk = true; }
   }
   if (rowsBy.size || pic?.space) node("", "", "", "dir");
 
-  // ---- the parents' lists, then grouping numbered folders (siblings by pattern, 3 or more alive, no sensitive inside).
+  // ---- grouping numbered folders (siblings by pattern, 3 or more alive, no sensitive inside), over the folders as they
+  // are (all), each group's members in the entries' order.
   const parentKey = n => n.rel ? joinRoot(n.root, parentOf(n.rel)) : null;
-  for (const n of rowsBy.values()) { const p = parentKey(n); if (p !== null) rowsBy.get(p)?.kids.push(n); }
-  const alive = n => n.members.some(p => !H || (H.get(p) ?? 0) > 0) || n.kids.some(alive);
+  const below = n => n.all ?? n.kids;
+  const alive = n => n.members.some(p => !H || (H.get(p) ?? 0) > 0) || below(n).some(alive);
   const sensPaths = new Set(entries.filter(isSens).map(e => e.path));
-  const sensIn = n => n.members.some(p => sensPaths.has(p)) || n.kids.some(sensIn);
-  const membersIn = (n, out = []) => { for (const p of n.members) out.push(p); for (const k of n.kids) membersIn(k, out); return out; };
-  if (group) for (const parent of [...rowsBy.values()]) {
-    const sets = new Map();
-    for (const k of parent.kids) {
+  const sensIn = n => n.members.some(p => sensPaths.has(p)) || below(n).some(sensIn);
+  const membersIn = (n, out = []) => { for (const p of n.members) out.push(p); for (const k of below(n)) membersIn(k, out); return out; };
+  // (The groups a folder's rows have: [pattern, its folders]; TP's patch asks again after a change.)
+  const plan = parent => {
+    const sets = new Map(), out = [];
+    for (const k of below(parent)) {
       if (k.kind !== "dir") continue;
-      const name = baseName(k.rel), pat = patternOf(name);
+      const name = k.nm ?? (k.nm = baseName(k.rel)), pat = patternOf(name);
       if (pat === name) continue;
       (sets.get(pat) ?? sets.set(pat, []).get(pat)).push(k);
     }
     for (const [pat, list] of sets) {
       const ok = list.filter(k => !sensIn(k));
       if (ok.filter(alive).length < 3) continue;
-      const key = `${joinRoot(parent.root, parent.rel ? `${parent.rel}/` : "")}\u2063${pat}`;
-      const g = { key, root: parent.root, rel: parent.rel ? `${parent.rel}/${pat}` : pat, depth: parent.depth + 1, kind: "dir", members: [], inside: 0, entry: null,
-        group: ok.length, kids: [], name: groupName(pat), parent: parent.key };
-      const drop = new Set();
-      for (const k of ok) {
-        const ms = membersIn(k);
-        g.members.push(...ms);
-        for (const p of ms) g.inside += weight.get(p) ?? 1;
-        const gone = x => { drop.add(x.key); x.kids.forEach(gone); };
-        gone(k);
-      }
-      for (const x of drop) rowsBy.delete(x);
-      parent.kids = parent.kids.filter(k => !drop.has(k.key));
-      parent.kids.push(g);
-      rowsBy.set(key, g);
+      out.push([pat, ok]);
     }
+    return out;
+  };
+  const hide = (x, g) => { x.hid = g; for (const k of below(x)) hide(k, g); };
+  // (A folder's rows: the folders not grouped, then its groups.)
+  const rowsIn = parent => { parent.kids = parent.all.filter(k => !k.hid); for (const g of parent.groups.values()) parent.kids.push(g); };
+  if (group) {
+    for (const parent of [...rowsBy.values()]) {
+      if (parent.hid) continue;
+      const groups = plan(parent);
+      if (!groups.length) continue;
+      parent.all = parent.kids;
+      parent.groups = new Map();
+      for (const [pat, ok] of groups) {
+        const key = `${joinRoot(parent.root, parent.rel ? `${parent.rel}/` : "")}\u2063${pat}`;
+        const g = { key, root: parent.root, rel: parent.rel ? `${parent.rel}/${pat}` : pat, depth: parent.depth + 1, kind: "dir", members: [], inside: 0, entry: null,
+          group: ok.length, kids: [], name: groupName(pat), parent: parent.key, up: parent, hid: null, ok };
+        for (const k of ok) hide(k, g);
+        parent.groups.set(pat, g);
+        rowsBy.set(key, g);
+      }
+      rowsIn(parent);
+    }
+    for (const e of entries) { const g = nodeOf.get(e.path).hid; if (g) { g.members.push(e.path); g.inside += weight.get(e.path) ?? 1; } }
   }
 
   // ---- each row's state: who touched it last, what was done, its ticks and meter, dead or gray.
@@ -216,12 +242,12 @@ export function treeLayout(pic, o = {}) {
   for (const e of pic?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
   const whoLast = e => { let b = null; for (const w of e?.who ?? []) if (Array.isArray(w) && (!b || (Number(w[3]) || 0) > (Number(b[3]) || 0))) b = w; return b; };
-  let states = new Map();
+  // ((TP) Each picture's states kept on the nodes (st), this picture's while their sg is gen.)
+  let gen = 0;
   function stateOf(n) {
     // (What it stands for: its own entry and what's folded into it; a folder row's meter is its healthiest path's,
     // through every row below it: its own paths, then its rows' states, each worked out once.)
-    const got = states.get(n);
-    if (got) return got;
+    if (n.sg === gen) return n.st;
     let best = null, ticks = 0, next = 0, did = null, sens = false, isHeld = n.members.length > 0 || n.kids.length > 0, isLit = !lit;
     for (const k of n.kids) {
       const t = stateOf(k);
@@ -237,7 +263,7 @@ export function treeLayout(pic, o = {}) {
       if (e.did && (best === null || (t ?? 0) > (lastOf(best) ?? 0))) best = e;
       ticks = Math.max(ticks, H ? H.get(p) ?? 0 : 0);
       next = Math.max(next, N ? N.get(p) ?? H?.get(p) ?? 0 : H?.get(p) ?? 0);
-      if (!held.has(p)) isHeld = false;
+      if (!held.size || !held.has(p)) isHeld = false;
       if (lit?.has(p)) isLit = true;
     }
     // (Red only for the sensitive path itself: a folder holding one isn't.)
@@ -245,7 +271,7 @@ export function treeLayout(pic, o = {}) {
     const w = whoLast(best), pr = w ? byId.get(w[0]) : null;
     did = best?.did ?? null;
     const st = { best, ticks, next, did, sens, allHeld: isHeld, held: H ? isHeld && ticks === 0 : false, lit: isLit, by: pr ? pr.id : null, color: pr ? procColor(pr) : null, last: lastOf(best) };
-    states.set(n, st);
+    n.st = st; n.sg = gen;
     return st;
   }
 
@@ -253,21 +279,17 @@ export function treeLayout(pic, o = {}) {
   // (Each row's sort key made once: in Herdr's engine a lower-cased name per comparison was most of a 2,000-row layout.)
   const sk = n => n.sk ?? (n.sk = lower(n.name ?? lastOf_(n.rel)));
   const sortKids = n => n.kids.sort((a, b) => (a.kind === "dir" ? 0 : 1) - (b.kind === "dir" ? 0 : 1) || byText(sk(a), sk(b)) || byText(a.key, b.key));
-  const order = [];
+  let order = [];
   const walk = n => { order.push(n); sortKids(n); for (const k of n.kids) walk(k); };
-  const roots = ROOTS.map(r => rowsBy.get(r)).filter(n => n && (n.root === "" || n.kids.length || n.members.length));
-  for (const r of roots) walk(r);
+  const roots = () => ROOTS.map(r => rowsBy.get(r)).filter(n => n && (n.root === "" || n.kids.length || n.members.length));
+  for (const r of roots()) walk(r);
 
   // ---- places: rows top to bottom (a gap before each root after the first), every row ending at the tree's right edge.
   const spaceName = String(pic?.space?.name ?? "") || baseName(pic?.space?.folder ?? "") || "space";
   const rootName = r => r === "" ? spaceName : r === "/" ? "/" : `${r}/`;
   const shown = n => n.shown ?? (n.shown = n.name ?? (n.rel ? shortDigits(lastOf_(n.rel)) : rootName(n.root)));
-  let need = 0;
-  for (const n of order) need = Math.max(need, n.depth * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(shown(n) + (n.group ? ` \u00d7${n.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W);
-  const treeW = Math.min(TREE_MAX, Math.max(TREE_MIN, need));
-  const TX = PRISM_W + CABLE_ROOM, RX = TX + treeW;
-  const rows = [], row = new Map(), rowOf = new Map();
-  let y = PILLAR_PAD;
+  // ((TP) What a row needs of the tree's width, worked out once a row (a group's again when its count changes).)
+  const needOf = n => n.need ?? (n.need = n.depth * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(shown(n) + (n.group ? ` \u00d7${n.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W);
   // ((M1) A row's light: what changes with the ticks and the touches alone, worked out again for each picture (relight)
   // while its place is kept.)
   const lightOf = n => {
@@ -279,33 +301,77 @@ export function treeLayout(pic, o = {}) {
       did: grayRow || !s.lit ? null : s.did, gone: s.best?.gone ?? null, sens: s.sens, ticks, meter: grayRow ? 0 : meter, goal: grayRow || !H || s.ticks <= 0 ? 0 : Math.min(meter, s.next / M), dead, gray: grayRow,
       held: s.held, unlit: !s.lit, last: s.last };
   };
-  order.forEach((n, i) => {
-    if (n.depth === 0 && i > 0) y += ROOT_GAP;
-    const x = TX + n.depth * INDENT;
-    const isOpen = n.kind === "dir" ? !n.group && opened(n.key, n.depth) : undefined;
-    const folded = n.inside;
-    const r = {
-      id: `row:${n.key}`, key: n.key, path: n.group ? null : n.rel ? n.key : n.root, root: n.root, depth: n.depth, kind: n.kind, name: shown(n),
-      open: isOpen, canOpen: n.kind === "dir" && !n.group && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,
-      members: n.members, ...lightOf(n), bold: n.depth === 0, engine: engineFolded.has(n.key),
-      parent: n.depth === 0 ? null : n.parent ?? parentKey(n), x, y, w: RX - x, h: ROW_H,
-      inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: n.depth === 0 ? null : TX + (n.depth - 1) * INDENT + GUIDE_IN,
+  let rows, row, rowOf, byRow, L, laid = 0;
+  // ---- the rows at their places (TP: a node's row made once, kept by the patch: its place, width, count and light
+  // set again; the patch's DIFF {added, removed}: the maps by key and path changed where rows and paths came or went,
+  // not made again), the pillars and L.
+  const lay = (pic2, xo, diff = null) => {
+    let need = 0;
+    for (const n of order) need = Math.max(need, needOf(n));
+    const treeW = Math.min(TREE_MAX, Math.max(TREE_MIN, need));
+    const TX = PRISM_W + CABLE_ROOM, RX = TX + treeW;
+    const was = rows, stamp = ++laid;
+    rows = [];
+    if (!diff) { row = new Map(); rowOf = new Map(); byRow = new Map(); }
+    let y = PILLAR_PAD;
+    order.forEach((n, i) => {
+      if (n.depth === 0 && i > 0) y += ROOT_GAP;
+      const x = TX + n.depth * INDENT;
+      let r = n.row;
+      if (r) {
+        // (A kept row: the same object at its new place; its cut name drawn again when its width, +N or count changed.)
+        if (r.w !== RX - x || r.folded !== n.inside || r.group !== n.group) { r.w = RX - x; r.out.x = RX; r.folded = n.inside; r.group = n.group; r.cut = undefined; }
+        r.y = y; r.inp.y = y + ROW_H / 2; r.out.y = y + ROW_H / 2; r.members = n.members;
+        Object.assign(r, lightOf(n));
+        if (n.unlisted) { n.unlisted = false; row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); }
+      } else {
+        const isOpen = n.kind === "dir" ? !n.group && opened(n.key, n.depth) : undefined;
+        const folded = n.inside;
+        r = n.row = {
+          id: `row:${n.key}`, key: n.key, path: n.group ? null : n.rel ? n.key : n.root, root: n.root, depth: n.depth, kind: n.kind, name: shown(n),
+          open: isOpen, canOpen: n.kind === "dir" && !n.group && !engineFolded.has(n.key) && !keep.has(n.key), folded, group: n.group,
+          members: n.members, ...lightOf(n), bold: n.depth === 0, engine: engineFolded.has(n.key),
+          parent: n.depth === 0 ? null : n.parent ?? parentKey(n), x, y, w: RX - x, h: ROW_H,
+          inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: n.depth === 0 ? null : TX + (n.depth - 1) * INDENT + GUIDE_IN,
+        };
+        if (diff) { row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); }
+      }
+      n.laid = stamp;
+      rows.push(r);
+      if (!diff) { row.set(r.key, r); if (r.path !== null) byRow.set(r.path, r); for (const p of r.members) rowOf.set(p, r.key); }
+      y += ROW_H + ROW_GAP;
+    });
+    if (diff) {
+      // (Rows gone (their folders dropped, a root with nothing left), paths gone and new: a new path's row is its node's,
+      // or its group's.)
+      for (const r of was) {
+        const n = rowsBy.get(r.key);
+        if (n?.laid === stamp) continue;
+        row.delete(r.key);
+        if (r.path !== null && byRow.get(r.path) === r) byRow.delete(r.path);
+        if (n) n.unlisted = true;
+      }
+      for (const p of diff.removed) rowOf.delete(p);
+      for (const [e] of diff.added) { const n = nodeOf.get(e.path); rowOf.set(e.path, (n.hid ?? n).key); }
+    }
+    const top = rows.length ? rows[0].y : PILLAR_PAD, bottom = rows.length ? rows[rows.length - 1].y + ROW_H : PILLAR_PAD + ROW_H;
+    // ---- the pillars, spanning the rows (at least PILLAR_MIN tall, round the rows' middle).
+    const mid = (top + bottom) / 2, ph = Math.max(PILLAR_MIN, bottom - top + 2 * PILLAR_PAD);
+    let py = mid - ph / 2;
+    if (py < 0) { const d = -py; for (const r of rows) { r.y += d; r.inp.y += d; r.out.y += d; } py = 0; }
+    const prism = { x: 0, y: py, w: PRISM_W, h: ph, inp: { x: 0, y: py + ph / 2 } };
+    const px = RX + SPARK_ROOM, pillar = { x: px, y: py, w: PILLAR_W, h: ph, out: { x: px + PILLAR_W, y: py + ph / 2 } };
+    const H0 = Math.max(py + ph, (rows.length ? rows[rows.length - 1].y + ROW_H : 0) + PILLAR_PAD);
+    // ---- L: the tree's fields and every field the canvas and the monitor read from layout.js's L (the boxes' lists
+    // empty, no frame, band or strip; `order` the rows, for the pointer's hit tests and prune).
+    L = {
+      mode: "tree", rows, row, rowOf, prism, pillar, tree: { x: TX, w: treeW, right: RX },
+      w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rows, byPath: byRow,
+      more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic2?.seq, at: pic2?.at, root: "", missing: false, nest,
+      where, tries: xo.T, fade: xo.fade, now: xo.now, group, next, relight,
     };
-    rows.push(r);
-    row.set(r.key, r);
-    for (const p of r.members) rowOf.set(p, r.key);
-    y += ROW_H + ROW_GAP;
-  });
-  const top = rows.length ? rows[0].y : PILLAR_PAD, bottom = rows.length ? rows[rows.length - 1].y + ROW_H : PILLAR_PAD + ROW_H;
-  // ---- the pillars, spanning the rows (at least PILLAR_MIN tall, round the rows' middle).
-  const mid = (top + bottom) / 2, ph = Math.max(PILLAR_MIN, bottom - top + 2 * PILLAR_PAD);
-  let py = mid - ph / 2;
-  if (py < 0) { const d = -py; for (const r of rows) { r.y += d; r.inp.y += d; r.out.y += d; } py = 0; }
-  const prism = { x: 0, y: py, w: PRISM_W, h: ph, inp: { x: 0, y: py + ph / 2 } };
-  const px = RX + SPARK_ROOM, pillar = { x: px, y: py, w: PILLAR_W, h: ph, out: { x: px + PILLAR_W, y: py + ph / 2 } };
-  const H0 = Math.max(py + ph, (rows.length ? rows[rows.length - 1].y + ROW_H : 0) + PILLAR_PAD);
-  // ---- L: the tree's fields and every field the canvas and the monitor read from layout.js's L (the boxes' lists
-  // empty, no frame, band or strip; `order` the rows, for the pointer's hit tests and prune).
+    return L;
+  };
   const where = p => {
     if (p == null) return null;
     const k = rowOf.get(p);
@@ -314,22 +380,129 @@ export function treeLayout(pic, o = {}) {
     const [root] = splitRoot(p);
     return row.get(root) ?? null;
   };
-  const L = {
-    mode: "tree", rows, row, rowOf, prism, pillar, tree: { x: TX, w: treeW, right: RX },
-    w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rows, byPath: new Map(rows.filter(r => r.path !== null).map(r => [r.path, r])),
-    more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, root: "", missing: false, nest,
-    where, tries: T, fade: o.fade, now, group, shape,
-  };
-  // ((M1) The next picture with the same shape: the rows (the same objects, their places, names and cuts kept) take
+  // ((M1) The next picture with the same rows: the rows (the same objects, their places, names and cuts kept) take
   // their lights from it, L's per-picture fields its; a new L, its circles the flow's to fill.)
-  L.relight = (pic2, x) => {
-    ({ H, N, M, held, lit, byId } = x);
+  // (The picture's own sets: its ticks, the next second's, the most, H2's held, the search's lit, its processes.)
+  const take = x => { ({ H, N, M, held, lit, byId } = x); };
+  const relight = (pic2, x) => {
+    take(x);
     byPath = new Map();
     for (const e of x.entries) byPath.set(e.path, e);
     for (const e of pic2?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
-    states = new Map();
+    gen++;
     for (let i = 0; i < rows.length; i++) Object.assign(rows[i], lightOf(order[i]));
     return { ...L, circles: [], comets: undefined, seq: pic2?.seq, at: pic2?.at, now: x.now, tries: x.T, fade: x.fade };
   };
-  return L;
+  // ---- (TP) the next picture patched in: what decides the rows besides the entries the same (params), the whole
+  // space's folders the same, the entries kept in their order, entries come and go, an engine's count changes, a path's
+  // ticks run out or start. Its rows are inserted and removed (their folders' made or dropped, the groups' members and
+  // counts and the +Ns set again), the rows below moved by the change; every kept row the same object with the same id,
+  // equal field by field to a fresh layout's (tests/mod/tp.mjs). Laid out afresh (null) when that would cost more or
+  // the rows' rules change otherwise: a sensitive file or an alert coming or going (its folders are kept open), an
+  // entry's own kind changing (a folder, folded, a counted place), an entry under another that is no folder of its own,
+  // the entries' order changing, a group forming or coming apart, the folders of the whole space changing.
+  let idxOf = new Map(entries.map((e, i) => [e.path, i])), sigs = new Map(entries.map(e => [e.path, sigOf(e)])), spent = idxOf.size !== entries.length;
+  const upTo = (p, fn) => { for (let q = upOf(p); q && q !== "~" && q !== "$TMPDIR"; q = upOf(q)) if (fn(q)) return true; return false; };
+  const next = (pic2, x) => {
+    if (spent || x.params !== params) return null;
+    if (gray) { if (x.folders.size !== folders.size) return null; for (const f of x.folders) if (!folders.has(f)) return null; }
+    const E = x.entries, idx = new Map(), added = [], wts = [], lives = [];
+    let at = -1;
+    for (let i = 0; i < E.length; i++) {
+      const e = E[i], p = e.path;
+      idx.set(p, i);
+      if (idx.size <= i) return null;
+      const s = x.sigOf(e), was = sigs.get(p);
+      if (was === undefined) { added.push([e, s]); continue; }
+      const j = idxOf.get(p);
+      if (j < at || (was ^ s) & 15) return null;
+      at = j;
+      if (was !== s) lives.push([p, s]);
+      if (s & 10) {
+        const w = weightOf(e);
+        if (w !== weight.get(p)) wts.push([p, w]);
+      }
+    }
+    const removed = [];
+    if (E.length - added.length !== sigs.size) for (const p of sigs.keys()) if (!idx.has(p)) removed.push(p);
+    if (!added.length && !removed.length && !wts.length && !lives.length) return relight(pic2, x);
+    // (What a patch can't do: checked before anything changes.)
+    const fresh = new Map(added.map(([e, s]) => [e.path, s]));
+    const noDir = q => { const s = idx.has(q) ? sigs.get(q) ?? fresh.get(q) : undefined; return s !== undefined && !(s & 11); };
+    for (const [e, s] of added) if (s & 4 || rowsBy.has(e.path) || upTo(e.path, noDir)) return null;
+    for (const p of removed) if (sigs.get(p) & 4 || (engineFolded.has(p) && nodeOf.get(p).members.length > 1) || upTo(p, noDir)) return null;
+    spent = true;
+    take(x);
+    const regroup = new Set(), resort = new Set();
+    const ups = n => { for (let a = n.up; a; a = a.up) regroup.add(a); };
+    const byIdx = (a, p) => { const i = idx.get(p); let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (idx.get(a[m]) < i) lo = m + 1; else hi = m; } a.splice(lo, 0, p); };
+    const drop = (a, v) => { const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); };
+    // (Paths gone: out of their row's members (and their group's), their folders dropped once empty.)
+    for (const p of removed) {
+      let n = nodeOf.get(p);
+      const w = weight.get(p);
+      drop(n.members, p);
+      n.inside -= n.key === p ? (engineFolded.has(p) ? w : 0) : w;
+      if (n.key === p) n.entry = null;
+      if (n.hid) { drop(n.hid.members, p); n.hid.inside -= w; }
+      ups(n);
+      while (n.depth > 0 && !n.members.length && !below(n).length && !n.gk) {
+        const P = n.up;
+        rowsBy.delete(n.key);
+        drop(below(P), n);
+        if (P.all) drop(P.kids, n);
+        resort.add(P);
+        n = P;
+      }
+      nodeOf.delete(p); sigs.delete(p); weight.delete(p); engineFolded.delete(p);
+    }
+    // (Paths new: their folders made on their way, then into their row's members in the entries' order.)
+    made = [];
+    for (const [e, s] of added) {
+      const p = e.path;
+      if (s & 10) engineFolded.add(p);
+      weight.set(p, weightOf(e));
+      sigs.set(p, s);
+      const n = lodge(e, (a, q) => byIdx(a, q), () => s & 11 ? "dir" : "file");
+      if (n.hid) { byIdx(n.hid.members, p); n.hid.inside += weight.get(p); }
+      ups(n);
+    }
+    for (const n of made) resort.add(n.up);
+    made = null;
+    // (An engine's count changed: its +N and its group's.)
+    for (const [p, w] of wts) {
+      const n = nodeOf.get(p), d = w - weight.get(p);
+      n.inside += n.key === p ? (engineFolded.has(p) ? d : 0) : d;
+      if (n.hid) n.hid.inside += d;
+      weight.set(p, w);
+    }
+    for (const [p, s] of lives) { sigs.set(p, s); ups(nodeOf.get(p)); }
+    idxOf = idx;
+    // (The groups again where something below changed: the same patterns, else afresh; new folders join theirs.)
+    if (group) for (const P of regroup) {
+      if (P.hid || !rowsBy.has(P.key)) continue;
+      const now2 = plan(P), had = P.groups;
+      if (now2.length !== (had?.size ?? 0)) return null;
+      for (const [pat, ok] of now2) {
+        const g = had.get(pat);
+        if (!g) return null;
+        if (ok.length === g.ok.length && ok.every(k => k.hid === g)) continue;
+        for (const k of ok) if (k.hid !== g) { hide(k, g); for (const q of membersIn(k)) { byIdx(g.members, q); g.inside += weight.get(q) ?? 1; } }
+        g.ok = ok; g.group = ok.length; g.need = undefined;
+        resort.add(P);
+      }
+      if (had) { rowsIn(P); resort.add(P); }
+    }
+    for (const P of resort) if (rowsBy.has(P.key) && !P.hid) sortKids(P);
+    order = [];
+    const walk2 = n => { order.push(n); for (const k of n.kids) walk2(k); };
+    for (const r of roots()) walk2(r);
+    byPath = new Map();
+    for (const e of E) byPath.set(e.path, e);
+    for (const e of pic2?.files ?? []) if (e?.folder && !e.folded && !byPath.has(e.path)) byPath.set(e.path, e);
+    gen++;
+    spent = false;
+    return lay(pic2, x, { added, removed });
+  };
+  return lay(pic, { T, fade: o.fade, now });
 }

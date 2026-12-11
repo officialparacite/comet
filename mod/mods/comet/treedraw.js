@@ -43,12 +43,14 @@ export const kindIcon = r => r.sens ? ICONS.alert : r.gone ? ICONS.close : r.did
 // A folder's name written as the reference renders show it, with its slash (rift/, target/, rift-many-…/ ×18).
 export const slashed = r => r.kind === "dir" && !String(r.name).endsWith("/") ? `${r.name}/` : String(r.name);
 // The name a row shows (layout px wide ROOM at most), cut with "…"; null when not 3 letters fit (the pill shows it).
+// ((TP) A name that fits whole shows whatever its length: the home root's "~/", the root "/", a file "a"; only a cut
+// one under 3 letters hides. Before, "~/" was dropped as too short: its row showed its chevron and folder, no name.)
 export function rowName(r) {
   if (r.cut !== undefined) return r.cut;
   const x = ROW_PAD + CHEV_W + ICON + ICON_GAP, room = r.w - x - ROW_PAD - KIND_W - (r.folded > 0 ? BADGE_W : 0);
   const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
   r.cut = room < textW("abc", NAME_SIZE) ? null : fit(text, NAME_SIZE, room);
-  if (r.cut !== null && [...r.cut].length < LEAST) r.cut = null;
+  if (r.cut !== null && r.cut !== text && [...r.cut].length < LEAST) r.cut = null;
   return r.cut;
 }
 // Where a row's name starts in it (layout px from its left).
