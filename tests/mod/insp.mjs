@@ -123,11 +123,13 @@ const FM = (await loadMod()).files;
   assert.deepEqual(plainHovers(w.tree()), [], "every hovered part has an id");
   // The pointing part's hook: a row's brightness (kind "file"), a comet row's ("proc"); 1 when absent.
   const pid = w.ids(x => x.startsWith("insp-proc:"))[0].slice(10);
-  assert(opv(w.byId(`files-row:${git.path}`), "opacity") === undefined && opv(w.byId(`insp-proc:${pid}`), "opacity") === undefined, "no hook: full brightness");
+  // ((PT) Nothing pointed at: full brightness (the pointing part draws its level, 1, with its fade, so a change eases).)
+  const full = v => v === undefined || v === 1;
+  assert(full(opv(w.byId(`files-row:${git.path}`), "opacity")) && full(opv(w.byId(`insp-proc:${pid}`), "opacity")), "nothing pointed at: full brightness");
   m.fadeAt = (kind, ref) => (kind === "file" && ref === git.path) || (kind === "proc" && ref === pid) ? 0.22 : 1;
   S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
   await w.frame();
-  assert(near(opv(w.byId(`files-row:${git.path}`), "opacity"), 0.22, 1e-9) && opv(w.byId(`files-row:${R.find(r => r.path !== git.path).path}`), "opacity") === undefined, "fade(\"file\", path) dims that row alone");
+  assert(near(opv(w.byId(`files-row:${git.path}`), "opacity"), 0.22, 1e-9) && full(opv(w.byId(`files-row:${R.find(r => r.path !== git.path).path}`), "opacity")), "fade(\"file\", path) dims that row alone");
   assert(near(opv(w.byId(`insp-proc:${pid}`), "opacity"), 0.22, 1e-9), "fade(\"proc\", id) dims that comet row");
   m.fadeAt = null;
   // A long path cut in its middle: its start and its file's name kept.

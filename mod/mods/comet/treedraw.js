@@ -13,6 +13,7 @@ import {
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W } from "./tree.js";
+import { POINT_FADE } from "./point.js";
 
 // The rows' own icons (24-unit SVGs, tinted with the text colour).
 export const TREE_ICON = { folder: "mods/comet/icons/folder.svg", file: "mods/comet/icons/file.svg" };
@@ -74,7 +75,7 @@ const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: 
 export function treeContent(L, ui = {}) {
   const V = ui.view ?? AT_100, z = V.z, kids = [], sel = ui.sel ?? null;
   // (Far out, a row under FAR_PX tall on screen: the rows as bands, one a FAR_PX strip of the screen.)
-  if (L.rows.length && L.rows[0].h * z < FAR_PX) return farEl(L, V);
+  if (L.rows.length && L.rows[0].h * z < FAR_PX) return farEl(L, V, ui.fade);
   // (Each row's guide starts at the middle of the row above it in its folder, or at its folder's bottom.)
   const prev = new Map();
   for (const r of L.rows) {
@@ -94,16 +95,21 @@ export function treeContent(L, ui = {}) {
 // third of a pixel tall): each FAR_PX strip of the screen one band from the leftmost row in it to the tree's edge, in
 // the colour of the most telling row in it (a sensitive file's red, else a toucher's, else the cards' line).
 export const FAR_PX = 2;
-function farEl(L, V) {
-  const z = V.z, bands = new Map();
+// ((PT) FADE (the pointing part's hook): a band as bright as its brightest row, fading natively.)
+function farEl(L, V, fade = null) {
+  const z = V.z, bands = new Map(), f = typeof fade === "function" ? fade : null;
   for (const r of L.rows) {
     if (!inR(V, r.x, r.y, r.w, r.h)) continue;
     const k = Math.floor(r.y * z / FAR_PX), rank = r.sens ? 3 : r.color ? 2 : 1, c = r.sens ? RED : r.color ?? (r.gray ? DEAD_CARD_LINE : CARD_STROKE), b = bands.get(k);
-    if (!b) bands.set(k, { x0: r.x, x1: r.x + r.w, c, rank });
-    else { b.x0 = Math.min(b.x0, r.x); if (rank > b.rank) { b.c = c; b.rank = rank; } }
+    const a = f ? f("row", r.key) : 1;
+    if (!b) bands.set(k, { x0: r.x, x1: r.x + r.w, c, rank, a });
+    else { b.x0 = Math.min(b.x0, r.x); b.a = Math.max(b.a, a); if (rank > b.rank) { b.c = c; b.rank = rank; } }
   }
   const kids = [];
-  for (const [k, b] of bands) kids.push(div().absolute().left(b.x0 * z).top(k * FAR_PX).w(Math.max(1, (b.x1 - b.x0) * z)).h(FAR_PX).bg(b.c));
+  for (const [k, b] of bands) {
+    const el = div().absolute().left(b.x0 * z).top(k * FAR_PX).w(Math.max(1, (b.x1 - b.x0) * z)).h(FAR_PX).bg(b.c);
+    kids.push(f ? el.id(`tree-band:${k}`).opacity(Math.max(0, Math.min(1, b.a))).transition("opacity", POINT_FADE) : el);
+  }
   return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
 // One row, its parts inside it, at its place (gliding there on its top spring while the view isn't zooming).
@@ -111,9 +117,10 @@ function rowEl(r, above, V, picked, fade = null) {
   const z = V.z, c = rowColors(r), h = r.h * z, w = r.w * z;
   let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h).rounded(6 * U * z).bg(c.fill)
     .border(line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V)).border_color(picked ? FG : c.frame);
-  // ((M1) The pointing part's hook: the row's brightness (a div's opacity; 1 when absent).)
-  const a = typeof fade === "function" ? fade("row", r.key) : 1;
-  if (a < 1) el = el.opacity(Math.max(0, a));
+  // ((M1) The pointing part's hook: the row's brightness (a div's opacity; 1 when absent).) ((PT) Given, always drawn with
+  // it and its native fade (point.js POINT_FADE), 1 while nothing's pointed at: a change of it eases (Herdr fades only a
+  // div that had its opacity and fade in the draw before).)
+  if (typeof fade === "function") el = el.opacity(Math.max(0, Math.min(1, fade("row", r.key)))).transition("opacity", POINT_FADE);
   if (V.springs) el = el.spring("top", ROW_SPRING);
   const parts = [];
   if (above !== null && V.small) parts.push(...guideEls(r, above, V));
@@ -156,6 +163,8 @@ export function treeMetersContent(L, ui = {}) {
     let el = div().id(`meter:${r.id}~${Math.round(mw * 10)}`).absolute().left(x * z).top((r.y + r.h - ROW_METER) * z - hh / 2).h(hh)
       .w(Math.max(hh, mw * goal * z)).rounded(hh / 2).bg(color).opacity(0.85 * Math.max(0, Math.min(1, a)));
     if (V.springs) el = el.spring("width", METER_SPRING).spring("top", ROW_SPRING);
+    // ((PT) Fading with its row.)
+    if (typeof ui.fade === "function") el = el.transition("opacity", POINT_FADE);
     kids.push(el);
   }
   return div().id("tree-meters").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);

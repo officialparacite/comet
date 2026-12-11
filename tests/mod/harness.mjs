@@ -66,6 +66,8 @@ export async function loadMod() {
     filter: await import(pathToFileURL(join(out, "filter.mjs")).href),
     // ((T1) The shipped presets' Try switches, read by verify's thin trails section.)
     settings: await import(pathToFileURL(join(out, "settings.mjs")).href),
+    // ((PT) Pointing: what's linked to what the pointer rests on, the holds (pt.mjs).)
+    point: await import(pathToFileURL(join(out, "point.mjs")).href),
     // ((FI) The files Inspector: its rows, its sizes, its window.)
     files: await import(pathToFileURL(join(out, "files.mjs")).href),
     // ((M1) The tree and the flow (merge-f1.mjs: one shortDigits, the flow's slots).)
