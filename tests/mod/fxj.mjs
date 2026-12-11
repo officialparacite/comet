@@ -77,8 +77,11 @@ if (on()) {
   assert(f.due(NOW) === tr.due(NOW) && f.due(NOW) != null, "the flow's next moment is the travel's (the monitor's one timer)");
   const w0 = tr.where("a", NOW);
   assert(w0.how === "fly" && !w0.from && near(w0.a - w0.d, T.FLY_MS, 1e-6), `Auto: a comet from rest takes its first flight, FLY_MS (${w0.a - w0.d})`);
-  const mid = w0.d + (w0.a - w0.d) / 2;
-  play(f, NOW, mid);
+  const q = w0.d + (w0.a - w0.d) / 4, mid = w0.d + (w0.a - w0.d) / 2;
+  play(f, NOW, q);
+  const wq = F.cubicAt(c.exit, c.to, B.ease(0.25));
+  assert(B.ease(0.25) < 0.2 && near(h.x, wq.x) && near(h.y, wq.y), "a quarter of the way in time: eased (slow off the mark)");
+  play(f, q, mid);
   const want = F.cubicAt(c.exit, c.to, B.ease(0.5));
   assert(near(h.x, want.x) && near(h.y, want.y) && !h.landed, "mid-flight on its cable's curve from its exit, eased");
   const cab = cablesIn(tails(L, f, mid), c.color);
@@ -204,6 +207,8 @@ if (on()) {
     if (f.jumps.length) jumpAt = t;
   }
   assert(jumpAt != null, "a jump once over 50 queued");
+  const atJump = f.ripples.filter(r => r.start === jumpAt);
+  assert(atJump.length === 1 && atJump[0].key === tr.trips.get("a").at.path, `at the jump one ripple, its newest place's; the ones passed none (${atJump.length})`);
   const j = f.jumps[0], c = f.cables[0], h = f.heads.get("a");
   assert(near(j.from.x, before.x, 1e-6) && near(j.from.y, before.y, 1e-6) && j.to.x === c.to.x && j.to.y === c.to.y && h.x === c.to.x && h.y === c.to.y && h.landed && !h.fly,
     "the head put at its newest place at once, the line from where it was");
@@ -499,11 +504,19 @@ if (on()) {
   busy.running = true;
   const fl = m.L.rows.filter(r => r.kind === "file" && !r.sens).slice(0, 4);
   busy.places = fl.map((r, i) => [r.path, "read", t0 - 40 + i * 10]);
+  // (Nothing else drawing the Inspector again meanwhile (the once-a-second loop off, its last turn let go by): the flow's
+  // frames do as the mark changes.)
+  const wm = m.warm.bind(m), tk = m.ticking.bind(m);
+  m.warm = () => false; m.ticking = () => false;
   w.core.push(nx);
   await w.frame(); await w.frame(5);
+  await w.frame(1100);
+  const markNow = () => { const el = w.byId(`insp-proc:${busy.id}`); const mm = (el ? text(el) : "").match(/\u2212\d+ s/); return mm ? mm[0] : null; };
+  const m0 = markNow();
   let mark = null;
-  for (let k = 0; k < 250 && !mark; k++) { await w.frame(16); const el = w.byId(`insp-proc:${busy.id}`); const tx = el ? text(el) : ""; const mm = tx.match(/\u2212\d+ s/); if (mm) mark = mm[0]; }
-  assert(mark, "at one a second, a comet over 2 s behind: \"−N s\" on its Inspector row");
+  for (let k = 0; k < 250 && !mark; k++) { await w.frame(16); const mk = markNow(); if (mk && mk !== m0) mark = mk; }
+  assert(mark, `at one a second, a comet over 2 s behind: "−N s" on its Inspector row, kept up between pictures (${m0} -> ${mark})`);
+  m.warm = wm; m.ticking = tk;
   S.setShared("comet.travel", null); S.setShared("comet.bursts", null);
   await w.frame(); await w.frame(20);
   assert(m.travel.speed === "auto" && m.travel.bursts === "fan", "cleared: Auto and fan again");
