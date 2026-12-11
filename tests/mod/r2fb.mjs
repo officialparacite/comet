@@ -80,6 +80,12 @@ if (on()) {
   assert(box && P.pocket?.key === key, "the list drawn (list-pocket) at its place");
   near(opv(box, "top"), P.pocket.top, "under the busy row");
   near(P.pocket.top, P.at.get(key).top + m.geo.rowH, "its slot right under the row");
+  near(P.pocket.h, Math.min(E.length, 12) * m.geo.rowH + SC.POCKET_PAD * m.geo.text, "12 rows tall and its padding");
+  { const G = SC.geoOf({ w: 1400, h: 800, win: 1440 }), R = [{ key: "/", depth: 0, pinned: true }, { key: "t", depth: 1, busy: { count: 30 } }, { key: "z", depth: 1 }];
+    const P5 = SC.placeRows(R, G, { key: "t", n: 5 }), P30 = SC.placeRows(R, G, { key: "t", n: 30 });
+    near(P5.at.get("z").top, 2 * 26 + 5 * 26 + 8, "the rows below wait under a list of 5");
+    near(P30.at.get("z").top, 2 * 26 + 12 * 26 + 8, "and under a list of 30 (12 rows)");
+    near(P30.height, 3 * 26 + 12 * 26 + 8, "the list's height grows by it"); }
   assert(opv(box, "left") > hb.x && opv(box, "left") + opv(box, "w") <= m.geo.tree.x + m.geo.tree.w + 0.5, "in from the row's left edge, ending at the tree's right edge");
   const shown = E.map((e, i) => ({ e, i, b: m.list.entryBox(i), el: w.byId(e.id) })).filter(x => x.b);
   assert(shown.length === 12 && shown.every((x, k) => x.i === k), `its window: the 12 newest (${shown.map(x => x.i)})`);
@@ -173,6 +179,17 @@ if (on()) {
   assert(m.list.busyOpen !== key, "(left: closed)");
   { const hb = m.rowBox(key); await w.pointAt({ x: hb.x + 30, y: hb.y + hb.h / 2 }); }
   assert(m.list.busyOpen === key && m.list.pocketS === 0, `opened again at its newest (${m.list.pocketS})`);
+  // A click on the busy row keeps its list open when the pointer leaves; a second click closes it.
+  { const click = async p => { const ev = { button: "left", click_count: 1, modifiers: {}, local_position: { ...p }, position: { x: 100 + p.x, y: 100 + p.y } }; w.fire(c, "on_mouse_down:left", ev); w.fire(c, "on_click", { click_count: 1, modifiers: {} }); await w.frame(); };
+    const hb = m.rowBox(key);
+    await click({ x: hb.x + 30, y: hb.y + hb.h / 2 });
+    await w.leaveCanvas(); await w.frame(5);
+    assert(m.list.busyOpen === key && m.list.busyKept, "a click keeps it open, the pointer gone");
+    const hb2 = m.rowBox(key);
+    await w.pointAt({ x: hb2.x + 30, y: hb2.y + hb2.h / 2 });
+    await click({ x: hb2.x + 30, y: hb2.y + hb2.h / 2 });
+    assert(m.list.busyOpen !== key && !m.list.busyKept, "a second click closes it");
+    await w.pointAt({ x: hb2.x + 30, y: hb2.y + hb2.h / 2 }); }
   assert(SC.pocketBar({ x: 0, y: 0, w: 300, h: 320 }, 12, G, 0) === null && SC.pocketBar({ x: 0, y: 0, w: 300, h: 320 }, 13, G, 0), "no bar while every entry shows (12 or fewer)");
   // Off the list, over the tree: the wheel scrolls the tree, not the list.
   const T = m.geo.tree, off = { x: T.x + 20, y: T.y + T.h - 20 };
@@ -284,11 +301,13 @@ if (on()) {
   w.fire(c, "on_scroll_wheel", ev(at, { delta: { x: 0, y: -90 } }));
   await w.frame();
   near(m.list.scroll.s, 90, "the wheel (a trackpad's swipe alike) still scrolls it");
-  // The hint line with the pointer on nothing: the video's words first.
-  m.hovers = []; m.showHint(true); await w.frame();
+  // The hint line with the pointer on nothing: the video's words first. (A note the safety limit left on a slow machine
+  // set aside: the ways are what's checked.)
+  const ways = async () => { m.note = null; m.hovers = []; m.showHint(true); await w.frame(); };
+  await ways();
   const idle = () => text(w.byId("comet-hint"));
   assert(idle().startsWith("scroll \u2195the listhovera strip to slide its Inspector out") && !/drag/.test(idle()), `below wide: "scroll ↕ the list · hover a strip to slide its Inspector out" (${idle()})`);
-  await w.resize(2000, 900); m.hovers = []; m.showHint(true); await w.frame();
+  await w.resize(2000, 900); await ways();
   assert.equal(m.geo.tier, "wide", "(2,000 px: wide)");
   assert(idle().startsWith("scroll \u2195the list") && !idle().includes("a strip") && !/drag/.test(idle()), `wide, no strips: "scroll ↕ the list" (${idle()})`);
   noErrors(w);
