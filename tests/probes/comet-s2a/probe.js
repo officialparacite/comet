@@ -8,7 +8,7 @@
 import { View, div } from "gpui-kit";
 import { Monitor } from "./comet.js";
 import { STAGES } from "./stage.js";
-import { CASE, PART, W, H } from "./case.js";
+import { CASE, PART, W, H, COPY } from "./case.js";
 import { SCENE } from "./scene.js";
 
 const clock = () => performance.now();
@@ -31,7 +31,7 @@ export default class Probe extends View {
       const T = [], t1 = clock(), St = m.stageBegin(pic, cx);
       T.push(["begin", clock() - t1]);
       // (As takeStaged: its tree from a copy of the drawn layout's rows.)
-      if (St) St.copy = true;
+      if (St) St.copy = COPY !== false;
       if (St) {
         for (const name of STAGES) for (;;) { const t = clock(); m.stageRun(St, name, cx); T.push([St.repeat ? `${name}(half)` : name, clock() - t]); if (!St.repeat) break; St.repeat = false; }
         const t = clock();

@@ -5,7 +5,8 @@
 # a whole beside (the unstaged order, one turn). Pictures as comet-r2fd's: the replay's last COMET_PROBE_LAST (6) a quarter
 # second apart (COMET_PROBE_REPLAY a file of its JSON lines, else made with core/target/release), or the fixture.
 #   tests/probes/comet-s2a/run.sh [runs] [WxH]     (default 2 runs, 1440x900; COMET_PROBE_CASES "replay fixture";
-#   COMET_PROBE_PART stages | take; COMET_PROBE_LAST N; COMET_PROBE_COUNT K: the first K of them)
+#   COMET_PROBE_PART stages | take; COMET_PROBE_LAST N; COMET_PROBE_COUNT K: the first K of them; COMET_PROBE_COPY=0: the
+#   tree from the drawn rows themselves, as take() in one turn, not from their copy)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
@@ -39,7 +40,7 @@ for c in ${COMET_PROBE_CASES:-replay}; do
     const texts = list ? list.map(p => JSON.stringify(p)) : null;
     writeFileSync(out + "/scene.js", `export const SCENE = ${JSON.stringify(texts)};\n`);
   ' "$c" "$work" "$repo/tests/fixtures/answers/mac-scene.json" "$replay" "${COMET_PROBE_LAST:-6}" "${COMET_PROBE_COUNT:-0}"
-  printf 'export const CASE = "%s", PART = "%s", W = %s, H = %s;\n' "$c" "${COMET_PROBE_PART:-stages}" "${size%x*}" "${size#*x}" > "$work/case.js"
+  printf 'export const CASE = "%s", PART = "%s", W = %s, H = %s, COPY = %s;\n' "$c" "${COMET_PROBE_PART:-stages}" "${size%x*}" "${size#*x}" "$([ "${COMET_PROBE_COPY:-1}" = 0 ] && echo false || echo true)" > "$work/case.js"
   for ((i = 1; i <= runs; i++)); do
     out=$(herdr-app check "$work" 2>&1 || true)
     line=$(printf '%s\n' "$out" | grep -o 'PROBE {.*}' | head -1 || true)
