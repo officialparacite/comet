@@ -66,3 +66,46 @@ if (on()) {
   pass("(item 1) the engine stopped with the pointer on a row: the row's words go with the map and the hint line says start it with comet-core serve; the list lets the row go, so back, the row says its words again; a row still in the tree keeps its hover through a picture");
 }
 
+// ---- 2. History off: an ended process leaves the process Inspector as its hue is freed (KEEP_MS after it ended), so a
+// ---- colour never names two processes at once and none turns gray while listed (main.js endedGo). -------------------
+if (on()) {
+  const w = await tw({ pics: [FAM], claim: false }), m = w.monitor(), by = n => FAM.procs.find(p => p.name === n);
+  const cat = by("cat"), git = by("git");
+  await w.frame();
+  assert.equal(m.histOn(), false, "(History off: the harness's default)");
+  assert(m.hues.of.has(cat.id) && procIds(w).includes(cat.id) && procIds(w).includes(git.id), "cat (ended 3.9 s ago) and git (1.9 s) listed, their hues kept");
+  const hueOf = id => m.D.procs.find(p => p.id === id)?.color ?? null, catHue = hueOf(cat.id);
+  await w.frame(2100);
+  assert(!m.hues.of.has(cat.id) && m.hues.of.has(git.id), "cat's hue freed 5 s after it ended, git's kept");
+  assert(!procIds(w).includes(cat.id), `cat left the Inspector as its hue was freed (${procIds(w).map(x => x.split("/").at(-1))})`);
+  assert(procIds(w).includes(git.id) && hueOf(git.id) !== null, "git still listed in its hue");
+  // A new process takes the hue cat had: it alone shows it.
+  const P = copy(FAM), bash = P.procs.find(p => p.name === "bash" && p.parent?.endsWith("/kiro")), fd = `${bash.id}/fd`;
+  P.seq += 1; P.at += 2100;
+  P.procs.push({ ...copy(cat), id: fd, name: "fd", running: true, ended: null, started: P.at - 500, at: "src/a.rs", argv: ["fd", "x"] });
+  const a = P.files.find(f => f.path === "src/a.rs"); a.who = [...(a.who ?? []), [fd, "read", 1, P.at - 300]]; a.last = P.at - 300;
+  w.core.push(P);
+  await w.frame();
+  assert(procIds(w).includes(fd) && !procIds(w).includes(cat.id), "fd listed, cat not");
+  assert.equal(hueOf(fd), catHue, "fd took the hue cat had");
+  const hued = m.D.procs.filter(p => p.color && /^#/.test(p.color) && !p.dim).map(p => p.color);
+  assert.equal(new Set(hued).size, hued.length, `one colour, one process (${hued})`);
+  await w.frame(2100);
+  assert(!procIds(w).includes(git.id), "then git leaves as its hue is freed");
+  noErrors(w);
+  // A running child of an ended parent stays, indented under the ones kept it came from.
+  const Q = copy(FAM), cg = Q.procs.find(p => p.name === "cargo"), rc = Q.procs.find(p => p.name === "rustc");
+  cg.running = false; cg.ended = Q.at - 6000;
+  const w2 = await tw({ pics: [Q], claim: false }), m2 = w2.monitor();
+  await w2.frame();
+  const depth = id => m2.D.procs.find(p => p.id === id)?.depth;
+  assert(!procIds(w2).includes(cg.id) && procIds(w2).includes(rc.id), "cargo ended 6 s ago: gone; its running rustc listed");
+  assert.equal(depth(rc.id), depth(Q.procs.find(p => p.name === "kiro").id) + 1, "rustc indented under kiro now");
+  noErrors(w2);
+  // History on: as before (the ended ones below the line, H2's).
+  const w3 = await tw({ pics: [FAM], claim: false, history: "5 min" }), m3 = w3.monitor();
+  await w3.frame();
+  assert(m3.histOn() && !procIds(w3).includes(cat.id) && m3.D.hist.some(h => h.id === cat.id), "History on: cat below the line");
+  noErrors(w3);
+  pass("(item 2) History off: an ended process leaves the process Inspector as its hue is freed 5 s after it ended (cat, then git), so the new process taking that hue alone shows it and none turns gray while listed; a running child of an ended parent stays, indented under the ones kept; History on unchanged");
+}

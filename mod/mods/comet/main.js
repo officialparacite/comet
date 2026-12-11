@@ -68,6 +68,7 @@ import { see as lookSee, HEADER_BG } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 // (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
 import { SEE_TINT, tintOf, setTint } from "./look.js";
+import { KEEP_MS } from "./look.js";
 // (C2, round 2) The kind chips coloured, the Row life stepper, the round 2 settings; several spaces in one view.
 import { alpha } from "./look.js";
 // ((M5) The stepper reads comet.rowlife by its own steps (chips.js: a value off its steps shows as 10 s); the tree and the
@@ -3250,13 +3251,30 @@ export class Monitor {
     this.lookFit = fitN;
     return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * U, see: this.see.panels }, this.act);
   }
+  // ((R2F-e) History off, tree mode: an ended process stays in the process Inspector only while it keeps its hue (hues.js
+  // frees it KEEP_MS after it ended), so a colour never names two processes at once and none turns gray while listed;
+  // one with no hue (an outsider) the same KEEP_MS. Each row left indented under the ones kept it came from.)
+  endedGo(rows) {
+    if (this.L?.mode !== "tree" || this.histOn() || !Array.isArray(rows)) return rows;
+    const now = this.now(), by = new Map((this.pic?.procs ?? []).map(p => [p?.id, p])), H = this.hues;
+    const keep = p => { if (p.running) return true; const pr = by.get(p.id);
+      return Boolean(pr) && Number.isFinite(pr.ended) && now - pr.ended < KEEP_MS && (H.of.has(p.id) || !H.last.has(p.id)); };
+    const stack = [], out = [];
+    for (const p of rows) {
+      while (stack.length && stack[stack.length - 1].d >= p.depth) stack.pop();
+      const up = stack.reduce((n, s) => n + (s.on ? 1 : 0), 0), on = keep(p);
+      stack.push({ d: p.depth, on });
+      if (on) out.push(p.depth === up ? p : { ...p, depth: up });
+    }
+    return out;
+  }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
   describe() {
     const pic = this.pic, now = this.now();
     if (!pic) return null;
     const it = this.find(this.sel);
     // ((H2) With History on: running ones above the line, history below it: histDescribe.)
-    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.procsHeld(D.procs); this.histDescribe(D); D.list = this.listWin(D); return D; }
+    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.endedGo(this.procsHeld(D.procs)); this.histDescribe(D); D.list = this.listWin(D); return D; }
     if (String(it.id).startsWith("row:")) return inspectBox(this.rowAsBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }
