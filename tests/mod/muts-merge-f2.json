@@ -20,14 +20,14 @@
  [
   "MF2-4 the tree not given Nodes see-through",
   "main.js",
-  "was: this.rowsWas ??= new Map(), see: this.see.nodes });",
-  "was: this.rowsWas ??= new Map() });"
+  "was: this.rowsWas ??= new Map(), see: this.see.nodes, life:",
+  "was: this.rowsWas ??= new Map(), life:"
  ],
  [
   "MF2-5 a tree row's fill not see-through",
   "treedraw.js",
-  "rounded(6 * U * z).bg(see(c.fill, V.see))\n",
-  "rounded(6 * U * z).bg(c.fill)\n"
+  "rounded(6 * U * z).bg(see(c.fill, V.see)).border(",
+  "rounded(6 * U * z).bg(c.fill).border("
  ],
  [
   "MF2-6 the tree's view without the see-through",

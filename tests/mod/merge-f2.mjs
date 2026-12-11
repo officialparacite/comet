@@ -122,7 +122,8 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
 {
   const rowBg = (w, id) => opOf(w.byId(id), "bg");
   const w0 = await treeWorld({ shared: { "comet.see.nodes": 0 } }), m0 = w0.monitor();
-  const rid = m0.L.rows.find(r => r.kind === "file" && r.by && w0.byId(r.id))?.id;
+  // ((M3) LF moved a row's frame and fill into its life div, `life:<key>`, inside the row's own div.)
+  const rk = m0.L.rows.find(r => r.kind === "file" && r.by && w0.byId(r.id))?.key, rid = rk == null ? null : `life:${rk}`;
   assert(rid, "(a touched file row drawn)");
   const plain = rowBg(w0, rid);
   const w1 = await treeWorld({ shared: { "comet.see.nodes": 0.4, "comet.see.panels": 0.3 } });

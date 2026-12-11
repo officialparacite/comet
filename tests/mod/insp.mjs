@@ -260,7 +260,8 @@ const FM = (await loadMod()).files;
   const L1 = m.F.list, built1 = rowIds(w);
   assert(L1.top > L0.top && built1[0] !== built[0] && built1.length < 60, `the wheel scrolls (${L0.top} to ${L1.top}), other rows built`);
   // Each row at its fixed step below the one before.
-  const tops = built1.map(p => opv(w.byId(`files-row:${p}`), "top"));
+  // ((LF) The rows sit in the list's items, which the scroll moves; each row at its own step there, on its top spring.)
+  const tops = built1.map(p => opv(w.byId(`files-row:${p}`), "top") + opv(w.byId("files-items"), "top"));
   for (let i = 1; i < tops.length; i++) assert(near(tops[i] - tops[i - 1], step, 1e-9), "rows a fixed step apart");
   assert(built1[0] === R[L1.from].path && near(tops[0], L1.from * step - L1.top, 1e-9), `each row where the scroll puts it (row ${L1.from} at ${tops[0]})`);
   // A row's click: its file's row in the tree picked.

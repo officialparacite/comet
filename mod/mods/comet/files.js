@@ -9,12 +9,14 @@
 // colours and counts. Pure here: main.js places it and draws it (drawFiles), with ACT's handlers.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { U, FG, MUTED, DIM, RED, CYAN, FRAME_BG, FRAME_STROKE, RAISED, ICON, alpha, see, num, textW } from "./look.js";
+import { U, FG, MUTED, DIM, RED, CYAN, FRAME_BG, FRAME_STROKE, RAISED, ICON, DEAD_NAME, alpha, see, num, textW } from "./look.js";
 import { frameGrips } from "./panel.js";
 import { shown } from "./words.js";
 import { lastBy } from "./hues.js";
 import { KIND_ICON, PIN_S, PIN_IN, INSP_K } from "./draw.js";
 import { shortDigits } from "./tree.js";
+import { ROW_SPRING } from "./treedraw.js";
+import { lifeOf, lifeEl } from "./life.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -65,6 +67,9 @@ export function filesRows(L, pic, o = {}) {
     seen.add(p);
     const e = byPath.get(p);
     if (!e) continue;
+    // ((LF) Dead boxes gray lays the whole space out: a file never touched is no row here (the touched ones stay, gray
+    // once their tree row is).)
+    if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;
     const sens = Boolean(e.sensitive), name = shown(p);
     out.push({ path: p, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e),
       color: sens ? RED : lastBy(e, byId) ?? DIM });
@@ -100,17 +105,21 @@ const KIND_S = 12 * U * INSP_K;
 // How wide a row's kinds are (each icon, its count, the gaps; the alert triangle).
 const kindsW = r => r.kinds.reduce((a, x) => a + KIND_S + 3 * U + textW(num(x.n), FILES_KIND) + 7 * U, 0) + (r.sens ? KIND_S + 7 * U : 0);
 // A row: the path (middle-cut), its kinds with counts in its colour, the alert triangle on a sensitive file. FADE: its
-// brightness (the pointing part's hook; 1 when absent).
-function fileRow(r, act, inner, fade) {
+// brightness (the pointing part's hook; 1 when absent). ((LF) LIFE: its tree row's life (life.js lifeOf's U for this
+// layer; ROW: that row, ROW_OF(key)): its parts in a life div of their own (`life:<path>`), dimming and dying with the
+// tree row (the same loops), gray once the tree row is.)
+function fileRow(r, act, inner, fade, life = null, row = null) {
   const id = `files-row:${r.path}`, it = { id, kind: "files-row", path: r.path, key: r.key, sens: r.sens };
-  const nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(r));
-  let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().items_center().gap(7 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
-    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.filesPick(r.path, cx, e))
-    .child(div().id(`files-name:${r.path}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).font_weight(r.sens ? 600 : 400).text_color(r.color)
-      .child(midFit(r.name, FILES_NAME, nameW)));
-  for (const x of r.kinds) el = el.child(h_flex().id(`files-kind:${r.path}:${x.k}`).flex_none().items_center().gap(3 * U)
-    .child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(r.color)).child(div().text_size(FILES_KIND).text_color(r.color).child(num(x.n))));
-  if (r.sens) el = el.child(svg(ICON.alert).id(`files-alert:${r.path}`).flex_none().size(KIND_S).text_color(RED));
+  const nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(r)), color = row?.gray && !r.sens ? DEAD_NAME : r.color;
+  let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().rounded(6 * U).hover(st => st.bg(RAISED))
+    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.filesPick(r.path, cx, e));
+  const parts = [div().id(`files-name:${r.path}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).font_weight(r.sens ? 600 : 400).text_color(color)
+    .child(midFit(r.name, FILES_NAME, nameW))];
+  for (const x of r.kinds) parts.push(h_flex().id(`files-kind:${r.path}:${x.k}`).flex_none().items_center().gap(3 * U)
+    .child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(color)).child(div().text_size(FILES_KIND).text_color(color).child(num(x.n))));
+  if (r.sens) parts.push(svg(ICON.alert).id(`files-alert:${r.path}`).flex_none().size(KIND_S).text_color(RED));
+  const lv = row ? lifeOf(row, life, r.path) : { level: 1, ms: 0, dying: null };
+  el = el.child(lifeEl(r.path, lv, null, null, b => b.flex().flex_row().items_center().gap(7 * U).px(6 * U).children(parts)));
   const a = typeof fade === "function" ? fade("file", r.path) : 1;
   return Number.isFinite(a) && a < 1 ? el.opacity(Math.max(0, a)) : el;
 }
@@ -123,17 +132,21 @@ const filesPin = (on, act, s) => h_flex().id("files-pin").absolute().right(PIN_I
 
 /** The files Inspector for F {rows, list} (filesRows, filesWindow), W wide; O.pin: Stay on top on; O.dragging: a drag of
  * its frame going on (the window's moves followed); O.see: Panels see-through; O.fade: the pointing part's hook; O.grips:
- * the handlers its frame's grips call (main.js: its own drag). */
+ * the handlers its frame's grips call (main.js: its own drag); (LF) O.life: the rows' life (life.js lifeOf's U for this
+ * layer), O.row(key): a row's tree row. */
 export function filesInspector(F, act, w, o = {}) {
   const inner = w - 2 * FILES_PX, rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0), kids = [];
   kids.push(h_flex().id("files-head").h(FILES_HEAD).flex_none().items_center().gap(8 * U).pr(PIN_S + 4 * U)
     .on_hover((on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx))
     .child(svg(ICON.file).flex_none().size(16 * U).text_color(MUTED))
     .child(div().flex_none().text_size(FILES_TITLE).font_weight(700).text_color(rows.length ? FG : DIM).child(num(rows.length))));
-  const items = [];
-  for (let i = W.from; i < W.to; i++) items.push(fileRow(rows[i], act, inner, o.fade).absolute().left(0).top(i * FILES_STEP - W.top));
+  // ((LF) Each row at its place in the list, gliding there on its top spring when rows come or go above it (the rows
+  // below a row that went close up, no jump); the scroll moves the list's items at once.)
+  const items = [], rowOf = typeof o.row === "function" ? o.row : () => null;
+  for (let i = W.from; i < W.to; i++) items.push(fileRow(rows[i], act, inner, o.fade, o.life ?? null, rowOf(rows[i].key)).absolute().left(0).top(i * FILES_STEP).spring("top", ROW_SPRING));
   if (rows.length) kids.push(div().id("files-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
-    .on_hover((on, cx) => act.hover({ id: "files-list", kind: "files-list", n: rows.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.filesWheel(e, cx)).children(items));
+    .on_hover((on, cx) => act.hover({ id: "files-list", kind: "files-list", n: rows.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.filesWheel(e, cx))
+    .child(div().id("files-items").absolute().left(0).top(-W.top).w_full().h(Math.max(W.h, rows.length * FILES_STEP)).children(items)));
   let el = v_flex().id("comet-files-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(see(FRAME_BG, o.see)).border(FILES_BORDER).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(v_flex().id("files-scroll").size_full().px(FILES_PX).py(FILES_PY).gap(FILES_GAP).overflow_hidden().children(kids));

@@ -13,6 +13,7 @@ import {
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W } from "./tree.js";
+import { lifeOf, lifeEl } from "./life.js";
 
 // The rows' own icons (24-unit SVGs, tinted with the text colour).
 export const TREE_ICON = { folder: "mods/comet/icons/folder.svg", file: "mods/comet/icons/file.svg" };
@@ -72,10 +73,11 @@ function guideEls(r, prevMid, V) {
 const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null }; };
 /** The tree's rows (the canvas's world in tree mode) at view UI.view (default AT_100: everything). UI: {sel: the
  * picked part's id, fade: the pointing part's hook (kind "row", the row's key) or null, waits: key -> whether its pulse
- * hasn't arrived, was: the rows' last drawn lights}. */
+ * hasn't arrived, was: the rows' last drawn lights, life: (LF) the rows' life for this render (life.js lifeOf's U; each
+ * row's brightness from its ticks without it)}. */
 export function treeContent(L, ui = {}) {
   // ((M2) Nodes see-through, ui.see, carried by the view to the rows' fills (as draw.js mapContent), Tint washing them.)
-  const V0 = ui.view ?? AT_100, V = ui.see > 0 ? { ...V0, see: ui.see } : V0, z = V.z, kids = [], sel = ui.sel ?? null;
+  const V0 = ui.view ?? AT_100, V = ui.see > 0 ? { ...V0, see: ui.see } : V0, z = V.z, kids = [], sel = ui.sel ?? null, lu = ui.life ? { ...ui.life, waits: ui.waits } : null;
   // (Far out, a row under FAR_PX tall on screen: the rows as bands, one a FAR_PX strip of the screen.)
   if (L.rows.length && L.rows[0].h * z < FAR_PX) return farEl(L, V);
   // (Each row's guide starts at the middle of the row above it in its folder, or at its folder's bottom.)
@@ -89,7 +91,7 @@ export function treeContent(L, ui = {}) {
     if (!inR(V, r.x - 40 * U, top, r.w + 40 * U, r.y + r.h - top)) continue;
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
-    kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade));
+    kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade, lifeOf(r, lu)));
   }
   return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
@@ -109,17 +111,18 @@ function farEl(L, V) {
   for (const [k, b] of bands) kids.push(div().absolute().left(b.x0 * z).top(k * FAR_PX).w(Math.max(1, (b.x1 - b.x0) * z)).h(FAR_PX).bg(b.c));
   return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }
-// One row, its parts inside it, at its place (gliding there on its top spring while the view isn't zooming).
-function rowEl(r, above, V, picked, fade = null) {
+// One row, its parts inside it, at its place (gliding there on its top spring while the view isn't zooming). (LF) The
+// row's own div is its place (and the pointing part's level); its guides hang from it; its frame, fill and parts are in
+// its life div (life.js lifeEl: `life:<key>`, its brightness by its ticks, the dying bulb's loops), so the two levels
+// multiply. LIFE: lifeOf's {level, ms, dying}.
+function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying: null }) {
   const z = V.z, c = rowColors(r), h = r.h * z, w = r.w * z;
-  let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h).rounded(6 * U * z).bg(see(c.fill, V.see))
-    .border(line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V)).border_color(picked ? FG : c.frame);
+  let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h);
   // ((M1) The pointing part's hook: the row's brightness (a div's opacity; 1 when absent).)
   const a = typeof fade === "function" ? fade("row", r.key) : 1;
   if (a < 1) el = el.opacity(Math.max(0, a));
   if (V.springs) el = el.spring("top", ROW_SPRING);
-  const parts = [];
-  if (above !== null && V.small) parts.push(...guideEls(r, above, V));
+  const guides = above !== null && V.small ? guideEls(r, above, V) : [], parts = [];
   if (V.names) {
     const s = ICON * z, mid = h / 2;
     if (r.kind === "dir" && r.canOpen !== false && !r.group && !r.engine)
@@ -141,13 +144,15 @@ function rowEl(r, above, V, picked, fade = null) {
         .text_size(11 * U * z).text_color(r.gray ? DEAD_NAME : MUTED).child(label));
     }
   }
-  return parts.length ? el.children(parts) : el;
+  const look = box => { const b = box.rounded(6 * U * z).bg(see(c.fill, V.see)).border(line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V)).border_color(picked ? FG : c.frame); return parts.length ? b.children(parts) : b; };
+  return el.children([...guides, lifeEl(r.key, life, w, h, look)]);
 }
 
 /** The rows' meters (their own content over the rows: main.js MetersPart) at view UI.view: each touched row's along
- * its bottom, by its goal (the ticks it will have a second on), gliding natively; it rides its row's top spring. */
+ * its bottom, by its goal (the ticks it will have a second on), gliding natively; it rides its row's top spring. (LF) Its
+ * colour in a life div of its own (UI.life: lifeOf's U for this layer), dimming and dying with its row. */
 export function treeMetersContent(L, ui = {}) {
-  const V = ui.view ?? AT_100, z = V.z, kids = [];
+  const V = ui.view ?? AT_100, z = V.z, kids = [], lu = ui.life ? { ...ui.life, waits: ui.waits } : null;
   if (V.meters) for (const r of L.rows) {
     if (!(r.meter > 0) || r.gray || !inR(V, r.x, r.y, r.w, r.h)) continue;
     // ((M1) Fed when its pulse arrives: while it waits, as it was last drawn (UI.was: id -> {goal, color}), none before.)
@@ -157,9 +162,9 @@ export function treeMetersContent(L, ui = {}) {
     const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, x = r.x + ROW_PAD, mw = r.w - 2 * ROW_PAD, hh = Math.max(METER_LEAST, METER_H * 0.7 * z);
     const a = typeof ui.fade === "function" ? ui.fade("row", r.key) : 1;
     let el = div().id(`meter:${r.id}~${Math.round(mw * 10)}`).absolute().left(x * z).top((r.y + r.h - ROW_METER) * z - hh / 2).h(hh)
-      .w(Math.max(hh, mw * goal * z)).rounded(hh / 2).bg(color).opacity(0.85 * Math.max(0, Math.min(1, a)));
+      .w(Math.max(hh, mw * goal * z)).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
     if (V.springs) el = el.spring("width", METER_SPRING).spring("top", ROW_SPRING);
-    kids.push(el);
+    kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));
   }
   return div().id("tree-meters").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
 }

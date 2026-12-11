@@ -38,6 +38,9 @@ import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, mapOf, MAP, MAP_CHOICES, groupOf } from "./tree.js";
 import { treeContent, treeMetersContent } from "./treedraw.js";
+import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST } from "./life.js";
+import { REST_MS } from "./comets.js";
+import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
@@ -868,6 +871,7 @@ export class Monitor {
   // running process's clock in the Inspector or on the hint line ticks alone.
   warm() {
     const now = this.now(), pic = this.pic;
+    if (this.L?.mode === "tree") return this.lifeWarm(now, pic);
     return [...pic.files, ...pic.outside].some(f => f.last && now - f.last < FADE_MS + 1000)
       || pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)
       // (H1) while a box still loses ticks; (H2) while one held at 0 ticks isn't pointed at any more.
@@ -1256,6 +1260,8 @@ export class Monitor {
     // (A2a) The strip's box under the pointer gets its name pill: the strip drawn again when that box changes.
     const hot = top?.it?.kind === "else" && this.L?.strip?.items.some(b => b.id === top.it.id) ? top.it.id : null;
     if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }
+    // ((LF) The pointer holding the tree or the files Inspector, or letting go: their rows drawn again.)
+    this.lifeHover(cx);
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
   // (F3, the owner: "when I hover on the list from the inspector. It should focus on the file/folder and prioritize that
@@ -1503,12 +1509,12 @@ export class Monitor {
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
   // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
   drawWorld(_cx) {
-    if (this.L?.mode === "tree") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes });
+    if (this.L?.mode === "tree") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes, life: this.lifeUi("rows", _cx) });
     return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view(), see: this.see.nodes }) : div();
   }
   drawLight(cx) { this.canvas.drawn(cx); return this.canvas.lightEl(); }
   // (N1) The meters, at the world's view and region (drawn again with it).
-  drawMeters(_cx) { if (this.L?.mode === "tree") return treeMetersContent(this.L, { view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.metersWas ??= new Map() }); return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
+  drawMeters(_cx) { if (this.L?.mode === "tree") return treeMetersContent(this.L, { view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.metersWas ??= new Map(), life: this.lifeUi("meters", _cx) }); return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
   drawCircles(_cx) {
     // ((FT, FF) In tree mode the heads are the flow's, with its ports: nothing from the boxes.)
     if (this.L?.mode === "tree") return this.flowCirclesNow(_cx);
@@ -1534,6 +1540,85 @@ export class Monitor {
     for (const r of F.ripples) { const t = F.arrives(r.key); if (t != null && now < t) wait.set(r.key, t); }
     this.rowsWait = wait.size ? wait : null;
     return wait.size ? key => wait.has(key) : null;
+  }
+  // ((LF) The rows' life in tree mode (life.js): what one layer's render of it needs (LAYER "rows", "meters" or "files":
+  // each keeps the targets it drew last, so a fall glides, a rise is at once and a dying row's div new there starts its
+  // way down a render later). The rows' layer (CX given) plans the one timer from it: lifeNext.)
+  lifeUi(layer, cx = null) {
+    const L = this.L;
+    if (L?.mode !== "tree") return null;
+    const T = this.filters.ticks(), H = this.filters.health;
+    // (Each row's end, once per layout: its paths' ends by the Health's clock, comet.ticks' speed.)
+    if (this.lifeFnL !== L || this.lifeTick !== T.tick_s || this.lifeH !== H) {
+      this.lifeFnL = L; this.lifeTick = T.tick_s; this.lifeH = H;
+      // (A drawn comet keeps the box it's on whatever its ticks (view.js visibleSet's ON), an unseen alert's box keeps its
+      // ticks (Health.level's held clock): such a path never ends here, nor do the folders holding it.)
+      const tick = T.tick_s, V = this.filters.last, on = new Set(unseenAlerts(this.pic ?? {}).map(a => a?.path).filter(Boolean));
+      if (V?.procs instanceof Set) for (const pr of this.pic?.procs ?? []) if ((V.procs.has(pr.id) || V.dim?.has?.(pr.id)) && typeof pr.at === "string") on.add(pr.at);
+      this.lifeFn = H && typeof H.endsAt === "function" ? p => (on.has(p) ? Infinity : H.endsAt(p, tick)) : null;
+    }
+    const was = (this.lifeWas ??= {})[layer] ?? new Map(), put = new Map();
+    this.lifeWas[layer] = put;
+    const held = this.lifeHolds();
+    let soon = false;
+    const u = { now: this.now(), ends: this.lifeFn ? endsOf(L, this.lifeFn) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)),
+      holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity,
+      later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } } };
+    if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
+    if (layer === "files") this.lifeFilesHeld = held.files;
+    return u;
+  }
+  // ((LF, the lead's 10-minute CPU run on the PC, Dec 11: after the last picture nothing changed on screen from +9 s to
+  // +32 s while the boxes' 30 s fade by age kept the warm loop laying out and drawing each second) In tree mode a row's
+  // brightness is its ticks' (life.js), not its age's: the map is laid out again each second only while something on it
+  // can change: a drawn row still living on its ticks (dimming, its meter gliding; dying), a cable within its process's
+  // rest (REST_MS: it goes at a layout), an ended process within its KEEP, a box held at 0 ticks let go (H2).)
+  lifeWarm(now, pic) {
+    if (pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)) return true;
+    if ([...pic.files, ...pic.outside].some(f => f.last && now - f.last < REST_MS + 1000)) return true;
+    if (this.filters.last?.decaying && (this.L?.rows ?? []).some(r => lives(r) && r.ticks > 0)) return true;
+    return this.filters.letGo(this.pointed());
+  }
+  // ((LF) Whether the pointer holds the tree's rows (on a row) and the files Inspector's (on its list): no flicker there
+  // meanwhile, the rows stay, dimmed (contract: the dying flicker, "none while held"; the holds themselves are the
+  // pointing part's).)
+  lifeHolds() {
+    let tree = false, files = false;
+    for (const h of this.hovers) { const el = String(h.el ?? ""); if (el.startsWith("row:")) tree = true; else if (el.startsWith("files-")) files = true; }
+    return { tree, files };
+  }
+  // ((LF) A hold begun or ended: the rows drawn again (their loops off or on), the files Inspector's too.)
+  lifeHover(cx) {
+    if (this.L?.mode !== "tree" || this.lifeHeldDrawn === undefined) return;
+    const held = this.lifeHolds();
+    if (held.tree !== this.lifeHeldDrawn) this.canvas.redraw({ world: true }, cx);
+    if (this.filesPart && (held.tree || held.files) !== (this.lifeFilesHeld || this.lifeHeldDrawn)) this.filesRedraw();
+  }
+  // ((LF) The one life timer: at the next row's dying window (its rows, meters and files rows drawn again: the bulb starts)
+  // or its end (laid out again: it goes, or turns gray, the rows below closing up on their springs), and LATER_MS after a
+  // render that drew a dying row's div for the first time; none when nothing dies, off screen or outside tree mode. A
+  // timer due sooner than one already waiting replaces it (the older does nothing when it fires).)
+  lifeNext(cx, u = this.lifeU) {
+    if (!cx?.timer || this.closed || !this.pic || this.L?.mode !== "tree" || this.offScreen() || !u) return;
+    const ev = nextLife(this.L, u);
+    // (A death's layout a little after the end, so the row's last tick has gone by then.)
+    if (ev) this.lifeTimer(cx, ev.at - u.now + (ev.death ? LIFE_PAST : 0), ev.death);
+  }
+  lifeTimer(cx, ms, death) {
+    if (!cx?.timer || this.closed) return;
+    const wait = Math.max(16, Math.round(ms)), due = Date.now() + wait;
+    if (this.lifeDue != null && this.lifeDue <= due + 8 && this.lifeDue >= Date.now()) return;
+    const gen = this.lifeGen = (this.lifeGen ?? 0) + 1;
+    this.lifeDue = due;
+    cx.timer.after(wait, cx => {
+      if (gen !== this.lifeGen) return;
+      this.lifeDue = null;
+      if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offScreen()) return;
+      // (LAG: not during a drag, a wheel or a pinch of the map: a little later.)
+      if (this.canvas.busy()) { this.lifeTimer(cx, 250, death); return; }
+      if (death) { this.lifeAfter = this.now(); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+      else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }
+    });
   }
   flowTake(now, vis) {
     const L = this.L;
@@ -2244,7 +2329,7 @@ export class Monitor {
   drawFiles(_cx) {
     if (!this.treeOn()) return div().id("comet-files-none").size(0);
     if (!this.F) this.F = this.filesDescribe();
-    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips });
+    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null });
   }
   // The files Inspector's words on the hint line.
   filesHint(it) {

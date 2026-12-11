@@ -71,7 +71,7 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
   await w.frame();
   assert(m.sel === `row:${key}` && m.find(m.sel)?.key === key, "kept after a layout (find knows the row's id, prune keeps it)");
-  assert.equal(opv(w.byId(`row:${key}`), "border_color"), LK.FG, "the tree row drawn picked");
+  assert.equal(opv(w.byId(`life:${key}`), "border_color"), LK.FG, "the tree row drawn picked (its frame: (LF) in its life div)");
   assert.equal(mod.files.shortDigits, mod.tree.shortDigits, "one shortDigits: files.js takes tree.js's");
   noErrors(w);
   pass("a files Inspector row's click picks its tree row, kept through a layout; one shortDigits (tree.js's)");
@@ -123,7 +123,7 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   const w = await treeWorld(), m = w.monitor(), F = m.flow;
   const rip = F.ripples.map(r => ({ r, row: m.L.row.get(r.key) })).find(x => x.row && x.row.color && !x.row.sens && F.arrives(x.r.key) > F.now && w.byId(x.row.id));
   assert(rip, "a ripple on its way to a lit row");
-  const frameOf = () => opv(w.byId(rip.row.id), "border_color"), lit = LK.mix(LK.CARD_STROKE, rip.row.color, 0.75);
+  const frameOf = () => opv(w.byId(`life:${rip.row.key}`), "border_color"), lit = LK.mix(LK.CARD_STROKE, rip.row.color, 0.75);
   assert.notEqual(frameOf(), lit, "before its pulse arrives: drawn as before the touch (unlit here)");
   const at = F.arrives(rip.r.key);
   for (let k = 0; k < 200 && F.now < at; k++) await w.frame(16);

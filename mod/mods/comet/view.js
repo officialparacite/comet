@@ -143,6 +143,12 @@ export class Health {
     if (held) { if (now > st.at) st.at = now; return st.h; }
     return ticksLeft(st.h, st.at, now, tick);
   }
+  // ((LF) When PATH's ticks run out (ms, the pictures' clock), one taken every TICK s: Infinity while stopped (TICK null)
+  // or for a path it doesn't know. Reads only.)
+  endsAt(path, tick) {
+    const st = this.boxes.get(path);
+    return !st || !(tick > 0) ? Infinity : st.at + st.h * tick * 1000;
+  }
   // (N1) PATH's ticks left at NOW to a fraction of a tick (where its meter is then), one taken every TICK s; 0: dead or
   // never touched. Reads only (an unseen alert's box: level() keeps its clock).
   exact(path, now, tick) {

@@ -1,0 +1,266 @@
+[
+ [
+  "comment only (must survive)",
+  "life.js",
+  "// A key's hash (FNV-1a, 32 bits)",
+  "// A key's own hash (FNV-1a, 32 bits)"
+ ],
+ [
+  "LF1 brightness not by the meter",
+  "life.js",
+  "export const levelOf = frac => LIFE_LOW + (1 - LIFE_LOW) * clamp01(frac);",
+  "export const levelOf = frac => 1;"
+ ],
+ [
+  "LF2 the dying window always 1.5 s",
+  "life.js",
+  "Math.min(FLICKER_MAX, FLICKER_TICKS * tickS * 1000)",
+  "FLICKER_MAX"
+ ],
+ [
+  "LF3 the dying window never capped",
+  "life.js",
+  "Math.min(FLICKER_MAX, FLICKER_TICKS * tickS * 1000)",
+  "FLICKER_TICKS * tickS * 1000"
+ ],
+ [
+  "LF4 a sensitive row dims",
+  "life.js",
+  "export const lives = r => Boolean(r) && r.ticks != null && !r.sens && !r.gray;",
+  "export const lives = r => Boolean(r) && r.ticks != null && !r.gray;"
+ ],
+ [
+  "LF5 a gray row dims",
+  "life.js",
+  "export const lives = r => Boolean(r) && r.ticks != null && !r.sens && !r.gray;",
+  "export const lives = r => Boolean(r) && r.ticks != null && !r.sens;"
+ ],
+ [
+  "LF6 brightness by the meter now, not its goal",
+  "life.js",
+  "const g = Number.isFinite(r.goal) ? r.goal : r.meter;",
+  "const g = r.meter;"
+ ],
+ [
+  "LF7 the loops all one period",
+  "life.js",
+  "out.push(LOOP_MIN + Math.round(i * step + ((h & 0xffff) / 0xffff) * step));",
+  "out.push(LOOP_MIN + 50);"
+ ],
+ [
+  "LF8 every row's loops alike",
+  "life.js",
+  "let h = hashOf(String(key ?? \"\"));",
+  "let h = hashOf(\"\");"
+ ],
+ [
+  "LF9 a folder's end not its rows below",
+  "life.js",
+  "let e = below.get(r.key) ?? -Infinity;",
+  "let e = -Infinity;"
+ ],
+ [
+  "LF10 a folder's end its first row's, not the last",
+  "life.js",
+  "if (r.parent != null && e > (below.get(r.parent) ?? -Infinity)) below.set(r.parent, e);",
+  "if (r.parent != null) below.set(r.parent, e);"
+ ],
+ [
+  "LF11 the next moment blind to holds",
+  "life.js",
+  "if (!Number.isFinite(end) || heldIn(r, u) || end <= (u.after ?? -Infinity)) continue;",
+  "if (!Number.isFinite(end) || end <= (u.after ?? -Infinity)) continue;"
+ ],
+ [
+  "LF12 flicker while held",
+  "life.js",
+  "else if (lives(r) && r.ticks > 0 && !heldIn(r, u) && u?.flicker > 0 && Number.isFinite(u?.now)) {",
+  "else if (lives(r) && r.ticks > 0 && u?.flicker > 0 && Number.isFinite(u?.now)) {"
+ ],
+ [
+  "LF13 every timed row flickers",
+  "life.js",
+  "if (Number.isFinite(end) && end - u.now <= F) {",
+  "if (Number.isFinite(end)) {"
+ ],
+ [
+  "LF14 dying never goes down",
+  "life.js",
+  "} else target = low;",
+  "} else target = level;"
+ ],
+ [
+  "LF15 gray dies like go",
+  "life.js",
+  "low = DIE_END[u.dead === \"gray\" ? \"gray\" : \"go\"];",
+  "low = DIE_END.go;"
+ ],
+ [
+  "LF16 a fall at once",
+  "life.js",
+  "(r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;",
+  "(r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : RISE_MS;"
+ ],
+ [
+  "LF17 a touch's rise glides",
+  "life.js",
+  "(r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;",
+  "(r.gray && prev !== undefined && target > prev ? GRAY_MS : LIFE_MS) : LIFE_MS;"
+ ],
+ [
+  "LF18 the dying fall not over what's left",
+  "life.js",
+  "const ms = dying ? Math.max(1, Math.round(dying.left))",
+  "const ms = dying ? LIFE_MS"
+ ],
+ [
+  "LF19 two loops",
+  "life.js",
+  "for (let i = life.dying.loops.length - 1; i >= 0; i--) el = at(div())",
+  "for (let i = life.dying.loops.length - 1; i >= 1; i--) el = at(div())"
+ ],
+ [
+  "LF20 loops not narrow",
+  "life.js",
+  "{ from: 1, to: LOOP_LOW, period: life.dying.loops[i], easing: \"linear\" }",
+  "{ from: 1, to: 0, period: life.dying.loops[i], easing: \"linear\" }"
+ ],
+ [
+  "LF21 no native transition",
+  "life.js",
+  "const fade = el => el.opacity(clamp01(life.level)).transition(\"opacity\", { duration: life.ms, easing: \"linear\" });",
+  "const fade = el => el.opacity(clamp01(life.level));"
+ ],
+ [
+  "LF22 a meter without its life",
+  "treedraw.js",
+  "kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));",
+  "kids.push(el.bg(color));"
+ ],
+ [
+  "LF23 the rows without their life's moments",
+  "treedraw.js",
+  "r.id === sel, ui.fade, lifeOf(r, lu)));",
+  "r.id === sel, ui.fade, lifeOf(r, null)));"
+ ],
+ [
+  "LF24 the meters without their life's moments",
+  "treedraw.js",
+  "lifeEl(r.key, lifeOf(r, lu), null, null,",
+  "lifeEl(r.key, lifeOf(r, null), null, null,"
+ ],
+ [
+  "LF25 the guides inside the life div",
+  "treedraw.js",
+  "  return el.children([...guides, lifeEl(r.key, life, w, h, look)]);",
+  "  return el.children([lifeEl(r.key, life, w, h, box => look(box).children(guides))]);"
+ ],
+ [
+  "LF26 no life timer",
+  "main.js",
+  "    if (ev) this.lifeTimer(cx, ev.at - u.now + (ev.death ? LIFE_PAST : 0), ev.death);\n",
+  ""
+ ],
+ [
+  "LF27 no layout at a row's end",
+  "main.js",
+  "      if (death) { this.lifeAfter = this.now(); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }",
+  "      if (false) { this.lifeAfter = this.now(); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }"
+ ],
+ [
+  "LF28 the tree never held",
+  "main.js",
+  "if (el.startsWith(\"row:\")) tree = true;",
+  "if (el.startsWith(\"no-row:\")) tree = true;"
+ ],
+ [
+  "LF29 a hold redraws nothing",
+  "main.js",
+  "    if (held.tree !== this.lifeHeldDrawn) this.canvas.redraw({ world: true }, cx);\n",
+  ""
+ ],
+ [
+  "LF30 a files row without its life",
+  "files.js",
+  "const lv = row ? lifeOf(row, life, r.path) : { level: 1, ms: 0, dying: null };",
+  "const lv = { level: 1, ms: 0, dying: null };"
+ ],
+ [
+  "LF31 files rows jump",
+  "files.js",
+  ".absolute().left(0).top(i * FILES_STEP).spring(\"top\", ROW_SPRING));",
+  ".absolute().left(0).top(i * FILES_STEP));"
+ ],
+ [
+  "LF32 a files row stays coloured when gray",
+  "files.js",
+  "color = row?.gray && !r.sens ? DEAD_NAME : r.color;",
+  "color = r.color;"
+ ],
+ [
+  "LF33 untouched files listed in gray",
+  "files.js",
+  "    if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;\n",
+  ""
+ ],
+ [
+  "LF34 a path's end a tick late",
+  "view.js",
+  "return !st || !(tick > 0) ? Infinity : st.at + st.h * tick * 1000;",
+  "return !st || !(tick > 0) ? Infinity : st.at + (st.h + 1) * tick * 1000;"
+ ],
+ [
+  "LF35 a comet's own box dies",
+  "main.js",
+  "p => (on.has(p) ? Infinity : H.endsAt(p, tick))",
+  "p => H.endsAt(p, tick)"
+ ],
+ [
+  "LF36 a row at 0 ticks kept dies again",
+  "life.js",
+  "  else if (lives(r) && r.ticks > 0 && !heldIn(r, u)",
+  "  else if (lives(r) && !heldIn(r, u)"
+ ],
+ [
+  "LF37 the files Inspector blind to the tree's hold",
+  "main.js",
+  "holds: layer === \"files\" ? held.tree || held.files : held.tree,",
+  "holds: layer === \"files\" ? held.files : held.tree,"
+ ],
+ [
+  "LF38 a new dying div jumps to its end",
+  "life.js",
+  "if (prev === undefined) { target = low + (level - low) * clamp01(left / F); u.later?.(); } else target = low;",
+  "target = low;"
+ ],
+ [
+  "LF39 tree mode warm for the boxes' 30 s fade",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") return this.lifeWarm(now, pic);\n",
+  ""
+ ],
+ [
+  "LF40 warm blind to rows losing ticks",
+  "main.js",
+  "    if (this.filters.last?.decaying && (this.L?.rows ?? []).some(r => lives(r) && r.ticks > 0)) return true;\n",
+  ""
+ ],
+ [
+  "LF41 warm blind to a cable's rest",
+  "main.js",
+  "    if ([...pic.files, ...pic.outside].some(f => f.last && now - f.last < REST_MS + 1000)) return true;\n",
+  ""
+ ],
+ [
+  "LF42 warm blind to an ended process's KEEP",
+  "main.js",
+  "    if (pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)) return true;\n    if ([...pic.files",
+  "    if ([...pic.files"
+ ],
+ [
+  "LF43 an unseen alert's box ends",
+  "main.js",
+  "on = new Set(unseenAlerts(this.pic ?? {}).map(a => a?.path).filter(Boolean));",
+  "on = new Set();"
+ ]
+]
