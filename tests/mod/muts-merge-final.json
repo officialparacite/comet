@@ -70,5 +70,11 @@
   "canvas.js",
   "    const n = this.fitIn(L, this.free()), fit = { w: L.w, h: L.h };",
   "    const n = this.fitIn(L, { x: 0, y: 0, w: this.w, h: this.h }), fit = { w: L.w, h: L.h };"
+ ],
+ [
+  "MFN12 the run seen let go with a dropped picture (serve back after a gap asks nothing)",
+  "main.js",
+  "    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; }",
+  "    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; this.macRun = undefined; }"
  ]
 ]

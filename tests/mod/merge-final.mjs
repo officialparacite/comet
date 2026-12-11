@@ -112,6 +112,18 @@ if (on()) {
   const first = C.calls.slice(n2).findIndex(c => c[0] === "track"), pic1 = C.calls.slice(n2).findIndex(c => c[0] === "next");
   assert(first >= 0 && pic1 >= 0, `(track and next asked: ${JSON.stringify(C.calls.slice(n2))})`);
   assert(m.space?.id === "mac" && m.run === 3333 && asked2.length === 1, `Whole Mac again after a restart: its picture of run 3333, track asked once (${m.run}, ${JSON.stringify(asked2)})`);
+  // (The engine installed again the usual way: serve away a while (no_engine: the picture dropped, the map says so), then
+  // started again tracking what track.json kept: asked again once its first picture comes, the gap notwithstanding.)
+  const n3 = C.calls.length;
+  C.mode = "no_engine";
+  C.restart(4444, { tracks: ["t5"] });
+  for (let i = 0; i < 12 && m.state !== "no_engine"; i++) await w.frame(500);
+  assert(m.state === "no_engine" && !m.pic, `(serve away: ${m.state})`);
+  C.mode = "ok";
+  for (let i = 0; i < 16 && m.run !== 4444; i++) await w.frame(500);
+  await w.frame(5); await w.frame(5);
+  const asked3 = C.calls.slice(n3).filter(c => c[0] === "track" && c.length === 3);
+  assert(m.state === "ok" && m.run === 4444 && asked3.length >= 1 && m.macTerms?.length === 1 && m.macTerms[0] === "t5", `serve back after a gap: track asked again, its list the file's (${m.state}, ${m.run}, ${JSON.stringify(asked3)}, ${JSON.stringify(m.macTerms)})`);
   // (macRunOf itself, whichever comes first, the track list or the first picture: a first picture's run kept, nothing
   // asked; the same run nothing; another run (null too) asked again at the Inspector's next draw; another space's
   // picture lets the run go.)
@@ -130,7 +142,7 @@ if (on()) {
   m.macRunOf({ run: 10 });
   assert(m.macAsked && m.macRun === 10, "then Whole Mac's first picture: its run kept, nothing asked");
   noErrors(w);
-  pass("(FP x M3b) serve started again while Whole Mac is shown (E6's run changed): its record begun again is taken at once, comet-core asked again which terminals it records (track, once): a change the old serve couldn't write is gone (t3 offered to record again) and its why with it (the icon gone); a picture of the same run asks nothing; shown again after a restart elsewhere: asked once");
+  pass("(FP x M3b) serve started again while Whole Mac is shown (E6's run changed): its record begun again is taken at once, comet-core asked again which terminals it records (track, once): a change the old serve couldn't write is gone (t3 offered to record again) and its why with it (the icon gone); a picture of the same run asks nothing; shown again after a restart elsewhere: asked once; serve back after a gap (no_engine, the picture dropped): asked again");
 }
 
 // ---- 2. (FP's why x M3b's run x FP's --run let go) rolled back to an engine before E6 that has Whole Mac (E7b's: no --run,
