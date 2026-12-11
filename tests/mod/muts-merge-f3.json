@@ -14,8 +14,8 @@
  [
   "MF3-3 the bulb's loops narrow again (a shimmer)",
   "life.js",
-  "export const LOOP_LOW = 0.4, LOOP_HIGH = 0.47,",
-  "export const LOOP_LOW = 0.6, LOOP_HIGH = 0.6,"
+  "export const LOOP_LOWS = Object.freeze([Object.freeze([0.15, 0.2]), Object.freeze([0.25, 0.3])])",
+  "export const LOOP_LOWS = Object.freeze([Object.freeze([0.6, 0.6]), Object.freeze([0.6, 0.6])])"
  ],
  [
   "MF3-4 periods near small multiples of each other",
@@ -26,8 +26,8 @@
  [
   "MF3-5 the periods in one narrow band",
   "life.js",
-  "LOOP_MIN = 110, LOOP_SPAN = 220, LOOPS = 3;",
-  "LOOP_MIN = 110, LOOP_SPAN = 60, LOOPS = 3;"
+  "LOOP_MIN = 110, LOOP_SPAN = 220, LOOPS = 2;",
+  "LOOP_MIN = 110, LOOP_SPAN = 60, LOOPS = 2;"
  ],
  [
   "MF3-6 every loop down to LOOP_LOW, not its own low",

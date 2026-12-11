@@ -188,8 +188,8 @@
  [
   "T31 a dead box touched again fed, not new",
   "view.js",
-  "if (n > 0) { const t = Math.max(st.at, last ?? now); st.h = fed(ticksLeft(st.h, st.at, t, T.tick_s), n, T); st.at = t; }",
-  "if (n > 0) { const t = Math.max(st.at, last ?? now); st.h = Math.min(mostOf(T), ticksLeft(st.h, st.at, t, T.tick_s) + T.feed * n); st.at = t; }"
+  "st.h = fed(left, n, T); st.at = t;",
+  "st.h = Math.min(mostOf(T), left + T.feed * n); st.at = t;"
  ],
  [
   "T32 the presets row's ticks words left out",

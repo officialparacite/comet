@@ -104,8 +104,8 @@
  [
   "M18 a bigger map not fitted again",
   "canvas.js",
-  "    if (this.fitted && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5)) this.fresh = true;\n",
-  ""
+  "    const resized = Boolean(this.fitted) && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5);\n",
+  "    const resized = false;\n"
  ],
  [
   "M19 a resize not fitted again",

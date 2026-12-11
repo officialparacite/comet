@@ -90,6 +90,23 @@ export const fed = (h, n, T) => n <= 0 ? h : Math.min(mostOf(T), h > 0 ? h + T.f
 // the ticks its box will have GLIDE_MS on (Health.exact, not counted in whole ticks), and Herdr's spring moves its width
 // there natively (draw.js meter), so it shrinks at about the speed the box loses them.
 export const GLIDE_MS = 1000;
+// ((FP2) Since when box E (first seen, in one picture) surely lives, from its `who` ([id, did, touches, last]): its processes'
+// last touches newest first, the life cut at the first gap longer than a box can live after a touch (mostOf(T) ticks)
+// while every process after the gap touched it once (its one touch known: nothing of theirs can bridge the gap); the
+// first touch after that gap. -Infinity (every toucher its life's) when no such gap, a toucher there touched more than
+// once (an earlier touch of its could bridge it), times are missing, or the ticks are stopped.
+export function lifeFrom(e, T) {
+  const who = Array.isArray(e?.who) ? e.who.filter(w => Array.isArray(w) && Number.isFinite(w[3])) : [];
+  if (!(T?.tick_s > 0) || who.length < 2 || who.length !== e.who.length) return -Infinity;
+  const most = mostOf(T) * T.tick_s * 1000, by = [...who].sort((a, b) => b[3] - a[3]);
+  let first = by[0][3], once = !(Number(by[0][2]) > 1);
+  for (let i = 1; i < by.length; i++) {
+    if (once && first - by[i][3] > most) return first;
+    first = by[i][3];
+    once &&= !(Number(by[i][2]) > 1);
+  }
+  return -Infinity;
+}
 // A box's touches as its entry counts them: each process's ([id, did, touches, last] in `who`), or null (no `who`).
 function touchesOf(e) {
   if (!Array.isArray(e.who)) return null;
@@ -125,13 +142,19 @@ export class Health {
       if (!st) {
         if (!e.did && !e.gone) continue;
         const n = by ? [...by.values()].reduce((a, k) => a + k, 0) : 0;
-        this.boxes.set(e.path, { h: fed(0, Math.max(1, n), T), at: last ?? now, by: by ?? new Map(), last });
+        this.boxes.set(e.path, { h: fed(0, Math.max(1, n), T), at: last ?? now, by: by ?? new Map(), last, from: lifeFrom(e, T) });
         continue;
       }
       let n = 0;
       if (by) for (const [id, k] of by) { n += Math.max(0, k - (st.by.get(id) ?? 0)); st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }
       else if (last !== null && (st.last === null || last > st.last)) n = 1;
-      if (n > 0) { const t = Math.max(st.at, last ?? now); st.h = fed(ticksLeft(st.h, st.at, t, T.tick_s), n, T); st.at = t; }
+      if (n > 0) {
+        const t = Math.max(st.at, last ?? now), left = ticksLeft(st.h, st.at, t, T.tick_s);
+        // ((FP2) A touch that brings the box back on the map starts its life again: it lives since the moment the last one
+        // ran out, and the processes that touched it only before then aren't of this life (point.js: the reference's rule).)
+        if (left <= 0 && T.tick_s > 0) st.from = st.at + st.h * T.tick_s * 1000;
+        st.h = fed(left, n, T); st.at = t;
+      }
       if (last !== null) st.last = Math.max(st.last ?? last, last);
     }
     for (const p of this.boxes.keys()) if (!seen.has(p)) this.boxes.delete(p);
@@ -143,6 +166,9 @@ export class Health {
     if (held) { if (now > st.at) st.at = now; return st.h; }
     return ticksLeft(st.h, st.at, now, tick);
   }
+  // ((FP2) Since when PATH's life on the map runs (ms, the pictures' clock): the moment its last life ran out, the touch
+  // after it bringing it back; for a box first seen in one picture, what its `who` proves (lifeFrom); -Infinity: all.)
+  since(path) { return this.boxes.get(path)?.from ?? -Infinity; }
   // ((LF) When PATH's ticks run out (ms, the pictures' clock), one taken every TICK s: Infinity while stopped (TICK null)
   // or for a path it doesn't know. Reads only.)
   endsAt(path, tick) {

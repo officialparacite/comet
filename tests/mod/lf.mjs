@@ -49,12 +49,13 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert.equal(LF.flickerMs(0.5), 1500, "3 ticks of 0.5 s: 1.5 s");
   assert.equal(LF.flickerMs(null), 0, "ticks stopped: nothing dies");
   const a = LF.loopsOf("src/a.rs"), b = LF.loopsOf("src/b.rs");
-  assert(a.length === 3 && a.every(p => Number.isInteger(p) && p >= 100) && new Set(a).size === 3, `three uneven periods of 100 ms or more: ${a}`);
+  assert(a.length === LF.LOOPS && a.every(p => Number.isInteger(p) && p >= 100) && new Set(a).size === LF.LOOPS, `${LF.LOOPS} uneven periods of 100 ms or more: ${a}`);
   // ((M3) The reference's flick(), "a bulb going to die": each loop deep (its own low, LOOP_LOW to LOOP_HIGH), not narrow.)
   const lows = LF.lowsOf("src/a.rs");
   assert.deepEqual(LF.loopsOf("src/a.rs"), a, "the same for one key every time (its row, its meter, its files rows in step)");
   assert.notDeepEqual(a, b, "another row's its own");
-  assert(lows.length === 3 && lows.every(l => l >= LF.LOOP_LOW && l <= LF.LOOP_HIGH) && LF.LOOP_LOW >= 0.25 && LF.LOOP_HIGH <= 0.5, `each loop deep: ${lows}`);
+  // ((FP2) Deeper, eased in and out: the i-th within LOOP_LOWS[i], 0.15-0.3.)
+  assert(lows.length === LF.LOOPS && lows.every((l, i) => l >= LF.LOOP_LOWS[i][0] && l <= LF.LOOP_LOWS[i][1]) && LF.LOOP_LOW >= 0.1 && LF.LOOP_HIGH <= 0.35, `each loop deep: ${lows}`);
   const rows = [{ key: "", parent: null, members: [] }, { key: "src", parent: "", members: ["src/x"] }, { key: "src/a.rs", parent: "src", members: ["src/a.rs"] },
     { key: "src/b.rs", parent: "src", members: ["src/b.rs"] }, { key: "doc", parent: "", members: ["doc/z"] }];
   const ends = { "src/x": 100, "src/a.rs": 250, "src/b.rs": 400, "doc/z": Infinity };
@@ -146,24 +147,29 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   await w.frame(Math.max(0, Math.round(end - F - m.now()) - 30));
   assert.equal(loopsIn(rowLife(w, key)).length, 0, "before its window: no flicker");
   await w.frame(40); await w.frame(70);
-  const life = rowLife(w, key), loops = loopsIn(life), t = op(life, "transition")[2];
-  assert.equal(loops.length, 3, `in its window: three nested loops (${loops.length})`);
-  assert(loops.every(l => l.from === 1 && l.period >= 100) && new Set(loops.map(l => l.period)).size === 3, `uneven: ${JSON.stringify(loops)}`);
-  assert.deepEqual(loops.map(l => l.to), LF.lowsOf(key), "each loop down to its own low (deep: (M3) the reference's flick())");
-  assert.deepEqual(loops.map(l => l.period), LF.loopsOf(key), "its own periods");
-  assert(opv(life, "opacity") === LF.DIE_END.go && t.duration <= F && t.duration > 0 && near(t.duration, end - m.now(), 40), `its life div going down to ${LF.DIE_END.go} over what's left (${t.duration} ms)`);
+  const life = rowLife(w, key), loops = loopsIn(life), t = op(life, "transition")[2], low = LF.DIE_FRAC * LF.rowLevel(m.L.row.get(key));
+  // ((FP2) Its first half: the first loop; the next joins from the middle (below).)
+  assert.equal(loops.length, 1, `in its window's first half: one loop (${loops.length})`);
+  assert(loops.every(l => l.from === 1 && l.period >= 100 && l.easing === LF.LOOP_EASE), `on and off: ${JSON.stringify(loops)}`);
+  assert.deepEqual(loops.map(l => l.to), LF.lowsOf(key).slice(0, 1), "each loop down to its own low (deep: the reference's flick())");
+  assert.deepEqual(loops.map(l => l.period), LF.loopsOf(key).slice(0, 1), "its own periods");
+  assert(near(opv(life, "opacity"), low) && low > 0 && t.duration <= F && t.duration > 0 && near(t.duration, end - m.now(), 40), `its life div going down to ${LF.DIE_FRAC} of its level over what's left (${opv(life, "opacity")}, ${t.duration} ms)`);
   assert(!(op(life, "bg")) && walk(life).some(x => opv(x, "bg") && opv(x, "border_color")), "its frame and fill inside the loops");
   const meter = w.ids(x => x.startsWith(`meter:${dying.id}~`))[0];
-  if (meter) assert.deepEqual(loopsIn(w.byId(meter)).map(l => l.period), LF.loopsOf(key), "its meter flickers in step");
+  if (meter) assert.deepEqual(loopsIn(w.byId(meter)).map(l => l.period), LF.loopsOf(key).slice(0, 1), "its meter flickers in step");
   // Its life div drawn anew mid-way (scrolled back into view, say): at the brightness it has now in its window (Herdr takes
   // a new element's first value at once), the rest of the way a render LATER_MS on.
   m.lifeWas.rows = new Map();
   S.call(w.root, "event", cx => m.canvas.redraw({ world: true }, cx));
   await w.frame();
   const fresh = opv(rowLife(w, key), "opacity");
-  assert(fresh > LF.DIE_END.go && fresh < LF.levelOf(m.L.row.get(key).goal) && m.lifeDue != null && m.lifeDue - Date.now() <= LF.LATER_MS, `drawn anew: part way down (${fresh}), its target a render later (${m.lifeDue - Date.now()} ms)`);
+  assert(fresh > low && fresh < LF.levelOf(m.L.row.get(key).goal) && m.lifeDue != null && m.lifeDue - Date.now() <= LF.LATER_MS, `drawn anew: part way down (${fresh}), its target a render later (${m.lifeDue - Date.now()} ms)`);
   await w.frame(LF.LATER_MS + 5);
-  assert.equal(opv(rowLife(w, key), "opacity"), LF.DIE_END.go, "then on its way down");
+  assert(near(opv(rowLife(w, key), "opacity"), low), "then on its way down");
+  // ((FP2) From its window's middle on: both loops (a timer redrew it then), their periods its own, in step with its meter.)
+  await w.frame(Math.max(0, Math.round(end - F * LF.MID - m.now())) + 30);
+  assert.deepEqual(loopsIn(rowLife(w, key)).map(l => [l.to, l.period]), LF.loopsOf(key).map((p, i) => [LF.lowsOf(key)[i], p]), `past its middle: ${LF.LOOPS} loops`);
+  if (meter && w.byId(meter)) assert.equal(loopsIn(w.byId(meter)).length, LF.LOOPS, "its meter's too");
   // Its end: gone, the rows below closer up (gliding on their top springs), its loops gone with it.
   await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
   assert(!m.L.row.has(key) && !w.byId(dying.id) && !rowLife(w, key), `${key} gone at its end`);
@@ -171,7 +177,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert(moved.length > 0 && moved.every(b => op(w.byId(`row:${b.key}`), "spring")?.[1] === "top"), `the rows below closed up on their springs (${moved.length})`);
   for (const r of m.L.rows) if (!(Number.isFinite(m.lifeU.ends.get(r.key)) && m.lifeU.ends.get(r.key) - m.now() <= F)) assert.equal(loopsIn(rowLife(w, r.key)).length, 0, `${r.key}: no loops left outside its window`);
   noErrors(w);
-  pass(`the dying bulb (go): ${key} flickers over its last ${F} ms (three uneven narrow loops in step with its meter, its life div down to 0 over what's left), then goes at its end and the rows below close up on their springs; no loops outside a window; its timer due at the window's start`);
+  pass(`the dying bulb (go): ${key} flickers over its last ${F} ms (one deep loop eased in and out, a second from the middle, in step with its meter, its life div down to ${LF.DIE_FRAC} of its level over what's left), then goes at its end and the rows below close up on their springs; no loops outside a window; its timer due at the window's start`);
 }
 
 // ---- Dead boxes gray: the bulb, then the row turns gray (full, the gray look), its loops gone -------------------------
@@ -181,8 +187,8 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert(r0, "a lit row that will die");
   const key = r0.key, end = ends.get(key);
   await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(70);
-  assert.equal(loopsIn(rowLife(w, key)).length, 3, "flickering in its window");
-  assert.equal(opv(rowLife(w, key), "opacity"), LF.DIE_END.gray, "down to the gray look's own brightness");
+  assert.equal(loopsIn(rowLife(w, key)).length, 1, "flickering in its window");
+  assert(near(opv(rowLife(w, key), "opacity"), LF.DIE_FRAC * LF.rowLevel(m.L.row.get(key))), "down to a third of its level, still lit");
   await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
   // (The whole space laid out: rows above it that came apart may have moved it out of the view; the view brought to it.)
   const r1 = m.L.row.get(key);
@@ -198,7 +204,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const f = m.F.rows.find(x => x.key === key);
   if (f) assert.equal(opv(w.byId(`files-name:${f.path}`), "text_color"), LK.DEAD_NAME, "its files Inspector row gray too");
   noErrors(w);
-  pass(`the dying bulb (gray): ${key} flickers down to ${LF.DIE_END.gray}, then turns gray in its place at full (${kept ? `over ${LF.GRAY_MS} ms` : "drawn anew"}), no loops left`);
+  pass(`the dying bulb (gray): ${key} flickers down to ${LF.DIE_FRAC} of its level, then turns gray in its place at full (${kept ? `over ${LF.GRAY_MS} ms` : "drawn anew"}), no loops left`);
 }
 
 // ---- none while held: the pointer on the tree's rows, no flicker (the rows stay, dimmed), at once; off again, it
@@ -209,7 +215,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const r0 = rows[0], hold = m.L.rows.find(r => r.key !== r0.key && w.byId(r.id) && !Number.isFinite(ends.get(r.key))) ?? rows[rows.length - 1];
   const spot = k => { const r = m.L.row.get(k), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
   await w.frame(Math.round(ends.get(r0.key) - F - m.now()) + 40); await w.frame(70);
-  assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, `${r0.key} flickering`);
+  assert.equal(loopsIn(rowLife(w, r0.key)).length, 1, `${r0.key} flickering`);
   await w.pointAt(spot(hold.key));
   assert(m.lifeHolds().tree, "the pointer on a tree row holds the tree");
   assert.equal(loopsIn(w.tree().root).length, 0, "held: no flicker anywhere in the tree, at once");
@@ -218,7 +224,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   // ((M3) One hold, the pointing part's (PT's holds.tree): it lets go a grace after the pointer left the rows.)
   assert(m.lifeHolds().tree && m.holds.tree, "just off the rows: still held (the pointing part's grace)");
   for (let k = 0; k < 40 && m.lifeHolds().tree; k++) await w.frame(16);
-  assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, "let go: it flickers again at once");
+  assert(loopsIn(rowLife(w, r0.key)).length >= 1, "let go: it flickers again at once");
   noErrors(w);
   pass("none while held: the pointer on a tree row stops every row's flicker at once (the rows stay, dimmed); let go (the pointing part's hold), a row still in its window flickers again at once");
 }
@@ -243,7 +249,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const end = ends.get(f0.key), after = below(f0);
   await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(70);
   const fl = kidsOf(w.byId(`files-row:${f0.path}`)).find(x => S.idOf(x) === `life:${f0.path}`);
-  assert.deepEqual(loopsIn(fl).map(l => l.period), LF.loopsOf(f0.key), "its files row flickers in step with its tree row");
+  assert.deepEqual(loopsIn(fl).map(l => l.period), LF.loopsOf(f0.key).slice(0, 1), "its files row flickers in step with its tree row");
   const tops = new Map(after.map(p => [p, opv(w.byId(`files-row:${p}`), "top")]));
   await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
   assert(!m.F.rows.some(x => x.path === f0.path), `${f0.path} left the list with its tree row (go)`);

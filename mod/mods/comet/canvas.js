@@ -57,6 +57,9 @@ export const DRAG_PX = 4, SETTLE_MS = 500, MARGIN = 0.5, SHAPE = 1.6;
 // draw come). A new picture waits while a gesture goes on: a drag of the view, or a wheel or pinch step HOLD_MS ago or
 // less (no event says a wheel has ended; main.js take()).
 export const FRAME_MS = 16, HOLD_MS = 300;
+// ((FP2) How long a refit of the tree waits for its rows' springs (treedraw.js ROW_SPRING's response) before the view
+// glides to the new Fit.)
+export const FIT_WAIT_MS = 360;
 // Follow (F and the top bar's crosshair; the owner, Dec 10 2026 ~04:00, decided ~04:05): the view keeps one comet in
 // view, moving only when its head leaves the middle FOLLOW_ZONE of the canvas (in screen space: zoomed in it moves
 // often, zoomed out it stays calm), then gliding (only while following and not zooming) to put it back in the middle.
@@ -490,12 +493,18 @@ export class Canvas {
       this.root = root;
       this.fresh = true;
     }
-    if (this.fitted && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5)) this.fresh = true;
+    // ((FP2) The tree's size changed while the view is Fit: it glides to the new Fit (fitSoon) instead of jumping, unless
+    // it can't glide (fitGlides) or Fit is due anyway (the first map, another top folder).)
+    const resized = Boolean(this.fitted) && (Math.abs(L.w - this.fitted.w) > 0.5 || Math.abs(L.h - this.fitted.h) > 0.5);
+    const glideFit = resized && !this.fresh && this.fitGlides(L, cx);
+    if (resized && !glideFit) this.fresh = true;
     const fits = this.fresh && this.w > 0 && this.h > 0, F = this.free();
     if (fits) { this.v = this.fitIn(L, F); this.fresh = false; this.fitted = { w: L.w, h: L.h }; this.keepZ(L, F); }
     this.v = this.keepIn({ ...this.v, z: clampZ(this.v.z, this.zLow(L, F)) }, L, F);
     // ((W1) A glide going on: its target kept on the new map too, or let go with a new zoom.)
     if (this.glide) { if (fits || (!this.glide.fly && this.v.z !== this.glide.to.z)) this.stopGlide(); else this.glide.to = this.keepIn(this.glide.to, L, F); }
+    // ((FP2) A Fit glide going on turns to the new Fit at once (the view zooms already); else it starts FIT_WAIT_MS on.)
+    if (glideFit) { if (this.glide?.fit) { this.glide.to = this.fitIn(L, F); this.fitted = this.glide.fit = { w: L.w, h: L.h }; } else this.fitSoon(cx); }
     // ((UX1) A comet row's spread going on keeps flying (its zoom isn't its target's yet); a fresh fit ends it.)
     if (fits && this.back) { this.back = null; this.lent = false; }
     // (Once a layout, not on each pick: where its parts are, and their colors.)
@@ -511,6 +520,33 @@ export class Canvas {
   }
   // Fit at the next layout (a folder entered: its own map).
   refit() { this.fresh = true; }
+  // ((FP2, the PC's real-app check of merge-f3: Fit went 93% -> 100% in one frame as the tree closed up) Whether Fit's
+  // refit of layout L glides: tree mode (boxes as before), not following (follow's chase takes the view), the view able to
+  // glide (a timer, Slide the view on, shown, open, a size).)
+  fitGlides(L, cx) {
+    return L?.mode === "tree" && !this.followOn && Boolean(cx?.timer) && this.slides() && !this.m.closed && !this.m.offScreen?.() && this.w > 0 && this.h > 0;
+  }
+  // ((FP2) The refit FIT_WAIT_MS on (one timer): the tree's rows close up (or open) on their springs at this zoom first (a
+  // zoom draws them without springs), then the view eases to the new Fit (fitGo).)
+  fitSoon(cx) {
+    if (this.fitWait || !cx?.timer) return;
+    this.fitWait = true;
+    cx.timer.after(FIT_WAIT_MS, cx => this.fitGo(cx));
+  }
+  // ((FP2) The view to Fit of the map now, gliding its place and zoom together (UX1's fly, about 300 ms), Fit kept meanwhile
+  // and at its end (a later size change turns it); nothing when the view isn't Fit any more (the owner's own move, a
+  // row's place, a comet row's spread), at once when it can't glide now.)
+  fitGo(cx) {
+    this.fitWait = false;
+    const L = this.m.L;
+    if (!L || this.m.closed || !this.fitted || !(this.w > 0) || this.back) return;
+    const n = this.fitIn(L, this.free()), fit = { w: L.w, h: L.h };
+    if (!this.fitGlides(L, cx)) { this.stopGlide(); this.jump(n, cx); this.fitted = fit; return; }
+    const g = this.glide;
+    this.glide = g?.fly ? { ...g, to: n, home: false, fit } : { to: n, u: { x: 0, y: 0, l: 0 }, at: Date.now(), for: null, fly: true, home: false, fit };
+    this.fitted = fit;
+    this.glideNext(cx, FRAME_MS);
+  }
   // (Follow kept with a zoom, {z, follow: true}: Fit's place at that zoom, around the middle, once; the followed comet
   // is then brought to the middle.)
   keepZ(L, F) {
@@ -652,7 +688,7 @@ export class Canvas {
     if (!g) return;
     if (this.m.closed) { this.stopGlide(); return; }
     // ((UX1) A comet row's spread glides the zoom too: flyStep; at its end at once off screen or with Slide the view off.)
-    if (g.fly) { if (this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.landed(g.to, g.home, cx); return; } this.flyStep(g, cx); return; }
+    if (g.fly) { if (this.m.offScreen?.() || !this.slides()) { this.stopGlide(); this.landed(g.to, g.home, cx, g.fit); return; } this.flyStep(g, cx); return; }
     if (g.to.z !== this.v.z || !this.glides()) { this.stopGlide(); return; }
     const lent = this.lent;
     // ((fix6) And with Slide the view turned off meanwhile.)
@@ -706,10 +742,12 @@ export class Canvas {
   }
   // (UX1) A fly's end: the view at N exactly (lent kept); home, what was kept of the view before comes back with it
   // (fitted, lent), so the hover writes nothing.
-  landed(n, home, cx) {
+  landed(n, home, cx, fit = null) {
     const lent = this.lent;
     this.jump(n, cx);
     this.lent = lent;
+    // ((FP2) A Fit glide's end: the view Fit still.)
+    if (fit) this.fitted = fit;
     if (!home) return;
     const b = this.back;
     this.back = null;
@@ -725,12 +763,14 @@ export class Canvas {
     const tx = to.x + mx / to.z, ty = to.y + my / to.z, tl = Math.log(to.z);
     const ax = axis(v.x + mx / v.z, tx, g.u.x), ay = axis(v.y + my / v.z, ty, g.u.y), al = axis(Math.log(v.z), tl, g.u.l), z = Math.exp(tl + al.d);
     if (Math.hypot(ax.d, ay.d) * z <= GLIDE_END && Math.abs(al.d) * span <= GLIDE_END
-      && Math.hypot(ax.u, ay.u) * z * FRAME_MS <= GLIDE_END && Math.abs(al.u) * span * FRAME_MS <= GLIDE_END) { this.stopGlide(); this.landed(to, g.home, cx); return; }
+      && Math.hypot(ax.u, ay.u) * z * FRAME_MS <= GLIDE_END && Math.abs(al.u) * span * FRAME_MS <= GLIDE_END) { this.stopGlide(); this.landed(to, g.home, cx, g.fit); return; }
     g.u = { x: ax.u, y: ay.u, l: al.u };
     g.at = now;
     const lent = this.lent;
     this.jump({ x: tx + ax.d - mx / z, y: ty + ay.d - my / z, z }, cx);
     this.lent = lent;
+    // ((FP2) Gliding to Fit: still Fit (a size change meanwhile turns it, placed()).)
+    if (g.fit) this.fitted = g.fit;
     this.glideNext(cx, GLIDE_WAIT);
   }
   // Half a second after the view last changed: the view kept, and after a zoom the circles' springs back and

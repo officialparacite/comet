@@ -168,6 +168,19 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   await w.frame(POINT_DWELL_MS + 5);
   const turned = Math.max(...paintO(other)) / base(other);
   assert(Math.abs(turned - mid) < 0.25 && turned > FADED + 0.03, `turned back from where it showed (${mid.toFixed(2)} -> ${turned.toFixed(2)})`);
+  // ((FP2) Leaving now eases back at once, so the turn above comes near the end of the way up: the same rule on point.js
+  // itself, a turn half way picking up where the part was drawn.)
+  {
+    const pt = new PT.Pointing(), id = other.id, t1 = POINT_MS + 10, t2 = t1 + POINT_MS / 2;
+    pt.set({ kind: "proc", ref: RUSTC }, m.L, m.pic, 0);
+    for (let t = 0; t <= POINT_MS; t += 16) pt.fadeNow("cable", id, t);
+    pt.set(null, m.L, m.pic, t1);
+    let v = 0;
+    for (let t = t1; t <= t2; t += 16) v = pt.fadeNow("cable", id, t);
+    pt.set({ kind: "proc", ref: RUSTC }, m.L, m.pic, t2 + 16);
+    const back = pt.fadeNow("cable", id, t2 + 16);
+    assert(v > FADED + 0.1 && v < 0.95 && Math.abs(back - v) < 0.06, `point.js: a turn half way picks up where it was drawn (${v.toFixed(2)} -> ${back.toFixed(2)})`);
+  }
   noErrors(w);
   pass("the flow's ease turned back half way goes on from where it shows (no jump)");
 }

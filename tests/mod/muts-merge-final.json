@@ -46,5 +46,29 @@
   "main.js",
   "    if (r !== undefined && this.macRun !== undefined && r !== this.macRun) this.macAsked = false;",
   "    if (this.macRun !== undefined && r !== this.macRun) this.macAsked = false;"
+ ],
+ [
+  "MFN8 the monitor's pointing without each file's life (FP2's since not given)",
+  "main.js",
+  "    pt.since = p => this.filters?.health?.since?.(p) ?? -Infinity;",
+  "    pt.since = null;"
+ ],
+ [
+  "MFN9 leaving a part not eased back at once (pointHover's pointLeft gone)",
+  "main.js",
+  "    // lit while the pointer travels).)\n    this.pointLeft(cx);",
+  "    // lit while the pointer travels).)"
+ ],
+ [
+  "MFN10 Fit's refit never glides (a size change jumps)",
+  "canvas.js",
+  "    const glideFit = resized && !this.fresh && this.fitGlides(L, cx);",
+  "    const glideFit = false;"
+ ],
+ [
+  "MFN11 a Fit glide's free part ignoring the pinned panels (the whole view)",
+  "canvas.js",
+  "    const n = this.fitIn(L, this.free()), fit = { w: L.w, h: L.h };",
+  "    const n = this.fitIn(L, { x: 0, y: 0, w: this.w, h: this.h }), fit = { w: L.w, h: L.h };"
  ]
 ]

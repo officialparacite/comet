@@ -501,7 +501,8 @@ if (on()) {
   assert.equal(lays, 0, "no layout came during the hold");
   assert(!m.L.held && m.L.row.has(r0.key) && m.now() > end, `${r0.key}: past its end, still in the layout`);
   assert(m.holds?.tree?.leftover?.keys?.has(r0.key), `let go: ${r0.key}'s leftover bulb (it ran out while held, no layout since)`);
-  assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, `${r0.key}: its bulb's three loops`);
+  // ((M4, FP2's bulb) Its first loop at once, the second from the leftover window's middle.)
+  assert.equal(loopsIn(rowLife(w, r0.key)).length, 1, `${r0.key}: its bulb's first loop`);
   // (The gesture over: the hold lets go after the bulb, the row goes with the next layout.)
   m.canvas.busy = busy;
   for (let k = 0; k < 60 && m.holds?.tree; k++) await w.frame(50);
@@ -509,7 +510,7 @@ if (on()) {
   assert(!m.holds?.tree && !m.L.row.has(r0.key), `then the hold lets go and ${r0.key} goes`);
   m.relayout = relayout;
   noErrors(w);
-  pass("(MF3-18) a hold during which no layout came (a gesture over the tree puts them off): a row that ran out meanwhile, still in the layout past its end, gets its leftover bulb (three loops) when the hold lets go, then goes");
+  pass("(MF3-18) a hold during which no layout came (a gesture over the tree puts them off): a row that ran out meanwhile, still in the layout past its end, gets its leftover bulb (its first loop) when the hold lets go, then goes");
 }
 
 // ---- 8. (muts-float P15) the Inspector dragged: two moves within one frame draw it once, the second at the frame's end --

@@ -90,12 +90,6 @@
   "} else target = level;"
  ],
  [
-  "LF15 gray dies like go",
-  "life.js",
-  "low = DIE_END[u.dead === \"gray\" ? \"gray\" : \"go\"];",
-  "low = DIE_END.go;"
- ],
- [
   "LF16 a fall at once",
   "life.js",
   "(r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;",
@@ -122,8 +116,8 @@
  [
   "LF20 loops not to their own lows (to 0)",
   "life.js",
-  "{ from: 1, to: life.dying.lows?.[i] ?? LOOP_LOW, period: life.dying.loops[i], easing: \"linear\" }",
-  "{ from: 1, to: 0, period: life.dying.loops[i], easing: \"linear\" }"
+  "{ from: 1, to: life.dying.lows?.[i] ?? LOOP_LOW, period: life.dying.loops[i], easing: LOOP_EASE }",
+  "{ from: 1, to: 0, period: life.dying.loops[i], easing: LOOP_EASE }"
  ],
  [
   "LF21 no native transition",

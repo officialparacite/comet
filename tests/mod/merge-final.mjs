@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, text, riftSpace, RIFT } from "./harness.mjs";
+import { world, S, text, op, opv, riftSpace, RIFT, loadMod } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -52,6 +52,15 @@ const macWorld = async (set = () => {}, o = {}) => {
   return w;
 };
 const hintNow = w => text(w.byId("comet-hint")) ?? "";
+const mod = await loadMod(), TR = mod.tree, PT = mod.point, V = mod.view, CV = mod.canvas, { tries } = mod.comets;
+// The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
+const FAST = { start: 10, feed: 5, tick_s: 0.25 };
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
+const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
+// (A row's spot on the canvas, the pointer brought there.)
+const spot = (m, k) => { const r = m.L.row.get(k), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+const GROUP = "rift-many-\u2026";
+const groupRow = L => L.rows.find(r => r.name === GROUP && r.group > 0) ?? null;
 const UNWRITABLE = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
 
 // ---- 1. (FP's track list and why x M3b's run) serve started again while Whole Mac is shown: comet-core asked again which
@@ -178,6 +187,180 @@ if (on()) {
   assert(/Whole Mac needs a newer comet-core/.test(hintNow(w)), `the hint line says what to install: ${hintNow(w)}`);
   noErrors(w);
   pass("(FP x M3b) rolled back to an engine before E6 and before Whole Mac while Whole Mac is shown: the waiting call cut, next's --run refused once and let go, asked again without it, no space mac: Whole Mac's cue (a newer comet-core), never a refusal or no-such-space on the way, nothing more asked");
+}
+
+// ---- 4. (FP2's pointing by each file's life x FP's group rows that open) a group row's processes, closed or open, are those
+// ---- of its folders' files' life now; open, its folders' rows lit with what's in them, a lit folder's group row at UP --
+if (on()) {
+  const T = V.ticksOf(FAST), H = new V.Health(), base = lastPic(), [pa, pb] = base.procs.filter(p => p.parent === null).slice(0, 2);
+  const A = "1@1000/maker", B = "2@1000/checker", files = [1, 2, 3].map(i => `$TMPDIR/job-${i}/out.txt`);
+  const pic = (seq, at, who) => ({ ...base, seq, at, files: [], alerts: [], unseen: 0,
+    outside: files.map(p => ({ path: p, did: "read", last: Math.max(...who.map(x => x[3])), score: 1, who: copy(who) })),
+    procs: [{ ...copy(pa), id: A, name: "maker", parent: null, running: true }, { ...copy(pb), id: B, name: "checker", parent: null, running: true }] });
+  const lay = (p, open) => { const vis = V.visibleSet(p, { now: p.at, health: H, ticks: FAST }); return { vis, L: TR.treeLayout(copy(p), { now: p.at, nest: 3, visible: vis, open, tries: tries(null) }) }; };
+  // (A made the three jobs' files at first; their life ran out; B read each again: B alone is of their life now.)
+  const p1 = pic(1, 1000, [[A, "read", 1, 1000]]);
+  lay(p1, {});
+  const end = Math.max(...files.map(f => H.endsAt(f, FAST.tick_s))), t2 = end + 2000;
+  const p2 = pic(2, t2, [[A, "read", 1, 1000], [B, "read", 1, t2]]);
+  const { vis } = lay(p2, {});
+  assert(files.every(f => H.since(f) >= end - 1), `(each file lives since its last life ran out: ${files.map(f => H.since(f))})`);
+  const since = f => H.since(f), shut = TR.treeLayout(copy(p2), { now: t2, nest: 3, visible: vis, tries: tries(null) });
+  const g = shut.rows.find(r => r.group === 3 && r.name.startsWith("job-"));
+  assert(g && g.open === false && g.canOpen, `(the three jobs share a group row: ${shut.rows.map(r => r.name)})`);
+  const litShut = PT.linked(shut, p2, { kind: "row", ref: g.key }, PT.touchesOf(shut, p2, since));
+  assert.deepEqual([...litShut.procs], [B], `closed: the group row lights B alone, not A of an earlier life (${[...litShut.procs]})`);
+  assert.deepEqual([...PT.linked(shut, p2, { kind: "row", ref: g.key }, PT.touchesOf(shut, p2)).procs].sort(), [A, B].sort(), "(every toucher without the lives, as merge-f3 lit them)");
+  const open = TR.treeLayout(copy(p2), { now: t2, nest: 3, visible: vis, open: { [g.key]: true }, tries: tries(null) }), go = open.row.get(g.key);
+  const kids = open.rows.filter(r => r.parent === g.key), Tt = PT.touchesOf(open, p2, since);
+  assert(go.open && kids.length === 3 && kids.every(k => k.kind === "dir" && k.depth === go.depth + 1), `(open: its three folders under it: ${kids.map(k => k.name)})`);
+  const litOpen = PT.linked(open, p2, { kind: "row", ref: g.key }, Tt), fileRows = files.map(f => open.rowOf.get(f));
+  assert(kids.every(k => litOpen.rows.has(k.key)) && fileRows.every(k => k && litOpen.rows.has(k)), "open: the group row lights its folders' rows and what's in them");
+  assert.deepEqual([...litOpen.procs], [B], `open: and B alone (${[...litOpen.procs]})`);
+  const litB = PT.linked(open, p2, { kind: "proc", ref: B }, Tt), litA = PT.linked(open, p2, { kind: "proc", ref: A }, Tt);
+  assert(fileRows.every(k => litB.rows.has(k)) && kids.every(k => litB.rows.has(k.key) || litB.ups.has(k.key)) && litB.ups.has(g.key) && !litB.rows.has(g.key), "B's comet row lights the jobs' rows, the open group row at UP (a lit row's parent folder)");
+  assert(litA.rows.size === 0 && litA.paths.size === 0, `A's lights none of them (${[...litA.rows]})`);
+  const pt = new PT.Pointing();
+  pt.since = since;
+  pt.set({ kind: "proc", ref: B }, open, p2, 0);
+  assert(pt.fadeAt("row", g.key) === PT.UP && fileRows.every(k => pt.fadeAt("row", k) === 1) && pt.fadeAt("proc", A) === PT.FADED, "so the group row reads UP, the jobs' rows 1, A's comet faded");
+  // (The monitor: the scene's group open, the pointer resting on it: what main.js lights is what each file's life links.)
+  const w = await treeWorld(), m = w.monitor(), g0 = groupRow(m.L);
+  assert(g0, "(the scene's group row)");
+  S.setShared(`comet.tree.open.${RIFT}`, { [g0.key]: true });
+  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
+  await w.frame(5);
+  const gr = m.L.row.get(g0.key);
+  assert(gr?.open && m.L.rows.some(r => r.parent === g0.key), "(open on the monitor's tree)");
+  S.call(w.root, "event", cx => m.canvas.set({ x: gr.x - 60, y: gr.y - 60, z: 1 }, cx, true));
+  await w.frame(30);
+  await w.pointAt(spot(m, g0.key));
+  await w.frame(PT.POINT_DWELL_MS + 20);
+  const P = m.pointing?.P, want = PT.linked(m.L, m.pic, { kind: "row", ref: g0.key }, PT.touchesOf(m.L, m.pic, p => m.filters.health.since(p)));
+  assert(P?.kind === "row" && P.ref === g0.key, `(resting on the open group row: ${JSON.stringify(P)})`);
+  assert.deepEqual([...m.pointing.lit.procs].sort(), [...want.procs].sort(), "its processes: those of its folders' files' life now (Health.since)");
+  assert(m.L.rows.filter(r => r.parent === g0.key).every(r => m.pointing.lit.rows.has(r.key)), "its folders' rows lit");
+  await w.leaveCanvas();
+  await w.frame(PT.POINT_DWELL_MS + 20);
+  // (Their life run out, every file of the group read again by another process: resting on the open group row lights that
+  // one alone, not the processes of their life before.)
+  const inGroup = p => /^\$TMPDIR\/rift-many-/.test(p), before = new Set(), ents = q => [...(q.files ?? []), ...(q.outside ?? [])];
+  for (const e of ents(m.pic)) if (inGroup(e.path) && Array.isArray(e.who)) for (const x of e.who) before.add(x[0]);
+  const Bm = m.pic.procs.map(p => p.id).find(id => !before.has(id) && ![...before].some(b => b.startsWith(`${id}/`) || id.startsWith(`${b}/`)));
+  assert(before.size > 0 && Bm, `(the group's touchers ${[...before].length}, another process ${Bm})`);
+  for (let i = 0; i < 80 && [...m.L.rowOf.keys()].some(inGroup); i++) await w.frame(250);
+  assert(![...m.L.rowOf.keys()].some(inGroup), "(the group's files gone, their life run out)");
+  const back = lastPic(), t = m.now();
+  for (const e of ents(back)) if (inGroup(e.path) && !e.folder) { e.who = [...(e.who ?? []), [Bm, "read", 1, t]]; e.last = t; e.did = "read"; delete e.gone; }
+  back.seq = m.pic.seq + 1; back.at = t;
+  w.core.push(back);
+  for (let i = 0; i < 8 && m.pic?.seq !== back.seq; i++) await w.frame(60);
+  await w.frame(30);
+  const g1 = m.L.row.get(g0.key);
+  assert(m.pic.seq === back.seq && g1?.open && m.L.rows.some(r => r.parent === g0.key), "(back on the map, the group open again)");
+  S.call(w.root, "event", cx => m.canvas.set({ x: g1.x - 60, y: g1.y - 60, z: 1 }, cx, true));
+  await w.frame(30);
+  await w.pointAt(spot(m, g0.key));
+  await w.frame(PT.POINT_DWELL_MS + 20);
+  assert(m.pointing?.P?.ref === g0.key && m.pointing.lit.procs.has(Bm) && ![...before].some(id => m.pointing.lit.procs.has(id)), `resting on it again: the one that read them now alone (${[...(m.pointing?.lit?.procs ?? [])]})`);
+  await w.leaveCanvas();
+  noErrors(w);
+  pass("(FP2 x FP) a group row's processes are those of its folders' files' life now, closed or open: three jobs made by A, their life run out, read again by B: the group row lights B alone (A only without the lives); open, its folders' rows and what's in them lit, B alone; B's comet row lights the jobs' rows with the open group row at UP, A's none; on the monitor, resting on the scene's open group row lights what each file's life links, and once their life ran out and another process read them, that one alone");
+}
+
+// ---- 5. (FP2's ease back x FP's Whole Mac cues) resting on a comet row in Whole Mac, then onto the why's icon: the light
+// ---- goes at once, its words on the hint line; the Inspector drawn again (a picture, a track answer) keeps both; Whole
+// ---- Mac lost under the pointer (an engine before it): the light goes at once ----------------------------------------
+if (on()) {
+  const WHOLE = JSON.parse(readFileSync(join(here, "fw-whole-mac.json"), "utf8"));
+  const w = await macWorld(C => { C.run = 1111; C.trackWhy = UNWRITABLE; }), m = w.monitor(), C = w.core;
+  await w.frame(1000);
+  await w.click("insp-mac:t1");
+  await w.frame(5);
+  assert(C.macDid("t1", { procs: WHOLE.procs, files: WHOLE.files.filter(f => f.did), at: WHOLE.at }), "(t1 recorded)");
+  await w.frame(5); await w.frame(5);
+  const rows = w.ids(x => x.startsWith("insp-proc:"));
+  assert(rows.length >= 3 && w.byId("insp-mac-why") && m.L?.mode === "tree", `(t1's programs listed, the why's icon in the head: ${rows.length})`);
+  const procOf = x => m.D.procs.find(p => `insp-proc:${p.id}` === x);
+  const leaf = rows.find(x => !m.D.procs.some(p => String(p.id).startsWith(`${procOf(x)?.id}/`)) && procOf(x)?.parent) ?? rows[rows.length - 1];
+  const ids = m.D.procs.map(p => String(p.id));
+  await w.hover(leaf);
+  await w.frame(PT.POINT_DWELL_MS + 10);
+  const P0 = m.pointing?.P;
+  assert(P0?.kind === "proc" && ids.some(i => m.fadeAt("proc", i) === PT.FADED), `resting on a comet row: it lit, others faded (${JSON.stringify(P0)})`);
+  // (Onto the why's icon: no rest, the light goes at once.)
+  await w.hover(leaf, false);
+  await w.hover("insp-mac-why");
+  assert(!m.pointing.P && ids.every(i => m.fadeAt("proc", i) === 1), "onto the why's icon: every comet back to 1 at once (no rest)");
+  assert(hintNow(w).includes(UNWRITABLE) && /doctor says how to fix it/.test(hintNow(w)), `its words on the hint line: ${hintNow(w)}`);
+  // (A picture meanwhile (the Inspector drawn again): its words kept, nothing lit again.)
+  C.macPicture();
+  await w.frame(5); await w.frame(PT.POINT_DWELL_MS + 10);
+  assert(!m.pointing.P && hintNow(w).includes(UNWRITABLE), `a picture meanwhile: nothing lit, its words kept (${hintNow(w)})`);
+  await w.hover("insp-mac-why", false);
+  // (Back on the row, resting: lit again; a track answer with no why (the Inspector drawn again, the icon gone): still lit.)
+  await w.hover(leaf);
+  await w.frame(PT.POINT_DWELL_MS + 10);
+  assert(m.pointing?.P?.ref === P0.ref, "back on the row: lit again");
+  C.trackWhy = null;
+  S.call(w.root, "event", cx => m.macAsk(cx));
+  await w.frame(5); await w.frame(PT.POINT_DWELL_MS + 10);
+  assert(!w.byId("insp-mac-why") && m.pointing?.P?.ref === P0.ref && ids.some(i => m.fadeAt("proc", i) === PT.FADED), "a track answer with no why: the icon gone, the row still lit (no flicker)");
+  // (Whole Mac lost under the pointer: an engine from before it installed again, serve started again as it.)
+  C.noTrack = true; C.noRun = true;
+  C.restart(null);
+  for (let i = 0; i < 12 && m.state !== "nomac"; i++) await w.frame(500);
+  assert(m.state === "nomac" && w.byId("insp-nomac"), `(Whole Mac lost: its cue: ${m.state})`);
+  assert(!m.pointing.P && !m.pointing.on() && ids.every(i => m.fadeAt("proc", i) === 1), "the row gone from under the pointer: its light gone at once");
+  noErrors(w);
+  pass("(FP2 x FP) Whole Mac's cues with leaving eased back at once: resting on a comet row lights it; onto the why's icon the light goes at once and its words show, kept while a picture draws the Inspector again (nothing lit again); back on the row and resting, lit; a track answer with no why takes the icon away and leaves the row lit; Whole Mac lost under the pointer (an engine before it): the light gone at once, the cue shown");
+}
+
+// ---- 6. (FP2's Fit glide x FW's first places x FP's group rows that open) both Inspectors at their first places (pinned
+// ---- at the view's sides), the view Fit: a click opening the group row keeps the zoom, then the view glides to the new Fit
+// ---- in the part between both panels, Fit kept; closing it glides back ------------------------------------------------
+const rowClick = async (w, key) => {
+  const m = w.monitor(), c = w.canvasNode(), p = spot(m, key), e = w.canvasEvent(p);
+  await w.pointAt(p);
+  assert.equal(m.canvas.hit(p)?.el, `row:${key}`, `${key} under the pointer`);
+  w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} });
+  return w.frame();
+};
+if (on()) {
+  const w = await treeWorld({ first: true, view: "fit", size: [2400, 1100] }), m = w.monitor(), cv = m.canvas;
+  for (let i = 0; i < 40 && (cv.glide || cv.fitWait || cv.zooming); i++) await w.frame(50);
+  const F = cv.free();
+  assert(cv.fitted && m.pinned() && m.filesPinned() && F.x > 0 && F.x + F.w < cv.w - 1, `(both Inspectors pinned at the sides, the view Fit between them: free ${Math.round(F.x)}-${Math.round(F.x + F.w)} of ${cv.w})`);
+  const g0 = groupRow(m.L), z0 = cv.v.z, h0 = m.L.h;
+  assert(g0 && !g0.open, "(the scene's group row, closed)");
+  const glide = async (label, grows) => {
+    const want = cv.fitIn(m.L, cv.free());
+    assert(grows ? m.L.h > h0 + 100 && want.z < z0 - 0.01 : near(m.L.h, h0, 1) && near(want.z, z0, 1e-3), `(${label}: the tree ${Math.round(h0)} -> ${Math.round(m.L.h)} px, Fit ${want.z.toFixed(3)})`);
+    const zA = cv.v.z;
+    assert(cv.fitWait && !cv.glide, `${label}: at the click no jump (${zA.toFixed(3)}), the refit waiting`);
+    await w.frame(CV.FIT_WAIT_MS + 5);
+    assert(cv.glide?.fly && cv.glide.fit, `${label}: then a glide to the new Fit`);
+    const zs = [cv.v.z];
+    let k = 0;
+    for (; k < 60 && cv.glide; k++) { await w.frame(16); zs.push(cv.v.z); assert(cv.fitted, `${label}: Fit kept at every step`); }
+    const mid = zs.filter(z => Math.min(zA, want.z) + 0.002 < z && z < Math.max(zA, want.z) - 0.002);
+    assert(mid.length >= 3, `${label}: eased, never a jump (${zs.map(z => z.toFixed(3)).join(" ")})`);
+    const end = cv.fitIn(m.L, cv.free()), v = cv.v, Fn = cv.free();
+    assert(near(v.z, end.z) && near(v.x, end.x) && near(v.y, end.y) && cv.fitted && near(cv.fitted.h, m.L.h), `${label}: on the new Fit at its end, still Fit`);
+    const left = (m.L.tree?.x ?? 0) - v.x, right = (m.L.tree ? m.L.tree.x + m.L.tree.w : m.L.w) - v.x;
+    assert(left * v.z >= Fn.x - 1 && right * v.z <= Fn.x + Fn.w + 1, `${label}: the tree between both panels (${Math.round(left * v.z)}-${Math.round(right * v.z)} in ${Math.round(Fn.x)}-${Math.round(Fn.x + Fn.w)})`);
+    return k;
+  };
+  await rowClick(w, g0.key);
+  assert(m.L.row.get(g0.key)?.open, "(the click opened it)");
+  const k1 = await glide("opened", true);
+  // (Closed again: back to the Fit it had.)
+  await rowClick(w, g0.key);
+  assert(!m.L.row.get(g0.key)?.open, "(the second click closed it)");
+  const k2 = await glide("closed", false);
+  await w.leaveCanvas();
+  noErrors(w);
+  pass(`(FP2 x FW x FP) both Inspectors at their first places, the view Fit between them: opening the group row keeps the zoom at the click, then ${CV.FIT_WAIT_MS} ms on the view glides to the new Fit (${k1 * 16} ms, eased, Fit kept) with the tree between both pinned panels; closing it glides back the same way (${k2 * 16} ms)`);
 }
 
 console.log(`\n${passed} sections passed`);
