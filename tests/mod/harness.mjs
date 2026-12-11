@@ -81,6 +81,8 @@ export async function loadMod() {
   return loaded;
 }
 
+// ((C2) Any of the mod's files as loadMod() made it (its imports pointed at the stub): its URL, for a suite to import.)
+export const modFile = name => pathToFileURL(join(RUN, "comet", `${name}.mjs`)).href;
 export const PICTURES = join(HERE, "pictures");
 export const picture = name => JSON.parse(readFileSync(join(PICTURES, `${name}.json`), "utf8"));
 export const RIFT = "sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4";

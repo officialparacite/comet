@@ -328,13 +328,14 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   assert.deepEqual(SW.mapRows.call(me, rows).map(r => r.id), ["trail", "trail-style", "trail-fade", "box-life", "places", "dead", "rank", "grid-motion", "see-nodes", "see-panels", "map", "slide"], "boxes: Map before Slide the view");
   w.h.shared.set("comet.map", "tree");
   const treeRows = SW.mapRows.call(me, rows);
-  assert.deepEqual(treeRows.map(r => r.id).slice(0, 3), ["map", "dead", "group"], "tree: Map first, Group after Dead boxes");
-  assert(!treeRows.some(r => ["trail", "trail-style", "places", "box-life"].includes(r.id)), "tree: no boxes-only row");
-  assert(treeRows[0].value === "tree" && treeRows[2].on === true, "Map tree, Group on when absent");
-  treeRows[2].act(null);
+  // ((C2, round 2: re-aimed) The round 2 rows first (c2.mjs checks them); the Map choice and Dead boxes gone from the
+  // window (the Look menu keeps Map until part B2 deletes boxes mode).)
+  assert.deepEqual(treeRows.map(r => r.id).slice(0, 3), ["rowlife", "foldto", "history"], "tree: the round 2 rows first");
+  assert(!treeRows.some(r => ["trail", "trail-style", "places", "box-life", "map", "dead"].includes(r.id)), "tree: no boxes-only row, no Map or Dead boxes");
+  const gi = treeRows.findIndex(r => r.id === "group");
+  assert(gi > 0 && treeRows[gi].on === true, "Group on when absent");
+  treeRows[gi].act(null);
   assert.equal(w.h.shared.get("comet.try").group, false, "the Group row writes comet.try.group");
-  treeRows[0].set(1, null);
-  assert.equal(w.h.shared.get("comet.map"), "boxes", "the Map row writes comet.map");
   noErrors(w);
   pass("the monitor in tree mode: rows as the world and meters as their own layer, a row's words (its name, folder, toucher), a folder row's click closing and opening it (kept per space), the Look menu's Map and Group numbered folders with the boxes' items hidden, Map back to boxes at once; Settings › Map's Map and Group rows in their places");
 }

@@ -16,6 +16,8 @@ import { touchOrder } from "./layout.js";
 import { TICK_STEPS, tickShort } from "./view.js";
 import { frameGrips } from "./panel.js";
 import { fitTabs } from "./tabs.js";
+import { kindChip, kindChipW } from "./chips.js";
+import { VIOLET } from "./look.js";
 import { POINT_FADE } from "./point.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
 
@@ -818,7 +820,8 @@ function topBarOnce(T, act, more) {
       .border(1).border_color(alpha(AMBER, 0.45)).text_size(12 * U).text_color(AMBER).child(label)
       .on_hover((on, cx) => act.hover({ id: "top-missed", kind: "missed" }, 1, on, cx)), w, "top-missed");
   }
-  if (T.unseen > 0) {
+  // ((C2, round 2) Tree mode: the alerts not seen yet are the ⚠ kind chip's count instead (top bar or files strip).)
+  if (T.unseen > 0 && !T.filters?.round2) {
     const w = pane ? Math.max(44 * U, textW(num(T.unseen), 12 * U) + 36 * U) : Math.max(68 * U, textW(num(T.unseen), 13 * U) + 50 * U);
     add(btn("top-alerts", w).h(pane ? 20 * U : 26 * U).rounded(13 * U)
       .bg(alpha(RED, 0.12)).border(1).border_color(alpha(RED, 0.6))
@@ -892,7 +895,8 @@ function topBarOnce(T, act, more) {
   let chipW = chip.w + (T.track ? tmin + gap : 0);
   // (Merge 5) What of the filters always stays in a pane: the field while typing, a kept search's lit magnifier (they
   // never give way), counted as the chips are, before a pane's buttons go.
-  const least = pane && T.filters ? (T.filters.typing ? findW(pane, true, W) + gap : T.filters.find ? keptFindW(T.filters) + gap : 0) : 0;
+  // ((C2, round 2) And the kind chips: in a narrow bar they're the last thing to move into "…", after a pane's buttons.)
+  const least = (pane && T.filters ? (T.filters.typing ? findW(pane, true, W) + gap : T.filters.find ? keptFindW(T.filters) + gap : 0) : 0) + (pane ? roundChipsW(T.filters, pane, gap) : 0);
   if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap + least;
     if (total <= W - T.left - 40 * U) break;
@@ -932,13 +936,18 @@ function topBarOnce(T, act, more) {
   const keepPath = Math.min(Math.max(PATH_MIN, firstW, whole), Math.max(0, base - 40 * U));
   let fl = [], flW = 0;
   const kept = Boolean(T.filters?.typing || T.filters?.find);
-  if (T.filters) for (const level of kept ? [0, 1, 2, 3] : [0, 1, 2, 3, 4]) {
-    fl = level === 4 ? [] : filterEls(T.filters, act, pane, level > 0 || (pane && W < FILTER_NARROW), W, base - 40 * U - gap)
+  // ((C2, round 2) The chips last: the field to its magnifier, the whole-space button, the magnifier (kept while typing
+  // or with a search), then the chips.)
+  const r2 = Boolean(T.filters?.round2);
+  if (T.filters) for (const level of r2 || !kept ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]) {
+    fl = r2 ? filterEls(T.filters, act, pane, level > 0 || (pane && W < FILTER_NARROW), W, base - 40 * U - gap)
+      .filter(x => level < 2 || x[2] !== "top-whole").filter(x => level < 3 || kept || x[2] !== "top-find").filter(x => level < 4 || !x[2].startsWith("top-kind:"))
+      : level === 4 ? [] : filterEls(T.filters, act, pane, level > 0 || (pane && W < FILTER_NARROW), W, base - 40 * U - gap)
       .filter(x => level < 2 || !x[2].startsWith("top-kind:")).filter(x => level < 3 || x[2] !== "top-whole");
     flW = fl.reduce((a, x) => a + x[1], 0) + gap * fl.length;
     if (base - flW >= keepPath) break;
   }
-  if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
+  if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === (r2 ? "top-kind:alert" : "top-kind:gone")), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
   // ((FTop2) What gave way: a pane's buttons, the filters' parts; with the chips gone, their menu opens under the "…".)
   const fid = new Set(fl.map(x => x[2]));
   const gone = [...OVER_IDS.filter(id => had.has(id) && !ids.includes(id)), ...(T.filters ? [["kinds", "top-kind:read"], ["whole", "top-whole"], ["find", "top-find"]].filter(([, id]) => !fid.has(id)).map(([k]) => k) : [])];
@@ -999,7 +1008,7 @@ function trackChip(T, act, pane, room = Infinity, small = false) {
 export const TAB_CAPS = [160, 120, 90, 60, 0].map(c => c * U);
 export const tabW = (t, cap, pane) => {
   const size = pane ? 12 * U : 13 * U, x = pane ? 16 * U : 18 * U, least = 3 * size * 0.6;
-  return 10 * U + textW(fit(t.name, size, t.mac ? Infinity : Math.max(least, cap)), size) + (t.unseen > 0 ? 11 * U : 0) + (t.close ? 4 * U + x + 3 * U : 10 * U);
+  return 10 * U + textW(fit(t.name, size, t.mac ? Infinity : Math.max(least, cap)), size) + (t.unseen > 0 ? 11 * U : 0) + (t.close ? 4 * U + x + 3 * U : 10 * U) + (t.join ? x + 2 * U : 0);
 };
 // (The contract's default, Dec 11: in a full bar the tab names are cut first; the field gives way to its magnifier only
 // where even the chip, the shown tab and Whole Mac at their least (and a "+N" when there are others) don't fit beside it,
@@ -1036,6 +1045,18 @@ function tabsBar(T, act, pane, room, barGap = 4 * U) {
         .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.tab(t.id, cx))
         .child(div().flex_none().text_size(size).font_weight(t.here ? 700 : 500).text_color(t.here ? FG : MUTED).whitespace_nowrap().child(name))
         .when(t.unseen > 0, el => el.child(div().id(`top-tab-dot:${t.id}`).flex_none().ml(5 * U).size(6 * U).rounded(3 * U).bg(RED))));
+    // ((C2, round 2) Several spaces in one view: a tab's + (its room kept, shown while the pointer is on the tab, T.tabHot)
+    // adds its space's processes to this view; added, the tab outlined violet and the slot a ✕ that takes it out (the
+    // stop-recording ✕ hidden meanwhile: main.js gives it close false).)
+    if (t.join) {
+      const jid = `top-tab-join:${t.id}`, added = t.join === "added", lit = added || T.tabHot === t.id;
+      ids.push(jid);
+      if (added) el = el.bg(RAISED).border_color(alpha(VIOLET, 0.85));
+      el = el.child(h_flex().id(jid).flex_none().ml(2 * U).size(x).rounded(x / 2).items_center().justify_center().cursor_pointer()
+        .hover(st => st.bg(added ? alpha(RED, 0.16) : alpha(CYAN, 0.16))).child(svg(added ? ICON.close : ICON.plus).size(pane ? 9 * U : 11 * U).text_color(!lit ? CLEAR : added ? MUTED : CYAN))
+        .on_hover((on, cx) => act.hover({ id: jid, kind: "tab-join", tab: t.id }, 2, on, cx))
+        .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => added ? act.unjoin(t.id, cx) : act.join(t.id, cx)));
+    }
     if (t.close) {
       ids.push(`top-tab-x:${t.id}`);
       el = el.child(h_flex().id(`top-tab-x:${t.id}`).flex_none().ml(4 * U).mr(3 * U).size(x).rounded(x / 2).items_center().justify_center().cursor_pointer()
@@ -1143,7 +1164,10 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
     if (clear) find = find.child(findClear(act, hover("top-find-clear", "findClear")));
   }
   out.push([find, fw, "top-find"]);
-  for (const k of FILTER_KINDS) {
+  // ((C2, round 2) Tree mode (F.round2): the kind chips coloured, with the alerts' ⚠ chip after them (chips.js kindChip);
+  // below wide (F.chips false) none here: L2 stacks them in the files strip.)
+  if (F.round2) { if (F.chips !== false) out.push(...roundChips(F, act, pane, bh)); }
+  else for (const k of FILTER_KINDS) {
     const picked = Boolean(F.kinds?.includes(k)), on = !F.kinds || picked, id = `top-kind:${k}`;
     // ((FTop) With counts (F.counts: rows on the map per kind, on or off): the icon and the number, both dim at 0.)
     const n = F.counts ? Number(F.counts[k]) || 0 : null, words = n === null ? null : num(n), cw = n === null ? side : chipW(n, pane);
@@ -1160,6 +1184,16 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
     .child(svg(ICON.expand).size(icon).text_color(F.whole ? FG : MUTED))
     .on_hover(hover("top-whole", "whole")).on_mouse_down("left", press).on_click((_e, cx) => act.whole(cx)), side, "top-whole"]);
   return out;
+}
+// ((C2) The round 2 chips, [element, width, id] each as filterEls's: read, write, new, deleted and the alerts not seen yet,
+// each in its colour with its count (gray at 0), flashing as its count rises (F.flash: kind -> "lit" | "fading").)
+export const ROUND_CHIPS = [...FILTER_KINDS, "alert"];
+const roundChipsW = (F, pane, gap) => F?.round2 && F.chips !== false ? ROUND_CHIPS.reduce((a, k) => a + kindChipW(Number(F.counts?.[k]) || 0, pane) + gap, 0) : 0;
+function roundChips(F, act, pane, h) {
+  return ROUND_CHIPS.map(k => {
+    const n = Number(F.counts?.[k]) || 0, w = kindChipW(n, pane), picked = k !== "alert" && Boolean(F.kinds?.includes(k)), on = k === "alert" || !F.kinds || picked;
+    return [kindChip(k, n, w, h, F.flash?.[k] ?? null, { pane, picked, on, act }), w, `top-kind:${k}`];
+  });
 }
 // The kind chips' menu, under the chips: a row a kind (its icon, its word, a tick while it shows), lit only under the
 // pointer ((CUR) no first row lit: there's no keyboard). M: { kinds (null: all), top, right: where the chips end, from the

@@ -145,6 +145,12 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       core.pictures.push(pic);
       for (const w of core.waiting.splice(0)) if (!w.drop) w.answer();
     },
+    // ((C2) A new picture of SPACE's own (bySpace), the waiting calls answered as push's.)
+    pushTo(space, pic) {
+      (core.bySpace ??= {})[space] ??= [];
+      core.bySpace[space].push(pic);
+      for (const w of core.waiting.splice(0)) if (!w.drop) w.answer();
+    },
     // The 20 s wait ran out: every waiting next gets the current picture (made now: its `at` is AT, when given).
     timeout(at) { for (const w of core.waiting.splice(0)) if (!w.drop) w.answer(true, at); },
     // ((M3, E6) serve started again: every waiting next ends (its socket closed: io), its pictures count again under RUN.
@@ -204,7 +210,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         const whole = o.space === "mac" && !core.noTrack;
         if (!core.spaces.has(o.space) && !whole) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
         if (whole && !core.mac.pics.length) core.macPicture();
-        const list = whole ? core.mac.pics : core.pictures, newest = () => list[list.length - 1] ?? null;
+        // ((C2) A space with pictures of its own (bySpace: several spaces in one view, each tab's polled): those.)
+        const list = whole ? core.mac.pics : core.bySpace?.[o.space] ?? core.pictures, newest = () => list[list.length - 1] ?? null;
         core.unfolds.push(o.unfold);
         // ((M3, E6) A picture's run: its own, else the engine's; another run's --after is answered as if none was given.)
         const runIn = p => p?.run ?? core.run ?? null, runNow = runIn(newest());

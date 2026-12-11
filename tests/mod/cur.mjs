@@ -44,7 +44,8 @@ async function settingsWin(w, overlay = "ov1") {
   return W;
 }
 const TREE_LOOK = ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"];
-const TREE_MAP = ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "ticks-start", "ticks-feed", "ticks-tick", "own", "slide", "rank", "travel", "trail-fade"];
+// ((C2, round 2: re-aimed) The round 2 rows first; the Map choice, Dead boxes and the ticks gone from the window.)
+const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "own", "slide", "rank", "travel", "trail-fade"];
 
 // ---- the Look menu in tree mode: the owner's list in his order, Cable width thin | thick, Bursts fan | split, the
 // ---- presets Default and Space; each click one write, shown at once; boxes mode keeps its own menu ------------------
@@ -126,10 +127,10 @@ const TREE_MAP = ["map", "dead", "group", "width", "glow", "grid-motion", "see-n
   await W.click("settings-section-map");
   assert.deepEqual(W.rows(), TREE_MAP, `Settings › Map in tree mode (${W.rows()})`);
   const title = id => text(W.sid(`settings-row-${id}`));
-  for (const [id, words] of [["width", "Cable width"], ["see-nodes", "Rows see-through"], ["bursts", "Bursts"], ["ticks-start", "Ticks a new row starts with"], ["own", "Programs' own files"],
+  for (const [id, words] of [["width", "Cable width"], ["see-nodes", "Rows see-through"], ["bursts", "Bursts"], ["own", "Programs' own files"],
     ["slide", "Slide the view"], ["rank", "Which comets win"], ["travel", "Travel speed"], ["trail-fade", "Trail fade"]]) assert(title(id).startsWith(words), `${id}: ${title(id)}`);
   assert(title("trail-fade").includes("travelling comet") && title("travel").includes("Auto at first") && title("own").includes("fold at first"), "Trail fade: the travelling comet's trail; Travel speed Auto first; own files fold first");
-  for (const [id, opts] of [["map", ["tree", "boxes"]], ["dead", ["go", "gray"]], ["width", ["thin", "thick"]], ["bursts", ["fan", "split"]], ["own", ["fold", "show"]], ["rank", ["busiest", "recent"]],
+  for (const [id, opts] of [["width", ["thin", "thick"]], ["bursts", ["fan", "split"]], ["own", ["fold", "show"]], ["rank", ["busiest", "recent"]],
     ["travel", ["auto", "1", "2", "4", "8"]]]) assert.deepEqual(W.pills(id), opts, `${id}: one choice row (${W.pills(id)})`);
   for (const id of ["group", "glow", "grid-motion", "see-tint", "slide"]) assert(W.sid(`settings-${id}`), `${id}: a switch`);
   let k = w.h.sharedWrites.length;
@@ -152,11 +153,9 @@ const TREE_MAP = ["map", "dead", "group", "width", "glow", "grid-motion", "see-n
   assert(w.h.shared.get("comet.try")?.own === false && m.L.rows.some(r => r.key.startsWith("~/.cargo")), "show: cargo's own files are rows at once");
   await W.click("settings-own-fold");
   assert(w.h.shared.get("comet.try")?.own === true && !m.L.rows.some(r => r.key.startsWith("~/.cargo")), "fold: gone again");
-  const st = w.h.shared.get("comet.ticks")?.start;
-  await W.click("settings-ticks-start-more");
-  assert(w.h.shared.get("comet.ticks")?.start > (st ?? 60), "the ticks on Map's page: a start's + writes comet.ticks");
-  const said = title("dead");
-  assert(said.includes("A row lives on ticks") && !/\bbox(es)?\b/.test(said.replace(/Dead boxes/g, "")), `Dead boxes' words name rows in tree mode: ${said}`);
+  // ((C2, round 2: re-aimed) The ticks and Dead boxes left the window (Row life and Old rows fold to replace them:
+  // c2.mjs); their rows' writes are obsolete in round 2.)
+  assert(!W.sid("settings-ticks-start-more") && !W.sid("settings-row-dead"), "no ticks or Dead boxes rows in tree mode");
   await S.closeCopy(W.win);
   noErrors(w);
   // Boxes mode: Watch, Map, Ticks and Try, Map's own rows.

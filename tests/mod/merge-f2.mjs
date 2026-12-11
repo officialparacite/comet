@@ -208,7 +208,8 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
     return { ids: t.all.map(x => S.idOf(x) ?? "").filter(id => /^settings-row-/.test(id)).map(id => id.slice(13)), t };
   };
   const T = await rowsOf(w), j = T.ids.indexOf("see-panels");
-  assert(j > 0 && T.ids[j - 1] === "see-nodes" && T.ids[j + 1] === "see-tint" && T.ids[0] === "map", `Settings › Map in tree mode: Map first, Tint right after the see-throughs (${T.ids})`);
+  // ((C2, round 2: re-aimed) The round 2 rows first (Row life), no Map row any more.)
+  assert(j > 0 && T.ids[j - 1] === "see-nodes" && T.ids[j + 1] === "see-tint" && T.ids[0] === "rowlife" && !T.ids.includes("map"), `Settings › Map in tree mode: the round 2 rows first, Tint right after the see-throughs (${T.ids})`);
   // ((CUR) Trail fade is tree mode's too now: the travelling comet's trail.)
   assert(!T.ids.some(x => ["trail", "trail-style", "places", "box-life"].includes(x)), "no boxes-only row in tree mode");
   const wb = await world({ pics: [lastPic()], map: "boxes", claim: true }), mb = wb.monitor();

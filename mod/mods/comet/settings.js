@@ -26,6 +26,7 @@ import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf, WIDTHS, WIDTH, width
 import { BURSTS_KEY, BURSTS, burstsOf } from "./bursts.js";
 import { trackArgs, trackWhy } from "./tabs.js";
 import { SPEED_KEY, SPEEDS, speedOf, speedWord } from "./travel.js";
+import { ROWLIFE_KEY, ROWLIFE_STEPS, ROWLIFE, rowLifeOf, lifeWords, FOLDTO_KEY, FOLDTO_STEPS, FOLDTO, foldToOf, foldWords, HISTORY_KEY, HISTORY_STEPS, HISTORY, historyOf, historyWords, SAFETY_KEY, safetyOf, TEXT_STEPS, TEXT, textKey, textOf, textWords } from "./chips.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
 // (FTop) What a Watch kind that's off says in place of its count.
@@ -505,8 +506,38 @@ export class SettingsWindow {
   // view taken from it); the rest made here with the tree's words.)
   treeRows(rows) {
     const by = id => rows.find(r => r.id === id);
-    return [this.mapRow(), this.deadRow(true), this.groupRow(), this.cableRow(), this.glowRow(), by("grid-motion"), ...SEE_ROWS.map(x => this.seeRow(x, true)), this.tintRow(true),
-      this.burstsRow(), ...this.tickRows(true), this.ownRow(), by("slide"), by("rank"), this.travelRow(), this.fadeRow(true)].filter(Boolean);
+    // ((C2, round 2) The tree from /: the round 2 rows first (round2Rows); the Map choice, Dead boxes and the ticks gone from
+    // the window (row life and fold back replace them; boxes mode keeps its own rows).)
+    return [...this.round2Rows(), this.groupRow(), this.cableRow(), this.glowRow(), by("grid-motion"), ...SEE_ROWS.map(x => this.seeRow(x, true)), this.tintRow(true),
+      this.burstsRow(), this.ownRow(), by("slide"), by("rank"), this.travelRow(), this.fadeRow(true)].filter(Boolean);
+  }
+  // ((C2, round 2: contract.md "the tree from /") Row life (shared comet.rowlife, seconds: 10 at first; the stepper in the
+  // tree's bottom-left corner is the same), Old rows fold to (comet.foldto: the top, 1, 2 or 3 levels; 1), History
+  // (comet.history: off to 30 min; 5 min), Safety limit (comet.safety: on unless false), Text size in comet's own layout
+  // and in panes (L2's comet.text.<form>: 80% to 160%; 100%). Each written only on a change.)
+  round2Rows() {
+    const put = (key, v, now) => { if (v !== now) setShared(key, v); };
+    const life = rowLifeOf(shared(ROWLIFE_KEY)), fold = foldToOf(shared(FOLDTO_KEY)), hist = historyOf(shared(HISTORY_KEY)), safe = safetyOf(shared(SAFETY_KEY));
+    const rows = [
+      this.ownList("rowlife", "Row life", "How long a row stays after its last touch: its meter is the life it has left, then it fades out. A touch gives it the whole life again. The stepper in the tree's bottom-left corner sets it too.",
+        ROWLIFE_STEPS.map(x => [x, String(x), lifeWords(x)]), ROWLIFE_STEPS.indexOf(life), lifeWords(ROWLIFE), x => put(ROWLIFE_KEY, x, life)),
+      this.ownChoice("foldto", "Old rows fold to", "What stays of the tree once its rows' life runs out, gray: the top (nothing but / and the spaces' folders), or the first 1, 2 or 3 levels of each tree. Folders you opened stay open until you close them.",
+        FOLDTO_STEPS.map(x => [x, String(x), foldWords(x)]), FOLDTO_STEPS.indexOf(fold), foldWords(FOLDTO), x => put(FOLDTO_KEY, x, fold)),
+      this.ownList("history", "History", "How long each Inspector's lower half keeps what ended: the processes that ran and the files whose rows' life ran out, dimmed, reading how long ago. Off: no history. Kept in memory for each comet view.",
+        HISTORY_STEPS.map(x => [x, String(x), historyWords(x)]), HISTORY_STEPS.indexOf(hist), historyWords(HISTORY), x => put(HISTORY_KEY, x, hist)),
+      this.ownChoice("safety", "Safety limit", "When comet's own work for a picture takes over about 30 ms, it first updates the tree at most every 0.2 s, then shows each folder's newest rows with +N more; it steps back when the work fits. The hint line says when it's on.",
+        [[true, "on", "on"], [false, "off", "off"]], safe ? 0 : 1, "on", x => put(SAFETY_KEY, x, safe)),
+    ];
+    for (const [form, word] of [["layout", "comet's own layout"], ["pane", "panes"]]) {
+      const key = textKey(form), v = textOf(shared(key));
+      rows.push(this.ownList(`text-${form}`, `Text size in ${word}`, `How big the tree's rows and the Inspectors' words are in ${word} (the Aa control in the tree's corner sets it too).`,
+        TEXT_STEPS.map(x => [x, String(Math.round(x * 100)), textWords(x)]), Math.max(0, TEXT_STEPS.findIndex(x => Math.abs(x - v) < 1e-9)), textWords(TEXT), x => put(key, x, v)));
+    }
+    return rows;
+  }
+  // ((C2) A stepped row of the monitor's own (no comet-core command), as ownChoice's with a - + stepper.)
+  ownList(id, title, about, options, at, first, put) {
+    return { ...this.ownChoice(id, title, about, options, at, first, put), type: "list", words: ["less", "more"] };
   }
   // ((CUR) A choice row of the monitor's own (no comet-core command): OPTIONS [value, word in its pills' ids, word shown],
   // AT the one set, PUT(value) writing it (only on a change).)
