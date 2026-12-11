@@ -2761,6 +2761,10 @@ if (run124) {
   S.call(pa, "event", cx => A.heapUp(ev(300, 200), cx));
   await w.all();
   assert.equal(w.h.shared.get("comet.track") ?? null, null, "RAM's drag cleared: a release does nothing");
+  // ((B2-Y) One 100 s old still lasts: the pane follows the window's moves.)
+  S.setShared("ram.track.drag", { at: Date.now() - 100000, space: "spB", terminal: "tpB1", label: "&2 kiro" });
+  await w.all();
+  assert(root().handlers.on_window_mouse_move, "a drag 100 s old still lasts");
   // One older than 120 s: over.
   S.setShared("ram.track.drag", { at: Date.now() - 121000, space: "spB", terminal: "tpB1", label: "&2 kiro" });
   await w.all();

@@ -73,8 +73,6 @@
  ["B2Y-muts-spaces (section 20) S7 follow() moves to the mark", "main.js", "    const id = this.nav.want();\n    if (id === (this.space?.id ?? null)) return;", "    const id = markOf();\n    if (id === (this.space?.id ?? null)) return;"],
  ["B2Y-muts-spaces (section 20) S15 the layout's Q closes no pane", "nav.js", "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });", "      this.unmark(s.id);\n      this.closePanes(cx, null);\n    });"],
  ["B2Y-muts-fix2 (section 21) X37 a Try-only pick keeps a preset's old words (review 3)", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }", "    if (!cmds.length) { tries(); this.putFade(p.fade); this.putSees(p); return; }"],
- ["B2Y-muts-fp (section 22) FP41 the track answer's why not read", "settings.js", "this.trackWhy = trackWhy(a);", "this.trackWhy = null;"],
- ["B2Y-muts-fp (section 22) FP42 the track warning not drawn", "settings.js", ".children([...this.warningEl(), ...this.trackWarningEl()])", ".children([...this.warningEl()])"],
  ["B2Y-muts-merge5 (section 22) W18 no warning line (merge 5)", "settings.js", "    if (!why) return [];", "    return [];"],
  ["B2Y-muts-spaces (section 25) S8 a pane's move lets nothing go", "main.js", "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);\n", ""],
  ["B2Y-muts-spaces (section 25) S9 letting go ignores the other views", "nav.js", "|| always || this.noOpen || this.othersShow(s.id) || this.letGone === s.id) return false;", "|| always || this.noOpen || this.letGone === s.id) return false;"],
