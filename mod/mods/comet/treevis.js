@@ -1,0 +1,338 @@
+// (R2F-d) The visible set in tree mode, kept from picture to picture: view.js visibleSet's answers for what tree mode
+// reads (tree.js: folded, lit, held, gray; flow.js and main.js: procs, dim, decaying, boxes (histUnfold, the pointer's
+// hold), matches, found), worked out from what changed since the picture before instead of every entry afresh. Merge
+// M5 measured visibleSet at 39-50 ms on a cargo build's busiest pictures in Herdr's engine (3,300-3,500 boxes): the
+// programs' own files (ownFiles: regexes per outside entry and toucher, ~34 ms), the boxes' Health (a Map per box,
+// ~11 ms), each box's ticks and meter goal (~6 ms), the drawn set (~2.5 ms).
+// - The index (TV, kept on the copy's Health, so a new space or a Health made anew starts it again): a record per path
+//   of the picture, its entry's touches ([id, count] of each `who` row), its last touch and kinds as last seen. An entry
+//   whose record says the same feeds nothing (Health.take's rule: no new touches), so only the changed ones are fed,
+//   by the same rule as Health.take, on the same Health (point.js reads its `since`, life.js its ends).
+// - Own files: an outside entry is a program's own file when one of the processes that touched it (its `who`, those
+//   the picture has) or that list it (their `files`) is named as its path is (view.js ownedBy, namesOf); each path's
+//   answer kept per program name (OWN), worked out again only when its touchers changed, one of them came, went or was
+//   renamed (by id: BY), a process's `files` listing changed for it, its alert or sensitivity changed, or the `own`
+//   Try switch.
+// - Not made in tree mode (layout.js's alone, boxes mode): `ticks`, `next`, `own` (null here). `boxes` is the drawn set
+//   as a Set made only when something reads more of it than whether it holds a path (Drawn).
+// The search, the chips' kinds, the count, tracking and the whole space are as visibleSet works them: they narrow
+// which processes show and which boxes are lit, over the boxes (only while one of them is on).
+import { Health, KINDS, ticksOf, mostOf, fed, ticksLeft, lifeFrom, pattern, matches, ranked, unseenAlerts, pointedAt, ownedBy, namesOf } from "./view.js";
+
+// (view.js touchesOf) A box's touches by process: the most any of its `who` rows says; null: no `who`.
+function touchesOf(e) {
+  if (!Array.isArray(e.who)) return null;
+  const by = new Map();
+  for (const w of e.who) if (Array.isArray(w) && typeof w[0] === "string") by.set(w[0], Math.max(by.get(w[0]) ?? 0, Number(w[2]) || 0));
+  return by;
+}
+// (view.js kindsAt) The kinds a box shows for process ID (null: any).
+function kindsAt(e, id) {
+  const who = Array.isArray(e.who) ? e.who : null, out = new Set();
+  if (!who) { if (e.did) out.add(e.did); if (e.gone) out.add("gone"); return out; }
+  let last = null;
+  for (const w of who) {
+    if (!Array.isArray(w)) continue;
+    if (id === null || w[0] === id) out.add(w[1]);
+    if (!last || (w[3] ?? 0) > (last[3] ?? 0)) last = w;
+  }
+  if (e.gone && (id === null ? who.length > 0 || e.did : last?.[0] === id)) out.add("gone");
+  if (id === null && e.did && !who.length) out.add(e.did);
+  return out;
+}
+const NOT_ROW = {};
+const whoOf = e => {
+  if (!Array.isArray(e.who)) return null;
+  const k = new Array(2 * e.who.length);
+  for (let i = 0; i < e.who.length; i++) { const w = e.who[i]; k[2 * i] = Array.isArray(w) ? w[0] : NOT_ROW; k[2 * i + 1] = Array.isArray(w) ? w[2] : undefined; }
+  return k;
+};
+// (OWN) ownedBy's answers, by path and a process's names (namesOf joined): pure, so one for every copy; let go whole
+// past OWN_MAX paths.
+const OWN = new Map(), OWN_MAX = 20000;
+function ownedOnce(path, key, names) {
+  let m = OWN.get(path);
+  if (m === undefined) { if (OWN.size >= OWN_MAX) OWN.clear(); m = new Map(); OWN.set(path, m); }
+  let v = m.get(key);
+  if (v === undefined) { v = ownedBy(path, names); m.set(key, v); }
+  return v;
+}
+
+// (Drawn) The drawn set of one visible set (not the whole space's): whether it holds a path is worked out from that
+// path's record as it is until the next set changes it (its own file or not, touched, its ticks' end against the set's
+// NOW, lit) and the set's own unseen alerts, held boxes and the boxes its comets were on, so nothing is made per box for
+// it; the next set asks it of each box before changing the box's record (the pointer's hold: Health.kept), and asked
+// later than that it throws (nothing holds one so long). Anything more (histUnfold adds a history entry's paths; a check
+// lists it) makes it a plain Set first, while its records are still its own (before the next set: else it throws).
+export class Drawn extends Set {
+  constructor(tv, gen, now, alerts, lit, held, on) { super(); Object.assign(this, { tv, gen, now, alerts, lit, held, on, made: false }); }
+  holds(r) { return !r.mine && (this.alerts.has(r.p) || (r.act && (this.lit === null || this.lit.has(r.p)) && r.end > this.now)); }
+  make() {
+    if (this.made) return;
+    if (this.tv.gen !== this.gen) throw new Error("the drawn set of an older visible set (treevis.js Drawn)");
+    for (const r of this.tv.recs.values()) if (this.holds(r)) super.add(r.p);
+    for (const p of this.held) super.add(p);
+    for (const p of this.on) super.add(p);
+    this.made = true;
+  }
+  has(p) {
+    if (this.made) return super.has(p);
+    if (this.tv.gen !== this.gen && !(this.tv.gen === this.gen + 1 && this.tv.passing)) throw new Error("the drawn set of an older visible set (treevis.js Drawn)");
+    if (this.on.has(p) || this.held.has(p)) return true;
+    const r = this.tv.recs.get(p);
+    return r !== undefined && this.holds(r);
+  }
+  add(p) { this.make(); return super.add(p); }
+  delete(p) { this.make(); return super.delete(p); }
+  clear() { this.make(); return super.clear(); }
+  get size() { this.make(); return super.size; }
+  forEach(f, t) { this.make(); return super.forEach(f, t); }
+  values() { this.make(); return super.values(); }
+  keys() { this.make(); return super.keys(); }
+  entries() { this.make(); return super.entries(); }
+  [Symbol.iterator]() { this.make(); return super.values(); }
+}
+// A box's ticks' end (ms, the pictures' clock) from its Health ST, one taken every TICK s: alive while the clock is before
+// it (Health.level's ticks over 0: a whole number of ticks, so floor((now - at) / tick) < h is now < at + h tick);
+// Infinity while stopped, -Infinity with none left or no Health.
+const endOf = (st, tick) => st === undefined || !(st.h > 0) ? -Infinity : tick === null ? Infinity : st.at + st.h * tick * 1000;
+
+// (A process's names as the own-files rule takes them, by its name and agent: namesOf's regexes once per name.)
+const NAMES = new Map(), NAMES_MAX = 2000;
+function namesKey(pr) {
+  const k = `${pr?.name ?? ""}\u0000${pr?.agent ?? ""}`;
+  let v = NAMES.get(k);
+  if (v === undefined) { if (NAMES.size >= NAMES_MAX) NAMES.clear(); const names = namesOf(pr); v = { key: names.join("\u0001"), names }; NAMES.set(k, v); }
+  return v;
+}
+const sameList = (a, b) => { if (a === b) return true; if (!a || !b || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+// The index for Health H: made anew when another space, a Health started again, or a picture visibleSet took in between
+// (H.pic is then not the index's) has left it behind.
+function indexOf(H) {
+  const tv = H.tv;
+  if (tv && tv.boxes === H.boxes && tv.space === H.space && tv.pic === H.pic) return tv;
+  return H.tv = { boxes: H.boxes, space: H.space, pic: undefined, gen: 0, fresh: true, recs: new Map(), by: new Map(), ids: new Map(), has: new Map(),
+    alerts: new Set(), own: null, folded: new Set(), out: null, order: null, top: -Infinity, tick: undefined };
+}
+// Record R's candidates for owning it changed to CAND: the index by process id (BY) follows.
+function candTo(tv, r, cand) {
+  const was = r.cand;
+  if (sameList(was, cand)) return;
+  if (was) for (const id of was) if (!cand.includes(id)) { const s = tv.by.get(id); if (s) { s.delete(r); if (!s.size) tv.by.delete(id); } }
+  for (const id of cand) if (!was || !was.includes(id)) { let s = tv.by.get(id); if (!s) tv.by.set(id, s = new Set()); s.add(r); }
+  r.cand = cand;
+}
+
+/** The visible set for picture PIC in tree mode: view.js visibleSet's options and answers (but `ticks`, `next`, `own`:
+ * null), kept from picture to picture on O.health (a Health of its own when absent: nothing kept). */
+export function treeVisible(pic, o = {}) {
+  const now = o.now ?? pic.at ?? 0, procs = (pic.procs ?? []).filter(p => p && typeof p.id === "string");
+  const byId = new Map(procs.map(p => [p.id, p]));
+  const ids = o.ids instanceof Set ? o.ids : null, { re } = ids ? { re: null } : pattern(o.find), searched = re !== null || ids !== null;
+  const track = typeof o.track === "string" && o.track ? o.track : null;
+  // (The search first, as visibleSet's: a pass cut short throws here, before anything is changed.)
+  const searchedProcs = ids ? procs.filter(pr => ids.has(pr.id)) : procs.filter(pr => matches(re, pr));
+  const found = searched ? new Set(searchedProcs.map(p => p.id)) : null;
+  let shownProcs = track === null ? searchedProcs : searchedProcs.filter(pr => pr.terminal === track);
+  const matched = searched ? shownProcs.length : null;
+  const kinds = Array.isArray(o.kinds) && o.kinds.length && KINDS.some(k => !o.kinds.includes(k)) ? new Set(o.kinds.filter(k => KINDS.includes(k))) : null;
+  const count = Number.isInteger(o.count) && o.count >= 1 ? o.count : null;
+  const T = ticksOf(o.ticks), tick = T.tick_s, whole = Boolean(o.whole), own = o.own !== false;
+  const alerts = pic.alerts ?? [], unseen = unseenAlerts(pic);
+  const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), alertPaths = new Set(unseen.map(a => a?.path).filter(Boolean));
+  const allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
+  // (Health.take's start: another space starts again; the clock's speed; the same picture again feeds nothing.)
+  const H = o.health instanceof Health ? o.health : new Health(), space = pic?.space?.id ?? null;
+  if (space !== H.space) { H.space = space; H.pic = null; H.boxes = new Map(); H.kept = null; }
+  H.retick(now, tick);
+  const feed = pic !== H.pic, tv = indexOf(H), fresh = tv.fresh, gen = ++tv.gen, recs = tv.recs;
+  tv.fresh = false;
+  // (The comets: the chips (each process's kinds over the boxes), the count; the picked one and those with an alert.)
+  if (kinds) {
+    const boxes = [];
+    for (const e of pic.files ?? []) if (e && typeof e.path === "string" && (!e.folder || e.folded)) boxes.push(e);
+    for (const e of pic.outside ?? []) if (e && typeof e.path === "string") boxes.push(e);
+    shownProcs = shownProcs.filter(pr => boxes.some(e => [...kindsAt(e, pr.id)].some(k => kinds.has(k))));
+  }
+  if (count !== null) shownProcs = ranked(shownProcs, o.rank === "recent" ? "recent" : "busiest").slice(0, count);
+  const P = new Set(shownProcs.map(p => p.id));
+  if (o.pick && byId.has(o.pick)) P.add(o.pick);
+  for (const id of alertProcs) if (byId.has(id)) P.add(id);
+  const dim = new Set();
+  for (const id of P) for (let up = byId.get(id)?.parent, k = 0; up && k < 64; up = byId.get(up)?.parent, k++) if (!P.has(up) && byId.has(up)) dim.add(up);
+  const narrowed = searched || count !== null || kinds !== null || track !== null;
+  const on = new Set();
+  for (const id of [...P, ...dim]) { const at = byId.get(id)?.at; if (typeof at === "string") on.add(at); }
+  const held = new Set(), names = whole ? null : pointedAt(pic, o.point), before = H.kept ?? null;
+  // ---- own files: what can change a path's answer since the set before (its own entry's change is found as it's seen):
+  // a process came, went or was renamed (its paths by BY), a process's `files` listing it, its alert, the Try switch.
+  const nm = new Map();
+  for (const pr of procs) nm.set(pr.id, namesKey(pr));
+  const hasNow = new Map();
+  for (const pr of procs) for (const f of pr.files ?? []) {
+    if (!Array.isArray(f)) continue;
+    let l = hasNow.get(f[0]);
+    if (l === undefined) hasNow.set(f[0], l = []);
+    if (l[l.length - 1] !== pr.id) l.push(pr.id);
+  }
+  const redo = r => { if (r) r.od = true; };
+  if (tv.own !== own) { for (const r of recs.values()) r.od = true; tv.own = own; }
+  for (const [id, n] of nm) if (tv.ids.get(id) !== n.key) for (const r of tv.by.get(id) ?? []) r.od = true;
+  for (const id of tv.ids.keys()) if (!nm.has(id)) for (const r of tv.by.get(id) ?? []) r.od = true;
+  tv.ids = new Map([...nm].map(([id, n]) => [id, n.key]));
+  for (const [p, l] of hasNow) if (!sameList(tv.has.get(p), l)) redo(recs.get(p));
+  for (const p of tv.has.keys()) if (!hasNow.has(p)) redo(recs.get(p));
+  tv.has = hasNow;
+  for (const p of allAlertPaths) if (!tv.alerts.has(p)) redo(recs.get(p));
+  for (const p of tv.alerts) if (!allAlertPaths.has(p)) redo(recs.get(p));
+  tv.alerts = allAlertPaths;
+  // (The unseen alerts' boxes, marked on their records: no lookup per box.)
+  for (const p of alertPaths) { const r = recs.get(p); if (r) { r.pa = r.ag; r.ag = gen; } }
+  // ---- each box of the picture against its record.
+  const lit = narrowed ? new Set() : null, ok = k => !kinds || kinds.has(k), wholeList = whole ? [] : null;
+  // (The latest end of a box's ticks among those not held by an alert: some box still loses ticks while it's ahead of
+  // NOW. Kept from set to set (a feed only moves an end on); looked for again over every record when the box that had it
+  // went or turned alert (BAD), and afresh with the clock's speed changed.)
+  const allEnds = fresh || tv.tick !== tick;
+  tv.tick = tick;
+  let top = allEnds ? -Infinity : tv.top, bad = false, flipped = false, seen = 0;
+  // (Health.take's rule for entry E of record R: a new box (touched) starts its ticks, an old one is fed its new touches.)
+  const healthOf = (r, e, last) => {
+    let st = H.boxes.get(r.p);
+    const by = touchesOf(e);
+    if (!st) {
+      r.st = undefined;
+      if (!e.did && !e.gone) return;
+      const n = by ? [...by.values()].reduce((a, k) => a + k, 0) : 0;
+      st = { h: fed(0, Math.max(1, n), T), at: last ?? now, by: by ?? new Map(), last, from: lifeFrom(e, T) };
+      H.boxes.set(r.p, st);
+      r.st = st;
+      return;
+    }
+    let n = 0;
+    if (by) for (const [id, k] of by) { n += Math.max(0, k - (st.by.get(id) ?? 0)); st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }
+    else if (last !== null && (st.last === null || last > st.last)) n = 1;
+    if (n > 0) {
+      const t = Math.max(st.at, last ?? now), left = ticksLeft(st.h, st.at, t, tick);
+      if (left <= 0 && tick > 0) st.from = st.at + st.h * tick * 1000;
+      st.h = fed(left, n, T); st.at = t;
+    }
+    if (last !== null) st.last = Math.max(st.last ?? last, last);
+    r.st = st;
+  };
+  // (Record R's own-files answer worked out again: its touchers the picture has, and those listing it.)
+  const ownOf = r => {
+    r.od = false;
+    const cand = [], k = r.who, p = r.p;
+    if (k) for (let j = 0; j < k.length; j += 2) if (typeof k[j] === "string" && !cand.includes(k[j])) cand.push(k[j]);
+    const hl = hasNow.get(p);
+    if (hl) for (const id of hl) if (!cand.includes(id)) cand.push(id);
+    candTo(tv, r, cand);
+    let mine = false;
+    if (own && !r.sens && !allAlertPaths.has(p)) for (const id of cand) { const n = nm.get(id); if (n !== undefined && ownedOnce(p, n.key, n.names)) { mine = true; break; } }
+    if (mine !== r.mine) { r.mine = mine; if (mine) tv.folded.add(p); else tv.folded.delete(p); flipped = true; }
+  };
+  // (Each list's records in the order the picture before had them: the engine keeps its entries' order, so most are
+  // found by a step along that list (a few further on past the ones gone), the rest by path.)
+  const lists = [pic.files ?? [], pic.outside ?? []], order = [[], []];
+  tv.passing = true;
+  for (let li = 0; li < 2; li++) {
+    const list = lists[li], out = li === 1, prev = tv.order?.[li] ?? [], ord = order[li];
+    let j = 0;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (!e || typeof e.path !== "string" || (!out && e.folder && !e.folded)) continue;
+      const p = e.path;
+      let r = j < prev.length && prev[j].p === p ? prev[j++] : undefined;
+      if (r === undefined) {
+        for (let k = j + 1; k < j + 4 && k < prev.length; k++) if (prev[k].p === p) { r = prev[k]; j = k + 1; break; }
+        if (r === undefined) r = recs.get(p);
+      }
+      let again = false, moved = allEnds;
+      const had = r !== undefined, prevEnd = had ? r.end : -Infinity;
+      // (Held by the pointer: whether the set before drew it, asked before its record changes.)
+      const was = names !== null && !!before?.has(p);
+      if (r === undefined) {
+        const last = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null;
+        r = { p, e, out, last, who: whoOf(e), act: !!(e.did || e.gone), sens: !!e.sensitive, st: undefined, end: -Infinity, g: gen,
+          ag: alertPaths.has(p) ? gen : -1, pa: -1, mine: false, cand: null, od: out };
+        recs.set(p, r);
+        seen++;
+        if (feed) healthOf(r, e, last); else r.st = H.boxes.get(p);
+        moved = true;
+      } else {
+        if (r.g === gen) again = true; else { r.g = gen; seen++; }
+        if (r.e !== e || again) {
+          const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null, act = !!(e.did || e.gone), sens = !!e.sensitive;
+          // (The same touches: each `who` row's id and count as the record has them, in order; a row that isn't a list
+          // never is, so its entry is taken afresh.)
+          const who = Array.isArray(e.who) ? e.who : null, kw = r.who;
+          let same = who === null || kw === null ? who === kw : kw.length === 2 * who.length;
+          if (same && who !== null) for (let q = 0, z = 0; q < who.length; q++, z += 2) {
+            const w = who[q];
+            if (w == null || kw[z] !== w[0] || kw[z + 1] !== w[2]) { same = false; break; }
+          }
+          if (feed && (again || !same || last !== r.last || act !== r.act)) { healthOf(r, e, last); moved = true; }
+          if (!same) r.who = whoOf(e);
+          if (out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;
+          r.e = e;
+          if (last !== r.last) r.last = last;
+          if (act !== r.act) r.act = act;
+          if (sens !== r.sens) r.sens = sens;
+          if (out !== r.out) r.out = out;
+        }
+      }
+      if (!again) ord[ord.length] = r;
+      // (Nothing of it changed, nothing narrows, no alert on it now or the set before, the pointer not on it: as it was.)
+      if (!moved && !r.od && r.ag < gen - 1 && lit === null && !whole && !was) continue;
+      if (r.od) { if (r.out) ownOf(r); else { r.od = false; candTo(tv, r, []); if (r.mine) { r.mine = false; tv.folded.delete(p); flipped = true; } } }
+      // (Its ticks' end; an unseen alert's box keeps its ticks, its clock held (Health.level), and loses none meanwhile.)
+      const alert = r.ag === gen, st = r.st;
+      if (alert) {
+        if (st !== undefined && now > st.at) st.at = now;
+        // (Newly alerted, it may have been the latest end: looked for again.)
+        if (had && r.pa !== gen - 1 && prevEnd >= top) bad = true;
+        moved = true;
+      }
+      if (moved) r.end = endOf(st, tick);
+      if (!alert && (moved || r.ag === gen - 1) && r.end > top) top = r.end;
+      if (r.mine) continue;
+      let isLit = true;
+      if (lit !== null) {
+        const who = Array.isArray(e.who) ? e.who : null;
+        const did = who ? [...P].some(id => [...kindsAt(e, id)].some(ok)) : (!searched && count === null && track === null && [...kindsAt(e, null)].some(ok));
+        isLit = did || allAlertPaths.has(p);
+        if (isLit) lit.add(p);
+      }
+      if (whole) { wholeList.push(p); continue; }
+      if (was && !alert && r.act && isLit && !(r.end > now) && !on.has(p) && names(p)) held.add(p);
+    }
+  }
+  // ---- the paths gone from the picture: their records, and (as Health.take) their boxes.
+  // (Every record was on the lists of the picture before, those of a fresh index are all seen.)
+  if (seen < recs.size) for (const r of [...(tv.order?.[0] ?? []), ...(tv.order?.[1] ?? [])]) if (r.g !== gen && recs.get(r.p) === r) {
+    if (r.mine) { tv.folded.delete(r.p); flipped = true; }
+    if (r.end >= top) bad = true;
+    candTo(tv, r, []);
+    recs.delete(r.p);
+    if (feed) H.boxes.delete(r.p);
+  }
+  tv.order = order;
+  tv.passing = false;
+  if (fresh && feed) for (const p of [...H.boxes.keys()]) if (!recs.has(p)) H.boxes.delete(p);
+  if (feed) H.pic = pic;
+  tv.pic = H.pic;
+  // (The own files: a Set of this set's own, made again only when one came or went (a set kept is never changed).)
+  if (flipped || tv.out === null) tv.out = new Set(tv.folded);
+  const folded = tv.out;
+  // (The whole space's: every box but the own files, made here; and in both, the boxes the comets drawn are on.)
+  // (Some box still loses ticks: one not held by an alert whose end is ahead.)
+  if (bad) { top = -Infinity; for (const r of recs.values()) if (r.ag !== gen && r.end > top) top = r.end; }
+  tv.top = top;
+  const decaying = tick !== null && top > now;
+  const drawn = whole ? (folded.size ? new Set(wholeList) : null) : new Drawn(tv, gen, now, alertPaths, lit, held, on);
+  if (whole && drawn) for (const at of on) drawn.add(at);
+  H.kept = whole ? null : drawn;
+  return { procs: P, dim, boxes: drawn, lit, ticks: null, next: null, most: mostOf(T), decaying, own: null, packed: !whole && o.places === "packed",
+    matches: matched, found, folded, held, gray: whole };
+}

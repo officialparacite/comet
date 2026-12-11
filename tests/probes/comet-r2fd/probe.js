@@ -3,14 +3,15 @@
 // part, appended: vtimed.js), a series of real pictures as compact texts (scene.js) and runs check once per case.
 // init, for each picture in order:
 //   old: merge-r2's visible set, timed part by part (the copy's own Health, the monitor's default filters: tree mode);
-//   mod: the module's visibleSet (today's, whichever it is) on the same pictures, a Health of its own;
+//   mod: tree mode's visible set (treevis.js treeVisible: R2F-d's, kept from picture to picture) on the same pictures;
 //   take: comet's own Monitor (main.js, as Herdr builds it under check: no loops) taking each picture, JSON.parse
 //   first, timed as a whole and per call it makes (each wrapped on the instance), the safety limit's own clock beside.
 // The numbers are thrown (check prints them as its error). CASE (case.js): "replay" or "fixture"; PART: old | mod | take,
 // one a run (Herdr's engine stops an init past about 500 ms, the modules' first run too: merge-r2's take() of six busy
 // pictures doesn't fit, so run.sh takes a window of them: COMET_PROBE_LAST, COMET_PROBE_COUNT).
 import { View, div } from "gpui-kit";
-import { visibleSet, visibleSetTimed, Health, boxesAll } from "./view.js";
+import { visibleSetTimed, Health, boxesAll } from "./view.js";
+import { treeVisible } from "./treevis.js";
 import { Hues } from "./hues.js";
 import { Monitor } from "./comet.js";
 import { CASE, PART, W, H } from "./case.js";
@@ -32,7 +33,7 @@ export default class Probe extends View {
           const [all] = time(() => visibleSetTimed(pic, { ...FILTERS(pic), health: Hh }, parts));
           rows.push(`${Math.round(text.length / 1024)} KB, ${boxes.length} boxes: ${round(all)} (${Object.entries(parts).map(([k, v]) => `${k} ${round(v)}`).join(", ")})`);
         } else {
-          const [all] = time(() => visibleSet(pic, { ...FILTERS(pic), health: Hh }));
+          const [all] = time(() => treeVisible(pic, { ...FILTERS(pic), health: Hh }));
           rows.push(`${Math.round(text.length / 1024)} KB, ${boxes.length} boxes: ${round(all)}`);
         }
       }

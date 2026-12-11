@@ -8,6 +8,9 @@
 import { shared, setShared } from "herdr";
 import { visibleSet, pattern, KINDS, KIND_WORDS, DEFAULTS, Health, TICKS, TICK_STEPS, ticksOf, tickStep, tickWords, mostOf, pointedAt, DEAD, deadOf } from "./view.js";
 import { TooSlow, Unfinished } from "./rx.js";
+// ((R2F-d) Tree mode's visible set, kept from picture to picture (the same answers for what the tree reads).)
+import { treeVisible } from "./treevis.js";
+import { MAP, mapOf } from "./tree.js";
 import { placeKey } from "./nav.js";
 import { NAME } from "./draw.js";
 import { U } from "./look.js";
@@ -130,7 +133,9 @@ export class Filters {
     // ((L2) Tree mode draws no comet count (the lead, Dec 11: videos 21-28 and 35 show only Row life and the 🧹 at the
     // bottom left): every comet shows there, a count kept from boxes mode left for boxes.)
     const count = this.m.treeOn?.() ? null : this.count;
-    const set = (find, ids) => visibleSet(pic, { now, find, ids, kinds: this.kinds, count, rank: this.settings.rank, pick,
+    // ((R2F-d) The Map tree: treevis.js's, from what changed since the picture before; boxes: view.js's, afresh.)
+    const vs = mapOf(shared(MAP)) === "tree" ? treeVisible : visibleSet;
+    const set = (find, ids) => vs(pic, { now, find, ids, kinds: this.kinds, count, rank: this.settings.rank, pick,
       whole: this.whole, ticks: this.ticks(), places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null,
       health: this.health, point: this.m.pointed?.() ?? null });
     const g0 = this.going;
