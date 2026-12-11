@@ -4733,3 +4733,64 @@ if (on()) {
   noErrors(w);
   pass("(X's b parts of verify #4 and #23, on the tree) a deleted file or folder (gone a time or true) crossed out on its row while the picture has it, a live one not; gone with the picture");
 }
+
+// ---- 58. (tree.mjs 11's kept parts, on round 2's tree) a row's look: a faint fill and a frame in its toucher's colour,
+// ---- its top on a native spring, a folder's name with its slash (a file's without), a sensitive file's red frame, the
+// ---- root names bold, a meter as wide as its goal; a click on a folder row closes and opens it, kept per space.
+// ---- (moved from tree.mjs section 11, L255-352: its nesting, the engine's fold and the Map choice are round 1's) ----
+if (on()) {
+  const w = await tw({ pics: [FAM], claim: true, size: [2000, 1200] }), m = w.monitor(), LK = w.mod.look, TR = w.mod.tree;
+  await w.frame(); await w.frame(16);
+  const life = k => w.byId(`life:${k}`), src = m.L.row.get("src"), kidsOf = n => n.kidsResolved ?? n.kids;
+  assert(src && src.color, `(src touched: ${src?.color})`);
+  assert.equal(opv(life("src"), "bg"), LK.mix(LK.TILE_BG, src.color, 0.1), "a faint fill in its toucher's colour");
+  assert.equal(opv(life("src"), "border_color"), LK.mix(LK.CARD_STROKE, src.color, 0.75), "its frame in the toucher's colour");
+  const springOf = n => n.ops.find(o => o[0] === "spring");
+  assert(springOf(w.byId("row:src"))?.[1] === "top", "its top on a native spring");
+  assert(text(w.byId("row:src")).includes("src/") && !text(w.byId("row:src/a.rs")).includes("a.rs/"), `a folder's name with its slash, a file's without (${text(w.byId("row:src"))})`);
+  assert.equal(opv(life("~/.ssh/id_ed25519"), "border_color"), LK.RED, "a sensitive file's red frame");
+  const weights = k => w.tree().all.filter(n => w.ancestors(n, w.tree()).includes(life(k))).map(n => opv(n, "font_weight")).filter(Boolean);
+  const roots = m.L.rows.filter(r => r.bold && w.byId(`row:${r.key}`)).map(r => r.key);
+  assert(roots.length && roots.every(k => weights(k).includes(700)) && !weights("src").includes(700), `root names bold (${roots}), others not`);
+  const meterId = w.ids(x => x.startsWith("meter:row:src~"))[0];
+  assert(meterId, "src's meter drawn in the meters' layer");
+  const mw = m.list.places().at.get("src").w - 2 * TR.ROW_PAD * m.geo.text / LK.U;
+  assert(Math.abs(opv(w.byId(meterId), "w") - Math.max(opv(w.byId(meterId), "h"), mw * src.goal)) < 1e-6, `as wide as its goal (${opv(w.byId(meterId), "w")})`);
+  // A click on a folder row closes it, again opens it; kept per space.
+  assert(m.L.row.get("src").open !== false && m.L.row.has("src/a.rs"), "(src open)");
+  await rowClick(w, "src");
+  assert(m.L.row.get("src").open === false && !m.L.row.has("src/a.rs"), "a click on src's row closes it");
+  const kept = () => w.h.shared.get(`comet.tree.open.${RIFT}`);
+  assert.deepEqual(kept(), { src: false }, `kept per space (${JSON.stringify(kept())})`);
+  await rowClick(w, "src");
+  assert(m.L.row.get("src").open !== false && m.L.row.has("src/a.rs"), "again: open");
+  noErrors(w);
+  pass("(tree.mjs 11's kept parts, on round 2's tree) a row's faint fill and frame in its toucher's colour, its top on a native spring, a folder's name with its slash and a file's without, a sensitive file's red frame, the root names bold, a meter as wide as its goal; a click on a folder row closes and opens it, kept per space");
+}
+
+// ---- 59. (fp.mjs 1's kept part, on round 2's tree: cur.mjs 7 checks main.js's half with canOpen given by hand, not a
+// ---- click on the row) a group row (rift-many-… ×18) opens to its folders by a click on it: its folders laid under it
+// ---- as rows, its +N gone, kept in the space's open folders under its key; a second click closes it, nothing under it.
+// ---- (moved from fp.mjs section 1, L65-168: its nesting is round 1's) ----
+if (on()) {
+  const scene = JSON.parse(readFileSync(new URL("../fixtures/answers/mac-scene.json", import.meta.url), "utf8"));
+  const pic = { ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" };
+  const w = await tw({ pics: [pic], claim: true, size: [2000, 1300] }), m = w.monitor(), K = `comet.tree.open.${pic.space.id}`;
+  await w.frame(); await w.frame(16);
+  const g = () => m.L.rows.find(r => r.group > 0 && r.name.startsWith("rift-many-"));
+  const key = g()?.key;
+  assert(key && g().canOpen === true && g().open === false && g().folded > 0 && w.byId(`row:${key}`), `a group row, closed, its +N (${JSON.stringify(g() && [g().name, g().group, g().folded])})`);
+  const n = g().group;
+  assert(!m.L.rows.some(r => r.parent === key), "(nothing under it while closed)");
+  await rowClick(w, key);
+  await w.frame(16);
+  const kids = m.L.rows.filter(r => r.parent === key);
+  assert(g().open === true && g().folded === 0, `a click on it: open, no +N (${g().open}, +${g().folded})`);
+  assert(kids.length === n && kids.every(r => r.kind === "dir" && r.group === 0 && r.name.startsWith("rift-many-") && r.depth === g().depth + 1), `its ${n} folders laid under it as folder rows (${kids.length})`);
+  assert.equal(w.h.shared.get(K)?.[key], true, "kept in the space's open folders under its key");
+  await rowClick(w, key);
+  await w.frame(16);
+  assert(g().open === false && !m.L.rows.some(r => r.parent === key) && w.h.shared.get(K)?.[key] === false, "a second click: closed, nothing under it");
+  noErrors(w);
+  pass("(fp.mjs 1's kept part, on round 2's tree) a group row opens to its folders by a click on it: its 18 folders laid under it as folder rows one step in, its +N gone, kept in the space's open folders under its key; a second click closes it");
+}

@@ -152,5 +152,14 @@
  ["B2Y135 (56, #79) Esc while naming closes the window", "settings.js", "    if (this.naming === null) { this.close(); return; }\n    this.naming = null; this.presetWords = null;", "    this.close(); return;\n    this.naming = null; this.presetWords = null;"],
  ["B2Y136 (56, #79) [ and ] not typed into a name", "settings.js", "else if (!chord && [...ch].length === 1 && ch >= \" \" && ch !== \"\\u007f\") {", "else if (!chord && [...ch].length === 1 && ch >= \" \" && ch !== \"\\u007f\" && ch !== \"[\" && ch !== \"]\") {"],
  ["B2Y137 (57, #4) a deleted row's name not crossed out", "treedraw.js", "      if (r.gone) t = t.line_through();\n", ""],
- ["B2Y138 (57, #23) a row's deleted mark dropped", "tree.js", "gone: be?.gone ?? null, sens,", "gone: null, sens,"]
+ ["B2Y138 (57, #23) a row's deleted mark dropped", "tree.js", "gone: be?.gone ?? null, sens,", "gone: null, sens,"],
+ ["B2Y139 (58, tree 11) a touched row's fill and frame in the cards' plain colours", "treedraw.js", "  return { frame: mix(CARD_STROKE, r.color, FRAME_MIX), fill: mix(TILE_BG, r.color, FILL_MIX), name: FG, icon: r.color };", "  return { frame: CARD_STROKE, fill: CARD_BG, name: FG, icon: r.color };"],
+ ["B2Y140 (58, tree 11) a sensitive file's frame not red", "treedraw.js", "  if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };", "  if (r.sens) return { frame: CARD_STROKE, fill: SENS_BG, name: SENS_TEXT, icon: RED };"],
+ ["B2Y141 (58, tree 11) a row's top without its spring", "treedraw.js", "  if (V.springs) el = el.spring(\"top\", ROW_SPRING);\n  const guides", "  const guides"],
+ ["B2Y142 (58, tree 11) a folder's name without its slash", "treedraw.js", "export const slashed = r => r.kind === \"dir\" && !String(r.name).endsWith(\"/\") ? `${r.name}/` : String(r.name);", "export const slashed = r => String(r.name);"],
+ ["B2Y143 (58, tree 11) the root names not bold", "treedraw.js", "        .font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);", "        .font_weight(500).text_color(c.name).child(name);"],
+ ["B2Y144 (58, tree 11) a meter as wide as its row", "treedraw.js", ".w(Math.max(hh, mw * goal * z)).rounded(hh / 2)", ".w(Math.max(hh, mw * z)).rounded(hh / 2)"],
+ ["B2Y145 (58, tree 11) a folder row's click not kept for its space", "main.js", "    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });", "    setShared(`comet.tree.open.${this.space.id}`, { [r.key]: !r.open, ...this.treeOpen() });"],
+ ["B2Y146 (59, fp 1) an opened group row lays nothing under it", "tree.js", "      if (g.opened) for (const f of g.ok.slice().sort(order)) emit(f, gr, depth + 2, kt, kl + 1);\n", ""],
+ ["B2Y147 (59, fp 1) a group opens only by its folders' own keys", "tree.js", "opened: open.get(gk) === true });", "opened: false });"]
 ]
