@@ -1,0 +1,254 @@
+[
+ [
+  "comment only (must survive)",
+  "flow.js",
+  "// The flow in tree mode, round 2 (part F2,",
+  "// The flow in tree mode, round two (part F2,"
+ ],
+ [
+  "F2-1 cables end at the root row's top, not its input",
+  "flow.js",
+  "const narrow = geo.tier === \"narrow\", inp = inpOf(rb),",
+  "const narrow = geo.tier === \"narrow\", inp = { x: rb.x, y: rb.y },"
+ ],
+ [
+  "F2-2 narrow joins as far back as wide",
+  "flow.js",
+  "J = { x: inp.x - (narrow ? JOIN_IN_NARROW : JOIN_IN), y: inp.y };",
+  "J = { x: inp.x - JOIN_IN, y: inp.y };"
+ ],
+ [
+  "F2-3 exits not centred on the prism's middle",
+  "flow.js",
+  "y0 = P.y + P.h / 2 - step * (n - 1) / 2;",
+  "y0 = P.y + P.h / 2;"
+ ],
+ [
+  "F2-4 narrow exits from the prism's middle",
+  "flow.js",
+  "y0 = (geo.tree?.y ?? P.y) + NARROW_TOP;",
+  "y0 = P.y + P.h / 2;"
+ ],
+ [
+  "F2-5 every head at the first's place",
+  "flow.js",
+  "c.u = uBack(c.acc, Math.min(HEAD_BACK + hs * i, HEAD_FAR * c.acc[ARC_N]));",
+  "c.u = uBack(c.acc, Math.min(HEAD_BACK, HEAD_FAR * c.acc[ARC_N]));"
+ ],
+ [
+  "F2-6 exits in the picture's order, not by hue",
+  "flow.js",
+  "cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));",
+  "cables.sort((a, b) => C.order.get(a.id) - C.order.get(b.id));"
+ ],
+ [
+  "F2-7 a cable for a process resting past 3 s",
+  "flow.js",
+  "      if (!last || now - last.t > REST_MS) continue;\n",
+  "      if (!last) continue;\n"
+ ],
+ [
+  "F2-8 a cable grown at once",
+  "flow.js",
+  "c.g = smooth((now - c.born) / GROW_MS);",
+  "c.g = 1;"
+ ],
+ [
+  "F2-9 a moved place never taken by a head",
+  "flow.js",
+  "if (h.to.x !== c.to.x || h.to.y !== c.to.y) { h.to = c.to; if (c.grown) { h.landed = false; h.at = now; } }",
+  "if (!h.to) h.to = c.to;"
+ ],
+ [
+  "F2-10 the geometry never placed again",
+  "flow.js",
+  "    if (sig === this.gsig) return false;\n",
+  "    if (this.gsig !== null) return false;\n"
+ ],
+ [
+  "F2-11 a new place mid-glide stops the head",
+  "flow.js",
+  "if (c.grown) { h.landed = false; h.at = now; }",
+  "if (c.grown) { h.landed = false; h.at = now; h.ux = 0; h.uy = 0; }"
+ ],
+ [
+  "F2-12 a gliding head never lands",
+  "flow.js",
+  "if (Math.hypot(ax.d, ay.d) <= LAND && Math.hypot(ax.u, ay.u) * FLOW_FRAME <= LAND)",
+  "if (Math.hypot(ax.d, ay.d) <= 0 && Math.hypot(ax.u, ay.u) * FLOW_FRAME <= LAND)"
+ ],
+ [
+  "F2-13 a ripple's way from the file up",
+  "flow.js",
+  "  return keys.reverse();\n",
+  "  return keys;\n"
+ ],
+ [
+  "F2-14 the ripple's arrival grows with the depth",
+  "flow.js",
+  "for (const r of this.ripples) { const a = r.start + RIPPLE_MS; if (r.key === key",
+  "for (const r of this.ripples) { const a = r.start + RIPPLE_MS * r.n / 3; if (r.key === key"
+ ],
+ [
+  "F2-15 a row waits till the ripple reaches it, not its parent",
+  "flow.js",
+  "const t = start + RIPPLE_MS * (i - 1) / n, w = this.waiting.get(k);",
+  "const t = start + RIPPLE_MS * i / n, w = this.waiting.get(k);"
+ ],
+ [
+  "F2-16 a new row with no ripple shows before its parent",
+  "flow.js",
+  "if (pw != null && pw > now && !(w >= pw)) this.waiting.set(r.key, pw);",
+  "if (false) this.waiting.set(r.key, pw);"
+ ],
+ [
+  "F2-17 no cap a process",
+  "flow.js",
+  "if (at.length >= RIPPLES_MAX || at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;",
+  "if (at.length >= RIPPLES_MAX) return false;"
+ ],
+ [
+  "F2-18 no cap in all",
+  "flow.js",
+  "if (at.length >= RIPPLES_MAX || at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;",
+  "if (at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;"
+ ],
+ [
+  "F2-19 a picture's touches all at once (no rhythm)",
+  "flow.js",
+  "this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), fresh,",
+  "this.ripple(t.row, t.pr, t.did, now, fresh,"
+ ],
+ [
+  "F2-20 a sensitive file's ripple in its process's colour",
+  "flow.js",
+  "const n = chain.length - 1, color = sens ? RED : procColor(pr);",
+  "const n = chain.length - 1, color = procColor(pr);"
+ ],
+ [
+  "F2-21 a folded busy row never pulses",
+  "flow.js",
+  "start, busy: Boolean(row.busy) };",
+  "start, busy: false };"
+ ],
+ [
+  "F2-22 the same picture again ripples again",
+  "flow.js",
+  "    if (pic !== this.pic) {\n",
+  "    if (true) {\n"
+ ],
+ [
+  "F2-23 follow's oldest ripple",
+  "flow.js",
+  "if (r.start <= now && (!best || r.start >= best.start)) best = r;",
+  "if (r.start <= now && (!best || r.start < best.start)) best = r;"
+ ],
+ [
+  "F2-24 rows that waited never told shown",
+  "flow.js",
+  "if (t <= now) { this.waiting.delete(k); this.shown = true; this.changed = true; }",
+  "if (t <= now) { this.waiting.delete(k); this.changed = true; }"
+ ],
+ [
+  "F2-25 beads flow for any grown cable",
+  "flow.js",
+  "return this.cables.some(c => c.running && c.grown && now - c.at <= REST_MS);",
+  "return this.cables.some(c => c.grown);"
+ ],
+ [
+  "F2-26 T2's where not asked",
+  "flow.js",
+  "  if (typeof L?.where === \"function\" && typeof path === \"string\") { const r = L.where(path); if (r && r.key != null) return r; }\n",
+  ""
+ ],
+ [
+  "F2-27 sparks fly past the second pillar",
+  "flowdraw.js",
+  "x1 = P2.x + Math.min(4, P2.w / 2);",
+  "x1 = P2.x + P2.w + 60;"
+ ],
+ [
+  "F2-28 a spark lands past the pillar",
+  "flowdraw.js",
+  "dotEl(P2.x + Math.min(6, P2.w / 2 + 2), a.y, 3 * text,",
+  "dotEl(P2.x + P2.w + 30, a.y, 3 * text,"
+ ],
+ [
+  "F2-29 flashes not at their process's level",
+  "flowdraw.js",
+  "kids.push(boxEl(b, 2, alpha(r.color, q50(FLASH_O * (1 - gq / FLASH_MS) * o)), FLASH_W));",
+  "kids.push(boxEl(b, 2, alpha(r.color, q50(FLASH_O * (1 - gq / FLASH_MS))), FLASH_W));"
+ ],
+ [
+  "F2-30 the port white for one cable",
+  "flowdraw.js",
+  "on.length === 1 ? on[0].color : WHITE",
+  "WHITE"
+ ],
+ [
+  "F2-31 the port before a cable reaches the join",
+  "flowdraw.js",
+  "const on = flow.cables.filter(c => flow.plugged(c)), J = flow.join;",
+  "const on = flow.cables, J = flow.join;"
+ ],
+ [
+  "F2-32 beads at full for a faded cable",
+  "flowdraw.js",
+  "alpha(c.color, Math.min(1, fade(\"cable\", c.id)))",
+  "alpha(c.color, 1)"
+ ],
+ [
+  "F2-33 thin pillars drawn as glass",
+  "flowdraw.js",
+  "  if (R.w < GLASS_LEAST) {\n",
+  "  if (R.w < 0) {\n"
+ ],
+ [
+  "F2-34 a ripple's levels at half its time",
+  "flowdraw.js",
+  "Math.ceil(Math.max(1e-9, age) / (RIPPLE_MS / r.n))));",
+  "Math.ceil(Math.max(1e-9, age) / (RIPPLE_MS / 2))));"
+ ],
+ [
+  "F2-35 the ripple's front a level behind",
+  "flowdraw.js",
+  "const f = Math.max(0, Math.min(1, age / (RIPPLE_MS / r.n) - (lv - 1))), a = W.ends[lv - 1], b = W.ends[lv];",
+  "const f = 0, a = W.ends[lv - 1], b = W.ends[lv];"
+ ],
+ [
+  "F2-36 cables not through their paints' level (ended at full)",
+  "flowdraw.js",
+  "const o = Math.min(1, (c.running ? 1 : ENDED_O) * fade(\"cable\", c.id));",
+  "const o = Math.min(1, fade(\"cable\", c.id));"
+ ],
+ [
+  "F2-37 follow without the frame's cx",
+  "main.js",
+  "if (typeof this.followTo === \"function\") this.followTo(r.key, cx);",
+  "if (typeof this.followTo === \"function\") this.followTo(r.key);"
+ ],
+ [
+  "F2-38 follow told every frame",
+  "main.js",
+  "    if (!r || r === this.followRipple) return;\n",
+  "    if (!r) return;\n"
+ ],
+ [
+  "F2-39 rows that waited never drawn again",
+  "main.js",
+  "    const part = this.mapPart, key = { key: this.pk };\n    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n  }\n",
+  "    const part = this.mapPart, key = { key: this.pk };\n    void part; void key;\n  }\n"
+ ],
+ [
+  "F2-40 the flow's frames never stop",
+  "main.js",
+  "    if (!F.moving(F.now) && !easing) return;\n    this.flowWait = true;",
+  "    this.flowWait = true;"
+ ],
+ [
+  "F2-41 a frame timer per draw",
+  "main.js",
+  "    if (this.flowWait || !F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while",
+  "    if (!F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while"
+ ]
+]

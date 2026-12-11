@@ -15,7 +15,10 @@ const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "m
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
 let passed = 0, section = 0;
 const ONLY = process.env.M3_ONLY ? Number(process.env.M3_ONLY) : null;
-const on = () => ++section === ONLY || ONLY === null;
+// ((F2, round 2) Round 2 removed FXJ's trail, jump line and bursts' small comets with the travel between folders; the
+// rule this section checked holds for round 2's elements in f2.mjs section 9. Its code stays for B2 to delete.)
+const OBSOLETE = new Map([[1, "FXJ's trail, jump line and small comets at their process's level once (gone with the travel: f2.mjs section 9 checks round 2's)"]]);
+const on = () => { ++section; const why = OBSOLETE.get(section); if (why) { console.log(`OBSOLETE in round 2 (F2): section ${section}: ${why}`); return false; } return section === ONLY || ONLY === null; };
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;

@@ -200,7 +200,10 @@ if (on(3)) {
   assert(asked > 0, "the next loop's start asked for (a redraw at the middle)");
   // (The monitor: the first loop at the window's start, the second from its middle on, one timer for it.)
   const w = await treeWorld(), m = w.monitor(), u0 = m.lifeU;
-  const dying = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(u0.ends.get(r.key)) && w.byId(r.id)).sort((a, b) => u0.ends.get(a.key) - u0.ends.get(b.key))[0];
+  // ((F2, round 2: re-aimed) The first to die among the rows drawn lit: a row still waiting for its ripple to show it
+  // (flow.js waits, in monitor.rowsWait) is drawn as before its touch until then, so its bulb's div is new at its
+  // window's start and LATER_MS's render comes first, by life.js's rule.)
+  const dying = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(u0.ends.get(r.key)) && w.byId(r.id) && !m.rowsWait?.has(r.key)).sort((a, b) => u0.ends.get(a.key) - u0.ends.get(b.key))[0];
   const end = u0.ends.get(dying.key);
   await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(30);
   const l1 = loopsIn(rowLife(w, dying.key));

@@ -14,7 +14,27 @@ let passed = 0;
 // (FXJ_ONLY=N runs the Nth section alone: each section checked against the code before this part, one at a time.)
 const ONLY = process.env.FXJ_ONLY ? Number(process.env.FXJ_ONLY) : null;
 let section = 0;
-const on = () => ++section === ONLY || ONLY === null;
+// ((F2, round 2) Round 2 removed the travel between folders: every comet's head stays at the root, its cable into `/`,
+// each touch a ripple from `/` down its path (contract "round 2: the tree from /"). The sections whose rule went say so
+// and name the check that replaced it; their code stays for B2 to delete (f2-notes.md "obsolete in round 2").)
+const OBSOLETE = new Map([
+  [1, "a comet flying to its places in turn (no flights: cables grow from their exits into the root, f2.mjs sections 1 and 3)"],
+  [2, "the head flying row to row with its trail (the head stays at the root: f2.mjs section 1)"],
+  [3, "a flying comet joining a folder's cable (one join before the root's input: f2.mjs section 1)"],
+  [4, "jumps past 50 queued places (no queue: past the ripple caps rows light at once, f2.mjs section 5)"],
+  [5, "\"−N s\" behind (no travel, nothing lags: ripples replay a picture's touches within REPLAY_MS)"],
+  [6, "fan bursts' small comets (a burst is several ripples at once, up to the caps: f2.mjs section 5)"],
+  [7, "split bursts' hops (as 6)"],
+  [8, "the trail's, jump line's and small comets' levels (round 2's elements at their level once: f2.mjs section 9)"],
+  [9, "the travel given to the flow (none: the picture and its layout given to the flow, f2.mjs section 10)"],
+  [10, "a comet resting till its turn: a timer for that moment (nothing is due without frames: f2.mjs section 10)"],
+  [11, "follow chasing a flying head (follow hands the newest ripple's row to L2's followTo: f2.mjs section 10)"],
+  [12, "a row's light waiting for its comet (it waits for its ripple: f2.mjs section 4, merge-f1.mjs's rowWaits)"],
+  [13, "Travel speed and Bursts read, \"−N s\" drawn (no travel: those settings rows go, C2/B2)"],
+  [14, "Travel speed and Bursts changed mid-travel (as 13)"],
+  [16, "Map: tree after boxes makes a travel (none made)"],
+]);
+const on = () => { ++section; const why = OBSOLETE.get(section); if (why) { console.log(`OBSOLETE in round 2 (F2): section ${section}: ${why}`); return false; } return section === ONLY || ONLY === null; };
 const pass = s => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${s.slice(0, 80)}"`); passed++; console.log(`PASS: ${s}`); };
 // The mod's files under the strict stub, as harness.mjs loadMod copies them (a copy of this file's own).
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-fxj."));

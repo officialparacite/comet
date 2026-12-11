@@ -98,26 +98,26 @@
  [
   "FP16 a ripple by the product again",
   "flowdraw.js",
-  "o = fade(\"proc\", r.by), par =",
-  "o = fade(\"row\", r.key) * fade(\"proc\", r.by), par ="
+  "const o = fade(\"proc\", r.by), going = age < RIPPLE_MS;",
+  "const o = fade(\"row\", r.key) * fade(\"proc\", r.by), going = age < RIPPLE_MS;"
  ],
  [
   "FP17 a spark by the product again",
   "flowdraw.js",
-  "const o = fade(\"proc\", s.by), y = row.out.y;",
-  "const o = fade(\"row\", s.key) * fade(\"proc\", s.by), y = row.out.y;"
+  "const o = fade(\"proc\", s.by), a = outOf(b), x1 =",
+  "const o = fade(\"row\", s.key) * fade(\"proc\", s.by), a = outOf(b), x1 ="
  ],
  [
   "FP18 a ripple by its row's level",
   "flowdraw.js",
-  "o = fade(\"proc\", r.by), par =",
-  "o = fade(\"row\", r.key), par ="
+  "const o = fade(\"proc\", r.by), going = age < RIPPLE_MS;",
+  "const o = fade(\"row\", r.key), going = age < RIPPLE_MS;"
  ],
  [
   "FP19 a spark by its row's level",
   "flowdraw.js",
-  "const o = fade(\"proc\", s.by), y = row.out.y;",
-  "const o = fade(\"row\", s.key), y = row.out.y;"
+  "const o = fade(\"proc\", s.by), a = outOf(b), x1 =",
+  "const o = fade(\"row\", s.key), a = outOf(b), x1 ="
  ],
  [
   "FP20 a change with no terminal asks the list (the old trackArgs)",

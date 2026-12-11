@@ -266,13 +266,17 @@ if (on()) {
   const L = { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), prism: { x: 40, y: 20, w: 34, h: h - 40, inp: { x: 40, y: h / 2 } },
     pillar: { x: RX + 80, y: 20, w: 34, h: h - 40, out: { x: RX + 114, y: h / 2 } }, circles: [], w: RX + 114, h, tries: tries(null) };
   // (Halfway through a ripple down f0's guide to f0/x (cargo's, "a") and one to f1/y (git's, "g"); a spark of each.)
+  // ((F2, round 2: re-aimed) Round 2's ripples run from the root down their chain of row keys (flow.js chainOf), drawn
+  // where a geometry source (L2's monitor.geo and rowBox; here the rows' own boxes) places the rows.)
   const at = NOW - FL.RIPPLE_MS / 2, sat = NOW - FL.SPARK_MS / 2;
-  const flow = { now: NOW, cables: [], joins: [], jumps: [], plans: [], flows: () => false,
-    ripples: [{ key: "f0/x", from: "f0", by: "a", color: amber, start: at }, { key: "f1/y", from: "f1", by: "g", color: pink, start: at }],
+  const flow = { now: NOW, cables: [], join: null, flows: () => false, plugged: () => false,
+    ripples: [{ key: "f0/x", chain: ["", "f0", "f0/x"], n: 2, by: "a", color: amber, start: at, busy: false }, { key: "f1/y", chain: ["", "f1", "f1/y"], n: 2, by: "g", color: pink, start: at, busy: false }],
     sparks: [{ key: "f0/x", by: "a", color: amber, start: sat }, { key: "f1/y", by: "g", color: pink, start: sat }] };
+  const G = { geo: { tier: "wide", prism: L.prism, pillar: L.pillar, tree: { x: TX, y: 0, w: RX - TX, h }, indent: 25, text: 1 },
+    rowBox: k => { const r = row.get(k); return r ? { x: r.x, y: r.y, w: r.w, h: r.h, guide: r.x + 8 } : null; }, w: L.w, h: L.h };
   // (The pointing part's levels: cargo faded, git lit; every row faded.)
   const fade = (k, r) => k === "proc" || k === "cable" ? (r === "a" ? PT.FADED : 1) : k === "row" ? PT.FADED : 1;
-  const draw = ui => D.flowTails(L, flow, { view: { z: 1 }, now: NOW, ...ui });
+  const draw = ui => D.flowTails(L, flow, { G, now: NOW, ...ui });
   const lit = draw({}), faded = draw({ fade });
   // (Each element of COLOR: a path's paint level, a div's bg alpha (its dots) or border alpha (the row's flash).)
   const alphaOf = c => c ? parseInt(String(c).slice(7, 9) || "ff", 16) / 255 : null;
