@@ -29,12 +29,14 @@ pub const ARG_CHARS: usize = 256;
 /// Herdr's 8 MiB): sensitive ones and those an alert names always, then
 /// the crossed-out ones, the newest deletes first, then the others by
 /// their last touch, the newest first, this many in all. A folded folder's
-/// own entry isn't one. Those left out are counted (`files_left`,
-/// `outside_left`).
+/// own entry isn't one. Those this cap leaves out are counted
+/// (`files_left`, `outside_left`).
 pub const TOUCHED: usize = 4_000;
 /// A touch older than this (the monitor's longest History, 30 min) isn't
-/// sent: its entry is counted with those left out (sensitive and alerted
-/// ones aside).
+/// sent, and isn't counted in `files_left` or `outside_left` either (the
+/// review of E9, its finding 1: those counts say what the cap cut, which a
+/// touch no History shows any more isn't); sensitive and alerted ones are
+/// sent whatever their age.
 pub const HISTORY_NS: i64 = 30 * 60 * NS_PER_S;
 
 pub fn short_args(argv: &[String]) -> Vec<String> {
@@ -198,13 +200,14 @@ pub struct Picture {
     pub at: i64,
     pub space: SpaceInfo,
     pub files: Vec<Entry>,
-    /// Touched entries of the space left out (TOUCHED, HISTORY_NS): a
-    /// touched file in a folded folder isn't sent, a crossed-out one isn't
-    /// either, and a file or folder of a folder shown open is sent as an
-    /// untouched one. 0 when none.
+    /// Touched entries of the space the cap left out (TOUCHED; a touch
+    /// past HISTORY_NS is left out too, uncounted): a touched file in a
+    /// folded folder isn't sent, a crossed-out one isn't either, and a
+    /// file or folder of a folder shown open is sent as an untouched one.
+    /// 0 when none.
     pub files_left: usize,
     pub outside: Vec<Entry>,
-    /// Outside files left out (TOUCHED, HISTORY_NS), not sent. 0 when none.
+    /// Outside files the cap left out (TOUCHED), not sent. 0 when none.
     pub outside_left: usize,
     pub procs: Vec<ProcEntry>,
     pub alerts: Vec<AlertEntry>,
@@ -396,8 +399,9 @@ struct Build<'a> {
     folder_score: HashMap<Nid, f64>,
     /// The space's touched entries drawn, folded boxes' own aside (`group`).
     touched: Vec<Spot>,
-    /// The touched entries this picture doesn't send (`budget`), and how
-    /// many of the space's and of the outside files.
+    /// The touched entries this picture doesn't send (`budget`): those the
+    /// cap cut, counted (how many of the space's and of the outside files),
+    /// and those past HISTORY_NS, not counted.
     left: HashSet<Spot>,
     files_left: usize,
     outside_left: usize,
@@ -502,7 +506,8 @@ impl Build<'_> {
     /// and `outside` together): sensitive ones and those an alert names
     /// always, then crossed-out ones, the newest deletes first, then the
     /// others touched in the last HISTORY_NS, the newest first. The rest
-    /// go in `left`, counted per list.
+    /// go in `left`: those the cap cut counted per list, the older ones
+    /// not counted.
     fn budget(&mut self) {
         let w = self.w;
         let l = &w.listing;
@@ -523,6 +528,8 @@ impl Build<'_> {
             } else if let Some(t) = last.filter(|&t| self.now - t <= HISTORY_NS) {
                 rest.push(key(t));
             } else {
+                // Past HISTORY_NS: no History shows it, so it's left out
+                // without being counted as cut.
                 left.insert(spot);
             }
         };
@@ -535,17 +542,19 @@ impl Build<'_> {
         for (o, f) in w.out.iter().enumerate().filter(|(_, f)| out_shown(f, self.now)) {
             each(Spot::Out(o), f.sensitive, f.gone, f.state.as_ref().map(|t| t.last), &mut left);
         }
+        // What the cap cuts: the only ones counted.
         let mut room = TOUCHED.saturating_sub(always);
         gone.sort_unstable_by_key(|x| std::cmp::Reverse(x.0));
-        left.extend(gone.iter().skip(room).map(|x| x.1));
+        let mut cut: Vec<Spot> = gone.iter().skip(room).map(|x| x.1).collect();
         room = room.saturating_sub(gone.len());
         if rest.len() > room {
             // The newest `room` first, the rest after them.
             rest.select_nth_unstable_by(room, |a, b| b.0.cmp(&a.0));
-            left.extend(rest[room..].iter().map(|x| x.1));
+            cut.extend(rest[room..].iter().map(|x| x.1));
         }
-        self.files_left = left.iter().filter(|s| matches!(s, Spot::In(_))).count();
-        self.outside_left = left.len() - self.files_left;
+        self.files_left = cut.iter().filter(|s| matches!(s, Spot::In(_))).count();
+        self.outside_left = cut.len() - self.files_left;
+        left.extend(cut);
         self.left = left;
     }
 

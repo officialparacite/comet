@@ -2729,8 +2729,9 @@ fn e9_a_touch_older_than_thirty_minutes_isnt_sent() {
     // The monitor's longest History is 30 min: an older touch is of no use
     // to it. A file of a folder shown open stays listed, its touch left
     // out; a touched file in a folded folder and an outside file aren't
-    // sent; sensitive ones always are. Each counts in files_left or
-    // outside_left.
+    // sent; sensitive ones always are. None counts in files_left or
+    // outside_left (E9b: they count what the cap cut, the review of E9,
+    // its finding 1).
     let mut s = listed(&[".git/HEAD", ".git/config", "src/a.rs", "src/b.rs"]);
     let cat = family(&mut s, "cat");
     s.e.settings.kinds.push("readdir".into());
@@ -2745,7 +2746,7 @@ fn e9_a_touch_older_than_thirty_minutes_isnt_sent() {
     // 30 min after notes.txt was read (and a bit more after the others).
     let half = 30 * 60_000;
     let p = s.pic(12 + half);
-    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(3), Some(0)), "{}", p["files"]);
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)), "{}", p["files"]);
     let a = file(&p, "src/a.rs");
     assert_eq!((a.get("did"), a.get("last"), a.get("who"), a.get("score")), (None, None, None, None), "still listed, its touch left out: {a}");
     let src = file(&p, "src");
@@ -2759,13 +2760,13 @@ fn e9_a_touch_older_than_thirty_minutes_isnt_sent() {
     own.sort_unstable();
     assert_eq!(own, ["~/.ssh/config", "~/notes.txt"]);
     let p = s.pic(13 + half);
-    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(3), Some(1)));
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
     assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config"], "sensitive: always sent");
     assert_eq!(p["alerts"][0]["path"], "~/.ssh/config");
     // Touched again: sent again.
     s.open(14 + half, &cat, "/w/p/.git/HEAD", false);
     let p = s.pic(15 + half);
-    assert_eq!((p["files_left"].as_u64(), file(&p, ".git/HEAD")["did"].as_str()), (Some(2), Some("read")));
+    assert_eq!((p["files_left"].as_u64(), file(&p, ".git/HEAD")["did"].as_str()), (Some(0), Some("read")));
 }
 
 #[test]
@@ -2856,7 +2857,7 @@ fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
     // Past 30 minutes its files' touches aren't sent; its own entry, not a
     // touched entry, is sent with its own listing and counted in nothing.
     let p = s.pic(31 * 60_000);
-    assert_eq!((p["files_left"].as_u64(), file(&p, ".git")["did"].as_str()), (Some(2), Some("read")), "{}", p["files"]);
+    assert_eq!((p["files_left"].as_u64(), file(&p, ".git")["did"].as_str()), (Some(0), Some("read")), "{}", p["files"]);
     assert!(file_opt(&p, ".git/HEAD").is_none() && file_opt(&p, ".git/objects/ab/cd").is_none());
 }
 
@@ -2933,4 +2934,46 @@ fn e9_a_sensitive_file_is_sent_even_once_its_alert_is_gone() {
     assert!(p["alerts"].as_array().unwrap().iter().all(|a| a["path"] != "~/.ssh/k000"), "k000's alert let go");
     let p = s.pic(40 * 60_000);
     assert_eq!((outside_box(&p, "~/.ssh/k000").map(|o| o["sensitive"].clone()), p["outside_left"].as_u64()), (Some(Value::Bool(true)), Some(0)));
+}
+// ---------------------------------------------------------------- E9b (the review of E9)
+
+#[test]
+fn e9b_files_left_and_outside_left_count_only_what_the_cap_cut() {
+    // The review of E9, its finding 1: the two counts also held every
+    // touch past 30 minutes, which no History shows any more, so the mod's
+    // badge ("comet-core sends the newest N touched files; M older ones
+    // aren't shown") stayed on from half an hour after a space's first
+    // touches though nothing was cut. Now a touch past the window is left
+    // out without being counted: the counts are exactly what the cap cut.
+    let mut s = listed(&["src/a.rs"]);
+    let gen = family(&mut s, "gen");
+    // 1,000 files made and 300 outside files read 40 minutes before.
+    for i in 0..1_000 {
+        s.at(T0 + i / 10, gen.clone(), What::Create { path: format!("/w/p/old/f{i:04}.o"), node: Node::File });
+    }
+    for i in 0..300 {
+        s.open(T0 + 200 + i, &gen, &format!("/Users/o/data/old/{i:03}"), false);
+    }
+    // Now 500 outside files read, then 5,000 files made.
+    let now = T0 + 40 * 60_000;
+    for i in 0..500 {
+        s.open(now + i, &gen, &format!("/Users/o/data/new/{i:03}"), false);
+    }
+    for i in 0..5_000 {
+        s.at(now + 1_000 + i / 10, gen.clone(), What::Create { path: format!("/w/p/new/f{i:04}.o"), node: Node::File });
+    }
+    let p: Value = serde_json::from_str(&line_of(&s, now + 2_000)).unwrap();
+    // 5,500 touched in the window, 4,000 sent: the 500 reads and the 1,000
+    // oldest files made are cut and counted; the 1,300 older ones aren't.
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(1_000), Some(500)));
+    let sent = touched_paths(&p, "files");
+    assert_eq!(sent.len(), crate::picture::TOUCHED);
+    assert!(sent.iter().all(|f| f.starts_with("new/")), "nothing of the old ones");
+    assert!(file_opt(&p, "new/f1000.o").is_some() && file_opt(&p, "new/f0999.o").is_none(), "the newest kept");
+    assert!(touched_paths(&p, "outside").is_empty());
+    // An hour later with nothing new: no touch is in the window, none is
+    // cut, so none is counted.
+    let p: Value = serde_json::from_str(&line_of(&s, now + 60 * 60_000)).unwrap();
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
+    assert!(touched_paths(&p, "files").is_empty() && touched_paths(&p, "outside").is_empty());
 }

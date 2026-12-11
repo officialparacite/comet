@@ -804,6 +804,32 @@ fn fix_b2_a_picture_shows_what_happened_just_before_it() {
     assert_eq!(p[1]["at"], 1_796_731_740_925i64);
 }
 
+// ---------------------------------------------------------------- E9b (the review of E9)
+
+#[test]
+fn e9b_the_scene_half_an_hour_on_counts_nothing_left_out() {
+    // The review of E9, its finding 1, its example: the scene's cargo build
+    // 31 minutes after its end, nothing new. None of its touches is cut by
+    // the cap, so none is counted (E9 counted those past 30 minutes too:
+    // files_left 1,459 and outside_left 1,594, a "+3k" badge in the mod).
+    let p = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.settings.json",
+        "--at",
+        SCENE_END,
+        "--at",
+        "2026-12-08T12:40:08.707Z",
+    ]);
+    for (pic, at) in p.iter().zip(["the end", "31 minutes on"]) {
+        assert_eq!((pic["files_left"].as_u64(), pic["outside_left"].as_u64()), (Some(0), Some(0)), "{at}");
+    }
+}
+
 /// Made-up raw lines for the cleaner, with the temp folder and the login in
 /// the spellings phase 1's cleaner missed.
 fn raw_line(seq: u64, pid: i64, ppid: i64, event: &str) -> String {
