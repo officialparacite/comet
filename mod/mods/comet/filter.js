@@ -365,7 +365,9 @@ export class Filters {
       case "findClear": return { text: `Clear the search${this.good ? ` (${this.good})` : ""}: every process shows again`, click: "clear it" };
       case "kind": case "kindRow": {
         const alone = this.kinds?.length === 1 && this.kinds[0] === it.what;
-        return { text: `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 \u2318-click adds or removes it`,
+        // ((P1) The tree's words: rows and processes, not boxes and trails.)
+        return { text: this.m?.treeOn?.() ? `Only ${what[it.what]}: their rows in the tree and the processes that did it \u00b7 \u2318-click adds or removes it`
+          : `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 \u2318-click adds or removes it`,
           click: alone ? "show every kind" : `${what[it.what]} only` };
       }
       // ((GR1) Dead boxes, go or gray: every space's, as Settings › Map and the Look menu set it; no key.)

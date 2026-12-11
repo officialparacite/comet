@@ -50,7 +50,7 @@ export const treeTabW = (t, cap, pane) => {
 };
 // (A tab with a dot or a ✕ to show keeps their room, so nothing moves when the pointer comes onto it.)
 const slotted = t => Boolean(t.here || t.close || t.unseen > 0);
-const tabMoreW = (n, pane) => 20 + textW(`+${n}`, pane ? TAB_SIZE - 1 : TAB_SIZE);
+const tabMoreW = (n, pane) => 20 + textW(`+${num(n)}`, pane ? TAB_SIZE - 1 : TAB_SIZE);
 
 // The tabs at most ROOM wide (tabs.js fitTabs), as in the videos: rounded boxes, the shown one raised with a green edge.
 // Its slot: the dot (FG while its space records, T.live; red while its space has alerts not seen) or, under the
@@ -90,7 +90,7 @@ export function treeTabs(T, act, pane, room) {
   if (F.more > 0) {
     ids.push("top-tab-more");
     kids.splice(kids.length - 1, 0, box("top-tab-more", tabMoreW(F.more, pane), h, PART_R).justify_center().cursor_pointer()
-      .border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED)).text_size(size).text_color(MUTED).child(`+${F.more}`)
+      .border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED)).text_size(size).text_color(MUTED).child(`+${num(F.more)}`)
       .on_hover(hov(act, { id: "top-tab-more", kind: "tab-more", n: F.more })).on_mouse_down("left", keep(act)).on_click((_e, cx) => act.markList(cx)));
   }
   return { el: h_flex().id("top-tabs").flex_none().h(h).w(F.w).gap(TAB_GAP).items_center().children(kids), w: F.w, ids };

@@ -253,7 +253,7 @@ const verbOf = ks => { const set = new Set(ks.map(x => x.k)); return set.size ==
 /** A process entry's words: H {name, files, more, ended | live}, NOW, LIFE (s): "rg read main.c and util.c 42 s ago";
  * live: "cargo, live, touched 870 files in its last 10 s (newest x.d)". SHOWN: how a name is written. */
 export function procWords(h, now, life, shown = s => s) {
-  const name = shown(h.name) + (h.count > 1 ? ` \u00d7${h.count}` : ""), n = h.files.length + (h.more ?? 0);
+  const name = shown(h.name) + (h.count > 1 ? ` \u00d7${num(h.count)}` : ""), n = h.files.length + (h.more ?? 0);
   if (!n) return h.live ? `${name}, live: no files in its last ${life} s` : `${name}: no files at its end, ${agoOf(now - h.ended)}`;
   const names = h.files.map(f => shown(base(f.path)));
   const list = n === 1 ? names[0] : n === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}, ${names[1]} and ${num(n - 2)} more`;

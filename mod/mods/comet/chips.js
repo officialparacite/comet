@@ -6,7 +6,8 @@
 // filterEls); below wide L2 places chipsStack() in the files strip (stacked, 34 x 24 each).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, CLEAR, alpha, num, textW, see } from "./look.js";
+import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, CLEAR, HEADER_BG, alpha, num, textW, see } from "./look.js";
+import { CTL_BOX_H, CTL_R, CTL_TEXT, LIFE_W, LIFE_W_PANE } from "./chrome.js";
 
 // The reference's colours (catalyst.py SKY, ROSE: a softer red than the alerts').
 export const SKY = "#6ec1ff", ROSE = "#f0849a";
@@ -106,20 +107,21 @@ export function stepOf(steps, v, d) {
 // "‹ 10 s ›": a click on ‹ or › steps shared comet.rowlife (ROWLIFE_STEPS, held at the ends). L2 places it (with H2's
 // 🧹 beside it); O: { act (act.rowLife(d, cx), act.hover, act.press), see (Panels see-through), pane }.
 export const LIFE_STEP_W = 128 * U, LIFE_STEP_H = 29 * U;
+// ((P1) At the videos' px (real_view3 draw_chrome: a 28 px box, 8 px round, 13 px words in MUTED; chrome.js's sizes).)
 export function rowLifeStepper(v, o = {}) {
-  const s = rowLifeOf(v), i = ROWLIFE_STEPS.indexOf(s), act = o.act, h = o.pane ? 24 * U : LIFE_STEP_H, w = o.pane ? 112 * U : LIFE_STEP_W;
+  const s = rowLifeOf(v), i = ROWLIFE_STEPS.indexOf(s), act = o.act, h = CTL_BOX_H, w = o.pane ? LIFE_W_PANE : LIFE_W;
   const end = (id, d, can) => {
-    let b = h_flex().id(id).flex_none().w(h).h_full().items_center().justify_center().rounded(6 * U)
-      .child(svg(d < 0 ? ICON.left : ICON.chevron).size(10 * U).text_color(can ? MUTED : alpha(DIM, 0.4)));
+    let b = h_flex().id(id).flex_none().w(24).h_full().items_center().justify_center().rounded(6)
+      .child(svg(d < 0 ? ICON.left : ICON.chevron).size(10).text_color(can ? MUTED : alpha(DIM, 0.4)));
     if (act) b = b.cursor_pointer().hover(st => st.bg(alpha(FG, 0.06)))
       .on_hover((on, cx) => act.hover({ id, kind: "rowlife", part: d < 0 ? "less" : "more", can }, 2, on, cx))
       .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.rowLife(d, cx));
     return b;
   };
-  let el = h_flex().id("rowlife").flex_none().w(w).h(h).rounded(8 * U).items_center().pl(8 * U).bg(see(CARD_BG, o.see ?? 0)).border(1).border_color(FRAME_STROKE)
-    .child(svg(ICON.hourglass).id("rowlife-icon").flex_none().size((o.pane ? 12 : 14) * U).text_color(MUTED))
+  let el = h_flex().id("rowlife").flex_none().w(w).h(h).rounded(CTL_R).items_center().pl(8).bg(see(HEADER_BG, o.see ?? 0)).border(1.3).border_color(FRAME_STROKE)
+    .child(svg(ICON.hourglass).id("rowlife-icon").flex_none().size(o.pane ? 12 : 14).text_color(MUTED))
     .child(end("rowlife-less", -1, i > 0))
-    .child(div().id("rowlife-value").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size((o.pane ? 11 : 12) * U).text_color(MUTED).flex().justify_center().child(lifeWords(s)))
+    .child(div().id("rowlife-value").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(o.pane ? CTL_TEXT - 1 : CTL_TEXT).text_color(MUTED).flex().justify_center().child(lifeWords(s)))
     .child(end("rowlife-more", 1, i < ROWLIFE_STEPS.length - 1));
   if (act) el = el.on_hover((on, cx) => act.hover({ id: "rowlife", kind: "rowlife", part: "value" }, 1, on, cx));
   return el;

@@ -20,6 +20,7 @@ import { ROW_SPRING } from "./treedraw.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
 import { stripNum } from "./chips.js";
+import { filesHead, TREE_HEAD } from "./chrome.js";
 // ((H2) The halves: live files above a fixed line, history below it (halves.js).)
 import { halfLine, halfList, kindsEls, HIST_NAME, HIST_TIME } from "./halves.js";
 import { agoOf } from "./history.js";
@@ -29,7 +30,7 @@ import { compact } from "./screen.js";
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
 export const FILES_NAME = 13 * U * INSP_K, FILES_SMALL = 12 * U * INSP_K, FILES_TITLE = 20 * U * INSP_K, FILES_KIND = 12 * U * INSP_K;
 export const FILES_ROW = 24 * U, FILES_GAP = 2 * U, FILES_STEP = FILES_ROW + FILES_GAP, FILES_SPARE = 3;
-export const FILES_HEAD = 44 * U, FILES_BORDER = 1.5 * U, FILES_PX = 16 * U, FILES_PY = 12 * U;
+export const FILES_HEAD = TREE_HEAD, FILES_BORDER = 1.5 * U, FILES_PX = 16 * U, FILES_PY = 12 * U;
 export const FILES_TOP = FILES_BORDER + FILES_PY + FILES_HEAD + FILES_GAP;
 // Its default width (a pane's narrower), its least height (its head and three rows).
 export const FILES_W = 380 * U, FILES_W_PANE = 300 * U;
@@ -264,12 +265,10 @@ const filesPin = (on, act, s) => h_flex().id("files-pin").absolute().right(PIN_I
  * layer), O.row(key): a row's tree row. */
 export function filesInspector(F, act, w, o = {}) {
   const inner = w - 2 * FILES_PX, rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0), kids = [];
-  kids.push(h_flex().id("files-head").h(FILES_HEAD).flex_none().items_center().gap(8 * U).pr(PIN_S + 4 * U)
-    .on_hover((on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx))
-    .child(svg(ICON.file).flex_none().size(16 * U).text_color(MUTED))
-    .child(div().flex_none().text_size(FILES_TITLE).font_weight(700).text_color(rows.length ? FG : DIM).child(num(rows.length)))
-    // ((R2F-c) The touched files comet-core left out of the picture (its budget): a small gray badge, its words in the hint bar.)
-    .when(Boolean(F?.left), e => e.child(leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)))));
+  // ((P1) The videos' head (real-wide at 11 s): `🗋 N live files` at 14 px over a thin line, no pin (chrome.js filesHead).)
+  // ((R2F-c) The touched files comet-core left out of the picture (its budget): a small gray badge, its words in the hint bar.)
+  kids.push(filesHead(rows.length, F?.left ? leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)) : null,
+    (on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx)));
   // ((LF) Each row at its place in the list, gliding there on its top spring when rows come or go above it (the rows
   // below a row that went close up, no jump); the scroll moves the list's items at once.)
   const items = [], rowOf = typeof o.row === "function" ? o.row : () => null;
@@ -291,7 +290,8 @@ export function filesInspector(F, act, w, o = {}) {
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(v_flex().id("files-scroll").size_full().px(FILES_PX).py(FILES_PY).gap(FILES_GAP).overflow_hidden().children(kids));
   // (Its title moves it, every edge and corner resizes it, as the process Inspector's: panel.js frameGrips, its own drag.)
-  el = el.children(frameGrips("files", o.grips ?? act)).child(filesPin(Boolean(o.pin), act, o.see));
+  // ((P1) No pin: tree mode's (round 2b: nothing is pinned).)
+  el = el.children(frameGrips("files", o.grips ?? act));
   if (o.dragging) el = el.on_window_mouse_move((e, cx) => (o.grips ?? act).frameMove(e, cx)).on_window_mouse_up("left", (_e, cx) => (o.grips ?? act).frameUp(cx));
   return el;
 }

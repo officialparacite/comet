@@ -45,7 +45,7 @@ async function settingsWin(w, overlay = "ov1") {
 }
 const TREE_LOOK = ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"];
 // ((C2, round 2: re-aimed) The round 2 rows first; the Map choice, Dead boxes and the ticks gone from the window.)
-const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "own", "slide", "rank", "travel", "trail-fade"];
+const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "own", "rank", "travel", "trail-fade"]; // ((P1) no "slide": the free map's)
 
 // ---- the Look menu in tree mode: the owner's list in his order, Cable width thin | thick, Bursts fan | split, the
 // ---- presets Default and Space; each click one write, shown at once; boxes mode keeps its own menu ------------------
@@ -128,11 +128,12 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert.deepEqual(W.rows(), TREE_MAP, `Settings › Map in tree mode (${W.rows()})`);
   const title = id => text(W.sid(`settings-row-${id}`));
   for (const [id, words] of [["width", "Cable width"], ["see-nodes", "Rows see-through"], ["bursts", "Bursts"], ["own", "Programs' own files"],
-    ["slide", "Slide the view"], ["rank", "Which comets win"], ["travel", "Travel speed"], ["trail-fade", "Trail fade"]]) assert(title(id).startsWith(words), `${id}: ${title(id)}`);
+    ["rank", "Which comets win"], ["travel", "Travel speed"], ["trail-fade", "Trail fade"]]) assert(title(id).startsWith(words), `${id}: ${title(id)}`);
   assert(title("trail-fade").includes("travelling comet") && title("travel").includes("Auto at first") && title("own").includes("fold at first"), "Trail fade: the travelling comet's trail; Travel speed Auto first; own files fold first");
   for (const [id, opts] of [["width", ["thin", "thick"]], ["bursts", ["fan", "split"]], ["own", ["fold", "show"]], ["rank", ["busiest", "recent"]],
     ["travel", ["auto", "1", "2", "4", "8"]]]) assert.deepEqual(W.pills(id), opts, `${id}: one choice row (${W.pills(id)})`);
-  for (const id of ["group", "glow", "grid-motion", "see-tint", "slide"]) assert(W.sid(`settings-${id}`), `${id}: a switch`);
+  for (const id of ["group", "glow", "grid-motion", "see-tint"]) assert(W.sid(`settings-${id}`), `${id}: a switch`);
+  assert(!W.sid("settings-row-slide") && !W.sid("settings-slide"), "(P1) no Slide the view in tree mode: the free map's");
   let k = w.h.sharedWrites.length;
   await W.click("settings-travel-2");
   assert.deepEqual([w.h.shared.get("comet.travel"), w.h.sharedWrites.slice(k).map(x => x[0])], [2, ["comet.travel"]], "Travel speed 2: one write");

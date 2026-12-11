@@ -180,3 +180,88 @@ if (on("3")) {
   assert.deepEqual([0, 999, 1285, 9999, 10000, 15400, 1200000].map(C.stripNum), ["0", "999", "1,285", "9,999", "10k", "15k", "1.2M"], "counts: whole with separators under 10,000, compact from there");
   pass("(P1 item 3) the files strip's chips (medium and a 640 px pane): five boxes 36 x 40 stacked 46 px apart inside the 44 px strip, each its icon over its count, counts whole with separators under 10,000 (1,285) and compact from there (15k); the strip's file count on top");
 }
+
+// ---- 2. comet's chrome at the videos' px in tree mode: the body's margins, the Inspectors' heads, the bottom controls;
+// ---- the text size scales the tree's rows only (video 34 at 32-45 s: the bars, strips, chips and controls stay) --------
+if (on("2")) {
+  const w = await treeWorld(1920), m = w.monitor();
+  assert.deepEqual(m.chrome(), { top: 52, hint: 44, x: 14, y: 12 }, "the layout's chrome: bar 52, hint line 44, the body 14 px in and 12 under the bar");
+  const body = w.byId("comet-body");
+  assert.deepEqual([opv(body, "px"), opv(body, "py")], [14, 12], "the body's margins");
+  const v = m.viewWH();
+  assert.deepEqual([v.w, v.h], [1920 - 28, 1080 - 52 - 44 - 24], `the map's area from them (${v.w} x ${v.h})`);
+  // The heads: `◎ N` and `🗋 N live files` at 14 px, a line under each, no label, no pin.
+  const ph = w.byId("insp-head-words"), fh = w.byId("files-head-words");
+  assert(ph && fh && opv(ph, "text_size") === 14 && opv(fh, "text_size") === 14, "both heads' words at 14 px");
+  const running = (m.D?.procs ?? []).filter(p => !p.group && p.running).length;
+  assert.equal(text(ph), mod.look.num(running), `the process Inspector's head: how many run (${text(ph)})`);
+  assert.equal(text(fh), `${mod.look.num(m.F.rows.length)} live files`, `the files Inspector's head (${text(fh)})`);
+  assert(w.byId("insp-head") && opv(w.byId("insp-head"), "h") === 35 && opv(w.byId("files-head"), "h") === 35, "each head 35 px (its row 24, the line)");
+  assert(!w.byId("insp-list-label") && !w.byId("insp-pin") && !w.byId("files-pin"), "no \"comets\" label, no pins");
+  // The bottom controls: 28 px boxes, 8 px round, 13 px words.
+  const rl = w.byId("rowlife"), cl = w.byId("tree-clear"), tx = w.byId("list-text");
+  assert.deepEqual([opv(rl, "h"), opv(rl, "rounded"), opv(w.byId("rowlife-value"), "text_size")], [28, 8, 13], "Row life: a 28 px box, 8 px round, 13 px");
+  assert.deepEqual([opv(cl, "w"), opv(cl, "h"), opv(cl, "rounded")], [34, 28, 8], "the 🧹: a 34 x 28 rounded square");
+  assert.deepEqual([opv(tx, "w"), opv(tx, "h"), opv(tx, "rounded")], [150, 28, 8], "the text size: 150 x 28, 8 px round");
+  // The text size steps the rows, nothing else.
+  const before = { top: opv(w.byId("comet-top"), "h"), hint: opv(w.byId("comet-hint"), "h"), rl: opv(rl, "h"), tx: opv(tx, "w"), row: m.geo.rowH, head: opv(ph, "text_size") };
+  for (let i = 0; i < 6; i++) { await w.click("list-text-more"); await w.frame(5); }
+  assert.equal(m.geo.text, 1.6, "(160%)");
+  const after = { top: opv(w.byId("comet-top"), "h"), hint: opv(w.byId("comet-hint"), "h"), rl: opv(w.byId("rowlife"), "h"), tx: opv(w.byId("list-text"), "w"), row: m.geo.rowH, head: opv(w.byId("insp-head-words"), "text_size") };
+  assert.deepEqual({ ...after, row: 0 }, { ...before, row: 0 }, "the bars, the controls and the heads stay at 160%");
+  assert(Math.abs(after.row - 26 * 1.6) < 1e-6 && before.row === 26, `the rows grow (${before.row} -> ${after.row})`);
+  noErrors(w);
+  // A pane: the strips 4 px from its sides, a 30 px 🧹, the Row life box 104.
+  const p = await treeWorld(640, { pane: true }), pm = p.monitor();
+  assert.deepEqual(pm.chrome(), { top: 38, hint: 40, x: 4, y: 12 }, "a pane's chrome: bar 38, hint line 40, 4 px in");
+  assert.deepEqual([opv(p.byId("tree-clear"), "w"), opv(p.byId("rowlife"), "w")], [30, 104], "a pane's 🧹 30 wide, its Row life 104");
+  noErrors(p);
+  pass("(P1 item 2) tree mode's chrome at the videos' px: the body 14 px in and 12 under the bar (a pane's 4), the heads `◎ N` and `N live files` at 14 px over a line (no label, no pin), Row life, the 🧹 and the text size as 28 px boxes 8 px round with 13 px words; the text size grows the rows only");
+}
+
+// ---- 4. the small things: `◎ N` (a comet's head, not a dot), an empty Inspector shows nothing more than its head, the
+// ---- 🧹 a rounded square (2), `Aa − 100% +` at the videos' 13 px in MUTED, `N live files`, every count with its
+// ---- separators, the kind chips' tree words, no Slide the view in tree mode's settings ------------------------------------
+if (on("4")) {
+  const w = await treeWorld(1920), m = w.monitor();
+  const svgs = n => { const out = []; const walk = x => { if (!x || typeof x === "string") return; if (x.kind === "svg" || opv(x, "src")) out.push(opv(x, "src") ?? x.src); for (const k of x.kidsResolved ?? x.kids ?? []) walk(k); }; walk(n); return out; };
+  assert(svgs(w.byId("insp-head-row")).some(s => String(s).endsWith("icons/head.svg")), `the process head's icon: a comet's head (${svgs(w.byId("insp-head-row"))})`);
+  assert(svgs(w.byId("files-head-row")).some(s => String(s).endsWith("icons/file.svg")), "the files head's icon: a file");
+  // `Aa − 100% +`: every part 13 px, in MUTED.
+  const tx = w.byId("list-text"), aa = w.byId("list-text-aa"), val = w.byId("list-text-value");
+  assert.equal(text(tx), "Aa\u2212100%+", "Aa − 100% +");
+  for (const n of [aa, val, w.byId("list-text-less"), w.byId("list-text-more")]) assert(opv(n, "text_size") === 13 && opv(n, "text_color") === LK.MUTED, `13 px in MUTED (${S.idOf(n)})`);
+  // The kind chips' words for the tree.
+  await w.hover("top-kind:read");
+  const kw = hintNow(w);
+  assert(kw.includes("rows in the tree") && !/boxes|trails/.test(kw), `the chip's tree words (${kw})`);
+  await w.hover("top-kind:read", false);
+  noErrors(w);
+  // An empty process Inspector (no process in the picture): its head and nothing more.
+  const P = lastPic(); P.procs = []; for (const e of [...(P.files ?? []), ...(P.outside ?? [])]) { e.who = []; }
+  const e0 = await treeWorld(1920, { pic: P }), d = e0.byId("comet-inspector");
+  assert(e0.byId("insp-head") && !/comets/.test(text(d)) && text(d).replace(text(e0.byId("insp-head")), "").trim() === "", `the empty Inspector: its head only (${text(d)})`);
+  assert.equal(text(e0.byId("insp-head-words")), "0", "◎ 0");
+  noErrors(e0);
+  // Counts with their separators (look.js num): a busy row's, a gray row's +N, a group's ×N, the "+N more" row, history.
+  const TD = await import(modFile("treedraw")), HI = await import(modFile("history"));
+  assert.equal(TD.pillName({ group: 1060, name: "git", kind: "dir" }).endsWith("\u00d71,060"), true, "a group's ×1,060");
+  assert(HI.procWords({ name: "git", count: 1060, files: [], ended: 0 }, 1000, 10).startsWith("git \u00d71,060"), "a history row's ×1,060");
+  const treeSrc = readFileSync(join(here, "..", "..", "mod", "mods", "comet", "tree.js"), "utf8"), tdSrc = readFileSync(join(here, "..", "..", "mod", "mods", "comet", "treedraw.js"), "utf8");
+  assert(!/`\+\$\{PL2\.more\.length\} more`/.test(treeSrc) && !/`\+\$\{r\.folded\}`/.test(tdSrc), "(the +N more row and a gray row's +N written with num)");
+  // Settings › Map in tree mode: no Slide the view (the free map's).
+  const ws = e0;
+  await ws.click(await ws.viaMore("top-gear"));
+  const spec = ws.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
+  ws.h.copies.get([...ws.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov9" };
+  const draw = async () => { await S.settle(); S.draw(win); return S.tree(win); };
+  let t = await draw(); t = await draw();
+  const sec = t.all.find(n => S.idOf(n) === "settings-section-map");
+  assert(sec, "Settings › Map");
+  ws.bubble(sec, "on_click", { click_count: 1, modifiers: {} }, t); t = await draw(); t = await draw(); await ws.frame(); t = await draw();
+  const rows = t.all.map(n => S.idOf(n) ?? "").filter(id => /^settings-row-/.test(id));
+  assert(rows.length > 5 && !rows.includes("settings-row-slide"), `no Slide the view (${rows})`);
+  pass("(P1 item 4) the small things: the process head's icon a comet's head (◎), an empty Inspector shows its head (◎ 0) only, `Aa − 100% +` at 13 px in MUTED, the kind chips' tree words, counts with their separators (×1,060), no Slide the view in tree mode's settings");
+}
+
+console.log(`p1: ${passed} sections passed`);

@@ -338,8 +338,10 @@ if (obsolete2b("insp.mjs 8: the process Inspector's place on the grid left of th
     assert(near(opv(row, "h"), Dm.INSP_ROW, 1e-9) && Dm.INSP_ROW < 28 * U && Dm.LIST_ROW === Dm.INSP_ROW, `${label}: a comet row a little shorter (${opv(row, "h")}), fixed`);
     const tops = w.ids(x => /^insp-proc:/.test(x)).slice(0, 4).map(id => opv(w.byId(id), "top"));
     for (let i = 1; i < tops.length; i++) assert(near(tops[i] - tops[i - 1], Dm.LIST_STEP, 1e-9), `${label}: rows a fixed step apart`);
-    const head = sizesIn(w.byId("comet-inspector")).filter(t => t > before.small);
-    assert(head.length && head.every(t => t < before.name || near(t, before.title * K, 1e-9) || near(t, before.name * K, 1e-9)), `${label}: the head's title smaller too (${head.join(", ")})`);
+    // ((P1) Tree mode's head is the videos' (chrome.js procsHead: `◎ N` at 14 px, the boxes' title gone).)
+    if (tree) assert.equal(opv(w.byId("insp-head-words"), "text_size"), 14, "tree: the head's words at the videos' 14 px");
+    else { const head = sizesIn(w.byId("comet-inspector")).filter(t => t > before.small);
+      assert(head.length && head.every(t => t < before.name || near(t, before.title * K, 1e-9) || near(t, before.name * K, 1e-9)), `${label}: the head's title smaller too (${head.join(", ")})`); }
     assert(sizesIn(w.byId("comet-inspector")).every(t => t <= before.title * K + 1e-9), `${label}: nothing in the Inspector at its old sizes`);
     // A picked comet's view: its command, its cards, its rows smaller too.
     const pid = w.ids(x => x.startsWith("insp-proc:"))[0].slice(10);

@@ -18,6 +18,7 @@ import { frameGrips } from "./panel.js";
 import { fitTabs } from "./tabs.js";
 import { kindChip, kindChipW } from "./chips.js";
 import { treeTopBar, HINT_TEXT, HINT_BAR_H, HINT_BAR_H_PANE } from "./topbar.js";
+import { procsHead, runningOf } from "./chrome.js";
 const NAME_U = 13 * U;
 import { VIOLET } from "./look.js";
 import { POINT_FADE } from "./point.js";
@@ -1502,10 +1503,11 @@ export function inspector(D, act, w, o = {}) {
     .when(Boolean(right), el => el.child(div().flex_none().text_size(INSP_RIGHT).font_weight(600).text_color(color).child(right)));
   if (!D || D.kind === "space") {
     // ((FP) Whole Mac: the track answer's why, a warning icon in the head.)
-    const top = head(MUTED, false, D?.title ?? "", null);
-    kids.push(o.drop?.why ? top.child(macWhyEl(act)) : top);
+    // ((P1) Tree mode: the videos' head, `◎ N` (how many run) at 14 px over a thin line, no label under it: chrome.js.)
+    const top = o.tree ? procsHead(runningOf(D?.procs), o.drop?.why ? macWhyEl(act) : null) : head(MUTED, false, D?.title ?? "", null);
+    kids.push(!o.tree && o.drop?.why ? top.child(macWhyEl(act)) : top);
     const list = D?.procs ?? [], W = listWin(D), rows = [];
-    kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
+    if (!o.tree) kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
     // ((FTop) Whole Mac: the drop outline while no comet shows, or while a HEAP row is dragged over it; (FP) with a
     // comet-core that has no Whole Mac, its cue instead.)
     if (o.drop?.no) kids.push(macNoZone(inner, o.drop.no, act));
@@ -1581,7 +1583,9 @@ export function inspector(D, act, w, o = {}) {
   // never hides. Its pin in the title bar's right end, Stay on top: lit while on (it stays put on screen), else it's on
   // the grid. Cues here, words on the hint line.))
   if (o.edge) {
-    el = el.children(frameGrips("insp", act)).child(pinEl(Boolean(o.pin), act, o.see));
+    // ((P1) Tree mode: no pin (round 2b: nothing is pinned).)
+    el = el.children(frameGrips("insp", act));
+    if (!o.tree) el = el.child(pinEl(Boolean(o.pin), act, o.see));
     if (o.dragging) el = el.on_window_mouse_move((e, cx) => act.frameMove(e, cx)).on_window_mouse_up("left", (_e, cx) => act.frameUp(cx));
   }
   return el;

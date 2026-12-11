@@ -509,7 +509,8 @@ export class SettingsWindow {
     // ((C2, round 2) The tree from /: the round 2 rows first (round2Rows); the Map choice, Dead boxes and the ticks gone from
     // the window (row life and fold back replace them; boxes mode keeps its own rows).)
     return [...this.round2Rows(), this.groupRow(), this.cableRow(), this.glowRow(), by("grid-motion"), ...SEE_ROWS.map(x => this.seeRow(x, true)), this.tintRow(true),
-      this.burstsRow(), this.ownRow(), by("slide"), by("rank"), this.travelRow(), this.fadeRow(true)].filter(Boolean);
+      // ((P1) Not Slide the view: it's the free map's, which tree mode doesn't have.)
+      this.burstsRow(), this.ownRow(), by("rank"), this.travelRow(), this.fadeRow(true)].filter(Boolean);
   }
   // ((C2, round 2: contract.md "the tree from /") Row life (shared comet.rowlife, seconds: 10 at first; the stepper in the
   // tree's bottom-left corner is the same), Old rows fold to (comet.foldto: the top, 1, 2 or 3 levels; 1), History

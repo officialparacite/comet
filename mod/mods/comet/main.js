@@ -62,6 +62,8 @@ import { Flow } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
 import { BAR_H, BAR_H_PANE, MENU_ROW_H, moreMenuEl, chromeOf } from "./topbar.js";
 import { chipsColumn } from "./chips.js";
+import { TREE_HEAD } from "./chrome.js";
+import { INSP_HEAD, LIST_LABEL_H } from "./draw.js";
 import { KIND_MENU_WORDS } from "./draw.js";
 import { flowTails, flowCircles, flowBeams, prismIn, pillarOut } from "./flowdraw.js";
 // ((PT) Pointing: what the pointer rests on lights what's linked to it; the lists and the tree hold still under it.)
@@ -1822,7 +1824,7 @@ export class Monitor {
   rowHint(r) {
     const pr = r.by ? this.pic?.procs?.find(p => p.id === r.by) : null, up = r.parent === null ? null : this.L?.row?.get(r.parent);
     const did = r.sens ? "sensitive" : r.gone ? "deleted" : r.did === "write" ? "written" : r.did === "new" ? "new" : r.did === "read" ? "read" : null;
-    const parts = [shown(r.group ? `${r.name} \u00d7${r.group}` : r.path ?? r.name)];
+    const parts = [shown(r.group ? `${r.name} \u00d7${num(r.group)}` : r.path ?? r.name)];
     if (up) parts.push(`in ${shown(up.name)}`);
     if (pr) parts.push(`${did ?? "touched"} by ${shown(pr.name)}`); else if (r.gray) parts.push("nothing alive here"); else if (did) parts.push(did);
     if (r.folded > 0) parts.push(`${num(r.folded)} more folded in it`);
@@ -2373,7 +2375,7 @@ export class Monitor {
   // The bottom-left group's elements (the Row life stepper, the 🧹): the other parts' (rowLifeEl, clearEl) when there.
   ctlLeft() { return [this.rowLifeEl?.(), this.clearEl?.()].filter(Boolean); }
   // ((M5) H2's 🧹 for L2's bottom-left group, beside C2's Row life stepper (halves.js clearEl: dim with nothing to clear).)
-  clearEl() { return this.treeOn() ? clearEl(this.act, this.histAny()) : null; }
+  clearEl() { return this.treeOn() ? clearEl(this.act, this.histAny(), this.form === "pane") : null; }
   // ((M5) C2's chips in L2's files strip (stripChips) drawn again with the bar's counts and flashes: the Inspectors'
   // layer, which holds the strips, while the files Inspector is a strip.)
   chipsDrawn() { if (this.list?.on() && !this.closed && this.geo?.files?.strip) this.over?.set_props({ key: this.pk }); }
@@ -3992,7 +3994,9 @@ export class Monitor {
   // (A2b) How tall the Inspector is at full height: (FP1) the view's height.
   inspFull() { return this.viewWH().h; }
   // (U2, FP1) How tall it is now.
-  inspH() { return this.panelAt().h; }
+  // ((P1) Tree mode's head is the videos' (chrome.js TREE_HEAD, no label under it): the list's room taller by what
+  // LIST_TOP counts for the boxes' head and label.)
+  inspH() { return this.panelAt().h + (this.treeOn() ? INSP_HEAD + LIST_LABEL_H + LIST_GAP - TREE_HEAD : 0); }
   // (A2b) The lines from the Inspector's comet list (contract.md, Dec 10 ~05:10): from each row's hue dot a thin line
   // in its hue to its comet's head on the map, or, while the head is out of view, to the map's edge with a point
   // toward it. In a layer of its own above the canvas, only while the Inspector shows the list (a pane's comes over

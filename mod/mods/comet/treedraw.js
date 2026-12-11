@@ -52,7 +52,7 @@ export const slashed = r => r.kind === "dir" && !String(r.name).endsWith("/") ? 
 export function rowName(r) {
   if (r.cut !== undefined) return r.cut;
   const x = ROW_PAD + CHEV_W + ICON + ICON_GAP, room = r.w - x - ROW_PAD - KIND_W - (r.folded > 0 ? BADGE_W : 0);
-  const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
+  const text = shown(slashed(r)) + (r.group ? ` \u00d7${num(r.group)}` : "");
   r.cut = room < textW("abc", NAME_SIZE) ? null : fit(text, NAME_SIZE, room);
   if (r.cut !== null && r.cut !== text && [...r.cut].length < LEAST) r.cut = null;
   return r.cut;
@@ -158,7 +158,8 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     const k = many ? null : kindIcon(r);
     if (k) parts.push((V.glide ? svg(k).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U) * z) : svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z)).top(mid - 7 * U * z).size(14 * U * z).text_color(c.icon));
     if (r.folded > 0 && V.small) {
-      const label = `+${r.folded}`, bw = textW(label, 11 * U) + 10 * U;
+      // ((P1) Counts with their separators (look.js num): "+3,103".)
+      const label = `+${num(r.folded)}`, bw = textW(label, 11 * U) + 10 * U;
       parts.push((V.glide ? div().absolute().right((ROW_PAD + KIND_W + 4 * U) * z) : div().absolute().left(w - (ROW_PAD + KIND_W + 4 * U + bw) * z)).top(mid - 8 * U * z).w(bw * z).h(16 * U * z).rounded(8 * U * z)
         .bg(see(r.gray ? DEAD_CARD : CARD_BG, V.see)).border(line(1, V)).border_color(c.frame).flex().items_center().justify_center()
         .text_size(11 * U * z).text_color(r.gray ? DEAD_NAME : MUTED).child(label));
@@ -194,7 +195,7 @@ export function treeMetersContent(L, ui = {}) {
 // The pill's least text size (Herdr's px): as draw.js PILL_MIN.
 const PILL_LEAST = 12, PILL_PAD = 6 * U;
 // A row's full name (the pill's): its own name, digits and all; a group's with its count.
-export const fullName = r => r.group ? `${slashed(r)} \u00d7${r.group}` : r.depth === 0 ? slashed(r) : shown(String(r.path ?? r.name).split("/").pop()) + (r.kind === "dir" ? "/" : "");
+export const fullName = r => r.group ? `${slashed(r)} \u00d7${num(r.group)}` : r.depth === 0 ? slashed(r) : shown(String(r.path ?? r.name).split("/").pop()) + (r.kind === "dir" ? "/" : "");
 /** The hover light in tree mode (the canvas's LightPart): the row under the pointer outlined and, above the lines, a pill
  * with its full name where its name is (else the picked row's, in white), kept inside EDGE (the canvas's left and right
  * in the layer's px). Null: nothing to light. */
@@ -267,7 +268,7 @@ export function listRows(L, G, P, ui = {}) {
 function listGeo(r, p, pp, G, z) {
   const y = p.y;
   const room = p.w / z - NAME_X - ROW_PAD - KIND_W - (r.busy ? BUSY_ROOM * U : r.folded > 0 ? BADGE_W : 0);
-  const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
+  const text = shown(slashed(r)) + (r.group ? ` \u00d7${num(r.group)}` : "");
   const cut = room < textW("abc", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);
   return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + guideIn(G)) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 };
 }
@@ -342,7 +343,7 @@ export function listLightEl(r, b, G) {
 /** A row's whole name for its pill and the hint bar: its display path (T2's r.path: "~/…", "$TMPDIR/…", "/…"), a
  * folder's with its slash; a group's with its count. */
 export const pillName = r => {
-  if (r.group) return `${slashed(r)} \u00d7${r.group}`;
+  if (r.group) return `${slashed(r)} \u00d7${num(r.group)}`;
   const p = shown(String(r.path ?? r.name ?? ""));
   return r.kind === "dir" && !p.endsWith("/") ? `${p}/` : p;
 };
