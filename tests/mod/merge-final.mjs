@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, text, op, opv, riftSpace, RIFT, loadMod, obsolete2b } from "./harness.mjs";
+import { world, S, text, op, opv, riftSpace, RIFT, loadMod, obsolete2b, showRow } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -59,7 +59,7 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 // (A row's spot on the canvas, the pointer brought there.)
 // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
-const spot = (m, k) => { const b = m.rowBox(k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+const spot = (m, k) => { const b = showRow(m, k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
 const GROUP = "rift-many-\u2026";
 const groupRow = L => L.rows.find(r => r.name === GROUP && r.group > 0) ?? null;
 const UNWRITABLE = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";

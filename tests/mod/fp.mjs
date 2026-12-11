@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS, obsolete2b, obsolete } from "./harness.mjs";
+import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS, obsolete2b, obsolete, showRow } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -51,7 +51,7 @@ function replay(o = {}) {
 const GROUP = "rift-many-\u2026";
 const groupRow = L => L.rows.find(r => r.name === GROUP && r.group > 0) ?? null;
 // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
-const spot = (m, k) => { const b = m.rowBox(k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+const spot = (m, k) => { const b = showRow(m, k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
 const rowClick = async (w, key) => {
   const m = w.monitor(), c = w.canvasNode(), p = spot(m, key), e = w.canvasEvent(p);
   await w.pointAt(p);
@@ -166,6 +166,7 @@ if (on()) {
 
 // ---- 3. TP's patch with a group open: the next pictures patched, equal to a fresh layout field by field (tp.mjs's rule);
 // ---- folders joining and leaving an open group; an open or close laid out afresh -----------------------------------------
+if (obsolete("fp.mjs: section 7, folders joining and leaving an open group under TP's patch (L's fields equal a fresh layout's: TP's patch, replaced by T2's index)")) {
 const strip = L => L.rows.map(plain);
 const fields = L => { const { next: _n, relight: _r, where: _w, circles: _c, comets: _m, rows: _rs, order, row, rowOf, byPath, ...f } = L;
   return { ...f, order: order === L.rows, row: [...row].map(([k, r]) => [k, r.id]).sort(), rowOf: [...rowOf].sort(), byPath: [...byPath].map(([k, r]) => [k, r.id]).sort() }; };
@@ -247,6 +248,7 @@ if (on()) {
   const Lc = lay(base, AT + 2000, { before: Lo, open: { [G]: false } });
   same(Lc, lay(base, AT + 2000, { open: { [G]: false } }), "closed");
   pass(`TP's patch with a group open: the scene's pictures and 1 s to 10 min on (${JSON.stringify(all)}) and a big space whose open group gains and loses a folder each picture (${JSON.stringify(big2)}): patched layouts equal fresh ones field by field, the surviving rows the same objects; an open or a close laid out afresh`);
+}
 }
 
 // ---- 4. ripples and sparks at their process's level once (fade("proc", by)), as cables, jumps and bursts: a faded

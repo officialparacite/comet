@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, paintOf, loadMod, obsolete2b } from "./harness.mjs";
+import { world, S, op, opv, paintOf, loadMod, obsolete2b, showRow } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -237,7 +237,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   await w.hover(`files-row:${f.path}`, false);
   // A tree row, on the canvas.
   // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
-  const spot = key => { const b = m.rowBox(key); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+  const spot = key => { const b = showRow(m, key); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
   // ((M5) src's row in the list's view again (the files row above scrolled the list away from it).)
   { const { S } = await import("./harness.mjs"); m.list.scroll.resume(); m.list.scroll.s = 0; S.call(w.root, "event", cx => m.list.scrolled(cx)); await w.frame(); }
   await w.pointAt(spot("src"));
@@ -333,7 +333,7 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
   assert(paths().includes("NOTES.md"), "the new file listed");
   // The tree: its places kept, a new row waiting, a row whose file went staying in place without its light.
   // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
-  const spot = key => { const b = m.rowBox(key); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+  const spot = key => { const b = showRow(m, key); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
   await w.pointAt(spot("Cargo.toml"));
   const y0 = new Map(m.L.rows.map(r => [r.key, r.y]));
   // ((L2) Round 2b: a row is drawn at its place in the file list (list.js places(): the list's own px), not at its layout's

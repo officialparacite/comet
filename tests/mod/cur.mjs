@@ -148,11 +148,14 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert.equal(w.h.shared.get("comet.try")?.glow, true, "Glow on");
   await W.click("settings-row-glow");
   // Programs' own files shown: their rows at once (cargo's ~/.cargo under ~/), folded again: gone.
-  assert(!m.L.rows.some(r => r.key.startsWith("~/.cargo")), "(fold at first: no row of cargo's own files)");
+  // ((M5) E8's exact files: rustc's reads of the crates under ~/.cargo are rows of their own (they're no program's own);
+  // the programs' own files are the visible set's folded ones (cargo's ~/.cargo bookkeeping, xcrun's db, ...).)
+  const own0 = (V => V?.folded instanceof Set ? V.folded : new Set())(m.filters.visible(m.pic, m.now(), m.L.tries)), ownRow = () => m.L.rows.some(r => (r.members ?? []).some(p => own0.has(p)));
+  assert(own0.size > 0 && !ownRow(), `(fold at first: no row of a program's own files: ${own0.size} folded)`);
   await W.click("settings-own-show");
-  assert(w.h.shared.get("comet.try")?.own === false && m.L.rows.some(r => r.key.startsWith("~/.cargo")), "show: cargo's own files are rows at once");
+  assert(w.h.shared.get("comet.try")?.own === false && ownRow(), "show: the programs' own files are rows at once");
   await W.click("settings-own-fold");
-  assert(w.h.shared.get("comet.try")?.own === true && !m.L.rows.some(r => r.key.startsWith("~/.cargo")), "fold: gone again");
+  assert(w.h.shared.get("comet.try")?.own === true && !ownRow(), "fold: gone again");
   // ((C2, round 2: re-aimed) The ticks and Dead boxes left the window (Row life and Old rows fold to replace them:
   // c2.mjs); their rows' writes are obsolete in round 2.)
   assert(!W.sid("settings-ticks-start-more") && !W.sid("settings-row-dead"), "no ticks or Dead boxes rows in tree mode");

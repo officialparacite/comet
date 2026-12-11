@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, paintOf, loadMod, MOD, HERE, builderMethods, COMMANDS, obsolete2b } from "./harness.mjs";
+import { world, S, op, opv, paintOf, loadMod, MOD, HERE, builderMethods, COMMANDS, obsolete2b, obsolete, showRow } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -45,7 +45,7 @@ const loopsIn = n => walk(n).flatMap(x => (x.ops ?? []).filter(o => o[0] === "lo
 const rowLife = (w, key) => kidsOf(w.byId(`row:${key}`)).find(x => S.idOf(x) === `life:${key}`) ?? null;
 // (Where row KEY is on the canvas (Herdr's px), a little in from its left.)
 // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
-const spot = (m, k) => { const b = m.rowBox(k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+const spot = (m, k) => { const b = showRow(m, k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
 // (The rows that will die, soonest first, and a row that never ends, both drawn.)
 const dyingRows = (w, m) => { const ends = m.lifeU.ends; return m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key)); };
 const lastingRow = (w, m, not) => m.L.rows.find(r => r.key !== not && w.byId(r.id) && !Number.isFinite(m.lifeU.ends.get(r.key)) && r.kind === "dir");
@@ -149,7 +149,7 @@ if (on()) {
 
 // ---- LF's leftovers: a row that ran out while the pointer held the tree (it stayed, dimmed) flickers about 0.6 s once
 // the hold lets go (the tree still held meanwhile), then goes; the rest eases to the new layout --------------------------
-if (on()) {
+if (on() && obsolete("merge-f3.mjs: section 5, LF's leftovers under the ticks held by the tree (T2: the held tree with ticks and the old group keys; B2 moves what holds with row life: a row whose life ran out while the tree was held flickers once let go, checklist 23)")) {
   const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s), r0 = dyingRows(w, m)[0], end = m.lifeU.ends.get(r0.key), hold = lastingRow(w, m, r0.key);
   await w.frame(Math.max(0, Math.round(end - F - m.now()) - 60));
   await w.pointAt(spot(m, hold.key));
@@ -247,7 +247,7 @@ if (on() && obsolete2b("merge-f3.mjs 6: UX1's zoom-out with both Inspectors on t
 
 // ---- TP's patched rows under LF's life and PT's fades: a new file appearing above a row keeps that row's object, its div's
 // id and its life div's (their native transitions run on across the change); the row glides down to its new place -------
-if (on()) {
+if (on() && obsolete("merge-f3.mjs: section 7, TP's patched rows under LF's life and PT's fades (TP's patch replaced by T2's index: rows kept by key, t2.mjs 6)")) {
   const w = await treeWorld(), m = w.monitor();
   // (A row under $TMPDIR, below the space's own rows; a new file touched at the space's top level appears above it.)
   const R = m.L.rows.find(r => r.root === "$TMPDIR" && r.depth >= 1 && !r.sens && Number.isFinite(r.y));

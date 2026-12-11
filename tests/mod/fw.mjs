@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { world, S, text, opv, loadMod, riftSpace, MOD, obsolete2b } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, MOD, obsolete2b, obsolete } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -195,8 +195,10 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   await w.frame(5);
   assert.equal(root().name, "/", "still \"/\" with the recorded rows under it");
   const names = m.L.rows.map(r => r.name);
-  assert(names.includes("Users") || names.includes("Users/"), `the tree's rows relative to /: ${names.slice(0, 8)}`);
-  assert(m.L.rows.filter(r => r.depth === 0).every(r => r.root === ""), "one root: / (no ~ or $TMPDIR roots: every path is inside /)");
+  // ((M5) Obsolete in round 2: the home folder sits at its place as ~/ (T2, checklist 4), never as /Users/….)
+  if (obsolete("fw.mjs section 6: Whole Mac's rows spelled from / (Users/…): round 2 places the home folder as ~/ (checklist 4)")) assert(names.includes("Users") || names.includes("Users/"), `the tree's rows relative to /: ${names.slice(0, 8)}`);
+  // ((M5) T2's tree from /: Whole Mac's one depth-0 row is the pinned / (its root spelled "/"), the space's own.)
+  assert(m.L.rows.filter(r => r.depth === 0).every(r => r.pinned && r.key === "/"), "one root: / (no ~ or $TMPDIR roots: every path is inside /)");
   assert(w.ids(x => x.startsWith("files-row:")).some(x => x === "files-row:Users/owner/.gitconfig"), `the files Inspector lists the touched files by their paths from / (${w.ids(x => x.startsWith("files-row:")).slice(0, 5)})`);
   const procRows = w.ids(x => x.startsWith("insp-proc:"));
   assert(procRows.length >= 5, `the process Inspector lists the terminal's programs (${procRows.length})`);

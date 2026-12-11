@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, picture, S, op, opv, text, paintOf, loadMod, obsolete2b } from "./harness.mjs";
+import { world, picture, S, op, opv, text, paintOf, loadMod, obsolete2b, showRow, obsolete } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -165,7 +165,7 @@ if (obsolete2b("merge-f1.mjs 2: Fit's bounds hold both pillars and every row (no
   await still(w);
   // (A row's spot near its right end, on its kind icon's side: a click anywhere on the row.)
   // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
-  const spot = (key, at = "end") => { const b = m.rowBox(key); return { x: b.x + (at === "end" ? b.w - 6 : 20), y: b.y + b.h / 2 }; };
+  const spot = (key, at = "end") => { const b = showRow(m, key); return { x: b.x + (at === "end" ? b.w - 6 : 20), y: b.y + b.h / 2 }; };
   const rowClick = async (key, at) => { const c = w.canvasNode(), e = w.canvasEvent(spot(key, at)); await w.pointAt(spot(key, at)); w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} }); return w.frame(); };
   const dir = m.L.rows.find(r => r.kind === "dir" && r.canOpen && !r.open && r.depth > 0);
   await rowClick(dir.key);
@@ -208,7 +208,7 @@ if (obsolete2b("merge-f1.mjs 2: Fit's bounds hold both pillars and every row (no
 
 // ---- the tree's cost: a picture whose rows are the same keeps the rows and their places (tree.js shape, relight), its
 // lights exactly a fresh layout's; a changed shape lays out afresh --------------------------------------------------
-{
+if (obsolete("merge-f1.mjs: section 6, the tree's cost by TP's patch: kept rows' lights as a fresh layout's (TP's patch replaced by T2's index: t2.mjs 7c; MF22-MF28 went with it)")) {
   const { treeLayout } = mod.tree, { visibleSet, Health } = mod.view, { tries } = mod.comets;
   const strip = L => L.rows.map(({ cut: _c, ...r }) => r);
   for (const [whole, group] of [[false, true], [true, true], [true, false], [false, false]]) {
@@ -255,6 +255,8 @@ if (obsolete2b("merge-f1.mjs 2: Fit's bounds hold both pillars and every row (no
   const inTree = springsIn(tw), m = tw.monitor();
   // (Phase 2 fades rows by their divs' opacity: each row keeps its id across renders, and so do the layers around it.)
   const ids = w => w.ids(x => x.startsWith("row:") || x === "tree-rows" || x === "tree-meters").sort().join("|");
+  // ((M5) F2's ripples run out first: the rows they keep back (list.js hidden) are placed as they pass.)
+  for (let k = 0; k < 400 && m.flow?.moving?.(m.flow.now); k++) await tw.frame(16);
   const before = ids(tw);
   S.call(tw.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); });
   await tw.frame();

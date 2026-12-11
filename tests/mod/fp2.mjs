@@ -133,9 +133,10 @@ if (on(2)) {
   const rowA = k => opv(w.byId(`row:${k}`), "opacity");
   await w.hover(`files-row:${f.path}`);
   await w.frame(PT.POINT_DWELL_MS + 10);
-  assert(m.pointing?.P?.ref === f.path && m.L.rows.some(r => rowA(r.key) === PT.FADED), "resting on a files row: the rest faded");
+  assert(m.pointing?.P?.ref === f.path && m.L.rows.filter(r => w.byId(`row:${r.key}`)).some(r => rowA(r.key) === PT.FADED), "resting on a files row: the rest faded");
   await w.hover(`files-row:${f.path}`, false);
-  assert(!m.pointing.P && m.L.rows.every(r => rowA(r.key) === 1), "left: every row's level back to 1 at once (its native fade starts now, not a rest later)");
+  // ((M5) The rows L2's list draws (E8's scene is taller than its view).)
+  assert(!m.pointing.P && m.L.rows.filter(r => w.byId(`row:${r.key}`)).every(r => rowA(r.key) === 1), "left: every row's level back to 1 at once (its native fade starts now, not a rest later)");
   assert(m.D.procs.every(p => !w.byId(`insp-proc:${p.id}`) || opv(w.byId(`insp-proc:${p.id}`), "opacity") === 1), "the comet rows too");
   assert.equal(m.fadeNowAt("cable", String(m.pic.procs[0].id), m.flowNow()), m.fadeNowAt("cable", String(m.pic.procs[0].id), m.flowNow()), "(the flow's level read)");
   // (Onto another row without resting: nothing lit on the way; resting there, it lights.)

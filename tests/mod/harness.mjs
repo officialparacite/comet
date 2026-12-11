@@ -373,6 +373,22 @@ export { S };
 // ((L2) Round 2b removes the free map, the grid Inspector, snapping, Fit and pinning from tree mode: a check of them
 // in tree mode is not run, and says so with its name (never silently); part B2 deletes it with that code (l2-notes.md,
 // "obsolete in round 2b", lists each one and what checks the new rule).)
+// ((M5) A row of the merged monitor's list made reachable for a check that points at it or clicks it: F2's ripples' kept
+// rows shown (their waits run out: list.js hidden), the list scrolled to it (the least, as follow does) when it's out of
+// the list's view (E8's scenes are taller than it); its box (monitor.rowBox), or null when it isn't a row.)
+export function showRow(m, k) {
+  if (m.flow?.waiting?.size) m.flow.waiting.clear();
+  let b = m.rowBox(k);
+  const L = m.list, p = L?.places?.().at.get(k);
+  if (!b && L && p) {
+    const G = L.geo(), host = p.pocket != null ? L.places().at.get(p.pocket) ?? p : p;
+    L.scroll.waits = false;
+    L.scroll.s = Math.max(0, Math.min(L.scroll.max, host.top - Math.max(0, G.tree.h / 2 - G.rowH)));
+    L.scroll.followAt = Date.now();
+    b = m.rowBox(k);
+  }
+  return b;
+}
 // ((M5) The runner flag for the checks of rules round 2 and 2b replaced (tests/mod/OBSOLETE-round2.md lists each, with
 // its file:line and why): skipped with a line saying so, or run with COMET_OBSOLETE=run (to see what part B2 deletes, or
 // moves where it still holds). Every other check runs either way.)

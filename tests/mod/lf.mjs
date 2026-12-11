@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT } from "./harness.mjs";
+import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT, showRow } from "./harness.mjs";
 
 const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
@@ -76,6 +76,8 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
 // is at once; the meters dim with their rows ---------------------------------------------------------------------------
 {
   const w = await treeWorld(), m = w.monitor();
+  // ((M5) F2's follow kept out: the rows checked stay where the list draws them (E8's scene is taller than its view).)
+  m.flowFollow = () => {};
   const lit = m.L.rows.filter(r => r.color && !r.sens && r.ticks > 0 && w.byId(r.id));
   assert(lit.length >= 5, `lit rows drawn: ${lit.length}`);
   for (const r of lit) {
@@ -214,7 +216,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const ends = m.lifeU.ends, rows = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key));
   const r0 = rows[0], hold = m.L.rows.find(r => r.key !== r0.key && w.byId(r.id) && !Number.isFinite(ends.get(r.key))) ?? rows[rows.length - 1];
   // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
-  const spot = k => { const b = m.rowBox(k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+  const spot = k => { const b = showRow(m, k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
   await w.frame(Math.round(ends.get(r0.key) - F - m.now()) + 40); await w.frame(70);
   assert.equal(loopsIn(rowLife(w, r0.key)).length, 1, `${r0.key} flickering`);
   await w.pointAt(spot(hold.key));
