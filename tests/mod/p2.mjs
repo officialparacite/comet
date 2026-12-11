@@ -119,7 +119,12 @@ if (on()) {
     assert(ic2.includes(LK.ICON.chevron), `${what}: its chevron › kept (the lead: checklist 10)`);
   }
   noErrors(w);
-  pass("(item 2) `/` is a plain gray row always (the cards' fill, a light gray border, no hue, never red: the red parents start below it; no kind icon, no meter, never dimmed); at rest `/` and the space row plain and bright (light bold names, never dimmed like gray rows), each with its ›");
+  // (c) a space's row while lit (joined under / here: its files touched) plain too, as the videos draw `Repos/rift/`.
+  { const w2 = await treeWorld(), m2 = w2.monitor(), spr = m2.L.rows.find(r => r.space != null);
+    assert(spr && spr.color && w2.byId(spr.id), `(the space's row lit: ${spr?.key} ${spr?.color})`);
+    plainOk(w2, spr.key, "the space's row while its files are lit");
+    noErrors(w2); }
+  pass("(item 2) `/` is a plain gray row always (the cards' fill, a light gray border, no hue, never red: the red parents start below it; no kind icon, no meter, never dimmed); at rest `/` and the space row plain and bright (light bold names, never dimmed like gray rows), each with its ›; a lit space row plain too, as the videos' `Repos/rift/`");
 }
 
 // ---- 3. (item 3; 32, 35 at 16 s, real-wide 16 s) a busy fold: the stacked-folder icon, the name bold, its count once

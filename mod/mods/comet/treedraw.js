@@ -65,7 +65,10 @@ export function listColors(r) {
 // plain rows, bright, never dimmed like gray ones: the cards' fill, a light gray border (white at 0.42, 1.8 px), the muted
 // icon, a light bold name, their chevrons kept (the lead, ~02:05: checklist 10, videos 21-28 and 33).)
 export const LIST_PLAIN_FRAME = alpha(WHITE, 0.42), LIST_ROOT_W = 1.8;
-export const plainRow = r => Boolean(r?.pinned) || (r?.space != null && !r.color && !r.gray && !r.sens);
+// ((P2) A space's row plain while lit too, as every 2b video draws it (real-wide at 15 s, 35 at 15 s: `Repos/rift/` with
+// the light gray border over its lit rows; real_view3 row_look gives `/` and the space no colour), red only above a
+// sensitive file (the lead's red parents).)
+export const plainRow = r => Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn);
 /** A list row's life (life.js lifeOf for layer U), full for a plain row: `/` and a resting space row never dim or die. */
 export const listLife = (r, u) => plainRow(r) ? FULL_LIFE : lifeOf(r, u);
 // ((P2, item 1) The meter: LIST_METER_H px tall at 100% text, its bottom LIST_METER_IN px above the box's bottom edge

@@ -78,9 +78,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const w = await treeWorld(), m = w.monitor();
   // ((M5) F2's follow kept out: the rows checked stay where the list draws them (E8's scene is taller than its view).)
   m.flowFollow = () => {};
-  // ((P2, item 2) `/` is a plain row, never dimmed by its life (p2.mjs 2, l2.mjs): every other lit row is.)
+  // ((P2, item 2) `/` and a space's row are plain rows, never dimmed by their life (p2.mjs 2, l2.mjs): every other lit row is.)
   assert(m.L.root && opv(rowLife(w, m.L.root.key) ?? w.byId(`life:${m.L.root.key}`), "opacity") === 1, "/: its life div at full, a plain row");
-  const lit = m.L.rows.filter(r => r.color && !r.sens && r.ticks > 0 && !r.pinned && w.byId(r.id));
+  const lit = m.L.rows.filter(r => r.color && !r.sens && r.ticks > 0 && !r.pinned && r.space == null && w.byId(r.id));
   assert(lit.length >= 5, `lit rows drawn: ${lit.length}`);
   for (const r of lit) {
     const row = w.byId(r.id), life = rowLife(w, r.key);

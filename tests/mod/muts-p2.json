@@ -14,7 +14,7 @@
  ["P2-12 `/`'s kind icon drawn", "treedraw.js", "const k = many || c.plain || fold ? null : kindIcon(r);", "const k = many || fold ? null : kindIcon(r);"],
  ["P2-13 the plain rows' border the cards' dark line", "treedraw.js", "LIST_PLAIN_FRAME = alpha(WHITE, 0.42), LIST_ROOT_W", "LIST_PLAIN_FRAME = CARD_STROKE, LIST_ROOT_W"],
  ["P2-14 the pinned `/` dimmed by its life", "list.js", "ui.fade ?? null, listLife(R, ui.life ?? null));", "ui.fade ?? null, lifeOf(R, ui.life ?? null));"],
- ["P2-15 a resting space row not plain", "treedraw.js", "|| (r?.space != null && !r.color && !r.gray && !r.sens);", "|| (r?.space === \"-\" && !r.color && !r.gray && !r.sens);"],
+ ["P2-15 a resting space row not plain", "treedraw.js", "|| (r?.space != null && !r.gray && !r.sens && !r.sensIn);", "|| (r?.space === \"-\" && !r.gray && !r.sens && !r.sensIn);"],
  ["P2-16 a fold drawn with the plain folder icon", "treedraw.js", "parts.push(svg(fold ? TREE_ICON.folders : r.kind", "parts.push(svg(false ? TREE_ICON.folders : r.kind"],
  ["P2-17 a fold's name regular", "treedraw.js", "|| r.depth === 0 || Boolean(r.busy) };", "|| r.depth === 0 };"],
  ["P2-18 a fold's count again in a +N pill", "treedraw.js", "if (r.folded > 0 && V.small && !fold) {", "if (r.folded > 0 && V.small) {"],
