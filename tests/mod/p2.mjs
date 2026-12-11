@@ -83,4 +83,42 @@ if (on()) {
   pass("(item 1) a lit row as the videos draw it: a dark fill (the cards' + 8% hue), the border in its hue, its name light (FG, outside the life div), its line the box's height (baseline 15.7 px in 22), the meter 2.6 px along the box's bottom, 2 px or more under the letters; at 100% and 160%");
 }
 
+// ---- 2. (item 2; real-wide at 1.5 and 4 s) `/` a plain gray row always: never a process's hue, never red (the red
+// ---- parents start below it), no kind icon; at rest `/` and the space row plain and bright, each with its chevron ---
+if (on()) {
+  const plainOk = (w, key, what) => {
+    const { life, after } = rowParts(w, key), nm = nameEl({ kids: after }, key === "/" ? "/" : after.map(k => text(k)).join(""));
+    assert(life, `(${what}: its life div)`);
+    assert.equal(opv(life, "bg"), LK.CARD_BG, `${what}: the cards' fill`);
+    assert.equal(opv(life, "border_color"), LK.alpha(LK.WHITE, 0.42), `${what}: a light gray border (white at 0.42), no hue, not red`);
+    assert.equal(opv(life, "opacity"), 1, `${what}: never dimmed by its life (${opv(life, "opacity")})`);
+    const words = walk({ kids: after }).find(x => x.ops && opv(x, "text_color") != null && opv(x, "font_weight") != null);
+    assert(words && opv(words, "text_color") === LK.FG && opv(words, "font_weight") === 700, `${what}: its name light and bold`);
+    return icons(life);
+  };
+  // (a) live: rg and nvim lit under `/`, cat reading a sensitive file under ~/ (the red parents below `/`).
+  const at = T0, cat = proc("cat1", "cat", [[`${HOME}/.ssh/id_x`, "read", at - 100]], { pid: 102 });
+  const base = scene1(at), pic = { ...base, procs: [...base.procs, cat], files: base.files, outside: [{ path: `${HOME}/.ssh/id_x`, did: "read", last: at - 100, score: 1, sensitive: true, who: [["cat1", "read", 1, at - 100]] }] };
+  let w = await treeWorld({ pics: [pic] }), m = w.monitor();
+  const root = m.L.root;
+  assert(root && root.key === "/" && m.L.rows.some(r => r.sens), `(the tree from / with a sensitive file: ${m.L.rows.filter(r => r.sens).map(r => r.key)})`);
+  assert(root.color, `(T2's light on / is there: ${root.color}; the drawing leaves it out)`);
+  const ic = plainOk(w, "/", "/ while files under it are lit and one is sensitive");
+  assert(!ic.some(s => [LK.ICON.alert, LK.ICON.close, ...Object.values(LK.DID_ICON)].includes(s)), `/: no kind icon (${ic})`);
+  assert(!w.byId("meter:row:/~list"), "/: no meter");
+  const home = m.L.rows.find(r => r.sensIn && r.key !== "/");
+  assert(home && opv(rowParts(w, home.key).life, "border_color") === LK.alpha(LK.RED, 0.9), `the red parents start below /: ${home?.key} red (${opv(rowParts(w, home.key).life, "border_color")})`);
+  noErrors(w);
+  // (b) at rest: no process, nothing touched: `/` and the space row alone, plain and bright, each with its ›.
+  w = await treeWorld({ pics: [picOf(T0, [], [])] }); m = w.monitor();
+  const sp = m.L.rows.find(r => r.space != null && r.depth === 0);
+  assert(sp && m.L.rows.length === 2, `(at rest: / and the space row alone: ${m.L.rows.map(r => r.key)})`);
+  for (const [key, what] of [["/", "/ at rest"], [sp.key, "the space row at rest"]]) {
+    const ic2 = plainOk(w, key, what);
+    assert(ic2.includes(LK.ICON.chevron), `${what}: its chevron › kept (the lead: checklist 10)`);
+  }
+  noErrors(w);
+  pass("(item 2) `/` is a plain gray row always (the cards' fill, a light gray border, no hue, never red: the red parents start below it; no kind icon, no meter, never dimmed); at rest `/` and the space row plain and bright (light bold names, never dimmed like gray rows), each with its ›");
+}
+
 console.log(`\n${passed} sections passed`);

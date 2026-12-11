@@ -30,7 +30,7 @@
  ["L2-28 a second click doesn't let the Inspector go", "list.js", "    this.kept[which] = !this.kept[which];\n", "    this.kept[which] = true;\n"],
  ["L2-29 leaving doesn't slide it back", "list.js", "cx.timer.after(SLIDE_LET_MS, cx => { if (!this.hovering[which] && !this.kept[which]) this.slide(which, false, cx); });", "cx.timer.after(SLIDE_LET_MS, _cx => {});"],
  ["L2-30 the slide-out 70% opaque", "list.js", "OVERLAY_SEE = 0.16,", "OVERLAY_SEE = 0.3,"],
- ["L2-31 / without the pointing part's level", "list.js", "R.id === this.m.sel, ui.fade ?? null, lifeOf(", "R.id === this.m.sel, null, lifeOf("],
+ ["L2-31 / without the pointing part's level", "list.js", "R.id === this.m.sel, ui.fade ?? null, listLife(", "R.id === this.m.sel, null, listLife("],
  ["L2-32 the meters' layer doesn't scroll", "list.js", "div().id(\"list-meters\").absolute().left(0).top(-s)", "div().id(\"list-meters\").absolute().left(0).top(0)"],
  ["L2-33 the meters' view not drawn again at a scroll", "list.js", "    // (The meters' view every time: its layer's top, the pinned `/`'s shade.)\n    part?.meters?.set_props(key);\n", ""],
  ["L2-34 the down arrow always there", "list.js", "  downBox() { if (!this.scroll.waits) return null;", "  downBox() { if (false) return null;"],
@@ -47,7 +47,7 @@
  ["L2-45 rowBox answers nothing", "main.js", "  rowBox(key) { return this.list.rowBox(key); }", "  rowBox(key) { return null; }"],
  ["L2-46 the names not cut", "treedraw.js", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : text;"],
  ["L2-47 a count kept from boxes mode hides comets in tree mode", "filter.js", "    const count = this.m.treeOn?.() ? null : this.count;\n", "    const count = this.count;\n"],
- ["L2-48 / always fully alive", "list.js", "ui.fade ?? null, lifeOf(R, ui.life ?? null));", "ui.fade ?? null, { level: 1, ms: 0, dying: null });"],
+ ["L2-48 (P2: re-aimed, / is plain and never dims) / dimmed by its life", "list.js", "ui.fade ?? null, listLife(R, ui.life ?? null));", "ui.fade ?? null, lifeOf(R, ui.life ?? null));"],
  ["L2-49 the tree's ways without the scroll", "main.js", ": [[\"scroll \\u2195\", \"the list\"], [\"click\", \"a file row or a comet: the Inspector\"]", ": [[\"click\", \"a file row or a comet: the Inspector\"]"],
  ["L2-50 the strip's way at wide too, the clicks first below wide", "main.js", "  ? (tier && tier !== \"wide\"\n", "  ? (tier && tier === \"wide\"\n"]
 ]

@@ -8,5 +8,11 @@
  ["P2-6 the meter up under the letters", "treedraw.js", "LIST_METER_H = 2.6, LIST_METER_IN = 1.6,", "LIST_METER_H = 2.6, LIST_METER_IN = 3.5,"],
  ["P2-7 the border thin", "treedraw.js", "LIST_FRAME_A = 0.9, LIST_FRAME_W = 1.6,", "LIST_FRAME_A = 0.9, LIST_FRAME_W = 1.2,"],
  ["P2-8 the list's rows drawn in the canvas's look", "treedraw.js", "region: null, see: ui.see ?? 0, list: true };", "region: null, see: ui.see ?? 0 };"],
- ["P2-9 the meter as tall as before", "treedraw.js", "const hh = Math.max(LIST_METER_LEAST, LIST_METER_H * t);", "const hh = Math.max(3, LIST_METER_H * t);"]
+ ["P2-9 the meter as tall as before", "treedraw.js", "const hh = Math.max(LIST_METER_LEAST, LIST_METER_H * t);", "const hh = Math.max(3, LIST_METER_H * t);"],
+ ["P2-10 `/` takes its toucher's hue (and red) again", "treedraw.js", "export const plainRow = r => Boolean(r?.pinned) || (r?.space", "export const plainRow = r => (r?.space"],
+ ["P2-11 plain rows dimmed by their life", "treedraw.js", "export const listLife = (r, u) => plainRow(r) ? FULL_LIFE : lifeOf(r, u);", "export const listLife = (r, u) => lifeOf(r, u);"],
+ ["P2-12 `/`'s kind icon drawn", "treedraw.js", "const k = many || c.plain ? null : kindIcon(r);", "const k = many ? null : kindIcon(r);"],
+ ["P2-13 the plain rows' border the cards' dark line", "treedraw.js", "LIST_PLAIN_FRAME = alpha(WHITE, 0.42), LIST_ROOT_W", "LIST_PLAIN_FRAME = CARD_STROKE, LIST_ROOT_W"],
+ ["P2-14 the pinned `/` dimmed by its life", "list.js", "ui.fade ?? null, listLife(R, ui.life ?? null));", "ui.fade ?? null, lifeOf(R, ui.life ?? null));"],
+ ["P2-15 a resting space row not plain", "treedraw.js", "|| (r?.space != null && !r.color && !r.gray && !r.sens);", "|| (r?.space === \"-\" && !r.color && !r.gray && !r.sens);"]
 ]

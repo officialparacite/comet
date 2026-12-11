@@ -355,7 +355,9 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.ok(over && rootRow && w.ancestors(rootRow).includes(over) && w.ancestors(rootRow).includes(w.byId("list-root")) && w.byId(`life:${pin}`), "`/` in the meters' view with its life div");
   assert.ok(op(rootRow, "transition")?.[1] === "opacity" && opv(rootRow, "opacity") === 1, "its pointing level on its own div, its fade ready");
   { const LF = await load("life"), R = m.L.row.get(pin), life = w.byId(`life:${pin}`);
-    assert.ok(R.goal < 1 && Math.abs(opv(life, "opacity") - LF.levelOf(R.goal)) < 1e-6, `its life div's level its life's (${opv(life, "opacity")} for goal ${R.goal})`); }
+    // ((P2, item 2; real-wide at 1.5 and 4 s) `/` a plain row always: its life div at full whatever its goal (it never
+    // dims or dies), its pointing level on its own div above.)
+    assert.ok(R.goal < 1 && opv(life, "opacity") === 1 && LF.levelOf(R.goal) < 1, `its life div at full, never dimmed by its life (${opv(life, "opacity")} for goal ${R.goal})`); }
   near(opv(mlayer, "top"), -130, "the meters' layer at the scroll");
   assert.ok(mlayer.ops.some(o => o[0] === "spring" && o[1] === "top" && o[2]?.epsilon === 0.5), "on the rows' spring");
   assert.ok(m.list.scroll.waits && w.byId("list-down"), "the owner scrolled: follow waits, the ↓ shows at the bottom edge");

@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
-  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num,
+  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num, WHITE,
 } from "./look.js";
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
@@ -50,11 +50,20 @@ export const LIST_FILL_MIX = 0.08, LIST_FOLD_MIX = 0.12, LIST_FRAME_A = 0.9, LIS
 /** A list row's colours (its frame, fill, name, icons, border width): sensitive red, gray (kept by fold back) the dead
  * grays, untouched the cards' own with a light name, lit as above. */
 export function listColors(r) {
+  if (plainRow(r)) return { frame: LIST_PLAIN_FRAME, fill: CARD_BG, name: FG, icon: MUTED, w: LIST_ROOT_W, plain: true };
   if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED, w: LIST_FRAME_W };
   if (r.gray) return { frame: DEAD_CARD_LINE, fill: DEAD_CARD, name: DEAD_NAME, icon: DEAD_NAME, w: LIST_PLAIN_W };
   if (!r.color) return { frame: CARD_STROKE, fill: CARD_BG, name: FG, icon: MUTED, w: LIST_PLAIN_W };
   return { frame: alpha(r.color, LIST_FRAME_A), fill: mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX), name: FG, icon: r.color, w: LIST_FRAME_W };
 }
+// ((P2, item 2; real-wide at 1.5 and 4 s) `/` always plain: never a process's hue, never red (the lead's red parents
+// start below it), no kind icon, no meter; and the space's row at rest (nothing lit in it): both drawn as the videos'
+// plain rows, bright, never dimmed like gray ones: the cards' fill, a light gray border (white at 0.42, 1.8 px), the muted
+// icon, a light bold name, their chevrons kept (the lead, ~02:05: checklist 10, videos 21-28 and 33).)
+export const LIST_PLAIN_FRAME = alpha(WHITE, 0.42), LIST_ROOT_W = 1.8;
+export const plainRow = r => Boolean(r?.pinned) || (r?.space != null && !r.color && !r.gray && !r.sens);
+/** A list row's life (life.js lifeOf for layer U), full for a plain row: `/` and a resting space row never dim or die. */
+export const listLife = (r, u) => plainRow(r) ? FULL_LIFE : lifeOf(r, u);
 // ((P2, item 1) The meter: LIST_METER_H px tall at 100% text, its bottom LIST_METER_IN px above the box's bottom edge
 // (inside its border): 17.8-20.4 px in a 22 px box, the video's (its text 7-16, the meter 18-20.6).)
 export const LIST_METER_H = 2.6, LIST_METER_IN = 1.6, LIST_METER_LEAST = 2;
@@ -173,9 +182,9 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     }
     // ((R2F-b, video 25 at 23 s) Several kinds done to a file (the list's rows, R.kinds: [{k, color}], its own kind
     // first): each kind's icon in the colour of the process that did it last, its own at the right end, the rest to its left.)
-    const many = V.glide && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;
+    const many = V.glide && !c.plain && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;
     if (many) r.kinds.forEach((x, i) => { const ic = DID_ICON[x.k]; if (ic) parts.push(svg(ic).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U + i * KIND_STEP) * z).top(mid - 7 * U * z).size(14 * U * z).text_color(x.color ?? c.icon)); });
-    const k = many ? null : kindIcon(r);
+    const k = many || c.plain ? null : kindIcon(r);
     if (k) parts.push((V.glide ? svg(k).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U) * z) : svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z)).top(mid - 7 * U * z).size(14 * U * z).text_color(c.icon));
     if (r.folded > 0 && V.small) {
       const label = `+${r.folded}`, bw = textW(label, 11 * U) + 10 * U;
@@ -280,7 +289,7 @@ export function listRows(L, G, P, ui = {}) {
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
     const row = wait ? asBefore(at, ui.was) : at;
-    kids.push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));
+    kids.push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, listLife(r, lu)));
   }
   return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);
 }
