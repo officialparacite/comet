@@ -316,5 +316,11 @@
   "stage.js",
   "  for (const [k, v] of Object.entries(b ?? {})) if (v) o[k] = true;\n",
   "\n"
+ ],
+ [
+  "S2C-24 a task that can't be started leaves the copy staging",
+  "main.js",
+  "    try { cx.spawn(async cx => this.stagedJobs({ relay: true }, cx)); }\n    catch (err) { this.staging = false; this.relayWant = null; this.relayout(); this.refresh(what, cx); }\n",
+  "    cx.spawn(async cx => this.stagedJobs({ relay: true }, cx));\n"
  ]
 ]

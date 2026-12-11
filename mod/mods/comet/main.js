@@ -738,7 +738,9 @@ export class Monitor {
     this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };
     if (this.staging) return;
     this.staging = true;
-    cx.spawn(async cx => this.stagedJobs({ relay: true }, cx));
+    // (A task that can't be started leaves nothing staging: the relayout made at once instead.)
+    try { cx.spawn(async cx => this.stagedJobs({ relay: true }, cx)); }
+    catch (err) { this.staging = false; this.relayWant = null; this.relayout(); this.refresh(what, cx); }
   }
   // ((S2C) The drawn picture laid out again in stages, each on its own turn (the job relaySoon wants): the visible set, the
   // tree from a copy of the drawn rows, the history, the files Inspector's rows, the chips' counts (stageRun, as a

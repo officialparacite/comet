@@ -659,6 +659,13 @@ if (on(10)) {
   m.refresh = rf;
   assert(T4.map(t => t.name).join() === "visible,tree" && refreshes.some(r => r.top && r.map) && !m.staging, `a relayout at once meanwhile: the staged one's own stages end, its refresh drawn (${T4.map(t => t.name)}; ${JSON.stringify(refreshes)})`);
   T4.undo();
+  // (A task that can't be started (Herdr refusing cx.spawn): nothing is left staging (pictures would queue for good), the
+  // relayout made at once instead.)
+  await w.frame(300);
+  const L6 = m.L;
+  m.layWas = 100;
+  S.call(w.root, "event", cx => { const c = Object.create(cx); c.spawn = () => { throw new Error("no task now"); }; m.relaySoon(c); });
+  assert(!m.staging && !m.relayWant && m.L !== L6, `a task that can't be started: nothing left staging, the relayout made at once (${m.staging}, ${m.L !== L6})`);
   // (The picture dropped while a relayout is made in stages (comet-core said it has none now: fail()): the relayout lets go,
   // nothing of the picture comes back.)
   await w.frame(300);
@@ -673,7 +680,7 @@ if (on(10)) {
   T5.undo();
   work.undo();
   if (w.h.errors.length) throw w.h.errors[0];
-  pass("one staged job at a time: a picture coming during a staged relayout waits for its commit (the relayout drawn on the picture it was made for, then the picture's stages); a relayout wanted during a staged picture is taken in (its stages begun again, its commit drawing the top bar too, no relayout of its own); one wanted during another begins it again (one commit, both refreshes); one made at once meanwhile ends the staged one with its refresh; the picture dropped meanwhile, it lets go");
+  pass("one staged job at a time: a picture coming during a staged relayout waits for its commit (the relayout drawn on the picture it was made for, then the picture's stages); a relayout wanted during a staged picture is taken in (its stages begun again, its commit drawing the top bar too, no relayout of its own); one wanted during another begins it again (one commit, both refreshes); one made at once meanwhile ends the staged one with its refresh; no task to run it in, at once; the picture dropped meanwhile, it lets go");
 }
 
 // ---- (S2C) 4b. a wheel over the files Inspector is a gesture: pictures, stages and relayouts wait until it settles ------
