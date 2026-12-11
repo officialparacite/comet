@@ -317,12 +317,14 @@ const VARIANTS = {
   // (The safety limit at rest, whatever the first pictures cost on this computer: nothing waits for a mark.)
   const rest = () => { m.safe = { step: 0, runs: [], since: 0, last: 0, due: false }; };
   rest();
-  // (A picture: its reading's ms (as the loop sets it) and take()'s whole work, counted once.)
-  const t0 = performance.now();
-  S.call(w.root, "event", cx => { m.parseMs = 40; m.take(picAt(1), cx); });
+  // (A picture: its reading's ms (as the loop sets it) and take()'s whole work, counted once. ((M6) The reading made
+  // 5 s, far more than any take() here: at 40 ms a merged take() on a slow computer took as long on its own, so a count
+  // without the reading passed: muts-r2fd R2FD-45 survived the Cloud Desktop's run of the merge.))
+  const READ = 5000, t0 = performance.now();
+  S.call(w.root, "event", cx => { m.parseMs = READ; m.take(picAt(1), cx); });
   const whole = performance.now() - t0;
   assert.equal(took.length, 1, "one count a picture");
-  assert(took[0] >= 40 && took[0] <= 40 + whole + 1, `the count is the reading (40 ms) and take() as a whole (${took[0].toFixed(1)} of at most ${(40 + whole).toFixed(1)})`);
+  assert(took[0] >= READ && took[0] <= READ + whole + 1, `the count is the reading (${READ} ms) and take() as a whole (${took[0].toFixed(1)} of at most ${(READ + whole).toFixed(1)})`);
   assert.equal(m.parseMs, 0, "the reading counted once");
   // (Its parts: the count holds more than the tree's own work, which was all merge-r2 timed.)
   const tl = m.treeLay, parts = [];
@@ -347,6 +349,6 @@ const VARIANTS = {
   S.call(w.root, "event", cx => { m.relayout(); });
   assert.equal(took.length, 1, "a relayout counts its work");
   // (Boxes mode: nothing counted, view.js's visible set.)
-  pass(`the monitor: tree mode's visible set is treevis.js's; the safety limit counts a picture's reading and take() as a whole (${(40 + whole).toFixed(1)} ms here), not a picture held back for step 1's mark, the layout at the mark and a relayout each their own work`);
+  pass(`the monitor: tree mode's visible set is treevis.js's; the safety limit counts a picture's reading and take() as a whole (a reading and ${whole.toFixed(1)} ms of take() here), not a picture held back for step 1's mark, the layout at the mark and a relayout each their own work`);
 }
 console.log(`r2fd.mjs: ${passed} passed`);
