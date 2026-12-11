@@ -260,8 +260,9 @@ open at once).
   with `"entries": []` and `why` a sentence (no path): macOS's protected folders and what's in
   them (the listing's: `~/Desktop`, `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Movies`,
   `~/Music`, `~/Library`, `~/.Trash`, other users' homes (the home folder's neighbours, `Shared`
-  aside), other volumes), each refused before anything inside it is looked at, unless the space
-  `--space` names (its folder as its listing found it) is inside one. They're known by what they
+  aside), other volumes), each refused before anything inside it is looked at, unless the folder
+  of a space serve watches (as its listing found it) is inside one: every watched space lends its
+  folder, whichever space asks (`--space` is still taken). They're known by what they
   are, not by how PATH spells them: each name on the way is held, by its device and inode
   (lstat, a look in its folder, never inside it), against the protected folders' own (lstat of
   the folders themselves, once an `ls`), so `~/DESKTOP`, a way spelled in capitals and
@@ -271,10 +272,10 @@ open at once).
   (another volume such as `/System/Volumes/VM`, an autofs, network or FUSE mount such as
   `/home`'s, which may hang) is another volume too, unless a space's folder is on it. On Linux
   nothing is protected (no device is refused either): the owner rule below and the kernel's
-  permissions are all there is. A folder that belongs to
-  another account (root's, the system's, are listed); a PATH not there ("not there") or not a
-  folder ("not a folder"), one that can't be read. A space serve doesn't know is `no_space`;
-  one not watched yet lends no folder. Without serve: `no_engine`.
+  permissions are all there is. Refused too: a folder that belongs to another account (root's,
+  the system's, are listed), a PATH not there ("not there") or not a folder ("not a folder"),
+  and one that can't be read. A `--space` serve doesn't know is `no_space`;
+  a space not watched yet lends no folder. Without serve: `no_engine`.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
   run): the folder's `.lock` locked while one is changed (a change waits 3 s at most for another,
   then says `io`), the file written as open.json is (a temp file of its own, mode 600, synced,

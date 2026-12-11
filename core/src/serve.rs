@@ -1220,22 +1220,20 @@ impl Server {
     }
 
     /// `ls PATH [--space ID]` (ls.rs), read on a thread of its own: a folder
-    /// may be slow to read, never the engine's thread. The space (its id
-    /// or name, as `next` takes it) lends its folder as its listing found
-    /// it, so a protected folder that folder is inside can be listed; a
-    /// space not watched, or not found yet, lends none.
+    /// may be slow to read, never the engine's thread. Every space serve
+    /// watches lends its folder as its listing found it, so a protected
+    /// folder one of them is inside can be listed, whichever space asks (the
+    /// review of E8, its finding 4: a view of several spaces asks with one);
+    /// a space not watched, or whose folder isn't found yet, lends none.
+    /// `--space` is still taken: one Herdr doesn't have is `no_space`.
     fn ls(&mut self, path: String, space: Option<String>, reply: Sender<String>) {
-        let root = match space.as_deref().map(|id| self.space_of(id)) {
-            Some(Err(e)) => {
-                let _ = reply.send(e.json().to_string());
-                return;
-            }
-            Some(Ok(i)) => self.engine.watched.iter().find(|w| w.space == i).and_then(|w| w.listing.place.as_ref()).map(|p| p.root.clone()),
-            None => None,
-        };
+        if let Some(Err(e)) = space.as_deref().map(|id| self.space_of(id)) {
+            let _ = reply.send(e.json().to_string());
+            return;
+        }
+        let roots: Vec<PathBuf> = self.engine.watched.iter().filter_map(|w| w.listing.place.as_ref()).map(|p| p.root.clone()).collect();
         let (home, tmp, me) = (self.engine.home.clone(), self.engine.tmp.clone(), crate::paths::current_uid());
         let _ = std::thread::Builder::new().name("comet-ls".into()).spawn(move || {
-            let roots: Vec<PathBuf> = root.into_iter().collect();
             let answer = crate::ls::answer(&path, &home, &tmp, &roots, me).unwrap_or_else(|e| e.json());
             let _ = reply.send(answer.to_string());
         });
