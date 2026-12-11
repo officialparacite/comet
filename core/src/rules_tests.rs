@@ -2324,6 +2324,47 @@ fn execs_only_for_the_spaces_comet_records_now() {
 }
 
 #[test]
+fn a_herdr_change_that_drops_a_spaces_record_drops_its_execs() {
+    // The review of E5b (its issue 6): apply_herdr's forget_execs (a space Herdr no longer has, or whose folder
+    // moved, loses its record) had no test, so taking it out passed the suite.
+    let mut s = two_spaces();
+    let mut l = Listing::empty();
+    l.ensure("README.md", false, true);
+    s.e.watch(1, l, 0);
+    family(&mut s, "cat"); // p's t1: exec 1
+    let q_shell = proc(30, 1, "/bin/zsh");
+    s.at(4, q_shell.clone(), What::Other("lookup".into()));
+    let ls = proc(32, 30, "/bin/zsh");
+    s.fork(5, &q_shell, &ls);
+    s.exec(6, &ls, "/bin/ls", &["ls"]); // q's t3: exec 2
+    let now = 10 * NS_PER_MS;
+    let (list, skipped, newest) = s.e.execs_after(None, now, 100);
+    assert_eq!((names_of(&list), skipped, newest), (vec!["cat", "ls"], 0, 2));
+    // Herdr no longer has q (nor t3): its record goes, and its exec with it; p's stays.
+    let change = s.e.apply_herdr(herdr());
+    assert_eq!(change.removed, [1]);
+    assert!(s.e.watched(1).is_none());
+    let (list, skipped, newest) = s.e.execs_after(Some(0), now, 100);
+    assert_eq!((names_of(&list), skipped, newest), (vec!["cat"], 1, 2), "q's ls counted, not listed");
+    assert!(s.e.execs.iter().all(|e| e.space == "sp1"));
+    // p's folder moved: its record starts again (serve lists the new folder), its execs gone with the old one.
+    let mut h = herdr();
+    (h.spaces[0].folder, h.spaces[0].key) = ("/w/elsewhere".into(), "/w/elsewhere".into());
+    let change = s.e.apply_herdr(h);
+    assert_eq!(change.moved, [0]);
+    let (list, skipped, _) = s.e.execs_after(Some(0), now, 100);
+    assert_eq!((list.len(), skipped), (0, 2));
+    assert!(s.e.execs.is_empty());
+    // A change that drops no record keeps every exec: a terminal added.
+    let mut s = S::new();
+    family(&mut s, "cat");
+    let mut h = herdr();
+    h.terminals.push(Terminal { address: "t4".into(), shell: 40, foreground: None, space: Some(0), tab: None, agent: None, created_ms: 4, gone: false });
+    s.e.apply_herdr(h);
+    assert_eq!(names_of(&s.e.execs_after(None, now, 100).0), ["cat"]);
+}
+
+#[test]
 fn a_pictures_command_lines_hide_the_values_of_assignments() {
     // The owner, Dec 10 2026 (E5b's question 1): pictures hide NAME=value values as execs does, so a shell that stays
     // the parent of what it runs (bash -c 'API_KEY=... ./deploy') shows no secret on the map or in the Inspector.
