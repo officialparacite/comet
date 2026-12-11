@@ -100,5 +100,7 @@
  ["B2Y83 (38, #83) tracking shows every terminal's comets", "view.js", "let shownProcs = track === null ? searchedProcs : searchedProcs.filter(pr => pr.terminal === track);", "let shownProcs = searchedProcs;"],
  ["B2Y84 (38, #83) the mark moved away keeps what was tracked", "main.js", "if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });", "if (false) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });"],
  ["B2Y85 (39, #123) the wheel scrolls the list the other way", "main.js", "const W = listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1));", "const W = listWindow(D.procs.length, D.list.h, D.list.top + dy / (this.zoom || 1));"],
- ["B2Y86 (39, #123) the list scrolls a screen past its end", "draw.js", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP - bh);", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP);"]
+ ["B2Y86 (39, #123) the list scrolls a screen past its end", "draw.js", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP - bh);", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP);"],
+ ["B2Y87 (40, #95) the place keeps the refused text", "filter.js", "return { ...(this.good && pattern(this.good).ok ? { find: this.good } : {})", "return { ...(this.find ? { find: this.find } : {})"],
+ ["B2Y88 (41, #96) a kept search's magnifier without its count", "draw.js", "  if (badge0) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)", "  if (false) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)"]
 ]

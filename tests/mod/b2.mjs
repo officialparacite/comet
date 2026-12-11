@@ -3404,3 +3404,187 @@ if (run123) {
   assert.deepEqual(plainHovers(w.tree()), [], "every hovered part has an id");
   pass("(verify #123, on the tree) (U2) every comet in a list that scrolls: 300 comets all listed (no \"+N more\"), the wheel over the list scrolls it, only about a screen of rows built at any scroll, every comet reached, no further than the end; a row's hover in view, ended when it's scrolled away; a comet coming in above keeps the rows in view (at the top the new one shows); another space starts at the top; its words on the hint line");
 }
+
+// ---- (moved from verify #95, L7709-7808) ----
+const run95 = on();
+// ---- (merge 5) the parts together: RX2's too-slow refusal (rx.js's budget, filter.js visible()'s hook) with fix 2's
+// ---- filters that follow the mark, follow (A2c) and the comet count (B2): a refusal is never kept and stays on its own
+// ---- space, each space's last good pattern its own; after a moved mark the hook falls back to no search ----
+if (run95) {
+  const { rx: X, view: V, filter: FL } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id;
+  // FAM with a command line at comet-core's cap (4,000 characters), so a pattern can be too slow on these texts. (Texts
+  // of their own: rx.js keeps the ones it refused as too slow while the copy runs, and every world here shares it.)
+  // ((Merge 6) Seeded random letters and signs, as RX3's checks: since RX3 only a text past the budget alone refuses a
+  // pattern, and the DFA's steps kept from a cut pass let a repeating line finish in its second pass; this one refuses
+  // the $ forms in their second pass, after a first one unfinished.)
+  const rnd = (n, seed) => { let sd = seed; return Array.from({ length: n }, () => { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; const r = (sd >>> 16) % 30; return r < 24 ? String.fromCharCode(97 + r) : "-/._0 "[r - 24]; }).join(""); };
+  const long = rnd(4000, 17), LONG = "4800@1796731729000";
+  const ticked = async (w, F) => { for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS); };
+  const GOOD = "(?:[a-z]{0,20}[^a-y]){6}", SLOW1 = GOOD + "$", SLOW2 = "(?:[a-y]{0,20}[^a-z]){6}$", B = "^(nvim|claude)$";
+  let seq = FAM.seq;
+  // (cargo the busiest, then nvim; the long line a rustc of its own.)
+  const series = () => {
+    const p = JSON.parse(JSON.stringify(FAM)), P = n => p.procs.find(x => x.name === n);
+    p.seq = ++seq;
+    p.procs.push({ ...JSON.parse(JSON.stringify(P("rustc"))), id: LONG, pid: 4800, argv: long.split(" "), parent: null });
+    P("cargo").last30.read[29] = 40; P("nvim").last30.read[29] = 30;
+    return p;
+  };
+  const ALL = series().procs.map(pr => pr.id).sort();
+  const want = t => { const re = X.compile(t, true); return series().procs.filter(pr => re.test(pr.name) || re.test(V.cmdline(pr))).map(pr => pr.id).sort(); };
+  assert.deepEqual(want(GOOD), ["4700@1796731729000/kiro/bash/cargo", LONG].sort(), "(GOOD: cargo and the long line)");
+  const alerted = new Set((FAM.alerts ?? []).map(a => a.proc));
+  const w = await tw({ spaces: [riftSpace(), API2()], pics: [series()], whole: false,
+    shared: { [`comet.place.${RID}`]: { whole: true, find: GOOD }, "comet.place.sp2": { whole: true, find: B } } });
+  await w.frame(600);
+  const m = w.monitor(), F = m.filters, RED = w.mod.look.RED, place = id => w.h.shared.get(`comet.place.${id}`) ?? {};
+  const move = async (space, at) => { S.setShared("comet.mark", { space, at }); await w.frame(); await w.frame(10); w.core.push(series()); await w.frame(); await w.frame(600); assert.equal(m.space?.id, space, `(the copy on ${space})`); };
+  const shown = () => [...(F.last?.procs ?? [])].filter(id => !alerted.has(id)).sort();
+  // (Round 2: the comets drawn are the process Inspector's rows, an alert's left out as before.)
+  const drawn = () => w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10)).filter(id => !alerted.has(id)).sort();
+  const red = () => opv(w.byId("top-find"), "border_color") === RED;
+  const look = (t, where) => {
+    assert.deepEqual([F.find, F.good, F.bad(), red(), shown(), drawn()], [t, t, false, false, want(t), want(t)], `${where}: its own pattern, good, drawn (${JSON.stringify([F.find, F.good, shown()])})`);
+  };
+  look(GOOD, "rift");
+  // Too slow as it's typed: the bar red, the reason on the hint line, rift's last good one in use.
+  await w.click("top-find");
+  await w.key("$", { key_char: "$"});
+  // ((Merge 6) Its first pass unfinished, the map keeping GOOD's set; a tick later refused by the long line alone.)
+  assert.deepEqual([F.going?.find, shown()], [SLOW1, want(GOOD)], "(rift: the first pass unfinished, GOOD's set kept meanwhile)");
+  await ticked(w, F);
+  assert.deepEqual([F.find, F.good, F.bad(), V.pattern(SLOW1).slow, red(), shown(), drawn()], [SLOW1, GOOD, true, true, true, want(GOOD), want(GOOD)], "rift: too slow, its last good one in use");
+  assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW1} \u00b7 ${X.TOO_SLOW} \u00b7 the map keeps the last good one (${GOOD})`, "rift's hint");
+  // The mark moves while it's typed: api's own pattern, not red, nothing of rift's refusal; rift's place keeps its last
+  // good one, never the refused one.
+  await move("sp2", 5);
+  look(B, "api");
+  assert(!F.typing, "the typing ended with the move");
+  assert.deepEqual([place(RID).find, place("sp2").find], [GOOD, B], "the places: rift's last good one (not the refused one), api's own");
+  await w.click("top-find");
+  assert(text(w.byId("hint-text")).startsWith("Searching names and command lines"), `api's hint: ${text(w.byId("hint-text"))}`);
+  await w.key("escape");
+  // Back on rift: its own last good one, not red.
+  await move(RID, 6);
+  look(GOOD, "rift again");
+  // A kept pattern that's too slow on rift's texts (an older copy's), the mark coming from api: the hook falls back to
+  // no search, never api's pattern (the visible set it was made with went with the move): every comet, the bar red,
+  // the hint saying the map shows every process; a save keeps no refused text.
+  await move("sp2", 7);
+  look(B, "api again");
+  S.setShared(`comet.place.${RID}`, { whole: true, find: SLOW2 });
+  await move(RID, 8);
+  assert.deepEqual([F.find, F.good, F.bad(), V.pattern(SLOW2).slow, F.bar().matches, red()], [SLOW2, "", true, true, null, true], `rift after the move: too slow, no search (${JSON.stringify([F.find, F.good, F.bar().matches])})`);
+  assert.deepEqual(shown(), ALL.filter(id => !alerted.has(id)), "every comet, not api's pattern's");
+  assert(drawn().includes("4700@1796731729000/kiro/bash/cargo"), "cargo drawn (api's pattern would hide it)");
+  await w.click("top-find");
+  assert.equal(text(w.byId("hint-text")), `Too slow: ${SLOW2} \u00b7 ${X.TOO_SLOW} \u00b7 the map shows every process`, "the hint: no search");
+  await w.key("escape");
+  await w.key("A", { key_char: "A" });
+  assert.equal(place(RID).find, undefined, `a save keeps no refused text (${JSON.stringify(place(RID))})`);
+  noErrors(w);
+  // ((Round 2) Its follow-and-count block went: follow on the tree follows the ripples, not a comet; the count is not drawn.)
+  pass("(verify #95, on the tree) (merge 5) the parts together: a pattern too slow on rift's command lines (RX2) as it's typed keeps rift's last good one in use; the mark moved while typing: api's own pattern, not red, its hint its own, rift's place keeping its last good one and never the refused text; back on rift its own again; a kept pattern too slow on rift after a move from api falls back to no search (every comet, the bar red, the hint saying so), never api's pattern, and a save keeps no refused text; follow and the comet count keep working through a refusal (one comet followed, then } two)");
+}
+
+// ---- (moved from verify #96, L7808-7905) ----
+const run96 = on();
+// ---- (merge 5) a kept search in a pane (merge 4's question, taken as suggested): its open field (188 px) ran past a
+// ---- narrow pane's edge; in a pane it's the lit magnifier with its count, its text on the hint line as the pointer is
+// ---- on it, f or a click opening the field; counted in the one drop order; red while refused or too slow ----
+if (run96) {
+  const { view: V, filter: FL } = await (await import("./harness.mjs")).loadMod();
+  // ((Merge 6) Seeded random letters and signs at comet-core's cap, as RX3's checks: a repeating line no longer refuses
+  // SLOW since RX3 (the DFA's steps kept from a cut pass); this one does, in SLOW's second pass.)
+  const rnd = (n, seed) => { let sd = seed; return Array.from({ length: n }, () => { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; const r = (sd >>> 16) % 30; return r < 24 ? String.fromCharCode(97 + r) : "-/._0 "[r - 24]; }).join(""); };
+  const long = rnd(4000, 23);
+  const P = JSON.parse(JSON.stringify(FAM)), rc = P.procs.find(x => x.name === "rustc");
+  P.procs.push({ ...JSON.parse(JSON.stringify(rc)), id: "4900@1796731729000", pid: 4900, argv: long.split(" "), parent: null });
+  // (A text of its own, too slow on these command lines: rx.js keeps the refused ones while the copy runs.)
+  const SLOW = "(?:[a-z]{0,20}[^a-x]){6}$";
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const w = await tw({ pics: [P], props: { space: RIFT, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [600, 900],
+    shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } }, [`comet.place.${RIFT}`]: { whole: true, find: "cargo" } } });
+  await w.frame();
+  const m = w.monitor(), F = m.filters, L = w.mod.look;
+  assert(m.form === "pane" && F.find === "cargo" && F.last?.matches > 0, `(a pane with cargo kept: ${m.form}, ${F.last?.matches})`);
+  const N = String(F.last.matches);
+  const used = () => { const top = w.byId("comet-top"), kids = top.kidsResolved.filter(k => typeof k !== "string");
+    return kids.reduce((a, k) => a + (opv(k, "w") ?? opv(k, "min_w") ?? 0), 0) + (opv(top, "gap") ?? 0) * (kids.length - 1); };
+  const glass = () => { const t = w.tree(), f = w.byId("top-find", t); return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(f)) ?? null; };
+  const lit = () => [opv(w.byId("top-find"), "bg"), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color")];
+  const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-dock"];
+  const TRACK = { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 };
+  for (const track of [false, true]) {
+    S.setShared("comet.track", track ? TRACK : null);
+    // ((FTop2) 460 and 380 px where 420 and 340 were: the "…" menu's button, there once a pane's buttons give way, takes
+    // its room too; with a kept search, tracking and alerts, everything that stays fits from about 360 px.)
+    for (const W of [600, 460, 380]) {
+      await w.resize(W, 900);
+      const ids = w.ids(x => x.startsWith("top-")), say = `${W} px${track ? ", tracking" : ""}`;
+      assert(ids.includes("top-find") && !ids.includes("top-find-text") && text(w.byId("top-find-count")) === N, `${say}: the kept search as its magnifier and count (${ids}; ${text(w.byId("top-find-count"))})`);
+      assert.deepEqual(lit(), [L.alpha(L.FG, 0.12), L.alpha(L.FG, 0.55), L.FG], `${say}: lit`);
+      assert(used() <= W + 1e-6, `${say}: nothing past the bar's right edge (${used()}: ${w.byId("comet-top").kidsResolved.filter(k => typeof k !== "string").map(k => `${S.idOf(k) ?? k.kind}=${Math.round(opv(k, "w") ?? opv(k, "min_w") ?? 0)}`)})`);
+      // (Round 2b: below wide the ⚠ chip is the files strip's, not the bar's.)
+      assert(["top-chip", "top-close", ...(track ? ["top-track", "top-track-x"] : [])].every(x => ids.includes(x)), `${say}: the chips and the ✕ stay (${ids})`);
+      const kept = ORDER.filter(x => ids.includes(x));
+      assert.deepEqual(kept, ORDER.slice(ORDER.length - kept.length), `${say}: a pane's buttons go in the one order (${ids})`);
+      if (kept.length < ORDER.length) assert(!ids.some(x => x === "top-whole" || x.startsWith("top-kind:")), `${say}: the other filters gave way first (${ids})`);
+      // ((LM1) With the Look button, ⤢ gives way at 600 px too (^b M stays).)
+      if (W === 600 && !track) assert(ORDER.slice(2).every(x => ids.includes(x)), `600 px: a pane's buttons all there but missed's count and ⤢ (${ids})`);
+      if (track && W >= 460) assert(text(w.byId("top-track")).startsWith("tracking"), `${say}: the tracking chip keeps its words`);
+    }
+  }
+  // (The kept magnifier's room comes out of the tracking chip's words first, as the mark chip's name is cut only past
+  // "tracking…": at 680 px the tracking chip at "tracking…" and the mark chip keeping some of its name.)
+  S.setShared("comet.track", TRACK);
+  await w.resize(680, 900);
+  // (On the tree the chip keeps its first letter here: the bar's parts differ below wide.)
+  assert(text(w.byId("top-chip")).startsWith("r") && text(w.byId("top-chip")).length >= 2 && text(w.byId("top-track")) === "tracking\u2026" && used() <= 680 + 1e-6, `680 px, tracking: the tracking chip's words go first, the mark chip keeps some of its name (${JSON.stringify([text(w.byId("top-chip")), text(w.byId("top-track"))])})`);
+  // Its text on the hint line, first; a click opens the field (typing), Esc leaves it as the magnifier again, f opens it.
+  for (const [W, words] of [[600, `Search: cargo \u00b7 ${N} process`], [340, "Search: cargo"]]) {
+    await w.resize(W, 900);
+    await w.hover("top-find");
+    assert(text(w.byId("comet-hint")).startsWith(words), `${W} px: its text on the hint line: ${text(w.byId("comet-hint"))}`);
+    await w.hover("top-find", false);
+  }
+  await w.click("top-find");
+  assert(F.typing && w.byId("top-find-text"), "a click opens the field");
+  // (Typing: the field at most what's left beside the path's least, the text's end shown where it's cut.)
+  // ((FTop2) 380 and 460 px where 340 and 420 were: the "…" menu's button takes its room too.)
+  for (const [W, end] of [[380, "\u258f"], [460, "o\u258f"], [600, "cargo\u258f"]]) {
+    await w.resize(W, 900);
+    assert(used() <= W + 1e-6 && text(w.byId("top-find-text")).endsWith(end), `${W} px, typing: nothing past the edge, the text's end (${used()}: ${JSON.stringify(text(w.byId("top-find-text")))})`);
+  }
+  await w.key("escape");
+  assert(!F.typing && !w.byId("top-find-text") && text(w.byId("top-find-count")) === N, "Esc: the magnifier and count again, the search kept");
+  await w.click("top-find");
+  assert(F.typing && w.byId("top-find-text"), "f opens the field");
+  await w.key("escape");
+  // Refused (rx.js has no backreferences) or too slow on these command lines: the magnifier red, no count; its words
+  // on the hint line. ((Merge 7b) At 600 px the refused pattern is shortened in the middle so the words about the map
+  // stay whole: with the last good one beside them, to its ellipsis.)
+  for (const [t, start] of [["(cargo)\\1", "Not a pattern yet: (cargo)\\1"], [SLOW, "Too slow: \u2026 \u00b7 the map keeps the last good one (cargo)"]]) {
+    S.call(w.root, "event", cx => { F.find = t; if (V.pattern(t).ok) F.good = t; F.changed(null, cx); });
+    await w.frame();
+    // ((Merge 6) SLOW's first pass unfinished: the magnifier lit, its count waiting; refused a tick later.)
+    if (t === SLOW) assert.deepEqual([F.going?.find, F.bad(), opv(w.byId("top-find"), "border_color"), Boolean(w.byId("top-find-count"))], [SLOW, false, L.alpha(L.FG, 0.55), false], "(SLOW's first pass unfinished: lit, the count waiting)");
+    for (let k = 0; k < 10 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    for (const W of [340, 600]) {
+      await w.resize(W, 900);
+      assert.deepEqual([F.bad(), opv(w.byId("top-find"), "border_color"), opv(glass(), "text_color"), Boolean(w.byId("top-find-count")), Boolean(w.byId("top-find-text"))], [true, L.RED, L.RED, false, false], `${t} at ${W} px: the magnifier red, no count`);
+      assert(used() <= W + 1e-6, `${t} at ${W} px: nothing past the edge (${used()})`);
+    }
+    await w.hover("top-find");
+    assert(text(w.byId("comet-hint")).startsWith(start), `${t}: ${text(w.byId("comet-hint"))}`);
+    await w.hover("top-find", false);
+  }
+  noErrors(w);
+  // The monitor's own layout keeps a kept search's field open.
+  const w2 = await tw({ pics: [FAM], shared: { [`comet.place.${RIFT}`]: { whole: true, find: "cargo" } } });
+  await w2.frame();
+  assert(w2.byId("top-find-text") && text(w2.byId("top-find-text")).startsWith("cargo"), "the layout: the field open with its text");
+  noErrors(w2);
+  pass("(verify #96, on the tree) (merge 5) a kept search in a pane: its lit magnifier and count at 600, 420 and 340 px, with and without tracking (the field gave way, a pane's buttons in the one order, nothing past the bar's edge, the tracking chip's words kept at 420 and up); its text first on the hint line; a click or f opens the field (nothing past the edge while typing), Esc the magnifier again; a refused or too-slow pattern: the magnifier red, no count, its words on the hint line; the monitor's own layout keeps the field");
+}
