@@ -16,7 +16,7 @@ process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { world, S, RIFT, riftSpace, text, opv, HERE } from "./harness.mjs";
+import { world, S, RIFT, riftSpace, text, opv, HERE, modFile } from "./harness.mjs";
 const STAGE_WORK = 12;
 
 let passed = 0;
@@ -396,6 +396,12 @@ if (on(6)) {
   await w.frame(2100); await w.frame(2100); await w.frame(2100);
   if (RC) m.relayCommit = RC;
   const left = m.safe.turns.filter(t => !rel.some(r => t.at >= r.from && t.at <= r.to));
+  const lo = wall() - 2000, inWin = m.safe.turns.reduce((a, t) => t.at > lo ? a + t.at - Math.max(t.at - t.ms, lo) : a, 0) / 2000;
+  assert(Math.abs(m.safeShare() - inWin) < 1e-9, `the share is the window's own: turns that ended before it left out (${m.safeShare().toFixed(3)} vs ${inWin.toFixed(3)})`);
+  // (And as stage.js shareOf counts it: a turn that ended before the window, or one across its start, a part of it.)
+  const st = await import(modFile("stage"));
+  const sh = [st.shareOf([{ at: 1000, ms: 500 }], 5000), st.shareOf([{ at: 3500, ms: 1000 }], 5000), st.shareOf([{ at: 4900, ms: 100 }, { at: 2900, ms: 50 }], 5000)];
+  assert(sh[0] === 0 && sh[1] === 0.25 && sh[2] === 0.05, `the share of the last 2 s: a turn ended before it 0, one across its start its part, one in it all (${sh})`);
   assert(m.safe.step === 0 && m.safeShare() < 0.3 && left.length === 0, `a quiet spell after a busy one: no picture's turn left in the share (${left.length}; the fade's relayouts' ${m.safeShare().toFixed(2)}), the safety limit off (step ${m.safe.step})`);
   work.undo();
   if (w.h.errors.length) throw w.h.errors[0];
@@ -638,6 +644,20 @@ if (on(10)) {
   assert(!T2.some(t => t.relay) && n3.filter(n => n === "visible").length === 2 && n3.at(-1) === "commit", `taken in: picture 3's stages begun again, no relayout of its own (${n3.join()})`);
   assert(c3.seq === 3 && c3.what?.top === true && refs3.some(r => r.seq === 3 && r.what?.top) && m.filters.dead() === "go" && !m.relayWant, `its commit draws what the relayout would (the top bar too: ${JSON.stringify(c3.what)}; ${JSON.stringify(refs3)})`);
   T2.undo();
+  // (Two wanted in one turn while a picture is taken in stages, the first wanting the top bar: both taken in, their parts
+  // merged.)
+  await w.frame(300);
+  const T2b = stages(m), refs2b = [], rf2b = m.refresh;
+  S.call(w.root, "event", cx => m.takeSoon(busyPic(4, at(), [touch("src/four.rs", at(), "new")]), cx));
+  await step(3);
+  assert(m.stage && !m.stage.relay && m.stage.pic.seq === 4, `(picture 4 between its stages: ${T2b.map(t => t.name)})`);
+  m.refresh = function (what, cx) { refs2b.push({ what, seq: this.pic?.seq }); return rf2b.call(this, what, cx); };
+  S.call(w.root, "event", cx => { m.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); m.relaySoon(cx); });
+  await until(() => m.pic?.seq === 4 && !m.staging);
+  m.refresh = rf2b;
+  const c4b = T2b.find(t => t.name === "commit");
+  assert(c4b?.what?.top === true && refs2b.some(r => r.seq === 4 && r.what?.top) && !T2b.some(t => t.relay), `two wanted in one turn: taken in, their parts merged (${JSON.stringify(c4b?.what)})`);
+  T2b.undo();
   // (Another relayout wanted while one is made: begun again as of then, one commit drawing what both would.)
   await w.frame(300);
   const T3 = stages(m);
@@ -670,8 +690,10 @@ if (on(10)) {
   // nothing of the picture comes back.)
   await w.frame(300);
   const T5 = stages(m);
+  m.layWas = 100;
   S.call(w.root, "event", cx => m.relaySoon(cx));
   await step(2);
+  assert(m.stage?.relay && T5.length === 2, `(a relayout between two stages: ${T5.map(t => t.name)})`);
   S.call(w.root, "event", cx => m.fail({ code: "missing", message: "comet-core has no picture of this space now" }, cx));
   assert(m.pic === null, "(the picture dropped)");
   await until(() => !m.staging);
