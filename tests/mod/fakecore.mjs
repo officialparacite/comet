@@ -18,6 +18,9 @@
 //        (no_engine) none of them; `noOpen`: a comet-core before them (it refuses them as any unknown
 //        command).
 //   seen --space ID                                  the owner looked
+//   track --space mac [--terminal T on|off]          (FTop, contract.md E7) the terminals Whole Mac records:
+//        {kind: "track", space: "mac", terminals: [T...]} after the change; `noTrack`: an engine before it.
+//        The space `mac` ("Whole Mac") is one open and close take as any space Herdr has.
 //   always [ID on|off]                               the spaces watched all the time
 //   settings | settings trail N | settings kind KIND on|off
 //        | settings trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent
@@ -82,7 +85,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     inside: {}, unfolds: [],
     // The open monitors (id → since), their unseen alerts, the names open answers give them; a test's
     // space.depth for a space (null: a home or / space), and a comet-core before open/close.
-    open: new Map(), unseen: {}, names: { ...names }, depth: {}, noOpen: false,
+    open: new Map(), unseen: {}, names: { mac: "Whole Mac", ...names }, depth: {}, noOpen: false,
+    // (FTop) The terminals Whole Mac records, in the order they came; an engine before track refuses it.
+    tracks: [], noTrack: false,
     // A picture the engine has now (in seq order): next calls waiting for a newer one get it.
     push(pic) {
       core.pictures.push(pic);
@@ -166,7 +171,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         if (!(cmd === "open" && rest.length === 0)) { o = opts(["--space"], rest); if (!o || !o.space) return refuse(`${cmd} needs --space ID`); }
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
         if (o) {
-          if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
+          if (!core.spaces.has(o.space) && o.space !== "mac") return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
           if (cmd === "open") { if (!core.open.has(o.space)) core.open.set(o.space, host.clock); }
           else {
             core.open.delete(o.space);
@@ -175,6 +180,14 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           }
         }
         return later(ok({ kind: "open", spaces: [...core.open].map(([id, since]) => ({ id, name: core.names[id] ?? id, since, unseen: core.unseen[id] ?? 0 })) }));
+      }
+      if (cmd === "track") {
+        if (core.noTrack) return refuse("no such command: track");
+        if (rest[0] !== "--space" || rest[1] !== "mac") return refuse("track --space mac [--terminal T on|off]");
+        if (rest.length !== 2 && !(rest.length === 5 && rest[2] === "--terminal" && rest[3] && ["on", "off"].includes(rest[4]))) return refuse("track --space mac [--terminal T on|off]");
+        if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
+        if (rest.length === 5) { const t = rest[3]; core.tracks = core.tracks.filter(x => x !== t); if (rest[4] === "on") core.tracks.push(t); }
+        return later(ok({ kind: "track", space: "mac", terminals: [...core.tracks] }));
       }
       if (cmd === "seen") {
         const o = opts(["--space"], rest);

@@ -15,6 +15,7 @@ import { shown, layoutWord } from "./words.js";
 import { touchOrder } from "./layout.js";
 import { TICK_STEPS, tickShort } from "./view.js";
 import { frameGrips } from "./panel.js";
+import { fitTabs } from "./tabs.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
 
 export const NAME = 13 * U;
@@ -788,7 +789,19 @@ function pathEl(parts, act, room, pane, drawn) {
 
 /** T: { left (room for the window buttons), parts (the path: nav.js), unseen, missed, always, backName, buttons (draw
  *  the window's own), pane (a pane's smaller bar), width (the bar's), closable (a ✕: there's a monitor to close) } */
+// ((FTop2) With comet's keys on hold nothing may be out of reach: a bar too narrow for everything (a pane's buttons gave
+// way, or the filters' kind chips, the whole-space button or the magnifier) draws again with a "…" button at its right
+// end (before ← back or the ✕, which stay where they are), and what gave way goes into its menu (main.js "overflow");
+// the kinds' menu opens from there. T.overflow(ids) is told what's in it: OVER_IDS's ids, "kinds", "whole", "find".)
+export const OVER_IDS = ["missed", "expand", "gear", "look", "mark", "follow", "dock"].map(x => `top-${x}`);
 export function topBar(T, act) {
+  const a = topBarOnce(T, act, false);
+  if (!a.gone.length) { T.overflow?.([]); return a.el; }
+  const b = topBarOnce(T, act, true);
+  T.overflow?.(b.gone);
+  return b.el;
+}
+function topBarOnce(T, act, more) {
   const pane = Boolean(T.pane), bh = pane ? 22 * U : 30 * U, side = pane ? 24 * U : 34 * U, icon = pane ? 13 * U : 16 * U, gap = pane ? 6 * U : 12 * U;
   const btn = (id, w, keep = false) => h_flex().id(id).flex_none().h(bh).w(w).rounded((pane ? 6 : 8) * U).items_center().justify_center().gap((pane ? 5 : 8) * U)
     .cursor_pointer().on_mouse_down("left", (_e, cx) => keep ? act.pressKeep(cx) : act.press(cx));
@@ -848,6 +861,15 @@ export function topBar(T, act) {
   if (T.buttons) for (const [id, label, command] of [["min", "_", "window.minimize"], ["max", "\u25a1", "window.maximize"], ["close", "\u00d7", "window.close"]])
     add(btn(`top-win-${id}`, 30 * U).text_size(14 * U).text_color(MUTED).hover(st => st.bg(RAISED)).child(label)
       .on_hover((on, cx) => act.hover({ id: `top-win-${id}`, kind: "win", command }, 1, on, cx)).on_click((_e, cx) => act.win(command, cx)), 30 * U);
+  // ((FTop2) The "…" button, before the bar's fixed end (← back in the layout, the ✕, the window's own buttons).)
+  const had = new Set(ids.filter(Boolean));
+  if (more) {
+    const at = right.length - (T.closable ? 1 : 0) - (pane ? 0 : 1) - (T.buttons ? 3 : 0);
+    right.splice(at, 0, btn("top-overflow", side, true).bg(T.menu === "overflow" ? RAISED : CLEAR).border(1).border_color(T.menu === "overflow" ? alpha(FG, 0.55) : FRAME_STROKE)
+      .hover(st => st.border_color(MUTED)).child(div().text_size(pane ? 14 * U : 17 * U).font_weight(700).text_color(T.menu === "overflow" ? FG : MUTED).child("\u2026"))
+      .on_hover((on, cx) => act.hover({ id: "top-overflow", kind: "overflow" }, 1, on, cx)).on_click((_e, cx) => act.overflow(cx)));
+    widths.splice(at, 0, side); ids.splice(at, 0, "top-overflow");
+  }
   // One order for a narrow bar (the merge of the comets pass): the filters give way first (below: the field to its
   // magnifier, the kind chips, the whole-space button, the magnifier), then the path is cut, then a pane's least
   // needed buttons go (missed's count, ⤢, the gear, the pin, follow's crosshair, the Inspector's button, the dock
@@ -858,7 +880,10 @@ export function topBar(T, act) {
   // (B1) The mark chip, left of the path: its room is kept first.
   // (A2b) The tracking chip beside it while a terminal is tracked: kept as the mark chip is (its least, "tracking…" and
   // the ✕, counted before a pane's buttons give way; its words get what's left beside the path's least, below).
-  const chip = markChip(T, act, pane), tmin = T.track ? trackChip(T, act, pane, 0).w : 0;
+  // ((FTop) In the layout and in panes TABS_MIN wide or wider: the tabs after the chip, in what's left once the buttons,
+  // the filters with the field open and the path's least have theirs (their names cut first, then a "+N"); TABS_LEAST
+  // at the least.)
+  const chip = T.tabs ? tabsBar(T, act, pane, tabsRoom(T, act, pane, W, widths, right.length, gap), gap) : markChip(T, act, pane), tmin = T.track ? trackChip(T, act, pane, 0).w : 0;
   let chipW = chip.w + (T.track ? tmin + gap : 0);
   // (Merge 5) What of the filters always stays in a pane: the field while typing, a kept search's lit magnifier (they
   // never give way), counted as the chips are, before a pane's buttons go.
@@ -886,8 +911,10 @@ export function topBar(T, act) {
   // (B1) The mark chip first, the path after it. (Where the menus open: the chip's left edge, and the dock button's
   // right edge from the window's right.)
   const di = ids.indexOf("top-dock"), li = ids.indexOf("top-look"), fromRight = i => widths.slice(i + 1).reduce((a, x) => a + x + gap, 0) + (pane ? 8 : 20) * U;
-  // ((LM1) And the Look button's right edge: its menu opens under it.)
-  T.places?.({ chip: T.left + gap, dock: di < 0 ? null : fromRight(di), look: li < 0 ? null : fromRight(li) });
+  // ((LM1) And the Look button's right edge: its menu opens under it.) ((FTop2) And the "…" button's: its menu, and the
+  // menus of what's in it, open under it.)
+  const oi = ids.indexOf("top-overflow");
+  T.places?.({ chip: T.left + gap, dock: di < 0 ? null : fromRight(di), look: li < 0 ? null : fromRight(li), more: oi < 0 ? null : fromRight(oi) });
   // (Part B2) The filters, right of the drag area: as wide as they're drawn (a pane under FILTER_NARROW: the magnifier
   // alone until it's opened), and where the kind chips end, from the bar's right edge (their menu goes under them).
   // (A bar too narrow for them and the path's first part uncut (pathEl caps a part at 45% of its room) or PATH_MIN:
@@ -907,13 +934,23 @@ export function topBar(T, act) {
     if (base - flW >= keepPath) break;
   }
   if (T.filters && T.chipsAt) { const i = fl.findIndex(x => x[2] === "top-kind:gone"), after = i < 0 ? [] : fl.slice(i + 1); T.chipsAt(i < 0 ? 8 * U : rightW + after.reduce((a, x) => a + x[1] + gap, 0)); }
+  // ((FTop2) What gave way: a pane's buttons, the filters' parts; with the chips gone, their menu opens under the "…".)
+  const fid = new Set(fl.map(x => x[2]));
+  const gone = [...OVER_IDS.filter(id => had.has(id) && !ids.includes(id)), ...(T.filters ? [["kinds", "top-kind:read"], ["whole", "top-whole"], ["find", "top-find"]].filter(([, id]) => !fid.has(id)).map(([k]) => k) : [])];
+  if (T.filters && T.chipsAt && oi >= 0 && !fid.has("top-kind:read")) T.chipsAt(fromRight(oi));
+  // ((FTop2) The "…" button's room where nothing else is left to give way (a pane's buttons gone, a kept search's
+  // magnifier staying): the mark chip's name is cut, down to its icon, so the bar never runs past its right edge.)
+  if (more && !T.tabs && T.mark) {
+    const used = T.left + 3 * gap + chipW + 8 * U + flW + rightW, bare = markChip({ ...T, mark: null }, act, pane, 0).w;
+    if (used > W && markW > bare) { const c = markChip(T, act, pane, Math.max(0, markW - bare - 6 * U - (used - W))); chipW += c.w - markW; markEl = c.el; markW = c.w; }
+  }
   let room = W - T.left - rightW - flW - gap - 8 * U - chipW - gap;
   if (pane) room = Math.min(room, W / 2 - GRIP_W / 2 - T.left - gap - chipW - gap);
-  const kids = [div().flex_none().w(T.left), markEl, ...(track ? [trackEl] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
+  const kids = [div().flex_none().w(T.left), markEl, ...(track ? [trackEl] : []), ...(chip.tabs ? [chip.tabs] : []), pathEl(T.parts ?? [{ path: "", label: "comet" }], act, Math.max(40 * U, room), pane, T.drawn),
     div().id("top-drag").flex_1().min_w(8 * U), ...fl.map(x => x[0]), ...right];
   // ((TR1) Its fill lets Panels see-through through, T.see.)
-  return h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(see(HEADER_BG, T.see)).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
-    .pr((pane ? 8 : 20) * U).children(kids);
+  return { gone, el: h_flex().id("comet-top").w_full().h(pane ? PANE_TOP_H : TOP_H).flex_none().overflow_hidden().bg(see(HEADER_BG, T.see)).border_b(1).border_color(HEADER_LINE).items_center().gap(gap)
+    .pr((pane ? 8 : 20) * U).children(kids) };
 }
 
 // (B1) The mark chip: comet's icon, the marked space's name and a ▾ (empty without a mark); a click lists the spaces
@@ -949,6 +986,72 @@ function trackChip(T, act, pane, room = Infinity, small = false) {
       .on_hover((on, cx) => act.hover({ id: "top-track-x", kind: "track-x" }, 2, on, cx)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.untrack(cx)));
   return { el, w };
 }
+// (FTop) The tabs (tabs.js tabsOf: the spaces comet records, then Whole Mac), right of the spaces' chip (comet's icon
+// and its ▾, the @ chip without a name: the spaces' list, to show one comet doesn't record yet). The shown one lit; a
+// red dot while its space has unseen alerts; a ✕ on those comet may stop recording. At most ROOM wide: the names cut
+// (to three letters at the least), then a "+N" tab for those left out (it opens the spaces' list). As markChip: {el, w,
+// nameW: 0}; T.tabsDrawn(ids) told the ids drawn.
+export const TAB_CAPS = [160, 120, 90, 60, 0].map(c => c * U);
+export const tabW = (t, cap, pane) => {
+  const size = pane ? 12 * U : 13 * U, x = pane ? 16 * U : 18 * U, least = 3 * size * 0.6;
+  return 10 * U + textW(fit(t.name, size, t.mac ? Infinity : Math.max(least, cap)), size) + (t.unseen > 0 ? 11 * U : 0) + (t.close ? 4 * U + x + 3 * U : 10 * U);
+};
+// (The contract's default, Dec 11: in a full bar the tab names are cut first; the field gives way to its magnifier only
+// where even the chip, the shown tab and Whole Mac at their least (and a "+N" when there are others) don't fit beside it,
+// the buttons and the path's keep (topBar's: PATH_MIN, its first part uncut, the whole path where it fits); then the tabs
+// get the room the field leaves. In topBar's terms, so its filters keep the field open whenever this does. GAP: the bar's.)
+const tabMoreW = (n, pane) => 20 * U + textW(`+${n}`, pane ? 12 * U : 13 * U);
+function tabsRoom(T, act, pane, W, widths, n, gap) {
+  const rightW = widths.reduce((a, x) => a + x, 0) + gap * n + (pane ? 8 : 20) * U;
+  const flAt = narrow => T.filters ? filterEls(T.filters, act, pane, narrow, W, Infinity).reduce((a, x) => a + x[1] + gap, 0) : 0;
+  const track = T.track ? trackChip(T, act, pane, 0).w + gap : 0;
+  const parts = T.parts ?? [], first = parts[0];
+  const firstW = first ? (textW(first.label, pane ? 13 * U : 17 * U) + 12 * U) / 0.45 : 0;
+  const whole = parts.reduce((a, p, i) => a + textW(p.label, i === 0 ? (pane ? 13 : 17) * U : (pane ? 12 : 14) * U) + 12 * U, 0) + Math.max(0, parts.length - 1) * 20 * U;
+  const room = fl => W - T.left - rightW - 2 * gap - 8 * U - track - fl - Math.max(PATH_MIN, firstW, whole);
+  const others = T.tabs.some(t => !t.here && !t.mac);
+  const least = markChip({ ...T, mark: null }, act, pane, 0).w + gap + T.tabs.filter(t => t.here || t.mac).reduce((a, t) => a + tabW(t, 0, pane) + 4 * U, -4 * U)
+    + (others ? 4 * U + tabMoreW(T.tabs.length, pane) : 0);
+  const open = room(flAt(pane && W < FILTER_NARROW));
+  return open >= least ? open : Math.max(least, room(flAt(true)));
+}
+function tabsBar(T, act, pane, room, barGap = 4 * U) {
+  const h = pane ? 20 * U : 26 * U, size = pane ? 12 * U : 13 * U, x = pane ? 16 * U : 18 * U, gap = 4 * U, least = 3 * size * 0.6;
+  const lead = markChip({ ...T, mark: null }, act, pane, 0);
+  const moreW = n => tabMoreW(n, pane);
+  const F = fitTabs(T.tabs, Math.max(0, room - lead.w - barGap), (t, cap) => tabW(t, cap, pane), TAB_CAPS, gap, moreW(T.tabs.length));
+  const ids = [];
+  const kids = F.tabs.map(t => {
+    const id = `top-tab:${t.id}`, name = fit(t.name, size, t.mac ? Infinity : Math.max(least, t.cap));
+    ids.push(id);
+    let el = h_flex().id(id).flex_none().h(h).w(tabW(t, t.cap, pane)).rounded(h / 2).items_center()
+      .bg(t.here ? RAISED : CLEAR).border(1).border_color(t.here ? alpha(CYAN, 0.7) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+      .on_hover((on, cx) => act.hover({ id, kind: "tab", tab: t.id }, 1, on, cx))
+      .child(h_flex().id(`top-tab-name:${t.id}`).flex_1().min_w(0).h_full().pl(10 * U).items_center().cursor_pointer()
+        .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.tab(t.id, cx))
+        .child(div().flex_none().text_size(size).font_weight(t.here ? 700 : 500).text_color(t.here ? FG : MUTED).whitespace_nowrap().child(name))
+        .when(t.unseen > 0, el => el.child(div().id(`top-tab-dot:${t.id}`).flex_none().ml(5 * U).size(6 * U).rounded(3 * U).bg(RED))));
+    if (t.close) {
+      ids.push(`top-tab-x:${t.id}`);
+      el = el.child(h_flex().id(`top-tab-x:${t.id}`).flex_none().ml(4 * U).mr(3 * U).size(x).rounded(x / 2).items_center().justify_center().cursor_pointer()
+        .hover(st => st.bg(alpha(RED, 0.16))).child(svg(ICON.close).size(pane ? 9 * U : 10 * U).text_color(MUTED))
+        .on_hover((on, cx) => act.hover({ id: `top-tab-x:${t.id}`, kind: "tab-x", tab: t.id }, 2, on, cx))
+        .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.tabClose(t.id, cx)));
+    } else el = el.child(div().flex_none().w(10 * U));
+    return el;
+  });
+  if (F.more > 0) {
+    ids.push("top-tab-more");
+    kids.splice(kids.length - 1, 0, h_flex().id("top-tab-more").flex_none().h(h).w(moreW(F.more)).rounded(h / 2).items_center().justify_center().cursor_pointer()
+      .border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED)).text_size(size).font_weight(600).text_color(MUTED).child(`+${F.more}`)
+      .on_hover((on, cx) => act.hover({ id: "top-tab-more", kind: "tab-more", n: F.more }, 1, on, cx))
+      .on_mouse_down("left", (_e, cx) => act.pressKeep(cx)).on_click((_e, cx) => act.markList(cx)));
+  }
+  T.tabsDrawn?.(ids);
+  const w = lead.w + barGap + F.w;
+  // (The chip stays the bar's first part, as in a narrow pane; the tabs right after it, the bar's gap between.)
+  return { el: lead.el, tabs: h_flex().id("top-tabs").flex_none().h(h).w(F.w).gap(gap).items_center().children(kids), w, nameW: 0 };
+}
 // (B1) A menu under its button (M {kind, items, i}; O {top, room, left | right, width}): rows of MENU_ROW, the picked
 // one raised; "Dock where?" has its spaces' names as headings; the marked space carries comet's icon. As many rows as
 // the room holds, around the picked one.
@@ -966,7 +1069,9 @@ export function menuEl(M, act, O) {
       .on_hover((on, cx) => act.hover({ id: `menu-${i}`, kind: "menu", i }, 3, on, cx));
     if (head) return row.child(div().text_size(12 * U).font_weight(700).text_color(MUTED).whitespace_nowrap().child(fit(it.label, 12 * U, W - 24 * U)));
     row = row.cursor_pointer().bg(i === M.i ? RAISED : CLEAR).hover(st => st.bg(RAISED)).on_click((_e, cx) => act.menuPick(i, cx));
-    const mark = M.kind === "mark" ? svg(ICON.comet).size(13 * U).text_color(it.marked ? CYAN : CLEAR) : svg(it.kind === "new" ? ICON.plus : ICON.dock).size(13 * U).text_color(it.kind === "beside" ? FG : MUTED);
+    // ((FTop2) The "…" menu's rows: the part's own icon (a word where it has none, as missed's count), lit while on.)
+    const mark = M.kind === "overflow" ? (it.icon ? svg(it.icon).size(13 * U).text_color(it.lit ? CYAN : MUTED) : div().w(13 * U).h(13 * U))
+      : M.kind === "mark" ? svg(ICON.comet).size(13 * U).text_color(it.marked ? CYAN : CLEAR) : svg(it.kind === "new" ? ICON.plus : ICON.dock).size(13 * U).text_color(it.kind === "beside" ? FG : MUTED);
     return row.child(mark).child(div().text_size(13 * U).text_color(FG).whitespace_nowrap().child(fit(it.label, 13 * U, W - 48 * U)));
   }));
 }
@@ -979,6 +1084,8 @@ export function menuEl(M, act, O) {
 export const KIND_ICON = { read: ICON.eye, write: ICON.pencil, new: ICON.plus, gone: ICON.close };
 export const FILTER_KINDS = ["read", "write", "new", "gone"];
 export const FILTER_NARROW = 900, PATH_MIN = 160 * U;
+// (FTop) A kind chip's width with its count N: the icon, the number, the padding.
+export const chipW = (n, pane) => (pane ? 5 : 7) * U + (pane ? 13 : 16) * U + 4 * U + textW(num(n), pane ? 11 * U : 12 * U) + (pane ? 5 : 7) * U;
 // (The field: narrower in a narrower bar, so the path keeps its room; W the bar's width.)
 export const findW = (pane, open, W = 1600) => !open ? (pane ? 24 : 34) * U : pane ? 150 * U : Math.min(230 * U, Math.max(100 * U, W * 0.12));
 // (Merge 5) A search kept in a pane where its field gives way: the magnifier, lit, and how many processes match (no
@@ -1021,11 +1128,15 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
   out.push([find, fw, "top-find"]);
   for (const k of FILTER_KINDS) {
     const picked = Boolean(F.kinds?.includes(k)), on = !F.kinds || picked, id = `top-kind:${k}`;
-    out.push([h_flex().id(id).flex_none().h(bh).w(side).rounded(r).items_center().justify_center().cursor_pointer()
-      .bg(picked ? alpha(FG, 0.12) : CLEAR).border(1).border_color(picked ? alpha(FG, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
-      .child(svg(KIND_ICON[k]).size(icon).text_color(picked ? FG : on ? MUTED : alpha(DIM, 0.5)))
+    // ((FTop) With counts (F.counts: rows on the map per kind, on or off): the icon and the number, both dim at 0.)
+    const n = F.counts ? Number(F.counts[k]) || 0 : null, words = n === null ? null : num(n), cw = n === null ? side : chipW(n, pane);
+    out.push([h_flex().id(id).flex_none().h(bh).w(cw).rounded(r).items_center().justify_center().gap(4 * U).cursor_pointer()
+      .bg(picked ? alpha(FG, 0.12) : CLEAR).border(1).border_color(picked ? alpha(FG, 0.55) : n === 0 ? alpha(FRAME_STROKE, 0.5) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+      .child(svg(KIND_ICON[k]).size(icon).text_color(n === 0 ? alpha(DIM, 0.5) : picked ? FG : on ? MUTED : alpha(DIM, 0.5)))
+      .when(words !== null, el => el.child(div().flex_none().text_size(pane ? 11 * U : 12 * U).font_weight(700).whitespace_nowrap()
+        .text_color(n === 0 ? alpha(DIM, 0.5) : picked ? FG : on ? MUTED : DIM).child(words)))
       .on_hover(hover(id, "kind", { what: k })).on_mouse_down("left", press)
-      .on_click((e, cx) => act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx)), side, id]);
+      .on_click((e, cx) => act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx)), cw, id]);
   }
   out.push([h_flex().id("top-whole").flex_none().h(bh).w(side).rounded(r).items_center().justify_center().cursor_pointer()
     .bg(F.whole ? alpha(FG, 0.12) : CLEAR).border(1).border_color(F.whole ? alpha(FG, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
@@ -1251,6 +1362,14 @@ export function inspectorIds(D) {
 
 /** The Inspector for description D (words.js), W wide; O.edge: its frame's grips and (IG1) its pin (O.pin: on); (UX1) O.ports:
  * the comet-list rows (by comet id) whose port is on the right (null: all on the left). */
+// (FTop) Whole Mac's drop outline in the process Inspector: a dashed frame with a plus, where a HEAP row from RAM is let
+// go to be recorded (amber while one is over the Inspector, HOT). W: the Inspector's inner width.
+export const DROP_H = 120 * U;
+export function dropZone(w, hot) {
+  return h_flex().id("insp-drop").flex_none().w(w).h(DROP_H).mt(6 * U).rounded(10 * U).items_center().justify_center()
+    .border(hot ? 2 * U : 1.5 * U).border_dashed().border_color(hot ? AMBER : DIM).bg(hot ? alpha(AMBER, 0.07) : CLEAR)
+    .child(svg(ICON.plus).size(26 * U).text_color(hot ? AMBER : DIM));
+}
 export function inspector(D, act, w, o = {}) {
   const inner = w - 40 * U, kids = [];
   const head = (color, running, title, right) => h_flex().h(INSP_HEAD).flex_none().items_center().gap(10 * U)
@@ -1261,6 +1380,8 @@ export function inspector(D, act, w, o = {}) {
     kids.push(head(MUTED, false, D?.title ?? "", null));
     const list = D?.procs ?? [], W = listWin(D), rows = [];
     kids.push(div().id("insp-list-label").h(LIST_LABEL_H).flex_none().flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(list.length ? "comets" : "no comets on the map"));
+    // ((FTop) Whole Mac: the drop outline while no comet shows, or while a HEAP row is dragged over it.)
+    if (o.drop && (!list.length || o.drop.hot)) kids.push(dropZone(inner, o.drop.hot));
     // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)
     // ((UX1) O.ports: the rows whose port is on the right, by comet id: main.js rowSides.)
     for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r", o).absolute().left(0).top(i * LIST_STEP - W.top));

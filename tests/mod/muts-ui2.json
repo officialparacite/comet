@@ -116,8 +116,8 @@
  [
   "H2 a release anywhere tracks",
   "main.js",
-  "    if (!d || !over) return;\n    const name",
-  "    if (!d) return;\n    const name"
+  "    if (!d || !over) return;\n    // ((FTop) Whole Mac shown here",
+  "    if (!d) return;\n    // ((FTop) Whole Mac shown here"
  ],
  [
   "H3 a drag of any age counts",
@@ -140,7 +140,7 @@
  [
   "H6 no outline",
   "main.js",
-  "    if (heap && this.heapOver) map = map.child(",
+  "    if (heap && this.heapOver && !isMac(this.space?.id)) map = map.child(",
   "    if (false) map = map.child("
  ],
  [

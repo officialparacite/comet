@@ -45,7 +45,7 @@
   ["H1 the field never red", "draw.js", ".border(1).border_color(F.bad ? RED : F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)", ".border(1).border_color(F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)"],
   ["H2 a count for an invalid pattern", "draw.js", "const badge = F.find && !F.bad && F.matches != null", "const badge = F.find && F.matches != null"],
   ["H3 no cursor while typing", "draw.js", "(F.typing ? \"\\u258f\" : \"\")", "\"\""],
-  ["H4 ⌘-click ignored on a chip", "draw.js", "act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx)), side, id]);", "act.chip(k, false, cx)), side, id]);"],
+  ["H4 ⌘-click ignored on a chip", "draw.js", "act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx)), cw, id]);", "act.chip(k, false, cx)), cw, id]);"],
   ["H5 a picked chip not lit", "draw.js", ".bg(picked ? alpha(FG, 0.12) : CLEAR)", ".bg(CLEAR)"],
   ["H6 deleted's chip with the eye", "draw.js", "gone: ICON.close };", "gone: ICON.eye };"],
   ["H7 a menu row's click keeps the menu", "main.js", "if (!add) this.filters.menu = null; ", ""],

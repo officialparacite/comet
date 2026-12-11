@@ -23,6 +23,8 @@ import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf, WIDTHS, WIDTH, widthOf } from "./comets.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
+// (FTop) What a Watch kind that's off says in place of its count.
+export const NOT_RECORDED = "not recorded while off";
 // (FD) The Trail fade's shared key (comets.js fadeOf reads it: the share, 0 to FADE_MAX) and its steps, as words.
 export const FADE_KEY = "comet.fade";
 export const FADES = Array.from({ length: Math.round(FADE_MAX / FADE_STEP) + 1 }, (_, i) => i / Math.round(1 / FADE_STEP));
@@ -363,7 +365,8 @@ export class SettingsWindow {
   sections() {
     const a = this.answer;
     const kinds = (a?.kinds ?? []).map(k => {
-      const rate = k.on && Number.isFinite(k.rate) ? `${num(k.rate)} events a second` : null;
+      // ((FTop) Off, the engine doesn't record it: it says so where an on kind's count is.)
+      const rate = !k.on ? NOT_RECORDED : Number.isFinite(k.rate) ? `${num(k.rate)} events a second` : null;
       const cost = [k.cost, rate].filter(Boolean).join(" \u00b7 ");
       const can = k.installed || k.on;
       return { id: `kind-${k.kind}`, title: k.name[0].toUpperCase() + k.name.slice(1), about: ABOUT[k.kind] ?? "", cost,

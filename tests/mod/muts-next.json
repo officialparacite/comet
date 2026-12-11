@@ -66,7 +66,7 @@
   "    if (this.closed) return;\n    const a = await core([\"settings\"], 10000);"
  ],
  [
-  "X13 the mark chip drawn after the path", "draw.js", "markEl, ...(track ? [trackEl] : []), pathEl(", "...(track ? [trackEl] : []), pathEl("],
+  "X13 the mark chip drawn after the path", "draw.js", "markEl, ...(track ? [trackEl] : []), ...(chip.tabs ? [chip.tabs] : []), pathEl(", "...(track ? [trackEl] : []), ...(chip.tabs ? [chip.tabs] : []), pathEl("],
  [
   "X14 the asksCore flag never set (a copy that follows a mark reads no settings)",
   "main.js",
