@@ -1,0 +1,434 @@
+[
+ [
+  "comment only (must survive)",
+  "history.js",
+  "// Each file entry of PIC by path (made once a take, only when something moves).",
+  "// Each file entry of PIC by its path (made once a take, only when something moves)."
+ ],
+ [
+  "H2-1 History's default 1 min",
+  "history.js",
+  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAULT = 300,",
+  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAULT = 60,"
+ ],
+ [
+  "H2-2 minutes read as seconds",
+  "history.js",
+  "u === \"min\" || u === \"m\" ? n * 60 : n",
+  "n"
+ ],
+ [
+  "H2-3 off not read",
+  "history.js",
+  "if (v === false || v === \"off\" || v === 0) return 0;",
+  "if (v === false) return 0;"
+ ],
+ [
+  "H2-4 0 s ago reads now",
+  "history.js",
+  "a === \"now\" ? \"0 s ago\"",
+  "a === \"now\" ? \"now\""
+ ],
+ [
+  "H2-5 the moment takes every file",
+  "history.js",
+  "    if (at > -Infinity && at < from) continue;\n",
+  ""
+ ],
+ [
+  "H2-6 the moment oldest first",
+  "history.js",
+  "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j; }",
+  "keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + (SPAN - age)) * B + j; }"
+ ],
+ [
+  "H2-7 no cap on a process's paths",
+  "history.js",
+  "const keep = Math.min(n, HIST_PATHS), out = new Array(keep);",
+  "const keep = n, out = new Array(keep);"
+ ],
+ [
+  "H2-8 who not sorted oldest first",
+  "history.js",
+  "  who.sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));\n",
+  ""
+ ],
+ [
+  "H2-9 every kind in the last toucher's colour",
+  "history.js",
+  "kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) }))",
+  "kinds: kindsList(n).map(x => ({ ...x, c: col(by) }))"
+ ],
+ [
+  "H2-10 a running process moves too",
+  "history.js",
+  "      if (pr.running) { S.live.set(pr.id, { pr, pic, seen: now }); continue; }\n",
+  ""
+ ],
+ [
+  "H2-11 an ended one taken again each picture",
+  "history.js",
+  "(was && was.ended === end && was.n === pr.files?.length)) continue;",
+  "false) continue;"
+ ],
+ [
+  "H2-12 the clear forgotten for processes",
+  "history.js",
+  "if (end <= S.cleared || now - end >= keep ||",
+  "if (now - end >= keep ||"
+ ],
+ [
+  "H2-13 a vanished process lost",
+  "history.js",
+  "if (s.seen > S.cleared && now - s.seen < keep) {",
+  "if (false) {"
+ ],
+ [
+  "H2-14 the tree's alive files moved too",
+  "history.js",
+  "if (moved > now || o.alive?.(e.path)) {",
+  "if (moved > now) {"
+ ],
+ [
+  "H2-15 a file moves without its row life",
+  "history.js",
+  "const moved = last + life, was = S.files.get(e.path)",
+  "const moved = last, was = S.files.get(e.path)"
+ ],
+ [
+  "H2-16 a file touched again stays below",
+  "history.js",
+  "{ if (was) { S.files.delete(e.path); changed = true; } continue; }",
+  "{ continue; }"
+ ],
+ [
+  "H2-17 an unseen alert dropped by time or clear",
+  "history.js",
+  "if ((!alert && (moved <= S.cleared || now - moved >= keep))",
+  "if (((moved <= S.cleared || now - moved >= keep))"
+ ],
+ [
+  "H2-18 an unseen alert pruned",
+  "history.js",
+  "if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; }",
+  "if (now - h.moved >= keep) { S.files.delete(p); gone = true; }"
+ ],
+ [
+  "H2-19 the clear drops an unseen alert",
+  "history.js",
+  "for (const [p, h] of S.files) if (!h.alert) S.files.delete(p);",
+  "S.files.clear();"
+ ],
+ [
+  "H2-20 a seen alert kept as unseen",
+  "history.js",
+  "if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }",
+  ""
+ ],
+ [
+  "H2-21 processes kept twice as long",
+  "history.js",
+  "for (const [id, h] of S.procs) if (now - h.ended >= keep) { S.procs.delete(id); gone = true; }",
+  "for (const [id, h] of S.procs) if (now - h.ended >= 2 * keep) { S.procs.delete(id); gone = true; }"
+ ],
+ [
+  "H2-22 no cap on a space's files",
+  "history.js",
+  "[S.files, HIST_FILES, h => h.moved]",
+  "[S.files, HIST_FILES * 2, h => h.moved]"
+ ],
+ [
+  "H2-23 history oldest first",
+  "history.js",
+  "return out.sort((a, b) => t(b) - t(a) ||",
+  "return out.sort((a, b) => t(a) - t(b) ||"
+ ],
+ [
+  "H2-24 no history touchers",
+  "history.js",
+  "      out.push(...(S.by.get(path) ?? []));\n",
+  ""
+ ],
+ [
+  "H2-25 the clear's time not kept",
+  "history.js",
+  "S.by = null; S.cleared = now; }",
+  "S.by = null; }"
+ ],
+ [
+  "H2-26 a space not dropped",
+  "history.js",
+  "drop(space) { if (this.by.delete(space)) this.rev++; }",
+  "drop(space) { if (this.by.has(space)) this.rev++; }"
+ ],
+ [
+  "H2-27 two files with a comma",
+  "history.js",
+  "n === 2 ? `${names[0]} and ${names[1]}`",
+  "n === 2 ? `${names[0]}, ${names[1]}`"
+ ],
+ [
+  "H2-28 a live one's life in ms",
+  "history.js",
+  "files`} in its last ${life} s",
+  "files`} in its last ${life * 1000} s"
+ ],
+ [
+  "H2-29 a file named again for each toucher",
+  "history.js",
+  "${i ? \"it\" : shown(base(path))}",
+  "${shown(base(path))}"
+ ],
+ [
+  "H2-30 halves of one height lost",
+  "halves.js",
+  "const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 2));",
+  "const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 3));"
+ ],
+ [
+  "H2-31 history at the half's top",
+  "halves.js",
+  "pad: bottom ? Math.max(0, h - total) : 0",
+  "pad: 0"
+ ],
+ [
+  "H2-32 the kept scroll lost",
+  "halves.js",
+  "return j >= 0 ? j * HALF_STEP + a.off : a.top;",
+  "return a.top;"
+ ],
+ [
+  "H2-33 no count at the line",
+  "halves.js",
+  ".when(n > 0, el => el.child(div().flex_none().text_size(INSP_SMALL * 0.9)",
+  ".when(n > 1e9, el => el.child(div().flex_none().text_size(INSP_SMALL * 0.9)"
+ ],
+ [
+  "H2-34 history names not dimmed",
+  "halves.js",
+  ".text_color(alpha(c, HIST_NAME))\n      .child(fit(h.name",
+  ".text_color(c)\n      .child(fit(h.name"
+ ],
+ [
+  "H2-35 a kind not in its process's colour",
+  "halves.js",
+  ".text_color(alpha(x.c ?? c, a))).child(div()",
+  ".text_color(alpha(c, a))).child(div()"
+ ],
+ [
+  "H2-36 the moment column always shown",
+  "halves.js",
+  ".opacity(place.open ? 1 : 0).transition(\"opacity\", MOMENT_FADE);",
+  ".opacity(1).transition(\"opacity\", MOMENT_FADE);"
+ ],
+ [
+  "H2-37 no alert triangle in the moment",
+  "halves.js",
+  ".when(f.sens, el => el.child(svg(ICON.alert).id(`moment-alert:${f.path}`)",
+  ".when(false, el => el.child(svg(ICON.alert).id(`moment-alert:${f.path}`)"
+ ],
+ [
+  "H2-38 a history file not dimmed",
+  "files.js",
+  ".text_color(alpha(c, HIST_NAME)).child(midFit(shortDigits(shown(h.path))",
+  ".text_color(c).child(midFit(shortDigits(shown(h.path))"
+ ],
+ [
+  "H2-39 the files line moves while empty",
+  "files.js",
+  "    if (!rows.length) kids.push(div().id(\"files-live-empty\").h(half.live).flex_none());\n",
+  ""
+ ],
+ [
+  "H2-40 a history process doesn't point",
+  "point.js",
+  "if (id.startsWith(\"insp-hist:\")) return it?.pid != null ? { kind: \"proc\", ref: String(it.pid), hist: true } : null;",
+  "if (id.startsWith(\"insp-hist:\")) return null;"
+ ],
+ [
+  "H2-41 a history file doesn't point",
+  "point.js",
+  "if (id.startsWith(\"files-hist:\")) return { kind: \"file\", ref: id.slice(11), hist: true };",
+  "if (id.startsWith(\"files-hist:\")) return null;"
+ ],
+ [
+  "H2-42 a history process lights none of its files",
+  "point.js",
+  "if (H && P.kind === \"proc\") { const h = H.proc?.(P.ref); if (h) for (const f of h.files ?? []) paths.add(f.path); }",
+  ""
+ ],
+ [
+  "H2-43 a history file lights no touchers",
+  "point.js",
+  "if (h) { paths.add(P.ref); for (const w of h.who ?? []) procs.add(w.id); }",
+  "if (h) { paths.add(P.ref); }"
+ ],
+ [
+  "H2-44 the history half's hovers dropped by a refresh",
+  "draw.js",
+  "      ...(D?.half?.line ? [\"insp-line\", \"insp-hist\"] : []), ...hist]; }",
+  "      ...(D?.half?.line ? [\"insp-line\", \"insp-hist\"] : [])]; }"
+ ],
+ [
+  "H2-45 the process line moves while empty",
+  "draw.js",
+  "      if (!list.length) kids.push(div().id(\"insp-live-empty\").h(o.halves.live).flex_none());\n",
+  ""
+ ],
+ [
+  "H2-46 ended ones above the line",
+  "main.js",
+  "      if (p.running) live.push(p.depth === up ? p : { ...p, depth: up });",
+  "      live.push(p);"
+ ],
+ [
+  "H2-47 indents kept from ended parents",
+  "main.js",
+  "live.push(p.depth === up ? p : { ...p, depth: up });",
+  "live.push(p);"
+ ],
+ [
+  "H2-48 the head not the live count",
+  "main.js",
+  "    D.title = num(live.length);\n",
+  ""
+ ],
+ [
+  "H2-49 the files halves overflow",
+  "main.js",
+  "half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;",
+  "half = on ? halfSizes(box, true) : null;"
+ ],
+ [
+  "H2-50 gray rows above the line",
+  "main.js",
+  "rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);",
+  "rows = this.filesHeld(all);"
+ ],
+ [
+  "H2-51 the gray rows not cleared",
+  "main.js",
+  "    if (typeof this.clearGray === \"function\") this.clearGray(cx);\n",
+  ""
+ ],
+ [
+  "H2-52 the view's close keeps its history",
+  "main.js",
+  "close: cx => { this.histDrop(); close(cx); },",
+  "close: cx => { close(cx); },"
+ ],
+ [
+  "H2-53 a cleared mark keeps the layout's history",
+  "main.js",
+  "if (this.form !== \"pane\" && !markOf() && HISTORIES.has(\"layout\")) HISTORIES.delete(\"layout\");",
+  ""
+ ],
+ [
+  "H2-54 no temporary unfold",
+  "main.js",
+  "for (const p of named) if (inPic.has(p)) { vis.boxes.add(p); vis.held.add(p); }",
+  ""
+ ],
+ [
+  "H2-55 no relayout for a history moment",
+  "main.js",
+  "if (M?.hist && this.pic && this.L?.rowOf instanceof Map && M.files.slice(0, UNFOLD_MOST).some(f => !this.L.rowOf.has(f.path))) { this.relayout(); this.refresh({ map: true }, cx); }",
+  ""
+ ],
+ [
+  "H2-68 a live process's moment never out",
+  "main.js",
+  "if (ask === this.momentAsk && String(this.pointing?.P?.ref) === ref) this.momentShow(this.momentOf(ref), this.moment);",
+  ""
+ ],
+ [
+  "H2-69 a moment's order by the engine's list",
+  "history.js",
+  "    keys.sort();\n",
+  ""
+ ],
+ [
+  "H2-56 the moment column never closes",
+  "main.js",
+  "    this.moment = { ...was, open: false, at: Date.now() };",
+  "    this.moment = { ...was, at: Date.now() };"
+ ],
+ [
+  "H2-57 the moment column stays drawn",
+  "main.js",
+  "if (this.moment && !this.moment.open && Date.now() - this.moment.at >= MOMENT_GONE_MS - 1) { this.moment = null;",
+  "if (false) { this.moment = null;"
+ ],
+ [
+  "H2-58 the moment column slides nowhere",
+  "main.js",
+  "left: m.open ? P.out : 0,",
+  "left: P.out,"
+ ],
+ [
+  "H2-59 no ageing",
+  "main.js",
+  "if (hostWindow()?.visible !== false && this.nav.onScreen()) this.refresh({ insp: true }, cx);",
+  ""
+ ],
+ [
+  "H2-60 ageing once a minute",
+  "history.js",
+  "  if (s < 59) return (s + 0.5) * 1000 - young + 1;\n",
+  ""
+ ],
+ [
+  "H2-61 an ageing timer with nothing below",
+  "main.js",
+  "    if (!ages.length) return;\n    const ms = ageTickMs",
+  "    const ms = ageTickMs"
+ ],
+ [
+  "H2-62 background tabs not kept",
+  "main.js",
+  "    this.histView().take(space, pic, Number.isFinite(Number(pic.at)) ? Number(pic.at) : this.now(), this.histOpts(pic, null));",
+  ""
+ ],
+ [
+  "H2-63 unseen alerts not handed over",
+  "main.js",
+  "    const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === \"string\"));",
+  "    const alerts = new Set();"
+ ],
+ [
+  "H2-64 a history row's words gone",
+  "main.js",
+  "case \"hist-proc\": case \"insp-hist-list\": case \"moment-row\": case \"moment-head\": case \"clear-history\": return this.histHint(it);",
+  "case \"insp-hist-list\": case \"moment-row\": case \"moment-head\": case \"clear-history\": return this.histHint(it);"
+ ],
+ [
+  "H2-65 the broom's words gone",
+  "main.js",
+  "      case \"clear-history\": return { text: \"Clear history: both Inspectors and the tree's gray rows; from now on only new things show\", click: \"clear it\" };",
+  "      case \"clear-history\": return null;"
+ ],
+ [
+  "H2-66 history not taken at a relayout",
+  "main.js",
+  "    // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)\n    this.histTake(this.pic, now);\n",
+  ""
+ ],
+ [
+  "H2-67 the live words not changed",
+  "main.js",
+  "if (M?.live && this.histOn() && it.kind === \"circle\" && String(it.pid) === M.id) h.text = procWords(M, now, this.histLife(), shown);",
+  ""
+ ],
+ [
+  "H2-70 the history half doesn't hold",
+  "main.js",
+  "    D.hist = this.histHeld(\"procs\", this.histProcs());",
+  "    D.hist = this.histProcs();"
+ ],
+ [
+  "H2-71 a held history half never let go",
+  "main.js",
+  "    H[which] = null;\n    if (this.pic) this.refresh({ insp: true }, cx);",
+  "    if (this.pic) this.refresh({ insp: true }, cx);"
+ ]
+]

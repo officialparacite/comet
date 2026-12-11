@@ -278,14 +278,14 @@
  [
   "PT47 the comet list not held in describe",
   "main.js",
-  "D.procs = this.procsHeld(D.procs); D.list",
-  "D.list"
+  "D.procs = this.procsHeld(D.procs); this.histDescribe(D);",
+  "this.histDescribe(D);"
  ],
  [
   "PT48 the files list not held",
   "main.js",
-  "const rows = this.filesHeld(this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : []), here",
-  "const rows = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : [], here"
+  "rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);",
+  "rows = on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all;"
  ],
  [
   "PT49 tree rows without their fade",

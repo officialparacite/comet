@@ -18,6 +18,9 @@ import { shortDigits } from "./tree.js";
 import { ROW_SPRING } from "./treedraw.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
+// ((H2) The halves: live files above a fixed line, history below it (halves.js).)
+import { halfLine, halfList, kindsEls, HIST_NAME, HIST_TIME } from "./halves.js";
+import { agoOf } from "./history.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -100,7 +103,10 @@ export function filesTopOf(rows, a, space) {
 // The ids of its parts with words for the hint line (as filesInspector draws them).
 export function filesIds(F) {
   const rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0);
-  return ["files-head", "files-pin", "files-chip", ...(rows.length ? ["files-list"] : []), ...rows.slice(W.from, W.to).map(r => `files-row:${r.path}`)];
+  const hist = F?.hist ?? [], H = F?.hlist ?? null;
+  return ["files-head", "files-pin", "files-chip", ...(rows.length ? ["files-list"] : []), ...rows.slice(W.from, W.to).map(r => `files-row:${r.path}`),
+    // ((H2) The history half's parts.)
+    ...(F?.half?.line ? ["files-line", "files-hist"] : []), ...(H ? hist.slice(H.from, H.to).map(h => `files-hist:${h.path}`) : [])];
 }
 const KIND_S = 12 * U * INSP_K;
 // How wide a row's kinds are (each icon, its count, the gaps; the alert triangle).
@@ -127,6 +133,21 @@ function fileRow(r, act, inner, fade, life = null, row = null) {
   const a = fade("file", r.path);
   return el.opacity(Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1).transition("opacity", POINT_FADE);
 }
+// ((H2) A history row: a file whose row's life ran out (history.js), its path and kinds in its last toucher's colour,
+// dimmed, how long ago it was last touched at its right end; FADE: the pointing part's hook ("file", its path).)
+export function fileHistRow(h, act, inner, now, fade) {
+  const id = `files-hist:${h.path}`, it = { id, kind: "files-hist", path: h.path }, c = h.sens ? RED : h.color ?? DIM;
+  const when = agoOf(now - h.last), nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(h) - textW(when, FILES_SMALL) - 8 * U);
+  let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().items_center().gap(7 * U).px(6 * U).rounded(6 * U).hover(st => st.bg(RAISED))
+    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).text_color(alpha(c, HIST_NAME)).child(midFit(shortDigits(shown(h.path)), FILES_NAME, nameW)))
+    .children(kindsEls(h.kinds, c, HIST_NAME, `files-hkind:${h.path}`))
+    .when(h.sens, e => e.child(svg(ICON.alert).flex_none().size(KIND_S).text_color(alpha(RED, HIST_NAME))))
+    .child(div().flex_none().whitespace_nowrap().text_size(FILES_SMALL).text_color(alpha(DIM, HIST_TIME)).child(when));
+  const a = typeof fade === "function" ? fade("file", h.path) : 1, lv = Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1;
+  el = el.opacity(lv).transition("opacity", POINT_FADE);
+  return el;
+}
 // Its pin, Stay on top (ON: pinned), as the process Inspector's (draw.js pinEl), at the title's right end.
 const filesPin = (on, act, s) => h_flex().id("files-pin").absolute().right(PIN_IN).top(PIN_IN).size(PIN_S).rounded(6 * U).items_center().justify_center()
   .cursor_pointer().bg(on ? alpha(CYAN, 0.14) : see(alpha(FRAME_BG, 0.92), s)).border(1).border_color(on ? alpha(CYAN, 0.7) : FRAME_STROKE).hover(st => st.border_color(MUTED))
@@ -151,6 +172,16 @@ export function filesInspector(F, act, w, o = {}) {
   if (rows.length) kids.push(div().id("files-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
     .on_hover((on, cx) => act.hover({ id: "files-list", kind: "files-list", n: rows.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.filesWheel(e, cx))
     .child(div().id("files-items").absolute().left(0).top(-W.top).w_full().h(Math.max(W.h, rows.length * FILES_STEP)).children(items)));
+  // ((H2) With History on: the live half above (its room kept while it's empty, so the line never moves), the line with
+  // the history's count, the history half growing up from the bottom (F.hist newest first, F.hlist its window).)
+  const half = F?.half;
+  if (half?.line) {
+    if (!rows.length) kids.push(div().id("files-live-empty").h(half.live).flex_none());
+    const hist = F.hist ?? [], H = F.hlist, now = Number.isFinite(o.now) ? o.now : 0, built = [];
+    for (let i = H.from; i < H.to; i++) built.push([i, fileHistRow(hist[i], act, inner, now, o.fade)]);
+    kids.push(halfLine("files-line", hist.length));
+    kids.push(halfList("files-hist", H, built, (e, cx) => act.histWheel("files", e, cx), (on, cx) => act.hover({ id: "files-hist", kind: "files-hist-list", n: hist.length }, 1, on, cx)));
+  }
   let el = v_flex().id("comet-files-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(see(FRAME_BG, o.see)).border(FILES_BORDER).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(v_flex().id("files-scroll").size_full().px(FILES_PX).py(FILES_PY).gap(FILES_GAP).overflow_hidden().children(kids));

@@ -35,7 +35,7 @@ import { FIRST_PROCS, FIRST_FILES, firstW } from "./panel.js";
 import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
 // (FI) The files Inspector.
-import { filesRows, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST } from "./files.js";
+import { filesRows, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
@@ -71,6 +71,12 @@ import { SEE_TINT, tintOf, setTint } from "./look.js";
 // (M3) FXJ's travel reads the same key and burstsOf: one import.)
 import { BURSTS_KEY, BURSTS, burstsOf } from "./bursts.js";
 import { presetsFor, sameIn } from "./settings.js";
+// ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
+// ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
+import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
+import { halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS } from "./halves.js";
+import { wrapperOf } from "./words.js";
+import { LIST_GAP } from "./draw.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -209,6 +215,15 @@ class TailsPart extends Part { static draw = "drawTails"; }
 // (N1) The boxes' meters (over the map's parts, under the tails): Herdr eases their widths natively, and each frame of
 // that redraws the view holding them, so they're a view of their own (a few elements), not the world's thousands.
 class MetersPart extends Part { static draw = "drawMeters"; }
+// ((H2) The moment column: a part of its own, so a hover's change draws it alone.)
+class MomentPart extends Part { static draw = "drawMoment"; }
+// ((H2) Each comet view's history (history.js), by view (main.js histKey), kept while its copies come and go; how long the
+// moment column stays drawn as it slides back; its top in the files Inspector's box; a history process's paths unfolded
+// on the tree at most (the rest stay in the moment column).
+const HISTORIES = new Map();
+// (TEST-ONLY: a check's world starts with no view's history, as a new Herdr does.)
+export const forgetHistories = () => HISTORIES.clear();
+export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
 class MapPart extends Part {
   static draw = "drawMap";
   init(p, cx) {
@@ -350,6 +365,8 @@ export class Monitor {
     this.map = cx.new(MapPart, { key: this.pk });
     this.insp = cx.new(InspPart, { key: this.pk });
     this.filesPart = cx.new(FilesPart, { key: this.pk });
+    // ((H2) History, the halves, the moment column.)
+    this.histInit(cx);
     // ((FI) Its frame's grips drag it, not the Inspector.)
     this.filesGrips = { ...this.act, frameDown: (e, cx, kind) => this.filesDown(e, cx, kind), frameMove: (e, cx) => this.filesMove(e, cx), frameUp: cx => this.filesUp(cx) };
     this.hint = cx.new(HintPart, { key: this.pk });
@@ -618,6 +635,9 @@ export class Monitor {
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, vis);
+    // ((H2) What ended or ran out moves below the Inspectors' lines.)
+    this.histTake(pic, base);
+    this.histTickSoon(cx);
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
     // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)
@@ -709,6 +729,8 @@ export class Monitor {
     } else this.L = this.canvas.lay(this.pic, { width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, before: this.L });
     // ((FF) In tree mode the flow's cables and heads: flowTake.)
     this.flowTake(now, vis);
+    // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)
+    this.histTake(this.pic, now);
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
@@ -1270,6 +1292,8 @@ export class Monitor {
       else if (el.startsWith("insp-procfile:")) { if (typeof it?.path === "string") paths.push(it.path); }
       else if (/^(file|dir|out|else):/.test(el) && typeof it?.path === "string") (it.kind === "card" || it.kind === "folded" || it.group || it.folder ? under : paths).push(it.path);
     }
+    // ((H2) A history entry under the pointer names its files: the tree unfolds to them while it's there.)
+    paths.push(...this.histNamed());
     return procs.length || paths.length || under.length ? { procs, paths, under } : null;
   }
   // (H2) The pointer has left part H: a box held only by it goes at the layout this asks for LET_GO_MS later (so a move
@@ -1645,6 +1669,8 @@ export class Monitor {
     if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }
     // ((PT) Pointing: a part held at once, what's pointed at a rest later: pointHover.)
     this.pointHover(it, el, on, cx);
+    // ((H2) A history half under the pointer holds still (its order kept, new entries waiting), let go as it leaves.)
+    if (el === "insp-hist" || el === "files-hist") this.histHold(el, on, cx);
     // ((LF) The pointer holding the tree or the files Inspector, or letting go: their rows drawn again. (M3) After
     // pointHover: the holds it reads are the pointing part's.)
     this.lifeHover(cx);
@@ -1799,6 +1825,8 @@ export class Monitor {
         : `Follow is on: the view keeps the picked comet, else the ${this.followFirst()} shown, in view, moving when it leaves the middle · a drag or a scroll stops it`, click: "stop following" }
         : { text: `Follow: the view keeps the picked comet, else the ${this.followFirst()} shown, in view, moving only when it leaves the middle`, click: "follow" };
       case "menu": return this.menuHint(it.i);
+      // ((H2) The history's parts, the moment column's, the 🧹.)
+      case "hist-proc": case "insp-hist-list": case "moment-row": case "moment-head": case "clear-history": return this.histHint(it);
       // (Part B2) the filters' parts.
       case "find": case "findClear": case "kind": case "kindRow": case "whole": case "count": case "life": return this.filters.hint(it, space);
       case "strip": return { text: `Elsewhere in ${space}: what's touched outside ${shown(this.nav.folder)}/, grouped by folder` };
@@ -1841,6 +1869,9 @@ export class Monitor {
         const found = it.kind === "circle" ? this.find(`circle:${it.pid ?? it.pr?.id ?? String(it.id).replace(/^circle:/, "")}`) : this.find(it.id) ?? it;
         const h = hintFor(found ?? it, pic, now);
         if (!h) return null;
+        // ((H2) A live comet row whose moment column is out (History on): what it touched in its last row life.)
+        const M = this.moment?.open ? this.moment.M : null;
+        if (M?.live && this.histOn() && it.kind === "circle" && String(it.pid) === M.id) h.text = procWords(M, now, this.histLife(), shown);
         // A double-click opens a file (not a sensitive or a deleted one, nor a group of files); a click on a folder
         // enters it (not a deleted one, nor one comet-core folds that it can't list).
         if (isFile(found) && !(found.kind === "out" && found.count) && !found.sensitive && !found.gone) h.double = "open in $EDITOR";
@@ -2030,10 +2061,14 @@ export class Monitor {
   pointingNew() {
     const pt = new Pointing();
     pt.since = p => this.filters?.health?.since?.(p) ?? -Infinity;
+    // ((H2) The history: a history entry's links (point.js linked's H).)
+    pt.hist = this.histLinks();
     return pt;
   }
   // ((PT) The parts that read the levels: the tree's rows and meters, the flow's tails and heads, both Inspectors.)
   pointShown(_cx) {
+    // ((H2) A process entry pointed at: the moment column; anything else: it slides back.)
+    this.momentNow(_cx);
     const part = this.mapPart, key = { key: this.pk };
     part?.world?.set_props(key);
     part?.meters?.set_props(key);
@@ -2343,6 +2378,264 @@ export class Monitor {
     this.followRipple = r;
     if (typeof this.followTo === "function") this.followTo(r.key, cx);
   }
+  // ---- (H2, round 2) History (history.js) and the Inspectors' halves, the moment column and the 🧹 (halves.js): the
+  // view's history lives in module scope (HISTORIES, by view: the layout, each pane by its dock token), so a copy ended by
+  // a layout switch finds it again; its ✕ drops it, as does the mark cleared (Q, RAM's Close every comet).
+  histInit(cx) {
+    this.histScroll = { procs: null, files: null };
+    this.moment = null;
+    this.momentPart = cx.new(MomentPart, { key: this.pk });
+    const close = this.act.close;
+    Object.assign(this.act, {
+      histWheel: (which, e, cx) => this.histWheel(which, e, cx), momentWheel: (e, cx) => this.momentWheel(e, cx),
+      clearHistory: cx => { cx.stop_propagation(); this.claim(cx); this.clearHistory(cx); },
+      close: cx => { this.histDrop(); close(cx); },
+    });
+    // (The tree's temporary unfold, until T2's own: each tree layout laid out with what a history entry under the pointer
+    // names held in its visible set (histUnfold); wrapped here, treeLay itself unchanged.)
+    const lay = this.treeLay;
+    // ((M5) T2's CX passed on: the safety limit's step 1 and its timing read treeLay's fifth argument.)
+    this.treeLay = (pic, now, T, vis, cx = null) => lay.call(this, pic, now, T, this.histUnfold(vis, pic), cx);
+    // (A pane's history whose pane is gone from comet.panes: that pane closed, its history with it.)
+    const panes = record() ?? {};
+    for (const k of [...HISTORIES.keys()]) if (k.startsWith("pane:") && !Object.prototype.hasOwnProperty.call(panes, k.slice(5)) && k !== this.histKey()) HISTORIES.delete(k);
+  }
+  histKey() { return this.form === "pane" ? `pane:${this.nav?.token ?? this.pk}` : "layout"; }
+  histView() {
+    if (this.form !== "pane" && !markOf() && HISTORIES.has("layout")) HISTORIES.delete("layout");
+    const k = this.histKey();
+    let H = HISTORIES.get(k);
+    if (!H) HISTORIES.set(k, H = new History());
+    return H;
+  }
+  histDrop() { HISTORIES.delete(this.histKey()); this.moment = null; }
+  histSecs() { return historyOf(shared(HISTORY)); }
+  histOn() { return this.treeOn() && this.histSecs() > 0; }
+  histLife() { return rowLifeOf(shared(ROWLIFE)); }
+  // The spaces the view shows (C2: several in one view, this.spacesShown), else the one shown.
+  histSpaces() { const s = Array.isArray(this.spacesShown) && this.spacesShown.length ? this.spacesShown : [this.space?.id]; return s.filter(x => x != null); }
+  histOpts(pic, alive) {
+    const byId = new Map((pic?.procs ?? []).map(p => [p.id, p]));
+    // ((H2) The unseen alerts: kept below the line until seen, through a clear too.)
+    const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string"));
+    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr), alive, alerts };
+  }
+  // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
+  histTake(pic, now) {
+    const id = pic?.space?.id ?? this.space?.id;
+    if (id == null || !this.treeOn()) return;
+    const L = this.L, alive = L?.mode === "tree" && L.rowOf instanceof Map ? p => L.rowOf.has(p) && !L.row?.get?.(L.rowOf.get(p))?.gray : null;
+    this.histView().take(id, pic, now, this.histOpts(pic, alive));
+  }
+  /** (C2's interface) Every picture of each of the view's tabs' spaces, as they come in the background: its history kept
+   * up to date (only the shown one draws). */
+  onPicture(space, pic) {
+    if (space == null || !pic || space === this.space?.id) return;
+    this.histView().take(space, pic, Number.isFinite(Number(pic.at)) ? Number(pic.at) : this.now(), this.histOpts(pic, null));
+  }
+  // (The holds of the history halves: while the pointer is on one, its rows keep their order (point.js listHold): new
+  // ones wait, one gone keeps its last words; let go, the half takes its order now.)
+  histHold(el, on, cx) {
+    const H = this.histHolds ??= { procs: null, files: null }, which = el === "insp-hist" ? "procs" : "files";
+    if (on && this.histOn()) { if (!H[which]) H[which] = listHold(which === "procs" ? this.D?.hist ?? [] : this.F?.hist ?? [], which === "procs" ? h => h.id : h => h.path); return; }
+    if (on || !H[which]) return;
+    H[which] = null;
+    if (this.pic) this.refresh({ insp: true }, cx);
+  }
+  histHeld(which, rows) { const H = this.histHolds?.[which]; return H ? holdList(rows, H, which === "procs" ? h => h.id : h => h.path) : rows; }
+  // The history rows of the spaces shown, newest first.
+  histProcs() { return this.histOn() ? this.histView().procs(this.histSpaces()) : []; }
+  histFiles() { return this.histOn() ? this.histView().files(this.histSpaces()) : []; }
+  // (describe) The comet list in tree mode with History on: running ones above the line, history below it.
+  histDescribe(D) {
+    if (!D || D.kind !== "space" || !this.histOn()) { if (D) D.half = null; return D; }
+    // (Running ones only, each indented under the running ones it came from.)
+    const stack = [], live = [];
+    for (const p of D.procs) {
+      while (stack.length && stack[stack.length - 1].d >= p.depth) stack.pop();
+      const up = stack.reduce((n, s) => n + (s.on ? 1 : 0), 0);
+      stack.push({ d: p.depth, on: Boolean(p.running) });
+      if (p.running) live.push(p.depth === up ? p : { ...p, depth: up });
+    }
+    D.procs = live;
+    // (Its head: the live count, as the files Inspector's.)
+    D.title = num(live.length);
+    D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
+    D.hist = this.histHeld("procs", this.histProcs());
+    D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
+    this.histScroll.procs = halfAnchor(D.hist, D.hlist.top, this.space?.id ?? null, h => h.id);
+    return D;
+  }
+  // (drawInsp) The process Inspector's line and history half, or null.
+  histInspHalves() {
+    const D = this.D;
+    if (!D?.half?.line || !D.hlist) return null;
+    const inner = this.panelAt().w - 40 * U, now = this.now(), fade = this.fadeHook(), rows = [];
+    for (let i = D.hlist.from; i < D.hlist.to; i++) rows.push([i, histProcRow({ ...D.hist[i], color: D.hist[i].color ?? this.histColor(D.hist[i].id) }, this.act, inner, now, { fade })]);
+    return { live: D.half.live, line: halfLine("insp-line", D.hist.length),
+      hist: halfList("insp-hist", D.hlist, rows, (e, cx) => this.histWheel("procs", e, cx), (on, cx) => this.act.hover({ id: "insp-hist", kind: "insp-hist-list", n: D.hist.length }, 1, on, cx)) };
+  }
+  histColor(id) { const pr = (this.pic?.procs ?? []).find(p => p.id === id); return pr?.hue ?? null; }
+  // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
+  histWheel(which, e, cx) {
+    cx.stop_propagation();
+    const dy = fin(e?.delta?.y), D = which === "procs" ? this.D : this.F, rows = D?.hist ?? [], W = D?.hlist;
+    if (!dy || !W || !rows.length) return;
+    const N = halfWindow(rows.length, W.h, W.top - dy / (this.zoom || 1), true);
+    if (N.top === W.top) return;
+    D.hlist = N;
+    this.histScroll[which] = halfAnchor(rows, N.top, this.space?.id ?? null, which === "procs" ? h => h.id : h => h.path);
+    if (this.histWait) { this.histLater = (this.histLater ?? new Set()).add(which); return; }
+    this.histWait = true;
+    this.histRedraw(which);
+    cx?.timer?.after(FRAME_MS, cx => { this.histWait = false; const l = this.histLater; this.histLater = null; if (l && !this.closed) for (const w of l) this.histRedraw(w); });
+  }
+  histRedraw(which) {
+    if (which === "procs") this.insp?.set_props({ key: this.pk }); else this.filesRedraw?.();
+    // (A history row no longer built: its hover ended, GPUI tells no exit for a part gone.)
+    const D = which === "procs" ? this.D : this.F, pre = which === "procs" ? "insp-hist:" : "files-hist:", key = which === "procs" ? h => h.id : h => h.path;
+    const built = new Set((D?.hist ?? []).slice(D?.hlist?.from ?? 0, D?.hlist?.to ?? 0).map(h => `${pre}${key(h)}`)), n = this.hovers.length;
+    this.hovers = this.hovers.filter(h => !h.el.startsWith(pre) || built.has(h.el));
+    if (this.hovers.length !== n) this.showHint(false);
+  }
+  // The 🧹: both Inspectors' history and the tree's gray rows (T2's clearGray) cleared for the spaces shown.
+  clearHistory(cx) {
+    const had = this.histView().clear(this.histSpaces(), this.now());
+    if (typeof this.clearGray === "function") this.clearGray(cx);
+    this.histScroll = { procs: null, files: null };
+    this.say(had ? "History cleared: both Inspectors' and the tree's gray rows; from now on only new things show" : "Nothing in the history to clear", cx);
+    if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    this.nest?.set_props({ key: this.pk });
+  }
+  // ((H2) History rows keep ageing ("1 s ago", "2 s ago"... then each minute): the Inspectors drawn again when the words
+  // would change, one timer at a time, none while nothing's below the lines.)
+  histTickSoon(cx) {
+    if (this.histTicking || !cx?.timer || this.closed) return;
+    const now = this.now(), ages = [...this.histProcs().map(h => now - h.ended), ...this.histFiles().map(h => now - h.last)];
+    if (!ages.length) return;
+    const ms = ageTickMs(Math.min(...ages));
+    this.histTicking = true;
+    cx.timer.after(Math.max(50, ms), cx => {
+      this.histTicking = false;
+      if (this.closed || !this.pic || !this.histOn()) return;
+      if (hostWindow()?.visible !== false && this.nav.onScreen()) this.refresh({ insp: true }, cx);
+      this.histTickSoon(cx);
+    });
+  }
+  // What the 🧹's words and look say: anything below either line.
+  histAny() { return this.histProcs().length > 0 || this.histFiles().length > 0; }
+  // (Pointing) What the history tells the links: a history process's files at its moment, the history processes that
+  // touched a path, a history file's touchers (point.js linked's H).
+  histLinks() {
+    return { proc: id => this.histOn() ? this.histView().proc(id, this.histSpaces()) : null,
+      file: p => this.histOn() ? this.histView().file(p, this.histSpaces()) : null,
+      touchers: p => this.histOn() ? this.histView().touchers(p, this.histSpaces()) : [] };
+  }
+  // The visible set VIS with what a history entry under the pointer names (histNamed) in its boxes and held, those in
+  // picture PIC: the tree lays them out at 0 ticks while they're named; the old hold's let-go lays it out again once
+  // they aren't (unhold: filters.letGo).
+  histUnfold(vis, pic) {
+    if (!vis || !(vis.boxes instanceof Set) || !this.hovers?.length) return vis;
+    const named = this.histNamed();
+    if (!named.length) return vis;
+    const inPic = new Set();
+    for (const l of [pic?.files, pic?.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") inPic.add(e.path);
+    if (!(vis.held instanceof Set)) vis.held = new Set();
+    for (const p of named) if (inPic.has(p)) { vis.boxes.add(p); vis.held.add(p); }
+    return vis;
+  }
+  // ((H2) The paths a history entry under the pointer names (pointed(): the tree's temporary unfold): a history process's
+  // files at its moment (the newest UNFOLD_MOST), a history file.)
+  histNamed() {
+    const paths = [];
+    for (const { it, el } of this.hovers) {
+      if (el.startsWith("insp-hist:")) { const h = this.histLinks().proc(String(it?.pid ?? el.slice(10))); if (h) for (const f of h.files.slice(0, UNFOLD_MOST)) paths.push(f.path); }
+      else if (el.startsWith("files-hist:")) paths.push(el.slice(11));
+      else if (el.startsWith("moment-row:") && typeof it?.path === "string") paths.push(it.path);
+    }
+    return paths;
+  }
+  // The moment for process P's id REF: a history process's entry, else the live one's files in its last row life (null:
+  // neither). {id, name, count, color, live, started, ended, files, more}.
+  momentOf(ref) {
+    const h = this.histLinks().proc(ref);
+    if (h) return { ...h, color: h.color ?? this.histColor(h.id), live: false, hist: true };
+    const pr = (this.pic?.procs ?? []).find(p => p.id === ref);
+    if (!pr || !this.treeOn()) return null;
+    // (The picture's files by path, made once a picture.)
+    if (this.histIdx?.pic !== this.pic) { const m = new Map(); for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); this.histIdx = { pic: this.pic, idx: m }; }
+    const idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
+    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files, more };
+  }
+  // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its
+  // files; anything else slides it back (kept drawn while it slides, then gone). A history process whose files aren't on
+  // the tree: laid out again with them named (pointed(): held), and again as it's let go (the old H2 hold's unhold).)
+  momentNow(cx) {
+    const P = this.pointing?.P, was = this.moment, ask = this.momentAsk = (this.momentAsk ?? 0) + 1;
+    if (P?.kind === "proc") {
+      const ref = String(P.ref), h = this.histLinks().proc(ref);
+      // (A history process's moment is kept: out at once, its files unfolded on the tree a frame later; a live one's
+      // files worked out a frame later, the lights first: each frame's script within its budget with a build's 3,600
+      // files (tests/probes/comet-h2).)
+      if (h) { this.momentShow(this.momentOf(ref), was); cx?.timer?.after(FRAME_MS, cx => { if (ask === this.momentAsk) this.momentUnfold(cx); }); return; }
+      if (cx?.timer) { cx.timer.after(FRAME_MS, () => { if (ask === this.momentAsk && String(this.pointing?.P?.ref) === ref) this.momentShow(this.momentOf(ref), this.moment); }); return; }
+      this.momentShow(this.momentOf(ref), was);
+      return;
+    }
+    if (!was?.open) return;
+    this.moment = { ...was, open: false, at: Date.now() };
+    cx?.timer?.after(MOMENT_GONE_MS, () => { if (this.moment && !this.moment.open && Date.now() - this.moment.at >= MOMENT_GONE_MS - 1) { this.moment = null; this.momentPart?.set_props({ key: this.pk }); } });
+    this.momentPart?.set_props({ key: this.pk });
+  }
+  // The moment column out with M (WAS: the one before: its scroll kept for the same process).
+  momentShow(M, was) {
+    if (!M) return;
+    const rows = momentRows(M), W = halfWindow(rows, Math.min(MOMENT_ROWS, Math.max(1, rows)) * HALF_STEP - HALF_GAP, was?.M?.id === M.id ? was.W.top : 0);
+    this.moment = { M, W, open: true, at: Date.now() };
+    this.momentPart?.set_props({ key: this.pk });
+    // (A live process's words in the hint bar now that its moment is out.)
+    if (M.live && this.histOn()) this.showHint(false);
+  }
+  // A history process's files not on the tree: laid out again with them named (pointed(): histUnfold), and again as
+  // it's let go (the old hold's unhold).
+  momentUnfold(cx) {
+    const M = this.moment?.open ? this.moment.M : null;
+    if (M?.hist && this.pic && this.L?.rowOf instanceof Map && M.files.slice(0, UNFOLD_MOST).some(f => !this.L.rowOf.has(f.path))) { this.relayout(); this.refresh({ map: true }, cx); }
+  }
+  momentWheel(e, cx) {
+    cx.stop_propagation();
+    const m = this.moment, dy = fin(e?.delta?.y);
+    if (!m?.open || !dy) return;
+    const W = halfWindow(momentRows(m.M), m.W.h, m.W.top - dy / (this.zoom || 1));
+    if (W.top === m.W.top) return;
+    m.W = W;
+    this.momentPart?.set_props({ key: this.pk });
+  }
+  // The moment column (its part: drawn behind the files Inspector, in its box), sliding out to the room left of it.
+  drawMoment(_cx) {
+    const m = this.moment;
+    if (!m || !this.treeOn()) return div().id("comet-moment-none").size(0);
+    const f = this.filesAt(), v = this.canvas?.v ?? { x: 0, y: 0, z: 1 }, L = this.L;
+    let right = -Infinity;
+    for (const r of L?.rows ?? []) if (Number.isFinite(r.x) && Number.isFinite(r.w)) right = Math.max(right, (r.x + r.w - v.x) * (v.z || 1));
+    const P = momentPlace(0, Number.isFinite(right) ? f.x - right : NaN);
+    return momentEl(m.M, { top: MOMENT_TOP, left: m.open ? P.out : 0, w: Math.min(P.w, f.w), open: m.open }, m.W, this.act, this.now(), shown, { see: this.see?.panels });
+  }
+  // The words of the history's parts on the hint line.
+  histHint(it) {
+    const now = this.now(), life = this.histLife();
+    switch (it.kind) {
+      case "hist-proc": { const h = this.histLinks().proc(String(it.pid)); return h ? { text: `${procWords(h, now, life, shown)}${h.cmd && h.cmd !== h.name ? ` \u00b7 ${shown(h.cmd)}` : ""}`, click: null } : null; }
+      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(h.path)}`, click: null } : { text: shown(it.path), click: null }; }
+      case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
+      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(k => `${KIND_SAID[k.k]} ${num(k.n)}\u00d7`).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
+      case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
+      case "files-hist-list": return { text: `History: the files whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
+      case "clear-history": return { text: "Clear history: both Inspectors and the tree's gray rows; from now on only new things show", click: "clear it" };
+    }
+    return null;
+  }
+  histWords() { const s = this.histSecs(); return s >= 60 ? `${s / 60} min` : `${s} s`; }
   drawInsp(cx) {
     // ((FTop2) Whole Mac shown: comet-core is asked once which terminals it records there (track --space mac), before
     // anything is dropped; another space shown: that list let go.)
@@ -2359,7 +2652,7 @@ export class Monitor {
     if (drop && !drop.no) { drop.rows = this.macList(); drop.why = this.macWhy ?? null; }
     const stop = this.macStopNow();
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop });
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves() });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
@@ -2427,7 +2720,7 @@ export class Monitor {
     if (this.treeOn()) {
       el = el.child(slotEl("insp-slot", r.w, r.h / 2, this.slotLit("procs")));
       const f = this.filesAt(), fc = this.filesChipNow();
-      el = el.child(div().id("comet-files").absolute().left(f.x - r.x).top(f.y - r.y).w(f.w).h(f.h).child(this.filesPart).child(slotEl("files-slot", 0, f.h / 2, this.slotLit("files"))));
+      el = el.child(div().id("comet-files").absolute().left(f.x - r.x).top(f.y - r.y).w(f.w).h(f.h).child(this.momentPart).child(this.filesPart).child(slotEl("files-slot", 0, f.h / 2, this.slotLit("files"))));
       if (fc) el = el.child(filesChipEl(fc, r.x, r.y, this.act, this.see.panels));
     }
     return el;
@@ -2437,8 +2730,10 @@ export class Monitor {
     if (this.list.on()) return this.list.ctlEl(this.ctlLeft());
     const plan = this.L ? this.canvas.corners().nest : null;
     if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
-    return nestEl({ left: this.canvas.span().x0, n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all, count: this.canvas.countShows() ? { n: this.filters.count } : null,
+    const el = nestEl({ left: this.canvas.span().x0, n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all, count: this.canvas.countShows() ? { n: this.filters.count } : null,
       life: this.canvas.lifeShows() ? { tick: this.filters.ticks().tick_s } : null, see: this.see.panels }, this.act);
+    // ((H2) The 🧹 beside the row life control in tree mode (L2 places the group; until then at the control's end).)
+    return this.treeOn() ? el.child(div().w(6 * U).flex_none()).child(clearEl(this.act, this.histAny())) : el;
   }
   // (Part B2) The kind chips' menu, under the chips (where topBar says they end), while e has it open.
   drawKinds(_cx) {
@@ -2679,7 +2974,8 @@ export class Monitor {
     const pic = this.pic, now = this.now();
     if (!pic) return null;
     const it = this.find(this.sel);
-    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.procsHeld(D.procs); D.list = this.listWin(D); return D; }
+    // ((H2) With History on: running ones above the line, history below it: histDescribe.)
+    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.procsHeld(D.procs); this.histDescribe(D); D.list = this.listWin(D); return D; }
     if (String(it.id).startsWith("row:")) return inspectBox(this.rowAsBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }
@@ -2698,7 +2994,7 @@ export class Monitor {
     const s = this.listAt, here = this.space?.id ?? null;
     let top = 0;
     if (s && s.space === here && s.top > 0) { const j = s.id === null ? -1 : D.procs.findIndex(p => String(p.id) === s.id); top = j >= 0 ? j * LIST_STEP + s.off : s.top; }
-    const W = listWindow(D.procs.length, listBoxH(this.inspH()), top);
+    const W = listWindow(D.procs.length, D.half?.line ? D.half.live : listBoxH(this.inspH()), top);
     this.listAt = listAnchor(D.procs, W.top, here);
     return W;
   }
@@ -2985,10 +3281,17 @@ export class Monitor {
   }
   // Its rows and their window now (files.js filesRows; the scroll kept by the row at its top, as the comet list's).
   filesDescribe() {
-    const rows = this.filesHeld(this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : []), here = this.space?.id ?? null;
-    const W = filesWindow(rows.length, filesBoxH(this.filesAt().h), filesTopOf(rows, this.filesScroll, here));
+    const on = this.histOn(), here = this.space?.id ?? null;
+    // ((H2) With History on, a file whose tree row is gray (its life ran out) is below the line, not above it.)
+    const all = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
+    // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
+    const box = filesBoxH(this.filesAt().h), half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;
+    const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);
-    return { rows, list: W };
+    if (!half) return { rows, list: W, half: null };
+    const hist = this.histHeld("files", this.histFiles()), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
+    return { rows, list: W, half, hist, hlist };
   }
   // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
   // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).
@@ -3036,7 +3339,7 @@ export class Monitor {
   drawFiles(_cx) {
     if (!this.treeOn()) return div().id("comet-files-none").size(0);
     if (!this.F) this.F = this.filesDescribe();
-    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null });
+    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null, now: this.now() });
   }
   // The files Inspector's words on the hint line.
   filesHint(it) {
@@ -3048,6 +3351,8 @@ export class Monitor {
       case "files-pin": return pinned ? { text: "Stay on top is on: the files Inspector stays put on screen as the map moves", click: "put it back on the grid" }
         : { text: "Stay on top is off: the files Inspector sits on the grid and moves with the map", click: "keep it on top" };
       case "files-chip": return { text: "The files Inspector is off screen, that way", click: "bring it into view" };
+      // ((H2) The history half's parts.)
+      case "files-hist": case "files-hist-list": return this.histHint(it);
       case "files-head": return { text: it.n ? `Files: the ${num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "files-row": {
