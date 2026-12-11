@@ -760,12 +760,18 @@ fn tracking_follows_herdrs_terminals_and_never_takes_one_numbered_again() {
     f.herdr_snapped(2);
     wait_for("the file followed", Duration::from_secs(5), || f.tracked(&[]) == ["t2"]);
     assert_eq!(saved(), json!({"terminals": ["t2"], "created": {"t2": made}}));
-    // An older file, addresses alone: each bound to its terminal as Herdr has it.
+    // An older file, addresses alone: each bound to its terminal as Herdr has
+    // it, t2's too, whose shell finished (Herdr keeps the terminal).
     assert!(f.stop().success());
     std::fs::write(&file, json!({"terminals": ["t2", "t1"]}).to_string()).unwrap();
+    let snap = f.root.join("herdr/snapshot.json");
+    let mut v: Value = serde_json::from_str(std::fs::read_to_string(&snap).unwrap().trim()).unwrap();
+    v["terminals"][1]["state"] = json!("finished");
+    assert_eq!(v["terminals"][1]["address"], "t2");
+    std::fs::write(&snap, format!("{v}\n")).unwrap();
     f.start();
     f.herdr_read();
-    f.herdr_snapped(2);
+    f.herdr_snapped(1);
     wait_for("bound", Duration::from_secs(5), || saved()["created"]["t1"].is_i64());
     assert_eq!(saved(), json!({"terminals": ["t2", "t1"], "created": {"t1": made, "t2": made}}));
     assert!(f.stop().success());
