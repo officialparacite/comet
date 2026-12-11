@@ -80,6 +80,12 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(L.rows.every(r => pt.fadeAt("row", r.key) === 1), "nothing pointed at: all at 1");
   assert(PT.pointOf("insp-proc:x", { kind: "circle", pid: "x" })?.ref === "x" && PT.pointOf("files-row:a/b", {})?.kind === "file" && PT.pointOf("row:src", { key: "src" })?.kind === "row"
     && PT.pointOf("core:x", { kind: "circle", id: "circle:x" })?.ref === "x" && PT.pointOf("insp-list", {}) === null, "what each hovered part names");
+  // A family is its id and the ids under it ("a/..."), not a sibling whose id merely starts the same ("ab").
+  const fam = PT.linked({ mode: "tree", rows: [], row: new Map(), rowOf: new Map() }, { procs: [{ id: "a" }, { id: "a/b" }, { id: "ab" }, { id: "a/b/c" }] }, { kind: "proc", ref: "a" });
+  sameSet(fam.procs, ["a", "a/b", "a/b/c"], "a's family: a, a/b, a/b/c (not ab)");
+  // The part pointed at is lit even when nothing else names it (a held list's row whose file went).
+  pt.set({ kind: "file", ref: "gone/file.rs" }, L, pic, 0);
+  assert(pt.fadeAt("file", "gone/file.rs") === 1 && pt.fadeAt("file", m.F.rows.find(r => !r.sens).path) === FADED, "the file pointed at lit, gone or not");
   noErrors(w);
   pass(`point.js: the reference's rule for every comet (${m.D.procs.length}), every file shown (${m.F.rows.length}) and every tree row (${L.rows.length}): lit 1, parents ${UP}, the rest ${FADED}, alerts never fade`);
 }
@@ -91,10 +97,13 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const rowA = k => opv(w.byId(`row:${k}`), "opacity"), trans = id => op(w.byId(id), "transition");
   assert(m.L.rows.every(r => rowA(r.key) === 1 && trans(r.id)?.[1] === "opacity" && trans(r.id)?.[2]?.duration === POINT_MS), "every row drawn at 1 with its fade ready (a change of it eases)");
   await w.hover(`insp-proc:${KIRO}`);
+  await w.frame(50);
   await w.hover(`insp-proc:${KIRO}`, false);
   await w.hover(`insp-proc:${RUSTC}`);
   assert(m.L.rows.every(r => rowA(r.key) === 1), "at once: nothing faded yet (the pointer must rest)");
-  await w.frame(POINT_DWELL_MS + 5);
+  await w.frame(POINT_DWELL_MS - 30);
+  assert(m.L.rows.every(r => rowA(r.key) === 1) && !m.pointing?.P, "a rest counts from the last change: not lit yet");
+  await w.frame(35);
   const want = naive(m.L, m.pic, { kind: "proc", ref: RUSTC });
   for (const r of m.L.rows) assert(near(rowA(r.key), r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED), `row ${r.key}: ${rowA(r.key)}`);
   assert(want.rows.has("target") && rowA(".git") === FADED, "kiro, passed over on the way, lit nothing: rustc's rows lit, .git faded");
@@ -105,7 +114,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   for (const f of drawnF) assert(near(opv(w.byId(`files-row:${f.path}`), "opacity"), f.sens || want.paths.has(f.path) ? 1 : FADED) && trans(`files-row:${f.path}`)?.[2]?.duration === POINT_MS, `files row ${f.path}`);
   for (const p of drawnP) assert(near(opv(w.byId(`insp-proc:${p.id}`), "opacity"), want.procs.has(String(p.id)) ? 1 : FADED) && trans(`insp-proc:${p.id}`)?.[2]?.duration === POINT_MS, `comet row ${p.id}`);
   // The flow eases a frame at a time (its paths take no opacity): a faded cable's paint between at mid-ease, FADED at its end.
-  const other = m.flow.cables.find(c => !want.procs.has(c.id)), mine = m.flow.cables.find(c => want.procs.has(c.id));
+  const other = m.flow.cables.filter(c => !want.procs.has(c.id)).sort((a, b) => b.at - a.at)[0], mine = m.flow.cables.find(c => want.procs.has(c.id));
   assert(other && mine, "a cable of rustc's family and one not");
   const paintO = c => walk(w.byId("flow-tails")).filter(n => n.kind === "path" && paintOf(n)?.color === c.color && op(n, "path")?.[1]?.calls?.some(x => x[0] === "cubic_bezier_to")).map(n => paintOf(n).o);
   const head = id => opv(w.byId(id), "opacity");
@@ -127,6 +136,33 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(back.some(v => v > FADED + 0.05 && v < 0.95) && near(back[back.length - 1], 1, 1e-9), `the cable eases back (${back.map(v => v.toFixed(2)).join(" ")})`);
   noErrors(w);
   pass("a comet row at rest: rustc's family's rows, meters, files rows, comet rows at 1, their parents at UP, the rest FADED (natively faded divs); the flow's cables and heads eased a frame at a time, then no timer; a row passed over lights nothing; leaving, all back");
+}
+
+// ---- the flow's ease turned back half way: from where it shows, no jump ------------------------------------------------
+{
+  const w = await treeWorld(), m = w.monitor();
+  const want = naive(m.L, m.pic, { kind: "proc", ref: RUSTC });
+  const other = m.flow.cables.filter(c => !want.procs.has(c.id)).sort((a, b) => b.at - a.at)[0];
+  const base = c => (c.running ? (c.join ? 0.9 : 1) : 0.55);
+  const paintO = c => walk(w.byId("flow-tails")).filter(n => n.kind === "path" && paintOf(n)?.color === c.color && op(n, "path")?.[1]?.calls?.some(x => x[0] === "cubic_bezier_to")).map(n => paintOf(n).o);
+  assert(other && naive(m.L, m.pic, { kind: "proc", ref: KIRO }).procs.has(other.id), "a cable rustc's pointing fades and kiro's lights");
+  await w.hover(`insp-proc:${RUSTC}`);
+  await w.frame(POINT_DWELL_MS + 5);
+  for (let k = 0; k < 18; k++) await w.frame(16);
+  assert(near(Math.max(...paintO(other)) / base(other), FADED, 0.011), "faded");
+  await w.hover(`insp-proc:${RUSTC}`, false);
+  await w.hover(`insp-proc:${KIRO}`);
+  await w.frame(POINT_DWELL_MS + 5);
+  for (let k = 0; k < 4; k++) await w.frame(16);
+  const mid = Math.max(...paintO(other)) / base(other);
+  assert(mid > FADED + 0.05 && mid < 0.95, `half way back up (${mid.toFixed(2)})`);
+  await w.hover(`insp-proc:${KIRO}`, false);
+  await w.hover(`insp-proc:${RUSTC}`);
+  await w.frame(POINT_DWELL_MS + 5);
+  const turned = Math.max(...paintO(other)) / base(other);
+  assert(Math.abs(turned - mid) < 0.25 && turned > FADED + 0.03, `turned back from where it showed (${mid.toFixed(2)} -> ${turned.toFixed(2)})`);
+  noErrors(w);
+  pass("the flow's ease turned back half way goes on from where it shows (no jump)");
 }
 
 // ---- a files Inspector row and a tree row ---------------------------------------------------------------------------
@@ -159,6 +195,43 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   pass("a files Inspector row lights its tree row and the processes that touched it; a tree row everything inside it and the processes that touched it; the rest fades, alerts never");
 }
 
+// ---- a new picture while pointing: what's linked worked out on it --------------------------------------------------------
+{
+  const w = await treeWorld(), m = w.monitor();
+  await w.hover(`insp-proc:${RUSTC}`);
+  await w.frame(POINT_DWELL_MS + 5);
+  assert.equal(opv(w.byId("row:Cargo.toml"), "opacity"), FADED, "Cargo.toml faded: rustc didn't touch it");
+  const p = JSON.parse(JSON.stringify(m.pic));
+  p.seq += 1; p.at += 1000;
+  const e = p.files.find(x => x.path === "Cargo.toml");
+  e.who.push([RUSTC, "read", 1, p.at - 1]); e.last = p.at - 1;
+  w.core.push(p);
+  await w.frame(); await w.frame(20);
+  assert(m.pic.seq === p.seq && opv(w.byId("row:Cargo.toml"), "opacity") === 1, "rustc reads it in the next picture: lit");
+  noErrors(w);
+  pass("a new picture while pointing: its touches light what they link (rustc's read of Cargo.toml lights its row)");
+}
+
+// ---- far out: the tree's bands take their rows' levels ----------------------------------------------------------------
+{
+  // (So far out its rows are under 2 px: drawn as bands. The view put there as it is, past the least zoom.)
+  const w = await treeWorld(), m = w.monitor();
+  S.call(w.root, "event", cx => m.canvas.jump({ x: -200, y: -10, z: 0.04 }, cx));
+  await w.frame();
+  const bands = () => w.ids(x => x.startsWith("tree-band:"));
+  assert(bands().length > 5 && bands().every(id => opv(w.byId(id), "opacity") === 1 && op(w.byId(id), "transition")?.[2]?.duration === POINT_MS), `far out: bands at 1 with their fade (${bands().length})`);
+  await w.hover(`insp-proc:${RUSTC}`);
+  await w.frame(POINT_DWELL_MS + 5);
+  const lv = bands().map(id => opv(w.byId(id), "opacity"));
+  assert(lv.includes(1) && lv.includes(FADED), `bands lit and faded (${[...new Set(lv)]})`);
+  // (Each band as bright as its brightest row.)
+  const z = m.canvas.v.z, most = new Map();
+  for (const r of m.L.rows) { const k = Math.floor(r.y * z / 2); most.set(k, Math.max(most.get(k) ?? 0, m.fadeAt("row", r.key))); }
+  for (const id of bands()) assert.equal(opv(w.byId(id), "opacity"), most.get(Number(id.slice(10))), `${id}: its brightest row's level`);
+  noErrors(w);
+  pass("far out, the tree's bands take the brightest level of their rows, fading natively");
+}
+
 // ---- holds: the comet list and the files list keep their order, the tree its places, while the pointer is on them --------
 {
   const w = await treeWorld(), m = w.monitor();
@@ -169,14 +242,17 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const before = ids();
   await w.hover("insp-list");
   await w.hover(`insp-proc:${CARGO}`);
-  next(p => p.procs.push({ ...p.procs.find(x => x.id === CARGO), id: `${KIRO}/bash/aaa-new`, pid: 99999, name: "aaa-new", started: p.at - 10, running: true, trail: [["Cargo.toml", p.at - 5]], files: [["Cargo.toml", 1, p.at - 5]] }));
+  const NVIM = "37300@1796731734001/nvim";
+  assert(before.includes(NVIM), "nvim listed");
+  next(p => { p.procs.push({ ...p.procs.find(x => x.id === CARGO), id: `${KIRO}/bash/aaa-new`, pid: 99999, name: "aaa-new", started: p.at - 10, running: true, trail: [["Cargo.toml", p.at - 5]], files: [["Cargo.toml", 1, p.at - 5]] });
+    p.procs = p.procs.filter(x => x.id !== NVIM); });
   await w.frame(); await w.frame(20);
   assert(m.pic.procs.some(x => x.id.endsWith("aaa-new")), "the new picture taken");
-  assert.deepEqual(ids(), before, "held: the comet list's order kept, the new process waiting");
+  assert.deepEqual(ids(), before, "held: the comet list's order kept, the new process waiting, the gone one kept with its last words");
   await w.hover(`insp-proc:${CARGO}`, false);
   await w.hover("insp-list", false);
   await w.frame(POINT_DWELL_MS + 5);
-  assert(ids().includes(`${KIRO}/bash/aaa-new`), "let go: the new process in the list");
+  assert(ids().includes(`${KIRO}/bash/aaa-new`) && !ids().includes(NVIM), "let go: the new process in the list, the gone one not");
   // The files list: a new file waits.
   const fb = paths();
   await w.hover("files-list");
@@ -192,24 +268,50 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const spot = key => { const r = m.L.row.get(key), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
   await w.pointAt(spot("Cargo.toml"));
   const y0 = new Map(m.L.rows.map(r => [r.key, r.y]));
-  next(p => { for (const path of ["NEWS.md", "ZETA.md"]) p.files.push({ path, did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }); p.files = p.files.filter(e => e.path !== "DESIGN.md"); });
+  next(p => { for (const path of ["NEWS.md", "ZETA.md"]) p.files.push({ path, did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }); p.files = p.files.filter(e => e.path !== "DESIGN.md");
+    const rd = p.files.find(e => e.path === "README.md"); Object.assign(rd, { did: "write", last: p.at - 1, who: [[RUSTC, "write", 1, p.at - 1]] }); });
   await w.frame(); await w.frame(20);
   assert(m.treeReal?.row?.has("NEWS.md") && !m.treeReal.row.has("DESIGN.md"), "the tree laid out now has NEWS.md and not DESIGN.md");
   assert(m.L.held && !m.L.row.has("NEWS.md") && m.L.row.has("DESIGN.md"), "held: the new row waits, DESIGN.md stays");
+  // (Meanwhile the tree's own layout goes on as it would: the next picture with the same rows keeps its rows.)
+  const real0 = m.treeReal;
+  next(() => {});
+  await w.frame(); await w.frame(20);
+  assert(m.L.held && m.treeReal !== real0 && m.treeReal.rows.length === real0.rows.length && m.treeReal.rows.every((r, i) => r === real0.rows[i]), "held, the tree's own layout kept from the one before it (its row objects; not from the held one)");
   assert(m.L.rows.every(r => r.y === y0.get(r.key)) && m.L.rows.length === y0.size, "every row in its place");
   assert(opv(w.byId("row:README.md"), "top") === y0.get("README.md") * m.canvas.v.z, "README.md drawn where it was");
   assert(m.L.row.get("DESIGN.md").color === null && !w.byId("row:NEWS.md"), "DESIGN.md without its light, NEWS.md not drawn");
+  const rr = m.L.row.get("README.md"), real = m.treeReal.row.get("README.md");
+  assert(rr !== real && rr.by === RUSTC && rr.did === "write" && rr.color === real.color && rr.ticks === real.ticks, "a held row lit as the layout now says (README.md now rustc's write)");
   assert.equal(m.canvas.hit(spot("Cargo.toml"))?.el, "row:Cargo.toml", "the row under the pointer stays under it");
   assert.equal(m.L.where("NEWS.md")?.key, "", "a new file's place: the deepest held row it sits in");
+  // (The owner's own click on a folder while it's held: it opens at once, held from there.)
+  const src = m.L.row.get("src");
+  assert(src.canOpen && !src.open, "src/ closed, can open");
+  { const c = w.canvasNode(), e = w.canvasEvent(spot("src")); await w.pointAt(spot("src")); w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} }); await w.frame(); }
+  assert(m.L.rows.some(r => r.parent === "src") && m.L.row.get("src").open, "the folder clicked opens at once while the tree is held");
+  assert(m.holds.tree && m.holds.tree.rows.some(r => r.parent === "src"), "held from there");
+  // (And the next picture's new row waits again.)
+  const y1 = new Map(m.L.rows.map(r => [r.key, r.y]));
+  next(p => p.files.push({ path: "OMEGA.md", did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }));
+  await w.frame(); await w.frame(20);
+  assert(m.L.held && !m.L.row.has("OMEGA.md") && m.treeReal.row.has("OMEGA.md") && m.L.rows.every(r => r.y === y1.get(r.key)), "held again: OMEGA.md waits, every row in its place");
   // (A row passed on the way to the next one keeps it held: the gap between two rows.)
   await w.pointAt(spot("Cargo.lock"));
-  assert(m.L.held, "still held on the next row");
+  assert(m.holds.tree && m.L.held, "still held on the next row");
+  // (Resting in the gap under a row: over the tree, no row under the pointer: held.)
+  const cl = m.L.row.get("Cargo.lock"), v = m.canvas.v, gap = { x: (cl.x + 60 - v.x) * v.z, y: (cl.y + cl.h + (m.L.row.get("Cargo.toml").y - cl.y - cl.h) / 2 - v.y) * v.z };
+  await w.pointAt(gap);
+  assert(m.canvas.hit(gap) === null && !m.hovers.some(h => h.el.startsWith("row:")), "in the gap: no row under the pointer");
+  await w.frame(TREE_GRACE_MS + POINT_DWELL_MS + 10);
+  await w.frame(TREE_GRACE_MS + 10);
+  assert(m.holds.tree && m.L.held, "resting in the gap between two rows: still held");
   await w.leaveCanvas();
   await w.frame(POINT_DWELL_MS + 5);
-  assert(m.L.held, "held a moment after leaving (the grace)");
+  assert(m.holds.tree && m.L.held, "held a moment after leaving (the grace)");
   await w.frame(TREE_GRACE_MS);
-  assert(!m.L.held && m.L === m.treeReal && m.L.row.has("NEWS.md") && m.L.row.has("ZETA.md") && !m.L.row.has("DESIGN.md"), "let go: the tree as it is now");
-  assert(m.L.row.get("$TMPDIR").y > y0.get("$TMPDIR") && opv(w.byId("row:$TMPDIR"), "top") === m.L.row.get("$TMPDIR").y * m.canvas.v.z, "the rows below moved to their new places (gliding on their springs)");
+  assert(!m.holds.tree && !m.L.held && m.L === m.treeReal && ["NEWS.md", "ZETA.md", "OMEGA.md"].every(k => m.L.row.has(k)) && !m.L.row.has("DESIGN.md"), "let go: the tree as it is now");
+  assert(m.L.row.get("$TMPDIR").y > y1.get("$TMPDIR") && opv(w.byId("row:$TMPDIR"), "top") === m.L.row.get("$TMPDIR").y * m.canvas.v.z, "the rows below moved to their new places (gliding on their springs)");
   noErrors(w);
   pass("holds: the comet list and the files list keep their order (new rows wait), the tree its places (a new row waits, a gone row stays without its light, the hovered row stays under the pointer); leaving, each takes its new layout");
 }

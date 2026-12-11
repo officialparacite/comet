@@ -240,5 +240,7 @@ export function heldTree(H, real) {
     return hk == null ? null : held.get(hk) ?? null;
   };
   return { ...real, rows: H.rows, row: held, order: H.rows, rowOf, where, prism: H.prism, pillar: H.pillar, tree: H.tree, w: H.w, h: H.h,
-    byPath: new Map(H.rows.filter(r => r.path != null).map(r => [r.path, r])), circles: [], comets: undefined, held: true };
+    byPath: new Map(H.rows.filter(r => r.path != null).map(r => [r.path, r])), circles: [], comets: undefined, held: true,
+    // (Never a layout before for tree.js: its rows aren't the tree's own.)
+    shape: null, relight: undefined };
 }

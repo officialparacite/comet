@@ -1,0 +1,350 @@
+[
+ [
+  "comment only (must survive)",
+  "point.js",
+  "// How long a fade takes each way (ms) and its curve:",
+  "// How long a fade lasts each way (ms) and its curve:"
+ ],
+ [
+  "PT1 a family without the processes under it",
+  "point.js",
+  "    for (const pr of pic?.procs ?? []) if (typeof pr?.id === \"string\" && mine(pr.id)) procs.add(pr.id);\n    for (const id of T.of.keys()) if (mine(id)) procs.add(id);\n",
+  ""
+ ],
+ [
+  "PT2 a family by a bare prefix (a sibling ab in a's family)",
+  "point.js",
+  "const pre = `${P.ref}/`, mine",
+  "const pre = P.ref, mine"
+ ],
+ [
+  "PT3 a file's processes not lit",
+  "point.js",
+  "    if (alive(P.ref)) paths.add(P.ref);\n    for (const id of T.by.get(P.ref) ?? []) procs.add(id);\n",
+  "    if (alive(P.ref)) paths.add(P.ref);\n"
+ ],
+ [
+  "PT4 a tree row without its insides",
+  "point.js",
+  "      for (let j = i + 1; j < list.length && list[j].depth > r.depth; j++) {",
+  "      for (let j = i + 1; false; j++) {"
+ ],
+ [
+  "PT5 a tree row's insides take its siblings",
+  "point.js",
+  "list[j].depth > r.depth; j++)",
+  "list[j].depth >= r.depth; j++)"
+ ],
+ [
+  "PT6 a tree row's processes not lit",
+  "point.js",
+  "    for (const p of paths) for (const id of T.by.get(p) ?? []) procs.add(id);\n  }\n",
+  "  }\n"
+ ],
+ [
+  "PT7 the lit paths' rows not lit",
+  "point.js",
+  "  for (const p of paths) { const k = rowOf.get(p); if (k !== undefined) rows.add(k); }\n",
+  ""
+ ],
+ [
+  "PT8 no parent folders at UP",
+  "point.js",
+  "  for (const k of rows) for (let q = row.get(k)?.parent ?? null; q != null && !rows.has(q) && !ups.has(q); q = row.get(q)?.parent ?? null) ups.add(q);\n",
+  ""
+ ],
+ [
+  "PT9 parents only one up",
+  "point.js",
+  "q != null && !rows.has(q) && !ups.has(q); q = row.get(q)?.parent ?? null) ups.add(q);",
+  "q != null && !rows.has(q) && !ups.has(q); q = null) ups.add(q);"
+ ],
+ [
+  "PT10 a sensitive row fades",
+  "point.js",
+  "        if (this.L?.row?.get?.(ref)?.sens) return 1;\n",
+  ""
+ ],
+ [
+  "PT11 a sensitive file fades",
+  "point.js",
+  "lit.paths.has(ref) || this.T?.sens.has(ref) ? 1 : FADED;",
+  "lit.paths.has(ref) ? 1 : FADED;"
+ ],
+ [
+  "PT12 the part pointed at not always lit",
+  "point.js",
+  "    if (P && String(ref) === P.ref && (kind === P.kind || (P.kind === \"proc\" && kind === \"cable\"))) return 1;\n",
+  ""
+ ],
+ [
+  "PT13 parents faded as the rest",
+  "point.js",
+  "        return lit.ups.has(ref) ? UP : FADED;",
+  "        return FADED;"
+ ],
+ [
+  "PT14 cables never fade",
+  "point.js",
+  "      case \"proc\": case \"cable\": return lit.procs.has(String(ref)) ? 1 : FADED;",
+  "      case \"proc\": return lit.procs.has(String(ref)) ? 1 : FADED;"
+ ],
+ [
+  "PT15 paths the map doesn't show linked",
+  "point.js",
+  "    if (!rowOf.has(e.path) || !Array.isArray(e.who)) continue;",
+  "    if (!Array.isArray(e.who)) continue;"
+ ],
+ [
+  "PT16 the flow's levels jump (no ease)",
+  "point.js",
+  "    s.v = u >= 1 ? s.to : Math.round((s.from + (s.to - s.from) * easeOut(u)) * STEP) / STEP;",
+  "    s.v = s.to;"
+ ],
+ [
+  "PT17 a turn mid-ease starts from its old target",
+  "point.js",
+  "    } else if (s.to !== to) { s.from = s.v; s.to = to;",
+  "    } else if (s.to !== to) { s.from = s.to; s.to = to;"
+ ],
+ [
+  "PT18 the ease never ends (a timer when nothing fades)",
+  "point.js",
+  "    if (now < this.until) return true;",
+  "    if (now < this.until || this.cur.size >= 0) return true;"
+ ],
+ [
+  "PT19 the ease never goes on",
+  "point.js",
+  "    if (now < this.until) return true;",
+  "    if (false) return true;"
+ ],
+ [
+  "PT20 parts there at the change shown at once at their level",
+  "point.js",
+  "      const fresh = now - this.changed < POINT_MS && to !== 1;",
+  "      const fresh = false;"
+ ],
+ [
+  "PT21 a held list keeps nothing",
+  "point.js",
+  "  if (!H) return rows;\n  const now = new Map(",
+  "  if (H || !H) return rows;\n  const now = new Map("
+ ],
+ [
+  "PT22 a held list drops a row gone",
+  "point.js",
+  "    const was = H.last.get(k), r = now.get(k) ?? was;",
+  "    const was = H.last.get(k), r = now.get(k);"
+ ],
+ [
+  "PT23 held rows keep their old lights",
+  "point.js",
+  "    if (now) { for (const f in now) if (!PLACE.has(f)) r[f] = now[f]; }\n    else Object.assign(r, OUT);",
+  "    if (now) { void now; }\n    else Object.assign(r, OUT);"
+ ],
+ [
+  "PT24 a held row gone keeps its light",
+  "point.js",
+  "    else Object.assign(r, OUT);\n",
+  "\n"
+ ],
+ [
+  "PT25 new paths not on a held row",
+  "point.js",
+  "for (let q = k, n = 0; q != null && n < 512; q = rr.get(q)?.parent ?? null, n++) if (held.has(q)) return q;",
+  "for (let q = k, n = 0; q != null && n < 1; q = rr.get(q)?.parent ?? null, n++) if (held.has(q)) return q;"
+ ],
+ [
+  "PT26 held rows' places from the layout now (moved under the pointer)",
+  "point.js",
+  "  return { ...real, rows: H.rows, row: held, order: H.rows,",
+  "  return { ...real, rows: real.rows, row: real.row, order: real.rows,"
+ ],
+ [
+  "PT27 the tree never held",
+  "main.js",
+  "      else if (el.startsWith(\"row:\") && !H.tree && !this.L.held) H.tree = treeHold(this.L, this.treeKey());\n",
+  ""
+ ],
+ [
+  "PT28 the comet list never held",
+  "main.js",
+  "      if (el === \"insp-list\" && this.D?.kind === \"space\" && !H.procs) H.procs =",
+  "      if (false && !H.procs) H.procs ="
+ ],
+ [
+  "PT29 the files list never held",
+  "main.js",
+  "      else if (el === \"files-list\" && !H.files) H.files =",
+  "      else if (false && !H.files) H.files ="
+ ],
+ [
+  "PT30 the tree's hold never let go",
+  "main.js",
+  "    const used = H.tree.used;\n    H.tree = null;\n",
+  "    const used = H.tree.used;\n"
+ ],
+ [
+  "PT31 let go without laying the tree out",
+  "main.js",
+  "    if (used && this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }",
+  "    if (false) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }"
+ ],
+ [
+  "PT32 no grace after the last row",
+  "main.js",
+  "    if (tree && (left > 1 || this.inTreeBox())) {",
+  "    if (tree && this.inTreeBox()) {"
+ ],
+ [
+  "PT33 the gap between rows lets go",
+  "main.js",
+  "    if (tree && (left > 1 || this.inTreeBox())) {",
+  "    if (tree && left > 1) {"
+ ],
+ [
+  "PT34 a list's hold never let go",
+  "main.js",
+  "    if (H.procs && !(tree && on(\"insp-list\"))) { H.procs = null;",
+  "    if (H.procs && !(tree && on(\"insp-list\"))) { void 0;"
+ ],
+ [
+  "PT35 no rest before lighting",
+  "main.js",
+  "    cx.timer.after(POINT_DWELL_MS, cx => this.pointTick(cx));",
+  "    cx.timer.after(0, cx => this.pointNow(cx));"
+ ],
+ [
+  "PT36 a rest counted from the first change",
+  "main.js",
+  "    this.pointDue = Date.now() + POINT_DWELL_MS;\n",
+  ""
+ ],
+ [
+  "PT37 the tree's rows not drawn again at a change",
+  "main.js",
+  "    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n    part?.tails?.set_props(key);",
+  "    part?.meters?.set_props(key);\n    part?.tails?.set_props(key);"
+ ],
+ [
+  "PT38 the process Inspector not drawn again at a change",
+  "main.js",
+  "    this.insp?.set_props(key);\n    if (this.filesPart && this.L?.mode === \"tree\") this.filesPart.set_props(key);",
+  "    if (this.filesPart && this.L?.mode === \"tree\") this.filesPart.set_props(key);"
+ ],
+ [
+  "PT39 the files Inspector not drawn again at a change",
+  "main.js",
+  "    if (this.filesPart && this.L?.mode === \"tree\") this.filesPart.set_props(key);\n  }",
+  "  }"
+ ],
+ [
+  "PT40 a new layout's touches not linked",
+  "main.js",
+  "    pt.take(this.L?.mode === \"tree\" ? this.L : null, this.pic);\n",
+  ""
+ ],
+ [
+  "PT41 the flow's levels not eased (targets)",
+  "main.js",
+  "(k, r) => this.fadeNowAt(k, r, now) : this.fadeHook(); }",
+  "(k, r) => this.fadeAt(k, r) : this.fadeHook(); }"
+ ],
+ [
+  "PT42 no frames for the flow's ease",
+  "main.js",
+  "!(F.moving(F.now) || this.pointEasing(this.flowNow()))) return;",
+  "!F.moving(F.now)) return;"
+ ],
+ [
+  "PT43 UX1's zoom-out on the comet's own files in tree mode",
+  "main.js",
+  "    if (L?.mode === \"tree\") {\n      const rows = [...linked(",
+  "    if (false) {\n      const rows = [...linked("
+ ],
+ [
+  "PT44 the tree held while laying the real one out",
+  "main.js",
+  "    return this.treeHeldOf(real);",
+  "    return real;"
+ ],
+ [
+  "PT45 an owner's re-arrangement held as it was",
+  "main.js",
+  "    if (H.key !== key) { this.holds.tree = treeHold(real, key); return real; }\n",
+  ""
+ ],
+ [
+  "PT46 the layout before a hold's, not the tree's own",
+  "main.js",
+  "before: this.L?.held ? this.treeReal ?? null : this.L, width:",
+  "before: this.L, width:"
+ ],
+ [
+  "PT47 the comet list not held in describe",
+  "main.js",
+  "D.procs = this.procsHeld(D.procs); D.list",
+  "D.list"
+ ],
+ [
+  "PT48 the files list not held",
+  "main.js",
+  "const rows = this.filesHeld(this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : []), here",
+  "const rows = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : [], here"
+ ],
+ [
+  "PT49 tree rows without their fade",
+  "treedraw.js",
+  ".opacity(Math.max(0, Math.min(1, fade(\"row\", r.key)))).transition(\"opacity\", POINT_FADE);",
+  ".opacity(Math.max(0, Math.min(1, fade(\"row\", r.key))));"
+ ],
+ [
+  "PT50 meters without their fade",
+  "treedraw.js",
+  "    if (typeof ui.fade === \"function\") el = el.transition(\"opacity\", POINT_FADE);\n",
+  ""
+ ],
+ [
+  "PT51 far bands not faded",
+  "treedraw.js",
+  "    kids.push(f ? el.id(`tree-band:${k}`).opacity(Math.max(0, Math.min(1, b.a))).transition(\"opacity\", POINT_FADE) : el);",
+  "    kids.push(el);"
+ ],
+ [
+  "PT52 a far band as bright as its last row",
+  "treedraw.js",
+  "b.a = Math.max(b.a, a);",
+  "b.a = a;"
+ ],
+ [
+  "PT53 files rows without their fade",
+  "files.js",
+  ".transition(\"opacity\", POINT_FADE);\n}",
+  ";\n}"
+ ],
+ [
+  "PT54 comet rows without their fade",
+  "draw.js",
+  "o.fade(\"proc\", String(p.id))))).transition(\"opacity\", POINT_FADE));",
+  "o.fade(\"proc\", String(p.id))))));"
+ ],
+ [
+  "PT55 heads not faded",
+  "draw.js",
+  "  if (f < 1) el = el.opacity(Math.max(0, f));\n",
+  ""
+ ],
+ [
+  "PT56 heads not given the levels",
+  "flowdraw.js",
+  "focus: ui.focus ?? null, fade: ui.fade ?? null }));",
+  "focus: ui.focus ?? null, fade: null }));"
+ ],
+ [
+  "PT57 a cable dimmed twice",
+  "flowdraw.js",
+  "(c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade(\"cable\", c.id));",
+  "(c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade(\"cable\", c.id) * fade(\"proc\", c.id));"
+ ]
+]
