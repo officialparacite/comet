@@ -195,7 +195,9 @@ fn trails_hold_the_last_n_files_and_fold_steps_in_one_box() {
     assert_eq!(trail, [(".git/f0".to_string(), 21), (".git/f1".into(), 22), (".git/f2".into(), 24)], "oldest first, the last 3");
     assert_eq!(circle(&p, "walk")["at"], ".git/f2");
     let git = file(&p, ".git");
-    assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git["did"].as_str()), (Some(true), Some(3), Some("new")));
+    // (E9) The fold's own entry has no touch (it wasn't listed itself); its files' are their own.
+    assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git.get("did")), (Some(true), Some(3), None));
+    assert_eq!((file(&p, ".git/f0")["did"].as_str(), file(&p, ".git/f2")["did"].as_str()), (Some("new"), Some("new")));
     assert_eq!(git["cells"].as_array().unwrap().len(), 3);
 }
 
@@ -1121,7 +1123,8 @@ fn contract_an_unfolded_folder_lists_its_files() {
     assert_eq!(file(&open, "gen/f03.rs")["did"], "read");
     assert!(file(&open, "gen/f40.rs").get("did").is_none());
     let deep = file(&open, "gen/deep");
-    assert_eq!((deep["folded"].as_bool(), deep["count"].as_u64(), deep["did"].as_str()), (Some(true), Some(41), Some("read")));
+    // (E9) No touch of its own: g07.rs has its own entry.
+    assert_eq!((deep["folded"].as_bool(), deep["count"].as_u64(), deep.get("did")), (Some(true), Some(41), None));
     let c = circle(&open, "cargo");
     assert_eq!(c["at"], "gen/deep/g07.rs", "the circle is at the file it touched, in a folded folder too (E8)");
     assert_eq!(c["files"], serde_json::json!([["gen/deep/g07.rs", 1, 11], ["gen/f03.rs", 1, 10]]));
@@ -1158,7 +1161,8 @@ fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
     s.open(10, &cargo, "/w/p/target/debug/deps/b.rlib", true);
     let shut = s.pic(20);
     let t = file(&shut, "target");
-    assert_eq!((t["folded"].as_bool(), t["count"].as_u64(), t["did"].as_str()), (Some(true), Some(5), Some("write")), "{t}");
+    // (E9) The folds have no touch of their own: b.rlib has its own entry.
+    assert_eq!((t["folded"].as_bool(), t["count"].as_u64(), t.get("did")), (Some(true), Some(5), None), "{t}");
     assert!(file_opt(&shut, "target/debug").is_none() && file_opt(&shut, "target/.rustc_info.json").is_none());
     // (E8) The file it wrote has an entry of its own, right after its fold.
     let files: Vec<&str> = shut["files"].as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect();
@@ -1170,7 +1174,8 @@ fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
     assert_eq!((t["folder"].as_bool(), t.get("folded"), t.get("count")), (Some(true), None, None), "{t}");
     assert!(file(&one, "target/.rustc_info.json").get("did").is_none());
     let debug = file(&one, "target/debug");
-    assert_eq!((debug["folded"].as_bool(), debug["count"].as_u64(), debug["did"].as_str()), (Some(true), Some(3), Some("write")), "{debug}");
+    assert_eq!((debug["folded"].as_bool(), debug["count"].as_u64(), debug.get("did")), (Some(true), Some(3), None), "{debug}");
+    assert_eq!(file(&one, "target/debug/deps/b.rlib")["did"], "write");
     let release = file(&one, "target/release");
     assert_eq!((release["folded"].as_bool(), release["count"].as_u64(), release.get("did")), (Some(true), Some(1), None), "{release}");
     assert!(file_opt(&one, "target/debug/app").is_none() && file_opt(&one, "target/debug/deps").is_none());
@@ -1179,7 +1184,7 @@ fn contract_unfold_opens_a_folded_folder_one_level_at_a_time() {
     let two = s.pic_unfolded(20, &["target", "target/debug"]);
     assert!(file(&two, "target/debug/app").get("did").is_none());
     let deps = file(&two, "target/debug/deps");
-    assert_eq!((deps["folded"].as_bool(), deps["count"].as_u64(), deps["did"].as_str()), (Some(true), Some(2), Some("write")), "{deps}");
+    assert_eq!((deps["folded"].as_bool(), deps["count"].as_u64(), deps.get("did")), (Some(true), Some(2), None), "{deps}");
     assert_eq!(file(&two, "target/debug/deps/b.rlib")["did"], "write", "(E8) its own entry, deps folded");
     assert!(file_opt(&two, "target/debug/deps/a.rlib").is_none());
     assert_eq!(circle(&two, "cargo")["at"], "target/debug/deps/b.rlib");
@@ -1460,7 +1465,9 @@ fn bounded_a_big_folded_folder_costs_a_picture_little() {
     let p = s.pic(100);
     let took = t.elapsed().as_secs_f64() * 1000.0;
     let g = file(&p, ".git");
-    assert_eq!((g["count"].as_u64(), g["did"].as_str()), (Some(100_000), Some("read")));
+    // (E9) The fold has no touch of its own; the file read has its own entry.
+    assert_eq!((g["count"].as_u64(), g.get("did")), (Some(100_000), None));
+    assert_eq!(file(&p, &format!(".git/objects/01/{:038}", 257))["did"], "read");
     // The touched file's dot: objects/01 is the second of 256 folders of
     // ~390 files each, and the file the second in it.
     let cells = g["cells"].as_array().unwrap();
@@ -1640,7 +1647,8 @@ fn fix2_a_folded_folders_count_is_a_lower_bound_or_null() {
     let cells = late["cells"].as_array().unwrap();
     assert_eq!(cells.len(), crate::picture::UNCOUNTED_CELLS);
     assert_eq!(cells.iter().filter(|c| c.as_f64().unwrap() > 0.0).count(), 1, "{late}");
-    assert_eq!(late["did"], "read");
+    // (E9) No touch of its own: the file read has its own entry.
+    assert_eq!((late.get("did"), file(&p, "late/f03")["did"].as_str()), (None, Some("read")));
     // A listed folder: no count, no more.
     assert!(file(&p, "src").get("count").is_none() && file(&p, "src").get("more").is_none());
 }
@@ -1688,7 +1696,8 @@ fn fix2_files_touched_in_a_folded_folder_have_a_cap() {
     let p = s.pic(300_000);
     let lib = file(&p, "lib");
     // (Never below the files seen there: 20,500, lib/x among them or not.)
-    assert_eq!((lib["count"].as_u64(), lib["did"].as_str()), (Some(n as u64), Some("read")), "{lib}");
+    // (E9) No touch of its own: its files' are theirs.
+    assert_eq!((lib["count"].as_u64(), lib.get("did")), (Some(n as u64), None), "{lib}");
     assert_eq!(circle(&p, "cat")["read"].as_u64(), Some(n as u64), "every file it read counted");
     // (E8) The files it touched last have entries of their own, IN_CAP of
     // them in the record; (E9) a picture sends the newest 4,000 of them.
@@ -2812,4 +2821,32 @@ fn e9_cost_of_a_picture() {
         }
         eprintln!("{n} touched files: {bytes} bytes, {best:.2} ms a picture ({built:.2} ms to build it)");
     }
+}
+
+#[test]
+fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
+    // The review of E8, its finding 2: a folded folder's entry summed its
+    // touched files' did, last, score and who, which come as entries of
+    // their own since E8, so the mod counted them twice (the scene's
+    // target read 3,103 for 1,675 files). Now it carries its count, more,
+    // why and dots, and only its own listing (readdir) as a touch.
+    let mut s = listed(&[".git/HEAD", ".git/objects/ab/cd", "src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/.git/HEAD", false);
+    s.open(11, &cat, "/w/p/.git/objects/ab/cd", true);
+    let p = s.pic(20);
+    let git = file(&p, ".git");
+    assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), &git["why"]), (Some(true), Some(2), &serde_json::json!(["git"])), "{git}");
+    assert_eq!((git.get("did"), git.get("last"), git.get("score"), git.get("who")), (None, None, None, None), "a fold not listed itself has no touch: {git}");
+    assert!(git["cells"].as_array().unwrap().iter().any(|c| c.as_f64().unwrap() > 0.0), "its dots lit where its files were touched");
+    assert_eq!((file(&p, ".git/HEAD")["did"].as_str(), file(&p, ".git/objects/ab/cd")["did"].as_str()), (Some("read"), Some("write")));
+    // Listed itself (readdir on): its own listing, nothing of its files'.
+    s.e.settings.kinds.push("readdir".into());
+    s.at(30, cat.clone(), What::Readdir { path: "/w/p/.git".into() });
+    let p = s.pic(40);
+    let git = file(&p, ".git");
+    assert_eq!((git["did"].as_str(), git["last"].as_i64()), (Some("read"), Some(30)), "{git}");
+    assert_eq!(git["who"].as_array().unwrap().len(), 1);
+    assert_eq!((&git["who"][0][1], &git["who"][0][2], &git["who"][0][3]), (&Value::from("read"), &Value::from(1), &Value::from(30)), "its own listing once");
+    assert_eq!(file(&p, ".git/objects/ab/cd")["did"], "write", "its files still their own");
 }

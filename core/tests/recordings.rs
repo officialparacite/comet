@@ -730,9 +730,13 @@ fn story(p: &[Value]) {
         let trail: Vec<&str> = cargo["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
         assert_eq!(trail.last(), cargo["at"].as_str().as_ref());
         assert!(trail.len() == 8 && trail.iter().all(|s| s.starts_with("target/debug/") && file_entry(pic, s)["did"].is_string()), "{trail:?}");
-        // target folded (git ignores it), all of it new.
+        // target folded (git ignores it), all of it new: (E9) no touch of
+        // its own (the folder wasn't listed), its files' their own entries,
+        // the most done among them new.
         let target = file(pic, "target");
-        assert_eq!((&target["folded"], target["did"].as_str()), (&Value::Bool(true), Some("new")));
+        assert_eq!((&target["folded"], target.get("did")), (&Value::Bool(true), None));
+        let under: Vec<&Value> = pic["files"].as_array().unwrap().iter().filter(|f| f["path"].as_str().unwrap().starts_with("target/")).collect();
+        assert!(!under.is_empty() && under.iter().any(|f| f["did"] == "new"), "{} under target/", under.len());
     }
     // 12:08:56.300: the owner's nvim (white: no agent) just saved main.rs
     // and quit. Quitting, it deleted its swap file: a delete is a touch (the

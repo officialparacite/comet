@@ -118,9 +118,11 @@ open at once).
   (and a folder listed there with readdir on) is an entry of its own right after its folded
   folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
   each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its
-  folder with a count). The folded folder's entry is as before (its count counts every file in
-  it, touched or not; its dots and `who` its files' there now); its untouched files stay counted,
-  never listed. A picture sends at most 4,000 touched entries, `files` and `outside` together (a
+  folder with a count). The folded folder's entry carries its count (every file in it, touched
+  or not), `more`, `why` and its dots (lit where its files there now were touched), and a touch
+  (`did`, `last`, `score`, `who`) only of its own: the folder itself listed (readdir on); its
+  files' touches are their own entries, never summed into it too; its untouched files stay
+  counted, never listed. A picture sends at most 4,000 touched entries, `files` and `outside` together (a
   folded folder's own entry isn't one): sensitive ones and those an alert names always, then the
   crossed-out ones, the newest deletes first, then the others touched in the last 30 minutes (the
   monitor's longest History), the newest first. `files_left` and `outside_left`, beside the
@@ -129,7 +131,7 @@ open at once).
   `score` or `who`). Trails, `places`, a circle's `at` and `files` name the exact files the
   picture sends. The mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788
   in `outside`, every one sent) is 867 KB, about 4 ms to build and write in a release build; 40,000
-  files made in a node_modules made while watched, 701 KB (4,000 sent), about 21 ms. serve's status gives each space's `listing`: `{"state":
+  files made in a node_modules made while watched, 701 KB (4,000 sent), about 20 ms. serve's status gives each space's `listing`: `{"state":
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.

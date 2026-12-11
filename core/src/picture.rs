@@ -8,7 +8,7 @@ use crate::listing::{Nid, ROOT};
 use crate::procs::{Pidx, Procs};
 use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS};
 use crate::time::{ms, NS_PER_S};
-use crate::touch::{round2, Did, Touched, Who, WHO};
+use crate::touch::{round2, Did, Touched, Who};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
@@ -613,14 +613,15 @@ impl Build<'_> {
 
     /// A folded folder: its count (every file in it, the touched ones
     /// among them; a lower bound when the engine stopped counting, null when
-    /// it didn't count), the most done to its files there now, and its field
-    /// of dots, a dot for every few files in name order, lit where one was
-    /// touched (each touched file's place found by counts, not by walking the
-    /// folder; in a folder whose names aren't listed, by a spread of its
-    /// name). With it, the touched files and listed folders drawn in it, in
-    /// path order (a folder's own right after it): each gets an entry of
-    /// its own after this one's (`touched_entry`), so no touched file is
-    /// only counted.
+    /// it didn't count), its own touch only (the folder listed, readdir:
+    /// none of its files'), and its field of dots, a dot for every few files
+    /// in name order, lit where one was touched (each touched file's place
+    /// found by counts, not by walking the folder; in a folder whose names
+    /// aren't listed, by a spread of its name). With it, the touched files
+    /// and listed folders drawn in it that this picture sends, in path
+    /// order (a folder's own right after it): each gets an entry of its own
+    /// after this one's (`touched_entry`), so no touched file is only
+    /// counted, nor counted twice.
     fn folded_entry(&mut self, n: Nid, path: String) -> (Entry, Vec<Nid>) {
         let w = self.w;
         let l = &w.listing;
@@ -630,43 +631,27 @@ impl Build<'_> {
             None => UNCOUNTED_CELLS,
         };
         let touched = self.in_box.remove(&n).unwrap_or_default();
-        // The box's own dots and sums, as before: its files there now.
+        // The box's own dots, as before: lit where its files there now were
+        // touched (every one, those this picture leaves out too).
         let mut sums = crate::listing::CellSums::default();
-        let mut placed: Vec<(Option<usize>, Nid)> = touched
+        let placed: Vec<(Option<usize>, Nid)> = touched
             .iter()
             .copied()
             .filter(|&f| !l.nodes[f].folder && l.nodes[f].gone.is_none())
             .map(|f| (l.cell_in(f, n, cells, &mut sums), f))
             .collect();
-        placed.sort_unstable();
         // Those this picture sends (`budget`), in path order.
         let mut touched: Vec<Nid> = touched.into_iter().filter(|&f| !self.left.contains(&Spot::In(f))).collect();
         touched.sort_by_cached_key(|&f| l.path(f).replace('/', "\0"));
         let mut e = Entry { path: path.clone(), folder: true, folded: true, why: l.why(n), count: Some(count), more, gone: l.nodes[n].gone.map(ms), ..Default::default() };
-        let (mut score, mut did, mut last) = (0.0, None::<Did>, None::<i64>);
-        let mut who: HashMap<usize, Who> = HashMap::new();
-        // Its files, and the folder itself if it was listed (readdir).
-        for f in placed.iter().map(|x| x.1).chain(std::iter::once(n)) {
-            if let Some(t) = l.nodes[f].state.as_deref() {
-                score += t.score_now(self.now, self.inp.half_life_ns);
-                did = Some(did.map_or(t.did, |d| d.max(t.did)));
-                last = Some(last.map_or(t.last, |x| x.max(t.last)));
-                for x in &t.who {
-                    let w = who.entry(x.circle).or_insert(Who { circle: x.circle, did: x.did, count: 0, last: x.last });
-                    w.did = w.did.max(x.did);
-                    w.count += x.count;
-                    w.last = w.last.max(x.last);
-                }
-            }
-        }
-        if let Some(d) = did {
-            e.did = Some(d);
-            e.last = last.map(ms);
-            e.score = Some(round2(score));
-            let mut who: Vec<Who> = who.into_values().collect();
-            who.sort_by(|a, b| b.last.cmp(&a.last).then(a.circle.cmp(&b.circle)));
-            who.truncate(WHO);
-            e.who = self.who(&who);
+        // Its own touch only: the folder itself listed (readdir). Its files'
+        // touches are entries of their own (`touched_entry`), never summed
+        // here too (the review of E8, its finding 2).
+        if let Some(t) = l.nodes[n].state.as_deref() {
+            e.did = Some(t.did);
+            e.last = Some(ms(t.last));
+            e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
+            e.who = self.who(&t.who);
         }
         let mut v = vec![0.0f64; cells];
         for &(c, f) in &placed {
