@@ -9,6 +9,21 @@ import { pathToFileURL } from "node:url";
 import { world, picture, S, MOD, HERE, builderMethods, COMMANDS, op, opv, paintOf } from "./harness.mjs";
 
 const pass = s => console.log(`PASS: ${s}`);
+// ((F2, round 2) Every section here checks round 1's flow (FF: cables into folder rows, joins at their inputs, ripples from
+// a file's folder); round 2's tree from / replaced each rule, and f2.mjs checks the new one (named). Their code stays for
+// B2 to delete (f2-notes.md "obsolete in round 2").)
+const OBSOLETE = new Map([
+  [1, "cables to the deepest shown folder row of the last touch (every cable into the root: f2.mjs section 1)"],
+  [2, "exits centred on the prism (round 2's exits by width, spectrum order: f2.mjs sections 1 and 2)"],
+  [3, "joins at a folder's input 54 px before it (one join 40 px before the root's input: f2.mjs section 1)"],
+  [4, "ripples from a file's folder row, 0.3 s (from the root down the path, 0.4 s whatever the depth: f2.mjs sections 4, 7 and 11)"],
+  [5, "heads starting just right of their exits (cables grow from their exits, heads glide on W1's spring: f2.mjs sections 3 and 11)"],
+  [6, "beads on a folder join (beads on the joined stretch into the root: f2.mjs section 8)"],
+  [7, "the layers drawn on L's own places (drawn from the geometry source: f2.mjs sections 6, 8 and 9)"],
+  [8, "the monitor's flow over FT's folder cables (the monitor's round 2 flow: f2.mjs section 10)"],
+  [9, "the node probe with 20 folder joins (f2.mjs section 11, the Herdr probe tests/probes/comet-flow)"],
+]);
+const live = n => { const why = OBSOLETE.get(n); if (why) console.log(`OBSOLETE in round 2 (F2): section ${n}: ${why}`); return !why; };
 // The mod's files under the strict stub, as harness.mjs loadMod copies them (a copy of this file's own).
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-flow."));
 process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
@@ -45,7 +60,7 @@ const proc = (id, name, color, last, more = {}) => ({ id, name, running: true, h
 const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 16 && f.moving(t); i++) { t += 16; f.step(t); } return t; };
 
 // ---- targets: the deepest shown folder row holding what each shown process touched last, within 3 s ----
-{
+if (live(1)) {
   const L = treeL(SPEC);
   // (src/deep/z.rs: deeper than the nesting, shown on src: rowOf says so.)
   L.rowOf.set("src/deep/z.rs", "src");
@@ -89,7 +104,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
 }
 
 // ---- the exits: the prism's right face in spectrum order top to bottom, then the picture's order; centred ----
-{
+if (live(2)) {
   const L = treeL(SPEC), names = ["amber", "pink", "cyan", "violet", "sky", "lime", "green", "yellow", "periwinkle"];
   const procs = names.map((n, i) => proc(`p${i}`, n, hue(n), [SPEC[2 + (i % 5)][0], 100 + i]));
   // (Two of one hue: the picture's order.)
@@ -112,7 +127,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
 }
 
 // ---- joins: two or more cables into one input join 54 design px before it; heads along their cables ----
-{
+if (live(3)) {
   const L = treeL(SPEC);
   const pic = { at: NOW, alerts: [], procs: [proc("a", "cargo", hue("amber"), ["src/a.rs", 300]), proc("b", "rustc", hue("pink"), ["src/b.rs", 200]),
     proc("c", "nvim", hue("sky"), ["docs/x.md", 100])] };
@@ -136,7 +151,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
 }
 
 // ---- ripples and sparks: a new picture's new touches, each with its start time; timing ----
-{
+if (live(4)) {
   const L = treeL(SPEC), f = new Flow();
   const p1 = { at: NOW - 1000, alerts: [], procs: [proc("a", "cargo", hue("amber"), ["src/a.rs", 1200])] };
   f.take(L, p1, NOW - 1000);
@@ -185,7 +200,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
 }
 
 // ---- glides: on W1's spring curve, a new target keeping place and speed, landing exactly; moving() ----
-{
+if (live(5)) {
   const L = treeL(SPEC), f = new Flow();
   const at = (key, ago) => ({ at: NOW, alerts: [], procs: [proc("a", "cargo", hue("amber"), [key, ago])] });
   f.take(L, at("docs/x.md", 100), NOW);
@@ -221,7 +236,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
 }
 
 // ---- beads only while flowing; the draw's layers ----
-{
+if (live(6)) {
   const L = treeL(SPEC), f = new Flow();
   const pic = { at: NOW, alerts: [], procs: [proc("a", "cargo", hue("amber"), ["src/a.rs", 300]), proc("b", "rustc", hue("pink"), ["src/b.rs", 200])] };
   f.take(L, pic, NOW);
@@ -270,7 +285,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
 }
 
 // ---- the layers drawn: paths painted (never a path opacity), Cable width and Glow, ports in use, beams ----
-{
+if (live(7)) {
   const L = treeL(SPEC), f = new Flow();
   const pic = { at: NOW, alerts: [], procs: [proc("a", "cargo", hue("amber"), ["src/a.rs", 300]), proc("c", "nvim", hue("sky"), ["docs/x.md", 100], { running: false, ended: NOW - 10 })] };
   f.take(L, pic, NOW);
@@ -315,7 +330,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
 }
 
 // ---- the monitor: tree mode's parts and its one frame timer; boxes mode unchanged ----
-{
+if (live(8)) {
   const fam = picture("families"), RIFT = fam.space.id;
   const w = await world({ pics: [JSON.parse(JSON.stringify(fam))] });
   w.open();
@@ -377,7 +392,7 @@ const settle = (f, from, ms = 4000) => { let t = from; for (let i = 0; i < ms / 
 }
 
 // ---- the probe: a busy picture's flow drawn (node; Herdr's engine is slower: the render probe measures it there) ----
-{
+if (live(9)) {
   const spec = [["", "dir"]];
   for (let d = 0; d < 20; d++) { spec.push([`d${d}`, "dir", ""]); for (let i = 0; i < 4; i++) spec.push([`d${d}/f${i}.rs`, "file", `d${d}`]); }
   const L = treeL(spec, { tries: C.tries({ glow: true }) }), names = F.SPECTRUM;

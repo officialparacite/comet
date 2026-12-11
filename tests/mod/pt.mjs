@@ -140,7 +140,11 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(m.L.rows.every(r => rowA(r.key) === 1) && drawnP.every(p => opv(w.byId(`insp-proc:${p.id}`), "opacity") === 1), "left: rows and comet rows back at 1 (natively eased)");
   const back = [];
   for (let k = 0; k < 30; k++) { await w.frame(16); back.push(Math.max(...paintO(other)) / base(other)); }
-  assert(back.some(v => v > FADED + 0.05 && v < 0.95) && near(back[back.length - 1], 1, 1e-9), `the cable eases back (${back.map(v => v.toFixed(2)).join(" ")})`);
+  // ((F2, round 2: re-aimed) A cable lives REST_MS after its process's last touch (FXJ's travel kept it REST_MS after
+  // its head got there): eased back to full while it's drawn; gone only past its rest.)
+  const drawnB = back.filter(Number.isFinite), restOf = c => m.flow.now - (mod.flow.lastTouch(c.pr)?.t ?? -Infinity);
+  assert(drawnB.some(v => v > FADED + 0.05 && v < 0.95) && near(drawnB[drawnB.length - 1], 1, 1e-9) && back.slice(0, drawnB.length).every(Number.isFinite), `the cable eases back (${back.map(v => v.toFixed(2)).join(" ")})`);
+  assert(drawnB.length === back.length || (!m.flow.cables.some(c => c.id === other.id) && restOf(other) > mod.comets.REST_MS), "a cable gone only past its process's rest");
   noErrors(w);
   pass("a comet row at rest: rustc's family's rows, meters, files rows, comet rows at 1, their parents at UP, the rest FADED (natively faded divs); the flow's cables and heads eased a frame at a time, then no timer; a row passed over lights nothing; leaving, all back");
 }

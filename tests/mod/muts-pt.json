@@ -338,13 +338,13 @@
  [
   "PT57 a cable dimmed twice",
   "flowdraw.js",
-  "(c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade(\"cable\", c.id));",
-  "(c.running ? (c.join ? 0.9 : 1) : ENDED_O) * fade(\"cable\", c.id) * fade(\"proc\", c.id));"
+  "const o = Math.min(1, (c.running ? 1 : ENDED_O) * fade(\"cable\", c.id));",
+  "const o = Math.min(1, (c.running ? 1 : ENDED_O) * fade(\"cable\", c.id) * fade(\"proc\", c.id));"
  ],
  [
   "PT58 a change drawn through the canvas's redraw (its light too)",
   "main.js",
-  "    const part = this.mapPart, key = { key: this.pk };\n    part?.world?.set_props(key);\n    part?.meters?.set_props(key);",
-  "    const part = this.mapPart, key = { key: this.pk };\n    this.canvas.redraw({ world: true }, _cx);"
+  "    const part = this.mapPart, key = { key: this.pk };\n    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n    part?.tails?.set_props(key);",
+  "    const part = this.mapPart, key = { key: this.pk };\n    this.canvas.redraw({ world: true }, _cx);\n    part?.tails?.set_props(key);"
  ]
 ]

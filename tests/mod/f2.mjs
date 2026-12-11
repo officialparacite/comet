@@ -237,6 +237,14 @@ function reachOf(el, ox = 0, out = []) {
     assert(walk(circles).some(n => op(n, "id")?.[1] === "flow-root-port") && L.circles.length === 3, `${W} px: the root's port and the heads drawn`);
     assert(f.sparks.length && f.ripples.length && f.cables.every(c => c.exit.x === G.geo.prism.x + G.geo.prism.w), `${W} px: sparks and ripples kept, every cable from the prism's right face`);
     if (G.geo.tier === "narrow") assert(f.cables.every(c => c.J.x - c.exit.x <= 40), "narrow: the cables short (the thin pillars' room)");
+    // (Thin pillars are lines, no glass; sparks land on the second pillar, never past it into the files strip or column.)
+    const prismEl = walk(tails).find(n => op(n, "id")?.[1] === "flow-prism"), pillarEl = walk(tails).find(n => op(n, "id")?.[1] === "flow-pillar");
+    assert(Boolean(op(prismEl, "border")) === (G.geo.prism.w >= D.GLASS_LEAST) && Boolean(op(pillarEl, "border")) === (G.geo.pillar.w >= D.GLASS_LEAST), `${W} px: glass pillars only where wide enough`);
+    for (const late of [rip + F.SPARK_MS / 2, rip + F.SPARK_MS + F.LAND_MS / 2]) {
+      f.step(late);
+      const lt = D.flowTails(L, f, { G, now: late }), over = reachOf(lt).filter(e => e.x1 > G.geo.pillar.x + G.geo.pillar.w + 3 + 0.01 && e.x0 > G.geo.tree.x);
+      assert(f.sparks.some(sp => late - sp.start >= 0) && !over.length, `${W} px at +${late - NOW} ms: sparks no further than the second pillar (${JSON.stringify(over.slice(0, 2))})`);
+    }
   }
   pass("every width (L2's geometry at 1,800, 1,200 and 700 px): the pillars, cables, ripples, sparks, the port and the heads drawn at each, nothing over the Inspectors' strips or columns; narrow's cables short");
 }
@@ -391,4 +399,51 @@ function reachOf(el, ox = 0, out = []) {
   if (w.h.errors.length) throw w.h.errors[0];
   assert.deepEqual(S.refused(), [], "nothing Herdr refuses");
   pass("the monitor: boxes mode unchanged; in tree mode the flow's parts drawn from its geometry source, every cable into the root, one frame timer at most while it moves, none when still; follow hands the newest ripple's row to followTo once with the frame's cx; a row that waited drawn as it shows");
+}
+
+// ---- T2's own rule for a path's row (L.where) comes first; without it, L.rowOf and the nearest folder with a row --------
+{
+  const L = t2L(SPEC), f = new Flow(), etc = L.row.get("/etc/");
+  L.where = p => p.startsWith("/Users/someone/p/t/") ? L.row.get("~/p/t/src/main.c") : etc;
+  f.take(L, { at: NOW, alerts: [], procs: [proc("a", "rg", hue("amber"), [["/Users/someone/p/t/src/main.c", "read", 50]])] }, NOW, { G: geoOf(L) });
+  assert.deepEqual(f.ripples.map(r => r.key), ["~/p/t/src/main.c"], "an absolute path found by T2's where (its ~/… row)");
+  assert.equal(F.rowFor({ ...L, where: undefined }, "/etc/hosts/x").key, "/etc/hosts", "without where: the nearest row on its way");
+  pass("T2's own rule for a path's row comes first (L.where: the picture's absolute paths to their ~/… rows); without it, L.rowOf and the nearest row on the way");
+}
+
+// ---- glides and pictures again (flow.mjs's, round 2): a new place mid-glide keeps the head's place and speed; the same
+// ---- picture taken again adds nothing; and the speed in node on the mac-scene's busiest second ----------------------
+{
+  const L = t2L(SPEC), f = new Flow();
+  const pic = { at: NOW, alerts: [], procs: [proc("a", "rg", hue("amber"), [["/etc/hosts", "read", 100]])] };
+  f.take(L, pic, NOW, { G: geoOf(L) });
+  const t = settle(f, NOW), c = f.cables[0];
+  f.geo(geoOf(L, "wide", { dy: 60 }), t); f.step(t + 48);
+  const mid = { x: c.head.x, y: c.head.y, ux: c.head.ux, uy: c.head.uy };
+  assert(!c.head.landed && (mid.ux || mid.uy), "mid-glide");
+  f.geo(geoOf(L, "wide", { dy: -30 }), t + 48);
+  assert(c.head.x === mid.x && c.head.y === mid.y && c.head.ux === mid.ux && c.head.uy === mid.uy && !c.head.landed, "a new place mid-glide: the head where it was, as fast");
+  settle(f, t + 48);
+  assert(c.head.landed && c.head.x === c.to.x && c.head.y === c.to.y, "then lands on the new place exactly");
+  const n = f.ripples.length;
+  f.take(L, pic, t + 2000, { G: geoOf(L, "wide", { dy: -30 }) });
+  assert(f.ripples.length === n && !f.ripples.some(r => r.start >= t + 2000), "the same picture again: no ripple again");
+  // (The scene's busiest second: its processes and their touches, each path its own row under made-up folders.)
+  const busy = picture("scene-busiest"), spec = [["/", "dir"]], seen = new Set(["/"]);
+  const touches = busy.procs.flatMap(p => (p.trail ?? []).map(s => s[0])).filter(x => typeof x === "string");
+  for (const p of touches) {
+    const parts = p.split("/").filter(Boolean);
+    let parent = "/";
+    parts.forEach((q, i) => { const k = `/${parts.slice(0, i + 1).join("/")}${i < parts.length - 1 ? "/" : ""}`; if (!seen.has(k)) { seen.add(k); spec.push([k, i < parts.length - 1 ? "dir" : "file", parent]); } parent = k; });
+  }
+  const Lb = t2L(spec), Gb = geoOf(Lb), fb = new Flow(), at = busy.at;
+  const procs = busy.procs.map(p => ({ ...p, running: true, places: (p.trail ?? []).map((s, i) => [`/${String(s[0]).split("/").filter(Boolean).join("/")}`, "read", at - 300 + (i * 37) % 200]) }));
+  fb.take(t2L(spec.slice(0, 1)), { at: at - 2000, alerts: [], procs: [] }, at - 2000, { G: geoOf(t2L(spec.slice(0, 1))) });
+  fb.take(Lb, { ...busy, procs }, at, { G: Gb });
+  const times = [];
+  for (let k = 1; k <= 40; k++) { const now = at + 16 * k; fb.step(now); const t0 = performance.now(); D.flowTails(Lb, fb, { G: Gb, now }); D.flowCircles(Lb, fb, { G: Gb, now }); times.push(performance.now() - t0); }
+  times.sort((a, b) => a - b);
+  assert(fb.cables.length >= 5 && fb.ripples.length >= 5, `the busiest second: ${fb.cables.length} cables, ${fb.ripples.length} ripples`);
+  assert(times[times.length - 1] < 15, `a frame's drawing under 15 ms in node (median ${times[20].toFixed(2)}, most ${times[times.length - 1].toFixed(2)} ms)`);
+  pass(`glides and pictures again: a new place mid-glide keeps the head's place and speed, then it lands; the same picture again adds no ripple; the mac-scene's busiest second (${fb.cables.length} cables, ${fb.ripples.length} ripples) drawn in ${times[20].toFixed(2)} ms a frame (most ${times[times.length - 1].toFixed(2)}) in node`);
 }
