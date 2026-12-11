@@ -2512,3 +2512,27 @@ fn a_save_through_a_backup_is_a_write_in_its_places() {
     assert!(!pl.is_empty(), "{c}");
     assert!(pl.iter().all(|(path, what, _)| path == "src/a.rs" && what == "write"), "{pl:?}");
 }
+
+// ---------------------------------------------------------------- E8 (round 2: the tree from /)
+
+#[test]
+fn a_pictures_space_says_where_home_and_the_temp_folder_are() {
+    // Round 2's tree from `/` draws `~/…` and `$TMPDIR/…` at their real
+    // places: every picture's space says which folders they stand for.
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/Users/o/notes.txt", false);
+    s.open(11, &cat, "/tmp/T/x.txt", false);
+    let p = s.pic(20);
+    assert_eq!((&p["space"]["home"], &p["space"]["tmp"]), (&Value::from("/Users/o"), &Value::from("/tmp/T")), "{}", p["space"]);
+    // Paths are spelled as before.
+    let out: Vec<&str> = p["outside"].as_array().unwrap().iter().map(|o| o["path"].as_str().unwrap()).collect();
+    assert_eq!(out, ["~/notes.txt", "$TMPDIR/x.txt"]);
+    // Folders given with a `/` at their end are said without it; `/` stays `/`.
+    for (home, tmp, want) in [("/Users/o/", "/tmp/T/", ("/Users/o", "/tmp/T")), ("/", "/tmp/T", ("/", "/tmp/T"))] {
+        let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: herdr(), platform: Platform::Mac, home: home.into(), tmp: tmp.into(), uid: Some(UID) });
+        e.watch(0, Listing::empty(), 0);
+        let p = serde_json::to_value(e.picture(0, 20 * NS_PER_MS, &[]).unwrap()).unwrap();
+        assert_eq!((p["space"]["home"].as_str(), p["space"]["tmp"].as_str()), (Some(want.0), Some(want.1)), "{home} {tmp}");
+    }
+}

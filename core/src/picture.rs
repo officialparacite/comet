@@ -198,6 +198,12 @@ pub struct SpaceInfo {
     pub id: String,
     pub name: String,
     pub folder: String,
+    /// The owner's home and temp folders, absolute, as the engine resolved
+    /// them (serve: their real paths, no `/` at the end): what the
+    /// picture's `~/…` and `$TMPDIR/…` paths stand for, so the monitor can
+    /// draw them at their real places in the tree from `/`.
+    pub home: String,
+    pub tmp: String,
     pub always: bool,
     /// Its monitor is open (`comet-core open`, until `close`).
     pub open: bool,
@@ -215,6 +221,15 @@ pub struct SpaceInfo {
 
 fn no(b: &bool) -> bool {
     !*b
+}
+
+/// A folder as `space.home` and `space.tmp` give it: no `/` at its end
+/// (`/` itself stays `/`).
+fn folder_path(p: &str) -> String {
+    match p.trim_end_matches('/') {
+        "" if p.starts_with('/') => "/".to_string(),
+        t => t.to_string(),
+    }
 }
 
 /// A box: a file, a folder, or (outside) a group of files.
@@ -629,6 +644,8 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
             id: sp.id.clone(),
             name: sp.name.clone(),
             folder: sp.folder.clone(),
+            home: folder_path(inp.home),
+            tmp: folder_path(inp.tmp),
             always: inp.always,
             open: inp.open,
             agents: inp.herdr.agents(w.space),

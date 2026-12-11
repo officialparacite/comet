@@ -131,7 +131,12 @@ open at once).
   lets them go 30 s after the last call that named the folder. Any other PATH (not there, a
   file, a folder deleted or never folded) is no matter, never an error. While the space's
   folder is still being looked for or listed (or Herdr not read yet), it waits up to 5 s past its
-  wait, then answers `io`, saying which. The picture's `space.open` is true while the space is
+  wait, then answers `io`, saying which. The picture's `space.home` and `space.tmp` are the
+  owner's home and temp folders, absolute, as serve resolved them (their real paths, no `/` at
+  the end; a replay's `--home` and `--tmp`): what its paths' `~/…` and `$TMPDIR/…` stand for, so
+  the monitor can draw them at their real places (`/Users/o`, `/private/var/folders/xy/z/T`).
+  Paths are spelled as before: a space's own files from its folder (`src/main.rs`), others
+  `~/…`, `$TMPDIR/…` or whole (`/usr/lib/libz.dylib`). The picture's `space.open` is true while the space is
   open by `open` (until `close`), and `space.depth` says how many folders deep its deepest file is
   (`src/a/b/c.rs`: 3; 0 when every file is straight in the space's folder), counting the files the
   listing listed or was told of and those the counts of its folded folders passed, within the

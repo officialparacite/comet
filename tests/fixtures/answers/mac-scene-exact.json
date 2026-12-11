@@ -1,7 +1,7 @@
 [
 {"seq": 17,
  "at": 1796731736300,
- "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","always":false,"open":false,"agents":["kiro"],"depth":1,"depth_all":4},
+ "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","home":"/Users/owner","tmp":"/private/var/folders/00/owner/T","always":false,"open":false,"agents":["kiro"],"depth":1,"depth_all":4},
  "files": [
   {"path":".git","folder":true,"did":"write","last":1796731734893,"score":8.99,"folded":true,"why":["git"],"count":9,"cells":[0.96,0.96,0.96,0.96,0.96,0.96,0.96,0.96,0.96],"who":[["37301@1796731734002/kiro/bash/git","write",9,1796731734893]]},
   {"path":".gitignore","did":"read","last":1796731734892,"score":1.0,"who":[["37301@1796731734002/kiro/bash/git","read",1,1796731734892]]},
@@ -58,7 +58,7 @@
  "missed": 0},
 {"seq": 62,
  "at": 1796731741000,
- "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","always":false,"open":false,"agents":["kiro"],"depth":1,"depth_all":5},
+ "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","home":"/Users/owner","tmp":"/private/var/folders/00/owner/T","always":false,"open":false,"agents":["kiro"],"depth":1,"depth_all":5},
  "files": [
   {"path":".git","folder":true,"did":"write","last":1796731734893,"score":8.94,"folded":true,"why":["git"],"count":9,"cells":[0.83,0.83,0.83,0.83,0.83,0.83,0.83,0.83,0.83],"who":[["37301@1796731734002/kiro/bash/git","write",9,1796731734893]]},
   {"path":".gitignore","did":"read","last":1796731734892,"score":0.99,"who":[["37301@1796731734002/kiro/bash/git","read",1,1796731734892]]},
