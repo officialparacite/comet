@@ -290,6 +290,7 @@
   {"path":"tests/compare.py","did":"read","last":1796731734889,"score":1.0,"who":[["37301@1796731734002/kiro/bash/git","read",1,1796731734889]]},
   {"path":"tests/e2e.py","did":"read","last":1796731734890,"score":1.0,"who":[["37301@1796731734002/kiro/bash/git","read",1,1796731734890]]},
   {"path":"tests/oldgit.sh","did":"read","last":1796731734890,"score":1.0,"who":[["37301@1796731734002/kiro/bash/git","read",1,1796731734890]]}],
+ "files_left": 0,
  "outside": [
   {"path":"$TMPDIR/xcrun_db","did":"read","last":1796731735852,"score":20.98,"who":[["37301@1796731734002/kiro/bash/cargo/rustc/clang","read",10,1796731735852],["37301@1796731734002/kiro/bash/cargo/rustc/xcrun","read",10,1796731735830],["37301@1796731734002/kiro/bash/git","read",1,1796731734872]]},
   {"path":"~/.gitconfig","did":"read","last":1796731734974,"score":2.0,"who":[["37301@1796731734002/kiro/bash/cargo","read",1,1796731734974],["37301@1796731734002/kiro/bash/git","read",1,1796731734887]]},
@@ -788,6 +789,7 @@
   {"path":"~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gimli-0.34.0/src/case_fold_data.rs","did":"read","last":1796731735870,"score":1.0,"who":[["37301@1796731734002/kiro/bash/cargo/rustc","read",1,1796731735870]]},
   {"path":"~/.local/state/nvim/nvim.log","did":"read","last":1796731736054,"score":1.0,"who":[["37300@1796731734001/nvim","read",1,1796731736054]]},
   {"path":"~/.local/state/nvim/swap/%private%var%folders%00%owner%T%comet-scene.km0A2o%rift%src%main.rs.swp","did":"new","last":1796731736102,"score":1.0,"gone":1796731736102,"who":[["37300@1796731734001/nvim","new",1,1796731736102]]}],
+ "outside_left": 0,
  "procs": [
   {"id":"37300@1796731734001","pid":37300,"name":"bash","argv":["/bin/bash","-c","sleep 2; nvim --clean -i NONE --headless -c \"normal! Go// the owner was here\" -c wq src/main.rs; sleep 1"],"argc":3,"terminal":"t2","tab":"1","agent":null,"parent":null,"running":true,"started":1796731734001,"ended":null,"count":1,"at":null,"trail":[],"read":0,"written":0,"read_out":0,"written_out":0,"last30":{"read":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"written":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"files":[],"places":[],"skipped":0},
   {"id":"37301@1796731734002","pid":37301,"name":"bash","argv":["/bin/bash","-c","\n  \"$KIRO\" src/err.rs \"git status --short > /dev/null; cargo test -q > /dev/null 2>&1 & sleep 6; cat \\\"$SECRET\\\" > /dev/null; wait\"\n  true"],"argc":3,"terminal":"t1","tab":"1","agent":"kiro","parent":null,"running":true,"started":1796731734002,"ended":null,"count":1,"at":null,"trail":[],"read":0,"written":0,"read_out":0,"written_out":0,"last30":{"read":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"written":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"files":[],"places":[],"skipped":0},
@@ -1761,6 +1763,7 @@
   {"path":"tests/compare.py","did":"read","last":1796731734889,"score":0.99,"who":[["37301@1796731734002/kiro/bash/git","read",1,1796731734889]]},
   {"path":"tests/e2e.py","did":"read","last":1796731734890,"score":0.99,"who":[["37301@1796731734002/kiro/bash/git","read",1,1796731734890]]},
   {"path":"tests/oldgit.sh","did":"read","last":1796731734890,"score":0.99,"who":[["37301@1796731734002/kiro/bash/git","read",1,1796731734890]]}],
+ "files_left": 0,
  "outside": [
   {"path":"$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519","did":"read","last":1796731740919,"score":1.0,"sensitive":true,"who":[["37301@1796731734002/kiro/bash/cat","read",1,1796731740919]]},
   {"path":"$TMPDIR/xcrun_db","did":"read","last":1796731740988,"score":36.84,"who":[["37301@1796731734002/kiro/bash/cargo/rustc/clang","read",18,1796731740988],["37301@1796731734002/kiro/bash/cargo/rustc/xcrun","read",18,1796731740919],["37301@1796731734002/kiro/bash/git","read",1,1796731734872]]},
@@ -2995,6 +2998,7 @@
   {"path":"~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yaml-rust-0.4.5/src/yaml.rs","did":"read","last":1796731740950,"score":1.0,"who":[["37301@1796731734002/kiro/bash/cargo/rustc","read",1,1796731740950]]},
   {"path":"~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/terminal_size-0.4.4/src/lib.rs","did":"read","last":1796731740995,"score":1.0,"who":[["37301@1796731734002/kiro/bash/cargo/rustc","read",1,1796731740995]]},
   {"path":"~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/terminal_size-0.4.4/src/unix.rs","did":"read","last":1796731740996,"score":1.0,"who":[["37301@1796731734002/kiro/bash/cargo/rustc","read",1,1796731740996]]}],
+ "outside_left": 0,
  "procs": [
   {"id":"37300@1796731734001","pid":37300,"name":"bash","argv":["/bin/bash","-c","sleep 2; nvim --clean -i NONE --headless -c \"normal! Go// the owner was here\" -c wq src/main.rs; sleep 1"],"argc":3,"terminal":"t2","tab":"1","agent":null,"parent":null,"running":false,"started":1796731734001,"ended":1796731737109,"count":1,"at":null,"trail":[],"read":0,"written":0,"read_out":0,"written_out":0,"last30":{"read":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"written":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"files":[],"places":[],"skipped":0},
   {"id":"37301@1796731734002","pid":37301,"name":"bash","argv":["/bin/bash","-c","\n  \"$KIRO\" src/err.rs \"git status --short > /dev/null; cargo test -q > /dev/null 2>&1 & sleep 6; cat \\\"$SECRET\\\" > /dev/null; wait\"\n  true"],"argc":3,"terminal":"t1","tab":"1","agent":"kiro","parent":null,"running":true,"started":1796731734002,"ended":null,"count":1,"at":null,"trail":[],"read":0,"written":0,"read_out":0,"written_out":0,"last30":{"read":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"written":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"files":[],"places":[],"skipped":0},

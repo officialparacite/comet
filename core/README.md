@@ -111,17 +111,25 @@ open at once).
   folder lists one level, every folder in it folded and not counted; macOS's protected folders
   (`~/Desktop`, `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Movies`, `~/Music`, `~/Library`,
   `~/.Trash`, other users' homes, other volumes) are never read unless the space's folder is
-  inside one. Inside a folded folder only the files touched while watched have boxes (20,000 at
-  most, the least recently touched let go beyond them); files made and deleted there move its
-  count. A picture carries every touched file with its exact path: one inside a folded folder
+  inside one. Inside a folded folder only the files touched while watched have boxes (in a folder
+  the listing folded, 20,000 at most, the least recently touched let go beyond them; a folder made
+  while watched keeps every file made in it until it's deleted); files made and deleted there move
+  its count. A picture carries touched files with their exact paths: one inside a folded folder
   (and a folder listed there with readdir on) is an entry of its own right after its folded
   folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
   each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its
   folder with a count). The folded folder's entry is as before (its count counts every file in
   it, touched or not; its dots and `who` its files' there now); its untouched files stay counted,
-  never listed. Trails, `places`, a circle's `at` and `files` name the exact files too. A busy
-  picture is big: the mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788
-  in `outside`) is 867 KB, about 4 ms to build and write in a release build. serve's status gives each space's `listing`: `{"state":
+  never listed. A picture sends at most 4,000 touched entries, `files` and `outside` together (a
+  folded folder's own entry isn't one): sensitive ones and those an alert names always, then the
+  crossed-out ones, the newest deletes first, then the others touched in the last 30 minutes (the
+  monitor's longest History), the newest first. `files_left` and `outside_left`, beside the
+  lists, count the touched entries left out (0 when none): one left out isn't in the picture,
+  but a file or folder of a folder shown open is sent as an untouched one (no `did`, `last`,
+  `score` or `who`). Trails, `places`, a circle's `at` and `files` name the exact files the
+  picture sends. The mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788
+  in `outside`, every one sent) is 867 KB, about 4 ms to build and write in a release build; 40,000
+  files made in a node_modules made while watched, 701 KB (4,000 sent), about 21 ms. serve's status gives each space's `listing`: `{"state":
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.

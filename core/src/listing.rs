@@ -222,6 +222,40 @@ struct Counted {
     unreadable: bool,
 }
 
+/// One folder's children for `Listing::cell_in`: where each is among them,
+/// and the counts before each (one more: all of them).
+type Before = (HashMap<Nid, usize>, Vec<usize>);
+
+/// `Listing::cell_in`'s sums, for each folder (and whether in a stub).
+#[derive(Debug, Default)]
+pub struct CellSums {
+    sums: HashMap<(Nid, bool), Before>,
+}
+
+impl CellSums {
+    /// The counts of `level`'s children before `next` (all of them when
+    /// `next` isn't one), as `cell` sums them.
+    fn before(&mut self, l: &Listing, level: Nid, next: Nid, known: bool) -> usize {
+        let kids = &l.nodes[level].kids;
+        if kids.len() <= 8 {
+            return kids.iter().take_while(|&&k| k != next).map(|&k| l.counts_for(k, known)).sum();
+        }
+        let (at, sum) = self.sums.entry((level, known)).or_insert_with(|| {
+            let mut at = HashMap::with_capacity(kids.len());
+            let mut sum = Vec::with_capacity(kids.len() + 1);
+            let mut total = 0;
+            for (i, &k) in kids.iter().enumerate() {
+                at.entry(k).or_insert(i);
+                sum.push(total);
+                total += l.counts_for(k, known);
+            }
+            sum.push(total);
+            (at, sum)
+        });
+        sum[at.get(&next).copied().unwrap_or(sum.len() - 1)]
+    }
+}
+
 #[derive(Debug)]
 pub struct Node {
     pub name: String,
@@ -1778,6 +1812,15 @@ impl Listing {
     /// when its folder is unfolded and folded again). None if `f` isn't
     /// under `top`.
     pub fn cell(&self, f: Nid, top: Nid, cells: usize) -> Option<usize> {
+        self.cell_in(f, top, cells, &mut CellSums::default())
+    }
+
+    /// `cell`, the counts it sums at each folder on the way down kept in
+    /// `sums` for the next file of the same box: a picture places the dots
+    /// of 40,000 files made in a folder made while watched in one pass over
+    /// its folders' children instead of one a file (the review of E8, its
+    /// finding 1).
+    pub fn cell_in(&self, f: Nid, top: Nid, cells: usize, sums: &mut CellSums) -> Option<usize> {
         if cells == 0 {
             return None;
         }
@@ -1803,20 +1846,21 @@ impl Listing {
                 break;
             }
             known |= !self.nodes[level].loaded;
-            for &k in &self.nodes[level].kids {
-                if k == next {
-                    break;
-                }
-                let c = &self.nodes[k];
-                before += match (known, c.folder) {
-                    (true, true) if c.gone.is_none() => c.known.max(0) as usize,
-                    _ => c.live(),
-                };
-            }
+            before += sums.before(self, level, next, known);
         }
         match count {
             Some(c) if before < c => Some(before * cells / c),
             _ => None,
+        }
+    }
+
+    /// What a file counts for in `cell` before it in folder `level`: its
+    /// files there now (`known`: in a stub, a folder its files known).
+    fn counts_for(&self, k: Nid, known: bool) -> usize {
+        let c = &self.nodes[k];
+        match (known, c.folder) {
+            (true, true) if c.gone.is_none() => c.known.max(0) as usize,
+            _ => c.live(),
         }
     }
 
@@ -2873,6 +2917,81 @@ mod tests {
         // Not counted: a spread over the field as given.
         l.nodes[t].count = Some(Kind::Unknown);
         assert!(l.cell(b, t, 30).unwrap() < 30);
+    }
+
+    #[test]
+    fn e9_dots_placed_with_shared_sums_sit_as_they_do_one_a_file() {
+        // A picture places a fold's dots with one CellSums for all its
+        // files (the review of E8, its finding 1): the same places as a
+        // fresh look for each, in a listed folder and in a stub whose
+        // files are all known, with deleted files and folders among them.
+        let mut l = Listing::empty();
+        for j in 0..30 {
+            for i in 0..20 {
+                l.ensure(&format!("gen/d{j:02}/f{i:02}.rs"), false, true);
+            }
+        }
+        for j in [3, 17] {
+            let d = l.find(&format!("gen/d{j:02}")).unwrap();
+            l.delete(d, 5);
+        }
+        for i in [0, 7, 19] {
+            let f = l.find(&format!("gen/d05/f{i:02}.rs")).unwrap();
+            l.delete(f, 5);
+        }
+        let mut files: Vec<(Nid, Nid)> = Vec::new();
+        let gen = l.find("gen").unwrap();
+        let mut all = Vec::new();
+        l.files_under(gen, &mut all);
+        files.extend(all.into_iter().map(|f| (f, gen)));
+        let tree: Vec<(String, &str)> = (0..3).flat_map(|j| (0..12).map(move |i| (format!("t/s{j}/f{i:02}"), ""))).collect();
+        let mut made: Vec<(&str, &str)> = vec![(".gitignore", "/t/\n")];
+        made.extend(tree.iter().map(|(p, c)| (p.as_str(), *c)));
+        let d = make(&made);
+        let mut st = Listing::walk(d.path()).unwrap();
+        let t = st.find("t").unwrap();
+        let known: Vec<Nid> = tree.iter().map(|(p, _)| st.ensure(p, false, false)).collect();
+        // `cell` as it was before E9: each folder's children walked a file.
+        fn walking(l: &Listing, f: Nid, top: Nid, cells: usize) -> Option<usize> {
+            let mut path = vec![f];
+            let mut at = f;
+            while at != top {
+                at = l.nodes[at].parent?;
+                path.push(at);
+            }
+            path.reverse();
+            let (count, _) = l.count(top);
+            let (mut before, mut known) = (0usize, false);
+            for w in path.windows(2) {
+                let (level, next) = (w[0], w[1]);
+                assert!(known || l.dots(level) != Dots::Spread);
+                known |= !l.nodes[level].loaded;
+                for &k in &l.nodes[level].kids {
+                    if k == next {
+                        break;
+                    }
+                    let c = &l.nodes[k];
+                    before += match (known, c.folder) {
+                        (true, true) if c.gone.is_none() => c.known.max(0) as usize,
+                        _ => c.live(),
+                    };
+                }
+            }
+            match count {
+                Some(c) if before < c => Some(before * cells / c),
+                _ => None,
+            }
+        }
+        for (l, files) in [(&l, files), (&st, known.into_iter().map(|f| (f, t)).collect())] {
+            for cells in [7, 300] {
+                let mut sums = CellSums::default();
+                for &(f, top) in &files {
+                    let want = walking(l, f, top, cells);
+                    assert_eq!((l.cell_in(f, top, cells, &mut sums), l.cell(f, top, cells)), (want, want), "{} of {cells}", l.path(f));
+                }
+            }
+        }
+        assert_eq!(st.dots(t), Dots::ByName, "the stub's files all known: by name");
     }
 
     #[test]
