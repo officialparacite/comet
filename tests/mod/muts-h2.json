@@ -86,19 +86,19 @@
  [
   "H2-14 the tree's alive files moved too",
   "history.js",
-  "if (moved > now || o.alive?.(e.path)) {",
-  "if (moved > now) {"
+  "      const alv = !r.pend && Boolean(o.alive?.(p));",
+  "      const alv = false;"
  ],
  [
   "H2-15 a file moves without its row life",
   "history.js",
-  "const moved = last + life, was = S.files.get(e.path)",
-  "const moved = last, was = S.files.get(e.path)"
+  "const moved = last + life, was = S.files.get(p)",
+  "const moved = last, was = S.files.get(p)"
  ],
  [
   "H2-16 a file touched again stays below",
   "history.js",
-  "{ if (was) { S.files.delete(e.path); changed = true; } continue; }",
+  "{ if (was) { S.files.delete(p); changed = true; } continue; }",
   "{ continue; }"
  ],
  [
@@ -122,14 +122,14 @@
  [
   "H2-20 a seen alert kept as unseen",
   "history.js",
-  "if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }",
+  "    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }\n",
   ""
  ],
  [
   "H2-21 processes kept twice as long",
   "history.js",
-  "for (const [id, h] of S.procs) if (now - h.ended >= keep) { S.procs.delete(id); gone = true; }",
-  "for (const [id, h] of S.procs) if (now - h.ended >= 2 * keep) { S.procs.delete(id); gone = true; }"
+  "{ if (now - h.ended >= keep) { S.procs.delete(id); gone = true; }",
+  "{ if (now - h.ended >= 2 * keep) { S.procs.delete(id); gone = true; }"
  ],
  [
   "H2-22 no cap on a space's files",

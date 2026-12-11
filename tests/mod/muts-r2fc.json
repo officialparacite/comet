@@ -38,14 +38,14 @@
  [
   "R2FC6 the files Inspector lists any engine fold",
   "files.js",
-  "    if (e.folded && !e.did) continue;\n",
+  "  if (e.folded && !e.did) return true;\n",
   ""
  ],
  [
   "R2FC7 the files Inspector never lists a fold listed itself",
   "files.js",
-  "    if (e.folded && !e.did) continue;\n",
-  "    if (e.folded) continue;\n"
+  "  if (e.folded && !e.did) return true;\n",
+  "  if (e.folded) return true;\n"
  ],
  [
   "R2FC8 the budget's count without outside_left",

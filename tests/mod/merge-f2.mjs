@@ -65,30 +65,42 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   pass("Tint in tree mode: the tree's rows take Nodes see-through (their fills, the +N badges) with Tint's milky wash over it, both Inspectors theirs at Panels see-through; Tint off the see-through alone; at 0% the rows' own fills (the pillars' glass is no see-through fill: as drawn)");
 }
 
-// ---- FTop's kind counts in tree mode: the tree's rows per kind, every row, on or off; boxes mode as FTop built it ---
+// ---- FTop's kind counts in tree mode: ((SPEED-2b, round 2's checklist 108) re-aimed from the tree's rows per kind to the
+// live files per kind, the owner's rule since round 2: a file live while its last touch is under Row life old, counted
+// once in each kind done to it in the Row life before its last touch), on or off; boxes mode as FTop built it ---
 {
   const kindsOf = e => { const out = new Set(), who = Array.isArray(e.who) ? e.who : null, K4 = ["read", "write", "new", "gone"];
     if (who) for (const x of who) if (Array.isArray(x) && K4.includes(x[1])) out.add(x[1]);
     if (e.did && (!who || !who.length) && K4.includes(e.did)) out.add(e.did);
     if (e.gone && (e.did || (who && who.length))) out.add("gone");
     return out; };
-  const want = (L, pic) => { const n = { read: 0, write: 0, new: 0, gone: 0 }, by = new Map([...pic.files, ...pic.outside].map(e => [e.path, e]));
-    for (const r of L.rows) { if (r.gray || r.dead || !r.members?.length) continue; const ks = new Set(); for (const p of r.members) for (const k of kindsOf(by.get(p) ?? {})) ks.add(k); for (const k of ks) n[k]++; }
+  const want = (L, pic) => { const n = { read: 0, write: 0, new: 0, gone: 0 }, by = new Map([...pic.files, ...pic.outside].map(e => [e.path, e])), life = L.rowlife * 1000;
+    for (const e of by.values()) {
+      const last = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null;
+      if (last === null || !(L.now - last < life) || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+      const who = Array.isArray(e.who) ? e.who : [], ks = new Set();
+      for (const x of who) if (Array.isArray(x) && ["read", "write", "new"].includes(x[1]) && !(Number.isFinite(x[3]) && x[3] <= last - life)) ks.add(x[1]);
+      if (!who.length && ["read", "write", "new"].includes(e.did)) ks.add(e.did);
+      if (e.gone && !(typeof e.gone === "number" && e.gone <= last - life)) ks.add("gone");
+      for (const k of ks) n[k]++;
+    }
     return n; };
   const w = await treeWorld(), m = w.monitor();
   await w.frame(20);
   const n = m.counts(), exp = want(m.L, m.pic);
-  assert.deepEqual(n, exp, `the tree's rows per kind (${JSON.stringify(n)}, want ${JSON.stringify(exp)})`);
-  for (const k of ["read", "write", "new", "gone"]) assert.equal(text(w.byId(`top-kind:${k}`)), String(n[k]), `${k}'s chip: its count`);
-  // A row standing for several touched files counts once (the boxes' count would count each file).
+  assert.deepEqual(n, exp, `the live files per kind (${JSON.stringify(n)}, want ${JSON.stringify(exp)})`);
+  // ((SPEED-2b) Counts of files reach the thousands: the chip writes them with look.js num, "1,267".)
+  for (const k of ["read", "write", "new", "gone"]) assert.equal(text(w.byId(`top-kind:${k}`)), LK.num(n[k]), `${k}'s chip: its count`);
+  // A row standing for several touched files: each of them counted (the chips count files, not rows).
   const many = m.L.rows.filter(r => (r.members?.length ?? 0) > 1 && !r.gray);
   assert(many.length > 0, "(a row standing for several touched files)");
+  assert(n.read + n.write + n.new + n.gone >= many[0].members.length, `each of a row's files counted (${JSON.stringify(n)} for ${many[0].members.length})`);
   // A kind picked alone: every chip keeps its count (on or off).
   S.call(w.root, "event", cx => m.filters.chip("write", false, cx));
   await w.frame(20);
-  assert.deepEqual(m.counts(), want(m.L, m.pic), "a kind picked: the counts stay the rows' (on or off)");
+  assert.deepEqual(m.counts(), want(m.L, m.pic), "a kind picked: the counts stay the live files' (on or off)");
   noErrors(w);
-  pass(`FTop's kind chips in tree mode count the tree's rows per kind (${JSON.stringify(n)}: a row standing for several files once), on or off, each chip its number`);
+  pass(`FTop's kind chips in tree mode count the live files per kind (${JSON.stringify(n)}: each of a row's files), on or off, each chip its number`);
 }
 
 // ---- the Look menu and Settings › Map in tree mode: the contract's order, Tint right after See-through, no boxes-only

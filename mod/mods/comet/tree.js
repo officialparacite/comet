@@ -43,6 +43,8 @@ export const foldToOf = v => v === "top" ? 0 : [1, 2, 3].includes(v) ? v : FOLDT
 export const safetyOf = v => v !== false;
 // Busy folders: fold over BUSY_AT live rows, open again under BUSY_OPEN (no flicker at the threshold).
 export const BUSY_AT = 40, BUSY_OPEN = 30;
+// ((SPEED-2b) A folder's live rows counted no further than this: past BUSY_AT, the most any rule asks.)
+const LIVE_CAP = BUSY_AT + 1;
 // (T2b) A busy row's kinds in this order (the rest after, by name).
 const KIND_RANK = { read: 0, write: 1, new: 2, create: 3, gone: 4 };
 // How many rows the fold-back memory keeps at most (the oldest go first).
@@ -196,8 +198,9 @@ export function treeLayout(pic, o = {}) {
   // (The index's paths that left the map since the layout before (rowOf lets them go).)
   let ix = null, gone = null;
   if (quick) {
-    ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [] };
+    ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null };
     const recs = ix.recs, w0 = ++ix.w;
+    let bulk = false;
     gone = [];
     let seen = 0;
     // (A folder's kids: the nodes below it with live paths, each knowing its place there (ki).)
@@ -226,6 +229,9 @@ export function treeLayout(pic, o = {}) {
     const add = x => {
       const n = known(x.a);
       x.n = n; x.ii = n.items.length; n.items.push(x); x.on = true;
+      // ((SPEED-2b) Its row life's end in the heap: looked at again then (the log's layouts look at nothing else unchanged);
+      // a pass over every entry makes the heap once at its end instead (bulk).)
+      if (!bulk) heapPush(ix, x.t + life, x);
       if (x.dir) { n.dirN++; n.dir = true; n.engine = true; }
       queue(n).pLive = true;
       n.pNum++; n.pCount += x.w;
@@ -248,6 +254,7 @@ export function treeLayout(pic, o = {}) {
     // (A touch again, alive still: its folders' newest touch and light move on, nothing else.)
     const touch = (x, t) => {
       x.t = t;
+      if (!bulk) heapPush(ix, t + life, x);
       const n = queue(x.n);
       n.pLive = true;
       if (t > n.pNewest) n.pNewest = t;
@@ -331,9 +338,34 @@ export function treeLayout(pic, o = {}) {
       set(x, t, w, sens, dir);
       add(x);
     };
-    for (const e of pic?.files ?? []) see(e);
-    for (const e of pic?.outside ?? []) see(e);
-    if (seen < recs.size) for (const [p, x] of recs) if (x.s !== w0) { off(x, p); tally(x, -1); recs.delete(p); }
+    // ((SPEED-2b) From the visible set's change log of this picture (O.log, treevis.js logOf) when it follows the one the
+    // index took last (the next picture of the same index, or the same one again) at a clock not gone back: the entries it
+    // names (new or changed), the paths gone, the programs' own files and the alerts come or gone, and the live entries
+    // whose row life ran out since (the heap); the rest are as they were. Else every entry, as before.)
+    const log = o.log ?? null, A0 = ix.alerted, own0 = ix.own;
+    const viaLog = IX !== null && log !== null && !log.dup && ix.lid === log.ix && (log.n === ix.ln + 1 || log.n === ix.ln) && now >= ix.now && A0 !== null && own0 !== null;
+    bulk = !viaLog;
+    if (viaLog) {
+      const again = p => { const t = log.recs.get(p); if (t !== undefined) see(t.e); else { const x = recs.get(p); if (x !== undefined) see(x.e); } };
+      if (log.n !== ix.ln) {
+        for (const p of log.gone) { const x = recs.get(p); if (x !== undefined && x.s !== w0) { off(x, p); tally(x, -1); recs.delete(p); } }
+        for (const t of log.changed) see(t.e);
+      }
+      if (ownOut !== own0) { for (const p of ownOut) if (!own0.has(p)) again(p); for (const p of own0) if (!ownOut.has(p)) again(p); }
+      for (const p of alerted) if (!A0.has(p)) again(p);
+      for (const p of A0) if (!alerted.has(p)) again(p);
+      while (ix.hk.length && ix.hk[0] <= now) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }
+    } else {
+      for (const e of pic?.files ?? []) see(e);
+      for (const e of pic?.outside ?? []) see(e);
+      if (seen < recs.size) for (const [p, x] of recs) if (x.s !== w0) { off(x, p); tally(x, -1); recs.delete(p); }
+      // (The heap made once from every live record (Floyd's: each from the middle down), none of them due.)
+      const K = [], Vh = [];
+      for (const x of recs.values()) if (x.on) { K.push(x.t + life); Vh.push(x); }
+      ix.hk = K; ix.hv = Vh;
+      for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);
+    }
+    Object.assign(ix, { lid: log?.ix ?? null, ln: log?.n ?? null, now, own: ownOut, alerted });
     settle();
     // (The spaces: joined while a live path is below their folder; their marks made again.)
     for (const s of spaces) if (!s.joined) s.joined = (nodes.get(s.folder)?.num ?? 0) > 0;
@@ -560,13 +592,15 @@ export function treeLayout(pic, o = {}) {
   // (Live rows of CUR's open contents; whether CUR folds busy: more than BUSY_AT (BUSY_OPEN once folded), never /, a
   // space's folder or its parents, a folder holding a sensitive file, one opened or closed by hand or opened in place.)
   const rowsOf = k => { const e = endOf(k); return (e.live ? 1 : 0) + (e.dir && !busyOf(e) && byHand(e) !== false ? liveIn(e) : 0); };
+  // ((SPEED-2b) Counted up to LIVE_CAP only: every reader compares it with BUSY_AT or BUSY_OPEN - 1 (busyOf) or adds it
+  // up for its folder's (rowsOf), so a count past BUSY_AT says as much, and a folder of 1,000 files stops at its 41st.)
   const liveIn = cur => {
     fresh(cur);
     if (cur.liveIn !== undefined) return cur.liveIn;
     const P = planOf(cur);
     let n = 0;
-    for (const k of P.kids) n += rowsOf(k);
-    for (const g of P.groups) { if (g.ok.some(f => f.live)) n++; if (g.opened) for (const f of g.ok) n += rowsOf(f); }
+    for (const k of P.kids) { n += rowsOf(k); if (n >= LIVE_CAP) return (cur.liveIn = LIVE_CAP); }
+    for (const g of P.groups) { if (g.ok.some(f => f.live)) n++; if (g.opened) for (const f of g.ok) n += rowsOf(f); if (n >= LIVE_CAP) return (cur.liveIn = LIVE_CAP); }
     return (cur.liveIn = n);
   };
   const busyOf = cur => {
@@ -770,6 +804,29 @@ export function treeLayout(pic, o = {}) {
     clearKept: () => { mem.clear(); },
   };
   return L;
+}
+// ((SPEED-2b) A heap of [end, record] on O (hk, hv): the earliest first.)
+function heapPush(o, k, v) {
+  const K = o.hk, V = o.hv;
+  let i = K.length;
+  K.push(k); V.push(v);
+  while (i > 0) { const up = (i - 1) >> 1; if (K[up] <= k) break; K[i] = K[up]; V[i] = V[up]; i = up; }
+  K[i] = k; V[i] = v;
+}
+function heapPop(o) {
+  const K = o.hk, V = o.hv, r = V[0], k = K.pop(), v = V.pop(), n = K.length;
+  if (n > 0) {
+    let i = 0;
+    for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; }
+    K[i] = k; V[i] = v;
+  }
+  return r;
+}
+// (Element I sifted down to its place.)
+function heapDown(o, i) {
+  const K = o.hk, V = o.hv, n = K.length, k = K[i], v = V[i];
+  for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; }
+  K[i] = k; V[i] = v;
 }
 // Who touched entry E last: its `who` entry [id, kind, count, at] with the latest at.
 function whoLastOf(e) {

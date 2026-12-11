@@ -51,7 +51,10 @@ function treeOf(L, pic, o = {}) {
 // where they went over the boxes' (canvas.js lay, deleted with boxes mode).)
 async function treeWorld(opts = {}, tree = {}) {
   const w = await world(opts), m = w.monitor(), lay = m.treeLay.bind(m), find = m.find.bind(m);
-  m.treeLay = (pic, ...more) => treeOf({ ...lay(pic, ...more) }, pic, typeof tree === "function" ? tree() : tree);
+  // ((M7) The copy isn't the tree index's layout (its rows are made up: a dead path among a row's members, a path in two
+  // rows), so it carries no index: filesRows makes its rows from them, as for any layout (SPEED-2b's quick way keeps an
+  // index's rows, whose members are always live paths, each in one row).)
+  m.treeLay = (pic, ...more) => treeOf({ ...lay(pic, ...more), ix: null }, pic, typeof tree === "function" ? tree() : tree);
   m.find = id => find(id) ?? (String(id).startsWith("row:") ? m.L?.row?.get(String(id).slice(4)) ?? null : null);
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true, hint: true }, cx); });
   await w.frame();

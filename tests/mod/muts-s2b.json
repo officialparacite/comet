@@ -1,0 +1,392 @@
+[
+ [
+  "comment only (must survive)",
+  "history.js",
+  "// (The paths gone from the picture: their records.)",
+  "// (The paths no longer in the picture: their records.)"
+ ],
+ [
+  "S2B-1 a row life run out since never looked at",
+  "history.js",
+  "(r.pend && last + life <= now) || ",
+  ""
+ ],
+ [
+  "S2B-2 an entry on the tree before not asked again",
+  "history.js",
+  "(r.alv && aliveRedo) || ",
+  ""
+ ],
+ [
+  "S2B-3 an alert come or gone not looked at",
+  "history.js",
+  " || (flips !== null && flips.has(p))) {",
+  ") {"
+ ],
+ [
+  "S2B-4 a cap's prune not looked at again",
+  "history.js",
+  "        if (S.ix) S.ix.full = true;\n        gone = true;",
+  "        gone = true;"
+ ],
+ [
+  "S2B-5 the clock going back taken as forward",
+  "history.js",
+  " || now < was.now",
+  ""
+ ],
+ [
+  "S2B-7 the History setting's change not seen",
+  "history.js",
+  " || was.keep !== keep",
+  ""
+ ],
+ [
+  "S2B-8 the tree's answer changed not seen",
+  "history.js",
+  " || (Boolean(o.alive) && !aliveLife && (aliveKey === null || aliveKey !== was.aliveKey))",
+  ""
+ ],
+ [
+  "S2B-10 a kind of file changed not seen",
+  "history.js",
+  " || ok !== r.ok || (r.pend",
+  " || (r.pend"
+ ],
+ [
+  "S2B-11 a gone path's record kept",
+  "history.js",
+  "  if (seen < recs.size) for (const [p, r] of recs) if (r.g !== gen) { recs.delete(p); ix.alv.delete(r); }",
+  "  if (seen < recs.size) for (const [p, r] of recs) if (r.g !== gen && false) { recs.delete(p); ix.alv.delete(r); }"
+ ],
+ [
+  "S2B-12 the files' prune bound kept low",
+  "history.js",
+  "else if (h.moved < lo) lo = h.moved; }\n        S.loF = lo;",
+  "else if (h.moved < lo) lo = h.moved; }\n        S.loF = lo + 1000;"
+ ],
+ [
+  "S2B-14 the processes' prune bound not lowered",
+  "history.js",
+  "      if (end < S.loP) S.loP = end;\n",
+  ""
+ ],
+ [
+  "S2B-15 an entry's record its older entry",
+  "history.js",
+  "      r.e = e;\n      if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;",
+  "      if (r.last === undefined) r.e = e;\n      if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;"
+ ],
+ [
+  "S2B-16 the step along the order takes the wrong record",
+  "history.js",
+  "      if (r !== undefined && r.p === p) j++;",
+  "      if (r !== undefined) j++;"
+ ],
+ [
+  "S2B-17 the log's gone paths keep their records",
+  "history.js",
+  "    for (const p of log.gone) { const r = recs.get(p); if (r !== undefined) { recs.delete(p); ix.alv.delete(r); } }\n",
+  ""
+ ],
+ [
+  "S2B-18 the row lives run out not looked at from the log",
+  "history.js",
+  "  while (ix.hk.length && ix.hk[0] <= now) { const r = heapPop(ix); if (r.pend && r.moved <= now && recs.get(r.p) === r) want(r); }",
+  "  while (ix.hk.length && ix.hk[0] <= now) { const r = heapPop(ix); if (r.pend && r.moved < now - 1000 && recs.get(r.p) === r) want(r); }"
+ ],
+ [
+  "S2B-19 the log's entries out of the picture's order",
+  "history.js",
+  "  if (list.length > 1) list.sort((a, b) => a.t.k - b.t.k);",
+  "  if (list.length > 1) list.sort((a, b) => b.t.k - a.t.k);"
+ ],
+ [
+  "S2B-19b the entries on the tree not asked again from the log",
+  "history.js",
+  "  if (aliveRedo) for (const r of ix.alv) want(r);\n",
+  ""
+ ],
+ [
+  "S2B-19c the alerts come or gone not looked at from the log",
+  "history.js",
+  "  if (flips !== null) for (const p of flips) { const r = recs.get(p); if (r !== undefined) want(r); }\n",
+  ""
+ ],
+ [
+  "S2B-19d the plain folders missing from the processes' paths",
+  "history.js",
+  "if (F === null) { F = new Map(); for (const e of log.folders) F.set(e.path, e); } return F.get(p);",
+  "return undefined;"
+ ],
+ [
+  "S2B-19e a log of another index taken",
+  "history.js",
+  "  if (!was || !log || log.dup || was.lid !== log.ix || ",
+  "  if (!was || !log || log.dup || "
+ ],
+ [
+  "S2B-19f the log's processes' paths from the history's own records",
+  "history.js",
+  "    if (cand !== null) byPath = logIndex(o.log);",
+  "    if (cand !== null) byPath = recsIndex(S.ix.recs);"
+ ],
+ [
+  "S2B-20 a kind long before the last touch counted",
+  "tabs.js",
+  "if (b !== undefined && !(typeof at === \"number\" && at <= from)) m |= b;",
+  "if (b !== undefined) m |= b;"
+ ],
+ [
+  "S2B-21 a deletion long before the last touch counted",
+  "tabs.js",
+  "  if (e.gone && !(typeof e.gone === \"number\" && e.gone <= from)) m |= GONE_BIT;",
+  "  if (e.gone) m |= GONE_BIT;"
+ ],
+ [
+  "S2B-22 a folder's own entry counted",
+  "tabs.js",
+  "  if (last === null || (e.folder && !e.folded) || (e.folded && !e.did)) return 0;",
+  "  if (last === null || (e.folded && !e.did)) return 0;"
+ ],
+ [
+  "S2B-23 an entry with who rows takes its did too",
+  "tabs.js",
+  "  } else if (KIND_BIT[e.did] !== undefined) m |= KIND_BIT[e.did];",
+  "  }\n  if (KIND_BIT[e.did] !== undefined) m |= KIND_BIT[e.did];"
+ ],
+ [
+  "S2B-24 a file's row life ending never leaves its chips",
+  "tabs.js",
+  "      if (x.on && x.end <= now && this.by.get(x.p) === x) { addMask(this.c, x.m, -1); x.on = false; }",
+  "      if (x.on && x.end < now - 1e9 && this.by.get(x.p) === x) { addMask(this.c, x.m, -1); x.on = false; }"
+ ],
+ [
+  "S2B-25 a gone path keeps its chips",
+  "tabs.js",
+  "        for (const p of log.gone) this.set(p, 0, -Infinity, now);\n",
+  ""
+ ],
+ [
+  "S2B-26 a changed entry's old kinds not taken off",
+  "tabs.js",
+  "    if (x.on) { addMask(this.c, x.m, -1); x.on = false; }",
+  "    if (x.on) { x.on = false; }"
+ ],
+ [
+  "S2B-27 a gap in the log taken as none",
+  "tabs.js",
+  "(log.n === this.n + 1 || (log.n === this.n && pic === this.pic))",
+  "(log.n >= this.n || pic === this.pic)"
+ ],
+ [
+  "S2B-28 the clock going back not seen by the counts",
+  "tabs.js",
+  " && now >= this.now && (log.n",
+  " && (log.n"
+ ],
+ [
+  "S2B-29 Row life's change not seen by the counts",
+  "tabs.js",
+  " && this.life === life && now",
+  " && now"
+ ],
+ [
+  "S2B-31 a live file counted at its end",
+  "tabs.js",
+  "    if (last === null || !(now - last < life)) continue;",
+  "    if (last === null || !(now - last <= life)) continue;"
+ ],
+ [
+  "S2B-32 the log misses a who row's kind",
+  "treevis.js",
+  "if (ow !== null && !wr) { const v = ow[q]; if (v[1] !== w[1] || v[3] !== w[3]) wr = true; }",
+  "if (ow !== null && !wr) { const v = ow[q]; if (v[3] !== w[3]) wr = true; }"
+ ],
+ [
+  "S2B-33 the log misses what was done",
+  "treevis.js",
+  " || oe.did !== e.did || oe.gone !== e.gone",
+  " || oe.gone !== e.gone"
+ ],
+ [
+  "S2B-34 the log misses a deletion's time",
+  "treevis.js",
+  " || oe.did !== e.did || oe.gone !== e.gone",
+  " || oe.did !== e.did"
+ ],
+ [
+  "S2B-35 the log misses a fold",
+  "treevis.js",
+  "            || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)",
+  "            || oe.folder !== e.folder || oe.count !== e.count)"
+ ],
+ [
+  "S2B-36 the log's places not kept",
+  "treevis.js",
+  "      if (!again) { r.k = li * 1e9 + i; ord[ord.length] = r; }",
+  "      if (!again) { if (r.k === undefined) r.k = li * 1e9 + i; ord[ord.length] = r; }"
+ ],
+ [
+  "S2B-37 the log misses a path that came twice",
+  "treevis.js",
+  "{ log.changed.push(r); r.lc = log.n; if (again) log.dup = true; }",
+  "{ log.changed.push(r); r.lc = log.n; }"
+ ],
+ [
+  "S2B-38 the main loop's chips from the rows again",
+  "main.js",
+  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V)",
+  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, 10000, logOf(p)) : kindCounts(p, V)"
+ ],
+ [
+  "S2B-40 the tree's log layout misses the gone paths",
+  "tree.js",
+  "        for (const p of log.gone) { const x = recs.get(p); if (x !== undefined && x.s !== w0) { off(x, p); tally(x, -1); recs.delete(p); } }\n",
+  ""
+ ],
+ [
+  "S2B-41 the tree's log layout misses the changed entries",
+  "tree.js",
+  "        for (const t of log.changed) see(t.e);\n",
+  ""
+ ],
+ [
+  "S2B-42 the tree's log layout misses own files come or gone",
+  "tree.js",
+  "      if (ownOut !== own0) { for (const p of ownOut) if (!own0.has(p)) again(p); for (const p of own0) if (!ownOut.has(p)) again(p); }\n",
+  ""
+ ],
+ [
+  "S2B-43 the tree's log layout misses alerts come",
+  "tree.js",
+  "      for (const p of alerted) if (!A0.has(p)) again(p);\n",
+  ""
+ ],
+ [
+  "S2B-44 the tree's rows whose life ran out kept",
+  "tree.js",
+  "      while (ix.hk.length && ix.hk[0] <= now) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }",
+  "      while (ix.hk.length && ix.hk[0] <= now - 2000) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }"
+ ],
+ [
+  "S2B-45 a touch again without its new end",
+  "tree.js",
+  "      x.t = t;\n      if (!bulk) heapPush(ix, t + life, x);",
+  "      x.t = t;"
+ ],
+ [
+  "S2B-46 the tree takes a gap in the log",
+  "tree.js",
+  "(log.n === ix.ln + 1 || log.n === ix.ln) && now >= ix.now",
+  "log.n >= ix.ln && now >= ix.now"
+ ],
+ [
+  "S2B-47 the tree's clock going back taken",
+  "tree.js",
+  " && now >= ix.now && A0 !== null",
+  " && A0 !== null"
+ ],
+ [
+  "S2B-48 a folder's live rows capped too low",
+  "tree.js",
+  "const LIVE_CAP = BUSY_AT + 1;",
+  "const LIVE_CAP = BUSY_AT;"
+ ],
+ [
+  "S2B-49 the files rows' changed entries kept",
+  "files.js",
+  " && !(fresh && t.lc === log.n) && (!came || known(w))) { w.g = gen; continue; }",
+  " && (!came || known(w))) { w.g = gen; continue; }"
+ ],
+ [
+  "S2B-50 the files rows after a process left",
+  "files.js",
+  "const huesKept = (was, now) => { if (was === null || was === undefined) return false; for (const [id, c] of was) if (now.get(id) !== c) return false; return true; };",
+  "const huesKept = (was, now) => was !== null && was !== undefined;"
+ ],
+ [
+  "S2B-51 the files rows after a process came",
+  "files.js",
+  " && (!came || known(w))) { w.g = gen; continue; }",
+  ") { w.g = gen; continue; }"
+ ],
+ [
+  "S2B-52 the files rows' gone ones kept",
+  "files.js",
+  "else if (w.g !== gen && w.s !== gen && rows.get(C.out[i].path) === w) rows.delete(C.out[i].path); }",
+  "}"
+ ],
+ [
+  "S2B-53 the files rows after an alert came",
+  "files.js",
+  " || C.ak !== alertsKey(pic)) return null;",
+  ") return null;"
+ ],
+ [
+  "S2B-54 the files rows' row moved to another row kept",
+  "files.js",
+  "    if (w !== undefined && w.row.key === r.key && !(fresh",
+  "    if (w !== undefined && !(fresh"
+ ],
+ [
+  "S2B-55 the files rows' new ones out of order",
+  "files.js",
+  "  made.sort((a, b) => filesOrder(a.row, b.row));\n  const all = new Array(kept.length + made.length);",
+  "  made.reverse();\n  const all = new Array(kept.length + made.length);"
+ ],
+ [
+  "S2B-56 a copy of the cache writes into the one it was copied from",
+  "files.js",
+  "  if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }\n  const T = log.recs, rows = C.rows, fresh",
+  "  const T = log.recs, rows = C.rows, fresh"
+ ],
+ [
+  "S2B-57 a row made again in its old record",
+  "files.js",
+  "    if (w !== undefined) w.s = gen;\n    const x = { row, e, g: gen };",
+  "    if (w !== undefined) { w.row = row; w.e = e; }\n    const x = w ?? { row, e, g: gen };"
+ ],
+ [
+  "S2B-61 a Health with boxes taken as cold",
+  "treevis.js",
+  " && H.boxes.size === 0;",
+  ";"
+ ],
+ [
+  "S2B-63 the warmed rows out of order",
+  "files.js",
+  "  made.sort((a, b) => filesOrder(a.row, b.row));\n  const was = C.recs",
+  "  const was = C.recs"
+ ],
+ [
+  "S2B-64 a warmed row under its first row's key",
+  "files.js",
+  "const x = { row: { path: p, view, key: r.key,",
+  "const x = { row: { path: p, view, key: L.rows[0].key,"
+ ],
+ [
+  "S2B-65 the warm forgets the log it was made for",
+  "files.js",
+  "Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n,",
+  "Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n - 1,"
+ ],
+ [
+  "S2B-66 a file past its row life counted (was merge-f2's MF2-11, gray rows counted)",
+  "tabs.js",
+  "    if (end > now) { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }",
+  "    { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }"
+ ],
+ [
+  "S2B-67 the tree's heap after a full pass left empty",
+  "tree.js",
+  "      for (const x of recs.values()) if (x.on) { K.push(x.t + life); Vh.push(x); }",
+  "      for (const x of recs.values()) if (x.on && false) { K.push(x.t + life); Vh.push(x); }"
+ ],
+ [
+  "S2B-68 History's heap after a full look left out of order",
+  "history.js",
+  "      for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);\n    }\n    // (An alert seen since",
+  "    }\n    // (An alert seen since"
+ ]
+]

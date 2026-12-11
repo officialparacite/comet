@@ -126,10 +126,38 @@ function sameEntry(a, b) {
   }
   return true;
 }
+// ((SPEED-2b) The processes' colours as the rows read them (hues.js procColor: its hue, gray outside), by id. A row
+// whose entry didn't change keeps its colours while every process of the picture before still has its own (one gone or
+// recoloured may be its last toucher); with one come, a row whose colour or a kind's colour no process gave (DIM, a kind
+// missing) is made again: its toucher may be the one come.)
+let RUN = 0;
+const huesOf = pic => { const m = new Map(); for (const p of pic.procs ?? []) if (p && typeof p.id === "string") m.set(p.id, procColor(p)); return m; };
+const huesKept = (was, now) => { if (was === null || was === undefined) return false; for (const [id, c] of was) if (now.get(id) !== c) return false; return true; };
+const alertsKey = pic => (pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string").join("\u0000");
+// ((SPEED-2b) What filesRows and its quick way (quickRows) both ask of entry E at path P (ALERTS: the paths alerts
+// name, BY_ID: the picture's processes): whether it's no row, and its looks (sensitive, alert, colour, kinds' colours).)
+function noRow(e, p, alerts) {
+  // ((LF) Dead boxes gray lays the whole space out: a file never touched is no row here (the touched ones stay, gray
+  // once their tree row is).)
+  if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) return true;
+  // ((R2F-c, E9) An engine's folded folder is no touched row of its own unless the folder itself was listed (readdir:
+  // its own `did`, E9 sends none else): its touched files are rows of their own (the review of E8, finding 2).)
+  if (e.folded && !e.did) return true;
+  return false;
+}
+function looksOf(e, p, alerts, byId) {
+  const sens = Boolean(e.sensitive), alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;
+  // ((M6) R2F-a's kinds in their processes' colours (only for a file with several who rows) are part of the reuse
+  // condition: they follow who's circles and times, which sameEntry doesn't compare, and the processes' hues.)
+  const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;
+  return { sens, alert, color, kc };
+}
 export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
   const C = o.cache instanceof FilesCache ? o.cache : null, group = o.group === false ? false : true;
   if (C && C.L === L && C.pic === pic && C.group === group && !o.byId) return C.out;
+  const quick = C ? quickRows(L, pic, C, group, o) : null;
+  if (quick !== null) return quick;
   const byPath = new Map(), byId = o.byId ?? new Map((pic.procs ?? []).map(p => [p.id, p]));
   for (const l of [pic.files ?? [], pic.outside ?? []]) for (let i = 0; i < l.length; i++) { const e = l[i]; if (e && typeof e.path === "string") byPath.set(e.path, e); }
   const alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
@@ -141,16 +169,8 @@ export function filesRows(L, pic, o = {}) {
     seen.add(p);
     const e = byPath.get(p);
     if (!e) continue;
-    // ((LF) Dead boxes gray lays the whole space out: a file never touched is no row here (the touched ones stay, gray
-    // once their tree row is).)
-    if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;
-    // ((R2F-c, E9) An engine's folded folder is no touched row of its own unless the folder itself was listed (readdir:
-    // its own `did`, E9 sends none else): its touched files are rows of their own (the review of E8, finding 2).)
-    if (e.folded && !e.did) continue;
-    const key = alive?.get(p) ?? r.key, sens = Boolean(e.sensitive), alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;
-    // ((M6) R2F-a's kinds in their processes' colours (only for a file with several who rows) are part of the reuse
-    // condition: they follow who's circles and times, which sameEntry doesn't compare, and the processes' hues.)
-    const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;
+    if (noRow(e, p, alerts)) continue;
+    const key = alive?.get(p) ?? r.key, { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
     const w = was?.get(p);
     let row;
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;
@@ -175,8 +195,98 @@ export function filesRows(L, pic, o = {}) {
     while (i < kept.length) sorted[k++] = kept[i++];
     while (j < made.length) sorted[k++] = made[j++];
   } else sorted = out.sort(filesOrder);
-  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, pk });
+  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, rowsOwner: C, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)) });
   return sorted;
+}
+// ((SPEED-2b) The rows of a layout of T2's index (L.ix: every row's members its live paths, each in one row, rowOf
+// theirs) from the visible set's change log of the picture (O.log: the next after the cache's, or the same again):
+// a member whose entry the log doesn't name, under the same row, with the processes' hues, the alerts and the places
+// as before keeps its row as made (no entry looked up by path, no colour worked out); the others are made as
+// filesRows makes them. Null when it can't say (no index, no log, a gap, another index, a path twice): filesRows'
+// own way then.)
+function quickRows(L, pic, C, group, o) {
+  const log = o.log ?? null;
+  if (!L.ix || !log || log.dup || o.byId || !C.out || !C.recs || C.lix !== log.ix || !(log.n === C.ln + 1 || log.n === C.ln) || C.group !== group) return null;
+  const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
+  const hm = huesOf(pic);
+  if (C.pk !== pk || !huesKept(C.hm, hm) || C.ak !== alertsKey(pic)) return null;
+  const came = hm.size > C.hm.size;
+  const known = w => w.row.sens || (w.row.color !== DIM && (Array.isArray(w.e.who) && w.e.who.length > 1 ? w.row.kc !== null && w.row.kinds.every(x => x.k === "gone" || w.row.kc[x.k] !== undefined) : true));
+  // (A copy of the cache (SPEED-2a's stages copy it for a staged layout: the copy shares its Map and records) takes a
+  // Map of its own first; a record is never changed but for this run's marks (g: kept, s: made again; RUN: never the
+  // same twice), so the cache it was copied from keeps its rows as they were.)
+  if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }
+  const T = log.recs, rows = C.rows, fresh = log.n !== C.ln, gen = ++RUN, made = [];
+  let byId = null, alerts = null;
+  for (const r of L.rows) for (const p of r?.members ?? []) {
+    const w = rows.get(p), t = T.get(p);
+    // (A path the index has that the log's records don't: a plain folder, never a row.)
+    if (t === undefined || (w !== undefined && (w.g === gen || w.s === gen))) continue;
+    if (w !== undefined && w.row.key === r.key && !(fresh && t.lc === log.n) && (!came || known(w))) { w.g = gen; continue; }
+    const e = t.e;
+    alerts ??= new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string"));
+    if (noRow(e, p, alerts)) continue;
+    byId ??= new Map((pic.procs ?? []).map(x => [x.id, x]));
+    const key = r.key, { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
+    if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) { w.g = gen; continue; }
+    if (w === undefined && rows.get(p)?.g === gen) continue;
+    const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
+    const row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };
+    if (w !== undefined) w.s = gen;
+    const x = { row, e, g: gen };
+    rows.set(p, x);
+    made.push(x);
+  }
+  // (The rows kept, in the order before; those gone let go; the new ones sorted and merged in, each with its record.)
+  const kept = [];
+  for (let i = 0; i < C.out.length; i++) { const w = C.recs[i]; if (w.g === gen && w.s !== gen && w.row === C.out[i]) kept.push(w); else if (w.g !== gen && w.s !== gen && rows.get(C.out[i].path) === w) rows.delete(C.out[i].path); }
+  made.sort((a, b) => filesOrder(a.row, b.row));
+  const all = new Array(kept.length + made.length);
+  let i = 0, j = 0, k = 0;
+  while (i < kept.length && j < made.length) all[k++] = filesOrder(kept[i].row, made[j].row) <= 0 ? kept[i++] : made[j++];
+  while (i < kept.length) all[k++] = kept[i++];
+  while (j < made.length) all[k++] = made[j++];
+  const sorted = new Array(all.length);
+  for (let q = 0; q < all.length; q++) sorted[q] = all[q].row;
+  Object.assign(C, { L, pic, group, out: sorted, pk, ln: log.n, gen, recs: all, hm });
+  return sorted;
+}
+// ((SPEED-2b, for SPEED-2a's stages) A space's first rows (no layout before: every row made, 37-61 ms in Herdr's engine
+// with 3,500 files) over several turns: each filesWarm call makes the rows of the next MAX members of layout L (T2's index's,
+// with the visible set's log of PIC), in the order filesRows puts them; filesRows then, from the log, keeps them and makes
+// what's left. True when every member has its row. (Not an index's layout, or no log: nothing to warm, filesRows makes all.)
+export function filesWarm(L, pic, C, o = {}) {
+  const log = o.log ?? null, group = o.group === false ? false : true, max = o.max ?? 600;
+  if (L?.mode !== "tree" || !L.ix || !Array.isArray(L.rows) || !log || log.dup || !(C instanceof FilesCache) || C.L === L) return true;
+  const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
+  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0 });
+  if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }
+  const T = log.recs, rows = C.rows, made = [], alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string")), byId = new Map((pic.procs ?? []).map(x => [x.id, x]));
+  let ri = C.wr, mi = C.wm;
+  for (; ri < L.rows.length && made.length < max; ri++, mi = 0) {
+    const r = L.rows[ri], ms = r?.members ?? [];
+    for (; mi < ms.length && made.length < max; mi++) {
+      const p = ms[mi], t = T.get(p);
+      if (t === undefined || rows.has(p)) continue;
+      const e = t.e;
+      if (noRow(e, p, alerts)) continue;
+      const { sens, alert, color, kc } = looksOf(e, p, alerts, byId), view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
+      const x = { row: { path: p, view, key: r.key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color }, e, g: 0 };
+      rows.set(p, x);
+      made.push(x);
+    }
+    if (mi < ms.length) break;
+  }
+  C.wr = ri; C.wm = mi;
+  // (Merged into the rows made so far, in filesRows' order.)
+  made.sort((a, b) => filesOrder(a.row, b.row));
+  const was = C.recs, all = new Array(was.length + made.length);
+  let i = 0, j = 0, k = 0;
+  while (i < was.length && j < made.length) all[k++] = filesOrder(was[i].row, made[j].row) <= 0 ? was[i++] : made[j++];
+  while (i < was.length) all[k++] = was[i++];
+  while (j < made.length) all[k++] = made[j++];
+  C.recs = all; C.out = all.map(x => x.row);
+  return ri >= L.rows.length;
 }
 // The list's part's height in a panel H tall (a row at the least); its window {h, top, from, to} at scroll TOP (as the
 // comet list's, draw.js listWindow): the rows built [from, to), FILES_SPARE beyond the view on each side.

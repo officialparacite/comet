@@ -98,15 +98,22 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   for (const k of ["read", "write", "new", "gone", "alert"]) {
     const col = n[k] > 0 ? C.KIND_COLOR[k] : null, b = opv(chip(k), "border_color");
     if (col) assert(b.startsWith(col), `${k}: its colour (${b})`); else assert(!Object.values(C.KIND_COLOR).some(c => b.startsWith(c)), `${k} at 0: gray (${b})`);
-    assert(text(chip(k)).includes(String(n[k])), `${k}: its count`);
+    // ((SPEED-2b) The chips count live files (checklist 108): thousands, written as the chip writes them (look.js num).)
+    assert(text(chip(k)).includes(LK.num(n[k])), `${k}: its count`);
     assert(flash(k) && opv(flash(k), "opacity") === 0, `${k}: its flash layer at rest`);
   }
-  // A picture with one more read: the read chip flashes; the others don't.
+  // A picture with more reads: the read chip flashes; the others don't. ((SPEED-2b) The chips count live files now
+  // (checklist 108): what ran out of its row life since leaves them (25 of this picture's in the frames between), so the
+  // picture brings 200 new reads, each counted: the count is the rule's for the picture as taken, the new reads' 200 over
+  // the same moment without them, and higher than before.)
   const p2 = lastPic(); p2.seq = m.pic.seq + 1; p2.at = m.now();
-  p2.files.push({ path: "c2-added.txt", did: "read", last: p2.at, score: 1, who: [[p2.procs.find(p => p.running)?.id ?? p2.procs[0].id, "read", 1, p2.at]] });
+  const by = p2.procs.find(p => p.running)?.id ?? p2.procs[0].id;
+  for (let i = 0; i < 200; i++) p2.files.push({ path: `c2-added-${i}.txt`, did: "read", last: p2.at, score: 1, who: [[by, "read", 1, p2.at]] });
   w.core.push(p2);
   for (let i = 0; i < 40 && m.pic?.seq !== p2.seq; i++) await w.frame(2);
-  assert(m.pic.seq === p2.seq && m.chipsWas.read === n.read + 1, `one more read counted (${m.chipsWas.read})`);
+  const { liveKindCounts: live } = await import(modFile("tabs")), life = m.L.rowlife * 1000;
+  const withThem = live(m.pic, m.L.now, life).read, without = live({ ...m.pic, files: m.pic.files.filter(e => !e.path.startsWith("c2-added-")) }, m.L.now, life).read;
+  assert(m.pic.seq === p2.seq && m.chipsWas.read === withThem && withThem === without + 200 && withThem > n.read, `the new reads counted (${n.read} -> ${m.chipsWas.read}; ${without} without them)`);
   assert(m.chipFlash.read === "lit" && opv(flash("read"), "opacity") === 1, `the read chip lit at once by the rise (${opv(flash("read"), "opacity")})`);
   await w.frame(40);
   const tr = op => op?.[2] ?? null, fo = w.byId("flash:top-kind:read").ops.find(o => o[0] === "transition");
@@ -251,7 +258,9 @@ async function settingsWin(w, overlay = "ov1") {
 // ---- takes it out; every tab's space is polled while onPicture (H2's history) takes them, each picture once ---------
 {
   const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
-  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [1800, 1100], opened: [RIFT, "sp2"] });
+  // ((SPEED-2b) 2,100 px: the chips count live files (four digits since checklist 108), and at 1,800 px the top bar's
+  // room (vr5 item 5: crowded) then puts the second space's tab into the tabs' "+N more"; the check is the tab's own.)
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [2100, 1100], opened: [RIFT, "sp2"] });
   await w.frame(5);
   const m = w.monitor(), base = lastPic();
   const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true },

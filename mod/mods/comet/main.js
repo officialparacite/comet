@@ -25,7 +25,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, rowKindCounts } from "./tabs.js";
+import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
 import { macRows, macEnded, topRows } from "./mac.js";
@@ -80,6 +80,8 @@ import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
+// ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
+import { logOf } from "./treevis.js";
 import { halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
@@ -984,7 +986,9 @@ export class Monitor {
     const B0 = this.L?.held ? this.treeReal ?? null : this.L, before = this.layHalf ?? (this.layCopy ? beforeOf(B0) : B0);
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
-    const real = treeLayout(pic, { before, ...this.treeOpts(now, T, vis) });
+    // ((SPEED-2b) log: the visible set's change log of this picture, the index's entries follow it. (M7) Not in treeOpts:
+    // treeHalf's half picture has no log of its own, so its index takes every entry, and the whole after it too.)
+    const real = treeLayout(pic, { before, ...this.treeOpts(now, T, vis), log: logOf(pic) });
     this.treeReal = real;
     return this.treeHeldOf(real);
   }
@@ -1185,8 +1189,10 @@ export class Monitor {
     // ((PT) What's pointed at, linked on the new layout.)
     if (what.map) this.pointTake(cx);
     if (what.top) { this.top.set_props({ key: this.pk }); this.kinds?.set_props({ key: this.pk }); }
-    // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again.)
-    else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) this.top.set_props({ key: this.pk });
+    // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again. ((M7) The
+    // kinds menu with it, as with the bar's own redraw: it hangs under the chips, whose widths follow their counts; since
+    // SPEED-2b the chips count live files, so most busy pictures change them.)
+    else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.top.set_props({ key: this.pk }); this.kinds?.set_props({ key: this.pk }); }
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
@@ -1486,9 +1492,10 @@ export class Monitor {
   }
   // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
   counts() {
-    // ((M2) On the tree map its rows (tabs.js rowKindCounts), laid out again with each layout; boxes as FTop built it.)
+    // ((SPEED-2b, checklist 108) On the tree map the live files by kind (tabs.js LiveCounts: as of the layout's clock and
+    // Row life, kept from picture to picture by the visible set's log); boxes as FTop built it.)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? rowKindCounts(L, p) : kindCounts(p, V) };
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V) };
     return this.countsFor.n;
   }
   // ---------------------------------------------------------------- (C2, round 2) the kind chips coloured
@@ -3026,7 +3033,11 @@ export class Monitor {
     const id = pic?.space?.id ?? this.space?.id;
     if (id == null || !this.treeOn()) return;
     const L = this.L, alive = L?.mode === "tree" && L.rowOf instanceof Map ? p => L.rowOf.has(p) && !L.row?.get?.(L.rowOf.get(p))?.gray : null;
-    this.histView().take(id, pic, now, this.histOpts(pic, alive));
+    // ((SPEED-2b) History looks again only at what changed: the tree's answer is the same while the layout is (its key),
+    // and none past the row life when the layout is the tree's own index of this very picture at this clock with the
+    // same row life (aliveLife: its rowOf holds the live paths alone).)
+    const raw = this.rawOf?.get(this.pic) === undefined, life = alive !== null && L.ix && L === this.treeReal && L.now === now && L.rowlife === this.histLife() && raw;
+    this.histView().take(id, pic, now, { ...this.histOpts(pic, alive), aliveKey: alive ? L : null, aliveLife: Boolean(life), log: logOf(pic) });
   }
   /** (C2's interface) Every picture of each of the view's tabs' spaces, as they come in the background: its history kept
    * up to date (only the shown one draws). */
@@ -3943,7 +3954,7 @@ export class Monitor {
     const on = this.histOn(), here = this.space?.id ?? null;
     // ((H2) With History on, a file whose tree row is gray (its life ran out) is below the line, not above it.)
     // ((R2F-d) Its rows kept from layout to layout (files.js FilesCache, this copy's): a refresh of the same one costs nothing.)
-    const all = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache() }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
+    const all = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     const box = filesBoxH(this.filesAt().h), half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));

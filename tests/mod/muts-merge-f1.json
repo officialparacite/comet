@@ -19,7 +19,7 @@
  ["MF18 a dragged Inspector's right edge not written", "main.js", "if (this.treeOn()) g.rx = Math.round(", "if (false) g.rx = Math.round("],
  ["MF19 a kept right edge not read", "main.js", "if (this.treeOn() && fin(k.rx, NaN) === k.rx) { const hv", "if (false) { const hv"],
  ["MF20 Fit not holding it by that edge", "main.js", "    else if (this.treeOn() && fin(k?.rx, NaN) === k?.rx) g.rx = k.rx;\n", ""],
- ["MF29 no layout before given (the tree laid out afresh at every picture)", "main.js", "const real = treeLayout(pic, { before, ...this.treeOpts(now, T, vis) });", "const real = treeLayout(pic, { before: null, ...this.treeOpts(now, T, vis) });"],
+ ["MF29 no layout before given (the tree laid out afresh at every picture)", "main.js", "const real = treeLayout(pic, { before, ...this.treeOpts(now, T, vis), log: logOf(pic) });", "const real = treeLayout(pic, { before: null, ...this.treeOpts(now, T, vis), log: logOf(pic) });"],
  ["MF30 a row's top spring with Herdr's default epsilon", "treedraw.js", "ROW_SPRING = Object.freeze({ response: 360, damping: 1, epsilon: PX_EPSILON });", "ROW_SPRING = Object.freeze({ response: 360, damping: 1 });"],
  ["MF31 a circle's springs with the default", "draw.js", "CIRCLE_SPRING = Object.freeze({ response: 200, damping: 1, epsilon: PX_EPSILON });", "CIRCLE_SPRING = Object.freeze({ response: 200, damping: 1 });"],
  ["MF32 the meters' springs with the default", "draw.js", "METER_SPRING = Object.freeze({ response: 2000, damping: 1, epsilon: PX_EPSILON });", "METER_SPRING = Object.freeze({ response: 2000, damping: 1 });"],
