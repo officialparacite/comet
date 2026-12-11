@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { world, picture, text, opv, has, S, RIFT, riftSpace, showRow, MOD, REPO } from "./harness.mjs";
+import { world, picture, text, opv, has, S, RIFT, riftSpace, showRow, MOD, REPO, paintOf } from "./harness.mjs";
 import { big, deep } from "./pictures.mjs";
 
 const ONLY = process.env.B2_ONLY ? Number(process.env.B2_ONLY) : null;
@@ -4517,4 +4517,136 @@ if (on()) {
     noErrors(w);
   }
   pass(`(verify #140, on the tree) every setting shown at once: with the picture held back, ${checked} changes (cable width, glow, moving dots, rows' and panels' see-through, Tint, the layout's text size and a preset from the settings window; the same and a preset from the Look menu) each drawn under the top bar within one frame, nothing changing by itself with no time passing, comet-core never asked for its settings again`);
+}
+
+// ---- 54. (verify #134, on the tree: the boxes' Inspector lines, tails, arcs, bands and ties are gone; the tree's paths
+// ---- are F2's cables, joins, traces, sparks and the beam) paths' brightness in their paint: every window.paint_path the
+// ---- monitor draws carries its brightness in its Background (Herdr never paints an opacity set on a paint_path
+// ---- element), none on the element, at rest, with a process row lit, with Glow and thick cables, while a ripple runs, with
+// ---- moving dots and in a pane; some dimmed in their paint. (moved from verify #134, L11485-11641) ----
+if (on()) {
+  const own = n => n.ops.some(o => o[0] === "opacity" || (["transition", "spring", "loop"].includes(o[0]) && o[1] === "opacity"));
+  const dims = new Set();
+  let seen = 0;
+  const allPaths = (w, what, least = 3) => {
+    const t = w.tree(), ps = t.all.filter(n => n.kind === "path");
+    assert(ps.length >= least, `${what}: paths drawn (${ps.length})`);
+    assert.deepEqual(ps.filter(own).map(n => S.idOf(n) ?? "path"), [], `${what}: no path with an opacity of its own (Herdr never paints it)`);
+    assert(ps.every(n => paintOf(n)?.__bg && Number.isFinite(paintOf(n).o) && paintOf(n).o >= 0 && paintOf(n).o <= 1), `${what}: each painted with a Background, its brightness 0 to 1`);
+    for (const n of ps) if (paintOf(n).o < 1) dims.add(`${what} ${paintOf(n).o}`);
+    seen += ps.length;
+    assert.deepEqual(S.refused(), [], `${what}: nothing refused`);
+    return ps;
+  };
+  {
+    const w = await tw({ pics: [FAM], claim: false }), m = w.monitor();
+    await w.frame(); await w.frame(16);
+    allPaths(w, "at rest");
+    // A process row under the pointer lights its family: the others' cables dimmed in their paint.
+    const cargo = FAM.procs.find(p => p.name === "cargo");
+    await w.hover(`insp-proc:${cargo.id}`);
+    await w.frame(16);
+    const lit = allPaths(w, "a process row lit");
+    assert(lit.some(n => paintOf(n).o < 1), "(some paths dimmed in their paint)");
+    await w.hover(`insp-proc:${cargo.id}`, false);
+    // A new picture's ripple: its traces and sparks too.
+    const p = JSON.parse(JSON.stringify(FAM));
+    p.seq += 7; p.at += 1500;
+    for (const pr of p.procs) for (const f of pr.files ?? []) f[2] = p.at;
+    w.core.push(p);
+    await w.frame(); await w.frame(16); await w.frame(120);
+    allPaths(w, "a ripple running");
+    noErrors(w);
+  }
+  {
+    const w = await tw({ pics: [FAM], claim: false, shared: { "comet.try": { glow: true, width: "thick" } } });
+    await w.frame(); await w.frame(16);
+    allPaths(w, "Glow and thick cables");
+    w.core.settings.grid_motion = true;
+    S.setShared("comet.settings.at", Date.now() + 1);
+    await w.frame(); await w.frame(16);
+    allPaths(w, "moving dots");
+    noErrors(w);
+  }
+  {
+    const p = await tw({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, size: [700, 600], claim: false, shared: B1TOK() });
+    await p.frame(); await p.frame(16);
+    allPaths(p, "in a pane", 1);
+    noErrors(p);
+  }
+  pass(`(verify #134, on the tree) paths' brightness in their paint: ${seen} paths drawn at rest, with a process row lit, while a ripple runs, with Glow and thick cables, with moving dots and in a pane, each painted with a Background carrying its brightness 0 to 1, none with an opacity of its own (Herdr never paints one; the stub refuses it); ${dims.size} dimmed brightnesses among them`);
+}
+
+// ---- 55. (verify #30's still grid, #129's colour and #131's levels, on the tree: section 45 has the stars' layers, loops
+// ---- and pairs) the dot grid behind the tree: one path of dashed 2.2 px dots in #1d3026 at full, 26 px apart, its rows
+// ---- over the whole of its box, under the rows, with the darker edges (four gradients, dark to clear, one an edge);
+// ---- with moving dots the still grid as it is and over it the stars, far brighter than the still dots, each layer's
+// ---- level moved on its div alone; the levels Herdr draws from those loops never pop, every layer goes out and lights,
+// ---- and the field never blinks as a whole. (Not moved: #30's pan and zoom of the free map; #131's presets and Slide
+// ---- the view, the free map's glide.) (moved from verify #30 L2234-2284, #129 L10997-11088, #131 L11182-11291) ----
+if (on()) {
+  const w = await tw({ pics: [FAM], claim: true }), m = w.monitor();
+  await w.frame(); await w.frame(16);
+  const grids = () => w.tree().all.filter(n => n.kind === "path" && opv(n, "path")?.dash && !w.ancestors(n, w.tree()).some(a => /^map-star-/.test(S.idOf(a) ?? "")));
+  const sigOfGrid = g => JSON.stringify([opv(g, "path"), paintOf(g), opv(g, "left") ?? 0, opv(g, "top") ?? 0, opv(g, "w"), opv(g, "h")]);
+  const [g, ...more] = grids();
+  assert(g && !more.length, `one grid path (${grids().length})`);
+  const path = opv(g, "path"), P = 26;
+  assert(path.kind === "stroke" && near(path.w, 2.2, 1e-9) && path.dash.length === 2 && near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], P, 1e-6), `2.2 px dots ${P} px apart (${JSON.stringify(path.dash)})`);
+  assert(paintOf(g).color === "#1d3026" && paintOf(g).o === 1, `#1d3026 at full (${JSON.stringify(paintOf(g))})`);
+  const gw = opv(g, "w"), gh = opv(g, "h"), moves = path.calls.filter(k => k[0] === "move_to"), lines = path.calls.filter(k => k[0] === "line_to"), ys = moves.map(k => k[2]);
+  assert(ys.every((y, i) => !i || near(y - ys[i - 1], P, 1e-6)) && ys[0] >= -1e-9 && ys[0] < P && ys.at(-1) >= gh - P, `rows ${P} px apart over its whole height (${ys.length} rows in ${gh} px)`);
+  assert(moves.every(k => k[1] <= 0) && lines.every(k => k[1] >= gw), "each row over its whole width");
+  const scroll = w.byId("map-scroll"), T = m.geo.tree;
+  assert(w.ancestors(g, w.tree()).includes(scroll) && gw >= T.w - 1e-6, `behind the tree's list, as wide as its viewport (${gw} for ${T.w})`);
+  const kids = scroll.kidsResolved.map(k => S.idOf(k) ?? k.kind);
+  assert.deepEqual(kids.slice(0, 6), ["path", "path", "path", "path", "list-grid", "list-view"], `the darker edges first, the grid over them, then the rows (${kids.slice(0, 6)})`);
+  const strips = scroll.kidsResolved.filter(n => n.kind === "path" && opv(n, "path")?.kind === "fill" && paintOf(n)?.kind === "linear");
+  assert.equal(strips.length, 4, "the darker edges: four strips");
+  for (const s of strips) { const bg = paintOf(s); assert(bg.from.color === "#00000038" && bg.to.color === "#00000000", "dark to clear"); }
+  assert.deepEqual(strips.map(s => paintOf(s).angle).sort((a, b) => a - b), [0, 90, 180, 270], "one for each edge");
+  const still0 = sigOfGrid(g);
+  // Moving dots on: the still grid as it is, the stars over it, far brighter.
+  w.core.settings.grid_motion = true;
+  S.setShared("comet.settings.at", Date.now() + 1);
+  await w.frame(); await w.frame(16);
+  const layers = w.tree().all.filter(n => /^map-star-\d$/.test(S.idOf(n) ?? ""));
+  assert.equal(layers.length, 4, "(four layers of stars)");
+  assert(grids().length === 1 && sigOfGrid(grids()[0]) === still0, "the still grid as it is (one path, #1d3026, the same dots)");
+  const lum = c => { const v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const loops = [];
+  for (const n of layers) {
+    const star = n.kidsResolved.filter(k => k.kind === "path");
+    assert.equal(star.length, 1, `${S.idOf(n)}: one path`);
+    const color = paintOf(star[0])?.color;
+    assert(typeof color === "string" && (lum(color) + 0.05) / (lum("#1d3026") + 0.05) >= 6, `${S.idOf(n)}: a star far brighter than the still dots (${color})`);
+    assert(!star[0].ops.some(o => ["loop", "opacity", "transition", "spring"].includes(o[0])), `${S.idOf(n)}: the motion on the div, not on its path`);
+    assert(!n.ops.some(o => ["transition", "spring", "opacity"].includes(o[0])), `${S.idOf(n)}: nothing else moving or setting its level`);
+    const lp = n.ops.filter(o => o[0] === "loop");
+    assert(lp.length === 1 && lp[0][1] === "opacity", `${S.idOf(n)}: one loop of its opacity`);
+    loops.push(lp[0][2]);
+  }
+  const t = w.tree(), at = n => t.all.indexOf(n);
+  assert(layers.every(n => at(n) > at(grids()[0])) && layers.every(n => at(n) < at(w.byId("row:src", t))), "the stars over the still grid, under the rows");
+  // The levels Herdr draws (apply_loops: a triangle of the clock, eased each way), a frame every 33 ms over two minutes
+  // from three starts of its clock.
+  const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const level = (q, now) => { const ph = (now % q.period) / q.period, x = ph < 0.5 ? ph * 2 : 2 - ph * 2; return Math.min(1, Math.max(0, q.from + (q.to - q.from) * ease(x))); };
+  for (const start of [0, 777, 123456]) {
+    let prev = null, worst = 0, minTotal = Infinity, maxTotal = 0, minTop = Infinity;
+    const lows = loops.map(() => 0), highs = loops.map(() => 0);
+    for (let k = start; k < start + 120000; k += 33) {
+      const L = loops.map(q => level(q, k));
+      if (prev) worst = Math.max(worst, ...L.map((v, i) => Math.abs(v - prev[i])));
+      L.forEach((v, i) => { if (v < 0.02) lows[i]++; if (v > 0.98) highs[i]++; });
+      const tot = L.reduce((a, b) => a + b, 0);
+      minTotal = Math.min(minTotal, tot); maxTotal = Math.max(maxTotal, tot); minTop = Math.min(minTop, Math.max(...L));
+      prev = L;
+    }
+    assert(worst <= 0.1, `from ${start}: no star pops (the largest change in a frame ${worst.toFixed(3)})`);
+    assert(lows.every(n => n > 0) && highs.every(n => n > 0), `from ${start}: every layer goes out and lights (${lows}; ${highs})`);
+    assert(maxTotal - minTotal <= 0.05 && minTop >= 0.5, `from ${start}: the field never blinks as a whole (${minTotal.toFixed(2)} to ${maxTotal.toFixed(2)}, the brightest at least ${minTop.toFixed(2)})`);
+  }
+  noErrors(w);
+  pass("(verify #30's still grid, #129's colour and #131's levels, on the tree) the dot grid behind the tree's list: one path of 2.2 px dots in #1d3026 at full, 26 px apart, over the whole of its box, under the rows, with the darker edges (four, dark to clear, one an edge); with moving dots the still grid as it is, the stars over it and under the rows far brighter, each layer's level moved on its div alone; the levels Herdr draws never pop, every layer goes out and lights, the field never blinks as a whole");
 }
