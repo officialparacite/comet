@@ -38,6 +38,13 @@ export const textStep = (t, d) => textOf(textOf(t) + d * TEXT_STEP);
 export const textLabel = t => `${Math.round(textOf(t) * 100)}%`;
 
 const box = (x, y, w, h) => ({ x, y, w: Math.max(0, w), h: Math.max(0, h) });
+/** A count as a 44 px strip shows it (the lead's settling, Dec 11): whole up to 999, then compact (1.5k, 12k, 1.2M). */
+export function compact(n) {
+  const v = Math.max(0, Math.floor(Number(n) || 0));
+  if (v < 1000) return String(v);
+  const [d, u] = v < 1e6 ? [1e3, "k"] : [1e6, "M"], x = v / d;
+  return `${x < 10 ? Math.floor(x * 10) / 10 : Math.floor(x)}${u}`;
+}
 
 /** monitor.geo: where everything is in the map area (W x H px; comet's whole width WIN for the tier, the map area's
  * own when absent), at text size TEXT, with each strip's Inspector OPEN ({procs, files}: slid out) or not. Each side:

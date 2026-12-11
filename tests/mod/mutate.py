@@ -44,7 +44,8 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.
                "muts-fw.json": "fw.mjs",
                "muts-fp.json": "fp.mjs",
                "muts-fp2.json": "fp2.mjs",
-               "muts-merge-final.json": "merge-final.mjs"}
+               "muts-merge-final.json": "merge-final.mjs",
+               "muts-l2.json": "l2.mjs"}
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

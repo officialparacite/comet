@@ -108,7 +108,9 @@ const near = (a, b, what, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${wh
   assert.equal(SC.textStep(1.6, 1), 1.6);
   assert.equal(SC.textStep(0.8, -1), 0.8);
   assert.equal(SC.textLabel(1.2), "120%");
-  pass("a strip's Inspector slides out over the tree from the strip's inner edge at its column's width; the text size 80% to 160% in 10% steps grows rows, names and indents");
+  // (A 44 px strip's counts read compact (the lead's settling, Dec 11): whole to 999, then 1.5k, 12k, 1.2M.)
+  assert.deepEqual([0, 7, 999, 1000, 1500, 1999, 9999, 12345, 999999, 1234567, -3, "x"].map(SC.compact), ["0", "7", "999", "1k", "1.5k", "1.9k", "9.9k", "12k", "999k", "1.2M", "0", "0"], "compact counts");
+  pass("a strip's Inspector slides out over the tree from the strip's inner edge at its column's width; the text size 80% to 160% in 10% steps grows rows, names and indents; a strip's counts compact (1.5k)");
 }
 
 // ---- 3. names cut in the middle (start and end with the extension), chain rows keeping their end
@@ -247,6 +249,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.equal(G.tier, "medium", "1,440 px: medium");
   const strip = w.byId("list-strip:files");
   assert.ok(strip, "the files strip drawn");
+  assert.ok(m.F?.rows?.length > 0 && text(strip).includes(SC.compact(m.F.rows.length)), `its count compact (${text(strip)})`);
   near(opv(strip, "left"), G.files.strip.x, "at its place");
   near(opv(w.byId("comet-files"), "w"), 0, "folded: its Inspector has no width");
   assert.ok((op(w.byId("comet-files"), "spring") ?? [])[1] === "left" || w.byId("comet-files").ops.some(o => o[0] === "spring" && o[1] === "width"), "its place on springs");
@@ -274,7 +277,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.ok(w.byId("list-strip:procs") && w.byId("list-strip:files"), "two strips");
   const live = (m.pic.procs ?? []).filter(p => p.running && !p.outside).length;
   assert.equal(w.ids(x => x.startsWith("strip-dot:")).length, Math.min(live, Math.floor((G.procs.strip.h - 72) / 24)), "one dot per live process");
-  assert.ok(text(w.byId("list-strip:procs")).includes(String(live)), "and their count");
+  assert.ok(text(w.byId("list-strip:procs")).includes(SC.compact(live)), "and their count");
   pass("the monitor in tree mode: wide draws both Inspectors at their columns (no strips), medium folds the files Inspector into its strip (hover slides it out on springs, leaving slides it back, a click keeps it out until a second click), narrow has two strips with a dot per live process; the list replaces the free map (no zoom control, no pinch), `/` at the tree's top");
 }
 
@@ -303,6 +306,13 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   const pin = m.list.pinned();
   near(m.rowBox(pin).y, G.tree.y + (G.rowH - G.boxH) / 2, "the root stays pinned at the top");
   assert.ok(w.byId("list-root"), "drawn over the list, with a shade under it as rows scroll beneath");
+  // ((L2b) `/` takes the pointing part's level and its life as every row (pt.mjs, lf.mjs): drawn in the meters' view,
+  // which is drawn again with the rows and at every scroll, its meters riding the rows' spring.)
+  const over = w.byId("list-over-rows"), rootRow = w.byId(`row:${pin}`), mlayer = w.byId("list-meters");
+  assert.ok(over && rootRow && w.ancestors(rootRow).includes(over) && w.ancestors(rootRow).includes(w.byId("list-root")) && w.byId(`life:${pin}`), "`/` in the meters' view with its life div");
+  assert.ok(op(rootRow, "transition")?.[1] === "opacity" && opv(rootRow, "opacity") === 1, "its pointing level on its own div, its fade ready");
+  near(opv(mlayer, "top"), -130, "the meters' layer at the scroll");
+  assert.ok(mlayer.ops.some(o => o[0] === "spring" && o[1] === "top" && o[2]?.epsilon === 0.5), "on the rows' spring");
   assert.ok(m.list.scroll.waits && w.byId("list-down"), "the owner scrolled: follow waits, the ↓ shows at the bottom edge");
   // followTo waits while the owner scrolled; the ↓ brings it back
   const keys = m.L.rows.map(r => r.key), far = keys[keys.length - 1];

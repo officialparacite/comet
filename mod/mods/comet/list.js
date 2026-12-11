@@ -13,7 +13,7 @@
 // Nothing draws when still: the only motion is Herdr's own springs (scroll, slide) and the flow's frames.
 import { div, svg } from "gpui-kit";
 import { shared, setShared, settings as hostSettings } from "herdr";
-import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W } from "./screen.js";
+import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact } from "./screen.js";
 import { gridEl, edgesEl, DRAG_PX } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
@@ -391,7 +391,7 @@ export class List {
     if (which === "procs") {
       const live = this.liveProcs();
       kids.push(div().absolute().left(cxm - 4).top(14).size(8).rounded(4).bg(MUTED));
-      kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(String(live.length)));
+      kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(live.length)));
       kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
       live.slice(0, Math.max(0, Math.floor((b.h - DOT_TOP) / DOT_STEP))).forEach((p, i) => {
         const c = procColor(p), y = DOT_TOP + i * DOT_STEP;
@@ -401,7 +401,7 @@ export class List {
     } else {
       const n = this.m.F?.rows?.length ?? 0;
       kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7).top(8).size(14).text_color(MUTED));
-      kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(n.toLocaleString("en-US")));
+      kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(n)));
       kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
       const chips = typeof this.m.kindChipsEl === "function" ? this.m.kindChipsEl({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
       if (chips) kids.push(div().absolute().left(4).top(62).w(b.w - 8).child(chips));
@@ -424,7 +424,7 @@ export class List {
       const n = Number(c[k === "gone" ? "gone" : k] ?? 0) || 0, col = n ? KIND_COLOR[k] : DIM;
       return div().id(`strip-kind:${k}`).w(b.w - 8).h(34).rounded(8).bg(RAISED).border(1).border_color(n ? alpha(col, 0.6) : FRAME_STROKE)
         .flex().flex_col().items_center().justify_center().child(svg(ic).size(12).text_color(col))
-        .child(div().text_size(10).text_color(col).child(n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)));
+        .child(div().text_size(10).text_color(col).child(compact(n)));
     }));
   }
 
