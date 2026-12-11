@@ -289,25 +289,37 @@ if (obsolete("lf.mjs: Dead boxes gray, a dead row turning gray in its place (rou
     assert(op(el, "spring")?.[1] === "top", `${f.path}: its place on a top spring`);
   }
   assert(w.byId("files-items"), "the rows in the list's items (the scroll moves them at once)");
-  // ((R2F-c) Obsolete in round 2: each file's row lives its row life from its last touch and the list is newest first, so
-  // the rows below a row that goes went before it (a busy fold's files aside, never among the rows drawn here); boxes
-  // mode's ticks, fed per touch, let an older file outlive a newer one. H2's history move covers a row leaving (h2.mjs).)
-  if (obsolete("lf.mjs: a files row going with the rows below it gliding up (round 2's row life ends the list's rows oldest first)")) {
-  // (The first file to go that has a row below it in the list living on after it.)
-  const ends = m.lifeU.ends, below = f => { const i = m.F.rows.findIndex(x => x.path === f.path); return m.F.rows.slice(i + 1).filter(x => w.byId(`files-row:${x.path}`) && ends.get(x.key) > ends.get(f.key) + 50).map(x => x.path); };
-  const f0 = [...rows].filter(f => !m.L.row.get(f.key)?.group && Number.isFinite(ends.get(f.key)) && below(f).length).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
-  assert(f0, "a file to go with a row below it that lives on");
-  const end = ends.get(f0.key), after = below(f0);
-  await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(70);
-  const fl = kidsOf(w.byId(`files-row:${f0.path}`)).find(x => S.idOf(x) === `life:${f0.path}`);
-  assert.deepEqual(loopsIn(fl).map(l => l.period), LF.loopsOf(f0.key).slice(0, 1), "its files row flickers in step with its tree row");
-  const tops = new Map(after.map(p => [p, opv(w.byId(`files-row:${p}`), "top")]));
-  await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
-  assert(!m.F.rows.some(x => x.path === f0.path), `${f0.path} left the list with its tree row (go)`);
-  const up = after.filter(p => w.byId(`files-row:${p}`) && opv(w.byId(`files-row:${p}`), "top") < tops.get(p));
-  assert(up.length > 0 && up.every(p => op(w.byId(`files-row:${p}`), "spring")?.[1] === "top"), `the rows below moved up on their springs, no jump (${up.length})`);
-  }
   noErrors(w);
+  // ((R2F-c) Leaving with go, round 2's rows: every row lives its row life from its last touch and the list is alerts
+  // first, then newest first, so the row that goes is the oldest, at the bottom, and the rows that glide up are those
+  // below an alert that goes (no undying rows: its row life too). So: rg read a sensitive key 3 s ago (an alert, first in
+  // the list), cargo wrote eight files after it; the oldest of them flickers in step with its tree row and goes; the
+  // alert's row goes, and the rows below it glide up on their springs.)
+  {
+    const p0 = lastPic(), cargo = { ...p0.procs.find(pr => pr.id.endsWith("/cargo")), running: true, ended: null }, at = p0.at;
+    const rg = { ...cargo, id: `${cargo.id}/rg`, pid: 4242, name: "rg", parent: cargo.id, argv: ["rg", "key"] };
+    const made = Array.from({ length: 8 }, (_, i) => ({ path: `src/m${i}.rs`, did: "write", last: at - 2500 + i * 300, score: 1, who: [[cargo.id, "write", 1, at - 2500 + i * 300]] }));
+    const key = { path: "~/.ssh/id_test", did: "read", last: at - 3000, score: 1, sensitive: true, who: [[rg.id, "read", 1, at - 3000]] };
+    const pb = { ...p0, files: made, outside: [key], alerts: [{ path: key.path, proc: rg.id, at: at - 3000 }], unseen: 1,
+      procs: [{ ...cargo, trail: [["src/m7.rs", at - 400]], places: [] }, { ...rg, trail: [[key.path, at - 3000]], places: [] }] };
+    const w2 = await world({ pics: [pb], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST } });
+    await w2.frame();
+    const m2 = w2.monitor(), ends = m2.lifeU.ends, F2 = m2.F.rows;
+    assert(F2[0]?.path === key.path && F2.length === 9 && F2.every(x => w2.byId(`files-row:${x.path}`)), `the alert first, then the eight newest first (${F2.map(x => x.path)})`);
+    const f0 = F2[F2.length - 1], end = ends.get(f0.key);
+    assert(f0.path === "src/m0.rs" && Number.isFinite(end), "the oldest at the bottom, its end its row life's");
+    await w2.frame(Math.round(end - F - m2.now()) + 40); await w2.frame(70);
+    const fl = kidsOf(w2.byId(`files-row:${f0.path}`)).find(x => S.idOf(x) === `life:${f0.path}`);
+    assert.deepEqual(loopsIn(fl).map(l => l.period), LF.loopsOf(f0.key).slice(0, 1), "its files row flickers in step with its tree row");
+    const after = ["src/m7.rs", "src/m6.rs", "src/m5.rs", "src/m4.rs", "src/m3.rs"], tops = new Map(after.map(q => [q, opv(w2.byId(`files-row:${q}`), "top")]));
+    assert(m2.F.rows[0]?.path === key.path && after.every(q => Number.isFinite(tops.get(q))), "(the alert still first)");
+    await w2.frame(Math.round(end - m2.now()) + 30); await w2.frame(30);
+    assert(!m2.F.rows.some(x => x.path === f0.path), `${f0.path} left the list with its tree row (go)`);
+    assert(!m2.F.rows.some(x => x.path === key.path), "the alert's row went too (its row life: no undying rows)");
+    const up = after.filter(q => w2.byId(`files-row:${q}`) && opv(w2.byId(`files-row:${q}`), "top") < tops.get(q));
+    assert(up.length === after.length && up.every(q => op(w2.byId(`files-row:${q}`), "spring")?.[1] === "top"), `the rows below it moved up on their springs, no jump (${up.length})`);
+    noErrors(w2);
+  }
   // ((R2F-c) Round 2's untouched files: a folder opened by hand lists its entries from comet-core's ls (T2's listed rows,
   // replacing Dead boxes gray's whole space): an untouched file there is a row in the tree, none in the files Inspector.)
   const gp = lastPic();
@@ -323,7 +335,7 @@ if (obsolete("lf.mjs: Dead boxes gray, a dead row turning gray in its place (rou
   assert(gm.L.row.get("src/never-touched.rs")?.listed, "the untouched file listed in the tree (src opened by hand: its ls)");
   assert(gm.F.rows.length > 0 && !gm.F.rows.some(f => f.path === "src/never-touched.rs") && gm.F.rows.every(f => { const e = byPath.get(f.path); return e && (e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length)); }), "gray: only touched files listed");
   noErrors(g);
-  pass(`the files Inspector follows: ${rows.length} rows with life divs at their tree rows' brightness, on top springs; an untouched file listed in the tree is no files row, only touched files are`);
+  pass(`the files Inspector follows: ${rows.length} rows with life divs at their tree rows' brightness, on top springs; a file whose tree row went leaving, flickering in step first; an alert's row going, the rows below it gliding up on their springs; an untouched file listed in the tree is no files row, only touched files are`);
 }
 
 // ---- the warm loop in tree mode (the lead's 10-minute CPU run on the PC): laid out again each second only while a row can

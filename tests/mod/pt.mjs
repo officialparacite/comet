@@ -345,7 +345,8 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
   // ((L2) Round 2b: a row is drawn at its place in the file list (list.js places(): the list's own px), not at its layout's
   // y at the free map's zoom.)
   const yAt = k => m.list.places().at.get(k)?.y, y0p = new Map(m.L.rows.map(r => [r.key, yAt(r.key)])), close = (a, b) => Math.abs(a - b) < 1e-6;
-  next(p => { for (const path of ["NEWS.md", "ZETA.md"]) p.files.push({ path, did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }); p.files = p.files.filter(e => e.path !== "DESIGN.md");
+  // ((R2F-c) And src/patch.rs, a deeper file fold back doesn't keep: gone from the layout now, its held row lightless.)
+  next(p => { for (const path of ["NEWS.md", "ZETA.md"]) p.files.push({ path, did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }); p.files = p.files.filter(e => e.path !== "DESIGN.md" && e.path !== "src/patch.rs");
     const rd = p.files.find(e => e.path === "README.md"); Object.assign(rd, { did: "write", last: p.at - 1, who: [[RUSTC, "write", 1, p.at - 1]] }); });
   await w.frame(); await w.frame(20);
   // ((R2F-c) Round 2's fold back: DESIGN.md, gone from the picture, is at most a gray row of the space's first level.)
@@ -361,6 +362,7 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
   assert(m.L.rows.every(r => r.y === y0.get(r.key)) && m.L.rows.length === y0.size, "every row in its place");
   assert(close(opv(w.byId("row:README.md"), "top"), y0p.get("README.md")) && yAt("README.md") === y0p.get("README.md"), "README.md drawn where it was");
   assert(m.L.row.get("DESIGN.md").color === null && !w.byId("row:NEWS.md"), "DESIGN.md without its light, NEWS.md not drawn");
+  assert(!m.treeReal.row.has("src/patch.rs") && m.L.row.get("src/patch.rs")?.color === null && m.L.row.get("src/patch.rs").dead === true, "a held row gone from the layout now (src/patch.rs): in its place without its light");
   const rr = m.L.row.get("README.md"), real = m.treeReal.row.get("README.md");
   assert(rr !== real && rr.by === RUSTC && rr.did === "write" && rr.color === real.color && rr.ticks === real.ticks, "a held row lit as the layout now says (README.md now rustc's write)");
   assert.equal(m.list.hit(spot("Cargo.toml"))?.el, "row:Cargo.toml", "the row under the pointer stays under it");
