@@ -110,5 +110,21 @@
  ["B2Y93 (45, #131) a pair of star layers lit together", "canvas.js", "  { from: 0, to: 1, period: 2400 },\n  { from: 1, to: 0, period: 2400 },", "  { from: 0, to: 1, period: 2400 },\n  { from: 0, to: 1, period: 2400 },"],
  ["B2Y94 (45, #129) the stars 8 dots apart", "canvas.js", "export const STAR_COLOR = \"#9fe8c4\", STAR_TILE = 16, STARS = [", "export const STAR_COLOR = \"#9fe8c4\", STAR_TILE = 8, STARS = ["],
  ["B2Y95 (46, #11) a message stays 2 s", "main.js", "export const NOTE_MS = 6000;", "export const NOTE_MS = 2000;"],
- ["B2Y96 (46, #11) the ⚠ chip's words without what a click does", "main.js", "since you last looked${what}`, click: \"show the newest\" };", "since you last looked${what}`, click: null };"]
+ ["B2Y96 (46, #11) the ⚠ chip's words without what a click does", "main.js", "since you last looked${what}`, click: \"show the newest\" };", "since you last looked${what}`, click: null };"],
+ ["B2Y97 (47, #74) a picked kind chip drawn as the others", "chips.js", ".bg(o.picked ? alpha(c, 0.16) : L.fill).border(1).border_color(o.picked ? alpha(c, 0.9) : L.border)", ".bg(L.fill).border(1).border_color(L.border)"],
+ ["B2Y98 (47, #74) read's and written's icons swapped", "chips.js", "read: ICON.eye, write: ICON.pencil", "read: ICON.pencil, write: ICON.eye"],
+ ["B2Y99 (47, #74) the empty field without its word", "draw.js", "const words = (F.find || (F.typing ? \"\" : \"search\"))", "const words = (F.find || \"\")"],
+ ["B2Y100 (47, #74) a count drawn for an invalid pattern", "draw.js", "const badge = F.find && !F.bad && F.matches != null && !cut", "const badge = F.find && F.matches != null && !cut"],
+ ["B2Y101 (47, #74) the field's frame not red while invalid", "draw.js", ".border(1).border_color(F.bad ? RED : F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)", ".border(1).border_color(F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)"],
+ ["B2Y102 (47, #74) the kinds' menu at the bar's right end, not under the chips", "main.js", "right: this.chipsRight ?? 0, see: this.see.panels", "right: 0, see: this.see.panels"],
+ ["B2Y103 (47, #74) a kind chip's words without what a click does", "filter.js", "click: alone ? \"show every kind\" : `${what[it.what]} only` };", "click: alone ? \"show every kind\" : null };"],
+ ["B2Y104 (49, #100) an unfinished tick lays the map out", "filter.js", "if (this.going && this.going.find === g.find) { this.goOn(cx); return; }", "if (this.going && this.going.find === g.find) { m.relayout(V); this.goOn(cx); return; }"],
+ ["B2Y105 (48, #99) the pass goes on off screen", "filter.js", "    if (m.offScreen()) return;\n", ""],
+ ["B2Y106 (49, #100) a closed monitor's queued tick makes a pass", "filter.js", "if (!g || m.closed || !m.pic) return;", "if (!g || !m.pic) return;"],
+ ["B2Y107 (49, #100) goOn() takes the timer's slot before it's asked for", "filter.js", "    cx.timer.after(GO_ON_MS, cx => this.tick(cx));\n    // ((Merge 6, review 5) Once the timer is asked for: a call that throws leaves the next refresh asking again.)\n    this.ticking = true;", "    this.ticking = true;\n    cx.timer.after(GO_ON_MS, cx => this.tick(cx));"],
+ ["B2Y108 (49, #100) the set kept mid-pass without the drawn set's matches", "filter.js", "this.last = d?.find && d.set?.found ? set(\"\", d.set.found) : set(\"\");", "this.last = set(\"\");"],
+ ["B2Y109 (48, #99) the magnifier's count while the first pass goes on", "filter.js", "matches: this.going ? null : this.last?.matches ?? null", "matches: this.last?.matches ?? null"],
+ ["B2Y110 (48, #99) the hint line while a pass goes on without its still", "filter.js", "goingWords() { return `Still searching the command lines for", "goingWords() { return `Searching the command lines for"],
+ ["B2Y111 (50, #101) an unfinished tick makes the kept set again", "filter.js", "if (tick && passes > 1 && this.lastPic === pic) return this.last;", "if (tick && passes > 1 && this.lastPic === pic && false) return this.last;"],
+ ["B2Y112 (50, #101) a relayout mid-pass spends another budget", "filter.js", "if (!tick && g0 && g0.find === this.good", "if (!tick && false && g0 && g0.find === this.good"]
 ]

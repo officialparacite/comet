@@ -3802,7 +3802,10 @@ if (on()) {
   await rowClick(w, "~/.ssh/id_ed25519", 2);
   await leaveList(w);
   assert.equal(hintText(w), said);
-  await w.frame(6100);
+  // (The message's 6 s: still there 5 s on, the idle words a second later.)
+  await w.frame(5000);
+  assert.equal(hintText(w), said, "5 s on: the message still there");
+  await w.frame(1100);
   assert(hintNow(w).includes(IDLE), `6 s on: the idle words again (${hintNow(w)})`);
   noErrors(w);
   // A picture without the picked file: the pick goes, the Inspector shows the space.
@@ -3826,4 +3829,490 @@ if (on()) {
   noErrors(w);
   }
   pass("(verify #11's b parts, on the tree) the hint line: the ⚠ chip, missed N, the mark, the gear and ← CATALYST in words with their click; a message over a row's words stays with the pointer gone to nothing, until it's on another row or 6 s pass; a picture without the picked file: the pick goes, the Inspector shows the space");
+}
+
+// ---- 47. (verify #74, on the tree) the top bar's filters: the magnifier, the field with its cursor, the match count,
+// ---- red while invalid with its words; the kind chips (the boxes' icons, a click alone, again all, ⌘-click out and back
+// ---- in, the picked one lit, their words); the kinds' menu under the chips. (Not moved: A1's dim heads and +N pills are
+// ---- the boxes' circles; the whole-space button and the comet count aren't the tree's yet: b2y-notes.md. A narrow
+// ---- pane's magnifier opening the field is section 41's.) (moved from verify #74, L6138-6234) ----
+if (on()) {
+  const w = await tw({ pics: [CAT], size: [2000, 1100] });
+  await w.frame();
+  const m = w.monitor(), F = m.filters, RED = w.mod.look.RED;
+  const find = () => w.byId("top-find"), svgOf = n => w.tree().all.find(x => x.kind === "svg" && w.ancestors(x, w.tree()).includes(n));
+  assert(find() && opv(svgOf(find()), "src") === "mods/comet/icons/search.svg", "the magnifier");
+  assert.equal(text(w.byId("top-find-text")), "search", "the field, empty");
+  assert(!w.byId("top-find-count"), "no count without a search");
+  await w.click("top-find");
+  assert(F.typing, "a click on the search bar puts the cursor there");
+  for (const ch of "cargo") await w.key(ch, { key_char: ch });
+  assert.equal(text(w.byId("top-find-text")), "cargo\u258f", "what's typed, the cursor after it");
+  assert.equal(text(w.byId("top-find-count")), String(F.last.matches), "how many processes match");
+  assert(F.last.matches >= 2, `cargo matches several (${F.last.matches})`);
+  assert(hintText(w).startsWith("Searching names and command lines"), hintText(w));
+  await w.key("[", { key_char: "[" });
+  assert.equal(opv(find(), "border_color"), RED, "red while the pattern is invalid");
+  assert(!w.byId("top-find-count"), "no count for an invalid pattern");
+  assert(hintText(w).startsWith("Not a pattern yet: cargo["), hintText(w));
+  await w.key("backspace");
+  assert.notEqual(opv(find(), "border_color"), RED, "good again");
+  assert.equal(text(w.byId("top-find-count")), String(F.last.matches), "its count back");
+  await w.key("escape");
+  call(w, cx => F.setText("", cx)); await w.frame();
+  // The kind chips: the boxes' icons; a click shows that kind alone, again all; ⌘-click takes one out and puts it back.
+  const icons = ["read", "write", "new", "gone"].map(k => opv(svgOf(w.byId(`top-kind:${k}`)), "src"));
+  assert.deepEqual(icons, ["mods/comet/icons/eye.svg", "mods/comet/icons/pencil.svg", "mods/comet/icons/plus.svg", "mods/comet/icons/close.svg"], "eye, pencil, plus, ✕");
+  const bg = k => opv(w.byId(`top-kind:${k}`), "bg");
+  assert.equal(bg("read"), bg("write"), "(none lit while every kind shows)");
+  await w.click("top-kind:read");
+  assert.deepEqual(F.kinds, ["read"], "a click: read alone");
+  assert.notEqual(bg("read"), bg("write"), "the picked chip lit");
+  await w.click("top-kind:read");
+  assert.equal(F.kinds, null, "a second click: all");
+  assert.equal(bg("read"), bg("write"), "none lit again");
+  await w.click("top-kind:write", 1, { platform: true });
+  assert.deepEqual(F.kinds, ["read", "new", "gone"], "⌘-click takes one out");
+  await w.click("top-kind:write", 1, { platform: true });
+  assert.equal(F.kinds, null, "⌘-click again puts it back: all");
+  await w.hover("top-kind:new");
+  assert(hintText(w).startsWith("Only new files") && hintNow(w).includes("click  new files only"), hintNow(w));
+  await w.hover("top-kind:new", false);
+  // The kinds' menu (no key opens it now): under the chips, where the bar says they end; a row's click: that kind alone,
+  // the menu closed.
+  await call(w, cx => { m.closeLook(cx); F.openMenu(cx); });
+  const t = w.tree(), menu = w.byId("kind-menu", t);
+  assert(menu && has(menu, "absolute") && near(opv(menu, "right"), m.chipsRight) && opv(menu, "top") > 0, `the menu under the chips (${opv(menu, "right")} vs ${m.chipsRight})`);
+  assert.deepEqual(menu.kidsResolved.map(k => S.idOf(k)), ["kind-menu:read", "kind-menu:write", "kind-menu:new", "kind-menu:gone"]);
+  await w.click("kind-menu:new");
+  assert.deepEqual([F.kinds, F.menu, w.byId("kind-menu")], [["new"], null, null], "a click on a row: that kind alone, the menu closed");
+  assert.notEqual(bg("new"), bg("read"), "its chip lit");
+  await w.click("top-kind:new");
+  assert.equal(F.kinds, null);
+  noErrors(w);
+  pass("(verify #74, on the tree) the top bar's filters: the magnifier, the field with its cursor, the match count, red while invalid (its words on the hint line), its count back once good; the kind chips with the boxes' icons (a click alone, again all, ⌘-click out and back in, lit while picked, their words); the kinds' menu under the chips, a row's click alone with its chip lit");
+}
+
+// ---- 48. (verify #99, on the tree: in a pane, the comets drawn are the visible set's; its follow block went: follow on
+// ---- the tree follows the ripples, no comet) (moved from verify #99, L7963-8138) ----
+const run99 = on();
+// ---- (merge 6) RX3's unfinished first pass with the parts: a kept search in a pane (its lit magnifier's count and its
+// ---- hint wait while the pass goes on, then the right count), the mark moved mid-pass (no stale timer, the other
+// ---- space's own pattern), follow through it, a too-slow refusal in a pane (the magnifier red); one timer at most,
+// ---- none once done, nothing shared written by it; a pass ending inside a picture's layout draws its count ----
+if (run99) {
+  const { ENGINE_WORDS } = await import("./fakecore.mjs");
+  const { view: V, filter: FL } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, T0 = FAM.procs.find(p => p.name === "rustc");
+  // A busy build, as RX3's checks: 90 rustc lines of 1,950 characters ending in --edition=2021 --test (more characters
+  // than the budget), and LONG, a 4,000-character line of seeded random letters and signs (comet-core's cap).
+  const rnd = (n, seed) => { let sd = seed; return Array.from({ length: n }, () => { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; const r = (sd >>> 16) % 30; return r < 24 ? String.fromCharCode(97 + r) : "-/._0 "[r - 24]; }).join(""); };
+  let seq = 100;
+  const busy = (long = false) => {
+    const B = JSON.parse(JSON.stringify(FAM));
+    B.seq = ++seq;
+    for (let k = 0; k < 90; k++) {
+      const tail = "--edition=2021 --test", fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+      const line = (`rustc --crate-name crate_${k}_x ` + fill).slice(0, 1950 - tail.length - 1) + " " + tail;
+      B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: [] });
+    }
+    if (long) B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: "7999@1", pid: 7999, name: "gen", argv: ["gen", ...rnd(4000, 29).split(" ")], parent: null, files: [] });
+    return B;
+  };
+  const want = (p, pic) => pic.procs.filter(pr => V.matches({ test: t => new RegExp(p, "i").test(t) }, pr)).length;
+  const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  // (A pane opened on FAM, then the busy picture: the opening's size events lay the map out again, which made a pass
+  // afresh each till merge 7 (they reuse the pass now: merge 7's block, 4); a picture after the opening is the case.)
+  const inPane = async (pic, places, more = {}) => {
+    const w = await tw({ spaces: [riftSpace(), API2()], pics: [JSON.parse(JSON.stringify(FAM))], props: { space: RID, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [600, 900],
+      shared: { "comet.panes": { tok1: { pane: "p50", space: RID, beside: "p1" } }, ...Object.fromEntries(Object.entries(places).map(([id, pl]) => [`comet.place.${id}`, pl])), ...more } });
+    await w.frame();
+    if (pic) { w.core.push(pic); await w.frame(); await w.frame(10); }
+    return w;
+  };
+  const kit = w => {
+    const m = w.monitor(), F = m.filters, L = w.mod.look;
+    const timers = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
+    const glass = () => { const t = w.tree(), f = w.byId("top-find", t); return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(f)) ?? null; };
+    const look = () => ({ kept: Boolean(w.byId("top-find")) && !w.byId("top-find-text"), border: opv(w.byId("top-find"), "border_color"), glass: opv(glass(), "text_color"), count: w.byId("top-find-count") ? text(w.byId("top-find-count")) : null });
+    // (Shared writes counted while the ticks run.)
+    const ticks = async (most = 10) => {
+      let n = 0, writes = 0, peak = timers();
+      const set0 = w.h.shared.set.bind(w.h.shared);
+      w.h.shared.set = (k, v) => { writes++; return set0(k, v); };
+      try { while (F.going && n < most) { await w.frame(FL.GO_ON_MS); n++; peak = Math.max(peak, timers()); } } finally { w.h.shared.set = set0; }
+      return { n, writes, peak };
+    };
+    return { m, F, L, timers, look, ticks };
+  };
+  const lit = L => ({ border: L.alpha(L.FG, 0.55), glass: L.FG });
+  const said = {};
+  // 1. A kept search in a pane under 900 px, a busy build's first pass unfinished: the magnifier lit, its count waiting,
+  // the hint line still searching (and its own words with the pointer on it); a tick or two later the right count.
+  {
+    const P = "benches|--test", pic = busy();
+    assert(!V.pattern(P).slow && V.pattern(P).ok, "(P fresh)");
+    const w = await inPane(pic, { [RID]: { find: P } });
+    const { m, F, L, timers, look, ticks } = kit(w);
+    assert(m.form === "pane" && m.winW < 900, `(a pane under 900 px: ${m.form} ${m.winW})`);
+    assert.deepEqual([F.good, F.going?.find, F.bar().matches, timers()], [P, P, null, 1], "the first pass unfinished: the count waiting, one timer");
+    assert.deepEqual(look(), { kept: true, ...lit(L), count: null }, "the magnifier lit, no count yet");
+    assert.equal(text(w.byId("hint-text")), `Still searching the command lines for ${P}\u2026`, "the hint line: still searching");
+    await w.hover("top-find");
+    // (A narrow pane's hint line cuts its end.)
+    assert(text(w.byId("hint-text")).startsWith(`Search: ${P} \u00b7 still searching\u2026`), `the pointer on the magnifier: no count, still searching (${text(w.byId("hint-text"))})`);
+    const r = await ticks();
+    const N = want(P, pic);
+    assert.deepEqual([F.going, F.last.matches, timers(), r.writes, r.peak <= 1], [null, N, 0, 0, true], `done after ${r.n} ticks (${JSON.stringify(r)}): the right count, no timer left, nothing shared written, one timer at most`);
+    assert.deepEqual(look(), { kept: true, ...lit(L), count: String(N) }, "the magnifier's count then");
+    assert(text(w.byId("hint-text")).startsWith(`Search: ${P} \u00b7 ${N} processes match`), `its hint with the count (${text(w.byId("hint-text"))})`);
+    await w.hover("top-find", false);
+    said.pane = r.n;
+    noErrors(w);
+  }
+  // 2. The mark moved mid-pass: the pass goes with rift (no stale one, no second timer while the first waits); api's own
+  // pattern, its own pass going on and done with its own count; rift's place keeping its own pattern.
+  {
+    const P = "benched|--test", Q = "edition=2021 --test", pic = busy();
+    assert(![P, Q].some(t => V.pattern(t).slow), "(P and Q fresh)");
+    const w = await inPane(pic, { [RID]: { find: P }, sp2: { find: Q } });
+    const { m, F, timers, look, ticks, L } = kit(w);
+    assert.deepEqual([F.going?.find, F.going?.space, timers()], [P, RID, 1], "(rift's first pass unfinished, its timer waiting)");
+    // (The copy follows the mark after its next render: a timer at 0 ms, before the tick's 16. comet-core still listing
+    // api's folder: no picture of api's for a while.)
+    w.core.errors.next = { ...ENGINE_WORDS.listing };
+    // ((PS) A pane moves when @ points it elsewhere: its record's point.)
+    S.setShared("comet.panes", { tok1: { pane: "p50", space: RID, beside: "p1", point: "sp2" } });
+    await w.frame(); await w.frame(1);
+    assert.deepEqual([m.space?.id, F.good, F.going, timers(), m.pic], ["sp2", Q, null, 1, null], "moved: api's own pattern, rift's pass gone, the one timer still waiting");
+    // (The old timer fires, then something is redrawn before api's first picture: no timer asked for by a pass that went.)
+    await w.frame(FL.GO_ON_MS);
+    await w.hover("top-gear"); await w.hover("top-gear", false);
+    await w.frame(FL.GO_ON_MS);
+    assert.deepEqual([F.going, timers()], [null, 0], "the old timer found nothing going: none left, none asked for");
+    delete w.core.errors.next;
+    w.core.push(busy());
+    for (let k = 0; k < 400 && !m.pic; k++) await w.frame(5);
+    assert.deepEqual([F.good, F.going?.find, F.going?.space, timers() <= 1, F.bad()], [Q, Q, "sp2", true, false], "api's first picture: its own pass going on, one timer, not red");
+    const r = await ticks();
+    const N = want(Q, pic);
+    assert.deepEqual([F.going, F.good, F.last.matches, timers(), r.writes, r.peak <= 1, look().count], [null, Q, N, 0, 0, true, String(N)], `api's own done after ${r.n} ticks with its own count (${JSON.stringify(r)})`);
+    assert.equal((w.h.shared.get(`comet.place.${RID}`) ?? {}).find, P, "rift's place keeps its own pattern");
+    assert.deepEqual([look().border, look().glass], [lit(L).border, lit(L).glass], "lit, not red");
+    said.moved = r.n;
+    noErrors(w);
+    // (And with api's picture at once, its pass starting while rift's timer still waits: that timer's slot serves it,
+    // no second one.)
+    const P2 = "benchy|--test", Q2 = "edition=2021 --tes", w2 = await inPane(busy(), { [RID]: { find: P2 }, sp2: { find: Q2 } }), K = kit(w2);
+    assert(![P2, Q2].some(t => V.pattern(t).slow) && K.F.going?.find === P2 && K.timers() === 1, "(rift's pass unfinished, its timer waiting)");
+    S.setShared("comet.panes", { tok1: { pane: "p50", space: RID, beside: "p1", point: "sp2" } });
+    await w2.frame(); await w2.frame(1);
+    assert.deepEqual([K.m.space?.id, K.F.going?.find, K.F.going?.space, K.timers()], ["sp2", Q2, "sp2", 1], "api's own pass at once: the one timer");
+    const r2 = await K.ticks();
+    assert.deepEqual([K.F.going, K.F.last.matches, K.timers(), r2.peak <= 1, r2.writes], [null, want(Q2, busy()), 0, true, 0], `api's own done (${JSON.stringify(r2)})`);
+    noErrors(w2);
+  }
+  // (3. Follow through an unfinished pass: no tree meaning, follow on the tree scrolls to the newest ripple's row.)
+  // 4. Too slow in a pane: the first pass unfinished (lit, the count waiting), then refused by the random line alone:
+  // the magnifier red, no count, its words with the pointer on it; no timer once refused.
+  {
+    const P = "(?:[a-z]{0,20}[^a-w]){6}$", pic = busy(true);
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const w = await inPane(pic, { [RID]: { find: P } });
+    const { F, L, timers, look, ticks } = kit(w);
+    assert.deepEqual([F.going?.find, look()], [P, { kept: true, ...lit(L), count: null }], "unfinished first: lit, the count waiting");
+    const r = await ticks();
+    assert.deepEqual([F.going, F.good, F.bad(), V.pattern(P).slow, timers(), r.writes, r.peak <= 1], [null, "", true, true, 0, 0, true], `refused after ${r.n} ticks (${JSON.stringify(r)})`);
+    assert.deepEqual(look(), { kept: true, border: L.RED, glass: L.RED, count: null }, "the magnifier red, no count");
+    await w.hover("top-find");
+    // ((Merge 7) Under 900 px what the map shows comes right after the pattern, the reason left to the wide form.
+    // (Merge 7b) This long pattern shortened in the middle, so a 600 px pane's hint line has them whole.)
+    assert(text(w.byId("hint-text")) === F.typingWords() && F.typingWords() === "Too slow: (?:[a-\u2026]){6}$ \u00b7 the map shows every process", `its words at 600 px: what the map shows, not the reason, whole (${text(w.byId("hint-text"))})`);
+    await w.hover("top-find", false);
+    said.slow = r.n;
+    noErrors(w);
+  }
+  // 5. A picture's own pass draws what it changed in the bar: the count follows a new picture's matches, and a pass
+  // that goes on off screen ends inside the next picture's layout with its count drawn.
+  {
+    const w = await inPane(null, { [RID]: { find: "cargo" } });
+    const { F, look } = kit(w);
+    const n0 = F.last.matches, p = JSON.parse(JSON.stringify(FAM)), cg = p.procs.find(x => x.name === "cargo");
+    p.seq = ++seq;
+    p.procs.push({ ...JSON.parse(JSON.stringify(cg)), id: "4999@1", pid: 4999, parent: null });
+    w.core.push(p); await w.frame(); await w.frame(600);
+    assert.deepEqual([F.last.matches, look().count], [n0 + 1, String(n0 + 1)], `a new picture's count drawn (${n0} -> ${look().count})`);
+    noErrors(w);
+    const P = "--test|benchwork", pic = busy();
+    const w2 = await inPane(pic, { [RID]: { find: P } });
+    const K = kit(w2), off = K.m.offScreen;
+    K.m.offScreen = () => true;
+    for (let k = 0; k < 3; k++) await w2.frame(FL.GO_ON_MS);
+    assert.deepEqual([K.F.going?.find, K.timers(), K.look().count], [P, 0, null], "off screen: unfinished, no timer, no count");
+    K.m.offScreen = off;
+    w2.core.push(busy());
+    await w2.frame(); await w2.frame(10);
+    const N = want(P, pic);
+    assert.deepEqual([K.F.going, K.F.last.matches, K.look().count, K.timers()], [null, N, String(N), 0], "back: done inside the next picture's layout, its count drawn");
+    noErrors(w2);
+  }
+  pass(`(verify #99, on the tree) (merge 6) RX3's unfinished first pass with the parts: a kept search in a pane at 600 px, its lit magnifier's count and its hint waiting ("still searching"), then the right count (${said.pane} ticks); the mark moved mid-pass: rift's pass gone with it, no timer asked for by it, api's own pattern going on and done with its own count (${said.moved} ticks), rift's place its own; too slow in a pane: lit and waiting, then red with no count (${said.slow} ticks); one timer at most, none once done, nothing shared written by the ticks; a new picture's count drawn, and a pass ending inside a picture's layout too`);
+}
+
+// ---- 49. (verify #100, on the tree: the tree's layout is treeLay; an alert mid-pass is drawn as its row and its process
+// ---- row, the ⚠ chip finds it) (moved from verify #100, L8138-8268) ----
+const run100 = on();
+// ---- (merge 6, review 5 of RX3) an unfinished pass's ticks lay nothing out; the set kept is the current picture's (an
+// ---- alert arriving mid-pass drawn at once); the branches' letters for 8 branches at most; a class that can't merge
+// ---- is a few comparisons; a closed monitor's queued tick does nothing; goOn() asks first; the answers capped ----
+if (run100) {
+  const { view: V, filter: FL, rx: X } = await (await import("./harness.mjs")).loadMod();
+  const T0 = FAM.procs.find(p => p.name === "rustc");
+  let seq = 300;
+  // A busy build on FAM: N rustc lines of 1,950 characters from K on, ending in --edition=2021 --test.
+  const busy = (k0 = 0, n = 90, base = FAM) => {
+    const B = JSON.parse(JSON.stringify(base));
+    B.seq = ++seq;
+    for (let k = k0; k < k0 + n; k++) {
+      const tail = "--edition=2021 --test", fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+      const line = (`rustc --crate-name crate_${k}_x ` + fill).slice(0, 1950 - tail.length - 1) + " " + tail;
+      B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: [] });
+    }
+    return B;
+  };
+  // (A world on FAM with P kept, then the busy picture: the opening's size events lay out again, each a pass afresh.)
+  // (2,000 px for the alert's block: at 1,800 a kept search's open field sends the kind chips into the bar's "…".)
+  const open = async (P, pic, more = {}) => {
+    const w = await tw({ pics: [JSON.parse(JSON.stringify(FAM))], shared: { [`comet.place.${RIFT}`]: { find: P } }, ...more });
+    await w.frame();
+    w.core.push(pic); await w.frame(); await w.frame(10);
+    const m = w.monitor(), F = m.filters;
+    const timers = () => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn))).length;
+    return { w, m, F, timers };
+  };
+  const said = {};
+  // 1. Ticks of an unfinished pass run the pass alone: no layout, nothing drawn again, until it's done (then one).
+  {
+    // (200 lines, 390,000 characters stepped through: three passes at the least.)
+    const P = ".{97}$", B = busy(0, 200);
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const { w, m, F, timers } = await open(P, B);
+    assert(F.going?.find === P && timers() === 1, `(the first pass unfinished: ${JSON.stringify(F.going)})`);
+    let lays = 0, refreshes = 0;
+    const lay0 = m.treeLay, ref0 = m.refresh.bind(m);
+    m.treeLay = (...a) => { lays++; return lay0(...a); };
+    m.refresh = (...a) => { refreshes++; return ref0(...a); };
+    const per = [];
+    for (let k = 0; k < 40 && F.going; k++) { lays = refreshes = 0; await w.frame(FL.GO_ON_MS); per.push([lays, refreshes]); }
+    m.treeLay = lay0; m.refresh = ref0;
+    assert(per.length >= 2 && !F.going, `(done after ${per.length} ticks, one at least unfinished)`);
+    assert(per.slice(0, -1).every(([l, r]) => l === 0 && r === 0) && per.at(-1)[0] === 1 && per.at(-1)[1] >= 1, `unfinished ticks lay out and draw nothing, the last one lays out once: ${JSON.stringify(per)}`);
+    assert.deepEqual([timers(), F.last.matches], [0, B.procs.filter(pr => V.matches({ test: t => new RegExp(P, "i").test(t) }, pr)).length], "done: no timer, the right count");
+    said.ticks = per.length;
+    noErrors(w);
+  }
+  // 2. An alert arriving mid-pass: the set kept is made from the new picture (the kept set's comets standing in for
+  // the search), so the alert's process and box are drawn at once and ! finds it; new processes wait for the pass.
+  {
+    const P = "--test|benchmarks", CAT = "9999@1", PATH = "~/.aws/credentials";
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const first = busy();
+    const { w, m, F } = await open(P, first, { size: [2000, 1100] });
+    assert(F.going?.find === P, "(unfinished)");
+    const kept = [...F.last.procs].sort();
+    // (200 more new lines, so the pass is unfinished again, and a cat reading the key with its alert.)
+    const P2 = busy(90, 200, first), at = P2.at;
+    P2.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: CAT, pid: 9999, name: "cat", argv: ["cat", "/Users/owner/.aws/credentials"], parent: null, files: [[PATH, "read", at]], at: PATH });
+    P2.outside = [...(P2.outside ?? []), { path: PATH, did: "read", last: at, sensitive: true, who: [[CAT, "read", 1, at]] }];
+    P2.alerts = [...(P2.alerts ?? []), { path: PATH, proc: CAT, at, kind: "read" }];
+    P2.unseen = (P2.unseen ?? 0) + 1;
+    w.core.push(P2); await w.frame(); await w.frame(1);
+    assert(F.going?.find === P, `(still unfinished on the new picture: ${JSON.stringify(F.going)})`);
+    assert.deepEqual([F.last.procs.has(CAT), F.last.boxes?.has(PATH) ?? null, Boolean(w.byId(`insp-proc:${CAT}`)), m.L.row.has(PATH)], [true, true, true, true], "the alert's process and file in the set, its process row drawn and its row laid out at once");
+    assert.deepEqual([...F.last.procs].filter(id => id !== CAT).sort(), kept, "the kept set's comets, no new one before the pass is done");
+    await w.click("top-kind:alert");
+    assert.equal(m.sel, `row:${PATH}`, "the ⚠ chip finds the alert's row");
+    for (let k = 0; k < 20 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    assert(!F.going && F.last.procs.has(CAT) && F.last.procs.has("7179@1"), "done: the new lines too");
+    noErrors(w);
+  }
+  // 3. A closed monitor's queued tick does nothing (no pass, no layout).
+  {
+    const P = "--test|benchmarking";
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const { w, m, F, timers } = await open(P, busy());
+    assert(F.going && timers() === 1, "(unfinished, a tick queued)");
+    await S.call(w.root, "event", cx => m.close(cx), [], true);
+    let passes = 0;
+    const v0 = F.visible.bind(F);
+    F.visible = (...a) => { passes++; return v0(...a); };
+    await w.frame(FL.GO_ON_MS); await w.frame(FL.GO_ON_MS);
+    F.visible = v0;
+    assert.deepEqual([m.closed, passes, timers()], [true, 0, 0], "closed: the queued tick makes no pass and asks for no timer");
+  }
+  // 4. goOn() takes the timer's slot only once the timer is asked for: a call that throws leaves the next one asking.
+  {
+    const P = "--test|benchmarked";
+    const { w, m, F, timers } = await open(P, busy());
+    for (let k = 0; k < 20 && timers(); k++) await w.frame(FL.GO_ON_MS);
+    F.going = { find: F.good, space: m.space?.id ?? null, passes: 1 };
+    assert.throws(() => F.goOn({ timer: { after() { throw new Error("no timer"); } } }), /no timer/, "(the timer refused)");
+    assert.equal(F.ticking, false, "a refused timer leaves the slot free");
+    F.going = null;
+    noErrors(w);
+  }
+  // 5. The branches' needed letters, looked for outside the budget: for EITHER_MAX branches at most; more, the text is
+  // stepped through and counted.
+  {
+    const br = n => Array.from({ length: n }, (_, k) => `q${k}`).join("|");
+    assert.deepEqual([X.compile(br(X.EITHER_MAX), true).either?.length, X.compile(br(X.EITHER_MAX + 1), true).either], [X.EITHER_MAX, null], `${X.EITHER_MAX} branches looked for natively, ${X.EITHER_MAX + 1} not`);
+    const re = X.compile(br(40), true), t = "x".repeat(2000);
+    re.pass();
+    assert.deepEqual([re.test(t), re.work > 0], [false, true], `40 branches none of which a text holds: stepped and counted (${re.work})`);
+  }
+  // 6. A class that can't merge (every other printable ASCII character, any case: 47 ranges) is a few comparisons a
+  // test, not one per range (its ranges read through a counter).
+  {
+    const hex = c => "\\x" + c.toString(16).padStart(2, "0"), CLS = "[" + Array.from({ length: 47 }, (_, k) => hex(33 + 2 * k)).join("") + "]";
+    const re = X.compile(CLS, true), set = re.nfa.sets[0];
+    assert.equal(set.lit.length, 47, "(47 ranges, none merged)");
+    let reads = 0;
+    set.lit = new Proxy(set.lit, { get: (a, k) => { if (typeof k === "string" && /^\d+$/.test(k)) reads++; return Reflect.get(a, k); } });
+    re.pass();
+    assert.deepEqual([re.test("z"), re.test("q"), re.test("A")], ["z", "q", "A"].map(c => new RegExp(CLS, "i").test(c)), "(as JS's)");
+    assert(reads <= 60, `three letters tested: ${reads} ranges read (a scan of each would read hundreds)`);
+    said.reads = reads;
+  }
+  // 7. The answers kept: CACHE_ENTRIES at most beside CACHE_CHARS, the newest kept.
+  {
+    const re = X.compile("q{2}z", false), n = X.CACHE_ENTRIES + 5000;
+    re.pass();
+    for (let k = 0; k < n; k++) re.test(`t${k}`);
+    assert.deepEqual([re.seen.size <= X.CACHE_ENTRIES, re.seen.has(`t${n - 1}`), re.seen.has("t0")], [true, true, false], `${n} short texts: ${re.seen.size} answers kept (CACHE_ENTRIES ${X.CACHE_ENTRIES}), the newest`);
+  }
+  pass(`(verify #100, on the tree) (merge 6, review 5 of RX3) an unfinished pass's ticks run the pass alone, laying out and drawing nothing until it's done (${said.ticks} ticks, the last laying out once); an alert arriving mid-pass drawn at once with its row and process row (the set kept made from the new picture, the kept comets standing in for the search, no new one before the pass is done) and the ⚠ chip finds it; a closed monitor's queued tick makes no pass; goOn() takes the timer's slot only once it's asked for; the branches' letters looked for natively for ${X.EITHER_MAX} branches at most; a class that can't merge read ${said.reads} ranges for three tests; the answers capped at ${X.CACHE_ENTRIES}`);
+}
+
+// ---- 50. (verify #101, on the tree: the tree's layout is treeLay; its comet-count block went: the count isn't drawn on
+// ---- the tree) (moved from verify #101, L8268-8402) ----
+const run101 = on();
+// ---- (merge 7, review 6 of merge 6) an unfinished tick costs the pass alone (the search before the rest of the set,
+// ---- the kept set kept as it is); the search's matches stand in whatever is tracked; the kept matches come before
+// ---- the chips and the count; relayouts reuse the pass going on (a pane's opening spends one budget); the ticks
+// ---- 50 ms apart; a refusal's words under 900 px ----
+if (run101) {
+  const { view: V, filter: FL } = await (await import("./harness.mjs")).loadMod();
+  const RID = riftSpace().id, T0 = FAM.procs.find(p => p.name === "rustc");
+  let seq = 500;
+  // A busy build on FAM (90 rustc lines of 1,950 characters ending in --edition=2021 --test); FILES: each with 50 files,
+  // and 100 outside boxes they touched (the own-files fold's work grows as boxes x processes x files).
+  const busy = (files = false, n = 90, k0 = 0, base = FAM) => {
+    const B = JSON.parse(JSON.stringify(base)), at = B.at ?? 0;
+    B.seq = ++seq;
+    for (let k = k0; k < k0 + n; k++) {
+      const tail = "--edition=2021 --test", fill = `-C metadata=${k.toString(16).padStart(4, "0")} -L dependency=/build/target/debug/deps `.repeat(40);
+      const line = (`rustc --crate-name crate_${k}_x ` + fill).slice(0, 1950 - tail.length - 1) + " " + tail;
+      const fs = files ? Array.from({ length: 50 }, (_, j) => [`target/debug/deps/lib${k}_${j}.rlib`, "read", at - j]) : [];
+      B.procs.push({ ...JSON.parse(JSON.stringify(T0)), id: `${7000 + k}@1`, pid: 7000 + k, name: "rustc", argv: line.split(" "), parent: T0.parent ?? null, files: fs });
+    }
+    if (files) for (let j = 0; j < 100; j++) B.outside.push({ path: `/opt/sdk/lib/part${j}.a`, did: "read", last: at - j, who: [[`${7000 + (j % n) + k0}@1`, "read", 1, at - j]] });
+    return B;
+  };
+  const tickTimers = w => w.h.timers.filter(t => !t.cancelled && /this\.tick\(/.test(String(t.fn)));
+  // (A world on FAM with PLACE kept, then PIC: the opening's own passes done on FAM.)
+  const open = async (place, pic) => {
+    const w = await tw({ pics: [JSON.parse(JSON.stringify(FAM))], shared: { [`comet.place.${RIFT}`]: place } });
+    await w.frame();
+    if (pic) { w.core.push(pic); await w.frame(); await w.frame(10); }
+    return { w, m: w.monitor(), F: w.monitor().filters };
+  };
+  const said = {};
+  // 1. A tick that finds the pass still unfinished costs the pass alone: no visible set is made past it (the picture's
+  // outside places, which only the rest of the set reads, read through a counter while visible() runs), the pass going
+  // on each tick; the done tick makes the set and lays it out once.
+  {
+    // (250 lines, 487,500 characters stepped through: three passes at the least.)
+    const P = "benchmarks|--test", B = busy(true, 250);
+    assert(!V.pattern(P).slow, "(P fresh)");
+    const { w, m, F } = await open({ find: P }, B);
+    assert(F.going?.find === P && tickTimers(w).length === 1, `(the first pass unfinished: ${JSON.stringify(F.going)})`);
+    const out = m.pic.outside;
+    let reads = 0, inside = false, lays = 0;
+    Object.defineProperty(m.pic, "outside", { get() { if (inside) reads++; return out; }, configurable: true, enumerable: true });
+    const v0 = F.visible.bind(F), lay0 = m.treeLay;
+    F.visible = (...a) => { inside = true; try { return v0(...a); } finally { inside = false; } };
+    m.treeLay = (...a) => { lays++; return lay0(...a); };
+    const per = [];
+    for (let k = 0; k < 40 && F.going; k++) { reads = lays = 0; const n0 = F.going.passes; await w.frame(FL.GO_ON_MS); per.push([reads, lays, F.going ? F.going.passes - n0 : "done"]); }
+    F.visible = v0; m.treeLay = lay0;
+    assert(per.length >= 2 && !F.going, `(done after ${per.length} ticks, one at least unfinished: ${JSON.stringify(per)})`);
+    assert(per.slice(0, -1).every(([r, l, d]) => r === 0 && l === 0 && d === 1), `unfinished ticks: the pass alone, going on each tick, no set made past it and nothing laid out ([outside reads, lays, passes]: ${JSON.stringify(per)})`);
+    assert(per.at(-1)[0] > 0 && per.at(-1)[1] === 1, `the done tick makes the set and lays it out once (${JSON.stringify(per.at(-1))})`);
+    assert.equal(F.last.matches, B.procs.filter(pr => V.matches({ test: t => new RegExp(P, "i").test(t) }, pr)).length, "done: the right count");
+    said.ticks = per.length;
+    noErrors(w);
+  }
+  // (2. The kept matches before the comet count: no tree meaning while the count isn't drawn on the tree.)
+  // 3. Tracking stops while a pass goes on: the processes in other terminals the drawn pattern matched show at once
+  // (the matches standing in are the search's own, before tracking), the count after tracking as before.
+  {
+    const P = "nvim|cargo|--test", NV = FAM.procs.find(p => p.name === "nvim").id, CG = FAM.procs.find(p => p.name === "cargo").id;
+    let track = T0.terminal;
+    const m = { sel: null, space: { id: RID }, tracked: () => (track ? { terminal: track } : null), closed: false };
+    const F = new FL.Filters(m);
+    F.find = F.good = P;
+    const s0 = F.visible(FAM, FAM.at, null);
+    assert.deepEqual([F.going, s0.procs.has(CG), s0.procs.has(NV), s0.matches], [null, true, false, 1], "(tracking kiro's terminal, done on FAM: cargo, not nvim)");
+    const B = busy(false, 90);
+    F.visible(B, B.at, null);
+    assert(F.going?.find === P && !F.last.procs.has(NV), "(the busy picture: unfinished, tracking still on)");
+    track = null;
+    const s1 = F.visible(B, B.at, null);
+    assert.deepEqual([F.going?.find, s1.procs.has(CG), s1.procs.has(NV), s1.matches], [P, true, true, 2], "tracking stopped mid-pass: nvim, in another terminal, shows at once");
+  }
+  // 4. Relayouts reuse the pass going on: a pane opening on the busy picture (its size events lay it out again) spends
+  // one budget, the pass still unfinished after it; then the ticks 50 ms apart.
+  {
+    const P = "benched|--tests?", B = busy(false, 250), re = V.pattern(P).re;
+    assert(!V.pattern(P).slow && re, "(P fresh)");
+    const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    let passes = 0, calls = 0;
+    const proto = FL.Filters.prototype, v0 = proto.visible;
+    re.pass = function () { passes++; return Object.getPrototypeOf(this).pass.call(this); };
+    proto.visible = function (...a) { calls++; return v0.apply(this, a); };
+    let w;
+    try {
+      w = await tw({ spaces: [riftSpace(), API2()], pics: [B], props: { space: RID, dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [600, 900],
+        shared: { "comet.panes": { tok1: { pane: "p50", space: RID, beside: "p1" } }, [`comet.place.${RID}`]: { find: P } } });
+      await w.frame(); await w.frame(10);
+    } finally { proto.visible = v0; delete re.pass; }
+    const m = w.monitor(), F = m.filters;
+    assert(m.form === "pane" && m.pic, `(a pane with the busy picture: ${m.form})`);
+    assert(calls >= 2, `(the opening laid the map out ${calls} times)`);
+    assert.deepEqual([passes, F.going?.find, F.going?.passes], [1, P, 1], `the opening: ${calls} visible sets, one pass, still unfinished`);
+    said.opening = calls;
+    // The ticks: each asks the next GO_ON_MS (50 ms) after it.
+    assert.equal(FL.GO_ON_MS, 50, "GO_ON_MS");
+    const ats = [];
+    for (let k = 0; k < 3 && F.going; k++) { const t = tickTimers(w); assert.equal(t.length, 1, "(one timer)"); ats.push(t[0].at); await w.frame(t[0].at - w.h.clock); }
+    assert(ats.length >= 2 && ats.slice(1).every((a, k) => a - ats[k] === 50), `ticks 50 ms apart (${ats.map(a => a - ats[0])})`);
+    for (let k = 0; k < 20 && F.going; k++) await w.frame(FL.GO_ON_MS);
+    assert.equal(F.going, null, "done");
+    noErrors(w);
+  }
+  // 5. A refusal's words: under 900 px what the map shows right after the pattern, the reason in the wide form only.
+  {
+    const SLOW = "(?:x{0,20}y){6}$", m = { winW: 600, sel: null, space: { id: RID }, tracked: () => null, closed: false }, F = new FL.Filters(m);
+    V.pattern(SLOW).re.refuse();
+    F.find = SLOW; F.good = "cargo";
+    const narrow = F.typingWords();
+    m.winW = 1600;
+    const wide = F.typingWords();
+    F.good = "";
+    const none = F.typingWords();
+    // ((Merge 7b) At 600 px the words about the map whole: the pattern, beside the last good one, shortened to its ellipsis.)
+    assert.deepEqual([narrow, wide], ["Too slow: \u2026 \u00b7 the map keeps the last good one (cargo)", `Too slow: ${SLOW} \u00b7 ${V.pattern(SLOW).error} \u00b7 the map keeps the last good one (cargo)`], "600 px: no reason; 1600: the reason");
+    assert(none.endsWith("\u00b7 the map shows every process") && none.includes(V.pattern(SLOW).error), "(wide, no good one)");
+  }
+  pass(`(verify #101, on the tree) (merge 7, review 6 of merge 6) an unfinished tick costs the pass alone: no visible set made past it and nothing laid out, the pass going on each tick (${said.ticks} ticks on a busy build of 250 rustc lines with 50 files each and 100 outside boxes, the done one making the set and laying it out once); tracking stopped mid-pass: another terminal's match shows at once; a pane's opening on a busy build: ${said.opening} visible sets, one pass; the ticks 50 ms apart; a refusal's words at 600 px without the reason`);
 }
