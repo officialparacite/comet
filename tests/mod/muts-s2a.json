@@ -108,12 +108,6 @@
   "if (false && St.copy && !St.half && this.splitsCold(St)) {"
  ],
  [
-  "S2A-18 the cold half's fold-back memory kept",
-  "main.js",
-  "    L1.clearKept?.();\n",
-  "\n"
- ],
- [
   "S2A-19 the split cold layout said patched",
   "main.js",
   "        if (St.half && this.L?.mode === \"tree\") this.L.how = \"fresh\";",

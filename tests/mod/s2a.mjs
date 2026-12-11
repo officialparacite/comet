@@ -262,6 +262,10 @@ if (on(3)) {
     const docs = Array.from({ length: 70 }, (_, i) => touch(`docs/d${String(i).padStart(2, "0")}.md`, t - 50 - i, "read", "p1"));
     w.core.push({ ...busyPic(1, t), files: [...fill(600), ...docs, ...fill(1300).slice(600)] }); await look();
     await w.frame(300); w.core.push({ ...busyPic(2, at()), files: [...fill(600), ...docs, ...fill(1300).slice(600), touch("src/new.rs", at(), "new")] }); await look();
+    // (Their row life over and docs/ gone from the picture: what the tree folds back to is what a first layout showed,
+    // nothing of the first half's.)
+    await w.frame(12000); w.core.push({ ...busyPic(3, at()), files: [...fill(600), ...docs, ...fill(1300).slice(600)] }); await look();
+    await w.frame(300); w.core.push({ ...busyPic(4, at()), files: [...fill(1300)] }); await look();
   };
   const acrossOut = await both(across, { shared: { "comet.foldto": 3 } });
   same(acrossOut, "a big first picture with a folder across its halves, old rows folding back to 3 levels");
