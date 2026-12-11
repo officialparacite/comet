@@ -23,7 +23,7 @@ const OBSOLETE = new Map([
   [8, "the monitor's flow over FT's folder cables (the monitor's round 2 flow: f2.mjs section 10)"],
   [9, "the node probe with 20 folder joins (f2.mjs section 11, the Herdr probe tests/probes/comet-flow)"],
 ]);
-const live = n => { const why = OBSOLETE.get(n); if (why) console.log(`OBSOLETE in round 2 (F2): section ${n}: ${why}`); return !why; };
+const live = n => { const why = OBSOLETE.get(n); if (why && process.env.COMET_OBSOLETE === "run") return true; /* ((M5) the runner flag: tests/mod/OBSOLETE-round2.md) */ if (why) console.log(`OBSOLETE in round 2 (F2): section ${n}: ${why}`); return !why; };
 // The mod's files under the strict stub, as harness.mjs loadMod copies them (a copy of this file's own).
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-flow."));
 process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));

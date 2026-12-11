@@ -34,7 +34,7 @@ const OBSOLETE = new Map([
   [14, "Travel speed and Bursts changed mid-travel (as 13)"],
   [16, "Map: tree after boxes makes a travel (none made)"],
 ]);
-const on = () => { ++section; const why = OBSOLETE.get(section); if (why) { console.log(`OBSOLETE in round 2 (F2): section ${section}: ${why}`); return false; } return section === ONLY || ONLY === null; };
+const on = () => { ++section; const why = OBSOLETE.get(section); if (why && process.env.COMET_OBSOLETE !== "run") { console.log(`OBSOLETE in round 2 (F2): section ${section}: ${why}`); return false; } return section === ONLY || ONLY === null; };
 const pass = s => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${s.slice(0, 80)}"`); passed++; console.log(`PASS: ${s}`); };
 // The mod's files under the strict stub, as harness.mjs loadMod copies them (a copy of this file's own).
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-fxj."));
