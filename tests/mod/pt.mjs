@@ -85,8 +85,9 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const c = PT.linked(L, pic, { kind: "proc", ref: CARGO });
   assert(c.procs.has(`${CARGO}/rustc`) && c.procs.has(`${CARGO}/rustc/clang/ld`) && !c.procs.has(KIRO) && !c.procs.has(`${KIRO}/bash/git`), "cargo: it and what it started, not kiro nor git");
   // ((M5) E8's exact files and T2's row life: Cargo.lock and Cargo.toml (touched seconds before the scene's end) have no
-  // rows of their own any more; cargo's live target/ and its files do.)
-  assert(["target", "target/.rustc_info.json"].every(k => c.rows.has(k)) && c.ups.has("") && !c.rows.has(".git"), `cargo's rows: target and its files lit, the space's root at UP (${[...c.rows]})`);
+  // rows of their own any more; cargo's live target/ and its files do. ((R2F-c) E9: the fold `target` has no touch of its
+  // own (its files have their own entries): its row is on the way to cargo's files, at UP, as the space's root.)
+  assert(["target/.rustc_info.json"].every(k => c.rows.has(k)) && c.ups.has("target") && !c.rows.has("target") && c.ups.has("") && !c.rows.has(".git"), `cargo's rows: target's files lit, target and the space's root at UP (${[...c.rows]})`);
   const s = PT.linked(L, pic, { kind: "row", ref: "src" });
   // ((M5) T2's folder rows hold their own entries only (members); its insides are the rows under it.)
   const inside = new Set(L.rows.filter(r => r.key.startsWith("src/")).flatMap(r => r.members ?? []));
@@ -137,7 +138,8 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const want = naive(m.L, m.pic, { kind: "proc", ref: RUSTC });
   for (const r of m.L.rows.filter(r => w.byId(`row:${r.key}`))) assert(near(rowA(r.key), r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED), `row ${r.key}: ${rowA(r.key)}`);
   // ((M5) E8's scene: .git's row (a busy fold or out of the list's view) checked when drawn.)
-  assert(want.rows.has("target") && (!w.byId("row:.git") || rowA(".git") === FADED), "kiro, passed over on the way, lit nothing: rustc's rows lit, .git faded");
+  // ((R2F-c) E9: target has no touch of its own, its files do: it is on the way to rustc's rows (UP).)
+  assert(want.ups.has("target") && [...want.rows].some(k => k.startsWith("target/")) && (!w.byId("row:.git") || rowA(".git") === FADED), "kiro, passed over on the way, lit nothing: rustc's rows lit (target/ on their way), .git faded");
   for (const r of m.L.rows.filter(r => r.meter > 0)) { const id = w.ids(x => x.startsWith(`meter:row:${r.key}~`))[0]; if (id) assert(near(opv(w.byId(id), "opacity"), 0.85 * (r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED)) && trans(id)?.[2]?.duration === POINT_MS, `meter of ${r.key} with its row`); }
   // (The lists are windowed: the rows drawn.)
   const drawnF = m.F.rows.filter(f => w.byId(`files-row:${f.path}`)), drawnP = m.D.procs.filter(p => w.byId(`insp-proc:${p.id}`));

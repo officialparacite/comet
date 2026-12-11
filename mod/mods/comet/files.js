@@ -2,7 +2,8 @@
 // the tree in tree mode only. A grid node of the same kind as the process Inspector (IG1: on the grid at its on-screen
 // size, its place kept per space and form, the "Stay on top" pin, never hidden, a chip at the view's edge while it's off
 // screen; main.js filesAt), with one wide glowing input slot on its left edge (panel.js slotEl). Its rows are the exact
-// files the map shows (L.rows' members that are alive, L.rowOf; folded folders by their own paths), alerts first, then
+// files the map shows (L.rows' members that are alive, L.rowOf; (R2F-c, E9) an engine's folded folder only when it was
+// listed itself, readdir: its touched files are rows of their own), alerts first, then
 // the newest touch first; a row: the path cut in the middle to fit, each kind done to it with its count in its last
 // toucher's colour (a sensitive file red, with the alert triangle). A windowed list that scrolls by itself (as the comet
 // list, U2): only the rows near the view are built. Words go on the hint line (main.js hintOf), the panel shows icons,
@@ -74,6 +75,9 @@ export function filesRows(L, pic, o = {}) {
     // ((LF) Dead boxes gray lays the whole space out: a file never touched is no row here (the touched ones stay, gray
     // once their tree row is).)
     if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;
+    // ((R2F-c, E9) An engine's folded folder is no touched row of its own unless the folder itself was listed (readdir:
+    // its own `did`, E9 sends none else): its touched files are rows of their own (the review of E8, finding 2).)
+    if (e.folded && !e.did) continue;
     // ((M5, the lead's ruling: checklist 58) Written from where the tree places it: ~/…, $TMPDIR/… or /…, the shown space's
     // own files too (T2's places: L.places.show of its absolute place); `view` for the hint bar.)
     const sens = Boolean(e.sensitive), view = L.places?.abs && L.places?.show ? L.places.show(L.places.abs(p)) : p, name = shown(view);
