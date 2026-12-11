@@ -508,7 +508,8 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
     // A link to a plain file of the owner's that only they can change is
     // read through, as settings.json is (a dotfiles link).
     let (kept, kept_settings) = (f.root.join("kept-track.json"), f.root.join("kept-settings.json"));
-    std::fs::write(&kept, "{\"terminals\": [\"t7\"]}\n").unwrap();
+    // (E8: a terminal Herdr has, so its next read keeps it.)
+    std::fs::write(&kept, "{\"terminals\": [\"t2\"]}\n").unwrap();
     std::fs::write(&kept_settings, "{\"trail\": 3}\n").unwrap();
     chmod(&kept, 0o600);
     chmod(&kept_settings, 0o600);
@@ -517,7 +518,7 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
         symlink(to, p).unwrap();
     }
     f.start();
-    assert_eq!((f.status()["settings_why"].clone(), f.status()["track_why"].clone(), f.tracked(&[])), (Value::Null, Value::Null, vec!["t7".to_string()]));
+    assert_eq!((f.status()["settings_why"].clone(), f.status()["track_why"].clone(), f.tracked(&[])), (Value::Null, Value::Null, vec!["t2".to_string()]));
     f.said_unusable(0);
     assert!(f.stop().success());
 }
@@ -552,7 +553,8 @@ fn a_change_serve_cant_write_to_track_json_is_said_in_the_answer_and_status() {
     assert_eq!(off, json!({"comet": 1, "kind": "track", "space": "mac", "terminals": [], "why": why}));
     assert_eq!(f.status()["track_why"].as_str(), Some(why), "{}", f.status());
     assert_eq!(track(&f, &[])["why"].as_str(), Some(why), "a list says it too");
-    assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap(), json!({"terminals": ["t1"]}));
+    // (E8: with t1's creation time once Herdr's snapshot is read.)
+    assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap()["terminals"], json!(["t1"]));
     let log = f.log();
     assert_eq!(log.matches(why).count(), 1, "said once in the log: {log}");
     assert!(!log.contains(&f.root.display().to_string()), "no path in the log: {log}");
@@ -744,7 +746,8 @@ fn tracking_follows_herdrs_terminals_and_never_takes_one_numbered_again() {
     assert_eq!(saved(), json!({"terminals": ["t2"], "created": {"t2": made}}));
     // Tracked again, the new t1 is its own terminal.
     assert_eq!(f.tracked(&["--terminal", "t1", "on"]), ["t2", "t1"]);
-    assert_eq!(saved()["created"]["t1"].as_i64(), Some(made + 5_000));
+    // (Bound at the on, or at the read that brings Herdr's new t1.)
+    wait_for("the new t1 bound", Duration::from_secs(5), || saved()["created"]["t1"].as_i64() == Some(made + 5_000));
     // t2 closed in Herdr: no longer tracked.
     f.herdr_event("removed", "t2", 3, json!({}));
     wait_for("t2 let go", Duration::from_secs(5), || f.tracked(&[]) == ["t1"]);
