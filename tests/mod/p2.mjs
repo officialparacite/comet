@@ -247,7 +247,7 @@ if (on()) {
     const d = Math.hypot(c.head.x - c.J.x, c.head.y - c.J.y);
     assert(d <= FL.HEAD_BACK + 10 * i + 1.5, `${c.pr.name}'s head ${d.toFixed(1)} px from the join (at most ${FL.HEAD_BACK + 10 * i})`);
     assert(Math.abs(c.head.y - (rb.y + rb.h / 2)) <= 40, `${c.pr.name}'s head by /'s input, not down the cables (${(c.head.y - rb.y).toFixed(1)} px below /'s top)`);
-    assert(c.r <= CO.headR(c.gen) * 0.35 * m.geo.text + 1e-6, `${c.pr.name}'s head small (${c.r.toFixed(2)} px, a root comet's ${(CO.headR(0) * 0.35).toFixed(2)})`);
+    assert(c.r <= CO.headR(c.gen) * 0.25 * m.geo.text + 1e-6 && CO.headR(0) * 0.25 <= 3.8, `${c.pr.name}'s head small as the video's (core ${c.r.toFixed(2)} px; the video's 3.6)`);
   }
   const ys = cs.map(c => c.head.y), xs = cs.map(c => c.head.x);
   assert(Math.max(...ys) - Math.min(...ys) <= 24 && Math.max(...xs) - Math.min(...xs) <= 24, `the heads together (spread ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} x ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} px)`);
