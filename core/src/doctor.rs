@@ -1136,12 +1136,13 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         None => e.message,
     };
     // track.json, by the same rules, in the state folder (its own check says
-    // what's wrong with the folder): serve tracks none of its terminals in
-    // Whole Mac while it's refused.
-    let track = state_ok.then(|| crate::track::Tracked::load_owned(&paths.state, me).err()).flatten().map(|e| {
-        let help = e.help.unwrap_or_default();
-        format!("{}, so serve tracks none of its terminals in Whole Mac: {help}", e.message)
-    });
+    // what's wrong with the folder). serve reads it only as it starts, so
+    // while serve runs, what Whole Mac tracks is said from its status
+    // (track_why), and the file as it is now is what its next start takes
+    // (the review of E6 and E7c, its issue 5).
+    let serve_track = status.as_ref().map(|s| s["track_why"].as_str().map(str::to_string));
+    let file_track = state_ok.then(|| crate::track::Tracked::load_owned(&paths.state, me).err()).flatten();
+    let track = track_said(serve_track, file_track);
     out.push(match (Settings::load_owned(&paths.settings(), platform, me), Always::load_owned(&paths.always(), me), track) {
         (Ok(s), Ok(a), None) => check(
             "settings",
@@ -1158,6 +1159,34 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         (Err(e), _, t) | (_, Err(e), t) => check("settings", false, [Some(said(e)), t].into_iter().flatten().collect::<Vec<_>>().join("; ")),
     });
     out
+}
+
+/// The settings line's words for track.json, None when there's nothing to
+/// say: `serve` is status's track_why when serve runs (Some(None): serve
+/// took the file, or wrote its own since), None when it doesn't; `file` is
+/// why track.json as it is now would be refused (by its next start).
+fn track_said(serve: Option<Option<String>>, file: Option<crate::err::Error>) -> Option<String> {
+    let fix = |e: &crate::err::Error| e.help.clone().unwrap_or_default();
+    Some(match (serve, file) {
+        (None | Some(None), None) => return None,
+        (None, Some(e)) => format!("{}, so serve tracks none of its terminals in Whole Mac when it starts: {}", e.message, fix(&e)),
+        (Some(None), Some(e)) => format!("serve tracks its terminals in Whole Mac now, but {}, so it tracks none of them when it starts again: {}", e.message, fix(&e)),
+        (Some(Some(why)), file) if why == crate::track::UNWRITABLE => match file {
+            None => format!("serve says {why}"),
+            Some(e) => format!("serve says {why}; and {}, so serve tracks none of its terminals in Whole Mac when it starts again: {}", e.message, fix(&e)),
+        },
+        (Some(Some(why)), None) => {
+            format!("serve tracks none of track.json's terminals in Whole Mac: as it started, {why}; the file is fine now, so serve takes it when it starts again")
+        }
+        (Some(Some(why)), Some(e)) if e.message == why => {
+            format!("serve tracks none of track.json's terminals in Whole Mac, and won't when it starts again: {why}: {}", fix(&e))
+        }
+        (Some(Some(why)), Some(e)) => format!(
+            "serve tracks none of track.json's terminals in Whole Mac: as it started, {why}; now {}, so it won't when it starts again either: {}",
+            e.message,
+            fix(&e)
+        ),
+    })
 }
 
 /// The monitor's view settings that differ from comet's defaults, for the

@@ -295,9 +295,11 @@ open at once).
   `skipped`), each open or always-on
   space's folder as serve listed it (`listing` in its status; what to do when macOS refused it),
   Herdr answering, the installed copy and its link, the settings (the monitor's view only where it
-  isn't comet's default: "; the monitor: trails as dots, boxes never go"; and track.json, by the
-  rules serve takes it by: refused, why, what to do, and that serve tracks none of its terminals in
-  Whole Mac). The engine's line counts the open spaces ("2 spaces open, Whole Mac among them").
+  isn't comet's default: "; the monitor: trails as dots, boxes never go"; and track.json, which
+  serve reads only as it starts: with serve running, what it tracks from status's `track_why`
+  (the file refused as it started, or a change it couldn't write), and the file as it is now, by
+  the rules serve takes it by, for serve's next start: refused, why, what to do, and that serve
+  then tracks none of its terminals in Whole Mac). The engine's line counts the open spaces ("2 spaces open, Whole Mac among them").
   Each check is `{"name", "ok",
   "say"}`, and a check not made this time has `"skipped": true` (and `ok` false). One line a
   check in a terminal.
