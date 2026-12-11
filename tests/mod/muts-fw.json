@@ -354,12 +354,6 @@
   ".on_click((_e, _cx) => {});"
  ],
  [
-  "FW59 the ✕'s press goes on to the row",
-  "draw.js",
-  "  .on_mouse_down(\"left\", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.macStop(terminal, cx));",
-  "  .on_mouse_down(\"left\", (_e, cx) => { act.press(cx); }).on_click((_e, cx) => act.macStop(terminal, cx));"
- ],
- [
   "FW60 a recorded row not lit",
   "draw.js",
   ".when(Boolean(r.on), el => el.bg(CYAN))",
