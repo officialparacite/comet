@@ -1173,7 +1173,7 @@ fn view_said(s: &Settings, d: &Settings) -> String {
         parts.push(format!("the {} comets first", if s.rank == crate::settings::Rank::Recent { "most recent" } else { "busiest" }));
     }
     if s.grid_motion != d.grid_motion {
-        parts.push(if s.grid_motion { "the grid's dots drifting" } else { "the grid still" }.to_string());
+        parts.push(if s.grid_motion { "the grid's dots twinkling" } else { "the grid still" }.to_string());
     }
     if s.ticks.start != d.ticks.start {
         parts.push(format!("boxes start with {} ticks", s.ticks.start));
@@ -1364,7 +1364,7 @@ mod tests {
         let d = Settings::defaults(Platform::Mac);
         assert_eq!(view_said(&d, &d), "", "comet's defaults: the line as it was");
         let all = Settings { trail_style: TrailStyle::Dots, box_life_s: None, places: Placing::Packed, rank: Rank::Recent, grid_motion: true, ..d.clone() };
-        assert_eq!(view_said(&all, &d), "; the monitor: trails as dots, boxes never go, boxes packed, the most recent comets first, the grid's dots drifting");
+        assert_eq!(view_said(&all, &d), "; the monitor: trails as dots, boxes never go, boxes packed, the most recent comets first, the grid's dots twinkling");
         for (life, says) in [(Some(300), "boxes go after 5 min"), (Some(3600), "boxes go after 1 h"), (Some(90), "boxes go after 90 s"), (Some(10), "boxes go after 10 s")] {
             assert_eq!(view_said(&Settings { box_life_s: life, ..d.clone() }, &d), format!("; the monitor: {says}"));
         }

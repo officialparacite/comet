@@ -75,7 +75,7 @@ Herdr space for comet's monitor to draw.
       its last touch in the touched view (10 to 3600 s, or never; 60),
       boxes in their places in the whole space or packed (fixed), which
       comets the comet count keeps, the busiest over the last 10 s or the
-      most recent (busiest), the grid's dots drifting (off).
+      most recent (busiest), the grid's dots twinkling (off).
 
   comet-core execs [--after N [--run RUN]] [--wait SECONDS]
       The programs started in the terminals of the spaces comet watches

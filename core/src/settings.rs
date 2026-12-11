@@ -369,7 +369,7 @@ pub struct Settings {
     pub places: Placing,
     /// Which comets the comet count keeps.
     pub rank: Rank,
-    /// The dot grid drifts, as in space.
+    /// The dot grid twinkles, as stars do (the monitor's Moving dots).
     pub grid_motion: bool,
     /// A box's ticks to live (box_life_s no longer decides it).
     pub ticks: Ticks,

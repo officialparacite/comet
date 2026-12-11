@@ -185,7 +185,7 @@ open at once).
   ("fixed", the default: boxes at their place in the whole space, or "packed": `settings places
   fixed|packed`), `rank` (which comets the comet count keeps: "busiest" over the last 10 s, the
   default, or "recent", the most recently active: `settings rank busiest|recent`) and
-  `grid_motion` (the dot grid drifts: false by default; `settings grid-motion on|off`), and a
+  `grid_motion` (the dot grid twinkles: false by default; `settings grid-motion on|off`), and a
   box's ticks to live, `ticks` `{"start": 60, "feed": 20, "tick_s": 1}` as shared comet.ticks has
   them (a new box's ticks, each touch's, a tick's seconds or null for stopped; each one of the
   monitor's steps: start 10, 20, 30, 60, 120, 300 or 600, `settings start N`; feed 5, 10, 20, 30 or
