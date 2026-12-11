@@ -428,8 +428,8 @@
  [
   "4 a message under the part's words",
   "main.js",
-  "    if (this.note && Date.now() < this.note.until) return line(",
-  "    if (this.note && !H && Date.now() < this.note.until) return line("
+  "    if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return line(",
+  "    if (this.note && !H && Date.now() < this.note.until && !(this.note.soft && H)) return line("
  ],
  [
   "4 a message stays over another part's words",

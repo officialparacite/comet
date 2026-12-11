@@ -88,5 +88,29 @@
   "rowmove.js",
   "      const a = above == null ? undefined : this.drawnAt(above, now + LATER_MS) ?? was(above);",
   "      const a = above == null ? undefined : was(above);"
+ ],
+ [
+  "P4-15 the wide idle hint without the video's second words",
+  "main.js",
+  "    : [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"], [\"click\", \"a file row or a comet: the Inspector\"]",
+  "    : [[\"scroll \\u2195\", \"the list\"], [\"click\", \"a file row or a comet: the Inspector\"]"
+ ],
+ [
+  "P4-16 below wide the strip's words after the row's",
+  "main.js",
+  "[[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a strip to slide its Inspector out\"], [\"hover\", \"a row: its full name here\"]",
+  "[[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"], [\"hover\", \"a strip to slide its Inspector out\"]"
+ ],
+ [
+  "P4-17 a soft note over the row's words",
+  "main.js",
+  "if (this.note && Date.now() < this.note.until && !(this.note.soft && H)) return",
+  "if (this.note && Date.now() < this.note.until) return"
+ ],
+ [
+  "P4-18 the safety limit's note not soft",
+  "main.js",
+  "{ this.say(SAFE_WORDS[step], cx); this.note.soft = true; }",
+  "{ this.say(SAFE_WORDS[step], cx); }"
  ]
 ]

@@ -48,6 +48,6 @@
  ["L2-46 the names not cut", "treedraw.js", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : text;"],
  ["L2-47 a count kept from boxes mode hides comets in tree mode", "filter.js", "    const count = this.m.treeOn?.() ? null : this.count;\n", "    const count = this.count;\n"],
  ["L2-48 / always fully alive", "list.js", "ui.fade ?? null, lifeOf(R, ui.life ?? null));", "ui.fade ?? null, { level: 1, ms: 0, dying: null });"],
- ["L2-49 the tree's ways without the scroll", "main.js", ": [[\"scroll \\u2195\", \"the list\"], [\"click\", \"a file row or a comet: the Inspector\"]", ": [[\"click\", \"a file row or a comet: the Inspector\"]"],
+ ["L2-49 the tree's ways without the scroll", "main.js", ": [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"]", ": [[\"hover\", \"a row: its full name here\"]"],
  ["L2-50 the strip's way at wide too, the clicks first below wide", "main.js", "  ? (tier && tier !== \"wide\"\n", "  ? (tier && tier === \"wide\"\n"]
 ]

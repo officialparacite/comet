@@ -212,8 +212,8 @@
  [
   "T2-38 stepping off unsaid",
   "main.js",
-  "if (step > 0 || was > 0) this.say(SAFE_WORDS[step], cx);",
-  "if (step > 0) this.say(SAFE_WORDS[step], cx);"
+  "if (step > 0 || was > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }",
+  "if (step > 0) { this.say(SAFE_WORDS[step], cx); this.note.soft = true; }"
  ],
  [
   "T2-39 ls without its space (E8: a protected folder refused)",

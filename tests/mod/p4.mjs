@@ -1,14 +1,15 @@
 // Polish part P4 (round 2): the motion bugs part VR5 found in the real app (compare-cloud/r2b/findings.md), each checked
 // on the real mod in the strict stub with Herdr's native motion modelled (a row's top on its spring, opacity transitions:
 // v0.1.21 apply_motion, as screen.js Glide solves it). Each section fails on M6's checkpoint 5aedcb1 (or on a planted bug:
-// tests/mod/muts-p4.json). Made-up names only; section 1b plays the round 2 reel when P4_REEL names its folder (else the
-// owner's scratch copy, when there; else it says SKIP).
+// tests/mod/muts-p4.json). Made-up names only; section 3 plays three of the round 2 reel's pictures (its fixture, or the
+// reel folder P4_REEL names).
 //   node tests/mod/p4.mjs        (P4_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { homedir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { world, S, op, opv, text, loadMod, modFile } from "./harness.mjs";
 
 const ONLY = process.env.P4_ONLY ? Number(process.env.P4_ONLY) : null;
@@ -78,7 +79,7 @@ class Motion {
     });
     for (const id of [...this.el.keys()]) if (!seen.has(id)) this.el.delete(id);
   }
-  at(t) { return [...this.el.values()].map(m => ({ id: m.id, key: m.id.slice(4), z: m.z, y: this.topAt(m.top, t), h: m.h, o: this.opAt(m.op, t), name: m.name })); }
+  at(t) { return [...this.el.values()].map(m => ({ id: m.id, key: m.id.slice(4), z: m.z, y: this.topAt(m.top, t), h: m.h, o: this.opAt(m.op, t), to: m.op.to, name: m.name })); }
 }
 // The list's rows as drawn: tree-rows' row elements.
 const rowEls = w => kidsOf(w.byId("tree-rows")).filter(n => (S.idOf(n) ?? "").startsWith("row:"));
@@ -144,6 +145,12 @@ if (on()) {
       // (A row coming in or leaving while it's on its way is drawn behind every other row: before them in tree-rows.)
       const order = rows.slice().sort((a, b) => a.z - b.z), firstKept = order.findIndex(r => !back.has(r.key) && r.o > 0.99);
       if (t < 200 && firstKept >= 0 && order.slice(firstKept).some(r => back.has(r.key) && r.o < 0.99)) bad.push(`${t} ms: a row on its way drawn over the rest`);
+      // (A coming row is drawn at 0 first (it starts out a render later); a leaving one fades to 0 once the layout moves.)
+      const inB = new Set((B?.rows ?? []).map(r => r.key));
+      for (const r of rows) {
+        if (t <= 40 && back.has(r.key) && inB.has(r.key) && r.to > 0) bad.push(`${t} ms: ${r.key} comes in drawn at ${r.to}`);
+        if (t >= 90 && back.has(r.key) && !inB.has(r.key) && r.to > 0) bad.push(`${t} ms: ${r.key} leaves drawn at ${r.to}`);
+      }
       if (process.env.P4_DBG && t % 80 === 0) console.log(t, rows.filter(r => r.o > 0.1).sort((a, b) => a.y - b.y).map(r => `${(r.key || "sp").slice(-12)}@${Math.round(r.y)}`).join(" "));
       for (const x of overlaps(rows, anchor, back)) bad.push(`${t} ms: ${x}`);
     });
@@ -178,14 +185,17 @@ if (on()) {
 
 // ---- 1b. (items 1 and 2 on the round 2 reel: the pictures the rig's fine run took at 13.5, 14.3 and 14.7 s) $TMPDIR/
 // ---- opens 36 rows above `~/` (14.3), then folds while build/ opens below the space (14.7): no row over another, no hole
-const REEL = process.env.P4_REEL ?? join(homedir(), ".local/state/comet-dev/vr/reels/mac-scene-r2");
+// (The three pictures, as the reel has them (engine E9b's replay of tests/fixtures/mac-scene.jsonl.gz, its paths where the
+// videos have them): tests/fixtures/reel-r2-134-142-146.json.gz; P4_REEL: a reel folder of NNN.json instead.)
+const REEL = process.env.P4_REEL ?? null, FIXED = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "reel-r2-134-142-146.json.gz");
+const reelRaw = i => REEL ? JSON.parse(readFileSync(join(REEL, `${String(i).padStart(3, "0")}.json`), "utf8")) : JSON.parse(gunzipSync(readFileSync(FIXED)).toString("utf8"))[[134, 142, 146].indexOf(i)];
 const reelPic = (i, at) => {
-  const P = JSON.parse(readFileSync(join(REEL, `${String(i).padStart(3, "0")}.json`), "utf8")), d = at - P.at;
+  const P = reelRaw(i), d = at - P.at;
   const shift = o => Array.isArray(o) ? o.map(shift) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, shift(v)])) : typeof o === "number" && Math.abs(o - P.at) < 30 * 86400000 ? o + d : o;
   return { ...shift(P), seq: i + 1, at, comet: 1, kind: "picture" };
 };
 if (on()) {
-  if (!existsSync(join(REEL, "146.json"))) console.log(`SKIP: the round 2 reel's pictures (${REEL}) aren't here: P4_REEL names their folder`);
+  if (REEL ? !existsSync(join(REEL, "146.json")) : !existsSync(FIXED)) console.log(`SKIP: the round 2 reel's pictures (${REEL ?? FIXED}) aren't here`);
   else {
     main.forgetHistories?.();
     const RS = { ...herdrSpace("sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4", "rift", "/Users/me/Repos/rift") };
@@ -210,5 +220,33 @@ if (on()) {
     }
     pass("(P4, items 1 and 2) the round 2 reel's pictures 134, 142, 146 (the rig's fine run): $TMPDIR's 36 rows come in above `~/` and fold back while build/ opens below the space, no row drawn over another, no hole above the space row, `/` and the space row in every layout");
   }
+}
+// ---- 4. (item 4, the hint bar; checklist 55, 59) the idle hint opens with the videos' words at each width; resting on a
+// ---- row shows its full name while the safety limit's words stay at the line's right end ------------------------------
+if (on()) {
+  const hintText = w => text(w.byId("comet-hint"));
+  for (const [size, tier, want] of [[[1800, 1100], "wide", "scroll \u2195the listhovera row: its full name here"], [[1200, 900], "medium", "scroll \u2195the listhovera strip to slide its Inspector out"],
+    [[700, 800], "narrow", "scroll \u2195the listhovera strip to slide its Inspector out"]]) {
+    const w = await treeWorld({ size }), m = w.monitor();
+    assert.equal(m.geo.tier, tier, `(${size[0]} px: ${tier})`);
+    assert(hintText(w).startsWith(want), `${tier}: the idle hint opens with the video's words (${hintText(w).slice(0, 90)})`);
+    noErrors(w);
+  }
+  // (The safety limit steps in while the pointer rests on a row: the row's full name on the left, the limit's words right.)
+  const w = await treeWorld({ shared: { "comet.safety": true } }), m = w.monitor(), key = "src/a.rs", b = m.rowBox(key);
+  await w.pointAt({ x: b.x + 40, y: b.y + b.h / 2 });
+  await w.frame(50);
+  const full = TD.pillName(m.L.row.get(key));
+  assert(hintText(w).includes(full), `resting on ${key}: its full name in the hint bar (${hintText(w).slice(0, 80)})`);
+  m.safeStep(1, null);
+  m.showHint?.(true);
+  await w.frame(20);
+  const sw = w.byId("hint-safety");
+  assert(sw && text(sw) === mod.main.SAFE_WORDS[1], `the safety limit's words at the right end (${sw && text(sw)})`);
+  assert(text(w.byId("hint-text") ?? w.byId("comet-hint")).includes(full) && !text(w.byId("hint-text") ?? w.byId("comet-hint")).includes(mod.main.SAFE_WORDS[1]), `and the row's name stays on the left, not the limit's words (${hintText(w).slice(0, 90)})`);
+  await w.frame(7000);
+  assert(text(w.byId("hint-text") ?? w.byId("comet-hint")).includes(full), "still the row's name after the note's time");
+  noErrors(w);
+  pass("(P4, item 4) the idle hint opens with the videos' words (wide: \"scroll \u2195 the list \u00b7 hover a row: its full name here\"; below wide: \"\u2026 hover a strip to slide its Inspector out\"); resting on a row shows its full name while the safety limit's words stay at the right end");
 }
 console.log(`p4: ${passed} passed`);
