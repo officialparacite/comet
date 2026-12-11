@@ -188,8 +188,8 @@
  [
   "PT31 let go without laying the tree out",
   "main.js",
-  "    if (used && this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }",
-  "    if (false) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }"
+  "    if (used && this.pic) this.relaySoon(cx);",
+  "    if (false) this.relaySoon(cx);"
  ],
  [
   "PT32 no grace after the last row",

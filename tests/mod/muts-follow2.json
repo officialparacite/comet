@@ -128,7 +128,7 @@
  [
   "FW21 tracking doesn't re-aim",
   "main.js",
-  "cx.timer.after(0, cx => { this.canvas.reaim(); this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }",
-  "cx.timer.after(0, cx => { this.relayout(); this.refresh({ top: true, map: true, insp: true, hint: true }, cx); }); }"
+  "cx.timer.after(0, cx => { this.canvas.reaim(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }",
+  "cx.timer.after(0, cx => { this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }"
  ]
 ]

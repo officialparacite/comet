@@ -66,22 +66,22 @@
   "if (true) { this.take(pic, cx); return; }"
  ],
  [
-  "S2A-11 no turn between two stages",
+  "S2A-11 no turn between two stages ((S2C) re-aimed: stagedJobs/picStaged)",
   "main.js",
-  "      await cx.sleep(STAGE_GAP_MS);\n      if (this.closed || this.gen !== St.gen) { St.dead = true; return; }",
-  "      await null;\n      if (this.closed || this.gen !== St.gen) { St.dead = true; return; }"
+  "      await cx.sleep(STAGE_GAP_MS);\n      if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic)) { St.dead = true; return; }",
+  "      await null;\n      if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic)) { St.dead = true; return; }"
  ],
  [
-  "S2A-12 the answer's turn runs the first stage",
+  "S2A-12 the answer's turn runs the first stage ((S2C) re-aimed: stagedJobs/picStaged)",
   "main.js",
-  "          await this.stageGap(St, cx);\n          if (St.dead) break;",
-  "          if (i) await this.stageGap(St, cx);\n          if (St.dead) break;"
+  "      await this.stageGap(St, cx);\n      if (St.dead) { if (this.relayWant?.by === St) this.relayWant.by = null; return; }",
+  "      if (i) await this.stageGap(St, cx);\n      if (St.dead) { if (this.relayWant?.by === St) this.relayWant.by = null; return; }"
  ],
  [
-  "S2A-13 a queued picture never taken",
+  "S2A-13 a queued picture never taken ((S2C) re-aimed: stagedJobs/picStaged)",
   "main.js",
-  "for (let job = { pic, read: null }; job; job = this.queued, this.queued = null) {",
-  "for (let job = { pic, read: null }; job; job = null, this.queued = null) {"
+  "        else { job = this.queued; this.queued = null; }",
+  "        else { job = null; this.queued = null; }"
  ],
  [
   "S2A-14 a relayout between two stages not noticed",
@@ -184,5 +184,137 @@
   "main.js",
   "    const quiet = now - (S.took ?? -Infinity) >= SAFE_HOLD_MS;",
   "    const quiet = false;"
+ ],
+ [
+  "S2C-1 relayouts never staged (the gate always light)",
+  "main.js",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout();",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 1e9) { this.relayout();"
+ ],
+ [
+  "S2C-2 light relayouts staged too",
+  "main.js",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout();",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 0) { this.relayout();"
+ ],
+ [
+  "S2C-3 the gate reads the picture's whole work, not the layout's",
+  "main.js",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout();",
+  "if (!this.pic || !cx?.spawn || (this.workWas ?? 0) < STAGE_WORK_MS) { this.relayout();"
+ ],
+ [
+  "S2C-4 a picture's commit doesn't tell the gate its layout's work",
+  "main.js",
+  "    this.layWas = St.times.reduce((a, t) => a + (t[0] === \"parse\" || t[0] === \"begin\" ? 0 : t[2] || 0), 0);\n",
+  "\n"
+ ],
+ [
+  "S2C-5 a staged relayout's commit draws nothing again",
+  "main.js",
+  "    this.flowTake(St.base, St.vis);\n    this.refresh(St.what, cx);\n",
+  "    this.flowTake(St.base, St.vis);\n"
+ ],
+ [
+  "S2C-6 a relayout's tree stage moves the picture's clock",
+  "main.js",
+  "        if (!St.relay) { this.base = base; this.got = St.got; }",
+  "        { this.base = base; this.got = St.got; }"
+ ],
+ [
+  "S2C-7 a relayout's tree patches the drawn rows (no copy)",
+  "main.js",
+  "before: this.pic, vis: null, hues: null, bar: null, copy: true });",
+  "before: this.pic, vis: null, hues: null, bar: null, copy: false });"
+ ],
+ [
+  "S2C-8 a relayout laid out at the wall clock, not the picture's",
+  "main.js",
+  "relay: true, what: { ...what }, gen: this.gen, base: this.now(),",
+  "relay: true, what: { ...what }, gen: this.gen, base: Date.now(),"
+ ],
+ [
+  "S2C-9 a staged picture doesn't take a wanted relayout in",
+  "main.js",
+  "      if (R && R.by !== St) { R.by = St; St.again = true; }\n",
+  "\n"
+ ],
+ [
+  "S2C-10 a picture taking a relayout in isn't begun again",
+  "main.js",
+  "      if (R && R.by !== St) { R.by = St; St.again = true; }\n",
+  "      if (R && R.by !== St) { R.by = St; }\n"
+ ],
+ [
+  "S2C-11 the picture's commit leaves out the relayout's parts",
+  "main.js",
+  "        if (this.relayWant?.by === St) { St.what = whatOf(St.what, this.relayWant.what); this.relayWant = null; }",
+  "        if (this.relayWant?.by === St) { this.relayWant = null; }"
+ ],
+ [
+  "S2C-12 the picture's commit draws the top bar only when its own picture says so",
+  "main.js",
+  " || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true,",
+  " || JSON.stringify(this.filters.bar()) !== St.bar, map: true,"
+ ],
+ [
+  "S2C-13 a relayout wanted during another doesn't begin it again",
+  "main.js",
+  "      if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }\n",
+  "\n"
+ ],
+ [
+  "S2C-14 two relayouts' parts replaced, not merged",
+  "main.js",
+  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };",
+  "    this.relayWant = { what: { ...what }, by: null };"
+ ],
+ [
+  "S2C-15 a relayout at once meanwhile not noticed",
+  "main.js",
+  "      if (St.again) { this.refresh(St.what, cx); return; }\n      if (i === STAGES.length) this.relayCommit(St, cx);",
+  "      if (i === STAGES.length) this.relayCommit(St, cx);"
+ ],
+ [
+  "S2C-16 ended by a relayout at once, its own parts not drawn",
+  "main.js",
+  "      if (St.again) { this.refresh(St.what, cx); return; }\n      if (i === STAGES.length) this.relayCommit(St, cx);",
+  "      if (St.again) return;\n      if (i === STAGES.length) this.relayCommit(St, cx);"
+ ],
+ [
+  "S2C-17 a relayout holds on to a picture dropped meanwhile",
+  "main.js",
+  "if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic)) { St.dead = true; return; }",
+  "if (this.closed || this.gen !== St.gen) { St.dead = true; return; }"
+ ],
+ [
+  "S2C-18 lifeNext schedules from the layout before while staging",
+  "main.js",
+  "    if (this.staging) return;\n    const ev = nextLife(this.L, u);",
+  "    const ev = nextLife(this.L, u);"
+ ],
+ [
+  "S2C-19 a relayout asked for during a staged job spawns a second job",
+  "main.js",
+  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };\n    if (this.staging) return;\n",
+  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };\n"
+ ],
+ [
+  "S2C-20 the files Inspector's wheel no gesture",
+  "main.js",
+  "    // picture's stages and the relayouts wait for it.)\n    this.wheelAt = Date.now();\n",
+  "    // picture's stages and the relayouts wait for it.)\n"
+ ],
+ [
+  "S2C-21 the files Inspector's history half's wheel no gesture",
+  "main.js",
+  "    if (which === \"files\") this.wheelAt = Date.now();\n",
+  "\n"
+ ],
+ [
+  "S2C-23 two relayouts' parts: the first's alone",
+  "stage.js",
+  "  for (const [k, v] of Object.entries(b ?? {})) if (v) o[k] = true;\n",
+  "\n"
  ]
 ]
