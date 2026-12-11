@@ -2,13 +2,16 @@
 // chips' counts. Run: node tests/mod/ftop.mjs (from the repo). Uses the strict stub (harness.mjs) and the fake engine
 // (fakecore.mjs, taught `track` and the space `mac` for this part). Made-up names only.
 import assert from "node:assert/strict";
-import { world, picture, riftSpace, text, opv, op, S } from "./harness.mjs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { world, picture, riftSpace, text, opv, op, S, MOD } from "./harness.mjs";
 
 const pass = what => console.log(`PASS: ${what}`);
 const noErrors = w => assert.deepEqual(w.host?.errors ?? [], [], "no task errors");
 
 // ---- the rules (tabs.js), pure
-const T = await import("../../mod/mods/comet/tabs.js");
+// ((FTop2) From the mod checked (harness.mjs MOD: COMET_MOD, the planted-bug runner's copy), not always the repo's.)
+const T = await import(pathToFileURL(join(MOD, "tabs.js")).href);
 {
   const spaces = [{ id: "a", name: "alpha" }, { id: "b", name: "beta" }, { id: "c", name: "gamma" }];
   const tabs = T.tabsOf({ open: { spaces: [{ id: "c", name: "gamma", unseen: 2 }, { id: "a", name: "alpha", unseen: 0 }] }, spaces, mark: null, panes: [], always: [], here: "a", unseen: 0 });
@@ -49,6 +52,7 @@ const T = await import("../../mod/mods/comet/tabs.js");
   assert.deepEqual(T.trackArgs(), ["track", "--space", "mac"]);
   assert.deepEqual(T.trackList({ ok: true, answer: { kind: "track", space: "mac", terminals: ["t1", 4, "t2"] } }), ["t1", "t2"]);
   assert.equal(T.trackList({ ok: true, answer: { kind: "open" } }), null);
+  assert.equal(T.trackList({ ok: true, answer: { kind: "track", space: "sp1", terminals: ["t1"] } }), null, "another space's answer isn't Whole Mac's list");
   assert.equal(T.trackList({ ok: false, code: "bad_args" }), null);
   // The counts: rows on the map per kind, on or off; a box with several kinds in each; own files folded left out.
   const pic = { files: [
