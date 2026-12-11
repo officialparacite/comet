@@ -105,7 +105,9 @@ export function inspectProc(pr, pic, L, now) {
     // `sens`; a box gives its toucher's colour as `by`. Before, a comet picked in tree mode coloured its files with a
     // process id, which Herdr refuses.)
     const row = String(it?.id ?? "").startsWith("row:");
-    return { path, name: shown(path) + (it?.kind === "folded" && !String(path).endsWith("/") ? "/" : ""), count, last, ago: ago(now - last),
+    // ((M5, the lead's ruling: checklist 58) In tree mode written from where the tree places it (~/…, $TMPDIR/…, /…).)
+    const view = L?.places?.abs && L?.places?.show ? L.places.show(L.places.abs(path)) : path;
+    return { path, name: shown(view) + (it?.kind === "folded" && !String(path).endsWith("/") ? "/" : ""), count, last, ago: ago(now - last),
       color: (row ? it.sens : it?.sensitive) ? RED : (row ? it.color ?? null : touchColor(it)) ?? DIM, out: it?.kind === "out" || /^[~$/]/.test(String(path)), it };
   });
   return {

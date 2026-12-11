@@ -74,8 +74,10 @@ export function filesRows(L, pic, o = {}) {
     // ((LF) Dead boxes gray lays the whole space out: a file never touched is no row here (the touched ones stay, gray
     // once their tree row is).)
     if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;
-    const sens = Boolean(e.sensitive), name = shown(p);
-    out.push({ path: p, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e),
+    // ((M5, the lead's ruling: checklist 58) Written from where the tree places it: ~/…, $TMPDIR/… or /…, the shown space's
+    // own files too (T2's places: L.places.show of its absolute place); `view` for the hint bar.)
+    const sens = Boolean(e.sensitive), view = L.places?.abs && L.places?.show ? L.places.show(L.places.abs(p)) : p, name = shown(view);
+    out.push({ path: p, view, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e),
       color: sens ? RED : lastBy(e, byId) ?? DIM });
   }
   out.sort((a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -140,7 +142,7 @@ export function fileHistRow(h, act, inner, now, fade) {
   const when = agoOf(now - h.last), nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(h) - textW(when, FILES_SMALL) - 8 * U);
   let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().items_center().gap(7 * U).px(6 * U).rounded(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx))
-    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).text_color(alpha(c, HIST_NAME)).child(midFit(shortDigits(shown(h.path)), FILES_NAME, nameW)))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).text_color(alpha(c, HIST_NAME)).child(midFit(shortDigits(shown(h.view ?? h.path)), FILES_NAME, nameW)))
     .children(kindsEls(h.kinds, c, HIST_NAME, `files-hkind:${h.path}`))
     .when(h.sens, e => e.child(svg(ICON.alert).flex_none().size(KIND_S).text_color(alpha(RED, HIST_NAME))))
     .child(div().flex_none().whitespace_nowrap().text_size(FILES_SMALL).text_color(alpha(DIM, HIST_TIME)).child(when));

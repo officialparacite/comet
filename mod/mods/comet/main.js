@@ -2701,6 +2701,17 @@ export class Monitor {
   // The history rows of the spaces shown, newest first.
   histProcs() { return this.histOn() ? this.histView().procs(this.histSpaces()) : []; }
   histFiles() { return this.histOn() ? this.histView().files(this.histSpaces()) : []; }
+  // ((M5, the lead's ruling: checklist 58) Path P (of SPACE's picture: the shown one's when absent) as the tree places it:
+  // ~/…, $TMPDIR/… or /… (T2's places), the shown space's own files too; an added space's relative path from its folder.)
+  pathView(p, space = null) {
+    const PL = this.L?.mode === "tree" ? this.L.places : null;
+    if (!PL?.abs || !PL?.show || typeof p !== "string") return p;
+    if (space != null && space !== this.space?.id && !/^(~|\$TMPDIR|\/)/.test(p)) {
+      const f = (this.L.spaces ?? []).find(s => s.id === space)?.folder ?? this.nav.spaceOf(space)?.folder ?? null;
+      if (typeof f === "string" && f.startsWith("/")) return PL.show(p ? `${f.replace(/\/+$/, "")}/${p}` : f);
+    }
+    return PL.show(PL.abs(p));
+  }
   // (describe) The comet list in tree mode with History on: running ones above the line, history below it.
   histDescribe(D) {
     if (!D || D.kind !== "space" || !this.histOn()) { if (D) D.half = null; return D; }
@@ -2814,13 +2825,13 @@ export class Monitor {
   // neither). {id, name, count, color, live, started, ended, files, more}.
   momentOf(ref) {
     const h = this.histLinks().proc(ref);
-    if (h) return { ...h, color: h.color ?? this.histColor(h.id), live: false, hist: true };
+    if (h) return { ...h, files: h.files.map(f => ({ ...f, view: this.pathView(f.path, h.space) })), color: h.color ?? this.histColor(h.id), live: false, hist: true };
     const pr = (this.pic?.procs ?? []).find(p => p.id === ref);
     if (!pr || !this.treeOn()) return null;
     // (The picture's files by path, made once a picture.)
     if (this.histIdx?.pic !== this.pic) { const m = new Map(); for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); this.histIdx = { pic: this.pic, idx: m }; }
     const idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
-    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files, more };
+    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };
   }
   // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its
   // files; anything else slides it back (kept drawn while it slides, then gone). A history process whose files aren't on
@@ -2888,9 +2899,9 @@ export class Monitor {
     const now = this.now(), life = this.histLife();
     switch (it.kind) {
       case "hist-proc": { const h = this.histLinks().proc(String(it.pid)); return h ? { text: `${procWords(h, now, life, shown)}${h.cmd && h.cmd !== h.name ? ` \u00b7 ${shown(h.cmd)}` : ""}`, click: null } : null; }
-      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(h.path)}`, click: null } : { text: shown(it.path), click: null }; }
+      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
       case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
-      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(k => `${KIND_SAID[k.k]} ${num(k.n)}\u00d7`).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
+      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(k => `${KIND_SAID[k.k]} ${num(k.n)}\u00d7`).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
       case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
       case "files-hist-list": return { text: `History: the files whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
       case "clear-history": return { text: "Clear history: both Inspectors and the tree's gray rows; from now on only new things show", click: "clear it" };
@@ -3551,7 +3562,7 @@ export class Monitor {
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);
     if (!half) return { rows, list: W, half: null };
-    const hist = this.histHeld("files", this.histFiles()), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    const hist = this.histHeld("files", this.histFiles()).map(h => ({ ...h, view: this.pathView(h.path, h.space) })), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist };
   }
@@ -3619,9 +3630,9 @@ export class Monitor {
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "files-row": {
         const r = (this.F?.rows ?? []).find(x => x.path === it.path);
-        if (!r) return { text: shown(it.path), click: null };
+        if (!r) return { text: shown(this.pathView(it.path)), click: null };
         const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
-        return { text: `${shown(r.path)}${r.sens ? " \u00b7 a sensitive file" : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
+        return { text: `${shown(r.view ?? r.path)}${r.sens ? " \u00b7 a sensitive file" : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
       }
     }
     return null;

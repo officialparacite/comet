@@ -104,7 +104,7 @@ export function momentEl(M, place, W, act, now, shown = s => String(s ?? ""), o 
     const nameW = Math.max(textW("x\u2026", INSP_NAME), inner - kindsWidth(f.kinds) - whenW - 16 * U - (f.sens ? INSP_ICON + 7 * U : 0)), id = `moment-row:${f.path}`;
     rows.push([i, h_flex().id(id).h(HALF_ROW).flex_none().w_full().items_center().gap(7 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
       .on_hover((on, cx) => act.hover({ id, kind: "moment-row", path: f.path, pid: M.id }, 4, on, cx, id))
-      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(f.sens ? mix(FG, RED, 0.3) : fc).child(cutMid(shown(f.path), INSP_NAME, nameW)))
+      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(f.sens ? mix(FG, RED, 0.3) : fc).child(cutMid(shown(f.view ?? f.path), INSP_NAME, nameW)))
       .children(kindsEls(f.kinds, fc, 1, `moment-kind:${f.path}`))
       // (A sensitive file: the alert triangle, as the files Inspector's row has it.)
       .when(f.sens, el => el.child(svg(ICON.alert).id(`moment-alert:${f.path}`).flex_none().size(INSP_ICON).text_color(RED)))
@@ -130,7 +130,7 @@ export function momentFitW(M, now, shown = s => String(s ?? "")) {
   let inner = textW(M ? M.name + (M.count > 1 ? ` \u00d7${num(M.count)}` : "") : "", INSP_NAME * 1.08) + textW(right, INSP_SMALL) + 24 * U + 17 * U;
   for (const f of files.slice(0, 200)) {
     const when = f.at != null ? agoOf(now - f.at) : "";
-    inner = Math.max(inner, textW(shown(f.path), INSP_NAME) + kindsWidth(f.kinds ?? []) + textW(when, INSP_SMALL) + 16 * U + 14 * U + (f.sens ? INSP_ICON + 7 * U : 0));
+    inner = Math.max(inner, textW(shown(f.view ?? f.path), INSP_NAME) + kindsWidth(f.kinds ?? []) + textW(when, INSP_SMALL) + 16 * U + 14 * U + (f.sens ? INSP_ICON + 7 * U : 0));
   }
   return Math.ceil(inner + 2 * MOMENT_PAD + 12 * U);
 }

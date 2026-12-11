@@ -349,4 +349,94 @@ if (on()) {
   pass("the lead's answer to C2: a space added to any copy's view (shared comet.joined) stays recorded when the layout's mark moves off it; added nowhere, it's closed as before");
 }
 
+// ---- 11. E8's real pictures through the merged mod, in order (take(): the tree, the flow, both Inspectors, the strips):
+// ---- nothing throws; every live touched file has its own row or sits in a busy fold counting it; ~/… and $TMPDIR/…
+// ---- entries at their real places under / (space.home, space.tmp); the space's row joins while a live path reaches it --
+if (on()) {
+  const w = await world({ pics: [picAt(0)], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100], history: 300 });
+  await w.frame(5);
+  const m = w.monitor(), life = (m.L?.rowlife ?? 10) * 1000;
+  const lastOf = e => { let t = Number.isFinite(e.last) ? e.last : null; for (const x of e.who ?? []) if (Number.isFinite(x?.[3]) && !(t >= x[3])) t = x[3]; return t; };
+  const ancestors = r => { const out = []; for (let p = r?.parent; p != null; p = m.L.row.get(p)?.parent) out.push(p); return out; };
+  const seen = [];
+  for (let i = 0; i < scene.length; i++) {
+    if (i > 0) { const p = picAt(i); w.core.push(p); for (let k = 0; k < 8 && m.pic?.seq !== p.seq; k++) await w.frame(60); }
+    await w.frame(5);
+    noErrors(w);
+    const pic = m.pic, L = m.L, now = m.now(), sp = pic.space;
+    assert.equal(pic.seq, scene[i].seq, `(picture ${i + 1} taken)`);
+    assert(typeof sp.home === "string" && typeof sp.tmp === "string", "(E8's space.home and space.tmp)");
+    const vis = m.filters.visible(pic, now, L.tries), own = vis?.folded instanceof Set ? vis.folded : new Set();
+    let rows = 0, folded = 0, outsideOk = 0;
+    const perBusy = new Map();
+    for (const [list, out] of [[pic.files, false], [pic.outside, true]]) for (const e of list ?? []) {
+      if (!e || typeof e.path !== "string" || e.folder || !(e.did || e.who?.length)) continue;
+      const t = lastOf(e);
+      if (t === null || now - t >= life || (own.has(e.path) && !e.sensitive)) continue;
+      const k = L.rowOf.get(e.path), r = k === undefined ? null : L.row.get(k);
+      assert(r, `picture ${i + 1}: live ${e.path} has its row or a busy fold (rowOf)`);
+      if (r.busy) { folded++; perBusy.set(r.key, (perBusy.get(r.key) ?? 0) + 1); continue; }
+      rows++;
+      if (out && /^(~|\$TMPDIR)\//.test(e.path) && r.kind === "file") {
+        const real = e.path.startsWith("~/") ? `${sp.home}/${e.path.slice(2)}` : `${sp.tmp}/${e.path.slice(8)}`;
+        assert(r.real === real && ancestors(r).includes(L.root.key), `picture ${i + 1}: ${e.path} at its real place under / (${r.real})`);
+        outsideOk++;
+      }
+    }
+    for (const [k, n] of perBusy) assert(L.row.get(k).busy.count >= n, `picture ${i + 1}: the busy fold ${k} counts its ${n} live files (${L.row.get(k).busy.count})`);
+    // The space's row: joined (under /) while a live path is inside its folder, else standing alone.
+    const S0 = L.spaces.find(s => s.id === sp.id), srow = S0?.row, inside = [...(pic.files ?? [])].some(e => !e.folder && (e.did || e.who?.length) && lastOf(e) !== null && now - lastOf(e) < life);
+    assert(srow && Boolean(S0.joined) === inside && (inside ? ancestors(srow).includes(L.root.key) : srow.parent == null), `picture ${i + 1}: the space's row ${inside ? "joined under /" : "standing alone"}`);
+    assert.equal(L.rows.filter(r => r.space).length, L.spaces.length, `picture ${i + 1}: each space's row once`);
+    seen.push(`${i + 1}: ${rows} file rows, ${folded} in ${perBusy.size} busy folds, ${outsideOk} outside at their places, the space ${inside ? "joined" : "alone"}`);
+  }
+  noErrors(w);
+  pass(`E8's 4 real pictures through the merged mod in order: nothing throws; every live touched file has its row or sits in a busy fold counting it; ~/… and $TMPDIR/… at their real places under /; the space's row joins while a live path reaches it (${seen.join("; ")})`);
+}
+
+// ---- 12. the lead's ruling (checklist 58): the Inspectors, the moment column and the hint bar write every path from
+// ---- where the tree places it (~/…, $TMPDIR/… or /…), the shown space's own files too, cut in the middle only when it
+// ---- doesn't fit -----------------------------------------------------------------------------------------------------
+if (on()) {
+  mod.main.forgetHistories();
+  const w = await world({ pics: [picAt(1)], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200], first: true });
+  await w.frame(5);
+  const m = w.monitor(), PL = m.L.places, view = p => PL.show(PL.abs(p)), placed = v => /^(~\/|\$TMPDIR\/|\/)/.test(v) || v === "~" || v === "$TMPDIR";
+  const own = m.F.rows.filter(r => !/^(~|\$TMPDIR|\/)/.test(r.path));
+  assert(own.length > 0, "(the shown space's own files in the files Inspector)");
+  assert(m.F.rows.every(r => placed(r.view) && r.view === view(r.path)), `files Inspector: every path as the tree places it (${own.slice(0, 2).map(r => `${r.path} -> ${r.view}`)})`);
+  const fits = own.find(r => w.byId(`files-row:${r.path}`) && !String(r.view).includes("\u2026") && r.view.length < 40);
+  assert(fits && text(w.byId(`files-row:${fits.path}`)).includes(fits.view), `drawn whole when it fits (${fits?.view}: ${fits && text(w.byId(`files-row:${fits.path}`))})`);
+  await w.hover(`files-row:${fits.path}`);
+  assert(text(w.byId("hint-text")).startsWith(fits.view), `the hint bar too (${text(w.byId("hint-text"))})`);
+  await w.hover(`files-row:${fits.path}`, false);
+  // History rows and the moment column: from where the tree places them.
+  const later = { ...picAt(1), seq: 70, at: m.pic.at + 250_000 };
+  w.core.push(later);
+  await w.frame(100); await w.frame();
+  const shortView = v => mod.tree.shortDigits(v);
+  const hf = (m.F.hist ?? []).find(h => !/^(~|\$TMPDIR|\/)/.test(h.path) && w.byId(`files-hist:${h.path}`));
+  const ht = hf ? text(w.byId(`files-hist:${hf.path}`)) : "", hv = hf ? shortView(hf.view) : "";
+  // (Its start and its end kept: whole when it fits, cut in the middle when it doesn't.)
+  assert(hf && placed(hf.view) && hf.view === view(hf.path) && ht.startsWith(hv.slice(0, 9)) && ht.includes(hv.slice(-5)), `a history file row: ${hf?.path} -> ${hf?.view} (${ht})`);
+  await w.hover(`insp-hist:${GIT}`);
+  await w.frame(mod.point.POINT_DWELL_MS + 20);
+  const mf = m.moment?.M?.files?.find(f => !/^(~|\$TMPDIR|\/)/.test(f.path) && w.byId(`moment-row:${f.path}`));
+  assert(mf && placed(mf.view) && mf.view === view(mf.path), `the moment column's rows (${mf?.path} -> ${mf?.view})`);
+  await w.hover(`moment-row:${mf.path}`);
+  assert(text(w.byId("hint-text")).startsWith(mf.view), `the moment row's hint (${text(w.byId("hint-text"))})`);
+  await w.hover(`moment-row:${mf.path}`, false);
+  await w.hover(`insp-hist:${GIT}`, false);
+  // A picked comet's files in its Inspector.
+  const w2 = await treeWorld({ pics: [livePic()] }), m2 = w2.monitor();
+  await settle(w2);
+  const pr = m2.pic.procs.find(p => (p.files ?? []).some(f => !/^(~|\$TMPDIR|\/)/.test(f[0])) && w2.byId(`insp-proc:${p.id}`));
+  await w2.click(`insp-proc:${pr.id}`);
+  await w2.frame(5);
+  const PL2 = m2.L.places, f2 = m2.D.files.find(f => !/^(~|\$TMPDIR|\/)/.test(f.path));
+  assert(f2 && f2.name.replace(/\/$/, "") === PL2.show(PL2.abs(f2.path)), `a picked comet's files too (${f2?.path} -> ${f2?.name})`);
+  noErrors(w); noErrors(w2);
+  pass("the lead's ruling (checklist 58): the files Inspector, its history rows, the moment column, a picked comet's files and the hint bar write each path as the tree places it (~/…, $TMPDIR/…, /…), the shown space's own files too, whole when it fits");
+}
+
 console.log(`merge-r2.mjs: ${passed} sections passed`);
