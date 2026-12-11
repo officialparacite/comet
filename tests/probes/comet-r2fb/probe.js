@@ -47,7 +47,9 @@ export default class Probe extends View {
       list.busyOpen = busy.key;
       const [ents, E] = time(() => list.pocketList());
       const [place] = time(() => list.places());
-      Object.assign(this.nums, { busy: busy.key, count: busy.busy.count, entries: E.length, entries_ms: round(ents), places_ms: round(place) });
+      // (The kinds of every file row, cold: list.js kindsOf, as listRows asks for the rows it builds.)
+      const [kinds] = time(() => { let n = 0; for (const r of L.rows) if (list.kindsOf(r)) n++; return n; });
+      Object.assign(this.nums, { busy: busy.key, count: busy.busy.count, entries: E.length, entries_ms: round(ents), places_ms: round(place), kinds_all_rows_ms: round(kinds) });
       this.build = () => list.metersEl(listMeters(L, list.geo(), list.places(), { pinned: list.pinned() }), {});
     } else {
       // (The flow on this layout's rows, grown; a glide from 2,400 px wide to 1,440 px medium.)
