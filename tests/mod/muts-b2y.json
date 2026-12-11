@@ -13,5 +13,17 @@
  ["B2Y11 (2) ← CATALYST closes the space", "main.js", "try { run(\"layout.switch\", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back", "try { this.nav.close(cx); run(\"layout.switch\", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back"],
  ["B2Y12 (2) the gear opens nothing", "main.js", "try { openSettings(); } catch (err)", "try { } catch (err)"],
  ["B2Y13 (2) the ✕ leaves the mark", "nav.js", "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });", "      this.closePanes(cx, s.id);\n    });"],
- ["B2Y14 (2) a pane's ✕ closes the space in comet-core", "nav.js", "if (this.form === \"pane\") { this.closePane(cx); return; }", "if (this.form === \"pane\" && !m) { this.closePane(cx); return; }"]
+ ["B2Y14 (2) a pane's ✕ closes the space in comet-core", "nav.js", "if (this.form === \"pane\") { this.closePane(cx); return; }", "if (this.form === \"pane\" && !m) { this.closePane(cx); return; }"],
+ ["B2Y15 (3) a picture comet can't draw: asked again at once", "main.js", "          await cx.sleep(3000);\n          continue;", "          continue;"],
+ ["B2Y16 (3) a missing comet-core asked again every 3 s", "main.js", "await cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 3000);", "await cx.sleep(a.code === \"missing\" ? 3000 : a.code === \"io\" ? 1000 : 3000);"],
+ ["B2Y17 (4) io asked again 3 s on", "main.js", "a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 3000", "a.code === \"missing\" ? 10000 : a.code === \"io\" ? 3000 : 3000"],
+ ["B2Y18 (3) a hidden window asks at once", "main.js", "if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);", "if (this.pic && hostWindow()?.visible === false) await cx.sleep(0);"],
+ ["B2Y19 (3) the clock follows an older at back", "main.js", "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);", "const base = Number.isFinite(at) ? at : got;"],
+ ["B2Y20 (4) Herdr gives next only its wait + 5 s", "main.js", "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;", "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 5) * 1000;"],
+ ["B2Y21 (3) closing sends no seen", "main.js", "if (this.space && this.state === \"ok\") await core([\"seen\", \"--space\", this.space.id], 240);", "if (this.space && this.state === \"ok\" && false) await core([\"seen\", \"--space\", this.space.id], 240);"],
+ ["B2Y22 (4) other_machine asked again", "main.js", "if (!a.ok && a.code === \"other_machine\") { this.fail({ ...a, code: \"remote\" }, cx); return; }", "if (!a.ok && a.code === \"other_machine\") { this.fail({ ...a, code: \"remote\" }, cx); }"],
+ ["B2Y23 (4) the mark's slow always left lit", "main.js", "        // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).\n        this.always = !on;", "        // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).\n        this.always = on;"],
+ ["B2Y24 (4) a comet-core that can't be run said as a missing one", "engine.js", "code: /\\(os error 2\\)/.test(cant[1]) ? \"missing\" : \"unrunnable\"", "code: \"missing\""],
+ ["B2Y25 (4) a slow comet-core said as a missing one", "engine.js", "if (slow) return { ok: false, code: \"timeout\", message: why, secs: Number(slow[1]) };", "if (slow) return { ok: false, code: \"missing\", message: why, secs: Number(slow[1]) };"],
+ ["B2Y26 (3) no_engine's hint without how to start it", "engine.js", "\"The engine isn't running · start it with comet-core serve (its launch agent, comet.engine, runs it at login) · comet-core doctor says what's missing\"", "\"The engine isn't running · comet-core doctor says what's missing\""]
 ]
