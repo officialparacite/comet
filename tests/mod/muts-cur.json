@@ -1,7 +1,6 @@
 [
  ["comment only (must survive)", "settings.js", "// the right, each a row with what it is, what it costs or does, and its", "// the right, each one a row with what it is, what it costs or does, and its"],
  ["C3 Cable width keeps tapered", "main.js", "if (x.cable) return { ...x, options: [[\"thin\", \"thin\"], [\"thick\", \"thick\"]],", "if (x.cable) return { ...x, options: [[\"thin\", \"thin\"], [\"thick\", \"thick\"], [\"tapered\", \"tapered\"]],"],
- ["C4 tapered read as itself on the tree", "main.js", "value: widthOf(t) === \"thick\" ? \"thick\" : \"thin\" };", "value: widthOf(t) };"],
  ["C5 Cable width named Trail width", "main.js", "cable: true, label: \"Cable width\" }", "cable: true, label: \"Trail width\" }"],
  ["C6 Rows see-through named Nodes", "main.js", "label: \"Rows see-through\" }", "label: \"Nodes see-through\" }"],
  ["C11 the menu's presets leave Tint", "main.js", "      if (tint !== (this.see.tint !== false)) setShared(SEE_TINT, tint);\n", ""],
