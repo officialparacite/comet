@@ -153,10 +153,10 @@ pub struct Engine {
     /// only their families.
     pub tracked: Vec<String>,
     /// serve's run (serve::run_id: its start in µs), which numbered the
-    /// execs, and the records it started: each record's pictures are
-    /// numbered by the record, as `run` plus how many came before it. The
-    /// answers carry them (`run`), so a caller's `--after` from another run
-    /// or record isn't taken as this one's. None: a replay's.
+    /// execs, and how many records it started: each record numbers its own
+    /// pictures, under `run` plus its own count among them (1 for the
+    /// first). The answers carry them (`run`), so a caller's `--after` from
+    /// another run or record isn't taken as this one's. None: a replay's.
     pub run: Option<u64>,
     records: u64,
 }
