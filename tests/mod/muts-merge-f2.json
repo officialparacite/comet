@@ -54,28 +54,16 @@
   "n: kindCounts(p, V) };"
  ],
  [
-  "MF2-11 gray rows counted",
+  "MF2-13 a file's kinds its first who row's only",
   "tabs.js",
-  "    if (r.gray || r.dead || !r.members?.length) continue;\n",
-  "    if (!r.members?.length) continue;\n"
+  "    for (let i = 0; i < who.length; i++) {\n      const w = who[i];\n      if (!Array.isArray(w)) continue;\n      const b = KIND_BIT[w[1]]",
+  "    for (let i = 0; i < Math.min(1, who.length); i++) {\n      const w = who[i];\n      if (!Array.isArray(w)) continue;\n      const b = KIND_BIT[w[1]]"
  ],
  [
-  "MF2-12 a row counted once per touched file",
+  "MF2-14 the outside's files not counted",
   "tabs.js",
-  "    for (const p of r.members) { const e = by.get(p); if (e) for (const k of kindsOf(e)) ks.add(k); }\n    for (const k of ks) n[k] += 1;\n",
-  "    for (const p of r.members) { const e = by.get(p); if (e) for (const k of kindsOf(e)) n[k] += 1; }\n"
- ],
- [
-  "MF2-13 a row's kinds its first file's only",
-  "tabs.js",
-  "for (const p of r.members) { const e = by.get(p);",
-  "for (const p of r.members.slice(0, 1)) { const e = by.get(p);"
- ],
- [
-  "MF2-14 the outside's boxes not looked up",
-  "tabs.js",
-  "for (const e of [...(pic.files ?? []), ...(pic.outside ?? [])]) if (e && typeof e.path === \"string\") by.set(e.path, e);",
-  "for (const e of [...(pic.files ?? [])]) if (e && typeof e.path === \"string\") by.set(e.path, e);"
+  "    for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === \"string\") by.set(e.path, e);\n    for (const e of by.values()) { const last",
+  "    for (const l of [pic.files]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === \"string\") by.set(e.path, e);\n    for (const e of by.values()) { const last"
  ],
  [
   "MF2-15 the tick row's words name keys again",

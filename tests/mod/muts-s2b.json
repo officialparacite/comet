@@ -376,5 +376,11 @@
   "files.js",
   "Object.assign(C, { L: null, pic: null, rows: new Map(), out: [], recs: [], lix: log.ix, ln: log.n,",
   "Object.assign(C, { L: null, pic: null, rows: new Map(), out: [], recs: [], lix: log.ix, ln: log.n - 1,"
+ ],
+ [
+  "S2B-66 a file past its row life counted (was merge-f2's MF2-11, gray rows counted)",
+  "tabs.js",
+  "    if (end > now) { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }",
+  "    { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }"
  ]
 ]
