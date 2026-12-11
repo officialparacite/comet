@@ -133,7 +133,142 @@ export function fileEntry(e, last, moved, color, names) {
   return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by) };
 }
 
-const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null });
+const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity });
+
+// ((SPEED-2b) The entries index of a space's history, kept from take to take (S.ix): a record per path of the picture
+// taken last ({p, e, last, ok, pend, alv, g}: its entry, its last touch, whether it's a touched file the history keeps,
+// still in its row life at the last look, on the tree then), the records in that picture's order (the engine keeps its
+// entries' order: most are found by a step along it, the rest by path), the take's clock and settings. A take looks only
+// at what can have changed since: an entry whose last touch or kind of file changed, one whose row life ran out since,
+// one on the tree before when the tree may have changed, an alert come or gone; everything when a setting, the clear,
+// the clock going back or a cap's prune says so (full). The records stand in for the picture's paths index too.)
+const lastIn = e => { const L = e.last; return typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null; };
+// (What a take must look at again whatever changed: FULL, every entry (the first take, a setting, the clear, the clock
+// going back, a cap's prune, the alerts or the tree's answer of another kind, the tree's answer changed unless it's the
+// row life's own); the alerts come or gone (flips); whether the entries on the tree at the last look are asked again.)
+function ixHead(S, now, life, keep, o) {
+  const was = S.ix, alerts = o.alerts ?? null, A = alerts instanceof Set ? alerts : null;
+  // (The tree's answer, alive(path): unchanged while it's the same as the take before's (aliveKey), none past the row
+  // life when the tree's own rule is the history's (aliveLife: its layout of this picture at this clock, H2's alive).)
+  const aliveKey = o.alive ? o.aliveKey ?? null : null, aliveLife = Boolean(o.alive && o.aliveLife);
+  const full = !was || was.full || was.life !== life || was.keep !== keep || was.cleared !== S.cleared || now < was.now || Boolean(was.alive) !== Boolean(o.alive)
+    || (alerts !== null && A === null) || Boolean(was.alerts) !== Boolean(A) || (Boolean(o.alive) && !aliveLife && (aliveKey === null || aliveKey !== was.aliveKey));
+  let flips = null;
+  if (!full && A) {
+    for (const p of A) if (!was.alerts.has(p)) (flips ??= new Set()).add(p);
+    for (const p of was.alerts) if (!A.has(p)) (flips ??= new Set()).add(p);
+  }
+  return { full, flips, aliveRedo: !full && aliveLife, next: { now, life, keep, cleared: S.cleared, alive: Boolean(o.alive), aliveKey, alerts: A ? new Set(A) : null, full: false } };
+}
+// (The records still in their row life, by its end (a heap of [end, record]; one whose end moved or that went is let go
+// when it comes up), and those on the tree at the last look (alv).)
+function heapPush(ix, k, r) {
+  const K = ix.hk, V = ix.hv;
+  let i = K.length;
+  K.push(k); V.push(r);
+  while (i > 0) { const up = (i - 1) >> 1; if (K[up] <= k) break; K[i] = K[up]; V[i] = V[up]; i = up; }
+  K[i] = k; V[i] = r;
+}
+function heapPop(ix) {
+  const K = ix.hk, V = ix.hv, r = V[0], k = K.pop(), v = V.pop(), n = K.length;
+  if (n > 0) {
+    let i = 0;
+    for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; }
+    K[i] = k; V[i] = v;
+  }
+  return r;
+}
+// The take's entries to look at from the picture itself: every entry against its record, the records stepped along in
+// the order of the picture before (O.log: the visible set's log of this picture: each record linked to the index's, for
+// the takes after).
+function ixPass(S, pic, now, life, keep, o) {
+  const was = S.ix, { full, flips, aliveRedo, next } = ixHead(S, now, life, keep, o), log = o.log ?? null;
+  const ix = Object.assign(next, { recs: was?.recs ?? new Map(), order: [[], []], gen: (was?.gen ?? 0) + 1, hk: was?.hk ?? [], hv: was?.hv ?? [], alv: was?.alv ?? new Set(),
+    lid: log?.ix ?? null, ln: log?.n ?? null });
+  const recs = ix.recs, gen = ix.gen, cand = [], lists = [pic.files ?? [], pic.outside ?? []], T = log?.recs ?? null;
+  let seen = 0;
+  for (let li = 0; li < 2; li++) {
+    const list = lists[li], prev = was?.order?.[li] ?? [], ord = ix.order[li];
+    let j = 0;
+    for (let i = 0, n = list.length; i < n; i++) {
+      const e = list[i];
+      if (!e) continue;
+      const p = e.path;
+      if (typeof p !== "string") continue;
+      let r = prev[j];
+      if (r !== undefined && r.p === p) j++;
+      else {
+        r = undefined;
+        for (let k = j + 1; k < j + 4 && k < prev.length; k++) if (prev[k].p === p) { r = prev[k]; j = k + 1; break; }
+        if (r === undefined) r = recs.get(p);
+        if (r === undefined) { r = { p, e, t: null, last: undefined, ok: false, pend: false, alv: false, moved: 0, g: 0, c: 0 }; recs.set(p, r); }
+      }
+      const dup = r.g === gen;
+      if (!dup) { r.g = gen; seen++; }
+      r.e = e;
+      if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;
+      ord[ord.length] = r;
+      // (lastIn and okIn, written out: this runs for every entry of every picture.)
+      const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null;
+      const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
+      if (full || dup || last !== r.last || ok !== r.ok || (r.pend && last + life <= now) || (r.alv && aliveRedo) || (flips !== null && flips.has(p))) {
+        r.last = last; r.ok = ok;
+        if (ok) cand.push(r, e);
+        else { r.pend = false; if (r.alv) { r.alv = false; ix.alv.delete(r); } }
+      }
+    }
+  }
+  // (The paths gone from the picture: their records.)
+  if (seen < recs.size) for (const [p, r] of recs) if (r.g !== gen) { recs.delete(p); ix.alv.delete(r); }
+  // (What came due meanwhile the pass looked at itself.)
+  while (ix.hk.length && ix.hk[0] <= now) heapPop(ix);
+  S.ix = ix;
+  return cand;
+}
+// The take's entries to look at from the visible set's log alone (O.log: this picture's, the next after the one the
+// take before had, or that one again): the entries the log names, those whose row life ran out since (the heap), those
+// on the tree at the last look when it's asked again, the alerts come or gone; in the picture's order (each record's
+// place in the index's). Null when the log can't say (none, another index, a gap, a path twice, or a full look due).
+function ixLog(S, now, life, keep, o) {
+  const was = S.ix, log = o.log ?? null;
+  if (!was || !log || log.dup || was.lid !== log.ix || !(log.n === was.ln + 1 || log.n === was.ln)) return null;
+  const { full, flips, aliveRedo, next } = ixHead(S, now, life, keep, o);
+  if (full) return null;
+  const ix = Object.assign(next, { recs: was.recs, order: null, gen: was.gen + 1, hk: was.hk, hv: was.hv, alv: was.alv, lid: log.ix, ln: log.n });
+  const recs = ix.recs, gen = ix.gen, list = [];
+  const want = r => { if (r.c !== gen && r.t !== null && r.ok) { r.c = gen; list.push(r); } };
+  if (log.n !== was.ln) {
+    for (const p of log.gone) { const r = recs.get(p); if (r !== undefined) { recs.delete(p); ix.alv.delete(r); } }
+    for (const t of log.changed) {
+      const p = t.p, e = t.e;
+      let r = recs.get(p);
+      if (r === undefined) { r = { p, e, t, last: undefined, ok: false, pend: false, alv: false, moved: 0, g: 0, c: 0 }; recs.set(p, r); }
+      r.t = t; r.e = e;
+      const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null;
+      const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
+      r.last = last; r.ok = ok;
+      if (ok) want(r);
+      else { r.pend = false; if (r.alv) { r.alv = false; ix.alv.delete(r); } }
+    }
+  }
+  while (ix.hk.length && ix.hk[0] <= now) { const r = heapPop(ix); if (r.pend && r.moved <= now && recs.get(r.p) === r) want(r); }
+  if (aliveRedo) for (const r of ix.alv) want(r);
+  if (flips !== null) for (const p of flips) { const r = recs.get(p); if (r !== undefined) want(r); }
+  if (list.length > 1) list.sort((a, b) => a.t.k - b.t.k);
+  const cand = new Array(2 * list.length);
+  for (let i = 0; i < list.length; i++) { const r = list[i]; r.e = r.t.e; cand[2 * i] = r; cand[2 * i + 1] = r.e; }
+  S.ix = ix;
+  return cand;
+}
+// (The picture's entries by path for filesAt, the newest of a path's entries as indexOf's: the records' (from the log:
+// the index's, current, and the plain folders it leaves out).)
+const recsIndex = recs => ({ get: p => { const r = recs.get(p); return r === undefined ? undefined : r.e; } });
+function logIndex(log) {
+  let F = null;
+  return { get: p => { const t = log.recs.get(p); if (t !== undefined) return t.e; if (F === null) { F = new Map(); for (const e of log.folders) F.set(e.path, e); } return F.get(p); } };
+}
+// (A history file set or gone: the lowest row-life end of those the time can let go (no unseen alert), for prune.)
+const fileSet = (S, p, h) => { S.files.set(p, h); if (!h.alert && h.moved < S.loF) S.loF = h.moved; };
 
 /** A comet view's history: by space id, its processes and files below the line. */
 export class History {
@@ -146,9 +281,15 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; if (had) this.rev++; return had > 0; }
-    let byPath = null, changed = false;
-    const idx = () => byPath ??= indexOf(pic), seen = new Set();
+    if (!keep) { const had = S.procs.size + S.files.size; S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.loF = S.loP = Infinity; if (had) this.rev++; return had > 0; }
+    let changed = false;
+    // ((SPEED-2b) The picture's entries first, against their records (ixPass): which to look at again; the records are
+    // the paths index the processes' files read (the newest entry of a path, as indexOf's).)
+    // ((SPEED-2b) From the visible set's log when it can say (ixLog), else from the picture itself (ixPass).)
+    let cand = ixLog(S, now, life, keep, o), byPath;
+    if (cand !== null) byPath = logIndex(o.log);
+    else { cand = ixPass(S, pic, now, life, keep, o); byPath = recsIndex(S.ix.recs); }
+    const ix = S.ix, seen = new Set();
     for (const pr of Array.isArray(pic.procs) ? pic.procs : []) {
       if (!pr || typeof pr.id !== "string") continue;
       if (pr.name != null && (S.names.has(pr.id) || touchedProc(pr))) S.names.set(pr.id, String(pr.name));
@@ -158,40 +299,55 @@ export class History {
       S.live.delete(pr.id);
       const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id);
       if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pr.files?.length)) continue;
-      const h = procEntry(pr, end, idx(), life, o.color);
+      const h = procEntry(pr, end, byPath, life, o.color);
       h.n = pr.files?.length ?? 0;
       S.procs.set(pr.id, h);
+      if (end < S.loP) S.loP = end;
       changed = true;
     }
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color)); changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color)); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
     }
-    for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
-      if (!e || typeof e.path !== "string" || e.folder) continue;
-      const last = lastOf(e);
-      if (last === null || !touchedFile(e)) continue;
-      const moved = last + life, was = S.files.get(e.path), alert = Boolean(o.alerts?.has?.(e.path));
-      if (moved > now || o.alive?.(e.path)) { if (was) { S.files.delete(e.path); changed = true; } continue; }
+    // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
+    for (let c = 0; c < cand.length; c += 2) {
+      const r = cand[c], e = cand[c + 1], p = r.p, last = lastIn(e);
+      const moved = last + life, was = S.files.get(p), alert = Boolean(o.alerts?.has?.(p));
+      r.moved = moved; r.pend = moved > now;
+      if (r.pend) heapPush(ix, moved, r);
+      const alv = !r.pend && Boolean(o.alive?.(p));
+      if (alv !== r.alv) { r.alv = alv; if (alv) ix.alv.add(r); else ix.alv.delete(r); }
+      if (moved > now || alv) { if (was) { S.files.delete(p); changed = true; } continue; }
       if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && was.last === last && was.alert === alert)) continue;
-      S.files.set(e.path, Object.assign(fileEntry(e, last, moved, o.color, id => S.names.get(id) ?? null), { alert }));
+      fileSet(S, p, Object.assign(fileEntry(e, last, moved, o.color, id => S.names.get(id) ?? null), { alert }));
       changed = true;
     }
     // (An alert seen since: kept by the time rule alone from now on.)
-    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }
+    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; if (h.moved < S.loF) S.loF = h.moved; changed = true; }
     if (this.prune(now, keep)) changed = true;
     if (changed) { S.by = null; this.rev++; }
     return changed;
   }
-  /** Everything older than KEEP ms dropped, then the caps (the oldest first). Whether anything went. */
+  /** Everything older than KEEP ms dropped, then the caps (the oldest first). Whether anything went. ((SPEED-2b) A space's
+   * processes and files looked through only when the oldest of them (loP, loF: never later than it) can have aged out;
+   * what a cap let go is looked at again by the next take (full), as every take looked at every entry.) */
   prune(now, keep) {
     let gone = false, total = 0;
     for (const S of this.by.values()) {
-      for (const [id, h] of S.procs) if (now - h.ended >= keep) { S.procs.delete(id); gone = true; }
-      for (const [p, h] of S.files) if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; }
+      if (now - S.loP >= keep) {
+        let lo = Infinity;
+        for (const [id, h] of S.procs) { if (now - h.ended >= keep) { S.procs.delete(id); gone = true; } else if (h.ended < lo) lo = h.ended; }
+        S.loP = lo;
+      }
+      if (now - S.loF >= keep) {
+        let lo = Infinity;
+        for (const [p, h] of S.files) { if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; } else if (!h.alert && h.moved < lo) lo = h.moved; }
+        S.loF = lo;
+      }
       for (const [m, cap, t] of [[S.procs, HIST_PROCS, h => h.ended], [S.files, HIST_FILES, h => h.moved]]) if (m.size > cap) {
         for (const [k] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) m.delete(k);
+        if (S.ix) S.ix.full = true;
         gone = true;
       }
       for (const h of S.procs.values()) total += h.files.length;
@@ -199,7 +355,7 @@ export class History {
     }
     if (total > HIST_TOTAL) {
       const all = [];
-      for (const S of this.by.values()) { for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1]); }
+      for (const S of this.by.values()) { if (S.ix) S.ix.full = true; for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1]); }
       all.sort((a, b) => a[0] - b[0]);
       for (const [, m, k, n] of all) { if (total <= HIST_TOTAL) break; m.delete(k); total -= n; }
       gone = true;

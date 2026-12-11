@@ -1,0 +1,92 @@
+[
+ [
+  "comment only (must survive)",
+  "history.js",
+  "// (The paths gone from the picture: their records.)",
+  "// (The paths no longer in the picture: their records.)"
+ ],
+ [
+  "S2B-1 a row life run out since never looked at",
+  "history.js",
+  "(r.pend && last + life <= now) || ",
+  ""
+ ],
+ [
+  "S2B-2 an entry on the tree before not asked again",
+  "history.js",
+  "(r.alv && aliveRedo) || ",
+  ""
+ ],
+ [
+  "S2B-3 an alert come or gone not looked at",
+  "history.js",
+  " || (flips !== null && flips.has(p))) {",
+  ") {"
+ ],
+ [
+  "S2B-4 a cap's prune not looked at again",
+  "history.js",
+  "        if (S.ix) S.ix.full = true;\n        gone = true;",
+  "        gone = true;"
+ ],
+ [
+  "S2B-5 the clock going back taken as forward",
+  "history.js",
+  " || now < was.now",
+  ""
+ ],
+ [
+  "S2B-7 the History setting's change not seen",
+  "history.js",
+  " || was.keep !== keep",
+  ""
+ ],
+ [
+  "S2B-8 the tree's answer changed not seen",
+  "history.js",
+  " || (Boolean(o.alive) && !aliveLife && (aliveKey === null || aliveKey !== was.aliveKey))",
+  ""
+ ],
+ [
+  "S2B-10 a kind of file changed not seen",
+  "history.js",
+  " || ok !== r.ok || (r.pend",
+  " || (r.pend"
+ ],
+ [
+  "S2B-11 a gone path's record kept",
+  "history.js",
+  "if (r.g !== gen && recs.get(r.p) === r) recs.delete(r.p);",
+  "if (r.g !== gen && recs.get(r.p) === r && false) recs.delete(r.p);"
+ ],
+ [
+  "S2B-12 the files' prune bound kept low",
+  "history.js",
+  "else if (!h.alert && h.moved < lo) lo = h.moved; }\n        S.loF = lo;",
+  "else if (!h.alert && h.moved < lo) lo = h.moved; }\n        S.loF = lo + 1000;"
+ ],
+ [
+  "S2B-13 an alert seen leaves the files' prune bound",
+  "history.js",
+  "h.alert = false; if (h.moved < S.loF) S.loF = h.moved; changed = true;",
+  "h.alert = false; changed = true;"
+ ],
+ [
+  "S2B-14 the processes' prune bound not lowered",
+  "history.js",
+  "      if (end < S.loP) S.loP = end;\n",
+  ""
+ ],
+ [
+  "S2B-15 an entry's record its older entry",
+  "history.js",
+  "      r.e = e;\n      ord[ord.length] = r;",
+  "      if (r.last === undefined) r.e = e;\n      ord[ord.length] = r;"
+ ],
+ [
+  "S2B-16 the step along the order takes the wrong record",
+  "history.js",
+  "      if (r !== undefined && r.p === p) j++;",
+  "      if (r !== undefined) j++;"
+ ]
+]

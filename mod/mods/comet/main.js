@@ -85,6 +85,8 @@ import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
+// ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
+import { logOf } from "./treevis.js";
 import { halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
@@ -2826,7 +2828,11 @@ export class Monitor {
     const id = pic?.space?.id ?? this.space?.id;
     if (id == null || !this.treeOn()) return;
     const L = this.L, alive = L?.mode === "tree" && L.rowOf instanceof Map ? p => L.rowOf.has(p) && !L.row?.get?.(L.rowOf.get(p))?.gray : null;
-    this.histView().take(id, pic, now, this.histOpts(pic, alive));
+    // ((SPEED-2b) History looks again only at what changed: the tree's answer is the same while the layout is (its key),
+    // and none past the row life when the layout is the tree's own index of this very picture at this clock with the
+    // same row life (aliveLife: its rowOf holds the live paths alone).)
+    const raw = this.rawOf?.get(this.pic) === undefined, life = alive !== null && L.ix && L === this.treeReal && L.now === now && L.rowlife === this.histLife() && raw;
+    this.histView().take(id, pic, now, { ...this.histOpts(pic, alive), aliveKey: alive ? L : null, aliveLife: Boolean(life), log: logOf(pic) });
   }
   /** (C2's interface) Every picture of each of the view's tabs' spaces, as they come in the background: its history kept
    * up to date (only the shown one draws). */

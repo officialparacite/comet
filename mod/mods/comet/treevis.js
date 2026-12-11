@@ -120,13 +120,23 @@ function namesKey(pr) {
   if (v === undefined) { if (NAMES.size >= NAMES_MAX) NAMES.clear(); const names = namesOf(pr); v = { key: names.join("\u0001"), names }; NAMES.set(k, v); }
   return v;
 }
+// ((SPEED-2b) The pictures' change log, for the parts that keep records of their own from picture to picture
+// (history.js, tabs.js's chip counts, files.js's rows): for each picture the index fed, the records whose entry says
+// anything new (a new path too; anything those parts read of it: its touches, what was done, its deletion, folder, fold
+// and count, its `who` rows), the paths gone, the plain folders the index leaves out (folders: their entries), whether a
+// path came twice (dup); numbered by feed (n) on one index (ix), with the index's records (recs: each one's entry (e)
+// and place in the picture (k: its list's, then its place there)). The log holds no picture.)
+let TVID = 0;
+const LOGS = new WeakMap();
+/** The change log of picture PIC (made when treeVisible first took it), null: none. */
+export const logOf = pic => (pic && typeof pic === "object" ? LOGS.get(pic) : undefined) ?? null;
 const sameList = (a, b) => { if (a === b) return true; if (!a || !b || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 // The index for Health H: made anew when another space, a Health started again, or a picture visibleSet took in between
 // (H.pic is then not the index's) has left it behind.
 function indexOf(H) {
   const tv = H.tv;
   if (tv && tv.boxes === H.boxes && tv.space === H.space && tv.pic === H.pic) return tv;
-  return H.tv = { boxes: H.boxes, space: H.space, pic: undefined, gen: 0, fresh: true, recs: new Map(), by: new Map(), ids: new Map(), has: new Map(),
+  return H.tv = { boxes: H.boxes, space: H.space, pic: undefined, gen: 0, fresh: true, id: ++TVID, fed: 0, recs: new Map(), by: new Map(), ids: new Map(), has: new Map(),
     alerts: new Set(), own: null, folded: new Set(), out: null, order: null, top: -Infinity, tick: undefined };
 }
 // Record R's candidates for owning it changed to CAND: the index by process id (BY) follows.
@@ -250,13 +260,14 @@ export function treeVisible(pic, o = {}) {
   // (Each list's records in the order the picture before had them: the engine keeps its entries' order, so most are
   // found by a step along that list (a few further on past the ones gone), the rest by path.)
   const lists = [pic.files ?? [], pic.outside ?? []], order = [[], []];
+  const log = feed ? { ix: tv.id, n: ++tv.fed, recs, changed: [], gone: [], folders: [], dup: false } : null;
   tv.passing = true;
   for (let li = 0; li < 2; li++) {
     const list = lists[li], out = li === 1, prev = tv.order?.[li] ?? [], ord = order[li];
     let j = 0;
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
-      if (!e || typeof e.path !== "string" || (!out && e.folder && !e.folded)) continue;
+      if (!e || typeof e.path !== "string" || (!out && e.folder && !e.folded)) { if (log !== null && e && typeof e.path === "string") log.folders.push(e); continue; }
       const p = e.path;
       let r = j < prev.length && prev[j].p === p ? prev[j++] : undefined;
       if (r === undefined) {
@@ -273,6 +284,7 @@ export function treeVisible(pic, o = {}) {
           ag: alertPaths.has(p) ? gen : -1, pa: -1, mine: false, cand: null, od: out };
         recs.set(p, r);
         seen++;
+        if (log !== null) log.changed.push(r);
         if (feed) healthOf(r, e, last); else r.st = H.boxes.get(p);
         moved = true;
       } else {
@@ -284,12 +296,20 @@ export function treeVisible(pic, o = {}) {
           const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null, act = !!(e.did || e.gone), sens = !!e.sensitive;
           // (The same touches: each `who` row's id and count as the record has them, in order; a row that isn't a list
           // never is, so its entry is taken afresh.)
-          const who = Array.isArray(e.who) ? e.who : null, kw = r.who;
+          const who = Array.isArray(e.who) ? e.who : null, kw = r.who, oe = r.e;
           let same = who === null || kw === null ? who === kw : kw.length === 2 * who.length;
+          // ((SPEED-2b) For the change log, in the same step: the rows' kinds and times against the entry before (its rows
+          // are as many, and lists, while the processes and counts are the same).)
+          const ow = log !== null && same && who !== null ? oe.who : null;
+          let wr = false;
           if (same && who !== null) for (let q = 0, z = 0; q < who.length; q++, z += 2) {
             const w = who[q];
             if (w == null || kw[z] !== w[0] || kw[z + 1] !== w[2]) { same = false; break; }
+            if (ow !== null && !wr) { const v = ow[q]; if (v[1] !== w[1] || v[3] !== w[3]) wr = true; }
           }
+          // (Anything else the log's readers read: what was done, the deletion, folder, fold and count.)
+          if (log !== null && (again || !same || wr || last !== r.last || act !== r.act || sens !== r.sens || out !== r.out || oe.did !== e.did || oe.gone !== e.gone
+            || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)) { log.changed.push(r); if (again) log.dup = true; }
           if (feed && (again || !same || last !== r.last || act !== r.act)) { healthOf(r, e, last); moved = true; }
           if (!same) r.who = whoOf(e);
           if (out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;
@@ -300,7 +320,7 @@ export function treeVisible(pic, o = {}) {
           if (out !== r.out) r.out = out;
         }
       }
-      if (!again) ord[ord.length] = r;
+      if (!again) { r.k = li * 1e9 + i; ord[ord.length] = r; }
       // (Nothing of it changed, nothing narrows, no alert on it now or the set before, the pointer not on it: as it was.)
       if (!moved && !r.od && r.ag < gen - 1 && lit === null && !whole && !was) continue;
       if (r.od) { if (r.out) ownOf(r); else { r.od = false; candTo(tv, r, []); if (r.mine) { r.mine = false; tv.folded.delete(p); flipped = true; } } }
@@ -333,9 +353,11 @@ export function treeVisible(pic, o = {}) {
     if (r.end >= top) bad = true;
     candTo(tv, r, []);
     recs.delete(r.p);
+    if (log !== null) log.gone.push(r.p);
     if (feed) H.boxes.delete(r.p);
   }
   tv.order = order;
+  if (log !== null) LOGS.set(pic, log);
   tv.passing = false;
   if (fresh && feed) for (const p of [...H.boxes.keys()]) if (!recs.has(p)) H.boxes.delete(p);
   if (feed) H.pic = pic;
