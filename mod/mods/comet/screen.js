@@ -90,6 +90,65 @@ export function geoKey(G) {
   return [G.tier, G.text, side(G.procs), side(G.files), b(G.prism), b(G.pillar), b(G.tree), b(G.ctl)].join("|");
 }
 
+// ---- (R2F-b) a resize glides (checklist 68 and 132; the video 32 at 41-49 s): when comet's size changes, what the layout
+// moves glides to its new place instead of jumping. Divs glide on Herdr's native springs (GLIDE_SPRING: columns, strips,
+// rows' left edges and widths, the pinned `/`, the bottom controls); what the script paints from the geometry (the flow's
+// pillars, cables, heads, ripples and sparks, the beams to the Inspectors' slots) is drawn from a Glide: the same
+// critically damped spring, stepped a frame at a time by list.js only while it moves.
+export const GLIDE_SPRING = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
+// EL with its PROPS on the glide's spring when ON (the geometry comet's own size gives: geo.glides). Until comet knows its
+// own size nothing glides: the first layout at the real size is drawn at once, not from a default size.
+export const glided = (el, on, ...props) => on ? props.reduce((e, p) => e.spring(p, GLIDE_SPRING), el) : el;
+// A painted frame's interval while the geometry glides, and how close is landed (px, as the springs' epsilon).
+export const GLIDE_FRAME_MS = 16, GLIDE_EPS = 0.5;
+/** An Inspector's slot (the point on its edge facing the tree): a column's, its panel slid out, else its strip's. */
+export function slotPoint(G, which) {
+  const S = G[which], b = S.column ? S.box : S.open ? S.overlay : S.strip;
+  return which === "procs" ? { x: b.x + b.w, y: b.y + b.h / 2 } : { x: b.x, y: b.y + b.h / 2 };
+}
+/** The scalars of geo G that glide: the pillars' and the tree's boxes, the indent, the Inspectors' slots. */
+export function geoChannels(G) {
+  const out = {};
+  for (const k of ["prism", "pillar", "tree"]) { const b = G[k]; if (b) { out[`${k}.x`] = b.x; out[`${k}.y`] = b.y; out[`${k}.w`] = b.w; out[`${k}.h`] = b.h; } }
+  out.indent = G.indent;
+  for (const which of ["procs", "files"]) { const p = slotPoint(G, which); out[`${which}.sx`] = p.x; out[`${which}.sy`] = p.y; }
+  return out;
+}
+/** Herdr's spring (gpui-base motion: stiffness (2 pi / response)^2, damping 2 zeta omega, mass 1) with zeta 1, solved
+ * exactly per channel: a new target keeps the channel's place and speed, as Herdr's does. Times in ms. */
+export class Glide {
+  constructor(response = GLIDE_SPRING.response) { this.w = 2 * Math.PI * 1000 / response; this.ch = new Map(); }
+  value(k, now) { const c = this.ch.get(k); if (!c) return undefined; const t = Math.max(0, now - c.at) / 1000; return c.to + (c.c1 + c.c2 * t) * Math.exp(-this.w * t); }
+  speed(k, now) { const c = this.ch.get(k); if (!c) return 0; const t = Math.max(0, now - c.at) / 1000; return (c.c2 - this.w * (c.c1 + c.c2 * t)) * Math.exp(-this.w * t); }
+  /** Every channel of VALS toward its value from NOW (JUMP: there at once, as a first layout). */
+  to(vals, now, jump = false) {
+    for (const [k, v] of Object.entries(vals)) {
+      if (!Number.isFinite(v)) continue;
+      const c = this.ch.get(k);
+      if (!c || jump) { this.ch.set(k, { to: v, c1: 0, c2: 0, at: now }); continue; }
+      if (c.to === v) continue;
+      const x = this.value(k, now), u = this.speed(k, now), c1 = x - v;
+      Object.assign(c, { to: v, at: now, c1, c2: u + this.w * c1 });
+    }
+  }
+  /** Whether any channel is still on its way at NOW (more than GLIDE_EPS off, or moving faster than that a frame). */
+  moving(now) {
+    for (const k of this.ch.keys()) {
+      const c = this.ch.get(k);
+      if (Math.abs(this.value(k, now) - c.to) > GLIDE_EPS || Math.abs(this.speed(k, now)) * GLIDE_FRAME_MS / 1000 > GLIDE_EPS) return true;
+    }
+    return false;
+  }
+  /** Every channel at rest at its target. */
+  land() { for (const c of this.ch.values()) { c.c1 = 0; c.c2 = 0; } }
+  /** Geo G as it stands at NOW: its gliding boxes and indent, its slots (G.slots). */
+  geo(G, now) {
+    const v = k => { const x = this.value(k, now); return Number.isFinite(x) ? x : undefined; }, box = (k, b) => b ? { ...b, x: v(`${k}.x`) ?? b.x, y: v(`${k}.y`) ?? b.y, w: v(`${k}.w`) ?? b.w, h: v(`${k}.h`) ?? b.h } : b;
+    const slot = which => { const p = slotPoint(G, which); return { x: v(`${which}.sx`) ?? p.x, y: v(`${which}.sy`) ?? p.y }; };
+    return { ...G, prism: box("prism", G.prism), pillar: box("pillar", G.pillar), tree: box("tree", G.tree), indent: v("indent") ?? G.indent, slots: { procs: slot("procs"), files: slot("files") }, gliding: true };
+  }
+}
+
 // ---- the names (the hover pill and the hint bar have them whole)
 const chars = s => [...String(s ?? "")];
 /** NAME cut to ROOM px at SIZE px: whole when it fits, else cut in the middle keeping its start and its end with the

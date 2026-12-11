@@ -14,7 +14,7 @@
 import { div, svg } from "gpui-kit";
 import { shared, setShared, settings as hostSettings } from "herdr";
 import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
-  pocketAt, pocketScreen, pocketRowBox, pocketMost } from "./screen.js";
+  pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
 import { gridEl, edgesEl, DRAG_PX } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
@@ -105,8 +105,18 @@ export class List {
   /** monitor.geo: screen.js geoOf for comet's size now, its text size and the strips' slide-outs; scroll the list's. */
   geo() {
     const { w, h } = this.size(), win = Number.isFinite(this.m.winW) ? this.m.winW : w, t = this.text();
-    const k = `${w}|${h}|${win}|${t}|${this.open.procs}|${this.open.files}`;
-    if (this.gk !== k) { this.gk = k; this.G = geoOf({ w, h, win, text: t, open: this.open }); }
+    // ((R2F-b) Whether comet knows its map area's own size yet (this list's element, or main.js mapSized's): until then
+    // nothing glides, so the first layout at its real size is drawn at once, not from the window's estimate.)
+    const known = (this.w > 0 && this.h > 0) || (this.m.mapW > 0 && this.m.mapH > 0);
+    const k = `${w}|${h}|${win}|${t}|${this.open.procs}|${this.open.files}|${known}`;
+    if (this.gk !== k) {
+      const jump = !this.G?.glides;
+      this.gk = k; this.G = geoOf({ w, h, win, text: t, open: this.open });
+      this.G.glides = known;
+      // ((R2F-b) What the script paints glides to the new geometry (glideNext steps it: changed, slide, el); the first
+      // layout at a size comet knows is at once.)
+      (this.gl ??= new Glide(GLIDE_SPRING.response)).to(geoChannels(this.G), Date.now(), jump);
+    }
     this.G.scroll = this.scroll.s;
     return this.G;
   }
@@ -368,6 +378,9 @@ export class List {
   slide(which, open, cx) {
     if (this.open[which] === open) return;
     this.open[which] = open;
+    // ((R2F-b) The slot on its edge glides with it: the beams follow.)
+    this.geo();
+    this.glideNext(cx);
     const key = { key: this.m.pk };
     this.m.over?.set_props(key);
     this.m.insp?.set_props(key);
@@ -381,14 +394,53 @@ export class List {
   boxOf(which) { const S = this.geo()[which]; return S.column ? S.box : S.overlay; }
   // The slot on an Inspector's edge facing the tree (monitor.slotOf): a column's or slid-out Inspector's edge, a strip's
   // inner edge while folded.
+  // ((R2F-b) Where it stands now: while the layout glides, on its way (the beams follow the Inspector's edge).)
   slotOf(which) {
-    const S = this.geo()[which], b = S.column ? S.box : S.open ? S.overlay : S.strip;
-    return which === "procs" ? { x: b.x + b.w, y: b.y + b.h / 2 } : { x: b.x, y: b.y + b.h / 2 };
+    const G = this.drawGeo();
+    return G.slots?.[which] ?? slotPoint(G, which);
+  }
+  // ---------------------------------------------------------------- (R2F-b) a resize glides
+  // The divs glide on Herdr's springs by themselves (GLIDE_SPRING, always on: a spring added with the new value would
+  // jump); what the flow paints from the geometry (pillars, cables, heads, ripples, sparks, the beams) is drawn from a
+  // Glide of the same spring, a frame every GLIDE_FRAME_MS while it moves, one timer at most, none once it lands.
+  gliding(now = Date.now()) { return Boolean(this.gl?.moving(now)); }
+  /** The geometry as the script paints it now: monitor.geo, or while it glides, on its way there (screen.js Glide.geo). */
+  drawGeo(now = Date.now()) { const G = this.geo(); return this.gl && this.gliding(now) ? { ...this.gl.geo(G, now), scroll: G.scroll } : G; }
+  /** A row's box as the script paints it now: rowBox, or while the layout glides, at the gliding tree's edge and indent
+   * (where the row's own div is on its spring). */
+  drawBox(key, now = Date.now()) {
+    const b = this.rowBox(key);
+    if (!b || !this.gl || !this.gliding(now)) return b;
+    const D = this.drawGeo(now), p = this.places().at.get(key), d = p?.depth ?? 0, x = D.tree.x + d * D.indent;
+    return { ...b, x, w: Math.max(0, D.tree.x + D.tree.w - x), guide: x + GUIDE_IN * D.text / U };
+  }
+  glideNext(cx) {
+    if (this.glideWait || !cx?.timer || this.m.closed || !this.gliding()) return;
+    this.glideWait = true;
+    cx.timer.after(GLIDE_FRAME_MS, cx => { this.glideWait = false; if (!this.m.closed) this.glideStep(cx); });
+  }
+  // One painted frame: the flow placed from the geometry now (its grown heads riding their cables' tips: the flow's own
+  // spring for a head would trail them), its parts and the beams drawn again; landed, at the targets once more and no
+  // timer after.
+  glideStep(cx) {
+    const now = Date.now(), still = !this.gliding(now);
+    if (still) this.gl?.land();
+    const F = this.m.flow, L = this.m.L;
+    if (F && L?.mode === "tree" && typeof this.m.flowG === "function") {
+      F.geo(this.m.flowG(), F.now);
+      for (const c of F.cables ?? []) { const h = c.head; if (c.grown && h && c.to) Object.assign(h, { x: c.to.x, y: c.to.y, ux: 0, uy: 0, landed: true, at: F.now }); }
+      for (const k of L.circles ?? []) { const h = F.heads?.get?.(k.id); if (h) { k.x = h.x; k.y = h.y; } }
+    }
+    const key = { key: this.m.pk }, part = this.m.mapPart;
+    part?.tails?.set_props(key); part?.circles?.set_props(key); this.m.lines?.set_props(key);
+    if (!still) this.glideNext(cx);
   }
   // ---------------------------------------------------------------- drawing
   /** The map area in tree mode (MapPart: main.js drawMap): PART's views placed, BODY a notice when there's no tree. */
-  el(L, part, body) {
+  el(L, part, body, cx = null) {
     const G = this.geo(), P = this.places(), s = this.scroll.s, W = G.w, H = G.h, pin = this.pinned();
+    // ((R2F-b) A size seen first here (the window's, before the map area's own): its glide's frames from this render.)
+    if (cx) this.glideNext(cx);
     this.waitDrawn = this.scroll.waits;
     let el = div().id("map-scroll").size_full().relative().overflow_hidden()
       .on_size_change((size, cx) => this.sized(size, cx))
@@ -406,7 +458,7 @@ export class List {
       // (The meters and the pinned `/` are the meters' view's (metersEl): drawn again with the rows and at every scroll.)
       el = el.child(part.meters ?? div()).child(part.tails ?? div()).child(part.light).child(part.circles);
       const d = this.downBox();
-      if (d) el = el.child(div().id("list-down").absolute().left(d.x).top(d.y).w(d.w).h(d.h).rounded(d.h / 2).bg(RAISED).border(1).border_color(FRAME_STROKE)
+      if (d) el = el.child(glided(div().id("list-down").absolute().left(d.x).top(d.y), G.glides, "left").w(d.w).h(d.h).rounded(d.h / 2).bg(RAISED).border(1).border_color(FRAME_STROKE)
         .flex().items_center().justify_center().text_size(14).text_color(FG).child("\u2193"));
     } else if (body) el = el.child(body);
     return el;
@@ -439,10 +491,10 @@ export class List {
   rootEl(R, G, P, shaded, ui = {}) {
     const b = this.rowBox(R.key);
     if (!b) return div().id("list-root-none").size(0);
-    const z = G.text / U, V = { z, names: true, small: true, springs: false, see: this.m.see?.nodes ?? 0 };
+    const z = G.text / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: this.m.see?.nodes ?? 0 };
     const at = { ...R, x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
     const row = listRowEl(at, null, V, R.id != null && R.id === this.m.sel, ui.fade ?? null, lifeOf(R, ui.life ?? null));
-    let el = div().id("list-root").absolute().left(b.x).top(b.y).w(b.w).h(b.h);
+    let el = glided(div().id("list-root").absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "width");
     if (shaded) el = el.child(div().absolute().left(-4).top(-(G.rowH - G.boxH) / 2 - 2).w(b.w + 8).h(G.rowH + 2).bg(alpha(BG, 0.92)));
     return row ? el.child(row) : el;
   }
@@ -458,6 +510,8 @@ export class List {
     this.places();
     if (was === k) return;
     this.gkDrawn = k;
+    // ((R2F-b) What the script paints from the geometry glides there with the divs' springs (geo() set its targets).)
+    this.glideNext(cx);
     const key = { key: this.m.pk }, part = this.m.mapPart;
     this.m.map?.set_props(key);
     part?.world?.set_props(key); part?.meters?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
@@ -487,7 +541,7 @@ export class List {
     const G = this.geo(), kids = [];
     kids.push(this.sideEl("procs", "comet-insp", insp, G, lit));
     // ((M5) H2's moment column at the files Inspector's left edge, under it: it slides out from behind it (momentEdge).)
-    if (moment) { const e = this.momentEdge(G); kids.push(div().id("comet-moment-at").absolute().left(e.x).top(e.y).w(0).h(e.h).child(moment)); }
+    if (moment) { const e = this.momentEdge(G); kids.push(glided(div().id("comet-moment-at").absolute().left(e.x).top(e.y), G.glides, "left").w(0).h(e.h).child(moment)); }
     kids.push(this.sideEl("files", "comet-files", files, G, lit));
     for (const which of ["procs", "files"]) if (G[which].strip) kids.push(this.stripEl(which, G));
     return div().id("comet-over").absolute().left(0).top(0).size_full().children(kids);
@@ -502,8 +556,11 @@ export class List {
   sideEl(which, id, view, G, lit) {
     const S = G[which], slot = which === "procs" ? "insp-slot" : "files-slot";
     if (S.column) {
-      const b = S.box;
-      return div().id(id).absolute().left(b.x).top(b.y).w(b.w).h(b.h).child(view ?? div()).child(slotEl(slot, which === "procs" ? b.w : 0, b.h / 2, lit(which)));
+      // ((R2F-b) Its place and size glide on a resize (as a strip's slide-out does); its content clipped to it on the way,
+      // its slot riding the edge facing the tree.)
+      const b = S.box, edge = which === "procs" ? div().absolute().right(0).top(0).w(0).h_full() : div().absolute().left(0).top(0).w(0).h_full();
+      return glided(div().id(id).absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "width", "height")
+        .child(div().absolute().left(0).top(0).size_full().overflow_hidden().child(view ?? div())).child(edge.child(slotEl(slot, 0, b.h / 2, lit(which))));
     }
     // (Folded: nothing but its strip; slid out: from the strip's inner edge over the tree, gliding.)
     const o = S.overlay, open = S.open, x = which === "procs" ? o.x : open ? o.x : o.x + o.w, w = open ? o.w : 0;
@@ -540,7 +597,7 @@ export class List {
       const chips = typeof this.m.stripChips === "function" ? this.m.stripChips({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
       if (chips) kids.push(div().absolute().left(4).top(62).w(b.w - 8).child(chips));
     }
-    return div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(10 * U).bg(HEADER_BG).border(1.5)
+    return glided(div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "height").rounded(10 * U).bg(HEADER_BG).border(1.5)
       .border_color(open || kept ? MUTED : FRAME_STROKE)
       .on_hover((on, cx) => this.stripHover(which, on, cx))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -570,12 +627,14 @@ export class List {
     const btn = (id, label, d, off) => div().id(id).w(22).h(22).rounded(11).flex().items_center().justify_center().text_size(14)
       .text_color(off ? DIM : FG).on_hover(hov(id, { kind: "list-text", part: id, t }))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setText(d, cx)).child(label);
-    const text = div().id("list-text").absolute().right(Math.max(0, G.w - (C.x + C.w))).top(C.y).h(C.h).px(10).gap(4).flex().items_center()
+    // ((R2F-b) At the tree's bottom right, its place gliding on a resize: placed from the left, its width its parts'.)
+    const tw = 20 + textW("Aa", 11) + 4 + 22 + 4 + textW("160%", 12) + 6 + 4 + 22 + 2;
+    const text = glided(div().id("list-text").absolute().left(Math.max(0, C.x + C.w - tw)).top(C.y), G.glides, "left").w(tw).h(C.h).px(10).gap(4).flex().items_center().justify_center()
       .rounded(C.h / 2).bg(alpha(RAISED, 1 - (this.m.see?.panels ?? 0))).border(1).border_color(FRAME_STROKE)
       .on_hover(hov("list-text", { kind: "list-text", part: "list-text", t }))
       .children([div().text_size(11).text_color(DIM).child("Aa"), btn("list-text-less", "\u2212", -1, t <= TEXT_LEAST),
         div().w(textW("160%", 12) + 6).flex().justify_center().text_size(12).text_color(FG).child(textLabel(t)), btn("list-text-more", "+", 1, t >= TEXT_MOST)]);
-    const group = div().id("list-ctl-left").absolute().left(C.x).top(C.y).h(C.h).gap(8).flex().items_center().children(left.filter(Boolean));
+    const group = glided(div().id("list-ctl-left").absolute().left(C.x).top(C.y), G.glides, "left").h(C.h).gap(8).flex().items_center().children(left.filter(Boolean));
     return div().id("list-ctl").absolute().left(0).top(0).size_full().child(group).child(text);
   }
   /** The hint line's words for the list's own parts (main.js hintOf: kinds starting "list-"). */

@@ -2184,7 +2184,7 @@ export class Monitor {
     // (No mark: only the dot grid.)
     if (!L && this.state !== "none") { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
     // ((L2) Tree mode: the file list (list.js), not the free map.)
-    if (this.list.on()) return this.list.el(L, part, body);
+    if (this.list.on()) return this.list.el(L, part, body, cx);
     return this.canvas.el(L, part, body);
   }
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
@@ -2527,7 +2527,9 @@ export class Monitor {
   // (its world places at the view's zoom: the canvas's layer is placed at the view, so these are the layer's px; one tier,
   // wide, glass pillars). Null outside tree mode.
   flowG() {
-    if (this.geo && typeof this.rowBox === "function") return { geo: this.geo, rowBox: k => this.rowBox(k) };
+    // ((R2F-b) While a resize glides, the geometry on its way (list.js drawGeo, drawBox): the flow's painted parts move with
+    // the divs' springs.)
+    if (this.geo && typeof this.rowBox === "function") return this.list?.gl ? { geo: this.list.drawGeo(), rowBox: k => this.list.drawBox(k) } : { geo: this.geo, rowBox: k => this.rowBox(k) };
     const L = this.L, z = this.canvas?.view?.()?.z ?? 1;
     if (!L || L.mode !== "tree") return null;
     const box = b => b && Number.isFinite(b.x) && Number.isFinite(b.y) ? { x: b.x * z, y: b.y * z, w: (b.w ?? 0) * z, h: (b.h ?? 0) * z } : null;

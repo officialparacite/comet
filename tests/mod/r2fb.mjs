@@ -138,4 +138,71 @@ if (on()) {
   pass(`a busy row's hover list scrolls on its own: the wheel over it goes back through its ${n} entries (12 at a time, gliding on a spring), the tree behind stays put, a bar at its right as tall as its share and placed where the window is; off it the wheel scrolls the tree`);
 }
 
+// ---- 2. a resize glides (checklist 68 and 132; the video 32 at 41-49 s): the divs on native springs that are on before
+// ---- any resize (columns, strips, rows' left edges and widths, `/`, the meters, the bottom controls), the painted parts
+// ---- (pillars, cables, heads, beams) stepped a frame at a time on the same spring while it moves, none once it lands ----
+if (on()) {
+  const w = await treeWorld({ size: [2400, 1100] }), m = w.monitor();
+  // (The comets' cables grown, not yet ended: about 0.5 s on.)
+  await w.frame(600);
+  const SPR = SC.GLIDE_SPRING, spring = (n, prop) => Boolean(n) && n.ops.some(o => o[0] === "spring" && o[1] === prop && o[2]?.epsilon === 0.5 && o[2]?.response === SPR.response);
+  const G0 = m.geo, pin = m.list.pinned();
+  assert.equal(G0.tier, "wide", "(2,400 px: wide)");
+  for (const [id, props] of [["comet-insp", ["left", "width", "height"]], ["comet-files", ["left", "width", "height"]], ["list-root", ["left", "width"]], ["list-ctl-left", ["left"]], ["list-text", ["left"]]])
+    for (const p of props) assert(spring(w.byId(id), p), `${id}: its ${p} on the glide's spring before any resize`);
+  const deep = m.L.rows.find(r => r.depth >= 2 && r.key !== pin && m.rowBox(r.key) && w.byId(r.id) && r.meter > 0 && r.did);
+  assert(deep, "(a lit row two levels down on screen)");
+  assert(spring(w.byId(deep.id), "left") && spring(w.byId(deep.id), "width"), "a row's left edge and width on springs");
+  const life = w.byId(`life:${deep.key}`), meter = w.ids(x => x === `meter:${deep.id}~list`)[0];
+  assert(life && op(life, "size_full") && !op(life, "w"), "its frame fills the row (it rides the row's width)");
+  assert(meter && spring(w.byId(meter), "left"), "its meter's left edge on the spring too, one id whatever its width");
+  const kind = (w.byId(`life:${deep.key}`).kidsResolved ?? w.byId(`life:${deep.key}`).kids ?? []).find(k => k && op(k, "right") && op(k, "size"));
+  assert(kind, "its kind icon placed from the row's right end");
+  // Wide -> medium: the files Inspector folds into its strip, the second pillar thins to a line; the painted parts start
+  // where they were and glide with the springs.
+  let tails = 0, steps = 0; const tv = m.mapPart.tails, sp0 = tv.set_props.bind(tv); tv.set_props = p => { tails++; return sp0(p); };
+  const gs = m.list.glideStep.bind(m.list); m.list.glideStep = cx => { steps++; return gs(cx); };
+  const was = { pillar: m.flowG().geo.pillar.x, files: m.slotOf("files").x };
+  await w.resize(1440, 900);
+  const G1 = m.geo;
+  assert.equal(G1.tier, "medium", "(1,440 px: medium)");
+  assert(Math.abs(G1.pillar.x - was.pillar) > 100, `(the second pillar moves: ${was.pillar} -> ${G1.pillar.x})`);
+  near(m.flowG().geo.pillar.x, was.pillar, "the painted pillar starts where it was", 2);
+  near(m.slotOf("files").x, was.files, "the beam's end (the files slot) too", 2);
+  assert(spring(w.byId("comet-files"), "left") && spring(w.byId("comet-files"), "width"), "the files Inspector folds into its strip on its springs");
+  assert(spring(w.byId("list-strip:files"), "left"), "the strip's place on its spring");
+  const series = [];
+  for (let k = 0; k < 6; k++) { await w.frame(16); series.push(m.flowG().geo.pillar.x); }
+  const between = series.filter(x => Math.abs(x - was.pillar) > 2 && Math.abs(x - G1.pillar.x) > 2);
+  assert(between.length >= 3, `the pillar glides frame by frame (${series.map(x => Math.round(x)).join(" ")})`);
+  for (let k = 1; k < series.length; k++) assert(Math.abs(series[k] - G1.pillar.x) <= Math.abs(series[k - 1] - G1.pillar.x) + 1e-9, "always nearer its place");
+  const g = new SC.Glide(SPR.response); g.to({ x: was.pillar }, 0); g.to({ x: G1.pillar.x }, 0);
+  near(series[2], g.value("x", 48), "on the springs' own curve (48 ms in)", 3);
+  assert(tails >= 4, `the flow's painted parts drawn again with it (${tails} draws)`);
+  await w.frame(600);
+  near(m.flowG().geo.pillar.x, G1.pillar.x, "landed: the pillar at its new place");
+  near(m.slotOf("files").x, SC.slotPoint(G1, "files").x, "the beam's end at the strip");
+  assert(!m.list.gliding() && !m.list.glideWait, "landed: no glide, no timer");
+  const t0 = steps; await w.frame(400);
+  assert(t0 >= 8 && steps === t0, `the glide's frames while it moved (${t0}), none once it landed (${steps - t0} after)`);
+  // Medium -> narrow: the process Inspector folds and the prism thins: `/` and the cables' join glide with the tree's edge.
+  const F = m.flow, rootWas = m.flowG().rowBox(pin).x, joinWas = F.join?.inp?.x;
+  await w.resize(800, 900);
+  const G2 = m.geo;
+  assert.equal(G2.tier, "narrow", "(800 px: narrow)");
+  assert(Math.abs(G2.tree.x - rootWas) > 50, `(the tree's edge moves: ${rootWas} -> ${G2.tree.x})`);
+  await w.frame(16); await w.frame(16); await w.frame(16);
+  const r1 = m.flowG().rowBox(pin).x;
+  assert(Math.abs(r1 - rootWas) > 2 && Math.abs(r1 - G2.tree.x) > 2, `\`/\`'s painted place on its way (${rootWas} -> ${r1} -> ${G2.tree.x})`);
+  assert(joinWas != null && F.cables.some(c => c.grown), `(grown cables: ${F.cables.length})`);
+  assert(Math.abs(F.join.inp.x - r1) < 1, `the cables land on \`/\` where it is now (${F.join.inp.x} vs ${r1})`);
+  for (const c of F.cables.filter(c => c.grown)) assert(c.head && Math.abs(c.head.x - c.to.x) < 1e-6 && Math.abs(c.head.y - c.to.y) < 1e-6, "a grown head rides its cable's tip");
+  const circ = m.L.circles?.find(k => F.heads.get(k.id));
+  assert(circ && Math.abs(circ.x - F.heads.get(circ.id).x) < 1e-6, "the heads' circles drawn where the heads are");
+  await w.frame(600);
+  near(m.flowG().rowBox(pin).x, G2.tree.x, "landed at the tree's new edge");
+  noErrors(w);
+  pass(`a resize glides: columns, strips, rows (left edge, width, their frame and right-end parts), \`/\`, the meters and the bottom controls on native springs set before any resize; the painted pillars, beams' ends, \`/\`'s input and the cables stepped on the same spring frame by frame (${series.map(x => Math.round(x)).join(", ")} toward ${Math.round(G1.pillar.x)}), heads riding their tips, no frames once landed`);
+}
+
 console.log(`r2fb.mjs: ${passed} sections passed`);
