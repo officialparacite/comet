@@ -46,5 +46,10 @@
  ["B2Y44 (8) closed elsewhere: opened again on every picture", "nav.js", "    if (Date.now() - (this.reopened ?? -Infinity) < 10000) return;", "    if (false) return;"],
  ["B2Y45 (8) the docker gives up at its first look", "nav.js", "if (!made && ++d.tries < DOCK_TRIES) {", "if (!made && ++d.tries < 1) {"],
  ["B2Y46 (8) a pane's buttons give way follow before the mark", "draw.js", "for (const drop of [\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-mark\", \"top-follow\", \"top-dock\"]) {", "for (const drop of [\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-follow\", \"top-mark\", \"top-dock\"]) {"],
- ["B2Y47 (8) comet.open drops the unseen alerts", "nav.js", ".map(s => ({ id: s.id, name: String(s.name ?? \"\"), unseen: Number(s.unseen) || 0,", ".map(s => ({ id: s.id, name: String(s.name ?? \"\"), unseen: 0,"]
+ ["B2Y47 (8) comet.open drops the unseen alerts", "nav.js", ".map(s => ({ id: s.id, name: String(s.name ?? \"\"), unseen: Number(s.unseen) || 0,", ".map(s => ({ id: s.id, name: String(s.name ?? \"\"), unseen: 0,"],
+ ["B2Y48 (9) a picked row's entry by its path only (the space's own files find none)", "main.js", "    const e = at(r.key) ?? at(r.path);", "    const e = at(r.path);"],
+ ["B2Y49 (9) the bars' writes as bright as the reads", "draw.js", ".bg(c).opacity(0.45));", ".bg(c).opacity(0.7));"],
+ ["B2Y50 (9) the Inspector's first child left out", "draw.js", "      for (const c of D.children.slice(0, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`", "      for (const c of D.children.slice(1, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`"],
+ ["B2Y51 (9) a sensitive row's name in the plain colour", "treedraw.js", "if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };", "if (r.sens) return { frame: RED, fill: SENS_BG, name: FG, icon: RED };"],
+ ["B2Y52 (9) an ended process's hue kept 10 s", "hues.js", "(pr.ended != null && now - pr.ended < KEEP_MS))) live.add(pr.id);", "(pr.ended != null && now - pr.ended < 2 * KEEP_MS))) live.add(pr.id);"]
 ]

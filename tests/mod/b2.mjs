@@ -1296,3 +1296,87 @@ if (on()) {
   }
   pass("(verify #52 and #53's M2 blocks, on the tree) part M2's review: a press in a pane reaches Herdr's pane wrapper; the ✕'s close isn't undone by serve's picture; a pane alone in its space's only tab stays; a pane's bar keeps the chip and the ✕ and lets its buttons go in one order, nothing past its edge, the tracking chip at its icon when there's no room, the crosshair lit only while following; off screen nothing redrawn; a pick gone with its picture; a pane brought back opens its space; the dock before open answered: not yet; a failed open waits 10 s; comet.open's unseen; nothing opened while closing; closed elsewhere: opened again once; comet.kb; a closed pane's record dropped; the docker keeps looking; a stale comet pane: a new one");
 }
+
+// ---- 9. (verify #18, #17 and its .env blocks at L595-633) the Inspector's texts: nothing picked, the space's
+// ---- processes; a process row picked: its name and running time, command, pid, parent chain, tab, start, files read
+// ---- and written with how many outside, the last 30 s as bars in its hue, its children (a child row shows the child,
+// ---- its words going with its row) and its files with counts and how long ago; a file row picked: who touched it, how
+// ---- often, when, an alert, where. A sensitive file in the project red, said so, never opened; an ended process's hue
+// ---- freed 5 s after it ended. (Round 2: a row stands for a box, a process row for a circle; paths the tree's.) ------
+if (on()) {
+  {
+    const w = await tw({ pics: [FAM], claim: false }), m = w.monitor();
+    let t = await w.frame();
+    const insp = () => w.byId("comet-inspector");
+    assert(text(insp()).startsWith("rift"), "nothing picked: the space");
+    assert(w.ids(x => x.startsWith("insp-proc:")).length >= 6, "its processes listed");
+    const cargo = FAM.procs.find(p => p.name === "cargo");
+    await w.click(`insp-proc:${cargo.id}`);
+    t = w.tree();
+    const s = text(insp());
+    assert(s.startsWith("cargo0:12"), `the name and how long it has run: ${s.slice(0, 30)}`);
+    assert(text(w.byId("insp-command")).startsWith("$ cargo test"), "the command");
+    for (const [k, v] of [["pid", "4710"], ["parent", "kirobash"], ["tab", "rifttab 1"], ["started", new Date(cargo.started).toISOString().slice(11, 19)]])
+      assert(s.includes(k + v), `${k}: ${v}`);
+    assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/chevron.svg" && w.ancestors(n, t).includes(insp())), "the parent chain drawn with a › between");
+    assert(s.includes("1,530read") && s.includes("1,204") && s.includes("2,427written") && s.includes("86"), "files read and written, with how many outside (↗)");
+    assert(t.all.some(n => n.kind === "svg" && opv(n, "src") === "mods/comet/icons/out.svg"), "the ↗ drawn");
+    const hue = m.hues.palette[m.hues.of.get(cargo.id)], bars = w.byId("insp-bars", t);
+    const up = bars.kidsResolved.filter(k => opv(k, "bg") === hue && opv(k, "opacity") === 0.7), down = bars.kidsResolved.filter(k => opv(k, "bg") === hue && opv(k, "opacity") === 0.45);
+    assert(hue && up.length === cargo.last30.read.filter(v => v > 0).length && down.length === cargo.last30.written.filter(v => v > 0).length, `the last 30 s: reads up, writes down, in its hue (${hue})`);
+    assert(s.includes("children") && s.includes("rustc ×12") && s.includes("running"), "its children, with the count");
+    assert(["insp-file:target", "insp-file:~/.cargo/registry", "insp-file:$TMPDIR/rustdoctest"].every(id => w.byId(id, t)) && s.includes("files") && s.includes("2,341") && s.includes("1,204") && s.includes("86"),
+      "its files, each a row with an id, with counts");
+    assert(s.includes("now") && s.includes("1 s") && s.includes("12 s"), "and how long ago");
+    const rustc = FAM.procs.find(p => p.name === "rustc");
+    await w.hover(`insp-child:${rustc.id}`);
+    assert(hintText(w).startsWith("rustc (pid"), "a child row's words");
+    await w.click(`insp-child:${rustc.id}`);
+    assert(text(insp()).startsWith("rustc ×12"), "a child row shows the child");
+    assert(!w.byId(`insp-child:${rustc.id}`) && hintNow(w).includes(IDLE), "the row went away under the pointer: its words too");
+    // A file row: who read or wrote it, how often, when (an outside one; one of the space's own, by its key).
+    await rowClick(w, "~/.ssh/id_ed25519");
+    const f = text(insp());
+    assert(f.includes("~/.ssh/id_ed25519") && f.includes("lastread 4 s ago") && f.includes("touched1 time") && f.includes("alerta sensitive file") && f.includes("whereoutside rift") && f.includes("who") && f.includes("read4 s"), f);
+    await rowClick(w, "src/a.rs");
+    const a = text(insp());
+    assert(a.includes("touched14 times") && a.includes("read ×2") && a.includes("read ×12") && a.includes("who"), `a file of the space's own: its touchers with how often (${a})`);
+    noErrors(w);
+  }
+  {
+    // A sensitive file in the project, touched (an alert) or as the engine marks it: its row red, its name in the
+    // sensitive color, said so; no double-click offered, and none opens it.
+    const cat = FAM.procs.find(p => p.name === "cat");
+    for (const [what, add] of [["touched, an alert", P => { P.files.splice(P.files.findIndex(f => f.path === "src/a.rs"), 0, { path: "src/.env", did: "read", last: FAM.at - 5000, score: 1, who: [[cat.id, "read", 1, FAM.at - 5000]] });
+      P.alerts.push({ path: "src/.env", proc: cat.id, at: FAM.at - 5000 }); }], ["marked by the engine", P => { P.files.splice(P.files.findIndex(f => f.path === "src/a.rs"), 0, { path: "src/.env", sensitive: true, did: "read", last: FAM.at - 1000, who: [[cat.id, "read", 1, FAM.at - 1000]] }); }]]) {
+      const P = JSON.parse(JSON.stringify(FAM));
+      add(P);
+      const w = await tw({ pics: [P], claim: false }), m = w.monitor(), r = m.L.row.get("src/.env");
+      assert(r?.sens && r.color === "#ff6b6b", `${what}: the row red (${JSON.stringify({ sens: r?.sens, color: r?.color })})`);
+      const named = []; const walk = n => { if (!n || typeof n === "string") return; if (n.kind !== "svg" && text(n) === ".env" && opv(n, "text_color")) named.push(opv(n, "text_color")); for (const k of n.kidsResolved ?? []) walk(k); };
+      walk(w.byId("row:src/.env"));
+      assert(named.includes("#ffd6d6"), `${what}: its name in the sensitive color (${named})`);
+      await rowHover(w, "src/.env");
+      assert(hintText(w).includes("sensitive"), `${what}: said so (${hintText(w)})`);
+      w.h.ran.length = 0;
+      await rowClick(w, "src/.env", 2);
+      assert(!w.h.ran.some(x => x.name === "tab.new") && hintText(w).includes("sensitive file: comet doesn't open it"), `${what}: a double-click refuses it (${hintText(w)})`);
+      noErrors(w);
+    }
+  }
+  {
+    // An ended process: its hue freed 5 s after it ended, with no new picture (git, which ended 2 s after it, not yet).
+    const w = await tw({ pics: [FAM], claim: false }), m = w.monitor(), cat = FAM.procs.find(p => p.name === "cat"), git = FAM.procs.find(p => p.name === "git");
+    assert(m.hues.of.has(cat.id) && w.byId(`insp-proc:${cat.id}`), "cat ended 3.9 s ago: listed, its hue kept");
+    await w.frame(2100);
+    assert(!m.hues.of.has(cat.id) && m.hues.of.has(git.id), "its hue freed as it goes, with no new picture (git's kept)");
+    await w.frame(2100);
+    assert(!m.hues.of.has(git.id), "then git's");
+    // ((B2-Y finding) With History off, the ended cat stays in the process Inspector's live list (40 s on still), its hue
+    // freed: verify #17 had it leave the list as it left the map.)
+    if (known("History off: an ended process leaves the process Inspector's list as its hue is freed (5 s after it ended)"))
+      assert(!w.byId(`insp-proc:${cat.id}`) && !w.byId(`insp-proc:${git.id}`), "gone from the Inspector's list");
+    noErrors(w);
+  }
+  pass("(verify #18, #17, on the tree) the Inspector's texts: nothing picked the space's processes; a process row picked: its name and running time, command, pid, parent chain, tab, start, read and written with outside counts, the last 30 s as bars in its hue, its children (a child row shows the child, its words going with it) and its files with counts and how long ago; a file row picked (outside, and the space's own by its key): who touched it, how often, when, its alert, where; a sensitive file in the project red, said so, never opened by a double-click; an ended process's hue freed 5 s after it ended");
+}

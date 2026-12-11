@@ -3258,7 +3258,10 @@ export class Monitor {
   // inspectBox): its picture entry, its colour as a box's (a box's by is its toucher's colour, a row's the process id), a
   // folder as a card, an engine's fold as folded, a file outside the space as an outside box.)
   rowAsBox(r) {
-    const pic = this.pic, e = r.path == null ? null : pic.files.find(x => x.path === r.path) ?? pic.outside.find(x => x.path === r.path) ?? null;
+    // ((B2-Y) The row's entry by its key first, the engine's path (the space's own files are space-relative there; the
+    // row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path.)
+    const pic = this.pic, at = p => p == null ? null : pic.files.find(x => x.path === p) ?? pic.outside.find(x => x.path === p) ?? null;
+    const e = at(r.key) ?? at(r.path);
     return { ...r, kind: r.kind === "dir" ? (r.engine ? "folded" : "card") : r.root === "" ? "file" : "out", by: r.color, sensitive: r.sens, entry: e ?? {}, count: e?.count ?? r.folded };
   }
   // (U2) The comet list's scroll, the copy's own (listAt {space, top, id, off}: px down the list, the row at its top and
