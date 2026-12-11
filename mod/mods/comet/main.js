@@ -2193,7 +2193,7 @@ export class Monitor {
       const lit = `${this.slotLit("procs")}/${this.slotLit("files")}`;
       if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props(key); }
       if (this.linesDrawn && !this.canvas.dragging()) this.lines?.set_props(key);
-      this.flowFollow();
+      this.flowFollow(cx);
       // (Nothing drawn: the next frame from here.)
       if (!drawn) this.flowNext(cx);
     });
@@ -2205,13 +2205,13 @@ export class Monitor {
     part?.world?.set_props(key);
     part?.meters?.set_props(key);
   }
-  // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key) (it scrolls the least, at most once every
-  // 0.8 s, and waits while the owner scrolls).
-  flowFollow() {
+  // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once
+  // every 0.8 s, and waits while the owner scrolls; CX for its one timer).
+  flowFollow(cx) {
     const r = this.flow?.newest(this.flow.now) ?? null;
     if (!r || r === this.followRipple) return;
     this.followRipple = r;
-    if (typeof this.followTo === "function") this.followTo(r.key);
+    if (typeof this.followTo === "function") this.followTo(r.key, cx);
   }
   drawInsp(cx) {
     // ((FTop2) Whole Mac shown: comet-core is asked once which terminals it records there (track --space mac), before

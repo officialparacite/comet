@@ -114,9 +114,11 @@ export const inpOf = b => ({ x: b.x, y: b.y + b.h / 2 });
 export const outOf = b => ({ x: b.x + b.w, y: b.y + b.h / 2 });
 // Where a folder row's guide runs down (its children's), px: L2's box.guide when it gives one, else under its chevron.
 export const guideOf = (b, geo) => Number.isFinite(b?.guide) ? b.guide : b.x + Math.min(8 * (geo?.text ?? 1), (geo?.indent ?? 16) / 2);
-// The deepest row holding PATH in layout L (L.rowOf: exact path -> row key, a folder's with or without its last slash;
-// else its nearest folder that has a row), or null.
+// The deepest row holding PATH in layout L: T2's own rule when the layout has it (L.where: its row, else the deepest row
+// on its way, else its tree's root; T2 knows the picture's spellings, ~/… and $TMPDIR/…); else L.rowOf (exact path -> row
+// key, a folder's with or without its last slash) and its nearest folder that has a row; or null.
 export function rowFor(L, path) {
+  if (typeof L?.where === "function" && typeof path === "string") { const r = L.where(path); if (r && r.key != null) return r; }
   const rowOf = L?.rowOf instanceof Map ? L.rowOf : null, row = L?.row instanceof Map ? L.row : null;
   if (!rowOf || !row || typeof path !== "string") return null;
   for (let p = path; p; ) {

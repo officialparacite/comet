@@ -189,3 +189,75 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   assert(bare.every(k => f.waits(k, NOW) === f.waits("/d/", NOW)), "and shown with their folder, never before it");
   pass(`many touches: ${F.RIPPLES_PER} ripples of one process and ${F.RIPPLES_MAX} in all at once (a burst is several ripples at once); past that rows light at once, shown with their folder`);
 }
+
+// ---- every width (L2's geometry, screen.js geoOf's numbers): drawn at each, nothing over the strips or columns ------
+// (The map area W x H as L2 places it: wide three columns, medium the process column and a 44 px files strip with a thin
+// second pillar, narrow two strips with 6 px lines; the tree between, rows 26 px a pitch, 22 tall, indented 16 / 10 / 6.)
+function l2G(L, W, H = 900, o = {}) {
+  const tier = W >= 1600 ? "wide" : W >= 900 ? "medium" : "narrow", pc = Math.max(260, 0.2 * W), fc = Math.max(320, 0.27 * W);
+  const left = tier === "narrow" ? 44 : pc, right = tier === "wide" ? W - fc : W - 44, pl = tier === "narrow" ? "line" : "glass", fl = tier === "wide" ? "glass" : "line";
+  const prism = { x: left + (pl === "glass" ? 44 : 6), y: 24, w: pl === "glass" ? 38 : 6, h: H - 48, look: pl };
+  const pw = fl === "glass" ? 38 : 6, pillar = { x: right - (fl === "glass" ? 48 : 6) - pw, y: 24, w: pw, h: H - 48, look: fl };
+  const tx = prism.x + prism.w + (pl === "glass" ? 100 : 62), tr = pillar.x - (fl === "glass" ? 50 : 26), ind = { wide: 16, medium: 10, narrow: 6 }[tier];
+  const tree = { x: tx, y: 12, w: tr - tx, h: H - 52 }, place = new Map();
+  let i = 0;
+  for (const r of L.rows) { if (o.hidden?.has(r.key)) continue; const x = tx + r.depth * ind; place.set(r.key, { x, y: tree.y + i * 26 + 2, w: tr - x, h: 22 }); i++; }
+  return { geo: { tier, prism, pillar, tree, rowH: 26, indent: ind, text: 1, scroll: 0, procs: { box: { x: 0, y: 0, w: left, h: H } }, files: { box: { x: right, y: 0, w: W - right, h: H } } },
+    rowBox: k => place.get(k) ?? null, w: W, h: H, left, right };
+}
+const kidsOf = n => n?.kidsResolved ?? n?.kids ?? [];
+const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+// Every drawn element's horizontal reach (px, the map area's): an absolute div with a fill or a border, its left .. left
+// + its width or size, inside its parents' places; a path's points (in its element's place). The layers' own full-size holders aren't counted.
+function reachOf(el, ox = 0, out = []) {
+  const n = el?.node ?? el;
+  if (!n || typeof n !== "object") return out;
+  const l = op(n, "left")?.[1], abs = Boolean(op(n, "absolute")), x = abs && typeof l === "number" ? ox + l : ox;
+  if (n.kind === "path") { for (const c of op(n, "path")?.[1]?.calls ?? []) for (let i = 1; i + 1 < c.length; i += 2) if (typeof c[i] === "number") out.push({ x0: x + c[i], x1: x + c[i], what: `path ${c[0]}` }); return out; }
+  const w = op(n, "w")?.[1] ?? op(n, "size")?.[1];
+  if (abs && typeof l === "number" && typeof w === "number" && (op(n, "bg") || op(n, "border_color")) && !(l === 0 && op(n, "top")?.[1] === 0 && w >= 600)) out.push({ x0: x, x1: x + w, what: `div ${op(n, "id")?.[1] ?? ""}` });
+  for (const k of kidsOf(n)) reachOf(k, x, out);
+  return out;
+}
+{
+  for (const W of [1800, 1200, 700]) {
+    const L0 = t2L(SPEC.filter(([k]) => k === "/" || k === "~/sp/")), L = t2L(SPEC), f = new Flow();
+    f.take(L0, { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: l2G(L0, W) });
+    const procs = [proc("a", "rg", hue("amber"), [["~/p/t/src/main.c", "read", 300], ["/etc/hosts", "read", 120]]), proc("b", "nvim", hue("violet"), [["~/p/t/lib/util.c", "write", 200]]),
+      proc("c", "cargo", hue("sky"), [["~/sp/target/deps/x.o", "write", 100]])];
+    const G = l2G(L, W);
+    f.take(L, { at: NOW, alerts: [], procs }, NOW, { G });
+    const at = settle(f, NOW, F.GROW_MS - 16) + 16, rip = NOW + 200 + F.RIPPLE_MS / 2;
+    f.step(at); f.step(rip);
+    const tails = D.flowTails(L, f, { G, now: rip }), circles = D.flowCircles(L, f, { G, now: rip });
+    const all = [...reachOf(tails), ...reachOf(circles)], bad = all.filter(e => e.x0 < G.left - 0.01 || e.x1 > G.right + 0.01);
+    assert(!bad.length, `${W} px (${G.geo.tier}): nothing over the Inspectors' strips or columns (${G.left}..${G.right}): ${JSON.stringify(bad.slice(0, 3))}`);
+    const ids = walk(tails).map(n => op(n, "id")?.[1]).filter(Boolean), paths = walk(tails).filter(n => n.kind === "path");
+    assert(ids.includes("flow-prism") && ids.includes("flow-pillar") && paths.some(n => paintOf(n).color === hue("violet")) && paths.some(n => paintOf(n).color === hue("amber")), `${W} px: the pillars, cables and ripples drawn`);
+    assert(walk(circles).some(n => op(n, "id")?.[1] === "flow-root-port") && L.circles.length === 3, `${W} px: the root's port and the heads drawn`);
+    assert(f.sparks.length && f.ripples.length && f.cables.every(c => c.exit.x === G.geo.prism.x + G.geo.prism.w), `${W} px: sparks and ripples kept, every cable from the prism's right face`);
+    if (G.geo.tier === "narrow") assert(f.cables.every(c => c.J.x - c.exit.x <= 40), "narrow: the cables short (the thin pillars' room)");
+  }
+  pass("every width (L2's geometry at 1,800, 1,200 and 700 px): the pillars, cables, ripples, sparks, the port and the heads drawn at each, nothing over the Inspectors' strips or columns; narrow's cables short");
+}
+
+// ---- the ripple's time whatever the depth (spec-checklist 76): 2 levels and 12 both 0.4 s, each level as long ------
+{
+  const spec = [["/", "dir"], ["/a/", "dir", "/"], ["/a/x", "file", "/a/"]];
+  let parent = "/";
+  for (let d = 1; d <= 11; d++) { const k = `${parent === "/" ? "/" : parent}d${d}/`; spec.push([k, "dir", parent]); parent = k; }
+  spec.push([`${parent}deep.c`, "file", parent]);
+  const L0 = t2L(spec.slice(0, 1)), L = t2L(spec), f = new Flow();
+  f.take(L0, { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: geoOf(L0) });
+  f.take(L, { at: NOW, alerts: [], procs: [proc("a", "cc", hue("cyan"), [["/a/x", "read", 50], [`${parent}deep.c`, "read", 50]])] }, NOW, { G: geoOf(L) });
+  const two = f.ripples.find(r => r.key === "/a/x"), deep = f.ripples.find(r => r.key === `${parent}deep.c`);
+  assert(two.n === 2 && deep.n === 12, `2 levels and 12 (${two.n}, ${deep.n})`);
+  assert(f.lightAt("/a/x") === NOW + F.RIPPLE_MS && f.lightAt(`${parent}deep.c`) === NOW + F.RIPPLE_MS, "both arrive 0.4 s after they leave /");
+  const G = geoOf(L), Wd = D.wayOf(deep, G), Wt = D.wayOf(two, G);
+  const end = (W, r) => D.frontOf(r, W, F.RIPPLE_MS), file = G.rowBox(deep.key), fileT = G.rowBox(two.key);
+  assert(near(end(Wd, deep).x, file.x, 1e-6) && near(end(Wd, deep).y, file.y + file.h / 2, 1e-6) && near(end(Wt, two).x, fileT.x, 1e-6), "the fronts at their files' inputs at 0.4 s");
+  // (Each level as long: the front reaches level i's row at RIPPLE_MS * i / n.)
+  for (const i of [1, 4, 8, 11]) { const t = F.RIPPLE_MS * i / 12, p = D.frontOf(deep, Wd, t), b = G.rowBox(deep.chain[i]); assert(near(p.x, b.x, 1e-6) && near(p.y, b.y + b.h / 2, 1e-6), `level ${i} reached at ${t.toFixed(1)} ms`); }
+  assert(f.waits(deep.chain[6], NOW) === NOW + F.RIPPLE_MS * 5 / 12, "a row not shown yet waits till the ripple reaches its parent, the same time a level");
+  pass("the ripple's time whatever the depth: 2 levels and 12 both reach their files 0.4 s after leaving /, each level RIPPLE_MS / n, the waits on the same clock");
+}
