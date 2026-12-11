@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
-  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER,
+  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num,
 } from "./look.js";
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
@@ -273,7 +273,8 @@ function busyEl(r, V) {
   const segs = [];
   let u = 0;
   for (const k of KIND_ORDER) if (K[k]) { const sw = mw * K[k] / tot; segs.push(div().absolute().left(u).top(0).w(Math.max(1, sw)).h(mh).bg(KIND_COLOR[k])); u += sw; }
-  const label = Number(r.busy?.count ?? 0).toLocaleString("en-US"), ts = NAME_SIZE * z, lw = textW(label, ts);
+  // ((R2F-b) "1,060" as the video writes it, by hand: Herdr's engine has no Intl (toLocaleString gives "1060" there).)
+  const label = num(r.busy?.count ?? 0), ts = NAME_SIZE * z, lw = textW(label, ts);
   // ((R2F-b) In the list (V.glide) its parts are placed from the row's right end, so they ride its width's spring.)
   const at = (el, x, ww) => V.glide ? el.absolute().right(w - x - ww) : el.absolute().left(x);
   const kids = [at(div().id(`busy-meter:${r.key}`), mx, mw).top(h / 2 - mh / 2).w(mw).h(mh).rounded(mh / 2).overflow_hidden().bg(alpha(FG, 0.08)).children(segs),

@@ -61,6 +61,11 @@ if (on()) {
   assert(!m.L.rows.some(r => r.parent === key), "no rows of the tree under it: the folder isn't laid out open");
   const busyText = text(w.byId(`busy:${key}`));
   assert(busyText.replace(/,/g, "").includes(String(count)), `its count still drawn on its row (${busyText})`);
+  { const B = row().busy, was = B.count; B.count = 1060;
+    S.call(w.root, "event", () => m.mapPart.world.set_props({ key: m.pk })); await w.frame();
+    const t = text(w.byId(`busy:${key}`)); B.count = was;
+    S.call(w.root, "event", () => m.mapPart.world.set_props({ key: m.pk })); await w.frame();
+    assert(t.includes("1,060"), `a big count with its comma, as the video's "1,060" (Herdr's engine has no Intl): ${t}`); }
   // The entries: every live file folded in it, the newest first, each a path inside the folder.
   const E = m.list.pocketList(), pic = m.pic, life = lifeMs(m), now = m.L.now, base = real;
   const byPath = new Map([...(pic.files ?? []), ...(pic.outside ?? [])].map(e => [e.path, e]));
