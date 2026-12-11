@@ -122,12 +122,16 @@ function changing(n, { numbered = false } = {}) {
     const t = AT + 1000 * s, plain = p.files.filter(e => !e.folder && e.path.includes("/"));
     // (A new file under an open folder, touched now; one gone; the engine's folded counts changing.)
     const dir = plain[(s * 7) % plain.length].path.replace(/\/[^/]*$/, "");
-    p.files.push({ path: `${dir}/new_${s}.rs`, did: "write", last: t - 5, who: [[p.procs[s % p.procs.length].id, 1, 0, t - 5]] });
+    // (Named to sort before the files there: it goes in among a closed folder's or a group's members, not after them.)
+    p.files.push({ path: `${dir}/a${s}.rs`, did: "write", last: t - 5, who: [[p.procs[s % p.procs.length].id, 1, 0, t - 5]] });
     if (s % 2 === 0) p.files = p.files.filter(e => e.path !== plain[(s * 11 + 3) % plain.length].path);
     // (A long name widening the tree, gone again later; a folder the engine folds, new.)
     if (s === 3) p.files.push({ path: "dir03/a_rather_long_file_name_that_widens_the_whole_tree_by_itself.rs", did: "read", last: t - 1, who: [[p.procs[3].id, 1, 0, t - 1]] });
     if (s === 6) p.files = p.files.filter(e => !e.path.startsWith("dir03/a_rather_long"));
     if (s === 4) p.files.push({ path: "dir02/cache", folder: true, folded: true, count: 40, did: "write", last: t - 2, who: [[p.procs[4].id, 1, 0, t - 2]] });
+    // (New rows beside a group: a file at the space's top, a plain folder in $TMPDIR.)
+    if (s === 5) p.files.push({ path: "aa_notes.md", did: "write", last: t - 4, who: [[p.procs[5].id, 1, 0, t - 4]] });
+    if (s === 2) p.outside.push({ path: "$TMPDIR/plain/log.txt", did: "write", last: t - 4, who: [[p.procs[6].id, 1, 0, t - 4]] });
     p.files.sort((a, b) => a.path.toLowerCase() < b.path.toLowerCase() ? -1 : a.path.toLowerCase() > b.path.toLowerCase() ? 1 : 0);
     for (const e of [...p.files, ...p.outside]) if (Number.isFinite(e.count)) e.count += s;
     if (numbered) {
@@ -142,7 +146,7 @@ function changing(n, { numbered = false } = {}) {
 }
 {
   const all = { kept: 0, patched: 0, fresh: 0 };
-  for (const whole of [false, true]) for (const group of [true, false]) for (const nest of [Infinity, 2]) {
+  for (const whole of [false, true]) for (const group of [true, false]) for (const nest of [Infinity, 2, 1]) {
     const seen = run(changing(8, { numbered: true }), { whole, group, nest }, `a big space, whole ${whole}, group ${group}, nest ${nest}`);
     for (const k in all) all[k] += seen[k];
     assert(seen.patched >= 6, `whole ${whole}, group ${group}, nest ${nest}: the changes patched (${JSON.stringify(seen)})`);
@@ -181,6 +185,13 @@ function changing(n, { numbered = false } = {}) {
     const L2 = lay(p2, at + 2000, { before: L1 });
     assert.equal(how(L1, L2), "fresh", "then the entries in another order: afresh");
     same(L2, lay(copy(p2), at + 2000), "reordered after a patch"); }
+  // (A path a patch added, moved before the others in the next picture (a closed folder's members): afresh.)
+  { const o1 = { nest: 1 }, p1 = copy(base); p1.files.push({ path: "dir04/late.rs", did: "read", last: at });
+    const B0 = lay(copy(base), at, o1), L1 = lay(p1, at + 1000, { before: B0, ...o1 }), p2 = copy(p1);
+    p2.files.unshift(p2.files.pop());
+    const L2 = lay(p2, at + 2000, { before: L1, ...o1 });
+    assert(how(B0, L1) === "patched" && how(L1, L2) === "fresh", `a path added, then moved: patched, then afresh (${how(B0, L1)}, ${how(L1, L2)})`);
+    same(L2, lay(copy(p2), at + 2000, o1), "a path added, then moved"); }
   // (A layout whose patch failed (a group forming), given again (as when the fresh layout after it threw): afresh.)
   { const B0 = lay(copy(base), at), pf = copy(base); forms(pf);
     assert.equal(how(B0, lay(pf, at + 1000, { before: B0 })), "fresh", "a group forming: afresh");

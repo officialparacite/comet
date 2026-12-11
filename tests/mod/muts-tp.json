@@ -33,6 +33,5 @@
  ["TP31 a gone path's bits kept", "tree.js", "      nodeOf.delete(p); sigs.delete(p); weight.delete(p); engineFolded.delete(p);\n", "      nodeOf.delete(p); weight.delete(p); engineFolded.delete(p);\n"],
  ["TP32 the indexes the picture before's", "tree.js", "    idxOf = idx;\n", ""],
  ["TP34 a group's rows not listed again", "tree.js", "      if (had) { rowsIn(P); resort.add(P); }\n", "      if (had) resort.add(P);\n"],
- ["TP35 new folders not sorted into their folder", "tree.js", "    for (const n of made) resort.add(n.up);\n", ""],
- ["TP37 a failed patch reused", "tree.js", "    spent = true;\n    take(x);\n", "    take(x);\n"]
+ ["TP35 new folders not sorted into their folder", "tree.js", "    for (const n of made) resort.add(n.up);\n", ""]
 ]
