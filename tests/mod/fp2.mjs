@@ -96,7 +96,6 @@ if (on(1)) {
   const v = m.canvas.v;
   await w.pointAt({ x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z });
   await w.frame(PT.POINT_DWELL_MS + 10);
-  if (process.env.FP2_DEBUG) console.log(m.hovers.map(h => h.el), key, v, m.canvas.w, m.canvas.h);
   assert(m.pointing?.P?.kind === "row" && m.pointing.lit.procs.has(B) && !m.pointing.lit.procs.has(A), `its tree row lights B alone too (${m.pointing?.P?.ref}: ${[...(m.pointing?.lit?.procs ?? [])]})`);
   await w.leaveCanvas();
   noErrors(w);
@@ -186,6 +185,69 @@ if (on(3)) {
   assert(near(opv(rowLife(w, dying.key), "opacity"), LF.DIE_FRAC * LF.rowLevel(m.L.row.get(dying.key))), "its wrapper going to a third of its level");
   noErrors(w);
   pass(`the dying bulb as flick(): its wrapper down to ${LF.DIE_FRAC} of the row's level (still lit at its end), ${LF.LOOPS} deep loops eased in and out (lows 0.15-0.3), the second from the middle; frame by frame ${h1.mean.toFixed(2)} then ${h2.mean.toFixed(2)} of its level, dark ${(h1.dark * 100).toFixed(0)}% then ${(h2.dark * 100).toFixed(0)}% (flick: 0.49, 0.24; 40%, 67%)`);
+}
+
+// ---- 4. Fit's refit glides: the tree's size changed while the view is Fit: its rows move on their springs at the zoom
+// it had, then (FIT_WAIT_MS on) the view eases to the new Fit over about 300 ms, Fit kept; at once with Slide the view off -
+if (on(4)) {
+  const C = mod.canvas;
+  const grow = async (w, n) => {
+    const m = w.monitor(), pic = lastPic(), p0 = pic.files.find(f => Array.isArray(f.who) && f.who.length && !f.folder), t = m.now() - 5;
+    pic.seq = m.pic.seq + 1; pic.at = m.now();
+    // (New files at the space's top level, in the engine's order of paths: a new row each.)
+    for (let i = 0; i < n; i++) { const np = `0000-new-${String(i).padStart(2, "0")}.txt`, at = pic.files.findIndex(f => f.path > np); pic.files.splice(at < 0 ? pic.files.length : at, 0, { ...JSON.parse(JSON.stringify(p0)), path: np, last: t, did: "write", who: [[p0.who[0][0], "write", 1, t]] }); }
+    w.core.push(pic);
+    for (let i = 0; i < 8 && m.pic?.seq !== pic.seq; i++) await w.frame(20);
+    assert.equal(m.pic.seq, pic.seq, "(the picture with the new files taken)");
+  };
+  {
+    const w = await treeWorld({ view: "fit" }), m = w.monitor(), cv = m.canvas;
+    for (let i = 0; i < 40 && (cv.glide || cv.fitWait || cv.zooming); i++) await w.frame(50);
+    assert(cv.fitted && !cv.zooming, "(the view Fit at first, settled)");
+    const z0 = cv.v.z, h0 = m.L.h, was = new Map(m.L.rows.filter(r => w.byId(r.id)).map(r => [r.key, { y: r.y, top: opv(w.byId(r.id), "top") }]));
+    await grow(w, 10);
+    const L = m.L, want = cv.fitIn(L);
+    assert(L.h > h0 + 100 && want.z < z0 - 0.02, `(the tree grew: ${h0} -> ${L.h}; Fit ${z0.toFixed(3)} -> ${want.z.toFixed(3)})`);
+    assert(near(cv.v.z, z0) && cv.fitWait && !cv.glide, `at the change: no jump, the zoom kept (${cv.v.z.toFixed(3)}), the refit waiting`);
+    const down = m.L.rows.filter(r => was.has(r.key) && r.y > was.get(r.key).y + 1 && w.byId(r.id));
+    assert(down.length > 0 && down.every(r => op(w.byId(r.id), "spring")?.[1] === "top" && opv(w.byId(r.id), "top") > was.get(r.key).top), `the rows below moved down on their springs meanwhile, at the zoom it had (${down.length}: ${down.slice(0, 3).map(r => r.key)})`);
+    await w.frame(C.FIT_WAIT_MS + 5);
+    assert(cv.glide?.fly && cv.glide.fit && cv.fitted, "then a glide to the new Fit, Fit kept meanwhile");
+    const zs = [cv.v.z];
+    let k = 0, fit = true;
+    for (; k < 60 && cv.glide; k++) { await w.frame(16); zs.push(cv.v.z); fit &&= Boolean(cv.fitted); }
+    assert(fit, "Fit kept at every step of the glide (nothing kept of the view meanwhile)");
+    const mid = zs.filter(z => z < z0 - 0.002 && z > want.z + 0.002);
+    assert(mid.length >= 4 && zs.every((z, i) => i === 0 || z <= zs[i - 1] + 1e-9), `eased, never a jump: ${mid.length} zooms between (${zs.map(z => z.toFixed(3)).join(" ")})`);
+    assert(k * 16 >= 150 && k * 16 <= 700, `over about 300 ms (${k * 16} ms)`);
+    assert(near(cv.v.z, want.z) && near(cv.v.x, want.x) && near(cv.v.y, want.y) && cv.fitted && near(cv.fitted.h, L.h), `on the new Fit at its end, still Fit (${cv.v.z.toFixed(3)})`);
+    noErrors(w);
+    pass(`Fit's refit glides: the tree ${Math.round(h0)} -> ${Math.round(L.h)} px tall, its rows moved on their springs at ${Math.round(z0 * 100)}%, then ${C.FIT_WAIT_MS} ms on the view eased to ${Math.round(want.z * 100)}% over ${k * 16} ms (${mid.length} zooms between), Fit kept`);
+  }
+  {
+    // (The owner's own move while the refit waits: the view his, no glide after.)
+    const w = await treeWorld({ view: "fit" }), m = w.monitor(), cv = m.canvas;
+    for (let i = 0; i < 40 && (cv.glide || cv.fitWait || cv.zooming); i++) await w.frame(50);
+    await grow(w, 10);
+    assert(cv.fitWait, "(the refit waiting)");
+    S.call(w.root, "event", cx => cv.set({ x: cv.v.x + 40, y: cv.v.y + 30, z: cv.v.z }, cx, true));
+    const mine = { ...cv.v };
+    await w.frame(C.FIT_WAIT_MS + 40);
+    assert(!cv.glide && !cv.fitted && near(cv.v.x, mine.x) && near(cv.v.z, mine.z), "the owner moved the view meanwhile: it stays where he put it, no glide");
+    noErrors(w);
+    pass("the owner's own move while the refit waits wins: no glide after it");
+  }
+  {
+    // (Slide the view off: at once, as before.)
+    const w = await treeWorld({ view: "fit", shared: { "comet.slide": false } }), m = w.monitor(), cv = m.canvas;
+    for (let i = 0; i < 40 && (cv.glide || cv.fitWait || cv.zooming); i++) await w.frame(50);
+    const z0 = cv.v.z;
+    await grow(w, 10);
+    const want = cv.fitIn(m.L);
+    assert(near(cv.v.z, want.z) && want.z < z0 - 0.02 && !cv.glide && !cv.fitWait && cv.fitted, `Slide the view off: Fit at once (${z0.toFixed(3)} -> ${cv.v.z.toFixed(3)})`);
+    noErrors(w);
+    pass("Slide the view off: Fit's refit at once, as before");
+  }
 }
 
 console.log(`\n${passed} sections passed`);

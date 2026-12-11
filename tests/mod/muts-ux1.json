@@ -218,7 +218,7 @@
  [
   "S14 the glide ends off its target",
   "canvas.js",
-  "<= GLIDE_END) { this.stopGlide(); this.landed(to, g.home, cx); return; }",
+  "<= GLIDE_END) { this.stopGlide(); this.landed(to, g.home, cx, g.fit); return; }",
   "<= GLIDE_END) { this.stopGlide(); return; }"
  ],
  [
