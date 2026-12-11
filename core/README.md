@@ -261,7 +261,17 @@ open at once).
   them (the listing's: `~/Desktop`, `~/Documents`, `~/Downloads`, `~/Pictures`, `~/Movies`,
   `~/Music`, `~/Library`, `~/.Trash`, other users' homes (the home folder's neighbours, `Shared`
   aside), other volumes), each refused before anything inside it is looked at, unless the space
-  `--space` names (its folder as its listing found it) is inside one; a folder that belongs to
+  `--space` names (its folder as its listing found it) is inside one. They're known by what they
+  are, not by how PATH spells them: each name on the way is held, by its device and inode
+  (lstat, a look in its folder, never inside it), against the protected folders' own (lstat of
+  the folders themselves, once an `ls`), so `~/DESKTOP`, a way spelled in capitals and
+  `/System/Volumes/Data/Users/<owner>/Documents` are `~/Desktop` and `~/Documents`, and
+  `/System/Volumes/Data/Volumes/<disk>` is `/Volumes/<disk>` (a name in `/Volumes` is refused
+  before it's looked at); a folder on a device other than the home folder's, `/`'s and `/dev`'s
+  (another volume such as `/System/Volumes/VM`, an autofs, network or FUSE mount such as
+  `/home`'s, which may hang) is another volume too, unless a space's folder is on it. On Linux
+  nothing is protected (no device is refused either): the owner rule below and the kernel's
+  permissions are all there is. A folder that belongs to
   another account (root's, the system's, are listed); a PATH not there ("not there") or not a
   folder ("not a folder"), one that can't be read. A space serve doesn't know is `no_space`;
   one not watched yet lends no folder. Without serve: `no_engine`.

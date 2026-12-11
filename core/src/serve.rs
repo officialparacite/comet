@@ -1235,7 +1235,8 @@ impl Server {
         };
         let (home, tmp, me) = (self.engine.home.clone(), self.engine.tmp.clone(), crate::paths::current_uid());
         let _ = std::thread::Builder::new().name("comet-ls".into()).spawn(move || {
-            let answer = crate::ls::answer(&path, &home, &tmp, root.as_deref(), me).unwrap_or_else(|e| e.json());
+            let roots: Vec<PathBuf> = root.into_iter().collect();
+            let answer = crate::ls::answer(&path, &home, &tmp, &roots, me).unwrap_or_else(|e| e.json());
             let _ = reply.send(answer.to_string());
         });
     }
