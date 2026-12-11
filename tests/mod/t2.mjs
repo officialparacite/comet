@@ -225,3 +225,66 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(other.how === "fresh" && other.row.get("src/a.rs") !== a, "another space: fresh");
   pass("surviving rows keep their objects and ids from the layout before (L.how kept: the same rows array; patched: rows came or went), another space fresh");
 }
+
+// ---- 8. the monitor: comet.rowlife read, a folder opened by hand asks ls, openBusy/closeBusy, the safety limit's steps -
+{
+  const { RIFT, riftSpace } = await import("./harness.mjs");
+  const DIR = riftSpace().folder;
+  const w = await world({ pics: [], map: "tree", whole: false, pin: false, shared: { "comet.rowlife": 30 } });
+  const m = w.monitor(), core = w.core;
+  const at = () => w.h.clock;
+  let seq = 0;
+  const P = (files, outside = []) => ({ seq: ++seq, at: at(), space: { id: RIFT, name: "rift", folder: DIR }, procs, alerts: [], files, outside });
+  const many = n => Array.from({ length: n }, (_, i) => touch(`target/debug/deps/lib${String(i).padStart(3, "0")}.rlib`, at() - 50 - i, "write", "p2"));
+  core.push(P([...many(45), touch("src/lib.rs", at() - 100)]));
+  await w.frame(); await w.frame(20);
+  const L = m.L;
+  assert(L?.mode === "tree" && L.row.get("src/lib.rs"), "the picture laid out as the tree from /");
+  assert.equal(L.row.get("").path, "$TMPDIR/comet-scene.km0A2o/rift", "the fake engine's space.tmp: the space's folder at its real place");
+  const r = L.row.get("src/lib.rs");
+  assert.equal(r.ends, r.last + 30_000, "comet.rowlife 30 read: the row's end 30 s after its last touch");
+  assert(L.row.get("target/debug/deps")?.busy, "deps folded busy");
+  // (openBusy / closeBusy: in place and back.)
+  S.call(w.root, "event", cx => m.openBusy("target/debug/deps", cx));
+  await w.frame();
+  assert(!m.L.row.get("target/debug/deps").busy && m.L.row.get("target/debug/deps/lib000.rlib"), "openBusy: its rows shown");
+  S.call(w.root, "event", cx => m.closeBusy("target/debug/deps", cx));
+  await w.frame();
+  assert(m.L.row.get("target/debug/deps").busy, "closeBusy: folded again");
+  // (A folder opened by hand: comet-core ls with its real place, its entries listed.)
+  core.dirs[`${DIR}/src`] = [{ name: "lib.rs", dir: false }, { name: "main.rs", dir: false }, { name: "bin", dir: true }];
+  const src = m.L.row.get("src");
+  S.call(w.root, "event", cx => { m.toggleRow(src, cx); assert(m.L.row.get("src").closed && m.L.row.get("src").folded === 1, "a live folder closed by hand: one row, its count"); m.toggleRow(m.L.row.get("src"), cx); });
+  await w.frame(); await w.frame(20);
+  assert.deepEqual(core.lsCalls, [`${DIR}/src`], "closed, then opened by hand: ls asked once, its real place");
+  assert(m.L.row.get("src").manual && m.L.row.get("src/main.rs")?.listed && m.L.row.get("src/bin")?.listed && !m.L.row.get("src/lib.rs").listed, `its listing shown (${named(m.L)})`);
+  // (A protected folder's why on the hint line.)
+  core.lsWhy[`${DIR}/target/debug/deps`] = "isn't listed: macOS keeps it private";
+  S.call(w.root, "event", cx => m.toggleRow(m.L.row.get("target/debug/deps"), cx));
+  await w.frame(); await w.frame(20);
+  assert(String(m.note?.text ?? "").includes("isn't listed"), `the refusal's words on the hint line (${m.note?.text})`);
+  // (The safety limit: work over 30 ms three pictures running -> step 1 (the hint line says), a picture within 0.2 s waits.)
+  S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); });
+  assert.equal(m.safe.step, 1, "step 1 after three heavy pictures");
+  assert(String(m.note?.text).startsWith("Safety limit: the tree updates every 0.2 s"), `its words (${m.note?.text})`);
+  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true }, cx); });
+  core.push(P([...many(45), touch("src/lib.rs", at() - 100), touch("src/new.rs", at())]));
+  await w.frame();
+  assert(!m.L.row.get("src/new.rs") && m.pic.files.some(f => f.path === "src/new.rs"), "within 0.2 s of the last layout: the picture kept, the tree as it was");
+  await w.frame(220);
+  assert(m.L.row.get("src/new.rs"), "at the mark: laid out with it (nothing lost)");
+  S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); m.relayout(); m.refresh({ map: true }, cx); });
+  assert.equal(m.safe.step, 2, "still heavy: step 2");
+  assert(String(m.note?.text).startsWith("Safety limit: each folder shows its newest rows"), "its words");
+  assert(m.L.rows.some(r => r.kind === "more"), `each folder's newest rows and +N more (${named(m.L)})`);
+  await w.frame(2100);
+  S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(2, cx); });
+  assert.equal(m.safe.step, 1, "the work fits for 2 s: a step back");
+  S.setShared("comet.safety", false);
+  S.call(w.root, "event", cx => m.safeTook(90, cx));
+  assert(m.safe.step === 0 && !String(m.note?.text ?? "").startsWith("Safety limit"), "comet.safety off: no step, its words gone");
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass("the monitor: comet.rowlife read, openBusy/closeBusy, a folder opened by hand asks comet-core ls once (its real place) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, back once the work fits, off with comet.safety false");
+}
+
+console.log(`t2.mjs: ${passed} sections passed`);
