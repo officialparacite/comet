@@ -4316,3 +4316,136 @@ if (run101) {
   }
   pass(`(verify #101, on the tree) (merge 7, review 6 of merge 6) an unfinished tick costs the pass alone: no visible set made past it and nothing laid out, the pass going on each tick (${said.ticks} ticks on a busy build of 250 rustc lines with 50 files each and 100 outside boxes, the done one making the set and laying it out once); tracking stopped mid-pass: another terminal's match shows at once; a pane's opening on a busy build: ${said.opening} visible sets, one pass; the ticks 50 ms apart; a refusal's words at 600 px without the reason`);
 }
+
+// ---- 51. (verify #139's menu mechanics, on the tree: cur.mjs 1 checks the tree's items, their words and clicks) the Look
+// ---- menu: the palette button left of the gear, its words; comet's own menu under it (no overlay), the button lit while
+// ---- it's open; a click on an item changes it at once and the menu stays; closed by the button again or a press outside
+// ---- it; one menu at a time (it closes the kinds' menu); a short pane's rows that fit, the wheel moving them to the last;
+// ---- a narrowing pane's gear giving way before the Look button. (moved from verify #139, L11862-12032) ----
+if (on()) {
+  const w = await tw({ pics: [FAM], claim: true }), m = w.monitor(), M = w.mod.main;
+  await w.frame();
+  assert(w.byId("top-look") && !w.byId("look-menu"), "the palette button in the top bar, the menu closed");
+  const topIds = w.ids(x => x.startsWith("top-"));
+  assert.equal(topIds.indexOf("top-look") + 1, topIds.indexOf("top-gear"), "left of the gear");
+  await w.moveTo(["top-look"]);
+  assert.deepEqual([m.H?.text, m.H?.click], ["The look", "the menu"], "its words: The look · click: the menu");
+  await w.moveTo([]);
+  const overlays = w.h.overlays.length, unlit = opv(w.byId("top-look"), "bg");
+  await w.click("top-look");
+  const menu = w.byId("look-menu");
+  assert(menu && m.look, "a click opens it");
+  assert.equal(w.h.overlays.length, overlays, "comet's own menu: no Herdr overlay (nothing dimmed)");
+  assert.equal(opv(menu, "right"), Math.max(8 * U, m.menuAt.look), `under the button: its right edge at the button's (${m.menuAt.look})`);
+  assert(has(menu, "absolute") && opv(menu, "top") > 0, "drawn over the monitor, below the top bar");
+  assert(opv(w.byId("top-look"), "bg") === w.mod.look.RAISED && unlit !== w.mod.look.RAISED, "the button lit while it's open");
+  // A switch: a click changes it at once (the map laid out again in that click), the menu staying.
+  const L0 = m.L;
+  assert(m.L.tries.glow === false, "(no glow at first)");
+  w.bubble(w.byId("look-row:glow"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  w.bubble(w.byId("look-row:glow"), "on_click", { click_count: 1, modifiers: {} });
+  assert(w.h.shared.get("comet.try")?.glow === true && m.L !== L0 && m.L.tries.glow === true, "glow on: written, and the map laid out again in the click itself");
+  await w.frame();
+  assert(w.byId("look-menu") && m.look, "the menu stays open after a click on an item");
+  await w.click("look-row:glow");
+  assert(m.L.tries.glow === false && m.look, "(glow off again, the menu still open)");
+  // Closing: the button again; a press outside it.
+  await w.click("top-look");
+  assert(!m.look && !w.byId("look-menu") && opv(w.byId("top-look"), "bg") === unlit, "the button again closes it, the button unlit");
+  await w.click("top-look");
+  await w.press("comet-body");
+  assert(!m.look && !w.byId("look-menu"), "a press outside it closes it");
+  // One menu at a time: opening it closes the kinds' menu.
+  await call(w, cx => m.filters.openMenu(cx));
+  assert(m.filters.menu && w.byId("kind-menu"), "(the kinds' menu)");
+  await w.click("top-look");
+  assert(m.look && !m.filters.menu && !w.byId("kind-menu"), "it closes the kinds' menu");
+  await w.click("top-look");
+  noErrors(w);
+  // A short pane: the rows that fit; the wheel moves them, to the last row.
+  const p = await tw({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, size: [700, 420], claim: false, shared: B1TOK() });
+  const pm = p.monitor(), D = p.mod.draw, Lk = p.mod.look;
+  await p.frame();
+  await p.click("top-look");
+  const shownRows = () => p.ids(x => x.startsWith("look-row:"));
+  const all = M.TREE_LOOK.length, r0 = shownRows();
+  assert(pm.look && r0.length >= 2 && r0.length < all, `a short pane: the rows that fit (${r0.length} of ${all})`);
+  assert(r0.length * (D.LOOK_ROW + 2 * U) + 34 * U <= 420 - Lk.PANE_TOP_H - Lk.PANE_HINT_H, "they fit above the hint line");
+  p.fire(p.byId("look-menu"), "on_scroll_wheel", { delta: { x: 0, y: -40 } });
+  await p.frame();
+  const r1 = shownRows();
+  assert(r1[0] !== r0[0] && r1[0] === r0[1], `the wheel: a row further (${r0[0]} -> ${r1[0]})`);
+  for (let i = 0; i < all && !shownRows().includes("look-row:presets"); i++) { p.fire(p.byId("look-menu"), "on_scroll_wheel", { delta: { x: 0, y: -40 } }); await p.frame(); }
+  assert(shownRows().includes("look-row:presets"), "the wheel reaches the last row (the presets)");
+  // A narrowing pane's buttons: the gear gives way before the Look button.
+  let lookAlone = 0;
+  for (let W = 360; W <= 760; W += 8) {
+    await p.resize(W, 420);
+    const ids = p.ids(x => x.startsWith("top-"));
+    assert(!(ids.includes("top-gear") && !ids.includes("top-look")), `${W} px: the gear goes first (${ids})`);
+    if (ids.includes("top-look") && !ids.includes("top-gear")) lookAlone++;
+  }
+  assert(lookAlone > 0, `(some widths keep the Look button without the gear: ${lookAlone})`);
+  noErrors(p);
+  pass("(verify #139's menu mechanics, on the tree) the Look menu: the palette button left of the gear (its words: The look · the menu) opens comet's own menu under it, no overlay, the button lit; a click on an item changes it in the click, the menu staying; closed by the button again (unlit) or a press outside; it closes the kinds' menu; a short pane's rows that fit, the wheel moving them to the last; a narrowing pane's gear giving way before the Look button");
+}
+
+// ---- 52. (fs.mjs #7 and #8's Tint clicks, on the tree: merge-f2.mjs 4 checks what Tint washes on the tree, the rows at
+// ---- Nodes see-through and both Inspectors at Panels see-through) a Tint click in the Look menu is one write and the
+// ---- Inspectors drawn again by the next frame (the boxes' in the click), the menu open; Settings › Map's Tint row too, the monitor drawn again within
+// ---- one frame. (moved from fs.mjs #7 L246-273 and #8 L275-309: their clicks on the boxes' frame) ----
+if (on()) {
+  const see = { "comet.see.nodes": 0.4, "comet.see.panels": 0.3 };
+  const w = await tw({ pics: [FAM], claim: true, shared: see }), m = w.monitor(), Lk = w.mod.look;
+  await w.frame(); await w.frame(16);
+  const panelBgs = () => ["comet-inspector", "comet-files-inspector"].map(id => opv(w.byId(id), "bg"));
+  const washed = Lk.see(Lk.FRAME_BG, 0.3);
+  assert(Lk.tinted() && panelBgs().every(b => b === washed), `(Tint on at first: both Inspectors washed, ${panelBgs()})`);
+  await w.click("top-look");
+  let n0 = w.h.sharedWrites.length;
+  w.bubble(w.byId("look-row:see-tint"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  w.bubble(w.byId("look-row:see-tint"), "on_click", { click_count: 1, modifiers: {} });
+  assert.deepEqual(w.h.sharedWrites.slice(n0), [["comet.see.tint", false]], "the Look menu's Tint: one write, off");
+  // (On the tree the click's write is drawn by the next frame, no time passing: the boxes' frame and menu were drawn in
+  // the click's own handler. Each is the frame after the click on screen.)
+  await w.frame();
+  const plain = Lk.see(Lk.FRAME_BG, 0.3);
+  assert(!Lk.tinted() && plain !== washed && panelBgs().every(b => b === plain), `drawn by the next frame, no time passing: both Inspectors see-through alone (${panelBgs()})`);
+  assert(opv(w.byId("look-menu"), "bg") === Lk.see(Lk.HEADER_BG, 0.3), "the menu too");
+  assert(w.byId("look-menu") && m.look, "the menu open");
+  n0 = w.h.sharedWrites.length;
+  await w.click("look-row:see-tint");
+  assert.deepEqual(w.h.sharedWrites.slice(n0), [["comet.see.tint", true]], "again: one write, on");
+  assert(panelBgs().every(b => b === washed), "washed again by the next frame");
+  await w.click("top-look");
+  noErrors(w);
+  // Settings › Map's Tint row: one write, the monitor drawn again within one frame.
+  const w2 = await tw({ pics: [FAM], claim: true, shared: see });
+  await w2.frame(); await w2.frame(16);
+  const bgs2 = () => ["comet-inspector", "comet-files-inspector"].map(id => opv(w2.byId(id), "bg"));
+  await w2.click("top-gear");
+  const spec = w2.h.overlays.at(-1);
+  assert(spec, "the settings window asked for");
+  const win = S.open(w2.mod.main.default, spec.props);
+  w2.h.copies.get([...w2.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+  let t = null;
+  const draw = async () => { await S.settle(); S.draw(win); t = S.tree(win); return t; };
+  const sid = id => t.all.find(n => S.idOf(n) === id);
+  const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w2.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); await draw(); await draw(); };
+  await draw(); await draw();
+  await click("settings-section-map");
+  assert(sid("settings-row-see-tint"), "Tint's row in Settings › Map");
+  n0 = w2.h.sharedWrites.length;
+  await click("settings-row-see-tint");
+  assert.deepEqual(w2.h.sharedWrites.slice(n0), [["comet.see.tint", false]], "a click: one write, off");
+  await w2.frame(); await w2.frame(16);
+  assert(bgs2().every(b => b === Lk.see(Lk.FRAME_BG, 0.3)) && bgs2()[0] !== washed, `the monitor drawn again within one frame, without the wash (${bgs2()})`);
+  n0 = w2.h.sharedWrites.length;
+  await click("settings-row-see-tint");
+  assert.deepEqual(w2.h.sharedWrites.slice(n0), [["comet.see.tint", true]], "again: on");
+  await w2.frame(); await w2.frame(16);
+  assert(bgs2().every(b => b === washed), "washed again");
+  await S.closeCopy(win);
+  noErrors(w2);
+  pass("(fs #7 and #8's Tint clicks, on the tree) the Look menu's Tint: one write (off, then on), both Inspectors and the menu drawn again by the next frame with no time passing (the boxes' frame was drawn in the click itself), the menu open; Settings › Map's Tint row: one write each way, the monitor drawn again within one frame");
+}
