@@ -329,6 +329,13 @@ if (on("b2")) {
   }
   assert.deepEqual(sizes(w, "kind-menu"), [13], "its words 13 px");
   noErrors(w);
+  // A short window: the rows that fit at the menu's own 28 px (lookFit), the wheel's count (lookFit) the same.
+  { const sh = await treeWorld(1920, { h: 420 }), sm = sh.monitor();
+    await sh.click(await sh.viaMore("top-look")); await sh.frame(5);
+    const room = 420 - 56 - 44 - 8, n = sm.lookItems().length, fits = Math.floor((room - 34) / 30);
+    assert(sm.look && n > fits, `(a Look menu taller than its room: ${n} rows, ${fits} fit)`);
+    assert.deepEqual([sh.ids(x => x.startsWith("look-row:")).length, sm.lookFit], [fits, fits], "a short window: the rows that fit at 28 px (2 apart, the presets' 24 more and the padding), the wheel's count the same");
+    noErrors(sh); }
   // Boxes mode keeps its own menus (1.25x).
   const b = await world({ pics: [lastPic()], claim: true }), bm = b.monitor();
   await b.frame(5);
