@@ -2690,8 +2690,9 @@ fn e9_a_picture_sends_the_newest_four_thousand_touched_entries() {
     assert!(line.len() < 1_100_000, "a picture of {} bytes", line.len());
     let p: Value = serde_json::from_str(&line).unwrap();
     assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(36_004), Some(100)), "the touched entries left out");
-    // Kept: the sensitive and alerted ones, the crossed-out ones, then the
-    // newest 3,996 of the files made.
+    // Kept: the sensitive and alerted ones and npm's newest file, the
+    // crossed-out ones, then the newest of the files made, 3,996 of them;
+    // (E9b) at one time the lower index first (the order made).
     let kept = touched_paths(&p, "files");
     assert_eq!(kept.len(), 3_999, "x.js, y.js, .env and 3,996 made");
     for f in ["node_modules/old/x.js", "node_modules/old/y.js"] {
@@ -2699,7 +2700,8 @@ fn e9_a_picture_sends_the_newest_four_thousand_touched_entries() {
     }
     assert_eq!(file(&p, "node_modules/pkg-cfg/.env")["sensitive"], true);
     assert_eq!(paths_of(&p, "outside"), ["~/.ssh/known_hosts"], "the sensitive one; the old reads counted");
-    assert!(file_opt(&p, &npm_file(n - 3_996)).is_some() && file_opt(&p, &npm_file(n - 3_997)).is_none());
+    assert!(file_opt(&p, &npm_file(n - 3_995)).is_some() && file_opt(&p, &npm_file(n - 3_996)).is_none(), "the moments after the cut's sent whole");
+    assert!(file_opt(&p, &npm_file(n - 4_000)).is_some() && file_opt(&p, &npm_file(n - 3_999)).is_none() && file_opt(&p, &npm_file(n - 4_001)).is_none(), "of the cut's moment, the first made");
     assert_eq!(file(&p, &npm_file(n - 1))["did"], "new");
     for a in p["alerts"].as_array().unwrap() {
         let at = a["path"].as_str().unwrap();
@@ -2793,7 +2795,8 @@ fn e9_a_mass_delete_is_held_to_the_budget_too() {
         let sent = touched_paths(&p, "files");
         assert_eq!(sent.len(), 3_999);
         assert!(sent.iter().all(|f| file(&p, f)["gone"].is_i64()), "the deletes first");
-        assert!(file_opt(&p, "gen/f1001.js").is_some() && file_opt(&p, "gen/f1000.js").is_none(), "the newest deletes kept");
+        // (E9b) The newest deletes kept, at one time the lower index first.
+        assert!(file_opt(&p, "gen/f1008.js").is_some() && file_opt(&p, "gen/f1009.js").is_none() && file_opt(&p, "gen/f0999.js").is_none(), "the newest deletes kept");
         assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config"]);
     }
 }
@@ -3102,4 +3105,64 @@ fn e9b_a_folds_own_listing_ages_like_any_touch() {
     assert!(file_opt(&p, ".git/HEAD").is_none() && file_opt(&p, ".git/index").is_none());
     assert!(circles_named(&p, "git").is_empty(), "{}", p["procs"]);
     assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
+}
+
+#[test]
+fn e9b_at_one_time_the_spaces_entries_go_first_then_the_engines_order() {
+    // The review of E9, its finding 11: at one time the budget put outside
+    // entries before the space's, the higher index first, where E9's notes
+    // (and R2F-c's fake engine) say the space's first, then the engine's
+    // order. Now so: 3,000 files of the space made and 2,000 outside files
+    // read at one moment, the cap takes the space's 3,000 and the first
+    // 1,000 outside files read.
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    for i in 0..2_000 {
+        s.open(T0, &cat, &format!("/Users/o/data/{i:04}"), false);
+    }
+    for i in 0..3_000 {
+        s.at(T0, cat.clone(), What::Create { path: format!("/w/p/gen/f{i:04}"), node: Node::File });
+    }
+    let p: Value = serde_json::from_str(&line_of(&s, T0 + 1_000)).unwrap();
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(1_000)));
+    assert_eq!(touched_paths(&p, "files").len(), 3_000);
+    let out = paths_of(&p, "outside");
+    assert_eq!((out.len(), out.first().copied(), out.last().copied()), (1_000, Some("~/data/0000"), Some("~/data/0999")));
+}
+
+#[test]
+fn e9b_a_crossed_out_folder_the_cap_leaves_out_isnt_sent() {
+    // The review of E9, its finding 11: a crossed-out folder of a folder
+    // shown open that the cap left out was still sent (crossed out, its
+    // touch dropped) and counted as left out too. Now it isn't sent, as a
+    // crossed-out file isn't, nor what it held; what under it the picture
+    // keeps whatever the cap (its sensitive .env, an alert's) comes at its
+    // exact path.
+    let mut s = listed(&["src/a.rs", "src/old/f0.rs", "src/old/f1.rs", "src/old/.env"]);
+    s.e.settings.kinds.push("readdir".into());
+    let rm = family(&mut s, "rm");
+    for i in 0..5_000 {
+        s.at(T0 - 50_000 + i / 10, rm.clone(), What::Create { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File });
+    }
+    s.at(T0, rm.clone(), What::Readdir { path: "/w/p/src/old".into() });
+    for (k, f) in ["f0.rs", ".env", "f1.rs"].iter().enumerate() {
+        s.at(T0 + 1 + k as i64, rm.clone(), What::Unlink { path: format!("/w/p/src/old/{f}"), node: Node::File });
+    }
+    s.at(T0 + 4, rm.clone(), What::Unlink { path: "/w/p/src/old".into(), node: Node::Folder });
+    // 5,000 newer deletes: src/old and its files are past the cap.
+    for i in 0..5_000 {
+        s.at(T0 + 1_000 + i / 10, rm.clone(), What::Unlink { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File });
+    }
+    let p: Value = serde_json::from_str(&line_of(&s, T0 + 2_000)).unwrap();
+    assert!(file_opt(&p, "src/old").is_none(), "{}", p["files"]);
+    assert!(file_opt(&p, "src/old/f0.rs").is_none() && file_opt(&p, "src/old/f1.rs").is_none());
+    let env = file(&p, "src/old/.env");
+    assert_eq!((env["sensitive"].as_bool(), env["gone"].as_i64(), env["did"].as_str()), (Some(true), Some(T0 + 2), Some("write")), "{env}");
+    assert!(file(&p, "src").get("gone").is_none() && file_opt(&p, "src/a.rs").is_some());
+    // Counted once each: src/old, f0, f1 and 1,001 deletes of gen's (4,000
+    // sent: .env, rm's newest and 3,998 more deletes).
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(1_004), Some(0)));
+    assert_eq!(touched_paths(&p, "files").len(), crate::picture::TOUCHED);
+    let c = circle(&p, "rm");
+    assert!(c["trail"].as_array().unwrap().iter().chain(c["files"].as_array().unwrap()).all(|x| !x[0].as_str().unwrap().starts_with("src/old") || x[0] == "src/old/.env"), "{c}");
 }

@@ -26,11 +26,11 @@ pub const ARG_CHARS: usize = 256;
 /// A picture's touched entries, `files` and `outside` together, at most
 /// (the review of E8, its finding 1: a picture was the whole record, and
 /// 40,000 files made in a node_modules made again while watched passed
-/// Herdr's 8 MiB): sensitive ones and those an alert names always, then
-/// the crossed-out ones, the newest deletes first, then the others by
-/// their last touch, the newest first, this many in all. A folded folder's
-/// own entry isn't one. Those this cap leaves out are counted
-/// (`files_left`, `outside_left`).
+/// Herdr's 8 MiB): sensitive ones, those an alert names and each circle's
+/// newest (E9b) always, then the crossed-out ones, the newest deletes
+/// first, then the others by their last touch, the newest first (`rank`),
+/// this many in all. A folded folder's own entry isn't one. Those this cap
+/// leaves out are counted (`files_left`, `outside_left`).
 pub const TOUCHED: usize = 4_000;
 /// The window, for both the monitor's Row life and its History: the
 /// longest Row life (5 min) plus the longest History (30 min), counted from
@@ -385,14 +385,16 @@ fn showing(gone: Option<i64>, now: i64) -> bool {
 }
 
 /// The order a picture sends touched entries in, the first first
-/// (`budget`): the newest touch (or delete) first; at one time, an outside
-/// file before the space's, the higher index first.
-type Rank = std::cmp::Reverse<(i64, u8, usize)>;
+/// (`budget`): the newest touch (or delete) first; at one time, the
+/// space's before outside files, then the engine's order: the lower index
+/// first, the order the engine first recorded them in (the review of E9,
+/// its finding 11: it was outside first, the higher index first).
+type Rank = (std::cmp::Reverse<i64>, u8, usize);
 
 fn rank(t: i64, spot: Spot) -> Rank {
     match spot {
-        Spot::In(n) => std::cmp::Reverse((t, 0, n)),
-        Spot::Out(o) => std::cmp::Reverse((t, 1, o)),
+        Spot::In(n) => (std::cmp::Reverse(t), 0, n),
+        Spot::Out(o) => (std::cmp::Reverse(t), 1, o),
     }
 }
 
@@ -626,6 +628,14 @@ impl Build<'_> {
                 }
                 continue;
             }
+            // Crossed out and left out (`budget`): not sent, as a file
+            // isn't, nor what it held (crossed out with it), but the touched
+            // entries under it this picture keeps, at their exact paths (the
+            // review of E9, its finding 11: it was sent, and counted left).
+            if left && node.gone.is_some() {
+                self.kept_under(k, out);
+                continue;
+            }
             let at = out.len();
             let mut e = Entry { path: path.clone(), folder: true, gone: node.gone.map(ms), why: l.why(k), ..Default::default() };
             // A folder listed (readdir switched on) is read itself (that
@@ -645,6 +655,37 @@ impl Build<'_> {
             let score = self.folder_score.get(&k).copied().unwrap_or(0.0) + own;
             if score > 0.0 {
                 out[at].score = Some(round2(score));
+            }
+        }
+    }
+
+    /// What a crossed-out folder left out (`files`) still sends: the
+    /// touched entries under it this picture keeps (sensitive, alerted, a
+    /// circle's newest, or ranked in), each an entry of its own at its
+    /// exact path, as inside a folded folder; nothing else of it.
+    fn kept_under(&mut self, n: Nid, out: &mut Vec<Entry>) {
+        let w = self.w;
+        let l = &w.listing;
+        for &k in l.sorted(n) {
+            let node = &l.nodes[k];
+            if !showing(node.gone, self.now) {
+                continue;
+            }
+            if self.folded(k) {
+                let mut kept: Vec<Nid> = self.in_box.remove(&k).unwrap_or_default().into_iter().filter(|&f| !self.left.contains(&Spot::In(f))).collect();
+                kept.sort_by_cached_key(|&f| l.path(f).replace('/', "\0"));
+                for f in kept {
+                    let e = self.touched_entry(f);
+                    out.push(e);
+                }
+                continue;
+            }
+            if node.state.is_some() && !self.left.contains(&Spot::In(k)) {
+                let e = self.touched_entry(k);
+                out.push(e);
+            }
+            if node.folder {
+                self.kept_under(k, out);
             }
         }
     }
