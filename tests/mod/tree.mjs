@@ -312,7 +312,7 @@ if (obsolete("tree.mjs: section 11, the monitor on round 1's tree (nesting 1: sr
   assert(!m.L.rows.some(r => r.group) && m.L.rows.filter(r => r.parent === "$TMPDIR" && r.name.startsWith("rift-many-")).length === 18, "group off: 18 rows");
   w.h.shared.delete("comet.try");
   m.relayout();
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   const look = w.ids(x => x.startsWith("look-row:"));
   // ((M2) FS's Tint right after the see-throughs. (CUR) Bursts before Presets.)
   assert.deepEqual(look, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"].map(x => `look-row:${x}`), `the Look menu in tree mode: ${look}`);

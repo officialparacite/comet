@@ -600,12 +600,13 @@ export class List {
       });
     } else {
       const n = this.m.F?.rows?.length ?? 0;
-      kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7).top(8).size(14).text_color(MUTED));
+      // ((P1) As the videos (35 at 16 s, 36 at 5.5 s; real_view3 files_strip): the file icon 10 px down, the live files'
+      // count centred 40 px down, the chips' boxes from 58 px, no line between.)
+      kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7.5).top(10).size(15).text_color(MUTED));
       // ((R2F-c) With comet-core's budget's badge under it when touched files were left out: files.js stripCount.)
-      kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 29, (it, on, cx) => this.m.hover?.(it, 3, on, cx, it.id)));
-      kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
+      kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 32, (it, on, cx) => this.m.hover?.(it, 3, on, cx, it.id)));
       const chips = typeof this.m.stripChips === "function" ? this.m.stripChips({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
-      if (chips) kids.push(div().absolute().left(4).top(62).w(b.w - 8).child(chips));
+      if (chips) kids.push(div().absolute().left(4).top(58).w(b.w - 8).child(chips));
     }
     return glided(div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "height").rounded(10 * U).bg(HEADER_BG).border(1.5)
       .border_color(open || kept ? MUTED : FRAME_STROKE)

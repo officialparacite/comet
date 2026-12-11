@@ -28,7 +28,7 @@ const hintNow = w => text(w.byId("comet-hint"));
 const under = n => { const out = []; const walk = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) walk(k); }; walk(n); return out; };
 // Comet's settings window over world W, opened from its gear: its parts by id, a click on one (the monitor drawn after).
 async function settingsWin(w, overlay = "ov1") {
-  await w.click("top-gear");
+  await w.click(await w.viaMore("top-gear"));
   const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
   w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
   const W = { win, t: null };
@@ -51,7 +51,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
 // ---- presets Default and Space; each click one write, shown at once; boxes mode keeps its own menu ------------------
 {
   const w = await treeWorld({ claim: true }), m = w.monitor();
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   const ids = w.ids(x => x.startsWith("look-row:")).map(x => x.slice(9));
   assert.deepEqual(ids, TREE_LOOK, `the Look menu in tree mode, in the owner's order (${ids})`);
   const label = id => text(w.byId(`look-row:${id}`));
@@ -106,7 +106,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   noErrors(w);
   // Boxes mode: its own menu (LM1's, with Map), Trail width thin | thick | tapered, every shipped preset, no Bursts.
   const wb = await boxesWorld({ claim: true });
-  await wb.click("top-look");
+  await wb.click(await wb.viaMore("top-look"));
   const bids = wb.ids(x => x.startsWith("look-row:")).map(x => x.slice(9));
   assert.deepEqual(bids, mod.main.LOOK.map(x => x.id), `boxes mode: its own items (${bids})`);
   assert(text(wb.byId("look-row:width")).startsWith("Trail width") && !bids.includes("bursts") && bids.includes("trail-style") && bids.includes("arcs"), "boxes: Trail width, Trail style, the Try switches; no Bursts");
@@ -322,7 +322,7 @@ if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: 
   assert(!/giveBack/.test(src("nav.js")) && !/fromList/.test(src("main.js")), "nav.js giveBack and main.js fromList gone");
   assert(!/\bL\.(at|pat)\b|look\.(at|pat)\b|\bpat: 0|at: 0, pat/.test(src("main.js")), "the Look menu's look.at and look.pat gone");
   const w = await treeWorld({ claim: true }), m = w.monitor(), F = m.filters;
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   S.setShared("comet.bursts", "split");
   await w.frame();
   let k = w.h.sharedWrites.length;
@@ -354,7 +354,7 @@ if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: 
   F.menu = null;
   await w.frame();
   // The menus' words: a row's click, and a click outside closes it.
-  await w.click("top-chip");
+  await w.click(await w.viaMore("top-chip"));
   assert(m.menu && hintNow(w).includes("click  a row  \u00b7  a click outside closes it") && !/\besc\b/.test(hintNow(w)), hintNow(w));
   await w.key("escape");
   assert(!m.menu, "(Esc still closes it)");
@@ -385,7 +385,7 @@ if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: 
   assert(!said.includes("a box") && !said.includes("a folder: in"), `no boxes' words on the tree: ${said}`);
   assert.deepEqual(mod.main.mouseWays("pane", "tree").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");
   // The whole-space button's words name rows on the tree, boxes on the boxes.
-  await w.hover("top-whole");
+  await w.hover(await w.viaMore("top-whole"));
   // ((R2F-e item 4, re-aimed) Round 2 has no ticks: on the tree the words say what the button does there (touched rows, each
   // for its Row life; again, every file and folder of the space, touched or not), never ticks, the slider or Dead boxes.)
   const tw0 = text(w.byId("hint-text"));
@@ -394,7 +394,7 @@ if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: 
   const wb = await boxesWorld({ claim: true });
   await wb.moveTo([]);
   assert(hintNow(wb).includes("clicka box or a comet: the Inspector") && hintNow(wb).includes("clicka folder: in"), `boxes keep theirs: ${hintNow(wb)}`);
-  await wb.hover("top-whole");
+  await wb.hover(await wb.viaMore("top-whole"));
   assert(text(wb.byId("hint-text")).includes("a box lives on ticks"), text(wb.byId("hint-text")));
   noErrors(wb);
   pass("the hint bar on the tree map names the tree's ways (a file row or a comet: the Inspector; a folder row: open or close it; double-click a file; drag the map; zoom), boxes mode keeps its own; the whole-space button's words name rows there");

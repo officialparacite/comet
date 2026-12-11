@@ -35,6 +35,10 @@ const emptySpot = m => { const T = m.geo.tree;
   throw new Error("no empty spot on the list"); };
 const hintNow = w => text(w.byId("comet-hint"));
 const hoverPart = async (w, id, on = true) => { const n = w.byId(id); assert(n, `${id} drawn`); w.fire(n, "on_hover", on); return w.frame(); };
+// ((P1) Tree mode's bar has no crosshair: Follow is a row of its "…" menu, its state "on" / "off" at the row's right.)
+const moreRow = async (w, id) => { if (!w.byId("comet-menu-overflow")) await w.click("top-overflow");
+  const i = (w.monitor().menu?.items ?? []).findIndex(x => x.id === id); assert(i >= 0, `${id} in the "\u2026" menu`); return `menu-${i}`; };
+const moreState = async (w, id) => { const r = await moreRow(w, id), st = text(w.byId(`menu-state-${r.slice(5)}`)); await w.click("top-overflow"); return st; };
 const procIds = w => w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10));
 
 // ---- 1. The engine stops while the pointer rests on a row: the row goes with the map, its words with it, and the hint
@@ -132,16 +136,16 @@ if (on()) {
   const B = big({ top: 60 }), w = await tw({ pics: [B], claim: false, size: [1400, 700] }), m = w.monitor(), Li = m.list;
   await w.frame();
   assert(Li.scroll.max > 0, `the list scrolls (${Li.scroll.max})`);
-  const bg = () => opv(w.byId("top-follow"), "bg"), lit = bg(), freeWas = Boolean(m.canvas.followOn);
-  assert(!Li.scroll.waits, "follow is on at first");
-  await hoverPart(w, "top-follow");
+  const bg = () => moreState(w, "top-follow"), lit = await bg(), freeWas = Boolean(m.canvas.followOn);
+  assert(!Li.scroll.waits && lit === "on", `follow is on at first (${lit})`);
+  let row = await moreRow(w, "top-follow");
+  await hoverPart(w, row);
   const h1 = hintNow(w);
   assert(h1.includes("newest ripple") && h1.includes("stop following") && !/picked comet|busiest|middle|drag/.test(h1), `round 2's words (${h1})`);
-  await hoverPart(w, "top-follow", false);
-  await w.click("top-follow");
+  await w.click(row);
   assert(Li.scroll.waits && Boolean(m.canvas.followOn) === freeWas, "a click makes the list's follow wait (the free map's left as it was)");
-  assert.notEqual(bg(), lit, "the crosshair dark");
   assert(hintNow(w).includes("Follow waits"), `said (${hintNow(w)})`);
+  assert.notEqual(await bg(), lit, "the menu's Follow off");
   assert(Li.downBox(), "the ↓ at the tree's bottom shows");
   // A ripple far down the list: no scroll while follow waits; the crosshair again: the list goes to it.
   const far = [...Li.places().at.keys()].filter(k => !m.rowBox(k)).at(-1), s0 = Li.scroll.s;
@@ -149,21 +153,21 @@ if (on()) {
   S.call(w.root, "event", cx => m.followTo(far, cx));
   await w.frame();
   assert.equal(Li.scroll.s, s0, "waiting: the list stays");
-  await hoverPart(w, "top-follow");
+  row = await moreRow(w, "top-follow");
+  await hoverPart(w, row);
   assert(hintNow(w).includes("Follow waits") && hintNow(w).includes("follow"), `its words while it waits (${hintNow(w)})`);
-  await hoverPart(w, "top-follow", false);
-  await w.click("top-follow");
-  assert(!Li.scroll.waits && bg() === lit, "a click: follow on, the crosshair lit");
+  await w.click(row);
+  assert(!Li.scroll.waits && await bg() === lit, "a click: follow on, the menu's Follow on");
   assert(Li.scroll.s > s0 && m.rowBox(far), `the list went to the row it waited with (${s0} -> ${Li.scroll.s})`);
   // The owner's own scroll: follow waits and the crosshair goes dark at once; the ↓ brings both back.
   await S.advance(900);
   const T = m.geo.tree, p = { x: T.x + T.w / 2, y: T.y + T.h / 2 };
   w.fire(listEl(w), "on_scroll_wheel", { delta: { y: 120 }, ...evAt(w, p) });
   await w.frame();
-  assert(Li.scroll.waits && bg() !== lit, "a hand scroll: follow waits, the crosshair dark");
+  assert(Li.scroll.waits && await bg() !== lit, "a hand scroll: follow waits, the menu's Follow off");
   const d = Li.downBox();
   await clickAt(w, { x: d.x + d.w / 2, y: d.y + d.h / 2 });
-  assert(!Li.scroll.waits && bg() === lit, "the ↓: follow again, the crosshair lit");
+  assert(!Li.scroll.waits && await bg() === lit, "the ↓: follow again, the menu's Follow on");
   noErrors(w);
   pass("(item 3) the crosshair on the tree is round 2's follow: lit while the list follows the newest ripple, a click makes it wait (the list stays for a ripple out of view, the ↓ shows) and again follows (to the row it waited with), a hand scroll darkens it and the ↓ lights it; round 2's words on the hint line, not the free map's");
 }
@@ -179,22 +183,23 @@ if (on()) {
   assert.equal(RL, 15, "(Row life 15 s)");
   const own = P.files.map(f => f.path);
   assert(!m.L.rowOf.has("src/d.rs"), "touched only: the untouched src/d.rs has no row");
-  await hoverPart(w, "top-whole");
+  // ((P1) The whole-space button is the "…" menu's Whole space row in tree mode.)
+  let row = await moreRow(w, "whole");
+  await hoverPart(w, row);
   const off = hintNow(w);
   assert(!/Dead|tick|slider|box/i.test(off), `no boxes' words (${off})`);
   assert(off.includes(`${RL} s (Row life) after its last touch`) && off.includes("every file and folder in rift's folder") && off.includes("whole space"), off);
-  await hoverPart(w, "top-whole", false);
-  await w.click("top-whole");
+  await w.click(row);
   assert.equal(w.h.shared.get("comet.dead"), "gray", "(its shared value, as before)");
   assert(own.every(p => m.L.rowOf.has(p)), `every file and folder of the space a row (${own.filter(p => !m.L.rowOf.has(p))})`);
   assert(!m.L.rowOf.has("$TMPDIR/rustdoctest"), "an outside file past its life: none (only the space's folder)");
   assert(hintNow(w).startsWith("Whole space: every file and folder in the space's folder is in the tree"), `a click's words (${hintNow(w)})`);
   await S.advance(3000);
-  await hoverPart(w, "top-whole");
+  row = await moreRow(w, "whole");
+  await hoverPart(w, row);
   const wh = hintNow(w);
   assert(!/Dead|tick|slider|box/i.test(wh) && wh.includes("touched or not") && wh.includes("touched only"), wh);
-  await hoverPart(w, "top-whole", false);
-  await w.click("top-whole");
+  await w.click(row);
   assert(!m.L.rowOf.has("src/d.rs") && hintNow(w).startsWith("Touched only:"), `back: touched only (${hintNow(w)})`);
   noErrors(w);
   pass("(item 4) the whole-space button on the tree: its words say what it does there (every file and folder in the space's folder a row, touched or not; again, touched rows only for their Row life), each click said so, never Dead boxes, ticks or the slider; what it shows checked against the words");

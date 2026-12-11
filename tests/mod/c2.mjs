@@ -139,17 +139,18 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   assert.equal(m.geo.tier, "wide", "(1920 px: wide)");
   await call(w, cx => m.refresh({ top: true }, cx));
   assert(w.ids(x => /^top-kind:/.test(x)).length === 5 && !w.byId("strip-kinds"), "wide: back in the bar, no strip");
-  // The stacked element for the strip: five chips, 34 x 24, in the order and colours of the bar's.
-  const el = m.stripChips(), t = { all: [] }, walk = x => { if (!x || typeof x === "string") return; t.all.push(x); for (const k of x.kids ?? []) walk(k); };
+  // The stacked element for the strip: five chips in the order and colours of the bar's. ((P1) As the videos draw them
+  // (35 at 16 s): boxes 36 x 40 (the 44 px strip less 4 px each side), the icon over the count.)
+  const el = m.stripChips({ w: 36 }), t = { all: [] }, walk = x => { if (!x || typeof x === "string") return; t.all.push(x); for (const k of x.kids ?? []) walk(k); };
   walk(el);
   const ids = t.all.map(x => S.idOf(x)).filter(x => /^strip-kind:[a-z]+$/.test(x ?? ""));
   assert.deepEqual(ids, ["strip-kind:read", "strip-kind:write", "strip-kind:new", "strip-kind:gone", "strip-kind:alert"], `the strip's chips (${ids})`);
   const r = t.all.find(x => S.idOf(x) === "strip-kind:read");
-  assert(opv(r, "w") === 34 * LK.U && opv(r, "h") === 24 * LK.U && opv(r, "border_color").startsWith(C.KIND_COLOR.read), "34 x 24, sky");
-  m.chipsWas = { ...m.chipsWas, read: 1534 };
-  const big = [], walk2 = x => { if (!x || typeof x === "string") return; big.push(x); for (const k of x.kids ?? []) walk2(k); };
-  walk2(m.stripChips());
-  assert(text(big.find(x => S.idOf(x) === "strip-kind:read")).includes("1.5k"), "a big count compact in the strip (1.5k)");
+  assert(opv(r, "w") === 36 && opv(r, "h") === 40 && opv(r, "border_color").startsWith(C.KIND_COLOR.read), "36 x 40, sky");
+  const countIn = n => { m.chipsWas = { ...m.chipsWas, read: n }; const big = [], walk2 = x => { if (!x || typeof x === "string") return; big.push(x); for (const k of x.kids ?? []) walk2(k); };
+    walk2(m.stripChips({ w: 36 })); return text(big.find(x => S.idOf(x) === "strip-kind:read")); };
+  assert(countIn(1534) === "1,534", "a 4-digit count whole, as the videos write it (1,534)");
+  assert(countIn(15340) === "15k", "a big count compact in the strip (15k)");
   noErrors(w);
   // ((M5) On L2's real geo a 760 px pane is narrow: its chips in its files strip, neither in the bar nor in its "…".)
   const paneAt = async W => { const p = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, props: { space: RIFT, dock: "tok1" }, size: [W, 700], claim: false,
@@ -165,12 +166,12 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   if (gone.includes("kinds")) assert(gone.includes("whole") && gone.includes("find"), `the chips go last: the whole-space button and the magnifier first (${gone})`);
   else assert(!p.byId("top-whole") || p.byId("top-find"), "the chips there: whatever went first was the whole-space button or the field");
   noErrors(p);
-  pass("(C2) below wide (L2's geo tier) the chips leave the top bar; stripChips gives L2 the five stacked (34 x 24, the bar's colours) for the files strip; in a narrow bar the chips are the last to go into \"…\"");
+  pass("(C2) below wide (L2's geo tier) the chips leave the top bar; stripChips gives L2 the five stacked ((P1) the videos' 36 x 40 boxes, the bar's colours) for the files strip; in a narrow bar the chips are the last to go into \"…\"");
 }
 
 // Comet's settings window over world W, opened from its gear (as cur.mjs's): its parts by id, a click on one.
 async function settingsWin(w, overlay = "ov1") {
-  await w.click("top-gear");
+  await w.click(await w.viaMore("top-gear"));
   const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
   w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
   const W = { win, t: null };

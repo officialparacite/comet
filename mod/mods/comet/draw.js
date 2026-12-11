@@ -17,6 +17,8 @@ import { TICK_STEPS, tickShort } from "./view.js";
 import { frameGrips } from "./panel.js";
 import { fitTabs } from "./tabs.js";
 import { kindChip, kindChipW } from "./chips.js";
+import { treeTopBar, HINT_TEXT, HINT_BAR_H, HINT_BAR_H_PANE } from "./topbar.js";
+const NAME_U = 13 * U;
 import { VIOLET } from "./look.js";
 import { POINT_FADE } from "./point.js";
 import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
@@ -802,6 +804,8 @@ function pathEl(parts, act, room, pane, drawn) {
 // the kinds' menu opens from there. T.overflow(ids) is told what's in it: OVER_IDS's ids, "kinds", "whole", "find".)
 export const OVER_IDS = ["missed", "expand", "gear", "look", "mark", "follow", "dock"].map(x => `top-${x}`);
 export function topBar(T, act) {
+  // ((P1) Tree mode: the videos' bar, topbar.js, its "…" menu for every other control.)
+  if (T.tree) return treeTopBar(T, act);
   const a = topBarOnce(T, act, false);
   if (!a.gone.length) { T.overflow?.([]); return a.el; }
   const b = topBarOnce(T, act, true);
@@ -1288,24 +1292,26 @@ export function countEl(C, act) {
 
 /** H: { text, click } or null; KEYS: [[key, what]] shown when it's null; PANE: a pane's one row, smaller; SEE: (TR1)
  * Panels see-through (its fill's). */
-export function hintLine(H, keys, width, pane = false, s = 0) {
-  const row = h_flex().id("comet-hint").w_full().h(pane ? PANE_HINT_H : HINT_H).flex_none().bg(see(HEADER_BG, s)).border_t(1).border_color(HEADER_LINE).items_center()
-    .px((pane ? 10 : 24) * U).gap((pane ? 10 : 16) * U).overflow_hidden().on_mouse_down("left", (_e, cx) => { if (!pane) cx.stop_propagation(); });
+// ((P1) TREE: tree mode's line at the videos' px: 44 px tall (a pane's 40), 13 px words, 16 px in (topbar.js chromeOf).)
+export function hintLine(H, keys, width, pane = false, s = 0, tree = false) {
+  const NAME = tree ? HINT_TEXT : NAME_U, k = tree ? 1 / U : 1;
+  const row = h_flex().id("comet-hint").w_full().h(tree ? (pane ? HINT_BAR_H_PANE : HINT_BAR_H) : pane ? PANE_HINT_H : HINT_H).flex_none().bg(see(HEADER_BG, s)).border_t(1).border_color(HEADER_LINE).items_center()
+    .px(tree ? 16 : (pane ? 10 : 24) * U).gap((pane ? 10 : 16) * U * k).overflow_hidden().on_mouse_down("left", (_e, cx) => { if (!pane) cx.stop_propagation(); });
   if (H?.text) {
     const right = H.click ? `click  ${H.click}` : "", rw = textW(right, NAME);
     return row.child(div().id("hint-text").flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(NAME).text_color(MUTED)
-      .child(fit(H.text, NAME, Math.max(40, width - rw - 64 * U))))
+      .child(fit(H.text, NAME, Math.max(40, width - rw - 64 * U * k))))
       .when(Boolean(right), el => el.child(div().flex_none().whitespace_nowrap().text_size(NAME).text_color(AMBER).child(right)));
   }
   // No part under the pointer: the keys, as many as fit.
-  let room = width - (pane ? 20 : 48) * U;
+  let room = width - (pane ? 20 : 48) * U * k;
   const parts = [];
-  for (const [k, what] of keys) {
-    const w = textW(k, NAME) + textW(what, NAME) + 26 * U;
+  for (const [key, what] of keys) {
+    const w = textW(key, NAME) + textW(what, NAME) + 26 * U * k;
     if (w > room) break;
     room -= w;
-    parts.push(h_flex().flex_none().gap(6 * U).items_center()
-      .child(div().text_size(NAME).font_weight(600).text_color(AMBER).child(k))
+    parts.push(h_flex().flex_none().gap(6 * U * k).items_center()
+      .child(div().text_size(NAME).font_weight(600).text_color(AMBER).child(key))
       .child(div().text_size(NAME).text_color(DIM).child(what)));
   }
   return row.children(parts);

@@ -453,7 +453,7 @@ if (on()) {
 // ---- 6. the settings window shows status's track_why (the track answer's why, E7d) as it shows settings.json's ----------
 if (on()) {
   const settingsWin = async w => {
-    await w.click("top-gear");
+    await w.click(await w.viaMore("top-gear"));
     const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
     w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
     const W = { win, t: null };

@@ -261,7 +261,8 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.ok(idle().startsWith("scroll \u2195the listhovera strip to slide its Inspector out") && !idle().includes("drag") && !idle().includes("move it"), `medium: the list's scroll and the strip's way first (${idle()})`);
   const strip = w.byId("list-strip:files");
   assert.ok(strip, "the files strip drawn");
-  assert.ok(m.F?.rows?.length > 0 && text(strip).includes(SC.compact(m.F.rows.length)), `its count compact (${text(strip)})`);
+  // ((P1) The videos' count (35 at 16 s: `2,583`): whole with its separators under 10,000, compact from there (chips.js stripNum).)
+  assert.ok(m.F?.rows?.length > 0 && text(strip).includes((await load("chips")).stripNum(m.F.rows.length)), `its count as the videos write it (${text(strip)})`);
   near(opv(strip, "left"), G.files.strip.x, "at its place");
   near(opv(w.byId("comet-files"), "w"), 0, "folded: its Inspector has no width");
   assert.ok((op(w.byId("comet-files"), "spring") ?? [])[1] === "left" || w.byId("comet-files").ops.some(o => o[0] === "spring" && o[1] === "width"), "its place on springs");
@@ -273,14 +274,14 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
     assert.equal(opv(fill, "bg"), LK.alpha(LK.HEADER_BG, 0.84), "slid out: 84% opaque, the tree faint under it");
     assert.equal(opv(wash, "bg"), "#ffffff0f", "Tint's 6% wash over it");
     const { S } = await import("./harness.mjs"), F0 = m.F;
-    m.F = { ...F0, rows: { length: 1532 } };
-    S.call(w.root, "event", () => m.over.set_props({ key: m.pk }));
-    await w.frame();
-    const big = text(w.byId("list-strip:files"));
+    // ((P1) As the videos write them (35 at 16 s: `2,583`, `1,953`): whole with separators under 10,000, compact from there.)
+    const at = async n => { m.F = { ...F0, rows: { length: n } }; S.call(w.root, "event", () => m.over.set_props({ key: m.pk })); await w.frame(); return text(w.byId("list-strip:files")); };
+    const four = await at(1532), big = await at(15320);
     m.F = F0;
     S.call(w.root, "event", () => m.over.set_props({ key: m.pk }));
     await w.frame();
-    assert.ok(big.includes("1.5k") && !big.includes("1532") && !big.includes("1,532"), `a big count compact in the strip: ${big}`); }
+    assert.ok(four.includes("1,532") && !four.includes("1.5k"), `a 4-digit count whole, with its separator, as the videos: ${four}`);
+    assert.ok(big.includes("15k") && !big.includes("15320") && !big.includes("15,320"), `a big count compact in the strip: ${big}`); }
   assert.ok(w.byId("comet-files").ops.some(o => o[0] === "spring" && o[1] === "width" && o[2]?.epsilon === 0.5), "the width glides (epsilon 0.5)");
   await w.hover("list-strip:files", false);
   await w.frame(400);

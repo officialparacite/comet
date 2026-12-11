@@ -19,6 +19,7 @@ import { shortDigits } from "./tree.js";
 import { ROW_SPRING } from "./treedraw.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
+import { stripNum } from "./chips.js";
 // ((H2) The halves: live files above a fixed line, history below it (halves.js).)
 import { halfLine, halfList, kindsEls, HIST_NAME, HIST_TIME } from "./halves.js";
 import { agoOf } from "./history.js";
@@ -61,7 +62,9 @@ export function leftEl(id, left, size, hover, pad = 6 * U) {
 // The files strip's count (L2's list.js stripEl, 44 px wide, the count at TOP) with the budget's badge under it when
 // LEFT (leftOf): the count a little higher then, the badge above the strip's line.
 export function stripCount(n, left, w, top, hover) {
-  const count = div().absolute().left(0).w(w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(n));
+  // ((P1) The videos' count: whole with its separators under 10,000 (`1,285`), compact from there (chips.js stripNum);
+  // 12 px, 10.5 px when it's 5 letters or more.)
+  const words = stripNum(n), count = div().absolute().left(0).w(w).h(16).flex().items_center().justify_center().text_size([...words].length > 4 ? 10.5 : 12).text_color(MUTED).child(words);
   if (!left) return [count.top(top)];
   const it = { id: "list-left", kind: "files-left", n: left.n, sent: left.sent };
   return [count.top(top - 7), div().absolute().left(0).top(top + 9).w(w).flex().justify_center().child(leftEl("list-left", left, 9, (on, cx) => hover(it, on, cx), 4))];

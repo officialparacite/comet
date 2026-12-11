@@ -200,7 +200,7 @@ if (obsolete2b("merge-f2.mjs 3: snapping for the files Inspector, on the grid an
   assert(!ids.some(x => BOXES_ONLY.includes(x)), `no boxes-only item in tree mode (${ids})`);
   // Settings › Map in tree mode.
   const rowsOf = async (W) => {
-    await W.click("top-gear");
+    await W.click(await W.viaMore("top-gear"));
     const spec = W.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
     W.h.copies.get([...W.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
     let t = null;
@@ -318,7 +318,8 @@ if (obsolete2b("merge-f2.mjs 9: the F3 hold with the grid Inspector held on scre
     assert(m.L?.mode === "tree" && m.filesPinned() && w.byId("comet-files"), `${form} ${W}: the tree with the files Inspector pinned`);
     assert(F.x >= -0.5 && F.y >= -0.5 && F.x + F.w <= v.w + 0.5 && F.y + F.h <= v.h + 0.5, `${form} ${W}: the files Inspector inside the map's area under the bar (${JSON.stringify(F)} in ${v.w} x ${v.h})`);
     if (!pane || W >= 720) assert(tabs >= 2, `${form} ${W}: the tabs (${tabs})`);
-    else assert(tabs === 0 && w.byId("top-chip"), `${form} ${W}: no tabs under 720 px, the @ chip`);
+    // ((P1) Tree mode's bar: the @ chip's list is the "…" menu's first row, "Space shown".)
+    else assert(tabs === 0 && (w.byId("top-chip") || (more && m.overGone?.[0] === "spaces")), `${form} ${W}: no tabs under 720 px, the @ chip's list (in "\u2026")`);
     if (pane && W <= 460) assert(more, `${form} ${W}: what doesn't fit goes into the "…" menu`);
     if (more) { await w.click("top-overflow"); assert.equal(m.menu?.kind, "overflow", `${form} ${W}: the "…" menu opens on the tree map`); }
     seen.push(`${form} ${W}: ${tabs} tabs${more ? ", …" : ""}`);

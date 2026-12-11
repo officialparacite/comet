@@ -6,7 +6,7 @@
 // filterEls); below wide L2 places chipsStack() in the files strip (stacked, 34 x 24 each).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, alpha, num, textW, see } from "./look.js";
+import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, CLEAR, alpha, num, textW, see } from "./look.js";
 
 // The reference's colours (catalyst.py SKY, ROSE: a softer red than the alerts').
 export const SKY = "#6ec1ff", ROSE = "#f0849a";
@@ -123,4 +123,56 @@ export function rowLifeStepper(v, o = {}) {
     .child(end("rowlife-more", 1, i < ROWLIFE_STEPS.length - 1));
   if (act) el = el.on_hover((on, cx) => act.hover({ id: "rowlife", kind: "rowlife", part: "value" }, 1, on, cx));
   return el;
+}
+
+// ---------------------------------------------------------------- (P1) the chips as the videos draw them
+// (p1-briefing.md items 1 and 3; manim/real_view4.py top_chips, real_view3.py files_strip and draw_icons' "chip") At the
+// videos' px (tree mode's, no U): a rounded box (8 px) filled with its colour at 10% and edged with it at 55% while its
+// count is above 0, an empty box with a dim edge at 0; its icon and its count in its colour (dim at 0); a rise's flash
+// as kindChip's (its own layer, the same ids). A count under 10,000 written whole with its separators (`1,285`), from
+// 10,000 compact (`15k`, `1.2M`: compactNum).
+export const stripNum = n => { const v = Math.max(0, Math.round(Number(n) || 0)); return v < 10000 ? num(v) : compactNum(v); };
+export const chipVideoLook = (k, n) => n > 0 ? { color: KIND_COLOR[k], border: alpha(KIND_COLOR[k], 0.55), fill: alpha(KIND_COLOR[k], 0.1) }
+  : { color: DIM, border: alpha(DIM, 0.6), fill: CLEAR };
+// The top bar's chip: 28 px tall, its icon 16 px in, its count 30 px in (12 px), 44 px plus the count's width.
+export const BAR_CHIP_H = 28, BAR_CHIP_R = 8, BAR_CHIP_TEXT = 12;
+export const barChipW = n => 44 + textW(stripNum(n), BAR_CHIP_TEXT);
+function chipFlash(id, r, c, flash) {
+  return div().id(`flash:${id}`).absolute().left(0).top(0).size_full().rounded(r).bg(alpha(c, FLASH_FILL)).border(2).border_color(c)
+    .opacity(flash === "lit" ? 1 : 0).transition("opacity", { duration: flash === "fading" ? FLASH_MS : 0, easing: "ease-out" });
+}
+function chipActs(el, k, id, act) {
+  if (!act) return el;
+  return el.cursor_pointer().hover(st => st.border_color(MUTED))
+    .on_hover((on, cx) => act.hover({ id, kind: k === "alert" ? "alerts" : "kind", what: k }, 1, on, cx))
+    .on_mouse_down("left", (_e, cx) => act.press(cx))
+    .on_click((e, cx) => k === "alert" ? act.alerts(cx) : act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx));
+}
+// O: { id, picked (lit as the kind shown alone), on (false: dimmed, another kind shown alone), act }.
+export function barChip(k, n, flash, o = {}) {
+  const L = chipVideoLook(k, n), id = o.id ?? `top-kind:${k}`, c = KIND_COLOR[k], dim = o.on === false && n > 0, col = dim ? alpha(L.color, 0.5) : L.color;
+  const el = h_flex().id(id).relative().flex_none().h(BAR_CHIP_H).w(barChipW(n)).rounded(BAR_CHIP_R).items_center()
+    .bg(o.picked ? alpha(c, 0.2) : L.fill).border(o.picked ? 1.6 : 1.2).border_color(o.picked ? alpha(c, 0.95) : L.border)
+    .child(svg(CHIP_ICON[k]).absolute().left(10).top(8).size(12).text_color(col))
+    .child(div().absolute().left(30).top(0).h_full().flex().items_center().text_size(BAR_CHIP_TEXT).whitespace_nowrap().text_color(col).child(stripNum(n)))
+    .child(chipFlash(id, BAR_CHIP_R, c, flash));
+  return chipActs(el, k, id, o.act);
+}
+// The files strip's chips (35 at 16 s, 36 at 5.5 s): stacked boxes 40 px tall, 46 px apart, as wide as the strip less
+// 4 px each side; the icon (12 px) over the count (11 px, 10 px when it's 5 letters or more). W: the box's width.
+export const STACK_CHIP_H = 40, STACK_CHIP_STEP = 46, STACK_CHIP_R = 8;
+export function stackChip(k, n, w, flash, o = {}) {
+  const L = chipVideoLook(k, n), id = o.id ?? `strip-kind:${k}`, c = KIND_COLOR[k], dim = o.on === false && n > 0, col = dim ? alpha(L.color, 0.5) : L.color, label = stripNum(n);
+  const el = div().id(id).relative().flex_none().w(w).h(STACK_CHIP_H).rounded(STACK_CHIP_R)
+    .bg(o.picked ? alpha(c, 0.2) : L.fill).border(o.picked ? 1.6 : 1.2).border_color(o.picked ? alpha(c, 0.95) : L.border)
+    .child(svg(CHIP_ICON[k]).absolute().left(w / 2 - 6).top(6).size(12).text_color(col))
+    .child(div().id(`${id}:n`).absolute().left(0).top(22).w(w).h(14).flex().items_center().justify_center().text_size([...label].length > 4 ? 10 : 11)
+      .whitespace_nowrap().text_color(col).child(label))
+    .child(chipFlash(id, STACK_CHIP_R, c, flash));
+  return chipActs(el, k, id, o.act);
+}
+export function chipsColumn(counts, flash = {}, o = {}) {
+  const w = Number.isFinite(o.w) ? o.w : 36;
+  return v_flex().id("strip-kinds").flex_none().w(w).gap(STACK_CHIP_STEP - STACK_CHIP_H)
+    .children(CHIP_KINDS.map(k => stackChip(k, counts?.[k] ?? 0, w, flash?.[k] ?? null, { ...o, picked: k !== "alert" && Boolean(o.kinds?.includes(k)), on: k === "alert" || !o.kinds || o.kinds.includes(k) })));
 }
