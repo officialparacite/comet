@@ -2175,6 +2175,43 @@ fn execs_are_numbered_so_a_caller_loses_none() {
     assert_eq!((list.len(), skipped), (100, (crate::engine::EXECS - 100) as u64));
 }
 
+/// The review of E6 and E7c (its issue 4): an `--after` of another serve's
+/// run is none of this one's seen (0), as `next` takes another record's, so
+/// `skipped` counts every exec of this run not listed: those over 10 s old
+/// at the first call after a restart, and those dropped past the 256 kept.
+#[test]
+fn an_after_of_another_run_counts_every_exec_of_this_one_not_listed() {
+    let run_a: u64 = 1_796_784_258_810_123;
+    let run_b = run_a + 5_000_000;
+    let mut s = engine_of_run(run_b);
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    for (pid, ms, name) in [(11, 20, "cargo"), (12, 30, "rustc")] {
+        let p = proc(pid, 10, "/bin/zsh");
+        s.fork(ms, &shell, &p);
+        s.exec(ms, &p, &format!("/usr/bin/{name}"), &[name]);
+    }
+    // The caller comes back 11 s after run B's execs with run A's 1: both
+    // are over 10 s old, so neither is listed, and both are counted.
+    let late = 30 * NS_PER_MS + crate::engine::EXECS_NS + crate::time::NS_PER_S;
+    let (list, skipped, newest) = s.e.execs_after(s.e.execs_seen(Some(1), Some(run_a)), late, 100);
+    assert_eq!((list.len(), skipped, newest), (0, 2, 2));
+    // 300 more within a second: the newest 100 listed, every other one of
+    // B's counted, the ones dropped past the 256 kept too.
+    for i in 0..300 {
+        let p = proc(1_000 + i, 10, "/bin/zsh");
+        s.fork(20_000 + i as i64, &shell, &p);
+        s.exec(20_000 + i as i64, &p, "/bin/echo", &["echo"]);
+    }
+    let now = 20_400 * NS_PER_MS;
+    let (list, skipped, newest) = s.e.execs_after(s.e.execs_seen(Some(7), Some(run_a)), now, 100);
+    assert_eq!((list.len(), skipped, newest), (100, 202, 302));
+    assert_eq!(list[0]["seq"].as_u64(), Some(203));
+    // B's own newest, named as B's: nothing after it, nothing skipped.
+    let (list, skipped, _) = s.e.execs_after(s.e.execs_seen(Some(302), Some(run_b)), now, 100);
+    assert_eq!((list.len(), skipped), (0, 0));
+}
+
 /// An engine of serve's run `run` (Engine.run, which serve sets before it
 /// watches anything), watching p.
 fn engine_of_run(run: u64) -> S {
@@ -2225,7 +2262,7 @@ fn an_after_of_another_run_or_record_is_none_of_this_ones() {
     assert_eq!(execs(&s, Some(9), Some(run_b)), (vec!["cargo".to_string(), "rustc".into()], 0, 2), "above the newest: none");
     assert_eq!(execs(&s, None, Some(run_a)), (vec!["cargo".to_string(), "rustc".into()], 0, 2), "a run alone changes nothing");
     // A replay's engine has no run: a caller naming one has seen none of it.
-    assert_eq!(S::new().e.execs_seen(Some(1), Some(run_b)), None);
+    assert_eq!(S::new().e.execs_seen(Some(1), Some(run_b)), Some(0));
 
     // Pictures: each record numbers its own, and says which (its `run`).
     let cargo = proc(11, 10, "/usr/bin/cargo");

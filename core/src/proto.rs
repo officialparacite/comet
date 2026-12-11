@@ -27,7 +27,8 @@
 //!                                      the watcher. `after` (none: every one
 //!                                      kept), `run` (the answer's own, that
 //!                                      N is of: another serve's numbers
-//!                                      aren't this one's, so N is none) and
+//!                                      aren't this one's, so N is 0, none
+//!                                      of this one's seen) and
 //!                                      `wait` (0) can be left out
 //!   -> {"comet":1,"kind":"execs","seq":NEWEST,"run":RUN,"at":MS,
 //!       "watching":BOOL,"why":TEXT|null,"execs":[{"seq","at","pid","ppid",

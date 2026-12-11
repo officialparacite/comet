@@ -1486,7 +1486,8 @@ impl Server {
         let wall = now_ns();
         let why = self.watcher_why(wall);
         for w in std::mem::take(&mut self.waiting_execs) {
-            // Another run's `after` (its numbers aren't this one's): none.
+            // Another run's `after` (its numbers aren't this one's): none of
+            // this run's seen (0), so `skipped` counts every one not listed.
             let after = self.engine.execs_seen(w.after, w.run);
             let (mut list, mut skipped, newest) = self.engine.execs_after(after, wall, EXECS_LISTED);
             if why.is_some() {

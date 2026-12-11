@@ -252,9 +252,11 @@ open at once).
   most; `skipped` counts every one numbered after N that isn't listed (older than 10 s, dropped
   past the 256 kept, its space's record gone, or past the newest 100). Always ask `--after` the
   last answer's `seq` and `--run` its `run`: then none is missed unknowingly, a late exec, two in
-  one millisecond and a restart of serve between two calls included. Without `--after`, with a
-  `--run` of another serve, or with a number newer than the newest: every one kept, `skipped`
-  those of them not listed. Without `--run`, N is taken as this run's (after a restart, the new
+  one millisecond and a restart of serve between two calls included. With a `--run` of another
+  serve, none of this serve's is taken as seen: every one kept is listed (the newest 100) and
+  `skipped` counts every other one it numbered (older than 10 s or dropped past the 256 included).
+  Without `--after`, or with a number newer than the newest: every one kept, `skipped` those of
+  them not listed. Without `--run`, N is taken as this run's (after a restart, the new
   run's first N would be missed, uncounted). With
   `--wait`, it answers as soon as there's one to list or count (or at the wait's end, at most 60 s).
   Each is `{"seq": N, "at": MS, "pid", "ppid", "name", "argv" (cut as pictures cut one, the value

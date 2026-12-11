@@ -821,11 +821,16 @@ impl Engine {
 
     /// What a caller of `execs --after` has seen: its `after`, unless the
     /// `run` it names (the `run` of the answer whose `seq` it gives) is
-    /// another serve's: then none, as without `after` (that run's numbers
-    /// aren't this one's, which start at 1 again). No `run`: its `after` is
-    /// taken as this run's.
+    /// another serve's: then none of this run's (0; its numbers start at 1
+    /// again), so `skipped` counts every exec of this run not listed, those
+    /// over EXECS_NS old or dropped past EXECS included, as `picture_seen`
+    /// takes another record's (the review of E6 and E7c, its issue 4). No
+    /// `run`: its `after` is taken as this run's.
     pub fn execs_seen(&self, after: Option<u64>, run: Option<u64>) -> Option<u64> {
-        after.filter(|_| run.is_none_or(|r| self.run == Some(r)))
+        match (after, run) {
+            (Some(_), Some(r)) if self.run != Some(r) => Some(0),
+            _ => after,
+        }
     }
 
     /// The execs numbered after `after` (None, or a number newer than the
@@ -836,7 +841,7 @@ impl Engine {
     /// gone, or past the newest `most`; without `after`: the kept ones not
     /// listed), and the newest number (the next call's `after`). Each with
     /// its end (ms) if it ended. (`execs_seen` first: an `after` of another
-    /// run is none.)
+    /// run is 0, none of this one's.)
     pub fn execs_after(&self, after: Option<u64>, now: i64, most: usize) -> (Vec<serde_json::Value>, u64, u64) {
         let ms = crate::time::ms;
         let newest = self.exec_seq;
