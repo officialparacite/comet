@@ -236,13 +236,109 @@
  [
   "S2B-37 the log misses a path that came twice",
   "treevis.js",
-  "{ log.changed.push(r); if (again) log.dup = true; }",
-  "{ log.changed.push(r); }"
+  "{ log.changed.push(r); r.lc = log.n; if (again) log.dup = true; }",
+  "{ log.changed.push(r); r.lc = log.n; }"
  ],
  [
   "S2B-38 the main loop's chips from the rows again",
   "main.js",
   "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V)",
   "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, 10000, logOf(p)) : kindCounts(p, V)"
+ ],
+ [
+  "S2B-40 the tree's log layout misses the gone paths",
+  "tree.js",
+  "        for (const p of log.gone) { const x = recs.get(p); if (x !== undefined && x.s !== w0) { off(x, p); tally(x, -1); recs.delete(p); } }\n",
+  ""
+ ],
+ [
+  "S2B-41 the tree's log layout misses the changed entries",
+  "tree.js",
+  "        for (const t of log.changed) see(t.e);\n",
+  ""
+ ],
+ [
+  "S2B-42 the tree's log layout misses own files come or gone",
+  "tree.js",
+  "      if (ownOut !== own0) { for (const p of ownOut) if (!own0.has(p)) again(p); for (const p of own0) if (!ownOut.has(p)) again(p); }\n",
+  ""
+ ],
+ [
+  "S2B-43 the tree's log layout misses alerts come",
+  "tree.js",
+  "      for (const p of alerted) if (!A0.has(p)) again(p);\n",
+  ""
+ ],
+ [
+  "S2B-44 the tree's rows whose life ran out kept",
+  "tree.js",
+  "      while (ix.hk.length && ix.hk[0] <= now) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }",
+  "      while (ix.hk.length && ix.hk[0] <= now - 2000) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }"
+ ],
+ [
+  "S2B-45 a touch again without its new end",
+  "tree.js",
+  "      x.t = t;\n      heapPush(ix, t + life, x);",
+  "      x.t = t;"
+ ],
+ [
+  "S2B-46 the tree takes a gap in the log",
+  "tree.js",
+  "(log.n === ix.ln + 1 || log.n === ix.ln) && now >= ix.now",
+  "log.n >= ix.ln && now >= ix.now"
+ ],
+ [
+  "S2B-47 the tree's clock going back taken",
+  "tree.js",
+  " && now >= ix.now && A0 !== null",
+  " && A0 !== null"
+ ],
+ [
+  "S2B-48 a folder's live rows capped too low",
+  "tree.js",
+  "const LIVE_CAP = BUSY_AT + 1;",
+  "const LIVE_CAP = BUSY_AT;"
+ ],
+ [
+  "S2B-49 the files rows' changed entries kept",
+  "files.js",
+  " && !(fresh && t.lc === log.n) && (!came || known(w))) { w.g = gen; continue; }",
+  " && (!came || known(w))) { w.g = gen; continue; }"
+ ],
+ [
+  "S2B-50 the files rows after a process left",
+  "files.js",
+  "const huesKept = (was, now) => { if (was === null || was === undefined) return false; for (const [id, c] of was) if (now.get(id) !== c) return false; return true; };",
+  "const huesKept = (was, now) => was !== null && was !== undefined;"
+ ],
+ [
+  "S2B-51 the files rows after a process came",
+  "files.js",
+  " && (!came || known(w))) { w.g = gen; continue; }",
+  ") { w.g = gen; continue; }"
+ ],
+ [
+  "S2B-52 the files rows' gone ones kept",
+  "files.js",
+  "else if (w.g !== gen && rows.get(C.out[i].path) === w) rows.delete(C.out[i].path); }",
+  "}"
+ ],
+ [
+  "S2B-53 the files rows after an alert came",
+  "files.js",
+  " || C.ak !== alertsKey(pic)) return null;",
+  ") return null;"
+ ],
+ [
+  "S2B-54 the files rows' row moved to another row kept",
+  "files.js",
+  "    if (w !== undefined && w.row.key === r.key && !(fresh",
+  "    if (w !== undefined && !(fresh"
+ ],
+ [
+  "S2B-55 the files rows' new ones out of order",
+  "files.js",
+  "  made.sort((a, b) => filesOrder(a.row, b.row));",
+  "  made.reverse();"
  ]
 ]

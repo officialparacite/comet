@@ -354,6 +354,32 @@ if (section(3)) {
   for (const [i, list] of real.entries()) chain(list, { name: i ? "the replay" : "E8's fixture", seed: 9 + i });
   assert(viaLog > n * 0.4, `(most from the log: ${viaLog} of ${n})`);
   pass(`3: T2's tree laid out from the visible set's log lays out what the whole path does and merge-r2b's tree did (${n} layouts, ${viaLog} from the log; made-up series with marks, gaps, the cap, fold to the top; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
+  // ---- 4. the files Inspector's rows from the log: as made afresh ----------------------------------------------
+  const FR = await import(H.modFile("files"));
+  let fn = 0, fq = 0;
+  const filesChain = (pics, o = {}) => {
+    const Hh = new VW.Health(), R = rng(o.seed ?? 5), C = new FR.FilesCache();
+    let before = null;
+    for (const pic of pics) {
+      // (Hues as the monitor's copy gives them: one per process, now and then another.)
+      // (And now and then a process left out of a picture, back in the next: its touches' rows take its colour again.)
+      for (const pr of pic.procs ?? []) pr.hue = `#${(pr.id.length * 37 + (R() < 0.05 ? 1 : 0)) % 97}`;
+      if (R() < 0.15 && pic.procs?.length > 1) pic.procs = pic.procs.filter((_, q) => q !== 1);
+      const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
+      for (const now of R() < 0.25 ? [pic.at, pic.at + 600, pic.at + 9500] : [pic.at]) {
+        const L = TR.treeLayout(pic, { now, rowlife: 10, foldto: 1, width: 1200, before, visible: V, log });
+        const lg = o.gaps && R() < 0.1 ? null : log, was = C.ln;
+        const a = FR.filesRows(L, pic, { cache: C, log: lg, group: o.group }), b = FR.filesRows(L, pic, { group: o.group });
+        assert.deepEqual(a, b, `${o.name} picture ${pic.seq} at +${now - pic.at}: the rows from the log are those made afresh`);
+        if (lg && L.ix && C.ln === lg.n && was !== null && was !== undefined && (lg.n === was + 1 || lg.n === was)) fq++;
+        before = L; fn++;
+      }
+    }
+  };
+  for (let s = 1; s <= 10; s++) filesChain([...series(s + 800, { pictures: 40, marks: s % 2 === 0, paths: 150, burst: 40 })], { name: `seed ${s}`, seed: s, gaps: s > 7, group: s === 4 ? false : undefined });
+  for (const [i, list] of real.entries()) filesChain(list.map(p => JSON.parse(JSON.stringify(p))), { name: i ? "the replay" : "E8's fixture", seed: 20 + i });
+  assert(fq > fn * 0.4, `(most from the log: ${fq} of ${fn})`);
+  pass(`4: the files Inspector's rows from the visible set's log are those made afresh (${fn} layouts, ${fq} from the log; hues changing, gaps, both groupings; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
 }
 
 console.log(`s2b: ${passed} passed`);

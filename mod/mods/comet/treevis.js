@@ -284,7 +284,7 @@ export function treeVisible(pic, o = {}) {
           ag: alertPaths.has(p) ? gen : -1, pa: -1, mine: false, cand: null, od: out };
         recs.set(p, r);
         seen++;
-        if (log !== null) log.changed.push(r);
+        if (log !== null) { log.changed.push(r); r.lc = log.n; }
         if (feed) healthOf(r, e, last); else r.st = H.boxes.get(p);
         moved = true;
       } else {
@@ -309,7 +309,7 @@ export function treeVisible(pic, o = {}) {
           }
           // (Anything else the log's readers read: what was done, the deletion, folder, fold and count.)
           if (log !== null && (again || !same || wr || last !== r.last || act !== r.act || sens !== r.sens || out !== r.out || oe.did !== e.did || oe.gone !== e.gone
-            || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)) { log.changed.push(r); if (again) log.dup = true; }
+            || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)) { log.changed.push(r); r.lc = log.n; if (again) log.dup = true; }
           if (feed && (again || !same || last !== r.last || act !== r.act)) { healthOf(r, e, last); moved = true; }
           if (!same) r.who = whoOf(e);
           if (out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;
