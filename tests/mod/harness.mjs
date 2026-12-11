@@ -77,6 +77,9 @@ export async function loadMod() {
     // ((M2) FX's travel and bursts, pure, not wired yet (phase 2): loaded with the mod's own look.js.)
     travel: await import(pathToFileURL(join(out, "travel.mjs")).href),
     bursts: await import(pathToFileURL(join(out, "bursts.mjs")).href),
+    // ((H2) The view's history and the Inspectors' halves (h2.mjs).)
+    history: await import(pathToFileURL(join(out, "history.mjs")).href),
+    halves: await import(pathToFileURL(join(out, "halves.mjs")).href),
   };
   return loaded;
 }

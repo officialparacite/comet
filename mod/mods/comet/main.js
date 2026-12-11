@@ -620,6 +620,7 @@ export class Monitor {
     this.flowTake(base, vis);
     // ((H2) What ended or ran out moves below the Inspectors' lines.)
     this.histTake(pic, base);
+    this.histTickSoon(cx);
     this.seq = Number(pic.seq) || 0;
     this.run = runOf(pic);
     // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)
@@ -1762,6 +1763,9 @@ export class Monitor {
         const found = it.kind === "circle" ? this.find(`circle:${it.pid ?? it.pr?.id ?? String(it.id).replace(/^circle:/, "")}`) : this.find(it.id) ?? it;
         const h = hintFor(found ?? it, pic, now);
         if (!h) return null;
+        // ((H2) A live comet row whose moment column is out (History on): what it touched in its last row life.)
+        const M = this.moment?.open ? this.moment.M : null;
+        if (M?.live && this.histOn() && it.kind === "circle" && String(it.pid) === M.id) h.text = procWords(M, now, this.histLife(), shown);
         // A double-click opens a file (not a sensitive or a deleted one, nor a group of files); a click on a folder
         // enters it (not a deleted one, nor one comet-core folds that it can't list).
         if (isFile(found) && !(found.kind === "out" && found.count) && !found.sensitive && !found.gone) h.double = "open in $EDITOR";
@@ -2250,7 +2254,9 @@ export class Monitor {
   histSpaces() { const s = Array.isArray(this.spacesShown) && this.spacesShown.length ? this.spacesShown : [this.space?.id]; return s.filter(x => x != null); }
   histOpts(pic, alive) {
     const byId = new Map((pic?.procs ?? []).map(p => [p.id, p]));
-    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr), alive };
+    // ((H2) The unseen alerts: kept below the line until seen, through a clear too.)
+    const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string"));
+    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr), alive, alerts };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
@@ -2280,6 +2286,8 @@ export class Monitor {
       if (p.running) live.push(p.depth === up ? p : { ...p, depth: up });
     }
     D.procs = live;
+    // (Its head: the live count, as the files Inspector's.)
+    D.title = num(live.length);
     D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
     D.hist = this.histProcs();
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
@@ -2325,6 +2333,22 @@ export class Monitor {
     this.histScroll = { procs: null, files: null };
     this.say(had ? "History cleared: both Inspectors' and the tree's gray rows; from now on only new things show" : "Nothing in the history to clear", cx);
     if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+    this.nest?.set_props({ key: this.pk });
+  }
+  // ((H2) History rows keep ageing ("1 s ago", "2 s ago"... then each minute): the Inspectors drawn again when the words
+  // would change, one timer at a time, none while nothing's below the lines.)
+  histTickSoon(cx) {
+    if (this.histTicking || !cx?.timer || this.closed) return;
+    const now = this.now(), ages = [...this.histProcs().map(h => now - h.ended), ...this.histFiles().map(h => now - h.last)];
+    if (!ages.length) return;
+    const young = Math.min(...ages), ms = young < 59_500 ? 1000 - ((young + 500) % 1000) : 60_000 - ((young + 30_000) % 60_000);
+    this.histTicking = true;
+    cx.timer.after(Math.max(50, ms), cx => {
+      this.histTicking = false;
+      if (this.closed || !this.pic || !this.histOn()) return;
+      if (hostWindow()?.visible !== false && this.nav.onScreen()) this.refresh({ insp: true }, cx);
+      this.histTickSoon(cx);
+    });
   }
   // What the 🧹's words and look say: anything below either line.
   histAny() { return this.histProcs().length > 0 || this.histFiles().length > 0; }
@@ -2366,6 +2390,8 @@ export class Monitor {
     if (M) {
       const rows = momentRows(M), W = halfWindow(rows, Math.min(MOMENT_ROWS, Math.max(1, rows)) * HALF_STEP - HALF_GAP, was?.M?.id === M.id ? was.W.top : 0);
       this.moment = { M, W, open: true, at: Date.now() };
+      // (A live process's words in the hint bar now that its moment is out.)
+      if (M.live && this.histOn()) this.showHint(false);
       if (M.hist && this.L?.rowOf instanceof Map && M.files.slice(0, UNFOLD_MOST).some(f => !this.L.rowOf.has(f.path)) && this.pic) { this.relayout(); this.refresh({ map: true }, cx); }
     } else if (was?.open) {
       this.moment = { ...was, open: false, at: Date.now() };

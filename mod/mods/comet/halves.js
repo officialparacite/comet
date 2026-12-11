@@ -8,7 +8,7 @@
 // Inspectors' history and the tree's gray rows. Cues here, words on the hint line (main.js). Pure builders.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { U, FG, MUTED, DIM, RED, FRAME_BG, FRAME_STROKE, CARD_BG, RAISED, alpha, mix, see, num, fit, textW } from "./look.js";
+import { U, FG, MUTED, DIM, RED, FRAME_BG, FRAME_STROKE, CARD_BG, RAISED, ICON, alpha, mix, see, num, fit, textW } from "./look.js";
 import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON } from "./draw.js";
 import { POINT_FADE } from "./point.js";
 import { agoOf } from "./history.js";
@@ -73,8 +73,9 @@ export function histProcRow(h, act, inner, now, o = {}) {
     .opacity(levelOf(o.fade, "proc", String(h.id))).transition("opacity", POINT_FADE);
 }
 /** Kinds KS ([{k, n}]) as icons with counts in colour C at strength A, right to left as the files Inspector's. */
+// (Each kind in the colour of the process that did it, x.c, when known: a row's kinds keep their processes' colours.)
 export const kindsEls = (ks, c, a, idp) => ks.map(x => h_flex().id(`${idp}:${x.k}`).flex_none().items_center().gap(3 * U)
-  .child(svg(KIND_ICON[x.k]).flex_none().size(INSP_ICON).text_color(alpha(c, a))).child(div().text_size(INSP_SMALL).text_color(alpha(c, a)).child(num(x.n))));
+  .child(svg(KIND_ICON[x.k]).flex_none().size(INSP_ICON).text_color(alpha(x.c ?? c, a))).child(div().text_size(INSP_SMALL).text_color(alpha(x.c ?? c, a)).child(num(x.n))));
 const kindsWidth = ks => ks.reduce((s, x) => s + INSP_ICON + 3 * U + textW(num(x.n), INSP_SMALL) + 7 * U, 0);
 // Text cut in its middle to fit W px at SIZE (a path keeps its start and its file's name), as files.js midFit.
 const cutMid = (s, size, w) => {
@@ -100,11 +101,13 @@ export function momentEl(M, place, W, act, now, shown = s => String(s ?? ""), o 
   for (let i = W.from; i < W.to; i++) {
     if (i >= files.length) { rows.push([i, div().id("moment-more").h(HALF_ROW).flex_none().w_full().px(6 * U).flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(`+${num(M.more)}`)]); continue; }
     const f = files[i], fc = f.sens ? RED : c, when = f.at != null ? agoOf(now - f.at) : "", whenW = textW(when, INSP_SMALL);
-    const nameW = Math.max(textW("x\u2026", INSP_NAME), inner - kindsWidth(f.kinds) - whenW - 16 * U), id = `moment-row:${f.path}`;
+    const nameW = Math.max(textW("x\u2026", INSP_NAME), inner - kindsWidth(f.kinds) - whenW - 16 * U - (f.sens ? INSP_ICON + 7 * U : 0)), id = `moment-row:${f.path}`;
     rows.push([i, h_flex().id(id).h(HALF_ROW).flex_none().w_full().items_center().gap(7 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
       .on_hover((on, cx) => act.hover({ id, kind: "moment-row", path: f.path, pid: M.id }, 4, on, cx, id))
       .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(f.sens ? mix(FG, RED, 0.3) : fc).child(cutMid(shown(f.path), INSP_NAME, nameW)))
       .children(kindsEls(f.kinds, fc, 1, `moment-kind:${f.path}`))
+      // (A sensitive file: the alert triangle, as the files Inspector's row has it.)
+      .when(f.sens, el => el.child(svg(ICON.alert).id(`moment-alert:${f.path}`).flex_none().size(INSP_ICON).text_color(RED)))
       .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(when))]);
   }
   const head = h_flex().id("moment-head").h(MOMENT_HEAD).flex_none().w_full().items_center().gap(8 * U).px(6 * U)

@@ -1409,7 +1409,10 @@ const listWin = D => D?.list ?? listWindow((D?.procs ?? []).length, listBoxH(NaN
 // The ids of the Inspector's parts that have words for the hint line, for D (as inspector() draws them).
 export function inspectorIds(D) {
   if (!D || D.kind === "space") { const W = listWin(D), list = D?.procs ?? [];
-    return [...(list.length ? ["insp-list"] : []), ...list.slice(W.from, W.to).flatMap(p => p.file && p.path ? [`insp-proc:${p.id}`, `insp-procfile:${p.id}`] : [`insp-proc:${p.id}`])]; }
+    // ((H2) And the history half's parts: its list and the rows built.)
+    const H = D?.hlist ?? null, hist = H ? (D.hist ?? []).slice(H.from, H.to).map(h => `insp-hist:${h.id}`) : [];
+    return [...(list.length ? ["insp-list"] : []), ...list.slice(W.from, W.to).flatMap(p => p.file && p.path ? [`insp-proc:${p.id}`, `insp-procfile:${p.id}`] : [`insp-proc:${p.id}`]),
+      ...(D?.half?.line ? ["insp-line", "insp-hist"] : []), ...hist]; }
   if (D.kind === "proc") return ["insp-command", ...D.children.slice(0, ROWS.children).map(c => `insp-child:${c.id}`),
     ...D.files.slice(0, ROWS.files).map(f => `insp-file:${f.path}`)];
   return D.who.slice(0, ROWS.who).map(x => `insp-who:${x.id}`);

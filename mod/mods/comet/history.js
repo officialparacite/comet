@@ -74,7 +74,7 @@ export function procEntry(pr, end, byPath, life, color) {
 /** A history file: entry E last touched at LAST, its row's life out at MOVED; who touched it ([{id, k, n, at, name}],
  * oldest first), its kinds, its last toucher's colour (COLOR(id)), NAMES(id): a process's name. */
 export function fileEntry(e, last, moved, color, names) {
-  const who = [], n = { read: 0, write: 0, new: 0, gone: 0 };
+  const who = [], n = { read: 0, write: 0, new: 0, gone: 0 }, kb = {};
   let by = null, byAt = -Infinity;
   for (const w of Array.isArray(e.who) ? e.who : []) {
     if (!Array.isArray(w) || typeof w[0] !== "string") continue;
@@ -82,11 +82,14 @@ export function fileEntry(e, last, moved, color, names) {
     n[k] += c;
     who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null });
     if ((at ?? -Infinity) >= byAt) { byAt = at ?? -Infinity; by = w[0]; }
+    // (Each kind in the colour of the process that did it last.)
+    if (!kb[k] || (at ?? -Infinity) >= kb[k].at) kb[k] = { id: w[0], at: at ?? -Infinity };
   }
   if (!who.length && e.did in n) n[e.did] = 1;
   if (e.gone) n.gone = 1;
   who.sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
-  return { path: e.path, last, moved, kinds: kindsList(n), who, by, sens: Boolean(e.sensitive), color: by && typeof color === "function" ? color(by) ?? null : null };
+  const col = id => id && typeof color === "function" ? color(id) ?? null : null;
+  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by) };
 }
 
 const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null });
@@ -97,7 +100,8 @@ export class History {
   space(id) { let S = this.by.get(id); if (!S) this.by.set(id, S = newSpace()); return S; }
   /** Picture PIC of space SPACE at NOW (ms). O: keep (s, the History setting; 0: nothing kept), life (s, Row life),
    * color(id) (a process's colour), skip(pr) (not a process to keep), alive(path) (on the tree now: the shown space's
-   * layout). Whether anything below the line changed. */
+   * layout), alerts (the paths of the unseen alerts: kept below the line until seen, whatever the time or a clear).
+   * Whether anything below the line changed. */
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
@@ -127,12 +131,14 @@ export class History {
       if (!e || typeof e.path !== "string" || e.folder) continue;
       const last = lastOf(e);
       if (last === null || !touchedFile(e)) continue;
-      const moved = last + life, was = S.files.get(e.path);
+      const moved = last + life, was = S.files.get(e.path), alert = Boolean(o.alerts?.has?.(e.path));
       if (moved > now || o.alive?.(e.path)) { if (was) { S.files.delete(e.path); changed = true; } continue; }
-      if (moved <= S.cleared || now - moved >= keep || (was && was.last === last)) continue;
-      S.files.set(e.path, fileEntry(e, last, moved, o.color, id => S.names.get(id) ?? null));
+      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && was.last === last && was.alert === alert)) continue;
+      S.files.set(e.path, Object.assign(fileEntry(e, last, moved, o.color, id => S.names.get(id) ?? null), { alert }));
       changed = true;
     }
+    // (An alert seen since: kept by the time rule alone from now on.)
+    if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }
     if (this.prune(now, keep)) changed = true;
     if (changed) { S.by = null; this.rev++; }
     return changed;
@@ -142,7 +148,7 @@ export class History {
     let gone = false, total = 0;
     for (const S of this.by.values()) {
       for (const [id, h] of S.procs) if (now - h.ended >= keep) { S.procs.delete(id); gone = true; }
-      for (const [p, h] of S.files) if (now - h.moved >= keep) { S.files.delete(p); gone = true; }
+      for (const [p, h] of S.files) if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; }
       for (const [m, cap, t] of [[S.procs, HIST_PROCS, h => h.ended], [S.files, HIST_FILES, h => h.moved]]) if (m.size > cap) {
         for (const [k] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) m.delete(k);
         gone = true;
@@ -187,7 +193,8 @@ export class History {
   /** The 🧹: SPACES' history forgotten at NOW (what moved before it never comes back). */
   clear(spaces, now) {
     let had = 0;
-    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size; S.procs.clear(); S.files.clear(); S.by = null; S.cleared = now; }
+    // (An unseen alert stays: listed below the line, counted by ⚠, until seen.)
+    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; }
     this.rev++;
     return had > 0;
   }
