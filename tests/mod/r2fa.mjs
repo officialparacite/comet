@@ -50,6 +50,7 @@ const dwell = async w => { const m = w.monitor(); await w.frame(PT.POINT_DWELL_M
 // A part's box in the list's own px: its left/top and its ancestors' up to (not including) the element STOP.
 const absOf = (w, n, stop) => { let x = opv(n, "left") ?? 0, y = opv(n, "top") ?? 0; for (const a of w.ancestors(n)) { if (a === stop) break; x += opv(a, "left") ?? 0; y += opv(a, "top") ?? 0; } return { x, y, w: opv(n, "w"), h: opv(n, "h") }; };
 const near = (a, b, d = 0.01) => Math.abs(a - b) <= d;
+const LIST_GAP = () => mod.draw.LIST_GAP;
 
 // ---- 1. the guides from / to a pointed process's lit files in its colour; the folders on the way plain; back on leave
 if (on()) {
@@ -115,4 +116,43 @@ if (on()) {
   assert(opv(h.byId("tree-trace"), "opacity") === 1 && opv(kidsOf(h.byId("trace:row:lib/util.c"))[1], "bg") === hm.traceColor("rg1") && hm.traceColor("rg1") === hm.L.row.get("lib/util.c").color, "in its colour");
   noErrors(h);
   pass("(R2F-a 1) a process entry pointed at: the guides from / down each path to its lit files drawn in its colour (a layer over the rows, at full strength while the rest fades, each piece exactly on its row's guide and riding its row's spring; a folder's line traced down past rows between to its last child on a path), the folders on the way plain; leaving, the trace fades out where it was and the guides are as before");
+}
+
+// ---- 2. an ended process's row slides across the line into history as "0 s ago" (checklist 79; video 21 from 16.4 s)
+if (on()) {
+  const w = await treeWorld(), m = w.monitor();
+  const D0 = m.D, i = D0.procs.findIndex(p => String(p.id) === "rg1"), liveRow = w.byId("insp-proc:rg1");
+  assert(i >= 0 && liveRow && !w.byId("insp-hist:rg1"), "rg running: a live row above the line");
+  const liveTop = opv(liveRow, "top"), half = D0.half;
+  // rg ends: the next picture has it ended.
+  const end = m.now() + 50;
+  w.core.push({ ...scene1(T0, { rg: { running: false, ended: end } }), seq: 2, at: end + 10 });
+  for (let k = 0; k < 20 && !m.slides?.size && !w.byId("insp-hist:rg1"); k++) await w.frame(16);
+  const g0 = w.byId("insp-slide:rg1"), line = w.byId("insp-line");
+  assert(g0 && w.ancestors(g0).includes(line), "it ended: a sliding row drawn in the line's part (no half clips it)");
+  assert(!w.byId("insp-proc:rg1") && !w.byId("insp-hist:rg1"), "its live row gone, its history row not built yet");
+  assert(m.D.hist.some(h => h.id === "rg1"), "below the line already (its room on the history stack kept)");
+  const from = liveTop - LIST_GAP() - half.live;
+  assert(near(opv(g0, "top"), from) && op(g0, "spring")?.[1] === "top", `drawn first where its live row was (${opv(g0, "top")} vs ${from}), on a top spring`);
+  const L0 = w.byId("insp-slide-live:rg1"), H0 = w.byId("insp-slide-hist:rg1");
+  assert(opv(L0, "opacity") === 1 && opv(H0, "opacity") === 0 && op(L0, "transition")?.[1] === "opacity" && op(H0, "transition")?.[1] === "opacity", "its live words shown, its history words not yet, both fading natively");
+  assert(text(L0).includes("rg") && text(H0).includes("0 s ago"), `its two looks: the live row's words, then "0 s ago" (${text(L0)} / ${text(H0)})`);
+  // A frame or so later: on its way to the top of the history stack, the words crossing over.
+  await w.frame(HV.SLIDE_GO_MS + 5);
+  const g1 = w.byId("insp-slide:rg1"), H = m.D.hlist, j = m.D.hist.findIndex(h => h.id === "rg1");
+  const to = HV.LINE_H + LIST_GAP() + H.pad + j * HV.HALF_STEP - H.top;
+  assert(j === 0 && g1 && near(opv(g1, "top"), to), `given its target: the history stack's top (${opv(g1, "top")} vs ${to}, the newest: ${j})`);
+  assert(opv(w.byId("insp-slide-live:rg1"), "opacity") === 0 && opv(w.byId("insp-slide-hist:rg1"), "opacity") === 1, "the live words fading out, \"0 s ago\" in");
+  assert(!w.byId("insp-hist:rg1"), "still sliding: its history row not built");
+  // Landed: the sliding row gone, the history row where it landed, reading "0 s ago".
+  await w.frame(HV.SLIDE_MS + 20);
+  const real = w.byId("insp-hist:rg1");
+  assert(!w.byId("insp-slide:rg1") && real, "landed: the sliding row gone, its history row built");
+  assert(near(HV.LINE_H + LIST_GAP() + opv(real, "top") - H.top, to), "exactly where it landed (the stack's top)");
+  assert(text(real).includes(HM.agoOf(m.now() - end)), `reading how long ago it ended, as history rows age (${text(real)})`);
+  // One timer at most, none once it's done.
+  const timers = w.h.timers?.filter?.(t => !t.done)?.length ?? 0;
+  assert(!m.slideWait && !m.slides.size, `nothing left waiting (${timers} timers in all)`);
+  noErrors(w);
+  pass("(R2F-a 2) a process that ends: its live row slides from where it was, down across the line, onto the top of the history stack (drawn in the line's part, on a top spring: first at its start, given its target a frame later), its live words fading out as \"0 s ago\" fades in; landed, the history row built exactly there (its words ageing from then on as every history row's); no timer left");
 }

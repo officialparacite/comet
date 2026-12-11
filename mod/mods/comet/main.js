@@ -89,6 +89,7 @@ import { LIST_GAP } from "./draw.js";
 // ((R2F-a, round 2's hovering and history) The guides from / traced in a pointed process's colour (trace.js), a process's
 // colour, the slide of an ended row across the line, the spaces' groups.)
 import { traceOf, traceEls, traceLayer, TRACE_MS } from "./trace.js";
+import { slideEl, slideLine, SLIDE_GO_MS, SLIDE_MS, LINE_H } from "./halves.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 
@@ -2739,15 +2740,19 @@ export class Monitor {
     D.hist = this.histHeld("procs", this.histProcs());
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
     this.histScroll.procs = halfAnchor(D.hist, D.hlist.top, this.space?.id ?? null, h => h.id);
+    // ((R2F-a) What just ended slides across the line from its live row (slideCheck).)
+    this.slideCheck(D);
     return D;
   }
-  // (drawInsp) The process Inspector's line and history half, or null.
-  histInspHalves() {
+  // (drawInsp) The process Inspector's line and history half, or null. ((R2F-a) CX: the slides' one timer.)
+  histInspHalves(cx = null) {
     const D = this.D;
     if (!D?.half?.line || !D.hlist) return null;
     const inner = this.panelAt().w - 40 * U, now = this.now(), fade = this.fadeHook(), rows = [];
-    for (let i = D.hlist.from; i < D.hlist.to; i++) rows.push([i, histProcRow({ ...D.hist[i], color: D.hist[i].color ?? this.histColor(D.hist[i].id) }, this.act, inner, now, { fade })]);
-    return { live: D.half.live, line: halfLine("insp-line", D.hist.length),
+    // ((R2F-a) The rows sliding across the line (drawn in it); their history rows built once they've landed.)
+    const over = this.slidesNow(D, inner, now, cx), sliding = this.slides;
+    for (let i = D.hlist.from; i < D.hlist.to; i++) if (!sliding?.has(String(D.hist[i].id))) rows.push([i, histProcRow({ ...D.hist[i], color: D.hist[i].color ?? this.histColor(D.hist[i].id) }, this.act, inner, now, { fade })]);
+    return { live: D.half.live, line: slideLine("insp-line", D.hist.length, over),
       hist: halfList("insp-hist", D.hlist, rows, (e, cx) => this.histWheel("procs", e, cx), (on, cx) => this.act.hover({ id: "insp-hist", kind: "insp-hist-list", n: D.hist.length }, 1, on, cx)) };
   }
   histColor(id) { const pr = (this.pic?.procs ?? []).find(p => p.id === id); return pr?.hue ?? null; }
@@ -2940,6 +2945,59 @@ export class Monitor {
     const h = this.histLinks().proc(id);
     return h ? h.color ?? this.histColor(h.id) ?? MUTED : null;
   }
+  // ---- (R2F-a, round 2's history) An ended process's row slides across the line into history (halves.js slideEl;
+  // checklist 79 and 132, video 21 from 16.4 s). slideCheck (in describe, the Inspector's last description still in
+  // this.D): each process below the line now that was a live row in view just before and wasn't below it gets a slide
+  // from that row's place (px from the line's top: the live half and a gap above it). slidesNow (drawn): each slide at its
+  // start, then (SLIDE_GO_MS later: one timer) on its way to its history row's place at the top of the history stack,
+  // gone SLIDE_MS on; its history row is built once it has landed. One whose history row isn't in the half's view (the
+  // half scrolled away from its top) doesn't slide: its row shows at once.
+  slideCheck(D) {
+    const was = this.D, S = this.slides ??= new Map();
+    if (!was || was.kind !== "space" || !was.half?.line || !was.list || !Array.isArray(was.procs)) return;
+    const live = new Map(), had = new Set((was.hist ?? []).map(h => String(h.id)));
+    was.procs.forEach((p, i) => { if (!p?.group) live.set(String(p.id), i); });
+    for (const h of D.hist ?? []) {
+      const id = String(h?.id), i = live.get(id);
+      if (h?.group || i === undefined || had.has(id) || S.has(id)) continue;
+      const y = i * LIST_STEP - was.list.top;
+      if (y < -0.5 || y > was.list.h - LIST_STEP + LIST_GAP + 0.5) continue;
+      S.set(id, { id, p: was.procs[i], from: y - LIST_GAP - was.half.live, drawn: false, go: false, at: null });
+    }
+  }
+  slidesNow(D, inner, now, cx) {
+    const S = this.slides, out = [];
+    if (!S?.size) return out;
+    const H = D.hlist, top = LINE_H + LIST_GAP, t = Date.now();
+    for (const [id, s] of S) {
+      const j = D.hist.findIndex(h => !h?.group && String(h.id) === id), to = j < 0 ? null : top + H.pad + j * HALF_STEP - H.top;
+      if (to === null || to < top - 0.5 || to > top + H.h - HALF_STEP + HALF_GAP + 0.5 || (s.go && t - s.at >= SLIDE_MS)) { S.delete(id); continue; }
+      s.h = { ...D.hist[j], color: D.hist[j].color ?? this.histColor(D.hist[j].id) };
+      out.push(slideEl(s, s.go ? to : s.from, inner, now, s.go));
+      s.drawn = true;
+    }
+    if (S.size) this.slideSoon(cx);
+    return out;
+  }
+  // The slides' one timer: those drawn at their start set on their way (the Inspector drawn again), then those landed
+  // gone (drawn again: their history rows built); none once no slide is left.
+  slideSoon(cx) {
+    const S = this.slides;
+    if (this.slideWait || !cx?.timer || this.closed || !S?.size) return;
+    const t = Date.now(), starts = [...S.values()].some(s => s.drawn && !s.go);
+    const ms = starts ? SLIDE_GO_MS : Math.max(16, Math.min(...[...S.values()].filter(s => s.go).map(s => s.at + SLIDE_MS - t)));
+    if (!Number.isFinite(ms)) return;
+    this.slideWait = true;
+    cx.timer.after(ms, cx => {
+      this.slideWait = false;
+      if (this.closed) return;
+      const now = Date.now();
+      for (const s of S.values()) if (s.drawn && !s.go) { s.go = true; s.at = now; }
+      for (const [id, s] of S) if (s.go && now - s.at >= SLIDE_MS) S.delete(id);
+      this.insp?.set_props({ key: this.pk });
+      this.slideSoon(cx);
+    });
+  }
   drawInsp(cx) {
     // ((FTop2) Whole Mac shown: comet-core is asked once which terminals it records there (track --space mac), before
     // anything is dropped; another space shown: that list let go.)
@@ -2956,7 +3014,7 @@ export class Monitor {
     if (drop && !drop.no) { drop.rows = this.macList(); drop.why = this.macWhy ?? null; }
     const stop = this.macStopNow();
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves() });
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves(cx) });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
