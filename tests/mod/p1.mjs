@@ -279,4 +279,21 @@ if (on("4")) {
   pass("(P1 item 4) the small things: the process head's icon a comet's head (◎), an empty Inspector shows its head (◎ 0) only, `Aa − 100% +` at 13 px in MUTED, the kind chips' tree words, counts with their separators (×1,060), no Slide the view in tree mode's settings");
 }
 
+// ---- (P1b) 1. the safety limit's amber words at the hint line's own size in tree mode: 13 px, 16 px in (hintLine's TREE),
+// ---- the layout's and a pane's ------------------------------------------------------------------------------------------
+if (on("b1")) {
+  for (const [what, W, o] of [["the layout", 1920, {}], ["a 640 px pane", 640, { pane: true }]]) {
+    const w = await treeWorld(W, { ...o, shared: { "comet.safety": true } }), m = w.monitor();
+    S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); });
+    assert(m.safe.step >= 1 && m.safeWords(), `${what}: (a step of the safety limit on)`);
+    await w.frame();
+    const sw = w.byId("hint-safety"), hint = w.byId("comet-hint");
+    assert(sw && w.ancestors(sw).includes(hint) && text(sw) === m.safeWords(), `${what}: the safety words on the hint line (${text(sw)})`);
+    assert.deepEqual([opv(sw, "text_size"), opv(sw, "pl"), opv(sw, "pr"), opv(sw, "text_color")], [13, 16, 16, LK.AMBER], `${what}: 13 px, 16 px in, in amber (the hint line's own size)`);
+    assert.equal(opv(hint, "px"), 16, `${what}: (the hint line's own words 16 px in)`);
+    noErrors(w);
+  }
+  pass("(P1b item 1) the safety limit's amber words at the hint line's own size in tree mode (13 px, 16 px in from the right, as its words are from the left), the layout's and a pane's");
+}
+
 console.log(`p1: ${passed} sections passed`);

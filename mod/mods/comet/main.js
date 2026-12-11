@@ -60,7 +60,7 @@ import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneS
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
-import { BAR_H, BAR_H_PANE, MENU_ROW_H, moreMenuEl, chromeOf } from "./topbar.js";
+import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf } from "./topbar.js";
 import { chipsColumn } from "./chips.js";
 import { TREE_HEAD } from "./chrome.js";
 import { INSP_HEAD, LIST_LABEL_H } from "./draw.js";
@@ -835,13 +835,14 @@ export class Monitor {
   // ((T2) The safety limit's words while a step is on (null: off), for the hint bar's right side (its drawer's to show).)
   safeWords() { return this.safe?.step > 0 && safetyOf(shared(SAFETY)) ? SAFE_WORDS[this.safe.step] : null; }
   // ((T2b) The hint bar: drawHint's line, and while a step of the safety limit is on its words at the right side in
-  // amber, over whatever the line has there (the header's own ground under them), so they always show.)
+  // amber, over whatever the line has there (the header's own ground under them), so they always show. (P1b) In tree
+  // mode at the line's own size: its 13 px words, 16 px in (draw.js hintLine's TREE), not the old 1.25x.)
   hintNow(cx) {
     const el = this.drawHint(cx), words = this.safeWords();
     if (!words) return el;
-    const pane = this.form === "pane";
-    return el.child(div().id("hint-safety").absolute().right(0).top(0).h_full().flex().items_center().pl(16 * U).pr((pane ? 10 : 24) * U)
-      .bg(lookSee(HEADER_BG, this.see.panels)).text_size(13 * U).whitespace_nowrap().text_color(AMBER).child(words));
+    const pane = this.form === "pane", tree = this.treeOn();
+    return el.child(div().id("hint-safety").absolute().right(0).top(0).h_full().flex().items_center().pl(tree ? 16 : 16 * U).pr(tree ? 16 : (pane ? 10 : 24) * U)
+      .bg(lookSee(HEADER_BG, this.see.panels)).text_size(tree ? HINT_TEXT : 13 * U).whitespace_nowrap().text_color(AMBER).child(words));
   }
   // (Step 1: true when this picture waits (a layout at the mark asked for, once).)
   safeWait(before, cx) {
