@@ -4503,6 +4503,11 @@ if (on()) {
       ["rows see-through", "settings-see-nodes-more"], ["panels see-through", "settings-see-panels-more"], ["tint", "settings-row-see-tint"],
       ["the layout's text size", "settings-text-layout-more"]]) await shows(w, `${what} (window)`, () => W.click(id));
     assert(w.monitor().filters.settings.grid_motion === true && w.mod.look.tinted() === false, "(moving dots on, Tint off)");
+    // (The see-throughs in the parts' own fills: a touched row's and both Inspectors', drawn again in their parts.)
+    const Lk = w.mod.look, src = w.monitor().L.row.get("src"), nodes = w.h.shared.get("comet.see.nodes"), panels = w.h.shared.get("comet.see.panels");
+    assert(nodes > 0 && panels > 0, `(both see-throughs up: ${nodes}, ${panels})`);
+    assert.equal(opv(w.byId("life:src"), "bg"), Lk.see(Lk.mix(Lk.TILE_BG, src.color, 0.1), nodes), "a row's fill at the rows' see-through");
+    for (const id of ["comet-inspector", "comet-files-inspector"]) assert.equal(opv(w.byId(id), "bg"), Lk.see(Lk.FRAME_BG, panels), `${id}'s fill at the panels' see-through`);
     await shows(w, "a preset (window)", () => W.click("settings-preset-space"));
     await W.close();
     noErrors(w);
